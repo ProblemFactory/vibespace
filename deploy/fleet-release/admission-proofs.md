@@ -19,7 +19,8 @@ during the proofs, with the service at replicas 0:
 - **P3** the flip plus one added Deployment annotation is REFUSED.
 - **P4** the flip plus `replicas: 2` is REFUSED.
 - **P5** the same flip on a Deployment outside the Role's names answers 403.
-- **P6** the can-i list as that identity shows exactly the one rule beyond the platform's defaults.
+- **P6** the can-i list as that identity shows exactly the one rule beyond the platform's defaults (one row for each name
+  the rule holds).
 - **P7** (informing, not blocking) a patch with no operation on a held Deployment is REFUSED. If it is admitted, the README
   says the identity can read each named Deployment at any time while a target is open.
 

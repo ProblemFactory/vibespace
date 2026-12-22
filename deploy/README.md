@@ -692,9 +692,10 @@ NOW» is read again and printed.
   staging is done. Nobody writes it by hand. A file that already stands is kept when its words are the same (a re-run: its
   deadline stays), else the stage is refused before anything is read — the file is never overwritten.
 - `deploy/fleet-release/status.mjs --id <target>` — one line a release (at the target · staged and held · releasing · still
-  stopping · not back · not staged · no road · a fact unread · a newest revision pending or failed, with the next step), the loud
-  lines first, the fence and the grant present, absent or not read (a read that failed or was refused is never «absent»), and the
-  SERVICE's LOG: one bounded read (`kubectl logs deployment/releaser -c releaser --tail=200 --limit-bytes=65536`), its lines judged
+  stopping · not back · not staged · no road · no Deployment stands · a fact unread · a newest revision pending or failed, with
+  the next step), the loud lines first, the fence and the grant present, absent or not read (a read that failed or was refused is
+  never «absent»), and the SERVICE's LOG: one bounded read
+  (`kubectl logs deployment/releaser -c releaser --tail=200 --limit-bytes=65536`), its lines judged
   against the service's own closed words (the last 20 printed, a count a word); a line in other words is counted, never printed.
   «still stopping»: an old pod whose stop was asked still stands (a lost node) — no new pod starts while it does; a force delete
   is your own decision, never a command's. THE WINDOW is printed by its dates: the target's deadline and the record's end.
@@ -755,7 +756,8 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   `NOT READ`: the open goes on when you say `--yes` to that plan. When a holder came or went since the plan you read, or a list was
   read in one run and not in the other, the open says the plan changed and writes nothing: read the new one.
 - `deploy/fleet-release/close.mjs [--clear] [--yes]` — the service to zero, the rule and its binding deleted by exact name,
-  with `--clear` the target removed.
+  with `--clear` the target removed. The line above `WHAT STANDS NOW` says what it found. `CLOSED … — check: is <name> …?`: that part was not found
+  under the name you gave, so look at the name before you go. `NOTHING STOOD`: nothing was found, which is likely another cluster.
 - `deploy/fleet-release/accept.mjs <step> --report <file> --namespace <a TEST namespace>` — THE ACCEPTANCE on a test namespace
   that holds two test workspaces of this chart (the first proves, the second waits for your one press). The steps, one command
   each, in order: `read` · `stage --chart <chart>` · `open` · `proofs` · `token-proofs` · `watch` · `close` · `report`.
@@ -805,6 +807,7 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
     own account after the close.
   - `open` measures how long a changed target takes to reach a pod; `watch` measures the seconds from your press to the stop
     and the minutes of the rebuild, and asks you once what the page said.
+  - `proofs` asks each right as the service, dry. A call the server did not answer is «not read», and the step ends 1: run it again.
   - `token-proofs` repeats the proofs with a real ten-minute token of the service's account.
   - Hand back the ONE report file `report` completes: it holds no secret and no token.
 - `deploy/fleet-release/hand.mjs` — the by-hand verbs, each printing its plan first: `--pause` / `--resume --id <target>`,

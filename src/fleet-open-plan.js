@@ -70,6 +70,7 @@ function rowsOf(facts, id) {
   for (const f of facts || []) {
     const name = S.shown(f && f.release);
     const why = !f || f.revisionStatus !== 'deployed' ? 'its newest revision is not deployed'
+      : f.noDeployment === true ? 'no Deployment stands'
       : typeof f.paused !== 'boolean' ? 'its Deployment was not read'
       : f.builtFor === id && f.paused !== true ? 'already released on this target'
         : f.paused !== true || f.pendingTemplate !== true || f.builtFor !== id ? 'not staged and held for this target'
@@ -111,10 +112,12 @@ function proofsOf({ id, ns, serviceNs, held }) {
     { name: 'P7', what: 'a patch with no operation on a held Deployment (informing)', argv: patch(held, []), expect: 'policy', informing: true },
   ];
 }
+/** what a failed call SAID, a warning apart: a policy that only warns prints its whole message above whatever became of the call */
+const errText = (r) => String((r && r.stderr) || '').split('\n').filter((l) => !/^Warning: /.test(l)).join('\n');
 /** ONE answer's kind, by its own words: admitted · impersonation (the owner may not act as the service) · policy (the fence's
  *  own refusal) · rule (the access rule refused the SERVICE — its identity named) · other */
 function answerOf(r, serviceNs) {
-  const t = String((r && r.stderr) || '');
+  const t = errText(r);
   if (r && r.ok) return 'admitted';
   if (/cannot impersonate/i.test(t)) return 'impersonation';
   if (/ValidatingAdmissionPolicy '?fleet-release-only'?/.test(t)) return 'policy';
@@ -122,20 +125,26 @@ function answerOf(r, serviceNs) {
   return 'other';
 }
 /** P6's list as the service: the platform's own self-reviews and read-only discovery URLs aside, EXACTLY one rule — patch on
- *  apps/deployments with the record's names → { ok, extra: [line] } */
+ *  apps/deployments with the record's names (`names` null: not known, any named one may be the rule; what stands beside it is still judged). The client breaks
+ *  a rule down before it prints it: ONE ROW FOR EACH NAME, so the names of the rows are taken together → { ok, extra: [line], missing: [name], found }.
+ *  A rule that names nothing is a right over EVERY one: never the rule */
 const DEFAULT_RESOURCES = /^(selfsubject(access|rules)reviews\.authorization\.k8s\.io|selfsubjectreviews\.authentication\.k8s\.io)$/;
 function oneRuleOf(text, names) {
-  const want = `[${[...names].sort().join(' ')}]`, extra = []; let found = 0;
+  const want = names && new Set(names), seen = new Set(), extra = [];
   for (const line of String(text || '').split('\n').slice(1)) {
     const cols = line.trim().split(/\s{2,}/);
     if (!cols[0]) continue;
     if (cols[0].startsWith('[')) { if (cols[cols.length - 1] !== '[get]') extra.push(S.shown(line.trim(), 120)); continue; }   // a non-resource URL: read-only discovery
     if (DEFAULT_RESOURCES.test(cols[0]) && cols[cols.length - 1] === '[create]') continue;
-    if (cols[0] === 'deployments.apps' && cols[2] === want && cols[3] === '[patch]') { found++; continue; }
+    const own = cols[0] === 'deployments.apps' && cols[3] === '[patch]' ? cols[2].replace(/^\[|\]$/g, '').split(' ').filter(Boolean) : [];
+    if (own.length > 0 && own.every((n) => !want || want.has(n))) { for (const n of own) seen.add(n); continue; }
     extra.push(S.shown(line.trim(), 120));
   }
-  return { ok: found === 1 && extra.length === 0, extra, found };
+  const missing = want ? [...want].filter((n) => !seen.has(n)).sort() : [];
+  return { ok: seen.size > 0 && missing.length === 0 && extra.length === 0, extra, missing, found: seen.size };
 }
+/** what is wrong with the table, in words: each surplus line, and the access rule that is not listed or leaves a name out */
+const besideOf = (one) => [...one.extra, ...(!one.found ? ['the access rule not listed'] : one.missing.length ? [`the access rule does not name ${one.missing.join(' ')}`] : [])].join('; ');
 /** the proofs' verdict from their answers (in proofsOf's order) → { ok, asked, impersonation, wrong: [{ name, expect, got }],
  *  informed: [{ name, got }] } — P1–P6 decide; P7 informs */
 function proofVerdict(proofs, answers, { names, serviceNs }) {
@@ -145,7 +154,8 @@ function proofVerdict(proofs, answers, { names, serviceNs }) {
     if (!a) { wrong.push({ name: p.name, expect: p.expect, got: 'not asked' }); continue; }
     const kind = answerOf(a, serviceNs);
     if (kind === 'impersonation') return { ok: false, asked: i + 1, impersonation: true, wrong: [{ name: p.name, expect: p.expect, got: 'the impersonation itself refused' }], informed };
-    const got = p.name === 'P6' ? (kind === 'admitted' ? (oneRuleOf(a.stdout, names).ok ? 'one rule' : `more than one rule (${oneRuleOf(a.stdout, names).extra.join('; ') || 'the access rule not listed'})`) : kind) : kind;
+    const one = p.name === 'P6' && kind === 'admitted' ? oneRuleOf(a.stdout, names) : null;
+    const got = !one ? kind : one.ok ? 'one rule' : `${one.extra.length ? 'more than one rule' : 'not the whole rule'} (${besideOf(one)})`;
     if (p.informing) { informed.push({ name: p.name, got }); continue; }
     if (got !== p.expect) wrong.push({ name: p.name, expect: p.expect, got });
   }
@@ -291,12 +301,15 @@ function closePlanLines({ ns, serviceNs, clear, presetsName }) {
     'afterwards: no press reaches the service; a pod still behind keeps its notice with the by-hand words'];
 }
 /** the close's LAST WORD, from what it FOUND ({ service, rolebinding, role, target? } — true: it stood and is taken away; false: the server named it
- *  absent). «CLOSED» only when something stood: a close of another cluster, or of another namespace, finds nothing and says so */
-function closedWords(found, { ns, serviceNs }) {
-  const users = S.shown(ns), both = found.role && found.rolebinding;
+ *  absent; `noSecret`: the presets Secret itself does not stand). «CLOSED» only when something stood: a close of another cluster
+ *  finds nothing and says so. One namespace mistyped finds HALF: the word CLOSED then asks after the name of the half that found nothing */
+function closedWords(found, { ns, serviceNs, presetsName = PRESETS_NAME, noSecret = false }) {
+  const users = S.shown(ns), svc = S.shown(serviceNs), presets = S.shown(presetsName), both = found.role && found.rolebinding;
   const right = both ? 'the access rule and its binding gone' : !found.role && !found.rolebinding ? `no access rule and no binding stood in ${users}` : found.role ? `the access rule gone, no binding stood in ${users}` : `the binding gone, no access rule stood in ${users}`;
-  const words = [found.service ? 'the service at zero' : `no service stood in ${S.shown(serviceNs)}`, right, ...(found.target === undefined ? [] : [found.target ? 'the target removed' : 'no target stood'])].join(', ');
-  return Object.values(found).some(Boolean) ? `CLOSED: ${words}` : `NOTHING STOOD: ${words} — is this the cluster, and are these the namespaces, of the open?`;
+  const target = found.target === undefined ? 'the target not looked at (--clear removes it)' : found.target ? 'the target removed' : noSecret ? `no presets Secret ${presets} stood in ${users}` : `no target stood in the presets Secret ${presets}`;
+  const words = [found.service ? 'the service at zero' : `no service stood in ${svc}`, right, target].join(', ');
+  const ask = [...(found.service ? [] : [`is ${svc} the service's namespace?`]), ...(found.role || found.rolebinding || found.target ? [] : [`is ${users} the people's namespace?`]), ...(noSecret ? [`is ${presets} the presets Secret?`] : [])];
+  return Object.values(found).some(Boolean) ? `CLOSED: ${words}${ask.length ? ` — check: ${ask.join(' ')}` : ''}` : `NOTHING STOOD: ${words} — is this the cluster, and are these the namespaces, of the open?`;
 }
 
 // ── THE TARGET BUILDER (主开发 r7760 (1c)): the owner types the days, the minutes and a reason file; the stage WRITES the target file
@@ -542,11 +555,13 @@ function holderReads({ ns, serviceNs }) {
 }
 /** an item in its form: a binding names its role; a role's rules are a list, or none at all (an aggregated role's not yet filled in) */
 const formOf = (key) => { const list = (x) => x === undefined || x === null || Array.isArray(x), bound = /^(?:cluster)?rolebindings\b/.test(key); return (x) => !!x && !!x.metadata && typeof x.metadata.name === 'string' && (bound ? !!x.roleRef && typeof x.roleRef.name === 'string' && x.roleRef.name !== '' && list(x.subjects) : list(x.rules)); };
-/** AN OBJECT THAT DOES NOT STAND, by the SERVER's own word, which NAMES the object. A client that never reached the cluster says «not found» too
- *  (its sign-in helper is not on this shell's PATH), and a server that knows no such kind answers «(NotFound)» with no name: such a call has read
- *  nothing and taken nothing away, so it is a failed one, never «absent» and never a pass */
-const ABSENT_RE = /^Error from server \(NotFound\): (?:.*: )?\S+ "[^"]+" not found\s*$/m;
-const notFound = (r) => !!r && !r.ok && ABSENT_RE.test(String(r.stderr || ''));
+/** AN OBJECT THAT DOES NOT STAND, by the SERVER's own word, which names THE OBJECT ASKED FOR. A client that never reached the cluster says «not
+ *  found» too (its sign-in helper is not on this shell's PATH), a server that knows no such kind answers «(NotFound)» with no name, and one that
+ *  misses something else on the way (a namespace, what an admission rule looks up) names that: such a call has read nothing of the object and
+ *  taken nothing away, so it is a failed one, never «absent» and never a pass */
+const ABSENT_RE = /^Error from server \(NotFound\): \S+ "([^"]+)" not found\s*$/gm;
+const absentIn = (text) => [...String(text || '').matchAll(ABSENT_RE)].map((m) => m[1]);
+const notFound = (r, name) => !!r && !r.ok && absentIn(r.stderr).includes(name);
 /** one read's answer → { ok: true, items } | { ok: false, why } — `why` a closed word (a server's own words can name a person) */
 function holderAnswer(read, r) {
   const err = String((r && r.stderr) || '');
@@ -646,7 +661,7 @@ function holdersLines(h) {
 }
 
 module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MAP, SERVICE, ACCOUNT, CODE_FILES, PRESETS_KEY, FLAG_PATH, CONTAINER, OUTSIDE, identityOf,
-  rowsOf, recordObjects, codeObject, listText, proofsOf, answerOf, oneRuleOf, proofVerdict, targetOf, presetsWith, targetIn,
+  rowsOf, recordObjects, codeObject, listText, proofsOf, errText, answerOf, oneRuleOf, besideOf, proofVerdict, targetOf, presetsWith, targetIn,
   agreedOf, noFlag, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, limitsBack, openPlanLines, closePlanLines, closedWords,
   targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX,
   USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, POD_LABEL, KIT_READS_FIRST,

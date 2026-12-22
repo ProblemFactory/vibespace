@@ -98,16 +98,18 @@ function append(o, rows) {
 }
 /** the test namespace's two test workspaces, in name order: the first proves, the second waits for the press — only in a TEST namespace
  *  of exactly those two (主开发 r8642 (4)) → { prover, held } | { why } */
-const testPair = (facts, ns) => A.pairOf(facts || [], ns);
-const noPair = (o, pair) => { append(o, [{ name: 'the test pair', verdict: A.DIFFERS, words: pair.why }]); return 1; };
+const testPair = (fleet, ns) => A.pairOf(fleet.ok ? fleet.facts : null, ns);
+const noPair = (o, pair) => { append(o, [{ name: 'the test pair', verdict: pair.unread ? A.NOT_READ : A.DIFFERS, words: pair.why }]); return 1; };
+/** the names the access rule may carry → the list | null: a Deployment was not read, so its release may be one of them */
+const recordNames = (facts, id) => (facts.some((f) => f.noDeployment !== true && typeof f.paused !== 'boolean') ? null : O.rowsOf(facts, id).rows.map((r) => r.deployment));
 
 // ── the steps ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function stepRead(o, run) {
-  const fleet = readFleet(run, o.namespace), facts = fleet.ok ? fleet.facts : [], tp = testPair(facts, o.namespace), pair = tp.why ? null : tp;
+  const fleet = readFleet(run, o.namespace), facts = fleet.ok ? fleet.facts : null, tp = testPair(fleet, o.namespace), pair = tp.why ? null : tp;
   const argv = A.readFirstArgv({ ns: o.namespace, serviceNs: o.serviceNs, held: pair ? pair.held.deployment : 'none' });
   const ask = (prog, k, extra = {}) => run(prog, argv[k], { act: `read first: ${k}`, ...extra });
   const a = { namespace: ask('kubectl', 'namespace'), rule: pair ? ask('kubectl', 'rule') : null, canI: ask('kubectl', 'canI'), absent: ask('kubectl', 'absent'), helmHelp: ask('helm', 'helmHelp'), logsHelp: ask('kubectl', 'logsHelp') };
-  const pr = ask('kubectl', 'presets'); let sec = null; try { sec = pr.ok ? JSON.parse(pr.stdout) : null; } catch { sec = null; }
+  const pr = a.presets = ask('kubectl', 'presets'); let sec = null; try { sec = pr.ok ? JSON.parse(pr.stdout) : null; } catch { sec = null; }
   const stale = A.staleCopy(sec);
   a.changed = stale ? run('kubectl', argv.changed, { input: JSON.stringify(stale), act: 'read first: a dry run with an older resourceVersion' }) : null;
   const rows = A.readFirstRows(a, { ns: o.namespace, serviceNs: o.serviceNs, releases: facts, listFlags: LIST_STATUS_FLAGS });
@@ -127,7 +129,7 @@ async function stepRead(o, run) {
 }
 async function stepStage(o, run) {
   if (!o.chart) { say('--chart: the chart you deploy with'); return 2; }
-  const pair = testPair(readFleet(run, o.namespace).facts, o.namespace);
+  const pair = testPair(readFleet(run, o.namespace), o.namespace);
   if (pair.why) return noPair(o, pair);
   // the reason file beside the report (no secret; removed at the exit, whatever ended the step) — never in a private folder of the stage's own prefix,
   // which the stage would rightly name as a leftover of an earlier run
@@ -147,35 +149,40 @@ async function stepStage(o, run) {
       // 主开发 r8680 (2): what stands under that name, read at the stage's OWN moment — other content (one that came after a clean read)
       // is refused before any apply, never merged over
       const at = A.testBindingRow(run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the test binding at the stage' }), bind, o.namespace);
-      if (at.verdict === A.DIFFERS) return [{ name: 'the fence bound to the test namespace', verdict: A.DIFFERS, words: `REFUSED before any apply: ${at.words}` }];
+      if (!A.passed(at.verdict)) return [{ name: 'the fence bound to the test namespace', verdict: at.verdict, words: `REFUSED before any apply: ${at.words}` }];
       const r = run('kubectl', A.testBindingArgv(o.namespace).apply, { input: JSON.stringify(bind), act: 'bind the fence to the test namespace' });
       const back = A.testBindingRow(run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the test binding back' }), bind, o.namespace);
-      const fenced = { name: 'the fence bound to the test namespace', verdict: r.ok && back.verdict === A.AS_TREE ? A.AS_EXPECTED : A.DIFFERS, words: r.ok ? back.words : A.wordsOf(A.reasonOf(r), 200) };
+      const fenced = A.testBindingMade(r, back);
       return !A.passed(fenced.verdict) ? [fenced] : [fenced, addRule(o, run, rule, adds)];
     },
   };
   return await wrapped(o, run, 'stage.mjs', args, () => {
-    const after = readFleet(run, o.namespace).facts || [], p = after.find((f) => f.release === pair.prover.release), h = after.find((f) => f.release === pair.held.release);
+    const after = readFleet(run, o.namespace), rowOf = (f, name, good) => {
+      const is = A.ofRelease(after, f.release, good), x = (after.facts || []).find((y) => y.release === f.release);
+      return { name, verdict: A.stands(true, is), words: is === null ? `not read (${x ? 'its Deployment' : 'the releases'})` : !x ? 'no such release is listed' : x.noDeployment ? 'no Deployment stands' : `paused ${x.paused}, a pending template ${x.pendingTemplate}, for ${x.builtFor}` };
+    };
     return [
-      { name: `the prover ${pair.prover.release}`, verdict: p && p.paused === false && p.builtFor === o.id ? A.AS_EXPECTED : A.DIFFERS, words: p ? `paused ${p.paused}, its template for ${p.builtFor}` : 'not read' },
-      { name: `the held ${pair.held.release}`, verdict: h && h.paused === true && h.pendingTemplate === true && h.builtFor === o.id ? A.AS_EXPECTED : A.DIFFERS, words: h ? `paused ${h.paused}, a pending template ${h.pendingTemplate}, for ${h.builtFor}` : 'not read' },
+      rowOf(pair.prover, `the prover ${pair.prover.release}`, (f) => f.paused === false && f.builtFor === o.id),
+      rowOf(pair.held, `the held ${pair.held.release}`, (f) => f.paused === true && f.pendingTemplate === true && f.builtFor === o.id),
     ];
   }, own);
 }
+/** a fact in a row's words, and the service's count: none where no service stands, null where it was not read */
+const said = (x) => (x === null || x === undefined ? 'not read' : x), replicas = (st) => (st.service === false ? false : st.serviceReplicas);
 async function stepOpen(o, run) {
-  const tf = `${o.report}.target-${o.id}.json`, pair = testPair(readFleet(run, o.namespace).facts, o.namespace);
+  const tf = `${o.report}.target-${o.id}.json`, pair = testPair(readFleet(run, o.namespace), o.namespace);
   if (pair.why) return noPair(o, pair);
   if (!fs.existsSync(tf)) { append(o, [{ name: 'the stage before it', verdict: A.DIFFERS, words: 'the target file the stage writes is not there: run the «stage» step first' }]); return 1; }
   const args = ['--namespace', o.namespace, '--service-namespace', o.serviceNs, '--id', o.id, '--target-file', tf, '--prove-on', pair.held.release, '--ceiling', '5/5', '--end-days', '1', ...o.pass.flatMap((n) => ['--pass-env', n])];
   let setAt = null;
   const code = await wrapped(o, run, 'open.mjs', args, async () => {
     setAt = Date.now();   // the open sets the target LAST and ends: the kit's own clock, a moment after the write
-    const st = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs, presetsName: O.PRESETS_NAME }), is = (b, want) => (b === want ? A.AS_EXPECTED : A.DIFFERS);
+    const st = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs, presetsName: O.PRESETS_NAME });
     const rows = [
-      { name: 'the record and the code', verdict: st.record === true && st.code === true ? A.AS_EXPECTED : A.DIFFERS, words: `the record ${st.record}, the code ${st.code}` },
-      { name: 'the access rule and its binding', verdict: st.role === true && st.binding === true ? A.AS_EXPECTED : A.DIFFERS, words: `the rule ${st.role}, its binding ${st.binding}` },
-      { name: 'the service up', verdict: is(st.serviceReplicas, 1), words: `${st.serviceReplicas} replica(s), ${st.serviceReady} ready` },
-      { name: 'the target, as the pods read it', verdict: is(st.target, true), words: `the presets' key ${O.PRESETS_KEY} carries a target the pod's reader takes: ${st.target}` },
+      { name: 'the record and the code', verdict: A.stands(true, st.record, st.code), words: `the record ${said(st.record)}, the code ${said(st.code)}` },
+      { name: 'the access rule and its binding', verdict: A.stands(true, st.role, st.binding), words: `the rule ${said(st.role)}, its binding ${said(st.binding)}` },
+      { name: 'the service up', verdict: A.stands(1, replicas(st)), words: st.service === false ? `no service stands in ${o.serviceNs}` : `${said(st.serviceReplicas)} replica(s), ${said(st.serviceReady)} ready` },
+      { name: 'the target, as the pods read it', verdict: A.stands(true, st.target), words: `the presets' key ${O.PRESETS_KEY} carries a target the pod's reader takes: ${said(st.target)}` },
     ];
     return rows;
   });
@@ -189,7 +196,7 @@ async function stepOpen(o, run) {
     const pick = A.openPodOf(readPods(run, o.namespace, user)), pod = pick.pod;   // B-0a39 (D): the RUNNING pod; r10489 (3): a list not read said as not read
     if (!pod) readWhy = pick.why;   // none listed · only ended pods (N) · every live pod stopping (N) · the list not read
     const r = pod ? run('kubectl', A.presetsReadArgv({ pod: pod.metadata.name, ns: o.namespace, mountPath: A.PRESETS_MOUNT }), { act: 'read the pod\'s fleet file' }) : null;
-    if (r && r.ok) readOk = true; else if (pod) readWhy = r ? A.wordsOf(A.reasonOf(r), 200) : 'not read';
+    if (r && r.ok) readOk = true; else if (pod) readWhy = A.podFileWhy(r);
     if (r && r.ok && A.seenIdOf(r.stdout) === o.id) seenAt = Date.now();
     refused = !readOk && !!r && !r.ok && /\bforbidden\b/i.test(String(r.stderr || ''));   // a refusal of your rights does not change in the wait: said at once
     return { done: seenAt !== null || refused };
@@ -199,16 +206,16 @@ async function stepOpen(o, run) {
   return code || (A.passed(m.verdict) ? 0 : 1);   // «not seen» or «not read»: the open ends non-zero
 }
 async function stepProofs(o, run) {
-  const facts = readFleet(run, o.namespace).facts || [], pair = testPair(facts, o.namespace);
+  const fleet = readFleet(run, o.namespace), facts = fleet.facts || [], pair = testPair(fleet, o.namespace);
   if (pair.why) return noPair(o, pair);
-  const names = O.rowsOf(facts, o.id).rows.map((r) => r.deployment), proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: pair.held.deployment });
+  const names = recordNames(facts, o.id), proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: pair.held.deployment });
   const answers = proofs.map((p) => run('kubectl', p.argv, { act: `proof ${p.name}` }));
-  const br = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the fence\'s binding in the test namespace' }), bound = br.ok ? true : O.notFound(br) ? false : null;   // 主开发 r8664 (3): asked before the stage bound it, a fence proof is «not yet»; a read that failed (null) says neither
+  const br = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the fence\'s binding in the test namespace' }), bound = br.ok ? true : O.notFound(br, A.testBindingName(o.namespace)) ? false : null;   // 主开发 r8664 (3): asked before the stage bound it, a fence proof is «not yet»; a read that failed (null) says neither
   const rows = A.notYetRows(A.proofRows(proofs, answers, { names, serviceNs: o.serviceNs, policyMessages: policyMessages() }), bound, o.namespace);
   const fence = rows.filter((r) => ['P2', 'P3', 'P4'].includes(r.name));
-  rows.push({ name: 'the fence\'s refusal (the read-first list\'s last row)', verdict: bound === false ? A.NOT_YET : fence.every((r) => r.got === 'policy') ? A.AS_TREE : A.DIFFERS, words: `${bound === null ? `its binding in ${o.namespace} was not read · ` : ''}${fence.map((r) => `${r.name}: ${r.got}`).join(' · ')}` });
+  rows.push({ name: 'the fence\'s refusal (the read-first list\'s last row)', verdict: bound === false ? A.NOT_YET : fence.some((r) => r.verdict === A.DIFFERS) ? A.DIFFERS : bound === null || fence.some((r) => r.got !== 'policy') ? A.NOT_READ : A.AS_TREE, words: `${bound === null ? `its binding in ${o.namespace} was not read · ` : ''}${fence.map((r) => `${r.name}: ${r.got}`).join(' · ')}` });
   append(o, rows);
-  return rows.some((r) => r.verdict === A.DIFFERS) ? 1 : 0;
+  return rows.some((r) => r.verdict === A.DIFFERS || r.verdict === A.NOT_READ) ? 1 : 0;   // «not yet» ends it 0: the stage binds the fence first
 }
 /** the tree's admission.yaml (its JSON form) → object | null */
 function admissionDoc() { try { return JSON.parse(fs.readFileSync(path.join(HERE, 'admission.yaml'), 'utf8')); } catch { return null; } }
@@ -239,26 +246,25 @@ function removeRule(o, run) {
   const before = ruleNow(o, run, 'read the network rule at the close');
   if (before.state !== 'mine' && before.state !== 'changed') return A.ruleGoneRow(before, null);
   const d = run('kubectl', A.ruleArgv(before).del, { act: 'remove the network rule of the test namespace' });
-  return A.ruleGoneRow(before, ruleNow(o, run, 'read the network rule after its removal'), d.ok ? '' : A.reasonOf(d));
+  return A.ruleGoneRow(before, ruleNow(o, run, 'read the network rule after its removal'), d.ok ? '' : A.reasonOf(d), A.refused(d));
 }
 /** the fence's own messages, read from the tree's admission.yaml (its JSON form) */
 function policyMessages() {
   try { const d = JSON.parse(fs.readFileSync(path.join(HERE, 'admission.yaml'), 'utf8')); return (d.items || [d]).filter((x) => x.kind === 'ValidatingAdmissionPolicy').flatMap((x) => ((x.spec || {}).validations || []).map((v) => v.message)).filter((m) => typeof m === 'string' && m.length > 8); } catch { return []; }
 }
 async function stepTokenProofs(o, run) {
-  const facts = readFleet(run, o.namespace).facts || [], pair = testPair(facts, o.namespace);
+  const fleet = readFleet(run, o.namespace), facts = fleet.facts || [], pair = testPair(fleet, o.namespace);
   if (pair.why) return noPair(o, pair);
   say(`token-proofs for ${o.id}:`, `  WRITE create a token of the service's account ${o.serviceNs}/${O.ACCOUNT}, 10 minutes (a TokenRequest: no object stays; the token is read in memory, written only into a private file this step removes, never printed)`,
     '  read  the proofs P6, P1–P5 and P7 AS that token (no impersonation), then impersonated again — compared row by row');
   if (!(await secondWord())) { append(o, [{ name: 'the second word', verdict: 'not given', words: 'nothing written' }]); return 3; }   // r8642 (1): a declined word is no pass
   scratch = makeScratch();
   const view = run('kubectl', ['config', 'view', '--minify', '--raw', '-o', 'json'], { act: 'read the current context\'s cluster' });
-  let minified = null; try { minified = view.ok ? JSON.parse(view.stdout) : null; } catch { minified = null; }
   const tok = run('kubectl', A.tokenArgv(o.serviceNs), { act: 'create the service\'s short-lived token' });
-  const cfg = tok.ok ? A.tokenKubeconfig(minified, tok.stdout) : { ok: false, why: `the token was not made — ${A.wordsOf(A.reasonOf(tok), 200)}` };
-  if (!cfg.ok) { append(o, [{ name: 'the token', verdict: A.DIFFERS, words: cfg.why }]); return 1; }
+  const cfg = A.tokenConfigOf(view, tok);
+  if (!cfg.ok) { append(o, [{ name: 'the token', verdict: cfg.verdict, words: cfg.why }]); return 1; }
   const file = scratch.file('k7-kubeconfig.json', cfg.text);
-  const names = O.rowsOf(facts, o.id).rows.map((r) => r.deployment), proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: pair.held.deployment });
+  const names = recordNames(facts, o.id), proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: pair.held.deployment });
   const asToken = A.proofRows(proofs, proofs.map((p) => run('kubectl', A.asTokenArgv(p.argv, file), { act: `proof ${p.name} as the token` })), { names, serviceNs: o.serviceNs, policyMessages: policyMessages() });
   const impersonated = A.proofRows(proofs, proofs.map((p) => run('kubectl', p.argv, { act: `proof ${p.name} impersonated` })), { names, serviceNs: o.serviceNs, policyMessages: policyMessages() });
   scratch.remove(); scratch = null;
@@ -267,7 +273,7 @@ async function stepTokenProofs(o, run) {
   return rows.some((r) => r.verdict !== 'equal') ? 1 : 0;
 }
 async function stepWatch(o, run) {
-  const facts = readFleet(run, o.namespace).facts || [], pair = testPair(facts, o.namespace);
+  const fleet = readFleet(run, o.namespace), facts = fleet.facts || [], pair = testPair(fleet, o.namespace);
   if (pair.why) return noPair(o, pair);
   const user = pair.held.who, who = pair.held.who;
   let pressAt = null, releasedAt = null, stopAt = null, backAt = null;
@@ -307,16 +313,16 @@ async function stepClose(o, run) {
     plan: [`  WRITE remove the fence's binding in the test namespace: ValidatingAdmissionPolicyBinding ${bn} (by its exact name; the people's binding untouched)`, A.ruleGonePlan(markOf(o))],
     act: () => {
       const d = run('kubectl', A.testBindingArgv(o.namespace).del, { act: 'remove the fence\'s test binding' });
-      const back = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the test binding back' }), gone = O.notFound(back);
-      return [{ name: 'the fence\'s binding in the test namespace removed', verdict: d.ok && gone ? A.AS_EXPECTED : A.DIFFERS, words: d.ok ? (gone ? `${bn} gone` : `${bn} read back ${back.ok ? 'still standing' : 'not read'}`) : A.wordsOf(A.reasonOf(d), 200) }, removeRule(o, run)];   // 主开发 r15122 (4): the network rule too, whatever the binding's removal said
+      const back = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the test binding back' });
+      return [A.testBindingGone(d, back, o.namespace), removeRule(o, run)];   // 主开发 r15122 (4): the network rule too, whatever the binding's removal said
     },
   };
   return wrapped(o, run, 'close.mjs', ['--namespace', o.namespace, '--service-namespace', o.serviceNs, '--clear', ...o.pass.flatMap((n) => ['--pass-env', n])], () => {
     const st = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs }), t = targetPresence(run, o.namespace, O.PRESETS_NAME);
     return [
-      { name: 'the service at zero', verdict: st.serviceReplicas === 0 ? A.AS_EXPECTED : A.DIFFERS, words: `${st.serviceReplicas} replica(s)` },
-      { name: 'the access rule and its binding gone', verdict: st.role === false && st.binding === false ? A.AS_EXPECTED : A.DIFFERS, words: `the rule ${st.role}, its binding ${st.binding}` },
-      { name: 'the target gone, as the pods read it', verdict: t === false ? A.AS_EXPECTED : A.DIFFERS, words: `a target in the presets' key ${O.PRESETS_KEY}: ${t}` },
+      { name: 'the service at zero', verdict: A.stands(0, replicas(st)), words: st.service === false ? `no service stands in ${o.serviceNs}` : st.serviceReplicas === null ? 'not read' : `${st.serviceReplicas} replica(s)` },
+      { name: 'the access rule and its binding gone', verdict: A.stands(false, st.role, st.binding), words: `the rule ${said(st.role)}, its binding ${said(st.binding)}` },
+      { name: 'the target gone, as the pods read it', verdict: A.stands(false, t), words: `a target in the presets' key ${O.PRESETS_KEY}: ${said(t)}` },
     ];
   }, own);
 }
@@ -343,7 +349,7 @@ async function wrapped(o, run, script, args, judge, own = null) {   // own (主�
   if (!planOk || ownBefore.some((r) => !A.passed(r.verdict))) { const rows = [...pre, ...ownBefore, ...(own && !own.first ? own.act() : [])]; append(o, rows); return 1; }   // one of the kit's own writes failed: nothing of the wrapped command runs
   stopSays = null;
   const act = await command(script, [...args, '--yes', '--plan-sha', digest]);
-  const rows = [...ownBefore, { name: `the ${script} writes`, verdict: act.code === 0 ? A.AS_EXPECTED : A.DIFFERS, words: A.wordsOf((act.out.trim().split('\n').reverse().find((l) => /^(STAGED|OPEN|CLOSED|STOPPED|NOTHING WRITTEN|INTERRUPTED)/.test(l)) || `exit ${act.code}`), 300) }];
+  const rows = [...ownBefore, { name: `the ${script} writes`, verdict: act.code === 0 ? A.AS_EXPECTED : A.DIFFERS, words: A.wordsOf((act.out.trim().split('\n').reverse().find((l) => /^(STAGED|OPEN|CLOSED|STOPPED|NOTHING WRITTEN|NOTHING STOOD|INTERRUPTED)/.test(l)) || `exit ${act.code}`), 300) }];
   if (act.signal || act.code === 130) { if (own && !own.first) rows.push(...own.act()); append(o, rows); return 130; }
   if (act.code === 0) rows.push(...(await judge()));
   if (own && !own.first) rows.push(...own.act());   // after the wrapped writes, whatever they did (the close's two removals: a half-done run still removes what the kit made)

@@ -107,9 +107,11 @@ module.exports = function fake(prog, argv) {
     const OTHERS = (it) => ({ ...it, metadata: { ...it.metadata, annotations: {} }, spec: { ...it.spec, ingress: [] } });   // `netRace`: another hand's object of the same name
     const key = (n) => `${ns}/${n}`;
     if (asFlag && state.refuseImpersonate) fail(`Error from server (Forbidden): serviceaccounts "releaser" is forbidden: User "made-up-owner" cannot impersonate resource "serviceaccounts" in API group "" in the namespace "rollout-system"`);
+    const NO_TIME = 'Error from server (Timeout): the server was unable to return a response in the time allotted, but may still be processing the request';   // no answer
+    if (as && state.lateProofs) fail(NO_TIME);   // every proof, the can-i list too
     if (argv[0] === 'auth' && as) {
       const lines = ['Resources                                       Non-Resource URLs   Resource Names   Verbs', 'selfsubjectreviews.authentication.k8s.io        []                  []               [create]', '                                                [/api/*]            []               [get]'];
-      for (const [k, b] of Object.entries(sd.bindings)) if (k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as)) { const r = sd.roles[`${ns}/${b.roleRef.name}`]; if (r) for (const rule of r.rules) lines.push(`deployments.apps                                []                  [${[...rule.resourceNames].sort().join(' ')}]   [${rule.verbs.join(' ')}]`); }
+      for (const [k, b] of Object.entries(sd.bindings)) if (k.startsWith(`${ns}/`) && b.subjects.some((x) => `system:serviceaccount:${x.namespace}:${x.name}` === as)) { const r = sd.roles[`${ns}/${b.roleRef.name}`]; if (r) for (const rule of r.rules) for (const n of rule.resourceNames.length ? [...rule.resourceNames].sort() : ['']) lines.push(`deployments.apps                                []                  [${n}]   [${rule.verbs.join(' ')}]`); }   // the client breaks a rule down before it prints it: one row for each name
       if (state.extraRule) lines.push('secrets                                         []                  []               [get]');
       return say(lines.join('\n') + '\n');
     }
@@ -164,13 +166,14 @@ module.exports = function fake(prog, argv) {
       if (!m[key(argv[2])]) fail(`Error from server (NotFound): ${argv[1]}s.rbac.authorization.k8s.io "${argv[2]}" not found`);
       delete m[key(argv[2])]; save(); return say(`${argv[1]}.rbac.authorization.k8s.io "${argv[2]}" deleted\n`);
     }
+    const at = ns === N.serviceNs;   // the service stands in ITS namespace alone
     if (argv[0] === 'scale' && argv[2] === N.service) {
-      if (!sd.service) fail('error: no objects passed to scale deployments.apps "releaser" not found');   // the client's own word: it names no «(NotFound)»
+      if (!at || !sd.service) fail('error: no objects passed to scale deployments.apps "releaser" not found');   // the client's own word: it names no «(NotFound)»
       if (state.failScale) fail('Error from server (Forbidden): deployments.apps "releaser" is forbidden: User "made-up-owner" cannot patch resource "deployments/scale"');
       sd.service.replicas = Number(String(flag('--replicas') || (argv.find((x) => x.startsWith('--replicas=')) || '').slice(11))); save(); return say('deployment.apps/releaser scaled\n');
     }
     if (argv[0] === 'get' && argv[1] === 'deployment' && argv[2] === N.service) {
-      if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
+      if (!at || !sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
       return say(JSON.stringify({ kind: 'Deployment', metadata: { name: N.service }, spec: { replicas: sd.service.replicas }, status: { readyReplicas: state.serviceStuck ? 0 : sd.service.replicas } }));
     }
     if (argv[0] === 'logs' && argv[1] === `deployment/${N.service}` && argv[argv.indexOf('-c') + 1] === N.serviceContainer) {   // r7760 (1b): the service's log — the last --tail lines, then --limit-bytes from their start
@@ -274,7 +277,8 @@ module.exports = function fake(prog, argv) {
     }
     if (argv[0] === 'get' && argv[1] === 'deployment') {
       const r = relOfUser(userOfDep(argv[2]));
-      if (!r || ns !== USERS) fail('Error from server (NotFound): deployments.apps "' + argv[2] + '" not found');
+      if (r && [].concat(state.lateDeployment || []).includes(r.values.user)) fail(NO_TIME);   // this release's Deployment is not read
+      if (!r || ns !== USERS || [].concat(state.noDeployment || []).includes(r.values.user)) fail('Error from server (NotFound): deployments.apps "' + argv[2] + '" not found');
       return say(JSON.stringify(r.deployment));
     }
     if (argv[0] === 'get' && argv[1] === 'pods') { const sel = String(flag('-l')), user = sel.startsWith(`${N.label}=`) ? sel.slice(N.label.length + 1) : null; if ([].concat(state.failPods || []).includes(user)) fail('Error from server (ServiceUnavailable): the server is currently unable to handle the request (get pods)'); return say(JSON.stringify({ items: state.pods[user] || [] })); }

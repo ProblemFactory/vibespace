@@ -28,6 +28,22 @@ const TOKEN_RE = /eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/g; 
 /** what a server or a tool answered → ONE printable line, bounded; a token's shape is replaced, never kept; a table's pipe is cut */
 const wordsOf = (t, max = WORDS_MAX) => String(t == null ? '' : t).replace(TOKEN_RE, '«a token»').replace(CONTROL_RE, ' ').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, max);
 const row = (name, verdict, words, extra = {}) => ({ name, verdict, words: wordsOf(words), ...extra });
+/** THE SERVER's OWN NO, by the line that says it. A client that never reached the server has asked nothing; and a server that says it had no
+ *  time, no room or a fault inside (Timeout, ServiceUnavailable, TooManyRequests, InternalError) has judged nothing: neither is a no. Nor is
+ *  «doesn't have a resource type»: the client says it too when it could not read which kinds the server has */
+const REFUSED_RE = /^Error from server \((?:AlreadyExists|BadRequest|Conflict|Forbidden|Invalid|MethodNotAllowed|NotFound|Unauthorized)\)|^Error from server\b.*\bdenied (?:the )?request\b|^The (?:\S+ "[^"]*"|request) is invalid\b|^error: You must be logged in to the server\b/m;
+const refused = (r) => !!r && !r.ok && REFUSED_RE.test(String(r.stderr || ''));
+/** did the server answer the call, with its yes or its own no? If not it is «not read», never «differs» */
+const answered = (r) => !!r && (!!r.ok || refused(r));
+/** a call's row: as the tree says · the server said otherwise · it said nothing */
+const judged = (ok, says) => (ok ? AS_TREE : says ? DIFFERS : NOT_READ);
+/** facts read one by one (true, false or a count; null: not read) beside the one value wanted → every one so · one read as something else · one not read */
+const stands = (want, ...facts) => (facts.every((f) => f === want) ? AS_EXPECTED : facts.some((f) => f !== want && f !== null && f !== undefined) ? DIFFERS : NOT_READ);
+/** a fact of ONE release from the fleet's read → true | false | null (its list, or its Deployment, was not read) */
+const ofRelease = (fleet, release, good) => {
+  const f = ((fleet && fleet.facts) || []).find((x) => x && x.release === release);
+  return !f ? (fleet && fleet.ok ? false : null) : f.noDeployment !== true && typeof f.paused !== 'boolean' ? null : good(f);
+};
 
 // ── STEP read: THE READ-FIRST LIST (O.KIT_READS_FIRST), read-only, before any write ─────────────────────────────────────────────────
 const CANI_HEADER = Object.freeze(['Resources', 'Non-Resource URLs', 'Resource Names', 'Verbs']);
@@ -61,53 +77,59 @@ function staleCopy(secret) {
  *  file), and never in the chart's own namespace for people's workspaces — a mistyped --namespace must never stage and open every real
  *  workspace in it → the reason in words, or null */
 function notTestWhy(releases, ns) {
-  const all = releases || [], withFile = all.filter((f) => f && f.overrideFile === true);
+  const all = releases || [], withFile = all.filter((f) => f && f.overrideFile === true), dark = all.filter((f) => f && f.overrideFile === null).length;
   if (ns === O.USERS_NS) return `${ns}: the chart's own namespace for people's workspaces — the kit runs only in a TEST namespace`;
   if (all.length > 2) return `${ns}: ${all.length} release(s) — the kit runs only where there are exactly its TWO test workspaces`;
-  if (all.length < 2 || withFile.length !== 2) return `${ns}: ${all.length} release(s), ${withFile.length} with the override file — the test needs TWO (one proves, one waits for the press)`;
+  if (all.length < 2 || withFile.length !== 2) return `${ns}: ${all.length} release(s), ${withFile.length} with the override file${dark ? `, the stored values of ${dark} not read` : ''} — the test needs TWO (one proves, one waits for the press)`;
   return null;
 }
-/** the test pair, in name order: the first proves, the second waits for the press → { prover, held } | { why } */
+/** …and where the releases (`null`: their list was not read), or the stored values of one, were not read that is said, never «0 release(s)» */
+function testWhy(releases, ns) {
+  const dark = ns === O.USERS_NS ? null : !Array.isArray(releases) ? 'its releases were not read' : releases.length === 2 && releases.some((f) => f && f.overrideFile === null) && !releases.some((f) => f && f.overrideFile === false) ? 'the stored values of a test workspace were not read' : null;
+  return { why: dark ? `${ns}: ${dark}` : notTestWhy(releases, ns), unread: !!dark };
+}
+/** the test pair, in name order: the first proves, the second waits for the press → { prover, held } | { why, unread } */
 function pairOf(releases, ns) {
-  const why = notTestWhy(releases, ns);
-  if (why) return { why };
+  const no = testWhy(releases, ns);
+  if (no.why) return no;
   const two = releases.filter((f) => f.overrideFile === true).sort((a, b) => (a.release < b.release ? -1 : 1));
-  if (!two.every((f) => typeof f.who === 'string')) return { why: `${ns}: a test workspace whose user was not read` };
+  if (!two.every((f) => typeof f.who === 'string')) return { why: `${ns}: a test workspace whose user was not read`, unread: false };
   return { prover: two[0], held: two[1] };
 }
 /** the read-first rows, in KIT_READS_FIRST's order, from the answers ({ ok, stdout, stderr } each; a missing one = not read) and the
  *  facts the kit read → [{ name, assumed, verdict, words, stop? }] — `stop` names a row the kit cannot go past */
 function readFirstRows(a, { ns, serviceNs, releases = [], listFlags = [] }) {
-  const ans = (k) => a[k] || null, err = (r) => (r ? reasonOf(r, '') : 'not read');
+  const all = releases || [], ans = (k) => a[k] || null, err = (r) => (r ? reasonOf(r, '') : 'not read');
   const out = [];
   for (const k of O.KIT_READS_FIRST) {
     const base = { assumed: k.assumed, when: k.when };
     if (k.name === 'the users\' namespace') {
-      const r = ans('namespace'), withFile = releases.filter((f) => f.overrideFile === true), why = notTestWhy(releases, ns), users = ns === O.USERS_NS;   // 主开发 r8642 (4)
+      const r = ans('namespace'), withFile = all.filter((f) => f.overrideFile === true), { why, unread } = testWhy(releases, ns), users = ns === O.USERS_NS;   // 主开发 r8642 (4)
       const ok = r && r.ok && !why;
-      out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, ok ? `${ns}: ${releases.length} release(s), ${withFile.length} with the override file` : users ? why : !r || !r.ok ? `${ns}: ${err(r)}` : why), ...base, ...(ok ? {} : { stop: 'the test namespace and its two test workspaces' }) });
+      out.push({ ...row(k.name, judged(ok, users || (r && r.ok ? !unread : refused(r))), ok ? `${ns}: ${all.length} release(s), ${withFile.length} with the override file` : users ? why : !r || !r.ok ? `${ns}: ${err(r)}` : why), ...base, ...(ok ? {} : { stop: 'the test namespace and its two test workspaces' }) });
     } else if (k.name === 'the access rule\'s refusal') {
       const r = ans('rule'), kind = r ? O.answerOf(r, serviceNs) : 'not read';
-      out.push({ ...row(k.name, kind === 'rule' ? AS_TREE : DIFFERS, err(r)), ...base, ...(kind === 'impersonation' ? { stop: 'your rights may not act as the service' } : {}) });
+      out.push({ ...row(k.name, judged(kind === 'rule', answered(r) || !['other', 'not read'].includes(kind)), err(r)), ...base, ...(kind === 'impersonation' ? { stop: 'your rights may not act as the service' } : {}) });
     } else if (k.name === 'the impersonation refusal') {
       const r = ans('canI'), imp = r && !r.ok && /cannot impersonate/i.test(err(r));
-      out.push({ ...row(k.name, r && (r.ok || imp) ? AS_TREE : DIFFERS, r && r.ok ? 'answered: your rights may act as the service' : err(r)), ...base, ...(imp ? { stop: 'your rights may not act as the service: no proof can be asked' } : {}) });
+      out.push({ ...row(k.name, judged(r && (r.ok || imp), answered(r)), r && r.ok ? 'answered: your rights may act as the service' : err(r)), ...base, ...(imp ? { stop: 'your rights may not act as the service: no proof can be asked' } : {}) });
     } else if (k.name === 'the can-i table') {
       const r = ans('canI'), head = r && r.ok ? headerOf(r.stdout) : [], extra = r && r.ok ? O.oneRuleOf(r.stdout, []).extra : [];
       const ok = r && r.ok && JSON.stringify(head) === JSON.stringify(CANI_HEADER) && extra.length === 0;
-      out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, !r || !r.ok ? err(r) : JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : extra.length ? `SURPLUS beyond the platform's defaults: ${extra.join('; ')}` : 'the platform\'s default rows only'), ...base, ...(extra.length ? { stop: 'a right beyond the platform\'s defaults: settle it first' } : {}) });
+      out.push({ ...row(k.name, judged(ok, answered(r)), !r || !r.ok ? err(r) : JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : extra.length ? `SURPLUS beyond the platform's defaults: ${extra.join('; ')}` : 'the platform\'s default rows only'), ...base, ...(extra.length ? { stop: 'a right beyond the platform\'s defaults: settle it first' } : {}) });
     } else if (k.name === 'an absent object') {
-      const r = ans('absent'), ok = O.notFound(r);
-      out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, r && r.ok ? `the record stands (${wordsOf(r.stdout, 80)}): an open stands, or a close left it — run close.mjs first` : err(r)), ...base, ...(r && r.ok ? { stop: 'a record stands' } : {}) });
+      const r = ans('absent'), ok = O.notFound(r, O.RECORD_MAP);
+      out.push({ ...row(k.name, judged(ok, answered(r)), r && r.ok ? `the record stands (${wordsOf(r.stdout, 80)}): an open stands, or a close left it — run close.mjs first` : err(r)), ...base, ...(r && r.ok ? { stop: 'a record stands' } : {}) });
     } else if (k.name === 'a changed object') {
-      const r = ans('changed'), ok = r && !r.ok && /conflict|has been modified/i.test(err(r));
-      out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, r ? (r.ok ? 'the dry run was ADMITTED with an older resourceVersion' : err(r)) : 'not read (the presets Secret was not read)'), ...base });
+      const r = ans('changed'), pr = ans('presets'), ok = r && !r.ok && /conflict|has been modified/i.test(err(r));   // the probe rides the presets Secret: where that was not read, ITS answer is the row's
+      const noProbe = pr && pr.ok ? 'the presets Secret came back with no resourceVersion to ask with' : `the presets Secret was not read${pr ? `: ${quietly(pr, '')}` : ''}`;
+      out.push({ ...row(k.name, judged(ok, answered(r || pr)), r ? (r.ok ? 'the dry run was ADMITTED with an older resourceVersion' : err(r)) : noProbe), ...base });
     } else if (k.name === 'the release tool\'s list') {
       const r = ans('helmHelp'), text = r && r.ok ? r.stdout : '', missing = [...listFlags, '--max', '--offset', '--output'].filter((f) => !text.includes(f));
-      out.push({ ...row(k.name, r && r.ok && !missing.length ? AS_TREE : DIFFERS, !r || !r.ok ? err(r) : missing.length ? `its help names no ${missing.join(', ')}` : 'its help names every flag the list asks'), ...base });
+      out.push({ ...row(k.name, judged(r && r.ok && !missing.length, r && r.ok), !r || !r.ok ? err(r) : missing.length ? `its help names no ${missing.join(', ')}` : 'its help names every flag the list asks'), ...base });
     } else if (k.name === 'the log read') {
       const r = ans('logsHelp'), text = r && r.ok ? r.stdout : '', missing = ['--tail', '--limit-bytes', '--container'].filter((f) => !text.includes(f));
-      out.push({ ...row(k.name, r && r.ok && !missing.length ? AS_TREE : DIFFERS, !r || !r.ok ? err(r) : missing.length ? `its help names no ${missing.join(', ')}` : 'its help names --tail, --limit-bytes and --container'), ...base });
+      out.push({ ...row(k.name, judged(r && r.ok && !missing.length, r && r.ok), !r || !r.ok ? err(r) : missing.length ? `its help names no ${missing.join(', ')}` : 'its help names --tail, --limit-bytes and --container'), ...base });
     } else {
       out.push({ ...row(k.name, 'read by the open\'s proofs', 'the access rule must stand for it: the open\'s proofs read it, and the kit\'s «proofs» step keeps its words'), ...base });
     }
@@ -126,7 +148,7 @@ function holdersRow(h) {
 const HOLDERS_WORDS_MAX = 1000;   // eight lists by their names, each with a namespace of 63 characters and its closed word, fit whole
 /** A WRAPPED PLAN's OWN REFUSALS, for the report: the lines the plan writes at its left edge (none, or its two spaces). A holder stands
  *  deeper in, so no name of one goes into the report, whatever words it is made of */
-const refusalsOf = (text) => String(text || '').split('\n').filter((l) => /^(?: {2})?REFUSED |^NOTHING /.test(l)).map((l) => l.trim()).join(' · ');
+const refusalsOf = (text) => String(text || '').split('\n').filter((l) => /^(?: {2})?REFUSED |^NOTHING |^the releases could not be read/.test(l)).map((l) => l.trim()).join(' · ');
 
 // ── 主开发 r8664: THE FENCE IN THE TEST NAMESPACE — a SECOND binding of the same policy, the test namespace's alone ─────────────────
 /** the label the cluster sets on every namespace itself, its own name — nobody can take it off (a label somebody PUTS ON a namespace
@@ -162,9 +184,29 @@ function bindingSpecOf(b) {
 function testBindingRow(answer, rendered, ns) {
   const name = 'the fence\'s binding in the test namespace', err = answer ? reasonOf(answer, '') : 'not read';
   if (!rendered) return row(name, DIFFERS, 'the tree\'s admission.yaml holds no binding of the policy: nothing to render');
-  if (!answer || !answer.ok) return O.notFound(answer) ? row(name, AS_EXPECTED, `not bound yet: the stage binds it (${testBindingName(ns)}, selected by the namespace's own name label)`) : row(name, DIFFERS, err);
+  if (!answer || !answer.ok) return O.notFound(answer, testBindingName(ns)) ? row(name, AS_EXPECTED, `not bound yet: the stage binds it (${testBindingName(ns)}, selected by the namespace's own name label)`) : row(name, answered(answer) ? DIFFERS : NOT_READ, err);
   let live = null; try { live = JSON.parse(answer.stdout); } catch { live = null; }
-  return live && bindingSpecOf(live) === bindingSpecOf(rendered) ? row(name, AS_TREE, `${testBindingName(ns)} stands as the tree renders it`) : { ...row(name, DIFFERS, `${testBindingName(ns)} stands with other content: ${bindingSpecOf(live)}`), stop: 'the test namespace\'s fence binding stands with other content' };
+  if (!live) return row(name, NOT_READ, 'its answer was no object');
+  return bindingSpecOf(live) === bindingSpecOf(rendered) ? row(name, AS_TREE, `${testBindingName(ns)} stands as the tree renders it`) : { ...row(name, DIFFERS, `${testBindingName(ns)} stands with other content: ${bindingSpecOf(live)}`), stop: 'the test namespace\'s fence binding stands with other content' };
+}
+/** the stage's row for the binding it made: judged by what is READ BACK (`back`, the row above), never by the write's own answer, but for the server's own no */
+function testBindingMade(r, back) {
+  const said = (verdict, words) => ruleSaid('the fence bound to the test namespace', verdict, words), why = r.ok ? 'the cluster took the write' : wordsOf(reasonOf(r), 200);
+  if (refused(r)) return said(DIFFERS, why);
+  if (back.verdict === AS_TREE) return said(AS_EXPECTED, back.words);
+  if (back.verdict === AS_EXPECTED) return said(DIFFERS, `it does not stand after the write (${why})${r.ok ? '' : ': it may still come. «close» removes it'}`);   // the row's «not bound yet»
+  const wrote = r.ok ? why : `the write was not answered (${why})`;
+  if (back.stop) return said(back.verdict, `${wrote}; ${back.words}`);   // read, and it holds other content
+  return said(back.verdict, `${wrote}, and what stands was not read: ${wordsOf(back.words, 200)}. It may stand: «close» removes it`);
+}
+/** the close's row for the binding it removed: gone is READ, never taken from the removal's answer (which can be lost on its way); one that stands
+ *  is said so, with the one command */
+function testBindingGone(d, back, ns) {
+  const bn = testBindingName(ns), said = (verdict, words) => ruleSaid('the fence\'s binding in the test namespace removed', verdict, words);
+  const took = d.ok ? 'the cluster took its removal' : wordsOf(reasonOf(d), 200), byHand = `by hand: kubectl delete validatingadmissionpolicybinding ${bn}`;
+  if (O.notFound(back, bn)) return said(AS_EXPECTED, `${bn} gone`);
+  if (back && back.ok) return said(DIFFERS, `${bn} STILL STANDING (${took}); ${byHand}`);
+  return said(refused(d) || refused(back) ? DIFFERS : NOT_READ, `${bn} was not read after its removal (${took}; the read: ${wordsOf(reasonOf(back), 200)}); when it stands, ${byHand}`);
 }
 const testBindingArgv = (ns) => ({ get: ['get', 'validatingadmissionpolicybinding', testBindingName(ns), '-o', 'json'], apply: ['apply', '-f', '-', '-o', 'name'], del: ['delete', 'validatingadmissionpolicybinding', testBindingName(ns), '--ignore-not-found'] });
 // ── 主开发 r15122: THE TEST NAMESPACE's WAY TO THE SERVICE — a SECOND ingress rule, the test namespace's alone ─────────────────────────
@@ -235,13 +277,17 @@ function testRuleOf(doc, { ns, serviceNs, run }) {
  *  first words. The error's own line on, that no answer came in time, then what stood above it and is no warning (a sign-in helper says there what
  *  to do); with no such line, that no answer came in time, or the client's own words, and the other of the two after it. When its tries are all
  *  the client printed, the last of them is its own words: it holds the reason */
-const ERROR_LINE_RE = /^(?:Error from server|error: |Error: |Unable to connect|The connection to the server|The \S+ "[^"]*" is invalid)/, CHATTER_RE = /^(?:Warning: |[IWE]\d{4} )/;
+const ERROR_LINE_RE = /^(?:Error from server|error: |Error: |Unable to connect|The connection to the server|The (?:\S+ "[^"]*"|request) is invalid)/, CHATTER_RE = /^(?:Warning: |[IWE]\d{4} )/;
 function reasonOf(a, none = 'no answer') {
   const lines = String((a && (a.stderr || a.stdout)) || '').split('\n').map((l) => l.trim()).filter(Boolean), at = lines.findIndex((l) => ERROR_LINE_RE.test(l));
   const own = lines.filter((l, i) => !CHATTER_RE.test(l) && (at < 0 || i < at)).join(' ') || (at < 0 && lines.filter((l) => !/^Warning: /.test(l)).pop()) || '', words = (a && a.words) || '';
   const late = a && a.timedOut ? words : '', parts = at >= 0 ? [lines.slice(at).join(' '), late, own] : late ? [late, own] : [own, words];
   return parts.filter(Boolean).join(' · ') || lines.join(' ') || none;
 }
+/** …of a call whose output is never quoted (a Secret, a credential, a token): a stop half way through may leave a piece of it on its way out */
+const quietly = (a, none) => reasonOf(a && { ...a, stdout: '' }, none);
+/** why a pod's fleet file (a key of the presets Secret) was not read, from its exec's answer */
+const podFileWhy = (r) => (r ? wordsOf(quietly(r), 200) : 'not read');
 /** WHAT STANDS NOW, from one list of the service's namespace → { state, closed, unjudged, name, at, ns, marked, want, ports, out, byKit?, why? }. The
  *  states: «no rule» (calls may be turned away and the tree holds no rule to copy) · «not read» · «absent» · «mine» (this report's mark, the
  *  content as rendered) · «changed» (this report's mark, other content) · «not mine». `closed`: some rule there turns calls to the
@@ -286,7 +332,7 @@ const WAY_OUT_ROW = 'the service\'s way out to the cluster\'s API';
 function wayOutRow(d, there) {
   const say = (verdict, words) => ruleSaid(WAY_OUT_ROW, verdict, words), o = d.out;
   if (!o) return say(NOT_READ, `not judged, for the network rules of ${d.at} were not read: ${d.why}`);
-  if (!there || !there.ok) return O.notFound(there) ? say(DIFFERS, `not judged: the service does not stand in ${d.at}. Name its namespace with --service-namespace, or apply deploy/fleet-release/releaser.yaml first; then ${NEW_REPORT}`) : say(NOT_READ, `not judged, for the service in ${d.at} was not read: ${there ? wordsOf(reasonOf(there), 200) : 'not asked'}`);
+  if (!there || !there.ok) return O.notFound(there, O.SERVICE) ? say(DIFFERS, `not judged: the service does not stand in ${d.at}. Name its namespace with --service-namespace, or apply deploy/fleet-release/releaser.yaml first; then ${NEW_REPORT}`) : say(NOT_READ, `not judged, for the service in ${d.at} was not read: ${there ? wordsOf(reasonOf(there), 200) : 'not asked'}`);
   const more = o.unjudged ? `. ${o.unjudged} rule(s) there select pods by labels it cannot judge: read them when a press lifts no hold` : '', judged = o.unjudged ? ' that this run can judge' : '';
   if (!o.shut) return say(AS_EXPECTED, `no NetworkPolicy in ${d.at}${judged} turns the service's own calls away${more}`);
   if (o.opens.length) return say(AS_EXPECTED, `${o.opens.join(', ')} in ${d.at} lets the service's own calls out; whether it leads to the cluster's API is not read here${more}`);
@@ -305,20 +351,21 @@ function ruleAddedRow(back, answer) {
   if (back.state === 'not read') return said(NOT_READ, `not read back (${back.why}): ${back.name} may stand in ${back.at}; «close» removes it, or by hand: ${removeByHand(back.name, back.at)}`);
   if (back.state !== 'absent') return said(DIFFERS, ruleRow('stage', back).words);
   const err = answer && !answer.ok ? reasonOf(answer, '') : '';   // «not made» only on the server's own refusal: a write nobody answered may still come
-  return said(DIFFERS, REFUSED_RE.test(err) ? `not made: ${wordsOf(err, 300)}`
+  return said(DIFFERS, refused(answer) ? `not made: ${wordsOf(err, 300)}`
     : `not seen after the write (${answer && answer.ok ? 'the cluster took it, and it does not stand' : `not answered: ${wordsOf(err || 'no word came', 200)}`}): it may still come. «close» removes it, or by hand: ${removeByHand(back.name, back.at)}`);
 }
-const REFUSED_RE = /\((?:AlreadyExists|Forbidden|Unauthorized|Invalid|BadRequest|NotFound|MethodNotAllowed)\)|" is invalid:|denied the request/;
-/** the close's row: gone is READ, never taken from the delete's answer; anything else is said as STILL STANDING, with the one command */
-function ruleGoneRow(before, back, why = '') {
+/** the close's row: gone is READ, never taken from the delete's answer; anything else is said as STILL STANDING, with the one command. Where nobody
+ *  read what stands it is «not read», unless the server itself refused the removal (`no`). `back` null: no removal was asked */
+function ruleGoneRow(before, back, why = '', no = false) {
   const said = (verdict, words) => ruleSaid(RULE_GONE, verdict, words);
   const none = (d) => !!d && (d.state === 'absent' || d.state === 'no rule');   // «no rule»: nothing of that name stands either, and the tree's file has changed since
   if (none(before)) return said(AS_EXPECTED, before.name ? `${before.name} does not stand in ${before.at}` : 'this run made none');
-  if (before.state === 'not mine') return said(DIFFERS, ruleRow('close', before).words);
+  const foreign = [back, before].find((d) => d && d.state === 'not mine');   // another hand's, at the first look or after the removal
+  if (foreign) return said(DIFFERS, ruleRow('close', foreign).words);
   if (!before.marked) return said(NOT_READ, `this run made none; whether one stands in ${before.at} was not read: ${before.why}`);
   if (none(back)) return said(AS_EXPECTED, `${before.name} gone from ${before.at}`);
-  const left = back || before;
-  return said(DIFFERS, `STILL STANDING as far as this run knows: ${before.name} in ${before.at}. Remove it by hand: ${removeByHand(before.name, before.at)} (${left.state === 'not read' ? `not read: ${left.why}` : why ? wordsOf(why, 200) : 'the cluster said it was deleted, and it stands'})`);
+  const left = back || before, dark = left.state === 'not read';
+  return said(dark && !no ? NOT_READ : DIFFERS, `STILL STANDING as far as this run knows: ${before.name} in ${before.at}. Remove it by hand: ${removeByHand(before.name, before.at)} (${dark ? `not read: ${left.why}${why ? `; its removal: ${wordsOf(why, 200)}` : back ? '; the cluster took its removal' : ''}` : why ? wordsOf(why, 200) : 'the cluster said it was deleted, and it stands'})`);
 }
 const ruleArgv = (d) => ({ list: ['get', NETPOL, '-n', d.at, '-o', 'json'], create: ['create', '-f', '-', '-o', 'name'], del: ['delete', NETPOL, d.name, '-n', d.at, '--ignore-not-found'] });
 /** the summary's line for a rule this run made, or MAY have (its mark is written before the write) → the line, or null. Only three things
@@ -329,36 +376,54 @@ function ruleLeftIn(text, rows) {
   const clear = judged && (last[2].includes(NOT_THIS_RUN) || (last[0] === RULE_GONE ? last[1] === AS_EXPECTED : /^not made: /.test(last[2])));
   return mark && !clear ? `STILL STANDING as far as this report knows: the network rule ${mark.rule} in ${mark.at}. «close» removes it, or by hand: ${removeByHand(mark.rule, mark.at)}` : null;
 }
-/** a fence proof asked before the test binding stands is «not yet», never «differs» (the refusal proofs run AFTER the stage) */
+/** a fence proof asked before the test binding stands is «not yet», never «differs» (the refusal proofs run AFTER the stage); one the server
+ *  did not answer stays «not read» */
 const NOT_YET = 'not yet', FENCE_PROOFS = Object.freeze(['P2', 'P3', 'P4']);
-const notYetRows = (rows, bound, ns) => (bound !== false ? rows : rows.map((r) => (FENCE_PROOFS.includes(r.name) ? { ...r, verdict: NOT_YET, words: `the fence is not bound to ${ns} yet: the stage binds it — ${r.words}` } : r)));
+const notYetRows = (rows, bound, ns) => (bound !== false ? rows : rows.map((r) => (FENCE_PROOFS.includes(r.name) && r.verdict !== NOT_READ ? { ...r, verdict: NOT_YET, words: `the fence is not bound to ${ns} yet: the stage binds it — ${r.words}` } : r)));
 
 // ── STEP proofs (and token-proofs): the proofs P1–P7 with their WORDS ────────────────────────────────────────────────────────────────
+/** P6's word where the names its rule may carry are not known (a release's Deployment was not read) */
+const UNJUDGED = 'not judged';
 /** each proof's expected kind beside the kind and the WORDS that came (the fence's refusal must name the policy AND carry one of its
- *  own messages, read from admission.yaml by the runner); P6's table shape judged (its header, exactly one rule) → rows */
+ *  own messages, read from admission.yaml by the runner); P6's table shape judged (its header, exactly one rule with `names`; null: they
+ *  were not read) → rows */
 function proofRows(proofs, answers, { names, serviceNs, policyMessages = [] }) {
   return proofs.map((p, i) => {
     const r = answers[i];
     if (!r) return { ...row(p.name, DIFFERS, 'not asked'), what: p.what, expect: p.expect, got: 'not asked' };
     let got = O.answerOf(r, serviceNs), words = r.ok ? wordsOf(r.stdout, 160) : wordsOf(reasonOf(r));
     if (p.name === 'P6' && got === 'admitted') {
-      const head = headerOf(r.stdout), one = O.oneRuleOf(r.stdout, names);
-      got = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? 'its header differs' : one.ok ? 'one rule' : 'more than one rule';
-      words = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : one.ok ? `the one rule: patch deployments.apps [${[...names].sort().join(' ')}]` : `beyond it: ${one.extra.join('; ') || 'the access rule not listed'}`;
+      const head = headerOf(r.stdout), one = O.oneRuleOf(r.stdout, names);   // a right beside the one rule is the server's own answer, whatever names that rule may carry
+      got = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? 'its header differs' : !one.ok ? 'more than one rule' : !names ? UNJUDGED : 'one rule';
+      words = JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : !one.ok ? `${one.extra.length ? 'beyond it: ' : ''}${O.besideOf(one)}` : !names ? `the table holds the access rule, for ${one.found} name(s); the Deployment of a test workspace was not read, so the names it may carry are not known` : `the one rule: patch deployments.apps [${[...names].sort().join(' ')}]`;
     }
-    if (got === 'policy' && policyMessages.length && !policyMessages.some((m) => String(r.stderr || '').includes(m))) got = 'policy, without its own message';
-    const verdict = p.informing ? `informing (${got})` : got === p.expect ? AS_EXPECTED : DIFFERS;
-    return { ...row(p.name, verdict, words), what: p.what, expect: p.expect, got };
+    if (got === 'policy' && policyMessages.length && !policyMessages.some((m) => O.errText(r).includes(m))) got = 'policy, without its own message';
+    const spoke = got !== 'other' || answered(r);   // a call the server did not answer proves nothing, the informing one too: «not read», never «differs»
+    const verdict = !spoke || got === UNJUDGED ? NOT_READ : p.informing ? `informing (${got})` : got === p.expect ? AS_EXPECTED : DIFFERS;
+    return { ...row(p.name, verdict, words), what: p.what, expect: p.expect, got, spoke };
   });
 }
 /** the token's view beside the impersonated one (the memo: «the impersonated view and the real one are shown equal») → rows */
 function sameViewRows(impersonated, token) {
   return impersonated.map((a) => {
-    const b = token.find((x) => x.name === a.name);
-    // two calls that say nothing a proof knows (a cluster not reached, a token refused) are no equal answers; the informing proof keeps its word
-    if (b && a.got === 'other' && b.got === 'other' && !/^informing/.test(a.verdict)) return { ...row(a.name, NOT_READ, `neither view answered: impersonated: ${a.words} · the real token: ${b.words}`), got: b.got };
-    return { ...row(a.name, b && b.got === a.got ? 'equal' : DIFFERS, b ? `impersonated: ${a.got} · the real token: ${b.got}${b.got === a.got ? '' : ` — ${b.words}`}` : 'not asked with the token'), got: b ? b.got : 'not asked' };
+    const b = token.find((x) => x.name === a.name), both = (say) => say.map(([who, x]) => `${who}: ${x.words}`).join(' · ');
+    if (!b) return { ...row(a.name, DIFFERS, 'not asked with the token'), got: 'not asked' };
+    // a call the server did not answer (a cluster not reached) is no view, in the informing proof too: neither the equal of another silence nor a difference
+    const views = [['impersonated', a], ['the real token', b]], mute = views.filter(([, x]) => !x.spoke);
+    if (mute.length) return { ...row(a.name, NOT_READ, `the server did not answer — ${both(mute)}`), got: b.got };
+    if ([a, b].every((x) => x.got === UNJUDGED)) return { ...row(a.name, NOT_READ, both(views)), got: b.got };
+    // two answers with a word no proof knows are not shown to be the same answer; the informing proof, which expects none, keeps its word
+    if (a.got === 'other' && b.got === 'other' && !/^informing/.test(a.verdict)) return { ...row(a.name, NOT_READ, `both answered, with a word no proof knows — ${both(views)}`), got: b.got };
+    return { ...row(a.name, b.got === a.got ? 'equal' : DIFFERS, `impersonated: ${a.got} · the real token: ${b.got}${b.got === a.got ? '' : ` — ${b.words}`}`), got: b.got };
   });
+}
+/** THE TOKEN'S CONFIG from the two calls' answers → { ok, text } | { ok: false, verdict, why }: the server's own no to the token is said first, whatever
+ *  became of the other call; a call nobody answered is «not read»; a context of another form differs. The words never quote what either printed: one holds the owner's credentials, the other a token */
+function tokenConfigOf(view, tok) {
+  if (!view.ok && !refused(tok)) return { ok: false, verdict: NOT_READ, why: `the current context was not read — ${wordsOf(quietly(view), 200)}` };
+  if (!tok.ok) return { ok: false, verdict: refused(tok) ? DIFFERS : NOT_READ, why: `no token came — ${wordsOf(quietly(tok), 200)}` };
+  let minified = null; try { minified = JSON.parse(view.stdout); } catch { minified = null; }
+  return { verdict: DIFFERS, ...tokenKubeconfig(minified, tok.stdout) };
 }
 /** the token proofs' argv: the same proofs, as the TOKEN (its kubeconfig), never --as */
 const asTokenArgv = (argv, kubeconfig) => [...argv.filter((x) => !String(x).startsWith('--as=')), `--kubeconfig=${kubeconfig}`];
@@ -511,6 +576,6 @@ function summaryLines(text, own = null) {
     ...NOT_SHOWN, `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
 }
 
-module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, notTestWhy, pairOf, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, reasonOf, WAY_OUT_ROW, wayOutRow, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
-  proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, pressAtOf, podTimesOf, openPodOf,
+module.exports = { KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, stands, ofRelease, notTestWhy, refused, pairOf, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingMade, testBindingGone, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, reasonOf, WAY_OUT_ROW, wayOutRow, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
+  proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, tokenConfigOf, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, podFileWhy, pressAtOf, podTimesOf, openPodOf,
   measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, NOT_SHOWN, holdersRow, refusalsOf, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };

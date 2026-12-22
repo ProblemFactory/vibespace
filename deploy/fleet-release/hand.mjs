@@ -77,7 +77,7 @@ async function main() {
     const recR = run('kubectl', ['get', 'configmap', O.RECORD_MAP, '-n', o.serviceNs, '-o', 'json'], { act: 'read the record' }), rec = json(recR);
     const sec = json(run('kubectl', ['get', 'secret', o.presetsName, '-n', o.namespace, '-o', 'json'], { act: 'read the presets' }));
     const now = sec ? O.targetIn(sec) : null, raw = sec ? O.targetRawIn(sec) : null;   // r7627 (6): rewritten AS WRITTEN, only paused changed
-    const rc = rec ? O.recordChanged(((rec.data || {})[O.RECORD_KEY]) || '', { id: o.id, paused }) : { ok: false, why: O.notFound(recR) ? 'no record stands (no open)' : 'the record could not be read' };
+    const rc = rec ? O.recordChanged(((rec.data || {})[O.RECORD_KEY]) || '', { id: o.id, paused }) : { ok: false, why: O.notFound(recR, O.RECORD_MAP) ? 'no record stands (no open)' : 'the record could not be read' };
     const tw = now && raw && now.id === o.id ? O.presetsWith(sec, { ...raw, paused }) : { ok: false, why: now ? 'the target standing is another id' : 'no target stands, or the presets could not be read' };
     F.out(`${o.verb} target ${P.shown(o.id, 40)} (soft: it reaches the pods and the service with the lag of a mounted file)`);
     F.out(`  ${O.inFlightOf(fleet.facts, o.id).line}`);   // r7627: what is in flight, from the facts already read
@@ -113,7 +113,7 @@ async function main() {
   }
 
   if (o.verb === 'release-agreed') {
-    const staged = fleet.facts.filter((f) => heldFor(f, o.id)), words = fleet.facts.filter((f) => typeof f.paused !== 'boolean').map((f) => ({ f, word: 'its Deployment not read' }));
+    const staged = fleet.facts.filter((f) => heldFor(f, o.id)), words = fleet.facts.filter((f) => typeof f.paused !== 'boolean').map((f) => ({ f, word: f.noDeployment === true ? 'no Deployment stands' : 'its Deployment not read' }));
     F.out(`release-agreed on ${P.shown(o.id, 40)}: ${staged.length} release(s) staged and held — ONE fixed read inside each one's pod (its flag file, ${O.FLAG_PATH}), its reply a closed word`);
     for (const { f, word } of words) F.out(`  leave   ${P.shown(f.release)}: ${word} — left alone`);
     for (const f of staged) {
@@ -126,8 +126,8 @@ async function main() {
     }
     const agreed = words.filter((x) => x.word === 'agreed');
     // a flag nobody read is no answer: with none agreed the verb ends non-zero and says how many it did not read
-    const dark = words.filter((x) => /^unread$|not read$/.test(x.word)).length;
-    if (!agreed.length) F.finish(dark ? 1 : 0, `${dark ? 'NOTHING RELEASED' : 'NOTHING TO RELEASE'}: no flag agreed (${words.length - dark} read${dark ? `, ${dark} NOT READ` : ''})`);
+    const dark = words.filter((x) => /^unread$|not read$/.test(x.word)).length, bare = words.filter((x) => x.word === 'no Deployment stands').length;
+    if (!agreed.length) F.finish(dark ? 1 : 0, `${dark ? 'NOTHING RELEASED' : 'NOTHING TO RELEASE'}: no flag agreed (${words.length - dark - bare} read${bare ? `, ${bare} with no Deployment` : ''}${dark ? `, ${dark} NOT READ` : ''})`);
     second();
     const done = [];
     for (const { f } of agreed) { const w = await releaseOne(f, { waitPod: false }); F.out(`  ${P.shown(f.release)}: ${w}`); if (/^released/.test(w)) done.push(f.release); }
@@ -155,11 +155,12 @@ async function main() {
 
   if (o.verb === 'rekey') {
     const unread = P.unreadOf(one), rev = P.revisionWords(one.revisionStatus);
+    if (!rev && one.noDeployment === true) F.finish(1, `REFUSED ${P.shown(one.release)}: no Deployment stands — NOTHING WRITTEN`);
     if (rev || unread.length) F.finish(1, `REFUSED ${P.shown(one.release)}: ${rev || `a fact unread: ${unread.join(', ')}`} — NOTHING WRITTEN`);
     if (one.adopted !== true || one.hasKey !== true) F.finish(1, `REFUSED ${P.shown(one.release)}: not adopted with a key — adopt it first — NOTHING WRITTEN`);
     const recR = run('kubectl', ['get', 'configmap', O.RECORD_MAP, '-n', o.serviceNs, '-o', 'json'], { act: 'read the record' }), rec = json(recR);
     const inRecord = rec ? O.recordChanged((rec.data || {})[O.RECORD_KEY] || '', {}).ok && JSON.parse((rec.data || {})[O.RECORD_KEY]).rows.some((r) => r.deployment === one.deployment) : false;
-    if (!rec && !O.notFound(recR)) F.finish(1, `REFUSED: the record could not be read — NOTHING WRITTEN`);
+    if (!rec && !O.notFound(recR, O.RECORD_MAP)) F.finish(1, `REFUSED: the record could not be read — NOTHING WRITTEN`);
     F.out(`rekey ${P.shown(one.release)}`, `  WRITE a new seed into ${P.shown(one.release)}'s road (a private values file, HELD; nothing restarts)`, ...(inRecord ? [`  WRITE the record's row of ${P.shown(one.deployment)}: the new public half`] : ['  (not in a standing record: no row to follow)']), '  a pod keeps answering «not known» until its mounted file refreshes; it asks again at its next press');
     second();
     const scratch = makeScratch(); F.setScratch(scratch);

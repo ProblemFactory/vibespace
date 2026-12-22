@@ -162,7 +162,7 @@ function factsOf({ row, namespace, values, deployment }, classOf, pubOf = null) 
 }
 
 /** THE STATUS WORD of one release for the owner's status command (closed words; the target's id given): a newest revision not
- *  deployed first (loud, with the owner's next step — r7313 S5, r7393 (5)), then a fact unread, no road, the loud «pending template, NOT held»,
+ *  deployed first (loud, with the owner's next step — r7313 S5, r7393 (5)), then no Deployment at all, a fact unread, no road, the loud «pending template, NOT held»,
  *  staged and held, at the target, releasing, not staged. The facts that are unread and the revision's words come from the
  *  plan's own judgement (`unread`, `revision`, handed in). → { word, loud } */
 function statusOf(f, id, { unread = () => [], revision = (st) => (st === 'deployed' ? null : `its newest revision is ${st}`) } = {}) {
@@ -170,6 +170,7 @@ function statusOf(f, id, { unread = () => [], revision = (st) => (st === 'deploy
   // workload to read, and its true words are the revision's
   const rw = typeof f.revisionStatus === 'string' && f.revisionStatus ? revision(f.revisionStatus) : null;
   if (rw) return { word: rw, loud: true };
+  if (f.noDeployment === true) return { word: 'no Deployment stands', loud: true };   // the cluster answered that none is there: no read that failed
   const u = unread(f);
   if (u.length) return { word: `a fact unread: ${u.join(', ')}`, loud: true };
   if (!f.overrideFile || !f.hasKey) return { word: 'no road (by hand)', loud: false };

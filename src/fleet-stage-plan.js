@@ -85,6 +85,7 @@ function preflight(releases, { proving = [], id = null } = {}) {
     // uninstalled one has no workload to read, and its true words are the revision's, never «a fact unread»
     const rev = typeof r.revisionStatus === 'string' && r.revisionStatus ? revisionWords(r.revisionStatus) : null;
     if (rev) { refused.push({ release: name, why: rev }); continue; }
+    if (r.noDeployment === true) { refused.push({ release: name, why: 'no Deployment stands' }); continue; }   // the cluster answered that none is there: no read that failed
     const unread = Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], r[f]));   // then: an unread values read leaves no Deployment name either (r7313 M1)
     if (unread.length) { refused.push({ release: name, why: `a fact unread: ${unread.join(', ')}` }); continue; }
     if (!named(NS_RE, r.namespace) || !named(NAME_RE, r.deployment)) { refused.push({ release: name, why: 'its namespace or Deployment name is not a name' }); continue; }
@@ -242,6 +243,7 @@ function adoptDiffOk(d, { deployment }) {
 function adoptChoice(f) {
   const r = f || {}, rev = typeof r.revisionStatus === 'string' && r.revisionStatus ? revisionWords(r.revisionStatus) : null;
   if (rev) return { refused: rev };
+  if (r.noDeployment === true) return { refused: 'no Deployment stands' };
   const unread = Object.keys(FACT_TYPES).filter((k) => !readAs(FACT_TYPES[k], r[k]));
   if (unread.length) return { refused: `a fact unread: ${unread.join(', ')}` };
   if (r.kind !== 'Deployment') return { refused: `a workload not of the chart's kind (${shown(r.kind, 20)})` };
@@ -322,10 +324,12 @@ function planLines({ id, pre, acts }) {
 }
 /** the release service in closed words: running · at zero · absent (its read answered «not found») · not read */
 const serviceWords = (x) => (x && x.service === false ? 'absent' : x && Number.isInteger(x.serviceReplicas) ? (x.serviceReplicas > 0 ? 'running' : 'at zero') : x && x.service === true ? 'present, its replica count not read' : 'not read');   // r7935 (7): the service read, only its count not
+/** a release's hold and the target of its template in closed words: a hold never read is never «not held» */
+const holdWords = (r) => (r.noDeployment === true ? 'no Deployment stands' : typeof r.paused !== 'boolean' ? 'its Deployment not read' : `${r.paused ? 'held' : 'not held'}; template for ${named(ID_RE, r.builtFor) ? r.builtFor : 'no id'}`);
 /** THE CLOSING BLOCK (r6851 (3)): what stands, read back from the cluster at every exit — the runner hands the facts */
 function closingBlock(f) {
   const x = f || {}, yes = (b) => (b === true ? 'present' : b === false ? 'absent' : 'not read'), out = ['WHAT STANDS NOW:'];   // a presence never read is said so, never «absent»
-  for (const r of x.releases || []) out.push(`  ${shown(r.release)}: ${r.paused ? 'held' : 'not held'}; template for ${named(ID_RE, r.builtFor) ? r.builtFor : 'no id'}`);
+  for (const r of x.releases || []) out.push(`  ${shown(r.release)}: ${holdWords(r)}`);
   out.push(`  the record ${yes(x.record)} · the code ${yes(x.code)} · the access rule ${yes(x.role)} · its binding ${yes(x.binding)} · the service ${serviceWords(x)} · the target ${yes(x.target)}`);
   out.push(`  the fence ${yes(x.policy)} · its binding ${yes(x.policyBinding)}`);
   return out;

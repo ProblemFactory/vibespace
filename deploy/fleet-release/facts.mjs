@@ -59,8 +59,9 @@ export function readReleases(run, namespace, { page = LIST_PAGE } = {}) {
 export function readFacts(run, namespace, row) {
   const values = json(run('helm', ['get', 'values', row.name, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s stored values` }));
   const user = values && typeof values.user === 'string' && /^[a-z0-9][a-z0-9-]{0,50}$/.test(values.user) ? values.user : null;
-  const deployment = user ? json(run('kubectl', ['get', 'deployment', `${M.DEPLOYMENT_PREFIX}${user}`, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s Deployment` })) : null;
-  return M.factsOf({ row, namespace, values, deployment }, P.classOf, (seed) => W.publicOfSeed(seed, crypto));   // the PUBLIC half only leaves (R2's record rows)
+  const name = `${M.DEPLOYMENT_PREFIX}${user}`, dr = user ? run('kubectl', ['get', 'deployment', name, '-n', namespace, '-o', 'json'], { act: `read ${row.name}'s Deployment` }) : null;
+  const facts = M.factsOf({ row, namespace, values, deployment: dr ? json(dr) : null }, P.classOf, (seed) => W.publicOfSeed(seed, crypto));   // the PUBLIC half only leaves (R2's record rows)
+  return O.notFound(dr, name) ? { ...facts, noDeployment: true } : facts;   // no workload at all: the open's plan and the agreed verb say so, and call it no read that failed
 }
 /** the whole fleet → { ok, facts: [...], words } */
 export function readFleet(run, namespace) {
@@ -85,7 +86,7 @@ export function podWords(pod) {
  *  true (a target the pod's own reader reads) / false (none, or the Secret not found) / null (the read failed) */
 export function targetPresence(run, namespace, presetsName) {
   const r = run('kubectl', ['get', 'secret', presetsName, '-n', namespace, '-o', 'json'], { act: 'read the presets', timeoutMs: 30000 });
-  if (!r.ok) return O.notFound(r) ? false : null;
+  if (!r.ok) return O.notFound(r, presetsName) ? false : null;
   const sec = json(r);
   return sec ? O.targetIn(sec) !== null : null;
 }
@@ -93,14 +94,14 @@ export function targetPresence(run, namespace, presetsName) {
  *  record's end → { open: true / false / null (unread), deadline: ms | null, end: ms | null (none) | undefined (unread) } */
 export function readWindow(run, { namespace, serviceNs = O.SERVICE_NS, presetsName = O.PRESETS_NAME }) {
   const sr = run('kubectl', ['get', 'secret', presetsName, '-n', namespace, '-o', 'json'], { act: 'read the presets', timeoutMs: 30000 }), sec = json(sr), t = sec ? O.targetIn(sec) : null;
-  const open = sec ? t !== null : O.notFound(sr) ? false : null;
+  const open = sec ? t !== null : O.notFound(sr, presetsName) ? false : null;
   if (open !== true) return { open, deadline: null, end: null };
   const cr = run('kubectl', ['get', 'configmap', O.RECORD_MAP, '-n', serviceNs, '-o', 'json'], { act: 'read the record', timeoutMs: 30000 }), cm = json(cr);
-  return { open, deadline: Date.parse(t.deadline), end: cm ? O.recordEndIn(cm) : O.notFound(cr) ? null : undefined };
+  return { open, deadline: Date.parse(t.deadline), end: cm ? O.recordEndIn(cm) : O.notFound(cr, O.RECORD_MAP) ? null : undefined };
 }
 /** what stands outside the releases, PRESENCE only (R2's objects: read, never written here) — true / false / null (unread) */
 export function readStanding(run, { namespace, serviceNs = O.SERVICE_NS, presetsName = null }) {
-  const has = (args, act) => { const r = run('kubectl', [...args, '-o', 'name'], { act, timeoutMs: 30000 }); if (r.ok) return true; return O.notFound(r) ? false : null; };
+  const has = (args, act) => { const r = run('kubectl', [...args, '-o', 'name'], { act, timeoutMs: 30000 }); if (r.ok) return true; return O.notFound(r, args[2]) ? false : null; };   // args[2]: the name asked for
   const svcRead = run('kubectl', ['get', 'deployment', O.SERVICE, '-n', serviceNs, '-o', 'json'], { act: 'read the service', timeoutMs: 30000 }), svc = json(svcRead);
   return {
     record: has(['get', 'configmap', O.RECORD_MAP, '-n', serviceNs], 'read the record'),
@@ -110,7 +111,7 @@ export function readStanding(run, { namespace, serviceNs = O.SERVICE_NS, presets
     policy: has(['get', 'validatingadmissionpolicy', O.POLICY], 'read the fence'),
     policyBinding: has(['get', 'validatingadmissionpolicybinding', O.POLICY], 'read the fence\'s binding'),
     // the service's PRESENCE told apart as every other one (the R1 cure's scenes): «not found» is absent, a failed read is unread
-    service: svc ? true : O.notFound(svcRead) ? false : null,
+    service: svc ? true : O.notFound(svcRead, O.SERVICE) ? false : null,
     serviceReplicas: svc && svc.spec && Number.isInteger(svc.spec.replicas) ? svc.spec.replicas : null,
     serviceReady: svc ? (svc.status && Number.isInteger(svc.status.readyReplicas) ? svc.status.readyReplicas : 0) : null,   // R2: the open waits for it
     ...(presetsName ? { target: targetPresence(run, namespace, presetsName) } : {}),

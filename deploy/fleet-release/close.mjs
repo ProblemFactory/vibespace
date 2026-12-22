@@ -3,8 +3,8 @@
 // «ownerStepsEachUpdate» 5): the service to 0, the binding and the access rule deleted BY EXACT NAME (a «not found» is a pass,
 // said), and with --clear the target's one field removed from the presets (the Secret's resourceVersion kept: a change meanwhile
 // refuses). The plan is printed first; a writing act runs only with --yes; the closing block is read again at every exit. Pods
-// still behind keep their notice with the by-hand words. The last word says what the close FOUND: «CLOSED» only when something stood,
-// else «NOTHING STOOD» (exit 0 both). Every act on a cluster is the owner's own hand.
+// still behind keep their notice with the by-hand words. The last word says what the close FOUND: «CLOSED» only when something stood
+// (and asks after the name of a half that found nothing), else «NOTHING STOOD» (exit 0 both). Every act on a cluster is the owner's own hand.
 import { childEnv, makeRun, tick, waitUntilAsync, PLAN_SHA_RE } from './runner.mjs';
 import { P, O, readStanding, targetPresence } from './facts.mjs';
 import { frame } from './command.mjs';
@@ -52,23 +52,24 @@ async function main() {
     if (!down.ok) F.finish(1, 'STOPPED: the service did not read back at zero — nothing after it was run');
   }
   F.out(`  ${sc.ok ? 'the service at zero' : 'the service not found — a pass'}`);
-  const found = { service: sc.ok };   // what stood, for the last word: a close of another cluster, or with another namespace, finds nothing and never says it closed it
+  const found = { service: sc.ok };   // what stood, for the last word: a close of another cluster finds nothing, one with a namespace mistyped finds half
+  let noSecret = false;
   // THE BINDING, THEN THE ACCESS RULE, by exact name
   for (const kind of ['rolebinding', 'role']) {
     await F.beforeWrite();
     const d = run('kubectl', ['delete', kind, O.ROLE, '-n', o.namespace], { act: `delete the ${kind}` });
     F.stoppedBy(d);
-    if (!d.ok && !O.notFound(d)) F.finish(1, `STOPPED at the ${kind} ${O.ROLE}${d.words ? ` — ${d.words}` : ''}: nothing after it was run`);
+    if (!d.ok && !O.notFound(d, O.ROLE)) F.finish(1, `STOPPED at the ${kind} ${O.ROLE}${d.words ? ` — ${d.words}` : ''}: nothing after it was run`);
     F.out(`  ${kind} ${O.ROLE}: ${d.ok ? 'deleted' : 'not found — a pass'}`);
     found[kind] = d.ok;
   }
   // --clear: THE TARGET's one field removed
   if (o.clear) {
     await tick();
-    const sr = run('kubectl', ['get', 'secret', o.presetsName, '-n', o.namespace, '-o', 'json'], { act: 'read the presets' }), none = O.notFound(sr);
+    const sr = run('kubectl', ['get', 'secret', o.presetsName, '-n', o.namespace, '-o', 'json'], { act: 'read the presets' }), none = O.notFound(sr, o.presetsName);
     const pw = none ? { ok: true, had: false } : O.presetsWith(json(sr), null);
     if (!pw.ok) F.finish(1, `STOPPED before the target: ${pw.why}`);
-    found.target = pw.had;
+    found.target = pw.had; noSecret = none;
     if (!pw.had) F.out(`  the target: none stood${none ? ` (no presets Secret ${P.shown(o.presetsName)} in ${P.shown(o.namespace)})` : ''} — a pass`);
     else {
       await F.beforeWrite();
@@ -80,6 +81,6 @@ async function main() {
       F.out('  the target removed (read back)');
     }
   }
-  F.finish(0, O.closedWords(found, { ns: o.namespace, serviceNs: o.serviceNs }));
+  F.finish(0, O.closedWords(found, { ns: o.namespace, serviceNs: o.serviceNs, presetsName: o.presetsName, noSecret }));
 }
 main().catch((e) => { process.stdout.write(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });

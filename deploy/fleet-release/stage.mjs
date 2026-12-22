@@ -84,7 +84,7 @@ function closing(why) {
   if (why) out(why);
   if (!ctx) return;
   const fleet = readFleet(ctx.run, ctx.o.namespace), st = readStanding(ctx.run, { namespace: ctx.o.namespace });
-  for (const l of P.closingBlock({ releases: fleet.facts.map((f) => ({ release: f.release, paused: f.paused, builtFor: f.builtFor })), ...st, target: null })) out(l);
+  for (const l of P.closingBlock({ releases: fleet.facts.map((f) => ({ release: f.release, paused: f.paused, builtFor: f.builtFor, noDeployment: f.noDeployment })), ...st, target: null })) out(l);
 }
 function finish(code, why) {
   try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { if (scratch) scratch.remove(); }
