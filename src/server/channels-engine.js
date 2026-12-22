@@ -13445,6 +13445,8 @@ function create(deps = {}) {
   function scheduleBootPending() {
     const live = store.index.live();
     const plan = new Map();   // r6: the boot's deliveries — key → {key, kind, rec, item, pk, convs:[{key, id, title, ids, elidedTagged, elidedUntagged}], oldest, n, unknown}
+    const factsByAccount = new Map();   // lane hub-loop-stalls (r14753): THIS synchronous loop's facts of each account (accountFactsOf) — it dies with the call
+    const factsOf = (aid) => { if (!factsByAccount.has(aid)) factsByAccount.set(aid, accountFactsOf(aid)); return factsByAccount.get(aid); };
     const joinPlan = (key, kind, rec, item, pk, en, pend) => {
       const p0 = plan.get(key) || { key, kind, rec, item, pk, convs: [], oldest: Infinity, n: 0, unknown: false };
       p0.convs.push({ key: en.key, id: en.id, title: humanNameOf(rec, en) || en.id, ids: [...pend.ids], elidedTagged: pend.elidedTagged, elidedUntagged: pend.elidedUntagged });
@@ -13452,8 +13454,6 @@ function create(deps = {}) {
       p0.n += pend.hits.length + pend.elided;
       plan.set(key, p0);
     };
-    const factsByAccount = new Map();   // lane hub-loop-stalls (r14753): THIS synchronous loop's facts of each account (accountFactsOf) — it dies with the call
-    const factsOf = (aid) => { if (!factsByAccount.has(aid)) factsByAccount.set(aid, accountFactsOf(aid)); return factsByAccount.get(aid); };
     for (const k of Object.keys(live)) {
       const en0 = live[k];
       if (!en0 || !Array.isArray(en0.pending) || (!en0.pending.length && !elidedTotal(en0))) continue;
