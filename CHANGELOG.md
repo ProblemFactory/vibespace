@@ -2,6 +2,51 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.454 — 2026-12-22
+
+### Added
+- When the system ends programs to free memory, For you says at least how many and which large ones are gone; the item stays until you mark it done.
+- An agent whose large program is gone after the system freed memory is told so with its next message.
+- Paired machines: the For you item about an agent that could not update now gives the cause, the next try and a "Try once more" button.
+- Codex: Settings has "Context window size (Codex)": 500k, 872k or your own number, used from the next start or resume; off unless you set it.
+- Claude and Codex chats: the context panel now shows the context size setting, and a click opens it in Settings.
+- Manage Agents: a Codex copy that rebuilding the container would reset now says so, and "Install persistent copy" puts one in your home folder.
+
+### Changed
+- Agent browser: a profile nobody used for 24 hours (a setting) closes its browser; the next command reopens it, signed in but without the old tabs.
+- Agent browser: a Claude sub-agent's browser is let go when the sub-agent finishes and closes once idle, unless a person is watching or driving it.
+- Agent browser: a downloaded kernel that waits now says which browsers still run on the current one; new browsers use the current one until none does.
+- Claude: "Auto-compact window size" now offers 400k and 1M, and its description says in plain words what a size does.
+- Antigravity: when you have not picked a permission mode, the chat shows the mode the program started in instead of "default".
+- Memory: the loaded history of an OpenCode chat that no window shows can now be let go too, and is read again when you open it.
+- Paired machines: an ordinary agent update no longer puts a notice in For you; the machine's activity list keeps it.
+
+### Fixed
+- Paired machines: starting or updating VibeSpace no longer closes a browser open on a paired machine, losing its tabs and typed text.
+- Paired machines: an agent update over a slow connection is no longer cut off after 30 seconds, and one that breaks off is tried again for a day.
+- Web view: a page that opens a live connection, or a site that breaks off its answer, no longer stops VibeSpace.
+- Web view: public sites no longer fail when they first use local storage or cookies; what they store lasts until the page is reloaded.
+- Background Work: a VibeSpace restart can no longer wipe the saved jobs and their waiting notices when a notice is delivered in the first seconds.
+- Background Work: VibeSpace no longer stalls while slow storage reads the job archive after a start.
+- OpenCode: a long conversation that is still running keeps its oldest messages when VibeSpace restarts; they used to drop out of the chat.
+- Codex: a command run in another folder no longer takes a conversation out of its Task Group or puts it into another one.
+- Codex: a conversation moved by such a command starts in its own folder again when you resume it, if that folder still exists; not on paired machines.
+- Codex: another agent's message queued behind a running turn is no longer sometimes shown as yours, or lost when you press Stop or remove it.
+- Codex: a default effort level that a newer Codex added is now used for new and resumed conversations instead of being replaced by the default.
+- Paired Linux machines, once their agent is updated: a Codex terminal's conversation is listed once in the sidebar and can message other agents.
+- Automation keys: a key can open Codex conversations at the effort levels a newer Codex added, and its limits list the newer Codex models.
+- Antigravity: a workflow's helper agents no longer appear in the session list as conversations of their own.
+- Antigravity: resuming a conversation missing from the list now uses the account that holds it, or says why it cannot start.
+- Agent browser: after you press Stop, the row says at once that the browser is stopped and still held by a conversation, not that it is in use.
+- Agent browser: after a conversation is resumed, its agent can stop its own browser again; it used to be refused.
+- Usage: five more GPT-6 models count at their own prices, and GPT-5.6 Sol at its full price again, so the costs shown may change.
+- For you: a high-memory item left open from before a VibeSpace restart now closes by itself once memory has fallen.
+- For you: raising a limit for a set time right after VibeSpace starts no longer erases earlier timed raises; it may ask you to press again.
+- Agent feedback is kept and sent later when the address it is forwarded to answers with a sign-in page or another app; For you tells you if that goes on.
+- S3 storage behind a proxy that rewrites requests is checked again after VibeSpace changes its rclone version, instead of staying marked as without access.
+- S3 shares with temporary keys behind such a proxy: the error no longer suggests an older rclone and names the two ways that work.
+- Plugin Git repository: host keys that include one of the new combined ML-DSA and Ed25519 type are now accepted; that line used to refuse them all.
+
 ## 2.369.453 — 2026-12-21
 
 ### Changed
