@@ -109,7 +109,7 @@ console.log('④ the measurement — this tree\'s walker and ledger, CLEAN and D
     const R = new UsageHistory({ dataDir: path.join(tmp, 'remote', 'data'), homeDir: path.join(tmp, 'remote', 'home') });
     fs.mkdirSync(path.join(tmp, 'remote', 'home', '.claude', 'projects'), { recursive: true });
     const ev = (i) => JSON.stringify({ rid: `req_R_${i}`, mid: `msg_R_${i}`, ts: at - (10 - i) * 60e3, sid: SID, model: 'claude-sonnet-4-5', cwd: '/r/p', origin: 'main', i: 1000, cw5: 70, cw1: 0, cr: 50, o: 200, tier: null });
-    const ing = R.ingestRemoteEvents('h1', 'box', [1, 2, 3, 4, 4, 5, 5].map(ev).join('\n') + '\n');
+    const ing = await R.ingestRemoteEvents('h1', 'box', [1, 2, 3, 4, 4, 5, 5].map(ev).join('\n') + '\n');
     ok(gateOf(ing) && ing.appended === 5 && ing.duplicates === 2, `#20 a remote machine's doubled batch (7 rows, 5 ids) lands ONCE (${ing && ing.appended} appended, ${ing && ing.duplicates} refused)`);
     ok(raw(D.shard) === 7 && raw(D.shard) !== Number(tot(D.uh).split(' ')[0]), `CONTROL: a reader that summed the shard's raw lines would read ${raw(D.shard)} requests for 5 — what this census exists to keep out`);
     // r6767 THE CLOCK PLANTED at a month's first minutes (never waited for): 1 December, 00:17Z — the hour of the kit's red. The

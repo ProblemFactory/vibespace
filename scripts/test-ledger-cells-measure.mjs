@@ -142,7 +142,7 @@ for (const row of uh.cacheCensus()) log(`MEASURE 4 CENSUS ${JSON.stringify(row)}
 // the remote id sets after an ingest into three old months
 { const m0 = memNow(); const mk = (k, ts) => JSON.stringify({ rid: 'rr_' + k, mid: 'rm_' + k, ts, sid: 'remote-s', be: 'claude', model: 'model-1', acct: null, i: 1, o: 1, cw5: 0, cw1: 0, cr: 0, cwd: '/r', origin: 'main' });
   const lines = []; for (const back of [90, 180, 270]) for (let k = 0; k < 200; k++) lines.push(mk(back * 1000 + k, NOW - back * DAY + k * 1000));
-  try { uh.ingestRemoteEvents('host-old', 'Old', lines.join('\n') + '\n'); } catch (e) { log('ingest: ' + String(e.message).slice(0, 120)); }
+  try { await uh.ingestRemoteEvents('host-old', 'Old', lines.join('\n') + '\n'); } catch (e) { log('ingest: ' + String(e.message).slice(0, 120)); }
   await new Promise((res) => setTimeout(res, 2000)); const m1 = memNow(); log(`MEASURE 4 REMOTE ID SETS after an ingest of 600 rows into three old months: heap +${m1.heapMB - m0.heapMB} MB, RSS ${m1.rssMB} MB · ${JSON.stringify(uh.cacheCensus().map((x) => [x.name || x.what || x.label, x.bytes]).slice(0, 12))}`); }
 clean();
 console.log('  ✗ MEASUREMENT-ONLY RUN — exits 1 on purpose so the kit returns its log (the MEASURE lines above are the result)');

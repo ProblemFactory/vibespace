@@ -59,7 +59,7 @@ fs.openSync = function (p, ...a) { const fd = o.openSync.call(this, p, ...a); if
 fs.readSync = function (fd, ...a) { if (fds.has(fd)) n.read++; return o.readSync.call(this, fd, ...a); };
 fs.closeSync = function (fd, ...a) { fds.delete(fd); return o.closeSync.call(this, fd, ...a); };
 fs.promises.open = async function (p, ...a) {
-  if (watched.has(String(p))) {
+  if (watched.has(String(p)) && a[0] !== 'a') {   // its reads: an append opens the shard too (B-574d: off the loop, src/usage-ledger-dedup.js ShardLanes)
     n.aopen++;
     if (asyncFail) throw Object.assign(new Error(`made-up failure (${asyncFail})`), { code: asyncFail });
     const fh = await o.popen.call(this, p, ...a), rd = fh.read.bind(fh);

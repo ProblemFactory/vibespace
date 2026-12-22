@@ -7,6 +7,9 @@
 //     site hand their rows over (pin); no synchronous call on the loop; on disk in order; past 5 MB the file is renamed after the
 //     landing that met it and the next row begins the new one; a storage that does not answer holds at most 4 MB of rows, the oldest
 //     dropped, counted and said once (主开发 r15162 (d)). RED: the release's append at the call; every row kept.
+//  ②b THE MOVED WINDOWS' ARCHIVE (B-574d, 主开发 r15199 (3)): a value about to be written over (a moved window's stamp, a replaced legacy one,
+//     the standing repair's) goes through the same appender's own door, archiveMove — off the loop, the writer's next write, never dropped
+//     at the queue's bound, the file never rolled. RED: a copy that rolls it; one that queues it as a refused reading.
 //  ③ data/usage-cache.json (a DERIVED copy: the boot's seed of the machine login's reading) is written by the STORE WRITER:
 //     the REAL setupUsage's first ingestion makes no synchronous write of it, and the bytes it lands are the release's
 //     (`{claude}` pretty-printed). RED: the release's writeUsageCache planted back (a write and a rename on the loop).
@@ -136,6 +139,37 @@ console.log('\n— ② every refused reading goes through the archive\'s ONE app
   const dS = path.join(fs.mkdtempSync(path.join(ROOT, 'app-red-')), 'archive');
   const callsS = await counting(path.dirname(dS), () => { for (const k of ['k1', 'k2', 'k3']) rel.archiveReading(path.join(dS, 'readings-window-mismatch.ndjson'), { key: k }); });
   ok(n(callsS, 'appendFileSync') === 3 && n(callsS, 'mkdirSync') === 3, `② RED CONTROL the release's append: a mkdir and an append on the loop a row (${callsS.join(' + ')})`, callsS);
+}
+// ═══ ②b the moved windows' archive ═══
+console.log('\n— ②b a value about to be written over goes to the moved windows\' archive, off the loop');
+{
+  const NAME = 'readings-foreign-usage-cache.ndjson', { QUEUE_MAX } = require(path.join(REPO, 'src/device-audit.js'));
+  const src = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), named = (f) => src(f).split('\n').filter((l) => l.includes(NAME) && !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.trim());
+  const e = named('src/server/usage-pool-engine.js'), r = named('src/usage-routes.js'), q = named('src/reading-repair.js').filter((l) => /archiveMove/.test(l));
+  ok(e.length === 1 && e[0].startsWith("require('../archive-roll.js').archiveMove(path.join(rootDir, 'data', 'archive', ") && r.length === 1 && r[0].startsWith("archiveMove(path.join(path.dirname(USAGE_CACHE_DIR), 'archive', ") && q.length === 1 && q[0].startsWith('function _queueMoves(R, archived)'),
+    '②b the pool engine and the /usage panel each name it at one site, the archive\'s one door; the standing repair queues through it too', { e, r, q });
+  // on the REAL writer: no folder yet, two rows, nothing on the loop; a file past 5 MB takes its row and stays where it is
+  const dM = path.join(fs.mkdtempSync(path.join(ROOT, 'moves-')), 'archive'), fM = path.join(dM, NAME);
+  const calls = await counting(path.dirname(dM), () => { for (const k of ['m1', 'm2']) AR.archiveMove(fM, { migration: 'window-moved', key: k, was: 1, now: 2 }); });
+  const landed = await AR.settled(fM), rows = fs.readFileSync(fM, 'utf8');
+  ok(calls.length === 0 && landed === true && rows === ['m1', 'm2'].map((k) => JSON.stringify({ migration: 'window-moved', key: k, was: 1, now: 2 }) + '\n').join(''), `②b two rows: ${calls.length} synchronous calls on the loop, on disk in order, each as its writer gave it`, { calls, rows });
+  const big = (mod, tag) => { const d = fs.mkdtempSync(path.join(ROOT, `moves-${tag}-`)), f = path.join(d, NAME); fs.writeFileSync(f, 'a'.repeat(MB5 + 17) + '\n'); mod.archiveMove(f, { key: tag }); return { d, f, done: mod.settled(f) }; };
+  const ROLLS = M.load('src/archive-roll.js', anchored(ROLL_SRC, 'roll: path.basename(file) === MOVES ? null : async () =>', 'roll: async () =>', 'this file never rolled'), 'moves-rolled');
+  const stays = big(AR, 'cure'); await stays.done;
+  const goes = big(ROLLS, 'red'); await goes.done; for (const end = Date.now() + 5000; fs.existsSync(goes.f) && Date.now() < end;) await new Promise((res) => setTimeout(res, 5));
+  ok(fs.readdirSync(stays.d).join() === NAME && fs.readFileSync(stays.f, 'utf8').endsWith('\n{"key":"cure"}\n'), '②b past 5 MB it is not rolled: one file, its last row the new one', fs.readdirSync(stays.d));
+  ok(!fs.existsSync(goes.f), '②b RED CONTROL (a copy that rolls it as the refused readings\'): the file is renamed away', fs.readdirSync(goes.d));
+  // a storage that does not answer: every row waits, past the queue's bound — each is the only copy of what was written over — and is asked for as the next write
+  const held = (mod, tag) => {
+    const fB = path.join(fs.mkdtempSync(path.join(ROOT, `moves-held-${tag}-`)), NAME), w = { o: null, dirty(_f, o) { w.o = o; }, durable: async () => false };
+    for (let i = 0; i < 70; i++) mod.archiveMove(fB, { key: i, pad: 'x'.repeat(64 * 1024) }, { writer: w, log: () => { } });
+    const { append } = w.o.produce(); w.o.onWritten(true);
+    return { n: append.trim().split('\n').length, bytes: Buffer.byteLength(append), lost: mod.lost(fB).total, urgent: w.o.urgent === true };
+  };
+  const PACED = M.load('src/archive-roll.js', anchored(ROLL_SRC, "append(JSON.stringify(row) + '\\n', { keep: true, act: true })", "append(JSON.stringify(row) + '\\n')", 'a move kept, and an act'), 'moves-paced');
+  const hc = held(AR, 'cure'), hr = held(PACED, 'red');
+  ok(hc.n === 70 && hc.lost === 0 && hc.bytes > QUEUE_MAX && hc.urgent, `②b a storage that does not answer: all ${hc.n} rows wait (${hc.bytes} bytes, past the bound ${QUEUE_MAX}), none dropped, asked for as the writer's next write`, hc);
+  ok(hr.lost > 0 && !hr.urgent, `②b RED CONTROL (a copy that queues them as the refused readings): ${hr.lost} dropped, and at the writer's pace`, hr);
 }
 // ═══ ③ data/usage-cache.json through the store writer ═══
 console.log('\n— ③ data/usage-cache.json is written by the store writer');

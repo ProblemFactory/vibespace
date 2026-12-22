@@ -3790,7 +3790,7 @@ esac
     const probeRows = () => probeLogMod.readProbeLog(w.dataDir, { rung: 'panel' });
     const archive = () => { const f = landedFile(path.join(w.dataDir, 'archive', 'readings-window-mismatch.ndjson')); try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
     const apiWin = (id = w.LINK) => { try { return JSON.parse(fs.readFileSync(path.join(w.cacheDir, readingLag.apiWindowSidecarName(id)), 'utf8')); } catch { return null; } };
-    const foreignArchive = () => { const f = path.join(w.dataDir, 'archive', 'readings-foreign-usage-cache.ndjson'); try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+    const foreignArchive = () => { const f = landedFile(path.join(w.dataDir, 'archive', 'readings-foreign-usage-cache.ndjson')); try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
     const setPanel = (text) => { fs.writeFileSync(path.join(root, 'panel-x.txt'), text); fs.writeFileSync(path.join(root, 'mode'), 'panel:panel-x.txt'); }; // the fake answers THIS panel whatever org it finds
     return { ...w, root, home, bin, mkUsage, withHome, spawns, probeRows, archive, foreignArchive, apiWin, setPanel, setMode: (m) => fs.writeFileSync(path.join(root, 'mode'), m) };
   };

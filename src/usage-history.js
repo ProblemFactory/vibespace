@@ -391,6 +391,7 @@ class UsageHistory {
     this._commitSliceBytes = commitSliceBytes;   // r10634 (9): the commit's slice (a suite passes a small one)
     this._onCommitSlice = typeof onCommitSlice === 'function' ? onCommitSlice : null;   // a suite's seam: called after each slice landed (a throw = a stop there)
     this._commitCaps = null;   // r10634 (9): while a commit's slices run, shard name → its size before them: a reader reads no further
+    this._lanes = new (require('./usage-ledger-dedup.js').ShardLanes)();   // B-574d: every append to a shard, off the loop, one lane a shard
     // lane fuse-canary-notice (B-b327): `paused(roots)` = the mount-health gate (src/server/mount-health-watch.js) —
     // true while the mount under any of the walk's roots is wedged: a timed scan does not start, a walk in flight stops at
     // its next yield (cursors untouched, nothing appended: the next scan redoes it). A forced scan is never paused.
@@ -976,8 +977,9 @@ class UsageHistory {
       const refuses = partial || stopped ? (id) => (partial && partial.has(id)) || (stopped && stopped.has(id)) || !!(knows && knows(id)) : knows;
       // r10634 (9) (lane hub-loop-stalls — at 80 live conversations the boot's longest named hold was this commit's ONE turn, its
       // filter JSON-parsing every row again for its id): THE COMMIT IN SLICES. The filter reads the ids kept as each row was built;
-      // the rows go to their shards at most COMMIT_SLICE_BYTES a turn, each slice ONE synchronous append as before (a dedup's
-      // catch-up and rename, one step of their own, meet a slice whole or not at all). Before the first slice COMMIT_MARK keeps each
+      // the rows go to their shards at most COMMIT_SLICE_BYTES an append, each slice ONE append off the loop in its shard's lane
+      // (B-574d: written and synced before the next; a dedup's last step waits for the lane, so it meets a slice whole or not at
+      // all). Before the first slice COMMIT_MARK keeps each
       // shard's size since the cursors last landed (a stop between two slices: the next walk reads exactly what landed, above);
       // while the slices run a reader of the ledger reads each shard only up to its size before them (_commitCaps — NO HALF LEDGER:
       // the rows appear at the cursor write, as before); the mark goes when cursors that hold this commit have LANDED (r10737 R4)
@@ -1005,7 +1007,7 @@ class UsageHistory {
             // its line end is counted once at once, never left waiting for a later append (the same append, the same site)
             const endNl = !keep.length && i >= lines.length && !!(this._commitNeedNl && this._commitNeedNl.has(shard));
             if (keep.length || endNl) { appendedNow = true; const torn = this._commitNeedNl && this._commitNeedNl.delete(shard); const text = (torn ? '\n' : '') + (keep.length ? keep.join('\n') + '\n' : '');   // r10737 R2: a torn last line (a kill inside an append) never eats this row
-              timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); if (keep.length) landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
+              await this._lanes.run(shard, () => this._lanes.append(shard, { name: 'usage-shards.write', text })); if (keep.length) landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
             slice++;
             const more = i < lines.length || si < order.length - 1;
             if (this._onCommitSlice) this._onCommitSlice({ slice, shard: path.basename(shard), last: !more });
@@ -1020,6 +1022,7 @@ class UsageHistory {
         this._liftCaps();
         throw e;
       }
+      if (this._cursors !== cursorsAtStart) { this._liftCaps(); return { added: 0, filesTouched, dropped: 'cursors-reloaded' }; }   // B-574d: the last slice waits for its landing too — the same answer as between two slices
       added -= reAppended;
       if (reAppended) console.log(`[usage-history] the walk met ${reAppended} request${reAppended === 1 ? '' : 's'} the ledger already holds (a re-walk after a lost cursor write${tailRids ? ' — the ledger cold: its shards\' tails read' : ''}${stopped ? ' — a stopped commit\'s rows read' : ''}) — not appended again`);
       this._lastReWalked = reAppended;
@@ -1059,7 +1062,8 @@ class UsageHistory {
    *  — nothing appended; the device keeps the events). `cursors` (F2): the device cursor this batch was read from —
    *  committed beside the ledger AFTER the appends and the holds (the hub's durable ingest IS the commit) when the batch is
    *  ACKED (r5: the push road's verdict, the same function). Write order: hold → ledger → cursor — crash-safe (a crash
-   *  between two re-sends rows that cost zero bytes), not fsync-durable (the project's appends never fsync). */
+   *  between two re-sends rows that cost zero bytes). B-574d: THE APPENDS ARE OFF THE LOOP — an answer that waits for rows to
+   *  land is a PROMISE (rejected where the synchronous append threw), and the ack and the cursor follow rows written AND synced. */
   ingestRemoteEvents(hostId, hostName, text, { cursors = null, since = null } = {}) {
     // r3060 Q1: a paired machine's rows are not baked while the accounts list is unread: DEFERRED, so unacked (ackOf) — the device
     // walks them again and they land once the list reads
@@ -1123,31 +1127,52 @@ class UsageHistory {
     }
     return this._ingestBatch(hostId, hostName, shardBuffers, added, { cursors, since });
   }
-  _appendRemote(shardBuffers, shards) {
-    let appended = 0, duplicates = 0, lastTs = 0, lastRid = null;
-    const batch = new Set();
-    for (const shard of shards) {
-      const ix = this._ingestIx.get(shard), keep = [];
-      for (const e of shardBuffers[shard]) {
-        if (ix.rids.has(e.rid) || batch.has(e.rid)) { duplicates++; continue; }
-        batch.add(e.rid); keep.push(e);
-        if (e.ts >= lastTs) { lastTs = e.ts; lastRid = e.rid; }
+  /** THE HOST ROWS' ONE APPEND (the ingest's months and a drained hold's slices) — B-574d (r15199 (3)): off the loop, each month in its
+   *  shard's lane, one month after another → Promise of {appended, duplicates, lastTs, lastRid}, answered once every month's rows LANDED
+   *  (written and synced); the first append that fails rejects it (the months after it are not appended, as the synchronous form threw).
+   *  `batch`: the ids this batch already gave (one set for all its months). */
+  async _appendRemote(shardBuffers, shards, batch = new Set()) {
+    const sum = { appended: 0, duplicates: 0, lastTs: 0, lastRid: null };
+    try {
+      for (const shard of shards) await this._lanes.run(shard, () => this._appendMonth(shard, shardBuffers[shard], batch, sum));
+    } finally { if (sum.appended) this._absorbStepped(); }   // usage-cpu U5: the host's rows taken a slice a turn (a reader before the end takes over within the bound)
+    return sum;
+  }
+  /** One month's rows, in its shard's lane: judged against the index AS THE SHARD STANDS NOW (every append before this one has landed: a
+   *  row a second batch carries too is a duplicate, never twice in the file), appended, then told to the index. */
+  async _appendMonth(shard, rows, batch, sum) {
+    for (let waits = 0, replaced = 0; ;) {
+      if (!this._ingestIndex(shard)) {   // the shard moved since the batch was judged (a rewrite): its index is read again first, off the loop
+        if (++waits > 3) { const f = this._ixFails && this._ixFails.get(shard); throw Object.assign(new Error(`the month's index could not be read${f ? ` (${f.code})` : ''}`), { code: 'ledger-index-loading' }); }
+        const again = this._ingestIx.get(shard); await (again && again.loading); continue;
       }
-      if (!keep.length) continue;
-      // r10917 S1 (R2's law on this writer — the remote ingest and the hold drain both append here): a shard whose index stopped short of
-      // its end at its last read (a torn last line, a kill inside an append) gets a line end before these rows — never glued to the fragment
-      const torn = Number.isFinite(ix.fileSize) && ix.fileSize > ix.size;
-      const text = (torn ? '\n' : '') + keep.map((e) => e.line).join('\n') + '\n';
-      timedSync('usage-shards.write', () => fs.appendFileSync(shard, text)); if (this._evCache) this._evCache.checkedAt = 0; // our own append ⇒ next _loadEvents re-checks (2.369.36 throttle)
-      for (const e of keep) ix.rids.add(e.rid); ix.rows = (ix.rows || 0) + keep.length; // the index knows what it appended (and where the shard ends now)
-      // r12634 h4 (lane lg-providers, 主开发 r12671): a stat that FAILED after the append cannot say where the shard ends now — the month's
-      // index is DROPPED (read again whole at the next ingest, off the loop where large: each row counted once), never its old size kept
-      // beside the rows it has counted (its tail read again counted them twice: a month paused «ratio» when it is not)
-      try { const st = fs.statSync(shard); if (!ix.ino) ix.ino = st.ino; if (st.ino === ix.ino) { ix.size = st.size; ix.fileSize = st.size; } if (this._appendStatSaid) this._appendStatSaid.delete(shard); } catch (e) { this._appendStatFailed(shard, ix, e); }
-      appended += keep.length;
+      const ix = this._ingestIx.get(shard), keep = [];
+      let duplicates = 0;
+      for (const e of rows) { if (ix.rids.has(e.rid) || batch.has(e.rid)) { duplicates++; continue; } batch.add(e.rid); keep.push(e); }
+      if (keep.length) {
+        // r10917 S1 (R2's law on this writer — the remote ingest and the hold drain both append here): a shard whose index stopped short of
+        // its end at its last read (a torn last line, a kill inside an append) gets a line end before these rows — never glued to the fragment
+        const torn = Number.isFinite(ix.fileSize) && ix.fileSize > ix.size;
+        const text = (torn ? '\n' : '') + keep.map((e) => e.line).join('\n') + '\n';
+        let r = null;
+        ix.appending = true;   // the index is not read while its own rows are on their way: they are told to it below, once
+        try { r = await this._lanes.append(shard, { name: 'usage-shards.write', text }); } catch (e) {
+          if (!e || e.code !== 'ledger-file-replaced' || ++replaced > 2) throw e;
+          for (const x of keep) batch.delete(x.rid);   // a repair renamed its rewrite in under these rows: judged again against the new file
+          continue;
+        } finally { ix.appending = false; if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks (2.369.36 throttle)
+        for (const e of keep) ix.rids.add(e.rid); ix.rows = (ix.rows || 0) + keep.length; // the index knows what it appended (and where the shard ends now)
+        // r12634 h4 (lane lg-providers, 主开发 r12671): a stat that FAILED after the append cannot say where the shard ends now — the month's
+        // index is DROPPED (read again whole at the next ingest, off the loop where large: each row counted once), never its old size kept
+        // beside the rows it has counted (its tail read again counted them twice: a month paused «ratio» when it is not)
+        if (r.size === null) this._appendStatFailed(shard, ix, r.error);
+        else { if (!ix.ino) ix.ino = r.ino; if (r.ino === ix.ino) { ix.size = r.size; ix.fileSize = r.size; } if (this._appendStatSaid) this._appendStatSaid.delete(shard); }
+        for (const e of keep) if (e.ts >= sum.lastTs) { sum.lastTs = e.ts; sum.lastRid = e.rid; }
+        sum.appended += keep.length;
+      }
+      sum.duplicates += duplicates;
+      return;
     }
-    if (appended) this._absorbStepped(); // usage-cpu U5: the host's rows taken a slice a turn (a reader before the end takes over within the bound)
-    return { appended, duplicates, lastTs, lastRid };
   }
   /** r12634 h4: the month's ingest index dropped after an append whose stat FAILED — said once a stretch, by the month, with its code */
   _appendStatFailed(shard, ix, e) {
@@ -1219,11 +1244,15 @@ class UsageHistory {
   async _markUnlanded(order, prev) {
     const shards = { ...((prev && prev.shards) || {}) }, caps = new Map(), needNl = new Set();
     for (const sh of order) {
-      const fn = path.basename(sh); let st = null;
-      try { st = await fs.promises.stat(sh); } catch { st = null; }
-      const size = st && st.isFile() ? st.size : 0, ino = st && st.isFile() ? st.ino : null;
+      const fn = path.basename(sh); let st = null, size = 0, whole = true;
+      await this._lanes.run(sh, async () => {   // B-574d: in the shard's lane — a paired machine's append in flight lands first, never measured half written
+        try { st = await fs.promises.stat(sh); } catch { st = null; }
+        size = st && st.isFile() ? st.size : 0;
+        if (size > 0) whole = await this._endsInLine(sh, size);
+      });
+      const ino = st && st.isFile() ? st.ino : null;
       caps.set(fn, size);
-      if (size > 0 && !(await this._endsInLine(sh, size))) needNl.add(sh);   // r10737 R2: its first slice begins with a line end
+      if (!whole) needNl.add(sh);   // r10737 R2: its first slice begins with a line end
       const was = shards[fn];
       // a shard the mark already names keeps its older entry: the same file grown since, or one that did not exist then (size 0, no
       // inode: every byte in it came after the cursors last landed — read from 0, whatever inode it has now). A shard of ANOTHER
@@ -1641,16 +1670,18 @@ class UsageHistory {
     for (const fn of files) {
       const fp = path.join(this.dir, fn);
       let st; try { st = fs.statSync(fp); } catch { continue; }
-      const consumed = c.consumed.get(fn) || 0, mark = c.marks.get(fn);
+      const consumed = c.consumed.get(fn) || 0, mark = c.marks.get(fn), flying = this._lanes ? this._lanes.before(fn) : undefined;   // B-574d: an append of our own in flight — the shard's size before it
       // r3 (verify #10/#11): every (shard, offset) the cache holds is only good while the shard is the SAME
       // file grown by appends — another inode, a same-size rewrite (mtime moved, size not), or bytes before
       // the old end that changed (the append-only proof: the old last line's tail still at its old offset)
-      // ⇒ rebuild from scratch. A shrink is a rewrite too (the 2026-09 rule).
-      if (consumed && (st.size < consumed || (mark && (mark.ino !== st.ino || (st.size === consumed && mark.mtimeMs !== st.mtimeMs) || (st.size > consumed && !probeHolds(fp, consumed, mark.probe)))))) {
+      // ⇒ rebuild from scratch. A shrink is a rewrite too (the 2026-09 rule). (B-574d: an append in flight moves the mtime before the size:
+      // the same size with a new mtime says nothing until it ended.)
+      if (consumed && (st.size < consumed || (mark && (mark.ino !== st.ino || (flying === undefined && st.size === consumed && mark.mtimeMs !== st.mtimeMs) || (st.size > consumed && !probeHolds(fp, consumed, mark.probe)))))) {
         const why = `${fn} was rewritten (${st.size < consumed ? 'it shrank' : mark.ino !== st.ino ? 'another file' : st.size === consumed ? 'same size, a new mtime' : 'bytes before its old end changed'})`;
         if (this._rebuildInWorker(why, c)) continue; yield* this._loadSteps(chunkBytes, trimBatch); return; // B-748f: the worker rebuilds, this pass keeps the old rows of it; no whole cache yet ⇒ the first load starts over
       }
-      const capAt = this._commitCaps ? this._commitCaps.get(fn) : undefined;   // r10634 (9): a commit's slices in flight — its rows appear at its cursor write (NO HALF LEDGER)
+      const commitCap = this._commitCaps ? this._commitCaps.get(fn) : undefined;   // r10634 (9): a commit's slices in flight — its rows appear at its cursor write (NO HALF LEDGER)
+      const capAt = commitCap === undefined ? flying : flying === undefined ? commitCap : Math.min(commitCap, flying);   // B-574d: nor half of an append in flight
       const lim = capAt !== undefined && capAt < st.size ? Math.max(capAt, consumed) : st.size;
       if (lim === consumed) continue;
       if (!pass.seen) { // the first new bytes of this pass: slide the window (hourly, never under a walk), order the id indexes

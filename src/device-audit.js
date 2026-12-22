@@ -203,9 +203,9 @@ function journal({ file, word = file, bound = AUDIT_MAX_BYTES, mode = null, ask,
     known = Buffer.from(end.buf.subarray(-KNOWN_MAX)); lead = end.buf.length && end.buf[end.buf.length - 1] !== 10 ? '\n' : '';
     const there = n + (cut ? 1 : 0);
     if (there) log(`[audit] ${word}: the last append was not answered, ${there} of its ${d.n} line${d.n === 1 ? '' : 's'} stand${there === 1 ? 's' : ''} on disk — not written again`);
+    if (cut) q[n].rest = '\n';   // BEFORE the landed lines are told (round 422): a line's own step may queue another, and the queue's bound passes over a line that stands
+    if (q.length > n && q[n].rest) lead = '';   // its own line end closes the line
     land(n);
-    if (cut) q[0].rest = '\n';
-    if (q.length && q[0].rest) lead = '';   // its own line end closes the line
   }
   function look() {
     if (looking) return;

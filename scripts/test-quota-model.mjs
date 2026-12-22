@@ -357,7 +357,7 @@ console.log('\n⑨ backend shape detection is by FIELDS, never by key name');
       ['src/weekly-lanes-unfold.js', 'the weekly-lanes repair (inc-mubu23bd-5vxi): its usage-cache writes go through captureRateLimitEvent → the write path (the plan week, the model cap and the fold rule all apply); its own writeFileSync calls are the archive-never-destroy copy under data/archive/'],
       // (B-f276 s1126 follow, lane lg-providers: src/server/cli-env.js left this list — __models__.json is the store writer's now, the module holds no write primitive)
       ['src/usage-routes.js', "writeUsageCache() hands data/usage-cache.json to the store writer (B-360d part 3 U2) — the machine login's SECOND snapshot and the boot seed of _rateLimitCache, a different file outside the directory (the r6 repair essay names it)"],
-      ['src/server/usage-pool-engine.js', "appends a moved window's old stamp to data/archive/readings-foreign-usage-cache.ndjson and writes the reset-credit attempts' copy — different stores (the readings its window guard refuses go to their archive's one appender, src/archive-roll.js); its own cache writes go through the write path"],
+      ['src/server/usage-pool-engine.js', "writes the reset-credit attempts' copy — a different store (a moved window's old stamp and the readings its window guard refuses go to their archives' one appender, src/archive-roll.js); its own cache writes go through the write path"],
       // The rest are candidates because the rule is FILE-LEVEL: they mention this
       // store (a constant, a comment, an env name) and hold a write primitive
       // for a DIFFERENT one. Each says which.

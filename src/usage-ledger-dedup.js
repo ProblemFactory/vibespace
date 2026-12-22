@@ -16,16 +16,21 @@
  *     discarded at the start, so the run resumes from the beginning of the shard it was on. Rows without a rid are kept.
  *     The rid map is bounded (MAX_IDS): past it the pass starts over as two passes over the halves of the shard's ts range
  *     (a re-emitted row keeps its ts, so every copy of a rid lies in the same half), halving again as needed. Appends that
- *     land during the pass are caught up, and the last catch-up + the rename are ONE synchronous step: every append to a
- *     shard is a synchronous appendFileSync on the same loop, so none can land between the last read and the rename.
+ *     land during the pass are caught up, and the last catch-up + the rename are ONE synchronous step taken in the shard's
+ *     lane (`turn`, ShardLanes below: every append of a serving hub goes through it, off the loop since B-574d), so no
+ *     append is in flight there and none can land between the last read and the rename. Without `turn` nobody else appends.
  *     NEVER DESTROY: a removed copy whose bytes differ from the row kept for its rid (an ingest that baked another account
  *     into a later copy) goes to `<archiveDir>/usage-ledger-dedup-<shard>.ndjson` first; byte-identical copies carry nothing
  *     the kept row does not.
- * Imports only fs + path (the suite drives it on a sparse fixture; the cold worker never loads it).
+ *   · class ShardLanes — THE SHARDS' APPENDS OFF THE LOOP: one lane a shard, each append landed (written and synced) before it
+ *     answers.
+ * The suite drives it on a sparse fixture; the cold worker never loads it.
  */
 const fs = require('fs');
 const path = require('path');
 const { readExactSync, readExact: readExactAsync } = require('./read-exact.js');   // r7700 / r7712: the hub's one counted reader — this file's reads moved onto it by the unit that touched it (record 3128's hole, lane hub-loop-stalls)
+const { syncUnsupportedLands } = require('./fd-close.js');   // the tree's one word for a file system that does no sync
+const { record, enabled } = require('./timed-sync.js');      // an append's time, under its row's name
 
 const STEP_BYTES = 1024 * 1024;        // one read step (the warm's MiB)
 const LINE_MAX = STEP_BYTES;           // no ledger row is near a MiB: bytes with no newline within it are no row (a sparse /
@@ -36,6 +41,7 @@ const MAX_IDS = 5e6;                   // the rid map's bound (≈ 10⁵ unique 
 const SLICE_MS = 40;                   // runStepped: the most one loop turn spends (the boot law is 250 ms)
 const CATCHUP_SYNC_MAX = 8 * STEP_BYTES; // the last catch-up (rows appended during the pass) is read in ONE step when ≤ this
 const ARCHIVE_MAX_BYTES = 256 * 1024 * 1024; // differing copies archived per shard; past it a differing copy is KEPT in the shard (never destroyed, never unbounded)
+const APPEND_SLOW_MS = 10e3;           // an append to a shard still waiting past this is said (the hold road's HOLD_SLOW_MS)
 const TMP_SUFFIX = '.dedup-tmp';
 const SHARD_RE = /^events-\d{4}-\d{2}\.ndjson$/;
 const RID_HEAD = Buffer.from('{"rid":"');
@@ -259,8 +265,10 @@ function halves(ranges, span) {
  * read + the rename in ONE step). Its value when done = { shard, before, after, rows, kept, removed, archived, passes,
  * renamed, why? } — `renamed: false` when nothing was repeated (the tmp is discarded, the shard stays as it is) or when the
  * shard changed under the pass in a way an append does not explain (`why` names it; nothing is touched).
+ * `turn` (B-574d): () → {ready, done} — the shard's lane, asked for before the last step (that yield carries `wait`, the promise its
+ * driver waits for) and given back when the pass ends, however it ends.
  */
-function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = null, now = () => Date.now() } = {}) {
+function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = null, now = () => Date.now(), turn = null } = {}) {
   const tmp = file + TMP_SUFFIX;
   const shard = path.basename(file);
   const archFile = archiveDir ? path.join(archiveDir, `usage-ledger-dedup-${shard.replace(/\.ndjson$/, '')}.ndjson`) : null;
@@ -270,6 +278,7 @@ function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = n
   const res = { shard, before: st0.size, after: st0.size, rows: 0, kept: 0, removed: 0, archived: 0, passes: 0, renamed: false };
   let ranges = null; // null = ONE pass over every row; else [[lo, hi), …] — passes over parts of the shard's ts range
   let span = null;   // [min, max] ts of the shard's rows — read by one pass of its own at the first split
+  let mine = null;   // the shard's lane, held from the last catch-up to the end
   for (;;) {
     const w = writerOf(tmp, step);
     let arch = null, failing = null;   // failing: the error this step is throwing (a failed close rides it, never replaces it)
@@ -355,6 +364,7 @@ function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = n
         try { st = fs.statSync(file); } catch (e) { return Object.assign(res, { why: `the shard went away during the pass (${e.code || e.message})` }); }
         if (st.ino !== st0.ino || st.size < end) return Object.assign(res, { why: st.ino !== st0.ino ? 'the shard was replaced during the pass' : 'the shard shrank during the pass' });
         if (st.size - end > CATCHUP_SYNC_MAX) { end = eachLine(file, end, end + CATCHUP_SYNC_MAX, tail, { step }); yield { phase: 'catch-up', shard, pos: end, size: st.size }; continue; }
+        if (turn && !mine) { mine = turn(); yield { phase: 'turn', shard, pos: end, size: st.size, wait: mine.ready }; continue; }   // the appends in flight land first: what they added is caught up
         // THE LAST STEP — synchronous from this read to the rename (no append can land in between)
         end = eachLine(file, end, st.size, tail, { step });
         w.flush();
@@ -371,6 +381,7 @@ function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = n
         return Object.assign(res, { after: w.bytes, renamed: true, at: now() });
       }
     } catch (e) { failing = e; throw e; } finally {
+      if (mine) mine.done();
       // r611 ONE OWNER, ONE CLOSE: each writer still open is closed here ONCE (the rename road and the split road closed theirs
       // in the body; a closed writer's close is nothing now — it was the second close of the SAME number, the placed fault)
       let closeError = null;
@@ -382,7 +393,8 @@ function* dedupSteps(file, { step = STEP_BYTES, maxIds = MAX_IDS, archiveDir = n
 }
 
 /** Drive a generator in slices of ≤ sliceMs per loop turn (`next` = the turn) → Promise of its return value. The slice is
- *  timed on the real clock; a step that throws rejects the promise (the caller names it). */
+ *  timed on the real clock; a step that throws rejects the promise (the caller names it). A step that yields `wait` (a promise
+ *  that never rejects) is followed by the next one once it resolved: nothing spins meanwhile. */
 function runStepped(gen, { sliceMs = SLICE_MS, next = (fn) => setImmediate(fn), onStep = null } = {}) {
   return new Promise((resolve, reject) => {
     let steps = 0, maxMs = 0;
@@ -396,6 +408,7 @@ function runStepped(gen, { sliceMs = SLICE_MS, next = (fn) => setImmediate(fn), 
           steps++;
           if (r.done) { const v = r.value; if (v && typeof v === 'object') Object.defineProperty(v, 'drive', { value: { steps, maxStepMs: Math.round(maxMs * 10) / 10 }, enumerable: false }); return resolve(v); }
           if (onStep) { try { onStep(r.value); } catch { } }
+          if (r.value && r.value.wait) { r.value.wait.then(() => next(tick)); return; }
           if (performance.now() - t0 >= sliceMs) break;
         }
       } catch (e) { return reject(e); }
@@ -443,4 +456,64 @@ async function shapeOfAsync(file, { samples = SAMPLES, sampleBytes = SAMPLE_BYTE
   }
 }
 
-module.exports = { shapeOf, shapeOfAsync, dedupSteps, runStepped, runNow, ridAt, eachLine, eachLineAsync, hostOfRid, STEP_BYTES, LINE_MAX, SAMPLES, SAMPLE_BYTES, MAX_IDS, SLICE_MS, TMP_SUFFIX, SHARD_RE };
+/**
+ * THE SHARDS' APPENDS, OFF THE LOOP (B-574d, lane bl-accounts, 主开发 r15199 (3)): ONE LANE A SHARD (the key is its basename) — the walk's
+ * slices, a paired machine's rows, a drained hold's and the dedup's last step enter it in call order and run one after another, so what a
+ * synchronous append gave for nothing still holds: two writers' rows never mix, and no append lands between a dedup's last read and its
+ * rename. A run that fails is its own asker's failure, never the next one's.
+ */
+class ShardLanes {
+  constructor() { this._lanes = new Map(); this._before = new Map(); this._cut = new Map(); }
+  /** `fn` after everything the shard's lane already holds → its promise */
+  run(shard, fn) {
+    const k = path.basename(shard), l = this._lanes.get(k) || { n: 0, tail: Promise.resolve() };
+    this._lanes.set(k, l); l.n++;
+    const p = l.tail.then(fn), off = () => { if (--l.n === 0 && this._lanes.get(k) === l) this._lanes.delete(k); };
+    l.tail = p.then(off, off);
+    return p;
+  }
+  /** how many runs the shard's lane holds (the one running and those waiting) */
+  depth(shard) { const l = this._lanes.get(path.basename(shard)); return l ? l.n : 0; }
+  /** the lane held by a caller that works in steps of its own: `ready` = its turn has come, `done()` gives the lane back */
+  turn(shard) {
+    let come, go; const ready = new Promise((r) => { come = r; }), over = new Promise((r) => { go = r; });
+    this.run(shard, () => { come(); return over; });
+    return { ready, done: () => go() };
+  }
+  /** a shard's size before the append in flight on it (a reader reads no further: half a batch is no batch), or undefined */
+  before(shard) { return this._before.get(path.basename(shard)); }
+  /**
+   * ONE APPEND, LANDED: written AND synced before it answers — called inside the shard's lane → {ino, size} of the shard after it.
+   *  · bytes a FAILED append left (a full disk in the middle of a row) never take these rows into their last line: this append begins with
+   *    a line end when the shard grew under the failed one (an empty line is skipped by every reader);
+   *  · THE SHARD REPLACED UNDER IT (a repair reads a shard and renames its rewrite in, in one step of its own) sent these rows to the file
+   *    that is gone: told by the name's inode while this one is still open, and THROWN (`ledger-file-replaced`) — the caller reads the new
+   *    file for what it already holds, and appends the rest;
+   *  · a stat that fails after the append says nothing about where the shard ends: {size: null, error} — the rows landed;
+   *  · one that waits past APPEND_SLOW_MS is SAID while it waits, once (nothing on the loop is held by it, so nothing else would say it).
+   */
+  async append(shard, { name, text }) {
+    const t0 = performance.now();
+    const slow = setTimeout(() => console.warn(`[usage] an append to ${path.basename(shard)} has waited ${Math.round(APPEND_SLOW_MS / 1000)} s — the disk of the data folder is not answering; the rows wait for it, the hub goes on`), APPEND_SLOW_MS); slow.unref?.();
+    try { return await this._write(shard, text); } finally { clearTimeout(slow); if (enabled()) record(name, performance.now() - t0); }
+  }
+  async _write(shard, text) {
+    const k = path.basename(shard), fh = await fs.promises.open(shard, 'a');
+    let failing = null;   // r611 (ONE OWNER, ONE CLOSE): a failed close rides the error already thrown, or is thrown itself — never swallowed
+    try {
+      const st = await fh.stat(), cut = this._cut.get(k);
+      this._before.set(k, st.size); this._cut.set(k, st.size);
+      await fh.appendFile(cut !== undefined && cut !== st.size && !text.startsWith('\n') ? '\n' + text : text);
+      try { await fh.datasync(); } catch (e) { if (!syncUnsupportedLands(e, 'the usage ledger', (w) => console.warn(`[usage] ${w}`))) throw e; }
+      this._cut.delete(k);
+      let at = null;
+      try { at = await fs.promises.stat(shard); } catch (e) { if (!e || e.code !== 'ENOENT') return { ino: st.ino, size: null, error: e }; }
+      if (!at || at.ino !== st.ino) throw Object.assign(new Error(`${k} was replaced while rows were appended to it`), { code: 'ledger-file-replaced' });
+      return { ino: at.ino, size: at.size };
+    } catch (e) { failing = e; throw e; } finally {
+      try { await fh.close(); } catch (ce) { if (!failing) throw ce; failing.closeError = ce; } finally { this._before.delete(k); }
+    }
+  }
+}
+
+module.exports = { ShardLanes, shapeOf, shapeOfAsync, dedupSteps, runStepped, runNow, ridAt, eachLine, eachLineAsync, hostOfRid, STEP_BYTES, LINE_MAX, SAMPLES, SAMPLE_BYTES, MAX_IDS, SLICE_MS, TMP_SUFFIX, SHARD_RE };

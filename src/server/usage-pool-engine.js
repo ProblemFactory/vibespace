@@ -558,8 +558,9 @@ async function pushSealedOrders(poolId) {
       try { accounts.noteDeviceRepoint({ link: ev.link, poolId: ev.poolId, from: ev.from, to: ev.to, at: ev.ts, why: 'sealed-orders' }); } catch { }
     }
     // THE ACK WAITS FOR THE DISK (主开发 r15162 (c)): the device clears its log at it, and a row is only QUEUED in this turn (B-574d) — a
-    // hard kill after an earlier ack lost the move for good. Not written ⇒ no ack: the device tells the rows again at its next report,
-    // and noteDeviceRepoint takes a repeat for the one fact it is.
+    // hard kill after an earlier ack lost the move for good. Not written ⇒ no ack: the device keeps its rows and tells them again with the
+    // answer to the pool's NEXT order — when the order changes or the hub starts again, never on a timer — and noteDeviceRepoint takes a
+    // repeat for the one fact it is.
     accounts.slotTransitions.whenWritten().then((kept) => { if (kept) dm.ackPoolOrdersLog(report); }).catch(() => { });
   }, { by: 'system:usage-pool' }); // lane device-act-audit: the pool engine's sealed orders
   _sealedOrdersSent.set(poolId, j);
@@ -2100,11 +2101,8 @@ function noteApiDerivedWindow(key, ev, session, { outcome = 'write', producer = 
           const isNow = readingLag.windowFingerprint(stamp);
           console.log(`[usage] window moved: ${journalWordOf(key)}'s weekly window is now ${isNow} (was ${was}) — ${run} consecutive slot-verified readings the guard had ${agreeing.map((e) => e.outcome).join('/')}; sidecars re-anchored, the old one archived`);
           global.__vsEvent?.('usage-window-moved', `${journalWordOf(key)}:${readingLag.weeklyPhase(ref)}→${readingLag.weeklyPhase(entry.resetsAt)}`);
-          try {
-            const f = path.join(rootDir, 'data', 'archive', 'readings-foreign-usage-cache.ndjson');
-            fs.mkdirSync(path.dirname(f), { recursive: true });
-            fs.appendFileSync(f, JSON.stringify({ migration: 'window-moved', at: entry.at, store: 'window-sidecar', key, action: 'moved', reason: `${nameOf(key)}'s weekly window moved from ${was} to ${isNow}: ${run} consecutive slot-verified rate-limit readings agreed on the new phase (guard outcomes ${agreeing.map((e) => e.outcome).join('/')})`, entry: anchor || null, apiwin: { sevenDay: Number(raw.sevenDay) || null, scoped: raw.scoped || {} } }) + '\n');
-          } catch { }
+          require('../archive-roll.js').archiveMove(path.join(rootDir, 'data', 'archive', 'readings-foreign-usage-cache.ndjson'),   // B-574d (主开发 r15199): queued, the writer's next write — never an append on the loop
+            { migration: 'window-moved', at: entry.at, store: 'window-sidecar', key, action: 'moved', reason: `${nameOf(key)}'s weekly window moved from ${was} to ${isNow}: ${run} consecutive slot-verified rate-limit readings agreed on the new phase (guard outcomes ${agreeing.map((e) => e.outcome).join('/')})`, entry: anchor || null, apiwin: { sevenDay: Number(raw.sevenDay) || null, scoped: raw.scoped || {} } });
         }
         windowStamp.writeWindowStamp(USAGE_CACHE_DIR, key, stamp, runProducer);
         _ownWin = null; _ownWinAt = 0;

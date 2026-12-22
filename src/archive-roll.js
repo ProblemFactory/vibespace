@@ -19,9 +19,18 @@
 // per-day shard: nothing read or rewritten. A shard that exists is never written over (a second roll the same day takes the next
 // sequence number), so an archive never loses what it exists to keep. Since r15071 the roll runs AFTER a landing that left the file
 // past the bound, off the loop, with no append of it out (journal's `roll`): the lines queued meanwhile wait for its end.
+//
+// THE MOVED WINDOWS' ARCHIVE (data/archive/readings-foreign-usage-cache.ndjson) GOES THROUGH IT TOO (B-574d, 主开发 r15199): the old
+// window stamp of an account whose weekly window moved (the pool engine's), the legacy stamp an isolated /usage panel replaced, and
+// what the identity repair moved or took out (src/reading-repair.js, one account a turn) — each was a mkdir and an append on the loop.
+// Its door is `archiveMove`: a row here is the ONLY copy of a value that is written over in the same turn, so it is the writer's next
+// write (its pace set aside) and is never dropped at the queue's bound; the file is NEVER ROLLED, as it never was (a row an account and
+// a move). No code of the product reads it.
 const fs = require('fs');
+const path = require('path');
 
 const READINGS_MAX = 5 * 1024 * 1024;
+const MOVES = 'readings-foreign-usage-cache.ndjson';   // the moved windows' archive: never rolled, whoever asks for its queue first
 
 /** `file` past `maxBytes` → RENAMED to `<base>-<yyyymmdd>.ndjson` (then `-<yyyymmdd>-2`, `-3` …) and that path answered; under
  *  the bound, or no file → null. Rejects with what the rename throws (the live file goes on taking the lines). */
@@ -47,15 +56,21 @@ function archiveOf(file, { writer = null, maxBytes = READINGS_MAX, log = (m) => 
   const W = () => writer || require('./store-writer.js').storeWriter();
   /** the hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72) */
   function askArchive(o) { return W().dirty(file, { name: 'reading-archive.write', ...o }); }
-  return require('./device-audit.js').journal({ file, bound: Infinity, ask: askArchive, durable: () => W().durable(file), log, unread: 'wait', atStop: 'again', roll: async () => (await rollIfOver(file, maxBytes)) !== null });
+  return require('./device-audit.js').journal({ file, bound: Infinity, ask: askArchive, durable: () => W().durable(file), log, unread: 'wait', atStop: 'again', roll: path.basename(file) === MOVES ? null : async () => (await rollIfOver(file, maxBytes)) !== null });
 }
 /** One refused reading → its line, queued (never throws: an archive line never fails the verdict it records). */
 function archiveReading(file, row, opts) {
   try { archiveOf(file, opts).append(JSON.stringify({ at: Date.now(), store: 'usage-cache', ...row }) + '\n'); } catch { /* a row that cannot be written as JSON */ }
 }
-/** Every row archived before this call on disk (true), or its append failed and is owed (false). A file nothing was archived to: true. */
+/** One value about to be written over (a window stamp, a repaired row) → its line in the moved windows' archive, queued as the writer's
+ *  next write and kept past the bound (never throws). `settled(file)` says when it is on disk. */
+function archiveMove(file, row, opts) {
+  try { archiveOf(file, opts).append(JSON.stringify(row) + '\n', { keep: true, act: true }); } catch { /* a row that cannot be written as JSON */ }
+}
+/** Every row archived before this call on disk (true), or its append failed and is owed (false). A file nothing was archived to: true.
+ *  True says that none WAITS, no more (round 422): a refused reading dropped at the queue's bound is not on disk either — `lost` counts it. */
 const settled = (file) => archiveOf(file).whenWritten();
 /** The rows dropped at the queue's bound since the hub started → { total, lastAt } */
 const lost = (file) => archiveOf(file).lost();
 
-module.exports = { rollIfOver, archiveReading, settled, lost, READINGS_MAX };
+module.exports = { rollIfOver, archiveReading, archiveMove, settled, lost, READINGS_MAX };

@@ -21,6 +21,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { onShardAppend } from './lib/shard-append.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { UsageHistory: LedgerOf } = require(path.join(REPO, 'src/usage-history.js'));
@@ -834,10 +835,10 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     const sc = hubScene(300);
     sc.add(sc.A, S1, 2); await sc.walk();
     sc.add(sc.A, S1, 3, 10); sc.add(sc.A, S1, 3, 11);
-    const dec = path.join(sc.h.dir, 'events-2026-12.ndjson'), realAppend = fs.appendFileSync;
+    const dec = path.join(sc.h.dir, 'events-2026-12.ndjson');
     let refused = 0;
-    fs.appendFileSync = function (f, ...a) { if (String(f) === dec) { refused++; throw Object.assign(new Error('ENOSPC: no space left on device, write (a stand-in)'), { code: 'ENOSPC' }); } return realAppend.call(this, f, ...a); };
-    let failed; try { failed = await sc.walk(); } finally { fs.appendFileSync = realAppend; }
+    const undo = onShardAppend((f, text, write) => { if (f === dec) { refused++; throw Object.assign(new Error('ENOSPC: no space left on device, write (a stand-in)'), { code: 'ENOSPC' }); } return write(text); });   // B-574d: the append is off the loop
+    let failed; try { failed = await sc.walk(); } finally { undo(); }
     const midRows = sc.rows().length;
     const after = await sc.walk();
     const rows = sc.rows(), miss = sc.missing();

@@ -29,6 +29,9 @@
 //   ⑬ (r7308) THE SHORT-READ LAW: a shard read short is «not read» — the unfinished row's read for the rename, the pass, the line
 //      reader and the archive's append each throw it by name; the shard byte for byte, the tmps gone, the archive as it was. REDS:
 //      the release's four lines (zeros renamed in; a short count stepped over as a hole; the start answered as the end; copies lost)
+//   ⑮ B-574d (主开发 r15199 (3)): A MACHINE's ROWS APPENDED OFF THE LOOP, IN THEIR SHARD's LANE — answered once written and synced; two batches at
+//     once, a kill in the middle, a dedup, a repair's rewrite, a disk that does not answer, a reader meanwhile: every request once, never
+//     acked before it is on disk; each beside a copy with its line cut
 // Sparse files only (fs.truncateSync — no disk, no load).
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -103,13 +106,13 @@ const newUh = (dataDir) => new UsageHistory({ dataDir, homeDir: path.join(dataDi
 console.log('① F1 THE LEDGER LAW — a re-emission costs zero bytes');
 await leg('①', async () => {
   const d = dirOf('f1'), uh = newUh(d), text = batchOf(0, 1000);
-  const r1 = uh.ingestRemoteEvents('host-m', 'M', text), s1 = size(shardOf(d));
-  const r2 = uh.ingestRemoteEvents('host-m', 'M', text), s2 = size(shardOf(d));
+  const r1 = await uh.ingestRemoteEvents('host-m', 'M', text), s1 = size(shardOf(d));
+  const r2 = await uh.ingestRemoteEvents('host-m', 'M', text), s2 = size(shardOf(d));
   ok(s1 > 0 && s2 === s1 && r1.appended === 1000 && r1.duplicates === 0 && r2.appended === 0 && r2.duplicates === 1000,
     `① the same 1000-event batch ingested twice ⇒ the shard ${s1} → ${s2} B (2nd: appended ${r2.appended}, duplicates ${r2.duplicates}; the base doubled it)`, { r1, r2, s1, s2 });
   ok(r1.added === 1000 && r2.added === 0, '① `added` (the callers\' old field) is what was appended');
   const uh2 = newUh(d); // a FRESH process: the index is read from the shard, not memory
-  const r3 = uh2.ingestRemoteEvents('host-m', 'M', batchOf(990, 20) + remote(1005) + '\n');
+  const r3 = await uh2.ingestRemoteEvents('host-m', 'M', batchOf(990, 20) + remote(1005) + '\n');
   ok(r3.appended === 10 && r3.duplicates === 11 && size(shardOf(d)) > s2, `① a fresh ledger reads its rid index from the shard: 20 events of which 10 known + 1 repeated inside the batch ⇒ appended ${r3.appended}, duplicates ${r3.duplicates}`, r3);
   // a big shard (> 8 MiB unread): its index loads a step per turn; the batch meanwhile is DEFERRED — never appended blind
   const db = dirOf('f1-big'), lines = [];
@@ -118,10 +121,10 @@ await leg('①', async () => {
   const ub = newUh(db), sb = size(shardOf(db));
   ub.ingestIndexInlineBytes = MiB; // the product's 8 MiB, scaled with the fixture
   const known = Array.from({ length: 10 }, (_, k) => remote(k)).join('\n'), fresh = Array.from({ length: 5 }, (_, k) => remote(lines.length + 100 + k)).join('\n');
-  const rb1 = ub.ingestRemoteEvents('host-m', 'M', known + '\n' + fresh + '\n');
+  const rb1 = await ub.ingestRemoteEvents('host-m', 'M', known + '\n' + fresh + '\n');
   ok(rb1.deferred === 'ledger-index-loading' && rb1.appended === 0 && size(shardOf(db)) === sb, `① a ${(sb / MiB).toFixed(1)} MiB shard past the inline bound: the first batch waits while its rid index loads in steps (deferred, nothing appended)`, rb1);
   await ub.ingestIndexSettled?.();
-  const rb2 = ub.ingestRemoteEvents('host-m', 'M', known + '\n' + fresh + '\n');
+  const rb2 = await ub.ingestRemoteEvents('host-m', 'M', known + '\n' + fresh + '\n');
   ok(rb2.appended === 5 && rb2.duplicates === 10, `① …then the same batch: the 10 rows the shard holds are duplicates, the 5 new appended (${rb2.appended}/${rb2.duplicates})`, rb2);
 });
 
@@ -165,7 +168,7 @@ function hubWith(name, dev) {
   const uh = newUh(d);
   const harvest = async () => {
     const [r, said] = await quietAsync(() => hosts.harvestUsage(hid, { force: true, scannerPath: path.join(REPO, 'data/bin/vibespace-usage-scan'), ledger: uh }));
-    return { res: typeof r === 'string' ? uh.ingestRemoteEvents(hid, 'M', r) : r, said }; // the base answers the text; its callers ingested it
+    return { res: typeof r === 'string' ? await uh.ingestRemoteEvents(hid, 'M', r) : r, said }; // the base answers the text; its callers ingested it
   };
   return { d, hosts, hid, uh, harvest };
 }
@@ -756,7 +759,7 @@ await leg('⑬ a short read', async () => {
     let r1 = null, threw = null;
     try { r1 = plantReads(shardOf(d), (k) => (k === 0 ? 0 : undefined), () => uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 3))); } catch (e) { threw = (e && e.code) || String(e); } finally { console.warn = wo; }
     const mid = fs.readFileSync(shardOf(d)).equals(before);
-    const r2 = threw ? null : uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 3));
+    const r2 = threw ? null : await uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 3));
     return { r1, threw, mid, r2, said: warns.filter((l) => /ingest index/.test(l)).length };
   };
   const h = await holdLeg(null, 'tree');
@@ -793,5 +796,125 @@ await leg('⑭', async () => {
   ok(x.mine < 5, `⑭ RED (the release's append, straight after the fragment): ${5 - x.mine} remote row(s) glued to it and lost to every reader`, x);
 });
 
+// ⑮ B-574d (主开发 r15199 (3), lane bl-accounts): A MACHINE's ROWS ARE APPENDED OFF THE LOOP, IN THEIR SHARD's LANE (src/usage-ledger-dedup.js
+// ShardLanes), ANSWERED ONCE LANDED, AND NEVER COUNTED TWICE: (a) no append on the loop, the answer after the sync; (b) two batches of the
+// same rows at once; (c) a kill in the middle of an append; (d) a dedup beside an append; (e) a repair's rewrite under an append; (f) a disk
+// that does not answer; (g) a reader meanwhile. Each beside its RED, one line of a copy
+console.log('⑮ B-574d — a machine\'s rows appended off the loop, in the shard\'s lane, answered once landed, never twice');
+await leg('⑮', async () => {
+  const { mutantCopies } = await import('./mutant-copy.mjs'), { anchored } = await import('./scratch.mjs'), { onShardAppend } = await import('./lib/shard-append.mjs');
+  const MK = mutantCopies('ldl-append-lanes', REPO), text = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+  const LD_SRC = text('src/usage-ledger-dedup.js'), ROAD = text('src/usage-hold-road.js'), UH_SRC = text('src/usage-history.js');
+  const lanes = (from, to, tag) => MK.load('src/usage-ledger-dedup.js', anchored(LD_SRC, from, to, tag), tag).ShardLanes;
+  const road = (from, to, tag) => MK.load('src/usage-hold-road.js', anchored(ROAD, from, to, tag), tag).UsageHoldRoad.prototype;
+  const world = (name, rows = 20) => { const d = dirOf('b574d-' + name), sh = shardOf(d); fs.writeFileSync(sh, Array.from({ length: rows }, (_, i) => row(i)).join('\n') + '\n'); return { d, sh, uh: new UsageHistory0({ dataDir: d, homeDir: path.join(d, 'home') }) }; };   // its own road: an append held for ever is nobody's to settle
+  const inFile = (f) => { const ids = []; let torn = 0; for (const l of fs.readFileSync(f, 'utf8').split('\n')) { if (!l) continue; try { ids.push(JSON.parse(l).rid); } catch { torn++; } } return { rows: ids.length, ids: new Set(ids).size, torn }; };
+  const gate = () => { const g = {}; g.shut = new Promise((r) => { g.open = r; }); g.here = new Promise((r) => { g.came = r; }); return g; };
+  const turns = async (n) => { for (let i = 0; i < n; i++) await tick(); };
+  const said = console.warn, log = console.log, heard = []; console.warn = (...a) => heard.push(a.join(' '));
+  const mute = async (fn) => { console.log = () => { }; try { return await fn(); } finally { console.log = log; } };
+  try {
+    // (a) nothing appended on the loop; the answer comes after the rows are written AND synced
+    const order = async (Lanes, tag) => {
+      const { sh, uh } = world('order-' + tag), seen = []; if (Lanes) uh._lanes = new Lanes();
+      const O = fs.promises.open, A = fs.appendFileSync; let onLoop = 0;
+      fs.appendFileSync = function (f, ...a) { if (String(f) === sh) onLoop++; return A.call(this, f, ...a); };
+      fs.promises.open = async function (f, flags, ...x) { const fh = await O.call(this, f, flags, ...x); if (String(f) === sh && flags === 'a') { const w = fh.appendFile.bind(fh), s = fh.datasync.bind(fh); fh.appendFile = async (t) => { await w(t); seen.push('written'); }; fh.datasync = async () => { await s(); seen.push('synced'); }; } return fh; };
+      let r; try { const p = uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); seen.push(p && typeof p.then === 'function' ? 'a promise' : 'an answer'); r = await p; seen.push('answered'); } finally { fs.promises.open = O; fs.appendFileSync = A; }
+      return { seen: seen.join(' · '), onLoop, r: r && { appended: r.appended, ack: r.ack }, file: inFile(sh) };
+    };
+    const NOSYNC = lanes("      try { await fh.datasync(); } catch (e) {", "      try { /* RED: written, not synced */ } catch (e) {", 'no-sync');
+    const a = await order(null, 'tree'), ar = await order(NOSYNC, 'red');
+    ok(a.seen === 'a promise · written · synced · answered' && a.onLoop === 0 && a.r.appended === 5 && a.r.ack === true && a.file.rows === 25, `⑮ (a) 5 rows: «${a.seen}», ${a.onLoop} appends made on the loop`, a);
+    ok(ar.seen === 'a promise · written · answered', `⑮ (a) RED (a copy without the sync): «${ar.seen}» — acked before the disk has them`, ar);
+
+    // (b) the same rows in two batches at once, the first one's bytes on disk before it is told: once in the file, once in the index
+    const twice = async (P, tag) => {
+      const { sh, uh } = world('twice-' + tag), g = gate(); if (P) uh._ingestIndex = P._ingestIndex;
+      const undo = onShardAppend(async (f, t, write) => { await write(t); g.came(); await g.shut; });
+      let x, y; try { const p = uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); await g.here; const q = uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); await turns(5); g.open(); [x, y] = await Promise.all([p, q]); } finally { undo(); }
+      const ix = uh._ingestIx.get(sh);
+      return { first: [x.appended, x.duplicates], second: [y.appended, y.duplicates], file: inFile(sh), index: [ix.rows, ix.rids.size] };
+    };
+    const EAGER = road("    if (ix.appending) return true;", "    // RED: the index read while its own rows are on their way\n    if (false) return true;", 'index-read-in-flight');
+    const b = await twice(null, 'tree'), br = await twice(EAGER, 'red');
+    ok(b.first.join() === '5,0' && b.second.join() === '0,5' && b.file.rows === 25 && b.file.ids === 25 && b.index.join() === '25,25', `⑮ (b) two batches of the same 5 rows at once: ${b.file.rows} rows of ${b.file.ids} requests in the file, the second batch's ${b.second[1]} are duplicates, the index counts ${b.index[0]} rows for ${b.index[1]} ids`, b);
+    ok(br.index[0] > br.index[1] && br.file.rows === 25, `⑮ (b) RED (a copy that reads the index while its rows are on their way): ${br.index[0]} rows counted for ${br.index[1]} ids — a month that can pause «ratio» when it is not`, br);
+
+    // (c) a kill in the middle of an append: the next life takes the batch again — every request once, the half row alone
+    {
+      const { d, sh, uh } = world('kill'), g = gate();
+      const undo = onShardAppend(async (f, t, write) => { await write(t.slice(0, Math.floor(t.length / 2))); g.came(); return new Promise(() => { }); });
+      let answered = false; try { Promise.resolve(uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5))).then(() => { answered = true; }, () => { answered = true; }); await g.here; await turns(5); } finally { undo(); }
+      const cut = inFile(sh), next = new UsageHistory0({ dataDir: d, homeDir: path.join(d, 'home') }), r = await next.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)), after = inFile(sh);
+      ok(!answered && cut.torn === 1 && cut.rows === 22 && r.duplicates === 2 && r.appended === 3 && after.rows === 25 && after.ids === 25 && after.torn === 1, `⑮ (c) a kill with 2 rows and a half of 5 on disk (never answered): the next life appends the ${r.appended} that are missing, the ${r.duplicates} there are duplicates — ${after.rows} rows of ${after.ids} requests, the half row alone`, { cut, r, after });
+    }
+
+    // (d) the dedup's last step waits for the append in flight: it finds the rows, and renames nothing away from them
+    const beside = async (Lanes, turn, tag) => {
+      const { sh, uh } = world('beside-' + tag), g = gate(); if (Lanes) uh._lanes = new Lanes(); let writes = 0;
+      fs.appendFileSync(sh, Array.from({ length: 20 }, (_, i) => row(i)).join('\n') + '\n');   // every row twice: something to remove
+      if (!turn) uh.dedupShard = road(', turn: () => this._lanes.turn(file) })', ' })', 'no-turn-' + tag).dedupShard;
+      const ino = fs.statSync(sh).ino, undo = onShardAppend(async (f, t, write) => { if (writes++ === 0) { g.came(); await g.shut; } return write(t); });
+      let r, dd, moved; try {
+        const p = uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); await g.here;
+        const j = mute(() => uh.dedupShard(sh)); for (let i = 0, end = Date.now() + 5000; fs.statSync(sh).ino === ino && (turn ? i < 300 : Date.now() < end); i++) await tick();
+        moved = fs.statSync(sh).ino !== ino; g.open(); [r, dd] = await Promise.all([p, j]);
+      } finally { undo(); }
+      return { moved, writes, r: [r.appended, r.duplicates], removed: dd.removed, renamed: dd.renamed, file: inFile(sh) };
+    };
+    const BLIND = lanes("      if (!at || at.ino !== st.ino) throw ", "      if (!at) throw ", 'no-inode-look');
+    const dn = await beside(null, true, 'tree'), dr = await beside(BLIND, false, 'red');
+    ok(!dn.moved && dn.writes === 1 && dn.r.join() === '5,0' && dn.renamed && dn.removed === 20 && dn.file.rows === 25 && dn.file.ids === 25, `⑮ (d) a dedup asked for while an append is in flight waits for it: its rename after the rows (${dn.removed} copies removed, ${dn.file.rows} rows of ${dn.file.ids} requests left)`, dn);
+    ok(dr.moved && dr.file.ids === 20, `⑮ (d) RED (a dedup with no turn in the lane, and the append's look at the file's inode cut): renamed under the append — its 5 rows went with the old file (${dr.file.ids} requests left), and they were acked`, dr);
+
+    // (e) a repair renames its rewrite in while an append is in flight (each reads and renames in one step of its own): the rows are judged
+    // again against the new file — the two it already holds stay once, the three others land
+    const under = async (Lanes, tag) => {
+      const { sh, uh } = world('under-' + tag); if (Lanes) uh._lanes = new Lanes(); let writes = 0;
+      const undo = onShardAppend(async (f, t, write) => { if (writes++ === 0) { fs.writeFileSync(sh + '.new', fs.readFileSync(sh, 'utf8') + t.split('\n').slice(0, 2).join('\n') + '\n'); fs.renameSync(sh + '.new', sh); } return write(t); });
+      let r; try { r = await uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); } finally { undo(); }
+      return { writes, r: [r.appended, r.duplicates], file: inFile(sh) };
+    };
+    const e = await under(null, 'tree'), er = await under(BLIND, 'red');
+    ok(e.writes === 2 && e.r.join() === '3,2' && e.file.rows === 25 && e.file.ids === 25, `⑮ (e) a rewrite renamed in under an append: judged again against the new file — ${e.r[0]} appended, ${e.r[1]} there already, ${e.file.rows} rows of ${e.file.ids} requests`, e);
+    ok(er.file.ids === 22, `⑮ (e) RED (the append's look at the file's inode cut): ${25 - er.file.ids} rows acked and in no file`, er);
+
+    // (f) the ledger's file does not answer: the batch is answered in its bound, unacked, by name; past the queue's bound the next at once;
+    // when it answers, the batches sent again are duplicates
+    const hung = async (P, tag, ms = 5000) => {
+      const { sh, uh } = world('hung-' + tag), g = gate(); uh.holdAnswerMs = 60; uh.holdQueueMax = 2; if (P) uh._landMonths = P._landMonths;
+      const undo = onShardAppend(async (f, t, write) => { await g.shut; return write(t); }), out = {};
+      const within = (p, ms) => Promise.race([p, new Promise((res) => setTimeout(() => res(null), ms))]);
+      try {
+        const p1 = uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)), p2 = uh.ingestRemoteEvents('host-m', 'M', batchOf(1100, 5));
+        const third = await within(Promise.resolve(uh.ingestRemoteEvents('host-m', 'M', batchOf(1200, 5))), 40), [r1, r2] = await Promise.all([within(p1, ms), within(p2, ms)]), errOf = (r) => (r ? [r.ack, (r.holdFailed || []).map((x) => x.error).join(), r.retryAfter > 0].join('/') : 'no answer');
+        Object.assign(out, { first: errOf(r1), second: errOf(r2), third: errOf(third), depth: uh._lanes.depth(sh), waited: inFile(sh).rows });
+        g.open(); await Promise.all([p1, p2]); for (const end = Date.now() + 5000; uh._lanes.depth(sh) && Date.now() < end;) await tick();
+        const again = await uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5) + batchOf(1100, 5)); Object.assign(out, { again: [again.ack, again.appended, again.duplicates].join('/'), file: inFile(sh) });
+      } finally { g.open(); undo(); }
+      return out;
+    };
+    const h0 = heard.length, f = await hung(null, 'tree'), late = heard.slice(h0).filter((l) => /are not recorded yet \(ledger-/.test(l)).length;
+    ok(f.first === 'false/ledger-slow/true' && f.second === 'false/ledger-slow/true' && f.third === 'false/ledger-busy/true' && f.depth === 2 && f.waited === 20 && late === 2, `⑮ (f) a disk that does not answer: the batch is answered in its bound, unacked (${f.first}); with ${f.depth} appends waiting the next is refused at once (${f.third}); each said once (${late})`, { f, late });
+    ok(f.again === 'true/0/10' && f.file.rows === 30 && f.file.ids === 30, `⑮ (f) …when it answers, the rows land, and the two batches sent again are ${f.again.split('/')[2]} duplicates — ${f.file.rows} rows of ${f.file.ids} requests`, f);
+    const fr = await hung(road('    return Promise.race([land, late]).finally(() => clearTimeout(t));', '    return land.finally(() => clearTimeout(t));', 'no-bound'), 'red', 400);
+    ok(fr.first === 'no answer', `⑮ (f) RED (the landing without its bound): ${fr.first} in 0.4 s (its bound 0.06 s) — a machine's push waits for the disk for ever`, fr);
+
+    // (g) a reader while the append is half written: the rows before it, never a part of it; all of them once it landed
+    const reader = async (UH, tag) => {
+      const { d, sh } = world('reader-' + tag), g = gate(), uh = new UH({ dataDir: d, homeDir: path.join(d, 'home') }), n = () => { if (uh._evCache) uh._evCache.checkedAt = 0; uh._loadEvents(); return uh._evCache.events.length + uh._evCache.cold.n; };
+      const before = n(), undo = onShardAppend(async (f, t, write) => { const at = Math.floor(t.length / 2); await write(t.slice(0, at)); g.came(); await g.shut; return write(t.slice(at)); });
+      let half; try { const p = uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); await g.here; half = n(); g.open(); await p; } finally { undo(); }
+      return { before, half, after: n(), file: inFile(sh).rows };
+    };
+    const HALF = MK.load('src/usage-history.js', anchored(UH_SRC, 'flying = this._lanes ? this._lanes.before(fn) : undefined;', 'flying = undefined;', 'the reader knows of no append in flight'), 'half-read').UsageHistory;
+    const k = await reader(UsageHistory0, 'tree'), kr = await reader(HALF, 'red');
+    ok(k.before === 20 && k.half === 20 && k.after === 25 && k.file === 25, `⑮ (g) a reader in the middle of an append: ${k.half} rows — the ledger before it — and ${k.after} once it landed`, k);
+    ok(kr.half > 20 && kr.half < 25, `⑮ (g) RED (a reader that knows of no append in flight): ${kr.half} rows, a part of the batch`, kr);
+  } finally { console.warn = said; console.log = log; }
+});
+
+fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

@@ -402,9 +402,20 @@ console.log('③b no line twice (B-574d, 主开发 r15081): an append not answer
     k = J.st.asks; J.step({ land: 1 }); await answered(J, k); J.step();
     return { owed, told, ids: J.text().split('\n').filter(Boolean).map((l) => JSON.parse(l).i).join(), whole: J.text().endsWith('\n'), left: J.jr.pending().length, end: J.told.map(([i]) => i).join(), text: J.text() };
   };
-  const ce = await cutAtEnd(DAU, 'cut-at-end.jsonl'), ceR = await cutAtEnd(compileAt('src/device-audit.js', [["    if (cut) q[0].rest = '\\n';\n", '']]), 'cut-at-end-red.jsonl');
+  const ce = await cutAtEnd(DAU, 'cut-at-end.jsonl'), ceR = await cutAtEnd(compileAt('src/device-audit.js', [["    if (cut) q[n].rest = '\\n';   //", '    //']]), 'cut-at-end-red.jsonl');
   ok(ce.owed === 2 && ce.told === '0,1' && ce.text === [0, 1, 2, 3].map((i) => LN(i)).join('') && ce.left === 0 && ce.end === '0,1,2,3', `a write cut just before a line end: that record is not written again, its line end goes first (${ce.ids}), its owner told once the line is whole`, ce);
   ok(ceR.ids.split(',').filter((i) => i === '2').length === 2, `CONTROL (RED), a journal that takes it for a torn line: the record stands twice (${ceR.ids})`, ceR);
+  // (b2b) THE LINE THAT STANDS IS MARKED BEFORE THE LANDED LINES ARE TOLD (round 422): a landed line's own step queues more than the queue
+  // may hold — what is dropped is a line that does not stand, and the new one is written
+  const cutThenFull = async (mod, name) => {
+    const J = of(mod, name, { bound: 1e7 }), big = LN(9, 4 * 1024 * 1024); J.add(0); J.step();
+    J.add(1, { landed: () => J.jr.append(big, { landed: () => J.told.push([9]) }) }); J.add(2); J.add(3);
+    const k = J.st.asks; J.step({ land: LN(1).length * 2 - 1 }); await answered(J, k); J.step();
+    return { ids: J.text().split('\n').filter(Boolean).map((l) => JSON.parse(l).i).join(), told: J.told.map(([i]) => i).join(), left: J.jr.pending().length, lost: J.jr.lost().total };
+  };
+  const cf = await cutThenFull(DAU, 'cut-then-full.jsonl'), cfR = await cutThenFull(compileAt('src/device-audit.js', [["    if (cut) q[n].rest = '\\n';   //", '    //'], ["    land(n);\n  }\n  function look() {", "    land(n);\n    if (cut && q.length) q[0].rest = '\\n';\n    if (q.length && q[0].rest) lead = '';\n  }\n  function look() {"]]), 'cut-then-full-red.jsonl');
+  ok(cf.ids === '0,1,2,9' && cf.told === '0,2,9' && cf.left === 0 && cf.lost === 1, `the queue filled by a landed line's own step while the next line stands without its end: that one is kept (its end goes first), the oldest line NOT on disk is the one dropped and counted, the new line is written (${cf.ids})`, cf);
+  ok(cfR.ids === '0,1,2' && cfR.told.endsWith('9') && cfR.left === 0, `CONTROL (RED), the mark set after the landed lines were told: it falls on the new line, which is told as written and is not in the file (${cfR.ids})`, cfR);
   // (b3) AN ACT ASKS FOR THE WRITER'S NEXT WRITE AGAIN after one that failed (r15162 (d)); a plain line's again is plain
   const actAgain = async (mod, name) => {
     const J = of(mod, name); J.add(0, { act: true }); const u = [J.st.urgent];

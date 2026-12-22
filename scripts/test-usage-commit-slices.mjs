@@ -38,12 +38,18 @@
 //      figure until a later append.
 //   ⑮ S3 R4's POSITIVE HALF: after a whole walk and the cursors' landing the mark is gone. RED a removal that does nothing: the mark
 //      stays (every later walk would read a growing tail).
+// B-574d (主开发 r15199 (3), lane bl-accounts): the slices are appended OFF THE LOOP, each landed (written and synced) in its shard's lane:
+//   ① counts the appends made on the loop too (0; the release's: every one);
+//   ⑯ A PAIRED MACHINE's APPEND CUT IN THE MIDDLE OF A ROW BETWEEN TWO SLICES: the next slice begins with a line end — every request of
+//      the walk whole, the half row alone, the machine's batch sent again lands once. RED a lane that forgets the failed append: the
+//      slice's first row glued to the half one and lost.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { onShardAppend, SHARD_FILE } from './lib/shard-append.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = scratch('usage-commit-slices');
@@ -103,17 +109,19 @@ const seen = (h) => { const ids = []; let sum = 0, torn = 0; for (const f of sha
 const quiet = async (fn) => { const e0 = console.error, l0 = console.log; console.error = () => { }; console.log = () => { }; try { return await fn(); } finally { console.error = e0; console.log = l0; } };
 
 console.log('① ONE TURN BOUNDED WHATEVER THE ROWS: the bytes appended to the shards in one loop turn');
-const A0 = fs.appendFileSync, TURN = { on: false, n: 0, armed: false, per: new Map() };
+const A0 = fs.appendFileSync, TURN = { on: false, n: 0, armed: false, per: new Map(), sync: 0 };
 const turnMark = () => { if (TURN.armed) return; TURN.armed = true; setImmediate(() => { TURN.armed = false; TURN.n++; }); };
-fs.appendFileSync = function (f, data, ...rest) { if (TURN.on && /events-\d{4}-\d{2}\.ndjson$/.test(String(f))) { TURN.per.set(TURN.n, (TURN.per.get(TURN.n) || 0) + Buffer.byteLength(String(data))); turnMark(); } return A0.call(this, f, data, ...rest); };
+const turnBytes = (data) => { TURN.per.set(TURN.n, (TURN.per.get(TURN.n) || 0) + Buffer.byteLength(String(data))); turnMark(); };
+fs.appendFileSync = function (f, data, ...rest) { if (TURN.on && SHARD_FILE.test(String(f))) { TURN.sync++; turnBytes(data); } return A0.call(this, f, data, ...rest); };
+const undoTurns = onShardAppend((f, text, write) => { if (TURN.on) turnBytes(text); return write(text); });   // B-574d: the tree's appends are off the loop
 {
-  const turns = async (UH) => { const sc = scene(); plant(sc, 1, N); const h = open(sc, UH); TURN.per = new Map(); TURN.on = true; try { await quiet(() => walk(h)); } finally { TURN.on = false; } const all = [...TURN.per.values()]; return { total: all.reduce((a, b) => a + b, 0), turns: all.length, max: Math.max(0, ...all), led: ledger(h) }; };
+  const turns = async (UH) => { const sc = scene(); plant(sc, 1, N); const h = open(sc, UH); TURN.per = new Map(); TURN.sync = 0; TURN.on = true; try { await quiet(() => walk(h)); } finally { TURN.on = false; } const all = [...TURN.per.values()]; return { total: all.reduce((a, b) => a + b, 0), turns: all.length, max: Math.max(0, ...all), sync: TURN.sync, led: ledger(h) }; };
   const g = await turns(UsageHistory), r = await turns(UH_RELEASE);
   const row = Buffer.byteLength(line(N, 11)) * 2;   // a row of the ledger is under twice a transcript line here
-  ok(g.led.distinct === N && g.turns >= 4 && g.max <= 2048 + row, `the commit lands ${g.total} bytes over ${g.turns} loop turns, at most ${g.max} in one (the slice 2048 and one row past it) — every request once (${g.led.distinct} of ${N})`, g);
-  ok(r.led.distinct === N && r.turns <= 1 && r.max === r.total, `RED (the release's commit, planted back): ONE turn holds all ${r.total} bytes of the pass (${r.turns} turn)`, r);
+  ok(g.led.distinct === N && g.turns >= 4 && g.max <= 2048 + row && g.sync === 0, `the commit lands ${g.total} bytes over ${g.turns} loop turns, at most ${g.max} in one (the slice 2048 and one row past it), ${g.sync} appends made ON the loop (B-574d) — every request once (${g.led.distinct} of ${N})`, g);
+  ok(r.led.distinct === N && r.turns <= 1 && r.max === r.total && r.sync > 0, `RED (the release's commit, planted back): ONE turn holds all ${r.total} bytes of the pass (${r.turns} turn), its ${r.sync} appends made on the loop`, r);
 }
-fs.appendFileSync = A0;
+undoTurns(); fs.appendFileSync = A0;
 
 console.log('② NO ROW PARSED AGAIN AT THE COMMIT: the ledger rows JSON-parsed while a cold first walk commits');
 {
@@ -200,9 +208,9 @@ console.log('③b THREE MORE STOPS: before the first slice, after the last befor
   ok(g.left && g.led.lines === N && g.led.distinct === N && g.led.sum === EXPECT(N), `a stop AFTER the last slice before the cursors landed: the mark still on disk, the restart's walk adds each request once (${g.led.lines} rows)`, g);
   ok(r.led.lines > r.led.distinct, `RED (the mark removed at the hand-over — the release's window): ${r.led.lines - r.led.distinct} rows twice after that stop`, r);
   // INSIDE an append (a kill mid-write): a torn last line; the next life's first slice on that shard begins with a line end
-  const inside = async (UH) => { const sc = scene(); plant(sc, 1, N); const h1 = open(sc, UH); const A1 = fs.appendFileSync; let n = 0;
-    fs.appendFileSync = function (f, data, ...rest) { if (/events-\d{4}-\d{2}\.ndjson$/.test(String(f)) && ++n === 2) { const t = String(data); A1.call(this, f, t.slice(0, Math.floor(t.length / 2)), ...rest); throw stop('killed inside an append'); } return A1.call(this, f, data, ...rest); };
-    try { await quiet(() => walk(h1)); } finally { fs.appendFileSync = A1; }
+  const inside = async (UH) => { const sc = scene(); plant(sc, 1, N); const h1 = open(sc, UH); let n = 0;
+    const undo = onShardAppend(async (f, text, write) => { if (++n === 2) { await write(text.slice(0, Math.floor(text.length / 2))); throw stop('killed inside an append'); } return write(text); });
+    try { await quiet(() => walk(h1)); } finally { undo(); }
     const h2 = open(sc, UH); await quiet(() => walk(h2)); return seen(h2); };
   const gi = await inside(UH_SMALL), ri = await inside(UH_NONL);
   ok(gi.torn === 1 && gi.distinct === N && gi.sum === EXPECT(N), `a stop INSIDE an append (half a slice written, its last line torn), then a restart: the torn line stands alone, every request once to a reader (${gi.distinct} of ${N}, the totals the leg's own)`, gi);
@@ -295,9 +303,9 @@ console.log('⑬ AN APPEND THAT FAILS AFTER SOME SLICES — the landed ids kept 
   const run = async (UH) => { const sc = scene(); plant(sc, 1, N); const h = open(sc, UH); await quiet(() => walk(h)); plant(sc, N + 1, 2 * N);
     const at0 = Object.fromEntries(shards(h).map((f) => [f, fs.statSync(path.join(h.dir, f)).size]));
     let failed = false; const seen = [];
-    const A1 = fs.appendFileSync; let n = 0; fs.appendFileSync = function (f, ...a) { if (/events-\d{4}-\d{2}\.ndjson$/.test(String(f)) && ++n === 3) { failed = true; throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); } return A1.call(this, f, ...a); };
+    let n = 0; const undo = onShardAppend((f, text, write) => { if (++n === 3) { failed = true; throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); } return write(text); });
     const P0 = JSON.parse; JSON.parse = function (t, ...x) { if (failed && typeof t === 'string' && t.startsWith('{"rid":"')) { const m = /^\{"rid":"([^"]+)"/.exec(t); if (m) seen.push(m[1]); } return P0.call(this, t, ...x); };
-    let r1; try { r1 = await quiet(() => walk(h)); } finally { fs.appendFileSync = A1; JSON.parse = P0; }
+    let r1; try { r1 = await quiet(() => walk(h)); } finally { undo(); JSON.parse = P0; }
     const kept = h._partialRids ? [...h._partialRids].map(String).sort() : [];
     const landed = []; for (const f of shards(h)) { const b = fs.readFileSync(path.join(h.dir, f)); for (const l of b.subarray(at0[f] || 0).toString('utf8').split('\n')) if (l) landed.push(String(JSON.parse(l).rid)); }
     landed.sort();
@@ -339,6 +347,26 @@ console.log('⑮ r10917 S3 (R4\'s positive half): after a whole walk and the cur
   const g = await run(UH_SMALL), r = await run(UH_KEEPMARK);
   ok(g.landed === true && g.gone && g.led.distinct === N, `a whole walk, its cursors landed: the mark is gone (every request once, ${g.led.distinct} of ${N})`, g);
   ok(r.landed === true && !r.gone, `RED (a removal that does nothing): the mark stays after the cursors landed — every later walk would read a growing tail`, r);
+}
+
+console.log('⑯ B-574d: a paired machine\'s append cut in the middle of a row BETWEEN two slices never takes the next slice\'s first row');
+{
+  const LD_SRC = fs.readFileSync(path.join(REPO, 'src/usage-ledger-dedup.js'), 'utf8');
+  const BLIND = M.load('src/usage-ledger-dedup.js', cut(LD_SRC, "      await fh.appendFile(cut !== undefined && cut !== st.size && !text.startsWith('\\n') ? '\\n' + text : text);\n", '      await fh.appendFile(text);   // RED ⑯: what a failed append left is not asked about\n', 'the failed append forgotten'), 'blind-lanes').ShardLanes;
+  const batch = Array.from({ length: 3 }, (_, k) => JSON.stringify({ rid: `req_z${k}`, ts: EARLY + 1000 * k, sid: 'sid-z', model: 'claude-fable-5', cwd: '/srv/proj/z', origin: 'main', i: 0, o: 20, cw5: 0, cw1: 0, cr: 0 })).join('\n') + '\n';
+  const run = async (Lanes) => {
+    const sc = scene(); plant(sc, 1, N); let h = null, sent = null, code = null, torn = 0;
+    h = open(sc, UH_SMALL, { onSlice: ({ slice }) => { if (slice === 1) sent = Promise.resolve(h.ingestRemoteEvents('host-z', 'Z', batch)).then(() => { code = 'landed'; }, (e) => { code = e && e.code; }); } });
+    if (Lanes) h._lanes = new Lanes();
+    const undo = onShardAppend(async (f, text, write) => { if (text.includes('"rid":"h:host-z:') && !torn++) { await write(text.slice(0, Math.floor(text.length / 2))); throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); } return write(text); });
+    let r1; try { r1 = await quiet(() => walk(h)); await sent; } finally { undo(); }
+    const mid = seen(h), again = await quiet(() => h.ingestRemoteEvents('host-z', 'Z', batch));   // unacked: its device sends the batch again
+    return { r1: r1 && (r1.error || r1.dropped || 'walked'), code, mid, again: again && { appended: again.appended, duplicates: again.duplicates }, after: seen(h) };
+  };
+  const g = await run(null), r = await run(BLIND);
+  ok(g.r1 === 'walked' && g.code === 'ENOSPC' && g.mid.torn === 1 && g.mid.distinct === N + 1 && g.mid.sum === EXPECT(N) && g.again.appended === 2 && g.again.duplicates === 1 && g.after.lines === N + 3 && g.after.distinct === N + 3,
+    `the machine's append failed (${g.code}) with one row and a half on disk: the next slice begins with a line end — the walk's ${N} requests whole (the totals the leg's own), the half row alone; the batch sent again adds the two that were missing, the landed one a duplicate`, g);
+  ok(r.mid.distinct < N + 1 && r.mid.sum < EXPECT(N), `RED (what the failed append left not asked about): the slice's first row joins the half row — ${N + 1 - r.mid.distinct} request lost to every reader`, r);
 }
 
 {   // 主开发 r13456 (2): THE RED AT WILL — the same rows read under a clock past the ledger's 45-day hot window (the written stamps'

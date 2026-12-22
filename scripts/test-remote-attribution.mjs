@@ -30,7 +30,7 @@ const ndjson = [
   { rid: 'req_0', mid: 'msg_0', ts: T0 - 3600000, sid: SPAWNED, model: 'claude-fable-5', i: 10, o: 2, cr: 0, cw5: 0, cw1: 0 },
 ].map((e) => JSON.stringify(e)).join('\n');
 
-const { added } = uh.ingestRemoteEvents('host-x', 'AIDev', ndjson);
+const { added } = await uh.ingestRemoteEvents('host-x', 'AIDev', ndjson);
 ok(added === 3, `all three events ingested (${added})`);
 uh.ledgerWindowMs = uh.ledgerHotMaxBytes = 1e15; // B-9428: fixed-date rows read as the resident array (the window's parity: test-cache-bounds-walks §2)
 const evs = uh._loadEvents();
@@ -56,7 +56,7 @@ ok(again?.acct === ACCT, 'a fresh load keeps the resolved account (no re-bucketi
 // A walker rid that FELL BACK to msg.id must still land a `mid`, or the live
 // odometer can never retire that request (adversarial review; permanent 2×).
 {
-  uh2.ingestRemoteEvents('h9', 'Box9', JSON.stringify({ rid: 'msg_01ABC', ts: Date.now(), sid: 'sX', i: 1, o: 1 }) + '\n');
+  await uh2.ingestRemoteEvents('h9', 'Box9', JSON.stringify({ rid: 'msg_01ABC', ts: Date.now(), sid: 'sX', i: 1, o: 1 }) + '\n');
   const ev = uh2._events(0, Date.now() + 60000).find((e) => String(e.rid).endsWith('msg_01ABC'));
   ok(!!ev && ev.mid === 'msg_01ABC', 'msg.id-fallback rid backfills mid (live-ring dedup can retire it)');
 }

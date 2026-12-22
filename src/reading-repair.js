@@ -103,6 +103,7 @@ function _appendArchive(archiveDir, name, rows) {
   if (!rows.length) return;
   fs.mkdirSync(archiveDir, { recursive: true });
   fs.appendFileSync(path.join(archiveDir, name), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  DAQ.rewrote(path.join(archiveDir, name));   // a queue of this file (the moved windows': src/archive-roll.js) forgets what it knew of its end
 }
 
 /** members: [{id, credsPath, backend, oatMintedAt}] → Map(id → {state, since})
@@ -1599,6 +1600,17 @@ function _archiveMoves(R, archived, threw) {
   try { _appendArchive(R.archiveDir, 'readings-foreign-usage-cache.ndjson', archived); }
   catch (ae) { if (!threw) { if (ae && typeof ae === 'object') ae.report = R.report; throw ae; } console.warn(`[usage-repair] the archive of what the failed pass moved could not be appended (${(ae && ae.code) || 'error'})`); }
 }
+/** THE SAME ON THE STANDING REPAIR'S ROAD, which runs while the hub serves (B-574d, 主开发 r15199): the account's archived moves QUEUED in its
+ *  own turn, also when a later write of it throws — the file's one appender is src/archive-roll.js, off the loop, in order, never twice */
+function _queueMoves(R, archived) { const { archiveMove } = require('./archive-roll.js'); for (const row of archived) archiveMove(path.join(R.archiveDir, 'readings-foreign-usage-cache.ndjson'), row); }
+/** …and ON DISK before the next account's turn and before the pass is answered. Not there (the storage refused, or did not answer in the
+ *  writer's bound): the lines are kept and written again, and the pass FAILS with its report — or, when it failed already, its OWN error
+ *  and report stand and this is one journal line (主开发 r5013 (a), follow 3 (b3): as when the append was made here) */
+async function _movesLanded(R, threw) {
+  if (await require('./archive-roll.js').settled(path.join(R.archiveDir, 'readings-foreign-usage-cache.ndjson'))) return;
+  if (!threw) throw Object.assign(new Error('the archive of what the repair moved is not on disk yet (its lines are kept and written again)'), { code: 'EARCHIVEOWED', report: R.report });
+  console.warn('[usage-repair] the archive of what the failed pass moved is not on disk yet (its lines are kept and written again)');
+}
 /** THE standing identity repair, SYNCHRONOUS (the one-shot migration's and the suites' road): every row read here, every account
  *  in this one turn — as the release ran it. */
 function repairSidecarsByApiPhase(opts = {}) {
@@ -1625,8 +1637,8 @@ function repairSidecarsByApiPhase(opts = {}) {
  *    judgement then walks its own rows only (the release filtered every row for every account; the rows and their order are the
  *    same: a row's account as apiPhaseFor tests it, the files' order);
  *  - ONE ACCOUNT A TURN: its three small files (its usage-cache file, its window stamp, its apiwin sidecar) read in that turn through
- *    the cache module, the one judgement, its writes and its archived moves — the compare and the write are one turn, NO WAIT
- *    BETWEEN: what the account's files hold when the turn reads them is what the turn judges and writes over; nothing of the repair
+ *    the cache module, the one judgement, its writes and its archived moves (queued in it, on disk before the next account's: B-574d) —
+ *    the compare and the write are one turn, NO WAIT BETWEEN: what the account's files hold when the turn reads them is what the turn judges and writes over; nothing of the repair
  *    reads synchronously on the loop but these three files of the account it writes (主开发 r10707). Nothing else moves between two
  *    turns: an account's writes name only its own files (its stamp, its sidecar, its cache file, its readmitted readings — its own
  *    key alone), so after each turn the state is true by itself. The status line's own command (data/bin/vibespace-usage, outside
@@ -1695,13 +1707,17 @@ async function _repairSidecarsSliced(opts, state = { over: false, R: null }) {
   for (const key of R.ids) {
     await next();
     if (state.over) return { ...R.report, ms: Date.now() - t0, notFinished: true };   // r10901 F3: past the bound — this late step writes nothing
-    step('identity-repair', () => {   // ONE TURN: the account's three files read, judged, written, its moves archived — no wait between
-      const archived = [];
-      let threw = false;
-      try { R.account(key, byKey.get(key) || [], mmByKey.get(key) || [], FILES_NOW, archived); }
-      catch (e) { threw = true; if (e && typeof e === 'object') e.report = R.report; throw e; }
-      finally { _archiveMoves(R, archived, threw); }
-    }, key);   // a suite's seam reads which account's turn it is
+    const archived = [];
+    let failed = null;
+    try {
+      step('identity-repair', () => {   // ONE TURN: the account's three files read, judged, written, its moves QUEUED for their archive — no wait between
+        try { R.account(key, byKey.get(key) || [], mmByKey.get(key) || [], FILES_NOW, archived); }
+        catch (e) { if (e && typeof e === 'object') e.report = R.report; throw e; }
+        finally { _queueMoves(R, archived); }
+      }, key);   // a suite's seam reads which account's turn it is
+    } catch (e) { failed = { e }; }
+    if (archived.length) await _movesLanded(R, !!failed);
+    if (failed) throw failed.e;
   }
   R.report.ms = Date.now() - t0;
   return R.report;

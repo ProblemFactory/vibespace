@@ -2477,8 +2477,8 @@ class HostManager {
           if (m.seq != null && landing.length) { const seq = m.seq, ok = !held, w = landing; held = false; landing = []; Promise.all(w).then((rs) => { if (ok && rs.every((x) => x !== false)) { dm.ackUsageEvents(seq); said(); } }, () => { }); return; }
           if (m.seq != null) { if (held) r = false; held = false; }
           if (m.seq != null) {
-            // ingest is synchronous today (ingestRemoteEvents appends + fsyncs
-            // via appendFileSync) — ack only on success; a throw above leaves
+            // a SYNCHRONOUS answer: nothing of the batch waits for an append (its rows were all on disk, held or refused); a batch with rows
+            // to append answers a PROMISE of their landing, above (B-574d, r15199). Ack only on success — a throw above leaves
             // the batch unacked and it re-emits. `false` = not every row was
             // made durable (lane ledger-dedup-law r5: usage-history `ackOf`,
             // the harvest road's own verdict — deferred, or a month's hold

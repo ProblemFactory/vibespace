@@ -1756,16 +1756,16 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     // (b2) the slice's own read (F5, F6): a pass that RESTAMPS a window and THEN has its witness write refused — what it moved is archived (the
     // archive in a finally) and its rows ride the failure, handed on as changed (a verdict it wrote is applied). RED (anchored copy): the
     // archive written only when the loop finished
-    const rsScene = async (appendCode = null, witnessCode = 'EIO') => {   // follow 3 (b3): null = the witness lands
+    const rsScene = async (owed = false, witnessCode = 'EIO') => {   // follow 3 (b3): null = the witness lands
       const w = world(), am9 = w.a, done = quiet();
       try {
         const C = am9.createSubscription({ name: 'Moved' }).id, W_C2 = slot(2, 20);
         w.writeCache(C, W_C); w.stamp(C, { sevenDay: W_C, producer: 'login', verifiedAt: Date.now() - 3600e3, verifiedBy: 'api-phase' });
         seedAnchors(w, C, W_C2);   // its API evidence moved: the repair restamps it
         const eng = mkWith(w, engMod);
-        // (主开发 r5013 (a)) the archive's append refused as well (placed for that one archive): the pass's OWN error and report must stand
-        const ap0 = fs.appendFileSync; if (appendCode) fs.appendFileSync = function (p, ...a) { if (String(p).endsWith('readings-foreign-usage-cache.ndjson')) throw Object.assign(new Error(`${appendCode}: a placed refusal of the append`), { code: appendCode, syscall: 'write' }); return ap0.call(this, p, ...a); };
-        let f; try { f = await pass(eng, w, C, witnessCode); } finally { fs.appendFileSync = ap0; }
+        // (主开发 r5013 (a)) the archive's append refused as well: the pass's OWN error and report must stand — B-574d (r15199 (3)): the moves are QUEUED (src/archive-roll.js), so the refusal is their queue's: the file's own queue made first, with a writer that never lands it
+        if (owed) require(path.join(REPO, 'src/device-audit.js')).journal({ file: path.join(path.dirname(w.cd), 'archive', 'readings-foreign-usage-cache.ndjson'), ask: () => {}, durable: async () => false });
+        const f = await pass(eng, w, C, witnessCode);
         let arch = []; try { arch = fs.readFileSync(path.join(path.dirname(w.cd), 'archive', 'readings-foreign-usage-cache.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { }
         return { errText: (f.rep && f.rep.error) || '', err: !!(f.rep && f.rep.error), changed: !!(f.rep && f.rep.changed), rowRestamped: ((f.rep && f.rep.identities) || []).some((x) => x.key === C && x.sidecar === 'restamped'), stamped: (w.sidecar(C) || {}).sevenDay === W_C2, archived: arch.some((x) => x.key === C && x.action === 'restamped'), witness: f.witness };
       } finally { done(); }
@@ -1773,26 +1773,26 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     const RS = await rsScene();
     ok(RS.err && RS.stamped && RS.archived && RS.changed && RS.rowRestamped && RS.witness === null,
       'B-574d (b2) a pass that RESTAMPED a window before its witness write was refused: the restamp is ARCHIVED (the old window kept), its row rides the failure and the pass is handed on as changed (the verdict applied), no witness on disk', RS);
-    // r10703 (lane hub-loop-stalls): the append lives in _archiveMoves, called in each account's own turn on the sliced road (the
-    // road the engine's repair takes) — the three REDs below are anchored there
-    const FIN = "  try { _appendArchive(R.archiveDir, 'readings-foreign-usage-cache.ndjson', archived); }\n  catch (ae) { if (!threw) { if (ae && typeof ae === 'object') ae.report = R.report; throw ae; } console.warn(`[usage-repair] the archive of what the failed pass moved could not be appended (${(ae && ae.code) || 'error'})`); }\n";
-    const rrFin = compileAs('src/reading-repair.js', anchored(RR_SRC, "      finally { _archiveMoves(R, archived, threw); }\n    }, key);", "      _archiveMoves(R, archived, threw);   // MUTANT: archived only when the account's judgement finished\n    }, key);", 'the archive in a finally'));
+    // r10703 (lane hub-loop-stalls), then B-574d (r15199 (3)): on the sliced road (the one the engine's repair takes) each account's moves
+    // are queued in its own turn (_queueMoves) and awaited on disk after it (_movesLanded) — the three REDs below are anchored there
+    const OWED = 'not on disk yet', FIN = "  if (!threw) throw Object.assign(new Error('the archive of what the repair moved is not on disk yet (its lines are kept and written again)'), { code: 'EARCHIVEOWED', report: R.report });\n";
+    const rrFin = compileAs('src/reading-repair.js', anchored(RR_SRC, "        finally { _queueMoves(R, archived); }\n", "        _queueMoves(R, archived);   // MUTANT: archived only when the account's judgement finished\n", 'the archive in a finally'));
     let RSM = null; try { entry.exports = rrFin; RSM = await rsScene(); } finally { entry.exports = realRR; }
     ok(RSM.stamped && !RSM.archived, 'RED (anchored copy: the archive only when the loop finished): the restamped window\'s old value is lost — (b2) goes red', RSM);
-    const RA2 = await rsScene('ENOSPC');
-    ok(RA2.err && RA2.errText.includes('EIO') && !RA2.errText.includes('ENOSPC') && RA2.changed && RA2.rowRestamped, 'B-574d (b2, 主开发 r5013 (a)) the archive\'s append refused TOO (ENOSPC): the pass\'s OWN error (the witness\'s EIO) and its report stand — the append\'s failure never replaces them', RA2);
-    const rrBare = compileAs('src/reading-repair.js', anchored(RR_SRC, FIN, "  _appendArchive(R.archiveDir, 'readings-foreign-usage-cache.ndjson', archived);   // MUTANT: the append unwrapped\n", 'the append wrapped'));
-    let RAM = null; try { entry.exports = rrBare; RAM = await rsScene('ENOSPC'); } finally { entry.exports = realRR; }
-    ok(RAM.errText.includes('ENOSPC') && !RAM.changed, 'RED (anchored copy: the append unwrapped in the finally): its ENOSPC replaces the pass\'s own error and report — (b2)\'s r5013 (a) goes red', RAM);
+    const RA2 = await rsScene(true);
+    ok(RA2.err && RA2.errText.includes('EIO') && !RA2.errText.includes(OWED) && RA2.changed && RA2.rowRestamped, 'B-574d (b2, 主开发 r5013 (a)) the archive\'s append refused TOO: the pass\'s OWN error (the witness\'s EIO) and its report stand — the append\'s failure never replaces them', RA2);
+    const rrBare = compileAs('src/reading-repair.js', anchored(RR_SRC, FIN, "  throw Object.assign(new Error('the archive of what the repair moved is not on disk yet'), { code: 'EARCHIVEOWED' });   // MUTANT: whatever the pass itself met\n", 'the archive after the pass'));
+    let RAM = null; try { entry.exports = rrBare; RAM = await rsScene(true); } finally { entry.exports = realRR; }
+    ok(RAM.errText.includes(OWED) && !RAM.changed, 'RED (anchored copy: the archive\'s failure thrown whatever the pass met): it replaces the pass\'s own error and report — (b2)\'s r5013 (a) goes red', RAM);
     // (b3) B-574d follow 3 (the round's G3 (a)): a pass that SUCCEEDED (its witness landed) and whose archive append is then refused hands
     // its report on too — its restamp is applied (changed, its row), the append's own error the pass's failure. RED (anchored copy): follow
     // 2's finally — the append's error thrown bare, the pass handed on as «unchanged»
-    const RA3 = await rsScene('ENOSPC', null);
-    ok(RA3.err && RA3.errText.includes('ENOSPC') && RA3.changed && RA3.rowRestamped && RA3.stamped, 'B-574d follow 3 (b3) a pass that succeeded, its archive\'s append refused (ENOSPC): the append\'s error is the pass\'s failure AND its report rides it — handed on as changed, its restamped row with it (the verdict it wrote is applied)', RA3);
-    const FIN2 = "  catch (ae) { if (!threw) { if (ae && typeof ae === 'object') ae.report = R.report; throw ae; } console.warn(";
-    const rrBare2 = compileAs('src/reading-repair.js', anchored(RR_SRC, FIN2, "  catch (ae) { if (!threw) throw ae; console.warn(", 'the report rides the append\'s error'));   // stale-pins: kept — follow 2's catch in the RED copy on purpose
-    let RAN = null; try { entry.exports = rrBare2; RAN = await rsScene('ENOSPC', null); } finally { entry.exports = realRR; }
-    ok(RAN.errText.includes('ENOSPC') && !RAN.changed && !RAN.rowRestamped, 'RED (anchored copy: follow 2\'s finally — the append\'s error thrown bare): the pass that restamped is handed on as unchanged, its row lost — (b3) goes red', RAN);
+    const RA3 = await rsScene(true, null);
+    ok(RA3.err && RA3.errText.includes(OWED) && RA3.changed && RA3.rowRestamped && RA3.stamped, 'B-574d follow 3 (b3) a pass that succeeded, its archive\'s append refused: that is the pass\'s failure AND its report rides it — handed on as changed, its restamped row with it (the verdict it wrote is applied)', RA3);
+    const FIN2 = "{ code: 'EARCHIVEOWED', report: R.report }";
+    const rrBare2 = compileAs('src/reading-repair.js', anchored(RR_SRC, FIN2, "{ code: 'EARCHIVEOWED' }", 'the report rides the archive\'s error'));
+    let RAN = null; try { entry.exports = rrBare2; RAN = await rsScene(true, null); } finally { entry.exports = realRR; }
+    ok(RAN.errText.includes(OWED) && !RAN.changed && !RAN.rowRestamped, 'RED (anchored copy: follow 2\'s finally — the append\'s error thrown bare): the pass that restamped is handed on as unchanged, its row lost — (b3) goes red', RAN);
   });
   // ── §9f3 主开发 r10901 F1 (lane hub-loop-stalls): WHAT A TURN WROTE, THE NEXT TURN's READERS SEE ──
   // the guard's memo of an account (establishedWindows, its few seconds) follows the stamp its ONE writer lands, in the turn that wrote

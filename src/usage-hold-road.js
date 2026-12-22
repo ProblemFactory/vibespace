@@ -167,20 +167,58 @@ class UsageHoldRoad {
    *  batch while one month's hold was read back, and a read-back that failed was started again at every try: every month
    *  answered `deferred`, 0 of 6 November batches recorded); a month whose hold is being read back waits for it, bounded
    *  (HOLD_ANSWER_MS ⇒ `hold-slow`; HOLD_QUEUE_MAX batches waiting ⇒ `hold-busy` at once); one whose read-back FAILED answers
-   *  `holdFailed` with its code and `retryAfter` (the read-back's own timer reads it again — never an ingest). */
+   *  `holdFailed` with its code and `retryAfter` (the read-back's own timer reads it again — never an ingest).
+   *  B-574d (主开发 r15199 (3)): THE MONTHS THAT GO LAND OFF THE LOOP — started in this call, their landing awaited (bounded,
+   *  `_landMonths`): a batch with rows for one is a promise too; the ack and the hub's cursor come after it. */
   _ingestBatch(hostId, hostName, shardBuffers, added, { cursors = null, since = null } = {}) {
-    const b = { hostId, hostName, shardBuffers, added, cursors, since, appended: 0, duplicates: 0, lastTs: 0, lastRid: null, held: false, jobs: [], holdFailed: [], retry: [], waits: [] };
+    const b = { hostId, hostName, shardBuffers, added, cursors, since, appended: 0, duplicates: 0, lastTs: 0, lastRid: null, held: false, jobs: [], holdFailed: [], retry: [], waits: [], seen: new Set(), landing: null };
     let deferred;
     // r11: EVERY COUNTER COMES DOWN ON EVERY ROAD — a pass that throws (the ledger append's ENOSPC) gives its waits back too
     // (r10 gave them back only on the deferred return: 8 such batches and the hold answered `hold-busy` with nobody waiting)
     try { deferred = this._ingestPass(b, Object.keys(shardBuffers), true); } catch (e) { this._unwait(b.waits); throw e; }
     if (deferred) { this._unwait(b.waits); return deferred; } // a big shard's index still loading in steps — nothing appended, the device keeps the batch (r10: its waits undone — r9 leaked `waiting`, the hold refused `hold-busy` for ever after 8)
+    // B-574d: the ledger append that fails ends the batch as the synchronous throw did — its waits given back at once, the months that
+    // wait for a hold not taken up
+    const landing = b.landing && b.landing.catch((e) => { this._unwait(b.waits); throw e; });
     if (b.waits.length) {
       const waited = b.waits.map((w) => w.shard);
-      return this._track(this._loadsBounded(b.waits).then(() => { this._ingestPass(b, waited, false); return Promise.all(b.jobs); }).then((r) => this._ingestEnd(b, r)));
+      return this._track(Promise.all([this._loadsBounded(b.waits), landing]).then(() => { b.landing = null; this._ingestPass(b, waited, false); return b.landing; }).then(() => Promise.all(b.jobs)).then((r) => this._ingestEnd(b, r)));
     }
-    return b.jobs.length ? this._track(Promise.all(b.jobs).then((r) => this._ingestEnd(b, r))) : this._ingestEnd(b, []);
+    return landing || b.jobs.length ? this._track(Promise.resolve(landing).then(() => Promise.all(b.jobs)).then((r) => this._ingestEnd(b, r))) : this._ingestEnd(b, []);
   }
+  /** B-574d: THE MONTHS THAT GO, one after another through `_appendRemote` (src/usage-history.js: each month in its shard's lane) → a
+   *  promise settled when every one landed, rejected at the first append that failed. BOUNDED (HOLD_ANSWER_MS): a disk that does not
+   *  answer held the whole hub in the synchronous form; now the months not landed by then are answered unacked (`ledger-slow`: the
+   *  device keeps their rows) while the append runs on — what it lands is a duplicate in the device's next batch. */
+  _landMonths(b, go) {
+    const { hostId, hostName, shardBuffers } = b, left = new Set(go);
+    const land = (async () => {
+      for (const shard of go) {
+        let a;
+        try { a = await this._appendRemote(shardBuffers, [shard], b.seen); } catch (e) {
+          if (!e || e.code !== 'ledger-index-loading') throw e;
+          if (left.delete(shard)) { this._holdFailedOf(b, shard, e); this._waitNote(hostId, hostName, shard, ...this._ixWhy(shard)); }
+          continue;
+        }
+        left.delete(shard);
+        b.appended += a.appended; b.duplicates += a.duplicates; if (a.lastRid && a.lastTs >= b.lastTs) { b.lastTs = a.lastTs; b.lastRid = a.lastRid; }
+        // r8 (e5's stuck pause): a month in shape whose pause holds nothing resumes at its first ingest that recorded it (a pause
+        // with no hold — its write refused, its listing failed at boot — was never resumed while the month took rows)
+        if (this._pausedShards.has(this._pauseKey(hostId, shard))) this._resume(hostId, shard);
+      }
+    })();
+    let t = null;
+    const late = new Promise((resolve) => { t = setTimeout(() => { for (const shard of left) this._ledgerLate(b, shard, 'ledger-slow'); left.clear(); resolve(); }, this.holdAnswerMs || HOLD_ANSWER_MS); t.unref?.(); });
+    return Promise.race([land, late]).finally(() => clearTimeout(t));
+  }
+  /** B-574d: a month whose rows the ledger's file did not take in time (`ledger-slow`), or that has too many appends waiting already
+   *  (`ledger-busy`) — unacked, its device sends it again; said, at most once a minute a month and a machine */
+  _ledgerLate(b, shard, code) {
+    const f = this._holdFailedOf(b, shard, { code });
+    this._sayAgain(`late\n${b.hostId}\n${f.shard}\n${code}`, (n) => `[usage] the rows of ${f.shard} from ${b.hostId} are not recorded yet (${code}: the ledger's file is slow to take them) — this batch is not acked: its device sends it again${n ? ` (${n} more batch(es) since the last such line)` : ''}`);
+  }
+  /** why a month's index is not there: its last read failed (its code), or it is being read — r8950 (4) */
+  _ixWhy(sh) { const f = this._ixFails && this._ixFails.get(sh); return f ? ['unread', f.code] : ['reading', null]; }
   /** r9: one pass of a batch over some of its months (`first`: the batch's own; else the months that waited for their hold's
    *  read-back) — each judged, then held or appended → a `deferred` answer (the first pass only: a big shard's index still
    *  loading) | null. */
@@ -214,8 +252,9 @@ class UsageHoldRoad {
     }
     // F1 — every appended shard's rid index ready (a big one loads in steps; the batch waits, the device keeps it — r9: a month
     // that waited for its hold meets it as that month's answer: the rest of the batch is appended already)
-    const ixWhy = (sh) => { const f = this._ixFails && this._ixFails.get(sh); return f ? ['unread', f.code] : ['reading', null]; };   // r8950 (4): its last read failed ⇒ «could not be read»
-    for (const shard of [...go]) if (!this._ingestIndex(shard)) { if (first) { this._waitNote(hostId, hostName, shard, ...ixWhy(shard)); return { added: 0, appended: 0, duplicates: 0, deferred: 'ledger-index-loading', retryAfter: 1, ack: false }; } go.splice(go.indexOf(shard), 1); this._holdFailedOf(b, shard, { code: 'ledger-index-loading' }); this._waitNote(hostId, hostName, shard, ...ixWhy(shard)); }   // r8910: the batch's months wait SAID while the index is read
+    for (const shard of [...go]) if (!this._ingestIndex(shard)) { if (first) { this._waitNote(hostId, hostName, shard, ...this._ixWhy(shard)); return { added: 0, appended: 0, duplicates: 0, deferred: 'ledger-index-loading', retryAfter: 1, ack: false }; } go.splice(go.indexOf(shard), 1); this._holdFailedOf(b, shard, { code: 'ledger-index-loading' }); this._waitNote(hostId, hostName, shard, ...this._ixWhy(shard)); }   // r8910: the batch's months wait SAID while the index is read
+    // B-574d: a shard whose lane already holds HOLD_QUEUE_MAX appends (its disk does not answer) takes no more: unacked, no rows kept here
+    for (const shard of [...go]) if (this._lanes.depth(shard) >= (this.holdQueueMax || HOLD_QUEUE_MAX)) { go.splice(go.indexOf(shard), 1); this._ledgerLate(b, shard, 'ledger-busy'); }
     // r8: the held months' rows go on their hold's road (r5: a hold that could not be written is THAT month's — its notice,
     // the answer's `holdFailed` — never stamped on the batch's other months); r8 (residual 3): the month's rid index, when it
     // is in memory, tells the rows the ledger already has
@@ -243,11 +282,7 @@ class UsageHoldRoad {
     }
     for (const shard of go) this._waitDone(hostId, shard);
     for (const { shard } of hold) this._waitDone(hostId, shard);
-    const a = this._appendRemote(shardBuffers, go);
-    b.appended += a.appended; b.duplicates += a.duplicates; if (a.lastRid && a.lastTs >= b.lastTs) { b.lastTs = a.lastTs; b.lastRid = a.lastRid; }
-    // r8 (e5's stuck pause): a month in shape whose pause holds nothing resumes at its first ingest that recorded it (a pause
-    // with no hold — its write refused, its listing failed at boot — was never resumed while the month took rows)
-    for (const shard of go) if (this._pausedShards.has(this._pauseKey(hostId, shard))) this._resume(hostId, shard);
+    if (go.length) b.landing = this._landMonths(b, go);
     return null;
   }
   /** r9: a month of the batch that is not acked → its entry (its code; a failed listing or read-back also tells the answer
@@ -260,7 +295,7 @@ class UsageHoldRoad {
     // r10: EVERY DEFERRED ANSWER CARRIES ITS retryAfter (r9: only a failed read-back's or listing's did — the 9th batch got
     // `hold-busy` and nothing to pace by): `hold-slow` — the bound itself; `hold-busy` — what is left of the bound of the
     // first batch waiting; an index still loading — the next second
-    if (f.error === 'hold-slow') ra = Math.max(ra, Math.ceil((this.holdAnswerMs || HOLD_ANSWER_MS) / 1000));
+    if (f.error === 'hold-slow' || f.error === 'ledger-slow' || f.error === 'ledger-busy') ra = Math.max(ra, Math.ceil((this.holdAnswerMs || HOLD_ANSWER_MS) / 1000));
     else if (f.error === 'hold-busy') ra = Math.max(ra, this._busyFor(this._holds.get(key)));
     else if (f.error === 'ledger-index-loading' || f.error === 'ledger-shape-judging') ra = Math.max(ra, 1);
     else if (f.error === 'ledger-shape-unread') ra = Math.max(ra, Math.ceil(SHAPE_READ_MS / 1000));
@@ -390,6 +425,7 @@ class UsageHoldRoad {
     if (ix && !ix.loading && ((ix.ino && ix.ino !== st.ino) || st.size < ix.size)) ix = null; // rewritten: read it again
     if (!ix) { ix = { ino: st.ino, size: 0, rids: new Set(), loading: null, over: false }; this._ingestIx.set(shard, ix); }
     if (!ix.ino) ix.ino = st.ino;
+    if (ix.appending) return true;   // B-574d: the index's own rows are on their way to this shard: told to it when they land (read here too they were counted twice: a false «ratio») — a batch judges its rows again in the shard's lane, after them
     if (ix.loading) return false;
     if (st.size === ix.size) { ix.fileSize = st.size; return true; }   // r10917 S1: the shard's size at this read (beyond ix.size: a torn last line)
     // r8910 (record 3128's measure: a first batch's index read was 49 opens and 97 reads of the shard ON THE LOOP): the unread part is
@@ -1410,7 +1446,7 @@ class UsageHoldRoad {
       if (rid) rows.push({ rid, line: buf.toString('utf8', x, b) });
     }, { limit: WARM_SLICE_BYTES, io: this._ioOf('drain') });
     if (rows.length) {
-      const a = this._appendRemote({ [shard]: rows }, [shard]); sum.rows += rows.length; sum.appended += a.appended; sum.duplicates += a.duplicates; seg.rows = Math.max(0, seg.rows - rows.length);
+      const a = await this._appendRemote({ [shard]: rows }, [shard]); sum.rows += rows.length; sum.appended += a.appended; sum.duplicates += a.duplicates; seg.rows = Math.max(0, seg.rows - rows.length);
       for (const x of rows) seg.done.add(x.rid); // r8: the drain's own record — `rids` stays whole (the duplicate check)
     }
     if (!r.eof && r.end > seg.at) { seg.at = r.end; return true; }
@@ -1733,7 +1769,7 @@ class UsageHoldRoad {
     const key = file;
     if (this._dedupJobs.has(key)) return this._dedupJobs.get(key);
     const t0 = Date.now();
-    const p = LD.runStepped(LD.dedupSteps(file, { archiveDir }), { sliceMs }).then((r) => {
+    const p = LD.runStepped(LD.dedupSteps(file, { archiveDir, turn: () => this._lanes.turn(file) }), { sliceMs }).then((r) => {
       this._dedupJobs.delete(key);
       console.log(`[usage] ledger dedup ${r.shard} (${why}): ${r.before} → ${r.after} B, ${r.removed} repeated row(s) removed of ${r.rows}${r.archived ? `, ${r.archived} differing cop(ies) archived` : ''}${r.why ? ` — not rewritten: ${r.why}` : ''} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
       this._afterDedup(file, r);

@@ -39,13 +39,15 @@
 //   ⑭ THE HORIZON BEFORE THE SORT (F4): rows older than the horizon dropped before the sort — byte-equal with the release's sort.
 //   ⑮ A REFUSED READING STILL QUEUED FOR ITS ARCHIVE IS READ (B-574d, 主开发 r15081): the repair settles the archive's queue (src/archive-roll.js)
 //      before it reads the file — the outcome of an archive that held them all. RED a copy without the wait: fewer readmitted.
+//   ⑯ WHAT AN ACCOUNT's TURN MOVED IS ON DISK BEFORE THE NEXT TURN, NOTHING OF IT APPENDED ON THE LOOP (B-574d, 主开发 r15199 (3)): the moves
+//      queued in the account's turn (src/archive-roll.js archiveMove), awaited after it. RED a copy without the wait; the synchronous road.
 // Run: node scripts/test-identity-repair-sliced.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, placedWriter } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,6 +56,9 @@ const ok = (c, n, extra) => { if (typeof n !== 'string') throw new TypeError('ok
 const ROOT = scratch('identity-repair-sliced');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const M = mutantCopies('identity-repair-sliced', REPO);
+// B-574d (r15199 (3)): the moves' archive goes through a PLACED writer in every scene here — the clock is held in most of them, and no leg is
+// about the writer's own pace: a batch lands when it is asked for (the process's real writer under the same road: test-oat-identity §9f)
+let PW = null; placedWriter((p) => { PW = p; return new Promise(() => { }); });
 const RRP = path.join(REPO, 'src/reading-repair.js');
 const SRC = fs.readFileSync(RRP, 'utf8');
 const RR = require(RRP);
@@ -474,6 +479,26 @@ try {
     const BLIND = copyWith([["  await require('./archive-roll.js').settled(path.join(R.archiveDir, 'readings-window-mismatch.ndjson'));\n", '']], 'no-settle');
     const wc = waited(); queue(C, wc); const rc = await slicedRoad(C, {}, BLIND);
     ok(wc.asks === 0 && rc.counts.readmitted < ra.counts.readmitted, `RED (a copy that reads without the wait): the queued readings are no evidence (${rc.counts.readmitted} readmitted, ${ra.counts.readmitted} owed)`, { asks: wc.asks, red: rc.counts, sync: ra.counts });
+  }
+
+  console.log('⑯ WHAT AN ACCOUNT\'S TURN MOVED IS ON DISK BEFORE THE NEXT TURN, NOTHING OF IT APPENDED ON THE LOOP (B-574d, r15199 (3))');
+  {
+    const S = store('moves', 11), DAQ = require(path.join(REPO, 'src/device-audit.js'));
+    const run = async (tag, road) => {
+      const X = copyStore(S, 'moves-' + tag), f = path.join(X.archive, 'readings-foreign-usage-cache.ndjson'), owed = [];
+      const own = { appendFileSync: fs.appendFileSync, mkdirSync: fs.mkdirSync }; let onLoop = 0;
+      for (const k of Object.keys(own)) fs[k] = function (p, ...a) { if (String(p) === f || String(p) === X.archive) onLoop++; return own[k].call(this, p, ...a); };
+      try { await road(X, { step: (name, fn, key) => { if (key) owed.push(PW.of(f) ? DAQ.journal({ file: f }).pending().length : 0); return fn(); } }); } finally { Object.assign(fs, own); }
+      const o = PW.of(f);
+      return { owed, onLoop, urgent: !!(o && o.urgent), rows: fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).length : 0, left: o ? DAQ.journal({ file: f }).pending().length : 0 };
+    };
+    const cure = await run('cure', (X, o) => slicedRoad(X, o)), sync = await run('sync', (X) => syncRoad(X));
+    ok(cure.rows > 1 && cure.rows === sync.rows && cure.owed.length === S.ids.length && cure.owed.every((n) => n === 0) && cure.left === 0 && cure.onLoop === 0 && cure.urgent,
+      `at every account's turn start nothing moved before it is still owed (${cure.owed.join(',')}); ${cure.rows} rows archived as on the synchronous road, each the writer's next write; appended on the loop: ${cure.onLoop}`, { cure, sync });
+    const NOWAIT = copyWith([["    if (archived.length) await _movesLanded(R, !!failed);\n", '']], 'moves-not-awaited');
+    const red = await run('red', (X, o) => slicedRoad(X, o, NOWAIT));
+    ok(red.owed.some((n) => n > 0) && red.left > 0, `RED (a copy that does not wait for them): the next account's turn runs while they are only in memory (${red.owed.join(',')}; ${red.left} left at the run's end)`, red);
+    ok(sync.onLoop > 0, `CONTROL (the synchronous road): its append is made on the loop, and this leg sees it (${sync.onLoop})`, sync);
   }
 } catch (e) {
   fail++; console.error('  ✗ the suite threw: ' + ((e && e.stack) || e));

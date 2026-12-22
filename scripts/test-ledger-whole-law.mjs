@@ -180,6 +180,13 @@ const settle = async () => { for (const u of ALL_UH) if (typeof u.holdsSettled =
     const orig = fs[sy], pa = fs.promises[a];
     fs.promises[a] = function (...args) { if (fs[sy] !== orig && !fs[sy].__count) { try { return Promise.resolve(fs[sy](...args)); } catch (e) { return Promise.reject(e); } } return pa.apply(this, args); };
   }
+  // B-574d: a shard's append is a handle's own (src/usage-ledger-dedup.js ShardLanes, off the loop) — a replaced fs.appendFileSync gets it too
+  const append0 = fs.appendFileSync, open0 = fs.promises.open;
+  fs.promises.open = async function (f, flags, ...x) {
+    const fh = await open0.call(this, f, flags, ...x);
+    if (flags === 'a' && /events-\d{4}-\d{2}\.ndjson$/.test(String(f))) { const write = fh.appendFile.bind(fh); fh.appendFile = async (data, ...y) => (fs.appendFileSync !== append0 && !fs.appendFileSync.__count ? fs.appendFileSync(String(f), data, ...y) : write(data, ...y)); }
+    return fh;
+  };
 }
 const { costBetweenMulti } = require(REPO + '/src/usage-anchors.js');
 const EST = require(REPO + '/src/usage-estimator.js');
@@ -2097,7 +2104,7 @@ await leg('㉒', async () => {
       fs.appendFileSync = function (f, ...a) { if (String(f) === W.nov) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); return realAppend.call(this, f, ...a); };
       const L2 = W.life(); L2.uh.holdAnswerMs = 300; L2.uh.restoreHolds();
       await watch(async () => {
-        for (let k = 0; k < 8; k++) { try { const r = L2.uh.ingestRemoteEvents(host, 'X', lines([9310 + k, NOV + k])); if (r && r.then) r.catch(() => { }); } catch (e) { if (e && e.code === 'ENOSPC') threw++; } }
+        for (let k = 0; k < 8; k++) { try { await L2.uh.ingestRemoteEvents(host, 'X', lines([9310 + k, NOV + k])); } catch (e) { if (e && e.code === 'ENOSPC') threw++; } }   // B-574d: the append is off the loop — its failure is the batch's own rejection, at once (its October still waits)
         const h = L2.uh._holds.get(`events-2026-10~${host}`); waiting = h ? h.waiting : -1; ends = h && h.waitEnds ? h.waitEnds.length : -1;
         fs.appendFileSync = realAppend;
         const r9 = L2.uh.ingestRemoteEvents(host, 'X', lines([9330]));
@@ -3236,9 +3243,9 @@ await leg('㉚', async () => {
   // _holdEndAt (主开发 r13744): B-0621's follow (1f9c4b7aa) split the hold's end in two — _holdEnd takes the ask, _holdEndAt runs the
   // end job where the L1 lines live; the copy takes BOTH, or its _holdEnd calls the cure's _holdEndAt and L1's red is the cure
   for (const m of ['_ingestIndex', '_drainStep', '_drained', 'restorePause', '_holdEnd', '_holdEndAt', 'hostCursorOf']) Object.defineProperty(Base.prototype, m, Object.getOwnPropertyDescriptor(P, m));
-  const UB = MK.load('src/usage-history.js', anchored(fs.readFileSync(REPO + '/src/usage-history.js', 'utf8'), "if (this._appendStatSaid) this._appendStatSaid.delete(shard); } catch (e) { this._appendStatFailed(shard, ix, e); }", "} catch { }", 'h4 at the base: the old size kept'), 'b334-history').UsageHistory.prototype;
+  const UB = MK.load('src/usage-history.js', anchored(fs.readFileSync(REPO + '/src/usage-history.js', 'utf8'), "if (r.size === null) this._appendStatFailed(shard, ix, r.error);", "if (r.size === null) { }", 'h4 at the base: the old size kept'), 'b334-history').UsageHistory.prototype;
   class BaseH4 extends UsageHistory { }
-  Object.defineProperty(BaseH4.prototype, '_appendRemote', Object.getOwnPropertyDescriptor(UB, '_appendRemote'));
+  Object.defineProperty(BaseH4.prototype, '_appendMonth', Object.getOwnPropertyDescriptor(UB, '_appendMonth'));
   const { HostManager } = require(REPO + '/src/hosts.js');
   const HB = MK.load('src/hosts.js', anchored(fs.readFileSync(REPO + '/src/hosts.js', 'utf8'), "      if (ledger && typeof ledger.hostCursorOf === 'function') { try { ledger.hostCursorOf(id); } catch (e) { if (e && e.code === 'host-cursor-unread') { this._harvestFailed(id); const code = e.readCode || 'EREAD'; return { added: 0, appended: 0, duplicates: 0, cursorUnread: code, error: `the hub's kept usage cursor of this machine could not be read (${code}): its harvest waits; its rows stay on the machine` }; } } }\n", "", 'h2 at the base: the harvest never asks the cursor first'), 'b334-hosts').HostManager.prototype;
   class HostsBase extends HostManager { }
@@ -3327,10 +3334,10 @@ await leg('㉚', async () => {
     fs.writeFileSync(sh, [0, 1, 2].map((i) => row(i)).join('\n') + '\n');
     const first = uh._ingestIndex(sh);
     const add = [3, 4].map((i) => { const line = row(i), j = JSON.parse(line); return { rid: j.rid, ts: j.ts, line }; });
-    const real = fs.statSync; let failNext = true;
-    fs.statSync = function (p, ...x) { if (failNext && String(p) === sh) { failNext = false; throw errOf('EIO'); } return real.call(this, p, ...x); };
+    const real = fs.promises.stat; let failNext = true;   // B-574d: the append's own stat, off the loop (src/usage-ledger-dedup.js ShardLanes)
+    fs.promises.stat = async function (p, ...x) { if (failNext && String(p) === sh) { failNext = false; throw errOf('EIO'); } return real.call(this, p, ...x); };
     let said = [];
-    try { [, said] = await quiet(() => uh._appendRemote({ [sh]: add }, [sh])); } finally { fs.statSync = real; }
+    try { [, said] = await quiet(() => uh._appendRemote({ [sh]: add }, [sh])); } finally { fs.promises.stat = real; }
     const dropped = !uh._ingestIx.has(sh), again = uh._ingestIndex(sh), ix = uh._ingestIx.get(sh);
     const out = { first, dropped, again, rows: ix ? ix.rows : null, ids: ix ? ix.rids.size : null, said: said.filter((l) => /its size after an append could not be read \(EIO\)/.test(l)).length };
     die(uh); return out;

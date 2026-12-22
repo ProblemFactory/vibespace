@@ -374,8 +374,8 @@ console.log('§8 THE ESTIMATES GO WHEN NEWER RATES LAND (round 2, MUST 2)');
 console.log('§9 A FOLD IS ABANDONED ONLY WHEN ITS OWN INPUTS MOVED (round 2, MUST 3)');
 {
   // server.js: every remote usage batch that added rows invalidates EVERY identity (no anchor line moves)
-  const push = (w, est, n) => { const evs = []; for (let k = 0; k < 3; k++) evs.push(JSON.stringify({ rid: 'dev-' + (++n.k), ts: NOW - 30e3 + n.k, sid: 'sd', model: 'claude-opus-5-5', cwd: '/w', origin: 'main', i: 900, cw5: 0, cw1: 0, cr: 10, o: 40 })); const r = w.uh.ingestRemoteEvents('H9', 'H9', evs.join('\n') + '\n'); if (r && r.appended) n.added += r.appended; for (const [key] of w.IDS) est.invalidate(key); };
-  const scene = (lines, UE = null, realAppend = false) => {
+  const push = async (w, est, n) => { const evs = []; for (let k = 0; k < 3; k++) evs.push(JSON.stringify({ rid: 'dev-' + (++n.k), ts: NOW - 30e3 + n.k, sid: 'sd', model: 'claude-opus-5-5', cwd: '/w', origin: 'main', i: 900, cw5: 0, cw1: 0, cr: 10, o: 40 })); const r = await w.uh.ingestRemoteEvents('H9', 'H9', evs.join('\n') + '\n'); if (r && r.appended) n.added += r.appended; for (const [key] of w.IDS) est.invalidate(key); };
+  const scene = async (lines, UE = null, realAppend = false) => {
     const w = world(REPO, { seed: 77, rows: 2000, pairs: [lines, 300, 120, 400], steps: [1, 30, 60, 20] });
     const est = UE ? new UE({ anchorsDir: w.adir, usageHistory: w.uh, resolveIdentity: w.est.resolveIdentity, lagS: 20 }) : w.est, S = stepper(est), key = 'email:a@x';
     for (const [k] of w.IDS) { est.ratesFor(k); while (S.q.length) S.turn(); }
@@ -385,20 +385,20 @@ console.log('§9 A FOLD IS ABANDONED ONLY WHEN ITS OWN INPUTS MOVED (round 2, MU
       S.turn(); turns++;
       const cn = est._rateCache.get(key); if (cn && cn !== c0 && !cn.partial) { landedAt = turns; n.ms = Date.now() - t0; break; } // the rates LANDED (a new entry)
       if (turns === 2 && realAppend) { const f = path.join(w.adir, 'anchors-' + w.UA.anchorSlug(key) + '.ndjson'), ls = fs.readFileSync(f, 'utf8').trim().split('\n'), last = JSON.parse(ls[ls.length - 1]); fs.appendFileSync(f, JSON.stringify({ ...last, fetchedAt: last.fetchedAt + 60e3, ts: last.ts + 60e3, prevFetchedAt: last.fetchedAt }) + '\n'); est.invalidate(key); }
-      push(w, est, n); est.ratesFor(key); // a device's batch between EVERY two turns, and the next ask (the 8 s poll's)
+      await push(w, est, n); est.ratesFor(key); // a device's batch between EVERY two turns, and the next ask (the 8 s poll's)
     }
     const c = est._rateCache.get(key), abandoned = (est.foldsAbandoned || 0) - ab0;
     rmWorld(w);
     return { lines, abandoned, landed: landedAt !== null && !!c, turns: landedAt, ms: n.ms, pushes: n.k / 3, added: n.added };
   };
   const sizes = process.env.RLS_SIZES === 'full' ? [20000, 200000, 700000] : [8000];
-  const rs = sizes.map((n) => scene(n));
+  const rs = []; for (const n of sizes) rs.push(await scene(n));
   ok(verdictOf(rs.every((x) => x.abandoned === 0 && x.landed && x.added > 0)), `A DEVICE PUSHING between every two turns (each batch adds rows and invalidates every identity): ${rs.map((x) => `${x.lines} lines — ${x.pushes} pushes, ${x.abandoned} folds abandoned, the rates landed in ${x.turns} turns (${x.ms} ms of folding and pushing)`).join(' · ')}`, rs);
-  const ra = scene(8000, null, true);
+  const ra = await scene(8000, null, true);
   ok(ra.abandoned === 1 && verdictOf(ra.landed), `…a real anchor append mid-fold still abandons it once (${ra.abandoned}), and the refold lands`, ra);
   const M = mutantCopies('usage-relearn-stepped-livelock', REPO), src = read('src/usage-estimator.js'), from = '    f.moved = () => this._folds.get(identityKey) !== f || (!loading && epochNow() !== f.ep) || this._sigNow(identityKey) !== f.file;';
   const EM = src.includes(from) ? require(M.write('src/usage-estimator.js', editAnchor(src, from, '    f.moved = () => this._folds.get(identityKey) !== f || (!loading && epochNow() !== f.ep) || this._sigNow(identityKey) !== f.file || f.dirty;', "src/usage-estimator.js"), 'by-invalidate')) : null;
-  const R = EM ? scene(8000, EM.UsageEstimator) : null;
+  const R = EM ? await scene(8000, EM.UsageEstimator) : null;
   ok(!!R && (R.abandoned > 5 || !R.landed), `RED: a fold abandoned by every invalidation (round 1's rule) ⇒ ${R && R.abandoned} folds thrown away, landed: ${R && R.landed} (in ${R && R.turns} turns)`, R);
 }
 

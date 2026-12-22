@@ -19,7 +19,7 @@
 //      the route falls to the isolated panel instead of saying success
 //   ③ apiWitnessEligibility: OTel disagreement vetoes only a session the pool
 //      never re-pointed since spawn (a hot-switched session's OTel is spawn-time)
-import './scratch.mjs';
+import { landedFile } from './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -81,7 +81,7 @@ const mkWorld = ({ apiWindow = null, probe = null } = {}) => {
     probeUsageForAccountKey: probe || (async () => false), onMemberReadingFresh: () => ({}), CLAUDE_CMD: bin,
   });
   const sidecar = () => { try { return JSON.parse(fs.readFileSync(path.join(cacheDir, RL.windowSidecarName(id)), 'utf8')); } catch { return null; } };
-  const archive = () => { try { return fs.readFileSync(path.join(dataDir, 'archive', 'readings-foreign-usage-cache.ndjson'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
+  const archive = () => { try { return fs.readFileSync(landedFile(path.join(dataDir, 'archive', 'readings-foreign-usage-cache.ndjson')), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
   return { root, dataDir, am, id, cacheDir, u, routes, sidecar, archive, log: () => L.readProbeLog(dataDir) };
 };
 const LEGACY_STAMP = (sec) => ({ sevenDay: sec, fiveHour: null, scoped: { fable: sec }, at: Date.now() - 3 * 3600e3, source: 'on-demand' });

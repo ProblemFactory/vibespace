@@ -46,7 +46,7 @@ const quotaModel = require('./quota-model.js');
 const { authoritativeScopesOf } = quotaModel;
 
 const probeLog = require('./server/usage-probe-log.js'); // the raw /usage probe ring (2.369.109)
-const { archiveReading } = require('./archive-roll.js'); // the refused readings' ONE appender (B-574d), the pool engine's too
+const { archiveReading, archiveMove } = require('./archive-roll.js'); // the refused readings' and the replaced stamps' ONE appender (B-574d), the pool engine's too
 const { usageBearerOk, usageBearerRefusal } = require('./login-expiry.js'); // PURE: THE USAGE BEARER LAW — the CLI's own login token (a refresh token beside it), never a long-lived one (acceptance r3/r4)
 const { unplaceableText, wallDoor, journalWordOf } = require('./account-pool-auto.js'); // PURE: the roster's words — ⟳ says the SAME sentence for the same fact (acceptance r3)
 const { probeFailWhy, probeWhyText, probeEligibility, isUnprobeable, notProbedWords, panelAnswerClass, OAT_FOLDER_NO_PANEL, SIGNIN_UNKNOWN } = require('./auto-cli-model.js'); // PURE: may the probe PROVE this row, a failed probe's reason + THE ONE scrub (lane auto-cli-oat-unprobeable)
@@ -1109,11 +1109,8 @@ async function refreshViaCliPanel(key) {
           if (v.action === 'reanchor') {
             console.log(`[usage] window re-anchored: ${keyJournal(key)}'s weekly window is ${windowFingerprint(w)} per its isolated /usage panel — the legacy anchor ${windowFingerprint(anchor)} (stamped ${anchor && anchor.at ? new Date(anchor.at).toISOString() : '?'} by the pre-isolation panel, never verified) is archived; readings of the true window were being refused as foreign`);
             global.__vsEvent?.('usage-window-reanchored', `${journalWordOf(key)}:legacy→isolated-panel`);
-            try {
-              const f = path.join(path.dirname(USAGE_CACHE_DIR), 'archive', 'readings-foreign-usage-cache.ndjson');
-              fs.mkdirSync(path.dirname(f), { recursive: true });
-              fs.appendFileSync(f, JSON.stringify({ migration: 'legacy-anchor-reanchored', at: Date.now(), store: 'window-sidecar', key, action: 'reanchored', reason: v.reason, was: anchor, now: { ...stamp, producer } }) + '\n');
-            } catch { }
+            archiveMove(path.join(path.dirname(USAGE_CACHE_DIR), 'archive', 'readings-foreign-usage-cache.ndjson'),   // B-574d (主开发 r15199): queued, the writer's next write — never an append on the loop
+              { migration: 'legacy-anchor-reanchored', at: Date.now(), store: 'window-sidecar', key, action: 'reanchored', reason: v.reason, was: anchor, now: { ...stamp, producer } });
           }
           windowStamp.writeWindowStamp(USAGE_CACHE_DIR, key, stamp, producer);
           probeRec.sidecar = `${v.action} (${v.reason})`;

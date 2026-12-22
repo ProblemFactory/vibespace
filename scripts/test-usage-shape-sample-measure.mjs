@@ -50,9 +50,10 @@ fs.statSync = function (p, ...a) { if (isShard(p)) { n.stat++; block(DELAY.stat)
 fs.openSync = function (p, ...a) { const fd = o.openSync.call(this, p, ...a); if (isShard(p)) { n.open++; fds.add(fd); block(DELAY.open); } return fd; };
 fs.readSync = function (fd, ...a) { const got = o.readSync.call(this, fd, ...a); if (fds.has(fd)) { n.read++; n.bytes += got > 0 ? got : 0; block(DELAY.read); } return got; };
 fs.closeSync = function (fd, ...a) { fds.delete(fd); return o.closeSync.call(this, fd, ...a); };
-fs.appendFileSync = function (p, ...a) { if (isShard(p)) n.append++; return o.appendFileSync.call(this, p, ...a); };
+fs.appendFileSync = function (p, ...a) { if (isShard(p)) n.append++; return o.appendFileSync.call(this, p, ...a); };   // (a tree whose ledger appends on the loop)
 fs.promises.open = async function (p, ...a) {
   const fh = await o.popen.call(this, p, ...a);
+  if (isShard(p) && a[0] === 'a') { const put = fh.appendFile.bind(fh); fh.appendFile = async (...b) => { n.append++; await nap(DELAY.open); return put(...b); }; return fh; }   // B-574d: the ledger's own append, off the loop
   if (isShard(p)) {
     n.aopen++; await nap(DELAY.open);
     const rd = fh.read.bind(fh);
