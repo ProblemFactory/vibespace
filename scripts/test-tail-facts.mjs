@@ -170,7 +170,7 @@ const RINGS = {
     + line({ type: 'result', subtype: 'success', total_cost_usd: 0.25, usage: usage(5), modelUsage: { 'claude-one[1m]': { contextWindow: 1000000 } }, session_id: 'x' })
     + line({ ...CONV[27] }) + line({ type: 'user', message: { role: 'user', content: 'typed here' }, _fromWebui: true, msgId: 'mine-1', timestamp: at(500) }),
 };
-const handOf = (msgId, cliUuid, k) => ({ msgId, state: 'undelivered', at: T0 + k * 1000 + 500, copy: J({ type: 'user', message: { role: 'user', content: `handed: ${msgId}` }, msgId, cliUuid, webui_copy: true, timestamp: new Date(T0 + k * 1000 + 500).toISOString() }) });
+const handOf = (msgId, cliUuid, k) => ({ msgId, state: 'undelivered', at: T0 + k * 1000 + 500, copy: J({ type: 'user', message: { role: 'user', content: `handed: ${msgId}` }, msgId, cliUuid, _fromWebui: true, webui_copy: true, timestamp: new Date(T0 + k * 1000 + 500).toISOString() }) });   // the copy as the wrapper writes it: its bubble is named by both marks
 const handsOf = (sid) => fs.writeFileSync(path.join(BUF, HANDED.DIRNAME, `${sid}.json`), J({ frames: [handOf('h-uuid', HANDS.byUuid, 6), handOf('h-merged', HANDS.merged, 9), handOf('h-queued', HANDS.queued, 12), handOf('h-lost', HANDS.lost, 14)] }));
 
 /** one reader over these very records, as the product's rebuild hands it a kept entry */
@@ -610,8 +610,8 @@ try {
     // a workflow told by its script: the name found in it is a slice of it, so the twin keeps a copy of the name
     const heldBy = (M) => {
       const g0 = heap();
-      let recs1 = JSON.parse(J([{ type: 'assistant', uuid: 'w-1', message: { id: 'msg_w', role: 'assistant', model: 'claude-one', content: [{ type: 'tool_use', id: 'wf-big', name: 'Workflow', input: { script: `export const meta = { name: 'a-sweep-with-a-long-name' }\n${'y'.repeat(8 * 1048576)}` } }] } }]));
-      const list = M.thin(recs1).list; recs1 = null; /b(.)d/.exec('a bid');   // the engine holds the subject of its last match: another one
+      const made = () => M.thin(JSON.parse(J([{ type: 'assistant', uuid: 'w-1', message: { id: 'msg_w', role: 'assistant', model: 'claude-one', content: [{ type: 'tool_use', id: 'wf-big', name: 'Workflow', input: { script: `export const meta = { name: 'a-sweep-with-a-long-name' }\n${'y'.repeat(8 * 1048576)}` } }] } }]))).list;   // in a call of its own: a frame still open holds what it handed on (here the 8 MB of JSON)
+      const list = made(); /b(.)d/.exec('a bid');   // the engine holds the subject of its last match: another one
       const held = heap() - g0;
       return { held, name: list[0].message.content[0].input.name };
     };
