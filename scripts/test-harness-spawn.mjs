@@ -12,7 +12,7 @@
 // ⑤ A THIRD-PARTY PROVIDER through the SAME real create (lane lg-providers, B-d578 U2): a REAL AccountManager + provider
 // store + vault on a scratch dir, the REAL claude / codex descriptors: the key reaches the CLI's env and nothing else (not
 // argv, not a frame, not a file the create wrote), the child's secret store / home is the provider's own EMPTY one (no
-// login can ride along), an ambient OAuth token or key never survives, codex gets its -c table ahead of app-server; every
+// login can ride along), an ambient OAuth token or key never survives, codex gets its -c table right after app-server; every
 // refusal by name with NO spawn (vault locked, a removed provider — also on a resume, never a fall back onto the machine's
 // login —, a harness it does not fit, another machine). RED controls: a codex plan that puts the key in its -c table; a
 // claude plan with no secret store of its own; the create without the argv line.
@@ -319,10 +319,39 @@ console.log('— ⑤ a third-party provider account through the real ws-create h
   const c2 = await drive(wsCreate, { backend: 'codex', mode: 'chat', accountId: lab.id }, { accounts: am }, AMBIENT);
   const s2 = c2.spawned[0] || { args: [], env: {} };
   const ai = s2.args.indexOf('app-server');
-  const cItems = s2.args.slice(0, ai).filter((a, i, all) => all[i - 1] === '-c');
+  const cItems = s2.args.slice(ai + 1).filter((a, i, all) => all[i - 1] === '-c');
   const homeX = PSP.homeOf(DATA, lab.id, 'codex');
-  ok(gateOf(c2.sent.some((m) => m.type === 'created')) && c2.spawned.length === 1 && ai > 0 && gateOf(cItems.includes(`model_providers.pv_${lab.id.slice(3)}.base_url="http://127.0.0.1:9/v1"`)) && gateOf(cItems.includes(`model_providers.pv_${lab.id.slice(3)}.env_key="VIBESPACE_PROVIDER_KEY"`)) && gateOf(cItems.includes(`model_providers.pv_${lab.id.slice(3)}.wire_api="responses"`)) && gateOf(cItems.includes(`model_provider="pv_${lab.id.slice(3)}"`)) && verdictOf(cItems.includes('model="qwen3-coder"')), 'codex + a self-hosted provider (chat): its -c table rides AHEAD of app-server (the provider, its address, the VARIABLE its key is in, Responses, the default model)', s2.args.slice(Math.max(0, ai - 6), ai + 1));
+  ok(gateOf(c2.sent.some((m) => m.type === 'created')) && c2.spawned.length === 1 && ai > 0 && s2.args[ai + 1] === '-c' && s2.args[ai + 2] === `model_provider="pv_${lab.id.slice(3)}"` && gateOf(cItems.includes(`model_providers.pv_${lab.id.slice(3)}.base_url="http://127.0.0.1:9/v1"`)) && gateOf(cItems.includes(`model_providers.pv_${lab.id.slice(3)}.env_key="VIBESPACE_PROVIDER_KEY"`)) && gateOf(cItems.includes(`model_providers.pv_${lab.id.slice(3)}.wire_api="responses"`)) && gateOf(cItems.includes(`model_provider="pv_${lab.id.slice(3)}"`)) && verdictOf(cItems.includes('model="qwen3-coder"')), 'codex + a self-hosted provider (chat): its -c table stands FIRST AFTER app-server (主开发 r15180; the provider, its address, the VARIABLE its key is in, Responses, the default model)', s2.args.slice(ai, ai + 15));
   ok(s2.env.VIBESPACE_PROVIDER_KEY === KEY && s2.env.CODEX_HOME === homeX && gateOf(fs.lstatSync(path.join(homeX, 'sessions')).isSymbolicLink()) && !fs.existsSync(path.join(homeX, 'auth.json')) && !s2.args.some((a) => String(a).includes(KEY)) && filesHold(KEY).length === 0, 'its key rides the env only (VIBESPACE_PROVIDER_KEY — the ambient copy replaced), CODEX_HOME = the provider\'s own home (sessions shared, NO auth.json: the ChatGPT login cannot ride along), nothing in argv or a file', { home: s2.env.CODEX_HOME });
+  {
+    // 主开发 r15180: A CODEX OLDER THAN 0.164.0 KEEPS ONLY THE -c ITEMS AFTER ITS SUBCOMMAND once one stands there (its published source:
+    // rust-v0.163.0 codex-rs/cli/src/main.rs parses with clap alone, whose global argument keeps the deepest scope's values; rust-v0.164.0
+    // adds config_override_args.rs, which reads every scope). The rule stands in here (no program is run); every start whose line carries an
+    // item after the subcommand, through the real create: each of the provider's items is one such a codex reads
+    const keptBefore164 = (args, sub) => {
+      const cx = args.slice(args.indexOf('codex') + 1), at = sub ? cx.indexOf(sub) : -1;
+      const itemsOf = (l) => l.filter((a, i) => l[i - 1] === '-c'), deep = at >= 0 ? itemsOf(cx.slice(at + 1)) : [];
+      return deep.length ? deep : itemsOf(at >= 0 ? cx.slice(0, at) : cx);
+    };
+    const planItems = H.get('codex').creds.providerSpawn({ provider: store.get(lab.id), key: KEY, home: homeX }).argv.filter((a, i, l) => l[i - 1] === '-c');
+    const STARTS = [['a chat with an item of the person\'s own', 'app-server', { mode: 'chat', extraArgs: '-c zz.own=1' }],
+      ['a resumed terminal', 'resume', { resume: true, resumeId: 'zz-thread-1', ignoreNoConvo: true, extraArgs: '-c zz.own=1' }], ['a new terminal', null, { extraArgs: '-c zz.own=1' }]];
+    const lostBy = async (mod) => {
+      const out = {};
+      for (const [name, sub, data] of STARTS) {
+        const x = await drive(mod, { backend: 'codex', accountId: lab.id, ...data }, { accounts: am, cliCmds: { forSpawn: async () => 'codex' } }), a = (x.spawned[0] || { args: [] }).args.map(String);
+        const kept = x.spawned.length === 1 && (!sub || a.includes(sub)) ? keptBefore164(a, sub) : null;   // no such start ⇒ the leg says so, never «nothing lost»
+        out[name] = kept ? { lost: planItems.filter((i) => !kept.includes(i)).length, last: kept[kept.length - 1] } : { noStart: x.sent.map((m) => m.message || m.type) };
+      }
+      return out;
+    };
+    const eqJ = (a, b) => JSON.stringify(a) === JSON.stringify(b), lostNow = await lostBy(wsCreate), OWN = { lost: 0, last: 'zz.own=1' };
+    ok(planItems.length === 7 && eqJ(Object.values(lostNow), [OWN, OWN, OWN]), 'a codex older than 0.164.0 still reads each of the provider\'s items — a chat, a resumed terminal, a new terminal; the person\'s own item comes last and wins', lostNow);
+    const HANDED = '            accountArgs: (spawnAccount && Array.isArray(spawnAccount.argv) && spawnAccount.argv) || [],\n', TAKE = '          let spawnArgs = sessionSpec.args || [];\n';
+    const ahead = anchored(anchored(src, HANDED, '', 'the create that hands the adapter no items'), TAKE, '          let spawnArgs = [...((spawnAccount && spawnAccount.argv) || []), ...(sessionSpec.args || [])];\n', 'the items put ahead of the subcommand');
+    const lostThen = await lostBy(M.load('src/ws-create.js', ahead, 'pv-ahead'));
+    ok(eqJ(Object.values(lostThen).map((v) => v.lost), [7, 7, 0]), 'RED: a create that puts them AHEAD of the subcommand (as it was) loses all seven in the chat and in the resumed terminal', lostThen);
+  }
 
   const plain = await drive(wsCreate, { backend: 'claude' }, { accounts: am }, () => ({}));
   ok(plain.spawned.length === 1 && !('ANTHROPIC_BASE_URL' in plain.spawned[0].env) && !('ANTHROPIC_AUTH_TOKEN' in plain.spawned[0].env), 'the other direction: a conversation on the machine\'s own login carries no provider address and no provider key');
@@ -882,7 +911,7 @@ console.log('— ⑤ a third-party provider account through the real ws-create h
   const k2 = await drive(wsCreate, { backend: 'claude', accountId: ds.id }, { accounts: am }, AMBIENT);
   ok(k2.spawned.length === 1 && k2.spawned[0].env.CLAUDE_SECURESTORAGE_CONFIG_DIR !== homeC, 'CONTROL: a claude plan with no secret store of its own leaves the child on the MACHINE\'S store (its subscription login reachable) ⇒ the no-other-login leg goes RED', k2.spawned[0] && k2.spawned[0].env.CLAUDE_SECURESTORAGE_CONFIG_DIR);
   wire();
-  const argvLine = '          if (spawnAccount && Array.isArray(spawnAccount.argv) && spawnAccount.argv.length) spawnArgs = [...spawnAccount.argv, ...spawnArgs];\n';
+  const argvLine = '            accountArgs: (spawnAccount && Array.isArray(spawnAccount.argv) && spawnAccount.argv) || [],\n';
   ok(src.split(argvLine).length === 2, 'control: the argv line is one identifiable line of ws-create');
   const k3 = await drive(M.load('src/ws-create.js', anchored(src, argvLine, '', 'the create without the argv line'), 'pv-noargv'), { backend: 'codex', mode: 'chat', accountId: lab.id }, { accounts: am });
   ok(k3.spawned.length === 1 && !k3.spawned[0].args.some((a) => /^model_provider=/.test(String(a))), 'CONTROL: the create without the argv line spawns codex with NO provider table (it would talk to its own vendor with the key in a variable it never reads) ⇒ the -c leg goes RED');
@@ -911,7 +940,7 @@ console.log('— ⑤ a third-party provider account through the real ws-create h
   const sess = cmeta.session ? Object.fromEntries(Object.entries(cmeta.session).filter(([k]) => k !== 'pty')) : null;
   let sessText = null; try { sessText = JSON.stringify(sess); } catch { sessText = null; }   // a session that cannot be written out proves nothing: the leg fails
   ok(cmeta.spawned.length === 1 && metas.length >= 1 && !metas.some((m) => m.includes(KEY)) && !!sess && typeof sessText === 'string' && !sessText.includes(KEY), 'the key is in NO session meta written (every writeSessionMeta call recorded) and NOT on the live session record (the pty aside) — only the provider\'s id', { metas: metas.length });
-  // codex TERMINAL mode: the -c table ahead of the terminal's own words too
+  // codex TERMINAL mode: the -c table first on a new terminal's line (right after `resume` on a resumed one)
   const ct = await drive(wsCreate, { backend: 'codex', accountId: lab.id }, { accounts: am });
   const ta = (ct.spawned[0] || { args: [] }).args;
   const tIdx = ta.findIndex((a) => String(a).startsWith(`model_providers.pv_${lab.id.slice(3)}.base_url=`));

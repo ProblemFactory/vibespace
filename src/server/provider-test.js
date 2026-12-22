@@ -90,7 +90,7 @@ function create({ providers, harnessOf = (id) => require('../harnesses').get(id)
       const env = await childEnv(dir, sp);
       const work = path.join(dir, 'work');
       await fsp.mkdir(work, { mode: 0o700 });
-      const argv = [...(sp.argv || []), ...h.creds.providerTest.argv(model)];
+      const argv = h.creds.providerTest.argv(model, sp.argv || []);   // the plan's own items are placed by the descriptor, first after its subcommand (主开发 r15180)
       const end = await new Promise((resolve) => {
         let out = '', dropped = 0, timedOut = false, exited = false, settled = false, child, drain = null;
         const settle = (x) => { if (settled) return; settled = true; clearTimeout(timer); clearTimeout(drain); resolve(x); };

@@ -1286,6 +1286,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // 主开发 r4672 (1): the RESOLVED account's kind, a fact — a third-party provider's conversation ('provider') never carries the
             // entry label (src/claude-entry-label.js entryNameFor): its requests go to that provider's own address, not the vendor's
             accountKind: (spawnAccount && spawnAccount.kind) || null,
+            // a THIRD-PARTY PROVIDER's command-line items (lane lg-providers U2 — codex's `-c model_providers…` table), the descriptor's PURE
+            // plan, NON-secret by construction (the key rides localEnv / the 0600 file). The ADAPTER places them: it knows where its
+            // program's subcommand ends, and codex reads them on every version only from there (主开发 r15180)
+            accountArgs: (spawnAccount && Array.isArray(spawnAccount.argv) && spawnAccount.argv) || [],
             // lane lg-providers (r5751): the harness's own sandbox words + the machine's fact (the wrapper's card)
             sandbox: harness && harness.sandbox ? { words: harness.sandbox.failWords || '', fact: sandboxFact } : null,
           });
@@ -1465,9 +1469,6 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // network drop doesn't kill the agent; reattach = re-ssh.
           let spawnCmd = sessionSpec.cmd || cliCmds?.current?.('claude') || CLAUDE_CMD; // ONE CLI, ONE BINARY (lane cli-shell-truth r2)
           let spawnArgs = sessionSpec.args || [];
-          // a THIRD-PARTY PROVIDER's command-line items (lane lg-providers U2 — codex's `-c model_providers…` table): the
-          // descriptor's PURE plan, NON-secret by construction (the key rides localEnv / the 0600 file), ahead of the subcommand
-          if (spawnAccount && Array.isArray(spawnAccount.argv) && spawnAccount.argv.length) spawnArgs = [...spawnAccount.argv, ...spawnArgs];
           let spawnEnvPairs = Object.entries(sessionSpec.env || {}).map(([k, v]) => `${k}=${v == null ? '' : String(v)}`);
           // ── B-437e U1, THE FILES SWITCH (主开发 r5719 / r5725): the conversation's OWN switch (its session config `fileCheckpoints`, carried
           // here like outputStyle; absent = off, as at 2.369.423). The harness's variable is set in THIS one env list — the spawn's own, on

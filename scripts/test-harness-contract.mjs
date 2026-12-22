@@ -350,7 +350,7 @@ console.log('— settings tables');
     // (3) the person's own window comes after, so codex takes it
     const own = { extra: '-c model_context_window=300000' }, both = J(['872000', '300000']);
     ok(J(windowsOf(argsOf(real, 'chat', set, own))) === both && J(windowsOf(argsOf(real, 'terminal', set, own))) === both, 'a window typed in the extra arguments stands after the setting\'s, in both modes (codex applies them in order)');
-    const last = copyOf('window-last', ["args: ['app-server', ...windowArgs, ...extraArgs],", "args: ['app-server', ...extraArgs, ...windowArgs],"], ['    commonArgs.push(...windowArgs);\n    if (extraArgs.length) commonArgs.push(...extraArgs);\n', '    if (extraArgs.length) commonArgs.push(...extraArgs);\n    commonArgs.push(...windowArgs);\n']);
+    const last = copyOf('window-last', ["args: ['app-server', ...accountArgs, ...windowArgs, ...extraArgs],", "args: ['app-server', ...accountArgs, ...extraArgs, ...windowArgs],"], ['    commonArgs.push(...windowArgs);\n    if (extraArgs.length) commonArgs.push(...extraArgs);\n', '    if (extraArgs.length) commonArgs.push(...extraArgs);\n    commonArgs.push(...windowArgs);\n']);
     ok(J(windowsOf(argsOf(last, 'chat', set, own))) === J(['300000', '872000']) && J(windowsOf(argsOf(last, 'terminal', set, own))) === J(['300000', '872000']), 'RED: a copy that appends the setting last overrules what the person typed');
     // (4) what is not a number of tokens in range passes nothing
     const taken = { '500k': '500000', '872K': '872000', ' 600k ': '600000', '600000': '600000', '100k': '100000', '100000': '100000', '1000k': '1000000' };
@@ -372,6 +372,20 @@ console.log('— settings tables');
     ok(J(kindsOf(real, 'provider')) === '["","",""]' && ['subscription', 'api', null].every((k) => J(kindsOf(real, k)) === '["872000","872000","872000"]') && J(windowsOf(argsOf(real, 'chat', set, { ...own, accountKind: 'provider' }))) === '["300000"]',
       'on a third-party provider\'s account no start carries the setting\'s window (a chat, a terminal, a resume), every other account\'s does; a window the person typed stays', J([kindsOf(real, 'provider'), kindsOf(real, null)]));
     ok(J(kindsOf(copyOf('window-provider', [PV, '']), 'provider')) === '["872000","872000","872000"]', 'RED: a copy that does not ask the account\'s kind hands a provider\'s conversation the window');
+    // (6b) THE ACCOUNT'S OWN ITEMS (主开发 r15180): every harness whose provider plan carries command-line items hands them FIRST after its
+    // subcommand — in each start its adapter builds and in the person's Test: a line that leaves them out starts the program without its provider
+    {
+      const PVR = { id: 'pv-zz1', kind: 'self-hosted', label: 'Zz', baseUrl: 'http://127.0.0.1:9/v1', auth: 'bearer', wire: 'openai-responses', models: [{ id: 'zz-m' }], defaultModel: 'zz-m' };
+      const withItems = Object.values(HARNESSES).filter((h) => h.creds && typeof h.creds.providerSpawn === 'function')
+        .map((h) => ({ id: h.id, h, items: h.creds.providerSpawn({ provider: PVR, key: 'zz', home: '/h' }).argv || [] })).filter((x) => x.items.length);
+      const firstAfter = (args, items) => { const at = args.indexOf(items[0]); return at >= 0 && at <= 1 && !(at === 1 && String(args[0]).startsWith('-')) && J(args.slice(at, at + items.length)) === J(items); };
+      const strays = (ad, x) => [...ways.map(([mode, o]) => [`${mode}${o.resumeId ? ' (a resume)' : ''}`, ad.buildSessionArgs({ cwd: '/tmp', mode, permissionMode: 'default', extraArgs: ['-c', 'zz.own=1'], resumeId: o.resumeId || '', settings: set, accountKind: 'provider', accountArgs: x.items }).args]),
+        ['the Test', x.h.creds.providerTest.argv('zz-m', x.items)]].filter(([, args]) => !firstAfter(args, x.items)).map(([n]) => `${x.id}: ${n}`);
+      const cx = withItems.find((x) => x.id === 'codex');
+      ok(!!cx && J(withItems.map((x) => x.id)) === '["codex"]' && withItems.every((x) => strays(registry.get(x.id), x).length === 0), 'a provider\'s own command-line items stand first after the subcommand in a chat, a terminal, a resume and the Test (codex: the one harness whose plan has any)', withItems.map((x) => strays(registry.get(x.id), x)));
+      const NOITEMS = copyOf('no-account-items', ['const accountArgs = Array.isArray(options.accountArgs) ? options.accountArgs : [];', 'const accountArgs = [];']);
+      ok(!!cx && strays(NOITEMS, cx).length === 3, 'RED: an adapter copy that does not place them is named for all three starts', cx && strays(NOITEMS, cx));
+    }
     // (7) the page says what the next start asks for, by the same rule, in three languages
     const VW = await import(pathToFileURL(path.join(REPO, 'src/lib/value-words.js')).href);
     const said = {}, faces = {};

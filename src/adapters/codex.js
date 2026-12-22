@@ -2525,15 +2525,18 @@ class CodexAdapter extends BackendAdapter {
     // B-e670 (主开发 r15151): the row codex.contextWindow — off by default, and a value that is unset, unread or refused passes
     // NOTHING. The number is a BARE TOML integer (pushCodexConfigOverride quotes: a string is not this key's type), and it stands
     // BEFORE the person's own extra arguments: codex applies its -c overrides in order, so a window typed there wins.
-    // 主开发 r15169: a third-party provider's conversation gets no window. The provider's own -c items stand AHEAD of the subcommand
-    // and this one after it; a codex older than 0.164.0 keeps only the deeper ones ⇒ docs/kb-file-structure.md ### src/harness-settings.js
+    // 主开发 r15169: a third-party provider's conversation gets no window.
+    // 主开发 r15180: THE ACCOUNT'S OWN ITEMS (`accountArgs`: a provider's -c table) STAND FIRST AFTER THE SUBCOMMAND, never ahead of it: a
+    // codex older than 0.164.0 drops every -c ahead of the subcommand once one stands after it, and the program would start without the
+    // provider's address, key name and model ⇒ docs/kb-file-structure.md «A PROVIDER'S OWN ITEMS STAND FIRST AFTER THE SUBCOMMAND»
     const windowTokens = options.accountKind === 'provider' ? null : codexWindowTokens(options.settings && options.settings.contextWindow);
     const windowArgs = windowTokens === null ? [] : ['-c', `model_context_window=${windowTokens}`];
+    const accountArgs = Array.isArray(options.accountArgs) ? options.accountArgs : [];
 
     if (mode === 'chat') {
       return {
         cmd: this.config.codexCmd || 'codex',
-        args: ['app-server', ...windowArgs, ...extraArgs],
+        args: ['app-server', ...accountArgs, ...windowArgs, ...extraArgs],
         wrapper: this.config.chatWrapper,
         cwd: cwd || os.homedir(),
         mode,
@@ -2562,7 +2565,7 @@ class CodexAdapter extends BackendAdapter {
       };
     }
 
-    const commonArgs = [];
+    const commonArgs = [...accountArgs];
     if (model) commonArgs.push('--model', model);
     pushCodexConfigOverride(commonArgs, 'model_reasoning_effort', effort);
     if (resolvedPermission.approvalPolicy) commonArgs.push('--ask-for-approval', resolvedPermission.approvalPolicy);
