@@ -1560,6 +1560,17 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const syncWriter = (log = []) => ({ dirty(file, o) { const p = o.produce(); if (p && p.append) { fs.appendFileSync(file, p.append, { mode: o.mode }); o.onWritten(true, null); } log.push(o); }, durable: async () => true, forget(f) { log.push({ forgot: f }); } });
           const countOf = (text, k) => text.split(R(k)).length - 1;
           const dirOf = (tag) => { const d = path.join(scratchDir, `heads-${tag}`); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); return d; };
+          const headsGone = (dir, sid, steps) => untilMs(() => ['.head', '.head.1'].every((x) => !fs.existsSync(path.join(dir, sid + x))), steps);   // the removals run off the loop: waited by the clock, never by turns
+          // THE END DOOR, ITS OWN REMOVAL ENDED (the hosted red at ea9c9e622: there the door's removal ended AFTER a red copy's append and took its
+          // file, so the red did not form): both names planted, the door, both gone — what is written after this only the module under test can
+          // remove. The door ends the keep of the module IT requires, the real one; a red copy keeps its own list, so its keep is ended here by
+          // the door's own word (forgetFile) — else that copy's keep never ended and its file stood whatever the copy left out
+          const endDoor = (M, dir, sid) => {
+            const file = path.join(dir, `${sid}.head`);
+            for (const f of [file, `${file}.1`]) fs.writeFileSync(f, R(0));
+            M.forgetFile(file); WF.removeWrapperFiles(dir, sid);
+            return headsGone(dir, sid);
+          };
 
           // (a) (r14502 (a)) THE SEAM ACROSS TWO HUB LIVES, other lines interleaved in the hub's ring: life one's ring holds records with acks, a
           // dtach preamble and carriage returns among them; its trim keeps the RECORD lines alone, in the wrapper's bytes. Life two's ring is
@@ -1617,7 +1628,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               HD.keepCut(s, sid, R(1), { buffersDir: dir, writer: queuing }); await s._headChain;
               fs.writeFileSync(path.join(dir, `${sid}.head`), R(0)); fs.writeFileSync(path.join(dir, `${sid}.head.1`), R(0));
               W.removeWrapperFiles(dir, sid);
-              await until(() => !fs.existsSync(path.join(dir, `${sid}.head.1`)), 2000);
+              await headsGone(dir, sid);   // both names: the door removes them off the loop, in no order
               const o = log.find((x) => x.produce), late = o ? o.produce() : 'none';
               return { gone: !fs.existsSync(path.join(dir, `${sid}.head`)) && !fs.existsSync(path.join(dir, `${sid}.head.1`)), forgot: log.some((x) => x.forgot === path.join(dir, `${sid}.head`)), late };
             };
@@ -2050,22 +2061,23 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             `B-54e3 ROUND 354 M2: the rebuild's raw() folds what the stream wrote after the snapshot (${JSON.stringify(F2)}; a trim between — the cuts kept for the read: ${JSON.stringify(F2t)}); RED (no fold): the record is lost (${JSON.stringify(F2R)})`, JSON.stringify({ F2, F2t, F2R }));
 
           // M3: A PERSON's WORDS NEVER COME BACK ON DISK AFTER THE END — the end door between the first step's read and its push; an append in
-          // flight at the end (its landing removes both names). RED: the push guard removed / the landing's removal removed — the file stands
-          const ended = async (M, tag) => {
+          // flight at the end (its landing removes both names). RED: an ended keep pushes, produces and leaves its landing's file — it stands
+          const ended = async (M, tag, steps) => {
             const dir = dirOf(tag), sid = `sess-m3-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
-            M.keepCut(s, sid, R(1), { buffersDir: dir, writer: syncWriter() });   // its first step reads the head's end, off the loop
-            WF.removeWrapperFiles(dir, sid);   // the end door, before that step's push
-            await s._headChain; await turns(3);
+            let step = null; s._headChain = new Promise((r) => { step = r; });   // the cut's first step held until the door's own removal has ended
+            M.keepCut(s, sid, R(1), { buffersDir: dir, writer: syncWriter() });
+            const door = await endDoor(M, dir, sid);   // the end door, before that step's push
+            step(); await s._headChain; await turns(3);
             const s2 = { backend: 'opencode', mode: 'chat', buffer: '' }, sid2 = `sess-m3b-${tag}`, W2 = later();
             M.keepCut(s2, sid2, R(1), { buffersDir: dir, writer: W2 }); await s2._headChain;   // its append in flight
-            WF.removeWrapperFiles(dir, sid2);
-            await W2.durable(); await until(() => !fs.existsSync(path.join(dir, `${sid2}.head`)), 1500);
-            return { first: fs.existsSync(path.join(dir, `${sid}.head`)), inFlight: fs.existsSync(path.join(dir, `${sid2}.head`)) };
+            M.forgetFile(path.join(dir, `${sid2}.head`)); WF.removeWrapperFiles(dir, sid2);
+            await W2.durable(); await headsGone(dir, sid2, steps);
+            return { door, first: fs.existsSync(path.join(dir, `${sid}.head`)), inFlight: fs.existsSync(path.join(dir, `${sid2}.head`)) };
           };
-          const HDnoGuard = require(mcA('b54e3-m3', REPO).write('src/server/journal-head.js', anchA(anchA(hdSrc, '      if (!text || K.ended || KEEPS.get(file) !== K) return;   // M3: a keep the end door forgot asks nothing again\n', '      if (!text) return;   // B-54e3 RED: no guard\n', 'b54e3-m3'), '    if (K.ended) { removeBoth(file); return; }', '    if (K.ended) { /* B-54e3 RED: no removal */ }', 'b54e3-m3b'), 'b54e3-m3'));
-          const E3 = await ended(HD, 'm3'), E3R = await ended(HDnoGuard, 'm3-red');
-          ok(!E3.first && !E3.inFlight && E3R.first,
-            `B-54e3 ROUND 354 M3: after the end door nothing of the conversation is on disk — a first step's push refused, an append in flight removed at its landing (${JSON.stringify(E3)}); RED (no guard, no removal): the file stands (${JSON.stringify(E3R)})`, JSON.stringify({ E3, E3R }));
+          const HDnoGuard = require(mcA('b54e3-m3', REPO).write('src/server/journal-head.js', anchA(anchA(anchA(hdSrc, '      if (!text || K.ended || KEEPS.get(file) !== K) return;   // M3: a keep the end door forgot asks nothing again\n', '      if (!text) return;   // B-54e3 RED: no guard\n', 'b54e3-m3'), '    if (K.ended) { removeBoth(file); return; }', '    if (K.ended) { /* B-54e3 RED: no removal */ }', 'b54e3-m3b'), '  const produce = () => { if (!q.length || K.ended) return null;', '  const produce = () => { if (!q.length) return null; /* B-54e3 RED: an ended keep produces */', 'b54e3-m3c'), 'b54e3-m3'));
+          const E3 = await ended(HD, 'm3'), E3R = await ended(HDnoGuard, 'm3-red', 20);   // the red: nothing is left that would remove its file
+          ok(E3.door && !E3.first && !E3.inFlight && E3R.door && E3R.first,
+            `B-54e3 ROUND 354 M3: after the end door nothing of the conversation is on disk — a first step's push refused, an append in flight removed at its landing (${JSON.stringify(E3)}); RED (an ended keep pushes and produces, no removal): the file stands (${JSON.stringify(E3R)})`, JSON.stringify({ E3, E3R }));
 
           // M4: A FAILED KEEP HOLDS ITS CUTS IN MEMORY — the whole read returns the head, the held cuts, then the ring. RED: the held cuts dropped
           const heldOf = async (M, tag) => {
@@ -2293,15 +2305,17 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
 
           // M3's SECOND CAUSE in a red copy of its own: an append in flight at the end — its landing removes both names. RED: that removal alone out
           const HDnoRemove = require(mcA('b54e3-m3r', REPO).write('src/server/journal-head.js', anchA(hdSrc, '    if (K.ended) { removeBoth(file); return; }', '    if (K.ended) { /* B-54e3 RED: no removal */ return; }', 'b54e3-m3r'), 'b54e3-m3r'));
-          const flightEnd = async (M, tag) => {
-            const dir = dirOf(tag), sid = `sess-m3f-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' }, W = later();
+          const flightEnd = async (M, tag, steps) => {
+            const dir = dirOf(tag), sid = `sess-m3f-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
+            let land = null, landed = false;   // the append is handed over at the cut and lands when this leg says: after the door's own removal ended
+            const W = { dirty(file, o) { const p = o.produce(); land = () => { fs.appendFileSync(file, p.append); landed = fs.existsSync(file); o.onWritten(true, null); }; }, durable: async () => true, forget() { } };
             M.keepCut(s, sid, R(1), { buffersDir: dir, writer: W }); await s._headChain;
-            WF.removeWrapperFiles(dir, sid); await W.durable();
-            await until(() => !fs.existsSync(path.join(dir, `${sid}.head`)), 1500);
-            return { stands: fs.existsSync(path.join(dir, `${sid}.head`)) };
+            const door = await endDoor(M, dir, sid);
+            land(); await headsGone(dir, sid, steps);
+            return { door, landed, stands: fs.existsSync(path.join(dir, `${sid}.head`)) };
           };
-          const MF = await flightEnd(HD, 'm3f'), MFR = await flightEnd(HDnoRemove, 'm3f-red');
-          ok(!MF.stands && MFR.stands, `B-54e3 ROUND 360 s5 (M3's second cause): an append in flight at the end lands and both names go (${JSON.stringify(MF)}); RED (that removal out): the file stands (${JSON.stringify(MFR)})`, JSON.stringify({ MF, MFR }));
+          const MF = await flightEnd(HD, 'm3f'), MFR = await flightEnd(HDnoRemove, 'm3f-red', 20);   // the red: nothing is left that would remove its file
+          ok(MF.door && MF.landed && !MF.stands && MFR.door && MFR.landed && MFR.stands, `B-54e3 ROUND 360 s5 (M3's second cause): an append in flight at the end lands and both names go (${JSON.stringify(MF)}); RED (that removal out): the file stands (${JSON.stringify(MFR)})`, JSON.stringify({ MF, MFR }));
 
           // M5 (d) BY CONSTRUCTION: a generated head at three pages — the read hands back pages of whole lines, none longer than a page and a
           // line, and the whole read's parts are those pages with the ring apart (no string of head and ring)
