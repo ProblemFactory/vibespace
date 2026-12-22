@@ -10,10 +10,14 @@ import { scratchDir } from './scratch.mjs';
 import { cacheFolderLegs } from './lib/cache-folder-standin.mjs';
 import { checker } from './lib/check.mjs';
 import { AE, REWRITTEN, remotesOf, s3StandIn, signProofLegs, signedRequest, startOf } from './lib/s3-sign-standin.mjs';
+import { rowWordLegs } from './lib/row-word-legs.mjs';
 
 const { ok, report } = checker();
 console.log('① the stand-in, in process');
 signProofLegs(ok);
+
+console.log('the program of another box row: test-device-mount-rclone, started both ways');
+rowWordLegs(ok);
 
 console.log('② the same road over a loopback socket');
 const keys = { id: 'STANDIN', key: 'made-up', token: 'made-up-t' };

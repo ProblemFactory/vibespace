@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // device-folder-mount LAST MILE (2.150.0): a REAL rclone `webdav` mount over
 // the device chain (serve-folder → tcp-forward → rclone mount), verifying the
-// device's folder is READABLE at a local mountpoint. Requires rclone + /dev/fuse.
+// device's folder is READABLE at a local mountpoint. Requires /dev/fuse and the
+// program, handed by its path in VS_STEP0_RCLONE (a box row, by the coordinator's word).
 // NOTE: never run two copies concurrently — earlier debug runs stomped each
 // other's daemons via overlapping pkill patterns and read as a phantom stall.
-// Run: node scripts/test-device-mount-rclone.mjs
+// Run: VS_STEP0_RCLONE=<the program's path> node scripts/test-device-mount-rclone.mjs
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-import { execFileSync, spawn, execSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,8 +17,23 @@ import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the dae
 import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
-const RCLONE = path.join(repo, 'data/bin/rclone');
-if (!fs.existsSync(RCLONE) || !fs.existsSync('/dev/fuse')) { console.log('SKIP: rclone or /dev/fuse missing'); process.exit(0); }
+// THE PROGRAM BY ONE ENVIRONMENT NAME (主开发 r15448; its siblings' form, r9303): the row hands its path in VS_STEP0_RCLONE and it is NEVER
+// LOOKED UP. A cut tree holds no data/bin/rclone, so by that lookup this suite skipped whole and ended 0, and nobody saw that three box rows
+// had read nothing. In the product it is the HUB's own copy (src/machine-mounts.js rcloneBin): the machine's folder is mounted here, so a move
+// of the pin moves this road. Not handed: the FIRST line says that no leg ran. A value that names no file, and a file that gives no rclone
+// version, are refused BY NAME (red, the suite stops). test-s3-sign-standin starts this file both ways
+const HANDED = process.env.VS_STEP0_RCLONE || '';
+const noLeg = (why) => { console.log(`SKIP: no leg of this suite ran — ${why} (a counted skip, never a pass)`); console.log('\nALL PASS (0)'); process.exit(0); };
+const refused = (why) => { console.error(`  ✗ VS_STEP0_RCLONE is handed but ${why} — refused by name, nothing mounted`); console.error('\n1 FAILED'); process.exit(1); };
+if (!HANDED) noLeg('the program is handed only through VS_STEP0_RCLONE (the coordinator\'s word)');
+let handedIs = 'a file';
+try { if (!fs.statSync(HANDED).isFile()) handedIs = 'something that is not a file'; } catch { handedIs = 'nothing there'; }
+if (handedIs !== 'a file') refused(`names ${handedIs} (its value not printed)`);
+const VER = (/^rclone (v\S+)/m.exec(spawnSync(HANDED, ['version'], { encoding: 'utf8', timeout: 20000 }).stdout || '') || [])[1] || '';
+if (!VER) refused('its file gives no rclone version');
+if (!fs.existsSync('/dev/fuse')) noLeg(`rclone ${VER} is handed, but this machine has no /dev/fuse`);
+const RCLONE = HANDED, PIN = require('../src/rclone-pin.js').VERSION;
+console.log(`  (the mount program: rclone ${VER} — ${VER === PIN ? `the product's pin ${PIN}` : `NOT the product's pin ${PIN}: a green here is that program's, never the pin's`}; handed by VS_STEP0_RCLONE)`);
 
 // B-a2fc slice A1 (主开发 r14380 / r14385, record 4084's form): the root is minted by scratchDir under /tmp and STAMPED with this
 // run's record; the end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under
