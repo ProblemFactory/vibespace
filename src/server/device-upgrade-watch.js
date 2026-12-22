@@ -257,7 +257,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
     if (!userTodos || !rec.itemId || typeof userTodos.redrawItem !== 'function') return;
     const w = itemOf(rec);
     try { userTodos.redrawItem((i) => i.id === rec.itemId, { text: w.text, detail: w.detail, i18n: w.i18n }); const it = userTodos.get(rec.itemId); if (it && it.status === 'open') rec.text = it.text; }
-    catch (e) { log(`[device-upgrade] ${key}: the update item was not re-worded (${codeOf(e)})`); }
+    catch (e) { log(`[device-upgrade] ${key}: the update item was not re-worded (${(e && (e.code || e.name)) || 'an error'})`); }
   }
   // round 396 W4: EACH ROAD of the machine keeps its own record (its record's key, handed by its wiring: dev:<device id> for the dial
   // road, host:<row id> for the ssh road — round 398); the one item shows the last failed try's count and word (whichever road failed
@@ -318,7 +318,7 @@ function create({ userTodos = null, dataDir, log = () => {}, now = () => Date.no
             let still = true; try { const o2 = userTodos.get(prev.itemId); still = !!(o2 && o2.status === 'open'); } catch { still = true; }
             if (!still) { prev.itemId = fresh.itemId; prev.text = fresh.text; prev.keyed = true; }
             else {
-              try { userTodos.setStatus(fresh.itemId, 'done', RESOLVED_BY); } catch (e) { log(`[device-upgrade] ${key}: the keyed item beside a release hub's could not be withdrawn (${codeOf(e)})`); }
+              try { userTodos.setStatus(fresh.itemId, 'done', RESOLVED_BY); } catch (e) { log(`[device-upgrade] ${key}: the keyed item beside a release hub's could not be withdrawn (${(e && (e.code || e.name)) || 'an error'})`); }
               log(`[device-upgrade] ${key}: a release hub's item could not be retracted — it stays, the keyed one withdrawn (judged again at the next try)`);
             }
           }
