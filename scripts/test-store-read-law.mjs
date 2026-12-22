@@ -410,7 +410,8 @@ console.log('§1b a removal on disk before it is said or torn down: the graduate
   ok(!!rr.before && rr.before.key && rr.before.heard === 0 && rr.said && rr.asks === 3 && !!rr.after && !rr.after.key && !rr.after.cache && rr.after.heard === 1 && rr.answer === true,
     'its read r1 (S1, S3): a landing REFUSED is asked again (never given up — said once) and the teardown runs when it lands at the third ask', rr);
   ok(!!rb.after && rb.after.key && rb.after.cache && rb.after.heard === 0 && rb.answer === false && rb.back, 'its read r1 (S3): a record that comes BACK before its removal landed keeps its key file, its cache and its sign-ins (said)', rb);
-  ok(!!rsx.before && !rsx.before.key && !rsx.before.cache && rsx.before.heard === 1, 'CONTROL (the release order, in a copy): the key file unlinked and the listeners told before the record landed — a restart brings the machine back keyless — RED', rsx);
+  // (its cache folder goes off the loop since r15331 (3): on its way at the first look, gone at the end)
+  ok(!!rsx.before && !rsx.before.key && rsx.before.heard === 1 && !!rsx.after && !rsx.after.cache, 'CONTROL (the release order, in a copy): the key file unlinked and the listeners told before the record landed — a restart brings the machine back keyless — RED', rsx);
 }
 
 console.log('§2 machine-mounts.json (src/machine-mounts.js) — every mount of a paired machine, each push record\'s token id');

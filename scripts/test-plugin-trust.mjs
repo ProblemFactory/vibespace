@@ -280,7 +280,7 @@ console.log('— git source + the Plugin Git credential (lane engine-distributio
     const r2 = await midMove(Mv.load(LREL, editAnchor(LSRCV, "if (name.includes('.vs-partial-') || installer.moving(name)) continue;", "if (name.includes('.vs-partial-')) continue;", LREL), 'moving-half'), 'red-half');
     ok(gateOf(r2.half) && verdictOf(r2.half !== m.half), 'RED CONTROL: a loader that does not ask who is on the move reads half a folder, and the row turns into a broken plugin', r2);
     const r3 = await midMove(Mv.load(LREL, editAnchor(LSRCV, 'if (!seen.has(id) && !installer.moving(id)) {', 'if (!seen.has(id)) {', LREL), 'moving-gone'), 'red-gone');
-    ok(r3.none === '' && gateOf(r3.half) && verdictOf(r3.none !== m.none), 'RED CONTROL: a loader that forgets a plugin whose folder is not there drops its row in the middle of its move', r3);
+    ok(gateOf(r3.trashed) && verdictOf(r3.half === '' && r3.none === ''), 'RED CONTROL: a loader that forgets a plugin whose folder is not there drops its row in the middle of its move', r3);
   }
   // 主开发 r15384 (2) a: ANOTHER PACKAGE UNDER A TRUSTED ID IS NEVER REACHED AS THE TRUSTED ONE. The new package stands and the installer still
   // removes its staging folder, off the loop; only after that the loader takes the old consent back. The removal is held there and the page's
