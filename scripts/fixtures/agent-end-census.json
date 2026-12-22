@@ -181,6 +181,10 @@
    "kind": "not-a-start",
    "why": "stream transports :179, :196, :201, :208."
   },
+  "scripts/test-boot-restore-batches.mjs": {
+   "kind": "not-a-start",
+   "why": "a stream transport (its stand-in paired device, one manager): it dials an in-process pair, no agent is started."
+  },
   "scripts/test-browser-paired-scope.mjs": {
    "kind": "debt",
    "lacks": [

@@ -50,7 +50,7 @@ class DialSessionBridge {
   _programOpened(sid, program) {
     const b = this._bridges.get(sid); if (b) b.program = program;
     if (typeof this.onProgram !== 'function') return;
-    try { this.onProgram(sid, program); } catch (e) { this.log(`bridge ${sid}: the word of its new program was not taken (${(e && (e.code || e.name)) || 'error'})`); }
+    try { this.onProgram(sid, program); } catch (e) { this.log(`bridge ${sid}: the word of its new program was not taken (${(e && e.code) || 'an error'})`); }
   }
   /** The command the bridge last opened for this conversation in this hub's life ({ cmd, args }), or null. */
   openedProgram(sid) { const b = this._bridges.get(sid); return (b && b.program) || null; }
