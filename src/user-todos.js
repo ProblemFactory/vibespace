@@ -39,6 +39,10 @@ const NESTED_PARAMS_MAX = 8;
 /** r6703 L1 (lane bl-vault): THE BOUND of an item line's word key — ONE number, read by the pin over every For-you producer's lines
  *  (scripts/test-one-card-vault ⑪): a key past it is cut here and no dictionary knows the cut text, so no producer writes one. */
 const I18N_KEY_MAX = 400;
+/** A line's string param is a name or a few words: 600 characters. `request` is the one a person is asked to allow (src/main-ask.js,
+ *  src/helper-ask.js): kept as long as its producers hand it, who say the cut of a longer one in a line of its own. At 600 a longer request
+ *  was drawn as the whole of it, with no word of the cut. */
+const REQUEST_PARAM_MAX = 6000;
 /** `{text:{key,params}, detail?:[{key,params}…], source?:{key}}` → the same,
  *  clamped, or null; a shape that is not that throws by name. Params are
  *  strings/numbers only (they are interpolated into a sentence, never HTML) —
@@ -73,7 +77,7 @@ function normalizeI18n(x) {
     if (l.params != null) {
       if (typeof l.params !== 'object' || Array.isArray(l.params)) throw new Error(`i18n.${what}.params must be an object`);
       out.params = {};
-      for (const [k, v] of Object.entries(l.params)) { if (typeof v === 'string') out.params[k] = v.slice(0, 600); else if (typeof v === 'number' && Number.isFinite(v)) out.params[k] = v; else if (v && typeof v === 'object' && !Array.isArray(v) && Number.isFinite(v.at) && v.at > 0 && typeof v.key === 'string' && v.key.trim()) out.params[k] = { at: v.at, key: v.key.slice(0, I18N_KEY_MAX), ...(typeof v.gone === 'string' && v.gone.trim() ? { gone: v.gone.slice(0, I18N_KEY_MAX) } : {}) }; else if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.key === 'string' && v.key.trim() && v.at === undefined) out.params[k] = { key: v.key.slice(0, I18N_KEY_MAX), ...nestedParams(v.params, `${what}.params.${k}`) }; else if (v && typeof v === 'object' && !Array.isArray(v) && Number.isFinite(v.at) && v.at > 0) out.params[k] = { at: v.at, ...(typeof v.gone === 'string' && v.gone.trim() ? { gone: v.gone.slice(0, I18N_KEY_MAX) } : {}) }; }   // r3: a clause missing its key keeps its `gone` (the renderer gives it the default key — never a bare clock that lies)
+      for (const [k, v] of Object.entries(l.params)) { if (typeof v === 'string') out.params[k] = v.slice(0, k === 'request' ? REQUEST_PARAM_MAX : 600); else if (typeof v === 'number' && Number.isFinite(v)) out.params[k] = v; else if (v && typeof v === 'object' && !Array.isArray(v) && Number.isFinite(v.at) && v.at > 0 && typeof v.key === 'string' && v.key.trim()) out.params[k] = { at: v.at, key: v.key.slice(0, I18N_KEY_MAX), ...(typeof v.gone === 'string' && v.gone.trim() ? { gone: v.gone.slice(0, I18N_KEY_MAX) } : {}) }; else if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.key === 'string' && v.key.trim() && v.at === undefined) out.params[k] = { key: v.key.slice(0, I18N_KEY_MAX), ...nestedParams(v.params, `${what}.params.${k}`) }; else if (v && typeof v === 'object' && !Array.isArray(v) && Number.isFinite(v.at) && v.at > 0) out.params[k] = { at: v.at, ...(typeof v.gone === 'string' && v.gone.trim() ? { gone: v.gone.slice(0, I18N_KEY_MAX) } : {}) }; }   // r3: a clause missing its key keeps its `gone` (the renderer gives it the default key — never a bare clock that lies)
     }
     return out;
   };

@@ -511,7 +511,7 @@ function inboxItemFor(ask, { label = '', sessionId = null } = {}) {
   const subject = inboxSubjectText(whole, tool, at.where);
   const block = subject.split('\n').length > 2 ? subject + '\n' : subject; // a multi-line request stands apart from the words below it
   const detail = `${block}${at.way}`;
-  const lines = whole ? [{ key: REQUEST_LINE, params: { tool: (ask && ask.toolName) || { key: i18nKey('a tool') }, request: over > 0 ? whole.slice(0, INBOX_SUBJECT_MAX) : whole.includes('\n') ? whole + '\n' : whole } }, ...(over > 0 ? [{ key: at.cut, params: { n: over } }] : [])] : [];
+  const lines = whole ? [{ key: REQUEST_LINE, params: { tool: (ask && ask.toolName) || { key: i18nKey('a tool') }, request: whole.slice(0, INBOX_SUBJECT_MAX) } }, ...(over > 0 ? [{ key: at.cut, params: { n: over } }] : [])] : [];
   return {
     text, detail,
     i18n: { text: label ? { key: i18nKey('Helper “{name}” needs your approval to use {tool}'), params: { name: label, tool } } : { key: i18nKey('A helper needs your approval to use {tool}'), params: { tool } }, detail: [...lines, { key: at.way }] },

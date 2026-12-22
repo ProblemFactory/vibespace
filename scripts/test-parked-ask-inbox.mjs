@@ -143,6 +143,12 @@ function scenarios(mod) {
     feed(s, allow(RID)); // answered after filing
     out.answeredAfter = { open: R.items('sess-a', 'open').length, done: R.items('sess-a', 'done').length, by: R.items('sess-a')[0]?.resolvedBy };
   }
+  { // a request past 600 characters: whole in the store, and in the lines the page draws the item from
+    const R = rig(mod); const s = R.mk('sess-w'); const t0 = Date.now(), LONG = { command: 'echo start\n' + 'echo a line of words; '.repeat(70) + 'rm -r ./out' };
+    feed(s, tool(TU, 'Bash', LONG), ask(RID, TU, 'Bash', LONG)); mod.sync(s, t0 + 61_000);
+    const it = R.items('sess-w', 'open')[0] || {};
+    out.whole = [String(it.detail).includes(LONG.command), ...((it.i18n && it.i18n.detail) || []).map((l) => (l.params ? l.params.request === LONG.command : 'the way out'))];
+  }
   { // answered at 30 s ⇒ none
     const R = rig(mod); const s = R.mk('sess-b'); const t0 = Date.now();
     feed(s, tool(TU, 'Bash', BASH), ask(RID, TU, 'Bash', BASH));
@@ -198,6 +204,7 @@ function scenarios(mod) {
 const S = scenarios(MA);
 ok('59 s: nothing; 60 s: ONE item (later syncs file nothing more)', S.filed.at59 === 0 && S.filed.open === 1 && S.filed.all === 1, S.filed);
 ok('the item: the conversation + the command, origin agent, kind action, urgency high, action = the request + the session', S.filed.text === 'docusign is waiting for your permission to run: bash -c "rm -rf ./ds-out && ./sign.sh"' && S.filed.origin === 'agent' && S.filed.kind === 'action' && S.filed.urgency === 'high' && S.filed.action?.type === 'main-ask' && S.filed.action?.requestId === RID && S.filed.action?.sessionId === 'sess-a', S.filed);
+ok('a request past 600 characters is whole in the item, in its detail and in the lines the page draws (it was cut there with no word of it)', JSON.stringify(S.whole) === JSON.stringify([true, true, 'the way out']), S.whole);
 ok('the first-seen instant is persisted (session meta mainAskedAt)', gateOf(S.filed.persisted) && verdictOf(Number.isFinite(S.filed.persisted[RID])));
 ok('answered after filing ⇒ the item is resolved (done, by agent)', S.answeredAfter.open === 0 && S.answeredAfter.done === 1 && S.answeredAfter.by === 'agent', S.answeredAfter);
 ok('answered at 30 s ⇒ no item ever', S.answered30 === 0, S.answered30);

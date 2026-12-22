@@ -140,7 +140,8 @@ function fileItem(session, ask) {
   const key = keyOf(session);
   if (!userTodos || !key) return false;
   try {
-    const it = H.inboxItemFor(ask, { label: ask.label || '', sessionId: idOf(session) });
+    const asked = (helperAskAt(session._normalizer, ask.requestId) || {}).ask || {};   // the waiting list's row names the question; what it asks for is on the question itself (its card's, or held with none)
+    const it = H.inboxItemFor({ ...ask, input: asked.input, description: asked.description }, { label: ask.label || '', sessionId: idOf(session) });
     // lane ui-needs-a-button (reader follow-up #1): an item the PERSON hid for this request («Stop reminding (the conversation stays
     // paused)») IS its filing — a re-file would reopen it (the store reopens a closed copy), and a restart forgets `e.filed`
     const mine = (x) => x && x.action && it.action && x.action.type === it.action.type && String(x.action.requestId) === String(it.action.requestId);

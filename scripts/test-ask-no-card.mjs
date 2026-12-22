@@ -22,6 +22,7 @@
 //   ⑯ A CONVERSATION BORN IN THIS HUB, its history never read again: answered, its item closes and its clock goes; after a restart, before
 //      the read, a live question withdrawn closes while the older one stands, and an answer to that one closes it at once
 //   ⑰ the person takes the browser over: a helper's browser command that waits with no card is answered «paused», as one on a card
+//   ⑱ the For-you item holds the request itself, whole, as the page draws it; past the limit it says the cut
 // RED CONTROLS: each scene is run again over a copy of the product with ONE edit, and the leg it holds must read otherwise there.
 // PURE of processes: no child, no network, no real CLI; the time is a parameter, never waited for.
 import { scratch, anchored } from './scratch.mjs';
@@ -36,7 +37,7 @@ const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+const TODOS = 'src/user-todos.js', { UserTodoManager } = require(path.join(REPO, TODOS));
 const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
 const { askingNow } = require(path.join(REPO, 'src/shown-clock.js'));
 const BROWSER = require(path.join(REPO, 'src/server/browser-handback.js'));
@@ -71,6 +72,9 @@ function methodOf(src, head, names = PRESS_NAMES) {
 const pageOf = (text) => ({ jump: methodOf(text(VIEW), 'async jumpToPendingAsk('), find: methodOf(text(VIEW), '_askElement(', ['window']), box: methodOf(text(DRAW), 'openHeldAsk('), rows: methodOf(text(DRAW), 'renderHelperAsks(', ROW_NAMES) });
 REAL.P = pageOf(read);
 const { pressVerdict } = await import(pathToFileURL(path.join(REPO, 'src/lib/press-arm.js')).href);
+const { saidLine, itemDetailLinesOf } = await import(pathToFileURL(path.join(REPO, 'src/lib/user-todos-layout.js')).href);
+/** a For-you item's detail as the page draws it (its lines through the page's own reader, in English) */
+const drawnDetail = (i) => itemDetailLinesOf(i, (l) => saidLine(l, (s, x) => String(s).replace(/\{(\w+)\}/g, (_, k) => (x && x[k] != null ? x[k] : '?')))).join('\n');
 /** a page that shows conversation `w`: what it was told, what the press landed on, its boxes, its sentences */
 function page(K, w) {
   const p = { clock: 0, boxes: [], landed: [], toasts: [], hears: [] };
@@ -107,7 +111,8 @@ function drawnFor(K, ...lists) {
 const dataDir = scratch('ask-no-card-todos');
 fs.rmSync(dataDir, { recursive: true, force: true }); fs.mkdirSync(dataDir, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { } });
-const todos = new UserTodoManager({ dataDir, onChange: () => { }, expirySweepMs: 0 });
+const storeOf = (Store, dir) => { fs.mkdirSync(dir, { recursive: true }); return new Store({ dataDir: dir, onChange: () => { }, expirySweepMs: 0 }); };
+let todos = storeOf(UserTodoManager, dataDir);
 const adapterRegistry = { get: () => new ClaudeCodeAdapter() };
 const MIN = 60 * 1000;
 let seq = 0;
@@ -168,6 +173,7 @@ const ended = (id = CALL, task = HELPER_ONE, status = 'completed') => ({ type: '
 const answer = (rid, behavior = 'allow') => ({ type: 'control_response', response: { subtype: 'success', request_id: rid, response: { behavior, updatedInput: {} } } });
 const ask = (rid, { agent = HELPER_ONE, call = `toolu_${rid}`, url = 'https://example.com/a', names = null } = {}) => ({ type: 'control_request', request_id: rid, ...(names ? { parent_tool_use_id: names } : {}),
   request: { subtype: 'can_use_tool', tool_name: 'WebFetch', input: { url, prompt: 'the title' }, description: url, permission_suggestions: [{ type: 'addRules', destination: 'localSettings', rules: [{ toolName: 'WebFetch', ruleContent: 'domain:example.com' }], behavior: 'allow' }], tool_use_id: call, ...(agent ? { agent_id: agent } : {}) } });
+const bash = (rid, command, agent = HELPER_ONE) => ({ type: 'control_request', request_id: rid, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command }, tool_use_id: `toolu_${rid}`, agent_id: agent } });
 
 // ═══ THE SCENES — each answers its facts, the same for the product and for a copy ═══
 const SCENES = {
@@ -478,9 +484,8 @@ const SCENES = {
     return o;
   },
   seventeen(K) {
-    const w = world(K), o = {}, IN = 'toolu_call_inner', INNER = 'a5a0000000000077', KEY = 'bk-0123abcd', CHILD = `${KEY}.1`;
-    const click = (rid, agent) => ({ type: 'control_request', request_id: rid, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'vibespace-browser click @e1' }, tool_use_id: `toolu_${rid}`, agent_id: agent } });
-    feed(w, started(IN, INNER, 'Look it up'), click('req-lone', 'a5a0000000000015'), click('req-inner', INNER), ask('req-page', { agent: 'a5a0000000000015' }));
+    const w = world(K), o = {}, IN = 'toolu_call_inner', INNER = 'a5a0000000000077', KEY = 'bk-0123abcd', CHILD = `${KEY}.1`, CLICK = 'vibespace-browser click @e1';
+    feed(w, started(IN, INNER, 'Look it up'), bash('req-lone', CLICK, 'a5a0000000000015'), bash('req-inner', CLICK, INNER), ask('req-page', { agent: 'a5a0000000000015' }));
     // the inner helper works in a browser of its own, bound to its call; the other one in the conversation's
     Object.assign(w.s, { _browserKey: KEY, _browserHelpers: { tasks: {}, witnesses: [{ id: 'w1', parent: IN, open: false, mints: [CHILD], handle: CHILD, overlapped: false }], children: [{ handle: CHILD, witness: 'w1', orphan: false }] } });
     const quiet = { log() { }, warn() { } }, keeper = { onInput: () => () => { }, onConfirmation: () => () => { }, setFor: () => ({ attachments: [] }), profile: (id) => ({ id, label: 'Work' }) };
@@ -490,6 +495,18 @@ const SCENES = {
     const taken = (browserKey) => announcer.sweepStale({ kind: 'takeover', browserKey, profileId: null, sessionId: w.id, state: {} }, 'takeover').stale.map((x) => x.requestId);
     o.mine = taken(KEY); o.word = /browser_paused/.test(JSON.stringify(w.written.at(-1) || '')); o.late = [said(press(w, 'req-lone')), framesOf(w, 'req-lone')];
     o.inner = taken(CHILD); o.left = waiting(w).map((a) => a.requestId);
+    return o;
+  },
+  eighteen(K) {
+    const w = world(K), o = {}, OTHER = 'a5a0000000000018', LONG = `echo start\n${'echo a line of words; '.repeat(70)}rm -r ./out`, OVER = 'echo a line of words; '.repeat(280);
+    const shown = (i) => { const d = i ? drawnDetail(i) : ''; return (s) => [String(i && i.detail).includes(s), d.includes(s), /cut here — \d+ more characters/.test(d)]; };
+    feed(w, callRec(), started(), bash('req-on', LONG), bash('req-off', LONG, OTHER)); later(w, MIN + 1000);
+    o.whole = ['req-on', 'req-off'].map((rid) => [itemOf(w, rid).length, ...shown(itemOf(w, rid)[0])(LONG)]);
+    const v = world(K); feed(v, bash('req-over', OVER)); later(v, MIN + 1000); o.over = shown(items(v)[0])(OVER.slice(0, K.H.INBOX_SUBJECT_MAX));
+    // two questions of the same words share one item: it shows the request of the one it points at
+    const u = world(K); feed(u, bash('req-x', 'echo one'), bash('req-y', 'echo two', OTHER)); later(u, MIN + 1000);
+    const at = () => items(u).map((i) => [i.action.requestId, /echo \w+/.exec(drawnDetail(i))?.[0] || null]);
+    o.shared = at(); press(u, 'req-y'); o.handed = at();
     return o;
   },
 };
@@ -613,6 +630,12 @@ try {
   ok(same(r17.mine, ['req-lone']) && r17.word === true && same(r17.late, ['permission-settled', 1]), '⑰ a browser command waiting with no card is answered «paused»: an Allow pressed after the hand back runs nothing on a page the person changed', r17);
   ok(same(r17.inner, ['req-inner']) && same(r17.left, ['req-page']), '⑰ a helper in a browser of its own is judged by that one, its call known by the task records; a question that is no browser command stays', r17);
 
+  console.log('⑱ the For-you item holds the request itself');
+  const r18 = await run(REAL, 'eighteen');
+  ok(same(r18.whole, [[1, true, true, false], [1, true, true, false]]), '⑱ a request of many lines is in the item whole, in the store and as the page draws it, with a card and without', r18.whole);
+  ok(same(r18.over, [true, true, true]), '⑱ one over the limit shows its beginning and says how much is cut', r18.over);
+  ok(same(r18.shared, [['req-y', 'echo two']]) && same(r18.handed, [['req-x', 'echo one']]), '⑱ an item two questions share shows the request of the one it points at, and the other\'s when that one is answered', { shared: r18.shared, handed: r18.handed });
+
   // ═══ THE RED CONTROLS ═══
   console.log('RED CONTROLS: one edit of the product each, the same scene');
   /** [the scene, what the copy lost, the edits, the facts that must read otherwise there] */
@@ -654,6 +677,7 @@ try {
     ['seven', 'the signature blind to the call of a question with no card', { [HELPER]: [["':no card:' + (a.toolUseId || '')", "':no card'"]] }, ['told']],
     ['fifteen', 'the bare card of the call taken for its place', { [VIEW]: [['(a.ask ? null : card)', 'card']] }, ['bare']],
     ['fifteen', 'the box blind to the call of its question', { [VIEW]: [[' && (x.toolUseId || null) === (a.toolUseId || null)));', '));']] }, ['begun']],
+    ['eighteen', 'the waiting list\'s row filed without its request', { [DOOR]: [['input: asked.input, description: asked.description', 'input: undefined']] }, ['whole', 'over', 'shared', 'handed']],
     ['three', 'a waiting card believed while a rebuild holds its answer back', { [DOOR]: [['if (here != null && !(H.isWaiting(here) && session._rebuildQueue)) return here;', 'if (here != null) return here;']] }, ['drawn']],
     ['three', 'a kept end taken back while a rebuild holds its answer back', { [DOOR]: [['if (!session._rebuildQueue) for (const rid of now.keys())', 'for (const rid of now.keys())']] }, ['drawn']],
     ['seven', 'the row signed by its state alone', { [DRAW]: [["`${state} ${ask.toolUseId || ''}`", '`${state}`']] }, ['rows']],
@@ -669,7 +693,7 @@ try {
     ['seventeen', 'a question with no card out of the takeover\'s sight', { [GATE]: [['ask = hit ? hit.ask : a.ask;', 'ask = hit ? hit.ask : null;']] }, ['mine', 'late', 'inner']],
     ['seventeen', 'the inner helper taken for one in the conversation\'s browser', { [GATE]: [['a.parentToolUseId || helperParentFromTaskRecords(a.agentId, session._taskRecords) || null }', 'a.parentToolUseId || null }']] }, ['mine', 'inner']],
   ];
-  const whole = { one: r1, two: r2, three: r3, four: r4, five: r5, six: r6, seven: r7, eight: r8, nine: r9, ten: r10, eleven: r11, twelve: r12, thirteen: r13, fourteen: r14, fifteen: r15, sixteen: r16, seventeen: r17 };
+  const whole = { one: r1, two: r2, three: r3, four: r4, five: r5, six: r6, seven: r7, eight: r8, nine: r9, ten: r10, eleven: r11, twelve: r12, thirteen: r13, fourteen: r14, fifteen: r15, sixteen: r16, seventeen: r17, eighteen: r18 };
   let n = 0;
   for (const [scene, lost, edit, facts] of REDS) {
     const K = copyOf(`red-${++n}`, edit);
@@ -677,7 +701,11 @@ try {
     const still = facts.filter((f) => same(r[f], whole[scene][f]));
     ok(still.length === 0, `RED CONTROL (${scene}) ${lost}: ${facts.join(', ')} read${facts.length === 1 ? 's' : ''} otherwise`, { still, copy: Object.fromEntries(facts.map((f) => [f, r[f]])) });
   }
-  ok(M.files.length === REDS.length * 4 && M.files.every((f) => !f.startsWith(REPO + path.sep)), `the ${M.files.length} copies stand outside the tree`, M.files.slice(0, 3));
+  // the store is one file of its own: a copy that cuts a request like any other word, under the same scene
+  const Cut = require(M.write(TODOS, anchored(read(TODOS), "k === 'request' ? REQUEST_PARAM_MAX : 600", '600', 'red-store'), 'red-store')).UserTodoManager, real = todos;
+  todos = storeOf(Cut, path.join(dataDir, 'cut')); const cut = await run(REAL, 'eighteen'); todos = real;
+  ok(same(cut.whole, [[1, true, false, false], [1, true, false, false]]), 'RED CONTROL (eighteen) a request kept to 600 characters like any other word: the page draws a part of it, with no word of the cut', cut.whole);
+  ok(M.files.length === REDS.length * 4 + 1 && M.files.every((f) => !f.startsWith(REPO + path.sep)), `the ${M.files.length} copies stand outside the tree`, M.files.slice(0, 3));
 } catch (e) {
   ok(false, `the suite ran to its end — ${e && e.stack ? String(e.stack).slice(0, 700) : e}`);
 }
