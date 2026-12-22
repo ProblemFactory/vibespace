@@ -325,8 +325,8 @@ console.log('— ⑪ the search over every conversation: a taken-back turn is fo
   await lay([B1]); await two.read();
   const both = await two.found(41, 42);
   fs.writeFileSync(at(B2), textOf(B2)); await two.read();
-  const only = await two.found(41, 42, 43), read = said(syncRead(TWO));
-  ok(both === '1 1' && only === '0 0 1' && read === '43 (43)', `its very first turn taken back: found ${only} of 41 42 43 (the read holds «${read}» and says nothing of the two before it)`, { both, only });
+  const only = await two.found(41, 42, 43), stands = said(syncRead(TWO));
+  ok(both === '1 1' && only === '0 0 1' && stands === '43 (43)', `its very first turn taken back: found ${only} of 41 42 43 (the read holds «${stands}» and says nothing of the two before it)`, { both, only });
   await two.close();
   const bare = await indexOf(ONE);
   await lay([A1]); await bare.read();
