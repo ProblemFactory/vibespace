@@ -24,7 +24,7 @@
  * Lane cli-shell-truth: the check asks the person's LOGIN SHELL (src/server/cli-cmd.js) and every row carries the
  * observed census (`provenance`, `shell`, `askedAt`, `answer`, `unanswered`, `hubPath`, `hint`).
  */
-function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = null } = {}) {
+function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = null, inImageLayer = require('../image-stamp.js').inImageLayer } = {}) {
   if (!app) throw new Error('backend-status-route: app is required');
 
   app.get('/api/backend-status', async (req, res) => {
@@ -74,6 +74,13 @@ function create({ app, machineProbes, accounts, claudeCmd, codexCmd, cliCmds = n
         Object.assign(out[id], row);
         if (missing && live[id] == null) { out[id].installed = false; out[id].cmdPath = null; out[id].version = null; }
       }
+    } catch {}
+    // A COPY THAT GOES WITH THE IMAGE (row B-e243): the probe's `install` says a copy lies outside the home; on a VibeSpace
+    // image whose home a rebuild keeps, that copy is the image's — `install.inImage: true`. The hub's word about ITS machine,
+    // laid on the probe's one fact (the page reads both off the row); absent wherever anything is not known.
+    try {
+      const outside = Object.values(out).filter((r) => r && r.install && r.install.userLocal === false);
+      await Promise.all(outside.map(async (r) => { if ((await inImageLayer(r.install.binPath)) === true) r.install.inImage = true; }));
     } catch {}
     // THE COMMAND SANDBOX (lane lg-providers, 主开发 r5751): a harness that DECLARES `sandbox` and is installed here (after the census: a CLI the shell did not find is not) carries this
     // machine's fact (the check starts at the first ask, off the loop — the route never waits; the answer is kept until the next start)

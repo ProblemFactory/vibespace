@@ -79,6 +79,13 @@ conversation and Task Group names), and the instance pulls the collector's
   `VIBESPACE_PASSWORD`. Hostname lives only in the Ingress.
 - **Updates**: app updates = `git pull` in the PVC (no pod rebuild, sessions
   survive); base-image updates = a rolling image bump (rebuilds the pod).
+- **Agent CLIs at a rebuild**: the image holds Claude Code and Codex as npm had
+  them on the day it was built. The pod's start puts a Claude Code copy into the
+  home when none is there, and that copy stays. Codex has none until the person
+  presses «Install persistent copy» on its row in Manage agents: before that, an
+  Update goes into the image's folder and a rebuild brings the old version back.
+  A copy in the home wins over the image's. Codex's gets newer only by «Update»;
+  Claude Code's updates itself.
 - **NetworkPolicy**: `networkPolicy.enabled` + `allowedInternalCidrs` lock down an
   agent container's egress (needs a NetworkPolicy-enforcing CNI). Off by default.
   `networkPolicy.ingress` is its own switch for what may reach the pod: «The entry policy» below.

@@ -196,6 +196,28 @@ function cliUpdateWords(r, { cli = 'CLI', host = '' } = {}) {
     default: return t('The {cli} update could not be asked ({why}) — nothing is claimed.', { cli, why: String(c.error || '?') });
   }
 }
+/** row B-e243: A COPY A REBUILD OF THE CONTAINER TAKES AWAY — the line a row draws for it, or null. Only this machine's row, only a
+ *  row that declares the command for a copy under the home (`homeCopyCmd`), and only when the hub SAYS the copy goes with its image
+ *  (`install.inImage`, src/image-stamp.js): npm's own folder outside the home is the ordinary place on a person's computer, and
+ *  nothing is said there. It says both halves: a rebuild brings the image's version back, and a home copy grows old by itself.
+ *  → {cmd, words} | null */
+function homeCopyOf(b, info, { remote = false } = {}) {
+  if (remote || !b.homeCopyCmd || !info || !info.installed || !info.install || info.install.inImage !== true) return null;
+  return { cmd: b.homeCopyCmd, words: t('This copy of {cli} is part of the container image: rebuilding the container brings the image’s version back. A copy in your home folder stays, and changes only when you press Update.', { cli: b.label }) };
+}
+/** that line with its press (Claude Code's row draws the same one since 2.229.0): the path on hover; the button types `cmd` into a
+ *  terminal, where the person sees it run. Its title says where the copy goes and what to look at when the line does not go away; it
+ *  promises no rebuild: a home that is no volume of its own goes with the container too */
+function homeCopyRow({ path, words, cmd, press }) {
+  const row = document.createElement('div');
+  row.className = 'ob-cli-ephemeral btn-bar'; // the button-bar rule: «Install persistent copy» stays whole at the rail's 200 px
+  row.innerHTML = `<span class="usage-warn" title="${escHtml(path || '')}">⚠ ${escHtml(words)}</span>`;
+  const btn = document.createElement('button'); btn.className = 'agent-btn'; btn.textContent = t('Install persistent copy');
+  btn.title = `${cmd} — ${t('installs under your home directory. When it is done, press Re-check. If this line stays, read the terminal’s last lines; if the install went through, VibeSpace still finds another copy first.')}`;
+  btn.onclick = press;
+  row.appendChild(btn);
+  return row;
+}
 /** r5907 (2): A MISSED PUSH NEVER LEAVES «UPDATING» FOR EVER — what a page that pressed Update shows at its next draw (or when its
  *  link returns), from the door's own state (GET /api/cli-update): {show: the door's last answer} when one is newer than the press;
  *  'running' while the door says it runs; 'unknown' when neither (the hub restarted mid-run: its outcome is not known — said with
@@ -3033,8 +3055,9 @@ export function installManageAgents(App, ctx = {}) {
 
     const BACKENDS = [
       // installCmd: claude's official native installer is user-local
-      // (~/.local/bin, no root, no npm-prefix permission trap); codex has no
-      // native installer — npm -g is its official install path. «Update» is the hub's door (主开发 r5800): each row's recipe is
+      // (~/.local/bin, no root, no npm-prefix permission trap); codex is
+      // installed by npm: the vendor has an installer of its own too, but the update door knows the owner of an npm folder's
+      // copy, never of that one's (codex's descriptor declares no updater). «Update» is the hub's door (主开发 r5800): each row's recipe is
       // what owns the copy the shell runs (its npm folder, else the harness descriptor's `ownUpdate`).
       { key: 'claude', label: 'Claude Code', loginCmd: 'claude', installCmd: 'curl -fsSL https://claude.ai/install.sh | bash' },
       // codex login is ALWAYS --device-auth (user directive, 2.105.1): plain
@@ -3043,7 +3066,10 @@ export function installManageAgents(App, ctx = {}) {
       // AND on managed/container instances (the callback would land on the
       // user's own machine). Device auth prints a URL + one-time code instead
       // and works everywhere, including this dev box.
-      { key: 'codex', label: 'Codex', loginCmd: 'codex login --device-auth', installCmd: 'npm install -g @openai/codex@latest' },
+      { key: 'codex', label: 'Codex', loginCmd: 'codex login --device-auth', installCmd: 'npm install -g @openai/codex@latest',
+        // row B-e243: the copy a container's rebuild keeps — the same package into the home's own folder. The update door takes it
+        // from there as it is (that folder named, the login shell's npm): nothing here is remembered about it
+        homeCopyCmd: 'npm install -g --prefix "$HOME/.local" @openai/codex@latest' },
       // Antigravity CLI (lane antigravity-harness): this machine only (no remote probe reports it; a named account's login
       // never leaves it). The machine login = agy's own sign-in in its TUI (a link + a pasted code); `agy update` is its
       // own updater (it also updates itself in the background); the installer is Google's documented one (user-local).
@@ -3303,18 +3329,14 @@ export function installManageAgents(App, ctx = {}) {
         // rebuild — userW updated, got Opus 5 for 3 days, then a pod rebuild
         // silently reverted the opus alias to 4.8. Offer the persistent
         // user-local install right here (native installer → ~/.local, which
-        // wins PATH; picked up by new sessions after the next server restart).
+        // wins PATH; the login shell is asked again at the next look, so new sessions take it then).
+        // Row B-e243: a row that declares a home copy's command says it on a VibeSpace image only (homeCopyOf).
+        const homeCopy = homeCopyOf(b, info, { remote: !!selectedHost });
+        if (homeCopy) left.appendChild(homeCopyRow({ path: info.install.binPath, ...homeCopy, press: () => { this._cliRecheckDue = true; run(homeCopy.cmd); } }));
         if (!selectedHost && b.key === 'claude' && info.installed) {
           if (info.install && !info.install.userLocal && b.installCmd) {
-            const warnRow = document.createElement('div');
-            warnRow.className = 'ob-cli-ephemeral btn-bar'; // the button-bar rule: «Install persistent copy» stays whole at the rail's 200 px
             // lane ui-plain-words agents-accounts-4: the risk in one line; the system path on hover
-            warnRow.innerHTML = `<span class="usage-warn" title="${escHtml(info.install.binPath || '')}">⚠ ${escHtml(t('If this runs in a container, this copy is lost when the container is rebuilt.'))}</span>`;
-            const persistBtn = document.createElement('button'); persistBtn.className = 'agent-btn'; persistBtn.textContent = t('Install persistent copy');
-            persistBtn.title = b.installCmd + ' — ' + t('installs under your home directory (survives rebuilds; takes over for new sessions after the next server restart)');
-            persistBtn.onclick = () => run(b.installCmd);
-            warnRow.appendChild(persistBtn);
-            left.appendChild(warnRow);
+            left.appendChild(homeCopyRow({ path: info.install.binPath, words: t('If this runs in a container, this copy is lost when the container is rebuilt.'), cmd: b.installCmd, press: () => { this._cliRecheckDue = true; run(b.installCmd); } }));
           }
           // THE UNREGISTERED BUILD (lane cli-2-1-308-records — the treadmill): the hub's claude is a build this release has
           // no record table for (src/server/cli-registration.js) ⇒ say so, and offer its record draft — the static dump of

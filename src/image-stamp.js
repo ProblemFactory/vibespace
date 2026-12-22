@@ -9,7 +9,13 @@
  *
  * The answer is never a guess: {version} only for a version of the image's shape (src/pod-update-model.js stampOf, never
  * «dev»); anything else is {unknown: why} — absent, unreadable (with its code), oversized, not JSON, «dev», another shape.
+ *
+ * And ONE question about a file of this machine (row B-e243): DOES IT GO WITH THE IMAGE — `inImageLayer`: a rebuild of the
+ * container brings the image's own copy of it back. It asks whether the stamp EXISTS (never its content) and which
+ * filesystem three FOLDERS stand on.
  */
+const os = require('os');
+const path = require('path');
 const POD = require('./pod-update-model.js');
 
 const IMAGE_STAMP_PATH = '/usr/share/vibespace/image.json';
@@ -43,4 +49,22 @@ async function readImageStamp({ file = IMAGE_STAMP_PATH, fsp = require('fs').pro
   return closeFailed ? { unknown: 'unreadable', code: `close ${closeFailed}` } : answer;
 }
 
-module.exports = { IMAGE_STAMP_PATH, STAMP_MAX, stampOfText, readImageStamp };
+/** DOES A FILE GO WITH THE IMAGE (PURE) — true only when all of it is KNOWN: the stamp is there, the file's folder is on the
+ *  container's own root filesystem, and the home is on ANOTHER one (a rebuild keeps it: the place to put a copy). A container
+ *  with no volume for its home loses both, a file on a volume of its own loses nothing, a number that was not read proves
+ *  nothing: false, and nothing is said to the person. */
+const layerVerdict = ({ stamp, rootDev, fileDev, homeDev } = {}) => stamp === true && [rootDev, fileDev, homeDev].every((d) => Number.isInteger(d)) && fileDev === rootDev && homeDev !== rootDev;
+
+/** the same of this machine, off the loop. The stamp FIRST: where there is none (every machine that is not an image) nothing
+ *  else is looked at. The file is judged by its FOLDER: on an overlay a folder answers with the overlay's own device, a file
+ *  may answer with a lower layer's (https://docs.kernel.org/filesystems/overlayfs.html, «Inode properties»). Never throws. */
+async function inImageLayer(file, { home = os.homedir(), stamp = IMAGE_STAMP_PATH, fsp = require('fs').promises } = {}) {
+  if (typeof file !== 'string' || !file.startsWith('/')) return false;
+  try {
+    await fsp.stat(stamp);
+    const [root, folder, own] = await Promise.all(['/', path.dirname(file), home].map((d) => fsp.stat(d)));
+    return layerVerdict({ stamp: true, rootDev: root.dev, fileDev: folder.dev, homeDev: own.dev });
+  } catch { return false; }
+}
+
+module.exports = { IMAGE_STAMP_PATH, STAMP_MAX, stampOfText, readImageStamp, layerVerdict, inImageLayer };

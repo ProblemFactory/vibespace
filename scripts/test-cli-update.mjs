@@ -17,6 +17,8 @@ import './scratch.mjs';   // FIRST (§113 THE ROW): the stand-in homes below liv
 //   ⑤ the route: a person's press only (a bearer refused), one update per CLI at a time, an unknown row refused
 //   ⑥ the page: the words (each code, en/zh/ja), the button posts the door on this machine and types nothing; another machine's
 //      row opens a terminal there with nothing typed; server.js wires the door
+//   ⑭ row B-e243: a copy that goes with the container's image — the fact (src/image-stamp.js), the status route's field, the
+//      page's line and command, and a rebuild played out over the stand-ins
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -800,6 +802,95 @@ console.log('— ⑬ THE FOLLOW (主开发 r5990): a press abandoned at its ceil
   const red = await stallAt(rel);
   ok(cured.a.code === 'timed-out' && cured.how === 'unlink' && cured.same && JSON.stringify(cured.left) === '["codex"]' && red.a.code === 'timed-out' && red.how === 'rename' && !red.same,
     'r5990 (a): the press answered «timed-out — nothing was changed» at its ceiling while its new link was still being made: the mark is read AGAIN before the rename, so the new name is removed and nothing is renamed (the link and its folder as before); RED CONTROL (the mark read once, in a copy): the rename lands after the page was told', { cured, red: { how: red.how, same: red.same } });
+}
+
+console.log('— ⑭ A COPY THAT GOES WITH THE IMAGE (row B-e243): the fact, the route\'s field, the line, its command, the rebuild played out');
+{
+  const STAMP_REL = 'src/image-stamp.js', ROUTE_REL = 'src/server/backend-status-route.js', STAMP_SRC = read(STAMP_REL), ROUTE_SRC = read(ROUTE_REL), MA = read('src/lib/manage-agents.js');
+  const ST = require(path.join(REPO, STAMP_REL)), RT = require(path.join(REPO, ROUTE_REL));
+  const POD_FACTS = { stamp: true, rootDev: 40, fileDev: 40, homeDev: 7 };
+  // THE VERDICT (PURE): every fact known, each one flipped alone
+  const flips = [['no stamp (not an image)', { stamp: false }], ['a stamp not known', { stamp: null }], ['the home on the container\'s own filesystem (no volume for it: a copy there would go too)', { homeDev: 40 }], ['the copy on a volume of its own', { fileDev: 9 }], ['the copy in the home\'s volume', { fileDev: 7 }],
+    ['the root not read', { rootDev: undefined }], ['the copy\'s folder not read', { fileDev: undefined }], ['the home not read', { homeDev: undefined }]].map(([what, f]) => [what, ST.layerVerdict({ ...POD_FACTS, ...f })]);
+  ok(ST.layerVerdict(POD_FACTS) === true && flips.every(([, v]) => v === false) && ST.layerVerdict() === false, 'layerVerdict: true only for an image whose home is a volume, for a copy on the container\'s own filesystem; each fact flipped alone, or not read, is false', flips);
+  const stampAlone = M.load(STAMP_REL, anchored(STAMP_SRC, 'stamp === true && [rootDev, fileDev, homeDev].every((d) => Number.isInteger(d)) && fileDev === rootDev && homeDev !== rootDev;', 'stamp === true;', 'the stamp alone'), 'image-stamp-alone');
+  ok(stampAlone.layerVerdict({ ...POD_FACTS, homeDev: 40 }) === true && stampAlone.layerVerdict({ ...POD_FACTS, fileDev: 9 }) === true, 'RED: a verdict from the stamp alone offers a copy that a container with no volume for its home would lose too, and calls a copy on a volume lost');
+
+  // THE READS: a stand-in filesystem by device number — an overlay: a FOLDER answers the overlay's device, a file may answer a lower layer's
+  const COPY = '/usr/local/lib/node_modules/@openai/codex/bin/codex.js', STAMP = ST.IMAGE_STAMP_PATH, POD = { [STAMP]: 41, '/': 40, [path.dirname(COPY)]: 40, [COPY]: 41, '/home/u': 7 };
+  const fspOf = (devs, asked = []) => ({ asked, stat: async (p) => { asked.push(p); if (!(p in devs)) throw Object.assign(new Error('no such file'), { code: 'ENOENT' }); return { dev: devs[p] }; } });
+  const lookOf = async (mod, devs, file = COPY) => { const f = fspOf(devs); return { v: await mod.inImageLayer(file, { home: '/home/u', fsp: f }), asked: f.asked }; };
+  const without = (k) => { const { [k]: _gone, ...rest } = POD; return rest; };
+  const inPod = await lookOf(ST, POD), plain = await lookOf(ST, without(STAMP)), noHome = await lookOf(ST, without('/home/u')), bare = await lookOf(ST, POD, 'codex');
+  ok(inPod.v === true && plain.v === false && JSON.stringify(plain.asked) === JSON.stringify([STAMP]) && noHome.v === false && bare.v === false && bare.asked.length === 0 && !inPod.asked.includes(COPY),
+    'inImageLayer: the stamp is looked at first and, where there is none, nothing else is; the copy is judged by its FOLDER; a read that fails and a name that is no path claim nothing', { inPod, plain, noHome, bare });
+  const byFile = await lookOf(M.load(STAMP_REL, anchored(STAMP_SRC, "['/', path.dirname(file), home]", "['/', file, home]", 'the file itself'), 'image-stamp-by-file'), POD);
+  ok(byFile.v === false, 'RED: a copy that asks the FILE misses a pod\'s own codex (on an overlay a file answers its lower layer\'s device)', byFile);
+
+  // THE STATUS ROUTE lays the field on the probe's one fact — no row by a harness's name, nothing for a copy under the home
+  const statusOf = async (mod, { inImageLayer, codex = { userLocal: false, binPath: COPY } } = {}) => {
+    let h = null; const asked = [];
+    mod.create({ app: { get: (_p, fn) => { h = fn; } }, machineProbes: { cliFacts: async () => ({ platform: 'linux', claude: { installed: true, install: { binPath: '/home/u/.local/share/claude/v', userLocal: true } }, codex: { installed: true, install: { ...codex } } }), nestedProcPeek: () => null }, accounts: { list: () => ({ accounts: [] }) }, claudeCmd: 'claude', codexCmd: 'codex',
+      ...(inImageLayer ? { inImageLayer: async (p) => { asked.push(p); return inImageLayer(p); } } : {}) });
+    let body = null; await h({ query: {} }, { json: (b) => { body = b; } });
+    return { body, asked };
+  };
+  const yes = await statusOf(RT, { inImageLayer: async () => true }), no = await statusOf(RT, { inImageLayer: async () => false }), broke = await statusOf(RT, { inImageLayer: async () => { throw new Error('a read'); } }), homeCopyRow0 = await statusOf(RT, { inImageLayer: async () => true, codex: { userLocal: true, binPath: '/home/u/.local/lib/x' } });
+  ok(yes.body.codex.install.inImage === true && yes.body.codex.install.binPath === COPY && JSON.stringify(yes.asked) === JSON.stringify([COPY]) && !('inImage' in yes.body.claude.install) && !('inImage' in no.body.codex.install) && !('inImage' in broke.body.codex.install) && broke.body.codex.installed === true && homeCopyRow0.asked.length === 0 && !('inImage' in homeCopyRow0.body.codex.install),
+    'GET /api/backend-status: a copy outside the home that goes with the image carries install.inImage: true beside the probe\'s own fact; a copy under the home is not even asked; «no» and a failed look leave the field out and the answer whole', { yes: yes.body.codex, asked: yes.asked });
+  const askAll = M.load(ROUTE_REL, anchored(ROUTE_SRC, 'r.install && r.install.userLocal === false', 'r.install', 'every copy asked'), 'route-every-copy');
+  ok((await statusOf(askAll, { inImageLayer: async () => true, codex: { userLocal: true, binPath: '/home/u/.local/lib/x' } })).body.codex.install.inImage === true, 'RED: a route that asks of every copy calls a copy under the home the image\'s');
+  // the hub's own reader is the real one: the route's default names it, and the hub hands in no other
+  const SERVER_SRC = read('server.js'), ownReader = (route, server) => route.includes("inImageLayer = require('../image-stamp.js').inImageLayer } = {}") && typeof ST.inImageLayer === 'function' && server.includes("require('./src/server/backend-status-route.js').create({") && !server.includes('inImageLayer');
+  ok(ownReader(ROUTE_SRC, SERVER_SRC) && (fs.existsSync(STAMP) || !('inImage' in (await statusOf(RT)).body.codex.install)), 'the route\'s own reader is src/image-stamp.js\'s, and the hub hands in no other; on a machine that is no VibeSpace image the field is absent');
+  ok(!ownReader(anchored(ROUTE_SRC, "inImageLayer = require('../image-stamp.js').inImageLayer }", 'inImageLayer }', 'no reader of its own'), SERVER_SRC), 'RED: a route with no reader of its own says nothing in a pod either, in silence (its failed look is caught)');
+  const relRoute = M.load(ROUTE_REL, anchored(ROUTE_SRC, 'if ((await inImageLayer(r.install.binPath)) === true) r.install.inImage = true;', '', 'the release\'s route'), 'route-without-the-field');
+  ok(!('inImage' in (await statusOf(relRoute, { inImageLayer: async () => true })).body.codex.install), 'RED: the release\'s route says only «outside the home» — the same for a pod and for a person\'s own computer');
+
+  // THE LINE (compiled from the page): only where the hub says the copy goes with its image; the exact command; both halves said
+  const fnOf = (src, name) => { const a = src.indexOf(`\nfunction ${name}(`), b = src.indexOf('\n}\n', a + 1); return a >= 0 && b > a ? src.slice(a + 1, b + 2) : ''; };
+  const tt = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
+  const ofSrc = fnOf(MA, 'homeCopyOf'), rowSrc = fnOf(MA, 'homeCopyRow'), compileOf = (src) => new Function('t', `${src}\nreturn homeCopyOf;`)(tt);
+  const CMD = 'npm install -g --prefix "$HOME/.local" @openai/codex@latest', declared = [...MA.matchAll(/homeCopyCmd: '([^']+)'/g)].map((m) => m[1]);
+  const B = { key: 'codex', label: 'Codex', homeCopyCmd: declared[0] }, POD_INFO = { installed: true, install: { binPath: COPY, userLocal: false, inImage: true } }, PLAIN_INFO = { installed: true, install: { binPath: '/opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js', userLocal: false } };
+  const lineOf = compileOf(ofSrc), onPod = lineOf(B, POD_INFO), silent = [lineOf(B, PLAIN_INFO), lineOf(B, POD_INFO, { remote: true }), lineOf(B, { ...POD_INFO, installed: false }), lineOf({ key: 'x', label: 'X' }, POD_INFO), lineOf(B, { installed: true }), lineOf(B, null)];
+  ok(declared.length === 1 && declared[0] === CMD && !!onPod && onPod.cmd === CMD && /^This copy of Codex is part of the container image: .*brings the image’s version back\. .*changes only when you press Update\.$/.test(onPod.words) && silent.every((x) => x === null),
+    'the line: this machine\'s row that declares a home copy\'s command, on an image only — both halves in it (a rebuild brings the old version back; a home copy grows old by itself); silent on a person\'s own computer, on a paired machine\'s row, for a CLI not installed, for a row that declares none', { onPod, silent });
+  const asClaude = compileOf(anchored(ofSrc, 'info.install.inImage !== true', 'info.install.userLocal', 'the release\'s condition'));
+  ok(asClaude(B, PLAIN_INFO) !== null, 'RED: the release\'s condition for Claude Code (outside the home) puts the container\'s line before a person whose codex is npm\'s or Homebrew\'s own, on their own computer');
+  const el = (tag) => ({ tag, kids: [], className: '', innerHTML: '', textContent: '', title: '', onclick: null, appendChild(k) { this.kids.push(k); } });
+  const rowOf = new Function('t', 'document', 'escHtml', `${rowSrc}\nreturn homeCopyRow;`)(tt, { createElement: el }, (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'));
+  let pressed = 0; const drawn = rowOf({ path: '/x/"<b>', ...onPod, press: () => { pressed++; } }), btn = drawn.kids[0]; btn.onclick();
+  ok(drawn.className === 'ob-cli-ephemeral btn-bar' && drawn.innerHTML.includes('title="/x/&quot;&lt;b>"') && drawn.kids.length === 1 && btn.textContent === 'Install persistent copy' && btn.title.startsWith(`${CMD} — installs under your home directory`) && /press Re-check/.test(btn.title) && !/restart|rebuild|~\//.test(btn.title) && pressed === 1,
+    'the row: the words, the path on hover (escaped), ONE button that says the very command it types; no «after the next restart» (a Re-check takes the new copy at once), no promise about a rebuild (a home may be no volume of its own)', { html: drawn.innerHTML, title: btn.title });
+  const rawOf = new Function('t', 'document', 'escHtml', `${anchored(rowSrc, "escHtml(path || '')", "path || ''", 'the path as it is')}\nreturn homeCopyRow;`)(tt, { createElement: el }, (s) => String(s));
+  ok(rawOf({ path: '/x/"<b>', ...onPod, press: () => {} }).innerHTML.includes('title="/x/"<b>"'), 'RED: the path laid in as it is breaks out of its title (the law above bites)');
+  const wired = (src) => src.split('left.appendChild(homeCopyRow({').length === 3 && src.includes('const homeCopy = homeCopyOf(b, info, { remote: !!selectedHost });') && src.includes('...homeCopy, press: () => { this._cliRecheckDue = true; run(homeCopy.cmd); } }));') && src.includes('cmd: b.installCmd, press: () => { this._cliRecheckDue = true; run(b.installCmd); } }));');
+  ok(wired(MA), 'the wiring: both rows draw through the one row; a press marks this machine for a person\'s Re-check at the next draw and types the command it showed');
+  ok(!wired(anchored(MA, 'homeCopyOf(b, info, { remote: !!selectedHost })', 'homeCopyOf(b, info)', 'a paired machine not told')) && !wired(anchored(MA, 'run(homeCopy.cmd)', 'run(b.installCmd)', 'another command typed')), 'RED: a page that does not say the row is a paired machine\'s, or types another command than it showed, is seen (the law above bites)');
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'), keysOf = (src) => [...src.matchAll(/(?<![\w.])t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
+  const keys = keysOf(ofSrc + rowSrc), missing = (z, j) => keys.filter((k) => !z.includes(`${JSON.stringify(k)}:`) || !j.includes(`${JSON.stringify(k)}:`));
+  ok(keys.length === 3 && missing(zh, ja).length === 0 && missing(zh, ja.split(JSON.stringify(keys[0])).join('""')).length === 1, 'each of its sentences has its zh and ja entry (three); RED: one entry taken out of ja is named', missing(zh, ja));
+
+  // THE REBUILD PLAYED OUT: the pod's own copy (folder B: the image's, its npm the one the shell resolves), the page's very command
+  // run by a shell, the update door over the copy it made, then the image's folder back as the image has it
+  const IMAGE = prefixB, LOCAL = path.join(HOME, '.local'), binOf = (pre) => path.join(pre, 'bin', 'codex');
+  const podHome = () => { fresh({ npmA: null }); fs.rmSync(LOCAL, { recursive: true, force: true }); fs.symlinkSync(path.join(pkgDirOf(IMAGE), 'bin', 'codex.js'), binOf(IMAGE)); };
+  const rebuild = () => fs.writeFileSync(path.join(pkgDirOf(IMAGE), 'package.json'), JSON.stringify({ name: PKG, version: '0.50.0', bin: { codex: 'bin/codex.js' } }) + '\n');
+  const readsNow = async (shell) => P.versionIn(await versionOf('codex', shell));
+  podHome();
+  const typed = spawnSync('/bin/sh', ['-c', CMD], { env: { HOME, PATH: `${path.join(IMAGE, 'bin')}:/usr/bin:/bin` }, encoding: 'utf8', timeout: 20000 });
+  fs.mkdirSync(path.join(pkgDirOf(LOCAL), 'bin'), { recursive: true }); fs.writeFileSync(path.join(pkgDirOf(LOCAL), 'bin', 'codex.js'), '#!/usr/bin/env node\n', { mode: 0o755 }); fs.mkdirSync(path.join(LOCAL, 'bin'), { recursive: true }); fs.symlinkSync(path.join(pkgDirOf(LOCAL), 'bin', 'codex.js'), binOf(LOCAL));   // the program and npm's own link (the stand-in npm writes the package file only)
+  const landed = { home: versionAtDir(LOCAL), image: versionAtDir(IMAGE) };
+  fs.writeFileSync(path.join(pkgDirOf(LOCAL), 'package.json'), JSON.stringify({ name: PKG, version: '0.60.0', bin: { codex: 'bin/codex.js' } }) + '\n');   // the home copy, grown old
+  const { door: homeDoor, st: homeRuns } = doorOf(binOf(LOCAL), { shellNpm: async () => path.join(IMAGE, 'bin', 'npm') });
+  const up = await homeDoor.update('codex'), imageAfter = versionAtDir(IMAGE); rebuild();
+  const kept = await readsNow(binOf(LOCAL));
+  ok(typed.status === 0 && landed.home === '0.99.0' && landed.image === '0.50.0' && up.outcome === 'updated' && up.prefix === LOCAL && homeRuns.runs.length === 1 && imageAfter === '0.50.0' && kept === '0.99.0',
+    'the page\'s own command, run by a shell, puts the package under the home and leaves the image\'s folder alone; the update door then updates THAT copy with the shell\'s npm; after a rebuild the shell\'s copy still reads the new version', { typed: typed.stderr, landed, up: up.outcome, kept });
+  podHome();
+  const { door: podDoor } = doorOf(binOf(IMAGE)), upImage = await podDoor.update('codex'), afterUpdate = await readsNow(binOf(IMAGE)); rebuild();
+  ok(upImage.outcome === 'updated' && upImage.prefix === IMAGE && afterUpdate === '0.99.0' && (await readsNow(binOf(IMAGE))) === '0.50.0', 'RED: with no home copy the same Update lands in the image\'s folder, reads the new version, and after a rebuild the old one is back', { upImage: upImage.outcome, afterUpdate });
 }
 
 fs.rmSync(HOME, { recursive: true, force: true });
