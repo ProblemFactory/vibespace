@@ -2158,9 +2158,10 @@ function create(engineCtx) {
     });
     if (!tr.ok) return { ok: false, code: 'bad-state', error: tr.why };
     const p1 = store.outbox.snapshot().proposals[id];
-    await auditOutbox(p1, 'reconcile-outcome', { answer: v.answer, vendorMessageId: v.vendorMessageId || null, n });
+    const told = auditOutbox(p1, 'reconcile-outcome', { answer: v.answer, vendorMessageId: v.vendorMessageId || null, n });
     if (v.to === 'sent' && v.detail && v.detail.observed) { try { await noteIdentityObserved(rec, p1.result.sentAs, v.detail.observed, v.vendorMessageId); } catch {} }
-    await retractUnknownItem(p1);
+    await retractUnknownItem(p1);   // in the settle's own turn: the person's «unknown outcome» item never waits for the log line (r2268)
+    await told;
     await receipt(id);
     await pointerSync(p1.key);
     notifyOutbox([id]); notify(p1.convId ? [p1.convId] : []);
@@ -2212,8 +2213,9 @@ function create(engineCtx) {
     });
     if (!tr.ok) return { ok: false, code: 'bad-state', error: tr.why };
     const p1 = store.outbox.snapshot().proposals[id];
-    await auditOutbox(p1, 'reconcile-outcome', { answer: landed ? 'landed' : 'not-landed', n, reaction: true });
-    await retractUnknownItem(p1);
+    const told = auditOutbox(p1, 'reconcile-outcome', { answer: landed ? 'landed' : 'not-landed', n, reaction: true });
+    await retractUnknownItem(p1);   // in the settle's own turn: the person's «unknown outcome» item never waits for the log line (r2268)
+    await told;
     await receipt(id);
     await pointerSync(p1.key);
     notifyOutbox([id]); notify(p1.convId ? [p1.convId] : []);
@@ -2255,8 +2257,9 @@ function create(engineCtx) {
     });
     if (!tr.ok) return { ok: false, code: 'bad-state', error: tr.why };
     const p1 = store.outbox.snapshot().proposals[id];
-    await auditOutbox(p1, 'reconcile-outcome', { answer: landed ? 'landed' : 'not-landed', n, recall: true });
-    await retractUnknownItem(p1);
+    const told = auditOutbox(p1, 'reconcile-outcome', { answer: landed ? 'landed' : 'not-landed', n, recall: true });
+    await retractUnknownItem(p1);   // in the settle's own turn: the person's «unknown outcome» item never waits for the log line (r2268)
+    await told;
     await receipt(id);
     await pointerSync(p1.key);
     notifyOutbox([id]); notify(p1.convId ? [p1.convId] : []);

@@ -75,12 +75,15 @@ const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
   const eng = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => { }, log: quiet });
   const st = eng.store;
   await eng.pass('fake-poll', { force: true });   // the accounts and their rows exist (unmeasured)
+  const newest = st.readTail('fake-poll', 'fake-poll-ops', { limit: 1 })[0];
   const logs0 = bytesUnder(path.join(dir, 'msgs'));
   const S = STALL.install({ under: dir, ms: STALL_MS, exempt: rowOf(dir) });
   const meter = lateMeter();
   let r = {};
   try {
-    await eng.pass('fake-poll', { force: true });   // THE PASS: its appends, its stamps (journal), its pass stamp (adapters, paced)
+    await eng.pass('fake-poll', { force: true });   // THE PASS: its stamps (journal), its pass stamp (adapters, paced)
+    // the second pass brings nothing new (every message of the fake is a duplicate by then): one record of our own goes through the append's door
+    await st.appendRecords('fake-poll', 'fake-poll-ops', [{ ...newest, id: `${newest.id}-loop`, vendorId: `${newest.vendorId}-loop`, at: Date.now() }]);
     r.logs = bytesUnder(path.join(dir, 'msgs')) - logs0;
     await st.groups.update((g) => { g.groups['g-loop'] = { id: 'g-loop', name: 'loop', members: [], at: 1 }; });
     r.groupsOnResolve = readJson(st.groupsFile);
@@ -110,7 +113,7 @@ const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
   // once in the 72 h tally), never the store's: the stall's own count above is the verdict on the store; such a run says so by name
   if (r.late >= STALL_MS && stalled.length === 0) console.log(`  ⊘ SKIP (a) the timer's lateness — the machine held the loop ${r.late} ms with NO stalled call under the store's dir (the stall's own count above is the store's verdict) — not judged`);
   else ok(r.late < STALL_MS, `(a) the timer was never held a stall's length: worst lateness ${r.late} ms < ${STALL_MS} ms (one stall)`, { late: r.late });
-  ok(r.logs > 0 && r.audited === true && byRow['THE JOURNAL (the named exception)'] > 0, `(a) the drive was real: the pass appended to the message logs (${r.logs} bytes) and the audit line stands in its file (${r.audited}), neither by a call on this thread (B-574d); its stamps reached the journal, a LISTED row, counted by name`, { byRow, logs: r.logs, audited: r.audited });
+  ok(r.logs > 0 && r.audited === true && byRow['THE JOURNAL (the named exception)'] > 0, `(a) the drive was real: a record went to its message log (${r.logs} bytes) and the audit line stands in its file (${r.audited}), neither by a call on this thread (B-574d); its stamps reached the journal, a LISTED row, counted by name`, { byRow, logs: r.logs, audited: r.audited });
   ok(!!(r.paceOnFlush && r.paceOnFlush.pairs && r.paceOnFlush.pairs.a === 1 && r.dispatchOnFlush && r.dispatchOnFlush.entries && r.dispatchOnFlush.entries.d),
     '(a) U3 (B-0248): the wake-pace and dispatch ledgers are MOVED doors — no main-thread call of theirs under the stall, and each file holds its bytes once its flush() returns (through the writer)', { pace: r.paceOnFlush, dispatch: r.dispatchOnFlush });
   const gOk = r.groupsOnResolve && r.groupsOnResolve.groups && r.groupsOnResolve.groups['g-loop'], oOk = r.outboxOnResolve && r.outboxOnResolve.proposals && r.outboxOnResolve.proposals['p-loop-1'] && r.outboxOnResolve.proposals['p-loop-1'].attemptAt === 77;

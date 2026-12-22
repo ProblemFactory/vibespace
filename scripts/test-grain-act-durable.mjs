@@ -11,7 +11,7 @@
 //      the write by name and dropped at the read; the store keeps a row that holds only a block and lands a change of it alone;
 //      a watcher → its entry → the watcher (the settings round-trip)
 //      THE RELEASE's model is the release's OWN file (a3f329c05's src/grant-model.js bytes, their sha256 pinned — r2541 (b))
-//   ② THE ANSWER BEFORE THE INDEX'S DISK — a REAL process whose store writer never writes: the person's two acts (a NEW rule with a
+//   ② THE ANSWER BEFORE THE INDEX'S DISK — a REAL process whose store writer never writes the index: the person's two acts (a NEW rule with a
 //      filtered digest watcher; Notify… saved without the agent's own row) are answered; grants.json holds both; the index files
 //      hold neither. RED: the old spelling (the index's durable write awaited) — no answer
 //   ③ THE KILL BETWEEN THE TWO WRITES — that process SIGKILLed right after its answers; a SECOND real process boots over the same
@@ -70,9 +70,12 @@ if (process.argv[2] === '--child') {
   let held = false;
   // `index` mode (r937 legs): only the index FILE's paced writes are held — an act's journal line lands (a durable act is on disk)
   const onlyIndex = holdMode === 'index';
+  // B-574d: the audit log goes through the writer too, in the append lane — its line is written before the act is said, as the release's was
+  // on the loop: held here is the INDEX's disk, never the log's
+  const writes = (file) => /audit\.ndjson$/.test(String(file)) || (onlyIndex && !/index\.json$/.test(String(file)));
   const stand = new Proxy(real, { get(t, k) {
-    if (held && k === 'dirty') return onlyIndex ? (file, o) => (/index\.json$/.test(String(file)) ? undefined : t.dirty(file, o)) : () => {};
-    if (held && k === 'durable' && !onlyIndex) return () => new Promise(() => {});
+    if (held && k === 'dirty') return (file, o) => (writes(file) ? t.dirty(file, o) : undefined);
+    if (held && k === 'durable' && !onlyIndex) return (file, o) => (writes(file) ? t.durable(file, o) : new Promise(() => {}));
     const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
   } });
   SWM.storeWriter = () => stand;
@@ -443,7 +446,7 @@ const [W1, RED_W, RED_B, RED_R, RED_S, RED_A, M1, M1R, M2, M2R, BE, BER, BIG, GO
 ], 4);
 console.log(`    (the fourteen worlds, at most four at once, in ${Date.now() - t0} ms)`);
 
-console.log('② THE ANSWER BEFORE THE INDEX\'S DISK — a real process whose store writer never writes');
+console.log('② THE ANSWER BEFORE THE INDEX\'S DISK — a real process whose store writer never writes the index');
 const w1 = W1.w;
 console.log('    the writer: ' + J({ facts: w1.facts, signal: w1.signal }) + (w1.facts ? '' : ' — stderr: ' + w1.err));
 {

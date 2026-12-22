@@ -39,6 +39,7 @@ const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'store-sync-holds-'));
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });   // its read: a leg that throws leaves no folder
 const SRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
 const ENGSRC = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
+const up = setInterval(() => { }, 1000);   // a hub is up whatever a store waits for: a memo's drop waits for the writer's removal, whose thread and whose wait hold no process up
 let n = 0;
 const tmp = (tag) => { const d = path.join(ROOT, `${tag}-${n++}`); fs.mkdirSync(d, { recursive: true }); return d; };
 // THE COUNT: every synchronous fs call made on this thread while `fn` runs (its promise included)
@@ -462,4 +463,5 @@ console.log('⑥ a start does not write what it only read');
   ok(u.held && u.writes === 0 && (u.same || u.gone), '⑥ a start whose index read FAILED keeps its hold as today and writes nothing — «unread» is never «missing»', facts(u));
 }
 fs.rmSync(ROOT, { recursive: true, force: true });
+clearInterval(up);
 report();

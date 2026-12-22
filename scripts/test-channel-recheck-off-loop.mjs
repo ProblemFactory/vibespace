@@ -53,13 +53,14 @@ const H_ASK_NEW = "      const ckey = `${rec.id}/${convId}`, en0 = ens.get(convI
 const H_IDX_NEW = "        if (!standsAs(ckey, en0)) continue;   // r10252: after the index's wait\n";
 const H_NOTE_NEW = "        if (!standsAs(ckey, en0)) continue;   // r10252: after the note's wait\n";
 const H_WARM_NEW = "      if (r0.text !== undefined) await threadIxWarm(rec, convId, () => standsAs(ckey, en0));   // r10296: the redraw's thread entry built off the loop first\n      if (!standsAs(ckey, en0)) continue;   // r10296: after the warm's wait\n";
+const H_LINE_NEW = "      if (!standsAs(ckey, en0)) continue;   // B-574d: after the line's write (off the loop) — gone or linked again meanwhile: nothing further\n";   // the release wrote that line on the loop: no wait, so no check
 // BASE: today's threadIxOf (its build inline, before r10296's one helper) — the four other callers' road as the release has it
 const TH_NEW_HEAD = "  /** ROAD 2 (r10025; lane hub-loop-stalls, 主开发 r10296): ONE BUILD of a conversation's thread entry from its stored records (the\n   *  newest THREAD_IX_RECORDS) — threadIxOf hands it its synchronous read (as before: its callers unchanged), the recheck's warm\n   *  (threadIxWarm) the store's async one; the same entry either way */\n  function thIxEntryOf(adapterId, convId, records) {\n    const c = { recs: new Map(), ix: null };\n    const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;\n    const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record\n    for (const r0 of records) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }\n    return c;\n  }\n  function threadIxOf(adapterId, convId, extra = null) {\n    const k = `${adapterId}/${convId}`;\n    let c = thIx.get(k);\n    if (!c) {\n";
 const TH_OLD_HEAD = "  function threadIxOf(adapterId, convId, extra = null) {\n    const k = `${adapterId}/${convId}`;\n    let c = thIx.get(k);\n    if (!c) {\n      c = { recs: new Map(), ix: null };\n";
 const TH_NEW_BUILD = "      c = thIxEntryOf(adapterId, convId, store.index.live()[k] ? store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS }) : []);\n";
 const TH_OLD_BUILD = "      const vrec = adapterRecords().adapters.find((x) => x.id === adapterId) || null;\n      const vField = vrec ? nameFieldOf(vrec.kind) : null;   // the name field ONCE for the build (主开发 r7855), never once a record\n      if (store.index.live()[k]) for (const r0 of store.readTail(adapterId, convId, { limit: THREAD_IX_RECORDS })) { const r = vrec ? viewOf(vrec, r0, vField) : r0; if (r && r.vendorId) { c.recs.set(String(r.vendorId), r); noteMsgConv(adapterId, convId, String(r.vendorId)); } }\n";
 const block = (() => { const i = ENG_SRC.indexOf(H_BLOCK_NEW), j = ENG_SRC.indexOf('    for (const k of kept.set) {\n', i); return i >= 0 && j > i ? ENG_SRC.slice(i, j) : null; })();
-const todaySrc = anchored(anchored(anchored(anchored(anchored(anchored(anchored(anchored(ENG_SRC,
+const todaySrc = anchored(anchored(anchored(anchored(anchored(anchored(anchored(anchored(anchored(ENG_SRC,
   block || '\u0000no block', "    const kept = keptFor('revisions', rec, '', fresh, t);\n", "today's pass: no fresh-entry law"),
   H_TAIL_NEW, H_TAIL_OLD, "today's pass: the synchronous tail"),
   H_AGED_NEW, H_AGED_OLD, "today's pass: the kept set walked itself"),
@@ -67,7 +68,8 @@ const todaySrc = anchored(anchored(anchored(anchored(anchored(anchored(anchored(
   H_WARM_NEW, '', "today's pass: no warm before the redraw"),
   H_ASK_NEW, '', "today's pass: no check after the vendor's wait"),
   H_IDX_NEW, '', "today's pass: no check after the index's wait"),
-  H_NOTE_NEW, '', "today's pass: no check after the note's wait");
+  H_NOTE_NEW, '', "today's pass: no check after the note's wait"),
+  H_LINE_NEW, '', "today's pass: no check after the line's write");
 const TODAY = MC.load(ENG_REL, todaySrc, 'today-recheck');
 const BASE = MC.load(ENG_REL, anchored(anchored(todaySrc, TH_NEW_HEAD, TH_OLD_HEAD, "today's threadIxOf: its head"), TH_NEW_BUILD, TH_OLD_BUILD, "today's threadIxOf: its build inline"), 'base-thread-ix');
 // r10361 (1): the warm WITHOUT its watch (it stores what it read whatever was written meanwhile) — 1ed1c624f's form

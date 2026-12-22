@@ -822,9 +822,15 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
     try {
       const p = t.st.prependRecordsAsync(A, C, [older]);
       await h.heldNow;
-      const W0 = fs.writeSync; let n = 0;
-      fs.writeSync = function (fd, buf, o, len, ...x) { if (n++ === 0 && Buffer.isBuffer(buf)) { const nl = buf.indexOf(10, o); return W0.call(fs, fd, buf, o, nl >= o ? nl - o + 1 : len); } throw Object.assign(new Error('a planted write failure'), { code: 'EIO' }); };
-      try { await t.st.appendRecords(A, C, [landed, lost]); } catch (e) { threw = (e && e.code) || String(e); } finally { fs.writeSync = W0; }
+      // B-574d: an append writes through its own handle, off the loop — the first line lands, the next write of it fails
+      const O1 = fs.promises.open; let n = 0;
+      fs.promises.open = async function (pth, flags, ...x) {
+        const fh = await O1.call(this, pth, flags, ...x); if (!/^a/.test(String(flags))) return fh;
+        const w0 = fh.write.bind(fh);
+        fh.write = async (buf, o, len, ...y) => { if (n++ > 0) throw Object.assign(new Error('a planted write failure'), { code: 'EIO' }); const nl = buf.indexOf(10, o); return w0(buf, o, nl >= o ? nl - o + 1 : len, ...y); };
+        return fh;
+      };
+      try { await t.st.appendRecords(A, C, [landed, lost]); } catch (e) { threw = (e && e.code) || String(e); } finally { fs.promises.open = O1; }
       h.release(); await p;
     } finally { h.off(); }
     const again = await t.st.appendRecords(A, C, [landed]);

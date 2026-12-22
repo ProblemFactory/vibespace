@@ -70,7 +70,7 @@ function slowRead(file) {
   let sync = 0, pool = 0;
   fs.readFileSync = function (q, ...x) { if (path.resolve(String(q)) === file) { sync++; Atomics.wait(I, 0, 0, HOLD); } return R0.call(this, q, ...x); };
   fs.promises.readFile = async function (q, ...x) { if (path.resolve(String(q)) === file) { pool++; await new Promise((z) => setTimeout(z, HOLD)); } return P0.call(this, q, ...x); };
-  fs.promises.open = async function (q, ...x) { if (path.resolve(String(q)) === file) { pool++; await new Promise((z) => setTimeout(z, HOLD)); } return O0.call(this, q, ...x); };
+  fs.promises.open = async function (q, ...x) { if (path.resolve(String(q)) === file && !/^a/.test(String(x[0]))) {   /* an append's own handle (B-574d) is no read of the log */ pool++; await new Promise((z) => setTimeout(z, HOLD)); } return O0.call(this, q, ...x); };
   return { counts: () => ({ sync, pool }), restore: () => { fs.readFileSync = R0; fs.promises.readFile = P0; fs.promises.open = O0; } };
 }
 
