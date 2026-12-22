@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { whichKept, whichNow, whichKnown } = require('./which-kept.js'); // lane hub-sync-holds: where frpc lives, KEPT — never a synchronous child on the loop's turn
-const { landPrograms, installer, refused, putWhole, INSTALL_MS } = require('./program-land.js');   // B-574d: a downloaded program's ONE road to bin/, off the loop, proven before it is unpacked; a port's file whole
+const { landPrograms, installer, refused, refusalOf, putWhole, INSTALL_MS } = require('./program-land.js');   // B-574d: a downloaded program's ONE road to bin/, off the loop, proven before it is unpacked; a port's file whole
 const PIN = require('./frp-pin.js');   // 主开发 r15540: the version this hub installs and its archives' sums (PURE)
 const { pidCmdline, pidAlive, pidArgv } = require('./proc.js');
 const { replaceShredding } = require('../secret-file.js');   // lane vault-e2e-password-fix-r2: an older frpc.toml held the token
@@ -752,7 +752,7 @@ module.exports = {
      *  program-land.js. An operator's own version comes with its own sum beside it, or not at all. */
     const installing = async () => {
       const pin = PIN.wanted({ platform: process.platform, arch: process.arch, version: process.env.VIBESPACE_FRP_VERSION, sum: process.env.VIBESPACE_FRP_SHA256 });
-      if (pin.refuse) throw refused(pin.refuse, 'frp', pin.refuse === 'program_no_sum' ? { version: pin.version } : { why: `${process.platform} ${process.arch}` });
+      if (pin.refuse) throw refused(pin.refuse, 'frp', { version: pin.version, why: pin.why });
       const res = await fetch(`https://github.com/fatedier/frp/releases/download/v${pin.version}/${pin.file}`, { signal: AbortSignal.timeout(INSTALL_MS) });
       if (!res.ok) throw new Error('download failed: HTTP ' + res.status);
       const unpack = (tgz, into) => new Promise((resolve, reject) => execFile('tar', ['-xzf', tgz, '-C', into], { timeout: 120000 }, (err) => (err ? reject(new Error('could not unpack ' + pin.folder)) : resolve()))); // async, bounded (rank 13's census)
@@ -849,7 +849,7 @@ module.exports = {
           try {
             if (!(await frpBinNow())) { console.log('[plugins] boot: installing frpc (relay default-on)'); await verbs.install(); }
             if (!frpDaemonPid()) { console.log('[plugins] boot replay: starting frp'); verbs.start(); }
-          } catch (e) { console.warn('[plugins] boot replay frp failed:', e.message); }
+          } catch (e) { if (!refusalOf(e)) console.warn('[plugins] boot replay frp failed:', e.message); }   // a refused download has said its one line (program-land.js `installer`)
         })();
       },
 

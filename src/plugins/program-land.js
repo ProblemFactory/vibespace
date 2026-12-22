@@ -49,28 +49,32 @@ async function sweepStages(dir, now = Date.now()) {
 // behind it, for the journal alone. EVERY ROAD THAT CANNOT CHECK REFUSES: there is no unchecked install.
 const REFUSED = Object.freeze({
   program_unproven: (n) => `The download of ${n} is not the file its maker published, so it was not installed. Nothing on this machine changed.`,
-  program_uncheckable: (n) => `${n} could not be checked, so it was not installed. Nothing on this machine changed.`,
+  program_uncheckable: (n, v) => (v ? `The maker's list names ${n} ${v}, an older release than this version of VibeSpace accepts, so it was not installed. Nothing on this machine changed.` : `${n} could not be checked, so it was not installed. Nothing on this machine changed.`),
   program_new_scheme: (n) => `${n} is signed by its maker in a new way this version of VibeSpace does not know, so it could not be checked and was not installed.`,
   program_no_build: (n) => `${n} has no build for this kind of machine.`,
   program_no_sum: (n, v) => `${n} ${v} is this server's own choice (VIBESPACE_FRP_VERSION), and no sum of its archive is known, so it was not installed. Set the archive's SHA-256 in VIBESPACE_FRP_SHA256, or take VIBESPACE_FRP_VERSION away.`,
+  program_bad_sum: (n, v) => `This server asks for ${n} ${v}, and VIBESPACE_FRP_SHA256 is not a SHA-256 (sixty-four letters and digits, 0-9 and a-f), so it was not installed. Set the archive's own there, or take VIBESPACE_FRP_VERSION away.`,
+  program_bad_version: (n, v) => `VIBESPACE_FRP_VERSION is "${v}" on this server, which is not the name of a version, so ${n} was not installed. Set one like 0.70.0 there, or take VIBESPACE_FRP_VERSION away.`,
 });
 const refused = (code, name, { why = '', version = '' } = {}) => Object.assign(new Error(REFUSED[code](name, version)), { code, program: name, ...(version ? { version } : {}), ...(why ? { why } : {}) });
 /** What a door answers beside the words — {code, program, version?} — or null: this error is no refusal of ours. */
 const refusalOf = (e) => (e && Object.prototype.hasOwnProperty.call(REFUSED, String(e.code)) ? { code: e.code, program: e.program, ...(e.version ? { version: e.version } : {}) } : null);
 
 /** A plugin's install, as its verb asks it: ONE at a time in its folder; its last refusal kept for the plugin's row, gone at the next try.
- *  `dir()` = the plugin's folder, `run()` = the install, `changed()` = the page is told. The journal names the code and the fact behind it. */
+ *  `dir()` = the plugin's folder, `run()` = the install, `changed()` = the page is told: of a refusal taken off by a new try, and of every try
+ *  that failed, whatever its reason (主开发 r15678 (5)). The journal names a refusal by its code and the fact behind it, once. */
 function installer({ id, dir, run, changed }) {
   let last = null;
+  const tell = () => { try { changed(); } catch { } };   // whoever draws the row: the install's own answer stands
   const once = async () => {
-    last = null;
+    if (last) { last = null; tell(); }
     try { return await run(); } catch (e) {
       const no = refusalOf(e);
       if (no) {
         last = { ...no, at: Date.now() };
         console.warn(`[plugins] ${id}: not installed — ${e.code}${e.why ? ` (${e.why})` : ''}`);
-        try { changed(); } catch { }   // the refusal is thrown below, whoever draws the row
       }
+      tell();
       throw e;
     }
   };

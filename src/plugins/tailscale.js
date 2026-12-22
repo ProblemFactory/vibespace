@@ -217,6 +217,7 @@ module.exports = {
     const installing = async () => {
       const kind = SIGN.kindOf(process.platform, process.arch);
       if (!kind) throw refused('program_no_build', 'Tailscale', { why: `${process.platform} ${process.arch}` });
+      const no = SIGN.lacks(); if (no) throw refused('program_uncheckable', 'Tailscale', { why: `this runtime has no ${no}` });   // before the first ask: what cannot be checked is never fetched
       const signal = AbortSignal.timeout(INSTALL_MS);
       // resolve the latest stable tarball name from the official index
       const got = await small('https://pkgs.tailscale.com/stable/?mode=json', SIGN.BUNDLE_MAX, signal); let idx = null; try { idx = JSON.parse(got.bytes); } catch { }   // no answer, or a page in its place: said below
@@ -224,11 +225,12 @@ module.exports = {
       if (!idx.Tarballs[kind]) throw refused('program_no_build', 'Tailscale', { why: `the maker's index names none for ${kind}` });
       const a = SIGN.archiveOf(idx, kind);
       if (!a) throw refused('program_uncheckable', 'Tailscale', { why: 'the maker\'s index names a file of a form this version does not know' });
+      if (a.older) throw refused('program_uncheckable', 'Tailscale', { version: a.version, why: `the maker's index names ${a.version}, older than ${SIGN.FLOOR}` });
       const bundle = await small('https://pkgs.tailscale.com/distsign.pub', SIGN.BUNDLE_MAX, signal); if (!bundle.bytes) throw await unchecked('distsign.pub', bundle, signal);
       const bundleSig = await small('https://pkgs.tailscale.com/distsign.pub.sig', SIGN.SIG_BYTES, signal, true); if (!bundleSig.bytes) throw await unchecked('distsign.pub.sig', bundleSig, signal);
       const sig = await small(`https://pkgs.tailscale.com/stable/${a.file}.sig`, SIGN.SIG_BYTES, signal, true); if (!sig.bytes) throw await unchecked(`${a.file}.sig`, sig, signal);
       const { keys, why } = SIGN.signingKeys(bundle.bytes, bundleSig.bytes);
-      if (!keys) throw refused('program_uncheckable', 'Tailscale', { why: why === 'roots' ? 'distsign.pub is signed by no root key this version carries' : 'distsign.pub could not be read' });
+      if (!keys) throw refused('program_uncheckable', 'Tailscale', { why: why === 'roots' ? 'distsign.pub is signed by no root key this version carries' : why === 'runtime' ? 'this runtime cannot read the root keys' : 'distsign.pub could not be read' });
       const res = await fetch(`https://pkgs.tailscale.com/stable/${a.file}`, { signal });
       if (!res.ok) throw new Error('download failed: HTTP ' + res.status);
       const unpack = async (tgz, into) => { const t = await run('tar', ['-xzf', tgz, '-C', into], 120000); if (t.code !== 0) throw new Error('could not unpack ' + a.file); };

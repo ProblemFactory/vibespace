@@ -32,10 +32,13 @@ export function relayRefusalWords(x) {
 export function programRefusalWords(x) {
   const c = x && x.code, o = { name: String((x && x.program) || ''), version: String((x && x.version) || '') };
   return c === 'program_unproven' ? t('The download of {name} is not the file its maker published, so it was not installed. Nothing on this machine changed. Try again; if it says this again, the network between here and the maker changes files.', o)
-    : c === 'program_uncheckable' ? t('{name} could not be checked, so it was not installed. Nothing on this machine changed. Try again later.', o)
+    : c === 'program_uncheckable' ? (o.version ? t('The maker’s list names {name} {version}, an older release than this version of VibeSpace accepts, so it was not installed. Nothing on this machine changed. Try again later.', o)
+      : t('{name} could not be checked, so it was not installed. Nothing on this machine changed. Try again later.', o))
     : c === 'program_new_scheme' ? t('The maker of {name} now signs it in a way this version of VibeSpace does not know, so it could not be checked and was not installed. Look for a newer VibeSpace, then press Install again.', o)
     : c === 'program_no_build' ? t('{name} has no build for this kind of machine.', o)
     : c === 'program_no_sum' ? t('This server asks for {name} {version}, and no checksum of that archive is known here, so it was not installed. Set its SHA-256 in VIBESPACE_FRP_SHA256 beside VIBESPACE_FRP_VERSION, or take VIBESPACE_FRP_VERSION away.', o)
+    : c === 'program_bad_sum' ? t('This server asks for {name} {version}, and what stands in VIBESPACE_FRP_SHA256 is not a SHA-256 (sixty-four letters and digits, 0-9 and a-f), so it was not installed. Set the one of that archive there, or take VIBESPACE_FRP_VERSION away.', o)
+    : c === 'program_bad_version' ? t('VIBESPACE_FRP_VERSION is “{version}” on this server, which is not the name of a version, so {name} was not installed. Set one like 0.70.0 there, or take VIBESPACE_FRP_VERSION away.', o)
     : '';
 }
 /** The plugin guide (docs/plugins.md on the project's home) — the folder layout and the smallest complete example live there. */
@@ -348,7 +351,7 @@ export function installPluginsUI(App) {
             const stale = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: t('Not read again just now ({why}) — this is the last answer; it is read again when you open the panel.', { why: p.statusError.why || '' }) });
             if (fact) { const both = document.createElement('div'); both.append(fact, stale); fact = both; } else fact = stale;
           }
-          // 主开发 r15540: the last install was refused (a press, or the hub's own start with nobody at the page): why, on the row, until the next try
+          // 主开发 r15540: the last install was refused (a press, or the hub's own start with nobody at the page): why, on the row, while it is not installed
           if (p.installRefused && !p.installed && programRefusalWords(p.installRefused)) {
             if (!tone) tone = 'warn';
             const no = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: programRefusalWords(p.installRefused) }); no.dataset.installRefused = p.installRefused.code;

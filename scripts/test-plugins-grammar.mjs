@@ -14,6 +14,8 @@
 // ⑦ lane plugin-update-button: the REAL plugins-ui.js in a fake DOM — a plugin that can update has «Update…» (B-db5d: a row of
 // the row's «⋯» menu with Uninstall…, never inline), an uploaded / hand-placed one says how instead, the press posts /update and
 // says «already up to date»; the chip's menu has no Update (RED: the base 63f59d572's file; anchored copies of the checkpoint's row).
+// ⑧ 主开发 r15678 (7): the same page's BUILT-IN rows — a program whose download was refused says so on its row, by the code, beside Install; one that is
+// installed says nothing of an old refusal (RED: a copy that draws it whatever is installed, and one that draws none).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -252,7 +254,7 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   // the server's answers: kit.git = nothing new at its ref; kit.path = a new package; kit.release = a refusal
   W.fetchJson = async (u, o) => {
     W.calls.push([u, (o && o.method) || 'GET']);
-    if (u === '/api/plugins') return { plugins: [] };
+    if (u === '/api/plugins') return { plugins: W.builtin || [] };
     if (u === '/api/plugins/manifests') return { plugins: ROWS };
     const m = /^\/api\/plugins\/manifests\/([^/]+)\/update$/.exec(u);
     if (m && m[1] === 'kit.release') return { error: 'the release has no .vsp asset' };
@@ -302,7 +304,8 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
     W.menus.length = 0;
     const chip = rowOf('kit.git') && rowOf('kit.git').all().find((e) => /\bplugin-chip\b/.test(e.className));
     if (chip && chip.onclick) chip.onclick({ currentTarget: chip, stopPropagation() { } });
-    return { rows, pgit, ppath, prel, puninstall, menu: (W.menus[0] || []).map((i) => i.label) };
+    const built = Object.fromEntries((W.builtin || []).map(({ id }) => { const row = rowOf(id), facts = row ? row.all().filter((e) => e.dataset.installRefused) : []; return [id, { drawn: !!row, buttons: buttons(row).map((e) => e.textContent), refused: facts.map((e) => [e.dataset.installRefused, e.textContent]) }]; }));
+    return { rows, built, pgit, ppath, prel, puninstall, menu: (W.menus[0] || []).map((i) => i.label) };
   };
   const ZIP_WORDS = 'Installed from an uploaded file — upload the new .vsp through Install plugin…';
   const HAND_WORDS = 'Placed by hand — reinstall it through Install plugin… to make it updatable';
@@ -351,6 +354,17 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   await runRed('the checkpoint row', " actions.dataset.railFold = 'always';", '', ['updatable', 'zip', 'hand', 'gearInline', 'unchanged']);
   await runRed('an in-flight Update with no why', "            upd.title = t('Updating {id}…', { id: p.id });", '', ['inFlight']);
   await runRed('a refusal keeping the in-flight why', "if (rr?.error) { upd.disabled = false; upd.title = ''; showToast(heldWordsOf(rr) || rr.error, { type: 'error' }); return; }", "if (rr?.error) { upd.disabled = false; showToast(heldWordsOf(rr) || rr.error, { type: 'error' }); return; }", ['refused']);
+
+  console.log('⑧ a built-in program whose download was refused says so on its row');
+  const refusedRow = (id, label, cap, installed, installRefused) => ({ id, label, provides: [cap], description: 'a program', installed, running: false, enabled: false, configured: true, installRefused });
+  W.builtin = [refusedRow('tailscale', 'Tailscale', 'tunnel', false, { code: 'program_uncheckable', program: 'Tailscale', at: 1 }), refusedRow('frp', 'Public URLs (frp)', 'relay', true, { code: 'program_unproven', program: 'frp', at: 1 }), { ...refusedRow('other', 'Another', 'tunnel', false), installRefused: undefined }];
+  const wr = await walk(now, 'refused'), T8 = 'Tailscale could not be checked, so it was not installed. Nothing on this machine changed. Try again later.';
+  const all8 = (x) => ({ said: J(x.built.tailscale.refused) === J([['program_uncheckable', T8]]) && x.built.tailscale.buttons.includes('Install'), installed: x.built.frp.drawn && !x.built.frp.refused.length, none: x.built.other.drawn && !x.built.other.refused.length });
+  ok(verdictOf(Object.values(all8(wr)).every(Boolean)), `⑧ the row of a program that is not installed says why, beside Install; an installed one and one never refused say nothing (${J(wr.built)})`);
+  const COND = 'if (p.installRefused && !p.installed && programRefusalWords(p.installRefused)) {', reds = [];
+  for (const [tag, to] of [['whatever-is-installed', 'if (p.installRefused && programRefusalWords(p.installRefused)) {'], ['never-drawn', 'if (false) {']]) reds.push(Object.entries(all8(await walk(anchored(now, COND, to, tag), tag))).filter(([, x]) => !x).map(([k]) => k).join());
+  ok(J(reds) === J(['installed', 'said']), `⑧ RED CONTROL: drawn whatever is installed, an installed program wears an old refusal; never drawn, a person learns nothing (${J(reds)})`);
+  W.builtin = [];
 }
 
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed)`);
