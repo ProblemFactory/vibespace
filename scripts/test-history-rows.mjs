@@ -51,7 +51,7 @@ function history(rnd, n) {
     const role = pick(['user', 'user', 'assistant', 'assistant', 'tool', 'system']), bare = rnd() < 0.08;
     const c = { id: bare ? `x${i}` : `S:${role[0]}:${i}`, role, uuid: role === 'tool' || rnd() < 0.05 ? null : uuid, srcLine: rnd() < 0.6 ? i * 2 : null, content: [{ type: 'text', text: 'word ' + i }] };
     if (role === 'system' && rnd() < 0.6) c.noticeKind = pick(['rewound', 'jump']);
-    if (role === 'user') Object.assign(c, pick([{}, {}, {}, { startsTurn: true }, { startsTurn: false }, { originKind: 'peer-message' }, { synthetic: true }, { midTurn: true }, { queueState: 'removed' }, { queueState: 'stopped' }]));
+    if (role === 'user') Object.assign(c, pick([{}, {}, {}, { startsTurn: true }, { startsTurn: false }, { originKind: 'peer-message' }, { originKind: 'peer-message', uuid: null }, { synthetic: true }, { midTurn: true }, { queueState: 'removed' }, { queueState: 'stopped' }]));
     if (rnd() < 0.07) c.rewound = pick(['rollback', 'superseded']);
     list.push(c);
   }
@@ -112,6 +112,7 @@ function twins(M, seeds) {
     ['a row that loses its mark', 'this.marks[i] = card.rewound ? markOf(card.rewound) : 0;', 'this.marks[i] = 0;'],
     ['a row that forgets that no turn began with it', '    if (card.startsTurn === false) f |= NO_OPENER;\n', ''],
     ['a row that forgets its batch', "    if (card.batchOf) { f |= BATCH; (side || (side = {})).batchOf = card.batchOf; }\n", ''],
+    ['a cut that takes what the hub drew behind the last message kept', '    while (from > 0 && ofNoRecord(held.at(from))) from++;\n', ''],
     ['an owed card left unmarked beside its row', '    if (m) m.rewound = kindOf(markOf(kind));\n', '    if (m && i >= this.rows.n) m.rewound = kindOf(markOf(kind));\n'],
     ['a search that asks the older row and not the card owed', 'const i = last ? n - 1 - k : k, own = card && flags[i] & OWED ? card(i) : null;', 'const i = last ? n - 1 - k : k, own = null;'],
   ];
@@ -219,9 +220,9 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
   const got = H.strikePage(mine, day);
   ok(J(wears(day)) === J(ALL) && got.unsure.length === 0, 'where they stand says it: the one delivered before the message taken back stands, the two after it are taken back', { wears: wears(day), got });
   const ByName = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), 'if (says.size === 1) put(e, [...says][0]); else if', 'if', 'a page read by names alone'), 'names-alone'), day2 = await drawn();
-  const his = only(ByName, leave(ByName, mm.messages));
-  ByName.cutOver(his, { targetUuid: uuidOf(at0 + 3) }, { strike: 'rollback' });
-  ByName.strikePage(his, day2);
+  const byNames = only(ByName, leave(ByName, mm.messages));
+  ByName.cutOver(byNames, { targetUuid: uuidOf(at0 + 3) }, { strike: 'rollback' });
+  ByName.strikePage(byNames, day2);
   ok(J(wears(day2)) === J(ALL.map((k, i) => (OURS.includes(i) ? null : k))), 'CONTROL: read by ids and uuids alone, the page says of those two that they stand', wears(day2));
 
   // the edges, by hand: → what a page of `cards` wears over `rows` ([id, uuid, mark, more])
@@ -249,13 +250,10 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
     'a message replaced says nothing of the next': [[['S:a', U(1), 'superseded'], b], [a, p], [['superseded', S], ['S:p']]],
     'two cards of one record': [[a, ['S:b', U(1), R]], [a, ['S:b', U(1)]], [[S, R], []]],
     'the same id over another record': [[aR, ours, b], [['S:a', U(7)], b], [[S, S], []]],
-    'a card of the hub\'s own wears the uuid before it': [[a, ['S:s1', U(1), R], b], [a, ['S:p', U(1)], b], [[S, S, S], ['S:p']]],
     'a record stamped late, under its other id': [[a, ['S:h:x', U(5), R]], [a, ['S:u:x', U(5)]], [[S, R], []]],
   };
   const off = (Mod) => Object.entries(EDGES).map(([k, [list, cards, want]]) => ({ k, got: over(Mod, list, cards), want })).filter((x) => J(x.got) !== J(x.want));
   ok(off(H).length === 0, `${Object.keys(EDGES).length} edges by hand: ${Object.keys(EDGES).join(' · ')}`, off(H));
-  const Worn = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), 'if (!of || HUBS_OWN.test(rows._own(own ? own.id : rows.idOf(i)))) continue;', 'if (of === undefined) continue;', 'a uuid believed on a card of the hub\'s own'), 'worn-uuid');
-  ok(J(off(Worn).map((x) => x.k)) === J(['a card of the hub\'s own wears the uuid before it']), 'CONTROL: a search that believes the uuid on a card the hub drew itself is red at that edge, and there alone', off(Worn));
 
   // A MADE-UP DAY, twice: the file's records in their order, and the same day as a hub drew it (its own messages at another place, cards the file has not,
   // a batch's earlier members, a replaced message). Every cut is the tree's own `cutOf`, over the file, over the hub's cards, over the page
@@ -263,15 +261,16 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
   function madeUp(rnd, n) {
     const pick = (l) => l[Math.floor(rnd() * l.length)], items = [], file = [];
     const step = (list, it, side) => {
-      if (it.cut) { const c = RC.cutOf(list, it.cut), ids = RO.applyRewound(list, c.ids, 'rollback'); if (!c.already && (ids.length || !c.placed)) list.push({ k: it.k, id: `S:${side === 'hub' ? 'h' : 'u'}:n${it.k}`, role: 'system', noticeKind: 'rewound' }); return; }
+      if (it.cut) { const c = RC.cutOf(list, side === 'hub' ? { targetUuid: it.to } : it.cut), ids = RO.applyRewound(list, c.ids, 'rollback'); if (!c.already && (ids.length || !c.placed)) list.push({ k: it.k, id: `S:${side === 'hub' ? 'h' : 'u'}:n${it.k}`, role: 'system', noticeKind: 'rewound' }); return; }
       const strange = it.ours && side !== 'hub', id = it.id || (it.ours ? (strange ? `S:u:p${it.k}` : `S:s${it.k}`) : side === 'page' && it.k % 9 === 0 ? `S:u:again${it.k}` : `S:u:${it.k}`);
-      list.push({ k: it.k, ours: !!it.ours, id, role: it.role, uuid: it.uuid || (it.ours ? (strange ? V(it.k) : null) : uuidOf(it.k)), ...(it.more || {}) });
+      list.push({ k: it.k, ours: !!it.ours, id, role: it.role, uuid: it.uuid || (it.ours ? (strange ? V(it.k) : null) : uuidOf(it.k)), ...(it.ours ? { originKind: 'peer-message' } : {}), ...(it.more || {}) });
     };
     for (let k = 0; k < n; k++) {
       const points = file.filter((m) => m.role === 'user' && !m.ours && !m.rewound), it = { k, at: k };
       if (rnd() < 0.17 && points.length) {
-        const to = pick(points), kept = file.slice(0, file.indexOf(to)).filter((m) => !m.ours && !m.rewound && !m.noticeKind);
-        it.cut = rnd() < 0.6 || !kept.length ? { targetUuid: to.uuid } : { leafUuid: pick(kept).uuid };
+        // the CLI's answer to the hub names the message taken back; its row in the file names that one, or only the last record kept (null: none)
+        const to = pick(points), kept = file.slice(0, file.indexOf(to)).filter((m) => !m.rewound && !m.noticeKind).pop();
+        it.to = to.uuid; it.cut = rnd() < 0.6 ? { targetUuid: to.uuid } : { leafUuid: kept ? kept.uuid : null };
       } else Object.assign(it, { ours: rnd() < 0.35, role: pick(['user', 'user', 'assistant']) });
       items.push(it); step(file, it, 'file');
     }

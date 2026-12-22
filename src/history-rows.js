@@ -16,7 +16,7 @@
 // - TYPED COLUMNS, NO OBJECT A ROW: a walk hands its visitor ONE row object that moves (never keep it; `at(i)` gives one that stays at i).
 // - A long history leaves in SLICES: `stage` writes rows nobody reads yet, `commit` shows them all at once. A card that changes in between
 //   is not seen: whoever stages holds the slices to that, or takes them back (`unstage`).
-const { isPersonPrompt, startsATurn } = require('./rewind-cut.js');
+const { isPersonPrompt, startsATurn, ofNoRecord } = require('./rewind-cut.js');
 const { REWOUND_KINDS } = require('./rewind-ops.js');
 
 const ROLES = Object.freeze([undefined, 'user', 'assistant', 'tool', 'system']);
@@ -239,8 +239,8 @@ class Held {
   }
 }
 
-/** THE CUT A REWIND MAKES, over positions: src/rewind-cut.js `cutOf` word for word (the anchor, the batch, the bound, the twin), without a
- *  list of all that went. `strike` = the mark to set in the same walk, or null: only asked.
+/** THE CUT A REWIND MAKES, over positions: src/rewind-cut.js `cutOf` word for word (the anchor, what stands behind it, the batch, the bound,
+ *  the twin), without a list of all that went. `strike` = the mark to set in the same walk, or null: only asked.
  *  → { placed, already, from, end, taken, prompts, turns, first, ids }: `first` = the first card taken back, { at, uuid, line }: its record
  *  by its uuid (a batch's earlier member: the batch's), and its OWN line, or null where it was not learnt: the caller asks the file for that
  *  record and never takes the next card's line, which would leave this one standing on a page. `ids` = the CARDS taken back that the hub
@@ -253,7 +253,11 @@ function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null
     if (from < 0 && held.find({ uuid: targetUuid }) >= 0) return { ...out, placed: true, already: true };
     for (let b = from > 0 ? held.at(from - 1) : null; b && b.batchOf === targetUuid && !b.rewound; b = from > 0 ? held.at(from - 1) : null) from--;
   } else if (leafUuid === null) from = 0;
-  else if (isText(leafUuid)) { const k = held.find({ uuid: leafUuid, last: true }); if (k >= 0) from = k + 1; }
+  else if (isText(leafUuid)) {
+    const k = held.find({ uuid: leafUuid, last: true });
+    if (k >= 0) from = k + 1;
+    while (from > 0 && ofNoRecord(held.at(from))) from++;
+  }
   if (from < 0) return out;
   const u = untilId ? held.find({ id: untilId }) : -1, end = u >= 0 ? u + 1 : held.length;
   Object.assign(out, { placed: true, from, end });
@@ -270,7 +274,6 @@ function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null
 }
 
 const bucketOf = (a, d) => (a ^ Math.imul(d, 0x9e3779b1)) | 0;   // by a uuid's first and last word: what is in the bucket is compared whole
-const HUBS_OWN = /^s\d/;   // the id of a card drawn outside any record (src/message-window.js `_nextId`): the uuid it wears is that of the record read before it
 /** AN OLDER PAGE'S CARDS WEAR WHAT THEIR ROWS KNOW: a card drawn from the file before the rewind's own record gets its mark. `cards` = the
  *  page's, in the file's order. Which row is a card's:
  *    1. the row of its own id (never when both name a record and not the same one);
@@ -311,7 +314,7 @@ function strikePage(held, cards) {
     const own = held.cardAt(i), f = rows.flags[i];
     if (used.has(i) || !(own ? isText(own.uuid) : f & UUID)) continue;
     const k = own ? (packUuid(own.uuid) ? bucketOf(word[0], word[3]) : 0) : f & ODD ? 0 : bucketOf(rows.u0[i], rows.u3[i]), of = byUuid.get(k);
-    if (!of || HUBS_OWN.test(rows._own(own ? own.id : rows.idOf(i)))) continue;
+    if (!of) continue;
     const uuid = own ? own.uuid : rows.uuidOf(i), role = own ? own.role : ROLES[rows.roles[i]], e = of.find((x) => x.at < 0 && x.m.role === role && x.m.uuid === uuid);
     if (e) { e.at = i; used.add(i); }
   }

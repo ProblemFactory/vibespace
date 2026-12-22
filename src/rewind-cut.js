@@ -61,4 +61,4 @@ function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = nu
   return { ids: take.map((m) => m.id), placed: true, already: false };
 }
 
-module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, cutOf };
+module.exports = { REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX, REWIND_LIFE_MS, isPersonPrompt, startsATurn, ofNoRecord, cutOf };
