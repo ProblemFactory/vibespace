@@ -6744,6 +6744,7 @@ const i18nKey = (s) => s; // the extraction marker (scripts/i18n-extract.mjs): t
 // attemptBlock — lane reset-path): the floor arms only on a consume that WENT OUT
 const RESET_CREDIT_FLOOR_MS = resetCredit.RESET_CREDIT_FLOOR_MS; // one try per limit event (the 2.368.21 floor, now the verdict's `cooldownUntilSec`)
 const RESET_CREDIT_ACK_MS = Number(resetCreditAckMs) > 0 ? Number(resetCreditAckMs) : resetCredit.RESET_CREDIT_ACK_MS;
+const RESET_CREDIT_LISTEN_MS = Math.max(1, Math.round(RESET_CREDIT_ACK_MS / 45)); // the last listen before «never sent» (armResetCreditWait): 2 s of the 90
 // THE ONE-TRY FLOOR IS PER IDENTITY, NOT PER SESSION (r2, reproduced on the real
 // engine): one account wall seen by two warm conversations billing it spent TWO
 // credits — the floor lived on each session — and the second one's
@@ -6772,7 +6773,7 @@ const RESET_CREDIT_OUTCOME_WORDS = {
   nothingToReset: 'no current limit window is eligible for a reset (nothing was spent)',
   noCredit: 'the account has no reset credits available',
 };
-const _resetCreditTries = new Map(); // credit identity → { key, at, sentAt, sid, via, origin, resetsAtSec, lane, eventKey, idempotencyKey, hold, identity, charged, followers: Map(sid → {resetsAtSec, lane}), outcome, outcomeAt, timer, ackTimer, creditsAt, reportsSent, window, settled, prior }
+const _resetCreditTries = new Map(); // credit identity → { key, at, sentAt, sid, via, origin, resetsAtSec, lane, eventKey, idempotencyKey, hold, identity, charged, followers: Map(sid → {resetsAtSec, lane}), outcome, outcomeAt, timer, ackTimer, landing (its save is out), creditsAt, reportsSent, window, settled, prior }
 // THE ATTEMPTS SURVIVE A RESTART (verify r1, the money class — reproduced: a press that went out, the server
 // restarted for an update, the floor gone with the process, the next press minted a second key). Every state
 // change writes data/reset-credit-tries.json (atomic); at boot the newest attempt per identity (+ its unsettled
@@ -7101,9 +7102,9 @@ function resetCreditBlock(key, now = Date.now()) { return resetCredit.attemptBlo
 /** The PURE rule's clock facts (verify r3): every `isUnsettled` / `unsettledInChain` / `settleByReading` / `isLapsed`
  *  here is judged by the clock with THIS engine's floor and ack window — the timers only make the verdict durable. */
 function clockOpts(now = Date.now()) { return { now, floorMs: RESET_CREDIT_FLOOR_MS, ackMs: RESET_CREDIT_ACK_MS }; }
-/** OPEN = no answer yet: written and waiting for its "sent" (≤ the ack window), or sent and
+/** OPEN = no answer yet: written and waiting for its "sent" (the PURE rule's `in_flight`), or sent and
  *  waiting for its answer (≤ the floor). A sibling walled on the same identity follows it. */
-function resetCreditInFlight(t, now = Date.now()) { return !!(t && !t.outcome && (t.sentAt ? now - t.sentAt < RESET_CREDIT_FLOOR_MS : now - t.at < RESET_CREDIT_ACK_MS)); }
+function resetCreditInFlight(t, now = Date.now()) { return !!(t && !t.outcome && (t.sentAt ? now - t.sentAt < RESET_CREDIT_FLOOR_MS : resetCredit.attemptBlock(t, clockOpts(now)).code === 'in_flight')); }
 /** The attempt an answer belongs to: by the press's idempotency key when the answer echoes one
  *  (the current wrapper, the 2.369.199 one, the helper), else this session's own open record. */
 function resetCreditTryByAnswer(payload, session, tKey) {
@@ -7794,6 +7795,7 @@ function openResetCreditTry({ key, sid = null, via = 'session', origin = 'auto',
   // THE HOTFIX's follow (主开发 r2973 must 1): NOTHING IS SENT AFTER A SAVE THAT DID NOT LAND — the attempt is on disk before its request
   // can go out. A save that did not land (a file that appeared since «not there», a write that failed) backs the attempt out: the
   // previous record back in its place (its timers untouched), the spend hold given back; → null and the caller refuses by name
+  t.landing = true;   // (2026-12-22, r15593 (c)) A SAVE IS OUT: until it has landed a second press is `in_flight` by this fact, by no clock
   if (!persistResetCreditTries()) {
     if (prev) _resetCreditTries.set(key, prev); else _resetCreditTries.delete(key);
     try { if (av && av.hold) spendGuard.release({ hold: av.hold }); } catch { }
@@ -7801,10 +7803,26 @@ function openResetCreditTry({ key, sid = null, via = 'session', origin = 'auto',
   }
   try { clearTimeout(prev && prev.timer); } catch { }
   try { clearTimeout(prev && prev.ackTimer); } catch { }
-  t.ackTimer = setTimeout(() => onResetCreditNotSent(t), RESET_CREDIT_ACK_MS);
-  if (t.ackTimer.unref) t.ackTimer.unref();
+  // …and the replaced attempt's own spend hold: with its timer ended nobody else gives it back (one that rides on as `prior` keeps it:
+  // it may have gone out)
+  if (prev && prev.hold && !prev.charged && t.prior !== prev) { try { spendGuard.release({ hold: prev.hold }); } catch { } prev.hold = null; }
+  armResetCreditWait(t);
   if (_resetCreditTries.size > 256) _resetCreditTries.delete(_resetCreditTries.keys().next().value);
   return t;
+}
+/** THE WAIT FOR «IT WENT OUT», ARMED (2026-12-22, 主开发 r15593 — money; the one place, for a press and for a revived one): called
+ *  when the attempt's save has LANDED, just before its request is handed on. (a) The wait counts from HERE, never from the press:
+ *  the save is synced on the hub's loop, and a disk that stood past the wait inside it left the first attempt «90 s old» at its
+ *  birth — the second press, waiting in the socket, was free and minted a second key (with two helpers: two resets).
+ *  (b) A carrier that SAYS when it sends is freed by a word, never by the clock alone: a hub that stood past the wait finds its
+ *  timer due BEFORE it reads the pipe the carrier's «sent» waits in (timers run first), so the wait's end is one more LISTEN, and
+ *  only then «never sent». A carrier that cannot say has nothing to listen for: `unknown` at once, as before. */
+function armResetCreditWait(t) {
+  t.landing = false; t.at = Date.now();
+  try { clearTimeout(t.ackTimer); } catch { }
+  const arm = (fn, ms) => { t.ackTimer = setTimeout(fn, ms); if (t.ackTimer.unref) t.ackTimer.unref(); };
+  const over = () => onResetCreditNotSent(t);
+  arm(t.reportsSent ? () => { if (!t.outcome && !t.sentAt) arm(over, RESET_CREDIT_LISTEN_MS); } : over, RESET_CREDIT_ACK_MS);
 }
 /** THE REQUEST WENT OUT (the wrapper's `reset_credit_sent`, the helper's onSent, or an answer that
  *  proves it): from here the floor is armed, the spend is charged — CHARGE WHAT YOU AUTHORIZED
@@ -8236,10 +8254,9 @@ function reopenRevivedReadFirst(session, idemKey) {
   const now = Date.now();
   t.pressedAt = t.pressedAt || t.at; t.at = now; t.reopenedAt = now;
   t.outcome = null; t.outcomeAt = 0; t.sentAt = 0; t.settled = null;
-  try { clearTimeout(t.ackTimer); } catch { }
-  t.ackTimer = setTimeout(() => onResetCreditNotSent(t), RESET_CREDIT_ACK_MS);
-  if (t.ackTimer.unref) t.ackTimer.unref();
+  t.landing = true;
   persistResetCreditTries();
+  armResetCreditWait(t);   // (2026-12-22) after the save, like a press: the go is written next, and a disk that stood in the save ate the wait
   // (verify r10 ③: the floor is armed from the SEND — `at` = now governs only the ack window; the press's own instant is
   // kept as `pressedAt` and NAMED here, the one reader of it)
   console.log(`[reset-credit] ${sid}: the wrapper pushed its read before the consume for the press revived unknown at the restart (key ${String(idemKey).slice(0, 8)}…, pressed ${Math.round((now - Number(t.pressedAt)) / 1000)} s ago) — nothing went out (the consume follows the verdict): re-opened and judged now; the restart's charge on the ledger stays`);

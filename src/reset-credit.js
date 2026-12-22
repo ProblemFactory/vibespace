@@ -413,7 +413,10 @@ function lapsedLine(pv, { fmtTime = isoMinute } = {}) {
 const RESET_CREDIT_FLOOR_MS = 10 * 60e3;
 // how long a written verb may wait for its "sent" before it counts as never sent (the 2.369.199
 // wrapper reports its send only in its answer: consume 30 s + one same-key retry 30 s + the
-// post-reset read 20 s = 80 s; a spend hold lives 3 min — RESERVE_TTL_MS — so 90 s fits both)
+// post-reset read 20 s = 80 s; a spend hold lives 3 min — RESERVE_TTL_MS — so 90 s fits both).
+// WHOSE WORD ENDS IT (2026-12-22, 主开发 r15593 — money): counted from the instant the attempt's save has LANDED, never from
+// the press; and for a carrier that SAYS when it sends (`reportsSent`) the clock alone ends nothing — only its own word
+// (sent / an answer) or the engine's stamp `not-sent`, given after the hub has listened once more (armResetCreditWait)
 const RESET_CREDIT_ACK_MS = 90e3;
 // THE VENDOR'S OWN OUTCOME WORDS — the closed set every MEASURED codex-cli answers the consume with
 // (scripts/fixtures/codex-app-server/<version>-methods.json `resetCreditOutcomes`; test-codex-protocol-drift ③ pins
@@ -446,6 +449,7 @@ function armedByClock(t, { now = Date.now(), ackMs = RESET_CREDIT_ACK_MS } = {})
   const at = num(t.at) || 0, sentAt = num(t.sentAt) || 0;
   if (t.outcome) return outcomeArmsFloor(t.outcome) ? (sentAt || at) : 0;
   if (sentAt) return sentAt;
+  if (t.landing === true) return 0; // its save is still out: nothing was handed to a carrier yet, whatever the clock says
   if (t.reportsSent === false && now - at >= ackMs) return at; // the ack timer's `unknown`, from the write, by the clock
   return 0;
 }
@@ -626,13 +630,20 @@ function outcomeArmsFloor(outcome) { return FLOOR_OUTCOMES.includes(outcome); }
  * attemptBlock(t, {now, floorMs, ackMs}) — what an identity's newest attempt blocks NOW.
  *   t = { at (the verb written), sentAt (0 until it went out), outcome (null while open) }
  *   → { code: 'in_flight' | 'cooldown' | 'unsettled' | null, until (ms), armedAt (ms, 0 = the floor never armed) }
- * `in_flight` = written, not yet sent, inside the ack window (a second press would race it);
+ * `in_flight` = written, not yet sent (a second press would race it): while its save is still out (`landing`, whatever the
+ *   carrier), while its carrier can still SAY it sent (`reportsSent`: until its word or the engine's `not-sent` — the clock
+ *   alone frees nothing), and for a carrier that cannot say, inside the ack window;
  * `cooldown` = THE floor, from the instant it went out, for FLOOR_OUTCOMES (or still open);
  * `unsettled` = past the floor, never answered, not yet settled by a reading (verify r1: `until` 0 — a reading ends it).
  */
 function attemptBlock(t, { now = Date.now(), floorMs = RESET_CREDIT_FLOOR_MS, ackMs = RESET_CREDIT_ACK_MS } = {}) {
   if (!t || typeof t !== 'object') return { code: null, until: 0, armedAt: 0 };
   const at = num(t.at) || 0, sentAt = num(t.sentAt) || 0;
+  // THE SECOND KEY AFTER A STAND (2026-12-22, 主开发 r15593 — money): the hub stood past the ack window inside the first press's
+  // save (or right after its send), and the second press, waiting in the socket, read «90 s gone, nobody said sent» as FREE — two
+  // keys, and with two helpers two resets. A stand is not silence: what the carrier said waits unread. `until` is never in the
+  // past (the auto rung reads it as its bound): past the window it is a moment from now, asked again
+  if (!t.outcome && !sentAt && (t.landing === true || t.reportsSent !== false)) return { code: 'in_flight', until: Math.max(at + ackMs, now + 1000), armedAt: 0 };
   const armedAt = armedByClock(t, { now, ackMs }); // r3: the clock, not the timer's stamp
   if (!t.outcome && !sentAt && now - at < ackMs) return { code: 'in_flight', until: at + ackMs, armedAt: 0 };
   if (armedAt && armedAt + floorMs > now) return { code: 'cooldown', until: armedAt + floorMs, armedAt };
@@ -678,8 +689,8 @@ function rungBlockUntil(t, { now = Date.now(), eventKey = null, resetsAtSec = nu
 // reachable state × every event and a seeded set of length-4 sequences against six invariants, and
 // test-reset-credit-ui drives the REAL engine through the same events and compares phase by phase.
 //
-//   PHASES (derived from the record + the clock, never stored): none · open (written, inside the ack window, not
-//   sent) · sent (went out, inside the floor, no answer yet) · landed (reset) · unspent (answered, nothing spent:
+//   PHASES (derived from the record + the clock, never stored): none · open (written, not sent: until its carrier's word or
+//   the engine's `not-sent`; a carrier that cannot say, inside the ack window) · sent (went out, inside the floor, no answer yet) · landed (reset) · unspent (answered, nothing spent:
 //   nothingToReset / noCredit / a keyless alreadyRedeemed / error / refused-stale / skipped / superseded) · not-sent ·
 //   unanswered (no answer, inside the floor) · unsettled (past the floor, no reading settled it) · lapsed (past its
 //   wall's reset + grace, else 7 d — free, said) · settled (a reading settled it: not-landed / expired / untold).
@@ -700,7 +711,7 @@ function phaseOf(t, opts = {}) {
   if (t.outcome === 'reset') return 'landed';
   const armed = armedByClock(t, { now, ackMs });
   if (!t.outcome) {
-    if (!armed) return now - (num(t.at) || 0) < ackMs ? 'open' : 'not-sent';
+    if (!armed) return 'open'; // (2026-12-22: past the ack window too — `not-sent` is an OUTCOME the engine stamps, never the clock's guess)
     if (now - armed < floorMs) return 'sent';
     return now >= lapseAtOf(t) ? 'lapsed' : 'unsettled';
   }
