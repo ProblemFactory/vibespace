@@ -9,7 +9,7 @@
 //   ① the verdict (PURE): what a continue needs, each part taken away in turn
 //   ② the proof: the stopped message is in the conversation's transcript where it landed: yes, no, not read
 //   ③ the pool's own move with a page open: one continue, counted once; every reason that sends none, each said by its own word
-//   ④ the restarted run: a start without the key, on another account, already at work, stopped; a person who comes first
+//   ④ the restarted run: a start without the key, on another account, already at work, stopped; a person who comes first; a send that is refused
 //   ⑤ the hourly cap; two conversations at once
 //   ⑥ no page open: the hub starts it by its own road (src/server/inbox-reopen.js → the real create), on the account it landed on
 //   ⑦ a page's restart: the key goes from the move's message to the create (the real page door, the real create)
@@ -60,11 +60,11 @@ const CID = () => `ab5eed00-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
 const step = (i, type, at, content) => JSON.stringify({ step_index: i, source: type === 'USER_INPUT' ? 'USER' : 'MODEL', type, status: 'DONE', created_at: new Date(Math.floor(at / 1000) * 1000).toISOString(), content });   // agy keeps whole seconds
 
 /** one hub: two accounts (Work, Home; `third`: one more), a pool of them, the real engine and the real core over one map of live sessions.
- *  `holders` = the real holder record too (src/server/conversation-holders.js): a move's line is kept on its row */
-function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow', holders = false, third = false, paceMs = 5 } = {}) {
+ *  `refuse` = the hub's one send says no (server.js sendToSession: nothing written) · `holders` = the real holder record too (src/server/conversation-holders.js): a move's line is kept on its row */
+function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow', holders = false, third = false, refuse = false, paceMs = 5 } = {}) {
   const root = scratchDir('goeson-w' + (++seq)), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');
   fs.mkdirSync(cacheDir, { recursive: true });
-  const w = { root, dataDir, sessions: new Map(), sent: [], said: [], told: [], notices: [], charged: [], calls: [], journal: [], moves: [], items: [], ends: [], marks: [], road: null, answer: null, during: null };
+  const w = { root, dataDir, sessions: new Map(), sent: [], refused: [], said: [], told: [], notices: [], charged: [], calls: [], journal: [], moves: [], items: [], ends: [], marks: [], road: null, answer: null, during: null };
   console.log = console.warn = (...a) => { w.journal.push(a.join(' ')); };
   w.am = new AccountManager({ dataDir });
   const login = (name) => { const a = w.am.createHomeSubscription('antigravity', { name }); fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); w.am.finalizeHomeSubscription(a.id); return a.id; };
@@ -103,7 +103,7 @@ function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow', hold
     dataDir, activeSessions: w.sessions, serverSetting, beforeFire: (id, s, o) => w.eng.beforeAutoResumeFire(id, s, o), noteDelivered: (id, sent, why) => { const r = w.eng.markProofDelivered(id, sent, why), s = w.sessions.get(id), row = w.CH && s ? w.CH.rowOf('antigravity', s.backendSessionId) : null; if (row) w.marks.push({ sent, fed: row.fed === row.at, owed: !!row.owed }); return r; }, fireIdentity: (id, s) => w.eng.fireIdentityFor(s), modelOf: (id, s) => w.eng.sessionModelFor(s),
     authorizeSpend: (id, s, identity, o) => SG.authorize({ reason: 'auto-resume', session: s, sessionId: id, sessionName: s && s.name, identity, hold: !!(o && o.hold) }), noteSpend: (id, s, identity, hold) => SG.note({ reason: 'auto-resume', session: s, identity, hold }), releaseSpend: (id, s, hold) => SG.release({ hold }),
     broadcast() { }, notify: (id, s, text) => { w.told.push(text); }, log: (...a) => { w.journal.push(a.join(' ')); },
-    sendToSession: (id, s, text, carried) => { s._isStreaming = true; w.sent.push({ id, text, note: (carried && carried.note) || null }); return true; },
+    sendToSession: (id, s, text, carried) => { if (refuse) { w.refused.push(id); return false; } s._isStreaming = true; w.sent.push({ id, text, note: (carried && carried.note) || null }); return true; },
   });
   ar = w.ar = { ...core, noteFireOutcome: (...a) => { w.calls.push(['refused', ...a]); return core.noteFireOutcome(...a); }, noteRecovered: (...a) => { w.calls.push(['recovered', ...a]); return core.noteRecovered(...a); } };
   /** a live conversation of the pool; `page` = somebody has it open */
@@ -251,6 +251,17 @@ say('— ④ THE RESTARTED RUN, AND A PERSON WHO COMES FIRST');
     ok(none(x) && x.w.why(why), `${name}, the continue already on its way: nothing sent, nothing counted, the line said`, { ...facts(x), journal: x.w.journal.slice(-3) });
     ok(red.w.sent.length === 1, `RED, a core without that look (${why}): it is sent`, facts(red));
   }
+  // THE HUB's ONE SEND SAYS NO (server.js sendToSession: nothing was written). That no is this continue's end (主开发 r15454 (1)): its wait is in
+  // memory only and the clock never asks it (⑨), and a try again by itself would be a second road for a turn nobody typed. The person is told
+  const NO_SEND = { refuse: true, settings: { 'spend.unattendedPerIdentityHour': 2 } };   // the move's own restart took one of the two; this continue held the other
+  const after = ({ w: x, r: c }) => ({ asked: x.refused.length, armed: x.ar.statusFor(c.id).armed, room: x.eng.spendGuard.authorize({ reason: 'auto-resume', session: c.s, sessionId: c.id, identity: x.eng.fireIdentityFor(c.s), hold: false }).ok, later: x.ar.tick(Date.now() + 3600e3) });
+  const no = await moved(NO_SEND), a = after(no);
+  ok(!!no.key && none(no) && a.asked === 1 && a.armed === false && a.later === 0, 'the send is refused: asked once, the line said once, nothing stays armed, nothing counted', { ...facts(no), ...a });
+  ok(a.room === true, '…and the place it held in the hourly limit is free again', a);
+  const waits = await moved({ ...NO_SEND, eng: engBy("    try { ar.noteRecovered(id, 'the continue after its move was not sent', { worked: false }); } catch { }\n", '', 'still-armed') }), b = after(waits);
+  ok(b.asked === 1 && b.armed === true, 'RED, an engine that leaves the wait after the no: the conversation still says that it goes on by itself, and nothing ever asks it', { ...facts(waits), ...b });
+  const kept = after(await moved({ ...NO_SEND, ar: arBy('(will retry)`); giveBack(); putBack(', '(will retry)`); putBack(', 'place-kept') }));
+  ok(kept.asked === 1 && kept.room === false, 'RED, a core that keeps the place after the no: the hourly limit is full with a turn that never ran', kept);
 }
 
 say('— ⑤ THE HOURLY LIMIT, AND TWO AT ONCE');
