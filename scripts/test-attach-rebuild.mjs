@@ -20,6 +20,11 @@ import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
+// 主开发 r15458, THE SPLIT: the scenes of a kept head and its seam (the block between the marks «THE KEPT HEAD AND ITS SEAM: BEGINS» and «ENDS»)
+// are most of this file's seconds, so they run in the heavy twin scripts/test-attach-rebuild-heads.mjs (ATTACH_REBUILD_HEADS=1, this whole
+// file); here one line names it. The guard is the block's own braces, and test-ci-gate §2f counts both sides' checks
+const HEADS = process.env.ATTACH_REBUILD_HEADS === '1';
+const leftOut = (what) => console.log(`  LEFT OUT (${what}): run by the heavy twin test-attach-rebuild-heads (r15458)`);
 let CX_PACE = '';   // B-54e3 S3 (主开发 r14394): the codex ring's parse at its largest, one read and ten at once — carried in the closing line too
 let C3_PACE = '';   // 主开发 r9049 (1): the loop's longest turn in one act at the ring's bound and in a first pass over hundreds of candidates — carried in the closing line too
 let C2_COST = '';   // r8512 (a): the cost of the off-screen part over a thousand stand-in conversations — carried in the closing line (a green run keeps only that line)
@@ -1562,7 +1567,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
 
         // B-54e3 THE KEPT HEAD (主开发 r14502): src/server/journal-head.js, its own legs over stand-in writers (the store writer's three verbs:
         // dirty with its produce and onWritten, durable, forget) and once over the real store writer (the file's mode).
-        {
+        // THE KEPT HEAD AND ITS SEAM: BEGINS (主开发 r15458) — every scene from here to the mark ENDS runs in the heavy twin; a new one goes inside
+        if (HEADS) {
           const HD = require(path.join(REPO, 'src/server/journal-head.js')), WF = require(path.join(REPO, 'src/server/wrapper-files.js'));
           const hdSrc = fs.readFileSync(path.join(REPO, 'src/server/journal-head.js'), 'utf8');
           const KID = 'c1b2c3d4-e5f6-4a7b-8c9d-0123456789ef';
@@ -3102,7 +3108,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const cutOne = endRoads(ROAD_FILES.map(([f, t]) => [f, f === 'src/ws-handler.js' ? t.replace("try { require('./server/journal-head.js').endLife(session); } catch { }", '') : t]));
           ok(E7.handed === 0 && E7.head === 0 && E7R.handed === 1 && missing.length === 0 && sites === 5 && cutOne.length === 1 && /ws-handler/.test(cutOne[0] || ''),
             `B-54e3 ROUND 395 R7: a session's life ends at its end — the stop hands nothing for it (${JSON.stringify(E7)}); RED (endLife does nothing): its ring handed (${JSON.stringify(E7R)}); every one of the ${sites} lines that drop a live session has its end line (${JSON.stringify(missing)}); CONTROL (one end line cut): named (${JSON.stringify(cutOne)})`, JSON.stringify({ E7, E7R, missing, sites, cutOne }));
-        }
+        } else leftOut('the kept head of an ACP conversation and its seam across a restart');
+        // THE KEPT HEAD AND ITS SEAM: ENDS
       }
       // the ONE SEAM: off (0) lets nothing go; a hub within its budget lets nothing go
       const OFF = await letGo('c3-off', { budget: 0 }), UNDER = await letGo('c3-under', { budget: 1e12 });

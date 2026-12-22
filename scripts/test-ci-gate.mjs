@@ -841,6 +841,48 @@ console.log('\n§2f ci.yml installs through scripts/ci-apt.sh (a repository we d
   { const twin = SUITES.find((r) => r.name === 'test-ci-gate-deep'); let src = ''; try { src = fs.readFileSync(path.join(REPO, 'scripts', 'test-ci-gate-deep.mjs'), 'utf8'); } catch { /* none */ }
     ok(!!twin && twin.tier === 'heavy' && /\nprocess\.env\.CI_GATE_DEEP = '1';\nawait import\('\.\/test-ci-gate\.mjs'\);\n/.test(src) && ['scripts/ci-apt.sh', 'scripts/egress-sampler.cjs'].every((f) => (twin.reads || []).includes(f)),
       `the heavy twin test-ci-gate-deep exists (a HEAVY row reading scripts/ci-apt.sh and scripts/egress-sampler.cjs) and runs this whole file with CI_GATE_DEEP=1 — §2f's stub legs and §2n's egress children run there`); }
+  // A FILE SPLIT BY A BLOCK's OWN MARKS (主开发 r15458, lane hub-loop-stalls): test-attach-rebuild leaves the scenes of a kept head and its seam
+  // to the heavy twin test-attach-rebuild-heads, which runs the whole file. THE LAW, read on the parsed text: ONE guard, directly between the two
+  // marks, on a knob read once, whose other side is the one line that names the twin; so every check of the file is on ONE side of the guard: the
+  // fast row runs all but the block's, the twin's run of the whole file adds the block's, none is left out and none stands on both sides
+  { const acorn = createRequire(import.meta.url)('acorn');
+    const read = (n) => { try { return fs.readFileSync(path.join(REPO, 'scripts', `${n}.mjs`), 'utf8'); } catch { return ''; } };
+    const BEGINS = 'THE KEPT HEAD AND ITS SEAM: BEGINS', ENDS = 'THE KEPT HEAD AND ITS SEAM: ENDS', KNOB = 'ATTACH_REBUILD_HEADS', TWIN = 'test-attach-rebuild-heads';
+    const splitOf = (src, twinSrc, row) => {
+      const why = [], marks = [], names = [], guards = [], checks = [], said = [];
+      const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true, onComment: (block, text, start, end) => { const t = text.trim(); if (!block && (t.startsWith(BEGINS) || t.startsWith(ENDS))) marks.push({ at: t.startsWith(BEGINS) ? 'begins' : 'ends', start, end }); } });
+      const walk = (n) => {
+        if (n.type === 'Identifier' && n.name === 'HEADS') names.push(n.start);
+        if (n.type === 'IfStatement' && n.test.type === 'Identifier' && n.test.name === 'HEADS') guards.push(n);
+        if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'ok') checks.push({ start: n.start, words: n.arguments[1] ? src.slice(n.arguments[1].start, n.arguments[1].end) : '' });
+        if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === 'leftOut') said.push(n.start);
+        for (const k of Object.keys(n)) { const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') walk(x); } else if (v && typeof v.type === 'string') walk(v); }
+      };
+      walk(ast);
+      const g = guards[0], other = g && g.alternate;
+      if (guards.length !== 1 || names.length !== 2 || !src.includes(`\nconst HEADS = process.env.${KNOB} === '1';\n`)) why.push(`the knob is read once and guards ONE block (${guards.length} guard(s), ${names.length} place(s) name it)`);
+      if (!g || marks.map((m) => m.at).join() !== 'begins,ends' || src.slice(marks[0].end, g.start).trim() !== '' || src.slice(g.end, marks[1].start).trim() !== '') why.push('the guard stands directly between the two marks, nothing beside it');
+      if (!other || other.type !== 'ExpressionStatement' || said.length !== 1 || other.expression.start !== said[0] || !src.includes(`run by the heavy twin ${TWIN} (`)) why.push('the other side is one line, the twin by name');
+      const within = (c, n) => !!n && c.start >= n.start && c.start < n.end;
+      const block = checks.filter((c) => within(c, g && g.consequent)), fast = checks.filter((c) => !within(c, g && g.consequent));
+      const both = block.filter((c) => c.words && fast.some((f) => f.words === c.words));
+      if (!block.length || !fast.length || both.length || fast.some((c) => within(c, other))) why.push(`a check stands on one side only (the block ${block.length}, the rest ${fast.length}, on both ${both.length})`);
+      if (!twinSrc.includes(`\nprocess.env.${KNOB} = '1';\nawait import('./test-attach-rebuild.mjs');\n`) || twinSrc.split('./test-attach-rebuild.mjs').length !== 2) why.push('the twin sets the knob and runs the whole file once');
+      if (!row || row.tier !== 'heavy') why.push('the twin is a heavy row');
+      return { why, block: block.length, fast: fast.length, all: checks.length };
+    };
+    const S0 = read('test-attach-rebuild'), T0 = read(TWIN), row = SUITES.find((r) => r.name === TWIN), fastRow = SUITES.find((r) => r.name === 'test-attach-rebuild');
+    const g0 = splitOf(S0, T0, row);
+    ok(g0.why.length === 0 && !!fastRow && fastRow.tier === 'fast' && g0.block + g0.fast === g0.all, `r15458: test-attach-rebuild and its heavy twin ${TWIN} together run every check of the file (${g0.all} in its text: ${g0.fast} in the fast row, the twin's whole run adds the block's ${g0.block}; none left out, none on both sides)${g0.why.length ? ` — ${g0.why.join('; ')}` : ''}`);
+    const LAST = `        } else leftOut('the kept head of an ACP conversation and its seam across a restart');\n`, MARK = `        // ${ENDS}\n`;
+    const reds = [
+      ['a scene placed past the block, before its closing mark', anchored(S0, LAST + MARK, `${LAST}        ok(true, 'a scene added at the end');\n${MARK}`, 'r15458-past'), T0, row, 'directly between the two marks'],
+      ['a check of the block said again on its other side', anchored(S0, LAST, `        } else { leftOut('the kept head of an ACP conversation and its seam across a restart'); ok(true, 'again'); }\n`, 'r15458-again'), T0, row, 'one side only'],
+      ['a second place that reads the knob', anchored(S0, MARK, `${MARK}        if (!HEADS) ok(true, 'only in the fast row');\n`, 'r15458-second'), T0, row, 'the knob is read once'],
+      ['a twin that never sets the knob', S0, anchored(T0, `process.env.${KNOB} = '1';\n`, '', 'r15458-knob'), row, 'sets the knob'],
+      ['no heavy row for the twin', S0, T0, null, 'a heavy row'],
+    ].map(([what, s, t, r, word]) => { const f = splitOf(s, t, r).why; return [what, f.some((w) => w.includes(word)), f]; });
+    ok(reds.every(([, red]) => red), `r15458 RED CONTROLS: each of ${reds.length} broken splits is named — ${reds.map(([what, red, f]) => `${what}: ${red ? 'named' : `NOT named (${f.join('; ')})`}`).join(' · ')}`); }
 }
 
 // ── §2g AN INSTALL MAY BE RETRIED, A SUITE NEVER (lane ci-npm-retry, B-fa5e: .330's heavy 6/6 — run 39462417012 — died in

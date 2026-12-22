@@ -2,6 +2,7 @@
  "about": "per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite's time is the larger of this file's and its row's «· N s»), and test-ci-gate-hosts judges each shard's need against the job's bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)",
  "sources": [
   "the train 2.369.454, its fourth pick (int361, 主开发 r15368 (6)): test-browser-env-hubs 10106 ms (our own test machine 1, run 1b133a0dc-20261222103439h-box; no hosted reading yet); test-ci-step-bound 72988 ms (hosted run 51025840992, green); test-claude-rewind-standin 22460 ms (our own test machine 1, run 1b133a0dc-20261222103439h-box; no hosted reading yet); test-job-log-reads 16201 ms (the larger of its two hosted readings); test-channels-accounts 50768 ms (hosted run 51025840992, green); test-fleet-stage 480461 ms (hosted run 51025840992, green); test-history-at-chrome 345348 ms (hosted run 51025840992, green); test-inbox-reply-ui 256790 ms (hosted run 51025840992, green); test-midturn-order-chrome 296365 ms (hosted run 51025840992, green); test-restore-liveness 338598 ms (hosted run 51025840992, green); test-tab-close-confirm-ui 156954 ms (hosted run 51025840992, green); test-task-detail-chrome 175846 ms (hosted run 51025840992, green); the next refresh replaces them",
+  "50242cec8-20261222092434-both (test-attach-rebuild-heads only: the FIRST test machine's read in a gate, the box zone, of the same whole file with every scene of the kept head and its seam — test-attach-rebuild at 50242cec8, before those scenes were guarded into this twin, 10672 ms — lane hub-loop-stalls, 主开发 r15458, in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
   "4fe37cda6-20261222083106-both (test-wrapper-said-journal-lives only: the FIRST test machine's read in a gate, the box zone, of the same whole file with every live restart — test-wrapper-said-journal at 4fe37cda6, before those restarts were guarded into this twin, 9671 ms — lane hub-loop-stalls, 主开发 r15307, in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
   "4124b8983-20261219062916-box (test-accounts-store-writer-kill only: the SECOND test machine's alone read of the new file before its row (tb gate --one, box zone, one try), ALL PASS (2) in 980 ms — lane lg-store-writes, 主开发 r13940, its first read — not a runner time; the next refresh replaces it)",
   "bf779bc94-20261219070129-box (test-progress-archive-imports only: the SECOND test machine's alone read of the new file before its row (tb gate --one, box zone, one try), ALL PASS (53) in 7809 ms — lane lg-store-writes, 主开发 r13943, its first read — not a runner time; the next refresh replaces it)",
@@ -75,6 +76,7 @@
   "test-artifacts-intent-chrome": 32095,
   "test-attach-ack": 3879,
   "test-attach-hold-chrome": 147261,
+  "test-attach-rebuild-heads": 10672,
   "test-attach-rescue": 32391,
   "test-attachments-auto-form": 29841,
   "test-attention-facts-hold": 14532,
