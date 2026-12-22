@@ -870,7 +870,8 @@ console.log('— a program the hosted run owes a leg: handed what it needs and n
   const asBefore = reads.map(({ lines }) => readBy(lines, HOSTED, false, (found, why) => ({ act: found ? 'run' : 'skip', why })));
   ok(asBefore.length === 3 && asBefore.every((a) => a === 'skip'), 'RED CONTROL: the same lines with the verdict as it stood skip there — that run\'s five checks and six, in green jobs', asBefore);
   // THE CENSUS: every suite of the allow table that asks for claude has its word for the hosted runner, by the lines above or by a reason here
-  const OWN_WORD = { 'test-record-shape': 'red by its own pin check (r1682)', 'test-sign-in-notice-cli': 'by the coordinator\'s word alone: the heavy job\'s switch holds it off and no sanction names it' };
+  const OWN_WORD = { 'test-record-shape': 'red by its own pin check (r1682)', 'test-sign-in-notice-cli': 'by the coordinator\'s word alone: the heavy job\'s switch holds it off and no sanction names it',
+    'test-claude-rewind-cli': 'by the coordinator\'s word alone: the heavy job\'s switch holds it off and no sanction names it' };
   const asks = SM.REAL_CLI_ALLOW.filter((r) => r.kind === 'suite').map((r) => r.suite.replace(/\.mjs$/, '')).filter((name) => /handedCli(?:Named|Candidates)?\('claude'\)/.test(src(name))).sort();
   const ruled = [...legs.map((l) => l.split(' ')[0]), ...SIGNED, ...READERS, ...Object.keys(OWN_WORD)].sort();
   const places = READERS.map((name) => [(src(name).match(/= handedCli\('claude'\)/g) || []).length, readsOf(name).length]);
