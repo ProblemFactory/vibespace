@@ -1075,8 +1075,10 @@
 - (2026-12-17) A FORK THAT ENDED BEFORE ITS OWN ID CAME WAS KEPT AS ITS SOURCE'S END (主开发 r13621; in .447). 不变量 = an end's kept record carries the session's fork facts, so a fork still holding its source's id is filed by its own socket — no act and no row of the source reads it
 - (2026-12-13) ON A HUB WITH NO /proc EVERY JOB RUN READ ENDED AT ITS FIRST TICK (B-8e39, 主开发 r11620 / r11752). 不变量 = a run's start is proved where it runs (the start text U1 recorded) or its start is refused by name, no run made — never a run no stop could name (kb-bugfix-invariants)
 - (2026-12-21) A CODEX COMMAND RUN ELSEWHERE MOVED ITS CONVERSATION OUT OF ITS TASK GROUP, AND INTO ANOTHER'S (主开发 r14859). 不变量 = a Codex conversation's folder is the thread's (session_meta / turn_context), never a command's (kb-bugfix-invariants)
+- (2026-12-21) A START COULD WRITE jobs.json EMPTY (lane lg-store-writes, 主开发 r15082; read in the code, no loss seen). 不变量 = an engine that has not read its files writes neither: made in the unread hold under its own name, what arrives joins the file at the first read (kb-bugfix-invariants)
 - (2026-12-22) THE TIER'S OUTSIDE BOUND RAN THE HOSTED SUITES IN A BUILT ENVIRONMENT (主开发 r15123): no claude on PATH, the one real turn skipped in a green job. 不变量 = what stands in front of ci.mjs hands on the step's environment whole: a NOT_REHOMED row (kb-bugfix-invariants)
 - (2026-12-22) A CLAUDE BUILD THAT CARRIES NO SOURCE TEXT (2.1.354, 主开发 r15128): the look-ahead said «names no version» five times; the dump, the catalogue and the signal's read find nothing. 不变量 = a reader of the program's bytes says WHICH build and WHY it read nothing (kb-bugfix-invariants)
+- (2026-12-21) A PAIRED CODEX TERMINAL KEPT THE THREAD OF A PROGRAM THAT HAD ENDED (B-7e2d's follow, 主开发 r15077). 不变量 = a program opened anew keeps the id only when its own command names it; else the id is let go, durably, and the device asked again (kb-bugfix-invariants)
 ## THE TIER'S OUTSIDE BOUND RAN THE HOSTED SUITES IN A BUILT ENVIRONMENT (主开发 r15123, lane bl-ci — found by .454's candidate, never shipped)
 - WHAT HAPPENED. Hosted run 50957914090 at the candidate ea9c9e622: test-record-shape §4 red twice in «fast 1/2» (Node 22), «installed (none), pinned 2.1.332», though the pin step had installed that build in the same job; in «fast 2/2» test-chat-e2e, the run's one real turn, said SKIP in 118 ms and the job was green (33 to 37 s and ALL PASS in the four runs of 2.369.453).
 - THE CAUSE. The train put scripts/ci-step-bound.mjs in front of ci.mjs on both suite steps. It imports ci.mjs, which imports scripts/scratch.mjs, and that module gives a main file of scripts/ a home and a BUILT environment of its own when the home it is handed lies outside every temp root, unless the file is a NOT_REHOMED row. ci.mjs was one; the wrapper was not. The runner's home is a real one, so the wrapper re-homed itself (its own line stands in both job logs: 38 names carried, 75 not, the Node tool folder off PATH) and handed THAT environment to the tier runner and every suite.
@@ -1092,7 +1094,6 @@
 - THE CURE HERE is the line alone: the build is named by its folder or by the npm package around it, and the reason is said; no dump is taken. The three readers are a piece of their own.
 - 不变量 = a reader of the vendor's bytes says which build it read and why it found nothing; «the spelling changed» and «there is no source any more» are two sentences.
 
-- (2026-12-21) A PAIRED CODEX TERMINAL KEPT THE THREAD OF A PROGRAM THAT HAD ENDED (B-7e2d's follow, 主开发 r15077). 不变量 = a program opened anew keeps the id only when its own command names it; else the id is let go, durably, and the device asked again (kb-bugfix-invariants)
 ## A CODEX COMMAND RUN ELSEWHERE MOVED ITS CONVERSATION OUT OF ITS TASK GROUP, AND INTO ANOTHER'S (主开发 r14855 / r14857 / r14859, lane hub-loop-stalls — unit one on .453)
 
 THE REPORT (an agent, through the feedback door): a conversation whose start prompt named a Task Group set its status («working») and was then refused its progress line — «this session is not in any Task Group». The status door reads no group at all; the task door and the start prompt make ONE call (groupsForSession, the same key and the same `cwd: s.cwd`), so the field had moved between the two.
@@ -1105,7 +1106,6 @@ THE CURE: the folder is adopted only from the thread's own records, `session_met
 
 不变量: a conversation's folder is the folder its thread runs in — a command's folder is a fact of that command. Gated by test-codex-resume-wait ⑪ (the REAL reader and the REAL store: the report, the fence, the fence after a restore, the thread's own records still move it; red — a copy with the release's line).
 
-- (2026-12-21) A START COULD WRITE jobs.json EMPTY (lane lg-store-writes, 主开发 r15082; read in the code, no loss seen). 不变量 = an engine that has not read its files writes neither: made in the unread hold under its own name, what arrives joins the file at the first read (kb-bugfix-invariants)
 
 ## A START COULD WRITE jobs.json EMPTY — THE JOBS ENGINE WAS WRITTEN TO BEFORE IT HAD READ ITS FILES (主开发 r15082, lane lg-store-writes, 2026-12-21; found by reading, in what shipped; no loss was seen on real data)
 
