@@ -1037,7 +1037,8 @@ app.get('/vibespace-node/:version/:file', async (req, res) => {
 /** a plugin door's refusal: a HELD plugins.json (B-f276 family unit 1) answers 503 with its code — the page words it by code */
 // …and a plugin's OWN held store (r3334: the OpenCode serve's record, 503 serve_record_unread) answers its code the same way
 const heldOf = (e) => !!e && (e.code === 'plugins_unread' || (e.status === 503 && typeof e.code === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(e.code)));
-const pluginRefusal = (res, e) => res.status(heldOf(e) ? 503 : 400).json({ error: e.message, ...(heldOf(e) ? { code: e.code } : {}) });
+const { refusalOf } = require('../plugins/program-land.js');   // 主开发 r15540: a download that was not installed — its code, the page words it
+const pluginRefusal = (res, e) => res.status(heldOf(e) ? 503 : 400).json({ error: e.message, ...(heldOf(e) ? { code: e.code } : refusalOf(e) || {}) });
 app.get('/api/plugins', (req, res) => {
   try { res.json({ plugins: plugins.list(), ...(plugins.unreadWords() ? { unread: plugins.unreadWords() } : {}), ...(plugins.tornCopy() ? { torn: plugins.tornCopy() } : {}) }); plugins.refreshAll(); } catch (e) { res.status(500).json({ error: e.message }); }   // B-f276 family unit 1: why every plugin reads as off
 });

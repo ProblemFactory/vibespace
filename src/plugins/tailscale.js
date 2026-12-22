@@ -28,7 +28,8 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { whichKept, whichNow } = require('./which-kept.js'); // lane hub-sync-holds: where a command lives, KEPT — never a synchronous child on the loop's turn
-const { landPrograms, oneInstall, INSTALL_MS } = require('./program-land.js');   // B-574d: a downloaded program's ONE road to bin/, off the loop
+const { landPrograms, installer, refused, INSTALL_MS } = require('./program-land.js');   // B-574d: a downloaded program's ONE road to bin/, off the loop, proven before it is unpacked
+const SIGN = require('./tailscale-sign.js');   // 主开发 r15540: the maker's signature on its archive (PURE)
 // ONE async child with a timeout → {code, out} (code null on spawn failure / timeout) — never a sync child on the hub's loop (rank 13)
 // an async child with its timeout — it NEVER throws or rejects (rank 13 round 2: a probe with nothing to run answers what it
 // knows): no program ⇒ {code: null}; an aborted ask (`signal`, the manager's bound) starts nothing and kills the child it holds
@@ -195,26 +196,51 @@ module.exports = {
       return { browsers: reachKnown };
     };
 
-    /** The install itself (the verb runs ONE at a time): the latest stable release, landed by the ONE road of src/plugins/program-land.js. */
-    const installNow = async () => {
-      const arch = { x64: 'amd64', arm64: 'arm64' }[process.arch];
-      if (!arch) throw new Error('unsupported arch: ' + process.arch);
+    /** A small file of the maker's, whole: {bytes} — or {status}: its refusal, 0 = no answer, or not a file of that size. */
+    const small = async (url, max, signal, exactly = false) => {
+      try {
+        const res = await fetch(url, { signal }); if (!res.ok) return { status: res.status };
+        const out = []; let n = 0; for await (const c of res.body) { n += c.length; if (n > max) return { status: 0 }; out.push(Buffer.from(c)); }
+        return exactly && n !== max ? { status: 0 } : { bytes: Buffer.concat(out) };
+      } catch { return { status: 0 }; }
+    };
+    /** What stood in the way of the check. The maker's SECOND scheme has a bundle of its own, distsign.v2.pub: met where a file of the first
+     *  one is GONE, it is the cause a person reads (a newer VibeSpace knows it); anything else = «could not be checked». */
+    const unchecked = async (file, got, signal) => {
+      const next = (got.status === 404 || got.status === 410) && (await small('https://pkgs.tailscale.com/distsign.v2.pub', SIGN.BUNDLE_MAX, signal)).bytes;
+      return refused(next ? 'program_new_scheme' : 'program_uncheckable', 'Tailscale', { why: `${file}: ${got.status ? 'HTTP ' + got.status : 'no answer, or not a file of that size'}` });
+    };
+
+    /** The install itself (its verb runs ONE at a time): the latest stable release, PROVEN by its maker's signature (tailscale-sign.js), landed
+     *  by the ONE road of program-land.js. The maker's keys and this archive's signature come BEFORE the archive: what cannot be checked is
+     *  never fetched. */
+    const installing = async () => {
+      const kind = SIGN.kindOf(process.platform, process.arch);
+      if (!kind) throw refused('program_no_build', 'Tailscale', { why: `${process.platform} ${process.arch}` });
       const signal = AbortSignal.timeout(INSTALL_MS);
       // resolve the latest stable tarball name from the official index
-      const idx = await fetch(`https://pkgs.tailscale.com/stable/?mode=json`, { signal }).then((r) => r.json());
-      const name = (idx.Tarballs || {})[arch];
-      if (!name) throw new Error('no tarball for ' + arch);
-      const res = await fetch(`https://pkgs.tailscale.com/stable/${name}`, { signal });
+      const got = await small('https://pkgs.tailscale.com/stable/?mode=json', SIGN.BUNDLE_MAX, signal); let idx = null; try { idx = JSON.parse(got.bytes); } catch { }   // no answer, or a page in its place: said below
+      if (!idx || !idx.Tarballs || typeof idx.Tarballs !== 'object') throw refused('program_uncheckable', 'Tailscale', { why: `the maker's index: ${got.status ? 'HTTP ' + got.status : 'no answer, or not one'}` });
+      if (!idx.Tarballs[kind]) throw refused('program_no_build', 'Tailscale', { why: `the maker's index names none for ${kind}` });
+      const a = SIGN.archiveOf(idx, kind);
+      if (!a) throw refused('program_uncheckable', 'Tailscale', { why: 'the maker\'s index names a file of a form this version does not know' });
+      const bundle = await small('https://pkgs.tailscale.com/distsign.pub', SIGN.BUNDLE_MAX, signal); if (!bundle.bytes) throw await unchecked('distsign.pub', bundle, signal);
+      const bundleSig = await small('https://pkgs.tailscale.com/distsign.pub.sig', SIGN.SIG_BYTES, signal, true); if (!bundleSig.bytes) throw await unchecked('distsign.pub.sig', bundleSig, signal);
+      const sig = await small(`https://pkgs.tailscale.com/stable/${a.file}.sig`, SIGN.SIG_BYTES, signal, true); if (!sig.bytes) throw await unchecked(`${a.file}.sig`, sig, signal);
+      const { keys, why } = SIGN.signingKeys(bundle.bytes, bundleSig.bytes);
+      if (!keys) throw refused('program_uncheckable', 'Tailscale', { why: why === 'roots' ? 'distsign.pub is signed by no root key this version carries' : 'distsign.pub could not be read' });
+      const res = await fetch(`https://pkgs.tailscale.com/stable/${a.file}`, { signal });
       if (!res.ok) throw new Error('download failed: HTTP ' + res.status);
-      const unpack = async (tgz, into) => { const t = await run('tar', ['-xzf', tgz, '-C', into], 120000); if (t.code !== 0) throw new Error('could not unpack ' + name); };
+      const unpack = async (tgz, into) => { const t = await run('tar', ['-xzf', tgz, '-C', into], 120000); if (t.code !== 0) throw new Error('could not unpack ' + a.file); };
       // tarball layout: tailscale_<ver>_<arch>/{tailscale,tailscaled}
-      const { folder } = await landPrograms({ dir: tsDir(), body: res.body, archive: path.basename(name), prefix: 'tailscale_', programs: ['tailscale', 'tailscaled'], unpack });
+      await landPrograms({ name: 'Tailscale', dir: tsDir(), body: res.body, archive: a.file, folder: a.folder, programs: ['tailscale', 'tailscaled'], unpack, proof: { hash: SIGN.HASH, holds: ({ hash, bytes }) => SIGN.isMakers({ hash, bytes, sig: sig.bytes, keys }) } });
       h.rec().installedAt = Date.now();
       h.save();
       if (tsOurDaemonPid()) applyDns('upgrade'); // the new binaries' first look: the verdict again
       h.notify();
-      return { installed: true, version: folder.replace(/^tailscale_/, '').replace(/_[^_]+$/, '') };
+      return { installed: true, version: a.version };
     };
+    const inst = installer({ id: 'tailscale', dir: tsDir, run: installing, changed: () => h.notify() });
 
     const verbs = {
       // the networking mode is a SETTINGS row (All Settings › Plugins › Tailscale); this old door writes it there and
@@ -238,7 +264,7 @@ module.exports = {
       },
 
       // B-574d: ONE install a folder at a time; the archive's road to bin/ = program-land.js (both programs, or neither)
-      async install() { return oneInstall(tsDir(), installNow); },
+      async install() { return inst.install(); },
 
       async start() {
         if (await systemTailscaled()) throw new Error('a system tailscaled is already running — this machine is managed outside VibeSpace');
@@ -349,7 +375,7 @@ module.exports = {
        *  read fresh; before the first one, what the files say, `checking: true` */
       status() {
         const rec = h.peek();
-        const rows = { desiredUp: !!rec.desiredUp, modePref: h.setting('mode') || 'auto', upFlags: h.setting('upFlags') || '', socksPort: SOCKS_PORT };
+        const rows = { desiredUp: !!rec.desiredUp, modePref: h.setting('mode') || 'auto', upFlags: h.setting('upFlags') || '', socksPort: SOCKS_PORT, ...(inst.refusal() ? { installRefused: inst.refusal() } : {}) };   // 主开发 r15540: why the last install was refused — a code, the page words it
         if (kept) return { ...kept, ...rows };
         const pid = tsOurDaemonPid();
         return { installed: !!tsBin('tailscaled'), tunAvailable: fs.existsSync('/dev/net/tun'), ...rows, running: !!pid, mode: pid ? (rec.mode || 'userspace') : (rec.mode || null), checking: true };

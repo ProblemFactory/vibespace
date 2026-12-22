@@ -26,7 +26,17 @@ export function relayRefusalWords(x) {
     : c === 'relay_owner_unknown' ? t('This home’s relay client is not yet known as this instance’s or another’s — its data folder is still being read; try again in a minute, or take it over from its card')   // r2638
     : c === 'relay_takeover_not_relay' ? t('The process the relay’s pid file names is not this home’s relay client — nothing was ended')   // r2329 (2): its own words
     : c === 'relay_revoked' ? t('This instance’s relay token was revoked — mint a new one in Plugins › Public URLs and send its registration line to the relay admin')
-    : String((x && (heldWordsOf(x) || x.error)) || '');   // a held plugins.json: worded by its code (2.369.417)
+    : programRefusalWords(x) || String((x && (heldWordsOf(x) || x.error)) || '');   // a held plugins.json: worded by its code (2.369.417)
+}
+/** 主开发 r15540: a downloaded program that was NOT installed, worded by its code (src/plugins/program-land.js REFUSED) — '' for any other answer */
+export function programRefusalWords(x) {
+  const c = x && x.code, o = { name: String((x && x.program) || ''), version: String((x && x.version) || '') };
+  return c === 'program_unproven' ? t('The download of {name} is not the file its maker published, so it was not installed. Nothing on this machine changed. Try again; if it says this again, the network between here and the maker changes files.', o)
+    : c === 'program_uncheckable' ? t('{name} could not be checked, so it was not installed. Nothing on this machine changed. Try again later.', o)
+    : c === 'program_new_scheme' ? t('The maker of {name} now signs it in a way this version of VibeSpace does not know, so it could not be checked and was not installed. Look for a newer VibeSpace, then press Install again.', o)
+    : c === 'program_no_build' ? t('{name} has no build for this kind of machine.', o)
+    : c === 'program_no_sum' ? t('This server asks for {name} {version}, and no checksum of that archive is known here, so it was not installed. Set its SHA-256 in VIBESPACE_FRP_SHA256 beside VIBESPACE_FRP_VERSION, or take VIBESPACE_FRP_VERSION away.', o)
+    : '';
 }
 /** The plugin guide (docs/plugins.md on the project's home) — the folder layout and the smallest complete example live there. */
 const PLUGINS_DOCS_URL = 'https://github.com/ProblemFactory/vibespace/blob/master/docs/plugins.md';
@@ -337,6 +347,12 @@ export function installPluginsUI(App) {
           if (p.statusError) {
             const stale = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: t('Not read again just now ({why}) — this is the last answer; it is read again when you open the panel.', { why: p.statusError.why || '' }) });
             if (fact) { const both = document.createElement('div'); both.append(fact, stale); fact = both; } else fact = stale;
+          }
+          // 主开发 r15540: the last install was refused (a press, or the hub's own start with nobody at the page): why, on the row, until the next try
+          if (p.installRefused && !p.installed && programRefusalWords(p.installRefused)) {
+            if (!tone) tone = 'warn';
+            const no = Object.assign(document.createElement('div'), { className: 'plugin-row-fact', textContent: programRefusalWords(p.installRefused) }); no.dataset.installRefused = p.installRefused.code;
+            if (fact) { const both = document.createElement('div'); both.append(fact, no); fact = both; } else fact = no;
           }
           // the switch waits for a FIRST answer only while one may still come (no statusError); a running daemon can always be
           // stopped, even when whether it is installed is not known

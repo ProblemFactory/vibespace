@@ -6,7 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { whichKept, whichNow, whichKnown } = require('./which-kept.js'); // lane hub-sync-holds: where frpc lives, KEPT — never a synchronous child on the loop's turn
-const { landPrograms, oneInstall, putWhole, INSTALL_MS } = require('./program-land.js');   // B-574d: a downloaded program's ONE road to bin/, a port's file whole, off the loop
+const { landPrograms, installer, refused, putWhole, INSTALL_MS } = require('./program-land.js');   // B-574d: a downloaded program's ONE road to bin/, off the loop, proven before it is unpacked; a port's file whole
+const PIN = require('./frp-pin.js');   // 主开发 r15540: the version this hub installs and its archives' sums (PURE)
 const { pidCmdline, pidAlive, pidArgv } = require('./proc.js');
 const { replaceShredding } = require('../secret-file.js');   // lane vault-e2e-password-fix-r2: an older frpc.toml held the token
 const os = require('os');
@@ -22,7 +23,6 @@ const FRPS_ADDR = process.env.VIBESPACE_FRPS_ADDR || '';
 const FRPS_PORT = Number(process.env.VIBESPACE_FRPS_PORT || 7000);
 const FRPS_TOKEN = process.env.VIBESPACE_FRPS_TOKEN || '';
 const FRP_ADMIN_PORT = Number(process.env.VIBESPACE_FRP_ADMIN_PORT || 7400);
-const FRP_VERSION = process.env.VIBESPACE_FRP_VERSION || '0.70.0';
 // public TCP ports frps allows a client to request (must match frps allowPorts)
 const FRP_PORT_MIN = Number(process.env.VIBESPACE_FRP_PORT_MIN || 20000);
 const FRP_PORT_MAX = Number(process.env.VIBESPACE_FRP_PORT_MAX || 25000);
@@ -748,21 +748,21 @@ module.exports = {
       };
     };
 
-    /** The install itself (the verb runs ONE at a time): the pinned release, landed by the ONE road of src/plugins/program-land.js. */
-    const installNow = async () => {
-      const arch = { x64: 'amd64', arm64: 'arm64' }[process.arch];
-      if (!arch) throw new Error('unsupported arch: ' + process.arch);
-      const name = `frp_${FRP_VERSION}_linux_${arch}`;
-      const url = `https://github.com/fatedier/frp/releases/download/v${FRP_VERSION}/${name}.tar.gz`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(INSTALL_MS) });
+    /** The install itself (its verb runs ONE at a time): the pinned release, PROVEN by its sum (frp-pin.js), landed by the ONE road of
+     *  program-land.js. An operator's own version comes with its own sum beside it, or not at all. */
+    const installing = async () => {
+      const pin = PIN.wanted({ platform: process.platform, arch: process.arch, version: process.env.VIBESPACE_FRP_VERSION, sum: process.env.VIBESPACE_FRP_SHA256 });
+      if (pin.refuse) throw refused(pin.refuse, 'frp', pin.refuse === 'program_no_sum' ? { version: pin.version } : { why: `${process.platform} ${process.arch}` });
+      const res = await fetch(`https://github.com/fatedier/frp/releases/download/v${pin.version}/${pin.file}`, { signal: AbortSignal.timeout(INSTALL_MS) });
       if (!res.ok) throw new Error('download failed: HTTP ' + res.status);
-      const unpack = (tgz, into) => new Promise((resolve, reject) => execFile('tar', ['-xzf', tgz, '-C', into], { timeout: 120000 }, (err) => (err ? reject(new Error('could not unpack ' + name)) : resolve()))); // async, bounded (rank 13's census)
-      await landPrograms({ dir: frpDir(), body: res.body, archive: 'frp.tgz', prefix: name, programs: ['frpc'], unpack });
+      const unpack = (tgz, into) => new Promise((resolve, reject) => execFile('tar', ['-xzf', tgz, '-C', into], { timeout: 120000 }, (err) => (err ? reject(new Error('could not unpack ' + pin.folder)) : resolve()))); // async, bounded (rank 13's census)
+      await landPrograms({ name: 'frp', dir: frpDir(), body: res.body, archive: 'frp.tgz', folder: pin.folder, programs: ['frpc'], unpack, proof: { hash: 'sha256', holds: ({ hash }) => hash.toString('hex') === pin.sum } });
       h.rec().installedAt = Date.now();
       h.save();
       h.notify();
-      return { installed: true, version: FRP_VERSION };
+      return { installed: true, version: pin.version };
     };
+    const inst = installer({ id: 'frp', dir: frpDir, run: installing, changed: () => h.notify() });
 
     const verbs = {
       config(patch) {
@@ -854,7 +854,7 @@ module.exports = {
       },
 
       // B-574d: ONE install a folder at a time (the hub's own start and a person's press can ask together); the archive's road to bin/ = program-land.js
-      async install() { return oneInstall(frpDir(), installNow); },
+      async install() { return inst.install(); },
 
       start({ knock: withKnock = true } = {}) {
         // B-1217: a live relay client in this home is the first fact — its own run is already up; ANOTHER run's is never doubled
@@ -952,6 +952,7 @@ module.exports = {
         const reading = readingOwn(), hn = heldNow(), held = hn.any && !hn.own && !reading ? { pid: hn.any, start: startOf(hn.any), since: (() => { try { return require('../proc-identity.js').wallStartOf(startOf(hn.any)); } catch { return null; } })() } : null;   // its round: the pid file read ONCE a call
         return {
           installed: !!frpBin(),
+          ...(inst.refusal() ? { installRefused: inst.refusal() } : {}),   // 主开发 r15540: why the last install was refused — a code, the page words it
           configured: frpConfigured(),
           // WHICH field is missing (2.227.10, him188: he filled the address+port,
           // the token stayed empty, and the UI only said "relay not configured" —
