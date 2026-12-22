@@ -303,6 +303,7 @@ const REC_WAIT_DOUBT = 'its process record has not been read yet';   // r14222 e
 const HUB_MAIN_WORDS = 'this job is the running VibeSpace: it is not stopped here';
 const HUB_UNREAD_RECORD_WORDS = 'VibeSpace could not tell whether this job holds the running VibeSpace (its process record has not been read yet): it is not stopped here';   // row B-1ec1 slice A
 const HUB_UNREAD_WORDS = 'VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here';   // 主开发 r13809: the main door where its read did not answer
+const SIGNAL_OWED_WORDS = 'nothing was signalled yet: this machine did not list its processes when the signal was due — VibeSpace asks again by itself';   // 主开发 r15147 (4): a stop's signal refused as «not read» at its landing
 // B-2c5c (主开发 01:57Z): the errnos of a scope list that no longer EXISTS — read as an EMPTY scope (data/bin/job-wrapper.js holds the same set)
 const GONE_LIST = new Set(['ENOENT', 'ENOTDIR', 'ENODEV']);
 const pause = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -3711,6 +3712,7 @@ class JobManager {
   /** B-2c5c (THE MAIN DOOR): the refusal by name — said once a run and a road in the run's own log and the hub's; the job is not said
    *  stopped or ended (no stop asked, no grace, no kill step) */
   _hubMainRefusal(job, run, what = 'the stop', unread = false) {   // unread (主开发 r13809): the act's listing did not answer — refused by name, nothing signalled
+    if (unread && run) run._sigUnread = true;   // 主开发 r15147 (4): told to the signal at a stop's landing (_signalUnread)
     const recNo = unread && !(run && run._rec && run._rec['pid.json'] && run._rec['pid.json'].state === 'data');   // slice A: its record unread, not the listing
     const words = recNo ? HUB_UNREAD_RECORD_WORDS : unread ? HUB_UNREAD_WORDS : HUB_MAIN_WORDS, key = unread ? `${what} (${recNo ? 'record unread' : 'unread'})` : what;   // 主开发 r14210 should 5: one said-once key each
     const said = this._hubMainSaid || (this._hubMainSaid = new WeakMap()), roads = said.get(run) || new Set();
@@ -3980,7 +3982,24 @@ class JobManager {
       // r9404 (THE KILL LAW): the signal is BOUND TO ITS RUN — a run that ended while its intent waited (a restart's next run may be
       // stamped by now: the job's latest stamp is not this run's) gets nothing, said in its own log
       if (!this._runLive(job, run)) { say('its run had ended, nothing was signalled'); return this._stopNoRun(job, run, rec, runLog, !!cause); }
-      try { send(!!ok); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's signal failed — ${(e && e.message) || e}`); }
+      let sent = true;
+      delete run._sigUnread;
+      try { sent = send(!!ok); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's signal failed — ${(e && e.message) || e}`); }
+      // 主开发 r15147 (4): A SIGNAL REFUSED AS «NOT READ» IS OWED, NEVER SPENT (r13946 M1's law at the one door that lacked it) — where there
+      // is no process file system this signal reads its own listing, in a later turn than the press; when that one did not answer, nothing was
+      // signalled, and the clock stood all the same: no SIGTERM ever, a second press «already stopping», then the kill step's SIGKILL. Its
+      // clock and its kill step are taken back, and its cause is asked again by the pass that already asks it (the stop: requested with no
+      // clock; the time limit: not latched; the until-marker: its end owed). A signal refused for any other reason stands as before
+      if (sent === false && this._signalUnread(job, run)) {
+        const what = job._stopRequested ? 'the stop' : job._timedOut ? 'its time limit' : 'its until-marker';
+        rec.unsent = SIGNAL_OWED_WORDS;
+        say(SIGNAL_OWED_WORDS);
+        if (!run._owedSaid) { run._owedSaid = true; this._runLogLine(runLog, `[jobs] ${what}: ${SIGNAL_OWED_WORDS}`); this.d.log(`[jobs] ${job.id}: ${what}: ${SIGNAL_OWED_WORDS}`); this._touch(job, { what: `${what}: ${SIGNAL_OWED_WORDS}` }); }   // once a run
+        delete job._termAt; delete run._stepOwed;
+        if (!job._stopRequested) { if (job._timedOut) delete job._timedOut; else if (job._untilHit) run._untilTermOwed = true; }
+        for (const w of rec.waiters.splice(0)) { try { w(); } catch { } }
+        return;
+      }
       say();
       if (job._termAt) job._termAt = now();   // the stop's clock runs from its signal
       const owed = run._stepOwed; delete run._stepOwed;   // its kill step from the signal too: a second after the wrapper's grace, never inside it
@@ -3990,6 +4009,14 @@ class JobManager {
     if (handErr) { done(false); return rec; }   // r9404: never handed — durable() would find no store and answer «landed»
     try { W.durable(file, { timeoutMs: this.d.stopIntentMs ?? STOP_INTENT_MS, answer: done }); } catch { done(false); }
     return rec;
+  }
+  /** 主开发 r15147 (4): WAS THE SIGNAL JUST REFUSED BECAUSE NOTHING WAS READ (asked in the same loop turn, on the same one listing)? The main
+   *  door answered «not read», or the wrapper's identity cannot be told. Only where there is no process file system: false elsewhere */
+  _signalUnread(job, run) {
+    if (!this._listingRoad()) return false;
+    if (run._sigUnread) return true;
+    const st = this._readStamp(job);
+    return !!st && PI.aliveIdentity(st, this._actRead(st)) === null;
   }
   /** 主开发 r11256 (S2): THE INTENT NAMES ITS SENDER — this hub by its number AND its start (read once a life from its own line in the
    *  kernel's table); the wrapper takes an intent as the telling in hand only while that sender still stands. No table: a start of 0,
@@ -4121,7 +4148,7 @@ class JobManager {
       return;
     }
     if (r && act && act.run === run && act.done && act.r && act.r.unjudged && !r.kill) r.kill = { held: act.r.unjudged, words: this._actLeft(act.r).replace(/^; /, '') };   // B-6eab (c): what the act held back
-    const go = () => { if (r && rec && (rec.landed === false || rec.noRun)) r.intent = { onDisk: rec.landed !== false, ...(rec.noRun ? { signalled: false } : {}), words: [rec.landed === false ? rec.words : '', rec.noRun && rec.landed !== false ? rec.noRun : ''].filter(Boolean).join('; ') }; cb(); };   // r9488: every reply waiting on THIS stop gets its words (a new press dropped a settled record first: stop())
+    const go = () => { if (r && rec && (rec.landed === false || rec.noRun || rec.unsent)) r.intent = { onDisk: rec.landed !== false, ...(rec.noRun || rec.unsent ? { signalled: false } : {}), words: [rec.landed === false ? rec.words : '', (rec.noRun || rec.unsent) && rec.landed !== false ? rec.noRun || rec.unsent : ''].filter(Boolean).join('; ') }; cb(); };   // r9488: every reply waiting on THIS stop gets its words (a new press dropped a settled record first: stop())
     if (!rec || rec.landed !== null || !run._termPending) return go();
     rec.waiters.push(go);
   }
@@ -7783,7 +7810,7 @@ class JobManager {
     // start was needed) — it is REMEMBERED and done when the stop ends (_finalizeRun), said with the grace left
     const run0 = job.runs && job.runs[job.runs.length - 1];
     if (run0 && run0._stopWaits && !run0._stopWaits.owed) { const what = `the ${run0._stopWaits.verb} that waited for its process record is dropped: a start was pressed after it`; delete run0._stopWaits; this.d.log(`[jobs] ${job.id}: ${what}`); this._touch(job, { what }); }   // 主开发 r14118 S1: the latest press wins
-    if ((job._termAt || job._stopForce || (this._unreadStops && this._unreadStops.has(run0))) && this._runLive(job, run0)) {   // the stamp unit: a way-out Stop's forward too
+    if ((job._termAt || job._stopForce || (this._unreadStops && this._unreadStops.has(run0)) || (run0 && run0._stopIntent && run0._stopIntent.unsent)) && this._runLive(job, run0)) {   // the stamp unit: a way-out Stop's forward too; r15147 (4): and a stop whose signal is owed
       job._startAfterStop = true;
       this.d.log(`[jobs] ${job.id}: a start asked while its stop runs — it starts when the stop ends`);
       const left = job._termAt ? Math.max(0, Math.ceil((job._termAt + this._killStepMs() - now()) / 1000)) : null;   // a forced / not-yet-reached stop has no grace clock

@@ -2,7 +2,8 @@
 // test-job-no-procfs-round — row B-8e39's short round, F-D (主开发 r12854 / r12858): the listing's own end and one waiter, never two
 // listing children. Section 8's first part (its judges: test-job-no-procfs-judges; its removals: test-job-no-procfs-acts).
 // Section 10, 主开发 r13809: the main door where there is no process file system — (a) a job that holds this hub refused, (c) one
-// that does not signalled; here, not in -acts, for -acts' ten seconds ((b) stays there, its removal scene). Its four scenes run at once.
+// that does not signalled; here, not in -acts, for -acts' ten seconds ((b) stays there, its removal scene). 主开发 r15147 (4): its scenes are
+// judged by facts (the signal made, the wrapper's own end), and a stop's signal that met a listing with no answer stays owed. All at once.
 // Split out of test-job-no-procfs by its sections (主开发 r12879: each part under 10 s by a quiet reading); every leg moved word for word.
 // The same stand-ins as that suite: the judge's process root pointing nowhere, a stand-in `ps` first on the PATH answering only for the
 // numbers this suite started (and the hub's own), the whole listing a picture of its ask. FAST, in-process.
@@ -121,6 +122,10 @@ async function wrapperScene(tag, text, row, { argv = null, startReadMs = 0, ctl 
 }
 
 const { JobManager: REAL } = require(path.join(ROOT, 'src/jobs.js'));
+// 主开发 r15147 (4): every signal made to a recorded process by its identity, passed through and noted (the engine and its copies share this one
+// module); FACT_MS: how long a FACT is waited for — never a time that is judged
+const SIGS = [], FACT_MS = 30000, sig0 = PI.signalIdentity;
+PI.signalIdentity = (id, sig, o) => { const r = sig0(id, sig, o); if (sig && r && r.ok) SIGS.push({ pid: Number(id && id.pid), sig }); return r; };
 // r12875 (a): WHERE THE SECONDS GO — each section's own milliseconds, printed in the suite's output (the quiet reading's list)
 const SEC = []; let secAt = Date.now(), secName = 'setup';
 const T = (name) => { const t = Date.now(); SEC.push([secName, t - secAt]); secAt = t; secName = name; };
@@ -248,15 +253,20 @@ const eHR = await ticksScene(FBJ([["      if (this._cronHeld) { const L1 = this.
 T('§8 never two children');
 const eC = await childScene(REAL, 'child'), eCR = await childScene(FBJ([["    if (this._listingChild) return Promise.resolve({ rows: null, askedAt: Date.now(), askedMono: monoNow(), stuck: true });\n", '', 'r12858 (1) the child\'s mark']], 'fd-child-red'), 'child-red');   // after both chains: it stands in for the one listing call
 T('§10 r13809 the main door');
-const [mA, mAR, mC, mCR, oL, oLR, oM, oMR, oK, oKR, pN, pNR] = await Promise.all([   // r13809 + r13946: the door scenes AT ONCE (each its own world and engine; no placed row, no timing judged beside a read)
-  doorScene(REAL, 'mdoor-held', true, 500),
-  doorScene(FBJ([["    else if (this._listingRoad()) {   // 主开发 r13809", "    else if (false) {   // RED (the tip's door: the process file system alone) — 主开发 r13809", 'r13809 the tip\'s door']], 'mdoor-held-red'), 'mdoor-held-red', true, 4000),
-  doorScene(REAL, 'mdoor-free', false, 4000),
-  doorScene(FBJ([["      yes = c.reached;", "      yes = true;   /* RED: every job held for the hub */", 'r13809 every job held']], 'mdoor-free-red'), 'mdoor-free-red', false, 500),
-  onceScene(REAL, 'once-limit', 'limit'), onceScene(FBJ([["        if (hm) { if (hm !== 'unread') run._limitRefused = true;", "        if (hm) { run._limitRefused = true;   /* RED: the latch */", "r13946 M1 the limit latch"]], 'once-limit-red'), 'once-limit-red', 'limit'),
-  onceScene(REAL, 'once-marker', 'marker'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(job, run, 'its until-marker', true); return; }\n        delete run._untilOwed;", "        if (hm === 'unread') { run._untilRefused = true; this._hubMainRefusal(job, run, 'its until-marker', true); return; }   /* RED: the latch */\n        delete run._untilOwed;", "r13946 M1 the marker latch"]], 'once-marker-red'), 'once-marker-red', 'marker'),
-  onceScene(REAL, 'once-look', 'look'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); continue; }", "        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); this._lateStarts.delete(ctl); continue; }   /* RED: the entry dropped */", "r13946 M1 the look dropped"]], 'once-look-red'), 'once-look-red', 'look'),
+const OWED_CUT = [["        if (!job._stopRequested) { if (job._timedOut) delete job._timedOut; else if (job._untilHit) run._untilTermOwed = true; }\n", '', 'r15147 (4) the limit and the marker not asked again']];
+const [mA, mAR, mC, mCR, oL, oLR, oM, oMR, oK, oKR, pN, pNR, lS, lSR, lNS, lL, lLR, lM, lMR] = await Promise.all([   // r13809 + r13946 + r15147: the door scenes AT ONCE (each its own world and engine; no placed row, no timing judged beside a read)
+  doorScene(REAL, 'mdoor-held', true),
+  doorScene(FBJ([["    else if (this._listingRoad()) {   // 主开发 r13809", "    else if (false) {   // RED (the tip's door: the process file system alone) — 主开发 r13809", 'r13809 the tip\'s door']], 'mdoor-held-red'), 'mdoor-held-red', true),
+  doorScene(REAL, 'mdoor-free', false),
+  doorScene(FBJ([["      yes = c.reached;", "      yes = true;   /* RED: every job held for the hub */", 'r13809 every job held']], 'mdoor-free-red'), 'mdoor-free-red', false),
+  onceScene(REAL, 'once-limit', 'limit'), onceScene(FBJ([["        if (hm) { if (hm !== 'unread') run._limitRefused = true;", "        if (hm) { run._limitRefused = true;   /* RED: the latch */", "r13946 M1 the limit latch"]], 'once-limit-red'), 'once-limit-red', 'limit', true),
+  onceScene(REAL, 'once-marker', 'marker'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(job, run, 'its until-marker', true); return; }\n        delete run._untilOwed;", "        if (hm === 'unread') { run._untilRefused = true; this._hubMainRefusal(job, run, 'its until-marker', true); return; }   /* RED: the latch */\n        delete run._untilOwed;", "r13946 M1 the marker latch"]], 'once-marker-red'), 'once-marker-red', 'marker', true),
+  onceScene(REAL, 'once-look', 'look'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); continue; }", "        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); this._lateStarts.delete(ctl); continue; }   /* RED: the entry dropped */", "r13946 M1 the look dropped"]], 'once-look-red'), 'once-look-red', 'look', true),
   paceScene(REAL, 'pace'), paceScene(FBJ([["    if (!heldRows && !press && this._doorUnreadAt && now() - this._doorUnreadAt < pace) return", "    if (false) return   /* RED: the pace cut */", "r13946 M2 the pace"]], 'pace-red'), 'pace-red'),
+  landingScene(REAL, 'land-stop', 'stop'), landingScene(FBJ([["      if (sent === false && this._signalUnread(job, run)) {", "      if (false) {   /* RED: the refused signal's answer read by nobody */", 'r15147 (4) the release']], 'land-stop-red'), 'land-stop-red', 'stop'),
+  landingScene(FBJ([[" || (run0 && run0._stopIntent && run0._stopIntent.unsent)) && this._runLive(job, run0)) {", ") && this._runLive(job, run0)) {   /* RED: the owed stop unknown to a start */", 'r15147 (4) the start']], 'land-start-red'), 'land-start-red', 'stop'),
+  landingScene(REAL, 'land-limit', 'limit'), landingScene(FBJ(OWED_CUT, 'land-limit-red'), 'land-limit-red', 'limit', true),
+  landingScene(REAL, 'land-marker', 'marker'), landingScene(FBJ(OWED_CUT, 'land-marker-red'), 'land-marker-red', 'marker', true),
 ]);
 const tN = turnScene(REAL, 'turn'), tNR = turnScene(FBJ([["    const k = stamp.lform === 'p' ? 'own' : 'birth';", "    const k = `${Number(stamp.pid)} ${stamp.lform || ''} ${stamp.lstart}`;   /* RED: one a stamp */", "r13946 M3 one a stamp"]], 'turn-red'), 'turn-red');   // synchronous: each counts its own reads alone
 console.log('§8 r12854 F-D — R3 and r12858 (1)');
@@ -275,10 +285,22 @@ r3b(eH, eH.spawns === 0 && eH.runs === 0, 'F-D R3 (b) A TICK RESUMED AFTER ITS S
 r3b(eHR, eHR.spawns === 1, 'RED (today\'s, in a copy): the resumed tick fired over the hold it read before its wait — the law above bites');
 
 console.log('§10 主开发 r13809 — the main door where there is no process file system (the act\'s one listing, r13812; here for -acts\' ten seconds)');
-ok(mA.code === 'hub-is-main' && !mA.unread && /this job is the running VibeSpace/.test(mA.error) && !mA.signalled, '主开发 r13809 (a) A JOB THAT HOLDS THIS HUB (its wrapper the hub\'s parent on the act\'s listing): its Stop REFUSED by the main door, nothing signalled — the job stands', mA);
-ok(mAR.code !== 'hub-is-main' && mAR.signalled, 'RED (the tip\'s door, the process file system alone, in a copy): the same Stop goes through and signals the wrapper the hub runs under — the law above bites', mAR);
-ok(mC.code !== 'hub-is-main' && mC.signalled, '主开发 r13809 (c) A JOB THAT DOES NOT HOLD THE HUB (the hub\'s chain on the act\'s listing never meets its wrapper): its Stop signals as today — it ends', mC);
-ok(mCR.code === 'hub-is-main' && !mCR.signalled, 'RED (a door that holds every job for the hub, in a copy): the same Stop refused, nothing signalled — the leg tells the two apart', mCR);
+// 主开发 r15147 (4): a scene is judged only where it FORMED, each else a red by its name: the press's listing never answered; the stop was taken
+// and its signal's listing never answered. A stop taken, landed and neither signalled nor owed is the law's own red
+const m10 = (x, cond, name) => (x.unread ? ok(false, `NOT FORMED — ${name}: this machine's listing answered none of ${x.presses} presses — nothing of it is judged`, x) : !x.code && !x.heard && x.landed === null ? ok(false, `NOT FORMED — ${name}: the stop's intent did not settle in ${FACT_MS / 1000} s`, x) : !x.heard && x.owed ? ok(false, `NOT FORMED — ${name}: this machine's listing answered none of the ${x.passes} passes after the landing`, x) : ok(cond, name, x));
+m10(mA, mA.code === 'hub-is-main' && /this job is the running VibeSpace/.test(mA.error) && !mA.heard && !mA.asked, '主开发 r13809 (a) A JOB THAT HOLDS THIS HUB (its wrapper the hub\'s parent on the act\'s listing): its Stop REFUSED by the main door, nothing signalled — the job stands');
+m10(mAR, mAR.code !== 'hub-is-main' && mAR.signalled, 'RED (the tip\'s door, the process file system alone, in a copy): the same Stop goes through and signals the wrapper the hub runs under — the law above bites');
+m10(mC, mC.code !== 'hub-is-main' && /^SIGTERM/.test(mC.heard) && mC.signalled, '主开发 r13809 (c) A JOB THAT DOES NOT HOLD THE HUB (the hub\'s chain on the act\'s listing never meets its wrapper): its Stop signals as today — it ends');
+m10(mCR, mCR.code === 'hub-is-main' && !mCR.heard, 'RED (a door that holds every job for the hub, in a copy): the same Stop refused, nothing signalled — the leg tells the two apart');
+const land = (x, cond, name) => ok(!!(x.formed && cond), x.formed ? name : `NOT FORMED — ${name}: the landing's listing was not the one that gave nothing`, x);
+land(lS, !lS.clock && lS.heard === 'SIGTERM' && lS.ended && lS.said === 1, '主开发 r15147 (4) A STOP WHOSE SIGNAL MET A LISTING THAT DID NOT ANSWER (at its intent\'s landing) IS OWED, NEVER SPENT: its clock taken back, said once, and the next paced pass sends its SIGTERM — the job ends by it, no SIGKILL');
+land(lS, lS.reply && lS.reply.signalled === false && /VibeSpace asks again by itself$/.test(lS.reply.words) && lS.start.pending && /^still stopping — it starts when the stop ends/.test(lS.start.words), 'r15147 (4) AND SAID TO THE PERSON: the Stop\'s reply says nothing was signalled yet; a start pressed meanwhile is remembered, never «already running»');
+land(lSR, lSR.clock && /^SIGKILL/.test(lSR.heard) && !/SIGTERM/.test(lSR.heard) && !lSR.said, 'RED (the release, in a copy: the refused signal\'s answer read by nobody): its clock stands, no SIGTERM ever comes, and the kill step ends the job by SIGKILL — the law above bites');
+land(lNS, !lNS.start.pending && /already running/.test(lNS.start.words), 'RED (a start that does not know the owed stop, in a copy): the start is refused «already running» while the stop is still to come — the law above bites');
+land(lL, !lL.clock && !lL.latched && lL.heard === 'SIGTERM' && lL.ended, 'r15147 (4) A TIME LIMIT whose signal met it: not latched, asked again at the next pass — SIGTERM');
+land(lLR, lLR.latched && !lLR.heard, 'RED (the limit left latched, in a copy): three passes on, nothing was ever signalled — the law above bites');
+land(lM, !lM.clock && lM.heard === 'SIGTERM' && lM.ended, 'r15147 (4) AN UNTIL-MARKER\'s END whose signal met it stays owed: SIGTERM at the next pass');
+land(lMR, !lMR.heard, 'RED (its end not owed again, in a copy): three passes on, nothing was ever signalled — the law above bites');
 console.log('§11 主开发 r13946 — not read never closes a door (M1), its retry paced for the whole hub (M2), one listing a loop turn (M3)');
 ok(oL.reads >= 2 && !oL.first.timedOut && oL.timedOut && oL.signalled, '主开发 r13946 M1 THE TIME LIMIT over a listing that did not answer once: refused by name, NOT latched — at the next paced pass the limit acts and the run is stopped', oL);
 ok(!oLR.timedOut, 'RED (the latch, in a copy): the limit refused once is never enforced again — the law above bites', oLR);
@@ -301,8 +323,23 @@ PI.setProcRoot(null);
 // 主开发 r13946 M1: A LISTING THAT DID NOT ANSWER ONCE, THEN ANSWERS — each door that would have latched is tried again at the next paced
 // pass: the time limit acts, the until-marker completes (its sighting PLACED: the scan had seen it at an unread door), the late look
 // stops its wrapper. RED: the latch (the limit's refused mark, the marker's refused mark, the look's entry dropped)
-async function onceScene(JM, tag, road) {
-  const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0), run = w.run(0);
+// 主开发 r15147 (4): THE FACTS A DOOR SCENE IS JUDGED BY — every signal this process makes to a wrapper by its identity (the engine's own
+// call, passed through and noted by its number) and, for one that heard its stop, its own end; never a window counted from the press: the
+// product's own bounds (the intent's 2 s, the listing's 3 s) add up past any short one on a loaded machine
+function heardBy(pid) { return SIGS.filter((s) => s.pid === pid).map((s) => s.sig); }
+/** THE ENGINE's PASSES, each awaited, until `fact` or FACT_MS; a stop whose signal rides its intent's landing is waited for, no pass beside
+ *  it. `max`: a red's — so many whole passes with nothing in flight and no fact IS its fact. → the passes made */
+async function passesUntil(w, fact, { max = Infinity } = {}) {
+  const run = w.run(0), t = Date.now(); let n = 0;
+  while (!fact() && Date.now() - t < FACT_MS) {
+    if (run._termPending) { await until(() => fact() || !run._termPending, FACT_MS); continue; }
+    if (n >= max) break;
+    await sleep(5); await w.jm._sweep().catch(() => { }); n++;
+  }
+  return n;
+}
+async function onceScene(JM, tag, road, red = false) {
+  const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0), run = w.run(0), wp = w.ws[0].w.pid;
   if (road === 'limit') { job.kind = 'task'; job.timeoutMs = 1; }
   if (road === 'marker') { job.kind = 'task'; job.untilOutput = 'r13946-never-printed'; run._untilOwed = true; }
   if (road === 'look') { w.jm._lateLook(job, run); for (const l of w.jm._lateStarts.values()) l.until = Date.now() + 60000; }
@@ -310,9 +347,10 @@ async function onceScene(JM, tag, road) {
   await w.jm._sweep().catch(() => { });
   const looksOf = () => (w.jm._lateStarts ? w.jm._lateStarts.size : 0);   // made at its first late look
   const first = { timedOut: !!job._timedOut, hit: !!job._untilHit, looks: looksOf() };
-  await sleep(5); await w.jm._sweep().catch(() => { });
-  const out = { road, reads, first, timedOut: !!job._timedOut, hit: !!job._untilHit, looks: looksOf() };
-  out.signalled = road === 'marker' ? null : await ended(w.ws[0].w, 4000);
+  let timedOut = false, hit = false;
+  const passes = await passesUntil(w, () => { timedOut = timedOut || !!job._timedOut; hit = hit || !!job._untilHit; return road === 'marker' ? hit : heardBy(wp).length > 0; }, red ? { max: 2 } : {});   // r15147 (4): the pass after the one it was refused at — or the next whose listing answers
+  const out = { road, reads, first, passes, timedOut, hit, looks: looksOf(), heard: heardBy(wp).join() };
+  out.signalled = road === 'marker' || !out.heard ? false : await ended(w.ws[0].w, FACT_MS);
   await w.end();
   return out;
 }
@@ -336,13 +374,57 @@ function turnScene(JM, tag) {
   try { e.jm._actRead({ pid: 2, lstart: t, lform: 'u' }); e.jm._actRead({ pid: 3, lstart: t, lform: 'u' }); } finally { PI.readOnce = R0; try { e.jm.shutdown(); } catch { } }
   return n;
 }
-async function doorScene(JM, tag, held, waitMs) {   // waitMs: how long «nothing signalled» is watched (an end comes at once where one is sent)
-  const w = await fbWorld(JM, tag), wp = w.ws[0].w.pid;
-  if (held) w.jm.d.hubListing = (rows) => { const m = new Map(rows), me = m.get(process.pid); if (me) m.set(process.pid, { ...me, ppid: wp }); return m; };
+/** THE PRESS AS A PERSON MAKES IT: again while its own listing did not answer (a loaded machine); after five the scene never formed */
+async function pressRead(w) {
   await w.jm.pressReady(w.job(0));   // row B-1ec1 slice A (主开发 r14247): the press as its door makes it — the run's records answered first
-  const r = w.jm.stop(w.job(0)) || {};
-  const signalled = await ended(w.ws[0].w, waitMs);
-  const out = { code: r.code || null, unread: r.unread === true, error: r.error || '', signalled };
+  let r = {}, presses = 0;
+  do { r = w.jm.stop(w.job(0)) || {}; presses++; } while (r.unread && presses < 5 && (await sleep(20), true));
+  return { r, presses };
+}
+async function doorScene(JM, tag, held) {
+  const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0), run = w.run(0), wp = w.ws[0].w.pid;
+  if (held) w.jm.d.hubListing = (rows) => { const m = new Map(rows), me = m.get(process.pid); if (me) m.set(process.pid, { ...me, ppid: wp }); return m; };
+  const { r, presses } = await pressRead(w);
+  // the stop TAKEN: until its signal is made (its landing's own listing may not answer either: the pass asks again). REFUSED: one whole pass
+  // after it, the only other door there is — nothing in flight, nothing signalled
+  const passes = await passesUntil(w, () => heardBy(wp).length > 0, r.code ? { max: 1 } : {});
+  const heard = heardBy(wp).join();
+  const out = { code: r.code || null, unread: r.unread === true, error: r.error || '', presses, passes, landed: run._stopIntent ? run._stopIntent.landed : null, owed: !!(run._stopIntent && run._stopIntent.unsent), heard, asked: !!job._stopRequested };
+  out.signalled = !!heard && await ended(w.ws[0].w, FACT_MS);
+  out.logs = w.logs.slice(-6);
+  await w.end();
+  return out;
+}
+// 主开发 r15147 (4): THE LISTING DOES NOT ANSWER AT THE STOP's LANDING — placed by construction: the first door asked after the run's intent has
+// landed (that turn's own read; the press's, or the pass's, answered) is handed no rows, and what stands is read right after that act, before
+// any pass. A Stop, a time limit, an until-marker whose grace ended. The minute a kill step waits is then PLACED as passed (a clock still
+// standing is set back), and the engine's own passes go on
+async function landingScene(JM, tag, road, red = false) {
+  const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0), run = w.run(0), wp = w.ws[0].w.pid;
+  const out = { road, formed: false }; let missed = false, pressed = null;
+  const landed = () => !missed && !!run._stopIntent && run._stopIntent.landed !== null;
+  const look = () => {
+    out.formed = !heardBy(wp).length; out.clock = !!job._termAt; out.latched = !!job._timedOut;
+    if (road === 'stop') { const reply = { ok: true }; w.jm.stopIntentAnswer(job, reply, () => { out.reply = reply.intent || null; }); const st = w.jm.start(job) || {}; out.start = { pending: st.pending === true, words: st.words || st.error || '' }; }
+    if (job._termAt) job._termAt -= 3600000;
+    out.looked = true;
+  };
+  w.jm.d.hubListing = (rows) => (landed() ? null : rows);
+  const refuse = w.jm._hubMainRefusal.bind(w.jm);
+  w.jm._hubMainRefusal = (j, r, what, unread) => { const x = refuse(j, r, what, unread); if (unread && landed()) { missed = true; queueMicrotask(look); } return x; };   // the act is one synchronous run: the look comes right after it
+  if (road === 'stop') { const { r } = await pressRead(w); pressed = { code: r.code || null, unread: r.unread === true }; }
+  else {
+    job.kind = 'task';
+    if (road === 'limit') job.timeoutMs = 1; else { job._untilHit = true; run._untilTermOwed = true; }
+    await passesUntil(w, () => !!run._stopIntent);
+  }
+  out.press = pressed;
+  await until(() => out.looked, pressed && pressed.code ? 0 : FACT_MS);
+  out.passes = out.formed ? await passesUntil(w, () => heardBy(wp).length > 0, red ? { max: 3 } : {}) : 0;
+  out.heard = heardBy(wp).join();
+  out.ended = !!out.heard && await ended(w.ws[0].w, FACT_MS);
+  out.said = w.logs.filter((l) => /: (the stop|its time limit|its until-marker): nothing was signalled yet/.test(l)).length;   // the engine's own line (the intent's missed bound says it a second time, in its own words)
+  out.logs = w.logs.slice(-6);
   await w.end();
   return out;
 }
