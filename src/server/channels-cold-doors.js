@@ -1,8 +1,8 @@
 'use strict';
 // B-f37d C3 (lane hub-loop-stalls, 主开发 r8138 / r8393 / r8399): THE PROMOTE DOORS — every road where a conversation's NAME arrives
 // from outside and the row it needs may be a COLD thread of the account's archive (src/channel-cold-store.js, C1b).
-// DARK: an account HAS an archive only when its RECORD says so (rec.archive.next above zero — the walk's own record write, C2) AND the
-// store is started (C2). Otherwise every door here answers in the same turn as the release does: no await, no read, one lookup.
+// AN ACCOUNT HAS AN ARCHIVE only when its RECORD says so (rec.archive.next above zero — the walk's own record write) AND the store is
+// started (a person's act: that file's head). Otherwise every door here answers in the same turn as the release does: no await, no read, one lookup.
 // THE PROMOTE (memo F5; D1 «no tombstone»): ONE journaled birth of the release's row — entry() plus the cold line's facts, readAt the
 // LIVE record's linkedAt, no listedAt, app only when true, tracked deleted (admitListed's own fill) — inside ONE index update that writes
 // NOTHING when the key is already hot. The cold copy is never written.

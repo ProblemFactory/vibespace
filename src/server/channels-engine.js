@@ -7098,8 +7098,8 @@ function create(deps = {}) {
   // store writer: the segment, then its manifest (store.cold.land), then the record's check `archive.next` and the walk's cursor
   // (store.adapters.update + landed()). It spends step 3A's share of the account's minute (the spender class `walk`, with the fetches
   // by themselves) and HOLDS behind the live work and a person's own reads exactly as step 3A does (walkHold, r9356 (2)). NOTHING
-  // STARTS BY ITSELF (r9356 (4)): the cold store is started only for a record a person switched on or one whose archive exists
-  // (coldStartOwed), and at a start only a walk a person turned on goes on (coldWalkResume); a hub where nobody pressed stays dark.
+  // STARTS BY ITSELF (r9356 (4)): the cold store is started only for a record a person switched on or one whose archive exists (coldStartOwed),
+  // or for a mailbox's link, one listing long (channels-cold-doors.js orphanFor); at a start only a walk a person turned on goes on (coldWalkResume)
   /** r9356 (1): a thread's units — ONE naming read (gmail.js NAME_READ_UNITS 20) and its share of a listing page (10 units / 100). */
   const COLD_WALK_UNITS = 20.1;
   const coldWalkBusy = new Map();   // account id → the step in flight (ONE an account)
@@ -7120,7 +7120,7 @@ function create(deps = {}) {
    *  stand there is named again; the doors' «listed» answers false there). */
   const coldLive = (acct, id) => { const c = store.cold; if (!c || !c.holds(acct)) return null; const pr = c.probe(acct, String(id)); return pr ? pr.live === true : null; };
   const coldMemOf = (id) => { let m = coldWalkMem.get(id); if (!m) { m = { threads: [], page: null, nextToken: undefined, delta: {}, whySaved: null, seenSeg: -1, ended: false, listedBy: undefined, covered: undefined, pending: { rows: 0, bytes: 0, landings: 0 }, tries: new Map() }; coldWalkMem.set(id, m); } return m; };
-  /** r9356 (4): THE COLD STORE STARTS ONLY FOR A PERSON's ACT — a mail record a person switched on, or one whose archive exists. */
+  /** r9356 (4): THE COLD STORE STARTS ONLY FOR A PERSON's ACT — a mail record a person switched on, or one whose archive exists (its other start: a link's listing, orphanFor). */
   function coldStartOwed() {
     const cold = store && store.cold;
     if (!cold || typeof cold.start !== 'function' || typeof cold.stats !== 'function') return false;

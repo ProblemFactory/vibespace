@@ -1,6 +1,6 @@
 'use strict';
 // B-f37d C1a (lane bl-scratch, 主开发 r6756 / r7013 / r7144): THE BORN-COLD ARCHIVE's INDEX — PURE: no require, no clock, no random,
-// no process; plain typed arrays only. DARK: nothing in the product calls it (C1b's reader will build it, the main thread will read it).
+// no process; plain typed arrays only. The archive's reader thread builds and merges it (src/channel-cold-worker.js), the main thread reads it.
 //
 // THE LAYOUT (the C0 memo's F3; measure m4: 29 B a cold thread): ord = a dense number in segment order.
 //   H Float64 the print · A Float64 lastAt · O Uint32 the row line's offset in its FILE (its length: the next ord's offset in the

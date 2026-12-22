@@ -1,8 +1,8 @@
 'use strict';
 // B-f37d C1b (lane bl-scratch, 主开发 r6756 / r7257 / r7298): THE COLD ARCHIVE's STORE — an account's born-cold threads at rest in
 // data/channels/<account>/cold/ (C1a's segments, src/channel-cold-format.js; their index, src/channel-cold-index.js), on the main
-// thread. DARK: nothing in the product calls start() (C2 wires it after the port); the store opens nothing at require and nothing
-// before start(), and the reader thread (src/channel-cold-worker.js) is made at the first need after it.
+// thread. start() IS CALLED FOR A PERSON's ACT ALONE, by two roads: the engine's coldStartOwed, and a mailbox's link (channels-cold-doors.js
+// orphanFor). Nothing is opened at require nor before start(); the reader thread (src/channel-cold-worker.js) is made at the first need after it.
 // THE MAIN THREAD TOUCHES NO BYTE OF THE ARCHIVE (kb-design-lessons §19): no read, stat or list here and no synchronous disk call —
 // the reader reads, the store writer (src/store-writer.js, its own thread) writes.
 // THE LANDING (F2) — a kill between any two steps loses no thread and lands none twice (the index's dead rule counts a re-landed
@@ -84,7 +84,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   const W = () => (typeof writer === 'function' ? writer() : writer) || require('./store-writer.js').storeWriter();
   const folderOf = (acct) => path.join(dir, (segOf || ((a) => require('./channel-store.js').safeSeg(a)))(acct), COLD);
   const warn = (line) => { try { (log.warn || log.log || console.warn).call(log, line); } catch { } };
-  /** C5 unit D (主开发 r9321): the hub's own words at an account's ready and at a merge — DARK until the switch (a store never started
+  /** C5 unit D (主开发 r9321): the hub's own words at an account's ready and at a merge — none where the store is never started (it
    *  readies nothing and merges nothing); never a count of a real hub in a committed file, only the hub's own journal */
   const note = (line) => { try { (log.info || log.log || console.log).call(log, line); } catch { } };
   const mbOf = (b) => (b / 1048576).toFixed(1);
@@ -282,7 +282,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       let k = 0;
       const ts = now();
       for (const pr of A.hot) { const m = X.shadow(A.gen, pr); A.kept.live -= m; A.kept.shadowed += m; if (++k % SLICE === 0) { await turn(); if (A.gone) throw goneErr(); } }
-      // C5 unit D: THE READY LINE — what the owner's hub will read after the switch (the build's size and time, the shadow pass, the sum)
+      // C5 unit D: THE READY LINE — said at each ready that built an account's generation (its size and time, the shadow pass, the sum)
       note(`[channels] a cold archive is ready: ${acct} — ${A.gen.n} threads in ${A.gen.table.length} segments, ${A.read} bytes read, built in ${A.buildMs} ms; ${k} hot keys shadowed in ${now() - ts} ms; the arrays' sum ${mbOf(arraysBytes())} of ${ceilingMb()} MB`);
       A.readyDone = true;
       return answerOf(A);
@@ -810,7 +810,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   function stop() { stopped = true; const w = worker; worker = null; return w ? w.terminate().then(() => true, () => true) : Promise.resolve(true); }
 
   /** THE MEMORY CENSUS's ROW (r7298 (2)): shared buffers are outside the heap figure — the live generations and the one a merge holds
-   *  until its swap. PROVISIONAL under the owner's memory budget (its numbers wait on the measuring run). Wired with C2's start. */
+   *  until its swap. PROVISIONAL under the owner's memory budget (its numbers wait on the measuring run). Asked by the engine's coldCensus. */
   function cacheCensus() {
     let count = 0;
     for (const A of accts.values()) { if (A.gen && !A.gone) count += A.gen.n; }

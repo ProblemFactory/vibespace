@@ -1,7 +1,7 @@
 'use strict';
 // B-f37d C1a (lane bl-scratch, 主开发 r6756 / r7013 / r7144): THE BORN-COLD ARCHIVE's SEGMENT FORMAT — PURE: no require of any
 // kind (the PURE tier), no clock, no random, no process; only the language's own built-ins (Uint8Array, DataView, TextEncoder /
-// TextDecoder). DARK: nothing in the product calls it (C1b's cold store will). A segment is written once and never changed.
+// TextDecoder). The cold store builds and checks a segment with it, its reader thread reads one. A segment is written once and never changed.
 //
 // A SEGMENT (the C0 memo's F1; the head 512 bytes by r7013 (1); the names block kept by measure m7):
 //   [0, 512)        the HEAD: one JSON object padded with spaces to 511 bytes, then a newline —

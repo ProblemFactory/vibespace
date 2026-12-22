@@ -1,7 +1,7 @@
 'use strict';
 // B-f37d C1b (lane bl-scratch, 主开发 r6756 / r7257 / r7298): THE COLD ARCHIVE's READER — ONE worker thread, the only reader of an
 // account's archive (data/channels/<account>/cold/: manifest.json and seg-<6 digits>.vsc, every name from the manifest — the
-// folder is never listed). DARK: src/channel-cold-store.js starts it at its start() and nothing in the product calls that yet.
+// folder is never listed). Made by src/channel-cold-store.js at the first need after its start() (who calls that: the head there).
 // THE MAIN THREAD READS NOTHING OF THE ARCHIVE (kb-design-lessons §19): every byte is read here, by fs.promises, a file opened,
 // read and closed inside ONE call (no descriptor kept between calls); the main thread gets parsed answers and the arrays.
 // THE ONE-WRITER LAW (r7298 (1)): this thread builds a generation's H A O K T F in SharedArrayBuffers (C1a's index with the shared
