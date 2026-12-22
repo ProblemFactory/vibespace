@@ -423,6 +423,14 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     ok('RED: the pools\' block without the member-bound return draws a hot switch for a pool with no link ⇒ the ⋯ leg is red', hot.menu.join() !== 'Members & placement…' && /Hot switch/.test(hot.menu.join()), hot.menu.join(' | '));
     const partsAll = await imp(editAnchor(SRC, '  return bound ? { placement: false, keys: false, memberActs: false } : { placement: true, keys: true, memberActs: true };', '  return { placement: true, keys: true, memberActs: true };', 'src/lib/manage-agents.js'), 'parts-all');
     ok('RED: parts that ignore the served row draw the placement radio and the keys section for a member-bound pool ⇒ the dialog leg is red', partsAll.poolDialogParts({ bound: true }).placement && partsAll.poolDialogParts({ bound: true }).keys);
+    // r15289 (b): «Move without asking» says what happens there with Auto-continue on and off, in each language; the row under «Ask me first» promises nothing
+    const T = async (l) => { const d = l === 'en' ? {} : (await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default; return (k) => d[k] || k; }, esc = (x) => String(x);
+    const said = async (m, l, boundMove) => (/<div class="usage-note pool-bound-note">([\s\S]*?)<\/div>/.exec(m.boundMoveRowHtml({ bound: true, boundMove }, await T(l), esc)) || [])[1] || '';
+    const SAYS = { en: 'With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.', zh: '「自动继续」开着时，它会在那里自己继续；否则你输入之前不会发送任何内容。', ja: '自動続行がオンなら、そこで自動で続行します。オフなら、入力するまで何も送信しません。' };
+    const wordsOf = async (m) => { const o = {}; for (const l of Object.keys(SAYS)) o[l] = (await said(m, l, 'allow')).includes(SAYS[l]) && !(await said(m, l, 'ask')).includes(SAYS[l]); return o; };
+    const both = await wordsOf(MA), OLD_WORDS = await wordsOf(await imp(editAnchor(SRC, 'With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.', 'It is ready there, and nothing is sent until you type.', 'src/lib/manage-agents.js'), 'bound-row-old-words'));
+    ok('«Move without asking»: with Auto-continue on it goes on there by itself, otherwise nothing is sent until you type (English, Chinese, Japanese)', both.en && both.zh && both.ja, JSON.stringify(both));
+    ok('RED: the row with the sentence of the release before says nothing is sent whatever the switch says ⇒ that leg is red', !OLD_WORDS.en && !OLD_WORDS.zh && !OLD_WORDS.ja, JSON.stringify(OLD_WORDS));
     am.remove(pool.id); pool = null;   // removed while its caps still say pool (the store's own road), then the caps say no pool
     cap.pool = false; cap.memberBound = false;
     const gateless = await draw(await imp(editAnchor(SRC, '    if (poolCapable(be) && list.some(', '    if (list.some(', 'src/lib/manage-agents.js'), 'no-caps-gate'));

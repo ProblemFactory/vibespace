@@ -63,7 +63,7 @@ const step = (i, type, at, content) => JSON.stringify({ step_index: i, source: t
 function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow', holders = false, third = false, paceMs = 5 } = {}) {
   const root = scratchDir('goeson-w' + (++seq)), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');
   fs.mkdirSync(cacheDir, { recursive: true });
-  const w = { root, dataDir, sessions: new Map(), sent: [], said: [], told: [], charged: [], calls: [], journal: [], moves: [], items: [], ends: [], marks: [], road: null, answer: null, during: null };
+  const w = { root, dataDir, sessions: new Map(), sent: [], said: [], told: [], notices: [], charged: [], calls: [], journal: [], moves: [], items: [], ends: [], marks: [], road: null, answer: null, during: null };
   console.log = console.warn = (...a) => { w.journal.push(a.join(' ')); };
   w.am = new AccountManager({ dataDir });
   const login = (name) => { const a = w.am.createHomeSubscription('antigravity', { name }); fs.writeFileSync(path.join(a.dir, AGY.TOKEN_REL), 'LOGIN', { mode: 0o600 }); w.am.finalizeHomeSubscription(a.id); return a.id; };
@@ -74,22 +74,24 @@ function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow', hold
   w.CH = holders ? CHS.create({ dataDir, writer: null, log: { log() { }, warn() { } } }) : null;
   const serverSetting = (k) => settings[k];
   /** the mover's stand-in: the run ends (its values noted, as the hub's one end does), the conversation stands on `to`, its holder row says so. A person's
-   *  press ends the run as that person's (`w.ends`, as the hub's one end notes it). `w.during` = what else happens meanwhile */
+   *  press ends the run as that person's (`w.ends`, as the hub's one end notes it), and the answer hands on the moment that end was over (never in its
+   *  text). `w.during` = what else happens before the files stand there */
   w.move = async (o) => {
     w.moves.push(o);
     const found = [...w.sessions].find(([, s]) => s.backendSessionId === o.id);
     const from = found ? found[1]._accountId : w.LEFT, by = o.by || {};
     if (w.CH) await w.CH.beginMove('antigravity', o.id, { from, to: o.to, ...(by.kind === 'pool' ? { pool: { restartOn: o.to, sid: by.sid, pid: by.pid, until: by.until } } : {}) });
     if (found) { OPS.noteRun(w.sessions, found[0], found[1]); w.sessions.delete(found[0]); }
-    if (by.kind !== 'pool') { w.ends.push({ at: Date.now(), by: { kind: 'human' } }); await tick(5); }   // the end first, the files after it
+    if (by.kind !== 'pool') w.ends.push({ at: Date.now(), by: { kind: 'human' } });
+    const endedAt = Date.now(); await tick(5);   // the end first, the files after it
     if (w.during) w.during();
     if (w.CH) await w.CH.land('antigravity', o.id, {});
-    return w.answer ? w.answer(o) : { ok: true, code: 'moved', live: true, restartOn: o.to, from, to: o.to };
+    return w.answer ? w.answer(o) : Object.defineProperty({ ok: true, code: 'moved', live: true, restartOn: o.to, from, to: o.to }, 'endedAt', { value: endedAt, enumerable: false });
   };
   let ar = null;
   w.eng = EM.create({
     app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: w.sessions, wss: { clients: new Set() }, WS_OPEN: 1,
-    broadcastToSession() { }, serverNotice() { }, serverSetting, getAccounts: () => w.am, getHosts: () => null, getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { },
+    broadcastToSession() { }, serverNotice: (key, text) => { w.notices.push(text); }, serverSetting, getAccounts: () => w.am, getHosts: () => null, getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { },
     adapterRegistry: registry, getAutoResume: () => ar, getQuotaProbe: () => null, getSessionMetaStore: () => null, conversationHolders: () => w.CH, conversationMove: () => ({ move: (o) => w.move(o) }), getRestartRoad: () => w.road,
     getUserTodos: () => ({ add: (key, o) => { const it = { id: 'td' + (w.items.length + 1), key, ...o }; w.items.push(it); return it; }, setStatus: (id, status, by) => { const it = w.items.find((x) => x.id === id); if (it) Object.assign(it, { status, by }); }, openItems: () => [], onStatus() { }, idsWhere: () => [] }),
     offerTiming: { paceMs, gateWaitMs: 2000, floorMs: 0, pollMs: 2 },
@@ -125,9 +127,12 @@ function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow', hold
   };
   w.answered = async (n = 1) => { const all = await until(() => w.sent.length + w.said.length >= n && w.eng._offerIdle(), 4000); await w.ar.whenSettled(); await tick(20); return all; };   // sent, or its line said — then a moment for a second one
   w.why = (word) => w.journal.some((l) => l.includes(`(${word})`));
+  w.unasked = (why) => w.journal.some((l) => l.includes(`the continue after its move is not sent (${why})`));
   return w;
 }
 const told = (c) => c.client.sent.find((m) => m.type === 'pool-bound-moved') || null;
+/** its continue is on its way: the queue has asked it, the core's gate and record are still out */
+const underWay = async (s) => { for (let i = 0; i < 500 && !s._arFiring; i++) await null; };
 /** the whole way with a page open: the wall, the pool's own move, the page's word, the restarted run (`run` = what is different about it) */
 async function moved({ turn = {}, first = {}, run = {}, then = null, restart = true, late = 0, ...opts } = {}) {
   const w = world(opts), c = w.conv(first);
@@ -139,7 +144,7 @@ async function moved({ turn = {}, first = {}, run = {}, then = null, restart = t
   const r = out.r = w.conv({ cid: c.cid, account: w.LAND, ...(out.key ? { _goOnKey: out.key } : {}), ...run });
   const clock = Date.now; if (late) Date.now = () => clock() + late;   // `late` = how long after the move it came back
   try { w.eng.feedOwedLine(r.s); } finally { Date.now = clock; }   // the consumer's word as the new run names its conversation (src/server/stdout/acp-events.js)
-  if (then) then(w, r);
+  if (then) { await underWay(r.s); then(w, r); }
   await w.answered();
   return out;
 }
@@ -157,8 +162,12 @@ say('— ① THE VERDICT');
   for (const [name, o, why] of LESS) ok(v(APA, o).go === false && v(APA, o).why === why, `${name}: no continue (${why})`, v(APA, o));
   ok(APA.boundContinueVerdict().go === false, 'nothing known: no continue');
   const src = read('src/account-pool-auto.js');
-  const R = M.load('src/account-pool-auto.js', anchored(anchored(src, "  if (stop.person === true) return no('person-stop');\n", '', 'the Stop line'), "  if (Number(openedAt) > Number(stop.at)) return no('later-turn');\n", '', 'the later turn'), 'verdict-blind');
-  ok(v(R, { stop: { ...BASE.stop, person: true } }).go === true && v(R, { openedAt: T + 1 }).go === true, 'RED, a verdict without those two lines: it goes on after a person\'s Stop, and into a later turn');
+  const LINES = { 'not-moved': "  if (moved !== true || live !== true) return no('not-moved');\n", 'switched-off': "  if (enabled !== true) return no('switched-off');\n", 'stop-not-known': "  if (!stop || !(Number(stop.at) > 0) || !(Number(stop.since) > 0)) return no('stop-not-known');\n",
+    'person-stop': "  if (stop.person === true) return no('person-stop');\n", 'not-stopped-by-it': "  if (stop.failed !== true) return no('not-stopped-by-it');\n", 'later-turn': "  if (Number(openedAt) > Number(stop.at)) return no('later-turn');\n" };
+  for (const [why, line] of Object.entries(LINES)) {
+    const [name, o] = LESS.filter((x) => x[2] === why).pop(), R = M.load('src/account-pool-auto.js', anchored(src, line, '', why), 'verdict-' + why);
+    ok(v(R, o).go === true, `RED, a verdict without that line (${why}): ${name}, and it goes on`, v(R, o));
+  }
 }
 
 say('— ② THE PROOF: the stopped message is in the conversation\'s own transcript, where it landed');
@@ -215,7 +224,13 @@ say('— ④ THE RESTARTED RUN, AND A PERSON WHO COMES FIRST');
     ['a turn of its own is running', { run: { _isStreaming: true } }, 'a turn of its own began'], ['a person pressed Stop in it', { run: { _turnPersonStop: true } }, 'a person pressed Stop']];
   for (const [name, o, why] of RUNS) {
     const x = await moved(o);
-    ok(!!x.key && none(x) && x.w.why(why), `${name}: nothing sent, the line said`, { ...facts(x), journal: x.w.journal.slice(-3) });
+    ok(!!x.key && none(x) && x.w.unasked(why), `${name}: nothing sent, the line said`, { ...facts(x), journal: x.w.journal.slice(-3) });
+  }
+  // the run's own three facts, asked before anything is queued: a copy that asks none of them hands each case to the queue's looks
+  const unlooked = engBy("\n    : String(session._accountId || '') !== g.to ? 'it runs on another account'\n      : session._isStreaming || session._turnOpenedAt ? 'a turn of its own began'\n        : session._turnPersonStop === true ? 'a person pressed Stop' : null;", ' : null;', 'run-unlooked');
+  for (const [name, o, why] of RUNS.slice(2)) {
+    const x = await moved({ eng: unlooked, ...o });
+    ok(!!x.key && !x.w.unasked(why), `RED, a take that does not look at the run: ${name}, and its continue is queued all the same`, { ...facts(x), journal: x.w.journal.slice(-3) });
   }
   const typed = await moved({ then: (w, r) => { r.s._isStreaming = true; } });
   ok(none(typed), 'a person\'s message goes out while the continue is being judged: it takes its place', facts(typed));
@@ -297,12 +312,18 @@ say('— ⑥ NO PAGE OPEN: THE HUB STARTS IT');
     ['the start is refused', { road: { reopen: async () => ({ ok: false, code: 'not-here' }) } }, 'not-here', 1], ['the start throws', { road: { reopen: async () => { throw new Error('no such folder'); } } }, 'no such folder', 1],
     ['the line of starts refuses it', { road: { line: { submit: () => ({ ok: false, code: 'line-full' }) } } }, 'line-full', 0], ['another start of it is in that line', { road: { line: { submit: () => ({ ok: true, joined: true }) } } }, 'another resume of it is in line', 0],
     ['a person ended it while it was being started', { road: LATE }, 'a person ended it while it was being started', 1]];
+  const TOLD = NOT.filter((x) => ['not-here', 'no such folder'].includes(x[2])).map((x) => x[1]);
   for (const [name, o, why, asks] of NOT) {
     const x = await byHub(o);
     if (!x.s) { const p = x.w.conv({ cid: x.c.cid, account: x.w.LAND, _goOnKey: 'a key of no move' }); x.w.eng.feedOwedLine(p.s); await x.w.answered(); }
     ok(x.w.why(why) && x.asks.length === asks && x.w.sent.length === 0 && x.w.said.length === 1 && x.w.said[0].text === LINE && !x.w.why('another start of it came first') && J(x.w.charged) === J(['pool-restart on Home']) && J(x.ended) === J(o.road === LATE ? ['sg-late'] : []),
       `${name}: nothing sent, nothing owed any more, the next start says the line (${why})`, seen(x));
+    // a start that was in line, so the page had said «Moved to Home.», and then failed: the person is told. Where a person ended it, or it runs already, there is nothing to tell
+    const tells = TOLD.includes(o);
+    ok(tells ? x.w.notices.length === 1 && /could not be restarted on Home\. It was not resumed by itself/.test(x.w.notices[0]) : x.w.notices.length === 0, `…${tells ? 'and a notice says so' : 'and no notice'}`, x.w.notices);
   }
+  const quiet = await byHub({ ...TOLD[0], eng: engBy("    if (!res || res.ok === false) return lost(", "    if (!res || res.ok === false) return drop(", 'start-lost-unsaid') });   // stale-pins: kept — the red copy's own text
+  ok(quiet.w.why('not-here') && quiet.w.notices.length === 0, 'RED, a hub road that leaves it to the journal: the start failed and nobody is told', { notices: quiet.w.notices });
   const asksOf = async (road, from, tag) => { const x = await byHub({ road, eng: engBy(from, '', tag) }); return x.asks.length; };
   ok(await asksOf(ENDED, "    if (await personEnd()) return drop('a person ended it');\n", 'end-unseen') === 1, 'RED, a hub road that does not ask: a conversation its person ended is started again');
   ok(await asksOf(AGAIN, "    for (const [id, x] of activeSessions) if (x && id !== sid && (x.backend || 'claude') === backend && x.backendSessionId === conv) return drop('it runs again already');\n", 'run-unseen') === 1, 'RED, a hub road that does not look: a second run of a conversation that runs');
@@ -389,8 +410,19 @@ say('— ⑧ THE CARD: ALLOW ONCE');
   ok(farAlways.body.byHub === true && farAlways.hub.asks.length === 1 && farAlways.w.sent.length === 1, '«Always» from there: the same', seen(farAlways));
   const pageOnly = await press({ here: false, eng: engBy('if (!key || a.here !== false || !a.session) return key;', 'return key;', 'page-only') });
   ok(pageOnly.hub.asks.length === 0 && pageOnly.w.sent.length === 0, 'RED, a door that leaves it to the page: nobody starts it, nothing goes on', seen(pageOnly));
-  const early = await press({ here: false, eng: engBy('session: a.session, key, at: now });', 'session: a.session, key, at: 0 });', 'press-time') });
+  const early = await press({ here: false, eng: engBy('since: (Number(r.endedAt) || now) + 1 };', 'since: 0 };', 'press-time') });
   ok(early.hub.asks.length === 0 && early.w.why('a person ended it'), 'RED, a hub road that counts ends from before the move: the move\'s own end reads as the person\'s, and nothing starts', seen(early));
+  // A PERSON's TERMINATE ON ANOTHER PAGE, between the move's own end of it (noted as the pressing person's) and its landing: the last word, whoever would start it
+  const ended = (w) => { w.during = () => { w.ends.push({ at: Date.now(), by: { kind: 'human' } }); }; }, asked = (w) => { w.road = { personEnded: async (s, id, at) => w.ends.find((e) => e.at >= at) || null }; };
+  const over = await press({ here: false, before: ended });
+  ok(over.body.state === 'moved' && over.hub.asks.length === 0 && over.w.sent.length === 0 && over.w.why('a person ended it') && !over.w.notices.length, 'a person ends it on another page while its files move: the hub does not start it, nothing is sent', seen(over));
+  const hidden = await press({ here: false, before: ended, eng: engBy('since: (Number(r.endedAt) || now) + 1 };', 'since: now + 1 };', 'landing-time') });
+  ok(hidden.hub.asks.length === 1 && hidden.w.sent.length === 1, 'RED, an engine that asks from the landing on: that end is not seen, and a billed continue is sent', seen(hidden));
+  const mine = await press({ before: asked }), other = await press({ before: (w) => { asked(w); ended(w); } });
+  ok(!!mine.key && mine.w.sent.length === 1, 'the page that pressed starts it itself: the move\'s own end is not read as a person\'s, it goes on', seen(mine));
+  ok(!!other.key && other.w.sent.length === 0 && other.w.said.length === 1 && other.w.unasked('a person ended the conversation meanwhile'), '…ended on another page meanwhile: the page starts it, nothing is sent, the line said', seen(other));
+  const unread = await press({ before: (w) => { asked(w); ended(w); }, eng: engBy('  if (await personEndSince(session, g.fromSid, g.since, { keep: false })) {', '  if (false) {', 'end-unasked') });
+  ok(unread.w.sent.length === 1, 'RED, a continue asked without that look: it is sent after the person ended the conversation', seen(unread));
   const roadless = await press({ here: false, road: null });
   ok(roadless.body.state === 'moved' && !roadless.key && !roadless.body.byHub && roadless.body.restartOn === roadless.w.LAND && roadless.w.why('no-road'), 'the hub has no road either: the reply says where it stands, to be resumed there', seen(roadless));
 }
@@ -471,6 +503,12 @@ say('— ⑫ THE LINE AND THE CONTINUE ARE NEVER BOTH SAID');
   const r = await twice(engBy('  if (_goOnOut.has(session._webuiId)) return;', '', 'named-twice'));
   ok(r.w.sent.length === 1 && r.w.said.length === 1 && r.w.said[0].text === LINE, 'RED, an engine that does not ask whether a continue is out: the chat says nothing was sent, and the continue goes', { ...facts(r), said: r.w.said });
 
+  // …and the mark that did not land (a full disk): the run names itself once more after the continue went out, and is not told «nothing was sent»
+  const UNMARKED = ['g.sent = true; try { g.mark(); } catch { }', 'g.sent = true;'], kept = await twice(engBy(...UNMARKED, 'sent-kept'));
+  ok(one(kept), 'the line\'s mark did not land: the run it was sent to still never hears «nothing was sent»', { ...facts(kept), said: kept.w.said });
+  const lostMark = await twice(M.load(ENG_REL, anchored(anchored(engText, ...UNMARKED, 'the mark that does not land'), "    if (out.sent) return;   // its line", "    _goOnOut.delete(id);\n    if (out.sent) return;   // its line", 'its entry goes first'), 'sent-forgotten'));   // stale-pins: kept — the red copy's own text
+  ok(lostMark.w.sent.length === 1 && lostMark.w.said.length === 1 && lostMark.w.said[0].text === LINE, 'RED, an engine that forgets the run once its continue was sent: it says nothing was sent beside the continue', { ...facts(lostMark), said: lostMark.w.said });
+
   // THE HOLDER ROW: its line is marked said at the delivery's own reply, so a hub stopped right after it says nothing at the next start
   const next = async (EM) => { const x = await moved({ eng: EM, holders: true }), n = x.w.conv({ cid: x.c.cid, account: x.w.LAND }); x.w.eng.feedOwedLine(n.s); await tick(20); return { ...x, marks: x.w.marks, after: x.w.said.length }; };
   const m = await next(ENG);
@@ -487,6 +525,7 @@ say('— ⑬ ASKED AGAIN AT ITS TURN IN THE QUEUE');
     await Promise.all(cs.map((c) => { const d = w.walled(c); return d && d.done; }));
     const runs = cs.map((c) => w.conv({ cid: c.cid, account: w.LAND, _goOnKey: (told(c) || {}).goesOn })), nameOf = (x) => (x.id === runs[0].id ? 'first' : 'second');
     for (const r of runs) w.eng.feedOwedLine(r.s);
+    await underWay(runs[0].s); for (let i = 0; i < 20; i++) await null;   // the first one's continue is out, the second one's waits behind it
     change(w, runs[1].s);
     await w.answered(2);
     return { w, sent: w.sent.map(nameOf), said: w.said.map(nameOf), journal: w.journal.slice(-5) };

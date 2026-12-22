@@ -511,6 +511,7 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       const heard = [];
       try { await endLive({ sessionId: wid, backendSessionId: conv }, by || { kind: 'human', personPage: true, actBy: 'conversation-move' }, { reply: (m) => heard.push(m), keepFiles: true }); }
       catch (e) { log.warn(`[conversation-move] ${backend}:${conv}: its end threw (${(e && e.message) || e}) — not proven gone`); }
+      const endedAt = Date.now();   // r15289 (d): this end is over, and noted (a person's press notes it as that person's): a person's end after this moment is another one
       const e = [...heard].reverse().find((m) => m && m.type === 'killed') || null;
       wrapperGone = !!(e && e.ok === true);
       // (10) BOTH PROVEN GONE BY IDENTITY: the end proved every process it named gone (the holder, the dtach master, the wrapper), AND the
@@ -552,7 +553,9 @@ function create({ dataDir, accounts, activeSessions, harnessOf = (id) => require
       const restartOn = hold.stopMet ? null : landed ? target : done.row === 'back' ? from : done.words === 'settled-meanwhile' && done.row === 'held' && done.on ? String(done.on) : null;
       const parts = landed && hold.stopMet ? [{ key: WORDS['moved-not-started'], params: { name: P.to } }] : partsOf(done.words, { ...withParent(P, r), on: done.on ? nameOf(done.on) : '' }, wordsOf(r, from, target));
       if (!restartOn && !(landed && hold.stopMet)) parts.push({ key: WORDS['stopped-now'], params: P });
-      return answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', parts, { from, to: landed ? target : from, row: done.row, restartOn, live: true });
+      const said = answerOf(landed, landed ? 'moved' : done.words === 'settled-meanwhile' ? 'settled-meanwhile' : done.row === 'moving' ? 'unfinished' : (r && r.code) || 'failed', parts, { from, to: landed ? target : from, row: done.row, restartOn, live: true });
+      Object.defineProperty(said, 'endedAt', { value: endedAt, enumerable: false });   // for the pool's engine (never serialized): what a landed move owes asks for a person's end from here on
+      return said;
     } catch (err) {
       // a throw before the end leaves the conversation RUNNING: its row goes back (best effort) so no create is refused for a row no move holds
       if (!ended) { try { await CH.back(backend, conv, { said: `the press broke before its end (${(err && err.message) || err})` }); } catch { } throw err; }

@@ -11449,7 +11449,7 @@ function boundBroadcastMoved(backend, conv, r) {
 //     queue — the breaker, the gate on what is FILED (no vendor read is added), the spend guard's hourly cap ('auto-resume', beside the
 //     move's own 'pool-restart') and the record before the delivery. Sent: the core's card is the one card. Not sent, for whatever reason:
 //     the arm goes and the move's own line is said. A message a person sends first, a Stop or the switch pressed takes its place.
-const _goOnOwed = new Map();       // conversation key → {key, fromSid, to, at}: good for GO_ON_OWED_MS (round 425)
+const _goOnOwed = new Map();       // conversation key → {key, fromSid, to, at, since}: good for GO_ON_OWED_MS (round 425)
 const _goOnOut = new Map();        // webui id → {sent, mark}: a continue asked of the queue; a SENT one stays for its run's life (feedOwedLine: that run is never told «nothing was sent»)
 const GO_ON_PROOF_MS = 5000, GO_ON_ARM_MS = 60e3, GO_ON_POLL_MS = 500, GO_ON_OWED_MS = 5 * 60e3;
 /** the continue's facts of a conversation that still stands (`stop` = the wall's, kept on the move's decision) */
@@ -11458,7 +11458,7 @@ function goOnFacts(session, stop) {
   return { enabled, stop: stop || null, openedAt: Number(session && session._turnOpenedAt) || 0 };
 }
 /** A move LANDED: does it owe its conversation a continue? → its one-use key | null (nothing owed: the journal says why, by a code word) */
-async function oweGoOn({ backend, conv, to, sid, poolId, facts }, r) {
+async function oweGoOn({ backend, conv, to, sid, poolId, facts, since }, r) {
   const k = boundKeyOf(backend, conv);
   _goOnOwed.delete(k);   // an earlier move's is over
   let verb = null; try { verb = require('../harnesses').resumeVerb(backend); } catch { verb = null; }
@@ -11472,31 +11472,40 @@ async function oweGoOn({ backend, conv, to, sid, poolId, facts }, r) {
   }
   if (why) { console.log(`[pool] bound-move ${poolId}/${sid}: it does not go on by itself (${why}) — nothing is sent`); return null; }
   const key = crypto.randomBytes(12).toString('hex');
-  _goOnOwed.set(k, { key, fromSid: sid, to: String(to), at: Date.now() });
+  _goOnOwed.set(k, { key, fromSid: sid, to: String(to), at: Date.now(), since });
   while (_goOnOwed.size > BOUND_LINES_MAX) _goOnOwed.delete(_goOnOwed.keys().next().value);
   return key;
+}
+/** A PERSON's END of a conversation at or after `since`, noted while it was being moved and started again (the restart road's `personEnded`) → that
+ *  note | null. A person's press ends it as that person's own end, noted too: `since` = the moment after the mover's own end, so that one note
+ *  is not counted and any other is (r15289 (d)) */
+async function personEndSince(session, sid, since, o) {
+  const road = restartRoadNow();
+  try { return road && typeof road.personEnded === 'function' ? await road.personEnded(session, sid, since, o) : null; } catch { return null; }
 }
 /** NO PAGE HAS IT OPEN (r15169 (a)): the hub starts it by its own road, on the account it landed on, with the key — only a conversation that
  *  owes a continue: with nothing owed it stays stopped, as before. The move is counted already; its end and its files are the mover's. A
  *  person's end of it meanwhile is honoured (as hubStart's), and a run that stands already is left alone. Round 425: a person's press on the card
- *  from a page that cannot start it (boundMoveAnswered) comes here too. → true (its start is in line) | false (dropped, said by its reason) */
-function goOnByHub({ backend, conv, to, sid, poolId, session, key, at }) {
+ *  from a page that cannot start it (boundMoveAnswered) comes here too: the page was told «Moved to …» by then, so a start that is refused is said
+ *  (`lost`, the hub's restart's own notice, r15289 (f)). → true (its start is in line) | false (dropped, said by its reason) */
+function goOnByHub({ backend, conv, to, sid, poolId, session, key, since }) {
   const drop = (why) => {
     const k = boundKeyOf(backend, conv), g = _goOnOwed.get(k);
     if (g && g.key === key) _goOnOwed.delete(k);
     console.log(`[pool] bound-move ${poolId}/${sid}: moved to ${journalWordOf(to)} — the hub did not start it there (${why}); opened, it waits for its Resume press`);
     return { ok: false, why };
   };
+  const lost = (why) => { restartLine(poolId, { serverId: sid, to, backendSessionId: conv }, session, 'notFinished'); return drop(why); };
   const road = restartRoadNow(), no = hubRoadWhyNot(road, session, session.host || null);
   if (no) { drop(no); return false; }
   const target = boundKeyOf(backend, conv), cwd = session.cwd || '';
-  const personEnd = async (o) => { try { return typeof road.personEnded === 'function' ? await road.personEnded(session, sid, at, o) : null; } catch { return null; } };
+  const personEnd = (o) => personEndSince(session, sid, since, o);
   const run = async () => {
     if (await personEnd()) return drop('a person ended it');
     for (const [id, x] of activeSessions) if (x && id !== sid && (x.backend || 'claude') === backend && x.backendSessionId === conv) return drop('it runs again already');
     let res = null;
     try { res = await road.reopen({ sessionKey: target, cwd, sessionName: session.name || '', restartOf: sid, goOn: key }, { by: 'pool-restart', accountId: String(to) }); } catch (e) { res = { ok: false, why: (e && e.message) || 'threw' }; }
-    if (!res || res.ok === false) return drop(String((res && (res.code || res.why)) || 'resume refused').slice(0, 200));
+    if (!res || res.ok === false) return lost(String((res && (res.code || res.why)) || 'resume refused').slice(0, 200));
     const late = res.sessionId && !res.already ? await personEnd({ keep: false }) : null;
     if (late) {
       try { await road.end({ sessionId: res.sessionId }, late.by || { kind: 'human', actBy: null }, { reply: () => { }, endTree: late.endTree === true }); } catch { }
@@ -11523,21 +11532,23 @@ function takeGoOn(session, backend, conv) {
   if (why) { console.log(`[pool] ${session._webuiId}: the continue after its move is not sent (${why})`); return null; }
   return g;
 }
-/** …and ASKED: the core's arm, the one paced queue, one answer. `sent` runs when the continue was delivered, `unsent` when it was not */
-function askGoOn(session, g, { sent, unsent }) {
+/** …and ASKED: the core's arm, the one paced queue, one answer. `sent` runs when the continue was delivered, `unsent` when it was not. r15289 (d):
+ *  a person who ended the conversation anywhere since the move's own end has said the last word: whoever started it again, nothing is sent */
+async function askGoOn(session, g, { sent, unsent }) {
   const id = session._webuiId, ar = getAutoResume(), out = { sent: false, mark: sent };
   const why = `账号池已切换到 ${nameOf(g.to)}`, whyJournal = `账号池已切换到 ${journalWordOf(g.to)}`;
-  let arm = null;
-  try { arm = ar && typeof ar.armIfEnabled === 'function' ? ar.armIfEnabled(id, session, Date.now() + GO_ON_ARM_MS, `switched to a usable account (${nameOf(g.to)})`, { cause: { kind: 'bound-move' }, whyJournal: `switched to a usable account (${journalWordOf(g.to)})` }) : null; } catch { arm = null; }
-  if (!arm) { unsent(); return; }
   _goOnOut.set(id, out);
   while (_goOnOut.size > BOUND_LINES_MAX) _goOnOut.delete(_goOnOut.keys().next().value);
+  const dropped = () => { _goOnOut.delete(id); if (activeSessions.get(id) === session) unsent(); };   // a run that ended keeps its line on the holder row: the next start says it
+  if (await personEndSince(session, g.fromSid, g.since, { keep: false })) { console.log(`[pool] ${id}: the continue after its move is not sent (a person ended the conversation meanwhile)`); return dropped(); }
+  let arm = null;
+  try { arm = ar && typeof ar.armIfEnabled === 'function' ? ar.armIfEnabled(id, session, Date.now() + GO_ON_ARM_MS, `switched to a usable account (${nameOf(g.to)})`, { cause: { kind: 'bound-move' }, whyJournal: `switched to a usable account (${journalWordOf(g.to)})` }) : null; } catch { arm = null; }
+  if (!arm) return dropped();
   const answered = () => {
     if (session._arFiring) { const t = setTimeout(answered, GO_ON_POLL_MS); if (t.unref) t.unref(); return; }   // its gate or its record is still out
-    _goOnOut.delete(id);
-    if (out.sent) return;   // its line was marked at the delivery's own answer (markProofDelivered)
+    if (out.sent) return;   // its line was marked at the delivery's own answer (markProofDelivered); its entry stays for its run's life
     try { ar.noteRecovered(id, 'the continue after its move was not sent', { worked: false }); } catch { }
-    if (activeSessions.get(id) === session) unsent();   // a run that ended keeps its line on the holder row: the next start says it
+    dropped();
   };
   if (paceContinue(id, g.to, 'move', why, 'bound-move', whyJournal, answered)) offerNext(); else answered();
 }
@@ -11613,9 +11624,9 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
   // the restart is a PAGE's (road (a)): the page that has it open starts it on the account it landed on, nothing sent; none ⇒ it stays
   // there, stopped: opened, it waits for its Resume press (a resume lands on the account that holds it)
   // r15151: does it go on by itself there? Its proof is read before the page is told, so the page's words are true and the key rides with them
-  const goesOn = await oweGoOn({ backend, conv, to, sid, poolId: b.pid, facts }, r);
+  const goesOn = await oweGoOn({ backend, conv, to, sid, poolId: b.pid, facts, since: now }, r);
   if (page && (!goesOn || page.readyState === WS_OPEN)) tell(true, goesOn);
-  else if (goesOn) goOnByHub({ backend, conv, to, sid, poolId: b.pid, session, key: goesOn, at: now });
+  else if (goesOn) goOnByHub({ backend, conv, to, sid, poolId: b.pid, session, key: goesOn, since: now });
   else console.log(`[pool] bound-move ${b.pid}/${sid}: moved to ${journalWordOf(to)} — no page holds it: it stays stopped there; opened, it waits for its Resume press`);
   if (notedOk) { try { const CH = holdersStore(); if (CH) await CH.clearPool(backend, conv); } catch { } }   // B-4373 the move a stop cut: noted, its line kept, its tell sent — the field ends (r14152 (1): a note that threw keeps it)
   return r;
@@ -11877,11 +11888,12 @@ function boundMoveAnswered(a, r, now = Date.now()) {
   const owing = boundLanded({ poolId: a.poolId, key: a.key || boundKeyOf(a.backend, a.conv), conv: a.conv, backend: a.backend, from: a.from, to: a.to, until: a.until || null, sid: a.sid }, r, now);
   if (owing) a.lineWrite = owing;
   // r15151: the route awaits it too: its reply tells the pressing page, with the key. Round 425: a page that cannot start it is handed no key — the
-  // hub starts it by its own road (one start, by that key), and the reply says so (`byHub`). `now` = the move is over: its own end is no person's end of it
-  const go = { backend: a.backend, conv: a.conv, to: a.to, sid: a.sid, poolId: a.poolId };
+  // hub starts it by its own road (one start, by that key), and the reply says so (`byHub`). The move's own end is noted as the pressing person's: a
+  // person's end is asked for from the moment after it (`endedAt`, r15289 (d)): one pressed on another page while the files moved is honoured
+  const go = { backend: a.backend, conv: a.conv, to: a.to, sid: a.sid, poolId: a.poolId, since: (Number(r.endedAt) || now) + 1 };
   a.goesOn = oweGoOn({ ...go, facts: a.facts }, r).then((key) => {
     if (!key || a.here !== false || !a.session) return key;
-    a.byHub = goOnByHub({ ...go, session: a.session, key, at: now });
+    a.byHub = goOnByHub({ ...go, session: a.session, key });
     return null;
   });
   return true;
@@ -11909,7 +11921,7 @@ function feedOwedLine(session) {
   _boundLinesOwed.delete(bsid);
   // r15151: does the move owe THIS run a continue? Sent, the core's card says the move and the line is only marked; not sent, the line is said
   const goOn = takeGoOn(session, backend, bsid);
-  if (goOn) askGoOn(session, goOn, { sent: () => markOwedLine(backend, bsid, owed), unsent: () => sayOwedLine(session, backend, bsid, owed) });
+  if (goOn) askGoOn(session, goOn, { sent: () => markOwedLine(backend, bsid, owed), unsent: () => sayOwedLine(session, backend, bsid, owed) }).catch((e) => console.warn(`[pool] ${session._webuiId}: the continue after its move could not be asked:`, e && e.message));
   else sayOwedLine(session, backend, bsid, owed);
 }
 function sayOwedLine(session, backend, bsid, owed) {

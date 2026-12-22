@@ -1611,6 +1611,19 @@ console.log('§7 r11718 U2: THE PRESS ON AN IDLE LIVE CONVERSATION — L1\'s ord
   // the product stands in (its legs then read red), so the suite stays whole on a product before this unit
   const copyOf = (from, to, tag) => { try { return MC.load('src/server/conversation-move.js', anchored(MSRC, from, to, tag), tag); } catch (e) { ok(false, `ANCHOR (src/server/conversation-move.js, ${tag}): ${String((e && e.message) || e).slice(0, 160)}`); return CM; } };
   {
+    // r15289 (d): THE MOMENT THIS END WAS OVER rides the answer (the pool's engine asks for a person's end from there on), never its text: each
+    // child of the move is made to take a minute here (the clock alone is moved), and the moment stands before both. RED: a copy that hands on the landing's
+    const over = async (M0, tag) => {
+      const clock = Date.now, began = clock(); let far = 0;
+      const j = liveJudge(tag, { CM: M0, child: (args) => { far += 60e3; return { ok: true, moved: true, children: 0, mode: args[1], ids: [] }; } });
+      Date.now = () => clock() + far;
+      try { const r = await press(j); return { r, after: r.endedAt - began, text: JSON.stringify(r) }; } finally { Date.now = clock; }
+    };
+    const g = await over(CM, 'ended-at'), r = await over(copyOf("{ value: endedAt, enumerable: false }", "{ value: Date.now(), enumerable: false }", 'ended-at-landing'), 'ended-at-red');
+    ok(g.r.ok === true && g.after >= 0 && g.after < 60e3 && !g.text.includes('endedAt'), 'the answer of a landed move hands on the moment its own end was over, before its files moved, and not in its text', { after: g.after, text: g.text });
+    ok(r.r.ok === true && r.after >= 120e3, 'RED: a copy that hands on the moment of the landing: a person\'s end in between reads as older', { after: r.after });
+  }
+  {
     // ⑱ r12010 F6 (1) — THE READING AGAIN's OTHER BRANCHES, each driven by a seam at the target's second check (just before the reading): the
     // session GONE from the list (it ended meanwhile: a Stop's words, F4); REPLACED by another session of the conversation («running», the row
     // back); an END BEGUN between the readings (⑯ (b)); the TARGET CHANGED between its two checks (its own refusal, the row back) — nothing
