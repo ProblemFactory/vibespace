@@ -648,6 +648,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     for (const m of ['info', 'launch', 'cdpUrl', 'closeAll', 'streamStatus', 'streamEnable', 'streamPort']) {
       if (typeof r[m] === 'function') out[m] = async (ns, o) => r[m](ns, await add(ns, o, m));
     }
+    if (typeof r.servingPort === 'function') out.servingPort = async (ns, o) => r.servingPort(ns, await add(ns, o, 'info')); // r15416: a read, judged as `info` is (it opens no page, it restarts nothing)
     if (typeof r.exec === 'function') out.exec = async (ns, argv, o) => r.exec(ns, argv, await add(ns, o, 'exec'));
     return out;
   }
@@ -12450,6 +12451,31 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const r = await rt.streamPort(target.ns, { session: target.sessionName, extraEnv: o.extraEnv });
     return r.ok ? { ok: true, port: r.port, error: null, code: null } : { ok: false, port: null, code: (r.code === 'browser_cli_gone' || r.code === 'browser_cli_unconfirmed') ? r.code : 'stream_unavailable', error: r.error };
   }
+  /** 主开发 r15416 (b): WHICH DRIVER SERVES THIS TARGET's SESSION NOW — asked for a live view that already stands (the bridge's askDriver).
+   *  A READ: nothing is started, replaced, healed or minted by it. `streamPortFor` above is a view's OPENING: its last step is a command
+   *  (`stream status`), which starts a driver where none answers and replaces one of another launch view, and on a named profile it heals a
+   *  closed browser on its way. Here the session is only named (the pairs or the namespace streamPortFor would use) and the runtime makes
+   *  ONE launch-free call (`servingPort`). Never throws: `{ok, port, code, error}`; anything unread ⇒ the view stays where it is. */
+  async function servingPortFor(target) {
+    ensureLoaded();
+    const no = (code, error) => ({ ok: false, port: null, code, error });
+    if (!target || !target.ok || typeof rt.servingPort !== 'function') return no('driver_unasked', 'the session cannot be asked');
+    const S = require('../browser-stream.js');
+    let ns = null, o = null;
+    if (target.kind === 'child' || target.kind === 'ephemeral') {
+      const e = target.kind === 'child' ? ephemeralFor(target.handle) : null;
+      const pairs = target.kind === 'ephemeral' ? target.envPairs : e && e.live ? pairsOf(e.profileId) : null;   // a helper's OWN recorded pairs, never its parent's
+      if (!Array.isArray(pairs) || !pairs.length) return no('driver_unasked', 'this browser has no recorded pairs on this server');
+      o = { extraEnv: S.pairsToEnv(pairs) };
+    } else {
+      const p = profile(target.profileId);
+      if (!p || p.host || !(B.providerRow(p.provider) || {}).starts || !target.sessionName) return no('driver_unasked', 'this browser\'s driver is not on this machine');
+      ns = isMediated(p) && target.kind !== 'human' ? M.mediatedNamespace(p.id, String(target.sessionName).replace(/^vs-/, '')) : target.ns;
+      if (!ns) return no('driver_unasked', 'no namespace to ask in');
+      o = { session: target.sessionName, extraEnv: {} };
+    }
+    try { const r = await rt.servingPort(ns, o); return r.ok ? { ok: true, port: r.port, error: null, code: null } : no(r.code || 'driver_unasked', r.error); } catch (e) { return no((e && e.code) || 'driver_unasked', String((e && e.message) || e)); }
+  }
 
   /** lane J (inc-muhgv0fb-9i4u): the PAGE's own viewport reading for a live
    *  view's target — CDP layout metrics of its active tab, asked server-side
@@ -12819,6 +12845,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     setDisplaySessions: (dk) => { displayKeeper = dk && typeof dk === 'object' ? dk : null; wireDisplayKeeper(); }, // lane one-browser-b1: the desktop keeper (the attach road's display sessions); lane browser-display-holders: its records read the holders, its person's stop reaches the keeper
     pictureSourceFor, xWindowFor, nativeDialogsFor, // lane browser-x-in-window (B2): the picture switch — the source verdict, the holder's X window, Chrome's own dialog windows over it
     xScopeFor, // lane desktop-x-seat-browser r2: the person's input seat's root (his window — r3: the bridge reads the rest)
+    servingPortFor, // r15416: which driver serves a target's session now (a read — the live view's question once it stands)
     streamPortFor, // P2: the live view's port (attachment or ephemeral; MULTIVIEW: a helper's — a view never STARTS any of them: released / stopped / not-started are said)
     noteStreamClosed, // VERIFY r1 H2: the bridge's upstream closed on an ephemeral relay — judge the process now
     setPeerHolders: (ph) => { peerHolders = ph && typeof ph === 'object' ? ph : null; },   // row B-98ea lane A: the link engine's witness, handed once it exists (server.js)

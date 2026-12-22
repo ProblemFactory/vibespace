@@ -1127,6 +1127,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   function receiptWhy(f) {
     const byCode = { no_answer: t('no answer from the browser'), no_reply: t('the browser has not answered it'), not_dispatched: t('the browser was never asked to act on it'), browser_refused: t('the browser refused it'), upstream_gone: t('the browser stream closed'), 'no-upstream': t('the browser stream is not connected'), 'watch-mode': t('you are not driving this browser'), no_grant: t('this conversation no longer holds that browser'),
       other_tab: t('it reached another tab than the one you are looking at and was refused there'), tab_switched: t('the browser moved to another tab while you were driving — hand back and take over again to drive it'), // verify r3
+      moved_unseen: t('the view was just connected to this browser again and waits for its first picture'), // 主开发 r15416 (a)
       text_too_long: t('the browser takes at most 3 characters in one key'), too_long: t('it is more text than one paste may carry'), empty: t('there was nothing to type') }; // lane live-input
     const partial = f && Number(f.landed) > 0 ? ' ' + t('({n} characters reached the page first)', { n: f.landed }) : '';
     return (byCode[f && f.code] || t('it was refused')) + (f && f.error && !byCode[f.code] ? ' — ' + String(f.error).slice(0, 160) : '') + partial;
@@ -1790,6 +1791,9 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       const behind = drawn && st.bg.polled === true, unplaced = drawn && !behind;
       text = behind ? t('This tab is behind another tab in its window and does not answer: press this tab in the browser’s own tab strip, or Bring it forward') : unplaced ? t('This tab does not answer (a busy or hung page) — Bring it forward, then reload it in the browser, or switch to another tab') : driving ? t('This tab is not responding — no picture, and it did not answer when asked (a busy or hung page). Reload it, or switch to another tab') : st.bg.polled || st.bg.own ? t('The agent’s tab is not responding — its last picture is shown; it did not answer when asked (a busy or hung page). This view updates as soon as it answers') : t('The agent’s tab is not responding — no picture, and it did not answer when asked (a busy or hung page). This view updates as soon as it answers');
       if (behind || unplaced) { btn = t('Bring it forward'); act = () => tabAct('switch', stuckRow); }
+    } else if (st.bg && st.bg.state === 'gone') {
+      // 主开发 r15416 (d): the tab on show was CLOSED and the browser's driver still names it — said, with whose picture is shown (the drawn window is no picture of it)
+      text = st.bg.own && !(driving && xOn()) ? t('This tab was closed — its last picture is shown. This view updates as soon as another tab is opened or chosen') : t('This tab was closed. This view updates as soon as another tab is opened or chosen');
     } else if (st.bg) {
       const row = (st.tabRow && st.tabRow.rows || []).find((x) => x.targetId === String(st.bg.targetId || '').toUpperCase() || x.active);
       // 主开发's law (3) + ruling S3 (21:52Z): a takeover shows the WINDOW as it is — the sentence names where to press, never whose
@@ -2598,7 +2602,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
         // 主开发's law (1): the clear's moment is kept — the window returns only once it has held (BG_SETTLE_MS, no flap)
         st.bgClearedByWatch = false; // r7593: the moment below is the tab on show's own verdict, never a watch's
         if (m.targetId) st.bgClearedAt = 0; else if (!settlesOnClear(m)) st.bgClearedAt = 0; else if (st.bg && (st.bg.state === 'hidden' || st.bg.state === 'unresponsive')) { st.bgClearedAt = Date.now(); clearTimeout(st.bgSettleTimer); st.bgSettleTimer = setTimeout(() => renderPicture(), BG_SETTLE_MS + 50); }
-        st.bg = m.targetId ? { targetId: String(m.targetId), since: Number(m.since) || Date.now(), state: m.state === 'unresponsive' ? 'unresponsive' : 'hidden', polled: m.polled === true, own: m.own === true } : null; // B-d635: or a tab that never answers
+        st.bg = m.targetId ? { targetId: String(m.targetId), since: Number(m.since) || Date.now(), state: m.state === 'unresponsive' || m.state === 'gone' ? m.state : 'hidden', polled: m.polled === true, own: m.own === true } : null; // B-d635: or a tab that never answers · r15416: or one that was closed
         renderWatchLine(); renderPicture(); // the owner's report 2026-11-19: the picture follows the verdict (the tab's own, while hidden)
         break;
       case 'tabs':

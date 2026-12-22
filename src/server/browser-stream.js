@@ -43,9 +43,10 @@
  *   · every refusal is TYPED and reaches the viewer as a message before the
  *     close — a socket that just closes is a silent failure of a user act.
  * The decisions are PURE (src/browser-stream.js); the port comes from the
- * keeper (`streamPortFor`, which starts a stopped profile browser — a view is
- * a start, like an attach — or asks the ephemeral browser under the very
- * pairs its session was spawned with). `hostId` is a parameter: a remote
+ * keeper, and a view never starts a browser: `streamPortFor` when the view opens
+ * (a stopped, released or never started one is refused by name), `servingPortFor`
+ * while it stands — which driver serves the session now, a launch-free read (r15416).
+ * `hostId` is a parameter: a remote
  * session is refused BY NAME in P2 (the device op is a later phase).
  * Gate: scripts/test-browser-live.mjs (heavy).
  *
@@ -741,7 +742,8 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       // r15380: another driver may serve this session — the asks (one in flight, the moment of the last, a stated fact waiting for the gap),
       // the stream being opened beside this one, the tab found gone / not listed and how many asks it still has; `moved` = a move whose new
       // stream has not named its tab yet; `moves` tells a read begun before a move; `flying` = the acts written and not answered yet
-      driver: { asking: false, askedAt: 0, timer: null, next: null, gone: null, far: null, farTimer: null }, moved: null, moves: 0, flying: new Set(),
+      // r15416: `movedSeq` = the last picture before the move (unseenBy); `upAt` = when the present stream opened, `cmdAt` = the last command it mirrored (noteAgentVerb)
+      driver: { asking: false, askedAt: 0, timer: null, next: null, gone: null, far: null, farTimer: null, mute: null, muteTimer: null }, moved: null, moves: 0, movedSeq: 0, upAt: 0, cmdAt: 0, flying: new Set(),
       acts: null, actSeq: 0, actTimer: null, // BROWSE YOURSELF: the user's input → ACTS on the taps (humanActStep's state, the synthetic ids, the burst flush)
       bg: { state: null, targetId: null, since: 0, checkedAt: 0, busy: false, pollTimer: null, pollBusy: false, polled: false }, bgTimer: null, lastBg: null, // lane browser-windows (U0b): the tab on show paints nothing (a background tab of its window) — said + polled
       lastOwners: null, ownersTimer: null, ownersBusy: false, ownersAgain: false, // lane browser-resume C: the tab row's `tab-owners` (judged by the keeper after a `tabs` record, debounced)
@@ -769,7 +771,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     const up = dialStream(relay, r.port);
     relay.upstream = up;
     // B-1626 (its verdict's should): a reopened upstream may be another run of the browser (new target ids) — the re-ask starts over
-    up.on('open', () => { relay.thawAskedFor = null; broadcast(relay, { type: 'status', state: 'upstream-open' }); pushMaxFps(relay, true); armDialogs(relay); }); // lane browser-stuck: the dialog watch is on this browser before the user looks
+    up.on('open', () => { if (relay.upstream !== up) return; relay.upAt = now(); relay.thawAskedFor = null; broadcast(relay, { type: 'status', state: 'upstream-open' }); pushMaxFps(relay, true); armDialogs(relay); }); // lane browser-stuck: the dialog watch is on this browser before the user looks
   }
   /** One upstream, dialled and held in the same run — r15380: it speaks only while its socket IS the relay's upstream (a relay moves to another driver's
    *  stream: the one it left, and one that has not opened yet, say nothing to anybody). */
@@ -792,19 +794,23 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   }
 
   // ── 主开发 r15380: THE DRIVER BEHIND A SESSION CAN BE ANOTHER ONE — THE RELAY MOVES ──
-  // The owner's view showed an empty tab closed long ago while the agent worked on another one, and the recorder wrote no step: the
-  // driver of a session is started anew for the SAME session when its launch print changes, and the OLD one neither ends nor closes its
-  // stream. A relay asked for the port once and the recorder's tap keeps a relay for ever, so every new viewer, a takeover and the
-  // recorder stood on the old driver. Now the port is asked AGAIN — on a FACT only, never on a clock and never once an agent's command
-  // (each ask is a child process): a viewer joined, a takeover, the tab on show is gone from the browser, the tab an agent's verb
-  // reported is not in the stream's own list. One ask at a time a relay, driverAskGapMs apart. The same port: nothing moves, nothing is
-  // said. An ask that fails, or a stream that does not open: the present upstream stays. Another port: the new stream is opened FIRST,
-  // then the relay's one upstream is swapped — viewers, taps, mode, holder, claims and panes stay; what is the old stream's goes.
-  /** `stated`: a fact the browser or the agent's own verb stated (a gone tab, an unlisted one) — inside the gap it WAITS for the gap's end
-   *  (once); a viewer's or a takeover's is answered by the ask just made. */
+  // The owner's view showed an empty tab closed long ago while the agent worked on another one, and the recorder wrote no step. TWO DRIVERS
+  // OF ONE SESSION CAN STAND: a call that finds the session's socket not answering takes the session's files away and starts a driver,
+  // looking at nobody, so the one that stood lives on with its stream open (two first calls at once leave the same). Another version or
+  // another launch view is NOT that cause: there the CLI ends the old driver before it starts the new one (connection.rs ensure_daemon,
+  // read in 0.38.2; r15416). A relay asked for the port once and the recorder's tap keeps a relay for ever, so every new viewer, a takeover
+  // and the recorder stood on the old driver. Now it is asked AGAIN which driver serves the session — on a FACT only, never on a clock and
+  // never once an agent's command (each ask is a child process): a viewer joined, a takeover, the tab on show is gone from the browser, the
+  // tab an agent's verb reported is not in the stream's own list, a verb ended of which the stream mirrored no command. THE ASK STARTS AND
+  // REPLACES NOTHING (r15416 (b): keeper servingPortFor, one launch-free read — never streamPortFor, a view's opening). One ask at a time a
+  // relay, driverAskGapMs apart. The same port: nothing moves, nothing is said. An ask that fails, or a stream that does not open: the
+  // present upstream stays. Another port: the new stream is opened FIRST, then the relay's one upstream is swapped — viewers, taps, mode,
+  // holder, claims and panes stay; what is the old stream's goes.
+  /** `stated`: a fact the browser or the agent's own verb stated (a gone tab, an unlisted one, a verb not mirrored) — inside the gap it WAITS
+   *  for the gap's end (once); a viewer's or a takeover's is answered by the ask just made. */
   function askDriver(relay, why, stated = false) {
     const d = relay.driver;
-    if (relays.get(relay.key) !== relay || !relay.upstream || !keeper || d.asking || d.next) return; // an ask (or a move) in flight answers this fact too
+    if (relays.get(relay.key) !== relay || !relay.upstream || !keeper || typeof keeper.servingPortFor !== 'function' || d.asking || d.next) return; // an ask (or a move) in flight answers this fact too
     const wait = d.askedAt + driverAskGapMs - now();
     if (wait > 0) {
       if (stated && !d.timer) { d.timer = setTimeout(() => { d.timer = null; askDriver(relay, why, true); }, Math.min(wait, driverAskGapMs)); if (d.timer.unref) d.timer.unref(); }
@@ -813,20 +819,26 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (d.timer) { clearTimeout(d.timer); d.timer = null; }
     d.asking = true;
     const up = relay.upstream;
-    Promise.resolve().then(() => keeper.streamPortFor(relay.target)).catch((e) => ({ ok: false, error: String((e && e.message) || e) })).then((r) => {
+    Promise.resolve().then(() => keeper.servingPortFor(relay.target)).catch(() => null).then((r) => {
       d.asking = false; d.askedAt = now();
       if (relays.get(relay.key) !== relay || relay.upstream !== up) return;
-      if (!r || !r.ok) { driverUnread(relay); log.log?.(`[browser-live] ${relay.key}: which driver serves this session could not be read (${(r && (r.code || r.error)) || 'no answer'}; ${why}) — the view stays on the one it has`); return; }
-      if (Number(r.port) === Number(relay.port)) { for (const f of [d.gone, d.far]) if (f) f.left = 0; return; } // the same driver: the fact is answered
+      if (!r || !r.ok) { driverUnread(relay); log.log?.(`[browser-live] ${relay.key}: which driver serves this session could not be read (${(r && r.code) || 'no answer'}; ${why}) — the view stays on the one it has`); return; }
+      if (Number(r.port) === Number(relay.port)) { for (const f of driverFacts(relay)) f.left = 0; goneAnswered(relay); return; } // the same driver: the facts are answered, at this port
       moveUpstream(relay, r.port, why);
     });
   }
-  /** an ask that failed answered nothing: the tab's fact may ask again when it is met again, DRIVER_FACT_TRIES in all */
-  const driverUnread = (relay) => { for (const f of [relay.driver.gone, relay.driver.far]) if (f) f.left--; };
+  /** What a relay met and asked about: the tab on show gone, a reported tab the stream does not list, a verb it mirrored nothing of. EACH IS
+   *  KEYED BY THE PORT it was met on: closed there (answered «the same driver», or its tries used up), open again on any other port. */
+  const driverFacts = (relay) => [relay.driver.gone, relay.driver.far, relay.driver.mute].filter(Boolean);
+  const factAt = (relay, was, id) => (was && was.id === id && was.port === relay.port ? was : { id, port: relay.port, left: DRIVER_FACT_TRIES });
+  /** an ask that failed answered nothing: the fact may ask again when it is met again, DRIVER_FACT_TRIES in all */
+  const driverUnread = (relay) => { for (const f of driverFacts(relay)) f.left--; goneAnswered(relay); };
   /** The other driver's stream is opened beside the one in use; only when it OPENS does the relay take it. */
   function moveUpstream(relay, port, why) {
     const d = relay.driver;
-    const up = dialStream(relay, port); // its handlers speak only while it IS the relay's upstream
+    const stays = (what) => { driverUnread(relay); log.warn?.(`[browser-live] ${relay.key}: another driver serves this session on port ${port} but its stream did not open (${what}; ${why}) — the view stays on the one it has`); };
+    let up = null;
+    try { up = dialStream(relay, port); } catch (e) { stays((e && e.code) || 'not dialled'); return; } // its handlers speak only while it IS the relay's upstream
     d.next = up;
     up.on('open', () => {
       if (d.next !== up) return;
@@ -834,34 +846,43 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       if (relays.get(relay.key) !== relay || !relay.upstream) { try { up.close(1000); } catch { /* closing */ } return; }
       takeUpstream(relay, up, port, why);
     });
-    up.on('close', () => { if (d.next !== up) return; d.next = null; driverUnread(relay); log.warn?.(`[browser-live] ${relay.key}: another driver serves this session on port ${port} but its stream did not open (${why}) — the view stays on the one it has`); });
+    up.on('close', () => { if (d.next !== up) return; d.next = null; stays('closed'); });
   }
   /** THE SWAP. An act of the person still on the old stream is failed by NAME (never sent a second time); the old stream's records, its
    *  picture, its tab and its background verdict go with it; a takeover stays with its holder and drives the new driver's tab — unless
-   *  the person chose a tab by its chip: that anchor stands (the PURE step then judges the new stream's tab against it, as ever). */
+   *  the person chose a tab by its chip: that anchor stands (the PURE step then judges the new stream's tab against it, as ever). NOTHING
+   *  OF THE PERSON IS SENT TO IT BEFORE THEY SAW IT (r15416 (a), `unseenBy`). */
   function takeUpstream(relay, up, port, why) {
     const old = relay.upstream, was = relay.port, d = relay.driver, err = 'the browser stream closed';
     if (isHuman(relay)) flushActs(relay, true);
     stopResumePoll(relay);
-    relay.upstream = up; relay.port = port; relay.moves++;
+    relay.upstream = up; relay.port = port; relay.moves++; relay.movedSeq = relay.frameSeq;
     failQueued(relay, 'upstream_gone', err);
     for (const settle of [...relay.flying]) settle({ ok: false, code: 'upstream_gone', error: err });
     releaseButtons(relay);
     clearBackground(relay, 'another driver serves this session', 'switch');
     Object.assign(relay.bg, { noAnswer: null, checkedAt: 0, shotOf: null });
     Object.assign(relay, { last: {}, lastRaw: {}, lastFrame: null, lastFrameOf: null, lastOwners: null, picture: null, viewport: null, firstFrameAt: 0, fitCheck: null,
-      activeTab: '', activeUrl: '', activeTarget: null, lastUrl: '', navAt: 0, lastUpFrameAt: 0, since: now(), thawAskedFor: null, cmds: new Map() });
+      activeTab: '', activeUrl: '', activeTarget: null, lastUrl: '', navAt: 0, lastUpFrameAt: 0, since: now(), upAt: now(), cmdAt: 0, thawAskedFor: null, cmds: new Map() });
     if (relay.anchor && !relay.personTab) relay.anchor = S.takeoverAnchor(null, now());
     if (!relay.following) relay.followTo = null; // a follow that ended on the old stream holds no picture of the new one
-    d.gone = null; d.far = null;
+    d.gone = null; d.far = null; d.mute = null; if (d.muteTimer) { clearTimeout(d.muteTimer); d.muteTimer = null; }
     const m = { tabs: false, url: false, frame: null, timer: null };
     relay.moved = m;
     m.timer = setTimeout(() => settleMoved(relay, m), driverHoldMs); if (m.timer.unref) m.timer.unref();
+    // r15416 (c): the taps are told BEFORE anything of the new stream — a step whose after picture is owed never takes the new driver's
+    const mv = { type: 'tap-moved', why };
+    for (const fn of [...relay.taps]) { try { fn(mv, null, relay); } catch (e) { log.warn?.(`[browser-live] ${relay.key}: tap failed — ${e && e.message}`); } }
+    if (old.readyState === 0) broadcast(relay, { type: 'status', state: 'upstream-open' }); // the first upstream had not opened yet: its own «open» will never be said
     pushMaxFps(relay, true); armDialogs(relay);
     log.log?.(`[browser-live] ${relay.key}: another driver serves this session (port ${was} → ${port}; ${why}) — the view moved to it with ${relay.viewers.size} viewer(s) and ${relay.taps.size} tap(s), mode ${relay.mode}`);
     try { old.resume(); } catch { /* closing */ }
     try { old.close(1000); } catch { /* closing */ }
   }
+  /** r15416 (a) — NOTHING IS DRIVEN UNSEEN: after a move this viewer's window still shows the OLD driver's tab until a picture of the new
+   *  stream went out to it (the stream's own frame, a fresh capture, a polled one — every road writes `sentSeq`). Until then their input is
+   *  refused by name. No clock opens it: a tab that never paints is a tab nobody can drive. */
+  const unseenBy = (relay, viewer) => relay.moves > 0 && viewer.sentSeq <= relay.movedSeq;
   /** After a move the new stream's `tabs` and `url` records reach the viewers and the taps BEFORE its first picture: a picture that comes
    *  sooner is held (the newest one), never dropped (a still page may send no second). → true: held. */
   function movedHolds(relay, cls, msg, d) {
@@ -879,7 +900,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (relays.get(relay.key) !== relay) return;
     if (!m.url && relay.activeUrl) onUpstream(relay, JSON.stringify({ type: 'url', url: relay.activeUrl }), false);
     if (m.frame) onUpstream(relay, m.frame, false);
-    else { relay.navAt = now(); armFresh(relay); }
+    else if (relay.activeTarget || relay.activeUrl) { relay.navAt = now(); armFresh(relay); } // a stream that named no tab yet: whose picture would be asked is not known
   }
   /** THE TAB ON SHOW IS GONE (the browser's own target list has no such tab — never a page that does not answer): nothing is said of a
    *  hang; the fact asks which driver serves the session, once a tab (again only after an ask that failed, DRIVER_FACT_TRIES in all). */
@@ -888,8 +909,21 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     b.noAnswer = null;
     if (b.state) clearBackground(relay, 'that tab is gone from the browser', 'switch');
     b.checkedAt = now();
-    if (!d.gone || d.gone.id !== id) { d.gone = { id, left: DRIVER_FACT_TRIES }; log.log?.(`[browser-live] ${relay.key}: the tab on show (${String(id).slice(0, 8)}) is gone from the browser — which driver serves this session is asked again`); }
-    if (d.gone.left > 0) askDriver(relay, 'the tab on show is gone', true);
+    const g = factAt(relay, d.gone, id);
+    if (g !== d.gone) { d.gone = g; log.log?.(`[browser-live] ${relay.key}: the tab on show (${String(id).slice(0, 8)}) is gone from the browser — which driver serves this session is asked again`); }
+    if (g.left > 0) askDriver(relay, 'the tab on show is gone', true);
+  }
+  /** r15416 (d): THE FACT IS ANSWERED AND THE VIEW STAYS — the present driver itself shows a tab that is gone (or its tries are used up):
+   *  the viewers are told so (`tab-background` state 'gone', replayed to a late one; `own` = the hub's last picture is this tab's), until
+   *  the stream names another tab or a picture comes. */
+  function goneAnswered(relay) {
+    const g = relay.driver.gone, b = relay.bg;
+    if (!g || g.left > 0 || relay.activeTarget !== g.id || b.state === 'gone') return;
+    if (b.pollTimer) { clearInterval(b.pollTimer); b.pollTimer = null; }
+    Object.assign(b, { state: 'gone', targetId: g.id, since: now(), polled: false, shotOf: null, frameTimes: [] });
+    relay.lastBg = JSON.stringify({ type: 'tab-background', targetId: g.id, since: b.since, state: 'gone', pollMs: 0, polled: false, own: WIN.ownPictureVerdict({ id: g.id, lastFrameOf: relay.lastFrameOf }) });
+    log.log?.(`[browser-live] ${relay.key}: the tab on show (${String(g.id).slice(0, 8)}) was closed and this session's driver still names it — said on the view`);
+    broadcast(relay, relay.lastBg);
   }
   /** Does the stream's own list hold this tab? A list not read yet, or one that names no target ids (an older driver), judges nothing. */
   function streamLists(relay, id) {
@@ -903,7 +937,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     const d = relay.driver;
     if (d.farTimer) { clearTimeout(d.farTimer); d.farTimer = null; }
     if (!relay.upstream || streamLists(relay, id)) return;
-    if (!d.far || d.far.id !== id) d.far = { id, left: DRIVER_FACT_TRIES };
+    d.far = factAt(relay, d.far, id);
     if (d.far.left <= 0) return;
     d.farTimer = setTimeout(() => {
       d.farTimer = null;
@@ -911,6 +945,30 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       if (streamLists(relay, id)) d.far = null; else askDriver(relay, `the agent works in tab ${id.slice(0, 8)}, which this stream does not list`, true);
     }, driverListMs);
     if (d.farTimer.unref) d.farTimer.unref();
+  }
+  /** r15413 (i): A VERB OF THE AGENT's ENDED (the audit road tells it, `since` = the hub's own instant its /resolve answered). A driver
+   *  mirrors every command it runs on its stream as it begins; a stream open since before the verb that mirrored NO command since is another
+   *  driver's (judged driverListMs later: a loaded machine's records are late). Asked ONCE a relay: answered «the same driver», the fact is
+   *  closed until a command is mirrored again (onUpstream) or the relay moves — never an ask a command. → how many relays it concerns. */
+  function noteAgentVerb({ sessionId = null, browserKey = null, profileId = null, since = 0 } = {}) {
+    const at = Number(since) || 0;
+    if (!(at > 0) || (!browserKey && !sessionId)) return 0;
+    let n = 0;
+    for (const r of relays.values()) {
+      if (isHuman(r) || (browserKey ? r.browserKey !== browserKey : r.sessionId !== sessionId) || (profileId && relayProfileId(r) !== profileId)) continue;
+      n++;
+      const d = r.driver, mirrored = () => r.cmdAt >= at;
+      if (d.muteTimer || !r.upstream || !r.upAt || r.upAt >= at || mirrored()) continue;
+      const f = factAt(r, d.mute, 'mute');
+      if (f.left <= 0) continue;
+      d.muteTimer = setTimeout(() => {
+        d.muteTimer = null;
+        if (relays.get(r.key) !== r || !r.upstream || mirrored()) return;
+        d.mute = f; askDriver(r, 'a command of the agent ended and this stream mirrored none', true);
+      }, driverListMs);
+      if (d.muteTimer.unref) d.muteTimer.unref();
+    }
+    return n;
   }
 
   function onUpstream(relay, d, isBinary) {
@@ -929,6 +987,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (S.privateUpstream(msg)) return; // lane J: the daemon's own cdp_url pair (the viewport read asks it) — the raw CDP endpoint never reaches a viewer or a tap
     if (relay.moved && movedHolds(relay, cls, msg, d)) return; // r15380: after a move the new driver's tab is named before its first picture
     if (cls !== 'frame') relay.ordSeq++;
+    if (msg.type === 'command') { relay.cmdAt = t; relay.driver.mute = null; } // r15413 (i): this stream mirrors a command — its driver serves the session, a later silence is a new fact
     if (cls !== 'frame' && noteViewportCommand(relay, msg, t)) return; // lane S4: the mirror of OUR `set viewport` (+ its launch pair) — never a viewer's "running", never a tap's
     notePicture(relay, msg, cls);
     if (cls === 'frame') { relay.frameSeq++; relay.lastUpFrameAt = t; if (!relay.firstFrameAt) relay.firstFrameAt = t; if (relay.bg.state) { const b = relay.bg; b.frameTimes = [...(b.frameTimes || []), t].slice(-16); recheckBackground(relay); } } // lane browser-windows: a frame while a background verdict stands is RE-ASKED (a hidden tab can still send a stray frame — the heavy leg's popup); verify r1 ④: the frame instants are kept — a tab that PAINTS clears it whatever the page says
@@ -1181,6 +1240,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
    *  gate + trail, the taps) — unless the stream's own frame arrived meanwhile. Never throws; one at a time. */
   function captureFresh(relay, why) {
     if (!keeper || typeof keeper.freshFrameFor !== 'function' || relay.freshBusy || relay.moved || !relay.upstream || relay.upstream.readyState !== 1) return;
+    if (relay.moves && !relay.activeTarget && !(relay.activeUrl || lastUrlOf(relay))) return; // r15416 (a): after a move, a picture is asked only of a tab the new stream named
     relay.freshBusy = true;
     const askedAt = now(), move0 = relay.moves; // r15380: a picture asked before a move is the old tab's
     Promise.resolve().then(() => keeper.freshFrameFor(relay.target, { activeUrl: relay.activeUrl || lastUrlOf(relay), targetId: relay.activeTarget || null, avoid: deadTabsOf(relay) })).catch((e) => ({ ok: false, error: String(e && e.message) })).then((r) => {
@@ -1189,6 +1249,8 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       if (relay.moves !== move0) { if (relay.lastUpFrameAt < relay.navAt) captureFresh(relay, why); return; }
       if (!r || !r.ok) { log.warn?.(`[browser-live] ${relay.key}: a fresh frame could not be taken (${r && r.error}) — the view says it is waiting`); return; }
       if (followHolds(relay)) return; // row B-1202 (4): a move of the hub's is landing — the first frame after it is the new tab's
+      // r15416 (a): the read falls back to another page where the tab it was asked of is not there — never taken for the tab on show after a move, or once that tab is known gone
+      if ((relay.moves || relay.driver.gone) && r.targetId && relay.activeTarget && String(r.targetId).toUpperCase() !== String(relay.activeTarget).toUpperCase()) { log.log?.(`[browser-live] ${relay.key}: a fresh picture was another tab's than the one on show — not shown`); return; }
       if (why === 'navigation' && relay.lastUpFrameAt > askedAt) return; // the stream's own picture came meanwhile
       const sz = S.jpegSize(r.data);
       const rec = { type: 'frame', data: r.data, metadata: { deviceWidth: Number(r.clientWidth) || (sz && sz.width) || 0, deviceHeight: Number(r.clientHeight) || (sz && sz.height) || 0, pageScaleFactor: 1, offsetTop: 0, scrollOffsetX: 0, scrollOffsetY: 0, timestamp: now(), fresh: why } };
@@ -1667,7 +1729,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     const b = relay.bg, t = now(), id = relay.activeTarget;
     if (!relay.viewers.size || b.busy || !id || !relay.upstream || relay.upstream.readyState !== 1) return;
     if (t - Math.max(relay.lastUpFrameAt || 0, relay.since || 0) < bgSilenceMs) return;
-    const gone = relay.driver.gone && relay.driver.gone.id === id ? relay.driver.gone : null;
+    const gone = relay.driver.gone && relay.driver.gone.id === id && relay.driver.gone.port === relay.port ? relay.driver.gone : null;
     if (gone && gone.left <= 0) return; // r15380: a tab that is gone never comes back — its fact is answered, nothing is read again
     if (t - b.checkedAt < (b.state || gone ? Math.max(5000, bgSilenceMs) : bgSilenceMs)) return;
     b.busy = true; b.checkedAt = t;
@@ -2063,7 +2125,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       const rid = Number.isInteger(msg.rid) ? msg.rid : null;
       const receipt = (r) => { if (rid !== null) send(viewer.ws, { type: 'input-receipt', rid, ok: !!r.ok, via: r.via || null, code: r.code || null, error: r.error || null, ...(Number.isFinite(r.landed) ? { landed: r.landed } : {}), ...(r.dropped ? { dropped: r.dropped } : {}) }); }; // lane live-input: a text act says how much landed (and a line break it could not type)
       if (credentialView(viewer)) { const w = 'input is the user\'s — a view opened with a bearer token cannot send it'; send(viewer.ws, { type: 'refused', code: 'agent_forbidden', error: w }); receipt({ ok: false, code: 'agent_forbidden', error: w }); return; } // B-1327
-      if (v.forward && relay.moved && !relay.moved.tabs) { receipt({ ok: false, code: 'upstream_gone', error: 'the browser stream closed' }); return; } // r15380: between two drivers no tab is named yet — an act is failed by name, never landed unseen
+      if (v.forward && unseenBy(relay, viewer)) { receipt({ ok: false, code: 'moved_unseen', error: 'the view was just connected to this browser again and no picture of it was shown yet' }); return; } // r15416 (a): never a press on a tab this person's window does not show
       if (v.forward && relay.anchor && relay.anchor.switched) { receipt(S.tabSwitchedReceipt(relay.anchor)); return; } // verify r3: the takeover is on another tab than the one on show — nothing forwarded, said by name
       { const pid = v.forward && dialogs && typeof dialogs.blockingOn === 'function' ? relayProfileId(relay) : null; const blk = pid ? dialogs.blockingOn(pid, relay.activeTarget ? [relay.activeTarget] : null) : null; if (blk) { receipt({ ok: false, code: 'surface_blocking', error: 'a browser prompt holds the page — answer it in the bar above first' }); return; } } // lane browser-surfaces: while a BLOCKING surface stands, input never reaches the page
       if (v.forward && relay.upstream && relay.upstream.readyState === 1) {
@@ -2410,7 +2472,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     relay.taps.clear();
     const up = relay.upstream; relay.upstream = null;
     if (up) { try { up.close(1000); } catch { /* closing */ } }
-    { const d = relay.driver, next = d.next; d.next = null; if (d.timer) clearTimeout(d.timer); if (d.farTimer) clearTimeout(d.farTimer); if (relay.moved) { clearTimeout(relay.moved.timer); relay.moved = null; } if (next) { try { next.terminate(); } catch { /* closing */ } } } // r15380: an ask that waits, a stream being opened: they end with the relay
+    { const d = relay.driver, next = d.next; d.next = null; if (d.timer) clearTimeout(d.timer); if (d.farTimer) clearTimeout(d.farTimer); if (d.muteTimer) clearTimeout(d.muteTimer); if (relay.moved) { clearTimeout(relay.moved.timer); relay.moved = null; } if (next) { try { next.terminate(); } catch { /* closing */ } } } // r15380: an ask that waits, a stream being opened: they end with the relay
   }
   function closeForSession(sessionId, why = 'the session ended') {
     for (const r of [...relays.values()]) if (r.sessionId === sessionId && !isHolder(r)) endRelay(r, 1001, why);   // row B-98ea unit 2b: a holder's watch ends by its own witness only
@@ -2439,6 +2501,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     tapCoverAct, tapCoverNote, // row B-8b15 (主开发 r8038): a refused press's step, a not-judged press's note — the recorder's taps only
     activeTargetsFor, tapDialogAct, // lane browser-stuck: the watch's scope (the tab each relay shows) + the agent's dialog act on the trace
     noteAgentTab, // row B-1202: the tab the CLI reported — the view follows it by the session's own tab verb
+    noteAgentVerb, // r15413: a verb of the agent's ended — a stream that mirrored nothing of it is another driver's
     xSeat, xSeatWhy, xScope, askXScope, onXSeats: (fn) => { if (typeof fn === 'function') xSeatListeners.add(fn); return () => xSeatListeners.delete(fn); } }; // lane browser-x-in-window: the desktop bridge's seat for an X picture's socket, and its refresh; lane desktop-x-seat-browser r2: why it watches, the input seat's reach
 }
 

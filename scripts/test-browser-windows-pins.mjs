@@ -39,7 +39,7 @@ console.log('— ② the real bridge over a fake stream server + a stub keeper')
 
 {
   const lw = read('src/lib/browser-live-window.js');
-  ok(/state: m\.state === 'unresponsive' \? 'unresponsive' : 'hidden'/.test(lw) && /st\.bg && st\.bg\.state === 'unresponsive'/.test(lw) && /is not responding — no picture, and it did not answer when asked/.test(lw), 'B-d635: the live view words the unresponsive verdict (watching and driving) beside the hidden one');
+  ok(/state: m\.state === 'unresponsive' \|\| m\.state === 'gone' \? m\.state : 'hidden'/.test(lw) && /st\.bg && st\.bg\.state === 'unresponsive'/.test(lw) && /is not responding — no picture, and it did not answer when asked/.test(lw), 'B-d635: the live view words the unresponsive verdict (watching and driving) beside the hidden one');
 }
 
 console.log('— ③ verify r1 T1: the window-ownership table (actor × target × act ⇒ allowed / refused by name / paused-by-takeover)');

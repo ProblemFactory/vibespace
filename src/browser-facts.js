@@ -590,6 +590,7 @@ function runDir(inject = null) {
  * THE FOUR CALLS a profile browser's lifecycle needs, each an `execFile` of
  * the CLI under ONE namespace with ONE sanitised environment:
  *   info(ns)               `session info --json`  — launch-free (measured)
+ *   servingPort(ns)        `session info --json` + the port its driver wrote — launch-free (r15416: the live view's «which driver serves it now»)
  *   launch(ns, {dir, …})   `open about:blank`     — starts the daemon + chromium
  *   cdpUrl(ns)             `get cdp-url`          — the endpoint the wrapper uses
  *   closeAll(ns)           `close --all`          — the CLI's own stop
@@ -707,6 +708,23 @@ function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, 
       }
       if (plan.step !== 'ready') return { ok: false, port: null, error: plan.why || 'no stream port' };
       return { ok: true, port: plan.port, error: null };
+    },
+    /** 主开发 r15416 (b): THE PORT OF THE DRIVER THAT ALREADY SERVES A SESSION — a read that never starts and never replaces one.
+     *  `stream status` (streamPort above) is a COMMAND: the CLI first makes sure of a driver, and where the session's socket does not
+     *  answer, or the driver there is of another version or another launch view, it ends what stands and starts one (connection.rs
+     *  ensure_daemon, read in 0.38.2). `session info` never does: it reads the session's pid file and asks only a driver that runs. So
+     *  this makes that ONE call, and only where the driver ANSWERED it (`runtime`) reads the port that driver wrote beside its socket
+     *  when its stream opened (`<socketDir>/<session>.stream` — 0.32.0, 0.38.1 and 0.38.2). No second call on any answer. Never throws. */
+    async servingPort(ns, opts = {}) {
+      const no = (code, error) => ({ ok: false, port: null, code, error });
+      const r = await run(['session', 'info', '--json'], streamEnvOf(ns, opts), { timeout: opts.timeout || 15000, cli: opts.cli || null, attach: opts.attach || null });
+      const d = r.json && r.json.data && typeof r.json.data === 'object' ? r.json.data : null;
+      if (!d) return no(r.code === 'browser_cli_gone' || r.code === 'browser_cli_unconfirmed' ? r.code : 'driver_unasked', 'the session could not be asked which driver serves it');
+      if (!d.active || (Object.prototype.hasOwnProperty.call(d, 'runtime') && !d.runtime)) return no('driver_silent', d.active ? 'the session\'s driver does not answer' : 'no driver runs for this session');
+      const name = String(d.session || opts.session || ns || ''), dir = String(d.socketDir || '');
+      if (!/^[\w.-]{1,200}$/.test(name) || !path.isAbsolute(dir)) return no('driver_unasked', 'the session\'s driver names no folder of its own');
+      let port = 0; try { port = Number(String(await fs.promises.readFile(path.join(dir, `${name}.stream`), 'utf8')).trim()); } catch { port = 0; }
+      return Number.isInteger(port) && port > 0 && port < 65536 ? { ok: true, port, error: null } : no('driver_no_stream', 'the session\'s driver has written no stream port');
     },
     cmd,
   };

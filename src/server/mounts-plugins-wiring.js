@@ -1822,6 +1822,8 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       traceDialogAct: (act) => browserStream?.tapDialogAct?.(act),
       // row B-1202 (主开发 r7635): the tab the CLI reported is the conversation's tab — the live view's bridge follows it (its own `tab <id>`)
       agentTab: (q) => (browserStream && typeof browserStream.noteAgentTab === 'function' ? browserStream.noteAgentTab(q) : null),
+      // 主开发 r15413: a verb of the agent's ended — a live view whose stream mirrored nothing of it stands on another driver's
+      agentVerb: (q) => browserStream?.noteAgentVerb?.(q),
       // row B-8b15 (主开发 r8038): a press refused as covered is a step of its own; a press not judged carries the note to its step
       traceCoverAct: (q) => browserStream?.tapCoverAct?.(q),
       traceCoverNote: (q) => browserStream?.tapCoverNote?.(q),

@@ -98,6 +98,9 @@ function watchSettleStep({ was = null, next = null, now = Date.now() } = {}) {
 }
 function pictureForView(v, { bg = null, driving = false, shownWhy = null, clearedAt = 0, now = Date.now(), settleMs = BG_SETTLE_MS } = {}) {
   if (!isX(v) || driving) return v;
+  // 主开发 r15416 (d): a tab that was CLOSED and is still the driver's tab on show takes the rule of one that does not answer (r178 below): its own last
+  // picture or none, never its window's; the view's line says it was closed
+  if (bg && bg.state === 'gone') bg = { ...bg, state: 'unresponsive', polled: false };
   if (bg && bg.state === 'hidden' && bg.targetId) return { source: PICTURE_SCREENCAST, why: 'background-tab', words: SOURCE_WORDS['background-tab'], displaySession: null };
   // 主开发's ruling S4 (21:52Z): a hidden tab that then stops answering keeps ITS last own picture — never its window's front tab
   // its read (M1): the HUB says it (`polled`: this tab's own picture was polled before it stopped answering) — never the view's own

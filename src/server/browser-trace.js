@@ -461,6 +461,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   function onRecord(tp, msg, relay = null) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'tap-end') { tp.ended = true; for (const p of [...tp.pending.values()]) finalizeNow(tp, p, 'the stream ended'); if (taps.get(tp.key) === tp) taps.delete(tp.key); for (const t of tp.timers) clearTimeout(t); return; }
+    // 主开发 r15416 (c): THE RELAY MOVED to the driver that serves its session now — told before anything of the new stream. Every step in flight
+    // ends here: one whose after picture is owed gets none (a picture of the OLD tab that came after its result stays its after), one whose
+    // result never came is written; the kept frames and the address go, so the first step of the new driver takes no old tab as its before
+    if (msg.type === 'tap-moved') { for (const p of [...tp.pending.values()]) { if (!p.afterDone && !p.since.length) { p.afterDone = true; p.after = null; p.afterSame = false; } finalizeNow(tp, p, 'another driver serves the session'); } tp.frames.length = 0; tp.lastUrl = ''; return; }
     if (msg.type === 'url' && typeof msg.url === 'string') { tp.lastUrl = msg.url; return; }
     // row B-8b15 (主开发 r8038): a press the hub did not judge — its note waits for the driver's next command of that verb (≤ 15 s)
     if (msg.type === 'cover-note') { tp.coverNote = { action: String(msg.action || '').toLowerCase(), cover: msg.cover && typeof msg.cover === 'object' ? msg.cover : null, at: now() }; return; }

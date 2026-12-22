@@ -2194,6 +2194,9 @@ router.post('/api/agent/browser/new-child', (req, res) => {
     res.json({ ...c, env: env.pairs, unset: env.unset, handles: k.setFor(f.browserKey).handles });
   } catch (e) { fail(res, e); }
 });
+/** 主开发 r15413: the verbs whose work the hub does itself (its watch, its vault, its stores) — the browser's driver runs no command for them, so its
+ *  stream owes none. `tab` too: on a shared profile the hub lists the tabs itself, and a tab verb has its own fact (the tab it reports, ctx.agentTab). */
+const HUB_RUN_VERBS = Object.freeze(['answer', 'surfaces', 'dialog', 'fill', 'passkey', 'permission', 'site-reset', 'stop', 'tab']);
 router.post('/api/agent/browser/audit', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
@@ -2254,6 +2257,12 @@ router.post('/api/agent/browser/audit', async (req, res) => {
     } else if (profileId && typeof req.body?.activeTab === 'string' && typeof ctx.agentTab === 'function') {
       // 主开发 r15380 (1): the tab a navigation verb ENDED on (read by the CLI): nothing to follow — a stream that does not list it is another driver's
       try { ctx.agentTab({ sessionId: f.sessionId, browserKey: f.browserKey, profileId, targetId: req.body.activeTab, seen: true }); } catch { /* optional */ }
+    }
+    // 主开发 r15413 (i): a verb the browser's own driver ran has ENDED — a live view whose stream mirrored nothing since it began (`since`)
+    // stands on another driver's. Never a verb the hub itself runs, never one that failed (it may have reached no driver); a helper's verb names its own key
+    if (profileId && since > 0 && req.body?.ok !== false && !HUB_RUN_VERBS.includes(String(req.body?.verb || '')) && typeof ctx.agentVerb === 'function') {
+      const kid = typeof req.body?.handle === 'string' && require('../browser-profiles.js').isChildKey(req.body.handle) && require('../browser-profiles.js').parentKeyOf(req.body.handle) === f.browserKey ? req.body.handle : null;
+      try { ctx.agentVerb({ sessionId: f.sessionId, browserKey: kid || f.browserKey, profileId, since }); } catch { /* optional */ }
     }
     // int347: `daemonSaw` = the dialog type the verb's own daemon printed (its «… dialog is blocking the page» line) — awaited on the watch
     const saw = req.body?.daemonSaw && typeof req.body.daemonSaw === 'object' && typeof req.body.daemonSaw.type === 'string' ? { type: req.body.daemonSaw.type.slice(0, 24) } : null;
