@@ -244,6 +244,22 @@ const helperSteps = (s) => ((s.subagentBuffers && s.subagentBuffers.get(SUB)) ||
   const quiet = readerOf(live, { ringOnly: true }); await quiet.rawAsync();
   const RQ = reach(draw(quiet.raw()), UNTIL), askedStatus = await readerOf(live).rawAsync({ statusOnly: true });
   ok(RQ.first > FROM + 20 && RQ.missing === 0 && askedStatus === null, `a window not on screen reads the ring alone (from turn ${RQ.first}), a status ask reads no head`, RQ);
+  // A READ NONE OF ITS ASKS WANTS ANY MORE (the socket gone in its middle; 主开发 r15617 (c), src/acp-message-manager.js): the ACP reader ends it and answers no
+  // list, and the next ask reads anew on the same reader. A base that has no such word yet is stood in for: its first read answers as that one does
+  const turned = () => new Promise((r) => setImmediate(r)), droppedBy = async (B) => {
+    const base = Object.getPrototypeOf(B.AgySessionMessages.prototype), was = base._wholeAsync, splice = AS.historySplice; let open = true, reads = 0, passes = 0;
+    if (typeof base._drop !== 'function') base._wholeAsync = async function (w) { if (reads++) return was.call(this, w); await turned(); this._rawAsync = null; return null; };
+    AS.historySplice = (...a) => { passes++; return splice(...a); };
+    try {
+      await B.warmHistory(CONV3, { session: live.s });
+      const r = readerOf(live, { B }), first = r.rawAsync({ wanted: () => open }); open = false;
+      while (r._rawAsync) await turned();
+      await r.rawAsync({ wanted: () => true }); const left = await first;
+      return { left: left === null ? 'none' : typeof left, passes, drawn: reach(draw(r.raw()), UNTIL) };
+    } finally { base._wholeAsync = was; AS.historySplice = splice; }
+  };
+  const ended = await droppedBy(BF), goesOn = await droppedBy(bfCopy('if (!(await super._wholeAsync(wholeRead))) return null;', 'await super._wholeAsync(wholeRead);', 'goes-on'));
+  ok(ended.left === 'none' && ended.passes === 1 && whole(ended.drawn, 0, UNTIL) && goesOn.passes === 2, `a read nobody wants any more ends with no pass of this store's, and the next ask's read has every turn once (RED, going on: its passes run beside that read's, ${goesOn.passes} where one is owed)`, { ended, goesOn });
   HD.endLife(live.s);
 
   // THE REDS, each over the second life

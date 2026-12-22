@@ -668,7 +668,8 @@ class AgySessionMessages extends AcpSessionMessages {
    *  holds it 38 ms at most where the turns are usual, 191 where they are the shortest, 93 000 steps; in one turn they held it 640). Each takes this._all as it
    *  stands THEN: a raw() meanwhile folded the live tail into it */
   async _wholeAsync(wholeRead) {
-    await super._wholeAsync(wholeRead);   // a head that could not be read: the ring, and «not loaded» by the reader's word — the kept steps before it all the same
+    // no list: none of its asks wants this read any more (主开发 r15617 (c)). It ends here: the next ask reads anew on this same reader, and passes going on would run over that read's list
+    if (!(await super._wholeAsync(wholeRead))) return null;   // a head that could not be read: the ring, and «not loaded» by the reader's word — the kept steps before it all the same
     await yieldTurn(); try { this._all = fillHoles(this._session, this._all); } catch { /* the head and the ring */ }
     await yieldTurn(); try { this._all = landDropped(this._session, this._all); } catch { /* the same */ }
     await yieldTurn(); try { this._all = withHistory(this._session, this._all, this.notLoaded ? { say: null } : {}); } catch { /* the same */ }
