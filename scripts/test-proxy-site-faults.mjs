@@ -44,7 +44,7 @@ const rq = require('module').createRequire(repo + '/package.json');
 const http = require('http'), express = rq('express'), compression = rq('compression'), Unblocker = rq('unblocker');
 const PP = require(mod), PUB = '93.184.215.14';
 const lookup = (h, o, cb) => (h === 'site.example.com' ? (o && o.all ? cb(null, [{ address: PUB, family: 4 }]) : cb(null, PUB, 4)) : cb(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })));
-const P = PP.create({ Unblocker, lookup, dial: (ip) => (ip === PUB ? '127.0.0.1' : ip), hubAddrs: () => [] });
+const P = PP.create({ Unblocker, lookup, dial: (ip) => (ip === PUB ? '127.0.0.1' : ip), hubAddrs: () => [], langOf: require(repo + '/src/landing-lang.js').landingLang });
 const own = PP.answered(Unblocker, { prefix: '/proxy/', responseMiddleware: [function stripFrameHeaders(data) { delete data.headers['x-frame-options']; }] });
 const app = express();
 app.use(compression());
@@ -329,8 +329,8 @@ await section('⑥', async () => {
   });
   await section('⑥ an address nobody can read', async () => {
   const got = []; for (const road of ['own', 'sealed']) for (const a of Object.values(UNREAD)) { const w = await socketEnd(H, H.at(road, a)), page = await ask(H, H.at(road, a), { headers: { 'accept-language': 'zh' } }); got.push([road, a, w.text.slice(0, 13), page.status, page.how, page.text.includes(PPM.UNREAD_WORDS.zh)]); }
-  const other = []; for (const road of ['own', 'sealed']) other.push((await ask(H, H.at(road, 'httpx://site.example.com/'))).text.includes(PPM.SCHEME_WORDS.en));
-  ok(got.every((g) => g[2] === 'HTTP/1.1 400 ' && g[3] === 400 && g[4] === 'whole' && g[5]) && other.every(Boolean), '⑥ an address the package\'s parser cannot read, asked by a socket and by a page, on both roads: refused (400), and the page says that it cannot be read; one of another scheme is told «only http or https»', [got, other]);
+  const other = []; for (const road of ['own', 'sealed']) other.push((await ask(H, H.at(road, 'httpx://site.example.com/'), { headers: { 'accept-language': 'zh' } })).text.includes(PPM.SCHEME_WORDS.zh));
+  ok(got.every((g) => g[2] === 'HTTP/1.1 400 ' && g[3] === 400 && g[4] === 'whole' && g[5]) && other.every(Boolean), '⑥ an address the package\'s parser cannot read, asked by a socket and by a page, on both roads: refused (400), and the page says that it cannot be read; one of another scheme is told that only http or https opens (both in the browser\'s own language)', [got, other]);
   });
   // A SOCKET THE SITE DOES NOT OPEN, on the own road: the browser's is ended, and nothing of it is left at the site
   const GONE = await deadPort();   // a port nothing listens at
@@ -377,7 +377,7 @@ await section('⑥', async () => {
     const s = await stand(M, {}, { httpAgent: agent }), w = wire(s, `GET ${H.own('/silentsocket')} HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nTrailer: x\r\n\r\n`); await until(() => w.how, 'its end'); return { thrown: s.thrown, both: () => [lines.length, lines.every((l) => l.destroyed)] };
   };
   const cut = await half(PPM); await until(() => cut.both()[1], 'the end of what was asked'); const left = await half(require(copy(' made.destroy(); }', ' }', 'the end of a request half made', 'half-made'))); await three(H);
-  ok(cut.thrown.length === 1 && left.thrown.length === 1 && left.both()[0] === 1 && !left.both()[1], '⑥ the package throws once its request is made: the door is told, and the connection to the site is over; RED (in a copy): three later pages have come and gone, and it stands there', [cut.thrown, cut.both(), left.thrown, left.both()]);
+  ok(cut.thrown.length === 1 && cut.both()[0] === 1 && left.thrown.length === 1 && left.both()[0] === 1 && !left.both()[1], '⑥ the package throws once its request is made: the door is told, and the connection to the site is over; RED (in a copy): three later pages have come and gone, and it stands there', [cut.thrown, cut.both(), left.thrown, left.both()]);
   });
   await section('⑥ a login that is revoked', async () => {
   const revoked = async (M) => { const s = await stand(M), w = await started(s, '/socket'); await until(() => w.text.includes('\r\n\r\n'), 'the handshake'); seen.over.length = 0; s.ends[0].destroy(); await until(() => w.how, 'the browser\'s end'); };

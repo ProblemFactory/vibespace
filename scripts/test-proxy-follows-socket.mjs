@@ -62,20 +62,20 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   ok('P1 law follow A5: a site that says nothing to the ask — both ended at the door\'s bound (502)', /^HTTP\/1\.1 502/.test(kp6.head) && kp6.open === 0, JSON.stringify(kp6));
   const longBound = MUP.load('src/server/proxy-pass.js', anchored(SRCA4, 'tell: sayFailure, socketMs: socketAnswerMs });', 'tell: sayFailure });', 'the bound handed on'), 'lf-longbound');
   const kp6Red = await keptOf(longBound.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 300 }));
-  ok('RED CONTROL (the door\'s bound not handed on, in a copy): four bounds on, nothing is written and the site holds the connection', kp6Red.head === '' && kp6Red.waiting === 1, JSON.stringify(kp6Red));
+  ok('RED CONTROL (the door\'s bound not handed on, in a copy): four bounds on, nothing is written and the site holds the connection until the browser leaves', kp6Red.head === '' && kp6Red.waiting === 1 && kp6Red.open === 0, JSON.stringify(kp6Red));
   says = true; const leftOpen = MUP.load('src/server/proxy-pass.js', anchored(SRCA4, 'if (first()) { site.destroy(); endSocketWith(', 'if (first()) { endSocketWith(', 'the request ended'), 'lf-leftopen');
   const kp5Red = await keptOf(leftOpen.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 300 }));
-  ok('RED CONTROL (the follow\'s socket door, in a copy: its request left to the site): the site still holds the connection after the browser\'s socket ended', kp5Red.open > 0, JSON.stringify(kp5Red));
+  ok('RED CONTROL (the follow\'s socket door, in a copy: its request left to the site): the site still holds the connection after the browser\'s socket ended', kp5Red.open === 1, JSON.stringify(kp5Red));
   for (const c of [kept]) { try { c.close(); } catch { } }
   // r12535 A6: a HEALTHY socket whose site answers slowly but inside the bound keeps working past it — the bound's timer gone when the site
   // opens it. RED: a timer that asks nobody and is not cleared there, in a copy (the socket ended under a live connection).
-  const slowWs = http.createServer(); slowWs.on('upgrade', (q, so) => { so.on('error', () => {}); setTimeout(() => { try { so.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n'); } catch { } }, 150); setTimeout(() => { try { so.write('LATE-DATA'); } catch { } }, 600); setTimeout(() => { try { so.end(); } catch { } }, 700); });
+  const slowWs = http.createServer(); slowWs.on('upgrade', (q, so) => { so.on('error', () => {}); setTimeout(() => { try { so.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n\r\n'); } catch { } }, 150); setTimeout(() => { try { so.write('LATE-DATA'); } catch { } }, 1300); setTimeout(() => { try { so.end(); } catch { } }, 1400); });
   await new Promise((r) => slowWs.listen(0, '127.0.0.1', r));
-  const slowOf = async (Pm) => { const s = await bindRoad(Pm); const d = await wireAsk(s.address().port, `/sealed/${Pm.mint('view-slow-ws', '127.0.0.1')}/http://site.test:${slowWs.address().port}/ws`, 1500); await closedIn(s); return d; };
-  const sw = await slowOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 300 }));
-  ok('P1 law follow A6 (r12535): a healthy socket whose site answers in 150 ms keeps working past the 300 ms bound — its later bytes arrive, no plain 502', /^HTTP\/1\.1 101 /.test(sw) && sw.includes('LATE-DATA') && !/502/.test(sw), JSON.stringify(sw));
+  const slowOf = async (Pm) => { const s = await bindRoad(Pm); const d = await wireAsk(s.address().port, `/sealed/${Pm.mint('view-slow-ws', '127.0.0.1')}/http://site.test:${slowWs.address().port}/ws`, 2500); await closedIn(s); return d; };
+  const sw = await slowOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 900 }));
+  ok('P1 law follow A6 (r12535): a healthy socket whose site answers in 150 ms keeps working past the 900 ms bound — its later bytes arrive, no plain 502', /^HTTP\/1\.1 101 /.test(sw) && sw.includes('LATE-DATA') && !/502/.test(sw), JSON.stringify(sw));
   const notCleared = MUP.load('src/server/proxy-pass.js', anchored(anchored(SRCA4, 'over = true; clearTimeout(bound); ', 'over = true; ', 'the timer cleared'), 'setTimeout(unanswered, socketMs)', 'setTimeout(() => socket.destroy(), socketMs)', 'the timer that asks'), 'lf-notcleared');
-  const swRed = await slowOf(notCleared.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 300 }));
+  const swRed = await slowOf(notCleared.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 900 }));
   ok('RED CONTROL (the bound not cleared where the site opens it, in a copy): the live socket is ended at the bound — it had opened, and its later bytes never arrive', /^HTTP\/1\.1 101 /.test(swRed) && !swRed.includes('LATE-DATA'), JSON.stringify(swRed));
   await closedIn(slowWs);
 }
