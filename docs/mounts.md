@@ -108,7 +108,7 @@ If the S3 endpoint sits behind a CDN/proxy that rewrites the `Accept-Encoding` h
 - rclone **1.63–1.69**: the mount adds `--s3-use-accept-encoding-gzip=false` — everything works, including temporary-credential (STS) shares. This is the recommended rclone range for proxied endpoints.
 - rclone ≥1.70 (aws-sdk-go-v2 always signs the header): a one-time probe detects the mismatch and falls back to **V2 signatures** for permanent-credential mounts. STS shares can't use V2 (session tokens require V4) — the mount fails with an explanatory error; use rclone 1.63–1.69, a service-account share (`mc` installed on the owner side), or un-proxy the endpoint (grey-cloud the DNS record).
 
-The probe result is persisted per mount (`v2Auth`), so it runs once.
+The probe result is kept per mount together with the version of rclone that gave it. It is asked again only when that version or the storage's server address changes, at the mount's next start.
 
 
 ## Mounting another VibeSpace (the bridge)

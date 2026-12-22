@@ -132,6 +132,11 @@ function rcSocketPath({ id, dataDir = '', xdgRuntimeDir = '', uid = null, tmpBas
   return { path: null, why: why.join('; ') };
 }
 
+/** Proxy-safe signing, THE ONE SPELLING of its flag (B-b8a3's follow): a CDN proxy (Cloudflare) rewrites the Accept-Encoding header the
+ *  program signs into V4 ⇒ SignatureDoesNotMatch. Keyed by the BACKEND (native s3 or a raw rclone s3 record), never by a program that
+ *  does not know the flag. The daemon's argv (below) and every other road that runs such a storage (src/mounts.js signingOf) take it here. */
+const s3SignArgs = ({ s3 = false, hasFlag = () => false } = {}) => (s3 && hasFlag('use-accept-encoding-gzip') ? ['--s3-use-accept-encoding-gzip=false'] : []);
+
 /**
  * THE argv. `row` = the EFFECTIVE provider row (a child record mounts its parent's backend — the caller resolves
  * it; this never sees a record). `s3` = the record's backend is rclone's s3 (the caller asks the row's s3Backend).
@@ -177,9 +182,7 @@ function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 1
       '--log-level', LOG_LEVEL);
     if (hasFlag('vfs-fast-fingerprint')) args.push('--vfs-fast-fingerprint');
     if (hasFlag('vfs-read-ahead')) args.push('--vfs-read-ahead', '128M');
-    // Proxy-safe signing: CDN proxies (Cloudflare) rewrite the Accept-Encoding header old aws-sdk-go signs into
-    // V4 ⇒ SignatureDoesNotMatch on every object GET. Keyed by the BACKEND (native s3 or a raw rclone s3 record).
-    if (s3 && hasFlag('use-accept-encoding-gzip')) args.push('--s3-use-accept-encoding-gzip=false');
+    args.push(...s3SignArgs({ s3, hasFlag }));
     if (readOnly) args.push('--read-only');
   }
   if (rcSocket && hasFlag('rc-addr') && !(dataDir && isUnder(rcSocket, dataDir))) args.push('--rc', '--rc-addr', `unix://${rcSocket}`, '--rc-no-auth');
@@ -198,4 +201,4 @@ function cutMountSecret(text, { word = '', value = '' } = {}) {
 }
 
 module.exports = { httpArgs, httpFormOf, httpLineOf, CHANGE_NOTIFY_BACKENDS, DIR_CACHE_DEFAULT, LOG_LEVEL, LOG_ROTATE_BYTES, RC_DIR, MOUNT_SUBS, SSH_HOST_WEBDAV_ROW,
-  durationMs, dirCacheOf, dirCacheArgs, rateOf, rateArgs, rcSocketPath, shellWords, rcloneMountArgs, cutMountSecret };
+  durationMs, dirCacheOf, dirCacheArgs, rateOf, rateArgs, rcSocketPath, s3SignArgs, shellWords, rcloneMountArgs, cutMountSecret };

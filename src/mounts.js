@@ -169,7 +169,23 @@ const rowOf = (m) => PROVIDERS.rowOf(m && m.type);                 // lane clust
  *  read in this file goes through here (test-mount-providers' census); `x` = the manager whose records hold the parent. */
 const rowFor = (x, m) => rowOf((m && !m.type && m.parentId && x?._state?.mounts?.find((r) => r.id === m.parentId)) || m);
 const clusterPresets = require('./server/cluster-presets.js');              // the presets DIRECTORY's reader (the file rung, live)
-const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
+const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf, s3SignArgs } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
+/** B-b8a3's follow (主开发 r15060): HOW AN S3 STORAGE's REQUESTS ARE SIGNED — THE ONE PLACE every road that runs the program on such a
+ *  storage asks (its mount, the question at its start, the access check, the read check, the root probe, the agents' direct door): a
+ *  road that forgot one of the two cells failed behind a proxy that rewrites a signed header while the mount beside it worked.
+ *  `isS3`: is this record's backend rclone's s3 (a child: its parent's)? `signFlags`: the flag, for a program that knows it.
+ *  `signingOf`: the kept verdict written into `env` (_rcloneFor's; V2) + the flag → the argv words, [] for any other backend. The flag's
+ *  check reads the help text, so a road awaits `signReady` first. */
+const isS3 = (x, m) => !!rowFor(x, m).s3Backend?.(m.parentId ? x._connOf(m) : m);
+const signReady = (x, m) => (isS3(x, m) ? x._rcloneFlagsReady() : Promise.resolve(true));
+const signFlags = (x, m) => s3SignArgs({ s3: isS3(x, m), hasFlag: () => x._rcloneSupportsAcceptEncodingFlag() });
+const signingOf = (x, m, env) => { if (m.v2Auth && isS3(x, m) && verdictHere(m, env)) env.RCLONE_CONFIG_VS_V2_AUTH = 'true'; return signFlags(x, m); };
+/** …and WHERE a verdict was given: the server address and region the program is handed (a folder's: its parent's; a raw record's: its
+ *  parameters), as a short digest — never the address, and a name, a password or a key inside one is cut before it is digested.
+ *  `verdictHere`: is the kept verdict this address's (a record of before the digest: yes, until it is asked)? No road uses another's. */
+const verdictHere = (m, env) => !m.v2At || m.v2At === signedAt(env);
+const signedAt = (env) => crypto.createHash('sha256').update(String(env.RCLONE_CONFIG_VS_ENDPOINT || '').replace(/^([a-z][\w+.-]*:\/\/)?[^/]*@/i, '$1').replace(/[?#].*$/, '') + '\n' + String(env.RCLONE_CONFIG_VS_REGION || '')).digest('hex').slice(0, 12);
+const SIGN_REFUSED = /SignatureDoesNotMatch/i;   // the storage's word for a signature that is not the one of the request as it arrived: a proxy on the way, or a wrong secret key — never «no access»
 const { ensureSocketDir } = require('./sock-path.js');
 
 const SHARE_PREFIX = 'vibespace-share:v1:';
@@ -1249,8 +1265,8 @@ class MountManager {
   directBusy(id) { const s = this._directLive().get(id); return s ? s.size : 0; }
   /**
    * ONE DIRECT RUN of a storage (src/server/channel-api.js's run branch): the HUB spawns, never the CLI. The child's environment is
-   * _rcloneFor's (serviceEnv with the rclone keep list and the egress door, plus the remote) with the call-site cell the other callers
-   * add (V2_AUTH), RCLONE_CONFIG SEALED TO A PATH THE HUB'S USER CANNOT CREATE (DIRECT_SEAL; measured: the environment's remote works,
+   * _rcloneFor's (serviceEnv with the rclone keep list and the egress door, plus the remote), signed as every other road (signingOf: V2 by
+   * the kept verdict; an S3 storage's flag first on its argv), RCLONE_CONFIG SEALED TO A PATH THE HUB'S USER CANNOT CREATE (DIRECT_SEAL; measured: the environment's remote works,
    * nothing is created) and THIS door's mark (VS_DIRECT_RUN = the hub's identity and the run: the next start's sweep ends a child of a
    * hub that is gone). `cwd` = the run's folder, ABSOLUTE (else cwd_refused) and judged before the spawn as the vault run door judges
    * one (storage_blocked). `argv` = the command with the hub's own flags already first (rcloneArgv); no stored value on argv; stdin
@@ -1268,6 +1284,7 @@ class MountManager {
     if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return { ok: false, code: 'cwd_refused', error: 'the run\'s folder is not an absolute path — nothing ran' };
     { const DOOR = require('./mount-door.js'); if (DOOR.blocked(cwd)) return { ok: false, code: 'storage_blocked', error: `${DOOR.sentenceFor(cwd)} (the run's folder is on it) — nothing ran` }; }
     { const CW = require('./server/cwd-wait.js'); let w = null; try { w = await (this._cwdAsk || CW.ask)(cwd); } catch { w = null; } if (w) return { ok: false, code: 'storage_blocked', error: CW.doorWords(w, cwd, "the run's folder is on it — nothing ran") }; }
+    { const m0 = this._state.mounts.find((x) => x.id === id); if (m0) await signReady(this, m0); }   // B-b8a3's follow: the help text its flag is judged by, read BEFORE the last re-asks below (no await after them); kept for the process
     // 主开发 r14162 N3: AFTER the folder's await and BEFORE the spawn, with no await between them: a stop that came meanwhile (the caller
     // gone, an access ended) starts NOTHING, and the tier is asked AGAIN here (the orchestrator's synchronous hook — section 65c)
     if (signal && signal.aborted) return { ok: false, started: false, code: stopWord(signal), error: 'the run was stopped while its folder was judged — nothing ran' };
@@ -1284,7 +1301,7 @@ class MountManager {
       if (e && e.code === 'vault_locked') return { ok: false, code: 'vault_locked', error: require('./vault-blocked.js').agentWords('the storage\'s sign-in cannot be read until a person unlocks it on this instance\'s page; nothing was run') };   // the agent's words: the owner told, where to unlock
       return { ok: false, code: 'mount-unreadable', error: `the storage's saved sign-in could not be read (${String((e && e.code) || 'unreadable').slice(0, 60)}) — nothing was run` };   // r14146: by name, never a 500
     }
-    if (m.v2Auth) env.RCLONE_CONFIG_VS_V2_AUTH = 'true';
+    argv = [argv[0], ...signingOf(this, m, env), ...argv.slice(1)];   // B-b8a3's follow: signed as the mount beside it — the flag among the hub's own, FIRST after the command word (r14129 (2))
     const ident = (() => { try { return require('./proc-identity.js').identityOf(process.pid); } catch { return null; } })();
     const runId = crypto.randomBytes(6).toString('hex');
     env.RCLONE_CONFIG = MountManager.DIRECT_SEAL;   // sealed: a path the hub's user cannot create (r14130 M3)
@@ -1824,8 +1841,10 @@ class MountManager {
     const { env } = this._rcloneFor(m);
     // B-323e (its mount half): by THE STARTER with the record's whole env (rcloneEnv), as the sweep's probes; DENIED only by an ended
     // run's own words — no answer, a run that never started or one ended at its bound says nothing (never «denied»)
-    return this._rcloneProbeRun(['lsf', 'VS:', '--max-depth', '1', '--retries', '1', '--low-level-retries', '1'], env, 20000)
-      .then((r) => !!r && !r.unknown && !!r.started && !r.timedOut && r.code !== 0 && /AccessDenied|Access Denied|status code: 403/i.test(String(r.stderr || '')), () => false);
+    // B-b8a3's follow: signed as every other road, and a refused SIGNATURE is no denial (its 403 turned a storage behind a proxy that
+    // rewrites a signed header into a key-only row): the question at the start judges it
+    return signReady(this, m).then(() => this._rcloneProbeRun(['lsf', 'VS:', '--max-depth', '1', '--retries', '1', '--low-level-retries', '1', ...signingOf(this, m, env)], env, 20000))
+      .then((r) => !!r && !r.unknown && !!r.started && !r.timedOut && r.code !== 0 && !SIGN_REFUSED.test(String(r.stderr || '')) && /AccessDenied|Access Denied|status code: 403/i.test(String(r.stderr || '')), () => false);
   }
 
   // B-edbe: `via` 'person' (a press, an edit, a re-authorization) | 'auto' (restore, the sweep's reconnect) | 'parkTry' (a parked
@@ -1930,22 +1949,49 @@ class MountManager {
     // PERSISTENT per-mount --cache-dir (dirty writes survive a daemon crash), bounded timeouts, the row's directory
     // cache, the s3 proxy-signing flag for an s3 backend, the owner-only rc socket — every version-sensitive flag
     // gated on the installed rclone knowing it.
-    const isS3 = !!rowFor(this, m).s3Backend?.(m.parentId ? this._connOf(m) : m);
-    // One-time signing probe: some proxies (Cloudflare) rewrite the signed
+    const s3 = isS3(this, m), at = s3 ? signedAt(env) : null, prog = s3 ? await this._rcloneVersion() : null;
+    if (s3 && m.v2At && m.v2At !== at) { delete m.v2Auth; delete m.v2By; delete m.v2At; }   // 主开发 r15068: another server address or region — the old one's verdict says nothing of it: as a storage never asked
+    const had = m.v2Auth;
+    // The signing question: some proxies (Cloudflare) rewrite the signed
     // Accept-Encoding header → SignatureDoesNotMatch on everything. V2 auth
     // avoids signing it and rescues PERMANENT-credential mounts; STS session
-    // tokens require V4, so those need rclone 1.63–1.69 (v1 SDK + the flag)
-    // or an un-proxied endpoint — fail with a message that says so.
-    if (isS3 && m.v2Auth === undefined) {
+    // tokens require V4, so those need a program that leaves the header
+    // unsigned or an un-proxied endpoint — fail with a message that says so.
+    // (Its «1.63–1.69» was read on a program of the vendor's older S3 library;
+    // 1.68 and 1.69 are on aws-sdk-go-v2: the sentence follows B-b8a3's table.)
+    // B-b8a3's follow (主开发 r15060): THE VERDICT IS ONE PROGRAM's — kept with the version that gave it (`v2By`) and asked again HERE, at
+    // the mount's own start, when the version differs or none is kept; no check and no timer of its own asks it (a storage that is down is
+    // started again by the sweep, and each such start that still has no answer asks). It was asked once and kept for good: a storage
+    // judged fine under 1.65.2 was never asked again under 1.69.3, whose library signs otherwise. Only an ANSWERED signing question
+    // changes a kept verdict: with one kept, no reply, a refused access or any other word leaves it as it is and the start goes on
+    // (`v2By` stays too, so the next start asks); a version that could not be read asks nothing of a kept verdict. A storage SERVED BY V2
+    // is asked by V2 FIRST and keeps it when it answers (one listing): a listing that passes by V4 — a proxy may leave listings as they
+    // are — never takes it off what works for it; V4 is asked only once V2 was refused.
+    if (s3 && (had === undefined || (prog && prog !== m.v2By))) {
+      const says = (v2) => { m.v2Auth = v2; m.v2At = at; if (prog) m.v2By = prog; else delete m.v2By; };
       // B-323e (its mount half): by THE STARTER with the record's whole env, as the sweep's probes; an ended 0 = signed fine (null),
       // anything else its words (no answer / never started / ended at its bound: no verdict word — the record stays undecided)
       const probe = (extraEnv) => this._rcloneProbeRun(['lsf', remote, '--max-depth', '1', '--retries', '1', '--low-level-retries', '1',
-        ...(this._rcloneSupportsAcceptEncodingFlag() ? ['--s3-use-accept-encoding-gzip=false'] : [])], { ...env, ...extraEnv }, 20000)
+        ...signFlags(this, m)], { ...env, ...extraEnv }, 20000)
         .then((r) => (r && !r.unknown && r.started && !r.timedOut && r.code === 0 ? null : String((r && (r.stderr || r.error)) || (r && r.unknown ? 'no answer' : 'failed'))), (e) => String((e && e.message) || e));
-      const v4err = await probe({});
-      if (!v4err) { m.v2Auth = false; }
-      else if (/AccessDenied|Access Denied/i.test(v4err)) {
-        // Definitive server answer: the token can't list this path. Fail NOW
+      const byV2 = () => probe({ RCLONE_CONFIG_VS_V2_AUTH: 'true' });
+      const noAccess = (said) => had === undefined && /AccessDenied|Access Denied/i.test(said);
+      const temporary = !!env.RCLONE_CONFIG_VS_SESSION_TOKEN;   // read where the program reads it: a folder's token is its parent's, a raw record's a parameter; V2 cannot carry one
+      let v2err = had === true && !temporary ? await byV2() : undefined;
+      const v4err = v2err === undefined || (v2err && !/^(no answer|failed)$/.test(v2err)) ? await probe({}) : undefined;
+      if (v2err === null) says(true);
+      else if (v4err === null) says(false);
+      else if (v4err !== undefined && SIGN_REFUSED.test(v4err)) {
+        if (temporary) {
+          this._errors.set(id, 'endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares need rclone 1.63–1.69, a service-account share, or an un-proxied endpoint');
+          this._notify();
+          return false;
+        }
+        if (had !== true) v2err = await byV2();
+        if (v2err === null) says(true);
+      }
+      if (noAccess(v4err) || noAccess(v2err)) {
+        // Definitive server answer (by V4, or by V2 once V4's signature was refused): the token can't list this path. Fail NOW
         // with a pointer instead of fuse-mounting a folder that EIOs on every
         // read (the FishR2 trap: bucket typo / out-of-scope bucket). v2Auth
         // stays undefined so a fixed path re-probes on the next mount.
@@ -1954,18 +2000,9 @@ class MountManager {
         this._notify();
         return false;
       }
-      else if (/SignatureDoesNotMatch/i.test(v4err)) {
-        if (m.sessionTokenEnc) {
-          this._errors.set(id, 'endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares need rclone 1.63–1.69, a service-account share, or an un-proxied endpoint');
-          this._notify();
-          return false;
-        }
-        const v2err = await probe({ RCLONE_CONFIG_VS_V2_AUTH: 'true' });
-        if (!v2err) { m.v2Auth = true; }
-      }
       this._save();
     }
-    if (m.v2Auth) env.RCLONE_CONFIG_VS_V2_AUTH = 'true';
+    signingOf(this, m, env);   // the verdict into the daemon's env; its flag is the argv builder's own (_mountArgv)
     // Belt to unmount()'s suspenders: never STACK a daemon — if a stale one
     // still serves this mountpoint (survived a lazy detach), kill it first,
     // or the new spawn either fails or shadows a daemon that keeps failing.
@@ -2329,15 +2366,9 @@ class MountManager {
   _probeBackendAccess(m, timeoutMs = 15000) {
     let env, remote;
     try { ({ env, remote } = this._rcloneFor(m)); } catch { return Promise.resolve('ok'); }
-    if (m.v2Auth) env.RCLONE_CONFIG_VS_V2_AUTH = 'true';
-    const s3 = !!rowFor(this, m).s3Backend?.(m.parentId ? this._connOf(m) : m);
     // B-323e: started by THE STARTER with the child's WHOLE env as rcloneEnv built it — never a fork of the hub from its sweep;
     // an s3 backend's flag check reads the help text the starter fetched (`_rcloneFlagsReady`), never two synchronous forks
-    return (s3 ? this._rcloneFlagsReady() : Promise.resolve()).then(() => {
-      const args = ['lsf', remote, '--max-depth', '1', '--retries', '1', '--low-level-retries', '1'];
-      if (s3 && this._rcloneSupportsAcceptEncodingFlag()) args.push('--s3-use-accept-encoding-gzip=false');
-      return this._rcloneProbeRun(args, env, timeoutMs);
-    }).then((r) => {
+    return signReady(this, m).then(() => this._rcloneProbeRun(['lsf', remote, '--max-depth', '1', '--retries', '1', '--low-level-retries', '1', ...signingOf(this, m, env)], env, timeoutMs)).then((r) => {
       // NO ANSWER (a dead or slow starter): 'unanswered' — no proof either way; every caller reads it as 'unknown', and the
       // access error's re-probe leaves the banner as it is (no banner flips on it). A program that never started: 'unknown'
       // (the old road read a start error so: execFile's own callback answered before the 'error' listener)
@@ -2355,6 +2386,9 @@ class MountManager {
       // the OAuth-refresh-token death phrasings (rclone onedrive / Google /
       // MS Graph) — a real OneDrive incident failed every read with
       // "unauthenticated: Unauthenticated" and matched NOTHING here.
+      // B-b8a3's follow: A REFUSED SIGNATURE under a verdict THIS program did not give, or given at ANOTHER address, is no proof — a storage kept
+      // mounted across the hub's change of program (its daemon the old one) is checked by the new one: «may have been revoked» was said of a share that works
+      if (SIGN_REFUSED.test(said) && isS3(this, m)) return this._rcloneVersion().then((v) => (v && v === m.v2By && verdictHere(m, env) ? 'denied' : 'unknown'));
       if (ACCESS_DENIED.test(said)) return 'denied';   // the denied words read the same cut text (r10551 M2: a name holding 401 or 403 is no denial)
       // A NON-auth lsf failure is NOT a revocation — SMB especially fails
       // to enumerate the server root while the mounted share lists fine
@@ -2380,13 +2414,13 @@ class MountManager {
   _probeBackendRead(m, timeoutMs = 20000) {
     let env, remote;
     try { ({ env, remote } = this._rcloneFor(m)); } catch { return Promise.resolve('ok'); }
-    if (m.v2Auth) env.RCLONE_CONFIG_VS_V2_AUTH = 'true';
+    let sign = [];
     // B-323e: both runs through THE STARTER (the access probe's road); no answer is 'unknown'
-    return this._rcloneProbeRun(['lsf', remote, '--files-only', '--max-depth', '1', '--retries', '1', '--low-level-retries', '1'], env, timeoutMs).then((r) => {
+    return signReady(this, m).then(() => { sign = signingOf(this, m, env); return this._rcloneProbeRun(['lsf', remote, '--files-only', '--max-depth', '1', '--retries', '1', '--low-level-retries', '1', ...sign], env, timeoutMs); }).then((r) => {
       const file = String((r && r.stdout) || '').split('\n').filter(Boolean)[0];
       if (!r || r.unknown || !r.started || r.timedOut || r.code !== 0 || !file || String(r.stdout).length >= PROBE_OUT_MAX) return 'unknown'; // list handled by the access probe; no root file (or past the old 1 MB bound) → can't tell
       const target = remote.endsWith(':') || remote.endsWith('/') ? remote + file : `${remote}/${file}`;
-      return this._rcloneProbeRun(['cat', '--count', '1', target, '--retries', '1', '--low-level-retries', '2'], env, timeoutMs).then((r2) => {
+      return this._rcloneProbeRun(['cat', '--count', '1', target, '--retries', '1', '--low-level-retries', '2', ...sign], env, timeoutMs).then((r2) => {
         if (!r2 || r2.unknown || !r2.started) return 'unknown';
         if (r2.code === 0 && !r2.timedOut) return 'ok';
         const s = String(r2.stderr || '');
@@ -3987,6 +4021,18 @@ class MountManager {
       .finally(() => { if (this._rcloneFlagsAsk === ask) this._rcloneFlagsAsk = null; });
     this._rcloneFlagsAsk = ask;
     return ask;
+  }
+
+  /** B-b8a3's follow: THE VERSION THE PROGRAM SAYS OF ITSELF (`rclone version`, its first line), asked of THE STARTER and kept as the
+   *  help text is: for the process, dropped by an install (the generation). No answer keeps nothing. → 'v1.69.3' | null */
+  _rcloneVersion(timeoutMs = 20000) {
+    const gen = this._rcloneFlagsGen || 0;
+    if (this._rcloneVer && this._rcloneVer.gen === gen) return this._rcloneVer.ask;   // kept, or in flight
+    const kept = { gen, ask: null };
+    kept.ask = viaStarter(this.rcloneBin(), ['version'], { timeoutMs, capture: true, maxBuffer: 64 * 1024, env: serviceEnv(process.env), envAdd: { PATH: process.env.PATH || '' } })
+      .then((r) => { const v = endedOk(r) ? (/^rclone (v\S+)/m.exec(String(r.stdout || '')) || [])[1] || null : null; if (!v && this._rcloneVer === kept) this._rcloneVer = null; return v; });
+    this._rcloneVer = kept;
+    return kept.ask;
   }
 
   _rcloneSupportsAcceptEncodingFlag() {

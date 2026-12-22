@@ -206,7 +206,8 @@ ok(real.childS3 === false, '④ a drive CHILD reads its parent\'s row: no s3 fla
   const src = fs.readFileSync(MOUNTS, 'utf8');
   const bare = src.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /(?<![\w.])rowOf\(/.test(l) && !/^const (rowOf|rowFor) = /.test(l));
   ok(bare.length === 0 && (src.match(/rowFor\(this, /g) || []).length >= 35, `④ census: every row read in src/mounts.js goes through rowFor(this, …) (${(src.match(/rowFor\(this, /g) || []).length} sites; PROVIDERS.rowOf(<type>) is a type lookup)`, bare.map(([n, l]) => n + ': ' + l.trim().slice(0, 80)).join(' | '));
-  ok((src.match(/rowFor\(this, m\)\.s3Backend\?\.\(m\.parentId \? this\._connOf\(m\) : m\)/g) || []).length === 2, '④ census: both s3-flag sites (the argv, the backend probe) read the effective row with the connection');
+  // B-b8a3's follow: ONE predicate (isS3) for every road that signs, beside the argv builder's own (its row and connection already in hand)
+  ok((src.match(/s3Backend\?\.\(/g) || []).length === 2 && src.includes('const isS3 = (x, m) => !!rowFor(x, m).s3Backend?.(m.parentId ? x._connOf(m) : m);') && src.includes('const conn = this._connOf(m), row = rowFor(this, m);\n    return rcloneMountArgs({ row, remote, mountpoint: mp, cacheDir, s3: !!row.s3Backend?.(conn),'), '④ census: both s3 predicates (isS3 for every road, the argv) read the effective row with the connection');
 }
 
 // ── ⑤ patched-copy controls ──

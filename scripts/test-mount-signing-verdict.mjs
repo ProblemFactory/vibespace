@@ -1,0 +1,246 @@
+#!/usr/bin/env node
+// test-mount-signing-verdict — the follow of B-b8a3 (lane bl-storage, 主开发 r15060): HOW AN S3 STORAGE's REQUESTS ARE SIGNED is one place's
+// word, and the VERDICT behind it (V4 as it is, or V2 for a storage behind a proxy that rewrites a signed header) is ONE PROGRAM's. It was
+// asked once and kept for good: a storage judged fine under rclone 1.65.2 was never asked again under 1.69.3, whose S3 library signs
+// otherwise — so it failed with neither the fallback nor the sentence; and three of the six roads that run the program on such a storage
+// forgot the flag, the V2 cell or both. In process: the real MountManager over its real S3 row, THE STARTER a stand-in that answers by a
+// plan and records every ask (its argv, the V2 cell of its env). No program is started, no mount, no socket.
+//   ① one place: every road's argv and env by the kind of storage — the start's question, the daemon, the access check, the read check, the
+//      root probe, the agents' direct door — RED copies with one road's word cut
+//   ② the verdict, the version that gave it and the address it was given at: asked at the mount's own start when the version or the address
+//      differs or none is kept, never otherwise; two starts side by side ask once
+//   ③ what does NOT change a kept verdict: no reply, a run past its bound, a refused access, other words, both forms refused, no version
+//   ④ temporary keys (a child's: its parent's; a raw record's parameter) — the sentence, not a mounted folder whose files fail; V2 never tried
+//   ⑤ a refused SIGNATURE is no denial: the access check under another program's verdict, the root probe
+// Run: node scripts/test-mount-signing-verdict.mjs
+import './scratch.mjs';   // FIRST (B-ba47)
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { mutantCopies } from './mutant-copy.mjs';
+import { anchored, scratchDir } from './scratch.mjs';
+import { checker } from './lib/check.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const { ok, report } = checker();
+const ROOT = scratchDir('mount-signing-verdict');
+process.env.VIBESPACE_MOUNT_BASE = path.join(ROOT, 'mnt');   // before the first manager: no record's folder is under a home
+const MOUNTS = require(path.join(REPO, 'src/mounts.js')), CS = require(path.join(REPO, 'src/server/child-starter.js'));
+const MSRC = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
+const MC = mutantCopies('mount-signing-verdict', REPO);
+const FLAG = '--s3-use-accept-encoding-gzip=false', V2 = 'RCLONE_CONFIG_VS_V2_AUTH';
+const OLD = 'v1.65.2', NOW = 'v1.69.3';
+const NOT = { code: 1, stderr: 'Failed to lsf: operation error S3: ListObjectsV2, https response error StatusCode: 403, api error SignatureDoesNotMatch: the signature we calculated does not match' };
+const NOT_OLD = { code: 1, stderr: 'Failed to lsf: SignatureDoesNotMatch: the signature we calculated does not match\n\tstatus code: 403, request id: R1' };
+const NO_ACCESS = { code: 1, stderr: 'Failed to lsf: AccessDenied: Access Denied\n\tstatus code: 403, request id: R1' };
+const FINE = { code: 0, stdout: 'a.txt\n' };
+
+/** THE STARTER's stand-in: `plan.v4` / `plan.v2` answer a listing by the V2 cell of its env, `plan.version` the program's own word; every
+ *  ask that reaches the storage is kept in `asks` ({what, v2, argv}) */
+const plan = { version: NOW, v4: FINE, v2: FINE, help: '--use-accept-encoding-gzip --rc-addr' };
+let asks = [], versions = 0;
+const answer = (a) => (a === null ? { unknown: true, why: 'no reply (a plan of this suite)' } : a === 'late' ? { started: true, timedOut: true, code: null, stdout: '', stderr: '' } : { started: true, timedOut: false, code: 0, stdout: '', stderr: '', ...a });
+CS.setChildStarter({
+  stats: () => ({}),
+  run: async (_cmd, args, o = {}) => {
+    if (args[0] === 'version') { versions++; return answer(plan.version === null ? null : { stdout: `rclone ${plan.version}\n- os/version: made up\n` }); }
+    if (args[0] === 'help' || args[1] === '--help') return answer({ stdout: plan.help });
+    const v2 = !!(o.env && o.env[V2] === 'true');
+    asks.push({ what: o.detach ? 'daemon' : args[0], v2, argv: args });
+    if (o.detach) return { started: false, error: 'the daemon is not started here (a plan of this suite)' };
+    return answer(args[0] === 'cat' ? { stdout: 'x' } : v2 ? plan.v2 : plan.v4);
+  },
+});
+const quiet = console.warn; console.warn = () => { };   // the start's own line «the rclone daemon could not be started», once a leg
+
+let nth = 0;
+/** a real manager over a data folder of its own; its seams are the roads past the signing: the folder, the walk, the cache's place, the socket */
+const world = (M = MOUNTS) => {
+  const D = path.join(ROOT, `d${++nth}`); fs.mkdirSync(D, { recursive: true });
+  const mm = new M.MountManager({ dataDir: D });
+  Object.assign(mm, { _getSetting: () => undefined, isMounted: () => false, _daemonAlive: async () => false, _adoptable: async () => 0, _connectHeld: () => false, _ensureMountpointDir: async () => null, _rcSocketReady: () => null, _placeCache: async () => path.join(D, 'cache'), _cwdAsk: async () => null });
+  return mm;
+};
+const s3 = (mm, more = {}) => mm._get(mm.add({ type: 's3', name: `s${++nth}`, endpoint: 'https://s3.example.invalid', bucket: 'shelf', accessKey: 'MADE-UP', secretKey: 'made-up', ...more }));
+const start = async (mm, m) => { asks = []; const r = await mm.mount(m.id); return { r, flag: asks.length > 0 && asks.every((x) => x.argv.includes(FLAG)), asks: asks.map((x) => `${x.what}${x.v2 ? ' V2' : ''}`).join(', '), words: String(mm._errors.get(m.id) || '') }; };
+const kept = (m) => `${m.v2Auth}/${m.v2By}`;
+/** the agents' direct door, its spawn a stand-in that keeps what it was handed */
+const direct = async (mm, m, argv) => {
+  let got = null;
+  const spawnImpl = (_bin, a, o) => { got = { argv: a, v2: o.env[V2] === 'true' }; const c = new EventEmitter(); c.pid = 0; c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.stdout.destroy = c.stderr.destroy = () => { }; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; };
+  const r = await mm.runDirect(m.id, argv, { cwd: ROOT, spawnImpl });
+  return { ...got, ok: r.ok, code: r.code };
+};
+
+console.log('① one place signs for every road');
+/** every road over one record: {road: 'flag' | 'V2' | 'flag V2' | '—'} */
+const roadsOf = async (M, make) => {
+  Object.assign(plan, { version: NOW, v4: FINE, v2: FINE });
+  const mm = world(M), m = make(mm), word = (x) => (x ? [x.argv.includes(FLAG) && 'flag', x.v2 && 'V2'].filter(Boolean).join(' ') || '—' : 'NOT ASKED'), out = {};
+  asks = []; await mm._probeBackendAccess(m); out.access = word(asks[0]);
+  asks = []; await mm._probeBackendRead(m); out.list = word(asks[0]); out.read = word(asks[1]);
+  asks = []; await mm._probeRootDenied(m); out.root = word(asks[0]);
+  if (!m.parentId) out.direct = word(await direct(mm, m, ['lsf', 'VS:shelf', '--max-depth', '1']));   // before the start: a start judges the record again
+  asks = []; await mm.mount(m.id); out.daemon = word(asks.find((x) => x.what === 'daemon'));
+  return out;
+};
+const V2_REC = (over = {}) => (mm) => Object.assign(s3(mm), { v2Auth: true, v2By: NOW, ...over });
+const say = (o) => JSON.stringify(o), all = (o, want) => Object.values(o).every((v) => v === want) && Object.keys(o).length >= 5;
+const child = (mm) => { const p = s3(mm); return Object.assign(mm._get(mm.addChild(p.id, { name: `c${++nth}`, bucket: 'other' })), { v2Auth: true, v2By: NOW }); };
+const raw = (mm) => Object.assign(mm._get(mm.add({ type: 'rclone', name: `r${++nth}`, rcloneType: 's3', params: { provider: 'Other', endpoint: 'https://s3.example.invalid' } })), { v2Auth: true, v2By: NOW });
+const dav = (mm) => mm._get(mm.add({ type: 'webdav', name: `w${++nth}`, url: 'https://dav.example.invalid/', bearerToken: 'made-up' }));
+const rV2 = await roadsOf(MOUNTS, V2_REC()), rV4 = await roadsOf(MOUNTS, V2_REC({ v2Auth: false })), rKid = await roadsOf(MOUNTS, child), rRaw = await roadsOf(MOUNTS, raw), rDav = await roadsOf(MOUNTS, dav);
+ok(all(rV2, 'flag V2') && 'direct' in rV2, 'a storage judged V2: all six roads carry the flag and the V2 cell', say(rV2));
+ok(all(rV4, 'flag') && 'direct' in rV4, 'a storage judged fine: all six roads carry the flag, none the V2 cell', say(rV4));
+ok(all(rKid, 'flag V2') && !('direct' in rKid), 'a folder under a storage (its backend is its parent\'s): the same, by its own verdict', say(rKid));
+ok(all(rRaw, 'flag V2') && 'direct' in rRaw, 'a custom rclone storage of the s3 kind: the same', say(rRaw));
+ok(all(rDav, '—'), 'a WebDAV storage: neither, on every road', say(rDav));
+{
+  // a verdict of V2 given at ANOTHER address (edited since, no start yet): no road carries it there — a raw storage's root probe runs BEFORE
+  // the start's question, so it asked the new server by the old one's V2
+  const FAR = { v2At: '0123456789ab' }, far = async (M) => ({ row: await roadsOf(M, V2_REC(FAR)), raw: await roadsOf(M, (mm) => Object.assign(raw(mm), FAR)) }), f = await far(MOUNTS);
+  ok(Object.values(f).every((o) => all(o, 'flag') && 'direct' in o), 'judged V2 at another address: all six roads carry the flag, none the V2 cell', say(f));
+  const CARRY = await far(MC.load('src/mounts.js', anchored(MSRC, 'if (m.v2Auth && isS3(x, m) && verdictHere(m, env)) env.', 'if (m.v2Auth && isS3(x, m)) env.', 'a verdict of another address carried'), 'carry'));
+  ok(Object.values(CARRY).every((o) => o.root === 'flag V2' && o.access === 'flag V2' && o.direct === 'flag V2' && o.daemon === 'flag'), 'RED: without the address\'s word every road but the start itself signs for the old address', say(CARRY));
+}
+{
+  const mm = world(), m = V2_REC()(mm), d = await direct(mm, m, ['copy', 'VS:shelf/a', './a', '--transfers', '1']);
+  ok(d.ok === true && JSON.stringify(d.argv) === JSON.stringify(['copy', FLAG, 'VS:shelf/a', './a', '--transfers', '1']), 'the direct door writes the flag FIRST after the command word, the agent\'s own words after it as they were given', d);
+  plan.help = '--rc-addr'; const old = await roadsOf(MOUNTS, V2_REC()); plan.help = '--use-accept-encoding-gzip --rc-addr';
+  ok(all(old, 'V2'), 'a program that does not know the flag is never handed it, on any road', say(old));
+}
+{
+  // THE DAEMON's argv is the release's, byte for byte (read at 1d1de9cff, src/mount-argv.js): the flag's one spelling moved, its place did not
+  const LINE = (remote, more = '') => `mount ${remote} <MP> --vfs-cache-mode full --cache-dir <CACHE> --vfs-cache-max-size 10G --vfs-cache-max-age 168h --vfs-cache-poll-interval 1m --vfs-write-back 5s --buffer-size 16M --timeout 60s --contimeout 15s --low-level-retries 10 --retries 3 --dir-cache-time 30s --log-level NOTICE --vfs-fast-fingerprint --vfs-read-ahead 128M ${FLAG}${more}`;
+  Object.assign(plan, { version: NOW, v4: FINE, v2: FINE, help: '--use-accept-encoding-gzip --rc-addr --vfs-fast-fingerprint --vfs-read-ahead' });
+  const mm = world(), a = V2_REC()(mm), c = mm._get(mm.addChild(a.id, { name: `c${++nth}`, bucket: 'other', prefix: 'sub', mode: 'ro' })), got = [];
+  for (const m of [a, c]) { await start(mm, m); const d = asks.find((x) => x.what === 'daemon'); got.push((d ? d.argv : ['NOT STARTED']).map((x) => (x === mm.pathOf(m) ? '<MP>' : x === path.join(mm.dataDir, 'cache') ? '<CACHE>' : x)).join(' ')); }
+  plan.help = '--use-accept-encoding-gzip --rc-addr';
+  ok(got[0] === LINE('VS:shelf') && got[1] === LINE('VS:other/sub', ' --read-only'), 'the daemon\'s argv is the release\'s byte for byte: a storage, and a read-only folder under it', got);
+}
+const CUT = [['the direct door', 'argv = [argv[0], ...signingOf(this, m, env), ...argv.slice(1)];', '', 'direct'],
+  ['the root probe', "'--low-level-retries', '1', ...signingOf(this, m, env)], env, 20000)", "'--low-level-retries', '1'], env, 20000)", 'root'],   // stale-pins: kept — the release's form, planted in the red copy
+  ['the read check', '{ sign = signingOf(this, m, env); return', '{ return', 'read'],
+  ['the access check', "'--low-level-retries', '1', ...signingOf(this, m, env)], env, timeoutMs)).then(", "'--low-level-retries', '1'], env, timeoutMs)).then(", 'access']];
+for (const [what, a, b, road] of CUT) {
+  const r = await roadsOf(MC.load('src/mounts.js', anchored(MSRC, a, b, `${what} unsigned`), `cut-${road}`), V2_REC());
+  ok(r[road] === '—' && !all(r, 'flag V2'), `RED: ${what} without its word is read unsigned here`, say(r));
+}
+{
+  const lits = (MSRC.match(/--s3-use-accept-encoding-gzip/g) || []).length - (MSRC.match(/its daemon got `--s3-use-accept-encoding-gzip=false`/g) || []).length;
+  const sites = MSRC.split('\n').filter((l) => /_rcloneProbeRun\(\[|const probe = \(extraEnv\)/.test(l)), unsigned = sites.filter((l, i) => !/sign(?:ingOf\(|Flags\()|\.\.\.sign\]/.test(l) && !/const probe = /.test(l));
+  ok(lits === 0 && sites.length === 5 && unsigned.length === 0 && (MSRC.match(/\.RCLONE_CONFIG_VS_V2_AUTH = /g) || []).length === 1, 'the census: src/mounts.js spells the flag nowhere, writes the V2 cell in one place, and each of its five runs over a storage takes its signing from there', { lits, sites: sites.length, unsigned });
+}
+
+console.log('② the verdict is kept with the version of the program that gave it');
+/** one storage started twice: {first, second, kept} */
+const twice = async (M, had, p) => {
+  Object.assign(plan, { version: NOW, v4: FINE, v2: FINE }, p);
+  const mm = world(M), m = Object.assign(s3(mm, p.token ? { sessionToken: 'made-up-t' } : {}), had), a = await start(mm, m), k1 = kept(m), b = await start(mm, m);
+  return { first: a.asks, k1, second: b.asks, k2: kept(m), words: a.words, r: a.r, flag: a.flag };
+};
+const NONE = await twice(MOUNTS, {}, {});
+ok(NONE.first === 'lsf, daemon' && NONE.k1 === `false/${NOW}` && NONE.second === 'daemon', 'none kept: one listing at its first start, the verdict kept with the version; the next start asks nothing', NONE);
+const SAME = await twice(MOUNTS, { v2Auth: true, v2By: NOW }, {});
+ok(SAME.first === 'daemon V2' && SAME.k2 === `true/${NOW}`, 'the same version: nothing asked, the daemon on the kept verdict', SAME);
+const MOVED = await twice(MOUNTS, { v2Auth: false, v2By: OLD }, { v4: NOT, v2: FINE });
+ok(MOVED.first === 'lsf, lsf V2, daemon V2' && MOVED.flag && MOVED.k1 === `true/${NOW}` && MOVED.second === 'daemon V2', 'judged fine by the version before, refused by this one: asked again (both questions with the flag, as the daemon), V2 answers, the daemon starts on V2; once', MOVED);
+const STILL = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, {});
+ok(STILL.first === 'lsf V2, daemon V2' && STILL.k1 === `true/${NOW}` && STILL.second === 'daemon V2', 'judged V2 by the version before, V2 still answers: ONE question, by V2, and it stays there (a listing that passes by V4 proves no other request)', STILL);
+const V4FIRST = await twice(MC.load('src/mounts.js', anchored(MSRC, 'let v2err = had === true && !temporary ? await byV2() : undefined;', 'let v2err;', 'V4 asked first'), 'v4first'), { v2Auth: true, v2By: OLD }, {});
+ok(V4FIRST.first === 'lsf, daemon' && V4FIRST.k1 === `false/${NOW}`, 'RED: with V4 asked first, one listing takes the storage off the V2 that serves it', V4FIRST);
+const BACK = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, { v2: NOT });
+ok(BACK.first === 'lsf V2, lsf, daemon' && BACK.k1 === `false/${NOW}` && BACK.second === 'daemon', 'judged V2 by the version before, V2 refused now and V4 fine: back to V4', BACK);
+const REL = await twice(MOUNTS, { v2Auth: false }, { v4: NOT, v2: FINE });
+ok(REL.first === 'lsf, lsf V2, daemon V2' && REL.k1 === `true/${NOW}`, 'a verdict kept with no version (a record of the releases before): asked once', REL);
+const FOREVER = MC.load('src/mounts.js', anchored(MSRC, 'if (s3 && (had === undefined || (prog && prog !== m.v2By))) {', 'if (s3 && had === undefined) {', 'the verdict kept for good'), 'forever');
+const FR = await twice(FOREVER, { v2Auth: false, v2By: OLD }, { v4: NOT, v2: FINE });
+ok(FR.first === 'daemon' && FR.k1 === `false/${OLD}`, 'RED: the release\'s form asks nothing after the program changed — its daemon starts on a signature this program\'s storage refuses', FR);
+{
+  Object.assign(plan, { version: OLD, v4: FINE, v2: FINE }); versions = 0;
+  const mm = world(), a = s3(mm), b = s3(mm);
+  await start(mm, a); await start(mm, b); const n1 = versions, k = [kept(a), kept(b)];
+  plan.version = NOW; mm._rcloneFlagsGen = (mm._rcloneFlagsGen || 0) + 1;   // what an install does (src/mounts.js _installRcloneWork)
+  const after = await start(mm, a);
+  ok(n1 === 1 && k.every((x) => x === `false/${OLD}`) && after.asks === 'lsf, daemon' && kept(a) === `false/${NOW}` && versions === 2, 'the version is read once for the process and again after an install: two storages one read, then the new version\'s own', { n1, k, after: after.asks, now: kept(a), versions });
+}
+
+{
+  // THE ADDRESS (主开发 r15068): a person's edit through the real update(), nothing connected meanwhile; then the storage's next start
+  const EDIT = { endpoint: 'https://s3-b.example.invalid' }, REFUSED = { v4: NOT, v2: FINE };
+  const make = { row: (mm) => { const m = s3(mm); return [m, m]; }, kid: (mm) => { const p = s3(mm); return [mm._get(mm.addChild(p.id, { name: `c${++nth}`, bucket: 'other' })), p]; }, raw: (mm) => { const m = mm._get(mm.add({ type: 'rclone', name: `r${++nth}`, rcloneType: 's3', remotePath: 'shelf', params: { provider: 'Other', endpoint: 'https://made:up@s3.example.invalid', region: 'one' } })); return [m, m]; } };
+  const moved = async (M, kind, patch, first, then) => {
+    Object.assign(plan, { version: NOW, v4: FINE, v2: FINE }, first);
+    const mm = world(M), [m, edited] = make[kind](mm); await start(mm, m); const k1 = kept(m), at1 = String(m.v2At);
+    Object.assign(plan, { v4: FINE, v2: FINE }, then); m.desired = edited.desired = 'unmounted'; await mm.update(edited.id, patch);
+    const b = await start(mm, m), c = await start(mm, m);
+    return { k1, at1, asked: b.asks, k2: kept(m), at2: String(m.v2At), again: c.asks };
+  };
+  const E = { row: await moved(MOUNTS, 'row', EDIT, {}, REFUSED), kid: await moved(MOUNTS, 'kid', EDIT, {}, REFUSED), raw: await moved(MOUNTS, 'raw', { params: { region: 'two' } }, {}, REFUSED) };
+  ok(Object.values(E).every((x) => x.k1 === `false/${NOW}` && x.asked === 'lsf, lsf V2, daemon V2' && x.k2 === `true/${NOW}` && x.again === 'daemon V2' && x.at1 !== x.at2 && [x.at1, x.at2].every((d) => /^[0-9a-f]{12}$/.test(d))), 'another server address under the same program (a storage\'s; its parent\'s, for a folder; a raw storage\'s region): asked again at the next start, once; what is kept of the address is a short digest', E);
+  const LOST = await moved(MOUNTS, 'row', EDIT, REFUSED, { v4: null });
+  ok(LOST.k1 === `true/${NOW}` && LOST.asked === 'lsf, daemon' && LOST.k2 === 'undefined/undefined' && LOST.again === 'lsf, daemon', 'the new address with no reply: the old address\'s verdict is not kept for it — the start goes on as a storage never asked, the next one asks', LOST);
+  const SAMEAT = { bucket: await moved(MOUNTS, 'row', { bucket: 'other-shelf' }, {}, REFUSED), signin: await moved(MOUNTS, 'raw', { params: { endpoint: 'https://made:up-2@s3.example.invalid' } }, {}, REFUSED) };
+  ok(Object.values(SAMEAT).every((x) => x.asked === 'daemon' && x.at1 === x.at2 && x.k2 === `false/${NOW}`), 'another bucket, or another password inside a raw storage\'s address: the same address, nothing asked', SAMEAT);
+  const STAYS = MC.load('src/mounts.js', anchored(MSRC, 'if (s3 && m.v2At && m.v2At !== at) { delete m.v2Auth; delete m.v2By; delete m.v2At; }', '', 'the old address\'s verdict kept'), 'address');
+  const SR = await moved(STAYS, 'row', EDIT, {}, REFUSED);
+  ok(SR.asked === 'daemon' && SR.k2 === `false/${NOW}`, 'RED: without that line the new address runs on the old one\'s verdict, unasked', SR);
+}
+{
+  Object.assign(plan, { version: NOW, v4: FINE, v2: FINE }); asks = [];
+  const mm = world(), m = s3(mm); await Promise.all([mm.mount(m.id), mm.mount(m.id)]);
+  ok(asks.map((x) => x.what).join(', ') === 'lsf, daemon' && kept(m) === `false/${NOW}`, 'two starts of one storage side by side: one question, one daemon', asks.map((x) => x.what));
+}
+
+console.log('③ what leaves a kept verdict as it is');
+const OTHER = { code: 3, stderr: 'Failed to lsf: directory not found' };
+/** [what, the plan, the questions asked of a storage kept «fine», of one kept V2 (V2 first; V4 only after a refusal in words)] */
+for (const [what, p, fine, onV2] of [['no reply', { v4: null, v2: null }, 'lsf', 'lsf V2'], ['a run past its bound', { v4: 'late', v2: 'late' }, 'lsf', 'lsf V2'],
+  ['a refused access', { v4: NO_ACCESS, v2: NO_ACCESS }, 'lsf', 'lsf V2, lsf'], ['other words', { v4: OTHER, v2: OTHER }, 'lsf', 'lsf V2, lsf'],
+  ['both forms refused (a wrong secret key)', { v4: NOT, v2: NOT }, 'lsf, lsf V2', 'lsf V2, lsf'], ['V4 refused, V2\'s own question with no reply', { v4: NOT, v2: null }, 'lsf, lsf V2', 'lsf V2']]) {
+  for (const had of [false, true]) {
+    const t = await twice(MOUNTS, { v2Auth: had, v2By: OLD }, p), want = had ? `${onV2}, daemon V2` : `${fine}, daemon`;
+    ok(t.k2 === `${had}/${OLD}` && t.first === want && t.second === want, `${what}: the verdict «${had ? 'V2' : 'fine'}» of ${OLD} stands, the start goes on with it, the next start asks again (${want})`, t);
+  }
+}
+const DENY1 = await twice(MOUNTS, {}, { v4: NO_ACCESS }), DENY2 = await twice(MOUNTS, {}, { v4: NOT, v2: NO_ACCESS });
+ok(DENY1.first === 'lsf' && DENY1.k1 === 'undefined/undefined' && DENY1.r === false && /AccessDenied/.test(DENY1.words), 'a refused access with NO verdict kept ends the start as before: its own words, nothing kept', DENY1);
+ok(DENY2.first === 'lsf, lsf V2' && DENY2.k1 === 'undefined/undefined' && DENY2.r === false && DENY2.words === DENY1.words, 'the same refusal said by V2, once V4\'s signature was refused: the same end, not a mounted folder whose files fail', DENY2);
+const NOVER = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, { version: null }), NOVER1 = await twice(MOUNTS, {}, { version: null });
+ok(NOVER.first === 'daemon V2' && NOVER.k2 === `true/${OLD}`, 'the version not read: a kept verdict is not asked about', NOVER);
+ok(NOVER1.first === 'lsf, daemon' && NOVER1.k1 === 'false/undefined', 'the version not read and none kept: asked as before, the verdict kept with no version (so a later start asks)', NOVER1);
+
+console.log('④ temporary keys');
+const STS = await twice(MOUNTS, { v2Auth: false, v2By: OLD }, { token: true, v4: NOT });
+ok(STS.first === 'lsf' && STS.r === false && /temporary-credential \(STS\)/.test(STS.words) && STS.k2 === `false/${OLD}`, 'refused under this version: no daemon, no V2 question, the existing sentence on the row, the kept verdict as it was', STS);
+const STSV2 = await twice(MOUNTS, { v2Auth: true, v2By: OLD }, { token: true, v4: NOT });
+ok(STSV2.first === 'lsf' && STSV2.r === false && /temporary-credential \(STS\)/.test(STSV2.words) && STSV2.k2 === `true/${OLD}`, 'a storage kept V2 whose keys are temporary ones now: V2 is not asked first either', STSV2);
+{
+  Object.assign(plan, { version: NOW, v4: NOT, v2: FINE });
+  const mm = world(), p = s3(mm, { sessionToken: 'made-up-t' }), c = mm._get(mm.addChild(p.id, { name: `c${++nth}`, bucket: 'other' })), t = await start(mm, c);
+  const r = mm._get(mm.add({ type: 'rclone', name: `r${++nth}`, rcloneType: 's3', remotePath: 'shelf', params: { provider: 'Other', endpoint: 'https://s3.example.invalid', session_token: 'made-up-t' } })), u = await start(mm, r);
+  ok([t, u].every((x) => x.asks === 'lsf' && /temporary-credential \(STS\)/.test(x.words)), 'a folder under such a storage (its parent\'s token) and a raw storage (its parameter): the same sentence, V2 not tried', { t, u });
+}
+
+console.log('⑤ a refused signature is no denial');
+const access = async (M, had, v4) => { Object.assign(plan, { version: NOW, v4, v2: v4 }); const mm = world(M), m = Object.assign(s3(mm), had), k = kept(m), said = await mm._probeBackendAccess(m); return `${said}${kept(m) === k ? '' : ' AND THE VERDICT MOVED'}`; };
+const A = { by: await access(MOUNTS, { v2Auth: false, v2By: NOW }, NOT), other: await access(MOUNTS, { v2Auth: false, v2By: OLD }, NOT), none: await access(MOUNTS, { v2Auth: false }, NOT), acc: await access(MOUNTS, { v2Auth: false, v2By: OLD }, NO_ACCESS) };
+ok(A.by === 'denied' && A.acc === 'denied', 'the access check: a signature refused under THIS program\'s verdict, or a refused access under any, is «denied» as before', A);
+ok(A.other === 'unknown' && A.none === 'unknown', 'a signature refused under another program\'s verdict is no proof: a storage kept mounted by the old program is not said to be revoked; the check never writes a verdict', A);
+{
+  const mm = world(), m = s3(mm); Object.assign(plan, { version: NOW, v4: FINE, v2: FINE }); await start(mm, m); Object.assign(plan, { v4: NOT, v2: NOT });
+  const at = String(m.v2At), here = await mm._probeBackendAccess(m); m.v2At = '0123456789ab'; const far = await mm._probeBackendAccess(m);
+  ok(/^[0-9a-f]{12}$/.test(at) && kept(m) === `false/${NOW}` && here === 'denied' && far === 'unknown', 'judged by a start of this program: «denied» at the address the verdict was given at, «unknown» at another', { at, here, far });
+}
+const LOOSE = MC.load('src/mounts.js', anchored(MSRC, "if (SIGN_REFUSED.test(said) && isS3(this, m)) return this._rcloneVersion().then((v) => (v && v === m.v2By && verdictHere(m, env) ? 'denied' : 'unknown'));", '', 'the access check reads a signature as a denial'), 'loose');
+ok(await access(LOOSE, { v2Auth: false, v2By: OLD }, NOT) === 'denied', 'RED: the release\'s form says «denied» there');
+const rootOf = async (M, v4) => { Object.assign(plan, { version: NOW, v4, v2: v4 }); const mm = world(M); return mm._probeRootDenied(raw(mm)); };
+const RT = { sign: await rootOf(MOUNTS, NOT), signOld: await rootOf(MOUNTS, NOT_OLD), acc: await rootOf(MOUNTS, NO_ACCESS) };
+ok(RT.sign === false && RT.signOld === false && RT.acc === true, 'the root probe: a refused signature (the older library\'s «status code: 403» too) does not turn a storage into a key-only row; a refused access does', RT);
+const ROOT403 = MC.load('src/mounts.js', anchored(MSRC, "r.code !== 0 && !SIGN_REFUSED.test(String(r.stderr || '')) && /AccessDenied", 'r.code !== 0 && /AccessDenied', 'the root probe reads any 403'), 'root403');   // stale-pins: kept — the release's form, planted in the red copy
+ok(await rootOf(ROOT403, NOT_OLD) === true, 'RED: the release\'s form reads the older library\'s signature refusal as «cannot open the root»');
+
+console.warn = quiet;
+report();

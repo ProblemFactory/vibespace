@@ -80,7 +80,7 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => { process.exit
     m._state = { mounts: [{ id: 's1', type, name: 'Bucket', secretKeyEnc: SECRET, accessKeyId: PLAIN_ID }, { id: 'g1', type: 'gmail', name: 'Mail' }] };
     m.dataDir = fs.mkdtempSync(path.join(tmpRoot, 'mm-'));
     m._liveness = new Map(limited ? [['s1', { verdict: 'limited' }]] : []);
-    m._getSetting = () => undefined; m._rcloneHasFlag = () => false; m.rcloneBin = () => STANDIN; m._connOf = (x) => x; m._dec = (x) => x; m.unreadWords = () => null;
+    m._getSetting = () => undefined; m._rcloneFlagsReady = async () => true; m._rcloneHasFlag = () => false; m._rcloneAEFlag = false; m.rcloneBin = () => STANDIN; m._connOf = (x) => x; m._dec = (x) => x; m.unreadWords = () => null;
     m._rcloneFor = () => { if (m._locked) { const e = new Error('the vault is locked'); e.code = 'vault_locked'; throw e; } return { env: { PATH: process.env.PATH, STANDIN_LOG: LOGF, RCLONE_CONFIG_VS_TYPE: type, RCLONE_CONFIG_VS_SECRET_ACCESS_KEY: SECRET, RCLONE_CONFIG_VS_ACCESS_KEY_ID: PLAIN_ID }, remote: 'VS:bucket' }; };
     m._locked = locked;
     return m;
