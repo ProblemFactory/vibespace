@@ -430,9 +430,9 @@ class MountManager {
   // ── rclone binary resolution + one-click install ──
   // Non-engineers shouldn't need a terminal: if rclone isn't on PATH we can
   // download the official static binary into data/bin (pinned to a version
-  // we've verified end-to-end — still predates the aws-sdk-go-v2 signing
-  // behavior that breaks V4 auth through Cloudflare-fronted MinIO, i.e. the
-  // documented STS-safe range 1.63–1.69).
+  // we've verified end-to-end). It is on aws-sdk-go-v2 already (the vendor
+  // moved to it at 1.68): what it does through a proxy that rewrites a signed
+  // header is measured by scripts/test-mount-s3-proxy-sign.mjs (B-b8a3).
   // v1.65.2 → v1.69.3 (2.368.8, real incident): Microsoft's migrated consumer
   // OneDrive rejects 1.65.2's download path with "unauthenticated" on EVERY
   // file read while listings/uploads/token-refresh all work — A/B against the

@@ -2,8 +2,10 @@
 // THE MOUNT PROGRAM's PIN, in ONE place (主开发 r10320 / r10322, lane nl-mounts): the rclone version the hub installs for itself
 // (src/mounts.js installRclone, its boot self-heal maybeUpgradePinnedRclone) and for a paired machine (src/machine-mounts.js
 // _ensureRclone) — before r10320 two spellings of one fact — and the DIGEST of every file either may fetch, so a download is PROVEN
-// before it is run. THE VERSION STAYS v1.69.3 (r10322: a move to a later program changes the S3 signing road — aws-sdk-go-v2 from 1.70 —
-// for every storage kind at once; that is the owner's choice, asked separately).
+// before it is run. THE VERSION STAYS v1.69.3 (r10322: a move to a later program changes the S3 signing road for every storage kind at
+// once; that is the owner's choice, asked separately). r10322 placed the vendor's change of S3 library at 1.70; its go.mod moved from
+// aws-sdk-go to aws-sdk-go-v2 at 1.68 (B-b8a3), so this pin is already on the new one: what each program does behind a proxy that
+// rewrites a signed header is a measure, scripts/test-mount-s3-proxy-sign.mjs.
 // THE DIGESTS: the vendor's own published sums for the tag, https://downloads.rclone.org/v1.69.3/SHA256SUMS — a PGP-signed file; the
 // product does not check that signature: the digest carried in this tree (read from that file, reviewed with it) is the proof. One row
 // per zip the two installers may ask: linux amd64 / arm64 / arm-v7, osx amd64 / arm64 — any other file has no digest and is refused by
