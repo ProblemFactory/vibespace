@@ -147,15 +147,19 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
 
   /** ONE STEP of `account`'s run. `page(cursor)` = the store's next owed mails after the cursor ({id, keptPart}, a few); `ask(id)` = the
    *  caller's ask of one mail → classify's answer; `live()` = the account's live read → true when it answered. → {asked: id, cls} | {wait:
-   *  why, until?} | {hold: why, words?} | {done: true, counts, said} | {ended: why} | {notStarted: true} */
-  async function step(account, { page, ask, live, prepare = null } = {}) {
+   *  why, until?} | {hold: why, words?} | {done: true, counts, said} | {ended: why} | {notStarted: true}
+   *  主开发 r15490: `opened` = the id of one mail of a conversation a PERSON opened — asked now in place of the cursor's next, the same ask at
+   *  the same price behind the same gates (the state, the owner, the first minute, the hub's six, the caller's prepare, the strikes); the
+   *  cursor and the hub's one place stay where they are. {wait: 'opened-over'} = nothing to ask for it (its row stands: ended or struck, or
+   *  the first pass is over): the caller lets it go */
+  async function step(account, { page, ask, live, prepare = null, opened = null } = {}) {
     if (closed) return { wait: 'closed' };
     if (busy) return { wait: 'busy' };
     busy = true;
     const a = String(account);
     stepAt = { account: a, gen: dropGen.get(a) || 0 };
     try {
-      const out = await stepOne(a, { page, ask, live, prepare });
+      const out = await stepOne(a, { page, ask, live, prepare, opened });
       // r14858 (1): the end's own answer kept for the steps after it (its counts with the end said; an end under a hold's name by that name)
       if (done.has(a) && !doneAnswer.has(a) && out && !out.quiet) { if (out.done === true) doneAnswer.set(a, { done: true, counts: out.counts, said: false }); else if (typeof out.ended === 'string') doneAnswer.set(a, { ended: out.ended }); }
       // r14063: THE ACCOUNT WAS DROPPED WHILE THIS STEP WAS OUT — its writes were refused (writeState) and nothing it marked stands: a
@@ -164,7 +168,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
       return out;
     } finally { busy = false; stepAt = null; }
   }
-  async function stepOne(account, { page, ask, live, prepare }) {
+  async function stepOne(account, { page, ask, live, prepare, opened }) {
     // a HELD run asks nothing until its hold is lifted (lift(): a person's act, or U3c's own retry of a hold that lifts by itself — r10434 (iv))
     if (held.has(account)) return { hold: held.get(account), still: true };
     if (goneSet.has(account)) return { ended: 'account-gone', quiet: true };   // C4: ended quietly — never a new owner taken on a folder its own mark left
@@ -187,7 +191,12 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     if (e.write) { st = { ...st, written: true }; if (!(await writeState(account, st, { land: true }))) return hold(account, 'store-error'); }
     if (e.done) { done.add(account); if (running === account) running = null; return { done: true, counts: e.counts, said: e.write }; }
     let v;
-    for (let n = 0; ; n++) {
+    // 主开发 r15490: THE OPENED CONVERSATION's MAIL in place of the cursor's next (`first` never true: the cursor stays; stepNext passes it by
+    // when the cursor comes there — kept, ended, or struck in this pass)
+    if (opened !== null) {
+      if (st.firstDone === true || st.rows[opened]) return { wait: 'opened-over' };
+      v = { ask: opened, pass: st.pass };
+    } else for (let n = 0; ; n++) {
       // B4 (r11120): NOT READ IS NEVER EMPTY — a page door that THROWS holds by the store's name (never a rejected step, never an end)
       let pg;
       try { pg = await page(st.cursor, PAGE); } catch { return hold(account, 'store-error'); }
@@ -227,9 +236,9 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     // need still fits in the hub's six a minute (its slot kept: at most five asks a minute when nothing answers odd, never a seventh call)
     // B2 (r11120): the ask's own calls at their WORST case (worstCalls) and the live read's slot kept: asksLastMinute = the minute's calls +
     // the ask's worst — never a seventh call when the ask makes its most and answers odd
-    const hv = OMR.hubVerdict({ account, running, runningHeld: running !== null && held.has(running), runningDone: running !== null && done.has(running), asksLastMinute: asks.length + worstCalls });
+    const hv = OMR.hubVerdict({ account, running: opened !== null ? null : running, runningHeld: running !== null && held.has(running), runningDone: running !== null && done.has(running), asksLastMinute: asks.length + worstCalls });
     if (!hv.go) return { wait: hv.wait };
-    running = hv.running;
+    if (opened === null) running = hv.running;   // r15490: one ask for an opened conversation takes no place and gives none up
     // r11290 M2: A READ THE CALLER OWES BEFORE THIS ASK (the labels listing, once a start of the driver) goes HERE — after every gate of the
     // step (a state that stands, this hub owning the run, the first minute, the hub's place and its minute) — IN PLACE of the ask, inside
     // the ask's own reserve (worstCalls), its calls told and counted; the ask comes at the next step

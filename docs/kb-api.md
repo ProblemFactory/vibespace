@@ -577,7 +577,7 @@ Server → Client: `created`, `output`, `msg` (normalized: op=create/edit/meta),
 
 ## Channels — the communication panel (P0a, docs/design-communication-panel.zh.md)
 
-- **Recalls and edits (lane channel-record-revisions, .262):** a message's read shape may carry `recalledAt` (ms the recall was LEARNED; the content stays) and `versions: [{at, text, original?, truncated?}]` (oldest first; `text` = the newest); the agent copy adds `revisionText`. Side kind `rv` `{msg, at, src, editedAt, text, blocks?, truncated?}`; a recall = the `fx` `recalled` flag. The `channels-updated` broadcast may carry `revised: {[convKey]: {[vendorId]: <row>}}`; a conversation row may carry `lastRecalled: true`. `vibespace-channels read <conv> --versions` prints every version. Adapter method `revisionOf(convId, {messageId, threadKey})` → `{state: recalled|edited|same|unknown, editedAt?, text?, blocks?}`, declared by `caps.revisions {recall, edit, how: byid|absent|none}`.
+- **Recalls and edits (lane channel-record-revisions, .262):** a message's read shape may carry `recalledAt` (ms the recall was LEARNED; the content stays) and `versions: [{at, text, original?, truncated?}]` (oldest first; `text` = the newest); the agent copy adds `revisionText`. Side kind `rv` `{msg, at, src, editedAt, text, blocks?, truncated?}`; a recall = the `fx` `recalled` flag. The `channels-updated` broadcast may carry `revised: {[convKey]: {[vendorId]: <row>}}` (also an older mail's row once its full text is kept); a conversation row may carry `lastRecalled: true`. `vibespace-channels read <conv> --versions` prints every version. Adapter method `revisionOf(convId, {messageId, threadKey})` → `{state: recalled|edited|same|unknown, editedAt?, text?, blocks?}`, declared by `caps.revisions {recall, edit, how: byid|absent|none}`.
 
 EVERY route takes `host` and passes it down: `hostId` is a PARAMETER, never a
 branch (decision 15). v1 serves THIS machine only, and that is a NAMED refusal
@@ -631,7 +631,9 @@ question about another machine is the failure the rule exists to stop.
     refresh origin is refused 429 `backoff` during a back-off (r3).
   - `POST /api/channels/:a/:c/watch` — the open window's heartbeat (every 60
     s; hot for 90 s after the last); a stale conversation is fetched at once —
-    never during a vendor back-off (`fetched:false`, r3).
+    never during a vendor back-off (`fetched:false`, r3). The page's own
+    first beat (no bearer) also puts the conversation's older mails first in
+    their run ⇒ kb-features «The older mails' run».
   - `POST /api/channels/:a/:c/older` `{limit?}` → `{ok, records, source:
     local|vendor, fetched, appended?, exhausted, truncated?, refused?}` — the
     local page first, else the vendor page before the oldest stored record

@@ -91,7 +91,7 @@ const oldRecordOf = (m) => { const r = gmail.toRecord('gmail', m.threadId, { ...
 
 /** ONE hub: the real engine over the fake Gmail, its account signed in, its conversation's old mails stored, the run's state written (C5's
  *  start stands in: one state), the pace's clock and the run's minute in the suite's hands */
-async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels = ['INBOX'], threadStatus = 200, log = quiet, own = true, omit = [], settings = {}, options = null, labelList = [], emptyConvs = 0, hooks = null, labelStatus = [], disk = null } = {}) {
+async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels = ['INBOX'], threadStatus = 200, log = quiet, own = true, omit = [], settings = {}, options = null, labelList = [], emptyConvs = 0, hooks = null, labelStatus = [], disk = null, sent = null } = {}) {   // `sent`: a leg's own list, every broadcast of the hub put in it
   const calls = [], pace = { t: 0 }, mono = { t: 0 }, lsLeft = [...labelStatus];   // r11390 (3): the labels listing's statuses, one a call (then 200)
   const thread = msgs || [mail('m-old-1', T0 - 3 * 86400e3), mail('m-old-2', T0 - 2 * 86400e3)];
   const convs = [...new Set(thread.map((m) => m.threadId))];
@@ -106,14 +106,14 @@ async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels 
     if (p0 === '/threads') return jsonRes({ threads: [], resultSizeEstimate: 0 });   // the sync stores nothing: the old mails are the store's own
     if (p0 === '/history') return jsonRes({ historyId: '900' });
     if (p0 === '/labels') { const st = lsLeft.length ? lsLeft.shift() : 200; return st === 200 ? jsonRes({ labels: labelList }) : jsonRes({ error: { code: st, message: 'Backend Error' } }, st); }
-    { const cid = convs.find((c) => p0 === `/threads/${c}`); if (cid && hooks && typeof hooks.onThread === 'function') await hooks.onThread(cid); if (cid) return threadStatus === 200 ? jsonRes({ id: cid, historyId: '900', messages: thread.filter((m) => m.threadId === cid && !omit.includes(m.id)).map((m) => ({ ...m, labelIds: labels })) }) : jsonRes({ error: { code: threadStatus, message: 'Requested entity was not found.', errors: [{ reason: 'notFound' }] } }, threadStatus); }
+    { const cid = convs.find((c) => p0 === `/threads/${c}`); if (cid && hooks && typeof hooks.onThread === 'function') await hooks.onThread(cid); if (cid && hooks && hooks.deadFor === cid) return jsonRes({ error: { code: 401, message: 'Invalid Credentials' } }, 401); if (cid) return threadStatus === 200 ? jsonRes({ id: cid, historyId: '900', messages: thread.filter((m) => m.threadId === cid && !omit.includes(m.id)).map((m) => ({ ...m, labelIds: labels })) }) : jsonRes({ error: { code: threadStatus, message: 'Requested entity was not found.', errors: [{ reason: 'notFound' }] } }, threadStatus); }
     { const one = thread.find((m) => p0 === `/messages/${m.id}`); if (one) return jsonRes({ ...one, labelIds: labels }); }
     if (/^\/messages\/[^/]+\/attachments\//.test(p0)) return jsonRes({ data: b64u('a picture'), size: 9 });
     return jsonRes({ error: { code: 404, message: `unrouted ${p0}` } }, 404);
   };
   const dir = path.join(ROOT, `hub-${tag}`); fs.mkdirSync(dir, { recursive: true });
   const reg = CH.createChannelRegistry(); reg.register(gm.adapter);
-  const e2 = eng.create({ dataDir: dir, env: {}, now: () => T0, broadcast: () => {}, integrations, fetch: fetchFn, log, registry: reg,
+  const e2 = eng.create({ dataDir: dir, env: {}, now: () => T0, broadcast: (m) => { if (sent) sent.push(m); }, integrations, fetch: fetchFn, log, registry: reg,
     paceClock: () => pace.t, sleep: (ms) => new Promise((z) => { pace.t += ms; setImmediate(z); }), serverSetting: (k) => settings[k],
     diskRead: () => (disk ? disk.now : { free: 1e12, total: 2e12 }),   // the disk's floor read as roomy: a test machine's own disk never holds a leg (r15475: a leg may hand a disk of its own; `now: null` = not read)
     oldMailDriver: true, oldMailOn: on, oldMailMono: () => mono.t, oldMailFirstAskMs: 0 });
@@ -640,7 +640,7 @@ console.log('㉒b 主开发 r15475: a WAIT is said and needs nobody — the stor
     close(h);
     return out;
   };
-  const low =await diskLeg(ENG, 'wait-disk', LOW), unread = await diskLeg(ENG, 'wait-unread', null), byLabel = await diskLeg(ENG, 'wait-labels', LOW, LABELS);
+  const low = await diskLeg(ENG, 'wait-disk', LOW), unread = await diskLeg(ENG, 'wait-unread', null), byLabel = await diskLeg(ENG, 'wait-labels', LOW, LABELS);
   const goesOn = (r, why) => r.slice(0, 3).every((x) => is(x.line, 'wait', why) && oldMailNeedsYou(x.line) === false && oldMailLineText(x.line, {}) !== '' && x.reads === 0) && r[3].reads >= 1 && r[3].line && r[3].line.line === 'end' && r[3].line.kept === 2;
   ok(goesOn(low, 'disk-low'), `the disk nearly full: the row says it (${J(low[0].line)}), nothing asked of the provider while it is so — at the hour's look neither; with room again the run goes on by itself after the hour (${J(low[3])})`, low);
   ok(goesOn(unread, 'disk-unread'), `the disk not read: said as that (${J(unread[0].line)}), never as full; read again, the run goes on by itself (${J(unread[3])})`, unread);
@@ -786,6 +786,81 @@ console.log('㉒b 主开发 r15475: a WAIT is said and needs nobody — the stor
     const mark = async (n) => { await ticks(h, n); out.push({ line: lineOf(h), reads: threadReads(h.calls, c0).length }); };
     await mark(4); h.mono.t += HOUR; await mark(4); refuse.on = false; await mark(4); h.mono.t += HOUR; await mark(8); close(h);
     ok(out.slice(0, 3).every((x) => is(x.line, 'wait', 'disk-low')) && J(out.slice(0, 3).map((x) => x.reads)) === J([1, 2, 2]) && out[3].line && out[3].line.line === 'end', `a quota, the disk itself with room: said as the disk's, one conversation read an hour (${out.map((x) => x.reads).join(', ')}), and on to its end once the space is there`, out); }
+}
+
+console.log('㉒c 主开发 r15490: a conversation a PERSON opened goes first — one ask, the run\'s own; the order and the hub\'s one place stay where they were; the open window shows the text; a hold met on it goes with its cause');
+{
+  // the background's share of ONE minute, wide: the suite's wall clock stands still, so every ask of a leg is spent in it
+  const WIDE = { 'channels.budgetGmailPerMin': 6000, 'channels.walkBudgetSharePct': 50 };
+  const many = (n) => Array.from({ length: n }, (_, i) => `thr_many_${String(i).padStart(3, '0')}`), oldOf = (c, i) => mail(`m-${c}`, T0 - (60 - i) * 86400e3, { conv: c });
+  const polled = (h, id, convs) => { for (const c of convs) h.e2.store.stamps.set(`${id}/${c}`, { lastPollAt: T0 }); };   // read just now: an opening asks the provider for nothing of its own
+  const recordOf = (h, id, act) => h.e2.store.adapters.update((ad) => act(ad.adapters.find((x) => x.id === id)));
+  const lineOf = (h, id) => ((h.e2.digest({ scope: 'accounts' }).adapters || []).find((x) => x.id === id) || {}).oldMail || null;
+  /** one tick with the accounts idle, the pace's bucket full and a whole minute free → the conversations it asked for, «account/conversation» */
+  const turn = async (h, out, ids = ['gmail']) => {
+    for (const id of ids) await h.e2.idle(id);
+    await h.e2.settleWakes(); h.pace.t += 600e3; h.mono.t += 61e3;
+    const c = h.calls.length, v = await h.e2.oldMailTick();
+    out.asks.push(...(v.seen || []).filter((s) => s.asked !== undefined).map((s) => `${s.account}/${s.asked.split('\n')[0]}`)); out.reads += threadReads(h.calls, c).length;
+  };
+  const cut = (from, to, what) => (src) => anchored(src, from, to, what), copy = (tag, ...cuts) => MK.load('src/server/channels-engine.js', cuts.reduce((s, f) => f(s), ESRC), tag);
+  const ENG_order = copy('opened-not-first', cut('const ahead = await oldMailAheadNext(oldMail, recs);', 'const ahead = null;', 'the run\'s order alone (d7f0bbdcc)'));
+  const ENG_anyBeat = copy('any-beat-window-not-told', cut('if (!was && person === true) oldMailAheadNote(rec, convId);', 'if (!was) oldMailAheadNote(rec, convId);', 'every beat an opening'), cut('if (landed.length) await oldMailRedraw(', 'if (false) await oldMailRedraw(', 'the open window told nothing'));
+  const ENG_ownTurn = copy('lifted-at-its-own-turn', cut('      if (oldMail.doneOf(rec.id)) continue;\n', '      if (oldMail.doneOf(rec.id) || (running && rec.id !== running)) continue;\n', 'a hold\'s cause looked at in the account\'s own turn alone (d7f0bbdcc)'));
+
+  // (1) ONE ACCOUNT, SIX CONVERSATIONS: the fourth opened by the person, the fifth's beat an agent's (the route tells a bearer apart), the sixth
+  // opened while the account was switched off
+  const orderLeg = async (eng, tag) => {
+    const convs = many(6), sent = [], h = await rig(tag, { eng, settings: WIDE, sent, msgs: convs.map(oldOf) }), out = { asks: [], reads: 0 };
+    polled(h, 'gmail', convs);
+    await turn(h, out);
+    await recordOf(h, 'gmail', (r0) => { r0.enabled = false; }); await h.e2.watch('gmail', convs[5], { person: true }); await recordOf(h, 'gmail', (r0) => { r0.enabled = true; });
+    await h.e2.watch('gmail', convs[3], { person: true }); sent.length = 0;
+    await turn(h, out);
+    const revisedOf = () => sent.filter((m) => m && m.revised).flatMap((m) => Object.entries(m.revised));
+    for (let i = 0; i < 40 && !revisedOf().length; i++) await new Promise((z) => setTimeout(z, 5));   // a count of looks, never a clock
+    const [key, rows] = revisedOf()[0] || [null, {}], row = rows[`m-${convs[3]}`] || null;
+    out.shown = row ? { key, body: (row.attachments || [])[0] || null, files: (row.attachments || []).length } : null;
+    await h.e2.watch('gmail', convs[4]);
+    for (let i = 0; i < 6; i++) await turn(h, out);
+    out.told = [...new Set(revisedOf().map(([k]) => k))]; await h.e2.settleWakes(); const st = stateOf(h.dir); out.end = st && { kept: st.kept, written: st.written };
+    close(h); return { ...out, order: out.asks.map((x) => Number(x.slice(-1))) };
+  };
+  const real = await orderLeg(ENG, 'opened'), inOrder = await orderLeg(ENG_order, 'opened-red'), beat = await orderLeg(ENG_anyBeat, 'opened-beat-red');
+  ok(J(real.order) === J([0, 3, 1, 2, 4, 5]) && real.reads === 6 && real.end && real.end.kept === 6 && real.end.written === true,
+    `the conversation the person opened is asked for at the next tick, then the order goes on from where it stood (${real.order.join(' ')}): one read a conversation in all (${real.reads}), the end complete (${J(real.end)}); an agent's beat, and one opened while the account was switched off, change nothing`, real);
+  ok(real.shown && real.shown.key === `gmail/${many(6)[3]}` && real.shown.body && real.shown.body.kept === true && real.shown.body.id === OMR.keptBodyName(`m-${many(6)[3]}`) && real.shown.files === 2 && !real.told.includes(`gmail/${many(6)[0]}`),
+    `the window that stands open is told of the mail's own row with its kept text in it, its file's row beside it (${J(real.shown)}); a conversation in no window is told to nobody (${real.told.length} told)`, real);
+  ok(J(inOrder.order) === J([0, 1, 2, 3, 4, 5]), `RED (d7f0bbdcc: the run's order alone): the opened conversation waits for every one before it (${inOrder.order.join(' ')})`, inOrder);
+  ok(J(beat.order) === J([0, 3, 4, 1, 2, 5]) && beat.shown === null, `RED (every beat an opening; the window told nothing): an agent's beat goes first too (${beat.order.join(' ')}), and the open window shows the short text until it is opened again`, beat);
+
+  // (2) TWO ACCOUNTS: the second's opened conversation is asked for while the first's run holds the hub's one place — which stays the first's.
+  // Then a refused sign-in met on it: the second is held, stands before nobody, and goes on with the person's sign-in — not days later
+  const LAST = 'thr_old_0009', twoLeg = async (eng, tag, dead) => {
+    const hooks = {}, h = await rig(tag, { eng, hooks, settings: WIDE, msgs: [...TWO_CONVS, mail('m-old-9', T0 - 43200e3, { conv: LAST })] }), id2 = await secondAccount(h, tag), ids = ['gmail', id2], out = { asks: [], reads: 0, lines: [] };
+    polled(h, 'gmail', [CONV, CONV2, LAST]); polled(h, id2, [CONV2]);
+    await turn(h, out, ids);
+    if (dead) hooks.deadFor = CONV2;
+    await h.e2.watch(id2, CONV2, { person: true }); await turn(h, out, ids); out.lines.push(lineOf(h, id2));
+    hooks.deadFor = null; await turn(h, out, ids); out.lines.push(lineOf(h, id2));
+    if (dead) await recordOf(h, id2, (r0) => { r0.lastAuthAt = T0 + 1; });
+    await turn(h, out, ids); out.lines.push(lineOf(h, id2));
+    close(h); return { ...out, asks: out.asks.map((x) => x.replace(`${id2}/`, 'second/')) };
+  };
+  const two = await twoLeg(ENG, 'opened-two', false), held = await twoLeg(ENG, 'opened-held', true), heldRed = await twoLeg(ENG_ownTurn, 'opened-held-red', true), dead = (v) => !!v && v.line === 'hold' && v.why === 'signin-dead';
+  ok(J(two.asks) === J([`gmail/${CONV}`, `second/${CONV2}`, `gmail/${CONV2}`, `gmail/${LAST}`]) && two.reads === 4, `two accounts: the second's opened conversation is asked for at once, and the first keeps its turn (${two.asks.join(', ')})`, two);
+  ok(J(held.asks) === J([`gmail/${CONV}`, `gmail/${CONV2}`, `second/${CONV2}`]) && dead(held.lines[0]) && dead(held.lines[1]) && !dead(held.lines[2]),
+    `the second's sign-in refused at its opened conversation: its page says so (${J(held.lines[0])}) and the first's run goes on beside it; signed in again, its line goes at the next tick and its conversation is asked for then (${held.asks.join(', ')})`, held);
+  ok(J(heldRed.asks) === J([`gmail/${CONV}`, `gmail/${CONV2}`, `gmail/${LAST}`]) && dead(heldRed.lines[2]), `RED (d7f0bbdcc: a hold's cause looked at in the account's own turn alone): signed in again, the page still asks for it (${J(heldRed.lines[2])}), until the first's run is over`, heldRed);
+
+  // (3) MANY OPENED: the newest opening first, the last twenty alone; then the order, every conversation once — nobody is put off for good
+  { const convs = many(23), h = await rig('opened-many', { settings: WIDE, msgs: convs.map(oldOf) }), out = { asks: [], reads: 0 };
+    polled(h, 'gmail', convs);
+    for (const c of convs.slice(0, 22)) await h.e2.watch('gmail', c, { person: true });
+    for (let i = 0; i < 23; i++) await turn(h, out);
+    close(h);
+    const order = out.asks.map((x) => Number(x.slice(-3))), want = [...Array.from({ length: 20 }, (_, i) => 21 - i), 0, 1, 22];
+    ok(J(order) === J(want) && out.reads === 23, `twenty-two opened one after another: the last twenty go first, the newest opening before the others, then the order with the two that fell off — every conversation once (${out.reads} reads)`, { order, want }); }
 }
 
 console.log('㉓ r11839 (smalls): another hub\'s hold — ONE journal line a process, by the account\'s id, the page silent; an asked mail that ENDED still counts what else of its conversation landed');
@@ -1023,6 +1098,6 @@ console.log('㉘ r14858 (3): A MEASURE — the main thread\'s time for the walk 
   ok(rows.length === 3 && rows.every((x) => Number.isFinite(x.reduceMs) && Number.isFinite(x.stringifyMs) && x.bytes > 0), `the measure ran at the three sizes: ${J(rows)}`);
 }
 
-for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 31, label: '' })) ok(x.pass, x.name, x.detail);
+for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 34, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();

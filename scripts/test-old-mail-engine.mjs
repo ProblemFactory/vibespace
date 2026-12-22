@@ -1041,9 +1041,31 @@ console.log('㉒ 主开发 r15475: a hold of the hub\'s own is due an hour after
   const place = await placeLeg(E), placeRed = await placeLeg(copy('if (!busy && running === String(account)) running = null;', 'if (running === String(account)) running = null;', 'the place given up while the step is out', 'yield-mid-step'));
   ok(place.out === ACC && place.has === ACC && place.kept === ACC && place.given === null && place.again === ACC, 'the hub\'s one place is given up by the account that has it, never by another\'s name nor while its step is out; its next step takes it again', place);
   ok(placeRed.out === null, 'RED (given up while the step is out): another account could begin beside an ask still in flight', placeRed);
+  // 主开发 r15490: ONE MAIL OF A CONVERSATION A PERSON OPENED, asked in place of the cursor's next — the same gates and the same strikes; the
+  // cursor and the hub's one place stay where they are
+  const openedLeg = async (mod) => {
+    const B = 'gm-b2', dir = tmp('opened'), o = openStore(dir), clock = { t: 5e6 }, a = box(['kept', 'kept', 'kept', 'odd', 'kept']), b2 = box(['kept', 'kept', 'kept', 'kept', 'kept']);
+    const R = runsOf(mod, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+    await startState(o.st); await startState(o.st, B);
+    const out = [], go = async (acc, box1, opened = null) => { const v = await R.step(acc, { ...doors(box1), opened }); out.push(v.asked !== undefined ? v.asked : v.wait || v.hold || '?'); };
+    await go(ACC, a); await go(ACC, a, 'm3'); await go(ACC, a, 'm3');   // the run's own first; an opened one the provider answers oddly: struck; the same opened again
+    await go(B, b2, 'm2'); await go(B, b2); await go(B, b2, 'm3'); await go(B, b2, 'm4');   // another account's opened ones beside the running one, up to the minute's six
+    const running = R.runningNow();
+    clock.t += 61e3;
+    const end = await drive(R, ACC, a, clock); shut(o);
+    return { out, running, end: end.v.done === true ? end.v.counts : end.v, asked: a.asked };
+  };
+  const op = await openedLeg(E), stolen = await openedLeg(copy('if (opened === null) running = hv.running;', 'running = hv.running;', 'an opened ask takes the place', 'opened-takes-the-place'));
+  const moved = await openedLeg(copy('v = { ask: opened, pass: st.pass };', 'v = { ask: opened, pass: st.pass, first: true };', 'an opened ask moves the cursor', 'opened-moves-the-cursor'));
+  ok(J(op.out) === J(['m0', 'm3', 'opened-over', 'm2', 'another-account', 'm3', 'hub-minute']) && op.running === ACC,
+    `an opened conversation's mail is asked at once, also of an account whose turn it is not, and never past the hub's six calls a minute; one already struck is not asked again for being opened; the running account keeps the place (${op.out.join(', ')})`, op);
+  ok(['m0', 'm1', 'm2', 'm4'].every((id) => op.asked[id] === 1) && op.asked.m3 === OMR.REFUSE_AT && op.end && op.end.kept === 4 && op.end.refused === 1,
+    `the run then goes on from its cursor to its end: every mail asked once, the odd one ${op.asked.m3} times in all, its opened ask counted among them (${J(op.end)})`, op);
+  ok(stolen.running === 'gm-b2' && J(stolen.asked) === J({ m0: 1, m3: 1 }), `RED (the place taken by an opened ask): the running account waits for the whole run of the other (${J(stolen.asked)})`, stolen);
+  ok(moved.asked.m1 === undefined && moved.asked.m2 === undefined && moved.asked.m4 === 1, `RED (the cursor moved to the opened one): the mails between are never asked for (${J(moved.asked)})`, moved);
 }
 
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 24, label: '' })) ok(c.pass, c.name, c.detail);
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 26, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

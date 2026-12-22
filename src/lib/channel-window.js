@@ -1477,8 +1477,12 @@ export function openChannelWindow(app, adapterId, convId, opts = {}) {
       const row = list.querySelector(`.chanmsg[data-vid="${CSS.escape(vid)}"]`);
       if (!row || !r) continue;
       const fresh = renderRecord(r, { cont: row.classList.contains('chanmsg-cont'), base, folds, mail, ctx: rowCtx });
+      // 主开发 r15490: a row redrawn may be much taller (an older mail's full text came): its height is read from the row it replaces, so
+      // the ONE anchor above keeps the reader's line where it is
+      if (rowH.has(row)) rowH.set(fresh, rowH.get(row));
       row.replaceWith(fresh);
     }
+    observeRows(list);
   }
   /** A `threads` broadcast: each root's chip re-spelled in place (a chip born where there was none), the pane's count. */
   function applyThreads(map) {

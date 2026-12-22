@@ -14,10 +14,12 @@
 //      ACCOUNT needing the person: its section opens by itself at the page's first draw, and folded its head counts it          pictures 3, 4
 //   ④b A WAIT NEEDS NOBODY (主开发 r15475): a storage limit set (the suite's own switch of the setting) — A's section stays folded and its
 //      head says nothing of it; the press that unfolds it shows the line                                                       pictures 5, 6
-//   ⑤ THE END LINE (C2) WHILE A's SECTION IS FOLDED (r11839 M2): the limit removed, A's run ends — the folded section holds the line
+//   ④c A CONVERSATION THE PERSON OPENED GOES FIRST (主开发 r15490): the third opened while the limit stands; the limit removed, it is asked for
+//      before the second, and its formatted part is drawn in the window that stood open                                    picture 7
+//   ⑤ THE END LINE (C2) WHILE A's SECTION IS FOLDED (r11839 M2): A's run ends — the folded section holds the line
 //      hidden and NO seen mark is written; the press that unfolds it shows «The full text of 3 older mails was fetched.» and marks it
-//                                                                                                                         pictures 7, 8
-//   ⑥ SEEN ONCE: the next page draws no end line                                                                          picture 9 (en)
+//                                                                                                                         pictures 8, 9
+//   ⑥ SEEN ONCE: the next page draws no end line                                                                          picture 10 (en)
 // Shots: the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder; <n>-<scene>-<lang>.png, run.log.
 // Requires google-chrome (SKIP without). Run: node scripts/test-old-mail-scene-chrome.mjs
 import { execSync } from 'node:child_process';
@@ -288,8 +290,23 @@ try {
   await shot('6-limit-line-en');
   await pressHead(A); await sleep(500);   // folded again: ⑤'s end line comes while the section is folded
 
-  console.log('⑤ the end line while A\'s section is folded (r11839 M2): drawn hidden, never marked seen; the press that unfolds it shows it and marks it');
+  console.log('④c a conversation the person opened goes first, and its window shows the full text where it stands (主开发 r15490): the third opened while the run waits, the second still owed');
+  const winState = () => evaljs(`(() => { const w = window.__old, r = w && w.content.querySelector('.chanmsg[data-vid="m-old-3"]'); return { row: !!r, mail: !!(r && r.querySelector('.chanmail')), frame: !!(r && r.querySelector('.chanmail-frame')) }; })()`);
+  await evaljs(`(() => { window.__old = window.app.openChannel(${JSON.stringify(A)}, 'thr_old_0003'); return true; })()`);
+  let ws0 = null; for (let i = 0; i < 80 && !(ws0 && ws0.row); i++) { ws0 = await winState(); if (!ws0.row) await sleep(250); }
+  await sleep(2000);   // what the opening itself reads of the conversation is over
+  ws0 = await winState();
+  ok(ws0.row && !ws0.mail, 'the opened old mail stands in its window as it was stored: its text alone, no formatted part', ws0);
+  const c1 = callsOf().length;
   fs.rmSync(LIMIT, { force: true });   // the limit removed: the run goes on to its end
+  let ws1 = null; for (let i = 0; i < 240 && !(ws1 && ws1.mail); i++) { ws1 = await winState(); if (!ws1.mail) await sleep(250); }
+  const firstRead = (callsOf().slice(c1).find((c) => /^\/threads\/thr_old_000[123]$/.test(c.path)) || {}).path;
+  ok(ws1.row && ws1.mail && firstRead === '/threads/thr_old_0003', `the opened conversation is asked for before the one the run stood at (${firstRead}), and its formatted part is drawn in the window that stood open — no second opening`, { ws1, firstRead });
+  for (let i = 0; i < 40 && !(await winState()).frame; i++) await sleep(250);
+  await shot('7-opened-en');
+  await evaljs('(() => { window.app.wm.closeWindow(window.__old.id); return true; })()'); await sleep(2500);   // the pages after this one draw no window (the layout saves itself two seconds after a change)
+
+  console.log('⑤ the end line while A\'s section is folded (r11839 M2): drawn hidden, never marked seen; the press that unfolds it shows it and marks it');
   let endDisk = null; for (let i = 0; i < 360 && !(endDisk && endDisk.written === true); i++) { endDisk = st(A); if (!(endDisk && endDisk.written === true)) await sleep(500); }
   ok(!!(endDisk && endDisk.written === true), 'A\'s run ended: its end written in its state', endDisk && { kept: endDisk.kept, written: endDisk.written });
   ok(verdictOf(await load('en')), 'the page loaded the app (en)');
@@ -298,24 +315,24 @@ try {
   const seenFolded = await seenOf(A), fe2 = await cardPeek(A);
   ok(fe && fe.folded === true && fe.line && fe.line.kind === 'end' && fe.line.visible === false && fe2.line && fe2.line.visible === false && seenFolded === null,
     `M2: the end line drawn into the FOLDED section is hidden there and NOT marked seen (${J(seenFolded)}) — it is still owed`, { fe, seenFolded });
-  await shot('7-end-folded-en');
+  await shot('8-end-folded-en');
   await pressHead(A); await sleep(500);
   const fo = await cardPeek(A);
   let seenOpen = null; for (let i = 0; i < 20 && !seenOpen; i++) { seenOpen = await seenOf(A); if (!seenOpen) await sleep(250); }
   ok(fo && fo.folded === false && fo.line && fo.line.visible === true && fo.line.text === 'The full text of 3 older mails was fetched.' && typeof seenOpen === 'string' && seenOpen.length > 0,
     `C2 + M2: the press that unfolds A shows «${fo && fo.line && fo.line.text}» — and marks it seen then (${seenOpen})`, { fo, seenOpen });
   if (fo && fo.line && fo.line.visible) await evaljs(`(() => { const l = document.querySelector('.rail-panel-channels .chan-sec[data-adapter=${JSON.stringify(A)}] [data-chan-old-mail]'); if (l) l.scrollIntoView({ block: 'center' }); return true; })()`);
-  await shot('8-end-en');
+  await shot('9-end-en');
   const aReads = callsOf().filter((c) => /^\/threads\/thr_old_000[123]$/.test(c.path)), by = (c) => aReads.filter((x) => x.path === `/threads/${c}`).length;
-  ok(by('thr_old_0001') === 1 && by('thr_old_0002') === 2 && by('thr_old_0003') === 1,
-    `one read a conversation, and the second's twice — refused for its scope, then asked again once the limit was removed; not one more while the hold or the limit stood: ${aReads.map((c) => c.path).join(', ')}`);
+  ok(by('thr_old_0001') === 1 && by('thr_old_0002') === 2 && by('thr_old_0003') >= 1,
+    `one read a conversation, and the second's twice — refused for its scope, then asked again once the limit was removed; not one more while the hold or the limit stood (the third's own window reads it too, as any opened conversation's): ${aReads.map((c) => c.path).join(', ')}`);
 
   console.log('⑥ seen once: the next page draws no end line');
   ok(verdictOf(await load('en')), 'the page loaded the app again (en)');
   await sleep(2000);
   const after = await cardLine(A);
   ok(after && after.card === true && after.line === null, 'C2: the end line stood until the page was seen once — the next page draws none', after);
-  await shot('9-seen-en');
+  await shot('10-seen-en');
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { ws.close(); } catch { }
 report();

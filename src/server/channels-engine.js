@@ -648,6 +648,7 @@ function create(deps = {}) {
   let oldMailStarting = false;          // C5: the start's one road, in flight
   const oldMailDrops = new Map();       // 主开发 r14105 W3: account → its removals in this process (the start writes no state past one)
   const oldMailEndDrawn = new Set();    // 主开发 r14858 (1): accounts whose run is DONE and whose end line was drawn — no tick reads them again
+  let oldMailAhead = [];                // 主开发 r15490: the conversations a PERSON opened whose older mails go before the run's order — [{account, convId}], the newest opening first, at most OLD_MAIL_AHEAD_MAX, in memory alone
   // B-f37d A2: the boot trace's step (server.js wires bootTrace.step through channels-wiring): a start step's hold carries its name
   const bootStep = typeof deps.bootStep === 'function' ? deps.bootStep : (name, fn) => fn();
   // B-f276 (主开发 r460): A HELD INDEX PAUSES THE CHANNELS ENGINE — nothing runs half-blind over the empty list. While the
@@ -6717,8 +6718,10 @@ function create(deps = {}) {
 
   /** A window is OPEN on this conversation (its heartbeat, every ~60 s): it
    *  is HOT while the heartbeat lasts; a stale one is fetched at once, and a
-   *  stale capability cache is re-asked (convCaps trigger ①). */
-  async function watch(adapterId, convId) {
+   *  stale capability cache is re-asked (convCaps trigger ①). `person` = the
+   *  owner's own window (the route says so; never a bearer): its older mails go
+   *  first in their run (oldMailAheadNote), once an opening, never once a beat. */
+  async function watch(adapterId, convId, { person = false } = {}) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec || !known(adapterId, convId)) return { ok: false, code: 'not-found', error: 'No such conversation' };
     const key = `${adapterId}/${convId}`;
@@ -6726,6 +6729,7 @@ function create(deps = {}) {
     const was = isWatched(key, t);
     watching.set(key, t + WATCH_TTL_MS);
     if (!was) markDue(key);   // lane channel-feed-authority: the due index re-keys a row whose cadence just shortened
+    if (!was && person === true) oldMailAheadNote(rec, convId);
     for (const [k, exp] of watching) if (exp <= t) watching.delete(k);
     const en = store.index.peek(key) || {};
     const last = Number(laneOf(en).lastPollAt) || 0;
@@ -8615,7 +8619,7 @@ function create(deps = {}) {
     return made;
   }
   /** THE ASK: one read of the mail's conversation; every owed mail it carries landed — → classify's answer, with the calls it told */
-  async function oldMailAsk(rec, e, ad, id) {
+  async function oldMailAsk(rec, e, ad, id, into = []) {   // `into` = the ids of the mails it landed, for the caller's redraw (r15490)
     const [convId, vid] = oldMailSplit(id);
     if (convId === null) return { hold: 'store-error' };
     if (Number.isFinite(attachmentBudgetBytes())) return { hold: 'limit-set' };   // (the disk's floor: oldMailPrepare, in this same step)
@@ -8642,7 +8646,7 @@ function create(deps = {}) {
       try { put = await store.attachmentPut(rec.id, convId, L.att, { msg: L.msg, data: L.data, mime: L.mime, textFrom: L.textFrom }, { budgetBytes: lim }); }
       catch (err) { log.warn(`[channels] ${rec.id}/${convId}: an older mail's full text could not be kept (${(err && err.code) || 'error'})`); if (me) mine = { hold: (err && (err.code === 'ENOSPC' || err.code === 'EDQUOT')) ? 'disk-low' : 'store-error' }; break; }
       if (!put) { if (me) mine = { hold: 'account-changed' }; break; }
-      landed++; landedBytes += L.data.length;
+      landed++; landedBytes += L.data.length; into.push(oldMailIdOf(convId, v));
       if (me) mine = { ok: true };
     }
     return said(mine && (mine.ok === true || mine.end !== undefined) ? { ...mine, landed, landedBytes } : (mine || { end: 'removed', landed, landedBytes }));   // r11839 (small): an asked mail that ENDED still tells what else of its conversation landed
@@ -8663,8 +8667,46 @@ function create(deps = {}) {
     const v = OldMailRun.orderVerdict({ personWalk: !!(rec.walk && rec.walk.on === true), readyFile: autoQOf(rec.id).length > 0, limitSet: Number.isFinite(attachmentBudgetBytes()), shareLeft: share - backgroundSpent(w), ask: 'conversation', paceIdle });
     return v.go ? null : v.wait;
   }
-  /** ONE TICK of the run (the switch on): the running account first, then the others in the records' order — at most ONE step that reaches
-   *  the provider a tick (r11390 (6): an ask and the live read after it, or a listing; the tick ends at the first step that made a call) */
+  /** 主开发 r15490: A CONVERSATION A PERSON OPENED GOES BEFORE THE RUN's ORDER — one ask, at the same price, behind the same gates (the pace,
+   *  the limit, the account's live work, the hub's six), of a conversation the run would have asked for later: never a call more. What is
+   *  noted: the owner's own window opened on it (`watch`'s first beat of an opening — no agent's read, no walk of the hub), where the run
+   *  is on and stands for that account, the account not switched off. The list is short, the newest opening first, in memory alone: a
+   *  conversation leaves it at its one ask or where nothing of it is owed, so the order goes on however many are opened. */
+  const OLD_MAIL_AHEAD_MAX = 20;
+  function oldMailAheadNote(rec, convId) {
+    if (stopped || oldMailOn !== true || rec.enabled === false || !oldMailAdapter(rec) || (oldMail && oldMail.doneOf(rec.id))) return;
+    const id = String(convId);
+    oldMailAhead = [{ account: rec.id, convId: id }, ...oldMailAhead.filter((x) => !(x.account === rec.id && x.convId === id))].slice(0, OLD_MAIL_AHEAD_MAX);
+  }
+  /** the first of them that may go now, with its first owed mail → {rec, x, id} | null. An account that is held, or waits, keeps its own and
+   *  stands before nobody else's; one whose run is over, or with nothing owed (kept already, never one of the older mails), goes unasked */
+  async function oldMailAheadNext(oldMail, recs) {
+    for (const x of [...oldMailAhead]) {
+      const rec = recs.find((r) => r.id === x.account);
+      if (rec && !oldMail.doneOf(rec.id)) {
+        const ad = oldMailAdapter(rec);
+        if (oldMail.heldOf(rec.id) || oldMailWhy(rec, adapterFor(rec), ad)) continue;
+        for (const vid of await oldMailCandidates(rec.id, x.convId, ad)) if (!(await oldMailKept(rec.id, x.convId, vid))) return { rec, x, id: oldMailIdOf(x.convId, vid) };
+      }
+      oldMailAhead = oldMailAhead.filter((y) => y !== x);
+    }
+    return null;
+  }
+  /** …AND THE WINDOW STANDING OPEN SHOWS IT: the mails an ask landed, re-sent in the page's own read shape (messagesAsync → keptStates, the
+   *  route's road) and redrawn where they stand (`revised`, the recheck's road) — a window opened before its text came needs no second
+   *  opening. Its first page's rows alone; no window open on the conversation: nothing is read, nothing sent */
+  async function oldMailRedraw(rec, convId, landed) {
+    const key = `${rec.id}/${convId}`;
+    if (!landed.length || !isWatched(key)) return;
+    try {
+      const page = await messagesAsync(rec.id, convId, { limit: 50 }), mine = new Set(landed);
+      const rows = await keptStates(rec.id, convId, (Array.isArray(page) ? page : []).filter((r) => r && mine.has(String(r.vendorId))));
+      if (!stopped && rows.length && known(rec.id, convId)) notify([key], { full: false, extra: { revised: { [key]: Object.fromEntries(rows.map((r) => [String(r.vendorId), r])) } } });
+    } catch (err) { log.warn(`[channels] ${key}: an older mail's full text came, and the open window could not be told (${(err && err.code) || 'error'}) — it shows at the next opening`); }
+  }
+  /** ONE TICK of the run (the switch on): a conversation a person opened first (r15490), else the running account, then the others in the
+   *  records' order — at most ONE step that reaches the provider a tick (r11390 (6): an ask and the live read after it, or a listing; the
+   *  tick ends at the first step that made a call) */
   async function oldMailTick() {
     if (!oldMail && oldMailDriver === true && !stopped) await oldMailOpen();   // a suite's seam: the driver opened at its first tick (production opens it at start)
     if (stopped || !oldMail || oldMailOn !== true || indexHeld()) return { off: true, driver: !!oldMail };
@@ -8683,12 +8725,12 @@ function create(deps = {}) {
     { const due = recs.filter((r) => oldMail.hubRetryDue(r.id));
       const onDisk = (r) => OldMailRun.DISK_HOLDS.includes(oldMail.heldOf(r.id)), dh = due.some(onDisk) ? await oldMailDiskHold() : null;
       for (const r of due) if (dh && onDisk(r)) oldMail.renew(r.id, dh); else oldMail.lift(r.id); }
-    for (const rec of order) {
-      if (stopped) break;
-      // 主开发 r14858 (1): A DONE ACCOUNT COSTS NOTHING A TICK — once its end was met and its line drawn, nothing more is read for it (no
-      // state read, no walk of its rows): the view keeps the end line it computed; a removal forgets both (oldMailForget)
-      if (oldMail.doneOf(rec.id) && oldMailEndDrawn.has(rec.id)) { seen.push({ account: rec.id, done: true, still: true }); continue; }
-      const e = adapterFor(rec), ad = oldMailAdapter(rec);
+    // …AND EVERY OTHER HOLD WHOSE CAUSE IS GONE, for every account, whoever's turn it is, by no call (the step's own doors ask): judged at the
+    // account's turn alone, one that met its hold on an opened conversation read «sign in again» until another account's run was over —
+    // days after the person had, and its opened conversations waited as long
+    for (const rec of recs) {
+      if (oldMail.doneOf(rec.id)) continue;
+      const ad = oldMailAdapter(rec);
       // r11335 N1 / N2: a scope hold of the driver's is LIFTED once the scope's words change (a person edited the labels or the scope): the
       // step's own door asks the new question
       // r11390 (2): a hold for a scope that changed while an ask was out is lifted at the next tick WHATEVER the scope reads then; (3) a name
@@ -8703,19 +8745,33 @@ function create(deps = {}) {
       const hs = oldMail.heldOf(rec.id), hk = oldMailHeldScope.get(rec.id), L1 = oldMailLabels.get(rec.id);
       const aged = !!(L1 && oldMailNow() - L1.at >= OLD_MAIL_LIST_LIFE_MS);
       if (hs && OLD_MAIL_SCOPE_HOLDS.has(hs) && (hs === 'scope-changed' || (hk !== undefined && hk !== oldMailScopeKey(oldMailScopeNow(ad))) || ((hs === 'labels-not-found' || hs === 'labels-list-failed') && aged))) { oldMail.lift(rec.id); oldMailHeldScope.delete(rec.id); }
+    }
+    const ahead = await oldMailAheadNext(oldMail, recs);   // r15490: at most one a tick, its account's step before the order's; the order follows where it reached no provider
+    let first = ahead;
+    for (const rec of ahead ? [ahead.rec, ...order] : order) {
+      const go = first; first = null;
+      if (stopped) break;
+      // 主开发 r14858 (1): A DONE ACCOUNT COSTS NOTHING A TICK — once its end was met and its line drawn, nothing more is read for it (no
+      // state read, no walk of its rows): the view keeps the end line it computed; a removal forgets both (oldMailForget)
+      if (oldMail.doneOf(rec.id) && oldMailEndDrawn.has(rec.id)) { seen.push({ account: rec.id, done: true, still: true }); continue; }
+      const e = adapterFor(rec), ad = oldMailAdapter(rec);
       const why = oldMailWhy(rec, e, ad);
       // 主开发 r15490: AN ACCOUNT THAT CANNOT GO AND IS NOT HELD GIVES UP THE HUB's ONE PLACE — switched off by the person, or its own live pass
       // failing (a sign-in that died): it kept the place, and every other account waited for it until the hub's next start
       if (why === 'account' || why === 'live-pass') oldMail.yieldPlace(rec.id);
       if (why) { seen.push({ account: rec.id, wait: why }); await oldMailView(rec, why); continue; }
-      const c0 = oldMail.callsMade(), person0 = oldMailPersonOf(rec);
+      const c0 = oldMail.callsMade(), person0 = oldMailPersonOf(rec), landed = [];
       const v = await oldMail.step(rec.id, {
         page: (cursor, n) => oldMailPage(rec, ad, cursor, n),
-        ask: (id) => oldMailAsk(rec, e, ad, id),
+        ask: (id) => oldMailAsk(rec, e, ad, id, landed),
         live: () => spendAs('oldmail', () => vendor(rec, e, () => ad.liveRead())),
         prepare: () => oldMailPrepare(rec, e, ad),   // r11290 M2: the labels listing, where the step itself would ask
+        opened: go ? go.id : null,
       });
-      seen.push({ account: rec.id, ...v });
+      seen.push({ account: rec.id, ...v, ...(go ? { opened: true } : {}) });
+      // r15490: asked (or nothing to ask, or its account's run not there) → off the list; a listing made first, the minute full, a hold → it stays
+      if (go && v.hold === undefined && v.prepared !== true && (v.wait === undefined || v.wait === 'opened-over')) oldMailAhead = oldMailAhead.filter((y) => y !== go.x);
+      if (landed.length) await oldMailRedraw(rec, oldMailSplit(landed[0])[0], landed.map((id) => oldMailSplit(id)[1]));
       // 主开发 r14858 (round 385's must): THE TICK NEVER STARTS THE RUN — the start is the engine's own, once a process (start()); an account
       // with no state is said ONCE a process by its id and left as it is until the next start of the hub. r14893 (1): NEVER while the start
       // is still in flight (a slow data mount: a tick before the states land — the account runs at the next tick; the line would be false)
@@ -8878,10 +8934,10 @@ function create(deps = {}) {
     if (oldMailTimer) { clearTimeout(oldMailTimer); oldMailTimer = null; }
     if (oldMail) { oldMail.close(); oldMail = null; }
     oldMailLabels.clear();   // r11190 4: a new start lists once more
-    oldMailOrders.clear(); oldMailConv.clear(); oldMailHeldScope.clear();   // r11290 Q5: the run's order and the conversation its pages stand in go with the driver
+    oldMailOrders.clear(); oldMailConv.clear(); oldMailHeldScope.clear(); oldMailAhead = [];   // r11290 Q5: the run's order and the conversation its pages stand in go with the driver; r15490: the opened ones too
   }
   /** r11290 Q5: a REMOVED account's run's memories go with it (its order, the conversation its pages stood in, its labels listing) */
-  function oldMailForget(id) { oldMailOrders.delete(id); oldMailConv.delete(id); oldMailLabels.delete(id); oldMailHeldScope.delete(id); oldMailViews.delete(id); oldMailPersonSig.delete(id); oldMailCounts.delete(id); oldMailEndDrawn.delete(id); oldMailSaid.delete(`nostate:${id}`); }   // r14893 (3): the no-state mark goes with the account's other marks
+  function oldMailForget(id) { oldMailOrders.delete(id); oldMailConv.delete(id); oldMailLabels.delete(id); oldMailHeldScope.delete(id); oldMailViews.delete(id); oldMailPersonSig.delete(id); oldMailCounts.delete(id); oldMailEndDrawn.delete(id); oldMailSaid.delete(`nostate:${id}`); oldMailAhead = oldMailAhead.filter((x) => x.account !== id); }   // r14893 (3): the no-state mark goes with the account's other marks
 
   // ══ lane message-facts (B-f066, design 007 S5): THE FACTS OF A MESSAGE STORED BEFORE THEM ═══════════════
   // The owner opens Details on a message whose record carries no facts (stored before the lane): ONE `factsOf` of the

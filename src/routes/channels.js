@@ -1169,9 +1169,10 @@ router.post('/api/channels/:adapterId/:convId/refresh', async (req, res) => {
   try { forHost(req); readerAnswer(res, await engine().refresh(req.params.adapterId, req.params.convId, { origin: 'refresh' })); } catch (e) { fail(res, e); }
 });
 /** THE WINDOW'S HEARTBEAT: open ⇒ hot (90 s per beat); a stale conversation
- *  is fetched at once. */
+ *  is fetched at once. `person`: the page's own beat, never a bearer's (its
+ *  older mails go first in their run). */
 router.post('/api/channels/:adapterId/:convId/watch', async (req, res) => {
-  try { forHost(req); readerAnswer(res, await engine().watch(req.params.adapterId, req.params.convId)); } catch (e) { fail(res, e); }
+  try { forHost(req); readerAnswer(res, await engine().watch(req.params.adapterId, req.params.convId, { person: !isAgentBearer(req) && !pressBearer(req.headers) })); } catch (e) { fail(res, e); }
 });
 /** THE OWNER'S Retry on a send row the vendor refused to resolve (lane gmail-reply-known): asked now, exempt from
  *  the account's back-off, one flight per conversation. */
