@@ -54,7 +54,9 @@ const NEW = neverSeen(BASE);
 
 const events = [];
 const bcasts = [];
-const CATALOG_LAYER_OF = () => CMC.priceLayerOf([{ state: 'read', ...CAT.view() }]);
+// the layer the PRODUCT hands (apply: every binary of the ledger in force), never the build in use alone: since §O a second readable build stands
+// in the ledger, and under a layer without its ids the next save drops their price lines as «ended» — the next start said them again
+const CATALOG_LAYER_OF = () => CMC.priceLayerOf(Object.values(CAT._load(path.join(dir, 'data')).binaries));
 const ev = (n, d) => events.push({ n, d });
 const note = (file, version) => CAT.noteBinary({ cmd: file, version, dataDir: path.join(dir, 'data'), which: (c) => c, event: ev, log: () => { } });
 const env = require(path.join(ROOT, 'src/server/cli-env.js')).create({ rootDir: ROOT, CLAUDE_CMD_RAW: path.join(dir, 'no-claude'), CODEX_CMD_RAW: path.join(dir, 'no-codex'), resolveCmd: (c) => c, getOAuthToken: () => { }, usagePollingEnabled: () => false, refreshHarnessModels: () => { }, broadcast: (m) => bcasts.push(m), getTelemetry: () => null, getPlugins: () => null });
