@@ -514,7 +514,7 @@ console.log('\n§7b a leg never passes by its name: no swapped call anywhere, on
 console.log('\n§8 lanes, the serial table, the impact scope, the full-tier clock');
 {
   const ci = await import('./ci.mjs');
-  const { SERIAL, laneCount, scheduleLanes, affectedSuites, suiteInputs, changedFiles, fullTierDue, FULL_EVERY_MS, textReadsOf, textReadList, TEXT_READ_BLIND } = ci;
+  const { SERIAL, laneCount, scheduleLanes, affectedSuites, suiteInputs, changedFiles, fullTierDue, FULL_EVERY_MS, textReadsOf, textReadList, TEXT_READ_BLIND, OWN_SLOW_BLIND } = ci;
   const heavy = SUITES.filter((s) => s.tier === 'heavy');
   ok(laneCount({ cpus: 32, env: {} }) === 4 && laneCount({ cpus: 64, env: {} }) === 4 && laneCount({ cpus: 16, env: {} }) === 2 && laneCount({ cpus: 4, env: {} }) === 2,
     'laneCount = clamp(cpus/8, 2, 4) (32 cpus ⇒ 4, 16 ⇒ 2, a 4-cpu runner ⇒ 2)');
@@ -640,6 +640,64 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     ok(l.names.join() === 'test-tr-line' && l.rows.length === 1 && l.rows[0].file === F && /test-tr-line\.mjs:2 \(a read on the line\)|scripts\/test-tr-line\.mjs:2/.test(l.rows[0].at.map((x) => x.at).join())
       && l.head.length === 1 + TEXT_READ_BLIND.length && /CANNOT see/.test(l.head[0]) && TEXT_READ_BLIND.length === 5,
       `the listing over a stub tree names the text reader and not the loader of src/x.js, each row with its line, and prints its five blind lines at its head (${l.names.join(',') || 'none'}; ${l.head[0]})`);
+  }
+  // THE CHANGED SLOW SUITES (主开发 r15369 (4) / r15394 (2), lane bl-ci): over real history, each of the reasons that names a slow suite, one that
+  // names none, and the newest finished reading AT THOSE VERY BYTES — one byte moved is «never read here». Each rule with its red copy.
+  {
+    const os = makeRepo('own-slow');
+    const put = (files, msg) => { for (const [f, body] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(os, f)), { recursive: true }); fs.writeFileSync(path.join(os, f), body); } git(os, ['add', '-A', '-f']); git(os, ['commit', '-q', '-m', msg]); return git(os, ['rev-parse', 'HEAD']); };
+    const base = (n) => `import './lib/os-legs.mjs';\nconsole.log(${n});\n`, own = (n) => `import './scratch.mjs';\nconsole.log(${n});\n`;
+    const A = put({
+      'scripts/scratch.mjs': "export const peers = ['scripts/test-os-base.mjs'];\n",   // a helper every suite loads, and it quotes a suite
+      'scripts/lib/os-legs.mjs': 'export const legs = 1;\n', 'scripts/fixtures/os-stand': '#!/bin/sh\n', 'scripts/fixtures/os-world/data.json': '{}\n', 'src/x.js': '1\n', 'docs/a.md': 'a\n',
+      'scripts/test-os-base.mjs': base(1), 'scripts/test-os-own.mjs': own(1), 'scripts/test-os-box.mjs': own(1),
+      'scripts/test-os-hand.mjs': "import './scratch.mjs';\nawait import('./test-os-base.mjs');\n",
+      'scripts/test-os-child.mjs': "spawnSync(process.execPath, [path.join(REPO, 'scripts', 'test-os-base.mjs')]);\n",
+      'scripts/test-os-stand.mjs': "const bin = path.join(REPO, 'scripts', 'fixtures', 'os-stand');\nconst world = 'scripts/fixtures/os-world/';\n",
+      'scripts/test-os-none.mjs': "import './scratch.mjs';\n// 'scripts/test-os-base.mjs' and 'scripts/fixtures/os-stand' are only spoken of here\nconst word = 'os-stand';\n",
+    }, 'A');
+    const B = put({ 'docs/a.md': 'b\n', 'src/x.js': '2\n', 'scripts/lib/os-legs.mjs': 'export const legs = 2;\n', 'scripts/fixtures/os-stand': '#!/bin/sh\ntrue\n', 'scripts/fixtures/os-world/data.json': '{"b":1}\n', 'scripts/test-os-base.mjs': base(2), 'scripts/test-os-own.mjs': own(2), 'scripts/test-os-box.mjs': own(2) }, 'B');
+    const C = put({ 'src/x.js': '3\n' }, 'C: the product alone');
+    const TS = ['own', 'hand', 'child', 'stand', 'none'].map((n) => ({ name: `test-os-${n}`, tier: 'heavy' })).concat({ name: 'test-os-box', tier: 'heavy', handed: 'driver' }, { name: 'test-os-base', tier: 'fast' });
+    const list = (m, tip, readings, more) => m.ownSlowList({ range: `${A}..${tip}`, suites: TS, root: os, readings, ...more });
+    const whyOf = (l) => Object.fromEntries(l.rows.map((x) => [x.name.slice('test-os-'.length), x.why.map((w) => `${w.how} ${w.file.slice('scripts/'.length)}`).join(' + ')]));
+    const l = list(ci, B, null), w = whyOf(l);
+    ok(w.own === 'own test-os-own.mjs' && w.hand === 'legs lib/os-legs.mjs + hands itself to test-os-base.mjs' && w.child === 'legs lib/os-legs.mjs + runs or reads test-os-base.mjs' && w.stand === 'stand-in fixtures/os-stand + stand-in fixtures/os-world/data.json',
+      `the changed slow suites, each by its reason: its own file; the suite it imports and that suite's legs; a suite it starts as a child; a stand-in with no ending, and one by its folder (${JSON.stringify(w)})`);
+    ok(!('none' in w) && !('base' in w) && l.owed.join() === 'test-os-own,test-os-hand,test-os-child,test-os-stand' && l.boxOwed.join() === 'test-os-box' && l.rows.every((x) => x.reading === null) && l.head.length === 2 + OWN_SLOW_BLIND.length && /CANNOT see/.test(l.head[0]) && l.head.some((x) => /no file of readings was handed/.test(x)),
+      `a suite that only speaks of a changed file in a comment, or whose helper quotes one, is not named, nor a fast one; with no file of readings every row is owed, the box row apart from the ones a test machine takes; the blind lines stand at the head (${l.owed.join(',')} · ${l.boxOwed.join(',')})`);
+    const few = list(ci, B, null, { harnessMin: 2 });
+    ok(!few.rows.some((x) => /hand|child/.test(x.name)) && few.rows.some((x) => x.name === 'test-os-own') && few.head.some((x) => x.includes('scripts/lib/os-legs.mjs (2)')),
+      'a changed file that as many slow suites use as the harness bound names no suite, and is said at the head with its count; a suite\'s own change still names it');
+    // the readings: at B, asked at C (the product alone moved) and at D (one byte of the legs)
+    const D = put({ 'scripts/lib/os-legs.mjs': 'export const legs = 3;\n' }, 'D: one byte of the legs');
+    const row = (n, rc, sha, zone, run) => `test-os-${n}\t${rc}\t1200\t${sha}\t${zone}\t${run}\t${git(os, ['rev-parse', `${sha}:scripts/test-os-${n}.mjs`])}`, R1 = 'b-20261222010000h-box', R2 = 'b-20261222020000h-both';
+    const said = (x, n) => { const r = x.rows.find((y) => y.name === `test-os-${n}`); return !r ? 'absent' : r.reading ? `${r.reading.green ? 'green' : 'RED'} ${r.reading.run}` : 'never'; };
+    const F = [row('own', 0, B, 'box', R2), row('own', 1, B, 'box', R1), row('hand', 0, B, 'box', R1), row('child', 0, B, 'box', R2), row('child', 1, B, 'UTC', R2), row('stand', 0, A, 'box', R2), `heavy-own-refused:${row('box', 0, B, 'box', R2)}`, `${row('box', 0, B, 'box', R1).slice(0, -40)}-`, ''].join('\n');
+    git(os, ['checkout', '-q', '--detach', C]);
+    const c = list(ci, C, F);
+    ok(said(c, 'own') === `green ${R2}` && said(c, 'hand') === `green ${R1}` && c.owed.join() === 'test-os-child,test-os-stand', `a green reading at these very bytes is no debt, though the product moved since; the newest run wins, wherever its line stands (own ${said(c, 'own')}, hand ${said(c, 'hand')}; owed ${c.owed.join(',')})`);
+    ok(said(c, 'child') === `RED ${R2}` && said(c, 'stand') === 'never' && said(c, 'box') === 'never' && c.head.some((x) => /1 line\(s\) in no known form/.test(x)), `a run red in one of its two zones is RED; a reading from before the change is none; a refused row's line is no reading and is counted, nor is one at a commit where the suite's file did not stand (child ${said(c, 'child')}, stand ${said(c, 'stand')}, box ${said(c, 'box')})`);
+    git(os, ['checkout', '-q', 'main']);
+    const d = list(ci, D, F);
+    ok(said(d, 'hand') === 'never' && said(d, 'own') === `green ${R2}`, `one byte of its legs moved: the hand-over's reading is «never read here», the suite that does not load them keeps its green (hand ${said(d, 'hand')}, own ${said(d, 'own')})`);
+    // THE RED COPIES, one rule each
+    const OSRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), OM = mutantCopies('ci-own-slow', REPO);
+    const { anchored } = await import('./scratch.mjs');
+    const copyOf = async (src, tag) => import(pathToFileURL(OM.write('scripts/ci.mjs', src, tag, { esm: true })).href);
+    const helper = await copyOf(anchored(OSRC, 'if (!isSuite(f) || hand.has(rel)) seen.add(f);', 'seen.add(f);', 'helper-names'), 'helper-names');
+    ok('none' in whyOf(list(helper, B, null)), 'RED «a helper\'s names count»: the suite that only loads the helper is named');
+    const bytes = await copyOf(anchored(OSRC, 'r.files.length === 1 || r.files.every((f) => then.get(`${x.sha}:${f}`) === now.get(`${tip}:${f}`))', 'true', 'own-bytes-alone'), 'own-bytes-alone');
+    ok(said(list(bytes, D, F), 'hand') === `green ${R1}`, 'RED «the suite\'s own bytes alone»: the reading from before its legs moved is told as green');
+    const zones = await copyOf(anchored(OSRC, 'green: run.every((x) => x.rc === 0)', 'green: run.some((x) => x.rc === 0)', 'one-zone'), 'one-zone');
+    git(os, ['checkout', '-q', '--detach', C]);
+    ok(said(list(zones, C, F), 'child') === `green ${R2}`, 'RED «one green zone is enough»: the run red in UTC is told as green');
+    const form = await copyOf(anchored(OSRC, 'const m = /^(test-[\\w.-]+)\\t', 'const m = /(test-[\\w.-]+)\\t', 'any-form'), 'any-form');
+    ok(said(list(form, C, F), 'box') === `green ${R2}`, 'RED «any line that holds a suite\'s name»: the refused row is told as a green reading');
+    // the command: no range, or a file that is not there, lists nothing and says so (never the fast tier)
+    const cli = (...a) => spawnSync(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), ...a], { encoding: 'utf-8', env: GIT_ENV, timeout: 60000 });
+    const bare = cli('--own-slow'), gone = cli('--own-slow', `--range=${A}..${B}`, `--readings=${path.join(os, 'no-such-file')}`);
+    ok(bare.status === 2 && bare.stdout === '' && /wants --range/.test(bare.stderr) && gone.status === 2 && gone.stdout === '' && /ENOENT\) — nothing listed/.test(gone.stderr), `the command with no range, and with a readings file that is not there, exits 2 by name and lists nothing (${bare.status} · ${gone.status})`);
   }
   const sentinelRows = SUITES.filter((s) => s.name === 'test-boot-sentinel');
   ok(sentinelRows.length === 1 && sentinelRows[0].tier === 'heavy' && sentinelRows[0].always === true && !EXCLUDED.some((e) => e.name === 'test-boot-sentinel') && fs.existsSync(path.join(REPO, 'scripts/test-boot-sentinel.mjs')),

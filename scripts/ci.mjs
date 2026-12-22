@@ -128,6 +128,11 @@
 //   node scripts/ci.mjs --hosts          the partition: every self-hosted suite with
 //                                        the program it names, the sums, and the diff
 //                                        against the design's census (q-038)
+//   node scripts/ci.mjs --own-slow --range=<old>..<new> [--readings=<file>[,<file>]]
+//                                        the CHANGED slow suites (own file, a suite
+//                                        each hands itself to, legs, stand-in) and
+//                                        each one's newest reading at those bytes;
+//                                        the names still owed on stdout
 //   node scripts/ci.mjs --list-affected --range=<old>..<new> [--shard <i>/<n>] [--host=<h>]
 //                                        the heavy suites that range selects (one
 //                                        slice of them with --shard), comma-joined
@@ -8374,6 +8379,140 @@ export function textReadList({ range, root = repo, changed, suites = SUITES } = 
     ...TEXT_READ_BLIND.map((b, i) => `  ${i + 1}. ${b}`)];
   return { names, rows, head, error: a.error || null };
 }
+// THE CHANGED SLOW SUITES (主开发 r15369 (4) / r15394 (2), lane bl-ci): the hosted run of c8fc5c52f had four reds, all in tests, three of
+// them at bytes no machine of ours had read: a unit had changed a slow suite, its gate named the row refused or left it out, and nobody
+// asked again. So ONE LISTING OVER A RANGE: the heavy suites whose OWN file changed, or a suite each hands itself to (an import, or its
+// quoted name: a child it starts, a text it reads), a library of legs (scripts/lib/) or a stand-in (scripts/fixtures/), and beside each
+// the newest finished reading of THOSE VERY BYTES, or «never read here». It starts no suite: the tree's files, git, one file of readings.
+// Not by affectedSuites: that keeps the FIRST changed file that hits a suite (an own change hides behind an earlier docs/ file), and it
+// walks this file's rows, by which some 24 suites name every suite file. Here ci.mjs is never walked.
+export const OWN_SLOW_BLIND = Object.freeze([
+  'a slow suite whose scene shows a behaviour changed under src/ alone: that is the unit\'s own word (--list-affected names it)',
+  'the product under a reading: «these bytes» are the suite\'s own file and the changed files of its row, never src/',
+  'a file named by pieces at run time (a name and its ending joined, a folder\'s listing)',
+  'a row whose words alone changed in ci.mjs (its tier, its budget, its host)',
+]);
+const OS_QUOTED = /['"`}]\/?((?:\.{1,2}\/)*[A-Za-z0-9_@+][A-Za-z0-9_.\/@+-]*)(?=['"`])/g;
+/** PURE over a script's text: its quoted path-like words → { byLast: last segment → [{ tail, fx }], segs } (tail: the word less its
+ *  leading dots and closing slash; fx: a line that holds it says «fixtures»). Comments name nothing. */
+export function quotedNames(text) {
+  const byLast = new Map(), segs = new Set();
+  for (const line of stripComments(text || '').split('\n')) {
+    const fx = line.includes('fixtures');
+    for (const m of line.matchAll(OS_QUOTED)) {
+      const tail = m[1].replace(/^(?:\.{1,2}\/)+/, '').replace(/\/+$/, ''), parts = tail.split('/'), last = parts[parts.length - 1];
+      for (const s of parts) segs.add(s);
+      const at = byLast.get(last) || [], had = at.find((x) => x.tail === tail);
+      if (had) had.fx = had.fx || fx; else at.push({ tail, fx });
+      byLast.set(last, at);
+    }
+  }
+  return { byLast, segs };
+}
+/** PURE: do a script's quoted words name the scripts/ file `f` — its path or a tail of it; a stand-in also by a folder that holds it? A
+ *  bare word counts with care: a file's name with its ending (in a folder, beside that folder's name), else only on a line of fixtures. */
+export function quotesFile(q, f) {
+  const seg = f.split('/');
+  for (let i = seg.length; i === seg.length || (i > 2 && seg[1] === 'fixtures'); i--) {
+    const t = seg.slice(0, i).join('/'), last = seg[i - 1], whole = i === seg.length;
+    for (const { tail, fx } of q.byLast.get(last) || []) {
+      if (t !== tail && !t.endsWith('/' + tail)) continue;
+      if (tail.includes('/')) return true;
+      if (whole && /\.[a-z0-9]+$/i.test(last) ? (i <= 3 || q.segs.has(seg[i - 2])) : fx) return true;
+    }
+  }
+  return false;
+}
+/** PURE over a readings file (主开发 r15400: the kit's testbox/slow-readings.tsv, one writer, lines only at its end): one line a finished
+ *  slow row, seven fields with tabs between — suite, exit, ms, commit (40 hex), zone, run id, the blob of the suite's own file at that
+ *  commit («-»: none stood there) — sorted oldest first by the run id's own stamp. Any other line is no reading, and counted. */
+export function parseReadings(text) {
+  const rows = []; let bad = 0;
+  (text || '').split('\n').forEach((l, i) => {
+    if (!l) return;
+    const m = /^(test-[\w.-]+)\t(\d+)\t(\d+)\t([0-9a-f]{40})\t(\S+)\t(\S+)\t([0-9a-f]{40}|-)$/.exec(l);
+    if (!m) { bad++; return; }
+    rows.push({ suite: m[1], rc: Number(m[2]), ms: Number(m[3]), sha: m[4], zone: m[5], run: m[6], blob: m[7], at: (/-(\d{14})/.exec(m[6]) || [])[1] || '', i });
+  });
+  rows.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.i - b.i));
+  return { rows, bad };
+}
+/** The blob ids of `<commit>:<path>` words, one git call → Map word → id («missing» when git holds none); null = git could not answer. */
+function blobIds(words, gitRoot) {
+  if (!words.length) return new Map();
+  const r = spawnSync('git', ['-C', gitRoot, 'cat-file', '--batch-check'], { input: words.join('\n') + '\n', encoding: 'utf-8', env: GIT_ENV, maxBuffer: 64 * 1024 * 1024 });
+  const out = (r.stdout || '').split('\n').filter(Boolean);
+  if (r.status !== 0 || out.length !== words.length) return null;
+  return new Map(words.map((w, i) => [w, (/^([0-9a-f]{40,64}) blob \d+$/.exec(out[i]) || [])[1] || 'missing']));
+}
+/** The listing: → { rows: [{ name, why: [{ how, file }], box, reading }], owed, boxOwed, head, error }. `readings` = the text of the
+ *  readings files, null when none was handed. `reading` = { green, run, zones, ms } of the newest run at these bytes, or null. */
+export function ownSlowList({ range, root = repo, gitRoot = root, changed, suites = SUITES, readings = null, harnessMin = RM.HARNESS_MIN } = {}) {
+  const ch = Array.isArray(changed) ? { files: changed } : changedFiles(range, gitRoot);
+  if (ch.files === null) return { rows: [], owed: [], boxOwed: [], head: [`[ci:own-slow] the changed files of ${range} could not be listed (${ch.error}) — nothing is known, nothing is listed`], error: ch.error };
+  const heavy = suites.filter((s) => s.tier === 'heavy'), files = ch.files.filter((f) => f.startsWith('scripts/') && f !== 'scripts/ci.mjs');
+  const kindOf = (f) => (/^scripts\/test-[^/]+\.mjs$/.test(f) ? 'hands itself to' : f.startsWith('scripts/lib/') ? 'legs' : f.startsWith('scripts/fixtures/') ? 'stand-in' : null);
+  const have = new Set(), dirs = ['scripts'];
+  while (dirs.length) { const d = dirs.pop(); let ents = []; try { ents = fs.readdirSync(path.join(root, d), { withFileTypes: true }); } catch { } for (const e of ents) { if (e.isDirectory()) { if (e.name !== 'node_modules') dirs.push(`${d}/${e.name}`); } else have.add(`${d}/${e.name}`); } }
+  const read = new Map();
+  const isSuite = (f) => kindOf(f) === 'hands itself to';
+  const readOf = (rel) => {   // one script: the scripts/ files it loads, the ones it names, and its quoted words
+    if (read.has(rel)) return read.get(rel);
+    let text = ''; if (/\.(?:m?js|cjs)$/.test(rel)) { try { text = fs.readFileSync(path.join(root, rel), 'utf-8'); } catch { } }
+    const code = stripComments(text), q = quotedNames(text), loads = new Set(), names = new Set();
+    for (const spec of [...specsOf(code), ...[...code.matchAll(/(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g)].map((m) => m[1])]) { const r = resolveLocal(rel, spec, root); if (r) loads.add(r); }   // specsOf reads no bare «import './x.mjs';»
+    for (const m of code.matchAll(CONCAT_LOAD)) loads.add(m[1] || m[2]);
+    for (const at of q.byLast.values()) for (const { tail } of at) for (const c of [path.posix.join(path.posix.dirname(rel), tail), tail, `scripts/${tail}`, `scripts/lib/${tail}`, `scripts/fixtures/${tail}`]) if (have.has(c) && kindOf(c) && quotesFile(q, c)) names.add(c);
+    const mine = (s) => [...s].filter((f) => f.startsWith('scripts/') && f !== 'scripts/ci.mjs'), out = { q, loads: mine(loads), names: mine(names) };
+    read.set(rel, out); return out;
+  };
+  // THE WALK: loads and named legs / stand-ins are followed everywhere; a NAMED SUITE only from the suite's own file or one it imports —
+  // never from a helper (scratch.mjs quotes a few suites, and every suite loads it), never from a suite that was itself only named
+  const reachOf = (own) => {
+    const seen = new Set([own]), hand = new Set([own]);   // hand: the suite files whose names of other suites count. Both grow while walked, each file once
+    for (const rel of seen) {
+      const { loads, names } = readOf(rel);
+      for (const f of loads) { if (hand.has(rel) && isSuite(f)) hand.add(f); seen.add(f); }
+      for (const f of names) if (!isSuite(f) || hand.has(rel)) seen.add(f);
+    }
+    return { seen, hand };
+  };
+  const users = new Map(files.map((f) => [f, new Map()]));   // file → suite → how
+  for (const s of heavy) {
+    const { seen, hand } = reachOf(`scripts/${s.name}.mjs`);
+    for (const f of files) if (seen.has(f) || (kindOf(f) && [...(isSuite(f) ? hand : seen)].some((rel) => quotesFile(readOf(rel).q, f)))) users.get(f).set(s.name, isSuite(f) && !hand.has(f) ? 'runs or reads' : kindOf(f));
+  }
+  // A SHARED HELPER names nobody: a scripts/ module that `harnessMin` slow suites use, and one outside the two folders, is said at the head
+  const quiet = files.filter((f) => !kindOf(f) || users.get(f).size >= harnessMin), rows = [];
+  for (const s of heavy) {
+    const own = `scripts/${s.name}.mjs`;
+    const why = files.filter((f) => f === own || (!quiet.includes(f) && users.get(f).has(s.name))).map((f) => ({ how: f === own ? 'own' : users.get(f).get(s.name), file: f })).sort((a, b) => (b.how === 'own') - (a.how === 'own'));
+    if (!why.length) continue;
+    let source = ''; try { source = fs.readFileSync(path.join(root, own), 'utf-8'); } catch { }
+    const host = hostOf(s, source).host;
+    rows.push({ name: s.name, why, files: [...new Set([own, ...why.map((w) => w.file)])], box: handedClassOf(s) || (host === 'hosted' ? null : host), reading: null });
+  }
+  const parsed = readings === null ? { rows: [], bad: 0 } : parseReadings(readings), tip = (/^.+\.\.(.+)$/.exec(range || '') || [])[1] || range;
+  // THESE VERY BYTES: the suite's own file by the line's own blob; a row with more files, each of them by the line's commit (its own file too:
+  // a commit this repository does not hold compares nothing) — two git calls in all
+  const now = blobIds([...new Set(rows.flatMap((r) => r.files))].map((f) => `${tip}:${f}`), gitRoot), of = new Map();
+  for (const x of parsed.rows) if (now && now.get(`${tip}:scripts/${x.suite}.mjs`) === x.blob) of.set(x.suite, [x, ...(of.get(x.suite) || [])]);   // newest first
+  const then = blobIds([...new Set(rows.flatMap((r) => (r.files.length > 1 && of.get(r.name) || []).flatMap((x) => r.files.map((f) => `${x.sha}:${f}`))))], gitRoot);
+  for (const r of rows) {
+    const at = (then && of.get(r.name)) || [], hit = at.find((x) => r.files.length === 1 || r.files.every((f) => then.get(`${x.sha}:${f}`) === now.get(`${tip}:${f}`)));
+    if (!hit) continue;
+    const run = at.filter((x) => x.run === hit.run && x.sha === hit.sha);   // a run read in two zones is green only when both are
+    r.reading = { green: run.every((x) => x.rc === 0), run: hit.run, zones: [...new Set(run.map((x) => x.zone))].sort(), ms: Math.max(...run.map((x) => x.ms)) };
+  }
+  const owed = rows.filter((r) => !(r.reading && r.reading.green)), said = quiet.filter((f) => users.get(f).size);
+  const head = [`[ci:own-slow] ${range}: ${files.length} changed file(s) under scripts/ ⇒ ${rows.length} of ${heavy.length} slow suites whose own file, a suite each hands itself to, legs or stand-in changed · ${rows.length - owed.length} green at these very bytes · ${owed.length} owed (${owed.filter((r) => r.box).length} of them box rows) — what it CANNOT see:`,
+    ...OWN_SLOW_BLIND.map((b, i) => `  ${i + 1}. ${b}`),
+    readings === null ? '  no file of readings was handed (--readings=<file>): «never read here» says no more than that' : `  readings: ${parsed.rows.length} finished row(s)${parsed.bad ? ` · ${parsed.bad} line(s) in no known form, no reading` : ''}${now && then ? '' : ' · git could not compare their bytes: every row is said as never read'} · what a line cannot say: an exit is the launcher\'s last word (red at the first try and green at the second reads green); the kit\'s file holds the two test machines alone, never the box\'s own rows nor the hosted ones; an old line of a slow part stands under its gate\'s run id`,
+    ...(said.length ? [`  changed too, and named by no row (a helper beside the two folders, or one that ${harnessMin} and more slow suites use): ${said.map((f) => `${f} (${users.get(f).size})`).join(' · ')}`] : [])];
+  return { rows, owed: owed.filter((r) => !r.box).map((r) => r.name), boxOwed: owed.filter((r) => r.box).map((r) => r.name), head, error: null };
+}
+/** PURE: one row of the listing as its line. */
+export const ownSlowSaid = (r) => `    ◆ ${r.name} ← ${r.why.map((w) => (w.how === 'own' ? 'its own file' : `${w.how} ${w.file}`)).join(' · ')} — ${r.reading ? `${r.reading.green ? 'green' : 'RED'} at these bytes (${r.reading.run}, ${r.reading.zones.join(' + ')}, ${r.reading.ms} ms)` : 'never read here'}${r.box ? ` · a box row (${r.box}): the test machines refuse it` : ''}`;
 /** PURE: the --rules report — one «name · rule · file» line per suite (tab-separated) and the count per rule. */
 export function rulesReport(names, ruleOf, { range = null } = {}) {
   const ro = (n) => (ruleOf && ruleOf.get(n)) || { rule: range ? 'other' : 'full', file: null };
@@ -8395,7 +8534,7 @@ export function exitFlushed(code) {
 // THE FLAGS ci.mjs KNOWS (lane claude-steer-inject r6, the acceptance's «node scripts/ci.mjs --help»: ci.mjs ignored an unknown
 // flag and ran the WHOLE fast tier — test-chat-e2e billed a real turn on the CI OAT in a shared scratch). Anything else —
 // --help included — prints the usage and exits 2 before a suite starts.
-const CI_FLAGS = Object.freeze(['affected', 'allow-hub-full', 'census', 'check-heavy', 'dirty-ok', 'dry-run', 'every-gate', 'false-rows', 'fast-only', 'fast-part', 'gh-run', 'head', 'heavy', 'heavy-affected', 'heavy-launch', 'heavy-verdict', 'host', 'hosted-reading', 'hosts', 'isolate', 'keep-going', 'list-affected', 'lock', 'lock-wait-ms', 'markers', 'only', 'pid-file', 'placed-delta', 'probe-args', 'range', 'reap', 'repeat', 'rules', 'self-hosted', 'serial-overlap', 'sha', 'shard', 'shard-timings', 'status', 'text-reads', 'tier', 'why']);
+const CI_FLAGS = Object.freeze(['affected', 'allow-hub-full', 'census', 'check-heavy', 'dirty-ok', 'dry-run', 'every-gate', 'false-rows', 'fast-only', 'fast-part', 'gh-run', 'head', 'heavy', 'heavy-affected', 'heavy-launch', 'heavy-verdict', 'host', 'hosted-reading', 'hosts', 'isolate', 'keep-going', 'list-affected', 'lock', 'lock-wait-ms', 'markers', 'only', 'own-slow', 'pid-file', 'placed-delta', 'probe-args', 'range', 'readings', 'reap', 'repeat', 'rules', 'self-hosted', 'serial-overlap', 'sha', 'shard', 'shard-timings', 'status', 'text-reads', 'tier', 'why']);
 const CI_USAGE = `usage: node scripts/ci.mjs [mode] [options]
   (no mode)            the FAST tier on this working tree (--isolate [--sha=<x>]: on a commit · --keep-going: every red listed, not the first · --fast-part=<i>/<n>: one part, the hosted fast jobs · --fast-only=<a,b>: a NAMED set of fast suites through the same lane — its own lines, never the tier, no marker)
   --heavy              the heavy tier (--only=a,b · --affected --range=<old>..<new> · --shard=<i>/<n> · --host=<name> · --why · --only=a,b --repeat=<1..5>, or --probe-args=<file> holding both: the hand-started hosted probe, each name judged first)
@@ -8403,6 +8542,7 @@ const CI_USAGE = `usage: node scripts/ci.mjs [mode] [options]
   --heavy-verdict <sha> --gh-run <id> --markers=<dir>   the CI mirror's green run of exactly <sha>, verified through gh, as the HOSTED half's listed green (B-e381)
   --hosted-reading --gh-run <id>   EVERY job of a hosted run read from its own words: jobs red, suites red on every try, suites red on a first try only, the names (never GREEN; exit 3: a job not read)
   --list-affected      the heavy suites a --range touches (--tier=fast: the fast ones · --rules: each with the rule that selected it · --text-reads: only those that read a changed product file as TEXT, each with its why, its blind lines first) · --census · --hosts · --shard-timings <files…>
+  --own-slow           --range=<old>..<new> [--readings=<file>[,<file>]]: the slow suites whose own file, a suite each hands itself to, legs (scripts/lib) or stand-in (scripts/fixtures) changed, each with its newest reading at those very bytes; the names still owed on stdout, box rows named apart
   --false-rows         the fast rows read ≥ 10 s at ≥ ×1.5 their statement in this checkout's two newest whole tiers (exit 1 names them)
   --placed-delta       --range=<base>..<tip>: what the range did to scripts/fixtures/placed-reds.json (the entries that came, went, or moved their since)
   --self-hosted        --range=<base>..<tip>: the self-hosted heavy rows (desktop, binary) the range selects, one a line: name TAB host TAB stated ms (or none)
@@ -8483,6 +8623,18 @@ function main(argv) {
     console.error(`[ci] every-gate rows over ${rangeArg}: ${names.length} of the ${everyGateNames().length} marked — ${names.join(', ') || 'none (the range touches none of their inputs)'}`);
     console.log(names.join(','));
     return exitFlushed(0);
+  }
+  if (arg('readings') !== undefined && !arg('own-slow')) { console.error('✗ --readings goes with --own-slow — nothing listed'); return exitFlushed(2); }
+  if (arg('own-slow')) {   // 主开发 r15369 (4): the changed slow suites and their newest reading, read-only, its blind lines first
+    if (!rangeArg) { console.error('✗ --own-slow wants --range=<old>..<new> — nothing listed'); return exitFlushed(2); }
+    let readings = null;
+    if (arg('readings') !== undefined) { try { readings = (str('readings') || '').split(',').map((f) => fs.readFileSync(f, 'utf-8')).join('\n'); } catch (e) { console.error(`✗ --readings=${str('readings') || ''}: not read (${e.code || e.message}) — nothing listed`); return exitFlushed(2); } }
+    const l = ownSlowList({ range: rangeArg, readings });
+    for (const x of l.head) console.error(x);
+    for (const x of l.rows) console.error(ownSlowSaid(x));
+    if (l.boxOwed.length) console.error(`[ci:own-slow] owed as box rows: ${l.boxOwed.join(',')}`);
+    console.log(l.owed.join(','));
+    return exitFlushed(l.error ? 1 : 0);
   }
   if (arg('list-affected') && arg('text-reads')) {   // 主开发 r12469 (1): the text-read listing, read-only, its blind lines first
     const t = textReadList({ range: rangeArg || null });
