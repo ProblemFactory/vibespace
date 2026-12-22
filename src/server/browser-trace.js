@@ -273,9 +273,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   /** the record is home (or the hub stops): what waited is recorded in its order, in this turn — nothing newer comes before it */
   function recordHome(f) {
     if (f.home) return;
-    f.home = true;
+    f.home = f.homing = true;   // homing: what is written now is of the past — its chat card takes its own place
     try { ensureOpenLoaded(); } catch (e) { log.warn?.(`[browser-trace] the sessions left open were not read off the record: ${e && e.message}`); }
     for (const h of f.held.splice(0)) { heldAt = h.at; try { h.run(); } catch (e) { log.warn?.(`[browser-trace] an act that waited for the browser record was not recorded: ${e && e.message}`); } finally { heldAt = 0; } }
+    f.homing = false;
     if (!laneRun) laneDrained();
   }
   /** is the record home, waited for at most `ms`? A route, the panel, a chat's cards: a short wait, then the truth */
@@ -634,7 +635,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   }
   function sayMarker(m) {
     bc({ type: 'browser-sessions-updated', browserKey: m.browserKey, profileId: m.profileId || null, marker: m });
-    try { onSession?.(m); } catch (e) { log.warn?.(`[browser-trace] session hook failed: ${e && e.message}`); }
+    try { onSession?.(m, { late: !!first && first.homing === true }); } catch (e) { log.warn?.(`[browser-trace] session hook failed: ${e && e.message}`); }
   }
   /** Open the session of (browser key, scope) unless one is open; answers it. */
   function startSession({ browserKey, profileId = null, webuiSessionId = null, why = null, at = null, holder = null, recorded = null } = {}) {

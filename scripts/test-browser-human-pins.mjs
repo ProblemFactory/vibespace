@@ -38,7 +38,7 @@ console.log('— ① the WIRING pin of the person’s window share chip');
 console.log('— ③ the card census’s two PINs');
 {
   const wiring = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  ok(/const onSession = \(m\) => \{ for \(const \[, s\] of activeSessions\) \{ if \(s && s\._browserKey === m\.browserKey\)/.test(wiring), 'PIN: the wiring\'s onSession matches a marker to a conversation by its OWN browser key (the rule the census above models)');
+  ok(/const onSession = \(m, how\) => \{ for \(const \[, s\] of activeSessions\) \{ if \(s && s\._browserKey === m\.browserKey\)/.test(wiring), 'PIN: the wiring\'s onSession matches a marker to a conversation by its OWN browser key (the rule the census above models)');
   const hb = fs.readFileSync(path.join(REPO, 'src/server/browser-handback.js'), 'utf8');
   ok(/if \(ev && ev\.human\) return;/.test(hb), 'PIN: the announcer ignores their window\'s own events (no card, notice, stale sweep, inbox, delivery)');
 }

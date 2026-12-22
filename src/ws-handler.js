@@ -6,7 +6,7 @@ const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it) 
 
 const { MessageManager } = require('./message-manager');
 const LC = require('./server/loop-counts.js');   // loop-day-report M5: the hour's counts — bound ONCE (a bump on a hot path is an add)
-const { createMessageManager, feedLive, feedPeerCard, rebuildHistory, seedHelperView, convertWithCards, browserCardsFor, artifactDeriveOpts } = require('./normalizers');
+const { createMessageManager, feedLive, feedPeerCard, rebuildHistory, seedHelperView, convertWithCards, browserCardsFor, browserCardsOwed, browserCardsLate, artifactDeriveOpts } = require('./normalizers');
 const { chipAsksOf } = require('./helper-ask.js'); // PURE (lane S1): the pending asks, per harness — the ONE function the chip and the wait watch read
 const { createWsHeartbeat, measurePageLife } = require('./server/ws-heartbeat');
 const { readOffLoop, ATTACH_ACK_MS } = require('./attach-read'); // lane resume-all-paced L3: every attach reads a codex history off the loop, acked while it waits
@@ -345,6 +345,17 @@ function createViewWaiters({ max = 4096 } = {}) {
   };
 }
 const _viewWaiters = createViewWaiters();
+/** THE LATE BROWSER CARDS OF A VIEW (主开发 r15331): a View History window drawn before the browser record was read (past the bounded wait) is
+ *  given its cards as live ops when it is, each at its own place — never by a reload, which would take the reader's place. A newer ask of
+ *  the same window has its own: the cards of the older are dropped. */
+function lateCardsTo(ws, sid, mm, conversationId, owed) {
+  const late = ws._lateCards || (ws._lateCards = new Map());
+  late.delete(sid);
+  if (!owed) return;
+  late.set(sid, mm);
+  mm.onOp((op) => ws.send(JSON.stringify({ type: 'msg', sessionId: sid, ...op })));
+  browserCardsLate(mm, { conversationId }, owed, () => { const mine = late.get(sid) === mm; if (mine) late.delete(sid); return mine && ws.readyState === 1; });
+}
 const _askSeq = new WeakMap();   // ws → Map(asked id → the newest ask's number): an older ask of the same window is dropped before it reads
 function registerWsHandler(wss, ctx) {
   const missing = WS_CTX_CONTRACT.filter((k) => !(k in ctx));
@@ -2618,6 +2629,7 @@ function registerWsHandler(wss, ctx) {
             if (await require('./transcript-service').answerSmallOpen({ sm, ask: viewSeedAsk, args: { backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting) } }) && ws.readyState !== WS_OPEN) break;
             const viewStamp = require('./transcript-service').seedView(mm, viewSeedAsk && viewSeedAsk.seed, sm._residentStart || null);   // its own stamp's seed only, before the first record
             { const home = require('./normalizers').browserCardsReady(); if (home) { await home; if (ws.readyState !== WS_OPEN) break; } }   // 主开发 r15273 (4): the browser record's first read — its cards are placed by time, so the view waits for them (bounded)
+            const cardsOwed = browserCardsOwed();
             await require('./transcript-service.js').gatedRead({ host: data.host || null, conv: backendSessionId }, () => convertWithCards(mm, sm.raw(), browserCardsFor({ conversationId: backendSessionId }), { artifacts: artifactDeriveOpts({ backend: data.backend || 'claude', cwd: data.cwd || '' }) })); // lane artifacts-model: its deliverable cards, derived at the read // view-only replay of a dead session — same loop-friendly slicing (boot replay opens N of these at once); its browser-session cards by time (2026-09-27)
             try { if (typeof mm.endLateAllows === 'function') mm.endLateAllows(false); } catch { }   // B-9ff2's remainder (r1296 (2)): a STOPPED conversation's waiting late Allows — the agent never said
             if (!data.host) { try { require('./session-store').noteViewStamp(data.sessionId, backendSessionId, viewStamp); } catch { } }   // r8097: this window's own stamp — its older reads end at ITS resident's start
@@ -2628,6 +2640,7 @@ function registerWsHandler(wss, ctx) {
             const viewMark = !data.host && require('./adapters/codex.js').smallFirstLoadOn() ? require('./transcript-service').residentMarkOf(require('./session-store').residentStartOf(sm.raw())) : null;
             ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat',
               messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark ? { residentMark: viewMark } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
+            lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed);
             if (ws.readyState === WS_OPEN && !sm.notLoaded) for (const [, s] of activeSessions) if (addressableId(s) === backendSessionId && (s.host || null) === (data.host || null)) BULK.replied(s);   // B-cd4b r1093, THE DOOR: View History replied the history of the live conversation it names (its own address: a pending fork carrying the id is not it)
           } else {
             // Include sessionId so the requesting ChatView can correlate the
@@ -2830,4 +2843,4 @@ function registerWsHandler(wss, ctx) {
 
 // pickCodexThreadCandidate also serves restoreSessions' id recapture (a
 // restart inside the create-time capture window killed the retry chain)
-module.exports = { createViewWaiters, registerWsHandler, noConvoRef, pickCodexThreadCandidate, agentEnv, WS_CTX_CONTRACT, isTypedInput };
+module.exports = { createViewWaiters, lateCardsTo, registerWsHandler, noConvoRef, pickCodexThreadCandidate, agentEnv, WS_CTX_CONTRACT, isTypedInput };

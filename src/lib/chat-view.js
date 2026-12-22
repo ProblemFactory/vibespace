@@ -5682,6 +5682,7 @@ class ChatView {
   // src/message-window.js says where; a slab is already in order and passes none)
   _onCreateMessage(msg, place = null) {
     if (this._renderedMsgIds.has(msg.id)) return;
+    if (place && place.late) { this._onLateCard(msg, place); return; }   // a card of the past: at its own place, never a new message
     if (this._readOnly) this._queueEnded?.(msg);   // B-f3d9 U2b (r10243 (1)): a stopped session's rebuild — a bubble still «Queued» was never delivered
     // (the model chip reads no record it draws — not a `/model` echo, not an init: its facts are the SERVER's, the attach status and
     //  the `model-facts` broadcast — lane fable-52-cli-321 r4)
@@ -5935,6 +5936,17 @@ class ChatView {
     this._messages.splice(w.at, 0, msg);
     this._placeEl(el, w.at);
     if (this._pinned && !this._loadingHistory) this._scrollToBottom();
+  }
+  /** A CARD OF THE PAST (主开发 r15331): a browser session's start or end whose record was read after this history was drawn. It takes the
+   *  place its time gives it, by the move's own road, as if it had stood past the list's end: drawn where this view holds that place, else
+   *  only counted (a chat at its tail too). The reader stays where they are, and it is no new message: the ↓ count does not say it. */
+  _onLateCard(msg, place) {
+    if (this._loading) this._windowGen = (this._windowGen || 0) + 1;   // a page asked by the old places drops its slab (B-172e ③)
+    const from = this._total++, held = this._teleported || (place.at >= this._windowStart && place.at < this._windowEnd);
+    const put = () => { this._onMoveMessage({ id: msg.id, message: msg, before: place.before, from, to: place.at }); const el = this._elements.get(msg.id); if (el) this._reserveFreshHeights([el]); };
+    if (held && !this._pinned) this._withViewportAnchor(put); else put();
+    if (held && this._pinned) this._scrollToBottom();
+    this._chatMinimap?.setViewport?.(this._windowStart, this._windowEnd, this._total);
   }
   /** Put the element of the card at window place `k` where its place is in the list: before the next card that is DRAWN
    *  (a card that draws nothing — an unknown-record notice — has no element: r3 m11, never a re-read), else after the

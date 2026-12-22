@@ -307,12 +307,24 @@ function redactGroupCards(session, keys, text) {
 // (`convertWithCards` → the normalizer's `beforeRecord` hook). Never agent text, never a turn: a system message
 // (`noticeKind: 'browser-session'`) whose id is the session's own (`{view id}:bs:{session id}:start|end`) — the live op and
 // every rebuild name the SAME card, so a card fed while the rebuild ran is never drawn twice.
-let browserCardSource = null, browserCardHome = null;
-function setBrowserCardSource(fn, { home = null } = {}) { browserCardSource = typeof fn === 'function' ? fn : null; browserCardHome = typeof home === 'function' ? home : null; }
+let browserCardSource = null, browserCardHome = null, browserCardWhole = null, lateTurn = Promise.resolve();
+function setBrowserCardSource(fn, { home = null, whole = null } = {}) { browserCardSource = typeof fn === 'function' ? fn : null; browserCardHome = typeof home === 'function' ? home : null; browserCardWhole = typeof whole === 'function' ? whole : null; }
 /** Are the markers in hand (`home`, the wiring's word: the browser record's first read runs off the loop at a start)? null = yes, nothing to
- *  wait for; else a BOUNDED promise. Every road that places the cards by time awaits it BEFORE it asks for them — a card fed later would
- *  stand at the end of the chat. Past the bound the history is drawn without them. */
+ *  wait for; else a BOUNDED promise. Every road that places the cards by time awaits it BEFORE it asks for them. Past the bound the history
+ *  is drawn without them, and they are OWED to it (`browserCardsOwed`). */
 function browserCardsReady() { try { return browserCardHome ? browserCardHome() || null : null; } catch (e) { console.warn('[normalizer] browser session cards not waited for:', e && e.message); return null; } }
+/** What a history drawn NOW will miss: the whole read's promise (`whole`, the wiring's word) while the markers are not in hand, else null.
+ *  Asked after the bounded wait and before the cards. */
+function browserCardsOwed() { try { return browserCardWhole ? browserCardWhole() || null : null; } catch (e) { console.warn('[normalizer] browser session cards not owed:', e && e.message); return null; } }
+/** THE CARDS THAT CAME LATE (主开发 r15331): the read is home — a history drawn without its cards is given them, each at the place its time
+ *  gives it, as a rebuild would (placeBrowserCard `late`), one history a loop turn. `still()` = is this yet the history to give them to (a
+ *  rebuild since has asked for itself; a view's window may be gone). */
+function browserCardsLate(mm, q, owed, still) {
+  if (!owed) return;
+  lateTurn = Promise.all([lateTurn, owed]).then(() => new Promise((r) => setImmediate(r))).then(() => {
+    if (still()) for (const c of browserSessionCards(q)) placeBrowserCard(mm, c, { emit: true, late: true });
+  }).catch((e) => console.warn('[normalizer] late browser session cards not placed:', e && e.message));
+}
 // lane browser-propose step 3: the conversation's PROPOSAL cards (the keeper's claim records carrying a proposal, as
 // SW.proposalCardBlock blocks) — the SAME seam: a rebuild and a view-only history place them by time with the session cards
 let proposalCardSource = null;
@@ -323,10 +335,13 @@ let writesLostSource = null;
 function setWritesLostSource(fn) { writesLostSource = typeof fn === 'function' ? fn : null; }
 const isWritesLostCard = (c) => !!(c && c.type === 'writes_lost' && c.record && c.record.subtype === 'session_writes_lost');
 const placeWritesLostCard = (mm, c) => { if (typeof mm.replay === 'function') mm.replay(c.record, { at: Number(c.at) || 0 }); };
+function browserSessionCards(q) {
+  if (browserCardSource) { try { const r = browserCardSource(q || {}); if (Array.isArray(r)) return r; } catch (e) { console.warn('[normalizer] browser session cards not read:', e && e.message); } }
+  return [];
+}
 /** The cards of a conversation (`{session}` live, `{conversationId}` for a view-only history) — never throws. */
 function browserCardsFor(q) {
-  const out = [];
-  if (browserCardSource) { try { const r = browserCardSource(q || {}); if (Array.isArray(r)) out.push(...r); } catch (e) { console.warn('[normalizer] browser session cards not read:', e && e.message); } }
+  const out = browserSessionCards(q).slice();
   if (writesLostSource) { try { const r = writesLostSource(q || {}); if (Array.isArray(r)) out.push(...r.filter(isWritesLostCard)); } catch (e) { console.warn('[normalizer] lost-write warnings not read:', e && e.message); } }
   if (proposalCardSource) { try { const r = proposalCardSource(q || {}); if (Array.isArray(r)) out.push(...r.filter(isProposalBlock)); } catch (e) { console.warn('[normalizer] browser proposal cards not read:', e && e.message); } }
   return out;
@@ -487,8 +502,11 @@ function settleArtifactCards(mm, rows) {
   }
 }
 /** THE ONE writer of a browser-session card into a normalizer (any harness: every normalizer keeps `messages`,
- *  `messageIndex`, `turnIndex`, `_emit`). Idempotent by id. `emit` = a live op; a history conversion emits nothing. */
-function placeBrowserCard(mm, card, { emit = false } = {}) {
+ *  `messageIndex`, `turnIndex`, `_emit`). Idempotent by id. `emit` = a live op; a history conversion emits nothing.
+ *  `late` = a card of the PAST (its record was read after this history was drawn, or its act waited for that read): it takes the place its
+ *  time gives it — never below what came after it; its op says the place, and `late`: the page draws it there, or only counts it. A slab
+ *  with no stamped record cannot say a place: the end, as a rebuild (AF.cardPlacement's rule). */
+function placeBrowserCard(mm, card, { emit = false, late = false } = {}) {
   if (!mm || !Array.isArray(mm.messages) || !mm.messageIndex) return null;
   const block = browserCardBlock(card);
   if (!block) return null;
@@ -496,9 +514,15 @@ function placeBrowserCard(mm, card, { emit = false } = {}) {
   if (mm.messageIndex.has(id)) return null;
   const msg = { id, role: 'system', status: 'complete', content: [block], ts: block.at || Date.now(), srcLine: null, uuid: null, turnIndex: mm.turnIndex || 0,
     toolCallId: null, toolName: null, toolStatus: null, permission: null, usage: null, taskInfo: null, meta: null, noticeKind: 'browser-session' };
-  placeIn(mm, msg);
+  const list = mm.messages, slot = late && !(mm.artifactSlab && !mm.artifactSlab.slabFirstAt) ? Math.min(AF.timeSlot(list, msg.ts), list.length - floatCount(mm)) : list.length;
+  const next = list[slot] || null;   // the card it goes before
+  if (next) {
+    const prev = list[slot - 1];   // its turn is the one it stands in, so the turn map reads as before
+    msg.turnIndex = prev ? prev.turnIndex : Math.max(0, (next.turnIndex || 0) - (next.role === 'user' ? 1 : 0));
+    list.splice(slot, 0, msg);
+  } else placeIn(mm, msg);
   mm.messageIndex.set(id, msg);
-  if (emit && typeof mm._emit === 'function') mm._emit({ op: 'create', message: msg });
+  if (emit && typeof mm._emit === 'function') mm._emit({ op: 'create', message: msg, ...(next ? { before: next.id, at: mm.posOf(slot), late: true } : {}) });
   return msg;
 }
 /** A record's own instant, read by the field its harness WRITES (lane agy-harness-fixes): the transcripts' ISO
@@ -594,14 +618,14 @@ async function convertWithCards(mm, records, cards, opts = {}) {
   while (i < due.length) placeAnyCard(mm, due[i++]);
   return mm.messages;
 }
-/** The live card (the recorder's `onSession`): through the same gate as every live writer — held in the rebuild's
+/** The live card (the recorder's `onSession`; `late`: its act waited for the record's first read): through the same gate as every live writer — held in the rebuild's
  *  queue while one runs; before the first attach nothing is written (that attach's rebuild derives it from the marker). */
-function feedBrowserCard(session, card) {
+function feedBrowserCard(session, card, { late = false } = {}) {
   const mm = session && session._normalizer;
   if (!mm || !browserCardBlock(card)) return false;
-  if (session._rebuildQueue) { session._rebuildQueue.push({ kind: 'bcard', card }); return true; }
+  if (session._rebuildQueue) { session._rebuildQueue.push({ kind: 'bcard', card, late }); return true; }
   if (!rebuiltView(session)) return false;
-  return !!placeBrowserCard(mm, card, { emit: true });
+  return !!placeBrowserCard(mm, card, { emit: true, late });
 }
 /** verify r6 (S2, MEDIUM — the replay vs the transcript's own record): a card the delivery ladder emitted after a
  *  SUCCESSFUL post carries `recorded` = the exact text the CLI's transcript now holds (a JSONL user record with
@@ -740,7 +764,7 @@ function drainQueue(session, mm, ctx = null) {
     const e = session._rebuildQueue.shift();
     try {
       if (e.kind === 'peer') { if (mm.injectPeerCard) { if (NR.isOwnNotice(e.card)) ringNotice(session, e.card, mm.injectPeerCard(asOwn(e.card)), e.at); else replayCard(mm, e.card, ctx); } }   // C1: an own notice fed while the rebuild ran is ringed — at its ARRIVAL (r7351 S2)
-      else if (e.kind === 'bcard') placeBrowserCard(mm, e.card, { emit: true }); // a card the rebuild's markers already held is the same id — never twice
+      else if (e.kind === 'bcard') placeBrowserCard(mm, e.card, { emit: true, late: e.late }); // a card the rebuild's markers already held is the same id — never twice
       else if (e.kind === 'gcard') placeGroupCard(mm, e.card, { emit: true }); // lane group-report-card: the ring's card is the same id — never twice
       else if (e.kind === 'acard') { if (!patchArtifactCard(mm, e.card)) placeArtifactCard(mm, e.card, { emit: true, rebuilt: true }); } // lane artifacts-model: the rebuild's card is the same id — patched, never twice
       else if (e.kind === 'pcard') { if (!patchProposalCard(mm, e.card)) placeProposalCard(mm, e.card, { emit: true }); } // lane browser-propose: the rebuild's card is the same id — patched, never twice
@@ -816,6 +840,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   const run = async () => {
     try {
       const cardsHome = browserCardsReady(); if (cardsHome) await cardsHome;
+      const cardsOwed = browserCardsOwed();   // past the bound: drawn without them, given them when the record is home (below)
       // 2026-09-27: the browser-session cards, read from the trace markers NOW and placed by time between the records
       // lane group-report-card: + the group messages this conversation was handed with a turn (the ring's report cards)
       await convertWithCards(mm, records, [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session)], { artifacts: artifactsOptsOf(session, sessionId), ...(budgetMs ? { budgetMs } : {}), onSlice: (done) => { session._rebuildProgress = { done, total: records?.length || 0 }; try { onProgress?.(session._rebuildProgress); } catch { } } });
@@ -852,6 +877,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       // the first live edit after the restart emits a pending-asks op only for a CHANGE
       if (typeof mm.sealPendingAsks === 'function') { try { mm.sealPendingAsks(); } catch { } }
       if (session._normalizer === mm) { seedHelperViews(session); notifyAsks(session); }
+      browserCardsLate(mm, { session }, cardsOwed, () => session._normalizer === mm);
     } finally {
       // Even a FAILED rebuild must not lose the records held meanwhile
       // (review-caught): drain into whatever normalizer we have.
@@ -868,7 +894,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
 }
 
 module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, rebuildHistory, taskReplayRecords, pendingPermissions, pendingHelperApprovals, notePermissionStale, redrawAsk, routeToHelperView, seedHelperView, setAsksObserver, addAsksObserver, noteHelperResults, HELD_PEER_CARDS_CAP,
-  setBrowserCardSource, browserCardsReady, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard,
+  setBrowserCardSource, browserCardsReady, browserCardsOwed, browserCardsLate, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard,
   setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource,
   placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
   setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards, resolveOffersOf };

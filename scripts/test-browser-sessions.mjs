@@ -17,7 +17,8 @@
 //      the broadcast see every marker, the sweep over real files (frames unlinked, every index line kept, stamped);
 //   ④ the normalizers: the cards placed BY TIME between real transcript records (claude, and codex's empty-history
 //      shape), the live feed's gate (queued while a rebuild runs, nothing before the first attach, an op once loaded,
-//      ONE card when the rebuild and the live feed both carry it), a history that waits for the browser record's first read;
+//      ONE card when the rebuild and the live feed both carry it), a history that waits for the browser record's first read and, past its
+//      wait, is given the cards later: each at its own place, in a chat at its tail / scrolled up / jumped and in a View History window;
 //   ⑤ the route GET /api/browser/sessions in-process (by live session, by conversation through the bindings, by a key
 //      given, by profile, `session=` adds its actions, bad ids 400, an unknown conversation EMPTY);
 //   ⑥ the replay model (keys, the 1 s play that stops at the last action, the picks, the named empty states);
@@ -384,16 +385,100 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
     ok(w.early === 0 && w.shape === 'user assistant [start] assistant [end] user', 'a history opened while the browser record is read waits for it, then places its cards by time', w);
     ok(r.early === 1 && r.shape === 'user assistant assistant user', 'CONTROL: a source with no such word (the release\'s) — the history is drawn without its browser cards — RED', r);
   }
+  // 主开发 r15331: PAST that wait a history is drawn without its cards and they are OWED to it — given when the record is home, each at the
+  // place its time gives it (what an on-time rebuild draws). The reader stays, nothing drawn is drawn again, and none counts as a new message
+  {
+    const { ChatView } = await import(path.join(REPO, 'src/lib/chat-view.js'));
+    const { ChatMinimap } = await import(path.join(REPO, 'src/lib/chat-minimap.js'));
+    const { lateCardsTo } = require('../src/ws-handler.js');
+    const S = JSON.stringify, turns = () => new Promise((r) => setTimeout(r, 20)), ids = (list) => list.map((m) => m.id);
+    const long = []; for (let i = 0; i < 40; i++) long.push(rec(100 + i, i % 2 ? 'assistant' : 'user', t0 + i * MIN, `line ${i}`));
+    const card = (n, phase, min) => ({ id: `bs:bs-0000000${n}:${phase}`, phase, at: t0 + min * MIN, session: `bs-0000000${n}`, browserKey: KA, ...(phase === 'end' ? { durationMs: 1000, count: 2, reason: 'released' } : { label: 'work', profileId: P1 }) });
+    const four = [card(1, 'start', 3.5), card(1, 'end', 10.5), card(2, 'start', 30.5), card(2, 'end', 33.5)];
+    // the conversation went on while the record was read: an answer, then a person's message the agent has not read (it stays below all)
+    const since = [{ type: 'queue_changed', items: [], verbs: ['remove', 'steer'] }, { type: 'system', subtype: 'session_state_changed', state: 'running' }, { type: 'assistant', message: { id: 'msg_since', role: 'assistant', content: [{ type: 'text', text: 'still at it' }] } }, { type: 'user', message: { role: 'user', content: 'one more thing' }, msgId: 'm-since', timestamp: iso(t0 + DAY), _fromWebui: true }, { type: 'input_handover', state: 'handed', msg_ids: ['m-since'] }];
+    const source = (home) => { const w = { home, asked: [] }; w.whole = new Promise((r) => { w.come = () => { w.home = true; r(); }; }); N.setBrowserCardSource((q) => { w.asked.push(q); return w.home ? four : []; }, { home: () => null, whole: () => (w.home ? null : w.whole) }); return w; };
+    const chat = async (records) => { const s = { _normalizer: N.createMessageManager('claude', 'sess-t'), _historyLoaded: false }; await N.rebuildHistory(s, 'sess-t', records, {}); return s; };
+    const goOn = (s) => { for (const r of since) s._normalizer.processLive(r); return s._normalizer; };
+    source(true); const right = goOn(await chat(long));
+
+    // the page: its own handlers over a stand-in list (test-midturn-order-chrome §0's)
+    const fakeList = () => ({ children: [], classList: { add() { }, remove() { } }, _out(el) { const i = this.children.indexOf(el); if (i >= 0) this.children.splice(i, 1); },
+      appendChild(el) { this._out(el); this.children.push(el); el.parentNode = this; return el; }, insertBefore(el, ref) { this._out(el); const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, el); el.parentNode = this; return el; } });
+    const fakeEl = (m) => ({ dataset: { msgId: m.id }, parentNode: null, remove() { if (this.parentNode) this.parentNode._out(this); this.parentNode = null; }, after(x) { const l = this.parentNode; l._out(x); l.children.splice(l.children.indexOf(this) + 1, 0, x); x.parentNode = l; } });
+    const page = (mm, start, end, { pinned = false, teleported = false, readOnly = false } = {}) => {
+      const list = fakeList(), v = Object.assign(Object.create(ChatView.prototype), { _messageList: list, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [], _windowStart: start, _windowEnd: end, _total: mm.total, _pinned: pinned, _teleported: teleported, _readOnly: readOnly,
+        _loadingHistory: false, _loading: false, _newMsgCount: 0, _gapMinimapActive: false, _statusBar: null, _channelTouches: null, app: {}, _scrollBtn: { innerHTML: '', classList: { remove() { } } }, rereads: 0, toTail: 0, anchored: 0,
+        _renderers: { renderUserMsg: fakeEl, renderAssistantMsg: fakeEl, renderToolMsg: fakeEl, renderSystemMsg: (m) => ({ el: fakeEl(m) }), addWrapToggles() { }, addOpenInEditorBtn() { } },
+        _applyInitHealth() { }, _syncReviewAvailability() { }, _applyElementMarks() { }, _reserveFreshHeights() { }, _scheduleScrollBtnSync() { }, _trimTop() { }, _trace() { }, _getSessionIds: () => ({}), _queueEnded() { },
+        _scrollToBottom() { this.toTail++; }, _reattach() { this.rereads++; }, _withViewportAnchor(fn) { this.anchored++; fn(); return true; } });
+      const mini = Object.assign(Object.create(ChatMinimap.prototype), { _turnMap: mm.turnMap().map((x) => ({ ...x })), _total: mm.total, _fullExtent: null, _markerByTurn: new Map(), _minimap: { classList: { contains: () => true, add() { }, remove() { } } }, _messageList: list });
+      mini.render = function (tm) { this._turnMap = tm; }; mini.setViewport = () => { }; v._chatMinimap = mini;
+      for (const m of mm.messages.slice(start, end)) { v._messages.push(m); v._renderedMsgIds.add(m.id); const el = fakeEl(m); v._elements.set(m.id, el); list.appendChild(el); }
+      v.was = new Map(v._elements);
+      return v;
+    };
+    const take = (v, op) => v._onCreateMessage(op.message, op.before ? op : null);   // as _onOp does
+    const markers = (map) => S(map.filter((x) => x.role === 'user').map((x) => x.startIdx));
+    // the window holds the server's slice in order, every element of before stands (a half-filled question form with it), nothing is «new»
+    const stands = (v, mm) => { const held = ids(v._messages), drawn = v._messageList.children.map((e) => e.dataset.msgId);
+      return { slice: S(held) === S(v._teleported ? ids(mm.messages).filter((id) => held.includes(id)) : ids(mm.messages.slice(v._windowStart, v._windowEnd))), drawn: S(drawn) === S(held), kept: [...v.was].every(([id, el]) => v._elements.get(id) === el && el.parentNode === v._messageList),
+        total: v._total === mm.total, fresh: v._newMsgCount, rereads: v.rereads, cards: held.filter((id) => id.includes(':bs:')).length }; };
+    const WELL = (cards) => S({ slice: true, drawn: true, kept: true, total: true, fresh: 0, rereads: 0, cards });
+
+    const w = source(false), s = await chat(long), mm = goOn(s), ops = [], n0 = mm.total;
+    const P = { tail: page(mm, n0 - 20, n0, { pinned: true }), whole: page(mm, 0, n0, { pinned: true }), up: page(mm, 8, 28), jumped: page(mm, 20, 38, { teleported: true }), old: page(mm, n0 - 20, n0, { pinned: true }) };
+    P.up._loading = true;
+    mm.onOp((o) => { ops.push(o); for (const [k, v] of Object.entries(P)) take(v, k === 'old' ? { ...o, late: undefined } : o); });
+    ok(gateOf(n0 === 42 && mm.afloatIds().length === 1) && !mm.messages.some((m) => m.noticeKind === 'browser-session') && ops.length === 0, 'past the wait a history is drawn without its browser cards; the conversation goes on, a message unread at its end', { n0, afloat: mm.afloatIds().length });
+    w.come(); await turns();
+    ok(S(ids(mm.messages)) === S(ids(right.messages)) && ops.length === 4 && ops.every((o) => o.op === 'create' && o.late === true && mm.messages[o.at] === o.message && mm.messages[o.at + 1].id === o.before), 'the record home: each card stands where an on-time rebuild puts it — four ops, each naming its place, none below what came after it', { ops: ops.map((o) => [o.at, o.late]) });
+    ok(S(mm.turnMap()) === S(right.turnMap()), '…and the turn map is the on-time rebuild\'s: a card stands in the turn around it');
+    ok(S(stands(P.tail, mm)) === WELL(2) && P.tail.toTail === 2 && P.tail._windowStart === n0 - 20 + 2, 'a chat at its tail: the two cards of the part it holds are drawn at their place, the two above it are counted and NOT drawn', stands(P.tail, mm));
+    ok(S(stands(P.whole, mm)) === WELL(4) && P.whole._windowStart === 0, 'a chat that holds its whole history draws all four in place', stands(P.whole, mm));
+    ok(S(stands(P.up, mm)) === WELL(1) && P.up.toTail === 0 && P.up.anchored === 1 && P.up._windowStart === 9, 'a chat scrolled up: the one card inside its window is drawn with the reading place held, the one above and the two below are counted — no scroll to the end, no ↓ count', stands(P.up, mm));
+    ok(P.up._windowGen === 4 && P.tail._windowGen === undefined, '…an older page still on its way when the places moved is dropped (asked by the old places)', { gen: P.up._windowGen });
+    ok(S(stands(P.jumped, mm)) === WELL(2) && P.jumped.toTail === 0, 'a chat that jumped into its history draws the two its part holds', stands(P.jumped, mm));
+    ok(Object.entries(P).every(([k, v]) => k === 'old' || markers(v._chatMinimap._turnMap) === markers(mm.turnMap())), 'the small map\'s markers follow their cards in every window');
+    ok(!stands(P.old, mm).slice, 'CONTROL: the same ops without the word `late` (the release\'s page) — a chat at its tail draws a card of the past at its end — RED', stands(P.old, mm));
+
+    { const r = source(false), c = await chat(long), m = goOn(c); r.home = true; for (const x of four) N.placeBrowserCard(m, x, { emit: true }); r.come(); await turns();
+      ok(S(ids(m.messages)) !== S(ids(right.messages)), 'CONTROL: the cards placed as live ones when the record comes home — below what came after them — RED'); }
+    { const r = source(false), c = await chat(long), first = c._normalizer, seen = []; first.onOp((o) => seen.push(o)); await N.rebuildHistory(c, 'sess-t', long, {}); r.come(); await turns();
+      const n = (m) => m.messages.filter((x) => x.noticeKind === 'browser-session').length;
+      ok(c._normalizer !== first && n(first) === 0 && n(c._normalizer) === 4 && seen.length === 4, 'a history built again meanwhile: only the one that stands is given the cards, once', { first: n(first), now: n(c._normalizer), ops: seen.length }); }
+    { const r = source(false), c = await chat([{ type: 'system', subtype: 'init', session_id: 'x' }]), seen = []; c._normalizer.onOp((o) => seen.push(o)); r.come(); await turns();
+      ok(seen.length === 4 && seen.every((o) => o.late === undefined) && S(ids(c._normalizer.messages.slice(-4))) === S(four.map((x) => `sess-t:${x.id}`)), 'a history with no instants cannot say a place: the cards follow it, as an on-time rebuild draws them'); }
+    { source(true); const c = await chat(long), seen = []; c._normalizer.onOp((o) => seen.push(o)); const k = (n) => card(n, 'start', 20.5);
+      ok(N.feedBrowserCard(c, k(5), { late: true }) === true && seen[0].late === true && c._normalizer.messages.indexOf(seen[0].message) === seen[0].at && seen[0].message.ts > c._normalizer.messages[seen[0].at - 1].ts && seen[0].message.ts < c._normalizer.messages[seen[0].at + 1].ts, 'a session\'s start that waited for the record (the hook\'s `late`) takes its own place in the live chat', seen.map((o) => [o.at, o.late]));
+      ok(N.feedBrowserCard(c, k(6)) === true && seen[1].late === undefined && c._normalizer.messages.at(-1) === seen[1].message, '…and a live one is the last card, as ever'); }
+
+    // a stopped conversation's View History window: the same ops, to that window alone — never a reload
+    const view = async (act = null) => {
+      const r = source(false), ws = { readyState: 1, frames: [], send(f) { this.frames.push(JSON.parse(f)); } };
+      const draw = async () => { const m = N.createMessageManager('claude', 'view-t'), owed = N.browserCardsOwed(); await N.convertWithCards(m, long, N.browserCardsFor({ conversationId: 'c-1' })); lateCardsTo(ws, 'view-t', m, 'c-1', owed); return m; };
+      let m = await draw(); const v = page(m, 20, 40, { readOnly: true });
+      if (act === 'again') m = await draw(); if (act === 'closed') ws.readyState = 3;
+      r.come(); await turns(); for (const f of ws.frames) if (f.type === 'msg' && f.sessionId === 'view-t') take(v, f);
+      return { m, v, n: ws.frames.length, q: r.asked.at(-1), held: ws._lateCards.size };
+    };
+    const one = await view(), again = await view('again'), closed = await view('closed');
+    ok(one.n === 4 && S(one.q) === S({ conversationId: 'c-1' }) && S(stands(one.v, one.m)) === WELL(2) && one.v.toTail === 0 && one.held === 0, 'a View History window is given its cards the same way: two drawn in place, two counted, the reading place held', { n: one.n, ...stands(one.v, one.m) });
+    ok(again.n === 4 && S(stands(again.v, again.m)) === WELL(2), 'the window asked again meanwhile: the cards come once', { n: again.n, ...stands(again.v, again.m) });
+    ok(closed.n === 0 && closed.held === 0, 'a window whose page is gone is sent nothing');
+    N.setBrowserCardSource(null);
+  }
   const src = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');
   ok(verdictOf(/(?:await |gatedRead\(\{ host: data\.host \|\| null, conv: backendSessionId \}, \(\) => )convertWithCards\(mm, sm\.raw\(\), browserCardsFor\(\{ conversationId: backendSessionId \}\)(?:, \{ artifacts: artifactDeriveOpts\(\{[^}]*\}\) \})?\)/.test(src)), 'a view-only history (a stopped conversation) places its cards the same way — wiring pin in ws-handler');
   ok(src.indexOf("require('./normalizers').browserCardsReady()") > 0 && src.indexOf("require('./normalizers').browserCardsReady()") < src.indexOf('convertWithCards(mm, sm.raw(), browserCardsFor('), 'a view-only history waits for the browser record before it asks for its cards — wiring pin in ws-handler');
+  ok(verdictOf(/const cardsOwed = browserCardsOwed\(\);\n\s+await require\('\.\/transcript-service\.js'\)\.gatedRead\(/.test(src)) && verdictOf(/\n\s+lateCardsTo\(ws, data\.sessionId, mm, backendSessionId, cardsOwed\);/.test(src)) && src.indexOf('lateCardsTo(ws, data.sessionId') > src.indexOf('messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true'), '…and what it is owed past the wait goes to its window after its first answer — wiring pin in ws-handler');
   // the tool card's window ends at the NEXT MESSAGE — a session card lands inside the call that started the browser, so
   // ending there cut off the call's own actions (test-browser-live's lane H leg went red on it: the navigation 3 s after)
   const tv = fs.readFileSync(path.join(REPO, 'src/lib/browser-trace-view.js'), 'utf8');
   ok(verdictOf(/n\.classList\.contains\('chat-browser-session'\) \? 0 : Number\(n\.dataset && n\.dataset\.ts\)/.test(tv)), 'a tool card\'s actions window skips a browser-session card (it is not the next message) — wiring pin in createCardTraceLoader.windowOf');
   const wir = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  ok(gateOf(/N\.setBrowserCardSource\(/.test(wir)) && gateOf(/onSession\s*\}\)/.test(wir)) && verdictOf(/N\.feedBrowserCard\(s, cardOfMarker\(m\)\)/.test(wir)), 'the wiring: the recorder\'s hook feeds the live card, the card source reads the markers (bindings for a stopped one)');
-  ok(verdictOf(/browserTrace\.install\(\);\s*browserTrace\.readRecord\(\);/.test(wir)) && verdictOf(/\{ home: \(\) => \(browserTrace\.reading\(\) \? \(cardsWait = cardsWait \|\| browserTrace\.recordWithin\(\)\) : null\) \}/.test(wir)), 'the wiring asks the record\'s first read off the loop as it installs the recorder, and gives the histories one bounded wait for it');
+  ok(gateOf(/N\.setBrowserCardSource\(/.test(wir)) && gateOf(/onSession\s*\}\)/.test(wir)) && verdictOf(/N\.feedBrowserCard\(s, cardOfMarker\(m\), how\)/.test(wir)), 'the wiring: the recorder\'s hook feeds the live card, the card source reads the markers (bindings for a stopped one)');
+  ok(verdictOf(/browserTrace\.install\(\);\s*browserTrace\.readRecord\(\);/.test(wir)) && verdictOf(/\{ home: \(\) => \(browserTrace\.reading\(\) \? \(cardsWait = cardsWait \|\| browserTrace\.recordWithin\(\)\) : null\), whole: \(\) => \(browserTrace\.reading\(\) \? browserTrace\.readRecord\(\) : null\) \}/.test(wir)), 'the wiring asks the record\'s first read off the loop as it installs the recorder, gives the histories one bounded wait for it, and says what they are owed past it');
 }
 
 // ═══ ⑤ the route, in-process ═══════════════════════════════════════════════════

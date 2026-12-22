@@ -1023,6 +1023,11 @@ console.log('— ⑩ B-574d: the browser record is read off the loop at a start:
     const aL = await held('first-loses', LOSES), aT = await held('first-late', LATE);
     ok(aL.order === 'old' && aL.told === 0, '⑩ CONTROL (b): a step that does not wait for the record is lost — RED', { order: aL.order, told: aL.told });
     ok(J10(aT.ended) === J10([[false, 3, 'released']]), '⑩ CONTROL (b): what waited recorded at the instant of the landing — the browser\'s end is a minute late — RED', aT.ended);
+    // 主开发 r15331: the wiring's hook is told which mark is of the past — its chat card takes its own place, never the end of the chat
+    { const hook = [], x = start('first-hook', R, { onSession: (m, how) => hook.push(`${m.phase}${how.late ? ' late' : ''}`) }), on = (kind) => x.w.emit({ kind, browserKey: KA, profileId: P1, sessionId: 's-a' });
+      try { await readHeld(x); await attach(x.w); clock += SEC; await on('detach'); const early = hook.length; x.st.release(); await x.tr.readRecord(); clock += SEC; await on('attach');
+        ok(early === 0 && hook.join() === 'end late,start', '⑩ (b) …and the hook hears it when the record is home, said to be of the past; what comes after is not', { early, hook }); }
+      finally { x.st.off(); x.tr.shutdown(); } }
     // (c) what is asked meanwhile
     const TOLD = { status: 503, code: 'browser_record_reading', why: null, n: null };
     ok(a.early.reading === true && a.early.lines === 1 && a.early.list === 'browser_record_reading' && J10(a.early.route) === J10(TOLD) && J10(a.early.sess) === J10(TOLD) && a.late.route.status === 200 && a.late.route.n === 3 && a.late.sess.n === 1 && a.home === 1,
