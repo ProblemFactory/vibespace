@@ -422,7 +422,8 @@ if (mode === 'scene') {
 }
 `);
     const ticks = (pid) => { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const a = t.slice(t.lastIndexOf(')') + 2).split(' '); return Number(a[11]) + Number(a[12]); } catch { return null; } };
-    // the DRIVER: one child at a time; `killAt` = the manager's kill (ms after «ready»), `termAt` = a stop asked by signal
+    // the DRIVER: one child a call, its folder, timers and result its own (E1 runs its eight side by side, every other leg one after another);
+    // `killAt` = the manager's kill (ms after «ready»), `termAt` = a stop asked by signal
     const runScene = (sc, { killAt = null, termAt = null, env = {}, tag = '', cpuAfterLine = false, onLine = null } = {}) => new Promise((resolve) => {   // r4456: + onLine (opt-in, the leg's: once, when the keeper's line is seen)
       const dir = path.join(ROOT, 'scene-' + (tag || `${sc.road}-${sc.side || 'tree'}-${Math.random().toString(36).slice(2, 7)}`)); fs.mkdirSync(dir, { recursive: true });
       const ch = spawn(process.execPath, [CHILD, dir, 'scene'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, VS_SLOW_MS: String(sc.movedMs || 0), ...env, VS_SCENE: JSON.stringify(sc) } });
@@ -462,9 +463,16 @@ if (mode === 'scene') {
       ['moved stores only, each write slow (grace 9 s, 3 moved at 1.2 s)', { grace: 9000, unmoved: 0, movedMs: 1200 }, {}],
       ['THE REAL POD NUMBERS (KUBERNETES_SERVICE_HOST: grace 30 s learned; 20 unmoved at 1.2 s, 3 moved owed at 1.2 s)', { unmoved: 20, unmovedMs: 1200, movedMs: 1200 }, { KUBERNETES_SERVICE_HOST: '10.0.0.1', VIBESPACE_STOP_GRACE_S: '' }],
     ];
-    for (const [what, sc, env] of (process.env.VS_SW_FAST_E1 ? E1.slice(0, 1) : E1)) {
+    // 主开发 r14453 (a speed cut, tests only): THE EIGHT CHILDREN SIDE BY SIDE — every shape's two roads start at once. Each child has its
+    // own folder, its own process and its own manager's kill, counted from its OWN «ready» at its own grace; it writes only into its folder
+    // and sleeps between writes. The verdict is the stores on disk, the exit code and the keeper's lines (the tree equal to master): no
+    // time and no order between the children is read. Then each shape is said and judged as before, word for word, in the same order
+    const E1R = await Promise.all((process.env.VS_SW_FAST_E1 ? E1.slice(0, 1) : E1).map(async ([what, sc, env]) => {
       const grace = sc.grace || 30000;
-      const t = await runScene({ ...sc, road: 'stop' }, { killAt: grace, env }), m = await runScene({ ...sc, road: 'stop', side: 'master' }, { killAt: grace, env });
+      const [t, m] = await Promise.all([runScene({ ...sc, road: 'stop' }, { killAt: grace, env }), runScene({ ...sc, road: 'stop', side: 'master' }, { killAt: grace, env })]);
+      return { what, sc, t, m };
+    }));
+    for (const { what, sc, t, m } of E1R) {
       say(`${what}: the tree ${brief(t)}; master ${brief(m)}`);
       ok(gateOf(eq(t, m)) && t.code === 0 && t.moved.length === 3 && t.unmoved === (sc.unmoved || 0) && !t.lines.some((l) => /NOT written|bound/.test(l)),
         `E1: ${what} — EVERY store on disk and code 0, equal to master by the same driver (the tree ${t.ms} ms, master ${m.ms} ms; nothing «NOT written»)`, { t: { ...t, out: t.out.slice(-600) }, m: { ...m, out: '' } });
