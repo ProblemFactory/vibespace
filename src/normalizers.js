@@ -317,12 +317,14 @@ function browserCardsReady() { try { return browserCardHome ? browserCardHome() 
  *  Asked after the bounded wait and before the cards. */
 function browserCardsOwed() { try { return browserCardWhole ? browserCardWhole() || null : null; } catch (e) { console.warn('[normalizer] browser session cards not owed:', (e && e.code) || 'an error'); return null; } }
 /** THE CARDS THAT CAME LATE (主开发 r15331): the read is home — a history drawn without its cards is given them, each at the place its time
- *  gives it, as a rebuild would (placeBrowserCard `late`), one history a loop turn. `still()` = is this yet the history to give them to (a
- *  rebuild since has asked for itself; a view's window may be gone). */
-function browserCardsLate(mm, q, owed, still) {
+ *  gives it, as a rebuild would (placeBrowserCard `late`), one history a loop turn. `who()` = the history to give them to, null when it is
+ *  that no more (a rebuild since has asked for itself; a view's window closed). It is ASKED, never handed over: a disk that does not answer
+ *  keeps no history that nobody shows (主开发 r15360). */
+function browserCardsLate(who, q, owed) {
   if (!owed) return;
   lateTurn = Promise.all([lateTurn, owed]).then(() => new Promise((r) => setImmediate(r))).then(() => {
-    if (still()) for (const c of browserSessionCards(q)) placeBrowserCard(mm, c, { emit: true, late: true });
+    const mm = who();
+    if (mm) for (const c of browserSessionCards(q)) placeBrowserCard(mm, c, { emit: true, late: true });
   }).catch((e) => console.warn('[normalizer] late browser session cards not placed:', (e && e.code) || 'an error'));
 }
 // lane browser-propose step 3: the conversation's PROPOSAL cards (the keeper's claim records carrying a proposal, as
@@ -877,7 +879,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       // the first live edit after the restart emits a pending-asks op only for a CHANGE
       if (typeof mm.sealPendingAsks === 'function') { try { mm.sealPendingAsks(); } catch { } }
       if (session._normalizer === mm) { seedHelperViews(session); notifyAsks(session); }
-      browserCardsLate(mm, { session }, cardsOwed, () => session._normalizer === mm);
+      browserCardsLate(() => (session._normalizer === mm ? mm : null), { session }, cardsOwed);
     } finally {
       // Even a FAILED rebuild must not lose the records held meanwhile
       // (review-caught): drain into whatever normalizer we have.

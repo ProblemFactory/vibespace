@@ -347,14 +347,16 @@ function createViewWaiters({ max = 4096 } = {}) {
 const _viewWaiters = createViewWaiters();
 /** THE LATE BROWSER CARDS OF A VIEW (主开发 r15331): a View History window drawn before the browser record was read (past the bounded wait) is
  *  given its cards as live ops when it is, each at its own place — never by a reload, which would take the reader's place. A newer ask of
- *  the same window has its own: the cards of the older are dropped. */
+ *  the same window has its own: the cards of the older are dropped. A window that is closed (`view-close`, or its socket's end) lets its
+ *  history go at once (主开发 r15360): what waits for the disk holds the place, `own`, never the history itself. */
+function dropLateCards(ws, sid) { const o = ws._lateCards && ws._lateCards.get(sid); if (o) { o.mm = null; ws._lateCards.delete(sid); } }
 function lateCardsTo(ws, sid, mm, conversationId, owed) {
-  const late = ws._lateCards || (ws._lateCards = new Map());
-  late.delete(sid);
+  const late = ws._lateCards || (ws._lateCards = new Map()), own = { mm };
+  dropLateCards(ws, sid);
   if (!owed) return;
-  late.set(sid, mm);
+  late.set(sid, own);
   mm.onOp((op) => ws.send(JSON.stringify({ type: 'msg', sessionId: sid, ...op })));
-  browserCardsLate(mm, { conversationId }, owed, () => { const mine = late.get(sid) === mm; if (mine) late.delete(sid); return mine && ws.readyState === 1; });
+  browserCardsLate(() => { const to = ws.readyState === 1 ? own.mm : null; if (late.get(sid) === own) late.delete(sid); return to; }, { conversationId }, owed);
 }
 const _askSeq = new WeakMap();   // ws → Map(asked id → the newest ask's number): an older ask of the same window is dropped before it reads
 function registerWsHandler(wss, ctx) {
@@ -1929,7 +1931,7 @@ function registerWsHandler(wss, ctx) {
           if (s && s.mode === 'chat' && s.clients && s.clients.has(ws)) SHOWN.noteShown(s, ws, data.shown === true, Date.now());
           break;
         }
-        case 'view-close': { try { require('./session-store').dropJsonlView(ws, data.sessionId); } catch { } break; } // B-360d (A) r1374: a history window closed — its tail's hold goes with it
+        case 'view-close': { try { require('./session-store').dropJsonlView(ws, data.sessionId); } catch { } dropLateCards(ws, data.sessionId); break; } // B-360d (A) r1374: a history window closed — its tail's hold goes with it
         // ROW B-422c (主开发 r1461 (3)): THE PAGE'S RE-ASK OF A HISTORY ANSWERED «NOT LOADED», CHEAP. The reader reads again — the warm,
         // then the read (off the loop; a refused file answered from memory) — and NOTHING is rebuilt: still «not loaded» ⇒ the door and
         // the next try (`history-not-loaded`: the page changes only the time in its words); loaded ⇒ `history-ready` to THIS page, which
@@ -2825,6 +2827,7 @@ function registerWsHandler(wss, ctx) {
       try { const de = getDesign && getDesign(); if (de) de.unwatchSocket(ws); } catch { }   // a closed socket's design watches end with it
       try { require('./server/claude-signin.js').socketClosed(ws); } catch { }   // lane door-signin-fixes: the sign-in runs this page held
       try { require('./session-store').dropJsonlViews(ws); } catch { }   // B-360d (A): its history windows hold their tails no more
+      for (const sid of [...(ws._lateCards || new Map()).keys()]) dropLateCards(ws, sid);   // …nor their histories, while the browser record is still read
       try { LOAD_LINE.dropSocket(ws); } catch { }   // r6974 THE LOAD LINE: its waiters leave in this turn, unread
       for (const sid of attachedSessions) {
         const session = activeSessions.get(sid);
@@ -2843,4 +2846,4 @@ function registerWsHandler(wss, ctx) {
 
 // pickCodexThreadCandidate also serves restoreSessions' id recapture (a
 // restart inside the create-time capture window killed the retry chain)
-module.exports = { createViewWaiters, lateCardsTo, registerWsHandler, noConvoRef, pickCodexThreadCandidate, agentEnv, WS_CTX_CONTRACT, isTypedInput };
+module.exports = { createViewWaiters, lateCardsTo, dropLateCards, registerWsHandler, noConvoRef, pickCodexThreadCandidate, agentEnv, WS_CTX_CONTRACT, isTypedInput };

@@ -992,7 +992,7 @@ console.log('— ⑩ B-574d: the browser record is read off the loop at a start:
   const NOBOUND = copy('if (!need || heldPics + handBytes + need <= stepPicsMax) return false;', 'if (!need || handBytes + need <= stepPicsMax) return false;', 'held-pictures-uncounted');   // stale-pins: kept — the red copy puts the release's text back on purpose
   const STOPLOSES = copy('if (first) recordHome(first); for (', 'for (', 'stop-loses');
   const FRAMES = copy('p.since.length = 0;', '', 'frames-kept');
-  const UNTOLD = copy('{ late: !!first && first.homing === true }', '{ late: false }', 'past-not-said');
+  const UNTOLD = copy("{ late: (!!first && first.homing === true) || m.reason === 'restart' }", '{ late: false }', 'past-not-said');
   const ENDLOST = copy('{ endNotRecorded(scope, browserKey, reason); return null; }', 'return null;', 'end-not-said');   // stale-pins: kept — the red copy puts the release's text back on purpose
   const COVERSALL = copy('return !known.length || known.some(its); };', 'return true; };', 'every-list-covered');
   const ONETRY = copy('try { await loadMarkersAsync(sc, step, whole); } catch (e) { markersFailed.set(sc, bad(e)); loadedNone(markersBy, sc, BS.MARKERS_FILE); }', 'await loadMarkersAsync(sc, step, whole);', 'one-try-for-all');   // stale-pins: kept — the red copy puts the release's text back on purpose
@@ -1264,6 +1264,12 @@ console.log('— ⑪ B-574d: the pages while the record is read — the Actions 
       const u = await replay(RW, UNREAD), un = u.says(); u.end(); const n = await replay(RW, NONE), none = n.says(); n.end(); const c = await replay(), d1 = due.length; c.win.onClose(); const d0 = due.length; c.end();
       ok(J(un) === J({ head: 'Browsing records', body: B2, sessions: 0, due: 0 }) && none.body === 'No browser sessions recorded for this conversation' && d1 === 1 && d0 === 0, '⑪ (d) …a record that could not be read is said and not asked again; an empty one says «none» as before; a closed window asks no more', { un, none, d1, d0 });
       const Rx = await copy(RWF, RWend, '    again.see(r);\n', '', 'never-asks-again'), x = await replay(Rx), xs = x.says(); x.end(); ok(xs.body === A && xs.due === 0, '⑪ CONTROL (d): a window that says «fills in by itself» and never asks — RED', xs); }
+      // 主开发 r15360: another record chosen, and that one cannot be read — the steps of the one before go with it
+      { const S2 = { ...S1, id: 'bs-0000bbbb', startAt: S1.startAt - 9 * SEC }, chosen = async (R2) => { const w = await replay(R2, { ...LIST, sessions: [S1, S2] }), at = () => [w.win.content.querySelectorAll('.brp-action').length, w.win.content.querySelectorAll('.brp-head').map((h) => h.textContent).join(' / ')], first = at();
+          reply = UNREAD; w.win.content.querySelectorAll('.brp-session').find((r) => r.dataset.session === S2.id).onclick(); await ran(); const then = at(), body = w.says().body; w.end(); return { first, then, body }; };
+        const s = await chosen(RW), sR = await chosen(await copy(RWF, RWend, 'st.of !== st.chosen) { st.entries = []; st.entriesTotal = 0; st.of = null; }', 'false) { }', 'steps-of-the-one-before'));
+        ok(J(s.first) === J([1, 'Browsing records (2) / Actions (1)']) && J(s.then) === J([0, 'Browsing records / Actions']) && s.body === B2, '⑪ (d) …a record chosen that cannot be read is said so, with none of the steps of the one before and no number of its own', s);
+        ok(sR.then[0] === 1, '⑪ CONTROL (d): the steps of the record before, listed under the one that could not be read — RED', sR); }
     // (e) the browsers panel: a row and its fold
     { const x = { t: (s, p = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in p ? p[k] : m)) }, txt = (trace, P = PM) => { const r = { id: P1, label: 'work', trace: { limit: 1024 * MB, ...trace } }; return J([P.usageLine(r, x), P.rowFold(r, x)]); }, twice = (s, w) => s.split(w).length === 3, SIZE = '0 of ';
       const r0 = txt({ n: 0 }), r1 = txt({ n: 0, reading: true }), r2 = txt({ n: 0, unread: 'EIO' }), r3 = txt({ n: 2, unread: 'EIO' });

@@ -307,7 +307,7 @@ console.log('§4b B-360d (A) (主开发 r1358): a stated ceiling is enforced whe
   {
     const wsSrc = files['src/ws-handler.js'];
     const noteRe = /\} else if \(data\.viewOnly && \(data\.backendSessionId \|\| data\.claudeSessionId\)\) \{[\s\S]{0,400}noteJsonlView\(ws, backendSessionId, data\.sessionId \|\| backendSessionId\)/;
-    const closeRe = /case 'view-close': \{ try \{ require\('\.\/session-store'\)\.dropJsonlView\(ws, data\.sessionId\); \} catch \{ \} break; \}/;
+    const closeRe = /case 'view-close': \{ try \{ require\('\.\/session-store'\)\.dropJsonlView\(ws, data\.sessionId\); \} catch \{ \} dropLateCards\(ws, data\.sessionId\); break; \}/;
     const sockRe = /ws\.on\('close', \(\) => \{[\s\S]{0,400}dropJsonlViews\(ws\)/;
     ok(gateOf(noteRe.test(wsSrc)) && gateOf(closeRe.test(wsSrc)) && verdictOf(sockRe.test(wsSrc)), 'the socket handler: the view-only attach notes the hold (the cache\'s key, by window); `view-close` drops that window\'s; the socket\'s close drops the rest');
     const cut = wsSrc.replace(/try \{ require\('\.\/session-store'\)\.noteJsonlView\([^\n]*\n/, '\n');

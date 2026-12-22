@@ -290,6 +290,26 @@ async function click(w, key, id) {
   ok(hook2.length === 1 && hook2[0].reason === 'restart', 'the restart end reaches the chat hook too');
 }
 {
+  // 主开发 r15360: THE CHAT WAS DRAWN BEFORE THAT CHECK, and went on meanwhile — the end the check writes is of the past, and its card takes
+  // its own place there, never the end of the chat
+  const rel = 'src/server/browser-trace.js', src9 = fs.readFileSync(path.join(REPO, rel), 'utf8');
+  const drawn = async (name, RR) => {
+    const w = world(name), at = clock, iso = (ms) => new Date(ms).toISOString();
+    const sd = path.join(w.DATA, 'browser-trace', P1); fs.mkdirSync(sd, { recursive: true });
+    fs.writeFileSync(path.join(sd, BS.MARKERS_FILE), JSON.stringify(BS.markerFor({ phase: 'start', id: 'bs-0000cccc', browserKey: KA, profileId: P1, at, label: 'work' })) + '\n');   // left open, and no lease names it
+    fs.writeFileSync(path.join(sd, R.INDEX_FILE), JSON.stringify(T.entryFor({ id: 'tr-00000000cc01', at: at + 3 * MIN, browserKey: KA, profileId: P1, browserSession: 'bs-0000cccc', command: { action: 'click', params: { x: 1, y: 1 } }, position: { kind: 'point', x: 1, y: 1 } })) + '\n');
+    const chat = { _normalizer: N.createMessageManager('claude', 'sess-b'), _historyLoaded: false };
+    await N.rebuildHistory(chat, 'sess-b', [{ type: 'user', uuid: 'u-b1', timestamp: iso(at + MIN), message: { role: 'user', content: 'open the site' } }, { type: 'assistant', uuid: 'a-b1', timestamp: iso(at + 10 * MIN), message: { id: 'msg_b1', role: 'assistant', content: [{ type: 'text', text: 'the site is closed again' }] } }], {});
+    clock += 60 * MIN;
+    const tr = RR.create({ dataDir: w.DATA, homeDir: path.join(ROOT, 'home'), keeper: w.keeper, bridge: w.bridge, serverSetting: (k) => settings[k], broadcast: () => { }, log: quiet, now, sweepEveryMs: 0,
+      onSession: (m, how) => N.feedBrowserCard(chat, { phase: m.phase, at: m.at, session: m.id, browserKey: m.browserKey, profileId: m.profileId, durationMs: m.durationMs, count: m.count, reason: m.reason }, how) });
+    try { const b = await tr.boot(); await tr.whenWritten(); return { ended: b.endedAtBoot, shape: chat._normalizer.messages.map((m) => (m.noticeKind === 'browser-session' ? `[${m.content[0].phase}]` : m.role)).join(' ') }; } finally { tr.shutdown(); }
+  };
+  const d = await drawn('w-drawn', R), dR = await drawn('w-drawn-red', M.load(rel, editAnchor(src9, " || m.reason === 'restart' }", ' }', rel), 'restart-told-as-now'));
+  ok(d.ended === 1 && d.shape === 'user [end] assistant', 'a browser left open by the last run, its end written by the start\'s own check: in a chat drawn before the check the card stands at the browser\'s last action, above what was said since', d);
+  ok(dR.ended === 1 && dR.shape === 'user assistant [end]', 'CONTROL: that end told like one of now — it stands at the end of the chat — RED', dR);
+}
+{
   // THE SWEEP over real files: a 64 MB setting, the oldest session's frames go, every index line stays, the entry stamped
   const w3 = world('w3');
   const sd = path.join(w3.DATA, 'browser-trace', P1); fs.mkdirSync(sd, { recursive: true });
@@ -390,7 +410,7 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
   {
     const { ChatView } = await import(path.join(REPO, 'src/lib/chat-view.js'));
     const { ChatMinimap } = await import(path.join(REPO, 'src/lib/chat-minimap.js'));
-    const { lateCardsTo } = require('../src/ws-handler.js');
+    const WH = require('../src/ws-handler.js'), { lateCardsTo } = WH;
     const S = JSON.stringify, turns = () => new Promise((r) => setTimeout(r, 20)), ids = (list) => list.map((m) => m.id);
     const long = []; for (let i = 0; i < 40; i++) long.push(rec(100 + i, i % 2 ? 'assistant' : 'user', t0 + i * MIN, `line ${i}`));
     const card = (n, phase, min) => ({ id: `bs:bs-0000000${n}:${phase}`, phase, at: t0 + min * MIN, session: `bs-0000000${n}`, browserKey: KA, ...(phase === 'end' ? { durationMs: 1000, count: 2, reason: 'released' } : { label: 'work', profileId: P1 }) });
@@ -458,14 +478,25 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
       const r = source(false), ws = { readyState: 1, frames: [], send(f) { this.frames.push(JSON.parse(f)); } };
       const draw = async () => { const m = N.createMessageManager('claude', 'view-t'), owed = N.browserCardsOwed(); await N.convertWithCards(m, long, N.browserCardsFor({ conversationId: 'c-1' })); lateCardsTo(ws, 'view-t', m, 'c-1', owed); return m; };
       let m = await draw(); const v = page(m, 20, 40, { readOnly: true });
-      if (act === 'again') m = await draw(); if (act === 'closed') ws.readyState = 3;
+      if (act === 'again') m = await draw(); if (act === 'closed') ws.readyState = 3; if (act === 'shut') WH.dropLateCards(ws, 'view-t');
       r.come(); await turns(); for (const f of ws.frames) if (f.type === 'msg' && f.sessionId === 'view-t') take(v, f);
       return { m, v, n: ws.frames.length, q: r.asked.at(-1), held: ws._lateCards.size };
     };
-    const one = await view(), again = await view('again'), closed = await view('closed');
+    const one = await view(), again = await view('again'), closed = await view('closed'), shut = await view('shut');
     ok(one.n === 4 && S(one.q) === S({ conversationId: 'c-1' }) && S(stands(one.v, one.m)) === WELL(2) && one.v.toTail === 0 && one.held === 0, 'a View History window is given its cards the same way: two drawn in place, two counted, the reading place held', { n: one.n, ...stands(one.v, one.m) });
     ok(again.n === 4 && S(stands(again.v, again.m)) === WELL(2), 'the window asked again meanwhile: the cards come once', { n: again.n, ...stands(again.v, again.m) });
     ok(closed.n === 0 && closed.held === 0, 'a window whose page is gone is sent nothing');
+    ok(shut.n === 0 && shut.held === 0, 'a window closed on a page that stays (`view-close`) is sent nothing', { n: shut.n, held: shut.held });
+    // 主开发 r15360: …and its history goes AT ONCE, while the disk still does not answer (collected: only a weak look at it is left here)
+    { const v8 = require('node:v8'), vm = require('node:vm'); v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc');
+      const WF = 'src/ws-handler.js', KEEPS = M.load(WF, editAnchor(fs.readFileSync(path.join(REPO, WF), 'utf8'), 'const to = ws.readyState === 1 ? own.mm : null;', 'const to = ws.readyState === 1 && own.mm ? mm : null;', WF), 'closed-window-held');
+      const r = source(false), ws = { readyState: 1, send() { } };
+      const make = (H, sid) => { const m = N.createMessageManager('claude', sid); H.lateCardsTo(ws, sid, m, 'c-1', N.browserCardsOwed()); return new WeakRef(m); };   // a plain function: no frame of this block holds the history
+      const gone = async (ref) => { for (let i = 0; i < 3; i++) { await turns(); gc(); } return ref.deref() === undefined; };
+      const open = make(WH, 'view-o'), closedNow = make(WH, 'view-s'), kept = make(KEEPS, 'view-k'); WH.dropLateCards(ws, 'view-s'); KEEPS.dropLateCards(ws, 'view-k');
+      const seen = { open: await gone(open), closed: await gone(closedNow), red: await gone(kept) }; r.come(); await turns();
+      ok(seen.open === false && seen.closed === true, 'a history window closed while the record is still read lets its history go; an open one keeps it', seen);
+      ok(seen.red === false, 'CONTROL: what waits for the disk holds the history itself — a closed window\'s stays in memory for as long as the disk does not answer — RED', seen); }
     N.setBrowserCardSource(null);
   }
   const src = fs.readFileSync(path.join(REPO, 'src/ws-handler.js'), 'utf8');

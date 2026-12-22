@@ -651,7 +651,8 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   }
   function sayMarker(m) {
     bc({ type: 'browser-sessions-updated', browserKey: m.browserKey, profileId: m.profileId || null, marker: m });
-    try { onSession?.(m, { late: !!first && first.homing === true }); } catch (e) { log.warn?.(`[browser-trace] session hook failed: ${e && e.message}`); }
+    // `late`: the mark is of the PAST — its act waited for the record, or (主开发 r15360) it is an end this start's own check writes at the browser's last known moment (`restart`): its card takes its own place, never the end of a chat drawn before
+    try { onSession?.(m, { late: (!!first && first.homing === true) || m.reason === 'restart' }); } catch (e) { log.warn?.(`[browser-trace] session hook failed: ${e && e.message}`); }
   }
   /** Open the session of (browser key, scope) unless one is open; answers it. */
   function startSession({ browserKey, profileId = null, webuiSessionId = null, why = null, at = null, holder = null, recorded = null } = {}) {

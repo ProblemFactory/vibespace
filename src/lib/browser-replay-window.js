@@ -87,7 +87,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
   const signal = winInfo._listenerCtl?.signal;
   // lane trace-fits: `entries` = the session's whole list; `steps` = what the replay steps through (the agent's actions —
   // a run of page-size changes is a thin tick between them, a step of its own only with the toggle on)
-  const st = { tg, sessions: [], traceOn: true, limit: 0, chosen: session, entries: [], steps: [], entriesTotal: 0, index: 0, which: 'after', playing: false, timer: null, reloadTimer: null, loading: false, error: null, closed: false, pendingAt: at, seq: 0, record: false, answered: false };
+  const st = { tg, sessions: [], traceOn: true, limit: 0, chosen: session, entries: [], steps: [], entriesTotal: 0, index: 0, which: 'after', playing: false, timer: null, reloadTimer: null, loading: false, error: null, closed: false, pendingAt: at, seq: 0, record: false, answered: false, of: null };   // of: whose steps `entries` are
 
   // ── the skeleton (built once; rows keyed by id and patched in place) ──
   const root = el('div', 'brp');
@@ -242,7 +242,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
     // (the numbers are STEPS — the folded page-size changes are not counted as actions)
     const cut = s && st.entriesTotal > st.entries.length;
     const total = st.entriesTotal - (st.entries.length - st.steps.length);
-    actHead.textContent = !s ? t('Actions') : cut ? t('Actions (last {n} of {total})', { n: st.steps.length, total }) : `${t('Actions')} (${st.steps.length})`;
+    actHead.textContent = !s || st.of !== s.id ? t('Actions') : cut ? t('Actions (last {n} of {total})', { n: st.steps.length, total }) : `${t('Actions')} (${st.steps.length})`;
     actHead.title = cut ? t('The replay carries the last {n} actions of this session; the earlier {m} are on disk but not shown here.', { n: st.steps.length, m: total - st.steps.length }) : '';
   }
   const current = () => st.sessions.find((s) => s.id === st.chosen) || null;
@@ -344,6 +344,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
     if (st.closed || my !== st.seq) return;
     again.see(r);
     st.loading = false; st.answered = true; st.record = !!recordText(r);
+    if ((!r || r.error) && st.of !== st.chosen) { st.entries = []; st.entriesTotal = 0; st.of = null; }   // 主开发 r15360: the session chosen now could not be read — the steps of the one before are not its own, and no number is said of it
     if (!r || r.error) { st.error = recordText(r) || (r && r.error) || t('server unreachable'); renderSessions(); renderActions(); renderPicture(); return; }
     st.error = null;
     st.traceOn = r.traceOn !== false; st.traceHeld = r.traceUnread || null; st.limit = Number(r.limit) || 0;
@@ -352,7 +353,7 @@ export function openBrowserReplayWindow(app, opts = {}) {
     const pick = pickSession(st.sessions, st.chosen, st.pendingAt);
     if (pick && pick.id !== st.chosen) { st.chosen = pick.id; return load(); } // the list named a session this answer did not carry — ask for its actions
     const prevId = st.steps[st.index] ? st.steps[st.index].id : null;
-    st.entries = Array.isArray(r.entries) ? r.entries : [];
+    st.entries = Array.isArray(r.entries) ? r.entries : []; st.of = st.chosen;
     st.entriesTotal = Number.isFinite(Number(r.entriesTotal)) ? Number(r.entriesTotal) : st.entries.length;
     renderSessions(); renderActions();
     let i = 0;
