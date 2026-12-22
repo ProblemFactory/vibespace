@@ -104,10 +104,11 @@ export function emptyText(kind, { limit = 0 } = {}) {
   if (kind === 'yours-no-actions') return t('You did not act on the page in this session');
   return '';
 }
-/** Why a step shows no picture on this side (the step's dialog and the replay). B-574d (主开发 r15249): the storage did not take them — said
- *  of that step alone, beside everything else the step keeps. */
+/** Why a step shows no picture on this side (the step's dialog and the replay). B-574d (主开发 r15249 / r15279): the storage did not take it —
+ *  said of the side that was lost alone (`framesLost.which`), never of a picture that never was, nor once the size limit took the step's. */
 export function noPictureText(entry, which) {
-  if (entry && entry.framesLost) return t('Its pictures were not kept because the storage did not take them');
+  const lost = entry && !entry.framesRemoved && entry.framesLost;
+  if (lost && (lost.which || []).includes(which)) return t('Its pictures were not kept because the storage did not take them');
   return which === 'before' ? t('no before frame (the first action after the stream opened)') : t('no after frame (the stream ended first)');
 }
 /** The replay window's title. */

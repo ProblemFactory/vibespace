@@ -1032,8 +1032,8 @@ const HELD_ROWS = Object.freeze({
     // are gone — the ledger and the index's rewrite are the store writer's (its thread renames); their three rows went with them
     // B-574d «browser record» (lane bl-accounts, 主开发 r15260): the superseded picture goes on the recorder's lane, and at a stop in the
     // stop's own turn (it was finalize's)
-    laneWork: { why: 'the trace\'s own frame file: the one picture a re-fit superseded', witness: 'await laneCall(() => fs.promises.unlink(path.join(dir, job.drop)));' },
-    laneNow: { why: 'the trace\'s own frame file: the one picture a re-fit superseded (the stop writes what waits)', witness: 'fs.unlinkSync(path.join(dir, job.drop));' },
+    laneWork: { why: 'the trace\'s own frame file: the one picture a re-fit superseded, once the new one stands', witness: 'await laneCall(() => fs.promises.unlink(path.join(dir, outOf)));' },
+    laneNow: { why: 'the trace\'s own frame file: the one picture a re-fit superseded (the stop writes what waits)', witness: 'fs.unlinkSync(path.join(dir, outOf));' },
     sweepNow: { why: 'the trace\'s own frame files (the size sweep)', witness: 'await fs.promises.unlink(path.join(scopeDir(sc), f));' },
     forgetOrphan: { why: 'an ORPHAN folder only: a registered profile\'s folder is refused (a held record\'s profile is registered), and a live holder too', witness: "p.dir === dir || p.dir === real)) throw namedError('leased'" },
     deleteForgotten: { why: 'a folder Forget moved aside: its record is gone, and a held profile is never forgotten (K4)', witness: 'await fs.promises.rm(row.dir, { recursive: true, force: true });' },

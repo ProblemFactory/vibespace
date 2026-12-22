@@ -306,19 +306,20 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   //   · the memory (the list, byId) and the page have the step at once; a picture not on disk yet is answered from its bytes (frameInHand);
   //   · A LINE IS NEVER DROPPED: its append is tried again (LANE_RETRY_MS), after a line end (a failed one may have left half a line);
   //   · A PICTURE MAY BE: past `stepPicsMax` bytes waiting (all browsers together) a step keeps its line and no picture (`framesLost`, said on
-  //     its own card alone); one whose write failed is taken from its step before the step's file and line are written, the page told again;
+  //     its own card alone, of the side that was lost); one whose write failed is taken from its step before the step's file and line are
+  //     written, the page told again. A RE-FIT's run keeps the picture it had then: the old one goes only once the new one stands (putOut);
   //   · THE INDEX HAS ONE HAND AT A TIME (r15260): the sweep's rewrite waits for the append that is out (lineOut), and every line of its scope
   //     is held from its first act until the new index stands (lineIn);
   //   · AT THE STOP (laneStop) what waits is written in that turn, inside the stop's own bound (STOP_BOUND_MS: half of it spent, a step keeps
   //     its line and no picture; all of it, nothing more) — and not at all when a call out has not answered for `stepSlowMs` (outFor). What
-  //     did not fit is counted in one journal line;
+  //     did not fit is counted in one journal line, a step given after the stop with it;
   //   · WHAT A HARD KILL CAN LOSE: the jobs waiting — milliseconds, or as long as the storage does not answer.
   // A line that stands twice (the stop's, beside one in flight) is one: a later line of an id supersedes, a marker is paired by its id.
-  const laneQ = [];                 // {scope, marker} | {scope, entry, first, file, pics: [{file, buf}], drop, said}, the head is the one at work
+  const laneQ = [];                 // {scope, marker} | {scope, entry, first, file, pics: [{file, buf}], old, oldSame, said}, the head is the one at work
   const inHand = new Map();         // a picture's path → its bytes, until it is on disk (or its write failed)
   const newSteps = new Set();       // the steps whose first line is not handed to the index yet (a rewrite leaves them to that line)
   const halfLine = new Set();       // the files whose last append failed: the next begins with a line end
-  let laneRun = null, laneStopped = false, handBytes = 0, slowSaid = false, noRoomN = 0;
+  let laneRun = null, laneStopped = false, handBytes = 0, slowSaid = false, fullSaid = false, noRoomN = 0;
   let lineOut = null;               // {file, out}: the append to an index that is out now — the sweep's rewrite of that file waits for its end
   let stopAt = null;                // the stop's first act (`tick`), else null
   const stopSpent = (part = 1) => stopAt !== null && tick() - stopAt > STOP_BOUND_MS * part;
@@ -338,24 +339,36 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   }
   /** the queue is empty again: what was said once may be said again, and what was not kept is counted */
   function laneDrained() {
-    if (noRoomN) log.warn?.(`[browser-trace] the disk took the browser record again: ${noRoomN} step(s) kept their line and no picture`);
-    slowSaid = false; noRoomN = 0;
+    if (fullSaid) log.warn?.(`[browser-trace] the disk took the browser record again: ${noRoomN} step(s) kept their line and no picture`);
+    slowSaid = false; fullSaid = false; noRoomN = 0;
   }
-  /** `need` more bytes of pictures past the bound → true: the step keeps its line and no picture */
-  function noRoom(need) {
+  /** `need` more bytes of pictures past the bound → true: the step keeps its line and no picture (`keeps`: a re-fit's run keeps the one it had) */
+  function noRoom(need, keeps = false) {
     if (!need || handBytes + need <= stepPicsMax) return false;
-    if (!noRoomN++) log.warn?.(`[browser-trace] trace-waits: ${Math.round(handBytes / 1048576)} MB of pictures wait for the disk of the data folder — until it takes them the next steps keep their line and no picture`);
+    if (!fullSaid) log.warn?.(`[browser-trace] trace-waits: ${Math.round(handBytes / 1048576)} MB of pictures wait for the disk of the data folder — until it takes them the next steps keep their line and no picture`);
+    fullSaid = true; if (!keeps) noRoomN++;
     return true;
   }
   const letGo = (scope, p) => { if (inHand.delete(path.join(scopeDir(scope), p.file))) handBytes -= p.buf.length; };
-  /** a picture that is not kept: its step (and a run that took the step's place meanwhile) names it no more, and says so */
-  function pictureGone(job, file) {
-    const h = byId.get(job.entry.id);
-    for (const e of new Set([job.entry, h && h.entry])) {
+  /** a side of a step whose picture was not kept (`framesLost {at, why, which}`): said of that side alone, never of one that never was */
+  const sideLost = (e, w) => { const was = e.framesLost || null; e.framesLost = { at: was ? was.at : now(), why: 'storage', which: [...new Set([...(was ? was.which || [] : []), w])] }; };
+  /** a picture that is not kept: every entry of its step that names it — the job's, the list's, the ones that still wait (`among`) — names it no
+   *  more. A re-fit's run takes back the picture it had (`old`) and nothing is said; a side left with none says so. A later re-fit that counted
+   *  on this picture counts on `old` instead. → true when a side is left with none */
+  function pictureGone(job, file, among = laneQ) {
+    const h = byId.get(job.entry.id), old = job.old || null, mine = among.filter((j) => j.entry && j.entry.id === job.entry.id);
+    let none = false;
+    for (const e of new Set([job.entry, h && h.entry, ...mine.map((j) => j.entry)])) {
       if (!e) continue;
-      for (const w of ['before', 'after']) if (e[w] && e[w].file === file) { e[w] = null; e.framesLost = { at: now(), why: 'storage' }; }
+      if (e.before && e.before.file === file) { e.before = null; sideLost(e, 'before'); none = true; }
+      if (!e.after || e.after.file !== file) continue;
+      if (old) { e.after = { ...old }; e.afterSame = !!job.oldSame; } else { e.after = null; sideLost(e, 'after'); none = true; }
     }
+    for (const j of mine) if (j !== job && j.old && j.old.file === file) { j.old = old; j.oldSame = !!job.oldSame; }
+    return none;
   }
+  /** the picture a re-fit put out of its run → its file, ONLY once the new one stands (one refused or failed gave the run its old one back) */
+  const putOut = ({ entry: e, old }) => (old && e.after && e.after.file !== old.file && !(e.before && e.before.file === old.file) ? old.file : null);
   /** one line at the end of `f`, tried again until it is there (the lane waits with it) or the hub stops */
   async function lineIn(scope, f, line) {
     const file = path.join(scopeDir(scope), f);
@@ -383,7 +396,8 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       letGo(scope, p);
     }
     if (job.file && !laneStopped) { try { await laneCall(() => fs.promises.writeFile(path.join(dir, `${entry.id}.json`), JSON.stringify(entry), { mode: FILE_MODE })); } catch (e) { log.warn?.(`[browser-trace] entry write failed: ${(e && e.code) || 'error'}`); } }
-    if (job.drop && !laneStopped) { try { await laneCall(() => fs.promises.unlink(path.join(dir, job.drop))); } catch { /* gone already */ } }
+    const outOf = putOut(job);
+    if (outOf && !laneStopped) { try { await laneCall(() => fs.promises.unlink(path.join(dir, outOf))); } catch { /* gone already */ } }
     if (laneStopped) return;
     if (lost && job.said) job.said();
     if (job.first) newSteps.delete(entry.id);   // BEFORE its append is out: a rewrite that begins now takes the step from the list
@@ -391,7 +405,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   }
   function laneAdd(job) {
     for (const p of job.pics || []) { inHand.set(path.join(scopeDir(job.scope), p.file), p.buf); handBytes += p.buf.length; }
-    if (laneStopped) { if (!outFor()) laneNow([job]); return; }
+    if (laneStopped) { laneNow([job]); return; }
     if (job.first) newSteps.add(job.entry.id);
     laneQ.push(job);
     if (laneRun) return;
@@ -402,35 +416,34 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   }
   /** what waits, written in THIS turn (the stop alone): the job at work too — its call out may not land any more — with the pictures still in
    *  hand (the others are on the disk, or were refused and are named no more). THE STOP'S OWN BOUND: past the half of it a step's line alone,
-   *  past the whole of it nothing; what did not fit is counted in ONE journal line */
+   *  past the whole of it — or when a call out has not answered (outFor) — nothing. What did not fit is counted in ONE journal line; a step
+   *  given AFTER the stop's own turn takes the same road, and one that does not fit either says that line again with the count of all */
+  const atStop = { left: 0, bare: 0, why: null };
   function laneNow(jobs) {
-    let left = 0, bare = 0, why = null;
+    const n0 = atStop.left + atStop.bare, out = outFor();
     for (const job of jobs) {
-      if (stopSpent()) { left++; continue; }
+      if (out) { atStop.left++; atStop.why = `the disk of the data folder has not answered for ${Math.round(out / 1000)} s`; continue; }
+      if (stopSpent()) { atStop.left++; continue; }
       const { scope, entry, marker } = job, dir = scopeDir(scope), late = stopSpent(0.5);
-      let gone = 0;
+      let none = false;
       const put = (f, data, flag) => fs.writeFileSync(path.join(dir, f), (flag === 'a' && halfLine.has(path.join(dir, f)) ? '\n' : '') + data, { mode: FILE_MODE, flag });
       try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { /* the line says it */ }
       for (const p of job.pics || []) {
         if (!inHand.has(path.join(dir, p.file))) continue;
         let kept = false;
-        if (!late) { try { fs.writeFileSync(path.join(dir, p.file), p.buf, { mode: FILE_MODE, flag: PIC_FLAG }); kept = true; } catch (e) { why = codeOf(e); } }
-        if (!kept) { gone++; pictureGone(job, p.file); }
+        if (!late) { try { fs.writeFileSync(path.join(dir, p.file), p.buf, { mode: FILE_MODE, flag: PIC_FLAG }); kept = true; } catch (e) { atStop.why = codeOf(e); } }
+        if (!kept && pictureGone(job, p.file, jobs)) none = true;
       }
-      if (gone) bare++;
+      if (none) atStop.bare++;
       try { if (job.file && !late) put(`${entry.id}.json`, JSON.stringify(entry), 'w'); } catch { /* the index line is the record */ }
-      if (job.drop) { try { fs.unlinkSync(path.join(dir, job.drop)); } catch { /* gone already */ } }
+      const outOf = entry && putOut(job);
+      if (outOf) { try { fs.unlinkSync(path.join(dir, outOf)); } catch { /* gone already */ } }
       const f = marker ? BS.MARKERS_FILE : INDEX_FILE;
-      try { put(f, marker || JSON.stringify(entry) + '\n', 'a'); halfLine.delete(path.join(dir, f)); } catch (e) { left++; why = codeOf(e); }
+      try { put(f, marker || JSON.stringify(entry) + '\n', 'a'); halfLine.delete(path.join(dir, f)); } catch (e) { atStop.left++; atStop.why = codeOf(e); }
     }
-    if (left || bare) log.warn?.(`[browser-trace] ${left} step(s) of the record not written at the stop, ${bare} kept their line and not every picture: ${why || `the stop has ${STOP_BOUND_MS / 1000} s for them`}`);
+    if (atStop.left + atStop.bare > n0) log.warn?.(`[browser-trace] ${atStop.left} step(s) of the record not written at the stop, ${atStop.bare} kept their line and not every picture: ${atStop.why || `the stop has ${STOP_BOUND_MS / 1000} s for them`}`);
   }
-  function laneStop() {
-    laneStopped = true;
-    const jobs = laneQ.splice(0), out = outFor();
-    if (jobs.length && out) { log.warn?.(`[browser-trace] ${jobs.length} step(s) of the record not written at the stop: the disk of the data folder has not answered for ${Math.round(out / 1000)} s`); return; }
-    laneNow(jobs);
-  }
+  function laneStop() { laneStopped = true; laneNow(laneQ.splice(0)); }
   /** every job asked before the call is done (a reader of the FILES: a suite; the hub never waits on it) */
   async function whenWritten() { while (laneRun) await laneRun; }
   /** a step whose job still waits: the size sweep leaves it to its next pass (its picture may not be there to remove yet) */
@@ -710,15 +723,16 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (v && v.coalesce) {
       const rid = run.id;
       const n = T.fitCount(run) + 1;
-      lost = noRoom(bytesOf(p.after));
+      lost = noRoom(bytesOf(p.after), !!run.after);
       const after = p.after && p.after.data ? writeFrame(p.after, `after-${n}`, rid) : null;
       const fresh = T.entryFor({ id: rid, at: p.at, sessionId: tp.sessionId, browserKey: tp.browserKey, profileId: tp.profileId, browserSession: run.browserSession || (bs ? bs.id : null), command: p.command, result: p.result, position, before: null, after, afterSame: false, url: tp.lastUrl || p.url || null, holder: tp.human ? 'user' : null });
       const entry = T.coalesceFits(run, fresh);
-      if (lost || run.framesLost) entry.framesLost = run.framesLost || { at: now(), why: 'storage' };
-      const keepFile = entry.after && entry.after.file;
-      const oldAfter = run.after && run.after.file && !(run.before && run.before.file === run.after.file) ? run.after.file : null;
+      // a new picture past the bound: the run keeps the one it had (coalesceFits), and nothing is said; a side with none left says so — and
+      // what the run said before stays, of the sides that still have none
+      const gone = ['before', 'after'].filter((w) => !entry[w] && ((run.framesLost && run.framesLost.which.includes(w)) || (lost && w === 'after')));
+      if (gone.length) entry.framesLost = { at: run.framesLost ? run.framesLost.at : now(), why: 'storage', which: gone };
       if (bs) bs.lastAt = Math.max(bs.lastAt || 0, entry.lastAt);
-      replaceIndex(scope, entry, { file: true, pics, drop: oldAfter && oldAfter !== keepFile ? oldAfter : null, said: () => said(nowOf(entry), true) });
+      replaceIndex(scope, entry, { file: true, pics, old: run.after || null, oldSame: !!run.afterSame, said: () => said(nowOf(entry), true) });
       tp.lastFit = entry; tp.lastFitCmdId = p.id;
       said(entry, true);
       return;
@@ -727,7 +741,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const before = writeFrame(p.before, 'before');
     const after = p.afterSame && p.after === p.before ? (before ? { ...before, file: before.file } : null) : writeFrame(p.after, 'after');
     const entry = T.entryFor({ cover: p.cover || null, id, at: p.at, sessionId: tp.sessionId, browserKey: tp.browserKey, profileId: tp.profileId, browserSession: bs ? bs.id : null, command: p.command, result: p.result, position, before, after, afterSame: p.afterSame, url: tp.lastUrl || p.url || null, holder: tp.human ? 'user' : null, job: typeof keeper?.jobOf === 'function' ? keeper.jobOf(tp.browserKey) : null });
-    if (lost) entry.framesLost = { at: now(), why: 'storage' };
+    if (lost) entry.framesLost = { at: now(), why: 'storage', which: ['before', 'after'].filter((w) => p[w] && p[w].data) };
     if (bs) { if (!isFit) bs.count++; bs.lastAt = Math.max(bs.lastAt || 0, entry.at); } // a session counts the agent's actions; a fit rides beside
     appendIndex(scope, entry, { file: true, pics, said: () => said(nowOf(entry), true) });
     tp.entries++;

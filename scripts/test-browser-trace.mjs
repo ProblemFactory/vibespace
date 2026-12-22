@@ -469,7 +469,7 @@ console.log('— ⑨ B-574d: a step\'s pictures, its file and its line are ONE j
   // (refuses → a code); its synchronous writes are counted
   const stage = (w) => {
     const P = fs.promises, was = {}, wasS = {}, here = (f) => String(f).startsWith(w.DATA);
-    const st = { seen: [], sync: [], holds: null, refuses: null, before: null, waiting: [] };
+    const st = { seen: [], sync: [], holds: null, refuses: null, before: null, waiting: [], opensOnly: false, opened: 0 };
     for (const k of ['mkdir', 'writeFile', 'appendFile', 'unlink']) {
       was[k] = P[k];
       P[k] = async function (f, ...a) {
@@ -479,6 +479,7 @@ console.log('— ⑨ B-574d: a step\'s pictures, its file and its line are ONE j
         if (st.holds && st.holds(k, n)) await new Promise((r) => st.waiting.push(r));
         const no = st.refuses && st.refuses(k, n, f, a[0]);
         if (no) throw Object.assign(new Error('a placed refusal'), { code: no });
+        if (st.opensOnly && k === 'writeFile') { const h = await P.open(f, a[1].flag || 'w', a[1].mode); await h.close(); st.opened++; return; }   // the hub ends between this call's open and its bytes
         return was[k].call(P, f, ...a);
       };
     }
@@ -506,14 +507,14 @@ console.log('— ⑨ B-574d: a step\'s pictures, its file and its line are ONE j
   const nextStart = (w) => { const tr = mkRecorder(w, []); const got = tr.list({ profileId: P1, limit: 100 }); tr.shutdown(); return got; };
   const RS = read('src/server/browser-trace.js'), RF = 'src/server/browser-trace.js';
   const copy = (from, to, tag) => M.load(RF, editAnchor(RS, from, to, RF), 'lane-' + tag);
-  const LOOP = copy('if (laneStopped) { if (!outFor()) laneNow([job]); return; }', 'if (true) { laneNow([job]); return; }', 'on-the-loop');
+  const LOOP = copy('if (laneStopped) { laneNow([job]); return; }', 'if (true) { laneNow([job]); return; }', 'on-the-loop');
   const LINE1 = copy('    let lost = 0;\n', "    await lineIn(scope, INDEX_FILE, JSON.stringify(entry) + '\\n');\n    let lost = 0;\n", 'line-first');
   const NOBOUND = copy('if (!need || handBytes + need <= stepPicsMax) return false;', 'return false;', 'no-bound');
   const NAMESIT = copy('lost++; pictureGone(job, p.file);', 'lost++;', 'names-a-picture-not-kept');
   const NORETRY = copy('      await pause(laneRetryMs);\n', '      return;\n', 'line-given-up');
   const NOLINEEND = copy("(halfLine.has(file) ? '\\n' : '') + line, {", 'line, {', 'no-line-end');
-  const STOPLOSES = copy('    laneNow(jobs);\n', '', 'stop-writes-nothing');
-  const STOPWAITS = copy('if (jobs.length && out) {', 'if (false) {', 'stop-waits-for-the-disk');
+  const STOPLOSES = copy('laneNow(laneQ.splice(0));', 'laneQ.splice(0);', 'stop-writes-nothing');
+  const STOPWAITS = copy('if (out) { atStop.left++;', 'if (false) { atStop.left++;', 'stop-waits-for-the-disk');
   const SAYSMORE = copy('if (slowSaid) return; slowSaid = true;', '', 'said-each-time');
   const DROPS = copy('    const moveAside = () => {\n', '    const moveAside = () => {\n      for (let i = laneQ.length - 1; i > 0; i--) if (laneQ[i].scope === id) laneQ.splice(i, 1);\n', 'forget-drops-steps');
   const keep = setInterval(() => { }, 1000);   // the recorder's own timers hold no process: the scenes do
@@ -793,12 +794,141 @@ console.log('— ⑨ B-574d: a step\'s pictures, its file and its line are ONE j
     const o = await refusedRun(R, 'lane-refused-held'), oR = await refusedRun(TRIESON, 'lane-refused-beside', { beside: true });
     ok(o.during === 0 && J9(o.next) === J9([OLD, NEW]), '⑨ (o) a line the full disk refused, the sweep making room meanwhile: from the rewrite\'s first act the line is held like the others and follows the new index — the sweep never waits for it, the next start reads both steps', o);
     ok(oR.during > 0, '⑨ CONTROL (o): a refused line that goes on being tried beside the rewrite — RED', oR);
+
+    // ── round 434's cures (主开发 r15273 (2) / r15279 (2)) ──
+    const jpgHeld = (k9, n) => k9 === 'writeFile' && n.endsWith('.jpg'), KEB = `s-b|${require('../src/browser-stream.js').EPHEMERAL_REF}`;
+    const textOf = (w, f) => { try { return fs.readFileSync(path.join(w.DATA, 'browser-trace', P1, f), 'utf8').slice(0, 9); } catch { return null; } };
+    // (p) A RE-FIT WHOSE NEW PICTURE IS NOT KEPT — past the bound, refused by the disk, or past the half of the stop: the run keeps the one it had
+    const refitRun = async (Rmod, name, how) => {
+      let at9 = 1000;
+      const { w, tr, K, st } = await armed(name, Rmod, { ...(how === 'bound' ? { stepPicsMax: 4000 } : {}), tick: () => at9 });
+      let on = true;
+      try {
+        await tr.watch({ sessionId: 's-b' });
+        fit(w, K, 'r1', 900, 700); await tr.whenWritten();   // the run's first picture stands (about 3 KB)
+        const id = tr.list({ profileId: P1 }).find(isFit).id;
+        if (how === 'refused') st.refuses = (k9, n) => (k9 === 'writeFile' && n.includes('-after-2') ? 'ENOSPC' : null);
+        else { st.holds = jpgHeld; fit(w, KEB, 'o1', 900, 700); await until(() => st.waiting.length === 1, 'the other browser\'s picture waiting for the disk'); }
+        clock += SEC; fit(w, K, 'r2', 901, 700);
+        if (how === 'stop') { st.cost = (n) => { at9 += n.endsWith('.jpg') ? 3000 : 0; }; tr.shutdown(); on = false; st.cost = null; st.release(); } else { st.release(); await tr.whenWritten(); }
+        const e = nextStart(w).find((x9) => x9.id === id) || {}, live = tr.list({ profileId: P1 }).find((x9) => x9.id === id) || {};
+        const say = (x9) => [x9.n, x9.after ? x9.after.file.replace(id, 'tr') : null, x9.framesLost ? x9.framesLost.which.join() : '-'].join(' ');
+        return { disk: say(e), page: say(live), bytes: textOf(w, `${id}-after.jpg`), pictures: jpgs(w).length };
+      } finally { st.off(); if (on) tr.shutdown(); }
+    };
+    const DROPSOLD = copy('const putOut = ({ entry: e, old }) => (old && e.after && e.after.file !== old.file && !(e.before && e.before.file === old.file) ? old.file : null);', 'const putOut = ({ old }) => (old ? old.file : null);', 'old-picture-dropped-all-the-same');
+    const GIVESNONE = copy('if (old) { e.after = { ...old }; e.afterSame = !!job.oldSame; } else {', '{', 'run-left-with-none');
+    const KEPT9 = { disk: '2 tr-after.jpg -', page: '2 tr-after.jpg -', bytes: 'JPEG-r1a-', pictures: 1 };
+    for (const [how, words] of [['bound', 'past the bound of pictures waiting'], ['refused', 'refused by the disk'], ['stop', 'past the half of the stop\'s own time']]) {
+      const p9 = await refitRun(R, `lane-refit-${how}`, how), pR = await refitRun(DROPSOLD, `lane-refit-${how}-drops`, how);
+      ok(J9(p9) === J9(KEPT9), `⑨ (p) a page-size step takes the run's place and its new picture is ${words}: the run keeps the picture it had — on the disk, in the list and at the next start — counts the step, and says nothing of a lost picture`, p9);
+      ok(pR.bytes === null && pR.pictures === 0, `⑨ CONTROL (p, ${how}): the old picture dropped all the same — the run ends with none — RED`, pR);
+    }
+    const pN = await refitRun(GIVESNONE, 'lane-refit-none', 'refused');
+    ok(pN.disk === '2  after', '⑨ CONTROL (p): a run whose refused picture is not taken back for the old one ends with none and says it was lost — RED', pN);
+    // (q) two re-fits wait and the first one's picture is refused: the next one puts out the picture that really stands
+    const chainRun = async (Rmod, name) => {
+      const { w, tr, K, st } = await armed(name, Rmod);
+      try {
+        fit(w, K, 'q1', 900, 700); await tr.whenWritten();
+        st.holds = jpgHeld; st.refuses = (k9, n) => (k9 === 'writeFile' && n.includes('-after-2') ? 'ENOSPC' : null);
+        clock += SEC; fit(w, K, 'q2', 901, 700); clock += SEC; fit(w, K, 'q3', 902, 700);
+        await until(() => st.waiting.length === 1, 'the first re-fit\'s picture waiting for the disk');
+        st.release(); await tr.whenWritten();
+        const L = nextStart(w).filter(isFit);
+        return { runs: L.length, n: L[0] && L[0].n, after: L[0] && L[0].after && L[0].after.file.replace(L[0].id, 'tr'), lost: !!(L[0] && L[0].framesLost), pictures: jpgs(w).map((f9) => f9.replace(/^tr-[0-9a-f]{12}/, 'tr')).join() };
+      } finally { st.off(); tr.shutdown(); }
+    };
+    const FORGETS = copy('for (const j of mine) if (j !== job && j.old && j.old.file === file) { j.old = old; j.oldSame = !!job.oldSame; }', '', 'later-refit-not-told');
+    const q9 = await chainRun(R, 'lane-refit-chain'), qR = await chainRun(FORGETS, 'lane-refit-chain-untold');
+    ok(J9(q9) === J9({ runs: 1, n: 3, after: 'tr-after-3.jpg', lost: false, pictures: 'tr-after-3.jpg' }), '⑨ (q) two re-fits wait, the first one\'s picture is refused: the run ends with the second one\'s, and the picture that stood till then is gone', q9);
+    ok(qR.pictures === 'tr-after-3.jpg,tr-after.jpg', '⑨ CONTROL (q): the later re-fit not told — it drops a picture that never was, and the old one stays, named by no line — RED', qR);
+    // (r) a picture lost at the run's first step: said over a later re-fit, of the side that still has none
+    const carryRun = async (Rmod, name) => {
+      const { w, tr, K, st } = await armed(name, Rmod);
+      try {
+        action(w, K, 'c1'); await tr.whenWritten();   // its last frame is the run's picture before
+        st.refuses = (k9, n) => (k9 === 'writeFile' && n.endsWith('.jpg') ? 'ENOSPC' : null);
+        clock += SEC; fit(w, K, 'c2', 900, 700); await tr.whenWritten();
+        const sides = () => { const e = nextStart(w).find(isFit) || {}; return `${e.n || 0} ${e.before ? 'B' : '-'}${e.after ? 'A' : '-'} ${e.framesLost ? [...e.framesLost.which].sort().join() : 'none'}`; };
+        const first = sides(); st.refuses = null;
+        clock += SEC; fit(w, K, 'c3', 901, 700); await tr.whenWritten();
+        return { first, then: sides() };
+      } finally { st.off(); tr.shutdown(); }
+    };
+    const LETSGO = copy('((run.framesLost && run.framesLost.which.includes(w)) || (lost && w === \'after\'))', "(lost && w === 'after')", 'lost-side-forgotten');
+    const r9c = await carryRun(R, 'lane-lost-carried'), r9R = await carryRun(LETSGO, 'lane-lost-forgotten');
+    ok(r9c.first === '1 -- after,before' && r9c.then === '2 -A before', '⑨ (r) both pictures of a run\'s first step refused, the next re-fit\'s kept: the run says of its before picture that it was lost, and of the one it has nothing', r9c);
+    ok(r9R.then === '2 -A none', '⑨ CONTROL (r): a re-fit that forgets it — the lost before picture reads as one that never was — RED', r9R);
+    // (s) a side that never had a picture is never said to be lost: the first step after the stream opened, past the bound
+    const neverRun = async (Rmod, name) => {
+      const { w, tr, K, st } = await armed(name, Rmod, { stepPicsMax: 100 });
+      try { fit(w, K, 'e1', 900, 700); await tr.whenWritten(); const e = nextStart(w).find(isFit) || {}; return e.framesLost ? e.framesLost.which.join() : null; } finally { st.off(); tr.shutdown(); }
+    };
+    const BOTHSIDES = copy("which: ['before', 'after'].filter((w) => p[w] && p[w].data) };", "which: ['before', 'after'] };", 'both-sides-said');
+    const s9n = await neverRun(R, 'lane-never-was'), s9R = await neverRun(BOTHSIDES, 'lane-never-was-said');
+    ok(s9n === 'after' && s9R === 'before,after', '⑨ (s) a step with no picture before it (the stream had just opened), its picture after refused by the bound: the after side alone is lost; CONTROL: both said — RED', { s9n, s9R });
+    // (t) the picture is opened WITHOUT cutting it: the lane's open still out when the stop writes the same picture, and nothing after it
+    const cutRun = async (Rmod, name) => {
+      const { w, tr, K, st } = await armed(name, Rmod);
+      try {
+        st.holds = jpgHeld; action(w, K, 'u1'); await until(() => st.waiting.length === 1, 'the first picture waiting for the disk');
+        tr.shutdown(); const e = indexLines(w)[0] || {};
+        st.opensOnly = true; st.release(); await until(() => st.opened === 1, 'the late open');
+        return textOf(w, `${e.id}-before.jpg`);
+      } finally { st.off(); }
+    };
+    const CUTS = copy('const PIC_FLAG = fs.constants.O_WRONLY | fs.constants.O_CREAT;', "const PIC_FLAG = 'w';", 'picture-cut-by-a-late-open');
+    const t9 = await cutRun(R, 'lane-late-open'), t9R = await cutRun(CUTS, 'lane-late-open-cuts');
+    ok(t9 === 'JPEG-u1b' && t9R === '', '⑨ (t) an open that was out at the stop lands after the stop has written that picture, and VibeSpace ends before its bytes: the picture stands; CONTROL: opened as a new file — the picture is empty — RED', { t9, t9R });
+    // (u) a browser whose own folder still waits for the disk is a scope already
+    const folderRun = async (Rmod, name) => {
+      const { w, tr, st } = await armed(name, Rmod);
+      try {
+        await tr.watch({ sessionId: 's-b' }); st.holds = (k9) => k9 === 'mkdir';
+        action(w, KEB, 'n1'); await until(() => st.waiting.length === 1, 'the new folder waiting for the disk');
+        return { folder: fs.existsSync(path.join(w.DATA, 'browser-trace', 'ephemeral')), steps: tr.list({ sessionId: 's-b' }).length };
+      } finally { st.off(); await tr.whenWritten(); tr.shutdown(); }
+    };
+    const DISKSCOPES = copy('for (const by of [indexes, markersBy]) for (const [sc, l] of by) if (l.length && !names.includes(sc) && SCOPE_RE.test(sc)) names.push(sc);', '', 'scopes-of-the-disk-alone');
+    const u9 = await folderRun(R, 'lane-folder-waits'), uR = await folderRun(DISKSCOPES, 'lane-folder-waits-disk');
+    ok(!u9.folder && u9.steps === 1, '⑨ (u) the first step of a browser whose folder is not on the disk yet is in the list of its conversation', u9);
+    ok(!uR.folder && uR.steps === 0, '⑨ CONTROL (u): the browsers read from the disk alone — the step the page was just told of is in no list — RED', uR);
+    // (v) half a line on the disk when the stop comes: the stop writes it whole on a line of its own
+    const halfStop = async (Rmod, name) => {
+      const { w, tr, said, K, st } = await armed(name, Rmod, { laneRetryMs: 60000 });
+      let n = 0;
+      try {
+        st.refuses = (k9, f9, file, data) => { if (k9 !== 'appendFile' || f9 !== R.INDEX_FILE || n++) return null; fs.appendFileSync(file, String(data).slice(0, 40)); return 'ENOSPC'; };
+        action(w, K, 'v1'); await until(() => said.some((x9) => /a line was not written/.test(x9)), 'half a line');
+        tr.shutdown(); return nextStart(w).length;
+      } finally { st.off(); }
+    };
+    const GLUED = copy("(flag === 'a' && halfLine.has(path.join(dir, f)) ? '\\n' : '') + data", 'data', 'stop-behind-the-half-line');
+    const v9s = await halfStop(R, 'lane-half-at-stop'), v9R = await halfStop(GLUED, 'lane-half-at-stop-glued');
+    ok(v9s === 1 && v9R === 0, '⑨ (v) a line half written, and the stop comes before it is tried again: the stop writes it whole, on a line of its own; CONTROL: straight behind the half — one torn line, the step is gone — RED', { v9s, v9R });
+    // (w) a step given after the stop's own turn, the disk not answering: counted in the stop's line
+    const lateRun = async (Rmod, name) => {
+      const { w, tr, said, K, st } = await armed(name, Rmod, { stepSlowMs: 20 });
+      try {
+        st.holds = jpgHeld; action(w, K, 'x1'); action(w, K, 'x2'); await until(() => st.waiting.length === 1, 'the first picture waiting for the disk'); await wait(80);
+        const sync0 = st.sync.length; tr.shutdown(); put(tr, OLD, clock + 1, 1);
+        return { sync: st.sync.length - sync0, said: said.filter((x9) => /not written at the stop/.test(x9)).map((x9) => Number((/(\d+) step\(s\)/.exec(x9) || [])[1])), path: said.some((x9) => x9.includes(w.DATA)) };
+      } finally { st.off(); }
+    };
+    const UNCOUNTED = copy('if (laneStopped) { laneNow([job]); return; }', 'if (laneStopped) { if (!outFor()) laneNow([job]); return; }', 'after-the-stop-uncounted');
+    const w9 = await lateRun(R, 'lane-after-stop'), w9R = await lateRun(UNCOUNTED, 'lane-after-stop-uncounted');
+    ok(w9.sync === 0 && J9(w9.said) === '[2,3]' && !w9.path, '⑨ (w) two steps wait at the stop and one is given after it, the disk not answering: nothing more is asked of the disk, and the stop\'s line is said again with the count of all three', w9);
+    ok(J9(w9R.said) === '[2]', '⑨ CONTROL (w): the step given after the stop counted nowhere — RED', w9R);
   } finally { clearInterval(keep); }
   // the words: one step's own card alone
   const SW9 = await import('../src/lib/browser-session-words.js');
   const LOST = 'Its pictures were not kept because the storage did not take them', zh9 = (await import('../src/lib/i18n-zh.js')).default, ja9 = (await import('../src/lib/i18n-ja.js')).default;
-  ok(SW9.noPictureText({ framesLost: { why: 'storage' } }, 'before') === LOST && SW9.noPictureText({ framesLost: { why: 'storage' } }, 'after') === LOST && /^no before frame/.test(SW9.noPictureText({}, 'before')) && /^no after frame/.test(SW9.noPictureText({}, 'after')) && !!zh9[LOST] && !!ja9[LOST],
+  const S9 = (which, more = {}) => ({ framesLost: { why: 'storage', which }, ...more }), NOBEFORE = /^no before frame/, NOAFTER = /^no after frame/;
+  ok(SW9.noPictureText(S9(['before', 'after']), 'before') === LOST && SW9.noPictureText(S9(['before', 'after']), 'after') === LOST && NOBEFORE.test(SW9.noPictureText({}, 'before')) && NOAFTER.test(SW9.noPictureText({}, 'after')) && !!zh9[LOST] && !!ja9[LOST],
     '⑨ the words: a step whose pictures were not kept says so in its own card (the step\'s dialog and the replay read ONE function), any other step without a picture says what it said; zh and ja');
+  ok(NOBEFORE.test(SW9.noPictureText(S9(['after']), 'before')) && SW9.noPictureText(S9(['after']), 'after') === LOST && NOAFTER.test(SW9.noPictureText(S9(['before', 'after'], { framesRemoved: { why: 'size' } }), 'after')),
+    '⑨ the words are said of the side that was lost alone — never of a before picture that never was, nor of a step whose pictures the size limit took (r15279 (b))');
   const v9 = read('src/lib/browser-trace-view.js'), r9 = read('src/lib/browser-replay-window.js');
   ok(v9.includes("el('div', 'browser-trace-dialog-missing', noPictureText(e, which))") && r9.includes('empty.textContent = noPictureText(e, st.which);'), '⑨ (pinned) the step\'s dialog and the replay draw those words');
 }
