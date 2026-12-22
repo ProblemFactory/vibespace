@@ -466,10 +466,83 @@ function armRestoredCapture(id, s) {
   });
 }
 
-let recaptureNow = null;   // this start's recapture (restoreSessionsBody's recaptureIds): the one arming of a conversation with no id
+// THE ID RECAPTURE STANDS IN A SCOPE OF ITS OWN (主开发 r15104): the let-go below asks it for the hub's life, and a witness that waits holds its
+// adoption. Declared inside restoreSessionsBody, either one kept that start's whole scope: every survivor's folded buffer with it
+function idRecapture() {
+  // B-7e2d (主开发 r11503): ONE adoption body for the restore's two roads — the witness (a local terminal conversation, F3) and the
+  // folder-and-time picker (chat, a hub with no process file system); ONE THREAD, ONE CONVERSATION (F4): refused, said by ids, when
+  // another live conversation holds the thread. → true when adopted
+  const adoptRestoredThread = (id, s, threadId, m) => {
+    const holder = threadId ? [...activeSessions].find(([oid, os]) => oid !== id && !!os && (os.backendSessionId === threadId || os.claudeSessionId === threadId)) : null;
+    if (holder) { console.log(`[restore] ${id}: codex thread ${threadId} is already conversation ${holder[0]}'s — not adopted`); return false; }
+    s.backendSessionId = threadId || null;
+    s.claudeSessionId = null;
+    require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
+    if (m && m.name) s.name = m.name;
+    if (m && m.cwd) s.cwd = m.cwd;
+    delete s._codexPicking;
+    if (s.backendSessionId && s.sockName) {
+      try { const ch = { name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }; if (patchSessionMeta) patchSessionMeta(s.sockName, ch, { durable: true }).catch(() => { }); else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...ch }, { durable: true }); } catch {}   // r10208: patched OFF the loop (durable); the one-read write for a caller with no patch
+    }
+    return !!s.backendSessionId;
+  };
+  const restorePicks = new Set();   // S4 (主开发 r11625): the conversations THIS pass's picker tries — a create's own capture is never swept
+  const recaptureIds = (attempts, only = null, byPicker = false) => {   // r6695 (5): `only` — a late survivor's own; M1 (r11625): `byPicker` — its sidecar records no birth
+    let missing = false;
+    for (const [id, s] of activeSessions) {
+      if (only && id !== only) continue;
+      if (s.backend === 'codex' && !s.backendSessionId) {
+        if ((s._codexPicking && !restorePicks.has(id)) || s._codexWitness === 'waiting') continue;   // S4 (主开发 r11625): a capture already running (the create's picker, a witness) is its own — never swept, never marked ended
+        // F2: another machine — nothing on this hub reaches its file; its refusal says so (never a restart's promise)
+        if (s.host) {
+          // B-7e2d (主开发 r14696): a terminal conversation on a PAIRED MACHINE asks its own device, as at its create (the op
+          // codex-own-thread, by its id alone); an agent without the op, or a machine with no process file system, ends as the release does
+          if (s.mode !== 'chat' && s._agentdSession && hosts && typeof hosts.connectedDevice === 'function') {
+            const CSd = require('../codex-session-store');
+            CSd.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => null,
+              ownAsync: CSd.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(s.host), sid: id }),
+              onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CSd.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; },
+              onNoBirth: () => { if (!s.backendSessionId) s._codexCaptureEnded = true; }, announce: broadcastActiveSessions });
+            continue;
+          }
+          if (s.mode !== 'chat') s._codexCaptureEnded = true; continue;
+        }
+        const CS = require('../codex-session-store');
+        // F3 (主开发 r11503): a LOCAL terminal conversation is armed with the SAME witness as at its create — its wrapper's birth from its
+        // own sidecar, off the loop; no end while it lives without an id — never the five tries of the folder and the clock
+        if (!byPicker && CS.captureRoadOf({ mode: s.mode, host: s.host, backendSessionId: s.backendSessionId }) === 'witness') {
+          // S3 (主开发 r11625): its own sidecar by its id alone — no socket path, as the create (a path made the resolver walk every process)
+          CS.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => require('./wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, null).then(CS.sidecarBirthOf),
+            onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CS.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; },
+            onNoBirth: () => recaptureIds(5, id, true), announce: broadcastActiveSessions });   // M1: a sidecar with no birth — the release's five tries, at once
+          continue;
+        }
+        if (s.mode !== 'chat') { s._codexPicking = true; restorePicks.add(id); }   // F2: «not matched yet» while it tries (no process file system, or M1's no birth)
+        try {
+          const matched = pickCodexThreadCandidate({ activeSessions, webuiSessionId: id, cwd: s.cwd, createdAt: s.createdAt, baselineThreadIds: null, pathLib: path });
+          // no create-time baseline here — refuse clearly-stale threads (the
+          // same startedAt window the claude lock guard uses)
+          if (matched && (Number(matched.startedAt) || 0) > (s.createdAt || 0) - 5000) {
+            // S1 (主开发 r11628): ONE THREAD, ONE CONVERSATION AT THE PICK — while a local conversation waits for its witness (at the restore's
+            // own pass no holders walk has run yet), adopted only on a holders walk that began after the pick; told when it lands
+            const tid = matched.backendSessionId || matched.sessionId || null;
+            CS.pickStands(activeSessions, id, tid).then((ok) => {
+              if (ok && activeSessions.get(id) === s && !s.backendSessionId && adoptRestoredThread(id, s, tid, matched)) broadcastActiveSessions();
+            }).catch(() => { });   // r11740 F2: a throw in the adoption is a no — the next pass tries again
+          }
+        } catch {}
+        if (!s.backendSessionId) missing = true;
+        if (!s.backendSessionId && attempts <= 1 && s._codexPicking) { delete s._codexPicking; restorePicks.delete(id); s._codexCaptureEnded = true; }   // F2: its tries spent — the true way out
+      }
+    }
+    if (missing && attempts > 1) setTimeout(() => recaptureIds(attempts - 1, only, byPicker), 2000);
+  };
+  return recaptureIds;
+}
+const recaptureIds = idRecapture();
 // B-7e2d's follow (主开发 r15077): THE THREAD OF A PROGRAM THAT ENDED IS LET GO. A Codex terminal on a paired machine adopts its thread A
-// from its device; its link drops (or this hub restarts), the device ends that CLI, and the wrapper attaches again with the same config:
-// the device opens its command anew under the same conversation. THE COMMAND ITSELF TELLS whose thread the new program can be: a
+// from its device; this hub restarts (or the attach's loopback dies with a code of its own), the device ends that CLI, and the wrapper
+// attaches again with the same config: the device opens its command anew under the same conversation. THE COMMAND ITSELF TELLS whose thread the new program can be: a
 // terminal started as a resume names A in it and keeps A; any other starts a thread of its own at its first prompt, and A is not it —
 // kept, the hub showed A for a terminal that ran B, a resume of A opened this terminal, and B stood as an outside row. No count of opens
 // and no saved field: a conversation that adopted before this rule, or whose hub ended between the open and the write, is judged the
@@ -487,7 +560,7 @@ function letGoThread(id, s, program) {
   lost.then(() => {
     if (activeSessions.get(id) !== s || s.backendSessionId) return;
     delete s._codexWitness;
-    if (recaptureNow) recaptureNow(5, id);
+    recaptureIds(5, id);
   });
   console.log(`[session] ${id}: its machine opened a new program whose command does not name its thread — codex thread ${threadId} let go, its machine is asked again`);
   return true;
@@ -2024,7 +2097,9 @@ function restoreSessionsBody() {
   };
   runKeptNow = P.runKept || null;   // B-882d's wider gap: the dead sockets' own kept copies this probe read (a run-time record stands)
   const sockets = fs.readdirSync(SOCKETS_DIR).filter(f => f.startsWith('cw-'));
-  if (sockets.length) console.log(`  Found ${sockets.length} existing session(s), reconnecting...`);   // none: every pass below is over an empty list, up to the registration's own return (r15077: a start with no survivor has its recapture too)
+  if (!sockets.length) { restoreRoadsDone(); return; }   // r10918: no survivor — the restore's last batch is this one
+
+  console.log(`  Found ${sockets.length} existing session(s), reconnecting...`);
   // Dial-session bridges live in THIS process — recreate them on the SAME
   // recorded port so the surviving wrapper's attach reconnect lands (the
   // host-mounts tunnel re-own pattern). Must happen before wrappers retry.
@@ -2320,74 +2395,6 @@ function restoreSessionsBody() {
       for (const t of tasks) { try { s._startSubagentWatcher(t.tuid, t.agentId, 0, undefined, { fromEnd: true }); } catch {} }
     }
   };
-  // B-7e2d (主开发 r11503): ONE adoption body for the restore's two roads — the witness (a local terminal conversation, F3) and the
-  // folder-and-time picker (chat, a hub with no process file system); ONE THREAD, ONE CONVERSATION (F4): refused, said by ids, when
-  // another live conversation holds the thread. → true when adopted
-  const adoptRestoredThread = (id, s, threadId, m) => {
-    const holder = threadId ? [...activeSessions].find(([oid, os]) => oid !== id && !!os && (os.backendSessionId === threadId || os.claudeSessionId === threadId)) : null;
-    if (holder) { console.log(`[restore] ${id}: codex thread ${threadId} is already conversation ${holder[0]}'s — not adopted`); return false; }
-    s.backendSessionId = threadId || null;
-    s.claudeSessionId = null;
-    require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
-    if (m && m.name) s.name = m.name;
-    if (m && m.cwd) s.cwd = m.cwd;
-    delete s._codexPicking;
-    if (s.backendSessionId && s.sockName) {
-      try { const ch = { name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }; if (patchSessionMeta) patchSessionMeta(s.sockName, ch, { durable: true }).catch(() => { }); else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...ch }, { durable: true }); } catch {}   // r10208: patched OFF the loop (durable); the one-read write for a caller with no patch
-    }
-    return !!s.backendSessionId;
-  };
-  const restorePicks = new Set();   // S4 (主开发 r11625): the conversations THIS pass's picker tries — a create's own capture is never swept
-  const recaptureIds = (attempts, only = null, byPicker = false) => {   // r6695 (5): `only` — a late survivor's own; M1 (r11625): `byPicker` — its sidecar records no birth
-    let missing = false;
-    for (const [id, s] of activeSessions) {
-      if (only && id !== only) continue;
-      if (s.backend === 'codex' && !s.backendSessionId) {
-        if ((s._codexPicking && !restorePicks.has(id)) || s._codexWitness === 'waiting') continue;   // S4 (主开发 r11625): a capture already running (the create's picker, a witness) is its own — never swept, never marked ended
-        // F2: another machine — nothing on this hub reaches its file; its refusal says so (never a restart's promise)
-        if (s.host) {
-          // B-7e2d (主开发 r14696): a terminal conversation on a PAIRED MACHINE asks its own device, as at its create (the op
-          // codex-own-thread, by its id alone); an agent without the op, or a machine with no process file system, ends as the release does
-          if (s.mode !== 'chat' && s._agentdSession && hosts && typeof hosts.connectedDevice === 'function') {
-            const CSd = require('../codex-session-store');
-            CSd.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => null,
-              ownAsync: CSd.deviceOwnThreadAsk({ deviceOf: () => hosts.connectedDevice(s.host), sid: id }),
-              onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CSd.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; },
-              onNoBirth: () => { if (!s.backendSessionId) s._codexCaptureEnded = true; }, announce: broadcastActiveSessions });
-            continue;
-          }
-          if (s.mode !== 'chat') s._codexCaptureEnded = true; continue;
-        }
-        const CS = require('../codex-session-store');
-        // F3 (主开发 r11503): a LOCAL terminal conversation is armed with the SAME witness as at its create — its wrapper's birth from its
-        // own sidecar, off the loop; no end while it lives without an id — never the five tries of the folder and the clock
-        if (!byPicker && CS.captureRoadOf({ mode: s.mode, host: s.host, backendSessionId: s.backendSessionId }) === 'witness') {
-          // S3 (主开发 r11625): its own sidecar by its id alone — no socket path, as the create (a path made the resolver walk every process)
-          CS.armCodexWitness({ id, session: s, activeSessions, wrapperOf: () => require('./wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, null).then(CS.sidecarBirthOf),
-            onAdopt: (tid) => { const ok = adoptRestoredThread(id, s, tid, CS.keptThreadEntryOf(tid)); if (ok) broadcastActiveSessions(); return ok; },
-            onNoBirth: () => recaptureIds(5, id, true), announce: broadcastActiveSessions });   // M1: a sidecar with no birth — the release's five tries, at once
-          continue;
-        }
-        if (s.mode !== 'chat') { s._codexPicking = true; restorePicks.add(id); }   // F2: «not matched yet» while it tries (no process file system, or M1's no birth)
-        try {
-          const matched = pickCodexThreadCandidate({ activeSessions, webuiSessionId: id, cwd: s.cwd, createdAt: s.createdAt, baselineThreadIds: null, pathLib: path });
-          // no create-time baseline here — refuse clearly-stale threads (the
-          // same startedAt window the claude lock guard uses)
-          if (matched && (Number(matched.startedAt) || 0) > (s.createdAt || 0) - 5000) {
-            // S1 (主开发 r11628): ONE THREAD, ONE CONVERSATION AT THE PICK — while a local conversation waits for its witness (at the restore's
-            // own pass no holders walk has run yet), adopted only on a holders walk that began after the pick; told when it lands
-            const tid = matched.backendSessionId || matched.sessionId || null;
-            CS.pickStands(activeSessions, id, tid).then((ok) => {
-              if (ok && activeSessions.get(id) === s && !s.backendSessionId && adoptRestoredThread(id, s, tid, matched)) broadcastActiveSessions();
-            }).catch(() => { });   // r11740 F2: a throw in the adoption is a no — the next pass tries again
-          }
-        } catch {}
-        if (!s.backendSessionId) missing = true;
-        if (!s.backendSessionId && attempts <= 1 && s._codexPicking) { delete s._codexPicking; restorePicks.delete(id); s._codexCaptureEnded = true; }   // F2: its tries spent — the true way out
-      }
-    }
-    if (missing && attempts > 1) setTimeout(() => recaptureIds(attempts - 1, only, byPicker), 2000);
-  };
   const finish = () => {   // B-cd4b unit 3: after the LAST registration batch (every survivor in the live set): the attaches, the said lines, the timers
   deadFactsNow = null;   // r7934 (6): the boot's map of the dead runs' facts ends with its retires (every one ran in the batches above) — no later retire reads a past boot's answer
   runKeptNow = null;   // B-882d's wider gap: the same for their kept copies
@@ -2496,8 +2503,6 @@ function restoreSessionsBody() {
     }), 3000); // after refreshWebuiPids' pass has populated _childPid (awaited: pidsLanded)
   }
   };
-  recaptureNow = recaptureIds;   // r15077: the dial bridge's word uses the restore's own
-  if (!sockets.length) { restoreRoadsDone(); return; }   // r10918: no survivor — the restore's last batch is this one
   // B-cd4b unit 3 (主开发 r688 / r844): THE REGISTRATION IN BATCHES — its pass grows with the count (~1.3 ms a survivor on the first
   // test machine: 105 ms at 80, the 250 ms law alone near 190). A restore of up to REGISTER_BATCH survivors registers in this one
   // turn, as it always did; a bigger one registers REGISTER_BATCH a turn, each batch AHEAD of every other queued turn

@@ -40,13 +40,14 @@
 //     read left in boot-restore.js, each with its road (RED: a new one). ⑪ the REAL off-loop reader: the one read's verdict; a write
 //     handed over while its read is out ⇒ read again (RED: the stale record). ⑫ a durable patch is on disk when it answers (RED: paced).
 //   ⑬ B-7e2d's follow (主开发 r15077) A SECOND PROGRAM UNDER ONE PAIRED CODEX TERMINAL — the real dial bridge and device client over a
-//     stand-in device, the attach's own words, the command as the dial road writes it: the link dropped with the hub alive, the hub
-//     restarted, the attach before the registration ⇒ the ended program's thread let go (memory, record durable), the device asked again,
-//     the new one's thread adopted. RED: the bridge without its word (twice), the registration that does not ask, the start with no
-//     survivor that returns early. A command that names another thread (a fork's) lets the adopted one go. THE ORDER (r15081): the record
-//     loses the id before the device is asked (RED: the ask not waiting for the write), and a hub that ends between comes back with no
-//     id and asks. CONTROLS: a resumed terminal keeps its thread; a kept program (RED: `existing` not looked at) and a refused open let
-//     nothing go. An answer about the ended program that comes after the open is dropped (RED: adopted).
+//     stand-in device, the attach's own words, the command as the dial road writes it: the attach's loopback dead with the hub alive, the
+//     hub restarted, the attach before the registration ⇒ the ended program's thread let go (memory, record durable), the device asked
+//     again, the new one's thread adopted. RED: the bridge without its word (twice), the registration that does not ask, the let-go that
+//     asks nobody. A command that names another thread (a fork's) lets the adopted one go. THE ORDER (r15081): the record loses the id
+//     before the device is asked (RED: the ask not waiting for the write), and a hub that ends between comes back with no id and asks.
+//     CONTROLS: a resumed terminal keeps its thread; an open answered `existing` (a word no device sends yet: planted; RED: not looked
+//     at) and a refused open let nothing go. An answer about the ended program that comes after the open is dropped (RED: adopted).
+//     r15104: the recapture the let-go asks for the hub's life is declared outside the start's own scope (RED: a planted copy inside).
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -467,7 +468,7 @@ try {
     // THE STAND-IN DEVICE: each link a pair of in-memory ends (a dropped one is dialled anew); it opens the command it is handed, holds ONE
     // program under a conversation's id (its thread null until its first prompt), ends its programs with the link, and answers codex-own-thread
     const device = () => {
-      const dev = { opens: [], own: new Map(), asks: 0, refuse: false, link: null };
+      const dev = { opens: [], own: new Map(), asks: 0, kills: 0, refuse: false, link: null };
       const dial = () => {
         const a = new EventEmitter(), b = new EventEmitter();
         a.write = (d) => { const x = Buffer.from(d); setImmediate(() => b.emit('data', x)); return true; }; b.write = (d) => { const x = Buffer.from(d); setImmediate(() => a.emit('data', x)); return true; };
@@ -475,9 +476,10 @@ try {
           if (m.op === 'hello') { D.control({ op: 'hello-ack', protoVersion: PROTO_VERSION, daemonVersion: 'fake-device', platform: 'linux', arch: 'x64', nodeVersion: process.version, capabilities: ['codex-own-thread'] }); return; }
           if (m.op === 'open-session') {
             if (dev.refuse) { D.control({ op: 'session-error', chan: m.chan, error: 'the program did not start' }); return; }
-            const prog = { sid: m.sid, thread: null }; dev.opens.push(prog); dev.own.set(m.sid, prog);
+            const prog = { sid: m.sid, chan: m.chan, thread: null }; dev.opens.push(prog); dev.own.set(m.sid, prog);
             D.control({ op: 'session-open', chan: m.chan, pid: noProcessPid(930 + dev.opens.length) }); return;
           }
+          if (m.op === 'kill-session') { for (const [sid, p] of dev.own) if (p.chan === m.chan) dev.own.delete(sid); dev.kills++; D.control({ op: 'session-exit', chan: m.chan, code: 0 }); return; }   // the bridge ends the program of an attach that is gone
           if (m.op === 'codex-own-thread') { dev.asks++; const p = dev.own.get(m.sid); D.control({ op: 'codex-own-thread-result', id: m.id, ...(!p ? { state: 'not-held' } : p.thread ? { state: 'own', threadId: p.thread, kind: 'primary' } : { state: 'none' }) }); }
         } });
         dev.link = { a, b }; return a;
@@ -499,7 +501,9 @@ try {
     // the restore's own long timers (its ladder, its passes) are HELD; its 4 s recapture is handed back, run by the scene
     const heldPasses = (run) => { const st = globalThis.setTimeout, held = []; globalThis.setTimeout = (fn, ms, ...a) => (ms >= 2000 ? (held.push({ fn, ms }), { unref() { }, ref() { } }) : st(fn, ms, ...a)); try { run(); } finally { globalThis.setTimeout = st; } return held.filter((h) => h.ms === 4000).map((h) => h.fn); };
     // THE SCENE: a hub that started with NO survivor opens the terminal; its CLI's thread A is adopted (record and all); then `how` —
-    //   live: the link drops, the hub lives · restart: a new hub over the same data registers the survivor, then the attach comes ·
+    //   live: the attach's loopback to the bridge dies, the hub lives (its attach ends with a code of its own, so its wrapper comes back; a
+    //     DEVICE link that drops then ends the attach with code 0, and nothing is opened again) ·
+    //   restart: a new hub over the same data registers the survivor, then the attach comes ·
     //   late: the attach comes BEFORE the survivor is registered · between: as live, and the hub ends after the id was let go and before its
     //   device was asked. The second program is asked twice before a prompt is typed; the prompt makes B. `slow`: the record's write that
     //   loses the id is held by the scene while the clock moves on
@@ -530,12 +534,12 @@ try {
           T.backendSessionId = A;   // as its create adopts it (src/ws-create.js adoptCodexThread), its record with it
           fs.writeFileSync(recF, JSON.stringify({ webuiSessionId: ID, name: 'paired', cwd: T.cwd, backend: 'codex', mode: 'terminal', host: 'h1', agentdSession: true, dialDeviceId: 'd1', bridgePort: port, createdAt: T.createdAt, backendSessionId: A, claudeSessionId: null }));
           let passes = [];
-          if (!alive) bridge.close(ID);
-          dev.drop(); const ended = !alive || await until(() => a1.ctl.some((m) => m.op === 'session-exit')); a1.sock.destroy();
-          if (!alive) hub();   // a new hub: nothing in memory, the record on disk
+          let ended = true;
+          if (alive) { a1.sock.destroy(); ended = await until(() => dev.kills >= 1); }   // the bridge heard its loopback die and ended the program on the device
+          else { bridge.close(ID); dev.drop(); a1.sock.destroy(); hub(); }   // a new hub: nothing in memory, the record on disk
           if (how === 'restart') passes = heldPasses(() => X.api.restoreSessions());
           if (how === 'late') await bridge.ensure({ sid: ID, deviceId: 'd1', port });
-          if (kept) { const open0 = dev.dm.openSession.bind(dev.dm); dev.dm.openSession = async (o) => { const h = await open0(o); h.ready = h.ready.then((r) => ({ ...r, existing: true })); return h; }; }   // a device that kept the program over the dropped link
+          if (kept) { const open0 = dev.dm.openSession.bind(dev.dm); dev.dm.openSession = async (o) => { const h = await open0(o); h.ready = h.ready.then((r) => ({ ...r, existing: true })); return h; }; }   // a device that kept the program, PLANTED: no device and no client says the word yet
           dev.refuse = refused; told = 0;
           const a2 = await attach(port, cfg); socks.push(a2.sock);
           const out = { first, ended, answered: a2.answered, open: a2.open, opens: dev.opens.length };
@@ -568,7 +572,7 @@ try {
     const asTrain = (x) => formed(x) && x.afterOpen === A && x.end === A && x.recEnd === A && x.asks === 0 && x.patches.length === 0;
     const noWord = require(M.write(BRG, anchored(bgSrc, '            if (ready.existing !== true) this._programOpened(sid, { cmd: msg.cmd, args: msg.args });\n', '', 'r15077-bridge-no-word'), 'r15077-bridge-no-word'));
     const live = await scene('reopen-live', 'live', NEW), liveR = await scene('reopen-live-red', 'live', NEW, { lib: noWord });
-    ok(cured(live) && live.told >= 1, `THE LINK DROPPED, THE HUB ALIVE (a hub that started with no survivor): the second program's command names no thread ⇒ A let go at its open (memory and record, durable, every page told), its device asked again (${live.asksBeforePrompt} asks before the prompt: none held), its first prompt's thread adopted — nothing live holds A any more`, live);
+    ok(cured(live) && live.told >= 1, `THE ATTACH'S LOOPBACK DIED, THE HUB ALIVE (a hub that started with no survivor): the second program's command names no thread ⇒ A let go at its open (memory and record, durable, every page told), its device asked again (${live.asksBeforePrompt} asks before the prompt: none held), its first prompt's thread adopted — nothing live holds A any more`, live);
     ok(asTrain(liveR), 'RED (the bridge that says no word of a new program — the train\'s road): the same scene ends with A on a terminal that runs B, the device never asked again', liveR);
     const rst = await scene('reopen-restart', 'restart', NEW), rstR = await scene('reopen-restart-red', 'restart', NEW, { lib: noWord });
     ok(cured(rst), 'THE HUB RESTARTED, the survivor registered with A from its record, then the attach came: let go, asked again, B adopted', rst);
@@ -577,9 +581,13 @@ try {
     const late = await scene('reopen-late', 'late', NEW), lateR = await scene('reopen-late-red', 'late', NEW, { BRm: noAsk });
     ok(cured(late), 'THE ATTACH CAME BEFORE THE SURVIVOR WAS REGISTERED: its registration asks the bridge which command it opened — A let go there, the restore\'s own pass asks its device, B adopted', late);
     ok(asTrain(lateR), 'RED (a registration that does not ask the bridge): the open went by unheard — A stays', lateR);
-    const early = anchored(brSrc, "  if (sockets.length) console.log(`  Found ${sockets.length} existing session(s), reconnecting...`);", "  if (!sockets.length) { restoreRoadsDone(); return; }\n  console.log(`  Found ${sockets.length} existing session(s), reconnecting...`);", 'r15077-no-survivor-return');
-    const noArm = await scene('reopen-no-arm', 'live', NEW, { BRm: require(M.write('src/server/boot-restore.js', early, 'r15077-no-survivor-return')) });
-    ok(formed(noArm) && noArm.afterOpen === null && noArm.asks === 0 && noArm.end === null, 'RED (a start with no survivor that returns before its recapture stands): A let go and its device never asked — no id at all', noArm);
+    const noArm = await scene('reopen-no-arm', 'live', NEW, { BRm: require(M.write('src/server/boot-restore.js', anchored(brSrc, '    delete s._codexWitness;\n    recaptureIds(5, id);\n', '    delete s._codexWitness;\n', 'r15077-let-go-asks-nobody'), 'r15077-let-go-asks-nobody')) });
+    ok(formed(noArm) && noArm.afterOpen === null && noArm.asks === 0 && noArm.end === null, 'RED (a let-go that asks nobody): A let go and its device never asked — no id at all', noArm);
+    // r15104: what the let-go asks lives as long as the hub, so it is declared OUTSIDE the start's own scope (inside, its closure kept every
+    // survivor's folded buffer for the hub's life) — and that scope hands no function of its own to a name outside it
+    const RECAP = "const recaptureIds = idRecapture();\n", scopeKept = (src) => { const a = src.indexOf('\nfunction restoreSessionsBody() {\n'), body = a < 0 ? '' : src.slice(a, src.indexOf('\n}\n', a)); return { read: body.length > 20000 && body.includes('recaptureIds(5, id)'), inside: /\b(?:const|let|function\*?) (?:idRecapture|recaptureIds|adoptRestoredThread|restorePicks)\b/.test(body) }; };
+    const sk = scopeKept(brSrc), skR = scopeKept(anchored(brSrc, '\nfunction restoreSessionsBody() {\n', '\nfunction restoreSessionsBody() {\n  ' + RECAP, 'r15104-recapture-inside'));
+    ok(brSrc.split('\n' + RECAP).length === 2 && sk.read && !sk.inside && skR.read && skR.inside, 'THE START\'S SCOPE IS LET GO: the id recapture is declared once, outside restoreSessionsBody, which only asks it; RED (declared inside, planted): caught', { sk, skR });
     const ctl = await scene('reopen-resumed', 'live', RESUMED), ctlR = await scene('reopen-resumed-restart', 'restart', RESUMED);
     ok([ctl, ctlR].every((x) => x.first === A && x.said === 0 && asTrain(x)), 'CONTROL (a terminal started as a resume of A): its second program\'s command names A ⇒ A stays, with the hub alive and over a restart — no write, no ask', { ctl, ctlR });
     const fork = await scene('reopen-fork', 'live', FORK);
@@ -593,7 +601,7 @@ try {
     ok(btw.open && btw.registered && btw.afterOpen === null && btw.back.asked === 0 && btw.back.registered && btw.back.id === null && btw.back.open && btw.opens === 2 && btw.asksBeforePrompt >= 1 && btw.end === B && btw.recEnd === B && btw.said === 1, 'A HUB THAT ENDS BETWEEN THE TWO comes back with NO id — never the old one — and asks: B adopted', btw);
     const keepCut = require(M.write(BRG, anchored(bgSrc, 'if (ready.existing !== true) this._programOpened(', 'this._programOpened(', 'r15077-kept-as-new'), 'r15077-kept-as-new'));
     const keep = await scene('reopen-kept', 'live', NEW, { kept: true }), keepR = await scene('reopen-kept-red', 'live', NEW, { kept: true, lib: keepCut }), ref = await scene('reopen-refused', 'live', NEW, { refused: true });
-    ok(asTrain(keep) && keep.said === 0, 'CONTROL (the open\'s answer says `existing`: a program kept over the dropped link): nothing let go', keep);
+    ok(asTrain(keep) && keep.said === 0, 'CONTROL (the open\'s answer says `existing`, planted: a program the device kept): nothing let go', keep);
     ok(formed(keepR) && keepR.said === 1 && keepR.afterOpen === null, 'RED (the answer\'s `existing` not looked at): the kept program\'s own thread is let go', keepR);
     ok(ref.answered && !ref.open && ref.opens === 1 && ref.afterOpen === A && ref.recEnd === A && ref.patches.length === 0, 'CONTROL (the device refuses the open): no new program, nothing let go', ref);
     // an answer about the program BEFORE the last open, still out when it opened, is never adopted (its thread is A's); the next ask adopts

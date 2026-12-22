@@ -41,10 +41,12 @@ class DialSessionBridge {
     this._bridges = new Map(); // sid → { server, port, deviceId, ptyHandle, program }
   }
 
-  // B-7e2d's follow (主开发 r15077): A NEW PROGRAM WAS OPENED under this conversation — a terminal whose link dropped (or whose hub
-  // restarted) is attached again with the same config, and the device opens its command anew. Told only after the device's own open
-  // answer (never at a refusal, never at a silence) and never when that answer says `existing` (a program kept over a dropped link). The
-  // last one is kept with the bridge, in memory only and never logged: a survivor registered after its open asks it (openedProgram)
+  // B-7e2d's follow (主开发 r15077): A NEW PROGRAM WAS OPENED under this conversation — a terminal whose hub restarted, or whose attach
+  // lost its loopback to this bridge (a code of its own: its wrapper comes back), is attached again with the same config, and the device
+  // opens its command anew. (A device link that drops while the hub lives ends the attach with code 0: nothing is opened again.) Told only
+  // after the device's own open answer (never at a refusal, never at a silence) and never when that answer says `existing` (a program
+  // kept) — a word this bridge honours and nobody sends yet: src/agentd/client.js openSession hands on the pid alone. The last one is
+  // kept with the bridge, in memory only and never logged: a survivor registered after its open asks it (openedProgram)
   _programOpened(sid, program) {
     const b = this._bridges.get(sid); if (b) b.program = program;
     if (typeof this.onProgram !== 'function') return;
