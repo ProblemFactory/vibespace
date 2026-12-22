@@ -1561,7 +1561,9 @@ async function runPrompt(text, opts = {}) {
     endPrompt(mine, 'cancelled', null, opts);
     const why = mine.cancelled === 'steer' ? 'steered-over' : 'stop';
     leave(mine, why, { promptId });
-    if (why === 'steered-over') requeuePerson(mine, { why, after: mine.steeredBy });   // behind the steering message (R5), said once (R2)
+    // behind the steering message (R5), said once (R2) — THEN DRAINED (主开发 r15604): endPrompt's own drain ran before the line was back, so
+    // with the steering message taken out in the wait the line stood alone in the queue, «Queued», and nothing ran it until the next message
+    if (why === 'steered-over') { requeuePerson(mine, { why, after: mine.steeredBy }); drainPromptQueue(); }
     return { ...stopped, left: why };
   };
   { const g = gone(); if (g) return g; }

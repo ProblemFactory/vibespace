@@ -1759,6 +1759,7 @@ console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by na
   const OLD_MATCH = mut('oldmatch', W2_MATCH, ANY_ACTIVE_MATCH);   // W2's red, a mutant: a result closes the active prompt, written or not
   // W1's follow (r9985): TODAY's form at 74f698392 — a person's line that left unwritten is not put back; the drain's chain cut by a comment
   const NO_PUT = mut('noput', 'function requeuePerson(mine, { why = null, after = null } = {}) {\n  const o = mine && mine.opts;\n', 'function requeuePerson(mine, { why = null, after = null } = {}) {\n  return null; const o = mine && mine.opts;\n');
+  const NO_DRAIN = mut('nodrain', 'requeuePerson(mine, { why, after: mine.steeredBy }); drainPromptQueue(); }', 'requeuePerson(mine, { why, after: mine.steeredBy }); }');   // the form before r15604: the line is put back after the drain, and nothing drains again
   const CHAIN = '  runPrompt(next.text, { ...(next.opts || {}), qid: next.id }).then(';
   const CUT_CHAIN = mut('cutchain', CHAIN, '  runPrompt(next.text, { ...(next.opts || {}), qid: next.id }); // .then(');
   const PLANT_AT = '  const authed = await authGate();\n', PLANT = "  const authed = await authGate();\n  if (/\\breject-me\\b/.test(text)) throw new Error('planted rejection');\n";   // a run that REJECTS (planted, the leg's only plant)
@@ -1861,7 +1862,18 @@ console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by na
     } catch (e) { return { err: e.message }; } finally { await w.stop(); }
   })();
   const wlogOf = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
-  const [DR, FR, G, GR, H, HR] = await Promise.all([
+  const steererTakenOut = (name, wrapper) => run(name, wrapper, async (w, tok, wrapper) => {   // r15604: a steer over a prompt in its wait, and the steering message is taken out before that wait ends
+    await first(w, tok, 'measured1525 k1', 'k1');
+    w.send({ type: 'chat-input', text: 'measured1525 k2', msgId: 'k2' });
+    const q2 = await queuedId(w, 'k2');
+    for (const op of ['steer', 'remove']) { w.send({ type: 'queue-op', op, id: q2 }); await w.until(() => w.find('queue_op_result', (r) => r.op === op && r.ok), 8000, `the ${op} taken`); }
+    goAll(tok);
+    await w.until(() => says(w).some((x) => x.why === 'steered-over'), 12000, 'the person\'s own line leaves its wait');
+    await w.until(() => w.all('written').length >= 1, wrapper === NO_DRAIN ? 1500 : 12000, 'that line written (never, on the form before)').catch(() => null);
+    const qs = w.all('queue_changed');
+    return { q2, says: says(w), written: ids(w.all('written')), listed: (qs[qs.length - 1].items || []).map((x) => x.msgId) };
+  });
+  const [DR, FR, G, GR, H, HR, K, KR] = await Promise.all([
     run('dr', NO_PUT, async (w, tok, wrapper) => {
       await first(w, tok, 'measured1525 d1', 'd1');
       w.send({ type: 'chat-input', text: 'measured1525 d2', msgId: 'd2' });
@@ -1883,6 +1895,7 @@ console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by na
     }),
     stoppedInWait('g', WRAPPER), stoppedInWait('gr', CUT_CHAIN),
     rejected('h', REJECTS), rejected('hr', REJECTS_CUT),
+    steererTakenOut('k', WRAPPER), steererTakenOut('kr', NO_DRAIN),
   ]);
   door.close();
   const has = (list, o) => (list || []).some((x) => Object.keys(o).every((k) => (typeof o[k] === 'function' ? o[k](x[k]) : x[k] === o[k])));
@@ -1894,6 +1907,8 @@ console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by na
   ok('STOP: the queued entry (why stop) AND the prompt still in its wait (its prompt id, why stop) — nothing written', !C.err && C.says.length === 2 && has(C.says, { queueId: C.q2, msgId: 'c2', promptId: null, why: 'stop' }) && has(C.says, { queueId: null, msgId: 'c1', promptId: isP, why: 'stop' }) && C.written === 0 && C.stdin === 0, C);
   ok('STEERED OVER: the prompt still in its wait leaves (why steered-over, said once); the steered line is written under ITS queue id, THEN the person\'s own line again — back in the queue under its own id, behind the steering message', !D.err && D.says.length === 1 && has(D.says, { queueId: null, msgId: 'd1', promptId: isP, why: 'steered-over' }) && D.written.length === 2 && D.written[0].queueId === D.q2 && D.written[0].msgId === 'd2' && D.written[1].msgId === 'd1' && /^q\d+-\d+$/.test(String(D.written[1].queueId || '')), D);
   ok('RED CONTROL — today\'s form (74f698392: no put-back): the steered-over person\'s line is never written', !DR.err && DR.says.length === 1 && DR.written.length === 1 && DR.written[0].msgId === 'd2', DR);
+  ok('STEERED OVER, AND THE STEERING MESSAGE TAKEN OUT BEFORE THE WAIT ENDS (主开发 r15604): the person\'s own line, alone in the queue again, is written by itself — once, under its own id — and the queue is listed empty', !K.err && K.says.length === 2 && has(K.says, { queueId: K.q2, msgId: 'k2', promptId: null, why: 'removed' }) && has(K.says, { queueId: null, msgId: 'k1', promptId: isP, why: 'steered-over' }) && K.written.length === 1 && K.written[0].msgId === 'k1' && /^q\d+-\d+$/.test(String(K.written[0].queueId || '')) && K.listed.length === 0, K);
+  ok('RED CONTROL — the form before (no drain after the put-back): that line stands in the list and nothing writes it', !KR.err && KR.says.length === 2 && KR.written.length === 0 && KR.listed.join() === 'k1', KR);
   ok('W2 (主开发 r10251), THE ORDER: a stray result closes NO prompt in its wait — e2, at the held context door when the stand-in\'s second result arrives, is not ended and says nothing; the result is said UNMATCHED (no-written-prompt); e2 is written once, as the next turn', !E.err && E.says.length === 0 && E.unmatched.join() === 'no-written-prompt' && E.written.filter((x) => x.msgId === 'e2').length === 1 && E.stdin === 2, E);
   ok('RED CONTROL — a MUTANT (a result closes the active prompt, written or not; the re-check reads only the exit\'s mark): e2 is ENDED by the stray result in its wait, then STARTED and written after its own end — said by nothing', !ER.err && ER.says.length === 0 && ER.endedThenStarted === true && ER.written.filter((x) => x.msgId === 'e2').length === 1, ER);
   ok('EXIT: the prompt still in its wait (why exit-while-sending, its prompt id) and the queued entry (why exit), each said ONCE — nothing written — and BOTH person\'s lines go back by the exit\'s own put-back', !F.err && F.says.length === 2 && has(F.says, { queueId: null, msgId: 'f1', promptId: isP, why: 'exit-while-sending' }) && has(F.says, { queueId: F.q2, msgId: 'f2', promptId: null, why: 'exit' }) && F.written === 0 && F.putBack.includes('f1') && F.putBack.includes('f2'), F);
