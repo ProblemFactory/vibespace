@@ -4,7 +4,8 @@
 //   two lines where it does not (the phone; the explorer's narrow row) — «37% · 1.8 MB/s · about 12 s left» over
 //   «3 of 8 files · 12.4 MB / 33.0 MB».
 // Sizes by the tree's formatSize (MB with one decimal), a speed a second, a time left in page-time's span words; before there is data
-// «working it out…», a stall «no progress for 12 sec», all sent and no answer «sent, being written…»; a re-send (r8047 (1)) «sending
+// «working it out…», a stall «no progress for 12 sec», all sent and no answer «sent, being written…» (after «8 of 8 files sent» the tail is
+// «being written…» alone: r15592, «sent» was said twice); a re-send (r8047 (1)) «sending
 // again» in front of line 1; a batch of only empty files no sizes (r8047 (4)); B-e0c3: «paused: no connection», «going on from 62%».
 import { t } from './i18n.js';
 import { span } from './page-time.js';
@@ -23,7 +24,7 @@ export function uploadLineWords(v) {
       : v.phase === 'working-out' && v.goingOn ? (v.goingOn.reload ? t('going on from {pct}% — this file was already partly sent', { pct: v.goingOn.pct }) : t('going on from {pct}%', { pct: v.goingOn.pct }))
     : v.phase === 'working-out' ? t('working it out…')
       : v.phase === 'stalled' ? t('no progress for {span}', { span: span(v.stallMs) })
-        : v.phase === 'writing' ? (v.goingOn && v.goingOn.reload ? t('this file was already sent whole — being written') : t('sent, being written…')) : '';   // r8424 (2): the hub held it all
+        : v.phase === 'writing' ? (v.goingOn && v.goingOn.reload ? t('this file was already sent whole — being written') : v.files > 1 && v.filesWord === 'sent' ? t('being written…') : t('sent, being written…')) : '';   // r8424 (2): the hub held it all
   const join = (xs) => xs.filter(Boolean).join(' · ');
   return { one: join([again, files, pct, sizes, speed, tail]), l1: join([again, pct, speed, tail]), l2: join([files, sizes]) };
 }

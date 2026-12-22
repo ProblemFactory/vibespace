@@ -16,6 +16,8 @@
 //   popover's entry says the two lines):
 //   ⑤ one large file midway  ⑥ several files: «N of 8 files sent» (the one multipart knows what it SENT, never «done»)
 //   ⑦ every byte sent, the answer held: «sent, being written…»
+//   ⑫ r15592: SEVERAL files in the one request, every byte sent, the answer held: «8 of 8 files sent · 3.0 MB / 3.0 MB · being written…» —
+//      «sent» is said once
 //   ⑧ r8019 (d): the reporting sender's request carries the page's own Origin, Sec-Fetch-* and cookie, as the fetch before it does —
 //      the request that carried ①'s bytes: since B-e0c3 a file of one piece or more goes the resume road, so its piece (an
 //      XMLHttpRequest PUT /api/upload/resume/piece); a smaller one the one-shot POST /api/upload (主开发 r8957: the train's hosted red)
@@ -159,8 +161,8 @@ const LINE_E = `(() => { const row = document.querySelector('.file-list .file-it
 
 // THE WORDS a line's parts are judged by (src/lib/upload-line.js, en / zh)
 const WORDS = {
-  en: { sentW: 'sent', waitW: 'waiting', again: 'sending again', speed: '/s', left: 'about .+ left', stall: 'no progress for (\\d+) sec', writing: 'sent, being written…', files: (d, n) => `${d} of ${n} files`, sent: (n) => `(\\d+) of ${n} files sent` },
-  zh: { sentW: '已发送', waitW: '等待中', again: '重新发送中', speed: '/秒', left: '约剩 .+', stall: '已 (\\d+) 秒 没有进展', writing: '已发送，正在写入…', files: (d, n) => `${d}/${n} 个文件`, sent: (n) => `已发送 (\\d+)/${n} 个文件` },
+  en: { sentW: 'sent', waitW: 'waiting', again: 'sending again', speed: '/s', left: 'about .+ left', stall: 'no progress for (\\d+) sec', writing: 'sent, being written…', being: 'being written…', files: (d, n) => `${d} of ${n} files`, sent: (n) => `(\\d+) of ${n} files sent` },
+  zh: { sentW: '已发送', waitW: '等待中', again: '重新发送中', speed: '/秒', left: '约剩 .+', stall: '已 (\\d+) 秒 没有进展', writing: '已发送，正在写入…', being: '正在写入…', files: (d, n) => `${d}/${n} 个文件`, sent: (n) => `已发送 (\\d+)/${n} 个文件` },
 };
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const SIZE = '[\\d.]+ (?:B|KB|MB)';
@@ -198,7 +200,10 @@ async function openChat(name) {
 const chatUpload = (sid, list) => evalJs(`(() => { const v = ${V(sid)}; v._chatInput._textarea.value = ''; window.__upDone = false; Promise.resolve(v._chatInput.uploadFiles(${FILES(list)})).finally(() => { window.__upDone = true; }); return true; })()`);
 const chatEnd = async (sid) => { await until(`window.__upDone === true`, { timeout: 60000 }); return evalJs(`(${V(sid)})._chatInput._textarea.value`); };
 const exUpload = (list) => evalJs(`(() => { window.__upDone = false; Promise.resolve(${EXU}._uploadFiles(${FILES(list)})).finally(() => { window.__upDone = true; }); return true; })()`);
-const exEnd = () => until(`window.__upDone === true && ${EXU}._activeUploads.size === 0`, { timeout: 60000 });
+// r15592: an upload that ended keeps its last words, dimmed, until the listing is drawn again — the next leg begins once that line is gone
+// (the release's own run read ⑥'s ended line as ⑦'s)
+const exEnd = async () => { const gone = await until(`window.__upDone === true && ${EXU}._activeUploads.size === 0 && !document.querySelector('.file-list .file-upload-batch')`, { timeout: 60000 }); if (!gone) ok(false, `the explorer: an ended upload's line never left the listing (${J(await evalJs(LINE_E).catch(() => null))})`); return gone; };
+const ownLine = (x, total) => x.text.includes(` / ${total}`);   // …and reads its own line only (each leg's batch has a size of its own beside ⑤ / ⑥, whose words differ)
 const sizeOn = (name) => { try { return fs.statSync(path.join(UPD, name)).size; } catch { return -1; } };
 
 try {
@@ -384,7 +389,7 @@ try {
         await clearToasts();
         await holdAt('Response', 1); await throttle(RATE); await exUpload([[`w-${tag}.bin`, 4 * MB]]);
         const sh = shape(w, { pct: false, total: '4.0 MB', speed: false, tail: esc(w.writing) });
-        const { r, formed } = await poll(LINE_E, (x) => x.text.includes(w.writing), { timeout: 30000 });
+        const { r, formed } = await poll(LINE_E, (x) => ownLine(x, '4.0 MB') && x.text.includes(w.writing), { timeout: 30000 });
         await shot(`7-explorer-writing.${tag}.png`);
         if (!formed) { ok(false, `⑦ ${tag}: NOT FORMED — the answer held, «${w.writing}» never said (held ${held.length}; read: ${J(r)})`); return; }
         const j = judge(r, sh, 'explorer');
@@ -395,6 +400,22 @@ try {
         await shot(`7-explorer-popover-writing.${tag}.png`);
         ok(bar.formed && bar.r.width === '100%', `⑦ ${tag}: the popover's bar at «${w.writing}»: ${bar.r && bar.r.width}`);
         await release(); await throttle(-1); await exEnd();
+      });
+      await scene(`⑫ ${tag}`, async () => {
+        console.log(`⑫ the explorer: several files, every byte sent, the answer held (${tag})`);
+        await clearToasts();
+        const list = Array.from({ length: 8 }, (_, i) => [`q${i}-${tag}.bin`, 384 * 1024]);   // 3.0 MB in the one request: its body rides the held request's message
+        await holdAt('Response', 1); await throttle(RATE); await exUpload(list);
+        const sh = shape(w, { files: w.sent(8), pct: false, total: '3.0 MB', speed: false, tail: esc(w.being) });
+        const { r, formed } = await poll(LINE_E, (x) => ownLine(x, '3.0 MB') && !/%/.test(x.text) && x.text.includes(w.being), { timeout: 30000 });
+        await shot(`12-explorer-several-writing.${tag}.png`);
+        if (!formed) { ok(false, `⑫ ${tag}: NOT FORMED — the answer of the one request held, «${w.being}» never said (held ${held.length}; read: ${J(r)})`); return; }
+        const j = judge(r, sh, 'explorer'), said = r.shown === 'one' ? r.one : `${r.l2} · ${r.l1}`, all = Number((new RegExp(w.sent(8)).exec(said) || [])[1]) === 8;
+        // RED (the words of the release put in this very line): the shape refuses them — «sent» twice
+        const old = said.replace(w.being, w.writing), red = !judge({ ...r, one: r.one.replace(w.being, w.writing), l1: r.l1.replace(w.being, w.writing) }, sh, 'explorer').ok && old.split(w.sentW).length === 3;
+        ok(j.ok && all && said.split(w.sentW).length === 2 && r.pcts.length === 8 && r.pcts.every((x) => x === w.sentW) && red, `⑫ ${tag}: eight files in one request, the answer held — ${j.why}; «${w.sentW}» once; each file's row «${[...new Set(r.pcts)].join('», «')}» — RED (the release's words in this line): «${old}» is refused`);
+        await release(); await throttle(-1); await exEnd();
+        ok(list.every(([n]) => sizeOn(n) === 384 * 1024), `⑫ ${tag}: the eight landed whole`);
       });
     }
   }

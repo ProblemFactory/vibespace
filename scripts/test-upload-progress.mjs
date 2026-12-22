@@ -21,7 +21,8 @@
 //      (r8047 (1)): the line goes back once, to the bytes answered for, and counts the re-send — never «sent, being written…» while
 //      its bytes go out — REDs: today's fetch (the line at 0 % until the answer), the re-send's mark cut
 //   ⑩ the words in en, zh and ja through the page's own bundle: one line and the two lines, files answered or «sent», the stall,
-//      «working it out…», «sent, being written…», nothing once ended
+//      «working it out…», «sent, being written…», nothing once ended; r15592: after «8 of 8 files sent» the tail is «being written…»
+//      alone — RED (the release's one tail): «sent» twice in one line
 //   ⑪ (a pin) the reporting sender sets no header and no credential of its own: a same-origin request carries the page's cookie
 //      and Origin as fetch's does (the browser's own requests are read in the heavy test-upload-progress-chrome)
 //   ⑫ (r7403 (2), the heavy suite's fast twin) every name test-upload-progress-chrome reads stands in the page's code — the chat line's
@@ -241,7 +242,11 @@ try {
   const PAGE_EXPORTS = "export { uploadLineWords, lineTicker } from './src/lib/upload-line.js'; export { fsErrorText } from './src/lib/file-explorer-ops.js'; export { uploadOutcomeWords } from './src/lib/refusal-doors.js'; export { t } from './src/lib/i18n.js';";
   await esbuild.build({ stdin: { contents: PAGE_EXPORTS, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: PAGE, logLevel: 'silent', loader: { '.css': 'text' }, plugins: [STUB] });
   const W = {}, PM = {};
-  for (const lang of ['en', 'zh', 'ja']) { globalThis.localStorage = { getItem: () => lang, setItem() { }, removeItem() { } }; PM[lang] = await import(pathToFileURL(PAGE).href + '?lang=' + lang); W[lang] = PM[lang].uploadLineWords; }
+  // r15592's RED: the release's one tail, in a copy of the line
+  const TWICE = { name: 'twice', setup(bd) { bd.onLoad({ filter: /[\\/]upload-line\.js$/ }, () => ({ contents: anchored(src('src/lib/upload-line.js'), "v.files > 1 && v.filesWord === 'sent' ? t('being written…') : t('sent, being written…')", "t('sent, being written…')", 'the tail that says it twice'), loader: 'js' })); } };
+  const PAGE_RED = path.join(ROOT, 'page-red.mjs'), WRED = {};
+  await esbuild.build({ stdin: { contents: "export { uploadLineWords } from './src/lib/upload-line.js';", resolveDir: REPO, loader: 'js' }, bundle: true, format: 'esm', platform: 'node', target: 'es2022', outfile: PAGE_RED, logLevel: 'silent', loader: { '.css': 'text' }, plugins: [STUB, TWICE] });
+  for (const lang of ['en', 'zh', 'ja']) { globalThis.localStorage = { getItem: () => lang, setItem() { }, removeItem() { } }; PM[lang] = await import(pathToFileURL(PAGE).href + '?lang=' + lang); W[lang] = PM[lang].uploadLineWords; WRED[lang] = (await import(pathToFileURL(PAGE_RED).href + '?lang=' + lang)).uploadLineWords; }
   const base = { sent: 12.4 * MB, total: 33 * MB, speed: null, etaMs: null, stallMs: 0, filesDone: 3, files: 8, filesWord: 'answered' };
   const V = {
     sending: { ...base, phase: 'sending', pct: 37, speed: 1.8 * MB, etaMs: 10000 },
@@ -252,11 +257,13 @@ try {
     done: { ...base, phase: 'done', pct: 100 },
     again: { ...base, phase: 'sending', pct: 37, speed: 1.8 * MB, etaMs: 10000, again: true },
     empty: { ...base, phase: 'writing', pct: 100, sent: 0, total: 0, files: 3, filesDone: 0 },
+    allSent: { ...base, phase: 'writing', pct: 100, sent: 33 * MB, filesDone: 8, filesWord: 'sent' }, // r15592: the one request of several small files, its answer not come
+    allAnswered: { ...base, phase: 'writing', pct: 100, sent: 33 * MB, filesDone: 7 },
   };
   const WANT2 = {
-    en: { again: 'sending again · 37% · 1.8 MB/s · about 10 sec left', empty: '0 of 3 files · sent, being written…', cut: CUT_WORDS },
-    zh: { again: '重新发送中 · 37% · 1.8 MB/秒 · 约剩 10 秒', empty: '0/3 个文件 · 已发送，正在写入…', cut: '连接在 hub 应答前中断了——文件可能没有送到；请再上传一次' },
-    ja: { again: '再送信中 · 37% · 1.8 MB/秒 · 残り約 10 秒', empty: '3 件中 0 件 · 送信済み、書き込み中…', cut: 'ハブが応答する前に接続が切れました — ファイルは届いていない可能性があります。もう一度アップロードしてください' },
+    en: { again: 'sending again · 37% · 1.8 MB/s · about 10 sec left', empty: '0 of 3 files · sent, being written…', cut: CUT_WORDS, allSent: ['8 of 8 files sent · 33.0 MB / 33.0 MB · being written…', 'being written…', '8 of 8 files sent · 33.0 MB / 33.0 MB'], twice: '8 of 8 files sent · 33.0 MB / 33.0 MB · sent, being written…', answered: '7 of 8 files · 33.0 MB / 33.0 MB · sent, being written…' },
+    zh: { again: '重新发送中 · 37% · 1.8 MB/秒 · 约剩 10 秒', empty: '0/3 个文件 · 已发送，正在写入…', cut: '连接在 hub 应答前中断了——文件可能没有送到；请再上传一次', allSent: ['已发送 8/8 个文件 · 33.0 MB / 33.0 MB · 正在写入…', '正在写入…', '已发送 8/8 个文件 · 33.0 MB / 33.0 MB'], twice: '已发送 8/8 个文件 · 33.0 MB / 33.0 MB · 已发送，正在写入…', answered: '7/8 个文件 · 33.0 MB / 33.0 MB · 已发送，正在写入…' },
+    ja: { again: '再送信中 · 37% · 1.8 MB/秒 · 残り約 10 秒', empty: '3 件中 0 件 · 送信済み、書き込み中…', cut: 'ハブが応答する前に接続が切れました — ファイルは届いていない可能性があります。もう一度アップロードしてください', allSent: ['8 件中 8 件を送信済み · 33.0 MB / 33.0 MB · 書き込み中…', '書き込み中…', '8 件中 8 件を送信済み · 33.0 MB / 33.0 MB'], twice: '8 件中 8 件を送信済み · 33.0 MB / 33.0 MB · 送信済み、書き込み中…', answered: '8 件中 7 件 · 33.0 MB / 33.0 MB · 送信済み、書き込み中…' },
   };
   const WANT = {
     en: { sending: ['3 of 8 files · 37% · 12.4 MB / 33.0 MB · 1.8 MB/s · about 10 sec left', '37% · 1.8 MB/s · about 10 sec left', '3 of 8 files · 12.4 MB / 33.0 MB'], sent: '3 of 8 files sent · 12.4 MB / 33.0 MB', stalled: '37% · no progress for 12 sec', working: '0% · working it out…', writing: ['33.0 MB / 33.0 MB · sent, being written…', 'sent, being written…'] },
@@ -273,6 +280,11 @@ try {
     const w2 = WANT2[lang], cutSaid = PM[lang].uploadOutcomeWords([], [{ name: 'one.bin', error: CUT_WORDS, code: 'upload_no_answer' }], { t: PM[lang].t, fsErrorText: PM[lang].fsErrorText });
     ok(w('again').l1 === w2.again && w('empty').one === w2.empty && !/0 B/.test(w('empty').one) && String(cutSaid).includes(w2.cut) && !/fetch|NetworkError|Load failed/.test(String(cutSaid)),
       `⑩ ${lang} (r8047): «${w('again').l1}» · «${w('empty').one}» · a cut said «${cutSaid}»`);
+    // r15592: several files in ONE request, all sent, the hub still writing — the files' word says «sent», so the tail does not say it again; where
+    // the count is of files the hub ANSWERED for, or one file goes alone, the tail is the only one that says it
+    const s = w('allSent'), red = WRED[lang](V.allSent).one;
+    ok(J([s.one, s.l1, s.l2]) === J(w2.allSent) && w('allAnswered').one === w2.answered && red === w2.twice,
+      `⑩ ${lang} (r15592): several files in one request, all sent: «${s.one}» · on two lines «${s.l1}» / «${s.l2}» · by the hub's answers «${w('allAnswered').one}» — RED (the release's words): «${red}»`);
   }
 
   // r8127 (3a): the tree's ONE size formatter (src/lib/utils.js formatSize) says a size that rounds to 1024.0 of a unit in the next
