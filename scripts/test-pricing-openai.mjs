@@ -14,7 +14,7 @@
 //   §2 the CLOSED SHAPE (PRICE_ROW_FIELDS) of every shipped row; CONTROL: a typo key.
 //   §3 the long-context rule prices the WHOLE request, decided on the request's
 //      prompt — split parts still add up; CONTROL: a part priced alone.
-//   §4 the dated rate: gpt-5.6-sol before / after the cut; no ts = now.
+//   §4 the dated rate: gpt-5.6-sol before the cut, during it and after it; no ts = now.
 //   §5 a per-account discount scales the long + dated rates; an override row is flat.
 //   §6 an untouched old shipped row on disk takes the new default; an edited one stays.
 //   §7 an unpriced codex id warns ONCE (journal + Diagnostics event); claude ids do not.
@@ -22,7 +22,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,9 +50,8 @@ function judge(tiers, fx) {
   const want = (m, L) => ({ input: (L || m).input, output: (L || m).output, cacheRead: (L || m).cached, cacheWrite5m: (L && L.cacheWrite != null ? L.cacheWrite : m.cacheWrite) ?? 0, cacheWrite1h: 0 });
   const cmp = (id, what, got, exp) => { for (const k of RATES) if (!near(got[k], exp[k])) out.push({ id, what, field: k, ours: got[k], official: exp[k] }); };
   const judged = new Set();
-  const now = Date.parse(FX.fetchedAt);
   for (const [id, m] of Object.entries(fx.models)) {
-    const key = tierOf(id); judged.add(key);
+    const key = tierOf(id), now = Date.parse(m.readAt || fx.fetchedAt); judged.add(key);   // a line is judged on the day it was read
     if (key === '_default') { out.push({ id, what: 'no row (falls to _default)' }); continue; }
     const row = tiers[key];
     cmp(id, 'short', priceAt(row, now, 1000), want(m));
@@ -131,13 +131,16 @@ try {
   ok(verdictOf(near(uh._cost({ ...big, model: 'gpt-5.4-mini' }), (10000 * 0.75 + 300000 * 0.075 + 1000 * 4.5) / 1e6)), 'a row without `long` stays flat at any size');
 
   // ── §4 ──
-  console.log('§4 gpt-5.6-sol: the 2026-08-21 cut is a dated rate');
+  console.log('§4 gpt-5.6-sol: the 2026-08-21 cut and its end (assumed 2026-11-22) are dated rates');
   const sol = (ts, o) => uh._cost({ ...ev({ model: 'gpt-5.6-sol', ts }), ...o });
   const short = { i: 1000, cr: 9000, o: 100 }, long = { i: 1000, cr: 300000, o: 100 };
   ok(verdictOf(near(sol(Date.parse('2026-08-20T23:59:59Z'), short), (1000 * 5 + 9000 * 0.5 + 100 * 30) / 1e6)), 'a row from 2026-08-20 keeps the old $5 / $0.50 / $30');
   ok(verdictOf(near(sol(Date.parse('2026-08-21T00:00:00Z'), short), (1000 * 4 + 9000 * 0.4 + 100 * 20) / 1e6)), 'from 2026-08-21 00:00 UTC: $4 / $0.40 / $20');
   ok(gateOf(near(sol(Date.parse('2026-08-01T00:00:00Z'), long), (1000 * 10 + 300000 * 1 + 100 * 45) / 1e6)) && verdictOf(near(sol(Date.parse('2026-09-01T00:00:00Z'), long), (1000 * 8 + 300000 * 0.8 + 100 * 30) / 1e6)), 'long requests: $10 / $1 / $45 before the cut, $8 / $0.80 / $30 after');
-  ok(verdictOf(near(uh._cost({ ...ev({ model: 'gpt-5.6-sol' }), ...short, ts: undefined }), (1000 * 4 + 9000 * 0.4 + 100 * 20) / 1e6)), 'no ts (the live stdout paths) = now = the current price');
+  ok(verdictOf(near(sol(Date.parse('2026-11-21T23:59:59Z'), short), (1000 * 4 + 9000 * 0.4 + 100 * 20) / 1e6)), 'the last second of 2026-11-21 UTC, the promise\'s last day: still $4 / $0.40 / $20');
+  ok(verdictOf(near(sol(Date.parse('2026-11-22T00:00:00Z'), short), (1000 * 5 + 9000 * 0.5 + 100 * 30) / 1e6)), 'from 2026-11-22 00:00 UTC: $5 / $0.50 / $30 again');
+  ok(verdictOf(near(sol(Date.parse('2026-12-01T00:00:00Z'), long), (1000 * 10 + 300000 * 1 + 100 * 45) / 1e6)), 'a long request after it: $10 / $1 / $45');
+  ok(verdictOf(near(uh._cost({ ...ev({ model: 'gpt-5.6-sol' }), ...short, ts: undefined }), (1000 * 5 + 9000 * 0.5 + 100 * 30) / 1e6)), 'no ts (the live stdout paths) = now = the current price');
   ok(verdictOf(near(uh._cost({ ...big, ts: Date.parse('2026-01-01T00:00:00Z') }), uh._cost(big))), 'a row without `earlier` is the same at any date');
 
   // ── §5 ──
@@ -154,6 +157,16 @@ try {
   ok(uhS._pricing.tiers['gpt-5.6-sol'] === DEFAULT_PRICING['gpt-5.6-sol'] && uhS._pricing.tiers['gpt-5.6-luna'] === DEFAULT_PRICING['gpt-5.6-luna'], 'a stored row EQUAL to the old shipped value (the editor saves every row) is replaced by the new default');
   ok(uhS._pricing.tiers['gpt-5.6-terra'].input === 3 && !uhS._pricing.tiers['gpt-5.6-terra'].long, 'an EDITED row (terra input $3) is left exactly as the owner set it');
   ok(uhS._pricing.tiers['gpt-6-astra'] === DEFAULT_PRICING['gpt-6-astra'], 'a new key fills in as before');
+  // the row as it was shipped during the reduced price, written whole by a first start (its long and dated rates with it), and by its five rates alone
+  const REDUCED = { input: 4, output: 20, cacheWrite5m: 5, cacheWrite1h: 0, cacheRead: 0.4 };
+  const WHOLE = { ...REDUCED, long: { above: 272000, input: 8, output: 30, cacheWrite5m: 10, cacheRead: 0.8 }, earlier: [{ until: '2026-08-21', input: 5, output: 30, cacheWrite5m: 6.25, cacheWrite1h: 0, cacheRead: 0.5, long: { above: 272000, input: 10, output: 45, cacheWrite5m: 12.5, cacheRead: 1 } }] };
+  const stored = (row, UH = null) => { const o = { version: 2, tiers: { 'gpt-5.6-sol': row }, accounts: {} }; if (!UH) return mk(o)._pricing.tiers['gpt-5.6-sol']; const d = scratch('pricing-openai'); dirs.push(d); fs.mkdirSync(path.join(d, 'usage-history'), { recursive: true }); fs.writeFileSync(path.join(d, 'usage-history', 'pricing.json'), JSON.stringify(o)); return new UH({ dataDir: d, homeDir: d })._pricing.tiers['gpt-5.6-sol']; };
+  ok(stored(WHOLE).input === 5 && stored(WHOLE).earlier.length === 2, 'the reduced price\'s row stored whole takes the new default', stored(WHOLE));
+  ok(stored(REDUCED).input === 5, '…and so does one stored by its five rates alone', stored(REDUCED));
+  ok(stored({ ...WHOLE, output: 18 }).output === 18 && stored({ ...WHOLE, output: 18 }).input === 4, 'a whole row with ONE rate edited stays the person\'s', stored({ ...WHOLE, output: 18 }));
+  const M = mutantCopies('pricing-openai', ROOT), src = fs.readFileSync(path.join(ROOT, 'src/usage-history.js'), 'utf8');
+  const old = M.load('src/usage-history.js', anchored(src, "if (was && require('util').isDeepStrictEqual(p.tiers[k], was)) p.tiers[k] = v;", '', 'the whole row'), 'five-rates-only');
+  ok(stored(WHOLE, old.UsageHistory).input === 4, 'RED, a table read that knows the five rates alone: the row stored whole keeps the ended price', stored(WHOLE, old.UsageHistory));
 
   // ── §7 ──
   console.log('§7 an unpriced codex id warns once — never silently Sonnet');

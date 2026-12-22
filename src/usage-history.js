@@ -154,12 +154,14 @@ const DEFAULT_PRICING = {
   'gpt-6-astra':   { input: 10,   output: 50,   cacheWrite5m: 12.5,  cacheWrite1h: 0, cacheRead: 1,     long: { above: 272000, input: 20, output: 75, cacheWrite5m: 25, cacheRead: 2 } },
   'gpt-6.1-sol':   { input: 2,    output: 10,   cacheWrite5m: 2.5,   cacheWrite1h: 0, cacheRead: 0.1,   long: { above: 272000, input: 4, output: 15, cacheWrite5m: 5, cacheRead: 0.2 } },
   'gpt-6-luna':    { input: 0.1,  output: 0.5,  cacheWrite5m: 0.125, cacheWrite1h: 0, cacheRead: 0.01,  long: { above: 272000, input: 0.2, output: 0.75, cacheWrite5m: 0.25, cacheRead: 0.02 } },
-  // gpt-5.6-sol: the 2026-08-21 cut ($5/$30 → $4/$20, long requests too;
-  // community.openai.com/t/…/1391726, posted 2026-08-21T19:41Z "starting
-  // today"; promotional "at least through November 21, 2026" per its model
-  // page — no end date is modelled, the next change is a new `earlier` entry).
-  'gpt-5.6-sol':   { input: 4,    output: 20,   cacheWrite5m: 5,     cacheWrite1h: 0, cacheRead: 0.4,   long: { above: 272000, input: 8, output: 30, cacheWrite5m: 10, cacheRead: 0.8 },
-    earlier: [{ until: '2026-08-21', input: 5, output: 30, cacheWrite5m: 6.25, cacheWrite1h: 0, cacheRead: 0.5, long: { above: 272000, input: 10, output: 45, cacheWrite5m: 12.5, cacheRead: 1 } }] },
+  // gpt-5.6-sol: $5/$30 again, as its model page and the price page say (read 2026-12-22, 主开发 r15194). `earlier`, oldest first:
+  //  · before the 2026-08-21 cut ($5/$30 → $4/$20, long requests too; community.openai.com/t/…/1391726, posted
+  //    2026-08-21T19:41Z "starting today");
+  //  · the reduced price, promised "at least through November 21, 2026". No notice names the day it ended: 2026-11-22 is
+  //    ASSUMED from the promise's last day.
+  'gpt-5.6-sol':   { input: 5,    output: 30,   cacheWrite5m: 6.25,  cacheWrite1h: 0, cacheRead: 0.5,   long: { above: 272000, input: 10, output: 45, cacheWrite5m: 12.5, cacheRead: 1 },
+    earlier: [{ until: '2026-08-21', input: 5, output: 30, cacheWrite5m: 6.25, cacheWrite1h: 0, cacheRead: 0.5, long: { above: 272000, input: 10, output: 45, cacheWrite5m: 12.5, cacheRead: 1 } },
+      { until: '2026-11-22', input: 4, output: 20, cacheWrite5m: 5, cacheWrite1h: 0, cacheRead: 0.4, long: { above: 272000, input: 8, output: 30, cacheWrite5m: 10, cacheRead: 0.8 } }] },
   'gpt-5.6-terra': { input: 2,    output: 12,   cacheWrite5m: 2.5,   cacheWrite1h: 0, cacheRead: 0.2,   long: { above: 272000, input: 4, output: 18, cacheWrite5m: 5, cacheRead: 0.4 } },
   'gpt-5.6-luna':  { input: 0.2,  output: 1.2,  cacheWrite5m: 0.25,  cacheWrite1h: 0, cacheRead: 0.02,  long: { above: 272000, input: 0.4, output: 1.8, cacheWrite5m: 0.5, cacheRead: 0.04 } },
   'gpt-5.5':       { input: 5,    output: 30,   cacheWrite5m: 0,     cacheWrite1h: 0, cacheRead: 0.5,   long: { above: 272000, input: 10, output: 45, cacheRead: 1 } },
@@ -230,12 +232,20 @@ function priceAt(row, ts, prompt) {
 // row still EQUAL to an old shipped value was never edited — it takes the new
 // default; an edited row is left alone.
 const SUPERSEDED_DEFAULTS = {
-  'gpt-5.6-sol':   [[5, 30, 0, 0, 0.5]],
+  'gpt-5.6-sol':   [[5, 30, 0, 0, 0.5], [4, 20, 5, 0, 0.4]],
   'gpt-5.6-terra': [[2.5, 15, 0, 0, 0.25]],
   'gpt-5.6-luna':  [[1, 6, 0, 0, 0.1]],
   'gpt-5.5':       [[5, 30, 0, 0, 0.5]],
   'gpt-5.4':       [[2.5, 15, 0, 0, 0.25]],
 };
+/** …and a row stored WHOLE, its long rates and dated ones with it: what the shipped row was before its newest dated change (a first start
+ *  writes the whole table to disk, so such a row would keep a price that ended). null: the row has no dated change. */
+function rowBefore(row) {
+  const e = row.earlier;
+  if (!Array.isArray(e) || !e.length) return null;
+  const { until, ...was } = e[e.length - 1];
+  return e.length > 1 ? { ...was, earlier: e.slice(0, -1) } : was;
+}
 
 // THE PER-TICK BYTE BUDGET of the in-process ledger walk (2.369.167, perf
 // lane ⑥): the loop is handed back after every MiB of consumed transcript —
@@ -588,6 +598,7 @@ class UsageHistory {
       const row = p.tiers[k];
       if (row && !row.long && !row.earlier && olds.some((o) => RATE_FIELDS.every((f, j) => row[f] === o[j]))) p.tiers[k] = DEFAULT_PRICING[k];
     }
+    for (const [k, v] of Object.entries(DEFAULT_PRICING)) { const was = rowBefore(v); if (was && require('util').isDeepStrictEqual(p.tiers[k], was)) p.tiers[k] = v; }
     return p;
   }
   /** r3145 unit 2: THE LIFT — the read again answered: the person's table (null: gone or torn, kept aside — the defaults) prices
