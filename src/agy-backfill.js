@@ -412,6 +412,9 @@ function historyOf(session) {
 const idOf = (r) => (r && r.msgId ? String(r.msgId) : '');
 const itemsOf = (r) => (r && r.kind === 'queue_changed' && Array.isArray(r.items) ? r.items : []);
 const lists = (items, id) => !!id && items.some((x) => idOf(x) === id);
+/** the messages a record says LEFT the wait: taken out, put back into the input box (a Stop, an exit), not written. A later listing says one waits again */
+const leftBy = (r) => (!r ? [] : r.kind === 'not_written' ? [idOf(r)] : r.kind === 'queue_op_result' && r.op === 'remove' && r.ok !== false ? [String(r.msg_id || '')]
+  : r.kind === 'queue_dropped' && Array.isArray(r.items) ? r.items.map(idOf) : []);
 /** A HOLE INSIDE THE JOINED RECORDS IS FILLED (E8 unit 8a). The head and the ring of a hub life that began after a crash do not meet: what the
  *  hub's ring held past the head is in neither (its bound is 1 200 000 characters, the wrapper's file 800 000), and a later life's cuts leave that
  *  hole in the head. Before the head was kept the transcript drew those steps (all that stood before the ring); it does again. A HOLE = two
@@ -424,7 +427,14 @@ const lists = (items, id) => !!id && items.some((x) => idOf(x) === id);
  *  record that landed one is in the hole, its landing is put at its step, by its own id, as the wrapper said it there (un-listed, «written»): never
  *  a second bubble, never one «Queued» for good. A turn that began inside the hole was «written» there too: said again right before its end (without
  *  that word a Stop's «Interrupted» is not drawn: src/acp-message-manager.js `_writtenPromptId`).
- *  NOT KNOWN HERE: a waiting message TAKEN BACK inside the hole. No kept record says so; its bubble keeps the chip it had.
+ *  A message that LEFT the wait before the hole (taken out, put back into the input box by a Stop, not written) waits no more, though its words are sent
+ *  again there; one the wrapper lists again does (主开发 r15545).
+ *  NOT KNOWN HERE: a waiting message TAKEN BACK inside the hole (no kept record says so; its bubble keeps the chip it had) · one whose own record is the
+ *  last the head holds, its first listing in the hole: nothing says it waited, so its bubble stands where it was typed, not at its step · which turn took a
+ *  message landed here: its «written» carries no promptId, the drawing forgets the turn it had, and a turn stopped after it, with no bubble there, says no
+ *  «Interrupted» (the drawing is shared with the other agents of its protocol).
+ *  THE BOUND of «its history has no hole»: once agy's transcript has outgrown the HISTORY_MAX_BYTES kept, the steps of a hole in the head are no longer
+ *  among the kept ones; nothing is owed, the list is returned as it stands, and the messages that waited there are «Queued» at the bottom at every whole read
  *  Nothing to fill ⇒ the same list. PURE over the kept steps */
 function fillHoles(session, records) {
   const e = historyOf(session), conv = convIdOf(session);
@@ -447,18 +457,18 @@ function fillHoles(session, records) {
   };
   const recsOf = (s) => AS.conversationRecords(callOf.has(s) ? [{ type: 'PLANNER_RESPONSE', toolCalls: [callOf.get(s)] }, s] : [s], { convId: conv });
   const told = new Set(records.filter((r) => r && (r.kind === 'written' || r.kind === 'not_written')).map((r) => String(r.promptId || '')));
-  const out = [], waits = new Map();   // the bubbles that wait where `out` ends: id (or the record, when it has none) → record
+  const out = [], waits = new Map(), met = new Map();   // waits: the bubbles that wait where `out` ends, id (or the record, when it has none) → record · met: every bubble above, by its id
   let listed = [], filled = false;     // the last listing there; a hole stands above
   let says = false;   // «written» was said above: a bubble lands there from now on, for good; before that (an older wrapper's part) where a listing drops it — the drawing's own switch (src/acp-message-manager.js `_writtenRoad`)
   const put = (r) => {
     if (filled && says && r && r.kind === 'prompt_end' && r.promptId && !told.has(String(r.promptId))) out.push({ ts: r.ts || null, type: 'acp', kind: 'written', queueId: null, msgId: null, promptId: r.promptId });
     out.push(r);
     if (!r) return;
-    if (r.kind === 'user') waits.set(idOf(r) || r, r);
-    else if (r.kind === 'queue_changed') listed = itemsOf(r);
+    for (const id of leftBy(r)) waits.delete(id);
+    if (r.kind === 'user') { waits.set(idOf(r) || r, r); met.set(idOf(r), r); }
+    else if (r.kind === 'queue_changed') { listed = itemsOf(r); for (const id of listed.map(idOf)) if (id && !waits.has(id) && met.has(id)) waits.set(id, met.get(id)); }   // listed again: it waits again
     else if (r.kind === 'written') { says = true; waits.delete(idOf(r)); }
     else if (r.kind === 'not_written') says = true;
-    else if (r.kind === 'queue_op_result' && r.op === 'remove' && r.ok !== false) waits.delete(String(r.msg_id || ''));
     else if (r.kind === 'prompt_start' || r.kind === 'prompt_end') for (const k of [...waits.keys()]) if (k === idOf(r) || !lists(listed, k)) waits.delete(k);
   };
   const fill = (gap, between) => {   // gap: the steps no record names there · between: the records there
@@ -475,7 +485,14 @@ function fillHoles(session, records) {
         waits.delete(p.id || p.bubble);
       }
     };
-    for (const r of between) { if (before.has(r)) upTo(before.get(r)); put(r); }
+    // a turn that ended here and began in the hole (its «written» told nowhere): the steps no later bubble holds back stand before its end, or a Stop's
+    // «Interrupted» would stand above that turn's last replies. An older wrapper tells no turn's «written»: nothing is known of its ends
+    const ends = says ? between.findIndex((r) => r && r.kind === 'prompt_end' && r.promptId && !told.has(String(r.promptId))) : -1;
+    between.forEach((r, i) => {
+      if (i === ends) upTo(Math.min(Infinity, ...between.slice(i + 1).filter((x) => before.has(x)).map((x) => before.get(x))));
+      if (before.has(r)) upTo(before.get(r));
+      put(r);
+    });
     upTo(Infinity);
   };
   let top = null, from = 0, p = 0;   // the highest step met, the first record after the last named one, the next owed answer
@@ -505,18 +522,20 @@ function placesOf(gap, between, { waiting, listed, says }) {
     const t = AS.userTextOf(s), words = wordsOf(r), said = (r.peer ? (/^[^\n]*:\n([\s\S]*)$/.exec(t) || [])[1] || '' : t).trim();
     return !!said && !!words && (said === words || (s.truncated.includes('content') && said.length > 200 && words.startsWith(said.slice(0, 200))));
   };
-  /** what the records between say of a bubble from its place on: the record that landed it, whether its «written» is kept, whether a listing named it */
+  /** what the records between say of a bubble from its place on: the record that landed it, whether its «written» is kept, whether a listing named it,
+   *  whether the last one still does (`on`), whether it left the wait and was not listed again (`gone`: no step of the hole is its own) */
   const fateOf = (id, u) => {
-    let on = u < 0 && lists(listed, id), queued = on, by = null, written = false;
+    let on = u < 0 && lists(listed, id), queued = on, by = null, written = false, gone = false;
     if (id) for (const x of between.slice(u + 1)) {
-      if (x && x.kind === 'queue_changed') { const now = lists(itemsOf(x), id); if (!says && on && !now) by = by || x; on = now; queued = queued || now; }
+      if (leftBy(x).includes(id)) { gone = true; by = null; }
+      else if (x && x.kind === 'queue_changed') { const now = lists(itemsOf(x), id); if (!says && on && !now) by = by || x; on = now; queued = queued || now; gone = gone && !now; }
       else if (x && (x.kind === 'prompt_start' || x.kind === 'written') && idOf(x) === id) { by = by || x; written = written || x.kind === 'written'; }
     }
-    return { by, queued, lands: !!id && (says ? !written : !by) };
+    return { by, queued, on, gone, lands: !!id && (says ? !written : !by) };
   };
   const take = (b, step) => places.set(step, { step, id: b.id, bubble: b.r, lands: b.lands, before: b.u < 0 ? b.by : b.queued && !b.by ? null : b.r });
   const bubbles = [...waiting.map((r) => ({ r, u: -1 })), ...between.map((r, u) => ({ r, u }))].filter((b) => b.r && b.r.kind === 'user' && !agySlashCommand(wordsOf(b.r)))
-    .map((b) => ({ ...b, id: idOf(b.r), ...fateOf(idOf(b.r), b.u) }));
+    .map((b) => ({ ...b, id: idOf(b.r), ...fateOf(idOf(b.r), b.u) })).filter((b) => !b.gone).sort((a, b) => a.on - b.on);   // of two with the same words: first the one that landed, then the one a listing still names
   const left = [];
   for (const b of bubbles) { const k = asked.findIndex((s) => isOf(s, b.r)); if (k < 0) left.push(b); else take(b, asked.splice(k, 1)[0].idx); }
   const last = Math.max(-1, ...places.keys());
@@ -559,8 +578,9 @@ class AgySessionMessages extends AcpSessionMessages {
     try { this._all = withHistory(this._session, this._all, this.rawAsync ? { say: null } : {}); } catch { /* the ring alone */ }   // rawAsync: a head is kept, and this is not its read
     try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
   }
-  /** Each pass over the joined records in a turn of the loop of its own (主开发 r15469 (e); measured on a head of 32 MiB, a ring and 16 MB of transcript in
-   *  short turns: 640 ms in one turn before). Each takes this._all as it stands THEN: a raw() meanwhile folded the live tail into it */
+  /** Each pass over the joined records in a turn of the loop of its own (主开发 r15469 (e), r15545; read on a head of 32 MiB, a ring and 16 MB of transcript: a pass
+   *  holds it 38 ms at most where the turns are usual, 191 where they are the shortest, 93 000 steps; in one turn they held it 640). Each takes this._all as it
+   *  stands THEN: a raw() meanwhile folded the live tail into it */
   async _wholeAsync(wholeRead) {
     await super._wholeAsync(wholeRead);   // a head that could not be read: the ring, and «not loaded» by the reader's word — the kept steps before it all the same
     await yieldTurn(); try { this._all = fillHoles(this._session, this._all); } catch { /* the head and the ring */ }

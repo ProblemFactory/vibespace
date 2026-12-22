@@ -343,23 +343,25 @@ console.log('— ④ a crash: the head and the next ring do not meet');
   ok(TABLE.every((x) => x.is === x.want), `a hole is an answer no record names between two steps that are named (${TABLE.map((x) => x.name).join(' · ')})`, TABLE.filter((x) => x.is !== x.want));
   // WHOSE BUBBLE IT IS, and where it lands (PURE, then drawn). A row = the records, then what they become; one word a record: a number = the agent's answer of that
   // step · m1 / f1 = a person's / a peer's message as it arrived · [m1] = the listing · (m1 = its prompt's start · +m1 = «written» · )m1 = its end (! stopped) ·
-  // -m1 = taken back · #4 = a message drawn from the transcript, by its step
-  const Q = convOf(27), LONGTEXT = 'a long message '.repeat(30).trim(), TEXTS = { m0: 'go on', m1: 'and the second', f1: 'look at the tests', f: 'look at the tests', m2: 'first words', 'm2*': 'edited words', m3: 'the last', m4: LONGTEXT, m5: '/model opus' };
+  // -m1 = taken out · ~m1 = «not_written» · %m1 = put back into the input box · #4 = a message drawn from the transcript, by its step
+  const Q = convOf(27), LONGTEXT = 'a long message '.repeat(30).trim(), TEXTS = { m0: 'go on', m1: 'and the second', m1b: 'and the second', f1: 'look at the tests', f: 'look at the tests', m2: 'first words', 'm2*': 'edited words', m3: 'the last', m4: LONGTEXT, m5: '/model opus' };
   const STEPS_Q = ['go on', 0, 0, 0, 'and the second', 0, 'Message from reviewer:\nlook at the tests', 0, 'only in the hole', 0, 'edited words', 0, 0, 'the last', 0, LONGTEXT.slice(0, 250), 0, 0];
   putStore(Q, STEPS_Q.map((w, i) => JSON.stringify({ step_index: i, status: 'DONE', created_at: at(i), ...(w ? { source: 'USER_EXPLICIT', type: 'USER_INPUT', content: w, ...(i === 15 ? { truncated_fields: ['content'] } : {}) } : { source: 'MODEL', type: 'PLANNER_RESPONSE', content: `a${i}` }) })).join('\n') + '\n');
   const recordOf = (w, i) => {
-    const id = w.replace(/^[(+)-]/, '').replace(/!$/, ''), p = { promptId: `p-${id}`, queueId: null, msgId: id || undefined };
+    const id = w.replace(/^[(+)~%-]/, '').replace(/!$/, ''), p = { promptId: `p-${id}`, queueId: null, msgId: id || undefined };
     if (/^\d+$/.test(w)) return says(Q, Number(w), `a${w}`);
     if (w[0] === '[') return rec(i, { kind: 'queue_changed', items: w.slice(1, -1).split(',').filter(Boolean).map((x) => ({ id: `q-${x}`, msgId: x.replace('*', ''), ...(x[0] === 'm' ? { text: TEXTS[x] } : {}) })) });
     if (w[0] === '(') return rec(i, { kind: 'prompt_start', blocks: 1, ...p });
     if (w[0] === '+') return rec(i, { kind: 'written', ...p });
     if (w[0] === ')') return rec(i, { kind: 'prompt_end', promptId: p.promptId, stopReason: w.endsWith('!') ? 'cancelled' : 'end_turn' });
     if (w[0] === '-') return rec(i, { kind: 'queue_op_result', op: 'remove', id: 'q', ok: true, msg_id: id });
+    if (w[0] === '~') return rec(i, { kind: 'not_written', queueId: `q-${id}`, msgId: id, promptId: null, why: 'stop' });
+    if (w[0] === '%') return rec(i, { kind: 'queue_dropped', dropId: 'd1', by: 'stop', turnId: null, items: [{ id: `q-${id}`, msgId: id, text: TEXTS[id], attachments: [] }] });
     if (w === 'note') return rec(i, { kind: 'notice', level: 'error', text: 'refused', noticeKind: 'slash-refused' });
     return rec(i, { kind: 'user', ...(w === 'f' ? {} : { msgId: w }), content: [{ type: 'text', text: TEXTS[w] }], peer: w[0] === 'f' ? { name: 'reviewer', body: null, kind: 'peer' } : null });
   };
   const wordOf = (r) => (r.kind === 'user' ? (String(r.msgId || 'f').startsWith(Q) ? `#${String(r.msgId).slice(Q.length + 1)}` : r.msgId || 'f') : r.update ? String(r.update.messageId).slice(Q.length + 1)
-    : r.kind === 'queue_changed' ? `[${r.items.map((x) => x.msgId).join()}]` : r.kind === 'prompt_start' ? `(${r.msgId || ''}` : r.kind === 'written' ? `+${r.msgId || r.promptId}` : r.kind === 'prompt_end' ? `)${r.promptId.slice(2)}` : r.kind === 'queue_op_result' ? `-${r.msg_id}` : 'note');
+    : r.kind === 'queue_changed' ? `[${r.items.map((x) => x.msgId).join()}]` : r.kind === 'prompt_start' ? `(${r.msgId || ''}` : r.kind === 'written' ? `+${r.msgId || r.promptId}` : r.kind === 'prompt_end' ? `)${r.promptId.slice(2)}` : r.kind === 'queue_op_result' ? `-${r.msg_id}` : r.kind === 'not_written' ? `~${r.msgId}` : r.kind === 'queue_dropped' ? `%${r.items.map((x) => x.msgId).join()}` : 'note');
   const parsed = (row) => row.split(' ').map(recordOf), filledBy = async (B, row) => { if (!B.historyOf(sessionOf(Q))) await B.warmHistory(Q, { session: sessionOf(Q) }); return B.fillHoles(sessionOf(Q), parsed(row)); };
   const HEAD0 = 'm0 (m0 +m0 1', ROWS = [
     ['a message that waited when the hole opened', `${HEAD0} m1 [m1] 2 7`, `${HEAD0} m1 [m1] 2 3 [] +m1 5 #6 7`],
@@ -376,6 +378,13 @@ console.log('— ④ a crash: the head and the next ring do not meet');
     ['a slash command the wrapper refused takes none', `${HEAD0} 2 m5 note 7`, `${HEAD0} 2 m5 note 3 #4 5 #6 7`],
     ['a turn that began in the hole is named by its end', `${HEAD0} 2 7 )x!`, `${HEAD0} 2 3 #4 5 #6 7 +p-x )x`],
     ['holes in an older wrapper\'s part, a newer one\'s part after it', 'm0 ( 1 m1 [m1] 2 7 ) ( m3 [m3] [] 14 ) m4 (m4 +m4 17', 'm0 ( 1 m1 [m1] 2 3 [] 5 #6 7 ) ( #8 9 #10 11 12 m3 [m3] [] 14 ) m4 (m4 +m4 16 17'],
+    // …one that LEFT the wait right before the hole (its records stand after the last named step), its words sent again in it (主开发 r15545): by each record that says so, and as a Stop writes them
+    ...['-m1', '~m1', '%m1', '~m1 -m1 %m1'].map((left) => [`one that left the wait by ${left}, sent again with the same words`, `${HEAD0} m1 [m1] 2 ${left} [] )m0! m1b (m1b +m1b 7`, `${HEAD0} m1 [m1] 2 ${left} [] )m0 3 m1b (m1b +m1b 5 #6 7`]),
+    ['one put back by a Stop before the last named step', `${HEAD0} m1 [m1] ~m1 %m1 [] 2 7`, `${HEAD0} m1 [m1] ~m1 %m1 [] 2 3 #4 5 #6 7`],
+    ['one put back into the queue under its own id waits again', `${HEAD0} m1 (m1 ~m1 [m1] 2 7`, `${HEAD0} m1 (m1 ~m1 [m1] 2 3 [] +m1 5 #6 7`],
+    ['the same, its start and its leaving after the last named step', `${HEAD0} m1 [m1] 2 [] (m1 ~m1 [m1] 7`, `${HEAD0} m1 [m1] 2 [] (m1 ~m1 [m1] 3 [] +m1 5 #6 7`],
+    ['two with the same words: the one that landed has the step, not the one a listing still names', `${HEAD0} m1 [m1] 2 m1b [m1b,m1] [m1] (m1b +m1b 7`, `${HEAD0} m1 [m1] 2 3 m1b [m1b,m1] [m1] (m1b +m1b 5 #6 7`],
+    ['a turn that began in the hole and ended there: its steps stand before its end', `${HEAD0} 2 )x! m3 (m3 +m3 14`, `${HEAD0} 2 3 #4 5 #6 7 #8 9 #10 11 12 +p-x )x m3 (m3 +m3 14`],
   ];
   const is = []; for (const [name, row, want] of ROWS) is.push({ name, want, is: (await filledBy(BF, row)).map(wordOf).join(' ') });
   ok(is.every((x) => x.is === x.want), `whose bubble a step is (${is.map((x) => x.name).join(' · ')})`, is.filter((x) => x.is !== x.want));
@@ -385,6 +394,14 @@ console.log('— ④ a crash: the head and the next ring do not meet');
   const deafToPeers = bfCopy("b.r.kind === 'user' && !agySlashCommand", "b.r.kind === 'user' && !b.r.peer && !agySlashCommand", 'peers-unknown'), unnamed = bfCopy('    filled = true;\n', '', 'end-names-nothing'), early = bfCopy('  let says = false;', '  let says = told.size > 0;', 'written-too-early');
   const RQ = [await shown(blind, 0), await shown(deafToPeers, 3), await shown(unnamed, 12), await shown(early, 13)], mixed = await shown(BF, 13);
   ok(RQ[0].split('and the second').length === 3 && RQ[0].includes('and the second (Queued)') && RQ[1].split('look at the tests').length === 3 && !RQ[2].includes('Interrupted') && RQ[3].includes('the last (Queued)') && mixed.includes('the last, a14') && !mixed.includes('Queued'), 'RED: the ones that waited not looked for ⇒ the message twice, its first bubble «Queued»; a peer\'s not known ⇒ the peer\'s message twice; the end that names nothing ⇒ the stop is not said; «written» said in an older wrapper\'s part ⇒ its next message is «Queued» for good', { RQ, mixed });
+  // …and what each rule of r15545 is for: the same rows without it
+  const back = [await shown(BF, 17), await shown(BF, 22)], WITHOUT = [
+    ['the ones that left are not looked at', bfCopy('.filter((b) => !b.gone)', '', 'gone-waits'), 17], ['…nor before the last named step', bfCopy('    for (const id of leftBy(r)) waits.delete(id);\n', '', 'left-waits'), 18],
+    ['listed again: it waits again', bfCopy(' for (const id of listed.map(idOf)) if (id && !waits.has(id) && met.has(id)) waits.set(id, met.get(id));', '', 'not-again'), 19], ['a start that was taken back lands nothing', bfCopy('{ gone = true; by = null; }', '{ gone = true; }', 'stale-start'), 20],
+    ['the one that landed comes first', bfCopy('.sort((a, b) => a.on - b.on)', '', 'as-they-came'), 21], ['the steps before the end of their turn', bfCopy('      if (i === ends) ', '      if (false) ', 'after-its-end'), 22]];
+  const reds = []; for (const [why, B, n] of WITHOUT) reds.push({ why, is: (await filledBy(B, ROWS[n][1])).map(wordOf).join(' '), want: ROWS[n][2], drawn: await shown(B, n) });
+  ok(back[0].split('Message from reviewer').length === 2 && !back[0].includes('Queued') && back[1].includes('a12, Interrupted, the last'), 'as a page draws them: a message put back by a Stop and sent again takes its own step and no other\'s; a stop\'s «Interrupted» stands below its turn\'s last reply', back);
+  ok(reds.every((x) => x.is !== x.want) && !reds[0].drawn.includes('Message from reviewer') && !reds[4].drawn.includes('Message from reviewer') && reds[5].drawn.includes('a2, Interrupted'), `RED, each rule taken out (${WITHOUT.map((x) => x[0]).join(' · ')}): another\'s message is drawn nowhere; «Interrupted» stands above the turn's replies`, reds.filter((x) => x.is === x.want).concat(reds.slice(0, 1), reds.slice(4)));
 }
 
 console.log('— ⑤ the laws of the kept head, for this store');
