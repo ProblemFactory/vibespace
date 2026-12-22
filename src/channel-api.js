@@ -694,7 +694,7 @@ function validateRclone(cred, args, { paced = [] } = {}) {
       const r = rcloneRemoteRefusal(w, paced);
       if (!r) continue;
       // not every flag takes a remote: a flag's value is said as what it is, and a name only when it is a plain word
-      const key = plainName(r.setting), named = key ? `the setting ${key}` : 'a setting', of = flag && !listed ? `value of ${plainName(flag) || 'a flag'}` : prev[0] === '-' && !prev.includes('=') ? `word after ${plainName(prev) || 'a flag'}` : null;
+      const key = plainName(r.setting), named = key ? `the setting ${key}` : 'a setting', of = flag && !listed ? `value of ${plainName(flag) || 'a flag'}` : prev[0] === '-' && !prev.includes('=') ? `word after ${plainName(prev) || 'a flag'}` : w !== own ? 'part of a word after its «=»' : null;
       return refuse('api_rclone_refused', of ? `the ${of}, read as a remote, carries ${named}, which is not taken here: ${r.why}` : `${named} written in a remote's name is not taken here: ${r.why}`, key ? { setting: key } : {});
     }
   }

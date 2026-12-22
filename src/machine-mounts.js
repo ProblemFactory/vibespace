@@ -552,7 +552,8 @@ class MachineMounts {
     return await new Promise((resolve) => {
       const child = execFile('ssh', sshArgs, { env: this.hosts.sshEnv(), timeout: sshMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
         const refusal = err && sshRefusal(h, err, stderr, fed);
-        if (err) resolve({ code: err.code || 1, stdout: (stdout || '').toString(), stderr: (stderr || err.message).toString(), ...(refusal ? { refusal: refusal.code } : {}), ...(err.killed || err.signal || typeof err.code !== 'number' ? { ended: 'no-code' } : {}) });   // r4039 (d): killed, timed out, or no exit code of its own
+        const late = err && err.killed && typeof err.code !== 'string' ? `did not finish within ${sshMs / 1000} seconds` : null;   // r15599: ended at the bound with nothing said — never the start of the ssh command
+        if (err) resolve({ code: err.code || 1, stdout: (stdout || '').toString(), stderr: (stderr || late || err.message).toString(), ...(refusal ? { refusal: refusal.code } : {}), ...(err.killed || err.signal || typeof err.code !== 'number' ? { ended: 'no-code' } : {}) });   // r4039 (d): killed, timed out, or no exit code of its own
         else resolve({ code: 0, stdout: (stdout || '').toString(), stderr: '' });
       });
       const fed = feedStdin(child, input);
@@ -726,7 +727,7 @@ class MachineMounts {
         const chunks = [];
         const r = await dm.runStream('sh', ['-c', script], { onData: (b) => chunks.push(b), timeoutMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS, by: 'system:machine-mounts' });
         out = Buffer.concat(chunks).toString('utf8');
-        if (r.code !== 0 && !landed(out)) { const e = new Error((r.code == null ? r.error || 'no exit code' : 'exit ' + r.code) + ': ' + out.slice(-200)); e.exitCode = r.code; throw e; }
+        if (r.code !== 0 && !landed(out)) { const e = new Error([r.timedOut ? `did not finish within ${RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS / 1000} seconds` : r.code == null ? r.error || 'no exit code' : 'exit ' + r.code, out.slice(-200).trim()].filter(Boolean).join(': ')); e.exitCode = r.code; throw e; }
       } catch (e) {
         const own = RCLONE_PIN_MOD.machineVerdict(e.exitCode, out);   // the script's own sentence, plain (no exit number before it)
         if (h.transport === 'dial') throw MW.refusal('rclone_install_device_failed', { detail: own || String(e.message || e).slice(0, 200) });

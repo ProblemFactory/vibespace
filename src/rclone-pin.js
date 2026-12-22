@@ -86,16 +86,18 @@ function machineInstallScript({ home, url, want, askMs = STAGE_ASK_MS }) {
     + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit ${NEED_UNZIP_EXIT}; fi; `
     + `chmod 755 x/rclone; sync_file x/rclone; `
     // the bound of the question, where the machine has a tool for one: `timeout`, asked whether it takes this form (an old busybox has another). Its
-    // time-out is 124; 125 is taken as one too (a build may say it of a program that ended in the five seconds after the first signal)
+    // time-out is 124; uutils coreutils 0.0.17 to 0.2.2 say 125 of a program that ended in the five seconds after the first signal (0.10.0 and GNU say
+    // 124 there; 主开发 r15599). A BusyBox time-out can show as 143: «was ended before it answered», true and less exact
     + `B=; for W in "timeout -k 5" timeout; do if $W 5 true >/dev/null 2>&1; then B="$W ${askS}"; break; fi; done; `
     + `R=0; $B x/rclone version >said 2>/dev/null || R=$?; P=; V=; read -r P V W <said || true; N=; case "$R" in 0) [ "$P $V" = "rclone ${VERSION}" ] || N="does not say it is ${VERSION}";; 124|125) N="does not run on this machine"; [ -z "$B" ] || N="did not answer within ${askS} seconds";; 137|143) N="was ended before it answered";; *) N="does not run on this machine";; esac; if [ -n "$N" ]; then echo "the new program $N — $K" >&2; exit ${NO_RUN_EXIT}; fi; `
-    + `mv -f x/rclone "${dst}"; $B "${dst}" version >/dev/null 2>&1 && echo OK`;
+    + `mv -f x/rclone "${dst}"; $B "${dst}" version >/dev/null 2>&1 && echo OK || { echo "the new program is in its place and did not answer there" >&2; exit 1; }`;
 }
 
 /** The script's OWN last word on a machine (its exit number AND its own sentence: a tool's exit that shares a number is not) → that sentence,
  *  plain, or null. It is final: the machine is not asked again by another road (a program that did not answer in its time included: a second fetch would wait as long). */
 const MACHINE_VERDICTS = Object.freeze([[MISMATCH_EXIT, /the download did not match the vendor's published digest[^\n]*/],
   [NO_TOOL_EXIT, /no tool on this machine to check the download's SHA-256[^\n]*|the download's SHA-256 could not be computed[^\n]*/],
+  [NEED_UNZIP_EXIT, /need unzip \(or busybox\/python3\) on this machine[^\n]*/],   // r15599: a second fetch over ssh would end the same
   [NO_RUN_EXIT, /the new program (?:does not run on this machine|did not answer within|was ended before it answered|does not say it is)[^\n]*/]]);
 function machineVerdict(code, said) {
   const row = MACHINE_VERDICTS.find(([n]) => n === code), m = row && row[1].exec(String(said || ''));
