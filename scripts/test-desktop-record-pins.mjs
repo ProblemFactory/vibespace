@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
-import { GATE_LINE, GATE_FLAGS, GATE_MS, GATE_PLACE, bootPlaced } from './joint-step.mjs';   // §9: the exit suites' boot helper, held to layout.js's text
+import { GATE_LINE, GATE_FLAGS, GATE_MS, GATE_PLACE, chainStep, bootPlaced } from './joint-step.mjs';   // §9: the four back suites' boot helper, held to layout.js's text
 const require = createRequire(import.meta.url);   // acorn (the capture census) and the PURE CJS record model
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -355,17 +355,26 @@ console.log("— §9 THE BOOT'S AUTOSAVE GATE: the exit suites' helper (scripts/
   ok(/not there/.test(renamed.r.refused) && /_booting undefined/.test(renamed.r.read) && renamed.lm._restoring === true && /not there/.test(gone.r.refused), '§9 a flag that is not there is REFUSED by name and nothing is set (a renamed field is a red, never a silent no-cut)', J([renamed, gone]));
   ok(/does not stand closed/.test(early.r.refused) && /does not stand closed/.test(half.r.refused) && half.lm._restoring === true, "§9 a gate open before the app's own timer can have run, or half open, is REFUSED by name", J([early, half]));
   ok(page({ _restoring: false, _booting: false }, 5000).r.opened === true, "§9 a gate the app's own timer opened first (a boot slower than 5 s) is said as that, never as placed");
+  // the restore's chain step (`chains`, test-mobile-back-chrome's windows): layout.js's own fact and timer, then the page half
+  const chainFact = (src) => /this\.restoreChainsQueued = new Promise\(\(r\) => \{ chainsQueued = r; \}\);\n\s*setTimeout\(\(\) => \{ try \{ this\.queueRecordChains\(.+\); \} finally \{ chainsQueued\(\); \} \}, 1000\);/.test(src);
+  ok(chainFact(LT) && !chainFact(LT.split('restoreChainsQueued').join('chainsDone')) && !chainFact(LT.replace('finally { chainsQueued(); } }, 1000);', 'finally { } }, 1000);')), "§9 the restore's chain step is layout.js's own fact (restoreChainsQueued, settled by its 1 s timer); RED controls: renamed, never settled");
+  const step = async (lm, n, ms = 15) => JSON.parse(J(await vm.runInNewContext(chainStep(ms), { window: { app: { layoutManager: lm, wm: { windows: { size: n } } } }, setTimeout, Promise })));
+  const steps = [await step({ _restoring: true, restoreChainsQueued: Promise.resolve() }, 3), await step({ _restoring: true }, 0), await step({ _restoring: false }, 3), await step({ _restoring: true, restoreChainsQueued: new Promise(() => { }) }, 3), await step({ _restoring: true }, 3)];
+  ok(J(steps.slice(0, 4)) === J([{ done: true }, { none: true }, { open: true }, { late: true }]) && /3 window\(s\) on show and no restoreChainsQueued/.test(steps[4].refused), '§9 the chain step read in the page: done, no window, the gate open, late, and windows on show without the fact REFUSED by name', J(steps));
   // the whole helper over the stand-in page: the fact first, then the flags; a fact not reached and a flag not there both THROW by name
-  const run = async (lm, settled, at = 2100) => {
+  const run = async (lm, settled, at = 2100, wins = null, ceiling = 25) => {
     const lines = [], fact = { restored: settled, splash: true, sentinel: true, home: true, still: true }, asked = [];
-    const evalJs = async (e) => { asked.push(e === GATE_PLACE ? 'place' : 'fact'); return e === GATE_PLACE ? page(lm, at).r : { a: fact, b: fact, gap: 2 }; };
-    const said = await bootPlaced({ evalJs, sleep: async () => { }, where: 'a stand-in boot', ceiling: 25, log: (l) => lines.push(l) }).then((r) => ({ r }), (e) => ({ e: e.message }));
+    const evalJs = async (e) => { const k = e === GATE_PLACE ? 'place' : /restoreChainsQueued/.test(e) ? 'chains' : 'fact'; asked.push(k); return k === 'place' ? page(lm, at).r : k === 'chains' ? step(lm, wins) : { a: fact, b: fact, gap: 2 }; };
+    const said = await bootPlaced({ evalJs, sleep: async () => { }, where: 'a stand-in boot', ceiling, chains: wins !== null, log: (l) => lines.push(l) }).then((r) => ({ r }), (e) => ({ e: e.message }));
     return { ...said, lines, asked, lm };
   };
   const okRun = await run({ _restoring: true, _booting: true }, true), late = await run({ _restoring: true, _booting: true }, false), miss = await run({ _restoring: true }, true), own = await run({ _restoring: false, _booting: false }, true, 7400);
   ok(okRun.r?.placed === true && J(okRun.asked) === J(['fact', 'place']) && okRun.lm._booting === false && !okRun.lines.length, '§9 bootPlaced: the fact first, then the flags', J(okRun));
   ok(/THE BOOT'S FACT WAS NOT REACHED \(a stand-in boot\)/.test(late.e || '') && !late.asked.includes('place') && late.lm._restoring === true && late.lines.length === 1, '§9 bootPlaced: a boot whose fact is not reached inside the old time is RED by name, its flags untouched', J(late));
   ok(/THE AUTOSAVE GATE WAS NOT PLACED \(a stand-in boot\): a flag of the gate is not there/.test(miss.e || ''), '§9 bootPlaced: a flag that is not there is RED by name', J(miss));
+  const wins = await run({ _restoring: true, _booting: true, restoreChainsQueued: Promise.resolve() }, true, 2100, 3, 5000), noStep = await run({ _restoring: true, _booting: true }, true, 2100, 3), lateStep = await run({ _restoring: true, _booting: true, restoreChainsQueued: new Promise(() => { }) }, true, 2100, 3);
+  ok(wins.r?.placed === true && J(wins.asked) === J(['fact', 'chains', 'fact', 'place']), '§9 bootPlaced with windows restored: the fact, the chain step, the fact again, then the flags', J(wins));
+  ok([noStep, lateStep].every((x) => /THE RESTORE'S CHAIN STEP WAS NOT READ \(a stand-in boot\)/.test(x.e || '') && !x.asked.includes('place') && x.lm._restoring === true), '§9 bootPlaced: a chain step that is not there, or late, is RED by name, the flags untouched', J([noStep, lateStep]));
   ok(own.r?.opened === true && own.lines.length === 1 && /nothing was placed/.test(own.lines[0]), "§9 bootPlaced: the app's own timer first: one line says so, and the road goes on", J(own));
 }
 

@@ -55,7 +55,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { loadPage, afterNavigation } from './cdp-page-load.mjs';
-import { jointStep, bootSettled } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
+import { jointStep, bootSettled, bootPlaced, GATE_MS } from './joint-step.mjs';   // 主开发 r12016 / r12102: THE JOINT STEP, one helper for the four iframe-road suites
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
@@ -201,12 +201,14 @@ const desk = async () => {
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
   await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'hover' }, { name: 'pointer', value: 'fine' }] });
 };
-/** The previous page, then VibeSpace (`query` = a deep link); waits for the restore to settle. */
-const boot = async (query = '') => {
+/** The previous page, then VibeSpace (`query` = a deep link); waits for the restore to settle, the autosave gate placed (`whole`: waited out). */
+const boot = async (query = '', { whole = false } = {}) => {
   await cdp('Page.navigate', { url: PREV }); await sleep(300);
   await loadPage(cdp, `${ORIGIN}/${query}`, { bootMs: 20000 });   // B-1217 (13): the wait is tied to THIS navigation's document; a timeout is a named red (scripts/cdp-page-load.mjs)
+  const where = `boot(${query || '/'})`;
+  if (!whole) return void await bootPlaced({ evalJs, sleep, where, ceiling: GATE_MS + 1200, chains: true });
   await waitFor('!app.layoutManager._restoring', 15000);
-  await bootSettled({ evalJs, sleep, ceiling: 1200, where: `boot(${query || '/'})` });   // the same fact, its old 1200 ms the ceiling
+  await bootSettled({ evalJs, sleep, ceiling: 1200, where });   // the same fact, its old 1200 ms the ceiling
 };
 /** A harmless tap (the person touched the page once — Chrome's activation): the empty window area. */
 const touchOnce = async () => {
@@ -217,6 +219,8 @@ const touchOnce = async () => {
 const state = () => evalJs('JSON.stringify(history.state)');
 
 // ── G's tools (lane phone-back-reload) ──
+/** A back that LOADED files one incident after app.ready: its landing on the hub, inside the time the autosave gate's wait gave it until now. */
+const incidentFiled = async (since) => { for (const t0 = Date.now(); Date.now() - t0 < GATE_MS && (await incidents()).length <= since;) await sleep(100); };
 const DROP_GO1 = "try { if (sessionStorage.getItem('vs-test-drop-go1')) { const g = history.go.bind(history); history.go = (n) => (n === 1 ? undefined : g(n)); } } catch {}"; // the hypothesis-2 mutant, armed per tab by a flag
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: DROP_GO1 });
 const diary = () => evalJs(`JSON.parse(sessionStorage.getItem('vibespace.navLog') || '[]')`);
@@ -226,8 +230,13 @@ const diary = () => evalJs(`JSON.parse(sessionStorage.getItem('vibespace.navLog'
 // red, never a later ReferenceError. A navigation the suite STARTS and settles at once goes through loadPage / afterNavigation
 // (scripts/cdp-page-load.mjs: the old document is marked; the wait is the new one's), then afterBoot().
 // 主开发 r14627 (a) / r14632: the fixed sleep after the gate is THE BOOT'S FACT — scripts/joint-step.mjs bootSettled, one copy for the four (its head says what it holds)
-const afterBoot = async (where = 'afterBoot') => { await waitFor('!app.layoutManager._restoring', 15000); await bootSettled({ evalJs, sleep, ceiling: 900, where }); };
-const settle = async () => { if (!(await waitFor('!!(window.app && app.ready)', 25000))) throw new Error('settle: the app never booted in 25 s on the page this suite saw land'); await evalJs('app.ready.then(() => true)'); await afterBoot(); };
+// 主开发 r15086: the app's 5 s autosave gate is PLACED after that fact and the restore's chain step (bootPlaced: its laws and the probe's
+// table stand there). THESE KEEP THE WHOLE 5 s, their claim an absence that needs its time: E (a desktop pushes no sentinel), G6 and G8 (no
+// incident is filed), and the pages of H (they stand open past the 5 s anyway) — boot's `whole` / settleWhole, as every boot was until now.
+const afterBoot = (where = 'afterBoot') => bootPlaced({ evalJs, sleep, where, chains: true });
+const afterBootWhole = async (where = 'afterBoot, whole') => { await waitFor('!app.layoutManager._restoring', 15000); await bootSettled({ evalJs, sleep, ceiling: 900, where }); };
+const settle = async (then = afterBoot) => { if (!(await waitFor('!!(window.app && app.ready)', 25000))) throw new Error('settle: the app never booted in 25 s on the page this suite saw land'); await evalJs('app.ready.then(() => true)'); await then(); };
+const settleWhole = () => settle(afterBootWhole);
 const touch382 = () => tapAt(191, 300); // the 382×580 phone's empty window area
 const atHome = async () => { await evalJs('document.querySelectorAll("[data-popover]").forEach((e) => e.remove()); if (!app.sidebar.isOpen) app.sidebar.toggle(true); true'); await sleep(300); };
 /** A browser-level CDP socket (Target.* across tabs). */
@@ -463,7 +472,7 @@ try {
 
   // ── E: a desktop ──
   console.log('E  a 1280×800 desktop');
-  await desk(); await boot();
+  await desk(); await boot('', { whole: true });   // «no sentinel» is an absence: the whole wait
   const e0 = await evalJs(`({ mobile: app.isMobile, state: history.state, osb: getComputedStyle(document.documentElement).overscrollBehaviorY })`);
   const ne = await nav();
   await browserBack(900);
@@ -497,7 +506,7 @@ try {
       await evalJs('if (app.sidebar.isOpen) app.sidebar.toggle(false); app.openFileExplorer(); true'); await sleep(900);
       const i0 = (await incidents()).length;
       const setting = await evalJs(`app.settings.get('mobile.backGuard')`), hist0 = (await nav()).index;
-      const db = await backAndSee(); if (db.loaded && db.onApp) await settle();
+      const db = await backAndSee(); if (db.loaded && db.onApp) { await settle(); await incidentFiled(i0); }
       if (!db.onApp) { console.log(`    the first back LEFT VibeSpace: ${JSON.stringify({ db, setting, hist0, nav: await cdp('Page.getNavigationHistory').then((h) => h.entries.map((e, i) => (i === h.currentIndex ? '*' : '') + e.url.slice(0, 26))).catch(() => null) })}`); await boot(); }
       const dAfter = await evalJs('({ st: history.state, sb: app.sidebar.isOpen })');
       await sleep(1500);
@@ -574,7 +583,7 @@ try {
       const i0 = (await incidents()).length, t0 = Date.now();
       await browserBack(300); await browserBack(900);
       const out = await nav();
-      await forwardKey(); await sleep(600); await settle(); await sleep(2500); // a capture is filed after app.ready
+      await forwardKey(); await sleep(600); await settleWhole(); await sleep(2500); // a capture is filed after app.ready
       const rows = (await diary()).filter((r) => r.t >= t0);
       return { left: out.url.startsWith('data:'), back: onApp(await nav()), boot: rows.filter((r) => r.k === 'boot').at(-1), cost: rows.filter((r) => r.k === 'cost').length, incidents: (await incidents()).length - i0 };
     };
@@ -620,7 +629,7 @@ try {
     await settle(); await touch382();
     await afterNavigation(cdp, () => evalJs(`location.href = '/?session=back-reload-2'; true`), { bootMs: 25000, what: 'after location.href = /?session=back-reload-2' }); await afterBoot();
     const i0 = (await incidents()).length;
-    await atHome(); await backAndSee(300); const w2 = await backAndSee(1500); if (w2.loaded) await settle();
+    await atHome(); await backAndSee(300); const w2 = await backAndSee(1500); if (w2.loaded) await settleWhole();
     await sleep(1200);
     const rows = await diary();
     const leave = rows.filter((r) => r.k === 'leave').at(-1), next = rows.find((r) => r.k === 'boot' && r.t > (leave?.t || 0));
@@ -645,7 +654,7 @@ try {
     // a navigation the suite starts, left on the CHECKED settle (the round wes858b0x's note): the page RELOADS ITSELF after its first
     // boot (the stale bundle), so loadPage would catch only the first document — settle waits for whichever has booted after the 9 s
     await cdp('Page.navigate', { url: `${ORIGIN}/` });
-    await sleep(9000); await settle();
+    await sleep(9000); await settleWhole();
     for (let k = 0; k < 2; k++) { await restartWith([]); await sleep(8000); } // two reconnects (a phone's screen waking)
     const rows = (await diary()).filter((r) => r.t >= tH && (r.k === 'stale' || r.k === 'boot'));
     const stale = rows.filter((r) => r.k === 'stale').map((r) => r.d2).join();
@@ -656,7 +665,7 @@ try {
     await evalJs(`Object.keys(sessionStorage).filter((k) => /^vibespace\\.(reloaded-for|stale-said)\\./.test(k)).forEach((k) => sessionStorage.removeItem(k)); true`);
     const t2 = Date.now();
     await evalJs('app._checkBundleFreshness(); setTimeout(() => app._checkBundleFreshness(), 300); true');
-    await sleep(9000); await settle(); await sleep(1500);
+    await sleep(9000); await settleWhole(); await sleep(1500);
     const rows2 = (await diary()).filter((r) => r.t >= t2 && (r.k === 'stale' || r.k === 'boot'));
     const st2 = rows2.filter((r) => r.k === 'stale'), reloads2 = rows2.filter((r) => r.k === 'boot' && r.type === 'reload').length;
     check('H2 two reconnects 300 ms apart: ONE reload; the notice only from the RELOADED page (its bundle still stale) — never said before the reload', st2.map((r) => r.d2).join() === 'reload,notice' && st2[0].d !== st2[1].d && reloads2 === 1, { st2, reloads2 });
@@ -670,14 +679,14 @@ try {
     await evalJs(`(() => { document.activeElement?.blur?.(); return true; })()`);
     const t3 = Date.now();
     await evalJs('app._checkBundleFreshness(); true');
-    await sleep(9000); await settle();
+    await sleep(9000); await settleWhole();
     const rows3 = (await diary()).filter((r) => r.t >= t3 && (r.k === 'stale' || r.k === 'boot'));
     const held3 = await evalJs(`(() => { const n = document.querySelector('.global-toast-pinned'); return { why: (n && n.dataset.why) || null, pinned: document.querySelectorAll('.global-toast-pinned').length, text: (document.querySelector('textarea.task-detail-objective') || {}).value || '' }; })()`);
     check('H3 words the person TYPED (CDP Input.insertText into the prefilled box, the box then left) HOLD the reload: the diary says hold (unsaved), ONE pinned notice, no reload',
       rows3.filter((r) => r.k === 'stale').map((r) => `${r.d2}:${r.why || ''}`).join() === 'hold:unsaved' && !rows3.some((r) => r.k === 'boot') && held3.pinned === 1 && held3.why === 'unsaved' && verdictOf(/one rule more$/.test(held3.text)), { rows3, held3 });
     const t4 = Date.now();
     await evalJs(`(() => { document.querySelector('textarea.task-detail-objective').value = ''; app._checkBundleFreshness(); return true; })()`);
-    await sleep(9000); await settle();
+    await sleep(9000); await settleWhole();
     const rows4 = (await diary()).filter((r) => r.t >= t4 && (r.k === 'stale' || r.k === 'boot'));
     check('H3b the typed box EMPTIED: the next look reloads (the hold was the words, never the box)', gateOf(rows4.some((r) => r.k === 'stale' && r.d2 === 'reload')) && verdictOf(rows4.some((r) => r.k === 'boot' && r.type === 'reload')), { rows4 });
     await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: savedBox });

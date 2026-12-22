@@ -64,8 +64,8 @@ async function frameLook({ cdp, cdpPort, linkUrl }) {
 // ── THE BOOT'S FACT (主开发 r14627 (a), round 367 / r14632): ONE copy for the same four suites — exit-slow-world's roads,
 // test-exit-late-chrome, test-exit-hop-chrome and test-mobile-back-chrome import it, so no copy drifts from another. (Not
 // exit-slow-world.mjs: importing that module builds its whole world — a worktree, a hub, an aux server, a watchdog.)
-// test-mobile-back-chrome waits the autosave gate first (_restoring — it opens 5 s after the restore, src/lib/layout.js loadAutoSave);
-// the exit suites PLACE it after this fact (bootPlaced, below). The fixed sleep that followed the gate (900 ms in afterBoot, 1200 ms
+// All four PLACE the autosave gate after this fact (bootPlaced, below; it opens by itself 5 s after the restore, src/lib/layout.js
+// loadAutoSave); the boots whose claim is an absence wait the gate first (mobile-back's afterBootWhole, exit-slow-world's afterBoot). The fixed sleep that followed the gate (900 ms in afterBoot, 1200 ms
 // in mobile-back's boot()) is THIS: the facts below hold and read the SAME twice, a turn of the page apart (one read, a frame — requestAnimationFrame, 50 ms if none comes — then a
 // task, then the rest of the millisecond waited out — the two performance.now stamps at least 1 ms apart BY CONSTRUCTION, never two
 // reads inside one act; measured on the box (aeba03597-20261221132128-box): a frame and a task alone can pass in 0.3 ms). The old sleep
@@ -119,6 +119,14 @@ export async function bootSettled({ evalJs, sleep, ceiling, where, log = console
 // the session list asked again (3550, then every 5 s, during a road as ever), the hub's own model-list and channel words. NO layout save
 // left the page, the gate waited or placed; one that did would be a socket frame (layout-sync), or at the leave a POST of it — never a
 // Document request (what the Fetch domain holds and counts), a main-frame load, a visit of the other site or an incident.
+// A BOOT THAT RESTORES WINDOWS (test-mobile-back-chrome; `chains`): one more act of the restore lands inside the 5 s — the CHAIN STEP, 1 s
+// after the windows stand (layout.js restoreState: a timer re-forms the record's tab groups, then settles its own fact
+// `restoreChainsQueued`). An autosave before it could write the windows without their groups, so the helper waits that promise, inside
+// the same old time, and reads the boot's fact again after it. Windows on show and no promise there = refused by name (law 2). The same
+// probe over that suite's 47 boots (dbg-mobile-back-boots, run c81d24e56-20261222024459-box): the step at 615 to 667 ms after the fact;
+// then only what is not waited — a redraw asked of each restored window's TERMINAL at 2 s (these are file windows, they have none), the
+// session poll with its redraw of the phone's bar (1.8 to 3.2 s, then every 5 s, in a road as ever), parked telemetry (2.1 s). The
+// windows, the sidebar and the focus read the same before and after the old wait in all 47.
 export const GATE_LINE = 'setTimeout(() => { this._restoring = false; this._booting = false; }, 5000);';
 export const GATE_FLAGS = ['_restoring', '_booting'];
 export const GATE_MS = 5000;
@@ -130,9 +138,23 @@ export const GATE_PLACE = `(() => { const m = window.app && window.app.layoutMan
   if (!was.every((v) => v === true)) return { refused: 'the gate does not stand closed', read, at };
   for (const k of names) m[k] = false;
   return names.every((k) => m[k] === false) ? { placed: true, read, at } : { refused: 'a flag of the gate did not take its value', read, at }; })()`;
-/** After a boot: its own fact inside the old wait's time, then the autosave gate placed (the laws above). Throws by name. */
-export async function bootPlaced({ evalJs, sleep, where, ceiling = GATE_MS + 900, log = console.log }) {
-  if (!(await bootSettled({ evalJs, sleep, ceiling, where, log }))) throw new Error(`THE BOOT'S FACT WAS NOT REACHED (${where}): not inside the ${ceiling} ms the old wait took — the facts it read last stand in the line above`);
+/** In the page: the restore's chain step waited, at most `ms` → { done } / { none } (no window restored) / { open } (the gate stands open: nothing to wait) / { late } / { refused }. */
+export const chainStep = (ms) => `(async () => { const a = window.app, m = a && a.layoutManager, n = (a && a.wm && a.wm.windows && a.wm.windows.size) || 0;
+  if (m && m._restoring === false) return { open: true };
+  const p = m && m.restoreChainsQueued;
+  if (!p || typeof p.then !== 'function') return n ? { refused: n + ' window(s) on show and no restoreChainsQueued' } : { none: true };
+  return Promise.race([p.then(() => ({ done: true })), new Promise((r) => setTimeout(() => r({ late: true }), ${ms}))]); })()`;
+/** After a boot: its own fact inside the old wait's time (`chains`: the restore's chain step too, the fact read again after it), then the
+ *  autosave gate placed (the laws above). Throws by name. */
+export async function bootPlaced({ evalJs, sleep, where, ceiling = GATE_MS + 900, chains = false, log = console.log }) {
+  const t0 = Date.now(), left = () => Math.max(0, ceiling - (Date.now() - t0)), fact = () => bootSettled({ evalJs, sleep, ceiling: left(), where, log });
+  let ok = await fact();
+  if (ok && chains) {
+    const c = await evalJs(chainStep(left()));
+    if (!c || c.refused || c.late) throw new Error(`THE RESTORE'S CHAIN STEP WAS NOT READ (${where}): ${!c ? 'no answer from the page' : c.late ? `not inside the ${ceiling} ms the old wait took` : c.refused} (src/lib/layout.js restoreState, its 1 s timer)`);
+    if (c.done) ok = await fact();
+  }
+  if (!ok) throw new Error(`THE BOOT'S FACT WAS NOT REACHED (${where}): not inside the ${ceiling} ms the old wait took — the facts it read last stand in the line above`);
   const g = await evalJs(GATE_PLACE);
   if (g && g.opened) { log(`  · after a boot (${where}): the app's own timer had opened the autosave gate (${g.read}, ${g.at} ms from the page's start) — nothing was placed`); return g; }
   if (!g || g.placed !== true) throw new Error(`THE AUTOSAVE GATE WAS NOT PLACED (${where}): ${g ? `${g.refused} — read ${g.read} at ${g.at} ms from the page's start` : 'no answer from the page'} (src/lib/layout.js loadAutoSave, its 5 s timer)`);
