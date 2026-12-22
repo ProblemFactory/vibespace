@@ -39,6 +39,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, stopWrapper, endRootedProcesses, CHROME_STORE, CHROME_QUIET, handedCliCandidates, handedCliNamed, fencedVerdict, fencedProgram, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
+import { owedVerdict } from './lib/hosted-program.mjs';   // r15128: a program the hosted run owes this leg is never a skip there
 import { anchored } from './scratch.mjs';   // B-fcd6 (主开发 r6290): the control's cuts fail by name when their line moves
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -80,7 +81,7 @@ const LATE_FACTS = '  if (!run.answered && !(tokens > 0)) return null;\n';
 const LATE_WORD = "  if (!run.answered && !(tokens > 0) && !(result && result.terminal_reason === 'aborted_streaming')) return null;\n";   // stale-pins: kept — the red copy's planted text (the word read as gone), not a pin
 const legsOf = (marker) => { const t = fs.readFileSync(new URL(import.meta.url), 'utf8'), i = t.indexOf(marker), j = t.indexOf('else {', i) + 6; let d = 1, k = j; while (d && k < t.length) { const c = t[k++]; if (c === '{') d++; else if (c === '}') d--; } return (t.slice(j, k).match(/(?<![\w.])ok\(/g) || []).length; };
 const skips = [];
-const fenced = fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: claudeBin });   // ONE verdict for both fenced suites (scripts/scratch.mjs)
+const fenced = owedVerdict(fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: claudeBin }), { env: process.env, owed: REAL_CLI_SANCTIONED ? `its sanction by name («${REAL_CLI_SANCTION}»)` : '' });   // ONE verdict for both fenced suites (scripts/scratch.mjs); r15128: sanctioned on the hosted runner and no program there ⇒ red
 /** The mock: a prompt whose LAST user message holds `LONG-` streams for `longMs`; `BG-START` answers with ONE background
  *  Agent tool call, whose own requests (`SUBAGENT-WORK`) stream for `longMs`; anything else answers at once — unless its mark is
  *  in `holdMarks` (主开发 r13750): then the mock writes NOTHING until the client lets go of the request (its socket closes) or

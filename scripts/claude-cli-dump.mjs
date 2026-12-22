@@ -248,6 +248,19 @@ export function versionOfBinary(realPath, text) {
   const top = [...n].sort((a, b) => b[1] - a[1]);
   return top.length && (top.length === 1 || top[0][1] > top[1][1]) ? top[0][0] : null;
 }
+/** PURE: does this text hold the bundle's SOURCE? Until 2.1.335 a build carries it (332 identity stamps and the record union there); 2.1.354's
+ *  strings hold neither one: the vendor ships that build in its compiled form alone (read 2026-12-22, lane bl-ci, 主开发 r15128), so nothing
+ *  that reads the source as text can read it — this dump, the model catalogue, the level signal's declaration. */
+export const holdsSource = (text) => /VERSION:"\d+\.\d+\.\d+"/.test(String(text || '')) || !extractZodUnion(String(text || '')).error;
+/** The build by the npm package the binary lies in (its package.json, at most three folders up), for a binary that does not say it; else null. */
+export function packageVersionOf(realPath) {
+  let dir = path.dirname(String(realPath || ''));
+  for (let i = 0; i < 4 && dir !== path.dirname(dir); i++, dir = path.dirname(dir)) {
+    let p = null; try { p = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); } catch { continue; }
+    if (p && /^@anthropic-ai\/claude-code(?:-|$)/.test(String(p.name)) && VERSION_RE.test(String(p.version))) return p.version;
+  }
+  return null;
+}
 /** PURE: what a dump adds or drops against another (the newest pinned) — the registration lane's worklist. */
 export function dumpDiff(prev, next) {
   const pu = prev.union || {}, nu = next.union || {};
@@ -278,8 +291,9 @@ export function autoDraft({ bin = null, dataDir, force = false, env = process.en
   const real = installedClaude(bin, env);
   if (!real) return { error: 'no claude binary (--bin, `claude` on PATH, ~/.local/bin/claude)' };
   const text = stringsOf(real);
-  const version = versionOfBinary(real, text);
-  if (!version) return { error: 'the binary names no version (neither a versions-dir name nor a VERSION:"x.y.z" stamp)' };
+  const version = versionOfBinary(real, text) || packageVersionOf(real);
+  if (!version) return { error: 'the binary names no version (neither a versions-dir name nor a VERSION:"x.y.z" stamp, nor an npm package around it)' };
+  if (!holdsSource(text)) return { version, error: 'its binary carries no source text (neither a VERSION:"x.y.z" stamp nor the record union is in its strings): a build shipped in compiled form alone, which this road cannot read' };
   const registered = pinned.includes(version);
   const dir = path.join(dataDir, 'claude-cli-dumps'), file = path.join(dir, version + '.json');
   if (registered && !force) return { version, registered, file: null, wrote: false };

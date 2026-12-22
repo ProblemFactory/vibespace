@@ -57,6 +57,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { anchored, freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, runnerFontEnv, realClicker, stopWrapper, CHROME_STORE, CHROME_QUIET, handedCliCandidates, handedCliNamed, fencedVerdict, fencedProgram, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
+import { owedVerdict } from './lib/hosted-program.mjs';   // r15128: a program the hosted run owes this leg is never a skip there
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
@@ -761,7 +762,7 @@ const claudeBin = fencedProgram({ off: NO_REAL_CLI, named: claudeNamed, candidat
 // the checks the real CLI would have run, counted off this file's own block — a skip says its leg count, never a pass
 const legsOf = (marker) => { const t = fs.readFileSync(new URL(import.meta.url), 'utf8'), i = t.indexOf(marker), j = t.indexOf('else {', i) + 6; let d = 1, k = j; while (d && k < t.length) { const c = t[k++]; if (c === '{') d++; else if (c === '}') d--; } return (t.slice(j, k).match(/(?<![\w.])ok\(/g) || []).length; };
 const skips = [];
-const fenced = fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: claudeBin });   // ONE verdict for both fenced suites (scripts/scratch.mjs)
+const fenced = owedVerdict(fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: claudeBin }), { env: process.env, owed: REAL_CLI_SANCTIONED ? `its sanction by name («${REAL_CLI_SANCTION}»)` : '' });   // ONE verdict for both fenced suites (scripts/scratch.mjs); r15128: sanctioned on the hosted runner and no program there ⇒ red
 // §A ⑧'s placed waits END BY THEMSELVES (主开发 r5765): they are loops the vendor's program runs, not this leg — when the leg throws
 // inside the scene, or the suite is ended from outside, nobody writes their file, the scratch folder goes at exit, and no one else
 // may end a shell that program started. So a count beside the file test bounds each: HOLD_TICKS × 0.05 s ≈ 300 s, longer than the

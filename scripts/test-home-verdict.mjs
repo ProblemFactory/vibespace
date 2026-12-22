@@ -818,6 +818,47 @@ console.log('— a fenced real-program leg: the switch, a usable program, named 
     'both fenced suites take the ONE verdict, with the program named only by handedCliNamed (never the first candidate)');
 }
 
+// ── A PROGRAM THE HOSTED RUN OWES A LEG (主开发 r15128) ──────────────────────────────────────────────────────────────────────
+console.log('— a program the hosted run owes a leg: handed what it needs and no program there ⇒ red, in each suite the run hands one');
+{
+  const OP = await import(pathToFileURL(path.join(REPO, 'scripts/lib/hosted-program.mjs')).href);
+  const none = { act: 'skip', why: 'none found' }, HOSTED = { GITHUB_ACTIONS: 'true' }, act = (v, o) => OP.owedVerdict(v, o).act;
+  ok(act(none, { env: HOSTED, owed: 'a sign-in' }) === 'red' && act(none, { env: HOSTED }) === 'skip' && act(none, { env: {}, owed: 'a sign-in' }) === 'skip' && act(none, { env: { GITHUB_ACTIONS: '1' }, owed: 'a sign-in' }) === 'skip'
+    && act({ act: 'run', why: '' }, { env: HOSTED, owed: 'a sign-in' }) === 'run' && act({ act: 'red', why: 'named' }, { env: HOSTED, owed: 'a sign-in' }) === 'red'
+    && OP.owedVerdict(none, { env: HOSTED, owed: 'a sign-in' }).why === 'the hosted run handed this leg a sign-in, and its program is not there: none found',
+    'on the hosted runner a leg that was handed what it needs and finds no program is RED, both said; handed nothing, or on any other machine, the skip it was; a program found runs', OP.owedVerdict(none, { env: HOSTED, owed: 'a sign-in' }));
+  // Each suite's OWN lines, run here with stand-ins for what they read — never the suite itself (it would look for a real program).
+  // WHICH suites: the workflow's sanction list and the sign-in's one reader (ci.mjs SIGNIN_ROWS), read there, never typed twice
+  const src = (f) => fs.readFileSync(path.join(REPO, 'scripts', f + '.mjs'), 'utf8');
+  const lineOf = (text, head) => { const hit = text.split('\n').filter((l) => l.startsWith(head)); if (hit.length !== 1) throw new Error(`«${head}» begins ${hit.length} lines, one meant`); return hit[0]; };
+  const SANCT = ['VS_REAL_CLI', 'SANCTIONED'].join('_');   // the list's name from pieces: only the sanctioned suites may name it (test-ci-gate §2r)
+  const LIST = (new RegExp(`^ +${SANCT}: '([^']+)'$`, 'm').exec(fs.readFileSync(path.join(REPO, '.github/workflows/ci.yml'), 'utf8')) || [])[1] || '';
+  const legs = LIST.split(';').map((x) => x.trim()).filter(Boolean), HEAVY = { ...HOSTED, VS_NO_REAL_CLI: '1', [SANCT]: LIST };
+  const HEADS = ['const REAL_CLI_SANCTION = ', 'const REAL_CLI_SANCTIONED = ', 'const NO_REAL_CLI = ', 'const fenced = '];
+  const fencedOf = (text, env, found = null) => new Function('process', 'fencedVerdict', 'owedVerdict', 'claudeNamed', 'claudeBin', HEADS.map((h) => lineOf(text, h)).join('\n') + '\nreturn fenced;')({ env }, SM.fencedVerdict, OP.owedVerdict, null, found);
+  const said = legs.map((leg) => { const t = src(leg.split(' ')[0]), of = (env, found) => fencedOf(t, env, found).act;
+    return { leg, hosted: of(HEAVY), found: of(HEAVY, '/x/claude'), unsanctioned: of({ ...HOSTED, VS_NO_REAL_CLI: '1' }), lane: of({ VS_NO_REAL_CLI: '1', [SANCT]: LIST }), person: of({}) }; });
+  ok(legs.length >= 2 && said.every((s) => s.hosted === 'red' && s.found === 'run' && s.unsanctioned === 'skip' && s.lane === 'skip' && s.person === 'skip'),
+    `THE HEAVY JOB's sanctioned legs (${legs.join(' · ')}): sanctioned there, no program NAMED and none found ⇒ RED; the same leg without its sanction, on a lane or a test machine that carries the word, on a person's machine ⇒ the skip it was`, said);
+  const before = legs.map((leg) => { const t = src(leg.split(' ')[0]); return fencedOf(SM.anchored(t, lineOf(t, 'const fenced = '), 'const fenced = fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: claudeBin });', leg), HEAVY).act; });
+  ok(before.length === legs.length && before.every((a) => a === 'skip'), 'RED CONTROL: each of these suites with its line as it stood before SKIPS there — a green job over a leg that never ran', before);
+  // the one real turn: its lines from the program's verdict to its two exits
+  const TURN = ['const program = ', "if (program.act === 'red')", "if (program.act === 'skip')"];
+  const endOf = (text, env, real = null) => { const out = []; let code = null;
+    try { new Function('process', 'console', 'owedVerdict', 'CLAUDE_REAL', TURN.map((h) => lineOf(text, h)).join('\n'))({ env, exit: (c) => { throw Object.assign(new Error('exit'), { ended: c }); } }, { log: (s) => out.push(String(s)) }, OP.owedVerdict, real); }
+    catch (e) { if (e.ended === undefined) throw e; code = e.ended; }
+    return { code, said: out.join('\n') }; };
+  const e2e = src('test-chat-e2e'), turn = { hosted: endOf(e2e, HOSTED), box: endOf(e2e, {}), found: endOf(e2e, HOSTED, '/x/claude') };
+  const SIGNED = (await import(pathToFileURL(path.join(REPO, 'scripts/ci.mjs')).href)).SIGNIN_ROWS.VIBESPACE_CI_OAT;
+  ok(SIGNED.join() === 'test-chat-e2e' && turn.hosted.code === 1 && /handed this leg the CI sign-in, and its program is not there: no claude CLI on the handed env/.test(turn.hosted.said) && /\n1 FAILED$/.test(turn.hosted.said)
+    && turn.box.code === 0 && turn.box.said === 'SKIP: no claude CLI on the handed env (PATH, ~/.local/bin, $VS_CLAUDE_BIN)' && turn.found.code === null && turn.found.said === '',
+    'THE ONE REAL TURN (test-chat-e2e, the sign-in\'s one reader): the hosted runner handed the sign-in and no claude is found ⇒ it exits 1 and says both; anywhere else the skip it was, word for word; a claude found goes on', turn);
+  const noSignIn = e2e.indexOf('if (!token) { console.log(`SKIP: no CI token'), verdictAt = e2e.indexOf('const program = ');
+  ok(noSignIn > 0 && verdictAt > noSignIn, '…a run with no sign-in (a fork\'s pull request) has already skipped by name above that line', { noSignIn, verdictAt });
+  const greenBefore = endOf(SM.anchored(e2e, lineOf(e2e, 'const program = '), "const program = { act: CLAUDE_REAL ? 'run' : 'skip', why: 'no claude CLI' };", 'the turn before'), HOSTED);
+  ok(greenBefore.code === 0 && greenBefore.said.startsWith('SKIP: '), 'RED CONTROL: the same lines with the verdict as it stood exit 0 on the hosted runner — run 50957914090, a skip in 118 ms in a green job', greenBefore);
+}
+
 // ── THE JUDGE, THE NAMED PATH, THE HAND-OFF DRIVEN (主开发 r1156) ──────────────────────────────────────────────────────────────
 console.log('— the judge reads CHANGED names too; the NAMED path itself; the one hand-off refuses, driven');
 {

@@ -34,8 +34,9 @@ export function pinOf(read = pinnedBuild) {
 
 const vcmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
 
-/** PURE: the look-ahead's ONE line, from the pinned build and the dump road's answer ({version, registered, file, changes} | {error}). */
+/** PURE: the look-ahead's ONE line, from the pinned build and the dump road's answer ({version, registered, file, changes} | {error, version?}). */
 export function lookAheadLine(pinned, r) {
+  if (r && r.error && r.version) return `claude look-ahead: the registry's newest is ${r.version}${vcmp(r.version, pinned) > 0 ? `, ahead of the pinned ${pinned}` : ''}, and no dump was taken from it — ${r.error}. The gate ran on the pinned ${pinned}; nothing gates on this line.`;   // r15128: the build is named even where nothing of it can be read
   if (!r || r.error) return `claude look-ahead: the registry's newest could not be read — ${r && r.error ? r.error : 'no answer'}. The gate ran on the pinned ${pinned}; nothing gates on this line.`;
   if (r.version === pinned) return `claude look-ahead: the registry's newest IS the pinned ${pinned} — nothing ahead.`;
   if (vcmp(r.version, pinned) < 0) return `claude look-ahead: the registry's newest ${r.version} is OLDER than the pinned ${pinned} — nothing ahead.`;

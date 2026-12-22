@@ -7,7 +7,8 @@
 //
 // TOKEN SLOT: env VIBESPACE_CI_OAT, else ~/.config/vibespace/ci-oat (chmod
 // 600; fill with the output of `claude setup-token`). No token, or no claude
-// CLI → clean SKIP, so contributors and secretless CI stay green.
+// CLI → clean SKIP, so contributors and secretless CI stay green — but on the hosted runner, a token handed and no claude CLI is a
+// RED by name (主开发 r15128: a job was green over a turn that never ran).
 // §ban-safety NOTE (corrected 2026-08-14 by the owner + official docs): the
 // oat-in-Actions channel is OFFICIALLY documented (docs/en/github-actions —
 // CLAUDE_CODE_OAUTH_TOKEN as a repo secret authenticates a Claude
@@ -25,6 +26,7 @@ import { freePort, vncEnv, handedCli, REHOMED } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { skipVerdict, maskText } from './chat-e2e-why.mjs';   // B-5a57: a missing reply says why — a SKIP only on THIS turn's own failure (its legs: test-ci-gate)
 import { verdictOf } from './lib/check.mjs';
+import { owedVerdict } from './lib/hosted-program.mjs';   // r15128: a program the hosted run owes this suite is never a skip there
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const { fixtureLitter, isFixtureProjectDir, FIXTURE_STALE_MS } = require('../src/fixture-guard.js');
@@ -39,7 +41,9 @@ if (!token) { console.log(`SKIP: no CI token (VIBESPACE_CI_OAT, or ~/.config/vib
 // B-ba47: the REAL claude of the env this suite was HANDED (scratch.mjs REAL_CLI_ALLOW's row — a re-homed suite's PATH is
 // built and carries no CLI); its hub is handed it by name (CLAUDE_CMD)
 const CLAUDE_REAL = handedCli('claude');
-if (!CLAUDE_REAL) { console.log('SKIP: no claude CLI on the handed env (PATH, ~/.local/bin, $VS_CLAUDE_BIN)'); process.exit(0); }
+const program = owedVerdict({ act: CLAUDE_REAL ? 'run' : 'skip', why: 'no claude CLI on the handed env (PATH, ~/.local/bin, $VS_CLAUDE_BIN)' }, { env: process.env, owed: 'the CI sign-in' });
+if (program.act === 'red') { console.log(`  ✗ ${program.why}\n\n1 FAILED`); process.exit(1); }
+if (program.act === 'skip') { console.log(`SKIP: ${program.why}`); process.exit(0); }
 
 const MODEL = process.env.VIBESPACE_CI_MODEL || 'claude-haiku-4-5-20251001';
 const PORT = await freePort(); // free port (2.369.46): fixed 3995 collided between concurrent gates

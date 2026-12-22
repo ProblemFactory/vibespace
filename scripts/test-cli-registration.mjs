@@ -27,6 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -226,6 +227,20 @@ console.log('③ THE DRAFT ROAD — over a FIXTURE binary (0644, built from the 
   ok('`node scripts/claude-cli-dump.mjs --auto --bin … --data …` by hand: ONE JSON line, the draft written', o.version === '2.1.399' && o.wrote === true && verdictOf(fs.existsSync(path.join(tmp, 'data-cli/claude-cli-dumps/2.1.399.json'))), o);
   const bad = spawnSync(process.execPath, [path.join(REPO, 'scripts/claude-cli-dump.mjs'), '--auto', '--bin', path.join(REPO, `scripts/fixtures/claude-cli/${NEWEST}.json`), '--data', path.join(tmp, 'data-cli2')], { encoding: 'utf8' });
   let badOut = null; try { badOut = JSON.parse(String(bad.stdout).trim()); } catch { }
+  // r15128: A BUILD SHIPPED IN COMPILED FORM ALONE (2.1.354 on the box, 2026-12-22: no VERSION stamp, no record union, the same names as
+  // loose words) as npm lays it out — the road names the build by its package and says why nothing is read; no file is written
+  const pkg = path.join(tmp, 'npm/lib/node_modules/@anthropic-ai/claude-code'), exe = path.join(pkg, 'bin/claude.exe'), npmLink = path.join(tmp, 'npm/bin/claude'), LOOSE = ['handed_to_session', 'BUILD_TIME', 'turns_at_hold_before', 'background_tasks_changed', 'last_seen_user_message_uuid'].join('');
+  fs.mkdirSync(path.dirname(exe), { recursive: true }); fs.mkdirSync(path.dirname(npmLink), { recursive: true });
+  fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@anthropic-ai/claude-code', version: '9.9.354' })); fs.writeFileSync(exe, LOOSE + '\u0000'); fs.symlinkSync(exe, npmLink);
+  const CCL = await import('./ci-claude.mjs'), said = (r) => CCL.lookAheadLine(NEWEST, r), dir3 = path.join(tmp, 'data-cli3');
+  const compiled = D.autoDraft({ bin: npmLink, dataDir: dir3, force: true }), sLine = said(compiled);
+  ok(`a build that carries NO SOURCE TEXT: --auto names it by the npm package it lies in and says why no dump is taken, nothing written; the look-ahead's line: «${sLine}»`, compiled.version === '9.9.354' && gateOf(/^its binary carries no source text /.test(compiled.error || '')) && !fs.existsSync(dir3)
+    && sLine.startsWith(`claude look-ahead: the registry's newest is 9.9.354, ahead of the pinned ${NEWEST}, and no dump was taken from it — its binary carries no source text `) && verdictOf(sLine.endsWith('nothing gates on this line.')), compiled);
+  ok('…a versions-dir build of that form is named by its folder; a build that carries its source is read as before; another package\'s file names no build', D.holdsSource(LOOSE) === false && D.holdsSource(fs.readFileSync(bin, 'latin1')) === true && D.packageVersionOf(exe) === '9.9.354' && D.packageVersionOf(path.join(REPO, 'scripts/fixtures/x')) === null
+    && (() => { const v = path.join(tmp, 'home3/versions/2.1.398'); fs.mkdirSync(path.dirname(v), { recursive: true }); fs.writeFileSync(v, LOOSE); const r = D.autoDraft({ bin: v, dataDir: dir3, force: true }); return r.version === '2.1.398' && r.error === compiled.error; })());
+  const dSrc = read('scripts/claude-cli-dump.mjs'), stampOnly = await import(pathToFileURL(mutantCopies('cli-dump-stamp-only', REPO).write('scripts/claude-cli-dump.mjs', anchored(dSrc, 'versionOfBinary(real, text) || packageVersionOf(real);', 'versionOfBinary(real, text);', 'the stamp alone'), 'stamp-only')).href);
+  const unnamed = said(stampOnly.autoDraft({ bin: npmLink, dataDir: dir3, force: true }));
+  ok('RED CONTROL: the road as it stood (the folder\'s name or the stamp alone) names no build at all — the line of five hosted runs', gateOf(/could not be read — the binary names no version /.test(unnamed)) && !unnamed.includes('9.9.354'), unnamed);
   // B-5e52 cure: the MANUAL road (`node scripts/claude-cli-dump.mjs <bin>`) on ~/.local/bin/claude — a link named «claude» whose
   // target sits under versions/2.1.399 and whose stamp votes 2.1.398: the real path's name decides, as --auto's road does
   const vdir2 = path.join(tmp, 'home2/.local/share/claude/versions'); fs.mkdirSync(vdir2, { recursive: true }); fs.mkdirSync(path.join(tmp, 'home2/.local/bin'), { recursive: true });
