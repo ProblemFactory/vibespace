@@ -557,7 +557,7 @@ app.use(fileRoutes.useNotice((...a) => serverNotice(...a)));   // 主开发 r105
 // Browser proxy — full-rewriting web proxy via node-unblocker
 // Rewrites all URLs in HTML/CSS, injects JS to rewrite XHR/WebSocket, strips security headers
 const Unblocker = require('unblocker');
-const unblocker = new Unblocker({
+const unblocker = require('./src/server/proxy-pass.js').answered(Unblocker, {   // B-9d93 (主开发 r15093): never the bare package — a fault in a site's answer ends that answer, not the hub
   prefix: '/proxy/', ...require('./src/server/tailnet-door.js').agents(), // lane tailnet-names: a tailnet host by name — the plugin's table (kernel) or its HTTP proxy (userspace)
   responseMiddleware: [
     function stripFrameHeaders(data) {
@@ -565,7 +565,7 @@ const unblocker = new Unblocker({
     },
     require('./src/server/tailnet-door.js').dropSignInCookies,   // B-9d93 U2: a site's cookie bearing a sign-in name never lands on the hub
   ],
-});
+}, { langOf: require('./src/landing-lang.js').landingLang });
 app.use('/proxy/', require('./src/write-origin.js').proxyArrivalDoor(require('./src/landing-lang.js').landingLang)); // B-9d93 (主开发 r11764 F3): a proxied address is never a TOP-LEVEL document of the hub
 // B-9d93 half one, P1 (主开发 r11771): A PUBLIC TARGET IS SERVED SEALED, only under a pass (/sealed/<pass>/, a door of src/door.js);
 // the cookie road /proxy/ serves the person's OWN machines only (src/server/proxy-pass.js)

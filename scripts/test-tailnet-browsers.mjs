@@ -575,7 +575,7 @@ const Unblocker = require('unblocker');
 /** one embedded app over a door (the mutants hand a patched one); a base-shaped error handler («STACK» = the base's own error) */
 async function embeddedApp(d) {
   const app = express();
-  const ub = new Unblocker({ prefix: '/proxy/', ...d.agents() });
+  const ub = require(path.join(REPO, 'src/server/proxy-pass.js')).answered(Unblocker, { prefix: '/proxy/', ...d.agents() });   // server.js's own form of the package
   app.use(d.embedded(ub));
   app.use((err, req, res, next) => { res.writeHead(500); res.end('STACK ' + (err && err.message)); });
   return listen(http.createServer(app));

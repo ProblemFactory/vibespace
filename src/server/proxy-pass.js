@@ -264,6 +264,7 @@ const FAILURE_KINDS = Object.freeze({
   refused: { status: 403, codes: ['EOWNADDRESS', 'EPUBLICADDRESS'], words: { en: 'VibeSpace refused this address.', zh: 'VibeSpace 拒绝了这个地址。', ja: 'VibeSpace はこのアドレスを拒否しました。' } },
   unresolved: { status: 502, codes: ['ENOTFOUND', 'EAI_AGAIN', 'EAI_NONAME', 'EAI_FAIL', 'EAI_NODATA'], words: { en: 'The site\'s name does not resolve.', zh: '该网站的名称无法解析。', ja: 'このサイトの名前を解決できません。' } },
   unanswered: { status: 502, codes: ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'EPIPE', 'ECONNABORTED'], words: { en: 'The site did not answer.', zh: '该网站没有应答。', ja: 'このサイトは応答しませんでした。' } },
+  broken: { status: 502, codes: ['EANSWER'], words: { en: 'The site\'s answer could not be read.', zh: '无法读取该网站的应答。', ja: 'このサイトの応答を読み取れませんでした。' } },
   failed: { status: 500, codes: [], words: { en: 'This page could not be fetched.', zh: '无法获取此页面。', ja: 'このページを取得できませんでした。' } },
   none: { status: 404, codes: [], words: { en: 'There is no page at this address.', zh: '此地址没有页面。', ja: 'このアドレスにはページがありません。' } },
 });
@@ -314,6 +315,177 @@ function failureReply(res, err, lang = 'en', say = null, note = '') {
   const k = FAILURE_KINDS[failureKind(err)], code = err && /^[A-Z][A-Z0-9_]{1,31}$/.test(String(err.code || '')) ? String(err.code) : '';
   const body = `${k.words[lang] || k.words.en}${code ? ` (${code})` : ''}${note ? ` ${note}` : ''}\n`;
   try { res.writeHead(k.status, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(body); } catch { try { res.destroy(); } catch { /* gone */ } }
+}
+
+/** A SITE NEVER ENDS THE HUB, AND NEVER LEAVES A BROWSER WAITING WITHOUT AN END (row B-9d93, 主开发 r15093 / r15108). The package runs its
+ *  answer steps in the turn of the site's answer with nothing around them (lib/proxy.js), and joins their streams by bare pipes, which
+ *  hand no error on. So three kinds of fault reached server.js's uncaughtException, which ends the hub and locks its vault: a stream's
+ *  error nobody heard (a body that says gzip and is not, or is cut), a step that THREW (a cookie whose Expires is no date, a Location Node
+ *  cannot read), and a throw INSIDE a stream (a link of the page Node cannot read). EVERY INSTANCE OF THE PACKAGE IS MADE BY `answered`,
+ *  the hub's own (server.js) and this file's three; no file of the package changes. What it stands on: the package reads its two lists
+ *  of steps anew at each request and each answer, so one step put in the answer list runs the package's own steps itself (siteAnswer) and
+ *  writes the browser's answer in the package's place. Each instance has a list of its own (the configuration is copied here: one handed
+ *  to two instances never puts one's step in the other's list), and nothing is asked twice: a browser's second ask is a new ask. */
+const ANSWER_BOUND_MS = 30000;   // from an answer's BREAK to its connection's end, whatever the browser reads — never a bound on an answer that goes well (an event stream, a long download)
+/** the closed words of the journal: the body not what its coding says · its coding ends early · the site's connection ended inside its
+ *  answer · a step that threw · a status, a header or a cookie line that cannot be written · a broken answer the browser did not take in time */
+const ANSWER_FAULTS = Object.freeze(['unzip', 'short', 'aborted', 'step', 'head', 'late']);
+/** one journal line a word and window, with the count since the last — never an address, a cookie's name or an error's own message */
+function faultSayer({ log = console, now = Date.now, windowMs = FAILURE_SAY_WINDOW_MS } = {}) {
+  const said = new Map();   // word → { at, more }
+  return function sayFault(word) {
+    const w = ANSWER_FAULTS.includes(word) ? word : 'step', t = now(), s = said.get(w);
+    if (s && t - s.at < windowMs) { s.more++; return; }
+    said.set(w, { at: t, more: 0 });
+    try { (log.warn || log.log).call(log, `[proxy] a fault in a site's answer: ${w}${s && s.more ? ` (${s.more} more since the last such line)` : ''}`); } catch { /* none */ }
+  };
+}
+/** the word of a stream's own error, by its code */
+const faultOf = (err) => { const c = String((err && err.code) || ''); return c === 'Z_BUF_ERROR' ? 'short' : c.startsWith('Z_') ? 'unzip' : 'step'; };
+/** can this status and these headers be written? Node throws at one it refuses (a site's status 042), and by then the hub's compressor has begun on the answer: asked first */
+function headFits(status, headers) {
+  if (!(Number.isInteger(status) && status >= 100 && status <= 999)) return false;
+  try { for (const [k, v] of Object.entries(headers || {})) { http.validateHeaderName(k); for (const x of Array.isArray(v) ? v : [v]) http.validateHeaderValue(k, x); } return true; } catch { return false; }
+}
+/** the head as it is written, three things of a site's put right. (a) THE NAME OF A DOWNLOAD FIRST: Node writes a Content-Disposition that comes
+ *  after a Content-Length by another road (read as UTF-8, then cut to one byte a letter), on which bytes that pass every check become a line's
+ *  end, so a site could write header lines of its own into the hub's answer (a Set-Cookie on the hub's address among them); before the length
+ *  the site's bytes go out as they came. (b) A TRANSFER CODING THAT IS NOT «chunked» frames nothing: the browser would wait for an end that is
+ *  never said, so it is dropped and Node frames the answer itself. (c) TRAILERS are never handed on: the promise of them is dropped (Node
+ *  throws at one on an answer of a stated length) */
+function headOf(from) {
+  const h = 'content-disposition' in from ? { 'content-disposition': from['content-disposition'], ...from } : { ...from };
+  if (h['transfer-encoding'] !== undefined && !/(?:^|\W)chunked(?:$|\W)/i.test(String(h['transfer-encoding']))) delete h['transfer-encoding'];
+  delete h.trailer;
+  return h;
+}
+/** Node says ONCE a process that an address's port is no number, with the WHOLE address in its line (its older parser, by which the package
+ *  reads a site's links and its Location): said here to nobody, before a site's address can be in it */
+{ const emit = process.emitWarning; process.emitWarning = () => { }; try { URLL.parse('http://a:b/'); } catch { /* none */ } finally { process.emitWarning = emit; } }
+/** the end of an answer that broke after its head went out: all the browser was given is sent, then its connection closes WITHOUT the
+ *  answer's own end (no closing chunk, a length not reached), which a browser reads as broken. A browser of HTTP/1.0 (a front that asks so
+ *  among them) is given neither, its answer ends where the connection does: there the connection is RESET. The hub's compressor (server.js
+ *  mounts it before these doors) holds back what it has not pressed yet, so it is emptied first; it is found by the one public thing that
+ *  names it: asked for the drain of an answer it presses, it answers itself and not the answer. The wait of one turn: Node keeps a turn's
+ *  last chunk in the answer until the turn ends */
+function endBroken(res) {
+  const reset = (s) => { try { s.resetAndDestroy(); } catch { res.destroy(); } };   // a connection that cannot be reset (not TCP) is ended
+  const close = () => setImmediate(() => {
+    const s = res.socket; if (!s || typeof s.destroySoon !== 'function') return res.destroy();
+    if (res.req.httpVersionMinor === 0) return s.write('', () => reset(s));   // after the last piece is out
+    return s.destroySoon();
+  });
+  const press = res.on('drain', () => { /* only to ask who answers */ });
+  if (!press || press === res || typeof press.flush !== 'function') return close();
+  const emptied = () => (press.readableLength ? press.once('data', emptied) : close());
+  return press.flush(emptied);
+}
+/** ONE ANSWER OF A SITE, from its head to its end (or its break). The steps run here, each stream they make is heard from its birth, and
+ *  what comes out of the last one is written to the browser piece by piece as it comes: nothing is gathered.
+ *  A FAULT: the site's answer is ended, what was already read runs out through the steps after the fault, then the browser's answer ends
+ *  as broken; where nothing of it had gone out, the browser gets the hub's own plain reply (502) in its place. */
+function siteAnswer(data, { res, steps, fitting, lang, say, boundMs }) {
+  const site = data.remoteResponse, onto = new Map(), heard = new Set(), spent = new Set();   // onto: a stream → { next, piped }, where its bytes go
+  let last = null, broken = false, started = false, done = false, timer = null;
+  const plain = () => { done = true; failureReply(res, Object.assign(new Error('a site\'s answer could not be read'), { code: 'EANSWER' }), lang()); };
+  const fault = (word) => {
+    if (broken) return;
+    broken = true; say(word);
+    timer = setTimeout(() => { say('late'); res.destroy(); }, boundMs); if (timer.unref) timer.unref();
+    if (!site.complete && !site.destroyed) site.destroy();
+  };
+  const refuse = (word) => { fault(word); if (!done) plain(); };
+  const start = () => { if (!started) { started = true; res.writeHead(site.statusCode, data.headers); } };
+  const finish = () => {
+    if (done) return;
+    if (broken && !started) return plain();
+    done = true; start();
+    if (broken) endBroken(res); else res.end();
+  };
+  const held = (fn) => (...a) => { try { return fn(...a); } catch { fault('step'); done = true; res.destroy(); return undefined; } };   // nothing here is thrown into Node's own loop
+  const failed = held((s, err) => {   // a stream's error, heard once a stream
+    if (done || spent.has(s)) return;
+    spent.add(s); fault(s === site ? 'aborted' : faultOf(err));
+    const to = onto.get(s), left = [];
+    if (!to || to.piped) for (let c = s.read(); c !== null; c = s.read()) left.push(c);   // what it had read and not handed on yet (a site's answer the unzip step has not opened yet hands on nothing: its bytes are still packed)
+    if (!to) { for (const c of left) { start(); res.write(c); } return finish(); }
+    if (to.next.destroyed) return;   // that one failed too: its own error carries on from there
+    for (const c of left) to.next.write(c);
+    to.next.end();
+  });
+  /** a stream HEARD FROM ITS BIRTH: its error, a throw inside its own work (made its error), and every stream it is piped to, whoever pipes it and whenever */
+  const hear = (s) => {
+    if (heard.has(s)) return;
+    heard.add(s); s.on('error', (err) => failed(s, err));
+    const join = s.pipe;
+    s.pipe = function heardPipe(next, opts) { onto.set(s, { next, piped: true }); hear(next); return join.call(s, next, opts); };
+    for (const k of ['_transform', '_flush']) {
+      const work = s[k]; if (typeof work !== 'function') continue;
+      s[k] = function heldWork(...a) { try { return work.apply(this, a); } catch (err) { return this.destroy(err instanceof Error ? err : new Error('a step threw')); } };
+    }
+  };
+  const api = {
+    /** the request to the site failed after its answer began: the answer is cut there (a whole one stays whole) */
+    siteFailed(err) { if (!site.complete && !site.destroyed) site.destroy(err || new Error('the site\'s connection ended')); },
+    /** the browser's answer is over, or the browser left: every stream of it ends, and the site's own request with it — but an answer that is already whole is let run out, so its connection is kept as before */
+    release() { done = true; clearTimeout(timer); for (const s of heard) { if (s.destroyed) continue; if (s === site && site.complete) { s.unpipe(); s.resume(); } else s.destroy(); } },
+  };
+  try {
+    hear(site);
+    const lines = data.headers['set-cookie'];
+    if (Array.isArray(lines)) {   // a cookie line the package cannot write is dropped alone, and the page served
+      const kept = lines.filter(fitting);
+      if (kept.length < lines.length) { say('head'); if (kept.length) data.headers['set-cookie'] = kept; else delete data.headers['set-cookie']; }
+    }
+    for (const step of steps) {
+      const was = data.stream; step(data);
+      if (res.headersSent) { done = true; return api; }   // a step that answered the browser itself
+      if (data.stream !== was) { hear(data.stream); if (!onto.has(was)) onto.set(was, { next: data.stream, piped: false }); }   // not joined yet: the unzip step's stand-in waits for the site's first bytes
+    }
+    data.headers = headOf(data.headers);
+  } catch { refuse('step'); return api; }
+  if (!headFits(site.statusCode, data.headers)) { refuse('head'); return api; }
+  last = data.stream;
+  res.on('drain', () => { if (!last.destroyed) last.resume(); });
+  last.on('data', held((c) => { if (done) return; start(); if (res.write(c) === false) last.pause(); }));
+  last.once('end', held(finish));
+  return api;
+}
+const ANSWERED = Object.freeze({ headersSent: true });   // what the package finds in the place of the browser's answer once siteAnswer writes it: nothing is left for it to do
+/** AN INSTANCE OF THE PACKAGE whose answers are written by siteAnswer → the package's own middleware form, its socket road as it is (both socket doors catch what that throws) */
+function answered(Unblocker, config, { langOf = () => 'en', log = console, now = Date.now, say = faultSayer({ log, now }), boundMs = ANSWER_BOUND_MS } = {}) {
+  const own = { ...config }, asks = new WeakMap();   // the browser's answer → its ask
+  const inst = new Unblocker(own), steps = own.responseMiddleware || [];
+  const cookies = Unblocker.cookies({ prefix: own.prefix, processContentTypes: [] }).handleResponse;   // the package's own cookie step, on one line alone
+  own.requestMiddleware = [function known(data) { const ask = data.clientResponse && asks.get(data.clientResponse); if (ask) ask.data = data; }, ...(own.requestMiddleware || [])];
+  own.responseMiddleware = [function everyStep(data) {
+    const res = data.clientResponse, ask = asks.get(res);
+    if (ask.gone) { data.clientResponse = ANSWERED; return data.remoteResponse.destroy(); }   // the browser left while the site was answering
+    const fitting = (line) => { try { cookies({ url: data.url, clientRequest: data.clientRequest, contentType: '', headers: { 'set-cookie': [line] } }); return true; } catch { return false; } };
+    ask.answer = siteAnswer(data, { res, steps, fitting, lang: () => langOf(data.clientRequest.headers['accept-language']), say, boundMs });
+    data.clientResponse = ANSWERED;   // only now: a step may answer the browser itself, by the answer it finds here
+    return undefined;
+  }];
+  const proxied = function proxied(req, res, next) {
+    if (res.destroyed && String(req.url || '').startsWith(own.prefix)) return undefined;   // the browser left before the door asked (its name was being looked up); any other ask is the package's to hand on: the hub's own instance stands before every later route
+    const ask = { data: null, answer: null, gone: false, failed: false };
+    asks.set(res, ask);
+    res.once('close', () => {   // the browser's answer is over, or the browser left: before the site's answer, its request ends here (nobody else ended it)
+      ask.gone = true;
+      if (ask.answer) ask.answer.release();
+      const asked = ask.data && ask.data.remoteRequest, line = req.socket;
+      if (!asked || asked.destroyed || (ask.answer && asked.writableFinished)) return;
+      const end = () => asked.destroy();
+      if (!ask.answer || !line || line.destroyed) return end();
+      line.once('close', end); asked.once('close', () => line.removeListener('close', end));   // answered whole before the browser's upload was over: the upload runs on, and a browser that leaves inside it ends the site's request (Node says nothing more to an ask whose answer is over)
+    });
+    const failure = (...a) => { if (ask.answer) return ask.answer.siteFailed(a[0]); if (ask.gone || ask.failed) return undefined; ask.failed = true; return next(...a); };   // said to the door once
+    try { inst(req, res, failure); } catch (err) { return failure(err); }   // a throw while the request is made: the door's own reply (the own road's door is async: Express never sees its throw)
+    const asked = ask.data && ask.data.remoteRequest;   // a connection that closes with neither an answer nor an error (a site that answers 101 to a request for no socket): Node says nothing of it, and the browser would wait without an end · what the browser still uploads is read to its end by nobody: left unread, it would stand on its connection
+    if (asked) asked.once('close', () => { req.unpipe(asked); req.resume(); if (!ask.answer) failure(Object.assign(new Error('the site closed with no answer'), { code: 'ECONNRESET' })); });
+    return undefined;
+  };
+  return Object.assign(proxied, { onUpgrade: inst.onUpgrade });
 }
 
 const OWN_MEMO_MS = 30000;   // a host's own/public verdict on the cookie road, kept this long
@@ -625,10 +797,11 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   const agents = { httpAgent: publicOnlyAgent(false, seams), httpsAgent: publicOnlyAgent(true, seams) };
   /** r12272: the SECOND instance on the sign-in road — a public sub-resource of an own page, on the public-only agents (a pool of their
    *  own, every connection judged; never the sign-in road's pool) */
+  const sayFault = faultSayer({ log, now }), made = (config) => answered(Unblocker, config, { langOf, say: sayFault });   // r15093: every instance of this file is made here (A SITE NEVER ENDS THE HUB)
   let subInst = null;
-  const subresourceInst = () => subInst || (subInst = new Unblocker({ prefix: '/proxy/', ...agents, requestMiddleware: [subresourceRequest], responseMiddleware: [subresourceResponse] }));
+  const subresourceInst = () => subInst || (subInst = made({ prefix: '/proxy/', ...agents, requestMiddleware: [subresourceRequest], responseMiddleware: [subresourceResponse] }));
   let noMarkInst = null;   // THE NO-MARK RULE's instance: the same agents and request step, its own answer step
-  const noMarkInstance = () => noMarkInst || (noMarkInst = new Unblocker({ prefix: '/proxy/', ...agents, requestMiddleware: [subresourceRequest], responseMiddleware: [noMarkResponse] }));
+  const noMarkInstance = () => noMarkInst || (noMarkInst = made({ prefix: '/proxy/', ...agents, requestMiddleware: [subresourceRequest], responseMiddleware: [noMarkResponse] }));
   const sweep = () => { const t = now(); for (const [p, e] of passes) if (t - e.keptAt > DIES_AFTER_MS) passes.delete(p); };
   /** the pass of THIS Web view, BOUND to the address of its mint (r12270 M1): ONE PER VIEW AND ADDRESS (r12346 M-A) — a mint for the same
    *  view from another address is a pass of its own, and never ends the other's (kept by its own client; gone DIES_AFTER_MS after
@@ -648,7 +821,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   /** a live pass's entry, or null — reading it never keeps it */
   function live(p) { sweep(); return PASS_RE.test(String(p || '')) ? passes.get(String(p)) || null : null; }
   function instOf(p, e) {
-    if (!e.inst) e.inst = new Unblocker({ prefix: `${PREFIX}${p}/`, ...agents, requestMiddleware: [sealedRequest], responseMiddleware: [(data) => lawAnswer(e, data), sealedResponse, storagePrelude] });   // r12535 M1: the site's preflight answer read first · r11771 C4 (ii): the storage in memory, last
+    if (!e.inst) e.inst = made({ prefix: `${PREFIX}${p}/`, ...agents, requestMiddleware: [sealedRequest], responseMiddleware: [(data) => lawAnswer(e, data), sealedResponse, storagePrelude] });   // r12535 M1: the site's preflight answer read first · r11771 C4 (ii): the storage in memory, last
     return e.inst;
   }
   /** THE DOOR (HTTP), mounted at /sealed/ */
@@ -754,4 +927,4 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   return { mint, keep, live, door, upgrade, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size), learned: () => [...learnedNames.keys()] };
 }
 
-module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS, NO_MARK_SEAL, DOCUMENT_ACCEPT, noMarkSubresource, COOKIE_PRELUDE, STORAGE_PRELUDE, STORAGE_HOLD_MAX, DOCUMENT_TAGS, DOCUMENT_DESTS, documentAsked, documentStart, storagePrelude };
+module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, answered, faultSayer, headFits, ANSWER_FAULTS, ANSWER_BOUND_MS, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS, NO_MARK_SEAL, DOCUMENT_ACCEPT, noMarkSubresource, COOKIE_PRELUDE, STORAGE_PRELUDE, STORAGE_HOLD_MAX, DOCUMENT_TAGS, DOCUMENT_DESTS, documentAsked, documentStart, storagePrelude };

@@ -24,6 +24,7 @@ const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const express = require(path.join(REPO, 'node_modules/express'));
 const Unblocker = require(path.join(REPO, 'node_modules/unblocker'));
+const { answered } = require(path.join(REPO, 'src/server/proxy-pass.js'));   // the hub's own form of the package (server.js, 主开发 r15093): never the bare one
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (typeof cond !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof cond}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name}${extra ? ' — ' + extra : ''}`); } };
@@ -54,7 +55,7 @@ const app = express();
 const jsonBody = express.json({ limit: '50mb' });
 app.use((req, res, next) => (req.path.startsWith('/proxy/') ? next() : jsonBody(req, res, next)));
 app.post('/api/local', (req, res) => res.json({ parsed: req.body }));
-app.use(new Unblocker({ prefix: '/proxy/', responseMiddleware: [function stripFrameHeaders(data) { delete data.headers['x-frame-options']; }] }));
+app.use(answered(Unblocker, { prefix: '/proxy/', responseMiddleware: [function stripFrameHeaders(data) { delete data.headers['x-frame-options']; }] }));
 const proxySrv = app.listen(PROXY_PORT);
 await new Promise((r) => proxySrv.on('listening', r));
 
@@ -317,7 +318,7 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const unwrap = [wrap(httpM), wrap(httpsM)];
   const TDJ = require(path.join(REPO, 'src/server/tailnet-door.js')).create({ log: { log() {}, info() {}, warn() {}, error() {} }, lookup, dial });
   for (const a of [TDJ.agents().httpAgent, TDJ.agents().httpsAgent]) judged.add(a);
-  const cookieRoad = (Pinst) => { const a = express(); a.use('/proxy/', Pinst.ownRoad(() => 'en')); a.use(new Unblocker({ prefix: '/proxy/', ...TDJ.agents() })); return a; };
+  const cookieRoad = (Pinst) => { const a = express(); a.use('/proxy/', Pinst.ownRoad(() => 'en')); a.use(answered(Unblocker, { prefix: '/proxy/', ...TDJ.agents() })); return a; };
   const listen = async (a) => { const s = http.createServer(a); await new Promise((r) => s.listen(0, '127.0.0.1', r)); return s; };
   const tricks = (pre) => [`${pre}httpx://site.test:${SP}/a`, `${pre}httpx://127.0.0.1:${SP}/a`, `${pre}HTTPX://site.test:${SP}/a`, `${pre}http%09x://site.test:${SP}/a`, `${pre}http+unix://site.test:${SP}/a`];
   const plainAll = async (base, list) => { const out = []; for (const u of list) { const r = await timed(fetch(base + u, { redirect: 'manual' }), 6000).catch(() => null); out.push(r ? r.status : 0); if (r) await timed(r.arrayBuffer(), 6000).catch(() => null); } return out; };   // the body under the head's bound: a copy whose dial hangs mid-answer never holds the leg
@@ -396,7 +397,7 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   };
   const TDF = require(path.join(REPO, 'src/server/tailnet-door.js')).create({ log: { log() {}, info() {}, warn() {}, error() {} }, lookup, dial });
   const cookieFails = async (step) => {
-    const ap = express(); ap.use(TDF.embedded(new Unblocker({ prefix: '/proxy/', ...TDF.agents() }))); if (step) ap.use(['/proxy/', '/sealed/'], P.failure);
+    const ap = express(); ap.use(TDF.embedded(answered(Unblocker, { prefix: '/proxy/', ...TDF.agents() }))); if (step) ap.use(['/proxy/', '/sealed/'], P.failure);
     const s = await listen(ap), b = `http://127.0.0.1:${s.address().port}/proxy/`;
     const out = { refused: await askF(b, `http://site.test:${SP}/a`), refuses: await askF(b, `http://127.0.0.1:${DEAD}/`), unanswered: await askF(b, `http://127.0.0.1:${HP}/`) };
     await closedIn(s); return out;
@@ -589,7 +590,7 @@ ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.
   const quiet = { log() {}, info() {}, warn() {}, error() {} };
   const world = async (TDM) => {
     const door = TDM.create({ log: quiet });
-    const ub = new Unblocker({ prefix: '/proxy/' });
+    const ub = answered(Unblocker, { prefix: '/proxy/' });
     let authSaw = '';
     const a = express();
     a.use((req, res, next) => { authSaw = String(req.headers.cookie || ''); next(); });   // the auth layer's place: it reads the cookie FIRST
@@ -636,7 +637,7 @@ ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.
   const setter = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/plain', 'set-cookie': ['vs_token=evil; Path=/', '__session=planted; Path=/', 'site=2; Path=/'] }); res.end('set'); });
   await new Promise((r) => setter.listen(0, '127.0.0.1', r));
   const answerOf = async (steps, port = setter.address().port) => {
-    const a = express(); a.use(new Unblocker({ prefix: '/proxy/', responseMiddleware: steps }));
+    const a = express(); a.use(answered(Unblocker, { prefix: '/proxy/', responseMiddleware: steps }));
     const s = http.createServer(a); await new Promise((r) => s.listen(0, '127.0.0.1', r));
     TBL.useSsoState(() => true);
     const r = await timed(fetch(`http://127.0.0.1:${s.address().port}/proxy/http://127.0.0.1:${port}/`), 4000).catch(() => null);
@@ -663,7 +664,7 @@ ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.
   const wsSite = http.createServer(); wsSite.on('upgrade', (req, socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSet-Cookie: vs_token=evil; Path=/\r\nSet-Cookie: __session=planted; Path=/\r\nset-cookie: site=3; Path=/\r\n\r\nTAIL'); socket.end(); });   // r11905: the provider's name on the proxy's socket road too (single sign-on on, below)
   await new Promise((r) => wsSite.listen(0, '127.0.0.1', r));
   const wsAnswer = async (TDM) => {
-    const ub = new Unblocker({ prefix: '/proxy/' }); const door = TDM.create({ log: { log() {}, info() {}, warn() {}, error() {} } });
+    const ub = answered(Unblocker, { prefix: '/proxy/' }); const door = TDM.create({ log: { log() {}, info() {}, warn() {}, error() {} } });
     const s = http.createServer(express()); s.on('upgrade', (req, socket, head) => door.upgrade(ub)(req, socket, head));
     await new Promise((r) => s.listen(0, '127.0.0.1', r)); const pt = s.address().port;
     const got = await new Promise((resolve) => { let d = ''; const c = net.connect(pt, '127.0.0.1', () => c.write(`GET /proxy/http://127.0.0.1:${wsSite.address().port}/ws HTTP/1.1\r\nHost: 127.0.0.1:${pt}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`)); c.on('data', (x) => { d += x; }); const t = setTimeout(() => { c.destroy(); resolve(d); }, 3000); c.on('close', () => { clearTimeout(t); resolve(d); }); c.on('error', () => {}); });
