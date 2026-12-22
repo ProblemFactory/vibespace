@@ -1201,6 +1201,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (unreadable.length) { const codes = [...new Set(unreadable.map((x) => x.code))].join(', '); log.warn?.(`[browser] the launch-host lineage of ${subject(unreadable.map((x) => x.d))} kept — the directory cannot be read right now (${codes}); judged again at the next load${each(unreadable.map((x) => x.d))}`); }
       if (rekeyed.length) log.log?.(`[browser] the launch-host lineage of ${subject(rekeyed.map((x) => x.d))} is remembered under its real path ${rekeyed.length === 1 ? rekeyed[0].id : 'now'}${each(rekeyed.map((x) => `${x.d} → ${x.id}`))}`); }
     loaded = true;
+    for (const [k, v] of Object.entries(reg.caps || {})) if (v && v.waiting === true) capWaiting.set(k, v.facts || {});
+    if (capWaiting.size) Promise.resolve().then(() => retryWaitingCaps()).catch(() => { });
     if (!heldReg && usedBase === null) {   // r15006 C5: (E)'s base is the FIRST read that SUCCEEDED (a held read is a silence, never a base)
       usedBase = now();
       // 主开发 r15012: THE BASE IS SAVED — a named profile the store holds no stamp for is «used now» ONCE (this first successful load) and
@@ -1210,8 +1212,6 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       for (const p of reg.profiles) if (p && !isEph(p) && !(Number(p.agentUsedAt) > 0)) { p.agentUsedAt = usedBase; n++; }
       if (n) dirty = true;
     }
-    for (const [k, v] of Object.entries(reg.caps || {})) if (v && v.waiting === true) capWaiting.set(k, v.facts || {});
-    if (capWaiting.size) Promise.resolve().then(() => retryWaitingCaps()).catch(() => { });
     hydrateAllUse();   // lane grants-unify: every record's "Who can use it" mirrored from the ONE store
     // BROWSE YOURSELF verify r1 (H4): the user's own holder SURVIVES a restart — restored AWAY (no window holds his tab
     // until one re-attaches; the keep runs from the restart when he was driving, from when he left when he was away), so

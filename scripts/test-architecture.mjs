@@ -3297,7 +3297,7 @@ await section(async () => {
     for (const m of t.matchAll(/(?<![\w$.])stop\(/g)) {
       if (/function\s+$/.test(t.slice(Math.max(0, m.index - 12), m.index))) continue; // the definition
       const args = argsAt(t, m.index + 4);
-      const lit = /,\s*\{\s*why:\s*'([^']*)'\s*\}\s*$/.exec(args);
+      const lit = /,\s*\{\s*why:\s*'([^']*)'(?:, \.\.\.\(uf \? \{ unused: uf \} : \{\}\))?\s*\}\s*$/.exec(args);   // 主开发 r14990 / r15006 (E): the idle end's one stop also says since when no agent used the browser (`uf`, a time — no resource fact); that spelling and no other
       if (lit && STOP_WHYS.includes(lit[1])) continue;
       if (/,\s*\{\s*why\s*\}\s*$/.test(args)) {
         const defn = /function retireEphemeral\(\w+, why = '([^']*)'\)/.exec(t);
