@@ -14,7 +14,7 @@
 //   ⑦ A CUT READING IS NOT CLEAN (r15312): at the time bound the page never says CLEAN, its LAST line says NOT READ with the count and the
 //     first names, and the exit is 3 — 1 stays a find's, cut or not; the small scripts' pins are read before the long ones'
 // Run: node scripts/test-tip-check.mjs
-import { scratch } from './scratch.mjs';
+import { scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -26,7 +26,8 @@ import { readOnlyWorld } from './lib/suite-slice.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
-const ROOT = fs.realpathSync(scratch('tip-check'));
+const ROOT = fs.realpathSync(scratchDir('tip-check'));
+process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
 const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: ROOT, env: gitEnvFrom(process.env), encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${a[0]}: ${r.stderr}`); return r.stdout.trim(); };
 const put = (rel, text) => { const f = path.join(ROOT, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 
@@ -37,7 +38,7 @@ const LIB = "import fs from 'node:fs';\nexport const ROWS = { 'src/a.js': 1 };\n
 const CENSUS = [
   "import fs from 'node:fs';", "import path from 'node:path';", "import { spawn } from 'node:child_process';", "import { ROWS, listed } from './lib/fx-rows.mjs';",
   "const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');",
-  "let pass = 0; const ok = (c, name, d) => { if (c) { pass++; console.log('  ✓ ' + name); } else console.error('  ✗ ' + name + ' — ' + JSON.stringify(d)); };",
+  "let pass = 0; const ok = (c, name, d) => { if (typeof c !== 'boolean') throw new TypeError(name); if (c) { pass++; console.log('  ✓ ' + name); } else console.error('  ✗ ' + name + ' — ' + JSON.stringify(d)); };",
   "const section = async (fn) => { await fn(); };",
   "spawn('never-started-by-the-slice');",
   "await section(async () => {",
