@@ -5,22 +5,27 @@
 // server's own normalizer derives from the same bytes (R0 content-derived
 // mids — the whole reason step 3 can ever be trusted); (3) the stream starts
 // at NOW (no history replay); (4) codex/exited sessions are skipped.
-import './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { verdictOf } from './lib/check.mjs';
+import { verdictOf, gateOf } from './lib/check.mjs';
+import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A2: the agent's own birth record, read as the process it names
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
 
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sb-'));
+// B-a2fc slice A2 (主开发 r15040, slice A1's form): the roots are minted by scratchDir under /tmp and STAMPED with this run's record; the
+// end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under the home, the WHOLE
+// scratch root, by the agent's own birth record (endDaemonsAndWait), then removes the folders. Until then this suite ended with
+// dm.stop() alone, which closes the link: its agent was left running at EVERY run
+const home = scratchDir('sbdark'), dataDir = scratchDir('sbdark-data');
+process.on('exit', () => { try { endDaemonsAndWait(home); } catch { } for (const d of [home, dataDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 process.env.HOME = home;
 process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sb-data-'));
 const { DeviceManager } = require(REPO + '/src/agentd/client.js');
 const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
 const DAEMON_AT = Date.now();   // the daemon starts here (U1's windows wait past its boot sweep)
@@ -118,5 +123,15 @@ ok(batches.length === before, 'no batches after the session exits');
 
 try { const lg = (await import('node:fs')).readdirSync(process.env.VIBESPACE_AGENTD_ROOT).filter(f=>/log|out/.test(f)); for (const f of lg) console.log('--- daemon ' + f + ' ---\n' + (await import('node:fs')).readFileSync(process.env.VIBESPACE_AGENTD_ROOT + '/' + f, 'utf8').split('\n').slice(-25).join('\n')); } catch (e) { console.log('log read:', e.message); }
 try { await dm.stop?.(); } catch { }
+// THE AGENT ENDS WITH THE SUITE (B-a2fc slice A2, 主开发 r15040): judged by the agent's OWN birth record (<root>/state/agentd.birth: its
+// number, its start, its boot) — that very process, never a number alone
+{
+  const agent = (() => { try { const b = JSON.parse(fs.readFileSync(path.join(process.env.VIBESPACE_AGENTD_ROOT, 'state', 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } })();
+  const stands = () => !!agent && PI.aliveIdentity(agent) === true;
+  const stood = stands();
+  ok(verdictOf(stood), 'RED CONTROL: after stop() of both managers — the whole end this suite had — the agent its root\'s birth record names still runs (stop closes the link, never the agent)');
+  const end = endDaemonsAndWait(home);
+  ok(gateOf(agent) && gateOf(end.pids.includes(agent.pid)) && gateOf(end.gone) && !stands(), `the end names that agent by its birth record, and it is gone (${end.pids.length} ended${end.killed ? ', by the hard signal' : ''})`);
+}
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

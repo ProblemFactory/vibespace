@@ -4,12 +4,13 @@
 // tail-id case), the sweep's output through the DEVICE snapshot must equal
 // the local scan's output. LATENCY: the snapshot round trip is metered and
 // must come in under the sweep's own 4.5s cache TTL by a wide margin.
-import './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A2: the agent's own birth record, read as the process it names
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -17,9 +18,29 @@ let pass = 0, fail = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
 
 // synthetic HOME with two projects, three transcripts, one live "claude" lock
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ldisc-'));
+// B-a2fc slice A2 (主开发 r15040, slice A1's form): the roots are minted by scratchDir under /tmp and STAMPED with this run's record; the
+// end is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under each home, the WHOLE
+// scratch root, by the agent's own birth record (endDaemonsAndWait), then removes the folders. Until then this suite ended with
+// dm.stop() alone, which closes the link: its agent was left running at EVERY run. The homes and folders of the signal road's two
+// children (the last section) join the same lists
+const homes = [], folders = [];
+process.on('exit', () => { for (const h of homes) { try { endDaemonsAndWait(h); } catch { } } for (const d of folders) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
+const home = scratchDir('ldisc'), dataDir = scratchDir('ldisc-data');
+homes.push(home); folders.push(home, dataDir);
 process.env.HOME = home;
 process.env.VIBESPACE_AGENTD_ROOT = path.join(home, 'agentd-root');
+const { DeviceManager } = require(REPO + '/src/agentd/client.js');
+const managerOf = () => new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
+// THE CHILD OF THE SIGNAL ROAD's LEG: it starts its agent, says its folders, and waits for the signal — «armed» with the end above as it
+// stands, «unarmed» with the three listeners taken off again (this suite's form before the slice: a signal ends it with no end run)
+const HOLD = process.env.VS_LDISC_HOLD || '';
+if (HOLD) {
+  if (HOLD === 'unarmed') for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.removeAllListeners(sig);
+  await managerOf().connect();
+  console.log('HELD ' + JSON.stringify({ home, dataDir }));
+  await new Promise(() => { setInterval(() => { }, 1000); });
+}
 const projA = path.join(home, '.claude', 'projects', '-work-alpha');
 const projB = path.join(home, '.claude', 'projects', '-work-beta');
 const SID1 = '11111111-1111-4111-8111-111111111111';
@@ -125,9 +146,7 @@ fs.writeFileSync(path.join(home, '.claude', 'sessions', child.pid + '.json'),
 
 // the route module with a controllable flag + a stub hosts.device(null)
 const sessionsMod = require(REPO + '/src/routes/sessions.js');
-const { DeviceManager } = require(REPO + '/src/agentd/client.js');
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ldisc-data-'));
-const dm = new DeviceManager({ dataDir, bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
+const dm = managerOf();
 await dm.connect();
 
 let flag = false;
@@ -204,5 +223,41 @@ const fb = await call();
 ok(gateOf(Array.isArray(fb.sessions)) && strip(fb.sessions).length === L.length, 'daemon down ⇒ flag-on sweep falls back to the local scan');
 
 try { child.kill(); } catch { }
+
+// ── THE AGENT ENDS WITH THE SUITE (B-a2fc slice A2, 主开发 r15040): judged by the agent's OWN birth record (<root>/state/agentd.birth:
+// its number, its start, its boot) — that very process, never a number alone
+const agentOf = (h) => { try { const b = JSON.parse(fs.readFileSync(path.join(h, 'agentd-root', 'state', 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } };
+const stands = (id) => !!id && PI.aliveIdentity(id) === true;
+{
+  const agent = agentOf(home), stood = stands(agent);
+  ok(verdictOf(stood), `RED CONTROL: after dm.stop() — the whole end this suite had — the agent its root's birth record names still runs (stop closes the link, never the agent)`);
+  const end = endDaemonsAndWait(home);
+  ok(gateOf(agent) && gateOf(end.pids.includes(agent.pid)) && gateOf(end.gone) && !stands(agent), `the end names that agent by its birth record, and it is gone (${end.pids.length} ended${end.killed ? ', by the hard signal' : ''})`);
+}
+// THE SIGNAL ROAD: this suite run as a child that only starts its agent and waits, then SIGTERM through the child's own handle. A gate's
+// timeout ends a suite this way, and no line at the suite's end runs then
+{
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const signalled = async (how) => {
+    const c = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, VS_LDISC_HOLD: how }, stdio: ['ignore', 'pipe', 'inherit'] });
+    const ended = new Promise((r) => c.once('exit', (code, sig) => r(sig || code)));
+    let out = ''; c.stdout.on('data', (d) => { out += d; });
+    const held = () => { const m = /^HELD (\{.*\})$/m.exec(out); return m ? JSON.parse(m[1]) : null; };
+    for (let i = 0; i < 600 && !held() && c.exitCode === null && c.signalCode === null; i++) await sleep(50);   // bounded: 30 s
+    const at = held();
+    if (at) { homes.push(at.home); folders.push(at.home, at.dataDir); }   // whatever this leg finds, the one end above takes them too
+    const agent = at && agentOf(at.home), up = stands(agent);
+    c.kill('SIGTERM');
+    const how2 = await Promise.race([ended, sleep(15000).then(() => 'still running after 15 s')]);
+    if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL');
+    return { at, agent, up, ended: how2, after: stands(agent), left: at ? [at.home, at.dataDir].filter((d) => fs.existsSync(d)).length : null };
+  };
+  const A = await signalled('armed');
+  ok(gateOf(A.up) && A.ended === 1 && !A.after && A.left === 0, `THE SIGNAL ROAD: SIGTERM with its agent up ⇒ the recorded agent is gone and both folders are removed (up ${A.up}, ended ${A.ended}, the agent stands ${A.after}, folders left ${A.left})`);
+  const U = await signalled('unarmed');
+  ok(gateOf(U.up) && U.ended === 'SIGTERM' && verdictOf(U.after), `RED CONTROL: the same step with no listener armed (this suite's form before the slice) leaves its agent running (up ${U.up}, ended ${U.ended}, the agent stands ${U.after}, folders left ${U.left})`);
+  const swept = U.at ? endDaemonsAndWait(U.at.home) : { pids: [], gone: false };
+  ok(gateOf(U.agent) && gateOf(swept.pids.includes(U.agent.pid)) && gateOf(swept.gone) && !stands(U.agent), `…and this suite ends that agent by its own birth record (${swept.pids.length} ended)`);
+}
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

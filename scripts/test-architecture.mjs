@@ -6129,7 +6129,6 @@ await section(async () => {
     'test-harness-contract.mjs': ['dir'],
     'test-hot-switch-incident.mjs': ['root', 'tmp'],
     'test-inbox-reply.mjs': ['d'],
-    'test-local-discovery-device.mjs': ['home', 'dataDir'],
     'test-new-member-wake.mjs': ['root'],
     'test-opencode-plugin.mjs': ['stubDir'],
     'test-otel-truth.mjs': ['dir', 'home', 'dataDir'],
@@ -6137,7 +6136,6 @@ await section(async () => {
     'test-quota-model.mjs': ['dirS', 'root', 'mdir'],
     'test-readings-attribution.mjs': ['root', 'd2', 'dir', 'd3', 'd4', 'home'],
     'test-reset-credit-ui.mjs': ['SDIR', 'root', 'SD', 'td'],
-    'test-session-brain-dark.mjs': ['home', 'dataDir'],
     'test-user-todos-expiry.mjs': ['d'],
     'test-user-todos-layout.mjs': ['d'],
   };
