@@ -570,6 +570,7 @@ console.log('— the bundle and the export —');
     W.st.armed = false; W.flushSync(); W.st.steps = [];
     const m2 = new Mgr({ dataDir: d, homeDir: home, writer: plainWriter() });
     let gone = false; try { m2.get(t.id); } catch { gone = true; }
+    m2._genId = () => t.id;   // row B-96a4: no make gives a gone group's id any more — the scene hands it, so the law stays judged by itself
     const t2 = m2.create({ title: 'u5 removal' });
     return { ...atAct, atStart, gone, sameId: t2.id === t.id, inherited: fs.existsSync(path.join(m2._archiveRoot, t2.id, 'log.jsonl')) };
   };
@@ -577,7 +578,8 @@ console.log('— the bundle and the export —');
   ok('THE BASE\'S ORDER (finding 4): a removal cleans its archived Activity log at the act, before the record — a start before the record lands finds the group back WITHOUT it (the safe side)', !rmOk.err && !rmOk.archive && verdictOf(rmOk.atStart), rmOk);
   ok('…and the record landed with a kill right after it: a group made again under the SAME id inherits no Activity log (nothing outlives the record)', gateOf(rmOk.gone) && gateOf(rmOk.sameId) && !rmOk.inherited, rmOk);
   const TOUCH_RM = "    const touched = this._touchDescendants(id, Date.now());   // lane lg-group-parents U4: the descendants are told without it (the cure (E): each named in the notice)\n";   // lane lg-group-parents U4 (restack 415): the descendants are told between the cleanup and the record
-  const BASE_RM = "    if (archivableId(id)) { this._archiveDrop(id); fs.rmSync(path.join(this._archiveRoot, id), { recursive: true, force: true }); }\n" + TOUCH_RM + "    delete this._state.tasks[id];\n";   // B-0248 step 3 (c): the removal drops what its archive is owed first
+  const BASE_RM = "    try { if (archivableId(id)) { this._archiveDrop(id); fs.rmSync(path.join(this._archiveRoot, id), { recursive: true, force: true }); } }\n"
+    + "    catch (e) { if (mine.to.length || mine.codes.length) e.message = `${e.message} — the Task Group stays, without what it was allowed: that has been taken back already`; throw e; }\n" + TOUCH_RM + "    delete this._state.tasks[id];\n";   // B-0248 step 3 (c): the removal drops what its archive is owed first
   const RideRm = mutantCopies('task-groups-ride', path.resolve(path.dirname(fileURLToPathU5(import.meta.url)), '..')).load('src/task-groups.js', anchored(tgSrc, BASE_RM, TOUCH_RM + "    delete this._state.tasks[id];\n    require('./store-writer.js').ride(this._writer(), this._file, () => { if (archivableId(id)) fs.rmSync(path.join(this._archiveRoot, id), { recursive: true, force: true }); });   // MUTANT: the chain's reversed order\n", 'the removal cleans first'), 'rm-rides');
   const rmX = rmScene(RideRm.TaskGroupManager, 'red');
   ok('CONTROL (a copy whose cleanup rides the record\'s landing — the reversed order): the record lands, the step never runs, and a group made again under the same id INHERITS the old Activity log (red)', gateOf(rmX.sameId) && verdictOf(rmX.inherited), rmX);

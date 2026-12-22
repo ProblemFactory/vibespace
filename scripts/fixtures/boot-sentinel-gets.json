@@ -318,6 +318,7 @@
   "/api/tasks",
   "/api/tasks/:id/context",
   "/api/tasks/:id/progress",
+  "/api/tasks/:id/rights",
   "/api/telemetry/central-summary",
   "/api/telemetry/summary",
   "/api/usage",

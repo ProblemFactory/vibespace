@@ -357,6 +357,7 @@ const ROUTES = {
   'POST /api/tasks/:id/progress': 'echo',
   'GET /api/tasks/:id/context': 'reads',                // lane task-group-context: the Task Group window's 「新对话会收到」 — renderContext's exact output (the objective, the backlog note, the activity log) + the Context table's plan
   'GET /api/tasks/:id/progress': 'reads',               // 2.369.204: a page of the live list + data/task-groups-archive/ (the walk plants an archived line and reads it back cleared)
+  'GET /api/tasks/:id/rights': 'meta',                  // row B-96a4: what a delete takes with it — kinds and counts of the grants rows, no id, no name, no record's words
   'POST /api/tasks/:id/export': 'exception: the repo task file — a ONE-SHOT export to a path the user picks (last 30 notes, no detail); the product does not track the file, so a later clear cannot follow it (the user deletes or re-exports it)',
   'POST /api/tasks/import': 'writes',                   // declared: a file the user holds re-seeds an EMPTY group's log; an older file restores its own notes (a restore, not a leak)
   'GET /api/user-todos': 'reads',
@@ -1396,6 +1397,7 @@ const ORDER = [
   ['src/lib/jobs-panel.js', 'const r = await fetchJson(`/api/jobs/${j.id}?tail=60`);', null, 'own-container', 'an expanded card\'s detail: the answer paints only into the detail element the same call made, and every list render (a clear\'s jobs-updated included) replaces the card'],
   ['src/lib/chat-view.js', "fetchJson('/api/jobs/held').then((r) => (r && r.held) || null)).then((h) => { if (h) this._applyJobsHeld(h); })", null, 'counts', 'the held-notifications chip (B-360d unit 3: from the app\'s kept digest; this ask only where no app keeps one): the held digest\'s counts and reason codes — no job words'],
   ['src/lib/jobs-held.js', "const p = Promise.resolve().then(() => fetchJson('/api/jobs/held')).then((r) => {", null, 'counts', 'B-360d unit 3: the page\'s ONE ask for the held digest while none is kept — the digest\'s counts and reason codes, no job words'],
+  ['src/lib/sidebar-tasks.js', 'const rights = await fetchJson(`/api/tasks/${encodeURIComponent(task.id)}/rights`, { signal: stop.signal });', null, 'counts', 'row B-96a4: the delete\'s question — kinds and counts of what the group was allowed, no record words'],
   ['src/lib/sidebar-rail.js', "const jb = await fetchJson('/api/jobs').catch(() => null);", null, 'counts', 'the rail badge: badgeCounts + the held digest\'s counts and reason codes — no job words'],
   ['src/lib/sidebar-rail.js', "fetchJson('/api/channel-groups').then((r) => { if (r && Array.isArray(r.groups)) this._railChanBadge(", null, 'counts', 'the rail badge: the groups\' unread counts — no message words'],
   ['src/lib/channel-group-dialogs.js', "const r = await fetchJson('/api/channel-groups/roster');", null, 'no-words', 'the invite roster: live sessions (ids + their own names) — no group message'],
