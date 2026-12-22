@@ -82,10 +82,11 @@ function create({ dataDir, readSettings, patchSettings, broadcast = () => { }, u
     log: (m) => log('[setting-holds] ' + m), onLift: (v, f) => { liftP = lifted(v, f).catch((e) => log(`[setting-holds] the lift failed: ${(e && e.message) || e}`)); } });
   // B-574d (lane lg-store-writes, 主开发 r15082): THE START's READ IS OFF THE LOOP AND THE HUB LISTENS WITHOUT WAITING FOR IT. A press that
   // came first met an empty map and no hold yet, and saved only itself over the earlier raises. A press and «End now» wait for that read's
-  // answer, FIRST_READ_MS at most (3 s); past it they are refused in the words this store has for a record not read, nothing written
+  // answer, FIRST_READ_MS at most (3 s); past it they are refused under a code of its own, nothing written: VibeSpace has just started —
+  // never the words of a file that could not be read (read again every few minutes)
   let firstRead = null;   // the start's read while it has not answered: { p, answered }
   const unanswered = async () => { let t = null; const late = await Promise.race([firstRead.p.then(() => false), new Promise((r) => { t = setTimeout(() => r(true), firstReadMs); })]); clearTimeout(t); return late; };
-  const notReadYet = () => ({ ok: false, status: 503, code: 'setting_holds_unread', error: 'the record of the raised ceilings has not been read yet — nothing was changed; press again in a moment' });
+  const notReadYet = () => ({ ok: false, status: 503, code: 'setting_holds_starting', error: 'VibeSpace has just started and has not read the record of the raised ceilings yet — nothing was changed; press again in a moment' });
   /** the holds on disk — the store writer's own act; false = not durable (the caller refuses the press); held: nothing is written */
   async function save() { if (!hold.writable('a hold change')) return false; try { W().dirty(file, { name: 'setting-holds.write', produce, allowEmpty: true }); return (await W().durable(file)) !== false; } catch { return false; } }
   const saveLater = (what) => { save().then((ok) => { if (!ok) log(`[setting-holds] ${what} is not on disk yet — the next start reads the row and ends what it no longer holds`); }); };

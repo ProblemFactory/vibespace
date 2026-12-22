@@ -101,9 +101,12 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     const verdict = verdict0 && verdict0.code === 'archived' ? { ...verdict0, why: archivedWhy(key, verdict0.why) } : verdict0;
     const how = D.endedHow(meta);
     // the person's GRANT is read off each delivering job's row NOW (at the line), never remembered from the park
-    const grantOf = (id) => { try { const g = jobGrantOf(id); return g && g.granted === true ? g : { granted: false, by: null }; } catch { return { granted: false, by: null }; } };
-    const deliveries = (Array.isArray(entry.metas) ? entry.metas : entry.meta ? [entry.meta] : []).map((m) => { if (!m || !m.jobId) return m; const g = grantOf(m.jobId); return { ...m, granted: g.granted, grantBy: g.by }; });
+    const grantOf = (id) => { try { const g = jobGrantOf(id); return g && (g.granted === true || g.notRead === true) ? g : { granted: false, by: null }; } catch { return { granted: false, by: null }; } };
+    const deliveries = (Array.isArray(entry.metas) ? entry.metas : entry.meta ? [entry.meta] : []).map((m) => { if (!m || !m.jobId) return m; const g = grantOf(m.jobId); return { ...m, granted: g.granted, grantBy: g.by, ...(g.notRead === true ? { grantNotRead: true } : {}) }; });
     const ended = D.endedRule(how, deliveries);
+    // B-574d (lane lg-store-writes, 主开发 r15120): ended ON PURPOSE, and a job it carries is not read yet (the jobs engine reads its file after
+    // the hub listens) — whether a person lets that job wake it is not known: the wake stays owed until that read, never refused for good
+    if (!ended.ok && ended.code === 'ended_on_purpose' && deliveries.some((d) => d && d.grantNotRead)) return { ok: false, outcome: 'held', code: 'not-started', why: 'the job records are not read yet — whether a person lets its job wake it is judged once they are' };
     let stated = null;
     try { stated = typeof seams.configAccountOf === 'function' ? seams.configAccountOf(key) : null; } catch { stated = null; }
     // NO account stated and NONE kept (主开发 14:26Z): the create would pick the account whose index lists the conversation

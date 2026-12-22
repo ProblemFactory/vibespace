@@ -655,7 +655,7 @@ class JobManager {
   lockHeldWords() { return this._lockHold ? this._lockHold.words() : this._lockLanding ? this._lockLanding.words : null; }
   /** r5680: WHY this engine has no job records in memory now (its lock could not be read, or its records could not be read), or
    *  null once they are read. A caller that names a job by its id says this, never «a job this VibeSpace does not hold» */
-  heldReason() { return this._lockHold ? 'its lock could not be read' : this._lockLanding ? 'its lock is not on disk yet' : this._unread && this._unread.store ? (this._unread.store.early ? 'its records are not read yet' : 'its records could not be read') : null; }
+  heldReason() { return this._lockHold ? 'its lock could not be read' : this._lockLanding ? 'its lock is not on disk yet' : this._unread && this._unread.store ? (this._unread.store.early ? (this.initError ? `jobs engine down: ${this.initError}` : 'its records are not read yet') : 'its records could not be read') : null; }
   /** r5680: `fn` once this engine's records are read: now when they are, else at the lift of what holds them (the lock's, the
    *  records'), once; never in an engine that ended */
   afterRead(fn) {
@@ -781,6 +781,7 @@ class JobManager {
   /** cure r1: the words an agent and a person read while the records cannot be read — what is held, and the door (For you, the file) */
   unreadWords(what = 'the job records cannot be read right now', which = this._unread.store ? 'store' : 'archive') {
     const u = this._unread[which], base = path.basename(which === 'store' ? this.file : this.archiveFile);
+    if (u && u.early && this.initError) return `Background Work: ${what} — jobs engine down: ${this.initError}. VibeSpace reads ${base} at its next start. No record is lost: nothing is written over it.`;   // its start failed before that read: nothing to wait for, as the doors that ask `ready` say it
     if (u && u.early) return `Background Work: ${what} — VibeSpace has just started and has not read ${base} yet; ask again in a moment. No record is lost: nothing is written over it.`;   // B-574d
     return `Background Work: ${what} — ${base} in VibeSpace's data folder could not be read (${u ? u.code : 'unknown'}); VibeSpace reads it again every few minutes, and For you says what to check. No record is lost: nothing is written over it.`;
   }
@@ -2162,7 +2163,7 @@ class JobManager {
     else if (ev === 'wake' && extra && (extra.outcome === 'refused' || extra.outcome === 'failed')) this._machineReplied(cid);   // r1397 (3)
     // the manager design's piece 7: an owed wake's ANSWER reaches EVERY job it carries, whichever producer asked first (a
     // peer's wake and a job's result ride ONE wake; each delivery's own facts are in `metas`)
-    if (ev === 'wake' && entry && Array.isArray(entry.metas)) { for (const id of new Set(entry.metas.filter((m) => m && m.jobId).map((m) => m.jobId))) this._wakeAnswered(cid, id, extra); return false; }
+    if (ev === 'wake' && entry && Array.isArray(entry.metas)) { for (const id of new Set(entry.metas.filter((m) => m && m.jobId).map((m) => m.jobId))) this.afterRead(() => this._wakeAnswered(cid, id, extra)); return false; }   // B-574d: answered before this engine's first read (a peer's wake it rode), its line joins the job's log at that read
     if (!entry || entry.producer !== 'jobs' || !entry.meta || !entry.meta.jobId) return false;
     if (ev === 'wake-owed') return false;   // _oweWake already journaled the owed wake
     if (ev === 'wake') { this._wakeAnswered(cid, entry.meta.jobId, extra); return false; }   // an entry written before `metas`
@@ -7726,6 +7727,7 @@ class JobManager {
    *  its SCHEDULE's, read there only (主开发 12:46Z MUST 4 — a run's own field was a fourth writer no door could clear) */
   wakeGrantOf(jobId) {
     const j = this.jobs.get(jobId) || null;
+    if (!j && this._unread.store && this._unread.store.early) return { granted: false, by: null, notRead: true };   // B-574d: before this engine's first read — not known, never «no»
     const g = j && (j.cronParent ? this.jobs.get(j.cronParent) : j);
     const waiting = g && this._grantActs.get(g.id);
     return g && g[DW.GRANT_FIELD] === true && !(waiting && waiting.on) ? { granted: true, by: g.wakeGrantBy || null } : { granted: false, by: null };   // (a SET still waiting for its landing is not yet made — the door's window)

@@ -53,6 +53,11 @@
 //   J2 …and one a hand-over claimed before the read, its twin in the file: taken out when delivered, not told again. RED: the merge that keeps the file's twin
 //   J5 the lock unreadable: the same hold until its lift, the park's notice posted once then. RED: a read-only engine whose landing waits for
 //      nothing (the copy let go too early); the park released by a start that has read nothing (a waiting copy, no post)
+//   J4 …and the release of that hold tells the strip of the conversation it let go. RED: a release that tells nobody
+//   J6 (r15120) a wake owed to an ENDED conversation merges its producers: a peer's wake that rides one a job opened goes out before the read
+//      (its end joins the job's log at that read); a job's alone waits; one that needs to know whether a person lets its job wake it waits
+//      too, asked once. RED: the first producer alone (it waits); a permission not read taken for «no» (refused for good); the log's line lost
+//   J7 (r15120) the engine's start FAILED before its read: a door that does not ask whether it is ready says it is down and why. RED: «ask again»
 // SAID, NOT A LEG: a copy the list already DRAINED inside the park's window comes back once at every start while the park's write keeps
 // failing (r10072, named in the kb); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
 // Run: node scripts/test-delivery-order.mjs
@@ -467,22 +472,30 @@ console.log('D5 a ref\'d entry whose write is still IN FLIGHT at its door\'s bou
 // delivery's own timers run at once. The REAL wiring, engine, delivery and hand-over memory over files a stopped hub left; the window is
 // everything before `starts()`, and what the hub's own stop would write is flushed before the files are read
 const JWP = 'src/server/jobs-wiring.js', JP = 'src/jobs.js';
-const JW = require(path.join(REPO, JWP)), { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+const JW = require(path.join(REPO, JWP)), DWK = require(path.join(REPO, 'src/server/delivery-wake.js')), { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
 const JOBS = 'jobs.json', NOTES = 'job-notifications.json', LOCK = 'jobs.lock';
 const GATE_A = "deliver.holdRetryProducer('jobs') : () => {};", LATE_A = '    readsLater: true,', JM_A = "const { JobManager } = require('../jobs.js');";
 /** the wiring over a red copy of the engine */
 const wiringOver = (edits, name) => { globalThis.__dlordJM = copyOf(JP, edits, name); return copyOf(JWP, [[JM_A, 'const { JobManager } = globalThis.__dlordJM;']], name); };
 const noApp = { get() { }, post() { }, put() { }, delete() { }, patch() { }, use() { } };
-const hubRig = (dir, { W = JW, live = [] } = {}) => {
-  const logs = [], posts = [], sessions = new Map(), log = (...a) => logs.push(a.join(' '));
+/** `ended` = the conversations that ended, each with its kept record: their wakes go to the REAL resume gate (its reopen counted, then refused) */
+const hubRig = (dir, { W = JW, live = [], D = DELIVER, ended = null } = {}) => {
+  const logs = [], posts = [], told = [], judged = [], asked = [], sessions = new Map(), log = (...a) => logs.push(a.join(' '));
   for (const cid of live) sessions.set('w-' + cid, { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false });
-  const deliver = DELIVER.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, log, renderBatch: AR.renderMsgStash,
+  const deliver = D.create({ dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, log, renderBatch: AR.renderMsgStash, onStashChange: (cid) => told.push(cid),
     peerMsg: { findPeer: (cid) => (live.includes(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
     getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true, authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { } });
   const todos = new UserTodoManager({ dataDir: dir, onChange: () => { } });
   const w = W.create({ app: noApp, dataDir: dir, broadcastAll: () => { }, userTodos: todos, log, serverSetting: () => undefined, taskGroups: null, activeSessions: sessions, deliver });
   const view = SH.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => w.jm, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: { log, warn: log }, dataDir: dir });
-  return { deliver, jm: w.jm, view, logs, posts, todos, starts: () => { w.jm.init(); quiet(w.jm); }, end: () => { quiet(w.jm); deliver.closeRetries(); } };
+  const cidIn = (key) => key.slice(key.indexOf(':') + 1);
+  const gate = !ended ? null : DWK.create({ resumeLine: { submit: ({ payload }) => ({ ok: true, result: Promise.resolve().then(() => payload.run()) }) }, getStashHandover: () => view, jobGrantOf: (id) => w.jm.wakeGrantOf(id), log,
+    spendGuard: { authorize: () => ({ ok: true }) }, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1',
+    seams: { keyOf: (cid) => ({ sessionKey: 'claude:' + cid }), isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }),
+      factsOf: async (key) => { judged.push(cidIn(key)); return { goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w', hostId: null, kept: true, ...ended[cidIn(key)] }; },
+      reopen: async (item) => { asked.push(cidIn(item.sessionKey)); return { ok: false, why: 'a made-up stop' }; } } });
+  if (gate) deliver.registerEndedWake((cid, e) => gate.onEndedWake(cid, e));
+  return { deliver, jm: w.jm, view, logs, posts, told, judged, asked, todos, starts: () => { w.jm.init(); quiet(w.jm); }, end: () => { quiet(w.jm); deliver.closeRetries(); } };
 };
 const quiet = (jm) => { for (const t of jm._timers || []) { clearInterval(t); clearTimeout(t); } };
 const flushed = () => { SWM.storeWriter().flushSync(); };   // what a stop would still write
@@ -594,12 +607,12 @@ console.log('J3 the server is stopped before the engine read — nothing written
 
 console.log('J4 a job notice due again at the start, its conversation live — it waits for the engine and is then POSTED once, as the release posts it');
 {
-  const run = async (W, tag, endMs = END_MS) => {
+  const run = async (W, tag, endMs = END_MS, D = DELIVER) => {
     const dir = dirOf(tag), C = cidOf(31), was = plantJobs(dir); plantParked(dir, C);
-    const r = hubRig(dir, { W, live: [C] });
+    const r = hubRig(dir, { W, live: [C], D });
     await windowTurns();
-    const o = { windowPosts: r.posts.length, park: count(dir, PARK) };
-    r.starts();
+    const o = { windowPosts: r.posts.length, park: count(dir, PARK) }, before = r.told.length;
+    r.starts(); o.told = r.told.slice(before).includes(C);   // said inside the release itself, before any post
     await until(() => r.posts.length > 0 && count(dir, PARK) === 0, endMs); flushed();
     const last = ((r.jm.jobs.get('jb-kept1') || {}).notifyLog || []).slice(-1)[0] || {};
     Object.assign(o, { posts: r.posts.filter((p) => p.cid === C && /a made-up job result/.test(p.text)).length, waits: (r.jm.pendingNotifs.get(C) || []).length, afterPark: count(dir, PARK), booked: last.ok === true && last.lane === 'message', jobs: count(dir, JOBS), notes: count(dir, NOTES), wasNotes: Object.keys(JSON.parse(was.notes)).length });
@@ -607,6 +620,10 @@ console.log('J4 a job notice due again at the start, its conversation live — i
   };
   const j4 = await run(JW, 'j4');
   ok(j4.windowPosts === 0 && j4.park === 1 && j4.posts === 1 && j4.waits === 0 && j4.afterPark === 0 && j4.booked && j4.jobs === 3 && j4.notes === 2, `J4 no post before the engine read (${j4.windowPosts}), one after it (${j4.posts}), booked on the job's own record (${j4.booked}); no copy left waiting (${j4.waits}), no copy left in the park (${j4.afterPark})`, j4);
+  ok(j4.told, `J4 the release tells the strip of the conversation whose entry it let go (${j4.told})`, j4);
+  PLANTS.clear();
+  const j4s = await run(JW, 'j4s', END_MS, copyOf(DP, [['for (const c of cids) stashChanged(c); scheduleRetry();', MARK('J4S') + 'scheduleRetry();']], 'a release that tells nobody'));
+  redIf((PLANTS.get('J4S') || 0) > 0, `the release ran ${PLANTS.get('J4S') || 0} time(s)`, !j4s.told && j4s.posts === 1, `J4 RED CONTROL (a release that tells nobody): posted (${j4s.posts}), the strip not told (${!j4s.told})`, j4s);
   PLANTS.clear();
   const j4x = await run(copyOf(JWP, [[GATE_A, `(${MARK('J4').replace(/; $/, '')}, () => {}) : () => {};`]], 'the park not waiting for the engine'), 'j4x', RED_MS);
   redIf((PLANTS.get('J4') || 0) > 0, `the wiring ran ${PLANTS.get('J4') || 0} time(s)`, j4x.posts === 0 && j4x.waits === 1 && j4x.jobs === 3 && j4x.notes === 3, `J4 RED CONTROL (the park tried before the engine): taken as a waiting copy (${j4x.waits}) and posted ${j4x.posts} times — nothing lost (${j4x.jobs} records, ${j4x.notes} notices), its post is`, j4x);
@@ -637,6 +654,54 @@ console.log('J5 the engine\'s lock cannot be read at the start — the hold of a
   PLANTS.clear();
   const j5p = await run(wiringOver([['      if (!(this._unread && this._unread.store && this._unread.store.early)) try { this.d.onInit?.(); }', '      ' + MARK('J5P') + 'try { this.d.onInit?.(); }']], 'the park released by a start that has read nothing'), 'j5p', RED_MS);
   redIf((PLANTS.get('J5P') || 0) > 0, `the start's end ran ${PLANTS.get('J5P') || 0} time(s)`, j5p.lockHeld && j5p.taken === 1 && j5p.postsAfter === 0, `J5 RED CONTROL (the park released by a start that has read nothing): its notice is taken as a waiting copy (${j5p.taken}) and posted ${j5p.postsAfter} times`, j5p);
+}
+
+console.log('J6 wakes owed to ENDED conversations at the start — one a job opened and a peer rides goes out before the engine reads; one of a job alone, and one that needs a person\'s permission read, wait for it');
+{
+  const M = cidOf(35), O = cidOf(31), G = cidOf(36), jobMeta = (id) => ({ jobId: id, jobName: id, wake: 'result' }), peerMeta = { gid: 'g-made-up' };
+  const wake = (cid, producers, metas) => ({ id: 'rt-order-w' + cid.slice(-2), cid, text: null, fromName: 'a made-up peer', cardText: null, kind: 'notification', spendReason: 'job-notification', producer: producers[0], producers, key: null, meta: metas[0], metas, senders: [], held: { why: 'ended', reason: 'done' }, charged: null, firstAt: Date.now() - 5000, nextAt: Date.now() - 4000, attempts: [], deliveries: metas.length });
+  const RESTARTED = { stopReason: 'dead-socket-at-boot', stoppedAt: T0 - 60e3 }, BY_A_PERSON = { stopReason: 'ended', stoppedAt: T0 - 60e3, endedBy: { kind: 'person', by: 'person' } };
+  const run = async (tag, { W = JW, D = DELIVER, red = false } = {}) => {
+    const dir = dirOf(tag); plantJobs(dir, { [O]: [noteRow('jb-kept3', T0 + 3, 'a made-up third result')] });
+    fs.writeFileSync(path.join(dir, JOBS), JSON.stringify([jobRow('jb-kept1', 'kept one'), jobRow('jb-kept2', 'kept two', { wakesEndedOwner: true, wakeGrantBy: { kind: 'person', by: 'person' } }), jobRow('jb-kept3', 'kept three')]));
+    const was = { jobs: raw(dir, JOBS), notes: raw(dir, NOTES) };
+    fs.writeFileSync(path.join(dir, PARK), JSON.stringify({ [M]: [wake(M, ['jobs', 'groups'], [jobMeta('jb-kept1'), peerMeta])], [O]: [wake(O, ['jobs'], [jobMeta('jb-kept3')])], [G]: [wake(G, ['jobs', 'groups'], [jobMeta('jb-kept2'), peerMeta])] }));
+    const r = hubRig(dir, { W, D, ended: { [M]: RESTARTED, [O]: RESTARTED, [G]: BY_A_PERSON } }), owed = (c) => r.deliver.endedEntries(c).length, n = (list, c) => list.filter((x) => x === c).length;
+    await until(() => r.asked.includes(M) && r.judged.includes(G), red ? RED_MS : END_MS); await windowTurns(); flushed();
+    const at = () => ({ asked: [M, O, G].map((c) => n(r.asked, c)).join(), judged: [M, O, G].map((c) => n(r.judged, c)).join(), owed: [M, O, G].map(owed).join() });
+    const o = { same: same(dir, was), window: at() };
+    r.starts(); await until(() => r.asked.includes(O) && r.asked.includes(G) && !owed(O) && !owed(G), red ? RED_MS : END_MS); await windowTurns();
+    Object.assign(o, { after: at(), line: ((r.jm.jobs.get('jb-kept1') || {}).notifyLog || []).filter((l) => l && l.lane === 'wake' && /a made-up stop/.test(l.reason || '')).length });
+    r.end(); return o;
+  };
+  const j6 = await run('j6');
+  ok(j6.same && j6.window.asked === '1,0,0' && j6.window.owed === '0,1,1', `J6 BEFORE THE ENGINE READS (joined by a peer · a job alone · needs a permission): resumes asked ${j6.window.asked}, still owed ${j6.window.owed}; both files untouched`, j6);
+  ok(j6.window.judged === '1,0,1' && j6.after.judged === '1,1,2', `J6 the gate met the one whose permission it could not read once, and again only after the read (${j6.window.judged}, then ${j6.after.judged})`, j6);
+  ok(j6.after.asked === '1,1,1' && j6.after.owed === '0,0,0' && j6.line === 1, `J6 AFTER ITS READ: each asked once (${j6.after.asked}), none owed; the first one's end stands in its job's log (${j6.line})`, j6);
+  PLANTS.clear();
+  const j6x = await run('j6x', { red: true, D: copyOf(DP, [['const ps = producersOf(e); return !ps.length ?', MARK('J6') + 'return notStarted.has(e.producer); const ps = producersOf(e); return !ps.length ?']], 'the first producer alone') });
+  redIf((PLANTS.get('J6') || 0) > 0, `the ask ran ${PLANTS.get('J6') || 0} time(s)`, j6x.window.asked === '0,0,0' && j6x.window.owed === '1,1,1', `J6 RED CONTROL (the first producer alone is asked): the peer's wake waits for the jobs engine too (asked ${j6x.window.asked}, owed ${j6x.window.owed})`, j6x);
+  PLANTS.clear();
+  const j6g = await run('j6g', { red: true, W: wiringOver([['    if (!j && this._unread.store && this._unread.store.early) return', '    ' + MARK('J6G') + 'if (false) return'], ['this.afterRead(() => this._wakeAnswered(cid, id, extra));', '{ ' + MARK('J6L') + 'this._wakeAnswered(cid, id, extra); }']], 'a permission not read is «no», the answer booked at once') });
+  redIf((PLANTS.get('J6G') || 0) > 0, `the permission was asked ${PLANTS.get('J6G') || 0} time(s)`, j6g.window.owed === '0,1,0' && j6g.after.asked === '1,1,0', `J6 RED CONTROL (a permission not read taken for «no»): the wake a person allowed is refused for good (owed ${j6g.window.owed}, asked ${j6g.after.asked})`, j6g);
+  redIf((PLANTS.get('J6L') || 0) > 0, `the answer was booked ${PLANTS.get('J6L') || 0} time(s)`, j6g.line === 0, `J6 RED CONTROL (the answer booked at once, on an engine with no record): the job's log has no line of it (${j6g.line})`, j6g);
+}
+
+console.log('J7 the engine\'s start fails before its read — a door that does not ask whether it is ready says it is down and why, both files untouched');
+{
+  const run = async (W, tag) => {
+    const dir = dirOf(tag), was = plantJobs(dir), r = hubRig(dir, { W }), door = () => (r.jm.tokenHeldAnswer(['jbt', 'made-up'].join('_')) || {}).error || '';
+    const o = { before: door(), why: r.jm.heldReason() };
+    r.jm._takeLock = () => { throw new Error('a made-up failure of its start'); };   // PLACED: the start ends before it reads
+    r.starts(); await windowTurns(); flushed();
+    Object.assign(o, { said: door(), whyAfter: r.jm.heldReason(), ready: r.jm.ready, same: same(dir, was) }); r.end(); return o;
+  };
+  const j7 = await run(JW, 'j7'), AGAIN = /ask again in a moment/, DOWN = /jobs engine down: a made-up failure of its start/;
+  ok(AGAIN.test(j7.before) && j7.why === 'its records are not read yet', `J7 before the start: «${j7.before.slice(0, 160)}»`, j7);
+  ok(!j7.ready && DOWN.test(j7.said) && !AGAIN.test(j7.said) && DOWN.test(j7.whyAfter) && j7.same, `J7 AFTER A START THAT FAILED: «${j7.said.slice(0, 220)}», the files as they were`, j7);
+  PLANTS.clear();
+  const j7x = await run(wiringOver([['    if (u && u.early && this.initError) return', '    ' + MARK('J7') + 'if (false) return']], 'the words of a start still under way'), 'j7x');
+  redIf((PLANTS.get('J7') || 0) > 0, `the words were asked ${PLANTS.get('J7') || 0} time(s)`, AGAIN.test(j7x.said) && !DOWN.test(j7x.said), `J7 RED CONTROL (the words of a start still under way): «${j7x.said.slice(0, 160)}»`, j7x);
 }
 
 report();

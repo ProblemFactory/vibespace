@@ -1472,10 +1472,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const HELD_STEP_MS = 60_000;
   // B-574d (lane lg-store-writes): A PRODUCER THAT HAS NOT READ ITS OWN FILES YET (the jobs engine reads them 1.5 s after the hub listens, the
   // park runs at once): its entries WAIT, in memory only — no fall, no judge, no post, no timer — until it says it has started; then what is
-  // due goes at once. Tried before it, a fall was booked on an engine with no record in memory
-  const notStarted = new Set();
-  function holdRetryProducer(producer) { if (producer) notStarted.add(producer); return () => { if (notStarted.delete(producer)) scheduleRetry(); }; }
-  const waitsStart = (e) => !!e && notStarted.has(e.producer);
+  // due goes at once. Tried before it, a fall was booked on an engine with no record in memory. A wake owed to an ENDED conversation merges
+  // its producers: it waits only while EVERY one of them has not started (the held law of `heldWhy`) — or while one has not, once the
+  // resume's gate has said it cannot judge without it (`startAsked`: whether a person lets that producer's job wake it)
+  const notStarted = new Set(), startAsked = new Set();
+  function holdRetryProducer(producer) { if (producer) notStarted.add(producer); return () => { const cids = Object.keys(retry).filter((c) => (retry[c] || []).some(waitsStart)); if (!notStarted.delete(producer)) return; for (const c of cids) stashChanged(c); scheduleRetry(); }; }
+  const waitsStart = (e) => { if (!e || !notStarted.size) return false; const ps = producersOf(e); return !ps.length ? notStarted.has(e.producer) : startAsked.has(e.id) ? ps.some((p) => notStarted.has(p)) : ps.every((p) => notStarted.has(p)); };
   const aside = (x) => !!(x && (x.waitsHeld || x.waitsLift || waitsStart(x)));   // B-ef83 unit 1: a wake owed to the gate's lift is passed over the same way
   // B-ef83 unit 1 (主开发 r4320 / r4323): A WAKE THE GATE COULD NOT JUDGE IS KEPT, never felled. A park entry (a parked frame, a paced wake,
   // an ended conversation's owed wake) — and a first try's wake for a caller that parks (`opts.retry`) — whose spend ask was refused ONLY
@@ -1747,7 +1749,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // not settled — the wake STAYS OWED (kept on disk, marked), runs ONCE at the settle (readoptSettled), never on a timer; the row says so
         // B-f276 1a: the line found NOTHING BUT KEPT entries (their reach cannot be judged now): the wake stays owed, set aside, and goes
         // when the stash keeps none (or a new delivery brings words) — never ended «nothing is waiting» over entries that wait
-        if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : {}); endedAnswers.delete(e.cid); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
+        if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); if (r.code === 'not-started' && producersOf(e).some((p) => notStarted.has(p))) startAsked.add(e.id); /* it waits for that start, in memory */ else setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : {}); endedAnswers.delete(e.cid); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
         if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy)) { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); endedAnswers.set(e.cid, { outcome: 'waits', code: 'spend-held', why: r.why || null, until: null, at: clock.now() }); waitLift([e], r.spendWhy); return; }   // B-ef83 unit 1: kept, asked at the lift
         if (r && r.outcome === 'waits') { e.waitsReadopt = true; endedAnswers.set(e.cid, { outcome: 'waits', code: r.code || 'readopt-pending', why: r.why || null, until: null, at: clock.now() }); if (readoptDone) { delete e.waitsReadopt; e.nextAt = clock.now(); } handRetry(); stashChanged(e.cid); scheduleRetry(); return; }
         endEnded(e, r && r.outcome === 'again' ? { outcome: 'failed', why: r.why } : r);

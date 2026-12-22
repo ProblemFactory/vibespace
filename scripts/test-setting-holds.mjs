@@ -558,7 +558,7 @@ console.log('⑨ r3004 THE STORE-READ LAW — a failed read HOLDS the holds: no 
     ok(!!oe && !oe.waited && !oe.same && !oe.holds.includes(DAY) && !oe.holds.includes(HOUR), 'RED control (a press that does not wait — the release): it is saved at once over a record nobody had read — the file names only the new raise, the two earlier ones lose their way back (red)', oe);
     const kb = mk9(SH, { more: { firstReadMs: 40 } });
     const b = await slow(kb, async (go) => { const started = kb.S.start(); const r = await raise(kb), e = await kb.S.end(DAY), same = fs.readFileSync(kb.file).equals(kb.before); go(); await started; return { r, e, same, st: kb.st[IDAY], listed: kb.S.list().length }; }); kb.S.stop();
-    ok(!b.r.ok && b.r.status === 503 && b.r.code === 'setting_holds_unread' && !b.e.ok && b.e.code === 'setting_holds_unread' && gateOf(b.same) && b.st === 200 && b.listed === 2 && pathIn(b.r.error, b.e.error).length === 0, 'the wait is BOUNDED: a read that does not answer in time refuses the raise and «End now» by name, nothing written, no ceiling moved; the read then answers and the two earlier raises stand', b);
+    ok(!b.r.ok && b.r.status === 503 && b.r.code === 'setting_holds_starting' && !b.e.ok && b.e.code === 'setting_holds_starting' && gateOf(/VibeSpace has just started/.test(b.r.error)) && gateOf(!/could not be read/.test(b.r.error)) && gateOf(b.same) && b.st === 200 && b.listed === 2 && pathIn(b.r.error, b.e.error).length === 0, 'the wait is BOUNDED: a read that does not answer in time refuses the raise and «End now» under a code of its own (VibeSpace has just started — never «could not be read»), nothing written, no ceiling moved; the read then answers and the two earlier raises stand', b);
   }
   {   // r3095 (3): THE SETTINGS THEMSELVES HELD at the start too — every row would read its default: each value is «not known», never a guess
     const k = mk9(SH, { settingsHeld: () => ({ code: 'EIO' }), readSt: () => ({}) });
@@ -649,6 +649,11 @@ console.log('⑨ r3004 THE STORE-READ LAW — a failed read HOLDS the holds: no 
     const inDict = (d, k2) => d.includes('\n  ' + JSON.stringify(k2) + ': ');
     ok(gateOf(acts.includes(`setting_holds_unread: () => t('${CARD}')`)) && gateOf(ui.includes(`r.code === 'setting_holds_unread' ? t('${END}')`)) && verdictOf([CARD, END].every((k2) => inDict(zh, k2) && inDict(ja, k2))),
       'r3095 (6): the card says a ceiling can still be lowered on its row, and «End now» has its own sentence for the held code — each in zh and ja');
+    // r15120: a press before the start's read answered — ONE sentence at the page's three places that word a refusal by its code
+    const START = 'VibeSpace has just started and nothing was changed — press again in a moment', ROW = `setting_holds_starting: () => t('${START}')`;
+    const says = (a2, u2, t2) => ({ card: a2.includes(ROW), endNow: u2.includes(`r.code === 'setting_holds_starting' ? t('${START}')`), table: t2.includes(ROW) });
+    const utils = read('src/lib/utils.js'), s3 = says(acts, ui, utils);
+    ok(gateOf(s3.card) && gateOf(s3.endNow) && gateOf(s3.table) && verdictOf(inDict(zh, START) && inDict(ja, START)), 'r15120: the card, «End now» and the page\'s table of held answers each say VibeSpace has just started, nothing changed, press again — in zh and ja', s3);
   }
 }
 

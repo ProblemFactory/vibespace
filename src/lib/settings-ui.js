@@ -619,6 +619,7 @@ class SettingsUI {
         const why = !r ? t('server unreachable') : r.code === 'return-failed' ? t('the settings file could not be written — it stays at {value}', { value: Number(r.value) })
           : r.code === 'spend_row_owner_only' ? t('only your own page can change it — nothing changed')
           : r.code === 'setting_holds_unread' ? t('the record of raised ceilings could not be read, so the hold cannot end until it reads — you can still lower it on its row')   // r3095: the holds' file held — its own sentence
+          : r.code === 'setting_holds_starting' ? t('VibeSpace has just started and nothing was changed — press again in a moment')   // r15120: the start's read of that file has not answered yet
           : t('this change cannot be pressed here — change it on the row');
         showToast(t('Could not end the hold: {why}', { why }), { type: 'error', duration: 9000 });
       } else if (r.changedByHand) showToast(t('You had changed it by hand, so the hold had already ended — it stays at {value}', { value: Number(r.value) }));
