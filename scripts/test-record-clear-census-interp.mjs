@@ -766,6 +766,7 @@ const I_RECV = {
   'src/routes/design.js|b': ['design comment', 'the USER\'s own comment text handed to the engine (it becomes the user\'s message) — lane design-core, no record of the five kinds'],
   // ── lane device-upgrade-stuck ──
   'src/server/device-upgrade-watch.js|w': ['host', 'the stuck-upgrade item\'s words — a machine name and two agent versions (itemOf), the machine\'s own record'],
+  'src/server/device-upgrade-watch.js|e': ['error', 'the update item\'s two journal lines, not re-worded and not withdrawn (主开发 r15368 (2)): a caught Error by its CODE, else its class NAME (Error, TypeError …) — never its message'],
   // ── lane host-stale-dialer (B-6136) ──
   'src/server/device-alerts.js|w': ['host', 'the three urgent device items\' words (itemOf, lane device-act-audit) — a machine name, an address, a sign-in handle, two agent versions: the machine\'s own record and the hub\'s own facts, never a record\'s text'],
   // ── lane hub-act-ask (design q-042 D4) ──
