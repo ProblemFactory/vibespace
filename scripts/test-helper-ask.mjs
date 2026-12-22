@@ -110,6 +110,10 @@ console.log('① the PURE model (src/helper-ask.js)');
   const list = H.pendingAsksOf(msgs);
   check('pendingAsksOf: main + helper asks, oldest first; settled and stale ones out', list.length === 2 && list[0].requestId === 'h1' && list[0].kind === 'helper' && list[0].label === 'Fetch it' && list[0].parentToolUseId === 'tagent' && list[0].msgIndex === 2 && list[1].kind === 'main' && list[1].msgIndex === 1, list);
   check('pendingAsksOf: `indexOf` gives a candidate subset its REAL window index', H.pendingAsksOf([msgs[2]], { indexOf: () => 41 })[0].msgIndex === 41);
+  // B-54e3 (a find of E8 cut (ii) unit 1's review): `indexOf` is a walk of the conversation's whole list, and the candidates are every card that EVER asked
+  const settled = Array.from({ length: 500 }, (_, i) => ({ id: 's' + i, ts: i, permission: { requestId: 'p' + i, toolName: 'Bash', input: {}, resolved: 'allowed' } }));
+  let looked = 0; const waiting = H.pendingAsksOf([...settled, msgs[1], msgs[2], msgs[3]], { indexOf: (m) => { looked++; return m === msgs[1] ? 7 : 9; } });
+  check('pendingAsksOf: the index is looked up for a waiting ask alone — 500 settled asks, a stale one and two waiting ones ask for it twice', looked === 2 && waiting.map((x) => `${x.requestId}@${x.msgIndex}`).join() === 'h1@9,main1@7', { looked, waiting });
   const tt = (s, p) => `[${s.replace(/\{(\w+)\}/g, (_, k) => (p && p[k] != null ? p[k] : '?'))}]`;
   const w0 = H.waitingChip([], tt), w1 = H.waitingChip([list[0]], tt), w2 = H.waitingChip([list[1]], tt), wq = H.waitingChip([{ kind: 'question' }], tt), wn = H.waitingChip(list, tt);
   check('waitingChip: nothing to point at ⇒ the harness sentence, NOT clickable', !w0.clickable && verdictOf(/waiting for you — the turn is paused/.test(w0.title)));

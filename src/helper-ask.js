@@ -371,15 +371,15 @@ function pendingAsksOf(messages, { indexOf = null } = {}) {
   for (let k = 0; k < messages.length; k++) {
     const m = messages[k];
     if (!m) continue;
-    const idx = typeof indexOf === 'function' ? indexOf(m, k) : k;
+    const idx = () => (typeof indexOf === 'function' ? indexOf(m, k) : k);   // looked up for a WAITING ask alone: `indexOf` may walk the whole list, and a conversation's settled asks are most of its candidates
     const p = m.permission;
     if (p && !p.resolved && p.requestId != null && !p.stale) {
-      out.push({ kind: p.kind === 'user_input' ? 'question' : 'main', requestId: String(p.requestId), toolName: p.toolName || m.toolName || null, target: askTarget({ input: p.input || {} }), label: '', msgId: m.id, msgIndex: idx, toolUseId: m.toolCallId || null, parentToolUseId: null, at: Number(m.ts) || 0 });
+      out.push({ kind: p.kind === 'user_input' ? 'question' : 'main', requestId: String(p.requestId), toolName: p.toolName || m.toolName || null, target: askTarget({ input: p.input || {} }), label: '', msgId: m.id, msgIndex: idx(), toolUseId: m.toolCallId || null, parentToolUseId: null, at: Number(m.ts) || 0 });
     }
     if (Array.isArray(m.helperAsks)) {
       for (const a of m.helperAsks) {
         if (!isWaiting(askState(a, m))) continue;
-        out.push({ kind: 'helper', requestId: a.requestId, toolName: a.toolName || null, target: askTarget(a), label: helperLabelOf(m), msgId: m.id, msgIndex: idx, toolUseId: a.toolUseId || null, parentToolUseId: m.toolCallId || null, agentId: a.agentId, at: Number(a.at) || 0 });
+        out.push({ kind: 'helper', requestId: a.requestId, toolName: a.toolName || null, target: askTarget(a), label: helperLabelOf(m), msgId: m.id, msgIndex: idx(), toolUseId: a.toolUseId || null, parentToolUseId: m.toolCallId || null, agentId: a.agentId, at: Number(a.at) || 0 });
       }
     }
   }
