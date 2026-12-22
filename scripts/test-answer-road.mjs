@@ -8,7 +8,8 @@
 //   ② one that never spoke: nothing written, nothing settled, a second Allow refused and a Deny put in its place (主开发 r15374); the detector heals, the next bridge takes it ONCE; two that wait: one heal between them;
 //      another conversation begun under the same id is not healed for it
 //   ③ it connects late by itself: the answer goes at its first bytes, no heal; a bridge that speaks without the attach's preamble takes it too
-//   ④ judged again before it goes: its question withdrawn, its id begun again for another call ⇒ nothing written, said
+//   ④ judged again before it goes: its question withdrawn, its id begun again for another call ⇒ nothing written, said; an Allow of the plan is the
+//      person's word on it once it went, never one that was taken off (主开发 r15727)
 //   ⑤ no bridge at all: after one heal it is given up — every window told, the card drawn again, answered again, the old answer never sent;
 //      THE PAGE'S HALF: its card flipped at the press, its own edit handler (src/lib/chat-view.js) brings the buttons back
 //   ⑥ the re-attach ladder: an answer given while it runs goes at its connect; the ladder stopped ⇒ given up, and a later press refused by name
@@ -130,6 +131,15 @@ const againScene = (K, meanwhile) => { const w = world(K), late = deafAfterAsk(w
   const blind = copyOf('not-judged-again', { [ROAD]: [['if (a.still && !a.still()) { tell(a.gone); continue; }', '']] });
   const rx = againScene(blind, withdrawn), ry = againScene(blind, again);
   ok(rx.got === 1 && ry.got === 1, 'RED (not judged again): the withdrawn question is answered, and the old Allow runs the other call', { withdrawn: rx.got, again: ry.got });
+  // `_planAllowed` (主开发 r15159): the mode the CLI goes on in may take a saved «plan»'s place only after the person allowed that plan
+  const plan = (K, meanwhile) => {
+    const w = world(K, { mode: 'plan' }), P = { plan: 'first this, then that' }; w.prog.asks.add('R1'); w.first.say(callOf('T1', 'ExitPlanMode', P), askOf('R1', 'T1', { tool_name: 'ExitPlanMode', input: P }));
+    const late = w.on(bridge({ prog: w.prog })), r = w.press('R1'), at = w.s._planAllowed === true; meanwhile(w); late.connect(); const x = [r.held === true, at, w.prog.got.length, w.s._planAllowed === true].join(); w.done(); return x;
+  };
+  const stop = (K) => (w) => K.PR.pressStop(w.s, w.id, K.adapter, { person: true }), atPress = copyOf('the-plan-at-the-press', { [DOOR]: [['const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);', 'const ownPlan = false; if (ownPlanAsk(target.session, data.requestId)) target.session._planAllowed = data.approved === true;']] });
+  const goes = plan(REAL, () => { }), off = plan(REAL, stop(REAL)), back = plan(REAL, withdrawn), rp = plan(atPress, stop(atPress));
+  ok(goes === 'true,false,1,true' && off === 'true,false,0,false' && back === off, 'the plan\'s Allow waits: it is the person\'s word when it went; taken off by a Stop, or its question withdrawn, it is none', { goes, off, back });
+  ok(rp === 'true,true,0,true', 'RED (noted at the press): the plan was never allowed, and the next mode the CLI moves to takes the saved «plan»\'s place', rp);
 }
 
 console.log('— ⑤ no bridge connects: one heal, then it is given up, said, and the question is open again —');

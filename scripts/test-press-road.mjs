@@ -12,7 +12,8 @@
 //   ⑦ a new message of the person takes a waiting Stop off, by the real sender; an agent's dispatch does not
 //   ⑧ the product's own stop: done and said once it was read, no page told; taking a person's place it stays the person's; the engine's own function:
 //     its policy line and «turn stopped» only then, a lost one said and its mark back
-//   ⑨ the permission mode: the last press wins; not delivered ⇒ the badge back, said, no restart offered (the page's own handler)
+//   ⑨ the permission mode: the last press wins; not delivered ⇒ the badge back, said, no restart offered (the page's own handler); on a Codex
+//     conversation it is the person's pick once its line went and the wrapper's record names it, never one that was lost (主开发 r15727)
 //   ⑩ the page's half of a lost Stop: the running line stays and the button is live again
 //   ⑪ the ladder, the end of the process, an end under way, another machine, another harness and the turn mark its reader sets
 //   ⑫ the wiring and the words
@@ -219,6 +220,23 @@ console.log('— ⑨ the permission mode —');
   const o1 = await older(REAL), ro = await older(copyOf('its-own-note-alone', { [PRESS]: [['for (const rid of [...pend.keys()]) { pend.delete(rid); if (rid === id) break; }', 'pend.delete(id);']] }));
   ok(o1.noted === 2 && o1.off === true && o1.acks === 'false true plan' && o1.left === 0 && o1.still === false, 'the last of two is lost: the older one\'s note goes with it, the badge and the hub\'s own allowing under bypass are back together', o1);
   ok(ro.left === 1 && ro.still === true, 'RED (its own note alone): the badge says bypass and the hub goes on refusing to allow', ro);
+  // 主开发 r15727: Codex answers with no id of the ask. Its wrapper's record that names the mode makes it the person's pick, kept with the conversation
+  // (src/stated-picks.js), when this press went; the reader and the picks' writer are the product's own, the store is the suite's
+  const OPS = require(path.join(REPO, 'src/server/conversation-ops.js')), kept = [];
+  OPS.provide({ getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, savePicks: (rows) => { kept.push(...rows.map((r) => `${r.key} ${r.config.permission}`)); return rows.length; } });
+  const onCodex = async (K, goes) => {
+    const v = inTurn(K, { backend: 'codex', acks: goes ? 'plain' : null }), asked = () => [...(v.s._pendingModeReqs || new Map()).values()].map((x) => x.mode).join(), x = {};
+    v.s.backendSessionId = 'thread-1'; kept.length = 0; v.first.say({ type: '_stdin_ack' }); await sleep(2);
+    const late = goes ? v.deaf() : null; for (const m of ['full-access', 'read-only']) K.PR.pressMode(v.s, v.id, K.adapterRegistry.get('codex'), m); x.pressed = asked();
+    if (goes) late.connect(); else { await until(() => spawned.length > 0, 1500); spawned[0]?.connect(); await until(() => acks(v) !== '', 2500); }
+    Object.assign(x, { then: asked(), acks: acks(v), lines: v.prog.lines.length }); v.s.pty.say({ type: 'wrapper_meta', payload: { threadId: 'thread-1', permissionMode: 'read-only' } }); x.kept = kept.join(); v.done(); return x;
+  };
+  const c1 = await onCodex(REAL, true), c2 = await onCodex(REAL, false);
+  ok(c1.pressed === '' && c1.lines === 1 && c1.then === 'read-only' && c1.kept === 'codex:thread-1 read-only', 'a Codex conversation, its bridge dead: nothing is noted while the mode waits; it goes at the connect, and the record that names it makes it the pick the next run starts on', c1);
+  ok(c2.pressed === 'read-only' && c2.acks === 'false true read-only' && c2.then === '' && c2.kept === '', '…written and never read: said as not delivered, its note is off, and a record that names that mode later is the wrapper\'s own word', c2);
+  const rn = await onCodex(copyOf('no-note-on-the-road', { [PRESS]: [['namesLines(session, sessionId), went, lost: undelivered,', 'namesLines(session, sessionId), lost: undelivered,']] }), true), rk = await onCodex(copyOf('noted-though-lost', { [PRESS]: [["    if (gone) session._pendingModeReqs.delete('untracked');", '    ']] }), false);
+  ok(rn.lines === 1 && rn.kept === '' && rk.kept === 'codex:thread-1 read-only', 'RED (not noted on the road): the mode is set and the next run starts on the old one; RED (the note stays): a mode the person was told is not set is kept as the pick', { rn, rk });
+  OPS.provide(null);
   const VIEW = read('src/lib/chat-view.js');
   const page = async (src) => { const seen = []; const v = new Function('t', 'showToast', 'showConfirmDialog', `return ({ ${cut(src, '  async _onPermissionModeAck({', '\n  /** Kill + resume with the mode')} });`)((x) => x, (x) => seen.push(x), async () => { seen.push('RESTART?'); return false; });
     v._statusBar = { _permModePrev: 'default', revertPermMode: () => seen.push('back') }; await v._onPermissionModeAck({ ok: false, undelivered: true, mode: 'bypassPermissions', error: 'x' }); return seen.join(' | '); };

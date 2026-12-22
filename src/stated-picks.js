@@ -136,7 +136,7 @@ const typedAtTurnEnd = (typed) => (typed && typed.ends > 0 ? { ...typed, ends: t
 function echoNames(typed, echo) { const w = word(typed && typed.word); return !!(w && echo && (echo.alias === w || echo.id === w)); }
 
 /** A RECORD THAT NAMES THE MODE A PERSON ASKED FOR (codex, an ACP wrapper: their answer carries no id of the ask) confirms that ask, once,
- *  within the bound a tracked ask has too (src/ws-handler.js): an old one is over, a record that names it later is the wrapper's own word. */
+ *  within the bound a tracked ask has too (src/server/press-road.js pressMode, which notes both): an old one is over, a record that names it later is the wrapper's own word. */
 const MODE_ASK_MS = 120000;
 function confirmsMode(s, mode, now = Date.now()) {
   const asks = s && s._pendingModeReqs, a = asks && typeof asks.get === 'function' ? asks.get('untracked') : null;

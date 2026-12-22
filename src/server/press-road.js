@@ -106,7 +106,9 @@ const dropStop = (session) => dropPress(session, 'stop');
  * THE PERMISSION MODE. Claude ANSWERS it by its id (2.1.215 refuses bypassPermissions unless the session was launched so): the press is noted in
  * `_pendingModeReqs` AT THE PRESS, its line taken by a bridge or not — one that leaves bypass stops the hub's own allowing now (主开发 r15349
  * (4), src/server/bypass-auto-allow.js leavingBypass) — and the reader settles it at that answer. The other harnesses answer nothing by name:
- * their wrapper says the new mode, or refuses in a line of its own.
+ * their wrapper says the new mode, or refuses in a line of its own. So the mode asked of them stands in the same list as `untracked`, from when its
+ * line WENT until that record names it: then it is the person's pick (主开发 r15027, r15727; src/stated-picks.js confirmsMode). One that never went, or
+ * was not read, is no pick: the person was told that the mode was not changed.
  */
 function pressMode(session, sessionId, adapter, mode) {
   if (!session || session.mode !== 'chat' || !mode || !adapter) return;
@@ -117,14 +119,17 @@ function pressMode(session, sessionId, adapter, mode) {
     for (const [rid, p] of pend) if (Date.now() - p.ts > 120000) pend.delete(rid);
   }
   const line = tracked ? tracked.line : adapter.formatSetPermissionMode(mode);
-  if (!deps) { session.pty?.write(line + '\n'); return; }
+  let gone = false;   // the line of a press with no id went: the `untracked` note that stands is this one's
+  const went = () => { if (!tracked) { gone = true; (session._pendingModeReqs ||= new Map()).set('untracked', { mode, ts: Date.now() }); } };
+  if (!deps) { if (session.pty) { session.pty.write(line + '\n'); went(); } return; }
   const undelivered = (why) => {
+    if (gone) session._pendingModeReqs.delete('untracked');
     if (pend?.has(id)) for (const rid of [...pend.keys()]) { pend.delete(rid); if (rid === id) break; }   // …and every older one, as the reader does at an answer: the badge turns back to the mode the program has, and the hub's own allowing with it
     console.warn(`[${sessionId}] a permission mode never reached the program (${inJournal(why)})`);
     if (why !== 'process-ended') deps.broadcast(session, sessionId, { type: 'permission-mode-ack', sessionId, ok: false, undelivered: true, mode, error: MODE_UNDELIVERED });
   };
   if (unreachable(session, deps.road)) { undelivered(ending(session) ? 'process-ended' : 'no connection'); return; }
-  sendPress(session, line, deps.road, { sessionId, slot: 'mode', id, byId: id != null && namesLines(session, sessionId), lost: undelivered,
+  sendPress(session, line, deps.road, { sessionId, slot: 'mode', id, byId: id != null && namesLines(session, sessionId), went, lost: undelivered,
     replaced: (written) => { if (!written) pend?.delete(id); } });   // an older press that never went: the last one wins
 }
 
