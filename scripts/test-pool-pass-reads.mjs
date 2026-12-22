@@ -807,7 +807,7 @@ let copyNo = 0;
 /** a copy of the helper (its own memo, its own list of what was asked) over a small world of its own: a flat folder of readings and two
  *  others a link leads between; `from`/`to` = the one named edit of a red copy */
 const aheadWorld = (from = null, to = null, tag = 'plain') => {
-  const f = from === null ? MU.write('src/run-reads.js', RR_SRC, 'ahead-' + tag + '-' + (++copyNo)) : copyOf('src/run-reads.js', RR_SRC, from, to, 'ahead-' + tag + '-' + (++copyNo));
+  const f = from === null ? MU.write('src/run-reads.js', RR_SRC, 'ahead-' + tag + '-' + (++copyNo), { same: true }) : copyOf('src/run-reads.js', RR_SRC, from, to, 'ahead-' + tag + '-' + (++copyNo));
   const rr = require(f), root = tmpdir('vs-read-ahead-');
   const flat = path.join(root, 'usage-cache'), links = path.join(root, 'pool-links'), subs = path.join(root, 'subs');
   for (const d of [flat, links, subs, path.join(subs, 'one'), path.join(subs, 'two')]) fs.mkdirSync(d);

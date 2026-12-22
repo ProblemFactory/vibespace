@@ -875,7 +875,7 @@ parentPort.on('message', (m) => {
           if (fresh.stallMs) Atomics.wait(STALL32, 0, 0, fresh.stallMs);
           return Promise.resolve(fs.readFileSync(p, 'utf-8')); } } return real.call(this, p, ...a); };
       return { reads: () => all, hung: () => hung, restore: () => { fs.promises.readFile = real; } }; };
-    const loopCut = (name, from, to) => { const f = path.join(scratch, name + '.js'); fs.writeFileSync(f, anchored(loopTxt, from, to, name)); return f; };
+    const loopCut = (name, from, to, txt = loopTxt) => { const f = path.join(scratch, name + '.js'); fs.writeFileSync(f, anchored(txt, from, to, name)); return f; };
     const NO_REREAD = loopCut('loop-no-reread', 'else if (now - st.unknownAt >= UNKNOWN_WAIT_MS) { await readAgain(now); now = clock(); } }', 'else if (now - st.unknownAt >= UNKNOWN_WAIT_MS) st.unknownAt = null; }');   // the release: the wait ends with no read (stale-pins: kept — the release's wait end, planted back as the RED)
     const NO_RETRY = loopCut('loop-no-retry', '    st.unknownAt = clock();   // r5061 (3)', '    st.unknownAt = null;   // r5061 (3)');   // an error of the file system ends the wait
     const TORN_WAITS = loopCut('loop-torn-waits', "    if (a.state === 'corrupt') {", "    if (false) {");   // torn bytes taken for an error that may heal
@@ -884,7 +884,8 @@ parentPort.on('message', (m) => {
     // 主开发 r5061: today's lines (a read started at every wait's end, none kept out), and the wait counted from the clock before the read
     const TODAY_READS = loopCut('loop-today-reads', "      const mine = readOut = fs.promises.readFile(statePath, 'utf-8')", "      const mine = fs.promises.readFile(statePath, 'utf-8')");
     const NO_GIVEUP_CLOCK = loopCut('loop-no-giveup-clock', '    st.unknownAt = clock();   // r5061 (3)', '    st.unknownAt = now;   // r5061 (3)');
-    const NO_RECLOCK = loopCut('loop-no-reclock', '{ await readAgain(now); now = clock(); } }', '{ await readAgain(now); } }');
+    // B-54e3: the tick's one segment reads the clock at its start too (its files are read off the loop before it): the copy reads it at neither place
+    const NO_RECLOCK = loopCut('loop-no-reclock', '{ await readAgain(now); now = clock(); } }', '{ await readAgain(now); } }', anchored(loopTxt, '      now = Math.max(now, clock());', '      ', 'loop-no-segment-clock'));
     const saidN = (w, re) => w.logs.filter((l) => re.test(l)).length;
     const STILL = /pacing state still unreadable/, MERGED = /pacing state read again at the end of its unknown wait — merged/, TORNED = /pacing state's bytes are torn/;
     { // (a) AN ERROR OF THE FILE SYSTEM at the wait's end: the wait starts again, said once a wait; the next wait's end reads it again

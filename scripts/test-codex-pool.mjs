@@ -919,10 +919,11 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const run = async (engineModule = engMod) => {
       const w = world({ mode: 'auto', sessions: 2, held: true, engineModule });
       quietly(() => { w.wall(w.ss[0]); w.wall(w.ss[1]); });
-      const l1 = await quietlyAsync(async () => { w.eng.recordCodexQuotaSignal(w.ss[0], { type: 'reset_credit_result', outcome: 'reset' }); await sleep(30); });
+      // B-54e3: a kick's round reads its files off the loop first — the leg waits for its decision, then judges
+      const l1 = await quietlyAsync(async () => { w.eng.recordCodexQuotaSignal(w.ss[0], { type: 'reset_credit_result', outcome: 'reset' }); await sleep(30); await w.eng._poolRoundsSettled(); });
       const between = w.current();
       spin();
-      const l2 = await quietlyAsync(async () => { w.eng.recordCodexQuotaSignal(w.ss[0], { type: 'rate_limits_updated', resetCredits: { availableCount: 2 }, rateLimits: { primary: { used_percent: 0, window_minutes: 10080, resets_at: w.nowS + 7 * 86400 }, secondary: null } }); await sleep(30); });
+      const l2 = await quietlyAsync(async () => { w.eng.recordCodexQuotaSignal(w.ss[0], { type: 'rate_limits_updated', resetCredits: { availableCount: 2 }, rateLimits: { primary: { used_percent: 0, window_minutes: 10080, resets_at: w.nowS + 7 * 86400 }, secondary: null } }); await sleep(30); await w.eng._poolRoundsSettled(); });
       return { w, between, l1, l2 };
     };
     const { w, between, l1, l2 } = await run();
@@ -933,7 +934,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const wn = world({ mode: 'auto', held: true });
     quietly(() => wn.wall());
     spin();
-    const ln = await quietlyAsync(async () => { wn.reading(wn.s1, 0, wn.nowS + 7 * 86400); wn.eng.recordCodexQuotaSignal(wn.s1, { type: 'reset_credit_result', outcome: 'reset' }); await sleep(30); });
+    const ln = await quietlyAsync(async () => { wn.reading(wn.s1, 0, wn.nowS + 7 * 86400); wn.eng.recordCodexQuotaSignal(wn.s1, { type: 'reset_credit_result', outcome: 'reset' }); await sleep(30); await wn.eng._poolRoundsSettled(); });
     ok('R15 the current wrapper\'s order (re-read, then the answer): no hold, the pool stays', wn.current() === wn.A && !ln.some((l) => /wait for its post-reset reading/.test(l)), ln.join(' | ').slice(0, 300));
     // r4: NO READING WITHIN 30 s — the hold ASKS the account (at once and again
     // at 30 s) and keeps the pool on the vendor's `reset`; its 10-min ceiling
