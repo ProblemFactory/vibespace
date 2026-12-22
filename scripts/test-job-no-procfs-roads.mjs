@@ -313,7 +313,8 @@ async function archiveScene(JM, tag) {
   const e = fbEngine(JM, dd, { listingMs: 1500, archivePolicy: () => ({ doneAfterHours: 24, failedAfterDays: 7 }) }); const out = { trace: [] };
   // one archive sweep, its OWN answer awaited (a moved record leaves the store only at its archive's landing; nothing moved answers at once)
   // row B-1ec1 slice A (主开发 r14284 C): its pre-read first, as the pass makes it — the sweep judges only a record kept or asked by THIS pass
-  const sweep = async (L) => { await (e.jm.archiveReady({ now: later }) || null); return new Promise((res) => { let done = false; const t = setTimeout(() => { if (!done) { done = true; res({ timeout: true }); } }, 3000); e.jm.archiveSweep({ now: later, listing: L, answer: (x) => { if (!done) { done = true; clearTimeout(t); res(x || {}); } } }); }); };
+  // and the archive's own first read before it, as the pass awaits it (主开发 r15636: an archive not read yet refuses every sweep)
+  const sweep = async (L) => { if (typeof e.jm.archiveRead === 'function') await (e.jm.archiveRead() || null); await (e.jm.archiveReady({ now: later }) || null); return new Promise((res) => { let done = false; const t = setTimeout(() => { if (!done) { done = true; res({ timeout: true }); } }, 3000); e.jm.archiveSweep({ now: later, listing: L, answer: (x) => { if (!done) { done = true; clearTimeout(t); res(x || {}); } } }); }); };
   const said = (a) => ({ archived: ((a && a.archived) || []).length, ...(a && a.skipped ? { skipped: a.skipped } : {}), ...(a && a.timeout ? { timeout: true } : {}) });
   try {
     e.jm.init();

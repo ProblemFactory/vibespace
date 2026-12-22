@@ -53,7 +53,9 @@ const landedU4 = () => { const r = SWu4.storeWriter().flushSync(); if (r.deferre
 const flushU4 = () => { try { SWu4.storeWriter().flushSync(); } catch { /* a held store's own refusal */ } };
 // row B-1ec1 slice C (its gate's red, r14702): the archive's FIRST read goes off the loop at the boot's first turn, and an archive not
 // read yet refuses every sweep (src/jobs.js: «an UNREAD archive refuses every sweep») — the pass awaits archiveRead() before its archive
-// step; the suite's sweep awaits the same answer (the boot's first turn, then that read's own promise: facts, never a time)
+// step; the suite's sweep awaits the same answer (the boot's first turn, then that read's own promise: facts, never a time). EVERY scene
+// that sweeps awaits it (主开发 r15636): five waited for the records only, and at a load of 44 a scene's sweep was refused whole, which
+// its red copy read as «the cut handed set handed nothing twice»
 const firstRead = async (eng) => { if (typeof eng.archiveRead !== 'function') return; for (let i = 0; i < 1000 && !eng._turned && eng.ready; i++) await new Promise((r) => setImmediate(r)); const w = eng.archiveRead(); if (w) await w; };
 const sweepNow = async (eng, o = {}) => { await firstRead(eng); if (typeof eng.archiveReady === 'function') await eng.archiveReady({ now: o.now });   /* row B-1ec1 slice A (主开发 r14247): the archive's records read as the pass reads them */ let out = null; const h = eng.archiveSweep({ ...o, answer: (x) => { out = x; } }); flushU4(); flushU4(); return out || h; };
 const readStore = (d) => { landedU4(); return JSON.parse(fs.readFileSync(path.join(d, 'jobs.json'), 'utf-8')); };
@@ -374,7 +376,7 @@ console.log('§6c the housekeeping chunk (row B-1ec1 slice A, 主开发 r14284 A
       const c2 = await (K._collapseReady() || null); out.c2 = { asked: c2 && c2.asked, owed: K._collapseOld(), left: KIDS.filter((id) => K.jobs.has(id)) };
       // THE ARCHIVE (A, C): three passes as the pass makes them — its pre-read (one chunk), then its sweep
       for (let p = 0; p < 3; p++) {
-        const pre = K.archiveReady(); out.qAt.push(((K._recQ && K._recQ.length) || 0) + (K._recOut || 0));
+        await firstRead(K); const pre = K.archiveReady(); out.qAt.push(((K._recQ && K._recQ.length) || 0) + (K._recOut || 0));
         if (pre) await pre;
         let got = null; const h = K.archiveSweep({ answer: (x) => { got = x; } }); flushU4(); flushU4();
         out.archived.push(((got || h).archived || []).length); out.backLive.push(K.jobs.has(rows[N - 1].id));
@@ -3139,7 +3141,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     const logs = [], bcs = [];
     const J = new Mod.JobManager({ dataDir: d, broadcast: (t, p) => bcs.push({ t, p }), notifyUser: () => ({ ok: true }), log: (...a) => logs.push(a.join(' ')), archivePolicy: () => policy, writer: g.W, logsSweep: { bootDelayMs: 3600e3 }, recLineMax: 8192, recReadBoundMs: 60e3 });
     J.init(); g.landAll();
-    await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them (the line sized for the store: one chunk) — a sweep judges only what its pass's pre-read answered
+    await firstRead(J); await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them (the line sized for the store: one chunk) — a sweep judges only what its pass's pre-read answered
     return { d, g, J, AF: path.join(d, 'jobs-archive.json'), logs, bcs };
   };
   const MJb = mutantCopies('jobs-archive-b0248', ROOT);
@@ -3325,20 +3327,22 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     fs.writeFileSync(path.join(d, 'jobs-archive.json'), JSON.stringify(recs.map((r) => ({ ...r, archivedAt: 1, archivedWhy: 'done' }))));   // the crash's state: in both files
     const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: g.W, logsSweep: { bootDelayMs: 3600e3 }, recLineMax: 8192, recReadBoundMs: 60e3 });
     J.init(); g.landAll();
-    await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them (the line sized for the store: one chunk) — a sweep judges only what its pass's pre-read answered
+    await firstRead(J); await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them (the line sized for the store: one chunk) — a sweep judges only what its pass's pre-read answered
     const AF = path.join(d, 'jobs-archive.json'), id = recs[0].id;
     const A = J.archiveSweep({ now: T0 + 25 * H }), B = J.archiveSweep({ now: T0 + 25 * H + 1 });
     for (let i = 0; i < 6; i++) g.land(AF);
     let inFile = false; try { inFile = JSON.parse(fs.readFileSync(AF, 'utf8')).some((r) => r.id === id); } catch { }
     try { J.shutdown(); } catch { }
-    return { aHanded: (A.handed || []).length, bHanded: (B.handed || []).length, live: J.jobs.has(id), inFile };
+    return { aHanded: (A.handed || []).length, bHanded: (B.handed || []).length, live: J.jobs.has(id), inFile, ...(A.failed || B.failed ? { failed: [A.failed || null, B.failed || null] } : {}) };
   };
   const TW = await twoSweeps({ JobManager }, 'real');
   ok(TW.aHanded > 0 && TW.bHanded === 0 && TW.live === false && TW.inFile === true, 'two sweeps in flight never hand one record twice: the second skips what the first handed (whatever the landed archive holds) — released once, archived once', TW);
   const HS_A = "      else if (this._archiveHandedIds.has(id)) moved.splice(i, 1);";
   ok(JSRC.split(HS_A).length === 2, 'control setup: the handed set\'s skip is found once');
   const TWX = await twoSweeps(MJb.load('src/jobs.js', anchored(JSRC, HS_A, "      /* MUTANT: the handed set's skip cut */", 'archive-handed-twice'), 'archive-handed-twice'), 'twicex');
-  ok(TWX.live === false && TWX.inFile === false, 'CONTROL (the handed set cut, in a copy): the record is handed twice — released by the first landing, its copy taken out by the second\'s follow-up: in NEITHER file (red)', TWX);
+  // the fact that forms its scene is the FIRST sweep's hand of the record (read); without it a red by its own name, never a verdict on the cut
+  if (!(TWX.aHanded > 0)) ok(false, 'NOT FORMED — the handed set\'s red copy: its first sweep handed no record, so nothing is said of the cut', TWX);
+  else ok(TWX.live === false && TWX.inFile === false, 'CONTROL (the handed set cut, in a copy): the record is handed twice — released by the first landing, its copy taken out by the second\'s follow-up: in NEITHER file (red)', TWX);
   // (10) A RECORD REMOVED IN THE WINDOW: its landed copy is hidden from every reader until the follow-up takes it out, and the pages are
   // told at that landing (its second read's should). RED: the hiding cut — the removed job shows as an archived row meanwhile
   const removedScene = async (Mod, tag) => {
@@ -3437,7 +3441,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     const w = SWr.create({ log: { warn() { }, log() { }, error() { } }, graceMs: 5000 });
     const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: w, logsSweep: { bootDelayMs: 3600e3 }, recLineMax: 8192, recReadBoundMs: 60e3 });
     J.init();
-    await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them (the line sized for the store: one chunk) — a sweep judges only what its pass's pre-read answered — before the stall is placed
+    await firstRead(J); await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them (the line sized for the store: one chunk) — a sweep judges only what its pass's pre-read answered — before the stall is placed
     const AF = path.join(d, 'jobs-archive.json');
     const oRen = fs.renameSync, oFsync = fs.fsyncSync;
     fs.renameSync = function (a, ...r) { if (String(a).startsWith(d)) Atomics.wait(SAB, 0, 0, STALL); return oRen.call(this, a, ...r); };
@@ -3580,7 +3584,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     J.init(); g.landAll();
     const asked = []; J._logsWhole = (ids) => { asked.push(ids.slice()); return Promise.resolve({ gone: ids }); };   // the remover, asked
     const AF = path.join(d, 'jobs-archive.json'), JF = path.join(d, 'jobs.json');
-    await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them
+    await firstRead(J); await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them
     let ans = null; J.archiveSweep({ now: T0 + 25 * H, answer: (x) => { ans = x; } });
     g.land(AF);                                                   // the archive lands — jobs.json's save not yet
     const atArchive = { asked: asked.length, dropped: ans ? ans.dropped : null };
@@ -3604,7 +3608,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     const w = SWr.create({ log: { warn() { }, log() { }, error() { } }, graceMs: 5000 });
     const J = new Mod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: w, logsSweep: { bootDelayMs: 3600e3 }, recLineMax: 8192, recReadBoundMs: 60e3 });
     J.init(); w.flushSync();
-    await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them
+    await firstRead(J); await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them
     const h = J.archiveSweep({ now: T0 + 25 * H }); const ids = h.handed || [];
     // server.js's stop, in one synchronous run: beginExit, the rank-0 flush, the engines' shutdown, the last exit flush
     w.beginExit(); w.exitFlush({ only: 'rank0' }); try { J.shutdown(); } catch { } w.exitFlush();
