@@ -203,10 +203,10 @@ async function stepProofs(o, run) {
   if (pair.why) return noPair(o, pair);
   const names = O.rowsOf(facts, o.id).rows.map((r) => r.deployment), proofs = O.proofsOf({ id: o.id, ns: o.namespace, serviceNs: o.serviceNs, held: pair.held.deployment });
   const answers = proofs.map((p) => run('kubectl', p.argv, { act: `proof ${p.name}` }));
-  const bound = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the fence\'s binding in the test namespace' }).ok;   // 主开发 r8664 (3): asked before the stage bound it, a fence proof is «not yet»
+  const br = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the fence\'s binding in the test namespace' }), bound = br.ok ? true : O.notFound(br) ? false : null;   // 主开发 r8664 (3): asked before the stage bound it, a fence proof is «not yet»; a read that failed (null) says neither
   const rows = A.notYetRows(A.proofRows(proofs, answers, { names, serviceNs: o.serviceNs, policyMessages: policyMessages() }), bound, o.namespace);
   const fence = rows.filter((r) => ['P2', 'P3', 'P4'].includes(r.name));
-  rows.push({ name: 'the fence\'s refusal (the read-first list\'s last row)', verdict: !bound ? A.NOT_YET : fence.every((r) => r.got === 'policy') ? A.AS_TREE : A.DIFFERS, words: fence.map((r) => `${r.name}: ${r.got}`).join(' · ') });
+  rows.push({ name: 'the fence\'s refusal (the read-first list\'s last row)', verdict: bound === false ? A.NOT_YET : fence.every((r) => r.got === 'policy') ? A.AS_TREE : A.DIFFERS, words: `${bound === null ? `its binding in ${o.namespace} was not read · ` : ''}${fence.map((r) => `${r.name}: ${r.got}`).join(' · ')}` });
   append(o, rows);
   return rows.some((r) => r.verdict === A.DIFFERS) ? 1 : 0;
 }
@@ -307,7 +307,7 @@ async function stepClose(o, run) {
     plan: [`  WRITE remove the fence's binding in the test namespace: ValidatingAdmissionPolicyBinding ${bn} (by its exact name; the people's binding untouched)`, A.ruleGonePlan(markOf(o))],
     act: () => {
       const d = run('kubectl', A.testBindingArgv(o.namespace).del, { act: 'remove the fence\'s test binding' });
-      const back = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the test binding back' }), gone = !back.ok && /not ?found/i.test(back.stderr || '');
+      const back = run('kubectl', A.testBindingArgv(o.namespace).get, { act: 'read the test binding back' }), gone = O.notFound(back);
       return [{ name: 'the fence\'s binding in the test namespace removed', verdict: d.ok && gone ? A.AS_EXPECTED : A.DIFFERS, words: d.ok ? (gone ? `${bn} gone` : `${bn} read back ${back.ok ? 'still standing' : 'not read'}`) : A.wordsOf(A.reasonOf(d), 200) }, removeRule(o, run)];   // 主开发 r15122 (4): the network rule too, whatever the binding's removal said
     },
   };

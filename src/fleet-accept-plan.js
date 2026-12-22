@@ -97,7 +97,7 @@ function readFirstRows(a, { ns, serviceNs, releases = [], listFlags = [] }) {
       const ok = r && r.ok && JSON.stringify(head) === JSON.stringify(CANI_HEADER) && extra.length === 0;
       out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, !r || !r.ok ? err(r) : JSON.stringify(head) !== JSON.stringify(CANI_HEADER) ? `its header: ${head.join(' · ')}` : extra.length ? `SURPLUS beyond the platform's defaults: ${extra.join('; ')}` : 'the platform\'s default rows only'), ...base, ...(extra.length ? { stop: 'a right beyond the platform\'s defaults: settle it first' } : {}) });
     } else if (k.name === 'an absent object') {
-      const r = ans('absent'), ok = r && !r.ok && /not ?found/i.test(err(r));
+      const r = ans('absent'), ok = O.notFound(r);
       out.push({ ...row(k.name, ok ? AS_TREE : DIFFERS, r && r.ok ? `the record stands (${wordsOf(r.stdout, 80)}): an open stands, or a close left it — run close.mjs first` : err(r)), ...base, ...(r && r.ok ? { stop: 'a record stands' } : {}) });
     } else if (k.name === 'a changed object') {
       const r = ans('changed'), ok = r && !r.ok && /conflict|has been modified/i.test(err(r));
@@ -162,7 +162,7 @@ function bindingSpecOf(b) {
 function testBindingRow(answer, rendered, ns) {
   const name = 'the fence\'s binding in the test namespace', err = answer ? reasonOf(answer, '') : 'not read';
   if (!rendered) return row(name, DIFFERS, 'the tree\'s admission.yaml holds no binding of the policy: nothing to render');
-  if (!answer || !answer.ok) return /not ?found/i.test(err) ? row(name, AS_EXPECTED, `not bound yet: the stage binds it (${testBindingName(ns)}, selected by the namespace's own name label)`) : row(name, DIFFERS, err);
+  if (!answer || !answer.ok) return O.notFound(answer) ? row(name, AS_EXPECTED, `not bound yet: the stage binds it (${testBindingName(ns)}, selected by the namespace's own name label)`) : row(name, DIFFERS, err);
   let live = null; try { live = JSON.parse(answer.stdout); } catch { live = null; }
   return live && bindingSpecOf(live) === bindingSpecOf(rendered) ? row(name, AS_TREE, `${testBindingName(ns)} stands as the tree renders it`) : { ...row(name, DIFFERS, `${testBindingName(ns)} stands with other content: ${bindingSpecOf(live)}`), stop: 'the test namespace\'s fence binding stands with other content' };
 }
@@ -233,11 +233,12 @@ function testRuleOf(doc, { ns, serviceNs, run }) {
 }
 /** WHY A CALL FAILED, the reason first: a client prints its warnings and its tries ABOVE the line that says the error, and a row keeps the
  *  first words. The error's own line on, that no answer came in time, then what stood above it and is no warning (a sign-in helper says there what
- *  to do); with no such line, that no answer came in time, or the client's own words, and the other of the two after it */
+ *  to do); with no such line, that no answer came in time, or the client's own words, and the other of the two after it. When its tries are all
+ *  the client printed, the last of them is its own words: it holds the reason */
 const ERROR_LINE_RE = /^(?:Error from server|error: |Error: |Unable to connect|The connection to the server|The \S+ "[^"]*" is invalid)/, CHATTER_RE = /^(?:Warning: |[IWE]\d{4} )/;
 function reasonOf(a, none = 'no answer') {
   const lines = String((a && (a.stderr || a.stdout)) || '').split('\n').map((l) => l.trim()).filter(Boolean), at = lines.findIndex((l) => ERROR_LINE_RE.test(l));
-  const own = lines.filter((l, i) => !CHATTER_RE.test(l) && (at < 0 || i < at)).join(' '), words = (a && a.words) || '';
+  const own = lines.filter((l, i) => !CHATTER_RE.test(l) && (at < 0 || i < at)).join(' ') || (at < 0 && lines.filter((l) => !/^Warning: /.test(l)).pop()) || '', words = (a && a.words) || '';
   const late = a && a.timedOut ? words : '', parts = at >= 0 ? [lines.slice(at).join(' '), late, own] : late ? [late, own] : [own, words];
   return parts.filter(Boolean).join(' · ') || lines.join(' ') || none;
 }
@@ -285,7 +286,7 @@ const WAY_OUT_ROW = 'the service\'s way out to the cluster\'s API';
 function wayOutRow(d, there) {
   const say = (verdict, words) => ruleSaid(WAY_OUT_ROW, verdict, words), o = d.out;
   if (!o) return say(NOT_READ, `not judged, for the network rules of ${d.at} were not read: ${d.why}`);
-  if (!there || !there.ok) return /not ?found/i.test(reasonOf(there, '')) ? say(DIFFERS, `not judged: the service does not stand in ${d.at}. Name its namespace with --service-namespace, or apply deploy/fleet-release/releaser.yaml first; then ${NEW_REPORT}`) : say(NOT_READ, `not judged, for the service in ${d.at} was not read: ${there ? wordsOf(reasonOf(there), 200) : 'not asked'}`);
+  if (!there || !there.ok) return O.notFound(there) ? say(DIFFERS, `not judged: the service does not stand in ${d.at}. Name its namespace with --service-namespace, or apply deploy/fleet-release/releaser.yaml first; then ${NEW_REPORT}`) : say(NOT_READ, `not judged, for the service in ${d.at} was not read: ${there ? wordsOf(reasonOf(there), 200) : 'not asked'}`);
   const more = o.unjudged ? `. ${o.unjudged} rule(s) there select pods by labels it cannot judge: read them when a press lifts no hold` : '', judged = o.unjudged ? ' that this run can judge' : '';
   if (!o.shut) return say(AS_EXPECTED, `no NetworkPolicy in ${d.at}${judged} turns the service's own calls away${more}`);
   if (o.opens.length) return say(AS_EXPECTED, `${o.opens.join(', ')} in ${d.at} lets the service's own calls out; whether it leads to the cluster's API is not read here${more}`);
@@ -330,7 +331,7 @@ function ruleLeftIn(text, rows) {
 }
 /** a fence proof asked before the test binding stands is «not yet», never «differs» (the refusal proofs run AFTER the stage) */
 const NOT_YET = 'not yet', FENCE_PROOFS = Object.freeze(['P2', 'P3', 'P4']);
-const notYetRows = (rows, bound, ns) => (bound ? rows : rows.map((r) => (FENCE_PROOFS.includes(r.name) ? { ...r, verdict: NOT_YET, words: `the fence is not bound to ${ns} yet: the stage binds it — ${r.words}` } : r)));
+const notYetRows = (rows, bound, ns) => (bound !== false ? rows : rows.map((r) => (FENCE_PROOFS.includes(r.name) ? { ...r, verdict: NOT_YET, words: `the fence is not bound to ${ns} yet: the stage binds it — ${r.words}` } : r)));
 
 // ── STEP proofs (and token-proofs): the proofs P1–P7 with their WORDS ────────────────────────────────────────────────────────────────
 /** each proof's expected kind beside the kind and the WORDS that came (the fence's refusal must name the policy AND carry one of its
@@ -354,6 +355,8 @@ function proofRows(proofs, answers, { names, serviceNs, policyMessages = [] }) {
 function sameViewRows(impersonated, token) {
   return impersonated.map((a) => {
     const b = token.find((x) => x.name === a.name);
+    // two calls that say nothing a proof knows (a cluster not reached, a token refused) are no equal answers; the informing proof keeps its word
+    if (b && a.got === 'other' && b.got === 'other' && !/^informing/.test(a.verdict)) return { ...row(a.name, NOT_READ, `neither view answered: impersonated: ${a.words} · the real token: ${b.words}`), got: b.got };
     return { ...row(a.name, b && b.got === a.got ? 'equal' : DIFFERS, b ? `impersonated: ${a.got} · the real token: ${b.got}${b.got === a.got ? '' : ` — ${b.words}`}` : 'not asked with the token'), got: b ? b.got : 'not asked' };
   });
 }

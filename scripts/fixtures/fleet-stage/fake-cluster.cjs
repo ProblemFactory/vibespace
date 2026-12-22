@@ -165,7 +165,8 @@ module.exports = function fake(prog, argv) {
       delete m[key(argv[2])]; save(); return say(`${argv[1]}.rbac.authorization.k8s.io "${argv[2]}" deleted\n`);
     }
     if (argv[0] === 'scale' && argv[2] === N.service) {
-      if (!sd.service) fail('Error from server (NotFound): deployments.apps "releaser" not found');
+      if (!sd.service) fail('error: no objects passed to scale deployments.apps "releaser" not found');   // the client's own word: it names no «(NotFound)»
+      if (state.failScale) fail('Error from server (Forbidden): deployments.apps "releaser" is forbidden: User "made-up-owner" cannot patch resource "deployments/scale"');
       sd.service.replicas = Number(String(flag('--replicas') || (argv.find((x) => x.startsWith('--replicas=')) || '').slice(11))); save(); return say('deployment.apps/releaser scaled\n');
     }
     if (argv[0] === 'get' && argv[1] === 'deployment' && argv[2] === N.service) {
@@ -183,6 +184,7 @@ module.exports = function fake(prog, argv) {
     if (argv[0] === 'get' && (argv[1] === 'role' || argv[1] === 'rolebinding') && (argv[1] === 'role' ? sd.roles : sd.bindings)[key(argv[2])]) return say(`${argv[1]}.rbac.authorization.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicy' && sd.policy && argv[2] === N.policy) return say(`validatingadmissionpolicy.admissionregistration.k8s.io/${argv[2]}\n`);
     if (argv[0] === 'get' && argv[1] === 'validatingadmissionpolicybinding' && argv[2] !== N.policyBinding) {   // 主开发 r8664: another binding of the policy, by its name
+      if (state.failBindingRead) fail('Unable to connect to the server: net/http: TLS handshake timeout');
       const b = (sd.vapBindings || {})[argv[2]];
       if (!b) fail(`Error from server (NotFound): validatingadmissionpolicybindings.admissionregistration.k8s.io "${argv[2]}" not found`);
       return say(argv.includes('json') ? JSON.stringify(b) + '\n' : `validatingadmissionpolicybinding.admissionregistration.k8s.io/${argv[2]}\n`);
@@ -214,7 +216,7 @@ module.exports = function fake(prog, argv) {
     }
     if (argv[0] === 'replace' && argv.includes('--dry-run=server')) {   // a SERVER DRY RUN: judged, never kept
       const it = stdin(), x = sd.secrets[`${it.metadata.namespace}/${it.metadata.name}`];
-      if (it.kind !== 'Secret' || !x) fail('Error from server (NotFound): secrets not found');
+      if (it.kind !== 'Secret' || !x) fail(`Error from server (NotFound): secrets "${it.metadata.name}" not found`);
       if (String(it.metadata.resourceVersion) !== String(x.rv) && !state.conflictBlind) fail(`Error from server (Conflict): Operation cannot be fulfilled on secrets "${it.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`);
       return say(`secret/${it.metadata.name} replaced (server dry run)\n`);
     }
@@ -228,7 +230,7 @@ module.exports = function fake(prog, argv) {
         sd.configmaps[k] = it.data; sd.cmrv[k] = (sd.cmrv[k] || 1) + 1; save(); return say(`configmap/${it.metadata.name}\n`);
       }
       const x = sd.secrets[`${it.metadata.namespace}/${it.metadata.name}`];
-      if (it.kind !== 'Secret' || !x) fail('Error from server (NotFound): secrets not found');
+      if (it.kind !== 'Secret' || !x) fail(`Error from server (NotFound): secrets "${it.metadata.name}" not found`);
       if (state.bumpPresets) { x.rv += 1; delete state.bumpPresets; save(); }   // another writer changed it since the read (ONCE: kept before the conflict exits)
       if (String(it.metadata.resourceVersion) !== String(x.rv)) fail(`Error from server (Conflict): Operation cannot be fulfilled on secrets "${it.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`);
       x.prev = x.data; x.at = Date.now(); x.lateReads = state.propagateReads || 0; x.data = it.data; x.rv += 1; save(); return say(`secret/${it.metadata.name}\n`);
@@ -279,7 +281,7 @@ module.exports = function fake(prog, argv) {
     if (argv[0] === 'get' && [].concat(state.forbid || []).includes(argv[1])) fail('Error from server (Forbidden): ' + argv[1] + ' "' + argv[2] + '" is forbidden: User "made-up-owner" cannot get resource "' + argv[1] + '"');   // a read REFUSED: «not read», never «absent»
     if (argv[0] === 'get') fail('Error from server (NotFound): ' + argv[1] + ' "' + argv[2] + '" not found');
     if (argv[0] === 'patch' && argv[1] === 'deployment') {
-      const r = relOfUser(userOfDep(argv[2])); if (!r) fail('Error from server (NotFound)');
+      const r = relOfUser(userOfDep(argv[2])); if (!r) fail('Error from server (NotFound): deployments.apps "' + argv[2] + '" not found');
       const ops = JSON.parse(flag('-p')), d = r.deployment;
       for (const op of ops) {
         if (op.op === 'test' && op.path === '/spec/paused' && d.spec.paused !== op.value) fail('The request is invalid: the test of /spec/paused failed');

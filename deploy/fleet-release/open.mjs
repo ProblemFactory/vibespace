@@ -86,7 +86,7 @@ async function main() {
     // r7627 (3): an ABSENT presets Secret refuses UP FRONT as an unread one does — the target would have nowhere to go, and nothing
     // is written first (no record, no rule, no proof, no service)
     const pr = run('kubectl', ['get', 'secret', o.presetsName, '-n', o.namespace, '-o', 'name'], { act: 'read the presets', timeoutMs: 30000 });
-    if (!pr.ok) refused.push(`the presets Secret ${P.shown(o.presetsName)} is ${/not ?found/i.test(pr.stderr) ? 'ABSENT' : 'not read'} in ${P.shown(o.namespace)}: the target has nowhere to go — create the cluster presets first (the chart's presets.clusterSecret)`);
+    if (!pr.ok) refused.push(`the presets Secret ${P.shown(o.presetsName)} is ${O.notFound(pr) ? 'ABSENT' : 'not read'} in ${P.shown(o.namespace)}: the target has nowhere to go — create the cluster presets first (the chart's presets.clusterSecret)`);
   }
   // WHO ELSE HOLDS THE RIGHTS (主开发 r15049): it informs and the open goes on — a list not read stands in the plan as NOT READ, by its name,
   // and the second word is given on that (the plan's digest holds these lines)
@@ -135,7 +135,7 @@ async function main() {
       await F.beforeWrite();
       const d = run('kubectl', ['delete', kind, O.ROLE, '-n', o.namespace], { act: `take back the ${kind}` });
       F.stoppedBy(d);
-      F.out(d.ok ? `  took back ${kind} ${O.ROLE}` : /not ?found/i.test(d.stderr) ? `  ${kind} ${O.ROLE}: not found — a pass` : `  ${kind} ${O.ROLE}: NOT taken back${d.words ? ` — ${d.words}` : ''} (close.mjs takes it away by name)`);
+      F.out(d.ok ? `  took back ${kind} ${O.ROLE}` : O.notFound(d) ? `  ${kind} ${O.ROLE}: not found — a pass` : `  ${kind} ${O.ROLE}: NOT taken back${d.words ? ` — ${d.words}` : ''} (close.mjs takes it away by name)`);
     }
     // r7627 (1): the last line comes from the rule's and the binding's presence READ BACK after the take-back — never «taken back»
     // from the deletes' exits alone

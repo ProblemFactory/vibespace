@@ -52,7 +52,7 @@ const KIT_READS_FIRST = Object.freeze([
   { name: 'the access rule\'s refusal', assumed: `User "${'<the service>'}" cannot patch resource "deployments"`, read: 'an impersonated server-side dry run on a Deployment while no rule names it', when: 'before any write' },
   { name: 'the impersonation refusal', assumed: '«cannot impersonate» when your rights may not act as the service', read: 'the can-i list as the service: answered, or refused with these words', when: 'before any write' },
   { name: 'the can-i table', assumed: 'its header «Resources  Non-Resource URLs  Resource Names  Verbs» and the platform\'s default rows only', read: 'the can-i list as the service before any rule', when: 'before any write' },
-  { name: 'an absent object', assumed: '«not found» in a get\'s refusal', read: `a get of ConfigMap ${RECORD_MAP} before the open`, when: 'before any write' },
+  { name: 'an absent object', assumed: '«(NotFound)», the server\'s own word, in a get\'s refusal', read: `a get of ConfigMap ${RECORD_MAP} before the open`, when: 'before any write' },
   { name: 'a changed object', assumed: '«conflict» or «has been modified» when a replace carries an older resourceVersion', read: 'a server-side dry-run replace of the presets with an older resourceVersion', when: 'before any write' },
   { name: 'the release tool\'s list', assumed: 'the six status flags, --max and --offset; JSON rows with name and status', read: 'the tool\'s own list help, and one list as JSON', when: 'before any write' },
   { name: 'the log read', assumed: 'logs deployment/<name> with -c, --tail and --limit-bytes', read: 'the command-line tool\'s own logs help', when: 'before any write' },
@@ -70,6 +70,7 @@ function rowsOf(facts, id) {
   for (const f of facts || []) {
     const name = S.shown(f && f.release);
     const why = !f || f.revisionStatus !== 'deployed' ? 'its newest revision is not deployed'
+      : typeof f.paused !== 'boolean' ? 'its Deployment was not read'
       : f.builtFor === id && f.paused !== true ? 'already released on this target'
         : f.paused !== true || f.pendingTemplate !== true || f.builtFor !== id ? 'not staged and held for this target'
           : f.hasKey !== true || typeof f.pub !== 'string' || !W.KEY_RE.test(f.pub) ? 'no key read (adopt it, or rekey it)'
@@ -200,6 +201,8 @@ function agreedOf(text, id) {
   // r7627 (5): an agreement is a PERSON's wish — a quiet wish (by: 'quiet', the pod's own rule) is not one
   return f.targetId === id && f.wish && f.wish.by === 'person' ? 'agreed' : 'not agreed';
 }
+/** that read failed because the pod holds NO such file, by the reader's own word (`head`, in the pod). A client says «no such file» of its OWN files */
+const noFlag = (r) => !!r && !r.ok && /^head: .*no such file or directory\s*$/im.test(String(r.stderr || ''));
 /** the ONE fixed argument array of that read (a pod's name judged; no shell text; bounded bytes: one more than the cap) */
 function flagReadArgv({ pod, ns }) {
   if (!NAME_RE.test(String(pod)) || !NS_RE.test(String(ns))) throw new Error('the pod or its namespace is not a name');
@@ -286,6 +289,14 @@ function closePlanLines({ ns, serviceNs, clear, presetsName }) {
     `  WRITE delete RoleBinding ${K4.ROLE}, then Role ${K4.ROLE} in ${S.shown(ns)} (by exact name; «not found» is a pass)`,
     ...(clear ? [`  WRITE remove the field podUpdate of its key ${PRESETS_KEY} (the pods' fleet.json) in Secret ${S.shown(presetsName)} (${S.shown(ns)})`] : []),
     'afterwards: no press reaches the service; a pod still behind keeps its notice with the by-hand words'];
+}
+/** the close's LAST WORD, from what it FOUND ({ service, rolebinding, role, target? } — true: it stood and is taken away; false: the server named it
+ *  absent). «CLOSED» only when something stood: a close of another cluster, or of another namespace, finds nothing and says so */
+function closedWords(found, { ns, serviceNs }) {
+  const users = S.shown(ns), both = found.role && found.rolebinding;
+  const right = both ? 'the access rule and its binding gone' : !found.role && !found.rolebinding ? `no access rule and no binding stood in ${users}` : found.role ? `the access rule gone, no binding stood in ${users}` : `the binding gone, no access rule stood in ${users}`;
+  const words = [found.service ? 'the service at zero' : `no service stood in ${S.shown(serviceNs)}`, right, ...(found.target === undefined ? [] : [found.target ? 'the target removed' : 'no target stood'])].join(', ');
+  return Object.values(found).some(Boolean) ? `CLOSED: ${words}` : `NOTHING STOOD: ${words} — is this the cluster, and are these the namespaces, of the open?`;
 }
 
 // ── THE TARGET BUILDER (主开发 r7760 (1c)): the owner types the days, the minutes and a reason file; the stage WRITES the target file
@@ -531,6 +542,11 @@ function holderReads({ ns, serviceNs }) {
 }
 /** an item in its form: a binding names its role; a role's rules are a list, or none at all (an aggregated role's not yet filled in) */
 const formOf = (key) => { const list = (x) => x === undefined || x === null || Array.isArray(x), bound = /^(?:cluster)?rolebindings\b/.test(key); return (x) => !!x && !!x.metadata && typeof x.metadata.name === 'string' && (bound ? !!x.roleRef && typeof x.roleRef.name === 'string' && x.roleRef.name !== '' && list(x.subjects) : list(x.rules)); };
+/** AN OBJECT THAT DOES NOT STAND, by the SERVER's own word, which NAMES the object. A client that never reached the cluster says «not found» too
+ *  (its sign-in helper is not on this shell's PATH), and a server that knows no such kind answers «(NotFound)» with no name: such a call has read
+ *  nothing and taken nothing away, so it is a failed one, never «absent» and never a pass */
+const ABSENT_RE = /^Error from server \(NotFound\): (?:.*: )?\S+ "[^"]+" not found\s*$/m;
+const notFound = (r) => !!r && !r.ok && ABSENT_RE.test(String(r.stderr || ''));
 /** one read's answer → { ok: true, items } | { ok: false, why } — `why` a closed word (a server's own words can name a person) */
 function holderAnswer(read, r) {
   const err = String((r && r.stderr) || '');
@@ -631,7 +647,7 @@ function holdersLines(h) {
 
 module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MAP, SERVICE, ACCOUNT, CODE_FILES, PRESETS_KEY, FLAG_PATH, CONTAINER, OUTSIDE, identityOf,
   rowsOf, recordObjects, codeObject, listText, proofsOf, answerOf, oneRuleOf, proofVerdict, targetOf, presetsWith, targetIn,
-  agreedOf, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, limitsBack, openPlanLines, closePlanLines,
+  agreedOf, noFlag, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, limitsBack, openPlanLines, closePlanLines, closedWords,
   targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX,
   USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, POD_LABEL, KIT_READS_FIRST,
-  testBindingName, OVERRIDE_SUFFIX, ruleAllows, HOLDER_GROUPS, HOLDER_ROADS, HOLDERS_NOT_SEEN, holderReads, holderAnswer, holdersOf, holdersCount, holdersUnread, holdersLines };
+  testBindingName, OVERRIDE_SUFFIX, ruleAllows, HOLDER_GROUPS, HOLDER_ROADS, HOLDERS_NOT_SEEN, notFound, holderReads, holderAnswer, holdersOf, holdersCount, holdersUnread, holdersLines };
