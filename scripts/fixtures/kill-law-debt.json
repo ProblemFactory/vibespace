@@ -1,6 +1,5 @@
 {
 "scripts/test-agent-env.mjs": 2,
-"scripts/test-agentd-dial.mjs": 3,
 "scripts/test-agentd-worker-pool.mjs": 1,
 "scripts/test-agy-harness-wrappers.mjs": 1,
 "scripts/test-antigravity-session.mjs": 2,

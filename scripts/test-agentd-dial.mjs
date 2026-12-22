@@ -16,13 +16,31 @@ import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { endDaemonsAndWait, anchored } from './scratch.mjs';
+import { scratchDir, endDaemonsAndWait, anchored } from './scratch.mjs';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endAgent, PI } from './lib/ends-by-identity.mjs';   // B-a2fc slice A5: an agent ended by its own birth record
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-dial-'));
+// B-a2fc slice A5 (主开发 r15090, slice A1's form): the root is minted by scratchDir and STAMPED with this run's record; ONE end, armed
+// BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP —, ends every device agent under the WHOLE root by its own birth
+// record and waits for it; then the sockets those agents made outside the root, then the root
+const tmp = scratchDir('dial');
 const AGENTD_ROOT = path.join(tmp, 'agentd');
+const agentStates = [];   // the state folder of every agent this suite starts, named at its start
+let theEnd = null;
+const endAll = () => {
+  if (theEnd) return theEnd;
+  // a socket on a SHORT rung lives outside the scratch root (XDG_RUNTIME_DIR / /tmp/vs-dev-<uid>): the ones this run made, each read from
+  // its agent's own witness before the end and removed after it
+  const socks = agentStates.map((st) => { try { return String(fs.readFileSync(path.join(st, 'socket-path'), 'utf8')).trim(); } catch { return ''; } }).filter((w) => w && !w.startsWith(tmp + '/'));
+  theEnd = endDaemonsAndWait(tmp);
+  for (const w of socks) { try { fs.unlinkSync(w); } catch { } }
+  return theEnd;
+};
+const cleanup = () => { try { endAll(); } catch { } if (!process.env.KEEP_TMP) { try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { } } };
+process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit({ SIGINT: 130, SIGTERM: 143, SIGHUP: 129 }[sig]));
 
 let failed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e ? '\n    ' + e : ''}`); } };
@@ -88,7 +106,7 @@ const daemon = spawn(process.execPath, [
   '--dial', `ws://127.0.0.1:${PORT}/api/agentd-dial?device=devA`,
   '--dial-token', DIAL_TOKEN,
 ], { detached: true, stdio: 'ignore', env: { ...process.env, VIBESPACE_AGENTD_ROOT: AGENTD_ROOT } });
-daemon.unref();
+daemon.unref(); agentStates.push(stateDir);
 const stream1 = await Promise.race([nextDial(), sleep(8000).then(() => null)]);
 check('device dialed in through the ws endpoint', !!stream1, '');
 
@@ -194,10 +212,18 @@ console.log('— re-pair identity rotation: daemon adopts rewritten dial.json + 
 // the server records the refusal with the daemon's streak, THE row state reads refused → connected-after-failures,
 // and the `dial-status` op answers over the live link (a daemon without the capability is refused, never asked). ──
 const lockPidOf = (st) => { try { return Number(String(fs.readFileSync(path.join(st, 'agentd.lock'), 'utf8')).trim()); } catch { return 0; } };
-// NEVER process.kill(0): a gone lock file reads 0 and kill(0) signals the suite's own process group (the B9 leg found
-// it: the suite ended itself with 143 after its first daemon had exited and unlinked its lock)
-const killDaemon = (st) => { const p = lockPidOf(st); if (p > 0) { try { process.kill(p, 'SIGTERM'); } catch { } } };
-const daemonsToKill = [];
+// AN AGENT STOPPED MID-RUN goes by its OWN birth record (<state>/agentd.birth: its number, its start, its boot), and the answer is READ:
+// an end that sent nothing while an agent of that root still stands is a red by name. The lock file's number is only looked at, never
+// signalled (a gone lock reads 0, and a signal to 0 goes to this suite's own process group: the B9 leg found it, the suite ended itself
+// with 143 after its first daemon had exited and unlinked its lock)
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const birthOf = (st) => { try { const b = JSON.parse(fs.readFileSync(path.join(st, 'agentd.birth'), 'utf8')); return PI.identityFromToken(Number(b.pid), String(b.start || ''), String(b.boot || '')); } catch { return null; } };
+const stands = (id) => !!id && PI.aliveIdentity(id) === true;
+const stopAgent = (st) => {
+  const id = birthOf(st), r = endAgent(st, 'SIGTERM');
+  if (!r.ok && (stands(id) || (!id && lockPidOf(st) > 1 && alive(lockPidOf(st))))) check(`END NOT SENT: SIGTERM to the agent of ${path.basename(path.dirname(st))} — ${r.why}`, false);
+  return r;
+};
 const waitFor = async (fn, ms = 20000, step = 150) => { const end = Date.now() + ms; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch { } await sleep(step); } return null; };
 console.log('— lane-pairing ③: a real daemon vs the REAL dial gate — wrong host, wrong token, then right —');
 {
@@ -240,7 +266,7 @@ console.log('— lane-pairing ③: a real daemon vs the REAL dial gate — wrong
   fs.writeFileSync(path.join(stB, 'token'), HOST_B, { mode: 0o600 });
   const urlB = `ws://127.0.0.1:${PB}/api/device-dial?device=devB`;
   const dB = spawn(process.execPath, [bundle, '--dial', 'ws://nonexistent.invalid:3456/api/device-dial?device=devB', '--dial-token', pair.dialToken], { detached: true, stdio: 'ignore', env: { ...process.env, VIBESPACE_AGENTD_ROOT: rootB, VIBESPACE_DEVICE_ROOT: rootB } });
-  dB.unref(); daemonsToKill.push(stB);
+  dB.unref(); agentStates.push(stB);
   const st1 = await waitFor(() => { const j = JSON.parse(fs.readFileSync(path.join(stB, 'dial-status.json'), 'utf8')); return j.last && j.last.code === 'dns' ? j : null; });
   check('WRONG HOST: the device records `dns` in state/dial-status.json', !!st1, JSON.stringify(st1));
   const log1 = fs.readFileSync(path.join(stB, 'agentd.log'), 'utf8');
@@ -319,7 +345,7 @@ console.log('— lane-pairing ③: a real daemon vs the REAL dial gate — wrong
   check('--dial-check against the live server: exit 0, "is a VibeSpace … and accepts device devB"', probe.code === 0 && verdictOf(/dial-check ok — 127\.0\.0\.1:\d+ is a VibeSpace [\d.]+ and accepts device "devB"/.test(probe.out)), JSON.stringify(probe));
   check('…the probe registered nothing (no hosts-updated, the live link unchanged) and stamped lastProbeAt (attack 22)', casts.length === castsBefore && gateOf(DP.agentdDials.has('devB')) && rowB().dial.lastProbeAt > 0);
   // a daemon WITHOUT the capability (a patched bundle — an older agent) is never asked: host_needs_daemon, fast
-  killDaemon(stB);
+  stopAgent(stB);
   await waitFor(() => !DP.agentdDials.has('devB'), 10000);
   const oldBundle = path.join(tmp, 'agentd-nocap.js');
   const bsrc = fs.readFileSync(bundle, 'utf8');
@@ -334,7 +360,7 @@ console.log('— lane-pairing ③: a real daemon vs the REAL dial gate — wrong
   let err = null; const t0 = Date.now();
   if (upOld) { try { const dm2 = await DP.deviceForDial('devB'); await dm2.dialStatus(); } catch (e) { err = e; } }
   check('CONTROL: a daemon without the capability ⇒ host_needs_daemon at once (an old daemon is never asked — it would hang)', !!upOld && gateOf(err) && err.code === 'host_needs_daemon' && Date.now() - t0 < 3000, err ? `${err.code} ${Date.now() - t0}ms` : 'no error');
-  killDaemon(stB);
+  stopAgent(stB);
   for (const d of DP.agentdDialDevices.values()) { try { d.stop(); } catch { } }
   srvB.close();
 }
@@ -402,7 +428,7 @@ async function neverConverging({ tag, bundleSrc, ms }) {
   fs.writeFileSync(path.join(instC, 'vibespace-device.js'), pinned);
   fs.symlinkSync(instC, path.join(rootC, 'current'));
   const dC = spawn(process.execPath, [path.join(rootC, 'current', 'vibespace-device.js')], { detached: true, stdio: 'ignore', env: { ...process.env, VIBESPACE_AGENTD_ROOT: rootC, VIBESPACE_DEVICE_ROOT: rootC } });
-  dC.unref(); daemonsToKill.push(stC);
+  dC.unref(); agentStates.push(stC);
   await sleep(ms);
   const log = fs.readFileSync(path.join(stC, 'agentd.log'), 'utf8');
   const upgrades = (log.match(/upgrade to [\d.]+ \(\d+ bytes\) begins/g) || []).length;
@@ -410,7 +436,7 @@ async function neverConverging({ tag, bundleSrc, ms }) {
     acc: HC.list().find((h) => h.deviceId === DEV)?.dial?.lastAccept,
     status: JSON.parse(fs.readFileSync(path.join(stC, 'dial-status.json'), 'utf8')) };
   for (const d of DPC.agentdDialDevices.values()) { try { d.stop(); } catch { } }
-  killDaemon(stC);
+  stopAgent(stC);
   srvC.close();
   return out;
 }
@@ -493,13 +519,13 @@ async function twoDaemons({ tag, bundleA, bundleB, run, DPmod = require('../src/
     fs.writeFileSync(path.join(st, 'dial.json'), JSON.stringify({ url: `ws://127.0.0.1:${PD}/api/device-dial?device=mac`, token }), { mode: 0o600 });
     const inst = path.join(root, '1.0.0'); fs.mkdirSync(inst); fs.writeFileSync(path.join(inst, 'vibespace-device.js'), bundleSrc); fs.symlinkSync(inst, path.join(root, 'current'));
     const d = spawn(process.execPath, [path.join(root, 'current', 'vibespace-device.js')], { detached: true, stdio: 'ignore', env: { ...process.env, VIBESPACE_AGENTD_ROOT: root, VIBESPACE_DEVICE_ROOT: root } });
-    d.unref(); daemonsToKill.push(st); roots[name] = st;
+    d.unref(); agentStates.push(st); roots[name] = st;
     return st;
   };
   const facts = () => ({ accepts, closes, casts: castLog.length, castLog: castLog.slice(), row: HD.list().find((h) => h.deviceId === 'mac'), rs: DF9.dialRowState(HD.list().find((h) => h.deviceId === 'mac')), linked: DPD.agentdDials.has('mac') });
   const logOf = (name) => { try { return fs.readFileSync(path.join(roots[name], 'agentd.log'), 'utf8'); } catch { return ''; } };
   const statusOf = (name) => { try { return JSON.parse(fs.readFileSync(path.join(roots[name], 'dial-status.json'), 'utf8')); } catch { return null; } };
-  const kill = (name) => killDaemon(roots[name]);
+  const kill = (name) => stopAgent(roots[name]);
   try { await run({ spawnOne, facts, logOf, statusOf, kill, bundleA, bundleB, DPD, PD }); }
   finally { for (const d of DPD.agentdDialDevices.values()) { try { d.stop(); } catch { } } for (const n of Object.keys(roots)) kill(n); srvD.close(); }
 }
@@ -674,7 +700,7 @@ console.log('— lane-pairing ④: a 120-byte root — the socket rung + the wit
   const envL = { ...process.env, VIBESPACE_AGENTD_ROOT: longRoot, VIBESPACE_DEVICE_ROOT: longRoot };
   const want = SP.daemonSocketPath({ root: longRoot, platform: process.platform, tmpdir: os.tmpdir(), xdgRuntimeDir: process.env.XDG_RUNTIME_DIR || '', uid: process.getuid() });
   const dL = spawn(process.execPath, [bundle], { detached: true, stdio: 'ignore', env: envL });
-  dL.unref(); daemonsToKill.push(path.join(longRoot, 'state'));
+  dL.unref(); agentStates.push(path.join(longRoot, 'state'));
   const wit = await waitFor(() => { const p = String(fs.readFileSync(SP.witnessPathOf(longRoot), 'utf8')).trim(); return p && fs.statSync(p).isSocket() ? p : null; }, 15000);
   check(`the daemon listens on the ${want.via} rung and writes the witness (${wit})`, !!wit && wit === want.path && want.via !== 'natural' && Buffer.byteLength(wit) <= 107, JSON.stringify({ wit, want }));
   check('…its log names the rung and the bytes', verdictOf(/listening on [^\n]+ \((runtime-dir|tmpdir|tmp), \d+\/107 bytes\)/.test(fs.readFileSync(path.join(longRoot, 'state', 'agentd.log'), 'utf8'))));
@@ -745,7 +771,7 @@ console.log('— lane win-upgrade-pipe: a REAL re-exec hands over (close, then s
   fs.symlinkSync(instE, path.join(rootE, 'current'));
   const envE = { ...process.env, VIBESPACE_AGENTD_ROOT: rootE, VIBESPACE_DEVICE_ROOT: rootE };
   const dE = spawn(process.execPath, [path.join(rootE, 'current', 'vibespace-device.js')], { detached: true, stdio: 'ignore', env: { ...envE, VIBESPACE_AGENTD_VERSION: '2.369.1' } });
-  dE.unref(); daemonsToKill.push(stE);
+  dE.unref(); agentStates.push(stE);
   const oldPid = dE.pid;
   const readLog = () => { try { return fs.readFileSync(path.join(stE, 'agentd.log'), 'utf8'); } catch { return ''; } };
   await waitFor(() => events.includes('matched:' + version), 30000);
@@ -766,19 +792,27 @@ console.log('— lane win-upgrade-pipe: a REAL re-exec hands over (close, then s
   });
   check('REAL: a THIRD daemon on the same root is refused by the singleton lock (exit 3, "already running") — the retry never makes a second instance', third.code === 3 && verdictOf(/already running/.test(third.err)), JSON.stringify(third));
   for (const d of DPE.agentdDialDevices.values()) { try { d.stop(); } catch { } }
-  killDaemon(stE);
+  stopAgent(stE);
   srvE.close();
 }
-for (const st of daemonsToKill) {
-  try { const p = lockPidOf(st); if (p) process.kill(p, 'SIGTERM'); } catch { }
-  // a socket on a SHORT rung lives outside the scratch root (XDG_RUNTIME_DIR / /tmp/vs-dev-<uid>): remove the one this run made
-  try { const w = String(fs.readFileSync(path.join(st, 'socket-path'), 'utf8')).trim(); if (w && !w.startsWith(tmp)) { await sleep(300); fs.unlinkSync(w); } } catch { }
+console.log('— the end: every agent under the scratch root by its own birth record (B-a2fc slice A5) —');
+{
+  // RED CONTROL: a state folder with a lock and NO birth record — the lock names THIS suite: an end that took a lock file's number would
+  // end the suite here
+  const bare = path.join(tmp, 'no-birth', 'state'); fs.mkdirSync(bare, { recursive: true });
+  fs.writeFileSync(path.join(bare, 'agentd.lock'), String(process.pid));
+  const none = endAgent(bare, 'SIGTERM');
+  await sleep(50);   // a signal sent to this process would have been handled by now
+  check('an end over a state folder with no birth record sends nothing and says so by name; its lock file\'s number is never the target', none.ok === false && none.why === 'no-birth-record', JSON.stringify(none));
+  fs.rmSync(path.dirname(bare), { recursive: true, force: true });
+  // the first agent (its links closed long ago) and the 120-byte root's still run: a closed link ends no agent (the red of an end left out)
+  const before = [...new Set(agentStates)].map((st) => ({ root: path.basename(path.dirname(st)).slice(0, 24), id: birthOf(st) })).filter((x) => stands(x.id));
+  check(`before the end ${before.length} agent(s) their birth records name still run (${before.map((x) => x.root).join(', ')}) — a closed link ends no agent`, before.length >= 2, JSON.stringify(before));
+  const end = endAll();
+  check(`the end took each of them by its birth record (${end.pids.length} in all) and they are gone, with no hard end`, before.every((x) => end.pids.includes(x.id.pid)) && before.every((x) => !stands(x.id)) && end.gone === true && end.killed === false, JSON.stringify({ end, before }));
 }
-
-// cleanup
-endDaemonsAndWait(path.dirname(stateDir));
 httpSrv.close();
-if (process.env.KEEP_TMP) console.log('tmp:', tmp); else fs.rmSync(tmp, { recursive: true, force: true });
+if (process.env.KEEP_TMP) console.log('tmp:', tmp);   // else the root goes at the exit (cleanup)
 if (failed) { console.error(`\n${failed} FAILED`); process.exit(1); }
 console.log('\nall agentd DIAL-OUT tests passed');
 process.exit(0);

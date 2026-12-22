@@ -14,7 +14,8 @@
 // boot and by-boot (slice A4, 主开发 r15069: a boot module that arms the end for its parts, and a part ended by it, followed by its import).
 // A test that imports a helper row is that row's by the import. A shape in no row is UNSEEN and red; a dead row is red; a meets row
 // that lacks anything is red; a debt row whose lacks are not exactly the ones read is red (a cured lack leaves its row; a new one is
-// a regression); THE LIST ONLY FALLS: debtCeiling is the count of debt rows, never above it, never left above it.
+// a regression); THE LIST ONLY FELL, and since slice A5 (主开发 r15090) it is PAID: no debt row, debtCeiling nought. A debt row, or a ceiling
+// raised to hold one, is red in ① whatever it says it lacks: a new start meets the law or is a by-boot row.
 // CONTROLS: planted modules under this suite's own scratch folder, judged by the same census. This suite starts no agent and
 // signals nothing; its own words name no start (each planted shape is built from pieces).
 import './scratch.mjs';   // FIRST of the lib imports: the suite runs on its own temp home
@@ -319,7 +320,12 @@ ok(judgedUnfollowed.every((u) => (TABLE.rows[u.split(':')[0]].lacks || []).inclu
 ok(T.unseen.length === 0, `no start shape is UNSEEN (in no row)${T.unseen.length ? ': ' + T.unseen.join('; ') : ''}`);
 ok(T.dead.length === 0, `no row is dead${T.dead.length ? ': ' + T.dead.join('; ') : ''}`);
 ok(T.wrong.length === 0, `every row holds: the meets rows meet the law, each debt row lacks exactly what it says, each other row says why, the ceiling is the debt's count${T.wrong.length ? ': ' + T.wrong.join('; ') : ''}`);
-ok((T.kinds.meets || 0) >= 2 && (T.byImport['scripts/hub-boot.mjs'] || []).length > 0, `the census is not vacuous: ${T.kinds.meets || 0} meets rows (slice A's two), ${(T.byImport['scripts/hub-boot.mjs'] || []).length} test(s) hub-owned by their import`);
+// slice A5 (主开发 r15090): THE DEBT IS PAID — a new debt row is refused outright, by its name, and so is a ceiling raised to hold one
+const owing = (rows, ceiling) => [...Object.entries(rows).filter(([, r]) => r.kind === 'debt').map(([rel]) => `${rel}: a debt row`), ...(ceiling === 0 ? [] : [`the ceiling stands at ${ceiling}, not at nought`])];
+const owed = owing(TABLE.rows, TABLE.debtCeiling), owedCtl = owing({ ...TABLE.rows, 'scripts/test-p-new.mjs': { kind: 'debt', lacks: ['no-exit-end'] } }, 1);
+ok(owed.length === 0, `the debt is paid: no debt row, the ceiling at nought${owed.length ? ': ' + owed.join('; ') : ''}`);
+ok(owedCtl.length === 2 && owedCtl[0] === 'scripts/test-p-new.mjs: a debt row', `RED: one debt row put in with its ceiling raised to 1 is refused by name, whatever it lacks (${owedCtl.join('; ')})`);
+ok((T.kinds.meets || 0) >= 2 && (T.byImport['scripts/hub-boot.mjs'] || []).length > 0,`the census is not vacuous: ${T.kinds.meets || 0} meets rows (slice A's two), ${(T.byImport['scripts/hub-boot.mjs'] || []).length} test(s) hub-owned by their import`);
 
 console.log('② CONTROLS — planted modules under this suite\'s own scratch folder, judged by the same census');
 const P = scratchDir('agent-end-census');
