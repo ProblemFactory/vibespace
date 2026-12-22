@@ -808,10 +808,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (r && typeof r === 'object') { e.cardText = null; if (typeof r.fromName === 'string') e.fromName = r.fromName; n++; } else if (more) n++;
     }
     // B-574d SET TWO (主开发 r15056, point 8): both files are HANDED — the loop never waits; the clear's own answer waits for them (clearLanding)
-    if (parked && handRetry()) owesClear(retryFile);
+    // …AND FOR WORDS THAT LEFT A MOMENT AGO (主开发 r15681): an entry a turn took, a wake that ended is in no memory any more, but its file holds it
+    // until the write that takes it out lands — a file with a write still on its way is waited for too, and nothing more is written for it
+    const leaving = (file) => !!SW().pending(file);
+    if (parked ? handRetry() : leaving(retryFile)) owesClear(retryFile);
     // a clear is written at once and the conversation's `stash` fact re-published (the strip above its composer
     // draws a peer's NAME — a cleared job's `Background Work · <name>` label must not outlive the clear there)
-    if (n) { if (handStash()) owesClear(stashFile); for (const cid of touched) stashChanged(cid); }
+    if (n ? handStash() : leaving(stashFile)) owesClear(stashFile);
+    for (const cid of touched) stashChanged(cid);
     for (const fn of redactors) { try { fn(match, scope || {}); } catch (e) { log('[deliver] a stash-copy redactor threw:', e && e.message); } }
     return n;
   }

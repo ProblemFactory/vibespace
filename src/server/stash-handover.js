@@ -481,6 +481,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       if (typeof rec.text === 'string') { rec.textSha = frameSha(rec.text); delete rec.text; }
     }
     if (n) { clearsMade++; persistDelivered(); }
+    else if (file && SW().pending(file)) clearsMade++;   // a record forgotten a moment ago still stands in the file: that write is waited for too (主开发 r15681; the list and the park the same way)
     return n;
   }
   /** B-574d: THE CLEAR'S ANSWER WAITS FOR THIS FILE TOO (record-clear.js whenStored): null = every clear made here is on disk; else

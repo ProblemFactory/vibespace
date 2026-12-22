@@ -21,6 +21,8 @@
 //   W6 …the park HELD unread posts (its entries are in memory only). RED: a hold read as «not on disk» — nothing is posted for as long as it stands
 //   W7 THE CLEAR'S ANSWER WAITS FOR THE LIST AND THE PARK, the loop turning: a hold — «not on disk» at its bound (20 s in the hub, 250 ms here); a landing — the words
 //      in neither file at the answer. RED: the clear that asks the jobs' store alone — «cleared» with the words still in the file
+//   W7b …AND FOR WORDS THAT LEFT A MOMENT BEFORE IT (主开发 r15681): a turn took them, the memory forgot them — in no memory, still in the file until
+//      that write lands. RED: the clear that waits only for what it matched in memory — «cleared» with the words still in all three files
 //   W8 a restore's two files share ONE bound; a memory that missed it is not waited for again inside its own spell. REDS: a bound for each; the
 //      memory's miss opens nothing
 //   W9 the list's healthy landing on this machine, measured and printed (judged nothing)
@@ -325,6 +327,34 @@ console.log('W7 a clear\'s answer waits for the list and the park, the loop turn
   ok(h.before === 2 && h.ok && h.notOnDisk && h.at === 2 && h.waits === 0 && h.turns > 1 && h.said === 1, `W7 both files held: the clear answers «not on disk yet» (the words still in ${h.at} files), the loop never waited (${h.waits}) and turned ${h.turns} times`, h);
   ok(g.before === 2 && g.ok && !g.notOnDisk && g.at === 0 && g.waits === 0, `W7 both land late: the clear answers once the words are in neither file (${g.at})`, g);
   redIf('W7', x.ok && !x.notOnDisk && x.at === 2, `W7 RED CONTROL (the clear that asks the jobs' store alone): «cleared», with the words still in ${x.at} files`, x);
+}
+
+console.log('W7b …and for words that left a moment before it: in no memory any more, still in the file');
+{
+  const LEAVING = 'const leaving = (file) => !!SW().pending(file);', FORGOTTEN = 'else if (file && SW().pending(file)) clearsMade++;';
+  const run = async ({ D = DELIVER, S = SH, landing = false, memo = false } = {}) => {
+    const r = rig({ D, S, clearLandMs: landing ? 8000 : 250 }); let later = null;
+    try {
+      const X = cidOf(71), Y = cidOf(72), files = memo ? [STASH, PARK, MEMO] : [STASH, PARK]; for (const c of [X, Y]) r.goLive(c);
+      const hold = (f) => (landing ? r.stand.hold(f, 60) : r.stand.holdUntil(f)), kept = () => [...r.view._delivered.values()].some((x) => JSON.stringify(x).includes('CLEAR-ME'));
+      const words = () => files.filter((f) => { try { return fs.readFileSync(path.join(r.dir, f), 'utf8').includes('CLEAR-ME'); } catch { return false; } }).length;
+      if (memo) { r.deliver.stashFor(X, msg('CLEAR-ME in the memory')); await r.landed(); await r.view.handOver('w-' + X); await r.view.whenMemoryOnDisk({ timeoutMs: 8000 }); r.c.now += SH.DELIVERED_TTL_MS + 1000; r.deliver.stashFor(Y, msg('another made-up message')); }
+      await r.park(X, 'CLEAR-ME in the park'); r.deliver.stashFor(X, msg('CLEAR-ME in the list')); await r.landed();
+      const before = words(), w0 = r.asked.length;
+      if (memo) { hold(MEMO); later = r.view.handOver('w-' + Y); await until(() => !kept()); }   // the memory forgets the day-old hand-over at the next one
+      for (const f of [STASH, PARK]) hold(f);
+      r.deliver.drainStash(X); r.deliver.retryTake(X, r.deliver.retryEntries(X));   // a turn took them: gone from memory, their files' writes on their way
+      const gone = !kept() && !r.deliver.stashEntries(X).length && !r.deliver.retryEntries(X).length;
+      const a = await r.clear.clearMany([{ kind: 'job', id: 'jb-made-up' }], { caller: { role: 'owner' } });
+      return { before, gone, ok: !!(a && a.ok), notOnDisk: !!(a && a.notOnDisk), at: words(), waits: r.asked.length - w0 };
+    } finally { for (const f of [STASH, PARK, MEMO]) r.stand.unhold(f); if (later) await later; r.end(); }
+  };
+  PLANTS.clear();
+  const [h, g, x] = await Promise.all([run(), run({ landing: true, memo: true }),
+    run({ memo: true, D: copyOf(DP, [[LEAVING, `const leaving = () => ${MARK('W7b')};`]], 'a clear that asks what it matched alone'), S: copyOf(SP, [[FORGOTTEN, `else if (${MARK('W7m')}) clearsMade++;`]], 'the memory\'s the same') })]);
+  ok(h.before === 2 && h.gone && h.ok && h.notOnDisk && h.at === 2 && h.waits === 0, `W7b taken by a turn just before the clear, the writes that take them out held: «not on disk yet» (the words still in ${h.at} files), the loop never waited (${h.waits})`, h);
+  ok(g.before === 3 && g.gone && g.ok && !g.notOnDisk && g.at === 0 && g.waits === 0, `W7b those writes land late, the memory of a day-old hand-over's too: the clear answers once the words are in none of the three (${g.at})`, g);
+  redIf('W7b', (PLANTS.get('W7m') || 0) > 0 && x.gone && x.ok && !x.notOnDisk && x.at === 3, `W7b RED CONTROL (a clear that waits only for what it matched in memory): «cleared», with the words still in ${x.at} files`, x);
 }
 
 console.log('W8 a restore\'s two files share one bound');
