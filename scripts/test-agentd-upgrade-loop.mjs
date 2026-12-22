@@ -150,10 +150,11 @@ console.log('— the ledger across rebuilt instances (a fake never-converging da
     helloVersion = '0.0.1';
     const fm = { onControl: () => {}, data: () => {}, control: (m) => { if (m.op === 'upgrade') setTimeout(() => fm.onControl({ op: 'upgrade-failed', version: m.version, error: 'EPERM: operation not permitted, rename' }), 5); } };
     // "NOW" is the daemon's own answer ending the attempt (lane wall-clock-ratchet-down: `< 2000 ms` judged the machine):
-    // the rejection carries its reason — the 30 s timer's ends `upgrade timeout` (the CONTROL below); the ms are information
+    // the rejection carries the device's own words, which no bound of ours can (the CONTROL below); the ms are information
     const t0 = Date.now();
     const u = await new DeviceManager({ dataDir: t2, bundlePath: bundle, version: '1.1.1', log: () => {} })._upgrade(fm).then(() => 'done', (e) => e.message);
-    ok(gateOf(/could not land the upgrade — EPERM: operation not permitted, rename/.test(u)) && u !== 'upgrade timeout', `DUS-H3: a daemon's \`upgrade-failed\` ends the attempt NOW with its reason — never a silent 30 s timeout (${u}, ${Date.now() - t0} ms)`);
+    const H3 = /could not land the upgrade — EPERM: operation not permitted, rename/;
+    ok(gateOf(H3.test(u)), `DUS-H3: a daemon's \`upgrade-failed\` ends the attempt NOW with its reason — never a silent 30 s timeout (${u}, ${Date.now() - t0} ms)`);
     // CONTROL: the `upgrade-failed` branch removed (device-update unit 1: the landing bound handed in at 300 ms so the control is
     // quick) — the attempt ends on the BOUND, landing-silent, with no reason of the device's: DUS-H3 goes red
     {
@@ -161,9 +162,9 @@ console.log('— the ledger across rebuilt instances (a fake never-converging da
       const cm = c0.replace("        else if (msg.op === 'upgrade-failed') {", "        else if (false) {");
       ok(cm !== c0 && gateOf(cm.includes('else if (false) {')), '(control) the patch applies');
       const DMf = mutantCopies('upgloopf', path.join(path.dirname(new URL(import.meta.url).pathname), '..')).load('src/agentd/client.js', cm, 'nofailop').DeviceManager;
-      const fm2 = { onControl: () => {}, data: () => {}, control: (m) => { if (m.op === 'upgrade') setTimeout(() => fm2.onControl({ op: 'upgrade-failed', version: m.version, error: 'EPERM: x' }), 5); } };
-      const u2 = await new DMf({ dataDir: t2, bundlePath: bundle, version: '1.1.1', log: () => {}, upgradeBounds: { landingMs: 300, tickMs: 20 } })._upgrade(fm2).then(() => 'done', (e) => e.code);
-      ok(u2 === 'landing-silent', `CONTROL: without the branch the device's reason is lost and the attempt ends only on the landing bound — DUS-H3 goes red (${u2})`);
+      const fm2 = { onControl: () => {}, data: () => {}, control: (m) => { if (m.op === 'upgrade') setTimeout(() => fm2.onControl({ op: 'upgrade-failed', version: m.version, error: 'EPERM: operation not permitted, rename' }), 5); } };
+      const u2 = await new DMf({ dataDir: t2, bundlePath: bundle, version: '1.1.1', log: () => {}, upgradeBounds: { landingMs: 300, tickMs: 20 } })._upgrade(fm2).then(() => ({}), (e) => ({ code: e.code, words: e.message }));
+      ok(gateOf(u2.code === 'landing-silent') && !H3.test(u2.words), `CONTROL: without the branch the device's reason is lost and the attempt ends only on the landing bound — DUS-H3 goes red (${u2.code})`);
     }
     // CONTROL: the hook never assigned (the pre-fix constructor) — DUS-H1 goes red
     const clSrc0 = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '../src/agentd/client.js'), 'utf8');

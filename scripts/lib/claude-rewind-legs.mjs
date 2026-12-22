@@ -216,6 +216,7 @@ async function converse(label, program, { env = {}, outside = false, wrapperFirs
     },
   };
 }
+const WRITTEN_MS = 5000;   // how long a scene waits for its transcript; a scene that ran it out says so (`unwritten`)
 /** ONE SCENE: `body` over a conversation → its facts, and beside them what every scene keeps (read before its end), then the fence's facts,
  *  read AFTER its end: what the program asked for while it was closing is in them. A body that throws is a fact too (`formed`). */
 async function scene(label, program, opts, body) {
@@ -225,8 +226,9 @@ async function scene(label, program, opts, body) {
   // the program writes its transcript a little after it says a turn is over: a scene that never waited for it (the files', the outside's) read it
   // empty on a quick machine (hosted run 51025840992, twice) — the rows are read once they hold every answer the stream gave, or at the bound
   const answers = (list) => list.filter((r) => r.type === 'assistant').length, whole = () => { const l = c.transcript(); return l.length && answers(l) >= answers(c.recs) ? l : null; };
-  const rows = await until(whole, 5000) || c.transcript();
-  const kept = { label, dir: c.dir, version: c.version(), turns: c.turns(), rows, stream: kindsOf(c.recs), log: c.log() };
+  const held = await until(whole, WRITTEN_MS), rows = held || c.transcript();
+  const unwritten = held ? null : `the wait of ${WRITTEN_MS / 1000} s for the transcript ran out; read then: ${rows.length} row(s), ${answers(rows)} answer(s), the stream gave ${answers(c.recs)}`;
+  const kept = { label, unwritten, dir: c.dir, version: c.version(), turns: c.turns(), rows, stream: kindsOf(c.recs), log: c.log() };
   const stands = await c.end();
   return { ...facts, formed: facts.formed || null, ...kept, fence: { asked: [...c.refuser.asked], refused: c.refuser.refused(), main: c.mock.reqs.filter((r) => r.main).length, paths: [...new Set(c.mock.paths)], stands } };
 }
@@ -359,7 +361,7 @@ export const LEG_COUNT = 13;
 export async function runLegs({ ok, program, log = console.log }) {
   const failed = [], check = (good, name, detail) => { if (!good) failed.push(name); ok(good, name, detail); };
   const leg = (judge, name, detail) => { let wrong; try { wrong = judge(); } catch (e) { wrong = `the judge threw: ${String(e && e.message).slice(0, 200)}`; } check(wrong === null, name, wrong === null ? undefined : { wrong, ...detail }); };
-  const run = async (facts) => { const f = await facts, x = named({ formed: f.formed, version: f.version, turns: f.turns, stream: f.stream, transcript: kindsOf(f.rows), ...(f.formed ? { log: f.log } : {}) }, namesOf(f, program)); log(`  · scene ${f.label}: ${S(x)}`); return f; };
+  const run = async (facts) => { const f = await facts, x = named({ formed: f.formed, ...(f.unwritten ? { unwritten: f.unwritten } : {}), version: f.version, turns: f.turns, stream: f.stream, transcript: kindsOf(f.rows), ...(f.formed ? { log: f.log } : {}) }, namesOf(f, program)); log(`  · scene ${f.label}: ${S(x)}`); return f; };
   const R = await run(rewindScene(program)), brief = { press: R.press, next: R.next, log: R.log };
   leg(() => judgeNext(R), '① after «Rewind to here» on the second message the next request holds turn 1 and neither turn 2 nor turn 3', brief);
   leg(() => judgeAnswer(R.press), '② the answer has the fields the normalizer reads: done, the target, its words back', brief);
