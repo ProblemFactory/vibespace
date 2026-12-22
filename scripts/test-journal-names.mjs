@@ -155,6 +155,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [2, 7],   // 2026-12-20, lane lg-vault-file (B-ae8c's rest, the families nobody holds, 主开发 r14381 / r14436: usage-hold-road, on the keeper three's tip): its eleven name-shaped calls are path.basename of the road's OWN files — the ledger's month shards, a hold's disk files, its segments, folders and a machine's cursor by its registry id — three rows of the code-name call table (6 / 2 / 3), as usage-history.js's; no product byte; the file's row leaves the block
     [2, 6],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, the same restatement): vault-run-door's kept-aside copy, path.basename(to), one row of the code-name call table; no product byte; the file's row leaves the block
     [2, 1],   // 2026-12-22, lane bl-accounts (B-ae8c, the names half of the debts book, 主开发 r15436 (3)): four files leave the block, no word of the journal changed — catalog-pricing's collector is no journal, host-tokens says the kept-aside copy by its own file name under a word that says so, ledger-shape-notice's tagged writer hands its line whole, usage-history's shard is a code-name call
+    [1, 1],   // 2026-12-22, lane bl-accounts (B-ae8c, 主开发 r15452 (3)): claude-oat-probe's version line was a false read — a name bound to a function called at once is read by what that function returns, and the folder its body runs the CLI in is no part of the line; no product byte; the file's row leaves the block
   ]),
   'card-door-in-chat': Object.freeze([
     [11, 17],   // record 4025: its files' rows as they moved in from lane bl-ci's block
@@ -571,7 +572,7 @@ function strEnd(s, k) { const q = s[k]; let j = k + 1; while (j < s.length && s[
  *  is read as CODE (the words of a template inside it are text); and 主开发 r12314 (3) (e) call — a name-shaped CALL is read in each piece
  *  of the values alone (a part, a bare argument, a followed value), never across the join of two pieces; and 主开发 r12931 (2) (f) test —
  *  a ternary's test and a guard's left side are no printed value (a part, a followed declaration, a helper's return) */
-const READ_ALL = Object.freeze({ regex: true, decl: true, param: true, parts: true, call: true, test: true, json: true, bare: true, nest: true, errMember: true, errCatch: true, errPromise: true });   // r14812: the three forms of an error by its message, each a read a RED control hands off   // r12931 (2) test: the test-only read; r13006 json: a parse error's message; r13217 / r13221 bare: the fault itself printed, nest: a parse an inner try answers
+const READ_ALL = Object.freeze({ regex: true, decl: true, param: true, parts: true, call: true, test: true, json: true, bare: true, nest: true, errMember: true, errCatch: true, errPromise: true, atOnce: true });   // r14812: the three forms of an error by its message, each a read a RED control hands off   // r12931 (2) test: the test-only read; r13006 json: a parse error's message; r13217 / r13221 bare: the fault itself printed, nest: a parse an inner try answers
 let READ = READ_ALL;
 /** 主开发 r14803 (2) / r14812 (C) (row B-ae8c's end, lane lg-vault-file): AN ERROR BY ITS MESSAGE — a RATCHET, not a cure list.
  *  Inside the argument of a journal seam as the census judges it (read as code: a string's words dropped, a template kept as its
@@ -867,13 +868,30 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
   const declAt = new Map();
   for (const d of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*/g)) { if (!declAt.has(d[1])) declAt.set(d[1], []); declAt.get(d[1]).push([d.index, d.index + d[0].length]); }
   const memo = new Map();
+  // 主开发 r15452 (3): A FUNCTION CALLED AT ONCE — const v = await (async () => { … })(); — the name is what that function RETURNS, as rule 1
+  // reads a helper; a returned local is every value its body gives it. The rest of the body is work, never a printed value (the
+  // measurement's version run names the folder it runs in; the line prints what the CLI answered). With an argument, a call after it
+  // (.catch(…)) or a body past rule 1's bound the statement is read whole, as before.
+  const rhsOf = (z) => {
+    const whole = stmtRhs(text, z), head = READ.atOnce ? /^(?:await\s+)?\(\s*(?:async\s*)?(?:\(\s*\)\s*=>|function\s*\(\s*\))\s*\{/.exec(text.slice(z, z + 80)) : null;
+    if (!head) return whole;
+    const b0 = z + head[0].length, b1 = codeEnd(text, b0, b0 + HELPER_MAX);
+    if (b1 === null || !/^\s*\)\s*\(\s*\)\s*(?:;|\n|\/\/|$)/.test(text.slice(b1, b1 + 40))) return whole;
+    const body = text.slice(b0, b1 - 1), said = returnsOf(b0, b1 - 1).map((x) => (READ.test ? printedOf(x) : x)), given = [];
+    for (const nm of new Set([...codeOnly(said.join(', ')).matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/g)].map((m) => m[0]))) {
+      if (!(declAt.get(nm) || []).some(([a]) => a >= b0 && a < b1)) continue;
+      const RX = `(?<![\\w$.])${esc(nm)}(?:\\s*(?:\\+|\\|\\||&&|\\?\\?)?=(?![=>])\\s*|(?:\\s*\\??\\.\\s*[\\w$]+|\\s*\\[[^\\]\\n]*\\])+\\s*(?:=(?![=>])\\s*|(?=\\()))`;   // given whole, a key of it, or by its own method (out.push(…))
+      for (const m of body.matchAll(new RegExp(RX, 'g'))) given.push(stmtRhs(body, m.index + m[0].length));
+    }
+    return said.concat(given).join(', ');
+  };
   const follow = (nm) => {   // one hop: ONE declaration, never reassigned → its rhs; else null (memoized per file)
     if (memo.has(nm)) return memo.get(nm);
     const ds = declAt.get(nm) || [];
     let r = null;
     if (ds.length === 1) {
       const [a, z] = ds[0], rest = text.slice(0, a) + text.slice(z);
-      if (!new RegExp(`(?:^|[;{}\\s])${esc(nm)}\\s*(?:\\+|-)?=(?!=)`).test(rest)) r = stmtRhs(text, z);
+      if (!new RegExp(`(?:^|[;{}\\s])${esc(nm)}\\s*(?:\\+|-)?=(?!=)`).test(rest)) r = rhsOf(z);
     }
     memo.set(nm, r);
     return r;
@@ -1639,6 +1657,23 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   };
   const r12103Bad = Object.entries(r12103).filter(([, v]) => !v).map(([k]) => k);
   ok(r12103Bad.length === 0, `PLANTED (r12103 (3)): ${Object.keys(r12103).join('; ')}`, r12103Bad);
+  // 主开发 r15452 (3): A FUNCTION CALLED AT ONCE is read by what it RETURNS — planted, with its RED (the read off: the whole body is the value)
+  const ONCE = {
+    work: `async function f(p) { const version = await (async () => { const h = launch({ cwd: p }); let txt = ''; h.on('data', (d) => { txt += d; });\n    return txt.trim(); })();\n  log(${W}[x] = \${version}${W});\n}\n`,
+    said: `function f(s) { const w = (() => { try { return s.name; } catch { return ''; } })();\n  log(${W}[x] \${w}${W});\n}\n`,
+    given: `function f(s) { const w = (() => { let n = ''; if (s) n = s.name; return n; })();\n  log(${W}[x] \${w}${W});\n}\n`,
+    pushed: `function f(s) { const w = (() => { const out = []; out.push(s.name); return out.join(' '); })();\n  log(${W}[x] \${w}${W});\n}\n`,
+    handed: `function f(s) { const w = ((x) => { return x; })(s.name);\n  log(${W}[x] \${w}${W});\n}\n`,
+  };
+  const r15452 = {
+    'a folder the body only works in is no printed value (the measurement\'s version run)': same(judgeText(ONCE.work), EMPTY),
+    'RED: read whole, that folder is a hit on the line': judgeText(ONCE.work, off('atOnce')).hits['a folder a person chose'] === 1,
+    'a name it returns is still read': judgeText(ONCE.said).hits['conversation name/title'] === 1,
+    'so is a name its returned local was given later, or was handed by its own method': judgeText(ONCE.given).hits['conversation name/title'] === 1 && judgeText(ONCE.pushed).hits['conversation name/title'] === 1,
+    'one handed an argument is read whole, as before': judgeText(ONCE.handed).hits['conversation name/title'] === 1,
+  };
+  const r15452Bad = Object.entries(r15452).filter(([, v]) => !v).map(([k]) => k);
+  ok(r15452Bad.length === 0, `PLANTED (r15452 (3), a function called at once): ${Object.keys(r15452).join('; ')}`, r15452Bad);
   // 主开发 r12314 (3) (e): A NAME-SHAPED CALL IS READ PIECE BY PIECE (lane bl-windows' survey) — planted, with its RED (the call read off)
   const SF = {
     join: `function f(e, s) { log(${W}[x] \${s.sockName}: \${(e && e.message) || e}${W}); }\n`,

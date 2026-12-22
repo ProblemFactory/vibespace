@@ -11,9 +11,6 @@
   },
   "bl-jobs": {},
   "bl-windows": {
-   "src/claude-oat-probe.js": {
-    "a folder a person chose": 1
-   },
    "src/port-forward.js": {
     "a folder a person chose": 1
    },
