@@ -1003,7 +1003,7 @@ setInterval(() => { }, 1e3);
     // records in no transcript either (its store's word taken off for these scenes): the same window, and no mark to leave.
     // RED: the window's rule asked of the kept head
     const byHead = { ...both, backend: 'antigravity' }, HEADED = hubWith(anchored(soA, "const ringIsRecord = () => capsOf(session.backend).streamProtocol === 'acp-events';", 'const ringIsRecord = () => session._ringHeadKept === true;   /* MUTANT: the kept head asked */', 'agy-headed'), 'agy-headed');
-    const agyStore = require(path.join(REPO, 'src/harnesses/index.js')).get('antigravity').store, headless = async (fn) => { agyStore.keepsHead = false; try { return await fn(); } finally { agyStore.keepsHead = true; } };
+    const agyStore = require(path.join(REPO, 'src/harnesses/index.js')).get('antigravity').store, headless = async (fn) => { const was = agyStore.keepsHead; agyStore.keepsHead = false; try { return await fn(); } finally { agyStore.keepsHead = was; } };
     const ty = await headless(() => gate(HUB, byHead)), tn = await headless(() => gate(HUB, { backend: 'antigravity', readAs: skipped })), tyr = await headless(() => gate(HEADED, byHead)), tm = await gate(HUB, { backend: 'antigravity', readAs: skipped });
     ok(ty.ring === '01234' && ty.cards === 'ask-1 open' && ty.live === 'ask-1 open' && tn.ring === '0134' && !tn.marks.length && tyr.ring === '012234' && tm.ring === '0134' && tm.marks.join() === '01',
       `a ring that keeps no head takes such a card once too (${ty.ring}), and a gap not closed leaves no mark in it (${tn.ring}) — in Antigravity's, which keeps one, it does (${tm.ring}, mark ${tm.marks.join()}); RED (the rule asked of the kept head): the card's record twice (${tyr.ring})`, { ty, tn, tyr, tm });

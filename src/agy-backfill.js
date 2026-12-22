@@ -258,7 +258,8 @@ function startsOf(session, records) {
   const e0 = historyOf(session), conv0 = convIdOf(session);
   const named = new Set(); for (const r of records) { const id = r && ((r.kind === 'update' && r.update && r.update.toolCallId) || ((r.kind === 'subagent' || r.kind === 'sub') && r.toolCallId)); if (id) named.add(String(id)); }
   const rowless = e0 && conv0 ? keptSpawns(e0, conv0).filter((sp) => !named.has(sp.toolCallId)) : [];
-  return { spawns, byLine: rowless.length ? AS.noticeSpawnsOf(records, rowless) : { anchors: new Map(), folded: new Set() } };
+  const byLine = rowless.length ? AS.noticeSpawnsOf(records, rowless) : { anchors: new Map(), folded: new Set() };
+  return { spawns, byLine };
 }
 /** E8 unit 8a: the warm before a whole read looks at the RING and the steps before it; a start whose row or line stands in the kept HEAD is seen
  *  here, over the joined records — asked now, within a live conversation's bound. One the warm asked (kept, or still being read) is not waited
