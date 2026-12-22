@@ -1210,16 +1210,20 @@ await leg('⑦ a clear reaches a job\'s own words, and a wake two of them asked 
 await leg('⑦ a clear asks a job by its id, and leaves the word that it was one', async () => {
   const JOBS = 'src/jobs.js', DEL = 'src/server/conversation-deliver.js', { resumedLine } = require(path.join(REPO, 'src/delivery-wake.js')), WORD = "[cleared at the user's request]";
   // three jobs of one conversation, two of them of ONE name, the third renamed since its result was owed; the REAL engine clears them one by one
-  const scene = async (tag, { jobs = null, dm = null } = {}) => {
-    const W = world('by-id-' + tag, { ...STOPPED, ...(dm ? { DELIVER: dm } : {}) }), xray = W.sessions.get('w-xray'); W.sessions.delete('w-xray'); let start = null;
+  const engine = (W, jobs) => {
     const dir = path.join(W.dataDir, 'jobs-engine'); fs.mkdirSync(dir, { recursive: true });
     const jm = new (jobs || require(path.join(REPO, JOBS))).JobManager({ dataDir: dir, broadcast() { }, log() { }, redactStash: (m, s) => W.deliver.redactStash(m, s) });
     Object.assign(jm, { readOnly: false, jobs: new Map(), events: [], pendingNotifs: new Map(), _loadArchive: () => [], _writeArchive: () => ({ ok: true }), _save: () => { }, _rewriteSpills: () => { } });
     for (const [id, name] of [['jb-0000aa01', 'nightly'], ['jb-0000aa02', 'nightly'], ['jb-0000aa03', 'renamed since']]) jm.jobs.set(id, { id, kind: 'task', name, note: '', cmd: { argv: ['true'], cwd: dir }, envFrom: [], ports: [], schedule: null, action: null, context: null, interaction: { pending: null, answers: [] }, owner: {}, access: {}, runs: [], notifyLog: [], state: 'done' });
-    const owe = (jobId, jobName) => W.deliver.parkEndedWake(X, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · ' + jobName, meta: { jobId, jobName } });
+    return jm;
+  };
+  const owe = (W, jobId, jobName) => W.deliver.parkEndedWake(X, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · ' + jobName, meta: { jobId, jobName } });
+  const scene = async (tag, { jobs = null, dm = null } = {}) => {
+    const W = world('by-id-' + tag, { ...STOPPED, ...(dm ? { DELIVER: dm } : {}) }), xray = W.sessions.get('w-xray'); W.sessions.delete('w-xray'); let start = null;
+    const jm = engine(W, jobs);
     W.deliver.registerEndedWake((cid, e) => new Promise((end) => { start = { e, end }; }));
-    owe('jb-0000aa01', 'nightly'); dueNow(W); await until(() => start, 'its start runs');
-    W.sessions.set('w-xray', xray); owe('jb-0000aa02', 'nightly'); owe('jb-0000aa03', 'the name before');   // …it brought xray up: the two others ride it
+    owe(W, 'jb-0000aa01', 'nightly'); dueNow(W); await until(() => start, 'its start runs');
+    W.sessions.set('w-xray', xray); owe(W, 'jb-0000aa02', 'nightly'); owe(W, 'jb-0000aa03', 'the name before');   // …it brought xray up: the two others ride it
     const e = start.e, short = (d) => [d.fromName.replace('Background Work · ', ''), d.meta.jobName].map((x) => (x === WORD ? '-' : String(x))).join('/'), all = () => [e, ...(e.riders || [])].map(short).join();
     const seen = [all()]; for (const id of ['jb-0000aa02', 'jb-0000aa03', 'jb-0000aa01']) { const r = jm.clearJobs([id], { by: 'owner', at: T0 }); if (r.cleared.join() !== id) throw new Error('NOT FORMED: ' + JSON.stringify(r)); seen.push(all()); }
     const line = resumedLine(e.metas.map((m) => m.jobName), T0); await W.deliver.whenRetryOnDisk(); const kept = /nightly|the name before/.test(fs.readFileSync(path.join(W.dataDir, 'msg-retry.json'), 'utf8'));   // what the start reads its line's names from
@@ -1228,8 +1232,15 @@ await leg('⑦ a clear asks a job by its id, and leaves the word that it was one
   const h = await scene('head'), WHOLE = 'nightly/nightly,nightly/nightly,the name before/the name before';
   ok(h.seen === [WHOLE, 'nightly/nightly,-/-,the name before/the name before', 'nightly/nightly,-/-,-/-', '-/-,-/-,-/-'].join(' | ') && !h.kept, 'a job is found by its id where the wake or its rider has one: another job of the same name keeps its own, and one owed under the name it had before is found', h);
   ok(h.says === WORD, 'and the conversation resumed for a job cleared since still says that something woke it: the cleared word, no name', h.says);
-  const x = await scene('cut', { jobs: red(JOBS, 'return of.length ? e.fromName.startsWith(LABEL)', 'return false ? e.fromName.startsWith(LABEL)', 'the name alone') });
+  const nameAlone = red(JOBS, 'return of.length ? e.fromName.startsWith(LABEL)', 'return false ? e.fromName.startsWith(LABEL)', 'the name alone'), x = await scene('cut', { jobs: nameAlone });
   ok(x.seen.startsWith(WHOLE + ' | -/nightly,-/-,') && x.kept, 'RED CONTROL (asked by the name alone): the clear of one takes the other\'s label, and the name a job had before stays on disk', x);
+  // one wake that TWO jobs of one name asked for: its label is the name of the one that stands, and goes with the last
+  const pair = async (tag, jobs = null) => {
+    const W = world('pair-' + tag, STOPPED); W.sessions.delete('w-xray'); const jm = engine(W, jobs), at = () => { const e = W.deliver.endedEntries(X)[0]; return [e.fromName.replace('Background Work · ', ''), ...e.metas.map((m) => m.jobName)].map((x) => (x === WORD ? '-' : x)).join('/'); };
+    owe(W, 'jb-0000aa01', 'nightly'); owe(W, 'jb-0000aa02', 'nightly'); const seen = [at()]; for (const id of ['jb-0000aa01', 'jb-0000aa02']) { jm.clearJobs([id], { by: 'owner', at: T0 }); seen.push(at()); } W.close(); return seen.join(' | ');
+  };
+  const two = await pair('head'), twoX = await pair('cut', nameAlone);
+  ok(two === 'nightly/nightly/nightly | nightly/-/nightly | -/-/-' && twoX === 'nightly/nightly/nightly | -/-/nightly | -/-/-', 'one wake for two jobs of one name keeps its label while one of them stands, and loses it with the last; RED CONTROL (asked by the name alone): the first clear takes it from both', { two, twoX });
   const nx = await scene('no-word', { dm: red(DEL, 'if (m.jobName && m.jobName !== CLEARED_TEXT) { m.jobName = CLEARED_TEXT; any = true; }', 'if (m.jobName) { m.jobName = null; any = true; }', 'the name goes, no word stays') });
   ok(nx.says === null, 'RED CONTROL (nothing left in the name\'s place): the resumed conversation says nothing of why it runs', nx);
 });
