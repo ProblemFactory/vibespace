@@ -80,9 +80,9 @@ function hoard(held, piece) {
  *  the instance's own listener for what throws (src/server/proxy-pass.js `hear`) */
 class HtmlDecoder extends Transform {
   constructor(named) { super({ encoding: 'utf8' }); Object.assign(this, { named, held: [], size: 0, walk: new CharsetWalk(), conv: iconv.getEncoder('utf8') }); }
-  say(res) { if (res && res.length) this.push(res, 'utf8'); }
+  give(res) { if (res && res.length) this.push(res, 'utf8'); }
   _transform(chunk, _enc, done) {
-    if (!this.held) { this.say(this.conv.write(chunk)); return done(); }
+    if (!this.held) { this.give(this.conv.write(chunk)); return done(); }
     hoard(this.held, chunk); this.size += chunk.length;
     const hit = this.walk.feed(chunk.latin1Slice());   // a byte a character: what the walk looks for is ASCII, and no byte of any other character reads as ASCII
     const over = !hit && !this.walk.head; if (over && this.size <= HOLD_MAX) return done();
@@ -92,10 +92,10 @@ class HtmlDecoder extends Transform {
       if (known) this.conv = iconv.getDecoder(name);
       this.named(known ? name : 'utf8');
     }
-    this.say(this.conv.write(all));
+    this.give(this.conv.write(all));
     return done();
   }
-  _flush(done) { if (this.held) this.say(this.conv.write(Buffer.concat(this.held, this.size))); this.say(this.conv.end()); done(); }
+  _flush(done) { if (this.held) this.give(this.conv.write(Buffer.concat(this.held, this.size))); this.give(this.conv.end()); done(); }
 }
 /** the package's replacer, over one piece of text: every match's value becomes «UTF-8» */
 function utf8Named(s) {
