@@ -9,8 +9,9 @@
  *                                                     24 h bumps its count (`duplicate: true`)
  *   GET  /api/agent/feedback/mine                  → {reports} — this conversation's own reports (`vibespace-feedback list`);
  *                                                     lane feedback-forward-404: a report still on this instance carries
- *                                                     `forward` paused | refused (row B-5786) | waiting | dropped (the
- *                                                     forwarder's `forwardOf`)
+ *                                                     `forward` paused | refused | not-hub | declined (row B-5786) | waiting |
+ *                                                     dropped (the forwarder's `forwardOf`), and `forwardWhy` beside waiting /
+ *                                                     declined
  * OWNER (the cookie — auth.middleware + the write-origin gate stand before every route; an agent's bearer is refused
  * by name: the sheet is the owner's):
  *   GET   /api/feedback                            → {reports (newest first), open, dropped}
@@ -22,9 +23,12 @@
  * the fleet shares ONE token, so the key, not the token, names the instance):
  *   POST /api/feedback/forward {text, about, kind, at, count, session, group, harness, origin {instance, id, version}}
  *                                                  → {ok, id, duplicate} — the body (≤ 64 KB) is read only after the token;
- *                                                     stored through the belt; the same origin's same id again = duplicate
+ *                                                     stored through the belt; the same origin's same id again = duplicate;
+ *                                                     503 hub_full: no open report is pushed out for another (row B-5786)
  *   GET  /api/feedback/forward/marks?since=N       → {marks: [{id (the origin's), status, version, note, by, at}], next, more}
  *                                                     — only the reports THIS origin key forwarded
+ *   Both journal what they take and refuse, bounded by the hour (doorJournal, row B-5786 unit 3): by the origin key's hash and
+ *   the refusal's code, never a name, an address or a word of a report. deploy/README.md states what a relay before them owes
  * The live copy every client draws is the `feedback` StateSync store (the store mirrors each change into it).
  */
 const { sameToken } = require('../pairing-token.js'); // B-8dda: a raw secret is compared in constant time
@@ -32,10 +36,10 @@ const { addressableId } = require('../claude-lock-capture.js');
 const express = require('express');
 const FF = require('../feedback-forward-model.js');            // lane feedback-forward: the forward's rules
 const { collectorVerdict } = require('../telemetry.js');      // the collector's ONE verdict (the ingest door's)
-const { keyIdOf, HEADER } = require('../server/feedback-forward.js');
+const { keyIdOf, HEADER, doorJournal } = require('../server/feedback-forward.js');
 
 const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || ''));
-const STATUS = { feedback_unread: 503, origin_key_bad: 400, origin_id_bad: 400, origin_instance_missing: 400, text_not_text: 400, text_missing: 400, text_too_long: 400, about_not_text: 400, about_too_long: 400, kind_unknown: 400, status_unknown: 400, paced: 429, not_found: 404, write_failed: 503 };
+const STATUS = { feedback_unread: 503, origin_key_bad: 400, origin_id_bad: 400, origin_instance_missing: 400, text_not_text: 400, text_missing: 400, text_too_long: 400, about_not_text: 400, about_too_long: 400, kind_unknown: 400, status_unknown: 400, paced: 429, not_found: 404, write_failed: 503, hub_full: 503 };
 const answer = (res, r) => {
   if (r && r.ok) return res.json(r);
   if (r && r.retryAfterS) res.set('Retry-After', String(r.retryAfterS));
@@ -46,8 +50,9 @@ const answer = (res, r) => {
  *  instance() → {name, version}; collectorToken() → the hub's VIBESPACE_TELEMETRY_INGEST_TOKEN ('' ⇒ the doors are off);
  *  selfKeyId() → this instance's own origin id (a forward from itself is answered `self` and kept once);
  *  forwardOf(id) → the report's forward state on this instance (lane feedback-forward-404); forwardWhy(id) → why a WAITING report
- *  waits ({ tries, lastWhy, since } — list B1, r12266) */
-function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => null, groupOf = () => null, groupRead = () => null, instance = () => ({}), collectorToken = () => '', selfKeyId = () => null, forwardOf = () => null, forwardWhy = () => null }) {
+ *  waits ({ tries, lastWhy, since } — list B1, r12266), or the code by which the hub refused it for good ({ code });
+ *  log / setTimeout: the two hub doors' journal (row B-5786) */
+function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => null, groupOf = () => null, groupRead = () => null, instance = () => ({}), collectorToken = () => '', selfKeyId = () => null, forwardOf = () => null, forwardWhy = () => null, log = () => { }, setTimeout: setT = setTimeout }) {
   // the name the user's sidebar shows for a live session (src/session-name.js's ladder, the user's own rename aside): a
   // name GIVEN at creation / by a rename, else the harness's own title, else the live name ('Session N')
   const nameOf = (s) => (s && ((s._nameExplicit && s.name) || s._cliTitle || s.name || s.webuiName)) || null;
@@ -99,7 +104,7 @@ function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => nu
     const c = agentCaller(req, res);
     if (!c) return;
     if (typeof store.isHeldUnread === 'function' && store.isHeldUnread()) { const w = store.list().unread; return res.status(503).json({ error: w, code: 'feedback_unread', unread: w, reports: [] }); }   // r3104 (a): held — never «no reports filed»
-    res.json({ reports: store.mine(c.ids).map((r) => { const f = forwardOf(r.id); if (!f) return r; const w = f === 'waiting' ? forwardWhy(r.id) : null; return { ...r, forward: f, ...(w ? { forwardWhy: w } : {}) }; }) });   // list B1: a waiting report says why
+    res.json({ reports: store.mine(c.ids).map((r) => { const f = forwardOf(r.id); if (!f) return r; const w = f === 'waiting' || f === 'declined' ? forwardWhy(r.id) : null; return { ...r, forward: f, ...(w ? { forwardWhy: w } : {}) }; }) });   // list B1: a waiting report says why, one refused for good the hub's code
   });
   // ── owner ──
   app.get('/api/feedback', (req, res) => {
@@ -111,26 +116,30 @@ function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => nu
     answer(res, store.setStatus(String(req.params.id || ''), String(body(req).status || '')));
   });
   // ── the maintainer hub: another instance (lane feedback-forward) — the collector's token, then the caller's origin key ──
+  const journal = doorJournal({ log, setTimeout: setT });
+  /** a refusal of these doors, journaled by its code */
+  const refuse = (res, status, code, error) => { journal.refused(code); res.status(status).json({ error, code }); };
   const collector = (req, res) => {
     const v = collectorVerdict(req.headers && req.headers.authorization, collectorToken());
     if (v.ok) { const ver = (instance() || {}).version; if (ver) res.set(FF.VERSION_HEADER, String(ver)); return true; }   // lane feedback-forward-404: the release, to a caller holding the token
-    res.status(v.status).json({ error: v.error, code: v.status === 404 ? 'collector_disabled' : 'bad_token' });
+    refuse(res, v.status, v.status === 404 ? 'collector_disabled' : 'bad_token', v.error);
     return false;
   };
   const originOf = (req, res) => {
     const k = String((req.headers && req.headers[HEADER.toLowerCase()]) || '');
     if (FF.KEY_RE.test(k)) return keyIdOf(k);
-    res.status(400).json({ error: `the origin key is missing (${HEADER})`, code: 'origin_key_missing' });
+    refuse(res, 400, 'origin_key_missing', `the origin key is missing (${HEADER})`);
     return null;
   };
   const forwardJson = express.json({ limit: FF.LIMITS.bodyMax });
-  const readForward = (req, res, next) => forwardJson(req, res, (e) => (e ? res.status(e.status === 413 ? 413 : 400).json({ error: e.status === 413 ? `the report is over ${FF.LIMITS.bodyMax / 1024} KB` : 'the body is not JSON', code: e.status === 413 ? 'too_large' : 'body_bad' }) : next()));
+  const readForward = (req, res, next) => forwardJson(req, res, (e) => (!e ? next() : e.status === 413 ? refuse(res, 413, 'too_large', `the report is over ${FF.LIMITS.bodyMax / 1024} KB`) : refuse(res, 400, 'body_bad', 'the body is not JSON')));
   app.post('/api/feedback/forward', (req, res, next) => { if (collector(req, res)) readForward(req, res, next); }, (req, res) => {
     const key = originOf(req, res);
     if (!key) return;
     if (key === selfKeyId()) return res.json({ ok: true, self: true });   // a hub whose own target is itself: the report is here already
     const r = store.receive(body(req), { key });
-    if (!r.ok) return answer(res, r);
+    if (!r.ok) { journal.refused(r.code || 'refused'); return answer(res, r); }
+    journal.took(key, r.duplicate);
     res.json({ ok: true, id: r.report.id, duplicate: r.duplicate });
   });
   app.get('/api/feedback/forward/marks', (req, res) => {
@@ -138,7 +147,7 @@ function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => nu
     const key = originOf(req, res);
     if (!key) return;
     const m = store.marks(key, Number(req.query && req.query.since) || 0);
-    if (m && m.ok === false) return answer(res, m);   // r3193: the list held — 503 feedback_unread (the origin's cursor stays, it asks again)
+    if (m && m.ok === false) { journal.refused(m.code || 'refused'); return answer(res, m); }   // r3193: the list held — 503 feedback_unread (the origin's cursor stays, it asks again)
     res.json(m);
   });
 }

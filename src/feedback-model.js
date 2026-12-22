@@ -7,8 +7,9 @@
 //                              the caller's facts (session, group, harness, instance) are the ROUTE's, never the body's
 //   · makeRecord(value, facts, {id, now}) → the stored record
 //   · fold(list, record, now) → the ring: a duplicate (same normalized text + about, last seen within 24 h, any session)
-//                              bumps `count` on the existing record; past LIMITS.ring the least recently reported record
-//                              (open or handled) is dropped and counted
+//                              bumps `count` on the existing record; past LIMITS.ring the longest handled record goes, else
+//                              this instance's own least recently reported open one, counted — never an open report another
+//                              instance forwarded (row B-5786); longestHandled(list, f) → which handled one goes first
 //   · setStatus(record, status, {by, now, version, note}) → the owner's open / handled — lane feedback-handled-verb: a
 //                              handled record may name the release that shipped the fix (`handledVersion`) and a note
 //                              (`handledNote`); the maintainer conversation's vibespace-api feedback.handled stamps both
@@ -83,6 +84,13 @@ function makeRecord(value, facts = {}, { id, now }) {
 
 const dupKey = (r) => normalized(r.text) + '\u0000' + normalized(r.about);
 
+const isHandled = (r) => !!r && r.status === 'handled';
+/** the index of the record handled the longest among those `f` takes (-1: none) — the first to make place in a full list */
+function longestHandled(list, f = () => true) {
+  let k = -1;
+  for (let j = 0; j < list.length; j++) if (isHandled(list[j]) && f(list[j]) && (k < 0 || (Number(list[j].handledAt) || 0) < (Number(list[k].handledAt) || 0))) k = j;
+  return k;
+}
 /** THE RING. → { list, record (the stored one: the new record or the bumped duplicate), duplicate, dropped: [ids] } */
 function fold(list, record, now) {
   const L = Array.isArray(list) ? list.slice() : [];
@@ -99,8 +107,11 @@ function fold(list, record, now) {
   L.push(record);
   const dropped = [];
   while (L.length > LIMITS.ring) {
-    let k = 0;
-    for (let j = 1; j < L.length; j++) if ((Number(L[j].lastAt) || 0) < (Number(L[k].lastAt) || 0)) k = j;
+    // row B-5786 (主开发 r15050): handled records make place first, the longest handled; then this instance's own least recently reported open
+    // one — never an open FORWARDED one (its origin was told «taken» and holds it no more), never the one being filed
+    let k = longestHandled(L);
+    if (k < 0) for (let j = 0; j < L.length; j++) if (!L[j].origin && L[j] !== record && (k < 0 || (Number(L[j].lastAt) || 0) < (Number(L[k].lastAt) || 0))) k = j;
+    if (k < 0) break;   // open forwarded ones alone (a list from before their bound, feedback-forward-model admit): one place over, nothing lost
     dropped.push(L[k].id);
     L.splice(k, 1);
   }
@@ -179,5 +190,5 @@ function paceVerdict(lastAt, now) {
   return { code: 'paced', error: `one report per ${LIMITS.paceMs / 1000} s from a session — wait ${s} s and send it again`, retryAfterS: s };
 }
 
-module.exports = { KINDS, STATUSES, LIMITS, RELEASE_RE, chars, cleanText, cleanLine, validate, makeRecord, fold, setStatus, publicRow, isMine, byNewest, openCount, paceVerdict,
+module.exports = { KINDS, STATUSES, LIMITS, RELEASE_RE, chars, cleanText, cleanLine, validate, makeRecord, isHandled, longestHandled, fold, setStatus, publicRow, isMine, byNewest, openCount, paceVerdict,
   MAINTAINER_BY, handledNotice, handledSentence, renderHandledNotice, filerKey };   // lane fleet-feedback-marks

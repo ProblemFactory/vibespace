@@ -10,7 +10,8 @@
 // is handed to `onNew` once written — the origin's forwarder queues it for the maintainer hub (src/server/feedback-forward.js).
 // On the hub, `receive` keeps a FORWARDED report beside the own ones with `origin {instance, id, version, key}` (key = the
 // origin key's hash): its words are PEER text — another instance's agent wrote them — so they are stored through the belt
-// (src/peer-text.js); the same origin's same report again is the record already made. A status change on a forwarded
+// (src/peer-text.js); the same origin's same report again is the record already made; a list full of open reports takes no
+// more of them (`hub_full`, row B-5786: the origin keeps the report — no open one is pushed out). A status change on a forwarded
 // report stamps `markedAt` (strictly increasing) and `marks` answers that origin — and only it — the marks since its
 // cursor; on the origin, `applyMarks` applies them to its OWN reports (the hub's note / name through the belt).
 // THE ONE WHO FILED IT IS TOLD (lane fleet-feedback-marks): a status change that names a release — setStatus (the hub's
@@ -139,6 +140,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     const v = FF.validateForward(body, at);
     if (!v.ok) return v;
     const had = state.records.find((r) => r.origin && r.origin.key === key && r.origin.id === v.value.origin.id);
+    // row B-5786: «taken» only of a report ON DISK — a write that failed left it in memory alone (503 to its origin); its repeat writes first
+    if (had && dirty && !save()) return { ok: false, code: 'write_failed', error: 'the report could not be written on the hub — the origin tries again' };
     if (had) return { ok: true, duplicate: true, report: M.publicRow(had) };
     // THE BELT: another instance's agent wrote these words (and its server named the rest) — peer text, stored inert
     const f = v.value.facts, N = 2 * M.LIMITS.name;
@@ -147,6 +150,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     const made = M.makeRecord(value, facts, { id: mintId(), now: at });
     const rec = { ...made, at: v.value.at, lastAt: at, count: v.value.count, reporters: [], origin: { instance: made.instance.name, id: v.value.origin.id, version: v.value.origin.version, key }, markedAt: null };
     const a = FF.admit(state.records, rec);
+    if (a.full) return { ok: false, code: 'hub_full', error: 'this hub holds as many open reports as it keeps — the origin keeps this one and tries again' };   // row B-5786: no open report pushed out
     state.records = a.list;
     state.dropped += a.dropped.length;
     for (const id of a.dropped) sync.delete(id);

@@ -70,6 +70,37 @@ conversation and Task Group names), and the instance pulls the collector's
 «handled in» marks back every 6 h; the collector lists the reports in
 ⚙ System ▸ Agent feedback… with the instance's name.
 
+### The feedback relay
+
+When the collector is not a VibeSpace instance (a small app that takes
+telemetry only), its host answers 404 at the feedback paths: every instance
+keeps its reports and asks again once a day. A relay on that host may hand the
+reports on to the maintainers' hub. What it owes:
+
+- Two paths and methods, nothing else: `POST /api/feedback/forward` and
+  `GET /api/feedback/forward/marks` (its query string `?since=…` too).
+- To the hub, unchanged: the headers `Authorization`,
+  `X-VibeSpace-Feedback-Origin` and `Content-Type`, and the body (up to 64 KB).
+  `X-VibeSpace-Feedback-Origin` names the instance: without it the hub refuses
+  every report.
+- Back to the instance, unchanged: the status, the JSON body and the header
+  `X-VibeSpace-Version`. An instance lets a report go only on the hub's own
+  answer; a page or an answer of the relay's own keeps the report.
+- No sign-in layer and no redirect over the two paths: the bearer token is the
+  credential, and an instance follows no redirect.
+- The maintainers' hub holds the same shared token as its
+  `VIBESPACE_TELEMETRY_INGEST_TOKEN`. That token also opens
+  `/api/telemetry/ingest` there: the relay carries the two feedback paths only.
+- The relay opens ONLY after both paths were tried through it from ONE
+  instance: a report filed there is on the maintainers' hub once, and a mark
+  made on the hub came back to it.
+- An instance older than the release that brought this section judges an answer
+  by its status alone. On a road that answers with a page it can lose reports:
+  update the instances first.
+
+The hub's log says what the two paths took and refused (`[feedback] the forward
+door…`), at most two lines an hour for one origin or one refusal.
+
 ## Notes
 
 - **Home volume ownership**: the pod sets `fsGroup: 1000` so the non-root `vibe`

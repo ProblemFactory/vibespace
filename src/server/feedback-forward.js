@@ -4,9 +4,13 @@
 // (data/feedback-outbox.json, written whole by the store writer — B-574d: the report queued is on disk before anything is sent) when the instance has a
 // forward target (`target()` = the telemetry forward URL + token: settings first, then the VIBESPACE_TELEMETRY_FORWARD_*
 // env the fleet pods carry). No target ⇒ nothing is queued and nothing is sent. The pump sends the due reports ONE at a
-// time, oldest first, to the hub's POST /api/feedback/forward (bearer = the forward token; X-VibeSpace-Feedback-Origin =
-// this instance's origin key); a failure ends the pass and holds the outbox 1 min, then 2, 4 … 1 h after consecutive
-// failed passes (any answer from the hub resets it); a refusal of the report itself (400 / 413 / 422) drops it, counted.
+// time, the fewest tries first, then the oldest, to the hub's POST /api/feedback/forward (bearer = the forward token;
+// X-VibeSpace-Feedback-Origin = this instance's origin key); a failure ends the pass and holds the outbox 1 min, then 2, 4 … 1 h
+// after consecutive failed passes (any answer from the hub resets it). SENT MEANS TAKEN (row B-5786, 主开发 r15050): a report leaves
+// the outbox only at the hub's own answer, read whole — taken, or refused by a code that judges THAT report (`declined`, kept by id
+// with the code). Whatever else answers (a sign-in page at 200, a redirect — never followed —, a proxy's 413, a relay that lost a
+// header) keeps it: the next report is asked, one refused alone waits a day by itself (`aside`), and a target that refuses them all
+// is paused as below, in its own words (reasons `refused`, `not-hub`).
 // THE NO-DOOR PAUSE (lane feedback-forward-404 — the fleet's target is the cluster's telemetry COLLECTOR, which has no
 // feedback door: every pod retried each report hourly for ever, never said): a door that answers «not here» (404 / 405 /
 // 501, the forward door or the marks door) PAUSES the outbox for that target — persisted (`pause.pausedUntil`, the reason),
@@ -56,10 +60,11 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
   const W = () => writer || require('../store-writer.js').storeWriter();
   const pendingLand = new Map();   // r12266 (2): a report whose filing waits for its landing → { landed, ears }
   let keyOwed = false;   // a minted origin key not yet on disk: nothing is sent or pulled until it lands
-  let state = { v: 1, key: null, queue: [], sent: 0, dropped: 0, refused: 0, fails: 0, holdUntil: 0, marksSince: 0, marksAt: 0, backfilled: false, pause: null, targetVersion: null, lost: [], refusing: null, writtenAt: 0 };   // refusing: row B-5786's run of refusals in a row (`refused` is the count of reports the hub refused for good)
+  let state = { v: 1, key: null, queue: [], sent: 0, dropped: 0, refused: 0, fails: 0, holdUntil: 0, marksSince: 0, marksAt: 0, backfilled: false, pause: null, targetVersion: null, lost: [], declined: [], refusing: null, writtenAt: 0 };   // refusing: row B-5786's run of refused passes in a row (`refused` is the count of reports the hub refused for good, `declined` the last of them by id, with its code)
+  const PAUSE_REASONS = ['no-door', 'refused', 'not-hub'];
   const str = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
   const pauseOf = (p) => (p && typeof p === 'object' && typeof p.door === 'string' && p.door
-    ? { door: p.door, target: String(p.target || ''), by: p.by === 'person' ? 'person' : 'cluster', version: str(p.version, 40), status: Number(p.status) || 0, reason: p.reason === 'refused' ? 'refused' : 'no-door', since: Number(p.since) || 0, pausedUntil: Number(p.pausedUntil) || 0, probes: Number(p.probes) || 0, todoId: str(p.todoId, 80) }
+    ? { door: p.door, target: String(p.target || ''), by: p.by === 'person' ? 'person' : 'cluster', version: str(p.version, 40), status: Number(p.status) || 0, reason: PAUSE_REASONS.includes(p.reason) ? p.reason : 'no-door', since: Number(p.since) || 0, pausedUntil: Number(p.pausedUntil) || 0, probes: Number(p.probes) || 0, todoId: str(p.todoId, 80) }
     : null);
   // THE STORE-READ LAW (主开发 r3005, the content stores; src/store-read-hold.js). The release read ANY failure as «no outbox» and the
   // next report queued wrote over the file with a NEW origin key: the maintainers' hub never sent its marks back to the old key and
@@ -76,9 +81,12 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
         marksSince: Number(raw.marksSince) || 0, marksAt: Number(raw.marksAt) || 0, backfilled: raw.backfilled === true,
         pause: pauseOf(raw.pause), targetVersion: str(raw.targetVersion, 40), lost: Array.isArray(raw.lost) ? raw.lost.filter((x) => typeof x === 'string').slice(-FF.LIMITS.outboxMax) : [],
         writtenAt: Number(raw.writtenAt) > 0 ? Number(raw.writtenAt) : 0,   // r12266 (1): the outbox's own clock at its last saved state (the line reports owed are derived after)
-        refusing: raw.refusing && typeof raw.refusing === 'object' && (Number(raw.refusing.status) === 401 || Number(raw.refusing.status) === 403) ? { status: Number(raw.refusing.status), count: Math.max(1, Number(raw.refusing.count) || 1), since: Number(raw.refusing.since) || 0 } : null,
+        refusing: raw.refusing && typeof raw.refusing === 'object' && Number(raw.refusing.status) >= 200 && Number(raw.refusing.status) < 500 ? { status: Number(raw.refusing.status), count: Math.max(1, Number(raw.refusing.count) || 1), since: Number(raw.refusing.since) || 0, ids: idsOf(raw.refusing.ids).slice(0, FF.LIMITS.refusedReports), code: codeOf(raw.refusing.code), door: str(raw.refusing.door, 500) } : null,
+        declined: Array.isArray(raw.declined) ? raw.declined.filter((x) => x && typeof x.id === 'string').map((x) => ({ id: x.id, code: codeOf(x.code) })).slice(-FF.LIMITS.declinedMax) : [],
     };
   };
+  const idsOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+  const codeOf = (c) => (typeof c === 'string' && FF.CODE_RE.test(c) ? c : null);
   const owed = [];   // reports filed while held — queued at the lift
   /** the outbox file's last write (0: none) — read only where the stored state names no time of its own (a file written before it did) */
   const outboxWrittenAt = () => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
@@ -91,8 +99,8 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
    *  and the one backfill has run) */
   const derivedOwed = (since) => {
     let open1 = []; try { open1 = backlog() || []; } catch { open1 = []; }
-    const queued = new Set(state.queue.map((x) => x.id)), lost = new Set(state.lost);
-    return open1.filter((r) => r && r.id && r.status !== 'handled' && !r.origin && Number(r.at) > since && !queued.has(r.id) && !lost.has(r.id));
+    const known = new Set([...state.queue.map((x) => x.id), ...state.lost, ...state.declined.map((x) => x.id)]);   // queued, dropped by the bound, refused for good
+    return open1.filter((r) => r && r.id && r.status !== 'handled' && !r.origin && Number(r.at) > since && !known.has(r.id));
   };
   const hold = HOLD.create({
     file, valid: OUTBOX_SHAPE, code: 'outbox_unread', aside: (mark) => file + '.corrupt-' + mark,
@@ -179,7 +187,9 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     state.pause = { door: d.forward, target: d.forward.slice(0, -DOOR_TAIL.length), by: personSet() ? 'person' : 'cluster', version: state.targetVersion, status, reason, since: p0 ? p0.since : now(), pausedUntil: now() + FF.LIMITS.reprobeMs, probes: p0 ? p0.probes + 1 : 0, todoId: p0 ? p0.todoId : null };
     state.fails = 0; state.holdUntil = 0;   // the target answered: the backoff is not this
     if (again) return;
-    const w = FF.pauseWords({ target: state.pause.target, status, waiting: state.queue.length, reason, count: state.refusing ? state.refusing.count : 0, who: whoOf(state.pause) });
+    const run = reason === 'no-door' ? null : state.refusing;
+    const said = run && run.code && status !== 401 && status !== 403 && run.code !== String(status) ? `${status} ${run.code}` : status;   // a 400 by the hub's word for the road (origin_key_missing)
+    const w = FF.pauseWords({ target: state.pause.target, status: said, waiting: state.queue.length, reason, count: run ? run.count : 0, who: whoOf(state.pause) });
     log(w.log);
     if (!personSet()) return;   // a cluster-env target is the fleet admin's, not the user's: the log line only
     const todos = todosOf();
@@ -200,7 +210,7 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
   };
   /** before a send or a pull: a pause for ANOTHER door (or none) ends; → the pause holds (no request) */
   const paused = (d) => {
-    if (state.pause && (!d || state.pause.door !== d.forward)) { unpause(null); save(); }
+    if (state.pause && (!d || state.pause.door !== d.forward)) { unpause(null); state.refusing = null; save(); }   // the run of refusals was that target's
     if (!d || !holds(d)) return false;
     return true;
   };
@@ -212,13 +222,20 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     save();
     return true;
   };
+  /** the instant of the outbox's next pass: its backoff's hold; paused ⇒ the next day's re-probe (at once for a report never refused,
+   *  FF.earlyLook); the first day a report set aside alone is asked again. NO TARGET (its setting cleared while reports wait): looked at
+   *  again in a minute — the pass that finds none asks for the next one, and at 0 ms the two turned the hub's loop for ever */
+  const nextPass = () => {
+    const d = doors();
+    if (!d) return now() + FF.LIMITS.backoffMinMs;
+    const due = state.queue.reduce((m, x) => Math.min(m, FF.asideUntil(x, d.forward)), Infinity);
+    return Math.max(state.holdUntil, holds(d) && !FF.earlyLook(state.pause, state.refusing, state.queue) ? state.pause.pausedUntil : 0, due);
+  };
   const schedule = () => {
     if (stopped) return;
     if (timer) { clearT(timer); timer = null; }
     if (!state.queue.length) return;
-    const d = doors();
-    const at = Math.max(state.holdUntil, d && holds(d) ? state.pause.pausedUntil : 0);   // paused ⇒ the next day's re-probe
-    timer = setT(() => { timer = null; api.pump(); }, Math.max(0, at - now()));
+    timer = setT(() => { timer = null; api.pump(); }, Math.max(0, nextPass() - now()));
     if (timer && typeof timer.unref === 'function') timer.unref();
   };
 
@@ -269,57 +286,98 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
    *  never queued here) — the feedback store asks it for a repeat (onRepeat) */
   api.whenLanded = (id) => { const e = pendingLand.get(id); return e && !e.landed ? { onLanded: (ear) => { if (e.landed) ear(); else e.ears.push(ear); } } : null; };
   /** list B1 (主开发 r12266; row B-5786 first step (3)): WHY a report waits, from what its item keeps — the tries, the last answer's word,
-   *  since when — read beside «waiting» in the filer's `vibespace-feedback list`; null before a first try */
+   *  since when — read beside «waiting» in the filer's `vibespace-feedback list`; null before a first try. A report the hub refused for
+   *  good (row B-5786, forwardOf 'declined') → { code } */
   api.forwardWhy = (id) => {
     if (hold.held()) return null;
-    const it = state.queue.find((x) => x.id === id);
+    const it = state.queue.find((x) => x.id === id), no = it ? null : state.declined.find((x) => x.id === id);
+    if (no) return { code: no.code || 'refused' };
     return it && Number(it.tries) > 0 ? { tries: Number(it.tries), lastWhy: String(it.lastWhy || '').slice(0, 80), since: Number(it.firstAt) || null } : null;
   };
-  /** send the queued reports, oldest first, one at a time; the first failure ends the pass and holds the outbox (the hub is
-   *  likely down): 1 min, 2, 4 … 1 h after consecutive failed passes */
+  /** send the queued reports one at a time, the fewest tries first, then the oldest (FF.nextDue). No answer, or a target that cannot take
+   *  one now, ends the pass and holds the outbox (the hub is likely down): 1 min, 2, 4 … 1 h after consecutive failed passes.
+   *  ONE REFUSED REPORT NEVER BLOCKS THE REST (row B-5786, 主开发 r15050): a refusal asks the NEXT report in the same pass. One taken in
+   *  the pass ⇒ the refusal was that report's own: it is set aside alone, asked again in a day. LIMITS.refusedReports different ones
+   *  refused with none taken, or no other to ask ⇒ ONE refused pass (refusedPass): retried on the backoff until refusalVerdict pauses
+   *  the target. The daily look asks as many, so a bad report cannot hold the pause; and a pause that fewer different reports made
+   *  lets a report never refused go at once (FF.earlyLook): taken, the pause ends */
   api.pump = () => {
     if (hold.held()) return Promise.resolve({ held: true });   // r3005: nothing sent from an unread outbox
     if (pumping) return pumping;
     pumping = (async () => {
-      const out = { sent: 0, dropped: 0, retry: 0, paused: 0 };
+      const out = { sent: 0, dropped: 0, retry: 0, paused: 0, aside: 0 };
+      const asked = new Set();   // the reports refused in this pass: each is asked once a pass
+      const row = [];            // …those since the last one taken, none known to be refused alone
+      let took = false, look = null, last = null;   // look: the door whose pause THIS pass asks again; last: the last refusal {d, status, answer}
+      const setAside = (x, d) => { x.aside = { door: d.forward, until: now() + FF.LIMITS.reprobeMs }; out.aside++; };
+      const endRow = () => {
+        if (!row.length) return;
+        if (!took) { refusedPass(row, last, look, out); return; }
+        for (const x of row.splice(0)) { setAside(x, last.d); log(`[feedback] report ${x.id} not forwarded (${x.lastWhy}) while the target took another — kept, asked again in a day`); }
+        save();
+      };
       try {
         for (;;) {
           const d = doors();
-          if (paused(d) || !d || stopped || now() < state.holdUntil) break;   // paused: no request till the re-probe
-          const item = state.queue.slice().sort((a, b) => (Number(a.firstAt) || 0) - (Number(b.firstAt) || 0))[0];
-          if (!item) break;
+          const held = paused(d) && look !== d.forward;   // paused: no request till the re-probe …
+          const early = held && FF.earlyLook(state.pause, state.refusing, state.queue);   // … but a report never refused, while one bad report may be the cause
+          if ((held && !early) || !d || stopped || now() < state.holdUntil) break;
+          const item = FF.nextDue(early ? state.queue.filter(FF.neverRefused) : state.queue, now(), d.forward, asked);
+          if (!item) { endRow(); break; }
           key();   // B-574d: a NEW origin key is on disk before any request names it — S-small: its landing AWAITED, then every check again
           if (keyOwed) { if (!(await keyLanded())) { log('[feedback] the origin key is not on disk yet — no report is sent until it is'); state.holdUntil = now() + FF.backoffMs(1); break; } continue; }
-          const probe = claimProbe();
-          let status = 0, why = '';
+          if (!early && claimProbe()) look = d.forward;
+          let status = 0, why = '', answer = null;
           try {
-            const res = await fetch(d.forward, { method: 'POST', headers: headers(d), body: JSON.stringify(item.body), signal: AbortSignal.timeout(FF.LIMITS.sendTimeoutMs) });
+            const res = await fetch(d.forward, { method: 'POST', headers: headers(d), body: JSON.stringify(item.body), redirect: 'manual', signal: AbortSignal.timeout(FF.LIMITS.sendTimeoutMs) });   // never followed: the origin key would go to another host
             status = res.status;
             noteVersion(res);
-            if (status >= 300) why = String(((await res.json().catch(() => ({}))) || {}).code || status);
-          } catch (e) { why = failWord(e); }
-          const v = FF.sendVerdict(status);
+            answer = FF.answerOf(await res.text());
+          } catch (e) { why = failWord(e); }   // no answer, or its body cut (answer null: read by the verdict)
+          const v = FF.sendVerdict(status, answer);
+          why = FF.answerWord(status, answer) || why;
           const i = state.queue.indexOf(item);
-          // row B-5786: a run of refusals in a row — any other answer ends it; the run that refusalVerdict judges PAUSES the outbox
-          // as no-door does (said once, re-probed daily, the reports kept); until then a refusal is retried on the backoff
-          state.refusing = v === 'refused' ? FF.refusalRun(state.refusing, status, now()) : null;
-          const refusedPause = v === 'refused' && FF.refusalVerdict(state.refusing, now()) === 'pause';
           if (v === 'sent' || v === 'drop') {
-            if (state.pause) unpause('took a report');   // the door is there: the queue catches up now
+            state.refusing = null;   // any answer that is no refusal ends the run
+            if (state.pause) unpause(v === 'sent' ? 'took a report' : 'answered its feedback door');   // the door is there: the queue catches up now
+            look = null; took = true;
             if (i >= 0) state.queue.splice(i, 1);
             state.fails = 0; state.holdUntil = 0;   // the hub answered
-            if (v === 'sent') { state.sent++; out.sent++; } else { state.refused++; out.dropped++; log(`[feedback] the hub refused report ${item.id} (${why}) — dropped`); }
+            if (v === 'sent') { state.sent++; out.sent++; } else {
+              state.refused++; out.dropped++;
+              state.declined = [...state.declined.filter((x) => x.id !== item.id), { id: item.id, code: why }].slice(-FF.LIMITS.declinedMax);   // its filer's list says it, by the hub's code
+              log(`[feedback] the hub refused report ${item.id} (${why}) — not asked again, it stays on this instance`);
+            }
+            last = { d, status, answer };
+            endRow();   // refused before it in this pass, this one taken: their own refusals
             save();
             continue;
           }
           item.tries = (Number(item.tries) || 0) + 1;
           item.lastWhy = why;
+          if (v === 'refused') {
+            item.refusals = (Number(item.refusals) || 0) + 1;
+            asked.add(item.id);
+            last = { d, status, answer };
+            if (FF.asideUntil(item, d.forward)) { setAside(item, d); save(); continue; }   // refused alone before: its own again, never the target's
+            row.push(item);
+            if (early) {   // the pause stands; this report counts among the different ones it refused
+              state.refusing = { ...(state.refusing || { status, count: 1, since: now(), code: null, door: d.forward }), ids: [...new Set([...((state.refusing && state.refusing.ids) || []), item.id])].slice(0, FF.LIMITS.refusedReports) };
+              out.retry++; save();
+              log(`[feedback] report ${item.id} not forwarded (${why}) — the pause stands, ${waitingWord()}`);
+              continue;
+            }
+            const most = !look && ((state.refusing && state.refusing.ids) || []).length >= FF.LIMITS.refusedReports ? 1 : FF.LIMITS.refusedReports;   // enough different ones in this run already: one a pass, as before
+            if (row.length >= most) { refusedPass(row, last, look, out); break; }
+            save();
+            continue;
+          }
+          state.refusing = null;
           if (v === 'no-door') { pauseFor(d, status); out.paused++; save(); break; }
-          if (refusedPause) { pauseFor(d, status, 'refused'); out.paused++; save(); break; }
-          if (probe) { out.retry++; save(); break; }   // the re-probe got no answer: the pause stands, asked again in a day
+          out.retry++;
+          if (look) { save(); break; }   // the re-probe got no answer: the pause stands, asked again in a day (an early look: on the backoff)
           state.fails += 1;
           state.holdUntil = now() + FF.backoffMs(state.fails);
-          out.retry++;
           save();
           log(`[feedback] report ${item.id} not forwarded (${why}) — ${state.queue.length} waiting, again in ${Math.round(FF.backoffMs(state.fails) / 60e3)} min`);
           break;
@@ -328,6 +386,19 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
       return out;
     })().finally(() => { pumping = null; schedule(); });
     return pumping;
+  };
+  /** row B-5786: ONE REFUSED PASS — its reports kept; the run of such passes in a row that refusalVerdict judges PAUSES the outbox as
+   *  no-door does (said once, re-probed daily); until then it is retried on the backoff */
+  const refusedPass = (row, { d, status, answer }, look, out) => {
+    const code = FF.answerWord(status, answer);
+    state.refusing = FF.refusalRun(state.refusing, status, now(), { ids: row.map((x) => x.id), code: FF.CODE_RE.test(code) ? code : null, door: d.forward });
+    if (FF.refusalVerdict(state.refusing, now()) === 'pause') { pauseFor(d, status, FF.refusalReason(status)); out.paused++; save(); return; }
+    out.retry += row.length;
+    if (look) { save(); return; }   // refused another way than the pause's run: the pause stands, asked again in a day
+    state.fails += 1;
+    state.holdUntil = now() + FF.backoffMs(state.fails);
+    save();
+    log(`[feedback] report${row.length === 1 ? '' : 's'} ${row.map((x) => x.id).join(', ')} not forwarded (${row[row.length - 1].lastWhy}) — ${state.queue.length} waiting, again in ${Math.round(FF.backoffMs(state.fails) / 60e3)} min`);
   };
   /** THE MARK-BACK: ask the hub for the marks on this origin's reports since the cursor; apply each to the own record */
   let marksRetry = null;
@@ -352,21 +423,24 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
       let applied = 0, pages = 0;
       try {
         for (; pages < FF.LIMITS.marksPages; pages++) {
-          const res = await fetch(`${d.marks}?since=${encodeURIComponent(String(state.marksSince))}`, { headers: headers(d), signal: AbortSignal.timeout(FF.LIMITS.sendTimeoutMs) });
+          const res = await fetch(`${d.marks}?since=${encodeURIComponent(String(state.marksSince))}`, { headers: headers(d), redirect: 'manual', signal: AbortSignal.timeout(FF.LIMITS.sendTimeoutMs) });   // never followed, as the forward's
           noteVersion(res);
           if (res.status !== 200 && FF.sendVerdict(res.status) === 'no-door') { pauseFor(d, res.status); save(); return { ok: false, why: 'no-door', status: res.status, applied }; }
-          // row B-5786: the marks door's refusals count in the same run as the forward door's (one target, one answer to this instance)
-          if (res.status !== 200 && FF.sendVerdict(res.status) === 'refused') {
-            state.refusing = FF.refusalRun(state.refusing, res.status, now());
+          // row B-5786: the marks door's refusals (401 / 403) count in the same run as the forward door's (one target, one answer to this instance)
+          if (res.status === 401 || res.status === 403) {
+            state.refusing = FF.refusalRun(state.refusing, res.status, now(), { door: d.forward });
             if (FF.refusalVerdict(state.refusing, now()) === 'pause') { pauseFor(d, res.status, 'refused'); save(); return { ok: false, why: 'refused', status: res.status, applied }; }
             save();
             return { ok: false, why: String(res.status), applied };
           }
           if (res.status !== 200) return { ok: false, why: String(res.status), applied };
+          // row B-5786 (主开发 r15050): the page READ WHOLE first — a 200 that holds no list of marks (a sign-in page, an answer cut) ends no run
+          // and no pause, and starts none: the forward door's own answer judges the target
+          const { body: a } = FF.answerOf(await res.text());
+          if (!a || !Array.isArray(a.marks)) return { ok: false, why: 'no_marks', applied };
           if (state.refusing) { state.refusing = null; save(); }   // the target answered this instance: the run of refusals ends
           if (state.pause) { unpause('answered its feedback door'); save(); schedule(); }
-          const a = await res.json();
-          const marks = Array.isArray(a && a.marks) ? a.marks.slice(0, FF.LIMITS.marksPage) : [];
+          const marks = a.marks.slice(0, FF.LIMITS.marksPage);
           const am = applyMarks(marks) || {};
           // r3193 MUST (1): the FEEDBACK store held — the marks were refused: the cursor stays BEFORE them and the pull asks again
           // (a moved cursor lost them for good: a report marked handled stayed open, its filer never told)
@@ -412,24 +486,58 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
     return true;
   };
   /** a report's forward state, for its filer's `vibespace-feedback list`: 'paused' (queued; the target has no feedback
-   *  door) | 'waiting' (queued) | 'dropped' (the outbox was full — it stays on this instance) | null (sent / never queued) */
+   *  door) | 'refused' / 'not-hub' (queued; the target refuses this instance / does not answer as a hub — row B-5786) | 'waiting'
+   *  (queued) | 'declined' (the hub refused THIS report for good, forwardWhy's code — it stays on this instance) | 'dropped' (the
+   *  outbox was full — it stays on this instance) | null (sent / never queued) */
   api.forwardOf = (id) => {
     if (hold.held()) return owed.some((x) => x.id === id) ? 'waiting' : doors() ? 'unread' : null;   // r3193: the outbox is HELD — a report owed waits; any other's forward is not known (never silence as «sent»)
-    if (state.queue.some((x) => x.id === id)) { const d = doors(); return state.pause && d && state.pause.door === d.forward ? (state.pause.reason === 'refused' ? 'refused' : 'paused') : 'waiting'; }   // row B-5786: refused says why
-    return state.lost.includes(id) ? 'dropped' : null;
+    if (state.queue.some((x) => x.id === id)) { const d = doors(); return state.pause && d && state.pause.door === d.forward ? (state.pause.reason === 'refused' || state.pause.reason === 'not-hub' ? state.pause.reason : 'paused') : 'waiting'; }   // row B-5786: refused / not-hub say why
+    return state.declined.some((x) => x.id === id) ? 'declined' : state.lost.includes(id) ? 'dropped' : null;
   };
   /** this instance's own origin id (the hub refuses a forward from itself — a hub whose target is itself) */
   api.keyId = () => (state.key ? keyIdOf(state.key) : null);
   /** the counters (⚙ Diagnostics / the suite) — never the key */
   api.facts = () => {
-    const d = doors();
     const p = state.pause;
-    return { target: !!d, queued: state.queue.length, sent: state.sent, dropped: state.dropped, refused: state.refused, fails: state.fails, marksSince: state.marksSince, marksAt: state.marksAt,
+    return { target: !!doors(), queued: state.queue.length, sent: state.sent, dropped: state.dropped, refused: state.refused, fails: state.fails, marksSince: state.marksSince, marksAt: state.marksAt,
       paused: p ? { target: p.target, status: p.status, reason: p.reason || 'no-door', since: p.since, pausedUntil: p.pausedUntil, probes: p.probes, version: p.version, by: p.by || 'cluster' } : null, refusing: state.refusing ? { ...state.refusing } : null,
-      nextAt: state.queue.length ? Math.max(now(), state.holdUntil, d && holds(d) ? p.pausedUntil : 0) : null };
+      nextAt: state.queue.length ? Math.max(now(), nextPass()) : null };
   };
   api.file = file;
   return api;
 }
 
-module.exports = { create, keyIdOf, HEADER };
+/** THE HUB's TWO DOORS, JOURNALED (row B-5786 unit 3, 主开发 r15050): they took and refused in silence, so a hub's empty journal said nothing
+ *  of the road to it. The first arrival or refusal of a kind is said at once; what follows is counted and said when its hour ends — the
+ *  lines of one kind stand an hour apart, whoever asks. A kind is an origin (by its key's hash, 16 hex: never its instance's name —
+ *  that can be a person's —, its address or a word of a report) or a refusal's code (this door's own words); past ORIGINS_MAX origins
+ *  in an hour the rest are one kind. → { took(keyId, repeated), refused(code) } */
+const JOURNAL_EVERY_MS = 3600e3, ORIGINS_MAX = 50;
+function doorJournal({ log = () => { }, setTimeout: setT = setTimeout } = {}) {
+  const open = new Map();   // kind → what came since its last line: { fresh, repeated } | { n }
+  const say = (kind, c, later) => {
+    const hour = later ? ' in the hour since the last such line' : '';
+    if (kind.startsWith('refused ')) log(`[feedback] the forward doors refused ${c.n} request(s): ${kind.slice(8)}${hour}`);
+    else log(`[feedback] the forward door took ${c.fresh || 0} new and ${c.repeated || 0} repeated report(s) from ${kind}${hour}`);
+  };
+  const arm = (kind) => {
+    const t = setT(() => {
+      const c = open.get(kind);
+      if (!c || !Object.keys(c).length) { open.delete(kind); return; }
+      say(kind, c, true); open.set(kind, {}); arm(kind);
+    }, JOURNAL_EVERY_MS);
+    if (t && typeof t.unref === 'function') t.unref();
+  };
+  const note = (kind, field) => {
+    const c = open.get(kind);
+    if (c) { c[field] = (c[field] || 0) + 1; return; }
+    say(kind, { [field]: 1 }, false); open.set(kind, {}); arm(kind);
+  };
+  const origins = () => { let n = 0; for (const k of open.keys()) if (k.startsWith('origin ')) n++; return n; };
+  return {
+    took: (keyId, repeated) => { const k = `origin ${keyId}`; note(open.has(k) || origins() < ORIGINS_MAX ? k : 'other origins', repeated ? 'repeated' : 'fresh'); },
+    refused: (code) => note(`refused ${code}`, 'n'),
+  };
+}
+
+module.exports = { create, keyIdOf, HEADER, doorJournal };

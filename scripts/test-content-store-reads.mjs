@@ -724,7 +724,7 @@ console.log('FB7–FB9 / DS7 / DX7 [the second half] the readers of a held list'
   const outLanded = (F) => require(path.join(REPO, 'src/store-writer.js')).storeWriter().durable(F);   // B-574d S-small: the outbox lands off the loop
   const stubT = { setTimeout: () => ({ unref() { } }), clearTimeout: () => { } };
   const page = { marks: [{ id: 'fb-madeup1', status: 'handled', version: '0' }], next: 5, more: false };
-  const fetchMarks = async () => ({ status: 200, headers: { get: () => null }, json: async () => page });
+  const fetchMarks = async () => ({ status: 200, headers: { get: () => null }, text: async () => JSON.stringify(page) });
   // FB7 (MUST 1): the marks the HELD feedback store refused never move the cursor; the pull asks again
   {
     const d = world('fb7'), F = path.join(d, 'feedback-outbox.json');
@@ -897,7 +897,7 @@ console.log('FB13 [feedback.json, the outbox] the held list through the automati
   const FFW = require(path.join(REPO, 'src/server/feedback-forward.js'));
   const timers = new Set();
   const page = { marks: [{ id: 'fb-madeup13', status: 'handled', version: '0' }], next: 5, more: false };
-  const o = FFW.create({ dataDir: world('fb13'), target: () => ({ url: 'https://hub.example.test', token: 'made-up-token' }), instance: () => ({ name: 'made-up', version: '0' }), applyMarks: () => ({ ok: false, applied: 0, code: 'feedback_unread' }), backlog: () => [], fetch: async () => ({ status: 200, headers: { get: () => null }, json: async () => page }), setTimeout: (fn) => { const h = { fn, unref() { } }; timers.add(h); return h; }, clearTimeout: (h) => { timers.delete(h); }, log: () => { } });
+  const o = FFW.create({ dataDir: world('fb13'), target: () => ({ url: 'https://hub.example.test', token: 'made-up-token' }), instance: () => ({ name: 'made-up', version: '0' }), applyMarks: () => ({ ok: false, applied: 0, code: 'feedback_unread' }), backlog: () => [], fetch: async () => ({ status: 200, headers: { get: () => null }, text: async () => JSON.stringify(page) }), setTimeout: (fn) => { const h = { fn, unref() { } }; timers.add(h); return h; }, clearTimeout: (h) => { timers.delete(h); }, log: () => { } });
   await quietly(() => o.pullMarks());
   const asked = timers.size;
   o.stop();

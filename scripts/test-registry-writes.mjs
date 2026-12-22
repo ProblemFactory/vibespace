@@ -581,7 +581,7 @@ console.log('O2 a crash between a send and its removal\'s landing: the next star
       STAND.hold('feedback-outbox.json', 600000);   // THE CRASH, PLACED: from this request on, every write of the outbox waits on the thread
       const r = hub.receive(JSON.parse(o.body), { key: keyIdOf(key) });
       seen.push({ key, keyOnDisk: disk.key || null, duplicate: !!(r && r.duplicate), ok: !!(r && r.ok) });
-      return { status: r && r.ok ? 200 : 400, headers: { get: () => null }, json: async () => r };
+      return { status: r && r.ok ? 200 : 400, headers: { get: () => null }, text: async () => JSON.stringify(r && r.ok ? { ok: true, id: r.report.id, duplicate: !!r.duplicate } : r) };   // the door's own answer (row B-5786: sent = taken)
     };
     const life = async () => { const W = SW.create({ log: quiet, workerPath: STAND.path }); const o = outbox(M, d, W, { fetch }); const p = await o.pump(); o.stop(); W.stop(); return p; };   // W.stop(): the thread dies with what it owed
     const p1 = await life();
@@ -614,7 +614,7 @@ console.log('O2b the mark pull names the origin key only once it is on disk (B-5
     const d = scratchDir('regw-o2b-' + tag), f = path.join(d, 'feedback-outbox.json');
     fs.writeFileSync(f, KEYED(null));   // a start with no origin key yet: the pull is the first request
     const seen = [];
-    const fetch = async (url, o) => { seen.push({ key: o.headers['X-VibeSpace-Feedback-Origin'], keyOnDisk: (JSON.parse(bytes(f) || '{}').key) || null }); return { status: 200, headers: { get: () => null }, json: async () => ({ marks: [], next: 0, more: false }) }; };
+    const fetch = async (url, o) => { seen.push({ key: o.headers['X-VibeSpace-Feedback-Origin'], keyOnDisk: (JSON.parse(bytes(f) || '{}').key) || null }); return { status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ marks: [], next: 0, more: false }) }; };
     const W = SW.create({ log: quiet, workerPath: STAND.path });
     const o = outbox(M, d, W, { fetch });
     let r = null;
@@ -642,7 +642,7 @@ console.log('O3 a queue drained after the hub comes back: no sync of the outbox 
     const q = [31, 32, 33, 34, 35].map((n) => { const row = fbRow(n); return { id: row.id, body: FFM.wireBody(row, { instance: 'made-up', version: '0' }), tries: 0, firstAt: n }; });
     fs.writeFileSync(f, KEYED('fk_' + 'C'.repeat(43), q));
     const W = SW.create({ log: quiet, workerPath: STAND.path });
-    const ok200 = async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: true }) });
+    const ok200 = async () => ({ status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ ok: true, id: 'fb-0000000001', duplicate: false }) });
     const o = outbox(M, d, W, { fetch: ok200 });
     const p = placeSync(f, null);   // counts every sync of the outbox's own temp asked ON THIS THREAD (the writer's thread is another)
     let out = null;

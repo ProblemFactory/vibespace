@@ -13,14 +13,20 @@
 //                                  validate as a local report, the facts as the store keeps them, the origin's id shape
 //   · outboxPush(queue, item)    → the bounded outbox (≤ LIMITS.outboxMax unsent; the OLDEST goes, counted)
 //   · backoffMs(fails)           → the outbox's hold after consecutive failed passes: 1 min, 2, 4 … 1 h
-//   · sendVerdict(status)        → sent | drop (the hub refused THIS record for good) | no-door (the target has no feedback
-//                                  door — lane feedback-forward-404: the outbox PAUSES for it) | refused (401 / 403: the
-//                                  target refuses this instance — row B-5786) | retry
-//   · refusalRun(run, status, now) / refusalVerdict(run, now) → the refusals answered in a row, and whether they PAUSE the
+//   · answerOf(text) / sendVerdict(status, answer) → sent (the hub's own answer, read whole) | drop (the hub refused THIS record
+//                                  for good) | no-door (the target has no feedback door — lane feedback-forward-404: the outbox
+//                                  PAUSES for it) | refused (the target, or what stands before it, refuses or is no hub: the
+//                                  report is kept — row B-5786) | retry; answerWord(status, answer) → that answer in a word
+//   · nextDue(queue, now, door, asked) → the report asked next: the fewest tries, then the oldest (row B-5786: one refused report
+//                                  never stands before the rest); earlyLook(pause, run, queue) → a report never refused may
+//                                  go though the target is paused for refusing (fewer than three different ones were refused)
+//   · refusalRun(run, status, now, seen) / refusalVerdict(run, now) → the refused passes in a row, and whether they PAUSE the
 //                                  outbox now (row B-5786: a target that keeps refusing is said, never retried for ever)
 //   · pauseHolds(pause, target, now) → the no-door pause still holds (the same door, the same answered version, the day)
 //   · pauseWords(facts)          → the pause in words: the log line and the owner's ONE low For-you notice
-//   · admit(list, record)        → the hub's bound per origin (LIMITS.perOrigin) and the ring (the model's)
+//   · admit(list, record)        → the hub's room for a forwarded record: handled records make place, an open one never does —
+//                                  `full` instead (the door's 503: the origin keeps the report), and the hub's own reports
+//                                  always have LIMITS.ownRoom places
 //   · marksAnswer(records, key, since) → the marks ONE origin may read (its own forwarded records), paged by `markedAt`
 //   · markOf(record) / applyMark(record, mark) → the mark the hub answers / the origin's record with it applied
 // The origin is known by its KEY (an origin key minted on the origin, sent as a header; the hub keeps its hash only): the
@@ -37,7 +43,8 @@ const LIMITS = Object.freeze({
   marksBootMs: 60e3,            // … and 1 min after the boot
   marksPage: 200,               // marks per answer (the origin asks again while `more`) …
   marksPages: 10,               // … at most 10 pages per pull
-  perOrigin: 200,               // forwarded reports the hub keeps per origin (past it THAT origin's least recently reported goes)
+  perOrigin: 200,               // forwarded reports the hub keeps per origin (past it THAT origin's longest handled goes; all open ⇒ full)
+  ownRoom: 100,                 // places of the hub's ring that open FORWARDED reports never take: its own reports' (row B-5786)
   bodyMax: 64 * 1024,           // the forward door's body, read only after the token is judged
   reprobeMs: 24 * 3600e3,       // lane feedback-forward-404: a target with NO feedback door is asked again once a day
   // row B-5786 (主开发 r12132): A TARGET THAT KEEPS REFUSING IS SAID, never retried in silence for ever — the same pause as no-door
@@ -48,6 +55,9 @@ const LIMITS = Object.freeze({
   refusedSpanMs: 24 * 3600e3,   // 403 (the hub's own «bad credential») answered in a row for LONGER than this pauses: a forward
                                 // credential changed for the fleet reaches each pod at its next deploy, within the day; past a
                                 // day of hourly 403s it is a refusal, and the pause asks again daily (the same cadence)
+  refusedReports: 3,            // different reports asked in ONE pass before it is a refused pass (主开发 r15050): one taken among them ⇒
+                                // the refusal was the other's own, and that one alone is set aside for a day (`aside`)
+  declinedMax: 200,             // the reports the hub refused for good, kept by id with its code (their filer's list says it)
 });
 /** lane feedback-forward-404: the header a hub answers its release in, after the collector's token (the forward doors and
  *  the telemetry ingest) — a paused origin asks again at once when the version its target answers changes */
@@ -127,37 +137,90 @@ function backoffMs(fails) {
   return Math.min(LIMITS.backoffMaxMs, LIMITS.backoffMinMs * 2 ** Math.min(n - 1, 20));
 }
 
-/** an answer's status → 'sent' | 'drop' (400 / 413 / 422: the hub judged THIS report and refused it — a retry is the same
- *  answer) | 'no-door' (404 / 405 / 501: the target has NO feedback door — the fleet's telemetry collector, a hub before
- *  this door or with its collector off. lane feedback-forward-404: an hourly retry of «not here» is the same answer for
- *  ever, so the outbox PAUSES for that target — re-probed daily, the reports kept) | 'refused' (401 / 403 — row B-5786: the
- *  target refuses this instance; retried on the backoff, ONE alone being a credential changed, until refusalVerdict pauses it)
- *  | 'retry' (no answer, 408, 429, 5xx: the backoff) */
-function sendVerdict(status) {
+/** row B-5786 (主开发 r15050): AN ANSWER IS THE HUB'S ONLY WHEN ITS BODY SAYS SO, READ WHOLE. A status alone comes from anything on the
+ *  road: a sign-in page at 200, a proxy's 413, a relay that lost a header. → { read, body }: `read` false when the body did not come
+ *  whole (no text, or JSON that opens and does not close), `body` the object it holds (null: a page, an empty answer) */
+function answerOf(text) {
+  if (typeof text !== 'string') return { read: false, body: null };
+  try { const b = JSON.parse(text); return { read: true, body: b && typeof b === 'object' && !Array.isArray(b) ? b : null }; } catch { }
+  return { read: !/^\s*[{[]/.test(text), body: null };
+}
+/** the hub's codes that judge THIS report (validateForward's and the door's body bound): the same report, the same answer for ever.
+ *  Never `origin_instance_missing` / `origin_key_missing` / `body_bad`: they judge the instance or the road, so every report would go */
+const REPORT_CODES = Object.freeze(['text_not_text', 'text_missing', 'text_too_long', 'about_not_text', 'about_too_long', 'kind_unknown', 'origin_id_bad', 'too_large']);
+/** a code as a code is written: any other word of a target is never kept, logged or shown to an agent */
+const CODE_RE = /^[a-z0-9_]{1,40}$/;
+const codeOf = (answer) => { const c = answer && answer.body && answer.body.code; return typeof c === 'string' && CODE_RE.test(c) ? c : null; };
+/** the hub took the report: its own answer since the door's first version (the stored id and whether it had it; or `self`) */
+const isTaken = (b) => !!b && b.ok === true && (b.self === true || (typeof b.id === 'string' && ID_RE.test(b.id) && typeof b.duplicate === 'boolean'));
+
+/** an answer (its status, its body as answerOf read it) → 'sent' (the hub's own «taken») | 'drop' (400 / 413 / 422 with a code that
+ *  judges THIS report — a retry is the same answer) | 'no-door' (404 / 405 / 501: the target has NO feedback door — the fleet's
+ *  telemetry collector, a hub before this door or with its collector off. lane feedback-forward-404: an hourly retry of «not here» is
+ *  the same answer for ever, so the outbox PAUSES for that target — re-probed daily, the reports kept) | 'refused' (row B-5786: the
+ *  target, or what stands before it, refuses or is no hub: 401 / 403, a 400 / 413 / 422 without such a code, a redirect — never
+ *  followed —, a whole 2xx that is not the hub's. Nothing is lost: the report is kept, the next one is asked, retried on the backoff
+ *  until refusalVerdict pauses it) | 'retry' (no answer, 408, 429, 5xx, a body the verdict needs and that came cut: the backoff; the hub
+ *  answers a report it already took as a duplicate) */
+function sendVerdict(status, answer = null) {
   const s = Number(status) || 0;
-  if (s >= 200 && s < 300) return 'sent';
-  if (s === 400 || s === 413 || s === 422) return 'drop';
+  if (s >= 200 && s < 300) return !answer || !answer.read ? 'retry' : isTaken(answer.body) ? 'sent' : 'refused';
+  if (s >= 300 && s < 400) return 'refused';
+  if (s === 400 || s === 413 || s === 422) return !answer || !answer.read ? 'retry' : REPORT_CODES.includes(codeOf(answer)) ? 'drop' : 'refused';
   if (s === 404 || s === 405 || s === 501) return 'no-door';
   if (s === 401 || s === 403) return 'refused';   // row B-5786: retried on the backoff until refusalVerdict says it pauses
   return 'retry';
 }
-
-/** row B-5786: the refusals answered IN A ROW → { status, count, since } — a refusal of another status starts a new run
- *  (`run` null: none yet). Any answer that is not a refusal ends the run (the caller drops it). PURE */
-function refusalRun(run, status, now) {
-  const s = Number(status) || 0, t = Number(now) || 0;
-  if (run && Number(run.status) === s) return { status: s, count: (Number(run.count) || 0) + 1, since: Number.isFinite(Number(run.since)) ? Number(run.since) : t };   // its start kept (0 included)
-  return { status: s, count: 1, since: t };
+/** an answer in a word, for the item's `lastWhy` and the journal: the code, else what the status means here; '' = no answer at all */
+function answerWord(status, answer = null) {
+  const s = Number(status) || 0, code = codeOf(answer);
+  if (!s) return '';
+  if (code) return code;
+  const needsBody = (s >= 200 && s < 300) || s === 400 || s === 413 || s === 422;
+  if (needsBody && (!answer || !answer.read)) return `${s}, its answer cut`;
+  return s < 400 ? `${s}, not a hub's answer` : String(s);
 }
-/** row B-5786: does this run of refusals PAUSE the outbox now? 401: at LIMITS.refusedRun in a row; 403: once the run has lasted
- *  LIMITS.refusedSpanMs (each above: why). → 'pause' | 'retry'. PURE */
+
+/** row B-5786 (r15050): THE NEXT REPORT TO ASK — due (never one set aside alone for this door before its day), not yet asked in this pass,
+ *  the FEWEST TRIES first, then the oldest: no one report stands before the rest, whatever it makes the target answer. → item | null */
+function nextDue(queue, now, door, asked = new Set()) {
+  let best = null;
+  for (const x of queue || []) {
+    if (asked.has(x.id) || asideUntil(x, door) > now) continue;
+    const a = Number(x.tries) || 0, b = best ? Number(best.tries) || 0 : 0;
+    if (!best || a < b || (a === b && (Number(x.firstAt) || 0) < (Number(best.firstAt) || 0))) best = x;
+  }
+  return best;
+}
+/** the instant a report set aside alone is asked again at this door (0: it is not set aside there) */
+const asideUntil = (x, door) => (x && x.aside && x.aside.door === door ? Number(x.aside.until) || 0 : 0);
+/** row B-5786 (r15050): may a report NEVER REFUSED go while the target is paused for refusing? Yes until three different reports were
+ *  refused in that run: fewer cannot tell a bad report from a target that refuses, and one bad report would hold every later one */
+const neverRefused = (x) => !(Number(x.refusals) > 0);
+function earlyLook(pause, run, queue) {
+  if (!pause || (pause.reason !== 'refused' && pause.reason !== 'not-hub')) return false;
+  return ((run && run.ids) || []).length < LIMITS.refusedReports && (queue || []).some(neverRefused);
+}
+
+/** row B-5786: the refused PASSES IN A ROW → { status, count, since, ids, code, door } — a refusal of another status, or at another door, starts a new run
+ *  (`run` null: none yet). `ids`: the different reports refused in it, at most LIMITS.refusedReports; `code`: the last answer's. Any
+ *  answer that is not a refusal ends the run (the caller drops it). PURE */
+function refusalRun(run, status, now, { ids = [], code = null, door = null } = {}) {
+  const s = Number(status) || 0, t = Number(now) || 0;
+  const on = run && Number(run.status) === s && (!run.door || !door || run.door === door) ? run : null;   // another target starts its own run
+  const seen = [...new Set([...((on && on.ids) || []), ...ids])].slice(0, LIMITS.refusedReports);
+  if (on) return { status: s, count: (Number(on.count) || 0) + 1, since: Number.isFinite(Number(on.since)) ? Number(on.since) : t, ids: seen, code, door };   // its start kept (0 included)
+  return { status: s, count: 1, since: t, ids: seen, code, door };
+}
+/** row B-5786: does this run of refusals PAUSE the outbox now? 403: once the run has lasted LIMITS.refusedSpanMs; any other: at
+ *  LIMITS.refusedRun in a row (each above: why). → 'pause' | 'retry'. PURE */
 function refusalVerdict(run, now) {
   if (!run) return 'retry';
-  const s = Number(run.status) || 0;
-  if (s === 401) return (Number(run.count) || 0) >= LIMITS.refusedRun ? 'pause' : 'retry';
-  if (s === 403) return (Number(now) || 0) - (Number(run.since) || 0) >= LIMITS.refusedSpanMs ? 'pause' : 'retry';
-  return 'retry';
+  if (Number(run.status) === 403) return (Number(now) || 0) - (Number(run.since) || 0) >= LIMITS.refusedSpanMs ? 'pause' : 'retry';
+  return (Number(run.count) || 0) >= LIMITS.refusedRun ? 'pause' : 'retry';
 }
+/** the pause's reason for a refusal: what answered is no hub (a page at 2xx, a redirect), or it refuses */
+const refusalReason = (status) => (Number(status) < 400 ? 'not-hub' : 'refused');
 
 /** lane feedback-forward-404: the no-door pause holds while the door is the one that answered «not here», the target
  *  answers the version it answered then, and the day is not over — a new URL, a new version or the day's end lets ONE
@@ -174,6 +237,9 @@ const PAUSE_TEXT = i18nKey('Agent feedback stays on this instance: {target} has 
 const REFUSED_TEXT = i18nKey('Agent feedback stays on this instance: {target} refuses it');
 const REFUSED_DETAIL = i18nKey('The telemetry forward target («Forward diagnostics to a central collector») answered {status} at its feedback door {count} times in a row: it refuses this instance, and waiting does not change that. The reports stay on this instance — {n} waiting to be forwarded (past {max} the oldest is dropped). VibeSpace asks the target again once a day and sends them when it takes them.');
 const PAUSE_DETAIL = i18nKey('The telemetry forward target («Forward diagnostics to a central collector») answered {status} at its feedback door: it takes diagnostics, not agent feedback. The reports stay on this instance — {n} waiting to be forwarded (past {max} the oldest is dropped). VibeSpace asks the target again once a day and sends them when it takes them.');
+// row B-5786 (主开发 r15050): the pause of a target whose answer is no hub's — a page at 200, a redirect: neither «no door» nor «refuses» is true
+const NOT_HUB_TEXT = i18nKey('Agent feedback stays on this instance: {target} does not answer as a VibeSpace hub');
+const NOT_HUB_DETAIL = i18nKey('The telemetry forward target («Forward diagnostics to a central collector») answered {status} at its feedback door {count} times in a row, but not as a VibeSpace hub does: a sign-in page, a redirect or another app may stand there. The reports stay on this instance — {n} waiting to be forwarded (past {max} the oldest is dropped). VibeSpace asks the target again once a day and sends them when it takes them.');
 /** the pause in words → { log (the instance's line, once per pause — the target by its KIND, `who`, never its address: r12139),
  *  text / detail / i18n (the owner's For-you notice, the address kept —
  *  `text` stays the same for one target: the store's dedupe key) } */
@@ -188,6 +254,13 @@ function pauseWords({ target, status, waiting, reason = 'no-door', count = 0, wh
       i18n: { text: { key: REFUSED_TEXT, params: { target: p.target } }, detail: [{ key: REFUSED_DETAIL, params: { status: p.status, count: p.count, n: p.n, max: p.max } }] },
     };
   }
+  if (reason === 'not-hub') {
+    return {
+      log: `feedback forward paused: ${p.who} does not answer as a VibeSpace hub (${p.status}, ${p.count} in a row) — re-probed daily; ${waits}`,
+      text: fill(NOT_HUB_TEXT), detail: fill(NOT_HUB_DETAIL),
+      i18n: { text: { key: NOT_HUB_TEXT, params: { target: p.target } }, detail: [{ key: NOT_HUB_DETAIL, params: { status: p.status, count: p.count, n: p.n, max: p.max } }] },
+    };
+  }
   return {
     log: `feedback forward paused: ${p.who} has no feedback door (${p.status}) — re-probed daily; ${waits}`,
     text: fill(PAUSE_TEXT), detail: fill(PAUSE_DETAIL),
@@ -195,25 +268,24 @@ function pauseWords({ target, status, waiting, reason = 'no-door', count = 0, wh
   };
 }
 
-const lastOf = (r) => Number(r && (r.lastAt || r.at)) || 0;
-/** the hub admits a forwarded record: past LIMITS.perOrigin reports from its origin THAT origin's least recently reported
- *  goes, then the ring (M.LIMITS.ring) as the model drops — a forwarded report never folds into another (its mark goes
- *  back by its own id). → { list, dropped: [ids] } */
+/** the hub admits a forwarded record (row B-5786, 主开发 r15050): NO OPEN REPORT IS PUSHED OUT by another instance's — its origin was told
+ *  «taken» and holds it no more. Past LIMITS.perOrigin from its origin, or past the ring (M.LIMITS.ring), HANDLED records make place,
+ *  the longest handled first (the newest marks are the ones an origin has yet to pull). Nothing handled left, or fewer than
+ *  LIMITS.ownRoom places free of open forwarded reports ⇒ { full: true }: nothing changed, the door answers 503 hub_full and the origin
+ *  keeps the report (every release that forwards retries a 503). A forwarded report never folds into another (its mark goes back by
+ *  its own id). → { list, dropped: [ids] } | { list, dropped: [], full: true } */
 function admit(list, record) {
   const L = Array.isArray(list) ? list.slice() : [];
-  L.push(record);
-  const dropped = [];
   const key = record.origin && record.origin.key;
-  const mine = () => L.filter((r) => r.origin && r.origin.key === key);
-  for (let m = mine(); key && m.length > LIMITS.perOrigin; m = mine()) {
-    const old = m.reduce((a, b) => (lastOf(b) < lastOf(a) ? b : a));
-    dropped.push(old.id); L.splice(L.indexOf(old), 1);
-  }
-  while (L.length > M.LIMITS.ring) {
-    let k = 0;
-    for (let j = 1; j < L.length; j++) if (lastOf(L[j]) < lastOf(L[k])) k = j;
-    dropped.push(L[k].id); L.splice(k, 1);
-  }
+  const mine = (r) => !!(key && r.origin && r.origin.key === key), forwarded = (r) => !!r.origin, any = () => true;
+  const count = (f) => { let n = 0; for (const r of L) if (f(r)) n++; return n; };
+  const open = (f) => count((r) => f(r) && !M.isHandled(r));
+  if (open(mine) >= LIMITS.perOrigin || open(forwarded) >= M.LIMITS.ring - LIMITS.ownRoom || open(any) >= M.LIMITS.ring) return { list: L, dropped: [], full: true };
+  const dropped = [];
+  const place = (f) => { const k = M.longestHandled(L, f); dropped.push(L[k].id); L.splice(k, 1); };
+  while (count(mine) >= LIMITS.perOrigin) place(mine);
+  while (L.length >= M.LIMITS.ring) place(any);
+  L.push(record);
   return { list: L, dropped };
 }
 
@@ -240,4 +312,4 @@ function applyMark(record, mark, now) {
   return s.ok ? { ok: true, record: s.record, changed: true } : s;
 }
 
-module.exports = { LIMITS, KEY_RE, KEY_ID_RE, ID_RE, VERSION_HEADER, forwardDoors, wireBody, validateForward, outboxPush, backoffMs, sendVerdict, refusalRun, refusalVerdict, pauseHolds, pauseWords, PAUSE_TEXT, PAUSE_DETAIL, REFUSED_TEXT, REFUSED_DETAIL, admit, markOf, marksAnswer, applyMark };
+module.exports = { LIMITS, KEY_RE, KEY_ID_RE, ID_RE, CODE_RE, REPORT_CODES, VERSION_HEADER, forwardDoors, wireBody, validateForward, outboxPush, backoffMs, answerOf, sendVerdict, answerWord, nextDue, asideUntil, neverRefused, earlyLook, refusalRun, refusalVerdict, refusalReason, pauseHolds, pauseWords, PAUSE_TEXT, PAUSE_DETAIL, REFUSED_TEXT, REFUSED_DETAIL, NOT_HUB_TEXT, NOT_HUB_DETAIL, admit, markOf, marksAnswer, applyMark };

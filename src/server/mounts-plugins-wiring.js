@@ -239,7 +239,8 @@ require('../routes/feedback.js').registerFeedbackRoutes(app, {
   instance: () => ({ name: process.env.VIBESPACE_INSTANCE_NAME || os.hostname(), version: require('../../package.json').version }),
   collectorToken: () => process.env.VIBESPACE_TELEMETRY_INGEST_TOKEN || '', selfKeyId: () => feedbackForward.keyId(),
   forwardOf: (id) => feedbackForward.forwardOf(id),   // lane feedback-forward-404: `vibespace-feedback list` says a report stayed here
-  forwardWhy: (id) => feedbackForward.forwardWhy(id),   // list B1 (r12266): …and why a waiting one waits
+  forwardWhy: (id) => feedbackForward.forwardWhy(id),   // list B1 (r12266): …and why a waiting one waits; row B-5786: or the code it was refused by
+  log: (...a) => console.warn(...a),   // row B-5786: the hub's two forward doors journal what they take and refuse
 });
 feedbackForward.start();
 // THE VAULT (lane vault-e2e-password): the ONE holder of the DEK (memory only) and the provider of every store key under data/
