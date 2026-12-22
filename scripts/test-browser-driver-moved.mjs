@@ -289,7 +289,7 @@ async function inFlight(mod) {
   const bound = await press(1);
   ok(bound === 'moved_unseen' && N.acts.length === 0 && fresh.length === 1, 'the hold\'s bound passed and the new stream named no tab and sent no picture: NO CLOCK opens the gate, and no picture is asked of a tab nobody named', { bound, fresh: fresh.length });
   const old = { ok: true, data: pic('fresh of the old tab'), clientWidth: 10, clientHeight: 10, targetId: OLD_TAB }; fresh[0].r(old); for (const x of reads.splice(0)) x.r({ ok: true, clientWidth: 777, clientHeight: 555 });
-  await until(() => !r.freshBusy && reads.length === 1);         // …and the page's size is asked again, of the present driver
+  await until(() => !r.freshBusy && !r.vp.busy);                // both answers were judged (the page's size is read again with the new stream's first picture)
   ok(!v1.got.some(isPic('fresh of the old tab')) && r.lastFrame === null && (!r.viewport || r.viewport.clientWidth !== 777) && await press(2) === 'moved_unseen', 'a fresh picture and a page reading BEGUN BEFORE the move are the old tab\'s: neither is shown nor kept, the gate stays shut', { viewport: r.viewport });
   N.say(tabsRec([NEW_TAB, NEW_URL, true])); await until(() => r.activeTarget === NEW_TAB);
   const ask = async (n) => { w.past(); v1.send({ type: 'refresh' }); await until(() => fresh.length === n); return fresh[n - 1]; };
