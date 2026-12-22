@@ -41,8 +41,9 @@ const refusal = (why) => { const e = new Error(why); e.refusal = true; return e;
 /** a release of another chart: its stored values were read and name no user, so no Deployment of this chart was asked for. That is no read that failed */
 const NO_USER = 'not a workspace of this chart (its stored values name no user)';
 /** …and where it stops every other release too, the stage and the adopt, WHAT ENDS IT (主开发 r15688 (3): never passed over on a guess). A person's
- *  workspace whose stored values lost the user reads the same, so the sentence names that one beside «uninstall it» */
-const NO_USER_ENDS = `${NO_USER}. Nothing is written for any release while it stands in this namespace. Another chart's release: move it out of this namespace, or uninstall it. A person's workspace whose stored values lost the user: never uninstall it, store its user again`;
+ *  workspace whose user stands in no stored value reads the same, and its home's claim is named by the user: the look and the warning stand first,
+ *  and how its user is stored stands in the guide, for a wrong name there takes the home away */
+const NO_USER_ENDS = `${NO_USER}. While it stands in this namespace the stage and the adopt write nothing for any release. Look before you act, in «helm get manifest»: a Deployment vibespace-<user> there means a person's workspace; never uninstall it, the home goes with it (deploy/README.md, «A release that names no user»). None there: another chart's release, which belongs in a namespace of its own`;
 
 /** THE CLASS of a pod template (a parsed pod spec, JSON): what a template's proof must cover — the capabilities added, the device
  *  resources, the kinds of volumes, the security settings that decide where a pod can start. Values never enter it: names only. */

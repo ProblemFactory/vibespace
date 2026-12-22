@@ -680,8 +680,7 @@ NOW» is read again and printed.
   next start, never removed by the command. Every release's facts are read whole first — a release whose stored values could
   not be read is refused by name, never adopted anew over a standing seed — and every dry run is judged before the first write;
   what stands after each write is read from the live workload. ONE release that is refused stops the adopt, and the stage below,
-  for every other one. Another chart's release in that namespace is refused too: move it out of the namespace, or uninstall it.
-  A person's workspace whose stored values lost the user reads the same: never uninstall it, store its user again.
+  for every other one (another chart's release too: «A release that names no user», below).
 - `deploy/fleet-release/stage.mjs --id <target> --chart <chart> [--set key=value …] --prove <release>[,…] --deadline-days <n> --reason-file <reason.json> [--minutes <n>] [--contact <words>] [--app-floor <x.y.z>] [--target-out <file>] [--side-objects-reviewed] [--yes]`
   — the preflight and the diff for every release (refusals by name; a person's volume — a claim document, or the claim the
   workload mounts — or the workload's kind is never staged; a Secret the release does not render, minted by hand, is named
@@ -693,6 +692,22 @@ NOW» is read again and printed.
   judged by the pod's own reader, PRINTED in the plan, and WRITTEN (default `target-<id>.json` in the current folder) once the
   staging is done. Nobody writes it by hand. A file that already stands is kept when its words are the same (a re-run: its
   deadline stays), else the stage is refused before anything is read — the file is never overwritten.
+- **A release that names no user.** The stage and the adopt refuse it, and write nothing for any release while it stands in that
+  namespace. Look at what it is, before anything else:
+  `helm get manifest <release> -n <ns> | grep -A8 '^kind: Deployment'`
+  - No Deployment named `vibespace-<user>`: another chart's release. Install it in a namespace of its own, take its data there by
+    that chart's own way, then uninstall it here.
+  - A Deployment named `vibespace-<user>`: A PERSON'S WORKSPACE whose user stands in no stored value (it stands in a copy of the
+    chart's own `values.yaml`, or the workspace hangs under a parent chart). Never uninstall it: the home's claim is part of the
+    release and goes with it. The claim and the Deployment are NAMED by the user, so a user stored with another name makes a
+    second, empty workspace, and helm deletes the first one WITH ITS HOME. Take the user letter for letter from the label
+    `app.kubernetes.io/instance` printed above, never from the release's name (`u-ada` is the release, `ada` the user). Then,
+    with the very chart the release has now (`helm list -n <ns>`, its CHART), first a dry run:
+    `helm upgrade <release> <that chart> -n <ns> --reuse-values --set user=<that user> --dry-run | grep -A3 -E '^kind: (Deployment|PersistentVolumeClaim)'`
+    It must print the names the manifest has now; another name, or no claim where the manifest has one: stop. The same command
+    without `--dry-run` and the pipe stores the user. Where the pod template differs, the pod restarts and every running
+    conversation in it ends (above), so tell the person first. Under a parent chart a user stored at the top does not reach the
+    workspace: leave it as it stands and tell the maintainers.
 - `deploy/fleet-release/status.mjs --id <target>` — one line a release (at the target · staged and held · releasing · still
   stopping · not back · not staged · no road · no Deployment stands · a fact unread · a newest revision pending or failed, with
   the next step), the loud lines first, the fence and the grant present, absent or not read (a read that failed or was refused is
