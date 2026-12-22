@@ -107,9 +107,10 @@ const cidOf = (n) => `bbbbbbbb-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let seq = 0;
 const dirOf = (tag) => { const d = path.join(ROOT, `${tag}-${++seq}`); fs.mkdirSync(d, { recursive: true }); return d; };
 /** one process's delivery over `dataDir` (the REAL modules, or copies): the list, the park and the hand-over memory */
-function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined, graceMs = undefined } = {}) {
+function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined, doorMs = undefined } = {}) {
   const c = { now: T0 };
-  const writer = roomyDoors(SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } }, ...(graceMs ? { graceMs } : {}) }), STAND);   // graceMs: the sync bound a third of it
+  const writer = roomyDoors(SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } }), STAND);
+  if (doorMs) { const f0 = writer.flushSync; writer.flushSync = (names, o) => f0(names, o && o.budgetMs > doorMs ? { ...o, budgetMs: doorMs } : o); }   // doorMs: a door's wait for a landing (the product's 500 ms), short where a leg holds the write past it
   const retryClock = { now: () => c.now, setTimeout: () => ({}), clearTimeout: () => { } };
   const sessions = new Map(), live = new Set(), posts = [], logs = [], said = [];
   const deliver = D.create({
@@ -123,6 +124,9 @@ function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined, graceMs = 
   const goLive = (cid) => { live.add(cid); const s = { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false }; sessions.set('w-' + cid, s); return s; };
   return { deliver, view, posts, logs, said, goLive, c, writer, kill: () => { try { writer.stop(); } catch { } } };
 }
+/** an act that waits for a write its storage refuses: the writer's next try asked at once (its own flush of the list, which reads no backoff),
+ *  never waited for at its own pace — one second after a failure, judged once in test-handover-record-retry R1 (主开发 r15718) */
+const refusedNow = async (r, dir, act) => { const list = path.join(dir, STASH); let over = false; const p = act.finally(() => { over = true; }); p.catch(() => { }); while (!over) { if (r.writer.pending(list)) r.writer.flushSync([list]); await sleep(2); } return p; };
 /** THE KILL of a process: its writer stopped — nothing it still owes lands after (a new rig over the same folder is the next start) */
 const kill = (r) => { if (r) r.kill(); };
 const readJson = (dir, f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
@@ -346,7 +350,7 @@ console.log('H3 a later hand-over delivered the restored originals from memory �
     const dir = dirOf(tag), Y = cidOf(9);
     const r1 = rig(dir, { S }); await handOverAndEcho(r1, Y, { failStash: true });
     FAIL.add(STASH); let h = null, m = null;   // the list still refuses: a second hand-over takes the restored originals from memory
-    try { r1.c.now += 60e3; h = await r1.view.handOver('w-' + Y); m = memo(dir); } finally { kill(r1); FAIL.delete(STASH); }   // the KILL, before the refusal goes
+    try { r1.c.now += 60e3; h = await refusedNow(r1, dir, r1.view.handOver('w-' + Y)); m = memo(dir); } finally { kill(r1); FAIL.delete(STASH); }   // the KILL, before the refusal goes
     const r2 = rig(dir, { S }); await sleep(40);
     const words = r2.said.find((l) => /restore.* landed in the list/.test(l)) || '';
     const out = { second: !!(h && h.ok), posts: r1.posts.length, memoOwed: m.owed, after: originals(r2, Y), words };
@@ -405,12 +409,14 @@ console.log('D1 the loop writes neither the list nor the memory itself, at a dra
 
 console.log('D2 the press posts only once its claim is on disk (a slow write of the list placed)');
 {
-  const run = async (S, tag) => {
+  const run = async (S, tag, red = false) => {
     const dir = dirOf(tag), P = cidOf(23), r = rig(dir, { S });
     try {
       stashThree(r, P, 'claimed'); r.goLive(P);
-      STAND.clearApplied(STASH); STAND.hold(STASH, 300);   // PLACED: every write of the list held 300 ms by its storage (the claim's too)
-      let h = null; try { h = await r.view.handOver('w-' + P); } finally { STAND.unhold(STASH); }
+      STAND.clearApplied(STASH); STAND.holdUntil(STASH);   // PLACED: every write of the list held by its storage (the claim's too) until this leg lets it go
+      let h = null; const p = r.view.handOver('w-' + P); p.catch(() => { });
+      try { await until(() => STAND.applied(STASH).includes('hold')); await until(() => r.posts.length > 0, red ? 8000 : 60); } finally { STAND.unhold(STASH); }   // the red posts while its claim is held; the product does not, however long: 60 ms of it are looked at
+      h = await p;
       const at = r.posts.length ? hoOnDisk(r.posts[r.posts.length - 1].listAtPost, P) : null;
       return { posted: !!(h && h.ok), at, applied: STAND.applied(STASH).filter((x) => x === 'hold').length };
     } finally { kill(r); }
@@ -418,18 +424,20 @@ console.log('D2 the press posts only once its claim is on disk (a slow write of 
   const d2 = await run(SH, 'd2');
   ok(d2.posted && d2.applied > 0 && d2.at && d2.at.n === 3 && d2.at.stamped === 3, `D2 THE CLAIM BEFORE THE FRAME: at the post the list's FILE held the three entries, each stamped by the hand-over (${d2.at && d2.at.stamped} of ${d2.at && d2.at.n}; the slow write applied ${d2.applied} time(s))`, d2);
   PLANTS.clear();
-  const d2x = await run(copyOf(SP, [[CLAIM_WAIT_U3B, "      " + MARK('D2') + "\n"]], 'the post not waiting for its claim'), 'd2x');
+  const d2x = await run(copyOf(SP, [[CLAIM_WAIT_U3B, "      " + MARK('D2') + "\n"]], 'the post not waiting for its claim'), 'd2x', true);
   redIf((PLANTS.get('D2') || 0) > 0, `the copy's post ran ${PLANTS.get('D2') || 0} time(s)`, d2x.posted && d2x.at && d2x.at.stamped === 0, `D2 RED CONTROL (the post not waiting for its claim): the frame left while the file held no stamp (${d2x.at && d2x.at.stamped} of ${d2x.at && d2x.at.n})`, d2x);
 }
 
 console.log('D3 the claim\'s wait is bounded: past it the post goes on, said (a claim held longer than the bound)');
 {
-  const run = async (S, tag) => {
+  const run = async (S, tag, red = false) => {
     const dir = dirOf(tag), P = cidOf(24), r = rig(dir, { S, claimLandMs: 100 });
     try {
       stashThree(r, P, 'bounded'); r.goLive(P);
-      STAND.hold(STASH, 600);   // PLACED: the claim's write held far past the bound of 100 ms
-      let h = null; try { h = await r.view.handOver('w-' + P); } finally { STAND.unhold(STASH); }
+      STAND.holdUntil(STASH);   // PLACED: the claim's write held past the bound of 100 ms: until the frame is posted (the red, which waits for the claim: three bounds)
+      let h = null; const p = r.view.handOver('w-' + P); p.catch(() => { });
+      try { await until(() => r.posts.length > 0, red ? 300 : 8000); } finally { STAND.unhold(STASH); }
+      h = await p;
       const at = r.posts.length ? hoOnDisk(r.posts[r.posts.length - 1].listAtPost, P) : null;
       return { posted: !!(h && h.ok), at, said: r.said.filter((l) => /the claim of hand-over \S+ \(3 entries\) is not on disk within 0\.1 s — held in memory, the post goes on/.test(l)).length };
     } finally { kill(r); }
@@ -437,7 +445,7 @@ console.log('D3 the claim\'s wait is bounded: past it the post goes on, said (a 
   const d3 = await run(SH, 'd3');
   ok(d3.posted && d3.at && d3.at.stamped === 0 && d3.said === 1, `D3 THE BOUND: the claim still in flight at 0.1 s — the post went on (the file at the post: ${d3.at && d3.at.stamped} stamped), said once (${d3.said})`, d3);
   PLANTS.clear();
-  const d3x = await run(copyOf(SP, [[CLAIM_BOUND_U3B, "    try { " + MARK('D3') + "ok = await d.whenStashOnDisk({ timeoutMs: 1e9 }); } catch { ok = false; }"]], 'an unbounded wait'), 'd3x');
+  const d3x = await run(copyOf(SP, [[CLAIM_BOUND_U3B, "    try { " + MARK('D3') + "ok = await d.whenStashOnDisk({ timeoutMs: 1e9 }); } catch { ok = false; }"]], 'an unbounded wait'), 'd3x', true);
   redIf((PLANTS.get('D3') || 0) > 0, `the copy's wait ran ${PLANTS.get('D3') || 0} time(s)`, d3x.posted && d3x.at && d3x.at.stamped === 3 && d3x.said === 0, `D3 RED CONTROL (an unbounded wait): the post waited the whole held write (the file at the post: ${d3x.at && d3x.at.stamped} stamped), nothing said`, d3x);
 }
 
@@ -469,7 +477,7 @@ const KEEP_U3B = "    if (!stored && entry.ref && !stashHold.held() && !stashInF
 console.log('D5 a ref\'d entry whose write is still IN FLIGHT at its door\'s bound is kept and said «not on disk yet» — never taken back (r8169 (4))');
 {
   const run = async (D, tag) => {
-    const dir = dirOf(tag), C = cidOf(27), r = rig(dir, { D, graceMs: 600 });   // the sync bound 200 ms
+    const dir = dirOf(tag), C = cidOf(27), r = rig(dir, { D, doorMs: 60 });   // the door behind the hold waits 60 ms of it, not the product's 500
     try {
       r.deliver.stashFor(C, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up first entry' });   // lands: no hold yet
       await r.deliver.whenStashOnDisk({ timeoutMs: 8000 });   // its landing, waited for: the hold below is placed after it
