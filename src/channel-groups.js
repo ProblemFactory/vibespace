@@ -540,17 +540,17 @@ function nearMembers(token, members) {
 function atRefusal(scan, members) {
   if (!scan) return null;
   const list = (members || []).filter((m) => m && m.member).map((m) => ({ conversationId: m.member, name: m.name || m.member }));
-  const say = (s) => piece(s, 80);
+  const short = (s) => piece(s, 80);
   if (scan.bad && scan.bad.length) return { ...err('bad-request', 'a picked @mention no longer sits on its @ in the text, or names no member — nothing was sent; pick it again'), token: '', candidates: [] };
   if (scan.ambiguous && scan.ambiguous.length) {
     const a = scan.ambiguous[0];
     const candidates = list.filter((c) => a.ids.includes(c.conversationId));
-    return { ...err('ambiguous-mention', `"@${say(a.token)}" names ${candidates.length} members of this group — nothing was sent; @ the one you mean by its conversation id (or --at <id>): ${candidates.map((c) => c.conversationId).join(', ')}`), token: a.token, candidates };
+    return { ...err('ambiguous-mention', `"@${short(a.token)}" names ${candidates.length} members of this group — nothing was sent; @ the one you mean by its conversation id (or --at <id>): ${candidates.map((c) => c.conversationId).join(', ')}`), token: a.token, candidates };
   }
   if (scan.unknown && scan.unknown.length) {
     const u = scan.unknown[0];
     const candidates = nearMembers(u.token, members);
-    return { ...err('unknown-mention', `"@${say(u.token)}" is not a member of this group — nothing was sent. Members: ${list.slice(0, 12).map((c) => say(c.name)).join(', ') || '(none)'}${list.length > 12 ? ` +${list.length - 12} more` : ''}. @ one of them by name or id (or --at <name|id>); a literal "@word" goes in backticks as code`), token: u.token, candidates };
+    return { ...err('unknown-mention', `"@${short(u.token)}" is not a member of this group — nothing was sent. Members: ${list.slice(0, 12).map((c) => short(c.name)).join(', ') || '(none)'}${list.length > 12 ? ` +${list.length - 12} more` : ''}. @ one of them by name or id (or --at <name|id>); a literal "@word" goes in backticks as code`), token: u.token, candidates };
   }
   return null;
 }

@@ -174,6 +174,7 @@ function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodo
    *  they filed closed, said once → { lines, closed }. Once per boot, with the For-you store up — none yet ⇒ nothing
    *  rewritten, `later: true`, tried again in `retryMs` (and by the next report). */
   let rejudging = null, retry = null, noSyncSaid = false;   // noSyncSaid: a file system that does no sync — the rewrite lands, said once (B-574d)
+  const sayNoSync = (w) => { if (!noSyncSaid) { noSyncSaid = true; log.warn?.(w); } };
   const storeUp = () => { try { const t = getUserTodos && getUserTodos(); return t && typeof t.idsWhere === 'function' && typeof t.setStatusMany === 'function' ? t : null; } catch { return null; } };
   function later() {
     if (!retry) { retry = setTimeout(() => { retry = null; rejudge(); }, retryMs); if (retry.unref) retry.unref(); }
@@ -205,7 +206,7 @@ function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodo
         if (t == null) continue;
         const was = t.split('\n'), out = was.map((l) => { if (!raws.has(l)) return l; const { noticed: _n, ...r } = JSON.parse(l); return JSON.stringify({ ...r, kind: C.KIND_SANITIZER, rejudged: at }); });
         if (out.every((l, i) => l === was[i])) continue;
-        try { FC.renameSynced(f + '.rejudge', f, out.join('\n'), { mode: 0o600, where: '[csp] the re-judged report lines', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; log.warn?.(w); } } }); for (const l of was) if (raws.has(l)) landed.add(l); } catch (e) { log.warn?.(`[csp] data/${FILE} was not re-judged — ${e && e.code || e && e.message} (its notice stays; the next boot tries again)`); }
+        try { FC.renameSynced(f + '.rejudge', f, out.join('\n'), { mode: 0o600, where: '[csp] the re-judged report lines', say: sayNoSync }); for (const l of was) if (raws.has(l)) landed.add(l); } catch (e) { log.warn?.(`[csp] data/${FILE} was not re-judged — ${e && e.code || e && e.message} (its notice stays; the next boot tries again)`); }
       }
       jr.changed();   // the file's end is not what the appender knew
       load();

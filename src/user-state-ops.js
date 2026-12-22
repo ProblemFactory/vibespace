@@ -890,7 +890,7 @@ function sameKey(a, b) {
  *   send(body, {signal}) → Promise<{ok: true, rev, epoch, refused?, old?: [{batch, error}]} | {ok: false, refused?, status?, error?}>
  *                          (a throw = not reached)
  *   setTimer(fn, ms) / clearTimer(t); now() — the device's WALL clock; onView(view) — the shown state changed
- *   say(kind, info) — 'refused' {code} (a refusal: the act is taken back) | 'old' {count} (the 7-day rule took back what the page
+ *   say (kind, info) — 'refused' {code} (a refusal: the act is taken back) | 'old' {count} (the 7-day rule took back what the page
  *            showed) | 'not-taken' {} (the ops door has answered 404 for NOT_TAKEN_WAIT_MS — once a streak) | 'taken' {} (its acts
  *            landed since: the words taken back) — the ONLY words (round 9); refetch() —
  *            ask for the server's state

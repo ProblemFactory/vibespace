@@ -44,19 +44,19 @@ function mergePricing(file, layer, { shipped = {}, checked = null } = {}) {
         const cur = at.map((key) => tiers[key] || tiers._default);
         if (cur.every((r) => sameRates(r, c.row))) continue; // the table already prices it as the CLI does
         const own = at[0] === k;
-        const say = (used, fellOn, row) => disagreements.set(c.id, { id: c.id, label: c.label, key: k, fellOn, ours: row || null, catalog: c.row, used, cli: c.cli, builtAt: c.builtAt });
+        const disagree = (used, fellOn, row) => disagreements.set(c.id, { id: c.id, label: c.label, key: k, fellOn, ours: row || null, catalog: c.row, used, cli: c.cli, builtAt: c.builtAt });
         if (own) {
           decided.add(k);
-          if (sources[k] && sources[k].from === 'you') { say('you', k, tiers[k]); continue; }
+          if (sources[k] && sources[k].from === 'you') { disagree('you', k, tiers[k]); continue; }
           const newer = Number.isFinite(checkedEnd) && Date.parse(c.builtAt || '') > checkedEnd;
-          say(newer ? 'catalog' : 'shipped', k, tiers[k]);
+          disagree(newer ? 'catalog' : 'shipped', k, tiers[k]);
           if (newer) { tiers[k] = c.row; sources[k] = { from: 'catalog', cli: c.cli, builtAt: c.builtAt, id: c.id }; moved = true; }
           continue;
         }
         if (Object.prototype.hasOwnProperty.call(tiers, k)) { decided.add(k); continue; } // a longer key holds the id: leave it
         const fellOn = at[0];
-        if (sources[fellOn] && sources[fellOn].from === 'you') { decided.add(k); say('you', fellOn, tiers[fellOn]); continue; } // the person's family row / custom key stands for this model
-        say('catalog', fellOn, tiers[fellOn] || tiers._default);
+        if (sources[fellOn] && sources[fellOn].from === 'you') { decided.add(k); disagree('you', fellOn, tiers[fellOn]); continue; } // the person's family row / custom key stands for this model
+        disagree('catalog', fellOn, tiers[fellOn] || tiers._default);
         tiers[k] = c.row; sources[k] = { from: 'catalog', cli: c.cli, builtAt: c.builtAt, id: c.id };
         decided.add(k); moved = true;
       }

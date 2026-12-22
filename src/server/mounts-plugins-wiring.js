@@ -299,7 +299,7 @@ const signInNotice = require('./sign-in-notice.js').create({ userTodos, grants: 
   keyNow: (k) => { const GMk = require('../grant-model.js'); for (const [id, s] of activeSessions) { if (s && GMk.conversationKeysOf(s, s._webuiId || id).includes(k)) return GMk.conversationKeyOf(s, s._webuiId || id); } return null; } });
 require('../routes/sign-in-notice.js').register(app, { engine: signInNotice, activeSessions, log: (m) => console.log(m),
   machineOf: (s) => require('./sign-in-notice.js').machineNameOf(vaultHostOf(s && s.host) || (s && s._dialDeviceId ? vaultHostOf('dial-' + s._dialDeviceId) : null)) });   // B-1bdf unit 2a: a paired conversation's machine, by its NAME (never its address: r9243 (6))
-const vaultRun = require('./vault-run-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, sources: vaultSources, userTodos, log: (m) => console.log('[vault-run]', m),
+const vaultRun = require('./vault-run-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, sources: vaultSources, userTodos, log: (m) => console.log(`[vault-run] ${m}`),
   spawnPriority: () => require('./spawn-priority.js').priorityFor({ serverSetting, local: true, log: console }),   // B-7f18: a run's command starts below the hub, as a conversation does (the setting read per run)
   useGrants: vaultUseGrants, useFacts: vaultUseFacts, groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; },
   notice: (key, text, o) => (typeof serverNotice === 'function' ? serverNotice(key, text, o) : 0),   // lane vault-standing-request r7: a run the 1-hour window let through pops ONE notice on every open client (never filed in For you)
@@ -320,7 +320,7 @@ setTimeout(() => { try { const n = vaultRun.reconcile(); if (n) console.log(`[va
 // design q-047 L1 (lane vault-totp): TWO-STEP CODES — the vault's `totp:<name>` entries (src/server/vault-totp.js over PURE
 // src/totp.js): a person sees the CODE (no 「验证是你」, audited); a conversation — THIS RUN of it (its token's digest) — or a
 // Task Group a person granted gets it; the seed only behind the reveal door, never to an agent
-const vaultTotp = require('./vault-totp.js').create({ dataDir: path.join(rootDir, 'data'), vault, log: (m) => console.log('[vault-totp]', m) });
+const vaultTotp = require('./vault-totp.js').create({ dataDir: path.join(rootDir, 'data'), vault, log: (m) => console.log(`[vault-totp] ${m}`) });
 // the RUNNING session that carries `cid` AS ITS OWN (addressableId: a pending fork shares its parent's id and is never picked —
 // test-msg-cli-groups §2c); a use by such a fork presents another token, so the parent's run-bound grant never covers it
 const totpSessionOf = (cid) => [...activeSessions.values()].find((s) => s && !s.isTmuxView && require('../claude-lock-capture.js').addressableId(s) === cid) || null;
@@ -337,8 +337,8 @@ const browserLogins = require('./browser-logins.js').create({ vault, grants: () 
 // lane vault-paste-request (the owner 2026-10-23: 「应该允许你给我弹一个保险库输入框让我直接 paste 进去」): an agent ASKS for a secret, the
 // owner PASTES it into its For-you item's masked box (or refuses); the value goes to the one writer of its place (a registry
 // field: the integration store; a free entry: the vault's `secret:<id>`); the asker reads a receipt at its next turn (the stash)
-const vaultPaste = require('./vault-paste-door.js').create({ vault, integrations, userTodos, deliver, vaultRun, vaultJob, contents: vaultContents, useGrants: vaultUseGrants, logins: browserLogins, totp: vaultTotp, runOf: totpRunOf, setting: (k) => serverSetting(k), log: (m) => console.log('[vault-paste]', m) });   // useGrants + setting: lane vault-use-grants (a request's default grant)
-const vaultJobSecrets = require('./job-secrets-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, paste: vaultPaste, userTodos, log: (m) => console.log('[vault-job-secrets]', m) });   // B-ef1b: the retired job-secrets notice's two buttons (move into the vault / delete the file)
+const vaultPaste = require('./vault-paste-door.js').create({ vault, integrations, userTodos, deliver, vaultRun, vaultJob, contents: vaultContents, useGrants: vaultUseGrants, logins: browserLogins, totp: vaultTotp, runOf: totpRunOf, setting: (k) => serverSetting(k), log: (m) => console.log(`[vault-paste] ${m}`) });   // useGrants + setting: lane vault-use-grants (a request's default grant)
+const vaultJobSecrets = require('./job-secrets-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, paste: vaultPaste, userTodos, log: (m) => console.log(`[vault-job-secrets] ${m}`) });   // B-ef1b: the retired job-secrets notice's two buttons (move into the vault / delete the file)
 // lane chat-attachments-persist (the cut, 主开发 2026-11-13: «the record is the store»): a picture a message showed is READ
 // from the record it came in (the route, through the transcript service: this hub's transcript worker, or a paired
 // machine's agent); the files a person dropped into a temporary folder live with the conversation — the store, its stray
@@ -508,7 +508,7 @@ const endProposals = require('./end-proposals.js').create({ userTodos, deliver, 
   wakeRowsNow: require('./end-proposals.js').wakeRowsReader({ getJobs: () => (jobsWiring && typeof jobsWiring.getJobs === 'function' ? jobsWiring.getJobs() : null) }),
   // THE FACT a conversation stopped: its kept record (boot-restore stoppedSessions) — a live set still filling is never evidence
   endedKeys: async () => { const f = (listSources() || {}).stoppedSessions; const list = typeof f === 'function' ? await f() : []; return (Array.isArray(list) ? list : []).filter((r) => r && r.backendSessionId && !r.forkPending).map((r) => `${r.backend || 'claude'}:${r.backendSessionId}`); },
-  log: (m) => console.log('[end-proposals]', m) });
+  log: (m) => console.log(`[end-proposals] ${m}`) });
 // the sweep rides THE session list's one notify point through conversation-ops (server.js broadcastActiveSessions calls its
 // settleBirthGroups there) — no line of its own in the server file (主开发's cure, must 3: at the cap, code moves OUT of server.js)
 require('./conversation-ops.js').provide({ onSessionList: () => { endProposals.sweep().catch(() => { }); } });
@@ -516,7 +516,7 @@ require('./conversation-ops.js').provide({ savePicks: (rows) => (persistenceRout
 if (typeof persistenceRouter.onUserStateLift === 'function') persistenceRouter.onUserStateLift(() => require('./conversation-ops.js').settlePicks());   // 主开发 r15210: picks owed while the list was held land at its lift, before any later save
 if (jobsWiring && typeof jobsWiring.setProposalDoor === 'function') jobsWiring.setProposalDoor((caller, a) => endProposals.proposeWakeGrant(caller, a));   // piece 7's job tool ends here
 require('../routes/end-proposals.js').registerEndProposalRoutes(app, { proposals: endProposals });
-const automation = require('./automation-engine.js').create({ dataDir: path.join(rootDir, 'data'), vault, userTodos, attention: vaultAttention, groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; }, log: (m) => console.log('[automation]', m),
+const automation = require('./automation-engine.js').create({ dataDir: path.join(rootDir, 'data'), vault, userTodos, attention: vaultAttention, groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; }, log: (m) => console.log(`[automation] ${m}`),
   // lane feedback-handled-verb: + feedback.handled / feedback.list over THE feedback store (the owner's PATCH's own call)
   // lane conversations-archive-verb: the archive verb's seams on conversation-ops' automationVerbs — the sidebar's own archived-list
   // write, the For-you store's open asks of a conversation (its own: by agent, not a notice) and their dismissal, the turn fact, and
@@ -987,7 +987,7 @@ const { DialSessionBridge } = require('../dial-session-bridge');
 const dialBridge = new DialSessionBridge({
   deviceForDial,
   hostTokenFor: (deviceId) => agentdHostToken('dial-' + deviceId),
-  log: (m) => console.log('[dial-bridge]', m),
+  log: (m) => console.log(`[dial-bridge] ${m}`),
   onProgram: dialProgramOpened,   // B-7e2d's follow (r15077): boot-restore's own — a Codex terminal's new program lets its old thread id go
 });
 // Standalone device install: serve the agentd bundle + installer (public — the

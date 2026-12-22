@@ -537,7 +537,7 @@ console.log('M machine-mounts.json\'s one-time ingest: a failed sync keeps the l
   const t = boot(require(path.join(REPO, MM)));
   ok(t.asked === 1 && !t.threw && t.store === null && t.legacyKept && !t.migrated && t.temps.length === 0 && t.failedSaid && t.owed,
     'M the ingest\'s save under a placed EIO: a sync asked, the save FAILED and said, no machine-mounts.json and no temp, the legacy store NOT renamed .migrated, the ingest marked OWED (the next start runs it again)', t);
-  let r1 = null, y1 = null; try { r1 = boot(copyOf(MM, [["      require('./fd-close.js').renameSynced(this._file + '.tmp', this._file, json, { mode: 0o600, where: 'machine-mounts.json', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; this.log(w); } } });", "      const t = this._file + '.tmp';\n      fs.writeFileSync(t, json, { mode: 0o600 });\n      fs.renameSync(t, this._file);"]], 'm-release-ingest')); } catch (e) { y1 = e.message; }
+  let r1 = null, y1 = null; try { r1 = boot(copyOf(MM, [["      require('./fd-close.js').renameSynced(this._file + '.tmp', this._file, json, { mode: 0o600, where: 'machine-mounts.json', say: (w) => sayNoSync(this.log, w) });", "      const t = this._file + '.tmp';\n      fs.writeFileSync(t, json, { mode: 0o600 });\n      fs.renameSync(t, this._file);"]], 'm-release-ingest')); } catch (e) { y1 = e.message; }
   ok(!!r1 && r1.asked === 0 && !!r1.store && r1.store.includes('hm-made1') && r1.migrated && !r1.legacyKept,
     'M RED CONTROL: the release\'s ingest asks no sync — the store takes its name unsynced and the legacy store is renamed away beside it', r1 || y1);
   let r2 = null, y2 = null; try { r2 = boot(copyOf(MM, [["this._state.legacyOwed = true; this.log(", "this.log("]], 'm-no-owed-mark')); } catch (e) { y2 = e.message; }

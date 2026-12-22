@@ -720,7 +720,7 @@ console.log('③d a handler the sanitizer\'s inert parse set and dropped is `san
       ok(s3.calls === 'open sync close rename open sync close rename' && gateOf(rej(FN)) && gateOf(rej(FN + '.1')) && nos.length === 1 && !nos[0].includes(path.sep + 'data'),
         'B-574d a file system that does no sync at all (a placed EINVAL) LANDS both rewrites — said ONCE, no path in the words', { calls: s3.calls, said: nos, told: s3.H.told });
       await s3.H.close();
-      const REL_AT = "        try { FC.renameSynced(f + '.rejudge', f, out.join('\\n'), { mode: 0o600, where: '[csp] the re-judged report lines', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; log.warn?.(w); } } }); for (const l of was) if (raws.has(l)) landed.add(l); }";
+      const REL_AT = "        try { FC.renameSynced(f + '.rejudge', f, out.join('\\n'), { mode: 0o600, where: '[csp] the re-judged report lines', say: sayNoSync }); for (const l of was) if (raws.has(l)) landed.add(l); }";
       const REL = load(path.join(REPO, 'src/server/csp-reports.js'), editAnchor(srcK, REL_AT, "        try { fs.writeFileSync(f + '.rejudge', out.join('\\n'), { mode: 0o600 }); fs.renameSync(f + '.rejudge', f); for (const l of was) if (raws.has(l)) landed.add(l); }", 'src/server/csp-reports.js'));   // stale-pins: kept (the release's rewrite — this red control's own text)
       const s4 = await tracedRe(homes.release, bootRe(REL, homes.release));
       ok(s4.r.lines === 1 && !/sync/.test(s4.calls) && verdictOf(/rename/.test(s4.calls)), 'RED B-574d the release\'s rewrite: renamed over the lines with NO sync of its temp — a power cut can leave the name over no bytes after the notice closed', { calls: s4.calls, r: s4.r });

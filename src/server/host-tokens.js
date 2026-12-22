@@ -98,10 +98,10 @@ function create({ dataDir, agentdDir = path.join(dataDir, 'agentd'), mint = () =
     throw hold.refusal(`the link to ${machineOf(hostId)}`);
   }
   /** torn bytes kept aside (their copy named): a FRESH token, written over the torn file off the loop (0600) — the machine is paired again */
-  function renew(hostId, f, copyName) {
+  function renew(hostId, f, keptAs) {
     const tok = mint();
     renewing.set(hostId, tok);
-    log.warn?.(`[host-tokens] the link token of ${hostId} was torn — its bytes are kept aside as ${copyName}; a new one is written: pair the machine again`);
+    log.warn?.(`[host-tokens] the link token of ${hostId} was torn — its bytes are kept aside as ${keptAs}; a new one is written: pair the machine again`);
     try {   // THE STORE WRITER's thread writes it (whole, synced, then put in place) — never the hub's loop
       require('../store-writer.js').storeWriter().dirty(f, { name: 'host-token.write', rank: 0, mode: 0o600, makeDir: true, produce: () => (renewing.get(hostId) === tok ? tok : null),   // unpaired meanwhile: nothing written
         onWritten: (ok, e) => {

@@ -112,8 +112,8 @@ function create({ dir = null, log = console, now = () => Date.now(), pollMs = PO
   function apply(slot, out, { boot }) {
     const rel = slot.layer === 'release' ? `${OVERRIDE_DIR}/${FILES[slot.kind]}` : FILES[slot.kind];
     if (out.error) {
-      const line = `[presets] ${rel} could not be read (${out.error.code}: ${out.error.detail}) — ${slot.list ? 'keeping the previous presets' : (boot ? 'no presets from it until it is fixed' : 'it offers no presets until it is fixed')}`;
-      if (slot.said !== line) { slot.said = line; log.error(line); }
+      const unreadLine = `[presets] ${rel} could not be read (${out.error.code}: ${out.error.detail}) — ${slot.list ? 'keeping the previous presets' : (boot ? 'no presets from it until it is fixed' : 'it offers no presets until it is fixed')}`;
+      if (slot.said !== unreadLine) { slot.said = unreadLine; log.error(unreadLine); }
       slot.error = { layer: slot.layer, file: FILES[slot.kind], code: out.error.code, kept: !!slot.list };
       return;
     }
@@ -137,9 +137,9 @@ function create({ dir = null, log = console, now = () => Date.now(), pollMs = PO
   let relaySaid = '';
   function sayRelay(m) {
     const v = m && typeof m.facts.relayUrl === 'string' ? m.facts.relayUrl : '';
-    const line = v && !ROAD.relayPageOf(v) ? `[presets] ${m.layerOf.relayUrl === 'release' ? `${OVERRIDE_DIR}/${FILES.fleet}` : FILES.fleet}: relayUrl is not a relay page address (https, no credentials / query / fragment, never a loopback host) — no fleet relay page until it is fixed` : '';
-    if (line && line !== relaySaid) log.warn(line);
-    relaySaid = line;
+    const relayLine = v && !ROAD.relayPageOf(v) ? `[presets] ${m.layerOf.relayUrl === 'release' ? `${OVERRIDE_DIR}/${FILES.fleet}` : FILES.fleet}: relayUrl is not a relay page address (https, no credentials / query / fragment, never a loopback host) — no fleet relay page until it is fixed` : '';
+    if (relayLine && relayLine !== relaySaid) log.warn(relayLine);
+    relaySaid = relayLine;
   }
 
   /** A file in the directory (or override/) the reader does not know — a

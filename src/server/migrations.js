@@ -1235,8 +1235,8 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     try {
       const rep = grantsUnify({ ensure: false });
       if ((rep.seeded || 0) + (rep.kept || 0) > 0) {
-        const line = `[migrate] ${id} rearmed: data/grants.json was missing while the lists from before the upgrade are still on disk — ${rep.seeded} grant row(s) carried again (a grant changed since the upgrade reads as it did before it)`;
-        console.warn(line); say(line);
+        const rearmedLine = `[migrate] ${id} rearmed: data/grants.json was missing while the lists from before the upgrade are still on disk — ${rep.seeded} grant row(s) carried again (a grant changed since the upgrade reads as it did before it)`;
+        console.warn(rearmedLine); say(rearmedLine);
         return { status: 'rearmed', report: rep };
       }
       const missingLine = 'grants_store_missing: data/grants.json is missing and no list from before the upgrade is left to carry — every door is closed (nobody may use anything) until access is given again';   // B-ae8c: one declaration a name (the census follows it)

@@ -258,8 +258,8 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     const out = { ...row, ...M.machinePickRow(row) };
     const ms = Date.now() - t0;
     log.log?.(MC.probeLine(h.id, ms, out.code, why));
-    const slow = MC.slowLine(h.id, ms, steps);
-    if (slow) log.warn?.(slow);
+    const slowRow = MC.slowLine(h.id, ms, steps);
+    if (slowRow) log.warn?.(slowRow);
     return { row: out, ms };
   }
   // B-574d (主开发 r5834 / r6073 — the exported unsynced writer's callers, the derived stores last): THE MACHINE ROWS ARE A PACE, NOT
@@ -538,8 +538,8 @@ function create({ hosts = null, local = null, env = () => process.env, log = con
     const { vnc, steps } = await probeTimed(hostId, dm);
     const ms = Date.now() - t0;
     log.log?.(MC.probeLine(hostId, ms, vnc.ok ? 'desktop_ready' : 'no_vnc', why)); // lane desktop-picker-instant: every probe is ONE line
-    const slow = MC.slowLine(hostId, ms, { dial, ...steps });
-    if (slow) log.warn?.(slow);
+    const slowOpen = MC.slowLine(hostId, ms, { dial, ...steps });
+    if (slowOpen) log.warn?.(slowOpen);
     return vnc;
   }
   /** THE PROBE ITSELF, timed by step (lane desktop-picker-instant): `forward` = the agent's tcp-connect, `greeting` = the

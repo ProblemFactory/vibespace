@@ -27,6 +27,7 @@ const SR = require('./store-read.js'); // remainder of B-f276 (bl-jobs): a read 
 const RC = require('./remote-command.js');   // B-3972: the one road a command takes to another machine's login shell
 const HOLD = require('./store-read-hold.js');   // B-f276 family unit 2 commit 3: the kept copies' question (copiesOf)
 let noSyncSaid = false;   // B-574d «mounts-and-forwards» (主开发 r4751, lane nl-mounts): machine-mounts.json's file system with no sync at all is said once a run
+const sayNoSync = (log, w) => { if (!noSyncSaid) { noSyncSaid = true; log(w); } };
 const { execFile } = require('child_process');   // (B-323e: its two probe children — ls, realpath — ride THE STARTER)
 const PI = require('./proc-identity.js');   // B-323e: a probe child's end the hub may never hear, asked of /proc by its pid
 const MD = require('./server/push-mount-door.js'); // B-7f0b (r1220): a push mount's tunnel ends at its OWN door (that mount's /dav, its own pass), never the hub's whole web port
@@ -244,7 +245,7 @@ class MachineMounts {
       // are never renamed away beside a store not on disk, and the ingest is marked OWED (r4796's also: a later save of the merged list
       // would otherwise leave them behind for good — the next start runs it again, its dedupe taking nothing twice)
       const json = JSON.stringify(this._state, null, 2);
-      require('./fd-close.js').renameSynced(this._file + '.tmp', this._file, json, { mode: 0o600, where: 'machine-mounts.json', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; this.log(w); } } });
+      require('./fd-close.js').renameSynced(this._file + '.tmp', this._file, json, { mode: 0o600, where: 'machine-mounts.json', say: (w) => sayNoSync(this.log, w) });
       JSON.parse(fs.readFileSync(this._file, 'utf-8')); // verify before renaming legacy stores
       this._asked = json;
     } catch (e) { this._state.legacyOwed = true; this.log('migration save FAILED — legacy stores kept, will re-run next boot: ' + ((e && (e.code || e.name)) || 'error')); return; }

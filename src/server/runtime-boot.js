@@ -102,7 +102,7 @@ function boot({ rootDir, env = process.env, log = (l) => console.log(l) } = {}) 
   TR.dropHandedAtBoot({ env });   // r2271: a hub started inside a VibeSpace drops what its parent handed (the handed mark) — before any child
   booted = create({ rootDir, switched, log });
   const said = [heapLine, TR.bootLine(), TR.unruledLine(), TR.handedLine()].filter(Boolean);   // the unruled names: THE BOUND (主开发 r1222), said once
-  setImmediate(() => { log(booted.line()); for (const l of said) log(l); });
+  setImmediate(() => { log(booted.line()); said.forEach((l) => log(l)); });
   // B-9dd0 / B-ba47 shape H: a suite's hub (VS_NO_REAL_CLI=1) or a THROWAWAY copy (the one test) never runs the runtime check —
   // it would ask nodejs.org (runtimeCheckArmed: the update check's own verdict); the timer is set only when armed
   const b = booted;
