@@ -14,6 +14,8 @@
 // (§5) A DOWNLOAD THAT BREAKS, one cut short, a proven archive tar cannot read: refused in its own words, the program that stands untouched, no
 //      folder left; the next press starts anew (nobody joins a failed one).
 // (§6) WHAT A STOP LEFT BEHIND goes at a later install, a young folder (another hub's install) stays. REDS: the sweep cut; its age cut.
+//      And at the hub's START (主开发 r15759), by both plugins' own start verb: the stage, an earlier version's archive and folder, a port
+//      file's temp; everything else stays, and so does all of it while it is young. REDS: no look; an unpacked folder asked by its archive's time.
 // (§7) tailscale's own install = scripts/test-program-proof.mjs (a maker of its own: keys, index, signatures).
 // (§8) A PUBLISHED PORT's OWN FILE (frp): frpc reads every proxies/*.toml whenever any port reloads it; the file is written beside, then
 //      renamed. RED (written in place). PIN: both roads of a publish.
@@ -32,9 +34,9 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
-const REL = 'src/plugins/program-land.js', FREL = 'src/plugins/frp.js';
-const SRC = fs.readFileSync(path.join(REPO, REL), 'utf8'), FSRC = fs.readFileSync(path.join(REPO, FREL), 'utf8');
-const PL = require(path.join(REPO, REL)), FRP = require(path.join(REPO, FREL)), PIN = require(path.join(REPO, 'src/plugins/frp-pin.js'));
+const REL = 'src/plugins/program-land.js', FREL = 'src/plugins/frp.js', TREL = 'src/plugins/tailscale.js';
+const SRC = fs.readFileSync(path.join(REPO, REL), 'utf8'), FSRC = fs.readFileSync(path.join(REPO, FREL), 'utf8'), TSRC = fs.readFileSync(path.join(REPO, TREL), 'utf8');
+const PL = require(path.join(REPO, REL)), FRP = require(path.join(REPO, FREL)), TS = require(path.join(REPO, TREL)), PIN = require(path.join(REPO, 'src/plugins/frp-pin.js'));
 const M = mutantCopies('program-land', REPO), T = scratchDir('program-land');
 const red = (from, to, why, tag) => M.load(REL, anchored(SRC, from, to, why), tag);
 
@@ -145,10 +147,44 @@ const swept = async (X, tag) => {
   ok(a.err === null && a.left === `${PL.STAGE}young bin`, '§6 the folder older than any install goes, the young one stays', a);
   const b = await swept(red('  await sweepStages(dir);\n', '', 'the install looks for what was left', 'no-sweep'), 'swept-red');
   ok(b.left === `${PL.STAGE}old ${PL.STAGE}young bin`, '§6 RED: no look — it stays for good', b);
-  const c = await swept(red('if ((await fsp.stat(p)).mtimeMs < now - 2 * INSTALL_MS) await fsp.rm(', 'await fsp.rm(', 'a young folder is another\'s', 'no-age'), 'swept-red2');
+  const c = await swept(red('if ((await fsp.lstat(p))[by] < now - 2 * INSTALL_MS) await fsp.rm(', 'await fsp.rm(', 'a young folder is another\'s', 'no-age'), 'swept-red2');
   ok(c.left === 'bin', '§6 RED: no age — another hub\'s running install loses its folder', c);
 }
 
+/** 主开发 r15759: the hub's START looks too — a program that landed may never be fetched again. `hours` later, by the plugin's real start verb */
+const LEFT = {
+  frp: { goes: ['.install-Ab12Cd/', 'frp.tgz', 'frp_0.61.0_linux_amd64/', 'proxies/web.toml.4711-0a1b2c3d.part'], stays: ['bin/', 'frpc.toml', 'frpc.log', 'proxies/', 'proxies/web.toml', 'frp_notes.txt'] },
+  tailscale: { goes: ['.install-Ab12Cd/', 'tailscale_1.80.2_amd64.tgz', 'tailscale_1.80.2_amd64/'], stays: ['bin/', 'state/', 'tailscaled.log', 'tailscale_notes.txt'] },
+};
+/** `go()`, then all it asked of the disk waited for (each ask follows the one before it): the start itself waits for none of it, and no clock is guessed here */
+const settled = async (go) => {
+  const P = fs.promises, was = {}; let out = 0;
+  for (const k of ['readdir', 'lstat', 'rm']) { was[k] = P[k]; P[k] = function (...a) { out++; return was[k].apply(this, a).finally(() => { out--; }); }; }
+  try { go(); for (let quiet = 0; quiet < 3; quiet = out ? 0 : quiet + 1) await new Promise((r) => setTimeout(r, 1)); } finally { Object.assign(P, was); }
+};
+const atStart = async (X, tag, id, hours) => {
+  const h = hostOf(tag, id), all = [...LEFT[id].stays, ...LEFT[id].goes], there = () => all.filter((n) => fs.existsSync(path.join(h.dir, n)));
+  fs.mkdirSync(path.join(h.dir, 'proxies'), { recursive: true });
+  for (const n of all) { const p = path.join(h.dir, n); if (n.endsWith('/')) { fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(path.join(p, 'x'), 'half'); } else fs.writeFileSync(p, 'half'); }
+  for (const n of LEFT[id].goes.filter((x) => /_[a-z0-9]+\/$/.test(x))) fs.utimesSync(path.join(h.dir, n), 1, 1);   // an unpacked folder carries its archive's time: years old at its birth
+  const v = X.create(h), was = Date.now;
+  await settled(() => { Date.now = () => was() + hours * 3600000; try { v.bootReplay(); } finally { Date.now = was; } });
+  return { goes: LEFT[id].goes.filter((n) => there().includes(n)).join(' '), stays: LEFT[id].stays.filter((n) => !there().includes(n)).join(' ') };
+};
+for (const [id, X, rel] of [['frp', FRP, FREL], ['tailscale', TS, TREL]]) {
+  const a = await atStart(X, 'start', id, 2);
+  ok(a.goes === '' && a.stays === '', `§6 ${id}: at the hub's start what a stop left goes (the stage, an earlier version's archive and folder${id === 'frp' ? ', a port file\'s temp' : ''}), and nothing else`, a);
+  const b = await atStart(X, 'start-young', id, 0);
+  ok(b.goes === LEFT[id].goes.join(' ') && b.stays === '', `§6 ${id}: …all of it younger than an install may last stays: another hub of this home is at work, and an unpacked folder that LOOKS years old is asked by its entry's own time`, b);
+  const c = await atStart(M.load(rel, anchored(id === 'frp' ? FSRC : TSRC, '        inst.sweep();', '        ', 'the start looks for what was left'), `${id}-no-look`), 'start-red', id, 2);
+  ok(c.goes === LEFT[id].goes.join(' '), `§6 ${id} RED: no look at the start — it stays for good`, c);
+}
+{
+  const dir = fresh('unpacking'), f = path.join(dir, 'tailscale_1.80.2_amd64'); fs.mkdirSync(f); fs.utimesSync(f, 1, 1);
+  const R = red("(n) => older.test(n), 'ctimeMs', now)", "(n) => older.test(n), 'mtimeMs', now)", 'an unpacked folder is asked by its entry', 'by-mtime');
+  await PL.sweepLeft(dir, { older: /^tailscale_/ }); const kept = ls(dir); await R.sweepLeft(dir, { older: /^tailscale_/ });
+  ok(kept === 'tailscale_1.80.2_amd64' && ls(dir) === '', '§6 RED: asked by the time the archive gave it, a folder an older hub unpacks at this moment goes from under it', { kept, now: ls(dir) });
+}
 console.log('§8 a port\'s own file, whole or not there (frp)');
 /** `file` written over a standing one by X's putWhole, the folder looked at just before the name changes hands */
 const wholeOf = async (X, tag, { refuse = false } = {}) => {
@@ -169,5 +205,5 @@ const wholeOf = async (X, tag, { refuse = false } = {}) => {
   ok(both === 2 && !/writeFile(?:Sync)?\(file, toml/.test(FSRC), `§8 PIN: both roads of a published port (a name, a port number) write it so (${both})`);
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 9, label: 'mutant-copy (program-land): ' })) ok(!!r.pass, r.name, r.detail);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 12, label: 'mutant-copy (program-land): ' })) ok(!!r.pass, r.name, r.detail);
 report();

@@ -762,7 +762,7 @@ module.exports = {
       h.notify();
       return { installed: true, version: pin.version };
     };
-    const inst = installer({ id: 'frp', dir: frpDir, run: installing, changed: () => h.notify() });
+    const inst = installer({ id: 'frp', dir: frpDir, run: installing, changed: () => h.notify(), older: /^frp(\.tgz|_[\w.+-]+_linux_[a-z0-9]+)$/, parts: 'proxies' });
 
     const verbs = {
       config(patch) {
@@ -836,6 +836,7 @@ module.exports = {
       // fresh pod has no state yet). It auto-installs frpc if missing.
       bootReplay() {
         booted = true;   // its reads: from now on a folder's answer that makes the run its own arms its watch (realSettled)
+        inst.sweep();   // what a stop left in the folder (program-land.js): off the loop, whatever the relay does next
         // r14022 (主开发's find, row B-81ac): a notice STANDING from the last life is judged again — the start counts as ONE ask and the
         // minute look runs: no forward asking within WANT_MS (the addresses turned off, the forwards removed) closes it by itself; a cause
         // that still stands is met by the sweep well inside the bound (no flap)

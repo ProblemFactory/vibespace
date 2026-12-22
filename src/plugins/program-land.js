@@ -7,9 +7,11 @@
 //   · it is unpacked there by the caller's own bounded child (`unpack`);
 //   · every program is there and executable BEFORE the first one is put in place — an archive that lacks one replaces nothing;
 //   · each is put in place by ONE rename: a program that runs keeps its own bytes (a copy over it is refused by Linux, ETXTBSY), and
-//     nobody can start half a program;
-//   · the folder goes on every way out. One that a stop left behind goes at a later install, once it is older than any install may last
-//     (another instance of this home can be installing right now: a young one is never taken).
+//     nobody can start half a program. TWO programs are two renames, one after the other: a stop between them leaves the new one beside the
+//     old one until the next install. And a rename stays on ONE disk: where a person put bin/ on another one (a link, a mount) the install
+//     fails, EXDEV, and nothing changed — the copy of the versions before went through there;
+//   · the folder goes on every way out. One that a stop left behind goes at the hub's next start or a later install (sweepLeft), once it
+//     is older than any install may last (another instance of this home can be installing right now: a young one is never taken).
 // ONE INSTALL A PLUGIN'S FOLDER AT A TIME (`oneInstall`): the hub's own start and a person's press can ask together — the second gets the
 // first one's answer. An install therefore has an end (`INSTALL_MS`): a press never joins one that hangs.
 const fs = require('fs');
@@ -20,7 +22,7 @@ const { pipeline } = require('stream/promises');
 const { renameSyncedAsync, syncUnsupportedLands } = require('../fd-close.js');
 const fsp = fs.promises;
 
-const STAGE = '.install-';
+const STAGE = '.install-', PART = /\.\d+-[0-9a-f]{8}\.part$/;   // an install's own folder; a small file's temp (putWhole)
 const INSTALL_MS = 30 * 60 * 1000;   // the download's end, whatever the line (a stalled one is ended earlier by fetch's own five minutes)
 const ARCHIVE_MAX = 512 * 1024 * 1024;   // no archive of these is larger (the bound of tailscale's own client): a host that never ends its answer fills no disk
 const WHERE = 'a plugin\'s own file', say = (l) => console.warn(`[plugins] ${l}`);
@@ -35,13 +37,25 @@ function oneInstall(dir, fn) {
   return p;
 }
 
-/** What an install that was cut short left in `dir`. */
-async function sweepStages(dir, now = Date.now()) {
-  let names = []; try { names = await fsp.readdir(dir); } catch { return; }
-  for (const n of names.filter((x) => x.startsWith(STAGE))) {
+/** What stands in `dir` under a name `ours` knows, and was last touched (`by`) longer ago than any install may last, goes. A young one is
+ *  another instance's of this home, at work right now. */
+async function takeOld(dir, ours, by, now) {
+  let names = []; try { names = await fsp.readdir(dir); } catch { return; }   // no such folder: nothing was left
+  for (const n of names.filter(ours)) {
     const p = path.join(dir, n);
-    try { if ((await fsp.stat(p)).mtimeMs < now - 2 * INSTALL_MS) await fsp.rm(p, { recursive: true, force: true }); } catch { }   // the next install looks again
+    try { if ((await fsp.lstat(p))[by] < now - 2 * INSTALL_MS) await fsp.rm(p, { recursive: true, force: true }); } catch { }   // the next look takes it
   }
+}
+/** What an install that was cut short left in `dir`. */
+const sweepStages = (dir, now = Date.now()) => takeOld(dir, (n) => n.startsWith(STAGE), 'mtimeMs', now);
+/** What a stop left in a plugin's folder, looked for at each start of the hub (主开发 r15759: installed again, a program may never be fetched
+ *  another time, so an install's own look never came): the stages; the archive and the folder an install BEFORE this road left beside bin/
+ *  (`older` = that plugin's names for them); the temps of its small files (`putWhole`) in `parts`. An unpacked folder carries the ARCHIVE's
+ *  time, so an older hub's running install would read as years old: those are asked by the time their own entry changed (ctime). */
+async function sweepLeft(dir, { older = null, parts = '' } = {}, now = Date.now()) {
+  await sweepStages(dir, now);
+  if (older) await takeOld(dir, (n) => older.test(n), 'ctimeMs', now);
+  if (parts) await takeOld(path.join(dir, parts), (n) => PART.test(n), 'mtimeMs', now);
 }
 
 // ── WHY AN INSTALL WAS REFUSED (主开发 r15540): a CODE, the program and, where it helps, a version. The page words the code in the person's
@@ -62,8 +76,9 @@ const refusalOf = (e) => (e && Object.prototype.hasOwnProperty.call(REFUSED, Str
 
 /** A plugin's install, as its verb asks it: ONE at a time in its folder; its last refusal kept for the plugin's row, gone at the next try.
  *  `dir()` = the plugin's folder, `run()` = the install, `changed()` = the page is told: of a refusal taken off by a new try, and of every try
- *  that failed, whatever its reason (主开发 r15678 (5)). The journal names a refusal by its code and the fact behind it, once. */
-function installer({ id, dir, run, changed }) {
+ *  that failed, whatever its reason (主开发 r15678 (5)). The journal names a refusal by its code and the fact behind it, once.
+ *  `sweep()` = what a stop left behind goes (sweepLeft; `older`, `parts` = its names there), asked at the hub's start: it never rejects. */
+function installer({ id, dir, run, changed, older, parts }) {
   let last = null;
   const tell = () => { try { changed(); } catch { } };   // whoever draws the row: the install's own answer stands
   const once = async () => {
@@ -78,7 +93,7 @@ function installer({ id, dir, run, changed }) {
       throw e;
     }
   };
-  return { install: () => oneInstall(dir(), once), refusal: () => last };
+  return { install: () => oneInstall(dir(), once), refusal: () => last, sweep: () => sweepLeft(dir(), { older, parts }) };
 }
 
 /** The hash and the length of the file `f`, read back from the disk: what is proven is what the unpacker reads. */
@@ -127,4 +142,4 @@ async function landPrograms({ name, dir, body, archive, folder, programs, unpack
  *  in no `*.<ext>` its reader matches: frpc reads every proxies/*.toml whenever ANY port reloads it, and a file written in place is an empty one first. */
 const putWhole = (file, text, { mode = 0o600 } = {}) => renameSyncedAsync(`${file}.${process.pid}-${crypto.randomBytes(4).toString('hex')}.part`, file, text, { mode, where: WHERE, say });
 
-module.exports = { landPrograms, installer, refused, refusalOf, putWhole, REFUSED, STAGE, INSTALL_MS };
+module.exports = { landPrograms, installer, sweepLeft, refused, refusalOf, putWhole, REFUSED, STAGE, INSTALL_MS };

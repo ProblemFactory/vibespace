@@ -242,7 +242,7 @@ module.exports = {
       h.notify();
       return { installed: true, version: a.version };
     };
-    const inst = installer({ id: 'tailscale', dir: tsDir, run: installing, changed: () => h.notify() });
+    const inst = installer({ id: 'tailscale', dir: tsDir, run: installing, changed: () => h.notify(), older: /^tailscale_[\w.+-]+_[a-z0-9]+(\.tgz)?$/ });
 
     const verbs = {
       // the networking mode is a SETTINGS row (All Settings › Plugins › Tailscale); this old door writes it there and
@@ -314,6 +314,7 @@ module.exports = {
       // boot: enabled + desiredUp ⇒ start (the manager's default rule); a daemon of OURS that outlived the server (a
       // VibeSpace upgrade restarts only the server) gets the DNS verdict — an old install self-heals here
       async bootReplay() {
+        inst.sweep();   // what a stop left in the folder (program-land.js): off the loop, whether or not anything starts
         const rec = h.peek();
         const pid = tsOurDaemonPid();
         if (!pid && !(rec.enabled && rec.desiredUp)) return;
