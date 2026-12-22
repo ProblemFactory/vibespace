@@ -582,7 +582,7 @@ function landDropped(session, records, cut = -1) {
     const r = records[i], n = stepOf(r);
     if (!r) continue;
     if (n > top) { const by = i === cut ? Infinity : n - top; if (top >= 0 && by > (jump ? jump.by : 1)) jump = { by, i }; top = n; }
-    for (const id of leftBy(r)) waits.delete(id);
+    leftBy(r).forEach((id) => waits.delete(id));
     const open = () => [...waits].filter(([id]) => !(last.get(id) > i)), ahead = (own) => ({ i: met.get(own) ?? i, side: 'before', turn: wrote, items: list.items });   // ahead: before the message of a prompt that was taken with the queue empty
     if (r.kind === 'user') { if (idOf(r)) met.set(idOf(r), i); }
     else if (r.kind === 'written') { says = true; wrote = r.promptId || null; waits.delete(idOf(r)); }
