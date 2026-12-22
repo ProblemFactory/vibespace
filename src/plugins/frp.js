@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { whichKept, whichNow, whichKnown } = require('./which-kept.js'); // lane hub-sync-holds: where frpc lives, KEPT — never a synchronous child on the loop's turn
+const { landPrograms, oneInstall, putWhole, INSTALL_MS } = require('./program-land.js');   // B-574d: a downloaded program's ONE road to bin/, a port's file whole, off the loop
 const { pidCmdline, pidAlive, pidArgv } = require('./proc.js');
 const { replaceShredding } = require('../secret-file.js');   // lane vault-e2e-password-fix-r2: an older frpc.toml held the token
 const os = require('os');
@@ -747,6 +748,22 @@ module.exports = {
       };
     };
 
+    /** The install itself (the verb runs ONE at a time): the pinned release, landed by the ONE road of src/plugins/program-land.js. */
+    const installNow = async () => {
+      const arch = { x64: 'amd64', arm64: 'arm64' }[process.arch];
+      if (!arch) throw new Error('unsupported arch: ' + process.arch);
+      const name = `frp_${FRP_VERSION}_linux_${arch}`;
+      const url = `https://github.com/fatedier/frp/releases/download/v${FRP_VERSION}/${name}.tar.gz`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(INSTALL_MS) });
+      if (!res.ok) throw new Error('download failed: HTTP ' + res.status);
+      const unpack = (tgz, into) => new Promise((resolve, reject) => execFile('tar', ['-xzf', tgz, '-C', into], { timeout: 120000 }, (err) => (err ? reject(new Error('could not unpack ' + name)) : resolve()))); // async, bounded (rank 13's census)
+      await landPrograms({ dir: frpDir(), body: res.body, archive: 'frp.tgz', prefix: name, programs: ['frpc'], unpack });
+      h.rec().installedAt = Date.now();
+      h.save();
+      h.notify();
+      return { installed: true, version: FRP_VERSION };
+    };
+
     const verbs = {
       config(patch) {
         // the relay TOKEN (a secret, the Settings section's "Relay token" row asks for it): empty string ⇒ clear the
@@ -836,27 +853,8 @@ module.exports = {
         })();
       },
 
-      async install() {
-        const arch = { x64: 'amd64', arm64: 'arm64' }[process.arch];
-        if (!arch) throw new Error('unsupported arch: ' + process.arch);
-        const binDir = path.join(frpDir(), 'bin');
-        fs.mkdirSync(binDir, { recursive: true, mode: 0o700 });
-        const name = `frp_${FRP_VERSION}_linux_${arch}`;
-        const url = `https://github.com/fatedier/frp/releases/download/v${FRP_VERSION}/${name}.tar.gz`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('download failed: HTTP ' + res.status);
-        const tgz = path.join(frpDir(), 'frp.tgz');
-        fs.writeFileSync(tgz, Buffer.from(await res.arrayBuffer()));
-        await new Promise((resolve, reject) => execFile('tar', ['-xzf', tgz, '-C', frpDir()], { timeout: 120000 }, (err) => (err ? reject(new Error('could not unpack ' + name)) : resolve()))); // async, bounded (rank 13's census)
-        fs.copyFileSync(path.join(frpDir(), name, 'frpc'), path.join(binDir, 'frpc'));
-        fs.chmodSync(path.join(binDir, 'frpc'), 0o755);
-        fs.rmSync(path.join(frpDir(), name), { recursive: true, force: true });
-        fs.rmSync(tgz, { force: true });
-        h.rec().installedAt = Date.now();
-        h.save();
-        h.notify();
-        return { installed: true, version: FRP_VERSION };
-      },
+      // B-574d: ONE install a folder at a time (the hub's own start and a person's press can ask together); the archive's road to bin/ = program-land.js
+      async install() { return oneInstall(frpDir(), installNow); },
 
       start({ knock: withKnock = true } = {}) {
         // B-1217: a live relay client in this home is the first fact — its own run is already up; ANOTHER run's is never doubled
@@ -1028,7 +1026,7 @@ module.exports = {
           let refused = '';
           const tried = Date.now();
           const toml = ownerLine(await hubIdNow()) + `[[proxies]]\nname = "${safe}"\ntype = "http"\nsubdomain = "${sub}"\nlocalIP = "127.0.0.1"\nlocalPort = ${localPort}\nhostHeaderRewrite = "127.0.0.1"\n`;
-          fs.writeFileSync(file, toml, { mode: 0o600 });
+          await putWhole(file, toml);   // B-574d: frpc reads every proxies/*.toml at ANY port's reload — never one half written
           try { await frpReload(); } catch (e) { throw new Error('frpc reload failed: ' + e.message); }
           for (let t = 0; t < 12; t++) {
             await new Promise((r) => setTimeout(r, 400));
@@ -1037,7 +1035,7 @@ module.exports = {
             if (p && p.status === 'running') { relayPublished(sub); h.notify(); return { name: safe, subdomain: sub, proto, url: `https://${sub}.${cfg.subDomainHost}/`, publicHost: `${sub}.${cfg.subDomainHost}` }; }
             if (p && (p.status === 'error' || p.status === 'closed' || p.status === 'start error')) { refused = refusal(p, sub); break; }
           }
-          try { fs.unlinkSync(file); await frpReload(); } catch { }
+          try { await fs.promises.unlink(file); await frpReload(); } catch { }
           if (refused) { endDrop(); throw Object.assign(new Error(`the relay refused ${sub}: ${refused}`), { code: 'relay_refused' }); }   // an answer: the control is keyed right
           try { noteTry(tried); noteRun(); } catch { }   // the ONE NewProxy went unanswered
           if (dropped) throw droppedError();   // nothing was refused: the relay dropped the login — never «DNS»
@@ -1056,7 +1054,7 @@ module.exports = {
           const toml = ownerLine(await hubIdNow()) + `[[proxies]]\nname = "${safe}"\ntype = "tcp"\nlocalIP = "127.0.0.1"\nlocalPort = ${localPort}\nremotePort = ${remotePort}\n`;
           const tried = Date.now();
           let answered = false;
-          fs.writeFileSync(file, toml, { mode: 0o600 });
+          await putWhole(file, toml);   // B-574d: frpc reads every proxies/*.toml at ANY port's reload — never one half written
           try { await frpReload(); } catch (e) { lastErr = e.message; continue; }
           // poll the proxy's run state — 'running' = the relay accepted the port
           for (let t = 0; t < 12; t++) {
@@ -1079,7 +1077,7 @@ module.exports = {
           else { try { noteTry(tried); noteRun(); } catch { } }
           if (dropped) break;   // lane frp-token-proof: the port is not the cause — no other port is tried
         }
-        try { fs.unlinkSync(file); await frpReload(); } catch { }
+        try { await fs.promises.unlink(file); await frpReload(); } catch { }
         if (dropped) throw droppedError();
         throw new Error('could not allocate a public port on the relay' + (lastErr ? ' (' + lastErr + ')' : ''));
       },

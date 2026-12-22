@@ -296,7 +296,7 @@ ok(gateOf(/const wanted = rec\.enabled && !child\[STOPPING\]/.test(ld)) && gateO
 ok(gateOf(/res\.setHeader\('X-Content-Type-Options', 'nosniff'\);\s*\n\s*res\.setHeader\('Content-Security-Policy', PROXY_CSP\)/.test(ld)) && verdictOf(/DOCUMENT_CT\.test\(ct\) && !isTrusted\(rec\)/.test(ld)), 'the proxy route sets nosniff + the sandbox CSP and downgrades documents from untrusted plugins');
 const pi = read('src/server/plugin-install.js');
 ok(gateOf(/async function stageFromPath/.test(pi)) && gateOf(/await fsp\.cp\(src, dest/.test(pi)) && !/fs\.cpSync\(src/.test(pi) && verdictOf(/async function auditTree/.test(pi)), 'the path source stages asynchronously (no sync walk/copy against a user path on the event loop)');
-ok(verdictOf(/} finally {\n\s*if \(file\) \{ try \{ fs\.rmSync\(file, \{ force: true \}\); \} catch \{ \} \}/.test(pi)), 'the uploaded-file cleanup wraps the WHOLE install (source validation included)');
+ok(verdictOf(/} finally {\n\s*if \(uploaded\) await dropUpload\(\);/.test(pi)), 'the uploaded-file cleanup wraps the WHOLE install (source validation included)');
 const pmSrc = read('src/plugin-manifest.js');
 ok(gateOf(/function cleanText/.test(pmSrc)) && gateOf(/collapsePosixPath/.test(pmSrc)) && verdictOf(/contributesAgentTools/.test(pmSrc)), 'the validator owns cleanText + path collapsing + the agent-tools consent rule');
 ok(gateOf(/const star = p\.indexOf\('\*'\)/.test(pmSrc)) && gateOf(/const prefix = tail === '\*' \? p : p \+ '\/'/.test(pmSrc)) && verdictOf(/r\.startsWith\(prefix\)/.test(pmSrc)), 'the forbidden-root test runs against the wildcard PREFIX node actually matches (never the raw pattern)');

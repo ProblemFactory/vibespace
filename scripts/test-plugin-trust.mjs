@@ -262,8 +262,8 @@ console.log('— git source + the Plugin Git credential (lane engine-distributio
       const root = path.join(G, 'moving-' + tag), at = path.join(root, 'data', 'plugins', 'acme.private');
       for (const d of [at, at + '.vs-partial-1a2b']) { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'vibespace-plugin.json'), JSON.stringify(pkg('1.0.0'))); }
       const L = mod.create({ rootDir: root, app: null, autoStart: false, log: quiet }), rows = (l) => l.map((p) => `${p.id} ${p.version} ${p.errors.length}`).join(' · ');
-      const rn = fs.renameSync, rm = fs.promises.rm; let go, held; const gate = new Promise((r) => { go = r; }), there = new Promise((r) => { held = r; });
-      fs.renameSync = function (a) { if (path.resolve(String(a)) === at) throw Object.assign(new Error('the suite: another disk'), { code: 'EXDEV' }); return rn.apply(this, arguments); };
+      const rn = fs.promises.rename, rm = fs.promises.rm; let go, held; const gate = new Promise((r) => { go = r; }), there = new Promise((r) => { held = r; });
+      fs.promises.rename = async function (a) { if (path.resolve(String(a)) === at) throw Object.assign(new Error('the suite: another disk'), { code: 'EXDEV' }); return rn.apply(this, arguments); };
       fs.promises.rm = async (p, o) => { if (String(p) === at) { held(); await gate; } return rm.call(fs.promises, p, o); };
       try {
         const first = L.uninstall('acme.private'); await Promise.race([there, first]);
@@ -271,7 +271,7 @@ console.log('— git source + the Plugin Git credential (lane engine-distributio
         fs.rmSync(at, { recursive: true, force: true }); const none = rows(L.reload());
         go(); const r = await first;
         return { half, none, after: rows(L.list()), trashed: fs.existsSync(path.join(r.trash, 'plugin', 'vibespace-plugin.json')) };
-      } finally { go(); fs.renameSync = rn; fs.promises.rm = rm; }
+      } finally { go(); fs.promises.rename = rn; fs.promises.rm = rm; }
     };
     const m = await midMove(require(path.join(REPO, LREL)), 'cure');
     ok(m.half === 'acme.private 1.0.0 0' && m.none === m.half && m.after === '' && m.trashed, 'r15331 (3): the plugins read again while one is on the move across disks — its row stands as it was, half its folder gone or all of it; the copy\'s stage is no row; at its end the plugin is gone, its copy whole in the trash', m);
@@ -287,8 +287,9 @@ console.log('— git source + the Plugin Git credential (lane engine-distributio
   // door asked over HTTP: the plugin is on the move, so its files are refused, and from the hold's end on it is a disabled plugin.
   {
     const Mc = mutantCopies('plugin-trust-consent', REPO), LREL = 'src/server/plugin-loader.js', IREL = 'src/server/plugin-install.js';
-    const swapScene = async (mod, tag) => {
-      const root = path.join(G, 'consent-' + tag), at = path.join(root, 'data', 'plugins', 'acme.swap'), staging = path.join(root, 'data', 'plugins-staging') + path.sep;
+    const swapScene = async (mod, tag, withUpload = false) => {   // withUpload (B-574d): an uploaded file handed with it, the removal held is ITS
+      const root = path.join(G, 'consent-' + tag), at = path.join(root, 'data', 'plugins', 'acme.swap'), staging = path.join(root, 'data', 'plugins-staging') + path.sep, upload = path.join(G, `upload-${tag}.vsp`);
+      if (withUpload) fs.writeFileSync(upload, 'x');
       const pkgOf = (code) => { const d = path.join(G, `swap-${tag}-${code}`); writeJson(path.join(d, 'vibespace-plugin.json'), { ...pkg('1.0.0'), id: 'acme.swap', client: 'module' }); fs.writeFileSync(path.join(d, 'client.js'), `export const code = '${code}';\n`); return d; };
       fs.mkdirSync(path.join(root, 'data', 'plugins'), { recursive: true });
       const web = express(), L = mod.create({ rootDir: root, app: web, autoStart: false, log: quiet }), s = await new Promise((r) => { const x = web.listen(0, '127.0.0.1', () => r(x)); });
@@ -297,12 +298,12 @@ console.log('— git source + the Plugin Git credential (lane engine-distributio
       try {
         await L.install({ source: 'path', value: pkgOf('A') }); await L.setEnabled('acme.swap', true, { trusted: true });
         const before = await door();
-        fs.promises.rm = async (p, o) => { if (String(p).startsWith(staging)) { reached(); await gate; } return rm.call(fs.promises, p, o); };
-        const p = L.install({ source: 'path', value: pkgOf('B') }).finally(() => { settled = true; });
+        fs.promises.rm = async (p, o) => { if (withUpload ? String(p) === upload : String(p).startsWith(staging)) { reached(); await gate; } return rm.call(fs.promises, p, o); };
+        const p = L.install({ source: 'path', value: pkgOf('B'), ...(withUpload ? { file: upload } : {}) }).finally(() => { settled = true; });
         await Promise.race([there, p]); await sleep(50);   // the red copy lets its hold go before the removal: long done by then
         const mid = { settled, disk: fs.readFileSync(path.join(at, 'client.js'), 'utf8').includes("'B'"), door: await door() };
         go(); const seen = []; while (!settled) seen.push(await door());
-        const r = await p; return { before, mid, served: seen.filter((x) => x.startsWith('200')), after: await door(), disabled: r.disabled, trusted: L.isTrusted('acme.swap'), left: fs.readdirSync(staging).length };
+        const r = await p; return { before, mid, served: seen.filter((x) => x.startsWith('200')), after: await door(), disabled: r.disabled, trusted: L.isTrusted('acme.swap'), left: fs.readdirSync(staging).length + (fs.existsSync(upload) ? 1 : 0) };
       } finally { go(); fs.promises.rm = rm; s.close(); s.closeAllConnections?.(); }
     };
     const w = await swapScene(require(path.join(REPO, LREL)), 'cure');
@@ -312,6 +313,12 @@ console.log('— git source + the Plugin Git credential (lane engine-distributio
     ok(w1.before === '200 A' && w1.mid.disk && verdictOf(w1.mid.door === '200 B'), 'RED CONTROL: an installer that lets its hold go before that removal — the page is handed the NEW package\'s code under the OLD consent', w1);
     const w2 = await swapScene(Mc.load(LREL, editAnchor(read(LREL), '      if (installer.moving(rec.id)) return res.status(409)', '      if (false) return res.status(409)', LREL), 'door-unasked'), 'red-door');
     ok(w2.before === '200 A' && w2.mid.disk && verdictOf(w2.mid.door === '200 B'), 'RED CONTROL: a page door that does not ask who is on the move hands the new code out in the same moment', w2);
+    // B-574d: the uploaded .vsp goes off the loop too, so it goes UNDER THE HOLD like the stage
+    const w3 = await swapScene(require(path.join(REPO, LREL)), 'cure-upload', true);
+    ok(w3.before === '200 A' && !w3.mid.settled && w3.mid.disk && w3.mid.door === '409 -' && w3.served.length === 0 && w3.after === '404 -' && w3.disabled === true && w3.trusted === false && w3.left === 0, 'B-574d: the same, held at the removal of the uploaded file — refused while on the move, disabled at the end, no upload left', w3);
+    const redU = Mc.write(IREL, editAnchor(read(IREL), '          await dropUpload();\n', '', IREL), 'upload-after-hold');
+    const w4 = await swapScene(Mc.load(LREL, editAnchor(read(LREL), "const installer = require('./plugin-install.js').create(", `const installer = require(${JSON.stringify(redU)}).create(`, LREL), 'upload-after-hold'), 'red-upload', true);
+    ok(w4.before === '200 A' && w4.mid.disk && verdictOf(w4.mid.door === '200 B'), 'RED CONTROL: an installer that removes the upload after its hold — the NEW package\'s code under the OLD consent', w4);
   }
   const thr = async (p) => { try { await p; return null; } catch (e) { return e; } };
   const fetchOf = (cs) => cs.find((c) => c.argv.includes('fetch')) || null;

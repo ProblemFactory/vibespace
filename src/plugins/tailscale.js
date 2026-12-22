@@ -28,6 +28,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { whichKept, whichNow } = require('./which-kept.js'); // lane hub-sync-holds: where a command lives, KEPT — never a synchronous child on the loop's turn
+const { landPrograms, oneInstall, INSTALL_MS } = require('./program-land.js');   // B-574d: a downloaded program's ONE road to bin/, off the loop
 // ONE async child with a timeout → {code, out} (code null on spawn failure / timeout) — never a sync child on the hub's loop (rank 13)
 // an async child with its timeout — it NEVER throws or rejects (rank 13 round 2: a probe with nothing to run answers what it
 // knows): no program ⇒ {code: null}; an aborted ask (`signal`, the manager's bound) starts nothing and kills the child it holds
@@ -194,6 +195,27 @@ module.exports = {
       return { browsers: reachKnown };
     };
 
+    /** The install itself (the verb runs ONE at a time): the latest stable release, landed by the ONE road of src/plugins/program-land.js. */
+    const installNow = async () => {
+      const arch = { x64: 'amd64', arm64: 'arm64' }[process.arch];
+      if (!arch) throw new Error('unsupported arch: ' + process.arch);
+      const signal = AbortSignal.timeout(INSTALL_MS);
+      // resolve the latest stable tarball name from the official index
+      const idx = await fetch(`https://pkgs.tailscale.com/stable/?mode=json`, { signal }).then((r) => r.json());
+      const name = (idx.Tarballs || {})[arch];
+      if (!name) throw new Error('no tarball for ' + arch);
+      const res = await fetch(`https://pkgs.tailscale.com/stable/${name}`, { signal });
+      if (!res.ok) throw new Error('download failed: HTTP ' + res.status);
+      const unpack = async (tgz, into) => { const t = await run('tar', ['-xzf', tgz, '-C', into], 120000); if (t.code !== 0) throw new Error('could not unpack ' + name); };
+      // tarball layout: tailscale_<ver>_<arch>/{tailscale,tailscaled}
+      const { folder } = await landPrograms({ dir: tsDir(), body: res.body, archive: path.basename(name), prefix: 'tailscale_', programs: ['tailscale', 'tailscaled'], unpack });
+      h.rec().installedAt = Date.now();
+      h.save();
+      if (tsOurDaemonPid()) applyDns('upgrade'); // the new binaries' first look: the verdict again
+      h.notify();
+      return { installed: true, version: folder.replace(/^tailscale_/, '').replace(/_[^_]+$/, '') };
+    };
+
     const verbs = {
       // the networking mode is a SETTINGS row (All Settings › Plugins › Tailscale); this old door writes it there and
       // the settings write hook (applySettings) reconnects a running Tailscale into it
@@ -215,35 +237,8 @@ module.exports = {
         return { upFlags: h.setting('upFlags') || '' };
       },
 
-      async install() {
-        const arch = { x64: 'amd64', arm64: 'arm64' }[process.arch];
-        if (!arch) throw new Error('unsupported arch: ' + process.arch);
-        const binDir = path.join(tsDir(), 'bin');
-        fs.mkdirSync(binDir, { recursive: true, mode: 0o700 });
-        // resolve the latest stable tarball name from the official index
-        const idx = await fetch(`https://pkgs.tailscale.com/stable/?mode=json`).then((r) => r.json());
-        const name = (idx.Tarballs || {})[arch];
-        if (!name) throw new Error('no tarball for ' + arch);
-        const tgz = path.join(tsDir(), name);
-        const res = await fetch(`https://pkgs.tailscale.com/stable/${name}`);
-        if (!res.ok) throw new Error('download failed: HTTP ' + res.status);
-        fs.writeFileSync(tgz, Buffer.from(await res.arrayBuffer()));
-        // tarball layout: tailscale_<ver>_<arch>/{tailscale,tailscaled}
-        { const t = await run('tar', ['-xzf', tgz, '-C', tsDir()], 120000); if (t.code !== 0) throw new Error('could not unpack ' + name); }
-        const extracted = fs.readdirSync(tsDir()).find((f) => f.startsWith('tailscale_') && fs.statSync(path.join(tsDir(), f)).isDirectory());
-        if (!extracted) throw new Error('unexpected tarball layout');
-        for (const b of ['tailscale', 'tailscaled']) {
-          fs.copyFileSync(path.join(tsDir(), extracted, b), path.join(binDir, b));
-          fs.chmodSync(path.join(binDir, b), 0o755);
-        }
-        fs.rmSync(path.join(tsDir(), extracted), { recursive: true, force: true });
-        fs.rmSync(tgz, { force: true });
-        h.rec().installedAt = Date.now();
-        h.save();
-        if (tsOurDaemonPid()) applyDns('upgrade'); // the new binaries' first look: the verdict again
-        h.notify();
-        return { installed: true, version: extracted.replace(/^tailscale_/, '').replace(/_[^_]+$/, '') };
-      },
+      // B-574d: ONE install a folder at a time; the archive's road to bin/ = program-land.js (both programs, or neither)
+      async install() { return oneInstall(tsDir(), installNow); },
 
       async start() {
         if (await systemTailscaled()) throw new Error('a system tailscaled is already running — this machine is managed outside VibeSpace');

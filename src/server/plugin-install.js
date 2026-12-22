@@ -126,12 +126,15 @@ function hashFile(p) {
   });
 }
 
+/** Does it stand? — existsSync's answer, off the loop (B-574d: every look and every write of a stage, a move and the trash). */
+const stands = (p) => fsp.stat(p).then(() => true, () => false);
+
 /** The directory inside `stage` that holds the manifest: the root, or a single
  *  top-level folder (GitHub zips / cp of a folder wrap the package once). */
-function findPackageRoot(stage) {
-  if (fs.existsSync(path.join(stage, MANIFEST))) return stage;
-  const entries = fs.readdirSync(stage, { withFileTypes: true }).filter((d) => !d.name.startsWith('.') && d.name !== '__MACOSX');
-  if (entries.length === 1 && entries[0].isDirectory() && fs.existsSync(path.join(stage, entries[0].name, MANIFEST))) return path.join(stage, entries[0].name);
+async function findPackageRoot(stage) {
+  if (await stands(path.join(stage, MANIFEST))) return stage;
+  const entries = (await fsp.readdir(stage, { withFileTypes: true })).filter((d) => !d.name.startsWith('.') && d.name !== '__MACOSX');
+  if (entries.length === 1 && entries[0].isDirectory() && await stands(path.join(stage, entries[0].name, MANIFEST))) return path.join(stage, entries[0].name);
   throw httpErr(400, `no ${MANIFEST} at the package root`);
 }
 
@@ -143,7 +146,7 @@ async function stageFromPath(value, stage) {
   if (!src || src === '/') throw httpErr(400, 'path: give the directory that holds vibespace-plugin.json');
   let st; try { st = await fsp.stat(src); } catch { throw httpErr(400, `path: ${src} does not exist`); }
   if (!st.isDirectory()) throw httpErr(400, `path: ${src} is not a directory`);
-  if (!fs.existsSync(path.join(src, MANIFEST))) throw httpErr(400, `path: ${src} has no ${MANIFEST}`);
+  if (!(await stands(path.join(src, MANIFEST)))) throw httpErr(400, `path: ${src} has no ${MANIFEST}`);
   await auditTree(src, { hash: false }); // refuse symlinks + size before copying anything (the STAGED copy is what gets fingerprinted)
   const dest = path.join(stage, 'pkg');
   await fsp.cp(src, dest, { recursive: true, verbatimSymlinks: true, filter: (p) => path.basename(p) !== '.git' });
@@ -277,7 +280,7 @@ async function shredCredentials(c) {
   let gone = true;
   for (const f of c.files) gone = (await shredFile(f)) && gone;
   await fsp.rm(c.dir, { recursive: true, force: true }).catch(() => {});
-  return gone && !fs.existsSync(c.dir);
+  return gone && !(await stands(c.dir));
 }
 /** THE CLONE: an empty repository, ONE ref fetched at depth 1 (the remote's HEAD when none is named; a tag, a branch or a full
  *  sha otherwise), checked out detached; the sha recorded (a named sha must be what arrived); `.git` removed. */
@@ -319,7 +322,7 @@ async function lsRemote(url, { cred = null, gitBin = 'git', scratch, timeout = 1
  *  single byte is extracted (unzip itself strips leading / and refuses .. in
  *  recent versions, but a listing pass is cheap and version-proof). */
 async function stageFromZip(zipPath, stage) {
-  let st; try { st = fs.statSync(zipPath); } catch { throw httpErr(400, 'zip: file missing'); }
+  let st; try { st = await fsp.stat(zipPath); } catch { throw httpErr(400, 'zip: file missing'); }
   if (st.size > MAX_ZIP_BYTES) throw httpErr(413, `zip: larger than ${Math.round(MAX_ZIP_BYTES / 1048576)} MB`);
   let listing;
   try { listing = (await run('unzip', ['-Z1', zipPath], { timeout: 30000 })).stdout; }
@@ -331,7 +334,7 @@ async function stageFromZip(zipPath, stage) {
     if (n.startsWith('/') || n.includes('\\') || n.split('/').some((seg) => seg === '..')) throw httpErr(400, `zip: refused entry "${n.slice(0, 80)}" (path traversal)`);
   }
   const dest = path.join(stage, 'pkg');
-  fs.mkdirSync(dest, { recursive: true });
+  await fsp.mkdir(dest, { recursive: true });
   try { await run('unzip', ['-q', '-o', zipPath, '-d', dest], { timeout: 120000 }); }
   catch (e) { if (!(e.code === 1)) throw httpErr(400, `unzip failed: ${e.message}`); } // exit 1 = warnings only
   await auditTree(dest, { hash: false });
@@ -369,7 +372,7 @@ async function stageFromGithubRelease(value, stage) {
     if (!r.ok) throw new Error(`download answered ${r.status}`);
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX_ZIP_BYTES) throw new Error('asset exceeds the size cap');
-    fs.writeFileSync(zipPath, buf);
+    await fsp.writeFile(zipPath, buf);
   } catch (e) { throw httpErr(400, `github-release: ${e.message}`); }
   const dir = await stageFromZip(zipPath, stage);
   return { dir, resolvedValue: `${owner}/${repo}@${rel.tag_name || tag || 'latest'}` };
@@ -381,8 +384,8 @@ async function stageFromGithubRelease(value, stage) {
  *  pool is this move's own, ended with it: such a move is rare (the plugins' folders on two disks). A place that stands is refused. */
 const MOVE_MS = 600000;
 async function moveDir(from, to) {
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  try { fs.renameSync(from, to); return; }
+  await fsp.mkdir(path.dirname(to), { recursive: true });
+  try { await fsp.rename(from, to); return; }
   catch (e) { if (e.code !== 'EXDEV') throw e; }
   const pool = new SafeFs({ name: 'plugin-move', poolSize: 1 });
   try {
@@ -444,12 +447,13 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
   const trash = (id, { reason = 'uninstall' } = {}) => holdFor(id, () => trashNow(id, reason));
   async function trashNow(id, reason) {
     const pdir = path.join(pluginsDir, id), sdir = path.join(stateDir, id);
-    if (!fs.existsSync(pdir) && !fs.existsSync(sdir)) return null;
+    const hasDir = await stands(pdir), hasState = await stands(sdir);
+    if (!hasDir && !hasState) return null;
     const dest = path.join(trashDir, `${id}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
-    fs.mkdirSync(dest, { recursive: true });
-    if (fs.existsSync(pdir)) await moveDir(pdir, path.join(dest, 'plugin'));
-    if (reason === 'uninstall' && fs.existsSync(sdir)) await moveDir(sdir, path.join(dest, 'state'));
-    try { fs.writeFileSync(path.join(dest, 'why.json'), JSON.stringify({ id, reason, at: new Date().toISOString() }, null, 2)); } catch { }
+    await fsp.mkdir(dest, { recursive: true });
+    if (hasDir) await moveDir(pdir, path.join(dest, 'plugin'));
+    if (reason === 'uninstall' && hasState) await moveDir(sdir, path.join(dest, 'state'));
+    try { await fsp.writeFile(path.join(dest, 'why.json'), JSON.stringify({ id, reason, at: new Date().toISOString() }, null, 2)); } catch { }
     return dest;
   }
 
@@ -464,12 +468,14 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
   async function install({ source, value, file = null, expectId = null, ref = null, credential = null } = {}) {
     // The uploaded temp file is cleaned in EVERY exit path — the source
     // whitelist used to throw ABOVE the try/finally, so a bad `source` left the
-    // multipart upload sitting in os.tmpdir() forever (2.369.43).
+    // multipart upload sitting in os.tmpdir() forever (2.369.43). Off the loop (B-574d), so an install that LANDS takes it away under its hold.
+    let uploaded = file;
+    const dropUpload = async () => { const f = uploaded; uploaded = null; if (f) await fsp.rm(f, { force: true }).catch(() => { }); };
     try {
       source = String(source || '').trim();
       if (!['path', 'git', 'zip', 'github-release'].includes(source)) throw httpErr(400, 'source must be path | git | zip | github-release');
-      fs.mkdirSync(stagingDir, { recursive: true });
-      const stage = fs.mkdtempSync(path.join(stagingDir, 'st-'));
+      await fsp.mkdir(stagingDir, { recursive: true });
+      const stage = await fsp.mkdtemp(path.join(stagingDir, 'st-'));
       let resolvedValue = value, gitRef = null, gitSha = null, staged = true;
       const dropStage = async () => { staged = false; try { await fsp.rm(stage, { recursive: true, force: true }); } catch { } };   // the long removals: off the loop
       try {
@@ -486,25 +492,26 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
           resolvedValue = path.basename(String(value || file));
         } else { const r = await stageFromGithubRelease(value, stage); pkgDir = r.dir; resolvedValue = r.resolvedValue; }
         let root;
-        try { root = findPackageRoot(pkgDir); } catch (e) { throw codedErr(400, 'plugin_tree_rejected', e.message); }
+        try { root = await findPackageRoot(pkgDir); } catch (e) { throw codedErr(400, 'plugin_tree_rejected', e.message); }
         let raw;
-        try { raw = JSON.parse(fs.readFileSync(path.join(root, MANIFEST), 'utf-8')); }
+        try { raw = JSON.parse(await fsp.readFile(path.join(root, MANIFEST), 'utf-8')); }
         catch (e) { throw codedErr(400, 'plugin_tree_rejected', `${MANIFEST}: ${e.message}`); }
         const v = validateManifest(raw, { hostVersion, homeDir: os.homedir(), forbiddenRoots });
         if (!v.ok) throw codedErr(400, 'plugin_tree_rejected', `invalid manifest: ${v.errors.join('; ')}`);
         const id = v.manifest.id;
         if (expectId && id !== expectId) throw httpErr(409, `the package is "${id}" but this record is "${expectId}" — install it as a new plugin instead`);
-        if (v.manifest.server && !fs.existsSync(path.join(root, 'server.js'))) throw codedErr(400, 'plugin_tree_rejected', 'manifest says server: true but the package has no server.js');
+        if (v.manifest.server && !(await stands(path.join(root, 'server.js')))) throw codedErr(400, 'plugin_tree_rejected', 'manifest says server: true but the package has no server.js');
         let contentHash;
         try { ({ contentHash } = await auditTree(root)); } catch (e) { throw Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }); } // the fingerprint of what actually lands on disk
         const target = path.join(pluginsDir, id);
         const { replaced, previous } = await holdFor(id, async () => {
-          const stood = fs.existsSync(target), prev = stood ? await trashNow(id, expectId ? 'update' : 'reinstall') : null;
-          fs.mkdirSync(pluginsDir, { recursive: true });
+          const stood = await stands(target), prev = stood ? await trashNow(id, expectId ? 'update' : 'reinstall') : null;
+          await fsp.mkdir(pluginsDir, { recursive: true });
           await moveDir(root, target);
-          // r15384 (2) a: the new package stands, and the loader has not judged its consent yet. The stage goes UNDER THE HOLD, so nothing is
+          // r15384 (2) a: the new package stands, and the loader has not judged its consent yet. The stage and the upload go UNDER THE HOLD, so nothing is
           // awaited between the hold's end and the loader's registry row: another package under a trusted id is never reached as the trusted one
           await dropStage();
+          await dropUpload();
           return { replaced: stood, previous: prev };
         });
         log.log?.(`[plugins] installed ${id}@${v.manifest.version} from ${source}${gitSha ? ` @${gitRef || 'HEAD'} (${gitSha.slice(0, 12)})` : ''}${replaced ? ' (previous copy in trash)' : ''}`);
@@ -513,7 +520,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
         if (staged) await dropStage();   // an install that was refused or failed
       }
     } finally {
-      if (file) { try { fs.rmSync(file, { force: true }); } catch { } }
+      if (uploaded) await dropUpload();   // an install that was refused or failed
     }
   }
 
