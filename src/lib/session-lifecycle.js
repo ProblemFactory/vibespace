@@ -399,7 +399,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         if (msg.code === 'no-convo-breaker' && resumeId && !fork) {
           const retry = () => this.createSession({
             cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-            backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname,
+            backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
             sourceKind, parentThreadId, ignoreNoConvo: true, ...this._reopenedAs(winInfo.id), // the rescued window is the row: re-opened under its id (r2 N1)
           });
           // …by the retry ITSELF — the bar closes nothing (r3 N1); a window re-made since (another instance under the id) is not its (r3 N2)
@@ -421,7 +421,7 @@ export function installSessionLifecycle(App, ctx = {}) {
                 const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
                 this.createSession({
                   cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-                  backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname,
+                  backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
                   sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, ignoreNoConvo: true,
                 });
                 return;
@@ -480,7 +480,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             this.createSession({
               cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
-              backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname,
+              backend, hostId, keeperSid, accountId, extraArgs, agentKind, agentRole, agentNickname, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
               sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, recreateCwd: true,
             });
           });
@@ -1460,7 +1460,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       message: t('VibeSpace has not finished checking whether this conversation is running in another terminal. Resuming it now could start a second agent on the same conversation.'),
       confirmText: t('Resume anyway') });
   },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, bulk = false, unknownOk = false, openAt = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, bulk = false, unknownOk = false, openAt = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1606,7 +1606,10 @@ export function installSessionLifecycle(App, ctx = {}) {
       // 主开发 r15027: A RESTART (this page, or the hub, ended `excludeWebuiId` to start this again) CARRIES THE RUN's OWN VALUES: the create
       // names that run, and the hub — which holds what it had, its permission as its CLI last confirmed it — lays its permission, effort,
       // account and name over the saved ones above; `states` = what this door's press itself chose, which stands (the pool's own restart is no press: the account it names is the run's pool)
-      restartOf: excludeWebuiId ? { run: excludeWebuiId, states: [permission !== undefined && 'permission', effort !== undefined && 'effort', accountId !== undefined && !unattended && 'account'].filter(Boolean) } : undefined,
+      // r15131: `statesAccount` = the account is this door's own word whoever restarts it: a move the person pressed for this conversation, or the sign-in card (its run's login could not serve; no account named = the one it signed in as, the default).
+      // `alone` = nobody pressed; `modelOf` = the model is the choice of the account this door names (a pool's move), with what is saved beside it
+      restartOf: excludeWebuiId ? { run: excludeWebuiId, states: [permission !== undefined && 'permission', effort !== undefined && 'effort', ((accountId !== undefined && !unattended) || statesAccount) && 'account'].filter(Boolean),
+        ...(unattended && !statesAccount ? { alone: true } : {}), ...(unattended && accountId && model !== undefined ? { modelOf: { account: accountId, saved: savedCfg.model || '' } } : {}) } : undefined,
       // r15096: …and what is saved with it now, as saved (an account a press names is saved once the start is confirmed — _persistAccountOnCreate — so that one is said)
       savedPicks: { permission: savedCfg.permission || '', effort: savedCfg.effort || '', account: (accountId !== undefined && !unattended ? accountId : savedCfg.account) || '' },
       syncId: syncId || row?.id, // LAW 1: the row's own id — the record keeps the row, its box and its group

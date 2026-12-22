@@ -287,6 +287,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // says so in one line before it sends; an older bundle's frame starts the same way) — never a resume on the model a door refused
           { const MP = require('./model-providers.js');
             for (const k of ['model', 'lockModel']) if (data[k] != null && data[k] !== '') { const named = MP.namedModel(data[k]); if (!named) console.warn(`[create] ${k} is not a model id — dropped, the default spawns`); data[k] = named || undefined; } }
+          { const m = data.restartOf && data.restartOf.modelOf; if (m && typeof m === 'object') m.saved = require('./model-providers.js').namedModel(m.saved) || ''; }   // r15131: …and the saved model a restart may go back to
           // An ACP harness whose executable is not on this machine (S8) is refused by THE ONE verdict below
           // (cliCmds.forSpawn's cli-missing, lane cli-shell-truth) — one road for every harness, before any spawn.
           // Writer-sweep options per backend (P1 codex double-writer, see
@@ -454,7 +455,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // permission, effort, account and name (noted as it ended) go over this create's saved ones; what the press itself chose stands;
           // a value not known takes the narrower road. The rule is PURE src/resume-continuity.js restartCarry (r15096: over a pick saved since that run began it lays nothing); the model's ladder is untouched
           const carry = data.resume && data.resumeId && !data.fork && data.restartOf
-            ? restartCarry(data, require('./server/conversation-ops.js').runOf(activeSessions, data.restartOf.run), { strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true) }) : null;
+            ? restartCarry(data, require('./server/conversation-ops.js').runOf(activeSessions, data.restartOf.run), { strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
+              // r15131: can a picked account start one here? A login's own spawn answer (a pool: any member signed in); accounts not read yet are no «cannot»; a paired machine may hold the login itself, so there it is not asked
+              canStart: data.hostId ? null : (acct) => { try { const a = accounts.get(acct); if (a && a.type === 'pooled') return accounts.poolMembers(acct).length > 0; accounts.resolveForSpawn(acct, backend); return true; } catch (e) { return !!(e && e.code === 'accounts_unread'); } } }) : null;
           if (carry) { Object.assign(data, carry.data); console.log(restartLine(backend, data.resumeId, carry)); }
           // A RESUME THAT STATES NO ACCOUNT GOES TO THE ACCOUNT ITS CONVERSATION IS HELD ON (lane dead-socket-keeps-chat-meta
           // r2 — the ONE seam every door crosses: the page's Resume, the For-you reply reopen, an automation's open): the
@@ -851,7 +854,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const hint = data.spawnOriginHint || {};
             picks.model.origin = applyOriginHint(picks.model.origin, hint.model);
             picks.effort.origin = applyOriginHint(picks.effort.origin, hint.effort);
-            if (carry && carry.effortOrigin && picks.effort.origin === 'chosen') picks.effort.origin = carry.effortOrigin;   // r15027: the run's effort keeps the origin it had there
+            if (carry && carry.effortOrigin) picks.effort.origin = carry.effortOrigin;   // r15027: the run's effort (laid ⇒ its origin is said, r15131) keeps the origin it had there — the page's hint speaks of what IT resolved, which had none
             if (carry && picks.effort.origin === 'instance' && !carry.effortOrigin) picks.effort = { value: '', origin: 'harness' };   // …and a restart never takes the instance's effort
             // Every downstream reader (the spawn, the pool chooser's declared
             // model, _spawnModel, the lock's implicit target, session._effort)

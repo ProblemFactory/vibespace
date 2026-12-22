@@ -151,13 +151,13 @@ console.log('— the conversation\'s own press: its fact, its two doors, the pus
       const page = await rt.call('POST /api/accounts/pool-cross/asks/:askId', { askId: ask }, { answer: 'once', sid: 'cp0' }, PAGEc);
       await landed(wC);
       const q = [...wC.eng._fbAsks.values()].find((x) => x.askId === ask);
-      return { ask, fCan, bearer: bearer.code, notWaiting: notWaiting.code + ':' + (notWaiting.body && notWaiting.body.code), page: page.code + ':' + (page.body && page.body.queued), moved: wC.restarts().map((t) => t.serverId), left: q ? [...q.sids.keys()].sort() : null };
+      return { ask, fCan, bearer: bearer.code, notWaiting: notWaiting.code + ':' + (notWaiting.body && notWaiting.body.code), page: page.code + ':' + (page.body && page.body.queued), moved: wC.restarts().map((t) => t.serverId), own: wC.restarts().map((t) => t.own === true), left: q ? [...q.sids.keys()].sort() : null };
     };
     const tc = await toScene();
     ok(!!(tc.ask && tc.fCan && tc.fCan.can && tc.fCan.can.askId === tc.ask && tc.fCan.can.sid === 'cp0' && !tc.fCan.on),
       '(r3918) a conversation waiting at every member\'s wall while its pool ASKS carries {can: the fallback and the open ask} — its strip\'s «Move to»', tc.fCan);
-    ok(tc.bearer === 403 && tc.notWaiting === '409:not_waiting' && tc.page === '200:1' && eq(tc.moved, ['cp0']) && eq(tc.left, ['cp1', 'cp2']),
-      '(r3918 (a) (f)) «Move to» BY REQUESTS: an agent\'s bearer is refused (the For-you road\'s own guard); a conversation not waiting is refused by name; the page\'s own request is the ask\'s Allow once for THAT conversation — it alone moves, the pool\'s other two still wait and the ask stays open for them', tc);
+    ok(tc.bearer === 403 && tc.notWaiting === '409:not_waiting' && tc.page === '200:1' && eq(tc.moved, ['cp0']) && eq(tc.own, [true]) && eq(tc.left, ['cp1', 'cp2']),
+      '(r3918 (a) (f)) «Move to» BY REQUESTS: an agent\'s bearer is refused (the For-you road\'s own guard); a conversation not waiting is refused by name; the page\'s own request is the ask\'s Allow once for THAT conversation — it alone moves, the pool\'s other two still wait and the ask stays open for them; its row says the person moved it (r15131: over an account saved before)', tc);
     // «Move back»: two conversations on the fallback, a member can take them NOW
     const backScene = async (MOD = AURc) => {
       const wD = world({ aHealthy: true }); const rt = mountRoutes(wD, MOD);
@@ -169,17 +169,19 @@ console.log('— the conversation\'s own press: its fact, its two doors, the pus
       await landed(wD);
       const moved = wD.restarts().map((t) => t.serverId);
       wall(wD); const fNo = wD.eng.fallbackFactOf('cb1');
-      return { fOn, A: wD.A, bearer: bearer.code, notOn: notOn.code + ':' + (notOn.body && notOn.body.code), page: page.code + ':' + (page.body && page.body.queued), moved, fNo };
+      return { own: wD.restarts().map((t) => t.own === true), fOn, A: wD.A, bearer: bearer.code, notOn: notOn.code + ':' + (notOn.body && notOn.body.code), page: page.code + ':' + (page.body && page.body.queued), moved, fNo };
     };
     const bc = await backScene();
     ok(!!(bc.fOn && bc.fOn.on && bc.fOn.on.sid === 'cb0' && bc.fOn.on.back && bc.fOn.on.back.id === bc.A && !/@/.test(bc.fOn.on.back.name || '') && !bc.fOn.can),
       '(r3918) a conversation on its pool\'s fallback that a member can take NOW carries {on: the provider, back: that member BY NAME} — its strip\'s «Move back»', bc.fOn);
-    ok(bc.bearer === 403 && bc.notOn === '409:not_on_fallback' && bc.page === '200:1' && eq(bc.moved, ['cb0']),
+    ok(bc.bearer === 403 && bc.notOn === '409:not_on_fallback' && bc.page === '200:1' && eq(bc.moved, ['cb0']) && eq(bc.own, [true]),
       '(r3918 (f)) «Move back» BY REQUESTS: a bearer is refused; a conversation not on the pool\'s fallback is refused by name; the page\'s own request moves THAT conversation back only — the other stays on the fallback', bc);
     ok(!!(bc.fNo && bc.fNo.on && !bc.fNo.on.back && bc.fNo.on.why), '(r3918 (d)) with no member able to take it, the fact carries NO member and says why — the strip draws no press', bc.fNo);
     // RED (loaded, run): an engine copy whose «Allow once» ignores the named conversation queues the whole pool
     const tx = await toScene(M.load('src/server/usage-pool-engine.js', anchored(ENG, "  if (sid) {\n    if (answer !== 'once') return { ok: false, status: 400, code: 'bad_args', error: 'one conversation is answered «once» only' };", "  if (false) {\n    if (answer !== 'once') return { ok: false, status: 400, code: 'bad_args', error: 'one conversation is answered «once» only' };", 'the named conversation ignored'), 'eng-once-all'));
     ok(tx.moved.length === 3, 'CONTROL (loaded, run): an engine copy whose answer ignores the named conversation moves all three — «Move to» would spend for conversations nobody pressed ⇒ the leg goes RED', tx.moved);
+    const tn = await toScene(M.load('src/server/usage-pool-engine.js', anchored(ENG, 'if (e) e.own = true; }', 'if (e) e.own = false; }', 'the press not kept'), 'eng-no-own'));
+    ok(eq(tn.moved, ['cp0']) && eq(tn.own, [false]), 'RED (r15131): an engine copy that does not keep whose press it was: its restart reads as the pool\'s own — an account saved before it would stand over the move', tn.own);
     const AURS = read('src/server/account-usage-routes.js');
     const bx = await backScene(M.load('src/server/account-usage-routes.js', anchored(AURS, '    const r = engine.fallbackMoveBack(poolId, sids);', '    const r = engine.fallbackMoveBack(poolId, null);', 'the press for the whole pool'), 'routes-back-all'));
     ok(bx.moved.length === 2, 'CONTROL (loaded, run): a routes copy whose press drops the named conversation moves the pool\'s every one back ⇒ the «Move back» leg goes RED', bx.moved);
@@ -202,7 +204,7 @@ console.log('— the conversation\'s own press: its fact, its two doors, the pus
       await landed(w);
       return { auto: auto.code + ':' + (auto.body && auto.body.code), always: always.code + ':' + (always.body && always.body.code), empty: empty.code, nul: nul.code, list1: list1.code, list2: list2.code, crossAfter, queuedAfterRefusals,
         first: first.code + ':' + (first.body && first.body.queued), itemText, second: second.code + ':' + (second.body && second.body.already) + ':' + (second.body && second.body.state), moves,
-        forYou: forYou.code + ':' + (forYou.body && forYou.body.queued), all: w.restarts().map((t) => t.serverId).sort() };
+        forYou: forYou.code + ':' + (forYou.body && forYou.body.queued), all: w.restarts().map((t) => t.serverId).sort(), own: w.restarts().filter((t) => t.own === true).map((t) => t.serverId) };
     };
     const dc = await doorScene();
     ok(dc.auto === '403:human_only' && dc.always.startsWith('400:') && dc.crossAfter === 'never' && dc.queuedAfterRefusals === 0,
@@ -211,8 +213,8 @@ console.log('— the conversation\'s own press: its fact, its two doors, the pus
       '(r4199 (2) (3)) a conversation field PRESENT but empty (\'\', null) or a LIST (one id or two) is refused by name — never read as «the whole ask», never a list\'s first id', dc);
     ok(dc.first === '200:1' && dc.itemText === '2 conversations of Pool "Team" wait at every member\'s wall: move them to DeepSeek?' && dc.second === '200:1:already' && dc.moves === 1,
       '(r4199 (3) (4) (5)) the same press twice: ONE queue entry and ONE move; the second press is told «already on its way» (never «could not move it»); the For-you item\'s count drawn again AT ONCE for the two still waiting', dc);
-    ok(dc.forYou === '200:2' && eq(dc.all, ['cd0', 'cd1', 'cd2']),
-      '(r4199 (1)) the For-you item\'s own page request on the same route still passes: its Allow once queues the two still waiting — three moves in all, each once', dc);
+    ok(dc.forYou === '200:2' && eq(dc.all, ['cd0', 'cd1', 'cd2']) && eq(dc.own, ['cd0']),
+      '(r4199 (1)) the For-you item\'s own page request on the same route still passes: its Allow once queues the two still waiting — three moves in all, each once; the two moved with the whole list carry no word of a press of their own (r15131)', dc);
     // (r4199 (4)) the ask SETTLED by the first page's press (its only conversation): the second page's press is still «already on its way»
     const lastScene = async () => {
       const w = world(); const rt = mountRoutes(w); w.client(); w.mk('cl0'); await w.pass();

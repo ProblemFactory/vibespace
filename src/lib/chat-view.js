@@ -9283,7 +9283,7 @@ class ChatView {
       agentKind: this.winInfo?.titleMeta?.agentKind, agentRole: this.winInfo?.titleMeta?.agentRole,
       agentNickname: this.winInfo?.titleMeta?.agentNickname, sourceKind: this.winInfo?.titleMeta?.sourceKind,
       ...(text ? { initialMessage: text } : {}), openAt: at,
-      ...(ended ? { excludeWebuiId: ended } : {}),
+      ...(ended ? { excludeWebuiId: ended, statesAccount: true } : {}),   // r15131: that run ended because its login could not serve — the login signed in now is the account, never the ended run's
     });
   }
 

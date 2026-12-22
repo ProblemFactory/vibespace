@@ -4724,7 +4724,7 @@ function restartLine(poolId, t, s, kind) {
     const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), target: nameOf(t.to || linkMemberOf(s)) || '?', from: nameOf(heldPoolMemberFor(s, poolId)) || '?' };
     const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m, x) => (params[x] !== undefined ? String(params[x]) : m));
     const text = fill(key), notice = { key: `pool-restart-${poolId}-${t.serverId}-${kind}-${_restartEp}`, level: kind === 'restarted' ? 1 : 2, i18n: { key, params } };
-    if (kind === 'restarted') { if (t.backendSessionId && !_crossLinesOwed.has(String(t.backendSessionId))) _crossLinesOwed.set(String(t.backendSessionId), { text, i18n: { key, params }, at: Date.now(), fromSid: t.serverId, notice }); return; }
+    if (kind === 'restarted') { if (t.backendSessionId && !_crossLinesOwed.has(String(t.backendSessionId))) _crossLinesOwed.set(String(t.backendSessionId), { text, i18n: { key, params }, at: Date.now(), fromSid: t.serverId, notice, poolId }); return; }
     if (kind === 'notFinished' && t.backendSessionId) _crossLinesOwed.delete(String(t.backendSessionId));
     if (kind.startsWith('waits')) { try { feedPeerCard(s, { fromName: 'VibeSpace', kind: 'notification', text }); } catch { } }
     serverNotice(notice.key, text, { level: notice.level, i18n: notice.i18n });
@@ -4880,7 +4880,7 @@ function pressTerminalMove(key, { expectTo = null, expectPays, pressed = null } 
   if (expectPays !== undefined && expectPays !== p.toPays) return { ...p, ok: false, code: 'pays-changed', status: 409 };   // r9776 (1): the money a person read is the money at the press (nothing counted)
   const sid = p.sid, s = activeSessions.get(sid);
   let msg = null;
-  const t = { serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, to: p.to, mode: s.mode || null, toPage: (m) => { msg = m; } };   // r9719 (a): the mode rides with what the hub sends back
+  const t = { serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, to: p.to, mode: s.mode || null, own: true, toPage: (m) => { msg = m; } };   // r9719 (a): the mode rides with what the hub sends back; `own` (r15131): a person moved THIS conversation — its restart states the pool over an account saved with it before
   let out = null;
   try { out = sendColdRestart(p.poolId, [t], now, { pressed }); } catch (e) { return { ...p, ok: false, code: 'failed', status: 500, error: e.message }; }
   if (out && out.page.length === 1 && typeof msg === 'string') {
@@ -5016,7 +5016,7 @@ async function hubStart(poolId, t, road, identity) {
       return { ok: false, why: 'a person ended it' };
     }
     restartLine(poolId, tl, s, 'restarted');   // owed to the resumed conversation: said by it, once it exists
-    const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', restartOf: t.serverId, ...(t.model ? { model: t.model } : {}) }, { by: 'pool-restart' });   // 主开发 r15027: it names the run it ended (the end's own body noted what that run had)
+    const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', restartOf: t.serverId, pool: poolId, ...(t.own === true ? { own: true } : {}), ...(t.model ? { model: t.model } : {}) }, { by: 'pool-restart' });   // 主开发 r15027: it names the run it ended (the end's own body noted what that run had)
     if (!res || res.ok === false) throw new Error((res && (res.code || 'resume refused')) || 'resume failed');
     try { spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
     // (主开发 r6083 (a)) THE WINDOW ENDS AT THE REOPEN's RETURN: a person's end noted while the reopen was in flight is read ONCE MORE here,
@@ -10436,7 +10436,7 @@ const _crossPlacementOwed = new Map(); // backend session id → {poolId, to, at
 const CROSS_CARRY_MS = 30 * 60e3; // the carry's life = the owed line's: a restart that never came carries nothing
 /** (r3148 (6)) the backend a conversation's cold restart names — the fallback's pre-kill check asks with the SAME expression */
 function convBackend(s) { return (s && s.backend) || 'claude'; }
-function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'cross-provider', record = null, quiet = false, onWait = null, pressed = null, toPage = null } = {}) {   // pressed / toPage: a person's press handed down (B-ca30, r13566) — never kept
+function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'cross-provider', record = null, quiet = false, onWait = null, pressed = null, toPage = null, own = isPress(pressed) } = {}) {   // pressed / toPage: a person's press handed down (B-ca30, r13566) — never kept
   const x = d && d.cross;
   if (!x || !d.to || !s2) return { moved: false, why: 'no-move' };
   // (B-d578 F2) a move onto the pool's FALLBACK PROVIDER: no link can point at a provider (its key rides the env) — nothing is
@@ -10488,7 +10488,7 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
     const NOTE = i18nKey('Pool "{pool}": conversation "{title}" — switched from {from} ({fromProvider}) to {to} ({toProvider}), model {model} → {toModel}.');
     const text = fill(LINE);
     for (const M of [_crossPlacementOwed, _crossLinesOwed]) for (const [k, v] of M) if (at - v.at > CROSS_CARRY_MS) M.delete(k); // a resume that never came carries nothing and is owed nothing (swept at each move)
-    const line = bsid ? { text, i18n: { key: LINE, params }, at, fromSid: sid } : null;
+    const line = bsid ? { text, i18n: { key: LINE, params }, at, fromSid: sid, poolId } : null;
     const carry = bsid ? { poolId, to: d.to, at, fromSid: sid, ...(x.toModel ? { model: x.toModel } : {}), ...(record ? { record } : {}), ...(x.back ? { back: at } : {}) } : null;
     if (line) _crossLinesOwed.set(String(bsid), line);
     if (carry) _crossPlacementOwed.set(String(bsid), carry); // the RESUME starts on d.to (poolChooserForModel)
@@ -10531,7 +10531,7 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
     console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} — its restart waits (${whyWait}): ${made ? `the move is undone — ${linkWord}, nothing carried` : 'nothing re-pointed'}`);
     if (typeof onWait === 'function') { try { onWait(whyWait); } catch { } }
   };
-  const r = sendColdRestart(poolId, [{ serverId: sid, backend: convBackend(s2), backendSessionId: bsid, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, model: x.toModel, to: d.to, go, waited }], now, { pressed, toPage });
+  const r = sendColdRestart(poolId, [{ serverId: sid, backend: convBackend(s2), backendSessionId: bsid, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, model: x.toModel, to: d.to, ...(own ? { own: true } : {}), go, waited }], now, { pressed, toPage });
   if (!r.sent) {
     const w = (r.waits[0] || {}).why || 'in-flight';
     if (!waitedOnce) console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} waits — its restart could not be asked now (${w}); nothing re-pointed`);
@@ -10558,6 +10558,7 @@ function feedOwedCrossLine(sid, s2) {
   if (Date.now() - owed.at > CROSS_CARRY_MS) { _crossLinesOwed.delete(String(bsid)); return; } // a restart that never came owes nothing
   if (sid === owed.fromSid) return; // still the process being restarted — the line belongs to the RESUMED one
   _crossLinesOwed.delete(String(bsid));
+  if (owed.poolId && s2._accountId !== owed.poolId) { console.log(`[pool] ${owed.poolId}/${sid}: the resumed conversation is on ${s2._accountId || 'another login'}, not on this pool — the line the restart owed is dropped`); return; }   // 主开发 r15131: an account picked for it stood over the pool's: «was restarted on M» is not true there
   try { feedPeerCard(s2, { fromName: 'VibeSpace', kind: 'notification', text: owed.text }); } catch { }
   if (owed.notice) { try { serverNotice(owed.notice.key, owed.text, { level: owed.notice.level, i18n: owed.notice.i18n }); } catch { } }   // B-87fd r5913 (5): a restart's word, said once the resumed conversation exists
 }
@@ -10641,6 +10642,9 @@ function queueFallbackMove(poolId, sid, to, by = 'pool', now = Date.now()) {
   _fbQueue.set(sid, e);
   return e;
 }
+/** 主开发 r15131: the person pressed THIS conversation's move (its card's Allow, its own way back), not the pool's whole list — kept on its
+ *  entry, so its restart states the pool over an account saved with the conversation before the press. */
+function ownPress(sid) { const e = _fbQueue.get(sid) || _fbInFlight.get(sid); if (e) e.own = true; }
 /** Start every queued move the pace and the turns allow; ONE toast a (pool, provider) for what this batch moved. → the batch's promise */
 function pumpFallbackMoves(now = Date.now()) {
   while (_fbMovedAt.length && now - _fbMovedAt[0] >= 60e3) _fbMovedAt.shift();
@@ -10727,10 +10731,10 @@ async function executeFallbackMove(e, now = Date.now()) {
   const j2 = fallbackJudge(e.poolId, e.sid, e.to, Date.now(), e.by);
   const s3 = activeSessions.get(e.sid);
   if (!j2.d || !s3) { clearFallbackRecord(j.s2); console.log(`[pool] fallback ${e.poolId}/${e.sid}: judged again after its record landed — not moved (${j2.why || 'gone'})`); return { moved: false, why: j2.why || 'gone' }; }
-  if (inTurnOf(s3)) { clearFallbackRecord(s3); _fbInFlight.delete(e.sid); queueFallbackMove(e.poolId, e.sid, e.to, e.by, now); return { moved: false, why: 'in-turn' }; }   // a turn began meanwhile: it waits for the stop
+  if (inTurnOf(s3)) { clearFallbackRecord(s3); _fbInFlight.delete(e.sid); queueFallbackMove(e.poolId, e.sid, e.to, e.by, now); if (e.own) ownPress(e.sid); return { moved: false, why: 'in-turn' }; }   // a turn began meanwhile: it waits for the stop
   // (r6039 (2)) a hub restart that waits AFTER this answered: the record cleared as on a move not made — never half-moved
   const onWait = () => { clearFallbackRecord(s3); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
-  const r = applyCrossMove(e.poolId, e.sid, s3, j2.curFor, j2.d, Date.now(), { why: 'fallback', record, quiet: true, onWait });
+  const r = applyCrossMove(e.poolId, e.sid, s3, j2.curFor, j2.d, Date.now(), { why: 'fallback', record, quiet: true, onWait, own: e.own === true });
   if (!r.moved) clearFallbackRecord(s3);   // (r2939 (1)) no record left on a conversation that did not move (no client)
   else { endFallbackEpisode(e.sid); noteFallbackMoveMade(e.sid, e.to); if (e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid); }   // (r3041 MUST) a press's slot waits for the LANDING
   return r;
@@ -10893,13 +10897,13 @@ async function executeFallbackBack(e, now = Date.now()) {
   const removed2 = !!a2 && !(poolFallbackSet(a2) || new Set()).has(held);
   const dwellOwed = removed && !removed2 && e.by !== 'person' && Date.now() - (Number(rec.at) || 0) < FALLBACK_DWELL_MS;
   if (!s3 || !a2 || (e.by !== 'person' && crossProviderMode(a2.crossProvider) !== 'allow') || !to2 || to2 !== to || dwellOwed) { if (s3) { try { await writeFallbackRecord(s3, rec); } catch { } } console.log(`[pool] fallback back ${e.poolId}/${e.sid}: judged again after its record landed — not moved`); return { moved: false, why: !s3 ? 'gone' : 'judged-again' }; }   // the record as it was (no `back` left)
-  if (inTurnOf(s3)) { try { await writeFallbackRecord(s3, rec); } catch { } _fbInFlight.delete(e.sid); queueFallbackMove(e.poolId, e.sid, to, e.by, now); return { moved: false, why: 'in-turn' }; }   // (r3319 (2), r3338 (5)) in this order: the record put back as it was (no `back`), then the in-flight mark dropped (else the entry stays the one in flight and is never queued), then queued again   // the in-flight mark goes first, or the entry would be the one in flight (never queued again)
+  if (inTurnOf(s3)) { try { await writeFallbackRecord(s3, rec); } catch { } _fbInFlight.delete(e.sid); queueFallbackMove(e.poolId, e.sid, to, e.by, now); if (e.own) ownPress(e.sid); return { moved: false, why: 'in-turn' }; }   // (r3319 (2), r3338 (5)) in this order: the record put back as it was (no `back`), then the in-flight mark dropped (else the entry stays the one in flight and is never queued), then queued again   // the in-flight mark goes first, or the entry would be the one in flight (never queued again)
   s3._poolFallback = back;
   const pv = poolProviderOf(a);
   const d = { to, cross: { from: providerLabel(pv(held)), fromId: held, to: providerLabel(pv(to)), toId: providerKey(pv(to)), model: rec.toModel || null, toModel: rec.fromModel || null, fallbackOnly: false, back: true, removed: removed2 } };
   // (r6039 (2)) a hub restart that waits AFTER this answered: the record as it was (no `back`) — never half-moved
   const onWait = () => { s3._poolFallback = rec; Promise.resolve().then(() => writeFallbackRecord(s3, rec)).catch(() => { }); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
-  const r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true, onWait });
+  const r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true, onWait, own: e.own === true });
   if (!r.moved) { s3._poolFallback = rec; try { await writeFallbackRecord(s3, rec); } catch { } }   // a restart that could not be made (no page open): the record as it was — never half-moved
   if (r.moved) noteFallbackMoveMade(e.sid, to);   // (r4204) a move BACK is a move made too: a stale page's «Move to» on it is never «already»
   if (r.moved && e.by === 'person') r.landing = awaitFallbackLanding(s3.claudeSessionId || s3.backendSessionId, e.sid);   // a press's slot waits for the LANDING (its resumed conversation is seen)
@@ -10975,6 +10979,7 @@ function fallbackMoveBack(poolId, sids = null, now = Date.now()) {
     // counted apart — `already` — never as queued a second time (the queue is keyed by the conversation)
     const q0 = _fbQueue.get(sid), was = _fbInFlight.has(sid) || !!(q0 && q0.to === to && q0.by === 'person');
     queueFallbackMove(poolId, sid, to, 'person', now); if (was) already++; else n++;
+    if (Array.isArray(sids) && sids.length === 1) ownPress(sid);
   }
   if (n) pumpFallbackMoves(now);
   tellFallbackStatus(poolId); tellFallbackFacts(poolId, now);   // (r4199 (6)) the strip's fact pushed after a move back
@@ -11097,7 +11102,7 @@ function answerFallbackAsk(q, answer, now = Date.now(), { sid = null } = {}) {
       if (way && way === q.pv) return { ok: true, state: 'already', moved: false, queued: 0, already: 1, sid: String(sid), to: way, toLabel: labelOf(way) };   // (r4204) ONLY to the place the press named (this ask's provider)
       return { ok: false, status: 409, code: 'not_waiting', error: 'that conversation is not one of this pool\'s waiting for this provider' };
     }
-    queueFallbackMove(q.poolId, String(sid), q.pv, 'person', now);
+    queueFallbackMove(q.poolId, String(sid), q.pv, 'person', now); ownPress(String(sid));
     q.sids.delete(String(sid));
     if (!q.sids.size) settle('allowed');
     else { try { drawFallbackAsk(q, accounts.get(q.poolId)); } catch { } }   // (r4199 (5)) the For-you item's count drawn again at once: the others still wait

@@ -854,7 +854,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       ck(`B-ca30 unit 2 ① the press restarts it ONCE on the pressing page: the plan names the target the pool chose and says it first (${words}); the answer carries ONE pool-auto-switched restart of it; ONE pool-restart-press (attended, the owner's A) authorized and noted; nothing ended at the hub; the item STAYS; a second press is refused, in flight (${JSON.stringify({ to: plan.to, r: r && { ok: r.ok, code: r.code }, a, again: again && again.code })})`,
         plan.ok === true && plan.to === w.id.Q && plan.toPays === null && plan.toBillsOverage === false && plan.counted === false && plan.turnSeen === false
         && /^It stops billing paid overage on acct-d\.$/.test(PTM.moveLines(plan)[2].key.replace('{member}', plan.memberName)) && PTM.moveLines(plan).length === 3 && !PTM.moveLines(plan).some((l) => /spending ceiling counts/.test(l.key))
-        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && !('byPerson' in r.restart.affected[0]) && !('pressed' in r.restart.affected[0]) && r.restart.affected[0].mode === 'terminal'
+        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && !('byPerson' in r.restart.affected[0]) && !('pressed' in r.restart.affected[0]) && r.restart.affected[0].own === true && r.restart.affected[0].mode === 'terminal'
         && a.filter((x) => x.reason === 'pool-restart-press' && x.ok).length === 1 && a.filter((x) => x.note === 'pool-restart-press').length === 1 && !a.some((x) => x.reason === 'pool-restart' || x.note === 'pool-restart')
         && w.sessions.has(sid) && itemsOf(sid).length === 1 && again && again.ok === false && again.code === 'in-flight', { plan, r, a, again }); }
     // a target that bills paid overage too: never «stops billing»
@@ -918,10 +918,10 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     { const run = (withPress) => { const w = cold(engMod), sid = 'sess-press-removed-' + (withPress ? 'p' : 'n'), p = page(); conv(w, sid, { page: p });
         quietSync(() => w.am.updatePool(w.P, { members: [w.id.Q] })); fillCap(w, w.id.Q); const c0 = countOfKey(w, w.id.Q);
         const out = quietSync(() => w.eng.memberRemoved(w.P, [w.id.D], withPress ? { why: 'removed-from-pool', pressed: mintPress() } : { why: 'removed-from-pool' }));
-        return { sid, out, asked: p.sent.length, c0, c1: countOfKey(w, w.id.Q), live: w.sessions.has(sid) }; };
+        return { sid, out, asked: p.sent.length, own: p.sent.some((m) => /"own"/.test(typeof m === 'string' ? m : JSON.stringify(m))), c0, c1: countOfKey(w, w.id.Q), live: w.sessions.has(sid) }; };
       const yes = run(true), no = run(false);
       ck(`B-ca30 (r13566 (4)) a person's members edit AT THE CAP restarts the removed member's conversation (${JSON.stringify(yes.out && yes.out.restarted)}, its page asked ${yes.asked}) and the count does not move (${yes.c0} → ${yes.c1})`,
-        !!yes.out && Array.isArray(yes.out.restarted) && yes.out.restarted.includes(yes.sid) && yes.asked === 1 && yes.c1 === yes.c0 && yes.live, yes);
+        !!yes.out && Array.isArray(yes.out.restarted) && yes.out.restarted.includes(yes.sid) && yes.asked === 1 && yes.own === false && yes.c1 === yes.c0 && yes.live, yes);
       ck(`B-ca30 RED (r13566 (4)) the same removal with NO press (the stale-link sweep's road) at the cap is refused: nothing restarted (${JSON.stringify(no.out && no.out.restarted)}), its page not asked (${no.asked}), nothing counted`,
         !!no.out && Array.isArray(no.out.restarted) && no.out.restarted.length === 0 && no.asked === 0 && no.c1 === no.c0 && no.live, no); }
     // (主开发 r13588 small 2) THE HANDED RESTARTS RUN ONE AFTER ANOTHER ON THE PAGE (a members edit can hand many): each starts when the

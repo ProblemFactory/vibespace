@@ -294,8 +294,8 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
       const pin = wp.quiet(() => wp.eng.setConversationPin('pc1', wp.B, { by: 'user', pressed: mint(), toPage: (m) => got.push(m) }));
       const msg = (() => { try { return JSON.parse(got[0]); } catch { return null; } })();
       const key = (a.find((x) => x.reason === 'pool-restart-press') || {}).key || null;
-      ck('B-ca30 (r13566 (1), (8)) a person\'s CROSS PIN takes its press: its restart asks the ATTENDED row once and is handed to the pressing page (no page had it open) — placed',
-        !!pin && pin.placed === true && a.length === 1 && a[0].reason === 'pool-restart-press' && a[0].ok === true && got.length === 1 && !!msg && msg.type === 'pool-auto-switched' && msg.affected[0].serverId === 'pc1', J({ pin, a, got: got.length }));
+      ck('B-ca30 (r13566 (1), (8)) a person\'s CROSS PIN takes its press: its restart asks the ATTENDED row once and is handed to the pressing page (no page had it open) — placed; its row says the person moved it (r15131)',
+        !!pin && pin.placed === true && a.length === 1 && a[0].reason === 'pool-restart-press' && a[0].ok === true && got.length === 1 && !!msg && msg.type === 'pool-auto-switched' && msg.affected[0].serverId === 'pc1' && msg.affected[0].own === true, J({ pin, a, got: got.length }));
       // RED (r13566 (6)): a PROGRAM's pin — no press — at the cap: a page has it open, the counted row is asked and refused by name
       wp.mk('pc3'); wp.client();
       if (key) for (let i = 0; i < 400; i++) { const v = wp.eng.spendGuard.authorize({ reason: 'pool-restart', session: null, identity: { key, name: 'x' }, hold: false }); if (v && v.counts && v.counts.hour >= 30) break; wp.eng.spendGuard.note({ reason: 'pool-restart', session: null, identity: { key, name: 'x' }, hold: null }); }
@@ -326,7 +326,7 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
       const lg = atCap(wac); const gotC = [];
       const ansC = cardC ? wac.quiet(() => wac.eng.answerCrossProviderAsk(cardC.action.askId, { answer: 'once', pressed: mint(), toPage: (m) => gotC.push(m) })) : null;
       ck('B-ca30 (r13588 small 1) AT THE CAP a person\'s «Allow once» on the cross card goes: moved, the attended row asked, its restart handed to the pressing page, the hour count unmoved',
-        !!cardC && !!ansC && ansC.ok === true && ansC.moved === true && lg.length === 1 && lg[0].reason === 'pool-restart-press' && lg[0].ok === true && gotC.length === 1 && lg.hourNow().every((n) => n === 30), J({ ansC, lg, hour: lg.hourNow() }));
+        !!cardC && !!ansC && ansC.ok === true && ansC.moved === true && lg.length === 1 && lg[0].reason === 'pool-restart-press' && lg[0].ok === true && gotC.length === 1 && JSON.parse(gotC[0]).affected[0].own === true && lg.hourNow().every((n) => n === 30), J({ ansC, lg, hour: lg.hourNow() }));
     }
     // (主开发 r13601 (2)) THE TWO REDS AT THE CAP: an engine copy whose ONE site ignores the press — the same person's cross pin and «Allow
     // once» at the cap ask the counted row and are refused (not placed, not moved)
@@ -524,7 +524,7 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
     ck('engine: Always for this pool ⇒ the pool\'s crossProvider = allow AND this conversation moves (cold, deepseek-chat)', gateOf(al.ok) && al.state === 'always' && gateOf(al.moved) && wa.am.get(wa.Pl).crossProvider === 'allow' && wa.on('s3') === 'B' && wa.sent[0].affected[0].model === 'deepseek-chat', J(al));
     // allow from the start: the pass itself makes the cold move, no card
     const wl = pworld({ cross: 'allow' }); wl.client(); wl.mk('s4'); wl.quiet(() => wl.pass());
-    ck('engine, allow: the pass makes the COLD move itself — no card; the restart names deepseek-chat; the line is owed', wl.on('s4') === 'B' && !wl.items.length && wl.sent.length === 1 && wl.sent[0].affected[0].model === 'deepseek-chat' && verdictOf(wl.eng._crossLinesOwed.has('cid-s4')), J({ on: wl.on('s4'), items: wl.items, sent: wl.sent }));
+    ck('engine, allow: the pass makes the COLD move itself — no card; the restart names deepseek-chat; the line is owed', wl.on('s4') === 'B' && !wl.items.length && wl.sent.length === 1 && !('own' in wl.sent[0].affected[0]) && wl.sent[0].affected[0].model === 'deepseek-chat' && verdictOf(wl.eng._crossLinesOwed.has('cid-s4')), J({ on: wl.on('s4'), items: wl.items, sent: wl.sent }));
     ck('engine: list() names the setting and the current member\'s provider', verdictOf((() => { const row = wl.am.list().accounts.find((x) => x.id === wl.Pl); return row && row.crossProvider === 'allow' && row.currentProvider && row.currentProvider.label === 'Claude subscription'; })()));
     // a model the other provider cannot serve: refused by name, no card
     const wm = pworld({ cross: 'allow' }); wm.client(); const sm = wm.mk('s5'); sm._pickedModel = 'gemini-3-pro-preview'; sm._spawnModel = 'gemini-3-pro-preview';

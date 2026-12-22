@@ -150,9 +150,15 @@ function continuityLogLine(backend, resumeId, picks) {
 //   · A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS over the run's value (主开发 r15096), at every restart, a page's and the hub's:
 //     the person set it for the next start, and this is that start. The run notes what was saved as it began (`savedAtStart`, in its
 //     record), the door hands what is saved now (`savedPicks`): different ⇒ the saved one («picked»; one taken away ⇒ the road of a value
-//     not known); equal ⇒ the run's, so a mode the CLI left by itself still carries; what was saved then is not known (a record from
-//     before) ⇒ the saved one where one is stated. A harness that keeps a conversation in ONE account's own store (`bound`) resumes on
-//     the account that holds it whatever is saved: there no account pick decides
+//     not known); equal ⇒ the run's, so a mode the CLI left by itself still carries. What was saved then is NOT KNOWN (a record from
+//     before): the account and the effort ⇒ the saved one where one is stated; the PERMISSION ⇒ the run's own, never a saved one over it
+//     (r15131: which of the two is newer is not known, and the run's is never wider than what ran). A harness that keeps a conversation
+//     in ONE account's own store (`bound`) resumes on the account that holds it whatever is saved: there no account pick decides
+//   · THE NEWEST ACT WINS (r15131): a door that ended the run BECAUSE its account could not serve (the sign-in card) and a move the person
+//     pressed for THIS conversation (a pin, «Move now», the card's Allow) state the account; a restart nobody pressed says `alone`: a
+//     picked account that cannot start (signed out, deleted) then gives way to the run's («stands-in») — it never ends the conversation
+//   · A MODEL A POOL CHOSE FOR ITS OWN ACCOUNT TRAVELS WITH THAT ACCOUNT (`modelOf: {account, saved}`): landed on another one, the create
+//     goes by what is saved (`saved`, '' = the ladder)
 // The model keeps its own ladder above (the door names it, the saved pick, the conversation's own).
 const RESTART_STATES = Object.freeze(['permission', 'effort', 'account']);
 const NONE_SAVED = Object.freeze({ id: '', permission: '', effort: '', account: '' });
@@ -190,31 +196,36 @@ function runValuesOf(s) {
  *                        effort / accountId / sessionName are the person's SAVED values or absent — a restart's door fills no default
  * @param {object|null} run  runValuesOf of the run `restartOf.run` names, or null (not known)
  *                        (`savedPicks` says them once more, as saved: what the compare below reads)
- * @param {{strictest?: string, accounts?: boolean, bound?: boolean}} o  the harness's strictest mode that still runs; whether it has
- *                        accounts at all; whether this conversation lives in one account's own store (no saved account decides there)
- * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin, nameExplicit, from: {knob → 'stated'|'picked'|'run'|'saved'|'strictest'|'none'}}
+ * @param {{strictest?: string, accounts?: boolean, bound?: boolean, canStart?: (id) => boolean}} o  the harness's strictest mode that
+ *                        still runs; whether it has accounts at all; whether this conversation lives in one account's own store (no saved
+ *                        account decides there); whether an account can start one now (asked of a picked one alone, for a restart nobody pressed)
+ * @returns null (no restart) | {data: the fields to lay over the create, effortOrigin (the run's effort was laid, else null), nameExplicit,
+ *                        from: {knob → 'stated'|'picked'|'run'|'stands-in'|'saved'|'strictest'|'none'}}
  */
-function restartCarry(data, run, { strictest = '', accounts = false, bound = false } = {}) {
+function restartCarry(data, run, { strictest = '', accounts = false, bound = false, canStart = null } = {}) {
   const ask = data && data.restartOf;
   if (!ask || typeof ask !== 'object' || typeof ask.run !== 'string' || !ask.run) return null;
   const states = new Set(Array.isArray(ask.states) ? ask.states.filter((k) => RESTART_STATES.includes(k)) : []);
   const r = run && run.backend === (data.backend || 'claude') && run.ids.includes(data.resumeId) ? run : null;
   const out = {}, from = {};
   let effortOrigin = null, nameExplicit = null;
-  // r15096: is what is saved NOW another pick than what was saved as the run began? (not known then ⇒ a pick stated now is one)
+  // r15096: is what is saved NOW another pick than what was saved as the run began? (not known then ⇒ a pick stated now is one — never the permission: r15131)
   const now = savedPicksOf(data.savedPicks), then = !r || !r.saved ? null : r.saved.id === data.resumeId ? r.saved : NONE_SAVED;
-  const moved = (k) => !!r && !!now && (then ? now[k] !== then[k] : !!now[k]);
+  const moved = (k) => !!r && !!now && (then ? now[k] !== then[k] : k !== 'permission' && !!now[k]);
   if (states.has('permission')) from.permission = 'stated';
   else if (r && !moved('permission')) { out.permissionMode = r.permission || undefined; from.permission = 'run'; }
   else if (data.permissionMode) from.permission = r ? 'picked' : 'saved';
   else { out.permissionMode = strictest || undefined; from.permission = 'strictest'; }
   if (states.has('effort')) from.effort = 'stated';
-  else if (r && r.effort && !moved('effort')) { out.effort = r.effort; effortOrigin = r.effortOrigin; from.effort = 'run'; }
+  else if (r && r.effort && !moved('effort')) { out.effort = r.effort; effortOrigin = r.effortOrigin || 'conversation'; from.effort = 'run'; }   // …with the origin it had there (none on its record ⇒ this conversation's own): set only here
   else from.effort = data.effort ? (moved('effort') ? 'picked' : 'saved') : 'none';   // none ⇒ the ladder reads the conversation's own, never the instance default
+  const standsIn = ask.alone === true && !bound && moved('account') && !!now.account && typeof canStart === 'function' && !canStart(now.account);   // r15131: nobody pressed, and the picked account cannot start
   if (states.has('account')) from.account = 'stated';
-  else if (r && accounts && (bound || !moved('account'))) { out.accountId = r.accountId || 'subscription'; from.account = 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
+  else if (r && accounts && (bound || standsIn || !moved('account'))) { out.accountId = r.accountId || 'subscription'; from.account = standsIn ? 'stands-in' : 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
   else if (r && accounts && now.account) { out.accountId = now.account; from.account = 'picked'; }   // …over the account a restart nobody pressed names (the pool's own)
   else from.account = data.accountId ? 'saved' : 'none';
+  const pools = ask.modelOf && typeof ask.modelOf === 'object' ? ask.modelOf : null;   // r15131: the door's model is that account's own choice
+  if (pools && pools.account !== (('accountId' in out ? out.accountId : data.accountId) || '')) { out.model = (typeof pools.saved === 'string' && pools.saved.trim()) || undefined; from.model = 'saved'; }
   if (r && r.nameExplicit && r.name) { out.sessionName = r.name; nameExplicit = true; from.name = 'run'; }
   else if (data.sessionName && !(r && r.name === data.sessionName)) from.name = 'saved';
   else if (r && r.name) { out.sessionName = r.name; nameExplicit = false; from.name = 'run'; }   // the hub's own «Session N» (a page's list row hands the same word back): carried, never made a given name
