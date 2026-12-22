@@ -412,6 +412,62 @@ const limitedScene = async (proto) => {
     HD.inside.some((s) => s.asked > 0) && HD.inside.some((s) => s.wedged > 0) && HD.inside.some((s) => s.teardown && s.down > 0));
 }
 
+// ── 2g. 主开发 r15278: GOOGLE REFUSED THE CLIENT, NOT THE SIGN-IN. «deleted_client» (rclone adds «maybe token expired?») was told as an expired
+// sign-in, and its button asked the same client again; «invalid_client» matched no word, the row stayed green. Both get ONE sentence of
+// their own that names the way out; no Re-authorize button, no reconnect by itself. RED: a copy without the rule
+{
+  const SAYS = require(path.join(REPO, 'src/mount-error-words.js')).WORDS.google_client_refused;
+  const OWN = "if you're using your own client id/secret, make sure they're properly set up following the docs", AGAIN = 'maybe token expired? - try refreshing with "rclone config reconnect VS:"';
+  const said = (word, hint, name = '') => `2026/12/22 05:00:00 CRITICAL: Failed to create file system for "VS:${name}": couldn't find root directory ID: Get "…": couldn't fetch token: ${word}: ${hint}\n`;
+  const DELETED = said('deleted_client', AGAIN), INVALID = said('invalid_client', OWN), OTHERS = said('unauthorized_client', OWN), DEAD = said('invalid_grant', AGAIN);
+  const GD = { id: 'gd1', type: 'drive' }, RAW = { id: 'gd2', type: 'rclone', rcloneType: 'drive' };
+  const calm = async (fn) => { const w0 = console.warn, lines = []; console.warn = (...a) => lines.push(a.join(' ')); try { return { v: await fn(), lines }; } finally { console.warn = w0; } };
+  // the real check over a stand-in for the program's run: null = it answered; each sweep's words are the row's, as the sweep keeps them
+  const sweeps = async (proto, m, outs, remote = 'VS:') => {
+    const q = [...outs], rows = [];
+    const self = { _revocable: () => false, _oauthBacked: () => true, _accessErrorMsg: proto._accessErrorMsg, _probeBackendAccess: proto._probeBackendAccess, _errors: new Map(), _nowMs: () => Date.UTC(2026, 11, 22, 5, 0, 0),
+      _rcloneFor: () => ({ env: {}, remote }), _rcloneFlagsReady: async () => { }, _adoptProbed: () => { }, _state: { mounts: [] }, _probeBackendRead: async () => 'ok', _probeMountpoint: async () => 'ok',
+      _rcloneProbeRun: async () => { const o = q.shift(); return o === null ? { started: true, code: 0, stdout: 'a.txt\n', stderr: '' } : refused(o); } };
+    const r = await calm(async () => { for (const _o of outs) { self._oauthProbeAt?.clear(); const w = await proto._accessErrorFor.call(self, m, '/mp', 'ok'); if (typeof w === 'string') self._errors.set(m.id, w); else if (w === null) self._errors.delete(m.id); rows.push(self._errors.get(m.id) || ''); } });
+    return { rows, lines: r.lines };
+  };
+  const signin = (x) => /sign-in has expired/.test(x) && /re-authorize/.test(x);
+  const A = await sweeps(P, GD, [DELETED, DELETED, null]), B = await sweeps(P, GD, [INVALID]), R = await sweeps(P, RAW, [DELETED]);
+  ok(`a client Google no longer takes: «deleted_client» and «invalid_client» give the row its own sentence, a raw record over the same backend too; one journal line while it lasts (${A.lines.length}); gone when the client works again — ${A.rows[0]}`,
+    A.rows[0] === SAYS && A.rows[1] === SAYS && A.rows[2] === '' && B.rows[0] === SAYS && R.rows[0] === SAYS && A.lines.length === 1 && A.lines[0].includes('deleted_client') && !/re-authorize/i.test(SAYS));
+  const C = await sweeps(P, GD, [DEAD, DELETED, DEAD]), O = await sweeps(P, GD, [OTHERS]), V = await sweeps(P, { id: 'od2', type: 'onedrive' }, [INVALID]);
+  ok('a dead sign-in keeps its words, and a refusal of another kind is worded when it comes (sign-in, client, sign-in); a sign-in made with another client (unauthorized_client) is still cured by Re-authorize; another vendor\'s row never names Google',
+    signin(C.rows[0]) && C.rows[1] === SAYS && signin(C.rows[2]) && signin(O.rows[0]) && V.rows[0] === '', JSON.stringify([C.rows, O.rows, V.rows]));
+  const N = await sweeps(P, GD, [said('invalid_grant', AGAIN, 'invalid_client')], 'VS:invalid_client');
+  ok('a folder named «invalid_client» is no refusal of the client: the sign-in words', signin(N.rows[0]), N.rows[0]);
+
+  // A START that ends on it: the row says the sentence under its code, never the program's «maybe token expired?»; another failure stays the program's own words
+  const start = async (proto, tail) => {
+    const self = { _errors: new Map(), _state: { mounts: [] }, tailMountLog: () => [tail], _startingT: { hungMs: 1, ceilingMs: 1 }, _sayCoded: proto._sayCoded, unblockPath: () => { }, _notify: () => { } };
+    const r = await calm(() => proto._startSettled.call(self, GD, '/mp', 'died'));
+    return { up: r.v, row: self._errors.get(GD.id), code: proto._errorCodeOf.call(self, GD.id).errorCode || '' };
+  };
+  const S1 = await start(P, DELETED), S2 = await start(P, 'CRITICAL: Failed to create file system: connection refused');
+  ok(`a start that ends on it says the same sentence under its code (${S1.code}); another failure stays the program's own words`, S1.up === false && S1.row === SAYS && S1.code === 'google_client_refused' && /connection refused/.test(S2.row) && S2.code === '');
+
+  // NOBODY TRIES IT AGAIN BY ITSELF, as with a dead sign-in: neither the sweep's reconnect nor a parked storage's try
+  const tried = async (proto, words) => { let n = 0; await proto._maybeAutoRemount.call({ _errors: new Map([[GD.id, words]]), pathOf: () => '/mp', pathBlocked: () => false, _remountHeld: () => { n++; return true; } }, GD); return n; };
+  const stops = (proto, words) => proto._authRefused.call({ _errors: new Map([[GD.id, words]]) }, GD);
+  ok('it waits for the person: no reconnect by itself, a parked storage\'s tries end on it; a storage that failed on its line is tried again', await tried(P, SAYS) === 0 && stops(P, SAYS) === true && await tried(P, 'connection refused') === 1 && stops(P, 'connection refused') === false);
+
+  // THE PAGE: its Re-authorize button's own rule, read from the page, lets the sentence by
+  const rule = /_isDriveBacked\(m\) && \/([^\n]+?)\/i\.test\(m\.error\)/.exec(read('src/lib/sidebar-mounts.js'));
+  ok('the row draws no Re-authorize button on it (its rule read from the page), and still draws it on a dead sign-in', !!rule && !new RegExp(rule[1], 'i').test(SAYS) && new RegExp(rule[1], 'i').test(C.rows[0]));
+
+  const MCG = mutantCopies('mount-oauth-client', REPO), src = read('src/mounts.js');
+  const NORULE = require(MCG.write('src/mounts.js', anchored(src, 'if (!w || !googleClient(x, m)) {', 'if (w || !w) {', 'the client rule'), 'no-client-rule')).MountManager;
+  const RA = await sweeps(NORULE.prototype, GD, [DELETED]), RB = await sweeps(NORULE.prototype, GD, [INVALID]), RS = await start(NORULE.prototype, DELETED);
+  ok('RED (a copy without the rule): «deleted_client» reads as an expired sign-in, «invalid_client» leaves the row silent, a start shows the program\'s own hint', signin(RA.rows[0]) && RB.rows[0] === '' && /maybe token expired/.test(RS.row));
+  const NOWAIT = require(MCG.write('src/mounts.js', anchored(src, '    if (err === MW.WORDS.google_client_refused) return;', '    if (false) return;', 'the wait for the person'), 'no-client-wait')).MountManager;
+  const tw = await tried(NOWAIT.prototype, SAYS);
+  ok(`RED (a copy whose sweep does not wait): the storage is tried again by itself (${tw})`, tw === 1);
+}
+
 // ── 2b. the 2.368.8 refinement: listing fine ≠ reads fine ──
 // The REAL incident passed `lsf` — token refresh, listings and uploads all
 // worked while every download 401'd (pinned rclone 1.65.2 vs Microsoft's

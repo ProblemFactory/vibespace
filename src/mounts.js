@@ -103,6 +103,11 @@ function providerWords(out, names = [], objects = []) {
 const STATUS_AT = (n) => String.raw`\b(?:Error|HTTP|status code:?|StatusCode:?|code)\s*"?${n}\b|[([]${n}\b|\b${n}\s+(?:Unauthorized|Forbidden|Too Many Requests)`;
 const RATE_REFUSAL = new RegExp(String.raw`\b(?:userRateLimitExceeded|rateLimitExceeded|dailyLimitExceeded|sharingRateLimitExceeded|activityLimitReached|throttledRequest|TooManyRequests|too_many_requests|too_many_write_operations|rate_limit_exceeded)\b|Rate Limit Exceeded|Too Many Requests|${STATUS_AT('429')}`, 'i');
 const ACCESS_DENIED = new RegExp(String.raw`${STATUS_AT('40[13]')}|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Access Denied|expired|Forbidden|SignatureDoesNotMatch|InvalidAccessKeyId|no longer valid`, 'i');
+// 主开发 r15278 (lane bl-storage): THE CLIENT REFUSED IS NO DEAD SIGN-IN — Google's two words for an OAuth client it does not take, as rclone hands them on
+// («couldn't fetch token: deleted_client: maybe token expired? …», «… invalid_client: if you're using your own client id/secret …»). The first read as
+// expired, and signing in again asks the same client; the second matched nothing. unauthorized_client is NOT one: a sign-in made with another client
+// (src/channels/gmail.js, B-166e), which signing in again does cure — it stays with the words above
+const CLIENT_REFUSED = /\b(?:deleted_client|invalid_client)\b/;
 const READ_DENIED = new RegExp(String.raw`${STATUS_AT('40[13]')}|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Forbidden`, 'i');
 // r10551 (the rate refusal unit's short round): THE ROW's VERDICT AFTER THE FRESH CHECKS IS ONE PURE TABLE — from (the mountpoint lists ·
 // what the row shows: none, the sign-in words, «downloads are rejected», the busy words · the access answer · the read answer · an
@@ -178,6 +183,17 @@ const rowOf = (m) => PROVIDERS.rowOf(m && m.type);                 // lane clust
 const rowFor = (x, m) => rowOf((m && !m.type && m.parentId && x?._state?.mounts?.find((r) => r.id === m.parentId)) || m);
 const clusterPresets = require('./server/cluster-presets.js');              // the presets DIRECTORY's reader (the file rung, live)
 const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpLineOf, s3SignArgs } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
+/** r15278: does the program sign in to GOOGLE for this record — its row's backend, or a raw record's — and did Google refuse the CLIENT? Kept by the
+ *  storage's id (`_clientNo`: which sentence a refusal gets, `_accessErrorMsg`), said once in the journal; another answer forgets it. A module
+ *  function: suites call the checks on a bare `this` */
+const googleClient = (x, m) => { const t = rowFor(x, m).rcloneType || (m.parentId ? x._connOf(m) : m).rcloneType; return !!t && PROVIDERS.rows.some((r) => r.rcloneType === t && r.oauth === 'google'); };
+const clientRefused = (x, m, said) => {
+  const w = CLIENT_REFUSED.exec(said);
+  if (!w || !googleClient(x, m)) { x._clientNo?.delete(m.id); return false; }
+  if (!x._clientNo?.has(m.id)) console.warn(`[mounts] ${m.id}: Google refused this storage's OAuth client (${w[0]}) — another client is needed, a new sign-in with the same one changes nothing`);
+  (x._clientNo ??= new Set()).add(m.id);
+  return true;
+};
 /** B-b8a3's follow (主开发 r15060): HOW AN S3 STORAGE's REQUESTS ARE SIGNED — THE ONE PLACE every road that runs the program on such a
  *  storage asks (its mount, the question at its start, the access check, the read check, the root probe, the agents' direct door): a
  *  road that forgot one of the two cells failed behind a proxy that rewrites a signed header while the mount beside it worked.
@@ -2118,7 +2134,7 @@ class MountManager {
   static FRESH = Object.freeze({ accessMs: 30 * 60e3, readMs: 60 * 60e3 });
   static freshVerdict = freshVerdict;   // r10551: the row's verdict after the fresh checks, ONE PURE table (the legs walk it)
   /** r10379: the two clocks of ONE storage forgotten — its next sweep checks (the connect road's first act) */
-  _freshAfresh(id) { this._oauthProbeAt?.delete(id); this._oauthReadAt?.delete(id); this._oauthLimitedRead?.delete(id); this._oauthLimited?.delete(id); }
+  _freshAfresh(id) { this._clientNo?.delete(id); this._oauthProbeAt?.delete(id); this._oauthReadAt?.delete(id); this._oauthLimitedRead?.delete(id); this._oauthLimited?.delete(id); }
   /** r10551: an episode of the provider's rate refusal holds this storage's fresh checks until the access clock has passed (fewer asks) */
   _freshHeld(id, now) { const at = this._oauthLimited?.get(id); return at != null && now - at < MountManager.FRESH.accessMs; }
   /** r10551: THE HUNG-LISTING ROAD's backend check under the same hold — no ask while a rate episode holds (read as «skipped»: a throttle
@@ -2231,6 +2247,7 @@ class MountManager {
     }
     const T = this._startingT || MountManager.STARTING;
     let msg = tail || 'rclone exited before mounting', coded = null;   // B-af94 (its read): the code is recorded WITH the words, after the kill's await
+    if (r === 'died' && clientRefused(this, m, providerWords(tail))) { coded = ['google_client_refused', {}]; msg = MW.wordsFor(coded[0], coded[1]); }   // r15278: never the program's «maybe token expired?» (its own log keeps it)
     if (r !== 'died') {
       coded = r === 'hung' ? ['start_hung', { s: Math.round(T.hungMs / 1000) }] : ['start_ceiling', { min: Math.round(T.ceilingMs / 60e3) }];
       msg = MW.wordsFor(coded[0], coded[1]);
@@ -2423,11 +2440,12 @@ class MountManager {
       if (r.overflow) return 'unknown';   // the output passed the bound: the child was ended (as execFile did) — no proof either way
       if (r.timedOut) return 'hung';
       if (String(r.stdout || '').length >= PROBE_OUT_MAX) return 'unknown';   // past the old road's 1 MB bound: the release's verdict — execFile ENDED the child with ERR_CHILD_PROCESS_STDIO_MAXBUFFER, which carries no `killed` flag (measured: killed undefined), so it read 'unknown' too, never 'hung' (unless its stderr named a timeout or an auth word: now 'unknown' there too)
-      if (r.code === 0) { this._adoptProbed(m, env); return 'ok'; }   // B-e40d: an answer on a spent token proves the client ITS env carried
+      if (r.code === 0) { this._clientNo?.delete(m.id); this._adoptProbed(m, env); return 'ok'; }   // B-e40d: an answer on a spent token proves the client ITS env carried
       const s = String(r.stderr || '');
       if (/ETIMEDOUT/.test(s)) return 'hung';
       const said = providerWords(s, [remote], [remote.slice(remote.indexOf(':') + 1)]);   // r10551 M2: the provider's words only — the storage's own path cut (r10601 (2): where a log line names it too)
       if (RATE_REFUSAL.test(said)) return 'limited';   // r10405: a provider's RATE refusal is not a dead sign-in — it wins over the words below
+      if (clientRefused(this, m, said)) return 'denied';   // r15278: an answer like any refusal; its sentence is its own
       // "unauthenticated"/"invalid_grant"/"InvalidAuthenticationToken" are
       // the OAuth-refresh-token death phrasings (rclone onedrive / Google /
       // MS Graph) — a real OneDrive incident failed every read with
@@ -2916,6 +2934,7 @@ class MountManager {
    *  own S3) there is no share to revoke, so a generic "couldn't list" message
    *  avoids the misleading banner (user report: a working SMB mount). */
   _accessErrorMsg(m) {
+    if (this._clientNo?.has(m.id)) return MW.WORDS.google_client_refused;   // r15278: the last refusal was the CLIENT's
     if (rowFor(this, m).everyFileErrors) return rowFor(this, m).everyFileErrors;
     if (m.expiresAt && Date.now() > m.expiresAt) return 'connected but access denied — this share credential has expired';
     if (m.origin === 'imported') return 'connected but access denied — the share may have been revoked or its credentials changed';
@@ -2964,7 +2983,7 @@ class MountManager {
       const last = (this._oauthProbeAt ??= new Map()).get(m.id) || 0;
       const lastRead = (this._oauthReadAt ??= new Map()).get(m.id) || 0;
       const err = this._errors.get(m.id) || '';
-      const shows = /re-authorize/i.test(err) ? 'signin' : /downloads are rejected/i.test(err) ? 'downloads' : /couldn.t be listed/i.test(err) ? 'busy' : 'none';
+      const shows = /re-authorize/i.test(err) || err === MW.WORDS.google_client_refused ? 'signin' : /downloads are rejected/i.test(err) ? 'downloads' : /couldn.t be listed/i.test(err) ? 'busy' : 'none';
       const limitedAt = this._oauthLimited?.get(m.id);
       const held = limitedAt != null && now - limitedAt < MountManager.FRESH.accessMs;
       // a failed listing is listed once more before it counts (a quirk is no fault); not while an episode holds (fewer asks, never more)
@@ -2988,7 +3007,7 @@ class MountManager {
       if (v.episode === 'open') console.warn(`[mounts] ${m.id}: the fresh check was refused by the provider's rate limit — the next check in ${Math.round(MountManager.FRESH.accessMs / 60e3)} min`);
       if (v.restart === 'both') (this._oauthLimited ??= new Map()).set(m.id, now);
       else if (v.episode === 'close') this._oauthLimited?.delete(m.id);
-      if (v.words === 'signin') return shows === 'signin' ? err : this._accessErrorMsg(m);
+      if (v.words === 'signin') return shows === 'signin' && access !== 'denied' ? err : this._accessErrorMsg(m);   // r15278: refused NOW is worded now (the client, or the sign-in)
       if (v.words === 'downloads') return shows === 'downloads' ? err : DOWNLOADS_REJECTED;
       if (v.words === 'busy') return LIST_FAILED;
       return v.words === 'clear' ? null : undefined;
@@ -3200,6 +3219,7 @@ class MountManager {
    *  two regular expressions as one text. */
   _authRefused(m) {
     const words = this._errors.get(m.id) || '', coded = this._errorCodes && this._errorCodes.get(m.id);
+    if (words === MW.WORDS.google_client_refused) return true;   // r15278: only the person can cure it
     const pointOwn = !!coded && coded.words === words && /^(?:mp_|liveness_)/.test(String(coded.code || ''));
     return !pointOwn && /denied|revoked|expired|AccessDenied|SignatureDoesNotMatch|self-mount|bucket-scoped|credential|log ?in|invalid_grant|unauthorized|401|403/i.test(words);
   }
@@ -3300,6 +3320,7 @@ class MountManager {
     // wait — 401, 4030); the words are tested only when the row's error is neither
     const mpOwn = !!said && said.words === err && /^(?:mp_|liveness_)/.test(String(said.code || ''));
     if (!mpOwn && /denied|revoked|expired|AccessDenied|SignatureDoesNotMatch|self-mount|bucket-scoped|credential|log ?in|invalid_grant|unauthorized|401|403/i.test(err)) return;
+    if (err === MW.WORDS.google_client_refused) return;   // r15278: only the person can cure it
     const st = this._reconnects?.get(m.id);
     if (st && (st.afterSweep != null ? !((this._sweepN || 0) > st.afterSweep) : Date.now() < st.nextAt)) return;
     if (this._remountHeld(m, mp)) return;   // 主开发 r9714 (8): never over a daemon not yet gone
