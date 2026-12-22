@@ -12,8 +12,14 @@
 //   ⑤ a record that could not be read, or is torn, is never kept; it is from its lift on (a read here, or its helper's) — RED each
 //   ⑥ a reader that changes what it was handed changes no other reader's — RED: one object for all
 //   ⑦ a storage that answers no read: a patch of a kept record lands at once — RED; another live conversation's record is refused and
-//     never tried again — RED each; an owed change is written at a stop from memory — RED
-//   ⑧ WHO ELSE WRITES THESE FILES: every product file that names the folder, and every change it makes there — a new one is red
+//     never tried again — RED each; an owed change is written from memory, at a stop and at its own pace before one — RED each
+//   ⑧ WHO ELSE WRITES THESE FILES: every product file that names the folder, and every change made there on a path this suite can see —
+//     a new one is red. IT WALKS server.js, src/ and data/bin. IT SEES a path by META_DIR, metaDir, the folder's quoted name, or a name
+//     given from a join with one of them, to the end of that name's block. IT DOES NOT SEE a path handed in as an argument, one built in
+//     another way, or a script outside those roots (scripts/, deploy/, install.sh)
+//   ⑨ writes that cross (主开发 r15936): the first of two lands while the second waits — RED (the order swapped); a write that fails over
+//     an older kept text — RED; a lift with changes waiting — RED; a read off the loop begun before an owed change was written — RED; a
+//     `sync` write whose answer comes after its caller's rename — RED; one that fails: the pending copy answers, its next try is kept — RED
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -30,7 +36,7 @@ const ROOT = scratch('session-record-kept');
 
 // ── EVERY CALL ON THE RECORDS' FOLDER, counted while a scene acts: each synchronous one by name, each read off the loop. PLACED: a
 //    record whose reads are refused (EIO), one whose off-loop reads never answer (a stalled storage), one whose removal is refused
-const SEEN = { dir: null, sync: [], off: 0 }, REFUSED = new Set(), STALLED = new Set(), KEPT_BY_DISK = new Set();
+const SEEN = { dir: null, sync: [], off: 0 }, REFUSED = new Set(), STALLED = new Set(), KEPT_BY_DISK = new Set(), LATE = new Map();   // LATE: the file's next read off the loop answers when the scene says
 const inFolder = (p) => typeof p === 'string' && SEEN.dir !== null && (p === SEEN.dir || path.dirname(p) === SEEN.dir);
 const placed = (code) => Object.assign(new Error(`${code}: the suite's placed refusal`), { code });
 for (const name of Object.keys(fs).filter((k) => k.endsWith('Sync') && typeof fs[k] === 'function')) {
@@ -45,6 +51,7 @@ for (const name of Object.keys(fs).filter((k) => k.endsWith('Sync') && typeof fs
 const realRead = fs.promises.readFile;
 fs.promises.readFile = function (p, ...a) {
   if (inFolder(p)) SEEN.off++;
+  if (LATE.has(p)) { const answer = LATE.get(p); LATE.delete(p); return answer; }
   if (STALLED.has(p)) return new Promise(() => { });
   if (REFUSED.has(p)) return Promise.reject(placed('EIO'));
   return realRead.call(fs.promises, p, ...a);
@@ -58,6 +65,10 @@ const red = (from, to, tag) => M.load(DOOR, anchored(doorSrc, from, to, tag), ta
 const SMV = require(path.join(REPO, 'src/server/session-meta-verdict.js')), HOLD = require(path.join(REPO, 'src/store-read-hold.js'));
 const SW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
 
+/** a scene in which the store writer's word on `file` waits for the scene: the write is on disk, its answer not told yet */
+const answersHeld = (file) => { const real = SW.dirty, told = []; SW.dirty = (f, o) => real(f, f === file && o && o.onWritten ? { ...o, onWritten: (...a) => { told.push(() => o.onWritten(...a)); } } : o); return { told, back() { SW.dirty = real; } }; };
+/** `file` made a folder: a rename over it fails, whoever runs this suite */
+const blocked = (file) => { fs.rmSync(file, { force: true }); fs.mkdirSync(file); return () => fs.rmdirSync(file); };
 /** one hub over its own folder. `left`: a record as the hub before it left it on disk */
 let nth = 0;
 const RECORD = (id) => ({ webuiSessionId: id, name: 'as it was', cwd: '/made/up/folder', accountId: 'acct-made-up', groups: ['g-made-up'] });
@@ -110,7 +121,7 @@ console.log('① a restart: the record the hub before left is read once, off the
   const rowsR1 = await writersOver(r1);
   ok(rowsR1.slice(0, 4).every((r) => r.calls.includes('readFileSync')), `RED (the kept copy not asked): ${said(rowsR1)} — each of the four reads the file on the loop again`, rowsR1);
 
-  const r2 = hubOf(red('  if (ok) keepMeta(fp, t);   // r15710: it landed', '  // (a landed write not kept)', 'landing-not-kept')); r2.left();
+  const r2 = hubOf(red('  if (ok && !leavingMeta.has(fp)) keepMeta(fp, t);   // r15710: it landed', '  // (a landed write not kept)', 'landing-not-kept')); r2.left();
   await r2.SS.readSessionMetaOff(r2.sock); await writersOver(r2);
   const d2 = r2.onDisk();
   ok(!!d2 && d2.name === 'as it was' && d2.apiKeySource === 'made-up', `RED (a landed write not kept): the next writer builds on the OLDER copy — the rename is lost (on disk «${d2 && d2.name}»)`, d2);
@@ -176,15 +187,16 @@ console.log('⑤ a record that could not be read, or is torn, is never kept — 
     const unread = SMV.isUnread(h.SS.readSessionMeta(h.sock)), held = h.SS.keptMetaCensus().count;
     REFUSED.delete(h.file);
     if (byHelper) await waitFact(() => HOLD.readAgainOf(h.sock + '.json'), 'the helper\'s read again'); else h.SS.readSessionMeta(h.sock);
+    const marked = SMV.isMarked(h.sock);   // (the lift came: what is counted next is a read of a whole record)
     let got = null; const next = await counted(h, () => { got = h.SS.readSessionMeta(h.sock); });
-    return { unread, held, name: got.name, next: next.sync.length };
+    return { unread, held, marked, name: got.name, next: next.sync.length };
   };
   const g = await scene(REAL, false), gH = await scene(REAL, true);
-  ok(g.unread && g.held === 0 && g.name === 'as it was' && g.next === 0, `a refused read: unread, ${g.held} in memory; read here again it lifts, and the next reader makes ${g.next} calls`, g);
-  ok(gH.unread && gH.held === 0 && gH.name === 'as it was' && gH.next === 0, `lifted by its helper's read off the loop: the next reader makes ${gH.next} calls`, gH);
+  ok(g.unread && g.held === 0 && !g.marked && g.name === 'as it was' && g.next === 0, `a refused read: unread, ${g.held} in memory; read here again it lifts, and the next reader makes ${g.next} calls`, g);
+  ok(gH.unread && gH.held === 0 && !gH.marked && gH.name === 'as it was' && gH.next === 0, `lifted by its helper's read off the loop: the next reader makes ${gH.next} calls`, gH);
   const r = await scene(red('  keepMeta(fp, text);\n  if (value && value.webuiSessionId)', '  if (value && value.webuiSessionId)', 'lift-not-kept'), false);
   const rH = await scene(red('liftMeta(sockName, value, value ? JSON.stringify(value) : undefined); } });', 'liftMeta(sockName, value); } });', 'helper-lift-not-kept'), true);
-  ok(r.next === 1 && rH.next === 1, `RED (a lift not kept, here and by the helper): the next reader reads the file on the loop (${r.next}, ${rH.next})`, { r, rH });
+  ok(!r.marked && !rH.marked && r.next === 1 && rH.next === 1, `RED (a lift not kept, here and by the helper): lifted, and the next reader reads the file on the loop (${r.next}, ${rH.next})`, { r, rH });
   const t = hubOf(REAL); fs.writeFileSync(t.file, JSON.stringify(RECORD(t.id)).slice(0, 40));
   const torn = t.SS.readSessionMeta(t.sock);
   ok(SMV.isUnread(torn) && t.SS.keptMetaCensus().count === 0, 'torn bytes: unread, none in memory');
@@ -243,6 +255,19 @@ console.log('⑦ a storage that answers no read: a patch, a refusal, a stop');
   const s = await stop(REAL), rS = await stop(red('  else if (keptMeta.has(fp)) base = JSON.parse(keptMeta.get(fp));   // r15710', '  // (not from memory)   //', 'stop-reads'));
   ok(s.dropped === false && s.reads === 0 && s.disk === false, `an owed OFF at the stop's flush: written from memory (${s.reads} reads)`, s);
   ok(rS.dropped === false && rS.reads === 1, `RED (the stop reads the record): ${rS.reads} synchronous read in the flush`, rS);
+
+  // …and with no stop: the owed change lands at the writer's own pace, once any reader has brought the record into memory
+  const paced = async (mod, ms) => {
+    const h = hubOf(mod, { clock: CLOCK }); h.left(); h.live(); STALLED.add(h.file);
+    const dropped = await h.SS.patchSessionMeta(h.sock, { autoResume: false }, { owner: h.id });
+    h.SS.readSessionMeta(h.sock);
+    const off = () => (h.onDisk() || {}).autoResume === false, end = Date.now() + ms;
+    while (!off() && Date.now() < end) await sleep(20);
+    return { dropped, landed: off(), name: (h.onDisk() || {}).name };
+  };
+  const pc = await paced(REAL, 15000), rP = await paced(red('  else if (keptMeta.has(fp)) base = JSON.parse(keptMeta.get(fp));   // r15710', '  // (not from memory)   //', 'paced-waits-for-the-stop'), 700);
+  ok(pc.dropped === false && pc.landed && pc.name === 'as it was', 'an owed OFF before any stop: written from memory at the writer\'s own pace, nothing else of the record changed', pc);
+  ok(rP.dropped === false && !rP.landed, 'RED (not from memory): it waits for the stop', rP);
 }
 
 console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names the folder, and every change it makes there');
@@ -281,8 +306,16 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
     const code = FOLDER.test(text) ? codeOf(text) : [];
     if (code.some((l) => FOLDER.test(l))) {
       const paths = [...new Set(code.flatMap((l) => [...l.matchAll(/\b(\w+)\s*=\s*path\.join\((?:this\.)?(?:META_DIR|metaDir)\b/g)].map((m) => m[1])))].map((p) => new RegExp(`\\b${p}\\b`));
+      // …and a name given from a join with the folder's quoted name, or from a join with such a name: to the end of its block (the first line further out)
+      const named = [], depth = (l) => l.search(/\S/), here = (n, i) => named.some((x) => x.name === n && i >= x.from && i < x.to);
+      code.forEach((l, i) => {
+        const given = [...l.matchAll(/\b(\w+)\s*=\s*path\.join\((?:[^()]|\([^()]*\))*['"]session-meta['"]/g), ...[...l.matchAll(/\b(\w+)\s*=\s*path\.join\((\w+)\b/g)].filter((m) => here(m[2], i))];
+        if (!given.length) return;
+        let to = i + 1; while (to < code.length && (depth(code[to]) < 0 || depth(code[to]) >= depth(l))) to++;
+        for (const m of given) named.push({ name: m[1], re: new RegExp(`\\b${m[1]}\\b`), from: i, to });
+      });
       out = [];
-      code.forEach((l, i) => { for (const m of l.matchAll(CHANGE)) { if (/^open/.test(m[0]) && /['"]r['"]/.test(m[1])) continue; if (FOLDER.test(m[1]) || paths.some((p) => p.test(m[1]))) out.push({ text: m[0], line: i + 1 }); } });
+      code.forEach((l, i) => { for (const m of l.matchAll(CHANGE)) { if (/^open/.test(m[0]) && /['"]r['"]/.test(m[1])) continue; if (FOLDER.test(m[1]) || paths.some((p) => p.test(m[1])) || named.some((x) => i >= x.from && i < x.to && x.re.test(m[1]))) out.push({ text: m[0], line: i + 1 }); } });
     }
     ofText.set(text, out); return out;
   };
@@ -301,6 +334,10 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
   const plant = (rel, line) => census(new Map([...texts, [rel, `${texts.get(rel) || ''}\n${line}\n`]]));
   const p1 = plant('src/usage-history.js', "    fs.writeFileSync(path.join(this.metaDir, fn), '{}');"), p2 = plant('src/a-new-reader.js', "const dir = path.join(dataDir, 'session-meta');");
   ok(p1.fresh.length === 1 && p1.fresh[0].startsWith('src/usage-history.js') && p2.newFiles.join() === 'src/a-new-reader.js', `RED (a second writer, a new file, planted): ${p1.fresh.join(' | ')} · ${p2.newFiles.join(', ')}`, { p1: p1.fresh, p2: p2.newFiles });
+  // a file on the list that gives the folder a name of its own: a write on that name, and on a name given from it; the same name in another function is another folder's
+  const RR = 'src/reading-repair.js', named = "  const dir = path.join(dataDir, 'session-meta');\n", inside = census(new Map([...texts, [RR, anchored(texts.get(RR), named, `${named}  fs.writeFileSync(path.join(dir, 'a.json'), '{}');\n  const one = path.join(dir, 'b.json');\n  fs.unlinkSync(one);\n`, 'a write on the folder\'s own name')]]));
+  const elsewhere = plant(RR, "function another(root) {\n  const dir = path.join(root, 'another-folder');\n  fs.writeFileSync(path.join(dir, 'a.json'), '{}');\n}");
+  ok(inside.fresh.length === 2 && inside.fresh.every((x) => x.startsWith(RR)) && elsewhere.fresh.length === 0, `RED (a file on the list writes by a name it gave the folder, planted): ${inside.fresh.join(' | ')}; the same name for another folder is none`, { inside: inside.fresh, elsewhere: elsewhere.fresh });
 
   // the two that touch a live record outside the door: one before it is made, one right after its `sync` write
   const srv = codeOf(texts.get('server.js')).join('\n'), before = srv.indexOf('.migrateHomeRename('), made = srv.indexOf("require('./src/server/session-stdout.js').create(");
@@ -308,6 +345,91 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
   ok(before > 0 && made > before && callers.join() === 'server.js', 'the home rename\'s rewrite: one caller, server.js, before the door is made', { before, made, callers });
   const syncs = FILES.filter((rel) => texts.get(rel).includes('writeSessionMeta(')).flatMap((rel) => codeOf(texts.get(rel)).flatMap((l, i, all) => (/\bwriteSessionMeta\(.*\bsync: true\b/.test(l) ? [{ rel, next: all.slice(i + 1, i + 3).join(' ') }] : [])));
   ok(syncs.length === 1 && syncs[0].rel === 'src/server/boot-restore.js' && /renameSync\(op, op \+ '\.orphan'\)/.test(syncs[0].next), 'one caller of a `sync` write, and its rename on the next lines', syncs);
+}
+
+console.log('⑨ writes that cross: the newest text is the one answered, and an older one never comes back');
+{
+  const CLOCK = { linkMs: 300, againMs: [600000], tellAgainMs: 600000 }, pinned = (h) => PIN.writeBack(h.SS, h.sock)({ member: 'acct-made-up-b' });
+  // two writes: the first is on disk and told while the second waits
+  const two = (mod) => {
+    const h = hubOf(mod); h.left(); const rec = h.SS.readSessionMeta(h.sock), a = answersHeld(h.file);
+    try { h.SS.writeSessionMeta(h.sock, { ...rec, name: 'the first' }); h.land(); } finally { a.back(); }
+    h.SS.writeSessionMeta(h.sock, { ...h.SS.readSessionMeta(h.sock), name: 'the second' });
+    const told = a.told.length; for (const tell of a.told) tell();
+    const waits = (h.SS.owedMeta(h.sock) || {}).name, read = h.SS.readSessionMeta(h.sock).name;
+    pinned(h); h.land();   // the next writer of one field builds on what it is handed
+    return { told, waits, read, disk: (h.onDisk() || {}).name };
+  };
+  const t = two(REAL), rT = two(red('  if (owed !== undefined) return owed;\n  if (keptMeta.has(fp)) return JSON.parse(keptMeta.get(fp));   // r15710: the disk', '  if (keptMeta.has(fp)) return JSON.parse(keptMeta.get(fp));\n  if (owed !== undefined) return owed;   // the disk', 'kept-before-owed'));
+  ok(t.told === 1 && t.waits === 'the second' && t.read === 'the second' && t.disk === 'the second', 'the first of two writes lands while the second waits: a reader, and the next writer, get the second', t);
+  ok(rT.told === 1 && rT.read === 'the first' && rT.disk === 'the first', `RED (what is kept asked before what waits): the next writer writes «${rT.disk}» over the second`, rT);
+
+  // a write that fails while an older text is kept
+  const fails = async (mod) => {
+    const h = hubOf(mod); h.left(); const rec = h.SS.readSessionMeta(h.sock), older = h.SS.keptMetaCensus().bytes, free = blocked(h.file);
+    h.SS.writeSessionMeta(h.sock, { ...rec, name: 'renamed over a disk that refuses' }); h.land();
+    const read = h.SS.readSessionMeta(h.sock).name, kept = h.SS.keptMetaCensus().bytes;
+    free(); h.land();
+    let next = null; const c = await counted(h, () => { next = h.SS.readSessionMeta(h.sock).name; });
+    return { read, olderKept: kept === older, disk: (h.onDisk() || {}).name || null, next, calls: c.sync.length };
+  };
+  const f = await fails(REAL), rF = await fails(red('if (ok && newest) pendingMeta.delete(fp);', 'if (newest) pendingMeta.delete(fp);', 'failed-forgotten'));
+  ok(f.olderKept && f.read === 'renamed over a disk that refuses' && f.disk === f.read && f.next === f.read && f.calls === 0, 'a write the disk refuses: the change is answered from what waits, the older text stands behind it; its next try lands and is kept', f);
+  ok(rF.read === 'as it was' && rF.disk === null, `RED (a failed write forgotten): the older text is answered («${rF.read}»), the change is lost`, rF);
+
+  // a record that could not be read, a change made meanwhile, its lift
+  const lifts = async (mod) => {
+    const h = hubOf(mod); h.left(); REFUSED.add(h.file);
+    h.SS.writeSessionMeta(h.sock, { ...h.SS.readSessionMeta(h.sock), name: 'renamed while unread' });
+    const waited = SMV.isMarked(h.sock) && h.SS.owedMeta(h.sock) === undefined;
+    REFUSED.delete(h.file); const at = h.SS.readSessionMeta(h.sock).name;
+    let next = null; const c = await counted(h, () => { next = h.SS.readSessionMeta(h.sock); });
+    h.land(); const d = h.onDisk() || {};
+    return { waited, at, next: next.name, account: next.accountId, calls: c.sync.length, disk: d.name, diskAccount: d.accountId };
+  };
+  const l = await lifts(REAL), rL = await lifts(red('  if (w && Object.keys(w).length) writeSessionMeta(sockName, { ...merged }', '  if (false) writeSessionMeta(sockName, { ...merged }', 'lift-drops-what-waited'));
+  ok(l.waited && l.at === 'renamed while unread' && l.next === l.at && l.account === 'acct-made-up' && l.calls === 0 && l.disk === l.at && l.diskAccount === 'acct-made-up', `a lift with a change waiting: the next reader gets the merged record with ${l.calls} calls, and so does the disk`, l);
+  ok(rL.waited && rL.next === 'as it was', `RED (what waited is not written over the kept text): the next reader gets «${rL.next}»`, rL);
+
+  // a read off the loop begun first; an owed change made from memory and on disk; then the read's older answer
+  const crossed = async (mod) => {
+    const h = hubOf(mod, { clock: CLOCK }); h.left(); h.live();
+    const older = fs.readFileSync(h.file, 'utf8'); let answer = null; LATE.set(h.file, new Promise((r) => { answer = () => r(older); }));
+    const probe = h.SS.readSessionMetaOff(h.sock); STALLED.add(h.file);
+    const dropped = await h.SS.patchSessionMeta(h.sock, { autoResume: false }, { owner: h.id });
+    h.SS.readSessionMeta(h.sock); h.land(); const landed = (h.onDisk() || {}).autoResume;
+    answer(); const got = (await probe).m.autoResume, next = h.SS.readSessionMeta(h.sock).autoResume;
+    pinned(h); h.land();
+    return { dropped, landed, got, next, disk: (h.onDisk() || {}).autoResume };
+  };
+  const x = await crossed(REAL), rX = await crossed(red('  metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1);   // r15936: a text made HERE', '  // (a text made here is not counted)   //', 'merged-not-counted'));
+  ok(x.dropped === false && x.landed === false && x.got === false && x.next === false && x.disk === false, 'a read off the loop that began before an owed OFF was written and answers after it: the OFF stands, in memory and on disk', x);
+  ok(rX.landed === false && rX.next === undefined && rX.disk === undefined, 'RED (the merged text not counted as a write): the older text comes back, and the next writer puts it over the OFF', rX);
+
+  // a `sync` write on disk whose answer comes after its caller's rename
+  const leaves = (mod) => {
+    const h = hubOf(mod); h.left(); const rec = h.SS.readSessionMeta(h.sock), a = answersHeld(h.file);
+    try { h.SS.writeSessionMeta(h.sock, { ...rec, orphanedAt: 1 }, { sync: true }); } finally { a.back(); }
+    fs.renameSync(h.file, h.file + '.orphan');
+    const told = a.told.length, during = h.SS.readSessionMeta(h.sock).orphanedAt; for (const tell of a.told) tell();
+    return { told, during, after: h.SS.readSessionMeta(h.sock).name || null, kept: h.SS.keptMetaCensus().count };
+  };
+  const v = leaves(REAL), rV = leaves(red('  if (ok && !leavingMeta.has(fp)) keepMeta(fp, t);', '  if (ok) keepMeta(fp, t);', 'leaving-kept'));
+  ok(v.told === 1 && v.during === 1 && v.after === null && v.kept === 0, 'a `sync` write told after its caller renamed the file: the record is «not there», none in memory', v);
+  ok(rV.told === 1 && rV.after === 'as it was' && rV.kept === 1, `RED (its landing kept): a name that is gone is answered for the hub's life («${rV.after}»)`, rV);
+
+  // a `sync` write the disk refuses: what waits answers; its next try lands as a file of its own, and is kept
+  const refusedSync = async (mod) => {
+    const h = hubOf(mod); h.left(); const rec = h.SS.readSessionMeta(h.sock), free = blocked(h.file);
+    h.SS.writeSessionMeta(h.sock, { ...rec, orphanedAt: 1 }, { sync: true });
+    let during = null, next = null; const c1 = await counted(h, () => { during = h.SS.readSessionMeta(h.sock).orphanedAt; });
+    free(); h.land();
+    const c2 = await counted(h, () => { next = h.SS.readSessionMeta(h.sock).orphanedAt; });
+    return { during, c1: c1.sync.length, disk: (h.onDisk() || {}).orphanedAt, next, c2: c2.sync.length };
+  };
+  const q = await refusedSync(REAL), rQ = await refusedSync(red('  if (newest) leavingMeta.delete(fp);', '  if (ok && newest) leavingMeta.delete(fp);', 'mark-outlives-its-write'));
+  ok(q.during === 1 && q.c1 === 0 && q.disk === 1 && q.next === 1 && q.c2 === 0, 'a `sync` write the disk refuses: what waits is answered with no call; its next try lands and is kept', q);
+  ok(rQ.disk === 1 && rQ.c2 === 1, `RED (the mark outlives its write): the next try's record is not kept, read again (${rQ.c2})`, rQ);
 }
 
 clearInterval(KEEP);

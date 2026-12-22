@@ -802,7 +802,7 @@ function knownOnDisk(dir, fp) {
   return knownMeta.has(fp);
 }
 /** THE RECORD KEPT IN MEMORY (B-54e3, the hub that stood still with its disk; 主开发 r15710): a record the disk is KNOWN to have is kept here
- *  as its text, so this door asks the disk for one record at most once in a hub's life. Every «read, change one field, write» (a prompt's
+ *  as its text, and asked of the disk no more while it stands. Every «read, change one field, write» (a prompt's
  *  marks, a task list, a rename, a mode) read the whole file on the hub's loop, each a hold of the whole hub while the storage stalled.
  *  THE TEXT, never the object: each reader parses its own, so none can change another's. SET by a read that answered whole and by a write
  *  that landed; DROPPED at the record's delete, and at a `sync` write (its caller renames the file next). NEVER KEPT: a record that is
@@ -941,11 +941,14 @@ function metaBytes(fp, o) {
   // person's value (the owed change is then done only when a record carrying it lands)
   const text = JSON.stringify({ ...base, ...owed });
   pendingMeta.set(fp, text); writingMeta.set(fp, text); writingOwed.set(fp, owed);
+  metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1);   // r15936: a text made HERE is a newer record too — a read off the loop begun before it never puts its older text back
   return text;
 }
+const leavingMeta = new Set();   // r15936: files whose newest write is a `sync` one: its caller renames the file, whether or not the write's answer has come by then
 function metaWritten(fp, ok) {
-  const t = writingMeta.get(fp); writingMeta.delete(fp); if (ok && pendingMeta.get(fp) === t) pendingMeta.delete(fp);
-  if (ok) keepMeta(fp, t);   // r15710: it landed — what the disk has now, kept
+  const t = writingMeta.get(fp), newest = pendingMeta.get(fp) === t; writingMeta.delete(fp); if (ok && newest) pendingMeta.delete(fp);
+  if (ok && !leavingMeta.has(fp)) keepMeta(fp, t);   // r15710: it landed — what the disk has now, kept
+  if (newest) leavingMeta.delete(fp);   // that write landed; or it failed: its next try lands after the caller's rename, a file of its own, kept as any other
   const ow = writingOwed.get(fp); writingOwed.delete(fp);
   if (ok && ow && owedPatch.get(fp) === ow) { owedPatch.delete(fp); doneOwing(fp); }
 }
@@ -1028,7 +1031,7 @@ function readSessionMeta(sockName) {
   const fp = path.join(META_DIR, sockName + '.json');
   const owed = owedMeta(sockName);
   if (owed !== undefined) return owed;
-  if (keptMeta.has(fp)) return JSON.parse(keptMeta.get(fp));   // r15710: the disk is asked for one record at most once in a hub's life
+  if (keptMeta.has(fp)) return JSON.parse(keptMeta.get(fp));   // r15710: the disk is asked only for a record not kept
   // r3137: THE VERDICT AT THE ONE READ (its own sync read, as before: no second read) — data · «not there» (ENOENT: the empty record,
   // a new conversation's first write) · UNREAD (a failed read, torn bytes: held, re-read off the loop)
   let read;
@@ -1204,7 +1207,7 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
     // round 3 (law 3): a caller that renames / reads the file right after (boot-restore's retireDeadSocket) — this version
     // SUPERSEDES a paced one in flight: that write lands first, then this one, on the writer's thread, waited for here
     // (round 2 forgot the flying write, whose landing was then unlinked: the file this write had just made was deleted)
-    pendingMeta.set(fp, text);
+    pendingMeta.set(fp, text); leavingMeta.add(fp);
     storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0,
       produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) });   // r3302: the owed keys ride it
     const r = storeWriter().flushSync([fp]);
@@ -1244,7 +1247,7 @@ function deleteSessionMetaNow(sockName) {
   _metaTombstones.set(sockName, Date.now());
   if (_metaTombstones.size > 4096) _metaTombstones.delete(_metaTombstones.keys().next().value);
   const fp = path.join(META_DIR, sockName + '.json');
-  pendingMeta.delete(fp); keptMeta.delete(fp); knownMeta.delete(fp); metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1 /* r10208: bumped, never reset to 0: a record read in hand before a delete never matches again */); owedPatch.delete(fp); doneOwing(fp); stalledMeta.delete(fp);   // (the patch's counter, owed keys, own tries, word and stall fact go with the file)
+  pendingMeta.delete(fp); keptMeta.delete(fp); knownMeta.delete(fp); leavingMeta.delete(fp); metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1 /* r10208: bumped, never reset to 0: a record read in hand before a delete never matches again */); owedPatch.delete(fp); doneOwing(fp); stalledMeta.delete(fp);   // (the patch's counter, owed keys, own tries, word and stall fact go with the file)
   try { storeWriter().forget(fp); } catch {}   // its pending write dropped; one in flight lands BEFORE the unlink, never after
   try { fs.unlinkSync(fp); } catch {}
 }

@@ -575,8 +575,8 @@ console.log('— ⑦ the WRITER: the wrapper\'s effort reaches session-meta, so 
     activeSessions.set('w-eff2', s2);
     const h2 = {};
     so.setupSessionPty(s2, 'w-eff2', { onData: (f) => { h2.data = f; }, onExit: () => { }, write() { }, pid: noProcessPid(2) });
-    // the same road (seam 2): this file's FIRST version here happens to be written on the main thread — the writer's listing
-    // of META_DIR was taken before the bench wrote it — and a later one is the writer's; each read waits for the writer's flush
+    // the same road (seam 2): the bench wrote this file by hand; the door's first read of it knows it is on disk, so each write of
+    // it is the writer's, at its pace; each read here waits for the writer's flush
     const disk2 = () => { const r = writerRead('cw-eff2.json'); return r.why ? { notLanded: r.why } : r.meta; };
     h2.data(J({ type: 'wrapper_meta', payload: { threadId: 'th-w2', effort: 'ultra', effortNext: 'high' } }));
     ok(s2._effort === 'high' && s2._effortOrigin === 'chosen',
