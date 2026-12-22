@@ -99,6 +99,7 @@ const arSignal = require('../auto-resume-signal.js'); // PURE: the limit LANE a 
 const FO = require('../five-hour-owner.js'); // PURE: 主开发 r8681 — whose five-hour window it is (the statusline carries its law byte for byte)
 const resetCredit = require('../reset-credit.js'); // PURE: is a stored reset credit worth spending at THIS wall, at THIS rung (design-reset-credits §4)
 const codexResetHelper = require('../codex-reset-helper.js'); // lane reset-path: ONE bounded app-server child carries a PERSON's press when no conversation can
+const { pressStop } = require('./press-road.js');   // a Stop's one road to the program (主开发 r15374)
 const { wrapperCaps } = require('./wrapper-files.js'); // the running wrapper's own advert (resetCreditKey: it sends the key AND reports the send)
 const { agentEnv: sanitizedSpawnEnv } = require('../agent-env.js'); // the helper child gets the agent env, never raw process.env
 const { agentCredentialEnvNames } = require('../harness-env.js'); // B-6be2: …minus every account selector the descriptors declare
@@ -13165,16 +13166,18 @@ function maybeStopOnFallback(session, id, from, to) {
     const adapter = adapterRegistry.get(session.backend);
     if (!adapter?.formatInterrupt) return;
     session._fallbackStopFired = true;
-    session.pty.write(adapter.formatInterrupt({ webuiOrigin: 'fallback-stop' }) + '\n');   // B-fcd6 (r5988 (a)): the product's own stop names itself
-    adapter.postInterrupt(session, id);
-    // Belt-and-braces: also disarm fallback in this CLI for the rest of the
-    // session, so the next turn stops at the refusal instead of re-routing.
-    try { if (adapter.formatSetFallbackPolicy) session.pty.write(adapter.formatSetFallbackPolicy(true) + '\n'); } catch {}
-    global.__vsEvent?.('fallback-auto-stop', `${from || '?'}->${to || '?'}`);
-    broadcastToSession(session, id, {
-      type: 'server-notice', key: `fallback-stop:${id}:${Date.now()}`, level: 2,
-      text: `Model fallback detected (${from || '?'} → ${to || '?'}) — turn stopped because "Disable model fallback" is on. Send a new message to continue on your model.`,
-    });
+    // B-fcd6 (r5988 (a)): the product's own stop names itself. 主开发 r15374: it goes by the road of a person's (src/server/press-road.js) and is done, and said, once the
+    // program read it. One that never arrived stopped nothing: the next fallback of this turn may stop it
+    pressStop(session, id, adapter, { origin: 'fallback-stop', lost: () => { session._fallbackStopFired = false; }, read: () => {
+      // Belt-and-braces: also disarm fallback in this CLI for the rest of the
+      // session, so the next turn stops at the refusal instead of re-routing.
+      try { if (adapter.formatSetFallbackPolicy) session.pty.write(adapter.formatSetFallbackPolicy(true) + '\n'); } catch {}
+      global.__vsEvent?.('fallback-auto-stop', `${from || '?'}->${to || '?'}`);
+      broadcastToSession(session, id, {
+        type: 'server-notice', key: `fallback-stop:${id}:${Date.now()}`, level: 2,
+        text: `Model fallback detected (${from || '?'} → ${to || '?'}) — turn stopped because "Disable model fallback" is on. Send a new message to continue on your model.`,
+      });
+    } });
   } catch (e) { console.warn('[fallback-stop] failed:', e.message); }
 }
 

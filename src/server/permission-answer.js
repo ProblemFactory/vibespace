@@ -20,16 +20,15 @@
  * WHEN IT IS WRITTEN is the road's (B-54e3, src/server/input-road.js sendAnswer; `road` is server.js's, through helper-asks.install): at
  * once into a bridge that spoke, else once one connects (`held: true`). THE RECORD FOLLOWS THE WRITE: the buffer line and the live feed
  * settle the card, so they come when it went, never at the press of an answer that may not. `told` = {still, sent, gone, lost}, the
- * road's words to whoever answered. Without a road (a suite's stand-in) the frame is written at once.
+ * road's words to whoever answered; `taken` = it was an Allow that had not gone, off by a later Stop or Deny (主开发 r15374). Without a road (a
+ * suite's stand-in) the frame is written at once.
  */
 const { trimRing } = require('../chat-ring.js');   // B-5a4d: the ring's ONE trim (the held copy + its queue records carried while owed)
-const { sendAnswer } = require('./input-road.js');
+const { sendAnswer, unreachable } = require('./input-road.js');
 
 function answerPermission(session, data, { adapterRegistry, feedLive, road = null, sessionId = null, told = {} } = {}) {
-  if (session && !session.pty && typeof session._attachPending === 'function') session._attachPending();   // B-cd4b: a restored survivor whose batched attach still waits is attached at its first use
-  if (session && !session.pty && session._attachFailed) return { ok: false, why: `this conversation could not be reconnected after the restart (${session._attachFailed})` };
-  if (session && session.mode === 'chat' && session._ladder && session._ladder.stopped) return { ok: false, why: `this conversation could not be reconnected (${session._ladder.stopped})` };
-  if (!session || session.mode !== 'chat' || !(session.pty || (road && session._ladder))) return { ok: false, why: 'not a live chat session' };   // while the re-attach ladder runs the answer waits for its next bridge
+  const why = unreachable(session, road);
+  if (why) return { ok: false, why };
   const adapter = adapterRegistry && typeof adapterRegistry.get === 'function' ? adapterRegistry.get(session.backend) : null;
   if (!adapter || typeof adapter.formatPermissionResponse !== 'function') return { ok: false, why: `no adapter answers permissions for "${session.backend}"` };
   const payload = adapter.formatPermissionResponse(data || {});
@@ -39,7 +38,7 @@ function answerPermission(session, data, { adapterRegistry, feedLive, road = nul
     try { if (typeof feedLive === 'function') feedLive(session, JSON.parse(payload)); } catch { /* a non-JSON frame is the adapter's business — it was written */ }
     told.sent?.();
   };
-  if (road) return sendAnswer(session, payload, road, { ...told, sessionId, sent }) ? { ok: true, payload, held: true } : { ok: true, payload };
+  if (road) return sendAnswer(session, payload, road, { ...told, sessionId, id: data && data.requestId, allow: !!(data && data.approved), sent }) ? { ok: true, payload, held: true } : { ok: true, payload };
   session.pty.write(payload + '\n');
   sent();
   return { ok: true, payload };

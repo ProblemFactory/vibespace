@@ -6416,7 +6416,7 @@ class ChatView {
    * offer the working path: restart this conversation with the mode as a
    * launch flag (history preserved via --resume).
    */
-  async _onPermissionModeAck({ ok, mode, error }) {
+  async _onPermissionModeAck({ ok, mode, error, undelivered = false }) {
     // The ack is BROADCAST to every attached client — only the INITIATOR
     // (the client with an optimistic pick in flight: _permModePrev set) may
     // pop dialogs; other tabs just sync the badge on success and ignore
@@ -6435,6 +6435,7 @@ class ChatView {
     }
     if (!initiated) return;
     this._statusBar?.revertPermMode();
+    if (undelivered) { showToast(t('The new permission mode did not reach the agent: it was not changed. Pick it again.'), { type: 'error', duration: 8000 }); return; }   // 主开发 r15374: nobody refused it, so no restart is offered
     if (mode === 'bypassPermissions') {
       const go = await showConfirmDialog({
         title: t('Restart in bypassPermissions?'),
@@ -8933,6 +8934,13 @@ class ChatView {
     // never broken, and the refusal text rode msg.error which this branch
     // never read, so the user saw a dead-looking window with no reason).
     if (isScopedRefusal(msg)) {
+      // 主开发 r15374: a Stop that never reached the agent stopped nothing — the running line stays, its button is live again, and it is said
+      if (msg.code === 'stop-undelivered') {
+        this._chatInput?._endStopPending();
+        this._renderers.appendSystem('✗ ' + t('Stop did not reach the agent: nothing was stopped. Press Stop again.'));
+        try { track('event', 'chat-action-refused', this._telemDetail(msg.code)); } catch {}
+        return;
+      }
       // row B-437e's follow (r6573 (4); 主开发 r11186 F6): a refused send — its words back, said ONCE by the box that sent it (no ✗
       // line); the typing line hides only in the window that sent it (another window of the conversation keeps its own)
       if (msg.code === 'send-refused') { if (this._giveRefusedBack(msg)) this._hideTyping(); return; }

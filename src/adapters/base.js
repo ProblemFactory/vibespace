@@ -78,7 +78,9 @@ BackendAdapter.prototype.formatSetResponseStyle = function(style) { throw new Er
  * There is deliberately NO write twin anywhere in this interface.
  */
 BackendAdapter.prototype.formatReadPermissionRules = function(opts) { throw new Error('this backend does not expose its permission rules over the session'); };
-/** Extra actions after sending interrupt (e.g. delayed SIGINT fallback) */
+/** A Stop was pressed (src/server/press-road.js): what this harness marks at the press, its line taken by a bridge or not */
+BackendAdapter.prototype.stopPressed = function(session) {};
+/** Extra actions once the wrapper read the interrupt (e.g. delayed SIGINT fallback) */
 BackendAdapter.prototype.postInterrupt = function(session, sessionId) {};
 
 module.exports = { BackendAdapter };

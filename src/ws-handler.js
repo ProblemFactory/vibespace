@@ -1325,29 +1325,9 @@ function registerWsHandler(wss, ctx) {
           await convOps.openConversation(data, byOfWs(ws), { ws, attachedSessions }); // lane automation-verbs: THE seam — a ws caller runs its own create, byte-identical
           break;
         }
-        case 'set-permission-mode': {
+        case 'set-permission-mode': {   // its road to the program, what settles it, and what a lost one says: src/server/press-road.js
           const session = activeSessions.get(data.sessionId);
-          if (session?.mode === 'chat' && data.mode) {
-            const adapter = adapterRegistry.get(session.backend);
-            // Claude answers with a real success/error control_response
-            // (2.1.215 refuses bypassPermissions unless launched
-            // bypass-capable) — track the request id so the stdout parser
-            // can adopt the mode on success / tell the client on refusal.
-            // The old fire-and-forget left session._permissionMode stale AND
-            // swallowed the refusal (the badge then flipped back on the next
-            // per-message init and read as "switching is broken").
-            const tracked = adapter?.buildTrackedSetPermissionMode?.(data.mode);
-            if (tracked) {
-              // B-54e3 (主开发 r15349 (4)): noted AT THE PRESS, its line taken by a bridge or not — a press that leaves bypass stops the hub's
-              // own allowing now (src/server/bypass-auto-allow.js leavingBypass), whatever the program has heard
-              const pend = (session._pendingModeReqs ||= new Map());
-              pend.set(tracked.requestId, { mode: data.mode, ts: Date.now() });
-              for (const [rid, p] of pend) if (Date.now() - p.ts > 120000) pend.delete(rid);
-              session.pty?.write(tracked.line + '\n');
-            } else if (adapter) {
-              session.pty?.write(adapter.formatSetPermissionMode(data.mode) + '\n');
-            }
-          }
+          require('./server/press-road.js').pressMode(session, data.sessionId, session && adapterRegistry.get(session.backend), data.mode);
           break;
         }
 
@@ -1674,17 +1654,11 @@ function registerWsHandler(wss, ctx) {
           break;
         }
 
-        case 'interrupt': {
+        case 'interrupt': {   // STOP: src/server/press-road.js. `person` = a PERSON's press (proven at this socket's handshake)
           const session = activeSessions.get(data.sessionId);
-          if (session?.pty && session.mode === 'chat') {
-            const adapter = adapterRegistry.get(session.backend);
-            if (adapter) {
-              if (ws._personPage === true) session._turnPersonStop = true;   // B-60a0 U4 follow (主开发 r14198 F5 / r14201): a PERSON's press — the turn it stops keeps its wall and arms no continue (onWalledTurn); cleared at the next turn's start
-              session.pty.write(adapter.formatInterrupt() + '\n');
-              // B-0bd4 U1: a withheld second step is said where the Stop was pressed (every page; not kept: each conversation once, by its adapter)
-              adapter.postInterrupt(session, data.sessionId, { say: (w) => { try { ctx.serverNotice?.(`interrupt-second-step:${data.sessionId}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } } });
-            }
-          }
+          // B-0bd4 U1: a withheld second step is said where the Stop was pressed (every page; not kept: each conversation once, by its adapter)
+          const say = (w) => { try { ctx.serverNotice?.(`interrupt-second-step:${data.sessionId}`, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } };
+          require('./server/press-road.js').pressStop(session, data.sessionId, session && adapterRegistry.get(session.backend), { person: ws._personPage === true, say });
           break;
         }
 

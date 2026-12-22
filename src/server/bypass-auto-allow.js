@@ -85,7 +85,8 @@ function door(session, id, msg, { feedLive, serverSetting = settingOf, adapterRe
   if (!v) return false;
   const rid = String(v.requestId);
   const card = () => { if (waiting.get(session)?.delete(rid) && typeof feedLive === 'function') feedLive(session, msg); };
-  const told = { still: () => !!waiting.get(session)?.has(rid) && !!now(), sent: () => { waiting.get(session)?.delete(rid); writeDown(session, id, v, { feedLive, log }); }, gone: card, lost: card };
+  const told = { still: () => !!waiting.get(session)?.has(rid) && !!now(), sent: () => { waiting.get(session)?.delete(rid); writeDown(session, id, v, { feedLive, log }); }, gone: card, lost: card,
+    taken: (why) => { if (why === 'replaced') waiting.get(session)?.delete(rid); else card(); } };   // off before it went (主开发 r15374): by a Deny on its card ⇒ that one answers; by a Stop ⇒ the card asks
   // THE one answer path (permission-answer.js), reached through helper-asks like every other answer
   const r = require('./helper-asks').answerUnasked(session, { requestId: v.requestId, approved: true, toolInput: v.input }, { adapterRegistry, feedLive, sessionId: id, told });
   if (!r.ok) { try { log.warn(`[bypass] auto-allow could not answer ${v.tool} (${r.why}) — the card asks instead`); } catch { } return false; }

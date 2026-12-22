@@ -2,10 +2,10 @@
 // AN ANSWER GOES BY THE TYPED MESSAGE'S ROAD (row B-54e3's follow, 主开发 r15349). Until this unit an Allow or a Deny was written bare: into a
 // bridge that forwards nothing it was lost, while its card said «allowed» and the program waited on. Every scene drives the REAL parts — the
 // bridge wiring, the healer and the ladder of src/server/session-stdout.js, the claude stream reader, the normalizer, src/server/helper-asks.js,
-// src/server/bypass-auto-allow.js, the ws case of a mode press by its own text — over bridges the suite drives itself and a program that
+// src/server/bypass-auto-allow.js, src/server/press-road.js — over bridges the suite drives itself and a program that
 // reads what a bridge forwards.
 //   ① a bridge that spoke: written at the press, the card settles then, one heal when it stays silent and nothing written twice
-//   ② one that never spoke: nothing written, nothing settled, a second press refused; the detector heals, the next bridge takes it ONCE; two that wait: one heal between them;
+//   ② one that never spoke: nothing written, nothing settled, a second Allow refused and a Deny put in its place (主开发 r15374); the detector heals, the next bridge takes it ONCE; two that wait: one heal between them;
 //      another conversation begun under the same id is not healed for it
 //   ③ it connects late by itself: the answer goes at its first bytes, no heal; a bridge that speaks without the attach's preamble takes it too
 //   ④ judged again before it goes: its question withdrawn, its id begun again for another call ⇒ nothing written, said
@@ -15,107 +15,20 @@
 //   ⑦ the process ends: said as an ended conversation
 //   ⑧ a helper's question answered from its own window: both windows told, its row counted as drawn again; its window is told behind a rebuild too
 //   ⑨ the hub's own allow under bypass, read in a restore's catch-up: it goes at the connect and is written down then; taken back ⇒ neither;
-//      a Deny pressed meanwhile on the card a rebuild drew is refused: one answer goes
-//   ⑩ A PRESS THAT LEAVES BYPASS counts at the press: with a deaf bridge the next question is asked; refused ⇒ badge and allow come back together
+//      pressed meanwhile on the card a rebuild drew: a second Allow is refused, a Deny takes its place. One answer goes
+//   ⑩ A PRESS THAT LEAVES BYPASS counts at the press: with a deaf bridge the next question is asked; refused, or never delivered, ⇒ badge and allow come back together
 //   ⑪ THE TAKEOVER'S OWN DENY (src/server/browser-handback.js): its card is marked «browser paused» when it went, never while it waits or once lost
 //   ⑫ the wiring: the hub hands the road and the windows in; one detector; the words in zh and ja
 // RED CONTROLS: copies of the product with ONE edit; the leg each holds must read otherwise there.
 // PURE of processes: node-pty's spawn is the suite's own (a bridge it drives); every wait of 500 ms or more runs fifty times faster.
-import { scratch, anchored } from './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { mutantCopies } from './mutant-copy.mjs';
-import { noProcessPid } from './lib/no-process.mjs';
 import { checker } from './lib/check.mjs';
+import { REPO, require, read, realTimeout, sleep, until, HEAL_MS, giveConsoleBack, bridge, spawned, setNextBridge, ROAD, DOOR, BYPASS, STREAM, N, H, REAL, M, copyOf, world, CMD, callOf, askOf, cancelOf, deafAfterAsk } from './lib/bridge-world.mjs';
 
-const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const require = createRequire(import.meta.url);
 const { ok, report } = checker();
-const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-const realTimeout = globalThis.setTimeout;
-globalThis.setTimeout = (f, ms, ...a) => realTimeout(f, ms >= 500 ? ms / 50 : ms, ...a);
-const sleep = (ms) => new Promise((r) => realTimeout(r, ms));
-const until = async (f, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await sleep(3); } return !!f(); };
-const HEAL_MS = 160;   // more than one look of the detector on this clock: (5000 + 600) / 50
-
-const ROOT = scratch('answer-road');
-fs.rmSync(ROOT, { recursive: true, force: true });
-for (const d of ['buffers', 'meta', 'sockets']) fs.mkdirSync(path.join(ROOT, d), { recursive: true });
-process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
-const say = { log: console.log, warn: console.warn };
-console.warn = () => { }; console.log = (...a) => { if (!/^\[/.test(String(a[0]))) say.log(...a); };   // the product's own journal lines
-
-// ── the bridges: node-pty's spawn answers with the suite's own ──
-const PD = require(path.join(REPO, 'src/pty-duck.js'));
-const nodePty = createRequire(path.join(REPO, 'src/server/session-stdout.js'))('node-pty');
-const PREAMBLE = '\x1b[H\x1b[J';
-let bridgeSeq = 0, spawned = [], nextBridge = () => bridge();
-nodePty.spawn = () => { const b = nextBridge(); spawned.push(b); return b; };
-/** a bridge the suite drives: it forwards to `prog` once it connected (`leaks`: it forwards from birth and is never heard — a link dead one way) */
-function bridge({ prog = null, leaks = false } = {}) {
-  const data = PD.ptyListeners(), exits = PD.ptyListeners();
-  const b = { pid: noProcessPid(++bridgeSeq), written: [], up: false, onData: (cb) => data.on(cb), onExit: (cb) => exits.on(cb), resize() { }, kill() { b.killed = true; },
-    write(x) { b.written.push(String(x)); if ((b.up || leaks) && prog) prog.read(String(x)); },
-    say(...recs) { for (const r of recs) data.emit(JSON.stringify(r) + '\n'); }, connect(words = PREAMBLE) { b.up = true; data.emit(words); }, end: (e = { exitCode: 1 }) => exits.emit(e) };
-  return b;
-}
-/** the program behind the bridge: it keeps the questions it asked, and says of an answer to any other what the wrappers say («unknown/expired») */
-const program = () => { const p = { asks: new Set(), got: [], stale: [] }; p.read = (x) => { let f = null; try { f = JSON.parse(x); } catch { return; } const id = f.response && f.response.request_id; if (f.type !== 'control_response' || !id) return; p.got.push(f); if (!p.asks.delete(id)) p.stale.push(id); }; return p; };
-
-// ── the product, and copies of it ──
-const ROAD = 'src/server/input-road.js', SS = 'src/server/session-stdout.js', ANSWER = 'src/server/permission-answer.js', DOOR = 'src/server/helper-asks.js', BYPASS = 'src/server/bypass-auto-allow.js', STREAM = 'src/server/stdout/claude-stream-json.js';
-const N = require(path.join(REPO, 'src/normalizers.js')), H = require(path.join(REPO, 'src/helper-ask.js'));
-const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
-const adapter = new ClaudeCodeAdapter(), adapterRegistry = { get: () => adapter };
-const REAL = { SS: require(path.join(REPO, SS)), HA: require(path.join(REPO, DOOR)), D: require(path.join(REPO, BYPASS)) };
-const M = mutantCopies('answer-road', REPO);
-/** the answers' files as ONE closed world of copies, `edit` = {file: [[anchor, to], …]} */
-function copyOf(tag, edit) {
-  const text = (rel) => (edit[rel] || []).reduce((s, [from, to]) => anchored(s, from, to, `${tag} (${rel})`), read(rel));
-  const at = (p) => `require(${JSON.stringify(p)})`;
-  const r = M.write(ROAD, text(ROAD), tag, { same: true });
-  const ss = M.write(SS, anchored(text(SS), "require('./input-road.js')", at(r), tag), tag, { same: true });
-  const pa = M.write(ANSWER, anchored(text(ANSWER), "require('./input-road.js')", at(r), tag), tag, { same: true });
-  const ha = M.write(DOOR, anchored(text(DOOR), "require('./permission-answer')", at(pa), tag), tag, { same: true });
-  const d = M.write(BYPASS, anchored(text(BYPASS), "require('./helper-asks')", at(ha), tag), tag, { same: true });
-  return { SS: require(ss), HA: require(ha), D: require(d) };
-}
-
-const engine = new Proxy({ _vsuPending: new Map(), usageEstimator: { noteLive() { } } }, { get: (t, k) => (k in t ? t[k] : () => undefined), has: () => true });
-let seq = 0;
-/** one conversation of `K`'s product on a bridge that spoke, its windows' frames and its cards' ops */
-function world(K = REAL, { mode = 'default', road = true } = {}) {
-  const id = `conv-${++seq}`, act = new Map(), frames = [], ops = [], prog = program();
-  const sock = path.join(ROOT, 'sockets', 'cw-' + id); fs.writeFileSync(sock, '');
-  const E = K.SS.create({ rootDir: REPO, BUFFERS_DIR: path.join(ROOT, 'buffers'), META_DIR: path.join(ROOT, 'meta'), DTACH_CMD: 'never-run-here', USAGE_SCANNER_PATH: '',
-    CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'control_cancel_request', '_stdin_ack']), _seenStreamTypes: new Set(), activeSessions: act, engine, checkClaudeGoalStatus() { },
-    broadcastToSession: (s, i, m) => frames.push(JSON.parse(JSON.stringify(m))), broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, agentEnv: () => ({}), sbSeenFirst: () => true,
-    getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => null, getPages: () => null, getPermissionRules: () => null, getBrain: () => null });
-  const s = { mode: 'chat', backend: 'claude', name: 'a conversation', clients: new Map(), buffer: '', socketPath: sock, cwd: ROOT, _webuiId: id, _permissionMode: mode, _normalizer: N.createMessageManager('claude', id), _subNormalizers: new Map() };
-  s._normalizer.onOp((op) => ops.push(op));
-  act.set(id, s);
-  K.HA.install({ activeSessions: act, log: { log() { }, warn() { } }, broadcast: (x, i, m) => frames.push(JSON.parse(JSON.stringify(m))), road: road ? { activeSessions: act, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince } : null });
-  const w = { K, E, id, s, act, frames, ops, prog, sock,
-    on: (b, o = {}) => { E.setupSessionPty(s, id, b, o); return b; },
-    press: (rid, approved = true, more = {}) => K.HA.answerFrame({ type: 'permission-response', sessionId: id, requestId: rid, approved, ...more }, { activeSessions: act, adapterRegistry, feedLive: N.feedLive }),
-    ask: (b, rid, tuid, extra) => { prog.asks.add(rid); b.say(callOf(tuid), askOf(rid, tuid, extra)); },
-    card: (tuid) => s._normalizer.messages.find((m) => m.toolCallId === tuid),
-    waits: () => s._normalizer.pendingAsks().map((a) => String(a.requestId)),
-    told: () => frames.filter((f) => f.type === 'error').map((f) => [f.code, f.sessionId, f.requestId]),
-    kept: () => s.buffer.split('\n').filter((l) => l.includes('"control_response"')).length,
-    done() { act.delete(id); } };
-  spawned = []; nextBridge = () => bridge({ prog });
-  w.first = w.on(bridge({ prog })); w.first.connect();
-  return w;
-}
-const CMD = 'npm run build';
-const callOf = (tuid, name = 'Bash', input = { command: CMD }, extra = {}) => ({ type: 'assistant', uuid: 'u-' + tuid, session_id: 's', message: { id: 'm-' + tuid, role: 'assistant', content: [{ type: 'tool_use', id: tuid, name, input }] }, ...extra });
-const askOf = (rid, tuid, extra = {}) => ({ type: 'control_request', request_id: rid, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: CMD }, permission_suggestions: [], tool_use_id: tuid, ...extra } });
-const cancelOf = (rid) => ({ type: 'control_cancel_request', request_id: rid });
-/** the question is asked, then its bridge is replaced by one that has not connected → that bridge */
-const deafAfterAsk = (w, rid = 'R1', tuid = 'T1', b = bridge({ prog: w.prog })) => { w.ask(w.first, rid, tuid); return w.on(b); };
+const { adapterRegistry } = REAL;
 
 console.log('— ① a bridge that spoke: written at the press, as before; a silence heals it once and writes nothing again —');
 {
@@ -138,7 +51,7 @@ const silentScene = async (K, { b, road } = {}) => {
   const w = world(K, { road }), deaf = deafAfterAsk(w, 'R1', 'T1', b ? b(w) : undefined);
   const r = w.press('R1');
   const at = { held: r.held === true, card: w.card('T1').permission.resolved || 'open', waits: w.waits().join(), kept: w.kept(), deaf: deaf.written.length, got: w.prog.got.length };
-  const second = w.press('R1', false);
+  const second = w.press('R1');
   const healed = await until(() => spawned.length > 0, 1500);
   if (healed) spawned[0].connect();
   await until(() => w.prog.got.length > 0, 300); await sleep(HEAL_MS);
@@ -150,14 +63,14 @@ const silentScene = async (K, { b, road } = {}) => {
   const x = await silentScene(REAL);
   ok(x.at.held && x.at.deaf === 0 && x.at.got === 0, 'at the press nothing is written into it', x.at);
   ok(x.at.card === 'open' && x.at.waits === 'R1' && x.at.kept === 0, 'nothing settles at the press: the card, the waiting list (so its For-you item) and the record stand as the question left them', x.at);
-  ok(x.second[0] === false && x.second[1] === 'permission-settled' && x.second[2] === H.answerRefusalWords('allowed'), 'a second press, a Deny from another window, is refused: «Already answered — allowed»', x.second);
+  ok(x.second[0] === false && x.second[1] === 'permission-settled' && x.second[2] === H.answerRefusalWords('allowed'), 'a second press, another window\'s Allow, is refused: «Already answered — allowed»', x.second);
   ok(x.end.heals === 1 && x.end.got === 'allow' && x.end.stale === 0 && x.end.card === 'allowed' && x.end.kept === 1 && x.end.told === 0, 'one heal; the bridge that connects takes the answer ONCE; the card and the record settle then', x.end);
   const bare = await silentScene(REAL, { road: false });
   ok(bare.at.card === 'allowed' && bare.at.deaf === 1 && bare.end.got === '' && bare.end.heals === 0, 'RED (the release: a bare write): the card says allowed at once and the program never hears it', bare);
   // 主开发 r15349 (3): THE PROGRAM THAT WOULD READ BOTH — a link dead one way (it forwards, and is never heard)
   const leak = (w) => bridge({ prog: w.prog, leaks: true }), one = await silentScene(REAL, { b: leak });
   ok(one.end.got === 'allow' && one.end.stale === 0, 'a link that forwards and is never heard: the program reads ONE answer — the hub never sends an id twice, so no «unknown request» notice comes of its own doing', one.end);
-  const both = await silentScene(copyOf('typed-hold', { [ROAD]: [["  const a = { line, still, sent, gone, lost };\n", "  const a = { line, still, sent, gone, lost }; session.pty?.write(line + '\\n');\n"]] }), { b: leak });
+  const both = await silentScene(copyOf('typed-hold', { [ROAD]: [["  wait(session, { line, id: id == null", "  session.pty?.write(line + '\\n'); wait(session, { line, id: id == null"]] }), { b: leak });
   ok(both.end.got === 'allow,allow' && both.end.stale === 1, 'RED (an answer held as a typed message is, written now AND at the heal): the program reads it twice and calls the second unknown', both.end);
   // 主开发 r15374 (e): their watches ripen in one turn, each with the dead bridge it began with
   const pair = async (K) => {
@@ -169,8 +82,15 @@ const silentScene = async (K, { b, road } = {}) => {
   };
   const p = await pair(REAL);
   ok(p.heals === 1 && p.after === 1 && p.got === 'R1 allow,R2 deny', 'two answers wait on one dead bridge: ONE heal, and it takes both', p);
-  const rp = await pair(copyOf('heals-anew', { [ROAD]: [['      if (session.pty && session.pty !== bridge) { look(true); return; }', '      ']] }));
+  const rp = await pair(copyOf('heals-anew', { [ROAD]: [['      if (session.pty && session.pty !== bridge) { a.healed = true; look(); return; }', '      ']] }));
   ok(rp.heals === 2, 'RED (each heals by itself): the second kills the bridge the first has just opened and opens another', rp);
+  // 主开发 r15374: A DENY OVER AN ALLOW THAT HAS NOT GONE takes its place — nothing was given yet; the other way round the first press wins
+  const turned = (K, first) => { const w = world(K), late = deafAfterAsk(w), a = w.press('R1', first), b = w.press('R1', !first); late.connect(); const x = { a: a.ok, b: [b.ok, b.words], got: w.prog.got.map((f) => f.response.response.behavior).join(), stale: w.prog.stale.length, card: w.card('T1').permission.resolved || 'open', told: w.told().length }; w.done(); return x; };
+  const no = turned(REAL, true), yes = turned(REAL, false);
+  ok(no.a && no.b[0] === true && no.got === 'deny' && no.stale === 0 && no.card === 'denied' && no.told === 0, 'an Allow waits, then a Deny: the program reads the Deny alone, and the card says denied', no);
+  ok(yes.a && yes.b[0] === false && yes.b[1] === H.answerRefusalWords('denied') && yes.got === 'deny' && yes.card === 'denied', 'a Deny waits, then an Allow: refused, the first press wins', yes);
+  const stuck = turned(copyOf('an-allow-stands', { [DOOR]: [["  if (target && !data.approved) takeBack(target.session, 'replaced', data.requestId);", '  ']] }), true);
+  ok(stuck.b[0] === false && stuck.got === 'allow', 'RED (a Deny does not take its place): the person\'s No is refused and the call runs', stuck);
   // (f): the conversation ended and another was begun under its id
   const taken = async (K) => { const w = world(K); deafAfterAsk(w); w.press('R1'); w.act.set(w.id, { ...w.s, pty: w.first }); await sleep(HEAL_MS); w.done(); return spawned.length; };
   const mine = await taken(REAL), rt = await taken(copyOf('by-its-id', { [ROAD]: [['activeSessions.get(sessionId) === session', 'activeSessions.has(sessionId)']] }));
@@ -227,7 +147,7 @@ const goneScene = async (K) => {
   ok(x.given && x.heals === 1 && x.told.length === 1 && x.told[0][0] === 'permission-undelivered' && x.words[0] === H.answerRefusalWords('undelivered'), 'one heal, one more look, then the conversation\'s windows are told that the answer did not reach the agent', { told: x.told, heals: x.heals, words: x.words });
   ok(x.card === 'open' && x.edits >= 1, 'the card never settled, and it is drawn again so that the page that pressed shows its buttons', { card: x.card, edits: x.edits });
   ok(x.again === true && x.got === 'deny', 'answered again, the new answer alone goes when a bridge connects: a given-up Allow never comes after a No', x.got);
-  const keeps = await goneScene(copyOf('never-let-go', { [ROAD]: [['  const l = take(session);\n', '  const l = owed.get(session) || [];\n']] }));
+  const keeps = await goneScene(copyOf('never-let-go', { [ROAD]: [['  const l = take(session), answers', '  const l = owed.get(session) || [], answers']] }));
   ok(keeps.got !== 'deny' && /allow/.test(keeps.got), 'RED (given up but kept): the old Allow goes too', keeps.got);
   // THE PAGE'S HALF (主开发 r15374 (g)): the page's own edit handler by its own text, over a card its button flipped; the edits as the wire carries them
   const VIEW = read('src/lib/chat-view.js'), POINT_FIELDS = require(path.join(REPO, 'src/rewind-door.js')).POINT_FIELDS;
@@ -259,7 +179,7 @@ console.log('— ⑥ the re-attach ladder —');
   ok(none && r.held === true && w.prog.got.length === 1 && w.card('T1').permission.resolved === 'allowed' && !w.s._ladder, 'an answer given between two bridges waits and goes at the ladder\'s connect (the release refused it, and its card had said allowed)', { none, r, got: w.prog.got.length });
   w.done();
   const g = world(); g.ask(g.first, 'R1', 'T1');
-  nextBridge = () => { const b = bridge({ prog: g.prog }); realTimeout(() => b.end(), 1); return b; };   // every attach is refused: it ends with no first bytes
+  setNextBridge(() => { const b = bridge({ prog: g.prog }); realTimeout(() => b.end(), 1); return b; });   // every attach is refused: it ends with no first bytes
   g.first.end(); await until(() => !!g.s._ladder && !g.s.pty, 500); g.ops.length = 0; g.press('R1');
   const stopped = await until(() => g.s._ladder && g.s._ladder.stopped, 4000);
   ok(stopped && g.told().length === 1 && g.told()[0][0] === 'permission-undelivered' && !g.card('T1').permission.resolved, 'the ladder stopped after its tries: the waiting answer is given up then', { stopped, told: g.told() });
@@ -324,23 +244,23 @@ const caught = (K, recs, meanwhile = () => { }) => {
   const left = caught(REAL, [callOf('T1'), askOf('R1', 'T1')], (w) => { w.s._permissionMode = 'default'; });
   ok(left.got === 0 && left.count === 0 && left.waits === 'R1', 'the mode left bypass before it went: the question is asked', left);
   // 主开发 r15374 (d): a rebuild reads the question in the ring and draws its card while the hub's allow waits
-  const drawn = (K) => {
+  const drawn = (K, yes) => {
     const w = world(K, { mode: 'bypassPermissions' }), b = w.on(bridge({ prog: w.prog })), q = askOf('R1', 'T1'); w.prog.asks.add('R1'); N.feedLive(w.s, callOf('T1'));
     const allowed = K.D.door(w.s, w.id, q, { feedLive: N.feedLive, serverSetting: () => true, log: { log() { }, warn() { } } });
-    N.feedLive(w.s, q); const open = w.waits().join(), no = w.press('R1', false); b.connect();
-    const x = { allowed, open, no: [no.ok, no.code, no.words], got: w.prog.got.map((f) => f.response.response.behavior).join(), stale: w.prog.stale.length, waits: w.waits().join() }; w.done(); return x;
+    N.feedLive(w.s, q); const open = w.waits().join(), r = w.press('R1', yes); b.connect();
+    const x = { allowed, open, press: [r.ok, r.code, r.words], got: w.prog.got.map((f) => f.response.response.behavior).join(), stale: w.prog.stale.length, waits: w.waits().join(), count: w.s._autoAllowed || 0, card: w.card('T1').permission.resolved || 'open' }; w.done(); return x;
   };
-  const d = drawn(REAL), rd = drawn(copyOf('beside-it', { [DOOR]: [['  if (res && res.held) noteOnTheWay(session, data.requestId, !!data.approved);\n', '']] }));
-  ok(d.allowed && d.open === 'R1' && d.no[0] === false && d.no[1] === 'permission-settled' && d.no[2] === H.answerRefusalWords('allowed') && d.got === 'allow' && d.waits === '', 'a Deny pressed on that card is refused as a second press is; the one allow goes and settles it', d);
-  ok(rd.no[0] === true && rd.got === 'allow,deny' && rd.stale === 1, 'RED (the hub\'s allow stands in no map of answers on their way): the Deny is written beside it', rd);
+  const d = drawn(REAL, true), rd = drawn(copyOf('beside-it', { [DOOR]: [['  if (res && res.held) noteOnTheWay(session, data.requestId, !!data.approved);\n', '']] }), true);
+  ok(d.allowed && d.open === 'R1' && d.press[0] === false && d.press[1] === 'permission-settled' && d.press[2] === H.answerRefusalWords('allowed') && d.got === 'allow' && d.waits === '', 'an Allow pressed on that card is refused as a second press is; the one allow goes and settles it', d);
+  ok(rd.press[0] === true && rd.got === 'allow,allow' && rd.stale === 1, 'RED (the hub\'s allow stands in no map of answers on their way): the person\'s is written beside it', rd);
+  const dn = drawn(REAL, false);
+  ok(dn.press[0] === true && dn.got === 'deny' && dn.count === 0 && dn.card === 'denied' && dn.waits === '', 'a Deny pressed on it takes the place of the hub\'s allow: the program reads the Deny alone, nothing is counted as allowed', dn);
 }
 
 console.log('— ⑩ a press that leaves bypass —');
-/** the ws case of a mode press, by its own text */
-const wsCase = (() => { const t = read('src/ws-handler.js'), a = t.indexOf("        case 'set-permission-mode': {"), b = t.indexOf('\n        }\n', a); if (a < 0 || b < 0) throw new Error('no set-permission-mode case'); return new Function('data', 'activeSessions', 'adapterRegistry', `switch (data.type) {\n${t.slice(a, b + 11)}\n}`); })();
 const modeScene = (D, after = () => { }, { deaf = true } = {}) => {
   const w = world(REAL, { mode: 'bypassPermissions' }), b = deaf ? w.on(bridge({ prog: w.prog })) : w.first;
-  const press = (mode) => { wsCase({ type: 'set-permission-mode', sessionId: w.id, mode }, w.act, adapterRegistry); return [...w.s._pendingModeReqs.keys()].at(-1); };
+  const press = (mode) => { w.K.PR.pressMode(w.s, w.id, w.K.adapter, mode); return [...w.s._pendingModeReqs.keys()].at(-1); };
   const reply = (rid, good) => w.s.pty.say({ type: 'control_response', response: good ? { subtype: 'success', request_id: rid, response: {} } : { subtype: 'error', request_id: rid, error: 'the mode was refused' } });
   let k = 0;
   /** the next question, handed to the hub's door as the stream reader hands it → is a card open for it? */
@@ -354,8 +274,10 @@ const modeScene = (D, after = () => { }, { deaf = true } = {}) => {
   const old = copyOf('mode-by-the-reply', { [BYPASS]: [[" || leavingBypass(session)) return null;", ') return null;']] });
   const rx = modeScene(old.D, leave);
   ok(rx.before === false && rx.after === false, 'RED (the release: the mode the program last named): the hub goes on allowing after the press', rx);
-  const noBridge = modeScene(REAL.D, ({ w, press, asked }) => { w.s.pty = null; press('default'); w.s.pty = w.first; return asked(); });
-  ok(noBridge === true, 'pressed while there is no bridge at all: noted the same');
+  const between = modeScene(REAL.D, ({ w, press, asked }) => { w.s.pty = null; w.s._ladder = { stopped: null }; press('default'); return asked(); });
+  ok(between === true, 'pressed between two bridges of the re-attach ladder: noted the same');
+  const none = modeScene(REAL.D, ({ w, press, asked }) => { w.s.pty = null; press('default'); w.s.pty = w.first; return { asked: asked(), left: w.s._pendingModeReqs.size, ack: w.frames.filter((f) => f.type === 'permission-mode-ack').map((f) => [f.ok, f.undelivered, f.mode].join(' ')).join() }; });
+  ok(none.asked === false && none.left === 0 && none.ack === 'false true default', 'pressed while no bridge stands and none is being opened: said as not delivered, and the mode is what it was: nothing pretends', none);
   const refused = modeScene(REAL.D, ({ w, press, reply, asked }) => { const rid = press('plan'), during = asked(); reply(rid, false); return new Promise((res) => setImmediate(() => res({ during, after: asked(), mode: w.s._permissionMode, ack: w.frames.filter((f) => f.type === 'permission-mode-ack').map((f) => f.ok) }))); }, { deaf: false });
   const r = await refused;
   ok(r.during === true && r.after === false && r.mode === 'bypassPermissions' && r.ack.join() === 'false', 'the program refuses the change: its answer turns the badge back (the page\'s ack) and the allowing with it', r);
@@ -409,5 +331,5 @@ console.log('— ⑫ the wiring and the words —');
   ok(['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(`\n  ${JSON.stringify(words)}: "`)), 'the new sentence is in zh and ja', words);
   ok(/const answerWords = msg\.settled && answerRefusalWords\(msg\.settled\) === msg\.message \? answerRefusalWords\(msg\.settled, t\) : null;/.test(read('src/lib/chat-view.js')), 'the page says a refused answer in the person\'s language');
 }
-console.log = say.log; console.warn = say.warn;
+giveConsoleBack();
 report();

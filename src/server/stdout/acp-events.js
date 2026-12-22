@@ -8,6 +8,8 @@
 // 'acp-events'; acpHarness() refuses any other value). Per-attach state
 // (lineBuf) lives in the attach closure as before; everything else is on the
 // session object.
+const { acked } = require('../input-road.js');   // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
+
 const protocol = 'acp-events';
 /** dtach's clear-screen kickoff to an attaching client — the SAME burst claude-stream-json.js strips
  *  (DTACH_CLEAR_PREAMBLE) — arrives in front of the wrapper's FIRST line. Unstripped, that line failed JSON.parse and
@@ -114,7 +116,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
         let msg;
         try { msg = JSON.parse(line); } catch { broadcastToSession(session, id, { type: 'output', sessionId: id, data: line + '\n' }); continue; }
         try {
-          if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { session._stdinAckReceived = true; continue; }
+          if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { acked(session, msg); continue; }   // the detector's fact, and the end of a press it names (src/server/input-road.js)
           if (msg.type !== 'acp') { feedLive(session, msg); continue; } // e.g. the echoed permission-response frame
           // a SUBAGENT's own step (lane agy-subagent-cards): its virtual session's, never the parent's cards / label
           if (msg.kind === 'sub') { require('../acp-subagents.js').feed(session, id, msg, broadcastToSession); continue; }

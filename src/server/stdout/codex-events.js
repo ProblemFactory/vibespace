@@ -13,6 +13,7 @@ const { normalizeCodexSource } = require('../../adapters/codex');
 const { refusalBy, refusalLine } = require('../../model-refusal.js'); // B-e243: the vendor refused the conversation's model — its journal line
 const { codexRefusalOf } = require('../../harnesses/model-refusals.js'); // B-e243: Codex's OWN measured reader (the one its descriptor declares)
 const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane auto-resume-bulk: THE reader of codexErrorInfo's two shapes (never a second one)
+const { acked } = require('../../server/input-road.js'); // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 
 const protocol = 'codex-events';
 
@@ -50,7 +51,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
         if (!line) continue;
         try {
           const msg = JSON.parse(stripAnsi(line).trim());
-          if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { session._stdinAckReceived = true; continue; }
+          if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { acked(session, msg); continue; }   // the detector's fact, and the end of a press it names (src/server/input-road.js)
           const payload = msg.payload || {};
           // remote transport state (2.139.0 codex remote chat, B-0588) —
           // rides as an event_msg record from the wrapper; mirror the

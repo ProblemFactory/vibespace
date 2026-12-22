@@ -52,6 +52,7 @@
 const H = require('../helper-ask.js');
 const { setAsksObserver, redrawAsk } = require('../normalizers');
 const { answerPermission } = require('./permission-answer'); // THE one permission answer (lane J r2) — written only after the table says so
+const { takeBack } = require('./input-road.js');   // an Allow that has not gone yet: a Deny on the same question takes its place (主开发 r15374)
 const { answerFromRecord } = require('../agent-tool-rules.js'); // verify r6 F6: the answer's input + updates derived from the server's own record
 
 let syncAtRead = new WeakSet();   // B-44f3: the sessions whose sync waits for For you's read (one waiter each; a new install starts empty)
@@ -379,7 +380,7 @@ function noteOnTheWay(session, requestId, approved) {
   onTheWay.get(session).set(String(requestId), H.askTransition(H.ASK_INITIAL, approved ? 'press-allow' : 'press-deny').state);
 }
 /** The road's words about ONE answer. Until one comes nothing here moves: the card, its For-you item and the record stand as the question left
- *  them, and only a second press is refused (settledState). `still` is asked just before it goes. Not taken ⇒ the cards are drawn again and
+ *  them, and only a second press is refused (settledState; a Deny over a waiting Allow takes its place). `still` is asked just before it goes. Not taken ⇒ the cards are drawn again and
  *  every window of the conversation is told why, by the road a refused press has; the takeover's own deny (`serverDeny`) is nobody's press:
  *  its card opens and nothing is said. */
 function endsOfAnswer({ id, session }, data, { serverDeny, sent }) {
@@ -394,6 +395,7 @@ function endsOfAnswer({ id, session }, data, { serverDeny, sent }) {
   return {
     still: () => { const st = stateHere(session, rid), now = callOf(session, rid); return (st == null || H.isWaiting(st)) && (!call || !now || now === call); },
     sent: () => { over(); sent(); },
+    taken: (why) => { over(); if (why !== 'replaced') redrawAsk(session, rid); },   // an Allow that had not gone, off: by a Stop ⇒ its question is open again and the person's to answer until the turn ends; by a Deny ⇒ that one speaks for the card
     gone: () => { const st = stateHere(session, rid), v = H.answerVerdict(st == null || H.isWaiting(st) ? 'unknown' : st); notTaken(v.code, v.state, v.words); },   // still waiting = its id asks about another call now
     lost: (why) => { if (why === 'process-ended') { const v = H.answerVerdict('parent-ended'); notTaken(v.code, v.state, v.words); } else notTaken('permission-undelivered', 'undelivered', H.answerRefusalWords('undelivered')); },
   };
@@ -414,6 +416,7 @@ function endsOfAnswer({ id, session }, data, { serverDeny, sent }) {
  *  sweep's mark on the card belongs to a deny the program was given, never to one that may still be lost. */
 function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapterRegistry, feedLive } = {}, { serverDeny = false, wentLater = null } = {}) {
   const target = sessionForAnswer(data, activeSessions);
+  if (target && !data.approved) takeBack(target.session, 'replaced', data.requestId);   // nothing was given yet: the Deny takes its place. The other way round the first press wins (settledState)
   const state = target ? settledState(target.session, data.requestId) : 'unrouted';
   const v = H.answerVerdict(state);
   if (!v.write) return { ok: false, code: v.code, state: v.state, words: v.words, why: v.words };
@@ -484,11 +487,11 @@ function sessionForAnswer(data, activeSessions = deps && deps.activeSessions) {
 
 /** The bypass door's answer (lane bypass-no-prompts, src/server/bypass-auto-allow.js): an ask NO card ever held — the
  *  session's mode is bypassPermissions — so there is no table state to consult; the frame is still THE one answer. One that
- *  waits for a bridge stands among the answers on their way (B-54e3): a rebuild may draw its card meanwhile, and a Deny
- *  pressed there would be a second answer beside it. */
+ *  waits for a bridge stands among the answers on their way (B-54e3): a rebuild may draw its card meanwhile, an Allow
+ *  pressed there would be a second answer beside it, and a Deny takes its place (主开发 r15374). */
 function answerUnasked(session, data, { adapterRegistry, feedLive, sessionId = idOf(session), told = {} } = {}) {
   const over = (then) => (why) => { onTheWay.get(session)?.delete(String(data.requestId)); then?.(why); };
-  const res = answerPermission(session, data, { adapterRegistry, feedLive, road: deps && deps.road, sessionId, told: { ...told, sent: over(told.sent), gone: over(told.gone), lost: over(told.lost) } });
+  const res = answerPermission(session, data, { adapterRegistry, feedLive, road: deps && deps.road, sessionId, told: { ...told, sent: over(told.sent), gone: over(told.gone), lost: over(told.lost), taken: over(told.taken) } });
   if (res && res.held) noteOnTheWay(session, data.requestId, !!data.approved);
   return res;
 }

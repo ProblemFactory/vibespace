@@ -136,6 +136,7 @@ const OWNERS = Object.freeze([
       name('marked-walk|marked-walk-child'),   // B-d8f4 (9): what carries a job's mark, walked in a child through the starter (the forced end, the clear's kept walk, the doubt's stop)
       name('copied-from'),   // row B-98ea unit 3's follow (主开发 r11207, lane lg-vault-file): the ids a conversation was COPIED from, noted at the stream parsers' id change and kept in the session meta (PURE)
       name('input-road'),   // B-54e3 (主开发 r15349, lane bl-jobs): the road of a person's input into a conversation's bridge — the broken-stdin detector and the answers no bridge has taken yet
+      name('press-road'),   // B-54e3's follow (主开发 r15374, lane bl-jobs): Stop and the permission mode, on their way to the program (press-road.js)
       name('chat-ring'),   // B-5a4d remainder: THE one trim of a claude chat's ring (PURE; its five writers: the stream parser, three appenders, the automatic resume's send)
       name('history-seam'),   // E1 (主开发 r7068): THE SEAM's RUN RULE — every cut of the history seam lands on a run start (PURE; the session store, the transcript service)
       name('history-pass'),   // E4 stage 1 (主开发 r8154): THE CONVERTER's OWN PASS and its ranges — run in the transcript pool's lane 'convert' (src/adapters/codex.js transcriptConvert)

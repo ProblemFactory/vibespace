@@ -1233,7 +1233,7 @@ function replayHeldInputs(session, newPty, lines) {
     if (session._bridgeHeldInputs !== held || session.pty !== newPty) return;   // healed again meanwhile: that heal took the lines
     held.replaying = false;
     for (const l of held.lines) { try { newPty.write(l + '\n'); } catch { } }
-    if (!ptyQuietSince(session, Number(session._ptyOpenedAt) || 0)) session._bridgeHeldInputs = null;
+    if (!ptyQuietSince(session, Number(session._ptyOpenedAt) || 0)) { session._bridgeHeldInputs = null; inputRoad.heard(session, newPty, true); }   // 主开发 r15374: a press that followed these lines goes behind them (one whose bridge has not spoken yet goes at its first bytes)
   }, 500);
 }
 

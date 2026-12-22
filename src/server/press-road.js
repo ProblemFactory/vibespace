@@ -1,0 +1,127 @@
+'use strict';
+/**
+ * A PRESS ON ITS WAY TO THE PROGRAM: STOP, AND THE PERMISSION MODE — ORCH (row B-54e3's follow, 主开发 r15374). Both were written bare: into a
+ * bridge that forwards nothing the line was lost and nothing said so. For a Stop that was worse than a lost line. Its second step, two seconds
+ * after the press, ends the PROGRAM when a turn still streams (SIGINT ends the whole process in the versions of today), and it never asked
+ * whether the first step had been heard: on a deaf bridge a person's Stop killed the conversation's process.
+ *
+ * Here a press goes by the road of src/server/input-road.js (`sendPress`): it waits for a bridge, it counts only when the wrapper said it read
+ * it, it goes once more when it was not, and it has one end. THE FIVE LAWS:
+ *   1. NOTHING IS SIGNALLED FOR A STOP THAT WAS NOT HEARD. The two seconds of the second step begin at the wrapper's word. A wrapper too old to
+ *      name the line it read keeps its clock from the write, and the clock's end asks whether one word came back since.
+ *   2. AN ALLOW THAT HAS NOT GONE IS TAKEN OFF BY A STOP pressed after it: the later word stands, the question is open again and ends with its turn.
+ *   3. A STOP IS FOR THE TURN THAT STOOD AT THE PRESS, by the hub's own mark (`turnMark`): one that ended meanwhile, with another begun after it, is
+ *      not stopped by an old press.
+ *   4. A NEW MESSAGE OF THE PERSON TAKES A WAITING STOP OFF (src/server/user-input.js): it would stop the turn of the words just typed.
+ *   5. NOT DELIVERED IS SAID, and every mark of the press goes back: the turn is not «stopped by the person», its wall and its continue behave as
+ *      if nobody had pressed; the mode's badge returns.
+ *
+ * TWO CALLERS of `pressStop`: a page's Stop (src/ws-handler.js) and the product's own, on a model fallback the person's setting forbids
+ * (src/server/usage-pool-engine.js maybeStopOnFallback: journalled, no page told). `install` is server.js's; without it (a suite's stand-in) a
+ * line is written bare, as before.
+ */
+const { sendPress, dropPress, takeBack, unreachable } = require('./input-road.js');
+const { wrapperCaps } = require('./wrapper-files.js');
+
+const STOP_UNDELIVERED = 'Stop did not reach the agent: nothing was stopped. Press Stop again.';
+const MODE_UNDELIVERED = 'The new permission mode did not reach the agent: it was not changed. Pick it again.';
+
+let deps = null;   // { road: {activeSessions, reattachLocalPty, ptyQuietSince}, broadcast(session, id, msg), buffersDir }
+function install(d) { deps = d || null; }
+
+/** the id the wrapper names when it read this line (Claude's control requests carry one; the other harnesses' presses have none) */
+const idOf = (line) => { try { return JSON.parse(line).request_id || null; } catch { return null; } };
+/** Does this conversation's wrapper name the line it read? By its own side file (`caps.receipts` came with it). Not there to read: taken as yes,
+ *  so that only its word on this line counts. */
+function namesLines(session, sessionId) {
+  if (session.host) return false;   // its side file is on its own machine: its word by this id counts and so does its word on any line (nothing is signalled from here)
+  let c = null;
+  try { c = wrapperCaps(deps.buffersDir, sessionId, session.socketPath); } catch { return true; }
+  return !c || c.reason === 'no-sidecar' ? true : !!(c.caps && c.caps.receipts);
+}
+
+/** The turn the hub sees now: when it opened, and whether one stands (a question inside it counts). */
+const turnMark = (s) => ({ opened: Number(s._turnOpenedAt) || 0, live: s._isStreaming === true || s._turnState === 'running' || s._turnState === 'requires_action' });
+const sameTurn = (s, was) => { const now = turnMark(s); return now.opened === was.opened && (now.live || !was.live); };
+const onTheWay = new WeakMap();    // session → is the Stop on its way a person's? The product's own that takes its place stays the person's too
+const lastHeard = new WeakMap();   // session → {opened, person}: the turn a Stop was read in. A later press there that is lost takes no mark off it
+
+/**
+ * STOP. `person` = a page of the person's (proven at its handshake); `origin` = the product's own stop, by name (its page is not told, its `read`
+ * and `lost` are); `say(words)` = where a withheld second step is said.
+ */
+function pressStop(session, sessionId, adapter, { person = false, origin = null, say = null, read = null, lost = null } = {}) {
+  if (!session || session.mode !== 'chat' || !adapter) return;
+  const line = origin ? adapter.formatInterrupt({ webuiOrigin: origin }) : adapter.formatInterrupt();
+  if (!deps) {
+    if (!session.pty) return;
+    if (person) session._turnPersonStop = true;
+    session.pty.write(line + '\n');
+    adapter.postInterrupt(session, sessionId, { say });
+    read?.();
+    return;
+  }
+  const mark = turnMark(session), who = origin ? `the product's own Stop (${origin})` : 'a Stop', persons = person || onTheWay.get(session) === true;
+  const heardHere = () => { const h = lastHeard.get(session); return h && h.opened === mark.opened ? h : null; };
+  if (person) session._turnPersonStop = true;   // B-60a0 U4 follow (主开发 r14198 F5 / r14201): the turn it stops keeps its wall and arms no continue (onWalledTurn); cleared at the next turn's start — and below, when it stopped nothing
+  adapter.stopPressed?.(session);
+  onTheWay.set(session, persons);
+  const undelivered = (why) => {
+    onTheWay.delete(session);
+    if (!heardHere()) session._stopAskedAt = 0;
+    if (persons && !heardHere()?.person) session._turnPersonStop = false;
+    console.warn(`[${sessionId}] ${who} never reached the program (${why}): nothing was signalled`);
+    if ((!origin || persons) && why !== 'process-ended') deps.broadcast(session, sessionId, { type: 'error', scope: 'action', code: 'stop-undelivered', sessionId, error: STOP_UNDELIVERED, message: STOP_UNDELIVERED });
+    lost?.(why);
+  };
+  if (unreachable(session, deps.road)) { undelivered('no connection'); return; }
+  takeBack(session, 'stopped');
+  const id = idOf(line), byId = id != null && namesLines(session, sessionId);
+  sendPress(session, line, deps.road, {
+    sessionId, slot: 'stop', id, byId, still: () => sameTurn(session, mark),
+    went: (heard) => { if (!byId) adapter.postInterrupt(session, sessionId, { say, heard }); },
+    heard: () => {
+      onTheWay.delete(session);
+      lastHeard.set(session, { opened: mark.opened, person: persons || !!heardHere()?.person });
+      if (byId && sameTurn(session, mark)) adapter.postInterrupt(session, sessionId, { say });   // over by then, or another begun: no second step
+      read?.();
+    },
+    gone: () => {   // its turn is over. Another runs ⇒ said: whoever pressed sees a turn go on. None ⇒ there is nothing to stop any more
+      if (turnMark(session).live) { undelivered('the turn it was pressed in is over'); return; }
+      onTheWay.delete(session); session._stopAskedAt = 0;
+      console.log(`[${sessionId}] ${who} waited for a connection until its turn was over: not sent`);
+    },
+    lost: undelivered,
+    dropped: (written) => { if (written) onTheWay.delete(session); else undelivered('a new message was typed before it went'); },
+  });
+}
+/** The person typed a new message: a Stop that still waits is off (law 4). */
+const dropStop = (session) => dropPress(session, 'stop');
+
+/**
+ * THE PERMISSION MODE. Claude ANSWERS it by its id (2.1.215 refuses bypassPermissions unless the session was launched so): the press is noted in
+ * `_pendingModeReqs` AT THE PRESS, its line taken by a bridge or not — one that leaves bypass stops the hub's own allowing now (主开发 r15349
+ * (4), src/server/bypass-auto-allow.js leavingBypass) — and the reader settles it at that answer. The other harnesses answer nothing by name:
+ * their wrapper says the new mode, or refuses in a line of its own.
+ */
+function pressMode(session, sessionId, adapter, mode) {
+  if (!session || session.mode !== 'chat' || !mode || !adapter) return;
+  const tracked = adapter.buildTrackedSetPermissionMode?.(mode) || null, id = tracked ? tracked.requestId : null;
+  const pend = tracked ? (session._pendingModeReqs ||= new Map()) : null;
+  if (pend) {
+    pend.set(id, { mode, ts: Date.now() });
+    for (const [rid, p] of pend) if (Date.now() - p.ts > 120000) pend.delete(rid);
+  }
+  const line = tracked ? tracked.line : adapter.formatSetPermissionMode(mode);
+  if (!deps) { session.pty?.write(line + '\n'); return; }
+  const undelivered = (why) => {
+    pend?.delete(id);
+    console.warn(`[${sessionId}] a permission mode never reached the program (${why})`);
+    if (why !== 'process-ended') deps.broadcast(session, sessionId, { type: 'permission-mode-ack', sessionId, ok: false, undelivered: true, mode, error: MODE_UNDELIVERED });
+  };
+  if (unreachable(session, deps.road)) { undelivered('no connection'); return; }
+  sendPress(session, line, deps.road, { sessionId, slot: 'mode', id, byId: id != null && namesLines(session, sessionId), lost: undelivered,
+    replaced: (written) => { if (!written) pend?.delete(id); } });   // an older press that never went: the last one wins
+}
+
+module.exports = { install, pressStop, dropStop, pressMode, STOP_UNDELIVERED, MODE_UNDELIVERED };

@@ -1,0 +1,129 @@
+// scripts/lib/bridge-world.mjs — ONE CONVERSATION OF THE REAL PRODUCT BEHIND BRIDGES A SUITE DRIVES (rows B-54e3 and its follow, 主开发 r15349 /
+// r15374): test-answer-road and test-press-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
+// src/server/session-stdout.js, the stream readers, the normalizer, the asks' door, the presses' road, the typed message's sender. The suite's half:
+// node-pty's spawn (a bridge it connects, silences and ends) and the program behind it, which reads what a bridge forwards.
+// ON IMPORT, for the whole process: node-pty's spawn is the suite's; a wait of 500 ms or more runs FIFTY TIMES faster (`HEAL_MS` = more than one look
+// of the detector on that clock); the product's own journal lines are kept in `journal`, not printed.
+import { scratch, anchored } from '../scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { mutantCopies } from '../mutant-copy.mjs';
+import { noProcessPid } from './no-process.mjs';
+
+export const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const require = createRequire(import.meta.url);
+export const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+export const realTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (f, ms, ...a) => realTimeout(f, ms >= 500 ? ms / 50 : ms, ...a);
+export const sleep = (ms) => new Promise((r) => realTimeout(r, ms));
+export const until = async (f, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await sleep(3); } return !!f(); };
+export const HEAL_MS = 160;   // more than one look of the detector on this clock: (5000 + 600) / 50
+
+const NAME = path.basename(process.argv[1] || 'bridge-world', '.mjs').replace(/^test-/, '');
+export const ROOT = scratch(NAME);
+fs.rmSync(ROOT, { recursive: true, force: true });
+for (const d of ['buffers', 'meta', 'sockets']) fs.mkdirSync(path.join(ROOT, d), { recursive: true });
+const BUFFERS_DIR = path.join(ROOT, 'buffers');
+process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
+export const journal = [];
+const own = { log: console.log, warn: console.warn };
+console.warn = (...a) => { journal.push(a.join(' ')); };
+console.log = (...a) => { if (/^\[/.test(String(a[0]))) journal.push(a.join(' ')); else own.log(...a); };
+/** the suite's last lines are its own again */
+export const giveConsoleBack = () => { console.log = own.log; console.warn = own.warn; };
+
+// ── the bridges: node-pty's spawn answers with the suite's own ──
+const PD = require(path.join(REPO, 'src/pty-duck.js'));
+const nodePty = createRequire(path.join(REPO, 'src/server/session-stdout.js'))('node-pty');
+const PREAMBLE = '\x1b[H\x1b[J';
+let bridgeSeq = 0, nextBridge = () => bridge();
+export let spawned = [];   // (a live binding) what the healer and the ladder opened in the scene that runs
+export const setNextBridge = (f) => { nextBridge = f; };
+nodePty.spawn = () => { const b = nextBridge(); spawned.push(b); return b; };
+/** a bridge the suite drives: it forwards to `prog` once it connected (`leaks`: it forwards from birth and is never heard — a link dead one way) */
+export function bridge({ prog = null, leaks = false } = {}) {
+  const data = PD.ptyListeners(), exits = PD.ptyListeners();
+  const b = { pid: noProcessPid(++bridgeSeq), written: [], up: false, onData: (cb) => data.on(cb), onExit: (cb) => exits.on(cb), resize() { }, kill() { b.killed = true; },
+    write(x) { b.written.push(String(x)); if ((b.up || leaks) && prog) prog.read(String(x), b); },
+    say(...recs) { for (const r of recs) data.emit(JSON.stringify(r) + '\n'); }, connect(words = PREAMBLE) { b.up = true; data.emit(words); }, end: (e = { exitCode: 1 }) => exits.emit(e) };
+  return b;
+}
+/** The program behind the bridge, its wrapper with it. It keeps the questions it asked, and says of an answer to any other what the wrappers say
+ *  («unknown/expired»); `lines` = everything it read, in order, by its kind. `acks` = how its wrapper says that it read a line, a moment later:
+ *  'named' (the line's own id, every wrapper of today) · 'plain' (no id, an older one) · null (nothing: the oldest, or one that is stuck). */
+export const program = ({ acks = null } = {}) => {
+  const p = { asks: new Set(), got: [], stale: [], lines: [], acks };
+  p.read = (x, b) => {
+    let f = null; try { f = JSON.parse(x); } catch { return; }
+    p.lines.push(f.type === 'control_request' ? [f.request.subtype, f.request.mode || f.request.model].filter(Boolean).join(' ') : f.type === 'control_response' ? 'answer ' + f.response.response.behavior : f.type);
+    if (p.acks) setImmediate(() => b.say({ type: '_stdin_ack', ...(p.acks === 'named' ? { msg_id: f.webui_msg_id || f.request_id || null } : {}) }));
+    const id = f.response && f.response.request_id;
+    if (f.type !== 'control_response' || !id) return;
+    p.got.push(f); if (!p.asks.delete(id)) p.stale.push(id);
+  };
+  return p;
+};
+
+// ── the product, and copies of it ──
+export const ROAD = 'src/server/input-road.js', SS = 'src/server/session-stdout.js', ANSWER = 'src/server/permission-answer.js', DOOR = 'src/server/helper-asks.js', BYPASS = 'src/server/bypass-auto-allow.js',
+  STREAM = 'src/server/stdout/claude-stream-json.js', READERS = 'src/server/stdout/index.js', PRESS = 'src/server/press-road.js', TYPED = 'src/server/user-input.js', CLAUDE = 'src/adapters/claude-code.js';
+export const N = require(path.join(REPO, 'src/normalizers.js')), H = require(path.join(REPO, 'src/helper-ask.js'));
+const load = (at) => { const adapter = new (require(at[CLAUDE]).ClaudeCodeAdapter)({ buffersDir: BUFFERS_DIR }); return { SS: require(at[SS]), HA: require(at[DOOR]), D: require(at[BYPASS]), PR: require(at[PRESS]), UI: require(at[TYPED]), adapter, adapterRegistry: { get: () => adapter } }; };
+export const REAL = load(Object.fromEntries([SS, DOOR, BYPASS, PRESS, TYPED, CLAUDE].map((f) => [f, path.join(REPO, f)])));
+export const M = mutantCopies(NAME, REPO);
+/** the road's files as ONE closed world of copies, `edit` = {file: [[anchor, to], …]} */
+export function copyOf(tag, edit) {
+  const at = {}, spelled = { [ROAD]: ["require('./input-road.js')"], [PRESS]: ["require('./press-road.js')"], [ANSWER]: ["require('./permission-answer')"], [DOOR]: ["require('./helper-asks')"] };
+  const put = (rel, needs = {}) => {
+    let s = (edit[rel] || []).reduce((t, [from, to]) => anchored(t, from, to, `${tag} (${rel})`), read(rel));
+    for (const [need, said] of Object.entries(needs)) s = anchored(s, said || spelled[need][0], `require(${JSON.stringify(at[need])})`, `${tag} (${rel} reaches ${need})`);
+    at[rel] = M.write(rel, s, tag, { same: true });
+  };
+  put(ROAD); put(PRESS, { [ROAD]: null }); put(STREAM, { [ROAD]: "require('../../server/input-road.js')" }); put(READERS, { [STREAM]: "require('./claude-stream-json.js')" });
+  put(SS, { [ROAD]: null, [READERS]: "require('./stdout/index.js')" }); put(ANSWER, { [ROAD]: null }); put(DOOR, { [ANSWER]: null, [ROAD]: null }); put(BYPASS, { [DOOR]: null });
+  put(TYPED, { [ROAD]: null, [PRESS]: null }); put(CLAUDE);
+  return load(at);
+}
+
+const engine = new Proxy({ _vsuPending: new Map(), usageEstimator: { noteLive() { } } }, { get: (t, k) => (k in t ? t[k] : () => undefined), has: () => true });
+let seq = 0;
+/** One conversation of `K`'s product on a bridge that spoke, its windows' frames and its cards' ops. `sidecar` = what its wrapper wrote beside its
+ *  buffer (by itself it says nothing of what it can do); `acks` = `program`'s. */
+export function world(K = REAL, { mode = 'default', road = true, acks = null, sidecar = { pid: noProcessPid(800) } } = {}) {
+  const id = `conv-${++seq}`, act = new Map(), frames = [], ops = [], prog = program({ acks });
+  const sock = path.join(ROOT, 'sockets', 'cw-' + id); fs.writeFileSync(sock, '');
+  const side = path.join(BUFFERS_DIR, id + '.json'), writeSide = (o) => fs.writeFileSync(side, JSON.stringify(o));
+  writeSide(sidecar);   // always one: without it the product looks for the wrapper among the machine's processes
+  const E = K.SS.create({ rootDir: REPO, BUFFERS_DIR, META_DIR: path.join(ROOT, 'meta'), DTACH_CMD: 'never-run-here', USAGE_SCANNER_PATH: '',
+    CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'control_cancel_request', '_stdin_ack']), _seenStreamTypes: new Set(), activeSessions: act, engine, checkClaudeGoalStatus() { },
+    broadcastToSession: (s, i, m) => frames.push(JSON.parse(JSON.stringify(m))), broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, agentEnv: () => ({}), sbSeenFirst: () => true,
+    getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => null, getPages: () => null, getPermissionRules: () => null, getBrain: () => null });
+  const s = { mode: 'chat', backend: 'claude', name: 'a conversation', clients: new Map(), buffer: '', socketPath: sock, cwd: ROOT, _webuiId: id, _permissionMode: mode, _normalizer: N.createMessageManager('claude', id), _subNormalizers: new Map() };
+  s._normalizer.onOp((op) => ops.push(op));
+  act.set(id, s);
+  const tell = (x, i, m) => frames.push(JSON.parse(JSON.stringify(m))), theRoad = { activeSessions: act, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince };
+  K.HA.install({ activeSessions: act, log: { log() { }, warn() { } }, broadcast: tell, road: road ? theRoad : null });
+  K.PR.install(road ? { road: theRoad, broadcast: tell, buffersDir: BUFFERS_DIR } : null);
+  const typed = K.UI.createUserInputSender({ activeSessions: act, adapterRegistry: K.adapterRegistry, BUFFERS_DIR, broadcastToSession: tell, feedLive() { }, autoResume: null, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince, writeSessionInput: E.writeSessionInput, log() { }, framesDir: path.join(ROOT, 'frames') });
+  const w = { K, E, id, s, act, frames, ops, prog, sock, writeSide,
+    on: (b, o = {}) => { E.setupSessionPty(s, id, b, o); return b; },
+    press: (rid, approved = true, more = {}) => K.HA.answerFrame({ type: 'permission-response', sessionId: id, requestId: rid, approved, ...more }, { activeSessions: act, adapterRegistry: K.adapterRegistry, feedLive: N.feedLive }),
+    type: (text, more) => typed.send(id, text, more),
+    ask: (b, rid, tuid, extra) => { prog.asks.add(rid); b.say(callOf(tuid), askOf(rid, tuid, extra)); },
+    card: (tuid) => s._normalizer.messages.find((m) => m.toolCallId === tuid),
+    waits: () => s._normalizer.pendingAsks().map((a) => String(a.requestId)),
+    told: () => frames.filter((f) => f.type === 'error').map((f) => [f.code, f.sessionId, f.requestId]),
+    kept: () => s.buffer.split('\n').filter((l) => l.includes('"control_response"')).length,
+    done() { act.delete(id); } };
+  spawned = []; nextBridge = () => bridge({ prog });
+  w.first = w.on(bridge({ prog })); w.first.connect();
+  return w;
+}
+export const CMD = 'npm run build';
+export const callOf = (tuid, name = 'Bash', input = { command: CMD }, extra = {}) => ({ type: 'assistant', uuid: 'u-' + tuid, session_id: 's', message: { id: 'm-' + tuid, role: 'assistant', content: [{ type: 'tool_use', id: tuid, name, input }] }, ...extra });
+export const askOf = (rid, tuid, extra = {}) => ({ type: 'control_request', request_id: rid, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: CMD }, permission_suggestions: [], tool_use_id: tuid, ...extra } });
+export const cancelOf = (rid) => ({ type: 'control_cancel_request', request_id: rid });
+/** the question is asked, then its bridge is replaced by one that has not connected → that bridge */
+export const deafAfterAsk = (w, rid = 'R1', tuid = 'T1', b = bridge({ prog: w.prog })) => { w.ask(w.first, rid, tuid); return w.on(b); };

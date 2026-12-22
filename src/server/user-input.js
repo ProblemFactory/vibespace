@@ -60,6 +60,7 @@ const { wrapperCaps } = require('./wrapper-files.js');
 const { capsOf, sendDoors, doorCapsOf } = require('../backend-caps.js');
 const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText } = require('../turn-state.js'); // PURE: a request's send instant — the prompt cache's in-flight fact (lane cache-warmth-tiles r4)
 const { watchStdin } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
+const { dropStop } = require('./press-road.js');
 /** B-02a3: the longest a Stop is taken to settle without the CLI's idle — the wrapper's own backstop for an owed turn (30 s,
  *  data/bin/chat-wrapper.js OWED_BACKSTOP_MS) and a margin; the CLI's idle ends it sooner (claude-stream-json). A Stop window
  *  the wrapper keeps open longer while a user's prompt hook runs (up to the hook's own timeout) is named, not covered. */
@@ -213,6 +214,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // write (the fallback's cancel ahead of every refusal past the fence too) and none put back: the hub and every window showed a
     // turn that never began until the conversation's next turn ended, it exited, or a window's attach healed the flag
     // New input means prior interrupt succeeded (or user proceeded) — cancel any pending SIGINT fallback to avoid killing mid-stream
+    if (human) dropStop(session);   // a Stop that still waits for a connection would stop the turn of these very words (主开发 r15374)
     if (session._interruptTimer) {
       clearTimeout(session._interruptTimer);
       session._interruptTimer = null;

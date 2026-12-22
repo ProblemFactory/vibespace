@@ -1180,7 +1180,7 @@ await guard('§8d', async () => {
     '§8d WIRING: the CLI\'s queue words are read inside the Stop window only (one call, beside the window\'s records)');
   // the hub's own doors name what they are: goal-sync's clear an origin, the pool's fallback stop its origin, a pressed continue its press
   const GS = read('src/server/goal-sync.js'), UPE = read('src/server/usage-pool-engine.js'), ARS = read('src/server/auto-resume.js'), SRV = read('server.js'), CC = read('src/adapters/claude-code.js');
-  ok(gateOf(GS.includes("JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' })")) && gateOf(UPE.includes("adapter.formatInterrupt({ webuiOrigin: 'fallback-stop' })"))
+  ok(gateOf(GS.includes("JSON.stringify({ type: 'set-goal', goal: null, webui_origin: 'goal-sync' })")) && gateOf(UPE.includes("pressStop(session, id, adapter, { origin: 'fallback-stop', ")) && gateOf(read('src/server/press-road.js').includes('origin ? adapter.formatInterrupt({ webuiOrigin: origin }) : adapter.formatInterrupt();'))
     && gateOf(ARS.includes('sendToSession(e.id, s2, text, { ...carried, byPress: isPress(pressed) }))')) && gateOf(ARS.includes('sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid }))')) && gateOf(SRV.includes("{ origin: 'auto-resume', byPress: !!(carried && carried.byPress) }"))
     && JSON.parse(ad.formatChatInput('x', 'm', { origin: 'auto-resume', byPress: true }).stdinPayload).webui_pressed === true
     && ![undefined, null, false, 1, 'yes', { by: 'a press' }].some((p) => 'webui_pressed' in JSON.parse(ad.formatChatInput('x', 'm', { origin: 'auto-resume', byPress: p }).stdinPayload))

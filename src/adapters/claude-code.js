@@ -508,7 +508,17 @@ class ClaudeCodeAdapter extends BackendAdapter {
     return JSON.stringify(r);
   }
 
-  postInterrupt(session, sessionId, opts = {}) {   // opts.say(words): where the person pressed (B-0bd4 U1: a withheld second step is SAID there, once)
+  /** A Stop was PRESSED: it is SETTLING from here until the CLI says idle (B-02a3, the wrapper's own window: it holds every frame inside it) —
+   *  claude-stream-json clears it at that word; the group press refuses while it stands (src/server/user-input.js). At the press, its line
+   *  taken by a bridge or not (src/server/press-road.js takes the mark off when the Stop never reached the program). */
+  stopPressed(session) {
+    if (session._turnLive === true || session._isStreaming === true) session._stopAskedAt = Date.now();   // a Stop at idle opens no window (the wrapper's own rule: only a live or owed turn)
+  }
+
+  /** THE SECOND STEP OF A STOP THAT WAS HEARD AND DID NOT WORK (主开发 r15374): src/server/press-road.js calls this once the wrapper said it read
+   *  the interrupt, so the two seconds begin there. `opts.say(words)`: where the person pressed (B-0bd4 U1: a withheld second step is SAID
+   *  there, once). `opts.heard()`: a wrapper too old to say what it read — asked at the clock's end: not one word since ⇒ nothing is signalled. */
+  postInterrupt(session, sessionId, opts = {}) {
     // Delayed SIGINT fallback: if Claude is still streaming 2s after the
     // control_request, send SIGINT as last resort. In recent Claude Code
     // versions SIGINT exits the whole process (killing the session), so we
@@ -518,17 +528,18 @@ class ClaudeCodeAdapter extends BackendAdapter {
     // agentd-attach bridge), NOT claude — SIGINT would kill the pipe and
     // read as a session drop while remote claude keeps running (audit
     // 2.192.0). The protocol interrupt still reaches claude via stdin.
-    // B-02a3: a Stop is SETTLING from here until the CLI says idle (the wrapper's own window: it holds every frame inside it)
-    // — claude-stream-json clears it at that word; the group press refuses while it stands (src/server/user-input.js)
-    if (session._turnLive === true || session._isStreaming === true) session._stopAskedAt = Date.now();   // a Stop at idle opens no window (the wrapper's own rule: only a live or owed turn)
+    this.stopPressed(session);
     if (session.host) return;
     // lane hub-loop-stalls unit 1 of (g) (主开发 r6456): the child is read by the hub's pid pass OFF the loop — a Stop while that pass
     // is in flight (a start, a create's +3 s) arms the fallback too, and the fallback awaits the pass before it judges (the hub hands
     // pidsPending / pidsSettled through this config; none = the release's road: no child known, no fallback)
     if (!session._childPid && !(typeof this.config.pidsPending === 'function' && this.config.pidsPending())) return;
     if (session._interruptTimer) clearTimeout(session._interruptTimer);
+    const settling = session._stopAskedAt > 0;
     const fallback = () => {
       if (!session._childPid) return;   // the pass landed without a child: no fallback, as the release with none known
+      if (typeof opts.heard === 'function' && !opts.heard()) return;
+      if (settling && !(session._stopAskedAt > 0)) return;   // the CLI said idle since (or the Stop was lost): what streams now is another turn, a queued message's or a goal's
       // Check if the control_request interrupt worked by reading wrapper meta
       try {
         const metaPath = path.join(this.config.buffersDir, sessionId + '.json');

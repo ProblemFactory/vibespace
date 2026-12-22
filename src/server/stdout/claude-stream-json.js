@@ -203,6 +203,7 @@ const { nextStampIn } = require('../../record-lateness.js'); // PURE: the late-r
 const { parseSetModelEcho } = require('../../model-echo.js'); // the ONE /model echo parser (shared with the status bar + card label)
 const { lockFrame } = require('../../server/stream-wall.js'); // (spelled from src/) lane fable-52-cli-321 F1: the lock's frame, told to every client when the parse moves its target
 const browserHelpers = require('../../server/browser-helpers.js'); // (spelled from src/ like every require here — suites rebase '../../') MULTIVIEW §4 (B-89d0): a helper's browser is named by WITNESS — the Task that opened it + its `vibespace-browser new-child`
+const { acked } = require('../../server/input-road.js'); // (spelled from src/) the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 
 // SendUserFile → the published-pages channel (owner ruling 8(c),
 // design-harness-features §2.12). The CLI's tool names LOCAL files; we turn
@@ -869,7 +870,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             global.__vsEvent?.('cli-unknown-stream-type', String(msg.type).slice(0, 60));
             console.log(`[claude] new stream record type from the CLI: ${msg.type} (unhandled — see Diagnostics)`);
           }
-          if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { session._stdinAckReceived = true; continue; }
+          if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { acked(session, msg); continue; }   // the detector's fact, and the end of a press it names (src/server/input-road.js)
           // (f) r6410: THE ADVERT MOVED — the claude wrapper's own publication of its verbs (queue_changed `verbs`, written to its side file
           // just before: chat-wrapper proveState adds the steer pair at the CLI's first state word): a difference renews the held caps
           if (msg.type === 'queue_changed' && Array.isArray(msg.verbs)) { try { WF.noteAdvertVerbs(id, msg.verbs); } catch { } }
