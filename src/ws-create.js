@@ -873,6 +873,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // resolved fact, not the request's intent.
             data.model = picks.model.value || undefined;
             data.effort = picks.effort.value || undefined;
+            data._modeAsked = data.permissionMode || '';   // r15542: the mode AS ASKED — the strict word laid below is the hub's own while it cannot read the settings, never the person's pick
             // THE SETTINGS HELD UNREAD (B-2063 C, 主开发 r15143): a new start that states no mode takes the strict word the other doors read
             // (src/settings-held-strict.js through the held view: Antigravity's is Plan, the others' is empty and fills nothing). With the
             // settings read nothing is filled: an unpicked mode stays unpicked. A resume, a fork and an adopted process keep their own.
@@ -1473,7 +1474,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid,
             // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
             // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
-            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data.permissionMode, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
+            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };

@@ -57,11 +57,11 @@ function store(dir = scratchDir('spicks-state')) {
   P.setup({ writer: landing(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
   return P.router;
 }
-/** ONE HUB: the create, the ws door, the parser and the store over one map. `over` = a changed copy of one of them, `accounts` a stand-in's */
-function world({ create, handler, parser, ops = OPS, reopen, rule = null, accounts = null, save = null, page: pageOf = install, dir, lift = true } = {}) {
+/** ONE HUB: the create, the ws door, the parser and the store over one map. `over` = a changed copy of one of them, `accounts` a stand-in's, `held` = the settings' readers while they cannot be read */
+function world({ create, handler, parser, ops = OPS, reopen, rule = null, accounts = null, save = null, page: pageOf = install, dir, lift = true, held = null } = {}) {
   const active = new Map(), R = store(dir), notices = [], kept = [];
   const settings = { harnessDeclares: (b, k) => ['defaultModel', 'defaultEffort'].includes(k), harnessSetting: (b, k) => ({ defaultModel: INST.model, defaultEffort: INST.effort })[k] };
-  const H = creator(active, create, { ...settings, serverNotice: (...a) => { notices.push(a); return 1; }, ...(accounts ? { accounts } : {}) });
+  const H = creator(active, create, { ...(held || settings), serverNotice: (...a) => { notices.push(a); return 1; }, ...(accounts ? { accounts } : {}) });
   const door = wsDoor(active, handler);
   const w = { active, R, H, door, notices, kept, save: save || ((rows) => R.savePicks(rows)) };
   const deps = { activeSessions: active, getSessionKey: (s) => { const id = s.backendSessionId || s.claudeSessionId; return id ? `${s.backend || 'claude'}:${id}` : null; }, savePicks: (rows) => w.save(rows), picksLanded: () => (w.landed ? w.landed() : R.picksLanded()), keepPicks: (s, p) => { kept.push(JSON.parse(J(p))); }, tasks: null };
@@ -176,6 +176,14 @@ say('— ② A DEFAULT IS NEVER SAVED: not stated ⇒ not commanded; «Default»
   ok(d3.saved === undefined && d3.out.page.permission === INST.permission && d4.saved === undefined, 'RED, a page that states only a filled row, a hub that saves only a word: the next run is on the instance\'s bypassPermissions', { d3, d4: d4.saved });
   const HS = require(path.join(REPO, 'src/harnesses/index.js')), ask = Object.fromEntries(HS.chatHarnessIds().map((id) => [id, REAL_RULE.birthPicks({ stated: { permission: true }, askFirst: (HS.get(id).spawn || {}).strictestPermission || '' }).permission || null]));
   ok(same(Object.entries(ask).filter(([, v]) => v).map((x) => x.join(' ')).sort(), ['claude default', 'codex default']) && Object.values(ask).filter((v) => v === null).length === HS.chatHarnessIds().length - 2, 'a stated «Default», by harness: two name an ask-first mode; OpenCode and Antigravity name none, so nothing can be saved for it (a named limit)', ask);
+  // r15542: THE SETTINGS CANNOT BE READ — the hub starts such a conversation on the strict word (src/settings-held-strict.js: Antigravity's is Plan): the hub's word, not a pick
+  const STRICT = require(path.join(REPO, 'src/settings-held-strict.js')).strictValues(), HELDMARK = Symbol.for('vibespace.settings-held');
+  const heldStart = async (permissionMode, create) => { const w = world({ create, held: { serverSetting: (k) => (k === HELDMARK ? { kind: 'damaged' } : STRICT[k]), harnessDeclares: (b, k) => k === 'defaultPermissionMode', harnessSetting: (b, k) => STRICT[`${b}.${k}`] } });
+    const run = await w.H.create({ type: 'create', backend: 'antigravity', mode: 'chat', cwd: CWD, reqId: 'h1', permissionMode, sessionName: NAME, accountId: 'subscription', spawnOriginHint: { permission: 'chosen', untouched: ['model', 'effort'] } });
+    return run.session ? { runs: run.session._permissionMode, picks: run.session._picks } : startOf(run); };
+  const h1 = await heldStart(''), h2 = await heldStart('plan'), h3 = await heldStart('', M.load(WC_REL, anchored(read(WC_REL), 'permission: data._modeAsked, askFirst', 'permission: data.permissionMode, askFirst', 'the strict word is saved'), 'saves-strict'));
+  ok(same(h1, { runs: 'plan', picks: { name: NAME } }) && same(h2, { runs: 'plan', picks: { permission: 'plan', name: NAME } }), 'the settings cannot be read, an Antigravity conversation set to «Default»: it starts in Plan, the hub\'s strict word, and Plan is not saved as its pick; one the person set to Plan is', { h1, h2 });
+  ok(same(h3, { runs: 'plan', picks: { permission: 'plan', name: NAME } }), 'RED, a create that saves the mode it starts on: Plan would stay the conversation\'s own for good, though nobody picked it', h3);
   // the form's own list, by its lines in src/lib/app.js: a field the person changed carries what it was set to
   const APP = read('src/lib/app.js'), lift = (re, what) => { const m = APP.match(re); if (!m) throw new Error('not in src/lib/app.js: ' + what); return m[1]; };
   const listOf = new Function('document', 'untouchedRows', `return ${lift(/untouched: (untouchedRows\(.+\)),   \/\/ 主开发 r15027/, 'the list Create sends')};`), hears = new Function('permissionSel', lift(/^\s+(permissionSel\.onchange = .+;)$/m, 'what a change of the row leaves'));
