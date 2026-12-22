@@ -25,7 +25,7 @@ const path = require('path');
 const os = require('os');
 const { execFile } = require('child_process');
 const { cutMountSecret } = require('./mount-argv.js');   // B-98a7: the one cut of both CephFS sites (PURE)
-const { placesOf, placeText } = require('./journal-place.js');   // B-ae8c the path half (主开发 r11933): what leaves names no person's place
+const { placesOf, placeText, addressText } = require('./journal-place.js');   // B-ae8c the path half (主开发 r11933): what leaves names no person's place, and (r15452 (5)) no address
 const { redactSecrets } = require('./secret-shapes.js');          // …and no hidden value (the existing reader, nothing new in it)
 
 const DIR = process.env.VIBESPACE_OPSLOG_DIR || '';
@@ -37,13 +37,13 @@ let _writing = false;
 let _dead = false;
 // B-ae8c (主开发 r11929 / r11933, lane bl-ci): THE COPY THAT LEAVES THE MACHINE. Each queued line is masked as its batch is written —
 // the hidden-value shapes (src/secret-shapes.js redactSecrets, line by line: it judges 64 KiB a call) and then the places
-// (src/journal-place.js: home, the data folder, the install, longest first). The console and the machine's journal keep the
+// (src/journal-place.js: home, the data folder, the install, longest first), then a person's address. The console and the journal keep the
 // whole line (the tee calls the original first). The places and their real paths are read at activation (never at load:
 // test-architecture §113 (i) names the modules that read a home when they load), the real paths once, off the loop.
 const _INSTALL = path.resolve(__dirname, '..');
 let _places = null;
 function _outward(line) {
-  try { const t = placeText(redactSecrets(line).text, _places); return t.endsWith('\n') ? t : t + '\n'; }
+  try { const t = addressText(placeText(redactSecrets(line).text, _places)); return t.endsWith('\n') ? t : t + '\n'; }
   catch { return '[a journal line the door could not read]\n'; }
 }
 

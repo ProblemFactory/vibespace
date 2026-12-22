@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const inc = require('../incident.js'); // the block references `inc.captureLocal` — keep the original binding name
-const { placesOf, placeText } = require('../journal-place.js');   // B-ae8c the path half (主开发 r11933): what leaves names no person's place
+const { placesOf, placeText, addressText, wholeRuns } = require('../journal-place.js');   // B-ae8c the path half (主开发 r11933): what leaves names no person's place, and (r15452 (5)) no address
 const { redactSecrets } = require('../secret-shapes.js');          // …and no hidden value (the existing reader, nothing new in it)
 
 function create({ app, rootDir, getActiveSessions, getHosts, getNoConvoRef, readLayouts, sysinfo , listLayoutHistory, getDesktop = null }) {
@@ -17,12 +17,12 @@ function create({ app, rootDir, getActiveSessions, getHosts, getNoConvoRef, read
 // sysinfo history slice, in-memory console ring, hosts digest) and writes
 // data/incidents/<id>/bundle.json. The user relays only the short id; the
 // admin reads the bundle later — the scene survives the timezone gap.
-const _srvConsoleRing = [];
+const _srvConsoleRing = [], RING_LINE = 500;   // a kept line's bound: what leaves drops the run this cut may have split
 for (const _lvl of ['log', 'warn', 'error']) {
   const _orig = console[_lvl].bind(console);
   console[_lvl] = (...args) => {
     try {
-      _srvConsoleRing.push({ t: Date.now(), l: _lvl, m: args.map((a) => (a instanceof Error ? (a.stack || a.message) : typeof a === 'string' ? a : JSON.stringify(a))).join(' ').slice(0, 500) });
+      _srvConsoleRing.push({ t: Date.now(), l: _lvl, m: args.map((a) => (a instanceof Error ? (a.stack || a.message) : typeof a === 'string' ? a : JSON.stringify(a))).join(' ').slice(0, RING_LINE) });
       if (_srvConsoleRing.length > 600) _srvConsoleRing.splice(0, _srvConsoleRing.length - 600);
     } catch {}
     _orig(...args);
@@ -38,7 +38,7 @@ let _places = placesOf({ home: require('os').homedir(), install: rootDir });
   const land = () => { if (--left === 0) _places = placesOf({ home, install: rootDir, real }); };
   fs.realpath(home, (e, r) => { if (!e && r) real.home.push(r); land(); });
   fs.realpath(data, (e, r) => { if (!e && r) real.data.push(r); land(); }); }
-const _outward = (m) => { try { return placeText(redactSecrets(m).text, _places); } catch { return '[a journal line the door could not read]'; } };
+const _outward = (m) => { try { return addressText(placeText(redactSecrets(wholeRuns(m, RING_LINE)).text, _places)); } catch { return '[a journal line the door could not read]'; } };
 function _incidentServerState() {
   const out = { t: Date.now(), version: (() => { try { return require(require('path').join(rootDir, 'package.json')).version; } catch { return ''; } })(), uptimeS: Math.round(process.uptime()), rssMB: Math.round(process.memoryUsage().rss / 1048576) };
   try {

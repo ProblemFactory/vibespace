@@ -82,12 +82,41 @@ const M = mutantCopies('journal-doors', REPO);   // ONE a suite: every red below
   ok(w1 === `${HOME_W} Files/a.txt`, 'W1: a path holding a blank leaves its tail («Files/a.txt») behind the word — the limit, said and measured', w1);
 }
 
+// ── A PERSON'S ADDRESS (主开发 r15452 (5)), PURE ──
+const ADDR = ['who', 'example.org'].join('@'), AW = JP.ADDRESS_WORD;
+{
+  const { journalWordOf } = require(path.join(REPO, 'src', 'account-pool-auto.js'));
+  const a = (x) => JP.addressText(x);
+  const legs = {
+    'the word is the journal\'s own word for an address, one spelling': AW === journalWordOf(ADDR),
+    'an address in a line, in brackets, at a line\'s end and in a serialised line': a(`no row for ${ADDR} (${ADDR}), {"email":"${ADDR}"}\n`) === `no row for ${AW} (${AW}), {"email":"${AW}"}\n`,
+    'in a pair and in a web address, its at-sign written %40 too': a(`login=${ADDR} https://h.example/u?m=${ADDR.replace('@', '%40')}&n=1`) === `login=${AW} https://h.example/u?m=${AW}&n=1`,
+    'a login at a machine': a(`ssh ${['someone', 'box-7'].join('@')}: refused`) === `ssh ${AW}: refused`,
+    'one cut right after its at-sign': a('to who@') === `to ${AW}`,
+    'a scoped package\'s folder in a stack frame stays': a('at f (/x/node_modules/@scope/name/lib/a.js:1:2)') === 'at f (/x/node_modules/@scope/name/lib/a.js:1:2)',
+    'a line with no at-sign is unchanged': a('the hub started in 12 ms') === 'the hub started in 12 ms',
+    'AFTER the places: a folder whose own name holds an address leaves nothing behind the place\'s word': a(JP.placeText(`/h/u/${ADDR}/Acme/x`, JP.placesOf({ home: '/h/u' }))) === HOME_W,
+  };
+  const bad = Object.entries(legs).filter(([, v]) => !v).map(([k]) => k);
+  ok(bad.length === 0, `A PERSON'S ADDRESS (src/journal-place.js addressText, PURE): ${Object.keys(legs).join('; ')}`, bad);
+  const red = JP.placeText(a(`/h/u/${ADDR}/Acme/x`), JP.placesOf({ home: '/h/u' }));
+  ok(red.includes('Acme'), 'RED: masked BEFORE the places, the address\'s own word ends the path, and the folder under it leaves', red);
+  const cut = 'x '.repeat(248) + 'who';   // 499 characters, the address's head at the bound
+  ok(JP.wholeRuns(cut + 'eve', 500).endsWith('x ') && JP.wholeRuns(cut, 500) === cut && JP.wholeRuns('y'.repeat(600), 500) === '[a journal line cut inside one unbroken run]',
+    'A LINE CUT AT ITS BOUND loses the run the cut may have split; a shorter line stays whole; one unbroken run says so in words');
+  const long = 'a'.repeat(256 * 1024) + ' ' + ADDR, t0 = process.hrtime.bigint(), out = a(long), ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  console.log(`  COST — the address mask over one unbroken run of 256 KiB before an address: ${ms.toFixed(1)} ms`);
+  ok(out === 'a'.repeat(256 * 1024) + ' ' + AW, 'an unbroken run of 256 KiB is read once, from its start alone (its time said above)');
+}
+
 // the planted line: a home path, a data path holding an address, an install frame, a hidden value — each built here, at run time
 const HOME = os.homedir();
 const MARK = 'jd-' + crypto.randomBytes(4).toString('hex');
 const SECRET = ['gh', 'p', '_'].join('') + crypto.randomBytes(20).toString('hex');   // a known-prefix shape (src/secret-shapes.js R4)
 const plant = (install) => `${MARK} ${HOME}/clients/Acme/notes.txt ${install}/data/uploads/${['who', 'example.org'].join('@')}.pdf at (${install}/src/x.js:3:4) key ${SECRET} end`;
 const plantW1 = `${MARK}-w1 ${HOME}/My Files/a.txt`;
+const plantA = `${MARK}-a no account row for ${ADDR} on ${['someone', 'box-7'].join('@')} end`;   // a line whose address stands in no path
+const addrOut = (txt) => [txt.includes(ADDR) && 'the address', txt.includes('someone') && 'the login', !txt.includes(`for ${AW} on ${AW} end`) && 'the words'].filter(Boolean);
 const judgeOut = (txt, install) => {   // → [] when the line left masked
   const out = [];
   if (txt.includes(HOME + '/')) out.push('the home path');
@@ -114,7 +143,7 @@ const day = () => `server-${new Date().toISOString().slice(0, 10)}.log`;
 
 // ── THE OPERATIONS-LOG DOOR (src/opslog.js), driven in this process; its red, a mutant copy of today's door ──
 {
-  const dir = scratchDir('jd-opslog'), mdir = scratchDir('jd-opslog-mut');
+  const dir = scratchDir('jd-opslog'), mdir = scratchDir('jd-opslog-mut'), CRASHED = 'uncaughtExceptionMonitor', before = process.listeners(CRASHED);
   process.env.VIBESPACE_OPSLOG_DIR = dir;
   const real = require(path.join(REPO, 'src', 'opslog.js'));
   real.setupOpslog('jd');
@@ -126,7 +155,14 @@ const day = () => `server-${new Date().toISOString().slice(0, 10)}.log`;
   mut.setupOpslog('jd-mut');
   await waitFor(path.join(mdir, day()), 'server start');
   delete process.env.VIBESPACE_OPSLOG_DIR;
-  say(plant(REPO)); say(plantW1); say(`${MARK}-end`);
+  const adir = scratchDir('jd-opslog-addr'), ADR = 'addressText(placeText(redactSecrets(line).text, _places))';
+  process.env.VIBESPACE_OPSLOG_DIR = adir;
+  M.load('src/opslog.js', anchored(src, ADR, 'placeText(redactSecrets(line).text, _places)', 'opslog without its address mask'), 'no-address').setupOpslog('jd-addr');
+  await waitFor(path.join(adir, day()), 'server start');
+  delete process.env.VIBESPACE_OPSLOG_DIR;
+  const thrown = new Error(`${MARK}-crash no row for ${ADDR}`);
+  for (const hear of process.listeners(CRASHED).filter((h) => !before.includes(h))) hear(thrown);   // the doors' own crash listeners alone: the gate's sampler hears the same event and would call this run uncaught
+  say(plant(REPO)); say(plantW1); say(plantA); say(`${MARK}-end`);
   const got = await waitFor(path.join(dir, day()), `${MARK}-end`), gotM = await waitFor(path.join(mdir, day()), `${MARK}-end`);
   const line = got.split('\n').find((l) => l.includes(MARK + ' ')) || '', w1 = got.split('\n').find((l) => l.includes(MARK + '-w1')) || '';
   const lineM = gotM.split('\n').find((l) => l.includes(MARK + ' ')) || '';
@@ -135,6 +171,12 @@ const day = () => `server-${new Date().toISOString().slice(0, 10)}.log`;
   console.log(`  W1 at the opslog door — leaves as «${w1.replace(/^.*?\] /, '')}»`);
   ok(w1.includes(`${HOME_W} Files/a.txt`), 'W1 at the opslog door: the blank\'s tail is what leaves after the word (the limit, measured)', w1);
   ok(lineM !== '' && judgeOut(lineM, REPO).length >= 4, 'RED: a mutant copy of today\'s opslog door (its batch not masked) lets the home path, the folder names, the data path and the hidden value out', judgeOut(lineM, REPO));
+  const gotA = await waitFor(path.join(adir, day()), `${MARK}-end`), at = (txt, tag) => txt.split('\n').find((l) => l.includes(`${MARK}-${tag} `)) || '';
+  const crash = at(got, 'crash'), crashA = at(gotA, 'crash');
+  ok(src.split(ADR).length === 2 && addrOut(at(got, 'a')).length === 0 && !got.includes(ADDR), 'THE OPERATIONS-LOG DOOR (r15452 (5)): an address and a login at a machine, in no path, leave as the journal\'s word for an address, the words beside them whole', addrOut(at(got, 'a')));
+  ok(/\[crash\] Error: /.test(crash) && crash.endsWith(`no row for ${AW}`) && got.includes(`${INST_W}/scripts/test-journal-doors.mjs`), 'A CRASH\'s own text on that road: the message\'s address its word, the stack\'s frames kept inside the install', crash);
+  ok(addrOut(at(gotA, 'a')).length === 3 && crashA.endsWith(`no row for ${ADDR}`) && judgeOut(gotA.split('\n').find((l) => l.includes(MARK + ' ')) || '', REPO).length === 0,
+    'RED: a mutant copy of the door without its address mask alone lets the address, the login and the crash\'s address out (its places and its hidden values still masked)', { a: addrOut(at(gotA, 'a')), crashA });
 }
 
 // ── THE INCIDENT RING (src/server/incident-wiring.js), made into a bundle through its own append route on a stand-in install ──
@@ -165,6 +207,18 @@ const day = () => `server-${new Date().toISOString().slice(0, 10)}.log`;
     'THE INCIDENT RING: the planted line, as it stands in the bundle a person sends, names no home path, no folder under it, no data path or file name, and no hidden value', mine.map((m) => judgeOut(m, inst)));
   const leaked = BM.lines.filter((m) => m.includes(minst));
   ok(leaked.length >= 1 && leaked.every((m) => judgeOut(m, minst).length >= 4), 'RED: a mutant copy of today\'s ring (its bundle line not masked) lets the place and the hidden value into the bundle', leaked.map((m) => judgeOut(m, minst)));
+  // r15452 (5): the ring's own lines with an address — one whole, one cut at the ring's bound inside the address (its head stands before any
+  // at-sign); a mutant without the address mask, and one that keeps the cut's own run, each let theirs out
+  const CASE = [['no-address', 'addressText(placeText(redactSecrets(wholeRuns(m, RING_LINE)).text, _places))', 'placeText(redactSecrets(wholeRuns(m, RING_LINE)).text, _places)'], ['cut-run', 'redactSecrets(wholeRuns(m, RING_LINE))', 'redactSecrets(m)']];
+  const roads = CASE.map(([tag, was, now]) => { const at = scratchDir(`jd-install-${tag}`); return [tag, src.split(was).length === 2, drive(M.load('src/server/incident-wiring.js', anchored(src, was, now, `the ring: ${tag}`), tag), at), at]; });
+  const head = `${MARK}-cut `, atCut = head + 'x '.repeat(Math.floor((500 - head.length - 4) / 2)) + ' '.repeat((500 - head.length - 4) % 2) + 'whoever' + ADDR;   // the address's first four letters are the line's last kept ones
+  say(plantA); say(atCut);
+  const ringOf = (routes, install, tag) => { bundleOf(routes, install); return JSON.parse(fs.readFileSync(path.join(install, 'data', 'incidents', 'inc-jd', 'followup.json'), 'utf8')).server.console.map((e) => e.m).filter((m) => m.includes(`${MARK}-${tag} `)).pop() || ''; };
+  const [noAddr, cutRun] = roads, whole = ringOf(R, inst, 'a'), cutLine = ringOf(R, inst, 'cut');
+  ok(roads.every(([, once]) => once) && addrOut(whole).length === 0 && /x +$/.test(cutLine) && !cutLine.includes('whoe'),
+    'THE INCIDENT RING (r15452 (5)): an address and a login leave as the journal\'s word for an address; a line the ring cut inside an address loses that run', { a: addrOut(whole), cut: cutLine.slice(-12) });
+  ok(addrOut(ringOf(noAddr[2], noAddr[3], 'a')).length === 3 && ringOf(cutRun[2], cutRun[3], 'cut').endsWith('whoe'),
+    'RED: the ring without its address mask lets the address and the login into the bundle; one that keeps the cut\'s own run lets the address\'s head out', { a: addrOut(ringOf(noAddr[2], noAddr[3], 'a')), cut: ringOf(cutRun[2], cutRun[3], 'cut').slice(-12) });
 }
 
 // ── WHAT IT COSTS (said, not judged here: the suite's row is read QUIET by the kit, and the figure goes in the unit's line) ──
@@ -173,7 +227,7 @@ const day = () => `server-${new Date().toISOString().slice(0, 10)}.log`;
   const { redactSecrets } = require(path.join(REPO, 'src', 'secret-shapes.js'));
   const lines = Array.from({ length: 2000 }, (_, i) => `[warn] ${i} ` + 'x'.repeat(200) + ` ${REPO}/src/a.js:1:2 ` + 'y'.repeat(200) + '\n');
   const t0 = process.hrtime.bigint();
-  const out = lines.map((l) => JP.placeText(redactSecrets(l).text, P));
+  const out = lines.map((l) => JP.addressText(JP.placeText(redactSecrets(l).text, P)));
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   console.log(`  COST — the composed mask over 2000 lines of ~430 characters (opslog's burst bound): ${ms.toFixed(1)} ms`);
   ok(out.length === 2000 && out.every((l) => l.includes(INST_W)), 'the composed mask runs over a full opslog burst (2000 lines) and masks each — its time said above', { ms });

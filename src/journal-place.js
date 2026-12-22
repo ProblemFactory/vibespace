@@ -16,6 +16,10 @@
 // A path ends at a blank, a quote, a bracket or one of , ; : (a stack frame's :line:col stays after an install path). So a path
 // HOLDING A BLANK («/home/x/My Files/a») ends at the blank: its tail («Files/a») is left behind the word — said, and measured by
 // scripts/test-journal-doors.mjs. The journal on the machine keeps whole paths: only the copy that leaves is changed.
+// THEN A PERSON'S ADDRESS (主开发 r15452 (5)): a run that holds an at-sign with something before it (who@…, a login at a machine; %40 in a
+// web address too) leaves as the journal's own word for an address, «email:…», as a telemetry record says it since r13227. AFTER the
+// places: that word holds a colon, and a colon ends a path. A scoped package's folder in a stack frame (/@scope/name/) has nothing
+// before its at-sign and stays. A web address, a pair (login=…) or a serialised line loses the address alone, never what stands beside it.
 const HOME_WORDS = '[a path under the home folder]';
 const DATA_WORDS = '[the data folder]';
 const dataWords = (store) => `[the data store ${store}]`;
@@ -58,4 +62,21 @@ function placeText(text, places) {
   return s;
 }
 
-module.exports = { placesOf, placeText, HOME_WORDS, DATA_WORDS, INSTALL_WORDS, dataWords, SHAPE_RE };
+const ADDRESS_WORD = 'email:…';   // journalWordOf's word (src/account-pool-auto.js), one spelling — pinned by scripts/test-journal-doors.mjs
+const RUN_END = '\\s\'"`,;:=|()\\[\\]{}<>/\\\\&?#';   // what ends a run (inside a character class); a match starts at a run's start alone, so a long run is read once
+const ADDRESS_RE = new RegExp(`(?<![^${RUN_END}])[^${RUN_END}@]+(?:@|%40)[^${RUN_END}]*`, 'g');
+/** One text → the same text with every address its word. Text with no at-sign comes back unchanged. */
+function addressText(text) {
+  const s = String(text == null ? '' : text);
+  return s.includes('@') || s.includes('%40') ? s.replace(ADDRESS_RE, ADDRESS_WORD) : s;
+}
+/** A line its keeper cut at `bound` → without the run the cut may have split (an address cut before its at-sign is no address any mask
+ *  knows; r13581's law at the ring). A shorter line comes back unchanged. */
+function wholeRuns(text, bound) {
+  const s = String(text == null ? '' : text);
+  if (s.length < bound) return s;
+  let e = s.length; while (e > 0 && !/\s/.test(s[e - 1])) e--;
+  return e ? s.slice(0, e) : '[a journal line cut inside one unbroken run]';
+}
+
+module.exports = { placesOf, placeText, addressText, wholeRuns, ADDRESS_WORD, HOME_WORDS, DATA_WORDS, INSTALL_WORDS, dataWords, SHAPE_RE };
