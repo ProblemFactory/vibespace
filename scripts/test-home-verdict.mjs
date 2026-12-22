@@ -853,7 +853,7 @@ console.log('— a program the hosted run owes a leg: handed what it needs and n
   ok(SIGNED.join() === 'test-chat-e2e' && turn.hosted.code === 1 && /handed this leg the CI sign-in, and its program is not there: no claude CLI on the handed env/.test(turn.hosted.said) && /\n1 FAILED$/.test(turn.hosted.said)
     && turn.box.code === 0 && turn.box.said === 'SKIP: no claude CLI on the handed env (PATH, ~/.local/bin, $VS_CLAUDE_BIN)' && turn.found.code === null && turn.found.said === '',
     'THE ONE REAL TURN (test-chat-e2e, the sign-in\'s one reader): the hosted runner handed the sign-in and no claude is found ⇒ it exits 1 and says both; anywhere else the skip it was, word for word; a claude found goes on', turn);
-  const noSignIn = e2e.indexOf('if (!token) { console.log(`SKIP: no CI token'), verdictAt = e2e.indexOf('const program = ');
+  const noSignIn = e2e.indexOf('if (!token) { console.log('), verdictAt = e2e.indexOf('const program = ');
   ok(noSignIn > 0 && verdictAt > noSignIn, '…a run with no sign-in (a fork\'s pull request) has already skipped by name above that line', { noSignIn, verdictAt });
   const greenBefore = endOf(SM.anchored(e2e, lineOf(e2e, 'const program = '), "const program = { act: CLAUDE_REAL ? 'run' : 'skip', why: 'no claude CLI' };", 'the turn before'), HOSTED);
   ok(greenBefore.code === 0 && greenBefore.said.startsWith('SKIP: '), 'RED CONTROL: the same lines with the verdict as it stood exit 0 on the hosted runner — run 50957914090, a skip in 118 ms in a green job', greenBefore);

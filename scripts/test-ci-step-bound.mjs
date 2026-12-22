@@ -214,12 +214,14 @@ try {
   const whole = await envBy(WRAPPER, 'tree');
   okd(whole.r.status === 0 && !!whole.changed && whole.changed.length === 0 && !/handed a home outside every temp root/.test(whole.r.out) && !fs.existsSync(OUT_HOME),
     `handed a home outside every temp root, the wrapper hands its command ${NAMES.join(', ')} as they were handed to it — the pin step's folder first on PATH — and is given no home of its own`, { status: whole.r.status, changed: whole.changed, out: whole.r.out.slice(-600) });
-  // the RED COPY: a scripts/ folder with the wrapper, ci.mjs and a scratch.mjs WITHOUT the row as files of its own, all else links
+  // the RED COPY: a scripts/ folder with the wrapper, ci.mjs and a scratch.mjs WITHOUT the row as files of its own, and links to what those
+  // three import by name, read off their own lines (a link runs as the tree's own file: what IT imports stands beside it there)
   const RT = mktmp('stepbound-row'), RS = path.join(RT, 'scripts'), OWN = ['ci-step-bound.mjs', 'ci.mjs', 'scratch.mjs'];
   fs.mkdirSync(RS); fs.mkdirSync(path.join(RT, '.github', 'workflows'), { recursive: true });
   fs.writeFileSync(path.join(RT, '.github', 'workflows', 'ci.yml'), yml);
   fs.symlinkSync(path.join(REPO, 'src'), path.join(RT, 'src')); fs.symlinkSync(path.join(REPO, 'package.json'), path.join(RT, 'package.json'));
-  for (const e of fs.readdirSync(path.join(REPO, 'scripts'))) if (!OWN.includes(e)) fs.symlinkSync(path.join(REPO, 'scripts', e), path.join(RS, e));
+  const beside = new Set(OWN.flatMap((e) => [...fs.readFileSync(path.join(REPO, 'scripts', e), 'utf-8').matchAll(/\bfrom '\.\/([\w-]+\.mjs)'/g)].map((m) => m[1])).filter((e) => !OWN.includes(e)));
+  for (const e of beside) fs.symlinkSync(path.join(REPO, 'scripts', e), path.join(RS, e));
   for (const e of OWN.slice(0, 2)) fs.copyFileSync(path.join(REPO, 'scripts', e), path.join(RS, e));
   const kit = fs.readFileSync(path.join(REPO, 'scripts', 'scratch.mjs'), 'utf-8').split('\n'), rowAt = kit.map((l, k) => (/^ {2}Object\.freeze\(\{ file: 'ci-step-bound\.mjs', why: /.test(l) ? k : -1)).filter((k) => k >= 0);
   if (rowAt.length !== 1) throw new Error(`the red copy «no row»: the wrapper's NOT_REHOMED row is not ONE line of scripts/scratch.mjs (${rowAt.length}) — the mutation would not apply`);
