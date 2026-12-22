@@ -3062,7 +3062,12 @@ class HostManager {
     // another file at the path and did not land it (`said.replaced`) leaves «replaced» standing, or sets it; and a failure never
     // overwrites a standing «replaced» with a lesser cause (the copy is still not the file's)
     const standing = () => { try { return typeof h.store.hostUnanswered === 'function' ? h.store.hostUnanswered(sessionId, id) : null; } catch { return null; } };
-    const fetchOf = (f, later = null) => this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root, later });
+    const fetchOf = (f, later = null) => {
+      const flight = this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root, later });
+      const ended = () => { if (flight.said && flight.said.replaced && flight.said.landed && rf.replaced) rf.replaced(path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel)); };   // another file under that name: its head is another one
+      flight.then(ended, ended);
+      return flight;
+    };
     const noteCopy = (fp) => { if (typeof fp === 'string' && fp && typeof h.store.noteFetched === 'function') { try { h.store.noteFetched(sessionId, fp); } catch { } } };   // B-a60e remainder: the copy just written is known to its finder at once
     const keptLater = async () => {
       if (!rf.laterFile) return null;   // a harness of one file: today's road, step for step
@@ -3102,9 +3107,12 @@ class HostManager {
    *  of the history's own walk (src/codex-session-store.js TAKEN_BACK_UP). Never throws: the present file is the answer already. */
   async _fetchFilesBefore(id, rf, names, copy, fetchOf, noteCopy) {
     const seen = new Set([copy]);
+    let failed = '';
     try {
       for (let n = 0; copy && n < 64; n++) {
+        failed = 'which file a conversation goes on from could not be read';
         const f = await rf.fileBefore(names, copy);
+        failed = 'an earlier file of a conversation could not be fetched';
         const kept = f && path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel);
         if (!f || seen.has(kept)) return;
         seen.add(kept);
@@ -3113,7 +3121,7 @@ class HostManager {
         copy = f.holds != null && whole ? kept : await fetchOf(f);
         noteCopy(copy);
       }
-    } catch (e) { this._warnDegradeOnce(id, `[hosts] ${id}: an earlier file of a conversation could not be fetched (${(e && (e.code || e.name)) || 'error'}) — asked again at the next fetch`); }
+    } catch (e) { this._warnDegradeOnce(id, `[hosts] ${id}: ${failed} (${(e && (e.code || e.name)) || 'error'}) — asked again at the next fetch`); }
   }
   /** APPEND A DELTA ONLY AT THE OFFSET IT WAS COMPUTED FROM (B-7638 round 4).
    *  Both rungs derive the append offset from a stat taken BEFORE the remote

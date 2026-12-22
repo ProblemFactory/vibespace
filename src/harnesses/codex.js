@@ -18,7 +18,7 @@ function laterRemoteFile(id, names, base = null) {
   const name = want.replace(/\.zst$/, '');
   return { findExpr: `-maxdepth 5 -type f \\( -name "${name}" -o -name "${name}.zst" \\)`, cacheRel: path.join('codex', name), holds: base ? base.endOffset : null };
 }
-const COPY_BASES = new Map();   // a copy's path → what its head names (null: nothing before it). A head is written once, so each copy's is asked for once, not at every fetch
+const COPY_BASES = new Map();   // a copy's path → what its head names (null: nothing before it). A head is written once, so each copy's is asked for once, not at every fetch; a file replaced under its name is asked for again (`replaced`)
 const { keepBounded, findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, codexFileLookup, codexFileLookupAsync, knownCodexRolloutPath, codexConversationFiles, knownCodexFiles, noteCodexRollout, codexRolloutPlaces, noteCodexPlace, noteCodexNotFetched, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync, transcriptWorkerCall } = require('../adapters/codex');
 const { CodexMessageManager } = require('../codex-message-manager');
 const codexStore = require('../codex-session-store');
@@ -298,6 +298,7 @@ module.exports = {
         const base = COPY_BASES.get(copy);
         return base && laterRemoteFile(id, names, base);
       },
+      replaced: (copy) => { COPY_BASES.delete(copy); },   // that copy is another file's now
     }),
   },
   quota: require('./codex-quota.js'),    // QuotaSignalSource (S4)
