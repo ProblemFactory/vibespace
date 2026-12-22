@@ -354,7 +354,7 @@ await section('⑥', async () => {
   // a refused browser that goes on writing: the refusal is over on both sides, though nobody read what it wrote before
   await section('⑥ a refused browser that goes on writing', async () => {
   const wrote = async (M) => {
-    const P = M.create({ hubAddrs: () => [], log: { warn() { }, log() { } } }), s = await doorOf((q, so, head) => { until(() => so.readableLength > 0, 'the browser\'s words').then(() => P.upgrade(q, so, head)); });
+    const P = M.create({ hubAddrs: () => [], log: { warn() { }, log() { } } }), s = await doorOf((q, so, head) => { until(() => so.readableLength > 0, 'the browser\'s words').then(() => P.upgrade(q, so, head)).catch(() => so.destroy()); });
     const w = socketAsk(s, `/sealed/${'x'.repeat(24)}/http://site.example.com/socket`); await until(() => s.ends.length, 'the ask at the door'); w.sock.write('more words'); await until(() => w.how, 'its end'); return { w, over: () => s.ends[0].destroyed };
   };
   const read = await wrote(PPM); await until(read.over, 'the refused connection\'s end'); const unread = await wrote(require(copy('  if (typeof socket.resume === \'function\') socket.resume();\n', '', 'what it wrote read on', 'unread'))); await three(H);
