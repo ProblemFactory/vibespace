@@ -304,6 +304,7 @@ const HUB_MAIN_WORDS = 'this job is the running VibeSpace: it is not stopped her
 const HUB_UNREAD_RECORD_WORDS = 'VibeSpace could not tell whether this job holds the running VibeSpace (its process record has not been read yet): it is not stopped here';   // row B-1ec1 slice A
 const HUB_UNREAD_WORDS = 'VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here';   // 主开发 r13809: the main door where its read did not answer
 const SIGNAL_OWED_WORDS = 'nothing was signalled yet: this machine did not list its processes when the signal was due — VibeSpace asks again by itself';   // 主开发 r15147 (4): a stop's signal refused as «not read» at its landing
+const STOP_LISTING_WORDS = 'the stop waits: this machine did not list its processes, so nothing is signalled yet — VibeSpace asks again by itself (a VibeSpace restart before then forgets this stop: stop it again then)';   // …and what its Stop answers (`waits: 'listing'`): never «stopped»
 // B-2c5c (主开发 01:57Z): the errnos of a scope list that no longer EXISTS — read as an EMPTY scope (data/bin/job-wrapper.js holds the same set)
 const GONE_LIST = new Set(['ENOENT', 'ENOTDIR', 'ENODEV']);
 const pause = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -4148,7 +4149,7 @@ class JobManager {
       return;
     }
     if (r && act && act.run === run && act.done && act.r && act.r.unjudged && !r.kill) r.kill = { held: act.r.unjudged, words: this._actLeft(act.r).replace(/^; /, '') };   // B-6eab (c): what the act held back
-    const go = () => { if (r && rec && (rec.landed === false || rec.noRun || rec.unsent)) r.intent = { onDisk: rec.landed !== false, ...(rec.noRun || rec.unsent ? { signalled: false } : {}), words: [rec.landed === false ? rec.words : '', (rec.noRun || rec.unsent) && rec.landed !== false ? rec.noRun || rec.unsent : ''].filter(Boolean).join('; ') }; cb(); };   // r9488: every reply waiting on THIS stop gets its words (a new press dropped a settled record first: stop())
+    const go = () => { if (r && rec && (rec.landed === false || rec.noRun || rec.unsent)) r.intent = { onDisk: rec.landed !== false, ...(rec.noRun || rec.unsent ? { signalled: false } : {}), words: [rec.landed === false ? rec.words : '', (rec.noRun || rec.unsent) && rec.landed !== false ? rec.noRun || rec.unsent : ''].filter(Boolean).join('; ') }; if (r && rec && rec.unsent && !r.waits) Object.assign(r, { waits: 'listing', words: STOP_LISTING_WORDS }); cb(); };   // r9488: every reply waiting on THIS stop gets its words (a new press dropped a settled record first: stop())
     if (!rec || rec.landed !== null || !run._termPending) return go();
     rec.waiters.push(go);
   }

@@ -591,6 +591,7 @@ export default {
   "This job is the running VibeSpace: it is not stopped here": "这个任务就是正在运行的 VibeSpace：不在这里停止它",
   "VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here": "VibeSpace 没能确认这个任务是否承载着正在运行的 VibeSpace（这台机器没有列出它的进程）：不在这里停止它",
   "The stop waits: its process record has not been read yet, so nothing is signalled until it reads. A VibeSpace restart before then forgets this stop: press Stop again.": "停止在等待：它的进程记录还没读到，读到之前不发送任何信号。在此之前若 VibeSpace 重启，这次停止会被忘掉：请再按一次停止。",
+  "The stop waits: this machine did not list its processes, so nothing is signalled yet. VibeSpace asks again by itself. A VibeSpace restart before then forgets this stop: press Stop again.": "停止在等待：这台机器没有列出它的进程，所以还没有发送任何信号。VibeSpace 会自己再试。在此之前若 VibeSpace 重启，这次停止会被忘掉：请再按一次停止。",
   "Unknown event": "未知事件",
   "Unknown events / new fields on known records (harness records VibeSpace does not recognize)": "未知事件 / 已知记录上的新字段（VibeSpace 不认识的 harness 记录）",
   "{n} unknown events / new fields": "{n} 个未知事件 / 新字段",

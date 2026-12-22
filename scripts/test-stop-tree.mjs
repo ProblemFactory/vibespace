@@ -946,6 +946,11 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   const PINC = "return { error: words, code: 'hub-is-main', ...(unread ? { unread: true } : {}) };";
   ok(JSRC10.split(PINC).length === 2 && pinOf(JSRC10), 'the page words the engine\'s refusal by ITS code (hub-is-main): the Background Work press and «Stop these too» read that code into the reader\'s words; the key has its zh and ja rows; the engine\'s words are the key\'s');
   ok(!pinOf(anchored(JSRC10, PINC, "return { error: words, code: 'hub-main', ...(unread ? { unread: true } : {}) };", 'refusal-code-renamed')), 'CONTROL (the code renamed in a copy of the engine): the pin fails — the page would fall back to the English error — RED');
+  // 主开发 r15147 (4): a Stop whose signal met a listing that did not answer WAITS — the engine's code for it, the page's sentence by that code
+  const WAIT10 = 'The stop waits: this machine did not list its processes, so nothing is signalled yet. VibeSpace asks again by itself. A VibeSpace restart before then forgets this stop: press Stop again.';
+  const waitPin = (js) => { const m = /Object\.assign\(r, \{ waits: '([a-z]+)', words: STOP_LISTING_WORDS \}\)/.exec(js); return !!m && PANEL.includes(`if (!r?.error && r?.waits === '${m[1]}') showToast(t('${WAIT10}'));`) && [ZH10, JA10].every((x) => x.includes(JSON.stringify(WAIT10) + ':')); };
+  ok(waitPin(JSRC10), 'the page words a Stop that waits for this machine\'s list of processes by the engine\'s code (listing), in zh and ja too — never a silent press');
+  ok(!waitPin(anchored(JSRC10, "{ waits: 'listing', words: STOP_LISTING_WORDS }", "{ waits: 'later', words: STOP_LISTING_WORDS }", 'wait-code-renamed')), 'CONTROL (that code renamed in a copy of the engine): the pin fails — the press would be silent — RED');
   // (l) 主开发 02:46Z — the follow-up. 1: THE FORCE'S RACE — the drain counts what is still there and hands the count to the force; the
   // last processes may end between that count and the force's own read: the force then acts on nothing and SAYS it (it answers false),
   // and the end never says «stopped by force». The REAL drainScope over a stub scope (a natural end: one process left, gone by the force)

@@ -294,7 +294,7 @@ m10(mC, mC.code !== 'hub-is-main' && /^SIGTERM/.test(mC.heard) && mC.signalled, 
 m10(mCR, mCR.code === 'hub-is-main' && !mCR.heard, 'RED (a door that holds every job for the hub, in a copy): the same Stop refused, nothing signalled — the leg tells the two apart');
 const land = (x, cond, name) => ok(!!(x.formed && cond), x.formed ? name : `NOT FORMED — ${name}: the landing's listing was not the one that gave nothing`, x);
 land(lS, !lS.clock && lS.heard === 'SIGTERM' && lS.ended && lS.said === 1, '主开发 r15147 (4) A STOP WHOSE SIGNAL MET A LISTING THAT DID NOT ANSWER (at its intent\'s landing) IS OWED, NEVER SPENT: its clock taken back, said once, and the next paced pass sends its SIGTERM — the job ends by it, no SIGKILL');
-land(lS, lS.reply && lS.reply.signalled === false && /VibeSpace asks again by itself$/.test(lS.reply.words) && lS.start.pending && /^still stopping — it starts when the stop ends/.test(lS.start.words), 'r15147 (4) AND SAID TO THE PERSON: the Stop\'s reply says nothing was signalled yet; a start pressed meanwhile is remembered, never «already running»');
+land(lS, lS.reply && lS.reply.signalled === false && /VibeSpace asks again by itself$/.test(lS.reply.words) && lS.waits === 'listing' && /^the stop waits: .* nothing is signalled yet — .* stop it again then\)$/.test(lS.words) && lS.start.pending && /^still stopping — it starts when the stop ends/.test(lS.start.words), 'r15147 (4) AND SAID TO THE PERSON: the Stop\'s reply says nothing was signalled yet; a start pressed meanwhile is remembered, never «already running»');
 land(lSR, lSR.clock && /^SIGKILL/.test(lSR.heard) && !/SIGTERM/.test(lSR.heard) && !lSR.said, 'RED (the release, in a copy: the refused signal\'s answer read by nobody): its clock stands, no SIGTERM ever comes, and the kill step ends the job by SIGKILL — the law above bites');
 land(lNS, !lNS.start.pending && /already running/.test(lNS.start.words), 'RED (a start that does not know the owed stop, in a copy): the start is refused «already running» while the stop is still to come — the law above bites');
 land(lL, !lL.clock && !lL.latched && lL.heard === 'SIGTERM' && lL.ended, 'r15147 (4) A TIME LIMIT whose signal met it: not latched, asked again at the next pass — SIGTERM');
@@ -405,7 +405,7 @@ async function landingScene(JM, tag, road, red = false) {
   const landed = () => !missed && !!run._stopIntent && run._stopIntent.landed !== null;
   const look = () => {
     out.formed = !heardBy(wp).length; out.clock = !!job._termAt; out.latched = !!job._timedOut;
-    if (road === 'stop') { const reply = { ok: true }; w.jm.stopIntentAnswer(job, reply, () => { out.reply = reply.intent || null; }); const st = w.jm.start(job) || {}; out.start = { pending: st.pending === true, words: st.words || st.error || '' }; }
+    if (road === 'stop') { const reply = { ok: true }; w.jm.stopIntentAnswer(job, reply, () => { out.reply = reply.intent || null; out.waits = reply.waits || null; out.words = reply.words || ''; }); const st = w.jm.start(job) || {}; out.start = { pending: st.pending === true, words: st.words || st.error || '' }; }
     if (job._termAt) job._termAt -= 3600000;
     out.looked = true;
   };

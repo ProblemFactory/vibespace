@@ -180,6 +180,7 @@ async function jobAction(app, j, act, refresh) {
   }
   if (!r?.error && r?.code === 'waiting-disk') showToast(t('Not started yet: waiting for the disk — it starts once, when the storage answers.'));   // 主开发 r10007: the wait told, never a silent «starting»
   if (!r?.error && r?.waits === 'record') showToast(t('The stop waits: its process record has not been read yet, so nothing is signalled until it reads. A VibeSpace restart before then forgets this stop: press Stop again.'));   // row B-1ec1 slice A (主开发 r14118 S1): a Stop that waits for its run's process record — never a silent press
+  if (!r?.error && r?.waits === 'listing') showToast(t('The stop waits: this machine did not list its processes, so nothing is signalled yet. VibeSpace asks again by itself. A VibeSpace restart before then forgets this stop: press Stop again.'));   // 主开发 r15147 (4): a Stop whose signal met a listing that did not answer
   if (r?.error) showToast(r.error, { type: 'error' });
   refresh?.();
 }
