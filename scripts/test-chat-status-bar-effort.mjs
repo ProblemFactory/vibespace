@@ -16,11 +16,14 @@
 //      start», «?» only when nothing was asked; opencode has NO effort chip; the menu asks with its backend.
 //   ④b THE PERMISSION CHIP OPENS THE HARNESS'S MODES (lane agy-harness-fixes-2, the owner 2026-10-25): a status that names NO
 //      modes (`[]` — an agy journal whose head the ring cut) keeps the declared list, and the bar's own delegated click opens
-//      it (a fake container that measures); a told list still replaces the seed.
+//      it (a fake container that measures); a told list still replaces the seed. B-2063 A: with no mode picked the chip says the mode
+//      the agent program NAMED at its start (its face, its own word in the title, no row marked), a pick stands before it, a later
+//      program's new name changes it live.
 //   ⑤ THE REFUSAL BY NAME — agyFlags / the chat spawn / the mid-session pick throw effort_not_supported with agy's
 //      levels, and the REAL ws-create (a stub pty) answers an antigravity create asking ultracode by name, spawning nothing.
 //   ⑥ MUTANTS — the route answering claude's rows to every backend (the base) ⇒ ② RED; the agy adapter dropping
-//      instead of refusing (the base) ⇒ ⑤ RED; the bar's base guards (`[]` is truthy) ⇒ ④b RED (an empty menu).
+//      instead of refusing (the base) ⇒ ⑤ RED; the bar's base guards (`[]` is truthy) ⇒ ④b RED (an empty menu); a bar that
+//      never reads the named mode (the release) ⇒ ④b RED («Default»).
 //   ⑦ A CODEX CONVERSATION ON ANOTHER MACHINE (主开发 r11618 F2, row B-0444): its own answer's rows carry no levels — the
 //      ladder reads the whole list, as the release did (RED: the bar at 5372cecc3 falls to the classic five), and rows that
 //      carry no levels never overwrite the page's catalogue (RED: agent-meta at 5372cecc3 loses the label and the hint).
@@ -238,7 +241,16 @@ async function permMenu(mod, backend, status) {
   const dd = box.children.find((c) => c.className === 'chat-status-dropdown');
   // a row = the mode VERBATIM + its words as the hint (protocol values ruling, 主开发 2026-11-14): the row's MODE is its value span
   const modeOf = (i) => (i.children.find((c) => c.className === 'chat-status-perm-value') || i.children[0] || i).textContent;
-  return { label: chip.textContent.trim(), raw: (chip.getAttribute && chip.getAttribute('data-raw')) || '', items: dd ? dd.children.map(modeOf) : null, active: dd ? dd.children.filter((i) => /\bactive\b/.test(i.className)).map(modeOf) : null, list: bar.permissionModes };
+  // the face as it stands (read again after a later word: the strip may draw a new element)
+  const face = () => { const c = bar.element.children.find((x) => x.getAttribute('data-chip') === 'perm'); return { label: c.textContent.trim(), raw: c.getAttribute('data-raw') || '', title: c.title, danger: /\bdanger\b/.test(c.className) }; };
+  return { bar, face, label: chip.textContent.trim(), raw: (chip.getAttribute && chip.getAttribute('data-raw')) || '', items: dd ? dd.children.map(modeOf) : null, active: dd ? dd.children.filter((i) => /\bactive\b/.test(i.className)).map(modeOf) : null, list: bar.permissionModes };
+}
+/** the chip of an antigravity chat whose program named `named` at its start, `picked` = the mode picked here ('' = none) */
+async function namedFace(mod, named, picked = '') {
+  const m = await permMenu(mod, 'antigravity', { model: 'gemini-4-argon-high', permissionMode: picked, permissionModeNamed: named, permissionModes: am.BACKEND_META.antigravity.permissionModes });
+  const { bar, face, items, active } = m, out = { ...face(), items, active };
+  for (const [k, v] of [['bar', bar], ['now', face]]) Object.defineProperty(out, k, { value: v });   // not printed with a red
+  return out;
 }
 {
   const mod = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-status-bar.js')).href);
@@ -247,7 +259,17 @@ async function permMenu(mod, backend, status) {
   ok(!!cut && J(FOUR) === J(['accept-edits', 'auto', 'plan', 'bypassPermissions']) && J(cut.items) === J(FOUR) && J(cut.active) === J(['bypassPermissions']) && cut.raw === 'bypassPermissions' && verdictOf(/Allow all$/.test(cut.label)),
     'antigravity, a status with permissionModes [] (its journal head cut): the chip still holds bypassPermissions (its data-raw; its FACE «Allow all» — the cure of 644a67ec2) and its click opens agy\'s FOUR declared modes, the current one marked', cut);
   const told = await permMenu(mod, 'antigravity', { permissionMode: 'plan', permissionModes: ['plan', 'auto'] });
-  ok(!!told && J(told.items) === J(['plan', 'auto']) && J(told.list) === J(['plan', 'auto']), 'a status that NAMES modes still replaces the seed (the live list wins)', told);
+  ok(!!told && J(told.items) === J(['plan', 'auto']) && J(told.list) === J(['plan', 'auto']), 'a status that NAMES modes still replaces the seed (the live list wins)', { items: told?.items, list: told?.list });
+  // B-2063 A (主开发 r15107): no mode picked ⇒ the chip says the mode the agent program NAMED at its start
+  const asked = await namedFace(mod, 'request-review'), all = await namedFace(mod, 'always-proceed'), odd = await namedFace(mod, 'mode-of-a-later-build'), none = await namedFace(mod, ''), picked = await namedFace(mod, 'always-proceed', 'plan');
+  ok(asked.label === 'Request review' && asked.raw === 'request-review' && gateOf(asked.title.startsWith('No mode is picked here; the agent program started in this one · request-review — ')) && asked.danger === false && J(asked.active) === '[]' && J(asked.items) === J(FOUR),
+    'antigravity, no mode picked, the program named «request-review» at its start: the chip says «Request review», its title that nothing is picked here and the program\'s own word; the menu still offers the four, none marked', asked);
+  ok(all.label === 'Allow all' && all.danger === true && gateOf(all.title.includes(' · always-proceed — ')), '…«always-proceed» is said as «Allow all», in the warning colour: the program asks for nothing', all);
+  ok(odd.label === 'mode-of-a-later-build' && gateOf(odd.title.includes(' · mode-of-a-later-build — ')) && odd.danger === false, '…a name this page does not know is said by the program\'s own word, never as one of the four', odd);
+  ok(none.label === 'Default' && none.raw === 'default' && gateOf(none.title.startsWith('Default (your saved Antigravity mode, else Auto where available) · default — ')), '…named nothing yet: «Default», its title the vendor\'s condition (the release drew the raw word with no sentence)', none);
+  ok(picked.label === 'Plan only' && picked.raw === 'plan' && J(picked.active) === J(['plan']), '…a mode PICKED here stands before the named one', picked);
+  none.bar.setPermModeNamed('always-proceed'); const later = none.now(); none.bar.setPermModeNamed(''); const cleared = none.now();
+  ok(later.label === 'Allow all' && later.danger === true && cleared.label === 'Default' && cleared.danger === false, 'live (`permission-mode-named`): the name said later is drawn at once, and a start that names none takes it back', { later, cleared });
 }
 
 console.log('— ⑤ THE REFUSAL BY NAME: agy cannot take it ⇒ effort_not_supported with its levels, never dropped');
@@ -426,7 +448,12 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
   const baseBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(editAnchor(bsrc, G1, '    if (status.permissionModes) this._permissionModes = status.permissionModes;\n', "src/lib/chat-status-bar.js"),
     G2, "    const modes = this._permissionModes || ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto'];\n", "src/lib/chat-status-bar.js"), 'perm-empty', { esm: true })).href);
   const e = await permMenu(baseBar, 'antigravity', { model: 'gemini-4-argon-high', permissionMode: 'bypassPermissions', permissionModes: [] });
-  ok(!!e && gateOf(Array.isArray(e.items)) && e.items.length === 0 && J(e.list) === '[]', 'MUTANT the base guards (2.369.353: `[]` is truthy) ⇒ ④b RED: the status\'s [] replaced the declared list and the chip opens an EMPTY menu', e);
+  ok(!!e && gateOf(Array.isArray(e.items)) && e.items.length === 0 && J(e.list) === '[]', 'MUTANT the base guards (2.369.353: `[]` is truthy) ⇒ ④b RED: the status\'s [] replaced the declared list and the chip opens an EMPTY menu', { items: e?.items, list: e?.list });
+  const NAMED = "    const permNamed = this._statusPermMode ? '' : (this._statusPermNamed || '');\n";
+  ok(bsrc.split(NAMED).length === 2, 'setup: the named mode is read at ONE identifiable line in src/lib/chat-status-bar.js');
+  const unnamedBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(bsrc, NAMED, "    const permNamed = '';\n", 'src/lib/chat-status-bar.js'), 'perm-named-unread', { esm: true })).href);
+  const un = await namedFace(unnamedBar, 'always-proceed');
+  ok(un.label === 'Default' && un.raw === 'default' && un.danger === false, 'MUTANT the bar that never reads the named mode (the release) ⇒ ④b RED: the program runs with every tool allowed and the chip says «Default»', un);
 }
 {
   // THE CLIENT DOORS' ONE VIEW (src/effort-verdict.js effortDoorView, read by New Session and the parameters popover through

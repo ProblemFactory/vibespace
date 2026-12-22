@@ -199,8 +199,9 @@ export const BACKEND_META = {
     settingsPrefix: 'antigravity',
     permissionModes: ['accept-edits', 'auto', 'plan', 'bypassPermissions'],
     // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, read by the
-    // bar for THIS harness (its own meaning of a value; no file branches on the harness)
-    permissionModeFaces: { 'accept-edits': 'Accept edits', auto: 'Auto', plan: 'Plan only', bypassPermissions: 'Allow all' },
+    // bar for THIS harness (its own meaning of a value; no file branches on the harness). The last three are no pick (B-2063 A): the two
+    // names its init says at a start with none picked, each by the CLI's own word, and `default` = it named none yet
+    permissionModeFaces: { 'accept-edits': 'Accept edits', auto: 'Auto', plan: 'Plan only', bypassPermissions: 'Allow all', 'request-review': 'Request review', 'always-proceed': 'Allow all', default: 'Default' },
     // THE DECLARED UI ROW — mirrors src/harnesses/antigravity.js key for key (test-harness-contract deep-compares).
     ui: { billing: { globalLogin: 'Google login', cliLogin: 'Google login', pickLogin: 'Google login (Antigravity CLI)', pickLoginHost: 'Google login (on the host)', planSuffix: '', switchLogin: 'Google login', accountLogin: 'Google', defaultIdField: 'defaultAntigravityAccountId', apiKeys: false, longLivedToken: false, hostLogin: false, machineUsage: false, usage: null, globalUsageKey: null, estimates: false }, effortReport: null, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], modelEffort: 'slug-suffix', modelLock: true, legacyIds: false, resumeResend: false, subagents: 'cards', statusBar: { context: 'table', cache: true, odometer: true, model: true, duration: true, windows: [{ prefix: 'gemini-4-carbon', tokens: 1048576 }, { prefix: 'gemini-4-argon', tokens: 1048576 }, { prefix: 'gemini-3.8-flash', tokens: 1048576 }, { prefix: 'gemini-3.7-flash', tokens: 1048576 }, { prefix: 'gemini-3.6-flash', tokens: 1048576 }, { prefix: 'gemini-3.1-pro', tokens: 1048576 }] } },
   },

@@ -22,6 +22,8 @@
 //   ㉞ THE PROBE'S ROAD (B-2063 unit 1): the heavy probe over the REAL program is run by word alone, so what it judges with is
 //     driven here on planted texts (scripts/lib/agy-cli-record.mjs): which record judges a version, the help, its door and its
 //     fence by its own text, and the record it prints without the sign-in link's query + the reds
+//   ㉟ THE MODE THE CLI NAMED (B-2063 A + C): what the hub keeps and tells of the mode an init names where none is picked — the chat's
+//     status from the journal, from an old sidecar alone, the live word to the windows — and the strict side of the settings row, Plan
 //   ③ THE SLASH REFUSAL + its RED control (a wrapper copy that forwards it: agy ends the stream, exit 2)
 //   ④ THE SOFT-DENY CARD + Allow once and retry (one turn with the bypass, then back) / Keep skipped / stale + its RED control
 //     (a copy whose stderr reader drops it: the skip is silent); ④b the one-turn bypass never reaches a reordered user
@@ -491,6 +493,49 @@ console.log('— ㉞ B-2063: THE PROBE\'S ROAD — which record judges a version
   const asKept = (src) => ["pipeStart(STREAM), kept = startOf(r, HIDE);", 'kept.stderr[0] === want.stderr[0]', 'kept.stdout.result.error === want.stdout.result.error'].every((c) => src.includes(c));
   ok('a start is compared as a record keeps it: another scratch home, an empty first line and a line end of its own make no difference, and the suite compares so', REC.startOf(again, HOME2).stderr[0] === was && was === 'login kept in <home>: none' && asKept(probeSrc), { was, now: REC.startOf(again, HOME2).stderr });
   ok('RED (the first line as it came): the same start differs from its own record; a suite that compares so is read false', again.err.split('\n')[0] !== was && !asKept(anchored(probeSrc, 'kept.stderr[0] === want.stderr[0]', "r.err.split('\\n')[0] === want.stderr[0]", 'the raw first line')));
+}
+
+
+console.log('— ㉟ B-2063 A + C: THE MODE THE CLI NAMED at its start, kept and told beside the picked one; and the settings row held strict is Plan');
+{
+  const MN = mutantCopies('agy-mode-named', REPO), AMM = 'src/acp-message-manager.js', EV = 'src/server/stdout/acp-events.js', HELD = 'src/settings-held-strict.js';
+  const srcOf = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+  const { AcpSessionMessages } = require(path.join(REPO, AMM));
+  const FOUR = ['accept-edits', 'auto', 'plan', 'bypassPermissions'];
+  const rec = (kind, more) => ({ type: 'acp', kind, ts: '2026-12-22T03:00:00.000Z', modeValues: FOUR, model: 'stand-in-model', mode: '', ...more });
+  const line = (r) => JSON.stringify(r) + '\n';
+  let seq = 0;
+  const statusBy = (Cls, records, side) => { const dir = path.join(ROOT, `named-${++seq}`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 's.json'), JSON.stringify(side)); return new Cls({ buffer: records.map(line).join('') }, 's', { buffersDir: dir }).chatStatus(); };
+  const two = (st) => (st ? [st.permissionMode, st.permissionModeNamed] : null);
+  // THE STATUS: the last record's word; an init that named none takes it back; a sidecar an older wrapper wrote (its journal never says it)
+  const START = rec('session', { sessionId: 'c-1', cwd: '/w', modeNamed: 'request-review' }), AFTER = rec('config', { source: 'init', mode: 'bypassPermissions', modeNamed: 'always-proceed' }), NONE = rec('config', { source: 'init', modeNamed: null });
+  const OLD = rec('session', { sessionId: 'c-1', cwd: '/w' }), OLD_SIDE = { modes: { availableModes: FOUR.map((id) => ({ id })), currentModeId: null }, agy: { permissionMode: 'request-review' } };
+  const read = (Cls) => ({ start: two(statusBy(Cls, [START], {})), after: two(statusBy(Cls, [START, AFTER], {})), none: two(statusBy(Cls, [START, NONE], {})), old: two(statusBy(Cls, [OLD], OLD_SIDE)), side: two(statusBy(Cls, [], OLD_SIDE)) });
+  const WANT = { start: ['', 'request-review'], after: ['bypassPermissions', 'always-proceed'], none: ['', ''], old: ['', 'request-review'], side: ['', 'request-review'] };
+  const now = read(AcpSessionMessages);
+  ok('the chat\'s status says the named mode beside the picked one: from the journal\'s records (the last word stands, a start that names none takes it back), and from the sidecar alone where an older wrapper\'s journal never said it', JSON.stringify(now) === JSON.stringify(WANT), now);
+  const was = read(MN.load(AMM, anchored(anchored(srcOf(AMM), "    if ('modeNamed' in rec) this._status.permissionModeNamed = String(rec.modeNamed || '');", '', 'the record unread'), "permissionModeNamed: st.permissionModeNamed || meta?.agy?.permissionMode || '',", '', 'the sidecar unread'), 'named-unread').AcpSessionMessages);
+  ok('RED (the release\'s reader): the same journal and the same sidecar say no named mode', Object.values(was).every((v) => v === null || v[1] === undefined) && was.after[0] === 'bypassPermissions', was);
+  // THE LIVE WORD: over the hub's consumer, the lines its dtach client reads
+  const toldBy = async (mod, records) => {
+    const S = { backend: 'antigravity', mode: 'chat', buffer: '', sockName: 'cw-named', _permissionMode: null }, told = []; let onData = null;
+    mod.create({ engine: { noteTurnEnd() { } }, noteHarnessModels() { }, deliverRef: null, permissionRulesRef: null })
+      .attach(S, 's', { onData: (cb) => { onData = cb; } }, { feedLive() { }, broadcastToSession: (_s, _id, m) => told.push(m), broadcastActiveSessions() { }, readSessionMeta: () => ({}), writeSessionMeta() { }, updateSessionTodos() { } });
+    onData(records.map(line).join(''));
+    await new Promise((r) => setImmediate(r));
+    return { named: told.filter((m) => m.type === 'permission-mode-named').map((m) => [m.sessionId, m.mode]), acks: told.filter((m) => m.type === 'permission-mode-ack').map((m) => m.mode), kept: S._permissionMode };
+  };
+  const LIVE = [rec('session', { modeNamed: 'request-review' }), rec('config', { source: 'set_model' }), NONE];
+  const live = await toldBy(require(path.join(REPO, EV)), LIVE);
+  ok('the open windows are told at once by a word of its own, `permission-mode-named` — each record that says the field, empty where the start named none; a record without it says nothing; no ack goes out and the hub\'s own copy of the PICKED mode stands',
+    JSON.stringify(live) === JSON.stringify({ named: [['s', 'request-review'], ['s', '']], acks: [], kept: null }), live);
+  const mute = await toldBy(MN.load(EV, anchored(srcOf(EV), /^ {6}if \('modeNamed' in rec\) broadcastToSession\([^\n]*\n/m, '', 'the word unsaid'), 'named-unsaid'), LIVE);
+  ok('RED (the release\'s consumer): the same records tell the windows nothing', mute.named.length === 0 && mute.acks.length === 0, mute);
+  // C: while the settings are HELD the row's strict side is Plan — «the CLI's own mode» can be its Auto since 1.5.7
+  const KEY = 'antigravity.defaultPermissionMode', flagsBy = (H2) => agyFlags({ permissionMode: H2.strictValues()[KEY] }).join(' ');
+  const strict = flagsBy(require(path.join(REPO, HELD))), loose = flagsBy(MN.load(HELD, anchored(srcOf(HELD), `'${KEY}': row('safety', 'plan', `, `'${KEY}': row('safety', '', `, 'the empty strict side'), 'strict-empty'));
+  ok('while the settings are held a start that takes this row runs in Plan: `--mode plan`', strict === '--mode plan', strict);
+  ok('RED (the release\'s strict side, the empty mode): the start says no mode at all, so since 1.5.7 it can run in Auto', loose === '', loose);
 }
 
 

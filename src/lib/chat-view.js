@@ -1544,6 +1544,8 @@ class ChatView {
         this._resumeLoadingSay(msg);   // r12881: a Codex resume still loading — its one status line (and its end)
       } else if (msg.type === 'permission-mode-ack' && msg.sessionId === sessionId) {
         this._onPermissionModeAck(msg);
+      } else if (msg.type === 'permission-mode-named' && msg.sessionId === sessionId) {
+        this._statusBar?.setPermModeNamed(msg.mode);   // B-2063 A: the mode the agent program named at its start
       } else if (msg.type === 'subagent-message' && msg.sessionId === sessionId) {
         this._onSubagentMessage(msg.parentToolUseId, msg.message, msg.total, msg.partial);
       } else if (msg.type === 'subagent-count' && msg.sessionId === sessionId) {

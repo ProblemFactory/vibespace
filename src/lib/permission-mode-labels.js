@@ -32,7 +32,7 @@ export function permissionModeWords(backend, value, t) {
     switch (v) {
       // B-2063: the vendor's 1.5.7 made Auto the mode of a start with none SAVED in agy's own settings (a saved one wins), where Auto
       // is available (scripts/fixtures/antigravity-changes-1.6.1.json `unpickedMode`). We still send no --mode for this row
-      case '': return t('Default (your saved Antigravity mode, else Auto where available)');
+      case '': case 'default': return t('Default (your saved Antigravity mode, else Auto where available)');   // `default` = the bar's word for none picked, none named yet
       case 'accept-edits': return t('Edit files freely, ask before commands');
       case 'auto': return t('Auto — a safety check decides');
       case 'plan': return t('Plan only — read and propose, change nothing');
@@ -65,6 +65,7 @@ export function permissionModeLabel(backend, value, t) {
 /** A mode that lets the agent act with NO confirmation at all — the menu draws it in the warning colour. */
 export function permissionModeDanger(backend, value) {
   const v = String(value == null ? '' : value);
+  if (backend === 'antigravity' && v === 'always-proceed') return true;   // the CLI's own name for it, said at a start with no mode picked (B-2063 A)
   return backend === 'codex' ? v === 'yolo' : v === 'bypassPermissions';
 }
 

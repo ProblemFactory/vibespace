@@ -43,6 +43,7 @@ const PERM_FACES = (tc, t) => ({
   'Ask each time': tc('perm', 'Ask each time'), 'Accept edits': tc('perm', 'Accept edits'), 'Allow all': tc('perm', 'Allow all'),
   'Plan only': tc('perm', 'Plan only'), Auto: tc('perm', 'Auto'), 'Pre-approved only': tc('perm', 'Pre-approved only'),
   'Read only': tc('perm', 'Read only'), 'Ask on failure': tc('perm', 'Ask on failure'), 'Make changes': tc('perm', 'Make changes'), Default: t('Default'),
+  'Request review': tc('perm', 'Request review'),
 });
 /** `faces` = the harness's declared row; a value it does not declare is its RAW spelling (never a guessed face). */
 export function permissionModeFace(faces, value, tc, t) {

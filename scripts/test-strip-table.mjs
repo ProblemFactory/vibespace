@@ -140,6 +140,7 @@ console.log('⑥ the faces');
   const PERM = [['claude', 'default', 'perm::Ask each time'], ['claude', 'bypassPermissions', 'perm::Allow all'], ['claude', 'plan', 'perm::Plan only'],
     ['codex', 'default', 'Default'],                     // codex «default» is not claude's «ask each time» (the read's first catch)
     ['codex', 'yolo', 'perm::Allow all'], ['codex', 'read-only', 'perm::Read only'], ['opencode', 'build', 'perm::Make changes'], ['antigravity', 'accept-edits', 'perm::Accept edits'],
+    ['antigravity', 'request-review', 'perm::Request review'], ['antigravity', 'always-proceed', 'perm::Allow all'], ['antigravity', 'default', 'Default'],   // B-2063 A: the two names its program says at a start with no mode picked, and none named yet
     ['claude', '', 'Default'], ['claude', 'brand-new-mode', 'brand-new-mode'], ['shell', 'default', 'default'], ['opencode', 'default', 'default']];
   const badP = PERM.filter(([be, v, want]) => face(be, v) !== want).map(([be, v, want]) => `${be}/${v} → ${face(be, v)} (want ${want})`);
   ok(badP.length === 0, `the permission mode's face is the HARNESS's own declared row: ${PERM.length} cases (an undeclared value, or a harness with none, is its raw spelling)`, badP);

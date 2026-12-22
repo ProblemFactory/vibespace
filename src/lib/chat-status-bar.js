@@ -376,6 +376,7 @@ export class ChatStatusBar {
     }
     if (status.total_cost_usd) this._statusCost = status.total_cost_usd;
     if (status.permissionMode) this._statusPermMode = status.permissionMode;
+    if (typeof status.permissionModeNamed === 'string') this._statusPermNamed = status.permissionModeNamed;
     // a told list REPLACES the seed only when it names a mode (lane agy-harness-fixes-2): `[]` is truthy, and a status whose
     // journal head the ring cut said `[]` — the chip then opened an empty menu; the harness's declared modes stay
     if (status.permissionModes?.length) this._permissionModes = status.permissionModes;
@@ -684,6 +685,9 @@ export class ChatStatusBar {
     this._permModePrev = undefined;
     this.render();
   }
+
+  /** The mode the agent program NAMED at its start (B-2063 A): the chip's word while no mode is picked here; a pick stands before it. */
+  setPermModeNamed(mode) { this._statusPermNamed = mode || ''; this.render(); }
 
   /** Undo the optimistic dropdown pick after a refused set_permission_mode. */
   revertPermMode() {
@@ -1251,12 +1255,14 @@ export class ChatStatusBar {
       inDoor('billing', `chat-status-billing chat-status-clickable${isApi ? ' api' : ''}${isPooled ? ' pooled' : ''}`, forms.tip + ' — ' + tip, billingPillHtml(forms, escHtml), { attrs: { 'aria-label': forms.tip }, value: forms.full });
     }
 
-    // Permission mode (always show, click to change; Codex sandbox policy in tooltip)
-    const permMode = this._statusPermMode || 'default';
+    // Permission mode (always show, click to change; Codex sandbox policy in tooltip). None picked ⇒ the mode the agent program NAMED at its
+    // start (B-2063 A: an Antigravity chat with none picked said the raw word «default» while the program ran in a mode of its own)
+    const permNamed = this._statusPermMode ? '' : (this._statusPermNamed || '');
+    const permMode = this._statusPermMode || permNamed || 'default';
     // the mode's FACE (page §4: «全部放行»; 主开发's ruling 23:41Z: a label drawn for a value is chrome — the VALUE stays the
     // protocol's), its sentence and the raw value in the title
     const permLabel = permissionModeFace(BACKEND_META[this._backend]?.permissionModeFaces, permMode, tc, t);
-    const permWords = permissionModeWords(this._backend, permMode, t);
+    const permWords = permNamed ? t('No mode is picked here; the agent program started in this one') : permissionModeWords(this._backend, permMode, t);
     const permTitle = (permWords ? permWords + (permMode ? ' · ' + permMode : '') + ' — ' : (permMode ? permMode + ' — ' : '')) + (this._statusSandbox ? t('Click to change permission mode \u00B7 sandbox: {sandbox}', { sandbox: this._statusSandbox }) : t('Click to change permission mode'));
     chip('perm', `chat-status-perm chat-status-clickable${permissionModeDanger(this._backend, permMode) ? ' danger' : ''}`, permTitle, `${UI_ICONS.lock} <span class="chat-status-words">${escHtml(permLabel)}</span>`, { attrs: { 'data-raw': permMode } });
 

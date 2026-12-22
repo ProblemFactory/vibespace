@@ -39,6 +39,8 @@
 //     spoken verbatim by the fake agy): the row opened and closed, the card linked by the stream's own id, no line; no store row ⇒
 //     the line once, after the look; a step type never named ⇒ one log line a process — RED CONTROLS: the release's branch (no card,
 //     the line twice a start), a copy that logs nothing
+//   ㊱ THE MODE THE CLI NAMED (B-2063 A): the running process's own word beside the picked mode, again when a restart's init names another,
+//     none when it names none — RED CONTROLS: the record left out, the release's line
 //   ⑫ THE SUBAGENT CARD (lane agy-subagent-cards): over a fixture agy store (scripts/fixtures/agy-store), the
 //     invoke_subagent row → the `subagent` card record (linked by the task's spawning step), the sub's steps as `sub`
 //     records, the row's own end, the card ending on the sub's answer (elapsed, files), the tail ON only while a sub
@@ -2607,6 +2609,38 @@ console.log('— ㉜ B-f3d9 W4 (lane bl-accounts, 主开发 r14068 / r14074): th
   ok('㉜ RED (the release: the queue record carries no facts): the same scene\'s record has no waitsFor', QR.field === false, QR);
   ok('㉜ RED (never said again at a sub\'s end): the last record before the turn ends still says working 2', !QS.later && QS.last && QS.last.working === 2, QS);
 }
+
+console.log('— ㊱ B-2063 A: THE MODE THE CLI NAMED — the wrapper says the running process\'s own word beside the picked one, again when a restart\'s init names another, and none when it names none');
+{
+  // One conversation, three processes: no mode picked; the bypass picked; Plan picked with an init that names no mode (the stand-in's switch:
+  // a file present at that start). Each restart is followed by a turn, so its init was read before that turn's end — an order, never a wait
+  const srcN = fs.readFileSync(WRAPPER, 'utf8');
+  const nmut = (name, anchor, to) => { const f = path.join(MUTBIN, `agy-wrapper-named-${name}.js`); fs.writeFileSync(f, anchored(srcN, anchor, to, `B-2063 A ${name}`)); return f; };
+  const UNSAID = nmut('unsaid', "    if (recorded && modeNamed() !== namedBefore) record('config', { ...configSnapshot(), source: 'init' });\n", '');
+  const KEPT = nmut('kept', /^ {4}meta\.agy = \{ \.\.\.\(meta\.agy \|\| \{\}\), permissionMode: typeof init\.permission_mode [^\n]*\n/m, "    if (init.permission_mode) meta.agy = { ...(meta.agy || {}), permissionMode: String(init.permission_mode) };\n");   // the release's line
+  const threeStarts = async (wrapper) => {
+    const unnamed = path.join(ROOT, `named-${path.basename(wrapper, '.js')}.no-mode`);
+    const w = startWrapper({ env: { AGY_STUB_NO_MODE_NAMED_IF: unnamed }, wrapper });
+    const said = () => w.all('config', (r) => r.source === 'init').map((r) => [r.mode, r.modeNamed]);
+    const pick = async (mode, n) => { w.send({ type: 'set-mode', mode }); w.send({ type: 'chat-input', text: `after start ${n}`, msgId: `n${n}` }); await w.until(() => w.all('prompt_end').length >= n - 1, 8000, `the turn on start ${n}`); };
+    try {
+      const s = await w.until(() => w.find('session'), 8000, 'session');
+      await pick('bypassPermissions', 2);
+      const second = said();
+      fs.writeFileSync(unnamed, '1');
+      await pick('plan', 3);
+      return { first: [s.mode, s.modeNamed], second, third: said().slice(second.length), starts: w.stub().filter((x) => x.argv && x.argv.includes('--input-format')).length, picks: w.all('config', (r) => r.source === 'set_mode').map((r) => r.mode) };
+    } finally { await w.stop(); }
+  };
+  const [N, NU, NK] = await Promise.all([threeStarts(WRAPPER), threeStarts(UNSAID), threeStarts(KEPT)]);
+  const J = JSON.stringify, scene = (x) => x.starts === 3 && J(x.picks) === J(['bypassPermissions', 'plan']);
+  ok('㊱ a start with no mode picked: the `session` record says the mode the init named (request-review) beside the picked one (none)', scene(N) && J(N.first) === J(['', 'request-review']), N);
+  ok('㊱ …the restart under the bypass: its init names always-proceed, and one `config` record of source «init» says it', J(N.second) === J([['bypassPermissions', 'always-proceed']]), N.second);
+  ok('㊱ RED (the record left out): the same restart tells nobody the new name', scene(NU) && NU.second.length === 0 && J(NU.first) === J(['', 'request-review']), NU);
+  ok('㊱ …the restart whose init names no mode takes the name back: the record says none, never the process before it', J(N.third) === J([['plan', null]]), N.third);
+  ok('㊱ RED (the release\'s line, a name set only when one is named): the third process still wears the second\'s name — nothing is said', scene(NK) && J(NK.second) === J(N.second) && NK.third.length === 0, NK);
+}
+
 
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
 {

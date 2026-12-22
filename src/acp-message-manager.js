@@ -269,7 +269,7 @@ class AcpMessageManager extends MessageWindow {
     this._userEcho = null;                // {messageId, text, skip, msgId}
     this._currentTs = Date.now();
     this._currentLine = null;
-    this._status = { model: '', permissionMode: '', permissionModes: [], contextWindow: 0, lastUsage: null, totalUsage: null, turnUsage: null, turnMs: 0, total_cost_usd: 0, slashCommands: [], models: [], agentInfo: null };
+    this._status = { model: '', permissionMode: '', permissionModeNamed: '', permissionModes: [], contextWindow: 0, lastUsage: null, totalUsage: null, turnUsage: null, turnMs: 0, total_cost_usd: 0, slashCommands: [], models: [], agentInfo: null };
     this._initMsgId = null;
     this._seenInit = false;
     this._goalState = null;
@@ -628,6 +628,7 @@ class AcpMessageManager extends MessageWindow {
   _applyConfig(rec) {
     if (rec.model != null) this._status.model = String(rec.model || '');
     if (rec.mode != null) this._status.permissionMode = String(rec.mode || '');
+    if ('modeNamed' in rec) this._status.permissionModeNamed = String(rec.modeNamed || '');   // B-2063 A: the mode the agent program NAMED at its start, beside the picked one
     if (Array.isArray(rec.modeValues)) this._status.permissionModes = rec.modeValues.map(String);
     else if (Array.isArray(rec.configOptions)) {
       const modeOpt = rec.configOptions.find((o) => o && (o.category === 'mode' || o.id === 'mode'));
@@ -1289,6 +1290,7 @@ class AcpSessionMessages {
     const status = {
       model: st.model || meta?.model || '',
       permissionMode: st.permissionMode || meta?.agentMode || meta?.modes?.currentModeId || '',
+      permissionModeNamed: st.permissionModeNamed || meta?.agy?.permissionMode || '',   // the sidecar kept it before a record said it: a chat whose wrapper predates the field has it too
       permissionModes: st.permissionModes?.length ? st.permissionModes : sidecarModes(meta),
       contextWindow: st.contextWindow || meta?.usage?.size || 0,
       lastUsage: st.lastUsage || (meta?.usage?.used != null ? { input_tokens: meta.usage.used, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null),
@@ -1301,7 +1303,7 @@ class AcpSessionMessages {
       agentInfo: st.agentInfo || meta?.acp?.agentInfo || null,
       subagentMetas: [],
     };
-    return status.model || status.permissionMode || status.lastUsage || status.slashCommands.length ? status : null;
+    return status.model || status.permissionMode || status.permissionModeNamed || status.lastUsage || status.slashCommands.length ? status : null;
   }
   taskState() {
     const meta = this.wrapperMeta();

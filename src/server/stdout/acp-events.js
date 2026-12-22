@@ -50,7 +50,10 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     // ITS boot: after the creator's `created`, before this session's normalizer exists (feedLive drops the record, so no
     // init card says it) — the resumed window's chip said «default» while agy ran «Never ask». (That record is the stream's
     // FIRST line, behind dtach's clear preamble — stripped above.)
+    // B-2063 A: the mode the agent program NAMED at its start goes to the open windows by a word of its own (never the ack: that one settles a
+    // person's pick). Nothing is kept here — the sidecar and the journal hold it (AcpSessionMessages.chatStatus: `permissionModeNamed`)
     const noteMode = (rec) => {
+      if ('modeNamed' in rec) broadcastToSession(session, id, { type: 'permission-mode-named', sessionId: id, mode: typeof rec.modeNamed === 'string' ? rec.modeNamed : '' });
       if (typeof rec.mode !== 'string') return;
       const m = rec.mode || null;
       if ((session._permissionMode || null) === m) return;

@@ -18913,4 +18913,6 @@ export default {
   "A new card names {next}.": "新しいカードで {next} を提案しています。",
   "The pool moved it to {next} by itself.": "プールが自分で {next} に移しました。",   // lane bl-accounts, B-4373 step 2 (主开发 r13970 (a), r13971 (2)): «Always» at a press whose account had no room — said after the pool's move
   "The pool's move to {to} was cut, so it stays on {from}.": "プールによる {to} への移動が中断されたため、{from} に残っています。",   // lane bl-accounts, B-4373 the move a stop cut (主开发 r14145)
+  "No mode is picked here; the agent program started in this one": "ここではモードを選んでいません。エージェントのプログラムはこのモードで始まりました",   // B-2063 A (lane bl-ci): the permission chip where no mode is picked — the mode the agent program named at its start
+  "perm::Request review": "確認を求める",
 };

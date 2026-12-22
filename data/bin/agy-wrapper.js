@@ -179,8 +179,11 @@ const servedField = () => (servedModel() ? { servedModel: servedModel() } : {});
 
 const modeValues = () => ['accept-edits', 'auto', 'plan', 'bypassPermissions'];
 const modesOf = () => ({ availableModes: modeValues().map((id) => ({ id, name: id })), currentModeId: state.mode || null });
+/** THE MODE THE CLI NAMED at its start (B-2063 A, lane bl-ci): the running process's own word (its init's `permission_mode`), beside the mode
+ *  picked here (state.mode, '' = none) and never in its place — the page shows it where none is picked. null = that process named none. */
+const modeNamed = () => (meta.agy && meta.agy.permissionMode) || null;
 function configSnapshot() {
-  return { configOptions: [], modes: modesOf(), models: [], modeValues: modeValues(), model: state.model, mode: state.mode, effort: state.effort };
+  return { configOptions: [], modes: modesOf(), models: [], modeValues: modeValues(), model: state.model, mode: state.mode, modeNamed: modeNamed(), effort: state.effort };
 }
 // THE CONVERSATION'S MODE IS A SIDECAR FACT, NEVER A JOURNAL LINE (lane agy-harness-fixes-2, the owner 2026-10-25): the
 // mode + its values rode only the journal's `session` / `config` records — the FIRST lines the MAX_BUFFER ring cuts — and
@@ -765,13 +768,17 @@ function handleEvent(line, from = null) {
   if (activePrompt && ev.event !== 'init' && !stoppedChild(from)) activePrompt.heard = true;   // B-882d: the open turn heard agy back
   if (ev.event === 'init') {
     const init = ev.init || {};
-    if (init.permission_mode) meta.agy = { ...(meta.agy || {}), permissionMode: String(init.permission_mode) };
+    const namedBefore = modeNamed(), recorded = sessionRecorded;
+    // set on EVERY init, as the model below: an init that names no mode must not leave the previous process's as this one's
+    meta.agy = { ...(meta.agy || {}), permissionMode: typeof init.permission_mode === 'string' && init.permission_mode ? init.permission_mode.slice(0, 80) : null };
     if (Array.isArray(init.tools)) meta.agy = { ...(meta.agy || {}), tools: init.tools.map(String).slice(0, 200) };
     // the slug agy NAMES (lane agy-status-bar-facts) — set on EVERY init (lane agy-wall-signal r4): a set-model to Default restarts
     // agy, and an init that names none must not leave the PREVIOUS process's model as this one's (the wall's servedModel)
     meta.agy = { ...(meta.agy || {}), model: typeof init.model === 'string' && init.model ? init.model.slice(0, 200) : null };
     scheduleMeta();   // the init's facts are WRITTEN by the init (ckpt61 hosted red): a restart's adoptConversation returns early (the same conversation) and the spawn's own write fires 200 ms after the spawn — an init later than that (a node start on a loaded runner) left the meta naming the OLD process's model
     adoptConversation(ev.conversation_id, resumeId && ev.conversation_id === resumeId ? 'load' : (resumeId ? 'new' : 'new'));
+    // a new conversation's `session` record (just above) says the named mode; a resumed or restarted one's stands from before this init
+    if (recorded && modeNamed() !== namedBefore) record('config', { ...configSnapshot(), source: 'init' });
     // r11718 U1: «CONFIRMED» — THIS CLI's own init names the id it was STARTED with (a restart after a move lands where it was asked);
     // another id, or none, stays 'new': never written at this wrapper's boot, only from the CLI's own word
     const asked = askedOf.get(from);

@@ -14,7 +14,7 @@ const STRICT_WHILE_HELD = Object.freeze({
   'claude.defaultPermissionMode': row('safety', '', "the CLI's own mode: its asks are shown"),
   'codex.defaultPermissionMode': row('safety', '', "the CLI's own mode: its asks are shown"),
   'opencode.defaultPermissionMode': row('safety', '', "the CLI's own mode: its asks are shown"),
-  'antigravity.defaultPermissionMode': row('safety', '', "the CLI's own mode: its asks are shown"),
+  'antigravity.defaultPermissionMode': row('safety', 'plan', "read and propose, change nothing — since 1.5.7 a start that states no mode can run in the CLI's own Auto, so '' keeps no ask (B-2063 C)"),
   'agents.allowGroupManagement': row('safety', false, 'agents do not manage Task Groups'),
   'vault.policyJudge': row('safety', false, 'every vault use the grants do not cover asks the person (no judge, no decision-API spend)'),
   'webhook.allowPrivateReplyUrl': row('safety', false, 'no reply to a private address'),
