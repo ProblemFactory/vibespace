@@ -18,6 +18,8 @@
   "NO_AUTO_UPDATE",
   "PORT",
   "RCLONE_CONFIG_VS_CLIENT_ID",
+  "RCLONE_CONFIG_VS_ENDPOINT",
+  "RCLONE_CONFIG_VS_REGION",
   "SYSTEMD_EXEC_PID",
   "SYSTEMROOT",
   "TMUX_TMPDIR",
@@ -121,6 +123,10 @@
   {
    "name": "RCLONE_CONFIG_VS_CLIENT_SECRET",
    "why": "a cloud drive's client secret (the person's own mount config): a throwaway copy of VibeSpace gets none of the person's own hub's credentials"
+  },
+  {
+   "name": "RCLONE_CONFIG_VS_SESSION_TOKEN",
+   "why": "a temporary S3 key's session token (the person's own mount): a throwaway copy of VibeSpace gets none of the person's own hub's credentials"
   },
   {
    "name": "RCLONE_CONFIG_VS_TOKEN",

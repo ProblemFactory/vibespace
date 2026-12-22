@@ -72,7 +72,7 @@ const kept = (m) => `${m.v2Auth}/${m.v2By}`;
 /** the agents' direct door, its spawn a stand-in that keeps what it was handed */
 const direct = async (mm, m, argv) => {
   let got = null;
-  const spawnImpl = (_bin, a, o) => { got = { argv: a, v2: o.env[V2] === 'true' }; const c = new EventEmitter(); c.pid = 0; c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.stdout.destroy = c.stderr.destroy = () => { }; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; };
+  const spawnImpl = (_bin, a, o) => { got = { argv: a, v2: o.env[V2] === 'true' }; const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.stdout.destroy = c.stderr.destroy = () => { }; setImmediate(() => { c.emit('exit', 0, null); c.emit('close', 0, null); }); return c; };
   const r = await mm.runDirect(m.id, argv, { cwd: ROOT, spawnImpl });
   return { ...got, ok: r.ok, code: r.code };
 };
