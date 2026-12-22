@@ -557,6 +557,12 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   const argvOf = (dd, { late = false } = {}) => ['sh', '-c', `setsid sh -c 'echo $$ > ${JSON.stringify(path.join(dd, 'out.pid'))}; exec sleep 341' & `
     + `while :; do ${late ? `if [ -e ${JSON.stringify(path.join(dd, 'trig'))} ]; then rm -f ${JSON.stringify(path.join(dd, 'trig'))}; ( setsid sh -c 'echo $$ > ${JSON.stringify(path.join(dd, 'late.pid'))}; exec sleep 342' & ); fi; ` : ''}sleep 0.05; done`];
   const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { return 0; } };
+  // A PID FILE SAYS A PROCESS BEGAN, not that it is what the act will judge: between its `echo $$` and its `exec sleep` a member is a shell,
+  // then reads EMPTY, then is another program — and the act never kills one it could not read, nor one whose program changed after it was
+  // judged (主开发 r11636). At a load of 28 the press fell into that window: THE LAW red with the product right (run
+  // a68773b16-20261222175248-both, first try: 9118 ms, its neighbours' 1.1 s and the two waits of 4 s for a member left alive by law). So a
+  // scene presses only once its member's exec has LANDED: its name, asleep, its command line read
+  const landed = (p) => { try { return p > 1 && PI.commOf(p) === 'sleep' && PI.stateOf(p) === 'S' && fs.readFileSync(`/proc/${p}/cmdline`).length > 0; } catch { return false; } };
   const logOf = (r) => r.log || '';
   // the press, captured: the forced stop's reply as the routes send it (stopIntentAnswer) — when it came, what it said, whether the act was done
   const pressOf = (jm, cap, onAnswer = null) => { const s0 = jm.stop.bind(jm); jm.stop = (j, o) => { const r = s0(j, o); cap.at = Date.now(); jm.stopIntentAnswer(j, r, () => { cap.answeredAt = Date.now(); cap.reply = JSON.parse(JSON.stringify(r)); cap.actDone = !!(j._killAct && j._killAct.done); cap.askIn = j._killAct && j._killAct.askEnd != null ? j._killAct.askEnd - j._killAct.at : null; if (onAnswer) onAnswer(); }); return r; }; };
@@ -564,7 +570,7 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   const scene6 = timed(async (Mod, tag, { deps = {}, late = false, hook = null, keepAll = false, expect = keepAll ? [] : ['out'], pids = null } = {}) => {
     const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
     const cap = {}, ids = {};
-    const r = await jobScene(WRAP, tag, { force: true, jobsMod: Mod, deps, argv: argvOf(dd, { late }), ready: () => pidIn(path.join(dd, 'out.pid')) > 1,
+    const r = await jobScene(WRAP, tag, { force: true, jobsMod: Mod, deps, argv: argvOf(dd, { late }), ready: () => landed(pidIn(path.join(dd, 'out.pid'))),
       before: ({ jm, tree, stamp }) => {
         ids.out = PI.identityOf(pidIn(path.join(dd, 'out.pid'))); mine.push(ids.out);
         cap.baseOut = tree.filter((m) => m.pid !== Number(stamp && stamp.pid) && m.pgid !== Number(stamp && stamp.pid)).length;   // the scene's own members outside the wrapper's group at the press — printed as a FACT, never the formation's measure (主开发 r14598 (3))
@@ -590,7 +596,9 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   // on the law scenes' own processes — the other scenes' in-process walks pass through it untouched
   const lawPids = new Set(), lawRPids = new Set(), calls = [];
   let heldMs = 0; const sh0 = PI.hubShapedIn;
-  const lawOf = (Mod, tag, pids) => scene6(Mod, tag, { pids });
+  // the law says WHERE the shapes are read, never how soon: its act's bound is wide (the engine's own is 3 s), and what the act itself says it
+  // left running — a shape not read, a program changed after it was judged — with the member alive is NOT FORMED by name, never this law broken
+  const LAW_ACT_MS = 20000, lawOf = (Mod, tag, pids) => scene6(Mod, tag, { pids, deps: { killActMs: LAW_ACT_MS } });
 
   // (b) A SHAPE NEVER READ: the shape ask never answers (the shape seam held for good), the act's bound 400 ms. Nothing it could not
   // judge is killed: the wrapper alone (the group holds members not judged), the job's processes left running — said in the job's log,
@@ -643,7 +651,7 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
     const lf = at.facts || (at.facts = {}); lf.droppedAt = Date.now();
     // r14772 (a): its birth waited for as a fact — alive, AND in no tree under the wrapper (re-parented: its starter's subshell ended)
     const lp = () => pidIn(path.join(dd, 'late.pid'));
-    return until(() => lp() > 1 && PI.aliveIdentity(PI.identityOf(lp())) === true && !tree0([at.wpid]).some((m) => Number(m.pid) === lp()), 3000).then((born) => { lf.childWait = born ? `born (re-parented) ${Date.now() - lf.droppedAt} ms after the drop` : `TIMED OUT after ${Date.now() - lf.droppedAt} ms (its bound 3 s)`; ids.late = PI.identityOf(pidIn(path.join(dd, 'late.pid'))); if (ids.late) mine.push(ids.late); return inProcessWalker(PI)(c, a, o); });
+    return until(() => landed(lp()) && PI.aliveIdentity(PI.identityOf(lp())) === true && !tree0([at.wpid]).some((m) => Number(m.pid) === lp()), 3000).then((born) => { lf.childWait = born ? `born (re-parented) ${Date.now() - lf.droppedAt} ms after the drop` : `TIMED OUT after ${Date.now() - lf.droppedAt} ms (its bound 3 s)`; ids.late = PI.identityOf(pidIn(path.join(dd, 'late.pid'))); if (ids.late) mine.push(ids.late); return inProcessWalker(PI)(c, a, o); });
   } } }; };
   const R_NOMARK = MJ.load('src/jobs.js', anchored(JS6, '    const marks = !!(run0 && run0.startedAt) && !(sc && sc.dir), ko = marks ? ', '    const marks = false, ko = marks ? ', 'B-6eab: no mark walk after the act'), 'b6eab-nomark');
   const lateAts = [];   // r14772 (a): the late scenes, read by the tree read's and the signal's wraps below
@@ -676,7 +684,9 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
       aScene(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-late', ['out', 'late']), aScene(R_NOMARK, 'b6eab-late-red', ['out'])]);
   } finally { PI.hubShapedIn = sh0; PI.treeOf = tree0; PI.signalIdentity = sig0; }
   const lw = { calls: calls.filter((k) => lawPids.has(k)).length, outAlive: law.after && law.after.outAlive }, lwR = { calls: calls.filter((k) => lawRPids.has(k)).length, heldMs, outAlive: lawR.after && lawR.after.outAlive };
-  ok(lw.calls === 0 && lw.outAlive === false, `B-6eab THE LAW: the forced stop's act read NO command line of its job's processes on the hub's thread (${lw.calls} calls of the held read for them) — the shapes came from the walk's child; the member outside the group was judged and killed`, lw);
+  const lwLeft = (/[^;—|]*(?:shape could not be read in [\d.]+ s|program changed after (?:it was|they were) judged)/.exec(`${logOf(law)} | ${law.said || ''}`) || [''])[0].trim();
+  if (lw.calls === 0 && lw.outAlive === true && lwLeft) ok(false, 'NOT FORMED — B-6eab THE LAW: the member outside the group stands and the act says it left what it could not judge, so nothing is said of where the shapes are read', { ...lw, act: lwLeft });
+  else ok(lw.calls === 0 && lw.outAlive === false, `B-6eab THE LAW: the forced stop's act read NO command line of its job's processes on the hub's thread (${lw.calls} calls of the held read for them) — the shapes came from the walk's child; the member outside the group was judged and killed`, { ...lw, said: law.said, forced: law.after && law.after.forced });
   ok(lwR.calls > 0 && lwR.heldMs >= 100, `RED (this tip's shape read on the loop, in a copy): the act called the held read on the hub's thread for its job's processes ${lwR.calls} time(s) — the hub held ${lwR.heldMs} ms (the law above bites)`, lwR);
   const bw = { outAlive: b.after && b.after.outAlive, forced: b.after && b.after.forced, reply: b.cap.reply, said: /not stopped: their shape could not be read in 0\.4 s \(never killed blind\) — left running/.test(logOf(b)) };
   ok(bw.outAlive === true && /^not stopped whole: its owner forced its stop — its wrapper was killed/.test(bw.forced || '') && / it could not judge are left running/.test(bw.forced || '') && bw.said && !!(bw.reply && bw.reply.kill && bw.reply.kill.held >= 1),
