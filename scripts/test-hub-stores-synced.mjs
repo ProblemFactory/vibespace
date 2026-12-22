@@ -29,7 +29,9 @@
 //      (EPERM) never fails a save: said once, the save lands (RED: the door's bare mode change)
 //      r8857 (2.369.433's master run, Node 24: F3c then F3b red, the legs' own clocks): F3b's uses go on until the mark lands, F3c reads once
 //      the save has settled — each bounded, each on a fact the product gives; each old form proven red by a held save placed in its window
-//      (F3b's first sync held 1 s; F3c's syncs 0 / 30 / 300 ms) and the leg on its fact green under the same hold
+//      (F3b's first sync held 1 s; F3c's third held until the leg has read inside it) and the leg on its fact green under the same hold
+//      r15603 (a train's dry tip at a load of 24: seven syncs where this store makes three): the rig follows its temp's HANDLE — an earlier
+//      leg's store saves its own mark 5 s after its use, on a file number given again
 // Run: node scripts/test-hub-stores-synced.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -275,13 +277,16 @@ console.log('F the follow (r6559)');
   // F3 — THE LAST-USED MARK: off the loop, saved under constant use, a failed save said once and never thrown, and never over a newer save
   const FHP = await (async () => { const d = dirOf('fhp'), f = path.join(d, 'x'); fs.writeFileSync(f, 'x'); const h = await fs.promises.open(f, 'r'); const proto = Object.getPrototypeOf(h); await h.close(); return proto; })();
   /** the mark temp's FileHandle sync: counted, answered `code`, or HELD until released */
-  // `holds` (r8857): the n-th sync of the mark's temp HELD that many ms — a slow storage PLACED in a leg's window, never made by load
-  const placeMark = (file, code, hold = null, holds = null) => {
-    const po = fs.promises.open, ps = FHP.sync, fs0 = fs.fsyncSync, fds = new Set(), asked = []; let loopSyncs = 0;
-    fs.promises.open = async function (p, ...a) { const h = await po.call(this, p, ...a); if (String(p) === file + '.tmp-mark') fds.add(h.fd); return h; };
-    FHP.sync = async function (...a) { if (fds.has(this.fd)) { const n = asked.length; asked.push(this.fd); if (hold) await hold; if (holds && holds[n] > 0) await sleep(holds[n]); if (code) throw Object.assign(new Error(`a placed ${code} at the sync`), { code }); } return ps.call(this, ...a); };
+  // `holds` (r8857): the n-th sync of the mark's temp HELD that many ms, or until the promise a function gives — a slow storage PLACED in a
+  // leg's window, never made by load. THE HANDLE ITSELF is followed, never its number (主开发 r15603): the number of a closed temp is given
+  // to the next file opened, and an earlier leg's store saves its own mark 5 s after its use — on a loaded machine inside a later leg, where
+  // it was counted, held and refused in this store's place (`byNumber`: that form, kept for its proof)
+  const placeMark = (file, code, hold = null, holds = null, byNumber = false) => {
+    const po = fs.promises.open, ps = FHP.sync, fs0 = fs.fsyncSync, mine = new Set(), asked = [], numbers = []; let loopSyncs = 0;
+    fs.promises.open = async function (p, ...a) { const h = await po.call(this, p, ...a); if (String(p).endsWith('.tmp-mark')) numbers.push(h.fd); if (String(p) === file + '.tmp-mark') mine.add(byNumber ? h.fd : h); return h; };
+    FHP.sync = async function (...a) { if (mine.has(byNumber ? this.fd : this)) { const n = asked.length, h = holds && holds[n]; asked.push(this.fd); if (hold) await hold; if (typeof h === 'function') await h(); else if (h > 0) await sleep(h); if (code) throw Object.assign(new Error(`a placed ${code} at the sync`), { code }); } return ps.call(this, ...a); };
     fs.fsyncSync = function (...a) { loopSyncs++; return fs0.call(this, ...a); };
-    return { asked, loopSyncs: () => loopSyncs, restore: () => { fs.promises.open = po; FHP.sync = ps; fs.fsyncSync = fs0; } };
+    return { asked, numbers, loopSyncs: () => loopSyncs, restore: () => { fs.promises.open = po; FHP.sync = ps; fs.fsyncSync = fs0; } };
   };
   { // F3a — off the loop: a use's mark lands through its own temp, its sync on the FileHandle, no synchronous sync
     const d = dirOf('f3a'), F = path.join(d, 'mount-tokens.json'), t = mkT(RW, d, [], { markQuietMs: 20, markMaxMs: 100 });
@@ -323,30 +328,47 @@ console.log('F the follow (r6559)');
   // F3c — a failed mark save: said once over two failures, never thrown out of the timer, the file as it was, no temp left. THE FACT (r8857):
   // the leg reads once the save has SETTLED (none in flight, none armed — a use that met a running save arms one more, the product's own,
   // which removes its own temp before it settles), never after a fixed 20 ms (2.369.433's master run: that third save was still between its
-  // open and its unlink). `settle`: 'fact' (the leg) or 'fixed' (its form before r8857, kept for its proof under a held save)
-  const failedTwice = async ({ settle = 'fact', holds = null } = {}) => {
+  // open and its unlink). `heldThird`: that third save PLACED — the second save's sync is held until the use's own timer has met it (so the
+  // product owes a third), the third's until the leg has READ inside it: facts of the hold, never a count of ms (主开发 r15603: a fixed 20 ms
+  // read past the save at a load of 24)
+  const factCome = async (is, ms = 5000) => { const t0 = Date.now(); while (!is()) { if (Date.now() - t0 >= ms) return false; await sleep(2); } return true; };
+  const failedTwice = async ({ heldThird = false } = {}) => {
     const d = dirOf('f3c'), lines = [], F = path.join(d, 'mount-tokens.json'), t = mkT(RW, d, lines, { markQuietMs: 10, markMaxMs: 50 });
     const one = t.mint({ name: 'a link', root: share(d), mode: 'ro' }); const before = bytes(F);
+    const read = () => ({ inFlight: !!t._markP, kept: bytes(F) === before, temp: fs.existsSync(F + '.tmp-mark') });
     let unhandled = 0; const onU = () => { unhandled++; }; process.on('unhandledRejection', onU);
-    const pm = placeMark(F, 'EIO', null, holds); let landed = [];
-    let kept = false, settled = null, tempAtRead = null, inFlightAtRead = null;
+    let letGo = null, met = null, reached = false, inside = null, settled = null, after = null; const gate = new Promise((r) => { letGo = r; }), landed = [];
+    const pm = placeMark(F, 'EIO', null, heldThird ? [0, async () => { met = await factCome(() => t._markAgain); }, () => { reached = true; return gate; }] : null);
     try {
       for (let k = 0; k < 2; k++) { t.resolve(one.raw); landed.push(await t._saveMark()); }
-      if (settle === 'fixed') { await sleep(20); } else { settled = await markSettled(t); }
-      inFlightAtRead = !!t._markP; kept = bytes(F) === before; tempAtRead = fs.existsSync(F + '.tmp-mark');
-      if (settle === 'fixed') await markSettled(t);   // the proof's own scene ends with its save (nothing left in flight for the next leg)
-    } finally { pm.restore(); process.off('unhandledRejection', onU); }
+      const done = markSettled(t).then((v) => { settled = v; });
+      if (heldThird) { await factCome(() => reached); inside = { ...read(), settled }; letGo(); }
+      await done; after = read();
+    } finally { letGo(); pm.restore(); process.off('unhandledRejection', onU); }
     const said = lines.filter((l) => /last-used marks could not be written to mount-tokens\.json \(EIO\)/.test(l)).length;
-    return { landed, said, unhandled, kept, settled, tempAtRead, inFlightAtRead, syncs: pm.asked.length };
+    return { landed, said, unhandled, settled, after, met, reached, inside, syncs: pm.asked.length };
   };
+  const cleanRead = (x) => !!(x && x.kept && !x.temp && !x.inFlight);
   {
     const r = await failedTwice();
-    ok(r.landed.join() === 'false,false' && r.said === 1 && r.unhandled === 0 && r.settled === true && r.kept && !r.tempAtRead, `F3c A FAILED MARK SAVE (EIO twice): said once (${r.said}), never thrown (${r.unhandled} unhandled), the file as it was, no temp left — read once its save settled`, r);
-    // r8857: THE LEG's OWN WINDOW, PLACED — the second save's sync held 30 ms (a use's 10 ms timer meets it running: the product arms a
-    // third) and the third's 300 ms: the old leg (a fixed 20 ms) reads its temp red; the leg on its fact green under the same holds
-    const old = await failedTwice({ settle: 'fixed', holds: [0, 30, 300] }), now = await failedTwice({ holds: [0, 30, 300] });
-    // the old leg's read lands INSIDE the product's third save (that save in flight at the read — its temp there once its open has come)
-    ok(old.inFlightAtRead === true && old.syncs >= 3 && now.settled === true && !now.inFlightAtRead && !now.tempAtRead && now.kept && now.said === 1 && now.syncs >= 3, `F3c UNDER A HELD THIRD SAVE (its syncs held 0 / 30 / 300 ms): the old leg (a fixed 20 ms) reads INSIDE the product's third save (in flight: ${old.inFlightAtRead}; its temp there: ${old.tempAtRead}; ${old.syncs} syncs) — red, the leg on its fact green — settled (${now.settled}), the file as it was (${now.kept}), no temp (${!now.tempAtRead}), said once (${now.said})`, { old, now });
+    ok(r.landed.join() === 'false,false' && r.said === 1 && r.unhandled === 0 && r.settled === true && cleanRead(r.after), `F3c A FAILED MARK SAVE (EIO twice): said once (${r.said}), never thrown (${r.unhandled} unhandled), the file as it was, no temp left — read once its save settled`, r);
+    // THE LEG's OWN WINDOW, PLACED: a read that does not wait for the save's end falls INSIDE the product's third save — red; the leg on
+    // its fact waits it out — green, in the same scene
+    const h = await failedTwice({ heldThird: true });
+    ok(h.met === true && h.reached && h.syncs === 3, `F3c UNDER A HELD THIRD SAVE: the use's own timer met the second save and the product made a third, held at its sync (${h.syncs} syncs of this store's mark)`, h);
+    ok(!!h.inside && !cleanRead(h.inside) && h.inside.inFlight && h.inside.temp && h.inside.settled === null, `F3c RED CONTROL (a read that waits for nothing, r8857's old leg): inside the held save it reads the save in flight (${h.inside && h.inside.inFlight}) and its temp there (${h.inside && h.inside.temp}); the leg's own wait has not ended`, h.inside);
+    ok(h.settled === true && cleanRead(h.after) && h.said === 1 && h.landed.join() === 'false,false' && h.unhandled === 0, `F3c …and the leg on its fact, in the same scene: read once the save settled — the file as it was, no temp, said once (${h.said})`, h);
+  }
+  { // the rig's own law (r15603): ANOTHER store's mark, saved after this one's temp was closed, is neither counted nor refused in its place
+    const twoStores = async (byNumber) => {
+      const mk = (n) => { const d = dirOf(n), t = mkT(RW, d, [], { markQuietMs: 60000 }); return { F: path.join(d, 'mount-tokens.json'), t, raw: t.mint({ name: 'a link', root: share(d), mode: 'ro' }).raw }; };
+      const a = mk('f3n'), b = mk('f3n'), pm = placeMark(a.F, 'EIO', null, null, byNumber), landed = [];
+      try { for (const x of [a, b]) { x.t.resolve(x.raw); clearTimeout(x.t._saveTimer); x.t._saveTimer = null; landed.push(await x.t._saveMark()); } } finally { pm.restore(); }
+      return { landed, asked: pm.asked.length, reused: pm.numbers.length === 2 && pm.numbers[0] === pm.numbers[1] };
+    };
+    const own = await twoStores(false), num = await twoStores(true);
+    ok(own.asked === 1 && own.landed.join() === 'false,true', `F3c THE RIG FOLLOWS ITS OWN TEMP: this store's save is refused, another store's lands (${own.landed.join()}), one sync counted (${own.asked}; the file number given again: ${own.reused})`, own);
+    redIf(num.reused, 'the file number was given again', num.asked === 2 && num.landed.join() === 'false,false', `F3c RED CONTROL (the rig that follows a file NUMBER): the other store's save is counted (${num.asked}) and refused in its place (${num.landed.join()})`, num);
   }
   const race = async (M) => { // F3d — a person's revoke lands while the mark's write is held: the older snapshot never goes over it
     const d = dirOf('f3d'), F = path.join(d, 'mount-tokens.json'), t = mkT(M, d, [], { markQuietMs: 10, markMaxMs: 50 });
