@@ -36,6 +36,10 @@
 //      then a minute, said once; the one of a conversation owed a wake, at its chain's next step. REDS: the miss ends either — no look is left
 //   W14 a write that hangs again and again is moved aside each time and SAID ONCE, until one of its landings is quick. RED: said every time
 //   W15 a claim that FAILED names a code, else the error's NAME, never its message. RED: the message — a path in the journal
+//   W16 WHERE THE TAKE-BACK (B-0ec4) AND THIS LAW MEET: a bare wake's message is gone at the last door, and what came during the resume is claimed
+//      THERE — a second claim, under the same law: not on disk in time, nothing is posted and no turn is asked for, everything that claim took is
+//      given back, and the words go at the next chance, once. REDS: that claim's answer not read — the frame leaves over an unstamped file; its
+//      releases not kept — the words stay claimed by a hand-over that ended
 // A HEALTHY phase runs with the writer's clock slowed (its 500 ms pass in ten seconds of this machine's time), so a loaded machine misses no
 // bound the leg did not place; a wait runs out only over a hold the leg placed and lifts itself, the clock run ten times faster meanwhile.
 // door-budget: none — this suite JUDGES the bounds that helper widens, over writers of its own.
@@ -79,7 +83,7 @@ let seq = 0;
 const HEALTHY = 0.05, PLACED = 10;   // the writer's clock against this machine's: slowed while nothing is held, fast over a placed hold
 /** one hub's delivery over its own folder. `speed(k)`: the WRITER's clock runs k times real time from here on (never back) — the deliverer's own
  *  clock is the suite's (`c.now`), so a spell of thirty seconds is a number, never a wait */
-function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined, claimLandMs = 150, stampLandMs = undefined, plant = null, jm = null } = {}) {
+function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined, claimLandMs = 150, stampLandMs = undefined, plant = null, jm = null, groups = null } = {}) {
   const dir = path.join(ROOT, 'r' + (++seq)); fs.mkdirSync(dir, { recursive: true });
   const stand = STANDS.make(path.join(dir, 'ctl')), c = { now: T0, timers: [] };
   let k0 = HEALTHY, r0 = Date.now(), base = 1e9;
@@ -93,16 +97,16 @@ function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined,
   const stamps = [], after = writer.afterLanding, durable = writer.durable; let stamp = false;
   writer.afterLanding = function (file, step, o) { if (/stamp|posting mark/.test(String(o && o.what))) stamp = true; return after.call(this, file, step, o); };
   writer.durable = function (file, o) { if (!stamp) return durable.call(this, file, o); stamp = false; stamps.push(o.timeoutMs); return durable.call(this, file, placedOn(stand) ? o : { ...o, timeoutMs: Math.max(o.timeoutMs, 8000) }); };
-  const sessions = new Map(), live = new Set(), posts = [], logs = [], said = [], later = [], post = { misses: false };   // misses: an agent that does not answer — a transient miss, so the ladder parks the delivery
+  const sessions = new Map(), live = new Set(), posts = [], logs = [], said = [], later = [], turns = { asked: 0 }, post = { misses: false };   // misses: an agent that does not answer — a transient miss, so the ladder parks the delivery
   const schedule = (fn, ms) => { if (ms < 1000) { const t = setTimeout(fn, ms); t.unref?.(); return t; } later.push({ fn, ms }); return null; };   // the view's own looks of a second or more: kept, run by the leg
   const retryClock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + ms, fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
   const deliver = D.create({
     dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log: (...a) => logs.push(a.join(' ')), renderBatch: AR.renderMsgStash,
     peerMsg: { findPeer: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { if (post.misses) return { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5000 }; posts.push({ cid: peer.name, text, park: rowsOf(dir, PARK, peer.name) }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
     getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
-    authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { }, writer, ...(clearLandMs ? { clearLandMs } : {}), ...(stampLandMs ? { stampLandMs } : {}),
+    authorizeSpend: () => { turns.asked++; return { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }; }, noteSpend: () => { }, releaseSpend: () => { }, writer, ...(clearLandMs ? { clearLandMs } : {}), ...(stampLandMs ? { stampLandMs } : {}),
   });
-  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, schedule, getJobs: () => jm, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, claimLandMs, writer, handoverLandMs: 100, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir: dir });
+  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, schedule, getJobs: () => jm, getGroups: () => groups, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, claimLandMs, writer, handoverLandMs: 100, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir: dir });
   deliver.registerFrameRestorer((cid, text, meta) => view.restoreHandedOver(cid, text, meta));
   deliver.registerOwedWake('test-short', { render: () => ({ text: 'the words of the wake', kind: 'peer', fromName: 'Stand-in' }), fell: () => true, cancelled: () => { } });
   // the person's clear of a job over the REAL clear: its store a stand-in that answers «on disk» at once — what is left to wait for is the delivery's own files
@@ -120,7 +124,7 @@ function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined,
   const lift = async (file) => { speed(HEALTHY); stand.unhold(file); await landed(); };
   const landed = async () => { await deliver.whenStashOnDisk({ timeoutMs: 8000 }); await deliver.whenRetryOnDisk({ timeoutMs: 8000 }); await new Promise((r) => setImmediate(r)); };
   const end = () => { for (const f of [STASH, PARK, MEMO]) { stand.unhold(f); stand.failOn(f, false); } try { deliver.closeRetries(); } catch { /* ends */ } try { writer.stop(); } catch { /* ends */ } };
-  return { dir, stand, c, writer, written, later, post, park, asked, waits, stamps, deliver, view, clear, posts, logs, said, goLive, advanceTo, owe, landed, speed, age, hold, lift, end };
+  return { dir, stand, c, writer, written, later, turns, post, park, asked, waits, stamps, deliver, view, clear, posts, logs, said, goLive, advanceTo, owe, landed, speed, age, hold, lift, end };
 }
 
 const SKIP_LINE = "      const skip = !full && inSpell(f);\n";
@@ -131,6 +135,7 @@ const PARK_WAIT = "    if (await park) return null;\n";
 const PARK_SPELL = "    const skip = budgetMs > 0 && inSpell(retryFile);\n";
 const STAMPS_OPEN = ' || slowLeft(retryFile) > 0;';
 const WAKE_UNSAVED = '      if (unsaved) return unsaved;   // B-574d SET TWO, the same law';
+const SINCE_UNSAVED = '        if (unsavedSince) return unsavedSince;   // the same law for the claim made here (B-574d SET TWO)', SINCE_KEPT = '        prep = claimed.prep = since;\n';
 const UNREAD_POSTS = 'release.onDisk = (o) => (landing ? landing(o) : Promise.resolve(true)';
 const ONE_ROOM = "      if (f !== stashFile) { room = Math.max(1, (r.budgetMs - r.ms) || 1);";
 const MEMO_SPELL = "if (!full && !r.deferred && ranOut((r.left || []).find((x) => x.file === f))) openSpell(f); }\n";
@@ -546,6 +551,46 @@ console.log('W15 a claim that failed names a code or the error\'s name, never it
   PLANTS.clear();
   const x = await run(copyOf(SP, [[FAILED_NAME, "`could not be written (${(" + MARK('W15') + ", h.error)})`"]], 'the message in the journal'), bare);
   redIf('W15', x.line.includes('/made/up/path'), 'W15 RED CONTROL (the message in the journal): a path stands in the line', x);
+}
+
+console.log('W16 what came while a bare wake was resumed: its claim, made at the last door, not on disk posts nothing either');
+{
+  const REPORT = 'a report that came meanwhile', MESSAGE = 'a message that came meanwhile';
+  const run = async (S, { pressed = true } = {}) => {
+    const group = { waiting: 1 }, r = rig({ S, groups: { reportsForTurn: () => ({ pending: Array.from({ length: group.waiting }, () => ({ made: 'up' })), unread: 0 }) } });
+    try {
+      // a peer's message with a wake: nothing stashed, its words in the group's log — a BARE claim; then the resume, and while it ran the message
+      // was taken back by its sender, a delivery was parked and a message stashed: both were told this start hands them over
+      const C = cidOf(160), cl = r.view.claimForWake(C, { bare: true }), bare = !!(cl.ok && cl.prep.bare && !cl.prep.releases.length);
+      r.goLive(C); group.waiting = 0;
+      await r.park(C, REPORT); r.deliver.stashFor(C, msg(MESSAGE)); await r.landed();
+      const parked = r.deliver.retryEntries(C).length, n0 = r.posts.length, t0 = r.turns.asked;
+      r.stand.clearApplied(PARK); r.hold(PARK);   // PLACED: the write of the claim made at the last door held
+      const w0 = r.waits(PARK).length, a = await r.view.handOverWake(C, cl, { reason: 'peer-message', lead: 'a made-up message' }), waits = r.waits(PARK).length - w0;
+      const first = { code: a && a.code, posted: r.posts.length - n0, turns: r.turns.asked - t0, stamp: r.posts.length > n0 ? r.posts[r.posts.length - 1].park.filter((e) => e.ho).length : null, parked: r.deliver.retryEntries(C).length, claimed: r.deliver.retryEntries(C).filter((e) => e.ho).length, listed: r.deliver.stashEntries(C).filter((e) => !e.ho).length };
+      const formed = bare && parked === 1 && r.stand.applied(PARK).includes('hold');
+      await r.lift(PARK);
+      let b = null;
+      if (pressed) for (let k = 0; k < 60; k++) { const again = r.view.claimForWake(C); b = again.ok ? await r.view.handOverWake(C, again, { reason: 'job-notification' }) : again; if (!b || b.ok || b.code !== 'claim_not_saved') break; }   // a loaded machine may miss the claim's 150 ms: asked again
+      else for (let k = 0; k < 20 && r.posts.length === n0; k++) await r.advanceTo(r.c.now + 60_000);   // nobody asks: the parked report's own next attempt
+      await r.landed(); await r.advanceTo(r.c.now + 600_000); await r.landed();   // …and nothing goes a second time in the ten minutes after it
+      const mine = r.posts.slice(n0), holds = (t) => mine.filter((p) => p.text.includes(t)).length;
+      return { formed, waits, first, again: { ok: !!(b && b.ok), posts: mine.length, report: holds(REPORT), message: holds(MESSAGE), stamp: mine[0] ? mine[0].park.filter((e) => e.ho).length : null, listed: r.deliver.stashEntries(C).length, left: rowsOf(r.dir, PARK, C).length } };
+    } finally { r.end(); }
+  };
+  PLANTS.clear();
+  const [w, own, x, y] = await Promise.all([run(SH), run(SH, { pressed: false }),
+    run(copyOf(SP, [[SINCE_UNSAVED, `        if (unsavedSince && ${MARK('W16')}) return unsavedSince;   // the copy`]], 'the last door\'s claim not read')),
+    run(copyOf(SP, [[SINCE_KEPT, `        ${MARK('W16r')}; prep = claimed.prep = { ...since, releases: [] };\n`]], 'the last door\'s claim never given back'))]);
+  if (!w.formed || !own.formed) ok(false, 'W16 NOT FORMED: no bare claim, no parked report, or the placed hold never applied', { w, own });
+  else {
+    ok([w, own].every(({ first: f, waits }) => f.code === 'claim_not_saved' && f.posted === 0 && f.turns === 0 && waits === 0), `W16 the claim made at the last door not on disk: refused by name (${w.first.code}), nothing posted (${w.first.posted}), no turn asked of the spend gate (${w.first.turns}); the loop never waited (${w.waits})`, { w, own });
+    ok([w, own].every(({ first: f }) => f.parked === 1 && f.claimed === 0 && f.listed === 1), `W16 …and all it took is given back: the parked report unclaimed (${w.first.claimed} claimed), the message waiting (${w.first.listed})`, { w, own });
+    ok(w.again.ok && w.again.posts === 1 && w.again.report === 1 && w.again.message === 1 && w.again.stamp === 1 && w.again.listed === 0 && w.again.left === 0, `W16 the storage answers, the next hand-over: ONE post carries both (${w.again.posts}), its claim in the park's file at that post (${w.again.stamp}), nothing left`, w);
+    ok(own.again.report === 1 && own.again.left === 0 && own.again.message + own.again.listed === 1, `W16 the storage answers and nobody asks: the parked report goes at its own next attempt, once (${own.again.report}); the message waits for the next turn or went with it, never both (${own.again.listed} waiting, ${own.again.message} gone)`, own);
+  }
+  redIf('W16', x.formed && x.first.posted === 1 && x.first.stamp === 0 && x.first.turns === 1, `W16 RED CONTROL (the last door's claim not read): a billed turn started over a file with no claim (${x.first.stamp} stamped) — a crash there posts it again at the next start`, x);
+  redIf('W16r', y.formed && y.first.posted === 0 && y.first.claimed === 1 && y.first.listed === 0, `W16 RED CONTROL (its releases not kept): the hand-over ended, the report and the message still claimed (${y.first.claimed}, ${y.first.listed} free)`, y);
 }
 
 console.log('W9 the measure');
