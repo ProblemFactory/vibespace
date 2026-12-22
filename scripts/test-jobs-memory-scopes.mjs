@@ -65,6 +65,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';
 import { stopScenes } from './lib/stop-scenes.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -111,6 +112,10 @@ const scratch = () => {
 // scope) waited for FIRST. Never a fixed span, never a short bound read as «false». Every wait is generous (20 s) and its expiry is a NAMED
 // line in `expired`, judged by one HARNESS leg at the end
 const SS = stopScenes({ D: scratch(), mine: [], ROOT: REPO }), PI = require(path.join(REPO, 'src/proc-identity.js'));
+// B-a2fc (主开发 r15612): AN END THAT WAS NOT SENT IS A RED OF ITS OWN, by name. What a run left, or a scene ends itself, is ended by the
+// identity read WHEN ITS NUMBER WAS FIRST SEEN (its start with it), never by the number at the end; one gone by then has none and needs no end
+const { endOwn, endKnown, endLed } = heldEnds((name, answer) => ok(false, name, answer));
+const endSeen = (id, what) => (id ? endKnown(id, what) : null);
 const settled = async (pids, what) => { for (const p of pids) { const id = Number(p) > 1 ? PI.identityOf(Number(p)) : null; if (id) await SS.settleOn(id, `${what} (pid ${p})`); } };
 const goneAll = async (pids, what) => { await settled(pids, what); return pids.every((p) => !alive(p)); };
 const fact = async (fn, what, ms = 20000) => { if (await until(fn, ms, 10)) return true; SS.expired.push(`${what}: not met in ${ms / 1000} s`); return false; };
@@ -196,7 +201,7 @@ const FLOOR = await (async () => {
   const one = () => new Promise((res) => {
     let t0 = 0;
     const c = spawn(NODE, ['-e', `process.on('SIGTERM',()=>{let x=0;for(let i=0;i<${FLOOR_WORK};i++)x+=Math.sqrt(i);process.exit(x>0?0:1)});process.stdout.write('r');setInterval(()=>{},1e5)`], { stdio: ['ignore', 'pipe', 'ignore'] });
-    c.stdout.once('data', () => { t0 = Date.now(); c.kill('SIGTERM'); }); // our own child, by its handle
+    c.stdout.once('data', () => { t0 = Date.now(); endOwn(c, 'a probe child of the floor', 'SIGTERM'); }); // our own child, by its handle
     c.on('exit', () => res(Date.now() - t0));
   });
   const rounds = []; for (let i = 0; i < 3; i++) rounds.push(Math.max(...await Promise.all(Array.from({ length: FLOOR_PAR }, one))));
@@ -549,7 +554,7 @@ leg('§3 REAL ⑦ a stop ENDS THE JOB, never just its holder — systemd < 253 (
     const E = engineIn(scratch())();
     const k = E.jobs.get((E.create({ kind: 'task', name: 'orphan', cmd: { argv: DEAF }, memoryMb: 256, owner }, caller).job || {}).id);
     const up = await running(E, k), b = readJson(path.join(ctlOf(k), 'bound.json')) || {};
-    try { process.kill((await E.pressReady(k), E._readStamp(k)).pid, 'SIGKILL'); } catch { } // the wrapper alone — not its group
+    endKnown((await E.pressReady(k), E._readStamp(k)), 'the wrapper of «orphan», alone'); // by its stamp — not its group
     await fact(() => goneOf(E, k), '(orphan) its wrapper killed alone');
     const orphaned = scopeProcs(b.unit);
     (await E.pressReady(k), E.stop(k));
@@ -758,9 +763,9 @@ leg('§5 REAL ⓒ a SIGKILL from outside is never named an OOM off the hub\'s wh
   const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { sampleDir: cg, sampleMs: 50 } });
   const j = E.jobs.get((E.create({ kind: 'task', name: 'killed-outside', cmd: { argv: [NODE, '-e', 'setInterval(() => {}, 60000)'] }, memoryMb: 1024, owner }, caller).job || {}).id);
   ok(await running(E, j), 'outside: the job runs');
-  const st = (await E.pressReady(j), E._readStamp(j)), kid = Number((fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/))[0]);
+  const st = (await E.pressReady(j), E._readStamp(j)), kid = PI.identityOf((fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/))[0]);
   fs.writeFileSync(path.join(cg, 'memory.events'), 'low 0\nhigh 0\nmax 0\noom 1\noom_kill 3\noom_group_kill 0\n'); // something ELSE of the hub's was OOM-killed meanwhile
-  try { process.kill(kid, 'SIGKILL'); } catch { }
+  endKnown(kid, 'the job of «killed-outside»');
   await settle(E, j);
   const ex = readJson(path.join(ctlOf(j), 'exit.json')) || {};
   ok(lastRun(j).cause === 'error' && !(ex.memory || {}).cause, 'outside: the job SIGKILLed from outside ends an error — not «killed: out of memory» off the hub\'s counter (0259f1ea: oom)', { cause: lastRun(j).cause, memory: ex.memory });
@@ -782,11 +787,12 @@ const procsOfCg = (cg) => { try { return fs.readFileSync(`/sys/fs/cgroup${cg}/cg
 // suite's output (`what`; null = the caller counts it and names it once). → { ok, why, scoped }
 const endRun = (st, b, what, say = console.log) => {
   const r = st && st.pid ? PI.signalIdentity(st, 'SIGKILL', { group: true }) : { ok: false, why: 'no stamp' };
+  if (!r.ok && st && st.pid && r.why !== 'gone' && r.why !== 'pid-recycled') ok(false, `END NOT SENT: SIGKILL to the group of ${what || `a run whose wrapper was ${st.pid}`} — ${r.why}`, r);   // r15612: a refusal is no «gone»
   const unit = String((b && b.unit) || ''), cg = b && b.by === 'cgroup' && typeof b.cgroup === 'string' ? b.cgroup : '';
   const scoped = unit.startsWith(PREFIX) && !!cg && !cg.includes('..') && cg.endsWith(`/${unit}`);
   if (scoped) {
     const ids = procsOfCg(cg).map(Number).filter((q) => Number.isInteger(q) && q > 1 && q !== process.pid).map((q) => PI.identityOf(q)).filter(Boolean);
-    for (const id of ids) if (procsOfCg(cg).includes(String(id.pid))) PI.signalIdentity(id, 'SIGKILL');   // still in ITS scope, read again beside the signal
+    for (const id of ids) if (procsOfCg(cg).includes(String(id.pid))) endKnown(id, `a process in the scope ${unit}`);   // still in ITS scope, read again beside the signal
   } else if (what) say(r.ok
     ? `  · UNDER-KILL, named (r12477 (ii)): ${what} — its group signalled by its stamp; its run has no scope of its own, so a process that left the group is not signalled by this end`
     : `  · UNDER-KILL, named (r12477 (ii)): ${what} — its leader is gone (${r.why}), so nothing is sent to its group, and its run has no scope of its own: a process the group left is not signalled by this end`);
@@ -940,7 +946,7 @@ leg('§3 REAL 主开发 r11165 (unit A, THE JUDGE ONLY) THE TABLE — the BASE\'
     const ex = readJson(path.join(ctl, 'exit.json')) || {}, line = (logOf().match(/\[job-wrapper\] stop: SIG[A-Z]+ — [^\n]*/) || [''])[0];
     const count = (x) => { try { return fs.readFileSync(x, 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } };
     const heard = count(f), rowHeard = count(f2);
-    if (!wEnd && PI.aliveIdentity(wid) === true) PI.signalIdentity(wid, 'SIGKILL', { group: true });   // ours, by its identity (never on a green road)
+    if (!wEnd) endLed(wid, `the wrapper of the table's row ${tag}`);   // it and what it leads, by identity (never on a green road)
     return { tag, reach, land, kind, stopBy: ex.stopBy || null, mainBy: ex.mainBy || null, heard, rowHeard, forced: ex.forced || null, code: ex.code, line };
   };
   // THE TABLE, as data: [reach, the intent lands, its kind] → [how many times the main hears the stop, mainBy, stopBy, the words]
@@ -1002,7 +1008,7 @@ leg('§3 REAL 主开发 r11165 THE TABLE ON THE SCOPE RUNG — one cell: the eng
   await until(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 30000, 10);   // hang guards, never a verdict
   const ex = readJson(exitOf(j)) || {}, heard = (() => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } })();
   const si = lastRun(j)._stopIntent || {};
-  if (E._verifyAlive(st)) PI.signalIdentity(st, 'SIGKILL', { group: true });   // ours, by its identity (test-pid-identity's ratchet)
+  if (E._verifyAlive(st)) endLed(st, 'the wrapper of «scope-cell»');   // it and what it leads, by its stamp (test-pid-identity's ratchet)
   killScopeOf(b.unit);
   stopEngine(E);
   ok(b.by === 'cgroup' && si.landed === true && heard === 1 && ex.stopBy === 'engine' && ex.mainBy === 'engine' && ex.code === 0, `the scope rung (${b.by || 'none'}): the intent landed before the signal, the main heard the stop ${heard} time(s) — stopBy ${ex.stopBy}, mainBy ${ex.mainBy}, code ${ex.code}`, { by: b.by, landed: si.landed, heard, stopBy: ex.stopBy, mainBy: ex.mainBy, code: ex.code });
@@ -1048,9 +1054,9 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const j = E.jobs.get(E.create({ kind: 'task', name: 'nohup-task', cmd: { argv: NOHUP }, memoryMb: 256, owner }, caller).job.id);
     await settle(E, j);
     await lineLanded(j);
-    const ex = readJson(exitOf(j)) || {}, pids = leftPids(j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, run = lastRun(j), snap = E.snapshot(j);
+    const ex = readJson(exitOf(j)) || {}, pids = leftPids(j), left = pids.map((p) => PI.identityOf(p)), b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, run = lastRun(j), snap = E.snapshot(j);
     const out = { E, j, ex, pids, run, snap, b, gone: await goneAll(pids, '(a) the task\'s sleeper at its run\'s end'), procs: procsOfCg(b.cgroup) };
-    for (const p of pids) { try { process.kill(p, 'SIGKILL'); } catch { } }
+    for (const id of left) endSeen(id, 'a sleeper of «nohup-task»');
     killScopeOf(b.unit);
     return ['a', out];
   })());
@@ -1059,14 +1065,14 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const E = engineIn(scratch())({ memorySample: { stopMs: 150 } });
     const j = E.jobs.get(E.create({ kind: 'service', name: 'nohup-svc', cmd: { argv: NOHUP }, restart: 'never', memoryMb: 256, owner }, caller).job.id);
     await settle(E, j);
-    const ex = readJson(exitOf(j)) || {}, pid = leftPids(j)[0], b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
+    const ex = readJson(exitOf(j)) || {}, pid = leftPids(j)[0], left = PI.identityOf(pid), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
     await settled([pid], '(b) the service\'s sleeper at its run\'s end'); // r4341: the drain has answered (its exit record) — read on the fact: a task's would be gone, a service's is quiet
     const kept = alive(pid);
     (await E.pressReady(j), E.stop(j));
     const answered = await fact(() => journal(E, j, /stopped what its last run left running \(1 process\)/), '(b) its stop\'s journal line'); // r4341: the stop's answer first
     await settled([pid], '(b) the kept sleeper after its stop');
     const stopped = answered && !alive(pid);
-    try { process.kill(pid, 'SIGKILL'); } catch { }
+    endSeen(left, 'the sleeper of «nohup-svc»');
     killScopeOf(b.unit);
     return ['b', { E, j, ex, kept, stopped, pid }];
   })());
@@ -1075,7 +1081,7 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     const E = engineIn(scratch())({ memorySample: { stopMs: 150 } });
     const j = E.jobs.get(E.create({ kind: 'service', name: 'nohup-svc-again', cmd: { argv: NOHUP }, restart: 'never', memoryMb: 256, owner }, caller).job.id);
     await settle(E, j);
-    const pid1 = leftPids(j)[0], b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, first = lastRun(j).startedAt;
+    const pid1 = leftPids(j)[0], left1 = PI.identityOf(pid1), b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, first = lastRun(j).startedAt;
     let atSpawn = null;
     const sp = E._spawn.bind(E);
     E._spawn = (job, trig) => { if (atSpawn === null) atSpawn = procsOfCg(b.cgroup); return sp(job, trig); };
@@ -1084,10 +1090,10 @@ leg('§3 REAL ⑫ what a job LEAVES running (the ruling of 2026-10-27): a task\'
     E._spawn = sp;
     const firstGone = !alive(pid1);
     await settle(E, j);
-    const pid2 = leftPids(j)[0], b2 = readJson(path.join(ctlOf(j), 'bound.json')) || {};
+    const pid2 = leftPids(j)[0], left2 = PI.identityOf(pid2), b2 = readJson(path.join(ctlOf(j), 'bound.json')) || {};
     (await E.pressReady(j), E.stop(j));
     await gone([pid2], 1500);
-    for (const p of [pid1, pid2]) { try { process.kill(p, 'SIGKILL'); } catch { } }
+    for (const id of [left1, left2]) endSeen(id, 'a sleeper of «nohup-svc-again»');
     killScopeOf(b.unit); killScopeOf(b2.unit);
     return ['b2', { E, j, st, atSpawn, firstGone }];
   })());
@@ -1212,12 +1218,12 @@ leg('§3 REAL ⑭ one flag, one meaning — a job SIGKILLed ALONE mid-stop kille
     await running(E, j);
     const b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, st = (await E.pressReady(j), E._readStamp(j));
     await until(() => procsOfCg(b.cgroup).length >= procs, 30000, 5); // the job and what it started, in its scope
-    const main = Number(fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]);
+    const main = PI.identityOf(fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]);
     const t0 = Date.now();
     (await E.pressReady(j), E.stop(j));
     const heard = await until(() => fs.readFileSync(lastRun(j).log, 'utf8').includes('[job-wrapper] stop: SIGTERM'), 30000, 5); // the wrapper HOLDS the stop — its own line
     const gap = Date.now() - t0;
-    try { process.kill(main, 'SIGKILL'); } catch { } // an agent's kill -9 of the job alone, mid-stop
+    endKnown(main, 'the job of «killed-alone»'); // an agent's kill -9 of the job alone, mid-stop
     let atExit = null;
     await until(() => { if (fs.existsSync(exitOf(j))) { atExit = procsOfCg(b.cgroup); return true; } return false; }, 30000, 5); // hang guards, never a verdict
     const ex = readJson(exitOf(j)) || {};
@@ -1278,7 +1284,7 @@ leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung:
     E._killStepMs = () => backstopMs;
     const j = E.jobs.get(E.create({ kind, name: `deaf-left-${kind}`, cmd: { argv: DEAF }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 4 of 10)');
-    const pid = leftPids(j)[0], st = (await E.pressReady(j), E._readStamp(j));
+    const pid = leftPids(j)[0], left = PI.identityOf(pid), st = (await E.pressReady(j), E._readStamp(j));
     (await E.pressReady(j), E.stop(j));
     // r13197 (2): the wrapper's END as a named fact (the r4341 harness says an expiry), never a silent 3 s wait — on the loaded runner the
     // intent's 2 s bound, the grace and three cut scans ran past it; the red (backstop 0) ends its wrapper before any record: as before
@@ -1289,7 +1295,7 @@ leg('§3 REAL ㉒ A STOP DRAINS THE GROUP THE WAY AN END DOES — a pod\'s rung:
     const out = { E, j, kind, pid, survived, ex: readJson(exitOf(j)) || {}, run: lastRun(j), snap: E.snapshot(j) };
     out.walkCut = cutIn(jobWords(E, j), runLogOf(j), out.ex.left);   // r13501 (2): the clear's walk cut, said by name
     out.held = held && fs.existsSync(path.join(dir, 'end-held')); out.heldOut = held && fs.existsSync(path.join(dir, 'end-held-out'));   // r13548: the order's own facts
-    endRun(st, null, `㉒ the pod ${kind} deaf-left-${kind}`, ok.say); try { process.kill(pid, 'SIGKILL'); } catch { } // a RED run's survivor never outlives the suite (its group: by the stamp only, B-a2fc)
+    endRun(st, null, `㉒ the pod ${kind} deaf-left-${kind}`, ok.say); endSeen(left, `the deaf member of «deaf-left-${kind}»`); // a RED run's survivor never outlives the suite (its group: by the stamp only, B-a2fc)
     return out;
   };
   const [T, S, Rb] = await Promise.all([one('task'), one('service'), one('task', { backstopMs: 0, held: true })]);
@@ -1324,11 +1330,11 @@ leg('§3 REAL ㉓ THE RECORD SAYS WHAT IT COULD NOT SEE — a process that left 
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 150 } });
     const j = E.jobs.get(E.create({ kind, name: `escaped-${kind}${tag}`, cmd: { argv }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j);
-    const pid = leftPids(j)[0], sid = sidOf(j), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), run = lastRun(j);
+    const pid = leftPids(j)[0], left = PI.identityOf(pid), sid = sidOf(j), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), run = lastRun(j);
     const aliveAtEnd = alive(pid);
     let stopped = null;
     if (kind === 'service') { (await E.pressReady(j), E.stop(j)); await (E._clearing && E._clearing.get(lastRun(j))); stopped = !alive(pid) && journal(E, j, /stopped what its last run left running \(1 process\)/); } // round 11: the stop's clear, awaited — never a 1.5 s window
-    try { process.kill(pid, 'SIGKILL'); } catch { } // (the suite's own: never outlives it)
+    endSeen(left, `the escapee of «escaped-${kind}${tag}»`); // (the suite's own: never outlives it)
     return { E, j, pid, sid, ex, snap, run, aliveAtEnd, stopped };
   };
   // r8881 THE OLD WAIT, PLACED: the child held between setsid() and its exec (it blocks opening a FIFO — no load, no signal), and a
@@ -1345,7 +1351,7 @@ leg('§3 REAL ㉓ THE RECORD SAYS WHAT IT COULD NOT SEE — a process that left 
     const r = await one('task', ['sh', '-c', `sh ${child} >/dev/null 2>&1 </dev/null & ${wait}`], old ? '-placed-old' : '-placed', dir);
     if (given) await given;   // the old wait's child is held to its run's end — `one` then ends it (its pid, the scene's own)
     const cpid = (() => { try { return Number(fs.readFileSync(pf, 'utf8')) || 0; } catch { return 0; } })(), cid = cpid ? PI.identityOf(cpid) : null;
-    if (cid && PI.aliveIdentity(cid) === true) { try { PI.signalIdentity(cid, 'SIGKILL'); } catch { } } // the suite's own child, by its identity
+    endSeen(cid, `the held child of ${old ? 'the old wait' : 'the wait'}`); // the suite's own child, by its identity
     return { ...r, cpid, scanWords: (fs.readFileSync(r.run.log, 'utf8').match(/\[job-wrapper\] stop: [^\n]*/g) || []).filter((l) => SCAN_WORD.test(l)) };
   };
   const [T, S, TL, TO, TP, OP] = await Promise.all([one('task'), one('service'), one('task', ESC_LATE, '-late'), one('task', ESC_LATE_OLD, '-late-old'), realOf('mkfifo') ? placedEsc(SESSION_WAIT, false) : null, realOf('mkfifo') ? placedEsc(SESSION_WAIT_OLD, true) : null]);
@@ -1379,14 +1385,14 @@ leg('§3 REAL ㉔ THE CLEAR SCANS THE GROUP AT CLEAR TIME — a kept process tha
   const FORK = ['sh', '-c', `(sleep 0.3; sleep 30 & echo $! > ${late}; wait) >/dev/null 2>&1 </dev/null & echo "left $!"`];
   const j = E.jobs.get(E.create({ kind: 'service', name: 'forks-later', cmd: { argv: FORK }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
   await settle(E, j);
-  const parent = leftPids(j)[0], ex = readJson(exitOf(j)) || {};
+  const parent = leftPids(j)[0], parentId = PI.identityOf(parent), ex = readJson(exitOf(j)) || {};
   await until(() => fs.existsSync(late) && Number(fs.readFileSync(late, 'utf8')) > 1, 30000, 10); // a hang guard, never a verdict
-  const child = Number(fs.readFileSync(late, 'utf8'));
+  const child = Number(fs.readFileSync(late, 'utf8')), childId = PI.identityOf(child);
   const recordedChild = ((ex.left && ex.left.pids) || []).some((p) => p[0] === child);
   (await E.pressReady(j), E.stop(j));
   await (E._clearing && E._clearing.get(lastRun(j))); // round 11: the stop's clear, awaited — never a 1.5 s window
   const gone = !alive(parent) && !alive(child) && journal(E, j, /stopped what its last run left running/);
-  for (const p of [parent, child]) { try { process.kill(p, 'SIGKILL'); } catch { } }
+  for (const id of [parentId, childId]) endSeen(id, 'a process of «forks-later»');
   ok(!recordedChild && gone && journal(E, j, /stopped what its last run left running \(\d+ process(es)?\)/), `the child forked after the record (pid ${child}, not in its rows) is stopped with its parent — the group is read again at clear time (ef0012b5: the recorded list alone — the child ran on, unsaid)`, { recordedChild, gone, child: alive(child) });
   stopEngine(E);
 });
@@ -1401,10 +1407,10 @@ leg('§3 REAL ㉕ THE KEEPER IS KNOWN BY ITS PID — a child of the job\'s carry
   const IMP = ['sh', '-c', 'f=$(mktemp -u); mkfifo "$f"; sh -c "$1" sh 3<>"$f" & echo "left $!"; sleep 0.1; rm -f "$f"', 'sh', GATE_KEEP_SRC];
   const j = E.jobs.get(E.create({ kind: 'task', name: 'impostor', cmd: { argv: IMP }, memoryMb: 256, owner }, caller).job.id);
   await settle(E, j);
-  const ex = readJson(exitOf(j)) || {}, run = lastRun(j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, imp = leftPids(j)[0];
+  const ex = readJson(exitOf(j)) || {}, run = lastRun(j), b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, imp = leftPids(j)[0], impId = PI.identityOf(imp);
   ok(b.by === 'cgroup' && /systemd 252/.test(b.why || '') && GATE_KEEP_SRC && ex.left && ex.left.n === 1 && !ex.forced && !alive(imp) && ex.scopeEmpty === true && (run.lastLine || '').endsWith('the job left 1 process running — it was stopped; to keep a daemon, run it as a service job'),
     `the impostor is what the job LEFT — stopped by its SIGTERM and said; no «after the stop» for an end with no stop (ef0012b5: taken for the keeper by its command line, then «${'1 process was still in its scope 0.15 s after the stop — its scope was killed'}»)`, { left: ex.left, forced: ex.forced, lastLine: run.lastLine });
-  try { process.kill(imp, 'SIGKILL'); } catch { }
+  endSeen(impId, 'the impostor');
   killScopeOf(b.unit);
   stopEngine(E);
 });
@@ -1417,11 +1423,11 @@ leg('§3 REAL ㉖ A RECORD PAST ITS BOUND SAYS SO — a service that leaves 70 p
   await settle(E, j);
   const ex = readJson(exitOf(j)) || {}, pg = (await E.pressReady(j), E._readStamp(j)).pid, snap = E.snapshot(j);
   const inGroup = () => fs.readdirSync('/proc').filter((e) => /^\d+$/.test(e)).filter((e) => { try { const s = fs.readFileSync(`/proc/${e}/stat`, 'utf8'); const r = s.slice(s.lastIndexOf(')') + 2).split(' '); return Number(r[2]) === pg && r[0] !== 'Z'; } catch { return false; } });
-  const before = inGroup().length;
+  const kept = inGroup(), keptIds = kept.map((p) => PI.identityOf(p)), before = kept.length;   // each by its identity while the group is theirs
   (await E.pressReady(j), E.stop(j));
   await (E._clearing && E._clearing.get(lastRun(j))); // round 11: the stop's clear, awaited — never a 2 s window
   const n = inGroup().length, gone = !n && journal(E, j, /stopped what its last run left running/), walkCut = cutIn(jobWords(E, j), runLogOf(j));   // r13501 (2)
-  for (const p of inGroup()) { try { process.kill(Number(p), 'SIGKILL'); } catch { } }
+  for (const id of keptIds) endSeen(id, 'a sleeper of «seventy»');
   ok(ex.left && ex.left.n === 70 && ex.left.pids.length === 64 && ex.left.recorded === 64 && /\(64 of 70 recorded\)$/.test(snap.run.endWords || ''), `the record names 64 of the 70 it left, and says so — «${snap.run.endWords}» (ef0012b5: «it left 70 processes running — kept…», 64 named, the rest unsaid)`, ex.left && { n: ex.left.n, pids: ex.left.pids.length, recorded: ex.left.recorded });
   judgedUncut(ok, walkCut, '㉖ the seventy', before === 70 && gone && journal(E, j, /stopped what its last run left running \(70 processes\)/), `its stop stops all ${before} (the group read at clear time): ${n} left (ef0012b5: 6 survived)`, { before, after: n });
   stopEngine(E);
@@ -1481,7 +1487,7 @@ leg('§3 REAL ㉘ A KEPT SCOPE\'S STOP UNDER A READ PAST ITS BOUND — SIGTERM b
     const KEPT = ['sh', '-c', `(trap 'echo term > ${flag}' TERM; while :; do sleep 0.2; done) >/dev/null 2>&1 </dev/null & echo "left $!"`];
     const j = E.jobs.get(E.create({ kind: 'service', name: 'kept-db', cmd: { argv: KEPT }, restart: 'never', memoryMb: 256, owner }, caller).job.id);
     await settle(E, j);
-    const ex = readJson(exitOf(j)) || {}, b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, oldDir = path.join('/sys/fs/cgroup', b.cgroup || '/nowhere'), pid = leftPids(j)[0];
+    const ex = readJson(exitOf(j)) || {}, b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, oldDir = path.join('/sys/fs/cgroup', b.cgroup || '/nowhere'), pid = leftPids(j)[0], kept = PI.identityOf(pid);
     const real = E._scopeProcs.bind(E);
     E._scopeProcs = (sc) => (sc.dir === oldDir ? Promise.resolve(null) : real(sc)); // this scope's read: past its bound, every time
     (await E.pressReady(j), E.stop(j));
@@ -1496,7 +1502,7 @@ leg('§3 REAL ㉘ A KEPT SCOPE\'S STOP UNDER A READ PAST ITS BOUND — SIGTERM b
     const l = lastRun(j).left || {};
     const out = { term: fs.existsSync(flag), owed, blind: blindWords, cleared: !!l.cleared, left: ex.left, keptGone: !alive(pid) };
     E._scopeProcs = real;
-    try { process.kill(pid, 'SIGKILL'); } catch { }
+    endSeen(kept, 'the kept process of «kept-db»');
     killScopeOf(b.unit);
     const walkCut = cutIn(jobWords(E, j), runLogOf(j), ex.left);   // r13501 (2)
     stopEngine(E);
@@ -1519,7 +1525,7 @@ leg('§3 REAL ㉙ EVERY START OF A SERVICE WAITS FOR WHAT IS PENDING — the own
     const b1 = readJson(path.join(ctlOf(j), 'bound.json')) || {}, oldDir = path.join('/sys/fs/cgroup', b1.cgroup || '/nowhere');
     const real = E._scopeProcs.bind(E);
     E._scopeProcs = (sc) => (sc.dir === oldDir ? Promise.resolve(null) : real(sc)); // the old scope's read: past its bound
-    const st = (await E.pressReady(j), E._readStamp(j)); try { process.kill(st.pid, 'SIGKILL'); } catch { } // the wrapper alone dies; its job stays in its scope
+    const st = (await E.pressReady(j), E._readStamp(j)); endKnown(st, 'the wrapper of «svc», alone'); // the wrapper alone dies; its job stays in its scope
     await fact(() => !E._verifyAlive(st), '(the old scope\'s read past its bound) the wrapper killed alone');
     await E._sweep();
     let atSpawn = null;
@@ -1549,12 +1555,12 @@ leg('§3 REAL ㉟ A STOP\'S INTENT IS WRITTEN BEFORE ITS SIGNAL — a pod\'s ser
   const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 300 } });
   const j = E.jobs.get(E.create({ kind: 'service', name: 'intent', cmd: { argv: DEAF }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
   await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 5 of 10)');
-  const pid = leftPids(j)[0], st = (await E.pressReady(j), E._readStamp(j));
-  const main = Number(fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]);
+  const pid = leftPids(j)[0], left = PI.identityOf(pid), st = (await E.pressReady(j), E._readStamp(j));
+  const main = PI.identityOf(fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]);
   // THE RACE, made certain: the engine's SIGTERM reaches the job first, the wrapper's group 0.1 s later — the wrapper handles its
   // child's end before its own handler runs (the order a busy box gives at random)
   const kg = E._killGroup.bind(E);
-  E._killGroup = (jj, sig, ...args) => { if (jj !== j || sig !== 'SIGTERM') return kg(jj, sig, ...args); try { process.kill(main, 'SIGTERM'); } catch { } setTimeout(() => kg(jj, sig, ...args), 100); return true; };   // B-6eab: every argument passed on (the train's word, the act's options with its onDone)
+  E._killGroup = (jj, sig, ...args) => { if (jj !== j || sig !== 'SIGTERM') return kg(jj, sig, ...args); endKnown(main, 'the main of «intent»', 'SIGTERM'); setTimeout(() => kg(jj, sig, ...args), 100); return true; };   // B-6eab: every argument passed on (the train's word, the act's options with its onDone)
   (await E.pressReady(j), E.stop(j));
   await ended(E, j);
   const survived = alive(pid), ex = readJson(exitOf(j)) || {};
@@ -1562,7 +1568,7 @@ leg('§3 REAL ㉟ A STOP\'S INTENT IS WRITTEN BEFORE ITS SIGNAL — a pod\'s ser
   const snap = E.snapshot(j);
   ok(!survived && ex.stop === 'SIGTERM' && ex.left && ex.left.kept === true && ex.left.cleared > 0 && /^it left 1 process running — stopped at \d\d:\d\d$/.test(snap.run.endWords || '') && j.state === 'down',
     `the wrapper knew the stop from its intent: what the service left is stopped WITH it at the grace — exit.json left ${JSON.stringify(ex.left && { ...ex.left, pids: undefined })}, «${snap.run.endWords}» (336761e5: kept, no cleared — «kept» until the engine's own clear a tick and a grace later)`, { survived, stop: ex.stop, left: ex.left, end: snap.run.endWords });
-  endRun(st, null, '㉟ the pod service intent', ok.say); try { process.kill(pid, 'SIGKILL'); } catch { }
+  endRun(st, null, '㉟ the pod service intent', ok.say); endSeen(left, 'the kept process of «intent»');
   stopEngine(E);
 });
 
@@ -1578,7 +1584,7 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: grace } }); // ONE grace: the wrapper's and the engine's
     const j = E.jobs.get(E.create({ kind: 'service', name: `deaf-main-${grace}`, cmd: { argv: ['sh', '-c', `${ESC} trap "" TERM; echo ready; exec sleep 60`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j) && fs.existsSync(pidF), 'the job\'s «ready» before the leg acts (wait 6 of 10)');
-    const esc = Number(fs.readFileSync(pidF, 'utf8')), st = (await E.pressReady(j), E._readStamp(j)), step = E._killStepMs();   // row B-1ec1 slice A (主开发 r14247): from this scene on, a stamp read and a press AS THE DOORS MAKE THEM — the run's two records awaited first (pressReady), never «not read yet»
+    const esc = Number(fs.readFileSync(pidF, 'utf8')), escId = PI.identityOf(esc), st = (await E.pressReady(j), E._readStamp(j)), step = E._killStepMs();   // row B-1ec1 slice A (主开发 r14247): from this scene on, a stamp read and a press AS THE DOORS MAKE THEM — the run's two records awaited first (pressReady), never «not read yet»
     // round 11: THE ORDER, BY EVENTS — the engine's kill step (its SIGKILL to the wrapper's group) reaching the wrapper ALIVE
     // before its exit record exists (e7147b71's red: killed mid-drain) — never the leg's poll of when it SAW the record (under
     // load a poll lags: 1198 ms seen against a 1.1 s step, the record already whole)
@@ -1598,7 +1604,7 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
     }
     const terms = (() => { try { return [Math.round(fs.statSync(termF).mtimeMs)]; } catch { return []; } })();   // the note's own write time: the escapee's first SIGTERM
     const ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), escAlive = alive(esc);
-    try { process.kill(esc, 'SIGKILL'); } catch { } endRun(st, null, `the pod service deaf-main-${grace}`, ok.say);
+    endSeen(escId, `the escapee of «deaf-main-${grace}»`); endRun(st, null, `the pod service deaf-main-${grace}`, ok.say);
     stopEngine(E);
     return { grace, step, cutByEngine: !!(cut && cut.alive && !cut.exit), termIn: terms.length ? terms[0] - t0 : -1, deadIn: deadAt ? deadAt - t0 : -1, exitIn: exitAt ? exitAt - t0 : -1, goneIn: goneAt ? goneAt - t0 : -1, escAlive, stopBy: ex.stopBy || null, left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '' };
   };
@@ -1647,7 +1653,7 @@ leg('§3 REAL ㊾ A STOP HEARD IS A STOP HEARD — what got less than the full g
     await E._sweep();
     const h = pidIn(hPid), x = pidIn(xPid), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j);
     const r = { how, grace, helperTerms: termsIn(hTerm, t0), helperAlive: alive(h), escTerms: termsIn(xTerm, t0), esc: x, escAlive: alive(x), forced: ex.forced || null, left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '' };
-    for (const p of [h, x]) if (p && alive(p) && ours(p, dir)) { try { process.kill(p, 'SIGKILL'); } catch { } } // a RED run's leftover: ours, by identity
+    for (const p of [h, x]) { const id = PI.identityOf(p); if (id && ours(p, dir)) endKnown(id, `a leftover of «heard-${how}»`); } // a RED run's leftover: ours by its command line, read after its identity
     r.walkCut = cutIn(jobWords(E, j), runLogOf(j), ex.left);   // r13501 (2)
     endRun(st, null, `the pod ${kind} heard-${how}`, ok.say);
     stopEngine(E);
@@ -1747,9 +1753,9 @@ leg('§3 REAL ㊿ B-e212 (主开发 r8001 / r8008): WHAT A PROCESS THAT HEARD TH
     const w = pidIn(f('w.pid')), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), log = (() => { try { return fs.readFileSync(lastRun(j).log, 'utf8'); } catch { return ''; } })();
     const w2 = pidIn(f('w2.pid'));
     const r = { scene, form, formed: formed && drained, w2: w2 > 1, w2AtWord, w2Terms: lines(f('w2.term')).length, mark: lines(f('m.term')).length > 0, wTerms: lines(f('w.term')).length, wDone: fs.existsSync(f('w.done')), wAlive: alive(w), left: ex.left ? { ...ex.left, pids: undefined } : null, end: (snap.run && snap.run.endWords) || '', said: /\[job-wrapper\] stop: \d+ process(es)? started by what heard the stop (is|are) left to finish within the grace/.test(log) };
-    for (const p of [w, w2, pidIn(f('p.pid')), pidIn(f('m.pid'))]) if (p && alive(p)) { try { const id = PI.identityOf(p); if (id && fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) PI.signalIdentity(id, 'SIGKILL'); } catch { } }   // a RED run's leftover: ours by its command line, ended by its identity
-    if (w2c) PI.signalIdentity(w2c, 'SIGKILL');   // the second worker's one child, by the identity read at the word (ended at the close on every green road)
-    PI.signalIdentity(st, 'SIGKILL');   // the wrapper, by its identity (gone already on every green road)
+    for (const p of [w, w2, pidIn(f('p.pid')), pidIn(f('m.pid'))]) if (p && alive(p)) { let id = null; try { id = PI.identityOf(p); if (!fs.readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) id = null; } catch { id = null; } endSeen(id, `a leftover of B-e212 ${scene} ${form}`); }   // a RED run's leftover: ours by its command line, ended by its identity
+    endSeen(w2c, `the second worker's child, B-e212 ${scene} ${form}`);   // the second worker's one child, by the identity read at the word (ended at the close on every green road)
+    endKnown(st, `the wrapper of B-e212 ${scene} ${form}`);   // by its identity (gone already on every green road)
     stopEngine(E);
     return r;
   };
@@ -1817,7 +1823,7 @@ leg('§3 REAL ㊿L B-e212\'s SECOND ROAD (主开发 r8131 (l), its cure r8458): 
     const up = (id) => !!id && PI.aliveIdentity(id) === true, met = (id) => !!id && killedBy.has(Number(id.pid)), left = lastRun(j).left || {};
     const r = { tag, road, kept, formed, mark: fs.existsSync(f('mark')), cHeard: fs.existsSync(f('c.term')), cMet: met(ids.c), dMet: met(ids.d), cAlive: up(ids.c), dAlive: up(ids.d), cleared: !!left.cleared, cut: left.cut ? String(left.cut.why) : null, notStoppedSaid: journal(E, j, /^stopped \d+ of the \d+ processes its last run left running .*; not stopped: 1 still standing 1 s after its SIGKILL/), neverStoppedWhole: !journal(E, j, /^stopped what its last run left running/), said: journal(E, j, /stopped what its last run left running \(\d+ process(es)?\).*\(\d+ left to finish within the grace/), saidEnd: journal(E, j, /\(\d+ left to finish within the grace; \d+ ended at the grace's close\)/) };
     withholdC.delete(f('c.pid'));   // the withheld kill given back: the leg ends what it made
-    for (const id of Object.values(ids)) if (up(id)) { try { PI.signalIdentity(id, 'SIGKILL'); } catch { } }   // ours, each by the identity read when it was first seen
+    for (const [n, id] of Object.entries(ids)) endSeen(id, `${n} of ㊿L ${tag}`);   // ours, each by the identity read when it was first seen
     r.walkCut = cutIn(r.cut, jobWords(E, j), runLogOf(j));   // r13501 (2): the clear's walk cut, said by name
     stopEngine(E);
     return r;
@@ -1882,12 +1888,12 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
     const j = E.jobs.get(E.create({ kind: 'task', name: `who-${how}`, cmd: { argv: ['sh', '-c', `${MEMBER} echo ready; ${how === 'alone' ? 'exec sleep 30' : how === 'race' ? 'sleep 0.5' : `while [ ! -e ${go} ]; do sleep 0.02; done`}`] }, memoryMb: 1024, owner }, caller).job.id);
     const pidOf = () => { try { const t = fs.readFileSync(pidF, 'utf8'); return /^\d+\s*$/.test(t) ? Number(t) : 0; } catch { return 0; } };
     const formed = await until(() => ready(j) && pidOf() > 0, 30000, 10);   // FORMED: the member stands with its trap set
-    const member = pidOf(), st = (await E.pressReady(j), E._readStamp(j));
+    const member = pidOf(), memberId = PI.identityOf(member), st = (await E.pressReady(j), E._readStamp(j));
     // the placed neighbour: started AFTER the wrapper (its start ≥ the stamp's), its own group — what the scan reads env by env
     const neighbour = placeUnread ? spawn('sleep', ['30'], { detached: true, stdio: 'ignore' }) : null;
     if (neighbour) { neighbour.unref(); fs.writeFileSync(placedF, String(neighbour.pid)); }
     const t0 = Date.now();
-    if (how === 'alone') { if (E._verifyAlive(st)) process.kill(st.pid, 'SIGTERM'); } // the wrapper ALONE — never its group (its identity proven first)
+    if (how === 'alone') { endKnown(st, `the wrapper of «who-${how}», alone`, 'SIGTERM'); } // the wrapper ALONE, by its stamp — never its group
     else { if (!placeUnread) fs.writeFileSync(path.join(ctlOf(j), 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: t0, id: `leg-${t0}`, run: path.basename(ctlOf(j)) })); fs.writeFileSync(go, ''); } // the engine's intent; its signal never left — then the job ends (r5663: the placed scene writes none — its outcome is B, the hosted red's)
     let goneAt = 0;
     await until(() => { if (!alive(member)) { goneAt = Date.now(); return true; } return false; }, 30000, 5); // hang guards, never a verdict
@@ -1895,8 +1901,8 @@ leg('§3 REAL ㊶ WHO SIGNALLED WHOM — a pod\'s task whose helper ends cleanly
     const termAt = (() => { try { return fs.readFileSync(termF, 'utf8').trim() === 'heard' ? Math.round(fs.statSync(termF).mtimeMs) : 0; } catch { return 0; } })();   // the mark's own write time, read after the exit
     const logText = fs.readFileSync(lastRun(j).log, 'utf8'), ex = readJson(exitOf(j)) || {}, said = (logText.match(/\[job-wrapper\] stop: [^\n]*/) || [''])[0];
     const saids = logText.match(/\[job-wrapper\] stop: [^\n]*/g) || [];   // r5663: EVERY stop line, in order (the race's judge reads them all)
-    if (neighbour) { try { process.kill(neighbour.pid, 'SIGKILL'); } catch { } }
-    try { process.kill(member, 'SIGKILL'); } catch { } endRun(st, null, `the pod task who-${how}`, ok.say);
+    if (neighbour) endOwn(neighbour, `the placed neighbour of «who-${how}»`);
+    endSeen(memberId, `the member of «who-${how}»`); endRun(st, null, `the pod task who-${how}`, ok.say);
     stopEngine(E);
     return { how, placed: placeUnread, formed, heard: termAt > 0, heardIn: termAt ? termAt - t0 : -1, goneIn: goneAt ? goneAt - t0 : -1, stopBy: ex.stopBy || null, left: ex.left || null, forced: ex.forced || null, said, saids, code: ex.code };
   };
@@ -1984,14 +1990,14 @@ leg('§3 REAL ㊸ A SIGNAL GOES TO A PROVEN IDENTITY — a pod\'s task whose MAI
     const j = E.jobs.get(E.create({ kind: 'task', name: 'setsid-main', cmd: { argv: ['setsid', 'sh', '-c', `trap ': > ${termF}; exit 0' TERM; echo ready; while :; do sleep 0.1; done`] }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 8 of 10)');
     const st = (await E.pressReady(j), E._readStamp(j)), main = Number((() => { try { return fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]; } catch { return 0; } })());
-    const mainPgrp = (() => { try { const t = fs.readFileSync(`/proc/${main}/stat`, 'utf8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[2]); } catch { return 0; } })();
+    const mainId = PI.identityOf(main), mainPgrp = (() => { try { const t = fs.readFileSync(`/proc/${main}/stat`, 'utf8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[2]); } catch { return 0; } })();
     const t0 = Date.now();
     (await E.pressReady(j), E.stop(j));
     await fact(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 'the job\'s end after its stop (termAt)');
     const heardAt = mtimeOf(termF);   // the main's own builtin write, its time the SIGTERM's (r7920's form: never a `date` child the drain can reach)
     const toldAt = mtimeOf(path.join(ctlOf(j), 'stopping.json')), told = (readJson(path.join(ctlOf(j), 'stopping.json')) || {}).by || null;
     const ex = readJson(exitOf(j)) || {}, said = (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: [^\n]*/) || [''])[0];
-    if (alive(main)) { try { process.kill(main, 'SIGKILL'); } catch { } }
+    endSeen(mainId, 'the main of «setsid-main»');
     stopEngine(E);
     return { main, mainPgrp, wrapper: st.pid, formed: main > 0 && mainPgrp === main, heardIn: heardAt ? Math.round(heardAt) - t0 : -1, told, toldAt, heardAt, road: ex.stopWord === true ? 'word' : 'disk', code: ex.code, signal: ex.signal, stopBy: ex.stopBy, mainBy: ex.mainBy, forced: ex.forced || null, said };
   };
@@ -2018,7 +2024,7 @@ leg('§3 REAL ㊹ ONE SIGNAL PER PID PER STOP STEP — a main that cleans up 0.3
     const j = E.jobs.get(E.create({ kind: 'task', name: `one-${how}`, cmd: { argv: [NODE, '-e', SIGMAIN(f)] }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 9 of 10)');
     const st = (await E.pressReady(j), E._readStamp(j)), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
-    if (how === 'engine') (await E.pressReady(j), E.stop(j)); else process.kill(st.pid, how); // the engine's stop — or the wrapper ALONE
+    if (how === 'engine') (await E.pressReady(j), E.stop(j)); else endKnown(st, `the wrapper of «one-${how}», alone`, how); // the engine's stop — or the wrapper ALONE
     await fact(() => fs.existsSync(exitOf(j)) && !alive(st.pid), `(${rung}, ${how}) the job's end after its stop`);
     const heard = (() => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => l.split(' ')[1]); } catch { return []; } })();
     const ex = readJson(exitOf(j)) || {};
@@ -2047,13 +2053,13 @@ leg('§3 REAL ㊹c B-c134 A STOP ENDS THE WHOLE TREE, ONE SIGNAL A PROCESS — a
     const j = E.jobs.get(E.create({ kind: 'task', name: `tree-${rung}`, cmd: { argv: ['sh', '-c', `setsid env -i ${NODE} ${kid} & wait`] }, memoryMb: 1024, owner }, caller).job.id);
     await fact(() => fs.existsSync(pf), '(㊹c) the setsid child up — its pid written after its handlers');   // r4408 (box row 824): this job prints no «ready» — the old wait expired silently after 6 s and went on; the fact is the child's own pid file
     const st = (await E.pressReady(j), E._readStamp(j)), b = readJson(path.join(ctlOf(j), 'bound.json')) || {};
-    const kp = Number(fs.readFileSync(pf, 'utf8')) || 0;
+    const kp = Number(fs.readFileSync(pf, 'utf8')) || 0, kidId = PI.identityOf(kp);
     (await E.pressReady(j), E.stop(j));
     await fact(() => fs.existsSync(exitOf(j)) && !alive(st.pid), `(㊹c ${rung}) the job's end after its stop`);
     await fact(() => !alive(kp), `(㊹c ${rung}) the setsid child's own end`); // r4341: it cleans up 0.3 s after its signal (quiet, but ending by itself) — its END is the fact
     const heard = (() => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => l.split(' ')[1]); } catch { return []; } })();
     const left = alive(kp);
-    try { if (left) process.kill(kp, 'SIGKILL'); } catch { }
+    endSeen(kidId, `the setsid child of «tree-${rung}»`);
     endRun(st, b, `the ${rung} task tree-${rung}`, ok.say);
     killScopeOf(b.unit);
     stopEngine(E);
@@ -2083,7 +2089,7 @@ leg('§3 REAL ㊺ A STOP GOES ONCE — a process that cleans up 0.3 s on its fir
     const st = (await E.pressReady(j), E._readStamp(j)), b = readJson(path.join(ctlOf(j), 'bound.json')) || {}, heard = () => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(' ')[1]); } catch { return []; } };
     const stopLines = () => { try { return (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: /g) || []).length; } catch { return 0; } };
     const handled = () => { try { return (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: SIG[A-Z]+ — /g) || []).length; } catch { return 0; } };   // the handler's own line for a signal it heard
-    const wrapperOnly = (sig) => { if (E._verifyAlive(st)) process.kill(st.pid, sig); }; // the wrapper ALONE, its identity proven (it waits on the cleanup)
+    const wrapperOnly = (sig) => { endKnown(st, `the wrapper of «once-${how}», alone`, sig); }; // the wrapper ALONE, its identity proven (it waits on the cleanup)
     let second = null;
     // B-c865 (red on master .371 / .388, green on retry): the cleanup is released once the WRAPPER has handled the stop (its own
     // «stop:» line), never the moment the main heard the group's signal — on a loaded runner the wrapper's handler ran after the
@@ -2214,7 +2220,7 @@ const oK=process.kill;process.kill=function(pid,sig){if(main&&reaped&&pid===main
     const argv = how === 'intent' ? ['sh', '-c', `while [ ! -e ${rel} ]; do sleep 0.02; done`] : how === 'race' ? ['sh', '-c', 'sleep 0.4'] : ['sh', '-c', `(trap "" TERM; while [ ! -e ${rel} ]; do sleep 0.05; done) & ${placeUnread ? `while [ ! -e ${go} ]; do sleep 0.02; done` : 'sleep 0.2'}; exit 0`];
     const specPath = path.join(ctl, 'spec.json');
     fs.writeFileSync(specPath, JSON.stringify({ argv, cwd: dir, env: { PATH: process.env.PATH, VIBESPACE_JOB_ID: `jb-reuse-${how}` }, kind: 'task', memory: { mb: 0, askedMb: 0, rungs: [], stopMs: 10000 } }));
-    const w = spawn(NODE, ['-r', pre, path.join(dir, 'bin', 'job-wrapper.js'), ctl, specPath, '--proto=' + WRAPPER_PROTO], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, HOME: dir, VIBESPACE_SKIP_AGENT_HOOKS: '1', REUSE_LOG: logF, REUSE_HOLDER: String(holder.pid) } });
+    const w = spawn(NODE, ['-r', pre, path.join(dir, 'bin', 'job-wrapper.js'), ctl, specPath, '--proto=' + WRAPPER_PROTO], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, HOME: dir, VIBESPACE_SKIP_AGENT_HOOKS: '1', REUSE_LOG: logF, REUSE_HOLDER: String(holder.pid) } }), wid = PI.identityOf(w.pid);
     let wEnd = false; w.on('exit', () => { wEnd = true; });
     const logOf = () => { try { return fs.readFileSync(path.join(ctl, 'current.log'), 'utf8'); } catch { return ''; } };
     // the placed neighbour: started AFTER the main's stamp (its start ≥ it), its own group — what the drain scan reads env by env; then the go
@@ -2222,14 +2228,14 @@ const oK=process.kill;process.kill=function(pid,sig){if(main&&reaped&&pid===main
     if (placeUnread) { await until(() => fs.existsSync(path.join(ctl, 'pid.json')), 30000, 10); neighbour = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' }); neighbour.unref(); fs.writeFileSync(placedF, String(neighbour.pid)); fs.writeFileSync(go, ''); }
     if (how === 'race') { await sleep(150); fs.writeFileSync(path.join(ctl, 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), id: 'leg-race', run: path.basename(ctl) })); }   // r11118: an intent names its run
     else if (how === 'intent') { await until(() => fs.existsSync(path.join(ctl, 'pid.json')), 30000, 10); fs.writeFileSync(path.join(ctl, 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), id: 'leg-intent', run: path.basename(ctl) })); } // the engine's intent (r11118: naming its run); its group signal never comes
-    else { await until(() => { try { return fs.readFileSync(logF, 'utf8').includes('main-exit'); } catch { return false; } }, 30000, 10); if (!wEnd) w.kill('SIGTERM'); await until(() => stopLines(logOf()).some((l) => !SCAN_WORD.test(l)), 30000, 5); } // while it drains the deaf leftover (the wrapper by its handle); its OWN «stop:» line — never the scan's word
+    else { await until(() => { try { return fs.readFileSync(logF, 'utf8').includes('main-exit'); } catch { return false; } }, 30000, 10); if (!wEnd) endOwn(w, `the wrapper of ㊻ ${how}`, 'SIGTERM'); await until(() => stopLines(logOf()).some((l) => !SCAN_WORD.test(l)), 30000, 5); } // while it drains the deaf leftover (the wrapper by its handle); its OWN «stop:» line — never the scan's word
     fs.writeFileSync(rel, ''); // the job ends (intent) / the leftover ends (drain)
     await until(() => wEnd, 30000, 10); await sleep(100); // hang guard, never a verdict
     const ex = readJson(path.join(ctl, 'exit.json')) || {}, all = stopLines(logOf()), line = all.find((l) => !SCAN_WORD.test(l)) || '', first = all[0] || '', scanWords = all.filter((l) => SCAN_WORD.test(l));
     const pl = (() => { try { return fs.readFileSync(logF, 'utf8').trim().split('\n'); } catch { return []; } })();
-    if (!heard) holder.kill('SIGKILL'); // ours, by its handle
-    if (neighbour) neighbour.kill('SIGKILL'); // ours, by its handle
-    if (!wEnd) { try { process.kill(-w.pid, 'SIGKILL'); } catch { } }
+    if (!heard) endOwn(holder, `the holder of ㊻ ${how}`); // ours, by its handle
+    if (neighbour) endOwn(neighbour, `the neighbour of ㊻ ${how}`); // ours, by its handle
+    if (!wEnd) endLed(wid, `the wrapper of ㊻ ${how}`);   // it and what it leads (never on a green road)
     return { how, placed: placeUnread, holderHeard: heard, mainBy: ex.mainBy || null, stopBy: ex.stopBy || null, line, first, scanWords, kills: pl.filter((l) => l.startsWith('kill-reaped')), reads: pl.filter((l) => l === 'read-reaped').length };
   };
   const R46 = await Promise.all([one('intent'), one('drain'), one('race'), one('drain', { placeUnread: true })]);

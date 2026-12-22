@@ -2,8 +2,6 @@
 "scripts/test-cli-env.mjs": 1,
 "scripts/test-desktop-app-keeper.mjs": 2,
 "scripts/test-hub-program-starts.mjs": 1,
-"scripts/test-job-logs-sweep-heavy.mjs": 1,
-"scripts/test-jobs-memory-scopes.mjs": 1,
 "scripts/test-reset-credit-ui.mjs": 2,
 "scripts/test-starts-via-starter.mjs": 5
 }

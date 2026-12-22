@@ -21,6 +21,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { JobManager } = require(path.join(ROOT, 'src/jobs.js'));
@@ -29,6 +30,8 @@ let LS = null; try { LS = require(path.join(ROOT, 'src/job-logs-sweep.js')); } c
 
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); } };
+// B-a2fc (主开发 r15612): an end that was not sent is a red of its own, by name
+const { endOwn } = heldEnds((name, answer) => ok(false, name, answer));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 15000, step = 10) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(step); } return false; };
 const DAY = 864e5;
@@ -119,12 +122,12 @@ const callsDuring = (dir, fn) => {
   return calls;
 };
 const wrapperOf = (dir, id, ts) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'job-logs', id, String(ts), 'pid.json'), 'utf8')); } catch { return null; } };
-/** end a run's wrapper and its group — only after its cmdline names THIS scratch dir's wrapper (never a pid taken on trust) */
+/** end a run's wrapper and its group — by its stamp (pid and start, read again at the signal) and only after its cmdline names THIS scratch
+ *  dir's wrapper (never a pid taken on trust). true = sent: every caller asserts it, so an end that was not sent is that check's red */
 const endWrapper = (stamp, ctl) => {
   let cmd = ''; try { cmd = fs.readFileSync(`/proc/${stamp.pid}/cmdline`, 'utf8'); } catch { return false; }
   if (!(stamp.pid > 1 && cmd.includes('job-wrapper.js') && cmd.includes(ctl) && PI.aliveIdentity(stamp) === true)) return false;
-  try { process.kill(-stamp.pid, 'SIGKILL'); } catch { try { process.kill(stamp.pid, 'SIGKILL'); } catch { } }
-  return true;
+  return PI.signalIdentity(stamp, 'SIGKILL', { group: true }).ok;
 };
 
 try {
@@ -170,7 +173,7 @@ try {
   await sweepAt(J1, Date.now() + 15 * DAY);
   ok(verdictOf(has(liveDir)), 'a run no record lists whose wrapper LIVES stays past the retention');
   ok(!has(badDir), 'round 3 §5: a run whose stamp cannot be read, and that no running process\'s argv names, GOES (no clock — its one writer, the wrapper, is not running)');
-  live.kill('SIGKILL'); await until(() => PI.aliveIdentity(stampOf(live.pid) || { pid: live.pid, starttime: -1 }) !== true, 3000);
+  endOwn(live, 'the live run of P2'); await until(() => PI.aliveIdentity(stampOf(live.pid) || { pid: live.pid, starttime: -1 }) !== true, 3000);
   await sleep(50);
   await sweepAt(J1, Date.now() + 15 * DAY);
   ok(!has(liveDir), '…and goes once its process has ended');
@@ -248,7 +251,7 @@ try {
   const gcDead = seedRun(d1, gcT, Date.now() - 30 * DAY), gcLive = seedRun(d1, gcT, Date.now() - 40 * DAY, { stamp: stampOf(live2.pid) });
   await gcAt(J1, Date.now());
   ok(!J1.jobs.has(gcT) && !has(gcDead) && verdictOf(has(gcLive)), 'the gc\'s leg (a): record gone, its finished run removed by the worker, a run whose wrapper lives kept');
-  live2.kill('SIGKILL'); await until(() => PI.aliveIdentity(stampOf(live2.pid) || { pid: live2.pid, starttime: -1 }) !== true, 3000); await sleep(50);
+  endOwn(live2, 'the live run of the gc leg'); await until(() => PI.aliveIdentity(stampOf(live2.pid) || { pid: live2.pid, starttime: -1 }) !== true, 3000); await sleep(50);
   await sweepAt(J1, Date.now() + 15 * DAY);
   ok(!has(gcLive) && !has(d1, 'job-logs', gcT), 'WHO REMOVES WHAT A WHOLE-DIR VERDICT LEFT: the law\'s pass — once that run ended and its newest file aged past the retention, its dir and the job dir no record names are gone');
   // a whole-dir removal the storage did not take (HELD) is owed: re-sent before the next pass
@@ -322,7 +325,7 @@ try {
     const hubF = path.join(tmp, 'exiting-hub.cjs');
     fs.writeFileSync(hubF, `const LS = require(${JSON.stringify(path.join(ROOT, 'src/job-logs-sweep.js'))}); const R = LS.createRemover({ logsDir: ${JSON.stringify(path.join(tmp, 'exit-logs'))}, workerPath: ${JSON.stringify(blockF)} });\nR.sweep({ keep: {}, cutoff: 0, max: 1 }); const fs = require('fs'); const w = setInterval(() => { if (!fs.existsSync(${JSON.stringify(markX)})) return; clearInterval(w); setTimeout(() => { R.stop(); const t = Date.now(); process.on('exit', () => process.stderr.write('EXIT ' + (Date.now() - t) + '\\n')); process.exit(0); }, 50); }, 10);   // r1283 (7): it stops once its child is AT the FIFO (its mark), never after a fixed wait\n`);
     const t0 = Date.now();
-    const r = await new Promise((resolve) => { const c = spawn(process.execPath, [hubF], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = ''; c.stderr.on('data', (d) => { err += d; }); const k = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 6000); c.on('exit', (code, sig) => { clearTimeout(k); resolve({ code, sig, err, ms: Date.now() - t0 }); }); });
+    const r = await new Promise((resolve) => { const c = spawn(process.execPath, [hubF], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = ''; c.stderr.on('data', (d) => { err += d; }); const k = setTimeout(() => endOwn(c, 'a hub that did not end in 6 s'), 6000); c.on('exit', (code, sig) => { clearTimeout(k); resolve({ code, sig, err, ms: Date.now() - t0 }); }); });
     // B-323e (the fresh read's weak leg): the hub's exit closes the starter's pipe and the starter ends the children it holds — no
     // reader is left on the FIFO (ENXIO); one still there is released here and the leg says so
     await sleep(300);
@@ -394,7 +397,7 @@ try {
     ok(gateOf(has(evNamed)) && !has(evNone), 'KEPT UNTIL EVIDENCE, NO CLOCK: an unjudgeable stamp\'s run named by a running process\'s argv is KEPT; with no process naming it, it goes');
     ok(verdictOf(has(evStranger)), 'the stranger\'s side: another instance\'s wrapper with the same job id and run stamp (a copied data dir) KEEPS our run — the safe side');
     ok(verdictOf(has(evThisBoot)), 'a stamp that says THIS boot (its boot id) is never evidence of an end, even with no process naming it');
-    nm.kill('SIGKILL'); st2.kill('SIGKILL'); await until(() => { try { fs.statSync('/proc/' + nm.pid); return false; } catch { return true; } }, 3000, 10);
+    endOwn(nm, 'the process that names the run'); endOwn(st2, 'the process of another instance'); await until(() => { try { fs.statSync('/proc/' + nm.pid); return false; } catch { return true; } }, 3000, 10);
     const JW2 = path.join(GE, 'jb-1111000f'); const wObj = seedAt(path.join(JW2, String(OLD)), { 'pid.json': '{}', 'current.log': 'x\n' });
     const wAns2 = await RE.whole(['jb-1111000f']);
     ok(!has(JW2) && verdictOf((wAns2.gone || []).includes('jb-1111000f')), '…and a whole-dir verdict takes such a run too when nothing names it (the release removed it; round 1 kept it for ever)');
@@ -747,7 +750,7 @@ try {
       await sleep(150);
       const left6 = fs.readdirSync(n6).filter((n) => /\.corrupt-/.test(n));
       ok(gateOf(ro1.jm.readOnly) && gateOf(ro2.jm.readOnly) && left6.length === 0 && gateOf(fs.readFileSync(SF, 'utf8').startsWith('[{"id":"jb-70rn0006"')) && !ro1.items.length && !ro2.items.length && !(ro2.jm._logsNoteOwed && ro2.jm._logsNoteOwed.store) && ro1.logs.concat(ro2.logs).filter((l) => /a read-only engine: nothing is set aside, noted or filed from it/.test(l)).length === 2, 'round 4 §3: a READ-ONLY engine whose read fails (torn bytes; an EIO) says it in its own log and writes NOTHING — no set-aside, no copy, no note, no item', { left6, items: ro1.items.length + ro2.items.length });
-      ro1.jm.shutdown(); ro2.jm.shutdown(); try { holder.kill('SIGKILL'); } catch { }
+      ro1.jm.shutdown(); ro2.jm.shutdown(); endOwn(holder, 'the live engine\'s stand-in');
     }
     // N8 (round 4 acceptance) AN ENGINE WHOSE INIT FAILED holds no record set it can trust (here its lock could not be taken, so its
   // store was never read): a direct pass and the hourly gc refuse — the run its unread store lists and an unnamed dir both stay
@@ -885,7 +888,7 @@ try {
       { const d2 = seedRun(x, 'jb-a9c0ffe2', Date.now() - 2 * DAY, { stamp: null, files: ['current.log'] }); fs.writeFileSync(path.join(d2, 'pid.json'), '{}'); }
       const [v1, v2] = await Promise.all([goneOf(rmLanded(X, 'jb-a9c0ffe1')), goneOf(rmLanded(X, 'jb-a9c0ffe2'))]);   // both handed in this order, then both landings; each read inside its answer
       ok(v1.kept === 'running' && v2.kept === 'unjudgeable', `THE ✕ SAYS WHAT STAYS AND WHY: a run still running ⇒ «${v1.kept}», a stamp that cannot be judged ⇒ «${v2.kept}» (never «still being deleted» for a dir that will not go)`, { v1, v2 });
-      liveX.kill('SIGKILL');
+      endOwn(liveX, 'the live run of the ✕ leg');
       // what is OWED survives a restart: a HELD ✕ → the record keeps it durably → a new engine's first pass removes it
       const real = X._logsRemover(); X._logsRm = { ...real, whole: async () => ({ error: 'held', held: true, gone: [] }), sweep: (...a) => real.sweep(...a), state: (...a) => real.state(...a), settled: () => real.settled(), busy: () => real.busy(), held: () => true, stop: () => real.stop() };
       X._writeArchive([rec('jb-a9c0ffe3')]); const owedRun = seedRun(x, 'jb-a9c0ffe3', Date.now() - DAY);
@@ -946,7 +949,7 @@ try {
     const hub = spawn(process.execPath, [hubS], { stdio: ['ignore', 'pipe', 'ignore'] }); kids.push(hub);
     let out = ''; hub.stdout.on('data', (d) => { out += d; });
     const mid = await until(() => /catch-up: 60 run dir/.test(out) && left() <= 37 && left() >= 22, 15000, 2);   // pass 1 counted + recorded, pass 2 mid-way
-    try { process.kill(hub.pid, 'SIGKILL'); } catch { }
+    endOwn(hub, 'the hub ended in the middle of a batch');
     const atKill = left();
     const orphanFile = () => fs.readdirSync(o5).find((n) => n.startsWith(LS.ORPHAN_PREFIX) && n.endsWith('.json'));
     await until(() => !!orphanFile(), 5000, 5);   // the child's own evidence that it stopped
@@ -971,7 +974,7 @@ try {
     const hub7 = path.join(tmp, 'hub7.cjs');
     fs.writeFileSync(hub7, `const fs = require('fs'); const LS = require(${JSON.stringify(path.join(ROOT, 'src/job-logs-sweep.js'))});\nconst R = LS.createRemover({ logsDir: ${JSON.stringify(path.join(o7, 'job-logs'))}, workerPath: ${JSON.stringify(lateChild)} });\nR.sweep({ keep: { named: [], listed: [], skeleton: [], held: [] }, cutoff: Date.now(), max: 100, orphanDir: ${JSON.stringify(o7)} });\nconst t = setInterval(() => { let p = ''; try { p = fs.readFileSync(${JSON.stringify(pid7)}, 'utf8'); } catch { } if (p) { clearInterval(t); process.stdout.write('CHILD ' + p + '\\n'); } }, 5);   // the child is born (its batch handed) and still starting\nsetInterval(() => { }, 1000);\n`);
     const h7 = spawn(process.execPath, [hub7], { stdio: ['ignore', 'pipe', 'ignore'] }); kids.push(h7);
-    let o7out = ''; const childPid = await new Promise((resolve) => { const k = setTimeout(() => resolve(0), 8000); h7.stdout.on('data', (d) => { o7out += d; const m = /CHILD (\d+)/.exec(o7out); if (m) { clearTimeout(k); try { process.kill(h7.pid, 'SIGKILL'); } catch { } resolve(Number(m[1])); } }); });
+    let o7out = ''; const childPid = await new Promise((resolve) => { const k = setTimeout(() => resolve(0), 8000); h7.stdout.on('data', (d) => { o7out += d; const m = /CHILD (\d+)/.exec(o7out); if (m) { clearTimeout(k); endOwn(h7, 'the hub ended as its child appeared'); resolve(Number(m[1])); } }); });
     const gone = await until(() => { try { fs.statSync('/proc/' + childPid); return false; } catch { return true; } }, 8000, 10);   // the child's own end
     const left7 = runsOn(o7, 'jb-0ld00011').length;
     ok(childPid > 0 && gateOf(gone) && left7 === 20 && !fs.readdirSync(o7).some((n) => n.startsWith(LS.ORPHAN_PREFIX)) && !fs.existsSync(walked), `THE CHILD KNOWS ITS HUB BY WHAT THE HUB TELLS IT: its hub killed the moment the child appeared, the child refused to START the batch (it never listed job-logs) and ended (${20 - left7} of 20 removed)`);
@@ -998,7 +1001,7 @@ try {
     const goneAtFork = async (logsDir, op, args) => {
       try { fs.unlinkSync(pid14); } catch { }   // B-323e: each child writes its own pid
       const h = spawn(process.execPath, [hub14, JSON.stringify([logsDir, op, args])], { stdio: ['ignore', 'pipe', 'ignore'] }); kids.push(h);
-      let o = ''; const pid = await new Promise((resolve) => { const k = setTimeout(() => { try { process.kill(h.pid, 'SIGKILL'); } catch { } resolve(0); }, 8000); h.stdout.on('data', (d) => { o += d; const m = /CHILD (\d+)/.exec(o); if (m) { clearTimeout(k); try { process.kill(h.pid, 'SIGKILL'); } catch { } resolve(Number(m[1])); } }); });
+      let o = ''; const pid = await new Promise((resolve) => { const k = setTimeout(() => { endOwn(h, 'a hub whose child never appeared'); resolve(0); }, 8000); h.stdout.on('data', (d) => { o += d; const m = /CHILD (\d+)/.exec(o); if (m) { clearTimeout(k); endOwn(h, 'the hub ended at the fork'); resolve(Number(m[1])); } }); });
       return pid > 0 && await until(() => { try { fs.statSync('/proc/' + pid); return false; } catch { return true; } }, 8000, 10);
     };
     const g14 = mkDir('g14'); const L14 = path.join(g14, 'job-logs'); fs.mkdirSync(L14, { recursive: true });
@@ -1026,7 +1029,7 @@ try {
     const hx = spawn(process.execPath, [hubX], { stdio: ['ignore', 'pipe', 'ignore'] }); kids.push(hx);
     let outX = ''; hx.stdout.on('data', (d) => { outX += d; });
     const midX = await until(() => /catch-up: 60 run dir/.test(outX) && leftX() <= 34 && leftX() >= 24, 15000, 2);   // pass 1 recorded; pass 2 at least six removals in
-    const exitedX = new Promise((r) => hx.once('exit', r)); try { process.kill(hx.pid, 'SIGTERM'); } catch { } await Promise.race([exitedX, sleep(8000)]);
+    const exitedX = new Promise((r) => hx.once('exit', r)); endOwn(hx, 'the hub told to stop', 'SIGTERM'); await Promise.race([exitedX, sleep(8000)]);
     await sleep(80);
     let recX = null; try { recX = JSON.parse(fs.readFileSync(path.join(x9, 'jobs-logs-sweep.json'), 'utf8')); } catch { }
     const goneX = 60 - leftX();
@@ -1230,7 +1233,7 @@ try {
 } catch (e) {
   fail++; console.error('  ✗ the suite threw — ' + (e && e.stack || e));
 } finally {
-  for (const k of kids) { try { k.kill('SIGKILL'); } catch { } }
+  for (const k of kids) endOwn(k, 'a child of this suite');   // one whose exit is in needs none
   for (const jm of engines) { try { jm.shutdown(); } catch { } for (const t of jm._timers || []) clearInterval(t); }
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }
 }
