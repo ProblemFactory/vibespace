@@ -702,12 +702,14 @@ NOW» is read again and printed.
     release and goes with it. The claim and the Deployment are NAMED by the user, so a user stored with another name makes a
     second, empty workspace, and helm deletes the first one WITH ITS HOME. Take the user letter for letter from the label
     `app.kubernetes.io/instance` printed above, never from the release's name (`u-ada` is the release, `ada` the user). Then,
-    with the very chart the release has now (`helm list -n <ns>`, its CHART), first a dry run:
+    with the very chart the release has now (`helm list -n <ns>`, its CHART), first a dry run (it only reads: nothing is written):
     `helm upgrade <release> <that chart> -n <ns> --reuse-values --set user=<that user> --dry-run | grep -A3 -E '^kind: (Deployment|PersistentVolumeClaim)'`
-    It must print the names the manifest has now; another name, or no claim where the manifest has one: stop. The same command
-    without `--dry-run` and the pipe stores the user. Where the pod template differs, the pod restarts and every running
-    conversation in it ends (above), so tell the person first. Under a parent chart a user stored at the top does not reach the
-    workspace: leave it as it stands and tell the maintainers.
+    It must print the two names the manifest has now, letter for letter: read them with the same pipe behind
+    `helm get manifest <release> -n <ns>`. For the user `ada` both print `name: vibespace-ada` under `kind: Deployment` (the
+    workspace) and `name: vibespace-ada` under `kind: PersistentVolumeClaim` (the home's claim). Another name on either, or no
+    claim where the manifest has one: stop. The same command without `--dry-run` and the pipe stores the user. Where the pod
+    template differs, the pod restarts and every running conversation in it ends (above), so tell the person first. Under a
+    parent chart a user stored at the top does not reach the workspace: leave it as it stands and tell the maintainers.
 - `deploy/fleet-release/status.mjs --id <target>` — one line a release (at the target · staged and held · releasing · still
   stopping · not back · not staged · no road · no Deployment stands · a fact unread · a newest revision pending or failed, with
   the next step), the loud lines first, the fence and the grant present, absent or not read (a read that failed or was refused is
