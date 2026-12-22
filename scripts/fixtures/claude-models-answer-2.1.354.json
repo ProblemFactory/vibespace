@@ -1,0 +1,100 @@
+{
+ "about": "What Claude Code 2.1.354 answered of its models to `initialize` — ONE offline question on 2026-12-22 (the loopback stand-in, a made-up sign-in whose plan says max, no turn; 主开发 r15369). Its models' rows as they came, and of everything else the NAMES alone: `rowLeft` = the rows' other fields, `left` = the reply's (24 of them, the reader's bound that day: a name late in the alphabet may be missing). No value of those fields was kept: which id `resolvedModel` states is not in here.",
+ "cli": "2.1.354",
+ "models": [
+  {
+   "value": "default",
+   "displayName": "Default (recommended)",
+   "description": "Opus 5.6 · For complex work and everyday tasks",
+   "supportedEffortLevels": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ]
+  },
+  {
+   "value": "opus",
+   "displayName": "Opus",
+   "description": "Opus 5.6 · For complex work and everyday tasks",
+   "supportedEffortLevels": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ]
+  },
+  {
+   "value": "fable",
+   "displayName": "Fable",
+   "description": "Fable 5.2 · For your toughest challenges",
+   "supportedEffortLevels": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ]
+  },
+  {
+   "value": "sonnet",
+   "displayName": "Sonnet",
+   "description": "Sonnet 5.6 · Most efficient for simpler tasks",
+   "supportedEffortLevels": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ]
+  },
+  {
+   "value": "haiku",
+   "displayName": "Haiku",
+   "description": "Haiku 5.5 · Fastest for quick answers",
+   "supportedEffortLevels": [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+   ]
+  }
+ ],
+ "rowLeft": [
+  "resolvedModel",
+  "supportsAdaptiveThinking",
+  "supportsAutoMode",
+  "supportsEffort",
+  "supportsFastMode",
+  "supportsThinkingOff"
+ ],
+ "left": [
+  "account",
+  "agents",
+  "analytics_disabled",
+  "available_output_styles",
+  "capabilities",
+  "claude_code_version",
+  "commands",
+  "current_permission_mode",
+  "fast_mode_disabled_reason",
+  "fast_mode_state",
+  "feedback_mode",
+  "hook_on_failure_supported",
+  "hooks_when_unanswered_kept",
+  "host_worded_ask_rules",
+  "host_worded_asks",
+  "ide_rc_auto_enable_gate",
+  "other_hook_ask_outranks_host",
+  "output_style",
+  "pid",
+  "remote_control_auto_connect_default",
+  "remote_control_auto_enable",
+  "remote_control_auto_on_by_default",
+  "remote_control_available",
+  "sandbox_enabled"
+ ]
+}

@@ -256,11 +256,12 @@ function newerIds(counts, lists) {
 /** WHAT THE PROGRAM ANSWERS OF ITS MODELS (主开发 r15178, step three): the `models` of its reply to `initialize`, DATA FROM OUTSIDE — each field
  *  by a strict pattern and a bound. A row whose `value` is no model word, or stands twice, is counted and never kept; a field outside its
  *  pattern is left out of its row. Everything else the reply holds (its account block first of all) stops here: only the NAMES of what was
- *  left are told. The form is the vendor's published type, not yet a measured answer — the names left say what it really is.
- *  → {ok: true, models: [{value, name?, about?, efforts?}], refused, left, rowLeft} | {ok: false, why, left} */
-const ANSWERED_MAX = 40, LEFT_MAX = 24;
-const ANSWER_READER = 1;   // a row kept by an older reader of the answer is asked once more (src/server/cli-self-measure.js askDue)
-const ANSWERED_VALUE = /^[a-z][a-z0-9.-]{0,79}(?:\[1m\])?$/, KEY_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
+ *  left are told. The form is a measured answer (2.1.354, one offline question: scripts/fixtures/claude-models-answer-2.1.354.json): its `value`s
+ *  are the alias words, and `resolvedModel` states the model each one means — kept as `id` when it is a full Claude id, else only its name is told.
+ *  → {ok: true, models: [{value, id?, name?, about?, efforts?}], refused, left, rowLeft} | {ok: false, why, left} */
+const ANSWERED_MAX = 40, LEFT_MAX = 64;   // the measured reply holds 24 other names or more: 24 was the bound then
+const ANSWER_READER = 2;   // (2: a row's `id`) a row kept by an older reader of the answer is asked once more (src/server/cli-self-measure.js askDue)
+const ANSWERED_VALUE = /^[a-z][a-z0-9.-]{0,79}(?:\[1m\])?$/, ANSWERED_ID = /^claude-[a-z0-9][a-z0-9.-]{0,79}(?:\[1m\])?$/, KEY_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
 const wordsIn = (x, max) => (typeof x === 'string' && x.length > 0 && x.length <= max && !/[\p{C}\p{Zl}\p{Zp}]/u.test(x) && x.trim() === x ? x : null);
 function answeredModels(reply) {
   const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -274,10 +275,10 @@ function answeredModels(reply) {
     const value = isObj(m) && typeof m.value === 'string' && ANSWERED_VALUE.test(m.value) && !RESERVED.has(m.value) && !seen.has(m.value) ? m.value : null;
     if (!value) { refused++; continue; }
     seen.add(value);
-    const name = wordsIn(m.displayName, 60), about = wordsIn(m.description, 240);
+    const name = wordsIn(m.displayName, 60), about = wordsIn(m.description, 240), id = typeof m.resolvedModel === 'string' && ANSWERED_ID.test(m.resolvedModel) ? m.resolvedModel : null;
     const efforts = Array.isArray(m.supportedEffortLevels) ? EFFORTS.filter((e) => m.supportedEffortLevels.includes(e)) : [];
-    models.push({ value, ...(name ? { name } : {}), ...(about ? { about } : {}), ...(efforts.length ? { efforts } : {}) });
-    rowLeft.push(...Object.keys(m).filter((k) => !['value', 'displayName', 'description', 'supportedEffortLevels'].includes(k)));
+    models.push({ value, ...(id ? { id } : {}), ...(name ? { name } : {}), ...(about ? { about } : {}), ...(efforts.length ? { efforts } : {}) });
+    rowLeft.push(...Object.keys(m).filter((k) => !['value', 'displayName', 'description', 'supportedEffortLevels', ...(id ? ['resolvedModel'] : [])].includes(k)));
   }
   return models.length ? { ok: true, models, refused, left, rowLeft: namesOf(rowLeft) } : { ok: false, why: 'no-valid-model', left };
 }
@@ -285,10 +286,11 @@ function answeredModels(reply) {
  *  what answeredModels writes, or none at all: nought is never a list) */
 function answeredRows(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > ANSWERED_MAX) return null;
-  const keys = new Set(['value', 'name', 'about', 'efforts']), seen = new Set(), out = [];
+  const keys = new Set(['value', 'id', 'name', 'about', 'efforts']), seen = new Set(), out = [];
   for (const m of rows) {
     if (!m || typeof m !== 'object' || Array.isArray(m) || Object.keys(m).some((k) => !keys.has(k))) return null;
     if (typeof m.value !== 'string' || !ANSWERED_VALUE.test(m.value) || RESERVED.has(m.value) || seen.has(m.value)) return null;
+    if (m.id !== undefined && !(typeof m.id === 'string' && ANSWERED_ID.test(m.id))) return null;
     if ((m.name !== undefined && !wordsIn(m.name, 60)) || (m.about !== undefined && !wordsIn(m.about, 240))) return null;
     if (m.efforts !== undefined && !(Array.isArray(m.efforts) && m.efforts.length && m.efforts.length <= EFFORTS.length && m.efforts.every((e) => EFFORTS.includes(e)))) return null;
     seen.add(m.value); out.push({ ...m });
@@ -389,6 +391,6 @@ const { LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, identityIn, createVersionLine
 
 module.exports = {
   READER_VERSION, ANCHOR, LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, LITERAL_MAX, RATE_MAX, KNOWN_CATALOG_IDS, START_TRIES, PARSE_BUDGET,
-  NAMED_MIN, NAMED_MAX, ID_NEEDLE, ID_LOOK, idAt, numberOf, newerIds, ANSWERED_MAX, ANSWER_READER, answeredModels, answeredRows,
+  NAMED_MIN, NAMED_MAX, ID_NEEDLE, ID_LOOK, idAt, numberOf, newerIds, ANSWERED_MAX, LEFT_MAX, ANSWER_READER, answeredModels, answeredRows,
   parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
 };

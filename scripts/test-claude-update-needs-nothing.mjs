@@ -405,6 +405,21 @@ try {
     red(JSON.stringify(as('  return models.length ? { ok: true, models, refused,', '  return models.length ? { ...reply, ok: true, models, refused,', 'answer-handed-on')).includes(WHO), 'the reply handed on whole: the account goes with it');
     red(as(' && ANSWERED_VALUE.test(m.value) && ', ' && ', 'any-value').models.some((m) => m.value === '--dangerously'), 'any text taken for a model: a flag stands in the list');
     red(as(" && !/[\\p{C}\\p{Zl}\\p{Zp}]/u.test(x)", '', 'any-words').models[1].name === 'Sonnet\n(1M context)', 'the words not looked at: a name over two lines is kept');
+    // THE FORM AS IT WAS ANSWERED (主开发 r15369): the recorded rows and field names of 2.1.354; the ids below are made up (the record keeps none)
+    const F = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/fixtures/claude-models-answer-2.1.354.json'), 'utf8'));
+    const real = { ...Object.fromEntries(F.left.map((k) => [k, WHO])), models: F.models.map((m) => ({ ...m, ...Object.fromEntries(F.rowLeft.map((k) => [k, true])), resolvedModel: `claude-made-up-${m.value}` })) };
+    const rows = F.models.map((m) => ({ value: m.value, id: `claude-made-up-${m.value}`, name: m.displayName, about: m.description, efforts: m.supportedEffortLevels })), others = F.rowLeft.filter((k) => k !== 'resolvedModel');
+    const g = CMC.answeredModels(real), gs = JSON.stringify(g);
+    ok(F.models.map((m) => m.value).join() === 'default,opus,fable,sonnet,haiku' && gs === JSON.stringify({ ok: true, models: rows, refused: 0, left: F.left, rowLeft: others }) && !gs.includes(WHO), 'the reply 2.1.354 gave: its five rows are read whole, each alias with the model it means; of the other fields the names', gs);
+    ok(JSON.stringify(CMC.answeredRows(rows)) === JSON.stringify(rows) && CMC.answeredRows([{ ...rows[0], id: 'not-an-id' }]) === null && CMC.answeredRows([{ ...rows[0], id: 7 }]) === null, 'kept rows are judged again with their id: one that is no Claude id is no row');
+    // a provider's own resource name (it can hold an account's number) is no id: the row stays, the field is named among the left ones
+    const odd = `arn:made-up:${ORG}`, ro = { models: [{ ...real.models[1], resolvedModel: odd }] }, o = CMC.answeredModels(ro);
+    ok(o.models.length === 1 && !('id' in o.models[0]) && o.rowLeft.includes('resolvedModel') && !JSON.stringify(o).includes(odd), 'a resolved name that is no Claude id is not kept: the row stays without it, its field named', JSON.stringify(o));
+    const mod = (from, to, tag) => mP.load('src/claude-model-catalog.js', anchored(PS, from, to, tag), tag);
+    red(JSON.stringify(mod(' && ANSWERED_ID.test(m.resolvedModel) ? m.resolvedModel', ' ? m.resolvedModel', 'any-id').answeredModels(ro)).includes(odd), 'any text taken for an id: the resource name is kept');
+    red(mod('    if (m.id !== undefined && !(typeof m.id === \'string\' && ANSWERED_ID.test(m.id))) return null;\n', '', 'kept-any-id').answeredRows([{ ...rows[0], id: 'not-an-id' }]) !== null, 'the kept id not judged again: any text stands as one');
+    const wide = { ...Object.fromEntries(Array.from({ length: CMC.LEFT_MAX + 6 }, (_, i) => [`k${String(i).padStart(3, '0')}`, 1])), models: real.models };
+    ok(CMC.LEFT_MAX > F.left.length && CMC.answeredModels(wide).left.length === CMC.LEFT_MAX, `at most ${CMC.LEFT_MAX} names are told, and the measured reply's stay under it`);
     red(as(' && !seen.has(m.value)', '', 'twice').models.filter((m) => m.value === 'default').length === 2, 'a value taken twice: two rows for one pick');
   }
 

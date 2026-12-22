@@ -517,7 +517,7 @@ console.log('§4b the models of a build with no source text: one question, once 
 {
   const SHA = { a: 'a'.repeat(64), b: 'b'.repeat(64) }, SRC = read('src/server/cli-self-measure.js'), copies = mutantCopies('cli-self-measure-ask', REPO);
   const LEAD = 30e3;   // law C: the child's own deadline falls this long after the hub's timer
-  const LIST = [{ value: 'fable', name: 'Fable 6', about: 'made up', efforts: ['low', 'high'] }, { value: 'claude-quill-1[1m]' }];
+  const LIST = [{ value: 'fable', id: 'claude-fable-6', name: 'Fable 6', about: 'made up', efforts: ['low', 'high'] }, { value: 'claude-quill-1[1m]' }];
   // the store's side as this road reads it; by default the fixture names the build (`named`), so the sign-in check has nothing to do
   const asks = (tag, { Mod = ORCH, dir = path.join(tmp, 'ask-' + tag), ...extra } = {}) => {
     fs.mkdirSync(dir, { recursive: true });
@@ -621,9 +621,9 @@ console.log('§4b the models of a build with no source text: one question, once 
   const Z2 = swapped(copies.load('src/server/cli-self-measure.js', anchored(SRC, ' && r.cli === v && r.sha256 === sha && ', ' && ', 'the row names its build'), 'ask-unnamed'), 'red'); await Z2.o.tick();
   ok((Z2.o.askedOf('2.1.409') || {}).state === 'read', 'RED (the names not judged): the older build is shown the newer one\'s list', Z2.o.askedOf('2.1.409')); Z2.o.stop();
   // a row an older reader of the answer kept is asked once more
-  const old = path.join(tmp, 'ask-old'); fs.mkdirSync(old, { recursive: true }); { const l = ledgerOf(W.dir); l.models['2.1.410'][SHA.a].reader = 0; fs.writeFileSync(path.join(old, 'cli-self-measure.json'), JSON.stringify(l)); }
+  const old = path.join(tmp, 'ask-old'); fs.mkdirSync(old, { recursive: true }); { const l = ledgerOf(W.dir); l.models['2.1.410'][SHA.a].reader = 1; delete l.models['2.1.410'][SHA.a].models[0].id; fs.writeFileSync(path.join(old, 'cli-self-measure.json'), JSON.stringify(l)); }
   const L = asks('old', { dir: old }); await L.o.tick(); await L.forked(1);
-  ok(L.kinds() === 'models', 'a row an older reader of the answer kept is asked once more', L.kinds()); L.o.stop();
+  ok(L.kinds() === 'models', 'a row the first reader of the answer kept (no id in it) is asked once more', L.kinds()); L.o.stop();
   ok((SRC.match(/models: askedKept\(/g) || []).length === 2 && (SRC.match(/ckpt: \{\}, models: \{\} \}/g) || []).length === 2 && (SRC.match(/ledger = \{ schema: 1,/g) || []).length === 4, 'the ledger is built at four places and each carries the models\' rows (a hold\'s lift and a restart lose none)');
   delete global.__vsCliModelsAsked;
 }

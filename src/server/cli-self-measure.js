@@ -625,7 +625,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     if (broke) { cannotAsk(me, reasonOf(broke), readsOf(rec, home).join(', '), calls); return; }
     if (!r || cliVersionOf(rec.version) !== me.cli || !rec.binary || rec.binary.sha256 !== me.sha) { cannotAsk(me, 'setup', r ? 'the binary changed during the question' : 'the question was not put', calls); return; }
     const a = r.asked && typeof r.asked === 'object' ? r.asked : {}, models = a.ok === true ? CMC.answeredRows(a.models) : null;
-    const names = (x) => (Array.isArray(x) ? x : []).filter((k) => typeof k === 'string').slice(0, 24).map((k) => k.slice(0, 40));
+    const names = (x) => (Array.isArray(x) ? x : []).filter((k) => typeof k === 'string').slice(0, CMC.LEFT_MAX).map((k) => k.slice(0, 40));
     const left = { left: names(a.left), ...(Array.isArray(a.rowLeft) ? { rowLeft: names(a.rowLeft) } : {}) };   // the NAMES of what the reply held beside
     if (models) { endAsk(me, { state: 'read', models, refused: Math.max(0, Number(a.refused) || 0), ...left, ...calls }); return; }
     if (a.why === 'no-answer') { cannotAsk(me, 'no-answer', 'the program did not answer the question', calls); return; }
