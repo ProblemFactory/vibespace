@@ -2257,7 +2257,7 @@ console.log('\n§2t the outside bound: each suite job notes its start and runs i
   // with 'git' or "git" first, execSync / exec with a command string opening on git — read over the code with comments blanked; a
   // call that opens on one line is read to its own close. A call with a `timeout:` of its own is BOUNDED, named by the declaration it
   // stands in: a CLOSED list. The rest wait as before: a count that only falls (a new one is bounded, or counted on purpose).
-  const DIRECT_WAITING = 18, BOUNDED_BY_NAME = ['gitIn', 'launchEnvOf', 'reachableFromABranch'];
+  const DIRECT_WAITING = 18, BOUNDED_BY_NAME = ['blobIds', 'gitIn', 'launchEnvOf', 'reachableFromABranch'];
   const gitCallsOf = (src) => {
     const code = stripComments(src), CALL = /\b(?:spawnSync|execFileSync|spawn|execFile)\s*\(\s*(['"])git\1|\b(?:execSync|exec)\s*\(\s*(['"`])git\s/g;
     return [...code.matchAll(CALL)].map((m) => {

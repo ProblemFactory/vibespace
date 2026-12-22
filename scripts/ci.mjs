@@ -5881,7 +5881,8 @@ function readMarkers(dir, { withMirror = false, withUnreadable = false } = {}) {
 // own timeout (null stays for a git that answered non-zero), and every road that asks it refuses by name — the push check BLOCKS, the
 // verdict writer writes nothing, the launch and the verbs say «git gave no answer»; none reads it as empty, clean or «unknown».
 // The launcher's for-each-ref (reachableFromABranch) is the one bounded call NOT through the helper: its timeout is read as «live:
-// queue, never end» ON PURPOSE (the safe side of a supersede — a run is never ended on a git that did not answer).
+// queue, never end» ON PURPOSE (the safe side of a supersede — a run is never ended on a git that did not answer). --own-slow's blob
+// question (blobIds) is a second: no answer is said at its head, and every row stands owed.
 // THE BOUND'S LIMIT (r14915 (10), named, not cured): a git in an UNINTERRUPTIBLE wait (a dead mount) is not ended by it — the
 // synchronous spawn sends its ending signal and still waits for the exit; on the hosted runner the outside cut (ci-step-bound.mjs)
 // bounds the job; on a person's machine nothing does.
@@ -8438,10 +8439,11 @@ export function parseReadings(text) {
   rows.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.i - b.i));
   return { rows, bad };
 }
-/** The blob ids of `<commit>:<path>` words, one git call → Map word → id («missing» when git holds none); null = git could not answer. */
+/** The blob ids of `<commit>:<path>` words, one git call → Map word → id («missing» when git holds none); null = git could not answer, or
+ *  gave no answer within its bound: the head says so and every row is owed. */
 function blobIds(words, gitRoot) {
   if (!words.length) return new Map();
-  const r = spawnSync('git', ['-C', gitRoot, 'cat-file', '--batch-check'], { input: words.join('\n') + '\n', encoding: 'utf-8', env: GIT_ENV, maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync('git', ['-C', gitRoot, 'cat-file', '--batch-check'], { input: words.join('\n') + '\n', encoding: 'utf-8', env: GIT_ENV, maxBuffer: 64 * 1024 * 1024, timeout: GIT_SYNC_TIMEOUT_MS });
   const out = (r.stdout || '').split('\n').filter(Boolean);
   if (r.status !== 0 || out.length !== words.length) return null;
   return new Map(words.map((w, i) => [w, (/^([0-9a-f]{40,64}) blob \d+$/.exec(out[i]) || [])[1] || 'missing']));
@@ -8463,7 +8465,7 @@ export function ownSlowList({ range, root = repo, gitRoot = root, changed, suite
     if (read.has(rel)) return read.get(rel);
     let text = ''; if (/\.(?:m?js|cjs)$/.test(rel)) { try { text = fs.readFileSync(path.join(root, rel), 'utf-8'); } catch { } }
     const code = stripComments(text), q = quotedNames(text), loads = new Set(), names = new Set();
-    for (const spec of [...specsOf(code), ...[...code.matchAll(/(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g)].map((m) => m[1])]) { const r = resolveLocal(rel, spec, root); if (r) loads.add(r); }   // specsOf reads no bare «import './x.mjs';»
+    for (const spec of [...specsOf(code), ...[...code.matchAll(/(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g)].map((m) => m[1])]) { const r = resolveLocal(rel, spec, root); if (r) loads.add(r); }   // specsOf reads no import without a name
     for (const m of code.matchAll(CONCAT_LOAD)) loads.add(m[1] || m[2]);
     for (const at of q.byLast.values()) for (const { tail } of at) for (const c of [path.posix.join(path.posix.dirname(rel), tail), tail, `scripts/${tail}`, `scripts/lib/${tail}`, `scripts/fixtures/${tail}`]) if (have.has(c) && kindOf(c) && quotesFile(q, c)) names.add(c);
     const mine = (s) => [...s].filter((f) => f.startsWith('scripts/') && f !== 'scripts/ci.mjs'), out = { q, loads: mine(loads), names: mine(names) };

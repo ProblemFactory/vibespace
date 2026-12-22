@@ -690,6 +690,10 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     git(os, ['checkout', '-q', 'main']);
     const d = list(ci, D, F);
     ok(said(d, 'hand') === 'never' && said(d, 'own') === `green ${R2}`, `one byte of its legs moved: the hand-over's reading is «never read here», the suite that does not load them keeps its green (hand ${said(d, 'hand')}, own ${said(d, 'own')})`);
+    // a git that cannot answer (one ended at its bound has no exit of 0 either): said at the head, and nothing reads as green
+    const deaf = (m) => { const x = m.ownSlowList({ range: `${A}..${D}`, changed: ['scripts/test-os-own.mjs'], suites: TS, root: os, gitRoot: mktmp('no-repo'), readings: F }); return { own: said(x, 'own'), owed: x.owed.join(), head: x.head.some((y) => /git could not compare their bytes: every row is said as never read/.test(y)) }; };
+    const df = deaf(ci);
+    ok(df.own === 'never' && df.owed === 'test-os-own' && df.head, `a git that gives no answer: the head says so, and the row is owed (${JSON.stringify(df)})`);
     // THE RED COPIES, one rule each
     const OSRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), OM = mutantCopies('ci-own-slow', REPO);
     const { anchored } = await import('./scratch.mjs');
@@ -705,6 +709,8 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     ok(third.child === `green ${at}` && !third.owed.includes('child'), `RED «a green retry is green»: the first-try red is told as green and owed by nobody (${third.child}; owed ${third.owed})`);
     const owes = nobody(list(await copyOf(anchored(OSRC, "const isNever = (r) => /^never:/.test(r.box || '');", 'const isNever = () => false;', 'never-is-owed'), 'never-is-owed'), B, null), ci);
     ok(owes.box === 'test-os-box,test-os-never' && owes.never === '', `RED «a row nobody runs is a box row like any other»: its reading stands owed for ever (${owes.box})`);
+    const mute = deaf(await copyOf(anchored(OSRC, 'if (r.status !== 0 || out.length !== words.length) return null;', 'if (r.status !== 0 || out.length !== words.length) return new Map();', 'silent-git'), 'silent-git'));
+    ok(!mute.head, `RED «no answer is an empty answer»: nothing says that git compared nothing (${JSON.stringify(mute)})`);
     const form = await copyOf(anchored(OSRC, 'const m = /^(test-[\\w.-]+)\\t', 'const m = /(test-[\\w.-]+)\\t', 'any-form'), 'any-form');
     ok(said(list(form, C, F), 'box') === `green ${R2}`, 'RED «any line that holds a suite\'s name»: the refused row is told as a green reading');
     // the command: no range, or a file that is not there, lists nothing and says so (never the fast tier)
