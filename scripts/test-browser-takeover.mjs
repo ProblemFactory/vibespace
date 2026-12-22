@@ -464,6 +464,38 @@ keeper.onConfirmation((ev) => confEvents.push(ev));
   clock += 200; await keeper.tick();
   ok(keeper.pendingFor(KEY_A, p.id).length === 0 && confEvents.at(-1).decision === 'expired', 'a confirmation past the daemon\'s ttl is swept by the tick as expired');
 }
+// r15261: A PRESS OF CONFIRM ON AN INSTANCE-SHARED BROWSER. The conversation's driver runs in its own namespace, started with the idle time
+// of its pairs (src/browser-mediation.js mediatedEnvFor), and holds the confirmation in its memory. The driver starts ITSELF again at an ask
+// whose idle time is another, «none» included (published source of 0.38.1 / 0.38.2, connection.rs daemon_config_fingerprint) — what it
+// held is gone before the answer reaches it. The stand-in runtime keeps that rule and nothing else; no browser, no driver
+{
+  const MED = require('../src/browser-mediation.js'), MC = mutantCopies('browser-takeover-confirm', REPO);
+  const NAMED = 'extraEnv: { AGENT_BROWSER_CDP: url, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(idleMs()) } });\n      } else {\n        // naive study 2: under the lease\'s own session';
+  const ksrcC = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const KC = MC.load('src/server/browser-keeper.js', editAnchor(ksrcC, NAMED, NAMED.replace(', AGENT_BROWSER_IDLE_TIMEOUT_MS: String(idleMs())', ''), 'src/server/browser-keeper.js'), 'confirm-names-no-idle');
+  const pressOn = async (Mod, tag) => {
+    const url = `ws://127.0.0.1:${DEAD_CDP}/m/${'A'.repeat(32)}/devtools/browser`, d = { idle: null, holds: 'c_shared', starts: 1 };
+    const runtime = { exec: async (ns, argv, o = {}) => {
+      const named = (o.extraEnv || {}).AGENT_BROWSER_IDLE_TIMEOUT_MS ?? null;
+      if (named !== d.idle) { d.idle = named; d.holds = null; d.starts++; }
+      const hit = argv[1] === d.holds; d.ns = ns;
+      return { ok: hit, json: hit ? { success: true, data: {} } : { success: false, data: null, error: 'No pending confirmation' } };
+    } };
+    const kc = Mod.create({ dataDir: path.join(ROOT, 'data-' + tag), homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: (k) => settings[k], liveKeys: () => new Set([KEY_A]), runtime, facts: F.createBrowserFacts({ env: rtEnv }), log: { log() { }, warn() { }, error() { } }, now, install: false,
+      mediator: { available: () => true, port: () => null, list: () => [], urlFor: () => url, repoint() { }, revoke() { } } });
+    const pc = kc.createProfile({ label: 'Shared', sharing: 'instance' }, { owner: { kind: 'instance', id: null } });
+    d.idle = String(B.pairsIdleMs(MED.mediatedEnvFor({ browserKey: KEY_A, profileId: pc.id, url, idleMs: B.idleTimeoutMs(settings['browser.idleTimeoutMs']) })));   // what the conversation's own commands started it with
+    kc.notePending({ browserKey: KEY_A, profileId: pc.id, sessionId: 'sess-1', confirmation: { id: 'c_shared', action: 'eval', category: null, at: clock, expiresAt: clock + T.CONFIRM_TTL_MS } });
+    const a = await kc.answerConfirmation({ browserKey: KEY_A, profileId: pc.id, id: 'c_shared', decision: 'confirm', shown: kc.pendingFor(KEY_A, pc.id)[0].digest });
+    kc.shutdown();
+    return { ok: a.ok, code: a.code || null, starts: d.starts, itsOwn: d.ns === MED.mediatedNamespace(pc.id, KEY_A) };
+  };
+  const pressed = await pressOn(K, 'confirm-shared');
+  ok(pressed.ok === true && pressed.starts === 1 && pressed.itsOwn === true, 'r15261: Confirm on an instance-shared browser reaches the conversation\'s own driver under the idle time it was started with — it is not started again, and the confirmation it holds is answered', JSON.stringify(pressed));
+  const lost = await pressOn(KC, 'confirm-shared-red');
+  ok(lost.ok === false && lost.code === 'no_confirmation' && lost.starts === 2, 'r15261 RED (the release\'s call, which named none, a copy): the driver starts itself again and the press answers «no pending confirmation»', JSON.stringify(lost));
+  for (const r of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 1, label: 'r15261 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+}
 
 // LANE H VERIFY r6 LOW 3: a panel STOP while the user drives — r5 put Stop on every live named row (the unstable remedy), and
 // `stop()` never touched the input side: the takeover outlived the browser it was taken on, so the browser the agent's next

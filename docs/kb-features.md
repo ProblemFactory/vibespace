@@ -2192,7 +2192,11 @@ an old daemon is never asked), the daemon bundling the SHARED
 `src/browser-serve.js` — the machine composes and owns its own directory,
 answers its own loopback CDP url, and the keeper never pid-judges, samples or
 signals a record whose process is not here (stop asks the device; boot re-asks
-and re-forwards; an unreachable machine is said). `vibespace-browser
+and re-forwards; an unreachable machine is said). **A start of VibeSpace, an
+update's own included, leaves that browser as it is: the same tabs, the same
+typed text (r15261)** — before, the first start after it was opened closed it and
+opened an empty one in its place, and nothing said so (kb-bugfix-invariants, the
+incident of that number, with the limits that stay). `vibespace-browser
 providers [--host]` tells an agent WHY before it asks. Not in this half: the
 live view of a reached/remote browser (`stream_unavailable` by name), §7.4's
 live backend switch and §7.5's key half. Gate: test-browser-providers (fast,

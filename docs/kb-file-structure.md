@@ -1628,6 +1628,7 @@ src/server/browser-keeper.js (主开发 r14990/r14991, the owner's E) — a name
 src/server/browser-keeper.js (主开发 r14958) — ONE holder reader holderOf (the live conversation by the lease's KEY): a resume's leases re-pointed at the reconcile, the stop rows name that holder; endHelper ends a helper at its Task's end; the door's no-holder words per cause ⇒ kb-file-structure.md
 src/server/browser-keeper.js (row B-a2fc's follow, r11816) — carryKept: a start's new record keeps the last identity; a lease count resets on a new reason or a census not reached; the second signal's ask reads busy or a new browser; a ladder that signalled nothing says so ⇒ kb-features
 src/server/browser-keeper.js (B-ae8c, lane lg-vault-file) — journal lines name a profile, a kept entry, a machine, a storage by id, never a label; the Rename… dialog shows the profile's ID, Session Properties the browser key (showInputDialog rows) ⇒ kb-features
+src/server/browser-keeper.js (r15261) — a start of the hub leaves a paired machine's browser as it is: keptForward proves it (driver number + start, the browser's own address whole) and asks its driver nothing; else `cdp-url` under the running driver's idle time ⇒ kb-bugfix «THE FIRST START»
 src/server/browser-clone-run.js — ORCH the copy of a stopped profile's folder: size walk + fs.promises.cp into <dir>.copying, renamed at the end; a failure leaves nothing (clone_failed) ⇒ kb-features.md
 src/browser-disk.js — PURE (imports keeper-limits + runaway-guard only) the profile disk sample's rules (lane browser-disk-sample): diskSampleStep (15 min/profile, start/stop debounced, never two profiles in one minute), parseDu/duVerdict (du -sk real blocks), growthOf, topDirs, diskNotice, diskFact
 src/server/browser-disk-run.js — ORCH the disk sample: minute clock, ONE du -sk child (60 s timeout + SIGKILL), diskVerdict → reportTransition/reportDelivery → ONE For-you notice per episode (top 3 subdirs, the remedy; resolved when it shrinks); paired machine = disk_not_measured. REPORT ONLY
@@ -7029,8 +7030,21 @@ pid-judged, never sampled by the runaway guard and never signalled here —
 `stop` asks the device's own `stop` op (an unreachable machine is SAID, never a
 silent success) and closes only the forward for an external browser (left
 running: it is somebody else's); `adoptRemote` at boot re-forwards and re-ASKS
-(status + cdp-url / a fresh probe), recording `stopped` WITH the reason when the
-far side is gone. `attach` hands the env the hub-side CDP url for a reached
+(status, then the browser itself / a fresh probe), recording `stopped` WITH the
+reason when the far side is gone. **r15261 — THE DRIVER IS THE LAST ONE ASKED:**
+`keptForward(rec, st)` proves a paired machine's browser the recorded one with no
+ask of its driver — `status` (a read, it starts nothing) names the recorded
+driver's number AND start time, and the browser, asked for `/json/version` over a
+forward to the kept address, states that address whole, its id included (a port
+alone proves nothing); only a browser not proven so costs a `cdp-url` ask, which
+names `idleMs`: `driverIdleOf(rec)` — what the last ask named (`rec.driverIdle`),
+a record without it: 0, started by this hub, or null (none), adopted by an older
+release; null for a driver under another number. The driver's number is read once
+more AFTER an ask (it may have started the driver again); a Stop pressed meanwhile
+is neither asked past nor written over. The look's forward is let go unless it is
+kept; the mediator is pointed at the new forward on both roads. `probeCdp` answers
+`url` too, its bound holds for the WHOLE answer, and an answer cut mid-way ends the
+wait, said as no answer. `attach` hands the env the hub-side CDP url for a reached
 browser (`attachedEnvFor({cdpUrl})`); `browserView` strips `cdpUrl` AND
 `remoteCdpUrl`; `list()` carries `providers` (the rows with their local
 verdicts); `streamPortFor` refuses a reached/remote browser's live view by
@@ -8573,7 +8587,7 @@ driven by test-browser-backend ④.
 **Lane browser-admin 2a (2026-10-01).** Action `builds` → `{ok, listing}` (THIS machine's `browser-builds.listBuilds`, `buildsView` — no path on the wire). `start {…, browser}` judges the choice HERE (this machine's list / file; gone ⇒ `browser_build_missing`, never its default build) and writes the chosen executable to `~/.vibespace/browser-serve/<ns>.build.json` (0600; a default start removes it — its existence IS the view); `viewEnvOf` = the planned config + that file, named on the launch, the start's own cdp-url and every later op (cdp-url, stop) — the relaunch rule on the far end. The daemon advertises capability `browser-builds` beside `browser-serve` (src/agentd/agentd.js); src/agentd/client.js `browserServe` refuses `builds` and a `start` carrying a non-default build to an agent without it (`builds_unsupported`, zero requests — an older agent would ignore the build and run its default); src/server/browser-access.js keeps that code by name.
 
 
-**Lane headless-fallback (2026-09-28): the display probe runs HERE, where a paired machine's browser runs.** `install({…, displayProbe})` keeps `displayProbe` (default `F.probeDisplay({env})` over the daemon's own env — its PATH answers Xvfb). `start {…, noDisplayMode}` (the hub's setting; an older hub sends none ⇒ auto) picks the rung there. `start` plans the launch against this machine's own ~/.agent-browser/config.json (the CLI here reads it; nothing names another) — a fallback writes the PLANNED copy at `planFileOf(bs, ns)` = `~/.vibespace/browser-serve/<ns>.json` (0700 dir, 0600 atomic) and names it on the launch (headed: null — the file carries `headed`) AND on every later op of the profile (`planEnvOf`: its existence IS the view; a launch that changes nothing removes it — measured, a call whose view differs relaunches the browser); `start` answers `display` (the fact) — ok or not — and the hub records it on the browser record. The user's file is never written. `start`'s own `get cdp-url` now asks under the LAUNCH's view (the planned file, `AGENT_BROWSER_IDLE_TIMEOUT_MS` = the launch's idle, its HEADED) — it asked with none before, which on 0.38.1 restarts the daemon (lane H's measurement); the stateless `cdp-url` / `stop` ops name the planned file only (the hub never asks `cdp-url` after a start — it keeps the forwarded url).
+**Lane headless-fallback (2026-09-28): the display probe runs HERE, where a paired machine's browser runs.** `install({…, displayProbe})` keeps `displayProbe` (default `F.probeDisplay({env})` over the daemon's own env — its PATH answers Xvfb). `start {…, noDisplayMode}` (the hub's setting; an older hub sends none ⇒ auto) picks the rung there. `start` plans the launch against this machine's own ~/.agent-browser/config.json (the CLI here reads it; nothing names another) — a fallback writes the PLANNED copy at `planFileOf(bs, ns)` = `~/.vibespace/browser-serve/<ns>.json` (0700 dir, 0600 atomic) and names it on the launch (headed: null — the file carries `headed`) AND on every later op of the profile (`planEnvOf`: its existence IS the view; a launch that changes nothing removes it — measured, a call whose view differs relaunches the browser); `start` answers `display` (the fact) — ok or not — and the hub records it on the browser record. The user's file is never written. `start`'s own `get cdp-url` now asks under the LAUNCH's view (the planned file, `AGENT_BROWSER_IDLE_TIMEOUT_MS` = the launch's idle, its HEADED) — it asked with none before, which on 0.38.1 restarts the daemon (lane H's measurement); the stateless `cdp-url` / `stop` ops name the planned file, and `cdp-url` the idle time of the RUNNING driver too (r15261, `idleEnvOf` — this sentence said «the hub never asks `cdp-url` after a start»; it did, at each of its own starts, naming none, and the first after the browser was opened closed it).
 
 
 **r1 (2.369.168):** a failed `start` answers `launch_failed` `the browser did not start: <text>` (the words reach the agent through the keeper; §52b r1 counts this file).
@@ -8595,6 +8609,20 @@ signalled by this op. Every op answers `{ok, …}` or `{ok:false, code, error}`
 — never a throw across the wire. ONE facts instance per PROCESS (`install()`),
 never per connection. Gate: test-browser-providers ② (over the fake
 `agent-browser`) + ③ (a REAL daemon).
+
+**r15261 — EVERY ASK OF A RUNNING DRIVER NAMES THE IDLE TIME IT WAS STARTED WITH.**
+The driver compares six options of an ask with the ones its own process was started
+with (published source of 0.38.1 and 0.38.2, connection.rs
+`daemon_config_fingerprint`: debug, action policy, confirm actions, IDLE TIMEOUT,
+default timeout, no-auto-dialog); one that differs, «none» against a value included,
+starts the driver again and closes its Chrome, and the ask answers well. HEADED is
+not among them: left out, the running driver's own is taken. `cdp-url` names the
+idle time through `idleEnvOf(pid, idleMs)`: the running driver's own, read from its
+environment (it may be NONE — a driver a `cdp-url` of an older release started
+again); where that cannot be read (no /proc) the hub's `idleMs`, null = none named;
+an older hub sends nothing: 0. It answers `idleMs`, what this ask named (null for
+none): the hub keeps it for its next start. `status` and `stop` never reach that
+comparison (`session info`, `close --all`).
 
 The daemon installs its browser-serve facts over `daemonEnv(process.env)`, never
 the raw process env (the 2026-09-14 agent-env rule merged with P4a, re-carried by

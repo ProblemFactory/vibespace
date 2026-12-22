@@ -131,6 +131,21 @@ function buildEnvOf(bs, ns) {
   try { const v = JSON.parse(fs.readFileSync(buildFileOf(bs, ns), 'utf8')); return v && typeof v.executablePath === 'string' && v.executablePath.startsWith('/') ? { AGENT_BROWSER_EXECUTABLE_PATH: v.executablePath } : null; } catch { return null; }
 }
 const viewEnvOf = (bs, ns) => { const a = planEnvOf(bs, ns), b = buildEnvOf(bs, ns); return a || b ? { ...(a || {}), ...(b || {}) } : null; };
+/**
+ * r15261 — THE IDLE TIME OF THE RUNNING DRIVER, named on an ask of it. The driver compares six options (src/browser-verbs.js
+ * DRIVER_FINGERPRINT) and starts ITSELF again, its Chrome closed, when an ask's idle time is not the one it was started with, «none»
+ * against a number included; the ask then answers well, with a new, empty browser's address. `cdp-url` named none and the hub asked it at
+ * each of its starts. HEADED is not compared there: an ask that leaves it out takes the running driver's own (main.rs 1919-1929), so
+ * nothing is named for it. Read from the driver's own environment, where that can be read: a driver that `cdp-url` of an older release
+ * started again runs with none, and naming the hub's 0 to it would close its Chrome once more. Not readable (no /proc): the hub's value;
+ * null = the hub knows of none there (or does not know this driver), none is named; an older hub says nothing: 0, a start's. → env pairs
+ */
+const IDLE_ENV = 'AGENT_BROWSER_IDLE_TIMEOUT_MS';
+function idleEnvOf(pid, hubs) {
+  const own = pid ? F.procEnvOf(pid, [IDLE_ENV]) : null;
+  if (own) return typeof own[IDLE_ENV] === 'string' ? { [IDLE_ENV]: own[IDLE_ENV] } : {};
+  return hubs === null ? {} : { [IDLE_ENV]: String(Math.max(0, Number(hubs) || 0)) };
+}
 function writeBuildView(bs, ns, executablePath) {
   const f = buildFileOf(bs, ns);
   if (!executablePath) { try { fs.unlinkSync(f); } catch { /* none */ } return; }
@@ -225,7 +240,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *   stop    {profileId}     → {ok, closed, left|null}   + (B-e799, capability `browser-stop-facts`) the STRUCTURED outcome the hub
  *                             reads, never `left`'s words: {outcome: stopped|survived|not_running|not_ours|failed, daemon: {pid,
  *                             starttime}|null, survivors: [{pid, starttime}], holder: {pid, starttime}|null}
- *   cdp-url {profileId}     → {ok, url, port}
+ *   cdp-url {profileId, idleMs?} → {ok, url, port, idleMs}   (r15261: under the running driver's own idle time — idleEnvOf; the asked
+ *                             idleMs = the hub's, only where the driver's own cannot be read; the answered one = what this ask
+ *                             named, null for none: the hub keeps it for its next start)
  *   builds                  → {ok, listing, ready}   (lane browser-admin 2a: this machine's Chrome builds — browser-builds.js;
  *                             lane remote-profile-start: `ready` = machineReady, can a browser run here at all)
  *   remove  {profileId}     → {ok, removed, dir, views}   (lane remote-profile-start: the profile's OWN folder, composed here)
@@ -296,17 +313,19 @@ async function runBrowserServeOp(bs, action, params = {}) {
     if (!r.ok) return { ok: false, code: 'launch_failed', error: `the browser did not start: ${B.maskSignIns((r.stderr || r.error || r.stdout || '').trim()).slice(0, 300)}`, said: B.driverFailText(r).text, display: plan.fact };
     const info = await bs.runtime.info(ns, { dir });
     if (!info.active) return { ok: false, code: 'launch_failed', error: 'the daemon did not report itself active after open', display: plan.fact };
-    // …and this op's own cdp-url asks under the LAUNCH's view (the planned file, its idle, its HEADED) — a differing view
-    // relaunches the browser on 0.38.1 (measured by the keeper's lane H; this op asked with none before)
+    // …and this op's own cdp-url asks under the LAUNCH's view (the planned file, its idle, its HEADED) — another idle time, or a
+    // HEADED of another value, closes the browser and opens a new one (measured by the keeper's lane H; this op asked with none before)
     const view = { ...(viewEnvOf(bs, ns) || {}), AGENT_BROWSER_IDLE_TIMEOUT_MS: String(Math.max(0, Number(p.idleMs) || 0)), ...(plan.headed === true ? { AGENT_BROWSER_HEADED: '1' } : plan.headed === false ? { AGENT_BROWSER_HEADED: '0' } : {}) };
     const cdp = await bs.runtime.cdpUrl(ns, { dir, extraEnv: view });
     const cdpUrl = cdp.ok ? cdp.url : null;
     return { ok: true, active: true, pid: info.pid, starttime: info.pid ? F.procStart(info.pid) : null, socketDir: info.socketDir, version: info.version, cdpUrl, cdpPort: cdpUrl ? B.cdpPortOf(cdpUrl) : null, dir, display: plan.fact };
   }
   if (op === 'cdp-url') {
-    const cdp = await bs.runtime.cdpUrl(ns, { dir, extraEnv: viewEnvOf(bs, ns) });
+    const run = await bs.runtime.info(ns, { dir });   // starts nothing
+    const idle = idleEnvOf(run.pid, p.idleMs), said = idle[IDLE_ENV];
+    const cdp = await bs.runtime.cdpUrl(ns, { dir, extraEnv: { ...(viewEnvOf(bs, ns) || {}), ...idle } });
     if (!cdp.ok) return { ok: false, code: 'no_cdp', error: `no CDP url for ${ns}: ${(cdp.raw && (cdp.raw.stderr || cdp.raw.error)) || 'the browser is not running'}` };
-    return { ok: true, url: cdp.url, port: B.cdpPortOf(cdp.url) };
+    return { ok: true, url: cdp.url, port: B.cdpPortOf(cdp.url), idleMs: /^\d+$/.test(said || '') ? Number(said) : null };
   }
   // lane remote-profile-start: REMOVE — the profile's OWN folder (placeOf composed it from the id; the hub never names a
   // path) and its two launch views; a running browser is refused (its folder is in use), a link / file there is LEFT and

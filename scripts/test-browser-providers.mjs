@@ -25,6 +25,11 @@
 //      tcpForward (bytes round-trip), the keeper records remote chromium /
 //      remote cdp / local cdp browsers (never pid-signalled, stop closes the
 //      forward, the tick leaves them alone, boot re-adopts them by asking).
+//   ④b r15261: a start of the hub over a paired machine's running browser —
+//      the same browser is there after it (a stand-in driver that keeps the
+//      real one's rule: another idle time ⇒ it starts itself again), the
+//      release's two halves as the red copies, the update itself, a machine with
+//      no /proc, a Stop pressed while the hub looks.
 //   ⑤ Routes + the shipped CLI: providers, create with host/cdpPort, the
 //      refusals by name, `use` printing no env and no CDP url.
 //   ⑥ The allowlisting egress proxy over real loopback sockets.
@@ -40,7 +45,8 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratchDir, deadPort, endDaemonsAndWait } from './scratch.mjs';
-import { endId } from './lib/ends-by-identity.mjs';
+import { endId, endChild } from './lib/ends-by-identity.mjs';
+import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
@@ -56,6 +62,15 @@ let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra ? '\n    ' + extra : '')); } return !!c; };
 const threw = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
+// anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
+// crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
+function editAnchor(text, from, to, file, mode = 'one') {
+  const t = String(text), re = from instanceof RegExp, many = mode !== 'one' || (re && from.global);
+  const n = re ? [...t.matchAll(new RegExp(from.source, from.flags.replace(/[gy]/g, '') + 'g'))].length : t.split(String(from)).length - 1;
+  if (many ? n === 0 : n !== 1) { const shown = re ? String(from) : JSON.stringify(String(from)).slice(0, 100); ok(false, `ANCHOR (${file}): ${shown} — found ${n} times, ${many ? 'at least one' : 'one'} meant: the copy is not the control it says`); }
+  return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
+}
 
 // ── scratch world ──
 const ROOT = scratchDir('browser-providers');   // B-a2fc slice C (主开发 r11642 (6)): minted AND stamped with this run's record — a root with no record is never read by the gate's reaper
@@ -412,6 +427,181 @@ let remoteId, extId, localCdpId;
   await k3.boot();
   ok(k3.browserOf(extId).state === 'stopped' && gateOf(/no browser answers CDP at dev-1:/.test(k3.browserOf(extId).lastError)) && access.forwards().length === 0, 'an external browser that vanished: recorded stopped naming the machine + port, its forward closed');
   k3.shutdown();
+}
+
+// ═══ ④b r15261: A START OF VIBESPACE LEAVES A PAIRED MACHINE's BROWSER AS IT IS ═══
+// The fault (in the release through 2.369.453): the driver compares the idle time of an ask with the one its own process was started
+// with, «none» against a number included; another one ⇒ it starts itself again, its Chrome is closed, a new one opened, and the ask is
+// answered WELL with the new browser's address (published source of 0.38.1 and 0.38.2, cli/src/connection.rs
+// daemon_config_fingerprint). The hub started a paired machine's browser with 0 and asked its address with none at each of its own
+// starts: the first one after the browser was opened closed it (the driver it left runs with none; the next such ask agrees with it).
+// THE STAND-IN DRIVER keeps that one rule and nothing else. Its daemon = a `sleep` this suite starts with the environment the driver
+// would give its own (so the number, the start time and the idle time are READ as on a machine); its Chrome = one loopback endpoint
+// that states the browser's id of the moment. Everything between is the product's: the keeper, the access layer with its forward, the
+// machine's op table, the runtime. No browser, no driver; no process of anybody else is read (the table is empty in this section).
+console.log('— ④b r15261: a start of VibeSpace leaves a paired machine\'s browser as it is (the driver is asked only where the browser cannot be proven)');
+{
+  const MA = mutantCopies('browser-paired-adopt', REPO);
+  const KF = 'src/server/browser-keeper.js', SF = 'src/browser-serve.js';
+  const kText = fs.readFileSync(path.join(REPO, KF), 'utf8'), sText = fs.readFileSync(path.join(REPO, SF), 'utf8');
+  const IDLE = 'AGENT_BROWSER_IDLE_TIMEOUT_MS', KEY_P = 'bk-0000a0b1', HOST = 'dev-9';
+  const kids = []; process.on('exit', () => { for (const c of kids) endChild(c); });   // a signal's road ends in an exit too
+  const F = require('../src/browser-facts.js'), tableOf = F.daemonRows; F.daemonRows = async () => [];   // read at call time by the keeper and the op table, copies included; given back below
+  let seq = 0;
+  // one machine: its driver, its Chrome's endpoint, its agent (a module of the op table)
+  const machine = async (agent) => {
+    const m = { daemon: null, asks: [], restarts: 0, answer: 'own', say: null, onLook: null, stop: null };
+    const chrome = http.createServer(async (req, res) => {
+      if (m.onLook) { const f = m.onLook; m.onLook = null; await f().catch(() => { }); }   // its own error is the scene's to tell (m.stop)
+      const own = `ws://${req.headers.host}/devtools/browser/${m.daemon ? m.daemon.id : 'none'}`;
+      if (m.answer === 'silent') return;
+      if (m.answer === 'cut') { res.writeHead(200, { 'Content-Length': 4000 }); res.write('{"Browser":'); setTimeout(() => res.destroy(), 20); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ Browser: 'Fake/9.0', ...(m.answer === 'unnamed' ? {} : { webSocketDebuggerUrl: m.answer === 'another' ? own.replace(/[^/]+$/, 'somebody-elses') : own }) }));
+    });
+    servers.add(chrome);
+    m.port = await new Promise((r) => chrome.listen(0, '127.0.0.1', () => r(chrome.address().port)));
+    const start = (env) => { const child = spawn('sleep', ['600'], { stdio: 'ignore', env }); kids.push(child); m.daemon = { child, idle: typeof env[IDLE] === 'string' ? env[IDLE] : null, id: `browser-${++seq}` }; };
+    const end = () => { if (m.daemon) endChild(m.daemon.child); m.daemon = null; };
+    const driver = (bin, args, opts, cb) => {
+      const idle = typeof opts.env[IDLE] === 'string' ? opts.env[IDLE] : null, verb = args.slice(0, 2).join(' ');
+      const say = (data) => setImmediate(() => cb(null, JSON.stringify({ success: true, data }), ''));
+      if (verb === 'session info') return say({ active: m.daemon !== null, pid: m.daemon ? m.daemon.child.pid : null, socketDir: ROOT, version: '0.38.2' });   // starts nothing, compares nothing
+      if (verb === 'close --all') { end(); return say({ closed: true }); }   // nor does this
+      m.asks.push({ verb, idle });
+      if (m.daemon && m.daemon.idle !== idle) { end(); m.restarts++; }
+      if (!m.daemon) start(opts.env);
+      return say(verb === 'get cdp-url' ? { cdpUrl: `ws://127.0.0.1:${m.port}/devtools/browser/${m.daemon.id}` } : { url: args[1] });
+    };
+    const home = path.join(ROOT, `ah${++seq}`); fs.mkdirSync(home, { recursive: true });
+    m.runs = (Mod) => { const bs = Mod.install({ env: { PATH: PATH_ENV, HOME: home }, homeDir: home, execFileImpl: driver }); m.agent = async (action, params) => { const r = await Mod.runBrowserServeOp(bs, action, params); return m.say ? m.say(action, r) : r; }; };
+    m.runs(agent);
+    m.hosts = { isLocal: (id) => !id || id === 'local', get: (id) => ({ id }), deviceBounded: async () => ({ browserServe: (action, params) => m.agent(action, params), tcpForward: fakeDm.tcpForward }) };
+    return m;
+  };
+  // one life of the hub over that machine (`data` is kept from one life to the next); on the hub's own machine no driver answers.
+  // The bound of a browser's own answer is wide (a busy machine is no fault of the product) but in the scene that waits for it
+  const noDriver = (bin, args, opts, cb) => setImmediate(() => (args[0] === '--version' ? cb(null, 'agent-browser 0.38.2\n', '') : cb(Object.assign(new Error('no driver on the hub here'), { code: 1 }), '', '')));
+  const hubLife = (Mod, m, data, extra = {}) => {
+    const acc = A.create({ hosts: m.hosts, env: () => localEnv, homeDir: HOME, install: false, log: { log: () => { }, warn: () => { } } });
+    const k = Mod.create({ dataDir: data, homeDir: HOME, env: () => localEnv, broadcast: () => { }, serverSetting: (x) => settings[x], serverNotice: () => { }, getTelemetry: () => null,
+      runtime: F.createBrowserRuntime({ env: localEnv, execFileImpl: noDriver }), facts: F.createBrowserFacts({ env: localEnv, execFileImpl: noDriver }),
+      liveKeys: () => new Set([KEY_P]), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log: { log: () => { }, warn: () => { }, error: () => { } }, tickMs: 3600e3, install: false, access: acc, hostKnown: () => true, answerAskMs: 8000, ...extra });
+    return { k, acc, end: () => { k.shutdown(); acc.shutdown(); } };
+  };
+  // THE SCENE: a hub starts the browser on the machine and ends; each next life is a START of VibeSpace over it.
+  // `lives` = [[the hub's module, the agent's module], …]; `before` = what is changed before the last start
+  const scene = async (lives, before = null, extra = {}) => {
+    const m = await machine(lives[0][1]), data = path.join(ROOT, `ad${++seq}`); fs.mkdirSync(data, { recursive: true });
+    let h = hubLife(lives[0][0], m, data, extra);
+    const p = h.k.createProfile({ label: 'On the other machine', host: HOST }, { owner: { kind: 'session', id: KEY_P } });
+    await h.k.attach({ profileId: p.id, browserKey: KEY_P, sessionId: 'sess-p' });
+    const first = { ...h.k.browserOf(p.id) }, firstId = m.daemon.id, points = [];
+    for (const [i, [hubMod, agentMod]] of lives.slice(1).entries()) {
+      h.end();
+      m.runs(agentMod); m.asks.length = 0; points.length = 0;
+      h = hubLife(hubMod, m, data, { mediator: { available: () => true, port: () => null, list: () => [], repoint: (id, url) => points.push({ id, url }) }, ...extra });
+      h.k.list();   // the registry read
+      if (before && i === lives.length - 2) before(m, h.k._reg().browsers[p.id], h.k, p.id);
+      await h.k.boot();
+    }
+    if (m.stop) await m.stop;
+    const rec = { ...h.k.browserOf(p.id) }, d = m.daemon;
+    const out = { restarts: m.restarts, asks: m.asks.map((a) => a.idle), same: d !== null && d.id === firstId, state: rec.state, first, rec, forwards: h.acc.forwards().map((f) => f.refs), points: [...points], id: p.id, now: { id: d ? d.id : null, pid: d ? d.child.pid : null } };
+    h.end();
+    return out;
+  };
+  const seen = (o) => JSON.stringify({ restarts: o.restarts, asks: o.asks, same: o.same, state: o.state, forwards: o.forwards, recorded: o.rec.pid === o.now.pid, error: o.rec.lastError || null });
+  const edits = (text, file, pairs) => pairs.reduce((t, [from, to, mode]) => editAnchor(t, from, to, file, mode), text);
+
+  // THE RELEASE's TWO HALVES, put back in copies: the op names no idle time and says none; the hub always asks the driver, says
+  // nothing of the idle time, keeps none, and records the driver's number as it read it BEFORE the ask
+  const wasText = edits(sText, SF, [
+    ["    const run = await bs.runtime.info(ns, { dir });   // starts nothing\n    const idle = idleEnvOf(run.pid, p.idleMs), said = idle[IDLE_ENV];\n    const cdp = await bs.runtime.cdpUrl(ns, { dir, extraEnv: { ...(viewEnvOf(bs, ns) || {}), ...idle } });", '    const cdp = await bs.runtime.cdpUrl(ns, { dir, extraEnv: viewEnvOf(bs, ns) });'],
+    [", idleMs: /^\\d+$/.test(said || '') ? Number(said) : null };", ' };']]);
+  const agentWas = MA.load(SF, wasText, 'agent-of-the-release');
+  const AFTER = "        try { const after = await machineCall(rec.hostId, 'status', { profileId: rec.profileId }); if (after.active) st = after; } catch { /* the number before it stands */ }\n";
+  const hubWas = MA.load(KF, edits(kText, KF, [['      let fwd = await keptForward(rec, st);', '      let fwd = null;'], ['profileId: rec.profileId, idleMs: idle });', 'profileId: rec.profileId });'], [AFTER, ''], [' rec.driverIdle = idle;', '']]), 'hub-of-the-release');
+
+  const cured = await scene([[K, S], [K, S]]);
+  ok(cured.restarts === 0 && cured.same === true && cured.asks.length === 0 && cured.state === 'ready', 'r15261 (1): VibeSpace starts again over a paired machine\'s running browser: the SAME browser is there and its driver was asked nothing (the driver\'s number and start time are the recorded ones, and the browser itself states the kept address, its id included)', seen(cured));
+  ok(cured.rec.pid === cured.first.pid && cured.rec.starttime === cured.first.starttime && cured.rec.remoteCdpUrl === cured.first.remoteCdpUrl && cured.rec.cdpUrl === `ws://127.0.0.1:${cured.rec.forward.localPort}/devtools/browser/${cured.now.id}` && cured.forwards.length === 1 && cured.forwards[0] === 1, '…its record as it was, over ONE new forward held once', JSON.stringify({ forward: cured.rec.forward, forwards: cured.forwards }));
+  ok(cured.points.length === 1 && cured.points[0].id === cured.id && cured.points[0].url === cured.rec.cdpUrl, '…and the mediator is pointed at the new forward on this road as on the other', JSON.stringify(cured.points.length));
+  const was = await scene([[hubWas, agentWas], [hubWas, agentWas]]);
+  ok(was.restarts === 1 && was.same === false && was.asks.length === 1 && was.asks[0] === null && was.state === 'ready' && was.rec.remoteCdpUrl === `${was.first.remoteCdpUrl.replace(/[^/]+$/, '')}${was.now.id}`, 'r15261 RED (the release\'s two halves, copies): the same start asks the address with NO idle time, the driver starts itself again, the person\'s browser is closed and another stands in its place — and the record reads ready, nobody is told', seen(was));
+
+  const oldAgent = await scene([[K, agentWas], [K, agentWas]]);
+  ok(oldAgent.restarts === 0 && oldAgent.same === true && oldAgent.asks.length === 0 && oldAgent.state === 'ready', 'r15261 (4): the hub\'s half ALONE is enough where the browser is proven: an agent of the release on the machine, its op as it was — no restart', seen(oldAgent));
+  const oldHub = await scene([[hubWas, S], [hubWas, S]]);
+  ok(oldHub.restarts === 0 && oldHub.same === true && oldHub.asks.length === 1 && oldHub.asks[0] === '0' && oldHub.state === 'ready', 'r15261 (2): the agent\'s half ALONE is enough: a hub of the release, which always asks the driver, is answered under the idle time that driver was started with (0) — no restart', seen(oldHub));
+
+  // WHERE THE BROWSER IS NOT PROVEN THE RECORDED ONE THE DRIVER IS ASKED — once, under its own idle time; the look's forward is let go
+  const CHANGED = {
+    start: (m, rec) => { rec.starttime += 1; },
+    noStart: (m, rec) => { rec.starttime = null; m.say = (action, r) => (action === 'status' ? { ...r, starttime: null } : r); },
+    noAddress: (m, rec) => { rec.remoteCdpUrl = null; },
+    noId: (m, rec) => { rec.remoteCdpUrl = `ws://127.0.0.1:${m.port}/`; },
+    another: (m) => { m.answer = 'another'; }, unnamed: (m) => { m.answer = 'unnamed'; }, cut: (m) => { m.answer = 'cut'; }, silent: (m) => { m.answer = 'silent'; },
+  };
+  const NAMES = { start: 'the driver\'s start time is not the recorded one', noStart: 'no start time on either side', noAddress: 'no kept address', noId: 'a kept address with no browser id', another: 'another browser answers on that port', unnamed: 'a browser that states no address', cut: 'an answer cut mid-way', silent: 'no answer in the bound' };
+  for (const key of Object.keys(CHANGED)) {
+    const o = await scene([[K, S], [K, S]], CHANGED[key], key === 'silent' ? { answerAskMs: 400 } : {});
+    ok(o.asks.length === 1 && o.asks[0] === '0' && o.restarts === 0 && o.state === 'ready' && o.forwards.length === 1 && o.forwards[0] === 1 && o.points.length === 1, `r15261 (1): ${NAMES[key]} ⇒ the driver is asked, once, and nothing starts again; ONE forward is left, held once`, seen(o));
+  }
+  // THE THREE RULES CUT, in one copy; each scene below meets one of them alone (the two others hold in it whether cut or not)
+  const loose = MA.load(KF, edits(kText, KF, [[' || st.starttime == null || st.starttime !== rec.starttime) return null;', ') return null;'],
+    ['      same = said.ok && (said.url === fwd.url || said.url === kept);', '      same = said.ok;'],
+    ['    if (!same && fwd) { try { fwd.close(); } catch { /* none */ } }\n', '']]), 'three-rules-cut');
+  const redStart = await scene([[K, S], [loose, S]], CHANGED.start);
+  ok(redStart.asks.length === 0 && redStart.state === 'ready', 'r15261 RED (the number compared alone, a copy): a driver with another start time is taken for the recorded one, and is not asked', seen(redStart));
+  const redId = await scene([[K, S], [loose, S]], CHANGED.another);
+  ok(redId.asks.length === 0 && redId.state === 'ready', 'r15261 RED (any answer on the port taken, the same copy): another browser is taken for the recorded one', seen(redId));
+  const redLook = await scene([[K, S], [loose, S]], CHANGED.cut);
+  ok(redLook.asks.length === 1 && redLook.forwards.length === 1 && redLook.forwards[0] === 2, 'r15261 RED (the look\'s forward never let go, the same copy): the machine\'s port is held twice, and one Stop would not close it', seen(redLook));
+
+  // THE ASK ITSELF MAY START THE DRIVER AGAIN (an agent of the release, a browser that could not be proven: the limit that stays): the
+  // record names the driver that runs NOW, never the one before the ask. A STOP PRESSED WHILE THE HUB LOOKS: nothing more is asked — the
+  // ask would open the browser the person has just closed
+  const bare = MA.load(KF, edits(kText, KF, [[AFTER, ''], ['    const stopped = () => stopping.has(rec.profileId) || !B.isLiveBrowser(rec) || reg.browsers[rec.profileId] !== rec;', '    const stopped = () => false;']]), 'no-second-look');
+  const again = await scene([[K, S], [K, agentWas]], CHANGED.start), redAgain = await scene([[K, S], [bare, agentWas]], CHANGED.start);
+  ok(again.restarts === 1 && again.asks.length === 1 && again.asks[0] === null && again.state === 'ready' && again.rec.pid === again.now.pid && again.rec.driverIdle === null, 'r15261: a browser that cannot be proven, over an agent of the release: its ask names no idle time and the driver starts again (that agent\'s fault, not cured from here) — the record names the driver that runs now, and that it runs with none', seen(again));
+  ok(redAgain.restarts === 1 && redAgain.rec.pid !== redAgain.now.pid, 'r15261 RED (the number as it was read before the ask, a copy): the record names a driver that is gone', seen(redAgain));
+  const pressed = (m, rec, k, id) => { m.answer = 'another'; m.onLook = () => (m.stop = k.stop(id)); };
+  const stop = await scene([[K, S], [K, S]], pressed), redStop = await scene([[K, S], [bare, S]], pressed);
+  ok(stop.asks.length === 0 && stop.now.id === null && stop.state === 'stopped' && !stop.rec.lastError && stop.points.every((x) => x.url === null), 'r15261: a Stop pressed while the hub looks at the browser: it is stopped, the driver is asked nothing after it, no browser stands there', seen(stop));
+  ok(redStop.asks.length === 1 && redStop.now.id !== null, 'r15261 RED (no look at the record after a wait, the same copy): the ask opens a new browser on the machine after the Stop', seen(redStop));
+
+  // THE UPDATE THAT BRINGS THE CURE: the machine's agent is updated before the new hub's first ask (src/agentd/client.js: the push goes
+  // before the hello's ok). A browser that lived through ONE start of the release was opened again by its ask: its driver runs with no
+  // idle time, and the record names the driver before it — so this driver is asked, and 0 named to it would close the browser once more
+  const update = await scene([[hubWas, agentWas], [hubWas, agentWas], [K, S]]);
+  ok(update.restarts === 1 && update.asks.length === 1 && update.asks[0] === null && update.state === 'ready' && update.rec.pid === update.now.pid, 'r15261: the update itself — a browser the release opened again at an earlier start (that one restart) is NOT closed at this one: its driver is asked under what IT was started with, none; the record names it from here on', seen(update));
+  const later = await scene([[hubWas, agentWas], [hubWas, agentWas], [K, S], [K, S]]);
+  ok(later.restarts === 1 && later.asks.length === 0 && later.state === 'ready', '…and at the next start of VibeSpace its driver is asked nothing', seen(later));
+
+  // A MACHINE WHOSE PROCESSES CANNOT BE READ (no /proc, a Mac): no start time, so no browser is ever proven there and its driver is
+  // asked at each start; its environment is not read either, so WHAT THE HUB KEEPS of it (driverIdle) is what the ask names
+  const OWN = '  const own = pid ? F.procEnvOf(pid, [IDLE_ENV]) : null;', NO_START = ['F.procStart(info.pid)', 'null', 'all'];
+  const macText = edits(sText, SF, [[OWN, '  const own = null;'], NO_START]);
+  const agentMac = MA.load(SF, macText, 'no-proc'), agentWasMac = MA.load(SF, edits(wasText, SF, [NO_START]), 'agent-of-the-release-no-proc');
+  const macNew = await scene([[K, agentMac], [K, agentMac], [K, agentMac], [K, agentMac]]);
+  ok(macNew.restarts === 0 && macNew.same === true && macNew.asks.length === 1 && macNew.asks[0] === '0' && macNew.state === 'ready' && macNew.rec.driverIdle === 0, 'r15261 (no /proc): a browser this hub opened there, three starts of VibeSpace: its driver is asked under 0, what it was started with, each time — the same browser', seen(macNew));
+  const macUpdate = await scene([[hubWas, agentWas], [hubWas, agentWas], [K, agentMac], [K, agentMac], [K, agentMac]]);
+  ok(macUpdate.restarts === 1 && macUpdate.asks.length === 1 && macUpdate.asks[0] === null && macUpdate.state === 'ready' && macUpdate.rec.pid === macUpdate.now.pid && macUpdate.rec.driverIdle === null, 'r15261 (no /proc): the update, then two starts more: a driver the record does not name is not known to this hub ⇒ no idle time is named; that is kept, and named again — nothing starts again after the release\'s one restart', seen(macUpdate));
+  const macOlder = await scene([[hubWas, agentWas], [hubWas, agentWas], [hubWas, agentWas], [K, agentMac]]);
+  ok(macOlder.restarts === 1 && macOlder.asks.length === 1 && macOlder.asks[0] === null && macOlder.state === 'ready', '…and a record the release adopted twice names the right driver, not what it runs with: an adopted record without that word reads none, what the release\'s ask left', seen(macOlder));
+  const macLate = await scene([[K, agentWasMac], [K, agentWasMac], [K, agentWasMac], [K, agentMac]]);
+  ok(macLate.restarts === 1 && macLate.asks[0] === null && macLate.rec.pid === macLate.now.pid && macLate.state === 'ready', 'r15261 THE LIMIT THAT STAYS: no /proc AND an agent of the release: the first start after the browser was opened closes it, once; the starts after it, the agent\'s own update among them, do not', seen(macLate));
+  const macSame = await scene([[hubWas, agentMac], [hubWas, agentMac]]);
+  ok(macSame.restarts === 0 && macSame.asks.length === 1 && macSame.asks[0] === '0' && macSame.state === 'ready', '…and there a hub of the release, which says nothing, is answered under the 0 every hub starts with', seen(macSame));
+  const keptZero = MA.load(KF, editAnchor(kText, '  const driverIdleOf = (rec) => (rec.driverIdle !== undefined ? rec.driverIdle : rec.adoptedAt ? null : 0);', '  const driverIdleOf = () => 0;', KF), 'zero-for-every-record');
+  const redKept = await scene([[hubWas, agentWas], [hubWas, agentWas], [keptZero, agentMac], [keptZero, agentMac]]);
+  ok(redKept.restarts === 2 && redKept.asks.length === 1 && redKept.asks[0] === '0', 'r15261 RED (0 taken for every record, a copy): the start after the update closes the browser once more', seen(redKept));
+  const agentZero = MA.load(SF, editAnchor(macText, '  return hubs === null ? {} : ', '  return ', SF), 'zero-whatever');
+  const redUpdate = await scene([[hubWas, agentWas], [hubWas, agentWas], [K, agentZero]]);
+  ok(redUpdate.restarts === 2 && redUpdate.asks.length === 1 && redUpdate.asks[0] === '0', 'r15261 RED (0 named whatever the driver was started with, a copy): the update that brings the cure closes the browser once more', seen(redUpdate));
+  for (const r of copiesCensus(MA.files, MA.dir, REPO, { minCopies: 8, label: '④b ' })) ok(verdictOf(r.pass), r.name, r.detail);
+  F.daemonRows = tableOf;
 }
 
 // ═══ ⑤ routes + the shipped CLI ═════════════════════════════════════════════

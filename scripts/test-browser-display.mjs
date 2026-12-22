@@ -704,8 +704,17 @@ const KEY_N = 'bk-0000d001', KEY_D = 'bk-0000d002', KEY_W = 'bk-0000d003', KEY_C
   ok(gateOf(r.ok) && gateOf(r.display) && gateOf(r.display.fallback) && r.display.fallback.why === 'no-display' && Ls.length === 1 && Ls[0].headed === false && !/ozone/.test(Ls[0].args) && Ls[0].config === plan, 'browser-serve `start` (the hub asks headed): THAT machine\'s probe says no display ⇒ launched headless under ITS planned copy (~/.vibespace/browser-serve/<ns>.json), the fact answered', { r, Ls });
   ok(restarts().length === r0 && sha(sCfg) === sSha, '…its own cdp-url asked under the launch\'s view (no restart); the machine\'s user file untouched', restarts().slice(r0));
   const c1 = await BS.runBrowserServeOp(bs, 'cdp-url', { profileId: pid });
-  const rv = restarts().slice(r0).map((x) => JSON.parse(x.to));
-  ok(gateOf(c1.ok) && verdictOf(rv.every((v) => v.headed === false && !/ozone/.test(v.args))), 'a later `cdp-url` op names the planned file (its existence IS the view): headless, no pin — never the user file (it carries no idle; the hub never asks it after a start)', restarts().slice(r0));
+  ok(gateOf(c1.ok) && restarts().length === r0, 'r15261: a later `cdp-url` op starts NOTHING again (the hub asks it at a start of its own): it names the planned file (its existence IS the view — the user file would read another headed and another pin) and the idle time the running driver was started with', restarts().slice(r0));
+  {
+    // RED: the op of the release (no idle time named), a copy, over the same running driver
+    const MS = mutantCopies('browser-display-serve', REPO), sSrc = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');
+    const Was = MS.load('src/browser-serve.js', editAnchor(sSrc, "extraEnv: { ...(viewEnvOf(bs, ns) || {}), ...idle } });", 'extraEnv: viewEnvOf(bs, ns) });', 'src/browser-serve.js'), 'op-of-the-release');
+    const bsWas = Was.install({ env: { PATH: PATH_ENV, HOME: sHome, FAKE_AB_STATE: AB_STATE, XDG_RUNTIME_DIR: XDG }, homeDir: sHome, displayProbe: async () => dsp });
+    const c2 = await Was.runBrowserServeOp(bsWas, 'cdp-url', { profileId: pid });
+    const rv = restarts().slice(r0).map((x) => JSON.parse(x.to));
+    ok(gateOf(c2.ok) && rv.length === 1 && rv[0].idle === null && rv[0].headed === false && !/ozone/.test(rv[0].args), 'r15261 RED (the op of the release, a copy): the same ask answers well AND starts the driver again — only its idle time differed (none), the planned file named all the same: headless, no pin', restarts().slice(r0));
+    for (const x of copiesCensus(MS.files, MS.dir, REPO, { minCopies: 1, label: 'browser-serve: ' })) ok(verdictOf(x.pass), x.name, x.detail);
+  }
   await BS.runBrowserServeOp(bs, 'stop', { profileId: pid });
   dsp = D.displayVerdict({ env: { XDG_RUNTIME_DIR: XDG }, entries: [{ path: path.join(XDG, 'wayland-0'), type: 'socket', alive: true }] });
   const b2 = launches().length;

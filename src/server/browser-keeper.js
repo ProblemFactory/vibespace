@@ -7778,10 +7778,13 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       }
       // the vendor's key names exist in THIS child's environment and nowhere
       // else (§7.5); the provider's launch flags ride argv (no secret there)
-      // naive study 2 (measured on 0.38.1): a later call under this session whose LAUNCH VIEW differs (the idle
-      // timeout, headed) RESTARTS the daemon and RELAUNCHES Chrome — the keeper's own `get cdp-url` without the idle 0
-      // killed the pid it had just recorded and started a second Chrome. Every call of the keeper's own session
-      // carries this view (`rec.launchEnv`, no secret in it; the vendor's key names ride alongside, never recorded).
+      // naive study 2 (measured on 0.38.1): a later call under this session whose LAUNCH VIEW differs closes this Chrome and
+      // opens another — the keeper's own `get cdp-url` without the idle 0 killed the pid it had just recorded and started a
+      // second Chrome. Every call of the keeper's own session carries this view (`rec.launchEnv`, no secret in it; the
+      // vendor's key names ride alongside, never recorded). r15261, what the published source says of its two names (0.38.1,
+      // 0.38.2): the IDLE TIME is compared by the driver process itself — another value, or NONE where the launch named one,
+      // starts the driver again; HEADED is not — left out, the running driver's own is taken and nothing starts again, only
+      // another value named opens a new Chrome.
       let headed0 = headedSetting();
       // lane one-browser-b1 (design q-026 §2.1 B1): THE ROAD — xpra here ⇒ the keeper spawns Chrome on a display session of
       // its own and agent-browser ATTACHES (attachStart); anything else is today's driver launch below — the why on the record
@@ -7896,15 +7899,17 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     try { return await p0; } finally { if (starting.get(profileId) === p0) starting.delete(profileId); dropPlaceHold(profileId); } // r2 (N3): the start settled — its kernel hold ends
   }
   /** P4: does a browser answer CDP at this hub-side url? One bounded GET of
-   *  /json/version (the endpoint every CDP browser serves); `{ok, browser}`
-   *  or `{ok:false, error}` — never a throw. */
+   *  /json/version (the endpoint every CDP browser serves); `{ok, browser, url}`
+   *  (`url` = the address the browser states of itself, its browser id included — null when it states none)
+   *  or `{ok:false, error}` — never a throw. r15261: `timeoutMs` bounds the WHOLE answer, and an answer cut
+   *  mid-way is an answer: a start of VibeSpace asks this of every paired browser, one after the other. */
   function probeCdp(url, { timeoutMs = 4000 } = {}) {
     return new Promise((resolve) => {
       let target;
       try { target = new URL(String(url).replace(/^ws(s?):\/\//, 'http$1://')); } catch { return resolve({ ok: false, error: 'bad url' }); }
       const http = require(target.protocol === 'https:' ? 'https' : 'http');
-      let done = false;
-      const finish = (r) => { if (!done) { done = true; resolve(r); } };
+      let done = false, bound = null;
+      const finish = (r) => { if (!done) { done = true; clearTimeout(bound); resolve(r); } };
       try {
         const req = http.get({ host: target.hostname, port: target.port || (target.protocol === 'https:' ? 443 : 80), path: '/json/version', timeout: timeoutMs }, (res) => {
           let body = '';
@@ -7913,9 +7918,11 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           res.on('end', () => {
             if (res.statusCode !== 200) return finish({ ok: false, error: `HTTP ${res.statusCode} from /json/version` });
             let j = null; try { j = JSON.parse(body); } catch { j = null; }
-            finish({ ok: true, browser: j && (j.Browser || j['User-Agent']) ? String(j.Browser || j['User-Agent']).slice(0, 120) : null });
+            finish({ ok: true, browser: j && (j.Browser || j['User-Agent']) ? String(j.Browser || j['User-Agent']).slice(0, 120) : null, url: j && typeof j.webSocketDebuggerUrl === 'string' ? j.webSocketDebuggerUrl.slice(0, 300) : null });
           });
+          res.on('close', () => finish({ ok: false, error: 'the answer was cut' }));   // after `end` this says nothing (done)
         });
+        bound = setTimeout(() => { finish({ ok: false, error: 'timeout' }); req.destroy(); }, timeoutMs);
         req.on('timeout', () => { req.destroy(new Error('timeout')); });
         req.on('error', (e) => finish({ ok: false, error: e.message }));
       } catch (e) { finish({ ok: false, error: e.message }); }
@@ -10194,7 +10201,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // P6: the confirmation lives in the session's OWN daemon (its namespace over its scoped url)
         const url = mediator && mediationOn() ? mediator.urlFor(profileId, browserKey) : null;
         if (!url) return { ok: false, code: 'no-browser', error: `"${p.label}" is shared instance-wide and this conversation holds no mediated url for it (attach again)` };
-        r = await rt.exec(M.mediatedNamespace(profileId, browserKey), a.argv, { session: 'vs-' + String(browserKey || ''), extraEnv: { AGENT_BROWSER_CDP: url } });
+        // r15261: …under that daemon's own idle time (mediatedEnvFor's) — with none named the driver starts that daemon again, and the
+        // confirmation it was holding is gone before the answer reaches it
+        r = await rt.exec(M.mediatedNamespace(profileId, browserKey), a.argv, { session: 'vs-' + String(browserKey || ''), extraEnv: { AGENT_BROWSER_CDP: url, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(idleMs()) } });
       } else {
         // naive study 2: under the lease's own session over the keeper browser's CDP url — never the directory
         const o = await leaseCliOpts(profileId, browserKey);
@@ -11931,13 +11940,43 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     r.retiring = orphanEph.map((p) => p.id);
     return r;
   }
+  /** r15261: A PAIRED MACHINE's BROWSER PROVEN THE RECORDED ONE WITHOUT ITS DRIVER. The machine's `status` (the driver's launch-free
+   *  word: it starts nothing) names the recorded driver process, number AND start time; the kept address is forwarded and the browser
+   *  itself states its address: the kept one whole, its browser id included (a port alone proves nothing — another browser may hold it).
+   *  → that forward (the caller's to keep), or null: any other answer, no start time on either side, no kept address, no reply in the
+   *  bound — the driver is asked, and the forward opened for the look is let go. */
+  async function keptForward(rec, st) {
+    const kept = String(rec.remoteCdpUrl || ''), port = B.cdpPortOf(kept);
+    if (!port || !/^ws:\/\/[^/]+\/devtools\/browser\/[^/?#]+$/.test(kept)) return null;
+    if (!Number.isInteger(st.pid) || st.pid !== rec.pid || st.starttime == null || st.starttime !== rec.starttime) return null;
+    let fwd = null, same = false;
+    try {
+      fwd = await machineForward(rec.profileId, rec.hostId, port, { remoteUrl: kept });
+      const said = await probeCdp(fwd.url, { timeoutMs: answerAskMs || BS.ANSWER_ASK_MS });
+      same = said.ok && (said.url === fwd.url || said.url === kept);   // as it was reached, or as its machine names it
+    } catch { same = false; }
+    if (!same && fwd) { try { fwd.close(); } catch { /* none */ } }
+    return same ? fwd : null;
+  }
+  /** r15261: THE IDLE TIME THE RECORDED DRIVER RUNS WITH, as this hub knows it → a number, or null (none). `driverIdle` = what the last
+   *  adoption's ask named. A record without that word: started by this hub with 0 (the start above) — or adopted by an older release,
+   *  whose ask named none. Handed to the machine, which reads the driver's own first and needs this only where it cannot (no /proc). */
+  const driverIdleOf = (rec) => (rec.driverIdle !== undefined ? rec.driverIdle : rec.adoptedAt ? null : 0);
   /** P4 boot adoption of a record whose process is not here: re-forward the
    *  port and re-ask — an external browser must still answer /json/version, a
-   *  paired machine must still report the daemon active (then its cdp url is
-   *  re-read and re-forwarded). Unreachable ⇒ recorded stopped WITH the
-   *  reason; nothing is ever signalled from here. */
+   *  paired machine must still report the daemon active (then its browser is
+   *  proven the recorded one, keptForward, or its cdp url is re-read and
+   *  re-forwarded). Unreachable ⇒ recorded stopped WITH the
+   *  reason; nothing is ever signalled from here.
+   *  r15261: THE DRIVER IS THE LAST ONE ASKED. An ask of the driver whose idle time is not the one it was started with starts it AGAIN and
+   *  closes its Chrome (src/browser-verbs.js DRIVER_FINGERPRINT; the ask then answers well, with a NEW browser's address) — the device's
+   *  `cdp-url` named none, so the first start of VibeSpace after a person's browser was opened there, an update's own included, took its
+   *  open tabs and typed text. An agent of an older release still names none: only an ask not made is safe. */
   async function adoptRemote(rec, p) {
     const ended = (why) => { rec.state = 'stopped'; rec.lastError = why; rec.endedAt = now(); rec.forward = null; rec.cdpUrl = null; log.warn?.(`[browser] ${rec.profileId} not adopted at boot: ${why}`); };
+    // A Stop pressed while this asks: the machine is asked nothing more (the driver's own ask would open a browser again), its end is not written over
+    const stopped = () => stopping.has(rec.profileId) || !B.isLiveBrowser(rec) || reg.browsers[rec.profileId] !== rec;
+    const letGo = (f) => { try { if (f) f.close(); } catch { /* none */ } };
     if (!p) return ended('its profile is gone');
     try {
       if (rec.external) {
@@ -11948,15 +11987,26 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         log.log?.(`[browser] adopted ${rec.profileId} (external browser over CDP)`);
         return;
       }
-      const st = await machineCall(rec.hostId, 'status', { profileId: rec.profileId });
+      let st = await machineCall(rec.hostId, 'status', { profileId: rec.profileId });
+      if (stopped()) return;
       if (!st.active) return ended(`${rec.hostId} reports the browser daemon gone`);
-      const cdp = await machineCall(rec.hostId, 'cdp-url', { profileId: rec.profileId });
-      const fwd = await machineForward(rec.profileId, rec.hostId, cdp.port, { remoteUrl: cdp.url });
-      rec.pid = st.pid; rec.starttime = st.starttime; rec.remoteCdpUrl = cdp.url; rec.cdpUrl = fwd.url; rec.forward = { remotePort: cdp.port, localPort: fwd.localPort };
+      let cdp = { url: rec.remoteCdpUrl, port: B.cdpPortOf(rec.remoteCdpUrl) }, idle = st.pid === rec.pid ? driverIdleOf(rec) : null;   // another number: somebody else's ask started that driver, nothing is known of it
+      let fwd = await keptForward(rec, st);
+      if (stopped()) return letGo(fwd);
+      const asked = !fwd;
+      if (asked) {
+        cdp = await machineCall(rec.hostId, 'cdp-url', { profileId: rec.profileId, idleMs: idle });
+        idle = Number.isInteger(cdp.idleMs) ? cdp.idleMs : null;   // what the driver runs with now: the ask's own word (an older agent says nothing, it named none)
+        // …and which driver: that ask may have started it again (an older agent's), so its number is read AFTER it — the one before it is of a driver that is gone
+        try { const after = await machineCall(rec.hostId, 'status', { profileId: rec.profileId }); if (after.active) st = after; } catch { /* the number before it stands */ }
+        fwd = await machineForward(rec.profileId, rec.hostId, cdp.port, { remoteUrl: cdp.url });
+        if (stopped()) return letGo(fwd);
+      }
+      rec.pid = st.pid; rec.starttime = st.starttime; rec.driverIdle = idle; rec.remoteCdpUrl = cdp.url; rec.cdpUrl = fwd.url; rec.forward = { remotePort: cdp.port, localPort: fwd.localPort };
       if (mediator) mediator.repoint(rec.profileId, rec.cdpUrl); // B-19a9 (r1846 (c), round wpdtugrv1 MUST 2): the PAIRED adoption's new forward is its scope leases' upstream
       rec.state = 'ready'; rec.adoptedAt = now();
-      log.log?.(`[browser] adopted ${rec.profileId} on ${rec.hostId} (daemon pid ${rec.pid} there)`);
-    } catch (e) { ended(`${rec.hostId || 'this machine'} could not be asked (${e.message})`); }
+      log.log?.(`[browser] adopted ${rec.profileId} on ${rec.hostId} (daemon pid ${rec.pid} there)${asked ? ' — its address read again from its driver' : ''}`);
+    } catch (e) { if (!stopped()) ended(`${rec.hostId || 'this machine'} could not be asked (${e.message})`); }
   }
   /** lane engine-spi-egress L3: a record a boot MIGRATION marked (`endAtBoot = {why, by}` — the migration's words; the keeper
    *  names no reason of its own) is ENDED by identity at the first boot of the new version, BEFORE it is adopted and before any
