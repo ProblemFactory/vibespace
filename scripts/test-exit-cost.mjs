@@ -430,8 +430,8 @@ console.log('③b no line twice (B-574d, 主开发 r15081): an append not answer
 
   // (e) AN END THAT CANNOT BE READ: an audit writes its lines again, a money file waits and reads again (a copy with short waits)
   const FAST = compileAt('src/device-audit.js', [['LOOK_AGAIN_MS = 5000;', 'LOOK_AGAIN_MS = 15;']]), HUNG = compileAt('src/device-audit.js', [['LOOK_MS = 10000, LOOK_AGAIN_MS = 5000;', 'LOOK_MS = 60, LOOK_AGAIN_MS = 15;']]);
-  const open0 = fs.promises.open; let closed = null, tries = 0;   // closed: 'EIO' refuses, 'hang' never answers — these files only
-  fs.promises.open = function (p, ...r) { if (closed && String(p).startsWith(dir3)) { tries++; return closed === 'hang' ? new Promise((_, no) => { hangs.push(no); }) : Promise.reject(Object.assign(new Error('refused'), { code: closed })); } return open0.call(this, p, ...r); };
+  const open0 = fs.promises.open; let closed = null, tries = 0;   // closed: 'EIO' refuses, 'hang' never answers — these files only (a hang those of (g) alone: a look of the scene before it may still be out)
+  fs.promises.open = function (p, ...r) { if (closed && String(p).startsWith(dir3) && (closed !== 'hang' || /hang-\d/.test(p))) { tries++; return closed === 'hang' ? new Promise((_, no) => { hangs.push(no); }) : Promise.reject(Object.assign(new Error('refused'), { code: closed })); } return open0.call(this, p, ...r); };
   const hangs = [];
   try {
     const au = of(FAST, 'unread-audit.jsonl'), mo = of(FAST, 'unread-money.jsonl', { unread: 'wait' });

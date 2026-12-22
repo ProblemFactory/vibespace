@@ -37,7 +37,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST after node's own (§113): the suite runs on a temp home of its own before any of its code
 import { checker } from './lib/check.mjs';
-import { anchored } from './scratch.mjs';
+import { anchored, landedFile } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -266,7 +266,8 @@ const stateOf = (W, key) => {
   return { bare: files.includes(name), archived: files.filter((f) => f.startsWith(name + '.retired-')).length, ratesHas: !!(rates && key in rates), otherKept: !!(rates && 'acct:someone-else' in rates) };
 };
 const said = [];
-const sweep = async (e) => { const was = console.log; console.log = (...a) => { const s = a.join(' '); if (s.startsWith('[usage] ')) said.push(s); else was(...a); }; try { await e.sweepUsageAnchors(); } finally { console.log = was; } };
+const sweep = async (e) => { const was = console.log; console.log = (...a) => { const s = a.join(' '); if (s.startsWith('[usage] ')) said.push(s); else was(...a); }; try { await e.sweepUsageAnchors(); } finally { console.log = was; }
+  for (const n of e.usageAnchors._queues.keys()) landedFile(path.join(e.usageAnchors.dir, n)); };   // B-574d: a sweep's records are queued — on disk before a leg reads the folder
 const twoSeats = (tag) => { const O = org(); return { O, rows: [{ as: { address: `${tag}-a@example.invalid`, orgId: O }, cache: { ago: 60, u5: 0.3, orgId: O } }, { as: { address: `${tag}-b@example.invalid`, orgId: O }, cache: { ago: 30, u5: 0.3, orgId: O } }] }; };
 { const { O, rows } = twoSeats('ret'), W = await world(rows, { update: true }), key = `org:${O.toLowerCase()}`;
   plant(W, key); said.length = 0;

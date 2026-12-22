@@ -114,7 +114,7 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
   rows = w.log();
   const r3 = rows[rows.length - 1];
   ok('an unparseable panel: returns false, outcome no-buckets-parsed, the raw text is what the debugger reads', ok3 === false && rows.length === 3 && r3.outcome === 'no-buckets-parsed' && r3.exitCode === 0 && verdictOf(/Usage unavailable/.test(r3.rawStdout)), JSON.stringify(r3 && { outcome: r3.outcome, raw: r3.rawStdout }));
-  ok('the ring lives beside usage-cache/ in data/ (data/usage-probe-log.ndjson)', verdictOf(fs.existsSync(path.join(w.dataDir, L.FILE))));
+  ok('the ring lives beside usage-cache/ in data/ (data/usage-probe-log.ndjson)', verdictOf(fs.existsSync(landedFile(path.join(w.dataDir, L.FILE)))));
 }
 
 // ── §3 the CONTROL rung through the REAL engine ──────────────────────────────

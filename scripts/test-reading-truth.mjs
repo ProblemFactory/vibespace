@@ -541,6 +541,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
   const repairOver = (W, mod = RP) => quiet(() => mod.repairSidecarsByApiPhase({ dataDir: path.join(W.root, 'data'), accounts: W.am.list().accounts }));
   const G = held();
   await run6(G);
+  landedFile(path.join(G.root, 'data', 'archive', 'readings-window-mismatch.ndjson'));   // B-574d: the archive's rows are queued; the hub's repair waits for them (settled), this scene calls the synchronous road
   const gRep = repairOver(G);
   const gRow = ((gRep && gRep.identities) || []).find((r) => r.key === G.V) || {};
   const G2 = held(realEng, { again: G });
