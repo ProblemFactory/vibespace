@@ -268,16 +268,22 @@ ok(f9red2.lateFirst && f9red2.row, 'RED CONTROL F9: the pass not asked again (in
 
 console.log('F10 a remove-with-stop whose stop did not happen says so; the Ports list never reads the job archive\'s file');
 const STOPERR = 'the stop failed: its process group could not be signalled';
-const F10a = async (JM) => {
+const F10a = async (JM, answer = { error: STOPERR }) => {
   const w = world({ JM, portsHeld: true });
   const R = svc('jb-fwdrstf10', 47456); w.E.jobs.set(R.id, { ...R }); w.E._verifyAlive = () => true;   // its wrapper stands in as alive
-  w.E.stop = () => ({ error: STOPERR });   // the stop road stands in: it FAILED (nothing is signalled)
+  w.E.stop = () => ({ ...answer });   // the stop road stands in: it FAILED (nothing is signalled), or its signal did not go
   const r = w.E.rm(w.E.jobs.get(R.id), { stop: true });
   w.end(); return r;
 };
 const f10a = await F10a();
 ok(f10a && f10a.error === STOPERR && !f10a.stopped, 'F10: a remove-with-stop whose stop failed answers the stop\'s own words — never «stopped, not removed»', f10a);
-const STOPOK = 'const s = this.stop(job, { force: false }); if (s && s.error) return s; if (s && s.waits === \'listing\') return this._rmWaits(job); return { error: RM_PORTS_HELD_STOPPED';
+const OWES = { ok: true, hadProc: false, waits: 'signal', words: 'the stop is owed: no stop signal has been sent' };   // 主开发 r15478
+const f10o = await F10a(undefined, OWES);
+ok(f10o && String(f10o.error).startsWith('not removed: ') && String(f10o.error).endsWith(OWES.words) && !f10o.stopped && f10o.waits === 'signal', 'F10: …and one whose stop signal did not go says that and names the wait, never «stopped»', f10o);
+const OWESAID = "...(s && s.waits === 'signal' ? { error: `${RM_PORTS_HELD} — ${s.words}`, stopped: undefined, waits: 'signal' } : {})";
+const f10ored = await F10a(loadJM(anchored(JSRC, OWESAID, '', 'owed-unsaid'), 'owed-unsaid'), OWES);
+ok(f10ored && f10ored.stopped === true, 'RED CONTROL F10: that answer not read (in a copy) — the words say «stopped» over a signal that was never sent', f10ored);
+const STOPOK = 'const s = this.stop(job, { force: false }); if (s && s.error) return s; return { error: RM_PORTS_HELD_STOPPED';
 const f10ared = await F10a(loadJM(anchored(JSRC, STOPOK, "const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s; return { error: RM_PORTS_HELD_STOPPED", 'stop-said'), 'stop-said'));
 ok(f10ared && f10ared.stopped === true, 'RED CONTROL F10: the stop\'s own error read only for hub-is-main (in a copy, the follow\'s form) — the words say «stopped» when it was not', f10ared);
 const F10b = async (JM) => {

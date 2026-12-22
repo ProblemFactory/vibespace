@@ -310,8 +310,8 @@ console.log('§0 the incident: two conversations, one Task Group, A\'s notify cr
     ok(vo.code === 200 && gateOf(voj) && gateOf(M.canView(voj, B_RT)) && !M.canControl(voj, B_RT) && bAsk2.code === 403 && bAsk2.o.code === 'not-the-owner' && !(voj.interaction && voj.interaction.pending), 'B-9407 ALSO CURED: B, who can only VIEW A\'s job (its group\'s default), cannot ask under it', bAsk2);
     // 主开发 r15192 (2): an agent's removal refused over a stop that waits names the wait and its code (the engine's answer stands in); another refusal answers its words alone
     const rmOf = async (ans) => { if (!voj) return { code: 0, o: {} }; jm.rm = () => ans; try { return await post('A', `/api/agent/jobs/${voj.id}/rm`, { stop: true }); } finally { delete jm.rm; } };
-    const rw = await rmOf({ error: 'made-up: the stop waits', code: 'not_judged', waits: 'listing' }), rn = await rmOf({ error: 'made-up: another refusal', code: 'not_judged' });
-    ok(rw.code === 400 && rw.o.waits === 'listing' && rw.o.code === 'not_judged' && gateOf(/the stop waits/.test(rw.o.error || '')) && rn.code === 400 && !('waits' in rn.o) && !('code' in rn.o), 'r15192 (2): POST /api/agent/jobs/:ref/rm refused over a stop that waits answers `waits` and its code; another refusal answers as before', { rw, rn });
+    const rw = await rmOf({ error: 'made-up: the stop waits', code: 'not_judged', waits: 'signal' }), rn = await rmOf({ error: 'made-up: another refusal', code: 'not_judged' });
+    ok(rw.code === 400 && rw.o.waits === 'signal' && rw.o.code === 'not_judged' && gateOf(/the stop waits/.test(rw.o.error || '')) && rn.code === 400 && !('waits' in rn.o) && !('code' in rn.o), 'r15192 (2): POST /api/agent/jobs/:ref/rm refused over a stop that waits answers `waits` and its code; another refusal answers as before', { rw, rn });
     const ls = jm.create({ kind: 'cron', name: 'b9407-lineageless', schedule: { everyMs: 3600e3 }, action: { type: 'notify', text: 'x' }, owner: { conversation: null, sessionId: 'A', sessionCreatedAt: 1, groupsSnapshot: [GI] } }, { conversationId: null, sessionId: 'A', sessionCreatedAt: 1, groups: new Set([GI]) });
     const lsj = ls.job && jm.jobs.get(ls.job.id);
     const aAsk2 = lsj ? await post('A', `/api/agent/jobs/${lsj.id}/ask`, { panel: PANEL_Q }) : { code: 0, o: {} };
@@ -426,6 +426,8 @@ const CLASS = {
   // 主开发 r9737 (B-574d unit 2): a start past the one wait's bound WAITS FOR THE DISK, told so (an event: it starts once at the landing);
   // a waiting start a Stop ends «not started» (an event); one the hub's stop takes back before the exit's flush (an alarm: start it again)
   '_atBound#1': 'event', '_waitedNotStarted#1': 'event', '_waitingStartsEnd#1': 'alarm', '_landedNotStarting#1': 'event',   // r12779 s2: a landing for a run whose job left «starting» ends it by name (an event)
+  '_termOwe#1': 'event', '_termWent#1': 'event',   // 主开发 r15427 / r15478: a stop, a time limit or a marker whose signal did not go (owed, said once a cause; the row keeps it), and that signal sent at last
+  '_termOwe#2': 'alarm',   // 主开发 r15508 (f): a time limit owed for an hour — the job runs on past it: its owner conversation hears it once
   '_keptUnknown#1': 'event', '_wrapperRefused#1': 'event',   // r12779 F-B: a run kept unjudged (no listing answered), said once; the wrapper's own refusal said by name
     // family (4): told at the bound (_atBound, as _spawn's wait was)
   // B-b14a (the instance's memory budget for running jobs): a start the budget refused is an EVENT (the job did not end); its
@@ -440,13 +442,13 @@ const CLASS = {
   // is a plain event; a skipped slot's catch-up at a start is an event (its fire, or «not caught up» under catch-up none)
   '_cronNotDelivered#1': 'alarm', '_cronNotDelivered#2': 'event', '_catchUpSkipped#1': 'event', '_catchUpSkipped#2': 'event',
   'vaultRevoked#1': 'alarm',   // 主开发 r13954 R5: the value taken back while the door's listing did not answer — the job STILL RUNS, its stop owed, said once
-  'vaultRevoked#2': 'alarm',   // row B-1ec1 slice A: the value taken back while its stop WAITS for the run's process record — the job STILL RUNS, said once
-  'vaultRevoked#3': 'alarm',   // B-a08e (lane vault-job-approval, decision ④): the person took back a job's use of a vault entry — the job STOPPED, said once
+  'vaultRevoked#2': 'alarm',   // 主开发 r15427: the value taken back while its stop's signal did not go — the job STILL RUNS, its stop owed, said once
+  'vaultRevoked#3': 'alarm',   // row B-1ec1 slice A: the value taken back while its stop WAITS for the run's process record — the job STILL RUNS, said once
+  'vaultRevoked#4': 'alarm',   // B-a08e (lane vault-job-approval, decision ④): the person took back a job's use of a vault entry — the job STOPPED, said once
   // row B-1ec1 slice A (主开发 r14077 / r14118 S1): a run's process record read off the loop — a stop accepted earlier that met «not read»
   // (said once); a Stop that WAITS for the record (said at once, nothing of the job changed); the waited record not read (could not reach)
   // or the press taken at its read refused by another door than the main door; a Start pressed after a waiting Stop (it drops the wait)
   '_recAnswered#1': 'event', '_stopWaitsForRecord#1': 'event', '_stopWaitAnswered#1': 'event', '_stopWaitAnswered#2': 'event', '_stopWaitGo#1': 'event', '_stopWaitGo#2': 'event',   /* row B-1ec1 slice B: the waiting press's act after the doors' wait (its follow, 主开发 r14450 R4: its run looked at there, after the await) */
-  '_stopIntent#1': 'event',   // 主开发 r15147 (4): a stop's signal refused because this machine's processes were not listed — owed, asked again, said once a run (the job still runs: never a failure)
   'start#1': 'event',
   '_startStamped#1': 'event',   // 主开发 r14210 M1: the starter's answer lost and the run's record not read or failed — the run kept UNKNOWN, said (never failed)
   '_recWaitSaid#1': 'event',   // 主开发 r14222 e: a start's decision met a record not answered — said by name, no saved doubt
@@ -509,8 +511,6 @@ const DRIVERS = {
   '_besideLive#2': async () => { const j = svc('drv-beside'); const un = stub(jm, { _readStamp: () => ({ pid: 4243 }), _verifyAlive: () => true }); jm._besideLive(j, 'manual'); un(); return j; },
   // 主开发 r14118 S1: a stop accepted earlier (the job's pending mark) that met «not read» — said once by name
   '_recAnswered#1': async () => { const j = svc('drv-rec-unread'), r = run0(j); j._stopRequested = true; jm._recAnswered(j, r, 'pid.json', { state: 'unreadable', code: 'ETIMEDOUT' }); delete j._stopRequested; return j; },
-  // 主开发 r15147 (4): the stop's intent on disk, its signal refused as «not read» — owed, said once (the store writer's answer placed: landed)
-  '_stopIntent#1': async () => { const j = svc('drv-stop-signal-owed'), r = run0(j); j._stopRequested = true; const realW = jm._writer(); const un = stub(jm, { _writer: () => Object.assign(Object.create(realW), { dirty: (f, o) => (String(f).endsWith('stop.json') ? undefined : realW.dirty(f, o)), durable: (f, o) => { o.answer(true); } }), _runLive: () => true, _signalUnread: () => true }); try { jm._stopIntent(j, r, path.join(tmp, 'stop-owed-ctl'), { sig: 'SIGTERM' }, () => false); } finally { un(); } delete j._stopRequested; return j; },
   // 主开发 r14118 S1: a Stop that waits for its run's process record — said at once, nothing of the job changed
   '_stopWaitsForRecord#1': async () => { const j = svc('drv-stop-waits'), r = run0(j); jm._stopWaitsForRecord(j, r, false, { state: 'unreadable', code: 'not read yet' }); delete r._stopWaits; return j; },
   // row B-1ec1 slice A: an OWED stop (a vault value taken back) whose record did not read — kept, said once, tried at the next read
@@ -537,8 +537,9 @@ const DRIVERS = {
   '_settleWait#1': async () => { const j = task('drv-settle'); j.state = 'waiting'; jm._settleWait(j, 'the vault was never unlocked'); return j; },
   '_vaultRefuse#1': async () => { const j = task('drv-vaultgate'); const un = stub(jm, { _vaultJob: { gate: () => ({ code: 'vault_refused', words: 'a value it names is gone' }) } }); try { jm._vaultGate(j, 'manual'); } catch { } un(); return j; },
   'vaultRevoked#1': async () => { const j = svc('drv-vaultrevoked-unread'); const un = stub(jm, { _vaultLive: () => true, stop: () => ({ error: 'not read', code: 'hub-is-main', unread: true }) }); try { jm.vaultRevoked(j.id, 'stopped: its vault value was taken back'); } finally { un(); } return j; },   // 主开发 r13954 R5: the door's listing did not answer
-  'vaultRevoked#2': async () => { const j = svc('drv-vaultrevoked-waits'); const un = stub(jm, { _vaultLive: () => true, stop: () => ({ ok: true, waits: 'record', words: 'the stop waits' }) }); try { jm.vaultRevoked(j.id, 'its vault value was taken back'); } finally { un(); } return j; },
-  'vaultRevoked#3': async () => { const j = svc('drv-vaultrevoked'); const un = stub(jm, { _vaultLive: () => true, stop: () => ({ ok: true }) }); try { jm.vaultRevoked(j.id, 'stopped: its vault value was taken back'); } finally { un(); } return j; },
+  'vaultRevoked#2': async () => { const j = svc('drv-vaultrevoked-owed'); const un = stub(jm, { _vaultLive: () => true, stop: () => ({ ok: true, waits: 'signal', words: 'the stop is owed' }) }); try { jm.vaultRevoked(j.id, 'its vault value was taken back'); } finally { un(); } return j; },   // 主开发 r15427
+  'vaultRevoked#3': async () => { const j = svc('drv-vaultrevoked-waits'); const un = stub(jm, { _vaultLive: () => true, stop: () => ({ ok: true, waits: 'record', words: 'the stop waits' }) }); try { jm.vaultRevoked(j.id, 'its vault value was taken back'); } finally { un(); } return j; },
+  'vaultRevoked#4': async () => { const j = svc('drv-vaultrevoked'); const un = stub(jm, { _vaultLive: () => true, stop: () => ({ ok: true }) }); try { jm.vaultRevoked(j.id, 'stopped: its vault value was taken back'); } finally { un(); } return j; },
   '_waitFor#1': async () => { const j = task('drv-waitfor'); jm._waitFor(j, 'vault', null); return j; },
   '_bootAdoptOne#1': async () => { const j = svc('drv-adopt'); j.state = 'up'; run0(j); const un = stub(jm, { _readStamp: () => ({ pid: 4244 }), _stampAnswer: () => ({ state: 'data', stamp: { pid: 4244 } }), _verifyAlive: () => false, _readExit: () => null, _reapScope: async () => true, _bootJudge: () => null }); const keep = new Map(jm.jobs); jm.jobs.clear(); jm.jobs.set(j.id, j); try { jm._adoptAndReplay(); } catch { } jm.jobs.clear(); for (const [k, v] of keep) jm.jobs.set(k, v); un(); return j; },
   '_bootNoExit#1': async () => { const j = svc('drv-boot-oom-svc'), r = run0(j); const un = stub(jm, { _countEnd: () => ({ count: 1, park: false }) }); jm._bootNoExit(j, r, { cause: 'oom', at: Date.now(), jobAnonMb: 900, anonMb: 1000, limitMb: 1024 }); un(); return j; },
@@ -579,6 +580,10 @@ const DRIVERS = {
   '_atBound#1': async () => { const j = task('drv-start-at-bound'); j.state = 'starting'; const run = { startedAt: Date.now(), trigger: 'manual', ask: 'asked', diskWait: true }; j.runs = [run]; jm._runAnswer(j, run, 60000); jm._atBound(j, run); run.cancelled = true; return j; },   // «waiting for the disk» at its bound — its landing cancelled here (no process in this census)
   '_fireRefused#1': async () => { const j = mkJob(jm, { kind: 'cron', name: 'drv-fire-refused-in-bound', schedule: { at: Date.now() + 3600e3 }, action: { type: 'notify', text: 'drv' } }); jm._fireRefused(j, 'not started (cron): its spec could not be written (a stand-in) — no process was started; a one-time schedule does not come back by itself'); return j; },
   '_waitedNotStarted#1': async () => { const j = task('drv-waited-stopped'); j.state = 'starting'; j.runs = [{ startedAt: Date.now(), trigger: 'manual', ask: 'asked', diskWait: true, _waitsHere: true }]; jm.stop(j); return j; },   // r12779 A3: a start of THIS life (its runtime flag)
+  // 主开发 r15427: a stop's signal that did not go, and the same signal sent later
+  '_termOwe#1': async () => { const j = svc('drv-term-owed'), r = run0(j); j._stopRequested = true; jm._termOwe(j, r, { why: 'list' }); delete j._stopRequested; delete r._termOwed; return j; },
+  '_termOwe#2': async () => { const j = task('drv-term-owed-hour'), r = run0(j); r._termOwed = { cause: 'limit', why: 'list', tries: 700, since: Date.now() - 3700e3, said: new Set(['limit']) }; jm._termOwe(j, r, { why: 'list', cause: 'limit' }); delete r._termOwed; return j; },
+  '_termWent#1': async () => { const j = svc('drv-term-went'), r = run0(j); r._termOwed = { cause: 'stop', why: 'list', tries: 3, since: Date.now(), said: new Set(['stop']) }; jm._termWent(j, r); return j; },
   '_keptUnknown#1': async () => { const j = task('drv-kept-unknown'); j.state = 'up'; const run = { startedAt: Date.now(), trigger: 'manual', ask: 'asked', spawnedAt: Date.now() }; j.runs = [run]; jm._keptUnknown(j, run); return j; },
   '_wrapperRefused#1': async () => { const j = task('drv-wrapper-refused'); const run = { startedAt: Date.now(), trigger: 'manual', ask: 'asked', spawnedAt: Date.now() }; j.runs = [run]; jm._wrapperRefused(j, run); return j; },
   '_landedNotStarting#1': async () => { const j = task('drv-landed-not-starting'); j.state = 'up'; const run = { startedAt: Date.now(), trigger: 'manual', ask: 'asked', diskWait: true, _waitsHere: true }; j.runs = [run]; jm._landedNotStarting(j, run, path.join(jm._ctlDir(j, run.startedAt), `spec.${run.startedAt}.json`)); return j; },

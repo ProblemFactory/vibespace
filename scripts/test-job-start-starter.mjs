@@ -208,8 +208,8 @@ console.log('③ a stop signals the job\'s own pid by its stamp — never the pi
   };
   const good = await scene(JM, 'now');
   ok(good.wrapperEnded && good.decoyAlive, '③ the stop reached the wrapper BY ITS STAMP; the decoy under the answered pid lives', good);
-  const KG = "    return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}`, ...this._actRead(stamp) }).ok; // the group, else its leader\n";
-  const Bad = MJ.load('src/jobs.js', anchored(JSRC, KG, "    return PI.signalIdentity(PI.identityOf(Number(job.proc && job.proc.pid)) || stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;   /* MUTANT: the answered pid */\n", 'red-answered-pid'), 'answered-pid');
+  const KG = "    const r = PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}`, ...this._actRead(stamp) }); // the group, else its leader\n";
+  const Bad = MJ.load('src/jobs.js', anchored(JSRC, KG, "    const r = PI.signalIdentity(PI.identityOf(Number(job.proc && job.proc.pid)) || stamp, sig, { group: !inGroup, what: `job ${job.id}` });   /* MUTANT: the answered pid */\n", 'red-answered-pid'), 'answered-pid');
   const red = await scene(Bad, 'red');
   ok(!red.decoyAlive, 'RED (a stop that signals the pid the answer named): the decoy — a process the job did not start — is killed', red);
 }

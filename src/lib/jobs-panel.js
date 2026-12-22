@@ -12,13 +12,13 @@ import { storageRefusalText } from './mount-page-verdicts.js'; // 主开发 r817
 import { showUnlock } from './vault-unlock.js'; // lane vault-job-approval: a job waiting for the vault offers the unlock
 import { takeBackJob } from './vault-job-row.js'; // …and its card's ✕ on an approved entry = the Vault row's (take back + stop)
 import { stampAt as when, clockOf, ago, stampAt, durationMark, markAgo } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { valueWord, hasWord } from './value-words.js'; // lane ui-language: a job's state / access / end / start in words (the walk's jobs-2 / jobs-6)
+import { valueWord, stopWaitsWords } from './value-words.js'; // lane ui-language: a job's state / access / end / start in words (the walk's jobs-2 / jobs-6)
 import { marked } from 'marked';
 import { sanitizeHtml } from './safe-html.js';
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: a panel's ```mermaid fence draws
 import { registerWindowType } from './window-types.js';
 import { nameOrGone } from './plain-words.js'; // lane ui-plain-words M2a: a gone conversation / group is named in words, its id in the tooltip
-import { badgeCounts, foldTasks, pruneFolds, heldText, ackableIds, isFoldKey, publishBlockedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
+import { badgeCounts, foldTasks, pruneFolds, heldText, ackableIds, isFoldKey, publishBlockedNote, termOwedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 
 const GLYPH = { 'awaiting-user': '⚑', failed: '✖', unverified: '?', missed: '✖', up: '●', starting: '◌', waiting: '◌', down: '○', scheduled: '◷', interrupted: '⚠', done: '✔' }; // text glyphs only — emoji ban
@@ -179,7 +179,7 @@ async function jobAction(app, j, act, refresh) {
     return;
   }
   if (!r?.error && r?.code === 'waiting-disk') showToast(t('Not started yet: waiting for the disk — it starts once, when the storage answers.'));   // 主开发 r10007: the wait told, never a silent «starting»
-  if (!r?.error && hasWord('stop-waits', r?.waits)) showToast(valueWord('stop-waits', r.waits, t));   // a Stop that waits (row B-1ec1 slice A, 主开发 r14118 S1; r15147 (4)) — never a silent press
+  { const w = stopWaitsWords(r, j.id, t); if (w) showToast(w); }   // a Stop that waits, or whose signal did not go (row B-1ec1 slice A, 主开发 r14118 S1; r15478) — never a press that looks taken
   if (r?.error) showToast(r.error, { type: 'error' });
   refresh?.();
 }
@@ -357,12 +357,14 @@ function renderCard(app, root, j, { compact, refresh, archived = false }) {
   // r5305's should (lane bl-proposals): a run whose process record was found TORN keeps its mark on the card while it is live (the
   // event that said it scrolls away; this does not), compact too
   const tornNote = j.run && j.run.tornRecord ? (compact ? t('Its process record is torn: Stop it to end that run') : t('Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run')) : '';
-  if (!compact || j.progress || lastLine || hubNote || pubNote || tornNote) {
+  const owedNote = termOwedNote(j, t, compact);   // 主开发 r15478: a stop whose signal did not go, said for as long as it stands
+  if (!compact || j.progress || lastLine || hubNote || pubNote || tornNote || owedNote) {
     const l2 = document.createElement('div'); l2.className = 'jobs-card-l2';
     if (lastLine) { const ll = document.createElement('span'); ll.className = 'jobs-lastline'; ll.textContent = lastLine; ll.title = j.run.lastLine ? lastLine : String(j.run.lastLineNot || lastLine); l2.appendChild(ll); }
     if (hubNote) { const hn = document.createElement('span'); hn.className = 'jobs-note'; hn.textContent = hubNote; l2.appendChild(hn); }
     if (pubNote) { const pn = document.createElement('span'); pn.className = 'jobs-note'; pn.textContent = pubNote; l2.appendChild(pn); }
     if (tornNote) { const tn = document.createElement('span'); tn.className = 'jobs-note'; tn.textContent = tornNote; l2.appendChild(tn); }
+    if (owedNote) { const on = document.createElement('span'); on.className = 'jobs-note'; on.textContent = owedNote; l2.appendChild(on); }
     if (j.progress) { const pg = document.createElement('span'); pg.className = 'jobs-chip jobs-chip-prog'; pg.textContent = j.progress; l2.appendChild(pg); }
     if (j.runsCount > 1) { const rc = document.createElement('span'); rc.className = 'jobs-chip'; rc.textContent = '×' + j.runsCount; l2.appendChild(rc); }
     for (const p of j.ports || []) { const c = document.createElement('span'); c.className = 'jobs-chip'; c.textContent = ':' + p; l2.appendChild(c); }

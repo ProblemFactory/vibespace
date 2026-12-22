@@ -553,6 +553,7 @@ function procsOrNull(dir) { try { return fs.readFileSync(path.join(dir, 'cgroup.
 /** the keeper (< 253) is ours, never something the job left — known by the PID its gate said, and its start (round 6) */
 const isKeeper = (pid) => !!keeper && Number(pid) === keeper.pid && Number((statOf(pid) || [])[19]) === keeper.start;
 
+let justBorn = null;   // r15427 (P3): the main whose birth the loop has not yet turned past
 function launch() {
   const r = rung = plan.shift() || { by: 'none', mb: memMb, cap: hubCap };
   r.why = whyOf(r);
@@ -565,6 +566,9 @@ function launch() {
     stdio: [spec.stdinOpen ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(gated ? ['pipe'] : VAL ? ['ignore'] : []), ...(VAL ? VAL.map(() => 'pipe') : [])],
   });
   const c = child;
+  // 主开发 r15427 (P3): the turn it is born in — a signal that came while this start held the loop (a rung asked of the machine) is heard after
+  // the birth, though it went to the group before it; the signals waiting then are read before the second check phase from here
+  justBorn = c; setImmediate(() => setImmediate(() => { if (justBorn === c) justBorn = null; }));
   mainStart = startOf(c.pid);   // B-25a2 round (r9010 (d)): the main by its IDENTITY — its pid AND start, read at its spawn, never its bare number
   armHubLatch();   // B-2c5c unit 1: is this main the hub? asked while it lives
   // protocol 3: each value on its own fresh pipe at fd 4 + i — written and ended now (every rung we try gets its own: a gate
@@ -1116,12 +1120,16 @@ function onStop(sig, at, by) {
   const treeUnder = new Map();   // B-25a2 (r8908): the parent each row of the stop's tree was listed under
   const ko = keptOutHere(), tree = childTreeOf(process.pid, { since: Number(stamp.starttime) || 0, exclude: ko, under: treeUnder });   // B-c134: the tree FIRST — after the first signal a child is re-parented; never into what is not the job's (cure, MUST A)
   const main = mainLive() ? rowOf(child.pid) : null; // the main first — its own stat names its group (no walk before it hears the stop)
-  if (main && by === 'engine' && main[2] === process.pid) termed.set(termKey(main), { at, pass: 'stop', ok: true });   // B-d8f4 (r1045): the engine's group signal LANDED on what was in our group at the stop (we heard it with them)
+  // 主开发 r15427 (P3): never of a main born in this very turn — the signal may have gone to the group before the birth: the wrapper tells it (one
+  // that heard the group's too has ended by it, or holds a handler and hears it twice within its first moments: never a main told by nobody);
+  // nor of what that main already started in our group: born after it, they hear the stop below, one by one
+  const bornNow = !!main && by === 'engine' && justBorn === child;
+  if (main && by === 'engine' && main[2] === process.pid && !bornNow) termed.set(termKey(main), { at, pass: 'stop', ok: true });   // B-d8f4 (r1045): the engine's group signal LANDED on what was in our group at the stop (we heard it with them)
   mainBy = main ? (termed.has(termKey(main)) ? 'engine' : termMain(main, sig) ? 'wrapper' : '') : child && !mainLive() ? 'ended' : '';
   const listed = scoped() ? scopeRows() : null;
   const rows = scoped() ? listed || [] : groupLeft().map(([p, st]) => [p, st, process.pid]); // our group's: its pgid ours
-  if (by === 'engine') for (const p of rows) if (p[2] === process.pid && !termed.has(termKey(p))) termed.set(termKey(p), { at, pass: 'stop', ok: true });   // B-d8f4 (r1045): landed, as the main's
-  const who = by === 'engine' ? `the engine signalled its process group${wordRoad ? ' at its intent\'s bound — its word in memory said so' : ''}${mainBy === 'wrapper' ? '; its main process had left that group — the wrapper signals it' : ''}`
+  if (by === 'engine' && !bornNow) for (const p of rows) if (p[2] === process.pid && !termed.has(termKey(p))) termed.set(termKey(p), { at, pass: 'stop', ok: true });   // B-d8f4 (r1045): landed, as the main's
+  const who = by === 'engine' ? `the engine signalled its process group${wordRoad ? ' at its intent\'s bound — its word in memory said so' : ''}${mainBy === 'wrapper' ? (bornNow ? '; its main process was only just started — the wrapper signals it' : '; its main process had left that group — the wrapper signals it') : ''}`
     : by === 'intent' ? "the engine's stop had not reached the wrapper when its job ended — the wrapper signals what is left"
       : by === 'alone-hub' ? 'the VibeSpace hub runs in its process group (started inside the job) — the engine signalled the wrapper alone; the wrapper signals the job\'s processes, once'
       : by === 'alone' ? "the engine's stop reached the wrapper alone, already stopping what its job left — the wrapper signals the rest, once"
@@ -1346,6 +1354,9 @@ function intentTree() {
 /** the engine's stop intent for THIS run (its ctl dir), or null */
 async function intentLate() {
   if (!stopping || stopBy !== 'signal' || takenThisStop) return false;   // r11255 N2: not walked where an intent was taken during this stop
+  // 主开发 r15427 (P1): nor where THIS stop's intent was read and taken at its signal and only its sender could not be read (a machine with no
+  // process table: every stop of the engine there) — no later one is on its way, and the wait held every such wrapper 3 s past its job's end
+  if (stopWhy === 'sender unread') return false;
   const until = Math.min(Date.now() + INTENT_LATE_MS, (stopAt || Date.now()) + stopMs + 1000 - KILL_STEP_MARGIN_MS);
   for (;;) {
     const sl = stopIntent(), vl = intentVerdict(sl, intentMe(), takenIntents);
@@ -1722,7 +1733,7 @@ async function ended(code, signal) {
   // found (this run's, untaken, by its identity), writes the record again with `intent-late`. The wait can never lose the record: the
   // engine's kill step counts from ITS signal, an instant this wrapper cannot read before the intent lands — so the record goes first
   // and the wait (at most 3 s) is bounded by its own telling + the grace + 1 s, less its margin: should the engine's step come first,
-  // the record already written stands («signal»). Not walked where an intent of the engine was taken during this stop; an intent
+  // the record already written stands («signal»). Not walked where an intent of the engine was taken during this stop (r15427: or at its signal, its sender unread); an intent
   // pressed DURING our own stop is a later stop, never «intent-late» (S3)
   writeExit(rec);
   if (await intentLate()) { drainOwn('end'); writeExit({ ...rec, stopBy }); }

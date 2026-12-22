@@ -14,7 +14,7 @@ import { TerminalSession } from './terminal.js';
 import { api, escHtml, estDisplayPair, fetchJson, hostStateChip, showConfirmDialog, showContextMenu, showToast, stripCwdHostLabel } from './utils.js';
 import { boundPickWords } from './account-wall-words.js';   // B-4373 unit C: the line after a create (PURE)
 import { endNotice } from '../job-model.js'; // B-70f9 ② (PURE): a conversation's jobs that still run, named at its end
-import { valueWord, hasWord } from './value-words.js'; // a Stop that waits, in words (主开发 r15165)
+import { stopWaitsWords } from './value-words.js'; // a Stop that waits, in words (主开发 r15165)
 import { bucketView, unconfirmedText } from './usage-source.js'; // a landed reset is shown reset, unconfirmed (lane reset-unproven)
 import * as quotaModel from '../quota-model.js'; // PURE: the display verdict (windowDisplay)
 // THE RESUME LADDER, the client's half (B-6b6d) — the same PURE rule the server
@@ -840,8 +840,8 @@ export function installSessionLifecycle(App, ctx = {}) {
       const bad = res.filter((x) => !x.a || x.a.error);
       if (bad.length) showToast(t('Could not stop {n} of these background jobs: {error}', { n: bad.length, error: (bad[0].a && bad[0].a.code === 'hub-is-main' ? (bad[0].a.unread ? t('VibeSpace could not tell whether this job holds the running VibeSpace (this machine did not list its processes): it is not stopped here') : t('This job is the running VibeSpace: it is not stopped here')) : bad[0].a && bad[0].a.error) || t('no answer') }), { type: 'error' });
       // 主开发 r15165 (e): a stop that WAITS is said as itself — nothing of it is signalled yet
-      const waits = res.filter((x) => x.a && !x.a.error && hasWord('stop-waits', x.a.waits)), going = res.length - bad.length - waits.length;
-      if (waits.length) { const words = valueWord('stop-waits', waits[0].a.waits, t); showToast(res.length === 1 ? words : t('{n} of these background jobs — {words}', { n: waits.length, words }), { duration: 9000 }); }
+      const waits = res.filter((x) => stopWaitsWords(x.a, x.j.id, t)), going = res.length - bad.length - waits.length;
+      if (waits.length) { const words = stopWaitsWords(waits[0].a, waits[0].j.id, t, res.length > 1); showToast(res.length === 1 ? words : t('{n} of these background jobs — {words}', { n: waits.length, words }), { duration: 9000 }); }
       if (!bad.length && going) showToast(going === 1 ? t('Stopping 1 background job') : t('Stopping {n} background jobs', { n: going }));   // a stop is asked: each ends within its grace
     };
     ids = new Set(n.jobs.map((j) => j.id));

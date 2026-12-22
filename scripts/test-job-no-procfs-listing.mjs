@@ -35,7 +35,10 @@ const OWNER = { conversation: { backend: 'claude', id: 'conv-np' }, sessionId: '
 const held = [];
 const endHeld = () => { for (const c of held) endChild(c, 'SIGKILL', { group: true }); };   // the handle proves it (the kill law in a suite: scripts/lib/ends-by-identity.mjs)
 process.on('exit', endHeld);
-const ended = (c, ms) => until(() => c.exitCode != null || c.signalCode != null, ms);
+// 主开发 r15502: A GIVING-UP CLOCK stands over a FACT the scene waits for (a record written, a process ended, an ask that answered) — never the
+// law's own span: a loaded machine takes seconds to start one child (read at a load of 55 to 60), a green run ends at the fact and is no slower
+const GIVE_UP_MS = 30000;
+const ended = (c) => until(() => c.exitCode != null || c.signalCode != null, GIVE_UP_MS);
 
 // ── THE STAND-IN LISTING: `ps` first on the PATH. It answers ONLY for a number in its table (this suite's own process, or a process this
 // suite started and registered by its handle's pid) — the real listing's text for it, read the U1 way; for any other number NOTHING
@@ -109,7 +112,7 @@ const NOPROC = anchored(WRAP, "const PROC = '/proc';", `const PROC = ${JSON.stri
 
 /** THE WRAPPER STARTED BY THIS SUITE (held by its handle; its exec waits until its pid is in the listing's table, so the number the
  *  listing answers for is one this suite started, begun after its run began). → { w, ctl, stamp, exit, log, ran, asks } */
-async function wrapperScene(tag, text, row, { argv = null, startReadMs = 0, ctl = null, waitEnd = true } = {}) {
+async function wrapperScene(tag, text, row, { argv = null, startReadMs = GIVE_UP_MS, ctl = null, waitEnd = true } = {}) {
   const dir = path.join(D, 'w-' + tag), c = ctl || path.join(dir, 'ctl'), marker = path.join(dir, 'ran');
   fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(c, { recursive: true, mode: 0o700 });
   const wrapper = path.join(dir, 'job-wrapper.js'); fs.writeFileSync(wrapper, text);
@@ -119,8 +122,8 @@ async function wrapperScene(tag, text, row, { argv = null, startReadMs = 0, ctl 
   held.push(w);
   if (row) setRow(w.pid, row);
   fs.writeFileSync(go, '');
-  await until(() => fs.existsSync(path.join(c, 'pid.json')) || w.exitCode != null, 10000);
-  if (waitEnd) await ended(w, 15000);
+  await until(() => fs.existsSync(path.join(c, 'pid.json')) || w.exitCode != null, GIVE_UP_MS);
+  if (waitEnd) await ended(w);
   const read = (p, j) => { try { const t = fs.readFileSync(p, 'utf8'); return j ? JSON.parse(t) : t; } catch { return j ? null : ''; } };
   return { w, ctl: c, stamp: read(path.join(c, 'pid.json'), true), exit: read(path.join(c, 'exit.json'), true), log: read(path.join(c, 'current.log')), ran: fs.existsSync(marker), asks: asksOf(w.pid) };
 }
@@ -137,7 +140,7 @@ T('§7 phase D (the two chains)');
 setRow(process.pid, {});
 const asksA = () => { try { return Number(fs.readFileSync(path.join(SB, 'asks.A'), 'utf8')) || 0; } catch { return 0; } };
 const FBJ = (edits, tag) => MJ.load('src/jobs.js', edits.reduce((t, [a, b, why]) => anchored(t, a, b, why), JSRC), tag).JobManager;
-const LIVEOF_HEAD = "    if (!stamp || !stamp.lstart || !this._listingRoad()) return this._verifyAlive(stamp);\n";
+const LIVEOF_HEAD = "    if (!stamp || !stamp.lstart || !this._listingRoad()) { const v = this._verifyAlive(stamp); if (v === null && run) run._unknownWhy = 'stat'; return v === null ? null : !!v; }   // 主开发 r15427: a stat not read is UNKNOWN here too, never «gone» (r15508: by that one read)\n";
 const ACTREAD_HEAD = "    if (!stamp || !stamp.pid || !stamp.lstart || !this._listingRoad()) return undefined;\n";
 const NOACTREAD = [ACTREAD_HEAD, "    return undefined;   /* RED: the tip's act — its judge and its signal each read */\n", 'the tip\'s act reads'];
 function fbEngine(JM, dd, extra = {}, { probed = true } = {}) {
@@ -157,7 +160,7 @@ async function fbWorld(JM, tag, { n = 1, extra = {} } = {}) {
   const e = fbEngine(JM, dd, extra);
   e.jm.init();
   for (const id of ids) e.jm.jobs.set(id, fbRec(dd, id, T0, ctlOf(id)));
-  const end = async () => { try { e.jm.shutdown(); } catch { } for (const x of ws) if (x.w.exitCode == null && x.w.signalCode == null) { endChild(x.w, 'SIGKILL', { group: true }); await ended(x.w, 3000); } };
+  const end = async () => { try { e.jm.shutdown(); } catch { } for (const x of ws) if (x.w.exitCode == null && x.w.signalCode == null) { endChild(x.w, 'SIGKILL', { group: true }); await ended(x.w); } };
   return { ...e, dd, ws, ids, job: (i) => e.jm.jobs.get(ids[i]), run: (i) => e.jm.jobs.get(ids[i]).runs[0], end };
 }
 const AGE_MS = 150, STAMP_OLD = 250;   // C2: the margin handed to these engines (listingAgeMs) — a stamp this much older than the ask is judged by its picture
@@ -194,8 +197,8 @@ async function hangScene(JM, tag, red) {
 }
 // B6 (b) THE LISTING ANSWERS LATE: the runs are judged then — the live one kept, the one whose wrapper ended finalized
 async function lateScene(JM, tag) {
-  const w = await fbWorld(JM, tag, { n: 2, extra: { listingMs: 4000 } });
-  endChild(w.ws[1].w, 'SIGKILL', { group: true }); await ended(w.ws[1].w, 3000);   // the second run's wrapper ended, by its handle
+  const w = await fbWorld(JM, tag, { n: 2, extra: { listingMs: GIVE_UP_MS } });
+  endChild(w.ws[1].w, 'SIGKILL', { group: true }); await ended(w.ws[1].w);   // the second run's wrapper ended, by its handle
   await sleep(STAMP_OLD);
   fs.writeFileSync(HOLDA, ''); setA({ holdWhile: HOLDA });
   const p = w.jm._sweep();
@@ -212,8 +215,8 @@ async function lateScene(JM, tag) {
 // short (one row, then cut by its bound) and one that lacks the hub's own row (and [0]'s) finalize NOTHING. RED: the control cut — the
 // answer lacking [0] ends a LIVE run
 async function c1Scene(JM, tag, A) {
-  const w = await fbWorld(JM, tag, { n: 3, extra: { listingMs: 600 } });
-  endChild(w.ws[1].w, 'SIGKILL', { group: true }); await ended(w.ws[1].w, 3000);
+  const w = await fbWorld(JM, tag, { n: 3, extra: { listingMs: typeof A === 'function' ? GIVE_UP_MS : 600 } });   // the cut one is waited to its bound; one that lacks a row ANSWERS (r15502)
+  endChild(w.ws[1].w, 'SIGKILL', { group: true }); await ended(w.ws[1].w);
   await sleep(STAMP_OLD);
   // r13120 (2): THE SCENE FORMED — its own engine asked a listing and that pass's answer held no rows (the cut, or the hub's row lacking): a pass
   // that asked none would keep every run too, and read green with nothing formed
@@ -233,12 +236,12 @@ async function c1Scene(JM, tag, A) {
 // C2 A LISTING JUDGES ONLY WHAT WAS RECORDED BEFORE ITS ASK: a run whose wrapper STAMPS while a held listing flies (not in its picture)
 // is KEPT for that pass. RED: C2's age test cut — that run finalized
 async function c2Scene(JM, tag) {
-  const w = await fbWorld(JM, tag, { extra: { listingMs: 4000 } });
+  const w = await fbWorld(JM, tag, { extra: { listingMs: GIVE_UP_MS } });
   await sleep(STAMP_OLD);
   const a0 = asksA(); let own = 0; const pl0 = w.jm._passListing.bind(w.jm); w.jm._passListing = () => { own++; return pl0(); };
   fs.writeFileSync(HOLDA, ''); setA({ holdWhile: HOLDA });
   const p = w.jm._sweep();
-  await until(() => own >= 1 && asksA() > a0, 2000);   // the picture taken by ITS OWN engine's ask (this scene runs alone: no other engine asks)
+  await until(() => own >= 1 && asksA() > a0, GIVE_UP_MS);   // the picture taken by ITS OWN engine's ask (this scene runs alone: no other engine asks)
   const formed = own === 1 && asksA() - a0 === 1;   // r12875: the one fact that forms it — exactly one picture, its own engine's
   const T1 = Date.now() - 100, idD = `jb-fb${tag}d`, ctlD = path.join(w.dd, 'job-logs', idD, String(T1));
   const wd = await wrapperScene(`fb-${tag}-d`, NOPROC, {}, { argv: ['sleep', '30'], ctl: ctlD, waitEnd: false });
@@ -249,7 +252,7 @@ async function c2Scene(JM, tag) {
   setA(null);
   const D0 = w.jm.jobs.get(idD), out = { formed, stamped: !!wd.stamp, d: !!D0.runs[0].endedAt, first: !!w.run(0).endedAt, said: w.logs.some((l) => l.includes(idD) && /could not be judged yet: it started after the last picture/.test(l)) };   // r12854 R6: «not judged YET», the run newer than the picture
   try { w.jm.shutdown(); } catch { }
-  if (wd.w.exitCode == null && wd.w.signalCode == null) { endChild(wd.w, 'SIGKILL', { group: true }); await ended(wd.w, 3000); }
+  if (wd.w.exitCode == null && wd.w.signalCode == null) { endChild(wd.w, 'SIGKILL', { group: true }); await ended(wd.w); }
   await w.end();
   return out;
 }
@@ -271,7 +274,7 @@ async function actScene(JM, tag) {
 // by itself), the sweep's pass asks it again after the retry's bound, it answers, the job starts. RED: the tip's — the failure kept for
 // the engine's life (the job refused, never started)
 async function retryScene(JM, tag) {
-  setRow(process.pid, { hang: 3 });
+  setRow(process.pid, { hang: 99 });   // every ask of the first probe hangs, however late its child began (r15502)
   const dd = path.join(D, 'retry-' + tag); fs.mkdirSync(dd, { recursive: true });
   const e = fbEngine(JM, dd, { identityProbeMs: 200, identityRetryMs: 500 }, { probed: false });
   const out = {};
@@ -279,9 +282,10 @@ async function retryScene(JM, tag) {
     e.jm.init();
     const r = e.jm.create({ kind: 'task', name: 'retry ' + tag, cmd: { argv: ['true'], cwd: dd }, owner: OWNER }, CALLER);
     const job = r && r.job ? e.jm.jobs.get(r.job.id) : null;
-    out.failed = await until(() => !!e.jm._idFailedAt || !!e.jm._idAnswer, 4000);
+    out.failed = await until(() => !!e.jm._idFailedAt || !!e.jm._idAnswer, GIVE_UP_MS);
+    setRow(process.pid, {}); e.jm.d.identityProbeMs = GIVE_UP_MS;   // it answers from here on: the pass's next probe is waited for its answer, never cut at 200 ms (r15502)
     out.mid = job ? { state: job.state, waitFor: job.waitFor || null, words: e.jm.snapshot(job, { author: true }).waitWords || '', kept: !!e.jm._idAnswer } : null;
-    for (let i = 0; i < 40 && !(job && (e.spawns() > 0 || job.state === 'failed')); i++) { await sleep(150); try { await e.jm._sweep(); } catch { } }
+    for (const t0 = Date.now(); Date.now() - t0 < GIVE_UP_MS && !(job && (e.spawns() > 0 || job.state === 'failed'));) { await sleep(150); try { await e.jm._sweep(); } catch { } }
     out.after = job ? { state: job.state, runs: job.runs.length, spawns: e.spawns() } : null;
   } finally { try { e.jm.shutdown(); } catch { } setRow(process.pid, {}); }
   return out;
@@ -292,7 +296,7 @@ async function t4Scene(JM, tag) {
   const dd = path.join(D, 't4-' + tag); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, 'jobs.json'), '[]');
   const T0 = Date.now() - 500, id = `jb-fbt4${tag}`, ctl = path.join(dd, 'job-logs', id, String(T0));
   const ww = await wrapperScene(`t4-${tag}`, NOPROC, { fail: 3 }, { ctl });
-  const e = fbEngine(JM, dd, { listingMs: 1000 });
+  const e = fbEngine(JM, dd, { listingMs: GIVE_UP_MS });
   const out = { refused: ww.exit && ww.exit.refused };
   try {
     e.jm.init();
@@ -313,7 +317,7 @@ async function frameScene(text, tag, { vault = null } = {}) {
   fs.symlinkSync(path.join(ROOT, 'src'), path.join(dir, 'src'));   // the wrapper's reach of src/ (its masker, the frame's reader), as from its install
   const wrapper = path.join(bin, 'job-wrapper.js'); fs.writeFileSync(wrapper, text);
   const specPath = path.join(c, 'spec.1.json'), go = path.join(dir, 'go');
-  fs.writeFileSync(specPath, JSON.stringify({ argv: ['sh', '-c', `echo ran > '${marker}'`], env: { PATH: process.env.PATH }, cwd: dir, kind: 'task', logCapBytes: 1 << 20, vault: vault || [{ name: 'FB_VALUE', fd: VJ.FD_BASE }] }), { mode: 0o600 });
+  fs.writeFileSync(specPath, JSON.stringify({ argv: ['sh', '-c', `echo ran > '${marker}'`], env: { PATH: process.env.PATH }, cwd: dir, kind: 'task', logCapBytes: 1 << 20, startReadMs: GIVE_UP_MS, vault: vault || [{ name: 'FB_VALUE', fd: VJ.FD_BASE }] }), { mode: 0o600 });
   const w = spawn('sh', ['-c', 'while [ ! -e "$1" ]; do sleep 0.01; done; shift; exec "$@"', 'sh', go, process.execPath, wrapper, c, specPath, '--proto=3'], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME || D, LANG: 'C' } });
   held.push(w);
   setRow(w.pid, { ackFile });
@@ -321,8 +325,8 @@ async function frameScene(text, tag, { vault = null } = {}) {
   ch.on('data', (b) => { if (b.includes(VJ.ACK)) { try { fs.writeFileSync(ackFile, ''); } catch { } } });
   ch.end(VJ.encodeFrame([{ name: 'FB_VALUE', value: Buffer.from('fb-made-up-value') }]));   // the hub writes the frame and ends its side
   fs.writeFileSync(go, '');
-  await ended(w, 15000);
-  if (w.exitCode == null && w.signalCode == null) { endChild(w, 'SIGKILL', { group: true }); await ended(w, 3000); }
+  await ended(w);
+  if (w.exitCode == null && w.signalCode == null) { endChild(w, 'SIGKILL', { group: true }); await ended(w); }
   let stamp = null; try { stamp = JSON.parse(fs.readFileSync(path.join(c, 'pid.json'), 'utf8')); } catch { }
   const asks = chanOf(w.pid);
   let exit = null; try { exit = JSON.parse(fs.readFileSync(path.join(c, 'exit.json'), 'utf8')); } catch { }
@@ -332,7 +336,7 @@ async function frameScene(text, tag, { vault = null } = {}) {
 const [[fh, fhR, fl, fc, fk, fkR], [fa, faR, f4, f4R, f2t, f2tR, ff, ffR, f2p, fr, frR]] = await Promise.all([
   (async () => [   // CHAIN A — the whole listing's placed behaviour (`__A`): one scene at a time
     await hangScene(REAL, 'hang'),
-    await hangScene(FBJ([[LIVEOF_HEAD, "    return this._verifyAlive(stamp);   /* RED: the tip's judge — a synchronous read a run */\n", 'the tip\'s poll judge'], NOACTREAD, ["const L = this._listingRoad() && (archiveDue ||", "const L = false && (archiveDue ||", 'no listing (the tip)']], 'fb-tip-judge'), 'hang-red', true),
+    await hangScene(FBJ([[LIVEOF_HEAD, "    return this._verifyAlive(stamp) === true;   /* RED: the tip's judge — a synchronous read a run, and a read that did not answer taken for gone */\n", 'the tip\'s poll judge'], NOACTREAD, ["const L = this._listingRoad() && (archiveDue ||", "const L = false && (archiveDue ||", 'no listing (the tip)']], 'fb-tip-judge'), 'hang-red', true),
     await lateScene(REAL, 'late'),
     await c1Scene(REAL, 'cut', { cut: true }),
     await c1Scene(REAL, 'lack', (w) => ({ lack: [process.pid, w.ws[0].w.pid] })),
@@ -347,7 +351,7 @@ const [[fh, fhR, fl, fc, fk, fkR], [fa, faR, f4, f4R, f2t, f2tR, ff, ffR, f2p, f
       frameScene(NOPROC, 'real'),
       frameScene(anchored(NOPROC, "const own0 = ownStartProc(), ownDeferred = own0 === null && !!VPLAN && !refusal;", "const own0 = ownStartProc(), ownDeferred = false;   /* RED: the tip's order */", 'the tip\'s order'), 'red'),
     ]);
-    setRow(process.pid, { text: OTHER }); const probe = await PI.startReadable({ probeMs: 1000 }); setRow(process.pid, {});
+    setRow(process.pid, { text: OTHER }); const probe = await PI.startReadable({ probeMs: GIVE_UP_MS }); setRow(process.pid, {});
     const r1 = await retryScene(REAL, 'retry');
     const r2 = await retryScene(FBJ([["        if (!a.ok && !a.answered) {", "        if (false) {   /* RED: the tip's — a failure kept for life */", 'the probe\'s failure']], 'fb-retry-red'), 'retry-red');
     return [...side, probe, r1, r2];
@@ -418,7 +422,7 @@ T('§7 nothing on a procfs');
     for (let i = 0; i < 2; i++) { try { await e.jm._sweep(); passed++; } catch { } }
     sig = e.jm._signalWrapper(e.jm.jobs.get(id), 0);
   } finally { try { e.jm.shutdown(); } catch { } PI.processListing = L0; PI.readOnce = R0; }
-  if (wp.w.exitCode == null && wp.w.signalCode == null) { endChild(wp.w, 'SIGKILL', { group: true }); await ended(wp.w, 3000); }
+  if (wp.w.exitCode == null && wp.w.signalCode == null) { endChild(wp.w, 'SIGKILL', { group: true }); await ended(wp.w); }
   ok(road === false && passed === 2 && sig === true && counts.listing === 0 && counts.readOnce === 0 && !!wp.stamp && Number(wp.stamp.starttime) > 0, 'F-B B1 ON A PROCESS FILE SYSTEM NOTHING CHANGES: the engine\'s road reads «procfs», two sweeps and an act ask NO listing and hand NO act read (its stamp\'s /proc start, as before)', { road, passed, sig, counts, starttime: wp.stamp && wp.stamp.starttime });
   PI.setProcRoot(NOWHERE);
 }

@@ -159,24 +159,24 @@ const AGE_MS = 150;   // C2: the margin handed to these engines (listingAgeMs) �
 
 setRow(process.pid, {});
 T('§10 r13809 the main door');
-const OWED_CUT = [["        if (!job._stopRequested) { if (job._timedOut) delete job._timedOut; else if (job._untilHit) run._untilTermOwed = true; }\n", "        if (!job._stopRequested) { /* RED: neither asked again */ }\n", 'r15147 (4) the limit and the marker not asked again']];   // the «if» stays: the removed job's «else if» stands on it
-const REMOVED_RED_MS = 1500;   // r15165: a red's own window — the engine asks a removed job's stop again 251 ms on (these engines' pace and its margin); past this, never
+const OWED_CUT = [["    if (!run._termSent) { delete job._termAt; delete run._stepOwed; delete job._timedOut; }", "    if (!run._termSent) { delete job._termAt; delete run._stepOwed; }   /* RED: a limit latched */", 'r15147 (4) the limit not asked again'],
+  ["    if (o.cause === 'until' && job._untilHit) run._untilTermOwed = true;   // the grace's end asked again by the pass\n", '', 'r15147 (4) the marker not asked again']];
 const [mA, mAR, mC, mCR, oL, oLR, oM, oMR, oK, oKR, pN, pNR, lS, lSR, lNS, lAR, lL, lLR, lM, lMR, lJ, lJR, lR, lRR, lV, lVR] = await Promise.all([   // r13809 + r13946 + r15147: the door scenes AT ONCE (each its own world and engine; no placed row, no timing judged beside a read)
   doorScene(REAL, 'mdoor-held', true),
   doorScene(FBJ([["    else if (this._listingRoad()) {   // 主开发 r13809", "    else if (false) {   // RED (the tip's door: the process file system alone) — 主开发 r13809", 'r13809 the tip\'s door']], 'mdoor-held-red'), 'mdoor-held-red', true),
   doorScene(REAL, 'mdoor-free', false),
   doorScene(FBJ([["      yes = c.reached;", "      yes = true;   /* RED: every job held for the hub */", 'r13809 every job held']], 'mdoor-free-red'), 'mdoor-free-red', false),
-  onceScene(REAL, 'once-limit', 'limit'), onceScene(FBJ([["        if (hm) { if (hm !== 'unread') run._limitRefused = true;", "        if (hm) { run._limitRefused = true;   /* RED: the latch */", "r13946 M1 the limit latch"]], 'once-limit-red'), 'once-limit-red', 'limit', true),
-  onceScene(REAL, 'once-marker', 'marker'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(job, run, 'its until-marker', true); return; }\n        delete run._untilOwed;", "        if (hm === 'unread') { run._untilRefused = true; this._hubMainRefusal(job, run, 'its until-marker', true); return; }   /* RED: the latch */\n        delete run._untilOwed;", "r13946 M1 the marker latch"]], 'once-marker-red'), 'once-marker-red', 'marker', true),
+  onceScene(REAL, 'once-limit', 'limit'), onceScene(FBJ([["        if (hm) { if (hm !== 'unread') run._limitRefused = true;", "        if (hm) { run._limitRefused = true;   /* RED: the latch */ if (hm !== 'unread') run._limitRefused = true;", "r13946 M1 the limit latch"]], 'once-limit-red'), 'once-limit-red', 'limit', true),
+  onceScene(REAL, 'once-marker', 'marker'), onceScene(FBJ([["        if (hm === 'unread') { this._termOwe(job, run, { why: this._doorWhy(run), cause: 'until', pass: true }); this._hubMainRefusal(job, run, 'its until-marker', true); return; }\n        delete run._untilOwed;", "        if (hm === 'unread') { run._untilRefused = true; this._hubMainRefusal(job, run, 'its until-marker', true); return; }   /* RED: the latch */\n        delete run._untilOwed;", "r13946 M1 the marker latch"]], 'once-marker-red'), 'once-marker-red', 'marker', true),
   onceScene(REAL, 'once-look', 'look'), onceScene(FBJ([["        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); continue; }", "        if (hm === 'unread') { this._hubMainRefusal(l.job, l.run, 'its late stop', true); this._lateStarts.delete(ctl); continue; }   /* RED: the entry dropped */", "r13946 M1 the look dropped"]], 'once-look-red'), 'once-look-red', 'look', true),
   paceScene(REAL, 'pace'), paceScene(FBJ([["    if (!heldRows && !press && this._doorUnreadAt && now() - this._doorUnreadAt < pace) return", "    if (false) return   /* RED: the pace cut */", "r13946 M2 the pace"]], 'pace-red'), 'pace-red'),
-  landingScene(REAL, 'land-stop', 'stop'), landingScene(FBJ([["      if (sent === false && this._signalUnread(job, run)) {", "      if (false) {   /* RED: the refused signal's answer read by nobody */", 'r15147 (4) the release']], 'land-stop-red'), 'land-stop-red', 'stop'),
-  landingScene(FBJ([[" || (run0 && run0._stopIntent && run0._stopIntent.unsent)) && this._runLive(job, run0)) {", ") && this._runLive(job, run0)) {   /* RED: the owed stop unknown to a start */", 'r15147 (4) the start'], ["    if (run && !quiet && !roads.has(key)) {", "    if (run && !roads.has(key)) {   /* RED: the owed stop said by the door too */", 'r15165 (c) the two sentences']], 'land-start-red'), 'land-start-red', 'stop'),
-  landingScene(FBJ([[" && !r0._stopIntent.unsent) delete r0._stopIntent; }", ") delete r0._stopIntent; }   /* RED: a second press drops the owed stop */", 'r15165 (a) the second press']], 'land-again-red'), 'land-again-red', 'stop', true),
+  landingScene(REAL, 'land-stop', 'stop'), landingScene(FBJ([["      if (!went && this._termOwe(job, run)) { for (const w of rec.waiters.splice(0)) { try { w(); } catch { } } return; }\n", '', 'r15147 (4) the release: the refused signal\'s answer read by nobody']], 'land-stop-red'), 'land-stop-red', 'stop'),
+  landingScene(FBJ([["    if (run0 && run0._termOwed && this._runLive(job, run0)) {", "    if (false) {   /* RED: the owed stop unknown to a start */", 'r15147 (4) the start'], ["    if (run && !quiet && !roads.has(key)) {", "    if (run && !roads.has(key)) {   /* RED: the owed stop said by the door too */", 'r15165 (c) the two sentences']], 'land-start-red'), 'land-start-red', 'stop'),
+  landingScene(FBJ([["if (!force && job._stopRequested && this._termOwes(r0) && this._runLive(job, r0) && this._hubIsMain(job, r0, { act: true, press: true }) === 'unread') {", "if (false) {   /* RED: a second press knows no owed stop */", 'r15165 (a) the second press']], 'land-again-red'), 'land-again-red', 'stop', true),
   landingScene(REAL, 'land-limit', 'limit'), landingScene(FBJ(OWED_CUT, 'land-limit-red'), 'land-limit-red', 'limit', true),
   landingScene(REAL, 'land-marker', 'marker'), landingScene(FBJ(OWED_CUT, 'land-marker-red'), 'land-marker-red', 'marker', true),
-  landingScene(REAL, 'land-judge', 'judge'), landingScene(FBJ([["    return !!st && PI.aliveIdentity(st, this._actRead(st)) === null;", "    return false;   /* RED: the door's answer alone */", 'r15165 (b) the second half']], 'land-judge-red'), 'land-judge-red', 'judge', true),
-  landingScene(REAL, 'land-rm', 'rm'), landingScene(FBJ([["        else if (this.jobs.get(job.id) !== job) this._askRemoved(job, run);", '', 'r15165 the removed job']], 'land-rm-red'), 'land-rm-red', 'rm', true),
+  landingScene(REAL, 'land-judge', 'judge'), landingScene(FBJ([["      if (t && t !== 'unknown' && t !== 'not-ours') return false;", "      if (t && t !== 'not-ours') return false;   /* RED: the door's answer alone */", 'r15165 (b) the second half']], 'land-judge-red'), 'land-judge-red', 'judge', true),
+  landingScene(REAL, 'land-rm', 'rm'), landingScene(FBJ([["    if (this.jobs.get(job.id) !== job) { o.removed = true; (this._removedStops || (this._removedStops = new Map())).set(job, run); }", "    ;", 'r15165 the removed job']], 'land-rm-red'), 'land-rm-red', 'rm', true),
   landingScene(REAL, 'land-vault', 'vault'), landingScene(FBJ([["    const p = this.vaultStopWaits(job.id);\n", "    const p = null;   /* RED: said at the press */\n", 'r15165 (e) the taking-back']], 'land-vault-red'), 'land-vault-red', 'vault', true),
 ]);
 const tN = turnScene(REAL, 'turn'), tNR = turnScene(FBJ([["    const k = stamp.lform === 'p' ? 'own' : 'birth';", "    const k = `${Number(stamp.pid)} ${stamp.lform || ''} ${stamp.lstart}`;   /* RED: one a stamp */", "r13946 M3 one a stamp"]], 'turn-red'), 'turn-red');   // synchronous: each counts its own reads alone
@@ -190,12 +190,12 @@ m10(mC, mC.code !== 'hub-is-main' && /^SIGTERM/.test(mC.heard) && mC.signalled, 
 m10(mCR, mCR.code === 'hub-is-main' && !mCR.heard, 'RED (a door that holds every job for the hub, in a copy): the same Stop refused, nothing signalled — the leg tells the two apart');
 const land = (x, cond, name) => ok(!!(x.formed && cond), x.formed ? name : `NOT FORMED — ${name}: the landing's listing was not the one that gave nothing`, x);
 land(lS, !lS.clock && lS.heard === 'SIGTERM' && lS.ended && lS.said === 1, '主开发 r15147 (4) A STOP WHOSE SIGNAL MET A LISTING THAT DID NOT ANSWER (at its intent\'s landing) IS OWED, NEVER SPENT: its clock taken back, said once, and the next paced pass sends its SIGTERM — the job ends by it, no SIGKILL');
-land(lS, lS.reply && lS.reply.signalled === false && /VibeSpace asks again by itself$/.test(lS.reply.words) && lS.waits === 'listing' && /^the stop waits: .* nothing is signalled yet — .* stop it again then\)$/.test(lS.words) && lS.start.pending && /^still stopping — it starts when the stop ends/.test(lS.start.words), 'r15147 (4) AND SAID TO THE PERSON: the Stop\'s reply says nothing was signalled yet; a start pressed meanwhile is remembered, never «already running»');
+land(lS, lS.reply && lS.reply.signalled === false && lS.reply.words === lS.words && lS.waits === 'signal' && /^the stop is owed: no stop signal has been sent — this machine's list of programs does not answer for it\. VibeSpace tries again by itself/.test(lS.words) && lS.start.pending && /^the stop is owed: .* — it starts when that stop ends/.test(lS.start.words), 'r15147 (4) AND SAID TO THE PERSON: the Stop\'s reply says no signal was sent yet; a start pressed meanwhile is remembered, never «already running»');
 land(lSR, lSR.clock && /^SIGKILL/.test(lSR.heard) && !/SIGTERM/.test(lSR.heard) && !lSR.said, 'RED (the release, in a copy: the refused signal\'s answer read by nobody): its clock stands, no SIGTERM ever comes, and the kill step ends the job by SIGKILL — the law above bites');
 land(lNS, !lNS.start.pending && /already running/.test(lNS.start.words), 'RED (a start that does not know the owed stop, in a copy): the start is refused «already running» while the stop is still to come — the law above bites');
-land(lS, lS.again.waits === 'listing' && lS.again.rm === 'listing' && lS.again.kept && lS.start.pending, '主开发 r15165 (a) PRESSED AGAIN while it is owed, its door reading nothing: told that the stop WAITS (a removal with its stop too: nothing removed), and a start after it is remembered');
-land(lAR, lAR.again.code === 'hub-is-main' && !lAR.start.pending, 'RED (the owed stop dropped by the second press, in a copy): «it is not stopped here» for a stop that is still to come, and the start is not remembered — the law above bites');
-land(lS, lS.notHere === 0, 'r15165 (c) ONE SENTENCE at the owed landing: «asks again by itself», never «it is not stopped here» beside it');
+land(lS, lS.again.waits === 'signal' && lS.again.rm === 'signal' && lS.again.kept && lS.start.pending, '主开发 r15165 (a) PRESSED AGAIN while it is owed, its door reading nothing: told that the stop WAITS (a removal with its stop too: nothing removed), and a start after it is remembered');
+land(lAR, lAR.again.code === 'hub-is-main' && !lAR.again.waits, 'RED (a second press that knows no owed stop, in a copy): «it is not stopped here» for a stop that is still to come — the law above bites');
+land(lS, lS.notHere === 0, 'r15165 (c) ONE SENTENCE at the owed landing: «tries again by itself», never «it is not stopped here» beside it');
 land(lNS, lNS.notHere >= 1, 'RED (the door says its own too, in a copy): both sentences in the log — the law above bites');
 land(lL, !lL.clock && !lL.latched && lL.heard === 'SIGTERM' && lL.ended, 'r15147 (4) A TIME LIMIT whose signal met it: not latched, asked again at the next pass — SIGTERM');
 land(lLR, lLR.latched && !lLR.heard, 'RED (the limit left latched, in a copy): three passes on, nothing was ever signalled — the law above bites');
@@ -203,10 +203,10 @@ land(lM, !lM.clock && lM.heard === 'SIGTERM' && lM.ended, 'r15147 (4) AN UNTIL-M
 land(lMR, !lMR.heard, 'RED (its end not owed again, in a copy): three passes on, nothing was ever signalled — the law above bites');
 land(lJ, lJ.door === false && !lJ.clock && lJ.heard === 'SIGTERM' && lJ.ended, 'r15165 (b) THE SECOND HALF OF THE JUDGE: the main door let it pass and the wrapper\'s own line did not answer on that one read — owed the same way: SIGTERM at the next pass');
 land(lJR, lJR.clock && !/SIGTERM/.test(lJR.heard), 'RED (the door\'s answer alone, in a copy): its clock stands and no SIGTERM ever comes — the law above bites');
-land(lR, lR.removed && lR.heard === 'SIGTERM' && lR.ended, '主开发 r15165 A JOB REMOVED WITH ITS STOP whose signal met it: it has no row and no pass walks it — the engine asks again by itself a little past the door\'s pace, its program hears SIGTERM and ends');
-land(lRR, lRR.removed && !lRR.heard, `RED (nobody asks again, in a copy): removed, and its program runs on ${REMOVED_RED_MS} ms later with nothing signalled — the law above bites`);
-land(lV, lV.told.length === 1 && /^it still runs: this machine did not list its processes when its stop was due; VibeSpace asks again by itself/.test(lV.told[0]) && lV.heard === 'SIGTERM' && lV.ended, 'r15165 (e) A VAULT VALUE TAKEN BACK whose stop met it: its owner is told ONCE, and that it still runs — never «stopped»; the next pass stops it');
-land(lVR, lVR.told.length === 1 && /^stopped: /.test(lVR.told[0]), 'RED (said at the press, in a copy): «stopped» of a job nothing was signalled to — the law above bites');
+land(lR, lR.removed && lR.heard === 'SIGTERM' && lR.ended, '主开发 r15165 A JOB REMOVED WITH ITS STOP whose signal met it: it has no row and the pass walks no row of it — it is asked again from the owed stops of removed jobs, its program hears SIGTERM and ends');
+land(lRR, lRR.removed && !lRR.heard, 'RED (nobody asks again, in a copy): removed, and three passes on its program runs with nothing signalled — the law above bites');
+land(lV, lV.told.length === 1 && /^it still runs: no stop signal has been sent \(this machine's list of programs does not answer for it\); VibeSpace tries again by itself/.test(lV.told[0]) && lV.heard === 'SIGTERM' && lV.ended, 'r15165 (e) A VAULT VALUE TAKEN BACK whose stop met it: its owner is told ONCE, and that it still runs — never «stopped»; the next pass stops it');
+land(lVR, /^stopped: /.test(lVR.told[0] || ''), 'RED (said at the press, in a copy): «stopped» of a job nothing was signalled to — the law above bites');
 console.log('§11 主开发 r13946 — not read never closes a door (M1), its retry paced for the whole hub (M2), one listing a loop turn (M3)');
 ok(oL.reads >= 2 && !oL.first.timedOut && oL.timedOut && oL.signalled, '主开发 r13946 M1 THE TIME LIMIT over a listing that did not answer once: refused by name, NOT latched — at the next paced pass the limit acts and the run is stopped', oL);
 ok(!oLR.timedOut, 'RED (the latch, in a copy): the limit refused once is never enforced again — the law above bites', oLR);
@@ -237,8 +237,8 @@ function heardBy(pid) { return SIGS.filter((s) => s.pid === pid).map((s) => s.si
 async function endTook(tag, t0, w) { const at = Date.now() - t0, end = await ended(w, FACT_MS); TOOK.push(`${tag} ${at}/${end ? Date.now() - t0 : 'never'}`); return end; }
 /** THE ENGINE's PASSES, each awaited, until `fact` or FACT_MS; a stop whose signal rides its intent's landing is waited for, no pass beside
  *  it. `max`: a red's — so many whole passes with nothing in flight and no fact IS its fact. → the passes made */
-async function passesUntil(w, fact, { max = Infinity } = {}) {
-  const run = w.run(0), t = Date.now(); let n = 0;
+async function passesUntil(w, fact, { max = Infinity, run = w.run(0) } = {}) {   // `run`: handed where the job is removed (no row of it is left)
+  const t = Date.now(); let n = 0;
   while (!fact() && Date.now() - t < FACT_MS) {
     if (run._termPending) { await until(() => fact() || !run._termPending, FACT_MS); continue; }
     if (n >= max) break;
@@ -298,7 +298,7 @@ async function doorScene(JM, tag, held) {
   // after it, the only other door there is — nothing in flight, nothing signalled
   const passes = await passesUntil(w, () => heardBy(wp).length > 0, r.code ? { max: 1 } : {});
   const heard = heardBy(wp).join();
-  const out = { code: r.code || null, unread: r.unread === true, error: r.error || '', presses, passes, landed: run._stopIntent ? run._stopIntent.landed : null, owed: !!(run._stopIntent && run._stopIntent.unsent), heard, asked: !!job._stopRequested };
+  const out = { code: r.code || null, unread: r.unread === true, error: r.error || '', presses, passes, landed: run._stopIntent ? run._stopIntent.landed : null, owed: !!run._termOwed, heard, asked: !!job._stopRequested };
   out.signalled = !!heard && await endTook(tag, t0, w.ws[0].w);
   out.logs = w.logs.slice(-6);
   await w.end();
@@ -310,7 +310,7 @@ async function doorScene(JM, tag, held) {
 // standing is set back), and the engine's own passes go on
 async function landingScene(JM, tag, road, red = false) {
   const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0), run = w.run(0), wp = w.ws[0].w.pid;
-  const t0 = Date.now(), out = { road, formed: false }; let missed = false, pressed = null, mute = false; const id = job.id, told = [];
+  const t0 = Date.now(), out = { road, formed: false }; let missed = false, doorSaid = false, pressed = null, mute = false; const id = job.id, told = [];
   const landed = () => !missed && !!run._stopIntent && run._stopIntent.landed !== null;
   const look = () => {
     out.formed = !heardBy(wp).length; out.clock = !!job._termAt; out.latched = !!job._timedOut;
@@ -327,10 +327,10 @@ async function landingScene(JM, tag, road, red = false) {
   };
   w.jm.d.hubListing = (rows) => (mute || (road !== 'judge' && landed()) ? null : rows);
   const refuse = w.jm._hubMainRefusal.bind(w.jm);
-  w.jm._hubMainRefusal = (j, r, what, unread) => { const x = refuse(j, r, what, unread); if (unread && landed()) { missed = true; queueMicrotask(look); } return x; };   // the act is one synchronous run: the look comes right after it
+  w.jm._hubMainRefusal = (j, r, what, unread) => { const x = refuse(j, r, what, unread); if (unread && landed()) { missed = true; doorSaid = true; queueMicrotask(look); } return x; };   // the act is one synchronous run: the look comes right after it
   if (road === 'judge') {   // r15165 (b): THE DOOR PASSES, the wrapper's own line does not answer on that same read — the second half of the unread judge
     const A0 = w.jm._actRead.bind(w.jm); w.jm._actRead = (st) => { const a = A0(st); return a && landed() ? { ...a, ps: () => ({ ran: false, state: null, lstart: null }) } : a; };
-    const U0 = w.jm._signalUnread.bind(w.jm); w.jm._signalUnread = (j, r) => { const door = !!r._sigUnread, x = U0(j, r); if (landed()) { missed = true; out.door = door; queueMicrotask(look); } return x; };
+    const O0 = w.jm._termOwe.bind(w.jm); w.jm._termOwe = (j, r, o) => { const x = O0(j, r, o); if (landed()) { missed = true; out.door = doorSaid; queueMicrotask(look); } return x; };   // the debt judged at the landing: what stands is read right after it
   }
   const listed = async () => { await w.jm.pressReady(job); for (let k = 0; k < 5; k++) { const a = w.jm._actRead(w.jm._readStamp(job)); if (a && a.rows) return; await sleep(20); } };   // the press's own turn holds a listing that answered (one a turn: the press reads it)
   if (road === 'rm') { await listed(); const r =w.jm.rm(job, { stop: true }) || {}; pressed = { code: r.ok ? null : r.code || 'refused', error: r.error || '' }; }
@@ -346,11 +346,10 @@ async function landingScene(JM, tag, road, red = false) {
   }
   out.press = pressed;
   await until(() => out.looked, pressed && pressed.code ? 0 : FACT_MS);
-  if (out.formed && road === 'rm') { for (let k = 0; k < 3; k++) await w.jm._sweep().catch(() => { }); await until(() => heardBy(wp).length > 0, red ? REMOVED_RED_MS : FACT_MS); }   // no row, so no pass of the engine's asks it
-  else out.passes = out.formed ? await passesUntil(w, () => heardBy(wp).length > 0, red ? { max: 3 } : {}) : 0;
+  out.passes = out.formed ? await passesUntil(w, () => heardBy(wp).length > 0, { run, ...(red ? { max: 3 } : {}) }) : 0;   // `rm`: no row of it is left — the pass asks the owed stops of removed jobs
   out.heard = heardBy(wp).join();
   out.ended = !!out.heard && await endTook(tag, t0, w.ws[0].w);
-  out.said = w.logs.filter((l) => /: (the stop|its time limit|its until-marker): nothing was signalled yet/.test(l)).length;   // the engine's own line (the intent's missed bound says it a second time, in its own words)
+  out.said = w.logs.filter((l) => /: (the stop is owed|its time limit passed and could not be enforced|its until-marker was seen and the job could not be ended): no stop signal has been sent/.test(l)).length;   // the engine's own line (the intent's missed bound says it a second time, in its own words)
   out.told = told.filter((t) => /taken back|still runs/.test(t));
   out.logs = w.logs.slice(-6);
   await w.end();

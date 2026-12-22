@@ -930,6 +930,7 @@ const I_RECV = {
   'src/task-groups.js|e': ['error', 'r14809 (6): the Error the task-groups store or its archive append answered — its code, else its class name in the journal and the archive\'s failWhy, never its message'],
   'src/server/spend-guard.js|e': ['error', 'B-ae8c unit 6 (主开发 r12575 (c)): the Error the For-you store threw at an add or a close — its code, else its class name in the journal (that no line prints its message is test-host-key-pin\'s whole-file check, not this row)'],
   'src/channel-store.js|e': ['error', 'B-c756 (lane lg-providers, 主开发 r14669 (1)): the Error the store writer threw AT ONCE at peopleDrop\'s removal — its code, else its class name ((e.code || e.name) || «error») in the journal (that no line prints its message is test-journal-names\' run of the seam, not this row)'],
+  'src/jobs.js|err': ['error', 'r15520 (b) (lane bl-jobs): the Error the pass\'s step for removed jobs\' stops threw — its code, else its class name in the journal (that this line never prints its message is test-job-stop-sent\'s guard leg, not this row)'],
 };
 // the per-site class of every record / carrier read: `file|sink|read` → [class, why]
 const I_SITES = {

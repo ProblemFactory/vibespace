@@ -333,7 +333,15 @@ it, a limit on the user slice does (`show` names which).
   gets ONE stop signal (a program that cleans up on the first is never cut off by a second) — also when the stop is
   asked twice (a second stop sends nothing — the API answers «already stopping (k s left)») or arrives while what
   an ended task left is being stopped — and a main process that started its own session (`setsid prog`) still gets it
-  from the wrapper.
+  from the wrapper. The one exception: a main process stopped in its first moments, its handler already set, may hear the
+  stop signal twice, milliseconds apart — a handler that is already ending does nothing on the second.
+- **A stop that could not be sent says so.** Where the machine does not answer which process is the job's, no stop signal
+  goes: `stop` answers «the stop is owed: no stop signal has been sent — …» (a forced one: «no kill signal»), `poll` and
+  `show` keep a line «not stopped: …» with how often it was looked at, `list` marks the job, and VibeSpace tries again by
+  itself. The 10 s start only when the signal is sent. The same for a time limit («its time limit passed and could not be
+  enforced») and an `--until` marker. `stop <id>` tries at once, `stop <id> --force` ends it by force — it reads the same
+  list: where that machine never answers, the job is ended by hand there. A restart of VibeSpace forgets a stop still owed.
+  A time limit owed for an hour is told to you once.
 - **What a TASK leaves running is stopped when it ends** (`nohup x &`, a background daemon): its run says «the job left
   1 process running — it was stopped; to keep a daemon, run it as a service job». A **service** keeps what it starts
   until its NEXT START — your `start`, its restart policy's, or the replay after VibeSpace restarts or updates — or its

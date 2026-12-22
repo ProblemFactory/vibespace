@@ -192,6 +192,7 @@ function printJob(j, tailLines) {
   if (pubLine(j)) console.log(pubLine(j));
   if (forYouLine(j)) console.log(forYouLine(j));
   if (memLine(j) && (j.parkedFor || j.oomEnds || /^oom/.test((j.run || {}).cause || ''))) console.log(memLine(j));
+  if (run.termOwed) console.log(`not stopped: ${run.termOwed.words}`);   // 主开发 r15478: a stop, a time limit or a marker whose signal did not go — said for as long as it stands
   if (run.endWords) console.log(`end: ${run.endWords}`); // round 5: what its job left running (a task's stopped, a service's kept), or a kill the hub made
   if (j.answers && j.answers.length) console.log('answers: ' + JSON.stringify(j.answers[j.answers.length - 1]));
   if (j.logTail) console.log(`log tail:\n${j.logTail.split('\n').map((l) => '  ' + l).join('\n')}`);
@@ -387,7 +388,7 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
       const q = flags.archived ? '?archived=1' : flags.mine ? '?mine=1' : flags.subscribed ? '?subscribed=1' : flags.all ? '?all=1' : '';
       const r = await call('GET', '/api/agent/jobs' + q);
       if (!r.jobs.length) return console.log(flags.archived ? 'no archived jobs visible to this session.' : flags.mine ? 'no jobs owned by this conversation.' : flags.subscribed ? 'no subscriptions from this conversation.' : 'no jobs visible to this session.');
-      for (const j of r.jobs) console.log(`${j.id} [${j.kind}] ${j.state}${j.archived ? ' (archived' + (j.archivedAt ? ' ' + atWords(j, 'archivedAt') : '') + ')' : ''}${j.mine ? ' ★mine' : ''}${j.mySubscription ? ' ✓sub' + (j.mySubscription.filter ? '/' + j.mySubscription.filter : '') : ''}${j.mine === false ? " · another conversation's" : ''}${j.readByGrant ? ' · read by grant' : ''}${j.progress ? ' 「' + j.progress + '」' : ''} — ${j.name}${j.context && j.context.payload ? ' — ' + briefHead(j.context.payload) : ''}${j.publishedUrl ? ' ↗ ' + j.publishedUrl : j.publish && j.publishState ? ' ↗ ' + ({ failed: 'publish failed', held: 'not published yet (the list of forwards is unread)', refused: 'not published (the port is forwarded by hand)' }[j.publishState] || 'publishing…') : ''}`);
+      for (const j of r.jobs) console.log(`${j.id} [${j.kind}] ${j.state}${j.archived ? ' (archived' + (j.archivedAt ? ' ' + atWords(j, 'archivedAt') : '') + ')' : ''}${j.mine ? ' ★mine' : ''}${j.mySubscription ? ' ✓sub' + (j.mySubscription.filter ? '/' + j.mySubscription.filter : '') : ''}${j.mine === false ? " · another conversation's" : ''}${j.readByGrant ? ' · read by grant' : ''}${j.run && j.run.termOwed ? ` · not stopped: no ${j.run.termOwed.cause === 'force' ? 'kill' : 'stop'} signal has been sent (show says why)` : ''}${j.progress ? ' 「' + j.progress + '」' : ''} — ${j.name}${j.context && j.context.payload ? ' — ' + briefHead(j.context.payload) : ''}${j.publishedUrl ? ' ↗ ' + j.publishedUrl : j.publish && j.publishState ? ' ↗ ' + ({ failed: 'publish failed', held: 'not published yet (the list of forwards is unread)', refused: 'not published (the port is forwarded by hand)' }[j.publishState] || 'publishing…') : ''}`);
       if (flags.archived) console.log('(archived records keep runs/log/ack; poll/show/logs <id> still answer; rm <id> deletes for good)');
       break;
     }
@@ -417,6 +418,7 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
       if (j.context && j.context.payload) console.log('context: ' + j.context.payload);
       if (pubLine(j)) console.log(pubLine(j));
       if (j.run) console.log(`last run: ${runClockWords(j)} exit=${j.run.exit ?? '—'} ${j.run.cause || ''} (${j.runsCount} run(s))${j.run.endWords ? ' — ' + j.run.endWords : ''}`);
+      if (j.run && j.run.termOwed) console.log(`not stopped: ${j.run.termOwed.words}`);   // 主开发 r15478: as printJob says it
       break;
     }
     case 'poll': case 'answers': {
@@ -440,7 +442,7 @@ must OUTLIVE the conversation → THIS · harness cron → never (expires) · da
     case 'stop': case 'start': {
       const r = await call('POST', `/api/agent/jobs/${encodeURIComponent(pos[1] || JOBID)}/${verb}`, { force: !!flags.force });
       // lane vault-job-road r2: a start that WAITS (its vault values) is said as one — never «started»
-      if (verb === 'stop') console.log(r.waits ? r.words : 'stopped (services stay down until an explicit start)');   // row B-1ec1 slice A (主开发 r14118 S1): a Stop that waits for its run's process record is said as itself
+      if (verb === 'stop') console.log(r.waits ? r.words : r.kill ? `${r.kill.pending ? 'not stopped yet' : 'not stopped whole'}: ${r.kill.words}` : 'stopped (services stay down until an explicit start)');   // row B-1ec1 slice A (主开发 r14118 S1): a Stop that waits for its run's process record is said as itself; 主开发 r15520 (a): a forced one whose kill is not answered yet, or left a process it could not judge, too
       else if (r.state === 'waiting') console.log(`waiting: NOT started — ${r.after || 'poll it for what it waits on'}`);
       else if (r.vaultWait && r.vaultWait.words) console.log(`scheduled — but each fire's run WAITS and is NOT started: ${r.vaultWait.words}`);
       else if (r.pending) console.log(`not started yet: ${r.words || 'it starts when its stop ends'}`);   // B-cac2: a start during a stop

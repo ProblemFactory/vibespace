@@ -17,6 +17,7 @@
  *   budgetRefusalPersonWords(budget, t, {create}) · runLeftWords(run, t)
  *                                       the memory bound's chip, its named end / park, where it comes from (lane jobs-memory-bound);
  *                                       what a run's job left running (round 5)
+ *   termOwedNote(job, t, compact)       a stop, a time limit or a marker whose stop signal did not go: the card's standing words (r15478)
  *   publishBlockedNote(job, t)          a service's publish the Ports list refused (held; the port a person's), the card's words (r3228)
  *
  * The client READS `job.ack` (the server computes it over the full record —
@@ -229,6 +230,23 @@ export function memoryWords(mb) {
   return n < 1024 ? `${n} MB` : `${Math.round((n / 1024) * 10) / 10} GB`;
 }
 const runsNow = (j) => j.state === 'up' || j.state === 'starting' || j.state === 'awaiting-user'; // the run's own bound is the one in force
+/** 主开发 r15478: A STOP STILL OWED — the run's `termOwed` fact {cause, why, tries} in the reader's language, for as long as it stands: no stop
+ *  signal has gone, why, how often it was looked at, and the way out (Stop tries at once; the command forces it: it works in the shell of a
+ *  VibeSpace conversation alone, said; r15508 (e): so is what a forced stop cannot do, and that a restart forgets it). '' when nothing is owed */
+export function termOwedNote(j, t, compact = false) {
+  const o = j && j.run && !j.run.endedAt && j.run.termOwed;
+  if (!o) return '';
+  if (compact) return o.cause === 'force' ? t('Not stopped yet: no kill signal has been sent (looks so far: {n})', { n: o.tries }) : t('Not stopped yet: no stop signal has been sent (looks so far: {n})', { n: o.tries });
+  const why = o.why === 'refused' ? t('this machine refused it') : o.why === 'nokill' ? t('this machine\'s older system cannot end all of the job\'s processes in one step, so VibeSpace ends them another way in a few seconds') : o.why === 'record' ? t('its process record has not been read yet') : o.why === 'unread' ? t('its process could not be read just now') : t('this machine\'s list of programs does not answer');
+  const what = o.cause === 'limit' ? t('Its time limit passed and could not be enforced. No stop signal has been sent: {why}.', { why })
+    : o.cause === 'until' ? t('Its marker was seen, but the job could not be ended. No stop signal has been sent: {why}.', { why })
+      : o.cause === 'force' ? t('The forced stop has not gone yet. No kill signal has been sent: {why}.', { why })
+        : t('Not stopped yet. No stop signal has been sent: {why}.', { why });
+  return [what,
+    t('VibeSpace keeps trying by itself (looks so far: {n}). Press Stop to try at once. To force it, run this in the shell of a VibeSpace conversation: {cmd}', { n: o.tries, cmd: `vibespace-job stop ${j.id} --force` }),
+    o.why === 'list' ? t('A forced stop reads the same list: where it never answers, end the job by hand on this machine.') : '',
+    o.cause === 'stop' || o.cause === 'force' ? t('A restart of VibeSpace forgets this stop.') : ''].filter(Boolean).join(' ');
+}
 /** r3228 (round whu7689zw): a service's publish the Ports list REFUSED, in the card's words — the list held (unread: published by
  *  itself when it reads), or the port's row a person's (never taken) — '' otherwise. The card draws it (src/lib/jobs-panel.js). */
 export function publishBlockedNote(j, t) {

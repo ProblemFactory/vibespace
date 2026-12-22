@@ -11,6 +11,7 @@
 // response styles, job-model GLYPH, themes BUILTIN_THEMES …) fully worded, and reds a code-named field drawn raw.
 import { STATE_WORDS as JOB_STATE_WORDS } from '../job-model.js';
 import { codexWindowTokens, CODEX_WINDOW_K } from '../harness-settings.js';   // PURE (CJS): the one rule of codex.contextWindow
+import { termOwedNote } from './jobs-layout.js';   // PURE: a stop whose signal did not go, worded from its fact
 
 const i18nKey = (s) => s;
 
@@ -41,10 +42,9 @@ export const VALUE_SETS = Object.freeze({
     'storage-back': i18nKey('after its storage came back'),   // 主开发 r7317 (5): a run that waited on its folder's storage
     'identity-read': i18nKey('after VibeSpace could read when programs start here'),   // B-8e39: a start that waited for the hub to read how this machine tells a program's start
   }),
-  // a Stop that waits, by the code its answer carries (`waits`, src/jobs.js): the Background Work press and «Stop these too» say it — never a silent press
+  // a Stop that waits, by the code its answer carries (`waits`, src/jobs.js): the one with a sentence of its own; `signal` is worded from its fact (stopWaitsWords below)
   'stop-waits': Object.freeze({
     record: i18nKey('The stop waits: its process record has not been read yet, so nothing is signalled until it reads. A VibeSpace restart before then forgets this stop: press Stop again.'),   // row B-1ec1 slice A (主开发 r14118 S1)
-    listing: i18nKey('The stop waits: this machine did not list its processes, so nothing is signalled yet. VibeSpace asks again by itself. A VibeSpace restart before then forgets this stop: press Stop again.'),   // 主开发 r15147 (4)
   }),
   // an owner's act on an automation key (src/server/automation-engine.js) — the audit's verb column
   'vault-act': Object.freeze({
@@ -142,4 +142,12 @@ export function storedNameWords(kind, name, t) {
   if (kind === 'desktop') { const m = /^Desktop (\d+)$/.exec(n); return m ? t('Desktop {n}', { n: Number(m[1]) }) : n; }
   if (kind === 'variant') return n === 'Open' ? t('Open') : n;
   return n;
+}
+
+/** A STOP THAT WAITS, in words — '' where the answer `a` of the job `id` says no wait. The ONE reader of `waits` (src/jobs.js) for a person: the
+ *  Background Work press and «Stop these too» (`compact`: a line over several jobs — the short form, no command naming one of them) */
+export function stopWaitsWords(a, id, t, compact = false) {
+  if (!a || a.error || !a.waits) return '';
+  if (a.waits === 'signal') return termOwedNote({ id, run: { termOwed: a.owed || {} } }, t, compact);
+  return hasWord('stop-waits', a.waits) ? valueWord('stop-waits', a.waits, t) : '';
 }

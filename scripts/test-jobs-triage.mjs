@@ -134,8 +134,8 @@ ok(seenRun.status === 200 && seenRun.body.changed === false, '/seen on a running
 // test-job-no-procfs-door's); a refusal with no wait names none
 {
   const rmOf = async (ans) => { jm.rm = () => ans; try { return await call('POST', '/api/jobs/:id/:act', { params: { id: fx.ids.running, act: 'rm' }, body: { stop: true } }); } finally { delete jm.rm; } };
-  const w1 = await rmOf({ error: 'made-up: the stop waits', code: 'not_judged', waits: 'listing' }), w2 = await rmOf({ error: 'made-up: another refusal', code: 'not_judged' });
-  ok(w1.status === 400 && w1.body.code === 'not_judged' && w1.body.waits === 'listing' && /the stop waits/.test(w1.body.error) && w2.status === 400 && !('waits' in w2.body), 'r15192 (2): POST /api/jobs/:id/rm refused over a stop that waits answers `waits` beside its code; another refusal carries none', JSON.stringify({ w1: w1.body, w2: w2.body }));
+  const w1 = await rmOf({ error: 'made-up: the stop waits', code: 'not_judged', waits: 'signal' }), w2 = await rmOf({ error: 'made-up: another refusal', code: 'not_judged' });
+  ok(w1.status === 400 && w1.body.code === 'not_judged' && w1.body.waits === 'signal' && /the stop waits/.test(w1.body.error) && w2.status === 400 && !('waits' in w2.body), 'r15192 (2): POST /api/jobs/:id/rm refused over a stop that waits answers `waits` beside its code; another refusal carries none', JSON.stringify({ w1: w1.body, w2: w2.body }));
 }
 const stashCid = jm.jobs.get(byKind('stash')[0]).owner.conversation.id;
 const drained = jm.drainNotifs(stashCid);
