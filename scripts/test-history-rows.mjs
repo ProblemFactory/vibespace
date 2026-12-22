@@ -10,8 +10,9 @@
 //   §2 WHAT A REWIND READS OF A CARD is what a row holds: read off the tree's own readers by a spy, never a list kept here; the plan
 //      (src/rewind-door.js) over rows says what it says over the cards, but for the words
 //   §3 THE MARK STAYS WITH THE ROW: an older page that ends before the rewind's own record draws the message unmarked; the row gives the
-//      mark back, whichever came first, the rewind or the leaving; a message the hub drew itself, whose id and uuid the file does not know,
-//      gets it by where it stands; what nothing can say is said. RED: rows that lose the mark, a page read by names alone
+//      mark back, whichever came first, the rewind or the leaving; a message the hub drew itself, which the file has under another id and
+//      another uuid, gets it by where it stands; some thousand made-up pages against what the file itself says: never a wrong mark, never a
+//      missing one unsaid. RED: rows that lose the mark, a page read by names alone, five copies less by one rule
 //   §4 a card owed stands in its row's place and answers for it, may go from it, and is written anew into it; the file's line at a position
 //   §5 what cannot be held is refused; staged rows are nobody's until they are shown; every id comes back as it was, never by a hash alone
 //   §6 75 000 ROWS: the longest turn of the loop, stated and held; the bytes a row costs. CONTROL: a step that stands still is over it
@@ -223,19 +224,103 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
   ByName.strikePage(his, day2);
   ok(J(wears(day2)) === J(ALL.map((k, i) => (OURS.includes(i) ? null : k))), 'CONTROL: read by ids and uuids alone, the page says of those two that they stand', wears(day2));
 
-  // the edges, by hand: → what a page of `cards` wears over `rows` ([id, uuid, mark])
-  const over = (list, cards) => { const h = only(H, leave(H, list.map(([id, uuid, rewound]) => ({ id, role: 'user', uuid, rewound })))), pg = cards.map(([id, uuid]) => ({ id, role: 'user', uuid })), out = H.strikePage(h, pg); return { wears: wears(pg), unsure: out.unsure }; };
-  const U = uuidOf, R = 'rollback', edge = {
-    mixed: over([['S:a', U(1), null], ['S:x', null, null], ['S:y', null, R], ['S:b', U(2), R]], [['S:a', U(1)], ['S:p', U(8)], ['S:q', U(9)], ['S:b', U(2)]]),
-    head: over([['S:a', U(1), null], ['S:x', null, R], ['S:b', U(2), R]], [['S:p', U(8)], ['S:b', U(2)]]),
-    tail: over([['S:a', U(1), null], ['S:b', U(2), R], ['S:x', null, R]], [['S:b', U(2)], ['S:p', U(8)]]),
-    none: over([['S:a', U(1), R]], [['S:p', U(8)]]),
-    bare: over([['S:a', U(1), R], ['S:b', U(2), R]], [['S:a', U(1)], ['S:p', U(8)], ['S:b', U(2)]]),
-    split: over([['S:a', U(1), null], ['S:b', U(1), R]], [['S:a', U(1)], ['S:b', U(1)]]),
-    other: over([['S:a', U(1), R], ['S:x', null, null], ['S:b', U(2), null]], [['S:a', U(7)], ['S:b', U(2)]]),
+  // the edges, by hand: → what a page of `cards` wears over `rows` ([id, uuid, mark, more])
+  const card = ([id, uuid, rewound, more]) => ({ id, role: 'user', uuid, rewound, ...more }), bareCard = ([id, uuid, , more]) => ({ id, role: 'user', uuid, ...(more && more.noticeKind ? more : {}) });
+  const over = (Mod, list, cards) => { const h = only(Mod, leave(Mod, list.map(card))), pg = cards.map(bareCard), out = Mod.strikePage(h, pg); return [wears(pg), out.unsure]; };
+  const U = uuidOf, R = 'rollback', S = null, a = ['S:a', U(1), S], aR = ['S:a', U(1), R], b = ['S:b', U(2), S], bR = ['S:b', U(2), R], ours = ['S:s1', S, S], oursR = ['S:s2', S, R], p = ['S:p', U(8)], q = ['S:q', U(9)], NOTE = ['S:n', S, S, { role: 'system', noticeKind: 'rewound' }];
+  const EDGES = {
+    'the rows between: before the cut': [[a, ours, bR], [a, p, bR], [[S, S, R], []]],
+    'the rows between: behind the last one kept': [[a, oursR, bR], [a, p, bR], [[S, R, R], []]],
+    'the rows between disagree': [[a, ours, oursR, bR], [a, p, q, bR], [[S, S, S, R], ['S:p', 'S:q']]],
+    'no row between': [[a, bR], [a, p, bR], [[S, S, R], ['S:p']]],
+    'only an earlier member of a batch between': [[a, ['S:h:b', U(3), R, { batchOf: U(2) }], bR], [a, p, bR], [[S, S, R], ['S:p']]],
+    'neighbours no rewind can make': [[aR, b], [a, p, b], [[R, S, S], ['S:p']]],
+    'behind one taken back, but a row between stands': [[a, bR, ours, ['S:c', U(4), R]], [a, b, p, ['S:c', U(4)]], [[S, R, S, R], ['S:p']]],
+    'the page begins with it, the rows before say it': [[a, oursR, bR], [p, bR], [[R, R], []]],
+    'it begins with it, the row before stands': [[a, ours, bR], [p, bR], [[S, R], ['S:p']]],
+    'it begins with it, behind an earlier rewind': [[aR, NOTE, b], [p, b], [[S, S], []]],
+    'it begins with it, at the start of the conversation': [[bR], [p, bR], [[S, R], ['S:p']]],
+    'the page ends with it, taken back': [[a, bR, oursR], [b, p], [[R, R], []]],
+    'it ends with it, the next record was taken back': [[a, ours, b, ['S:c', U(4), R]], [a, b, p], [[S, S, S], ['S:p']]],
+    'it ends with it, the next record stands': [[a, b, ['S:c', U(4), S], ['S:d', U(5), R]], [a, b, p], [[S, S, S], []]],
+    'a notice on the page between': [[aR, oursR, NOTE, b], [a, NOTE, p, b], [[R, S, S, S], []]],
+    'between two rewinds': [[aR, NOTE, bR], [a, p, NOTE, q, b], [[R, R, S, S, R], ['S:q']]],
+    'only cards nobody knows on the page': [[aR], [p], [[S], ['S:p']]],
+    'a message replaced says nothing of the next': [[['S:a', U(1), 'superseded'], b], [a, p], [['superseded', S], ['S:p']]],
+    'two cards of one record': [[a, ['S:b', U(1), R]], [a, ['S:b', U(1)]], [[S, R], []]],
+    'the same id over another record': [[aR, ours, b], [['S:a', U(7)], b], [[S, S], []]],
+    'a card of the hub\'s own wears the uuid before it': [[a, ['S:s1', U(1), R], b], [a, ['S:p', U(1)], b], [[S, S, S], ['S:p']]],
+    'a record stamped late, under its other id': [[a, ['S:h:x', U(5), R]], [a, ['S:u:x', U(5)]], [[S, R], []]],
   };
-  ok(J(edge) === J({ mixed: { wears: [null, null, null, R], unsure: ['S:p', 'S:q'] }, head: { wears: [R, R], unsure: [] }, tail: { wears: [R, R], unsure: [] }, none: { wears: [null], unsure: ['S:p'] }, bare: { wears: [R, R, R], unsure: [] }, split: { wears: [null, R], unsure: [] }, other: { wears: [null, null], unsure: [] } }),
-    'the edges: rows that disagree between two known cards, or no known card, mark nothing and say so; at the page\'s head and tail the rows beside speak; two cards of one record keep each its own; the same id over another record is no name', edge);
+  const off = (Mod) => Object.entries(EDGES).map(([k, [list, cards, want]]) => ({ k, got: over(Mod, list, cards), want })).filter((x) => J(x.got) !== J(x.want));
+  ok(off(H).length === 0, `${Object.keys(EDGES).length} edges by hand: ${Object.keys(EDGES).join(' · ')}`, off(H));
+  const Worn = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), 'if (!of || HUBS_OWN.test(rows._own(own ? own.id : rows.idOf(i)))) continue;', 'if (of === undefined) continue;', 'a uuid believed on a card of the hub\'s own'), 'worn-uuid');
+  ok(J(off(Worn).map((x) => x.k)) === J(['a card of the hub\'s own wears the uuid before it']), 'CONTROL: a search that believes the uuid on a card the hub drew itself is red at that edge, and there alone', off(Worn));
+
+  // A MADE-UP DAY, twice: the file's records in their order, and the same day as a hub drew it (its own messages at another place, cards the file has not,
+  // a batch's earlier members, a replaced message). Every cut is the tree's own `cutOf`, over the file, over the hub's cards, over the page
+  const V = (n) => uuidOf(0x10000 + n);
+  function madeUp(rnd, n) {
+    const pick = (l) => l[Math.floor(rnd() * l.length)], items = [], file = [];
+    const step = (list, it, side) => {
+      if (it.cut) { const c = RC.cutOf(list, it.cut), ids = RO.applyRewound(list, c.ids, 'rollback'); if (!c.already && (ids.length || !c.placed)) list.push({ k: it.k, id: `S:${side === 'hub' ? 'h' : 'u'}:n${it.k}`, role: 'system', noticeKind: 'rewound' }); return; }
+      const strange = it.ours && side !== 'hub', id = it.id || (it.ours ? (strange ? `S:u:p${it.k}` : `S:s${it.k}`) : side === 'page' && it.k % 9 === 0 ? `S:u:again${it.k}` : `S:u:${it.k}`);
+      list.push({ k: it.k, ours: !!it.ours, id, role: it.role, uuid: it.uuid || (it.ours ? (strange ? V(it.k) : null) : uuidOf(it.k)), ...(it.more || {}) });
+    };
+    for (let k = 0; k < n; k++) {
+      const points = file.filter((m) => m.role === 'user' && !m.ours && !m.rewound), it = { k, at: k };
+      if (rnd() < 0.17 && points.length) {
+        const to = pick(points), kept = file.slice(0, file.indexOf(to)).filter((m) => !m.ours && !m.rewound && !m.noticeKind);
+        it.cut = rnd() < 0.6 || !kept.length ? { targetUuid: to.uuid } : { leafUuid: pick(kept).uuid };
+      } else Object.assign(it, { ours: rnd() < 0.35, role: pick(['user', 'user', 'assistant']) });
+      items.push(it); step(file, it, 'file');
+    }
+    const more = [];
+    for (const it of items) {
+      if (it.ours) it.at += (rnd() - 0.5) * 6;
+      if (!it.cut && !it.ours && it.role === 'user' && rnd() < 0.3) more.push({ k: -1, at: it.at - 0.01, id: `S:h:b${it.k}`, role: 'user', uuid: V(100 + it.k), more: { batchOf: uuidOf(it.k) } });
+      if (rnd() < 0.1) more.push({ k: -1, at: rnd() * n, id: `S:s9${it.k}`, ours: true, role: 'user' });
+      if (rnd() < 0.1) more.push({ k: -1, at: rnd() * n, id: `S:m:g${it.k}`, role: 'assistant', uuid: V(200 + it.k), more: { rewound: 'superseded' } });
+    }
+    const hub = [];
+    for (const it of [...items, ...more].sort((x, y) => x.at - y.at)) step(hub, it, 'hub');
+    return { items, file, hub, page: (x, y) => { const pg = []; for (const it of items.slice(x, y)) step(pg, it, 'page'); return pg; } };
+  }
+  /** every day, at three floors, two pages each, judged by the file → how many cards were judged, and which wrongly */
+  function days(M, seeds) {
+    const out = { pages: 0, ours: 0, back: 0, unsure: 0, wrong: [], unsaid: [] };
+    for (let s = 1; s <= seeds; s++) {
+      const rnd = random(5000 + s), n = 18, d = madeUp(rnd, n), truth = new Map(d.file.map((m) => [m.k, m.rewound || null]));
+      for (const floor of [d.hub.length, Math.floor(d.hub.length * 0.7), Math.floor(rnd() * d.hub.length)]) {
+        const held = new M.Held(leave(M, d.hub.slice(0, floor)), copyOf(d.hub.slice(floor))), next = held.list.find((m) => m.k >= 0 && !m.ours && !m.noticeKind), last = next ? next.k : n;   // an older page ends before the first record of the list
+        for (let g = 0; g < 2 && last > 0; g++) {
+          const x = Math.floor(rnd() * last), y = Math.min(last, x + 4 + Math.floor(rnd() * 14)), pg = d.page(x, y), said = new Set(M.strikePage(held, pg).unsure);
+          out.pages++;
+          for (const m of pg) {
+            if (m.noticeKind) continue;
+            const is = m.rewound || null, want = truth.get(m.k);
+            if (m.ours) { out.ours++; if (want) out.back++; if (said.has(m.id)) out.unsure++; }
+            if (is && is !== want) out.wrong.push({ s, floor, x, y, k: m.k, is, want });
+            if (!is && want && !said.has(m.id)) out.unsaid.push({ s, floor, x, y, k: m.k, want });
+          }
+        }
+      }
+    }
+    return out;
+  }
+  const real = days(H, 300), few = ({ wrong: w, unsaid: u, ...rest }) => ({ ...rest, wrong: w.length, unsaid: u.length, first: [w[0], u[0]] });
+  ok(real.wrong.length === 0 && real.unsaid.length === 0, `${real.pages} pages of 300 made-up days against what the file itself says: no card wears a mark it has not, none that was taken back stands unsaid`, few(real));
+  ok(real.ours > 1000 && real.back > 200 && real.unsure < real.ours / 2, `…and where they stand answers for most of what the hub drew itself: ${real.ours} such cards, ${real.back} of them taken back, ${real.unsure} said to be unsure`, few(real));
+  const RULES = [
+    ['a rewind\'s notice that is no border', "cut: m.noticeKind === 'rewound' };", 'cut: false };'],
+    ['a replaced message that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf;", 'alone = (c) => !!c.batchOf;'],
+    ['a batch\'s earlier member that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf;", "alone = (c) => c.rewound === 'superseded';"],
+    ['the next card\'s mark believed whichever it is', 'if (after === null) says.add(null);', 'if (after !== undefined) says.add(after);'],
+  ];
+  for (const [what, from, to] of RULES) {
+    const bad = days(M.load('src/history-rows.js', anchored(src('src/history-rows.js'), from, to, what), what.replace(/\W+/g, '-')), 300);
+    ok(bad.wrong.length + bad.unsaid.length > 0, `CONTROL: ${what} is red against the file (${bad.wrong.length} wrong marks, ${bad.unsaid.length} missing and unsaid)`, few(bad));
+  }
 }
 
 // ═══ §4 A CARD OWED, AND THE LINE AT A POSITION ═══

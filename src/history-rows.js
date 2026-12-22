@@ -270,23 +270,31 @@ function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null
 }
 
 const bucketOf = (a, d) => (a ^ Math.imul(d, 0x9e3779b1)) | 0;   // by a uuid's first and last word: what is in the bucket is compared whole
+const HUBS_OWN = /^s\d/;   // the id of a card drawn outside any record (src/message-window.js `_nextId`): the uuid it wears is that of the record read before it
 /** AN OLDER PAGE'S CARDS WEAR WHAT THEIR ROWS KNOW: a card drawn from the file before the rewind's own record gets its mark. `cards` = the
  *  page's, in the file's order. Which row is a card's:
  *    1. the row of its own id (never when both name a record and not the same one);
- *    2. else the first free row of its record's uuid and its role (its id may have been renamed since);
- *    3. else, WHERE IT STANDS: a message the hub drew itself (a delivered one, one sent into a running turn) has neither the file's id nor
- *       its uuid. The free rows between the page's two nearest known cards say it, when all of them say the same; at the page's edge as many
- *       rows as cards wait there; with no free row between them, the two known cards.
+ *    2. else the first free row of its record's uuid and its role (its id may have been renamed since).
+ *  A message the hub drew itself (a delivered one, one sent into a running turn) is in the file under an id and a uuid no row has, and may
+ *  stand there at another place than the hub's. It is judged by WHERE IT STANDS ON THE PAGE, from what a rewind is: a cut begins at a card of
+ *  the file or right behind one, and ends at the rewind's notice. With no notice between them:
+ *    3. the nearest card before it was taken back: so was this one; the nearest card after it stands: so does this one;
+ *    4. else the cut begins between the two, and the rows there say on which side.
+ *  Whatever speaks has to say the same, the rows between always asked (a cut with no turn in it leaves no notice): else it is unsure.
+ *  At the page's edge the rows go on: the next row is the neighbour there. A message that was replaced ('superseded') went alone, and a
+ *  batch's earlier member goes with a later record: neither says anything of what stands beside it.
  *  → { marked, unsure }: the ids marked; and those of which nothing here can say whether they were taken back (the caller reads the page on
  *  to the rewind's own record). */
 function strikePage(held, cards) {
-  const { rows } = held, n = rows.n, out = { marked: [], unsure: [] };
-  if (!rows.struck && !(held.owed && [...held.owed.values()].some((m) => m && m.rewound))) return out;
+  const { rows } = held, n = rows.n, out = { marked: [], unsure: [] }, struck = (m) => !!m && !!m.rewound;
+  if (!rows.struck && !(held.owed && [...held.owed.values()].some(struck)) && !held.list.some(struck)) return out;
   const page = [], byId = new Map(), byUuid = new Map(), hashes = new Set(), used = new Set();
   for (const m of cards) {
-    if (!m || !isText(m.id) || m.noticeKind === 'rewound') continue;
-    const e = { m, at: -1 };
-    page.push(e); byId.set(m.id, e); hashes.add(hashOf(rows._own(m.id)));
+    if (!m || !isText(m.id)) continue;
+    const e = { m, at: -1, cut: m.noticeKind === 'rewound' };
+    page.push(e);
+    if (e.cut) continue;
+    byId.set(m.id, e); hashes.add(hashOf(rows._own(m.id)));
     if (!isText(m.uuid)) continue;
     const k = packUuid(m.uuid) ? bucketOf(word[0], word[3]) : 0;
     if (byUuid.has(k)) byUuid.get(k).push(e); else byUuid.set(k, [e]);
@@ -303,23 +311,30 @@ function strikePage(held, cards) {
     const own = held.cardAt(i), f = rows.flags[i];
     if (used.has(i) || !(own ? isText(own.uuid) : f & UUID)) continue;
     const k = own ? (packUuid(own.uuid) ? bucketOf(word[0], word[3]) : 0) : f & ODD ? 0 : bucketOf(rows.u0[i], rows.u3[i]), of = byUuid.get(k);
-    if (!of) continue;
+    if (!of || HUBS_OWN.test(rows._own(own ? own.id : rows.idOf(i)))) continue;
     const uuid = own ? own.uuid : rows.uuidOf(i), role = own ? own.role : ROLES[rows.roles[i]], e = of.find((x) => x.at < 0 && x.m.role === role && x.m.uuid === uuid);
     if (e) { e.at = i; used.add(i); }
   }
   const put = (e, kind) => { if (kind && !e.m.rewound) { e.m.rewound = kind; out.marked.push(e.m.id); } };
-  const free = (i) => !used.has(i) && !(rows.flags[i] & (BATCH | CUT_NOTICE));   // a batch's earlier member has no record of its own; a rewind's notice is never taken back
-  for (let k = 0; k < page.length; k++) {
-    if (page[k].at >= 0) { put(page[k], held.markAt(page[k].at)); continue; }
-    let z = k;
-    while (z < page.length && page[z].at < 0) z++;
-    const before = k ? page[k - 1].at : -1, after = z < page.length ? page[z].at : n, says = new Set();
-    let left = k && z < page.length ? n : k || z < page.length ? z - k : 0;   // no known card on the page at all: nothing says where it stands
-    if (k) { for (let i = before + 1; i < after && left; i++) if (free(i)) { says.add(held.markAt(i)); left--; } }
-    else for (let i = after - 1; i >= 0 && left; i--) if (free(i)) { says.add(held.markAt(i)); left--; }
-    if (!says.size) { if (k) says.add(held.markAt(before)); if (z < page.length) says.add(held.markAt(after)); }
-    for (const e of page.slice(k, z)) if (says.size === 1) put(e, [...says][0]); else if (!e.m.rewound) out.unsure.push(e.m.id);
-    k = z - 1;
+  const notice = (c) => c.noticeKind === 'rewound', alone = (c) => c.rewound === 'superseded' || !!c.batchOf;
+  /** past the page's edge: the place of the next row that is on no page card and speaks, or of a rewind's notice, or the end */
+  const beyond = (i, step) => {
+    for (i += step; i >= 0 && i < held.length; i += step) { const c = used.has(i) ? null : held.at(i); if (c && (notice(c) || !alone(c))) break; }
+    return i;
+  };
+  const told = (e, i) => { const c = e && e.cut ? null : held.at(i); return c && !notice(c) ? c.rewound || null : undefined; };   // null: it stands; undefined: no neighbour
+  for (const e of page) if (e.at >= 0) put(e, held.markAt(e.at));
+  const speaks = (e) => e.cut || (e.at >= 0 && !alone(held.at(e.at)));
+  for (let k = 0, z = 0; k < page.length; k = ++z) {   // page[k … z) = the cards between two that speak
+    while (z < page.length && !speaks(page[z])) z++;
+    const run = page.slice(k, z).filter((e) => e.at < 0), L = page[k - 1], R = page[z], says = new Set();
+    if (run.length && ((L && !L.cut) || (R && !R.cut))) {
+      const lo = L && !L.cut ? L.at : beyond(R.at, -1), hi = R && !R.cut ? R.at : beyond(L.at, 1), before = told(L, lo), after = told(R, hi);
+      if (before) says.add(before);
+      if (after === null) says.add(null);
+      held.walk((c, i) => { if (!used.has(i) && !notice(c) && !alone(c)) says.add(c.rewound || null); }, { from: lo + 1, to: hi });
+    }
+    for (const e of run) if (says.size === 1) put(e, [...says][0]); else if (!e.m.rewound) out.unsure.push(e.m.id);
   }
   return out;
 }
