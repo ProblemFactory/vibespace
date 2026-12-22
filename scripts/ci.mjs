@@ -214,6 +214,12 @@ import * as RM from './reach-model.mjs';
 
 const HERE = fileURLToPath(import.meta.url);
 const repo = path.resolve(path.dirname(HERE), '..');
+// THE CLAUSE C SWITCH (主开发 r14928 round 394, r14971 R5, r14987; lane bl-ci): read ONCE, here, and REMOVED from this process's
+// environment before any env is copied from it (STARTED_ENV, GIT_ENV, every child's) — only the selection reads it; a suite that walks
+// its own fixtures never inherits it. OFF by default; a suite that measures the walk with it on sets it for its own process before it
+// loads this file (test-clause-c). What it turns on: fileExpansion's CLAUSE C, below.
+const CLAUSE_C = process.env.VS_CI_CLAUSE_C === '1';
+delete process.env.VS_CI_CLAUSE_C;
 // This file is imported by scripts/test-architecture.mjs (the census) and is
 // launched from a git hook, so EVERY git it runs gets the sanitized
 // environment — a hook exports GIT_DIR/GIT_INDEX_FILE and the heavy tier runs
@@ -1566,6 +1572,7 @@ export const SUITES = [
   { name: 'test-reach-model', tier: 'fast', why: 'in-process · 3.7 s (B-7e49, 主开发 r11353, lane bl-tests-a 2026-12-12: §4\'s RED CONTROL, without the hub rule, moved word for word to the heavy twin test-reach-model-reds over the one world scripts/reach-model-world.mjs; read ALONE on test machine 1 at 9511725e8 — 3685 ms box zone, 3464 ms UTC, run 9511725e8-20261212014211-both (the kit lane\'s QUIET timing run, load 2.44 at its start), stated at the larger zone) (was 9.7 s: restated 2026-11-22, lane bl-release, 主开发 r1531 — stated 3.1 s, read 9.3 s in the whole fast tiers of 11-21 (median of 12, the larger zone): ALONE on the test machine, both zones, 9679 / 7620 ms, run d1505e694-20261122012009-both) (restated 2026-10-20, was 2.1 s) (scripts/reach-model.mjs, the static reach of the affected tier — the token derivation over three real suites, the attribution over real files, the meet rule, the hubs with a no-hub RED control, the rails over a stub repository with an emptied-reach RED control, the declaration census, the sentinel\'s GET census over the tree + its judges; --table prints the three train ranges old → new)' }, // lane affected-static-reach (q-036 P0)
   { name: 'test-clock-forward', tier: 'fast', why: 'in-process · 971 ms' }, // 主开发 r13456 / r13461, lane bl-ci: THE CLOCK-FORWARD READING's own roads — the preload (scripts/lib/clock-forward.mjs: NOW moved, a written time kept, a file's times read moved and set back, the carry into node children), this runner's seam (clockForwardArgv) and the flips reader, each with its RED; 971 / 927 ms alone on machine 2 (run 408d0b9cc-20261217135225-both, --one)
   { name: 'test-reach-model-reds', tier: 'heavy', why: 'slow for the fast tier: test-reach-model\'s costly RED CONTROL moved VERBATIM by the tier rule (B-7e49, lane bl-tests-a, 主开发 r11353) — §4: without the hub rule src/lib/utils.js reaches fewer booting suites, over affectedSuites of every heavy suite with no memo and the reach of every booting suite; 4.9 s of the fast file\'s 10.6 s in the never-lined probe fa38414eb (run fa38414eb-20261211212519-box), beside the reach context both build (5.0 s); 6.4 s ALONE on the first machine (the kit\'s heavy read, run 9511725e8-20261212030237-box, ALL PASS (1), load 2.9)' }, // B-7e49: the heavy twin of test-reach-model (its hub rule's RED CONTROL)
+  { name: 'test-clause-c', tier: 'fast', why: 'in-process · 5 s' }, // stated before its first reading, restated from it — lane bl-ci, 主开发 r14987: CLAUSE C (ci.mjs's own SUITES / EXCLUDED literals no input, behind VS_CI_CLAUSE_C, OFF): the spans by the parse, planted and real; the switch does not leak; round 394's two musts listed with it on
   // THE GATE'S OWN GATE, in seven parts (lane fast-tier-ratchet, 2026-10-20): the one process ran 37 s alone — over THE TIER
   // RULE's 10 s, and a LAW row stays fast — so its independent sections are seven suites of ≤ 10 s, every section's text
   // unchanged, the shared kit scripts/ci-gate-kit.mjs (the checkout allowance rides the two parts that make one: §5, §8).
@@ -5302,7 +5309,27 @@ const BOOTS_THE_PRODUCT = /server\.js|npm run build|esbuild|worktree add|bundle\
 // spells the same file (2026-09-16: 9 heavy suites load their module that way
 // and were selected by NOTHING when it changed — test-conversation-index,
 // test-session-brain-dark, test-machine-probes, test-layout-history among them).
-const LITERAL_INPUT = /(['"`])\/?((?:src|data\/bin|docs|public|scripts)\/[A-Za-z0-9._\/-]+|server\.js)\1/g;
+export const LITERAL_INPUT = /(['"`])\/?((?:src|data\/bin|docs|public|scripts)\/[A-Za-z0-9._\/-]+|server\.js)\1/g;   // exported: test-clause-c
+// CLAUSE C (主开发 r14928 round 394, r14987: the unit is clause C alone; behind CLAUSE_C, OFF): THIS FILE's own SUITES and EXCLUDED
+// literals are no input of the walk. A row's words are read only by the selection (every `.reads` use here is selection's), and the
+// runner and the walk find a suite by its name alone (`scripts/<name>.mjs`): no suite loads or runs anything through a row's words. So
+// a suite that reads ci.mjs is not walked into every file a row names (S1 7202291a9: 88 of 127 fast rows; S5 2a823b343: 85 of 133).
+// THE SPANS ARE THE TWO TABLES' OWN ARRAY NODES IN THE PARSE (r14971 R4): either not found exactly once as a top-level exported const
+// array, or the text does not parse — NO span, every literal walked. acorn is the tree's own declared dependency, loaded only when asked.
+export const CLAUSE_C_TABLES = Object.freeze(['SUITES', 'EXCLUDED']);
+let acornParser = null;
+export function tableSpansOf(text, names = CLAUSE_C_TABLES) {
+  let ast;
+  try { ast = (acornParser || (acornParser = createRequire(import.meta.url)('acorn'))).parse(text, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true }); } catch { return []; }
+  const out = [];
+  for (const name of names) {
+    const hits = ast.body.filter((s) => s.type === 'ExportNamedDeclaration' && s.declaration && s.declaration.type === 'VariableDeclaration' && s.declaration.kind === 'const')
+      .flatMap((s) => s.declaration.declarations).filter((d) => d.id.type === 'Identifier' && d.id.name === name);
+    if (hits.length !== 1 || !hits[0].init || hits[0].init.type !== 'ArrayExpression') return [];
+    out.push([hits[0].init.start, hits[0].init.end]);
+  }
+  return out;
+}
 // The concatenated LOADER shapes: require(REPO + '/src/x.js'), import(REPO +
 // '/src/x.js'), require(`${REPO}/src/x.js`) — a load, so the file is WALKED
 // and the selection says "loads", never "names".
@@ -5363,7 +5390,7 @@ export function suiteInputs(s, { root = repo, memo = null, leaves = null } = {})
   return { files, prefixes, via };
 }
 // What reading ONE file adds, in order: ['enq', rel, how] | ['prefix', dir] | ['boot'].
-function fileExpansion(root, rel, memo) {
+export function fileExpansion(root, rel, memo) {   // exported: test-clause-c reads ci.mjs's own expansion off and on
   const key = root + '\0' + rel;
   if (memo && memo.has(key)) return memo.get(key);
   const ops = [];
@@ -5375,7 +5402,9 @@ function fileExpansion(root, rel, memo) {
     // repo-relative literals; a directory literal is a prefix, a file is walked
     if (rel.startsWith('scripts/')) {
       for (const m of text.matchAll(CONCAT_LOAD)) ops.push(['enq', m[1] || m[2], 'import']);
+      const spans = CLAUSE_C && rel === 'scripts/ci.mjs' ? tableSpansOf(text) : [];   // CLAUSE C (the switch; off: none)
       for (const m of text.matchAll(LITERAL_INPUT)) {
+        if (spans.length && spans.some(([a, b]) => m.index >= a && m.index < b)) continue;
         const p = m[2];
         try { const st = fs.statSync(path.join(root, p)); if (st.isDirectory()) ops.push(['prefix', p.replace(/\/?$/, '/')]); else ops.push(['enq', p, 'literal']); } catch { /* names nothing on disk */ }
       }
