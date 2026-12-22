@@ -1147,16 +1147,17 @@ console.log('⑦ what is kept, written and sent of it');
 await leg('⑦ a clear reaches everybody who rides a wake', async () => {
   const scene = async (tag, dm = null) => {
     const W = world('clear-' + tag, { ...STOPPED, ...(dm ? { DELIVER: dm } : {}) }), xray = W.sessions.get('w-xray'); W.sessions.delete('w-xray'); let start = null;
-    const file = () => fs.readFileSync(path.join(W.dataDir, 'msg-retry.json'), 'utf8');
+    // a clear HANDS the park's file to the store writer, and its own answer waits for that landing (record-clear whenStored): read once it has landed, in the red too
+    const file = async () => { if (!(await W.deliver.whenRetryOnDisk())) throw new Error('NOT FORMED: the park is on disk'); return fs.readFileSync(path.join(W.dataDir, 'msg-retry.json'), 'utf8'); };
     W.deliver.registerEndedWake((cid, e) => new Promise((end) => { start = { e, end }; }));
     W.c.now += 1000; const s = await W.eng.sendToAgent({ from: A, to: 'xray', text: 'alpha\'s own secret', wake: true }); dueNow(W); await until(() => start, 'its start runs');
     W.sessions.set('w-xray', xray); W.c.now += 1000;   // …it brought xray up: whoever writes now rides it
     const b = await W.eng.sendToAgent({ from: B, to: X, text: 'beta\'s own secret', wake: false }); W.deliver.parkEndedWake(X, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'beta', cardText: 'beta\'s own secret', sender: B, meta: { gid: b.group.id, at: b.message.at } });
-    W.deliver.parkEndedWake(X, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · build-7', cardText: null, meta: { jobId: 'jb-1', jobName: 'build-7' } }); await W.deliver.whenRetryOnDisk();
-    const held = ['alpha\'s own', 'beta\'s own', 'build-7'].map((w) => file().includes(w)).join();
-    await W.eng.clearMessages({ group: b.group.id, ids: [b.message.vendorId] }); const one = file().includes('beta\'s own'), other = file().includes('alpha\'s own');
-    W.deliver.redactStash((e) => (e.fromName === 'Background Work · build-7' ? { text: 'cleared', fromName: 'Background Work · cleared' } : null), { jobIds: ['jb-1'] }); const job = file().includes('build-7');   // the jobs' own clear asks in this form (src/jobs.js)
-    await W.eng.clearMessages({ group: s.group.id, ids: [s.message.vendorId] }); const own = file().includes('alpha\'s own');
+    W.deliver.parkEndedWake(X, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · build-7', cardText: null, meta: { jobId: 'jb-1', jobName: 'build-7' } });
+    const before = await file(), held = ['alpha\'s own', 'beta\'s own', 'build-7'].map((w) => before.includes(w)).join();
+    await W.eng.clearMessages({ group: b.group.id, ids: [b.message.vendorId] }); const after = await file(), one = after.includes('beta\'s own'), other = after.includes('alpha\'s own');
+    W.deliver.redactStash((e) => (e.fromName === 'Background Work · build-7' ? { text: 'cleared', fromName: 'Background Work · cleared' } : null), { jobIds: ['jb-1'] }); const job = (await file()).includes('build-7');   // the jobs' own clear asks in this form (src/jobs.js)
+    await W.eng.clearMessages({ group: s.group.id, ids: [s.message.vendorId] }); const own = (await file()).includes('alpha\'s own');
     await W.eng.takeBack({ by: A, to: X, ids: [s.message.vendorId] });   // beta and the job stand: the start is theirs, its card the newest message still standing — beta's, as the clear left it
     const card = start.e.cardText; start.end({ ok: false, outcome: 'failed', code: 'start_bound', why: 'past the line\'s bound' }); await until(() => !W.deliver.endedEntries(X).length, 'the start is late');
     // …and the card of a start that is late, which no file holds
