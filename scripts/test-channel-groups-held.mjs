@@ -859,7 +859,7 @@ console.log('§3g2 B-b17f the boot warm-up reads each group\'s log ONCE, off the
   const ids = [];
   for (let i = 0; i < NG; i++) { const g = await f.eng.create({ by: A, name: `warm ${i}`, members: [B, C], quiet: true }); ids.push(g.group.id); }
   const AT = T0 + 1e9, authors = [A, B, C];
-  for (const gid of ids) f.store.appendRecords('groups', gid, Array.from({ length: NR }, (_, k) => ({ adapterId: 'groups', convId: gid, vendorId: `gm-w${k.toString(36)}`, at: AT + k, author: { id: authors[k % 3], name: 'm', isSelf: false, isBot: false }, text: `a warm-up record of an ordinary length, a path /srv/work/p and a sha 0123456789 — ${k}`, mentions: [], raw: { kind: 'message' } })));
+  for (const gid of ids) await f.store.appendRecords('groups', gid, Array.from({ length: NR }, (_, k) => ({ adapterId: 'groups', convId: gid, vendorId: `gm-w${k.toString(36)}`, at: AT + k, author: { id: authors[k % 3], name: 'm', isSelf: false, isBot: false }, text: `a warm-up record of an ordinary length, a path /srv/work/p and a sha 0123456789 — ${k}`, mentions: [], raw: { kind: 'message' } })));
   await f.store.groups.update((gr) => { for (const gid of ids) gr.groups[gid].lastAt = AT + NR - 1; });
   const dataDir = f.dataDir, roster = f.roster;
   f.close();

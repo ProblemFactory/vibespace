@@ -89,7 +89,7 @@ const names = new Map([['ou_ada', 'Ada']]);
   await store.adapters.update((ad) => { ad.adapters.push(acct('lark', 'lark', 'Lark', ['im:message', 'im:chat:readonly'])); });
   const caps = { read: 'yes', sendAs: ['user'], why: null, at: NOW };
   await store.index.update(() => { for (let i = 0; i < N; i++) { const en = store.index.entry('lark', 'oc_' + i); en.title = 'Room ' + i; en.kind = 'group'; en.convCaps = caps; en.lastAt = NOW - i * MIN; en.listedAt = NOW; en.unread = i % 7 === 0 ? 2 : 0; } });
-  for (let i = 0; i < N; i++) store.appendRecords('lark', 'oc_' + i, [lark.toRecord('lark', 'oc_' + i, larkItem('om_' + i, NOW - i * MIN, 'text', { text: 'last message of room ' + i }), { names })]);
+  for (let i = 0; i < N; i++) await store.appendRecords('lark', 'oc_' + i, [lark.toRecord('lark', 'oc_' + i, larkItem('om_' + i, NOW - i * MIN, 'text', { text: 'last message of room ' + i }), { names })]);
   store.index.flush && store.index.flush(); store.close && store.close();
 }
 

@@ -115,14 +115,14 @@ const between = (pl) => !!pl && pl.before === 'm3' && pl.after === 'm4';
 async function logLeg(Smod) {
   const o = open(Smod), A = 'acct-b', C = 'conv-1', file = path.join(o.dir, 'msgs', A, `${C}.ndjson`);
   const rec = (i, at) => ({ id: `m${i}`, vendorId: `m${i}`, convId: C, at, text: `message ${i}`, author: { id: 'p1', name: 'Pat' } });
-  o.st.appendRecords(A, C, [rec(1, T - 3000), rec(2, T - 2000), rec(3, T - 1000)]);
+  await o.st.appendRecords(A, C, [rec(1, T - 3000), rec(2, T - 2000), rec(3, T - 1000)]);
   fs.appendFileSync(file, TORN + '\n');   // a line torn by a crash mid-write (its bytes), between whole ones
-  o.st.appendRecords(A, C, [rec(4, T - 500)]);
+  await o.st.appendRecords(A, C, [rec(4, T - 500)]);
   const out = {};
   const b0 = bytesOf(file), undo = refuseRead(file);   // THE PLACED EIO of the rewrite's read
-  try { o.st.prependRecords(A, C, [rec(0, T - 9000)]); out.eio = 'no throw'; } catch (e) { out.eio = e && e.code; } finally { undo(); }
+  try { await o.st.prependRecords(A, C, [rec(0, T - 9000)]); out.eio = 'no throw'; } catch (e) { out.eio = e && e.code; } finally { undo(); }
   out.eioSame = Buffer.compare(bytesOf(file), b0) === 0;
-  const p = o.st.prependRecords(A, C, [rec(0, T - 9000)]);   // an older page: the log rewritten
+  const p = await o.st.prependRecords(A, C, [rec(0, T - 9000)]);   // an older page: the log rewritten
   const t1 = fs.readFileSync(file, 'utf8');
   out.prepend = { appended: p.appended, kept: t1.split('\n').includes(TORN), older: t1.includes('"vendorId":"m0"'), lines: t1.split('\n').filter(Boolean).length, place: placeOf(t1) };
   out.read = o.st.readTail(A, C, { limit: 50 }).map((r) => r.vendorId);

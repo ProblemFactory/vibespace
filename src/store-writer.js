@@ -508,7 +508,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
   function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived, exitLast } = {}) {
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived, exitLast, flushed } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -545,6 +545,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (Number.isFinite(rotateAt) && rotateAt > 0) s.rotateAt = rotateAt;   // B-48a4: an append store that is a RING — the thread moves the live file to `.1` past this size, before the append
     if (s.rotateAt) s.appends = true;   // a ring is an append store: the append lane's from its first write
     if (exitLast !== undefined) s.exitLast = !!exitLast;   // B-54e3 round 395 R6: written after every other store of its rank at the exit (a kept head's appends: a copy of history, never ahead of a store)
+    if (flushed !== undefined) s.flushed = flushed !== false;   // B-574d (主开发 r15483 (1)): `false` — an APPEND store whose lines are not synced one by one (the channels' audit: the release's appendFileSync never was); landed = its write returned. A whole write is always synced
     if (typeof rotateTo === 'string' && rotateTo && rotateTo !== file && path.dirname(rotateTo) === path.dirname(file)) s.rotateTo = rotateTo;   // B-574d family 2's follow (主开发 r11562 G7): the ring's rolled file under ITS OWN name (the release's), in the same folder and never the ring itself (r11619: a ring rolled onto itself never rolls) — else `.1`
     if (typeof onWritten === 'function') s.onWritten = onWritten;
     if (!s.dirty) { s.dirty = true; s.dirtySince = now(); }
@@ -713,6 +714,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     l.posted++;
     LC.inc('writes');   // loop-day-report M5: a write handed to the writer thread
     const msg = { ev: 'write', id, file: s.file, tmp: `${s.file}.tmp-${process.pid}-w`, mode: s.mode, ...(s.dirMode != null ? { dirMode: s.dirMode } : {}), makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, rotateTo: s.rotateTo || null, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, rewrite: p.rewrite || null, folder: folderMsg(s) };   // B-f276 1b's exclusive create, 1c's own-only fields and line 42's rewrite ride every job of a lane (a piece's too; a rewrite is never in pieces)
+    if (p.append && s.flushed === false) msg.flushed = false;
     if (p.pieces) { feedPieces(l, s, msg, p, since); return; }
     try { l.worker.postMessage({ ...msg, parts: p.parts }, p.transfer); }
     catch (e) { l.inflight = null; l.posted--; fail(s, since, e); }
@@ -1003,6 +1005,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     const t0 = now(), tmp = `${s.file}.tmp-${process.pid}`;
     try {
       const job = { file: s.file, tmp, parts: p.parts, mode: s.mode, ...(s.dirMode != null ? { dirMode: s.dirMode } : {}), makeDir: !!s.makeDir, rotateAt: s.rotateAt || 0, rotateTo: s.rotateTo || null, append: p.append, exclusive: !!s.exclusive, ownOnly: !!s.ownOnly, own: s.own || null, folder: folderMsg(s) };
+      if (p.append && s.flushed === false) job.flushed = false;
       const r = W().writeJob(job, fs);
       if (job.folderDev || job.folderFound) folderReply(s.dir, job.folderDev || null, job.folderFound || null);   // r5999 (d) / (f): handed back, as the thread's — one table read, never one a write
       if (r && r.own) s.own = r.own;   // B-f276 1c: the numbers of the file this own-only store made

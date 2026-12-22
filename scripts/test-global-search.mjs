@@ -1378,7 +1378,7 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
       const old = (await ge.post({ group: gid, from: ME, text: PLANT })).message;
       // the long log: 7 000 records (≈ 3 MB) stored after the planted one — the planted record lies past the bounded read
       const fill = Array.from({ length: 7000 }, (_, i) => makeRecord({ adapterId: 'groups', convId: gid, vendorId: `gf-${i}`, at: Number(old.at) + 1000 + i * 1000, author: { id: ME, name: 'me', isSelf: false, isBot: false }, text: `filler ${i} ${'f'.repeat(380)}`, mentions: [], raw: { kind: 'message' } }));
-      for (let i = 0; i < fill.length; i += 1000) store.appendRecords('groups', gid, fill.slice(i, i + 1000));
+      for (let i = 0; i < fill.length; i += 1000) await store.appendRecords('groups', gid, fill.slice(i, i + 1000));
       await ge.clearMessages({ group: gid, ids: [old.vendorId], by: G.OWNER });   // the clear's own walk is whole: the clear lands
       // A HUB START: a fresh engine (its cache empty); a judge's read (the synchronous copies) leaves the set PARTIAL and starts the refill
       ge = mkGE(); wire();

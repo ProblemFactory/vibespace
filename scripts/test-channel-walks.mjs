@@ -107,8 +107,8 @@ async function world(name, { walk = null } = {}) {
   // messages (the searches' hits and hidden hits): «invoice» in conversations each asker sees, may request, or may not see
   const said = [[0, 1], [0, 2], [0, 9], [0, 15], [1, 1], [1, 4], [2, 1], [2, 2], [2, 3], [2, 10], [3, 3], [3, 4], [4, 2], [4, 5]];
   let m = 0;
-  for (const [a, i] of said) { const c = rowOf(a, i).id; eng.store.appendRecords(A[a], c, [{ id: `m${m}`, vendorId: `m${m}`, convId: c, at: T - 60e3 - m * 1000, text: `invoice ${m} for ${a}`, author: { id: 'p1', name: 'Pat' } }]); m++; }
-  if (agentsRec) for (const s of ['s1', 's2']) { eng.store.appendRecords(agentsRec.id, s, [{ id: `m${m}`, vendorId: `m${m}`, convId: s, at: T - 60e3 - m * 1000, text: `invoice ${m} in an agent thread`, author: { id: 'p2', name: 'Kim' } }]); m++; }
+  for (const [a, i] of said) { const c = rowOf(a, i).id; await eng.store.appendRecords(A[a], c, [{ id: `m${m}`, vendorId: `m${m}`, convId: c, at: T - 60e3 - m * 1000, text: `invoice ${m} for ${a}`, author: { id: 'p1', name: 'Pat' } }]); m++; }
+  if (agentsRec) for (const s of ['s1', 's2']) { await eng.store.appendRecords(agentsRec.id, s, [{ id: `m${m}`, vendorId: `m${m}`, convId: s, at: T - 60e3 - m * 1000, text: `invoice ${m} in an agent thread`, author: { id: 'p2', name: 'Kim' } }]); m++; }
   const G = GS.forDir(dataDir);
   const set = (res, lists) => { const w = G.set('channel-reach', res, lists, 'user'); if (!w || w.ok === false) throw new Error(`seed refused (${res}): ${J(w).slice(0, 200)}`); };
   set(`account:${A[0]}`, { to: [{ kind: 'group', id: 'T-a', name: 'Team a' }], except: [{ kind: 'conversation', key: 'agent-x', name: 'x' }] });

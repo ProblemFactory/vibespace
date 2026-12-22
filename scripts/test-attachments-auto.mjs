@@ -1473,7 +1473,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // and every restart during the drain reads the same conversations again in MAIN
   const YQB = ['  const autoQMax = AA.QUEUE_MAX;', '  const autoQMax = 3;'];
   const SIXY = Array.from({ length: 6 }, (_, i) => ({ name: `y${i}.pdf`, stated: 1 * MB, real: 16 }));
-  const plantY = async (eng) => { for (let i = 0; i < 6; i++) eng.store.appendRecords('pics', `y${i}`, [{ vendorId: `ym${i}`, at: Date.UTC(2026, 10, 30, 12, 0, i), author: { id: 'u1', name: 'Ada' }, text: `y${i}`, attachments: [{ id: `f${i}`, name: `y${i}.pdf`, mime: 'application/pdf', bytes: 1 * MB }] }]); await eng.store.index.update(() => { for (let i = 0; i < 6; i++) { const en = eng.store.index.entry('pics', `y${i}`); en.lastAt = Date.UTC(2026, 10, 30, 12, 0, i); } }); };
+  const plantY = async (eng) => { for (let i = 0; i < 6; i++) await eng.store.appendRecords('pics', `y${i}`, [{ vendorId: `ym${i}`, at: Date.UTC(2026, 10, 30, 12, 0, i), author: { id: 'u1', name: 'Ada' }, text: `y${i}`, attachments: [{ id: `f${i}`, name: `y${i}.pdf`, mime: 'application/pdf', bytes: 1 * MB }] }]); await eng.store.index.update(() => { for (let i = 0; i < 6; i++) { const en = eng.store.index.entry('pics', `y${i}`); en.lastAt = Date.UTC(2026, 10, 30, 12, 0, i); } }); };
   const yieldScene = async (E0, tag) => {
     const name = `form-yield-${tag}`;
     STAGE.now = `yield ${tag}: the first life`;
@@ -1527,7 +1527,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     R.W.recs.push({ vendorId: 'm1', at: Date.UTC(2026, 10, 30, 12, 0, 1), author: { id: 'u1', name: 'Ada', isSelf: false, isBot: false }, text: 's1.pdf', attachments: [{ id: 'f1', name: 's1.pdf', mime: 'application/pdf', bytes: 1 * MB }] });
     R.W.script.f1 = { name: 's1.pdf', stated: 1 * MB, real: 16 };
     const rec1 = REC.makeRecord({ adapterId: 'pics', convId: 'room', vendorId: 'm1', at: Date.UTC(2026, 10, 30, 12, 0, 1), author: { id: 'u1', name: 'Ada' }, text: 's1.pdf', attachments: [{ id: 'f1', name: 's1.pdf', mime: 'application/pdf', bytes: 1 * MB }], threadKey: 'room', raw: {} });
-    R.eng.store.appendRecords('pics', 'room', [rec1]);
+    await R.eng.store.appendRecords('pics', 'room', [rec1]);
     R.eng.attachmentsAuto('pics', 'room', [rec1], { by: 'live' });
     for (let i = 0; i < 2; i++) await busy();   // two steps of the busy pace: far less than eight refills
     if (tag === 'red') await settle(() => R.W.calls.slice(calls0).includes('f1'));   // r13904: the red's own fact (the new file goes at once), waited on

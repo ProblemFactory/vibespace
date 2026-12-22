@@ -66,8 +66,8 @@ const A = 'slack-a', B = 'slack-b';
 // everything of an account under the channels data: its three folders (msgs/<seg>, attachments/<seg>, <seg>/)
 const left = (dir, id) => ['msgs', 'attachments', ''].map((sub) => path.join(dir, sub, id)).filter((p) => fs.existsSync(p)).map((p) => path.relative(dir, p) || '.');
 async function fill(st, w, dir, id) {
-  st.appendRecords(id, 'c1', [{ vendorId: 'm1', at: 1, text: 'hello' }]);
-  st.appendSide(id, 'c1', [{ msg: 'm1', kind: 'reaction', at: 2, by: 'u1', emoji: 'tada' }]);
+  await st.appendRecords(id, 'c1', [{ vendorId: 'm1', at: 1, text: 'hello' }]);
+  await st.appendSide(id, 'c1', [{ msg: 'm1', kind: 'reaction', at: 2, by: 'u1', emoji: 'tada' }]);
   await st.attachmentPut(id, 'c1', 'f1', { msg: 'm1', data: Buffer.from('file'), mime: 'text/plain' });
   await st.avatarPut(id, 'u1', { data: Buffer.from('png'), mime: 'image/png' });
   st.avatarRefuse(id, 'u2', { code: 'no-picture', until: 9e12 });
@@ -109,9 +109,9 @@ async function lateLeg(mod, tag) {
   st.avatarRefuse(A, 'u4', { code: 'no-picture', until: 9e12 });
   st.peopleWrite(A, { self: 'u0', people: {} });
   st.searchMemoWrite(A, { v: 1, entries: [{ q: 'late', at: 3 }] }); st.feedMissWrite(A, { v: 1, rows: [] });
-  st.appendRecords(A, 'c1', [{ vendorId: 'm9', at: 9, text: 'late' }]);
-  st.appendSide(A, 'c1', [{ msg: 'm9', kind: 'reaction', at: 9, by: 'u1', emoji: 'x' }]);
-  st.prependRecords(A, 'c1', [{ vendorId: 'm0', at: 0, text: 'older' }]);
+  await st.appendRecords(A, 'c1', [{ vendorId: 'm9', at: 9, text: 'late' }]);
+  await st.appendSide(A, 'c1', [{ msg: 'm9', kind: 'reaction', at: 9, by: 'u1', emoji: 'x' }]);
+  await st.prependRecords(A, 'c1', [{ vendorId: 'm0', at: 0, text: 'older' }]);
   await st.attachmentPut(A, 'c1', 'f9', { msg: 'm9', data: Buffer.from('late'), mime: 'text/plain' });
   await new Promise((z) => setTimeout(z, 300));   // the writer's pace: anything owed would have landed
   shut(o);
@@ -120,7 +120,7 @@ async function lateLeg(mod, tag) {
 {
   const r = await lateLeg(CS, 'late');
   ok(r.after.length === 0, `② a picture, a refusal, the people memo, both memos, a message, a side line, a prepend and an attachment after the purge: left ${r.after.join(' ') || 'nothing'}`, r);
-  const RF = M.load('src/channel-store.js', anchored(SRC, "  function avatarRefuse(adapterId, author, { code, error = '', until }) {\n    if (goneAccounts.has(adapterId)) return null;   // B-92fc\n", "  function avatarRefuse(adapterId, author, { code, error = '', until }) {\n", 'the refusal blind to a purge'), 'refuse-blind');
+  const RF = M.load('src/channel-store.js', anchored(anchored(SRC, "  function avatarRefuse(adapterId, author, { code, error = '', until }) {\n    if (goneAccounts.has(adapterId)) return null;   // B-92fc\n", "  function avatarRefuse(adapterId, author, { code, error = '', until }) {\n", 'the refusal blind to a purge'), "    const overtaken = async () => { if (!goneAccounts.has(adapterId)) return false; ", "    const overtaken = async () => { if (true) return false; ", '…and to one that landed while its folder was made'), 'refuse-blind');
   const red = await lateLeg(RF, 'late-red');
   ok(red.after.includes(A), `② RED CONTROL: a picture refusal blind to the purge — left: ${red.after.join(' ')} — the leg above would go red`, red);
 }
@@ -560,7 +560,7 @@ async function readdDuringLeg(mod, tag) {
     await p;
   } finally { fs.promises.rm = r0; release(); }
   await st.joinedOf(SLACK);   // the re-add's end: after the purge settled and the record's write landed
-  const late = st.appendRecords(SLACK, 'c2', [{ vendorId: 'm9', at: 9, text: 'a new message' }]);
+  const late = await st.appendRecords(SLACK, 'c2', [{ vendorId: 'm9', at: 9, text: 'a new message' }]);
   try { st.close(); } catch { } try { w.stop(); } catch { }
   return { hit, gone: late.gone === true, appended: late.appended };
 }

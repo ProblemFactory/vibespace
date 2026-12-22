@@ -224,6 +224,26 @@ const A = 'fake-poll', C = 'fake-poll-ops', KEY = `${A}/${C}`;
   eng.stop();
 }
 
+console.log('§2-log an audit log that takes no line (B-574d, 主开发 r15483 (4)): what takes access away goes on, what hands it out needs its own record');
+{
+  const dataDir = path.join(ROOT, 'e-log'), said = [], W = { kind: 'agent', id: 'agent-1', name: 'Worker' };
+  const eng = ENG.create({ dataDir, grants: require(path.join(REPO, 'src/server/grants-store.js')).create({ dataDir }), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: { log() {}, warn: (...a) => said.push(a.join(' ')), error() {} }, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: ['g1'] }] });
+  await eng.pass(A, { force: true });
+  const sees = () => eng.readFor(AG, A, C, {}).ok === true, file = eng.store.auditFile;
+  const ops = () => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.kind === 'acl').map((l) => l.op).join();
+  const g0 = await eng.setReach(A, C, { principal: W, level: 'visible' }), had = sees(), first = ops();
+  fs.rmSync(file); fs.mkdirSync(file);   // a folder stands where the log goes: every line of it is refused
+  const rv = await eng.setReach(A, C, { principal: W, level: null }), after = sees();
+  ok(g0.ok && had && first === 'grant' && rv.ok === true && after === false, 'the log refuses its line: the revoke goes on and is answered — the agent sees the conversation no more', { g0: g0.ok, had, first, rv, after });
+  const grants = path.join(dataDir, 'grants.json');
+  fs.rmSync(grants); fs.mkdirSync(path.join(grants, 'x'), { recursive: true });
+  const no = await eng.setReach(A, C, { principal: W, level: 'visible' });
+  ok(no.ok === false && no.code === 'not_written' && sees() === false, 'a grant whose own record cannot be written is refused by name: nothing handed out, nothing in memory', no);
+  ok(said.filter((l) => l.includes('audit.ndjson not written')).length === 1, '…and the log\'s refusal is said once', { said: said.filter((l) => l.includes('audit')) });
+  fs.rmdirSync(file); eng.stop();
+  ok(ops() === 'revoke', 'the revoke\'s owed line is written when the disk takes it (here at the stop) — and none of the refused grant', { ops: ops() });
+}
+
 console.log('§2b account + pattern grants through the REAL engine');
 {
   const dataDir = path.join(ROOT, 'e2');
@@ -546,7 +566,7 @@ const MU = mutantU('chan-acl-u5', REPO);
   await eng.setReach(A, C, { principal: { kind: 'agent', id: 'agent-1', name: 'Worker' }, level: 'visible' });
   const T0 = Date.now() + 60e3;
   const stand = Array.from({ length: 1000 }, (_, i) => ({ vendorId: `u5-${String(i).padStart(4, '0')}`, at: T0 + i * 1000, text: `stand-in ${i}`, author: { id: 'p1', name: 'P' } }));
-  for (let i = 0; i < stand.length; i += 250) eng.store.appendRecords(A, C, stand.slice(i, i + 250));
+  for (let i = 0; i < stand.length; i += 250) await eng.store.appendRecords(A, C, stand.slice(i, i + 250));
   const stored = eng.store.readTail(A, C, { limit: 100000 }).map((r) => r.vendorId);
   // THE WALK: newest page first, then --before the oldest of each page, until no older record stands
   const seen = [], pages = [];
@@ -658,7 +678,7 @@ console.log('§U-store the page reader across windows of a few KiB: every record
   const mkStore = (tag, mod = CSU, from = null) => { const dir = path.join(ROOT, `u5s-${tag}`); if (from) fs.cpSync(from, dir, { recursive: true }); return { dir, st: mod.createChannelStore({ dir, log: q }) }; };
   const recs = Array.from({ length: 1000 }, (_, i) => ({ vendorId: `w-${String(i).padStart(4, '0')}`, at: TT + i * 1000, text: i === 500 ? 'L'.repeat(6000) : i === 990 ? `an edge \u{1F642} here ${'y'.repeat(30)}` : `record ${i} 好的`, author: { id: 'p1', name: 'P' } }));
   const base = mkStore('base');
-  for (let i = 0; i < 1000; i += 250) base.st.appendRecords(A2, C2, recs.slice(i, i + 250));
+  for (let i = 0; i < 1000; i += 250) await base.st.appendRecords(A2, C2, recs.slice(i, i + 250));
   const ldir = path.join(base.dir, 'msgs', A2), fp = path.join(ldir, fs.readdirSync(ldir).find((x) => x.endsWith('.ndjson')));
   const bytes = fs.readFileSync(fp), size = bytes.length;
   const fileIds = bytes.toString('utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l).vendorId);
@@ -674,7 +694,7 @@ console.log('§U-store the page reader across windows of a few KiB: every record
     `§U-store R1 + R2: 1 000 records walked by pages of 37 with a window of ${W} bytes (an edge inside a four-byte character, one record longer than a window): every record once, in the log's order, «older» exact at every page, falling to 0`, { pages: pages.length, exact, seen: seenU.length });
   // R1: records dated out of order are answered once, where they are stored
   const ooo = mkStore('ooo');
-  ooo.st.appendRecords(A2, C2, Array.from({ length: 60 }, (_, i) => ({ vendorId: `o-${i}`, at: i === 10 ? TT + 9e9 : i === 50 ? TT - 9e9 : TT + i * 1000, text: `o ${i}`, author: { id: 'p1', name: 'P' } })));
+  await ooo.st.appendRecords(A2, C2, Array.from({ length: 60 }, (_, i) => ({ vendorId: `o-${i}`, at: i === 10 ? TT + 9e9 : i === 50 ? TT - 9e9 : TT + i * 1000, text: `o ${i}`, author: { id: 'p1', name: 'P' } })));
   const op = await walk(ooo.st, { limit: 7, windowBytes: 256 }), oseen = op.flatMap((p) => p.records.map((r) => r.vendorId));
   ok(oseen.length === 60 && new Set(oseen).size === 60 && gateOf(oseen.includes('o-10')) && verdictOf(oseen.includes('o-50')), '§U-store R1: a record dated in the future and one dated far back are each answered ONCE across the pages, where they are stored', { n: oseen.length });
   // R2's fault: a time page whose last window begins EXACTLY on the newline that ends the line before it
@@ -763,9 +783,9 @@ console.log('§U-keep an id stored twice past the dedup window: the walk by plac
   const K = mkK('dup');
   // 10 records, X, 8 198 more (past DEDUP_MAX 8 000: X leaves the dedup set), X again — the store keeps it twice
   const first = [...Array.from({ length: 10 }, (_, i) => r0(`a-${i}`, i)), r0('dup-x', 10)];
-  K.st.appendRecords(AK, CK, first);
-  for (let i = 0; i < 8198; i += 1000) K.st.appendRecords(AK, CK, Array.from({ length: Math.min(1000, 8198 - i) }, (_, j) => r0(`b-${i + j}`, 11 + i + j)));
-  K.st.appendRecords(AK, CK, [r0('dup-x', 9e6)]);
+  await K.st.appendRecords(AK, CK, first);
+  for (let i = 0; i < 8198; i += 1000) await K.st.appendRecords(AK, CK, Array.from({ length: Math.min(1000, 8198 - i) }, (_, j) => r0(`b-${i + j}`, 11 + i + j)));
+  await K.st.appendRecords(AK, CK, [r0('dup-x', 9e6)]);
   const kdir = path.join(K.dir, 'msgs', AK), kfp = path.join(kdir, fs.readdirSync(kdir).find((x) => x.endsWith('.ndjson')));
   const kLines = fs.readFileSync(kfp, 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l).vendorId);
   const walkBy = async (st, nextOf, guard) => { const seen = [], byPage = []; let before = null, pages = 0; for (; pages < guard; pages++) { const pg = await st.readPageAsync(AK, CK, { limit: 200, beforeMsg: before }); const ids = pg.records.map((r) => r.vendorId); seen.push(...ids); byPage.push(ids); if (!(pg.older > 0) || !pg.records.length) return { seen, byPage, pages: pages + 1, ended: true }; before = nextOf(pg); } return { seen, byPage, pages, ended: false }; };
@@ -781,13 +801,13 @@ console.log('§U-keep an id stored twice past the dedup window: the walk by plac
   ok(mv.found === true && mv.records.length === 200 && mv.records[mv.records.length - 1].vendorId === kLines[kLines.indexOf(P0.records[0].vendorId) - 1], '§U-keep a place no line begins at (the log rewritten since) is found again by its id — here its one copy: the page right before it');
   // the kept count against every writer: an older page prepended (a new file), an append, a trim — «older» exact after each
   const W2 = mkK('writers');
-  W2.st.appendRecords(AK, CK, Array.from({ length: 300 }, (_, i) => r0(`w-${i}`, 1000 + i)));
+  await W2.st.appendRecords(AK, CK, Array.from({ length: 300 }, (_, i) => r0(`w-${i}`, 1000 + i)));
   const idxOf = (dir, id) => { const d = path.join(dir, 'msgs', AK); return fs.readFileSync(path.join(d, fs.readdirSync(d).find((x) => x.endsWith('.ndjson'))), 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l).vendorId).indexOf(id); };
   const longOld = (i) => ({ ...r0(`old-${i}`, i), text: `an older page ${i} ${'o'.repeat(500)}` });   // long lines: a count that trusted the old file would read the wrong bytes
   const o1 = await W2.st.readPageAsync(AK, CK, { limit: 50 }); const e1 = idxOf(W2.dir, o1.records[0].vendorId);
   await W2.st.prependRecordsAsync(AK, CK, Array.from({ length: 40 }, (_, i) => longOld(i)));
   const o2 = await W2.st.readPageAsync(AK, CK, { limit: 50 }); const e2 = idxOf(W2.dir, o2.records[0].vendorId);
-  W2.st.appendRecords(AK, CK, Array.from({ length: 25 }, (_, i) => r0(`new-${i}`, 5000 + i)));
+  await W2.st.appendRecords(AK, CK, Array.from({ length: 25 }, (_, i) => r0(`new-${i}`, 5000 + i)));
   const o3 = await W2.st.readPageAsync(AK, CK, { limit: 50 }); const e3 = idxOf(W2.dir, o3.records[0].vendorId);
   await W2.st.trimAsync(AK, CK, { maxRecords: 100, floorDays: 0, days: 1e6 });
   const o4 = await W2.st.readPageAsync(AK, CK, { limit: 50 }); const e4 = idxOf(W2.dir, o4.records[0].vendorId);
@@ -795,7 +815,7 @@ console.log('§U-keep an id stored twice past the dedup window: the walk by plac
     `§U-keep the kept count follows every writer: after a prepend (a new file), an append and a trim, «older» is exact each time (${o1.older}, ${o2.older}, ${o3.older}, ${o4.older})`, { o: [o1.older, o2.older, o3.older, o4.older], e: [e1, e2, e3, e4] });
   const STALE = MU.load('src/channel-store.js', editAnchor(editAnchor(editAnchor(SSRC_K, '    if (c && c.ino === st.ino && st.size >= c.size) {', '    if (c && st.size >= c.size) {   // RED: the inode not asked', 'src/channel-store.js'), '      if (t.equals(c.tail)) { nl = c.nl; pos = c.size; }', '      { nl = c.nl; pos = c.size; }   // RED: the last bytes not asked', 'src/channel-store.js'), "if (!what || (what.kind !== 'append' && what.kind !== 'side')) forgetCount(adapterId, convId); ", '/* RED: the count kept across a rewrite */ ', 'src/channel-store.js'), 'stale-count');
   const W3 = mkK('writers-red', STALE);
-  W3.st.appendRecords(AK, CK, Array.from({ length: 300 }, (_, i) => r0(`w-${i}`, 1000 + i)));
+  await W3.st.appendRecords(AK, CK, Array.from({ length: 300 }, (_, i) => r0(`w-${i}`, 1000 + i)));
   await W3.st.readPageAsync(AK, CK, { limit: 50 });
   await W3.st.prependRecordsAsync(AK, CK, Array.from({ length: 40 }, (_, i) => longOld(i)));
   const s2 = await W3.st.readPageAsync(AK, CK, { limit: 50 });
@@ -810,27 +830,27 @@ console.log('§U-keep an id stored twice past the dedup window: the walk by plac
     };
     return { box, restore: () => { fs.promises.open = O0; } };
   };
-  const sideWorld = (mod) => {
+  const sideWorld = async (mod) => {
     const W = mkK(`side-${mod === CSK ? 'kept' : 'red'}`, mod);
-    W.st.appendRecords(AK, CK, Array.from({ length: 3000 }, (_, i) => ({ ...r0(`s-${i}`, 1000 + i), text: `side ${i} ${'s'.repeat(300)}` })));
+    await W.st.appendRecords(AK, CK, Array.from({ length: 3000 }, (_, i) => ({ ...r0(`s-${i}`, 1000 + i), text: `side ${i} ${'s'.repeat(300)}` })));
     const d = path.join(W.dir, 'msgs', AK); W.fp = path.join(d, fs.readdirSync(d).find((x) => x.endsWith('.ndjson'))); W.size = fs.statSync(W.fp).size;
     return W;
   };
   const afterReaction = async (W) => {
     await W.st.readPageAsync(AK, CK, { limit: 50, windowBytes: 4096 });   // the count taken once
-    const sa = W.st.appendSide(AK, CK, [{ msg: 's-2990', kind: 'reaction', at: TK + 9e6, by: 'u1', emoji: 'tada' }]);
+    const sa = await W.st.appendSide(AK, CK, [{ msg: 's-2990', kind: 'reaction', at: TK + 9e6, by: 'u1', emoji: 'tada' }]);
     const m = meter(W.fp); const pg = await W.st.readPageAsync(AK, CK, { limit: 50, windowBytes: 4096 }); m.restore();
     return { appended: sa.appended, bytes: m.box.bytes, older: pg.older };
   };
-  const W4 = sideWorld(CSK), ks = await afterReaction(W4);
+  const W4 = await sideWorld(CSK), ks = await afterReaction(W4);
   ok(ks.appended === 1 && ks.bytes < W4.size / 4 && ks.older === 2950, `§U-keep r6814: a REACTION (kind «side»: the side file alone) keeps the log's kept count — the next page reads only its windows (${ks.bytes} of ${W4.size} bytes), «older» exact (${ks.older})`, ks);
   const SIDEDROP = MU.load('src/channel-store.js', editAnchor(SSRC_K, "if (!what || (what.kind !== 'append' && what.kind !== 'side')) forgetCount(adapterId, convId); ", "if (!what || what.kind !== 'append') forgetCount(adapterId, convId); /* RED: the count dropped at a reaction */ ", 'src/channel-store.js'), 'side-drop');
-  const W5 = sideWorld(SIDEDROP), rs = await afterReaction(W5);
+  const W5 = await sideWorld(SIDEDROP), rs = await afterReaction(W5);
   ok(rs.appended === 1 && rs.bytes >= W5.size, `RED CONTROL: a store that drops the count at a reaction recounts the whole log at the next page (${rs.bytes} of ${W5.size} bytes) — the leg above is red on it`, rs);
   for (const x of [W4, W5]) { try { x.st.close(); } catch { } }
   // a stored id that is a NUMBER is still a boundary
   const N = mkK('numeric');
-  N.st.appendRecords(AK, CK, [{ vendorId: 'n-1', at: TK, text: 'one', author: { id: 'p1', name: 'P' } }]);
+  await N.st.appendRecords(AK, CK, [{ vendorId: 'n-1', at: TK, text: 'one', author: { id: 'p1', name: 'P' } }]);
   { const d = path.join(N.dir, 'msgs', AK), f = path.join(d, fs.readdirSync(d).find((x) => x.endsWith('.ndjson'))); fs.appendFileSync(f, JSON.stringify({ vendorId: 12345, at: TK + 1000, text: 'numbered', author: { id: 'p1', name: 'P' } }) + '\n' + JSON.stringify({ vendorId: 'n-3', at: TK + 2000, text: 'three', author: { id: 'p1', name: 'P' } }) + '\n'); }
   const nb = await N.st.readPageAsync(AK, CK, { limit: 5, beforeMsg: '12345' });
   ok(nb.found === true && nb.records.map((r) => r.vendorId).join() === 'n-1', '§U-keep a stored id that is a JSON number (12345) still finds its boundary — the page before it answered');
@@ -875,7 +895,7 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
     try { storedAts = fs.readFileSync(eng.store.logPath(A, C), 'utf8').split('\n').filter(Boolean).map((l) => { try { return Number(JSON.parse(l).at) || 0; } catch { return 0; } }); } catch { storedAts = []; }
     const TW = Math.max(Date.now(), ...storedAts) + 120e3;
     const stand = Array.from({ length: N }, (_, i) => ({ vendorId: `w5-${String(i).padStart(5, '0')}`, at: TW + i * 1000, text: `window ${i} ${'w'.repeat(700)}`, author: { id: 'p1', name: 'P' } }));
-    for (let i = 0; i < stand.length; i += 1000) eng.store.appendRecords(A, C, stand.slice(i, i + 1000));
+    for (let i = 0; i < stand.length; i += 1000) await eng.store.appendRecords(A, C, stand.slice(i, i + 1000));
     return { eng, stand, file: path.resolve(eng.store.logPath(A, C)) };
   };
   const W = await world(ENG, 'kept');
@@ -918,7 +938,7 @@ console.log('§W row B-5ab4 unit 2b cure (主开发 r6814 MUST 1): the person\'s
       ok(nameRed >= 600, `RED CONTROL: the release's view (the name field read in each record's view) reads it ${nameRed} times for the same view of a 600-record log — the leg above would go red`, { nameRed });
       // 主开发 r8767: THE SCENE's JUDGE BITES — a record of another series filed among this world's stand-ins is named by it (NOT FORMED,
       // never a wrong page): the judge the page legs stand on reads the log's bytes, not the clock
-      Wn.eng.store.appendRecords(A, C, [{ vendorId: 'w6-00300', at: Wn.stand[300].at + 1, text: 'among', author: { id: 'p1', name: 'P' } }]);
+      await Wn.eng.store.appendRecords(A, C, [{ vendorId: 'w6-00300', at: Wn.stand[300].at + 1, text: 'among', author: { id: 'p1', name: 'P' } }]);
       const amongN = intrudersOf(Wn);
       ok(amongN.length === 1 && amongN[0].vendorId === 'w6-00300', `RED CONTROL: the scene's judge names a record filed among the stand-ins (${intrudersSay(amongN) || 'none named'}) — a page leg over that scene says NOT FORMED and judges nothing`);
     } finally { try { Wn.eng.stop(); } catch { } } }

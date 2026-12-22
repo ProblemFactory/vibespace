@@ -475,7 +475,7 @@ parentPort.on('message', (m) => {
     };
     const srcK0 = fs.readFileSync(path.join(REPO, 'src/store-writer-worker.js'), 'utf8');
     const asThread = (src) => anchored(src, 'if (parentPort && require.main === module) serve(parentPort, S);', 'if (parentPort) serve(parentPort, S);', 'the copy is the thread\'s own script');
-    const plantFail = (src) => anchored(src, '      writeAll(fs, fd, m.parts);\n      try { fs.fsyncSync(fd); }', "      if (FS.existsSync(m.file + '.fail')) { FS.unlinkSync(m.file + '.fail'); throw Object.assign(new Error('a planted failure after the create'), { code: 'EIO' }); }\n      writeAll(fs, fd, m.parts);\n      try { fs.fsyncSync(fd); }", 'an append that fails after its create');
+    const plantFail = (src) => anchored(src, '      writeAll(fs, fd, m.parts);\n      if (m.flushed !== false) { try { fs.fsyncSync(fd); }', "      if (FS.existsSync(m.file + '.fail')) { FS.unlinkSync(m.file + '.fail'); throw Object.assign(new Error('a planted failure after the create'), { code: 'EIO' }); }\n      writeAll(fs, fd, m.parts);\n      if (m.flushed !== false) { try { fs.fsyncSync(fd); }", 'an append that fails after its create');
     const ANSWER = M12.write('src/store-writer-worker.js', plantFail(asThread(srcK0)), 'answer');
     const ANSWER_RED = M12.write('src/store-writer-worker.js', anchored(plantFail(asThread(srcK0)), '  const ownNow = (m, own, was) => own || (m.ownOnly && m.file && OWN.get(m.file) !== was ? OWN.get(m.file) || null : null);', '  const ownNow = (m, own, was) => own || null;', 'an answer that carries only a job\'s own result'), 'answer-red');
     const ownAnswer = async (workerPath, tag) => {

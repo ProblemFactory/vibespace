@@ -9681,6 +9681,75 @@ await section(async () => {
     `§113 ONE verdict: scratch.mjs re-homes by src/home-verdict.js's suiteRehome + rehomeEnv, and no other file keeps a copy of them${copies.length ? ' — ' + copies.join(', ') : ''}`);
 });
 
+// §114 EVERY CALL OF A DOOR THAT WRITES THE CHANNEL STORE's LOGS IS WAITED FOR (B-574d, lane bl-accounts, 主开发 r15481 / r15483,
+// 2026-12-22). The message log, the side log and the audit log are written off the loop: each door answers a PROMISE, so a call
+// nobody takes is a write nobody waits for — the act is said before it stands, and its failure is nobody's. THE LAW, read from the text:
+//   (a) src and scripts: the promise is TAKEN — awaited, handed back, kept, put in a list; a bare statement (a forEach's too) is red.
+//   (b) src: one that is KEPT is waited for further down the same function, before any way out of it; an `await` that stands behind
+//       the `return` is red.
+//   (c) the lines NOBODY waits for are asked by another name (`auditLater`, or the outbox's `{ waited: false }`) and are the list
+//       主开发 ruled (r15483), both ways: a new one is red by its kind until it is ruled.
+// CONTROLS: each red form planted in a text is named; the forms the tree uses are not.
+await section(async () => {
+  console.log('\n§114 every write of the channel store\'s logs is waited for (B-574d): the promise is taken, a kept one is waited for before the way out');
+  const OWN = 'src/channel-store.js', HERE = 'scripts/test-architecture.mjs', LOGS = 'appendRecords|appendSides?|widenPlaces|prependRecords(?:Async)?|rewriteRecordsAsync|trimAsync';
+  const CALL = new RegExp(`\\.(?:${LOGS})\\(|\\bst(?:ore)?\\??\\.audit\\(|(?<![.\\w$])(?:audit|auditGrant|auditOutbox|appendSides)\\(`, 'g');
+  /** the calls of one text → [{ line, how: 'ok' | 'unwaited' | the red's words }] */
+  const callsOf = (text, file) => {
+    const src = !file.startsWith('scripts/'), out = [];
+    for (const m of text.matchAll(CALL)) {
+      const from = text.lastIndexOf('\n', m.index) + 1, to = text.indexOf('\n', m.index), pre = text.slice(from, m.index), line = text.slice(from, to < 0 ? undefined : to);
+      if (!m[0].includes('.') && (!file.startsWith('src/server/channels-') || /function\s+$/.test(pre))) continue;   // the channels engines' own wrappers of the audit door
+      if (/^\s*(?:\/\/|\*|\/\*)/.test(line) || pre.includes(' // ')) continue;
+      const back = text.slice(Math.max(0, m.index - 90), m.index).replace(/[\w$][\w$.?]*$/, (r) => (m[0][0] === '.' || r.endsWith('.') ? '' : r)).trimEnd();
+      const at = { line: text.slice(0, m.index).split('\n').length };
+      const say = (how) => out.push({ ...at, how });
+      if (/\bawait$/.test(back) || /\breturn(?: [^;{}]*\?)?$/.test(back)) { say(/\bforEach\((?:async )?\(?[\w$, ]*\)? => (?:\{ )?(?:await)?$/.test(back) ? 'a forEach drops it' : 'ok'); continue; }
+      if (m[0] === 'auditOutbox(' && /\{ waited: false \}\);/.test(line)) { say('unwaited'); continue; }
+      if (!/(?:=>|[=([,:?])$/.test(back)) { say('nobody takes it'); continue; }
+      if (/\bforEach\([^=]*=>$/.test(back)) { say('a forEach drops it'); continue; }
+      if (!src || /const audit = \(line\) => $/.test(pre)) { say('ok'); continue; }   // the engine's one-line wrapper answers the door's promise
+      const kept = [...pre.matchAll(/([\w$]+)(?: = |\.push\()/g)].map((x) => x[1]).pop();
+      const end = text.indexOf('\n  }\n', m.index), rest = text.slice(from, end < 0 ? undefined : end).split('\n');
+      const w = kept ? rest.findIndex((l) => new RegExp(`(?:await (?:Promise\\.all\\()?|return )${kept.replace(/\$/g, '\\$')}\\)?;`).test(l)) : -1;
+      if (w < 0) { say(kept ? `«${kept}» is never waited for` : 'kept under no name'); continue; }
+      const ind = (l) => l.length - l.trimStart().length, out1 = rest.slice(1, w).find((l) => ind(l) === ind(rest[w]) && /^\s*(?:if \(.*\) )?(?:return|throw)\b/.test(l));
+      say(out1 ? `a way out stands before the wait: ${out1.trim().slice(0, 60)}` : 'ok');
+    }
+    return out;
+  };
+  const files = trackedFiles(REPO, 'server.js', 'src', 'scripts').filter((f) => /\.m?js$/.test(f) && f !== OWN && f !== HERE);
+  const red = [], n = { src: 0, scripts: 0 }, off = [];
+  for (const f of files) {
+    const text = read(f); if (!/\b(?:append(?:Records|Sides?)|widenPlaces|prependRecords|rewriteRecordsAsync|trimAsync|audit\w*)\(/.test(text)) continue;
+    for (const c of callsOf(text, f)) { n[f.startsWith('scripts/') ? 'scripts' : 'src']++; if (c.how !== 'ok' && c.how !== 'unwaited') red.push(`${f}:${c.line} ${c.how}`); }
+    if (f.startsWith('scripts/')) continue;
+    for (const l of text.split('\n')) {
+      const o = /^\s*auditOutbox\([^\n]*?, '([\w-]+)',[^\n]*\{ waited: false \}\);/.exec(l); if (o) off.push(`outbox ${o[1]}`);
+      for (const m of l.matchAll(/\bauditLater\((?:line\)|\{ kind: '([\w-]+)'(?:, op: '([\w-]+)')?)/g)) if (m[1]) off.push(m[2] ? `${m[1]} ${m[2]}${m[2] === 'held-discard' && !l.includes("by: 'system'") ? ' (a person)' : ''}` : m[1]); else off.push(`${f.split('/').pop()} (line)`);
+    }
+  }
+  ok(red.length === 0 && n.src >= 70 && n.scripts >= 300, `§114 every call of a door that writes the message, side or audit log is waited for: ${n.src} in src, ${n.scripts} in scripts${red.length ? ' — RED: ' + red.slice(0, 5).join(' | ') : ''}`, red.slice(0, 20));
+  const RULED = ['acl request', 'acl watch-expire', 'acl watch-request', 'acl watch-withdraw', 'channels-access.js (line)', 'channels-outbound.js (line)', 'group-wake', 'groups-engine.js (line)', 'outbox expire', 'outbox held', 'outbox receipt-wake-fell', 'watch complete', 'watch held-aside', 'watch held-discard', 'watch held-press-reconciled'];
+  const offNow = [...new Set(off)].sort();
+  ok(JSON.stringify(offNow) === JSON.stringify(RULED), `§114 the audit lines nobody waits for are the ruled list, both ways (${off.length} sites, ${RULED.length} kinds)`, { more: offNow.filter((x) => !RULED.includes(x)), gone: RULED.filter((x) => !offNow.includes(x)) });
+  const E = 'src/server/channels-x.js', fn = (body) => `  async function act() {\n${body}\n  }\n`, hows = (t, f) => callsOf(t, f).map((c) => c.how).join('|');
+  const LINE = "store.audit({ kind: 'policy', at: t });";
+  const reds = {
+    'a bare append': [hows(fn('    if (x) y();\n    store.appendRecords(a, c, recs);'), E), 'nobody takes it'],
+    'a bare append behind an if, in a suite': [hows('if (more) st.appendRecords(A, C, [r]);\n', 'scripts/test-x.mjs'), 'nobody takes it'],
+    'a forEach': [hows('recs.forEach((r) => st.appendSide(A, C, [r]));\n', 'scripts/test-x.mjs'), 'a forEach drops it'],
+    'a kept line never waited for': [hows(fn(`    const told = ${LINE}\n    return { ok: true };`), E), '«told» is never waited for'],
+    'a wait behind the return': [hows(fn(`    const told = ${LINE}\n    return { ok: true };\n    await told;`), E), 'a way out stands before the wait: return { ok: true };'],
+    'an early way out before the wait': [hows(fn(`    const told = ${LINE}\n    if (!x) return null;\n    await told;`), E), 'a way out stands before the wait: if (!x) return null;'],
+    'the outbox\'s wrapper unwaited': [hows(fn("    auditOutbox(p, 'attempt', {});"), E), 'nobody takes it'],
+  };
+  const goods = fn(`    const w = ok.length ? await store.appendSide(a, c, ok) : null;\n    const told = ${LINE}\n    notify([]);\n    await told;\n    return w;`)
+    + fn("    const told = [];\n    for (const r of rows) told.push(auditGrant('grant', r, t));\n    if (wakes) { told.push(store.audit({ at: t })); }\n    await Promise.all(told);") + fn("    return store.audit({ at: t });") + fn("    auditOutbox(p, 'held', {}, { waited: false });");
+  const missed = Object.entries(reds).filter(([, [got, want]]) => got !== want).map(([k, [got]]) => `${k}: ${got || 'no call'}`);
+  ok(missed.length === 0 && hows(goods, E) === 'ok|ok|ok|ok|ok|unwaited', `§114 CONTROLS: ${Object.keys(reds).length} red forms are named, the forms the tree uses pass${missed.length ? ' — ' + missed.join(' | ') : ''}`, { missed, goods: hows(goods, E) });
+});
+
 await sectionsEnd();   // B-2c31: the worker's sections, every one handed over; the check floor
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

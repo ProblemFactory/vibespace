@@ -1616,7 +1616,7 @@ let convSeq = 0;
 async function engineSite(records) {
   const convId = `oc_${++convSeq}`;
   await eng.store.index.update(() => { const e = eng.store.index.entry('im', convId); e.title = 'Room'; e.kind = 'group'; });
-  eng.store.appendRecords('im', convId, records.map((r) => ({ ...r, adapterId: 'im', convId, id: `im:${convId}:${r.vendorId}` })));
+  await eng.store.appendRecords('im', convId, records.map((r) => ({ ...r, adapterId: 'im', convId, id: `im:${convId}:${r.vendorId}` })));
   const rr = await eng.setReach('im', convId, { principal: { kind: 'agent', id: 'cid-r', name: 'Reader' }, level: 'visible' });
   if (!rr || !rr.ok) throw new Error('setReach: ' + JSON.stringify(rr));
   const A = agent('cid-r', 'Reader');

@@ -123,7 +123,7 @@ async function seed(e) {
   const oldRecordOf = (id, m) => { const r = gm.toRecord(id, m.threadId, { ...m, payload: { ...m.payload, mimeType: 'text/plain', parts: undefined, body: { data: b64u('Your parking is confirmed. Booking P-123.') } } }, {}); if (r.raw) delete r.raw.textForm; return r; };
   const land = async (id, convs) => {
     await e.store.index.update(() => { for (const c of convs) { const en = e.store.index.entry(id, c); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; } });
-    for (const c of convs) e.store.appendRecords(id, c, MAILS[c].map((m) => oldRecordOf(id, m)));
+    for (const c of convs) await e.store.appendRecords(id, c, MAILS[c].map((m) => oldRecordOf(id, m)));
   };
   const a = await connectOne(e, { clientPreset: 'channels' }, 'auth-code-a');
   await land(a, CONVS);

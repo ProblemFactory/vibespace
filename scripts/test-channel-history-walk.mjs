@@ -200,7 +200,7 @@ console.log('② the walk pages each conversation older, one at a time, from its
 // RED CONTROLS of ②: the page landed through the append road; the belt removed
 {
   // the append road as the poll takes it: appendRecords, then its first consumer (countFresh: the unread count) — the belt left out
-  const A = await mkWorld({ edits: [['try { w = typeof store.prependRecordsAsync === \'function\' ? await store.prependRecordsAsync(rec.id, convId, r.records || []) : store.prependRecords(rec.id, convId, r.records || []);', 'try { w = store.appendRecords(rec.id, convId, r.records || []); if (w.fresh && w.fresh.length) await store.index.update(() => { const en0 = store.index.entry(rec.id, convId, { create: false }); if (en0) countFresh(rec, convId, en0, w.fresh); });'], ['    if (!(Number(en.readAt) > 0)) await store.index.update(', '    if (false) await store.index.update(']] });
+  const A = await mkWorld({ edits: [['try { w = typeof store.prependRecordsAsync === \'function\' ? await store.prependRecordsAsync(rec.id, convId, r.records || []) : await store.prependRecords(rec.id, convId, r.records || []);', 'try { w = await store.appendRecords(rec.id, convId, r.records || []); if (w.fresh && w.fresh.length) await store.index.update(() => { const en0 = store.index.entry(rec.id, convId, { create: false }); if (en0) countFresh(rec, convId, en0, w.fresh); });'], ['    if (!(Number(en.readAt) > 0)) await store.index.update(', '    if (false) await store.index.update(']] });
   await unsetRead(A, 'deep');
   const u0 = A.entry('deep').unread;
   await A.eng.walkStart('wk', 'account', { by: 'owner' }); await A.drive();

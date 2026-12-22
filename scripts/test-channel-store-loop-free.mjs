@@ -9,7 +9,7 @@
 //       not moves, are counted by name and not stalled; the poll-stamps journal is the named exception). The drive is one
 //       real pass of the fake adapter (append, stamp, journal) plus the doors' own calls (a group verb, an alias, an
 //       outbox attempt, a new account's people, wake pace, dispatch, audit, the stamps' flush — wake pace and dispatch MOVED
-//       doors since lg-store-writes U3). The measure: a 10 ms
+//       doors since lg-store-writes U3, the message logs and the audit since B-574d). The measure: a 10 ms
 //       timer's lateness and the stalled calls by name. RED on d7f42cc21 (2.369.404): the moved doors' calls stall it.
 //   (b) A SLOW WRITER (a stand-in thread that holds a write): a PACED stamp resolves at once (its bytes not on disk yet);
 //       a DURABLE act resolves only when its bytes are on disk; «queued» at the writer's bound never rejects; a FAILED
@@ -61,9 +61,10 @@ const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); }
 const STALL_MS = 400, TICK_MS = 10;
 /** the worst lateness of a TICK_MS interval timer between start and stop */
 function lateMeter() { let last = performance.now(), worst = 0; const t = setInterval(() => { const n = performance.now(); worst = Math.max(worst, n - last - TICK_MS); last = n; }, TICK_MS); return { stop() { clearInterval(t); return Math.round(worst); } }; }
-// THE ROWS THIS UNIT LISTS (not moved — scripts/test-store-write-census.mjs names each) and the named exception, by path
-const LISTED = [[/^msgs\//, 'message logs'], [/^audit\.ndjson$|^archive\//, 'audit'],
-  [/^attachments\//, 'lru / attachment metas'], [/\/search-memo\.json/, 'search memo'], [/\/feed-misses\.json/, 'feed miss'], [/^outbox-files\//, 'outbox files'], [/^poll-stamps\.log$/, 'THE JOURNAL (the named exception)']];
+// THE ROWS NOT MOVED (scripts/test-store-write-census.mjs names each) and the named exception, by path. B-574d (主开发 r15481): the
+// message logs, the audit log, the memos' drops and the outbox's files LEFT this list — a call of theirs on this thread stalls it now
+const LISTED = [[/^attachments\//, 'lru / attachment metas'], [/^poll-stamps\.log$/, 'THE JOURNAL (the named exception)']];
+const bytesUnder = (d) => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? bytesUnder(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size; } catch { } return n; };
 const rowOf = (dir) => (p) => { const r = path.relative(dir, p); const hit = LISTED.find(([re]) => re.test(r)); return hit ? hit[1] : null; };
 
 // ═══ (a) THE PLACED STALL over one real pass of the fake adapter and the doors' own calls ═══
@@ -74,11 +75,13 @@ const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
   const eng = ENG.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => { }, log: quiet });
   const st = eng.store;
   await eng.pass('fake-poll', { force: true });   // the accounts and their rows exist (unmeasured)
+  const logs0 = bytesUnder(path.join(dir, 'msgs'));
   const S = STALL.install({ under: dir, ms: STALL_MS, exempt: rowOf(dir) });
   const meter = lateMeter();
   let r = {};
   try {
     await eng.pass('fake-poll', { force: true });   // THE PASS: its appends, its stamps (journal), its pass stamp (adapters, paced)
+    r.logs = bytesUnder(path.join(dir, 'msgs')) - logs0;
     await st.groups.update((g) => { g.groups['g-loop'] = { id: 'g-loop', name: 'loop', members: [], at: 1 }; });
     r.groupsOnResolve = readJson(st.groupsFile);
     await st.aliases.update((a) => { a.aliases['fake-poll'] = { u1: { alias: 'One', at: 1 } }; });
@@ -92,7 +95,8 @@ const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
     // lane lg-store-writes (B-0248 U3): the wake-pace and dispatch ledgers are MOVED doors now (no longer listed): their
     // flush lands through the writer's thread — the stall above would see any main-thread call of theirs
     r.paceOnFlush = readJson(path.join(dir, 'wake-pace.json')); r.dispatchOnFlush = readJson(path.join(dir, 'dispatch-ledger.json'));
-    st.audit({ at: Date.now(), kind: 'loop-free', who: 'suite' });
+    await st.audit({ at: Date.now(), kind: 'loop-free', who: 'suite' });
+    r.audited = fs.readFileSync(st.auditFile, 'utf8').includes('"kind":"loop-free"');
     st.stamps.set('fake-poll/fake-poll-ops', { lastPollAt: 1234 }); st.stamps.flush();
     await sleep(300);   // the writer's paced writes (people, the pass stamp) land on its thread while the meter runs
   } finally { r.late = meter.stop(); S.restore(); }
@@ -106,7 +110,7 @@ const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
   // once in the 72 h tally), never the store's: the stall's own count above is the verdict on the store; such a run says so by name
   if (r.late >= STALL_MS && stalled.length === 0) console.log(`  ⊘ SKIP (a) the timer's lateness — the machine held the loop ${r.late} ms with NO stalled call under the store's dir (the stall's own count above is the store's verdict) — not judged`);
   else ok(r.late < STALL_MS, `(a) the timer was never held a stall's length: worst lateness ${r.late} ms < ${STALL_MS} ms (one stall)`, { late: r.late });
-  ok(byRow['message logs'] > 0 && byRow['THE JOURNAL (the named exception)'] > 0 && byRow.audit > 0, '(a) the drive was real: the pass appended records, its stamps reached the journal, wake pace / dispatch / audit wrote — each a LISTED row, counted by name', byRow);
+  ok(r.logs > 0 && r.audited === true && byRow['THE JOURNAL (the named exception)'] > 0, `(a) the drive was real: the pass appended to the message logs (${r.logs} bytes) and the audit line stands in its file (${r.audited}), neither by a call on this thread (B-574d); its stamps reached the journal, a LISTED row, counted by name`, { byRow, logs: r.logs, audited: r.audited });
   ok(!!(r.paceOnFlush && r.paceOnFlush.pairs && r.paceOnFlush.pairs.a === 1 && r.dispatchOnFlush && r.dispatchOnFlush.entries && r.dispatchOnFlush.entries.d),
     '(a) U3 (B-0248): the wake-pace and dispatch ledgers are MOVED doors — no main-thread call of theirs under the stall, and each file holds its bytes once its flush() returns (through the writer)', { pace: r.paceOnFlush, dispatch: r.dispatchOnFlush });
   const gOk = r.groupsOnResolve && r.groupsOnResolve.groups && r.groupsOnResolve.groups['g-loop'], oOk = r.outboxOnResolve && r.outboxOnResolve.proposals && r.outboxOnResolve.proposals['p-loop-1'] && r.outboxOnResolve.proposals['p-loop-1'].attemptAt === 77;

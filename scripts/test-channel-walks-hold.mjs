@@ -224,7 +224,7 @@ console.log('PRINTED, never judged here: a rule whose row applies to the asker; 
     console.log(`  · a rule's row naming the asker's root (its account, ${SIZES[0]} rows, judged per row): ${rn} — longest turn ${r.turn} ms`);
   }
   G.remove('channel-reach', 'rule:pat0', 'user');
-  for (let i = 0; i < 50; i++) { const c = `c${String(i * 7).padStart(6, '0')}`; eng.store.appendRecords(A[0], c, [{ id: `m${i}`, vendorId: `m${i}`, convId: c, at: T - 60e3 - i, text: `thread note ${i}`, author: { id: 'p1', name: 'Pat' } }]); }
+  for (let i = 0; i < 50; i++) { const c = `c${String(i * 7).padStart(6, '0')}`; await eng.store.appendRecords(A[0], c, [{ id: `m${i}`, vendorId: `m${i}`, convId: c, at: T - 60e3 - i, text: `thread note ${i}`, author: { id: 'p1', name: 'Pat' } }]); }
   for (const an of ['no row names it', 'the biggest account through its lineage']) {
     const r = await holdOf(() => eng.searchFor(ASKERS[an](), 'thread', { limit: 50 }));
     console.log(`  · found holder 3 (the store's own search, not this unit's): 50 logs in the biggest account — the search for «${an}»: longest turn ${r.turn} ms of ${r.total} ms`);

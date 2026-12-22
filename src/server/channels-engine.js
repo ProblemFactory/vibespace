@@ -2694,7 +2694,7 @@ function create(deps = {}) {
       }
       if (outlived(rec, e)) return;
       if (r && r.kind === 'reply' && r.record) { await landById(rec, e, h.convId, r); f.counters.missingFetched++; }
-      else if (r && r.kind === 'root' && r.rootPatch) { store.widenPlaces(rec.id, h.convId, [r.rootPatch], { src: 'byid' }); f.counters.missingFetched++; }
+      else if (r && r.kind === 'root' && r.rootPatch) { await store.widenPlaces(rec.id, h.convId, [r.rootPatch], { src: 'byid' }); f.counters.missingFetched++; }
       else f.counters.missingOther++;
       rememberById(e, vid, (r && r.kind) || 'absent');
     }
@@ -2705,9 +2705,10 @@ function create(deps = {}) {
    *  index's derived half, the news funnel (the conversation's own news line), one broadcast. */
   async function landById(rec, e, convId, r) {
     const key = `${rec.id}/${convId}`;
-    const w = store.appendRecords(rec.id, convId, [r.record]);
+    const w = await store.appendRecords(rec.id, convId, [r.record]);
     autoAfter(rec.id, convId, w);   // B-5ab4 unit 2: the fresh records' files queued to be fetched by themselves (answers at once)
-    if (r.rootPatch) store.widenPlaces(rec.id, convId, [r.rootPatch], { src: 'byid' });
+    if (r.rootPatch) await store.widenPlaces(rec.id, convId, [r.rootPatch], { src: 'byid' });
+    if (removedUnder(rec, w)) return;
     const separate = threadsRow(registry.capsOf(rec.kind)).listing === 'separate';
     const fresh = Array.isArray(w.fresh) ? w.fresh : [];
     const en0 = store.index.peek(key) || {};
@@ -2832,7 +2833,8 @@ function create(deps = {}) {
     if (outlived(rec, e)) return { skip: 'account-changed' };
     const records = (r.records || []).filter((x) => x && x.vendorId);
     const offered = records.map((x) => ({ vendorId: String(x.vendorId), threadKey: x.threadKey || null, root: x.root || null }));
-    const w = store.widenPlaces(rec.id, convId, offered.filter((x) => x.threadKey || x.root), { src: 'recheck' });
+    const w = await store.widenPlaces(rec.id, convId, offered.filter((x) => x.threadKey || x.root), { src: 'recheck' });
+    if (outlived(rec, e)) return { skip: 'account-changed' };
     // a message the log does not hold, newer than its newest: the conversation's own read takes it (one ingest path)
     const en0 = store.index.peek(key) || {};
     const newest = Number(en0.lastAt) || 0;
@@ -3453,7 +3455,8 @@ function create(deps = {}) {
       if (outlived(rec, e)) return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' };
       if (Array.isArray(r.changed)) for (const id of r.changed.slice(0, DUE_HINTS_MAX)) if (id && String(id) !== String(convId)) hints.add(String(id));
       // 1. the LOG first — durable before anything claims progress
-      const w = store.appendRecords(rec.id, convId, r.records, { poll: true });   // r7787 (a): the POLL's own ingest — it comes back to this conversation (its dedup set held hot)
+      const w = await store.appendRecords(rec.id, convId, r.records, { poll: true });   // r7787 (a): the POLL's own ingest — it comes back to this conversation (its dedup set held hot)
+      if (removedUnder(rec, w)) return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' };
       autoAfter(rec.id, convId, w);   // B-5ab4 unit 2: the fresh records' files queued to be fetched by themselves (answers at once)
       appended += w.appended; duplicates += w.duplicates;
       if (w.appended > 0) olderChanged(e, convId);   // rule 19: a record arrived — the "nothing older" memory is forgotten
@@ -3464,6 +3467,7 @@ function create(deps = {}) {
       if (w.lastAt && w.lastAt >= lastTextAt && typeof w.lastText === 'string') { lastTextAt = w.lastAt; lastText = previewText(w); }
       anchor = r.anchor || anchor;
       if (r.reachedAnchor && r.complete) break;
+      if (outlived(rec, e)) { complete = false; break; }   // B-574d: ended while the page was written — it stands in the log: counted below, no further page asked
       if (++pages >= MAX_PAGES || !r.records.length) { complete = false; break; }
       if (!affordable(rec, e)) { complete = false; break; }
     }
@@ -5021,8 +5025,9 @@ function create(deps = {}) {
     });
     // the thread index holds viewed records (a quote's author, a pane's participants) — re-derived on the next read
     for (const k of [...thIx.keys()]) if (k.startsWith(`${adapterId}/`)) thIx.delete(k);
-    audit({ at: now(), kind: 'author-alias', adapterId, author: id.slice(0, 256), set: !!clean, by });
+    const told = audit({ at: now(), kind: 'author-alias', adapterId, author: id.slice(0, 256), set: !!clean, by });
     notify([], { full: false, extra: { authors: { [adapterId]: { [id]: { alias: clean || null } } } } });
+    await told;
     return { ok: true, adapterId, authorId: id, alias: clean || null };
   }
   /** The owner's names for one account's authors (`{[authorId]: alias}`) — the panel / window prefill. */
@@ -6170,7 +6175,7 @@ function create(deps = {}) {
     try {
       handle = e.adapter.live.start({
         onState: (st) => { if (e.liveToken !== token) return; onPushState(rec, e, st || {}); },
-        onEvent: (ev) => { if (e.liveToken !== token) return { ok: false, why: 'stopped' }; return onPushEvent(rec, e, ev || {}); },
+        onEvent: (ev) => { if (e.liveToken !== token) return { ok: false, why: 'stopped' }; return pushedOnce(rec, e, ev || {}); },
       });
     } catch (err) {
       e.liveToken = null;
@@ -6236,6 +6241,21 @@ function create(deps = {}) {
       }
     }
   }
+  /** THE VENDOR's REPLAY (fence 11): one event id is stored once. B-574d (主开发 r15481 (b)): the mark is made for an event being WRITTEN too
+   *  — a replay that comes meanwhile hears what became of the first; one whose write failed leaves no mark, so the vendor's next copy of it
+   *  is stored (until B-574d the mark stood before the write: a refused write was answered «duplicate» at its replay, the message lost). */
+  async function pushedOnce(rec, e, ev) {
+    const id = ev.eventId != null && ev.eventId !== '' ? String(ev.eventId) : null;
+    if (!id) return onPushEvent(rec, e, ev);
+    for (let first = e.seenEvents.get(id); first !== undefined; first = e.seenEvents.get(id)) {
+      pushRow(rec).lastEventAt = now();   // any frame is positive evidence
+      if (typeof first === 'number' || await first) return { ok: true, duplicate: true, persisted: false };
+    }
+    let said; e.seenEvents.set(id, new Promise((r) => { said = r; }));
+    if (e.seenEvents.size > PUSH_EVENT_DEDUP_MAX) { const it = e.seenEvents.keys(); for (let i = e.seenEvents.size - PUSH_EVENT_DEDUP_MAX; i > 0; i--) e.seenEvents.delete(it.next().value); }
+    try { const out = await onPushEvent(rec, e, ev); e.seenEvents.set(id, now()); said(true); return out; }
+    catch (err) { e.seenEvents.delete(id); said(false); throw err; }
+  }
   /**
    * ONE pushed event. THE ORDER IS FENCE 11: the record lands in the durable
    * log FIRST and this function RETURNS (= the ack) before the index moves or
@@ -6248,16 +6268,10 @@ function create(deps = {}) {
    * conversation is the probe whose history call syncs the mailbox).
    */
   async function onPushEvent(rec, e, ev) {
-    if (indexHeld()) throw pausedError();   // B-f276: refused BY NAME before the seen-mark below — the sender delivers it again
+    if (indexHeld()) throw pausedError();   // B-f276: refused BY NAME and its mark taken back (pushedOnce) — the sender delivers it again
     const p = pushRow(rec);
     const t = now();
     p.lastEventAt = t;                                   // any frame is positive evidence
-    const id = ev.eventId != null && ev.eventId !== '' ? String(ev.eventId) : null;
-    if (id) {
-      if (e.seenEvents.has(id)) return { ok: true, duplicate: true, persisted: false };   // the vendor's replay (fence 11)
-      e.seenEvents.set(id, t);
-      if (e.seenEvents.size > PUSH_EVENT_DEDUP_MAX) { const it = e.seenEvents.keys(); for (let i = e.seenEvents.size - PUSH_EVENT_DEDUP_MAX; i > 0; i--) e.seenEvents.delete(it.next().value); }
-    }
     const lane = syncContentSince(rec) || laneFor(rec, {});
     // lane channel-threads (spec §3.3 source 1): a REACTION event — ONE side record, judged by `validateSide` BEFORE
     // anything reads it (attack 2: a 64 KiB emoji name is refused by its length, logged by its length, never
@@ -6280,7 +6294,7 @@ function create(deps = {}) {
         await store.index.update(() => { const en = store.index.entry(rec.id, sideConv); if (!(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0; if (en.title === undefined) en.title = null; });   // lane lark-search-poll: never the raw id — the client words an untitled row
         kick(rec, e, sideConv);
       }
-      const w = store.appendSide(rec.id, sideConv, [v.side]);   // DURABLE — the ack is this function's return
+      const w = await store.appendSide(rec.id, sideConv, [v.side]);   // DURABLE — the ack is this function's return
       if (w.appended) notifySide(rec.id, sideConv, w.msgs);
       return { ok: true, persisted: w.appended > 0, duplicate: w.duplicates > 0 };
     }
@@ -6292,7 +6306,8 @@ function create(deps = {}) {
           await store.index.update(() => { const en = store.index.entry(rec.id, convId); if (!(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0; if (en.title === undefined) en.title = null; });   // lane lark-search-poll: never the raw id — the client words an untitled row
         }
         const batch = [ev.record]; batch.placeSrc = 'event';   // verify r1 F6: a push-delivered copy that widens a stored place names its source
-        const w = store.appendRecords(rec.id, convId, batch);   // DURABLE — the ack is this function's return
+        const w = await store.appendRecords(rec.id, convId, batch);   // DURABLE — the ack is this function's return
+        if (removedUnder(rec, w)) return { ok: true, persisted: false, dropped: 'account-removed' };
         autoAfter(rec.id, convId, w);   // B-5ab4 unit 2: the fresh records' files queued to be fetched by themselves (answers at once)
         if (w.appended) olderChanged(e, convId);   // rule 19 (verify r7): a record the PUSH lane appended forgets the "nothing older" memory, like the poll's
         if (w.appended) { p.samples = caps.pushSamplesAdd(p.samples, { at: t, n: w.appended, p: 0 }); p.missRate = caps.pushMissRate(p.samples, t).rate; }
@@ -6653,6 +6668,10 @@ function create(deps = {}) {
    *  that outlives its entry — or the engine — WRITES NOTHING: no index row,
    *  no log page, no cache file for an account the owner just ended. */
   const outlived = (rec, e) => stopped || live.get(rec.id) !== e;
+  /** B-574d (主开发 r15481): a log's line is written off the loop — is the ACCOUNT still there when its write returns? Removed meanwhile:
+   *  nothing further (no row is born of it, nobody is told). An entry that merely ENDED (disabled, signed in again, the hub stopping) goes
+   *  on: the line stands in the log, a later pass meets it as a duplicate, so this act alone counts it — with no further vendor call. */
+  const removedUnder = (rec, w) => !!(w && w.gone) || !adapterRecords().adapters.some((r) => r && r.id === rec.id);
   /** r7: wait until an account has no pass in flight, none queued behind it,
    *  no drain pending and no request waiting (a suite's settle — an `ok` is
    *  delivered at its fetch now, so "every answer landed" ≠ "the pass ended"). */
@@ -6794,7 +6813,7 @@ function create(deps = {}) {
         // as «vendor-error»; this refusal is this computer's own, marked for the flight's catch below)
         // row B-5ab4 unit 2a (主开发 r6567): the page lands OFF THE LOOP (prependRecordsAsync: streamed, the old bytes behind a new head;
         // an append during it kept, once)
-        try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(rec.id, convId, r.records || []) : store.prependRecords(rec.id, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`${abandonWords(w.why)} (${w.why || 'abandoned'})`), { code: 'EABANDONED', why: w.why || null }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code === 'EABANDONED' && err.message) || (err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true, storeWhy: err && err.code === 'EABANDONED' ? (err.why || 'abandoned') : null }); }
+        try { w = typeof store.prependRecordsAsync === 'function' ? await store.prependRecordsAsync(rec.id, convId, r.records || []) : await store.prependRecords(rec.id, convId, r.records || []); if (w && w.abandoned) throw Object.assign(new Error(`${abandonWords(w.why)} (${w.why || 'abandoned'})`), { code: 'EABANDONED', why: w.why || null }); } catch (err) { throw Object.assign(new Error(`the older messages came from the platform but could not be saved here (${(err && err.code === 'EABANDONED' && err.message) || (err && err.code) || (err && err.message) || err}) — nothing was kept`), { olderNotSaved: true, storeWhy: err && err.code === 'EABANDONED' ? (err.why || 'abandoned') : null }); }
         e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), { type: 'landed', exhausted: !!r.exhausted }, now()));
         return { r, w };
       } catch (err) { e.older.set(convId, Drain.olderApply(olderMemOf(e, convId), 'failed', now())); throw err; }   // the flight ended without an answer: nothing remembered, the floor's clock kept
@@ -8402,7 +8421,7 @@ function create(deps = {}) {
           if (!ended) {
             try {
               const sides0 = store.readSide(rec.id, convId, { msgs: new Set([String(owner.vendorId)]) }).filter((x) => x && (x.k === 'rv' || x.k === 'fx'));
-              if (!Rev.recalledAtOf(sides0)) appendSides(rec, convId, [{ k: 'fx', msg: String(owner.vendorId), at: now(), src: 'recheck', facts: Rev.recallFacts() }]);
+              if (!Rev.recalledAtOf(sides0)) await appendSides(rec, convId, [{ k: 'fx', msg: String(owner.vendorId), at: now(), src: 'recheck', facts: Rev.recallFacts() }]);
             } catch (e2) { log.warn(`[channels] ${rec.id}/${convId}: the recall could not be recorded: ${(e2 && e2.message) || e2}`); }
             rememberRefusal(k, { code: 'recalled', error, retryAfterSec: null, until: now() + Att.negativeTtlMs('not-found') });
           }
@@ -8866,7 +8885,7 @@ function create(deps = {}) {
         // answer (`all`), another window's ask is a side hit
         const ok = [];
         for (const id of ids) { const v = validateSide({ k: 'fx', msg: id, at: t, src: 'list', facts: got[id] }); if (v.ok) ok.push(v.side); else log.warn(`[channels] ${k}: a facts side line was refused ${v.code}`); }
-        const w = ok.length ? store.appendSide(adapterId, convId, ok) : { appended: 0 };
+        const w = ok.length ? await store.appendSide(adapterId, convId, ok) : { appended: 0 };
         return { ok: true, appended: w.appended || 0, all: Object.fromEntries(ids.map((id) => [id, got[id]])) };
       })();
       factsFlights.set(k, run);
@@ -9901,12 +9920,14 @@ function create(deps = {}) {
           // leaves the stop; a crash before it appended nothing)
           if (!last && !cutWritten && stopAt && ours.length) { await writeThreadCut(adapterId, convId, key, stopAt); cutWritten = true; }
           ours.placeSrc = 'walk';   // verify r1 F6: a side line this walk's repeated root writes names its source (it said `history`)
-          const w = store.appendRecords(adapterId, convId, ours);
+          const w = await store.appendRecords(adapterId, convId, ours);
+          if (removedUnder(rec, w)) throw new ChannelError('transport', 'the account was removed while the thread was written — nothing was kept', { retryable: true, detail: { accountChanged: true } });
           autoAfter(adapterId, convId, w);   // B-5ab4 unit 2: the fresh records' files queued to be fetched by themselves (answers at once)
           appended += w.appended;
           if (Array.isArray(w.fresh)) fresh.push(...w.fresh);
           walkAnchor = r.anchor || walkAnchor;
           if (last) { complete = true; bounded = r.bounded === true; break; }
+          if (outlived(rec, e)) break;   // B-574d: ended while the page was written — it stands in the log: counted below, no further call for it
           if (++pages >= MAX_PAGES || !(r.records || []).length || !affordable(rec, e)) break;
         }
         e.th.set(fk, Drain.threadApply(thMemOf(e, fk), 'landed', now()));
@@ -10196,8 +10217,9 @@ function create(deps = {}) {
         }
       }
       if (!add.length) continue;
-      const w = appendSides(rec, convId, add);
+      const w = await appendSides(rec, convId, add);
       if (!w.appended) continue;
+      if (!standsAs(ckey, en0)) continue;   // B-574d: after the line's write (off the loop) — gone or linked again meanwhile: nothing further
       if (add[0].k === 'fx') {
         if (Number(r0.at) > 0) await store.index.update(() => { const en = store.index.entry(rec.id, convId, { create: false }); if (en && Number(r0.at) >= (Number(en.lastAt) || 0)) en.lastRecalled = { vid: String(vid).slice(0, 512), at: Number(r0.at) }; });
         if (!standsAs(ckey, en0)) continue;   // r10252: after the index's wait
@@ -10312,7 +10334,7 @@ function create(deps = {}) {
     }
   }
   /** Append side records (each judged by `validateSide` first — bound before parse), then the ONE broadcast. */
-  function appendSides(rec, convId, sides) {
+  async function appendSides(rec, convId, sides) {
     const ok = [];
     for (const s of sides) {
       const v = validateSide(s);
@@ -10320,7 +10342,7 @@ function create(deps = {}) {
       ok.push(v.side);
     }
     if (!ok.length) return { appended: 0, duplicates: 0, msgs: [] };
-    const w = store.appendSide(rec.id, convId, ok);
+    const w = await store.appendSide(rec.id, convId, ok);
     if (w.appended) notifySide(rec.id, convId, w.msgs);
     return w;
   }
@@ -10394,7 +10416,7 @@ function create(deps = {}) {
         if (outlived(rec, e)) { mem.set(id, Drain.rxApply(mem.get(id), 'failed', now())); refused.push({ id, code: 'account-changed', rule: 'account', retryAfterMs: null }); continue; }
         notePages(e, r);
         const snap = { k: 'rx', msg: id, at: Number(r && r.at) || now(), form: 'snapshot', src: 'list', list: (r && r.list) || [], ...(r && r.truncated ? { truncated: true } : {}) };
-        appendSides(rec, convId, [snap]);
+        await appendSides(rec, convId, [snap]);
         const mine = Rx.myRidsOf(validateSide(snap).side || snap, e.adapter.selfId());
         ridsPut(e, key, id, { ...ridsOf(e, key, id), ...mine });
         mem.set(id, Drain.rxApply(mem.get(id), 'landed', now()));
@@ -10456,9 +10478,9 @@ function create(deps = {}) {
     finally { e.chargeBy = prevBy; }
     if (outlived(rec, e)) return { ok: false, code: 'account-changed', error: 'the account changed while the reaction was added' };
     const self = e.adapter.selfId() || (r && r.actor) || 'self';
-    appendSides(rec, convId, [{ k: 'rx', msg: id, at: Number(r && r.at) || now(), form: 'delta', op: 'add', key, actor: { id: String(self), name: '' }, src: by === 'agent' ? 'agent' : 'self', ...(r && r.reactionId ? { rid: r.reactionId } : {}) }]);
+    await appendSides(rec, convId, [{ k: 'rx', msg: id, at: Number(r && r.at) || now(), form: 'delta', op: 'add', key, actor: { id: String(self), name: '' }, src: by === 'agent' ? 'agent' : 'self', ...(r && r.reactionId ? { rid: r.reactionId } : {}) }]);
     if (r && r.reactionId) { const ck0 = `${adapterId}/${convId}`; ridsPut(e, ck0, id, { ...ridsOf(e, ck0, id), [key]: String(r.reactionId) }); boundLiveMem(e); }
-    audit({ kind: 'reaction', op: 'add', adapterId, convId, msg: id, key, by });
+    await audit({ kind: 'reaction', op: 'add', adapterId, convId, msg: id, key, by });
     return { ok: true, reactions: reactionsFor(rec, convId, [id], { e }).get(id) || [] };
   }
   /**
@@ -10492,7 +10514,7 @@ function create(deps = {}) {
         catch (err) { if (err instanceof ChannelError && err.code === 'rate-limited' && !outlived(rec, e)) noteRxRateLimit(e, err); throw err; }
         notePages(e, r0);
         const snap = { k: 'rx', msg: id, at: Number(r0 && r0.at) || now(), form: 'snapshot', src: 'list', list: (r0 && r0.list) || [], ...(r0 && r0.truncated ? { truncated: true } : {}) };
-        appendSides(rec, convId, [snap]);
+        await appendSides(rec, convId, [snap]);
         m0.set(id, Drain.rxApply(Drain.rxApply(m0.get(id), 'ask', now()), 'landed', now()));
         const mine = Rx.myRidsOf(validateSide(snap).side || snap, e.adapter.selfId());
         ridsPut(e, ck, id, { ...ridsOf(e, ck, id), ...mine });
@@ -10504,10 +10526,10 @@ function create(deps = {}) {
     finally { e.chargeBy = prevBy; }
     if (outlived(rec, e)) return { ok: false, code: 'account-changed', error: 'the account changed while the reaction was removed' };
     const self = e.adapter.selfId() || 'self';
-    appendSides(rec, convId, [{ k: 'rx', msg: id, at: now(), form: 'delta', op: 'remove', key, actor: { id: String(self), name: '' }, src: by === 'agent' ? 'agent' : 'self', rid: `${rid}:removed` }]);
+    await appendSides(rec, convId, [{ k: 'rx', msg: id, at: now(), form: 'delta', op: 'remove', key, actor: { id: String(self), name: '' }, src: by === 'agent' ? 'agent' : 'self', rid: `${rid}:removed` }]);
     const cur = ridsOf(e, ck, id); delete cur[key]; ridsPut(e, ck, id, cur);
     boundLiveMem(e);
-    audit({ kind: 'reaction', op: 'remove', adapterId, convId, msg: id, key, by });
+    await audit({ kind: 'reaction', op: 'remove', adapterId, convId, msg: id, key, by });
     return { ok: true, reactions: reactionsFor(rec, convId, [id], { e }).get(id) || [] };
   }
   /**
@@ -10537,8 +10559,8 @@ function create(deps = {}) {
     catch (err) { return recallRefusal(err); }
     finally { e.chargeBy = prevBy; }
     if (outlived(rec, e)) return { ok: false, code: 'account-changed', error: 'the account changed while the message was taken back' };
-    if (!recalledAt()) appendSides(rec, convId, [{ k: 'fx', msg: id, at: Number(r && r.at) || now(), src: by === 'agent' ? 'agent' : 'self', facts: Rev.recallFacts() }]);
-    audit({ kind: 'recall', adapterId, convId, msg: id, by });
+    if (!recalledAt()) await appendSides(rec, convId, [{ k: 'fx', msg: id, at: Number(r && r.at) || now(), src: by === 'agent' ? 'agent' : 'self', facts: Rev.recallFacts() }]);
+    await audit({ kind: 'recall', adapterId, convId, msg: id, by });
     return { ok: true, at: Number(r && r.at) || now() };
   }
   /** A refused recall keeps the vendor's code and words; a transport failure after the request may have left is `lost`
@@ -10550,7 +10572,7 @@ function create(deps = {}) {
     return { ok: false, code, error: String((err && err.message) || err), retryAfterSec: Number(d.retryAfterSec) || undefined, ...(lost ? { lost: true } : {}) };
   }
   /** One audit line per reaction act (the owner's record of what went out in their name). */
-  function audit(line) { try { store.audit(line); } catch (err) { log.warn(`[channels] reaction audit failed: ${(err && err.message) || err}`); } }
+  const audit = (line) => store.audit(line);   // B-574d (主开发 r15483): waited for by the act that asks it; it never fails one
   /** `GET /api/channels/:adapterId/emoji-set` — the picker's vocabulary (cached 6 h). */
   async function emojiSet(adapterId) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
@@ -13941,8 +13963,10 @@ function create(deps = {}) {
     if (except !== undefined && except !== null && !Array.isArray(except)) return { ok: false, code: 'bad-request', error: 'except must be a list of the conversations / Task Groups left out' };
     const w = CG.setApiRows(id, rows, { except: except === null ? [] : except, removeExcept, by });   // THE ONE WRITER (lane held-except-doors: + the exceptions the Save names as taken away)
     if (!w.ok) return { ok: false, code: w.code, error: w.error };
-    try { store.audit({ kind: 'api-acl', cred: id, rows: rows.map((g) => ({ principal: g.principal, api: g.api })), at: now(), by }); } catch {}
-    return { ok: true, rows: apiGrants().filter((g) => g.scope && g.scope.id === id), ...(Array.isArray(w.endedWindows) && w.endedWindows.length ? { endedWindows: w.endedWindows } : {}) };   // r5982 (b): the hours this save ended, for the page to say
+    const told = store.audit({ kind: 'api-acl', cred: id, rows: rows.map((g) => ({ principal: g.principal, api: g.api })), at: now(), by });
+    const out = { ok: true, rows: apiGrants().filter((g) => g.scope && g.scope.id === id), ...(Array.isArray(w.endedWindows) && w.endedWindows.length ? { endedWindows: w.endedWindows } : {}) };   // r5982 (b): the hours this save ended, for the page to say
+    await told;
+    return out;
   }
   /** The tier of a principal on a credential — asked BEFORE and AGAIN after every await of a call (a revoke lands at once). */
   // the chain's cure (E, the U3c read): an agent principal whose conversation RUNS is judged with its groups and lineage NOW — an API
@@ -14288,7 +14312,7 @@ function create(deps = {}) {
     reactionsFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (side-log fold + namesOf index authors; empty Map on no account channels-engi'],
     fetchesInFlight: ['allow', 'sync', 'U7 (主开发 r8207 (10) / r8259): how many attachment fetches and walks of earlier messages are in flight — three map sizes in memory, reads no family (read by the quiet rule of the pod update)'],
     rxStateOf: ['refused', 'sync', 'refused while paused (no allow row): the live entrys reaction-minute counters channels-engine.js:9694'],
-    appendSides: ['refused', 'sync', 'writes the conversation side log the store’s appendSide + notifySide channels-engine.js:6474; suite-only door lambda :9695'],
+    appendSides: ['refused', 'async', 'writes the conversation side log the store’s appendSide + notifySide channels-engine.js:6474; suite-only door lambda :9695'],
   };
   function pauseDoors(api) { return pauseDoorsOf(api, HELD_DOORS, { held: indexHeld, error: pausedError, answer: pausedAnswer, say: sayPaused, reading: indexReading, wait: waitLanding }); }   // THE ONE WRAPPER (src/channel-store.js)
 

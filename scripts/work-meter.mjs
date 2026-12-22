@@ -217,6 +217,18 @@ export function linear(mk, run, n, files, { factor = 2, bound = LINEAR_BOUND * f
   return { n, factor, c, w1, w2, r, ok: r <= bound, bound };
 }
 
+/** `linear` for a call that ANSWERS A PROMISE (B-574d, r15481: a store's append writes through a file handle, off the
+ *  loop): the same verdict over `measureAsync`, which holds the count across the awaited promise. */
+export async function linearAsync(mk, run, n, files, { factor = 2, bound = LINEAR_BOUND * factor / 2 } = {}) {
+  const steadyOf = async (x) => { await measureAsync(() => run(x), files); return (await measureAsync(() => run(x), files)).total; };
+  const x0 = mk(0), x1 = mk(n), x2 = mk(factor * n);
+  const c = await steadyOf(x0);
+  const w1 = Math.max(1, (await steadyOf(x1)) - c);
+  const w2 = Math.max(1, (await steadyOf(x2)) - c);
+  const r = w2 / w1;
+  return { n, factor, c, w1, w2, r, ok: r <= bound, bound };
+}
+
 /** "BOUNDED BEFORE THE WORK": an oversize input twice as large costs no more (a cut precedes the walk). */
 export function bounded(mk, run, n, files, { ratio = BOUNDED_RATIO, slack = 256 } = {}) {
   const x1 = mk(n), x2 = mk(2 * n);
@@ -239,7 +251,8 @@ export function deterministic(fn, files) {
  * meter itself without slowing those legs several-fold. `judgeInChild` runs ONE verdict in a fresh `node` that starts
  * the meter, then requires `module` (the real file or a patched copy's path) and evaluates `mk` / `run` there:
  *   { module, run: '(M, x) => …', mk: '(n) => …', n, kind: 'linear' | 'bounded', files?: [url suffixes], opts?,
- *     backtracks?: true (the child starts with BACKTRACK_FLAGS and the backtrack charge) }
+ *     backtracks?: true (the child starts with BACKTRACK_FLAGS and the backtrack charge), awaits?: true (`run` answers a
+ *     promise: `linearAsync`, the kind 'linear' only) }
  * → the verdict of `linear` / `bounded` (+ `err` when the child failed). `files` defaults to the module itself.
  */
 export function judgeInChild(spec, { timeout = 120000 } = {}) {
@@ -252,6 +265,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '-
   startWorkMeter({ backtracks: !!spec.backtracks });
   const M = createRequire(import.meta.url)(spec.module);
   const run = (0, eval)(spec.run), mk = (0, eval)(spec.mk);
-  const v = (spec.kind === 'bounded' ? bounded : linear)(mk, (x) => run(M, x), spec.n, spec.files || [spec.module], spec.opts || {});
+  const v = await (spec.awaits ? linearAsync : spec.kind === 'bounded' ? bounded : linear)(mk, (x) => run(M, x), spec.n, spec.files || [spec.module], spec.opts || {});
   process.stdout.write(JSON.stringify(v) + '\n');
 }

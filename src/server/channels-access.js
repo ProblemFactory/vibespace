@@ -1134,10 +1134,12 @@ function create(engineCtx) {
     }
     const t = now();
     await store.index.update(() => { const e2 = store.index.entry(adapterId, convId, { create: false }); if (e2) e2.policy = mode === null ? null : { mode, by, at: t }; }, { durable: true });
-    try { store.audit({ kind: 'policy', op: 'set', scope: { kind: 'conversation', id: `${adapterId}/${convId}` }, mode, at: t, by }); } catch {}
+    const told = store.audit({ kind: 'policy', op: 'set', scope: { kind: 'conversation', id: `${adapterId}/${convId}` }, mode, at: t, by });
     notify([convId]);
     const { en, rec } = convFor(adapterId, convId);
-    return { ok: true, policy: policyFor(rec, en) };
+    const out = { ok: true, policy: policyFor(rec, en) };
+    await told;   // B-574d (主开发 r15481 (7), r15483): asked where the act stood, its place in the file; waited for before the act is said — it never fails the act
+    return out;
   }
   /** A USER-written grant (origin `user`), or `level:null` to remove the
    *  user's own row; the assignment's and a request's rows are other rows. */
@@ -1154,18 +1156,22 @@ function create(engineCtx) {
       if (!v.ok) return { ok: false, code: 'bad-grant', error: v.error };
       const w = CG.setLevel(CG.RES.user(key), v.grant.principal, null, { by });
       if (!w.ok) return { ok: false, code: w.code, error: w.error };
-      try { store.audit({ kind: 'acl', op: 'revoke', principal: v.grant.principal, scope, origin: 'user', at: t, by }); } catch {}
+      const told = store.audit({ kind: 'acl', op: 'revoke', principal: v.grant.principal, scope, origin: 'user', at: t, by });
       notify([convId]);
-      return { ok: true, reach: reachView(store.index.peek(key)) };
+      const out = { ok: true, reach: reachView(store.index.peek(key)) };
+      await told;
+      return out;
     }
     const v = ACL.validateGrant({ principal, scope, level, origin: 'user', at: t, by });
     if (!v.ok) return { ok: false, code: 'bad-grant', error: v.error };
     const w = CG.setLevel(CG.RES.user(key), v.grant.principal, v.grant.level === 'hidden' ? null : v.grant.level, { at: t, by });
     if (!w.ok) return { ok: false, code: w.code, error: w.error };
-    try { store.audit({ kind: 'acl', op: 'grant', principal: v.grant.principal, scope, level, origin: 'user', at: t, by }); } catch {}
+    const told = store.audit({ kind: 'acl', op: 'grant', principal: v.grant.principal, scope, level, origin: 'user', at: t, by });
     notify([convId]);
     const wakes = wakeReachDiff(adapterId, reach0);
-    return { ok: true, reach: reachView(store.index.peek(key)), ...(wakes ? { wakes } : {}) };
+    const out = { ok: true, reach: reachView(store.index.peek(key)), ...(wakes ? { wakes } : {}) };
+    await told;
+    return out;
   }
   function reachView(en) {
     if (!en) return null;
@@ -1215,7 +1221,7 @@ function create(engineCtx) {
       } catch (e) { log.warn(`[channels] ${en.key}: could not file the reach request: ${(e && e.message) || e}`); }
     }
     await store.index.update(() => { const e2 = store.index.entry(adapterId, convId, { create: false }); if (!e2) return; healP2(e2); e2.reachRequests.push(req); if (e2.reachRequests.length > 50) e2.reachRequests.splice(0, e2.reachRequests.length - 50); }, { durable: true });
-    try { store.audit({ kind: 'acl', op: 'request', principal: req.principal, scope: req.scope, why: reason, at: t, by: 'agent' }); } catch {}
+    store.auditLater({ kind: 'acl', op: 'request', principal: req.principal, scope: req.scope, why: reason, at: t, by: 'agent' });
     notify([convId]);
     return { ok: true, request: { ...req }, ...(req.todoId ? { filed: CN.filedLine('channel-access-request', req.id, OF.tray()) } : {}) };
   }
@@ -1301,12 +1307,13 @@ function create(engineCtx) {
     }, { durable: true });
     if (refused) return { ok: false, code: refused.code, error: refused.error };
     if (!applied) return { ok: false, code: 'bad-state', error: 'request already decided (in another window, a moment ago)' };
-    try { store.audit({ kind: 'acl', op: approve ? 'grant' : 'deny', principal: req.principal, scope: req.scope, level: approve ? 'visible' : null, origin: 'request', requestId, at: t, by }); } catch {}
+    const told = store.audit({ kind: 'acl', op: approve ? 'grant' : 'deny', principal: req.principal, scope: req.scope, level: approve ? 'visible' : null, origin: 'request', requestId, at: t, by });
     if (req.todoId && userTodos && typeof userTodos.get === 'function') {
       // r3: a pointer the owner HID takes the decision too (the record then says what was decided, never «hidden»)
       try { const it = userTodos.get(req.todoId); if (it && (it.status === 'open' || CN.isHidden(it)) && it.sessionKey === INBOX_KEY) userTodos.resolveAnswered([req.todoId], approve ? 'allowed' : 'denied', person ? { decidedBy: 'person', decidedAt: t } : null); } catch {}   // lane chat-needs-you-card: the card's record says which; r2: and whose (the person verdict's mark)
     }
     notify([en.id]);
+    await told;
     return { ok: true, request: { ...req, status: approve ? 'approved' : 'denied' }, grant };
   }
 
@@ -1326,8 +1333,9 @@ function create(engineCtx) {
     const v = ACL.validateDirectory(value);
     if (!v.ok) return { ok: false, code: 'bad-request', error: v.error };
     await store.adapters.update(() => { rec.agentDirectory = v.directory; });
-    try { store.audit({ kind: 'acl', op: 'directory', adapterId, directory: v.directory, at: now(), by: 'user' }); } catch {}
+    const told = store.audit({ kind: 'acl', op: 'directory', adapterId, directory: v.directory, at: now(), by: 'user' });
     notify([]);
+    await told;
     return { ok: true, agentDirectory: v.directory };
   }
   /** W1: what `watch <conv|account>` names, judged for THIS agent — reach FIRST (a hidden conversation is the uniform
@@ -1404,7 +1412,7 @@ function create(engineCtx) {
     // the grain AS READ (the legacy lift + the access rule applied) minus this agent's row, plus the new one
     const r = await setGrain(tg.adapterId, tg.grain, { watchers: [...cur.watchers.filter((w) => w && pkOf(w.principal) !== pk), row] }, { by: `agent:${ctx.id}` });
     if (!r || !r.ok) return r;
-    try { store.audit({ kind: 'acl', op: 'agent-watch', principal, scope: tg.key ? { kind: 'conversation', id: tg.key } : { kind: 'adapter', id: tg.adapterId }, delivery: d, keywords: fl.keywords, rules: fl.filter ? fl.filter.rules.map((x) => x.kind) : [], at: now(), by: 'agent' }); } catch {}
+    await store.audit({ kind: 'acl', op: 'agent-watch', principal, scope: tg.key ? { kind: 'conversation', id: tg.key } : { kind: 'adapter', id: tg.adapterId }, delivery: d, keywords: fl.keywords, rules: fl.filter ? fl.filter.rules.map((x) => x.kind) : [], at: now(), by: 'agent' });
     return withRoad({ ok: true, set: true, delivery: d, target: tg.key ? agentId(tg.key) : tg.adapterId, title: tg.key ? agentTitle(tg.en, tg.en.id) : tg.title, keywords: fl.keywords, what: WS.watchWhatWords(row), how: WS.watchHowWords(row), replaced: !!mine });
   }
   /** lane agent-watch-parity: READ BACK — what notifies THIS agent. At one grain (`ref`, judged like `watch`: reach
@@ -1476,7 +1484,7 @@ function create(engineCtx) {
     // which the writer then kept (removed:true, the row still stored, its slot held, the wake live again at a re-grant)
     const r = await setGrain(adapterId, grain, { watchers: cur.watchers.filter((w) => !(w && pkOf(w.principal) === pk && F.watchOriginOf(w) === 'agent')), drop: [pk] }, { by: `agent:${ctx.id}` });
     if (!r || !r.ok) return r;
-    try { store.audit({ kind: 'acl', op: 'agent-unwatch', principal: { kind: 'agent', id: ctx.id }, scope: grain.kind === 'conversation' ? { kind: 'conversation', id: `${adapterId}/${grain.convId}` } : { kind: 'adapter', id: adapterId }, at: now(), by: 'agent' }); } catch {}
+    await store.audit({ kind: 'acl', op: 'agent-unwatch', principal: { kind: 'agent', id: ctx.id }, scope: grain.kind === 'conversation' ? { kind: 'conversation', id: `${adapterId}/${grain.convId}` } : { kind: 'adapter', id: adapterId }, at: now(), by: 'agent' });
     return { ok: true, removed: true };
   }
   /** verify r1 F1: the mark the USER's removal of an agent's own watch leaves — `agentWatchBlocks[scope|principal] = {at, by}`;
@@ -1563,7 +1571,7 @@ function create(engineCtx) {
     }
     // the table keeps at most 100 requests: DECIDED ones go first, an open one is never dropped (verify r1 F2)
     await store.index.update((ix) => { const list = Array.isArray(ix.watchRequests) ? ix.watchRequests : (ix.watchRequests = []); list.push(req); while (list.length > 100) { const i = list.findIndex((r) => !(r && r.status === 'open')); if (i < 0) break; list.splice(i, 1); } }, { durable: true });
-    try { store.audit({ kind: 'acl', op: 'watch-request', principal: req.principal, scope, delivery: 'wake', at: t, by: 'agent' }); } catch {}
+    store.auditLater({ kind: 'acl', op: 'watch-request', principal: req.principal, scope, delivery: 'wake', at: t, by: 'agent' });
     notify([]);
     return { ok: true, proposed: true, request: { id: req.id, status: 'open', expiresAt: req.expiresAt }, dailyWakeCap: row.dailyWakeCap, expiresAt: req.expiresAt, ...(req.todoId ? { filed: CN.filedLine('channel-watch-request', req.id, OF.tray()) } : {}) };
   }
@@ -1607,11 +1615,12 @@ function create(engineCtx) {
       if (undo && endedAs !== 'approved') { try { const g2 = grainReadAt(req0.adapterId, req0.grain) || { watchers: [] }; const u = await setGrain(req0.adapterId, req0.grain, { watchers: [...g2.watchers.filter((x) => x && pkOf(x.principal) !== undo.pk), ...(undo.prev ? [undo.prev] : [])] }, { by }); if (!u || !u.ok) throw new Error((u && (u.error || u.code)) || 'refused'); } catch (e) { log.warn(`[channels] ${requestId}: the Allow's watch could not be taken back after the request ended ${endedAs} (${(e && e.message) || e}) — a live watch may stand on it`); } }   // the shoulds: a take-back that fails is said
       return { ok: false, code: 'bad-state', error: 'request already decided (in another window, a moment ago)', ...(endedAs ? { state: endedAs } : {}) };
     }
-    try { store.audit({ kind: 'acl', op: approve ? 'watch-approve' : 'watch-deny', principal: req0.principal, scope: req0.scope, requestId, at: t, by }); } catch {}
+    const told = store.audit({ kind: 'acl', op: approve ? 'watch-approve' : 'watch-deny', principal: req0.principal, scope: req0.scope, requestId, at: t, by });
     if (req0.todoId && userTodos && typeof userTodos.get === 'function') {
       try { const it = userTodos.get(req0.todoId); if (it && it.status === 'open' && it.sessionKey === INBOX_KEY) userTodos.resolveAnswered([req0.todoId], approve ? 'allowed' : 'denied', person ? { decidedBy: 'person', decidedAt: t } : null); } catch {}   // lane chat-needs-you-card: the card's record says which; r2: and whose (the person verdict's mark)
     }
     notify([]);
+    await told;
     return { ok: true, request: { ...req0, status: approve ? 'approved' : 'denied' } };
   }
   /** A HELD DELIVERY NOBODY CLICKED SAYS ITS AGE OR ASKS (lane wake-approve-card r6 — 主开发: a boot on old data delivered every
@@ -1766,7 +1775,7 @@ function create(engineCtx) {
       const day2 = req.held.since ? OF.when(req.held.since) : 'an unknown date', drop = heldDroppedOf(req), line = heldLine(req.held.n, who, day2, drop, heldDoubtOf(req)), key = heldKey(req.held.n, who, day2, drop, heldDoubtOf(req));   // bl-msg B-84b4 r2: the boot's hold reshapes LAST — it says the doubt too
       try { userTodos.reshapeItems((it) => { if (it.id !== open.todoId || it.status !== 'open' || it.text === line) return false; it.text = line; if (it.i18n) it.i18n = { ...it.i18n, text: key }; return true; }); } catch {}
     }
-    try { store.audit({ kind: 'watch', op: 'held-aside', principal: w.principal, scope, requestId: req.id, n: moved, since, at: t, by: 'system' }); } catch {}
+    store.auditLater({ kind: 'watch', op: 'held-aside', principal: w.principal, scope, requestId: req.id, n: moved, since, at: t, by: 'system' });
     log.log(`[channels] ${scope.kind}:${scope.id}: ${moved} hit(s) for ${pk} held since ${since ? new Date(since).toISOString() : 'an unknown time'} — too old to deliver by itself; the owner decides (${req.id}, deliver / discard)`);
     notify([]);
     return { ok: true, requestId: req.id, n: moved };
@@ -1848,7 +1857,7 @@ function create(engineCtx) {
     const plan = !approve ? null : rec ? deliverPlanOf(rec, req0) : { carry: heldConvsOf(req0).filter((c) => !heldSpent(c)), rest: [], via: null };
     const carryKeys = plan ? new Set(plan.carry.map((c) => c.key)) : null;
     const only = plan && plan.rest.length ? carryKeys : null;   // r15: a press that releases the WHOLE request releases it as before (releaseAside counts its unreadable entries then — test-channel-agent-watch ⑧ (c)); only a partial press narrows
-    let applied = false, touched = 0, skipped = 0, dropped = null, released = null, doubtWas = 0;
+    let applied = false, touched = 0, skipped = 0, dropped = null, released = null, doubtWas = 0, told = null;
     await store.index.update((ix) => {
       const r2 = (Array.isArray(ix.watchRequests) ? ix.watchRequests : []).find((r) => r && r.id === req0.id);
       if (!r2 || r2.status !== 'open') return;
@@ -1865,7 +1874,7 @@ function create(engineCtx) {
     if (!applied) return { ok: false, code: 'bad-state', error: 'request already decided (in another window, a moment ago)' };
     const resolve = (fact) => { if (req0.todoId && userTodos && typeof userTodos.get === 'function') { try { const it = userTodos.get(req0.todoId); if (it && it.status === 'open') userTodos.resolveAnswered([req0.todoId], approve ? 'delivered' : 'discarded', { ...(person ? { decidedBy: 'person', decidedAt: t } : {}), ...fact, ...(dropped ? { dropped } : {}) }); } catch {} } };
     if (!approve) {
-      try { store.audit({ kind: 'watch', op: 'held-discard', principal: req0.principal, scope: req0.scope, requestId: req0.id, n: touched, at: t, by }); } catch {}
+      told = store.audit({ kind: 'watch', op: 'held-discard', principal: req0.principal, scope: req0.scope, requestId: req0.id, n: touched, at: t, by });
       resolve({ n: touched });
     }
     // r15 — NEVER «delivered» FOR A ROW STILL PENDING: what this press released and nothing carried (the block refused — the daily
@@ -1905,7 +1914,7 @@ function create(engineCtx) {
     if (approve && !settled) { try { await settle(delivery); } catch (e) { log.warn(`[channels] ${req0.id}: the press's re-hold could not be written (${(e && e.message) || e}) — the next boot reconciles it`); } }
     const went = touched - back;
     if (approve) {
-      try { store.audit({ kind: 'watch', op: 'held-deliver', principal: req0.principal, scope: req0.scope, requestId: req0.id, n: went, ...(reopened ? { stillHeld: still } : {}), at: t, by }); } catch {}
+      told = store.audit({ kind: 'watch', op: 'held-deliver', principal: req0.principal, scope: req0.scope, requestId: req0.id, n: went, ...(reopened ? { stillHeld: still } : {}), at: t, by });
       if (!reopened) resolve({ n: went });
       else if (req0.todoId && userTodos && typeof userTodos.reshapeItems === 'function') {
         const rq = reqNow(), who = heldWho({ principal: rq.principal || {} }), day = rq.held.since ? OF.when(rq.held.since) : 'an unknown date', drop = heldDroppedOf(rq), dbt = heldDoubtOf(rq), line = heldLine(still, who, day, drop, dbt), key = heldKey(still, who, day, drop, dbt);   // the cure of batch 10: a press refused before its send reopens the card WITH its doubt
@@ -1916,6 +1925,7 @@ function create(engineCtx) {
     const rq = reqNow();
     const held = rq.held ? { ...rq.held, convs: heldConvsOf(rq).map(({ rows, ...c }) => c) } : undefined;   // the answer never echoes the records
     const out = { ok: true, request: { ...rq, ...(held ? { held } : {}), status: reopened ? 'open' : approve ? 'approved' : 'denied' }, ...(skipped ? { skipped } : {}), ...(dropped ? { dropped } : {}) };   // r9: unreadable rows skipped — said; r12: the part dropped — said
+    await told;   // B-574d (主开发 r15483): what the press did is in the audit file before it is answered
     if (!approve) return { ...out, discarded: touched };
     if (!touched && !reopened) return { ...out, delivered: false, n: 0, why: 'nothing-left', note: 'nothing was left to deliver — its conversations are gone' };
     const carried = delivery && delivery.ok && Number(delivery.n) > went ? { carried: Number(delivery.n) } : {};   // the same block took the watcher's newer hits too — said, never folded into «n»
@@ -2026,7 +2036,7 @@ function create(engineCtx) {
     const t = now();
     const ended = by === 'expired';
     return store.index.update((ix) => { const r2 = (Array.isArray(ix.watchRequests) ? ix.watchRequests : []).find((r) => r && r.id === req.id); if (!r2 || r2.status !== 'open') return; r2.status = ended ? 'expired' : 'denied'; r2.decidedAt = t; r2.decidedBy = ended ? 'expired' : `item-${String(status)}-by-${String(by || 'user')}`; if (r2.kind === 'held') releaseAside(r2, false); })   // r6: a held digest nobody decided is discarded, never sent
-      .then(() => { try { store.audit({ kind: 'acl', op: ended ? 'watch-expire' : 'watch-deny', principal: req.principal, scope: req.scope, requestId: req.id, at: t, by: ended ? 'system' : 'user', via: 'item' }); } catch { } notify([]); })
+      .then(() => { const line = { kind: 'acl', op: ended ? 'watch-expire' : 'watch-deny', principal: req.principal, scope: req.scope, requestId: req.id, at: t, by: ended ? 'system' : 'user', via: 'item' }; const told = ended ? store.auditLater(line) : store.audit(line); notify([]); return told; })
       .catch((e) => log.warn(`[channels] ${req.id}: its item left 'open' but the request could not be settled: ${(e && e.message) || e}`));
   }
   if (userTodos && typeof userTodos.onStatus === 'function') {
@@ -2063,7 +2073,7 @@ function create(engineCtx) {
       applied = true; r2.status = 'withdrawn'; r2.decidedAt = t; r2.decidedBy = 'agent';
     }, { durable: true });
     if (!applied) return { ok: false, code: 'not-withdrawable', error: `wake request ${id} was decided a moment ago (in another window)` };
-    try { store.audit({ kind: 'acl', op: 'watch-withdraw', principal: r0.principal, scope: r0.scope, requestId: id, at: t, by: 'agent', ...(typeof why === 'string' && why.trim() ? { why: why.trim().slice(0, 200) } : {}) }); } catch { }
+    store.auditLater({ kind: 'acl', op: 'watch-withdraw', principal: r0.principal, scope: r0.scope, requestId: id, at: t, by: 'agent', ...(typeof why === 'string' && why.trim() ? { why: why.trim().slice(0, 200) } : {}) });
     if (r0.todoId && userTodos && typeof userTodos.resolveAnswered === 'function') { try { userTodos.resolveAnswered([r0.todoId], 'agent'); } catch { } }
     notify([]);
     return { ok: true, request: { id, status: 'withdrawn', decidedAt: t } };
@@ -2077,7 +2087,7 @@ function create(engineCtx) {
     const went = [];
     await store.index.update((ix) => { for (const r2 of Array.isArray(ix.watchRequests) ? ix.watchRequests : []) if (r2 && r2.status === 'open' && due.has(r2.id)) { r2.status = 'expired'; r2.decidedAt = t; r2.decidedBy = 'expired'; if (r2.kind === 'held') releaseAside(r2, false); went.push({ ...r2 }); } });   // r6: a held digest past its end is discarded
     for (const r of went) {
-      try { store.audit({ kind: 'acl', op: 'watch-expire', principal: r.principal, scope: r.scope, requestId: r.id, at: t, by: 'system', via: 'lifetime' }); } catch { }
+      store.auditLater({ kind: 'acl', op: 'watch-expire', principal: r.principal, scope: r.scope, requestId: r.id, at: t, by: 'system', via: 'lifetime' });
       if (r.todoId && userTodos && typeof userTodos.resolveAnswered === 'function') { try { userTodos.resolveAnswered([r.todoId], 'expired'); } catch { } }
     }
     if (went.length) notify([]);
@@ -2138,7 +2148,7 @@ function create(engineCtx) {
       let it = null; try { it = o.todoId && userTodos && typeof userTodos.get === 'function' ? userTodos.get(o.todoId) : null; } catch { }
       if (o.res) {
         n++;
-        try { store.audit({ kind: 'watch', op: 'held-press-reconciled', requestId: o.id, n: o.res.went, ...(o.res.still ? { stillHeld: o.res.still } : {}), ...(o.res.inDoubt ? { inDoubt: o.res.inDoubt } : {}), at: t, by: 'system' }); } catch { }
+        store.auditLater({ kind: 'watch', op: 'held-press-reconciled', requestId: o.id, n: o.res.went, ...(o.res.still ? { stillHeld: o.res.still } : {}), ...(o.res.inDoubt ? { inDoubt: o.res.inDoubt } : {}), at: t, by: 'system' });
         if (o.res.inDoubt) log.log(`[channels] ${o.id}: the stop came inside the delivery's send — ${o.res.inDoubt} of the held message(s) may already have reached the agent; the card says so and the person decides`);   // lane bl-msg B-84b4
         log.log(`[channels] ${o.id}: a Deliver press was cut short by a stop — ${o.res.still ? `${o.res.still} held message(s) back on its card (open again)` : `its delivery was found done (${o.res.went})`}`);
       }
@@ -3374,15 +3384,18 @@ function create(engineCtx) {
     // new shape delivers them, or the prune below drops the orphans)
     for (const pk of [...changedW, ...droppedInert.map((w) => pkOf(w.principal))]) { clearWakeTimer(kind === 'conversation' ? `${site.key}|${pk}` : `scope:${kind === 'account' ? 'acct' : 'pat'}:${site.id}|${pk}`); }
     await prunePending(adapterId, kind === 'conversation' ? site.key : null);
-    for (const r of removedA) auditGrant('revoke', r.principal, site, t, by);
-    for (const r of addedA) auditGrant('grant', r.principal, site, t, by);
-    for (const pk of changedW) { const nw = watchers.find((w) => pkOf(w.principal) === pk); try { store.audit({ kind: 'watch', op: nw ? 'set' : 'unset', principal: (nw || prevW.get(pk)).principal, scope: site.scope, notify: nw ? nw.notify : null, at: t, by }); } catch {} }
-    for (const w of watchers) if (!beforeW.has(pkOf(w.principal))) { try { store.audit({ kind: 'watch', op: 'set', principal: w.principal, scope: site.scope, notify: w.notify, at: t, by }); } catch {} }
-    for (const w of droppedInert) { try { store.audit({ kind: 'watch', op: 'unset', principal: w.principal, scope: site.scope, notify: w.notify, inert: true, at: t, by }); } catch {} }
+    const told = [];
+    for (const r of removedA) told.push(auditGrant('revoke', r.principal, site, t, by));
+    for (const r of addedA) told.push(auditGrant('grant', r.principal, site, t, by));
+    for (const pk of changedW) { const nw = watchers.find((w) => pkOf(w.principal) === pk); told.push(store.audit({ kind: 'watch', op: nw ? 'set' : 'unset', principal: (nw || prevW.get(pk)).principal, scope: site.scope, notify: nw ? nw.notify : null, at: t, by })); }
+    for (const w of watchers) if (!beforeW.has(pkOf(w.principal))) { told.push(store.audit({ kind: 'watch', op: 'set', principal: w.principal, scope: site.scope, notify: w.notify, at: t, by })); }
+    for (const w of droppedInert) { told.push(store.audit({ kind: 'watch', op: 'unset', principal: w.principal, scope: site.scope, notify: w.notify, inert: true, at: t, by })); }
     if (kind === 'conversation') notify([site.convId]); else notify([], { full: true });
     const wakes = wakeReachDiff(adapterId, reach0);   // r6: a person's re-grant that makes inert wakes live is SAID (and audited)
-    if (wakes) { try { store.audit({ kind: 'watch', op: 'reach', scope: site.scope, reactivated: wakes.reactivated.map((x) => `${x.principal}@${x.grain}:${x.id}`), madeInert: wakes.madeInert.map((x) => `${x.principal}@${x.grain}:${x.id}`), at: t, by }); } catch {} }
-    return { ok: true, ...grainAnswer(rec, site, t), ...(wakes ? { wakes } : {}) };
+    if (wakes) told.push(store.audit({ kind: 'watch', op: 'reach', scope: site.scope, reactivated: wakes.reactivated.map((x) => `${x.principal}@${x.grain}:${x.id}`), madeInert: wakes.madeInert.map((x) => `${x.principal}@${x.grain}:${x.id}`), at: t, by }));
+    const out = { ok: true, ...grainAnswer(rec, site, t), ...(wakes ? { wakes } : {}) };
+    await Promise.all(told);   // B-574d (主开发 r15483): the lines stand before the person hears «saved» — owed by name when the disk takes none, the act stands on its own rows
+    return out;
   }
   /** lane lg-group-parents (B-526c): an inline filter's id (minted per grain + principal — the same test the grain's own GC reads),
    *  a stored filter's BODY (what validateFilter answers), the agents' blocks at one grain as they stand (pk → {at, by}). */
@@ -3537,7 +3550,7 @@ function create(engineCtx) {
     const n = got.completed.length;
     if (!n) return { completed: [], skipped: owed.skipped };
     log.log(`[channels] boot: completed ${n} part${n === 1 ? '' : 's'} of the Access dialog's acts the stop cut short (on disk in the grants record, not yet in the channel index): ${got.completed.slice(0, 8).join(' · ')}${n > 8 ? ` · and ${n - 8} more` : ''}`);
-    try { store.audit({ kind: 'watch', op: 'complete', parts: got.completed.slice(0, 50), at: now(), by: 'boot' }); } catch {}
+    store.auditLater({ kind: 'watch', op: 'complete', parts: got.completed.slice(0, 50), at: now(), by: 'boot' });
     notify([], { full: true });
     return { completed: got.completed, skipped: owed.skipped };
   }
@@ -3653,7 +3666,7 @@ function create(engineCtx) {
     return out;
   }
   function auditGrant(op, principal, site, t, by) {
-    try { store.audit({ kind: 'acl', op, principal, scope: site.scope, level: op === 'grant' ? 'visible' : null, origin: 'access', at: t, by }); } catch {}
+    return store.audit({ kind: 'acl', op, principal, scope: site.scope, level: op === 'grant' ? 'visible' : null, origin: 'access', at: t, by });
   }
   /** Does any watcher, conversation filter or rule still name `fid`? Called inside an update with its view `ix`.
    *  B-f37d A3 (主开发 r6646 / r6705): A CHECK THAT ONLY READS DOES NOT MARK THE MAP TOUCHED — the rows are read through the
@@ -3760,7 +3773,7 @@ function create(engineCtx) {
     });
     if (touched === null) return null;
     const of = reach && reach.of > 1 ? reach.of : 0;
-    try { store.audit({ kind: 'watch', op: 'held-discard', principal: r0.principal, scope: r0.scope, requestId: r0.id, n: touched, at: t, by: 'system', why }); } catch {}
+    store.auditLater({ kind: 'watch', op: 'held-discard', principal: r0.principal, scope: r0.scope, requestId: r0.id, n: touched, at: t, by: 'system', why });
     const what = why === 'access-removed' ? 'the access its watcher lived by' : why === 'not-covered' ? 'the rule\'s reach over its conversation' : 'the rule';
     if (r0.todoId && userTodos && typeof userTodos.get === 'function') {
       try { const it = userTodos.get(r0.todoId); if (it && it.status === 'open') userTodos.resolveAnswered([r0.todoId], 'discarded', { n: touched + before, why, ...(of ? { convs: of } : {}) }); } catch (e) { log.warn(`[channels] ${r0.id}: ${what} is gone and its ${touched} held hit(s) were discarded, but the card could not be closed (${(e && e.message) || e})`); }
@@ -3792,7 +3805,7 @@ function create(engineCtx) {
     });
     if (n === null || !req) return null;
     const drop = heldDroppedOf(req), who = heldWho({ principal: req.principal || {} });
-    try { store.audit({ kind: 'watch', op: 'held-discard', principal: r0.principal, scope: r0.scope, requestId: r0.id, n, at: t, by: 'system', why: drop.why, part: { convs: reach.out.map((o) => o.c.key), of: reach.of } }); } catch {}
+    store.auditLater({ kind: 'watch', op: 'held-discard', principal: r0.principal, scope: r0.scope, requestId: r0.id, n, at: t, by: 'system', why: drop.why, part: { convs: reach.out.map((o) => o.c.key), of: reach.of } });
     if (req.todoId && userTodos && typeof userTodos.reshapeItems === 'function') {
       const day = req.held.since ? OF.when(req.held.since) : 'an unknown date', line = heldLine(req.held.n, who, day, drop, heldDoubtOf(req)), key = heldKey(req.held.n, who, day, drop, heldDoubtOf(req));   // bl-msg B-84b4 r2
       try { userTodos.reshapeItems((it) => { if (it.id !== req.todoId || it.status !== 'open' || it.text === line) return false; it.text = line; if (it.i18n) it.i18n = { ...it.i18n, text: key }; return true; }); } catch {}
@@ -3879,8 +3892,9 @@ function create(engineCtx) {
     await store.index.update((ix) => { const tb = ix.patternAssignments || {}; const fids = g.watchers.map((w) => w.filterId).filter(Boolean); delete tb[id]; for (const fid of fids) if (/^f-pattern-/.test(fid) && !filterReferenced(ix, fid)) delete filtersOf(ix)[fid]; }, { durable: true });
     for (const w of g.watchers) clearWakeTimer(`scope:pat:${id}|${pkOf(w.principal)}`);
     await prunePending(adapterId);
-    for (const r of g.access) auditGrant('revoke', r.principal, { scope: { kind: 'pattern', id } }, t, by);
+    const told = g.access.map((r) => auditGrant('revoke', r.principal, { scope: { kind: 'pattern', id } }, t, by));
     notify([], { full: true });
+    await Promise.all(told);
     return { ok: true, removed: true, id };
   }
 

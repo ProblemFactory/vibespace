@@ -439,10 +439,11 @@ function create(engineCtx) {
   const withMount = (answer, choice) => { const m = mountNamed(choice); return m ? { ...answer, fromMount: m } : answer; };
   /** ONE audit line per copy a verb BEGINS a consent with (start / connect /
    *  re-authorize — Connect's re-check of the same client is not a copy). */
-  function auditMountCopy(choice, mod, adapterId = null) {
+  async function auditMountCopy(choice, mod, adapterId = null) {
     if (!choice || !choice.fromMount) return;
-    try { store.audit({ kind: 'auth', op: 'client-from-mount', mountId: choice.fromMount.mountId, adapterKind: mod.kind, adapterId, clientIdPrefix: String(choice.credential.appId || '').slice(0, 12), at: now(), by: 'user' }); } catch {}
+    const told = store.audit({ kind: 'auth', op: 'client-from-mount', mountId: choice.fromMount.mountId, adapterKind: mod.kind, adapterId, clientIdPrefix: String(choice.credential.appId || '').slice(0, 12), at: now(), by: 'user' });
     log.log(`[channels] ${adapterId || mod.kind}: the OAuth client of storage mount ${choice.fromMount.mountId} copied onto the ${mod.kind} sign-in`);   // B-ae8c (r11934): the storage by its id (its name is a person's word); the account type by its kind
+    await told;
   }
   /** Does the account already hold THIS client? (a same-id custom client
    *  with a new secret is the same client — its secret is replaced in place) */
@@ -841,7 +842,7 @@ function create(engineCtx) {
     // makes once) — a status answer carries it, so a closing dialog ends what ITS page started even when an answer never came
     const ref = typeof input.ref === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(input.ref) ? input.ref : null;
     const r = await beginPending(mod, choice, { options: input.options, origin: typeof input.origin === 'string' ? input.origin : null, road: askedRoad(input.road), ref });
-    auditMountCopy(choice, mod);
+    await auditMountCopy(choice, mod);
     return withMount({ ...r, url: r.flow && r.flow.consentUrl }, choice);   // verify r3: the answer names the client copied
   }
   function pendingOrThrow(flowId, kind = null) {
@@ -965,7 +966,7 @@ function create(engineCtx) {
     catch (err) { dropLive(rec.id, 'connect refused'); paceCarry.delete(rec.id); throw err; }   // a refused begin on a fresh record leaves nothing behind (not even its ghost bucket)
     await store.adapters.update((a) => { a.adapters.push(rec); });
     const joined = await joinedNote(rec.id);
-    auditMountCopy(choice, mod, rec.id);
+    await auditMountCopy(choice, mod, rec.id);
     notify([]);
     return withMount({ adapter: adapterView(rec), flow: safeFlow(flow), ...joined }, choice);
   }
@@ -1070,13 +1071,13 @@ function create(engineCtx) {
     cancelChainOf(rec.id);   // lane lark-consent-chain: a newer press is the sign-in (a Connect's later pages end)
     if (choice && !sameClient(rec, choice)) {
       const r = await beginPending(mod, choice, { target: rec, origin, road });
-      auditMountCopy(choice, mod, rec.id);
+      await auditMountCopy(choice, mod, rec.id);
       await store.adapters.update(() => { rec.lastAuthError = null; });
       notify([]);
       return withMount({ adapter: adapterView(rec), flow: r.flow, rebind: true, credentialKey: choice.credentialKey }, choice);
     }
     if (choice && choice.credentialKey === CUSTOM_KEY) await store.adapters.update(() => { rec.credential = choice.credential; });   // same id, the secret replaced in place
-    auditMountCopy(choice, mod, rec.id);
+    await auditMountCopy(choice, mod, rec.id);
     if (rec.credentialKey === OWN_KEY) await inlineLegacyClient(rec);
     const e = adapterFor(rec);
     assertResolvable(mod, rec);
@@ -1412,7 +1413,7 @@ function create(engineCtx) {
     // local copy is answered as left, whole, and stays listed (its mark stands)
     if (r && r.refused) {
       log.warn(`[channels] ${rec.id}: removed, but its local copy was NOT removed (${r.refused}: ${r.error})`);
-      try { store.audit({ kind: 'account', op: 'purge-refused', id: rec.id, why: r.refused, at: now() }); } catch {}
+      await store.audit({ kind: 'account', op: 'purge-refused', id: rec.id, why: r.refused, at: now() });
       return { purged: false, left: ['logs', 'files', 'own'], proposals: ended.length, journalClean, refused: r.refused };
     }
     // 主开发 r2878: ONE OF THREE a folder — removed, was not there, COULD NOT BE REMOVED; «purged» only when nothing is left
@@ -1420,7 +1421,7 @@ function create(engineCtx) {
     const left = Array.isArray(r.left) ? r.left : [];
     if (left.length) log.warn(`[channels] ${rec.id}: removed, but part of its local copy could NOT be removed now (${left.map((x) => `${x.folder}: ${x.code}`).join('; ')}) — listed on the Channels panel with Try again (nothing removes it by itself)`);
     else log.log(`[channels] ${rec.id}: removed with its local copy (${said('logs', 'message logs')}, ${said('files', 'fetched files')}, ${said('own', 'pictures and memos')}, ${ended.length} ended proposal(s)) — the adapter declares purge-on-remove`);
-    try { store.audit({ kind: 'account', op: left.length ? 'purge-left' : journalClean ? 'purge' : 'purge-owed', id: rec.id, proposals: ended.length, ...(left.length ? { left: left.map((x) => x.folder) } : {}), at: now() }); } catch {}
+    await store.audit({ kind: 'account', op: left.length ? 'purge-left' : journalClean ? 'purge' : 'purge-owed', id: rec.id, proposals: ended.length, ...(left.length ? { left: left.map((x) => x.folder) } : {}), at: now() });
     return { purged: !left.length, left: left.map((x) => x.what), proposals: ended.length, journalClean, ...(stampsHeld && indexClean ? { stampsHeld } : {}), ...(r.markUnwritten ? { markUnwritten: true } : {}) };   // r1542 (1): the person's answer says a failed compaction
   }
   /** r2943 (B-92fc, L1): «TRY AGAIN» — a PERSON's press on the Channels panel's line that shows what is left of a removed account: its
@@ -1448,8 +1449,9 @@ function create(engineCtx) {
     const left = Array.isArray(r && r.left) ? r.left : [];
     if (left.length) log.warn(`[channels] ${id}: tried again — part of its local copy could still NOT be removed (${left.map((x) => `${x.folder}: ${x.code}`).join('; ')}) — it stays listed`);
     else log.log(`[channels] ${id}: tried again — the rest of its local copy was removed`);
-    try { store.audit({ kind: 'account', op: left.length ? 'purge-again-left' : 'purge-again', id, ...(left.length ? { left: left.map((x) => x.folder) } : {}), at: now() }); } catch {}
+    const told = store.audit({ kind: 'account', op: left.length ? 'purge-again-left' : 'purge-again', id, ...(left.length ? { left: left.map((x) => x.folder) } : {}), at: now() });
     notify([]);
+    await told;
     return { ok: true, id, done: !left.length, ...(left.length ? { purgeLeft: left.map((x) => x.what) } : {}), ...(stampsClean ? {} : r && r.stampsHeld ? { stampsHeld: r.stampsHeld } : { journalOwed: true }), ...(journalClean ? {} : { journalOwed: true }), ...(r.markUnwritten ? { markUnwritten: true } : {}) };
   }
   /** DUPLICATE an account (r4 §8.1 #2, D4): a NEW record of the same type
@@ -1683,17 +1685,19 @@ function create(engineCtx) {
     if (mode !== null && !P.policyModesOf(registry.capsOf(rec.kind), 'account').includes(mode)) return { ok: false, code: 'bad-policy', why: 'mode-not-offered', error: P.policyModesOf(registry.capsOf(rec.kind), 'conversation').includes(mode) ? `on ${vendorNameOf(rec)}, "send directly" is chosen for one conversation at a time — the account always asks first` : `${vendorNameOf(rec)} does not allow the "${mode}" policy — every message on it waits for your approval` };
     const t = now();
     await store.adapters.update(() => { rec.policy = mode === null ? null : { mode, by, at: t }; });
-    try { store.audit({ kind: 'policy', op: 'set', scope: { kind: 'adapter', id: adapterId }, mode, at: t, by }); } catch {}
+    const told = store.audit({ kind: 'policy', op: 'set', scope: { kind: 'adapter', id: adapterId }, mode, at: t, by });
     notify([], { full: true });
+    await told;
     return { ok: true, policy: policyFor(rec, null) };
   }
   async function setSenderHonesty(adapterId, value) {
     const rec = recordOrThrow(adapterId);
     const v = value === null || value === undefined ? null : !!value;
     await store.adapters.update(() => { rec.senderHonestyLine = v; });
-    try { store.audit({ kind: 'policy', op: 'sender-honesty-line', adapterId, value: v, at: now(), by: 'user' }); } catch {}
+    const told = store.audit({ kind: 'policy', op: 'sender-honesty-line', adapterId, value: v, at: now(), by: 'user' });
     notify([]);
     notifyOutbox([]);
+    await told;
     return { ok: true, senderHonestyLine: { record: v, effective: honestyLineFor(rec) } };
   }
   /** Per-record options the adapter DECLARES (`OPTIONS`): a key it did not

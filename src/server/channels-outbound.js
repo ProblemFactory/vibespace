@@ -407,16 +407,21 @@ function create(engineCtx) {
     if (verdict.ok && OF.UNSENT_ENDS.includes(to)) { try { OF.remove(store.dir, id); } catch (err) { log.warn(`[channels] ${id}: its attachments could not be removed now (${(err && err.message) || err}) — the sweep tries again`); } }
     return verdict;
   }
-  function auditOutbox(p, op, extra = {}) {
+  /** One audit line of a proposal's step, taken as the proposal stands at the ask. B-574d (主开发 r15483): WAITED for — written before the
+   *  step is said, and an ATTEMPT line before its request leaves; `waited: false` = what the system does by itself (a hold, a 24-hour end, a
+   *  receipt's wake that could not go): its place in the file's order, nobody waits. A line the disk refuses is owed, the step goes on: the
+   *  proposal's own state, on disk before it, is what lets anything leave. */
+  async function auditOutbox(p, op, extra = {}, { waited = true } = {}) {
+    let line;
     try {
-      store.audit({
+      line = {
         kind: 'outbox', op, proposalId: p.id, adapterId: p.adapterId, convId: p.convId, state: p.state,
         draftedBy: p.draftedBy, approvedBy: p.approvedBy || null, sentAs: (p.result && p.result.sentAs) || p.sendAs || null,
         identityMarking: p.identity ? p.identity.marking : null, edited: !!p.edited, ...extra,
-      });
-    } catch (err) { log.warn(`[channels] outbox audit failed: ${(err && err.message) || err}`); }
+      };
+    } catch (err) { log.warn(`[channels] outbox audit failed: ${(err && err.message) || err}`); return; }
+    if (waited) await store.audit(line); else store.auditLater(line);
   }
-
   /**
    * PROPOSE (§9.1). `ctx` is the caller's principal — an agent's
    * `{kind:'agent', id, name, groups, msgLevelFor}` resolved by the route
@@ -792,7 +797,7 @@ function create(engineCtx) {
       OF.commit(store.dir, staged, created.id);
       staged = null;
       if (guards && guards.restOf) notifyOutbox([guards.restOf, created.id]);   // the shoulds: every open page stops offering the rest NOW, not after the upload
-      auditOutbox(created, 'propose', { mode: decision.mode, reasons: decision.reasons });
+      await auditOutbox(created, 'propose', { mode: decision.mode, reasons: decision.reasons });
       await markCollect(created.id, guards, decision);   // lane channel-direct-send-sync: a DIRECT send whose caller waits to read the receipt inline (a review proposal is never held)
       if (decision.mode === 'direct') {
         await transition(created.id, 'sending', 'policy', (p) => { p.approvedBy = 'policy'; });
@@ -911,7 +916,7 @@ function create(engineCtx) {
         history: [{ state: 'proposed', at: t, by: drafter.kind }],
       };
     });
-    auditOutbox(created, 'propose', { mode: decision.mode, reasons: decision.reasons, reaction: { op, key: v.proposal.key, msg: v.proposal.msg } });
+    await auditOutbox(created, 'propose', { mode: decision.mode, reasons: decision.reasons, reaction: { op, key: v.proposal.key, msg: v.proposal.msg } });
     if (decision.mode === 'direct') {
       await transition(created.id, 'sending', 'policy', (q) => { q.approvedBy = 'policy'; });
       await sendNow(created.id);
@@ -970,7 +975,7 @@ function create(engineCtx) {
         history: [{ state: 'proposed', at: t, by: drafter.kind }],
       };
     });
-    auditOutbox(created, 'propose', { mode: decision.mode, reasons: decision.reasons, recall: { msg } });
+    await auditOutbox(created, 'propose', { mode: decision.mode, reasons: decision.reasons, recall: { msg } });
     await transition(created.id, 'awaiting-approval', 'policy');
     await pointerSync(en.key);
     notifyOutbox([created.id]);
@@ -1068,7 +1073,7 @@ function create(engineCtx) {
       };
     }).catch((err) => { OF.discard(staged); throw err; });
     OF.commit(store.dir, staged, created.id);
-    auditOutbox(created, 'propose', { mode: decision.mode, reasons: decision.reasons, compose: true });
+    await auditOutbox(created, 'propose', { mode: decision.mode, reasons: decision.reasons, compose: true });
     await markCollect(created.id, guards, decision);   // lane inline-receipts-compose-api: a NEW mail sent directly is read inline by the CLI that waits, as a reply is
     if (decision.mode === 'direct') {
       await transition(created.id, 'sending', 'policy', (p) => { p.approvedBy = 'policy'; });
@@ -1265,7 +1270,7 @@ function create(engineCtx) {
         p.reason = `send-not-available: ${why}`; p.failure = { code: 'send-not-available', why, at: now() };
       });
       const p1 = store.outbox.snapshot().proposals[id];
-      auditOutbox(p1, 'refused-at-approval', { code: 'send-not-available', why });
+      await auditOutbox(p1, 'refused-at-approval', { code: 'send-not-available', why });
       await receipt(id, { pressed });
       await pointerSync(p1.key);
       notifyOutbox([id]); notify(p1.convId ? [p1.convId] : []);
@@ -1296,7 +1301,7 @@ function create(engineCtx) {
       const tr = await transition(id, 'sending', by, (p) => { if (leftOut) p.filesLeftOut = leftOut; p.approvedBy = by; if (edited) { p.text = text; p.edited = true; } if (prepared) p.prepared = prepared; delete p.decisionChanged; stampReceiptChoice(p, receiptChoice); },
         { unless: (p) => p.text !== p0.text || P.decisionSummary(p.prepared) !== P.decisionSummary(p0.prepared), unlessWhy: 'this proposal changed while the press waited — nothing was sent; read it again, then decide' });
       if (!tr.ok) { wakeRefundIfUnsent(gate, { mayWake }, p0.convId, id); return tr.changed ? { ok: false, code: 'changed-since-shown', error: tr.why, proposal: proposalView(store.outbox.snapshot().proposals[id]) } : { ok: false, code: 'bad-state', error: tr.why }; }
-      auditOutbox(store.outbox.snapshot().proposals[id], 'approve');
+      await auditOutbox(store.outbox.snapshot().proposals[id], 'approve');
       await sendNow(id, { pressed });
     } catch (err) {
       wakeRefundIfUnsent(gate, { mayWake }, p0.convId, id, { threw: true });
@@ -1354,7 +1359,7 @@ function create(engineCtx) {
     const tr = await transition(id, 'rejected', by, (p) => { p.reason = reason ? String(reason).slice(0, 500) : P.REJECTED_DEFAULT_REASON; p.approvedBy = null; stampReceiptChoice(p, receiptChoice); });
     if (!tr.ok) return { ok: false, code: 'bad-state', error: tr.why, state: (store.outbox.snapshot().proposals[id] || {}).state || null };
     const p = store.outbox.snapshot().proposals[id];
-    auditOutbox(p, 'reject', { reason: p.reason });
+    await auditOutbox(p, 'reject', { reason: p.reason });
     await receipt(id, { pressed });
     await pointerSync(p.key);
     notifyOutbox([id]); notify(p.convId ? [p.convId] : []);
@@ -1424,7 +1429,7 @@ function create(engineCtx) {
       return { ok: false, code: 'not-withdrawable', error: `proposal ${id} cannot be withdrawn: ${tr.why}`, state: p1.state };
     }
     const p = store.outbox.snapshot().proposals[id];
-    auditOutbox(p, 'withdraw', { why: w, by: by.id, ...(replacedBy ? { replacedBy } : {}) });
+    await auditOutbox(p, 'withdraw', { why: w, by: by.id, ...(replacedBy ? { replacedBy } : {}) });
     // the receipt is RECORDED (`status` shows it) — never handed back to the agent that did it
     const rc = P.receiptFor(p);
     if (rc) await store.outbox.update((ob) => { if (ob.proposals[id]) ob.proposals[id].receipt = rc; });
@@ -1615,7 +1620,7 @@ function create(engineCtx) {
     // lane lark-send-hold: a REAL attempt ends a held wait in the same write — a `sending` proposal still carrying `held`
     // at a restart therefore never left (sweepSending re-arms it); one without it may have (unknown)
     await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q) { q.attemptAt = t0; q.wire = { text: wire, honestyLine: !!line, at: t0 }; if (q.held) delete q.held; } });
-    auditOutbox(store.outbox.snapshot().proposals[id], 'attempt', { idemKey: p.id, honestyLine: !!line });
+    await auditOutbox(store.outbox.snapshot().proposals[id], 'attempt', { idemKey: p.id, honestyLine: !!line });
     let r = null, threw = false;
     if (!rec) r = { ok: false, code: 'not-found', retryable: false, detail: { reason: 'adapter no longer exists' } };
     else {
@@ -1694,7 +1699,7 @@ function create(engineCtx) {
     }
     await transition(id, to, 'adapter', patch);
     const p1 = store.outbox.snapshot().proposals[id];
-    auditOutbox(p1, 'outcome', { code: r && r.ok ? null : (r && r.code) || null, vendorMessageId: (p1.result && p1.result.vendorMessageId) || null, lost: to === 'unknown' });
+    await auditOutbox(p1, 'outcome', { code: r && r.ok ? null : (r && r.code) || null, vendorMessageId: (p1.result && p1.result.vendorMessageId) || null, lost: to === 'unknown' });
     // lane channel-threads: a group that refused a reply INTO a thread narrows `threads.replyInto` on the
     // conversation's cached verdict at once (the composer flips to the read-only line on the next broadcast — attack 19)
     if (to === 'failed' && p1.inThread && r && r.detail && r.detail.why === 'topic-forbidden') {
@@ -1743,7 +1748,7 @@ function create(engineCtx) {
       q.reason = `held: ${vendor} asked to slow down (rate-limited) — nothing was sent yet; it goes out by itself after ${new Date(until).toISOString()}`;
     });
     const p1 = store.outbox.snapshot().proposals[id];
-    auditOutbox(p1, 'held', { until, vendor });
+    auditOutbox(p1, 'held', { until, vendor }, { waited: false });
     armHeld(p1.adapterId, until);
     await pointerSync(p1.key);
     notifyOutbox([id]); notify(p1.convId ? [p1.convId] : []);
@@ -1798,7 +1803,7 @@ function create(engineCtx) {
     const x = p.reaction || {};
     const t0 = now();
     await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q) q.attemptAt = t0; });
-    auditOutbox(store.outbox.snapshot().proposals[id], 'attempt', { idemKey: p.id, reaction: { op: x.op, key: x.key, msg: x.msg } });
+    await auditOutbox(store.outbox.snapshot().proposals[id], 'attempt', { idemKey: p.id, reaction: { op: x.op, key: x.key, msg: x.msg } });
     let r;
     try { r = x.op === 'remove' ? await unreact(p.adapterId, p.convId, x.msg, x.key, { by: 'agent' }) : await react(p.adapterId, p.convId, x.msg, x.key, { by: 'agent' }); }
     catch (err) { r = { ok: false, code: 'vendor-error', error: String((err && err.message) || err), lost: true }; }
@@ -1816,7 +1821,7 @@ function create(engineCtx) {
     }
     await transition(id, to, 'adapter', patch);
     const p1 = store.outbox.snapshot().proposals[id];
-    auditOutbox(p1, 'outcome', { code: r && r.ok ? null : (r && r.code) || null, lost: to === 'unknown', reaction: true });
+    await auditOutbox(p1, 'outcome', { code: r && r.ok ? null : (r && r.code) || null, lost: to === 'unknown', reaction: true });
     if (to === 'unknown') await speakUnknown(p1);
     else await receipt(id);
     await pointerSync(p1.key);
@@ -1834,7 +1839,7 @@ function create(engineCtx) {
     const x = p.recall || {};
     const t0 = now();
     await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q) q.attemptAt = t0; });
-    auditOutbox(store.outbox.snapshot().proposals[id], 'attempt', { idemKey: p.id, recall: { msg: x.msg } });
+    await auditOutbox(store.outbox.snapshot().proposals[id], 'attempt', { idemKey: p.id, recall: { msg: x.msg } });
     let r;
     try { r = await recallMessage(p.adapterId, p.convId, x.msg, { by: p.draftedBy && p.draftedBy.kind === 'agent' ? 'agent' : 'user' }); }
     catch (err) { r = { ok: false, code: 'vendor-error', error: String((err && err.message) || err), lost: true }; }
@@ -1852,7 +1857,7 @@ function create(engineCtx) {
     }
     await transition(id, to, 'adapter', patch);
     const p1 = store.outbox.snapshot().proposals[id];
-    auditOutbox(p1, 'outcome', { code: r && r.ok ? null : (r && r.code) || null, lost: to === 'unknown', recall: true });
+    await auditOutbox(p1, 'outcome', { code: r && r.ok ? null : (r && r.code) || null, lost: to === 'unknown', recall: true });
     if (to === 'unknown') await speakUnknown(p1);
     else await receipt(id);
     await pointerSync(p1.key);
@@ -1968,7 +1973,7 @@ function create(engineCtx) {
     });
     if (!moved) return;
     const p = store.outbox.snapshot().proposals[id];
-    auditOutbox(p, 'receipt-wake-fell', { why, reason: String(extra.reason || '').slice(0, 200) });
+    auditOutbox(p, 'receipt-wake-fell', { why, reason: String(extra.reason || '').slice(0, 200) }, { waited: false });
     try { notify([p.convId]); } catch { }
     if (why === 'spend-cap' || !userTodos || typeof userTodos.add !== 'function') return;
     try {
@@ -2117,12 +2122,12 @@ function create(engineCtx) {
     if (!can.ok) {
       await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q) q.reconcile = { n: (q.reconcile && q.reconcile.n) || 0, lastAt: t, lastBy: by, lastAnswer: 'not-available', lastWhy: can.why, detail: null, resolvedAt: null }; });
       const p0 = store.outbox.snapshot().proposals[id];
-      auditOutbox(p0, 'reconcile-refused', { why: can.why });
+      await auditOutbox(p0, 'reconcile-refused', { why: can.why });
       notifyOutbox([id]);
       return { ok: false, code: 'reconcile-not-available', error: can.why, proposal: proposalView(p0) };
     }
     const n = ((p.reconcile && p.reconcile.n) || 0) + 1;
-    auditOutbox(p, 'reconcile-attempt', { by, n });
+    await auditOutbox(p, 'reconcile-attempt', { by, n });
     let answer;
     try {
       const e = adapterFor(rec);
@@ -2138,7 +2143,7 @@ function create(engineCtx) {
     if (!v.to) {
       await store.outbox.update((ob) => { const q = ob.proposals[id]; if (q) stamp(q); });
       const p1 = store.outbox.snapshot().proposals[id];
-      auditOutbox(p1, 'reconcile-outcome', { answer: 'unknown', why: v.reason || null, n });
+      await auditOutbox(p1, 'reconcile-outcome', { answer: 'unknown', why: v.reason || null, n });
       notifyOutbox([id]); notify(p1.convId ? [p1.convId] : []);
       log.log(`[channels] outbox ${id}: reconcile #${n} — still unknown${v.reason ? ` (${v.reason})` : ''}`);
       return { ok: true, resolved: false, state: 'unknown', answer: 'unknown', reason: v.reason || null, proposal: proposalView(p1) };
@@ -2153,7 +2158,7 @@ function create(engineCtx) {
     });
     if (!tr.ok) return { ok: false, code: 'bad-state', error: tr.why };
     const p1 = store.outbox.snapshot().proposals[id];
-    auditOutbox(p1, 'reconcile-outcome', { answer: v.answer, vendorMessageId: v.vendorMessageId || null, n });
+    await auditOutbox(p1, 'reconcile-outcome', { answer: v.answer, vendorMessageId: v.vendorMessageId || null, n });
     if (v.to === 'sent' && v.detail && v.detail.observed) { try { await noteIdentityObserved(rec, p1.result.sentAs, v.detail.observed, v.vendorMessageId); } catch {} }
     await retractUnknownItem(p1);
     await receipt(id);
@@ -2181,14 +2186,14 @@ function create(engineCtx) {
     if (rxBackedOff(e)) return { ...rxBackoffRefusal(rec, e), proposal: proposalView(p) };
     if (!affordable(rec, e)) return { ...budgetRefusal(rec, e), proposal: proposalView(p) };
     e.rxMinute = Drain.rxReserve(minute, now());
-    auditOutbox(p, 'reconcile-attempt', { by, n, reaction: true });
+    await auditOutbox(p, 'reconcile-attempt', { by, n, reaction: true });
     let list = null, why = null;
     const prevBy = e.chargeBy; e.chargeBy = 'owner';
     try {
       const r0 = await vendor(rec, e, () => e.adapter.reactions(p.convId, { messageId: x.msg })).catch((err) => { if (err instanceof ChannelError && err.code === 'rate-limited' && !outlived(rec, e)) noteRxRateLimit(e, err); throw err; });
       notePages(e, r0);
       const snap = { k: 'rx', msg: x.msg, at: Number(r0 && r0.at) || now(), form: 'snapshot', src: 'list', list: (r0 && r0.list) || [], ...(r0 && r0.truncated ? { truncated: true } : {}) };
-      appendSides(rec, p.convId, [snap]);
+      await appendSides(rec, p.convId, [snap]);
       list = reactionsFor(rec, p.convId, [x.msg], { e }).get(x.msg) || [];
     } catch (err) { why = `the reaction list could not be read: ${(err && err.message) || err}`; }
     finally { e.chargeBy = prevBy; }
@@ -2207,7 +2212,7 @@ function create(engineCtx) {
     });
     if (!tr.ok) return { ok: false, code: 'bad-state', error: tr.why };
     const p1 = store.outbox.snapshot().proposals[id];
-    auditOutbox(p1, 'reconcile-outcome', { answer: landed ? 'landed' : 'not-landed', n, reaction: true });
+    await auditOutbox(p1, 'reconcile-outcome', { answer: landed ? 'landed' : 'not-landed', n, reaction: true });
     await retractUnknownItem(p1);
     await receipt(id);
     await pointerSync(p1.key);
@@ -2230,7 +2235,7 @@ function create(engineCtx) {
     }
     const e = adapterFor(rec);
     if (!affordable(rec, e)) return { ...budgetRefusal(rec, e), proposal: proposalView(p) };
-    auditOutbox(p, 'reconcile-attempt', { by, n, recall: true });
+    await auditOutbox(p, 'reconcile-attempt', { by, n, recall: true });
     let st = null, why = null;
     const prevBy = e.chargeBy; e.chargeBy = 'owner';
     try { const a = await vendor(rec, e, () => e.adapter.revisionOf(p.convId, { messageId: x.msg })); st = (a && a.state) || 'unknown'; }
@@ -2242,7 +2247,7 @@ function create(engineCtx) {
       return { ok: true, resolved: false, state: 'unknown', answer: 'unknown', reason: why, proposal: proposalView(store.outbox.snapshot().proposals[id]) };
     }
     const landed = st === 'recalled';
-    if (landed && !Rev.recalledAtOf(store.readSide(p.adapterId, p.convId, { msgs: new Set([String(x.msg)]) }).filter((y) => y && y.k === 'fx'))) appendSides(rec, p.convId, [{ k: 'fx', msg: String(x.msg), at: t, src: 'byid', facts: Rev.recallFacts() }]);
+    if (landed && !Rev.recalledAtOf(store.readSide(p.adapterId, p.convId, { msgs: new Set([String(x.msg)]) }).filter((y) => y && y.k === 'fx'))) await appendSides(rec, p.convId, [{ k: 'fx', msg: String(x.msg), at: t, src: 'byid', facts: Rev.recallFacts() }]);
     const tr = await transition(id, landed ? 'sent' : 'failed', 'reconcile', (q) => {
       stampR(q, landed ? 'landed' : 'not-landed', null, true);
       if (landed) { q.result = { vendorMessageId: null, at: t, sentAs: 'user', lane: null, honestyLine: false, observed: null, handle: null, reconciled: true, recall: { msg: x.msg } }; q.reason = null; q.failure = null; }
@@ -2250,7 +2255,7 @@ function create(engineCtx) {
     });
     if (!tr.ok) return { ok: false, code: 'bad-state', error: tr.why };
     const p1 = store.outbox.snapshot().proposals[id];
-    auditOutbox(p1, 'reconcile-outcome', { answer: landed ? 'landed' : 'not-landed', n, recall: true });
+    await auditOutbox(p1, 'reconcile-outcome', { answer: landed ? 'landed' : 'not-landed', n, recall: true });
     await retractUnknownItem(p1);
     await receipt(id);
     await pointerSync(p1.key);
@@ -2281,7 +2286,7 @@ function create(engineCtx) {
       const tr = await transition(p.id, 'unknown', 'boot', (q) => { q.reason = 'outcome unknown: the server stopped between the attempt and the outcome; NOT retried automatically — check the conversation on the platform, or press Check outcome'; q.failure = { code: 'lost-at-boot', detail: null, at: now() }; });
       if (!tr.ok) return;
       const p1 = store.outbox.snapshot().proposals[p.id];
-      auditOutbox(p1, 'outcome', { code: 'lost-at-boot', vendorMessageId: null, lost: true });
+      await auditOutbox(p1, 'outcome', { code: 'lost-at-boot', vendorMessageId: null, lost: true });
       await speakUnknown(p1);
       await pointerSync(p1.key);
       notifyOutbox([p.id]); notify(p1.convId ? [p1.convId] : []);
@@ -2514,7 +2519,7 @@ function create(engineCtx) {
       // …and asked AGAIN at apply time (verify: a hold taken after this list was made)
       const tr = await transition(p.id, 'expired', 'ttl', (q) => { q.reason = 'expired: not approved within 24 h'; }, { unless: () => proposalHolds.has(p.id) });
       if (!tr.ok) continue;
-      auditOutbox(store.outbox.snapshot().proposals[p.id], 'expire');
+      auditOutbox(store.outbox.snapshot().proposals[p.id], 'expire', {}, { waited: false });
       await receipt(p.id);
       await pointerSync(p.key);
       notifyOutbox([p.id]); notify(p.convId ? [p.convId] : []);

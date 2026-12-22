@@ -285,7 +285,7 @@ function writeJob(m, fs = FS) {
         size0 = fs.fstatSync(fd).size;
       }
       writeAll(fs, fd, m.parts);
-      try { fs.fsyncSync(fd); } catch (e) { noSync = unsynced(e); }   // r5010: judged alone — a sync the file system does not do lands, said once
+      if (m.flushed !== false) { try { fs.fsyncSync(fd); } catch (e) { noSync = unsynced(e); } }   // r5010: judged alone — a sync the file system does not do lands, said once. `flushed: false` (主开发 r15483 (1)): its store asked for none
     } catch (e) { err = e; }
     if (err && size0 != null && fd != null) { try { fs.ftruncateSync(fd, size0); } catch { } }
     if (fd != null) { try { fs.closeSync(fd); } catch (e) { if (!err) err = e; } }

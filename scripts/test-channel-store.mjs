@@ -65,21 +65,21 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
 // ── ① append-only log + dedup by vendorId (invariants 1 and 2) ──
 {
   const st = mk('append');
-  const w1 = st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2), rec('c', 3)]);
+  const w1 = await st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2), rec('c', 3)]);
   ok(w1.appended === 3 && w1.duplicates === 0, 'a first batch appends everything');
-  const w2 = st.appendRecords('a', 'c', [rec('c', 2), rec('c', 3), rec('c', 4)]);
+  const w2 = await st.appendRecords('a', 'c', [rec('c', 2), rec('c', 3), rec('c', 4)]);
   ok(w2.appended === 1 && w2.duplicates === 2, 'A REPLAYED PAGE IS A NO-OP — Lark\'s anchor semantics guarantee one at every boundary');
   const lines = fs.readFileSync(st.logPath('a', 'c'), 'utf-8').trim().split('\n');
   ok(lines.length === 4 && verdictOf(lines.every((l) => JSON.parse(l).vendorId)), 'the log is NDJSON, one record per line (appending stays O(1))');
   const st2 = S.createChannelStore({ dir: st.dir });
-  ok(st2.appendRecords('a', 'c', [rec('c', 3)]).duplicates === 1, 'the dedup set REBUILDS from the log tail — a restart does not forget what it already has');
+  ok((await st2.appendRecords('a', 'c', [rec('c', 3)])).duplicates === 1, 'the dedup set REBUILDS from the log tail — a restart does not forget what it already has');
   st.close(); st2.close();
 }
 
 // ── ② reading a page ──
 {
   const st = mk('read');
-  st.appendRecords('a', 'c', Array.from({ length: 20 }, (_, i) => rec('c', i)));
+  await st.appendRecords('a', 'c', Array.from({ length: 20 }, (_, i) => rec('c', i)));
   const tail = st.readTail('a', 'c', { limit: 5 });
   ok(tail.length === 5 && tail[4].vendorId === 'v19' && tail[0].vendorId === 'v15', 'readTail returns the NEWEST n, oldest-first', tail.map((r) => r.vendorId).join(','));
   const before = st.readTail('a', 'c', { limit: 3, before: tail[0].at });
@@ -95,13 +95,13 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
   const st = mk('trim');
   const old = Array.from({ length: 5 }, (_, i) => rec('c', i, NOW - (200 - i) * day));
   const recent = Array.from({ length: 5 }, (_, i) => rec('c', 100 + i, NOW - (3 - i * 0.1) * day));
-  st.appendRecords('a', 'c', [...old, ...recent]);
+  await st.appendRecords('a', 'c', [...old, ...recent]);
   const t = st.trim('a', 'c');
   ok(t.removed === 5 && t.kept === 5, '200-day-old records are dropped at the 90-day bound', JSON.stringify(t));
   ok(verdictOf(st.readTail('a', 'c', { limit: 99 }).every((r) => r.at > NOW - 90 * day)), 'nothing older than the bound survives');
 
   const st2 = mk('trim-floor');
-  st2.appendRecords('a', 'c', Array.from({ length: 12 }, (_, i) => rec('c', i, NOW - (6 - i * 0.4) * day)));
+  await st2.appendRecords('a', 'c', Array.from({ length: 12 }, (_, i) => rec('c', i, NOW - (6 - i * 0.4) * day)));
   const t2 = st2.trim('a', 'c', { maxRecords: 3 });
   ok(t2.removed === 0 && t2.kept === 12, 'THE 7-DAY FLOOR beats the record count — the estimator is defined over the last 7 days, so nothing inside it is ever dropped', JSON.stringify(t2));
   const t3 = st2.trim('a', 'c', { maxRecords: 3, floorDays: 0 });
@@ -167,13 +167,13 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
   const st = mk('order');
   // A pass that crashes AFTER the append but BEFORE the index update must cost
   // a re-read, never a skip.
-  st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2)]);
+  await st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2)]);
   // (no index.update — simulate the crash)
   st.close();
   const re = S.createChannelStore({ dir: path.join(ROOT, 'order') });
   ok(re.readTail('a', 'c', { limit: 9 }).length === 2, 'the records are durable');
   ok((re.index.snapshot().conversations['a/c'] || {}).anchor == null, '…and the anchor did NOT move, so the next pass re-reads');
-  ok(re.appendRecords('a', 'c', [rec('c', 1), rec('c', 2)]).appended === 0, 'the re-read is absorbed by the dedup (invariant 2) — a crash costs a re-read, never a duplicate');
+  ok((await re.appendRecords('a', 'c', [rec('c', 1), rec('c', 2)])).appended === 0, 'the re-read is absorbed by the dedup (invariant 2) — a crash costs a re-read, never a duplicate');
   re.close();
 }
 
@@ -190,17 +190,17 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
   const fp = st.logPath('a', 'c');
   fs.mkdirSync(fp, { recursive: true });   // a DIRECTORY where the log must be = EISDIR
   let threw = null;
-  try { st.appendRecords('a', 'c', batch); } catch (e) { threw = e; }
+  try { await st.appendRecords('a', 'c', batch); } catch (e) { threw = e; }
   ok(gateOf(threw) && verdictOf(/EISDIR|illegal operation|directory/i.test(String(threw.message || threw))),
     'a failed append THROWS rather than reporting success', String(threw && threw.message).slice(0, 80));
   fs.rmdirSync(fp);
-  const w = st.appendRecords('a', 'c', batch);
+  const w = await st.appendRecords('a', 'c', batch);
   ok(w.appended === 3 && w.duplicates === 0,
     'THE NEXT PASS STILL WRITES ALL THREE — the set remembers a vendorId only after its bytes are durable', JSON.stringify(w));
   ok(st.readTail('a', 'c', { limit: 9 }).length === 3, '…and they really are on disk');
   st.close();
   // r2's OWN shape (r4): the one throw that lands NOTHING and happens BEFORE
-  // the write — a FILE where the adapter DIRECTORY must be makes `mkdirSync`
+  // the write — a FILE where the adapter DIRECTORY must be makes `mkdir`
   // throw at the door — so ⑤i's invalidation, which only fires for a throw
   // INSIDE the write, never sees it. Only the ORDER protects this path.
   const st2 = mk('durable-dedup-door');
@@ -208,10 +208,10 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
   const dp = path.dirname(st2.logPath('b', 'd'));
   fs.writeFileSync(dp, '');
   let threw2 = null;
-  try { st2.appendRecords('b', 'd', batch2); } catch (e) { threw2 = e; }
+  try { await st2.appendRecords('b', 'd', batch2); } catch (e) { threw2 = e; }
   ok(gateOf(threw2) && verdictOf(/^(EEXIST|ENOTDIR)$/.test(String(threw2.code))), 'a throw BEFORE the write (the adapter directory is a file) throws too, and lands nothing', String(threw2 && threw2.code));
   fs.unlinkSync(dp);
-  const w2 = st2.appendRecords('b', 'd', batch2);
+  const w2 = await st2.appendRecords('b', 'd', batch2);
   ok(w2.appended === 3 && w2.duplicates === 0, '…and the next pass still writes all three — the set claimed nothing, so there was nothing to forget', JSON.stringify(w2));
   st2.close();
 }
@@ -247,19 +247,19 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
   ok(R2_ONLY !== src && !/DURABLE NOW/.test(R2_ONLY) && gateOf(/inBatch/.test(src)) && BOTH !== R2_ONLY,
     'NEGATIVE CONTROL setup: both pre-fix spellings were reconstructed from the shipped bytes (a control that cannot be built proves nothing)');
   // one failed append of each shape, then the retry — on the SAME live store
-  const drive = (PS, name) => {
+  const drive = async (PS, name) => {
     const st = PS.createChannelStore({ dir: path.join(ROOT, name) });
     const batch = [rec('c', 1), rec('c', 2), rec('c', 3)];
     const fp = st.logPath('a', 'c');
     fs.mkdirSync(fp, { recursive: true });                 // EISDIR: a throw INSIDE the write, zero bytes
-    try { st.appendRecords('a', 'c', batch); } catch {}
+    try { await st.appendRecords('a', 'c', batch); } catch {}
     fs.rmdirSync(fp);
-    const inside = st.appendRecords('a', 'c', batch);
+    const inside = await st.appendRecords('a', 'c', batch);
     const dp = path.dirname(st.logPath('b', 'd'));
     fs.writeFileSync(dp, '');                              // EEXIST: a throw BEFORE the write
-    try { st.appendRecords('b', 'd', batch); } catch {}
+    try { await st.appendRecords('b', 'd', batch); } catch {}
     fs.unlinkSync(dp);
-    const before = st.appendRecords('b', 'd', batch);
+    const before = await st.appendRecords('b', 'd', batch);
     const rows = st.readTail('a', 'c', { limit: 9 }).length + st.readTail('b', 'd', { limit: 9 }).length;
     st.close();
     return { inside, before, rows };
@@ -268,7 +268,7 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
   for (const [arm, PRE] of arms) {
     const pf = MUTCS.write('src/channel-store.js', PRE, 'prefix');
     try {
-      const r = drive(require(pf), `durable-dedup-pre-${arm}`);
+      const r = await drive(require(pf), `durable-dedup-pre-${arm}`);
       if (arm === 'r2-only') {
         ok(r.inside.appended === 3 && r.inside.duplicates === 0,
           'NEGATIVE CONTROL (r2 order reverted, r4 kept, r5 stripped): on the zero-byte EISDIR throw the BELT holds — r4 drops the polluted set with everything else, so the retry still writes all three', JSON.stringify(r.inside));
@@ -295,21 +295,21 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
 // silently, for ever.
 {
   const st = mk('partial-line');
-  st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2), rec('c', 3)]);
+  await st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2), rec('c', 3)]);
   const fp = st.logPath('a', 'c');
   // the byte state an interrupted append leaves: a HALF line, no trailing \n
   fs.appendFileSync(fp, JSON.stringify(rec('c', 4)).slice(0, 40));
   ok(!fs.readFileSync(fp).subarray(-1).equals(Buffer.from('\n')), 'FIXTURE: the log ends in a partial line (the shape ⑤b\'s EISDIR fixture cannot produce)');
   const re = S.createChannelStore({ dir: st.dir });          // a restart: the set is rebuilt from the tail
-  const w = re.appendRecords('a', 'c', [rec('c', 4), rec('c', 5)]);
+  const w = await re.appendRecords('a', 'c', [rec('c', 4), rec('c', 5)]);
   ok(w.appended === 2 && w.healed === true, 'the re-offered batch appends BOTH records and SAYS it sealed the fragment first', JSON.stringify(w));
   const served = re.readTail('a', 'c', { limit: 99 }).map((r) => r.vendorId);
   ok(served.join(',') === 'v1,v2,v3,v4,v5', 'EVERY record is served — the fragment stayed as one unparseable line nobody parses, and swallowed nothing', served.join(','));
   const lines = fs.readFileSync(fp, 'utf-8').split('\n').filter(Boolean);
   ok(lines.length === 6 && lines.filter((l) => { try { JSON.parse(l); return false; } catch { return true; } }).length === 1,
     'on disk: five records plus exactly ONE sealed fragment', String(lines.length));
-  ok(re.appendRecords('a', 'c', [rec('c', 4), rec('c', 5)]).duplicates === 2, 'a later pass sees v4 as the duplicate it now really is');
-  ok(re.appendRecords('a', 'c', [rec('c', 6)]).healed === false, 'a healthy log is not "healed" (the flag is a fact, not a habit)');
+  ok((await re.appendRecords('a', 'c', [rec('c', 4), rec('c', 5)])).duplicates === 2, 'a later pass sees v4 as the duplicate it now really is');
+  ok((await re.appendRecords('a', 'c', [rec('c', 6)])).healed === false, 'a healthy log is not "healed" (the flag is a fact, not a habit)');
   st.close(); re.close();
 }
 
@@ -317,22 +317,22 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
 // back for the r2 `appendFileSync` must lose v4 for ever.
 {
   const src = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
-  const PRE = editAnchor(src, "      healed = appendLines(fp, fresh.map((r) => JSON.stringify(r)).join('\\n') + '\\n');",
+  const PRE = editAnchor(src, "      healed = await appendLines(adapterId, fp, fresh.map((r) => JSON.stringify(r)).join('\\n') + '\\n', gone);",
                           "      healed = false; fs.appendFileSync(fp, fresh.map((r) => JSON.stringify(r)).join('\\n') + '\\n');", "src/channel-store.js");
   ok(PRE !== src, 'NEGATIVE CONTROL setup: the r2 writer was reconstructed from the shipped bytes');
   const pf = MUTCS.write('src/channel-store.js', PRE, 'prefix');
   try {
     const PS = require(pf);
     const st = PS.createChannelStore({ dir: path.join(ROOT, 'partial-line-pre') });
-    st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2), rec('c', 3)]);
+    await st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2), rec('c', 3)]);
     const fp = st.logPath('a', 'c');
     fs.appendFileSync(fp, JSON.stringify(rec('c', 4)).slice(0, 40));
     const re = PS.createChannelStore({ dir: st.dir });
-    const w = re.appendRecords('a', 'c', [rec('c', 4), rec('c', 5)]);
+    const w = await re.appendRecords('a', 'c', [rec('c', 4), rec('c', 5)]);
     const served = re.readTail('a', 'c', { limit: 99 }).map((r) => r.vendorId);
     ok(w.appended === 2 && served.join(',') === 'v1,v2,v3,v5',
       'NEGATIVE CONTROL: the r2 writer reports v4 appended and cannot serve it — its bytes are glued to the fragment', served.join(','));
-    ok(re.appendRecords('a', 'c', [rec('c', 4)]).duplicates === 1, 'NEGATIVE CONTROL: …and every later pass calls it a duplicate: dropped for ever');
+    ok((await re.appendRecords('a', 'c', [rec('c', 4)])).duplicates === 1, 'NEGATIVE CONTROL: …and every later pass calls it a duplicate: dropped for ever');
     st.close(); re.close();
   } finally { /* MUTCS's scratch dir is removed at exit */ }
 }
@@ -348,38 +348,46 @@ const rec = (conv, i, at) => ({ id: `a:${conv}:v${i}`, adapterId: 'a', convId: c
 // `unread` and paging carrying a phantom message no reader removes. A restart
 // was already correct (the set is rebuilt from disk and `readTail` parses a
 // final line without `\n`), which is what says the mechanism is the stale
-// LIVE set, not the file. Driven through the REAL module with `fs.writeSync`
+// LIVE set, not the file. Driven through the REAL module with its handle's `write`
 // landing a prefix and then throwing ENOSPC ONCE — the module's own named
 // errno and the short-write shape the r3 header describes; ⑤g's hand-written
 // fragment is the mid-record cut only, so it could not see either boundary.
-const realWriteSync = fs.writeSync;
-function faultNextWrite(landBytes) {
+const realHandleOpen = fs.promises.open;
+/** The next write of the append's own handle on the log lands `landBytes` and throws (B-574d, r15481: the append writes
+ *  through `fs.promises.open`'s handle, off the loop); every other open and write is the real one. */
+function faultNextWrite(fpWanted, landBytes) {
   let armed = true;
-  fs.writeSync = function (fd, buf, off, len, pos) {
-    if (!armed) return realWriteSync.call(fs, fd, buf, off, len, pos);
-    armed = false;
-    if (landBytes > 0) realWriteSync.call(fs, fd, buf, off, Math.min(landBytes, len), pos);
-    const e = new Error('ENOSPC: no space left on device, write'); e.code = 'ENOSPC'; e.errno = -28; e.syscall = 'write';
-    throw e;
+  fs.promises.open = async function (fp, flags, ...rest) {
+    const fh = await realHandleOpen.call(fs.promises, fp, flags, ...rest);
+    if (!armed || String(fp) !== fpWanted || !/a/.test(String(flags))) return fh;
+    const write = fh.write;
+    fh.write = async function (buf, off, len, pos) {
+      if (!armed) return write.call(fh, buf, off, len, pos);
+      armed = false;
+      if (landBytes > 0) await write.call(fh, buf, off, Math.min(landBytes, len), pos);
+      const e = new Error('ENOSPC: no space left on device, write'); e.code = 'ENOSPC'; e.errno = -28; e.syscall = 'write';
+      throw e;
+    };
+    return fh;
   };
 }
-const unfault = () => { fs.writeSync = realWriteSync; };
+const unfault = () => { fs.promises.open = realHandleOpen; };
 const V4 = JSON.stringify(rec('c', 4));      // the record whose line the cut lands in
 const MID = 40;                              // ⑤g's shape: inside the record
 const CUTS = [['after v4\'s `\\n`', V4.length + 1], ['after v4\'s `}`', V4.length], ['mid-record (⑤g\'s shape)', MID]];
 /** One store, one faulted append of [v4,v5], then the retry — on the same
  *  live store, or on a fresh one over the same directory (`restart`). */
-function boundaryRetry(PS, name, land, { restart = false } = {}) {
+async function boundaryRetry(PS, name, land, { restart = false } = {}) {
   const st = PS.createChannelStore({ dir: path.join(ROOT, name) });
-  st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2), rec('c', 3)]);
+  await st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2), rec('c', 3)]);
   const fp = st.logPath('a', 'c');
   const sizeBefore = fs.statSync(fp).size;
   let threw = null;
-  faultNextWrite(land);
-  try { st.appendRecords('a', 'c', [rec('c', 4), rec('c', 5)]); } catch (e) { threw = e; } finally { unfault(); }
+  faultNextWrite(fp, land);
+  try { await st.appendRecords('a', 'c', [rec('c', 4), rec('c', 5)]); } catch (e) { threw = e; } finally { unfault(); }
   const landed = fs.statSync(fp).size - sizeBefore;
   const use = restart ? PS.createChannelStore({ dir: st.dir }) : st;
-  const retry = use.appendRecords('a', 'c', [rec('c', 4), rec('c', 5)]);
+  const retry = await use.appendRecords('a', 'c', [rec('c', 4), rec('c', 5)]);
   const served = use.readTail('a', 'c', { limit: 99 }).map((r) => r.vendorId);
   const lines = fs.readFileSync(fp, 'utf-8').split('\n').filter(Boolean);
   const out = {
@@ -393,7 +401,7 @@ function boundaryRetry(PS, name, land, { restart = false } = {}) {
 {
   for (const [shape, land] of CUTS) {
     const mid = land === MID;
-    const r = boundaryRetry(S, `boundary-${land}`, land);
+    const r = await boundaryRetry(S, `boundary-${land}`, land);
     ok(r.code === 'ENOSPC' && r.landed === land, `FIXTURE (cut ${shape}): the write landed exactly ${land} bytes and then threw ENOSPC (a positive control that the fault reached the module)`, JSON.stringify({ code: r.code, landed: r.landed }));
     ok(r.retry.appended === (mid ? 2 : 1) && r.retry.duplicates === (mid ? 0 : 1),
       mid ? `cut ${shape}: the same-process retry writes BOTH — the fragment is unparseable, so neither record landed`
@@ -402,11 +410,11 @@ function boundaryRetry(PS, name, land, { restart = false } = {}) {
     ok(r.retry.healed === (land !== V4.length + 1) && r.unparseable === (mid ? 1 : 0) && r.lines === (mid ? 6 : 5),
       `cut ${shape}: ${mid ? 'the seal closed the fragment (one unparseable line stays)' : land === V4.length ? 'the seal closed the unterminated v4 line into a valid one' : 'nothing needed sealing'} — healed is a fact, not a habit`,
       JSON.stringify({ healed: r.retry.healed, lines: r.lines, unparseable: r.unparseable }));
-    const rr = boundaryRetry(S, `boundary-${land}-restart`, land, { restart: true });
+    const rr = await boundaryRetry(S, `boundary-${land}-restart`, land, { restart: true });
     ok(rr.retry.appended === r.retry.appended && rr.retry.duplicates === r.retry.duplicates && rr.served === r.served && rr.unread === r.unread,
       `cut ${shape}: BYTE-IDENTICAL to a restart — the retry re-derives the set exactly as a fresh process does`, JSON.stringify(rr.retry));
   }
-  ok(fs.writeSync === realWriteSync, 'the fault harness restored fs.writeSync (nothing below runs against a patched fs)');
+  ok(fs.promises.open === realHandleOpen, 'the fault harness restored fs.promises.open (nothing below runs against a patched fs)');
 }
 
 // ⑤i NEGATIVE CONTROL — the shipped module with the r4 invalidation removed
@@ -422,8 +430,8 @@ function boundaryRetry(PS, name, land, { restart = false } = {}) {
   try {
     const PS = require(pf);
     for (const [shape, land] of CUTS) {
-      const r = boundaryRetry(PS, `boundary-pre-${land}`, land);
-      const rr = boundaryRetry(PS, `boundary-pre-${land}-restart`, land, { restart: true });
+      const r = await boundaryRetry(PS, `boundary-pre-${land}`, land);
+      const rr = await boundaryRetry(PS, `boundary-pre-${land}-restart`, land, { restart: true });
       if (land === MID) {
         ok(r.dup === 0 && rr.dup === 0 && r.served === 'v1,v2,v3,v4,v5',
           `NEGATIVE CONTROL (cut ${shape}): the r3 bytes are FINE on the one shape ⑤g drives — which is exactly why ⑤g could not see the boundary shapes`, r.served);
@@ -435,7 +443,7 @@ function boundaryRetry(PS, name, land, { restart = false } = {}) {
         `NEGATIVE CONTROL (cut ${shape}): …while a RESTART over the same log is correct — the mechanism is the stale LIVE set, not the file`, JSON.stringify(rr.retry));
     }
   } finally { /* MUTCS's scratch dir is removed at exit */ }
-  ok(fs.writeSync === realWriteSync, 'the fault harness restored fs.writeSync after the control too');
+  ok(fs.promises.open === realHandleOpen, 'the fault harness restored fs.promises.open after the control too');
 }
 
 // ── ⑤j A LOG THAT CANNOT BE READ IS NOT A LOG THAT HOLDS NOTHING (r5) ──
@@ -466,18 +474,18 @@ function faultNextOpen(fpWanted, code) {
 const unfaultOpen = () => { fs.openSync = realOpenSync; };
 /** Five records on disk, a RESTART, then the boundary replay [v5, v6] with
  *  the log's open failing once at the rebuild. */
-function rebuildUnderFault(PS, name, code) {
+async function rebuildUnderFault(PS, name, code) {
   const st0 = PS.createChannelStore({ dir: path.join(ROOT, name) });
-  st0.appendRecords('a', 'c', [1, 2, 3, 4, 5].map((i) => rec('c', i)));
+  await st0.appendRecords('a', 'c', [1, 2, 3, 4, 5].map((i) => rec('c', i)));
   const fp = st0.logPath('a', 'c');
   st0.close();
   const st = PS.createChannelStore({ dir: st0.dir });          // the restart: no live set
   const sizeBefore = fs.statSync(fp).size;
   let threw = null, first = null;
   faultNextOpen(fp, code);
-  try { first = st.appendRecords('a', 'c', [rec('c', 5), rec('c', 6)]); } catch (e) { threw = e; } finally { unfaultOpen(); }
+  try { first = await st.appendRecords('a', 'c', [rec('c', 5), rec('c', 6)]); } catch (e) { threw = e; } finally { unfaultOpen(); }
   const landedBytes = fs.statSync(fp).size - sizeBefore;
-  const retry = st.appendRecords('a', 'c', [rec('c', 5), rec('c', 6)]);   // the re-offer, fault gone
+  const retry = await st.appendRecords('a', 'c', [rec('c', 5), rec('c', 6)]);   // the re-offer, fault gone
   const served = st.readTail('a', 'c', { limit: 99 }).map((r) => r.vendorId);
   const out = { threw: threw && threw.code, first, landedBytes, retry, served: served.join(','), dup: served.length - new Set(served).size, unread: st.countSince('a', 'c', 0) };
   st.close();
@@ -485,7 +493,7 @@ function rebuildUnderFault(PS, name, code) {
 }
 {
   for (const code of ['EMFILE', 'EIO', 'EACCES']) {
-    const r = rebuildUnderFault(S, `rebuild-${code}`, code);
+    const r = await rebuildUnderFault(S, `rebuild-${code}`, code);
     ok(r.threw === code && r.first === null && r.landedBytes === 0,
       `${code} at the dedup rebuild: appendRecords THROWS the errno (the pass fails, the anchor stays) and lands NOTHING — an unreadable log is not an empty one`, JSON.stringify({ threw: r.threw, first: r.first, landedBytes: r.landedBytes }));
     ok(r.retry.appended === 1 && r.retry.duplicates === 1,
@@ -498,7 +506,7 @@ function rebuildUnderFault(PS, name, code) {
   {
     const st = S.createChannelStore({ dir: path.join(ROOT, 'rebuild-enoent') });
     let threw = null, w = null;
-    try { w = st.appendRecords('a', 'fresh', [rec('fresh', 1)]); } catch (e) { threw = e; }
+    try { w = await st.appendRecords('a', 'fresh', [rec('fresh', 1)]); } catch (e) { threw = e; }
     ok(!threw && gateOf(w) && w.appended === 1, 'POSITIVE CONTROL: a conversation with no log yet (ENOENT) still appends — strict refuses errors, not absence', JSON.stringify({ threw: threw && threw.code, w }));
     st.close();
   }
@@ -506,7 +514,7 @@ function rebuildUnderFault(PS, name, code) {
   // empty read (it self-heals next tick); only the write-side rebuild refuses.
   {
     const st = S.createChannelStore({ dir: path.join(ROOT, 'rebuild-reader') });
-    st.appendRecords('a', 'c', [rec('c', 1)]);
+    await st.appendRecords('a', 'c', [rec('c', 1)]);
     const fp = st.logPath('a', 'c');
     let threw = null, got = null;
     faultNextOpen(fp, 'EIO');
@@ -526,7 +534,7 @@ function rebuildUnderFault(PS, name, code) {
   const pf = MUTCS.write('src/channel-store.js', PRE, 'prefix');
   try {
     const PS = require(pf);
-    const r = rebuildUnderFault(PS, 'rebuild-pre-EIO', 'EIO');
+    const r = await rebuildUnderFault(PS, 'rebuild-pre-EIO', 'EIO');
     ok(r.threw === null && gateOf(r.first) && r.first.appended === 2 && r.first.duplicates === 0,
       'NEGATIVE CONTROL: the r4 bytes read the unreadable log as EMPTY and append the whole replay — v5 written again', JSON.stringify({ threw: r.threw, first: r.first }));
     ok(r.served === 'v1,v2,v3,v4,v5,v5,v6' && r.dup === 1 && r.unread === 7,
@@ -548,7 +556,7 @@ function rebuildUnderFault(PS, name, code) {
   const line = 'the deploy finished, logs look clean; can someone look at the staging box? moved the meeting to 3pm; that ticket is ready for review; heads up the nightly job was slow again; thanks merged. '.repeat(3);
   const all = [];
   for (let i = 0; i < 3000; i++) all.push({ ...rec('c', i, T0 + i * 1000), vendorId: `m${String(i).padStart(5, '0')}`, text: line });
-  for (let i = 0; i < all.length; i += 500) st.appendRecords('a', 'c', all.slice(i, i + 500));
+  for (let i = 0; i < all.length; i += 500) await st.appendRecords('a', 'c', all.slice(i, i + 500));
   const size = fs.statSync(st.logPath('a', 'c')).size;
   ok(size > S.TAIL_BYTES, `FIXTURE: 3,000 ordinary chat lines are ${(size / 1048576).toFixed(2)} MiB — past one ${S.TAIL_BYTES / 1048576} MiB window and inside the ${S.RETENTION_MAX_RECORDS}-record retention`, String(size));
   ok(st.trim('a', 'c').kept === 3000, 'FIXTURE: retention KEEPS every one of them (the reader must serve what the writer keeps)');
@@ -563,7 +571,7 @@ function rebuildUnderFault(PS, name, code) {
   ok(st.readTail('a', 'c', { limit: 2, before: Number(all[1].at), beforeId: all[1].vendorId }).map((r) => r.vendorId).join(',') === 'm00000', 'the very first record is reachable, and the page before it is empty (a terminating walk)');
   // THE SAME READER REBUILDS THE DEDUP SET, so the fix reaches invariant 2 too:
   // a replayed page older than the window is still a no-op.
-  ok(st.appendRecords('a', 'c', [all[0], all[10]]).duplicates === 2, 'a replayed page OLDER than one window is a duplicate, not a second line (the dedup set is rebuilt from the whole log)');
+  ok((await st.appendRecords('a', 'c', [all[0], all[10]])).duplicates === 2, 'a replayed page OLDER than one window is a duplicate, not a second line (the dedup set is rebuilt from the whole log)');
   st.close();
 }
 
@@ -581,12 +589,12 @@ function rebuildUnderFault(PS, name, code) {
     const line = 'the deploy finished, logs look clean; can someone look at the staging box? moved the meeting to 3pm; that ticket is ready for review; heads up the nightly job was slow again; thanks merged. '.repeat(3);
     const all = [];
     for (let i = 0; i < 3000; i++) all.push({ ...rec('c', i, T0 + i * 1000), vendorId: `m${String(i).padStart(5, '0')}`, text: line });
-    for (let i = 0; i < all.length; i += 500) st.appendRecords('a', 'c', all.slice(i, i + 500));
+    for (let i = 0; i < all.length; i += 500) await st.appendRecords('a', 'c', all.slice(i, i + 500));
     const seen = new Set(); let before = null, beforeId = null, pages = 0;
     for (;;) { const p = st.readTail('a', 'c', { limit: 50, before, beforeId }); if (!p.length || pages > 200) break; pages++; for (const r of p) seen.add(r.vendorId); before = Number(p[0].at); beforeId = p[0].vendorId; }
     ok(seen.size < 3000 && !seen.has('m00000'), `NEGATIVE CONTROL: the one-window reader strands ${3000 - seen.size} of 3,000 — the window stops, silently, with the bytes on disk`, String(seen.size));
     const dupe = PS.createChannelStore({ dir: st.dir });      // a fresh set, rebuilt from the tail
-    ok(dupe.appendRecords('a', 'c', [all[0]]).appended === 1, 'NEGATIVE CONTROL: …and its dedup set has FORGOTTEN the oldest record, so a replayed page writes it twice');
+    ok((await dupe.appendRecords('a', 'c', [all[0]])).appended === 1, 'NEGATIVE CONTROL: …and its dedup set has FORGOTTEN the oldest record, so a replayed page writes it twice');
     st.close(); dupe.close();
   } finally { /* MUTCS's scratch dir is removed at exit */ }
 }
@@ -596,7 +604,7 @@ function rebuildUnderFault(PS, name, code) {
 // vendor page and its own replayed boundary write the record twice.
 {
   const st = mk('batch-dup');
-  const w = st.appendRecords('a', 'c', [rec('c', 1), rec('c', 1), rec('c', 2)]);
+  const w = await st.appendRecords('a', 'c', [rec('c', 1), rec('c', 1), rec('c', 2)]);
   ok(w.appended === 2 && w.duplicates === 1, 'a repeat WITHIN one batch is a duplicate, not a second line', JSON.stringify(w));
   ok(st.readTail('a', 'c', { limit: 9 }).length === 2, '…and the log holds two lines');
   st.close();
@@ -614,7 +622,7 @@ function rebuildUnderFault(PS, name, code) {
   // zero-padded so the (at, vendorId) order and the numeric order agree —
   // the point of this leg is the GROUPS, not the id-sort rule.
   for (let g = 0; g < 4; g++) for (let k = 0; k < 3; k++) all.push({ ...rec('c', g * 3 + k, T0 + g * 1000), vendorId: `m${String(g * 3 + k).padStart(2, '0')}` });
-  st.appendRecords('a', 'c', all);
+  await st.appendRecords('a', 'c', all);
 
   // page exactly as src/lib/channel-window.js pages: limit 2 (a boundary
   // INSIDE a group), boundary = the first record of the page just rendered.
@@ -655,7 +663,7 @@ function rebuildUnderFault(PS, name, code) {
 {
   const st = mk('page-sorted');
   const T = 1789111000000;
-  st.appendRecords('a', 'c', [
+  await st.appendRecords('a', 'c', [
     { ...rec('c', 9, T), vendorId: 'm9' }, { ...rec('c', 1, T), vendorId: 'm1' }, { ...rec('c', 5, T), vendorId: 'm5' },
   ]);
   ok(st.readTail('a', 'c', { limit: 9 }).map((r) => r.vendorId).join(',') === 'm1,m5,m9',
@@ -698,19 +706,19 @@ function rebuildUnderFault(PS, name, code) {
 {
   let clock = Date.parse('2026-09-10T12:00:00Z');
   const st = S.createChannelStore({ dir: path.join(ROOT, 'audit'), now: () => clock });
-  st.audit({ kind: 'x', who: 'me' });
-  st.audit({ kind: 'y', who: 'me' });
+  await st.audit({ kind: 'x', who: 'me' });
+  await st.audit({ kind: 'y', who: 'me' });
   ok(fs.readFileSync(st.auditFile, 'utf-8').trim().split('\n').length === 2, 'audit lines append');
   // MTIME IS NOT THE DAY: the fixture's real mtime is today, while the lines
   // belong to the injected clock's day. Rolling on mtime would archive a file
   // that had not rolled at all — which is what this leg measures.
   clock = Date.parse('2026-09-10T18:00:00Z');
-  st.audit({ kind: 'still-today' });
+  await st.audit({ kind: 'still-today' });
   ok(!fs.existsSync(path.join(st.archiveDir, 'audit-2026-09-10.ndjson')) && fs.readFileSync(st.auditFile, 'utf-8').trim().split('\n').length === 3,
     'the roll reads the day off the file\'s OWN last line, never off mtime (a backup or an rsync rewrites mtime; `at` is the stamp we wrote)', fs.readdirSync(st.archiveDir).join(','));
 
   clock = Date.parse('2026-09-11T09:00:00Z');
-  st.audit({ kind: 'z', who: 'me' });
+  await st.audit({ kind: 'z', who: 'me' });
   const shard = path.join(st.archiveDir, 'audit-2026-09-10.ndjson');
   ok(gateOf(fs.existsSync(shard)) && fs.readFileSync(shard, 'utf-8').trim().split('\n').length === 3, 'yesterday is ARCHIVED, never deleted', fs.readdirSync(st.archiveDir).join(','));
   ok(fs.readFileSync(st.auditFile, 'utf-8').trim().split('\n').length === 1, 'today starts fresh');
@@ -719,9 +727,9 @@ function rebuildUnderFault(PS, name, code) {
   // restore, two rolls in one process) must APPEND to that shard.
   const back = S.createChannelStore({ dir: st.dir, now: () => clock });
   clock = Date.parse('2026-09-10T23:30:00Z');
-  back.audit({ kind: 'late' });                       // re-opens 09-10
+  await back.audit({ kind: 'late' });                       // re-opens 09-10
   clock = Date.parse('2026-09-11T10:00:00Z');
-  back.audit({ kind: 'w', who: 'me' });               // rolls 09-10 again
+  await back.audit({ kind: 'w', who: 'me' });               // rolls 09-10 again
   // 3 lines from the first roll + the ONE `late` line this second roll carries.
   ok(fs.readFileSync(shard, 'utf-8').trim().split('\n').length === 4, 'a SECOND roll onto the same day APPENDS — naming a shard by date and overwriting it is how an archive loses the reason it exists', String(fs.readFileSync(shard, 'utf-8').trim().split('\n').length));
   ok(verdictOf(fs.existsSync(path.join(st.archiveDir, 'audit-2026-09-11.ndjson'))), 'a clock that moves BACKWARDS rolls too — the open file always belongs to exactly one day, whichever direction the clock went');
@@ -735,7 +743,7 @@ function rebuildUnderFault(PS, name, code) {
   ok(S.safeSeg('Lark:chat+1@x') === 'Lark:chat+1@x' && verdictOf(S.safeSeg('ünïcode').includes('%')), 'ordinary ids pass through; anything else is percent-encoded rather than silently dropped');
   const st = mk('safe');
   let threw = false;
-  try { st.appendRecords('../../etc', 'passwd', [rec('c', 1)]); } catch { threw = true; }
+  try { await st.appendRecords('../../etc', 'passwd', [rec('c', 1)]); } catch { threw = true; }
   ok(verdictOf(threw), 'the refusal reaches the append path, not just the helper');
   st.close();
 }
@@ -813,16 +821,16 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   const side = (x) => R.validateSide(x).side;
   const d = (msg, at, op, key, actor, rid) => side({ k: 'rx', msg, at, form: 'delta', op, key, actor: { id: actor }, src: 'event', ...(rid ? { rid } : {}) });
   const st = mk('side');
-  st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2), rec('c', 3)]);
+  await st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2), rec('c', 3)]);
   // a replayed Lark event (no reaction id — L10) and a Slack (msg, name, user) twin: one line each
-  const w1 = st.appendSide('a', 'c', [d('v1', NOW, 'add', 'THUMBSUP', 'ou_a'), d('v1', NOW, 'add', 'THUMBSUP', 'ou_a')]);
-  const w2 = st.appendSide('a', 'c', [d('v1', NOW, 'add', 'THUMBSUP', 'ou_a')]);
-  const w3 = st.appendSide('a', 'c', [d('v2', NOW + 1, 'add', 'thumbsup', 'U1', null), d('v2', NOW + 1, 'add', 'thumbsup', 'U1', null)]);
+  const w1 = await st.appendSide('a', 'c', [d('v1', NOW, 'add', 'THUMBSUP', 'ou_a'), d('v1', NOW, 'add', 'THUMBSUP', 'ou_a')]);
+  const w2 = await st.appendSide('a', 'c', [d('v1', NOW, 'add', 'THUMBSUP', 'ou_a')]);
+  const w3 = await st.appendSide('a', 'c', [d('v2', NOW + 1, 'add', 'thumbsup', 'U1', null), d('v2', NOW + 1, 'add', 'thumbsup', 'U1', null)]);
   ok(w1.appended === 1 && w1.duplicates === 1 && w2.appended === 0 && w2.duplicates === 1 && w3.appended === 1, 'attack 3: a replayed reaction event is ONE side line (dedup by sideKey, within a batch and across batches)', JSON.stringify([w1, w2, w3]));
-  const w4 = st.appendSide('a', 'c', [d('v1', NOW + 5, 'add', 'OK', 'ou_b', 'rid-1'), d('v1', NOW + 6, 'add', 'OK', 'ou_b', 'rid-1')]);
+  const w4 = await st.appendSide('a', 'c', [d('v1', NOW + 5, 'add', 'OK', 'ou_b', 'rid-1'), d('v1', NOW + 6, 'add', 'OK', 'ou_b', 'rid-1')]);
   ok(w4.appended === 1, 'a vendor reaction id IS the dedup key when it is issued');
   const re = S.createChannelStore({ dir: st.dir });
-  ok(re.appendSide('a', 'c', [d('v1', NOW, 'add', 'THUMBSUP', 'ou_a')]).duplicates === 1, 'after a restart the side dedup set is rebuilt from the side log (a boundary replay is still a no-op)');
+  ok((await re.appendSide('a', 'c', [d('v1', NOW, 'add', 'THUMBSUP', 'ou_a')])).duplicates === 1, 'after a restart the side dedup set is rebuilt from the side log (a boundary replay is still a no-op)');
   // readSide by needle: a line naming another message is not parsed
   const onlyV1 = re.readSide('a', 'c', { msgs: new Set(['v1']) });
   ok(onlyV1.length === 2 && verdictOf(onlyV1.every((x) => x.msg === 'v1')), 'readSide returns only the lines naming the asked messages');
@@ -837,15 +845,15 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   const sp = re.sidePath('a', 'c');
   const saved = fs.readFileSync(sp);
   fs.unlinkSync(sp); fs.mkdirSync(sp);                                  // EISDIR inside the write
-  let threw = null; try { re.appendSide('a', 'c', [d('v2', NOW + 9, 'add', 'OK', 'ou_z')]); } catch (e) { threw = e.code; }
+  let threw = null; try { await re.appendSide('a', 'c', [d('v2', NOW + 9, 'add', 'OK', 'ou_z')]); } catch (e) { threw = e.code; }
   fs.rmdirSync(sp); fs.writeFileSync(sp, saved);
-  const again = re.appendSide('a', 'c', [d('v2', NOW + 9, 'add', 'OK', 'ou_z')]);
+  const again = await re.appendSide('a', 'c', [d('v2', NOW + 9, 'add', 'OK', 'ou_z')]);
   ok(gateOf(threw) && again.appended === 1, 'a throw INSIDE the side write drops the cached set — the retry re-derives it from the log and writes the line (never a phantom duplicate)', `${threw} ${JSON.stringify(again)}`);
   const re2 = S.createChannelStore({ dir: st.dir });
   fs.chmodSync(sp, 0o000);
-  let strict = null; try { re2.appendSide('a', 'c', [d('v2', NOW + 10, 'add', 'OK', 'ou_q')]); } catch (e) { strict = e.code; }
+  let strict = null; try { await re2.appendSide('a', 'c', [d('v2', NOW + 10, 'add', 'OK', 'ou_q')]); } catch (e) { strict = e.code; }
   fs.chmodSync(sp, 0o644);
-  const after = re2.appendSide('a', 'c', [d('v2', NOW + 10, 'add', 'OK', 'ou_q')]);
+  const after = await re2.appendSide('a', 'c', [d('v2', NOW + 10, 'add', 'OK', 'ou_q')]);
   ok((strict === 'EACCES' || gateOf(process.getuid) && process.getuid() === 0) && after.appended === 1, 'a side log that cannot be READ at rebuild THROWS (EACCES) — nothing is cached as "empty"; the next append re-reads it', `${strict} ${JSON.stringify(after)}`);
   st.close(); re.close(); re2.close();
 }
@@ -856,14 +864,14 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   const Rx = require(path.join(REPO, 'src/channel-reactions.js'));
   const st = mk('side-trim');
   const OLD = NOW - 120 * 86400e3;
-  st.appendRecords('a', 'c', [{ ...rec('c', 0), at: OLD }]);
+  await st.appendRecords('a', 'c', [{ ...rec('c', 0), at: OLD }]);
   const recs = []; for (let i = 1; i <= 5000; i++) recs.push({ ...rec('c', i), at: NOW - (5001 - i) * 1000 });
-  st.appendRecords('a', 'c', recs);
+  await st.appendRecords('a', 'c', recs);
   const sides = [];
   sides.push(R.validateSide({ k: 'rx', msg: 'v0', at: OLD + 1, form: 'delta', op: 'add', key: 'OK', actor: { id: 'u0' }, src: 'event' }).side);
   for (let i = 0; i < 40000; i++) { const m = 'v' + (1 + (i % 5000)); sides.push(R.validateSide({ k: 'rx', msg: m, at: NOW + i, form: 'delta', op: i % 7 === 0 ? 'remove' : 'add', key: ['OK', 'PARTY', 'SOB'][i % 3], actor: { id: 'u' + (i % 37) }, src: 'event' }).side); }
   sides.push(R.validateSide({ k: 'th', msg: 'v1', at: NOW, src: 'history', count: 3 }).side, R.validateSide({ k: 'th', msg: 'v1', at: NOW + 5, src: 'history', count: 4 }).side);
-  const w = st.appendSide('a', 'c', sides);
+  const w = await st.appendSide('a', 'c', sides);
   const before = st.readSide('a', 'c', { msgs: new Set(['v1']), limit: 1e9 });
   const foldBefore = Rx.foldReactions(before.filter((x) => x.k === 'rx'), {});
   const tr = st.trim('a', 'c');
@@ -874,7 +882,7 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   const foldAfter = Rx.foldReactions(after.filter((x) => x.k === 'rx'), {});
   ok(JSON.stringify(foldAfter.map((x) => [x.key, x.count])) === JSON.stringify(foldBefore.map((x) => [x.key, x.count])) && after.filter((x) => x.k === 'th').length === 1 && after.find((x) => x.k === 'th').count === 4, 'the compacted message folds to the SAME counts, and only its NEWEST thread stat is kept', JSON.stringify([foldBefore.map((x) => [x.key, x.count]), foldAfter.map((x) => [x.key, x.count])]));
   // attack 13: side lines for a conversation that never got a message log are "message gone" at the next trim
-  st.appendSide('a', 'orphan', [R.validateSide({ k: 'rx', msg: 'm', at: NOW, form: 'delta', op: 'add', key: 'OK', actor: { id: 'u' }, src: 'event' }).side]);
+  await st.appendSide('a', 'orphan', [R.validateSide({ k: 'rx', msg: 'm', at: NOW, form: 'delta', op: 'add', key: 'OK', actor: { id: 'u' }, src: 'event' }).side]);
   st.trim('a', 'orphan');
   ok(fs.readFileSync(st.sidePath('a', 'orphan'), 'utf-8') === '', 'attack 13: a side line for a conversation with no message log is trimmed as "message gone" — never orphaned for ever');
   st.close();
@@ -888,11 +896,11 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   // B-574d (r5834 (1)): the growth compaction is PACED (at most one synced rewrite a second, hub-wide) — the store's clock steps one pace a batch
   let gClock = Date.now();
   const st = S.createChannelStore({ dir: path.join(ROOT, 'side-growth'), now: () => gClock });
-  st.appendRecords('a', 'c', [rec('c', 1)]);
+  await st.appendRecords('a', 'c', [rec('c', 1)]);
   const all = [];
   const mkD = (i) => R.validateSide({ k: 'rx', msg: 'v1', at: 1e12 + i, form: 'delta', op: Math.floor(i / 300) % 2 ? 'remove' : 'add', key: 'OK', actor: { id: 'u' + (i % 300) }, src: 'event' }).side;
   let compactions = 0;
-  for (let i = 0; i < 20000; i += 100) { const batch = []; for (let j = i; j < i + 100; j++) { const d = mkD(j); batch.push(d); all.push(d); } gClock += S.REWRITE_PACE_MS; const w = st.appendSide('a', 'c', batch); if (w.compacted) compactions++; }
+  for (let i = 0; i < 20000; i += 100) { const batch = []; for (let j = i; j < i + 100; j++) { const d = mkD(j); batch.push(d); all.push(d); } gClock += S.REWRITE_PACE_MS; const w = await st.appendSide('a', 'c', batch); if (w.compacted) compactions++; }
   const size = fs.statSync(st.sidePath('a', 'c')).size;
   const oracle = Rx.foldReactions(all, {});
   const folded = Rx.foldReactions(st.readSide('a', 'c', { msgs: new Set(['v1']) }).filter((x) => x.k === 'rx'), {});
@@ -900,7 +908,7 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   ok(JSON.stringify(folded.map((x) => [x.key, x.count])) === JSON.stringify(oracle.map((x) => [x.key, x.count])) && gateOf(oracle[0]) && oracle[0].count === 200, 'the compacted log folds to the SAME counts as the whole stream (200 of 300 members reacted at the end)', JSON.stringify([folded.map((x) => [x.key, x.count]), oracle.map((x) => [x.key, x.count])]));
   // the READ is the newest window: a line beyond SIDE_READ_BYTES from the end is not read at all
   const st2 = mk('side-window');
-  st2.appendRecords('a', 'c', [rec('c', 1), rec('c', 2)]);
+  await st2.appendRecords('a', 'c', [rec('c', 1), rec('c', 2)]);
   const sp = st2.sidePath('a', 'c');
   fs.mkdirSync(path.dirname(sp), { recursive: true });
   const filler = JSON.stringify(R.validateSide({ k: 'rx', msg: 'v2', at: 5, form: 'delta', op: 'add', key: 'OK', actor: { id: 'filler-' + 'x'.repeat(200) }, src: 'event' }).side);
@@ -918,14 +926,14 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   ok(src.split(G).length === 2 && src.split(W).length === 2, 'CONTROL setup: the growth compaction and the tail window are each present once');
   const PG = require(MUTCS.write('src/channel-store.js', editAnchor(src, G, '      try { }', "src/channel-store.js"), 'side-nocompact'));
   const sg = PG.createChannelStore({ dir: path.join(ROOT, 'side-nocompact') });
-  sg.appendRecords('a', 'c', [rec('c', 1)]);
-  for (let i = 0; i < 20000; i += 100) { const batch = []; for (let j = i; j < i + 100; j++) batch.push(mkD(j)); sg.appendSide('a', 'c', batch); }
+  await sg.appendRecords('a', 'c', [rec('c', 1)]);
+  for (let i = 0; i < 20000; i += 100) { const batch = []; for (let j = i; j < i + 100; j++) batch.push(mkD(j)); await sg.appendSide('a', 'c', batch); }
   const gSize = fs.statSync(sg.sidePath('a', 'c')).size;
   ok(gSize > 2 * S.SIDE_COMPACT_BYTES && fs.readFileSync(sg.sidePath('a', 'c'), 'utf-8').split('\n').filter(Boolean).length === 20000, `CONTROL: the copy without the growth compaction keeps all 20 000 lines (${(gSize / 1048576).toFixed(1)} MiB) — the growth leg would be red`);
   sg.close();
   const PW = require(MUTCS.write('src/channel-store.js', editAnchor(src, W, "    const tail = { text: fs.readFileSync(sidePath(adapterId, convId), 'utf-8'), cut: false };", "src/channel-store.js"), 'side-wholeread'));
   const sw = PW.createChannelStore({ dir: path.join(ROOT, 'side-wholeread') });
-  sw.appendRecords('a', 'c', [rec('c', 1), rec('c', 2)]);
+  await sw.appendRecords('a', 'c', [rec('c', 1), rec('c', 2)]);
   const swp = sw.sidePath('a', 'c'); fs.mkdirSync(path.dirname(swp), { recursive: true }); fs.copyFileSync(sp, swp);
   const gotW = sw.readSide('a', 'c', { msgs: new Set(['v1']) });
   ok(gotW.length === 2, 'CONTROL: the copy that reads the whole file finds the head line too (2 lines) — the window leg would be red');
@@ -944,12 +952,12 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   const id32 = (p, i) => p + String(i).padStart(32, '0');
   const snapOf = (i) => R.validateSide({ k: 'rx', msg: `v${i}`, at: 1e12 + i * 1000 + 5, form: 'snapshot', src: 'list', list: ['THUMBSUP', 'OK', 'DONE'].map((k, j) => ({ key: k, count: 4, by: [0, 1, 2, 3].map((x) => id32('ou_', x + j)), rids: [0, 1, 2, 3].map((x) => id32('rid_', i * 10 + x + j)) })) }).side;
   const deltaOf = (i, n) => R.validateSide({ k: 'rx', msg: `v${i}`, at: 2e12 + n, form: 'delta', op: 'add', key: 'PARTY', actor: { id: id32('ou_z', n) }, src: 'event' }).side;
-  const run = (SM, name, EV = 300) => {
+  const run = async (SM, name, EV = 300) => {
     let rClock = Date.now();   // B-574d (r5834 (1)): the store's clock one pace a call — the compaction is paced
     const st = SM.createChannelStore({ dir: path.join(ROOT, name), log: { log() {}, warn() {}, error() {} }, now: () => rClock });
     const recs = []; for (let i = 0; i < N; i++) recs.push(rec('c', i, 1e12 + i * 1000));
-    st.appendRecords('a', 'c', recs);
-    for (let i = 0; i < N; i += 500) { rClock += S.REWRITE_PACE_MS; st.appendSide('a', 'c', Array.from({ length: 500 }, (_, j) => snapOf(i + j))); }
+    await st.appendRecords('a', 'c', recs);
+    for (let i = 0; i < N; i += 500) { rClock += S.REWRITE_PACE_MS; await st.appendSide('a', 'c', Array.from({ length: 500 }, (_, j) => snapOf(i + j))); }
     const fp = st.sidePath('a', 'c');
     const size0 = fs.statSync(fp).size;
     const rf = fs.readFileSync, rn = fs.renameSync, ro = fs.openSync;
@@ -959,11 +967,11 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
     fs.openSync = function (q, fl, ...a) { if (String(q) === fp && (fl === 'r' || fl === undefined)) reads++; return ro.call(this, q, fl, ...a); };
     fs.renameSync = function (a, b, ...r) { if (String(b) === fp) rewrites++; return rn.call(this, a, b, ...r); };
     const t0 = process.hrtime.bigint();
-    try { for (let n = 0; n < EV; n++) { rClock += S.REWRITE_PACE_MS; st.appendSide('a', 'c', [deltaOf(N - 1 - (n % 50), n)]); } }
+    try { for (let n = 0; n < EV; n++) { rClock += S.REWRITE_PACE_MS; await st.appendSide('a', 'c', [deltaOf(N - 1 - (n % 50), n)]); } }
     finally { fs.readFileSync = rf; fs.renameSync = rn; fs.openSync = ro; }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     // a new reaction on the OLDEST message after the storm: is it visible to a read?
-    st.appendSide('a', 'c', [deltaOf(0, 99999)]);
+    await st.appendSide('a', 'c', [deltaOf(0, 99999)]);
     const got = st.readSide('a', 'c', { msgs: new Set(['v0']) });
     const f0 = Rx.foldReactions(got.filter((x) => x.k === 'rx'), {});
     const tailIds = new Set(st.readSide('a', 'c', { msgs: new Set(Array.from({ length: 50 }, (_, j) => `v${N - 1 - j}`)) }).map((x) => x.msg));
@@ -971,7 +979,7 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
     st.close();
     return out;
   };
-  const real = run(S, 'side-thrash');
+  const real = await run(S, 'side-thrash');
   ok(real.size0 <= S.SIDE_COMPACT_BYTES + 600 * 1024 && real.size <= S.SIDE_COMPACT_BYTES + 64 * 1024, `5 000 messages' snapshots: the compacted log stays bounded (${(real.size0 / 1024).toFixed(0)} KiB after the snapshots, ${(real.size / 1024).toFixed(0)} KiB after the storm; the trigger is ${S.SIDE_COMPACT_BYTES / 1024} KiB, a compaction keeps ≤ ${S.SIDE_KEEP_BYTES / 1024} KiB)`, JSON.stringify(real));
   ok(real.reads <= 3 && real.rewrites <= 1, `300 reaction events on a log past the trigger: ${real.reads} whole-file read(s), ${real.rewrites} rewrite(s) (${real.ms.toFixed(0)} ms) — a compaction is SIDE_KEEP_BYTES of appends away, never one per event`, JSON.stringify(real));
   ok(gateOf(real.oldestSeen) && verdictOf(real.recentAll), 'a new reaction on the OLDEST message is visible to a read, and so is every recently changed message (the compacted log never outgrows the read window; the most recently changed sit last)', JSON.stringify(real));
@@ -985,7 +993,7 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   const KEPT = ' && !(keptAt !== undefined && size < Math.min(keptAt + SIDE_KEEP_BYTES, SIDE_WINDOW_CAP)) && rewriteTake()) {';   // + the pace (r5834 (1)): the pre-fix store had neither
   ok(src.split(BOUND).length === 2 && src.split(ORDER).length === 2 && src.split(KEPT).length === 2, 'CONTROL setup: the output bound, the recency order and the bound by the kept bytes are each present once');
   const PT = require(MUTCS.write('src/channel-store.js', editAnchor(editAnchor(editAnchor(src, BOUND, '      if (false) break;', "src/channel-store.js"), ORDER, '    const order = [...byMsg.keys()];', "src/channel-store.js"), KEPT, ') {', "src/channel-store.js"), 'side-unbounded-compaction'));
-  const pre = run(PT, 'side-thrash-pre', 20);
+  const pre = await run(PT, 'side-thrash-pre', 20);
   // (verify r2: the compaction's INPUT is the read window now, so even the pre-fix compaction can no longer fold a new
   // reaction into a line outside the window — the visibility half has a second belt; the THRASH half is still this
   // control's to show)
@@ -999,15 +1007,15 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
   const PS = require(MUTCS.write('src/channel-store.js', PRE, 'side-prefix'));
   const R = require(path.join(REPO, 'src/channel-record.js'));
   const st = PS.createChannelStore({ dir: path.join(ROOT, 'side-pre') });
-  st.appendRecords('a', 'c', [rec('c', 1)]);
+  await st.appendRecords('a', 'c', [rec('c', 1)]);
   const x = R.validateSide({ k: 'rx', msg: 'v1', at: NOW, form: 'delta', op: 'add', key: 'OK', actor: { id: 'u' }, src: 'event' }).side;
-  st.appendSide('a', 'c', [R.validateSide({ k: 'rx', msg: 'v1', at: NOW - 1, form: 'delta', op: 'add', key: 'SOB', actor: { id: 'w' }, src: 'event' }).side]);   // the set is cached now
+  await st.appendSide('a', 'c', [R.validateSide({ k: 'rx', msg: 'v1', at: NOW - 1, form: 'delta', op: 'add', key: 'SOB', actor: { id: 'w' }, src: 'event' }).side]);   // the set is cached now
   const sp = st.sidePath('a', 'c');
   const saved = fs.readFileSync(sp);
   fs.unlinkSync(sp); fs.mkdirSync(sp);                                  // EISDIR inside the write
-  try { st.appendSide('a', 'c', [x]); } catch {}
+  try { await st.appendSide('a', 'c', [x]); } catch {}
   fs.rmdirSync(sp); fs.writeFileSync(sp, saved);
-  const again = st.appendSide('a', 'c', [x]);
+  const again = await st.appendSide('a', 'c', [x]);
   ok(again.appended === 0 && again.duplicates === 1 && st.readSide('a', 'c', { msgs: new Set(['v1']) }).length === 1, 'NEGATIVE CONTROL: the remember-before copy calls the never-written reaction a DUPLICATE for ever (the real store appends it — above)', JSON.stringify(again));
   st.close();
 }
@@ -1043,7 +1051,7 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
     sideWindow: 'the lines of the read window — sideTail(…, SIDE_READ_BYTES)',
     sideLines: 'sideWindow',
     sideDedupSet: 'the dedup rebuild — sideLines (the window)',
-    appendSide: 'appendLines (append-only) + the growth compaction past SIDE_COMPACT_BYTES, backed off SIDE_KEEP_BYTES after a failure',
+    sideInLine: 'the work of appendSide, one at a time a log (its line of work, B-574d) — appendLines (append-only) + the growth compaction past SIDE_COMPACT_BYTES, backed off SIDE_KEEP_BYTES after a failure',
     readSide: 'sideTail (the window, ≥ 64 KiB, default SIDE_READ_BYTES)',
     trimSide: 'sideWindow + a temp write ≤ SIDE_KEEP_BYTES + rename',
     trim: 'trimSide (inside the message trim — its own reads and writes are the MESSAGE log\'s, bounded by retention)',
@@ -1088,7 +1096,7 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
   const plainCopy = readsOf(bodiesOf(editAnchor(srcS, 'const n = readExactSync(fd, b, 0, maxBytes, size - maxBytes);', 'const n = fs.readSync(fd, b, 0, maxBytes, size - maxBytes);', STORE)));   // stale-pins: kept — the RED's replacement, the tail read as it stood before r7700
   ok(wholeCopy.wholeReads.join() === 'sideWindow' && plainCopy.tailRead === false && plainCopy.wholeReads.length === 0 && plainCopy.windowRead === true,
     `RED CONTROL (a): a copy whose sideWindow reads the side file whole is named (${wholeCopy.wholeReads.join(', ') || 'none'}); a copy whose tail read is a plain uncounted readSync fails the counted reader's pin (${plainCopy.tailRead}) — the leg above is red on each`);
-  ok(writes.sort().join() === 'appendSide,trimSide' && gateOf(/appendLines\(fp, /.test(bodies.get('appendSide'))) && verdictOf(/const tmp = `\$\{fp\}\.tmp-\$\{process\.pid\}`;[\s\S]*FC\.renameSynced\(tmp, fp, /.test(bodies.get('trimSide'))), `(a) the side writes are appendSide's append (append-only) and trimSide's temp + SYNCED rename (src/fd-close.js renameSynced, B-574d r5680) (${writes.join(', ')})`);
+  ok(writes.sort().join() === 'sideInLine,trimSide' && gateOf(/await appendLines\(adapterId, fp, /.test(bodies.get('sideInLine'))) && verdictOf(/const tmp = `\$\{fp\}\.tmp-\$\{process\.pid\}`;[\s\S]*FC\.renameSynced\(tmp, fp, /.test(bodies.get('trimSide'))), `(a) the side writes are appendSide's append (append-only, inside sideInLine) and trimSide's temp + SYNCED rename (src/fd-close.js renameSynced, B-574d r5680) (${writes.join(', ')})`);
   const walkJs = (d, out = []) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const f = `${d}/${e.name}`; if (e.isDirectory()) walkJs(f, out); else if (/\.(c|m)?js$/.test(e.name)) out.push(f); } return out; };
   const namers = walkJs('src').filter((f) => f !== STORE && /\bsidePath\(|\bSIDE_DIR\b|['"`]~side\b|\bsideTail\(|\bsideLines\(/.test(strip(fs.readFileSync(path.join(REPO, f), 'utf-8'))));
   const eng = strip(engineSource(REPO));
@@ -1102,7 +1110,7 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
   let runSeq = 0;
   /** ONE run: a fresh store, a preloaded side log of `mib` MiB (`shape` 'rooms' = distinct messages' snapshots, 'hot' = one
    *  message's distinct keys — the compaction's worst case), then 100 events = the append + the broadcast fold's read. */
-  const costRun = (SM, mib, { shape = 'rooms', failing = false } = {}) => {
+  const costRun = async (SM, mib, { shape = 'rooms', failing = false } = {}) => {
     const st = SM.createChannelStore({ dir: path.join(ROOT, `cost-${++runSeq}`), log: { log() {}, warn() {}, error() {} } });
     const fp = st.sidePath('a', 'c');
     fs.mkdirSync(path.dirname(fp), { recursive: true });
@@ -1117,7 +1125,7 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
     fs.readSync = function (...a) { const n = rs.apply(this, a); read += n; return n; };
     try {
       for (let n = 0; n < 100; n++) {
-        st.appendSide('a', 'c', [evDelta(msgOf(n), n)]);
+        await st.appendSide('a', 'c', [evDelta(msgOf(n), n)]);
         st.readSide('a', 'c', { msgs: new Set([msgOf(n)]) });
         if (n === 0) first = read;
       }
@@ -1126,11 +1134,11 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
     st.close && st.close();
     return { perEvent: (read - first) / 99, read };
   };
-  const bytesLeg = (SM, failing) => [1, 2, 4].map((mib) => ({ mib, ...costRun(SM, mib, { failing }) }));
+  const bytesLeg = async (SM, failing) => { const rows = []; for (const mib of [1, 2, 4]) rows.push({ mib, ...(await costRun(SM, mib, { failing })) }); return rows; };   // one after the other: each run patches the shared fs
   const W = S.SIDE_READ_BYTES;
   const inWindow = (rows) => rows.every((r) => r.perEvent <= W + 64 * 1024);
   const flat = (rows) => inWindow(rows) && rows[2].perEvent <= 1.25 * rows[0].perEvent;
-  const good = bytesLeg(S, false), bad = bytesLeg(S, true);
+  const good = await bytesLeg(S, false), bad = await bytesLeg(S, true);
   const fmt = (rows) => rows.map((r) => `${r.mib} MiB: ${(r.perEvent / 1024).toFixed(0)} KiB/event`).join(', ');
   ok(verdictOf(flat(good)), `(b) 100 events with a working compaction read ≤ one window per event, the same whatever the log's size (${fmt(good)})`);
   ok(verdictOf(inWindow(bad)), `(b) …and with a compaction that FAILS every attempt (the log grows): never more than ONE WINDOW per event whatever its size — a failed compaction is retried SIDE_KEEP_BYTES later, never per event (${fmt(bad)})`);
@@ -1164,16 +1172,16 @@ function mk(mib) {
   fs.writeFileSync(seed, lines.length ? lines.join('\\n') + '\\n' : '');
   return { dir, fp, seed };
 }
-function run(x) {
+async function run(x) {
   fs.copyFileSync(x.seed, x.fp);
   const st = S.createChannelStore({ dir: x.dir, log: quiet });
-  st.appendSide('a', 'c', [evDelta(0)]);
+  await st.appendSide('a', 'c', [evDelta(0)]);
   if (st.close) st.close();
 }
 globalThis.__sideCost = { mk, run };
 module.exports = { mk, run };
 `);
-    return judgeInChild({ module: helper, run: '(M, x) => M.run(x)', mk: '(n) => globalThis.__sideCost.mk(n)', n: SIDE_COST_FROM_MIB, kind: 'linear', files: [storePath, reactionsPath], opts: { factor: SIDE_COST_STEP } }, { timeout: 300000 });
+    return judgeInChild({ module: helper, run: '(M, x) => M.run(x)', awaits: true, mk: '(n) => globalThis.__sideCost.mk(n)', n: SIDE_COST_FROM_MIB, kind: 'linear', files: [storePath, reactionsPath], opts: { factor: SIDE_COST_STEP } }, { timeout: 300000 });
   };
   const cT = sideCostJudge(path.join(REPO, STORE), path.join(REPO, 'src/channel-reactions.js'), 'tree');
   ok(!cT.err && verdictOf(cT.ok), `(c) WORK, not time (r9921): the append that compacts a log of the compaction's worst case (one message's distinct keys), the log ×${SIDE_COST_STEP} (${SIDE_COST_FROM_MIB} → ${(SIDE_COST_FROM_MIB * SIDE_COST_STEP).toFixed(2)} MiB) — the store's counted work ×${Number(cT.r).toFixed(2)} (≤ ${Number(cT.bound).toFixed(2)}, the work meter's linear bound at that step: blocks + native element work, exact)${cT.err ? ` — ${cT.err}` : ''}`, JSON.stringify(cT));
@@ -1183,7 +1191,7 @@ module.exports = { mk, run };
   ok(srcS.split(PRE_WIN).length === 2 && srcS.split(PRE_GATE).length === 2, 'CONTROL (i) setup: the window read and the compaction back-off are each present once');
   const preSrc = srcS.replace(PRE_WIN, "    try { tail = { text: fs.readFileSync(sidePath(adapterId, convId), 'utf-8'), cut: false }; } catch (e) { if (strict && e.code !== 'ENOENT') throw e; return { lines: [], cut: false }; }").replace(PRE_GATE, '    if (size > SIDE_COMPACT_BYTES) {');
   const PS = require(MUTCS.write(STORE, preSrc, 'side-pre-r2'));
-  const preBad = bytesLeg(PS, true);
+  const preBad = await bytesLeg(PS, true);
   ok(!inWindow(preBad) && preBad[2].perEvent >= 2 * preBad[0].perEvent, `CONTROL (i): the pre-r2 store under a failing compaction reads the WHOLE growing log per event — more than a window, more as it grows (${fmt(preBad)}) — (b) would be red`);
   // CONTROL (ii): a store bound to the pre-r1 QUADRATIC compactSide (a closed world: the store copy requires the copy)
   const rxSrc = fs.readFileSync(path.join(REPO, 'src/channel-reactions.js'), 'utf-8');
@@ -1234,10 +1242,10 @@ console.log('\n⑬ lane lark-threads: the place door (widen-only)');
   const st = S.createChannelStore({ dir: path.join(ROOT, 'place'), onWrite: (a, c, w) => hooks.push({ a, c, kind: w && w.kind, patched: w && w.patched }) });
   const root = { ...rec('g', 1), text: 'the post' };
   const reply = { ...rec('g', 2), replyTo: 'v1', threadKey: 'v1', root: 'v1', text: 'a quote' };   // a quote reply: a chain key
-  st.appendRecords('a', 'g', [root, reply, rec('g', 3)]);
+  await st.appendRecords('a', 'g', [root, reply, rec('g', 3)]);
   // the vendor's later copy of the root: it heads a topic now (the chat listing re-read / the walk's repeated root)
   const later = { ...root, threadKey: 'omt_born', text: 'EDITED TEXT', author: { id: 'x', name: 'Mallory', isSelf: false, isBot: false } };
-  const a1 = st.appendRecords('a', 'g', [later, rec('g', 4)]);
+  const a1 = await st.appendRecords('a', 'g', [later, rec('g', 4)]);
   const tail = st.readTail('a', 'g', { limit: 10 });
   const r1 = tail.find((r) => r.vendorId === 'v1');
   ok(a1.appended === 1 && a1.duplicates === 1 && a1.widened.length === 1 && a1.widened[0].vendorId === 'v1' && a1.widened[0].threadKey === 'omt_born' && r1.threadKey === 'omt_born' && r1.text === 'the post' && r1.author.name === 'U',
@@ -1245,7 +1253,7 @@ console.log('\n⑬ lane lark-threads: the place door (widen-only)');
   const ph = hooks.filter((h) => h.kind === 'place');
   ok(ph.length === 1 && ph[0].a === 'a' && ph[0].c === 'g' && JSON.stringify(ph[0].patched) === JSON.stringify([{ vendorId: 'v1', threadKey: 'omt_born', root: null }]), '⑬ ONE write-hook event per widening, naming the patched message (the engine\'s caches and windows re-derive from it)', JSON.stringify(ph));
   // NEVER THE REVERSE, NEVER A KEY REPLACED: a copy without the thread, a copy naming ANOTHER thread, a chain key replaced
-  const a2 = st.appendRecords('a', 'g', [{ ...root, threadKey: null }, { ...root, threadKey: 'omt_other' }, { ...reply, threadKey: 'omt_x' }]);
+  const a2 = await st.appendRecords('a', 'g', [{ ...root, threadKey: null }, { ...root, threadKey: 'omt_other' }, { ...reply, threadKey: 'omt_x' }]);
   const t2 = st.readTail('a', 'g', { limit: 10 });
   ok(a2.widened.length === 0 && t2.find((r) => r.vendorId === 'v1').threadKey === 'omt_born' && t2.find((r) => r.vendorId === 'v2').threadKey === 'v1' && st.placesOf('a', 'g').size === 1,
     '⑬ widen-only: a copy without the thread, a copy naming another thread and a stored chain key are all no-ops (no side line, no flip)', JSON.stringify(a2.widened));
@@ -1253,17 +1261,17 @@ console.log('\n⑬ lane lark-threads: the place door (widen-only)');
   {
     const warned = [];
     const st6 = S.createChannelStore({ dir: path.join(ROOT, 'place-conflict'), log: { warn: (m) => warned.push(String(m)), log() {} } });
-    st6.appendRecords('a', 'g', [{ ...root, threadKey: 'omt_first' }, rec('g', 2)]);
-    const c1 = st6.widenPlaces('a', 'g', [{ vendorId: 'v1', threadKey: 'omt_OTHER' }], { src: 'recheck' });
-    const c2 = st6.widenPlaces('a', 'g', [{ vendorId: 'v1', threadKey: 'omt_OTHER' }], { src: 'recheck' });
-    const c3 = st6.appendRecords('a', 'g', [{ ...root, threadKey: 'omt_THIRD' }]);
+    await st6.appendRecords('a', 'g', [{ ...root, threadKey: 'omt_first' }, rec('g', 2)]);
+    const c1 = await st6.widenPlaces('a', 'g', [{ vendorId: 'v1', threadKey: 'omt_OTHER' }], { src: 'recheck' });
+    const c2 = await st6.widenPlaces('a', 'g', [{ vendorId: 'v1', threadKey: 'omt_OTHER' }], { src: 'recheck' });
+    const c3 = await st6.appendRecords('a', 'g', [{ ...root, threadKey: 'omt_THIRD' }]);
     const kept = st6.readTail('a', 'g', { limit: 5 }).find((r) => r.vendorId === 'v1').threadKey;
     ok(c1.widened.length === 0 && JSON.stringify(c1.conflicts) === JSON.stringify([{ vendorId: 'v1', stored: 'omt_first', offered: 'omt_OTHER' }]) && c2.conflicts.length === 1 && c3.widened.length === 0 && kept === 'omt_first' && warned.filter((w) => /DIFFERENT thread id/.test(w)).length === 1 && gateOf(/omt_first/.test(warned[0])) && verdictOf(/omt_OTHER/.test(warned[0])),
       '⑬ verify r1 F5: a copy naming another thread is refused by name (`conflicts`: stored + offered), the stored place never changes, and the door SAYS it once per conversation (three offers, one line)', JSON.stringify({ c1, c2: c2.conflicts, kept, warned }));
     st6.close();
   }
   // the DOOR directly: an unknown message is `unknown` (the caller ingests it); a root offered for a reply that lacks one
-  const d1 = st.widenPlaces('a', 'g', [{ vendorId: 'v-nope', threadKey: 'omt_z' }, { vendorId: 'v3', root: 'v3' }, { vendorId: 'v3', threadKey: 'omt_3' }], { src: 'walk' });
+  const d1 = await st.widenPlaces('a', 'g', [{ vendorId: 'v-nope', threadKey: 'omt_z' }, { vendorId: 'v3', root: 'v3' }, { vendorId: 'v3', threadKey: 'omt_3' }], { src: 'walk' });
   ok(JSON.stringify(d1.unknown) === JSON.stringify(['v-nope']) && d1.widened.length === 1 && d1.widened[0].vendorId === 'v3' && d1.widened[0].threadKey === 'omt_3' && d1.widened[0].root === null,
     '⑬ the door judges only a STORED message (unknown ⇒ named back, never written); a root equal to the message is no root (no line); a second offer of one message is judged against the first\'s widening', JSON.stringify(d1));
   // EVERY READ serves the patch: findRecord, oldestRecord, search — and a fresh store over the same dir (a restart)
@@ -1282,7 +1290,7 @@ console.log('\n⑬ lane lark-threads: the place door (widen-only)');
   // THE SIDE COMPACTION KEEPS IT: 1+ MiB of reactions on another message — the place line survives, never "forgotten"
   const many = [];
   for (let i = 0; i < 9000; i++) many.push(R.validateSide({ k: 'rx', msg: 'v4', at: NOW + i, form: 'delta', op: i % 2 ? 'remove' : 'add', key: 'OK', actor: { id: `u${i % 300}`, name: 'Some One With A Long Name ' + i }, src: 'event' }).side);
-  for (let i = 0; i < many.length; i += 500) st2.appendSide('a', 'g', many.slice(i, i + 500));
+  for (let i = 0; i < many.length; i += 500) await st2.appendSide('a', 'g', many.slice(i, i + 500));
   const st3 = S.createChannelStore({ dir: path.join(ROOT, 'place') });
   const sideAfter = fs.readFileSync(st3.sidePath('a', 'g'), 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   ok(fs.statSync(st3.sidePath('a', 'g')).size < S.SIDE_COMPACT_BYTES * 2 && sideAfter.filter((x) => x.k === 'pl').length === 2 && st3.readTail('a', 'g', { limit: 10 }).find((r) => r.vendorId === 'v1').threadKey === 'omt_born',
@@ -1296,8 +1304,8 @@ console.log('\n⑬ lane lark-threads: the place door (widen-only)');
     '⑬ the log\'s trim FOLDS the patches into the message lines (temp + rename) and only then drops the side lines — the read is unchanged', JSON.stringify({ tr, pl: side2.filter((x) => x.k === 'pl') }));
   // the PREPEND path (an older page) offers its duplicates too
   const st5 = S.createChannelStore({ dir: path.join(ROOT, 'place-pre') });
-  st5.appendRecords('a', 'h', [rec('h', 10), rec('h', 11)]);
-  const pp = st5.prependRecords('a', 'h', [{ ...rec('h', 10), threadKey: 'omt_old' }, rec('h', 9, NOW - 500e3)]);
+  await st5.appendRecords('a', 'h', [rec('h', 10), rec('h', 11)]);
+  const pp = await st5.prependRecords('a', 'h', [{ ...rec('h', 10), threadKey: 'omt_old' }, rec('h', 9, NOW - 500e3)]);
   ok(pp.appended === 1 && pp.widened.length === 1 && st5.readTail('a', 'h', { limit: 5 }).find((r) => r.vendorId === 'v10').threadKey === 'omt_old', '⑬ the backfill (prependRecords) offers its duplicates to the door as well', JSON.stringify(pp));
   // CONTROL: the pre-lane append — a duplicate offered to nobody — keeps the key-less first copy for ever
   const src = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
@@ -1305,8 +1313,8 @@ console.log('\n⑬ lane lark-threads: the place door (widen-only)');
   ok(PRE !== src, '⑬ CONTROL setup: the pre-lane append (duplicates offered to nobody) was reconstructed from the shipped bytes');
   const PS = require(MUTCS.write('src/channel-store.js', PRE, 'place-pre-lane'));
   const sc = PS.createChannelStore({ dir: path.join(ROOT, 'place-ctl') });
-  sc.appendRecords('a', 'g', [root]);
-  sc.appendRecords('a', 'g', [later]);
+  await sc.appendRecords('a', 'g', [root]);
+  await sc.appendRecords('a', 'g', [later]);
   ok(sc.readTail('a', 'g', { limit: 5 })[0].threadKey === null && sc.placesOf('a', 'g').size === 0, '⑬ CONTROL: through the pre-lane append the later copy naming the thread is thrown away — the root never heads its topic (the owner\'s post)');
   for (const x of [st, st2, st3, st4, st5, sc]) x.close();
 }

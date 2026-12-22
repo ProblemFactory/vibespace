@@ -105,7 +105,7 @@ const DISABLED_KEY = 'This account is disabled — enable it to load or send her
     await st.index.update(() => { const en = st.index.entry('lark', 'oc_thr'); en.title = 'Topic room'; en.kind = 'group'; en.convCaps = { read: 'yes', sendAs: [], why: 'disabled', at: NOW }; en.lastAt = NOW; en.listedAt = NOW; });
     const item = (id, at, text, sender, extra = {}) => ({ message_id: id, msg_type: 'text', create_time: String(at), chat_id: 'oc_thr', sender: { id: sender, sender_type: 'user' }, body: { content: JSON.stringify({ text }) }, ...extra });
     const names = new Map([['ou_ada', 'Ada'], ['ou_brook', 'Brook']]);
-    st.appendRecords('lark', 'oc_thr', [lark.toRecord('lark', 'oc_thr', item('om_t0', NOW - 30 * MIN, '周会改到几点？', 'ou_ada', { thread_id: 'omt_a' }), { names }), lark.toRecord('lark', 'oc_thr', item('om_t1', NOW - 25 * MIN, '三点吧', 'ou_brook', { root_id: 'om_t0', parent_id: 'om_t0', thread_id: 'omt_a' }), { names })]);
+    await st.appendRecords('lark', 'oc_thr', [lark.toRecord('lark', 'oc_thr', item('om_t0', NOW - 30 * MIN, '周会改到几点？', 'ou_ada', { thread_id: 'omt_a' }), { names }), lark.toRecord('lark', 'oc_thr', item('om_t1', NOW - 25 * MIN, '三点吧', 'ou_brook', { root_id: 'om_t0', parent_id: 'om_t0', thread_id: 'omt_a' }), { names })]);
     st.index.flush && st.index.flush();
     st.close && st.close();
   }

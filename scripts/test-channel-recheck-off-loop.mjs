@@ -174,7 +174,7 @@ console.log('④ WRITTEN MEANWHILE: what was read is used; the newer is asked at
 {
   const w = await world(ENG, 'appended');
   const late = { ...w.m, vendorId: `${OPS}-late`, at: w.clock() };
-  w.afterTail = async (c) => { if (c !== OPS) return; w.afterTail = null; w.eng.store.appendRecords(A, OPS, [late]); };
+  w.afterTail = async (c) => { if (c !== OPS) return; w.afterTail = null; await w.eng.store.appendRecords(A, OPS, [late]); };
   const r1 = await w.recheck(), r2 = await w.recheck();
   ok(!r1.asks.includes(late.vendorId) && r2.asks.includes(late.vendorId), `a message appended under the read: asked this pass ${r1.asks.includes(late.vendorId)}, at the next ${r2.asks.includes(late.vendorId)}`, { r1: r1.asks, r2: r2.asks });
   await w.eng.stop();
@@ -185,7 +185,7 @@ console.log('④ WRITTEN MEANWHILE: what was read is used; the newer is asked at
   await s.eng.stop();
   const f = await world(ENG, 'feed-side');
   f.recall(f.m.vendorId);
-  f.during = async (vid) => { if (vid === f.m.vendorId) f.eng.store.appendSide(A, OPS, [R.validateSide({ k: 'fx', msg: vid, at: f.clock(), src: 'feed', facts: Rev.recallFacts() }).side]); };
+  f.during = async (vid) => { if (vid === f.m.vendorId) await f.eng.store.appendSide(A, OPS, [R.validateSide({ k: 'fx', msg: vid, at: f.clock(), src: 'feed', facts: Rev.recallFacts() }).side]); };
   const fr = await f.recheck();
   ok(fr.asks.includes(f.m.vendorId) && f.fx(OPS, f.m.vendorId) === 1, `a recall the feed wrote while the vendor answered: ${f.fx(OPS, f.m.vendorId)} recall line (the pass reads the sides after the answer)`, fr.res);
   await f.eng.stop();
@@ -203,7 +203,7 @@ console.log('⑤ THE WARM\'s WAIT (r10361): a write to the conversation inside i
       const w = await world(E, tag, { conv: th.conv }); w.recall(w.m.vendorId);
       const late = { ...th.reply, vendorId: `${th.conv}-late-reply`, at: w.clock() };
       let placed = false;
-      w.afterTail = async (c, o) => { if (!isWarm(c, o)) return; w.afterTail = null; placed = true; w.eng.store.appendRecords(A, th.conv, [late]); };
+      w.afterTail = async (c, o) => { if (!isWarm(c, o)) return; w.afterTail = null; placed = true; await w.eng.store.appendRecords(A, th.conv, [late]); };
       await w.recheck();
       const tr = w.eng.threadRead(A, th.conv, th.root);
       const out = { placed, ok: !!(tr && tr.ok), has: !!(tr && Array.isArray(tr.records) && tr.records.some((r) => r && r.vendorId === late.vendorId)), n: tr && tr.records ? tr.records.length : null };

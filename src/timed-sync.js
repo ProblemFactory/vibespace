@@ -128,6 +128,7 @@ const STORES = Object.freeze({
   'channels-aliases.write': row('write', 'channels/aliases', 'src/channel-store.js', ['aliasesUpdate']),
   'channels-wake-pace.write': row('write', 'channels/wake-pace', 'src/channel-store.js', ['paceSet']),   // lane lg-store-writes (B-0248 U3): the groups' wake-pace ledger — paced
   'channels-dispatch.write': row('write', 'channels/dispatch-ledger', 'src/channel-store.js', ['dispatchSet']),   // lane lg-store-writes (B-0248 U3): the dispatch ledger — an act
+  'channels-audit.write': row('write', 'channels/audit', 'src/channel-store.js', ['auditAsk']),   // B-574d (主开发 r15483): the audit log, one line of work for the file, through the store writer (an append, no flush)
   'channels-people.write': row('write', 'channels/<account>/people', 'src/channel-store.js', ['peopleWrite']),
   'channels-cold-manifest.write': row('write', 'channels/<account>/cold/manifest', 'src/channel-cold-store.js', ['writeManifest']),   // B-f37d C1b: the born-cold archive's manifest, through the store writer (dark until C2)
   'channels-cold-segment.write': row('write', 'channels/<account>/cold/seg-<n>', 'src/channel-cold-store.js', ['landOne']),   // B-f37d C1b: a segment, ONE exclusive whole write through the store writer (dark until C2)

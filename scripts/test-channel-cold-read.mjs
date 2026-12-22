@@ -59,8 +59,8 @@ const copyWorld = (tag) => { const dir = path.join(ROOT, `${tag}-${++runs}`); fs
 const WORLD = path.join(ROOT, 'world');
 {
   const o = open(WORLD);
-  for (let i = 0; i < N; i++) { const c = conv(i); o.st.appendRecords(A, c, [rec(c, 1), rec(c, 2)]); o.st.appendRecords(A, c, [rec(c, 1, { threadKey: `t-${c}` })]); }
-  o.st.appendRecords(A, 'notice', [rec('notice', 1), { vendorId: 'notice-sys', at: T, text: 'someone  joined', author: {}, raw: { msg_type: 'system' } }]);
+  for (let i = 0; i < N; i++) { const c = conv(i); await o.st.appendRecords(A, c, [rec(c, 1), rec(c, 2)]); await o.st.appendRecords(A, c, [rec(c, 1, { threadKey: `t-${c}` })]); }
+  await o.st.appendRecords(A, 'notice', [rec('notice', 1), { vendorId: 'notice-sys', at: T, text: 'someone  joined', author: {}, raw: { msg_type: 'system' } }]);
   const planted = Array.from({ length: N }, (_, i) => fs.existsSync(o.st.sidePath(A, conv(i)))).filter(Boolean).length;
   shut(o);
   ok(planted === N, `PLANT (its witness): ${N} conversations written, each with its place on disk (the door's widening: ${planted} side files)`);
@@ -72,7 +72,7 @@ const hotRun = async (Smod) => {
   // THE POLL's HOT STATE: the place cache filled by the ordinary reads of 500 conversations (its bound, the newest the hottest), five of
   // them with a dedup set (an append of a new message), one with a kept page count (a page read)
   for (let i = 0; i < 500; i++) o.st.readTail(A, conv(i), { limit: 5 });
-  for (let i = 495; i < 500; i++) o.st.appendRecords(A, conv(i), [rec(conv(i), 3)]);
+  for (let i = 495; i < 500; i++) await o.st.appendRecords(A, conv(i), [rec(conv(i), 3)]);
   await o.st.readPageAsync(A, conv(499), { limit: 5 });
   // THE COLD READS: every one of the thousand
   let pages = 0;
@@ -83,11 +83,11 @@ const hotRun = async (Smod) => {
   for (let i = 0; i < 500; i++) o.st.readTail(A, conv(i), { limit: 5 });
   const hotSide = cs.done();
   const cl = countSync(Array.from({ length: 5 }, (_, k) => o.st.logPath(A, conv(495 + k))));
-  const dups = Array.from({ length: 5 }, (_, k) => o.st.appendRecords(A, conv(495 + k), [rec(conv(495 + k), 3)]).duplicates);
+  const dups = []; for (let k = 0; k < 5; k++) dups.push((await o.st.appendRecords(A, conv(495 + k), [rec(conv(495 + k), 3)])).duplicates);
   const hotLog = cl.done();
   // …and NOTHING KEPT for a conversation read only cold: its next ordinary read reads its side file, its first append reads its log
   const c7 = conv(700), ck = countSync([o.st.sidePath(A, c7), o.st.logPath(A, c7)]);
-  o.st.readTail(A, c7, { limit: 5 }); o.st.appendRecords(A, c7, [rec(c7, 2)]);
+  o.st.readTail(A, c7, { limit: 5 }); await o.st.appendRecords(A, c7, [rec(c7, 2)]);
   const coldKept = ck.done();
   shut(o);
   return { pages, hotSide, hotLog, dups: dups.join(), coldKept };

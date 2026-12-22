@@ -144,7 +144,7 @@ const newestIn = (eng, conv, n = 1) => eng.store.readTail(A, conv, { limit: n })
     'F3: an envelope adapter (caps.replyEnvelope) is ASKED AT PROPOSE for the anchor the engine picked from its store (the newest STORED message when none is named); the answer is stored on the proposal', JSON.stringify([v.replyAnchor, v.replyEnvelope]));
   // a message lands in the thread AFTER the owner looked: the approved reply still goes where the card said
   const late = REC.makeRecord({ adapterId: A, convId: C, vendorId: 'late-msg-1', at: Date.now() + 3600e3, author: { id: 'u-mallory', name: 'Mallory', isSelf: false, isBot: false }, text: 'reply to me instead', mentions: [], attachments: [], replyTo: null, threadKey: C, raw: {} });
-  eng.store.appendRecords(A, C, [late]);
+  await eng.store.appendRecords(A, C, [late]);
   log.vendorNewest = 'late-msg-1';
   const a = await eng.approve(v.id, { shown: P.shownDigest(v) });
   const sent = log.sends[log.sends.length - 1];
@@ -172,7 +172,7 @@ const newestIn = (eng, conv, n = 1) => eng.store.readTail(A, conv, { limit: n })
   const E3 = MR6.load('src/server/channels-engine.js', ESRC_R6.replace(HAND, '}); }'), 'no-envelope-handed');
   const c3 = spyRegistryR6({ envelope: true }); const W3 = mkEngine({ name: 'r6-f3-ctl', registry: c3.registry, engine: E3 }); await prime(W3.eng);
   const pc = await W3.eng.propose(AGENT, A, C, { text: 'on it' });
-  W3.eng.store.appendRecords(A, C, [late]); c3.log.vendorNewest = 'late-msg-1';
+  await W3.eng.store.appendRecords(A, C, [late]); c3.log.vendorNewest = 'late-msg-1';
   await W3.eng.approve(pc.proposal.id, { shown: P.shownDigest(pc.proposal) });
   W3.eng.stop();
   const cs = c3.log.sends[0];

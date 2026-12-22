@@ -331,14 +331,14 @@ console.log('THE READING\'S OWN BOUND (主开发 15:30Z item 5 — the newest 20
   const W = world('antigravity');
   const gid = await pair(W);
   const proto = W.st.readTail(G.GROUP_ADAPTER_ID, gid, { limit: 1 })[0];
-  for (let i = 0; i < 260; i++) W.st.appendRecords(G.GROUP_ADAPTER_ID, gid, [{ ...proto, vendorId: 'gm-b-' + i, at: Date.now() + i + 10, text: 'm' + i }]);
+  for (let i = 0; i < 260; i++) await W.st.appendRecords(G.GROUP_ADAPTER_ID, gid, [{ ...proto, vendorId: 'gm-b-' + i, at: Date.now() + i + 10, text: 'm' + i }]);
   await W.st.groups.update((gr) => { gr.groups[gid].lastAt = Date.now() + 300; });
   const narrow = await W.r(), wide = await W.eng.readWaiting(X, { now: Date.now(), olderThan: 0, limit: 1e6, maxBytes: Infinity });
   ok('261 messages behind its mark: the reading\'s own 200-record bound says NO count and «since at least» the oldest it saw; widened, the whole count (261)', narrow.groups[0].n === null && gateOf(narrow.groups[0].atLeast) && wide.groups[0].n === 261 && narrow.groups[0].oldest > wide.groups[0].oldest, J({ narrow: narrow.groups[0] && [narrow.groups[0].n, narrow.groups[0].atLeast], wide: wide.groups[0] && wide.groups[0].n }));
   const W2 = world('antigravity');
   const g2 = await pair(W2);
   const p2 = W2.st.readTail(G.GROUP_ADAPTER_ID, g2, { limit: 1 })[0];
-  for (let i = 0; i < 150; i++) W2.st.appendRecords(G.GROUP_ADAPTER_ID, g2, [{ ...p2, vendorId: 'gm-k-' + i, at: Date.now() + i + 10, text: 'x'.repeat(2048) }]);
+  for (let i = 0; i < 150; i++) await W2.st.appendRecords(G.GROUP_ADAPTER_ID, g2, [{ ...p2, vendorId: 'gm-k-' + i, at: Date.now() + i + 10, text: 'x'.repeat(2048) }]);
   await W2.st.groups.update((gr) => { gr.groups[g2].lastAt = Date.now() + 200; });
   const r2 = await W2.r();
   ok('151 messages of 2 KB (over 256 KB): the byte bound says no count either, though fewer than 200 records', r2.groups[0].n === null && verdictOf(r2.groups[0].atLeast), J(r2.groups[0] && [r2.groups[0].n, r2.groups[0].atLeast]));
@@ -360,7 +360,7 @@ console.log('THE BOUND — NO COUNT, «SINCE AT LEAST»');
   const W = world('antigravity');
   const gid = await pair(W);
   const bulk0 = W.st.readTail(G.GROUP_ADAPTER_ID, gid, { limit: 1 })[0];   // read ONCE: re-reading the growing log at each of the 2 010 appends was 2.6 s of this suite's 3.9 (主开发 17:45Z item 4)
-  for (let i = 0; i < 2010; i++) W.st.appendRecords(G.GROUP_ADAPTER_ID, gid, [{ ...bulk0, vendorId: 'gm-bulk-' + i, at: Date.now() + i + 10, text: 'bulk ' + i }]);
+  for (let i = 0; i < 2010; i++) await W.st.appendRecords(G.GROUP_ADAPTER_ID, gid, [{ ...bulk0, vendorId: 'gm-bulk-' + i, at: Date.now() + i + 10, text: 'bulk ' + i }]);
   await W.st.groups.update((gr) => { gr.groups[gid].lastAt = Date.now() + 2020; });
   W.skip = 241 * MIN;
   const r = await W.r();

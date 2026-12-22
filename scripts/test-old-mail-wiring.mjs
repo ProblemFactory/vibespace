@@ -125,7 +125,7 @@ async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels 
   await e2.idle('gmail'); await e2.settleWakes();
   const empties = Array.from({ length: emptyConvs }, (_, i) => `thr_aaa_${String(i).padStart(3, '0')}`);   // conversations with no old mail, AHEAD of the old ones in the run's order
   await e2.store.index.update(() => { for (const c of [...convs, ...empties]) { const en = e2.store.index.entry('gmail', c); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; } });
-  for (const c of convs) e2.store.appendRecords('gmail', c, thread.filter((m) => m.threadId === c).map(oldRecordOf));
+  for (const c of convs) await e2.store.appendRecords('gmail', c, thread.filter((m) => m.threadId === c).map(oldRecordOf));
   if (options) await e2.store.adapters.update((ad) => { const r0 = ad.adapters.find((x) => x.id === 'gmail'); r0.options = { ...(r0.options || {}), ...options }; });
   if (own) await OMF.createOldMailFiles({ dir: path.join(dir, 'channels') }).oldMailWrite('gmail', OMR.stateNew(), { land: true });   // THE START stands in: one state
   await e2.idle('gmail'); await e2.settleWakes();   // the passes the setup made due (the conversations named in the index) are over: the account's live work idle
@@ -338,7 +338,7 @@ console.log('⑫ N2 two accounts: the first holds on a name not found, the secon
     if (!passed()) throw new Error(`${tag}: the second account's first pass never landed within 2000 looks`);
     await h.e2.idle(id2); await h.e2.settleWakes();
     await h.e2.store.index.update(() => { const en = h.e2.store.index.entry(id2, CONV2); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; });
-    h.e2.store.appendRecords(id2, CONV2, [oldRecordOf(mail('m-old-3', T0 - 86400e3, { conv: CONV2 }))]);
+    await h.e2.store.appendRecords(id2, CONV2, [oldRecordOf(mail('m-old-3', T0 - 86400e3, { conv: CONV2 }))]);
     await OMF.createOldMailFiles({ dir: path.join(h.dir, 'channels') }).oldMailWrite(id2, OMR.stateNew(), { land: true });
     await h.e2.idle(id2); await h.e2.settleWakes(); h.pace.t += 600e3;
     const settleBoth = async () => { await h.e2.idle(id2); };

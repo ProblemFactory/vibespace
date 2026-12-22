@@ -374,6 +374,7 @@ function create({
   let coldIds = null;
   const coldAsked = new Set();
   const stuckIds = new Set();   // the cure (should 1): groups whose warm read passed its bound and has not landed — cold until it does
+  const flying = new Map();   // B-574d: gid → the instant of the line being written now (appendIn): on the disk perhaps, in the group's summary not yet
   // B-a354: a `mention` member counts only what reaches it (B-a354's rule, read through reachFor) — its mode is part of the memo's facts
   const modeOf = (g, who) => { const m = who === G.OWNER ? null : G.memberOf(g, who); return m ? m.notify : null; };
   function unreadFor(g, who, since, log = null) {   // `log` (B-b17f, the boot warm-up): the group's records already read
@@ -392,7 +393,7 @@ function create({
       try { log = readLog(g.id); } catch (e) { sayUnreadable(g.id, e); notCounted.set(g.id, lastAt); while (notCounted.size > 1024) notCounted.delete(notCounted.keys().next().value); return null; }   // r7157: a log not read is «not counted yet», never 0
     }
     const take = unreceivedFor(g, who);
-    const n = (log || readLog(g.id)).filter((r) => r.at > since && !(r.author && r.author.id === who) && take(r)).length;
+    const n = (log || readLog(g.id)).filter((r) => r.at > since && r.at !== flying.get(g.id) && !(r.author && r.author.id === who) && take(r)).length;
     unreadMemo.set(key, { since, lastAt, mode, sig, n });
     return n;
   }
@@ -466,7 +467,7 @@ function create({
    *  holds it): unique `at` per group, log FIRST, summary SECOND. */
   /** the cure of batch 6: the words a member's @ answers to (display names + conversation ids) — the belt spares only these */
   const memberWords = (g) => (g && Array.isArray(g.members) ? g.members.flatMap((m) => [m.member, displayName(g, m.member)]).filter(Boolean).map(String) : []);
-  function appendIn(g, { author, text, mentions = [], raw: raw0 }) {
+  async function appendIn(g, { author, text, mentions = [], raw: raw0 }) {
     const prevLastAt = Number(g.lastAt) || 0;
     const at = Math.max(now(), prevLastAt + 1);
     const raw = typeof raw0 === 'function' ? raw0(at) : raw0;   // B-eba8: an await's `until` is reckoned from the record's own instant
@@ -476,7 +477,10 @@ function create({
       author: { id: author, name: displayName(g, author), isSelf: author === G.OWNER, isBot: false },
       text, mentions, raw,
     });
-    store.appendRecords(A, g.id, [rec]);
+    // B-574d (主开发 r15481): the line is written OFF THE LOOP, so readers run while it is being written. `flying` holds its instant: a count
+    // made meanwhile leaves it out (unreadFor), and bumpUnread below adds it once — never twice, never early by one
+    flying.set(g.id, at);
+    try { await store.appendRecords(A, g.id, [rec]); } finally { flying.delete(g.id); }
     g.lastAt = at;
     bumpUnread(g, prevLastAt, at, author, rec);
     g.lastText = String(rec.text).replace(/\s+/g, ' ').slice(0, LAST_TEXT_MAX);
@@ -822,7 +826,8 @@ function create({
         r = await deliver.deliverToConversation(member, rep.text, { kind: 'peer', ...paid, ...(jump ? { jump, jumpId: rec.id || null, jumpShared: sharesGroup(rec.author && rec.author.id, member) } : {}), wakeMark: { gid, upTo: rep.upTo }, fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text, group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors } });
       } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     }
-    try { store.audit({ kind: 'group-wake', groupId: gid, member, why, ok: !!(r && r.ok), lane: (r && r.lane) || null, reason: r && !r.ok ? r.reason || null : null, refused: (r && r.refused) || null, spendWhy: (r && r.why) || null, ...(jump ? { jump } : {}) }); } catch { }   // B-60a0 (r12134): who jumped whom at which level is read here
+    const line = { kind: 'group-wake', groupId: gid, member, why, ok: !!(r && r.ok), lane: (r && r.lane) || null, reason: r && !r.ok ? r.reason || null : null, refused: (r && r.refused) || null, spendWhy: (r && r.why) || null, ...(jump ? { jump } : {}) };   // B-60a0 (r12134): who jumped whom at which level is read here
+    if (r && r.ok) await store.audit(line); else store.auditLater(line);   // B-574d (主开发 r15483): a wake that WENT is written before its poster hears of it; a refused or paced one in its order, not waited for
     // B-60a0 (主开发 r12131): a jump's outcome is the ladder's OWN answer — ran (a new turn), into-turn (the harness took it into
     // its running turn), waits (queued behind a turn that began first: its level unused), refused (the ladder's verdict, its code)
     // B-60a0 U2: handed (the target's running wrapper took the level: it acts by its own road, and says what it did on its own record)
@@ -1024,9 +1029,8 @@ function create({
       text: rep.text, kind: 'peer', fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text,
       group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors },
       landed: async ({ lane = null } = {}) => {
-        went = true;
-        try { store.audit({ kind: 'group-wake', groupId: gid, member: cid, why: nowWhy, ok: true, lane, reason: 'paced — sent when the window ended', refused: null, spendWhy: null }); } catch { }
-        try { await markReported(gid, cid, rep.upTo, way.from); } finally { noMoreOnItsWay(way); }
+        await store.audit({ kind: 'group-wake', groupId: gid, member: cid, why: nowWhy, ok: true, lane, reason: 'paced — sent when the window ended', refused: null, spendWhy: null });
+        await markReported(gid, cid, rep.upTo);
         await patchAwaits(gid, e.meta.vids, { wokeAt: now(), why: nowWhy });
       },
       release: (r = null) => { if (!went) { if (mayHaveLanded(r)) way.at = now(); else noMoreOnItsWay(way); } const n = (wakesInFlight.get(flight) || 1) - 1; if (n > 0) wakesInFlight.set(flight, n); else wakesInFlight.delete(flight); },
@@ -1053,7 +1057,7 @@ function create({
       reaches = !!mm && readLog(gid).some((r) => r && Number(r.at) >= from && Number(r.at) <= to && Number(r.at) > since && r.author && mine.has(r.author.id) && reach(r));
     } catch { }
     (log.warn || log.log || (() => {})).call(log, `[groups] the paced wake of ${String(cid).slice(0, 8)} in ${gid} was not sent (${outcome}): ${said} — the message ${reaches ? 'rides that member\'s next report' : 'stays in the group, it will not reach that member'}`);
-    try { store.audit({ kind: 'group-wake', groupId: gid, member: cid, why, ok: false, lane: null, reason: said, refused: outcome, spendWhy: extra.kind === 'spend-cap' ? (extra.why || null) : null }); } catch { }
+    store.auditLater({ kind: 'group-wake', groupId: gid, member: cid, why, ok: false, lane: null, reason: said, refused: outcome, spendWhy: extra.kind === 'spend-cap' ? (extra.why || null) : null });
     patchAwaits(gid, vids, { held: outcome }).catch(() => { });
     const name = clipName(inertFrames(g ? displayName(g, cid) : String(cid).slice(0, 8)));
     if ((Array.isArray(e.senders) ? e.senders : []).includes(G.OWNER)) tellOwnerOwedFell(cid, gid, name, g ? clipName(inertFrames(g.name)) : gid, outcome, reaches);
@@ -1172,7 +1176,7 @@ function create({
       const pace = typeof mayWake === 'function' ? mayWake(m) : true;   // reserves the pace slot when it grants
       if (pace !== true && jump && m === jumpFor) {   // B-60a0: the route reserved this slot before its post — a jump is never parked as a plain wake
         jumped = { level: jump, outcome: 'refused', code: 'paced' };
-        try { store.audit({ kind: 'group-wake', groupId: gid, member: m, why: v.why, ok: false, lane: null, reason: 'paced', refused: 'rate-floor', spendWhy: null, jump }); } catch { }
+        store.auditLater({ kind: 'group-wake', groupId: gid, member: m, why: v.why, ok: false, lane: null, reason: 'paced', refused: 'rate-floor', spendWhy: null, jump });
         refused.push({ member: m, name, why: v.why, reason: G.unparkedReason((pace && pace.rule) || 'floor'), refused: 'rate-floor' });
         continue;
       }
@@ -1180,7 +1184,7 @@ function create({
         const owed = parkPaced(gid, m, rec, v.why, pace);
         const stopped = !owed && pace && pace.rule ? blockedBy(m) : null;
         const reason = owed ? G.pacedReason(owed.retryInMs, pace.rule) : stopped ? G.blockedReason(stopped.why, pace.rule) : pace && pace.rule ? G.unparkedReason(pace.rule) : (pace && pace.reason) || 'rate floor';
-        try { store.audit({ kind: 'group-wake', groupId: gid, member: m, why: v.why, ok: false, lane: null, reason, refused: 'rate-floor', spendWhy: null }); } catch { }
+        store.auditLater({ kind: 'group-wake', groupId: gid, member: m, why: v.why, ok: false, lane: null, reason, refused: 'rate-floor', spendWhy: null });
         refused.push({ member: m, name, why: v.why, reason, refused: 'rate-floor', ...(owed ? { parked: true, retryInMs: owed.retryInMs, retryAt: owed.retryAt } : {}) });
         continue;
       }
@@ -1227,15 +1231,15 @@ function create({
     if (by !== G.OWNER) names[by] = (sessionOf(by) || {}).name || null;
     const ctx = G.cleanText(context);
     let recs = [];
-    const res = await store.groups.update((gr) => {
+    const res = await store.groups.update(async (gr) => {
       let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]);
       const made = G.makeGroup({ id, name, createdBy: by, at: now(), members: resolved.map((r) => r.cid), names });
       if (!made.group) return made;
       const g = made.group;
       const refusal = consentOf(consent, quiet ? 0 : resolved.filter((r) => G.wakeVerdict(g, r.cid, { author: { id: by }, raw: { kind: 'invite', member: r.cid, wake: true } }).wake).length);
       if (refusal) return refusal;
-      recs.push(appendIn(g, { author: by, text: `${displayName(g, by)} created the group "${g.name}"`, raw: { kind: 'create', by } }));
-      for (const r of resolved) recs.push(appendIn(g, { author: by, text: inviteText(g, by, r.cid, ctx), raw: { kind: 'invite', by, member: r.cid, name: displayName(g, r.cid), context: ctx, wake: !quiet } }));
+      recs.push(await appendIn(g, { author: by, text: `${displayName(g, by)} created the group "${g.name}"`, raw: { kind: 'create', by } }));
+      for (const r of resolved) recs.push(await appendIn(g, { author: by, text: inviteText(g, by, r.cid, ctx), raw: { kind: 'invite', by, member: r.cid, name: displayName(g, r.cid), context: ctx, wake: !quiet } }));
       gr.groups[id] = g;
       if (by === G.OWNER) ownerSaw(gr, g);
       return { ok: true, group: g };
@@ -1265,7 +1269,7 @@ function create({
     if (!resolved.length) return { ok: false, code: 'bad-member', error: 'name at least one session to invite' };
     const ctx = G.cleanText(context);
     const recs = [], already = [];
-    const res = await store.groups.update((gr) => {
+    const res = await store.groups.update(async (gr) => {
       // every transition FIRST (atomic: one refusal writes nothing), the log after
       let g = gr.groups[rg.group.id];
       const joined = [];
@@ -1278,7 +1282,7 @@ function create({
       }
       const refusal = consentOf(consent, quiet ? 0 : joined.filter((cid) => G.wakeVerdict(g, cid, { author: { id: by }, raw: { kind: 'invite', member: cid, wake: true } }).wake).length);
       if (refusal) return { ...refusal, group: view(gr.groups[rg.group.id]) };
-      for (const cid of joined) recs.push(appendIn(g, { author: by, text: inviteText(g, by, cid, ctx), raw: { kind: 'invite', by, member: cid, name: displayName(g, cid), context: ctx, wake: !quiet } }));
+      for (const cid of joined) recs.push(await appendIn(g, { author: by, text: inviteText(g, by, cid, ctx), raw: { kind: 'invite', by, member: cid, name: displayName(g, cid), context: ctx, wake: !quiet } }));
       gr.groups[g.id] = g;
       if (by === G.OWNER) ownerSaw(gr, g);
       return { ok: true, group: g };
@@ -1301,12 +1305,12 @@ function create({
       target = hit.member;
     }
     let rec = null;
-    const res = await store.groups.update((gr) => {
+    const res = await store.groups.update(async (gr) => {
       const g0 = gr.groups[rg.group.id];
       const t = G.removeMember(g0, { member: target, by, at: now(), kick });
       if (t.ok === false) return t;
       const who = displayName(g0, target);
-      rec = appendIn(t.group, { author: by, text: kick ? `${displayName(g0, by)} removed ${who}` : `${who} left${t.event.archived ? ' — the group is archived' : ''}`, raw: { kind: kick ? 'kick' : 'leave', by, member: target, name: who, archived: t.event.archived } });
+      rec = await appendIn(t.group, { author: by, text: kick ? `${displayName(g0, by)} removed ${who}` : `${who} left${t.event.archived ? ' — the group is archived' : ''}`, raw: { kind: kick ? 'kick' : 'leave', by, member: target, name: who, archived: t.event.archived } });
       gr.groups[g0.id] = t.group;
       return { ok: true, group: t.group, archived: t.event.archived };
     });
@@ -1319,11 +1323,11 @@ function create({
     const rg = resolveGroup(ref, by);
     if (!rg.ok) return rg;
     let rec = null;
-    const res = await store.groups.update((gr) => {
+    const res = await store.groups.update(async (gr) => {
       const t = G.rename(gr.groups[rg.group.id], { name, by });
       if (t.ok === false) return t;
       if (t.noop) return { ok: true, group: t.group, noop: t.noop };
-      rec = appendIn(t.group, { author: by, text: `${displayName(t.group, by)} renamed the group to "${t.group.name}"`, raw: { kind: 'rename', by, from: t.event.from } });
+      rec = await appendIn(t.group, { author: by, text: `${displayName(t.group, by)} renamed the group to "${t.group.name}"`, raw: { kind: 'rename', by, from: t.event.from } });
       gr.groups[t.group.id] = t.group;
       return { ok: true, group: t.group };
     });
@@ -1336,11 +1340,11 @@ function create({
     const rg = resolveGroup(ref, by, { archived: true });
     if (!rg.ok) return rg;
     let rec = null;
-    const res = await store.groups.update((gr) => {
+    const res = await store.groups.update(async (gr) => {
       const t = G.archive(gr.groups[rg.group.id], { by, at: now() });
       if (t.ok === false) return t;
       if (t.noop) return { ok: true, group: t.group, noop: t.noop };
-      rec = appendIn(t.group, { author: by, text: `${displayName(t.group, by)} archived the group (the log is kept)`, raw: { kind: 'archive', by } });
+      rec = await appendIn(t.group, { author: by, text: `${displayName(t.group, by)} archived the group (the log is kept)`, raw: { kind: 'archive', by } });
       gr.groups[t.group.id] = t.group;
       return { ok: true, group: t.group };
     });
@@ -1397,7 +1401,7 @@ function create({
       const d = belt.maskForSink(given.slice(0, ps), { dataDir, message: true, mentions: mw }).length - ps;
       return { ...x, start: ps + d, end: pe + d };
     });
-    const res = await store.groups.update((gr) => {
+    const res = await store.groups.update(async (gr) => {
       const g = gr.groups[rg.group.id];
       if (!g || g.archivedAt) return { ok: false, code: 'archived', error: `group "${rg.group.name}" is archived` };
       if (!(from === G.OWNER || G.memberOf(g, from))) return { ok: false, code: 'not-member', error: 'only a member can post' };
@@ -1431,7 +1435,7 @@ function create({
       if (cur) cur.name = displayName(g, from);   // refresh the snapshot the report prints when the session is gone
       // B-eba8: an AGENT asks to be woken by the first reply (the owner is woken by nothing — never an await)
       const asks = !!awaits && from !== G.OWNER;
-      rec = appendIn(g, { author: from, text: words, mentions, raw: asks ? (at) => ({ kind: 'message', await: { by: from, at, until: at + G.AWAIT_MS } }) : { kind: 'message' } });
+      rec = await appendIn(g, { author: from, text: words, mentions, raw: asks ? (at) => ({ kind: 'message', await: { by: from, at, until: at + G.AWAIT_MS } }) : { kind: 'message' } });
       if (asks) { g.awaits = pruneAwaits(g.awaits, rec.at); g.awaits[rec.vendorId] = { ...rec.raw.await }; }
       if (from === G.OWNER) ownerSaw(gr, g);
       return { ok: true, group: g };
@@ -1516,12 +1520,14 @@ function create({
       if (said && !touches) return { ok: true, closed: [], marked: [], unchanged: true };
     }
     const closed = [], marked = [], recs = [];
-    await store.groups.update((gr) => {
+    await store.groups.update(async (gr) => {
       gr.ended = gr.ended && typeof gr.ended === 'object' ? gr.ended : {};
       const prev = gr.ended[cid];
       const when = Number(at) || now();
-      if (!(prev && prev.why === why)) gr.ended[cid] = { why, at: when };
-      const atE = Number(gr.ended[cid].at) || when;
+      // B-574d: the ledger row is set LAST, in the turn after the last group's line — a write of an older change owed meanwhile never says
+      // «ended» of a conversation whose groups were not told; a stop in between is told again by the next sweep, as a stop before it is
+      const entry = prev && prev.why === why ? prev : { why, at: when };
+      const atE = Number(entry.at) || when;
       for (const g of Object.values(gr.groups)) {
         const m = G.memberOf(g, cid);
         if (!m || g.archivedAt) continue;
@@ -1531,14 +1537,15 @@ function create({
         let lost = 0; try { lost = readLog(g.id).filter((r) => r && Number(r.at) > since && !(r.author && r.author.id === cid) && take(r)).length; } catch (e) { sayUnreadable(g.id, e); lost = 0; }   // r7157: a log not read counts nothing lost by name (the words omit the count)
         const name = displayName(g, cid);
         if (g.pair) {
-          recs.push(appendIn(g, { author: cid, text: G.endedText({ name, why, n: lost, closed: true }), raw: { kind: 'closed', member: cid, why, lost } }));
+          recs.push(await appendIn(g, { author: cid, text: G.endedText({ name, why, n: lost, closed: true }), raw: { kind: 'closed', member: cid, why, lost } }));
           const t = G.closePair(g, { member: cid, why, at: atE });
           if (t.group && t.event) { gr.groups[g.id] = t.group; closed.push(g.id); }
         } else {
-          recs.push(appendIn(g, { author: cid, text: G.endedText({ name, why, n: lost }), raw: { kind: 'ended', member: cid, why, lost } }));
+          recs.push(await appendIn(g, { author: cid, text: G.endedText({ name, why, n: lost }), raw: { kind: 'ended', member: cid, why, lost } }));
           marked.push(g.id);
         }
       }
+      gr.ended[cid] = entry;
     });
     const changed = closed.concat(marked);
     if (changed.length) announce(changed, recs);   // an announce names what changed — a ledger row alone changed no group: nothing is sent
@@ -1676,14 +1683,14 @@ function create({
     const found = findPair(a, b);
     if (found) return { ok: true, group: found, created: false };
     let rec = null;
-    const res = await store.groups.update((gr) => {
+    const res = await store.groups.update(async (gr) => {
       const again = Object.values(gr.groups).find((g) => !g.archivedAt && g.pair && G.pairKey(g.pair[0], g.pair[1]) === key);
       if (again) return { ok: true, group: again, created: false };
       let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]);
       const names = { [a]: (sessionOf(a) || {}).name || null, [b]: bName || (sessionOf(b) || {}).name || null };
       const made = G.makeGroup({ id, name: '', createdBy: a, at: now(), members: [b], names, pair: true });
       if (!made.group) return made;
-      rec = appendIn(made.group, { author: a, text: `${displayName(made.group, a)} started a direct conversation with ${displayName(made.group, b)}`, raw: { kind: 'create', by: a } });
+      rec = await appendIn(made.group, { author: a, text: `${displayName(made.group, a)} started a direct conversation with ${displayName(made.group, b)}`, raw: { kind: 'create', by: a } });
       gr.groups[id] = made.group;
       return { ok: true, group: made.group, created: true };
     });
@@ -1977,7 +1984,7 @@ function create({
     try { found = await originalsOfAsync(gid, want); } catch (err) { log.warn && log.warn(`[groups] a clear could not read its group's log (${gid}): ${(err && err.message) || err} — nothing was cleared`); return { ok: false, code: 'unreadable', error: `the group's log could not be read (${(err && err.code) || 'error'}) — nothing was cleared` }; }
     const stamp = Number.isFinite(at) ? at : now();
     const byWho = by === G.OWNER ? 'owner' : String(by);
-    await store.groups.update((gr) => {
+    await store.groups.update(async (gr) => {
       const g = gr.groups[gid];
       if (!g) return;
       if (!g.cleared || typeof g.cleared !== 'object') g.cleared = {};
@@ -1996,13 +2003,13 @@ function create({
         author: { id: by, name: by === G.OWNER ? 'User' : displayName(g, by), isSelf: by === G.OWNER, isBot: false },
         text: '', raw: { kind: RC.REPLACEMENT_KIND, of: r.vendorId, by: byWho },
       }));
-      store.appendRecords(A, gid, repl);                       // the log FIRST…
+      await store.appendRecords(A, gid, repl);                       // the log FIRST…
       for (const r of fresh) g.cleared[r.vendorId] = { at: stamp, by: byWho };   // …the index SECOND
       if (fresh.some((r) => Number(r.at) === Number(g.lastAt))) { g.lastText = RC.CLEARED_TEXT; g.lastCleared = true; g.lastRaw = null; }
       for (const r of fresh) { out.cleared.push(r.vendorId); out.records.push(RC.clearedRecord(r, { kind: 'group-message', by: byWho, at: stamp })); }
     });
     if (out.cleared.length) {
-      try { store.audit({ kind: 'clear', groupId: gid, recordIds: out.cleared, by: byWho, at: stamp }); } catch { }
+      const told = store.audit({ kind: 'clear', groupId: gid, recordIds: out.cleared, by: byWho, at: stamp });   // B-574d (主开发 r15483): its place in the file is now; the words leave every held copy first, the clearer hears of it once the line is written
       // the delivery ladder's stash (data/msg-stash.json): a wake a codex member's wrapper could not queue
       // is handed back to the ladder WHOLE (the report text, a line per record) and drained into that
       // member's next turn — every line of a held report that repeats a cleared record's words goes
@@ -2012,6 +2019,7 @@ function create({
       try { noteClearedNeedles(gid, out.cleared.map((vid) => found.get(vid)).filter(Boolean)); } catch { heldNeedles.delete(gid); }   // B-b291: the set grows without a read
       // the .197 integration: a member's chat card of a cleared message re-words (its ring copy lost the words too)
       try { onCleared(gid, out.cleared.map((vid) => found.get(vid)).filter(Boolean).map((r) => `${gid}:${Number(r.at)}`)); } catch (err) { log.warn && log.warn('[groups] the group cards were not re-worded:', err && err.message); }
+      await told;
     }
     return out;
   }

@@ -291,7 +291,7 @@ async function rig(name, { engineMod = ENG, budgetDefault = 100, more = null, se
   // 5100 newer records written straight into the REAL store (fixture seeding — the log is what the route reads)
   const newer = [];
   for (let k = 0; k < 5100; k++) newer.push(REC.makeRecord({ adapterId: 'pics', convId: 'room', vendorId: `n${k}`, at: clock - 30e3 + k, author: { id: 'u1', name: 'Ada' }, text: `line ${k}`, threadKey: 'room', raw: {} }));
-  R3.eng.store.appendRecords('pics', 'room', newer);
+  await R3.eng.store.appendRecords('pics', 'room', newer);
   const tail = R3.eng.store.readTail('pics', 'room', { limit: 5000 });
   ok(!tail.some((r) => r.vendorId === 'm0') && gateOf(R3.eng.store.findRecord('pics', 'room', 'm0')) && R3.eng.store.findRecord('pics', 'room', 'm0').attachments[0].id === 'pic-0', 'FIXTURE: the picture\'s message is older than the newest 5000 records, and findRecord names it');
   const deep = await R3.get('pic-0');
@@ -587,7 +587,7 @@ async function deepLeg(engineMod, name) {
   const D = await rig(name, { engineMod });
   const newer = [];
   for (let k = 0; k < 5100; k++) newer.push(REC.makeRecord({ adapterId: 'pics', convId: 'room', vendorId: `n${k}`, at: clock - 30e3 + k, author: { id: 'u1', name: 'Ada' }, text: `line ${k}`, threadKey: 'room', raw: {} }));
-  D.eng.store.appendRecords('pics', 'room', newer);
+  await D.eng.store.appendRecords('pics', 'room', newer);
   const r = await D.get('pic-0');
   D.server.close(); D.eng.stop();
   return r.status;

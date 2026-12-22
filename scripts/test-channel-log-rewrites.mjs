@@ -67,7 +67,7 @@ const logOf = (o, conv = C) => path.join(o.dir, 'msgs', A, `${conv}.ndjson`);
 const rec = (i, at, extra = {}) => ({ vendorId: `m${String(i).padStart(6, '0')}`, at, text: `message ${i} tok${i}z ${'x'.repeat(380)}`, author: { id: 'p1', name: 'P' }, ...extra });
 // a stand-in log: n records, oldest first, one every three minutes ending `endAt` (6 200 span 12.9 days — past the 7-day floor, so the
 // 5 000 bound cuts: one a minute spanned 4.3 days, inside the floor, and no trim cut anything)
-const fill = (o, n, endAt, conv = C) => { const recs = Array.from({ length: n }, (_, i) => rec(i, endAt - (n - 1 - i) * 180e3)); for (let i = 0; i < n; i += 1000) o.st.appendRecords(A, conv, recs.slice(i, i + 1000)); return recs; };
+const fill = async (o, n, endAt, conv = C) => { const recs = Array.from({ length: n }, (_, i) => rec(i, endAt - (n - 1 - i) * 180e3)); for (let i = 0; i < n; i += 1000) await o.st.appendRecords(A, conv, recs.slice(i, i + 1000)); return recs; };
 const twin = (o) => { const t = open(); fs.mkdirSync(path.dirname(logOf(t)), { recursive: true }); fs.copyFileSync(logOf(o), logOf(t)); return t; };
 // THE SYNCHRONOUS READS OF ONE LOG (the loop's cost): every readFileSync of its path, every readSync of an fd openSync gave for it
 function countSync(file) {
@@ -81,7 +81,7 @@ function countSync(file) {
 
 console.log('① the trim off the loop: the release\'s log byte for byte; no synchronous read of the log');
 {
-  const o = open(); fill(o, 6200, T);   // past the 5 000 bound
+  const o = open(); await fill(o, 6200, T);   // past the 5 000 bound
   const orig = fs.readFileSync(logOf(o));
   const t = twin(o);
   const ref = t.st.trim(A, C);   // the release's road (synchronous), on a copy
@@ -101,8 +101,8 @@ console.log('② THE MUST (r6567 (3)): a record appended WHILE the log is rewrit
   const leg = async (Smod) => {
     const box = {};
     let done = false;
-    box.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !done) { done = true; box.o.st.appendRecords(A, C, [rec(999999, T + 60e3)]); } } }, Smod);
-    fill(box.o, 6200, T);
+    box.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !done) { done = true; await box.o.st.appendRecords(A, C, [rec(999999, T + 60e3)]); } } }, Smod);
+    await fill(box.o, 6200, T);
     const size0 = fs.statSync(logOf(box.o)).size;
     const got = await box.o.st.trimAsync(A, C);
     const lines = fs.readFileSync(logOf(box.o), 'utf8').split('\n').filter(Boolean);
@@ -124,7 +124,7 @@ console.log('②b–②f THE CURE (主开发 r6752): the streamed rewrite never 
   const withPause = async (Smod, act, { setup = null, check = null } = {}) => {
     const box = { fired: false, after: null };
     box.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !box.fired) { box.fired = true; await act(box); } } }, Smod);
-    fill(box.o, 6200, T);
+    await fill(box.o, 6200, T);
     if (setup) setup(box);
     box.got = await box.o.st.trimAsync(A, C);
     const lf = logOf(box.o), d = path.dirname(lf);
@@ -145,11 +145,11 @@ console.log('②b–②f THE CURE (主开发 r6752): the streamed rewrite never 
   ok(br.fired && (!br.bytes || !br.after || !br.bytes.equals(br.after) || clearedWords(br.bytes)), 'RED CONTROL: with the SHARED temp name the clear empties and renames the stream\'s own file onto the log and the stream writes the old bytes into it — the log is not the clear\'s (torn, the cleared words back) — the leg above is red on it', { same: !!(br.bytes && br.after && br.bytes.equals(br.after)), words: clearedWords(br.bytes) });
   // the synchronous trim and prepend, where a caller can still reach them, under the same pause
   const t2 = await withPause(S, (box) => { box.o.st.trim(A, C, { maxRecords: 3000, floorDays: 0 }); box.after = fs.readFileSync(logOf(box.o)); });
-  const p2 = await withPause(S, (box) => { box.o.st.prependRecords(A, C, [rec(800000, T - 999 * DAY)]); box.after = fs.readFileSync(logOf(box.o)); });
+  const p2 = await withPause(S, async (box) => { await box.o.st.prependRecords(A, C, [rec(800000, T - 999 * DAY)]); box.after = fs.readFileSync(logOf(box.o)); });
   ok(t2.got.abandoned === true && !!t2.bytes && t2.bytes.equals(t2.after) && p2.got.abandoned === true && !!p2.bytes && p2.bytes.equals(p2.after) && t2.temps.length === 0 && p2.temps.length === 0,
     '②c the synchronous trim and the synchronous prepend run between two windows: the streamed trim abandons and the log is byte for byte what they left');
   // a torn last line at the rewrite's start, sealed by an append during it
-  const td = await withPause(S, (box) => { box.o.st.appendRecords(A, C, [rec(999998, T + 120e3)]); }, { setup: (box) => fs.appendFileSync(logOf(box.o), '{"vendorId":"torn'),
+  const td = await withPause(S, async (box) => { await box.o.st.appendRecords(A, C, [rec(999998, T + 120e3)]); }, { setup: (box) => fs.appendFileSync(logOf(box.o), '{"vendorId":"torn'),
     // r6783 (4): the sealed torn tail leaves an empty line; every reader drops it — the tail reader and the page reader answer records only
     check: async (box) => { const t = box.o.st.readTail(A, C, { limit: 50 }); const pg = await box.o.st.readPageAsync(A, C, { limit: 50 }); return { blankTail: t.some((r) => !r || !r.vendorId), blankPage: pg.records.some((r) => !r || !r.vendorId), raw: fs.readFileSync(logOf(box.o), 'utf8').includes('\n\n') }; } });
   const tl = td.bytes ? td.bytes.toString('utf8').split('\n').filter(Boolean) : [];
@@ -161,14 +161,14 @@ console.log('②b–②f THE CURE (主开发 r6752): the streamed rewrite never 
   ok(!pg.err && pg.got.abandoned === true && pg.got.why === 'removed' && pg.bytes === null && pg.temps.length === 0, '②e the account PURGED during the rewrite: the rewrite abandons (its stat fails) — nothing is written back, the log stays gone, no temp left', { got: pg.got, temps: pg.temps });
   // more than the short step's bound appended during the rewrite: abandoned, said, the log whole
   const many = Array.from({ length: 10000 }, (_, i) => rec(700000 + i, T + 200e3 + i));
-  const tb = await withPause(S, (box) => { for (let i = 0; i < many.length; i += 1000) box.o.st.appendRecords(A, C, many.slice(i, i + 1000)); });
+  const tb = await withPause(S, async (box) => { for (let i = 0; i < many.length; i += 1000) await box.o.st.appendRecords(A, C, many.slice(i, i + 1000)); });
   const tbl = tb.bytes ? tb.bytes.toString('utf8').split('\n').filter(Boolean).length : 0;
   ok(tb.got.abandoned === true && tb.got.why === 'tail' && tbl === 16200 && tb.temps.length === 0, `②f more than ${4} MiB appended during the rewrite (10 000 records): the short step's bound abandons it — every message stays in the log (${tbl} lines), the next trim tries again`, { got: tb.got, lines: tbl });
 }
 
 console.log('③ the prepend off the loop: a new head with the old bytes behind it; its overlap judged at the log\'s head, beyond the dedup window');
 {
-  const o = open(); const recs = fill(o, 9000, T);   // past DEDUP_MAX (8 000): the log's head is outside the dedup set
+  const o = open(); const recs = await fill(o, 9000, T);   // past DEDUP_MAX (8 000): the log's head is outside the dedup set
   const oldest = recs[0];
   const page = Array.from({ length: 50 }, (_, i) => rec(100000 + i, oldest.at - (50 - i) * 60e3));
   const t = twin(o);
@@ -182,21 +182,21 @@ console.log('③ the prepend off the loop: a new head with the old bytes behind 
   ok(got.appended === 50 && got.duplicates === 1 && after.subarray(after.length - before.length).equals(before) && head.length === 50 && occ(after, oldest.vendorId) === 1 && syncBytes === 0,
     '③ an older page lands as a NEW HEAD with the old log\'s bytes behind it, unchanged; the copy of the log\'s oldest record (beyond the newest 8 000) counted a duplicate, stored once; no synchronous read of the log', { got, head: head.length, syncBytes, occ: occ(after, oldest.vendorId) });
   const ct = countSync(logOf(t));
-  const rel = t.st.prependRecords(A, C, [...page, { ...oldest }]);
+  const rel = await t.st.prependRecords(A, C, [...page, { ...oldest }]);
   const relBytes = ct.done();
   ok(rel.duplicates === 0 && occ(fs.readFileSync(logOf(t)), oldest.vendorId) === 2 && relBytes >= before.length,
     'RED CONTROL: the release\'s prepend on the same log stores the head\'s copy TWICE (its dedup reaches the newest 8 000 only) and reads the whole log synchronously — the leg above is red on it', { rel, relBytes });
   // parity where both reach: a small log, a page with no overlap — the two prepends leave the same bytes
-  const p = open(); const pr = fill(p, 300, T); const q = twin(p);
+  const p = open(); const pr = await fill(p, 300, T); const q = twin(p);
   const pg = Array.from({ length: 20 }, (_, i) => rec(200000 + i, pr[0].at - (20 - i) * 60e3));
-  await p.st.prependRecordsAsync(A, C, pg); q.st.prependRecords(A, C, pg);
+  await p.st.prependRecordsAsync(A, C, pg); await q.st.prependRecords(A, C, pg);
   ok(fs.readFileSync(logOf(p)).equals(fs.readFileSync(logOf(q))), '③ where both reach, the off-loop prepend leaves the log the release\'s prepend leaves, byte for byte');
   for (const x of [o, t, p, q]) shut(x);
 }
 
 console.log('④ the search by windows from the end: the release\'s hits on the same logs (a record across two windows found once)');
 {
-  const o = open(); fill(o, 6200, T, 'conv-2'); fill(o, 300, T, C);
+  const o = open(); await fill(o, 6200, T, 'conv-2'); await fill(o, 300, T, C);
   const copyOf = () => { const d = path.join(ROOT, `copy${++seq}`); fs.cpSync(o.dir, d, { recursive: true }); return d; };
   const text = fs.readFileSync(logOf(o, 'conv-2'), 'utf8'), boundary = Buffer.byteLength(text) - 2 * 1024 * 1024;
   let pos = 0, across = null;
@@ -220,7 +220,7 @@ console.log('④ the search by windows from the end: the release\'s hits on the 
 
 console.log('⑤ findRecordAsync: the lookup by id for ANY stored message; the synchronous one bounded');
 {
-  const o = open(); const recs = fill(o, 6200, T);   // ≈ 2.9 MB: the first record is a window away from the end
+  const o = open(); const recs = await fill(o, 6200, T);   // ≈ 2.9 MB: the first record is a window away from the end
   const first = await o.st.findRecordAsync(A, C, recs[0].vendorId), sync = o.st.findRecord(A, C, recs[0].vendorId);
   ok(!!first && first.vendorId === recs[0].vendorId && !!sync && sync.vendorId === first.vendorId && (await o.st.findRecordAsync(A, C, 'no-such-id')) === null,
     '⑤ findRecordAsync finds the log\'s FIRST record of a long log (the sync one\'s answer where both reach); an id the log does not hold is null');
@@ -235,7 +235,7 @@ console.log('⑤ findRecordAsync: the lookup by id for ANY stored message; the s
 
 console.log('⑥ the temp: the shared synced door, `<log>.tmp-<pid>`; a leftover temp of an earlier crash is never read as the log and left as it is');
 {
-  const o = open(); fill(o, 6200, T);
+  const o = open(); await fill(o, 6200, T);
   const left = `${logOf(o)}.tmp-999999`;
   fs.writeFileSync(left, 'a crash left these bytes\n');
   await o.st.trimAsync(A, C);
@@ -249,8 +249,8 @@ console.log('⑥ the temp: the shared synced door, `<log>.tmp-<pid>`; a leftover
 
 console.log('⑦ «keep» (unit 2b): a log past both bounds is neither read nor cut');
 {
-  const o = open(); const recs = fill(o, 6200, T);
-  o.st.appendRecords(A, C, [rec(900000, T - 120 * DAY)]);   // and one 120 days old (an out-of-order arrival: past the 90 days too)
+  const o = open(); const recs = await fill(o, 6200, T);
+  await o.st.appendRecords(A, C, [rec(900000, T - 120 * DAY)]);   // and one 120 days old (an out-of-order arrival: past the 90 days too)
   const before = fs.readFileSync(logOf(o));
   const fp = logOf(o), O0 = fs.promises.open, c = countSync(fp);
   let opens = 0;
@@ -270,7 +270,7 @@ console.log('⑧ THE WEBHOOK CLEAR OFF THE LOOP (row B-5ab4 unit 2b cure, 主开
   const J = (x) => JSON.stringify([...(x || [])].sort());
   const CL = ['m000003', 'm006199', 'm999999'];   // the head, the newest, an id the log does not hold
   const clearFn = (r) => ({ ...r, text: 'CLEARED' });
-  const o = open(); fill(o, 6200, T);
+  const o = open(); await fill(o, 6200, T);
   const t = twin(o);
   const ref = t.st.rewriteRecords(A, C, CL, clearFn);   // the release's road (synchronous), on a copy
   const c = countSync(logOf(o));
@@ -279,7 +279,7 @@ console.log('⑧ THE WEBHOOK CLEAR OFF THE LOOP (row B-5ab4 unit 2b cure, 主开
   ok(J(got.changed) === J(['m000003', 'm006199']) && J(got.changed) === J(ref.changed) && J(got.unknown) === J(ref.unknown) && J(got.unknown) === J(['m999999'])
     && fs.readFileSync(logOf(o)).equals(fs.readFileSync(logOf(t))) && syncBytes === 0,
     `⑧ the webhook clear over a 6 200-record log: the release\'s answer (changed, unknown) and its log byte for byte — and NOT ONE byte of the log read synchronously (${syncBytes})`, { got, ref, syncBytes });
-  const rr = open(); fill(rr, 6200, T); const rsize = fs.statSync(logOf(rr)).size;
+  const rr = open(); await fill(rr, 6200, T); const rsize = fs.statSync(logOf(rr)).size;
   const cr = countSync(logOf(rr)); rr.st.rewriteRecords(A, C, CL, clearFn); const relBytes = cr.done();
   ok(relBytes >= rsize, `RED CONTROL: the release\'s road (rewriteRecords) reads the whole log on the loop (${relBytes} of ${rsize} bytes) — the leg above is red on it`);
   // nothing to change: no rename (the log keeps its inode), no temp left
@@ -290,14 +290,14 @@ console.log('⑧ THE WEBHOOK CLEAR OFF THE LOOP (row B-5ab4 unit 2b cure, 主开
   ok(g3.changed.length === 0 && J(g3.unknown) === J(['m999998']) && g4.changed.length === 0 && g4.unknown.length === 0 && fs.statSync(logOf(o)).ino === ino0 && left.length === 0,
     '⑧ nothing to change (an id the log does not hold; a verdict that changes nothing): nothing renamed — the log keeps its inode — and no temp left', { g3, g4, left });
   const RENAMES = MB.load('src/channel-store.js', anchored(SRC, 'if (unchanged) return false;', 'if (false) return false;   // RED: renamed when nothing changed', 'the rename taken when nothing changed'), 'renames-anyway');
-  const n = open({}, RENAMES); fill(n, 6200, T); const inoN = fs.statSync(logOf(n)).ino;
+  const n = open({}, RENAMES); await fill(n, 6200, T); const inoN = fs.statSync(logOf(n)).ino;
   await n.st.rewriteRecordsAsync(A, C, ['m000004'], () => null);
   ok(fs.statSync(logOf(n)).ino !== inoN, 'RED CONTROL: a store that renames when nothing changed gives the log a new inode — the leg above is red on it');
   // a call appended while the clear streams (the stall PLACED between its windows): in the log after it, once
   const box = { fired: false, act: null };
   box.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !box.fired && box.act) { box.fired = true; await box.act(); } } });
-  fill(box.o, 6200, T);
-  box.act = async () => { box.o.st.appendRecords(A, C, [rec(999990, T + 60e3)]); };
+  await fill(box.o, 6200, T);
+  box.act = async () => { await box.o.st.appendRecords(A, C, [rec(999990, T + 60e3)]); };
   const g2 = await box.o.st.rewriteRecordsAsync(A, C, ['m000003'], clearFn);
   const lines = fs.readFileSync(logOf(box.o), 'utf8').split('\n').filter(Boolean);
   ok(box.fired && J(g2.changed) === J(['m000003']) && lines.length === 6201 && lines.filter((l) => l.includes('"vendorId":"m999990"')).length === 1 && JSON.parse(lines[3]).text === 'CLEARED' && JSON.parse(lines[4]).text !== 'CLEARED',
@@ -310,7 +310,7 @@ console.log('⑧ THE WEBHOOK CLEAR OFF THE LOOP (row B-5ab4 unit 2b cure, 主开
     const w = { fired: false };
     w.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !w.fired) { w.fired = true; w.o.st.rewriteRecords('webhook', 'ci', ['m000010'], (r) => ({ ...r, text: 'OTHER' })); } } });
     const recs = Array.from({ length: 6200 }, (_, i) => rec(i, T - (6199 - i) * 180e3));
-    for (let i = 0; i < recs.length; i += 1000) w.o.st.appendRecords('webhook', 'ci', recs.slice(i, i + 1000));
+    for (let i = 0; i < recs.length; i += 1000) await w.o.st.appendRecords('webhook', 'ci', recs.slice(i, i + 1000));
     const door = mod.create({ getChannels: () => ({ store: w.o.st }), log: () => { } });
     w.res = await door.clearMany([{ kind: 'channel-webhook', path: 'ci', id: 'm000003' }], { caller: { role: 'owner' } });
     w.lines = fs.readFileSync(path.join(w.o.dir, 'msgs', 'webhook', 'ci.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -346,7 +346,7 @@ console.log('⑨ WHAT WAS CLEARED STAYS CLEARED ON THE PAGE TOO (the chain\'s fo
     box.restore = () => { fs.promises.open = O0; };
     return box;
   };
-  const pageOf = async (st, fn) => { const o = open({}, st); const recs = fill(o, 6200, T); const b = placed(o); let r; try { r = await fn(o, recs); } finally { b.restore(); } const after = fs.readFileSync(logOf(o), 'utf8'); shut(o); return { r, fired: b.fired, cleared: CLR.every((id) => after.includes(`"vendorId":"${id}"`)) && !after.includes('message 60 tok60z') }; };
+  const pageOf = async (st, fn) => { const o = open({}, st); const recs = await fill(o, 6200, T); const b = placed(o); let r; try { r = await fn(o, recs); } finally { b.restore(); } const after = fs.readFileSync(logOf(o), 'utf8'); shut(o); return { r, fired: b.fired, cleared: CLR.every((id) => after.includes(`"vendorId":"${id}"`)) && !after.includes('message 60 tok60z') }; };
   const edge = (recs) => ({ before: recs[100].at, beforeId: recs[100].vendorId, limit: 50 });
   const pw = await pageOf(S, (o, recs) => o.st.readTailSettled(A, C, edge(recs)));
   ok(pw.fired && pw.cleared && !pw.r.stale && pw.r.records.length === 50 && wordsOf(pw.r.records).length === 5 && wordsOf(pw.r.records).every((x) => x === 'CLEARED'),
@@ -363,7 +363,7 @@ console.log('⑨ WHAT WAS CLEARED STAYS CLEARED ON THE PAGE TOO (the chain\'s fo
 console.log('⑩ the lookup by id reads from the file that stands (the chain\'s last commit, r7024): a clear placed inside one findRecordAsync walk');
 {
   const look = async (Smod) => {
-    const o = open({}, Smod); fill(o, 6200, T);
+    const o = open({}, Smod); await fill(o, 6200, T);
     const O0 = fs.promises.open, file = path.resolve(logOf(o)); let fired = false;
     fs.promises.open = async function (pth, ...x) {
       const fh = await O0.call(this, pth, ...x);
@@ -386,7 +386,7 @@ console.log('⑩ the lookup by id reads from the file that stands (the chain\'s 
   // ⑩b r7092 (c): A MISS ASKS TOO — the walk finds nothing in the file it holds while a file that holds the id is renamed in (a PLANT: the log's copy with the id at its head):
   // the miss is walked once more and finds it (red: a lookup that asks «is it the file that stands» only when it FOUND the id)
   const miss = async (Smod) => {
-    const o = open({}, Smod); fill(o, 6200, T);
+    const o = open({}, Smod); await fill(o, 6200, T);
     const O0 = fs.promises.open, file = path.resolve(logOf(o)); let fired = false;
     fs.promises.open = async function (pth, ...x) {
       const fh = await O0.call(this, pth, ...x);
@@ -411,7 +411,7 @@ console.log('⑫ r7287 (lane lg-providers\' find): a read of nought bytes below 
 {
   // an older page's prepend over a 6 200-record log; the PLANT: the rewrite's walk of the old log is answered NOUGHT bytes at its second window
   const shortWalk = async (Smod) => {
-    const o = open({}, Smod); fill(o, 6200, T);
+    const o = open({}, Smod); await fill(o, 6200, T);
     const before = fs.readFileSync(logOf(o));
     const O0 = fs.promises.open, file = path.resolve(logOf(o)); let fired = false;
     fs.promises.open = async function (pth, ...x) {
@@ -445,8 +445,8 @@ console.log('⑬–⑯ r7287 (b), the class hunt\'s finds: what came after the r
     const vid = 'm-late-1', box = { fired: false };
     // the store's placed stall between the trim's rename and its side trim (phase «renamed»): the append lands THERE
     // its side line is a REACTION line (compactSide keeps «rx» / «th» only: a line of another shape is dropped by every trim, live or not)
-    box.o = open({ rewritePause: async ({ phase }) => { if (phase === 'renamed' && !box.fired) { box.fired = true; box.o.st.appendRecords(A, C, [{ ...rec(7777777, T), vendorId: vid }]); box.o.st.appendSide(A, C, [{ k: 'rx', msg: vid, at: T + 1, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u1' }, src: 'event' }]); } } }, Smod);
-    const o = box.o; fill(o, 6200, T);
+    box.o = open({ rewritePause: async ({ phase }) => { if (phase === 'renamed' && !box.fired) { box.fired = true; await box.o.st.appendRecords(A, C, [{ ...rec(7777777, T), vendorId: vid }]); await box.o.st.appendSide(A, C, [{ k: 'rx', msg: vid, at: T + 1, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u1' }, src: 'event' }]); } } }, Smod);
+    const o = box.o; await fill(o, 6200, T);
     const r = await o.st.trimAsync(A, C, {});
     const kept = o.st.readSide(A, C, { msgs: new Set([vid]) }).length;
     const inLog = fs.readFileSync(logOf(o), 'utf8').includes(`"vendorId":"${vid}"`);
@@ -455,16 +455,16 @@ console.log('⑬–⑯ r7287 (b), the class hunt\'s finds: what came after the r
   };
   const l = await late(S);
   ok(l.fired && l.removed > 0 && l.kept === 1, `⑬ a message appended between the trim's rename and its side trim keeps its side line (${l.kept}) — every append the trim heard while it ran counts as live`, l);
-  const NOLATE = "    for (const id of watch) liveIds.add(id);\n";
+  const NOLATE = "for (const id of watch) liveIds.add(id); ";
   const lr = await late(MB.load('src/channel-store.js', anchored(SRC, NOLATE, '', 'the side trim that reads nothing after the rename'), 'no-late-ids'));
   ok(lr.fired && lr.kept === 0, `RED CONTROL (the chain as lined): that message's side line is DROPPED (${lr.kept}) — it was in no set the trim built`, lr);
 
   // ⑭ a place widening that lands AFTER its message's window was folded is kept for the next fold
   const widen = async (Smod) => {
     const box = {};
-    box.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !box.fired) { box.fired = true; box.o.st.widenPlaces(A, C, [{ vendorId: 'm002000', threadKey: 'omt_seam', root: 'm001999' }], { src: 'walk' }); } } }, Smod);
-    fill(box.o, 6200, T);
-    const w0 = box.o.st.widenPlaces(A, C, [{ vendorId: 'm002000', threadKey: 'omt_seam' }], { src: 'walk' });
+    box.o = open({ rewritePause: async ({ phase, window }) => { if (phase === 'rewrite' && window === 1 && !box.fired) { box.fired = true; await box.o.st.widenPlaces(A, C, [{ vendorId: 'm002000', threadKey: 'omt_seam', root: 'm001999' }], { src: 'walk' }); } } }, Smod);
+    await fill(box.o, 6200, T);
+    const w0 = await box.o.st.widenPlaces(A, C, [{ vendorId: 'm002000', threadKey: 'omt_seam' }], { src: 'walk' });
     box.w0 = (w0.widened || []).length; box.pm0 = box.o.st.placesOf(A, C).has('m002000');
     box.r = await box.o.st.trimAsync(A, C, {});
     const pl = box.o.st.readSide(A, C, { msgs: new Set(['m002000']) }).filter((x) => x && x.k === 'pl' && x.root === 'm001999').length;
@@ -480,11 +480,11 @@ console.log('⑬–⑯ r7287 (b), the class hunt\'s finds: what came after the r
 
   // ⑮ a side log past its read window, read SHORT (nought bytes) by the side trim: never an empty side log renamed over it
   const sideShort = async (Smod) => {
-    const o = open({}, Smod); fill(o, 200, T);
+    const o = open({}, Smod); await fill(o, 200, T);
     const msgs = Array.from({ length: 200 }, (_, i) => `m${String(i).padStart(6, '0')}`);
     // the side log past its 2 MiB read window — a PLANT in the store's own line shape (one line written by appendSide, copied with a
     // new reactor each): appendSide's growth compaction would keep it under the window
-    o.st.appendSide(A, C, [{ msg: msgs[0], kind: 'reaction', at: T, by: 'u0', emoji: 'tada' }]);
+    await o.st.appendSide(A, C, [{ msg: msgs[0], kind: 'reaction', at: T, by: 'u0', emoji: 'tada' }]);
     const sp = o.st.sidePath(A, C), proto = JSON.parse(fs.readFileSync(sp, 'utf8').split('\n').filter(Boolean)[0]);
     const plant = []; for (let i = 0; i < 30000; i++) plant.push(JSON.stringify({ ...proto, msg: msgs[i % 200], at: T + i, by: `u${i}` }));
     fs.writeFileSync(sp, plant.join('\n') + '\n');
@@ -504,8 +504,8 @@ console.log('⑬–⑯ r7287 (b), the class hunt\'s finds: what came after the r
   ok(sr.fired && !sr.same && sr.afterBytes < 1024, `RED CONTROL (the release, in production since 2.369.197): an EMPTY side log renamed over the real one (${sr.afterBytes} bytes left)`, sr);
 
   // ⑯ the store's synchronous tail counts its reads: strict (the write side's dedup) throws «log changed», a reader reads empty
-  const tailShort = (Smod, strict) => {
-    const o = open({}, Smod); fill(o, 6200, T);
+  const tailShort = async (Smod, strict) => {
+    const o = open({}, Smod); await fill(o, 6200, T);
     // r7700 (the hand loops unit): the reader is COUNTED (a short count is asked again from it), so «a short read of the tail» is a
     // short answer whose next read at or past the cut answers 0 — the log cut short under the handle, as a real cut does
     const oo = fs.openSync, rr = fs.readSync, lp = path.resolve(logOf(o)); const fds = new Set(); let fired = false, cutAt = Infinity;
@@ -515,10 +515,10 @@ console.log('⑬–⑯ r7287 (b), the class hunt\'s finds: what came after the r
     shut(o);
     return { fired, ...out };
   };
-  const ts1 = tailShort(S, true), ts2 = tailShort(S, false);
+  const ts1 = await tailShort(S, true), ts2 = await tailShort(S, false);
   ok(ts1.fired && ts1.threw === 'ECHANGED' && ts2.fired && ts2.recs === 0, `⑯ a short read of the tail: strict throws «log changed» (${ts1.threw}), a reader reads empty (${ts2.recs}) — never the unread half of a buffer parsed as lines`, { ts1, ts2 });
   const TCOUNT = "        if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) { if (strict) throw logChanged(); return []; }\n";   // r7700: the counted reader
-  const tr = tailShort(MB.load('src/channel-store.js', anchored(SRC, TCOUNT, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted tail read'), 'tail-uncounted'), true);
+  const tr = await tailShort(MB.load('src/channel-store.js', anchored(SRC, TCOUNT, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted tail read'), 'tail-uncounted'), true);
   ok(tr.fired && !tr.threw, `RED CONTROL (the release): the strict reader answered ${tr.recs} records off a half-read window — no «log changed»`, tr);
 }
 console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count their reads; the 64-byte probe bites; two trims keep their own watches');
@@ -537,8 +537,8 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
     };
     return { done: () => { fs.openSync = o0; fs.readSync = r0; return planted; } };
   };
-  const readers = (Smod) => {
-    const o = open({}, Smod); fill(o, 50, T);
+  const readers = async (Smod) => {
+    const o = open({}, Smod); await fill(o, 50, T);
     const said = (fn) => { try { const r = fn(); return { threw: null, got: r ? (r.vendorId || r) : null }; } catch (e) { return { threw: e.code || e.message, got: null }; } };
     let p = plantStale(logOf(o), JSON.stringify(STALE_REC) + '\n');
     const f = said(() => o.st.findRecord(A, C, STALE_REC.vendorId));
@@ -552,18 +552,18 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
     const warns = [];
     const o2 = { dir: o.dir, w: SW.create({ log: quiet }) }; o2.st = Smod.createChannelStore({ dir: o.dir, log: { ...quiet, warn: (...a) => warns.push(a.join(' ')) }, now: () => T, writer: o2.w });
     p = plantStale(ad, staleDay);
-    try { o2.st.audit({ kind: 'y' }); } finally { var pl2 = p.done(); }
+    try { await o2.st.audit({ kind: 'y' }); } finally { var pl2 = p.done(); }
     const shards = fs.existsSync(path.join(o.dir, 'archive')) ? fs.readdirSync(path.join(o.dir, 'archive')).filter((x) => /^audit-/.test(x)) : [];
     shut(o2);
     return { planted: pl1 > 0 && pl2 > 0, find: f, oldest: od, shards, auditSaid: warns.some((w) => /audit log's last line could not be read whole/.test(w)) };
   };
-  const ra = readers(S);
+  const ra = await readers(S);
   ok(ra.planted && ra.find.threw === 'ECHANGED' && ra.oldest.threw === 'ECHANGED' && ra.shards.length === 0 && ra.auditSaid,
     `⑰ (a) a SHORT read is «not read» BY NAME on the three readers that only read: findRecord (${ra.find.threw}), oldestRecord (${ra.oldest.threw}), the audit's day (said in the journal; no roll this time — ${ra.shards.length} shards) — never an answer from an unread buffer`, ra);
   const FREAD = "        if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a record from an unread buffer\n";
   const OREAD = "      if (readExactSync(fd, buf, 0, buf.length, 0) !== buf.length) throw logChanged();   // r7290 (3)(a): never «the oldest» from an unread buffer\n";
   const AREAD = "        if (readExactSync(fd, buf, 0, buf.length, start) !== buf.length) throw logChanged();   // r7290 (3)(a): never a day from an unread buffer\n";
-  const rr = readers(MB.load('src/channel-store.js', anchored(anchored(anchored(SRC, FREAD, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted find'), OREAD, "      fs.readSync(fd, buf, 0, buf.length, 0);\n", 'the release\'s uncounted oldest'), AREAD, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted audit day'), 'readers-uncounted'));
+  const rr = await readers(MB.load('src/channel-store.js', anchored(anchored(anchored(SRC, FREAD, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted find'), OREAD, "      fs.readSync(fd, buf, 0, buf.length, 0);\n", 'the release\'s uncounted oldest'), AREAD, "        fs.readSync(fd, buf, 0, buf.length, start);\n", 'the release\'s uncounted audit day'), 'readers-uncounted'));
   ok(rr.planted && rr.find.got === STALE_REC.vendorId && rr.oldest.got === STALE_REC.vendorId && rr.shards.some((x) => x.includes(new Date(T - 5 * DAY).toISOString().slice(0, 10))),
     `RED CONTROL (the release's three readers): a record the log never held FOUND (${rr.find.got}), taken for THE OLDEST (${rr.oldest.got}), and the audit rolled into a day read from nowhere (${rr.shards.join(', ')})`, rr);
   // r7493 (a): a read that THROWS after a good open (an i/o error) is «not read» by name too — never «no such record» / «none»
@@ -573,20 +573,20 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
     fs.readSync = function (fd, ...a) { if (!fds.has(fd)) return r0.call(this, fd, ...a); planted++; throw Object.assign(new Error('a planted i/o error'), { code: 'EIO' }); };
     return { done: () => { fs.openSync = o0; fs.readSync = r0; return planted; } };
   };
-  const readersEIO = (Smod) => {
-    const o = open({}, Smod); fill(o, 50, T);
+  const readersEIO = async (Smod) => {
+    const o = open({}, Smod); await fill(o, 50, T);
     const said = (fn) => { try { const r = fn(); return { threw: null, got: r ? (r.vendorId || r) : null }; } catch (e) { return { threw: e.code || e.message, got: null }; } };
     const p = plantThrow(logOf(o));
     const f = said(() => o.st.findRecord(A, C, 'm000010')), od = said(() => o.st.oldestRecord(A, C));
     const pl = p.done(); shut(o);
     return { planted: pl > 0, find: f, oldest: od };
   };
-  const re = readersEIO(S);
+  const re = await readersEIO(S);
   ok(re.planted && re.find.threw === 'ECHANGED' && re.oldest.threw === 'ECHANGED', `⑰ (a) r7493: a read that THROWS after a good open (EIO) is «not read» by name too — findRecord (${re.find.threw}), oldestRecord (${re.oldest.threw})`, re);
   const FCATCH = "    } catch (e) { throw notReadOf(e); } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a) + r7493 (a): any failure after a good open — never «no such record»\n";
   const OCATCH = "    } catch (e) { throw notReadOf(e); } finally { try { fs.closeSync(fd); } catch {} }   // r7290 (3)(a) + r7493 (a): any failure after a good open — never «none»\n";
   const PREV = "    } catch (e) { if (e && e.code === 'ECHANGED') throw e; return null; } finally { try { fs.closeSync(fd); } catch {} }\n";
-  const rer = readersEIO(MB.load('src/channel-store.js', anchored(anchored(SRC, FCATCH, PREV, 'the short read only (find)'), OCATCH, PREV, 'the short read only (oldest)'), 'readers-eio-null'));
+  const rer = await readersEIO(MB.load('src/channel-store.js', anchored(anchored(SRC, FCATCH, PREV, 'the short read only (find)'), OCATCH, PREV, 'the short read only (oldest)'), 'readers-eio-null'));
   ok(rer.planted && rer.find.threw === null && rer.find.got === null && rer.oldest.threw === null && rer.oldest.got === null, `RED CONTROL (only a SHORT read named): the i/o error answers «no such record» (${rer.find.got}) and «none» (${rer.oldest.got})`, rer);
 
   // (b) THE 64-BYTE PROBE (r7390 (8)): a log CUT AND GROWN BACK ON ITS INODE between two windows of a trim's walk — the walk reaches
@@ -602,7 +602,7 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
       fs.appendFileSync(f, add);   // …and grows it back past where the walk set out to stop
       box.planted = { ino: fs.statSync(f).ino === ino, bytes: fs.readFileSync(f) };
     } }, Smod);
-    const o = box.o; fill(o, 6200, T);
+    const o = box.o; await fill(o, 6200, T);
     const r = await o.st.trimAsync(A, C, {});
     const after = fs.readFileSync(logOf(o)); shut(o);
     return { fired: box.done, sameInode: box.planted && box.planted.ino, abandoned: !!(r && r.abandoned), why: (r && r.why) || null, stands: !!(box.planted && box.planted.bytes.equals(after)) };
@@ -624,12 +624,12 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
       if (phase === 'renamed' && !box.fired) {
         box.fired = true;
         box.premise = await Promise.race([secondWalk.then(() => 'walking'), box.p2.then(() => 'settled')]);
-        box.o.st.appendRecords(A, C, [{ ...rec(7777778, T), vendorId: vid }]);
-        box.o.st.appendSide(A, C, [{ k: 'rx', msg: vid, at: T + 1, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u1' }, src: 'event' }]);
+        await box.o.st.appendRecords(A, C, [{ ...rec(7777778, T), vendorId: vid }]);
+        await box.o.st.appendSide(A, C, [{ k: 'rx', msg: vid, at: T + 1, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u1' }, src: 'event' }]);
         appended();
       } else if (phase === 'rewrite' && box.fired && !box.held) { box.held = true; walked(); await landed; }
     } }, Smod);
-    const o = box.o; fill(o, 6200, T);
+    const o = box.o; await fill(o, 6200, T);
     const p1 = o.st.trimAsync(A, C, {}); box.p2 = o.st.trimAsync(A, C, {});
     await Promise.all([p1, box.p2]);
     const kept = o.st.readSide(A, C, { msgs: new Set([vid]) }).length; shut(o);
@@ -644,7 +644,7 @@ console.log('⑰ r7290 (3)(a) / r7390 (8) (1): the readers that only read count 
 console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ OFF THE LOOP, its head read proven, its sets bounded by their WEIGHT, exact under writes and a removal');
 {
   const TB = 2 * 1024 * 1024;   // the store's TAIL_BYTES: the async tail's first window starts at size − TB
-  const base = open(); const recs = fill(base, 9000, T);   // ~4 MB: past DEDUP_MAX, and the tail's first window lies past the head's
+  const base = open(); const recs = await fill(base, 9000, T);   // ~4 MB: past DEDUP_MAX, and the tail's first window lies past the head's
   const size0 = fs.statSync(logOf(base)).size;
   const copyOf = (Smod = S, opts = {}) => { const t = open(opts, Smod); fs.mkdirSync(path.dirname(logOf(t)), { recursive: true }); fs.copyFileSync(logOf(base), logOf(t)); return t; };   // a store with NO set, over the same bytes
   // THE PLANT's hook: every FileHandle read of one log passes fn(pos, len) — undefined: read as it is; {bytesRead}: answered so; a throw:
@@ -723,12 +723,12 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   // (d) r7731 MUST 2 (i): THE BOUND IS WHAT THE SETS WEIGH — 300 small conversations the poll wrote ALL keep their sets under the real
   // ceiling (a small conversation's set is never let go to keep a count); past a ceiling handed small (200 one-id sets' weight) the
   // least recently used go, and a set the poll touched again STAYS (a hit moves its set in the use order)
-  const one = (() => { const t = open(); t.st.appendRecords(A, 'w1', [rec(1, T)]); const b = t.st.dedupCensus().bytes; shut(t); return b; })();   // a one-id set's weight
+  const one = await (async () => { const t = open(); await t.st.appendRecords(A, 'w1', [rec(1, T)]); const b = t.st.dedupCensus().bytes; shut(t); return b; })();   // a one-id set's weight
   const manySmall = async (Smod, opts, touch) => {
     const t = open(opts, Smod);
-    for (let i = 0; i < 300; i++) { t.st.appendRecords(A, `b${i}`, [rec(800000 + i, T - 3600e3)], { poll: true }); if (touch && i === 150) t.st.appendRecords(A, 'b0', [rec(800000, T - 3600e3)], { poll: true }); }
+    for (let i = 0; i < 300; i++) { await t.st.appendRecords(A, `b${i}`, [rec(800000 + i, T - 3600e3)], { poll: true }); if (touch && i === 150) await t.st.appendRecords(A, 'b0', [rec(800000, T - 3600e3)], { poll: true }); }
     const c1 = census(t);
-    const cr = countSync(logOf(t, 'b0')); const again = t.st.appendRecords(A, 'b0', [rec(800000, T - 3600e3)]); const b0Read = cr.done();
+    const cr = countSync(logOf(t, 'b0')); const again = await t.st.appendRecords(A, 'b0', [rec(800000, T - 3600e3)]); const b0Read = cr.done();
     shut(t);
     return { ...c1, b0Read, dup: again.duplicates };
   };
@@ -746,7 +746,7 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   const rebuilt = async (Smod) => {
     const t = copyOf(Smod, { dedupSetsBytes: 1 });   // a ceiling of one byte: every set but the one in use is let go
     await t.st.prependRecordsAsync(A, C, [older]);   // C's set built off the loop
-    t.st.appendRecords(A, 'x1', [rec(990001, T)]);   // another set used: C's let go
+    await t.st.appendRecords(A, 'x1', [rec(990001, T)]);   // another set used: C's let go
     const c1 = census(t);
     const w = await t.st.prependRecordsAsync(A, C, [rec(700001, recs[0].at - 120e3), { ...recs[8999] }]);
     const out = { ...c1, appended: w.appended, duplicates: w.duplicates, copies: occ(t, recs[8999].vendorId) }; shut(t);
@@ -761,9 +761,9 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   const letGoWork = async (Smod) => {
     let steps = 0, counting = false;
     const t = open({ dedupSetsBytes: LET_GO_CEIL * one, dedupStep: () => { if (counting) steps++; } }, Smod);
-    for (let i = 0; i < 2 * LET_GO_CEIL; i++) t.st.appendRecords(A, `k${i}`, [rec(860000 + i, T - 3600e3)], { poll: true });
+    for (let i = 0; i < 2 * LET_GO_CEIL; i++) await t.st.appendRecords(A, `k${i}`, [rec(860000 + i, T - 3600e3)], { poll: true });
     const c1 = census(t);
-    counting = true; t.st.appendRecords(A, 'k-last', [rec(890000, T - 3600e3)], { poll: true }); counting = false;
+    counting = true; await t.st.appendRecords(A, 'k-last', [rec(890000, T - 3600e3)], { poll: true }); counting = false;
     const c2 = census(t); shut(t);
     return { steps, kept: c1.sets, letGo: c1.letGo, hot: c1.hot, after: c2.sets };
   };
@@ -824,10 +824,10 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
       await h.heldNow;
       const W0 = fs.writeSync; let n = 0;
       fs.writeSync = function (fd, buf, o, len, ...x) { if (n++ === 0 && Buffer.isBuffer(buf)) { const nl = buf.indexOf(10, o); return W0.call(fs, fd, buf, o, nl >= o ? nl - o + 1 : len); } throw Object.assign(new Error('a planted write failure'), { code: 'EIO' }); };
-      try { t.st.appendRecords(A, C, [landed, lost]); } catch (e) { threw = (e && e.code) || String(e); } finally { fs.writeSync = W0; }
+      try { await t.st.appendRecords(A, C, [landed, lost]); } catch (e) { threw = (e && e.code) || String(e); } finally { fs.writeSync = W0; }
       h.release(); await p;
     } finally { h.off(); }
-    const again = t.st.appendRecords(A, C, [landed]);
+    const again = await t.st.appendRecords(A, C, [landed]);
     const out = { threw, passes: h.passes(), dup: again.duplicates, copies: occ(t, landed.vendorId), lostCopies: occ(t, lost.vendorId) }; shut(t);
     return out;
   };
@@ -840,8 +840,8 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   // its own set first) — the build takes that set and reads no second time; the appended id offered again: a duplicate, stored once
   const underSyncSet = async (Smod) => {
     const t = copyOf(Smod), h = holdPass(t), sw = rec(730001, T + 60e3);
-    try { const p = t.st.prependRecordsAsync(A, C, [older]); await h.heldNow; t.st.appendRecords(A, C, [sw]); h.release(); await p; } finally { h.off(); }
-    const again = t.st.appendRecords(A, C, [sw]);
+    try { const p = t.st.prependRecordsAsync(A, C, [older]); await h.heldNow; await t.st.appendRecords(A, C, [sw]); h.release(); await p; } finally { h.off(); }
+    const again = await t.st.appendRecords(A, C, [sw]);
     const out = { passes: h.passes(), dup: again.duplicates, copies: occ(t, sw.vendorId) }; shut(t);
     return out;
   };
@@ -869,7 +869,7 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
     await t.st.adapters.update((a) => { a.adapters.push({ id: A, kind: 'slack', label: 'A', enabled: true }); });   // THE ACCOUNT BACK under its id
     await t.st.joinedOf(A);
     const back = { ...recs[8999] };
-    const w = t.st.appendRecords(A, C, [back]);
+    const w = await t.st.appendRecords(A, C, [back]);
     const out = { prepend: perr ? (perr.code || perr.message) : pw ? (pw.why || (pw.gone ? 'gone' : `appended ${pw.appended}`)) : null, appended: w.appended, duplicates: w.duplicates, gone: !!w.gone, copies: fs.existsSync(logOf(t)) ? occ(t, back.vendorId) : 0 };
     shut(t);
     return out;
@@ -885,11 +885,11 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   // conversation the poll holds keeps its set (its next page reads nothing on the loop)
   const walkVsPoll = async (Smod) => {
     const t = open({ dedupSetsBytes: 50 * one }, Smod);
-    for (let i = 0; i < 40; i++) t.st.appendRecords(A, `p${i}`, [rec(810000 + i, T - 3600e3)], { poll: true });   // the POLL's own ingest marks its sets
+    for (let i = 0; i < 40; i++) await t.st.appendRecords(A, `p${i}`, [rec(810000 + i, T - 3600e3)], { poll: true });   // the POLL's own ingest marks its sets
     for (let i = 0; i < 100; i++) { const f = logOf(t, `w${i}`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(rec(820000 + i, T - 3600e3)) + '\n'); }
     for (let i = 0; i < 100; i++) await t.st.prependRecordsAsync(A, `w${i}`, [rec(830000 + i, T - 7200e3)]);
     const c = census(t); let pollRead = 0;
-    for (let i = 0; i < 40; i++) { const cr = countSync(logOf(t, `p${i}`)); t.st.appendRecords(A, `p${i}`, [rec(810000 + i, T - 3600e3)], { poll: true }); pollRead += cr.done(); }
+    for (let i = 0; i < 40; i++) { const cr = countSync(logOf(t, `p${i}`)); await t.st.appendRecords(A, `p${i}`, [rec(810000 + i, T - 3600e3)], { poll: true }); pollRead += cr.done(); }
     shut(t);
     return { ...c, pollRead };
   };
@@ -901,7 +901,7 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   // (j) r7731 MUST 2 (iii): A PAGE THAT BRINGS NOTHING TO JUDGE ASKS NO SET — none, or no record with an id: nothing read on the loop
   const nothingPage = async (Smod) => {
     const t = copyOf(Smod), cr = countSync(logOf(t));
-    const w1 = t.st.appendRecords(A, C, []), w2 = t.st.appendRecords(A, C, [{ text: 'no id' }]);
+    const w1 = await t.st.appendRecords(A, C, []), w2 = await t.st.appendRecords(A, C, [{ text: 'no id' }]);
     const out = { bytes: cr.done(), sets: census(t).sets, appended: w1.appended + w2.appended }; shut(t);
     return out;
   };
@@ -915,7 +915,9 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
 // ═══ ⑲ ONE MESSAGE IS ONE LINE WHATEVER ROAD BROUGHT IT (r12547 F3, 主开发 r12550) ═══
 // An older page (prependRecordsAsync) is judged fresh at one moment and renamed in later. The same id stored meanwhile by another road
 // stood on TWO lines for good. Each window by a gate of the leg's own, never a clock: (a) BEFORE the rewrite's start — the page's own
-// open of its log ('a', right after its judging) is the gate; (b) AFTER it — the store's placed stall in the page's first window; (c) TWO
+// open of its log ('a', right after its judging) is the gate: the other road's append is asked there, and stands in the conversation's
+// line behind that open and before the rewrite's start (B-574d: a write waits its turn, it is awaited after the page); (b) AFTER it — the
+// store's placed stall in the page's first window; (c) TWO
 // PAGES IN FLIGHT with one id — the first held in its stall, the second judged, its own 'a' open releases the first.
 console.log('⑲ r12547 F3: an older page judged fresh and landed later, the same id stored meanwhile by another road — one line, whatever the window');
 {
@@ -924,11 +926,11 @@ console.log('⑲ r12547 F3: an older page judged fresh and landed later, the sam
   const byOpen = (file, fn) => { const O0 = fs.promises.open; fs.promises.open = async function (p, flags, ...a) { if (String(p) === file && flags === 'a') fn(); return O0.call(this, p, flags, ...a); }; return () => { fs.promises.open = O0; }; };
   // (a) before the rewrite's start: the id lands in the OLD log; the page leaves it out
   const before = async (Smod) => {
-    const o = open({}, Smod), recs = fill(o, 40, T);
+    const o = open({}, Smod), recs = await fill(o, 40, T);
     const X = rec(800001, recs[0].at - 3600e3), Y = rec(800002, recs[0].at - 7200e3);
-    let placed = false;
-    const off = byOpen(logOf(o), () => { if (!placed) { placed = true; o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } });
-    let w; try { w = await o.st.prependRecordsAsync(A, C, [X, Y]); } finally { off(); }
+    let placed = false, other = null;
+    const off = byOpen(logOf(o), () => { if (!placed) { placed = true; other = o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } });
+    let w; try { w = await o.st.prependRecordsAsync(A, C, [X, Y]); } finally { off(); await other; }
     const out = { placed, x: linesOf(o, X.vendorId).length, y: linesOf(o, Y.vendorId).length, appended: w.appended, duplicates: w.duplicates };
     shut(o); return out;
   };
@@ -936,8 +938,8 @@ console.log('⑲ r12547 F3: an older page judged fresh and landed later, the sam
   const after = async (Smod) => {
     let o = null, armed = false, placed = false;
     const X = rec(800011, T - 400 * DAY), Y = rec(800012, T - 401 * DAY);
-    o = open({ rewritePause: async ({ phase, window }) => { if (armed && !placed && phase === 'rewrite' && window === 1) { placed = true; o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } } }, Smod);
-    fill(o, 40, T); armed = true;
+    o = open({ rewritePause: async ({ phase, window }) => { if (armed && !placed && phase === 'rewrite' && window === 1) { placed = true; await o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } } }, Smod);
+    await fill(o, 40, T); armed = true;
     const w = await o.st.prependRecordsAsync(A, C, [X, Y]);
     const xs = linesOf(o, X.vendorId), first = fs.readFileSync(logOf(o), 'utf8').split('\n').filter(Boolean).slice(0, 2).map((l) => JSON.parse(l).vendorId);
     const out = { placed, x: xs.length, pageCopy: xs.length === 1 && !xs[0].includes('by another road'), first, appended: w.appended, tailLeftOut: w.tailLeftOut || 0 };
@@ -949,7 +951,7 @@ console.log('⑲ r12547 F3: an older page judged fresh and landed later, the sam
     const held = new Promise((z) => { release = z; });
     const X = rec(800021, T - 500 * DAY);
     o = open({ rewritePause: async ({ phase, window }) => { if (armed && !holding && phase === 'rewrite' && window === 1) { holding = true; await held; } } }, Smod);
-    fill(o, 40, T); armed = true;
+    await fill(o, 40, T); armed = true;
     const p1 = o.st.prependRecordsAsync(A, C, [X, rec(800022, T - 501 * DAY)]);
     const isHeld = await turns(() => holding);
     let gated = false;
@@ -962,27 +964,24 @@ console.log('⑲ r12547 F3: an older page judged fresh and landed later, the sam
   // (d) r12668, THE FIFTH WINDOW: AFTER the rename, before the page resumes — the new file's close (right after the rename, the door's first
   // await) is the gate: the same id appended there is judged against a set that holds the page already
   const fifth = async (Smod) => {
-    const o = open({}, Smod); fill(o, 40, T);
+    const o = open({}, Smod); await fill(o, 40, T);
     const X = rec(800031, T - 600 * DAY), Y = rec(800032, T - 601 * DAY);
-    let placed = false;
+    let placed = false, other = null;
     const O0 = fs.promises.open, tmpOf = logOf(o) + '.tmp-';
-    fs.promises.open = async function (p, flags, ...a) { const h = await O0.call(this, p, flags, ...a); if (flags === 'wx' && String(p).startsWith(tmpOf)) { const c0 = h.close.bind(h); h.close = () => { if (!placed) { placed = true; o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } return c0(); }; } return h; };
-    let w; try { w = await o.st.prependRecordsAsync(A, C, [X, Y]); } finally { fs.promises.open = O0; }
+    fs.promises.open = async function (p, flags, ...a) { const h = await O0.call(this, p, flags, ...a); if (flags === 'wx' && String(p).startsWith(tmpOf)) { const c0 = h.close.bind(h); h.close = () => { if (!placed) { placed = true; other = o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } return c0(); }; } return h; };
+    let w; try { w = await o.st.prependRecordsAsync(A, C, [X, Y]); } finally { fs.promises.open = O0; await other; }
     const out = { placed, x: linesOf(o, X.vendorId).length, appended: w.appended };
     shut(o); return out;
   };
   // (e) r12668: an append WRITTEN WHOLE whose close threw, while a page holding its id is in flight — marked: the page leaves it out
   const closeThrew = async (Smod) => {
-    const o = open({}, Smod), recs = fill(o, 40, T);
+    const o = open({}, Smod), recs = await fill(o, 40, T);
     const X = rec(800041, recs[0].at - 3600e3), Y = rec(800042, recs[0].at - 7200e3);
-    let placed = false, threw = null;
-    const off = byOpen(logOf(o), () => {
-      if (placed) return; placed = true;
-      const C0 = fs.closeSync; let once = false;
-      fs.closeSync = function (fd, ...a) { C0.call(this, fd, ...a); if (!once) { once = true; throw Object.assign(new Error('EIO: a stand-in close'), { code: 'EIO' }); } };
-      try { o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]); } catch (e) { threw = e && e.code; } finally { fs.closeSync = C0; }
-    });
-    let w; try { w = await o.st.prependRecordsAsync(A, C, [X, Y]); } finally { off(); }
+    let placed = false, threw = null, other = null, once = false;
+    // (the append writes through a handle of its own, B-574d: ITS close is the one that throws, after the real one)
+    const O1 = fs.promises.open; fs.promises.open = async function (p, flags, ...a) { const h = await O1.call(this, p, flags, ...a); if (String(p) === logOf(o) && flags === 'a+' && placed && !once) { once = true; const c0 = h.close.bind(h); h.close = async () => { await c0(); throw Object.assign(new Error('EIO: a stand-in close'), { code: 'EIO' }); }; } return h; };
+    const off = byOpen(logOf(o), () => { if (!placed) { placed = true; other = o.st.appendRecords(A, C, [{ ...X, text: 'the same message by another road' }]).then(() => null, (e) => { threw = e && e.code; }); } });
+    let w; try { w = await o.st.prependRecordsAsync(A, C, [X, Y]); } finally { off(); fs.promises.open = O1; await other; }
     const out = { placed, threw, x: linesOf(o, X.vendorId).length, duplicates: w.duplicates };
     shut(o); return out;
   };

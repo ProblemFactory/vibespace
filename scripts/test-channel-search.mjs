@@ -188,7 +188,7 @@ async function mkStore(dir, n, name) {
   for (let i = 0; i < n; i++) {
     const c = `${name}-${String((i * 7) % n).padStart(3, '0')}`;   // readdir order is not the activity order
     const at = 1_700_000_000_000 + ((i * 7) % n) * 60e3;
-    st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at, author: { id: 'u1', name: 'Ada' }, text: `needle ${'p'.repeat(900)}`, mentions: [], attachments: [] })]);
+    await st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at, author: { id: 'u1', name: 'Ada' }, text: `needle ${'p'.repeat(900)}`, mentions: [], attachments: [] })]);
     await st.index.update(() => { const e = st.index.entry(A, c); e.lastAt = at; });
   }
   return st;
@@ -316,7 +316,7 @@ const logHash = (eng, a, c) => { try { return crypto.createHash('sha1').update(f
   const ar2 = await eng.readAroundFor(AG, 'srch', 'srch-ops', hit.vendorId);
   ok(ar2.code === 'refresh-floor' && ar2.retryAfterSec >= 1, 'verify r1 F2: a second --around inside 20 s is refused by the floor (a loop is no refresh)', JSON.stringify({ code: ar2.code, calls: S.calls.around }));
   const TMS = Math.floor((Date.now() - 3 * 86400e3) / 1000) * 1000 + 123;
-  eng.store.appendRecords('srch', 'srch-ms', [makeRecord({ adapterId: 'srch', convId: 'srch-ms', vendorId: 'ms-1', at: TMS, author: { id: 'u1', name: 'Ada' }, text: 'budget kickoff', mentions: [], attachments: [] })]);
+  await eng.store.appendRecords('srch', 'srch-ms', [makeRecord({ adapterId: 'srch', convId: 'srch-ms', vendorId: 'ms-1', at: TMS, author: { id: 'u1', name: 'Ada' }, text: 'budget kickoff', mentions: [], attachments: [] })]);
   await eng.store.index.update(() => { const e = eng.store.index.entry('srch', 'srch-ms'); e.lastAt = TMS; });
   S.inject.extra = { convId: 'srch-ms', vendorId: 'ms-1', at: TMS - 123, fromId: null, threadKey: null, snippet: 'budget kickoff' };
   tick(61000);
@@ -576,7 +576,7 @@ console.log('§K controls: each rule removed ⇒ its leg red');
   for (let i = 0; i < 40; i++) {
     const c = `c-${String((i * 7) % 40).padStart(3, '0')}`;
     const at = 1_700_000_000_000 + ((i * 7) % 40) * 60e3;
-    st2.appendRecords('acct', c, [makeRecord({ adapterId: 'acct', convId: c, vendorId: `${c}-m`, at, author: { id: 'u1', name: 'Ada' }, text: `needle ${'p'.repeat(900)}`, mentions: [], attachments: [] })]);
+    await st2.appendRecords('acct', c, [makeRecord({ adapterId: 'acct', convId: c, vendorId: `${c}-m`, at, author: { id: 'u1', name: 'Ada' }, text: `needle ${'p'.repeat(900)}`, mentions: [], attachments: [] })]);
     await st2.index.update(() => { const e = st2.index.entry('acct', c); e.lastAt = at; });
   }
   const one = fs.statSync(st2.logPath('acct', 'c-000')).size;
@@ -589,7 +589,7 @@ console.log('§K controls: each rule removed ⇒ its leg red');
   const k5b = await k5.eng.searchVendor('srch', 'budge');
   ok(gateOf(k5b.ok) && k5.S.calls.search === 4, 'CONTROL: an engine that never stamps the press lets the second press inside the floor reach the vendor (4 calls, not 2)', JSON.stringify(k5.S.calls));
   k5.eng.stop && k5.eng.stop();
-  const engStores = patched('src/server/channels-engine.js', '    if (r.facts) measureFullSearch(rec, { around: r.facts });\n', '    if (r.facts) measureFullSearch(rec, { around: r.facts });\n    store.appendRecords(rec.id, cid, r.records);\n', 'stores');
+  const engStores = patched('src/server/channels-engine.js', '    if (r.facts) measureFullSearch(rec, { around: r.facts });\n', '    if (r.facts) measureFullSearch(rec, { around: r.facts });\n    await store.appendRecords(rec.id, cid, r.records);\n', 'stores');
   const k6 = await mkEngine('eng-stores', engStores);
   const h0 = logHash(k6.eng, 'srch', 'srch-ops');
   const kr = await k6.eng.searchVendor('srch', 'budget');
@@ -681,8 +681,8 @@ console.log('§S the agent\'s answer: every word anywhere, a hidden match = exis
   const rig = async (name, ENGmod = ENG) => {
     const k = await mkEngine(name, ENGmod);
     const t0 = Date.now() - 3600e3;
-    k.eng.store.appendRecords('srch', 'srch-ops', [makeRecord({ adapterId: 'srch', convId: 'srch-ops', vendorId: 'sh-ops-1', at: t0, author: { id: 'u-br', name: 'Wren Larkspur' }, text: 'the NID is mounted on the wall', mentions: [], attachments: [] })]);
-    k.eng.store.appendRecords('srch', 'srch-announce', [makeRecord({ adapterId: 'srch', convId: 'srch-announce', vendorId: 'sh-ann-1', at: t0, author: { id: 'u-vo', name: 'Vendor Ops' }, text: 'Acmenet install date is October 24', mentions: [], attachments: [] })]);
+    await k.eng.store.appendRecords('srch', 'srch-ops', [makeRecord({ adapterId: 'srch', convId: 'srch-ops', vendorId: 'sh-ops-1', at: t0, author: { id: 'u-br', name: 'Wren Larkspur' }, text: 'the NID is mounted on the wall', mentions: [], attachments: [] })]);
+    await k.eng.store.appendRecords('srch', 'srch-announce', [makeRecord({ adapterId: 'srch', convId: 'srch-announce', vendorId: 'sh-ann-1', at: t0, author: { id: 'u-vo', name: 'Vendor Ops' }, text: 'Acmenet install date is October 24', mentions: [], attachments: [] })]);
     await k.eng.store.index.update(() => { k.eng.store.index.entry('srch', 'srch-announce').title = 'Acmenet circuit order'; });
     await k.eng.setAccess('srch', { kind: 'conversation', convId: 'srch-ops' }, [{ principal: { kind: 'agent', id: 'agent-H', name: 'H' } }]);
     return k;
@@ -729,7 +729,7 @@ console.log('§S the agent\'s answer: every word anywhere, a hidden match = exis
   // CONTROLS — each rule removed from a copy ⇒ its leg RED
   const kc1 = patched('src/channel-store.js', "      const rest = pred ? [] : words.filter((w) => !title.includes(w));\n", "      const rest = pred ? [] : [needle];\n", 'one-substring');
   const sc = kc1.createChannelStore({ dir: path.join(ROOT, 'store-one-substring'), log: { log() {}, warn() {} } });
-  sc.appendRecords('srch', 'srch-ops', [makeRecord({ adapterId: 'srch', convId: 'srch-ops', vendorId: 'sh-ops-1', at: Date.now(), author: { id: 'u-br', name: 'Wren Larkspur' }, text: 'the NID is mounted on the wall', mentions: [], attachments: [] })]);
+  await sc.appendRecords('srch', 'srch-ops', [makeRecord({ adapterId: 'srch', convId: 'srch-ops', vendorId: 'sh-ops-1', at: Date.now(), author: { id: 'u-br', name: 'Wren Larkspur' }, text: 'the NID is mounted on the wall', mentions: [], attachments: [] })]);
   const scr = await sc.search('srch', 'Wren NID', { limit: 50 });
   sc.close();
   ok(scr.results.length === 0, 'CONTROL (the base\'s match): the whole query as ONE substring finds nothing for «Wren NID» — the every-word leg would be RED', JSON.stringify(scr.results.length));
@@ -787,9 +787,9 @@ console.log('§H B-360d found holder 3: the search reads its logs\' own rows, ne
     const odd = st.index.entry('zz', 'odd1'); odd.adapterId = 'pa'; odd.lastAt = T0 + 45 * 1000; odd.title = 'Odd row';   // a row whose key is not its account's
   });
   let j = 0;
-  for (const [A, c] of plan) for (let r = 0; r < 2; r++) st.appendRecords(A, c, [rec(A, c, ++j)]);
-  st.appendRecords('pa', 'norow', [rec('pa', 'norow', ++j)]);   // a log with no row
-  st.appendRecords('pa', 'odd1', [rec('pa', 'odd1', ++j)]);
+  for (const [A, c] of plan) for (let r = 0; r < 2; r++) await st.appendRecords(A, c, [rec(A, c, ++j)]);
+  await st.appendRecords('pa', 'norow', [rec('pa', 'norow', ++j)]);   // a log with no row
+  await st.appendRecords('pa', 'odd1', [rec('pa', 'odd1', ++j)]);
   await st.index.durable();
   const rs = REL.createChannelStore({ dir, log: { log() {}, warn() {} } });
   const one = fs.statSync(st.logPath('pa', 'k1')).size;
@@ -858,7 +858,7 @@ console.log('§H B-360d found holder 3: the search reads its logs\' own rows, ne
       const f = sd.index.entry('pf', CJK8); f.lastAt = T0 + 1000;
       const fb = sd.index.entry('pf', 'fx'); fb.id = 'a\\b'; fb.lastAt = T0 + 2000;   // a damaged row on the account the fallback reads
     });
-    for (const [A, c] of [['pd', 'd1'], ['pd', 'd2'], ['pf', CJK8], ['pf', 'f1']]) sd.appendRecords(A, c, [rec(A, c, ++j)]);
+    for (const [A, c] of [['pd', 'd1'], ['pd', 'd2'], ['pf', CJK8], ['pf', 'f1']]) await sd.appendRecords(A, c, [rec(A, c, ++j)]);
     await sd.index.durable();
     const rd = REL.createChannelStore({ dir: dirD, log: quiet });
     const ans = async (x, A) => { try { const r = await x.search(A, 'note', { limit: 100 }); return r.results.map((h) => h.convId).join(); } catch (e) { return 'refused: ' + e.message; } };
@@ -913,8 +913,8 @@ console.log('§H B-360d found holder 3: the search reads its logs\' own rows, ne
       for (const [A, list] of Object.entries(plan)) for (const c of list) if (c.row) { const e = sg.index.entry(A, c.id); e.lastAt = T0 + int(6) * 1000; e.title = WORDS[int(WORDS.length)]; }   // six times only: ties everywhere
       for (let k = 0; k < 6; k++) { const A = k % 2 ? 'gb' : 'ga'; const id = `odd${k}`; const e = sg.index.entry('zz', id); e.adapterId = A; e.lastAt = T0 + (9 + k) * 1000; e.title = 'odd'; odd.push([A, id]); }   // rows whose key is not their account's: the NEWEST, so their order shows under a cap
     });
-    for (const [A, list] of Object.entries(plan)) for (const c of list) if (c.log) sg.appendRecords(A, c.id, [rec(A, c.id, ++j)]);
-    for (const [A, id] of odd) sg.appendRecords(A, id, [rec(A, id, ++j)]);
+    for (const [A, list] of Object.entries(plan)) for (const c of list) if (c.log) await sg.appendRecords(A, c.id, [rec(A, c.id, ++j)]);
+    for (const [A, id] of odd) await sg.appendRecords(A, id, [rec(A, id, ++j)]);
     await sg.index.durable();
     const one = fs.statSync(sg.logPath('ga', plan.ga.find((c) => c.log).id)).size;
     const scenesOf = (A) => {
@@ -949,7 +949,7 @@ console.log('§H B-360d found holder 3: the search reads its logs\' own rows, ne
       for (const A of ['ga', 'gb']) for (const c of plan[A]) if (c.row && rnd() < 0.05) { const e = sg.index.entry(A, c.id); e.lastAt = T0 + int(6) * 1000; }   // touched
       const e = sg.index.entry('zz', 'odd-late'); e.adapterId = 'gb'; e.lastAt = T0 + 20000; e.title = 'odd';   // an odd row born after the map was built
     });
-    sg.appendRecords('gb', 'odd-late', [rec('gb', 'odd-late', ++j)]);
+    await sg.appendRecords('gb', 'odd-late', [rec('gb', 'odd-late', ++j)]);
     await sg.index.durable();
     const S2 = ['ga', 'gb', 'gc', 'gd', 'ge'].flatMap(scenesOf);
     const r2 = REL.createChannelStore({ dir: dirG, log: quiet });

@@ -2698,15 +2698,15 @@ console.log('\n⑮ lane lark-threads: the recent-roots page and the by-id read (
   ok(rr.records.map((r) => r.vendorId).join() === 'om_a,om_post,om_c' && rr.records.find((r) => r.vendorId === 'om_post').threadKey === 'omt_193d36' && !rr.records.some((r) => r.vendorId === 'om_x'), 'A2: oldest first; the root listed WITH its new thread_id carries it; an item naming another chat is never a record of this one', JSON.stringify(rr.records.map((r) => [r.vendorId, r.threadKey])));
   // THROUGH THE STORE'S PLACE DOOR: the key-less copy stored before the topic existed, then this page
   const st = S.createChannelStore({ dir: path.join(ROOT, 'lkt-store') });
-  st.appendRecords('lark', C, BEFORE.slice().reverse().map((m) => lark.toRecord('lark', C, m, {})));
+  await st.appendRecords('lark', C, BEFORE.slice().reverse().map((m) => lark.toRecord('lark', C, m, {})));
   ok(st.readTail('lark', C, { limit: 10 }).find((r) => r.vendorId === 'om_post').threadKey === null, 'the stored copy (listed before the topic existed) carries no thread');
-  const w = st.widenPlaces('lark', C, rr.records.map((r) => ({ vendorId: r.vendorId, threadKey: r.threadKey, root: r.root || null })), { src: 'recheck' });
+  const w = await st.widenPlaces('lark', C, rr.records.map((r) => ({ vendorId: r.vendorId, threadKey: r.threadKey, root: r.root || null })), { src: 'recheck' });
   ok(w.widened.length === 1 && w.widened[0].vendorId === 'om_post' && st.readTail('lark', C, { limit: 10 }).find((r) => r.vendorId === 'om_post').threadKey === 'omt_193d36' && st.readTail('lark', C, { limit: 10 }).find((r) => r.vendorId === 'om_a').threadKey === null, 'a listed root WITH thread_id after a stored key-less copy is PATCHED; the messages whose items carry no thread_id are unchanged', JSON.stringify(w));
   V.page = BEFORE;
   const rr2 = await a.recentRoots(C, { limit: 50 });
   const st2 = S.createChannelStore({ dir: path.join(ROOT, 'lkt-store2') });
-  st2.appendRecords('lark', C, BEFORE.slice().reverse().map((m) => lark.toRecord('lark', C, m, {})));
-  const w2 = st2.widenPlaces('lark', C, rr2.records.map((r) => ({ vendorId: r.vendorId, threadKey: r.threadKey, root: r.root || null })), { src: 'recheck' });
+  await st2.appendRecords('lark', C, BEFORE.slice().reverse().map((m) => lark.toRecord('lark', C, m, {})));
+  const w2 = await st2.widenPlaces('lark', C, rr2.records.map((r) => ({ vendorId: r.vendorId, threadKey: r.threadKey, root: r.root || null })), { src: 'recheck' });
   ok(w2.widened.length === 0 && verdictOf(st2.readTail('lark', C, { limit: 10 }).every((r) => r.threadKey === null)), '`thread_id` absent from every item = nothing widened (a recheck of a chat with no new topic writes nothing)');
   // A4 — ONE MESSAGE BY ITS ID
   calls.length = 0;
@@ -2715,9 +2715,9 @@ console.log('\n⑮ lane lark-threads: the recent-roots page and the by-id read (
   ok(bc.length === 1 && bc[0].method === 'GET' && bc[0].path === '/open-apis/im/v1/messages/om_reply', 'A4 messageById: ONE GET im/v1/messages/:message_id (the user token, through the gate)', JSON.stringify(bc));
   ok(b1.kind === 'reply' && gateOf(b1.record) && b1.record.vendorId === 'om_reply' && b1.record.threadKey === 'omt_193d36' && b1.record.root === 'om_post' && b1.record.replyTo === 'om_post' && b1.record.convId === C && JSON.stringify(b1.rootPatch) === JSON.stringify({ vendorId: 'om_post', threadKey: 'omt_193d36' }) && b1.threadKey === 'omt_193d36', 'A4: a thread REPLY read by id is a record of its chat (its topic, its root, its parent) + the ROOT\'s patch', JSON.stringify(b1));
   const st3 = S.createChannelStore({ dir: path.join(ROOT, 'lkt-store3') });
-  st3.appendRecords('lark', C, BEFORE.slice().reverse().map((m) => lark.toRecord('lark', C, m, {})));
-  st3.appendRecords('lark', C, [b1.record]);
-  const w3 = st3.widenPlaces('lark', C, [b1.rootPatch], { src: 'byid' });
+  await st3.appendRecords('lark', C, BEFORE.slice().reverse().map((m) => lark.toRecord('lark', C, m, {})));
+  await st3.appendRecords('lark', C, [b1.record]);
+  const w3 = await st3.widenPlaces('lark', C, [b1.rootPatch], { src: 'byid' });
   const ix = require(path.join(REPO, 'src/channel-thread.js'));
   const recs3 = st3.readTail('lark', C, { limit: 10 });
   ok(w3.widened.length === 1 && recs3.find((r) => r.vendorId === 'om_post').threadKey === 'omt_193d36' && ix.placeKindOf('om_post', ix.threadIndex(recs3, { convId: C })).kind === 'topic-root', 'A4 through the store: the reply lands, its root is patched and heads its topic', JSON.stringify(w3));

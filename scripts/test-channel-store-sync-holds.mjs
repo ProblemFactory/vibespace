@@ -66,7 +66,7 @@ async function memoLeg(mod, tag) {
   try { onDisk = JSON.stringify(JSON.parse(fs.readFileSync(f1, 'utf8'))) === JSON.stringify(memo) && JSON.stringify(JSON.parse(fs.readFileSync(f2, 'utf8'))) === JSON.stringify(miss); modes = [mode(path.dirname(f1)), mode(f1), mode(f2)]; } catch { }
   // ② a drop while a newer write is owed: the file is gone and a new store reads nothing
   st.searchMemoWrite('gmail', { ...memo, entries: [] });
-  st.searchMemoDrop('gmail');
+  await st.searchMemoDrop('gmail');
   await w.durable(f1);
   for (let k = 0; k < 20 && w.pending(f1); k++) await new Promise((z) => setTimeout(z, 25));
   const goneNow = !fs.existsSync(f1) && st.searchMemoRead('gmail') === null;
@@ -85,7 +85,7 @@ async function memoLeg(mod, tag) {
     const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w });
     const f1 = path.join(dir, 'gmail', 'search-memo.json');
     st.searchMemoWrite('gmail', { v: 1, identity: { id: 'u-1' }, entries: [{ q: 'old', at: 1 }] }); await w.durable(f1);
-    st.searchMemoDrop('gmail');
+    await st.searchMemoDrop('gmail');
     fs.mkdirSync(path.dirname(f1), { recursive: true }); fs.writeFileSync(f1, JSON.stringify({ v: 1, identity: { id: 'u-1' }, entries: [{ q: 'old', at: 1 }] }));   // the in-flight rename, landed late
     const read1 = st.searchMemoRead('gmail');
     st.searchMemoWrite('gmail', { v: 1, identity: { id: 'u-2' }, entries: [] });
@@ -264,8 +264,8 @@ console.log('⑤ B-574d (主开发 r5680 / r5834, lane nl-journals): the store\'
   const logLegs = async (mod, tag) => {
     const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w });
     const old = Array.from({ length: 3 }, (_, i) => rec('c', i, T0 - (200 - i) * day)), recent = Array.from({ length: 3 }, (_, i) => rec('c', 10 + i));
-    st.appendRecords('a', 'c', [...old, ...recent]);
-    st.appendSide('a', 'c', [dl('v10', T0), dl('v11', T0 + 1)]);
+    await st.appendRecords('a', 'c', [...old, ...recent]);
+    await st.appendSide('a', 'c', [dl('v10', T0), dl('v11', T0 + 1)]);
     const lp = st.logPath('a', 'c'), sp = st.sidePath('a', 'c'), sideN = st.readSide('a', 'c').length;
     const tail = async (s) => s.readTail('a', 'c', { limit: 99 }).map((r) => r.vendorId).sort().join(',');
     const ALL = [...old, ...recent].map((r) => r.vendorId).sort().join(',');
@@ -345,14 +345,14 @@ console.log('⑤ B-574d (主开发 r5680 / r5834, lane nl-journals): the store\'
   const growth = async (mod, tag) => {
     let clock = T0;
     const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w, now: () => clock });
-    st.appendRecords('a', 'c', [rec('c', 1)]);
+    await st.appendRecords('a', 'c', [rec('c', 1)]);
     const sp = st.sidePath('a', 'c'), real = fs.renameSync; let rewrites = 0;
     fs.renameSync = function (a0, b0, ...a) { if (String(b0) === sp) rewrites++; return real.call(this, a0, b0, ...a); };
     const sizes = [];
     try {
-      clock += PACE; st.appendSide('a', 'c', [...placesOf(1150), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);   // past the bound: the first compaction
+      clock += PACE; await st.appendSide('a', 'c', [...placesOf(1150), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);   // past the bound: the first compaction
       sizes.push(fs.statSync(sp).size);
-      for (let k = 0; k < 3; k++) { clock += PACE; st.appendSide('a', 'c', [dl('v1', T0 + 10 + k, `K${k}a`), dl('v1', T0 + 20 + k, `K${k}b`)]); sizes.push(fs.statSync(sp).size); }
+      for (let k = 0; k < 3; k++) { clock += PACE; await st.appendSide('a', 'c', [dl('v1', T0 + 10 + k, `K${k}a`), dl('v1', T0 + 20 + k, `K${k}b`)]); sizes.push(fs.statSync(sp).size); }
     } finally { fs.renameSync = real; try { st.close(); } catch { } try { w.stop(); } catch { } }
     return { rewrites, sizes, over: sizes[0] > CS.SIDE_COMPACT_BYTES };
   };
@@ -369,15 +369,15 @@ console.log('⑤ B-574d (主开发 r5680 / r5834, lane nl-journals): the store\'
   const edge = async (mod, tag) => {
     let clock = T0;
     const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w, now: () => clock });
-    st.appendRecords('a', 'c', [rec('c', 1)]);
+    await st.appendRecords('a', 'c', [rec('c', 1)]);
     const sp = st.sidePath('a', 'c'), real = fs.renameSync; let rewrites = 0, max = 0, after0 = 0;
     fs.renameSync = function (a0, b0, ...a) { if (String(b0) === sp) rewrites++; return real.call(this, a0, b0, ...a); };
     try {
-      clock += PACE; st.appendSide('a', 'c', [...placesOf(1750), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);   // ~1.67 MB of place lines: past the cap, and with a blind budget's half MiB of groups past the window
+      clock += PACE; await st.appendSide('a', 'c', [...placesOf(1750), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);   // ~1.67 MB of place lines: past the cap, and with a blind budget's half MiB of groups past the window
       after0 = fs.statSync(sp).size; max = after0;
       // ~1.2 MiB of new groups, TWO batches a second: the second's compaction is put off by the pace (owed), so what the last compaction
       // KEPT must leave a batch's room under the window — a compaction reads only the window, so its own output never passes it
-      for (let k = 0; k < 24; k++) { if (k % 2 === 0) clock += PACE; st.appendSide('a', 'c', Array.from({ length: 300 }, (_, j) => dl(`v${100 + k * 300 + j}`, T0 + 100 + k * 1000 + j))); max = Math.max(max, fs.statSync(sp).size); }
+      for (let k = 0; k < 24; k++) { if (k % 2 === 0) clock += PACE; await st.appendSide('a', 'c', Array.from({ length: 300 }, (_, j) => dl(`v${100 + k * 300 + j}`, T0 + 100 + k * 1000 + j))); max = Math.max(max, fs.statSync(sp).size); }
     } finally { fs.renameSync = real; try { st.close(); } catch { } try { w.stop(); } catch { } }
     return { rewrites, after0, max, cap: CS.SIDE_WINDOW_CAP, window: CS.SIDE_READ_BYTES };
   };
@@ -396,17 +396,17 @@ console.log('⑤ B-574d (主开发 r5680 / r5834, lane nl-journals): the store\'
   const paced = async (mod, tag) => {
     let clock = T0;
     const dir = tmp(tag), w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: quiet, writer: w, now: () => clock });
-    st.appendRecords('a', 'c1', [rec('c1', 1)]); st.appendRecords('a', 'c2', [rec('c2', 1)]);
+    await st.appendRecords('a', 'c1', [rec('c1', 1)]); await st.appendRecords('a', 'c2', [rec('c2', 1)]);
     const sp1 = st.sidePath('a', 'c1'), sp2 = st.sidePath('a', 'c2'), real = fs.renameSync, rw = { c1: 0, c2: 0 };
     fs.renameSync = function (a0, b0, ...a) { if (String(b0) === sp1) rw.c1++; if (String(b0) === sp2) rw.c2++; return real.call(this, a0, b0, ...a); };
     let first = null, second = null;
     try {
       clock += PACE;
-      st.appendSide('a', 'c1', [...placesOf(1150), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);
-      st.appendSide('a', 'c2', [...placesOf(1150), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);
+      await st.appendSide('a', 'c1', [...placesOf(1150), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);
+      await st.appendSide('a', 'c2', [...placesOf(1150), dl('v1', T0), dl('v1', T0 + 1, 'HEART')]);
       first = { ...rw };
       clock += PACE;
-      st.appendSide('a', 'c2', [dl('v1', T0 + 5, 'NEXT')]);
+      await st.appendSide('a', 'c2', [dl('v1', T0 + 5, 'NEXT')]);
       second = { ...rw };
     } finally { fs.renameSync = real; try { st.close(); } catch { } try { w.stop(); } catch { } }
     return { first, second };

@@ -383,7 +383,7 @@ console.log('§8 the engine + the route');
     const nc = await eng.messageFacts('mf', 'nope', vids[1]);
     ok(nf.code === 'not-found' && br.code === 'bad-request' && nc.code === 'not-found' && calls === 1, 'refusals by name: an unknown message, a malformed id, an unknown conversation — no vendor call', J([nf.code, br.code, nc.code]));
     // a vendor refusal is answered by name; nothing is written
-    eng.store.appendRecords('mf', C, [R.makeRecord({ adapterId: 'mf', convId: C, vendorId: 'late-1', at: Number(tail[0].at) + 5, text: 'later' })]);
+    await eng.store.appendRecords('mf', C, [R.makeRecord({ adapterId: 'mf', convId: C, vendorId: 'late-1', at: Number(tail[0].at) + 5, text: 'later' })]);
     answer = () => { throw new CH.ChannelError('rate-limited', 'slow down', { retryable: true, detail: { retryAfterSec: 7 } }); };
     const rl = await eng.messageFacts('mf', C, 'late-1');
     ok(!rl.ok && rl.code === 'rate-limited' && rl.retryAfterSec === 7 && calls === 2 && !eng.store.readSide('mf', C, {}).some((x) => x.msg === 'late-1'), 'a vendor refusal is answered by name with its wait; nothing is written');
@@ -563,13 +563,13 @@ console.log('§10 Lark: the four chips, emitted ⊆ declared, the name door, the
   try {
     await eng.pass('lk', { force: true });
     const C = 'fake-poll-ops';
-    eng.store.appendRecords('lk', C, ITEMS.filter((it) => /^om_(ops|facts)_/.test(it.message_id)).map((it) => L.toRecord('lk', C, it, {})));
+    await eng.store.appendRecords('lk', C, ITEMS.filter((it) => /^om_(ops|facts)_/.test(it.message_id)).map((it) => L.toRecord('lk', C, it, {})));
     const row = (page, v) => page.find((r) => r.vendorId === v);
     const page = eng.messages('lk', C, { limit: 200 });
     ok(J(row(page, 'om_facts_003').facts.map((f) => f.k)) === J(['via', 'edited']) && J(row(page, 'om_facts_002').facts) === J([{ k: 'forwarded-from', v: {} }]) && J(row(page, 'om_facts_004').facts) === J([{ k: 'recalled', v: true }]) && row(page, 'om_ops_007').facts[0].v.id === 'cli_bot_fixture', 'the window\'s page carries Lark\'s facts as stored (the fold is by value type)');
     ok(gateOf(page.every((r) => !r.factsAsk)) && !('facts' in row(page, 'om_ops_005')), 'no Details ask on any Lark row (no factsOf); a person\'s unedited message has no facts field');
     const side = (at, facts) => R.validateSide({ k: 'fx', msg: 'om_ops_005', at, src: 'recheck', facts }).side;   // a reader that noticed an edit / a recall (design 007: the path exists; the noticing is a later lane)
-    eng.store.appendSide('lk', C, [side(T0 + 9000, [{ k: 'edited', v: T0 + 8000 }]), side(T0 + 9500, [{ k: 'recalled', v: true }]), side(T0 + 9900, [{ k: 'edited', v: T0 + 9800 }])]);
+    await eng.store.appendSide('lk', C, [side(T0 + 9000, [{ k: 'edited', v: T0 + 8000 }]), side(T0 + 9500, [{ k: 'recalled', v: true }]), side(T0 + 9900, [{ k: 'edited', v: T0 + 9800 }])]);
     const late = row(eng.messages('lk', C, { limit: 200 }), 'om_ops_005');
     ok(J(late.facts) === J([{ k: 'edited', v: T0 + 9800 }, { k: 'recalled', v: true }]), 'edited / recalled arriving LATE (fx side lines) fold into the page: the later edit wins, a recall stays', J(late.facts));
     const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: ['g1'], msgLevelFor: () => 'none' };

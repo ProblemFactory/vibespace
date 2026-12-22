@@ -45,7 +45,7 @@
  *
  *    THE SET REMEMBERS A RECORD ONLY AFTER ITS BYTES ARE DURABLE (r2). This
  *    set's whole meaning is "the log already holds this", so adding to it
- *    before `appendFileSync` returns makes ONE transient write failure
+ *    before its write returns makes ONE transient write failure
  *    (ENOSPC, EIO, EDQUOT, or ENAMETOOLONG from a long percent-encoded vendor
  *    convId) a PERMANENT claim: the next pass reports `appended:0,
  *    duplicates:N`, the engine reads that as a complete pass and advances the
@@ -90,6 +90,12 @@
  *    purpose — it is a DERIVED number re-computed on the next pass, and it is
  *    asked inside the index owner's `update()` after the anchor has already
  *    moved in memory, where a throw would leave a half-applied update.
+ *
+ *    ONE LINE OF WORK A CONVERSATION (B-574d, 主开发 r15481): the log is written OFF THE LOOP, so its judging, its write and what the set
+ *    learns are no longer one turn. Everything that writes a conversation's log — an append, an older page, a trim, a clear's road — goes
+ *    through that conversation's one line (`inLine`): judged in the line, never at the ask, so two askers of one message write it once and
+ *    each hears the truth; a rewrite takes the line for its start and for its end (what came meanwhile, the rename, the sets). The answer
+ *    comes once the bytes are written. The side log (reactions, places) has a line of its own, always taken AFTER the message line.
  *
  * 3. ONE WRITER, ONE ORDER (§5.1), FOR *BOTH* ATOMIC JSON FILES. Every mutable
  *    per-conversation fact lives in ONE index, and two adapter passes are
@@ -1012,6 +1018,56 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const fl = pagesInFlight.get(`${adapterId}/${convId}`);
     if (!fl) return;
     for (const pg of fl) for (const r of recs) { const id = r && r.vendorId != null ? String(r.vendorId) : null; if (id && pg.ids.has(id)) pg.collided.add(id); }
+  }
+  // ── B-574d (主开发 r15481 / r15483): THE MESSAGE LOG AND THE SIDE LOG ARE WRITTEN OFF THE LOOP, ONE LINE OF WORK A CONVERSATION ──
+  // An append was four calls on the loop (its folder, the open, the write, the close): on a network data folder each may take seconds.
+  // Now each goes through a FileHandle, and ORDER is what the loop's one turn gave for nothing: everything that judges a message against
+  // the known ids, writes it and learns it stands in that conversation's LINE — the next append begins when this one has learned, so a
+  // poll and a push of one message at one moment write it once. A REWRITE of the log (the trim, an older page, a clear) takes the same
+  // line twice, for two short steps: its start (the size it reads to) and its end (what was appended meanwhile copied, the new name) —
+  // no message is ever being written into a file that is losing its name. The SIDE LOG (reactions, places, facts) has a line of its own,
+  // its compaction in it. LOCK ORDER: a conversation's message line, then its side line, never the other way round.
+  // `${adapterId}/${convId}` → the last asked work's end; an entry goes when nothing waits behind it
+  const logLine = new Map(), sideLine = new Map();
+  function inLine(line, key, fn) {
+    const run = (line.get(key) || Promise.resolve()).then(fn), end = run.then(() => { }, () => { });
+    line.set(key, end);
+    end.then(() => { if (line.get(key) === end) line.delete(key); });
+    return run;
+  }
+  /** the line held until the answered function is called (a rewrite's end: from its last copied window to the name) */
+  const holdLine = (line, key) => new Promise((go) => { inLine(line, key, () => new Promise((end) => go(end))); });
+  /** is a write of this account waiting or in flight (its removal waits for them, purgeOne's settle) */
+  const lineOf = (adapterId) => { const pre = `${adapterId}/`; for (const l of [logLine, sideLine]) for (const k of l.keys()) if (k.startsWith(pre)) return true; return false; };
+  // AT MOST TWO of these writes sit on the process's four file threads at once: a data folder that stopped answering never takes them all
+  // (every other file call, and the name look-ups, share them)
+  const LOG_WRITES_MAX = 2;
+  let logWrites = 0; const logWaits = [];
+  async function logWrite(fn) {
+    if (logWrites < LOG_WRITES_MAX) logWrites++; else await new Promise((go) => { logWaits.push(go); });
+    try { return await fn(); } finally { const next = logWaits.shift(); if (next) next(); else logWrites--; }
+  }
+  /** r15481 (c): the account as it stood when a write was ASKED — true once it was removed since (or removed and added again): that write
+   *  makes nothing, not a file under a removed account's name */
+  function goneSince(adapterId) { const ep = purgeSeq.get(adapterId) || 0; return () => goneAccounts.has(adapterId) || (purgeSeq.get(adapterId) || 0) !== ep; }
+  /** what a write made before it saw its account removed: the EMPTY file it opened, then its folder when nothing else is in it — a folder
+   *  the removal's own look came before (it waits 30 s at most for these writes). Never under an account added again */
+  async function leaveNothing(adapterId, fp) {
+    const unless = (...codes) => (e) => { if (e && codes.includes(e.code)) return null; throw e; };
+    try {
+      if (!goneAccounts.has(adapterId)) return;
+      const st = await fs.promises.stat(fp).catch(unless('ENOENT', 'ENOTDIR'));
+      if (st && !st.size && goneAccounts.has(adapterId)) await fs.promises.unlink(fp).catch(unless('ENOENT'));
+      for (let d = path.dirname(fp); d.startsWith(msgsDir + path.sep) && goneAccounts.has(adapterId); d = path.dirname(d)) if (!(await fs.promises.rmdir(d).then(() => true, (e) => { if (e && e.code === 'ENOENT') return true; return unless('ENOTEMPTY', 'EEXIST')(e); }))) break;   // only an empty one goes
+    } catch (e) { warn(`[channels] ${adapterId}: what a late write of the removed account made could not be taken away (${(e && e.code) || (e && e.message) || e})`); }
+  }
+  /** the log's folder, made when it is not there → false: the account was removed meanwhile (nothing of it is left) */
+  async function logFolder(adapterId, fp, gone) {
+    if (gone()) return false;
+    await logWrite(() => fs.promises.mkdir(path.dirname(fp), { recursive: true, mode: 0o700 }));
+    if (!gone()) return true;
+    await leaveNothing(adapterId, fp);
+    return false;
   }
 
   // ── THE POLL STAMPS' SIDE FILE (design 011 lane 2): `{v, fields, stamps: {key: [lastPollAt, lastScanAt,
@@ -2106,11 +2162,19 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * `dedupSet` reads the tail, a complete final line without `\n` parses,
    * the seal closes it, and only what really is missing is written.
    */
-  function appendRecords(adapterId, convId, records, { poll = false } = {}) {
+  async function appendRecords(adapterId, convId, records, { poll = false } = {}) {
     if (goneAccounts.has(adapterId)) return { appended: 0, duplicates: 0, lastAt: null, lastText: null, healed: false, freshAt: [], fresh: [], widened: [], gone: true };   // 主开发 r2819 (B-92fc): a purged account's late write makes nothing
     const list = Array.isArray(records) ? records : [];
     // r7731 MUST 2 (iii): a page that brings nothing to judge asks no set (a poll of nothing new never reads a tail)
     if (!list.some((r) => r && r.vendorId)) return { appended: 0, duplicates: 0, lastAt: null, lastText: null, healed: false, freshAt: [], fresh: [], widened: [] };
+    const gone = goneSince(adapterId);   // the account as it stands at the ASK (r15481 (c)), whatever the wait for the line
+    return inLine(logLine, `${adapterId}/${convId}`, () => appendInLine(adapterId, convId, records, list, { poll, gone }));
+  }
+  /** appendRecords' work, one at a time a conversation (its line): judged against the set, written, learned — nothing of another append,
+   *  and no rewrite's last step, stands between any two of them */
+  async function appendInLine(adapterId, convId, records, list, { poll, gone }) {
+    const removed = () => ({ appended: 0, duplicates: 0, lastAt: null, lastText: null, healed: false, freshAt: [], fresh: [], widened: [], gone: true });
+    if (gone()) return removed();
     const set = dedupSet(adapterId, convId);
     if (poll) markHot(`${adapterId}/${convId}`);   // r7787 (a): the POLL's own ingest alone marks its set hot (it comes back to that conversation); no other writer does
     const fresh = [];
@@ -2126,29 +2190,33 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       inBatch.add(r.vendorId);
       fresh.push(r);
     }
-    const widened = offers.length ? widenQuiet(adapterId, convId, offers, { src: placeSrcOf(records) }) : [];
+    const widened = offers.length ? await widenQuiet(adapterId, convId, offers, { src: placeSrcOf(records) }) : [];
     if (!fresh.length) return { appended: 0, duplicates, lastAt: null, lastText: null, healed: false, freshAt: [], fresh: [], widened };
     const fp = logPath(adapterId, convId);
-    fs.mkdirSync(path.dirname(fp), { recursive: true, mode: 0o700 });
+    if (!(await logFolder(adapterId, fp, gone))) return removed();
     // r7288: an append STARTS — a dedup build in flight reads again (the append may land a prefix and throw; the release's lines below
     // stay byte for byte: the heavy suites rebuild the pre-fix store from them)
     { const b = dedupBuilds.get(`${adapterId}/${convId}`); if (b) b.written++; }
     let healed;
     try {
-      healed = appendLines(fp, fresh.map((r) => JSON.stringify(r)).join('\n') + '\n');
+      healed = await appendLines(adapterId, fp, fresh.map((r) => JSON.stringify(r)).join('\n') + '\n', gone);
     } catch (e) {
       if (e && e.written) markCollided(adapterId, convId, fresh);   // r12668: written whole, its close threw
       dedup.delete(`${adapterId}/${convId}`);   // r4: the log is the only witness now
       forgetSet(`${adapterId}/${convId}`);
       throw e;
     }
+    if (healed === null || gone()) return removed();   // r15481 (c): removed under the write — its file went with the account
     // DURABLE NOW — and only now may the set claim to hold them.
     for (const r of fresh) rememberVendorId(set, r.vendorId);
+    // …and the set that stands NOW, when it is another one: let go by the bound, or built by a place's reader, while these bytes were written
+    // (it read the log before they were there — left as it is, the next page's copy of these messages would be written a second time)
+    { const cur = dedup.get(`${adapterId}/${convId}`); if (cur && cur !== set) for (const r of fresh) rememberVendorId(cur, r.vendorId); }
     noteArrival(adapterId, path.basename(fp));   // B-5ab4 step 4 (r10121): the hub's own order of arrival — what a running search says at its end
     { const ws = appendWatch.get(`${adapterId}/${convId}`); if (ws) for (const aw of ws) for (const r of fresh) aw.add(String(r.vendorId)); }   // r7287 (b): a trim in flight hears every append
     markCollided(adapterId, convId, fresh);   // r12547 F3: an older page in flight that holds one of these ids leaves it out (or out of its tail)
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
-    { const k = `${adapterId}/${convId}`; if (dedup.get(k) === set) { weighSet(k); fitSets(k); } }   // r7731: what it remembered weighed at once
+    { const k = `${adapterId}/${convId}`; if (dedup.has(k)) { weighSet(k); fitSets(k); } }   // r7731: what it remembered weighed at once
     let lastAt = null, lastText = null;
     // lane lark-system-records: a vendor notice never moves the row's last line / instant (the preview is the newest MESSAGE)
     // lane gmail-draft-not-a-message: nor does an unsent draft (nobody received it — a row sorted by a draft's date read as new mail)
@@ -2183,36 +2251,50 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * So: ONE 1-byte pread of the last byte, only when the file is non-empty,
    * and a `\n` first if it is not one. The fragment then stays as ONE
    * unparseable line the readers already skip and no subsequent record is
-   * swallowed. The write itself LOOPS until every byte is out — `fs.writeSync`
-   * returns a byte count and does not retry a short write, which is the very
-   * shape this function exists to recover from. Returns whether it healed.
+   * swallowed. The write itself LOOPS until every byte is out — a handle's
+   * `write` returns a byte count and does not retry a short write, which is the
+   * very shape this function exists to recover from. Returns whether it healed.
+   *
+   * B-574d (主开发 r15481): through a FileHandle, off the loop — asked INSIDE the
+   * file's line of work only (no other append and no rename stands between its
+   * look at the last byte and its bytes). On disk as before: no sync, none was.
+   * `null` = the account was removed meanwhile: nothing of the write is left.
    */
-  function appendLines(fp, payload) {
-    const fd = fs.openSync(fp, 'a+', 0o600);   // a new log is the owning account's alone (an existing one keeps its bits; the root's 0700 closes it)
-    let healed = false, whole = false;
-    try {
-    try {
-      const size = fs.fstatSync(fd).size;
-      if (size > 0) {
-        const last = Buffer.alloc(1);
-        readExactSync(fd, last, 0, 1, size - 1);   // r7700: the hub's one counted reader — an unread byte (0) is no newline: a separating newline is
-        // written (at worst an empty line, never a record glued to the last)
-        if (last[0] !== 0x0a) {
-          writeAll(fd, '\n');
-          healed = true;
-          console.warn(`[channels] ${fp}: the log ended in a partial line (an interrupted append) — sealed it before appending, so no record is swallowed`);
-        }
+  async function appendLines(adapterId, fp, payload, gone) {
+    return logWrite(async () => {
+      let healed = false, whole = false, none = false;
+      try {
+        const fh = await fs.promises.open(fp, 'a+', 0o600);   // a new log is the owning account's alone (an existing one keeps its bits; the root's 0700 closes it)
+        try {
+          const size = (await fh.stat()).size;
+          none = gone();
+          if (size > 0 && !none) {
+            const last = Buffer.alloc(1);
+            await readExact(fh, last, 0, 1, size - 1);   // r7700: the hub's one counted reader — an unread byte (0) is no newline: a separating newline is
+            // written (at worst an empty line, never a record glued to the last)
+            if (last[0] !== 0x0a) {
+              await writeAll(fh, '\n');
+              healed = true;
+              console.warn(`[channels] ${fp}: the log ended in a partial line (an interrupted append) — sealed it before appending, so no record is swallowed`);
+            }
+          }
+          if (!none) { await writeAll(fh, payload); whole = true; }
+        } finally { await fh.close(); }
+      } catch (e) {
+        if (!gone()) { if (whole && e && typeof e === 'object') e.written = true; throw e; }   // r12668: the payload is in the log WHOLE — its close threw after it
+        none = true;   // its folder went with the account under it
       }
-      writeAll(fd, payload);
-      whole = true;
-    } finally { fs.closeSync(fd); }
-    } catch (e) { if (whole && e && typeof e === 'object') e.written = true; throw e; }   // r12668: the payload is in the log WHOLE — its close threw after it
-    return healed;
+      if (none) { await leaveNothing(adapterId, fp); return null; }
+      return healed;
+    });
   }
-  function writeAll(fd, str) {
+  async function writeAll(fh, str) {
     const buf = Buffer.from(str, 'utf-8');
-    let off = 0;
-    while (off < buf.length) off += fs.writeSync(fd, buf, off, buf.length - off);
+    for (let off = 0; off < buf.length;) {
+      const { bytesWritten } = await fh.write(buf, off, buf.length - off);
+      if (!(bytesWritten > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' });
+      off += bytesWritten;
+    }
   }
 
   /**
@@ -2879,8 +2961,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  rewriters' `<log>.tmp-<pid>`; a leftover of an earlier crash is never read as the log, never removed on a timer and never written
    *  over — each rewrite's name is new) is filled by
    *  `emit({size, write})` from the OLD log as it stood when the rewrite began (its size `n0`), synced; then THE SHORT SYNCHRONOUS STEP
-   *  copies every line APPENDED to the log after `n0` (the live sync never waits for a rewrite: its lines are re-read from the old
-   *  file there — no await between their copy and the name — so an append during the rewrite is in the log after it, once), synced
+   *  copies every line APPENDED to the log after `n0` (the live sync waits for that step alone, in the conversation's line: its lines are
+   *  re-read from the old file there — no append in flight, no await between their copy and the name — so an append during the rewrite
+   *  is in the log after it, once), synced
    *  again and renamed. A log another writer replaced meanwhile (its inode moved), cut back, removed, or that took more than
    *  TAIL_COPY_MAX of new lines is not renamed over: the rewrite is abandoned, said by which end it met, and only its own temp removed
    *  — the log stands byte for byte as it was left (主开发 r6752). → {renamed, tailIds: the appended lines' vendorIds, abandoned?, why?} */
@@ -2902,13 +2985,20 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   async function rewriteNow(adapterId, convId, where, emit, { dropTail = null, onRenamed = null } = {}) {
     const fp = logPath(adapterId, convId);
     const droppedTail = [];   // r12547 F3: the tail lines the short step left out (dropTail(id) true) — their text
-    let src;
-    try { src = await fs.promises.open(fp, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { renamed: false, missing: true, tailIds: [] }; throw e; }
+    const key = `${adapterId}/${convId}`;
+    let src = null, st0 = null;
+    // B-574d (主开发 r15481): ITS START STANDS IN THE CONVERSATION'S LINE — the size it sets out to carry ends where a WHOLE append ended,
+    // and every message below it has been learned (an older page in flight knows which of its messages another road stored)
+    try { await inLine(logLine, key, async () => { src = await fs.promises.open(fp, 'r'); st0 = await src.stat(); }); } catch (e) {
+      if (src) { try { await src.close(); } catch (x) { sayHandleClose(key, x); } }
+      if (e && e.code === 'ENOENT') return { renamed: false, missing: true, tailIds: [] };
+      throw e;
+    }
+    let endLine = null;   // the line held for its END: from the last window's bytes on disk to the new name
     const tailIds = [];
     let abandoned = false, abandonWhy = null;
     let unchanged = false;   // the clear's rewrite (rewriteRecordsAsync): its `emit` answered false — nothing to change, so nothing is renamed
     try {
-      const st0 = await src.stat();
       const n0 = st0.size, ino0 = st0.ino;
       // r7287 (a): THE LAST BYTES the rewrite sets out to carry, read BEFORE its walk — compared again at the rename, so a log cut and grown
       // back on the same inode (its size passes, its bytes do not) is never replaced by a temp carrying other bytes
@@ -2920,7 +3010,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         mode: 0o600, where: `[channels] a message log (${where})`, say: saySync, onRenamed,
         fill: async (out) => {
           const write = async (b) => { const buf = Buffer.isBuffer(b) ? b : Buffer.from(String(b), 'utf-8'); for (let o = 0; o < buf.length;) { const { bytesWritten } = await out.write(buf, o, buf.length - o); if (!(bytesWritten > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += bytesWritten; } };
-          if ((await emit({ src, size: n0, write })) === false) unchanged = true;
+          if ((await emit({ src, size: n0, write })) === false) { unchanged = true; return; }
+          // B-574d (主开发 r15481): ITS END STANDS IN THE LINE TOO — an append asked before it has landed whole and is in the tail copied
+          // below; one asked after it waits and goes to the NEW file. Without it a message being written off the loop would go into the
+          // file that is losing its name. The long bytes are synced BEFORE the line is held: what is left inside is the short step
+          try { await out.sync(); } catch (e) { if (!FC.syncUnsupportedLands(e, `[channels] a message log (${where})`, saySync)) throw e; }
+          endLine = await holdLine(logLine, key);
         },
         last: (outFd) => {
           // r6752 (L-b, L-c): an abandoned rewrite touched nothing but its own temp — the log stands as the other writer left it, and the
@@ -2963,7 +3058,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         warn(`[channels] ${adapterId}/${convId}: its message log ${how} (${where}) — that rewrite was not kept; ${abandonWhy === 'removed' ? 'nothing was written back' : abandonWhy === 'tail' || abandonWhy === 'short' ? 'the log stands as it is, every message in it, and the next try reads it again' : 'the log stands as the other writer left it'}`);
       }
       return { renamed, tailIds, ...(renamed && droppedTail.length ? { droppedTail } : {}), ...(abandoned ? { abandoned: true, why: abandonWhy } : {}) };
-    } finally { try { await src.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
+    } finally { if (endLine) endLine(); try { await src.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } }
   }
   /** the retention cutoff over the lines' times (recAtKept per line, in file order) — `retentionCutoff`'s own rule, read off the loop */
   function retentionCutoffAts(ats, { days, maxRecords, floorDays }) {
@@ -2987,7 +3082,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // log's own compaction runs
     if (keep && !placesOf(adapterId, convId).size) {
       let side = null;
-      try { side = trimSide(adapterId, convId, { liveIds: null }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
+      try { side = await inLine(sideLine, `${adapterId}/${convId}`, () => trimSide(adapterId, convId, { liveIds: null })); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
       if (side && side.removed) wrote(adapterId, convId, { kind: 'trim' });
       return { removed: 0, kept: null, side, folded: 0, keep: true };
     }
@@ -2996,7 +3091,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (!keep) {
       let fh;
       try { fh = await fs.promises.open(fp, 'r'); } catch (e) {
-        if (e && e.code === 'ENOENT') return closed ? { removed: 0, kept: 0, side: null } : trim(adapterId, convId, { days, maxRecords, floorDays });
+        // in both lines: a first message being written now has its log by then, and is read there (never «its message is gone»)
+        if (e && e.code === 'ENOENT') return closed ? { removed: 0, kept: 0, side: null } : inLine(logLine, `${adapterId}/${convId}`, () => inLine(sideLine, `${adapterId}/${convId}`, () => trim(adapterId, convId, { days, maxRecords, floorDays })));
         warn(`[channels] ${adapterId}/${convId}: its message log could not be read off the loop (${(e && e.code) || (e && e.message)}) — not trimmed now, its side log kept`);
         return { removed: 0, kept: 0, side: null, unread: true };
       }
@@ -3014,7 +3110,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const pm = placesOf(adapterId, convId);
     if (!pm.size && !ats.some((a) => a < cutoff)) {   // a torn line asks no trim (kept by it)
       let side = null;
-      try { side = trimSide(adapterId, convId, { liveIds: null }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
+      try { side = await inLine(sideLine, `${adapterId}/${convId}`, () => trimSide(adapterId, convId, { liveIds: null })); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); }
       if (side && side.removed) wrote(adapterId, convId, { kind: 'trim' });
       return { removed: 0, kept: ats.length, side, folded: 0 };
     }
@@ -3049,10 +3145,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // the store's placed stall (a test's) between the rename and the side trim: the leg lands an append THERE (the production gap is the
     // door's two awaited closes before this line); the watch stays open until the side trim below has run
     if (typeof rewritePause === 'function') { try { await rewritePause({ phase: 'renamed', window: 0, pos: 0, size: 0 }); } catch { } }
-    for (const id of watch) liveIds.add(id);
     dropDedup(`${adapterId}/${convId}`);
     let side = null;
-    try { side = trimSide(adapterId, convId, { liveIds, folded }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); } finally { unwatch(); }
+    // B-574d: the watch is read IN the conversation's line — an append in flight has landed and been heard by then, none is half done
+    try { side = await inLine(logLine, watchKey, () => { for (const id of watch) liveIds.add(id); return inLine(sideLine, watchKey, () => trimSide(adapterId, convId, { liveIds, folded })); }); } catch (e) { warn('[channels] side-log trim failed:', (e && e.message) || e); } finally { unwatch(); }
     wrote(adapterId, convId, { kind: 'trim' });
     return { removed, kept: kept + r.tailIds.length, side, folded: folded.size };
   }
@@ -3070,10 +3166,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * log is REWRITTEN once (temp + rename, the `trim` shape) with the new
    * records merged in order. Dedup as always; the dedup set learns them only
    * after the rename (invariant 2). Bounded by retention, so the rewrite is
-   * a few MB at most. Returns `{appended, duplicates}`.
+   * a few MB at most. Returns `{appended, duplicates}`. (B-574d: the hub asks
+   * `prependRecordsAsync` below; this one, which rewrites in one turn, is the
+   * suites' reference — in the conversation's line, like every writer.)
    */
-  function prependRecords(adapterId, convId, records) {
+  async function prependRecords(adapterId, convId, records) {
     if (goneAccounts.has(adapterId)) return { appended: 0, duplicates: 0, widened: [], gone: true };   // B-92fc
+    const gone = goneSince(adapterId);
+    return inLine(logLine, `${adapterId}/${convId}`, () => prependInLine(adapterId, convId, records, gone));
+  }
+  async function prependInLine(adapterId, convId, records, gone) {
     const list = Array.isArray(records) ? records : [];
     const set = dedupSet(adapterId, convId);
     const inBatch = new Set();
@@ -3086,10 +3188,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       inBatch.add(r.vendorId);
       fresh.push(r);
     }
-    const widened = offers.length ? widenQuiet(adapterId, convId, offers, { src: placeSrcOf(records) }) : [];
+    const widened = offers.length ? await widenQuiet(adapterId, convId, offers, { src: placeSrcOf(records) }) : [];
     if (!fresh.length) return { appended: 0, duplicates, widened };
     const fp = logPath(adapterId, convId);
-    fs.mkdirSync(path.dirname(fp), { recursive: true, mode: 0o700 });
+    if (!(await logFolder(adapterId, fp, gone))) return { appended: 0, duplicates: 0, widened, gone: true };
     // B-f276 family (lane bl-loop-a, slice s1126, 主开发 r4781 / r4906): THE REWRITE KEEPS EVERY LINE — a read that fails (an EIO) throws:
     // held, the log untouched; a line that does not parse (a crash mid-write, a bad byte) is KEPT AS IT IS IN ITS PLACE: right after the
     // parsed line that stood before it in the file (before any parsed line: first), several in their own order, its text as the log
@@ -3105,6 +3207,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const tmp = `${fp}.tmp-${process.pid}`;
     FC.renameSynced(tmp, fp, out.join('\n') + '\n', { mode: 0o600, where: '[channels] a message log (older history)', say: saySync });   // B-574d (r5680): synced before it takes the name
     for (const r of fresh) rememberVendorId(set, r.vendorId);
+    { const cur = dedup.get(`${adapterId}/${convId}`); if (cur && cur !== set) for (const r of fresh) rememberVendorId(cur, r.vendorId); }   // B-574d: the set that stands now, as an append's
     markCollided(adapterId, convId, fresh);   // r12547 F3: an older page in flight that holds one of these ids leaves it out (or out of its tail)
     { const bp = basePlaces.get(`${adapterId}/${convId}`); if (bp) for (const r of fresh) notePlace(bp, r); }
     { const k = `${adapterId}/${convId}`; if (dedup.get(k) === set) touchSet(k, set); }   // r7731: weighed at once
@@ -3145,8 +3248,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       inBatch.add(r.vendorId);
       fresh.push(r);
     }
-    const widened = offers.length ? widenQuiet(adapterId, convId, offers, { src: placeSrcOf(records) }) : [];
-    if (!fresh.length) return { appended: 0, duplicates, widened };
+    if (!fresh.length) return { appended: 0, duplicates, widened: offers.length ? await widenQuiet(adapterId, convId, offers, { src: placeSrcOf(records) }) : [] };
     // r12547 F3 (主开发 r12550): THE PAGE IN FLIGHT — from its judging (above) to its landing, every road that stores one of these ids marks it
     // (markCollided): the page leaves it out of what it writes, and the rename's short step leaves the page's written ids out of the tail copy
     const fkey = `${adapterId}/${convId}`, flight = { ids: new Set(fresh.map((x) => String(x.vendorId))), collided: new Set() };
@@ -3167,10 +3269,20 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       if (cur) { for (const x of written) rememberVendorId(cur, x.vendorId); const bp = basePlaces.get(k); if (bp) for (const x of written) notePlace(bp, x); touchSet(k, cur); }
       const b = dedupBuilds.get(k); if (b) b.written++;   // a build in flight reads again (it may have read the log before the rename)
     };
-    let r;
+    let r, widened = [];
+    const gone = () => goneAccounts.has(adapterId) || (purgeSeq.get(adapterId) || 0) !== ep0;
     try {
-    await fs.promises.mkdir(path.dirname(fp), { recursive: true, mode: 0o700 });
-    { let fh = null; try { fh = await fs.promises.open(fp, 'a', 0o600); } finally { if (fh) { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } } } }   // a log the page begins (the release's readFileSync of a missing log read as empty)
+    if (offers.length) widened = await widenQuiet(adapterId, convId, offers, { src: placeSrcOf(records) });   // B-574d: after the flight stands — the wait for the side line is a time another road may store one of these ids
+    // a log the page begins (the release's readFileSync of a missing log read as empty) — in the conversation's line, and never a file
+    // under an account removed since the page was asked (r15481 (c))
+    const begun = await inLine(logLine, fkey, async () => {
+      if (!(await logFolder(adapterId, fp, gone))) return false;
+      let fh = null; try { fh = await fs.promises.open(fp, 'a', 0o600); } finally { if (fh) { try { await fh.close(); } catch (e) { sayHandleClose(`${adapterId}/${convId}`, e); } } }
+      if (!gone()) return true;
+      await leaveNothing(adapterId, fp);
+      return false;
+    }).catch((e) => { if (gone()) return false; throw e; });
+    if (!begun) return { appended: 0, duplicates, widened, gone: true };
     r = await rewriteLog(adapterId, convId, 'older history', async ({ src, size, write }) => {
       // the page as it stands at the rewrite's start: what another road stored since the judging is in the old log already — left out
       const page = fresh.filter((x) => !flight.collided.has(String(x.vendorId))).sort(cmpRecord);
@@ -3199,7 +3311,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const leftOut = [];
     for (const l of (r && r.droppedTail) || []) { try { const x = JSON.parse(l); if (x && (x.threadKey || x.root)) leftOut.push(x); } catch { } }
     const placeOffers = stored.filter((x) => x.threadKey || x.root).concat(leftOut);
-    const widenedToo = placeOffers.length && r && (r.renamed || r.unchanged) ? widenQuiet(adapterId, convId, placeOffers, { src: placeSrcOf(records) }) : [];
+    const widenedToo = placeOffers.length && r && (r.renamed || r.unchanged) ? await widenQuiet(adapterId, convId, placeOffers, { src: placeSrcOf(records) }) : [];
     if (!r.renamed) return { appended: 0, duplicates: duplicates + (r.unchanged ? stored.length : 0), widened: widened.concat(widenedToo), ...(r.abandoned ? { abandoned: true, why: r.why } : {}) };   // r6783 (2): which end it met rides the answer
     if (!learned) learnPage();   // renamed with no hook run (a door without it): learned here, as before
     noteArrival(adapterId, path.basename(logPath(adapterId, convId)));   // 主开发 r10219 (1): an older page landed is an arrival — a running search says it at its end
@@ -3363,10 +3475,16 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /**
    * APPEND side records (each already `validateSide`d by the caller), dropping the ones the side log holds
    * (`sideKey` — a vendor's redelivered event is a no-op). The set remembers only AFTER the bytes are durable
-   * (invariant 2's r2) and is DROPPED when the write throws (r4). → `{appended, duplicates, msgs}`.
+   * (invariant 2's r2) and is DROPPED when the write throws (r4). → `{appended, duplicates, msgs}`. (B-574d: off
+   * the loop, in the side log's own line — its judging, its bytes, its learning and its compaction.)
    */
-  function appendSide(adapterId, convId, sides) {
+  async function appendSide(adapterId, convId, sides) {
     if (goneAccounts.has(adapterId)) return { appended: 0, duplicates: 0, msgs: [], gone: true };   // B-92fc
+    const gone = goneSince(adapterId);
+    return inLine(sideLine, `${adapterId}/${convId}`, () => sideInLine(adapterId, convId, sides, gone));
+  }
+  async function sideInLine(adapterId, convId, sides, gone) {
+    if (gone()) return { appended: 0, duplicates: 0, msgs: [], gone: true };
     const list = Array.isArray(sides) ? sides : [];
     const set = sideDedupSet(adapterId, convId);
     const inBatch = new Set();
@@ -3381,9 +3499,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     }
     if (!fresh.length) return { appended: 0, duplicates, msgs: [] };
     const fp = sidePath(adapterId, convId);
-    fs.mkdirSync(path.dirname(fp), { recursive: true, mode: 0o700 });
-    try { appendLines(fp, fresh.map((x) => JSON.stringify(x)).join('\n') + '\n'); }
+    const removed = { appended: 0, duplicates: 0, msgs: [], gone: true };
+    if (!(await logFolder(adapterId, fp, gone))) return removed;
+    let healed;
+    try { healed = await appendLines(adapterId, fp, fresh.map((x) => JSON.stringify(x)).join('\n') + '\n', gone); }
     catch (e) { sideDedup.delete(`${adapterId}/${convId}`); throw e; }
+    if (healed === null || gone()) return removed;
     for (const x of fresh) { set.add(sideKey(x)); if (set.size > SIDE_DEDUP_MAX) { const it = set.values(); for (let i = set.size - SIDE_DEDUP_MAX; i > 0; i--) set.delete(it.next().value); } }
     const msgs = [...new Set(fresh.map((x) => String(x.msg)))];
     // GROWTH IS BOUNDED WHERE IT HAPPENS (verify r1): past SIDE_COMPACT_BYTES the log is compacted in place — every
@@ -3392,7 +3513,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     let compacted = null;
     const ck = `${adapterId}/${convId}`;
     let size = 0;
-    try { size = fs.statSync(fp).size; } catch { size = 0; }
+    try { size = (await fs.promises.stat(fp)).size; } catch { size = 0; }
     const failedAt = sideCompactFailedAt.get(ck), keptAt = sideCompactedAt.get(ck);
     if (size > SIDE_COMPACT_BYTES && !(failedAt !== undefined && size < failedAt + SIDE_KEEP_BYTES) && !(keptAt !== undefined && size < Math.min(keptAt + SIDE_KEEP_BYTES, SIDE_WINDOW_CAP)) && rewriteTake()) {
       try { compacted = trimSide(adapterId, convId, { liveIds: null }); sideCompactFailedAt.delete(ck); if (compacted && !Number.isFinite(compacted.bytes)) sideCompactedAt.set(ck, size); }   // a compaction that changed nothing kept what is there
@@ -3443,9 +3564,15 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    * place); a widening is ONE validated side line. → `{widened: [{vendorId, threadKey, root}], unknown: [vendorId],
    * conflicts: [{vendorId, stored, offered}]}` (`unknown` = not a stored message — the caller ingests it normally;
    * `conflicts` = a copy naming another thread than the stored one, refused and said once). Throws only when the side write fails (the
-   * offer is then made again by the next copy the vendor answers).
+   * offer is then made again by the next copy the vendor answers). B-574d: judged and written in the side log's line —
+   * two offers of one place at one moment are one line.
    */
-  function widenPlaces(adapterId, convId, offers, { src = 'history' } = {}) {
+  async function widenPlaces(adapterId, convId, offers, { src = 'history' } = {}) {
+    const gone = goneSince(adapterId);
+    return inLine(sideLine, `${adapterId}/${convId}`, () => widenInLine(adapterId, convId, offers, src, gone));
+  }
+  async function widenInLine(adapterId, convId, offers, src, gone) {
+    if (gone()) return { widened: [], unknown: [], conflicts: [], gone: true };
     const set = dedupSet(adapterId, convId);
     const k = `${adapterId}/${convId}`;
     const bp = basePlaces.get(k) || new Map();
@@ -3478,7 +3605,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       warn(`[channels] ${k}: ${conflicts.length} stored message(s) were offered a DIFFERENT thread id than the one they head (e.g. ${conflicts[0].vendorId}: stored ${String(conflicts[0].stored).slice(0, 64)}, offered ${String(conflicts[0].offered).slice(0, 64)}, src ${src}) — a stored place is never changed (widen-only); said once per conversation`);
     }
     if (!sides.length) return { widened: [], unknown, conflicts };
-    appendSide(adapterId, convId, sides);   // durable first (it throws on a failed write — nothing below runs)
+    const w = await sideInLine(adapterId, convId, sides, gone);   // durable first (it throws on a failed write — nothing below runs)
+    if (w.gone) return { widened: [], unknown, conflicts, gone: true };
     const m = placesOf(adapterId, convId);  // re-read after a compaction the append may have run; then folded in place
     for (const x of widened) { const c = m.get(x.vendorId) || { threadKey: null, root: null }; m.set(x.vendorId, { threadKey: c.threadKey || x.threadKey, root: c.root || x.root }); }
     wrote(adapterId, convId, { kind: 'place', patched: widened.map((x) => ({ ...x })) });
@@ -3486,8 +3614,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   }
   /** The append paths' use of the door: a failed side write is LOGGED, never the append's failure (its records are
    *  durable already; the next vendor copy offers the widening again). */
-  function widenQuiet(adapterId, convId, offers, opts) {
-    try { return widenPlaces(adapterId, convId, offers, opts).widened; } catch (e) { warn(`[channels] ${adapterId}/${convId}: a place patch could not be written (offered again by the next copy): ${(e && e.message) || e}`); return []; }
+  async function widenQuiet(adapterId, convId, offers, opts) {
+    try { return (await widenPlaces(adapterId, convId, offers, opts)).widened; } catch (e) { warn(`[channels] ${adapterId}/${convId}: a place patch could not be written (offered again by the next copy): ${(e && e.message) || e}`); return []; }
   }
 
   /** The newest `maxBytes` of a side log as text (a partial first line dropped) — never the whole file. `strict`: an
@@ -4210,13 +4338,15 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function avatarRefuse(adapterId, author, { code, error = '', until }) {
     if (goneAccounts.has(adapterId)) return null;   // B-92fc
     const d = avDir(adapterId);
-    fs.mkdirSync(d, { recursive: true, mode: 0o700 });
     const meta = { code: String(code).slice(0, 64), error: String(error || '').slice(0, 300), until: Number(until) || 0, at: now() };
     // row B-f37d A1 follow (主开发 r6968 (1)): through the synced door's ASYNC twin, as its sibling writes above (a picture, its record) —
     // never a synchronous sync on the loop; a refusal not written is said and re-derived (the vendor asked again after its own wait)
-    const file = path.join(d, attHash(author)) + '.json';
-    FC.renameSyncedAsync(`${file}.tmp-${process.pid}-${++attSeq}`, file, JSON.stringify(meta, RUNTIME_KEYS, 1), { mode: 0o600, where: '[channels] a picture\'s refusal', say: saySync })
-      .catch((e) => warn(`[channels] a picture's refusal was not written (${(e && e.code) || (e && e.message) || e}) — the vendor is asked again after its own wait`));
+    // B-574d: its folder is made off the loop too; a purge that lands meanwhile takes what was made away again, as a picture's
+    const file = path.join(d, attHash(author)) + '.json', tmp = `${file}.tmp-${process.pid}-${++attSeq}`;
+    const overtaken = async () => { if (!goneAccounts.has(adapterId)) return false; await fs.promises.rm(path.join(dir, safeSeg(adapterId)), { recursive: true, force: true }).catch(() => { }); return true; };
+    fs.promises.mkdir(d, { recursive: true, mode: 0o700 })
+      .then(async () => { if (!(await overtaken())) { await FC.renameSyncedAsync(tmp, file, JSON.stringify(meta, RUNTIME_KEYS, 1), { mode: 0o600, where: '[channels] a picture\'s refusal', say: saySync }); await overtaken(); } })
+      .catch(async (e) => (await overtaken()) || warn(`[channels] a picture's refusal was not written (${(e && e.code) || (e && e.message) || e}) — the vendor is asked again after its own wait`));
     return { file: null, meta };
   }
   /** lane channels-list-polish: THE ACCOUNT'S PEOPLE MEMO (`<account>/people.json`, beside `avatars/`) — who the account
@@ -4348,6 +4478,21 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try { const v = JSON.parse(text); memoSaid.delete(file); return v; } catch { memoSay(file, 'torn'); return null; }   // read again: a later failure is said again (r4906)
   }
   const memoForget = (file) => { memoHeld.set(file, null); try { W().forget(file); } catch { } };   // before the unlink
+  /** B-574d: A MEMO's DROP — its owed write forgotten, its file removed by THE WRITER's OWN DOOR (removeAfter, the people memo's road:
+   *  never a removal on the loop beside the writes the writer holds). An answer remembered AGAIN before the removal ran is owed once
+   *  more after it (the removal may have taken its file); a removal that was refused leaves nothing of the old memo readable: an empty
+   *  one is written over it. → a promise of 'removed' | 'left' */
+  function memoDrop(adapterId, file, name, what) {
+    memoForget(file);
+    const again = () => { if (memoHeld.get(file) && !goneAccounts.has(adapterId)) owe(file, { name, produce: memoBytes(file), mode: 0o600, makeDir: true }); };
+    let asked; try { asked = Promise.resolve(W().removeAfter(file)); } catch (e) { asked = Promise.resolve({ removed: false, why: (e && typeof e.code === 'string' && e.code) || (e && typeof e.name === 'string' && e.name) || 'error' }); }
+    return asked.then((res) => {
+      const left = !(res && (res.removed === true || res.why === 'absent'));
+      if (left) { warn(`[channels] ${adapterId}: ${what} was not removed (${String((res && res.why) || 'error').slice(0, 80)}) — an empty one is written over it`); if (!memoHeld.get(file)) memoHeld.set(file, {}); }
+      again();
+      return left ? 'left' : 'removed';
+    });
+  }
   function searchMemoRead(adapterId) {
     if (!safeSeg(adapterId)) return null;
     return memoRead(searchMemoFile(adapterId));
@@ -4361,9 +4506,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     return true;
   }
   function searchMemoDrop(adapterId) {
-    if (!safeSeg(adapterId)) return false;
-    memoForget(searchMemoFile(adapterId));
-    try { fs.unlinkSync(searchMemoFile(adapterId)); return true; } catch { return false; }
+    if (!safeSeg(adapterId)) return Promise.resolve('left');
+    return memoDrop(adapterId, searchMemoFile(adapterId), 'channels-search-memo.write', 'an earlier search memo');
   }
   /** lane lark-search-miss: THE CHANGE FEED'S MISS MEMO (`<account>/feed-misses.json`, beside search-memo.json) — the
    *  named misses (src/channel-feed.js `memoAdd`'s rows, ≤ 500, no text). Written whole (0600, atomic) when a miss is
@@ -4382,9 +4526,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     return true;
   }
   function feedMissDrop(adapterId) {
-    if (!safeSeg(adapterId)) return false;
-    memoForget(feedMissFile(adapterId));
-    try { fs.unlinkSync(feedMissFile(adapterId)); return true; } catch { return false; }
+    if (!safeSeg(adapterId)) return Promise.resolve('left');
+    return memoDrop(adapterId, feedMissFile(adapterId), 'channels-feed-miss.write', 'an earlier list of missed messages');
   }
   /** B-5ab4 step 3 part B unit 1 (lane nl-mounts, 主开发 r6592 A5): THE OLD CACHE MOVES INTO THE KEPT LAYOUT. `accounts` = [{ id, kind }],
    *  `convsOf(id)` = that account's conversation ids. Off the loop in small steps: fs.promises, each conversation's log read ONCE as
@@ -4621,21 +4764,73 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       return null;
     }
   }
-  function audit(rec) {
-    const t = now();
-    const today = dayStamp(t);
-    if (auditDay === null) auditDay = auditDayOnDisk();
-    if (auditDay && auditDay !== today) {
-      // APPEND to the archive shard, never overwrite: two rolls naming the
-      // same day must not erase each other (the slot-transitions lesson — a
-      // rotation that clobbers its own shard loses the reason it exists).
-      try {
-        fs.appendFileSync(path.join(archiveDir, `audit-${auditDay}.ndjson`), fs.readFileSync(auditFile));
-        fs.unlinkSync(auditFile);
-      } catch (e) { console.warn('[channels] audit roll failed:', e && e.message); }
+  // B-574d (主开发 r15481 (7) / r15483) — THE LINES GO THROUGH THE STORE WRITER, IN ONE ORDER. A line is queued here the moment it is asked;
+  // the writer's thread appends the queue, oldest first: nothing of a line opens, writes or renames on the loop. TWO DOORS, ONE QUEUE:
+  // `audit(rec)` is WAITED for — its promise answers true once the line's write has returned (what the release's synchronous append meant:
+  // no flush to the platter, `flushed: false`), false when it could not be written. It never throws and never stops an act: the ACT's OWN
+  // RECORD (the outbox, the grants, the policy) decides that; the line is then OWED, first in the queue, written when the disk takes it
+  // again. `auditLater(rec)` is not waited for: the same queue at the writer's pace, never dropped (a stop writes the queue; a SIGKILL can
+  // take what the pace still held). A full disk is said once until a line lands, with the count owed; what a stop could not write, too.
+  // A NEW DAY: the lines of one day are one append; before the first of another day the old file goes to its archive shard, off the loop,
+  // the queue waiting for it (LATER). At a stop nothing waits: the lines left go into the file as it stands
+  const auditQ = [];         // { seq, day, text }: not known on disk, oldest first
+  let auditSeq = 0;
+  let auditSent = 0;         // how many of them the append in flight carries
+  let auditRolling = null;   // the old day's file on its way to the archive
+  let auditRefused = null;   // the code of the write that failed, until a line lands
+  const auditLines = (n) => `${n} line${n === 1 ? '' : 's'}`;
+  function auditBytes({ sync = false } = {}) {
+    if (!auditQ.length) return null;
+    if (auditRolling && !sync) return LATER;
+    let n = 1; while (n < auditQ.length && (sync || auditQ[n].day === auditQ[0].day)) n++;
+    auditSent = n;
+    return { append: auditQ.slice(0, n).map((x) => x.text).join('') };
+  }
+  function auditWritten(ok, err) {
+    const n = auditSent; auditSent = 0;
+    if (ok && n) {
+      auditDay = auditQ[n - 1].day; auditQ.splice(0, n);
+      if (auditRefused) { auditRefused = null; warn(`[channels] audit.ndjson is written again — ${auditLines(n)} that ${n === 1 ? 'was' : 'were'} owed ${n === 1 ? 'is' : 'are'} in it`); }
+      if (auditQ.length && !closed) auditAsk();
+    } else if (!ok && !(err && err.code === 'EDROPPED') && (!auditRefused || closed)) {
+      auditRefused = String((err && (err.code || err.name)) || 'error').slice(0, 40);
+      warn(closed ? `[channels] audit.ndjson: ${auditLines(auditQ.length)} not written as the hub stops (${auditRefused})` : `[channels] audit.ndjson not written (${auditRefused}) — the acts go on, ${auditLines(auditQ.length)} owed, written when the disk takes them again`);
     }
-    fs.appendFileSync(auditFile, JSON.stringify({ at: t, ...rec }) + '\n');
-    auditDay = today;
+  }
+  /** the old day's file → `archive/audit-<day>.ndjson`: a rename while no shard of that day stands; a shard that stands takes the file's
+   *  bytes at its end, never overwritten (two rolls naming one day must not erase each other — a rotation that clobbers its own shard loses
+   *  the reason it exists): the file leaves its name first (`audit.ndjson.rolling-<day>-…`), so a line written meanwhile is never removed
+   *  with it — and one a killed hub left under that name is taken by the next roll (a line twice at the worst, never one lost) */
+  async function auditRoll(day) {
+    const shardOf = (d) => path.join(archiveDir, `audit-${d}.ndjson`), P = fs.promises, aside = `${path.basename(auditFile)}.rolling-`;
+    const oneOf = (code) => (e) => { if (e && e.code === code) return false; throw e; };
+    try {
+      const stands = await P.stat(shardOf(day)).then(() => true, oneOf('ENOENT'));
+      if (stands || !(await P.rename(auditFile, shardOf(day)).then(() => true, oneOf('EXDEV')))) await P.rename(auditFile, `${auditFile}.rolling-${day}-${process.pid}-${now()}`);
+      for (const f of await P.readdir(path.dirname(auditFile))) {
+        const d = f.startsWith(aside) && (/^\d{4}-\d\d-\d\d/.exec(f.slice(aside.length)) || [])[0];
+        if (!d) continue;
+        const at = path.join(path.dirname(auditFile), f);
+        await P.appendFile(shardOf(d), await P.readFile(at));
+        await P.unlink(at);
+      }
+    } catch (e) { warn(`[channels] audit roll failed: ${(e && (e.code || e.message)) || e} — the lines go on in the file as it stands`); }
+  }
+  function auditAsk() {
+    if (auditDay === null) auditDay = auditDayOnDisk() || auditQ[0].day;
+    if (!closed && !auditRolling && auditQ[0].day !== auditDay) auditRolling = auditRoll(auditDay).then(() => { auditRolling = null; if (auditQ.length) { auditDay = auditQ[0].day; if (!closed) auditAsk(); } });
+    try { owe(auditFile, { name: 'channels-audit.write', produce: auditBytes, act: true, flushed: false, onWritten: auditWritten }); } catch { /* after the close: its line is said (auditWritten) */ }
+  }
+  function auditLater(rec) {
+    const t = now();
+    auditQ.push({ seq: ++auditSeq, day: dayStamp(t), text: `${JSON.stringify({ at: t, ...rec })}\n` });
+    auditAsk();
+  }
+  async function audit(rec) {
+    auditLater(rec);
+    const seq = auditSeq, owed = () => auditQ.length > 0 && auditQ[0].seq <= seq;
+    for (let i = 0; i < 64 && owed() && !auditRefused; i++) { try { await landed(auditFile); } catch { return !owed(); } }
+    return !owed();
   }
 
   // ── channel-store-off-loop (commit 1): THE FIELD-NAMED DOORS HAND THEIR BYTES TO THE STORE WRITER, as the index does ──
@@ -4647,13 +4842,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // (`landed` — only a FAILED write rejects, with its code; a write still QUEUED at the writer's bound is still owed and
   // waited for again, never a rejection); a PACED door (a bookkeeping stamp) resolves after the change in memory. After
   // close() — and for a synchronous caller — the bytes go through the writer at once and are waited for (`writeNow`).
-  // NOT MOVED here, rows that only fall (scripts/test-store-write-census.mjs): lru, the
-  // attachment metas (search-memo and feed-miss moved by B-360d r1360), the message-log and audit appends, the outbox files' removal; and the
-  // poll-stamps JOURNAL's append and fold (a named exception: a kill must keep every stamp — see the journal's note).
+  // LEFT ON THE LOOP (scripts/test-store-write-census.mjs): the poll-stamps JOURNAL's append and fold — a named exception: a kill must keep
+  // every stamp (see the journal's note). The message log's and the side log's appends go off the loop in lines of work of their own
+  // (inLine, B-574d), the audit log through this writer (auditAsk)
   const moved = new Set();   // the files this store handed to the writer (close() flushes them through it)
-  function owe(file, { name, produce, mode, act = false, onWritten, makeDir = false, debounceMs } = {}) {
+  function owe(file, { name, produce, mode, act = false, onWritten, makeDir = false, debounceMs, flushed } = {}) {
     moved.add(file);
-    W().dirty(file, { name, produce, ...(mode !== undefined ? { mode } : {}), ...(act ? { rank: 0 } : {}), ...firstWrite(file, onWritten), ...(makeDir ? { makeDir: true } : {}), ...(debounceMs !== undefined ? { debounceMs } : {}) });   // B-f276 1b (r809): a family read missing — its first write is the exclusive create
+    W().dirty(file, { name, produce, ...(mode !== undefined ? { mode } : {}), ...(act ? { rank: 0 } : {}), ...firstWrite(file, onWritten), ...(makeDir ? { makeDir: true } : {}), ...(debounceMs !== undefined ? { debounceMs } : {}), ...(flushed !== undefined ? { flushed } : {}) });   // B-f276 1b (r809): a family read missing — its first write is the exclusive create
     if (closed) writeNow(file);
   }
   /** the file's bytes through the writer NOW, waited for (bounded by the writer's synchronous bound) — close(), a change
@@ -4729,7 +4924,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // design 005 §2.B (B-fd1f): a pruned proposal takes its attachments' folder with it (src/channel-outbox-files.js layout)
   function dropOutboxFiles(id) {
     if (!/^p-[a-z0-9]+-[a-z0-9]+$/.test(String(id))) return;
-    try { fs.rmSync(path.join(dir, OWN_FOLDERS.outboxFiles, String(id)), { recursive: true, force: true }); } catch { /* the sweep tries again */ }
+    fs.promises.rm(path.join(dir, OWN_FOLDERS.outboxFiles, String(id)), { recursive: true, force: true }).catch(() => { /* the sweep tries again */ });   // B-574d: off the loop
   }
   // channel-store-off-loop (commit 1): the outbox is the send's WRITE-AHEAD (the attempt on disk before the send, the
   // vendor's handle after it) — every update is DURABLE: its promise resolves only once the bytes holding it are on disk
@@ -4765,8 +4960,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   let gr = grLoad.value;
   let grChain = Promise.resolve();
   // channel-store-off-loop (commit 1): a group verb and a report's marker are acts — DURABLE, the promise means on disk
-  // B-0ec4: a closure that changed nothing answers `groups.unchanged` — nothing is written for it; what was owed before it is still waited for
-  const GROUPS_UNCHANGED = Symbol('unchanged');
+  // B-574d: a verb's body may WAIT (its line in the group's log is written first, off the loop); the next body waits for it. THE LAW OF
+  // SUCH A BODY: what it changes in `gr` it changes after its last wait, in one turn — a write of an older change owed meanwhile, and
+  // every reader, meets the groups as they were before the verb or after it, never between (src/server/groups-engine.js)
   function groupsUpdate(fn) {
     if (grLoad.blocked) return Promise.reject(blockedError(grLoad.blocked));
     const run = grChain.then(() => fn(gr)).then((r) => { if (r !== GROUPS_UNCHANGED) owe(groupsFile, { name: 'channels-groups.write', produce: jsonOf(() => gr), act: true }); return r; });
@@ -4845,13 +5041,14 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (!closed) W().durable(dispatchFile).catch(() => { });   // urgent (a failure is the writer's said line)
   }
 
-  /** The audit log's LIVE tail (today's file), newest last, bounded. A
+  /** The audit log's LIVE tail (today's file, then the lines not on disk yet), newest last, bounded. A
    *  reader for THIS instance's own record — it never leaves the instance. */
   function auditTail({ limit = 200 } = {}) {
     let text = '';
-    try { text = fs.readFileSync(auditFile, 'utf-8'); } catch { return []; }
+    try { text = fs.readFileSync(auditFile, 'utf-8'); } catch { /* no file yet */ }
+    const sent = auditQ.slice(0, auditSent).map((x) => x.text).join('');   // the append in flight may stand in the file already
     const out = [];
-    for (const line of text.split('\n')) { if (!line) continue; try { out.push(JSON.parse(line)); } catch {} }
+    for (const line of [...text.split('\n'), ...auditQ.slice(sent && text.endsWith(sent) ? auditSent : 0).map((x) => x.text)]) { if (!line) continue; try { out.push(JSON.parse(line)); } catch {} }
     return out.slice(-Math.max(1, limit));
   }
 
@@ -5354,7 +5551,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // makeDir makes the folder again; its forgotten file is unlinked after it lands) — once no write of either folder flies, they go again
     const roots = [own, folders.files].map((q) => q + path.sep);
     const flying = () => { try { return W().stats().some((x) => x.inflight && roots.some((q) => String(x.file || '').startsWith(q))); } catch { return false; } };
-    for (let k = 0; k < 600 && flying(); k++) await new Promise((z) => setTimeout(z, 50));
+    for (let k = 0; k < 600 && (flying() || lineOf(adapterId)); k++) await new Promise((z) => setTimeout(z, 50));
     // the truth at the end: a folder still there is LEFT (one more removal tried for a folder that came back)
     for (const [k, q] of Object.entries(folders)) {
       const l = await look(q);
@@ -5594,7 +5791,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // B-f276: fn({ file, state: 'loaded' | 'reads-again', q }) after a held family read again (the engine's words + start passes)
     onHeldRead: (fn) => { if (typeof fn === 'function') heldHooks.push(fn); },
     startDamagedEmpty,   // B-f276 1b: the damaged family's one door (a person's choice — the engine's route asks it)
-    appendRecords, readTail, readTailAsync, readPageAsync, countSince, prependRecordsAsync, findRecordAsync, findRecordsAsync, findRecordsBounded, trim, audit, auditTail, close,
+    appendRecords, readTail, readTailAsync, readPageAsync, countSince, prependRecordsAsync, findRecordAsync, findRecordsAsync, findRecordsBounded, trim, audit, auditLater, auditTail, close,
     dedupCensus,   // row B-5ab4 (主开发 r7288 (1)): the dedup sets' census row (server.js's owners' line)
     keptTextGet, keptTextSet, keptTextCensus, readHeadAsync,   // B-dbe2 r9003: the kept-body texts' memo, its census row (server.js's owners' line), a kept file's head
     // 2026-09-26 (the aggregated IM): backfill, search, attachments

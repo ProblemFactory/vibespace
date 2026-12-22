@@ -78,7 +78,7 @@ function mutant(name, edits) {
 }
 /** conversations [{ id, lastAt, recs: [{ vendorId, at }] }] stored by the store's own doors: the log, then the row's lastAt */
 async function plant(st, convs) {
-  for (const c of convs) if (c.recs && c.recs.length) st.appendRecords(A, c.id, c.recs.map((r) => ({ text: `t ${r.vendorId}`, author: { id: 'p1', name: 'P' }, ...r })));
+  for (const c of convs) if (c.recs && c.recs.length) await st.appendRecords(A, c.id, c.recs.map((r) => ({ text: `t ${r.vendorId}`, author: { id: 'p1', name: 'P' }, ...r })));
   await st.index.update(() => { for (const c of convs) { const en = st.index.entry(A, c.id); en.lastAt = c.lastAt; } });
 }
 const idsOf = (convs, keep = () => true) => convs.flatMap((c) => (c.recs || []).filter(keep).map((r) => `${c.id}|${r.vendorId}`)).sort();
@@ -184,7 +184,7 @@ async function moveScene({ mod = HP, hook = true, at = 5, move, inFlight = false
 }
 const has = (got, ids) => ids.every((x) => got.includes(x));
 const raise = (id, at, { whole = false, fresh = false } = {}) => async (st) => {
-  if (fresh) st.appendRecords(A, id, [{ vendorId: `${id}-late`, at, text: 'late', author: { id: 'p1', name: 'P' } }]);
+  if (fresh) await st.appendRecords(A, id, [{ vendorId: `${id}-late`, at, text: 'late', author: { id: 'p1', name: 'P' } }]);
   await st.index.update(() => { if (whole) st.index.live(); st.index.entry(A, id).lastAt = at; });
 };
 const isCeil = (c, at, id) => !!c && c.at === at && c.key === (id === null ? HIGH : keyOf(id));
@@ -285,7 +285,7 @@ sec('⑧ failures: a page that fails leaves the place where it stood; keys never
 sec('⑨ the release\'s reader by time: the newest page is the newest by time, never the log\'s last lines');
 {
   const S9 = mkStore();
-  S9.appendRecords(A, 'o1', [{ vendorId: 'b', at: T + 3000 }, { vendorId: 'a', at: T + 1000 }, { vendorId: 'c', at: T + 2000 }].map((r) => ({ text: 'x', author: { id: 'p1', name: 'P' }, ...r })));
+  await S9.appendRecords(A, 'o1', [{ vendorId: 'b', at: T + 3000 }, { vendorId: 'a', at: T + 1000 }, { vendorId: 'c', at: T + 2000 }].map((r) => ({ text: 'x', author: { id: 'p1', name: 'P' }, ...r })));
   await S9.index.update(() => { S9.index.entry(A, 'o1').lastAt = T + 3000; });
   const run = async (mod) => { const pr = mod.createHistoryPager({ index: S9.index, pageOf: mod.storePageOf(S9), page: 2 }); const b = { place: mod.startPlace(T + 60000) }; return (await pass(pr, {}, b, { mod })).got.sort(); };
   const got = await run(HP);
@@ -448,7 +448,7 @@ sec('⑯ r7830: the pass reads cold — a whole pass over 1 000 conversations le
   const W16 = path.join(ROOT, 'cold-world');
   {
     const st = CS.createChannelStore({ dir: W16, log: quiet });
-    for (let i = 0; i < N16; i++) { const c = conv16(i), m1 = { vendorId: `${c}-m1`, at: T + i * 10, text: 'a', author: au }; st.appendRecords(A16, c, [m1, { vendorId: `${c}-m2`, at: T + i * 10 + 1, text: 'b', author: au }]); st.appendRecords(A16, c, [{ ...m1, threadKey: `t-${c}` }]); }
+    for (let i = 0; i < N16; i++) { const c = conv16(i), m1 = { vendorId: `${c}-m1`, at: T + i * 10, text: 'a', author: au }; await st.appendRecords(A16, c, [m1, { vendorId: `${c}-m2`, at: T + i * 10 + 1, text: 'b', author: au }]); await st.appendRecords(A16, c, [{ ...m1, threadKey: `t-${c}` }]); }
     await st.index.update(() => { for (let i = 0; i < N16; i++) st.index.entry(A16, conv16(i)).lastAt = T + i * 10 + 1; });
     st.close();
   }
@@ -569,7 +569,7 @@ sec('⑲ THE DEEP PAGE (主开发 r8656 (1)): the keep page by its byte cursor �
   const tear = (st, step) => { if (step !== 5) return; const fp = st.logPath(A, 'deep'); fs.truncateSync(fp, Math.floor(fs.statSync(fp).size / 2)); };
   const tr = await deepPass(await deepStore(CS, 'torn'), { edit: tear });
   ok(tr.done && tr.roads[5] === 'time' && new Set(tr.got).size === tr.got.length && tr.got.length < N9, 'a log TORN since the cursor was taken (cut to half): its next page is read by time, the pass ends, nothing handed twice', { road6: tr.roads[5], got: tr.got.length });
-  const grow = (st, step) => { if (step !== 5) return; st.appendRecords(A, 'deep', [{ vendorId: 'n_late', at: T + N9 + 10, text: 't n_late', author: { id: 'p1', name: 'P' } }]); };
+  const grow = async (st, step) => { if (step !== 5) return; await st.appendRecords(A, 'deep', [{ vendorId: 'n_late', at: T + N9 + 10, text: 't n_late', author: { id: 'p1', name: 'P' } }]); };
   const gr = await deepPass(await deepStore(CS, 'grown'), { edit: grow });
   ok(gr.done && gr.roads[5] === 'time' && ALL9.every((x) => gr.got.includes(x)) && new Set(gr.got).size === gr.got.length, 'a log GROWN since the cursor was taken (a record appended): its next page is read by time, every record before it handed once', { road6: gr.roads[5], got: gr.got.length });
 }

@@ -124,7 +124,7 @@ const NOW = Date.now(), MIN = 60e3;
   await store.index.update(() => { const en = store.index.entry('lark', 'oc_thr'); en.title = 'Topic room'; en.kind = 'group'; en.convCaps = { read: 'yes', sendAs: [], why: 'disabled', at: NOW }; en.lastAt = NOW; en.listedAt = NOW; });
   const item = (id, at, text, sender, extra = {}) => ({ message_id: id, msg_type: 'text', create_time: String(at), chat_id: 'oc_thr', sender: { id: sender, sender_type: 'user' }, body: { content: JSON.stringify({ text }) }, ...extra });
   const names = new Map([['ou_ada', 'Ada'], ['ou_brook', 'Brook'], ['ou_cass', 'Cass']]);
-  store.appendRecords('lark', 'oc_thr', [
+  await store.appendRecords('lark', 'oc_thr', [
     lark.toRecord('lark', 'oc_thr', item('om_t0', NOW - 30 * MIN, 'when is the weekly now?', 'ou_ada', { thread_id: 'omt_a' }), { names }),
     lark.toRecord('lark', 'oc_thr', item('om_t1', NOW - 25 * MIN, 'at three', 'ou_brook', { root_id: 'om_t0', parent_id: 'om_t0', thread_id: 'omt_a' }), { names }),
     lark.toRecord('lark', 'oc_thr', item('om_t2', NOW - 20 * MIN, 'agreed with the old plan', 'ou_cass', { root_id: 'om_gone', parent_id: 'om_gone' }), { names }),

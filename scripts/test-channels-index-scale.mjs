@@ -121,7 +121,7 @@ ok(verdictOf(eng.adapterRecords().adapters.some((r) => r.id === A)), `fixture: t
 async function target(cid) {
   const recs = [];
   for (let i = 0; i < 40; i++) recs.push(makeRecord({ adapterId: A, convId: cid, vendorId: `${cid}-m${i}`, at: T - (40 - i) * 60e3, text: `message ${i} of ${cid}`, author: { id: 'ou_ada', name: 'Ada' } }));
-  eng.store.appendRecords(A, cid, recs);
+  await eng.store.appendRecords(A, cid, recs);
   await ix.update(() => {
     const en = ix.entry(A, cid);
     Object.assign(en, { title: `Target ${cid}`, kind: 'group', lastAt: T - 60e3, unread: 40, readAt: 0, anchor: recs[39].vendorId, convCaps: { read: 'yes', sendAs: [], why: null, at: T } });

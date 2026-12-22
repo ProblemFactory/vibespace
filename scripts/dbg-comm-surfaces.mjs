@@ -903,24 +903,24 @@ async function seedIm() {
     L('oc_launch', item('om_b2', T + 12 * MIN, 'ou_brook', 'file', { file_key: 'file_notes', file_name: 'release-notes-412.pdf' })),
     L('oc_launch', item('om_m1', T + 15 * MIN, 'ou_me', 'text', { text: 'Thanks all — I will look after lunch.' })),
   ];
-  store.appendRecords('lark', 'oc_launch', launch);
+  await store.appendRecords('lark', 'oc_launch', launch);
   await store.attachmentPut('lark', 'oc_launch', 'img_launch', { data: picturePng(), mime: 'image/png', name: 'image' });
-  store.appendRecords('lark', 'oc_brook', [L('oc_brook', item('om_d1', T - 3 * 60 * MIN, 'ou_brook', 'text', { text: 'Do you have 10 minutes for the release notes?' }))]);
-  store.appendRecords('lark', 'oc_design', [L('oc_design', item('om_g1', T - 30 * 60 * MIN, 'ou_ada', 'text', { text: 'Mockups for the settings page are in the shared folder.' }))]);
-  store.appendRecords('lark:2', 'oc_ro', [lark.toRecord('lark:2', 'oc_ro', item('om_ro1', T - 20 * MIN, 'ou_cass', 'text', { text: 'status: all green' }), { names })]);
+  await store.appendRecords('lark', 'oc_brook', [L('oc_brook', item('om_d1', T - 3 * 60 * MIN, 'ou_brook', 'text', { text: 'Do you have 10 minutes for the release notes?' }))]);
+  await store.appendRecords('lark', 'oc_design', [L('oc_design', item('om_g1', T - 30 * 60 * MIN, 'ou_ada', 'text', { text: 'Mockups for the settings page are in the shared folder.' }))]);
+  await store.appendRecords('lark:2', 'oc_ro', [lark.toRecord('lark:2', 'oc_ro', item('om_ro1', T - 20 * MIN, 'ou_cass', 'text', { text: 'status: all green' }), { names })]);
   // THE MAIL THREAD: Ada's question, Brook's reply over the quoted history (folded) with a PDF
   const b64u = (x) => Buffer.from(x, 'utf-8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
   const reply = 'Hi Ada,\n\nThe numbers look right to us — the summary is attached.\nWe will confirm the forecast by Friday.\n\nBrook\n\nOn Mon, Sep 21, 2026 at 9:14 AM Ada Example <ada@example.com> wrote:\n> Hello Brook,\n> the Q3 numbers are in https://sheets.example/q3.\n> Revenue is up 4%.\n> Costs are flat.\n> Please confirm.\n> Ada\n';
   const mail = (conv, id, at, from, subject, parts) => gmail.toRecord('gmail', conv, { id, threadId: conv, internalDate: String(at), labelIds: ['INBOX'], payload: { mimeType: 'multipart/mixed', headers: [{ name: 'From', value: from }, { name: 'Subject', value: subject }], parts } }, { selfEmail: 'member.a@example.com' });
-  store.appendRecords('gmail', 't_q', [
+  await store.appendRecords('gmail', 't_q', [
     mail('t_q', 'm_q1', T - 90 * MIN, 'Ada Example <ada@example.com>', 'Quarterly numbers', [{ partId: '0', mimeType: 'text/plain', body: { data: b64u('Hello Brook,\nthe Q3 numbers are in https://sheets.example/q3.\nRevenue is up 4%.\nCosts are flat.\nPlease confirm.\nAda\n') } }]),
     mail('t_q', 'm_q2', T + 5 * MIN, 'Brook Example <brook@example.com>', 'Re: Quarterly numbers', [{ partId: '0', mimeType: 'text/plain', body: { data: b64u(reply) } }, { partId: '1', mimeType: 'application/pdf', filename: 'Q3-summary.pdf', body: { attachmentId: 'ANGjdJ_q3', size: 248320 } }]),
   ]);
   // lane gmail-draft-not-a-message: the account's unsent reply (labels DRAFT — its own row after the thread, «Draft · not sent») and an
   // older draft in the Trash (only counted) — the zh / ja words of the drafts section on the window's shots
   const draftOf = (conv, id, at, labelIds, words) => gmail.toRecord('gmail', conv, { id, threadId: conv, internalDate: String(at), labelIds, payload: { mimeType: 'text/plain', headers: [{ name: 'From', value: 'Member A <member.a@example.com>' }, { name: 'Subject', value: 'Re: Quarterly numbers' }], body: { data: b64u(words) } } }, { selfEmail: 'member.a@example.com' });
-  store.appendRecords('gmail', 't_q', [draftOf('t_q', 'm_qd0', T - 100 * MIN, ['DRAFT', 'TRASH'], 'Thanks!\n'), draftOf('t_q', 'm_qd1', T + 10 * MIN, ['DRAFT'], 'Thanks Brook, the forecast is fine.\n')]);
-  store.appendRecords('gmail', 't_budget', [mail('t_budget', 'm_b1', T - 5 * 60 * MIN, 'Cass Example <cass@example.com>', 'Budget follow-up', [{ partId: '0', mimeType: 'text/plain', body: { data: b64u('Can we close the budget this week?\n') } }])]);
+  await store.appendRecords('gmail', 't_q', [draftOf('t_q', 'm_qd0', T - 100 * MIN, ['DRAFT', 'TRASH'], 'Thanks!\n'), draftOf('t_q', 'm_qd1', T + 10 * MIN, ['DRAFT'], 'Thanks Brook, the forecast is fine.\n')]);
+  await store.appendRecords('gmail', 't_budget', [mail('t_budget', 'm_b1', T - 5 * 60 * MIN, 'Cass Example <cass@example.com>', 'Budget follow-up', [{ partId: '0', mimeType: 'text/plain', body: { data: b64u('Can we close the budget this week?\n') } }])]);
   const caps = (sendAs, why) => ({ read: 'yes', sendAs, why, at: NOW });
   const conv = (a, c, title, kind, cc, { participants = '', unread = 0, lastText = '', lastAt = NOW } = {}) => { const en = store.index.entry(a, c); en.title = title; en.kind = kind; en.convCaps = cc; en.lastAt = lastAt; en.listedAt = NOW; en.participants = participants; en.unread = unread; en.lastText = lastText; };
   await store.index.update(() => {

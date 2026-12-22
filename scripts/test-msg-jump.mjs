@@ -269,12 +269,12 @@ const leg14 = async (w) => { await w.send('beta', undefined); w.stop(B); const r
   ok(!(x && x.outcome === 'owed'), '(14) RED: an engine without the line says the owed resume «refused»', x);
 }
 
-const AUDIT_FROM = "spendWhy: (r && r.why) || null, ...(jump ? { jump } : {}) }); } catch { }";
+const AUDIT_FROM = "spendWhy: (r && r.why) || null, ...(jump ? { jump } : {}) };";
 const leg17 = async (w) => { await w.send('beta', 'gap'); return w.store.auditTail({ limit: 50 }).filter((a) => a.kind === 'group-wake' && a.member === B); };
 {
   const g = await leg17(world());
   ok(g.length === 1 && g[0].jump === 'gap' && g[0].ok === true, '(17) the group-wake audit names the jump\'s level: who jumped whom at which level is read there (r12134)', g);
-  const x = await leg17(world({ GE: red(ENGINE, AUDIT_FROM, "spendWhy: (r && r.why) || null }); } catch { }", 'no-audit-level') }));
+  const x = await leg17(world({ GE: red(ENGINE, AUDIT_FROM, "spendWhy: (r && r.why) || null };", 'no-audit-level') }));
   ok(x.length === 1 && x[0].jump === undefined, '(17) RED: an engine without the field writes the wake with no level', x);
 }
 

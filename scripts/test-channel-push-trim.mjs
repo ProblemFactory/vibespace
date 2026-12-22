@@ -162,7 +162,7 @@ async function doorLeg(SM, tag) {
   const st = SM.createChannelStore({ dir, log: quiet, now: () => T0 });
   let r;
   try {
-    st.appendRecords('a', 'c', Array.from({ length: 10 }, (_, i) => rec(i, T0 - (30 - i) * DAY)));
+    await st.appendRecords('a', 'c', Array.from({ length: 10 }, (_, i) => rec(i, T0 - (30 - i) * DAY)));
     const md = path.join(dir, 'msgs', 'a'), fl = fs.readdirSync(md).filter((x) => x.endsWith('.ndjson'));
     const fp = path.join(md, fl[0]);
     const before = fs.readFileSync(fp, 'utf8');
@@ -247,7 +247,7 @@ async function settingLeg(EM, tag, retention) {
   const off = quickDebounce(w.e.PUSH_NOTIFY_DEBOUNCE_MS);
   let r;
   try {
-    w.e.store.appendRecords('webhook', 'ci', Array.from({ length: 6 }, (_, i) => oldRec(i)));   // 120 days old: past the 90 days and the 7-day floor
+    await w.e.store.appendRecords('webhook', 'ci', Array.from({ length: 6 }, (_, i) => oldRec(i)));   // 120 days old: past the 90 days and the 7-day floor
     const file = w.logFile();
     const slow = slowRead(file);   // every read of the log counted, the loop's and the pool's
     try { w.calls.pending = null; await w.push(); if (w.calls.pending) await w.calls.pending; } finally { slow.restore(); }

@@ -197,7 +197,7 @@ const moveScene = async (mod, { reserved = false } = {}) => {
   let clk = 1000;   // the files are cached at 1000; the move begins later (it takes only what was cached BEFORE it began)
   const st = mod.createChannelStore({ dir, log: { log() {}, warn() {}, error() {} }, writer: w, now: () => clk });
   const rec = REC.makeRecord({ adapterId: 'lark-a', convId: 'oc_1', vendorId: 'om_1', at: Date.UTC(2026, 9, 5), text: 'a file', attachments: [{ id: 'k1', name: 'deck.pdf', bytes: 5, mime: 'application/pdf' }] });
-  st.appendRecords('lark-a', 'oc_1', [rec]);
+  await st.appendRecords('lark-a', 'oc_1', [rec]);
   await st.attachmentPut('lark-a', 'oc_1', 'k1', { msg: 'om_1', data: Buffer.from('DECK!'), name: 'deck.pdf', mime: 'application/pdf' });
   await st.attachmentPut('lark-a', 'oc_1', 'bare', { msg: null, data: Buffer.from('BARE'), name: 'b.txt', mime: 'text/plain' });
   await st.attachmentPut('lark-a', 'oc_1', 'k9', { msg: 'om_gone', data: Buffer.from('NOREC'), name: 'n.txt', mime: 'text/plain' });

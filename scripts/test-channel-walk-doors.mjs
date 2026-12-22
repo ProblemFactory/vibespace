@@ -221,7 +221,7 @@ async function searchWalk(S, tag) {
     for (let i = 0; i < OTHER_ROWS; i++) Object.assign(st.index.entry(OTHER, `thr_${i}`), { title: `invoice other ${i}`, lastAt: T0 - 7200e3 - i });
     for (let i = 0; i < OWN; i++) Object.assign(st.index.entry(A, `own_${i}`), { title: `thread ${i}`, lastAt: T0 - 600e3 - i * 1000 });
   });
-  for (let i = 0; i < OWN; i++) st.appendRecords(A, `own_${i}`, [{ id: `m${i}`, vendorId: `m${i}`, convId: `own_${i}`, at: T0 - 600e3 - i * 1000, text: `invoice ${i}`, author: { id: 'p1', name: 'Pat' } }]);
+  for (let i = 0; i < OWN; i++) await st.appendRecords(A, `own_${i}`, [{ id: `m${i}`, vendorId: `m${i}`, convId: `own_${i}`, at: T0 - 600e3 - i * 1000, text: `invoice ${i}`, author: { id: 'p1', name: 'Pat' } }]);
   st.index.keysOf(A);
   const cw = countWalks(st.index);
   let r = null;

@@ -858,7 +858,7 @@ console.log('⑭ notify-rules-r2: regex rules judged at save, matched on the fol
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-nrr2-'));
   const st = S.createChannelStore({ dir: root });
   const recs = Array.from({ length: 25 }, (_, i) => ({ vendorId: `m${i}`, convId: 'c1', at: 1000 + i, text: i % 2 ? `Invoice #${i} paid` : `hello ${i}`, author: { id: 'u', name: 'Ada' } }));
-  st.appendRecords('fake', 'c1', recs);
+  await st.appendRecords('fake', 'c1', recs);
   const filter = { match: 'any', rules: [V('invoice\\s*#?\\d+').rule] };
   const r = await st.search('fake', '', { limit: 10, maxBytes: 1 << 20, convIds: ['c1'], match: (x) => F.matchRecord(filter, x).hit });
   ok(r.results.length === 10 && r.matched === 12 && r.results[0].at === 1023 && verdictOf(r.results.every((x) => /Invoice/.test(x.text))), 'the preview reader: ≤ 10 kept, newest first, N = every match inside the bytes read (12)', J2({ n: r.results.length, matched: r.matched, first: r.results[0] && r.results[0].at }));

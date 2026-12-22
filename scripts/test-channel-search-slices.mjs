@@ -86,12 +86,12 @@ async function mkStore(mod, dir, n, { big = 0 } = {}) {
   const st = mod.createChannelStore({ dir, log: { log() {}, warn() {} } });
   for (let i = 0; i < n; i++) {
     const c = `c-${String(i).padStart(3, '0')}`, at = T0 + i * 60e3;
-    st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at, author: { id: 'u1', name: 'userA' }, text: `needle ${'p'.repeat(900)}`, mentions: [], attachments: [] })]);
+    await st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at, author: { id: 'u1', name: 'userA' }, text: `needle ${'p'.repeat(900)}`, mentions: [], attachments: [] })]);
     await st.index.update(() => { const e = st.index.entry(A, c); e.lastAt = at; });
   }
   if (big) {   // ONE log bigger than a window (2 MiB): `big` messages of ~1 KB, each its needle and its number
     const c = 'c-big', recs = madeOnce(`mk-big-${big}`, big, (k) => makeRecord({ adapterId: A, convId: c, vendorId: `big-${k}`, at: T0 - 86400e3 + k * 1000, author: { id: 'u1', name: 'userA' }, text: `needle big ${k} ${'q'.repeat(1000)}`, mentions: [], attachments: [] }));
-    st.appendRecords(A, c, recs);
+    await st.appendRecords(A, c, recs);
     await st.index.update(() => { const e = st.index.entry(A, c); e.lastAt = T0 - 86400e3 + big * 1000; });
   }
   return st;
@@ -159,13 +159,13 @@ section('④ every log read exactly once, its place its own name: a log changed 
 const onceScene = async (mod, tag) => {
   const st = mod.createChannelStore({ dir: path.join(ROOT, `s4-${tag}`), log: { log() {}, warn() {} } });
   const put = async (c, vid, at, text) => {
-    st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: vid, at, author: { id: 'u1', name: 'userA' }, text, mentions: [], attachments: [] })]);
+    await st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: vid, at, author: { id: 'u1', name: 'userA' }, text, mentions: [], attachments: [] })]);
     await st.index.update(() => { const e = st.index.entry(A, c); if (!(Number(e.lastAt) >= at)) e.lastAt = at; });
   };
   // the walk's order is the names': c-1a, c-2big, c-3b, c-4c — their times the other way round (the newest sorts LAST by name)
   await put('c-1a', 'a-m', T0 + 1, 'needle a old');
   const big = madeOnce('once-2big', 5000, (k) => makeRecord({ adapterId: A, convId: 'c-2big', vendorId: `d-${k}`, at: T0 + 10 + k, author: { id: 'u1', name: 'userA' }, text: `needle big ${k} ${'q'.repeat(1000)}`, mentions: [], attachments: [] }));
-  st.appendRecords(A, 'c-2big', big);
+  await st.appendRecords(A, 'c-2big', big);
   await st.index.update(() => { const e = st.index.entry(A, 'c-2big'); e.lastAt = T0 + 10 + 4999; });
   await put('c-3b', 'b-m', T0 + 20000, 'needle b old');
   await put('c-4c', 'c-m', T0 + 30000, 'needle c old');
@@ -211,9 +211,9 @@ section('④b the arrival journal is BOUNDED by count (and a day): past it the o
   const journalScene = async (mod, tag) => {
     const dir = path.join(ROOT, `s4b-${tag}`);
     const st = mod.createChannelStore({ dir, log: { log() {}, warn() {} }, arrivalsMax: 5 });
-    for (const c of ['c-0', 'c-1']) { st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at: T0, author: { id: 'u1', name: 'userA' }, text: `needle ${'p'.repeat(900)}`, mentions: [], attachments: [] })]); await st.index.update(() => { st.index.entry(A, c).lastAt = T0; }); }
+    for (const c of ['c-0', 'c-1']) { await st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at: T0, author: { id: 'u1', name: 'userA' }, text: `needle ${'p'.repeat(900)}`, mentions: [], attachments: [] })]); await st.index.update(() => { st.index.entry(A, c).lastAt = T0; }); }
     const r1 = await st.searchSlice(A, 'needle', { maxBytes: 1, sliceMs: 60e3 });
-    for (let k = 0; k < 7; k++) st.appendRecords(A, `x-${k}`, [makeRecord({ adapterId: A, convId: `x-${k}`, vendorId: `x-${k}`, at: T0, author: { id: 'u1', name: 'userA' }, text: 'other', mentions: [], attachments: [] })]);
+    for (let k = 0; k < 7; k++) await st.appendRecords(A, `x-${k}`, [makeRecord({ adapterId: A, convId: `x-${k}`, vendorId: `x-${k}`, at: T0, author: { id: 'u1', name: 'userA' }, text: 'other', mentions: [], attachments: [] })]);
     const state = st.arrivalsState();
     const r2 = await st.searchSlice(A, 'needle', { maxBytes: 1 << 30, sliceMs: 60e3, from: r1.next });
     // ANOTHER PROCESS (a restart): a mark of another epoch
@@ -230,7 +230,7 @@ section('④c a log REWRITTEN (not appended) while the walk is paused inside it:
   const rewriteScene = async (mod, tag) => {
     const st = mod.createChannelStore({ dir: path.join(ROOT, `s4c-${tag}`), log: { log() {}, warn() {} } });
     const recs = madeOnce('rw', 5000, (k) => makeRecord({ adapterId: A, convId: 'c-rw', vendorId: `rw-${k}`, at: T0 + k, author: { id: 'u1', name: 'userA' }, text: `needle rw ${k} ${'q'.repeat(1000)}`, mentions: [], attachments: [] }));
-    st.appendRecords(A, 'c-rw', recs);
+    await st.appendRecords(A, 'c-rw', recs);
     await st.index.update(() => { st.index.entry(A, 'c-rw').lastAt = T0 + 4999; });
     const ids = [];
     const r1 = await st.searchSlice(A, 'needle', { limit: 6000, maxBytes: 1, sliceMs: 60e3 });
@@ -275,7 +275,7 @@ section('⑥ the person\'s lane: a newer ask supersedes, a retry joins, Stop by 
   const eng = ENG.create({ dataDir, registry, env: {}, broadcast: () => {}, now: () => Date.now(), searchSliceBytes: 1 });   // a slice of one window: the cursor handed on
   try {
     const recs = madeOnce('zebra-big', BIG, (k) => makeRecord({ adapterId: A, convId: 'c-big', vendorId: `big-${k}`, at: T0 + k * 1000, author: { id: 'u1', name: 'userA' }, text: `needle zebra big ${k} ${'q'.repeat(1000)}`, mentions: [], attachments: [] }));
-    eng.store.appendRecords(A, 'c-big', recs);
+    await eng.store.appendRecords(A, 'c-big', recs);
     await eng.store.index.update(() => { const e = eng.store.index.entry(A, 'c-big'); e.lastAt = T0 + BIG * 1000; });
     const p1 = eng.search(A, 'needle', { slice: true, who: 'w1' });
     const p1b = eng.search(A, 'needle', { slice: true, who: 'w1' });
@@ -316,7 +316,7 @@ const laneEngine = (mod, tag) => {
 };
 const seedLog = async (eng) => {
   const recs = madeOnce('lane', BIG, (k) => makeRecord({ adapterId: A, convId: 'c-lane', vendorId: `lane-${k}`, at: T0 + k * 1000, author: { id: 'u1', name: 'userA' }, text: `${k % 300 === 0 ? 'rare' : 'common'} line ${k} ${'q'.repeat(1000)}`, mentions: [], attachments: [] }));
-  eng.store.appendRecords(A, 'c-lane', recs);
+  await eng.store.appendRecords(A, 'c-lane', recs);
   await eng.store.index.update(() => { const e = eng.store.index.entry(A, 'c-lane'); e.lastAt = T0 + BIG * 1000; });
 };
 {
@@ -459,7 +459,7 @@ section('⑬ reach is judged at every slice: a conversation unshared between two
       // two conversations of more than one window each: c-drop the NEWER (the scan begins inside it), c-keep the older
       for (const [cid, base] of [['c-drop', T0 + 10 * 86400e3], ['c-keep', T0]]) {
         const recs = madeOnce(`reach-${cid}-${base}`, BIG, (k) => makeRecord({ adapterId: A, convId: cid, vendorId: `${cid}-${k}`, at: base + k * 1000, author: { id: 'u1', name: 'userA' }, text: `${k % 300 === 0 ? 'rare' : 'common'} ${cid} line ${k} ${'q'.repeat(1000)}`, mentions: [], attachments: [] }));
-        e.store.appendRecords(A, cid, recs);
+        await e.store.appendRecords(A, cid, recs);
         await e.store.index.update(() => { const en = e.store.index.entry(A, cid); en.lastAt = base + BIG * 1000; });
         await e.setAccess(A, { kind: 'conversation', convId: cid }, [{ principal: { kind: 'agent', id: AGT.id, name: AGT.name } }]);
       }
@@ -487,7 +487,7 @@ const TX = require(path.join(REPO, 'src/agent-cli-text.js'));
 const engCopy = (src, tag) => MUT.load('src/server/channels-engine.js', src, `ss-${tag}`);
 const threeRooms = async (e) => {
   for (const c of ['c-one', 'c-two', 'c-three']) {
-    e.store.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at: T0 + 1000, author: { id: 'u1', name: 'userA' }, text: 'needle scoped', mentions: [], attachments: [] })]);
+    await e.store.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at: T0 + 1000, author: { id: 'u1', name: 'userA' }, text: 'needle scoped', mentions: [], attachments: [] })]);
     await e.store.index.update(() => { const en = e.store.index.entry(A, c); en.lastAt = T0 + 1000; });
   }
 };
@@ -517,7 +517,7 @@ section('⑮ an agent is never told «nothing matches» while more remains');
     const e = laneEngine(mod, tag);
     try {
       const recs = madeOnce('far', BIG, (k) => makeRecord({ adapterId: A, convId: 'c-far', vendorId: `far-${k}`, at: T0 + k * 1000, author: { id: 'u1', name: 'userA' }, text: `${k === 0 ? 'zzfarword' : 'common'} line ${k} ${'q'.repeat(1000)}`, mentions: [], attachments: [] }));
-      e.store.appendRecords(A, 'c-far', recs);
+      await e.store.appendRecords(A, 'c-far', recs);
       await e.store.index.update(() => { const en = e.store.index.entry(A, 'c-far'); en.lastAt = T0 + BIG * 1000; });
       const r = await e.searchFor({ kind: 'user' }, 'zzfarword', { adapterId: A });
       const words = TX.searchSaid(r.saidKind, { q: 'zzfarword', hiddenMatch: r.hiddenMatch }) || [];
@@ -619,7 +619,7 @@ section('㉒ a cursor never names an account the asker cannot reach');
     const e = mod.create({ dataDir, registry, env: {}, broadcast: () => {}, now: () => Date.now(), searchSliceBytes: 1 });
     try {
       for (const [acc, cid] of [[A, 'c-mine'], ['acct-b', 'c-theirs']]) {
-        e.store.appendRecords(acc, cid, [makeRecord({ adapterId: acc, convId: cid, vendorId: `${cid}-m`, at: T0 + 1000, author: { id: 'u1', name: 'userA' }, text: 'needle two', mentions: [], attachments: [] })]);
+        await e.store.appendRecords(acc, cid, [makeRecord({ adapterId: acc, convId: cid, vendorId: `${cid}-m`, at: T0 + 1000, author: { id: 'u1', name: 'userA' }, text: 'needle two', mentions: [], attachments: [] })]);
         await e.store.index.update(() => { const en = e.store.index.entry(acc, cid); en.lastAt = T0 + 1000; });
       }
       const AGT = { kind: 'agent', id: 'agent-two', name: 'Two', groups: [] };
@@ -680,8 +680,8 @@ section('㉕ (r10121 (5)) the END\'s count for an agent counts only the conversa
     const e = laneEngine(mod, tag);
     try {
       const recs = madeOnce('mine', BIG, (k) => makeRecord({ adapterId: A, convId: 'c-mine', vendorId: `mine-${k}`, at: T0 + k * 1000, author: { id: 'u1', name: 'userA' }, text: `${k % 300 === 0 ? 'rare' : 'common'} line ${k} ${'q'.repeat(1000)}`, mentions: [], attachments: [] }));
-      e.store.appendRecords(A, 'c-mine', recs);
-      e.store.appendRecords(A, 'c-theirs', [makeRecord({ adapterId: A, convId: 'c-theirs', vendorId: 'theirs-0', at: T0, author: { id: 'u1', name: 'userA' }, text: 'rare theirs', mentions: [], attachments: [] })]);
+      await e.store.appendRecords(A, 'c-mine', recs);
+      await e.store.appendRecords(A, 'c-theirs', [makeRecord({ adapterId: A, convId: 'c-theirs', vendorId: 'theirs-0', at: T0, author: { id: 'u1', name: 'userA' }, text: 'rare theirs', mentions: [], attachments: [] })]);
       await e.store.index.update(() => { e.store.index.entry(A, 'c-mine').lastAt = T0 + BIG * 1000; e.store.index.entry(A, 'c-theirs').lastAt = T0; });
       await e.setAccess(A, { kind: 'conversation', convId: 'c-mine' }, [{ principal: { kind: 'agent', id: AGT5.id, name: AGT5.name } }]);
       const asks = [];
@@ -690,8 +690,8 @@ section('㉕ (r10121 (5)) the END\'s count for an agent counts only the conversa
         const r = await e.searchFor(AGT5, 'rare', { adapterId: A, from });
         asks.push(r);
         if (i === 0) {   // while the scan runs, BOTH conversations get a new message — one the agent reads, one it may not
-          e.store.appendRecords(A, 'c-mine', [makeRecord({ adapterId: A, convId: 'c-mine', vendorId: 'mine-new', at: Date.now(), author: { id: 'u1', name: 'userA' }, text: 'common new', mentions: [], attachments: [] })]);
-          e.store.appendRecords(A, 'c-theirs', [makeRecord({ adapterId: A, convId: 'c-theirs', vendorId: 'theirs-new', at: Date.now(), author: { id: 'u1', name: 'userA' }, text: 'common new', mentions: [], attachments: [] })]);
+          await e.store.appendRecords(A, 'c-mine', [makeRecord({ adapterId: A, convId: 'c-mine', vendorId: 'mine-new', at: Date.now(), author: { id: 'u1', name: 'userA' }, text: 'common new', mentions: [], attachments: [] })]);
+          await e.store.appendRecords(A, 'c-theirs', [makeRecord({ adapterId: A, convId: 'c-theirs', vendorId: 'theirs-new', at: Date.now(), author: { id: 'u1', name: 'userA' }, text: 'common new', mentions: [], attachments: [] })]);
         }
         if (!r.ok || !r.next) break;
         from = r.next;
@@ -705,9 +705,9 @@ section('㉕ (r10121 (5)) the END\'s count for an agent counts only the conversa
   // the count's SCOPE is the store's: the conversations the walk was handed (an agent's: those it may read) — a scene of the store and its red
   const scopeScene = async (mod, tag) => {
     const st = mod.createChannelStore({ dir: path.join(ROOT, `s25-${tag}`), log: { log() {}, warn() {} } });
-    for (const c of ['c-mine', 'c-mine2', 'c-theirs']) { st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at: T0, author: { id: 'u1', name: 'userA' }, text: 'needle', mentions: [], attachments: [] })]); await st.index.update(() => { st.index.entry(A, c).lastAt = T0; }); }
+    for (const c of ['c-mine', 'c-mine2', 'c-theirs']) { await st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at: T0, author: { id: 'u1', name: 'userA' }, text: 'needle', mentions: [], attachments: [] })]); await st.index.update(() => { st.index.entry(A, c).lastAt = T0; }); }
     const r1 = await st.searchSlice(A, 'needle', { maxBytes: 1, sliceMs: 60e3, convIds: ['c-mine', 'c-mine2'] });
-    for (const c of ['c-mine', 'c-theirs']) st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-new`, at: T0 + 1, author: { id: 'u1', name: 'userA' }, text: 'new', mentions: [], attachments: [] })]);
+    for (const c of ['c-mine', 'c-theirs']) await st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-new`, at: T0 + 1, author: { id: 'u1', name: 'userA' }, text: 'new', mentions: [], attachments: [] })]);
     const r2 = await st.searchSlice(A, 'needle', { maxBytes: 1, sliceMs: 60e3, convIds: ['c-mine', 'c-mine2'], from: r1.next });
     return { first: !!r1.next, ended: !r2.next, arrived: r2.arrived };
   };
@@ -737,12 +737,12 @@ section('㉖ (r10219 (1)) an older page landed in a log the walk already read is
 {
   const olderScene = async (mod, tag, road) => {
     const st = mod.createChannelStore({ dir: path.join(ROOT, `s26-${tag}`), log: { log() {}, warn() {} } });
-    st.appendRecords(A, 'c-a', [rec1(A, 'c-a', 'a-1', T0 + 5000, 'needle a')]);
-    st.appendRecords(A, 'c-b', [rec1(A, 'c-b', 'b-1', T0 + 6000, 'needle b')]);
+    await st.appendRecords(A, 'c-a', [rec1(A, 'c-a', 'a-1', T0 + 5000, 'needle a')]);
+    await st.appendRecords(A, 'c-b', [rec1(A, 'c-b', 'b-1', T0 + 6000, 'needle b')]);
     await st.index.update(() => { st.index.entry(A, 'c-a').lastAt = T0 + 5000; st.index.entry(A, 'c-b').lastAt = T0 + 6000; });
     const r1 = await st.searchSlice(A, 'needle', { maxBytes: 1, sliceMs: 60e3 });   // c-a read whole (the walk's first name)
     const older = [rec1(A, 'c-a', 'a-0', T0 + 1000, 'needle a older')];
-    if (road === 'async') await st.prependRecordsAsync(A, 'c-a', older); else st.prependRecords(A, 'c-a', older);
+    if (road === 'async') await st.prependRecordsAsync(A, 'c-a', older); else await st.prependRecords(A, 'c-a', older);
     const r2 = await st.searchSlice(A, 'needle', { maxBytes: 1 << 30, sliceMs: 60e3, from: r1.next });
     return { first: !!r1.next && r1.next.n === 'c-a.ndjson', ended: !r2.next, arrived: r2.arrived, found: r2.results.map((x) => x.vendorId) };
   };
@@ -816,9 +816,9 @@ section('㉛ the journal\'s floor at its exact bound, and its day bound on the s
   const edgeScene = async (mod, tag, extra, hours = 0) => {
     let clk = 1_800_000_000_000;
     const st = mod.createChannelStore({ dir: path.join(ROOT, `s31-${tag}`), log: { log() {}, warn() {} }, arrivalsMax: 5, now: () => clk });
-    for (const c of ['c-0', 'c-1']) { st.appendRecords(A, c, [rec1(A, c, `${c}-m`, T0, `needle ${'p'.repeat(900)}`)]); await st.index.update(() => { st.index.entry(A, c).lastAt = T0; }); }
+    for (const c of ['c-0', 'c-1']) { await st.appendRecords(A, c, [rec1(A, c, `${c}-m`, T0, `needle ${'p'.repeat(900)}`)]); await st.index.update(() => { st.index.entry(A, c).lastAt = T0; }); }
     const r1 = await st.searchSlice(A, 'needle', { maxBytes: 1, sliceMs: 60e3 });
-    for (let k = 0; k < 5 + extra; k++) st.appendRecords(A, `x-${k}`, [rec1(A, `x-${k}`, `x-${k}`, T0, 'other')]);
+    for (let k = 0; k < 5 + extra; k++) await st.appendRecords(A, `x-${k}`, [rec1(A, `x-${k}`, `x-${k}`, T0, 'other')]);
     clk += hours * 3600e3;
     const r2 = await st.searchSlice(A, 'needle', { maxBytes: 1 << 30, sliceMs: 60e3, from: r1.next });
     return { arrived: r2.arrived, state: st.arrivalsState() };
@@ -880,7 +880,7 @@ section('㉟ an agent\'s scan over two accounts: the end counts both (the count 
     try {
       for (const [acc, c] of [[A, 'c-a1'], ['acct-c', 'c-c1']]) {
         const recs = madeOnce(`carry-${acc}-${c}`, BIG, (k) => rec1(acc, c, `${c}-${k}`, T0 + k * 1000, `${k % 300 === 0 ? 'rare' : 'common'} ${c} ${k} ${'q'.repeat(1000)}`));
-        e.store.appendRecords(acc, c, recs);
+        await e.store.appendRecords(acc, c, recs);
         await e.store.index.update(() => { e.store.index.entry(acc, c).lastAt = T0 + BIG * 1000; });
         await e.setAccess(acc, { kind: 'conversation', convId: c }, [{ principal: { kind: 'agent', id: AGC.id, name: AGC.name } }]);
       }
@@ -888,7 +888,7 @@ section('㉟ an agent\'s scan over two accounts: the end counts both (the count 
       for (let i = 0; i < 20; i++) {
         const r = await e.searchFor(AGC, 'rare', { from });
         n++;
-        for (const [acc, c] of [[A, 'c-a1'], ['acct-c', 'c-c1']]) e.store.appendRecords(acc, c, [rec1(acc, c, `${c}-new-${i}`, Date.now(), 'common new')]);   // every ask: both conversations get a message
+        for (const [acc, c] of [[A, 'c-a1'], ['acct-c', 'c-c1']]) await e.store.appendRecords(acc, c, [rec1(acc, c, `${c}-new-${i}`, Date.now(), 'common new')]);   // every ask: both conversations get a message
         if (!r.ok || !r.next) { end = r; break; }
         from = r.next;
       }

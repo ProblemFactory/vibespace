@@ -492,8 +492,8 @@ try {
     const st = mod.createChannelStore({ dir, now: () => (t += 1000), log: quiet, writer: w });
     try {
       const r = (conv, id, at) => ({ ...rec1, convId: conv, vendorId: id, at });
-      st.appendRecords('gmail', 'c-a', [r('c-a', 'a1', T0 - 2000), r('c-a', 'a2', T0 - 1000)]);
-      st.appendRecords('gmail', 'c-b', [r('c-b', 'b1', T0 - 1000)]);
+      await st.appendRecords('gmail', 'c-a', [r('c-a', 'a1', T0 - 2000), r('c-a', 'a2', T0 - 1000)]);
+      await st.appendRecords('gmail', 'c-b', [r('c-b', 'b1', T0 - 1000)]);
       st.keptTextSet('gmail', 'c-a', 'a1', 'fa#1', { text: 'A', rows: [] });
       st.keptTextSet('gmail', 'c-b', 'b1', 'fb#1', { text: 'B', rows: [] });
       const n0 = st.keptTextCensus().count;
@@ -740,7 +740,7 @@ try {
     const peerLeg = async (engMod, tag) => {
       const rig = await qrRig(noKeep, tag, engMod, { msgs: [QMSG] });
       const peer = { ...storedOf(rig), vendorId: 'm-peer', attachments: [{ id: 'body:x', name: 'peer.bin', bytes: 9, mime: 'application/octet-stream' }] };
-      rig.e2.store.appendRecords('gmail', CQ, [peer]);
+      await rig.e2.store.appendRecords('gmail', CQ, [peer]);
       const c0 = rig.calls.length;
       const r = await rig.e2.attachment('gmail', CQ, 'body:x', { msg: 'm-peer' });
       return { r: { ok: r.ok, code: r.code, error: r.error }, calls: vCalls(rig, c0) };

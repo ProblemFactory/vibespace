@@ -49,9 +49,9 @@ const BASE_SRC = (() => {
   const back = (a, b, n) => { const k = s.split(a).length - 1; if (k !== n) throw new Error(`control anchor «${a.slice(0, 60)}» seen ${k}×, not ${n}`); s = s.split(a).join(b); };
   back('fs.mkdirSync(msgsDir, { recursive: true, mode: 0o700 });', 'fs.mkdirSync(msgsDir, { recursive: true });', 1);   // stale-pins: kept (the base's line, restored by the red control)
   back('fs.mkdirSync(archiveDir, { recursive: true, mode: 0o700 });', 'fs.mkdirSync(archiveDir, { recursive: true });', 1);   // stale-pins: kept (the base's line, restored by the red control)
-  back('fs.mkdirSync(path.dirname(fp), { recursive: true, mode: 0o700 });', 'fs.mkdirSync(path.dirname(fp), { recursive: true });', 3);   // stale-pins: kept (the base's line, restored by the red control)
+  back('fs.promises.mkdir(path.dirname(fp), { recursive: true, mode: 0o700 })', 'fs.promises.mkdir(path.dirname(fp), { recursive: true })', 1);   // stale-pins: kept (the base's line, restored by the red control)
   back('debounceMs: FLUSH_DEBOUNCE_MS, mode: 0o600, ', 'debounceMs: FLUSH_DEBOUNCE_MS, ', 5);   // stale-pins: kept (the base's line, restored by the red control) — B-360d unit 1: +1, durableIndex's journal write
-  back("fs.openSync(fp, 'a+', 0o600);", "fs.openSync(fp, 'a+');", 1);   // stale-pins: kept (the base's line, restored by the red control)
+  back("await fs.promises.open(fp, 'a+', 0o600);", "await fs.promises.open(fp, 'a+');", 1);   // stale-pins: kept (the base's line, restored by the red control)
   const i = s.indexOf('  const rootClosed = fs.promises.stat(dir)'); if (i < 0) throw new Error('control anchor: the root close');
   const j = s.indexOf('return false; });', i); if (j < 0) throw new Error('control anchor: the root close\'s end');
   s = s.slice(0, i) + '  const rootClosed = Promise.resolve(null);' + s.slice(j + 'return false; });'.length);
@@ -63,7 +63,7 @@ const SB = require(MUTCS.write('src/channel-store.js', BASE_SRC, 'base'));
 const shape = async (SM, name) => {
   const st = SM.createChannelStore({ dir: path.join(ROOT, name), log: quiet });
   await st.rootClosed;
-  st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2)]);
+  await st.appendRecords('a', 'c', [rec('c', 1), rec('c', 2)]);
   await st.index.update((ix) => { ix.conversations['a/c'] = { key: 'a/c', id: 'c', adapterId: 'a', tracked: true }; });
   st.close();
   return { root: modeOf(st.dir), msgs: modeOf(path.join(st.dir, 'msgs')), conv: modeOf(path.dirname(st.logPath('a', 'c'))), log: modeOf(st.logPath('a', 'c')), index: fs.existsSync(st.indexFile) ? modeOf(st.indexFile) : null };
@@ -91,12 +91,12 @@ const counted = async (SM, d) => {
 };
 // the calls in `a` that are not in `b` (multisets)
 const minus = (a, b) => { const left = [...b]; return a.filter((x) => { const i = left.indexOf(x); if (i >= 0) { left.splice(i, 1); return false; } return true; }); };
-const baseStore = (d) => { const st0 = SB.createChannelStore({ dir: d, log: quiet }); st0.appendRecords('a', 'c', [rec('c', 1)]); st0.appendRecords('a', 'd', [rec('d', 1)]); st0.close(); };
+const baseStore = async (d) => { const st0 = SB.createChannelStore({ dir: d, log: quiet }); await st0.appendRecords('a', 'c', [rec('c', 1)]); await st0.appendRecords('a', 'd', [rec('d', 1)]); st0.close(); };
 
 console.log('② an existing store');
 {
   const dirE = path.join(ROOT, 'existing'), dirB = path.join(ROOT, 'existing-base');
-  baseStore(dirE); fs.cpSync(dirE, dirB, { recursive: true });
+  await baseStore(dirE); fs.cpSync(dirE, dirB, { recursive: true });
   const preRoot = modeOf(dirE);
   const cb = await counted(SB, dirB);
   const cn = await counted(S, dirE);
@@ -109,10 +109,10 @@ console.log('② an existing store');
 
 console.log('③ closing only takes bits away');
 {
-  const dirC = path.join(ROOT, 'already-closed'); baseStore(dirC); fs.chmodSync(dirC, 0o700);
+  const dirC = path.join(ROOT, 'already-closed'); await baseStore(dirC); fs.chmodSync(dirC, 0o700);
   const cc = await counted(S, dirC);
   ok(cc.closed === true && !cc.calls.some((c) => /chmod/.test(c)) && modeOf(dirC) === 0o700, `an already-closed root (0700) gets NO chmod — its one stat is the whole cost (${cc.calls.filter((c) => /<root>/.test(c)).join(', ')})`);
-  const dirR = path.join(ROOT, 'read-only'); baseStore(dirR); fs.chmodSync(dirR, 0o555);
+  const dirR = path.join(ROOT, 'read-only'); await baseStore(dirR); fs.chmodSync(dirR, 0o555);
   const st = S.createChannelStore({ dir: dirR, log: quiet }); const closed = await st.rootClosed; st.close();
   const m = modeOf(dirR); fs.chmodSync(dirR, 0o700);   // the scratch dir's cleanup needs the write bit back
   ok(closed === true && m === 0o500, `a READ-ONLY root stays read-only: 0555 → ${oct(m)} — the owner's write bit is never granted, so the store's BLOCKED rung still holds`);
@@ -124,7 +124,7 @@ console.log('④ a filesystem that refuses');
   P.chmod = () => Promise.reject(Object.assign(new Error('operation not permitted'), { code: 'EPERM' }));
   let st, closed, wrote;
   const dirX = path.join(ROOT, 'refused'); fs.mkdirSync(dirX, { mode: 0o755 }); fs.chmodSync(dirX, 0o755);
-  try { st = S.createChannelStore({ dir: dirX, log: { warn: (...a) => said.push(a.join(' ')), log() {}, info() {} } }); closed = await st.rootClosed; wrote = st.appendRecords('a', 'c', [rec('c', 1)]); }
+  try { st = S.createChannelStore({ dir: dirX, log: { warn: (...a) => said.push(a.join(' ')), log() {}, info() {} } }); closed = await st.rootClosed; wrote = await st.appendRecords('a', 'c', [rec('c', 1)]); }
   finally { P.chmod = f; }
   ok(closed === false && !!wrote && wrote.appended === 1 && st.readTail('a', 'c', { limit: 5 }).length === 1, `a filesystem that REFUSES the chmod (EPERM): the store opens and writes normally (its close resolved ${closed})`);
   ok(said.filter((l) => /not closed to other accounts \(EPERM\)/.test(l)).length === 1, '…and the refusal is said ONCE, by its code', said.join(' | '));

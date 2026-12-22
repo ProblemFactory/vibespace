@@ -25,10 +25,10 @@ const ok = (c, n, e) => { if (typeof n !== 'string') throw new TypeError('a leg\
   ok(!/module\.exports[\s\S]*writeIndex|exports\.writeIndex/.test(src), 'there is deliberately NO "write the whole index back" export — the serialized owner is the index\'s only writer (§5.1), and (design 011 lane 1, store-timing) the PURE store-write clock around the index read and write');
   ok(!/writeAdapters/.test(noComments), '…and none for adapters.json either (r2): every caller used to re-parse and write its own private copy back, which is the read-modify-write lost update this invariant exists to eliminate');
   // r12668 (F3's follow): the window grew by the catch's mark of an append written whole whose close threw — the law is the same
-  ok(/appendLines\(fp[\s\S]{0,420}?for \(const r of fresh\) rememberVendorId/.test(src) && !/if \(set\.has\(r\.vendorId\)[\s\S]{0,120}?rememberVendorId/.test(src), 'the dedup set is written AFTER the bytes are durable, never inside the selection loop');
-  ok(!/appendFileSync\(fp/.test(noComments) && /function writeAll\(fd, str\)[\s\S]{0,200}?while \(off < buf\.length\) off \+= fs\.writeSync/.test(src),
-    'the message log is written through the sealing, LOOPING writer (r3) — `appendFileSync` throws after a partial chunk and `fs.writeSync` does not retry a short write');
-  ok(/try \{\s*healed = appendLines\(fp[\s\S]{0,200}?\} catch \(e\) \{[\s\S]{0,160}?dedup\.delete\(`\$\{adapterId\}\/\$\{convId\}`\);[\s\S]{0,120}?throw e;/.test(src),
+  ok(/await appendLines\(adapterId, fp[\s\S]{0,700}?for \(const r of fresh\) rememberVendorId/.test(src) && !/if \(set\.has\(r\.vendorId\)[\s\S]{0,120}?rememberVendorId/.test(src), 'the dedup set is written AFTER the bytes are durable, never inside the selection loop');
+  ok(!/appendFileSync\(fp/.test(noComments) && /async function writeAll\(fh, str\)[\s\S]{0,90}?for \(let off = 0; off < buf\.length;\) \{[\s\S]{0,240}?off \+= bytesWritten;/.test(src),
+    'the message log is written through the sealing, LOOPING writer (r3) — `appendFileSync` throws after a partial chunk and the `write` of a file handle does not retry a short write');
+  ok(/try \{\s*healed = await appendLines\(adapterId, fp[\s\S]{0,200}?\} catch \(e\) \{[\s\S]{0,160}?dedup\.delete\(`\$\{adapterId\}\/\$\{convId\}`\);[\s\S]{0,120}?throw e;/.test(src),
     'a throw from INSIDE the write DROPS the cached dedup set before it propagates (r4) — a prefix may be durable and only the log knows which records; the set is rebuilt from the bytes on the retry');
   ok(!fs.readFileSync(path.join(REPO, 'src/channel-store.js')).includes(0), 'no raw NUL byte (it would hide the module from grep, file(1) and every source census)');
   ok(/writeJsonAtomic/.test(src) && !/fs\.writeFileSync\(indexFile/.test(src), 'the index goes through writeJsonAtomic (tmp+rename) — a bare writeFileSync is silent data loss on the exact crash this product exists to survive');

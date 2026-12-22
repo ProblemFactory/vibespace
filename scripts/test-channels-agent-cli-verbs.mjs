@@ -798,7 +798,7 @@ console.log('\n㉑ lane channels-proposals-recall: proposals [--all] · recall <
     const usage0 = 'vibespace-channels — read connected channels, PROPOSE replies (Communication panel)';
     ok(cut.length < cliSrc.length && o1.out.startsWith(usage0) && o2.out.startsWith(usage0) && calls.length === 0, 'CONTROL ①: the pre-fix CLI has no door — `proposals` and `recall` print the usage ("' + usage0 + '") and send nothing', JSON.stringify({ o1: o1.out.slice(0, 80), calls: calls.length }));
     // ② an engine copy that never marks the record recalled ⇒ the "reads RECALLED" leg would be RED
-    { const Mc2 = patched("    if (!recalledAt()) appendSides(rec, convId, [{ k: 'fx', msg: id, at: Number(r && r.at) || now(), src: by === 'agent' ? 'agent' : 'self', facts: Rev.recallFacts() }]);\n", '', 'no-recalled-mark'); if (Mc2) { const e2 = await mk(Mc2, 'c2');
+    { const Mc2 = patched("    if (!recalledAt()) await appendSides(rec, convId, [{ k: 'fx', msg: id, at: Number(r && r.at) || now(), src: by === 'agent' ? 'agent' : 'self', facts: Rev.recallFacts() }]);\n", '', 'no-recalled-mark'); if (Mc2) { const e2 = await mk(Mc2, 'c2');
     const p2 = await e2.eng.proposeRecall(AG, A, C, { msg: 'm-mine' });
     await e2.eng.approve(p2.proposal.id, { by: 'user' });
     const rt2 = await recalledText(e2.eng, 'm-mine');
@@ -897,11 +897,11 @@ console.log('\n㉒ lane channels-search-says-hidden: --full prints the saved hit
   const eng = ENG.create({ dataDir, registry, env: {}, broadcast: () => {}, log: quiet, now: () => clock, liveSessions: () => [{ cid: 'agent-1', name: 'Worker', groups: [] }] });
   await eng.pass(A, { force: true });
   const t0 = Date.now() - 3600e3;
-  eng.store.appendRecords(A, OPS, [
+  await eng.store.appendRecords(A, OPS, [
     makeRecord({ adapterId: A, convId: OPS, vendorId: 'sh-ops-1', at: t0, author: { id: 'u-br', name: 'Wren Larkspur' }, text: 'the NID is mounted on the wall', mentions: [], attachments: [] }),
     makeRecord({ adapterId: A, convId: OPS, vendorId: 'sh-ops-2', at: t0 + 1000, author: { id: 'u-ada', name: 'Ada' }, text: 'the quarterly numbers are posted', mentions: [], attachments: [] }),
   ]);
-  eng.store.appendRecords(A, ANN, [makeRecord({ adapterId: A, convId: ANN, vendorId: 'sh-ann-1', at: t0, author: { id: 'u-vo', name: 'Vendor Ops' }, text: 'Acmenet install date is October 24', mentions: [], attachments: [] })]);
+  await eng.store.appendRecords(A, ANN, [makeRecord({ adapterId: A, convId: ANN, vendorId: 'sh-ann-1', at: t0, author: { id: 'u-vo', name: 'Vendor Ops' }, text: 'Acmenet install date is October 24', mentions: [], attachments: [] })]);
   await eng.store.index.update(() => { eng.store.index.entry(A, ANN).title = 'Acmenet circuit order'; });
   await eng.setAccess(A, { kind: 'conversation', convId: OPS }, [{ principal: { kind: 'agent', id: 'agent-1', name: 'Worker' } }]);
   // the route's own arguments (src/agent-routes.js GET /api/agent/channels/search)

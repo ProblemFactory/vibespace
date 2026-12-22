@@ -887,7 +887,7 @@ for (const row of copiesCensus(M.files, M.dir, ROOT, { minCopies: 8, label: '⑦
   try {
     const store = createChannelStore({ dir, log: { log() {}, warn() {}, error() {} } });
     const rec = WRm.toRecord({ adapterId: 'webhook', slug: 'ci', caller: { id: 'c-0000abcd', name: 'bot' }, value: { text: 'secret plan', env: 'prod' }, bodyText: '{"text":"secret plan","env":"prod"}', eventId: 'c-0000abcd:k1', at: 1e12, mapping: { textPath: 'text', facts: [{ key: 'env', path: 'env' }] } });
-    store.appendRecords('webhook', 'ci', [rec]);
+    await store.appendRecords('webhook', 'ci', [rec]);
     const RCS = require(path.join(ROOT, 'src/server/record-clear.js')).create({ getChannels: () => ({ store }), log: () => {} });
     const agent = await RCS.clear({ kind: 'channel-webhook', path: 'ci', id: rec.vendorId }, { caller: { role: 'agent', keys: ['k'], conversationId: 'cid-1' } });
     const got0 = store.findRecord('webhook', 'ci', rec.vendorId);

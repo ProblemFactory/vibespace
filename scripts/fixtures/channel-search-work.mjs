@@ -20,7 +20,7 @@ async function workOf(rows, tag) {
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const st = createChannelStore({ dir, log: { log() {}, warn() {} } });
   await st.index.update(() => { for (let i = 0; i < rows; i++) { const e = st.index.entry(A, `c${i}`); e.lastAt = T - i * 1000; e.title = `thread ${i}`; } });
-  for (let j = 0; j < Number(LOGS); j++) { const c = `c${j * 3}`; st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at: T - j, author: { id: 'u1', name: 'Ada' }, text: `a note ${j}`, mentions: [], attachments: [] })]); }
+  for (let j = 0; j < Number(LOGS); j++) { const c = `c${j * 3}`; await st.appendRecords(A, c, [makeRecord({ adapterId: A, convId: c, vendorId: `${c}-m`, at: T - j, author: { id: 'u1', name: 'Ada' }, text: `a note ${j}`, mentions: [], attachments: [] })]); }
   let r = null;
   const ask = async () => { r = await st.search(A, 'note', { limit: 100 }); };
   await measureAsync(ask, [MOD]);
