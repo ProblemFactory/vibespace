@@ -81,6 +81,7 @@ conversation and Task Group names), and the instance pulls the collector's
   survive); base-image updates = a rolling image bump (rebuilds the pod).
 - **NetworkPolicy**: `networkPolicy.enabled` + `allowedInternalCidrs` lock down an
   agent container's egress (needs a NetworkPolicy-enforcing CNI). Off by default.
+  `networkPolicy.ingress` is its own switch for what may reach the pod: «The entry policy» below.
 
 Deployment-specific values (your domain, registry, storage class, issuer,
 allow-listed CIDRs) belong in a private values file, not in this repo.
@@ -457,6 +458,9 @@ with the fingerprints the host publishes), as ONE JSON string with the lines
 joined by `\n` (an array is not read). A pod has no known_hosts of its own,
 so without them its first clone trusts whatever key it meets; with them a
 different key refuses the clone as `plugin_git_hostkey`.
+A line whose key type this VibeSpace does not know is left out and named in
+the pod's log; the other lines still pin the host. With no other line for the
+host the clone is refused.
 
 **A kernel bump is a Secret patch: every running pod follows — no helm
 upgrade, no restart** (app ≥ 2.369.383):
@@ -813,6 +817,103 @@ operations log's own mount (`opslog`, which warns once and turns itself off for 
 tunnel device of a `tun` release (kernel-mode Tailscale with `NET_ADMIN`). If one is refused on the test pod, the switch
 stays OFF for every release that needs it; the chart refuses a combination by name only once the trial has measured it.
 The folder mounts' FUSE program, the files service and the app system's own mounts are checked there too.
+
+## The entry policy: the app port only through the ingress controller (optional, default off)
+
+One switch, `networkPolicy.ingress.enabled` (default `false`), apart from the egress one (`networkPolicy.enabled`). Turned on,
+the chart adds ONE object, the NetworkPolicy `vibespace-<user>-ingress`; the pod template does not change, so the policy by
+itself rebuilds no pod.
+
+**Why.** Without it any pod of the cluster can reach a user's instance on port 3456 directly, beside the ingress: its sign-in
+page, `/hook` and `/api/device-dial`. With it that port answers the ingress controller (a person's page and every device's
+dial-in come through it) and the pod itself.
+
+**What it closes: the whole pod, not one port.** The policy selects the instance's pod for all incoming traffic, and the
+platform says (https://kubernetes.io/docs/concepts/services-networking/network-policies/): «When a pod is isolated for ingress,
+the only allowed connections into the pod are those from the pod's node and those allowed by the `ingress` list of some
+NetworkPolicy that applies to the pod for ingress.» What is left open:
+
+| From | To |
+|---|---|
+| the ingress controller's namespace (`controllerNamespace`) | port 3456 |
+| each namespace of `extraNamespaces` | port 3456 |
+| each address block of `extraCidrs` | port 3456 |
+| every namespace (the metrics scrape, only while `metrics.enabled`) | the metrics port alone |
+| the pod itself | every port |
+
+So these are CUT when they come from inside the cluster, and nobody is told but by a failed request:
+
+- **Any other port of the pod**, for one a web server a person runs in it and opens from a neighbour pod by the pod's address.
+  `extraNamespaces` does not open it again: it opens 3456 alone. (A page opened through the instance itself still works.)
+- **A linked VibeSpace on a private address** (Settings: «Let a linked VibeSpace be reached on a private address»), **a webhook's
+  reply to a VibeSpace on a private address**, **telemetry forwarded to a collector's in-cluster address**, and **any other pod
+  that calls the instance by its pod's address or by its Service** (port 80 leads to the same 3456). Give them the receiving
+  instance's public address, or name the caller's namespace in `extraNamespaces`. A named namespace is let in WHOLE: naming the
+  namespace the users' pods live in opens the port to every neighbour again, which is what the policy is for.
+- **The metrics port, to a scraper on the host network** whose node is not the pod's: a policy sees a node there, not a
+  namespace (below), and `extraCidrs` opens 3456 alone.
+
+**What a cluster needs** (the platform's own words, the same page):
+
+- **A network plugin that enforces it.** «Creating a NetworkPolicy resource without a controller that implements it will have no
+  effect.» Nothing reports this: the object is there and the port still answers. Only the neighbour check below shows it.
+- **The controller's namespace, by its label.** «The Kubernetes control plane sets an immutable label
+  `kubernetes.io/metadata.name` on all namespaces, the value of the label is the namespace name.» Read where the controller
+  really runs (`kubectl get pods -A -o wide`); the chart's default is `ingress-nginx`.
+- **Whether the controller runs on the host network** (`hostNetwork: true` in its pods). Then no namespace rule may match it:
+  «since `hostNetwork` pods have the same IP addresses as the nodes they reside on, their connections will be treated as node
+  connections.» Name the nodes' network in `extraCidrs`. Without it a page answers while the controller's pod and the instance's
+  pod share a node, and fails (502 or 504) when they do not, so one page that opens proves little: check with the two on
+  different nodes. Some clusters rewrite addresses on the way: «the "source IP" that the NetworkPolicy acts on may be the IP of
+  a `LoadBalancer` or of the Pod's node, etc.» There too, the address the pod really sees is the one to name.
+- **`extraCidrs` must not hold the pods' own addresses.** It opens port 3456 to every address of the block. Where pods take
+  their addresses from the nodes' network, or a neighbour on another node arrives with its node's address, naming that network
+  lets neighbours in again: the check after the switch shows it, from a neighbour on another node.
+
+**A wrong rule is a 502 or a 504 for every user it reaches.** Turn it on for ONE test release first, on a test cluster, then for
+one release of the fleet, and only then for the rest. The values below belong in a private values file, not in this repo.
+
+1. **Before: the neighbour check.** From another pod of the same namespace, ask the instance's pod by its own address
+   (`kubectl -n <namespace> get pods -o wide` shows it):
+
+   ```
+   curl -sS -m 5 -o /dev/null -w '%{http_code}\n' http://<pod address>:3456/login
+   ```
+
+   It must print an HTTP code. Take a neighbour whose own egress is open: the platform asks both sides, «both the egress
+   policy on the source pod and the ingress policy on the destination pod need to allow the connection», so a neighbour under
+   `networkPolicy.enabled` may be cut already, and its silence proves nothing. `000` here: find out why first, or the check
+   after the switch means nothing.
+2. **Read the server dry run**: the command of step 3 with `--dry-run=server`. For a release whose chart is current the only
+   difference from `helm get manifest u-<user> -n <namespace>` is the one new object. An older release takes every later chart
+   change with it; where the pod template is among them the upgrade REBUILDS the pod and every running conversation in it ends.
+   Both commands print the release's Secret in clear (the password, the tokens): read them on the screen, save and paste nothing.
+3. **The switch**:
+
+   ```
+   helm upgrade u-<user> deploy/helm/vibespace-user -n <namespace> --reuse-values \
+     --set networkPolicy.ingress.enabled=true \
+     --set networkPolicy.ingress.controllerNamespace=<the controller's namespace>
+   ```
+
+   and for a controller on the host network one line more: `--set 'networkPolicy.ingress.extraCidrs={<the nodes network>}'`.
+   Then read the LIVE object, never the tool's word alone:
+   `kubectl -n <namespace> get networkpolicy vibespace-<user>-ingress -o yaml`.
+4. **After: the same neighbour check.** Ask the address the pod has NOW: a rebuilt pod has a new one, and a dead address or a pod
+   still starting answers nothing either. Read it again (`kubectl -n <namespace> get pods -o wide`), wait until the pod is Ready,
+   and open the owner's page. While that page answers, the `curl` of step 1 from the same neighbour, at that address, must print
+   `000` (no answer in 5 s); with `extraCidrs` set, from a neighbour on another node too. A code again means one of four things:
+   the network plugin does not enforce the policy; or not yet («there is no way to tell from the Kubernetes API when exactly that
+   happens»), so ask again after a minute; or `extraCidrs` holds the address the neighbour arrives with; or the neighbour lives
+   in a namespace you named.
+5. **What must still work**: the owner's page through its address, with a hard reload (for a controller on the host network, with
+   its pod and the instance's pod on different nodes); a conversation that answers live for some minutes (its connection stands
+   open); a paired machine that dials in ANEW (stop and start its agent: an old connection proves nothing, «it is implementation
+   defined as to whether the change will take effect for that existing connection or not»); the metrics scrape; and each caller
+   of the list above that the cluster has.
+
+**The way back** is the same upgrade with `networkPolicy.ingress.enabled=false`: with the same chart the object goes and the pod
+stays. Read the live list after it (`kubectl -n <namespace> get networkpolicy`) and open the page.
 
 ## The release road: a pod asks for its own rebuild (optional, default off)
 

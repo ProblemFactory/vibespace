@@ -176,18 +176,26 @@ function gitSpecOf(value, refIn = null) {
  *  that names no host at all — each written under the clone's HostKeyAlias (pinAliasOf: the host's name alone), which the
  *  clone's ssh is handed: no ssh config (a HostName / Port rewrite, a config alias) can move the lookup off these lines.
  *  A paste for several hosts pins only this one's. → text | throws plugin_git_hostkey (unreadable, or no key for this host:
- *  there would be nothing to check its key against). */
+ *  there would be nothing to check its key against).
+ *  B-7f0b: a key this host publishes of a type this VibeSpace does not know is LEFT OUT, and the others pin the host (a preset skips
+ *  the form, and one new line must not refuse every clone of a fleet). `onLeftOut([{line, type}])` hears this host's own; a pin with
+ *  nothing else for the host is refused as before, and the refusal names what was left out. */
 /** THE DOOR every host-key refusal names (主开发's must on unit 1: «a refusal names its door») — where the pin is set or changed */
 const HOSTKEY_DOOR = "Integrations → Plugins → Plugin Git repository → Host keys, or the cluster's preset";
+/** «line 4 ssh-…, line 6 …»: the lines left out, by number and type (the key itself is never said). The journal names them all; a
+ *  refusal the first three and how many more (a notice clips a long one, and its door comes last) */
+const leftOutWords = (left, max = left.length) => left.slice(0, max).map((k) => `line ${k.line} ${k.type}`).join(', ') + (left.length > max ? ` and ${left.length - max} more` : '');
 const pinAliasOf = (spec) => String(spec.host).trim().toLowerCase().replace(/:\d+$/, '');
-function pinnedHostsText(spec, knownHosts) {
+function pinnedHostsText(spec, knownHosts, onLeftOut = null) {
   const alias = pinAliasOf(spec);
   const names = [...new Set([alias, SKF.knownHostName(spec.host)])];
-  const p = SKF.parseKnownHosts(knownHosts);
+  const p = SKF.parseKnownHosts(knownHosts, { leaveOutUnknown: true });
   if (!p.ok) throw codedErr(400, 'plugin_git_hostkey', `git: the host keys of the Plugin Git credential cannot be read — ${p.line ? `line ${p.line}: ` : ''}${p.why} (${HOSTKEY_DOOR})`);
   const hmac = (salt, n) => { try { return crypto.createHmac('sha1', Buffer.from(salt, 'base64')).update(n).digest('base64'); } catch { return null; } };
-  const keys = p.keys.filter((k) => k.names === null || names.some((n) => k.names.includes(n)) || k.hashed.some((h) => names.some((n) => hmac(h.salt, n) === h.hash)));
-  if (!keys.length) throw codedErr(400, 'plugin_git_hostkey', `git: the host keys of the Plugin Git credential hold none for ${names.join(' / ')} — nothing to check its key against (${HOSTKEY_DOOR})`);
+  const mine = (k) => k.names === null || names.some((n) => k.names.includes(n)) || k.hashed.some((h) => names.some((n) => hmac(h.salt, n) === h.hash));
+  const keys = p.keys.filter(mine), left = p.left.filter(mine).map((k) => ({ line: k.line, type: k.type }));
+  if (!keys.length) throw codedErr(400, 'plugin_git_hostkey', `git: the host keys of the Plugin Git credential hold none for ${names.join(' / ')}${left.length ? ` that this VibeSpace can check (left out, a key type it does not know: ${leftOutWords(left, 3)})` : ''} — nothing to check its key against (${HOSTKEY_DOOR})`);
+  if (left.length && typeof onLeftOut === 'function') onLeftOut(left);
   return keys.map((k) => `${alias} ${k.type} ${k.key}\n`).join('');
 }
 /** POSIX single-quoting for the askpass script's file paths (the stage path is ours; quoted anyway). */
@@ -225,7 +233,11 @@ function gitFailure(e, { url, ref, cred, timeout = GIT_TIMEOUT_MS }) {
       : 'showed no ssh host key the Plugin Git credential pins';
     // the door: pinned ⇒ where the pin is changed; unpinned ⇒ pinning the host's published keys there is the fix (the pinned road
     // reads no ~/.ssh/known_hosts)
-    const door = pinnedRoad ? `if the host really changed its keys, paste its published ones in ${HOSTKEY_DOOR}` : `pin the keys the host publishes in ${HOSTKEY_DOOR}`;
+    // B-7f0b: a pin of NOTHING BUT the newest type fails with the same words in an ssh client that does not know it (the type came with
+    // OpenSSH 10.6, and an older client skips the line): «paste its published ones» was done, so the door says what is missing
+    const newestOnly = pinnedRoad && !changed.test(t) && String(cred.knownHosts).trim().split('\n').every((l) => l.split(' ')[1] === 'ssh-mldsa44-ed25519');
+    const door = newestOnly ? `the pin holds only ssh-mldsa44-ed25519 keys, which an ssh client before OpenSSH 10.6 cannot check: paste the host's other published keys beside them in ${HOSTKEY_DOOR}`
+      : pinnedRoad ? `if the host really changed its keys, paste its published ones in ${HOSTKEY_DOOR}` : `pin the keys the host publishes in ${HOSTKEY_DOOR}`;
     return codedErr(400, 'plugin_git_hostkey', `git: ${host} ${what} — nothing was fetched; compare the keys the host publishes${fp ? ` (it showed ${fp[1]})` : ''}, then ${door} (${said.slice(0, 160)})`);
   }
   if (e && e.killed) return codedErr(504, 'plugin_git_timeout', `git: ${gitHostOf(url) || 'the host'} did not finish within ${+(timeout / 1000).toFixed(1)} s (its limit) — nothing was installed`);
@@ -406,7 +418,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     // lane lg-remote-hardening: a pin that is set but unreadable / names no key for this host is refused even for 'auto' — an
     // unpinned clone in its place is exactly the first-key trust the pin was set to end
     if (!v.deployKey) return no('it holds no deploy key for an ssh repository');
-    const knownHosts = String(v.knownHosts || '').trim() ? pinnedHostsText(spec, String(v.knownHosts)) : null;
+    const knownHosts = String(v.knownHosts || '').trim() ? pinnedHostsText(spec, String(v.knownHosts), (left) => log.log?.(`[plugins] the host keys pinned for ${pinAliasOf(spec)}: left out, a key type this VibeSpace does not know — ${leftOutWords(left)}; the other keys pin it`)) : null;
     return { kind: 'key', host, key: String(v.deployKey).replace(/\r\n/g, '\n'), knownHosts, ...(knownHosts ? { alias: pinAliasOf(spec) } : {}) };
   }
   /** The row's Test (registered by the loader with a repository it knows on that host): ls-remote with the credential. */

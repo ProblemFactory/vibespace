@@ -49,6 +49,13 @@ console.log('— ① PURE: the pin\'s names, file text, options, refusal —');
   ok(scan.length === 0, 'a scan file that does not parse yields NO key (never a part of one)');
   const scan2 = HK.keysOfScan(`[127.0.0.1]:2222 ssh-ed25519 ${KA}\n127.0.0.1 ssh-ed25519 ${KA}\n[127.0.0.1]:2222 ssh-ed25519 ${KB}\n`);
   ok(scan2.length === 2 && scan2[0].fp === HK.fingerprintOf(KA) && scan2[1].key === KB, 'a scan\'s keys, deduplicated, each with its fingerprint (the names are the scan\'s own, ignored)');
+  // B-7f0b: OpenSSH 10.6 has a host key type of its own, ssh-mldsa44-ed25519 — a type the table lacks cost the scan EVERY key it learned
+  const KQ = blob('ssh-mldsa44-ed25519', 3), scanQ = `box ssh-ed25519 ${KA}\nbox ssh-mldsa44-ed25519 ${KQ}\n`, seenQ = HK.keysOfScan(scanQ);
+  ok(seenQ.length === 2 && seenQ[0].key === KA && seenQ[1].type === 'ssh-mldsa44-ed25519' && seenQ[1].key === KQ && seenQ[1].fp === HK.fingerprintOf(KQ), 'a scan with a line of the type ssh-mldsa44-ed25519 yields every key', seenQ.map((k) => k.type));
+  const MT = mutantCopies('host-key-types', REPO);
+  const oldTable = MT.write('src/ssh-key-format.js', anchored(read('src/ssh-key-format.js'), ", 'ssh-mldsa44-ed25519']);", ']);', 'old-table'), 'old-table');
+  const OldScan = MT.load('src/host-keys.js', anchored(read('src/host-keys.js'), "const SKF = require('./ssh-key-format.js');", `const SKF = require(${JSON.stringify(oldTable)});`, 'old-table-scan'), 'old-table-scan');
+  ok(OldScan.keysOfScan(scanQ).length === 0 && OldScan.keysOfScan(`box ssh-ed25519 ${KA}\n`).length === 1, 'RED: a copy with the type table before it yields NO key of that scan (and still reads the scan without the line)');
   const banner = ['@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @', 'The fingerprint for the ED25519 key sent by the remote host is', 'SHA256:QgibyDN+7rw3QB56CaUdSmTUKuvnkFmSuWz1AmqpfwY.', 'Host key for [127.0.0.1]:2222 has changed and you have requested strict checking.', 'Host key verification failed.'].join('\n');
   const r1 = HK.hostKeyRefusal(pinnedRec, banner), r2 = HK.hostKeyRefusal(h22, 'No ED25519 host key is known for box and you have requested strict checking.\nHost key verification failed.'), r3 = HK.hostKeyRefusal(h22, 'me@box: Permission denied (publickey).');
   ok(r1 && r1.code === 'host-key-changed' && r1.fp === 'SHA256:QgibyDN+7rw3QB56CaUdSmTUKuvnkFmSuWz1AmqpfwY' && r1.pinned === true && /not the key pinned for it/.test(r1.message) && /Host key for \[127\.0\.0\.1\]:2222 has changed/.test(r1.sshLine) && r2 && r2.code === 'host-key-changed' && r2.pinned === false && /saw before/.test(r2.message) && r3 === null,
@@ -874,6 +881,15 @@ console.log('— ⑩ THE JUMP HOST\'s KEY (B-7f0b\'s remainder, 主开发 r3431)
   const AnyCurve = MJ.load('src/host-keys.js', anchored(HKJ, 'named.length > 0 && named.every((ty) => keys.some((k) => k.type === ty))', 'named.some((ty) => keys.some((k) => k.type === ty))', 'one-curve-no-line'), 'one-curve-no-line');
   const acR = AnyCurve.hostKeyRefusal(recE, curveSaid);
   ok(acR && acR.pinLine === 'none', 'RED CONTROL: a copy for which one pinned curve stands for the whole word tells a host that moved curve that its file has no line — the curve leg above would go red', acR && acR.message);
+  // B-7f0b: ssh's word MLDSA44-ED25519 names ONE type, as every word but ECDSA does: pinned ⇒ the file has no line; not pinned ⇒ a changed key
+  const mlSaid = 'No MLDSA44-ED25519 host key is known for plain.example.test and you have requested strict checking.\nHost key verification failed.';
+  const mlKey = blob('ssh-mldsa44-ed25519', 48), recQ = { ...recM, hostKeys: [...recM.hostKeys, { type: 'ssh-mldsa44-ed25519', key: mlKey, fp: HK.fingerprintOf(mlKey) }] };
+  const mlPinned = HK.hostKeyRefusal(recQ, mlSaid), mlOther = HK.hostKeyRefusal(recM, mlSaid);
+  ok(!!mlPinned && mlPinned.pinLine === 'none' && !!mlOther && mlOther.code === 'host-key-changed' && !mlOther.pinLine && /^plain showed an ssh host key that is not the key pinned for it/.test(mlOther.message),
+    '«No MLDSA44-ED25519 host key is known»: a record that pins that type is told its file has no line; one that pins only ed25519, that the key changed', [mlPinned && mlPinned.message, mlOther && mlOther.message]);
+  const NoWord = MJ.load('src/host-keys.js', anchored(HKJ, ", 'MLDSA44-ED25519': ['ssh-mldsa44-ed25519'] });", ' });', 'no-word-for-the-type'), 'no-word-for-the-type');
+  const nwR = NoWord.hostKeyRefusal(recQ, mlSaid);
+  ok(!!nwR && nwR.code === 'host-key-changed' && !nwR.pinLine, 'RED: a copy whose table of ssh\'s words lacks it tells the record that pins the type of a CHANGED key when only its file lost the line', nwR && nwR.message);
   // r3873 (5): the scan's and the press's own refusals in the page's words, in three languages
   ok(['host-key-none-seen', 'host-key-not-seen', 'host-key-jump-unchecked'].every((c) => sm.includes(`if (e && e.code === '${c}') return tr(`)) && /'host-key-known-unreadable', 'host-key-jump-unchecked'\]\.includes\(e\.code\)/.test(sm),
     'the page words the scan\'s «no key seen», the press\'s «a chosen key not shown» and the unchecked hop by their codes (they showed the hub\'s English sentence); the unchecked hop opens the dialog\'s scan');

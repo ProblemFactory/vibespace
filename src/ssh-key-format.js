@@ -120,7 +120,7 @@ function classifyPrivateKey(text) {
 // A pin is the owner's statement «these are that host's public keys»; ssh then refuses any other (StrictHostKeyChecking=yes
 // over a known_hosts file of ours) instead of trusting the first key it meets (accept-new = a MITM window at the first
 // connection). Read here, PURE, for the form (a paste judged as it is typed) and for the server (the file it writes).
-const HOST_KEY_TYPES = Object.freeze(['ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521', 'ssh-rsa', 'sk-ssh-ed25519@openssh.com', 'sk-ecdsa-sha2-nistp256@openssh.com']);
+const HOST_KEY_TYPES = Object.freeze(['ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521', 'ssh-rsa', 'sk-ssh-ed25519@openssh.com', 'sk-ecdsa-sha2-nistp256@openssh.com', 'ssh-mldsa44-ed25519']);   // the last: OpenSSH 10.6's hybrid key, the fourth line a git host publishes since 2026
 const KNOWN_HOSTS_MAX = Object.freeze({ keys: 64, bytes: 32 * 1024 });
 
 /** The key type a public-key blob names in its own first string (ssh wire form: uint32 length + the name) | null. */
@@ -145,23 +145,38 @@ function knownHostName(host) {
  *  why not (the words a paste's refusal says). */
 function hostKeyWhy(type, key) {
   if (!HOST_KEY_TYPES.includes(type)) return `no ssh key type (${HOST_KEY_TYPES.slice(0, 3).join(', ')} …) — one key per line, as ssh-keyscan prints it`;
+  return keyWhy(type, key);
+}
+/** its half that asks no table: a base64 key whose own wire bytes name `type` → null, else why not */
+function keyWhy(type, key) {
   if (typeof key !== 'string' || !/^[A-Za-z0-9+/]{16,}={0,3}$/.test(key)) return 'the key is not base64';
   if (blobType(key) !== type) return `the key's own bytes are not a ${type} key — a cut or mixed-up paste`;
   return null;
 }
 const isHostKey = (type, key) => hostKeyWhy(type, key) === null;
+/** A KEY OF A TYPE THIS VIBESPACE DOES NOT KNOW (a later one, or one OpenSSH dropped: ssh-dss): a type word in ssh's own form (printable,
+ *  no space or comma, at most 64) and a key that is one of that type by the same half — a published key, not a mixed-up paste. */
+const TYPE_WORD_RE = /^[A-Za-z0-9][A-Za-z0-9@._+-]{0,63}$/;
+const isUnknownKey = (type, key) => TYPE_WORD_RE.test(String(type)) && !HOST_KEY_TYPES.includes(type) && keyWhy(type, key) === null;
 
 /**
- * parseKnownHosts(text) → {ok: true, keys: [{names, hashed, type, key}]} | {ok: false, line, why}. Never throws.
+ * parseKnownHosts(text, {leaveOutUnknown}) → {ok: true, keys: [{names, hashed, type, key}], left: [{line, names, hashed, type}]} |
+ *   {ok: false, line, why}. Never throws.
  *   A line is `[names] type base64 [comment]` — what ssh-keyscan prints and what a git host publishes. `names` = a comma
  *   list (plain names, `[host]:port`, hashed `|1|salt|hash`); a line of `type base64` alone names no host (names: null).
  *   Blank lines and `#` comments are skipped. REFUSED, with the line: a marker line (@cert-authority / @revoked is no pin),
  *   no known key type, a key that is not base64, a key whose own bytes name another type (a cut or mixed-up paste).
+ *   `leaveOutUnknown` (B-7f0b, the clone road ALONE — plugin-install.js pinnedHostsText): a line whose key is of a type not known here
+ *   and names that type itself (isUnknownKey) is LEFT OUT and answered in `left`, by line and type, instead of refusing every other
+ *   line. It passes every other check first. Without it such a line is refused, as ever: the form tells the person who pasted it, by
+ *   its line. Leaving a line out only NARROWS a pin; who asks for it says what was left out, and refuses when no key is left.
+ *   A SECOND KEY ON ONE LINE (a lost line break) is never read as a comment in silence: of a known type, refused on every road; of an
+ *   unknown type, refused without the option and, with it, answered in `left` like a line of its own.
  */
-function parseKnownHosts(text) {
+function parseKnownHosts(text, { leaveOutUnknown = false } = {}) {
   const s = String(text == null ? '' : text).replace(/\r\n/g, '\n');
   if (s.length > KNOWN_HOSTS_MAX.bytes) return { ok: false, line: 0, why: `at most ${KNOWN_HOSTS_MAX.bytes / 1024} KiB` };
-  const keys = [];
+  const keys = [], left = [];
   const lines = s.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].trim();
@@ -169,13 +184,18 @@ function parseKnownHosts(text) {
     const no = (why) => ({ ok: false, line: i + 1, why });
     if (t.startsWith('@')) return no('a marker line (@cert-authority, @revoked) is not a pinned key');
     const f = t.split(/\s+/);
-    const at = HOST_KEY_TYPES.includes(f[0]) ? 0 : HOST_KEY_TYPES.includes(f[1]) ? 1 : -1;
+    const known = HOST_KEY_TYPES.includes(f[0]) ? 0 : HOST_KEY_TYPES.includes(f[1]) ? 1 : -1;
+    const unknown = known >= 0 || !leaveOutUnknown ? -1 : isUnknownKey(f[0], f[1]) ? 0 : isUnknownKey(f[1], f[2]) ? 1 : -1;
+    const at = known >= 0 ? known : unknown;
     if (at < 0) return no(`no ssh key type (${HOST_KEY_TYPES.slice(0, 3).join(', ')} …) — one key per line, as ssh-keyscan prints it`);
     const type = f[at], key = f[at + 1] || '';
-    const bad = hostKeyWhy(type, key);
-    if (bad) return no(bad);
+    if (unknown < 0) {   // (a key left out was judged by the same half, keyWhy)
+      const bad = hostKeyWhy(type, key);
+      if (bad) return no(bad);
+    }
     // a second key on the same line (a lost line break) would be read as a comment and silently not pinned (unit 1's reader)
-    if (f.slice(at + 2).some((x) => HOST_KEY_TYPES.includes(x))) return no('two keys on one line — one key per line');
+    const rest = f.slice(at + 2), later = rest.filter((x, j) => isUnknownKey(x, rest[j + 1]));
+    if (rest.some((x) => HOST_KEY_TYPES.includes(x)) || (later.length && !leaveOutUnknown)) return no('two keys on one line — one key per line');
     const names = [], hashed = [];
     if (at === 1) {
       // a negated (!host) or wildcard (*, ?) name is ssh's own matching language, not a pin of one host: refused by name
@@ -186,10 +206,12 @@ function parseKnownHosts(text) {
         if (h) hashed.push({ salt: h[1], hash: h[2] }); else if (n) names.push(n.toLowerCase());
       }
     }
-    keys.push({ names: at === 1 ? names : null, hashed, type, key });
-    if (keys.length > KNOWN_HOSTS_MAX.keys) return no(`at most ${KNOWN_HOSTS_MAX.keys} keys`);
+    const row = { names: at === 1 ? names : null, hashed, type };
+    if (unknown >= 0) left.push({ line: i + 1, ...row }); else keys.push({ ...row, key });
+    for (const x of later) left.push({ line: i + 1, ...row, type: x });
+    if (keys.length + left.length > KNOWN_HOSTS_MAX.keys) return no(`at most ${KNOWN_HOSTS_MAX.keys} keys`);
   }
-  return { ok: true, keys };
+  return { ok: true, keys, left };
 }
 
 module.exports = { classifyPrivateKey, opensshV1Info, parseKnownHosts, hostKeyWhy, isHostKey, knownHostName, blobType, HOST_KEY_TYPES, KNOWN_HOSTS_MAX };

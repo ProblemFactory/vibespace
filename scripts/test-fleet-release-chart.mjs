@@ -9,6 +9,8 @@
 //   by the guard shape; no credential as a literal env value; the default branch's lines as today. K3's CURE (主开发 r6932 / r6955):
 //   the generation IS the target's id (the model's ID_RE), the address an ORIGIN as strict as a pattern can be (the plan's ORIGIN_RE,
 //   character for character) and MEASURED against the pod's own rule, the peer refused unless whole, the notes' hold and judge
+//   ROW B-7f0b: THE ENTRY POLICY's WRITTEN STEPS (deploy/README.md): the owner turns the policy on by them, so they name every key the
+//   template reads, and the neighbour check stands before the switch AND after it (a network plugin that ignores the policy says nothing)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -140,5 +142,39 @@ console.log('§2 each law with its red');
   ok(lawsOf(MAIN, holdRed).includes('the notes say the hold and that the pod judges the address'), 'RED: «the notes say the hold» — a notes mutant without its «Never» breaks it');
   const rbacRed = OTHERS + '\n---\napiVersion: rbac.authorization.k8s.io/v1\nkind: Role\n';
   ok(lawsOf(MAIN, NOTES, rbacRed).includes('zero RBAC text and no ServiceAccount'), 'RED: a Role in another template of the chart breaks «zero RBAC text»');
+}
+
+console.log('§ the entry policy\'s written steps (row B-7f0b): deploy/README.md against the template');
+{
+  const PAGE = fs.readFileSync(path.join(ROOT, 'deploy/README.md'), 'utf8');
+  /** → what the page's section lacks: its steps in order, each key the template reads, what is cut beside the app port, the default */
+  const stepsOf = (page, main = MAIN, values = VALUES) => {
+    const a = page.indexOf('\n## The entry policy'), b = a < 0 ? -1 : page.indexOf('\n## ', a + 5), sec = a < 0 ? '' : page.slice(a, b < 0 ? undefined : b), bad = [];
+    const keys = [...new Set([...main.matchAll(/\$ing\.([A-Za-z]+)/g)].map((m) => m[1]))];
+    if (keys.length !== 4) bad.push(`the template reads ${keys.length} keys, not the four (${keys.join(', ')})`);
+    for (const k of keys) if (!sec.includes(`networkPolicy.ingress.${k}`) && !sec.includes(`\`${k}\``)) bad.push(`the key ${k} is not named`);   // as a key: «enabled» alone is metrics.enabled too
+    const at = ['**Before: the neighbour check.**', '**Read the server dry run**', '**The switch**', '**After: the same neighbour check.**', '**What must still work**', '**The way back**'].map((s) => sec.indexOf(s));
+    if (at.some((x, i) => x < 0 || (i > 0 && x <= at[i - 1]))) bad.push(`the steps are not in their order (${at.join(', ')})`);
+    const step = (i) => sec.slice(at[i], at[i + 1]);
+    if (!step(0).includes('curl -sS -m 5 -o /dev/null -w \'%{http_code}\\n\' http://<pod address>:3456/login')) bad.push('the check before the switch has no command');
+    // the second check asks the LIVE pod: an upgrade may have rebuilt it, and a dead address prints the very 000 the check waits for
+    if (!/get pods -o wide/.test(step(3)) || !/wait until the pod is Ready/.test(step(3)) || !/While that page answers/.test(step(3)) || !/`curl` of step 1/.test(step(3)) || !step(3).includes('`000`')) bad.push('the check after the switch may ask a dead address');
+    if (!sec.includes('**Any other port of the pod**')) bad.push('it does not say that every other port of the pod is cut');
+    if (!/\n {2}ingress:\n {4}enabled: false\n/.test(values) || !sec.includes('`networkPolicy.ingress.enabled` (default `false`)')) bad.push('the default is not off in both');
+    return bad;
+  };
+  const now = stepsOf(PAGE);
+  ok(now.length === 0, 'the steps: the neighbour check with its command, the dry run, the switch, the SAME check again at the live pod\'s address while its page answers, what must still work, the way back; every key the template reads is named; every other port said cut; off by default', now);
+  const swap = PAGE.split('**Before: the neighbour check.**').join('\u0000').split('**After: the same neighbour check.**').join('**Before: the neighbour check.**').split('\u0000').join('**After: the same neighbour check.**');
+  const reds = [
+    ['the steps are not in their order', stepsOf(swap), 'the check before the switch and the one after it swapped'],
+    ['the key extraCidrs is not named', stepsOf(PAGE.split('extraCidrs').join('extraCidr')), 'a key misspelled'],
+    ['the key enabled is not named', stepsOf(PAGE.split('networkPolicy.ingress.enabled').join('networkPolicy.ingress.on')), 'the switch itself unnamed while `metrics.enabled` stands beside it'],
+    ['the key extraPods is not named', stepsOf(PAGE, anchored(MAIN, '{{- range $ing.extraCidrs }}', '{{- range $ing.extraPods }}{{- end }}{{- range $ing.extraCidrs }}', 'a fifth key')), 'a key the template gained and the page does not name'],
+    ['the check after the switch may ask a dead address', stepsOf(anchored(PAGE, 'Read it again (`kubectl -n <namespace> get pods -o wide`), wait until the pod is Ready,\n   and open the owner\'s page. ', '', 'the address not read again')), 'the second check at the address read before the upgrade'],
+    ['it does not say that every other port of the pod is cut', stepsOf(anchored(PAGE, '- **Any other port of the pod**, for one', '- For one', 'the other ports unsaid')), 'the closed ports left out'],
+    ['the default is not off in both', stepsOf(PAGE, MAIN, anchored(VALUES, '\n  ingress:\n    enabled: false\n', '\n  ingress:\n    enabled: true\n', 'on by default')), 'the policy on by default'],
+  ];
+  for (const [want, got, what] of reds) ok(got.some((x) => x.startsWith(want)), `RED: ${what} — «${want}»`, got);
 }
 report();

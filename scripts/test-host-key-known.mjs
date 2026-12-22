@@ -78,6 +78,14 @@ console.log('① THE READER: the keys this hub already trusts for a record');
   const Skip = M.load('src/host-keys.js', anchored(SRC, "    if (revoked.has(k.key)) continue;   // r1602 (1): revoked anywhere in the file ⇒ never this machine's pin\n", '', 'revoked-skipped'), 'revoked-skipped');
   const rr = await Skip.knownKeysOf({ host: 'box-r', port: 22 }, { file: rev });
   ok(rr.some((k) => k.key === KR), 'CONTROL (the release\'s reader: a marker line skipped, not honoured — a copy): the revoked key would be pinned — RED');
+  // B-7f0b: the type ssh-mldsa44-ed25519 is read by the pin AND by the revocations — ONE table for both, or a revoked key is offered
+  const KMR = blob('ssh-mldsa44-ed25519', 'revoked'), KMK = blob('ssh-mldsa44-ed25519', 'kept'), rev3 = path.join(tmp, 'known_hosts.revoked3');
+  fs.writeFileSync(rev3, ['box-m ssh-mldsa44-ed25519 ' + KMR, '@revoked * ssh-mldsa44-ed25519 ' + KMR, 'box-m ssh-mldsa44-ed25519 ' + KMK].join('\n') + '\n');
+  const m1 = await HK.knownKeysOf({ host: 'box-m', port: 22 }, { file: rev3 });
+  ok(m1.length === 1 && m1[0].key === KMK && m1[0].type === 'ssh-mldsa44-ed25519', `a revoked key of the type ssh-mldsa44-ed25519 is never offered; the host's other key of that type is (${m1.length})`);
+  const TwoTables = M.load('src/host-keys.js', anchored(SRC, 'i > 0 && SKF.HOST_KEY_TYPES.includes(x));', "i > 0 && x !== 'ssh-mldsa44-ed25519' && SKF.HOST_KEY_TYPES.includes(x));", 'revocations-older-table'), 'revocations-older-table');
+  const m2 = await TwoTables.knownKeysOf({ host: 'box-m', port: 22 }, { file: rev3 });
+  ok(m2.some((k) => k.key === KMR), 'CONTROL (the revocations read by an older table than the pins, a copy): the revoked key would be pinned — RED');
   // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW): the file read SHORT (its first line, the trust
   // line, read; its @revoked mark not) is «not read» — refused by name (host-key-known-unreadable), never the revoked key pinned. RED
   // CONTROL: the release's single read (sliced to its count, taken as the whole file)

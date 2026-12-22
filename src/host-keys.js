@@ -174,7 +174,7 @@ function hostKeyWords(stderr) {
   return { fp: fp ? fp[1] : null, said: said.slice(0, 200) };
 }
 /** r3873 (1): ssh's word for a key's type in «No <TYPE> host key is known for …» → the key types that word names */
-const SSH_TYPE_NAMED = Object.freeze({ RSA: ['ssh-rsa'], DSA: ['ssh-dss'], ECDSA: ['ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521'], ED25519: ['ssh-ed25519'], 'ECDSA-SK': ['sk-ecdsa-sha2-nistp256@openssh.com'], 'ED25519-SK': ['sk-ssh-ed25519@openssh.com'] });
+const SSH_TYPE_NAMED = Object.freeze({ RSA: ['ssh-rsa'], DSA: ['ssh-dss'], ECDSA: ['ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521'], ED25519: ['ssh-ed25519'], 'ECDSA-SK': ['sk-ecdsa-sha2-nistp256@openssh.com'], 'ED25519-SK': ['sk-ssh-ed25519@openssh.com'], 'MLDSA44-ED25519': ['ssh-mldsa44-ed25519'] });
 /** The refusal BY NAME (`host-key-changed`) for a record, or null. */
 const nameOfSaid = (said) => { const m = /host key for (\S+) has changed|host key is known for (\S+)/i.exec(String(said || '')); return String(m ? (m[1] || m[2]) : '').replace(/^\[([^\]]+)\](?::\d+)?$/, '$1').toLowerCase(); };
 function hostKeyRefusal(h, stderr) {

@@ -456,6 +456,61 @@ console.log('— the ssh host-key pin of the Plugin Git credential (lane lg-remo
   ok(gateOf(vGood.ok) && !vBad.ok && gateOf(/line 1/.test(vBad.errors.knownHosts)) && !vNone.ok && gateOf(fld) && fld.multiline === true && fld.secret === false && fld.required === false,
     'the plugin-git row has an OPTIONAL multiline knownHosts (public keys: not a secret); its validator is parseKnownHosts (the line named) and wants at least one key', { vBad: vBad.errors, vNone: vNone.errors });
 
+  // ①b B-7f0b: A PUBLISHED KEY OF A TYPE THIS VIBESPACE DOES NOT KNOW never costs the other lines their pin — on the clone road ALONE (a
+  // preset skips the form); the form refuses it by its line, as ever. The known part first: the fourth line a git host publishes today
+  const SKF_REL = 'src/ssh-key-format.js', PI_REL = 'src/server/plugin-install.js', SKFS = read(SKF_REL), PIS = read(PI_REL);
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const TB = mutantCopies('plugin-trust-hostkey', REPO);
+  const skfCopy = (from, to, tag) => TB.load(SKF_REL, editAnchor(SKFS, from, to, SKF_REL), tag), piCopy = (from, to, tag) => TB.load(PI_REL, editAnchor(PIS, from, to, PI_REL), tag);
+  const LATER = 'ssh-later-ed25519';   // a made-up type: no table holds it
+  const KR = blob('ssh-rsa', 4), KM = blob('ssh-mldsa44-ed25519', 5), KL = blob(LATER, 6), KD = blob('ssh-dss', 7), REPO_TEST = { host: 'repo.test' };
+  const OPT = { leaveOutUnknown: true };
+  /** the clone road's text and what it heard left out, or its refusal */
+  const pinOf = (mod, text) => { const heard = []; try { return { text: mod.pinnedHostsText(REPO_TEST, text, (l) => heard.push(...l)), heard }; } catch (e) { return { code: e.code, message: String(e.message), heard }; } };
+  const four = [['ssh-ed25519', KA], ['ssh-rsa', KR], ['ecdsa-sha2-nistp256', KC], ['ssh-mldsa44-ed25519', KM]].map(([ty, k]) => `repo.test ${ty} ${k}\n`).join('');
+  const p4 = SKF.parseKnownHosts(four), t4 = pinOf(PI, four), v4 = IR.validateValues('plugin-git', { knownHosts: four });
+  ok(p4.ok === true && p4.keys.length === 4 && p4.left.length === 0 && t4.text === four && t4.heard.length === 0 && v4.ok === true, 'four published lines (ed25519, rsa, ecdsa, mldsa44-ed25519): four keys, the form takes them, the pin holds all four under the alias', { p4: p4.ok || p4, t4: t4.message });
+  const r4 = skfCopy(", 'ssh-mldsa44-ed25519']);", ']);', 'old-table').parseKnownHosts(four);
+  ok(r4.ok === false && r4.line === 4 && /no ssh key type/.test(r4.why), 'RED: the type table before it refuses the whole paste at its fourth line', r4);
+
+  const later = `repo.test ssh-ed25519 ${KA}\nrepo.test ${LATER} ${KL} a comment\nother.test ${LATER} ${KL}\nrepo.test ecdsa-sha2-nistp256 ${KC}\n${LATER} ${KL}\nrepo.test ssh-dss ${KD}\n`;
+  const kept = `repo.test ssh-ed25519 ${KA}\nrepo.test ecdsa-sha2-nistp256 ${KC}\n`, tL = pinOf(PI, later), vL = IR.validateValues('plugin-git', { knownHosts: later }), pL = SKF.parseKnownHosts(later);
+  ok(tL.text === kept && JSON.stringify(tL.heard) === JSON.stringify([{ line: 2, type: LATER }, { line: 5, type: LATER }, { line: 6, type: 'ssh-dss' }]),
+    'THE CLONE ROAD: a key of an unknown type (one nobody knows yet, and ssh-dss) is left out by its line and type, the host\'s other keys pin it; another host\'s left-out line is not said', tL);
+  ok(vL.ok === false && /line 2/.test(vL.errors.knownHosts) && pL.ok === false && pL.line === 2, 'THE FORM: the same paste is refused by its line, as before — nothing a person pastes is dropped in silence', vL.errors);
+  const rL = pinOf(piCopy(', { leaveOutUnknown: true });', ');', 'whole-paste-refused'), later);
+  ok(rL.code === 'plugin_git_hostkey' && /line 2/.test(rL.message) && rL.text === undefined, 'RED: a clone road that asks as the form does refuses the whole pin at that line', rL);
+
+  const none = `repo.test ${LATER} ${KL}\nother.test ssh-ed25519 ${KB}\n`, tN = pinOf(PI, none);
+  ok(tN.code === 'plugin_git_hostkey' && /hold none for repo\.test that this VibeSpace can check/.test(tN.message) && tN.message.includes(`line 1 ${LATER}`) && tN.message.includes('Integrations → Plugins → Plugin Git repository → Host keys') && !tN.message.includes(KL) && tN.heard.length === 0,
+    'nothing but unknown types for this host: refused by name, the line and type said (never the key), its door named', tN);
+  const rN = pinOf(piCopy('  if (!keys.length) throw', '  if (!keys.length && !left.length) throw', 'no-key-left-goes-on'), none);
+  ok(rN.text === '', 'RED: a copy that does not refuse it answers an EMPTY pin — which the clone reads as no pin at all (the first key trusted)', rN);
+
+  const mixed = SKF.parseKnownHosts(`repo.test ssh-ed25519 ${KA}\nrepo.test ${LATER} ${KB}\n`, OPT);
+  ok(mixed.ok === false && mixed.line === 2, 'an unknown type word over ANOTHER type\'s bytes is a mixed-up paste: refused with its line on the clone road too', mixed);
+  const mixedR = skfCopy("!HOST_KEY_TYPES.includes(type) && keyWhy(type, key) === null;", "!HOST_KEY_TYPES.includes(type) && keyWhy(blobType(key), key) === null;", 'bytes-not-asked').parseKnownHosts(`repo.test ssh-ed25519 ${KA}\nrepo.test ${LATER} ${KB}\n`, OPT);
+  ok(mixedR.ok === true && mixedR.left.length === 1, 'RED: a copy that does not ask the key\'s own bytes leaves the mixed-up line out and goes on', mixedR);
+
+  const bads = [`repo.test ${LATER} ${KL} repo.test ssh-ed25519 ${KA}`, `*.test ${LATER} ${KL}`, `repo.test,!repo.test ${LATER} ${KL}`, `@revoked repo.test ${LATER} ${KL}`, `repo.test ${LATER} not*base64*at-all`].map((l) => SKF.parseKnownHosts(`# x\n${l}\n`, OPT));
+  const over = `repo.test ${LATER} ${KL}\n`.repeat(65), cap = SKF.parseKnownHosts(over, OPT);
+  ok(bads.every((r) => r.ok === false && r.line === 2) && /two keys on one line/.test(bads[0].why) && /wildcard/.test(bads[1].why) && /negated/.test(bads[2].why) && /marker/.test(bads[3].why) && cap.ok === false && /64 keys/.test(cap.why),
+    'a line left out passes EVERY OTHER CHECK first: two keys on one line (a known key hidden behind it), a wildcard or negated name, a marker, a key that is not base64, the cap', bads.map((r) => r.why));
+  const early = skfCopy("    const type = f[at], key = f[at + 1] || '';\n", "    if (unknown >= 0) { left.push({ line: i + 1, names: null, hashed: [], type: f[at] }); continue; }\n    const type = f[at], key = f[at + 1] || '';\n", 'left-out-first');
+  const earlyOf = [`repo.test ${LATER} ${KL} repo.test ssh-ed25519 ${KA}\n`, `*.test ${LATER} ${KL}\n`, `repo.test,!repo.test ${LATER} ${KL}\n`, over].map((x) => early.parseKnownHosts(x, OPT));
+  ok(earlyOf.every((r) => r.ok === true && r.keys.length === 0), 'RED: a copy that leaves the line out before those checks loses the known key behind it without a word, and takes the wildcard, the negated name and a list over the cap', earlyOf.map((r) => r.ok || r.why));
+  // a SECOND key of an unknown type on one line (a lost line break) is never read as a comment in silence
+  const glued = [`repo.test ssh-ed25519 ${KA} repo.test ${LATER} ${KL}\n`, `repo.test ${LATER} ${KL} repo.test ssh-dss ${KD}\nrepo.test ssh-ed25519 ${KA}\n`];
+  const g1 = pinOf(PI, glued[0]), g2 = pinOf(PI, glued[1]), gForm = glued.map((x) => SKF.parseKnownHosts(x));
+  ok(g1.text === `repo.test ssh-ed25519 ${KA}\n` && JSON.stringify(g1.heard) === JSON.stringify([{ line: 1, type: LATER }]) && g2.text === `repo.test ssh-ed25519 ${KA}\n` && JSON.stringify(g2.heard) === JSON.stringify([{ line: 1, type: LATER }, { line: 1, type: 'ssh-dss' }]) && gForm.every((r) => r.ok === false && r.line === 1) && /two keys on one line/.test(gForm[0].why),
+    'a lost line break before a key of an unknown type: the clone road pins the known key and SAYS the other, by line and type; the form refuses the line', { g1, g2, gForm: gForm.map((r) => r.why) });
+  const mute = skfCopy('later = rest.filter((x, j) => isUnknownKey(x, rest[j + 1]));', 'later = [];', 'a-second-key-is-a-comment');
+  ok(mute.parseKnownHosts(glued[0]).ok === true && mute.parseKnownHosts(glued[0], OPT).left.length === 0, 'RED: a copy that knows only the table\'s types reads that second key as a comment, on both roads without a word');
+  // a refusal names three lines and how many more: its door stays inside what a notice shows (400 characters)
+  const nine = `repo.test ${LATER} ${KL}\n`.repeat(9), tM = pinOf(PI, nine), rM = pinOf(piCopy('leftOutWords(left, 3)', 'leftOutWords(left)', 'every-line-named'), nine);
+  ok(tM.message.includes(`line 1 ${LATER}, line 2 ${LATER}, line 3 ${LATER} and 6 more`) && tM.message.slice(0, 400).includes('Integrations → Plugins → Plugin Git repository → Host keys'), 'nine lines left out: the refusal names three and «6 more», its door within the first 400 characters', tM.message);
+  ok(!rM.message.slice(0, 400).includes('Integrations → Plugins'), 'RED: a refusal that names all nine pushes its door past them');
+
   // ② a pinned clone (recorded): ONLY this host's keys, under its own name, in a 0600 file beside the key; strict over it alone; shredded
   credValues = { host: 'repo.test', deployKey: KEYTEXT, knownHosts: `repo.test,10.0.0.9 ssh-ed25519 ${KA}\nother.test ssh-ed25519 ${KB}\n${hashed('repo.test', Buffer.alloc(20, 9))} ecdsa-sha2-nistp256 ${KC}\n${hashed('other.test', Buffer.alloc(20, 9))} ssh-ed25519 ${KB}\n` };
   FX.resetCalls();
@@ -469,6 +524,17 @@ console.log('— the ssh host-key pin of the Plugin Git credential (lane lg-remo
   // a host with a port: a paste names it plain or as [host]:port (ssh tries both) — every such key is kept, written under the alias
   const pp = PI.pinnedHostsText({ host: 'git.example.test:2222' }, `[git.example.test]:2222 ssh-ed25519 ${KA}\ngit.example.test ssh-ed25519 ${KB}\nother.test ecdsa-sha2-nistp256 ${KC}\n`);
   ok(pp === `git.example.test ssh-ed25519 ${KA}\ngit.example.test ssh-ed25519 ${KB}\n`, 'a git host with a port: its [host]:port and plain lines are both kept and written under the alias (the host alone); another host\'s dropped', pp);
+  // B-7f0b, the same road end to end: the clone is pinned by the known keys, and the journal says what was left out — the line and the type
+  {
+    const said = [], PLj = PI.create({ rootDir: GR, log: { log: (l) => said.push(String(l)), warn() {} }, integrations: () => store, gitBin: FX.WRAP });
+    credValues = { host: 'repo.test', deployKey: KEYTEXT, knownHosts: later }; FX.resetCalls();
+    await PLj.install({ source: 'git', value: URL_SSH, ref: 'v1', credential: 'auto' });
+    const fj = fetchOf(FX.calls()), line = said.filter((l) => l.includes('left out'));
+    ok(!!fj && !!fj.kh && fj.kh.text === kept && /StrictHostKeyChecking=yes/.test(fj.env.GIT_SSH_COMMAND) && line.length === 1 && line[0].includes(`line 2 ${LATER}, line 5 ${LATER}, line 6 ssh-dss`) && !said.some((l) => l.includes(KL) || l.includes(KD)),
+      'a fleet preset with a line of an unknown type: the clone runs STRICT over the other keys, and ONE journal line names the lines and types left out, never a key', { kh: fj && fj.kh && fj.kh.text, line });
+    credValues = { host: 'repo.test', deployKey: KEYTEXT, knownHosts: none }; const nj = FX.calls().length, ej = await thr(PLj.install({ source: 'git', value: URL_SSH, credential: 'auto' }));
+    ok(!!ej && ej.code === 'plugin_git_hostkey' && FX.calls().length === nj, 'with no key left for the host the clone is refused before git runs, in \'auto\' too — never an unpinned clone in its place', ej && ej.message);
+  }
   ok(gateOf(f2) && !fs.existsSync(f2.kh.dir) && gateOf(f2.kh.witness) && !held(f2.kh.witness, KA) && !held(f2.key.witness, 'Zml4dHVyZS1waW5uZWQta2V5'),
     'after the clone the pin\'s file is SHREDDED with the key (its inode — a hard-link witness — holds other bytes) and the folder gone');
   // ③ no pin ⇒ the road as it was (the first key is trusted)
@@ -498,6 +564,12 @@ console.log('— the ssh host-key pin of the Plugin Git credential (lane lg-remo
   const bare = 'Host key verification failed.\nfatal: Could not read from remote repository.';
   const g5c = PI.gitFailure(new Error(bare), { url: URL_SSH, ref: null, cred: null }), g5d = PI.gitFailure(new Error(bare), { url: URL_SSH, ref: null, cred: { kind: 'key', host: 'repo.test', knownHosts: 'x' } });
   ok(g5c.code === 'plugin_git_auth' && gateOf(/anonymous clone/.test(g5c.message)) && g5d.code === 'plugin_git_hostkey' && gateOf(/no ssh host key the Plugin Git credential pins/.test(g5d.message)) && verdictOf(g5d.message.includes('Integrations → Plugins → Plugin Git repository → Host keys')), 'a bare «Host key verification failed» unpinned stays plugin_git_auth (a first clone that could not ask); pinned it is plugin_git_hostkey', [g5c, g5d].map((e) => `${e.code}: ${String(e.message).slice(0, 100)}`));
+  // B-7f0b: a pin of nothing but the newest type meets the same words in an ssh client that skips the line — its door says what is missing
+  const newest = `repo.test ssh-mldsa44-ed25519 ${KM}\n`, failOf = (mod, knownHosts, words = bare) => mod.gitFailure(new Error(words), { url: URL_SSH, ref: null, cred: { kind: 'key', host: 'repo.test', knownHosts } });
+  const g5n = failOf(PI, newest), g5m = failOf(PI, `${newest}repo.test ssh-ed25519 ${KA}\n`), g5h = failOf(PI, newest, banner), g5r = failOf(piCopy('const door = newestOnly ? ', 'const door = false ? ', 'the-newest-type-unsaid'), newest);
+  ok(g5n.code === 'plugin_git_hostkey' && /holds only ssh-mldsa44-ed25519 keys, which an ssh client before OpenSSH 10\.6 cannot check/.test(g5n.message) && g5n.message.includes('Integrations → Plugins → Plugin Git repository → Host keys') && [g5m, g5h].every((e) => !/holds only/.test(e.message) && /if the host really changed its keys/.test(e.message)),
+    'a pin of only ssh-mldsa44-ed25519 keys that ssh could not use: told to paste the host\'s OTHER keys beside them; a pin with another key, and a changed key\'s banner, keep the words they had', [g5n, g5m, g5h].map((e) => e.message));
+  ok(!/holds only/.test(g5r.message) && /paste its published ones/.test(g5r.message), 'RED: a copy without it tells the person to paste what was pasted already', g5r.message);
   ok(gateOf(e5) && e5.code === 'plugin_git_hostkey' && gateOf(/No ED25519 host key is known for repo\.test/.test(e5.message)) && gateOf(e5.message.includes('paste its published ones in Integrations → Plugins → Plugin Git repository → Host keys')) && gateOf(g5.message.includes('paste its published ones in Integrations → Plugins → Plugin Git repository → Host keys')) && gateOf(f5) && !fs.existsSync(f5.kh.dir) && g5.code === 'plugin_git_hostkey' && gateOf(/it showed SHA256:QgibyDN\+7rw3QB56CaUdSmTUKuvnkFmSuWz1AmqpfwY/.test(g5.message)) && gateOf(/Host key for repo\.test has changed/.test(g5.message)) && gateOf(/pins/.test(g5.message)) && g5b.code === 'plugin_git_auth',
     'ssh\'s refusal of a key ⇒ plugin_git_hostkey with ssh\'s own line and the fingerprint the host showed (never plugin_git_auth); a refused deploy key stays plugin_git_auth; the files shredded on that way out', [e5, g5, g5b].map((e) => e && `${e.code}: ${String(e.message).slice(0, 140)}`));
 
