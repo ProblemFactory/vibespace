@@ -10,7 +10,7 @@
 //   · the three measures are taken by the kit's own read-only watch (the target reaching the pod — in «open», right after the target
 //     is set; the press to the stop and the rebuild — in «watch», while the owner does the one press);
 //   · ONE report file, which the owner hands back: each step appends its section and its attention counts.
-// No lane, gate or suite runs this against a cluster: scripts/test-fleet-stage.mjs §11 runs it whole against the stand-in programs.
+// No lane, gate or suite runs this against a cluster: scripts/test-fleet-accept.mjs runs it whole against the stand-in programs.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -386,4 +386,4 @@ async function main() {
   for (const n of run.notes) say(n);
   process.exit(code);
 }
-main().catch((e) => { lastWords(`\nSTOPPED: ${P.shown(String(e && e.message), 200)}\n${stopSays ? `STOPPED: ${stopSays}\n` : ''}`, outGone); if (scratch) scratch.remove(); process.exit(1); });   // its own line: a fault may come behind a prompt
+main().catch((e) => { lastWords(`\nSTOPPED: ${A.wordsOf(e && e.message, 200)}\n${stopSays ? `STOPPED: ${stopSays}\n` : ''}`, outGone); if (scratch) scratch.remove(); process.exit(1); });   // its own line: a fault may come behind a prompt

@@ -1,5 +1,5 @@
 'use strict';
-// THE FAKE helm AND kubectl of scripts/test-fleet-stage.mjs (row B-079b K5's runners, R1): ONE made-up fleet in a state file beside
+// THE FAKE helm AND kubectl of scripts/test-fleet-stage.mjs and scripts/test-fleet-accept.mjs (row B-079b K5's runners, R1): ONE made-up fleet in a state file beside
 // this file (the suite copies it into its scratch root, the two programs into `bin/` there), every call logged (the program, its argument array, its environment's NAMES — never a value). No network,
 // no cluster: the owner's commands run against this only. Made-up names throughout.
 // THE TOOL's MEASURED FACTS, modelled so a leg can bite (主开发 r7262 (3), r7313): `helm list` hides every release that is not

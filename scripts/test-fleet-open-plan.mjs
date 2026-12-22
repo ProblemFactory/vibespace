@@ -13,7 +13,7 @@
 //   §8 (主开发 r7771) THE NAMES CENSUS: every name and key the runners use in a cluster, pinned to its counterpart's OWN text (the
 //      service's manifests, the chart, the README, the Dockerfile, the entrypoint, the product's readers); the names no tree text
 //      settles are on KIT_READS_FIRST; no runner spells a pinned name itself
-//   §9 (主开发 r7760 (2)) THE ACCEPTANCE KIT's judgments (src/fleet-accept-plan.js; the kit whole is test-fleet-stage §11): the
+//   §9 (主开发 r7760 (2)) THE ACCEPTANCE KIT's judgments (src/fleet-accept-plan.js; the kit whole is test-fleet-accept): the
 //      read-first rows, the proofs with their words, the token's one-cluster config, the measures, the attention, the report
 //   §10 (主开发 r15049) WHO ELSE HOLDS THE RIGHTS the road rests on: a rule allows as the platform says, a list not read is never zero
 //      holders, the platform's own apart and EVERYBODY never among them, names never in the report

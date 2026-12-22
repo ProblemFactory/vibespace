@@ -3,8 +3,8 @@
 // «factsStillToConfirm», «ownerMustReadOnTheCluster»): its judgments, PURE (no file, no socket, no clock, no child process; a row of
 // test-architecture's PURE set). deploy/fleet-release/accept.mjs runs ONE command a step against the owner's TEST namespace, with the
 // owner's own rights, and hands the answers here; every row comes back «as expected» (or «as the tree says») or what differed, WORD
-// FOR WORD — bounded, printable, a token never among them. No lane, gate or suite runs the kit against a cluster: scripts/test-fleet-stage
-// §11 runs it whole against the stand-in programs, and its report's ATTENTION section is what the owner's minutes are measured by.
+// FOR WORD — bounded, printable, a token never among them. No lane, gate or suite runs the kit against a cluster: scripts/test-fleet-accept
+// runs it whole against the stand-in programs, and its report's ATTENTION section is what the owner's minutes are measured by.
 const O = require('./fleet-open-plan.js');
 const S = require('./fleet-stage-plan.js');
 const MODEL = require('./pod-update-model.js');

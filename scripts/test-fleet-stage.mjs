@@ -22,96 +22,21 @@
 //   the proofs and before the service starts, read again before the write and read back after it (REDs) · another hand's rule is leaned on only
 //   where it leads to every address read, else refused by name with the rule to add (its RED: test-fleet-open-plan) · a way nobody could prove is
 //   said so in the last word (RED) · the close takes away an open's rule, never one without its mark (RED), and a rule that lost its mark is said with
-//   the one command (REDs) · a stop at either write ends 130 and says what is left (REDs) · the kit's rows
+//   the one command (REDs) · a stop at either write ends 130 and says what is left (REDs)
+// THE SPLIT (主开发 r15541 / r15584): §11, the owner's acceptance kit, is scripts/test-fleet-accept.mjs; the world both suites read — the tree's names, the
+// made-up fleet, the fakes, the readers of their log — is scripts/lib/fleet-stage-world.mjs. Every leg stands where it stood, word for word.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync, spawn } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { scratchDir, removeOwnTree } from './scratch.mjs';
+import { ROOT, TREE, ALLOW, ORIGIN, seed, REL, EVICTED, RUNNING, world, envOf, cmd, acts, stateOf, writes, holdLaw, cleanLaw, askedAs, leftIn, seenKeys,
+  scene, MODEL, STAGE, ADOPT, T_ID, OP, WIRE, STAGED, b64, STANDING, TARGET, openWorld, OPEN, TREE_NETS, callsOut, OPEN_RULE, presetsOf, seedsOf,
+  kubeWrites } from './lib/fleet-stage-world.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
-const S = fs.realpathSync(scratchDir('fleet-stage'));
-process.on('exit', () => { try { removeOwnTree(S); } catch { } });
-// 主开发 r7771, THE CLASS: the stand-in took its shapes from the module it tests, so it agreed with the module and never with the
-// chart (R2 wrote the presets under a key no pod mounts, and this suite was green). Its names now come from the TREE — the chart, the
-// service's manifests — read here and planted in every world: a runner that names another object than the tree meets «not found».
-const TREE = (() => {
-  const rd = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8'), chart = rd('deploy/helm/vibespace-user/templates/main.yaml'), helpers = rd('deploy/helm/vibespace-user/templates/_helpers.tpl');
-  const items = (rel) => { const d = JSON.parse(rd(rel)); return d.items || [d]; }, adm = items('deploy/fleet-release/admission.yaml'), svc = items('deploy/fleet-release/releaser.yaml').find((x) => x.kind === 'Deployment');
-  const at = chart.indexOf('name: {{ $presets.clusterSecret'), src = chart.slice(at, chart.indexOf('-preset-override', at)), labels = helpers.slice(helpers.indexOf('define "vs.labels"'));
-  return {
-    prefix: (/define "vs\.name" -\}\}([a-z0-9-]*)\{\{ \.Values\.user \}\}/.exec(helpers) || [])[1],
-    label: (/\n([a-z0-9./-]+): \{\{ \.Values\.user \}\}/.exec(labels) || [])[1],
-    builtFor: (/\n\s+([a-z0-9-]+): \{\{ \$gen \| quote \}\}/.exec(chart) || [])[1],
-    presetsSecret: (/name: \{\{ \$presets\.clusterSecret \| default "([a-z0-9-]+)" \}\}/.exec(chart) || [])[1],
-    fleetKey: (/\{ key: ([A-Za-z0-9._-]+), path: fleet\.json \}/.exec(src) || [])[1],
-    serviceNs: items('deploy/fleet-release/namespace.yaml').find((x) => x.kind === 'Namespace').metadata.name,   // B-079b step two: the one other namespace that is there
-    service: svc.metadata.name, serviceLabels: svc.spec.template.metadata.labels, serviceContainer: svc.spec.template.spec.containers[0].name,
-    policy: adm.find((x) => x.kind === 'ValidatingAdmissionPolicy').metadata.name, policyBinding: adm.find((x) => x.kind === 'ValidatingAdmissionPolicyBinding').metadata.name,
-    // 主开发 r8664: the people's binding's own namespace (its selector's name label): the stand-in's fence answers there, and in a namespace another binding selects
-    peopleNs: adm.find((x) => x.kind === 'ValidatingAdmissionPolicyBinding').spec.matchResources.namespaceSelector.matchLabels['kubernetes.io/metadata.name'],
-    // K7: the presets' mount in the pod (the chart's default) and the fence's own messages (admission.yaml's validations)
-    presetsMount: (/mountPath: \{\{ \$presets\.mountPath \| default "([^"]+)" \}\}/.exec(chart) || [])[1],
-    policyMessages: adm.find((x) => x.kind === 'ValidatingAdmissionPolicy').spec.validations.map((v) => v.message),
-  };
-})();
-if (Object.values(TREE).some((v) => !(typeof v === 'string' ? v : v && (Array.isArray(v) ? v : Object.keys(v)).length))) throw new Error(`the tree's names could not be read: ${JSON.stringify(TREE)}`);
-const FORBIDDEN = ['--atomic', '--force', '--install', '--wait', '--wait-for-jobs', '--recreate-pods', '--reset-values', '--cleanup-on-fail', '--rollback-on-failure'];
-const ALLOW = new Set(['PATH', 'HOME', 'KUBECONFIG', 'USER', 'LOGNAME', 'TZ', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy', 'LANG', 'LANGUAGE', 'LC_ALL']);
-const ORIGIN = 'http://releaser.rollout-system.svc:8080';   // made up
-const seed = () => crypto.randomBytes(32).toString('base64');
-const REL = (user, o = {}) => ({ status: 'deployed', revision: 3, stuck: !!o.stuck,
-  values: { user, presets: { volume: !o.byHand }, podUpdate: { generation: '2026-11-a' }, ...(o.claim ? { storage: { existingClaim: o.claim } } : {}), ...(o.opslog ? { opslog: { enabled: true } } : {}), ...(o.adopted === false ? {} : { rollout: { hold: true }, podRelease: { url: ORIGIN, key: seed() } }) },
-  deployment: { kind: 'Deployment', metadata: { name: `${TREE.prefix}${user}`, generation: 3 }, spec: { replicas: 1, paused: !(o.adopted === false || o.midRollout), template: { metadata: { annotations: { [TREE.builtFor]: '2026-11-a' } }, spec: { containers: [{ name: 'vibespace' }] } } }, status: { observedGeneration: o.midRollout ? 2 : 3, updatedReplicas: 1 } } });
-let n = 0;
-// B-0a39 (主开发 r10351 (D)): an EVICTED pod's record — phase Failed, reason Evicted, the cluster's own message — standing on beside the
-// running replacement (no deletionTimestamp), and the running pod itself
-const EVICTED = (user) => ({ metadata: { name: `vibespace-${user}-gone`, creationTimestamp: new Date(Date.now() - 2 * 86400000).toISOString() }, status: { phase: 'Failed', reason: 'Evicted', message: 'Pod ephemeral local storage usage exceeds the total limit of containers 20Gi.', containerStatuses: [{ ready: false, state: { terminated: { exitCode: 137 } } }] } });
-const RUNNING = (user, id) => ({ metadata: { name: `vibespace-${user}-p`, creationTimestamp: new Date(Date.now() - 3600000).toISOString(), annotations: { [TREE.builtFor]: id } }, status: { phase: 'Running', containerStatuses: [{ ready: true, state: { running: {} } }] } });
-/** a fresh world: a copy of the runner tree (a mutant when asked), the fakes, the fleet, a runtime folder of the user's own */
-function world(releases, { mutate = null, extra = {} } = {}) {
-  const w = path.join(S, `w${++n}`), W = { w, tree: path.join(w, 't'), fake: path.join(w, 'fake'), run: path.join(w, 'run'), home: path.join(w, 'home'), tmp: path.join(w, 'tmp') };
-  for (const d of [path.join(W.tree, 'deploy/fleet-release'), path.join(W.tree, 'src'), path.join(W.fake, 'bin'), W.run, W.home, W.tmp]) fs.mkdirSync(d, { recursive: true });
-  fs.chmodSync(W.run, 0o700);
-  for (const f of ['runner.mjs', 'child-bound.cjs', 'facts.mjs', 'stage.mjs', 'status.mjs', 'check-rights.sh', 'command.mjs', 'open.mjs', 'close.mjs', 'hand.mjs', 'releaser.mjs', 'accept.mjs', 'holders.mjs', 'admission.yaml', 'networkpolicy.yaml']) fs.copyFileSync(path.join(ROOT, 'deploy/fleet-release', f), path.join(W.tree, 'deploy/fleet-release', f));
-  for (const f of ['fleet-stage-plan.js', 'fleet-manifest.js', 'pod-release-wire.js', 'pod-update-model.js', 'fleet-open-plan.js', 'fleet-release-plan.js', 'fleet-accept-plan.js']) fs.copyFileSync(path.join(ROOT, 'src', f), path.join(W.tree, 'src', f));
-  for (const [rel, from, to] of mutate ? (Array.isArray(mutate[0]) ? mutate : [mutate]) : []) { const p = path.join(W.tree, rel), t = fs.readFileSync(p, 'utf8'); if (t.split(from).length !== 2) throw new Error(`a mutant's anchor is not in ${rel} once: ${from.slice(0, 60)}`); fs.writeFileSync(p, t.replace(from, to)); }
-  fs.copyFileSync(path.join(ROOT, 'scripts/fixtures/fleet-stage/fake-cluster.cjs'), path.join(W.fake, 'fake-cluster.cjs'));
-  for (const p of ['helm', 'kubectl']) fs.writeFileSync(path.join(W.fake, 'bin', p), `#!${process.execPath}\nrequire('../fake-cluster.cjs')(${JSON.stringify(p)}, process.argv.slice(2));\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(W.fake, 'state.json'), JSON.stringify({ releases, pods: {}, names: TREE, ...extra }));
-  return W;
-}
-// the world's OWN temp folder (the cure's scenes: without it the command looked in the machine's real one and named this suite's
-// own scratch root — the same prefix — as a leftover of an earlier run)
-const envOf = (W, extra = {}) => ({ PATH: `${path.join(W.fake, 'bin')}:${path.dirname(process.execPath)}`, HOME: W.home, XDG_RUNTIME_DIR: W.run, TMPDIR: W.tmp, KUBECONFIG: path.join(W.home, 'made-up-kubeconfig'), LANG: 'C.UTF-8', ...extra });
-/** a command as the owner types it, in the world's own folder (r7760 (1c): the stage writes its target file there by default) */
-function cmd(W, script, args, { extra = {}, timeoutMs = 120000 } = {}) {
-  const prog = script.endsWith('.sh') ? '/bin/bash' : process.execPath, t0 = Date.now();
-  const r = spawnSync(prog, [path.join(W.tree, 'deploy/fleet-release', script), ...args], { cwd: W.w, env: envOf(W, extra), encoding: 'utf8', timeout: timeoutMs });
-  return { code: r.status, out: String(r.stdout || '') + String(r.stderr || ''), ms: Date.now() - t0 };
-}
-const acts = (W) => { try { return fs.readFileSync(path.join(W.fake, 'acts.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-const stateOf = (W) => JSON.parse(fs.readFileSync(path.join(W.fake, 'state.json'), 'utf8'));
-const writes = (as) => as.filter((a) => (a.prog === 'helm' && a.argv[0] === 'upgrade' && !a.argv.includes('--dry-run=server')) || (a.prog === 'kubectl' && a.argv[0] === 'patch'));
-const holdLaw = (as) => as.filter((a) => a.prog === 'helm' && a.argv[0] === 'upgrade').every((a) => a.argv.some((x, i) => x === 'rollout.hold=true' && a.argv[i - 1] === '--set'));
-const cleanLaw = (as) => as.every((a) => !a.argv.some((x) => FORBIDDEN.includes(x)) && !(a.prog === 'kubectl' && a.argv[0] === 'rollout'));
-/** what the server was asked AS THE SERVICE (impersonated, or with its token), request by request */
-const askedAs = (W, who = `system:serviceaccount:${TREE.serviceNs}:releaser`) => { try { return fs.readFileSync(path.join(W.fake, 'asked.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.as === who).map((x) => `${x.verb} ${x.name || x.resource}`); } catch { return []; } };
-const leftIn = (W) => fs.readdirSync(W.run).filter((x) => x.startsWith('vs-fleet-stage-'));
-/** every seed the stand-in was handed by a values file (r7393 (6): the «in no output» check over ANY text, a refusal's too) */
-const seenKeys = (W) => { try { return [...new Set(fs.readFileSync(path.join(W.fake, 'seen-keys.txt'), 'utf8').split('\n').filter(Boolean))]; } catch { return []; } };
-const scene = (title, r) => console.log(`\n----- SCENE: ${title} (exit ${r.code}) -----\n${r.out.trimEnd()}\n----- END OF SCENE -----\n`);
-// r7760 (1c): a stage takes the target's words — the days, the minutes, a reason file (made up) — and writes the target the open takes
-const REASON = path.join(S, 'reason.json');
-fs.writeFileSync(REASON, JSON.stringify({ en: 'A made-up reason for a made-up update.', zh: '虚构更新的虚构原因。', ja: '架空の更新の架空の理由。' }));
-const MODEL = (await import(pathToFileURL(path.join(ROOT, 'src/pod-update-model.js')).href)).default;   // the pod's OWN reader of a target
-const A_ = (await import(pathToFileURL(path.join(ROOT, 'src/fleet-accept-plan.js')).href)).default;   // K7: the kit's verdict words
-const STAGE = ['--id', '2026-12-a', '--chart', './made-up-chart.tgz', '--prove', 'u-ada', '--deadline-days', '7', '--minutes', '4', '--reason-file', REASON];
-const ADOPT = ['--adopt', '--chart', './made-up-chart.tgz', '--url', ORIGIN];
 
 console.log('§1 the stage: the plan first, the second word, the proving release first, a re-run, the laws');
 const A = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') });
@@ -266,7 +191,9 @@ console.log('§4 an interruption; a leftover folder');
   const QR = world({ 'u-ada': REL('ada', { adopted: false }), 'u-bo': REL('bo', { adopted: false }) }, { extra: { slow: 2 }, mutate: [['deploy/fleet-release/stage.mjs', "process.on('exit', () => { if (scratch) scratch.remove(); });\n", ''], ['deploy/fleet-release/stage.mjs', "process.stdout.on('error', ", "process.stdout.on('unheard-error', "]] });
   const qr = await closeOut(QR);
   ok(leftIn(QR).length === 1, 'RED: the form of the round\'s tip dies of the closed output past its closing and LEAVES the seed\'s folder (the leg above bites)', qr);
-  // A STOP AT A TERMINAL ENDS THE READER OF `| tee` TOO: the closing block is said on the error stream then. RED: an ordinary write fails a moment later, when the process has ended
+  // A STOP AT A TERMINAL ENDS THE READER OF `| tee` TOO: the closing block is said on the error stream then. RED: an ordinary write fails a moment later, when the process has ended.
+  // The stop comes during the DRY RUN, the last read before the write: the stop's own handler speaks first there, before any word met the closed output. (During the command's
+  // last write there is no turn left: it ends 0 with a true word, r15584; between two writes the closed output itself ends the run, M3 above.)
   const deafStop = async (W, script, args, formed) => {
     const ch = spawn(process.execPath, [path.join(W.tree, 'deploy/fleet-release', script), ...args], { cwd: W.w, env: envOf(W), stdio: ['ignore', 'pipe', 'pipe'] });
     let err = ''; ch.stderr.on('data', (d) => { err += d; }); ch.stdout.on('data', () => {});
@@ -276,8 +203,9 @@ console.log('§4 an interruption; a leftover folder');
     const code = await done;
     return { held, code, says: /INTERRUPTED \(SIGTERM\)/.test(err) && /WHAT STANDS NOW:/.test(err) };
   };
-  const midAdopt = (mutate) => deafStop(world({ 'u-ada': REL('ada', { adopted: false }) }, { extra: { slow: 2 }, mutate }), 'stage.mjs', [...ADOPT, '--yes'], (W) => fs.existsSync(path.join(W.fake, 'inflight')));
-  const midHand = (mutate) => deafStop(world({ 'u-ada': REL('ada') }, { extra: { slow: 2 }, mutate }), 'hand.mjs', ['--rekey', 'u-ada', '--chart', './made-up-chart.tgz', '--url', ORIGIN, '--yes'], (W) => fs.existsSync(path.join(W.fake, 'inflight')));
+  const inDry = (W) => fs.existsSync(path.join(W.fake, 'inflight-dry'));
+  const midAdopt = (mutate) => deafStop(world({ 'u-ada': REL('ada', { adopted: false }) }, { extra: { slowDry: 2 }, mutate }), 'stage.mjs', [...ADOPT, '--yes'], inDry);
+  const midHand = (mutate) => deafStop(world({ 'u-ada': REL('ada') }, { extra: { slowDry: 2 }, mutate }), 'hand.mjs', ['--rekey', 'u-ada', '--chart', './made-up-chart.tgz', '--url', ORIGIN, '--yes'], inDry);
   const [da, dax, dh, dhx] = await Promise.all([midAdopt(null), midAdopt(['deploy/fleet-release/stage.mjs', 'if (ending) lastWords(', 'if (false) lastWords(']), midHand(null), midHand(['deploy/fleet-release/command.mjs', 'if (ending) lastWords(', 'if (false) lastWords('])]);
   ok([da, dh].every((x) => x.held && x.code === 130 && x.says) && [dax, dhx].every((x) => x.held && x.code === 130 && !x.says), 'a stop that takes the output\'s reader with it (`| tee` at a terminal) says the last act and the closing block on the error stream, the stage and the other commands; RED: a copy that writes them as before ends silent (the law above bites)', { stage: da, hand: dh, red: [dax, dhx] });
   // …and a fault of the command itself, its reader gone before it says a word (planted at its start), is said on the error stream. RED: the ordinary write, lost
@@ -289,6 +217,10 @@ console.log('§4 an interruption; a leftover folder');
   };
   const FAULTS = ['open.mjs', 'close.mjs', 'hand.mjs'], df = await Promise.all(FAULTS.map((s) => deafFault(s, []))), dfx = await Promise.all(FAULTS.map((s) => deafFault(s, [], [['main().catch((e) => { lastWords(', 'main().catch((e) => { process.stdout.write(']])));
   ok(df.every((x) => x.code === 1 && x.says) && dfx.every((x) => !x.says), 'a fault of the open, the close or a by-hand verb whose output has no reader is said on the error stream; RED: written as before it is lost (the law above bites)', { tree: df, red: dfx });
+  // …and a fault of the stage itself is said in its own words before the closing block. RED: the words put through the form for ONE name, each space of them a «?»
+  const stageFault = (mutate = []) => cmd(world({ 'u-ada': REL('ada') }, { mutate: [['deploy/fleet-release/stage.mjs', '  ctx = { run, o };\n', "  ctx = { run, o }; throw new Error('a made-up fault');\n"], ...mutate] }), 'stage.mjs', STAGE);
+  const sf = stageFault(), sfx = stageFault([['deploy/fleet-release/stage.mjs', '`STOPPED: ${String(e && e.message).slice(0, 200)}`', '`STOPPED: ${P.shown(String(e && e.message), 200)}`']]);
+  ok(sf.code === 1 && /^STOPPED: a made-up fault$/m.test(sf.out) && /^WHAT STANDS NOW:$/m.test(sf.out) && sfx.code === 1 && /^STOPPED: a\?made-up\?fault$/m.test(sfx.out), 'a fault of the stage itself is said in its own words, with the closing block; RED: a copy that puts them through the form for one name says a «?» for each space (the law above bites)', { tree: sf.out, red: sfx.out });
   const F = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }), old = path.join(F.run, 'vs-fleet-stage-older');
   fs.mkdirSync(old, { mode: 0o700 });
   const r = cmd(F, 'stage.mjs', STAGE);
@@ -449,32 +381,6 @@ console.log('§7 the record and the live object part (主开发 r7262): outcomes
 }
 
 // ===================== PART R2 (主开发 r7254 / r7422): THE OPEN, THE CLOSE, THE BY-HAND VERBS =====================
-const T_ID = '2026-12-a';
-const OP = (await import(pathToFileURL(path.join(ROOT, 'src/fleet-open-plan.js')).href)).default;
-const WIRE = (await import(pathToFileURL(path.join(ROOT, 'src/pod-release-wire.js')).href)).default;   // r7873: a record row's public half, made at run time   // the presets key and the flag's path from the module itself (no suite names them)
-/** a release STAGED AND HELD for the target (the pending template carries the id, nothing rebuilt) */
-const STAGED = (user, o = {}) => { const r = REL(user, o); r.values.podUpdate = { generation: T_ID }; r.deployment.spec.paused = true; r.deployment.spec.template.metadata.annotations[TREE.builtFor] = T_ID; r.deployment.status.updatedReplicas = 0; return r; };
-const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
-const STANDING = (o = {}) => ({ standing: { policy: true, policyBinding: true, service: { replicas: 0 }, configmaps: {}, roles: {}, bindings: {}, secrets: { [`fleet-users/${TREE.presetsSecret}`]: { rv: 1, data: { [TREE.fleetKey]: b64({ relayUrl: 'https://relay.made-up.example/' }), gdriveClients: 'Zw==' } } }, ...o } });
-const TARGET = { id: T_ID, reason: { en: 'a made-up update' }, deadline: '2026-12-31T00:00:00Z', paused: false, aLaterField: 'a field a later unit adds' };   // r7627 (6): kept as written
-const openWorld = (releases, extra = {}, mutate = null) => { const W2 = world(releases, { extra: { ...STANDING(), ...extra }, mutate }); fs.writeFileSync(path.join(W2.w, 'target.json'), JSON.stringify(TARGET)); return W2; };
-// r7935 (4): the open takes its limits always — the suite's own default is the explicit word none (a leg names its numbers after it)
-const OPEN = (W2) => ['--id', T_ID, '--target-file', path.join(W2.w, 'target.json'), '--ceiling', 'none', '--end-days', 'none'];
-// the presets as the PODS read them: the chart's projected key (r7771: the law of the read back — never the key the runner wrote)
-// 主开发 r15152: THE TREE's NETWORK RULES, and what the service's pods may CALL under the rules that stand, as a cluster that enforces them judges it:
-// anywhere while no rule for calls going out selects them, else only the addresses and ports some rule names
-const byKey = (items) => Object.fromEntries(items.map((x) => [`${x.metadata.namespace}/${x.metadata.name}`, x])), TREE_NETS = byKey(JSON.parse(fs.readFileSync(path.join(ROOT, 'deploy/fleet-release/networkpolicy.yaml'), 'utf8')).items);
-const SVC_LABELS = JSON.parse(fs.readFileSync(path.join(ROOT, 'deploy/fleet-release/releaser.yaml'), 'utf8')).items.find((x) => x.kind === 'Deployment').spec.template.metadata.labels, fits = (sel, labels) => Object.entries((sel || {}).matchLabels || {}).every(([k, v]) => labels[k] === v);
-const callsOut = (W2) => {
-  const rules = Object.values(stateOf(W2).standing.netpols || {}).filter((r) => r.metadata.namespace === TREE.serviceNs && r.spec.policyTypes.includes('Egress') && fits(r.spec.podSelector, SVC_LABELS));
-  return !rules.length ? 'anywhere' : rules.flatMap((r) => (r.spec.egress || []).flatMap((e) => (e.to || [{}]).flatMap((t) => (e.ports || [{}]).map((q) => `${t.ipBlock ? t.ipBlock.cidr : '*'} ${q.protocol || '*'} ${q.port || '*'}${q.endPort ? '+' : ''}`)))).sort().join(' · ') || 'nowhere';
-};
-/** the rule an open makes in the stand-in's cluster */
-const OPEN_RULE = OP.wayOutPlan({ pod: { ok: true, stdout: JSON.stringify({ spec: { template: { metadata: { labels: TREE.serviceLabels } } } }) }, rules: { ok: true, stdout: JSON.stringify({ items: Object.values(TREE_NETS) }) }, service: { ok: true, stdout: JSON.stringify({ spec: { clusterIP: '192.0.2.1', ports: [{ name: 'https', port: 443, protocol: 'TCP' }] } }) }, slices: { ok: true, stdout: JSON.stringify({ items: [{ metadata: { name: 'kubernetes' }, addressType: 'IPv4', ports: [{ name: 'https', port: 6443, protocol: 'TCP' }], endpoints: [{ addresses: ['192.0.2.9'] }] }] }) } }, { serviceNs: TREE.serviceNs, id: T_ID }).object;
-const presetsOf = (W2) => JSON.parse(Buffer.from(stateOf(W2).standing.secrets[`fleet-users/${TREE.presetsSecret}`].data[TREE.fleetKey] || 'e30=', 'base64').toString());
-const seedsOf = (W2) => Object.values(stateOf(W2).releases).map((x) => (x.values.podRelease || {}).key).filter(Boolean);
-const kubeWrites = (as) => as.filter((a) => a.prog === 'kubectl' && (['apply', 'replace', 'scale', 'delete', 'patch'].includes(a.argv[0]) || (a.argv[0] === 'create' && a.argv[1] === '-f')) && !a.argv.includes('--dry-run=server'));
-
 console.log('§8 the open: the record, the access rule, the proofs as the service, the service to 1, the target LAST');
 {
   const OW = openWorld({ 'u-ada': STAGED('ada'), 'u-bo': STAGED('bo'), 'u-cy': REL('cy') });
@@ -550,17 +456,17 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
   { const p2 = path.join(NW2.tree, 'deploy/fleet-release/status.mjs'), t2 = fs.readFileSync(p2, 'utf8'), from = '  const s = M.windowWord(M.statusOf(f, o.id, { unread: P.unreadOf, revision: P.revisionWords }), { now, ...win });'; if (t2.split(from).length !== 2) throw new Error('the window red\'s anchor is not in status.mjs once'); fs.writeFileSync(p2, t2.replace(from, '  const s = M.statusOf(f, o.id, { unread: P.unreadOf, revision: P.revisionWords });')); }
   ok(/^ {2}u-ada: staged and held$/m.test(cmd(NW2, 'status.mjs', ['--id', T_ID]).out), 'RED: a status without the window says «staged and held» of a pod past the deadline AND the end (the law above bites)');
   // 主开发 r15290: WHAT WAS NOT READ ENDS THE STATUS 1, by its name — a release, its pods, the window, its end, a presence. A release of another chart
-  // (its values answered and name no user) is no read that failed. RED: each source left out ends 0 on what nobody read
+  // (its values answered and name no user) is no read that failed. RED: each source left out ends 0 on what nobody read; where others of that scene are unread too (`rest`), it ends 1 and names those alone
   const FOREIGN = (values = null) => ({ status: 'deployed', revision: 1, values }), RELEASING = STAGED('ada'); RELEASING.deployment.spec.paused = false; RELEASING.deployment.status.updatedReplicas = 0;
   const statusAt = (rels, extra = {}, mutate = null, target = false) => { const W2 = openWorld(rels, extra, mutate); if (target) { const st = stateOf(W2); st.standing.secrets[`fleet-users/${TREE.presetsSecret}`].data[TREE.fleetKey] = b64({ podUpdate: { ...TARGET } }); fs.writeFileSync(path.join(W2.fake, 'state.json'), JSON.stringify(st)); } const r = cmd(W2, 'status.mjs', ['--id', T_ID]); return { code: r.code, not: (/^NOT READ: (.*) — run it again/m.exec(r.out) || [])[1] || '', out: r.out }; };
   const ONE = { 'u-ada': STAGED('ada') }, STATUS = 'deploy/fleet-release/status.mjs', noPresets = { standing: { ...STANDING().standing, secrets: {} }, forbid: ['secret'] };
   const DARK = [['a release\'s Deployment', 'u-ada', [ONE, { lateDeployment: 'ada' }], [STATUS, 'if (s.unread || pods === null) dark.push', 'if (pods === null) dark.push']], ['its pods', 'u-ada', [{ 'u-ada': RELEASING }, { failPods: ['ada'] }], [STATUS, 'if (s.unread || pods === null) dark.push', 'if (s.unread) dark.push']],
-    ['the window', 'the window', [ONE, noPresets], [STATUS, "if (win.open === null || win.end === undefined) dark.push", 'if (win.end === undefined) dark.push']], ['the window\'s end', 'the window\'s end, the record, the service\'s code', [ONE, { forbid: ['configmap'] }, null, true], [STATUS, "if (win.open === null || win.end === undefined) dark.push", 'if (win.open === null) dark.push']],
+    ['the window', 'the window', [ONE, noPresets], [STATUS, "if (win.open === null || win.end === undefined) dark.push", 'if (win.end === undefined) dark.push']], ['the window\'s end', 'the window\'s end, the record, the service\'s code', [ONE, { forbid: ['configmap'] }, null, true], [STATUS, "if (win.open === null || win.end === undefined) dark.push", 'if (win.open === null) dark.push'], 'the record, the service\'s code'],
     ['three presences', 'the record, the fence\'s policy, the access rule', [ONE, { unanswered: [`get configmap/${OP.RECORD_MAP}`, 'get validatingadmissionpolicy', 'get role'] }], [STATUS, 'if (is === null) dark.push(name);', '']], ['the four others', 'the service\'s code, the fence\'s binding, the access rule\'s binding, the service', [ONE, { unanswered: [`get configmap/${OP.CODE_MAP}`, 'get validatingadmissionpolicybinding', 'get rolebinding', `get deployment/${TREE.service}`] }], [STATUS, 'if (is === null) dark.push(name);', '']],
     ['a release whose newest revision is not at its end', 'u-ada', [{ 'u-ada': { ...STAGED('ada'), status: 'pending-upgrade' } }, { failValues: 'u-ada' }], ['src/fleet-manifest.js', '...(!told && unread(f).length ? { unread: true } : {})', '']], ['the exit itself', 'the access rule', [ONE, { forbid: ['role'] }], [STATUS, ' process.exitCode = 1; }', ' }']]];
-  const darkAt = DARK.map(([name, want, [rels, extra, , target], cut]) => { const at = (mutate) => statusAt(JSON.parse(JSON.stringify(rels)), extra, mutate, target), t = at(null), x = at(cut); return { name, tree: `${t.code} ${t.not}`, want: `1 ${want}`, red: x.code }; });
+  const darkAt = DARK.map(([name, want, [rels, extra, , target], cut, rest = '']) => { const at = (mutate) => statusAt(JSON.parse(JSON.stringify(rels)), extra, mutate, target), t = at(null), x = at(cut); return { name, tree: `${t.code} ${t.not}`, want: `1 ${want}`, red: rest ? `${x.code} ${x.not}` : `${x.code}`, wantRed: rest ? `1 ${rest}` : '0' }; });
   const ALIENS = { 'other-chart': FOREIGN(), 'other-two': FOREIGN({ image: { tag: '1' } }), 'other-map': FOREIGN({ user: { name: 'made-up' } }) }, well = statusAt({ ...JSON.parse(JSON.stringify(ONE)), ...ALIENS }), wellx = statusAt({ ...JSON.parse(JSON.stringify(ONE)), ...ALIENS }, {}, ['deploy/fleet-release/facts.mjs', "typeof values.user === 'object')", 'values.user === null)']);
-  ok(darkAt.every((x) => x.tree === x.want && x.red === 0), `the status ends 1 and names what it did not read (${DARK.map(([x]) => x).join(' · ')}); RED: a copy without each of them ends 0 there (the law above bites)`, darkAt);
+  ok(darkAt.every((x) => x.tree === x.want && x.red === x.wantRed), `the status ends 1 and names what it did not read (${DARK.map(([x]) => x).join(' · ')}); RED: a copy without each of them ends 0 there, or names the others alone (the law above bites)`, darkAt);
   ok(well.code === 0 && well.not === '' && Object.keys(ALIENS).every((x) => well.out.includes(`\n  ${x}: not a workspace of this chart (its stored values name no user)\n`)) && wellx.code === 1 && wellx.not === 'other-map', 'a release of another chart, with no values, with none that names a user or with a map under that key, is named as that; it was read, and ends nothing 1; RED: a copy that takes the map for a name nobody read ends every status 1 (the law above bites)', { tree: well.out, red: wellx.not });
   // r7760 (1c): THE OPEN TAKES THE FILE THE STAGE WROTE (§1's), as written — nobody wrote it by hand
   const OS = openWorld({ 'u-ada': STAGED('ada'), 'u-bo': STAGED('bo') }), stf = path.join(A.w, 'target-2026-12-a.json'), os = cmd(OS, 'open.mjs', ['--id', T_ID, '--target-file', stf, '--ceiling', 'none', '--end-days', 'none', '--yes']);
@@ -877,476 +783,6 @@ console.log('§8 the open: the record, the access rule, the proofs as the servic
   const BK = world({ 'u-ada': (() => { const r = REL('ada', { stuck: true }); r.fixedBy = '1.0.1'; r.values.podUpdate = { generation: T_ID }; r.deployment.spec.paused = false; r.deployment.spec.template.metadata.annotations[TREE.builtFor] = T_ID; return r; })() });
   const bk = cmd(BK, 'hand.mjs', ['--back', 'u-ada', '--id', T_ID, '--chart', './made-up-chart.tgz', '--set', 'image.tag=1.0.1', '--yes']);
   ok(bk.code === 0 && /read back u-ada: staged and held/.test(bk.out) && /BACK: u-ada on its corrected template/.test(bk.out), '--back <release>: the corrected template staged HELD, read back, then released by the owner\'s hand — its pod back', bk.out);
-}
-// ===================== K7 (主开发 r7760 (2)): THE OWNER's ACCEPTANCE KIT, whole, over the stand-in — a scripted owner =====================
-console.log('§11 the acceptance kit: one command a step, the read-first list, the second word on exactly the plan, the three measures, ONE report');
-{
-  const K_ID = 'k7-test';
-  const pod = (user, id, o = {}) => ({ metadata: { name: `vibespace-${user}-p`, creationTimestamp: new Date(Date.now() - 3600000).toISOString(), annotations: { [TREE.builtFor]: id }, ...(o.stop ? { deletionTimestamp: o.stop } : {}) }, status: { conditions: [{ type: 'Ready', status: 'True', lastTransitionTime: o.readyAt || new Date(Date.now() - 3600000).toISOString() }], containerStatuses: [{ ready: true, state: { running: {} } }] } });
-  const OWNER_TOKEN = ['made', 'up', 'owner', crypto.randomBytes(12).toString('hex')].join('-');   // built at run time; it must never leave config view
-  // 主开发 r8642 (4): the kit runs in a TEST namespace of its own, never the chart's own namespace for people's workspaces — the world's
-  // users' namespace is this one (the stand-in's `usersNs`), its presets Secret planted there
-  const KNS = 'fleet-test', FROM = 'fleet-users/';
-  // 主开发 r15122: THE CLUSTER ENFORCES THE TREE's NETWORK RULES. They stand in every world of the kit (networkpolicy.yaml, as the owner
-  // applies it), and `turnedAway` judges a call as a cluster does: the service's pods, once a rule for incoming calls selects them, answer
-  // only a pod some rule lets in — the pods' labels read from the service's own manifest, the chart's label beside them. What the service
-  // may call is judged by `callsOut` (§8): the tree's rules close it, the open opens it, the close closes it again (主开发 r15152)
-  const NETS = TREE_NETS, POD_LABELS = { 'app.kubernetes.io/name': 'vibespace' };
-  const turnedAway = (x, from) => {
-    const rules = Object.values(x.standing.netpols || {}).filter((r) => r.metadata.namespace === TREE.serviceNs && r.spec.policyTypes.includes('Ingress') && fits(r.spec.podSelector, SVC_LABELS));
-    return rules.length > 0 && !rules.some((r) => (r.spec.ingress || []).some((e) => (e.ports || []).some((p) => p.port === 8080) && (e.from || []).some((f) => fits(f.namespaceSelector, { 'kubernetes.io/metadata.name': from }) && fits(f.podSelector, POD_LABELS))));
-  };
-  const RULE = `releaser-ingress-${KNS}`, RKEY = `${TREE.serviceNs}/${RULE}`, netsOf = (W2) => stateOf(W2).standing.netpols || {}, ruleIn = (W2) => netsOf(W2)[RKEY];
-  const ruleHeld = (W2) => { try { return !!ruleIn(W2); } catch { return false; } };   // read while the stand-in writes its state
-  const setState = (W2, fn) => { const st0 = stateOf(W2); fn(st0); fs.writeFileSync(path.join(W2.fake, 'state.json'), JSON.stringify(st0)); };
-  const kitStanding = () => { const st = STANDING({ netpols: { ...NETS } }); st.standing.secrets = Object.fromEntries(Object.entries(st.standing.secrets).map(([k, v]) => [k.startsWith(FROM) ? `${KNS}/${k.slice(FROM.length)}` : k, v])); return st; };
-  const NAMED = [{ metadata: { name: 'made-up-admins' }, roleRef: { kind: 'ClusterRole', name: 'cluster-admin' }, subjects: [{ kind: 'Group', name: 'made-up-admins' }] }], HOLDERS_ROW = 'who else holds the rights the road rests on';
-  const kitWorld = (extra = {}, mutate = null, rels = { 'u-ada': REL('ada'), 'u-bo': REL('bo') }) => world(rels, { extra: { ...kitStanding(), usersNs: KNS, pods: { ada: [pod('ada', '2026-11-a')], bo: [pod('bo', '2026-11-a')], cy: [pod('cy', '2026-11-a')] }, propagateReads: 1, ownerToken: OWNER_TOKEN, ...extra }, mutate });
-  const KIT = (W2, ns = KNS) => ['--report', path.join(W2.w, 'k7-report.md'), '--namespace', ns, '--id', K_ID, '--watch-minutes', '2'];
-  const kit = (W2, step, { input = '', args = [], ns = KNS } = {}) => { const r = spawnSync(process.execPath, [path.join(W2.tree, 'deploy/fleet-release/accept.mjs'), step, ...KIT(W2, ns), ...args], { cwd: W2.w, env: envOf(W2), input, encoding: 'utf8', timeout: 240000 }); return { code: r.status, out: String(r.stdout || '') + String(r.stderr || '') }; };
-  const reportOf = (W2) => { try { return fs.readFileSync(path.join(W2.w, 'k7-report.md'), 'utf8'); } catch { return ''; } };
-  const section = (W2, step) => { const t = reportOf(W2), out = []; for (let i = t.indexOf(`## ${step} — `); i >= 0; i = t.indexOf(`## ${step} — `, i + 4)) { const j = t.indexOf('\n## ', i + 4); out.push(...t.slice(i, j < 0 ? undefined : j).split('\n').filter((l) => /^\| (?!row \|)(?!---)/.test(l)).map((l) => l.split(' | ').map((x) => x.replace(/^\| |\s\|$/g, '')))); } return out; };   // every section of the step: the open appends its writes, then its measure (r8642)
-  const verdictOf = (rows, name) => (rows.find((r) => r[0] === name) || [])[1];
-  // a world whose report holds a read with no STOP, written by the suite with the kit's own form (the read has its own legs): the write
-  // steps go. `madeRule`: the rule stands as the stage makes it, the report's mark beside it (the stage has its own legs)
-  const begun = (extra = {}, mutate = null) => { const W2 = kitWorld(extra, mutate); fs.writeFileSync(path.join(W2.w, 'k7-report.md'), [...A_.reportHead({ ns: KNS, serviceNs: TREE.serviceNs, at: Date.now() }), ...A_.sectionLines('read', [{ name: 'a read with no STOP', verdict: A_.AS_EXPECTED, words: 'written by the suite' }], { commands: 1 }, Date.now())].join('\n') + '\n'); return W2; };
-  const madeRule = (W2) => { const mark = { run: 'feedfacefeedface', rule: RULE, at: TREE.serviceNs }; fs.appendFileSync(path.join(W2.w, 'k7-report.md'), `${A_.runLine(mark)}\n`); setState(W2, (x) => { x.standing.netpols[RKEY] = A_.testRuleOf({ items: Object.values(NETS) }, { ns: KNS, serviceNs: TREE.serviceNs, run: mark.run }); }); return W2; };
-  const KW = kitWorld({ rbac: { clusterrolebindings: NAMED } });
-  // read — the read-first list FIRST, read-only, before any write
-  const b0 = acts(KW).length, rd = kit(KW, 'read');
-  scene('the kit\'s «read»: the read-first list, judged', rd);
-  const rr = section(KW, 'read');
-  // what the read WROTE: every write verb, a server dry run apart. The read proves the access rule's refusal and a changed object's
-  // conflict by two server dry runs (a patch and a replace); they write nothing (the heavy read at 314e7e979 counted the dry-run
-  // patch as a write by `writes`, which knows no dry run)
-  const realWrites = (as) => [...kubeWrites(as), ...writes(as)].filter((a) => !a.argv.includes('--dry-run=server'));
-  const rdActs = acts(KW).slice(b0), rdDry = rdActs.filter((a) => a.prog === 'kubectl' && a.argv.includes('--dry-run=server')).map((a) => a.argv[0]);
-  ok(rd.code === 0 && rr.length === 14 && verdictOf(rr, A_.RULE_ROW) === A_.AS_EXPECTED && verdictOf(rr, A_.WAY_OUT_ROW) === A_.AS_EXPECTED && /\| the network rule for the test namespace \| as expected \| not there yet: the stage adds releaser-ingress-fleet-test in rollout-system, for fleet-test alone, and «close» removes it \|/.test(reportOf(KW)) && verdictOf(rr, HOLDERS_ROW) === 'informing (1 holder(s))' && verdictOf(rr, 'the fence\'s binding in the test namespace') === A_.AS_EXPECTED && rr.every((r) => r[0] === HOLDERS_ROW || [A_.AS_EXPECTED, A_.AS_TREE, 'read by the open\'s proofs'].includes(r[1])) && realWrites(rdActs).length === 0 && rdDry.includes('patch') && rdDry.includes('replace'), `read: every row of the read-first list is read and judged «as the tree says» (the fence's own refusal waits for the open's proofs) — and nothing is written (its two probes are server dry runs: ${rdDry.join(', ')})`, { rows: rr.map((r) => `${r[0]}: ${r[1]}`), writes: realWrites(rdActs).map((a) => a.argv.slice(0, 3).join(' ')) });
-  ok(/^\| the access rule's refusal \| as the tree says \| .*User "system:serviceaccount:rollout-system:releaser" cannot patch resource "deployments"/m.test(reportOf(KW)) && /^\| the can-i table \| as the tree says \| the platform's default rows only \|$/m.test(reportOf(KW)) && /Conflict/.test(verdictOf(rr, 'a changed object') === A_.AS_TREE ? reportOf(KW) : ''), 'the server\'s own WORDS are kept, word for word (the access rule\'s refusal naming the service; a changed object\'s conflict)');
-  // 主开发 r15152: THE SERVICE's WAY OUT — the tree's rules close it, and the read says before the owner's day what the open will do: it opens
-  // it, or, where the API stands is not clear, it will refuse. That row differs, the read ends 1 and names no STOP (a cluster may enforce
-  // none of the rules), so the step after it is offered. One list answers both rows
-  const wayAt = (W2) => (section(W2, 'read').find((r) => r[0] === A_.WAY_OUT_ROW) || []), listsAsked = (W2) => acts(W2).filter((a) => a.argv[0] === 'get' && a.argv[1] === A_.NETPOL).length, DARK_ = { forbid: ['endpointslices.discovery.k8s.io'] };
-  const WO = kitWorld(DARK_), wo = kit(WO, 'read'), woLists = listsAsked(WO), wos = kit(WO, 'stage', { input: 'no\n', args: ['--chart', './made-up-chart.tgz'] });
-  scene('the kit\'s «read» where the open would refuse the service\'s way out', wo);
-  ok(/^closed by a NetworkPolicy in rollout-system, and the open opens it: releaser-egress, to the 2 address\(es\) and port\(s\) where this cluster says its API stands, and to nothing else\. «close» takes it away$/.test(wayAt(KW)[2]) && wo.code === 1 && wayAt(WO)[1] === A_.DIFFERS && /^it is closed, and where to open it is not clear: the addresses behind the service kubernetes in default were not read\. The open ends there and writes nothing; its plan prints the rule: add it by hand; then begin a new report /.test(wayAt(WO)[2]) && verdictOf(section(WO, 'read'), A_.RULE_ROW) === A_.AS_EXPECTED && !/^STOP/m.test(wo.out) && woLists === 1 && wos.code === 3 && !/^REFUSED/m.test(wos.out), 'r15152: the read says that the tree\'s network rules close the service\'s own calls and that the open opens them; where the open would refuse it says why, ends 1, names no STOP, and the step after it is offered', { code: wo.code, clear: wayAt(KW)[2], row: wayAt(WO), lists: woLists, stage: wos.code });
-  const AW = kitWorld({ standing: { ...kitStanding().standing, service: null, netpols: {} } }); kit(AW, 'read');
-  ok(wayAt(AW)[1] === A_.DIFFERS && /^not judged: the service does not stand in rollout-system\. Name its namespace with --service-namespace, /.test(wayAt(AW)[2]), 'a namespace that holds neither the service nor a rule is no way out: the read says that the service is not there', wayAt(AW));
-  const WOX = kitWorld(DARK_, ['deploy/fleet-release/accept.mjs', ", A.wayOutRow('read', way, o.serviceNs));", ');']), wox = kit(WOX, 'read');
-  ok(wox.code === 0 && wayAt(WOX).length === 0, 'RED: a read without that row passes over a service that can lift no hold (the law above bites)', wox.code);
-  // a test workspace with no Deployment is said by the read, before the stage's plan refuses it
-  const ND = kitWorld({ noDeployment: 'bo' }), nd5 = kit(ND, 'read'), NDX = kitWorld({ noDeployment: 'bo' }, ['deploy/fleet-release/accept.mjs', 'rows.unshift(A.pairRow(pair));', 'rows.unshift({ ...A.pairRow(pair), verdict: A.AS_EXPECTED });']), ndx5 = kit(NDX, 'read');
-  ok(nd5.code === 1 && /^\| the test pair \| differs \| no Deployment stands: u-bo \|$/m.test(reportOf(ND)) && !/^STOP/m.test(nd5.out) && ndx5.code === 0, 'the read says of a test workspace with no Deployment that none stands, and ends 1; RED: a read that names the pair alone ends 0 on it (the law above bites)', { row: (reportOf(ND).match(/^\| the test pair .*$/m) || [''])[0], red: ndx5.code });
-  // B-079b step two, unit 1 (主开发 r15049): WHO ELSE HOLDS THE RIGHTS — the names on the owner's terminal, counts and kinds in the report;
-  // a list not read is «not read», which does not pass and ends the step 1, and is no STOP
-  ok(/^ {2}Group made-up-admins: every one of them, A to E$/m.test(rd.out) && !/made-up-admins|system:masters/.test(reportOf(KW)) && /\| informing \(1 holder\(s\)\) \| A may undo the fence: 1 · .* · by kind: 1 Group · the platform's own, counted apart: 3 \|/.test(reportOf(KW)), 'the holders by name on the terminal; the report that is handed back carries the counts and the kinds, no name', (reportOf(KW).match(/^\| who else holds .*$/m) || [''])[0]);
-  const NM = kitWorld({ rbac: { clusterrolebindings: NAMED } }, ['src/fleet-accept-plan.js', ': O.holdersCount(h), HOLDERS_WORDS_MAX)', ": h.holders.map((x) => x.name).join(', '), HOLDERS_WORDS_MAX)"]); kit(NM, 'read');
-  ok(/made-up-admins/.test(reportOf(NM)), 'RED: a row that carries the names writes them into the report (the law above bites)');
-  const LIST = 'rolebindings.rbac.authorization.k8s.io', UR = kitWorld({ forbid: [LIST] }), ur = kit(UR, 'read'), urs = kit(UR, 'stage', { input: 'no\n', args: ['--chart', './made-up-chart.tgz'] });
-  scene('the kit\'s «read» with a list the cluster refuses', ur);
-  ok(ur.code === 1 && verdictOf(section(UR, 'read'), HOLDERS_ROW) === A_.NOT_READ && /\| 2 list\(s\) not read, at least 0 holder\(s\): the role bindings of rollout-system \(refused\), the role bindings of fleet-test \(refused\) \|/.test(reportOf(UR)) && !/^STOP/m.test(ur.out) && urs.code === 3 && !/^REFUSED/m.test(urs.out), 'a list refused is «not read» by its name: the read ends 1 and names no STOP — the step after it is offered', { code: ur.code, stage: urs.code, row: (reportOf(UR).match(/^\| who else holds .*$/m) || [''])[0] });
-  const UE = kitWorld({ forbid: [LIST] }, ['src/fleet-open-plan.js', "  if (!r.ok) return { ok: false, why: /forbidden|unauthorized/i.test(err) ? 'refused' : /\\(NotFound\\)|doesn't have a resource type/.test(err) ? 'not found' : 'failed' };", '  if (!r.ok) return { ok: true, items: [] };']), ue = kit(UE, 'read');
-  const UZ = kitWorld({ forbid: [LIST] }, ['deploy/fleet-release/accept.mjs', '  return rows.every((r) => A.passed(r.verdict)) ? 0 : 1;   // r8642 (1): a row', '  return rows.some((r) => r.stop) ? 1 : 0;   // r8642 (1): a row']), uz = kit(UZ, 'read');
-  ok(ue.code === 0 && verdictOf(section(UE, 'read'), HOLDERS_ROW) === 'informing (0 holder(s))' && uz.code === 0, 'RED: a copy that takes a refused list for an empty one says nobody holds them; one whose read ends 1 for a STOP alone passes over the list not read (the laws above bite)', { ue: ue.code, uz: uz.code });
-  // a STOP during that read ends the step with 130 and NO section: lists nobody finished reading are no verdict. The terminal's stop takes
-  // the program that reads (its own child); one sent to the kit alone is met in the turn after the reads
-  const RB_ = 'clusterrolebindings.rbac.authorization.k8s.io', SR = kitWorld({ rbacAnswer: { clusterrolebindings: 'stopped' } }), sr0 = kit(SR, 'read');
-  scene('the kit\'s «read» stopped at a list', sr0);
-  ok(sr0.code === 130 && /^INTERRUPTED \(SIGINT\): the read was not finished, no section is written/m.test(sr0.out) && !/^## read — /m.test(reportOf(SR)) && kit(SR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }).code === 2, 'a read stopped at a list ends 130, writes no section, and the step after it is refused', { code: sr0.code, report: reportOf(SR).split('\n').length });
-  const NOSTOP = "  if (holders.interrupted) { say(`INTERRUPTED (${holders.interrupted}): the read was not finished, no section is written — begin again on a new report`); return 130; }\n";
-  const SRR = kitWorld({ rbacAnswer: { clusterrolebindings: 'stopped' } }, ['deploy/fleet-release/accept.mjs', NOSTOP, '']), srr = kit(SRR, 'read');
-  ok(srr.code === 1 && /\(stopped\)/.test(reportOf(SRR)), 'RED: without that line the stopped read writes its section and its verdict (the law above bites)', srr.code);
-  const stopKit = async (W2) => {   // OUR OWN child, through the handle we hold, once the list is asked
-    const ch = spawn(process.execPath, [path.join(W2.tree, 'deploy/fleet-release/accept.mjs'), 'read', ...KIT(W2)], { cwd: W2.w, env: envOf(W2), stdio: ['ignore', 'pipe', 'pipe'] });
-    ch.stdout.on('data', () => {}); ch.stderr.on('data', () => {});
-    const done = new Promise((res) => ch.on('close', (c) => res(c))), until = Date.now() + 60000, asked = () => acts(W2).some((a) => a.argv[1] === RB_);
-    while (!asked() && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
-    const formed = asked(); ch.kill('SIGTERM'); fs.writeFileSync(path.join(W2.fake, 'stop-sent'), '');   // the list answers only now: the stop is always sent DURING the read, however slow the machine
-    return { formed, code: await done, section: /^## read — /m.test(reportOf(W2)) };
-  };
-  const late = { rbacAnswer: { clusterrolebindings: 'late' } }, alone = await stopKit(kitWorld(late)), noTurn = await stopKit(kitWorld(late, ['deploy/fleet-release/accept.mjs', '  await tick();   // a stop that came during a read ends the step here: no section, no verdict on lists nobody finished reading\n', '']));
-  ok(alone.formed && noTurn.formed && alone.code === 130 && !alone.section && noTurn.section, 'a stop sent to the kit alone during the read ends it 130 with no section; RED: without the turn after the reads the section is written after the stop', { alone, noTurn });
-  // a REFUSED plan's words go into the report, a holder's name never — a group named in the refusal's own words
-  const TRAP = [{ metadata: { name: 'made-up-trap' }, roleRef: { kind: 'ClusterRole', name: 'cluster-admin' }, subjects: [{ kind: 'Group', name: 'REFUSED NOTHING made-up-trap' }] }];
-  const refusedOpen = (mutate = null) => { const W2 = kitWorld({ rbac: { clusterrolebindings: TRAP } }, mutate); kit(W2, 'read'); fs.writeFileSync(path.join(W2.w, `k7-report.md.target-${K_ID}.json`), '{}'); return { r: kit(W2, 'open', { input: 'yes\n' }), row: section(W2, 'open').find((x) => x[0] === 'the open.mjs plan') || [], text: reportOf(W2) }; };
-  const ro = refusedOpen(), rox = refusedOpen(['deploy/fleet-release/accept.mjs', 'A.wordsOf(A.refusalsOf(plan.out))', "A.wordsOf(plan.out.split('\\n').filter((l) => /REFUSED|NOTHING/.test(l)).join(' · '))"]);
-  scene('the kit\'s «open» on a plan with a refusal', ro.r);
-  ok(ro.r.code === 1 && ro.row[1] === A_.DIFFERS && /^its plan has a refusal \(exit 1\): REFUSED the target file: /.test(ro.row[2]) && /"REFUSED NOTHING made-up-trap": every one of them/.test(ro.r.out) && !/made-up-trap/.test(ro.text), 'a refused plan stands in the report by its own refusals; the holder named in the same words stays on the terminal', ro.row);
-  ok(/made-up-trap/.test(rox.text), 'RED: a filter by the word alone hands the holder\'s name into the report (the law above bites)', rox.row);
-  // stage — the plan whole, the typed second word, the writes on exactly that plan
-  const st = kit(KW, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
-  scene('the kit\'s «stage»: the plan, the second word, the writes', st);
-  const sr = section(KW, 'stage'), kwStaged = stateOf(KW);   // the world as the stage left it: an open can start from it again
-  ok(st.code === 0 && /the plan's digest: [0-9a-f]{16} /.test(st.out) && /type yes to run exactly these writes/.test(st.out) && verdictOf(sr, 'the stage.mjs writes') === A_.AS_EXPECTED && verdictOf(sr, 'the prover u-ada') === A_.AS_EXPECTED && verdictOf(sr, 'the held u-bo') === A_.AS_EXPECTED && acts(KW).some((a) => a.prog === 'helm' && a.argv[0] === 'upgrade' && !a.argv.includes('--dry-run=server') && a.argv.includes('--plan-sha') === false), 'stage: the plan printed whole with its digest, «yes» typed, the writes run; the prover released and back, the other HELD — judged from the live objects', sr);
-  // 主开发 r8664 (1)(2): the kit's stage binds the fence to the TEST namespace — in its printed plan, behind the same second word, before
-  // the stage's writes: a second binding of the same policy, named from the namespace, selected by the namespace's OWN name label
-  const TB = (stateOf(KW).standing.vapBindings || {})[A_.testBindingName(KNS)], tbSel = TB && TB.spec && TB.spec.matchResources && TB.spec.matchResources.namespaceSelector;
-  ok(verdictOf(sr, 'the fence bound to the test namespace') === A_.AS_EXPECTED && /WRITE bind the fence to the test namespace: ValidatingAdmissionPolicyBinding fleet-release-only-fleet-test/.test(st.out) && st.out.indexOf('WRITE bind the fence') < st.out.indexOf('type yes to run exactly these writes') && !!TB && TB.spec.policyName === TREE.policy && JSON.stringify(tbSel) === JSON.stringify({ matchLabels: { 'kubernetes.io/metadata.name': KNS } }) && stateOf(KW).standing.policyBinding === true, 'r8664: the stage binds the fence to the test namespace — the line in its plan before the second word, a binding of the tree\'s policy named from the namespace and selected by its OWN name label; the people\'s binding untouched', { tb: TB && TB.metadata, sel: tbSel });
-  // 主开发 r15122 (1)(2): the stage's second own write — one more rule, a new object, the test namespace's alone: in the plan before the
-  // second word (what it opens, for how long, what takes it away), made by a create before anything is staged, the run's mark in the
-  // report before the rule. The people's rule stands as it stood
-  const RU = ruleIn(KW), runMark = A_.runIn(reportOf(KW)), stActs = acts(KW), createAt = stActs.findIndex((a) => a.prog === 'kubectl' && a.argv[0] === 'create' && a.argv[1] === '-f'), upAt = stActs.findIndex((a) => a.prog === 'helm' && a.argv[0] === 'upgrade' && !a.argv.includes('--dry-run=server'));
-  ok(!!RU && JSON.stringify(RU.spec) === JSON.stringify({ podSelector: { matchLabels: { 'app.kubernetes.io/name': 'releaser' } }, policyTypes: ['Ingress'], ingress: [{ from: [{ namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': KNS } }, podSelector: { matchLabels: { 'app.kubernetes.io/name': 'vibespace' } } }], ports: [{ protocol: 'TCP', port: 8080 }] }] })
-    && JSON.stringify(Object.fromEntries(Object.entries(netsOf(KW)).filter(([k]) => k !== RKEY))) === JSON.stringify(NETS) && verdictOf(sr, A_.RULE_ADDED) === A_.AS_EXPECTED, 'r15122 (1): the stage adds ONE rule of its own name — the service\'s pods, the test namespace alone, the workspaces\' label, the one port; the tree\'s rules stand as they stood', { rule: RU && RU.spec, rows: sr.map((r) => `${r[0]}: ${r[1]}`) });
-  const plan2 = st.out.slice(0, st.out.indexOf('type yes to run exactly these writes'));
-  ok(/^ {2}WRITE let the test namespace reach the service: NetworkPolicy releaser-ingress-fleet-test in rollout-system \(a new object; the people's rule and its file untouched\)$/m.test(plan2) && /^ +it lets the workspaces of fleet-test, and of no other namespace, call the update service on TCP 8080; it does not end by itself: it stands until this kit's «close» removes it by that name$/m.test(plan2) && createAt >= 0 && createAt < upAt
-    && !!runMark && !!RU && RU.metadata.annotations[A_.RUN_KEY] === runMark.run && reportOf(KW).indexOf('<!-- run ') < reportOf(KW).indexOf('## stage — '), 'r15122 (2): the plan says before the second word what it opens, for how long and what takes it away; the rule is made before anything is staged and carries the mark this report holds', { createAt, upAt, runMark });
-  // open — and MEASURE (a): the target reaching the pod, read where the pod reads it
-  // B-0a39 (主开发 r10351 (D)): an evicted pod's record listed FIRST for the held workspace — the open's pod read goes to the running pod
-  { const st0 = stateOf(KW); st0.pods.bo = [EVICTED('bo'), ...(st0.pods.bo || [])]; fs.writeFileSync(path.join(KW.fake, 'state.json'), JSON.stringify(st0)); }
-  const op = kit(KW, 'open', { input: 'yes\n' });
-  scene('the kit\'s «open» and the measure (a)', op);
-  const kwOut = callsOut(KW);
-  const orr = section(KW, 'open');
-  // 主开发 r9736: every condition of this leg PRINTED by name — the hosted run's red showed every cell «as expected» and «0 min», and
-  // the cross was the report's measure read against «0.N min»: the stand-in's lag (1.5 s) was outlasted by the runner's own reads
-  // before the kit's first pod read. The lag is now ONE READ (the first read after the write serves the old bytes, on any runner)
-  const OPEN_ROWS = ['the open.mjs writes', 'the record and the code', 'the access rule and its binding', 'the service up', 'the target, as the pods read it', A_.WAY_OUT_OPENED];
-  const aLine = (reportOf(KW).match(/^\| \(a\) a changed target reaching the pod \| .*$/m) || [''])[0], aMin = (/^\| \(a\) a changed target reaching the pod \| measured \| (\d+(?:\.\d)?) min /.exec(aLine) || [])[1];
-  const openC = { code: op.code, notAsExpected: OPEN_ROWS.filter((n) => verdictOf(orr, n) !== A_.AS_EXPECTED).map((n) => `${n}: ${verdictOf(orr, n)}`), measured: verdictOf(orr, '(a) a changed target reaching the pod'), minutes: aMin === undefined ? null : Number(aMin), lateReads: stateOf(KW).lateServed || 0, podRead: acts(KW).some((a) => a.argv[0] === 'exec' && a.argv[a.argv.length - 1] === `${TREE.presetsMount}/fleet.json`), line: aLine.slice(0, 160) };
-  ok(openC.code === 0 && openC.notAsExpected.length === 0 && openC.measured === 'measured' && openC.minutes > 0 && openC.lateReads === 1 && openC.podRead, 'open: the writes on the plan read; what stands judged; (a) MEASURED by reading the pod\'s own mounted fleet file — the stand-in shows the target ONE READ late, so the kit\'s first read sees the old target and the measure waits for the read that shows it (above 0 min); each condition printed by name', openC);
-  const podReads = acts(KW).filter((a) => a.prog === 'kubectl' && a.argv[0] === 'exec').map((a) => a.argv[1]);
-  ok(podReads.length > 0 && !podReads.includes('vibespace-bo-gone') && podReads.includes('vibespace-bo-p'), 'B-0a39 (D): the open\'s pod read goes to the RUNNING pod — an evicted pod\'s record listed first is never asked', podReads);
-  // RED (the kit's copy that takes the first pod with no stop asked, its wait shortened to 1.5 s in the copy only): the evicted pod is
-  // asked, the cluster refuses the exec, the measure says «not read» with that refusal's words
-  const KR = kitWorld({ pods: { ada: [RUNNING('ada', '2026-11-a')], bo: [EVICTED('bo'), RUNNING('bo', '2026-11-a')], cy: [RUNNING('cy', '2026-11-a')] } }, [
-    ['src/fleet-accept-plan.js', '  const live = M.livePods(read), pod = live.find(', '  const live = read, pod = live.find('],   // r10489: the open's pick is openPodOf now
-    ['deploy/fleet-release/open.mjs', "  if (way.act === 'write') {\n", '  if (false) {\n'],   // 主开发 r15152: in the same copy the open writes no way out (its own leg below)
-    ['deploy/fleet-release/accept.mjs', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 15 * 60000, everyMs: 10000 });', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 1500, everyMs: 500 });']]);
-  kit(KR, 'read'); kit(KR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
-  const kro = kit(KR, 'open', { input: 'yes\n' });
-  ok(kro.code === 1 && /\| \(a\) a changed target reaching the pod \| not read \| the pod's fleet file was never read — error: cannot exec into a container in a completed pod; current phase is Failed/.test(reportOf(KR)), 'RED (the first pod with no stop asked, in a copy): the evicted pod is asked and the measure is «not read» with the cluster\'s refusal (the law above bites)', (reportOf(KR).match(/^\| \(a\) .*$/m) || [''])[0].slice(0, 220));
-  ok(kwOut === '192.0.2.1/32 TCP 443 · 192.0.2.9/32 TCP 6443' && verdictOf(section(KR, 'open'), A_.WAY_OUT_OPENED) === A_.DIFFERS && callsOut(KR) === 'nowhere' && /\| the service's way out to the cluster's API, after the open \| differs \| still closed by a NetworkPolicy in rollout-system: /.test(reportOf(KR)), 'r15152: after the open the service of the test run may call the cluster\'s API and nothing else, and the kit reads it; RED: an open that wrote no way out is told by that row — a press would lift no hold', { calls: kwOut, red: section(KR, 'open').find((r) => r[0] === A_.WAY_OUT_OPENED) });
-  // 主开发 r10489 (3), (4): the open with ONLY ENDED pods listed for the held workspace, and with its pod list NOT READ — each said in the
-  // measure (a) by its own words, never «no pod … was listed» (the open's wait shortened to 1.5 s in these copies only)
-  const SHORT = ['deploy/fleet-release/accept.mjs', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 15 * 60000, everyMs: 10000 });', '    return { done: seenAt !== null || refused };\n  }, { deadlineMs: 1500, everyMs: 500 });'];
-  const openWith = (edit) => { const W4 = kitWorld({}, [SHORT]); kit(W4, 'read'); kit(W4, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }); const st = stateOf(W4); edit(st); fs.writeFileSync(path.join(W4.fake, 'state.json'), JSON.stringify(st)); kit(W4, 'open', { input: 'yes\n' }); return reportOf(W4); };
-  const onlyEndedOpen = openWith((st) => { st.pods.bo = [EVICTED('bo')]; }), DARKWAY = ['endpointslices.discovery.k8s.io'], REGISTRY_ = { apiVersion: 'networking.k8s.io/v1', kind: 'NetworkPolicy', metadata: { name: 'made-up-registry', namespace: TREE.serviceNs }, spec: { podSelector: {}, policyTypes: ['Egress'], egress: [{ to: [{ ipBlock: { cidr: '198.51.100.0/24' } }], ports: [{ protocol: 'TCP', port: 443 }] }] } }, listUnreadOpen = openWith((st) => { st.failPods = ['bo']; st.forbid = DARKWAY; st.standing.netpols[`${TREE.serviceNs}/made-up-registry`] = REGISTRY_; }), rowA = (txt) => (txt.match(/\| \(a\)[^\n]*/) || [''])[0];
-  ok(/\| \(a\) a changed target reaching the pod \| not read \| the pod's fleet file was never read — only ended pods are listed \(1\)/.test(onlyEndedOpen), 'r10489 (4): the kit\'s open with ONLY ENDED pods listed says so in the measure (a) — never «no pod of the held workspace was listed»', rowA(onlyEndedOpen));
-  ok(/\| \(a\) a changed target reaching the pod \| not read \| the pod's fleet file was never read — the pods of the held workspace could not be listed \(the list was not read\)/.test(listUnreadOpen), 'r10489 (3): the kit\'s open with its pod list NOT READ says that, never that no pod was listed', rowA(listUnreadOpen));
-  // 主开发 r15541 (a): in that same run the API's address was not read and a rule of another hand's lets calls out: the kit's row after the open is «not proved», the row of the open's writes keeps its last word, and neither names that rule
-  const wayRow = (listUnreadOpen.match(/^\| the service's way out to the cluster's API, after the open \| [^\n]*$/m) || [''])[0], writesRow = (listUnreadOpen.match(/^\| the open\.mjs writes \| [^\n]*$/m) || [''])[0];
-  ok(/ \| not proved \| 1 rule\(s\) in rollout-system let them out, and whether that leads to the cluster's API is NOT PROVED\. .* When a press lifts no hold, look there first \|$/.test(wayRow) && / \| as expected \| OPEN for .* BUT the way to the cluster's API was NOT PROVED \(/.test(writesRow) && writesRow.includes('kubectl get endpointslices.discovery.k8s.io -n default -l kubernetes.io/service-name=kubernetes -o yaml') && !/made-up-registry/.test(`${wayRow}${writesRow}`), 'r15541 (a): after an open over a way nobody could prove the kit\'s row is «not proved», never «as expected», and the open\'s last word is kept whole', { way: wayRow, writes: writesRow });
-  // proofs — every answer's WORDS, the fence's own message among them
-  const pf = kit(KW, 'proofs');
-  scene('the kit\'s «proofs»: P1–P7 with their words', pf);
-  const pr = section(KW, 'proofs');
-  ok(pf.code === 0 && ['P6', 'P1', 'P2', 'P3', 'P4', 'P5'].every((n) => verdictOf(pr, n) === A_.AS_EXPECTED) && /^informing/.test(verdictOf(pr, 'P7')) && new RegExp(`ValidatingAdmissionPolicy '${TREE.policy}' with binding '${A_.testBindingName(KNS)}' denied request: the annotations stay`).test(reportOf(KW)) && verdictOf(pr, 'the fence\'s refusal (the read-first list\'s last row)') === A_.AS_TREE, 'proofs: P1–P6 as expected, each with the words that came — the fence names itself, the binding that met the request (the test namespace\'s: r8664) AND its own message (admission.yaml\'s); P7 informs; the read-first list\'s last row settled', pr.map((r) => `${r[0]}: ${r[1]}`));
-  // the fence's binding NOT READ is neither «not bound yet» nor bound: the fence's proofs stay as they came
-  const unboundAt = (mutate) => { const W4 = begun({ failBindingRead: true }, mutate), r = kit(W4, 'proofs'); return { code: r.code, rows: section(W4, 'proofs'), out: r.out }; }, LASTP = 'the fence\'s refusal (the read-first list\'s last row)';
-  const ub = unboundAt(null), ubx = unboundAt(['deploy/fleet-release/accept.mjs', 'bound = A.testBindingStands(br, o.namespace);', 'bound = br.ok;']), ubLast = ub.rows.find((r) => r[0] === LASTP) || [];
-  ok(ub.code === 1 && ['P2', 'P3', 'P4', LASTP].every((n) => verdictOf(ub.rows, n) === A_.DIFFERS) && /^its binding in fleet-test was not read · P2: /.test(ubLast[2] || ''), 'proofs asked while the binding of the test namespace could not be read: they stay as they came and the last row says that it was not read', ub.rows);
-  ok(['P2', 'P3', 'P4', LASTP].every((n) => verdictOf(ubx.rows, n) === A_.NOT_YET), 'RED: a kit that takes a failed read for an absent binding says «not bound yet: the stage binds it» of a fence it did not see (the law above bites)', ubx.rows);
-  // …proofs the server did not answer are «not read»: the step does not end 0 on them
-  const lateAt = (mutate) => { const W4 = begun({ failBindingRead: true, lateProofs: true }, mutate), r = kit(W4, 'proofs'); return { code: r.code, rows: section(W4, 'proofs') }; };
-  const lp = lateAt(null), lpx = lateAt(['deploy/fleet-release/accept.mjs', 'r.verdict === A.DIFFERS || r.verdict === A.NOT_READ) ? 1 : 0;', 'r.verdict === A.DIFFERS) ? 1 : 0;']);
-  ok(lp.code === 1 && ['P6', 'P1', 'P2', 'P3', 'P4', 'P5', 'P7', LASTP].every((n) => verdictOf(lp.rows, n) === A_.NOT_READ) && lpx.code === 0, 'proofs a server had no time to answer are «not read», the last row too, and the step ends 1; RED: a step that ends 1 for a difference alone ends 0 on proofs nobody answered', { rows: lp.rows, code: lp.code, red: lpx.code });
-  // …the fence refused, its binding not read: the last row says so and the step does not end 0; a workspace's Deployment not read: no surplus right
-  const provedIn = (more, mutate) => { const W4 = begun({ ...stateOf(KW), ...more }, mutate), r = kit(W4, 'proofs'), rows = section(W4, 'proofs'); return { code: r.code, rows, last: verdictOf(rows, LASTP), p6: rows.find((x) => x[0] === 'P6') || [] }; };
-  const bu = provedIn({ failBindingRead: true }, null), bux = provedIn({ failBindingRead: true }, ['deploy/fleet-release/accept.mjs', ' : bound === null || fence.some(', ' : fence.some(']), dn = provedIn({ lateDeployment: 'bo' }, null), dnx = provedIn({ lateDeployment: 'bo' }, ['deploy/fleet-release/accept.mjs', "(facts.some((f) => f.noDeployment !== true && typeof f.paused !== 'boolean') ? null : ", '(false ? null : ']);
-  ok(['P2', 'P3', 'P4'].every((n) => verdictOf(bu.rows, n) === A_.AS_EXPECTED) && bu.last === A_.NOT_READ && bu.code === 1 && bux.last === A_.AS_TREE && bux.code === 0, 'the fence\'s own refusals while its binding could not be read: the last row is «not read» and the step ends 1; RED: a copy that goes by the refusals alone ends 0 with a read nobody answered (the law above bites)', { rows: bu.rows.slice(-1), red: bux.rows.slice(-1) });
-  ok(dn.code === 1 && dn.p6[1] === A_.NOT_READ && ['P1', 'P2', 'P3', 'P4', 'P5'].every((n) => verdictOf(dn.rows, n) === A_.AS_EXPECTED) && dnx.p6[1] === A_.DIFFERS && /^beyond it: deployments\.apps/.test(dnx.p6[2] || ''), 'the read of a workspace\'s Deployment got no answer: the rights table is «not read», every other proof stands; RED: a kit that leaves the name out calls the service\'s one rule a surplus right (the law above bites)', { p6: dn.p6, red: dnx.p6 });
-  // token-proofs — the same proofs as a REAL short-lived token, compared; the token in no output and no report; the owner never copied
-  const beforeTok = askedAs(KW).length, tp = kit(KW, 'token-proofs', { input: 'yes\n' }), asTok = askedAs(KW).slice(beforeTok);
-  scene('the kit\'s «token-proofs»', tp);
-  const tr = section(KW, 'token-proofs'), toks = Object.keys(stateOf(KW).tokens || {});
-  ok(tp.code === 0 && tr.length === 7 && tr.every((r) => r[1] === 'equal') && toks.length === 1 && toks.every((t) => !(tp.out + reportOf(KW) + JSON.stringify(acts(KW).map((a) => a.argv))).includes(t)) && stateOf(KW).ownerLeaked !== true && !fs.readdirSync(KW.run).some((x) => x.startsWith('vs-fleet-stage-')), 'token-proofs: the seven answers AS the token equal the impersonated ones; the token is in no output, no argument and no report; the owner\'s own user never copied; its private file gone', tr.map((r) => `${r[0]}: ${r[1]}`));
-  // 主开发 r15290 (3): every request the kit made as the service so far (its read, the open's proofs, its own, the token's) is the rights table or a patch
-  ok(asTok.length === 14 && beforeTok >= 16 && askedAs(KW).every((x) => /^(create selfsubjectrulesreviews$|patch )/.test(x)), 'as the service, impersonated or with its token, the kit asks for nothing but its rights table and patches: no read, which its access rule does not grant', { token: asTok, before: beforeTok });
-  // 主开发 r15308 (3): THE WIRING, step by step. The releases' list not read: every step that needs the two test workspaces says «not read», writes nothing and ends 1
-  const KF = 'deploy/fleet-release/accept.mjs', CHART = ['--chart', './made-up-chart.tgz'], cell = (W2, step, name) => (section(W2, step).find((x) => x[0] === name) || []).slice(1, 3).join(' · ');
-  const noList = (step, mutate = null) => { const W4 = begun({ failList: true }, mutate), r = kit(W4, step, { input: 'yes\n', args: step === 'stage' ? CHART : [] }); return `${r.code} ${cell(W4, step, 'the test pair')} ${realWrites(acts(W4)).length}`; };
-  const PAIR_STEPS = ['stage', 'open', 'proofs', 'token-proofs', 'watch'], nl = PAIR_STEPS.map((x) => noList(x)), nlx = noList('proofs', [KF, 'verdict: pair.unread ? A.NOT_READ : A.DIFFERS, words: pair.why', 'verdict: A.DIFFERS, words: pair.why']), nly = noList('proofs', [KF, 'A.pairOf(fleet.ok ? fleet.facts : null, ns)', 'A.pairOf(fleet.facts, ns)']);
-  ok(nl.every((x) => x === `1 ${A_.NOT_READ} · fleet-test: its releases were not read 0`), 'the releases\' list not read: the stage, the open, both kinds of proofs and the watch each say «not read», write nothing and end 1', nl);
-  ok(nlx === `1 ${A_.DIFFERS} · fleet-test: its releases were not read 0` && nly.startsWith(`1 ${A_.DIFFERS} · fleet-test: 0 release(s), `), 'RED: a row with one fixed word, and a list that failed taken for an empty one, say of a cluster that did not answer that it differs', { nlx, nly });
-  // …what stands AFTER the stage, each release by its own word: its Deployment not read · none stands · the releases not read · no such release
-  const afterStage = (set, mutate = null) => { const W4 = begun({}, mutate); setState(W4, (x) => { x.then = { file: path.join(W4.w, `k7-report.md.target-${K_ID}.json`), set }; }); const r = kit(W4, 'stage', { input: 'yes\n', args: CHART }); return { code: r.code, writes: verdictOf(section(W4, 'stage'), 'the stage.mjs writes'), prover: cell(W4, 'stage', 'the prover u-ada'), held: cell(W4, 'stage', 'the held u-bo') }; };
-  const as1 = afterStage({ lateDeployment: 'ada', noDeployment: 'bo' }), as2 = afterStage({ failList: true }), as3 = afterStage({ releases: { 'u-ada': REL('ada') } });
-  const asx = afterStage({ lateDeployment: 'ada', noDeployment: 'bo' }, [[KF, "verdict: A.stands(true, is), words: is === null ? `not read (${x ? 'its Deployment' : 'the releases'})` : !x", 'verdict: is ? A.AS_EXPECTED : A.DIFFERS, words: !x'], [KF, "x.noDeployment ? 'no Deployment stands' : ", '']]);
-  ok([as1, as2, as3].every((x) => x.code === 1 && x.writes === A_.AS_EXPECTED) && as1.prover === `${A_.NOT_READ} · not read (its Deployment)` && as1.held === `${A_.DIFFERS} · no Deployment stands` && [as2.prover, as2.held].every((x) => x === `${A_.NOT_READ} · not read (the releases)`) && as3.held === `${A_.DIFFERS} · no such release is listed` && as3.prover.startsWith(`${A_.DIFFERS} · paused true, `), 'after a stage that ran, a release whose Deployment was not read is «not read», and one with none, or one that is gone, differs by that word: the step ends 1 on each', { as1, as2, as3 });
-  ok(asx.writes === A_.AS_EXPECTED && asx.prover.startsWith(`${A_.DIFFERS} · paused `) && asx.held.startsWith(`${A_.DIFFERS} · paused `), 'RED: a copy that judges by yes and no alone says «differs» of a Deployment nobody read, and of no Deployment how it is paused (the law above bites)', asx);
-  // …what stands AFTER the open, each presence not read: «not read», never «differs»
-  const OPEN_FACTS = ['the record and the code', 'the access rule and its binding', 'the service up', 'the target, as the pods read it'], UNREAD = ['get configmap', 'get role', `get deployment/${TREE.service}`, 'get secret'];
-  const afterOpen = (mutate = []) => { const W4 = begun({ ...kwStaged, then: { set: { unanswered: UNREAD } } }, [SHORT, ...mutate]), tf = `k7-report.md.target-${K_ID}.json`; fs.copyFileSync(path.join(KW.w, tf), path.join(W4.w, tf)); const r = kit(W4, 'open', { input: 'yes\n' }); return { code: r.code, writes: verdictOf(section(W4, 'open'), 'the open.mjs writes'), rows: OPEN_FACTS.map((x) => cell(W4, 'open', x)) }; };
-  const ao = afterOpen(), aox = afterOpen([[KF, 'verdict: A.stands(true, st.record, st.code)', 'verdict: st.record && st.code ? A.AS_EXPECTED : A.DIFFERS'], [KF, 'verdict: A.stands(true, st.role, st.binding)', 'verdict: st.role && st.binding ? A.AS_EXPECTED : A.DIFFERS'], [KF, 'verdict: A.stands(1, replicas(st))', 'verdict: replicas(st) === 1 ? A.AS_EXPECTED : A.DIFFERS'], [KF, 'verdict: A.stands(true, st.target)', 'verdict: st.target ? A.AS_EXPECTED : A.DIFFERS']]);
-  ok(ao.code === 1 && ao.writes === A_.AS_EXPECTED && ao.rows.every((x) => x.startsWith(`${A_.NOT_READ} · `)) && /the record not read, the code not read$/.test(ao.rows[0]) && /the rule not read, its binding true$/.test(ao.rows[1]), 'after an open that ran, the record, the rule, the service and the target nobody could read are «not read», each in its row, and the step ends 1', ao);
-  ok(aox.writes === A_.AS_EXPECTED && aox.rows.every((x) => x.startsWith(`${A_.DIFFERS} · `)), 'RED: rows judged by yes and no alone say «differs» of an open nobody could look at (the law above bites)', aox.rows);
-  // …and a fault of the kit itself in that look (planted in its judge): the open stands and no section says it, so the last words do, with the step that takes it away (主开发 r15446 (e))
-  const faultAfterOpen = (mutate = []) => { const W4 = begun(kwStaged, [SHORT, [KF, "    setAt = Date.now();   // the open sets the target LAST", "    throw new Error('a made-up fault');   // the open sets the target LAST"], ...mutate]), tf = `k7-report.md.target-${K_ID}.json`; fs.copyFileSync(path.join(KW.w, tf), path.join(W4.w, tf)); const r = kit(W4, 'open', { input: 'yes\n' }); return { code: r.code, fault: /^STOPPED: a made-up fault$/m.test(r.out), says: /^STOPPED: the open\.mjs writes ended \(exit 0\), .* no section of it is in the report — run «close» with this report \(\S*k7-report\.md\): it takes away what may stand$/m.test(r.out), opened: /^OPEN for /m.test(r.out), section: /^## open — /m.test(reportOf(W4)) }; };
-  const fo = faultAfterOpen(), fox = faultAfterOpen([[KF, '  if (!stopSays) stopSays = `the ${script} writes ended', '  if (false) stopSays = `the ${script} writes ended']]);
-  ok(fo.code === 1 && fo.opened && fo.fault && fo.says && !fo.section && fox.opened && fox.fault && !fox.says && !fox.section, 'a fault after the open wrote, before its section: the last words say that it may stand and name «close»; RED: a kit that says its fault alone leaves an open that neither the terminal nor the report names (the law above bites)', { tree: fo, red: fox });
-  // …and the token that did not come: a server that gave no answer is «not read», one that refused it differs
-  const noToken = (extra, mutate = null) => { const W4 = begun(extra, mutate), r = kit(W4, 'token-proofs', { input: 'yes\n' }); return `${r.code} ${cell(W4, 'token-proofs', 'the token')}`; };
-  const nt = [noToken({ unanswered: 'create token' }), noToken({ unanswered: 'config view' }), noToken({ refusedAsk: 'create token' })], ntx = noToken({ unanswered: 'create token' }, [KF, "name: 'the token', verdict: cfg.verdict", "name: 'the token', verdict: A.DIFFERS"]);
-  ok(nt[0].startsWith(`1 ${A_.NOT_READ} · no token came — `) && nt[1].startsWith(`1 ${A_.NOT_READ} · the current context was not read — `) && nt[2].startsWith(`1 ${A_.DIFFERS} · no token came — `), 'token-proofs: a token, or the context it needs, that nobody answered for is «not read»; one the server refused differs', nt);
-  ok(ntx.startsWith(`1 ${A_.DIFFERS} · no token came — `), 'RED: a row with one fixed word says of a server that did not answer that it refused (the law above bites)', ntx);
-  // watch — the press played by the suite (the person, then the service, then the platform), the kit's read-only watch measures
-  // B-0a39 (主开发 r10412 (1)): the evicted record of the held workspace stays listed FIRST through the whole press (it stood there since the
-  // open, and the timeline keeps it): the watch reads the press in the RUNNING pod
-  // the new pod comes only once the kit has listed the pods TWICE since the stop (the second list began after it): the stopping pod is
-  // there to be seen, on any runner
-  const podLists = (W2) => acts(W2).filter((a) => a.prog === 'kubectl' && a.argv[0] === 'get' && a.argv[1] === 'pods').length;
-  const watchRun = (W2, args = KIT(W2)) => new Promise((resolve) => {
-    const ch = spawn(process.execPath, [path.join(W2.tree, 'deploy/fleet-release/accept.mjs'), 'watch', ...args], { cwd: W2.w, env: envOf(W2), stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = '', pressed = false, asked = false, back = null;
-    const edit = (fn) => { const p2 = path.join(W2.fake, 'state.json'), x = JSON.parse(fs.readFileSync(p2, 'utf8')); fn(x); fs.writeFileSync(p2, JSON.stringify(x, null, 1)); };
-    const on = (d) => {
-      out += String(d);
-      if (!pressed && /PRESS NOW/.test(out)) {
-        pressed = true; const at = Date.now();
-        edit((x) => { x.flags = { ...(x.flags || {}), bo: MODEL.flagBytes({ v: 1, targetId: K_ID, firstShownAt: at - 60000, wish: { by: 'person', at } }) }; });
-        setTimeout(() => edit((x) => { if (turnedAway(x, KNS)) return; const now = new Date().toISOString(); x.pods.bo = [EVICTED('bo'), pod('bo', '2026-11-a', { stop: now })]; x.serviceLog = [...(x.serviceLog || []), `${now} released bo ${K_ID}`]; x.releases['u-bo'].deployment.spec.paused = false; }), 1200);
-        setTimeout(() => { const at0 = podLists(W2); back = setInterval(() => { if (podLists(W2) < at0 + 2) return; clearInterval(back); edit((x) => { if (turnedAway(x, KNS)) return; x.pods.bo = [EVICTED('bo'), pod('bo', K_ID, { readyAt: new Date().toISOString() })]; }); }, 100); }, 1300);
-      }
-      if (!asked && /did the page say it was restarting BEFORE it stopped/.test(out)) { asked = true; ch.stdin.write('yes\n'); }
-    };
-    ch.stdout.on('data', on); ch.stderr.on('data', on);
-    const t = setTimeout(() => ch.kill('SIGKILL'), 200000);
-    ch.on('close', (code) => { clearTimeout(t); clearInterval(back); resolve({ code, out }); });
-  });
-  const wBefore = acts(KW).length, wr = await watchRun(KW);
-  scene('the kit\'s «watch»: the press, the stop, the rebuild', wr);
-  const wt = section(KW, 'watch');
-  ok(wr.code === 0 && ['(b) a press to the stop', '(c) a rebuild'].every((n) => verdictOf(wt, n) === 'measured') && verdictOf(wt, 'the page said it was restarting BEFORE it stopped (a person\'s eyes)') === A_.AS_EXPECTED && /the service's «released» line/.test(reportOf(KW)), 'watch: (b) the press to the stop and (c) the rebuild MEASURED by the kit\'s own read-only watch while the person pressed; the page\'s words asked of a person', wt);
-  ok(verdictOf(wt, A_.RULE_ROW) === A_.AS_EXPECTED && wr.out.indexOf('| the network rule for the test namespace | as expected | releaser-ingress-fleet-test stands in rollout-system, made by this run') >= 0 && wr.out.indexOf('| the network rule for the test namespace |') < wr.out.indexOf('PRESS NOW'), 'r15122 (3): the watch says the rule\'s state as a row BEFORE it asks for the press', wt.map((r) => `${r[0]}: ${r[1]}`));
-  const wExecs = acts(KW).slice(wBefore).filter((a) => a.prog === 'kubectl' && a.argv[0] === 'exec').map((a) => a.argv[1]);
-  ok(wExecs.includes('vibespace-bo-p') && !wExecs.includes('vibespace-bo-gone') && verdictOf(wt, '(b) a press to the stop') === 'measured', 'B-0a39 (D) follow: the watch reads the press in the RUNNING pod — the evicted record listed first is never asked, the press measured', [...new Set(wExecs)]);
-  // RED (the kit's copy whose watch takes the first pod listed; its wait 9 s in the copy's run only): every read of the press is refused,
-  // the kit writes that no press was seen although the person pressed
-  const KRW = kitWorld({}, ['deploy/fleet-release/accept.mjs', '      const pod = M.livePods(pods).find((x) => x && x.metadata) || null;', '      const pod = pods.find((x) => x && x.metadata) || null;']);
-  kit(KRW, 'read'); kit(KRW, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }); kit(KRW, 'open', { input: 'yes\n' });
-  { const st0 = stateOf(KRW); st0.pods.bo = [EVICTED('bo'), ...(st0.pods.bo || [])]; fs.writeFileSync(path.join(KRW.fake, 'state.json'), JSON.stringify(st0)); }
-  const wrr = await watchRun(KRW, [...KIT(KRW).slice(0, -2), '--watch-minutes', '0.15']), wtr = section(KRW, 'watch');
-  ok(wrr.code !== 0 && verdictOf(wtr, '(b) a press to the stop') === 'not seen', 'RED (the watch takes the first pod listed, in a copy): the press is asked of the evicted record, refused every time — «not seen» although the person pressed (the law above bites)', (reportOf(KRW).match(/^\| \(b\) .*$/m) || [''])[0].slice(0, 200));
-  // THE FIND ITSELF (r15122), one fact apart: the same press in two worlds, the rule standing in one alone. The tree's rules turn the other
-  // away: the person pressed and no stop is seen, and the row before «PRESS NOW» said why
-  const UP1 = { standing: { ...kitStanding().standing, service: { replicas: 1 } } }, W1 = madeRule(begun(UP1)), W0 = begun(UP1);
-  const [w1, w0] = await Promise.all([watchRun(W1), watchRun(W0, [...KIT(W0).slice(0, -2), '--watch-minutes', '0.15'])]), r1 = section(W1, 'watch'), r0 = section(W0, 'watch');
-  ok(verdictOf(r1, '(b) a press to the stop') === 'measured' && verdictOf(r1, A_.RULE_ROW) === A_.AS_EXPECTED, 'with the rule the press reaches the service: the stop is seen', r1.map((r) => `${r[0]}: ${r[1]}`));
-  ok(w0.code === 1 && verdictOf(r0, '(b) a press to the stop') === 'not seen' && /the old pod was never seen stopping/.test((r0.find((r) => r[0] === '(b) a press to the stop') || [])[2] || '') && verdictOf(r0, A_.RULE_ROW) === A_.DIFFERS && w0.out.indexOf('releaser-ingress-fleet-test does not stand in rollout-system: where the cluster enforces network policies, the service does not answer a press from fleet-test') >= 0 && w0.out.indexOf('does not stand in rollout-system') < w0.out.indexOf('PRESS NOW'), 'RED: the same press without the rule — turned away by the tree\'s rules, no stop seen; the watch said so before it asked for the press', r0);
-  const WX = begun({}, ['deploy/fleet-release/accept.mjs', '  append(o, [rule]);   // 主开发 r15122 (3)', '  // 主开发 r15122 (3)']), wx = kit(WX, 'watch', { args: ['--watch-minutes', '0.02'] });
-  ok(/PRESS NOW/.test(wx.out) && !/the network rule for the test namespace/.test(wx.out), 'RED: a watch without that row asks for the press and says nothing of the rule (the law above bites)');
-  // close — the plan, the second word, then what stands judged
-  const cl = kit(KW, 'close', { input: 'yes\n' });
-  scene('the kit\'s «close»', cl);
-  const cr = section(KW, 'close');
-  ok(cl.code === 0 && ['the close.mjs writes', 'the service at zero', 'the access rule and its binding gone', 'the target gone, as the pods read it', 'the fence\'s binding in the test namespace removed', A_.RULE_GONE, A_.WAY_OUT_GONE].every((n) => verdictOf(cr, n) === A_.AS_EXPECTED) && JSON.stringify(netsOf(KW)) === JSON.stringify(NETS) && /^ {2}WRITE remove the network rule of the test namespace: NetworkPolicy releaser-ingress-fleet-test in rollout-system \(by its exact name, only the one this run made; the people's rule untouched\)$/m.test(cl.out) && !(stateOf(KW).standing.vapBindings || {})[A_.testBindingName(KNS)] && stateOf(KW).standing.policyBinding === true && /WRITE remove the fence's binding in the test namespace: ValidatingAdmissionPolicyBinding fleet-release-only-fleet-test/.test(cl.out), 'close: the writes on the plan read; the service at 0, the rule gone, the target gone as the pods read it; the test binding REMOVED by its exact name (in its plan), the people\'s binding untouched (r8664); the network rule of the run REMOVED by its exact name, the tree\'s rules as they stood (r15122)', cr);
-  // 主开发 r15152, step two: a close whose removal of the way out was not answered ends 1 — the kit's report keeps every row of what the close did
-  // take away, that row, and the command whole in the close's last word
-  const leftWay = (mutate) => { const W4 = begun({ failDelete: 'networkpolicy' }, mutate); setState(W4, (x) => { x.standing.service.replicas = 1; x.standing.netpols[`${TREE.serviceNs}/${OP.EGRESS_NAME}`] = OPEN_RULE; }); const r = kit(W4, 'close', { input: 'yes\n' }), rows = section(W4, 'close'), at = (n) => rows.find((x) => x[0] === n) || []; return { code: r.code, writes: at('the close.mjs writes'), zero: at('the service at zero')[1], rights: at('the access rule and its binding gone')[1], way: at(A_.WAY_OUT_GONE) }; };
-  const WAY_CMD = `kubectl delete networkpolicies.networking.k8s.io releaser-egress -n ${TREE.serviceNs}`, lw = leftWay(null), lwx = leftWay([['deploy/fleet-release/accept.mjs', '  if (act.code === 0 || (own && own.always)) rows.push(', '  if (act.code === 0) rows.push('], ['deploy/fleet-release/accept.mjs', ', A.ROW_LONG), max: A.ROW_LONG }', ', 300) }']]);
-  ok(lw.code === 1 && lw.writes[1] === A_.DIFFERS && (lw.writes[2] || '').includes(`BUT the service's way out is STILL STANDING: ${WAY_CMD} — only when an open made it`) && lw.zero === A_.AS_EXPECTED && lw.rights === A_.AS_EXPECTED && lw.way[1] === A_.DIFFERS && (lw.way[2] || '').includes(`STILL STANDING; by hand: ${WAY_CMD}`), 'the kit\'s close where the way out was not taken away ends 1 and keeps every row: what is gone, what still stands, and the one command, whole', lw);
-  ok(lwx.code === 1 && lwx.zero === undefined && lwx.way.length === 0 && !(lwx.writes[2] || '').includes(WAY_CMD), 'RED: a kit that reads on only after a clean close, and cuts its last word at the usual length, tells neither what is gone nor the command (the law above bites)', lwx);
-  // a close that finds nothing (another cluster): the kit keeps the close's own last word, and says of the service that none stands there
-  const emptyClose = (mutate) => { const W4 = begun({}, mutate); setState(W4, (x) => { x.standing.service = null; }); const r = kit(W4, 'close', { input: 'yes\n' }), at = (n) => section(W4, 'close').find((x) => x[0] === n) || []; return { code: r.code, writes: at('the close.mjs writes')[2], service: at('the service at zero') }; };
-  const ec = emptyClose(null), ecx = emptyClose(['deploy/fleet-release/accept.mjs', '|NOTHING WRITTEN|NOTHING STOOD|', '|NOTHING WRITTEN|']), ecy = emptyClose(['deploy/fleet-release/accept.mjs', 'if (act.code === 0 || (own && own.always)) rows.push', 'if (act.code === 0) rows.push']);
-  ok(ec.code === 1 && /^NOTHING STOOD: no service stood in rollout-system, /.test(ec.writes || '') && ec.service[1] === A_.DIFFERS && ec.service[2] === 'no service stands in rollout-system' && ecx.writes === 'exit 1' && ecy.service.length === 0, 'the kit\'s close where nothing stood keeps the words NOTHING STOOD, and its row of the service says that none stands there, never «null replica(s)»; RED: a kit that does not know the word keeps «exit 1»; one that reads what stands only after a close that ended 0 has no row of the service', { ec, red: ecx.writes, blind: ecy.service });
-  // report — the summary and THE ATTENTION, counted on this run
-  const rp = kit(KW, 'report');
-  scene('the kit\'s «report»: the summary the owner hands back', rp);
-  const att = /the owner's ATTENTION: (\d+) command\(s\), (\d+) second word\(s\), (\d+) line\(s\) to read, (\d+) question\(s\), (\d+) press\(es\) — ([0-9.]+) min/.exec(rp.out);
-  ok(rp.code === 0 && /^every step has its section and every row passed$/m.test(rp.out) && /^rows: \d+ — \d+ as expected or as the tree says · 0 differ · 3 measured$/m.test(rp.out) && att && Number(att[1]) === 8 && Number(att[2]) === 4 && Number(att[4]) === 1 && Number(att[5]) === 1 && /what cannot be taken off the owner: /.test(rp.out) && /^not shown by this run: an update by itself at a quiet time /m.test(rp.out) && !/STILL STANDING/.test(rp.out) && !/made-up-admins/.test(reportOf(KW)) && /^## summary$/m.test(reportOf(KW)), 'report: no row differs, three measured; the ATTENTION counted on this run (8 commands — «report» too — 4 second words, 1 question, 1 press, the lines read) at the stated rates; what cannot be taken off the owner said', att && att.slice(1));
-  console.log(`  THE ATTENTION ON THE STAND-IN: ${att ? `${att[1]} commands, ${att[2]} second words, ${att[3]} lines to read, ${att[4]} question, ${att[5]} press — ${att[6]} min` : 'not read'}`);
-  // the second word that is not «yes» writes NOTHING
-  const NW = kitWorld(); kit(NW, 'read');
-  const nb = acts(NW).length, no = kit(NW, 'stage', { input: 'no\n', args: ['--chart', './made-up-chart.tgz'] });
-  const nwr = kit(NW, 'report');
-  ok(no.code === 3 && nwr.code === 1 && realWrites(acts(NW).slice(nb)).length === 0 && verdictOf(section(NW, 'stage'), 'the second word') === 'not given' && /^INCOMPLETE — 5 step\(s\) with no section \(open, proofs, token-proofs, watch, close\)/m.test(nwr.out) && /^  NOT GIVEN · the second word: nothing written$/m.test(nwr.out) && /^  NO SECTION · open: never run/m.test(nwr.out), 'a second word that is not «yes» writes NOTHING and ends NON-ZERO (主开发 r8642 (1)); the report says INCOMPLETE and names the word not given and every step with no section', { code: no.code, summary: nwr.out.split('\n').slice(0, 8) });
-  // a step before «read», a report that stands
-  const NR = kitWorld(), pre = kit(NR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }), twice = kit(KW, 'read');
-  ok(pre.code === 2 && /was not begun by the «read» step/.test(pre.out) && acts(NR).length === 0 && twice.code === 2 && /stands: name a new file/.test(twice.out), 'a step before «read» runs nothing; a report is never overwritten');
-  // 主开发 r8642 (2): a STOP from the read stops what follows — the stage refuses by name and writes nothing; so does a read never judged
-  // (only the report's head: the read interrupted before its section)
-  const SP = kitWorld({ extraRule: true }), sp0 = kit(SP, 'read'), spb = acts(SP).length, sps = kit(SP, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
-  const HO = kitWorld(); fs.writeFileSync(path.join(HO.w, 'k7-report.md'), A_.reportHead({ ns: KNS, serviceNs: 'rollout-system', at: Date.now() }).join('\n') + '\n');
-  const hob = acts(HO).length, hos = kit(HO, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
-  ok(sp0.code === 1 && sps.code === 2 && /^REFUSED: the read named STOP: a right beyond the platform's defaults/m.test(sps.out) && realWrites(acts(SP).slice(spb)).length === 0 && acts(SP).slice(spb).length === 0 && hos.code === 2 && /^REFUSED: the report holds no «read» section/m.test(hos.out) && acts(HO).slice(hob).length === 0, 'r8642 (2): after a read that named a STOP the stage refuses BY NAME and runs nothing; a report whose read never judged (its head alone) lets no write step go', { stop: sps.out.split('\n').slice(-2), head: hos.out.split('\n').slice(-2) });
-  // 主开发 r8642 (3): a pod read that never succeeds — the open says «not read» with the refusal's words and ends NON-ZERO; its writes'
-  // section stands in the report BEFORE the long wait (r8642's should: an interrupt there leaves the open said)
-  const PR = kitWorld({ podReadRefused: true }); kit(PR, 'read'); kit(PR, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
-  const pro = kit(PR, 'open', { input: 'yes\n' }), prr = section(PR, 'open'), prt = reportOf(PR);
-  ok(pro.code === 1 && verdictOf(prr, 'the open.mjs writes') === A_.AS_EXPECTED && verdictOf(prr, '(a) a changed target reaching the pod') === A_.NOT_READ && /\| \(a\) a changed target reaching the pod \| not read \| the pod's fleet file was never read — Error from server \(Forbidden\)/.test(prt) && prt.indexOf('| the open.mjs writes |') < prt.indexOf('| (a) a changed target reaching the pod |') && (prt.match(/^## open — /gm) || []).length === 2, 'r8642 (3): a pod read REFUSED is «not read» with its own words, never «the pod never showed the id» — the open ends non-zero; its writes were written into the report before the wait', { code: pro.code, rows: prr.map((r) => `${r[0]}: ${r[1]}`) });
-  // 主开发 r8664 (4), THE SELECTOR MODELLED: in the world the open left (the test binding stands), the fence's proof P2 asked straight
-  // of the stand-in meets the fence; with the test binding removed, the same proof does not — the fence answers only where a binding
-  // selects the namespace
-  const fk = (W2, argv, input = '') => spawnSync(path.join(W2.fake, 'bin', 'kubectl'), argv, { env: envOf(W2), input, encoding: 'utf8' });
-  const P2 = OP.proofsOf({ id: K_ID, ns: KNS, serviceNs: 'rollout-system', held: `${TREE.prefix}bo` }).find((p) => p.name === 'P2');
-  const withB = fk(PR, P2.argv, P2.input), unbind = fk(PR, A_.testBindingArgv(KNS).del), withoutB = fk(PR, P2.argv, P2.input);
-  ok(new RegExp(`ValidatingAdmissionPolicy '${TREE.policy}' with binding '${A_.testBindingName(KNS)}' denied`).test(String(withB.stderr)) && unbind.status === 0 && withoutB.status === 0 && !/ValidatingAdmissionPolicy/.test(String(withoutB.stderr) + String(withoutB.stdout)), 'r8664 (4): the stand-in models the selector — the fence answers P2 in the test namespace while its binding stands, and not once it is removed', { with: String(withB.stderr).slice(0, 160), without: (String(withoutB.stderr) + String(withoutB.stdout)).slice(0, 160) });
-  // 主开发 r8664 (3), THE READ's ROW: present and equal to what the tree renders — as the tree says; present with other content — a STOP
-  const ADM = JSON.parse(fs.readFileSync(path.join(ROOT, 'deploy/fleet-release/admission.yaml'), 'utf8')), RB = A_.testBindingOf(ADM, KNS);
-  const BE = kitWorld({ standing: { ...kitStanding().standing, vapBindings: { [RB.metadata.name]: RB } } }), be = kit(BE, 'read');
-  const BO = kitWorld({ standing: { ...kitStanding().standing, vapBindings: { [RB.metadata.name]: { ...RB, spec: { ...RB.spec, validationActions: ['Warn'] } } } } }), bo = kit(BO, 'read');
-  ok(be.code === 0 && verdictOf(section(BE, 'read'), 'the fence\'s binding in the test namespace') === A_.AS_TREE && bo.code === 1 && verdictOf(section(BO, 'read'), 'the fence\'s binding in the test namespace') === A_.DIFFERS && /^STOP: the test namespace's fence binding stands with other content/m.test(bo.out), 'r8664 (3): the read says the test binding\'s state — standing as the tree renders it is «as the tree says»; standing with other content is a STOP (absent, «not bound yet», is the full run\'s)', { be: be.code, bo: bo.out.split('\n').filter((l) => /STOP/.test(l)) });
-  // 主开发 r8664 (2): a close after a half-done run (staged, never opened) still removes the test binding; and after a read's STOP the
-  // close is never refused — a cleanup always has a road
-  const HD = kitWorld(); kit(HD, 'read'); kit(HD, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
-  const hdBound = !!(stateOf(HD).standing.vapBindings || {})[A_.testBindingName(KNS)], hdc = kit(HD, 'close', { input: 'yes\n' }), hdGone = !(stateOf(HD).standing.vapBindings || {})[A_.testBindingName(KNS)];
-  const spc = kit(SP, 'close', { input: 'yes\n' });
-  ok(hdBound && hdGone && verdictOf(section(HD, 'close'), 'the fence\'s binding in the test namespace removed') === A_.AS_EXPECTED && !/^REFUSED/m.test(spc.out) && verdictOf(section(SP, 'close'), 'the fence\'s binding in the test namespace removed') === A_.AS_EXPECTED, 'r8664 (2): a close after a run staged and never opened removes the test binding by its name; after a read\'s STOP the close still runs', { hd: hdc.code, sp: spc.code });
-  // 主开发 r8670 (shoulds): a write step on a report begun for ANOTHER namespace is refused; the close never runs in the people's own
-  const onb = acts(NW).length, other = kit(NW, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'], ns: 'fleet-other' });
-  const UC = kitWorld({ usersNs: 'fleet-users' }); kit(UC, 'read', { ns: 'fleet-users' }); const ucb = acts(UC).length, ucc = kit(UC, 'close', { input: 'yes\n', ns: 'fleet-users' });
-  ok(other.code === 2 && /^REFUSED: the report was begun for the test namespace fleet-test, not fleet-other/m.test(other.out) && acts(NW).slice(onb).length === 0 && ucc.code === 2 && /^REFUSED: fleet-users: the chart's own namespace for people's workspaces/m.test(ucc.out) && acts(UC).slice(ucb).length === 0, 'r8670: a write step on a report of another namespace, and a close in the people\'s own namespace, are refused by name and run nothing', { other: other.out.split('\n').slice(-2), close: ucc.out.split('\n').slice(-2) });
-  // 主开发 r8680 (2): a binding of that name with OTHER content that came AFTER a clean read — the stage reads it at its own moment and
-  // refuses before any apply: nothing staged, the standing binding untouched. RED: a stage that applies without that read merges over it
-  const plantOther = (W2) => { const st0 = stateOf(W2), other = { ...RB, spec: { ...RB.spec, validationActions: ['Warn'] } }; st0.standing.vapBindings = { ...(st0.standing.vapBindings || {}), [RB.metadata.name]: other }; fs.writeFileSync(path.join(W2.fake, 'state.json'), JSON.stringify(st0)); return other; };
-  const LA = kitWorld(); kit(LA, 'read'); const laOther = plantOther(LA), lab = acts(LA).length, las = kit(LA, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
-  const laNow = (stateOf(LA).standing.vapBindings || {})[RB.metadata.name];
-  ok(las.code === 1 && /^REFUSED before any apply: /.test((section(LA, 'stage').find((r) => r[0] === 'the fence bound to the test namespace') || [])[2] || '') && JSON.stringify(laNow) === JSON.stringify(laOther) && !acts(LA).slice(lab).some((a) => (a.prog === 'helm' && a.argv[0] === 'upgrade' && !a.argv.includes('--dry-run=server')) || (a.prog === 'kubectl' && a.argv[0] === 'apply')), 'r8680 (2): a binding of that name with other content standing at the stage\'s own moment — refused before any apply: nothing staged, nothing applied, the binding as it stood', { code: las.code, row: section(LA, 'stage').map((r) => `${r[0]}: ${r[1]}`) });
-  const LX = kitWorld({}, ['deploy/fleet-release/accept.mjs', "      if (!A.passed(at.verdict)) return [{ name: 'the fence bound to the test namespace', verdict: at.verdict, words: `REFUSED before any apply: ${at.words}` }];\n", '']);
-  kit(LX, 'read'); plantOther(LX); kit(LX, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
-  ok(JSON.stringify(((stateOf(LX).standing.vapBindings || {})[RB.metadata.name] || {}).spec) === JSON.stringify(RB.spec), 'RED (a stage that applies without reading what stands): the other content is overwritten silently (the law above bites)');
-  // …and one that could not be READ at that moment: what stands is not known, so nothing is applied over it
-  const FENCED = 'the fence bound to the test namespace', darkStage = (mutate) => { const W4 = begun({ failBindingRead: true }, mutate), r = kit(W4, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }); return { code: r.code, row: section(W4, 'stage').find((x) => x[0] === FENCED) || [], applied: acts(W4).some((a) => a.prog === 'kubectl' && a.argv[0] === 'apply'), staged: acts(W4).some((a) => a.prog === 'helm' && a.argv[0] === 'upgrade' && !a.argv.includes('--dry-run=server')) }; };
-  const dk = darkStage(null), dkx = darkStage(['deploy/fleet-release/accept.mjs', '      if (!A.passed(at.verdict)) return [{ name: \'the fence bound', '      if (at.verdict === A.DIFFERS) return [{ name: \'the fence bound']);
-  ok(dk.code === 1 && dk.row[1] === A_.NOT_READ && /^REFUSED before any apply: Unable to connect to the server/.test(dk.row[2] || '') && !dk.applied && !dk.staged && dkx.applied, 'a binding of that name that could not be read at the stage\'s own moment ends the stage before any apply; RED: a stage that stops only at what differs applies over what it did not see', { tree: dk, red: dkx });
-  // RED (r8664 (4)): a render selected by a label PUT ON the namespace (removable, and the fence with it): the stage binds it, nothing
-  // selects the test namespace — the fence's proofs DIFFER
-  const PL = kitWorld({}, ['src/fleet-accept-plan.js', 'matchLabels: { [NAME_LABEL]: ns }', "matchLabels: { 'fleet.example/test-fence': 'on' }"]);
-  kit(PL, 'read'); kit(PL, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }); kit(PL, 'open', { input: 'yes\n' });
-  const plp = kit(PL, 'proofs'), plr = section(PL, 'proofs');
-  ok(plp.code === 1 && ['P2', 'P3', 'P4'].some((n) => verdictOf(plr, n) === A_.DIFFERS), 'RED: a binding selected by a put-on label selects nothing the test namespace carries — the fence\'s proofs DIFFER (the law above bites)', plr.map((r) => `${r[0]}: ${r[1]}`));
-  // ── 主开发 r15122: THE NETWORK RULE, its other roads ──
-  const stageOf = (W2) => { const b = acts(W2).length, r = kit(W2, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] }); return { ...r, wrote: realWrites(acts(W2).slice(b)) }; }, closeOf = (W2) => kit(W2, 'close', { input: 'yes\n' });
-  const wordsAt = (W2, step, name) => (section(W2, step).filter((r) => r[0] === name).pop() || [])[2] || '', rowsOf = (W2, step) => section(W2, step).map((r) => `${r[0]}: ${r[1]}`);
-  const nets = (netpols) => ({ standing: { ...kitStanding().standing, netpols } });
-  const OTHER = { ...NETS[`${TREE.serviceNs}/releaser-ingress`], metadata: { name: RULE, namespace: TREE.serviceNs } }, BY_HAND = `kubectl delete networkpolicies.networking.k8s.io ${RULE} -n ${TREE.serviceNs}`;
-  const asOther = (W2) => JSON.stringify(ruleIn(W2)) === JSON.stringify(OTHER), askedAway = (W2) => acts(W2).some((a) => a.argv[0] === 'delete' && a.argv[1] === A_.NETPOL);
-  // (4) A WRITE's LOST ANSWER, then A FAILED PRESS: the rule is made and its answer never comes — what stands is read. Nobody pressed: the
-  // watch ends 1, the rule stands, the report says so with the one command. The close takes it away though its own writes stop half way
-  const FP = begun({ netCreateLost: true }), fps = stageOf(FP), fpw = kit(FP, 'watch', { args: ['--watch-minutes', '0.05'] }), fpStood = !!ruleIn(FP), fpr = kit(FP, 'report');
-  setState(FP, (x) => { x.failDelete = 'rolebinding'; });
-  const fpc = closeOf(FP), fpr2 = kit(FP, 'report');
-  ok(fps.code === 0 && verdictOf(section(FP, 'stage'), A_.RULE_ADDED) === A_.AS_EXPECTED, 'a lost answer to the write is settled by reading what stands: the stage goes on', rowsOf(FP, 'stage'));
-  ok(fpw.code === 1 && fpStood && fpr.out.split('\n').includes(`STILL STANDING as far as this report knows: the network rule ${RULE} in ${TREE.serviceNs}. «close» removes it, or by hand: ${BY_HAND}`) && fpc.code === 1 && /^STOPPED at the rolebinding/.test(wordsAt(FP, 'close', 'the close.mjs writes')) && !ruleIn(FP) && verdictOf(section(FP, 'close'), A_.RULE_GONE) === A_.AS_EXPECTED && !/^STILL STANDING/m.test(fpr2.out), 'r15122 (4): after a watch nobody pressed the rule stands and the report says so, with the one command; the close removes it, though its own writes stopped half way', { watch: fpw.code, close: rowsOf(FP, 'close') });
-  const FY = madeRule(begun({ failDelete: 'rolebinding' }, ['deploy/fleet-release/accept.mjs', '  if (own && !own.first) rows.push(...own.act());   // after the wrapped writes', '  if (act.code === 0 && own && !own.first) rows.push(...own.act());   // after the wrapped writes'])), fyc = closeOf(FY);
-  ok(fyc.code === 1 && !!ruleIn(FY) && !askedAway(FY), 'RED: a close that takes its own away only after good writes leaves the rule standing (the law above bites)', rowsOf(FY, 'close'));
-  // (3) AN OBJECT OF THAT NAME THE RUN DID NOT MAKE: a STOP by name at the read, never used, never removed
-  const FO = kitWorld(nets({ ...NETS, [RKEY]: OTHER })), foRead = kit(FO, 'read'), foStage = stageOf(FO), foClose = closeOf(FO);
-  ok(foRead.code === 1 && /^STOP: a network rule of the kit's own name stands, and this run did not make it — /m.test(foRead.out) && /Look at it first: kubectl get /.test(wordsAt(FO, 'read', A_.RULE_ROW)) && foStage.code === 2 && /^REFUSED: the read named STOP: a network rule of the kit's own name stands/m.test(foStage.out) && foClose.code === 1 && verdictOf(section(FO, 'close'), A_.RULE_GONE) === A_.DIFFERS && asOther(FO) && !askedAway(FO), 'r15122 (3): a rule of that name that stood before the run is a STOP by name; the stage refuses, the close never asks for its removal, and it stands as it stood', { stop: foRead.out.split('\n').filter((l) => /^STOP/.test(l)), close: rowsOf(FO, 'close') });
-  const FX = begun(nets({ ...NETS, [RKEY]: OTHER }), ['src/fleet-accept-plan.js', "  if (!mark || by !== mark.run) return { ...base, state: 'not mine',", "  if (by === 'never') return { ...base, state: 'not mine',"]); closeOf(FX);
-  ok(askedAway(FX) && !ruleIn(FX), 'RED: a kit that goes by the name alone — its close removes another hand\'s rule (the law above bites)');
-  // …one that came AFTER a clean read: the stage reads it before its plan and writes nothing. One that comes between that read and the write:
-  // the CREATE is refused by the cluster; nothing is staged, the close leaves it, and the report never calls it this run's
-  const LR = begun(nets({ ...NETS, [RKEY]: OTHER })), lrs = stageOf(LR);
-  const RC = begun({ netRace: true }), rcs = stageOf(RC), rcRule = JSON.stringify(ruleIn(RC)), rcClose = closeOf(RC), rcReport = kit(RC, 'report');
-  ok(lrs.code === 1 && lrs.wrote.length === 0 && !/type yes/.test(lrs.out) && verdictOf(section(LR, 'stage'), A_.RULE_ROW) === A_.DIFFERS && asOther(LR), 'r15122 (3): a rule of that name that came after the read ends the stage before its plan: nothing written', { code: lrs.code, rows: rowsOf(LR, 'stage'), wrote: lrs.wrote.map((a) => a.argv.slice(0, 3).join(' ')) });
-  const LZ = begun(nets({ ...NETS, [RKEY]: OTHER }), ['deploy/fleet-release/accept.mjs', "  if (!adds && !A.passed(A.ruleRow('stage', rule).verdict)) { append(o, [A.ruleRow('stage', rule)]); return 1; }\n", '']), lzs = stageOf(LZ);
-  ok(/type yes/.test(lzs.out) && lzs.wrote.length > 0, 'RED: a stage without that end asks for the second word and writes (the law above bites; a list not read ends at the same line)', lzs.wrote.map((a) => a.argv.slice(0, 3).join(' ')));
-  ok(rcs.code === 1 && !!rcRule && verdictOf(section(RC, 'stage'), A_.RULE_ADDED) === A_.DIFFERS && !rcs.wrote.some((a) => a.prog === 'helm') && rcClose.code === 1 && !askedAway(RC) && JSON.stringify(ruleIn(RC)) === rcRule && rcReport.code === 1 && !/^STILL STANDING/m.test(rcReport.out), 'r15122 (3): one that comes in the moment before the write is refused by the cluster — nothing staged, never written over, never removed, and never called this run\'s', { stage: rowsOf(RC, 'stage'), close: rowsOf(RC, 'close') });
-  const RX = begun({ netRace: true }, ['src/fleet-accept-plan.js', "create: ['create', '-f', '-', '-o', 'name']", "create: ['apply', '-f', '-', '-o', 'name']"]); stageOf(RX);
-  ok(stateOf(RX).netMerged === true && verdictOf(section(RX, 'stage'), A_.RULE_ADDED) === A_.AS_EXPECTED, 'RED: a stage that applies goes over another hand\'s rule and calls it its own (the law above bites)');
-  // 主开发 r15163 (a): THE RULES CHANGE WHILE THE PLAN WAITS FOR ITS WORD. The rules are read again right before the write. No rule turns
-  // calls away any more: none is made, for a first one would turn the people's pods away; the stage goes on. Another hand's object of that
-  // name stands now: nothing is asked of the cluster, no mark is written, the stage ends
-  const askedMade = (W2) => acts(W2).some((a) => a.argv[0] === 'create' && a.argv[1] === '-f'), marked = (W2) => A_.runIn(reportOf(W2)) !== null;
-  const OG = begun({ netThen: {} }), ogs = stageOf(OG), OT = begun({ netThen: { ...NETS, [RKEY]: OTHER } }), ots = stageOf(OT);
-  ok(/WRITE let the test namespace reach the service/.test(ogs.out) && ogs.code === 0 && /^none needed: /.test(wordsAt(OG, 'stage', A_.RULE_ROW)) && !askedMade(OG) && !marked(OG) && !turnedAway(stateOf(OG), 'fleet-users') && ots.code === 1 && verdictOf(section(OT, 'stage'), A_.RULE_ROW) === A_.DIFFERS && !askedMade(OT) && !marked(OT) && asOther(OT) && !ots.wrote.some((a) => a.prog === 'helm'), 'r15163 (a): what stands is read again right before the write — a rule no longer needed is not made and the stage goes on; another hand\'s object that came meanwhile ends the stage before the write is asked', { gone: rowsOf(OG, 'stage'), came: rowsOf(OT, 'stage') });
-  const OX = begun({ netThen: {} }, ['deploy/fleet-release/accept.mjs', "  if (!adds || now.state !== 'absent' || !now.closed) return A.ruleRow('stage', now);\n", '']); stageOf(OX);
-  ok(askedMade(OX) && turnedAway(stateOf(OX), 'fleet-users'), 'RED: a stage that goes by the read before its plan makes the first rule there, and the people\'s own pods are turned away (the law above bites)', Object.keys(netsOf(OX)));
-  // …and the other way round: the plan had no such write, and calls are turned away by the time the word is typed
-  const OD = begun({ ...nets({}), netThen: { ...NETS } }), ods = stageOf(OD), ODX = begun({ ...nets({}), netThen: { ...NETS } }, ['deploy/fleet-release/accept.mjs', '[fenced, addRule(o, run, rule, adds)]', "[fenced, adds ? addRule(o, run, rule, adds) : A.ruleRow('stage', rule)]"]), odx = stageOf(ODX);
-  ok(!/WRITE let the test namespace reach the service/.test(ods.out) && ods.code === 1 && verdictOf(section(OD, 'stage'), A_.RULE_ROW) === A_.DIFFERS && /^releaser-ingress-fleet-test does not stand in rollout-system: /.test(wordsAt(OD, 'stage', A_.RULE_ROW)) && !askedMade(OD) && !ods.wrote.some((a) => a.prog === 'helm') && turnedAway(stateOf(OD), KNS), 'r15163 (a): calls turned away only since the plan was read end the stage before anything is staged, and no rule nobody said yes to is made', rowsOf(OD, 'stage'));
-  ok(odx.code === 0 && /^none needed: /.test(wordsAt(ODX, 'stage', A_.RULE_ROW)) && turnedAway(stateOf(ODX), KNS), 'RED: a stage that says what stood before the typed word calls it «none needed» while the press will meet nobody (the law above bites)', rowsOf(ODX, 'stage'));
-  // (4) A REMOVAL THAT WAS NOT ANSWERED: said as STILL STANDING with the one command, by the close and by the report; the next close takes it
-  // away. One «deleted» that still stands is said the same way. RED: a close that goes by the delete's own word
-  const CL = madeRule(begun({ failDelete: 'networkpolicy' })), clc = closeOf(CL), clWords = wordsAt(CL, 'close', A_.RULE_GONE), clr = kit(CL, 'report'), clStood = !!ruleIn(CL);
-  setState(CL, (x) => { delete x.failDelete; });
-  const clc2 = closeOf(CL), clr2 = kit(CL, 'report');
-  ok(clc.code === 1 && clStood && clWords.startsWith(`STILL STANDING as far as this run knows: ${RULE} in ${TREE.serviceNs}. Remove it by hand: ${BY_HAND} (`) && /TLS handshake timeout/.test(clWords) && /^STILL STANDING as far as this report knows/m.test(clr.out) && clc2.code === 0 && !ruleIn(CL) && !/^STILL STANDING/m.test(clr2.out), 'r15122 (4): a removal that was not answered is said as STILL STANDING with the one command that removes it by hand, by the close and by the report; the next close removes it', { code: clc.code, words: clWords, again: clc2.code });
-  // 主开发 r15163 (d): the client prints its tries above the reason; the row's first words are the reason
-  const RAW = [['deploy/fleet-release/accept.mjs', "d.ok ? '' : A.reasonOf(d), A.refused(d));", "d.ok ? '' : d.stderr, A.refused(d));"], ['src/fleet-accept-plan.js', "'the cluster took the write' : wordsOf(reasonOf(r), 200);", "'the cluster took the write' : wordsOf(r.stderr, 200);"], ['src/fleet-accept-plan.js', "'the cluster took its removal' : wordsOf(reasonOf(d), 200),", "'the cluster took its removal' : wordsOf(d.stderr, 200),"]];
-  const CP = madeRule(begun({ failDelete: 'networkpolicy', chatty: true }, RAW)), cpc = closeOf(CP), CQ = madeRule(begun({ failDelete: 'networkpolicy', chatty: true })); closeOf(CQ);
-  ok(wordsAt(CQ, 'close', A_.RULE_GONE) === clWords && / \(Unable to connect to the server: net\/http: TLS handshake timeout\)$/.test(clWords) && cpc.code === 1 && /^STILL STANDING as far as this run knows: /.test(wordsAt(CP, 'close', A_.RULE_GONE)) && !/TLS handshake timeout/.test(wordsAt(CP, 'close', A_.RULE_GONE)), 'r15163 (d): the first words of a failed removal\'s reason are the reason; RED: a close that keeps them as printed is cut before it (the law above bites)', { words: clWords, red: wordsAt(CP, 'close', A_.RULE_GONE) });
-  const fenceRows = (mutate) => { const W2 = begun({ failApply: 'ValidatingAdmissionPolicyBinding', failDelete: 'the fence', chatty: true }, mutate); stageOf(W2); setState(W2, (x) => { x.standing.vapBindings = { [A_.testBindingName(KNS)]: {} }; }); closeOf(W2); return [wordsAt(W2, 'stage', 'the fence bound to the test namespace'), wordsAt(W2, 'close', 'the fence\'s binding in the test namespace removed')]; }, fr = fenceRows(null), frx = fenceRows(RAW);
-  ok(/^Error from server \(Forbidden\): /.test(fr[0]) && / STILL STANDING \(Error from server \(Forbidden\): /.test(fr[1]) && frx.every((w) => w.length > 0 && !/Forbidden/.test(w)), 'r15163 (d): so do the rows of the fence\'s binding, made and removed; RED: kept as printed they are cut before the refusal (the law above bites)', { fr, frx });
-  const KP = madeRule(begun({ netKeep: true })), kpc = closeOf(KP), KX = madeRule(begun({ netKeep: true }, ['deploy/fleet-release/accept.mjs', "  return A.ruleGoneRow(before, ruleNow(o, run, 'read the network rule after its removal'),", "  return A.ruleGoneRow(before, d.ok ? { state: 'absent' } : ruleNow(o, run, 'read the network rule after its removal'),"])), kxc = closeOf(KX);
-  ok(kpc.code === 1 && /^STILL STANDING .*the cluster said it was deleted, and it stands\)$/.test(wordsAt(KP, 'close', A_.RULE_GONE)), 'a rule «deleted» that still stands is said as standing', wordsAt(KP, 'close', A_.RULE_GONE));
-  ok(kxc.code === 0 && !!ruleIn(KX), 'RED: a close that goes by the delete\'s own word says it is gone (the law above bites)', kxc.code);
-  // A STOP DURING THE KIT's OWN WRITES (sent to the kit alone while the rule's answer is held, so it waits there when the answer comes):
-  // nothing is staged; the report holds the mark, names the rule, and the close removes it. RED: without the turn after those writes
-  const stopStage = async (W2, deaf = false) => {   // OUR OWN child, through the handle we hold; `deaf`: our end of its output closed first
-    const ch = spawn(process.execPath, [path.join(W2.tree, 'deploy/fleet-release/accept.mjs'), 'stage', ...KIT(W2), '--chart', './made-up-chart.tgz'], { cwd: W2.w, env: envOf(W2), stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = ''; ch.stdout.on('data', (d) => { out += d; }); ch.stderr.on('data', (d) => { if (deaf) out += d; }); ch.stdin.end('yes\n');
-    const done = new Promise((res) => ch.on('close', (c) => res(c))), until = Date.now() + 60000;
-    while (!ruleHeld(W2) && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
-    const reasons = () => fs.readdirSync(W2.w).filter((f) => f.includes('.reason-')).length;
-    const formed = ruleHeld(W2) && reasons() === 1, marked = A_.runIn(reportOf(W2)) !== null;   // read while the write's answer is held
-    if (deaf) ch.stdout.destroy();
-    ch.kill('SIGTERM'); fs.writeFileSync(path.join(W2.fake, 'go'), '');
-    const code = await done;
-    return { formed, marked, code, reasons: reasons(), plan: /WRITE let the test namespace reach the service/.test(out), says: /^INTERRUPTED: what the kit's own lines of the plan above write may stand — run «close» with this report/m.test(out), staged: acts(W2).some((a) => a.prog === 'helm' && a.argv[0] === 'upgrade' && !a.argv.includes('--dry-run=server')) };
-  };
-  // …the mark comes after the write; no word at the stop; no line in the plan; the reason file left (five cuts in two worlds, each fact of one cut alone)
-  const KITF = 'deploy/fleet-release/accept.mjs', MARKED = '  fs.appendFileSync(o.report, `${A.runLine(mark)}\\n`);   // one mark a report, its line before EVERY write (a second stage, after a close, too)\n', MADE = "act: 'let the test namespace reach the service' });\n";
-  const SW = begun({ netHold: true }), SWX = begun({ netHold: true }, [[KITF, '  if (ownBefore.length) await tick();', ''], [KITF, MARKED, ''], [KITF, MADE, `${MADE}${MARKED}`]]), SWY = begun({ netHold: true }, [[KITF, 'if (stopSays) lastWords(`\\nINTERRUPTED: ${stopSays}\\n`, outGone); ', ''], [KITF, '...(adds ? A.ruleAddPlan(rule) : [])', ''], [KITF, ' if (reasonFile) fs.rmSync(reasonFile, { force: true });', '']]);
-  const [sw, swx, swy] = await Promise.all([stopStage(SW), stopStage(SWX), stopStage(SWY)]);
-  // …and a stop in those writes when what they made does not stand: the stop is said, not the failed row alone. RED: without that turn
-  const SD = begun({ netHold: true, netDrop: true }), SDX = begun({ netHold: true, netDrop: true }, [KITF, '  if (ownBefore.length) await tick();', '']), [sd, sdx] = await Promise.all([stopStage(SD), stopStage(SDX)]);
-  ok(sd.formed && sd.code === 130 && sd.says && !sd.staged && sdx.formed && sdx.code === 1 && !sdx.says, 'a stop during the kit\'s own writes is said, with what to run, also when a row of theirs did not pass; RED: without that turn the stage ends by the row, silent on the stop (the law above bites)', { sd, sdx });
-  const swStood = !!ruleIn(SW), swr = kit(SW, 'report'), swc = closeOf(SW);
-  ok(sw.formed && sw.marked && sw.plan && sw.says && sw.code === 130 && !sw.staged && swStood && !/^## stage — /m.test(reportOf(SW)) && /^STILL STANDING as far as this report knows/m.test(swr.out) && swc.code === 0 && !ruleIn(SW), 'a stop sent to the kit alone while the rule is made ends the stage 130 with nothing staged and says what to run; the mark stood in the report while the write was held, the report names the rule by it, and the close removes it', { sw, close: swc.code });
-  ok(swx.formed && swx.staged && !swx.marked, 'RED: without the turn after the kit\'s own writes the stage goes on after the stop; with the mark written after the rule, nothing names the rule while it is made (the laws above bite)', swx);
-  ok(sw.reasons === 0 && fs.readdirSync(KW.w).every((f) => !f.includes('.reason-')) && swy.reasons === 1, 'r15163 (d): the stage\'s reason file is gone at the exit, a stop\'s too; RED: without that line a stop leaves it beside the report (the law above bites)', { stopped: sw.reasons, cut: swy.reasons });
-  ok(swy.formed && swy.code === 130 && !swy.says && !swy.plan, 'RED: without its line a stop there is silent; without the plan\'s line the owner says yes to a write nobody named (the laws above bite)', swy);
-  // …a stop that takes the output's reader with it (`| tee` at a terminal): what may stand is said on the error stream. RED: an ordinary write is lost
-  const [sg, sgx] = await Promise.all([stopStage(begun({ netHold: true }), true), stopStage(begun({ netHold: true }, [KITF, 'lastWords(`\\nINTERRUPTED: ${stopSays}\\n`, outGone);', 'process.stdout.write(`\\nINTERRUPTED: ${stopSays}\\n`);']), true)]);
-  ok(sg.formed && sg.code === 130 && sg.says && !sg.staged && sgx.formed && sgx.code === 130 && !sgx.says, 'a stop whose terminal ends the output\'s reader too says what may stand on the error stream; RED: a copy that writes it as before ends silent, and the owner reads nothing (the law above bites)', { sg, sgx });
-  // WHILE A WRAPPED COMMAND RUNS: a stop sent to the kit alone is handed on, and an output that closes is a stop. The wrapped command ends through its closing block and the
-  // kit's section is written; the second workspace is never staged. RED: a kit that lets the stop pass stages it and ends 0; one that hears no closed output dies with no section
-  const midStage = async (mutate, act) => {
-    const W2 = begun({ slow: 2 }, mutate), ch = spawn(process.execPath, [path.join(W2.tree, 'deploy/fleet-release/accept.mjs'), 'stage', ...KIT(W2), '--chart', './made-up-chart.tgz'], { cwd: W2.w, env: envOf(W2), stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = ''; ch.stdout.on('data', (d) => { out += d; }); ch.stderr.on('data', (d) => { out += d; }); ch.stdin.end('yes\n');
-    const done = new Promise((res) => ch.on('close', (c) => res(c))), until = Date.now() + 60000, at = () => fs.existsSync(path.join(W2.fake, 'inflight'));
-    while (!at() && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
-    const formed = at(), before = out.length; act(ch);
-    const code = await done;
-    return { formed, code, block: /WHAT STANDS NOW:/.test(out.slice(before)), section: /^## stage — /m.test(reportOf(W2)), both: acts(W2).some((a) => a.prog === 'helm' && a.argv[0] === 'upgrade' && a.argv[1] === 'u-bo' && !a.argv.includes('--dry-run=server')) };
-  };
-  const alone5 = (ch) => ch.kill('SIGTERM'), closed5 = (ch) => ch.stdout.destroy();
-  const [ms, msx, mo, mox] = await Promise.all([midStage(null, alone5), midStage([KITF, 'if (childLive) return stopChild(sig);', 'if (childLive) return;'], alone5), midStage(null, closed5), midStage([KITF, "process.stdout.on('error', ", "process.stdout.on('unheard-error', "], closed5)]);
-  ok([ms, mo].every((x) => x.formed && x.code === 130 && x.block && x.section && !x.both), 'a stop sent to the kit alone while the stage writes, and an output closed under it, end the wrapped command through its closing block: the section is written, nothing more is staged, the step ends 130', { stop: ms, closed: mo });
-  ok(msx.formed && msx.code === 0 && msx.both && mox.formed && mox.code !== 130 && !mox.section, 'RED: a kit that lets the stop pass stages the second workspace and ends 0; one that hears no closed output dies with no section (the laws above bite)', { stop: msx, closed: mox });
-  // 主开发 r15290: A FAULT IN THE KIT ITSELF after its first write (here the report is taken away by another hand, right after the binding, or after the rule)
-  // says what may stand, by name, with the commands that remove it. RED: a kit that says only its fault leaves them standing with no word
-  const faultAt = (kind, mutate = null) => { const W4 = begun({}, mutate); setState(W4, (x) => { x.loses = { at: kind, file: path.join(W4.w, 'k7-report.md') }; }); const r = stageOf(W4); return { code: r.code, fault: /^STOPPED: ENOENT/m.test(r.out), says: (/^STOPPED: what the kit's own lines of the plan above write may stand — run «close» with this report .*\. Where that report is lost, by hand: .*$/m.exec(r.out) || [''])[0], bound: Object.keys(stateOf(W4).standing.vapBindings || {}).length, rule: !!ruleIn(W4), wrote: r.wrote.filter((a) => a.prog === 'helm').length }; };
-  const fb1 = faultAt('ValidatingAdmissionPolicyBinding'), fb2 = faultAt('NetworkPolicy'), fbx = faultAt('NetworkPolicy', [KITF, "${stopSays ? `STOPPED: ${stopSays}\\n` : ''}", '']);
-  const BOTHNAMED = `ValidatingAdmissionPolicyBinding ${A_.testBindingName(KNS)} (by hand: kubectl delete validatingadmissionpolicybinding ${A_.testBindingName(KNS)}) · NetworkPolicy ${RULE} in ${TREE.serviceNs} (by hand: ${BY_HAND})`;
-  ok([fb1, fb2].every((x) => x.code === 1 && x.fault && x.says.endsWith(BOTHNAMED) && x.bound === 1 && x.wrote === 0) && !fb1.rule && fb2.rule && fbx.fault && fbx.says === '' && fbx.rule, 'a fault after the fence was bound, or after the rule was made, names both, with the command that removes each; nothing is staged; RED: a kit that says its fault alone leaves them standing with no word', { fb1, fb2, red: fbx });
-  // NONE NEEDED: no rule turns calls away, so none is added (a first rule would itself turn everybody else away). A list not read: no stage
-  const NN = kitWorld(nets({})), nnr = kit(NN, 'read'), nns = stageOf(NN), NX = begun(nets({}), [['deploy/fleet-release/accept.mjs', "adds = rule.state === 'absent' && rule.closed;", "adds = rule.state === 'absent';"], ['deploy/fleet-release/accept.mjs', "if (!adds || now.state !== 'absent' || !now.closed) return", "if (!adds || now.state !== 'absent') return"]]); stageOf(NX);
-  ok(nnr.code === 0 && /^none needed: no NetworkPolicy in rollout-system turns calls to the service away; the kit adds none$/.test(wordsAt(NN, 'read', A_.RULE_ROW)) && nns.code === 0 && Object.keys(netsOf(NN)).length === 0 && !/let the test namespace reach the service/.test(nns.out) && !turnedAway(stateOf(NN), 'fleet-users'), 'where no network rule turns calls away the kit adds none, and says so', { words: wordsAt(NN, 'read', A_.RULE_ROW), stage: nns.code });
-  ok(turnedAway(stateOf(NX), 'fleet-users') && !turnedAway(stateOf(NX), KNS), 'RED: a kit that adds it all the same turns the people\'s own pods away (the law above bites)', Object.keys(netsOf(NX)));
-  // the stage and the close write in the service's namespace now: a step that names another one than the report's is refused by name
-  // (the proofs and the watch too, 主开发 r15163 (b): they read the service there, and its silence would be judged)
-  const elseNs = (W2, step) => kit(W2, step, { input: 'yes\n', args: ['--service-namespace', 'made-up-system', ...(step === 'stage' ? ['--chart', './made-up-chart.tgz'] : [])] });
-  const NV = begun(), nvb = acts(NV).length, nvs = ['stage', 'open', 'proofs', 'token-proofs', 'watch', 'close'].map((step) => elseNs(NV, step)), nvt = ['proofs', 'watch', 'close'].flatMap((step) => ['made-up-test', 'fleet-users'].map((ns) => kit(NV, step, { ns, input: 'yes\n' })));
-  ok(nvs.every((r) => r.code === 2 && /^REFUSED: the report was begun for the service's namespace rollout-system, not made-up-system/m.test(r.out)) && nvt.every((r) => r.code === 2 && /^REFUSED: /m.test(r.out)) && acts(NV).length === nvb, 'every step after the read that names another service\'s namespace than its report is refused by name and runs nothing; so are the proofs, the watch and the close in another test namespace, or in the people\'s own', nvs.map((r) => r.out.split('\n').slice(-2)));
-  const NVX = begun({}, ['deploy/fleet-release/accept.mjs', "  } else if (o.step !== 'report') {", "  } else if (o.step === 'close') {"]), nvxb = acts(NVX).length, nvx = elseNs(NVX, 'proofs');
-  ok(nvx.code !== 2 && acts(NVX).length > nvxb, 'RED: a kit that holds the write steps and the close alone asks its proofs of the other namespace (the law above bites)', nvx.code);
-  const NU = kitWorld({ forbid: [A_.NETPOL] }), nur = kit(NU, 'read'), nus = stageOf(NU);
-  ok(nur.code === 1 && verdictOf(section(NU, 'read'), A_.RULE_ROW) === A_.NOT_READ && !/^STOP/m.test(nur.out) && nus.code === 1 && nus.wrote.length === 0 && !/type yes/.test(nus.out) && verdictOf(section(NU, 'stage'), A_.RULE_ROW) === A_.NOT_READ, 'a list of network rules the cluster refuses is «not read»: the read ends 1, and the stage writes nothing before it is read', { read: nur.code, stage: nus.code });
-  // 主开发 r8642 (4): a namespace of THREE workspaces, or the chart's own for people's: the read STOPS by name, and the stage after it refuses
-  const TH = kitWorld({}, null, { 'u-ada': REL('ada'), 'u-bo': REL('bo'), 'u-cy': REL('cy') }), th = kit(TH, 'read'), thb = acts(TH).length, ths = kit(TH, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'] });
-  const UN = kitWorld({ usersNs: 'fleet-users' }), un = kit(UN, 'read', { ns: 'fleet-users' }), unb = acts(UN).length, uns = kit(UN, 'stage', { input: 'yes\n', args: ['--chart', './made-up-chart.tgz'], ns: 'fleet-users' });
-  ok(th.code === 1 && verdictOf(section(TH, 'read'), 'the users\' namespace') === A_.DIFFERS && /3 release\(s\) — the kit runs only where there are exactly its TWO test workspaces/.test(reportOf(TH)) && /^STOP: the test namespace and its two test workspaces/m.test(th.out) && ths.code === 2 && acts(TH).slice(thb).length === 0 && un.code === 1 && /the chart's own namespace for people's workspaces/.test(reportOf(UN)) && uns.code === 2 && acts(UN).slice(unb).length === 0, 'r8642 (4): a namespace of three workspaces, or the chart\'s own namespace for people\'s, is no test namespace — the read STOPS saying which, and the stage after it runs nothing', { three: th.out.split('\n').filter((l) => /STOP/.test(l)), users: un.out.split('\n').filter((l) => /STOP/.test(l)) });
-  // the read-first list DIFFERS where the server or a tool does: a surplus right (a STOP), a server that takes an older version, a help without a flag
-  const SX = kitWorld({ extraRule: true, conflictBlind: true, helpLacks: '--limit-bytes' }), sx = kit(SX, 'read'), sxr = section(SX, 'read');
-  ok(sx.code === 1 && verdictOf(sxr, 'the can-i table') === A_.DIFFERS && /SURPLUS beyond the platform's defaults: secrets/.test(reportOf(SX)) && /^STOP: a right beyond the platform's defaults/m.test(sx.out) && verdictOf(sxr, 'a changed object') === A_.DIFFERS && /admitted with an older resourceVersion/i.test(reportOf(SX)) && verdictOf(sxr, 'the log read') === A_.DIFFERS && /its help names no --limit-bytes/.test(reportOf(SX)), 'read: where the server or a tool answers otherwise, the row DIFFERS with its words — a surplus right is a STOP', sxr.map((r) => `${r[0]}: ${r[1]}`));
-  // THE PLAN's DIGEST at the command: --plan-sha of another plan writes nothing; RED: a frame without the comparison writes
-  const PS = openWorld({ 'u-ada': STAGED('ada') }), ps = cmd(PS, 'open.mjs', [...OPEN(PS), '--yes', '--plan-sha', '0000000000000000']);
-  ok(ps.code === 1 && /NOTHING WRITTEN: the plan changed since it was read \(its digest now [0-9a-f]{16}, not 0000000000000000\)/.test(ps.out) && kubeWrites(acts(PS)).length === 0, 'the second word acts on EXACTLY the plan read: --plan-sha of another plan writes nothing', ps.out.split('\n').filter((l) => /NOTHING/.test(l)));
-  const PM = openWorld({ 'u-ada': STAGED('ada') }, {}, ['deploy/fleet-release/command.mjs', "      if (o.planSha && o.planSha !== d) finish(1, `NOTHING WRITTEN: the plan changed since it was read (its digest now ${d}, not ${o.planSha}) — read it again`);\n", '']), pm = cmd(PM, 'open.mjs', [...OPEN(PM), '--yes', '--plan-sha', '0000000000000000']);
-  ok(kubeWrites(acts(PM)).length > 0, 'RED: a frame that does not compare the digest writes on a plan nobody read (the law above bites)');
-  // RED: a kubeconfig that copied the owner's own user — the stand-in sees it
-  const LK = kitWorld({}, ['src/fleet-accept-plan.js', "users: [{ name: 'k7-releaser', user: { token: token.trim() } }]", "users: [...(minified.users || []), { name: 'k7-releaser', user: { token: token.trim() } }]"]);
-  kit(LK, 'read'); kit(LK, 'token-proofs', { input: 'yes\n' });
-  ok(stateOf(LK).ownerLeaked === true, 'RED: a token file that copied the owner\'s own user is seen by the stand-in (the law above bites)');
-  // RED: a read whose refusal probe is a REAL patch (its --dry-run=server cut): the read asks for a write. The access rule refuses it here; the stand-in's log holds the ask
-  const RW = kitWorld({}, ['src/fleet-open-plan.js', "'--dry-run=server', `--as=${identityOf(serviceNs)}`, '-o', 'name'],", "`--as=${identityOf(serviceNs)}`, '-o', 'name'],"]);
-  const rw0 = acts(RW).length; kit(RW, 'read');
-  ok(realWrites(acts(RW).slice(rw0)).some((a) => a.argv[0] === 'patch'), 'RED: a read whose refusal probe is a real patch asks the cluster for a write, and the stand-in\'s log shows it (the «nothing is written» law above bites)');
 }
 
 report();

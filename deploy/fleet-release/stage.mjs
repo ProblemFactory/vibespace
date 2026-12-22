@@ -255,4 +255,4 @@ async function adopt(o, run, fleet) {
   finish(0, words(todo.map((x) => x.f.release)));
 }
 
-main().catch((e) => finish(1, `STOPPED: ${P.shown(String(e && e.message), 200)}`));
+main().catch((e) => finish(1, `STOPPED: ${String(e && e.message).slice(0, 200)}`));

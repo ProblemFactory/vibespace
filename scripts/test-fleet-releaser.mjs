@@ -22,7 +22,7 @@
 //    deadline: ONE act, the act of a person's press. A person back during the announcement: none. Past the record's end: none, and
 //    once the next activity takes the quiet wish down the page promises nothing. RED: an engine that never raises the quiet wish; one
 //    whose announcement ends without looking again; a service that ignores the end (the page then still promises). It stands here, not
-//    in the acceptance kit's suite (test-fleet-stage §11): that one runs child programs and holds no engine. Two more joined legs (the
+//    in the acceptance kit's suite (test-fleet-accept): that one runs child programs and holds no engine. Two more joined legs (the
 //    design memo's step 7, 主开发 r15111): A PRESS WITH THE SERVICE AT ZERO is served by itself once a service stands (RED: an engine
 //    that asks once), and A PRESS AFTER THE CLOSE releases nothing — nobody answers, ten minutes, no more calls; pressed again with a
 //    service put back and the grant off: «closed», once (RED: an engine that asks past the ten minutes; a service that takes any
