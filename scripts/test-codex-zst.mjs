@@ -113,6 +113,14 @@ const headZ = DF.readHeadText(zstPath, 100000), headP = DF.readHeadText(plainPat
 ok(headZ === zstText && headP === plainText, 'readHeadText returns plain text for both a .zst and a plain rollout');
 ok(DF.readHeadText(zstPath, 200).length <= 200 && verdictOf(DF.readHeadText(zstPath, 200).endsWith('\n')), 'readHeadText caps the PLAIN bytes and drops the cut-off last line');
 ok(DF.codexThreadIdOf(zstPath) === TID2 && DF.codexThreadIdOf(plainPath) === TID && gateOfGuard(DF.CODEX_ROLLOUT_RE.test('rollout-x.jsonl.zst')) && !DF.CODEX_ROLLOUT_RE.test('notes.jsonl'), 'thread-id + rollout-name rules accept .jsonl and .jsonl.zst');
+// B-437e unit 1 A (主开发 r15055): A CONVERSATION TAKEN BACK in Codex's own terminal goes on in rollout-<ts>-<threadId>_<file id>.jsonl; the
+// FIRST id is the conversation's, the second that file's own. A copy with the release's rule is the red (it reads no id there)
+const FILE_ID = '99999999-8888-4777-8666-555555555555', backName = (z = '') => `/x/rollout-2026-09-05T09-00-00-${TID}_${FILE_ID}.jsonl${z}`;
+const DFSRC = read('src/discovery-facts.js'), MBACK = mutantCopies('codex-zst-back', REPO), U4 = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const DFrel = MBACK.load('src/discovery-facts.js', editAnchor(DFSRC, `(_${U4})?\\.jsonl`, '\\.jsonl', 'src/discovery-facts.js'), 'release-rule');
+ok(['', '.zst'].every((z) => DF.codexThreadIdOf(backName(z)) === TID && DF.codexTakenBack(backName(z)) === true) && [plainPath, zstPath].every((f) => DF.codexTakenBack(f) === false) && DF.codexThreadIdOf(`/x/rollout-2026-09-05T09-00-00-${TID}_part.jsonl`) === null,
+  'the name rule: rollout-<ts>-<threadId>_<file id>.jsonl[.zst] is the FIRST id\'s, a later file of the same conversation; an ordinary name is no such file; a second part that is no id names nobody');
+ok(['', '.zst'].every((z) => DFrel.codexThreadIdOf(backName(z)) === null), 'RED CONTROL (the release\'s rule, in a copy): that file names no conversation');
 const CX = require(path.join(REPO, 'src/adapters/codex.js'));
 
 // ── ①b A REAL-SHAPED ROLLOUT THAT COMPRESSES BETTER THAN 4× (the vanished-thread bug)
@@ -237,6 +245,18 @@ console.log('— ③ discovery interpretation: NC names, CO liveness, .zst ids')
   ok(twinZstFacts.length === 1 && twinZstFacts[0].cwd === '/work/zstonly', 'the twins\' facts MERGE — whichever line carries cwd/name fills it');
   const twinRunning = run([`C 1700002000 900 ${rzTwin}`, `C 1700001000 4000 ${rp}`, `CO ${rp}`]);
   ok(twinRunning[0].status === 'remote-running', 'a CO line on EITHER twin marks the one thread running');
+  // B-437e unit 1 A: a conversation taken back has TWO files and ONE card — the first file's name and folder (the later one opens with what
+  // came after the take-back), the newer time, running where the later one is held — whichever line comes first
+  const rb = rp.replace(/\.jsonl$/, `_${FILE_ID}.jsonl`), after = JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'and now the second part' }] } });
+  const backCards = (M, first) => {
+    const c = [`C 1700003000 900 ${rb}`, `C 1700001000 4000 ${rp}`], l = (first === 'later' ? c : [c[1], c[0]]).concat([`HC ${rp}\t"cwd":"/work/plain"`, `NC ${rp}\t${real}`, `HC ${rb}\t"cwd":"/work/later"`, `NC ${rb}\t${after}`, `CO ${rb}`]);
+    return JSON.stringify(M.interpretDiscoveryLines(l.join('\n'), { hostId: 'h1', hostName: 'Box', claimJsonls: () => new Map() }).map((x) => [x.sessionId, x.name, x.cwd, x.mtime, x.status]));
+  };
+  const oneCard = JSON.stringify([[TID, 'please fix the parser bug in lexer.js', '/work/plain', 1700003000000, 'remote-running']]);
+  for (const first of ['later', 'earlier']) { const c = backCards(DF, first); ok(c === oneCard, `a conversation taken back lists ONCE: its first file names it, its later file gives the time and says it runs (${first} file's line first)`, c); }
+  const noRank = MBACK.load('src/discovery-facts.js', editAnchor(DFSRC, '(codexTakenBack(r.path) ? 0 : 2) + ', '', 'src/discovery-facts.js'), 'no-rank');
+  const relCard = JSON.parse(backCards(DFrel, 'later'));
+  ok(JSON.parse(backCards(noRank, 'later'))[0][1] === 'and now the second part' && relCard.length === 1 && relCard[0][4] === 'remote-stopped' && relCard[0][3] === 1700001000000, 'RED CONTROLS (in copies): with no rank the later file\'s first message names the card; under the release\'s rule the conversation reads as stopped, at its old time', JSON.stringify(relCard));
   const lines = DF.synthesizeDiscoveryLines({ locks: [], jsonls: [], codexRollouts: [{ path: rz, size: 3000, mtimeMs: 1700000900000, headCwd: '/work/zst', userLines: [real] }], codexOpen: [rz] });
   ok(gateOfGuard(/^NC /m.test(lines)) && gateOfGuard(/^CO /m.test(lines)) && run(lines.split('\n'))[0].status === 'remote-running' && run(lines.split('\n'))[0].name === 'please fix the parser bug in lexer.js', 'the daemon snapshot (userLines + codexOpen) synthesizes NC/CO lines the same interpreter reads (device/ssh parity)');
   ok(DF.nameFromCodexUserLine(inj) === null && DF.nameFromCodexUserLine('{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"nope"}]}}') === null, 'assistant records and injected blocks never name a thread');

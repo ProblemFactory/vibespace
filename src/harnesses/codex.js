@@ -16,7 +16,13 @@ const { sweepSharedLegs, fdScanShellFns, cliIdentityShellFns } = require('../wri
 // VibeSpace codex sessions on the target machine (src/resume-store.js): an
 // app-server keeps EVERY rollout of its thread tree open for its lifetime, so
 // a holder spawned under a live session is never a target.
+// B-437e unit 1 A (主开发 r15055): a conversation taken back in Codex's own terminal goes on in rollout-*-<threadId>_<file id>.jsonl
+// (discovery-facts.js, THE name rule): its holder is this conversation's writer too. The FIRST id only: a «-» stands before it and a «_»
+// before the second one, so a file whose SECOND id is this one (another conversation's) never makes a target, on either road.
+// NO ID, NO SWEEP: an empty one would make the argv leg name EVERY «codex resume» of the machine, so it throws before a text is built
+// (the caller's failed-sweep answer: the Resume's warning), as the ssh road's own first line refuses a lost argument.
 function codexWriterSweep(rid, shq, { protectSids = [] } = {}) {
+  if (typeof rid !== 'string' || !/^[\w-]+$/.test(rid)) throw new Error('the codex writer sweep refused: no conversation id was handed to it');
   const protect = protectSids.map((s) => String(s)).filter((s) => /^[\w-]+$/.test(s)).join(' ');
   return `RID=${shq(rid)}
 PROTECT=${shq(protect)}
@@ -42,12 +48,12 @@ vs_codex_kill() {
   kill -TERM "$1" 2>/dev/null && echo "SWEPT:$1"
 }
 if [ -d /proc/1 ] || [ -d /proc/self ]; then
-  for pid in $(vs_fd_pids "/rollout-.*-$RID.jsonl"); do
+  for pid in $(vs_fd_pids "/rollout-[^_/]*-$RID(_[0-9A-Fa-f-]+)?[.]jsonl"); do
     vs_is_cli "$pid" codex || continue
     vs_codex_kill "$pid"
   done
 elif command -v lsof >/dev/null 2>&1; then
-  find "$HOME/.codex/sessions" -name "rollout-*-$RID.jsonl*" 2>/dev/null | while read -r J; do
+  find "$HOME/.codex/sessions" \\( -name "rollout-*-$RID.jsonl*" -o -name "rollout-*-\${RID}_[0-9A-Fa-f]*.jsonl*" \\) 2>/dev/null | while read -r J; do
     for pid in $(lsof -t -- "$J" 2>/dev/null); do
       vs_is_cli "$pid" codex || continue
       vs_codex_kill "$pid"

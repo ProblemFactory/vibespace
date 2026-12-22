@@ -4394,7 +4394,9 @@ class HostManager {
           # "id" is the file's thread id — a v2 sub-agent also copies its
           # parent's meta) — discovery-facts.classifyCodexThread reads them, so
           # a remote sub-agent lists as a sub-agent, never as the owner's own.
-          TID=$(printf '%s' "$f" | sed -n 's/.*\\([0-9a-fA-F]\\{8\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{12\\}\\)\\.jsonl.*/\\1/p')
+          # A conversation taken back goes on in …-<thread id>_<file id>.jsonl: the
+          # second id is cut off first (discovery-facts CODEX_TID_RE's twin, B-437e).
+          TID=$(printf '%s' "$f" | sed -n -e 's/_[0-9a-fA-F]\\{8\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{12\\}\\.jsonl/.jsonl/' -e 's/.*\\([0-9a-fA-F]\\{8\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{12\\}\\)\\.jsonl.*/\\1/p')
           [ -n "$TID" ] && printf '%s\\n' "$HD" | grep '"type":"session_meta"' | grep -m1 "\\"id\\":\\"$TID\\"" | { IFS= read -r ML || true; case "$ML" in *'"thread_source":"subagent"'*|*'"subagent":'*) printf 'SC %s\\t' "$f"; printf '%s' "$ML" | grep -oE '"(thread_source|parent_thread_id|agent_nickname|agent_path|agent_role|subagent)":"[^"]*"|"thread_spawn":[{]' | tr '\\n' ' '; echo;; esac; }
         done; }
 ${codexOpenRolloutsShell()}

@@ -34,6 +34,7 @@ const { pressBearer, pressOf, ownerPageWhy } = require('./write-origin.js'); // 
 // build if any other module writes a file in that directory.
 const usageWrite = require('./usage-cache-write.js');
 const { familyOfScopedBucket } = require('./model-family.js');
+const { codexThreadIdOf } = require('./discovery-facts');   // B-437e unit 1 A: the ONE thread-id-from-filename rule (the rollouts' account below)
 const claudeQuota = harnesses.get('claude').quota;
 const parseCliUsageText = claudeQuota.parseCliUsageText;      // `claude -p /usage` panel text
 const codexQuota = harnesses.get('codex').quota;
@@ -1757,7 +1758,7 @@ function summarizeCodexRateLimits() {
     const recentFiles = listRecentCodexJsonlFiles();
     let freshEnough = 0;
     for (const entry of recentFiles) {
-      const tm = /rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i.exec(entry.path);
+      const tid = codexThreadIdOf(entry.path);   // B-437e unit 1 A: THE one name rule — a conversation taken back in Codex's own terminal goes on in a file that names it FIRST; its own copy of the pattern read no id there, and the reading was filed under the machine's own sign-in
       const snapshot = readLatestCodexRateLimitFromJsonl(entry.path);
       if (!snapshot) continue;
       // B-87fd: a rollout line is the LIVE process's only when that process made it — at or after its start (`createdAt`, the
@@ -1767,7 +1768,7 @@ function summarizeCodexRateLimits() {
       // meta is deleted: the record names the live one): filed nowhere. The earlier process filed its own readings while it
       // lived; the disk seed above keeps them. A thread no live conversation holds goes by its recorded account, never a pool
       // (codexKeyOf, no session ⇒ nowhere)
-      const thread = tm ? tm[1].toLowerCase() : null;
+      const thread = tid ? tid.toLowerCase() : null;
       const live = thread ? liveByThread[thread] || null : null;
       const t0 = live ? Number(live.createdAt) || 0 : 0;
       const ownLine = !!live && t0 > 0 && (Number(snapshot.fetchedAt) || 0) >= t0;

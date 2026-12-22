@@ -637,10 +637,14 @@ function listOpenRolloutPathsViaLsof(root) {
   return [...out];
 }
 
-/** rollout-<ts>-<threadId>.jsonl[.zst] — the ONE thread-id-from-filename rule. */
-const CODEX_TID_RE = /rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(?:\.zst)?$/i;
+/** rollout-<ts>-<threadId>.jsonl[.zst] — the ONE thread-id-from-filename rule.
+ *  B-437e unit 1 A (主开发 r15055): A CONVERSATION TAKEN BACK in Codex's own terminal (its thread/revert) keeps its id and goes on in a
+ *  NEW file, rollout-<ts>-<threadId>_<file id>.jsonl[.zst]; the earlier file stays. THE FIRST ID IS THE CONVERSATION's; the second is
+ *  only that file's own and names no conversation. codexTakenBack says which form a name has. */
+const CODEX_TID_RE = /rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\.jsonl(?:\.zst)?$/i;
 const CODEX_ROLLOUT_RE = /^rollout-.*\.jsonl(?:\.zst)?$/i;
 const codexThreadIdOf = (fp) => { const m = CODEX_TID_RE.exec(String(fp || '')); return m ? m[1] : null; };
+const codexTakenBack = (fp) => { const m = CODEX_TID_RE.exec(String(fp || '')); return !!(m && m[2]); };
 
 /** B-7e2d (主开发 r11456): WHO HOLDS EACH OPEN ROLLOUT — the open-rollout walk's facts WITH the process that holds each, so the hub
  *  tells a conversation's OWN thread by its process, never by its folder or its clock. Per rollout held by a codex CLI (the same
@@ -1039,19 +1043,22 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   // cwd/name its plain twin's HC/NC lines carried. Facts are MERGED (either
   // twin fills what the other lacks) and mtime is the newer of the two — the
   // pair is one thread.
+  // B-437e unit 1 A: a conversation taken back has TWO files (codexTakenBack) and lists once too: its own first file's facts win
+  // (the later file opens with what came after the take-back, so it would name the card by a later message), its time is the newer
+  // one's, and it runs where either is held open. One rank for both rules: the first file before the later one, then plain before .zst.
   const byTid = new Map(); // tid(lower) -> merged rollout facts
   for (const r of codexRollouts) {
     const tid = codexThreadIdOf(r.path);
     if (!tid) continue;
     const key = tid.toLowerCase();
-    const plain = !isZstPath(r.path);
+    const rank = (codexTakenBack(r.path) ? 0 : 2) + (isZstPath(r.path) ? 0 : 1);
     const cwd = codexCwd.get(r.path) || null;
     const name = codexNames.get(r.path) || null;
     const sc = codexAgent.has(r.path) ? codexAgent.get(r.path) : null;
     const cur = byTid.get(key);
-    if (!cur) { byTid.set(key, { tid, plain, cwd, name, sc, mtime: r.mtime }); continue; }
+    if (!cur) { byTid.set(key, { tid, rank, cwd, name, sc, mtime: r.mtime }); continue; }
     cur.mtime = Math.max(cur.mtime, r.mtime);
-    if (plain && !cur.plain) { cur.plain = true; cur.tid = tid; if (cwd) cur.cwd = cwd; if (name) cur.name = name; if (sc != null) cur.sc = sc; }
+    if (rank > cur.rank) { cur.rank = rank; cur.tid = tid; if (cwd) cur.cwd = cwd; if (name) cur.name = name; if (sc != null) cur.sc = sc; }
     if (!cur.cwd && cwd) cur.cwd = cwd;
     if (!cur.name && name) cur.name = name;
     if (cur.sc == null && sc != null) cur.sc = sc;
@@ -1234,6 +1241,6 @@ module.exports = {
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh
-  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, holderRowOf, holdersForJudge, holdersAnswerOf, ownWalkKeeper, ownRootsTable, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf,
+  classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, holderRowOf, holdersForJudge, holdersAnswerOf, ownWalkKeeper, ownRootsTable, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack,
   ZSTD_SUPPORTED, ZSTD_MAGIC, isZstPath, isZstBuffer, zstdDecompressFrames, zstdDecompressHead, readHeadText,
 };

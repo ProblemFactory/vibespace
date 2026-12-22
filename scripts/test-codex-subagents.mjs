@@ -466,6 +466,19 @@ const out = {};
   try { sshCards = await hm.discoverSessions('hssh', { ttlMs: 0 }); } catch (e) { ok(false, 'ssh discovery ran', e.message); }
   const codexSsh = sshCards.filter((s) => s.backend === 'codex');
   ok(gateOf(/printf 'SC %s\\t'/.test(ranScript)) && codexSsh.length === 6, 'the composed ssh script ran for real (sh, scratch HOME) and listed every rollout', `${codexSsh.length} codex cards`);
+  // B-437e unit 1 A (主开发 r15055): THE SCRIPT's OWN READING of a file's thread id is the one name rule (discovery-facts), read on every form
+  // a name has — its own line, run by sh — a conversation taken back in Codex's own terminal among them (…-<threadId>_<file id>.jsonl)
+  {
+    const { anchored } = await import('./scratch.mjs');
+    const TIDA = '0193a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b', FILEB = '0193a1b2-c3d4-4e5f-8a9b-0c1d2e3f4aff', at = '/h/.codex/sessions/2026/12/20/rollout-2026-12-20T10-00-00-';
+    const NAMES = [`${at}${TIDA}.jsonl`, `${at}${TIDA}.jsonl.zst`, `${at}${TIDA}_${FILEB}.jsonl`, `${at}${TIDA}_${FILEB}.jsonl.zst`, `${at}notes.jsonl`];
+    const tidLine = (ranScript.match(/^ *TID=\$\(printf .*$/m) || [''])[0];
+    const shTid = (line) => NAMES.map((n) => spawnSync('sh', ['-c', `f='${n}'\n${line}\nprintf '%s' "$TID"`], { encoding: 'utf8', timeout: 30000 }).stdout);
+    const wantTid = NAMES.map((n) => DF.codexThreadIdOf(n) || ''), gotTid = shTid(tidLine);
+    ok(tidLine.length > 0 && JSON.stringify(gotTid) === JSON.stringify(wantTid) && wantTid[2] === TIDA && wantTid[3] === TIDA && wantTid[4] === '', 'the ssh script reads a rollout\'s thread id as the one name rule does, on every form of its name (a conversation taken back: its FIRST id)', JSON.stringify({ gotTid, wantTid }));
+    const relTid = shTid(anchored(tidLine, /-e 's\/_[^']*' /, '', 'the cut of the second id'));
+    ok(relTid[0] === TIDA && relTid[2] === FILEB, 'RED CONTROL (the release\'s one rule, in a copy of the line): the file\'s own id is taken for the conversation\'s — its session_meta is never found, and a sub-agent taken back lists as the owner\'s own', JSON.stringify(relTid));
+  }
   ok(judge(codexSsh).length === 0, 'the ssh rung classifies exactly like the local listing (SC line → the one classifier)', judge(codexSsh).join('; ') + ' ' + JSON.stringify(codexSsh.map((s) => [s.sessionId.slice(-4), s.agentKind, s.name])));
   const sig = (l) => l.filter((s) => s.backend === 'codex' || s.agentKind !== undefined).map((s) => [s.sessionId, s.agentKind || 'primary', s.parentThreadId || null, s.name || null].join('|')).sort().join('\n');
   ok(sig(codexSsh) === sig(dev), 'device rung ≡ ssh rung (sessionId, kind, parent, name) — no twin drift', sig(codexSsh) + '\n≠\n' + sig(dev));

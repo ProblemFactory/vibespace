@@ -11,7 +11,7 @@
 // This test drives the SAME sweepWriters() against a fake local device and a
 // fake remote device and demands identical behaviour — which is only
 // meaningful because there is now one implementation to drive.
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -811,7 +811,7 @@ if (fs.existsSync('/proc/self')) {
 // script must stay byte-identical (every existing caller passes no backend).
 {
   const codexScript = writerSweepScript('01a0338c-b464-7ed3-8c11-bfa028cb0e2d', shq, { backend: 'codex', protectSids: ['sess-3-1787571254232'] });
-  ok(gateOf(codexScript.includes('/rollout-.*-$RID.jsonl')) && gateOf(codexScript.includes('.codex/sessions')) && verdictOf(codexScript.includes('lsof')), 'codex script scans open rollout files (/proc fd leg + lsof leg)');
+  ok(gateOf(codexScript.includes('/rollout-[^_/]*-$RID(_[0-9A-Fa-f-]+)?[.]jsonl')) && gateOf(codexScript.includes('.codex/sessions')) && verdictOf(codexScript.includes('lsof')), 'codex script scans open rollout files (/proc fd leg + lsof leg)');
   ok(gateOf(codexScript.includes('*codex*resume*"$RID"*')) && verdictOf(codexScript.includes('CODEX_WEBUI_RESUME_ID=$RID')), 'codex script has the argv leg (external `codex resume <id>` TUI + orphaned wrapper)');
   ok(gateOf(codexScript.includes("PROTECT='sess-3-1787571254232'")) && verdictOf(codexScript.includes('CLAUDE_WEBUI_SESSION_ID=')), 'protect list reaches the script and is matched on the holder\'s CLAUDE_WEBUI_SESSION_ID');
   ok(verdictOf(codexScript.includes('VS_WRITER_SWEEP')), 'the sweep shell self-skip sentinel is present (its own argv carries RID)');
@@ -823,6 +823,13 @@ if (fs.existsSync('/proc/self')) {
   await sweepWriters(mkHosts(l), null, 'tid-1', { shq, backend: 'codex', protectSids: ['s1'] });
   await sweepWriters(mkHosts(r, { hostRec: { transport: 'ssh' } }), 'h1', 'tid-1', { shq, backend: 'codex', protectSids: ['s1'] });
   ok(l.calls[0].script === r.calls[0].script && verdictOf(l.calls[0].script.includes("PROTECT='s1'")), 'codex: local and remote receive a BYTE-IDENTICAL script (one implementation)');
+  // B-437e unit 1 A (主开发 r15055): NO ID, NO SWEEP — refused before a text is built, so no machine is asked anything (the red of what an
+  // empty one would do stands in §9, with the argv leg's own line)
+  const none = fakeDevice('local'), noneR = fakeDevice('remote'), said = [];
+  for (const bad of ['', undefined, null, 'a b', '$(x)']) for (const [h, id] of [[mkHosts(none), null], [mkHosts(noneR, { hostRec: { transport: 'ssh' } }), 'h1']]) {
+    try { await sweepWriters(h, id, bad, { shq, backend: 'codex' }); said.push('ran'); } catch (e) { said.push(/no conversation id was handed/.test(e.message) ? 'refused' : e.message); }
+  }
+  ok(said.length === 10 && said.every((s) => s === 'refused') && none.calls.length === 0 && noneR.calls.length === 0, 'codex: a lost, empty or malformed conversation id is refused before anything is scanned, on both roads', JSON.stringify(said));
 }
 
 // ── 9. Real codex holders on this machine (Linux /proc). Fixture shapes are
@@ -888,6 +895,39 @@ if (fs.existsSync('/proc/self')) {
   await sleep(300);
   ok(verdictOf(runSweep().includes(String(h4.pid))), 'an open rollout-*-<threadId>.jsonl.zst (codex ≥0.153 compression) holder is swept');
   await exited(h4);
+
+  // B-437e unit 1 A (主开发 r15055): A CONVERSATION TAKEN BACK in Codex's own terminal goes on in rollout-<ts>-<threadId>_<file id>.jsonl.
+  // Its holder is this conversation's writer; a file whose SECOND id is this one is another conversation's, its holder never a target.
+  // Each half with its red: the release's pattern misses the first, a pattern that takes the id anywhere stops the second
+  {
+    const FD = '"/rollout-[^_/]*-$RID(_[0-9A-Fa-f-]+)?[.]jsonl"', text = writerSweepScript(tid, shq, { backend: 'codex' });
+    const withPattern = (to) => anchored(text, FD, to, 'the open-file pattern');
+    const other = crypto.randomUUID(), own = crypto.randomUUID(), dayFile = (name) => { const f = path.join(day, name); fs.writeFileSync(f, '{}\n'); return f; };
+    const took = dayFile(`rollout-2026-09-05T11-00-00-${tid}_${own}.jsonl`), tookZ = dayFile(`rollout-2026-09-05T12-00-00-${tid}_${crypto.randomUUID()}.jsonl.zst`), second = dayFile(`rollout-2026-09-05T11-00-00-${other}_${tid}.jsonl`);
+    const hT = holder(took), hZ = holder(tookZ), hS = holder(second), has = (l, p) => l.includes(String(p.pid));
+    await sleep(300);
+    const release = runScript(withPattern('"/rollout-.*-$RID.jsonl"'));
+    ok(!has(release, hT) && !has(release, hZ) && verdictOf(alive(hT.pid) && alive(hZ.pid)), 'RED CONTROL (the release\'s pattern, in a copy of the text): the holder of the file a taken-back conversation goes on in is MISSED — its Resume would write beside it');
+    const swept = runSweep();
+    ok(verdictOf(has(swept, hT) && has(swept, hZ)), 'the holder of rollout-*-<threadId>_<file id>.jsonl (and .zst) is swept: the first id is the conversation\'s');
+    ok(!has(swept, hS) && verdictOf(alive(hS.pid)), 'the holder of a file whose SECOND id is this one is never swept: it is another conversation\'s');
+    await exited(hT); await exited(hZ);
+    const loose = runScript(withPattern('"/rollout-.*$RID.*[.]jsonl"'));
+    ok(verdictOf(has(loose, hS)), 'RED CONTROL (a pattern that takes the id anywhere in the name, in a copy of the text): the other conversation\'s writer is stopped');
+    await exited(hS);
+    // the same two halves on the road with no /proc (a Mac): the text's own `find`, run by sh over the same folder, its files printed
+    const findLine = (text.match(/^ {2}find "\$HOME\/\.codex\/sessions" .*$/m) || [''])[0], ONE = '-name "rollout-*-$RID.jsonl*"', TWO = '-name "rollout-*-${RID}_[0-9A-Fa-f]*.jsonl*"';
+    const listed = (line) => execFileSync('sh', ['-c', `RID=${shq(tid)}\n${line} echo "$J"; done`], { encoding: 'utf8', timeout: 30000, env: { ...process.env, HOME: home } }).split('\n').filter(Boolean).map((f) => path.basename(f)).sort();
+    const want = [rollout, zst, took, tookZ].map((f) => path.basename(f)).sort(), got = listed(findLine);
+    ok(JSON.stringify(got) === JSON.stringify(want), 'the lsof leg asks about the conversation\'s own files, the ones it goes on in among them, and never about a file whose second id it is', JSON.stringify(got));
+    const relList = listed(anchored(findLine, ` -o ${TWO}`, '', 'the second form')), looseList = listed(anchored(findLine, ONE, '-name "rollout-*$RID*"', 'the first form'));
+    ok(!relList.includes(path.basename(took)) && looseList.includes(path.basename(second)), 'RED CONTROL (the release\'s one form; a form that takes the id anywhere): the first misses the new file, the second takes the other conversation\'s', JSON.stringify({ relList, looseList }));
+    // what a lost id would do on the argv leg, had it not been refused (§8): the leg's own line, its kill replaced by a word
+    const argvLine = (text.match(/^ {2}case "\$args" in \*codex\*resume\*.*$/m) || [''])[0];
+    const argvLeg = (rid) => execFileSync('sh', ['-c', `RID=${shq(rid)}\nvs_codex_kill() { echo "WOULD:$1"; }\npid=7; args='codex resume ${other}'\n${argvLine}`], { encoding: 'utf8', timeout: 30000 }).trim();
+    ok(argvLine.length > 0 && argvLeg(tid) === '' && argvLeg('') === 'WOULD:7', 'RED CONTROL (an EMPTY id handed to the argv leg\'s own line): it names ANY `codex resume` of the machine — why no id is no sweep', JSON.stringify([argvLeg(tid), argvLeg('')]));
+    for (const f of [took, tookZ, second]) fs.rmSync(f, { force: true });
+  }
 
   const h5 = holder(rollout, {}, process.execPath);
   // The codex twin of the B-3185 report: `tail -f` on a rollout has '/.codex/'

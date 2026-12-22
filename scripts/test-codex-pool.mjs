@@ -1603,7 +1603,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       const now = Date.now(), nowS = Math.floor(now / 1000), d = new Date(o.dayAt != null ? o.dayAt : now - (o.lineAgo || 0));
       const day = path.join(root, 'codex-sessions', String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0'));
       fs.mkdirSync(day, { recursive: true });
-      fs.writeFileSync(path.join(day, `rollout-2026-11-19T00-00-00-${TH}.jsonl`), JSON.stringify({ timestamp: new Date(now - o.lineAgo).toISOString(), type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: 47, window_minutes: 10080, resets_at: nowS + 3 * 86400 }, secondary: null } } }) + '\n');
+      fs.writeFileSync(path.join(day, `rollout-2026-11-19T00-00-00-${TH}${o.back ? '_0193a1b2-c3d4-4e5f-8a9b-0c1d2e3f4aff' : ''}.jsonl`), JSON.stringify({ timestamp: new Date(now - o.lineAgo).toISOString(), type: 'event_msg', payload: { type: 'token_count', rate_limits: { primary: { used_percent: 47, window_minutes: 10080, resets_at: nowS + 3 * 86400 }, secondary: null } } }) + '\n');
       const sessions = new Map();
       if (o.live) sessions.set('cx1', { backend: 'codex', mode: o.live.mode || 'chat', backendSessionId: TH, _accountId: ids[o.live.acct], _webuiId: 'w1', ...(o.live.noStart ? {} : { createdAt: now - 60000 }), ...(o.live.held ? { _heldPoolMember: ids[o.live.held] } : {}) });
       const routes = {};
@@ -1633,6 +1633,10 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
       { name: 'a live pooled conversation whose start is not known (no createdAt): its line is not proven its own — filed nowhere', o: { meta: 'P', live: { acct: 'P', held: 'A', noStart: true }, lineAgo: 10000 }, want: 'nowhere',
         red: { tag: 'rollnot0', why: 'B-87fd: no start read as the epoch', from: '      const ownLine = !!live && t0 > 0 && (Number(snapshot.fetchedAt) || 0) >= t0;', to: '      const ownLine = !!live && (Number(snapshot.fetchedAt) || 0) >= t0;', redWant: 'A' } },
       { name: 'a thread recorded under A, no live conversation: filed under A (unchanged)', o: { meta: 'A', live: null, lineAgo: 10000 }, want: 'A', red: null },
+      // B-437e unit 1 A (主开发 r15055): a conversation TAKEN BACK in Codex's own terminal goes on in rollout-<ts>-<threadId>_<file id>.jsonl —
+      // the reading in it is that conversation's, by THE one name rule; the pattern this file kept of its own read no id there
+      { name: 'B-437e: a live pooled conversation holding A, taken back in Codex\'s own terminal (its line stands in the file it goes on in): filed under A', o: { meta: 'P', live: { acct: 'P', held: 'A' }, lineAgo: 10000, back: true }, want: 'A',
+        red: { tag: 'rollback', why: 'B-437e: the release\'s own pattern, which reads no id in that name', from: 'const tid = codexThreadIdOf(entry.path);', to: 'const tid = (/rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.jsonl$/i.exec(entry.path) || [])[1] || null;', redWant: 'global' } },
       // r6842 THE DAY PLANTED (never waited for): a rollout in YESTERDAY's local folder (its session began before today's local
       // midnight, as codex files it) is read the same — the walk keeps every dated folder of the last 14 days; its red, a copy of
       // the walk that keeps today's folder only, files it nowhere
