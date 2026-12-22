@@ -300,10 +300,12 @@ WD.section('⑧');
    *  file) or fails, and answers onWritten; durable(f) = everything asked lands (a writer that answers) or never answers (hang) */
   const standin = ({ hang = false } = {}) => {
     const asks = new Map(), held = new Map(), st = { took: 0 };
-    const take = (f) => { const o = asks.get(f); if (!o || held.has(f)) return null; const b = o.produce(); if (!b) return null; held.set(f, b.append); st.took++; return b.append; };
+    const take = (f) => { const o = asks.get(f); if (!o || held.has(f)) return null; const b = o.produce(); if (!b || typeof b === 'symbol') return null; held.set(f, b.append); st.took++; return b.append; };
+    // B-574d (主开发 r15081): after an append not answered true the journal reads the file's end off the loop before it hands its lines again
+    const takeSoon = async (f) => { const end = Date.now() + 5000; for (;;) { const b = take(f); if (b != null || Date.now() > end) return b; await new Promise((r) => setTimeout(r, 2)); } };
     const land = (f, good = true) => { const o = asks.get(f), b = held.get(f); if (b == null) return false; held.delete(f); if (good) fs.appendFileSync(f, b); o.onWritten(good); return true; };
     const drain = (f, max = 1000) => { for (let i = 0; i < max; i++) { if (!held.has(f) && take(f) == null) return; land(f, true); } };
-    return { st, held, take, land, drain, dirty: (f, o) => { asks.set(f, o); }, durable: (f) => (hang ? new Promise(() => { }) : Promise.resolve((drain(f), true))) };
+    return { st, held, take, takeSoon, land, drain, dirty: (f, o) => { asks.set(f, o); }, durable: (f) => (hang ? new Promise(() => { }) : Promise.resolve((drain(f), true))) };
   };
   let seq8 = 0;
   const make = (Mod, tag, opts = {}) => { const dataDir = path.join(ROOTDIR, 'appends-' + tag + '-' + (++seq8)); fs.mkdirSync(dataDir, { recursive: true }); const T = new Mod.Telemetry({ dataDir, version: 't', ...opts }); return { T, ev: T._shard(Date.now()), cen: T._centralShard(Date.now()) }; };
@@ -397,9 +399,9 @@ WD.section('⑧');
       `L3: a storage that hangs — the held lines bounded (${kept.length} of 81 kept, ${lost && lost.total} dropped: the oldest, never the one in flight nor the newest), said ONCE naming the shard, and once more when one lands`, { kept: kept.length, lost, said: said.map((m) => m.slice(0, 120)) });
     const F = standin(); const { T: TF, ev: evF } = make(TEL, 'fail', { writer: F });
     ev3(TF, 'f', 2); TF.flush();
-    for (let i = 0; i < 3; i++) { F.take(evF); F.land(evF, false); }
+    for (let i = 0; i < 3; i++) { await F.takeSoon(evF); F.land(evF, false); }
     const keptF = TF._journal(evF).pending().length;
-    F.drain(evF);
+    await F.takeSoon(evF); F.land(evF, true); F.drain(evF);
     ok(keptF === 1 && J8(linesOf(evF)) === J8(['f1', 'f2']), 'L3: a failed append (three failures; the writer says them, its own law) keeps its lines — they land ONCE when the disk takes them', { keptF, lines: linesOf(evF) });
   }
 
@@ -435,8 +437,8 @@ WD.section('⑧');
   {
     const once = flightRun(TEL);
     ok(J8(once) === J8(['f1', 'f2', 'f3']), 'L4: at the stop an append IN FLIGHT (f1) lands first and ONCE, then the queued (f2) and the held (f3), in order', { once });
-    const SPLICE = '      for (const x of q.splice(0, w.n)) queuedBytes -= x.bytes;\n';
-    const fDA = M8.write('src/device-audit.js', anchored(DASRC8, SPLICE, '      /* MUTANT: the landed lines kept on the queue */\n', 'journal-keeps-landed'), 'journal-keeps-landed');
+    const SPLICE = '    const out = q.splice(0, n), ';
+    const fDA = M8.write('src/device-audit.js', anchored(DASRC8, SPLICE, '    const out = q.slice(0, n), /* MUTANT: the landed lines kept on the queue */ ', 'journal-keeps-landed'), 'journal-keeps-landed');
     const TWICE = M8.load('src/telemetry.js', anchored(SRC8, "require('./device-audit.js')", `require(${JSON.stringify(fDA)})`, 'journal-copy'), 'journal-copy');
     const twice = flightRun(TWICE, 1);
     ok(twice.filter((x) => x === 'f1').length === 2, 'RED CONTROL (a journal whose landed lines stay on its queue, in a copy): the append in flight lands TWICE at the exit', { twice });

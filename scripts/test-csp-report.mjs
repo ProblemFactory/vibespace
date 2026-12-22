@@ -30,6 +30,10 @@
 //   ③ the route: a fake report lands as ONE line; the duplicate is still one line + ONE notice; the same pair on another
 //      line is a second line and no second notice; a restart re-writes and re-notices nothing; a report from a FRAME the
 //      page made (document about / blob / data) is a line and NO notice (主开发's ruling 2) — the count tells them apart
+//   ③f THE LINES LAND OFF THE LOOP, THE 204 AFTER THEM (B-574d, 主开发 r15071 / r15081): a report recorded makes no synchronous file call,
+//      its line counted once while owed and on disk (RED the release's append); the 204 after the landing (RED a copy that answers at
+//      once), a repeat at once; the 204 at its bound when the storage does not answer, the line landing after; and in ③e's upgrade scenes
+//      a line in flight settles before the re-judge's rewrite (RED a copy that does not wait: the line lost)
 //   ③e EVERY SANITIZER THE APP SHIPS (lane csp-mermaid-sites): the diagram library bundles its OWN DOMPurify — every script
 //      the build serves built in memory (each esbuild step of package.json + scripts/build-novnc.mjs): a build that carries
 //      the dompurify package has exactly ONE parse site, one without has none, and app-csp PARSE_SCRIPTS = exactly the
@@ -222,6 +226,52 @@ const FILE1 = path.join(D1, SINK.FILE);
   await post(H2, report()); await post(H2, report({ 'effective-directive': 'script-src-elem', 'blocked-uri': 'inline' }));
   ok(linesOf(FILE1).length === 5 && H2.added.length === 0 && H2.sink.summary().app.lines === 3 && H2.sink.summary().frames.lines === 2, 'a RESTART reads the keys on disk: the same reports write nothing and file nothing; the count of lines is read back', { lines: linesOf(FILE1).length, notices: H2.added.length, sum: H2.sink.summary() });
   await H2.close();
+}
+
+// ── ③f THE LINES LAND OFF THE LOOP, THE 204 AFTER THEM (B-574d, 主开发 r15071 / r15081) ──
+console.log('③f a line is queued, never appended on the loop; the browser\'s 204 goes after the landing, or after its bound');
+/** THE STORE WRITER'S CONTRACT, ITS LANDING PLACED: `land()` appends what is owed (as the writer's thread does) and answers those who wait. */
+const placedWriter = ({ hold = true } = {}) => {
+  const w = { o: null, file: null, hold, waits: [],
+    dirty(f, o) { w.file = f; w.o = o; },
+    durable() { return new Promise((r) => { w.waits.push(r); if (!w.hold) w.land(); }); },
+    land() { const b = w.o && w.o.produce(); if (b && typeof b.append === 'string') { fs.appendFileSync(w.file, b.append, { mode: w.o.mode }); w.o.onWritten(true); } for (const r of w.waits.splice(0)) r(true); } };
+  return w;
+};
+{
+  const srcF = readRepo('src/server/csp-reports.js'), F = 'src/server/csp-reports.js', home = (n) => { const d = path.join(ROOT, 'landing', n, 'data'); fs.mkdirSync(d, { recursive: true }); return d; };
+  const soon = async (is, ms = 5000) => { const end = Date.now() + ms; while (!is() && Date.now() < end) await new Promise((r) => setTimeout(r, 2)); return !!is(); };
+  /** `fn` run in one turn → the fs …Sync calls it made */
+  const syncCalls = (fn) => { const names = Object.keys(fs).filter((k) => /Sync$/.test(k) && typeof fs[k] === 'function'), was = {}, calls = []; for (const k of names) { was[k] = fs[k]; fs[k] = function (...a) { calls.push(k); return was[k].apply(this, a); }; } try { fn(); } finally { Object.assign(fs, was); } return calls; };
+  // (a) one report recorded: no synchronous file call, the line counted at once, on disk at the landing
+  const one = (mod, dir) => { const w = placedWriter(), sink = mod.create({ dataDir: dir, writer: w, log: { log() { }, warn() { } } }); const calls = syncCalls(() => sink.record(C.reportsOf(JSON.stringify(report())))); return { w, sink, calls, file: path.join(dir, SINK.FILE) }; };
+  const a = one(SINK, home('one')), owed = { file: linesOf(a.file).length, count: a.sink.summary().app.lines }; a.w.land();
+  ok(a.calls.length === 0 && owed.file === 0 && owed.count === 1 && linesOf(a.file).length === 1 && a.sink.summary().app.lines === 1, 'a report recorded makes NO synchronous file call; its line is counted while it is owed and once when it is on disk', { calls: a.calls, owed, sum: a.sink.summary() });
+  const REL = load(path.join(REPO, F), editAnchor(srcF, "    const side = sideOf(row);\n    jr.append(", "    const side = sideOf(row);\n    if (row) { fs.appendFileSync(file, JSON.stringify(row) + '\\n', { mode: 0o600 }); return; }\n    jr.append(", F));
+  const r = one(REL, home('one-release'));
+  ok(r.calls.includes('appendFileSync') && linesOf(r.file).length === 1, `RED (the release's append at the call): ${r.calls.join(', ')} on the loop`, r.calls);
+
+  // (b) the 204 waits for the landing; a repeat, which writes nothing, waits for nothing
+  const w1 = placedWriter(), dB = home('answer'), HB = await hub({ dir: dB, writer: w1, answerMs: 60e3 });
+  let got = null; const p1 = post(HB, report()).then((x) => { got = x; });
+  await soon(() => w1.waits.length === 1);
+  const again = await post(HB, report());
+  const before = { answered: got, file: linesOf(path.join(dB, SINK.FILE)).length, waits: w1.waits.length };
+  w1.land(); await p1;
+  ok(before.answered === null && before.file === 0 && got.status === 204 && linesOf(path.join(dB, SINK.FILE)).length === 1, 'the browser\'s 204 goes AFTER its line is on disk: whoever saw the answer finds the line in the file', { before, got });
+  ok(again.status === 204 && before.waits === 1, 'a repeat of a line still owed is answered at once: it writes nothing', { again, waits: before.waits });
+  await HB.close();
+  const NOWAIT = load(path.join(REPO, F), editAnchor(srcF, '    if (!written) return done();\n', '    if (written >= 0) return done();\n', F));
+  const w2 = placedWriter(), dN = home('answer-red'), HN = await hub({ dir: dN, writer: w2, sinkModule: NOWAIT, answerMs: 60e3 });
+  const early = await post(HN, report());
+  ok(early.status === 204 && linesOf(path.join(dN, SINK.FILE)).length === 0, 'RED (a copy that answers at once): the 204 is there and the file holds nothing', early);
+  await HN.close();
+
+  // (c) THE BOUND: a storage that does not answer holds the browser no longer than `answerMs`, and the line still lands
+  const w3 = placedWriter(), dC = home('bound'), HC = await hub({ dir: dC, writer: w3, answerMs: 30 });
+  const late = await post(HC, report()), atBound = linesOf(path.join(dC, SINK.FILE)).length; w3.land();
+  ok(late.status === 204 && atBound === 0 && linesOf(path.join(dC, SINK.FILE)).length === 1, 'past its bound the 204 goes without the landing; the line lands all the same', { late, atBound });
+  await HC.close();
 }
 
 // ── ③c A CHROME SUITE'S SINK KEEPS THE SAMPLE; A HUB'S OWN NEVER (lane chrome-156-drift) ──
@@ -531,6 +581,7 @@ console.log('③d a handler the sanitizer\'s inert parse set and dropped is `san
       const MD = path.join(ROOT, 'mutant-table', 'src'); fs.mkdirSync(path.join(MD, 'server'), { recursive: true });
       fs.writeFileSync(path.join(MD, 'app-csp.js'), editAnchor(src, row, "const PARSE_SCRIPTS = Object.freeze(['/bundle.js']);", "src/app-csp.js"));
       fs.copyFileSync(path.join(REPO, 'src/fd-close.js'), path.join(MD, 'fd-close.js'));   // B-574d: the sink's require('../fd-close.js') (its synced rewrite) beside the mutant table
+      for (const n of ['device-audit.js', 'store-writer.js']) fs.writeFileSync(path.join(MD, n), `module.exports = require(${JSON.stringify(path.join(REPO, 'src', n))});\n`);   // B-574d: its lines' appender and the process's one writer: the real ones
       const M = require(path.join(MD, 'app-csp.js'));
       const cut = tableFails(M.PARSE_SCRIPTS);
       ok(cut.length === 1 && cut[0] === '/mermaid.js embeds a DOMPurify and is NOT in the table', `MUTANT (/mermaid.js cut from the table) ⇒ RED by name: «${cut.join('; ')}»`, cut);
@@ -556,7 +607,7 @@ console.log('③d a handler the sanitizer\'s inert parse set and dropped is `san
       ok(Object.keys(was[0]).join() === 'at,directive,blocked,source,line,column,document,disposition,noticed', 'the old judge\'s line has the fields 2.369.361\'s shipped sink wrote, in its order (r3: measured on 5055b9ad6\'s own sink + store)', Object.keys(was[0]));
       store.stop(); // its debounced write flushed: what a hub on .361 left in data/
       const homes = {};
-      for (const n of ['mutant', 'null', 'throw', 'mutnull', 'stuck', 'synced', 'syncfail', 'nosync', 'release', 'renfail', 'bound', 'boundfail', 'boundred']) { homes[n] = path.join(ROOT, 'upgrade-' + n); fs.cpSync(UH, homes[n], { recursive: true }); }
+      for (const n of ['mutant', 'null', 'throw', 'mutnull', 'stuck', 'synced', 'syncfail', 'nosync', 'release', 'renfail', 'bound', 'boundfail', 'boundred', 'settle', 'settlered']) { homes[n] = path.join(ROOT, 'upgrade-' + n); fs.cpSync(UH, homes[n], { recursive: true }); }
       // THE BOOT AS server.js DOES IT (r3 — nothing else starts the re-judge): server.js's OWN sink line (⑤), verbatim, its
       // For-you store made after it as server.js's top-level `const userTodos` is (the getter reads it at the boot's next
       // tick), NO rejudge() call; the one thing added: publicDir = this suite's build (the fast tier runs no npm run build)
@@ -693,6 +744,22 @@ console.log('③d a handler the sanitizer\'s inert parse set and dropped is `san
       const s9 = await tracedRe(homes.boundred, boundOf(RB, homes.boundred), { rename: 'EIO' });
       ok((s9.calls.match(/rename/g) || []).length >= 2, 'RED r4828: the re-judge without its once (the run reset at every ask) — a failed rewrite is tried again at the next ask and at a report, a synchronous fsync each time', { calls: s9.calls });
       await s9.H.close();
+      // B-574d (主开发 r15081): THE QUEUE SETTLES BEFORE THE REWRITE — a report's line in flight at the re-judge. The thread's append is PLACED
+      // at the worst moment: between the rewrite's read and its rename, where the bytes land in the file about to be replaced
+      const inFlight = async (mod, home) => {
+        const w = placedWriter(), H = await lateBoot(mod, home, NUL, { retryMs: 60e3, writer: w, answerMs: 20 }), F = path.join(home, 'data', SINK.FILE), ren = fs.renameSync;
+        await post(H, report({ 'effective-directive': 'worker-src', 'blocked-uri': 'https://late.example.net/w.js' }));   // its 204 at the bound: the line is owed
+        const owed = linesOf(F).some((l) => l.directive === 'worker-src'); w.hold = false; H.up();
+        fs.renameSync = function (a0, ...r) { if (String(a0) === F + '.rejudge') w.land(); return ren.call(this, a0, ...r); };
+        let r; try { r = await H.sink.rejudge(); } finally { fs.renameSync = ren; }
+        w.land(); const now = linesOf(F); await H.close();
+        return { owed, lines: r.lines, rejudged: now.filter((l) => l.rejudged).length, late: now.filter((l) => l.directive === 'worker-src').length };
+      };
+      const st1 = await inFlight(SINK, homes.settle);
+      ok(!st1.owed && st1.lines === 1 && st1.rejudged === 1 && st1.late === 1, 'B-574d a report\'s line queued when the re-judge runs: the queue settles first, the rewrite carries the line, once', st1);
+      const NS = load(path.join(REPO, 'src/server/csp-reports.js'), editAnchor(editAnchor(srcK, 'for (let i = 0; i < 16 && jr.pending().length; i++) if (!(await jr.whenWritten())) break;', '', 'src/server/csp-reports.js'), '      if (jr.pending().length) {', '      if (false) {', 'src/server/csp-reports.js'));
+      const st2 = await inFlight(NS, homes.settlered);
+      ok(st2.rejudged === 1 && st2.late === 0, 'RED B-574d (a copy that rewrites without waiting): the line lands in the file the rewrite replaces — lost', st2);
     }
   }
 }

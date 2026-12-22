@@ -13,6 +13,10 @@
 //     the runner's «script-src-attr inline, line 1 column 101, source ""» named no element); data/ never holds one.
 //   · ONE LINE per (directive, blocked, source, line) in data/csp-reports.jsonl (0600; past 1 MB it rotates to .1);
 //     the keys on disk are read at boot, so a restart re-writes nothing.
+//   · NOTHING IS APPENDED ON THE HUB's LOOP (B-574d, lane bl-accounts, 主开发 r15071 / r15081): a line is queued, in order, and the
+//     store writer's thread appends it, synced, and rolls the ring (src/device-audit.js journal, THE ONE APPENDER). The browser's
+//     204 goes AFTER its lines are on disk (a reader of the file that saw the 204 finds them, as before), or after ANSWER_MS (2 s)
+//     on a storage that does not answer: the 204 says «received», and the lines still land. A hard kill loses the lines queued then.
 //   · ONE For-you notice per NEW (directive, blocked) pair (origin `server`, key `csp-report`) — never per report, never for
 //     a frame the page made (app-csp noticeWorthy: a mail's trackers, the design frames' scripts — lines only); a pair
 //     noticed at any earlier boot never files again (the line that filed it carries `noticed: true`); ≤ 10 new pairs a day
@@ -49,6 +53,7 @@ const fs = require('fs');
 const path = require('path');
 const C = require('../app-csp.js');
 const FC = require('../fd-close.js');   // B-574d (lane nl-journals): the re-judge's rewrite through the tree's one synced replace (renameSynced)
+const { journal } = require('../device-audit.js');   // B-574d: the lines' one appender, off the loop
 
 const FILE = 'csp-reports.jsonl';
 const BODY_MAX = 32 * 1024;
@@ -58,6 +63,7 @@ const PACE_ADDRS = 1000;       // addresses the pace remembers (the oldest minut
 const KEYS_MAX = 20000;        // line keys kept in memory (past it the set restarts — a repeat may be written once more)
 const NOTICES_PER_DAY = 10;
 const RETRY_MS = 1000;         // the boot's re-judge, the For-you store not up yet: tried again this often
+const ANSWER_MS = 2000;        // the browser's 204 waits for its lines' landing at most this long
 const NOTICE_KEY = 'csp-report';
 if (C.REPORT_PATH !== '/api/csp-report') throw new Error('csp-reports: register() writes the report path as a literal — move it with C.REPORT_PATH');
 
@@ -72,22 +78,28 @@ function recheckOf(r) {
   try { const s = new URL(r.source), d = new URL(r.document); return s.origin === d.origin && C.PARSE_SCRIPTS.includes(s.pathname) ? s.pathname : null; } catch { return null; }
 }
 
-function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodos = () => null, now = Date.now, log = console, retryMs = RETRY_MS, fileMax = FILE_MAX, bodyMax = BODY_MAX, pacePerMin = PACE_PER_MIN, noticesPerDay = NOTICES_PER_DAY } = {}) {
+function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodos = () => null, now = Date.now, log = console, retryMs = RETRY_MS, fileMax = FILE_MAX, bodyMax = BODY_MAX, pacePerMin = PACE_PER_MIN, noticesPerDay = NOTICES_PER_DAY, writer = null, answerMs = ANSWER_MS } = {}) {
   // `file`: the scratch hubs of a chrome suite write where the suite reads (scripts/scratch.mjs, VIBESPACE_CSP_REPORTS_FILE)
   const file = fileOpt || path.join(dataDir, FILE), rotated = file + '.1';
   const samples = !!fileOpt; // a chrome suite's file keeps the sample (above); a hub's own data/ never
   const lines = new Set(), noticed = new Set();
   // THE COUNT: reports since this boot; lines on disk per file (the rotation moves the current file's to .1)
   const zero = () => ({ app: 0, frames: 0, sanitizer: 0 });
-  const since = zero(), disk = { [rotated]: zero(), [file]: zero() };
+  const since = zero(), disk = { [rotated]: zero(), [file]: zero() }, owed = zero();   // owed: the lines queued, on their way to the file
+  let size = 0;   // the live file's bytes as this process knows them: the writer's thread rolls the ring, and the counts follow it (landed)
   const sideOf = C.sideOf;
+  const W = () => writer || require('../store-writer.js').storeWriter();
+  /** the hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72) */
+  function askReports(o) { return W().dirty(file, { name: 'csp-reports.write', ...o }); }
+  const jr = journal({ file, bound: fileMax, mode: 0o600, ask: askReports, durable: () => W().durable(file), log: (m) => log.warn?.(m) });
   let stale = []; // { raw, r, script }: lines an earlier version judged the app page's that a sanitizer may explain (above)
   const textOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } }; // the line file (or its .1), or null
   function load() {
-    lines.clear(); noticed.clear(); disk[rotated] = zero(); disk[file] = zero(); stale = [];
+    lines.clear(); noticed.clear(); disk[rotated] = zero(); disk[file] = zero(); stale = []; size = 0;
     for (const f of [rotated, file]) {
       const t = textOf(f);
       if (t == null) continue;
+      if (f === file) size = Buffer.byteLength(t);
       for (const l of t.split('\n')) {
         if (!l) continue;
         try {
@@ -101,7 +113,7 @@ function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodo
   load();
   const pace = new Map(); // address → { min, n }
   const stats = { received: 0, written: 0, duplicate: 0, refused: 0, paced: 0, noticed: 0, held: 0, sanitizer: 0, otherBuild: 0, rejudged: 0 };
-  let day = { day: '', n: 0 }, wrote = false;
+  let day = { day: '', n: 0 };
 
   function paceOk(addr) {
     const min = Math.floor(now() / 60e3);
@@ -109,11 +121,16 @@ function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodo
     if (!p || p.min !== min) { pace.delete(addr); p = { min, n: 0 }; pace.set(addr, p); if (pace.size > PACE_ADDRS) pace.delete(pace.keys().next().value); }
     return ++p.n <= pacePerMin;
   }
+  /** One line queued — counted from this turn on (`owed`: a reader that finds it in the file finds it in the count); once on disk it
+   *  is its file's, a batch that found the file full after the ring's own roll (the thread's rule: a file with bytes, past the bound
+   *  with this batch, moves to .1 first). A line the queue's own bound dropped (a storage dead for 4 MB of lines) stays counted. */
   function append(row) {
-    const s = JSON.stringify(row) + '\n';
-    try { if (fs.statSync(file).size + Buffer.byteLength(s) > fileMax) { fs.renameSync(file, rotated); disk[rotated] = disk[file]; disk[file] = zero(); } } catch { /* no file yet */ }
-    if (!wrote) { fs.mkdirSync(path.dirname(file), { recursive: true }); wrote = true; }
-    fs.appendFileSync(file, s, { mode: 0o600 });
+    const side = sideOf(row);
+    jr.append(JSON.stringify(row) + '\n', { landed: ({ first, bytes }) => {
+      if (first) { if (size > 0 && size + bytes > fileMax) { disk[rotated] = disk[file]; disk[file] = zero(); size = 0; } size += bytes; }
+      owed[side]--; disk[file][side]++;
+    } });
+    owed[side]++;
   }
   /** File the pair's ONE notice; true when it is filed (the store exists, today's ten are not spent). */
   function notice(r) {
@@ -171,6 +188,11 @@ function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodo
       const hits = [];
       for (const c of stale) { try { if ((await (await parseSites(c.script)).sites).has(`${c.r.line}:${c.r.column}`)) hits.push(c); } catch { /* no such script on disk: the line stays */ } }
       if (!hits.length) return { lines: 0, closed: 0 };
+      // B-574d (r15081): THE QUEUE SETTLES FIRST — a line in flight would land in the file this rewrite replaces. A report may come while
+      // it settles, so again until nothing is queued (from there to the renames is one turn); a line that cannot land leaves the
+      // re-judge to the next boot, its notice standing
+      for (let i = 0; i < 16 && jr.pending().length; i++) if (!(await jr.whenWritten())) break;
+      if (jr.pending().length) { log.warn?.(`[csp] data/${FILE} was not re-judged — its new lines are not on disk yet (its notice stays; the next boot tries again)`); return { lines: 0, closed: 0 }; }
       // THE LINES FIRST — each file read, rewritten and renamed in one synchronous step (no append falls between); a line
       // is re-judged once its file is renamed. B-574d (lane nl-journals): its temp written, SYNCED, closed, THEN renamed (src/fd-close.js
       // renameSynced) — a power cut never leaves the name over no bytes after the notice it filed was closed; a sync that fails is a
@@ -185,6 +207,7 @@ function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodo
         if (out.every((l, i) => l === was[i])) continue;
         try { FC.renameSynced(f + '.rejudge', f, out.join('\n'), { mode: 0o600, where: '[csp] the re-judged report lines', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; log.warn?.(w); } } }); for (const l of was) if (raws.has(l)) landed.add(l); } catch (e) { log.warn?.(`[csp] data/${FILE} was not re-judged — ${e && e.code || e && e.message} (its notice stays; the next boot tries again)`); }
       }
+      jr.changed();   // the file's end is not what the appender knew
       load();
       const done = hits.filter((h) => landed.has(h.raw));
       if (!done.length) return { lines: 0, closed: 0 };
@@ -214,9 +237,16 @@ function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodo
       if (tell) { noticed.add(pk); filed++; }
       if (!fresh && !tell) { stats.duplicate++; continue; }
       if (fresh) { if (lines.size >= KEYS_MAX) lines.clear(); lines.add(lk); }
-      try { append({ at: new Date(at).toISOString(), ...r, ...(tell ? { noticed: true } : {}) }); disk[file][sideOf(r)]++; written++; stats.written++; } catch (e) { log.warn?.(`[csp] data/${FILE} was not written — ${e && e.code || e && e.message}`); }
+      try { append({ at: new Date(at).toISOString(), ...r, ...(tell ? { noticed: true } : {}) }); written++; stats.written++; } catch (e) { log.warn?.(`[csp] a line of data/${FILE} was not queued — ${e && e.code || e && e.message}`); }   // a write that fails is said by the store writer and tried again
     }
     return { written, noticed: filed };
+  }
+  /** The browser's answer: after what its post queued is on disk, within `answerMs` (past it the 204 goes, the lines still land). */
+  function answer(res, { written }) {
+    const done = () => { if (!res.headersSent) res.status(204).end(); };
+    if (!written) return done();
+    const t = setTimeout(done, answerMs); t.unref?.();
+    jr.whenWritten().then(() => { clearTimeout(t); done(); });
   }
 
   function handler(req, res) {
@@ -239,15 +269,15 @@ function create({ dataDir, file: fileOpt = null, publicDir = PUBLIC, getUserTodo
       // full of trackers), and a repeat costs a parse and a lookup — pacing those let a burst of repeats hide the next NEW
       // report (measured: a chrome suite's teardown read 17 lines one run, 1 the next)
       if (got.some((r) => !lines.has(C.lineKey(r))) && !paceOk(String(req.socket && req.socket.remoteAddress || '?'))) { stats.paced++; return res.status(429).json({ error: 'too many reports' }); }
-      if (!got.some((r) => r.site)) { record(got); res.status(204).end(); return; }
+      if (!got.some((r) => r.site)) return answer(res, record(got));
       rejudge(); // a hub that met the bug: done at boot — the For-you store not up yet, tried here too
-      classify(got).then(() => { record(got); res.status(204).end(); });
+      classify(got).then(() => answer(res, record(got)));
     });
     req.on('error', () => { /* the browser went away */ });
   }
 
   /** What Diagnostics shows: the app page's reports apart from the frames' and the sanitizer's (since this boot / lines on disk). */
-  const onDisk = (side) => disk[rotated][side] + disk[file][side];
+  const onDisk = (side) => disk[rotated][side] + disk[file][side] + owed[side];
   const summary = () => ({ policy: 'report-only', app: { reports: since.app, lines: onDisk('app') }, frames: { reports: since.frames, lines: onDisk('frames') }, sanitizer: { reports: since.sanitizer, lines: onDisk('sanitizer') }, noticed: noticed.size, refused: stats.refused, paced: stats.paced });
   return {
     file, record, classify, handler, summary, rejudge, stats: () => ({ ...stats, lines: lines.size, pairs: noticed.size }),

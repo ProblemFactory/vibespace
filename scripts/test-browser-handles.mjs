@@ -826,17 +826,20 @@ console.log('— B-574d (2): the keeper\'s two audit files through the one appen
     ok(B1.answered === true && B1.before === '' && B1.got === B1.want, 'B-574d (2) ⓑ the writer held: three commands answered at once (nothing on disk yet), their lines land after — in order, each once, behind the append in flight', B1);
     ok(B0.got !== B0.want, 'CONTROL (RED) ⓑ: each line handed to the writer on its own — the writer keeps the file\'s newest hand-off, a line is gone', B0);
     // ⓒ
-    const sceneC = (Mod) => {
+    const sceneC = async (Mod) => {
       held = standIn();
       const W = keeperIn(Mod), f = path.join(W.d, 'browser-peer-audit.jsonl');
       const p1 = W.k.auditPeer({ browserKey: KEY_A, verb: ['snapshot'], peer: 'lk-1', conversation: 'c-1' });
       const h1 = newest(f), b1 = h1 ? h1.o.produce() : null;
+      const asked = held.asks.length;
       if (h1 && typeof h1.o.onWritten === 'function') h1.o.onWritten(false);   // the append FAILED: nothing on disk
+      // B-574d (主开发 r15081): the appender reads the file's end off the loop, then asks the writer again (a copy with no such ask: 300 ms)
+      for (let i = 0; i < 150 && held.asks.length === asked && !(land(f) || {}).append; i++) await new Promise((r) => setTimeout(r, 2));
       land(f);   // the writer's retry
       land(f);   // and once more: nothing is owed twice
       return { tried: !!(b1 && b1.append), got: fileOf(f), want: p1 + '\n' };
     };
-    const C1 = sceneC(K), C0 = sceneC(K_OWED);
+    const C1 = await sceneC(K), C0 = await sceneC(K_OWED);
     ok(C1.tried === true && C1.got === C1.want, 'B-574d (2) ⓒ a failed append keeps its lines: the linked command\'s line lands ONCE at the writer\'s retry', C1);
     ok(C0.tried === true && C0.got === '', 'CONTROL (RED) ⓒ: the peer file\'s own owed string — the failed batch is gone at the retry', C0);
     // ⓓ the real writer

@@ -1664,6 +1664,9 @@ async function _repairSidecarsSliced(opts, state = { over: false, R: null }) {
   const R = state.R = _apiPhaseRun(opts);
   const read = { rowsATurn, chunkBytes, next, step };
   let files, mm = null;
+  // B-574d (主开发 r15081): a refused reading is QUEUED for its archive (src/archive-roll.js) — every one refused before this repair is on
+  // disk before it is read; an append that failed stays owed there (the next repair reads it), and the run's own bound holds this wait too
+  await require('./archive-roll.js').settled(path.join(R.archiveDir, 'readings-window-mismatch.ndjson'));
   try {   // r10901 F2: the evidence there and unreadable ends the run, no account judged
     files = await _anchorFilesOff(path.join(opts.dataDir, 'usage-anchors'), read);
     const mmFile = path.join(R.archiveDir, 'readings-window-mismatch.ndjson');

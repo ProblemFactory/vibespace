@@ -17,6 +17,10 @@
 //      keeps its lines for the retry (the writer says the failure); the queue's bound drops the oldest unwritten lines (said once) and
 //      never one an append in flight carries; ONE journal per file; the reader judges the queued lines first, a line on disk AND still
 //      queued (landed, its answer not back) once, and a queued id inside another line's text hides nothing
+//   ③b NO LINE TWICE (B-574d, 主开发 r15081), over a real file whose writer's answer is placed: an append not answered true is looked up in
+//      the file's end first — (a) landed whole (RED the release's journal: three lines twice); (b) torn; (c) nothing landed beside an equal
+//      line; (d) the ring rolled by it; (e) an end that cannot be read: an audit writes again, a money file waits; (f) at a stop; (g) a
+//      storage that hangs holds one thread; (h) refused before a byte was handed on; (i) an act, and the owner's step over the file
 //   ④ THE RING ON THE WRITER'S THREAD (the real store writer): 400 device acts at a 64 KiB bound ⇒ no synchronous call on the data dir,
 //      the live file and .1 each at most the bound, the newest line live; a stop's synchronous flush writes every queued line
 //   ⑤ U3 + (B) — THE MEMBERSHIP ASKED EXACTLY WHEN IT CAN DECIDE: a grant that names no group asks it ONCE a command (asked by the
@@ -89,6 +93,7 @@ const SCR = scratch('exitcost');
 fs.mkdirSync(SCR, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(SCR, { recursive: true, force: true }); } catch { } });
 const tick = () => new Promise((r) => setImmediate(r));
+const until = async (is, ms = 5000) => { const end = Date.now() + ms; while (!is() && Date.now() < end) await new Promise((r) => setTimeout(r, 2)); return !!is(); };   // a look at a file's end answers off the loop
 
 /** a module compiled at its REAL path with `from` → `to` (a red control: today's line back in) */
 const compileAt = (rel, pairs) => {
@@ -209,7 +214,7 @@ console.log('③ the one appender (src/device-audit.js journal) over a stand-in 
   const standin = () => {
     const st = { opts: null, asks: 0, disk: '', writes: [] };
     const ask = (o) => { st.opts = o; st.asks++; };
-    const step = (good = true, onDisk = null) => { const b = st.opts && st.opts.produce(); if (b === null) return null; st.writes.push(Buffer.byteLength(b.append)); if (good) { st.disk += b.append; if (onDisk) onDisk(b.append); } st.opts.onWritten(good); return b; };
+    const step = (good = true, onDisk = null) => { const b = st.opts && st.opts.produce(); if (b === null || typeof b === 'symbol') return b; st.writes.push(Buffer.byteLength(b.append)); if (good) { st.disk += b.append; if (onDisk) onDisk(b.append); } st.opts.onWritten(good); return b; };
     return { st, ask, step, durable: async () => true };
   };
   const L = (i) => JSON.stringify({ i, pad: 'x'.repeat(80) }) + '\n';
@@ -229,7 +234,8 @@ console.log('③ the one appender (src/device-audit.js journal) over a stand-in 
   const F = standin(); const saidF = [];
   const jf = DAU.journal({ file: path.join(SCR, 'nowhere-f.jsonl'), ask: F.ask, durable: F.durable, log: (m) => saidF.push(m) });
   jf.append(L(1), { id: 'f1' }); jf.append(L(2), { id: 'f2' });
-  F.step(false); F.step(false); F.step(false);
+  // B-574d (r15081): a failed append is asked about first (the file's end: here no file, nothing stands) — the writer is asked again after it
+  for (let k = 0; k < 3; k++) { const n = F.st.asks; F.step(false); await until(() => F.st.asks > n); }
   ok(jf.pending().length === 2 && saidF.length === 0 && F.st.asks >= 4, `a failed append keeps its lines and asks the writer again (${jf.pending().length} kept; the failure is the writer's to say — the journal adds no second voice)`);
   F.step(true);
   ok(F.st.disk === L(1) + L(2) && jf.pending().length === 0, '…and the append that lands writes them in order');
@@ -335,6 +341,122 @@ console.log('③ the one appender (src/device-audit.js journal) over a stand-in 
     ok(gotR.length === 1, `CONTROL B-e6c1 (the release's idIn in the shipped reader): the second older line is read as the first and dropped (${gotR.length} of 2, red)`, gotR);
     for (const w of [wo, wr]) { await w.mgr.auditWritten(); await w.hm.deviceAudit.whenWritten(); }
   }
+}
+
+// ═══ ③b ═══
+console.log('③b no line twice (B-574d, 主开发 r15081): an append not answered true is looked up in the file\'s end first');
+{
+  /** THE WRITER over a REAL file, one write a `step`: `land` = how much of the append reaches the file (true whole, false nothing, a number
+   *  of bytes: a torn one), `answer` = what the hub hears. The ring rolls by the thread's own rule (a file with bytes, past the bound). */
+  const dir3 = path.join(SCR, 'twice'); fs.mkdirSync(dir3, { recursive: true });
+  const DEAD = Object.assign(new Error('the writer\'s thread ended'), { code: 'ETHREAD' });
+  const fileWriter = (name) => {
+    const file = path.join(dir3, name), st = { opts: null, asks: 0, urgent: 0 };
+    const ask = (o) => { st.opts = o; st.asks++; if (o.urgent) st.urgent++; };
+    const put = (b, land) => {
+      if (land === false) return;
+      let size = 0; try { size = fs.statSync(file).size; } catch { /* no file yet */ }
+      if (size > 0 && size + Buffer.byteLength(b.append) > st.opts.rotateAt) fs.renameSync(file, file + '.1');
+      fs.appendFileSync(file, land === true ? b.append : Buffer.from(b.append).subarray(0, land));
+    };
+    const step = ({ land = true, answer = land === true, err = answer ? null : DEAD, sync = false } = {}) => { const b = st.opts.produce({ sync }); if (b === null || typeof b === 'symbol') return b; put(b, land); st.opts.onWritten(answer, err); return b; };
+    const text = (f = file) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+    return { file, st, ask, step, text, durable: async () => true };
+  };
+  const LN = (i, pad = 40) => JSON.stringify({ i, pad: 'x'.repeat(pad) }) + '\n';
+  const of = (mod, name, o = {}) => { const W = fileWriter(name), said = [], told = []; const jr = mod.journal({ file: W.file, bound: 1e6, ask: W.ask, durable: W.durable, log: (m) => said.push(m), ...o }); return { ...W, said, told, jr, add: (i, a = {}) => jr.append(LN(i), { landed: (x) => told.push([i, x.first, x.bytes]), ...a }) }; };
+  const answered = (J, n) => until(() => J.st.asks > n);   // the end is read, the writer asked again
+
+  // (a) LANDED WHOLE, NEVER ANSWERED — and the release's journal beside it (its failed append goes again at once)
+  const landedNotAnswered = async (mod, name) => {
+    const J = of(mod, name); for (let i = 0; i < 2; i++) J.add(i); J.step();
+    for (let i = 2; i < 5; i++) J.add(i);
+    const n = J.st.asks; J.step({ land: true, answer: false });
+    const early = J.st.opts.produce(); await answered(J, n);   // asked again before the end is read: not ready
+    const last = typeof early === 'symbol' ? J.step() : (J.st.opts.onWritten(false, DEAD), J.step());
+    return { J, early, last };
+  };
+  const a = await landedNotAnswered(DAU, 'landed.jsonl');
+  ok(typeof a.early === 'symbol' && a.last === null && a.J.text() === [0, 1, 2, 3, 4].map((i) => LN(i)).join('') && a.J.jr.pending().length === 0,
+    'three lines land and their answer never comes: until the file\'s end is read the batch waits, then nothing of it is written again — each line once, none owed', { early: String(a.early), text: a.J.text() });
+  ok(JSON.stringify(a.J.told) === JSON.stringify([[0, true, LN(0).length * 2], [1, false, LN(0).length * 2], [2, true, LN(0).length * 3], [3, false, LN(0).length * 3], [4, false, LN(0).length * 3]])
+    && a.J.said.filter((m) => /3 of its 3 lines stand on disk — not written again/.test(m)).length === 1, 'each line\'s owner is told once that it is on disk — by the answer or by the look — and the look is said', { told: a.J.told, said: a.J.said });
+  const REL = compileAt('src/device-audit.js', [['{ doubt = w; look(); return; }', '{ /* the release: the lines go again */ }']]);
+  const rel = await landedNotAnswered(REL, 'landed-rel.jsonl');
+  const twice = (rel.J.text() || '').split('\n').filter(Boolean).map((l) => JSON.parse(l).i);
+  ok(twice.filter((i) => i === 2).length === 2 && twice.filter((i) => i === 4).length === 2, `CONTROL (RED), the release's journal: the same loss of an answer writes the three lines twice (${twice.join(',')})`, twice);
+
+  // (b) A TORN APPEND: two lines whole, half of the third, then the thread is gone
+  const T3 = of(DAU, 'torn.jsonl'); T3.add(0); T3.step();
+  for (let i = 1; i < 5; i++) T3.add(i);
+  let n = T3.st.asks; T3.step({ land: LN(1).length * 2 + 20 }); await answered(T3, n); T3.step();
+  ok(T3.text() === LN(0) + LN(1) + LN(2) + LN(3).slice(0, 20) + '\n' + LN(3) + LN(4) && T3.jr.pending().length === 0, 'a torn append: its two whole lines are not written again, the torn half is closed by a line end, the two others follow whole and in order', T3.text());
+
+  // (c) NOTHING LANDED, and the line before is EQUAL byte for byte: what stands is the earlier one, this one is owed
+  const E = of(DAU, 'equal.jsonl'); E.add(7); E.step(); E.add(7);
+  n = E.st.asks; E.step({ land: false }); await answered(E, n);
+  const owedE = E.jr.pending().length; E.step();
+  ok(owedE === 1 && E.text() === LN(7) + LN(7), 'a line equal to the one before it, its append failed with nothing written: not taken for it — written, twice as it was said twice', E.text());
+
+  // (d) THE RING ROLLED BY THE VERY APPEND, its answer lost
+  const R3 = of(DAU, 'ring.jsonl', { bound: 200 }); R3.add(0); R3.step(); R3.add(1); R3.step(); R3.add(2); R3.step(); R3.add(3);
+  const before = R3.text(); n = R3.st.asks; R3.step({ land: true, answer: false }); await answered(R3, n);
+  ok(before === [0, 1, 2].map((i) => LN(i)).join('') && R3.step() === null && R3.text() === LN(3) && R3.text(R3.file + '.1') === before, 'the ring rolled by that append: the line stands at the new file\'s start — not written again', { live: R3.text(), old: R3.text(R3.file + '.1') });
+
+  // (e) AN END THAT CANNOT BE READ: an audit writes its lines again, a money file waits and reads again (a copy with short waits)
+  const FAST = compileAt('src/device-audit.js', [['LOOK_AGAIN_MS = 5000;', 'LOOK_AGAIN_MS = 15;']]), HUNG = compileAt('src/device-audit.js', [['LOOK_MS = 10000, LOOK_AGAIN_MS = 5000;', 'LOOK_MS = 60, LOOK_AGAIN_MS = 15;']]);
+  const open0 = fs.promises.open; let closed = null, tries = 0;   // closed: 'EIO' refuses, 'hang' never answers — these files only
+  fs.promises.open = function (p, ...r) { if (closed && String(p).startsWith(dir3)) { tries++; return closed === 'hang' ? new Promise((_, no) => { hangs.push(no); }) : Promise.reject(Object.assign(new Error('refused'), { code: closed })); } return open0.call(this, p, ...r); };
+  const hangs = [];
+  try {
+    const au = of(FAST, 'unread-audit.jsonl'), mo = of(FAST, 'unread-money.jsonl', { unread: 'wait' });
+    for (const J of [au, mo]) { J.add(0); J.step(); J.add(1); }
+    closed = 'EIO';
+    n = au.st.asks; au.step({ land: true, answer: false }); await answered(au, n); au.step();
+    ok((au.text() || '').split('\n').filter((l) => l && JSON.parse(l).i === 1).length === 2 && au.said.some((m) => /could not be read \(EIO\) — its line written again/.test(m)), 'an AUDIT whose file\'s end cannot be read: the line goes again (twice is the smaller harm), said', { text: au.text(), said: au.said });
+    tries = 0; n = mo.st.asks; mo.step({ land: true, answer: false }); await until(() => tries >= 3);
+    const waits = mo.st.opts.produce(), asked = mo.st.asks; closed = null; await answered(mo, asked);
+    ok(typeof waits === 'symbol' && asked === n && mo.step() === null && mo.text() === LN(0) + LN(1) && mo.jr.pending().length === 0 && mo.said.filter((m) => /could not be read/.test(m)).length === 1, `a MONEY file: its line waits while the end cannot be read (${tries} looks, said once), and once it is read stands — not written again`, { text: mo.text(), said: mo.said });
+
+    // (f) A STOP cannot wait: the synchronous flush reads the end in its own turn
+    const S1 = of(FAST, 'stop.jsonl', { unread: 'wait' }); S1.add(0); S1.step(); S1.add(1); S1.add(2); S1.step({ land: LN(1).length, answer: false });
+    S1.step({ sync: true });
+    ok(S1.text() === [0, 1, 2].map((i) => LN(i)).join('') && S1.jr.pending().length === 0, 'at a stop: the line that stands is not written again, the one that does not is', S1.text());
+    const openS = fs.openSync;
+    const atStop = async (name, o) => {
+      const J = of(FAST, name, { unread: 'wait', ...o }); J.add(0); J.step(); J.add(1); closed = 'EIO'; J.step({ land: true, answer: false });
+      fs.openSync = function (p, ...r) { if (String(p) === J.file && r[0] === 'r') throw Object.assign(new Error('refused'), { code: 'EIO' }); return openS.call(this, p, ...r); };
+      let last; try { last = J.step({ sync: true }); } finally { fs.openSync = openS; closed = null; }
+      return { last, ones: (J.text() || '').split('\n').filter((l) => l && JSON.parse(l).i === 1).length, lost: J.jr.lost().total, left: J.jr.pending().length, said: J.said.filter((m) => /at the stop \(EIO\)/.test(m)).length };
+    };
+    const go = await atStop('stop-again.jsonl', { atStop: 'again' }), leave = await atStop('stop-leave.jsonl', { atStop: 'leave' });
+    ok(go.ones === 2 && go.lost === 0 && go.said === 1 && leave.ones === 1 && leave.last === null && leave.lost === 1 && leave.left === 0 && leave.said === 1, 'at a stop whose read fails the owner\'s word decides: «again» writes the line a second time, «leave» does not and counts it — both said', { go, leave });
+
+    // (g) A STORAGE THAT NEVER ANSWERS THE LOOK holds one thread, never two: past the bound it is «not read», the next look is refused at once
+    const h1 = of(HUNG, 'hang-1.jsonl'), h2 = of(HUNG, 'hang-2.jsonl');
+    for (const J of [h1, h2]) J.add(0);
+    closed = 'hang'; tries = 0; const n1 = h1.st.asks, n2 = h2.st.asks;
+    h1.step({ land: false }); h2.step({ land: false }); await answered(h1, n1); await answered(h2, n2);
+    ok(tries === 1 && h1.said.some((m) => /ESTEPTIME/.test(m)) && h2.said.some((m) => /ESTEPHELD/.test(m)), `two files' looks at a storage that hangs: ONE call out (${tries}), the first past its bound, the second refused at once`, { h1: h1.said, h2: h2.said });
+    closed = null; for (const no of hangs.splice(0)) no(new Error('late')); await tick();
+    const h3 = of(HUNG, 'hang-3.jsonl', { unread: 'wait' });   // «wait»: a read slower than this copy's 60 ms is read again, never a verdict
+    h3.add(0); n = h3.st.asks; h3.step({ land: true, answer: false }); await answered(h3, n);
+    ok(h3.step() === null && h3.text() === LN(0), 'the hung call answers late: the next look runs again', h3.said);
+  } finally { fs.promises.open = open0; }
+
+  // (h) TOLD BEFORE A BYTE WAS HANDED ON (another folder under the name, a queued batch dropped with the thread): no look, the lines go at once
+  const P3 = of(DAU, 'before.jsonl'); P3.add(0);
+  const asks0 = P3.st.asks; P3.step({ land: false, err: Object.assign(new Error('x'), { code: 'EFOLDER' }) }); const asks1 = P3.st.asks;
+  P3.step({ land: false, err: Object.assign(new Error('x'), { code: 'EDROPPED', posted: false }) }); const asks2 = P3.st.asks; P3.step();
+  ok(asks1 === asks0 + 1 && asks2 === asks1 + 1 && P3.text() === LN(0), 'an append refused before a byte was handed on: asked again in the same turn, no look at the file', { asks0, asks1, asks2 });
+
+  // (i) AN ACT, AND THE OWNER'S STEP OVER THE FILE (an archive's roll): no append while it runs, the queued lines go to the file after it
+  let open3 = null, rolls = 0;
+  const G3 = of(DAU, 'roll.jsonl', { roll: () => { rolls++; return new Promise((r) => { open3 = r; }); } });
+  G3.add(0); G3.add(1, { act: true }); const urgent = G3.st.urgent; G3.step(); await until(() => open3);
+  G3.add(2); const held = G3.st.opts.produce(); fs.renameSync(G3.file, G3.file + '.shard'); n = G3.st.asks; open3(true); await answered(G3, n);
+  const g2 = G3.step({ land: true, answer: false }); await until(() => typeof G3.st.opts.produce() !== 'symbol');
+  ok(urgent === 1 && typeof held === 'symbol' && rolls === 1 && !!g2 && G3.text(G3.file + '.shard') === LN(0) + LN(1) && G3.text() === LN(2) && G3.jr.pending().length === 0, 'an act asks for the writer\'s next write; while the owner moves the file the queued line waits, then begins the new one — and a lost answer there writes nothing twice', { urgent, held: String(held), rolls, live: G3.text() });
 }
 
 // ═══ ④ ═══

@@ -22,7 +22,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { mutantCopies } from './mutant-copy.mjs';
-import { endScratchAtExit, anchored } from './scratch.mjs';
+import { endScratchAtExit, anchored, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -82,7 +82,7 @@ function mkWorld(engMod = realEng, { autoResume = null } = {}) {
   const s2 = { backend: 'claude', mode: 'chat', host: null, _webuiId: 'sess-rt-2', claudeSessionId: 'cid-rt-2', _accountId: P, _servedModel: 'claude-fable-5', _servedModelAt: Date.now(), pty: { write() { } }, name: 'w2' };
   sessions.set('sess-rt-2', s2); am.ensureSessionPoolLink(P, 'sess-rt-2', MA, { why: 'spawn' });
   const RC = require(path.join(REPO, 'src/usage-reset-claim.js')).at(path.join(root, 'data'));   // the store the engine writes (its file is paced by the store writer)
-  const archive = () => { try { return fs.readFileSync(path.join(root, 'data', 'archive', 'readings-window-mismatch.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const archive = () => { try { return fs.readFileSync(landedFile(path.join(root, 'data', 'archive', 'readings-window-mismatch.ndjson')), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const u7 = (id) => readCache(id)?.sevenDay?.utilization;
   // the stream's own roads, driven as the parse drives them
   const W = {
@@ -738,7 +738,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
   const PV = held(realEng, { ro: roP, cli: binDiffer, logins: { V: VELA, O: ORIN } });
   const pvr = await hush(() => PV.api.refreshViaCliPanel(PV.V));
   const pvWhy = wordsOf(PV);
-  const lastOf = (f) => { try { const t = fs.readFileSync(f, 'utf8').trim().split('\n'); return JSON.parse(t[t.length - 1]); } catch { return null; } };
+  const lastOf = (f) => { try { const t = fs.readFileSync(landedFile(f), 'utf8').trim().split('\n'); return JSON.parse(t[t.length - 1]); } catch { return null; } };
   const probeRec = lastOf(path.join(PV.root, 'data', require(path.join(REPO, 'src/server/usage-probe-log.js')).FILE));
   const archRow = lastOf(path.join(PV.root, 'data', 'archive', 'readings-window-mismatch.ndjson'));
   const blocks = J([probeRec && probeRec.identity, archRow && archRow.identity]);
@@ -1341,7 +1341,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
       fs.writeFileSync(path.join(W.cacheDir, readingLag.windowSidecarName('__global_codex__')), J({ at: Date.now(), source: 'on-demand', sevenDay: HB }));
       await quietA(() => W.eng.repairIdentityAnchors('hourly'));   // the established-window memo dropped: the guard reads the folder as it is now
       const arch = path.join(W.root, 'data', 'archive', 'readings-window-mismatch.ndjson');
-      const archN = () => { try { return fs.readFileSync(arch, 'utf8').split('\n').filter((l) => /codex:/.test(l)).length; } catch { return 0; } };
+      const archN = () => { try { return fs.readFileSync(landedFile(arch), 'utf8').split('\n').filter((l) => /codex:/.test(l)).length; } catch { return 0; } };
       const rows = [];
       for (let i = 1; i <= 8; i++) {
         const pct = 40 + i;
@@ -1398,7 +1398,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
         const near = (x) => x != null && (Math.abs(Number(x) - pct / 100) < 1e-9 || Number(x) === pct);
         rows.push(near(c7.utilization) ? 'C' : near(o7.utilization) ? 'O' : 'a');
       }
-      let archived = 0; try { archived = fs.readFileSync(arch, 'utf8').split('\n').filter((l) => /codex:/.test(l)).length; } catch { archived = 0; }
+      let archived = 0; try { archived = fs.readFileSync(landedFile(arch), 'utf8').split('\n').filter((l) => /codex:/.test(l)).length; } catch { archived = 0; }
       return { rows: rows.join(''), underOrin: rows.filter((x) => x === 'O').length, archived };
     };
     const ca1 = await roadCA(realEng), ca1r = mRelB ? await roadCA(mRelB) : null;
@@ -1424,7 +1424,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
       await quietA(() => W.eng.repairIdentityAnchors('hourly'));
       quiet(() => W.eng.recordRateLimitEvent(convB(W, 'b-oneh'), { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.37, resetsAt: XB } }));
       await sleep(3);
-      let last = null; try { const ls = fs.readFileSync(path.join(W.root, 'data', 'archive', 'readings-window-mismatch.ndjson'), 'utf8').split('\n').filter(Boolean); last = JSON.parse(ls[ls.length - 1]); } catch { last = null; }
+      let last = null; try { const ls = fs.readFileSync(landedFile(path.join(W.root, 'data', 'archive', 'readings-window-mismatch.ndjson')), 'utf8').split('\n').filter(Boolean); last = JSON.parse(ls[ls.length - 1]); } catch { last = null; }
       const names = (last && last.entry && last.entry.verdict && last.entry.verdict.names) || null;
       return { archived: !!last, names };
     };

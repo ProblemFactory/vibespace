@@ -37,6 +37,8 @@
 //   ⑫ THE GROUPING WALK HAS ITS OWN BOUND (F5): two rows a turn — the turns owed, counted. RED a walk placing a list in one turn.
 //   ⑬ PREFETCHED ROWS GOING STALE ARE READ AGAIN (F5): a file appended after the prefetch is read again. RED never stale.
 //   ⑭ THE HORIZON BEFORE THE SORT (F4): rows older than the horizon dropped before the sort — byte-equal with the release's sort.
+//   ⑮ A REFUSED READING STILL QUEUED FOR ITS ARCHIVE IS READ (B-574d, 主开发 r15081): the repair settles the archive's queue (src/archive-roll.js)
+//      before it reads the file — the outcome of an archive that held them all. RED a copy without the wait: fewer readmitted.
 // Run: node scripts/test-identity-repair-sliced.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -456,6 +458,22 @@ try {
     const A = copyStore(S, 'horizon-release'), B = copyStore(S, 'horizon-cure');
     const ra = await slicedRoad(A, {}, SORT_ALL), rb = await slicedRoad(B);
     ok(diffOf(filesOf(A), filesOf(B)).length === 0 && repNoMs(ra) === repNoMs(rb), `rows older than the horizon dropped BEFORE the sort (the newest of them kept as the first change's comparison): every file byte-equal with the release's sort of every row, the same report`, { differ: diffOf(filesOf(A), filesOf(B)) });
+  }
+
+  console.log('⑮ A REFUSED READING STILL QUEUED FOR ITS ARCHIVE IS READ (B-574d) — every one refused before the repair is on disk before it reads');
+  {
+    const S = store('queued', 11), AR = require(path.join(REPO, 'src/archive-roll.js'));
+    const mmOf = (S1) => path.join(S1.archive, 'readings-window-mismatch.ndjson');
+    // the store writer's contract, its landing placed: a queued line reaches the file only when somebody waits for it
+    const waited = () => { const w = { o: null, file: null, asks: 0, landed: 0, dirty(f, o) { w.file = f; w.o = o; }, async durable() { w.asks++; await new Promise((r) => setImmediate(r)); const b = w.o.produce(); if (b && typeof b.append === 'string') { fs.appendFileSync(w.file, b.append); w.landed += b.append.split('\n').length - 1; w.o.onWritten(true); } return true; } }; return w; };
+    const queue = (S1, w) => { const ls = fs.readFileSync(mmOf(S1), 'utf8').split('\n').filter(Boolean); fs.writeFileSync(mmOf(S1), ls[0] + '\n'); for (const l of ls.slice(1)) AR.archiveReading(mmOf(S1), JSON.parse(l), { writer: w }); return ls.length - 1; };
+    const A = copyStore(S, 'queued-disk'), B = copyStore(S, 'queued-cure'), C = copyStore(S, 'queued-red');
+    const ra = await syncRoad(A);
+    const wb = waited(), n = queue(B, wb), rb = await slicedRoad(B);
+    ok(n > 1 && wb.asks === 1 && wb.landed === n && diffOf(filesOf(A), filesOf(B)).length === 0 && repNoMs(ra) === repNoMs(rb), `${n} refused readings queued and not on disk when the repair starts: it waits for them once, and every file and its report are the ones of an archive that held them all (${rb.counts.readmitted} readmitted)`, { n, asks: wb.asks, landed: wb.landed, differ: diffOf(filesOf(A), filesOf(B)) });
+    const BLIND = copyWith([["  await require('./archive-roll.js').settled(path.join(R.archiveDir, 'readings-window-mismatch.ndjson'));\n", '']], 'no-settle');
+    const wc = waited(); queue(C, wc); const rc = await slicedRoad(C, {}, BLIND);
+    ok(wc.asks === 0 && rc.counts.readmitted < ra.counts.readmitted, `RED (a copy that reads without the wait): the queued readings are no evidence (${rc.counts.readmitted} readmitted, ${ra.counts.readmitted} owed)`, { asks: wc.asks, red: rc.counts, sync: ra.counts });
   }
 } catch (e) {
   fail++; console.error('  ✗ the suite threw: ' + ((e && e.stack) || e));

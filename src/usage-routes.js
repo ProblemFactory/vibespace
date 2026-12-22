@@ -46,6 +46,7 @@ const quotaModel = require('./quota-model.js');
 const { authoritativeScopesOf } = quotaModel;
 
 const probeLog = require('./server/usage-probe-log.js'); // the raw /usage probe ring (2.369.109)
+const { archiveReading } = require('./archive-roll.js'); // the refused readings' ONE appender (B-574d), the pool engine's too
 const { usageBearerOk, usageBearerRefusal } = require('./login-expiry.js'); // PURE: THE USAGE BEARER LAW — the CLI's own login token (a refresh token beside it), never a long-lived one (acceptance r3/r4)
 const { unplaceableText, wallDoor, journalWordOf } = require('./account-pool-auto.js'); // PURE: the roster's words — ⟳ says the SAME sentence for the same fact (acceptance r3)
 const { probeFailWhy, probeWhyText, probeEligibility, isUnprobeable, notProbedWords, panelAnswerClass, OAT_FOLDER_NO_PANEL, SIGNIN_UNKNOWN } = require('./auto-cli-model.js'); // PURE: may the probe PROVE this row, a failed probe's reason + THE ONE scrub (lane auto-cli-oat-unprobeable)
@@ -1009,10 +1010,8 @@ async function refreshViaCliPanel(key) {
     const cls = `refused:${idv.org}/${idv.phase}`;
     if (_panelVerdictSaid.get(key) !== cls) { _panelVerdictSaid.set(key, cls); console.log(`[usage] panel-identity: refusing to write ${keyJournal(key)} — ${idv.whyJournal || idv.why} — archived`); }   // B-ae8c unit 2b (r12056): the row by its journal word, the reason's journal twin
     global.__vsEvent?.('usage-probe-identity-refused', `${journalWordOf(key)}:${idv.org}/${idv.phase}`);
-    try {
-      fs.mkdirSync(path.dirname(READING_ARCHIVE), { recursive: true });
-      fs.appendFileSync(READING_ARCHIVE, JSON.stringify({ at: Date.now(), store: 'usage-cache', key, sid: null, what: 'panel-identity', reason: idv.why, matched: idv.matched, ownWindow: idv.apiWindow || null, identity: { org: idv.org, phase: idv.phase }, entry: cliPanel }) + '\n');
-    } catch { }
+    // B-574d (主开发 r15071): the archive's ONE appender, the pool engine's too — queued in order, never an append on the loop
+    archiveReading(READING_ARCHIVE, { key, sid: null, what: 'panel-identity', reason: idv.why, matched: idv.matched, ownWindow: idv.apiWindow || null, identity: { org: idv.org, phase: idv.phase }, entry: cliPanel });
     logProbe('write-refused', { why: idv.why, window: idv.panelWindow });
     panelSays(key, { at: Date.now(), outcome: 'write-refused', code: 'identity', identityVerified: false, why: idv.why, rung: 'panel', ...(idv.door ? { door: idv.door } : {}) });   // r5481 (3): the door's refusal named (the automatic read paces it)
     return false;

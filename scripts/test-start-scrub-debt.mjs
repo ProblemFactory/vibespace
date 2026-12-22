@@ -745,6 +745,7 @@ ok(gNew.above.length === 1 && gNew.above[0].includes('PLANT is built at run time
     `const sink = S.create({ dataDir: process.env.LEG_DATA, file: process.env.${CSP_REPORTS_ENV} || null, log: quiet });`,
     "const got = C.reportsOf(JSON.stringify({ 'csp-report': { 'document-uri': 'http://127.0.0.1:1/', 'violated-directive': 'script-src-elem', 'effective-directive': 'script-src-elem', 'blocked-uri': 'inline', 'source-file': 'http://127.0.0.1:1/app.js', 'line-number': 1, disposition: 'report' } }), { sample: true });",
     "sink.record(got);",
+    "require(path.join(R, 'src', 'store-writer.js')).storeWriter().flushSync([sink.file]);   // B-574d: the line is queued — a hub's stop writes it",
     `process.stdout.write(JSON.stringify({ handed: process.env.${CSP_REPORTS_ENV} || null, reports: got.length }));`,
   ].join('\n') + '\n');
   const SP3 = ['spawn', 'Sync'].join('');   // the child program's own start, built from pieces like every text this file holds

@@ -50,7 +50,7 @@ import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
 import { createRequire } from 'node:module';
-import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, freePort } from './scratch.mjs';
+import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, freePort, landedFile } from './scratch.mjs';
 // B-1279 / B-442c (主开发 r12768, slice K6): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
@@ -1657,7 +1657,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     w.reading(0.77, { resetsAt: nowSec + 9 * 86400 });
     const lines = cap.done();
     ok('§15 a reading whose window belongs to NO known account is refused', Math.abs(w.readCache(w.LINK).sevenDay.utilization - 0.3) < 1e-9, JSON.stringify(w.readCache(w.LINK).sevenDay));
-    const arch = path.join(w.dataDir, 'archive', 'readings-window-mismatch.ndjson');
+    const arch = landedFile(path.join(w.dataDir, 'archive', 'readings-window-mismatch.ndjson'));
     const rows = fs.existsSync(arch) ? fs.readFileSync(arch, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
     ok('§15 …ARCHIVED with the reason, the session, and the target\'s own window (never destroyed)',
       rows.length === 1 && gateOf(/matches no known account/.test(rows[0].reason)) && rows[0].sid === w.SID && gateOf(rows[0].ownWindow) && verdictOf(rows[0].entry), JSON.stringify(rows[0] && rows[0].reason));
@@ -1687,7 +1687,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       w.readCache(w.LINK).sevenDay.utilization !== 1 && w.readCache(w.LINK).sevenDay.resetsAt !== nowSec + 9 * 86400, JSON.stringify(w.readCache(w.LINK).sevenDay));
     ok('§15 …and the refusal is ARCHIVED as its own moment (\'rejection:\', not the turn-end \'wall:\') and SPOKEN',
       verdictOf((() => {
-        const arch = path.join(w.dataDir, 'archive', 'readings-window-mismatch.ndjson');
+        const arch = landedFile(path.join(w.dataDir, 'archive', 'readings-window-mismatch.ndjson'));
         const rows = fs.existsSync(arch) ? fs.readFileSync(arch, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
         return rows.some((r) => r.what === 'rejection:7d') && lines.some((l) => /refusing to mark/.test(l));
       })()), lines.filter((l) => /\[wall\]/.test(l)).join(' | ').slice(0, 220));
@@ -2099,7 +2099,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       Math.abs(w.readCache(w.LINK).fiveHour.utilization - 0.55) < 1e-9, JSON.stringify(w.readCache(w.LINK).fiveHour));
     ok('§15 …the sibling received nothing', Math.abs(w.readCache(w.SPARE).fiveHour.utilization - 0.2) < 1e-9, JSON.stringify(w.readCache(w.SPARE).fiveHour));
     ok('§15 …and nothing was archived either (with one sibling matching this was a re-file; with none it would have been a silent DROP of fresh evidence)',
-      !fs.existsSync(path.join(w.dataDir, 'archive', 'readings-window-mismatch.ndjson')));
+      !fs.existsSync(landedFile(path.join(w.dataDir, 'archive', 'readings-window-mismatch.ndjson'))));
     ok('§15 …and the guard said nothing about it', !lines.some((l) => /refusing to write|never filed under another row/.test(l)), lines.filter((l) => /\[usage\]/.test(l)).join(' | ').slice(0, 200));
     // the WEEKLY guard is still armed in the very same world (the 5h rung was
     // removed, not the guard) — otherwise this leg would pass on a dead guard
@@ -2108,7 +2108,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     w3.reading(0.66, { resetsAt: w3.W7[w3.SPARE] });       // LINK's slot, SPARE's WEEK
     cap3.done();
     ok('§15 POSITIVE CONTROL: in the same world a WEEKLY reading that is not the target\'s is still JUDGED (only the 5h rung was retired) — archived since 2.369.423 (B), filed under neither member',
-      Math.abs(w3.readCache(w3.SPARE).sevenDay.utilization - 0.66) > 1e-9 && Math.abs(w3.readCache(w3.LINK).sevenDay.utilization - 0.3) < 1e-9 && verdictOf(fs.existsSync(path.join(w3.dataDir, 'archive', 'readings-window-mismatch.ndjson'))),
+      Math.abs(w3.readCache(w3.SPARE).sevenDay.utilization - 0.66) > 1e-9 && Math.abs(w3.readCache(w3.LINK).sevenDay.utilization - 0.3) < 1e-9 && verdictOf(fs.existsSync(landedFile(path.join(w3.dataDir, 'archive', 'readings-window-mismatch.ndjson')))),
       JSON.stringify([w3.readCache(w3.LINK).sevenDay, w3.readCache(w3.SPARE).sevenDay]));
   }
 }
@@ -3785,7 +3785,7 @@ esac
     const withHome = async (fn) => { const prev = process.env.HOME; process.env.HOME = home; try { return await fn(); } finally { process.env.HOME = prev; } };
     const spawns = () => { try { return fs.readFileSync(path.join(root, 'spawns.log'), 'utf8').trim().split('\n'); } catch { return []; } };
     const probeRows = () => probeLogMod.readProbeLog(w.dataDir, { rung: 'panel' });
-    const archive = () => { const f = path.join(w.dataDir, 'archive', 'readings-window-mismatch.ndjson'); try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+    const archive = () => { const f = landedFile(path.join(w.dataDir, 'archive', 'readings-window-mismatch.ndjson')); try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
     const apiWin = (id = w.LINK) => { try { return JSON.parse(fs.readFileSync(path.join(w.cacheDir, readingLag.apiWindowSidecarName(id)), 'utf8')); } catch { return null; } };
     const foreignArchive = () => { const f = path.join(w.dataDir, 'archive', 'readings-foreign-usage-cache.ndjson'); try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
     const setPanel = (text) => { fs.writeFileSync(path.join(root, 'panel-x.txt'), text); fs.writeFileSync(path.join(root, 'mode'), 'panel:panel-x.txt'); }; // the fake answers THIS panel whatever org it finds

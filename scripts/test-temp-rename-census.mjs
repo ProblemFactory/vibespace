@@ -195,7 +195,7 @@ const ROWS = [
   ["src/app-serve.js", "move", "move", "", "create > writeManifest"],
   ["src/app-serve.js", "move", "derived", "a downloaded installer / app image, checked and installed again", "create > fetchInstaller", "create > installAppImage", "create > installAppImage"],
   ["src/app-system-serve.js", "unsynced", "derived", "the shims, synced again at each start", "create > syncShims"],
-  ["src/archive-roll.js", "move", "move", "the reading archive's roll (B-360d part 3 U2): the live append-only file renamed to its day's shard — a rotation, a shard never written over", "rollIfOver"],
+  ["src/archive-roll.js", "move", "move", "the reading archive's roll (B-360d part 3 U2): the live append-only file renamed (fs.promises, after a landing — B-574d) to its day's shard — a rotation, a shard never written over", "rollIfOver"],
   ["src/browser-serve.js", "unsynced", "derived", "NOT the person's file (B-ddf3 unit 3, lane bl-vault, r4361): a PLANNED COPY of the person's ~/.agent-browser/config.json (read, never written) with the display plan applied, made again at every start and deleted when nothing changes; the profile's own Preferences is the keeper's, synced (src/server/browser-keeper.js)", "planLaunch"],
   ["src/browser-serve.js", "unsynced", "derived", "the build pointer, written again at each launch", "writeBuildView"],
   ["src/channel-files.js", "move", "guarded", "B-5ab4 step 3 part B unit 1 (lane nl-mounts, 主开发 r6654): a kept file's temp, ALREADY SYNCED (its FileHandle sync), takes its name by link(2); only a disk that makes no hard link (NO_HARD_LINK) falls back to a test then this rename — GUARDED: the test found no name, the temp's bytes synced before it", "createChannelFiles > landName"],
@@ -257,7 +257,6 @@ const ROWS = [
   ["src/server/channel-api.js", "synced", "self-synced", "a raw-API proposal's body file (data/channels/api-bodies/<id>.body, 'wx' 0600): its handle written, SYNCED and closed before the rename, off the loop — a close or a sync that fails fails the keep, the temp removed (r5729, lane hub-loop-stalls)", "create > keepBody"],
   ["src/server/cli-update.js", "move", "move", "the person's own CLI link (主开发 r5805 / r5854): a new symlink to the chosen copy's own file, renamed over the link — a symlink swap, no file bytes written", "create > use"],
   ["src/server/conversation-deliver.js", "move", "move", "", "create", "create > applyRetryRead"],
-  ["src/server/csp-reports.js", "move", "move", "", "create > append"],
   ["src/server/desktop-access.js", "move", "move", "", "create > setAsideMarks"],   // B-e16b's follow: a held (not read) marks file set aside BY NAME at a person's Forget
   ["src/server/desktop-app-keeper.js", "move", "move", "", "create > asideRemote"],
   ["src/server/dropline-oauth.js", "unsynced", "not-production", "tokenFile: the voice suites' tokens stand-in; the hub keeps the pair through src/server/sealed-json.js (the secret family's synced replace)", "tokenFile > write"],
@@ -284,7 +283,6 @@ const ROWS = [
   ["src/server/usage-pool-engine.js", "move", "move", "", "create > applyResetCreditTriesRead"],
   ["src/server/usage-pool-engine.js", "move", "move", "", "create > asideTornTriesAsync"],
   ["src/server/usage-pool-engine.js", "move", "move", "", "create > retireSplitNames"],   // B-87fd identity unit 4: a split name's anchors file archived beside itself (r3022 (1))
-  ["src/server/usage-probe-log.js", "move", "move", "", "appendProbeLog"],
   ["src/server/provider-spawn.js", "unsynced", "derived", "a spawn plan's file (B-d578 P1-a: OpenCode's one config under the provider's home), written again from its plan at every spawn", "writePlanFile"],
   ["src/server/vault-engine.js", "synced", "self-synced-best-effort", "", "writeAtomic"],
   ["src/server/vault-files.js", "synced", "self-synced-best-effort", "", "create > write"],   // lane lg-vault-file (B-0830): a sealed FILE written to a temp, fh.sync best effort, renamed in place

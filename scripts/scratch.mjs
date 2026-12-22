@@ -263,6 +263,7 @@ export function landingWriter() {
   const write = (file, o) => {
     const b = o.produce ? o.produce() : null;
     if (b == null) return;
+    if (typeof b === 'symbol') return 'later';   // not ready (the writer's LATER — an appender reading its file's end, an archive being rolled): nothing written, nothing answered, its store asks again
     if (o.makeDir) fs.mkdirSync(path.dirname(file), { recursive: true });
     // B-574d family 2: an APPEND store (src/device-audit.js journal's batch, `{ append }`) is appended NOW — past its `rotateAt` the live
     // file moves to `.1` (or the ring's own `rotateTo`) first, as the writer's thread rolls a ring (store-writer-worker.js)
@@ -278,7 +279,7 @@ export function landingWriter() {
   };
   return {
     dirty(file, o = {}) {
-      try { write(file, o); failed.delete(file); }
+      try { if (write(file, o) === 'later') return; failed.delete(file); }
       catch (e) { failed.set(file, e); try { if (o.onWritten) o.onWritten(false, e); } catch { /* the store's */ } return; }
       try { if (o.onWritten) o.onWritten(true, null); } catch { /* the store's */ }
     },
@@ -288,6 +289,14 @@ export function landingWriter() {
     whyNotDurable: (file) => (failed.has(file) ? { why: 'failed', code: (failed.get(file) && failed.get(file).code) || null } : null),
     forget: (file) => { failed.delete(file); },
   };
+}
+/** B-574d (主开发 r15071): A FILE AS ITS APPENDER LEAVES IT, for a suite that reads one right after the act that wrote it (the release
+ *  appended at the call; now a line is queued for the store writer): what is owed of THAT file is written — the writer's own synchronous
+ *  flush, a stop's — and its path answered. A leg that says «nothing was written» reads through it too: a queued line is not nothing. */
+export function landedFile(file) {
+  const w = require('../src/store-writer.js').storeWriter();
+  for (let i = 0; i < 64 && w.pending(file); i++) w.flushSync([file]);
+  return file;
 }
 export function ownerPageHeaders(base) { return { Origin: new URL(base).origin, 'Sec-Fetch-Site': 'same-origin' }; }
 

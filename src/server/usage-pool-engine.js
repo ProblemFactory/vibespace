@@ -2194,24 +2194,16 @@ function windowGroupOf(id) { try { return rowOwnAccountIds(id).slice().sort()[0]
  *  compared against a real window is 'differ' every time, so guarding them
  *  would archive every exhaustion mark on the instance. Their identity has its
  *  own protection: the turn-pinned rejection slot plus `slotOk`. */
-/** THE READING ARCHIVE'S ONE WRITER (data/archive/readings-window-mismatch.ndjson): a reading refused by name — the window
- *  guard's archive, and (lane readings-attribution-2 P2) a model cap no request of the turn asked of the account. */
-function appendReadingArchive(row) {
-  try {
-    fs.mkdirSync(path.dirname(READING_ARCHIVE), { recursive: true });
-    // BOUNDED, and the roll goes to a per-DAY shard: an account whose weekly window genuinely moved keeps producing
-    // mismatches until its next panel refresh re-establishes it, ~20 readings a turn. B-360d part 3 U2: the roll is a RENAME
-    // (src/archive-roll.js — a shard that exists is never written over; a second roll the same day takes the next number),
-    // never a whole read and rewrite of the file on the loop (an archive that loses what it exists to preserve is worse than
-    // no archive)
-    try { require('../archive-roll.js').rollIfOver(READING_ARCHIVE, 5 * 1024 * 1024); } catch { }
-    // the TARGET'S established window rides along with its own age: a reading
-    // archived because the account's window genuinely moved (a plan change) is
-    // told apart from a mis-filed one by how stale `ownWindow.at` is, and that
-    // is the whole diagnosis a human needs from the archive line
-    fs.appendFileSync(READING_ARCHIVE, JSON.stringify({ at: Date.now(), store: 'usage-cache', ...row }) + '\n');
-  } catch { }
-}
+/** THE READING ARCHIVE (data/archive/readings-window-mismatch.ndjson), this engine's door to its ONE appender: a reading refused
+ *  by name — the window guard's archive, (lane readings-attribution-2 P2) a model cap no request of the turn asked of the
+ *  account, and a wall marked on no account (archiveWall). B-574d (主开发 r15071): the row is QUEUED (src/archive-roll.js
+ *  archiveReading — the store writer's thread appends it; the /usage panel's identity verdict hands its own there too), never an
+ *  append on the loop. BOUNDED there: an account whose weekly window genuinely moved keeps producing mismatches until its next
+ *  panel refresh re-establishes it, ~20 readings a turn — past 5 MB the file is RENAMED to a per-day shard after a landing.
+ *  The TARGET'S established window rides along with its own age: a reading archived because the account's window genuinely
+ *  moved (a plan change) is told apart from a mis-filed one by how stale `ownWindow.at` is, and that is the whole diagnosis a
+ *  human needs from the archive line. */
+function appendReadingArchive(row) { require('../archive-roll.js').archiveReading(READING_ARCHIVE, row); }
 /** (B) r5534 — THE WINDOW GUARD IS A JUDGE BETWEEN ROWS OF ONE HARNESS, and only for a harness whose stamps something writes.
  *  A usage key's harness as the guard reads it: a machine login by its declared key (globalKeyOwner), a row by its record, a host
  *  bucket as the default machine login's form; null = the default harness (the one whose machine login is '__global__') */
@@ -4349,15 +4341,12 @@ function archiveWall(session, pinned, b, d, said, moment = 'wall') {
   const bucketWord = b.kind === 'scoped' ? b.scopedName : BUCKET_LABEL[b.kind] || b.kind;
   console.log(`[wall] ${session._webuiId}: refusing to mark ${journalWordOf(pinned.id)} ${bucketWord} — ${journalWhy}`);
   global.__vsEvent?.('wall-archived', `${journalWordOf(pinned.id)}:${bucketWord}`);
-  try {
-    fs.mkdirSync(path.dirname(READING_ARCHIVE), { recursive: true });
-    fs.appendFileSync(READING_ARCHIVE, JSON.stringify({
-      at: Date.now(), store: 'usage-cache', key: pinned.id, sid: session._webuiId || '-',
-      what: moment + ':' + bucketWord, reason, matched: d.key || null,
-      ownWindow: (() => { try { return establishedWindows()[pinned.id] || null; } catch { return null; } })(),
-      entry: { kind: b.kind, scopedName: b.scopedName, resetsAtMs: b.resetsAtMs, atMs: b.atMs },
-    }) + '\n');
-  } catch { }
+  appendReadingArchive({
+    key: pinned.id, sid: session._webuiId || '-',
+    what: moment + ':' + bucketWord, reason, matched: d.key || null,
+    ownWindow: (() => { try { return establishedWindows()[pinned.id] || null; } catch { return null; } })(),
+    entry: { kind: b.kind, scopedName: b.scopedName, resetsAtMs: b.resetsAtMs, atMs: b.atMs },
+  });
   return { member: null, why: null };
 }
 

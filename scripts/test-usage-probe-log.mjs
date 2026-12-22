@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { anchored } from './scratch.mjs';   // B-5e0d: the host rungs' RED control
+import { anchored, landedFile } from './scratch.mjs';   // B-5e0d: the host rungs' RED control
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -42,6 +42,9 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
   // rotation: a tiny maxBytes forces the roll; the rolled file is still read
   const d2 = mkd('vs-probelog-rot-');
   for (let i = 0; i < 6; i++) L.appendProbeLog(d2, { rung: 'panel', key: 'k', i, rawStdout: 'x'.repeat(200) }, { maxBytes: 600 });
+  const queued = L.readProbeLog(d2, { limit: 100 }).map((r) => r.i);   // nothing on disk yet: the reader takes the queue
+  ok('B-574d a record is read back the moment it is appended — queued for the store writer, no file yet', JSON.stringify(queued) === '[0,1,2,3,4,5]' && fs.readdirSync(d2).length === 0, JSON.stringify(queued));
+  landedFile(path.join(d2, L.FILE));
   const files = fs.readdirSync(d2).sort();
   ok('rotation: the live file rolled to .1 at maxBytes (two files, never more)', files.length === 2 && gateOf(files.includes(L.FILE)) && verdictOf(files.includes(L.FILE + '.1')), JSON.stringify(files));
   const all = L.readProbeLog(d2, { limit: 100 });

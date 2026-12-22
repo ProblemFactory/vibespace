@@ -42,33 +42,43 @@ function machineOauthAccount(home = process.env.HOME || '') {
   } catch { return null; }
 }
 
-/** Append one probe record. `rec` = {rung:'panel'|'control', key, name, …}. */
+/** THE RING's ONE QUEUE (B-574d, lane bl-accounts, 主开发 r15071): a record is QUEUED, in order, and the store writer's thread appends
+ *  it, synced (src/device-audit.js journal, THE ONE APPENDER) — before, each was a mkdir, a stat and an append (a rename at the bound)
+ *  on the hub's loop. The ring is that thread's too. A hard kill loses the records queued since the last landed append (the writer's
+ *  pace, at least 0.5 s): a debug row, no fact of money. `maxBytes` is the first asker's (the hub has one). */
+function ringOf(dataDir, maxBytes = MAX_BYTES) {
+  const f = path.join(dataDir, FILE);
+  const W = () => require('../store-writer.js').storeWriter();
+  /** the hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72) */
+  function askProbeLog(o) { return W().dirty(f, { name: 'usage-probe-log.write', ...o }); }
+  return require('../device-audit.js').journal({ file: f, bound: maxBytes, ask: askProbeLog, durable: () => W().durable(f), log: (m) => console.warn(m) });
+}
+
+/** Append one probe record. `rec` = {rung:'panel'|'control', key, name, …}. true = queued (ringOf). */
 function appendProbeLog(dataDir, rec, { maxBytes = MAX_BYTES } = {}) {
   try {
     if (!dataDir) return false;
-    fs.mkdirSync(dataDir, { recursive: true });
-    const f = path.join(dataDir, FILE);
     const out = { at: Date.now(), ...rec };
     if ('rawStdout' in out) out.rawStdout = clip(out.rawStdout, RAW_CAP);
     if ('rawStderr' in out) out.rawStderr = clip(out.rawStderr, ERR_CAP);
-    const line = JSON.stringify(out) + '\n';
-    let size = 0; try { size = fs.statSync(f).size; } catch { }
-    if (size > 0 && size + line.length > maxBytes) { try { fs.renameSync(f, f + '.1'); } catch { } }
-    fs.appendFileSync(f, line);
+    ringOf(dataDir, maxBytes).append(JSON.stringify(out) + '\n');
     return true;
   } catch { return false; }
 }
 
 /** The last `limit` records (oldest first), optionally for one account key,
- *  across the rotated file and the live one. */
+ *  across the rotated file, the live one and the records still queued (the newest). */
 function readProbeLog(dataDir, { limit = 200, key = null, rung = null } = {}) {
-  const rows = [];
-  for (const name of [FILE + '.1', FILE]) {
+  const rows = [], texts = [];
+  const queued = ringOf(dataDir).pending().map((t) => t.replace(/\n$/, '')), held = new Set(queued);
+  for (const name of [FILE, FILE + '.1']) {   // the live file FIRST: the writer's thread may roll it between the two reads, and then the rolled one begins with what was just read
     let txt = ''; try { txt = fs.readFileSync(path.join(dataDir, name), 'utf8'); } catch { continue; }
-    for (const l of txt.split('\n')) {
-      if (!l) continue;
-      try { rows.push(JSON.parse(l)); } catch { }
-    }
+    if (texts[0] && txt.startsWith(texts[0])) texts.length = 0;
+    texts.unshift(txt);
+  }
+  for (const l of [...texts.flatMap((t) => t.split('\n').filter((x) => !held.has(x))), ...queued]) {   // a queued record already on disk (its answer not back) is read once, from the queue
+    if (!l) continue;
+    try { rows.push(JSON.parse(l)); } catch { }
   }
   const sel = rows.filter((r) => (!key || r.key === key) && (!rung || r.rung === rung));
   return sel.slice(Math.max(0, sel.length - Math.max(1, limit | 0)));

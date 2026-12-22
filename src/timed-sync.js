@@ -115,6 +115,9 @@ const STORES = Object.freeze({
   'exit-audit.write': row('write', 'exit-audit', 'src/exit-proxy.js', ['_auditJournal']),   // B-48a4: the exit ring's appends, through the store writer (THE ONE APPENDER)
   'window-audit.write': row('write', 'window-audit', 'src/server/window-audit.js', ['askWindowAudit']),   // B-574d U1 (lane bl-windows, 主开发 r6673): the windows' audit (both engines' lines), through the store writer (THE ONE APPENDER, no ring)
   'connection-audit.write': row('write', 'connection-audit', 'src/server/connection-record.js', ['askConnectionRecord']),   // row B-2565 U4 (lane bl-windows, 主开发 r10857): the record of use (ids and codes), through the store writer (THE ONE APPENDER, a two-file ring)
+  'reading-archive.write': row('write', 'reading-archive', 'src/archive-roll.js', ['askArchive']),   // B-574d (lane bl-accounts, 主开发 r15071): the refused usage readings' archive — three doors, one queue (THE ONE APPENDER; its roll a rename after a landing)
+  'usage-probe-log.write': row('write', 'usage-probe-log', 'src/server/usage-probe-log.js', ['askProbeLog']),   // B-574d (r15071): the raw /usage answers' ring (THE ONE APPENDER)
+  'csp-reports.write': row('write', 'csp-reports', 'src/server/csp-reports.js', ['askReports']),   // B-574d (r15071): the page's policy reports, a two-file ring (THE ONE APPENDER; the browser's answer after the landing)
   // channel-store-off-loop (commit 1): the field-named doors through the store writer (it records each write's time here)
   'channels-adapters.write': row('write', 'channels/adapters', 'src/channel-store.js', ['adaptersUpdate']),
   'channels-outbox.write': row('write', 'channels/outbox', 'src/channel-store.js', ['outboxUpdate']),

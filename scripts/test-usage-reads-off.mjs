@@ -40,7 +40,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratchDir, anchored } from './scratch.mjs';
+import { scratchDir, anchored, landedFile } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -185,7 +185,7 @@ console.log('— ① THE DOOR (spawnPanelProbe): off refuses by name, before the
 
 console.log('— ② THE READ under Off: no start, NOT PROBED, nothing booked');
 const BOOKINGS = ['a serve failure against the account (noteMemberServeFailure)', 'a failed-probe verdict (spawn-failed / no-buckets-parsed / login-needed — the «re-login» word)', 'the account\'s failed-probe note (accounts.noteProbe — «Last probe failed» in Manage agents)', 'a probe-log line'];
-const bookingsOf = (w, key) => { const pv = w.u.panelVerdictFor ? w.u.panelVerdictFor(key) : null; return { serveFails: w.serveFails.length, probeNote: w.am.probeOf(key) || null, verdict: pv ? { outcome: pv.outcome, code: pv.code, why: String(pv.why || '') } : null, probeLog: fs.existsSync(w.probeLog) ? fs.readFileSync(w.probeLog, 'utf8').split('\n').filter(Boolean).length : 0 }; };
+const bookingsOf = (w, key) => { const pv = w.u.panelVerdictFor ? w.u.panelVerdictFor(key) : null; return { serveFails: w.serveFails.length, probeNote: w.am.probeOf(key) || null, verdict: pv ? { outcome: pv.outcome, code: pv.code, why: String(pv.why || '') } : null, probeLog: fs.existsSync(landedFile(w.probeLog)) ? fs.readFileSync(w.probeLog, 'utf8').split('\n').filter(Boolean).length : 0 }; };
 const nothingBooked = (b, code = 'refresh-off') => b.serveFails === 0 && b.probeNote === null && !!b.verdict && b.verdict.outcome === 'not-probed' && b.verdict.code === code && !/login/i.test(b.verdict.why) && b.probeLog === 0;
 {
   const w = world({ row: 'off' });

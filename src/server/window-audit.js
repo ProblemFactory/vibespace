@@ -11,10 +11,9 @@
 //   - a failed append keeps its lines for the writer's retry and is said (the writer's own law); it never fails a verb.
 //   - (主开发 r6754 (2)) ONE APPEND CARRIES THE WHOLE BACKLOG: no ring, so no batch bound (bound Infinity: the journal's batch is
 //     every queued line) — after a stuck storage comes back, the retry is a single append of up to QUEUE_MAX (4 MB).
-//   - A LINE CAN BE WRITTEN TWICE: if the writer's thread dies after a batch LANDED and before its reply reached the hub (the store
-//     writer's thread-loss road), the journal keeps those lines and the retry appends them again. The lines carry no id, so a
-//     reader cannot tell the copy from the first (the device and exit audits share this edge). SAID, not cured here: no line
-//     is lost and no verb fails.
+//   - NO LINE TWICE (B-574d, 主开发 r15081): if the writer's thread dies after a batch LANDED and before its reply reached the hub, the
+//     journal reads the file's end first and sends no line that stands there. Only an end that cannot be read sends the batch again (a
+//     line twice is a smaller harm here than an act with no line); the lines carry no id, so a reader cannot tell that copy.
 // NO RING (bound Infinity): the release keeps the file whole, so retention does not change here. Mode as the release's (none named).
 const path = require('path');
 const { journal } = require('../device-audit.js');

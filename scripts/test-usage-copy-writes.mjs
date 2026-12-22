@@ -3,7 +3,9 @@
 //  ① THE READING ARCHIVE'S ROLL IS A RENAME (src/archive-roll.js): past its bound the live archive is renamed to a per-day
 //     shard — nothing read or rewritten on the loop; a shard that exists is never written over (the next number); the bytes
 //     move whole. RED: the release's roll planted back (a whole read, an append, an empty write).
-//  ② the pool engine's archive goes through it (source pin: no whole read of the archive left in the engine)
+//  ② EVERY REFUSED READING GOES THROUGH ITS ONE APPENDER (B-574d, 主开发 r15071): the pool engine's one door and the /usage panel's one
+//     site hand their rows over (pin); no synchronous call on the loop; on disk in order; past 5 MB the file is renamed after the
+//     landing that met it and the next row begins the new one. RED: the release's append at the call.
 //  ③ data/usage-cache.json (a DERIVED copy: the boot's seed of the machine login's reading) is written by the STORE WRITER:
 //     the REAL setupUsage's first ingestion makes no synchronous write of it, and the bytes it lands are the release's
 //     (`{claude}` pretty-printed). RED: the release's writeUsageCache planted back (a write and a rename on the loop).
@@ -68,28 +70,58 @@ const rollWorld = () => { const dir = fs.mkdtempSync(path.join(ROOT, 'arch-')), 
   const { dir, f } = rollWorld();
   const before = fs.readFileSync(f);
   let shard = null;
-  const calls = await counting(dir, () => { shard = AR.rollIfOver(f, MB5, { now: T }); });
+  const ino = fs.statSync(f).ino;
+  const calls = await counting(dir, async () => { shard = await AR.rollIfOver(f, MB5, { now: T }); });
   const want = path.join(dir, 'readings-window-mismatch-20261121.ndjson');
-  ok(shard === want && !fs.existsSync(f) && fs.readFileSync(want).equals(before) && n(calls, 'readFileSync') === 0 && n(calls, 'writeFileSync') === 0 && n(calls, 'appendFileSync') === 0 && n(calls, 'renameSync') === 1, `① past 5 MB the live archive is RENAMED to its day's shard, its bytes whole — its calls: ${calls.join(' + ')}`, { shard, calls });
+  ok(shard === want && !fs.existsSync(f) && fs.readFileSync(want).equals(before) && fs.statSync(want).ino === ino && calls.length === 0, `① past 5 MB the live archive is RENAMED to its day's shard, its bytes whole (the same file under the shard's name) — ${calls.length} synchronous calls on the loop`, { shard, calls });
   fs.writeFileSync(f, Buffer.alloc(MB5 + 3, 0x62));
-  const shard2 = AR.rollIfOver(f, MB5, { now: T });
+  const shard2 = await AR.rollIfOver(f, MB5, { now: T });
   ok(shard2 === path.join(dir, 'readings-window-mismatch-20261121-2.ndjson') && fs.readFileSync(want).equals(before) && fs.statSync(shard2).size === MB5 + 3, '① a second roll the same day takes the next number: the first shard is never written over');
   fs.writeFileSync(f, 'a line\n');
-  ok(AR.rollIfOver(f, MB5, { now: T }) === null && fs.readFileSync(f, 'utf8') === 'a line\n' && AR.rollIfOver(path.join(dir, 'none.ndjson'), MB5) === null, '① under the bound, or no file: nothing moves');
+  const under = await AR.rollIfOver(f, MB5, { now: T }), none = await AR.rollIfOver(path.join(dir, 'none.ndjson'), MB5);
+  ok(under === null && fs.readFileSync(f, 'utf8') === 'a line\n' && none === null, '① under the bound, or no file: nothing moves');
+  // a name that cannot be asked about is not a free one: nothing is renamed over it
+  const f2 = path.join(dir, 'other.ndjson'); fs.writeFileSync(f2, Buffer.alloc(MB5 + 1, 0x63));
+  const stat0 = fs.promises.stat; let refused = null;
+  fs.promises.stat = function (p, ...a) { return String(p).endsWith('other-20261121.ndjson') ? Promise.reject(Object.assign(new Error('refused'), { code: 'EIO' })) : stat0.call(this, p, ...a); };
+  try { await AR.rollIfOver(f2, MB5, { now: T }); } catch (e) { refused = e.code; } finally { fs.promises.stat = stat0; }
+  ok(refused === 'EIO' && fs.statSync(f2).size === MB5 + 1, '① a shard\'s name the storage does not answer for is not taken as free: the live file stays', refused);
 }
 {
   // RED: the release's roll planted back in a copy — a whole read, an append of those bytes, an empty write
-  const rel = M.load('src/archive-roll.js', anchored(ROLL_SRC, '    fs.renameSync(file, shard);\n', "    fs.appendFileSync(`${base}.ndjson`, fs.readFileSync(file)); fs.writeFileSync(file, '');\n", 'the release roll'), 'release-roll');
+  const rel = M.load('src/archive-roll.js', anchored(ROLL_SRC, '    await fs.promises.rename(file, shard);\n', "    fs.appendFileSync(`${base}.ndjson`, fs.readFileSync(file)); fs.writeFileSync(file, '');\n", 'the release roll'), 'release-roll');
   const { dir, f } = rollWorld();
-  const calls = await counting(dir, () => { rel.rollIfOver(f, MB5, { now: T }); });
+  const calls = await counting(dir, () => rel.rollIfOver(f, MB5, { now: T }));
   ok(n(calls, 'readFileSync') === 1 && n(calls, 'appendFileSync') === 1 && n(calls, 'writeFileSync') >= 1, `① RED CONTROL the release's roll: a whole read, an append and an empty write on the loop (${calls.join(' + ')})`, calls);
 }
-// ═══ ② the engine's archive goes through it ═══
-console.log('\n— ② the pool engine\'s archive goes through the roll');
+// ═══ ② one appender, off the loop, and the roll after a landing ═══
+console.log('\n— ② every refused reading goes through the archive\'s ONE appender, off the loop');
 {
-  const eng = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
-  const fn = eng.slice(eng.indexOf('function appendReadingArchive('), eng.indexOf('function guardReadingTarget('));
-  ok(fn.includes("require('../archive-roll.js').rollIfOver(READING_ARCHIVE, 5 * 1024 * 1024)") && !/fs\.readFileSync\(READING_ARCHIVE\)/.test(eng) && /fs\.appendFileSync\(READING_ARCHIVE, /.test(fn), '② appendReadingArchive rolls through rollIfOver, reads no archive whole, and appends its line as before (the line stays synchronous)', fn.slice(0, 200));   // stale-pins: kept (the release roll's whole read — its absence is the leg)
+  const eng = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8'), routes = fs.readFileSync(path.join(REPO, 'src/usage-routes.js'), 'utf8');
+  const own = (src) => src.split('\n').filter((l) => /READING_ARCHIVE/.test(l) && !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.trim());
+  const e = own(eng), r = own(routes);
+  ok(e.length === 2 && e[0].startsWith('const READING_ARCHIVE = ') && e[1] === "function appendReadingArchive(row) { require('../archive-roll.js').archiveReading(READING_ARCHIVE, row); }"
+    && r.length === 2 && r[0].startsWith('const READING_ARCHIVE = ') && r[1].startsWith('archiveReading(READING_ARCHIVE, { key, sid: null, what: \'panel-identity\''), '② the pool engine names the archive at its one door, the /usage panel at its one site: neither writes it itself', { e, r });
+  const until = async (is, ms = 5000) => { const end = Date.now() + ms; while (!is() && Date.now() < end) await new Promise((res) => setTimeout(res, 5)); return !!is(); };
+  const idsOf = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l).key); } catch { return null; } };
+  const day = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const dir = path.join(fs.mkdtempSync(path.join(ROOT, 'app-')), 'archive'), f = path.join(dir, 'readings-window-mismatch.ndjson');   // no folder yet: made on the writer's thread
+  const calls = await counting(path.dirname(dir), () => { for (const k of ['k1', 'k2', 'k3']) AR.archiveReading(f, { key: k, sid: null, what: 'x' }); });
+  const landed = await AR.settled(f), rows = fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  ok(calls.length === 0 && landed === true && JSON.stringify(rows.map((x) => x.key)) === '["k1","k2","k3"]' && rows.every((x) => Object.keys(x).slice(0, 2).join() === 'at,store' && x.store === 'usage-cache' && x.at > 0), `② three rows: ${calls.length} synchronous calls on the loop, on disk in order once the archive is settled, each a row of the release's shape`, { calls, rows });
+  // THE ROLL: a live file past 5 MB is renamed after the landing that met it — that row in the shard, the next one begins the new file
+  const { dir: dR, f: fR } = rollWorld(); fs.appendFileSync(fR, '\n');
+  const d0 = day();
+  const callsR = await counting(dR, async () => { AR.archiveReading(fR, { key: 'r1' }); await AR.settled(fR); });
+  const rolled = await until(() => !fs.existsSync(fR)), shards = fs.readdirSync(dR);
+  AR.archiveReading(fR, { key: 'r2' }); await AR.settled(fR);
+  ok(callsR.length === 0 && rolled && shards.length === 1 && [d0, day()].some((x) => shards[0] === `readings-window-mismatch-${x}.ndjson`) && fs.statSync(path.join(dR, shards[0])).size > MB5 + 17 && JSON.stringify(idsOf(path.join(dR, shards[0]))) === '["r1"]' && JSON.stringify(idsOf(fR)) === '["r2"]',
+    '② past 5 MB the file is renamed to its day\'s shard after the landing that met it, off the loop, and the next row begins the new one', { callsR, shards, live: idsOf(fR) });
+  // RED: the release's append at the call — a mkdir and an append on the loop, each row
+  const rel = M.load('src/archive-roll.js', anchored(ROLL_SRC, "  try { archiveOf(file, opts).append(JSON.stringify({ at: Date.now(), store: 'usage-cache', ...row }) + '\\n', { keep: true }); }", "  try { fs.mkdirSync(require('path').dirname(file), { recursive: true }); fs.appendFileSync(file, JSON.stringify({ at: Date.now(), store: 'usage-cache', ...row }) + '\\n'); }", 'the release append'), 'release-append');
+  const dS = path.join(fs.mkdtempSync(path.join(ROOT, 'app-red-')), 'archive');
+  const callsS = await counting(path.dirname(dS), () => { for (const k of ['k1', 'k2', 'k3']) rel.archiveReading(path.join(dS, 'readings-window-mismatch.ndjson'), { key: k }); });
+  ok(n(callsS, 'appendFileSync') === 3 && n(callsS, 'mkdirSync') === 3, `② RED CONTROL the release's append: a mkdir and an append on the loop a row (${callsS.join(' + ')})`, callsS);
 }
 // ═══ ③ data/usage-cache.json through the store writer ═══
 console.log('\n— ③ data/usage-cache.json is written by the store writer');

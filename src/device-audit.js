@@ -20,6 +20,7 @@ const path = require('path');
 const crypto = require('crypto');
 const DA = require('./device-acts.js');
 const { Auth } = require('./auth.js');
+const { readWhole, readWholeSync } = require('./read-exact.js');
 
 const AUDIT_FILE = 'device-audit.jsonl';
 const AUDIT_MAX_BYTES = 10 * 1024 * 1024;
@@ -62,47 +63,169 @@ function durationMs(s) {
  *  disk NOW (the writer's `durable`, its pace set aside) — a reader of the FILE itself (a suite); the hub never waits on it.
  *  ONE journal per file (a second manager on the same data dir gets the same one). `ask(opts)` = the owner's own hand-off to
  *  the store writer, under its timed-sync row's LITERAL name (test-architecture §72) — never a name computed here.
- *  → { append(text, {id}), pending(), whenWritten(), lost(), file } */
+ *  NO LINE TWICE (B-574d, 主开发 r15081): an append NOT ANSWERED TRUE may stand on disk all the same — the writer's thread died after
+ *  the bytes landed and before its answer, or the file's close failed after them — and the batch went again: every line of it twice.
+ *  Now the FILE'S END is read first (off the loop, one look at a time in the process), and the lines that stand there are not sent
+ *  again; until it is read the batch waits (produce answers LATER; a synchronous flush, a stop's, reads it in its own turn). What
+ *  stands is told by the bytes: the batch's own first bytes, right after what this journal knows was last there (`known`). A torn half
+ *  line at the end is closed by a line end before the next batch. AN END THAT CANNOT BE READ IS NO PROOF THAT A LINE IS MISSING, and
+ *  the owner says which way it falls: `unread: 'again'` (the default, an AUDIT: a line twice is a smaller harm than an act with no
+ *  line) sends the batch again; `unread: 'wait'` (a MONEY fact) keeps it and looks again until the end is read — at a stop, where
+ *  nothing can wait, `atStop` decides: 'again', or 'leave' (not written, counted in lost()).
+ *  `append(text, { landed, act })`: `landed({ first, bytes })` once, when that line is known on disk (`first`: the first of its batch,
+ *  `bytes`: the batch's); `act`: the writer's next write, its pace set aside. `roll` = the owner's own step over the file (an async
+ *  rename of a full archive) run after a landing with no append of it out; it answers true when it moved the file. `changed()` = the
+ *  file was rewritten by its owner: what this journal knew of its end is forgotten.
+ *  → { append(text, {id, keep, landed, act}), pending(), whenWritten(), lost(), changed(), file } */
 const QUEUE_MAX = 4 * 1024 * 1024;   // the unwritten lines' bound (a storage that never answers keeps at most this much in memory)
 const JOURNALS = new Map();          // file → its one journal: a SECOND journal() of a file gets the FIRST one (its ask, durable and bound — a second caller's are not used; the hub has one manager of each file, only a suite could build two)
-function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log = () => {}, rollTo = null } = {}) {
+const LATER = Symbol.for('vibespace.store-writer.later');   // the writer's word for «not ready» (src/store-writer.js LATER)
+const KNOWN_MAX = 4096;              // the last bytes a journal keeps of what it knows stands at its file's end
+const LOOK_MS = 10000, LOOK_AGAIN_MS = 5000;   // a look at a file's end past the first is «not read»; a money file's next look after the second
+const endsWith = (a, b) => a.length >= b.length && a.subarray(a.length - b.length).equals(b);
+/** The end of `file`: its last `want` bytes (`whole`: all it holds; no file: nothing stands). Throws what the storage throws. */
+async function endOf(file, want) {
+  let fh;
+  try { fh = await fs.promises.open(file, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { buf: Buffer.alloc(0), whole: true }; throw e; }
+  try { const { size } = await fh.stat(), len = Math.min(size, want), buf = Buffer.alloc(len); await readWhole(fh, buf, 0, len, size - len, 'the end of the file'); return { buf, whole: len === size }; }
+  finally { await fh.close(); }   // a close refused is a look that failed: the end was not read
+}
+/** the same in this turn — ONLY a synchronous flush's (a stop: the loop cannot turn, and the write after it is waited for anyway) */
+function endOfSync(file, want) {
+  let fd;
+  try { fd = fs.openSync(file, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { buf: Buffer.alloc(0), whole: true }; throw e; }
+  try { const { size } = fs.fstatSync(fd), len = Math.min(size, want), buf = Buffer.alloc(len); readWholeSync(fd, buf, 0, len, size - len, 'the end of the file'); return { buf, whole: len === size }; }
+  finally { fs.closeSync(fd); }
+}
+// ONE SUCH STEP AT A TIME IN THE PROCESS (a look, a roll), each bounded: a storage that does not answer holds at most ONE of the four
+// threads every async file call, DNS and crypto share — while that one is out the next are refused at once, never started
+let steps = Promise.resolve(), hung = 0;
+const heldAs = (code) => Object.assign(new Error('the storage did not answer'), { code });
+function oneStep(step) {
+  const run = () => {
+    if (hung) throw heldAs('ESTEPHELD');
+    const p = Promise.resolve(step());
+    return new Promise((resolve, reject) => {
+      let over = false;
+      const t = setTimeout(() => { over = true; hung++; reject(heldAs('ESTEPTIME')); }, LOOK_MS); t.unref?.();
+      const end = (f) => (v) => { if (over) { hung--; return; } clearTimeout(t); f(v); };
+      p.then(end(resolve), end(reject));
+    });
+  };
+  const r = steps.then(run);
+  steps = r.catch(() => { });
+  return r;
+}
+/** PURE — how many of a batch's lines STAND at a file's end. `end` = endOf's answer; `known` = the bytes known last there before the
+ *  batch (null: nothing known); `batch` its bytes, `lens` each line's. The batch stands from a place where the rest of the file IS its
+ *  first bytes, and what comes before that place decides:
+ *   - what was known, whole ⇒ it stands there; a file that still ENDS with what was known and shows no such place holds nothing of the
+ *     batch (a line equal to the one before it is not taken for it);
+ *   - else a file the ring rolled, by this append or since: one that begins with the batch, or with the last of what was known;
+ *   - nothing known (this process never read or wrote there): a line's start.
+ *  The answer counts WHOLE lines; a torn one is not on disk. ITS LIMIT, said: equal lines (byte for byte, their time too) that fill
+ *  KNOWN_MAX in a row cannot be told apart. */
+function standing({ end, known, batch, lens }) {
+  const first = batch.subarray(0, lens[0]);
+  const from = (follows) => {
+    for (let p = end.buf.indexOf(first); p >= 0; p = end.buf.indexOf(first, p + 1)) {
+      if (!follows(p, end.buf.subarray(0, p)) || !end.buf.subarray(p).equals(batch.subarray(0, end.buf.length - p))) continue;
+      let n = 0, at = p;
+      while (n < lens.length && at + lens[n] <= end.buf.length) at += lens[n++];
+      return n;
+    }
+    return 0;
+  };
+  if (!known) return from((p, head) => (p === 0 ? end.whole : batch[0] === 10 || head[p - 1] === 10));
+  if (known.length) { const n = from((p, head) => endsWith(head, known)); if (n || endsWith(end.buf, known)) return n; }
+  return end.whole ? from((p, head) => endsWith(known, head)) : 0;
+}
+function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log = () => {}, rollTo = null, unread = 'again', atStop = 'again', roll = null } = {}) {
   if (JOURNALS.has(file)) return JOURNALS.get(file);
   const batchMax = Math.max(1, Math.floor(bound / 2));
-  const q = [];                       // {seq, text, bytes, id} not known on disk, oldest first
+  const q = [];                       // {seq, text, bytes, id, landed} not known on disk, oldest first
   let seq = 0, queuedBytes = 0, inFlight = null, dropped = 0;
   let lostTotal = 0, lostAt = null;   // B-f7a6: every line DROPPED since the hub started — a person reads it on the machine's Commands (exit audit) or Activity (device audit) list
+  let doubt = null, looking = false, lookSaid = false;   // the batch of the last append not answered true ({n, text}), until the file's end is read
+  let known = null, lead = '', rolling = false;          // the file's last known bytes · a line end owed before the next batch (a torn half stands)
   const opts = { produce, onWritten, ...(mode == null ? {} : { mode }), allowEmpty: false, rotateAt: bound, ...(rollTo ? { rotateTo: rollTo } : {}), makeDir: true };   // `rollTo` (r11562 G7): the ring's rolled file by its owner's own name (the channel API's: the release's api.1.ndjson)   // a data dir not made yet is made on the writer's thread (the old code's mkdir per line)
-  function produce() {
+  function produce({ sync = false } = {}) {
     if (!q.length) return null;       // nothing queued: equal to the disk — the ONLY null
+    if ((doubt || rolling) && !sync) return LATER;   // asked again when the end is read / the roll is over
+    if (doubt) { let end = null, err = null; try { end = endOfSync(file, wantOf(doubt)); } catch (e) { err = e; } judge(end, err, true); if (!q.length) return null; }
     let n = 0, bytes = 0;
     while (n < q.length && (n === 0 || bytes + q[n].bytes <= batchMax)) { bytes += q[n].bytes; n++; }
-    inFlight = { n };
-    return { append: q.slice(0, n).map((x) => x.text).join('') };
+    inFlight = { n, text: lead + q.slice(0, n).map((x) => x.text).join('') };
+    return { append: inFlight.text };
   }
-  function onWritten(ok) {
+  function onWritten(ok, err = null) {
     const w = inFlight; inFlight = null;
-    if (ok && w) {
-      for (const x of q.splice(0, w.n)) queuedBytes -= x.bytes;
-      if (dropped) { log(`[audit] ${file}: written again — ${dropped} line${dropped === 1 ? ' was' : 's were'} dropped while the storage did not answer`); dropped = 0; }
+    if (ok && w) { const t = Buffer.from(w.text.slice(-KNOWN_MAX - 2)); known = Buffer.from((known ? Buffer.concat([known, t]) : t).subarray(-KNOWN_MAX)); lead = ''; land(w.n); if (roll) rollSoon(); }
+    else if (w && !(err && (err.code === 'EFOLDER' || (err.code === 'EDROPPED' && !err.posted)))) { doubt = w; look(); return; }   // those two are told BEFORE a byte is handed on: nothing of the batch stands
+    if (q.length && !rolling) ask(opts);          // the rest (a batch past half the bound, or a failed append's lines for the retry)
+  }
+  /** the oldest `n` lines are on disk: each told, once */
+  function land(n) {
+    if (!n) return;
+    const out = q.splice(0, n), bytes = out.reduce((s, x) => s + x.bytes, 0);
+    queuedBytes -= bytes;
+    if (dropped) { log(`[audit] ${file}: written again — ${dropped} line${dropped === 1 ? ' was' : 's were'} dropped while the storage did not answer`); dropped = 0; }
+    out.forEach((x, i) => { if (x.landed) { try { x.landed({ first: i === 0, bytes }); } catch (e) { log(`[audit] ${file}: a line's own step after its landing failed (${(e && (e.code || e.name)) || 'error'})`); } } });
+  }
+  const wantOf = (d) => Buffer.byteLength(d.text) + (known ? known.length : 0) + 1;
+  /** the end of the file is read (or not: `err`): the lines of the batch in doubt that stand there are on disk, the rest go again */
+  function judge(end, err, stop = false) {
+    const d = doubt; doubt = null;
+    if (err) {
+      known = null; lead = '\n';   // what stands is not known: a torn half may be there
+      const leave = stop && unread === 'wait' && atStop === 'leave';
+      if (stop) log(`[audit] ${file}: the last append was not answered and the end of the file could not be read at the stop (${(err && err.code) || 'error'}) — its ${d.n} line${d.n === 1 ? '' : 's'} ${leave ? 'not written: they may stand there already' : 'written again'}`);
+      if (leave) { for (const x of q.splice(0, d.n)) { queuedBytes -= x.bytes; lostTotal++; } lostAt = Date.now(); }
+      return;
     }
-    if (q.length) ask(opts);          // the rest (a batch past half the bound, or a failed append's lines for the retry)
+    lookSaid = false;
+    const had = lead.length;
+    const lens = q.slice(0, d.n).map((x, i) => x.bytes + (i ? 0 : had));
+    const n = standing({ end, known, batch: Buffer.from(d.text), lens });
+    known = Buffer.from(end.buf.subarray(-KNOWN_MAX)); lead = end.buf.length && end.buf[end.buf.length - 1] !== 10 ? '\n' : '';
+    if (n) log(`[audit] ${file}: the last append was not answered, ${n} of its ${d.n} line${d.n === 1 ? '' : 's'} stand${n === 1 ? 's' : ''} on disk — not written again`);
+    land(n);
+  }
+  function look() {
+    if (looking) return;
+    looking = true;
+    const d = doubt;
+    oneStep(() => endOf(file, wantOf(d))).then((end) => [end, null], (e) => [null, e]).then(([end, err]) => {
+      looking = false;
+      if (doubt !== d) { if (doubt) look(); return; }   // a synchronous flush judged it meanwhile
+      if (err && !lookSaid) { lookSaid = true; log(`[audit] ${file}: the last append was not answered and the end of the file could not be read (${(err && err.code) || 'error'}) — ${d.n === 1 ? 'its line' : `its ${d.n} lines`} ${unread === 'wait' ? 'kept until it is' : 'written again'}`); }
+      if (err && unread === 'wait') { const t = setTimeout(() => { if (doubt) look(); }, LOOK_AGAIN_MS); t.unref?.(); return; }
+      judge(end, err);
+      ask(opts);                      // the writer still owes this file: the rest of the lines, or its word that nothing is left
+    });
+  }
+  /** the owner's own step over the file (an archive's roll), with no append of it out: the lines queued meanwhile wait for its end */
+  function rollSoon() {
+    if (rolling) return;
+    rolling = true;
+    oneStep(roll).catch(() => false).then((moved) => { rolling = false; if (moved === true) known = Buffer.alloc(0); if (q.length) ask(opts); });
   }
   // `keep` (B-574d family 2's follow, 主开发 r11562 G5): a line its owner ANSWERED for — a write the vendor ran (its agent told
   // «kept» when it is owed), a person's press — OUTLIVES the pace's lines under the bound: the oldest line NOT kept goes first; while
   // only kept lines are left (each a call or a press, bounded by those) they all stay, past the bound
-  function append(text, { id = null, keep = false } = {}) {
+  function append(text, { id = null, keep = false, landed = null, act = false } = {}) {
     const t = String(text);
     const bytes = Buffer.byteLength(t);
-    q.push({ seq: ++seq, text: t, bytes, id, keep: keep === true });
+    q.push({ seq: ++seq, text: t, bytes, id, keep: keep === true, landed: typeof landed === 'function' ? landed : null });
     queuedBytes += bytes;
     while (queuedBytes > QUEUE_MAX) {
-      let at = inFlight ? inFlight.n : 0;     // never a line an append in flight carries
+      let at = inFlight ? inFlight.n : doubt ? doubt.n : 0;     // never a line an append in flight carries (nor one the file's end is asked about)
       while (at < q.length - 1 && q[at].keep) at++;
       if (q.length <= at + 1) break;          // the newest line always stays
       const [x] = q.splice(at, 1); queuedBytes -= x.bytes; lostTotal++; lostAt = Date.now();
       if (dropped++ === 0) log(`[audit] ${file}: the storage has not answered — the oldest unwritten lines are dropped (bound ${Math.round(QUEUE_MAX / 1048576)} MB; said once until a line lands)`);
     }
-    ask(opts);
+    ask(act ? { ...opts, urgent: true } : opts);
   }
   const pending = () => q.map((x) => x.text);
   /** every line queued before the call on disk NOW (the writer's pace set aside); false = an append failed (its lines kept) */
@@ -113,7 +236,9 @@ function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log
   }
   /** B-f7a6: the lines dropped since the hub started (the queue's bound, a storage that did not answer) → { total, lastAt } */
   const lost = () => ({ total: lostTotal, lastAt: lostAt });
-  const jr = { append, pending, whenWritten, lost, file };
+  /** its owner rewrote the file itself (nothing queued, no append out): what was known of its end is no longer so */
+  const changed = () => { known = null; lead = ''; };
+  const jr = { append, pending, whenWritten, lost, changed, file };
   JOURNALS.set(file, jr);
   return jr;
 }
