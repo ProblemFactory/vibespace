@@ -1,6 +1,4 @@
 {
-"scripts/test-browser-cli-pin.mjs": 2,
-"scripts/test-browser-tier3-chrome.mjs": 2,
 "scripts/test-ci-gate-reaper.mjs": 1,
 "scripts/test-ci-heavy-launch.mjs": 2,
 "scripts/test-cli-env.mjs": 1,

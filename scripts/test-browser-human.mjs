@@ -39,6 +39,7 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, deadPort, freePort, anchored } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
+import { heldEnds } from './lib/held-ends.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -73,9 +74,13 @@ const J = (x) => JSON.stringify(x);
 const ROOT = scratch('browser-human');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const servers = [];
+const { endKnown } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
+let ended = false;
 function cleanup() {
+  if (ended) return; ended = true;
   for (const s of servers) { try { s.close(); } catch { } }
-  try { for (const l of fs.readFileSync(path.join(ROOT, 'ab', 'daemons.log'), 'utf8').trim().split('\n').filter(Boolean)) { try { process.kill(JSON.parse(l).pid, 'SIGKILL'); } catch { } } } catch { /* none */ }
+  let daemons = []; try { daemons = fs.readFileSync(path.join(ROOT, 'ab', 'daemons.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { /* none was started */ }
+  for (const l of daemons) endKnown({ pid: l.pid, starttime: l.start }, 'a browser of the stand-in');
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ }
 }
 process.on('exit', cleanup);
@@ -332,6 +337,7 @@ const f = path.join(st, ns + '__' + sess + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const startOf = (pid) => { try { const t = fs.readFileSync('/proc/' + pid + '/stat', 'utf8'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };   // B-a2fc (r15612): each daemon is logged with its start
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const log = (n, o) => fs.appendFileSync(path.join(st, n), JSON.stringify(o) + '\\n');
 const raw = process.argv.slice(2);
@@ -339,18 +345,18 @@ const argv = raw.filter((x) => x !== '--pin-tab' && x !== '--json');
 const [a, b] = argv;
 const daemon = (by) => {
   let s = read(); if (s && alive(s.pid)) return s;
-  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); log('daemons.log', { pid: c.pid });
-  if (cdp) { s = { pid: c.pid, cdp, tabs: 0 }; writeState(s); log('connects.log', { ns, sess, cdp, by }); return s; }
+  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); const start = startOf(c.pid); log('daemons.log', { pid: c.pid, start });
+  if (cdp) { s = { pid: c.pid, start, cdp, tabs: 0 }; writeState(s); log('connects.log', { ns, sess, cdp, by }); return s; }
   const lock = prof ? path.join(prof, 'SingletonLock.fake') : null;
-  if (lock) { let h = null; try { h = Number(fs.readFileSync(lock, 'utf8')); } catch { } if (h && alive(h)) { try { process.kill(c.pid, 'SIGKILL'); } catch { } log('refused.log', { ns, sess, by, prof }); return { refused: 'Chrome exited early (exit code: 21) ... SingletonLock: File exists (17)' }; } }
-  s = { pid: c.pid, profile: prof, tabs: 0 }; writeState(s); if (lock) fs.writeFileSync(lock, String(c.pid));
+  if (lock) { let h = null; try { h = Number(fs.readFileSync(lock, 'utf8')); } catch { } if (h && alive(h)) { c.kill('SIGKILL'); log('refused.log', { ns, sess, by, prof }); return { refused: 'Chrome exited early (exit code: 21) ... SingletonLock: File exists (17)' }; } }
+  s = { pid: c.pid, start, profile: prof, tabs: 0 }; writeState(s); if (lock) fs.writeFileSync(lock, String(c.pid));
   log('launches.log', { ns, sess, by, profile: prof, pid: c.pid });
   return s;
 };
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess, socketDir: path.join(st, ns, 'run') } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s0 = read(); if (!(s0 && alive(s0.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { log('closeall.log', { ns, sess }); const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } if (s && s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'close' && b === '--all') { log('closeall.log', { ns, sess }); const s = read(); if (s && alive(s.pid) && startOf(s.pid) === s.start) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } if (s && s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 log('cmds.log', { argv: raw, ns, sess, cdp, profile: prof });
 if (a === 'close') { out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { const s = daemon('stream status'); if (s.refused) { out({ success: false, error: s.refused }); process.exit(1); } out({ success: true, data: { enabled: true, connected: true, port: 21000 + (sess.length * 7) % 900, screencasting: false } }); process.exit(0); }
@@ -1032,8 +1038,8 @@ let work, solo, shop;
   const kd = mkKeeper(K, { dataDir: path.join(ROOT, 'data-rd'), readTargets });
   const pd = kd.createProfile({ label: 'Dead' }, { owner: { kind: 'instance', id: null } });
   await kd.browse(pd.id);
-  const dpid = kd._reg().browsers[pd.id].pid; kd.shutdown();
-  try { process.kill(dpid, 'SIGKILL'); } catch { /* gone */ }
+  const rd = kd._reg().browsers[pd.id], idd = { pid: rd.pid, starttime: rd.starttime }; kd.shutdown();
+  endKnown(idd, 'the browser of the dead profile');
   await sleep(80);
   const kd2 = mkKeeper(K, { dataDir: path.join(ROOT, 'data-rd'), readTargets });
   const bd = await kd2.boot();
@@ -1860,5 +1866,6 @@ console.log('— ③ censuses: no card for him (+ control), the holder readers, 
 // (④ THE WORDS — MOVED to the fast scripts/test-browser-human-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
 
 for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 5 })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
+cleanup();   // before the count: an end that was not sent is counted
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

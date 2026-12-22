@@ -417,7 +417,7 @@ try {
       'scripts/measure-window-targets.mjs': "process.kill(c.pid, 'SIGTERM')",   // r7620 K6: started through a lookup (binOnPath)
       'scripts/test-browser-display-chrome.mjs': 'endIdsGraced(xvfbId ? [xvfbId] : [])',   // r7620 K6: it ended its X server with the hard signal FIRST — now SIGTERM first, by its identity
       'scripts/test-browser-live.mjs': "endChild(c, 'SIGTERM', { group: true })",
-      'scripts/test-browser-tier3-chrome.mjs': "c.kill('SIGTERM')",   // r7620 K6: started through a variable
+      'scripts/test-browser-tier3-chrome.mjs': "endOwn(xserver.kid, 'the X server', 'SIGTERM')",   // r7620 K6: started through a variable · r15612: ended through its handle, the answer read
       'scripts/test-desktop-display.mjs': 'async function endOwnX(',   // r7311: its three hard ends
       'scripts/test-exit-forward-measure.mjs': "endChild(k, 'SIGTERM')",   // row B-0673 unit 1: the measure's own screen for a real back press
       'scripts/test-remoteapp-launch.mjs': "endChild(c, 'SIGTERM', { group: true })",   // r7311

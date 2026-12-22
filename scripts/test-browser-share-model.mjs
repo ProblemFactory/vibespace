@@ -35,6 +35,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, deadPort } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
+import { heldEnds } from './lib/held-ends.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
@@ -72,10 +73,14 @@ const ROOT = scratch('browser-share-model');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const spawned = new Set();   // r6936 (a) THE KILL LAW: the suite's children as their HANDLES — each ended by its own handle, only while it has not exited
 const procStart = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };
+const { endOwn, endKnown } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
+/** every process the fake browser logged under `names`, by the number AND the start it logged (B-a2fc, r15612): never a number alone */
+const endLogged = (...names) => { for (const n of names) { let ls = []; try { ls = fs.readFileSync(path.join(ROOT, 'ab', n), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { continue; } for (const l of ls) endKnown({ pid: l.pid, starttime: l.start }, 'a browser of the stand-in'); } };
+let ended = false;
 function cleanup() {
-  for (const c of spawned) { if (c && c.exitCode === null && c.signalCode === null) { try { c.kill('SIGKILL'); } catch { /* gone */ } } }   // a reaped child is never signalled again
-  // a pid the fake browser logged is signalled only when its start, read again at the signal, is the one it logged (never a number alone)
-  try { for (const n of ['launches.log', 'connects.log']) for (const l of fs.readFileSync(path.join(ROOT, 'ab', n), 'utf8').trim().split('\n').filter(Boolean)) { try { const r = JSON.parse(l); if (r.start != null && procStart(r.pid) === r.start) process.kill(r.pid, 'SIGKILL'); } catch { } } } catch { /* none */ }
+  if (ended) return; ended = true;
+  for (const c of spawned) if (c) endOwn(c, 'a child of this suite');
+  endLogged('launches.log', 'connects.log');
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ }
 }
 process.on('exit', cleanup);
@@ -109,19 +114,19 @@ const view = process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || '';
 const failDirs = (() => { try { return fs.readFileSync(path.join(st, 'fail-dirs'), 'utf8').split('\\n').filter(Boolean); } catch { return []; } })();
 const daemon = (by) => {
   let s = read(); if (s && alive(s.pid)) return s;
-  if (cdp) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, cdp, view }; writeState(s); log('connects.log', { ns, sess, cdp, by, pid: c.pid, start: startOf(c.pid) }); return s; }
+  if (cdp) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: startOf(c.pid), cdp, view }; writeState(s); log('connects.log', { ns, sess, cdp, by, pid: c.pid, start: s.start }); return s; }
   if (prof && failDirs.includes(prof)) { log('failed.log', { ns, sess, by, prof }); return { refused: 'Chrome exited early (exit code: 1) — fake: this profile cannot start' }; }
   const lock = prof ? path.join(prof, 'SingletonLock.fake') : null;
   if (lock) { let h = null; try { h = Number(fs.readFileSync(lock, 'utf8')); } catch { } if (h && alive(h)) { log('refused.log', { ns, sess, by, prof }); return { refused: 'Chrome exited early (exit code: 21) ... Failed to create ' + prof + '/SingletonLock: File exists (17)' }; } }
-  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, profile: prof, view }; writeState(s);
+  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: startOf(c.pid), profile: prof, view }; writeState(s);
   if (lock) fs.writeFileSync(lock, String(c.pid));
-  log('launches.log', { ns, sess, by, profile: prof, pid: c.pid, start: startOf(c.pid) });
+  log('launches.log', { ns, sess, by, profile: prof, pid: c.pid, start: s.start });
   return s;
 };
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess, socketDir: path.join(st, ns, 'run') } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s0 = read(); if (!(s0 && alive(s0.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } if (s && s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid) && startOf(s.pid) === s.start) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } if (s && s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'close' && b !== '--all') { log('closes.log', { verb: 'close', ns, sess, cdp }); out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'tab' && /^[0-9A-F]{32}$/.test(String(b || ''))) { if (fs.existsSync(path.join(st, 'refuse-bind'))) { out({ success: false, error: 'fake: no such tab' }); process.exit(1); } const s = daemon('tab'); if (s.refused) { out({ success: false, error: s.refused }); process.exit(1); } log('binds.log', { ns, sess, cdp, targetId: b }); out({ success: true, data: { targetId: b } }); process.exit(0); }
 if (a === 'tab' && (b === 'close' || b === 'new')) { log('closes.log', { verb: 'tab ' + b, ns, sess, cdp }); out({ success: true, data: { closed: 1 } }); process.exit(0); }
@@ -1382,7 +1387,7 @@ console.log('— ④ lane profile-lock-roll: a lock under this machine\'s PREVIO
       const holderAlive = (() => { try { process.kill(hp.pid, 0); return true; } catch { return false; } })();
       const said3 = lines.slice(n3);
       ok(!e3 && !holderAlive && !said3.some((l) => /taken over/.test(l)) && gateOf(said3.some((l) => /ended its own orphaned browser pid \d+ before launching/.test(l))) && logOf('launches.log').length === L3 + 1, '④b THE LIVE HOLDER UNDER A PREVIOUS NAME: a process alive here naming the directory is judged by its own facts — our orphan is ENDED (never "taken over" under it), then the launch goes on', { e: e3 && e3.message, holderAlive, said: said3.filter((l) => /taken over|ended|NOT launched/.test(l)) });
-      try { process.kill(hp.pid, 'SIGKILL'); } catch { }
+      endOwn(hp, 'the holder of the directory');
       await kL.stop(roll.id, { why: 'user' });
       for (const n of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) { try { fs.unlinkSync(path.join(roll.dir, n)); } catch { } }
     }
@@ -2509,7 +2514,7 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
       // S59a / S59b — userW's exact upgrade, both orders
       if (want('S59')) { const DATA = path.join(DI, 'd59'); fs.mkdirSync(DATA, { recursive: true }); const liveS = new Set([KG]); let kk = mkE7(DATA, HOME, liveS); const J = path.join(parent, 's59-jarvis'); fs.mkdirSync(J, { recursive: true, mode: 0o700 });
         const pJ = kk.adoptDirectory({ label: 'jarvis-work', dir: J }).profile; await kk.attach({ profileId: pJ.id, browserKey: KA, sessionId: 'sess-1' }); await ensureOf7(kk)(); const E = kk.ephemeralFor(KG).dir; kk.shutdown(); await sleepI(150);
-        for (const l of logOf('launches.log')) { try { process.kill(l.pid, 'SIGKILL'); } catch { } } const chromeJ = await deadPidI(), chromeE = await deadPidI(), daemonJ = await deadPidI(), daemonE = await deadPidI(); // the roll: every process of the old pod is dead
+        endLogged('launches.log'); const chromeJ = await deadPidI(), chromeE = await deadPidI(), daemonJ = await deadPidI(), daemonE = await deadPidI(); // the roll: every process of the old pod is dead
         const toV199 = () => { const j = readReg7(DATA); delete j.host; delete j.dirHosts; for (const [id, rec] of Object.entries(j.browsers)) { delete rec.host; delete rec.hosts; rec.state = 'ready'; rec.endedAt = null; rec.pid = id === pJ.id ? daemonJ : daemonE; rec.starttime = 1; rec.browser = { pid: id === pJ.id ? chromeJ : chromeE, starttime: 1, dir: id === pJ.id ? J : E, devtoolsPort: 1 }; } writeReg7(DATA, j); for (const d of [J, E]) { try { fs.unlinkSync(path.join(d, MK)); } catch { } } plantI(J, PREV, chromeJ); plantI(E, PREV, chromeE); };
         toV199(); const v199 = readReg7(DATA); const shape = { noHost: !('host' in v199), noDirHosts: !('dirHosts' in v199), recordsLegacy: Object.values(v199.browsers).every((r) => !r.host && !r.hosts && r.browser && r.browser.pid), noMarker: !fs.existsSync(path.join(J, MK)) && !fs.existsSync(path.join(E, MK)) };
         liveS.clear(); kk = mkE7(DATA, HOME, liveS); await kk.boot(); const pJ2 = kk.list().profiles.find((x) => x.id === pJ.id); out.S59a = { ...shape, ...(await actI(kk, pJ2, () => kk.attach({ profileId: pJ2.id, browserKey: KB, sessionId: 'sess-2' }))) }; liveS.add(KG); out.S59aEph = await actE7(kk, E, ensureOf7(kk));
@@ -2622,7 +2627,7 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
       const want = (id) => !only || only.includes(id);
       const out = {}; const DI = path.join(ROOT, 'data-r8-' + tag); fs.mkdirSync(DI, { recursive: true }); const parent = path.join(IROOT, 'r8-' + tag); fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
       const mkE8 = (DATA, liveS) => { let kp = null; const kept = KSt.create({ dataDir: DATA, keeper: () => kp, liveKeys: () => liveS, serverSetting: (x) => settings8[x], log: quiet8, sweepEveryMs: 0 }); kp = mkKeeper(Kmod, { dataDir: DATA, homeDir: HOME, kept, now: Date.now, serverSetting: (x) => settings8[x], liveKeys: () => liveS, log: klogI }); return kp; }; // the real clock: the witness judges a KERNEL fact against startedAt
-      const killLaunches = () => { for (const l of logOf('launches.log')) { try { process.kill(l.pid, 'SIGKILL'); } catch { } } };
+      const killLaunches = () => endLogged('launches.log');
       // S70 / S70x — the .199 keeper's boot on the NEW pod ran first: what it leaves (plv8-t1 S70 with the real .199 keeper, read off its file)
       if (want('S70')) { const DATA = path.join(DI, 'd70'); fs.mkdirSync(DATA, { recursive: true }); const liveS = new Set(); let kk = mkE8(DATA, liveS); const J = path.join(parent, 's70-jarvis'); fs.mkdirSync(J, { recursive: true, mode: 0o700 });
         const pJ = kk.adoptDirectory({ label: 'jarvis-work', dir: J }).profile; await kk.attach({ profileId: pJ.id, browserKey: KA, sessionId: 'sess-1' }); kk.shutdown(); await sleepI(150); killLaunches();
@@ -2756,7 +2761,7 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
               case 'launchC': res = await launchOn('C'); break;
               case 'copyAppears': if (exists(D) && !exists(C)) { fs.cpSync(D, C, { recursive: true }); made.add(C); } break;
               case 'originalDeleted': if (exists(D) && !(holder && aliveP(holder.pid))) { fs.rmSync(D, { recursive: true, force: true }); deleted.add(D); } break;
-              case 'roll': { for (const l of logOf('launches.log')) { try { process.kill(l.pid, 'SIGKILL'); } catch { } } for (const d of [dirOf('D'), C]) if (exists(d) && !(holder && aliveP(holder.pid) && d === D)) plantI(d, PREV, await deadPidI()); break; }
+              case 'roll': { endLogged('launches.log'); for (const d of [dirOf('D'), C]) if (exists(d) && !(holder && aliveP(holder.pid) && d === D)) plantI(d, PREV, await deadPidI()); break; }
               case 'updateOnOldPod': { kk.shutdown(); OSM8.hostname = () => PREV; try { const k0 = mkKeeper(Kmod, { dataDir: DATA, log: klogI }); await k0.boot(); k0.shutdown(); } finally { OSM8.hostname = realH; } kk = mkKeeper(Kmod, { dataDir: DATA, log: klogI }); await kk.boot(); break; }
               case 'fileLevelRestore': { const d = dirOf('D'); if (exists(d) && !(holder && aliveP(holder.pid))) { const tmp = d + '.restore'; fs.cpSync(d, tmp, { recursive: true }); fs.rmSync(d, { recursive: true, force: true }); fs.renameSync(tmp, d); } break; }
               case 'markerDeleted': { try { fs.unlinkSync(path.join(dirOf('D'), MK8)); } catch { } break; }
@@ -2779,7 +2784,7 @@ console.log('— ④i verify r5: the fourth judgement — the directory lineage:
           let ledger = []; try { ledger = fs.readFileSync(path.join(DATA, 'browser-lineage-journal.ndjson'), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return { kind: 'UNPARSABLE', raw: l }; } }); } catch { ledger = []; }
           for (const l of ledger) { if (l.kind === 'UNPARSABLE') { bad(step, ev, 'I7 an unparsable ledger line', l); continue; } for (const f of ['dir', 'from', 'to', 'original', 'keptAs']) if (f in l && l[f] !== null && !(typeof l[f] === 'string' && l[f].startsWith('/'))) bad(step, ev, 'I7 a ledger field that is not an absolute path', { line: l }); }
         }
-        try { if (holder) holder.kill('SIGKILL'); } catch { } kk.shutdown(); for (const l of logOf('launches.log')) { try { process.kill(l.pid, 'SIGKILL'); } catch { } } OSM8.hostname = realH;
+        try { if (holder) holder.kill('SIGKILL'); } catch { } kk.shutdown(); endLogged('launches.log'); OSM8.hostname = realH;
       }
       return { steps, launchesN, refusalsN, vio, crashes: { n: crashesN, owed: crashesOwed, unclean: crashesUnclean } };
     };
@@ -2823,5 +2828,6 @@ for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 44 })) ok(verdic
 try { for (const p of k.list().profiles) await k.stop(p.id).catch(() => { }); } catch { /* none */ }
 k.shutdown();
 srv.close();
+cleanup();   // before the count: an end that was not sent is counted
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

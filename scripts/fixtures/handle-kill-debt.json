@@ -1,9 +1,5 @@
 {
 "scripts/test-architecture.mjs": 8,
-"scripts/test-browser-cli-pin.mjs": 1,
-"scripts/test-browser-human.mjs": 1,
-"scripts/test-browser-pin.mjs": 1,
-"scripts/test-browser-share-model.mjs": 1,
 "scripts/test-desktop-display.mjs": 1,
 "scripts/test-job-logs-sweep-heavy.mjs": 5,
 "scripts/test-jobs-memory-scopes.mjs": 1,

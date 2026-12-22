@@ -22,6 +22,8 @@ import { createRequire } from 'node:module';
 import { scratch, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r10213 (d)): the one scrub
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { holdGroup, idOf, endIdsGraced, signalRoad } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 
 let pass = 0, fail = 0, skipped = 0;
@@ -58,15 +60,19 @@ if (!process.argv.includes('--private-bus')) {
 }
 const dir = scratch('browser-tier3-chrome');
 fs.mkdirSync(dir, { recursive: true });
-const children = new Set();
-const groups = new Set();
+const { endHeld, endOwn } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
+let browser, xserver = null;   // the Chrome's group by the record of its spawn (null: none could be made, a red at the end); the X server by its handle and its identity
+// synchronous, once, before the count: each is asked to go, has its grace, then ends hard — a timer never runs inside an exit. The X server
+// goes last, by TERM first: ended hard it leaves its socket and its lock behind
+let ended = false;
 const cleanup = () => {
-  for (const pg of groups) { try { process.kill(-pg, 'SIGTERM'); } catch { } }
-  for (const c of children) { try { c.kill('SIGTERM'); } catch { } }
-  setTimeout(() => { for (const pg of groups) { try { process.kill(-pg, 'SIGKILL'); } catch { } } for (const c of children) { try { c.kill('SIGKILL'); } catch { } } try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } }, 500).unref?.();
+  if (ended) return; ended = true;
+  if (browser !== undefined) endHeld(browser, 'the browser', 'SIGTERM');
+  if (xserver) { endOwn(xserver.kid, 'the X server', 'SIGTERM'); endIdsGraced([xserver.id]); }
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
 };
 process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { signalRoad(); cleanup(); process.exit(1); });
 
 const AUTOMATION_FLAGS = ['--remote-debugging-port', '--remote-debugging-pipe', '--enable-automation', '--headless', '--disable-blink-features=AutomationControlled', '--remote-allow-origins'];
 
@@ -85,7 +91,7 @@ async function main() {
   const authFile = path.join(dir, 'Xauthority'); const cookie = D.newCookie();
   D.writeXauthority(authFile, [{ display: '0', cookieHex: cookie }]);
   const xv = spawn(xvfb, ['-displayfd', '3', '-screen', '0', '1024x768x24', '-nolisten', 'tcp', '-auth', authFile], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
-  children.add(xv);
+  xserver = { kid: xv, id: idOf(xv.pid) };
   const display = await new Promise((res) => { let s = ''; xv.stdio[3].on('data', (d) => { s += d; if (/\n/.test(s)) res(':' + s.trim()); }); setTimeout(() => res(null), 10000); });
   if (!display) return skip('Xvfb did not answer -displayfd');
   D.writeXauthority(authFile, [{ display: '0', cookieHex: cookie }, { display, cookieHex: cookie }]);
@@ -106,7 +112,7 @@ async function main() {
     console.log(`  · r10213 (d) dropped: ${before.filter((k) => !after.includes(k)).join(' ') || 'none'} · added: ${after.filter((k) => !before.includes(k)).join(' ') || 'none'}`); }
   const argv = [...CHROME_QUIET, ...CHROME_STORE, `--user-data-dir=${udd}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-dev-shm-usage', '--no-sandbox', '--window-size=900,700', '--force-renderer-accessibility', 'about:blank'];
   const ch = spawn(chrome, argv, { env: cenv, stdio: ['ignore', 'ignore', 'pipe'], detached: true });
-  groups.add(ch.pid);
+  browser = holdGroup(ch);
   let cerr = ''; ch.stderr.on('data', (d) => { cerr = (cerr + d).slice(-3000); });
   // the browser pid on the a11y bus: google-chrome execs into chrome (same pid); a
   // wrapper that forks is matched through the X window's _NET_WM_PID instead
@@ -191,6 +197,6 @@ async function main() {
 }
 
 try { await main(); } catch (e) { fail++; console.error(`  ✗ suite threw: ${e && e.stack || e}`); }
+cleanup();   // before the count: an end that was not sent is counted
 console.log(`\n${pass} passed, ${fail} failed, ${skipped} skipped`);
-cleanup();
-setTimeout(() => process.exit(fail ? 1 : 0), 700);
+process.exit(fail ? 1 : 0);

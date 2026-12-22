@@ -45,6 +45,8 @@ import { scratch, deadPort, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { withUse } from './grant-fixtures.mjs';   // lane grants-unify: a hand-built record's list mirrored as the keeper mirrors the store's row
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r15612): every keeper of mkKeeper on the run's own short socket folder
+import { heldEnds } from './lib/held-ends.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
@@ -95,6 +97,7 @@ const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const startOf = (pid) => { try { const t = fs.readFileSync('/proc/' + pid + '/stat', 'utf8'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return null; } };   // B-a2fc (r15612): each daemon is logged with its start
 const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab');
 const pinTab = process.argv.includes('--pin-tab');
@@ -115,9 +118,9 @@ if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && ali
 // --json shape); «stderr»: its sentence on stderr, stdout empty. Exit 1 either way
 if (a === 'open' && process.env.FAKE_OPEN_SAYS === 'json') { out({ success: false, error: 'fake agent-browser: Chrome refused to start here (the r9227 sentence)' }); process.exit(1); }
 if (a === 'open' && process.env.FAKE_OPEN_SAYS === 'stderr') { process.stderr.write('fake agent-browser: the r9227 stderr sentence\\n'); process.exit(1); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s, session: process.env.AGENT_BROWSER_SESSION || null }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: startOf(c.pid), profile: process.env.AGENT_BROWSER_PROFILE || null, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s, session: process.env.AGENT_BROWSER_SESSION || null }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser (the real CLI would LAUNCH here)' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, closed, pinTab, all: true }) + '\\n'); out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid) && startOf(s.pid) === s.start) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, closed, pinTab, all: true }) + '\\n'); out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
 // MEASURED on 0.38.1 (lane H verify r2 L6): a plain \`close\` under a lease's session closes THAT session only — the
 // namespace's other daemons (the keeper's, whose Chrome every lease shares) keep running; \`close --all\` (above) is the
 // namespace-wide close ({closed:2, sessions:[both]}) that stopped the profile's browser
@@ -128,10 +131,11 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
 
 const launches = () => { try { return fs.readFileSync(path.join(AB_STATE, 'launches.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const closes = () => { try { return fs.readFileSync(path.join(AB_STATE, 'closes.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-const spawnedPids = new Set();
+const { endOwn, endKnown } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
+const own = new Set();   // the children this suite spawned, by their handles
 function reapAll() {
-  for (const l of launches()) if (l.pid) spawnedPids.add(l.pid);
-  for (const pid of spawnedPids) { try { process.kill(pid, 'SIGKILL'); } catch { } }
+  for (const l of launches()) endKnown({ pid: l.pid, starttime: l.start }, 'a browser of the stand-in');
+  for (const c of own) endOwn(c, 'a child of this suite');
 }
 let srv = null;
 function cleanup() {
@@ -324,7 +328,7 @@ const bcast = [], notices = [], tel = [];
 let noticeReaches = 1; // what server.js's serverNotice answers: the clients it reached (0 = nobody connected)
 const keeperEnv = () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE });
 const mkKeeper = (live, extra = {}) => K.create({
-  dataDir: DATA, homeDir: HOME, env: keeperEnv, broadcast: (m) => bcast.push(m),
+  ...socketPlaces(), dataDir: DATA, homeDir: HOME, env: keeperEnv, broadcast: (m) => bcast.push(m),
   serverSetting: (k) => settings[k], serverNotice: (k, t, o) => { notices.push({ k, t, o }); return noticeReaches; },
   getTelemetry: () => ({ record: (e) => tel.push(e) }), liveKeys: () => live,
   limits: { ...LIMITS, CONCURRENT_CAP: 2 }, log, now, tickMs: 3600e3, install: false, ...extra,
@@ -506,7 +510,7 @@ await section('③b', async () => {
   ok(gateOf(await until(() => reg(kB).browsers[teamId].state === 'stopped')) && verdictOf(await until(() => !alive(teamPid))), 'the orphaned browser idles out; the leased one is kept');
   ok(reg(kB).browsers[workId].state === 'ready' && verdictOf(alive(workPid)), 'Work is still up for KEY_A');
   // the tick notices a daemon that died behind our back
-  process.kill(workPid, 'SIGKILL');
+  endKnown({ pid: workPid, starttime: before.browsers[workId].starttime }, 'the browser of Work');
   await until(() => !alive(workPid));
   await kB.tick();
   ok(reg(kB).browsers[workId].state === 'stopped' && verdictOf(/daemon exited/.test(reg(kB).browsers[workId].lastError)), 'a daemon that exits behind the keeper is recorded stopped by the tick');
@@ -546,7 +550,7 @@ await section('③b', async () => {
 console.log('— ③c an unproven pid is never signalled; a gone pid is recorded ended');
 await section('③c', async () => {
   const DATA3 = path.join(ROOT, 'data3'); fs.mkdirSync(DATA3, { recursive: true });
-  const stranger = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); stranger.unref(); spawnedPids.add(stranger.pid);
+  const stranger = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); stranger.unref(); own.add(stranger);
   await until(() => F.procStart(stranger.pid) != null);
   const goneChild = spawnSync('sleep', ['0']); // a pid that has exited
   const gonePid = goneChild.pid;
@@ -570,7 +574,7 @@ await section('③c', async () => {
   ok(reg(kC).leases.length === 1, 'the carried lease survives — the next attach relaunches');
   const st = await kC.stop('bp-000000ee');
   ok(st.state === 'stopped' && verdictOf(alive(stranger.pid)), 'stop() on an ended record signals nothing');
-  process.kill(stranger.pid, 'SIGKILL');
+  endOwn(stranger, 'the stranger');
   kC.shutdown();
 });
 

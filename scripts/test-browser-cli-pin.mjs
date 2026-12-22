@@ -23,7 +23,9 @@ import { spawn } from 'node:child_process';
 import { mutantCopies, keeperWithInstalls } from './mutant-copy.mjs';
 import { scratch } from './scratch.mjs';
 import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
-import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
+import { writeFakeAgentBrowser, startedIn } from './fixtures/fake-agent-browser.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,8 +51,13 @@ fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(ROOT, { recursive: true });
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });
 const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), path.join(ROOT, 'ab-state'));
-const kids = new Set();
-process.on('exit', () => { fake.reap(); for (const c of kids) { try { process.kill(c, 'SIGKILL'); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
+const { endOwn, endKnown, endLed } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name
+const kids = new Set();   // the children this suite spawned, by their handles
+const installs = [];   // the fake npm of an install that hangs: the keeper spawned it, so its number and its start, read at the install's return
+const endStarted = (dir) => { for (const id of startedIn(dir)) endKnown(id, 'a browser of the stand-in'); };
+let ended = false;
+const endAll = () => { if (ended) return; ended = true; endStarted(path.join(ROOT, 'ab-state')); for (const c of kids) endOwn(c, 'a child of this suite'); for (const id of installs) endLed(id, 'the fake npm of an install'); try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
+process.on('exit', endAll);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
 const NATIVE = V.cliNativeName({ platform: process.platform, arch: process.arch, musl: false });
 // THE FAKE npm: records its argv, then (after FAKE_NPM_DELAY_MS) writes the package the way the registry's tarball lays it
@@ -205,7 +212,7 @@ let k = mkKeeper(DATA, { FAKE_NPM_DELAY_MS: '600' });
 {
   const D3 = path.join(ROOT, 'data-3');
   const T3 = path.join(D3, 'browser-tools'); fs.mkdirSync(T3, { recursive: true });
-  const slow = spawn('sleep', ['1.5'], { stdio: 'ignore', detached: true }); kids.add(slow.pid);
+  const slow = spawn('sleep', ['1.5'], { stdio: 'ignore', detached: true }); kids.add(slow);
   const F = require('../src/browser-facts.js');
   await sleep(50);
   fs.writeFileSync(path.join(T3, 'install-running.json'), JSON.stringify({ kind: 'cli', spec: 'agent-browser@' + V.TABLE_VERSION, version: V.TABLE_VERSION, pid: slow.pid, starttime: F.procStart(slow.pid), startedAt: Date.now(), prefix: path.join(T3, 'agent-browser-' + V.TABLE_VERSION) }));
@@ -243,15 +250,15 @@ async function slotBoundLeg(KK) {
   const out = {};
   { // in-process: npm hangs
     const k8 = mk8(path.join(ROOT, 'data-8a-' + Math.random().toString(36).slice(2, 7)), { FAKE_NPM_HANG: '1' });
-    const r8 = k8.installCli({ version: '0.41.0' }); kids.add(r8.pid);
+    const r8 = k8.installCli({ version: '0.41.0' }); const id8 = idOf(r8.pid); installs.push(id8);
     const ended = await waitFor(async () => !(await k8.cliFacts()).install.running, 5000);
     const f = await k8.cliFacts();
     out.inProcess = { ended, error: f.install.error, npmAlive: Fb.pidAlive(r8.pid), slotFree: !k8.installProgress().running };
-    try { process.kill(-r8.pid, 'SIGKILL'); } catch { try { process.kill(r8.pid, 'SIGKILL'); } catch { } }
+    endLed(id8, 'the fake npm of an install');   // the real keeper ended its group already; the copy that never stops leaves it to this
   }
   for (const [name, proven] of [['reattach', true], ['stranger', false]]) { // a restart with the step still running, its deadline already due
     const D8 = path.join(ROOT, 'data-8' + name + '-' + Math.random().toString(36).slice(2, 7)); const T8 = path.join(D8, 'browser-tools'); fs.mkdirSync(T8, { recursive: true });
-    const step = spawn('sleep', ['30'], { stdio: 'ignore', detached: true }); kids.add(step.pid);
+    const step = spawn('sleep', ['30'], { stdio: 'ignore', detached: true }); kids.add(step);
     await sleep(50);
     fs.writeFileSync(path.join(T8, 'install-running.json'), JSON.stringify({ kind: 'cli', spec: 'agent-browser@0.41.0', version: '0.41.0', pid: step.pid, starttime: proven ? Fb.procStart(step.pid) : null, startedAt: Date.now() - 5000, stepAt: Date.now() - 5000, prefix: path.join(T8, 'agent-browser-0.41.0') }));
     const k8 = mk8(D8);
@@ -260,7 +267,7 @@ async function slotBoundLeg(KK) {
     await sleep(150);
     const f = await k8.cliFacts();
     out[name] = { re, ended, error: f.install.error, stepAlive: Fb.pidAlive(step.pid), slotFree: !k8.installProgress().running };
-    try { process.kill(-step.pid, 'SIGKILL'); } catch { try { process.kill(step.pid, 'SIGKILL'); } catch { } }
+    endOwn(step, 'the step of an install');
   }
   return out;
 }
@@ -442,7 +449,7 @@ async function h1Leg(KK, tag, { cliSrc = null } = {}) {
   fs.writeFileSync(path.join(BIN, 'vibespace-browser'), cliSrc || read('data/bin/vibespace-browser'), { mode: 0o755 });
   fs.copyFileSync(path.join(REPO, 'src', 'browser-verbs.js'), path.join(BIN, 'vibespace-browser-verbs.js')); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(BIN, 'cli-call.js'));
   fs.copyFileSync(path.join(REPO, 'src', 'browser-stuck.js'), path.join(BIN, 'vibespace-browser-stuck.js'));
-  const agent = (argv) => new Promise((resolve) => { const c = spawn(process.execPath, ['--require', H1_PRELOAD, path.join(BIN, 'vibespace-browser'), ...argv], { env: { TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: TOKEN }, stdio: ['ignore', 'pipe', 'pipe'] }); kids.add(c.pid); let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; }); c.on('exit', (code) => { kids.delete(c.pid); resolve({ code, so, se }); }); });
+  const agent = (argv) => new Promise((resolve) => { const c = spawn(process.execPath, ['--require', H1_PRELOAD, path.join(BIN, 'vibespace-browser'), ...argv], { env: { TMPDIR: cliTmpOf(ROOT), PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: TOKEN }, stdio: ['ignore', 'pipe', 'pipe'] }); kids.add(c); let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; }); c.on('exit', (code) => { kids.delete(c); resolve({ code, so, se }); }); });
   try {
     const nc2 = log1('calls.log').length;
     out.next = await agent(['get', 'title']);
@@ -468,7 +475,7 @@ async function h1Leg(KK, tag, { cliSrc = null } = {}) {
   } finally {
     await new Promise((res) => srv.close(res));
     for (const kk of [H1_KEY, H1_KEY2]) { const e = kh.ephemeralFor(kk); if (e) { try { await kh.stop(e.profileId, { why: 'user' }); } catch { } } }
-    for (const l of log1('launches.log')) if (l.pid) { try { process.kill(l.pid, 'SIGKILL'); } catch { } }
+    endStarted(AB);
   }
   return out;
 }
@@ -508,7 +515,7 @@ async function sameVersionLeg(KK, RR, tag) {
   fs.writeFileSync(path.join(BIN, 'vibespace-browser'), read('data/bin/vibespace-browser'), { mode: 0o755 });
   fs.copyFileSync(path.join(REPO, 'src', 'browser-verbs.js'), path.join(BIN, 'vibespace-browser-verbs.js')); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(BIN, 'cli-call.js'));
   fs.copyFileSync(path.join(REPO, 'src', 'browser-stuck.js'), path.join(BIN, 'vibespace-browser-stuck.js'));
-  const agent = (argv) => new Promise((resolve) => { const c = spawn(process.execPath, ['--require', H1_PRELOAD, path.join(BIN, 'vibespace-browser'), ...argv], { env: { TMPDIR: cliTmpOf(ROOT), PATH: `${PB}:${PATH_ENV}`, HOME, FAKE_AB_STATE: AB, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: TOKEN }, stdio: ['ignore', 'pipe', 'pipe'] }); kids.add(c.pid); let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; }); c.on('exit', (code) => { kids.delete(c.pid); resolve({ code, so, se }); }); });
+  const agent = (argv) => new Promise((resolve) => { const c = spawn(process.execPath, ['--require', H1_PRELOAD, path.join(BIN, 'vibespace-browser'), ...argv], { env: { TMPDIR: cliTmpOf(ROOT), PATH: `${PB}:${PATH_ENV}`, HOME, FAKE_AB_STATE: AB, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: TOKEN }, stdio: ['ignore', 'pipe', 'pipe'] }); kids.add(c); let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; }); c.on('exit', (code) => { kids.delete(c); resolve({ code, so, se }); }); });
   try {
     const nc2 = log1('calls.log').length;
     out.next = await agent(['get', 'title']);
@@ -517,7 +524,7 @@ async function sameVersionLeg(KK, RR, tag) {
   } finally {
     await new Promise((res) => srv.close(res));
     const e = kh.ephemeralFor(SV_KEY); if (e) { try { await kh.stop(e.profileId, { why: 'user' }); } catch { } }
-    for (const l of log1('launches.log')) if (l.pid) { try { process.kill(l.pid, 'SIGKILL'); } catch { } }
+    endStarted(AB);
   }
   return out;
 }
@@ -662,5 +669,6 @@ console.log('— ⑦ lane dc-browser-providers (rv-browser F8): ONE agent-browse
   ok(off(dock.replace(/agent-browser@\d+\.\d+\.\d+/, 'agent-browser@0.38.1'), pkg).length === 1 && off(dock, pkg.replace(/agent-browser@\d+\.\d+\.\d+/, 'agent-browser@0.37.1')).length === 1, 'control: an image pinned to another version, or the old 0.37.1 install hint, is RED by name');
 }
 
+endAll();   // before the count: an end that was not sent is counted
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
