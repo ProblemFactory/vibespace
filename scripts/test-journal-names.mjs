@@ -135,6 +135,7 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [0, 8],   // 2026-12-22, lane bl-accounts (B-ae8c, the names half of the debts book, 主开发 r15436 (3)): ten files leave the block, no word of the journal changed — a line handed whole through its own writer (mounts-plugins-wiring's seven tagged writers, machine-mounts' and csp-reports' no-sync word, runtime-boot's start lines), one declaration a name (cluster-presets, desktop-access, migrations), a text cutter and a comment that were no journal (channel-groups, user-state-ops), and the conversation's record file as a code-name call (session-stdout)
     [0, 6],   // 2026-12-22, lane bl-accounts (B-ae8c, 主开发 r15436 (3)): live-socket's bound stands apart from its writer, so its two fault lines are read where they are formed, and an error is said by its code, else its name; store-read-hold names a first write's leftover temp by its own file name, never its path — two files leave the block
     [0, 4],   // 2026-12-22, lane bl-accounts (B-ae8c, 主开发 r15436 (3)): the folder probe's two warnings (cwd-wait) name the step that asked — a start by its conversation's id, a vault run by its conversation, a storage's run by the storage's id — never the folder a person chose, as dirAt's have since r14865; the file's row leaves the block
+    [0, 0],   // 2026-12-22, lane bl-accounts (B-ae8c, 主开发 r15452 (2)): a model cap's own word, the vendor's (Fable, 5h, 7d), never a name a person gave — four rows of the code-name member table (the pool engine's three wall lines, auto-cli's projection); no product byte; THE BLOCK IS EMPTY
   ]),
   'bl-jobs': Object.freeze([
     [0, 4],   // record 3998: its files' rows as they moved in from lane bl-ci's block
@@ -156,10 +157,12 @@ const JOURNAL_NAMES_RATCHET = Object.freeze({
     [2, 6],   // 2026-12-21, lane lg-vault-file (B-ae8c's rest, the same restatement): vault-run-door's kept-aside copy, path.basename(to), one row of the code-name call table; no product byte; the file's row leaves the block
     [2, 1],   // 2026-12-22, lane bl-accounts (B-ae8c, the names half of the debts book, 主开发 r15436 (3)): four files leave the block, no word of the journal changed — catalog-pricing's collector is no journal, host-tokens says the kept-aside copy by its own file name under a word that says so, ledger-shape-notice's tagged writer hands its line whole, usage-history's shard is a code-name call
     [1, 1],   // 2026-12-22, lane bl-accounts (B-ae8c, 主开发 r15452 (3)): claude-oat-probe's version line was a false read — a name bound to a function called at once is read by what that function returns, and the folder its body runs the CLI in is no part of the line; no product byte; the file's row leaves the block
+    [0, 0],   // 2026-12-22, lane bl-accounts (B-ae8c, 主开发 r15452 (2) / (4)): weekly-lanes-unfold's model-cap word is the vendor's (one row of the code-name member table), and port-forward's killed listener keeps its whole folder (r11931) by a row of the kept-folder table; no product byte; THE BLOCK IS EMPTY
   ]),
   'card-door-in-chat': Object.freeze([
     [11, 17],   // record 4025: its files' rows as they moved in from lane bl-ci's block
     [0, 2],   // record 4025 (card-door-in-chat-bae8c): the block after the pick
+    [0, 0],   // 2026-12-22, lane bl-accounts (B-ae8c, 主开发 r15452 (5)): server.js's two crash lines stay whole, each a declared row by that word — the machine's forensic record, read on the machine alone; no product byte; THE BLOCK IS EMPTY
   ]),
   'bl-accounts': Object.freeze([
     [10, 21],   // record 4052: its files' rows as they moved in from lane bl-ci's block
@@ -217,6 +220,7 @@ const SENTENCE_RE = /(?<!\bbyteLength\(\s*(?:String\(\s*)?(?:[\w$]+\??\.)?)\bbod
 const MOUNT_FIELD = 'a mount\'s folder';
 const MOUNT_FOLDER_RE = /\.(?:mountpoint|remotePath|customPath)\b|(?<![\w$.])(?:mountpoint|remotePath|customPath)(?![\w$])(?!\(|\s*:)|\bopts\.folder\b/;
 const MOUNT_SHORT_RE = /^mp$/;
+const FOLDER_FIELD = 'a folder a person chose', FOLDER_RE = /\bcwd\b/;   // r15452 (4): named, so the kept-folder table can serve it
 const FIELDS = Object.freeze([
   ['conversation name/title', /\b(?:session|sess|s|entry|conv|conversation|target)\.(?:name|title)\b|\bsessionName\b/],
   ['machine name', /\b(?:h|host|hostRec|remote|peer|machine|hostEntry)\.(?:name|label)\b|\bhostName\b/],
@@ -227,7 +231,7 @@ const FIELDS = Object.freeze([
   ['Task Group title', /\b(?:group|tg|taskGroup)\.(?:title|name)\b|\bgroupTitle\b/],
   ['channel conversation title', /\b(?:channel|chan|thread|chat|room)\.(?:title|name)\b|\bchannelName\b|\bthreadTitle\b|\bchatName\b/],
   ['mount name', /\b(?:mount|mt)\.(?:name|label)\b|\bmountName\b|\blentName\(/],
-  ['a folder a person chose', /\bcwd\b/],
+  [FOLDER_FIELD, FOLDER_RE],
   ['an id built from an address', /\b(?:emailKey|keyOfEmail|loginName|lookupName|fileOfEmail|emailFile)\b/],
   [ADDRESS_FIELD, ADDRESS_RE],
   ['a person\'s own sentence', SENTENCE_RE],
@@ -302,7 +306,7 @@ const codeCallMet = new Map();   // «file call» → how many times the census 
  *  (its receiver chain and its last part, blanks dropped) · how many times it is met · why. A ROW MAY BE ONLY A CODE NAME OF THE
  *  MACHINE's OWN (a display's number or word, a socket the hub made) — NEVER A NAME A PERSON GAVE. The census learns THAT member in
  *  THAT file, never a general rule. Counted and pinned as the call table: met exactly as many times as it admits; one more of the
- *  same text is UNSEEN as before, one fewer is RED (lower the entry). Five rows (主开发 r14436: two; r14651: three more), no more without a
+ *  same text is UNSEEN as before, one fewer is RED (lower the entry). Ten rows (主开发 r14436: two; r14651: three; r15452: five), no more without a
  *  ruling. A member met more than once in ONE line's values is met once for that line (the line is what the row admits). */
 const CODE_NAME_MEMBERS = Object.freeze({
   'src/server/browser-keeper.js': Object.freeze({
@@ -313,6 +317,19 @@ const CODE_NAME_MEMBERS = Object.freeze({
     'lv.target.display': Object.freeze({ members: 1, why: "the X display the launched app's attached instance runs on (':' and the X server's own number, src/desktop-display.js 626 / 733; set at desktop-serve.js 1288 / 1303) — a code name of the machine's own, never a name a person gave, never an address" }),
     'rec.display': Object.freeze({ members: 2, why: "an app record's X display, ready and adopted (':' and the X server's own number, src/desktop-display.js 626 / 733; set at desktop-serve.js 1288 / 1303, an adopted record's from the keeper's own record) — a code name of the machine's own, never a name a person gave, never an address" }),
     'other.display': Object.freeze({ members: 1, why: "the X display the app's other instance runs on (':' and the X server's own number, src/desktop-display.js 626 / 733; set at desktop-serve.js 1288 / 1303) — a code name of the machine's own, never a name a person gave, never an address" }),
+  }),
+  // 主开发 r15452 (2): A MODEL CAP's OWN WORD — the vendor's word for a model or a window (Fable, 5h, 7d), read out of a reading, a banner or
+  // a rejection; never a name a person gave
+  'src/server/usage-pool-engine.js': Object.freeze({
+    'v.name': Object.freeze({ members: 1, why: "an unscoped weekly rejection's verdict: the vendor's word for the model whose cap spoke (quota-model's scoped limit)" }),
+    'lane.name': Object.freeze({ members: 1, why: "a model-cap rejection's lane: the vendor's word for the model the cap is of" }),
+    'hit.name': Object.freeze({ members: 1, why: "a banner's scoped hit: the vendor's word for the model the banner names, lower case" }),
+  }),
+  'src/server/auto-cli-loop.js': Object.freeze({
+    'it.pj.label': Object.freeze({ members: 1, why: "the projection's window by the vendor's word (5h, 7d, or the model a cap is of)" }),
+  }),
+  'src/weekly-lanes-unfold.js': Object.freeze({
+    'lane.name': Object.freeze({ members: 1, why: "the re-derived model-cap lane: the vendor's word for the model the cap is of" }),
   }),
 });
 const codeMemberMet = new Map();   // «file member» → how many times the census met it (filled by judgeText)
@@ -386,19 +403,26 @@ function helperHolds(text, name, row) {
  *  declares it more than once), read by the ONE declaration named here: file · the name · the exact text of that declaration · the
  *  seam's line counted from it (`next`: 1 = the line after) · why. THE ROW ADMITS THAT ONE SEAM AND NO OTHER: a seam handed the name
  *  anywhere else in the file stays a finding (unseen, red by name), and the declaration's text changed or moved leaves the seam unseen
- *  and the row met 0 — RED. Counted and pinned (met exactly once a row); two rows, no more without a ruling (the second, r14762).
+ *  and the row met 0 — RED. Counted and pinned (met exactly once a row); four rows, no more without a ruling (the second, r14762; server.js's
+ *  two crash lines, r15452). A name's second seam in a file is a row of its own, the name and words that say which («e (a rejection …)»).
  *  `next: 0` = the seam on the declaration's own line (the line read as code: a trailing comment holding no quote is no part of it);
  *  `param: true` = the name is the PARAMETER of a callback that line declares (a line its callee formed, handed on): no value is read
  *  for it, the row admits the pass by the ruling its why names — and a row whose param word does not match the name is met 0, RED.
  *  A row with the param word admits EVERYTHING that door prints, wider than a row for one named value: it stands only by a word of
- *  the coordinator that names the file and its reason (`by`, this one r14762 — a param row without it is RED), and the kind's row
- *  count is pinned by its number (two), so a third row cannot arrive in silence. */
+ *  the coordinator that names the file and its reason (`by` — a param row without it is RED), and the kind's row
+ *  count is pinned by its number (four), so a fifth row cannot arrive in silence. */
 const DECLARED_HERE = Object.freeze({
   'src/server/home-rename.js': Object.freeze({
     l: Object.freeze({ decl: 'const told = new Set(), gone = homeGone !== homeGoneOnDisk ? homeGone : (old) => homeGoneOnDisk(old, told.has(old) ? null : (l) => { told.add(old); say(l); });', next: 0, param: true, by: 'r14762', why: "the home-rename migration's journal is its admin's only instruction: its lines carry the old home's path and a runnable hint on purpose (主开发 r14762) — this seam is the refused look at an old home, said once a start: the callback hands say the line homeGoneOnDisk formed (its own seam, line 70: the old home's path and the look's error code); a say handed that name anywhere else is no seam this row admits" }),
   }),
   'src/desktop-serve.js': Object.freeze({
     line: Object.freeze({ decl: 'const line = M.fallbackLogLine(resolved);', next: 1, why: "the backend fallback's line (src/desktop-backends.js fallbackLogLine: «[desktop] backend fallback: <backend>→<backend> (<why>)», backend ids and a reason the code words), logged on the next line; the file binds line again at its sign-in (the sign-in's own value, read once for the run's stdin) — a seam handed THAT line is no seam this row admits, and stays a finding" }),
+  }),
+  // 主开发 r15452 (5): A CRASH's OWN TWO LINES stay whole — the machine's forensic record, read on the machine alone; nothing that can itself
+  // throw stands between a crash and its line. What leaves the machine is the copy, and the copy masks (src/opslog.js, the telemetry record)
+  'server.js': Object.freeze({
+    'e (an exception nobody caught)': Object.freeze({ decl: 'console.error(e); try { w0.exitFlush({ debtMs: Date.now() - tDebt }); } catch {} process.exit(1);', next: 0, param: true, by: 'r15452', why: "server.js's crash line, the error whole as the runtime prints it, before the exit (主开发 r15452 (5)): the machine's forensic record, read on the machine alone; the copies that leave mask it" }),
+    'e (a rejection nobody handled)': Object.freeze({ decl: "process.on('unhandledRejection', (e) => { try { telemetry.record({ kind: 'server-error', name: (e && e.message) || 'unhandledRejection', stack: e && e.stack }); } catch {} console.error('unhandledRejection:', e); });", next: 0, param: true, by: 'r15452', why: "server.js's line for a rejection nobody handled, the error whole as the runtime prints it (主开发 r15452 (5)): the machine's forensic record, read on the machine alone; the copies that leave mask it" }),
   }),
 });
 const declMet = new Map();   // «file name» → how many seams the census read by the row's declaration (filled by judgeText)
@@ -503,9 +527,11 @@ const ADDRESS_KEPT = Object.freeze({
   'src/usage-hold-road.js': Object.freeze({ host: Object.freeze({ lines: 2, why: "the hold's machine by its registry id (a field called host)" }) }),
 });
 /** 主开发 r15183 by r11931 (B-ae8c, lane bl-storage): A FOLDER KEPT IN A LINE — the same law as an address kept: the hit goes when every
- *  part carrying the folder is an entry of its file, met exactly as many times as it admits. ONE row: a second only by a ruling. */
+ *  part carrying the folder is an entry of its file, met exactly as many times as it admits. It serves a mount's folder and (r15452 (4))
+ *  a folder a person chose. TWO rows: a third only by a ruling. */
 const FOLDER_KEPT = Object.freeze({
   'src/mounts.js': Object.freeze({ mp: Object.freeze({ lines: 2, why: "a leftover mount folder the hub could not remove after its retries, and the folder whose stranded files were moved beside it: each stays on the disk, and the person who removes or merges it needs its whole path (主开发 r11931); the two copying doors mask a path under a home" }) }),
+  'src/port-forward.js': Object.freeze({ cwd: Object.freeze({ lines: 1, why: "the deleted folder an orphaned listener still ran in, said once as the person ends that process: whoever cleans up after it needs the whole path (主开发 r11931 / r15452 (4)); its private part is masked at the doors that carry the journal off the machine" }) }),
 });
 const folderMet = new Map();   // «file part» → how many times a kept folder was met (filled by judgeText)
 /** 主开发 r12933 / r12938: AN ORIGIN THAT IS A KIND (where a thing came from: a closed set of words the code itself assigns) is no
@@ -1066,8 +1092,9 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
         const isParam = READ.param && paramHere(p, op);   // (b): a parameter is the caller's value — never followed here
         let d = isParam ? null : follow(p);
         if (d === null && !isParam) d = followAll(p);   // RULE 2
-        if (d === null && file && declHere[file] && declHere[file][p] && !!declHere[file][p].param === !!isParam) {   // r14651: DECLARED HERE — the one seam the row names, read by its one declaration
-          const row = declHere[file][p], at = `${file} ${p}`, j = i - (row.next ?? 1);   // r14762: next 0 = the declaration's own line
+        if (d === null && file && declHere[file]) for (const k of Object.keys(declHere[file])) {   // r14651: DECLARED HERE — the one seam the row names, read by its one declaration
+          if (d !== null || k.split(' ')[0] !== p || !!declHere[file][k].param !== !!isParam) continue;   // r15452 (5): a name's second seam is a row of its own («e (…)»)
+          const row = declHere[file][k], at = `${file} ${k}`, j = i - (row.next ?? 1);   // r14762: next 0 = the declaration's own line
           if (j >= 0 && L[j].replace(/\s+\/\/[^'"`]*$/, '').trim() === row.decl && (declMet.get(at) || 0) < 1) { declMet.set(at, (declMet.get(at) || 0) + 1); d = row.param ? '' : row.decl.replace(/^(?:const|let|var)\s+[A-Za-z_$][\w$]*\s*=\s*/, '').replace(/;\s*$/, ''); }
         }
         if (d !== null && READ.test) d = printedOf(d);   // (f): a declaration's own test is no value of the name
@@ -1083,10 +1110,11 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
       // r12938 THE ADDRESS CLASS — read BEFORE the name word and the blind shapes, so a line it admits reads as before: each part (and
       // bare argument) whose OWN printed code (a template inside it is its own part) or followed value carries an address is a carrier;
       // the hit goes when every carrier is an entry of its file — a kept part, a kind's part, a code-name call — within what it admits.
-      // r15183: a mount's folder by the same loop, its one table the folders kept
+      // r15183: a mount's folder by the same loop, its one table the folders kept (r15452 (4): and a folder a person chose)
       for (const [FIELD, holds, tables] of [
         [ADDRESS_FIELD, (x) => ADDRESS_RE.test(x), [[kept[file] || {}, addressMet, (v) => v.lines], [kinds[file] || {}, addressMet, (v) => v], [codeCalls[file] || {}, codeCallMet, (v) => v.calls]]],
         [MOUNT_FIELD, (x, whole) => MOUNT_FOLDER_RE.test(x) || MOUNT_SHORT_RE.test(whole), [[keptFolders[file] || {}, folderMet, (v) => v.lines]]],
+        [FOLDER_FIELD, (x) => FOLDER_RE.test(x), [[keptFolders[file] || {}, folderMet, (v) => v.lines]]],   // r15452 (4)
       ]) {
         if (!file || !hits.includes(FIELD)) continue;
         const carries = (x, whole) => holds(x, whole) || (HELP_G !== null && [...x.matchAll(HELP_G)].some((hm) => helpers.get(hm[1]).includes(FIELD)))
@@ -1263,7 +1291,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(codeCallEntries.length > 0 && codeCallOff.length === 0, `THE CODE-NAME CALLS (r12113 / r12114), ${codeCallEntries.length} counted, each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_CALLS).map(([f, cs]) => Object.entries(cs).map(([c, e]) => `${f} ${c} (${e.calls}) — ${e.why}`).join('; ')).join('; ')}`, codeCallOff);
   const codeMemberEntries = Object.entries(CODE_NAME_MEMBERS).flatMap(([f, ms]) => Object.keys(ms).map((m) => `${f} ${m}`));
   const codeMemberOff = Object.entries(CODE_NAME_MEMBERS).flatMap(([f, ms]) => Object.entries(ms).filter(([m, e]) => (codeMemberMet.get(`${f} ${m}`) || 0) !== e.members).map(([m, e]) => `${f} ${m}: admits ${e.members}, met ${codeMemberMet.get(`${f} ${m}`) || 0}`));
-  ok(codeMemberEntries.length === 5 && codeMemberOff.length === 0, `THE CODE-NAME MEMBERS (r14436 (4) / r14651), ${codeMemberEntries.length} counted (five rows, no more without a ruling), each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_MEMBERS).map(([f, ms]) => Object.entries(ms).map(([m, e]) => `${f} ${m} (${e.members}) — ${e.why}`).join('; ')).join('; ')}`, codeMemberOff);
+  ok(codeMemberEntries.length === 10 && codeMemberOff.length === 0, `THE CODE-NAME MEMBERS (r14436 (4) / r14651 / r15452 (2)), ${codeMemberEntries.length} counted (ten rows, no more without a ruling), each met by the census exactly as many times as it admits: ${Object.entries(CODE_NAME_MEMBERS).map(([f, ms]) => Object.entries(ms).map(([m, e]) => `${f} ${m} (${e.members}) — ${e.why}`).join('; ')).join('; ')}`, codeMemberOff);
   const fsEntries = Object.entries(FILE_SEAMS).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, f, n, e })));
   const fsOff = fsEntries.map((x) => ({ ...x, met: fileSeamMet.get(x.at) || 0, proof: fileSeamHolds(fs.readFileSync(path.join(REPO, x.f), 'utf8'), x.n, x.e) })).filter((x) => x.met !== x.e.calls || !x.proof.ok).map((x) => `${x.at}: judged ${x.met} call(s) (the row: ${x.e.calls}); ${x.proof.why}`);
   ok(fsEntries.length === 2 && fsOff.length === 0, `A SEAM OF ONE FILE (r14758 (a) / r15051), ${fsEntries.length} rows (each read by 主开发): ${fsEntries.map((x) => `${x.at} — its text argument ${x.e.textArg} judged at each of its ${x.e.calls} calls; ${x.e.why}`).join('; ')}`, fsOff);
@@ -1277,7 +1305,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   const declEntries = Object.entries(DECLARED_HERE).flatMap(([f, rs]) => Object.entries(rs).map(([n, e]) => ({ at: `${f} ${n}`, f, n, e })));
   const declOff = declEntries.filter((x) => (declMet.get(x.at) || 0) !== 1 || (fs.readFileSync(path.join(REPO, x.f), 'utf8').split(x.e.decl).length - 1) !== 1).map((x) => `${x.at}: met ${declMet.get(x.at) || 0} (admits one), its declaration found ${fs.readFileSync(path.join(REPO, x.f), 'utf8').split(x.e.decl).length - 1} time(s) (one meant)`);
   for (const x of declEntries) if (paramUnruled(x.e)) declOff.push(`${x.at}: a parameter row admits everything its door prints — it stands only by the coordinator's word naming the file and its reason (by, said in its why): ${x.e.by || 'none'}`);
-  ok(declEntries.length === 2 && declOff.length === 0, `DECLARED HERE (r14651 / r14762), ${declEntries.length} rows (pinned at two: a third only by a ruling), each its one seam read by its one declaration, the declaration found once: ${declEntries.map((x) => `${x.at} — «${x.e.decl}», the seam ${x.e.next ? `${x.e.next} line after` : 'on its own line'}${x.e.param ? ' (its own parameter: no value read)' : ''} — ${x.e.why}`).join('; ')}`, declOff);
+  ok(declEntries.length === 4 && declOff.length === 0, `DECLARED HERE (r14651 / r14762 / r15452 (5)), ${declEntries.length} rows (pinned at four: a fifth only by a ruling), each its one seam read by its one declaration, the declaration found once: ${declEntries.map((x) => `${x.at} — «${x.e.decl}», the seam ${x.e.next ? `${x.e.next} line after` : 'on its own line'}${x.e.param ? ' (its own parameter: no value read)' : ''} — ${x.e.why}`).join('; ')}`, declOff);
   const notSeamEntries = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.keys(rs).map((n) => `${f} ${n}`));
   const notSeamOff = Object.entries(NOT_A_SEAM).flatMap(([f, rs]) => Object.entries(rs).filter(([n, e]) => (notSeamMet.get(`${f} ${n}`) || 0) !== e.calls).map(([n, e]) => `${f} ${n}: admits ${e.calls}, met ${notSeamMet.get(`${f} ${n}`) || 0}`));
   ok(notSeamEntries.length === 4 && notSeamOff.length === 0, `NOT A SEAM (r14540), ${notSeamEntries.length} rows (each read by 主开发; a new row needs 主开发's word), each met by the census exactly as many times as it admits: ${Object.entries(NOT_A_SEAM).map(([f, rs]) => Object.entries(rs).map(([n, e]) => `${f} ${n} (${e.calls}, ${e.kind}) — ${e.why}`).join('; ')).join('; ')}`, notSeamOff);
@@ -1289,7 +1317,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(Object.keys(ADDRESS_KEPT).length > 0 && keptOff.length === 0, `THE ADDRESSES KEPT (r12938), ${Object.values(ADDRESS_KEPT).reduce((a, ps) => a + Object.keys(ps).length, 0)} counted, each met by the class exactly as many times as it admits: ${Object.entries(ADDRESS_KEPT).map(([f, ps]) => Object.entries(ps).map(([k, e]) => `${f} ${k} (${e.lines}) — ${e.why}`).join('; ')).join('; ')}`, keptOff);
   // 主开发 r15183: THE FOLDER KEPT — one row, met exactly as many times as it admits
   const folderOff = Object.entries(FOLDER_KEPT).flatMap(([f, ps]) => Object.entries(ps).filter(([k, e]) => (folderMet.get(`${f} ${k}`) || 0) !== e.lines).map(([k, e]) => `${f} ${k}: admits ${e.lines}, met ${folderMet.get(`${f} ${k}`) || 0}`));
-  ok(Object.values(FOLDER_KEPT).reduce((a, ps) => a + Object.keys(ps).length, 0) === 1 && folderOff.length === 0, `A FOLDER KEPT IN A LINE (r15183 by r11931), one row (a second only by a ruling), met by the census exactly as many times as it admits: ${Object.entries(FOLDER_KEPT).map(([f, ps]) => Object.entries(ps).map(([k, e]) => `${f} ${k} (${e.lines}) — ${e.why}`).join('; ')).join('; ')}`, folderOff);
+  ok(Object.values(FOLDER_KEPT).reduce((a, ps) => a + Object.keys(ps).length, 0) === 2 && folderOff.length === 0, `A FOLDER KEPT IN A LINE (r15183 by r11931, r15452 (4)), two rows (a third only by a ruling), met by the census exactly as many times as it admits: ${Object.entries(FOLDER_KEPT).map(([f, ps]) => Object.entries(ps).map(([k, e]) => `${f} ${k} (${e.lines}) — ${e.why}`).join('; ')).join('; ')}`, folderOff);
   const readRepo = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { return null; } };
   const kindOff = Object.entries(KIND_PARTS).flatMap(([f, ps]) => Object.entries(ps).filter(([k, n]) => (addressMet.get(`${f} ${k}`) || 0) !== n).map(([k, n]) => `${f} ${k}: admits ${n}, met ${addressMet.get(`${f} ${k}`) || 0}`));
   const proofs = Object.entries(ORIGIN_KINDS).map(([name, k]) => { const pr = kindProof(k, { read: readRepo, files: census.list }), want = [...k.words].sort(); return { name, proved: JSON.stringify(pr.found) === JSON.stringify(want) && pr.bad.length === 0, found: pr.found, want, bad: pr.bad }; });
@@ -1674,6 +1702,19 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   };
   const r15452Bad = Object.entries(r15452).filter(([, v]) => !v).map(([k]) => k);
   ok(r15452Bad.length === 0, `PLANTED (r15452 (3), a function called at once): ${Object.keys(r15452).join('; ')}`, r15452Bad);
+  // 主开发 r15452 (4) / (5): THE KEPT-FOLDER TABLE serves a folder a person chose, and a name's SECOND seam is a declared row of its own — each
+  // planted, each with its RED
+  const ORPHAN = `function kill(pid) { let cwd = ''; cwd = at(pid);\n  log(${W}[x] pid \${pid} (cwd \${cwd})${W});\n}\n`, cwdRow = { cwd: { lines: 1, why: 'planted' } };
+  const CRASH = `process.on('uncaughtException', (e) => { stop();\n  console.error(e); process.exit(1);   // the line before the exit\n});\nprocess.on('unhandledRejection', (e) => { console.error('rejected:', e); });\n`;
+  const crashRows = { 'e (thrown)': { decl: 'console.error(e); process.exit(1);', next: 0, param: true, why: 'planted' }, 'e (rejected)': { decl: "process.on('unhandledRejection', (e) => { console.error('rejected:', e); });", next: 0, param: true, why: 'planted' } };
+  const r15452b = {
+    'a folder a person chose, KEPT by its row, reads clean in its file, met once': same(keptIn('o1.js', ORPHAN, { 'o1.js': cwdRow }), EMPTY) && folderMet.get('o1.js cwd') === 1,
+    'RED: with no row, in a file the table does not name, and at a second line of it, that folder is a hit': keptIn('o2.js', ORPHAN, {}).hits[FOLDER_FIELD] === 1 && keptIn('o3.js', ORPHAN, { 'o1.js': cwdRow }).hits[FOLDER_FIELD] === 1 && keptIn('o4.js', ORPHAN + ORPHAN, { 'o4.js': cwdRow }).hits[FOLDER_FIELD] === 1,
+    'a crash\'s two lines, one name, each its own declared row, read clean, each row met once': same(judgeText(CRASH, { file: 'c1.js', declHere: { 'c1.js': crashRows } }), EMPTY) && declMet.get('c1.js e (thrown)') === 1 && declMet.get('c1.js e (rejected)') === 1,
+    'RED: one row alone leaves the other line a finding; so does a third line handing the name': U(judgeText(CRASH, { file: 'c2.js', declHere: { 'c2.js': { 'e (thrown)': crashRows['e (thrown)'] } } }), 'a variable not followed') === 1 && U(judgeText(CRASH + `job.on('end', (e) => { tidy(); console.error(e); });\n`, { file: 'c3.js', declHere: { 'c3.js': crashRows } }), 'a variable not followed') === 1,
+  };
+  const r15452bBad = Object.entries(r15452b).filter(([, v]) => !v).map(([k]) => k);
+  ok(r15452bBad.length === 0, `PLANTED (r15452 (4) / (5)): ${Object.keys(r15452b).join('; ')}`, r15452bBad);
   // 主开发 r12314 (3) (e): A NAME-SHAPED CALL IS READ PIECE BY PIECE (lane bl-windows' survey) — planted, with its RED (the call read off)
   const SF = {
     join: `function f(e, s) { log(${W}[x] \${s.sockName}: \${(e && e.message) || e}${W}); }\n`,

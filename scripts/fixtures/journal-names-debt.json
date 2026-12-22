@@ -1,28 +1,10 @@
 {
  "why": "B-ae8c THE JOURNAL NAMES NO PERSON (主开发 r11492 / r11494 / r11577, lane bl-ci): ONE ROW A FILE of the hub's server side — its journal lines whose values carry a person-given name, BY FIELD of the closed list (scripts/test-journal-names.mjs FIELDS), and its UNSEEN lines BY SHAPE ('unseen: <shape>', the blind shape the reader cannot follow to a field) — in ONE BLOCK A LANE; each lane's JOURNAL_NAMES_RATCHET [hits, unseen] only falls. A row is lowered (or removed) in the commit that cures its file; a NEW person-given or blind line is red at once. Every row starts in lane bl-ci's block; 主开发 moves rows to their owning lanes.",
  "rows": {
-  "bl-ci": {
-   "src/server/auto-cli-loop.js": {
-    "unseen: a name-shaped value": 1
-   },
-   "src/server/usage-pool-engine.js": {
-    "unseen: a name-shaped value": 3
-   }
-  },
+  "bl-ci": {},
   "bl-jobs": {},
-  "bl-windows": {
-   "src/port-forward.js": {
-    "a folder a person chose": 1
-   },
-   "src/weekly-lanes-unfold.js": {
-    "unseen: a name-shaped value": 1
-   }
-  },
-  "card-door-in-chat": {
-   "server.js": {
-    "unseen: a variable not followed": 2
-   }
-  },
+  "bl-windows": {},
+  "card-door-in-chat": {},
   "bl-accounts": {}
  },
  "errorByMessage": {
