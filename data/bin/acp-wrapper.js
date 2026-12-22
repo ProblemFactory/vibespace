@@ -250,8 +250,8 @@ function writeRecord(rec) {
   schedulePersist();
 }
 function record(kind, fields = {}) { writeRecord({ ts: now(), type: 'acp', kind, ...fields }); }
-function notice(level, text, noticeKind = null) {
-  record('notice', { level, text, noticeKind });
+function notice(level, text, noticeKind = null, extra = null) {
+  record('notice', { level, text, noticeKind, ...(extra || {}) });
   log(`${level}: ${text}`);
 }
 
@@ -354,12 +354,12 @@ async function applyMode(mode) {
       record('config', { ...configSnapshot(), source: 'set_mode' });
       scheduleMeta();
     } else {
-      notice('error', `This agent offers no mode "${v}"${modeValues().length ? ` (available: ${modeValues().join(', ')})` : ' (no modes advertised)'} — mode was not applied.`, 'unsupported');
+      notice('error', `This agent offers no mode "${v}"${modeValues().length ? ` (available: ${modeValues().join(', ')})` : ' (no modes advertised)'} — mode was not applied.`, 'unsupported', { modeRefused: v });
       return false;
     }
     notice('info', `Mode → ${meta.agentMode || v}`, 'command_applied');
     return true;
-  } catch (e) { notice('error', `Mode "${v}" was rejected by the agent: ${e.message}`, 'rejected'); return false; }
+  } catch (e) { notice('error', `Mode "${v}" was rejected by the agent: ${e.message}`, 'rejected', { modeRefused: v }); return false; }   // `modeRefused`: the hub tells the window that pressed (src/server/stdout/acp-events.js)
 }
 
 // ── prompt lifecycle ──

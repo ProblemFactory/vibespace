@@ -68,7 +68,7 @@ export const program = ({ acks = null } = {}) => {
 
 // ── the product, and copies of it ──
 export const ROAD = 'src/server/input-road.js', SS = 'src/server/session-stdout.js', ANSWER = 'src/server/permission-answer.js', DOOR = 'src/server/helper-asks.js', BYPASS = 'src/server/bypass-auto-allow.js',
-  STREAM = 'src/server/stdout/claude-stream-json.js', CODEX_STREAM = 'src/server/stdout/codex-events.js', READERS = 'src/server/stdout/index.js', PRESS = 'src/server/press-road.js', TYPED = 'src/server/user-input.js', CLAUDE = 'src/adapters/claude-code.js';
+  STREAM = 'src/server/stdout/claude-stream-json.js', CODEX_STREAM = 'src/server/stdout/codex-events.js', ACP_STREAM = 'src/server/stdout/acp-events.js', READERS = 'src/server/stdout/index.js', PRESS = 'src/server/press-road.js', TYPED = 'src/server/user-input.js', CLAUDE = 'src/adapters/claude-code.js';
 const { CodexAdapter } = require(path.join(REPO, 'src/adapters/codex.js'));
 export const N = require(path.join(REPO, 'src/normalizers.js')), H = require(path.join(REPO, 'src/helper-ask.js'));
 const codex = new CodexAdapter({}), load = (at) => { const adapter = new (require(at[CLAUDE]).ClaudeCodeAdapter)({ buffersDir: BUFFERS_DIR }); return { SS: require(at[SS]), HA: require(at[DOOR]), D: require(at[BYPASS]), PR: require(at[PRESS]), UI: require(at[TYPED]), adapter, adapterRegistry: { get: (b) => (b === 'codex' ? codex : adapter) } }; };
@@ -82,8 +82,8 @@ export function copyOf(tag, edit) {
     for (const [need, said] of Object.entries(needs)) s = anchored(s, said || spelled[need][0], `require(${JSON.stringify(at[need])})`, `${tag} (${rel} reaches ${need})`);
     at[rel] = M.write(rel, s, tag, { same: true });
   };
-  put(ROAD); put(PRESS, { [ROAD]: null }); for (const r of [STREAM, CODEX_STREAM]) put(r, { [ROAD]: "require('../../server/input-road.js')" });
-  put(READERS, { [STREAM]: "require('./claude-stream-json.js')", [CODEX_STREAM]: "require('./codex-events.js')" });
+  put(ROAD); put(PRESS, { [ROAD]: null }); for (const r of [STREAM, CODEX_STREAM, ACP_STREAM]) put(r, { [ROAD]: r === ACP_STREAM ? "require('../input-road.js')" : "require('../../server/input-road.js')" });
+  put(READERS, { [STREAM]: "require('./claude-stream-json.js')", [CODEX_STREAM]: "require('./codex-events.js')", [ACP_STREAM]: "require('./acp-events.js')" });
   put(SS, { [ROAD]: null, [READERS]: "require('./stdout/index.js')" }); put(ANSWER, { [ROAD]: null }); put(DOOR, { [ANSWER]: null, [ROAD]: null }); put(BYPASS, { [DOOR]: null });
   put(TYPED, { [ROAD]: null, [PRESS]: null }); put(CLAUDE);
   return load(at);

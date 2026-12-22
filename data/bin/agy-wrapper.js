@@ -1678,7 +1678,7 @@ function slashRefused(text) {
 function applySetting(key, value, label) {
   const v = String(value == null ? '' : value);
   const allowed = key === 'mode' ? MODES : key === 'effort' ? EFFORTS : null;
-  if (allowed && !allowed.includes(v)) { notice('error', `Antigravity has no ${label} "${v}" (${allowed.filter(Boolean).join(', ')}) — not applied.`, 'unsupported'); return; }
+  if (allowed && !allowed.includes(v)) { notice('error', `Antigravity has no ${label} "${v}" (${allowed.filter(Boolean).join(', ')}) — not applied.`, 'unsupported', key === 'mode' ? { modeRefused: v } : null); return; }
   if (state[key] === v) return;
   state[key] = v;
   meta.model = state.model; meta.agentMode = state.mode; meta.effort = state.effort; scheduleMeta();

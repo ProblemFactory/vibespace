@@ -123,7 +123,7 @@ function pressMode(session, sessionId, adapter, mode, by) {
     for (const [rid, p] of pend) if (Date.now() - p.ts > 120000) pend.delete(rid);
   }
   const line = tracked ? tracked.line : adapter.formatSetPermissionMode(mode);
-  const note = tracked ? null : { mode, ts: 0, untracked: true };   // a press with no id: its own note, kept under itself
+  const note = tracked ? null : { mode, ts: 0, untracked: true, by: windowName(by) };   // a press with no id: its own note, kept under itself
   const went = () => {
     if (!note) return;
     const all = (session._pendingModeReqs ||= new Map()); note.ts = Date.now(); all.set(note, note);

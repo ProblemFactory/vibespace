@@ -25,7 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';
-import { REPO, require, read, realTimeout, sleep, until, HEAL_MS, giveConsoleBack, bridge, spawned, setNextBridge, journal, ROAD, PRESS, TYPED, CLAUDE, CODEX_STREAM, N, REAL, copyOf, world, callOf, askOf, deafAfterAsk } from './lib/bridge-world.mjs';
+import { REPO, require, read, realTimeout, sleep, until, HEAL_MS, giveConsoleBack, bridge, spawned, setNextBridge, journal, ROAD, PRESS, TYPED, CLAUDE, CODEX_STREAM, ACP_STREAM, N, REAL, copyOf, world, callOf, askOf, deafAfterAsk } from './lib/bridge-world.mjs';
 
 const { ok, report } = checker();
 const SECOND_MS = 80;   // more than the second step's two seconds on this clock
@@ -229,13 +229,18 @@ console.log('— ⑨ the permission mode —');
   const OPS = require(path.join(REPO, 'src/server/conversation-ops.js')), BAR = read('src/lib/chat-status-bar.js'), kept = {}; let nth = 0;
   OPS.provide({ getSessionKey: (s) => s.backendSessionId, savePicks: (rows) => { for (const r of rows) (kept[r.key] ||= []).push(r.config.permission); return rows.length; } });
   const NAMES = { codex: (cid, m) => ({ type: 'wrapper_meta', payload: { threadId: cid, permissionMode: m } }), opencode: (cid, m) => ({ type: 'acp', kind: 'config', ts: Date.now(), mode: m }) };
+  const refusal = (m) => `Mode "${m}" was rejected by the agent: not here`;   // data/bin/acp-wrapper.js applyMode's words
   const noId = (K, backend = 'codex') => {
     const v = inTurn(K, { backend, acks: 'plain' }), cid = v.s.backendSessionId = `thread-${++nth}`, adapter = backend === 'codex' ? K.adapterRegistry.get(backend) : new (require(path.join(REPO, 'src/adapters/acp.js')).AcpAdapter)();
-    const bar = v.bar = new Function(`return ({ render() { }, ${cut(BAR, '  setPermMode(mode) {', '\n  }\n')} }, ${cut(BAR, '  revertPermMode() {', '\n  }\n')} }, pick(mode) { ${cut(BAR, 'if (this._permModePrev === undefined) this._permModePrev = this._statusPermMode;', 'this.render();')} } })`)();
-    Object.assign(bar, { _statusPermMode: 'default', _permModePrev: undefined, _pressBy: `w${nth}`, _ws: { send: (m) => K.PR.pressMode(v.s, v.id, adapter, m.mode, m.by) } });   // the bar's own press hands its window's name on, as src/ws-handler.js does
-    const view = Object.assign(handler(VIEW, (x) => (v.toasts ||= []).push(x)), { _statusBar: bar }); let heard = 0;
+    const page = (name, toasts, src) => {   // a window: its bar's press hands the window's name on, as src/ws-handler.js does
+      const bar = new Function(`return ({ render() { }, ${cut(BAR, '  setPermMode(mode) {', '\n  }\n')} }, ${cut(BAR, '  revertPermMode() {', '\n  }\n')} }, pick(mode) { ${cut(BAR, 'if (this._permModePrev === undefined) this._permModePrev = this._statusPermMode;', 'this.render();')} } })`)();
+      Object.assign(bar, { _statusPermMode: 'default', _permModePrev: undefined, _pressBy: name, _ws: { send: (m) => K.PR.pressMode(v.s, v.id, adapter, m.mode, m.by) } });
+      return Object.assign(handler(src, (x) => toasts.push(x)), { _statusBar: bar });
+    };
+    const view = page(`w${nth}`, v.toasts = [], K.VIEW || VIEW), other = page(`x${nth}`, v.others = [], VIEW); v.bar = view._statusBar; v.far = other._statusBar; let heard = 0;
     return Object.assign(v, { noted: () => [...(v.s._pendingModeReqs || new Map()).values()].map((x) => x.mode).join(), kept: () => (kept[cid] || []).join(),
-      names: async (m) => { v.s.pty.say(NAMES[backend](cid, m)); await sleep(3); v.hears(); }, hears: () => { const all = v.frames.filter((f) => f.type === 'permission-mode-ack'); while (heard < all.length) view._onPermissionModeAck(all[heard++]); },
+      names: async (m) => { v.s.pty.say(NAMES[backend](cid, m)); await sleep(3); v.hears(); }, hears: () => { const all = v.frames.filter((f) => f.type === 'permission-mode-ack'); while (heard < all.length) { const f = all[heard++]; view._onPermissionModeAck(f); other._onPermissionModeAck(f); } },
+      refuses: async (m) => { v.s.pty.say({ type: 'acp', kind: 'notice', ts: Date.now(), level: 'error', noticeKind: 'rejected', text: refusal(m), modeRefused: m }); await sleep(3); v.hears(); },
       lost: async () => { await until(() => /false true/.test(acks(v)), 2500); v.hears(); v.s.pty.connect(); } });
   };
   const waited = async (K, backend) => {   // two modes on a dead bridge, then its connect
@@ -264,6 +269,18 @@ console.log('— ⑨ the permission mode —');
   ok(w2.kept === 'read-only,yolo' && w2.runs === 'yolo' && w2.badge === 'yolo', '…and the press between them, read and not yet confirmed, keeps its note while a later one waits and is lost: its record confirms it', w2);
   ok(all.kept === 'read-only' && all.runs === 'read-only', 'RED (a lost press takes every note): the mode that runs is neither kept nor known', all);
   ok(mute.back === 'default' && mute.kept === 'read-only,yolo', 'RED (the Codex reader tells no page): the badge goes back to the mode from before the first', mute);
+  // 主开发 r15891: no id, and an agent that refuses: its wrapper's notice names the mode (scripts/test-acp-harness.mjs drives the wrapper itself)
+  const refused = async (K, m) => {   // one mode confirmed, then one refused; another window looks on
+    const v = noId(K, 'opencode'); await sleep(2); await v.refuses(m); const start = acks(v);   // the wrapper's own ask at its start: nobody pressed
+    v.bar.pick('build'); await sleep(5); await v.names('build'); v.bar.pick(m); await sleep(5); const noted = v.noted(); await v.refuses(m); await sleep(2);
+    const x = { start, noted, badge: v.bar._statusPermMode, far: v.far._statusPermMode, toasts: v.toasts.join(), others: v.others.join(), left: v.noted(), kept: v.kept(), runs: v.s._permissionMode }; v.done(); return x;
+  };
+  const [f1, bypass, unread, unnamed, offers] = await Promise.all([refused(REAL, 'plan'), refused(REAL, 'bypassPermissions'), refused(copyOf('refusal-not-read', { [ACP_STREAM]: [["          if (msg.kind === 'notice') noteRefusedMode(msg);", '']] }), 'plan'),
+    refused(copyOf('note-with-no-window', { [PRESS]: [['untracked: true, by: windowName(by) };', 'untracked: true };']] }), 'plan'), refused({ ...REAL, VIEW: anchored(VIEW, "mode === 'bypassPermissions' && !final", "mode === 'bypassPermissions'", 'any refusal of bypass') }, 'bypassPermissions')]);
+  ok(f1.start === '' && f1.noted === 'plan' && f1.badge === 'build' && f1.far === 'build' && f1.toasts === refusal('plan') && f1.others === '' && f1.left === '' && f1.kept === 'build' && f1.runs === 'build', 'an ACP agent refuses a mode: the badge goes back to the mode in force, the window that pressed says it in the agent\'s words, the other one nothing; no press is left noted, nothing is kept; a refusal nobody pressed for is told to nobody', f1);
+  ok(bypass.toasts === refusal('bypassPermissions') && bypass.badge === 'build', 'a refused bypass: said, and no restart is offered (it would ask the same agent again)', bypass);
+  ok(unread.badge === 'plan' && unread.toasts === '' && unread.left === 'plan', 'RED (the refusal is not read, as in the release): the badge goes on showing a mode that nobody set, in silence', unread);
+  ok(unnamed.badge === 'build' && unnamed.toasts === '' && unnamed.others === '' && /RESTART\?/.test(offers.toasts), 'RED (the note does not keep the window): said to nobody; RED (any refusal of bypass): a restart is offered', { unnamed, offers });
   OPS.provide(null);
   const page = async (src) => { const seen = [], v = handler(src, (x) => seen.push(x));
     v._statusBar = { _permModePrev: 'default', _pressBy: 'w1', revertPermMode: () => seen.push('back') }; await v._onPermissionModeAck({ ok: false, undelivered: true, mode: 'bypassPermissions', by: 'w1', error: 'x' }); return seen.join(' | '); };

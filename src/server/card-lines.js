@@ -374,7 +374,7 @@ const SESSION_NO_CARD = [
   ["_ownWrapper", "the conversation's wrapper birth {pid, start, boot}, read once from its own sidecar (B-7e2d F8)"],
   ["_peekStamp", "a function"],
   ["_pendingEditor", "an editor open in flight"],
-  ["_pendingModeReqs", "control request ids (or a press's own note, where the harness names none) to a mode word and a time"],
+  ["_pendingModeReqs", "control request ids (or a press's own note, where the harness names none) to a mode word, a time and the pressing window's short name"],
   ["_pendingTaskCreates", "tool_use ids to TaskCreate inputs"],
   ["_permissionMode", "a permission mode word"],
   ["_pickedModel", "a model name"],

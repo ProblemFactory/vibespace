@@ -723,7 +723,7 @@ const I_RECV = {
   'src/server/desktop-app-keeper.js|rec': ['desktop app', 'an app label'], 'src/server/incident-wiring.js|req.body': ['caller', 'the owner\'s own incident note'],
   'src/server/conversation-ops.js|g': ['quota', 'a spend verdict\'s words in an automation\'s refusal, through the one door (agentSpendWords, line 1053\'s door; r5229 restated): a held verdict\'s code only, else the authorizer\'s own sentence on the key\'s identity (lane automation-verbs)'],
   'src/server/spend-guard.js|v': ['quota', 'a spend verdict\'s detail'], 'src/delivery-wake.js|probe': ['quota', 'the spend guard\'s probe verdict — its own refusal sentence, said to the sender and on the row (the manager design\'s piece 7)'],
-  'src/server/stdout/acp-events.js|msg': ['harness', 'an ACP frame\'s reason'], 'src/server/stdout/codex-events.js|msg.payload': ['harness', 'a codex event\'s reason'],
+  'src/server/stdout/acp-events.js|msg': ['harness', 'an ACP frame\'s reason, or the wrapper\'s notice of a refused mode (its card in the conversation says the same words)'], 'src/server/stdout/codex-events.js|msg.payload': ['harness', 'a codex event\'s reason'],
   'src/server/usage-pool-engine.js|lane': ['quota', 'a lane\'s name'],
   'src/server/usage-pool-engine.js|probe': ['quota', 'a probe\'s reason'],
   'src/server/usage-pool-engine.js|rq': ['quota', 'the turn\'s refutation of a wall (session._turnWallRefuted): its reason in the engine\'s own words — a window that contradicts the pin (lane-hot-switch), said again where the unscoped law\'s banner placeholder is not marked (主开发 r8321)'],

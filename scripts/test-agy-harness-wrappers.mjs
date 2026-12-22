@@ -959,7 +959,7 @@ console.log('— ⑤ a model / mode switch restarts agy on the same conversation
     ok('…the notice says the process restarts, and the next reply runs on the new model / mode', gateOf(w.find('notice', (r) => r.noticeKind === 'command_applied' && /restarts its process on the same conversation/.test(r.text))) && verdictOf(/gemini-3.8-flash-medium, always-proceed/.test(w.text())), w.text());
     w.send({ type: 'set-mode', mode: 'yolo' });
     const u = await w.until(() => w.find('notice', (r) => r.noticeKind === 'unsupported'), 5000, 'unsupported mode');
-    ok('a mode agy does not have is refused by name (never passed through)', verdictOf(/has no Mode "yolo"/.test(u.text)), u.text);
+    ok('a mode agy does not have is refused by name (never passed through), in a field the hub reads too', u.modeRefused === 'yolo' && verdictOf(/has no Mode "yolo"/.test(u.text)), u);
   } finally { await w.stop(); }
 }
 

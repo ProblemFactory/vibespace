@@ -6478,7 +6478,7 @@ class ChatView {
    * offer the working path: restart this conversation with the mode as a
    * launch flag (history preserved via --resume).
    */
-  async _onPermissionModeAck({ ok, mode, error, undelivered = false, by }) {
+  async _onPermissionModeAck({ ok, mode, error, undelivered = false, final = false, by }) {
     // The ack is BROADCAST to every attached client — only the INITIATOR
     // (the window that pressed: the hub says its name back, `by`) may
     // pop dialogs; other tabs just sync the badge. Review-confirmed:
@@ -6505,7 +6505,7 @@ class ChatView {
     this._statusBar?.revertPermMode();
     if (!mine) return;
     if (undelivered) { showToast(t('The new permission mode did not reach the agent: it was not changed. Pick it again.'), { type: 'error', duration: 8000 }); return; }   // 主开发 r15374: nobody refused it, so no restart is offered
-    if (mode === 'bypassPermissions') {
+    if (mode === 'bypassPermissions' && !final) {   // final: the agent itself refused it, a restart asks it again
       const go = await showConfirmDialog({
         title: t('Restart in bypassPermissions?'),
         message: t('The CLI refuses switching a running session to bypassPermissions (it must be launched with that mode). Restart this conversation with bypassPermissions? The history is kept — it resumes where you left off.'),
