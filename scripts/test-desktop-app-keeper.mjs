@@ -1844,11 +1844,14 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
       ok(!!own.first && own.depth1 === null, 'CONTROL of (a): the same keeper with the window manager NOT hidden — the depth-1 look (a) takes finds no app window');
       // CONTROLS, a session each: every one ends on the wrong state it waits FOR, never on a bound that runs out
       const { mod: KD } = mutant('depth1', [['const plan0 = M.appFitPlan(windows, target, {', 'const plan0 = M.appFitPlan(windows.filter((w) => w.depth === 1) /* the rule before 2026-09-22: the top-levels alone */, target, {']]);
-      // (it STAYS on the helper: 2 s of looks at a 500 ms belt with the app's frame standing — one look alone could be the moment before the app mapped)
+      // (it STAYS on the wrong window: 2 s of looks at a 500 ms belt with the app framed — one look alone could be the moment before the app mapped)
       let since = 0;
-      const onHelper = (f) => { if (!(f.client && f.helper && f.fitted && f.fitted.id === f.helper.id)) { since = 0; return false; } since = since || Date.now(); return Date.now() - since >= 2000; };
-      const c1 = await framedRun('depth1', { mod: KD, display: OWN_WM, dir: wmFolder(), settled: onHelper });
-      ok(!!c1.first && !maximised(c1.first) && !!c1.first.title && c1.first.title === c1.first.helper.title, `CONTROL: the depth-1 rule fits the WM's own helper (now ${c1.first && rect(c1.first.fitted)}) and names the window after it (${JSON.stringify(c1.first && c1.first.title)}), the app framed beside it (${c1.first && rect(c1.first.client)})`, { last: c1.last, words: c1.words });
+      const stays = (wrong) => (f) => { if (!wrong(f)) { since = 0; return false; } since = since || Date.now(); return Date.now() - since >= 2000; };
+      const onHelper = stays((f) => !!(f.client && f.helper && f.fitted && f.fitted.id === f.helper.id));
+      // the 5x5 helper is under WINDOW_MIN whichever rule reads it ((h) below holds the release's size rule): what the depth-1 rule finds is the FRAME
+      const onFrame = stays((f) => !!(f.client && f.helper && f.fitted && f.fitted.depth === 1 && f.fitted.id !== f.helper.id && f.fitted.id !== f.client.id));
+      const c1 = await framedRun('depth1', { mod: KD, display: OWN_WM, dir: wmFolder(), settled: onFrame });
+      ok(!!c1.first && !maximised(c1.first) && !c1.first.title && !c1.first.fitted.cls && !!c1.first.client.title, `CONTROL: the depth-1 rule fits the WM's nameless frame (${c1.first && rect(c1.first.fitted)}) in place of the app: the window has no title of the app's (${JSON.stringify((c1.first && c1.first.title) || null)}), the app inside the frame stands at ${c1.first && rect(c1.first.client)} under its own (${JSON.stringify(c1.first && c1.first.client.title)})`, { last: c1.last, words: c1.words });
       const c2 = await framedRun('none', { display: { ...OWN_WM, startWindowManager: async () => null }, dir: wmFolder(), settled: (f) => !!f.fitted });
       ok(!!c2.first && c2.first.wm === 0 && c2.first.frame === null && !maximised(c2.first), `CONTROL: a keeper that starts no window manager has no frame to judge (the app at depth ${c2.first && c2.first.fitted.depth}, via ${c2.first && c2.first.fit.via})`, { last: c2.last, words: c2.words });
       const c3 = await framedRun('then-grant', { display: OWN_WM, dir: wmFolder('--then-grant'), settled: maximised, answered: (words) => { const at = askedAt(words, 'GRANTED'); return at >= 0 && words.slice(at).some((l) => l.startsWith('[frame-wm] IGNORED ')); } });
@@ -2410,7 +2413,10 @@ console.log('§20 round 3 A3 (docs/design-desktop-apps-seamless §3.4) — the s
     const aEnv = envOf(a1.pids.app), aDpi = xftDpiOf(k, a1);
     // the TEXT half, measured: xterm's 40×10 cells are drawn by its Xft face (faceSize 8 × GDK_SCALE) — at GDK_SCALE 3 (24) against
     // the 2× face (16, the CONTROL (f) below) the X window is 1.5× the size, SHOWN at the record's pictureScale 0.8333 ⇒ 1.25 = 2.5 / 2
-    const xtermWin = async (kk, id, title) => { const w = await until(async () => { const r = await kk.windows(id).catch(() => null); return ((r && r.windows) || []).find((x) => x.title === title && x.w > 16) || null; }, 10000).catch(() => null); return w ? { w: w.w, h: w.h } : null; };
+    // (the GRID's window: xterm opens as ONE cell, taller than wide — 23×42 read once at GDK_SCALE 3 on a loaded machine — and grows to its 40×10, wider than tall)
+    const isGrid = (x) => x.w > x.h;
+    const xtermWin = async (kk, id, title) => { const w = await until(async () => { const r = await kk.windows(id).catch(() => null); return ((r && r.windows) || []).find((x) => x.title === title && isGrid(x)) || null; }, 10000).catch(() => null); return w ? { w: w.w, h: w.h } : null; };
+    ok(!isGrid({ w: 23, h: 42 }) && isGrid({ w: 764, h: 384 }) && isGrid({ w: 524, h: 264 }), '§20 (a): the reader waits for the 40×10 grid — the one cell xterm opens with (23×42) is not taken for it, both measured grids are');
     const aWin = await xtermWin(k, a0.id, 'vs-a3-scale');
     console.log(`  §20 (a): record scale ${a1.scale} dpi ${a1.dpi} origin ${a1.scaleOrigin} from ${JSON.stringify(a1.scaleFrom)}; inside the display: GDK_SCALE=${aEnv.GDK_SCALE}, Xft.dpi ${aDpi}`);
     ok(a1.state === 'ready' && a1.backend === 'xpra' && a1.scale === 2.5 && a1.dpi === 96 && a1.gdkScale === 3 && a1.pictureScale === 0.8333 && a1.scaleOrigin === 'auto' && gateOf(a1.scaleFrom) && a1.scaleFrom.dpr === 2 && a1.scaleFrom.uiScale === 1.25, '§20 (a): dpr 2 × uiScale 1.25 under auto ⇒ the record says 2.5× — drawn at GDK_SCALE 3, 96 dpi, shown at 0.8333 (lane D (a)) — origin auto, and the numbers it came from', { state: a1.state, scale: a1.scale, dpi: a1.dpi, origin: a1.scaleOrigin, from: a1.scaleFrom, lastError: a1.lastError });
