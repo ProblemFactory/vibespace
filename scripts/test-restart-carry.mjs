@@ -13,85 +13,24 @@
 //   ② the hub's own restart of a pool's conversation (usage-pool-engine hubStart → server/inbox-reopen.js → the create)
 //   ③ NOT KNOWN takes the narrower road: the saved one, else the harness's strictest mode that still runs; NONE STATED stays none
 //   ④ codex: the mode a person set on a running conversation is what the restart carries (its wrapper's confirmation adopted)
-//   ⑤ A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS (r15096): for the permission, the effort and the account — changed since,
-//      unchanged, not known; the pool's own restart on a page, a billing switch and back, a hub restarted while the run went on
+//   ⑤ A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS is its own suite, test-restart-carry-picks; ⑦ THE NEWEST ACT WINS is test-restart-carry-newest
+//      (主开发 r14146 / r15318: a fast row stays under its ten seconds; all three over scripts/restart-carry-world.mjs, moved word for word)
 //   ⑥ the PURE rule's rows (src/resume-continuity.js) and the census of the doors that end a run to start it again
-//   ⑦ THE NEWEST ACT WINS (r15131): the sign-in card's login; a move the person pressed for this conversation over an account saved before;
-//      the pool's line and its model only on the pool's account; a picked account that is signed out; the page's asked-again create; a stale id
 //   RED beside each: the page's frame naming no run (the release), the end not noted, the hub's reopen naming no run, the create not
-//   laying the run over, the instance default filled as «saved», codex's confirmation not adopted, the rule without the compare (83ddc1287),
-//   the form of daa03e563 for each of ⑦.
+//   laying the run over, the instance default filled as «saved», codex's confirmation not adopted, the rule without the compare (83ddc1287).
 // Run: node scripts/test-restart-carry.mjs
-import { scratchDir, scratchHome, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
-import { mutantCopies } from './mutant-copy.mjs';
+import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
-import { noProcessPid } from './lib/no-process.mjs';
-import { REPO, J, loadLifecycle } from './layout-dup-world.mjs';
-import { runWorld, quiet, until } from './live-run-world.mjs';
+import { say, cry, REPO, J, quiet, until, noProcessPid, read, M, BUF, CWD, ACCOUNTS, POOL, DEFAULTS, creator, flag, startOf, wsDoor, SL, methodText, page, switchTail, CID, RUN, frameOf, DOORS, pressed, wantOf, same, ruleBy, createBy, OPUS, SON, load, install } from './restart-carry-world.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const say = console.log.bind(console), cry = console.error.bind(console);   // the suite's own lines; the hub's journal and the page's words are kept out of them (doors run side by side)
 const { ok, report } = checker({ log: say, err: cry });
-const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-process.env.HOME = scratchHome('rcarry-home');   // the person's own ~/.claude and ~/.codex are never read
-delete process.env.CODEX_HOME; delete process.env.CLAUDE_CONFIG_DIR;
-const M = mutantCopies('restart-carry', REPO);
-const { BUF, CWD, ACCOUNTS, SUB, POOL, DEFAULTS, creator, flag, startOf, wsDoor, page: pageIn } = runWorld('rcarry');
-
-// ── a page whose instance defaults are wider, on the real resume door; its create frames are kept, never answered ───────────────────
-const CV = read('src/lib/chat-view.js'), MA = read('src/lib/manage-agents.js'), SL = read('src/lib/session-lifecycle.js');
-const methodText = (src, head) => { const i = src.indexOf('\n  ' + head), j = src.indexOf('\n  }', i); if (i < 0 || j < 0) throw new Error('no method «' + head + '»'); return src.slice(i + 1, j + 4); };
-const methods = (src, heads) => new Function('showToast', 't', `return ({\n${heads.map((h) => methodText(src, h)).join(',\n')}\n})`)(() => { }, (s) => s);
-const CHAT = methods(CV, ['_restartWithPermission(mode) {', '_afterLiveCli(then) {', '_resendWaiting(at) {']);
-const AGENTS = methods(MA, ['_poolColdRestart(sess, poolId) {']);
-const page = (install, door, rows, cfg = {}) => pageIn(install, door, rows, { cfg, app: { _poolColdRestart: AGENTS._poolColdRestart } });
-const switchLine = (SL.match(/^\s+(const finish = \(\) => this\.resumeSession\(backendSessionId, cwd, name, \{ mode, backend, backendSessionId, accountId: acctVal, [^\n]*\}\);)$/m) || [])[1] || null;   // the billing switch's own tail, run as written
-const switchTail = switchLine ? new Function('v', `with (v) { return function () { ${switchLine} finish(); }; }`) : null;
-let seq = 0;
-const CID = () => `ab5eed00-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
-const RUN = { permission: 'plan', effort: 'low', account: 'sub-a1', name: 'Given name' };   // what every ending run below had; nothing of it is saved with the conversation
-const frameOf = (cid, o = {}) => ({ type: 'create', mode: 'chat', backend: 'claude', cwd: CWD, resume: true, resumeId: cid, reqId: 'r' + cid.slice(-4), permissionMode: RUN.permission, effort: RUN.effort, accountId: RUN.account, sessionName: RUN.name, ...o });
-
-/** THE DOORS OF A PAGE: each ends the run (through the page's own kill) and starts the conversation again */
-const viewOn = (P, run, cid, extra = {}) => Object.assign(Object.create(CHAT), { sessionId: run.id, app: P.app, ws: P.app.ws, winInfo: { id: 'win-none', name: 'Chat', _openSpec: { cwd: CWD, backendSessionId: cid } },
-  _getSessionIds: () => ({ backend: 'claude', backendSessionId: cid, cwd: CWD }), _persistSessionConfig() { }, _ownsWindow: () => true, _waitingText: '', ...extra });
-const DOORS = {
-  'a restart in place': { press: (P, run) => P.app.restartConversationInPlace({ webuiId: run.id }) },
-  'the billing switch': { press: (P, run, cid) => { P.app.killSession(run.id, cid);
-    switchTail({ mode: 'chat', backend: 'claude', backendSessionId: cid, cwd: CWD, name: RUN.name, acctVal: 'sub-b2', hostId: undefined, winBounds: undefined, live: { webuiId: run.id }, persistOnSuccess: () => { }, at: null }).call(P.app); }, want: { account: 'sub-b2' } },
-  'the pool\'s restart on a page': { press: (P, run, cid) => { P.app._poolColdRestart({ backend: 'claude', backendSessionId: cid, serverId: run.id, cwd: CWD, name: RUN.name, mode: 'chat' }, 'pool-p1'); }, first: { accountId: 'pool-p1' }, ran: { account: 'pool-p1' } },   // it names the pool the run is on (every list of the hub's holds that pool's own conversations)
-  'the pool\'s move at a limit': { press: async (P, run, cid, door) => { await quiet(() => door.send({ type: 'kill', sessionId: run.id })); P.app._poolBoundRestart({ backend: 'claude', backendSessionId: cid, webuiId: run.id, restartOn: 'sub-b2' }); }, want: { account: 'sub-b2' } },   // the hub ended it (the move), the page starts it again
-  'the sign-in card\'s re-send': { press: (P, run, cid) => { viewOn(P, run, cid, { _signinLive: true, _waitingText: 'hello' })._resendWaiting(null); }, first: { accountId: 'subscription' }, ran: { account: null }, want: { account: 'sub-b2' } },   // a run with NO account (this machine's own login, signed out): the login signed in on the card is the default account now (r15131)
-  'a permission restart (its own mode stands)': { press: (P, run, cid) => { viewOn(P, run, cid)._restartWithPermission('acceptEdits'); }, want: { permission: 'acceptEdits' }, red: { permission: 'acceptEdits' } },
-};
-async function pressed(install, name, { creatorMod, door: doorMod, press = DOORS[name].press, first = DOORS[name].first || {}, cfg = {} } = {}) {
-  const active = new Map(), H = creator(active, creatorMod), door = wsDoor(active, doorMod), cid = CID();
-  const run = await H.create(frameOf(cid, first));
-  if (!run.session) return { run, out: { none: 'the first run: ' + startOf(run).none } };
-  const P = page(install, door, [{ status: 'live', webuiId: run.id, sessionId: cid, backendSessionId: cid, backend: 'claude', cwd: CWD, name: run.session.name, webuiMode: 'chat' }], cfg);
-  await press(P, run, cid, door);
-  await until(() => P.creates.length > 0 && !active.has(run.id));
-  const frame = P.creates[0] || null;
-  const again = frame ? await H.create(frame) : null;
-  return { run, frame, again, kills: P.kills, stillLive: active.has(run.id), out: startOf(again) };
-}
-const wantOf = (o = {}) => ({ permission: RUN.permission, effort: RUN.effort, account: RUN.account, name: RUN.name, given: true, ...o });
-const same = (a, b) => J(a) === J(b);
-
-/** the real create over a changed compare of the rule (r15096); `tip` = the rule with none, as first read at 83ddc1287: the run's value, always */
-const MOVED = '  const moved = (k) => !!r && !!now && (then ? now[k] !== then[k] : k !== \'permission\' && !!now[k]);', TAKES = "const { restartCarry, restartLine, savedAtStart } = require('./resume-continuity');";
-const ruleBy = (from, to, tag) => M.load('src/ws-create.js', anchored(read('src/ws-create.js'), TAKES, `const { restartCarry, restartLine, savedAtStart } = require(${J(M.write('src/resume-continuity.js', anchored(read('src/resume-continuity.js'), from, to, tag), tag))});`, 'the create reads that rule'), tag);
-const createBy = (rule, tag) => ruleBy(MOVED, rule, tag);
 const tip = createBy('  const moved = () => false;', 'no-compare');
-const OPUS = 'claude-opus-4-1', SON = 'claude-sonnet-4-5';   // a model a pool chose for its own account; the one saved with the conversation
 const stays = ruleBy("  if (pools && pools.account !== lands) {", '  if (false) {', 'model-stays');   // daa03e563: the pool's model wherever it lands
 
 say('— ① THE PAGE\'S DOORS: a run on «plan» under an instance default of bypassPermissions comes back on «plan»');
-const load = (src) => loadLifecycle(src, { real: ['../resume-continuity.js', '../model-providers.js', './stopped-why.js'] });   // the page's own reading of a saved effort and account, and its own word on a model's name: a stand-in's drops every one
-const install = await load();
 const NAMED = '      restartOf: excludeWebuiId ? { run: excludeWebuiId, states: ';
 const unnamed = await load(anchored(SL, NAMED, '      restartOf: false && excludeWebuiId ? { run: excludeWebuiId, states: ', 'the release: the frame names no run'));
 ok(!!switchTail, 'setup: the billing switch\'s own tail is found in src/lib/session-lifecycle.js (it is run as written)');
@@ -244,167 +183,6 @@ say('— ④ CODEX: the mode set on a running conversation is what its restart c
   const ADOPT = "confirmsMode(session, payload.permissionMode)) {";
   const r = await codex(M.load(EV_REL, anchored(read(EV_REL), ADOPT, "confirmsMode(session, payload.permissionMode) && false) {", 'the confirmation is not read'), 'no-adopt'));
   ok(r.confirmed === 'yolo' && !!r.out && r.out.permission === 'yolo', 'RED, the release (the confirmation is not read): the restart is on the START\'s «yolo», wider than the person set', r);
-}
-
-say('— ⑤ A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS (r15096); one that did not gives way to the run\'s value');
-{
-  // `was` = saved with the conversation as the run began (so it started on it); `ran` = what the run is on as it ends; `now` = saved since
-  const WAS = { permission: 'bypassPermissions', effort: 'low', account: 'sub-a1' }, RAN = { permission: 'acceptEdits', effort: 'medium', account: 'pool-p1' }, NOW = { permission: 'plan', effort: 'high', account: 'sub-b2' };
-  const FIELD = { permission: '_permissionMode', effort: '_effort', account: '_accountId' }, KEYS = Object.keys(FIELD);
-  const of = (o) => (o.none ? o : Object.fromEntries(KEYS.map((k) => [k, o[k]])));
-  const rowOf = (run, cid) => [{ status: 'live', webuiId: run.id, sessionId: cid, backendSessionId: cid, backend: 'claude', cwd: CWD, name: RUN.name, webuiMode: 'chat' }];
-  /** a conversation of a person: started by the page's own resume on what is saved then; each `restart` is a press on a page of its own */
-  const life = async ({ inst = install, creatorMod, saved = WAS, over = {} } = {}) => {
-    const active = new Map(), door = wsDoor(active), cid = CID(), cfg = { ...saved }, H = creator(active, creatorMod, over);
-    const L = { cid, cfg, active, run: null, frame: null,
-      take: async (P) => { await until(() => P.creates.length > 0 && !(L.run && active.has(L.run.id))); L.frame = P.creates[0] || null; L.run = L.frame ? await H.create(L.frame) : null; return of(startOf(L.run)); },
-      open: async () => { const P = page(inst, door, [], cfg); P.app.resumeSession(cid, CWD, RUN.name, { mode: 'chat', backend: 'claude', backendSessionId: cid }); return L.take(P); },
-      restart: async (press = DOORS['a restart in place'].press) => { const P = page(inst, door, rowOf(L.run, cid), cfg); await press(P, L.run, cid, door); return L.take(P); },
-      runsOn: (o) => { for (const [k, v] of Object.entries(o)) L.run.session[FIELD[k]] = v; }, save: (o) => { Object.assign(cfg, o); } };
-    L.first = await L.open();
-    return L;
-  };
-  const eager = createBy('  const moved = (k) => !!now && !!now[k];', 'saved-first'), sure = createBy('  const moved = (k) => !!r && !!now && !!then && now[k] !== then[k];', 'unknown-is-same');
-  const changed = async (k, mod) => { const L = await life({ creatorMod: mod }); L.save({ [k]: NOW[k] }); return { first: L.first, out: await L.restart() }; };
-  const unchanged = async (k, mod) => { const L = await life({ creatorMod: mod }); L.runsOn({ [k]: RAN[k] }); return { first: L.first, out: await L.restart() }; };
-  const unknown = async (k, mod, now = NOW[k]) => { const L = await life({ creatorMod: mod }); L.runsOn({ [k]: RAN[k] }); L.run.session._savedAtStart = null; L.cfg[k] = now; return { first: L.first, out: await L.restart() }; };
-  const older = createBy('  const moved = (k) => !!r && !!now && (then ? now[k] !== then[k] : !!now[k]);', 'saved-over-unknown');   // daa03e563's compare
-  // r15210: a pick TAKEN AWAY while it ran is a change too: the harness's strictest mode, no effort, the instance's own account — never what ran
-  const away = async (k, mod) => { const L = await life({ creatorMod: mod }); L.save({ [k]: '' }); return { first: L.first, out: await L.restart() }; };
-  const kept = createBy('  const moved = (k) => !!r && !!now && !!now[k] && (then ? now[k] !== then[k] : k !== \'permission\');', 'away-is-same'), NONE = { permission: 'default', effort: null, account: 'sub-b2' };
-  for (const k of KEYS) {
-    const mode = k === 'permission';   // r15131: its saved one never goes over the run's own while what was saved then is not known
-    const [c, u, n, none, cr, ur, nr] = await Promise.all([changed(k), unchanged(k), unknown(k, undefined, mode ? WAS[k] : NOW[k]), unknown(k, undefined, ''), changed(k, tip), unchanged(k, eager), unknown(k, mode ? older : sure, mode ? WAS[k] : NOW[k])]);
-    ok(same(c.first, WAS) && same(c.out, { ...WAS, [k]: NOW[k] }), k === 'permission' ? 'THE SCENE: a run on bypassPermissions, «plan» saved for the next start while it runs, Restart in place ⇒ «plan»' : `${k}: the pick saved while it runs lands at Restart in place`, c);
-    ok(cr.out[k] === WAS[k], `…RED, the rule without the compare (83ddc1287): the run's own ${k} goes over the pick`, cr.out);
-    ok(same(u.out, { ...WAS, [k]: RAN[k] }), `${k}: nothing saved since the run began ⇒ what it ran on as it ended${k === 'permission' ? ' (a mode the CLI took by itself carries)' : ''}`, u);
-    ok(ur.out[k] === WAS[k], '…RED, a rule that lets any saved pick stand: the restart is on what was saved before', ur.out);
-    ok(same(n.out, { ...WAS, [k]: mode ? RAN[k] : NOW[k] }) && same(none.out, { ...WAS, [k]: RAN[k] }), mode ? 'permission: what was saved then is NOT KNOWN (a record from before), bypassPermissions saved, the run on a narrower mode ⇒ the RUN\'s own, never the saved one over it' : `${k}: what was saved then is NOT KNOWN (a record from before) ⇒ the saved one where one is stated, else the run's`, { n, none });
-    ok(nr.out[k] === (mode ? WAS[k] : RAN[k]), mode ? '…RED, the compare of daa03e563: the restart is WIDER than what ran (the saved bypassPermissions)' : '…RED, a rule that takes «not known» for «unchanged»: the saved pick is lost', nr.out);
-    const [a, ar] = await Promise.all([away(k), away(k, kept)]);
-    ok(same(a.first, WAS) && same(a.out, { ...WAS, [k]: NONE[k] }), `${k}: the saved one taken away while it ran ⇒ ${mode ? 'the mode that asks first' : k === 'effort' ? 'no effort is commanded' : 'the instance\'s own account'}`, a);
-    ok(ar.out[k] === WAS[k], '…RED, a rule that reads an empty one as «nothing changed»: the restart is on what was taken away', ar.out);
-  }
-  // the account's own doors: the pool's restart on a page is no press; a billing switch saves its account once the start is confirmed
-  const STATES = "((accountId !== undefined && !unattended) || statesAccount) && 'account'", SAID = 'account: (accountId !== undefined && !unattended ? accountId : savedCfg.account) || \'\'';
-  const POOLED = { ...WAS, account: 'pool-p1' };
-  const poolLife = async (inst, now) => { const L = await life({ inst, saved: POOLED }); if (now) L.save({ account: now }); return L.restart((P, run, cid) => DOORS['the pool\'s restart on a page'].press(P, run, cid)); };
-  const [pk, pn, pr] = await Promise.all([poolLife(install, 'sub-b2'), poolLife(install, null), poolLife(await load(anchored(SL, STATES, "accountId !== undefined && 'account'", 'the pool counts as a press')), 'sub-b2')]);
-  ok(pk.account === 'sub-b2' && pn.account === 'pool-p1', 'the pool\'s own restart on a page: an account picked while it ran stands, else the pool', { pk, pn });
-  ok(pr.account === 'pool-p1', 'RED, a page that states the pool\'s account as a press: the pick made while it ran is lost', pr);
-  const switched = async (inst, ...picks) => { const L = await life({ inst }); const to = await L.restart(DOORS['the billing switch'].press); for (const p of picks) L.save({ account: p }); return { to: to.account, then: (await L.restart()).account }; };
-  const before = await load(anchored(SL, SAID, "account: savedCfg.account || ''", 'the switch says what was saved before it'));
-  const [sw, bk, br] = await Promise.all([switched(install, 'sub-b2'), switched(install, 'sub-b2', 'sub-a1'), switched(before, 'sub-b2', 'sub-a1')]);
-  ok(same(sw, { to: 'sub-b2', then: 'sub-b2' }) && same(bk, { to: 'sub-b2', then: 'sub-a1' }), 'a billing switch (its account is saved once the start is confirmed): a restart stays there; the OLD account picked again for the next start lands', { sw, bk });
-  ok(same(br, { to: 'sub-b2', then: 'sub-b2' }), 'RED, a page that says what was saved BEFORE the switch: the old account picked again reads as no change', br);
-
-  // THE RECORD KEEPS IT: the hub restarted while the run went on — the record the create wrote, read back by boot-restore's own reader
-  const BR = read('src/server/boot-restore.js'), KEPT = "    _savedAtStart: meta.savedAtStart && typeof meta.savedAtStart === 'object' ? meta.savedAtStart : null,";
-  const readerOf = (src) => new Function('os', 'poolPinFromMeta', 'restoreMarks', 'BUILD_VERSION', 'restoredForkSource', `${(src.match(/\nfunction sessionFromMeta\(meta, transportFacts\) \{[\s\S]*?\n\}\n/) || [''])[0]}\nreturn sessionFromMeta;`)(os, () => null, () => ({}), '0', () => null);
-  const rebooted = async (src, picks = {}) => {
-    const metas = [], L = await life({ over: { writeSessionMeta: (n, m) => { metas.push(JSON.parse(J(m))); return Promise.resolve(true); } } }), meta = metas.find((m) => 'savedAtStart' in m) || {};
-    const was = L.run.session, back = readerOf(src)({ ...meta, permissionMode: RAN.permission, effort: RAN.effort }, { sockName: was.sockName, name: was.name, backend: 'claude', backendSessionId: L.cid, mode: 'chat', pty: was.pty });
-    L.active.set(L.run.id, back); L.run.session = back; L.save(picks);
-    return { kept: same(meta.savedAtStart, { id: L.cid, ...WAS }), out: await L.restart() };
-  };
-  const [rb, rp, rr] = await Promise.all([rebooted(BR), rebooted(BR, { permission: NOW.permission }), rebooted(anchored(BR, KEPT, '', 'the record is not read back'))]);
-  ok(rb.kept && same(rb.out, { ...WAS, permission: RAN.permission, effort: RAN.effort }) && same(rp.out, { ...WAS, permission: NOW.permission, effort: RAN.effort }), 'a hub restarted while the run went on: the record says what was saved as it began — nothing saved since ⇒ the run\'s mode and effort, a pick made since ⇒ the pick', { rb, rp });
-  ok(rr.out.effort === WAS.effort && rr.out.permission === RAN.permission, 'RED, a hub that does not read it back: the run\'s own effort is lost to the pick from before it (its mode is not: r15131)', rr);
-
-  say('— ⑦ THE NEWEST ACT WINS (r15131); a carried value says where it came from; a restart asked again is still that restart');
-  const CARD = methods(anchored(CV, 'excludeWebuiId: ended, statesAccount: true', 'excludeWebuiId: ended', 'the card states no account'), ['_resendWaiting(at) {']);
-  const DEAF = methods(anchored(MA, '...(sess.own === true ? { statesAccount: true } : {}), ', '', 'the page does not read whose press it was'), ['_poolColdRestart(sess, poolId) {']);
-  const WC = read('src/ws-create.js'), LAID = 'if (carry && carry.effortOrigin) picks.effort.origin', CAN = 'canStart: data.hostId ? null : canStart, serves })', AGAIN = ' restartOf, savedPicks,   // r15131: a restart asked again is still that restart';
-  const hintFirst = M.load('src/ws-create.js', anchored(WC, LAID, "if (carry && carry.effortOrigin && picks.effort.origin === 'chosen') picks.effort.origin", 'the page\'s hint speaks first'), 'hint-first');
-  const neverAsked = M.load('src/ws-create.js', anchored(WC, CAN, 'canStart: null, serves })', 'the picked account is not asked'), 'never-asked');
-  const oneId = M.load('src/ws-handler.js', anchored(read('src/ws-handler.js'), 'ConversationOps.noteRun(activeSessions, requestedKillId, es); ', '', 'the id the page sent is not noted'), 'one-id');
-  // a pool's restart of a conversation of its own, on a page: `row` = what the engine's row adds; saved with the conversation since its run began: an account (and a model)
-  const byPool = async (row, { account = 'sub-b2', model, agents = AGENTS, creatorMod, over } = {}) => {
-    const L = await life({ saved: POOLED, creatorMod, over }), press = (more, who = AGENTS) => (P, run, cid) => { who._poolColdRestart.call(P.app, { backend: 'claude', backendSessionId: cid, serverId: run.id, cwd: CWD, name: RUN.name, mode: 'chat', ...more }, 'pool-p1'); };
-    L.save({ account, ...(model ? { model } : {}) });
-    const first = await L.restart(press(row, agents)), on = flag(L.run, '--model');
-    return { on: first.account || first.none, model: on, then: row.own ? (await L.restart(press({}))).account : undefined };
-  };
-  const pressedOut = async () => { const L = await life({ saved: POOLED }); L.save({ account: 'sub-out' }); return L.restart(); };
-  /** the account picked while it ran is signed out as the pool restarts it by itself, and signed in LATER: where does the next Restart a person presses land? (r15159) */
-  const signedLater = async (creatorMod) => {
-    const id = `sub-late-${++seq}`, who = SUB(id, 'Late Max'); let inNow = false;
-    ACCOUNTS[id] = { rec: who.rec, get spawn() { if (!inNow) throw new Error('subscription not logged in: Late Max'); return who.spawn; } };
-    const L = await life({ saved: POOLED, creatorMod }); L.save({ account: id });
-    const first = (await L.restart((P, run, cid) => DOORS['the pool\'s restart on a page'].press(P, run, cid))).account; inNow = true;
-    const then = (await L.restart()).account, after = (await L.restart()).account;
-    return { first, then: then === id ? 'the pick' : then, after: after === id ? 'the pick' : after };
-  };
-  const PUTOFF = "  if (from.account === 'stands-in') out.savedPicks = ", KEPT_MODEL = ', ...(sess.modelKept === true ? { modelKept: true } : {})';
-  const applied = ruleBy(PUTOFF, "  if (false) out.savedPicks = ", 'pick-applied'), POOLS = methods(anchored(MA, KEPT_MODEL, '', 'the page takes a move back\'s model for the pool\'s'), ['_poolColdRestart(sess, poolId) {']);
-  /** the hub answers the restart's create «that folder is gone»; the person confirms; the page's second create goes to the hub */
-  globalThis.__rcarryYes = () => Promise.resolve(true);
-  const folderGone = async (src) => {
-    const inst = await load(anchored(src, "          showConfirmDialog({\n            title: t('Working directory is gone'),", "          globalThis.__rcarryYes({\n            title: t('Working directory is gone'),", 'the person confirms'));
-    const active = new Map(), H = creator(active), cid = CID(), run = await H.create(frameOf(cid)), P = page(inst, wsDoor(active), rowOf(run, cid)), ask = P.app.ws.request; let answer = null;
-    P.app.ws.request = (m, cb) => { if (m && m.type === 'create') answer = cb; return ask(m); };
-    DOORS['a restart in place'].press(P, run);
-    await until(() => P.creates.length === 1 && !active.has(run.id));
-    await quiet(async () => { answer({ type: 'error', code: 'cwd-missing', reqId: P.creates[0].reqId, cwd: CWD, message: 'gone' }); await until(() => P.creates.length === 2); });
-    return { recreate: !!P.creates[1] && P.creates[1].recreateCwd === true, out: startOf(P.creates[1] ? await H.create(P.creates[1]) : null) };
-  };
-  const staleId = async (WSH) => {
-    const active = new Map(), H = creator(active), door = wsDoor(active, WSH), cid = CID(), run = await H.create(frameOf(cid));
-    await quiet(async () => { door.send({ type: 'kill', sessionId: 'sess-before-1', backendSessionId: cid }); await until(() => !active.has(run.id)); });
-    return { ended: !active.has(run.id), out: startOf(await H.create(frameOf(cid, { permissionMode: undefined, effort: undefined, accountId: undefined, sessionName: undefined, restartOf: { run: 'sess-before-1', states: [] } }))) };
-  };
-  const PLACE = 'a restart in place', originOf = (x) => (x.again && x.again.session ? x.again.session._effortOrigin : null);
-  const [wall, own, deaf, md, mo, mn, mr, so, sp, sr, ef, er, fg, fr, st, sx] = await Promise.all([
-    pressed(install, 'the sign-in card\'s re-send', { press: (P, run, cid) => { viewOn(P, run, cid, { _signinLive: true, _waitingText: 'hello', _resendWaiting: CARD._resendWaiting })._resendWaiting(null); } }),
-    byPool({ own: true }), byPool({ own: true }, { agents: DEAF }), byPool({ model: OPUS }, { model: SON }), byPool({ model: OPUS, own: true }, { model: SON }), byPool({ model: OPUS }), byPool({ model: OPUS }, { model: SON, creatorMod: stays }),
-    byPool({}, { account: 'sub-out' }), pressedOut(), byPool({}, { account: 'sub-out', creatorMod: neverAsked }), pressed(install, PLACE), pressed(install, PLACE, { creatorMod: hintFirst }),
-    folderGone(SL), folderGone(anchored(SL, AGAIN, '', 'the create asked again forgets the run', { count: 3 })), staleId(), staleId(oneId)]);
-  ok(wall.out.account === null && wall.out.permission === RUN.permission, 'RED, a sign-in card that states no account: a run with none comes back on the signed-out login it just left, the same wall at each press', wall.out);
-  ok(own.on === 'pool-p1' && own.then === 'pool-p1', 'the person moved THIS conversation (its pin, «Move now», its card\'s Allow): the pool, over an account saved before the press — and the pool\'s next restart by itself stays there', own);
-  ok(deaf.on === 'sub-b2', 'RED, a page that does not read the mark: the older saved account takes the move back', deaf);
-  ok(md.on === 'sub-b2' && md.model === SON && mn.on === 'sub-b2' && mn.model === null, 'a pool\'s restart that names a model, the conversation back on the account picked for it: the saved model, none commanded where none is saved — never the pool\'s', { md, mn });
-  ok(mo.on === 'pool-p1' && mo.model === OPUS, '…landed on the pool: the model the pool chose', mo);
-  ok(mr.on === 'sub-b2' && mr.model === OPUS, 'RED, a create that keeps the pool\'s model wherever it lands: another provider\'s model on the picked account', mr);
-  ok(so.on === 'pool-p1', 'the pool\'s restart, nobody pressing, onto a picked account that is signed out: that account is asked first, the pool stands — the conversation goes on', so);
-  ok(/not logged in/.test(String(sp.none || '')), '…a restart the person presses goes to the account picked, refused by name as their own Resume is', sp);
-  ok(/not logged in/.test(String(sr.on || '')), 'RED, a create that never asks: nobody pressed, and the conversation is ended for good', sr);
-  const [sl, sa, bm, bp] = await Promise.all([signedLater(), signedLater(applied), byPool({ model: OPUS, modelKept: true }, { model: SON }), byPool({ model: OPUS, modelKept: true }, { model: SON, agents: POOLS })]);
-  ok(sl.first === 'pool-p1' && sl.then === 'the pick' && sl.after === 'the pick', '…that login signed in later: the next Restart a person presses lands on the account picked, and it stays there', sl);
-  ok(sa.first === 'pool-p1' && sa.then === 'pool-p1', 'RED (c661091de), a start that stood in notes the pick as applied: the Restart after the sign-in stays on the pool, the pick is lost', sa);
-  ok(bm.on === 'sub-b2' && bm.model === OPUS, 'a move BACK from the fallback names the model the conversation had before it: that model, on the picked account too', bm);
-  ok(bp.on === 'sub-b2' && bp.model === SON, 'RED, a page that takes it for the pool\'s own choice: it gives way to the saved model', bp);
-  // (r15159, its own readers) «can it start one» is that start's own answer; where the conversation went is said; a run not known
-  const LAPSED = ".some((m) => (accounts.serveStateOf(m.id) || {}).state !== 'lapsed')", HELD = '!canStart(now.account, held)', TOLD = 'if (data._pickPutOff && !data.keeperSid) {';
-  const signedIn = M.load('src/ws-create.js', anchored(WC, LAPSED, '.length > 0', 'a pool can start with any member signed in'), 'any-signed-in'), anyModel = ruleBy(HELD, "!canStart(now.account, '')", 'any-model'), silent = M.load('src/ws-create.js', anchored(WC, TOLD, 'if (false) {', 'the stand-in is not said'), 'stand-in-silent');
-  const heard = async (account, creatorMod) => { const said = [], x = await byPool({}, { account, creatorMod, over: { serverNotice: (key, words, o) => { said.push({ key, words, o }); return 1; } } }); return { on: x.on, said: said.filter((n) => /^pick-put-off-/.test(n.key)) }; };
-  const BACK = { model: OPUS, modelKept: true };
-  const [lp, lr, kp, kr, hs, hn, hr] = await Promise.all([byPool({}, { account: 'pool-p9' }), byPool({}, { account: 'pool-p9', creatorMod: signedIn }), byPool(BACK, { account: 'pv-mirror' }), byPool(BACK, { account: 'pv-mirror', creatorMod: anyModel }), heard('sub-out'), heard('sub-b2'), heard('sub-out', silent)]);
-  ok(lp.on === 'pool-p1', 'a picked pool whose signed-in members\' subscriptions all ended cannot start one: the run\'s pool stands, nobody pressing', lp);
-  ok(/inactive subscription/.test(String(lr.on || '')), 'RED, a pool asked only for a member signed in: the start is refused, the conversation is ended for good', lr);
-  ok(kp.on === 'pool-p1' && kp.model === OPUS, 'a move back whose picked provider does not serve the conversation\'s own model: the pool stands, on that model', kp);
-  ok(/does not serve the model/.test(String(kr.on || '')), 'RED, a rule that asks the provider for any model: refused, the conversation is ended for good', kr);
-  ok(hs.on === 'pool-p1' && hs.said.length === 1 && hs.said[0].key.endsWith(':sub-out') && hs.said[0].words.includes(RUN.name) && hs.said[0].words.includes('Old Max') && hs.said[0].o.i18n.params.account === 'Old Max' && hn.said.length === 0, 'a stand-in is SAID, once, by the conversation\'s name and the account\'s; a restart that went to the pick says nothing', { hs, hn });
-  ok(hr.on === 'pool-p1' && hr.said.length === 0, 'RED, the form before: the conversation stays off the account picked for it and no one is told', hr);
-  // 主开发 r15186: A MODEL PICKED SINCE THE FALLBACK BEGAN stands over the one from before it (`at` = saved as the fallback began, null = its record does not say)
-  const HAI = 'claude-haiku-4-5', SINCE = 'const since = ask.modelKept === true && r && ', firstWins = ruleBy(SINCE, 'const since = false && ', 'first-model-wins'), anyRow = M.load('src/ws-create.js', anchored(WC, "require('./model-family.js').loginModel(model)", 'true', 'a pool is taken to serve any word'), 'any-word');
-  const backOn = async (at, saved, creatorMod, account) => {
-    const L = await life({ saved: { ...POOLED, model: SON }, creatorMod });
-    L.run.session._poolFallback = { poolId: 'pool-p1', provider: 'pv-mirror', fromModel: OPUS, toModel: 'mirror-1', at: 1, by: 'pool', ...(at === null ? {} : { savedModel: at }) }; L.save({ model: saved, ...(account ? { account } : {}) });
-    const x = await L.restart((P, run, cid) => { AGENTS._poolColdRestart.call(P.app, { backend: 'claude', backendSessionId: cid, serverId: run.id, cwd: CWD, name: RUN.name, mode: 'chat', ...BACK }, 'pool-p1'); });
-    return `${x.account || x.none} ${flag(L.run, '--model')}`;
-  };
-  const [sn, sm, su, sv, sb, s1, s2] = await Promise.all([backOn(SON, HAI), backOn(SON, SON), backOn(null, HAI), backOn(SON, 'mirror-1'), backOn(SON, HAI, undefined, 'sub-b2'), backOn(SON, HAI, firstWins), backOn(SON, 'mirror-1', anyRow)]);
-  ok(sn === `pool-p1 ${HAI}` && sb === `sub-b2 ${HAI}`, 'a move back, another model picked for the conversation since the fallback began: the picked one, not the one from before it — on the account picked meanwhile too', { sn, sb });
-  ok(sm === `pool-p1 ${OPUS}` && su === `pool-p1 ${OPUS}`, '…nothing picked since, or a record that does not say what was saved then: the one from before the fallback', { sm, su });
-  ok(sv === `pool-p1 ${OPUS}`, '…picked among the provider\'s own rows, which no login can be commanded with: the one from before the fallback', sv);
-  ok(s1 === `pool-p1 ${OPUS}`, 'RED, a rule that never asks what was picked since: the older model takes the pick\'s place', s1);
-  ok(s2 === 'pool-p1 mirror-1', 'RED, a create that takes any word for a login\'s: the login is started on the provider\'s own row', s2);
-  ok(ef.out.effort === RUN.effort && originOf(ef) === ef.run.session._effortOrigin && originOf(ef) === 'chosen' && ef.frame.spawnOriginHint.effort !== 'chosen', 'the run\'s effort keeps the origin it had, through the page\'s own frame (its hint speaks of what the page resolved: nothing)', { was: ef.run.session._effortOrigin, now: originOf(ef), hint: ef.frame.spawnOriginHint });
-  ok(er.out.effort === RUN.effort && originOf(er) === er.frame.spawnOriginHint.effort, 'RED, the test read after the hint: the same effort, said to be the agent\'s own config\'s', { now: originOf(er) });
-  ok(fg.recreate && same(fg.out, wantOf()), 'a restart refused for a missing folder, then confirmed: still that restart — the run\'s permission, effort, account and name', fg);
-  ok(fr.recreate && fr.out.permission === DEFAULTS.permission, 'RED, a second create that forgets the run it was asked for: the instance\'s bypassPermissions', fr);
-  ok(st.ended && same(st.out, wantOf()), 'an end that names an id from before a hub restart: noted under that id too, the restart that names it carries the run\'s values', st);
-  ok(sx.ended && sx.out.permission === 'default', 'RED, noted under the hub\'s own id alone: the run is not known to the restart', sx);
 }
 
 say('— ⑥ THE PURE RULE\'s rows, and the census of the doors');
