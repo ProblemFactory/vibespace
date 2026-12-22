@@ -17,6 +17,7 @@
 //   ⑪ a question that names its own call is adopted by that call; that helper's view is handed it
 //   ⑫ questions of the same words, one adopted meanwhile: the one still waiting keeps an item, one item each, none before its minute
 //   ⑬ the bounds: a settled question makes room before a waiting one; the kept ends are the newest hundred
+//   ⑭ a helper's own helper: its window, opened after the question, shows the buttons and hears of the answer and of a withdrawal
 // RED CONTROLS: each scene is run again over a copy of the product with ONE edit, and the leg it holds must read otherwise there.
 // PURE of processes: no child, no network, no real CLI; the time is a parameter, never waited for.
 import { scratch, anchored } from './scratch.mjs';
@@ -330,6 +331,24 @@ const SCENES = {
     const cs = waiting(c).map((a) => a.requestId); o.onCard = [cs.length, cs.includes('req-k0'), cs.includes('req-k20')];
     return o;
   },
+  fourteen(K) {
+    const w = world(K), o = {}, IN = 'toolu_call_inner', INNER = 'a5a0000000000077', at = (x) => `https://example.com/${x}`;
+    feed(w, callRec(), started(), started(IN, INNER, 'Look it up'));   // the inner helper's call card is in the outer helper's window, never in this list
+    feed(w, ask('req-in', { agent: INNER }), ask('req-in-two', { agent: INNER, url: at('b') }), ask('req-in-fresh', { agent: INNER, call: 'toolu_fresh', url: at('c') }));
+    // its window is opened now: its calls, then what the parent holds for it (the fetch asked again under a fresh id binds to its call by the url)
+    const view = new K.MM(`sub-${IN}`), fetches = [['toolu_req-in', 'a'], ['toolu_req-in-two', 'b'], ['toolu_page', 'c']];
+    for (const [id, x] of fetches) view.processLive(use(id, 'WebFetch', { url: at(x), prompt: 'the title' }));
+    w.s._subNormalizers.set(IN, view);
+    const states = () => view.messages.filter((m) => m.permission).map((m) => [m.permission.requestId, m.permission.resolved || null]);
+    o.seeded = K.N.seedHelperView(w.s, IN, view); o.buttons = states();
+    const from = (rid) => said(K.HA.answerFrame({ type: 'permission-response', sessionId: `sub-${IN}`, requestId: rid, approved: true, toolInput: {} }, { activeSessions: w.act, adapterRegistry, feedLive: K.N.feedLive }));
+    o.first = from('req-in'); feed(w, { type: 'control_cancel_request', request_id: 'req-in-two' });
+    o.after = states().slice(0, 2); o.second = from('req-in'); o.frames = framesOf(w, 'req-in');
+    o.before = waiting(w).map((a) => a.requestId);
+    K.N.noteHelperResults(w.s, { type: 'user', parent_tool_use_id: IN, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_page', content: 'the title', is_error: false }] } });
+    o.refetch = waiting(w).map((a) => a.requestId);
+    return o;
+  },
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const run = async (K, name) => SCENES[name](K);
@@ -412,6 +431,12 @@ try {
   ok(same(r13.ends, ['written', 'permission-settled', 'permission-settled', ['req-last']]), '⑬ the kept ends are the newest hundred, of questions long let go; in the session\'s own file stands the one that waits', r13);
   ok(same(r13.onCard, [20, true, true]), '⑬ on a card the same: past 20 the answered one goes, never one that waits', r13);
 
+  console.log('⑭ a helper\'s own helper');
+  const r14 = await run(REAL, 'fourteen');
+  ok(r14.seeded === 3 && same(r14.buttons, [['req-in', null], ['req-in-two', null], ['req-in-fresh', null]]), '⑭ its window, opened after the questions, is handed all three by the helper\'s id (their records name no call): each card has its buttons', r14);
+  ok(r14.first === 'written' && same(r14.after, [['req-in', 'allowed'], ['req-in-two', 'cancelled']]) && r14.second === 'permission-settled' && r14.frames === 1, '⑭ answered in that window: written once, and the window is told of the answer and of the agent\'s withdrawal', r14);
+  ok(same(r14.before, ['req-in-fresh']) && same(r14.refetch, []), '⑭ a fetch asked again under a fresh id is settled by its call\'s own result: nothing waits', r14);
+
   // ═══ THE RED CONTROLS ═══
   console.log('RED CONTROLS: one edit of the product each, the same scene');
   /** [the scene, what the copy lost, the edits, the facts that must read otherwise there] */
@@ -440,8 +465,11 @@ try {
     ['twelve', 'the minute not asked', { [DOOR]: [['(due(x) && textOf(', '(textOf(']] }, ['young']],
     ['thirteen', 'the oldest let go, waiting or not', { [HELPER]: [['out.splice(k < 0 ? 0 : k, 1);', 'out.splice(0, 1);']], [MANAGER]: [['orph.delete(over ? over[0] : orph.keys().next().value);', 'orph.delete(orph.keys().next().value);']] }, ['waits', 'helpers', 'onCard']],
     ['thirteen', 'the kept ends without a bound', { [DOOR]: [['while (m.size > KEPT_ENDS_MAX) m.delete(m.keys().next().value);', '']] }, ['ends']],
+    ['fourteen', 'the helper\'s id not asked of the task records at the opening', { [GATE]: [['mm.helperAskRecordsFor(parentToolUseId, helperIdOf(session, parentToolUseId))', 'mm.helperAskRecordsFor(parentToolUseId)']] }, ['seeded', 'buttons', 'after']],
+    ['fourteen', 'no way back to the helper\'s window', { [GATE]: [['  return held ? held.parentToolUseId || helperParentFromTaskRecords(held.agentId, session._taskRecords) : null;', '  return null;']] }, ['after']],
+    ['fourteen', 'a fetch asked again known by its call id alone', { [GATE]: [[', agentId: helperIdOf(session, parentToolUseId) }', ' }']] }, ['refetch']],
   ];
-  const whole = { one: r1, two: r2, three: r3, four: r4, five: r5, six: r6, seven: r7, eight: r8, nine: r9, ten: r10, eleven: r11, twelve: r12, thirteen: r13 };
+  const whole = { one: r1, two: r2, three: r3, four: r4, five: r5, six: r6, seven: r7, eight: r8, nine: r9, ten: r10, eleven: r11, twelve: r12, thirteen: r13, fourteen: r14 };
   let n = 0;
   for (const [scene, lost, edit, facts] of REDS) {
     const K = copyOf(`red-${++n}`, edit);

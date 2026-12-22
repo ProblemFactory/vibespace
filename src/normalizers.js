@@ -78,8 +78,13 @@ function helperCallFor(session, msg) {
   }
   const rid = msg.type === 'control_response' ? (msg.response && msg.response.request_id) : msg.request_id;
   const hit = mm && typeof mm.helperAskById === 'function' ? mm.helperAskById(rid) : null;
-  return (hit && hit.card && hit.card.toolCallId) || null;
+  if (hit) return (hit.card && hit.card.toolCallId) || null;
+  // B-54e3 unit 6: one held with no card — by the call its own record names, else by the task records, as the request itself is above
+  const held = mm && typeof mm.heldAskById === 'function' ? mm.heldAskById(rid) : null;
+  return held ? held.parentToolUseId || helperParentFromTaskRecords(held.agentId, session._taskRecords) : null;
 }
+/** the helper a call started, by the session's task records (`task_started` names both ids) → its id, or null */
+const helperIdOf = (session, call) => { const r = call != null && session._taskRecords ? session._taskRecords[call] : null; return (r && r.started && r.started.task_id) || null; };
 function routeToHelperView(session, msg) {
   if (!isControlRecord(msg) || !session || !session._subNormalizers || !session._subNormalizers.size) return false;
   const ptuid = helperCallFor(session, msg);
@@ -94,7 +99,7 @@ function seedHelperView(session, parentToolUseId, sub) {
   const mm = session && session._normalizer;
   if (!mm || typeof mm.helperAskRecordsFor !== 'function' || !sub) return 0;
   let n = 0;
-  for (const rec of mm.helperAskRecordsFor(parentToolUseId)) { try { sub.processLive(rec); n++; } catch (e) { console.warn('[normalizer] helper view seed skipped:', e.message); } }
+  for (const rec of mm.helperAskRecordsFor(parentToolUseId, helperIdOf(session, parentToolUseId))) { try { sub.processLive(rec); n++; } catch (e) { console.warn('[normalizer] helper view seed skipped:', e.message); } }
   return n;
 }
 /** THE HELPER'S OWN RESULT (verify r3 — the table's result-allow / result-deny
@@ -124,7 +129,7 @@ function helperResultBind(session, parentToolUseId, toolUseId) {
   const m = block ? null : (Array.isArray(sub.messages) ? sub.messages.find((x) => x && x.toolCallId === tid) : null);
   const input = block ? block.input : (m && Array.isArray(m.content) && m.content[0] ? m.content[0].input : null);
   const name = block ? block.name : (m ? m.toolName : null);
-  return name === 'WebFetch' && input && typeof input.url === 'string' ? { parentToolUseId, url: input.url } : null;
+  return name === 'WebFetch' && input && typeof input.url === 'string' ? { parentToolUseId, url: input.url, agentId: helperIdOf(session, parentToolUseId) } : null;
 }
 function applyHelperResults(session, mm, msg) {
   const c = msg.message && msg.message.content;
