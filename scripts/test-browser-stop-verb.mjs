@@ -562,7 +562,7 @@ console.log('— 主开发 r14958: a lease follows its conversation (a resume\'s
     ok(awy.code === 'no_holder' && /a person's own browsing holds it \(away for under a minute\)/.test(awy.why) && rowAwy.keepMs > 0 && /their browsing lapses \d+ (h|min) after they left \(in \d+ (h|min)\)/.test(awy.why) && /its idle clock stops it 10 min later/.test(awy.why) && liveId(np3.id),
       'r14958 (D) the person\'s row AWAY ⇒ «a person\'s own browsing holds it (away for …)», when it lapses and what follows (the idle clock\'s 10 min)', awy);
     const rd = verdictOn(MD, rowDrv), ra = verdictOn(MD, rowAwy);
-    ok(rd.code === 'no_holder' && /its own idle clock stops it/.test(rd.why) && /its own idle clock stops it/.test(ra.why) && !/person/.test(ra.why), 'RED CONTROL (D): the release\'s line says «no conversation holds it — its own idle clock stops it» while the person DRIVES it and while their row holds it away', { rd: rd.why, ra: ra.why });
+    ok(rd.code === 'no_holder' && /its own idle clock stops it/.test(rd.why) && /its own idle clock stops it/.test(ra.why) && !/person/.test(ra.why.replace(B.STOP_DOOR, '')), 'RED CONTROL (D): the release\'s line says «no conversation holds it — its own idle clock stops it» while the person DRIVES it and while their row holds it away', { rd: rd.why, ra: ra.why });
   }
   try { await keeper.stop(np3.id, { why: 'user' }); } catch { }
   // no row: the clock ON (its end in minutes) and OFF (browser.idleTimeoutMs 0)
@@ -666,7 +666,7 @@ console.log('— 主开发 r14958: a lease follows its conversation (a resume\'s
     try { k2 = mkAt(new Set([KEY_A])); heldNow = k2.held(); marked = k2.endHelper(c.handle, 'a suite'); } catch (e) { threwCode = (e && (e.code || e.name)) || 'error'; }
     finally { try { if (k2) k2.shutdown(); } catch { } if (asRoot) { fs.rmdirSync(SF); fs.renameSync(SF + '.aside', SF); } else fs.chmodSync(SF, 0o644); }
     const after = fs.readFileSync(SF, 'utf8');
-    const k3 = mkAt(new Set()); const kid = { ...(k3._reg().children[c.handle] || {}) }; k3.reconcile({ graceMs: 0 }); const reaped = !k3._reg().children[c.handle]; k3.shutdown();
+    const k3 = mkAt(new Set()); k3.held(); const kid = { ...(k3._reg().children[c.handle] || {}) }; k3.reconcile({ graceMs: 0 }); const reaped = !k3._reg().children[c.handle]; k3.shutdown();
     ok(heldNow === true && marked === false && threwCode === null && after === before && kid.parent === KEY_A && !kid.endedAt && reaped,
       'r14986 endHelper while the registry is HELD: refused (false), NOTHING written (the file\'s bytes unchanged, no end mark); the parent rule still ends the handle once it reads (the parent gone, the boot\'s call)', { heldNow, marked, threwCode, same: after === before, kid, reaped });
   }
