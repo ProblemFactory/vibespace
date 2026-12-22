@@ -70,7 +70,6 @@
 "scripts/test-helper-ask-ui.mjs": 1,
 "scripts/test-job-hub-main.mjs": 1,
 "scripts/test-jobs-browser.mjs": 2,
-"scripts/test-jobs-triage.mjs": 1,
 "scripts/test-keeper-sweep-yields.mjs": 6,
 "scripts/test-model-providers.mjs": 1,
 "scripts/test-mount-daemon-start.mjs": 2,

@@ -130,7 +130,7 @@ export const TABLES = Object.freeze([
   ['test-record-clear-census', SRC, ['H2b every site that keeps a layout record', 'H3 THE BELT', 'H3 each declaration matches', 'H4 every long-lived Map / Set']],
   ['test-spend-paths', CODE, ['§5e every charge that builds', '§2b TAINT', 'B-64c1 CENSUS']],
   ['test-jobs-addressed', SRC, ['census row:']],
-  ['test-jobs-triage', CODE, ['EVERY DOOR THAT CAN START A JOB']],
+  ['test-jobs-store-writer', CODE, ['EVERY DOOR THAT CAN START A JOB']],
   ['test-job-model', SRC, ['every lane the ladder / engine journals']],
   ['test-job-hub-main', SRC, ['THE CENSUS: every road that ends']],
   ['test-boot-restore-batches', SRC, ['synchronous reads of a record left']],
