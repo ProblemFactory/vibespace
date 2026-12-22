@@ -163,7 +163,7 @@ const E = (k) => process.env[k] || null;
 const root = E('AGENT_BROWSER_SOCKET_DIR') || path.join(ST, 'default-root'); const ns = E('AGENT_BROWSER_NAMESPACE') || 'default'; const sess = E('AGENT_BROWSER_SESSION') || 'default';
 const out = (o) => { console.log(JSON.stringify(o)); };
 if (argv[0] === '--version') { console.log('agent-browser 0.38.2'); process.exit(0); }
-fs.appendFileSync(path.join(ST, 'ab.log'), JSON.stringify({ argv, cdp, ns, sess, root: E('AGENT_BROWSER_SOCKET_DIR'), profile: E('AGENT_BROWSER_PROFILE'), config: E('AGENT_BROWSER_CONFIG'), envCdp: E('AGENT_BROWSER_CDP'), headed: E('AGENT_BROWSER_HEADED') }) + '\\n');
+fs.appendFileSync(path.join(ST, 'ab.log'), JSON.stringify({ argv, cdp, ns, sess, root: E('AGENT_BROWSER_SOCKET_DIR'), profile: E('AGENT_BROWSER_PROFILE'), config: E('AGENT_BROWSER_CONFIG'), envCdp: E('AGENT_BROWSER_CDP'), headed: E('AGENT_BROWSER_HEADED'), webmcp: E('AGENT_BROWSER_NO_WEBMCP') }) + '\\n');
 const sdir = path.join(root, 'fake-sessions', ns); const sfile = path.join(sdir, sess);
 const dstate = path.join(ST, 'driver-' + ns + '.json');
 const readD = () => { try { return JSON.parse(fs.readFileSync(dstate, 'utf8')); } catch { return null; } };
@@ -217,6 +217,14 @@ await k._runtime.exec(k.nsOf(pA.id), ['tab', 'list', '--json'], o);
 await k._runtime.streamPort(k.nsOf(pA.id), { session: o.session, extraEnv: o.extraEnv });
 const viaRuntime = abLog().slice(rt0);
 ok(viaRuntime.length >= 2 && verdictOf(viaRuntime.every((c) => c.cdp === recA.cdpUrl && c.cdp === o.extraEnv.AGENT_BROWSER_CDP && c.root === recA.socketDir && c.profile === null && c.envCdp === null && c.headed === null && c.ns === 'vs-' + pA.id && c.sess === o.session && path.basename(c.config || '') === 'machine.json')), 'a lease-session call (tab list, the stream\'s status) runs `--cdp <the SAME ws url the agent\'s pairs carry>` FIRST in the config\'s own root — no profile dir, no env CDP, no launch key, the lease file', viaRuntime);
+// row B-4112 (主开发 r15036): THE ATTACH ROAD's launch decides the WebMCP pair ONCE and stamps the record; its attached calls and the
+// agent's answer follow the stamp — and a record without one (a browser running at the hub's update) gets nothing until its next launch
+{
+  const forIt = [`AGENT_BROWSER_SESSION=${o.session}`, `AGENT_BROWSER_NAMESPACE=${k.nsOf(pA.id)}`], call = async () => { const n0 = abLog().length; await k._runtime.exec(k.nsOf(pA.id), ['tab', 'list', '--json'], o); return { calls: abLog().slice(n0).map((c) => c.webmcp), answer: k.webmcpPairsForAnswer({ pairs: forIt }).join() }; };
+  const stamped = recA.webmcpOff; delete recA.webmcpOff; const bare = await call(); recA.webmcpOff = stamped; const withIt = await call();
+  ok(stamped === true && verdictOf(viaRuntime.every((c) => c.webmcp === '1')) && verdictOf(withIt.calls.length === 1 && withIt.calls[0] === '1' && withIt.answer === 'AGENT_BROWSER_NO_WEBMCP=1'), 'B-4112 the attach road stamps its launch: every attached call and the agent\'s answer carry the pair', { stamped, viaRuntime: viaRuntime.map((c) => c.webmcp), withIt });
+  ok(verdictOf(bare.calls.length === 1 && bare.calls[0] === null && bare.answer === ''), 'B-4112 …and the same browser WITHOUT the stamp (one running at the update) gets the pair on no call and in no answer', bare);
+}
 fs.mkdirSync(path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pB.id), { recursive: true });
 // B's session lives in ITS root (another config) — must survive A's stop
 fs.mkdirSync(path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pB.id, 'fake-sessions', 'vs-' + pB.id), { recursive: true });

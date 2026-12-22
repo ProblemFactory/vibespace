@@ -7,8 +7,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** Write the fake into `binDir` (as `agent-browser`) and a fake CloakBrowser `chrome` beside it; returns readers over
- *  the logs the fake writes into `stateDir` (launches / opens / closes). */
-export function writeFakeAgentBrowser(binDir, stateDir) {
+ *  the logs the fake writes into `stateDir` (launches / opens / closes).
+ *  `launchIdentity` (row B-4112, 主开发 r15062: OPT-IN — some fourteen scripts share this fake, and one that does not ask gets the fake as
+ *  it was): a command whose WebMCP value differs from its browser's launch starts that browser again, and `stream status` answers. */
+export function writeFakeAgentBrowser(binDir, stateDir, { launchIdentity = false } = {}) {
   fs.mkdirSync(binDir, { recursive: true });
   fs.mkdirSync(stateDir, { recursive: true });
   fs.writeFileSync(path.join(binDir, 'agent-browser'), `#!${process.execPath}
@@ -44,6 +46,15 @@ if (a === '--version') {
 }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? (s.version || '0.38.1') : null } }); process.exit(0); }
 { const s = read(); if (s && alive(s.pid) && s.version && s.version !== MYV) { process.stderr.write('⚠ Daemon version mismatch detected, restarting...\\n'); try { process.kill(s.pid, 'SIGKILL'); } catch { } const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); fs.appendFileSync(path.join(st, 'restarts.log'), JSON.stringify({ ns, from: s.version, to: MYV, oldPid: s.pid, pid: c.pid }) + '\\n'); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s, pid: c.pid, version: MYV, restart: true }) + '\\n'); writeState({ ...s, pid: c.pid, version: MYV }); } }
+// row B-4112 (主开发 r15036; opt-in, r15062): THE LAUNCH IDENTITY, for the one switch these suites judge — 0.38.2 counts webmcp in a
+// browser's launch hash (cli/src/native/actions.rs 324) and a command whose value differs closes the browser and starts it again
+// (5060–5096). The value a command asks: the pair it carries (off), else THE DAEMON'S OWN — it inherited the environment of the call that
+// spawned it (5011–5018; connection.rs 877). So a pair ADDED to a browser started without it restarts it, one dropped does not. EVERY
+// command but session info, --version (both above) and close --all sends the launch first (cli/src/main.rs 1917) — a live view's stream
+// status too. An attached session (a CDP url) is another daemon and never launches. A restart here = the browser's number + 1
+const LAUNCH_IDENTITY = ${launchIdentity === true};
+const mcpOff = ['1', 'true', 'yes'].includes(process.env.AGENT_BROWSER_NO_WEBMCP);
+if (LAUNCH_IDENTITY && !(a === 'close' && b === '--all') && !process.env.AGENT_BROWSER_CDP) { const s = read(); if (s && alive(s.pid) && typeof s.webmcpOff === 'boolean') { const asks = mcpOff || s.daemonOff; if (asks !== s.webmcpOff) { const from = s.browserNo; s.browserNo = from + 1; s.webmcpOff = asks; writeState(s); fs.appendFileSync(path.join(st, 'relaunches.log'), JSON.stringify({ ns, verb: argv.slice(0, 2).join(' '), from, to: s.browserNo, asks: asks ? 'off' : 'on' }) + '\\n'); } } }
 const tabNew = a === 'tab' && b === 'new';
 const winNew = a === 'window' && b === 'new'; // row B-1202: a new window's tab (0.38.2's answer below: a tab label, no targetId)
 if (a === 'open' || tabNew || winNew) {
@@ -57,7 +68,7 @@ if (a === 'open' || tabNew || winNew) {
     { const hf = path.join(st, 'hold-open-' + ns), t0 = Date.now(); while (fs.existsSync(hf) && Date.now() - t0 < 8000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); }
     if (fs.existsSync(path.join(st, prefix.exe ? 'fail-cloak' : 'fail-plain'))) { process.stderr.write('fake: the browser did not start\\n'); process.exit(1); }
     const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref();
-    s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null, ...prefix, session: process.env.AGENT_BROWSER_SESSION || null, config: cfgOf(), version: MYV, tz: process.env.TZ || null };   // B-9584 U2b: the zone its browser would get
+    s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null, ...prefix, session: process.env.AGENT_BROWSER_SESSION || null, config: cfgOf(), version: MYV, tz: process.env.TZ || null, ...(LAUNCH_IDENTITY ? { webmcpOff: mcpOff, daemonOff: mcpOff, browserNo: 1 } : {}) };   // B-9584 U2b: the zone its browser would get · row B-4112: the launch's WebMCP value, its daemon's own, its browser's number
     writeState(s);
     fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s }) + '\\n');
   }
@@ -79,6 +90,8 @@ if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s &&
 // B-fad2 (主开发 r14015): «set viewport W H» under a running browser's pairs — logged (sets.log: the namespace, the session, the size), answered
 // as the driver does; with no browser running it fails, as the driver's own set would launch one and the keeper never asks it then
 if (a === 'set' && b === 'viewport') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } fs.appendFileSync(path.join(st, 'sets.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, w: Number(argv[2]), h: Number(argv[3]) }) + '\\n'); out({ success: true, data: { width: Number(argv[2]), height: Number(argv[3]) } }); process.exit(0); }
+// row B-4112 (r15062): the live view's ask, for the suite that asked for the launch identity — a running browser's stream port
+if (LAUNCH_IDENTITY && a === 'stream' && b === 'status') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { enabled: true, port: 19333, connected: false, screencasting: false } }); process.exit(0); }
 out({ success: false, error: 'fake agent-browser: unknown verb ' + raw.join(' ') }); process.exit(1);
 `, { mode: 0o755 });
   const cloakExe = path.join(binDir, 'cloak-chrome');
@@ -87,6 +100,8 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + raw.join(' ')
   return {
     bin: path.join(binDir, 'agent-browser'), cloakExe,
     launches: () => readLog('launches.log'), opens: () => readLog('opens.log'), closes: () => readLog('closes.log'), calls: () => readLog('calls.log'), restarts: () => readLog('restarts.log'), sets: () => readLog('sets.log'),
+    /** row B-4112 (with `launchIdentity`): the browsers a differing launch view closed and started again ({ns, verb, from, to, asks}); and a namespace's state */
+    relaunches: () => readLog('relaunches.log'), stateOf: (ns) => { try { return JSON.parse(fs.readFileSync(path.join(stateDir, ns + '.json'), 'utf8')); } catch { return null; } },
     /** SIGKILL every daemon the fake started (the suite's exit hook). */
     reap: () => { for (const l of readLog('launches.log')) if (l.pid) { try { process.kill(l.pid, 'SIGKILL'); } catch { /* gone */ } } },
   };

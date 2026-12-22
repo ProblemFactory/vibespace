@@ -17,7 +17,9 @@
 //   ④ an agent's bearer on Approve ⇒ 403 agent_forbidden; the user's Approve ⇒ 409 proposal_unavailable; nothing moved
 //   ⑤ a reload draws the same card from the keeper's record (unavailable, still no buttons); the For-you popup row shows
 //      the sentence and offers no Approve
-// SKIPs by name: no chrome / dtach (everything); no real agent-browser (①). VS_SHOT_DIR=<dir> keeps the screenshots. ~40 s.
+//   ⑥ row B-4112: a conversation's own browser RUNNING AT THE HUB's UPDATE (started without the WebMCP pair) is the same Chrome after
+//      it, its page and typed text standing; CONTROL: the pair set by hand on the same command starts another Chrome
+// SKIPs by name: no chrome / dtach (everything); no real agent-browser (① and ⑥). VS_SHOT_DIR=<dir> keeps the screenshots. ~60 s.
 import { execSync, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,7 +31,9 @@ import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, realClicker,
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980 / r6091 (a): a suite signals a process only by its pid AND its start time
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { createHeld, holdBrowserRecords, holdSocketDaemons, holdAgentBirth, endHeld, verdict, verdictJudged, tiedUnder, REAL_PROC } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
+import { createHeld, holdBrowserRecords, holdSocketDaemons, holdAgentBirth, endHeld, verdict, verdictJudged, tiedUnder, REAL_PROC, heldTable, socketPlaces, ownProcesses } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
+import { mutantCopies, copiesCensus } from './mutant-copy.mjs';   // ⑥: hub 1 is a copy of the keeper that does not stamp a launch
+import { anchored } from './scratch.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const V = require('../src/browser-verbs.js');
@@ -88,9 +92,12 @@ if (fs.existsSync(realBrowsers)) fs.symlinkSync(realBrowsers, path.join(fakeHome
 fs.writeFileSync(path.join(fakeHome, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs('--no-sandbox') }));
 
 // ── the LOCAL fixture page (never a vendor site): a title + a path that read like Google's refusal, and a beacon ──
-const hits = [];
+const hits = [], beats = [];
 const pageSrv = http.createServer((req, res) => {
   const u = new URL(req.url, `http://${req.headers.host || HOST}`);
+  // ⑥ (row B-4112): a page that stands — an id made at its load and its field's text, told every 400 ms; kept apart from `hits`
+  if (u.pathname === '/beat') { beats.push({ at: Date.now(), id: u.searchParams.get('id') || '', v: u.searchParams.get('v') || '' }); res.writeHead(204); res.end(); return; }
+  if (u.pathname === '/stand') { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>A form</title><input id=t><script>const id = Math.random().toString(36).slice(2); const beat = () => fetch(\'/beat?id=\' + id + \'&v=\' + encodeURIComponent(document.getElementById(\'t\').value)).catch(() => {}); beat(); setInterval(beat, 400);</script>'); return; }
   hits.push({ at: Date.now(), path: u.pathname, host: String(req.headers.host || ''), wd: u.searchParams.get('wd'), p: u.searchParams.get('p') || '', mc: u.searchParams.get('mc'), t: u.searchParams.get('t') || '', ua: u.searchParams.get('ua') || '', via: String(req.headers['proxy-connection'] || req.headers.via || '') });
   if (u.pathname === '/beacon') { res.writeHead(204); res.end(); return; }
   const title = /\/signin\/rejected/.test(u.pathname) ? 'This browser or app may not be secure' : 'Sign in';
@@ -187,11 +194,12 @@ const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new'
 // verdict «stood after it: nought» as the suite's own last leg
 const held = createHeld({ say: (m) => console.error(`  ${m}`) });
 const END_ROOTS = [wt, fakeHome, stubDir];
+const UPD_DATA = path.join(stubDir, 'upd-data');   // ⑥'s own store (two hub lives of this process), under the run's root: read by the end as the hub's
 let endDone = null;
 function theEnd() {
   if (endDone) return endDone;
   try { holdAgentBirth(held, { env: { ...HUB_BASE_ENV, HOME: fakeHome }, roots: END_ROOTS.filter((r) => fs.existsSync(r)) }); } catch (e) { console.error(`  the end's read of the device agent's birth: ${e && e.message}`); }   // r9693: held only where its root lies under the run's own roots
-  try { const dd = path.join(wt, 'data'); if (fs.existsSync(path.join(dd, 'browser-profiles.json'))) holdBrowserRecords(held, END_ROOTS, [dd]); } catch (e) { console.error(`  the end's read of the keeper's records: ${e && e.message}`); }
+  try { for (const dd of [path.join(wt, 'data'), UPD_DATA]) if (fs.existsSync(path.join(dd, 'browser-profiles.json'))) holdBrowserRecords(held, END_ROOTS, [dd]); } catch (e) { console.error(`  the end's read of the keeper's records: ${e && e.message}`); }
   try { if (realAb.ok) holdSocketDaemons(held, { bin: realAb.path, env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: fakeHome }, roots: END_ROOTS.filter((r) => fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
   for (const c of [srv, chrome]) { if (!c || !(Number(c.pid) > 1) || c.exitCode !== null || c.signalCode !== null) continue; const id = REAL_PROC.idOf(Number(c.pid)); if (id && held.add(id, 'a process the suite started', 'its own spawn')) held.addTree(id, 'a process the suite started', 'its own spawn'); }   // not yet reaped: the pid is still the suite's child
   let ended = { signalled: [], hard: [] }; try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
@@ -439,6 +447,95 @@ try {
 } catch (e) {
   failed++; console.error('✗ threw: ' + (e && e.stack || e));
 }
+
+// ── ⑥ row B-4112 (主开发 r15036 / r15062): THE HUB's UPDATE OVER A RUNNING BROWSER, on the real driver ──
+// The driver counts its WebMCP switch in a browser's launch identity (agent-browser 0.38.2, cli/src/native/actions.rs 324 and 5060–5096):
+// the pair laid on a browser started WITHOUT it closes that browser and starts it again, its tabs and typed text gone. Two hub lives over
+// ONE store, each the product's own keeper behind its own /resolve route, the agent's commands by the shipped CLI:
+//   hub 1 = a copy that does not stamp a launch (a release before the pair): the agent opens a page in the conversation's own browser and
+//           types into it; the hub ends as at an update — the browser stands
+//   hub 2 = THIS tree's keeper adopts it; a live view left open asks its port, the hub asks its address again, the agent's next command runs
+// THE JUDGMENT: Chrome's number under that daemon (its pid with its start) is the same, and the very page instance — an id the page made at
+// its load — still beats with the typed text in its field. THE CONTROL: the same command by the same road, ONE difference — the pair set by
+// hand in the route's answer ⇒ another Chrome number, and that page instance beats no more. A driver that does not restart on the pair
+// measures nothing: the control's red says so. Nothing of the machine's own is read or named; the end holds this store's browser too.
+console.log('⑥ B-4112: a browser running at the hub\'s update — the same Chrome, its page and its typed text, on the real driver');
+if (realAb.ok) {
+  const U = { why: null }, TYPED = 'half a form';
+  const plainly = (t) => String(t || '').replace(/vsst_[A-Za-z0-9_-]+/g, 'vsst_<masked>').replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?/g, '<addr>').replace(/\s+/g, ' ').trim().slice(-300);
+  let updSrv = null; const hubs = [];
+  try {
+    const K = require('../src/server/browser-keeper.js'), BE = require('../src/server/browser-env.js'), FF = require('../src/browser-facts.js'), BST = require('../src/browser-stream.js'), RT = require('../src/routes/browser.js'), express = require('express');
+    const KEY = 'bk-0000b411', TOKEN6 = 'vsst_bprop_update', QUIET = { log() { }, warn() { }, error() { }, info() { } };
+    const updEnv = { ...oneScrub(null, HUB_BASE_ENV, HUB_BASE_ENV.XDG_RUNTIME_DIR), ...VNC_ENV, PATH: HUB_PATH, HOME: fakeHome };   // what the suite's own hub is handed
+    const places = socketPlaces();
+    const spawnOf = BE.create({ dataDir: UPD_DATA, homeDir: fakeHome, env: updEnv, serverSetting: () => undefined, log: QUIET, facts: { floor: async () => ({ state: 'ok' }) }, ...(places.socketDirBase ? { socketDirBase: places.socketDirBase } : {}) }).envFor({ browserKey: KEY });
+    const session = { agentToken: TOKEN6, _browserKey: KEY, _browserVariant: spawnOf.variant, _browserEnv: spawnOf.pairs, name: 'Update scene', cwd: CWD };
+    const app = express(); app.use(express.json()); app.use(RT.router);
+    updSrv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+    const API6 = `http://127.0.0.1:${updSrv.address().port}`;
+    const served = (keeper) => RT.setup({ keeper, activeSessions: new Map([['sess-update', session]]), tasksForSession: () => [] });
+    const hub = (Kmod) => { const k = Kmod.create({ ...places, daemonTable: heldTable(held), dataDir: UPD_DATA, homeDir: fakeHome, env: () => updEnv, serverSetting: () => undefined, liveKeys: () => new Set([KEY]), runtime: FF.createBrowserRuntime({ env: updEnv }), facts: FF.createBrowserFacts({ env: updEnv }), log: QUIET, install: false }); hubs.push(k); return k; };
+    /** the agent's own command: the shipped CLI in the environment its shell has (its session's pairs, the hub's address, its token) */
+    const agent = (argv) => new Promise((resolve) => {
+      let out = ''; const c = spawn(process.execPath, ['--require', PW, CLI, ...argv], { env: { ...oneScrub(null, HUB_BASE_ENV, HUB_BASE_ENV.XDG_RUNTIME_DIR), ...VNC_ENV, PATH: HUB_PATH, HOME: fakeHome, ...BST.pairsToEnv(spawnOf.pairs), VIBESPACE_API: API6, VIBESPACE_SESSION_TOKEN: TOKEN6, VIBESPACE_SESSION_CWD: CWD }, cwd: CWD, stdio: ['ignore', 'pipe', 'pipe'] });
+      c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+      const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 90000);
+      c.on('close', (code) => { clearTimeout(t); resolve({ code, out: plainly(out), at: Date.now() }); });
+    });
+    /** Chrome's number(s) under the daemon: each main process (no --type=) by its pid AND start — the run's own daemon's children only */
+    const chromesOf = (daemon) => ownProcesses({ roots: END_ROOTS.filter((r) => fs.existsSync(r)), under: [daemon], without: ' --type=' }).filter((x) => /^(chrome(-headless.*)?|chromium.*)$/.test(x.comm)).map((x) => REAL_PROC.idOf(x.pid)).filter(Boolean).map((i) => `${i.pid} (start ${i.starttime})`);
+    /** …read until ONE stands (a Chrome on its way out, or a child not yet named, is waited past), 5 s at most; `not` = the number that must
+     *  have gone (the control's) — what is read last is what is judged */
+    const chromeOf = async (daemon, not = null) => { let l = []; for (let i = 0; i < 20; i++) { l = chromesOf(daemon); if (l.length === 1 && l[0] !== not) break; await sleep(250); } return l.join(' + ') || null; };
+    /** the page instance's beats in one window of 4 s that opens half a second after a command ended — the same window for both sides */
+    const beatsAfter = async (at, id) => { await sleep(Math.max(0, at + 4500 - Date.now())); return beats.filter((b) => b.id === id && b.at > at + 500 && b.at <= at + 4500); };
+    const must = (c, why) => { if (!c) throw new Error(why); };
+
+    // hub 1: no stamp, no pair
+    const KS = fs.readFileSync(path.join(repo, 'src/server/browser-keeper.js'), 'utf8'), COPIES = mutantCopies('bprop-update', repo);
+    const Kn = COPIES.load('src/server/browser-keeper.js', anchored(KS, ').length) rec.webmcpOff = true;\n    else delete rec.webmcpOff;\n', ').length) { /* a release before the pair: no stamp */ }\n', 'B-4112 no stamp at a launch'), 'no-stamp');
+    const k1 = hub(Kn); served(k1);
+    const opened = await agent(['open', `http://${HOST}:${PAGE_PORT}/stand`]);
+    must(opened.code === 0, `the agent's own «open» under hub 1 exited ${opened.code}: ${opened.out}`);
+    const typed = await agent(['fill', '#t', TYPED]);
+    must(typed.code === 0, `the agent's own «fill» under hub 1 exited ${typed.code}: ${typed.out}`);
+    for (let i = 0; i < 50 && !beats.some((b) => b.v === TYPED); i++) await sleep(200);
+    const page = (beats.filter((b) => b.v === TYPED).pop() || {}).id;
+    must(page, 'the page never beat with the typed text');
+    const id = (Object.values(k1._reg().browsers)[0] || {}).profileId, rec1 = k1._reg().browsers[id] || {};
+    U.daemon = rec1.pid; U.stamp1 = rec1.webmcpOff ?? null; U.before = await chromeOf(rec1.pid);
+    must(U.before && !U.before.includes(' + ') && U.stamp1 === null, `Chrome's number under hub 1 was not read as one browser started without the pair (${U.before}, stamp ${U.stamp1})`);
+    k1.shutdown();
+
+    // hub 2: this tree's keeper over the same store
+    const k2 = hub(K); await k2.boot(); served(k2);
+    const rec2 = k2._reg().browsers[id] || {};
+    U.adopted = rec2.state === 'ready' && !!rec2.adoptedAt && rec2.pid === U.daemon; U.stamp2 = rec2.webmcpOff ?? null;
+    must(U.adopted, `hub 2 did not adopt the running browser (state ${rec2.state}): ${plainly(rec2.lastError)}`);
+    const view = await k2.streamPortFor(BST.streamTargetFor({ browserKey: KEY, envPairs: spawnOf.pairs })), ep = await k2.cdpEndpointFor(id, { fresh: true });
+    must(view.ok && ep.ok, `the live view's ask or the address's was not answered (${view.code || 'ok'}, ${ep.code || (ep.ok ? 'ok' : plainly(ep.error))})`);
+    U.answer = k2.webmcpPairsForAnswer({ pairs: spawnOf.pairs });
+    const next = await agent(['get', 'url']);
+    must(next.code === 0, `the agent's next command under hub 2 exited ${next.code}: ${next.out}`);
+    U.after = await chromeOf(U.daemon); const stood = await beatsAfter(next.at, page);
+    U.next = next.out; U.stood = stood.length; U.kept = stood.length > 0 && stood.every((b) => b.v === TYPED);
+
+    // THE CONTROL: the same hub, route, CLI and command — the answer carries the pair, set by hand
+    served(Object.create(k2, { webmcpPairsForAnswer: { value: () => ['AGENT_BROWSER_NO_WEBMCP=1'] } }));
+    const hand = await agent(['get', 'url']);
+    must(hand.code === 0, `the control's command exited ${hand.code}: ${hand.out}`);
+    U.control = await chromeOf(U.daemon, U.after); U.controlSaid = hand.out; U.controlBeats = (await beatsAfter(hand.at, page)).length;
+    for (const r of copiesCensus(COPIES.files, COPIES.dir, repo, { label: '⑥ B-4112 CONTROL: ', minCopies: 1 })) check(r.name, verdictOf(!!r.pass), r.detail);
+  } catch (e) { U.why = plainly((e && e.message) || e); }
+  for (const k of hubs) { try { k.shutdown(); } catch { /* the end holds its record */ } }
+  if (updSrv) { try { updSrv.closeAllConnections(); updSrv.close(); } catch { /* the suite's exit ends it */ } }
+  if (U.why) check(`⑥ B-4112 a browser running at the hub's update — NOT FORMED: ${U.why}`, false, U);
+  else {
+    check(`⑥ B-4112 (主开发 r15036) a conversation's own browser, started without the pair and running at the hub's update: after the live view's ask, the hub's own and the agent's next command it is the SAME CHROME (${U.before} → ${U.after}), its page still open — the same page instance beat ${U.stood} times in the 4 s after it with the typed text in its field; no stamp added, no pair answered`, verdictOf(U.after === U.before) && verdictOf(U.stood >= 2 && U.kept) && verdictOf(U.stamp2 === null && U.answer.length === 0), U);
+    check(`⑥ B-4112 CONTROL (the same command by the same road, the pair set by hand): the driver closes that Chrome and starts another (${U.after} → ${U.control}) and the page instance beats no more (${U.controlBeats} in the same window) — else the driver in hand does not restart on the pair and the leg above measured nothing`, gateOf(!!U.control) && verdictOf(U.control !== U.after) && verdictOf(U.controlBeats === 0), U);
+  }
+} else skip('⑥ a browser running at the hub\'s update, on the real driver: ' + realAb.error);
 // THE END's OWN VERDICT (B-1279): what the run held, ended by identity — standing after its end: nought, judged
 {
   const E = theEnd();

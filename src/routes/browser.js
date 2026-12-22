@@ -1946,10 +1946,10 @@ function envBasis(f, { k = null, pairs = null, ephemeral = true } = {}) {
     // so the binary never searches ./agent-browser.json in the agent's directory (a remote session gets none:
     // its CLI composes one there by the same rule)
     if (typeof k.configFileFor === 'function') { const c = k.configFileFor({ ephemeral, pairs: Array.isArray(pairs) ? pairs : null }); if (c) out.config = c; }
-    // row B-4112: the WebMCP pair for the agent's own commands — the keeper's ONE rule over the config this answer names and the
-    // session's switches; `send` folds it into the answer's env (the CLI lays env on the driver child last). A remote session gets none
-    // here: its machine reads its own person's config (the paired machine's road follows with the next signed agent)
-    if (typeof k.webmcpPairsForAnswer === 'function') { const w = k.webmcpPairsForAnswer({ config: out.config || null, pairs: Array.isArray(pairs) ? pairs : null }); if (w.length) out.driverEnv = w; }
+    // row B-4112: the WebMCP pair for the agent's own commands — the one the answered browser was LAUNCHED with (its record's stamp, r15036:
+    // a differing value restarts it); `send` folds it into the answer's env (the CLI lays env on the driver child last). A remote session
+    // gets none here: its machine reads its own person's config (the paired machine's road follows with the next signed agent)
+    if (typeof k.webmcpPairsForAnswer === 'function') { const w = k.webmcpPairsForAnswer({ pairs: Array.isArray(pairs) ? pairs : null }); if (w.length) out.driverEnv = w; }
   }
   return out;
 }
