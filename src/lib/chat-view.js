@@ -5645,6 +5645,10 @@ class ChatView {
   _onLiveOp(op) {
     const mode = op.op === 'create' && op.message?.content?.[0]?.initData?.permissionMode;
     if (mode) this._onPermissionModeAck({ ok: true, mode });
+    // …and THE MODEL it names (主开发 r15802), where a jump to the tail is about to hold it: the jump's page may have its card already, and `_onOp` asks
+    // only for a card this view has not drawn. Said now, once: the person may pick another model before the page is here (one a rebuild holds is said
+    // after it, over its older status, as before)
+    if (this._tailHold && !this._resetPending && op.op === 'create') { this._liveInitModel(op.message); this._onOp({ ...op, modelSaid: true }); return; }
     this._onOp(op);
   }
 
@@ -5682,7 +5686,7 @@ class ChatView {
         if (op.message?.noticeKind === 'artifact') this._onArtifactCard(op.message, true); // lane artifacts-model: the LIVE birth (auto-open + the chip)
         // a harness with no server model facts: its LIVE init names the model (never a drawn record) — AFTER the dedup, as master's drawn
         // init did (round 11): a replayed copy of an init this view already drew never moves the chip back to an older model
-        if (!drawnBefore) this._liveInitModel(op.message);
+        if (!drawnBefore && !op.modelSaid) this._liveInitModel(op.message);
       } else if (op.op === 'edit') {
         this._onEditMessage(op.id, op.fields);
         // AFTER the assign: a coalescing collab edit carries the grown rows

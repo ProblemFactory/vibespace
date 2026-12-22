@@ -38,21 +38,22 @@ globalThis.requestAnimationFrame ||= (fn) => setTimeout(fn, 0);
 const viewOf = async (text, tag) => ({ proto: (await import(pathToFileURL(text ? M.write(VIEW, text, tag) : path.join(REPO, VIEW)).href)).ChatView.prototype,
   words: (say) => new Function('t', 'showToast', 'showConfirmDialog', `return ({ ${cut(text || view, '  async _onPermissionModeAck({', '\n  /** Kill + resume with the mode')} });`)((x) => x, say, async () => { say('RESTART?'); return false; }) });
 let records = 0;
-const began = (mode) => ({ id: 'i' + (++records), role: 'system', content: [{ initData: { permissionMode: mode } }] });
+const began = (mode, model) => ({ id: 'i' + (++records), role: 'system', content: [{ initData: { permissionMode: mode, ...(model ? { model } : {}) } }] });
 const create = (message, seq) => ({ type: 'msg', op: 'create', sessionId: 's1', message, ...(seq ? { seq } : {}) });
 /** a window: the real bar's doors on a bar that draws nothing, under the real view's roads on a list that draws nothing */
 const page = (Bar, View = Product, name = 'w1') => {
-  const said = [], bar = Object.assign(Object.create(Bar.prototype), { _askSeq: 0, _servedSeq: 0, _statusPermMode: 'default', _permModePrev: undefined, _pressBy: name || undefined, _sessionId: 's1', render() { }, _syncServed() { } });
-  const nothing = Object.fromEntries(['_applyLiveMeta', '_trace', '_judgeLostSends', '_hideTyping', '_turnSeqNote', '_syncReviewAvailability', '_noteEndedForkOf', '_noteRecordKind', '_liveInitModel', '_resetGapAfterJump', '_noteUserNav', '_forceScrollToBottom'].map((k) => [k, () => { }]));
+  const said = [], bar = Object.assign(Object.create(Bar.prototype), { _askSeq: 0, _servedSeq: 0, _statusPermMode: 'default', _statusModel: 'model-a', _permModePrev: undefined, _pressBy: name || undefined, _sessionId: 's1', render() { }, _syncServed() { } });
+  const nothing = Object.fromEntries(['_applyLiveMeta', '_trace', '_judgeLostSends', '_hideTyping', '_turnSeqNote', '_syncReviewAvailability', '_noteEndedForkOf', '_noteRecordKind', '_resetGapAfterJump', '_noteUserNav', '_forceScrollToBottom'].map((k) => [k, () => { }]));
   const v = Object.assign(Object.create(View.proto), View.words((x) => said.push(x)), nothing, { sessionId: 's1', _statusBar: bar, _loadingHistory: false, _pinned: true, _normEpoch: 'e1', _seqEpoch: 'e1', _lastSeq: 0,
     _messages: [], _elements: new Map(), _renderedMsgIds: new Set(), _total: 0, _windowStart: 0, _windowEnd: 0, _messageList: { querySelectorAll: () => [] }, _scrollBtn: { classList: { remove() { } } },
     _renderers: { renderSystemMsg: () => ({ el: null, sideEffect: {} }) }, _readerActs: () => [], _beginHistoryLoad: () => () => { }, _setPinned: (x) => { v._pinned = x; }, _resetJitterMs: () => 60000,
     applyStatus: (s) => bar.applyStatus(s), loadHistory: (slab, total, live, meta) => { v._loadingHistory = true; for (const m of slab) v._onCreateMessage(m); v._loadingHistory = false; if (meta.chatStatus) v.applyStatus(meta.chatStatus); } });
-  return { shown: () => bar._statusPermMode, said: () => said.join(' | '), hear: (word) => v._onPermissionModeAck(word), status: (s) => v.applyStatus(s), cards: () => v._messages.length,
+  return { shown: () => bar._statusPermMode, said: () => said.join(' | '), hear: (word) => v._onPermissionModeAck(word), status: (s) => v.applyStatus(s), cards: () => v._messages.length, chip: () => bar._statusModel, pick: (model) => bar.setModel(model),
     /** the menu's press → the frame that went to the hub */
     press: (mode) => { let sent = null; bar._ws = { send: (m) => { sent = m; } }; pressed.call(bar, mode, null, null); return sent; },
     /** a turn's start: live, as the socket hands it over, or drawn out of history */
-    turn: (mode, replay = false) => { const m = began(mode); if (!replay) { v._onLiveOp(create(m)); return m; } v._loadingHistory = true; v._onCreateMessage(m); v._loadingHistory = false; return m; },
+    turn: (mode, replay = false, model = null) => { const m = began(mode, model); if (!replay) { v._onLiveOp(create(m)); return m; } v._loadingHistory = true; v._onCreateMessage(m); v._loadingHistory = false; return m; },
+    release: () => v._releaseTailHold(v._tailHold),
     away: () => { v._pinned = false; v._total = 9; },   // its reader has scrolled back: the newest cards are not drawn here
     /** the press on ↓, whose page of history is on its way → the road that hands it over */
     jump: () => { let land; v._fetchMessagePage = () => new Promise((give) => { land = give; }); const done = v.jumpToBottom(); return (slab) => { land({ messages: slab, total: slab.length }); return done; }; },
@@ -133,6 +134,12 @@ console.log('— ② a turn\'s start —');
   const h = await held(Product), rh = await held(Late), a = await held(Product, 'plan'), ra = await held(Again, 'plan');
   ok(h === 'acceptEdits 1' && rh === 'default 1', 'a turn begins during a jump to the tail: the badge has its mode, the card is drawn once; RED (said where a live op is drawn): it never comes', { h, rh });
   ok(a === 'plan 1' && ra === 'acceptEdits 1', '…and a yes that comes after it, before the page: the yes stands; RED (every op speaks, a held one too): the older word is laid over it', { a, ra });
+  // …and the model it names, the same hole (主开发 r15802): a harness whose hub states no model facts has its chip from a live turn's start alone
+  const named = async (V, has, pick) => { const p = page(Real, V), land = p.jump(), m = p.turn('default', false, 'model-b[1m]'); if (pick) p.pick(pick); await land(has ? [m] : []); return `${p.chip()} ${p.cards()}`; };
+  const Replay = await copy('the-model-at-the-replay-alone', ["    if (this._tailHold && !this._resetPending && op.op === 'create') {", '    if (false) {']), Twice = await copy('the-model-said-twice', ['if (!drawnBefore && !op.modelSaid)', 'if (!drawnBefore)']);
+  const d = { has: await named(Product, true), not: await named(Product, false), pick: await named(Product, false, 'model-c') }, rd = { has: await named(Replay, true), pick: await named(Twice, false, 'model-c') };
+  ok(d.has === 'model-b 1' && d.not === 'model-b 1' && d.pick === 'model-c 1', 'the model of a turn that begins during a jump is on its chip, whether the page has its card or not; a model the person picks meanwhile stands', d);
+  ok(rd.has === 'model-a 1' && rd.pick === 'model-b 1', 'RED (asked at the replay alone, as in the release): the chip keeps the older model; RED (said twice): it is laid over the pick', rd);
   const newest = async (V) => { const p = page(Real, V); await p.hear(yes('bypassPermissions')); await p.jump()([began('default')]); return `${p.shown()} ${p.cards()}`; }, n = await newest(Product), rn = await newest(Drawing);
   ok(n === 'bypassPermissions 1' && rn === 'default 1', 'the newest record of the page a jump draws is a turn\'s start, and the mode was pressed since: the badge keeps the pressed one; RED (a drawing speaks): the mode of that turn', { n, rn });
   const gone = (V) => { const p = page(Real, V); p.resume('plan', ['default', 'default']); return `${p.shown()} ${p.cards()}`; }, g = gone(Product), rg = gone(Again);
@@ -146,8 +153,11 @@ console.log('— ② a turn\'s start —');
   ok(turned === 'acceptEdits acceptEdits 1' && o === 'plan plan 1' && ro === 'plan acceptEdits 1', 'a turn that begins meanwhile, and a yes after it: the last word stands, the card is drawn after the rebuild; RED (every op speaks): the held turn is laid over the yes', { turned, o, ro });
   const later = await wait(Product, async (p) => { await pressedNow(p); p.rebuild('acceptEdits'); }), missed = await wait(Product, async (p) => { await pressedNow(p); p.again('acceptEdits', ['default']); });
   ok(later === 'plan acceptEdits 0' && missed === 'acceptEdits acceptEdits 1', 'the page attaches once more meanwhile: that answer\'s status is the last word, whether it brings a whole history or only what was missed', { later, missed });
+  // the model chip's other roads stand as they were: nothing held, and a rebuild that waits while a jump is on its way (said after it, over its older status)
+  const spoken = page(Real), busy = page(Real); spoken.turn('default', false, 'model-b'); busy.jump(); const lay = busy.rebuild('default'); busy.turn('default', false, 'model-b'); const early = busy.chip(); busy.release(); lay();
+  ok(spoken.chip() === 'model-b' && early === 'model-a' && busy.chip() === 'model-b', 'a turn that nothing holds names its model; one that a rebuild holds names it after the rebuild', { held: early, after: busy.chip(), free: spoken.chip() });
   const calls = (re) => (view.match(re) || []).length, roads = { live: calls(/this\._onLiveOp\(msg\);/g), ops: calls(/this\._onOp\(op\);/g), other: calls(/this\._on(?:Live)?Op\(/g) };
-  ok(roads.live === 2 && roads.ops === 4 && roads.other === 6, 'both sockets\' roads, of a live view and of one that is only read, hand an op over as it arrives; the three that replay one do not', roads);
+  ok(roads.live === 2 && roads.ops === 4 && roads.other === 7, 'both sockets\' roads, of a live view and of one that is only read, hand an op over as it arrives; the three that replay one do not', roads);
 }
 
 console.log('— ③ the hub: the status of an attach names the mode in force —');
@@ -178,5 +188,5 @@ console.log('— ③ the hub: the status of an attach names the mode in force �
 }
 
 console.log('— the copies stand outside the tree —');
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 9 })) ok(r.pass === true, 'tree: ' + r.name, r.detail);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 11 })) ok(r.pass === true, 'tree: ' + r.name, r.detail);
 report();
