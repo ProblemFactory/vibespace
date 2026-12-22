@@ -40,7 +40,7 @@
 //   ⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050), over a loopback road that answers for the hub: (a) whatever answers, the
 //      report stays until the hub took it; (b) no redirect followed; (c) (l) bad reports never hold the good ones; (d) the pause one bad
 //      report caused ends when a new one is taken; (e) a target that is no hub, in its own words; (f) (m) the marks door ends no run of the
-//      forward door's; (g) (o) no pass follows another at 0 ms; (h) the file of the release before; (i) the hub's room; (j) (n) «taken» and
+//      forward door's; (p) one bad report's pause holds no marks; (g) (o) no pass follows another at 0 ms, none waits past its time; (h) the file of the release before; (i) the hub's room; (j) (n) «taken» and
 //      handed over only once on disk; (k) the doors' journal
 //   ⑫ THE ONE WHO FILED IT IS TOLD (lane fleet-feedback-marks — 主开发's plan B): a mark that names a release queues ONE free
 //      next-turn notice (session-status `feedback-handled`) for the conversation that filed the report — THREE ROADS, ONE
@@ -345,8 +345,8 @@ console.log('⑨ the bounds (PURE) and the hub that forwards to itself');
     const got = Object.entries(asked).map(([code, o]) => [code, FFM.validateForward({ ...good, ...o }, 5).code]);
     const fnOf = (rel, name) => read(rel).split(`function ${name}(`)[1].split('\n}\n')[0];
     const inValidate = new Set([...(fnOf('src/feedback-model.js', 'validate') + fnOf('src/feedback-forward-model.js', 'validateForward')).matchAll(/code: '([a-z_]+)'/g)].map((m) => m[1]));
-    ok(got.every(([a, b]) => a === b) && [...inValidate].sort().join() === Object.keys(asked).sort().join() && [...FFM.REPORT_CODES].sort().join() === [...Object.keys(asked).filter((c) => c !== 'origin_instance_missing'), 'too_large'].sort().join(),
-      'the codes that let a report go are the receiver\'s own (each earned by a body here; `too_large` the door\'s) — and never `origin_instance_missing`, which judges the instance: every report would go', { got, inValidate: [...inValidate], codes: FFM.REPORT_CODES });
+    ok(got.every(([a, b]) => a === b) && [...inValidate].sort().join() === Object.keys(asked).sort().join() && [...FFM.REPORT_CODES].sort().join() === [...Object.keys(asked).filter((c) => !/^origin_/.test(c)), 'too_large'].sort().join(),
+      'the codes that let a report go are the receiver\'s own (each earned by a body here; `too_large` the door\'s) — and never an `origin_…` one: the instance minted the id, so the word is the road\'s, or it judges the instance; every report would go', { got, inValidate: [...inValidate], codes: FFM.REPORT_CODES });
     const text = { text: 'x' }, held = [[400, 'text_missing', text], [400, 'text_missing', { text: ' ' }], [413, 'too_large', text], [413, 'too_large', { text: 'x'.repeat(FFM.LIMITS.bodyMax) }], [400, 'kind_unknown', text]].map(([s, c, r]) => FFM.sendVerdict(s, FFM.answerOf(CODE(c)), r)).join();
     ok(held === 'refused,drop,refused,drop,drop', 'a code lets a report go only when it can be true of it: «text_missing» of a report that has a text, «too_large» of one that is not are the road\'s (a relay that lost the body), the report kept', held);
     const words = [[0, null], [200, TAKEN.slice(0, 9)], [200, PAGE], [302, ''], [400, CODE('Not A Code <b>')], [413, PAGE], [401, CODE('unauthorized')], [503, PAGE]].map(([s, t]) => FFM.answerWord(s, t === null ? null : FFM.answerOf(t)));
@@ -661,12 +661,12 @@ console.log('⑪b THE REFUSING TARGET (row B-5786, 主开发 r12132): a target t
   const cliV = await runCli(Vi, ['list']);
   ok(cliV.code === 0 && Vi.fw.forwardOf((await mine(Vi))[0].id) === 'refused' && verdictOf(cliV.out.split('\n').filter((l) => /^ {2}fb-/.test(l)).every((l) => l.includes('· forward paused: the target refuses this instance'))),
     '(3) the filer\'s `vibespace-feedback list` says «forward paused: the target refuses this instance» beside its report', cliV.out + cliV.err);
-  const n3 = sentBy('ref-own');
-  for (let h = 1; h <= 23; h++) { clock = at3 + h * 3600e3; await Vi.fw.pump(); await Vi.fw.pullMarks(); }
-  ok(sentBy('ref-own') === n3 && pausedLines(Vi).length === 1 && items(tV).length === 1, '(3) the next 23 hours: NO request — the hourly passes and the marks pull wait for the daily look again', { sent: sentBy('ref-own') - n3 });
+  const posts = () => requests.filter(([t, m]) => t === 'ref-own' && m === 'POST').length, pulls = () => sentBy('ref-own') - posts(), n3 = posts(), g3 = pulls();
+  for (let h = 1; h <= 23; h++) { clock = at3 + h * 3600e3; await Vi.fw.pump(); if (h % 6 === 0) await Vi.fw.pullMarks(); }
+  ok(posts() === n3 && pulls() === g3 + 3 && Vi.fw.facts().paused.pausedUntil === at3 + DAY && Vi.fw.facts().refusing.count === 3 && pausedLines(Vi).length === 1 && items(tV).length === 1, '(3) the next 23 hours: NO report is sent, the hourly passes wait for the daily look; the marks pull goes on every 6 h (ONE report made the pause: it does not hold the marks) and its 401s move nothing', { sent: posts() - n3, pulls: pulls() - g3, f: Vi.fw.facts() });
   clock = at3 + DAY;
   const pr = await Vi.fw.pump();
-  ok(pr.paused === 1 && sentBy('ref-own') === n3 + 1 && Vi.fw.facts().paused.pausedUntil === clock + DAY && Vi.fw.facts().paused.probes === 1 && pausedLines(Vi).length === 1 && items(tV).length === 1,
+  ok(pr.paused === 1 && posts() === n3 + 1 && Vi.fw.facts().paused.pausedUntil === clock + DAY && Vi.fw.facts().paused.probes === 1 && pausedLines(Vi).length === 1 && items(tV).length === 1,
     '(3) the day ends ⇒ ONE look again; still 401 ⇒ paused one more day, said nothing again', { pr, facts: Vi.fw.facts() });
   refuse = null; clock += DAY;
   const pc = await Vi.fw.pump(), iv2 = tV.get(iv[0].id);
@@ -803,6 +803,7 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
       ['a relay that loses the origin key\'s header (the hub\'s real 400 origin_key_missing)', strip(FW.HEADER.toLowerCase())],
       ['a relay that loses the body\'s type (the hub\'s real 400 body_bad: it read no report)', strip('content-type')],
       ['the same relay before a hub of the release before (400 text_missing, of a report that has a text)', say(400, '{"error":"say what felt wrong","code":"text_missing"}', { 'content-type': 'application/json' })],
+      ['a relay that drops the body\'s origin (the hub\'s real 400 origin_id_bad: the id this instance minted)', (req, res, body) => { const o = JSON.parse(body); delete o.origin; const b = Buffer.from(JSON.stringify(o)); toHub(req, res, b, { ...req.headers, 'content-length': String(b.length) }); }],
       ['a 400 whose connection ends before its body does', cut(400, '{"error":"say what felt wrong","co')],
       ['a proxy\'s own 413', say(413, PAGE)],
     ];
@@ -822,6 +823,10 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
     const real = await through(FW, 'c-a'), red = await through(BYSTATUS, 'c-a-red');
     ok(real.every((x) => x === 'true,0,1'), `(a) ${ROADS.length} answers that are not the hub's (${ROADS.map(([w]) => w).join(' · ')}): the report stays in the outbox, and reaches the hub ONCE when the road is right`, real);
     ok(red.every((x) => x === 'false,0,0'), '(a) RED CONTROL — the verdict by the status alone: each of them takes the report off the outbox and the hub never has it', red);
+    // the hub's own door, asked itself: a body of no known type, and one that is no JSON, are 400 body_bad — never the word that drops a report
+    const bare = async (type, body) => { const r = await fetch(B.base + '/api/feedback/forward', { method: 'POST', headers: { authorization: 'Bearer ' + TOK, [FW.HEADER]: newKey(), ...(type ? { 'content-type': type } : {}) }, body }); return `${r.status} ${(await r.json()).code}`; };
+    const whole = JSON.stringify(FFM.wireBody(report('its type is lost'), { instance: 'pod-bare', version: null })), door3 = [await bare(null, whole), await bare('application/json', '{}'), await bare('application/json', whole.slice(0, 40))];
+    ok(door3.every((x) => x === '400 body_bad'), '(a) the hub asked itself: a body whose type was lost, an empty one and one cut are each 400 body_bad', door3);
     // the hub's own code for THIS report, its proxy's page beside it: only the first lets a report go
     const G = alone(FW, 'c-a-413'), big = report('x'.repeat(70 * 1024)), small = report('a report that is not too large');
     road = say(413, '{"error":"the report is over 64 KB","code":"too_large"}', { 'content-type': 'application/json' });
@@ -846,12 +851,13 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
     ok(red.elsewhere.length === 1 && red.elsewhere[0][1] === true, '(b) RED CONTROL — a redirect followed: that host is sent the report with this instance\'s origin key in its header', red);
   }
 
-  // (c) ONE BAD REPORT NEVER HOLDS THE REST: a layer refuses the words of ONE report; the two behind it go in the same pass, it waits
-  //     a day by itself. RED CONTROL: the release's pass (the oldest first, a refusal ends it)
+  // (c) ONE BAD REPORT NEVER HOLDS THE REST: a layer refuses the words of ONE report; the two behind it go in the same pass, it waits an hour,
+  //     then a day each time, by itself. RED CONTROLS: the release's pass (the oldest first, a refusal ends it); a day from the first refusal
   {
     const filter = (req, res, body) => (body.includes('WORDFILTER') ? say(403, PAGE)(req, res) : toHub(req, res, body));
     const NEXT = "    if (!best || a < b || (a === b && (Number(x.firstAt) || 0) < (Number(best.firstAt) || 0))) best = x;";
-    const FIRST = sender('first-only', { model: [[NEXT, '    if (!best) best = x;']], own: [['if (row.length >= most) {', 'if (row.length >= 1) {']] });
+    const FIRST = sender('first-only', { model: [[NEXT, '    if (!best) best = x;']], own: [['if (row.length >= FF.LIMITS.refusedReports) {', 'if (row.length >= 1) {']] });
+    const DAYNOW = sender('a-day-at-once', { model: [['const asideMs = (x) => (Number(x.refusals) > 1 ? LIMITS.reprobeMs : LIMITS.backoffMaxMs);', 'const asideMs = () => LIMITS.reprobeMs;']] });
     const scene = async (Mod, tag) => {
       const F = alone(Mod, tag), rows = [report('WORDFILTER refuses these words'), report('a good report behind it'), report('another good report behind it')];
       for (const r of rows) { clock += 1000; F.enqueue(r); }
@@ -862,16 +868,19 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
       return { F, rows, at0, p, f, f23, n23, asked, took: rows.map((r) => onHub(r.id)).join() };
     };
     const real = await scene(FW, 'c-c');
-    ok(real.p.sent === 2 && real.p.aside === 1 && real.took === '0,1,1' && real.f.queued === 1 && real.f.nextAt === real.at0 + DAY && !real.f.paused && real.f.refusing === null && real.n23 === 1 && real.F.forwardOf(real.rows[0].id) === 'waiting',
-      '(c) one report refused (a layer refuses its words, 403), two behind it: both reach the hub in the SAME pass; the refused one is kept and asked again in a day, by itself — no pause, no run against the target', { p: real.p, f: real.f, took: real.took, n23: real.n23 });
-    clock = real.at0 + DAY; await real.F.pump();
+    ok(real.p.sent === 2 && real.p.aside === 1 && real.took === '0,1,1' && real.f.queued === 1 && real.f.nextAt === real.at0 + HOUR && !real.f.paused && real.f.refusing === null && real.n23 === 2 && real.F.forwardOf(real.rows[0].id) === 'waiting',
+      '(c) one report refused (a layer refuses its words, 403), two behind it: both reach the hub in the SAME pass; the refused one is kept and asked again in an hour, then in a day, by itself — no pause, no run against the target', { p: real.p, f: real.f, took: real.took, n23: real.n23 });
+    clock = real.at0 + HOUR + DAY; await real.F.pump();
     const again = { n: real.asked(), f: real.F.facts() };
     road = null; clock = again.f.nextAt; await real.F.pump();
-    ok(again.n === 2 && again.f.queued === 1 && again.f.nextAt === real.at0 + 2 * DAY && !again.f.paused && real.F.facts().queued === 0 && onHub(real.rows[0].id) === 1 && !real.F.logs.some((l) => /^feedback forward paused/.test(l)), '(c) … asked ONCE a day while it is refused, never a pause; the layer gone, it goes too', again);
+    ok(again.n === 3 && again.f.queued === 1 && again.f.nextAt === real.at0 + HOUR + 2 * DAY && [' asked again in an hour', ' asked again in a day'].map((w) => real.F.logs.filter((l) => l.endsWith(w)).length).join() === '1,2' && !again.f.paused && real.F.facts().queued === 0 && onHub(real.rows[0].id) === 1 && !real.F.logs.some((l) => /^feedback forward paused/.test(l)), '(c) … asked ONCE a day while it is refused, never a pause; the layer gone, it goes too', again);
     real.F.stop();
     const red = await scene(FIRST, 'c-c-red');
     ok(red.took === '0,0,0' && red.f23.queued === 3 && red.n23 >= 20, `(c) RED CONTROL — the release's pass: the oldest is asked ${red.n23} times in the day and the two good reports behind it never go`, { f23: red.f23, took: red.took });
     red.F.stop();
+    const late = await scene(DAYNOW, 'c-c-day');
+    ok(late.n23 === 1 && late.f.nextAt === late.at0 + DAY, '(c) RED CONTROL — a day from the first refusal: a report the road refused once, by its own bad minute, waits the day', { n23: late.n23 });
+    late.F.stop();
   }
 
   // (d) THE PAUSE ONE BAD REPORT CAUSED ENDS BY ITSELF when a new report is taken (主开发 r15050's leg): alone in the outbox, refused three
@@ -952,7 +961,7 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
   // (f) THE MARKS DOOR ANSWERING A PAGE: a 200 that holds no list of marks ends no pause and no run, and moves no cursor. RED CONTROL: the
   //     release's order (the run and the pause ended at the status, before the page is read)
   {
-    const NOMARKS = "          if (!a || !Array.isArray(a.marks)) { if (!pages) yieldLook(); return { ok: false, why: 'no_marks', applied }; }";
+    const NOMARKS = "          if (!a || !Array.isArray(a.marks)) return { ok: false, why: 'no_marks', applied };";
     const PRIOR = sender('marks-by-status', { own: [[NOMARKS, "          if (!a || !Array.isArray(a.marks)) { state.refusing = null; if (state.pause) unpause('answered its feedback door'); return { ok: false, why: 'no_marks', applied }; }"]] });
     const scene = async (Mod, tag) => {
       const F = alone(Mod, tag); F.enqueue(report('refused while its marks door shows a page'));
@@ -1005,10 +1014,11 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
     const H = await instance('hub-full', { collector: TOK, dir: d }), F = alone(FW, 'c-i', { dir: od, target: () => ({ url: INGEST(H), token: TOK }) }), row = report('the 201st open report');
     F.enqueue(row); await F.pump();
     const f1 = F.facts(), why = F.forwardWhy(row.id), n1 = onDisk(H);
+    const direct = await forward(H, FFM.wireBody(report('asked of the door itself'), { instance: 'pod-full-hub', version: null }), k);   // the status, which no outbox shows
     H.store.setStatus(held[5].id, 'handled'); toNext(F); await F.pump();
     const n2 = onDisk(H);
-    ok(f1.queued === 1 && gateOf(why) && why.lastWhy === 'hub_full' && n1.length === held.length && n1.every((r) => r.status === 'open') && F.facts().queued === 0 && n2.length === held.length && !n2.some((r) => r.id === held[5].id) && n2.some((r) => r.origin.id === row.id) && H.logs.some((l) => l === '[feedback] the forward doors refused 1 request(s): hub_full'),
-      `(i) ${FFM.LIMITS.perOrigin} open reports of one origin on the hub: the next one is answered hub_full, the origin keeps it and every open one stands; one handled ⇒ it is taken`, { f1, why, n1: n1.length, n2: n2.length, logs: H.logs });
+    ok(f1.queued === 1 && gateOf(why) && why.lastWhy === 'hub_full' && direct.status === 503 && direct.body.code === 'hub_full' && n1.length === held.length && n1.every((r) => r.status === 'open') && F.facts().queued === 0 && n2.length === held.length && !n2.some((r) => r.id === held[5].id) && n2.some((r) => r.origin.id === row.id) && H.logs.some((l) => l === '[feedback] the forward doors refused 1 request(s): hub_full'),
+      `(i) ${FFM.LIMITS.perOrigin} open reports of one origin on the hub: the next one is answered 503 hub_full, the origin keeps it and every open one stands; one handled ⇒ it is taken`, { f1, why, direct, n1: n1.length, n2: n2.length, logs: H.logs });
     F.stop(); await H.close();
     const FULL = '  if (open(mine) >= LIMITS.perOrigin || open(forwarded) >= M.LIMITS.ring - LIMITS.ownRoom || open(any) >= M.LIMITS.ring) return { list: L, dropped: [], full: true };\n';
     const OLDADMIT = "  if (count(mine) >= LIMITS.perOrigin) { let k = -1; for (let j = 0; j < L.length; j++) if (mine(L[j]) && (k < 0 || L[j].lastAt < L[k].lastAt)) k = j; const gone = L[k].id; L.splice(k, 1); L.push(record); return { list: L, dropped: [gone] }; }\n";
@@ -1075,7 +1085,7 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
   //     three are set aside, each by itself — never a run against a target that takes reports. RED CONTROL: the row's end judged alone
   {
     const filter = (req, res, body) => (body.includes('WORDFILTER') ? say(400, PAGE)(req, res) : toHub(req, res, body));
-    const FULLROW = 'if (row.length >= most) { if (took) endRow(); else refusedPass(row, last, look, out); break; }';
+    const FULLROW = 'if (row.length >= FF.LIMITS.refusedReports) { if (took) endRow(); else refusedPass(row, last, look, out); break; }';
     const scene = async (Mod, tag) => {
       const F = alone(Mod, tag), bad = [1, 2, 3].map((i) => report(`WORDFILTER refuses bad report ${i}`)), good = report('a good one behind three bad ones');
       for (const r of bad) { clock += 1000; F.enqueue(r); }
@@ -1086,7 +1096,7 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
       F.stop();
       return out;
     };
-    const real = await scene(FW, 'c-l'), red = await scene(sender('row-alone', { own: [[FULLROW, 'if (row.length >= most) { refusedPass(row, last, look, out); break; }']] }), 'c-l-red');
+    const real = await scene(FW, 'c-l'), red = await scene(sender('row-alone', { own: [[FULLROW, 'if (row.length >= FF.LIMITS.refusedReports) { refusedPass(row, last, look, out); break; }']] }), 'c-l-red');
     ok(real.run1 === '1,3' && real.good === 1 && real.queued === 3 && real.paused === null && real.said === 0 && real.asks === 7, '(l) three bad reports and a good one: the good one goes at the next pass and the three wait a day, each by itself — seven requests in the day, no pause', real);
     ok(red.good === 1 && red.paused === 'not-hub' && red.said === 1, '(l) RED CONTROL — the row judged without what the pass took: a target that took a report is paused as one that refuses', red);
   }
@@ -1110,6 +1120,13 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
     const redC = await day(sender('last-status', { model: [[CHAIN, "  if (Number(run.status) === 403 && (Number(now) || 0) - (Number(run.since) || 0) >= LIMITS.refusedSpanMs) return 'pause';\n"]] }), 'c-m-red', [400, 401]), redM = await day(sender('marks-end-it', { own: [[MARKS, 'if (state.refusing) { state.refusing = null; save(); }']] }), 'c-m-post-red', [403]);
     ok(mixed.reason === 'refused' && mixed.afterH >= 24 && mixed.afterH <= 25 && /refuses this instance \(400 \/ 401, \d+ in a row\)/.test(mixed.line) && redC.reason === null, '(m) a target that refuses with one status and then another is paused once it has refused for a day, in true words (both statuses); RED CONTROL — the last status\'s own run alone: never', { mixed, redC });
     ok(post.reason === 'refused' && post.afterH >= 24 && post.afterH <= 25 && redM.reason === null, '(m) 403 at the forward door while the marks door answers its list every 6 h: paused after the day; RED CONTROL — the list of marks ends the forward door\'s run: never', { post, redM });
+    // the reason and the words are of the SAME answers: a 401, then a proxy's page three times in a row, is no hub (the form before: «refuses this instance (400, 3 in a row)»)
+    const turned = alone(FW, 'c-m-turned'), said4 = [401, 400, 400, 400]; turned.enqueue(report('refused, then a page')); let n4 = 0;
+    road = (req, res) => say(said4[n4++], PAGE)(req, res);
+    for (let k = 0; k < 4; k++) { toNext(turned); await turned.pump(); }
+    const t4 = { reason: (turned.facts().paused || {}).reason, line: turned.logs.filter((l) => /^feedback forward paused/.test(l)).join() }; turned.stop();
+    const coded = FFM.refusalSaid(FFM.refusalRun(null, 400, 1, { code: 'origin_key_missing' }));
+    ok(t4.reason === 'not-hub' && t4.line.includes('does not answer as a VibeSpace hub (400, 3 in a row)') && JSON.stringify(coded) === JSON.stringify({ reason: 'refused', status: '400 origin_key_missing', count: 1 }), '(m) the pause\'s reason and its words come from the same answers', { t4, coded });
   }
 
   // (n) A FILING WHOSE WRITE FAILED, FILED AGAIN: the agent is told to try again; its second try is a repeat of a record the forward never
@@ -1129,8 +1146,8 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
     ok(real.first === 'write_failed' && real.second === true && real.heard === 1 && real.same && red.heard === 0, '(n) a filing whose write failed is handed to the forward once it is on disk (its own second try, a repeat); RED CONTROL — the release\'s store never hands it over', { real, red });
   }
 
-  // (o) THE NEXT LOOK IS NEVER AT ONCE: a paused target that answers 503 under a version that changes each time; a file whose hold lies
-  //     beyond what a timer can hold; a target changed in the middle of a pass
+  // (o) THE NEXT LOOK IS NEVER AT ONCE, AND NEVER WAITED FOR LONGER THAN ITS OWN TIME: a paused target that answers 503 under a version
+  //     that changes each time; a hold, a pause and an aside sixty days ahead; a target changed in the middle of a pass
   {
     const LOOKHOLD = 'if (look) { state.holdUntil = now() + FF.backoffMs(1); save(); break; }';
     const flips = async (Mod, tag) => {
@@ -1143,18 +1160,64 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
     };
     const real = await flips(FW, 'c-o'), red = await flips(sender('look-at-once', { own: [[LOOKHOLD, 'if (look) { save(); break; }']] }), 'c-o-red');
     ok(real.still && real.wait >= 60e3 && red.wait === 0, '(o) the daily look met a 503 under another version: the next one is a minute away at least; RED CONTROL — at once, request after request while the versions differ', { real, red });
-    const d = path.join(scratchDir('feedback-forward-c-o-far'), 'data'); fs.mkdirSync(d, { recursive: true }); dirs.push(path.dirname(d));
-    const r = report('held by a clock that was wrong');
-    fs.writeFileSync(path.join(d, 'feedback-outbox.json'), JSON.stringify({ v: 1, key: newKey(), backfilled: true, holdUntil: clock + 60 * DAY, queue: [{ id: r.id, body: FFM.wireBody(r, { instance: 'pod-far', version: null }), tries: 1, firstAt: 1 }] }));
-    const n0 = timers.length, far = alone(FW, 'c-o-far', { dir: d }); far.start();
-    const armed = timers.slice(n0).map((t) => t.ms); far.stop();
-    ok(armed.length >= 1 && armed.every((ms) => ms <= DAY), '(o) no timer is armed for longer than a day (one past 24.8 days fires at once, again and again)', armed);
+    // a hold, a pause and an aside written by a clock that was wrong (sixty days ahead), each in a file of its own: the report GOES, now
+    const AHEAD = 'const stillAhead = (until, now, most) => { const t = Number(until) || 0; return t - now > most ? 0 : t; };', FAR = 60 * DAY, door = roadBase + '/api/feedback/forward';
+    const far = async (Mod, tag, state, item = {}) => {
+      const d = path.join(scratchDir('feedback-forward-c-o-' + tag), 'data'); fs.mkdirSync(d, { recursive: true }); dirs.push(path.dirname(d));
+      const r = report('held by a clock that was wrong');
+      fs.writeFileSync(path.join(d, 'feedback-outbox.json'), JSON.stringify({ v: 1, key: newKey(), backfilled: true, ...state, queue: [{ id: r.id, body: FFM.wireBody(r, { instance: 'pod-far', version: null }), tries: 1, firstAt: 1, ...item }] }));
+      road = null; const n0 = timers.length, F = alone(Mod, 'c-o-' + tag, { dir: d }); F.start();
+      const longest = Math.max(...timers.slice(n0).map((t) => t.ms)); await F.pump();
+      const out = `${onHub(r.id)}:${F.facts().queued}:${longest <= DAY ? 'a day at most' : 'longer'}`; F.stop();
+      return out;
+    };
+    const wrongs = async (Mod, tag) => [
+      await far(Mod, tag + '-hold', { holdUntil: clock + FAR }),
+      await far(Mod, tag + '-pause', { pause: { door, target: roadBase, by: 'cluster', version: null, status: 404, reason: 'no-door', since: clock, pausedUntil: clock + FAR, probes: 0, todoId: null } }),
+      await far(Mod, tag + '-aside', {}, { refusals: 2, aside: { door, until: clock + FAR } }),
+    ].join(' ');
+    const goes = await wrongs(FW, 'far'), waits = await wrongs(sender('waits-for-it', { model: [[AHEAD, 'const stillAhead = (until) => Number(until) || 0;']] }), 'far-red');
+    ok(goes === '1:0:a day at most 1:0:a day at most 1:0:a day at most' && waits === '0:1:longer 0:1:longer 0:1:longer', '(o) a hold, a pause and an aside sixty days ahead (a clock that was wrong wrote them) are over: each report goes at once, no timer is longer than a day; RED CONTROL — waited for: none goes, and a timer past 24.8 days fires at once, again and again', { goes, waits });
     let tgt = roadTarget; const M2 = alone(FW, 'c-o-moved', { target: () => tgt }), a = report('asked at the old target'), b = report('asked at the new one');
     M2.enqueue(a); clock += 1000; M2.enqueue(b);
     road = (req, res) => { tgt = { url: INGEST(B), token: TOK }; say(401, PAGE)(req, res); };
     const p = await M2.pump();
     ok(p.sent === 2 && p.aside === 0 && M2.facts().queued === 0 && onHub(a.id) === 1 && onHub(b.id) === 1, '(o) the target changed in the middle of a pass: a refusal at the old one is no fact of the new one — both reports go', { p, f: M2.facts() });
     M2.stop();
+  }
+
+  // (p) THE MARKS AND THE PAUSE (主开发 r15105): a pull that read no page gives the day's look back to the forward door; ONE bad report's pause
+  //     holds no marks, three different ones' does; a marks answer that names another release has the forward door asked at once.
+  //     RED CONTROLS: the look kept; the marks held by any pause
+  {
+    const refusals = async (Mod, tag, n) => {
+      const F = alone(Mod, tag); road = say(401, PAGE);
+      for (let i = 0; i < n; i++) { clock += 1000; F.enqueue(report(`refused, ${i + 1} of ${n}`)); }
+      for (let k = 0; k < 3; k++) { toNext(F); await F.pump(); }
+      return F;
+    };
+    const GIVE = ' finally { if (look) yieldLook(); }';
+    const EXITS = [say(302, '', { location: '/login' }), say(503, PAGE), (req, res) => res.destroy()];
+    const looks = async (Mod, tag) => {
+      const out = [];
+      for (const [i, exit] of EXITS.entries()) { const F = await refusals(Mod, `${tag}-${i}`, 3); clock += DAY; road = exit; await F.pullMarks(); out.push(F.facts().paused ? F.facts().nextAt - clock : 'no pause'); F.stop(); }
+      return out.join();
+    };
+    const back = await looks(FW, 'c-p'), kept = await looks(sender('look-kept', { own: [[GIVE, '']] }), 'c-p-red');
+    ok(back === '0,0,0' && kept === [DAY, DAY, DAY].join(), '(p) the marks door answers the day\'s look with a redirect, a 503 or nothing: the look is the forward door\'s, at once; RED CONTROL — kept: a day more, the forward door never asked', { back, kept });
+
+    const GO = '  return !!pause && pause.reason !== \'no-door\' && n > 0 && n < LIMITS.refusedReports;';
+    const page = (next, h = {}) => say(200, JSON.stringify({ marks: [], next, more: false }), { 'content-type': 'application/json', ...h });
+    const pull = async (Mod, tag, n) => {
+      const F = await refusals(Mod, tag, n), until = F.facts().paused && F.facts().paused.pausedUntil;
+      clock += 6 * HOUR; road = page(5); const r = await F.pullMarks(), f = F.facts();
+      const out = { asked: r.ok === true ? 'read' : r.why, since: f.marksSince, stands: !!f.paused && f.paused.pausedUntil === until };
+      road = page(6, { [FFM.VERSION_HEADER]: '2.369.600' }); await F.pullMarks();
+      out.moved = F.facts().nextAt - clock; F.stop();
+      return out;
+    };
+    const one = await pull(FW, 'c-p-one', 1), three = await pull(FW, 'c-p-three', 3), held = await pull(sender('marks-wait', { model: [[GO, '  return false;']] }), 'c-p-one-red', 1);
+    ok(one.asked === 'read' && one.since === 5 && one.stands && one.moved === 0 && three.asked === 'paused' && three.since === 0 && three.stands && held.asked === 'paused' && held.since === 0, '(p) a pause ONE bad report made does not hold the marks (the pull goes on, the pause keeps its day; another release in its answer ⇒ the forward door is asked at once); three different ones\' does; RED CONTROL — any pause holds them', { one, three, held });
   }
   road = null;
   for (const s of [ROAD, OTHER]) { s.closeAllConnections(); await new Promise((r) => s.close(r)); }

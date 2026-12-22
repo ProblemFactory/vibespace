@@ -19,10 +19,12 @@
 //                                  report is kept — row B-5786) | retry; answerWord(status, answer) → that answer in a word
 //   · nextDue(queue, now, door, asked) → the report asked next: the fewest tries, then the oldest (row B-5786: one refused report
 //                                  never stands before the rest); earlyLook(pause, run, queue) → a report never refused may
-//                                  go though the target is paused for refusing (fewer than three different ones were refused)
+//                                  go though the target is paused for refusing (fewer than three different ones were refused);
+//                                  marksGo(pause, run) → the marks may be asked then too; asideMs(x) → an hour, then a day
 //   · refusalRun(run, status, now, seen) / refusalVerdict(run, now) → the refused passes in a row, and whether they PAUSE the
 //                                  outbox now (row B-5786: a target that keeps refusing is said, never retried for ever)
-//   · refusalReason(status, code, said) / refusalSaid(run, status) → the pause's reason and what was answered, true of the run
+//   · refusalSaid(run)           → { reason, status, count }: the pause's reason and its words, from the same answers
+//   · stillAhead(until, now, most) → an instant to wait for; one further ahead than its longest time is over (a wrong clock)
 //   · pauseHolds(pause, target, now) → the no-door pause still holds (the same door, the same answered version, the day)
 //   · pauseWords(facts)          → the pause in words: the log line and the owner's ONE low For-you notice
 //   · admit(list, record)        → the hub's room for a forwarded record: handled records make place, an open one never does —
@@ -59,7 +61,7 @@ const LIMITS = Object.freeze({
   notHubSpanMs: 3600e3,         // a target whose answer is NO HUB'S (a page, a redirect) for this long pauses: a page shown while something
                                 // is being put in order goes by itself, and must not cost the reports a day
   refusedReports: 3,            // different reports asked in ONE pass before it is a refused pass (主开发 r15050): one taken among them ⇒
-                                // the refusal was the other's own, and that one alone is set aside for a day (`aside`)
+                                // the refusal was the other's own, and that one alone is set aside (`aside`): an hour, then a day each
   declinedMax: 200,             // the reports the hub refused for good, kept by id with its code (their filer's list says it)
 });
 /** lane feedback-forward-404: the header a hub answers its release in, after the collector's token (the forward doors and
@@ -149,8 +151,9 @@ function answerOf(text) {
   return { read: !/^\s*[{[]/.test(text), body: null };
 }
 /** the hub's codes that judge THIS report (validateForward's and the door's body bound): the same report, the same answer for ever.
- *  Never `origin_instance_missing` / `origin_key_missing` / `body_bad`: they judge the instance or the road, so every report would go */
-const REPORT_CODES = Object.freeze(['text_not_text', 'text_missing', 'text_too_long', 'about_not_text', 'about_too_long', 'kind_unknown', 'origin_id_bad', 'too_large']);
+ *  Never `origin_id_bad` / `origin_instance_missing` / `origin_key_missing` / `body_bad`: this instance minted the id, so the word can only
+ *  be the road's (a relay that lost the body's origin); the others judge the instance or the road too, so every report would go */
+const REPORT_CODES = Object.freeze(['text_not_text', 'text_missing', 'text_too_long', 'about_not_text', 'about_too_long', 'kind_unknown', 'too_large']);
 /** …and only when it can be true of the report as its instance holds it: a relay that loses the body, or its type, makes the hub read none
  *  and answer «text_missing» to every report; «too_large» of one that is not is the road's. `report` null: the code alone */
 const claimHolds = (code, report) => {
@@ -170,8 +173,8 @@ const isTaken = (b) => !!b && b.ok === true && (b.self === true || (typeof b.id 
  *  the same answer for ever, so the outbox PAUSES for that target — re-probed daily, the reports kept) | 'refused' (row B-5786: the
  *  target, or what stands before it, refuses or is no hub: 401 / 403, a 400 / 413 / 422 without such a code, a redirect — never
  *  followed —, a whole 2xx that is not the hub's, a code that cannot be true of `report`. Nothing is lost: the report is kept, the next
- *  one is asked, retried on the backoff
- *  until refusalVerdict pauses it) | 'retry' (no answer, 408, 429, 5xx, a body the verdict needs and that came cut: the backoff; the hub
+ *  one is asked, retried on the backoff until refusalVerdict pauses it) | 'retry' (no answer, 408, 429, 5xx, a body the verdict needs
+ *  and that came cut: the backoff; the hub
  *  answers a report it already took as a duplicate) */
 function sendVerdict(status, answer = null, report = null) {
   const s = Number(status) || 0;
@@ -197,20 +200,30 @@ function answerWord(status, answer = null) {
 function nextDue(queue, now, door, asked = new Set()) {
   let best = null;
   for (const x of queue || []) {
-    if (asked.has(x.id) || asideUntil(x, door) > now) continue;
+    if (asked.has(x.id) || asideUntil(x, door, now) > now) continue;
     const a = Number(x.tries) || 0, b = best ? Number(best.tries) || 0 : 0;
     if (!best || a < b || (a === b && (Number(x.firstAt) || 0) < (Number(best.firstAt) || 0))) best = x;
   }
   return best;
 }
-/** the instant a report set aside alone is asked again at this door (0: it is not set aside there) */
-const asideUntil = (x, door) => (x && x.aside && x.aside.door === door ? Number(x.aside.until) || 0 : 0);
+/** an instant this module wrote as `now` plus at most `most`: further ahead than that, the clock that wrote it was wrong — 0, it is over */
+const stillAhead = (until, now, most) => { const t = Number(until) || 0; return t - now > most ? 0 : t; };
+/** the instant a report set aside alone is asked again at this door (0: it is not set aside there, or — `now` given — not lawfully) */
+const asideUntil = (x, door, now = Infinity) => (x && x.aside && x.aside.door === door ? stillAhead(x.aside.until, now, LIMITS.reprobeMs) : 0);
+/** …and for how long (主开发 r15105): the first refusal may be the road's own bad minute — the backoff's longest hold; from the second, a day */
+const asideMs = (x) => (Number(x.refusals) > 1 ? LIMITS.reprobeMs : LIMITS.backoffMaxMs);
 /** row B-5786 (r15050): may a report NEVER REFUSED go while the target is paused for refusing? Yes until three different reports were
  *  refused in that run: fewer cannot tell a bad report from a target that refuses, and one bad report would hold every later one */
 const neverRefused = (x) => !(Number(x.refusals) > 0);
 function earlyLook(pause, run, queue) {
   if (!pause || (pause.reason !== 'refused' && pause.reason !== 'not-hub')) return false;
   return ((run && run.ids) || []).length < LIMITS.refusedReports && (queue || []).some(neverRefused);
+}
+/** …and may the marks be asked meanwhile (主开发 r15105)? While one or two bad reports made the pause, yes: they say nothing of the marks door.
+ *  None refused in the run: that door's own refusals made the pause, and it waits as the reports do */
+function marksGo(pause, run) {
+  const n = ((run && run.ids) || []).length;
+  return !!pause && pause.reason !== 'no-door' && n > 0 && n < LIMITS.refusedReports;
 }
 
 /** row B-5786: the refused PASSES IN A ROW → { status, count, since, ids, code, door, all } — a refusal of another status, or at another
@@ -236,15 +249,14 @@ function refusalVerdict(run, now) {
   if (Number(run.status) === 403 || (Number(run.count) || 0) < LIMITS.refusedRun) return 'retry';
   return Number(run.status) >= 400 || (Number(now) || 0) - (Number(run.since) || 0) >= LIMITS.notHubSpanMs ? 'pause' : 'retry';
 }
-/** the pause's reason, true of what the target answered: 'refused' at 401 / 403 — now or in this run (`said`, its statuses: the reason stays
- *  one while they change) — and at a code (the hub's «origin_key_missing»); else no
- *  hub answered (a page at 2xx, a redirect, a proxy's own 400 / 413) */
-const refusalReason = (status, code = null, said = []) => ([status, ...(said || [])].some((s) => Number(s) === 401 || Number(s) === 403) || (Number(status) >= 400 && !!code && code !== String(status)) ? 'refused' : 'not-hub');
-/** …and what the target answered, in the words of the pause: { status, count } — one status in a row, else all it refused with */
-function refusalSaid(run, status) {
-  if (!run) return { status, count: 0 };
-  if (run.all && run.all.said.length > 1 && run.count < LIMITS.refusedRun) return { status: run.all.said.join(' / '), count: run.all.count };
-  return { status: run.code && status !== 401 && status !== 403 && run.code !== String(status) ? `${status} ${run.code}` : status, count: run.count };
+/** row B-5786: what a run of refusals says in its pause → { reason, status, count }, all three of the SAME answers: one status answered
+ *  LIMITS.refusedRun times in a row, else all the statuses the target refused with. `reason`: 'refused' at a 401 / 403 or at the hub's own
+ *  code («400 origin_key_missing»), else 'not-hub' (a page at 2xx, a redirect, a proxy's own 400 / 413). PURE */
+const denies = (s) => Number(s) === 401 || Number(s) === 403;
+function refusalSaid({ status, code = null, count, all = null }) {
+  if (all && all.said.length > 1 && count < LIMITS.refusedRun) return { reason: all.said.some(denies) ? 'refused' : 'not-hub', status: all.said.join(' / '), count: all.count };
+  const coded = status >= 400 && !denies(status) && !!code && code !== String(status);
+  return { reason: coded || denies(status) ? 'refused' : 'not-hub', status: coded ? `${status} ${code}` : status, count };
 }
 
 /** lane feedback-forward-404: the no-door pause holds while the door is the one that answered «not here», the target
@@ -253,7 +265,7 @@ function refusalSaid(run, status) {
 function pauseHolds(pause, { door, version } = {}, now) {
   if (!pause || !door || pause.door !== door) return false;
   if ((pause.version || null) !== (version || null)) return false;
-  return Number(now) < (Number(pause.pausedUntil) || 0);
+  return Number(now) < stillAhead(pause.pausedUntil, Number(now), LIMITS.reprobeMs);
 }
 
 const i18nKey = (s) => s;   // the extraction marker (scripts/i18n-extract.mjs) — the client words the notice through t()
@@ -337,4 +349,4 @@ function applyMark(record, mark, now) {
   return s.ok ? { ok: true, record: s.record, changed: true } : s;
 }
 
-module.exports = { LIMITS, KEY_RE, KEY_ID_RE, ID_RE, CODE_RE, REPORT_CODES, VERSION_HEADER, forwardDoors, wireBody, validateForward, outboxPush, backoffMs, answerOf, sendVerdict, answerWord, nextDue, asideUntil, neverRefused, earlyLook, refusalRun, refusalVerdict, refusalReason, refusalSaid, pauseHolds, pauseWords, PAUSE_TEXT, PAUSE_DETAIL, REFUSED_TEXT, REFUSED_DETAIL, NOT_HUB_TEXT, NOT_HUB_DETAIL, admit, markOf, marksAnswer, applyMark };
+module.exports = { LIMITS, KEY_RE, KEY_ID_RE, ID_RE, CODE_RE, REPORT_CODES, VERSION_HEADER, forwardDoors, wireBody, validateForward, outboxPush, backoffMs, answerOf, sendVerdict, answerWord, nextDue, stillAhead, asideUntil, asideMs, neverRefused, earlyLook, marksGo, refusalRun, refusalVerdict, refusalSaid, pauseHolds, pauseWords, PAUSE_TEXT, PAUSE_DETAIL, REFUSED_TEXT, REFUSED_DETAIL, NOT_HUB_TEXT, NOT_HUB_DETAIL, admit, markOf, marksAnswer, applyMark };
