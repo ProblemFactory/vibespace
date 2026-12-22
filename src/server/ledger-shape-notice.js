@@ -298,7 +298,7 @@ function listNoticeOf({ code, since } = {}) {
 /** 主开发 r12926: an error reaches the journal by its CODE, else its own NAME — never its message (a message can hold a path or a
  *  person's word); every line of this notice that names a fault says it so */
 const errWord = (e) => String((e && e.code) || (e && e.name) || typeof e);
-function wire({ usageHistory, userTodos, log = (m) => console.log(`[usage] ${m}`), reconcileAfterMs = 3000 } = {}) {
+function wire({ usageHistory, userTodos, log = (line) => console.log(`[usage] ${line}`), reconcileAfterMs = 3000 } = {}) {
   if (!usageHistory) return null;
   const open = new Map(); // host × file → For-you item id (r4: ONE notice per paused month of a machine; r5: its identity)
   /** r8: THE one filing of this module (a pause, a count said, the listing) — by its key, never by its words (r6). */
