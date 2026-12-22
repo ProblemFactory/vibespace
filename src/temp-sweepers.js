@@ -11,8 +11,8 @@
  *
  * NOT ROWS, said: the browser profiles' `vs-bk-*` backups are swept inside $HOME/.vibespace/browser-profiles on the machine that
  * runs them (src/browser-profiles.js, by age and Chrome's own SingletonLock) — not the temp root; a prefix a file only MAKES
- * under the temp root and never sweeps (vs-agentd-stage-, vs-hostkey-, vs-tok-, vs-key-, vs-pvtest-) removes only its own
- * folder by the path it holds; src/mounts.js prunes its own cached rclone copies (files) in ~/.cache/vibespace.
+ * under the temp root and never sweeps (vs-agentd-stage-, vs-hostkey-, vs-tok-, vs-key-, vs-pvtest-, vs-npm-ask-) removes only
+ * its own folder by the path it holds; src/mounts.js prunes its own cached rclone copies (files) in ~/.cache/vibespace.
  */
 const ROWS = Object.freeze([
   Object.freeze({ file: 'src/server/vault-run-door.js', export: 'RUN_DIR_PREFIX', prefix: 'vs-vault-run-', proof: 'the run folder\'s first file is the door\'s owner mark (its pid and start; the write checked); the start sweep shreds only a marked folder whose owner is proven gone, the mark last and only once nothing else is left (its own shredDir)' }),

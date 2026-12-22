@@ -156,6 +156,7 @@ export const PRODUCT_TMP_NAMES = Object.freeze([
   { prefix: 'vs-tok-', name: /vs-tok-[A-Za-z0-9]{6}/, file: 'src/spawn/ssh.js', what: "an ssh spawn's token" },
   { prefix: 'vs-key-', name: /vs-key-[A-Za-z0-9]{6}/, file: 'src/ssh-key.js', what: "an ssh key's making" },
   { prefix: 'vs-pvtest-', name: /vs-pvtest-[A-Za-z0-9]{6}/, file: 'src/server/provider-test.js', what: "a provider test's folder" },
+  { prefix: 'vs-npm-ask-', name: /vs-npm-ask-[A-Za-z0-9]{6}/, file: 'src/server/cli-update.js', what: "the empty npm cache of the update door's one question to the registry" },
   { prefix: 'vs-policy-', name: /vs-policy-[0-9a-f]{8}\.json/, file: 'src/mounts.js', what: "a mount's policy FILE" },
   ...SWEEPER_ROWS.map((r) => ({ prefix: r.prefix, name: new RegExp(`${escRe(r.prefix)}[A-Za-z0-9._-]+`), file: r.file, what: `a folder of the product's own sweeper (src/temp-sweepers.js ${r.export})`, mark: OWNER_FILE })),
 ].map((r) => Object.freeze(r)));
