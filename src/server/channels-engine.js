@@ -8679,14 +8679,21 @@ function create(deps = {}) {
     oldMailAhead = [{ account: rec.id, convId: id }, ...oldMailAhead.filter((x) => !(x.account === rec.id && x.convId === id))].slice(0, OLD_MAIL_AHEAD_MAX);
   }
   /** the first of them that may go now, with its first owed mail → {rec, x, id} | null. An account that is held, or waits, keeps its own and
-   *  stands before nobody else's; one whose run is over, or with nothing owed (kept already, never one of the older mails), goes unasked */
+   *  stands before nobody else's; one whose run is over, or with nothing owed (kept already, never one of the older mails), goes unasked —
+   *  and so does one whose records cannot be read (主开发 r15517): it leaves the list, said once in the journal, and keeps its place in the
+   *  run's own order, where its account alone meets the fault. Thrown on, it ended every tick here, for every account, with no word */
   async function oldMailAheadNext(oldMail, recs) {
     for (const x of [...oldMailAhead]) {
       const rec = recs.find((r) => r.id === x.account);
       if (rec && !oldMail.doneOf(rec.id)) {
         const ad = oldMailAdapter(rec);
         if (oldMail.heldOf(rec.id) || oldMailWhy(rec, adapterFor(rec), ad)) continue;
-        for (const vid of await oldMailCandidates(rec.id, x.convId, ad)) if (!(await oldMailKept(rec.id, x.convId, vid))) return { rec, x, id: oldMailIdOf(x.convId, vid) };
+        try {
+          for (const vid of await oldMailCandidates(rec.id, x.convId, ad)) if (!(await oldMailKept(rec.id, x.convId, vid))) return { rec, x, id: oldMailIdOf(x.convId, vid) };
+        } catch (err) {
+          const k = `ahead:${rec.id}/${x.convId}`;
+          if (!oldMailSaid.has(k)) { oldMailSaid.add(k); log.warn(`[channels] ${rec.id}/${x.convId}: opened by the person, its records could not be read (${(err && err.code) || 'error'}) — it does not go first; the older mails' run meets it in its own order`); }
+        }
       }
       oldMailAhead = oldMailAhead.filter((y) => y !== x);
     }
@@ -8756,9 +8763,10 @@ function create(deps = {}) {
       if (oldMail.doneOf(rec.id) && oldMailEndDrawn.has(rec.id)) { seen.push({ account: rec.id, done: true, still: true }); continue; }
       const e = adapterFor(rec), ad = oldMailAdapter(rec);
       const why = oldMailWhy(rec, e, ad);
-      // 主开发 r15490: AN ACCOUNT THAT CANNOT GO AND IS NOT HELD GIVES UP THE HUB's ONE PLACE — switched off by the person, or its own live pass
-      // failing (a sign-in that died): it kept the place, and every other account waited for it until the hub's next start
-      if (why === 'account' || why === 'live-pass') oldMail.yieldPlace(rec.id);
+      // 主开发 r15490: AN ACCOUNT THAT CANNOT GO AND IS NOT HELD GIVES UP THE HUB's ONE PLACE — switched off by the person, its own live pass
+      // failing (a sign-in that died), or its history being fetched at the person's press (hours; r15517): it kept the place, and every other
+      // account waited for it, its page saying that another's mails are fetched first while nothing was
+      if (why === 'account' || why === 'live-pass' || why === 'person-walk') oldMail.yieldPlace(rec.id);
       if (why) { seen.push({ account: rec.id, wait: why }); await oldMailView(rec, why); continue; }
       const c0 = oldMail.callsMade(), person0 = oldMailPersonOf(rec), landed = [];
       const v = await oldMail.step(rec.id, {
@@ -8803,7 +8811,7 @@ function create(deps = {}) {
    *  limit, a person's own choice — only where a run stands, is NOT finished (a finished account said it after each restart) and has older
    *  mails to wait for (oldMailOwes, r15490) — the hub's own (its disk nearly full or not read, its storage failing a read or a write;
    *  never on an account the person switched off), and ITS TURN (r15490: another account's run holds the hub's one place). */
-  const OLD_MAIL_NO_TURN = new Set(['account', 'live-pass', 'first-sync']);   // an account that could not go if the place were free waits for no turn
+  const OLD_MAIL_NO_TURN = new Set(['account', 'live-pass', 'first-sync', 'person-walk']);   // an account that could not go if the place were free waits for no turn
   async function oldMailView(rec, why) {
     const id = rec.id, h = oldMail ? oldMail.holdOf(id) : null, limit = why !== 'account' && Number.isFinite(attachmentBudgetBytes());   // r15475: the limit as it stands NOW, not the reason this tick waits for (a pass in flight would take the line away and bring it back)
     let v = null;
@@ -8837,14 +8845,17 @@ function create(deps = {}) {
    *  counted (the line says so, no figure) */
   const OLD_MAIL_COUNT_LIFE_MS = 30 * 60e3, OLD_MAIL_COUNT_MAX_MS = 60e3;
   /** 主开发 r15490: HAS THIS ACCOUNT OLDER MAILS TO WAIT FOR? Its run has reached a place, or the count met one owed (`some`: said even of a
-   *  count cut at its bound) — asked for ONCE where none was made, its landing draws the line. A coverage that is a search has none (its run
-   *  only holds), nor one by label names no listing has found yet. Else a line would ask a person to remove a limit, or to wait, for nothing. */
+   *  count cut at its bound) — asked for where none was made, its landing draws the line; one that failed, or was cut with none met, is made
+   *  again at the count's own pace (r15517: made once, no line was said until the hub's next start), one that ended with none owed is not. A
+   *  coverage that is a search has none (its run only holds), nor one by label names no listing has found yet. Else a line would ask a person
+   *  to remove a limit, or to wait, for nothing. */
   function oldMailOwes(rec, st) {
     const ad = oldMailAdapter(rec), sc = ad ? oldMailScopeNow(ad) : null;
     if (!sc || sc.kind === 'query') return false;
     if (st.cursor !== null) return true;
     if (sc.kind === 'labels') { const L = oldMailLabels.get(rec.id); if (!(L && !L.failed && L.key === oldMailScopeKey(sc) && Array.isArray(L.ids) && !(Array.isArray(L.missing) && L.missing.length))) return false; }
-    if (!oldMailCounts.has(rec.id)) oldMailCount(rec, st);
+    const n = oldMailCounts.get(rec.id);
+    if (!n || (n.some !== true && !Number.isSafeInteger(n.owed))) oldMailCount(rec, st);
     return (oldMailCounts.get(rec.id) || {}).some === true;
   }
   function oldMailCount(rec, st) {
@@ -8868,7 +8879,10 @@ function create(deps = {}) {
       return owed;
     })().then((owed) => { oldMailCounts.set(id, { owed: Number.isSafeInteger(owed) ? owed : null, some, at: oldMailNow(), counting: false }); })
       .catch(() => { oldMailCounts.set(id, { owed: null, some, at: oldMailNow(), counting: false }); })
-      .then(() => (stopped ? null : oldMailView(rec, rec.enabled === false ? 'account' : null))).catch(() => { });   // the count landed (or could not be made): the page's line drawn from it now
+      .then(() => {   // the count landed (or could not be made): the page's line drawn from it now, for the reason the tick would give (r15517: an account whose own live pass fails read «wait their turn» until the next tick)
+        const r = stopped ? null : adapterRecords().adapters.find((x) => x.id === id), a = r ? oldMailAdapter(r) : null;
+        return a ? oldMailView(r, oldMailWhy(r, adapterFor(r), a)) : null;
+      }).catch(() => { });
   }
   /** C5 — THE START (主开发 r11120 C5; L10): the engine's own ledger road — the migrations' runner with its ledger beside the store (the
    *  old cache's move's), its entry read off the loop first: ONCE, it names the accounts standing at the switch that the run reads (an

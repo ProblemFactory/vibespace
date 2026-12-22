@@ -315,7 +315,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   /** …looked at and still so: held on under the name it has now, an hour from this look (an account no longer held: nothing) */
   function renew(account, why) { const a = String(account); if (held.has(a)) hold(a, why); }
   /** 主开发 r15490: THE HUB's ONE PLACE GIVEN UP by an account the caller says cannot go, though nothing holds it here (the person switched it
-   *  off, its own live pass fails): the next account's step takes it, and this one's turn comes again behind that one. Never while a step is out */
+   *  off, its own live pass fails, its history is being fetched): the next account's step takes it, and this one's turn comes again behind that one. Never while a step is out */
   function yieldPlace(account) { if (!busy && running === String(account)) running = null; }
   /** B6 (r11120): a PERSON's own read of the provider (an open while the run waits its turn) goes at once and is counted in the SAME minute:
    *  the engine tells the driver each such call, and the run's next ask waits for the room it took. → `landed()`: the caller calls it when

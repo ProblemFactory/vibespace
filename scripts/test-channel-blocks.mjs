@@ -1062,12 +1062,14 @@ console.log('⑮ the upward page: a scroll event pages only on the person\'s inp
     ['src/lib/channel-window.js', 'img.replaceWith(chip);', 'row anchor', 'a refused picture becomes its chip'],
     ['src/lib/channel-window.js', 'if (head && chip) head.appendChild(chip);', 'row anchor', 'a thread chip born (applyThreads / becomeTopicRoot)'],
     ['src/lib/channel-window.js', 'function applyAuthors', 'row anchor', "an author's head re-spelled in place"],
+    ['src/lib/channel-window.js', 'if (rowH.has(row)) rowH.set(fresh, rowH.get(row));', 'row anchor', "a row redrawn in place (applyRevised: a mail's full text come in), its old height handed on"],
     ['src/lib/channel-window.js', 'outboxSec.replaceChildren(sec)', 'below', 'the inline proposals slot sits after every row'],
   ];
   const lateCensus = (srcOf) => {
     const red = WRITERS.filter(([f, needle]) => !srcOf(f).includes(needle)).map(([f, n]) => `${f}: writer gone — ${n}`);
     const win = srcOf('src/lib/channel-window.js');
-    const ins = win.split('list.insertBefore(rowsOf(').length - 1, obs = win.split('observeRows(list);').length - 1;
+    // an insertion = a page or a tail put in, or a row put in another's place (applyRevised)
+    const ins = win.split('list.insertBefore(rowsOf(').length - 1 + win.split('row.replaceWith(fresh);').length - 1, obs = win.split('observeRows(list);').length - 1;
     if (ins !== obs) red.push(`channel-window.js: ${ins} row insertions into the list, ${obs} observeRows(list) — an insertion the row anchor never sees`);
     if (!/if \(rowRo && container === list\) for \(const row of list\.querySelectorAll\(':scope > \.chanmsg:not\(\[data-anchor-obs\]\)'\)\) \{ row\.dataset\.anchorObs = '1'; rowRo\.observe\(row\); \}/.test(win)) red.push('channel-window.js: observeRows no longer hands every list row to the row anchor');
     if (!/if \(d\) list\.scrollTop \+= d;/.test(win) || !/anchorDelta\(\{ rowTop:/.test(win)) red.push('channel-window.js: the row anchor no longer moves scrollTop by PURE anchorDelta');

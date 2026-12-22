@@ -579,6 +579,13 @@ console.log('㉒ C1–C3 THE ACCOUNT\'s OWN PAGE through the real row: dark, not
     `C1 / C4: a sign-in dead — the row carries its ONE line (${J(heldRow.oldMail)}), nothing asked while it stands (${still}); a person's sign-in lifts it (${lifted} read)`);
 }
 
+// THE FORM BEFORE ROUND 466's CURES (主开发 r15517), one copy: four cuts, each read by its own leg of ㉒b (2c, 2c') and ㉒c (2')
+const ENG_8da = MK.load('src/server/channels-engine.js', [
+  ['          const k = `ahead:${rec.id}/${x.convId}`;\n', '          throw err;\n', 'an opened conversation that cannot be read ends the tick'],
+  [" || why === 'person-walk') oldMail.yieldPlace(rec.id);", ') oldMail.yieldPlace(rec.id);', 'the place kept while the history is fetched'],
+  ['if (!n || (n.some !== true && !Number.isSafeInteger(n.owed))) oldMailCount(rec, st);', 'if (!n) oldMailCount(rec, st);', 'the count made once'],
+  ['return a ? oldMailView(r, oldMailWhy(r, adapterFor(r), a)) : null;', "return a ? oldMailView(r, r.enabled === false ? 'account' : null) : null;", 'the landing draws for no reason'],
+].reduce((s, [from, to, what]) => anchored(s, from, to, `${what} (8da4b7671)`), ESRC), 'before-round-466');
 console.log('㉒b 主开发 r15475: a WAIT is said and needs nobody — the storage limit (never on a finished account); the hub\'s own disk and storage, said on the page and tried again after an hour');
 {
   const HOUR = 3600e3, ROOM = { free: 1e12, total: 2e12 }, LOW = { free: 1e9, total: 2e12 }, BUDGET = 'channels.attachmentBudgetMB';
@@ -682,26 +689,51 @@ console.log('㉒b 主开发 r15475: a WAIT is said and needs nobody — the stor
   const twoRed = await twoLeg(red('for (const rec of stopped ? [] : unmet) await', 'for (const rec of []) await', 'an account the tick did not reach not drawn', 'line-outlives-its-cause'), 'wait-two-red');
   ok(is(twoRed[3].first, 'wait', 'disk-low'), 'RED (an account the tick did not reach not drawn): the disk has room and the other account asks, and this one\'s page still says the disk is nearly full', twoRed[3]);
 
-  // (2c) THE ONE PLACE (主开发 r15490): the running account switched off by the person, or its own live pass failing (a sign-in that died), is
-  // not held by the run — it gives the hub's place up, the other account runs, and its page no longer says it works; back again, it goes on
+  // (2c) THE ONE PLACE (主开发 r15490): the running account switched off by the person, its own live pass failing (a sign-in that died), or its
+  // history being fetched at the person's press (r15517; here that walk waits for the provider, so it asks nothing), is not held by the run —
+  // it gives the hub's place up, the other account runs, and its page no longer says it works; back again, it goes on
   const placeUp = async (eng, tag, cut, mend) => {
     const h = await rig(tag, { eng, msgs: TWO_CONVS }), id2 = await secondAccount(h, tag);
     const tick = async (n = 1) => { for (let i = 0; i < n; i++) { await h.e2.idle(id2); await tick1(h); h.mono.t += 10e3; h.pace.t += 600e3; } };
     const kept2 = async () => { const x = await h.e2.store.attachmentGetAsync(id2, CONV2, OMR.keptBodyName('m-old-3'), 'm-old-3'); return !!(x && x.meta); };
     await tick(); const runs = await drawn(h), waits = await drawn(h, id2);
     await recordOf(h, 'gmail', cut); await tick(4);
-    const cutLine = lineOf(h), second = await kept2();
+    const cutLine = lineOf(h), second = await kept2(), still = lineOf(h, id2);
     await recordOf(h, 'gmail', mend); await tick(12);
     const end = lineOf(h); close(h);
-    return { runs, waits, cutLine, second, end };
+    return { runs, waits, cutLine, second, still, end };
   };
   const OFF = [(r0) => { r0.enabled = false; }, (r0) => { r0.enabled = true; }], DEAD = [(r0) => { r0.lastPass = { ...r0.lastPass, ok: false }; }, (r0) => { r0.lastPass = { ...r0.lastPass, ok: true }; }];
-  const off = await placeUp(ENG, 'place-off', ...OFF), dead = await placeUp(ENG, 'place-dead', ...DEAD);
-  for (const [what, r] of [['switched off by the person', off], ['its own live pass failing', dead]]) ok(r.runs && r.runs.line === 'working' && is(r.waits, 'wait', 'turn') && r.second && !(r.cutLine && r.cutLine.line === 'working') && r.end && r.end.line === 'end',
+  const WALK = [(r0) => { r0.walk = require(path.join(REPO, 'src/walk-step.js')).fresh(T0, 'owner', 'account', { vendorUntil: T0 + HOUR }); }, (r0) => { delete r0.walk; }];
+  const off = await placeUp(ENG, 'place-off', ...OFF), dead = await placeUp(ENG, 'place-dead', ...DEAD), walks = await placeUp(ENG, 'place-walk', ...WALK);
+  for (const [what, r] of [['switched off by the person', off], ['its own live pass failing', dead], ['its history being fetched at the person\'s press', walks]]) ok(r.runs && r.runs.line === 'working' && is(r.waits, 'wait', 'turn') && r.second && !(r.cutLine && r.cutLine.line === 'working') && r.end && r.end.line === 'end',
     `the running account, ${what}: the second, that waited its turn (${J(r.waits)}), RUNS and its old mail is kept; the first's page no longer says it works (${J(r.cutLine)}), and back again it goes on to its end (${J(r.end)})`, r);
-  const keeps = red("      if (why === 'account' || why === 'live-pass') oldMail.yieldPlace(rec.id);\n", '', 'the place kept by an account that cannot go (10d5caab2)', 'place-kept');
+  const keeps = red("      if (why === 'account' || why === 'live-pass' || why === 'person-walk') oldMail.yieldPlace(rec.id);\n", '', 'the place kept by an account that cannot go (10d5caab2)', 'place-kept');
   const offRed = await placeUp(keeps, 'place-off-red', ...OFF), deadRed = await placeUp(keeps, 'place-dead-red', ...DEAD);
   ok(!offRed.second && !deadRed.second && deadRed.cutLine && deadRed.cutLine.line === 'working', `RED (10d5caab2): the running account cannot go and keeps the place — the second never asks; with a dead sign-in the first's page even says it works (${J(deadRed.cutLine)})`, { offRed, deadRed });
+  const walkRed = await placeUp(ENG_8da, 'place-walk-red', ...WALK);
+  ok(!walkRed.second && is(walkRed.still, 'wait', 'turn'), `RED (8da4b7671): the running account's history is being fetched and it keeps the place — the second never asks, and its page still says that another account goes first (${J(walkRed.still)})`, walkRed);
+
+  // (2c') THE COUNT OF AN ACCOUNT WHOSE TURN HAS NOT COME (主开发 r15517): one that failed is made again at the count's own pace, never at the
+  // ticks between; and its landing draws the line for the reason of THAT moment (here the account's own live pass fails while the count is out)
+  const countLeg = async (eng, tag, passFails) => {
+    const h = await rig(tag, { eng, msgs: [...TWO_CONVS, mail('m-old-9', T0 - 43200e3, { conv: 'thr_old_0009' })] }), id2 = await secondAccount(h, tag);
+    const page0 = h.e2.store.readKeepPageSettled, sw = { fail: !passFails, reads: 0, out: null, land: null };
+    if (passFails) sw.out = new Promise((z) => { sw.land = z; });
+    h.e2.store.readKeepPageSettled = async (a, ...r) => { if (a === id2) { sw.reads++; if (sw.out) await sw.out; if (sw.fail) throw Object.assign(new Error('EIO, read'), { code: 'EIO' }); } return page0(a, ...r); };
+    const tick = async () => { await h.e2.idle(id2); await tick1(h); h.mono.t += 10e3; h.pace.t += 600e3; };
+    await tick();
+    if (passFails) { await recordOf(h, id2, DEAD[0]); sw.land(); const line = await drawn(h, id2, 40); close(h); return { line, reads: sw.reads }; }
+    const first = await drawn(h, id2, 20), r1 = sw.reads;
+    sw.fail = false; await tick(); const between = await drawn(h, id2, 20), r2 = sw.reads;
+    h.mono.t += HOUR / 2; await tick(); const again = await drawn(h, id2, 40); close(h);
+    return { first, r1, between, r2, again, r3: sw.reads };
+  };
+  const cnt = await countLeg(ENG, 'count-again', false), cntRed = await countLeg(ENG_8da, 'count-again-red', false);
+  ok(cnt.first === null && cnt.r1 >= 1 && cnt.between === null && cnt.r2 === cnt.r1 && is(cnt.again, 'wait', 'turn') && cnt.r3 > cnt.r2, `the count of an account whose turn has not come failed: no line (${J(cnt.first)}), no second count at the next tick (${cnt.r2} read(s)); half an hour on it is made again and the page says that it waits its turn (${J(cnt.again)})`, cnt);
+  ok(cntRed.r1 >= 1 && cntRed.r3 === cntRed.r1 && cntRed.again === null, `RED (8da4b7671: the count made once): the records can be read again and the page says nothing until the hub's next start (${cntRed.r3} read(s))`, cntRed);
+  const lands = await countLeg(ENG, 'count-lands', true), landsRed = await countLeg(ENG_8da, 'count-lands-red', true);
+  ok(lands.reads >= 1 && lands.line === null && is(landsRed.line, 'wait', 'turn'), `the account's own live pass fails while its count is out: the landing draws no turn it does not wait for (${J(lands.line)}); RED (8da4b7671): «wait their turn» (${J(landsRed.line)})`, { lands, landsRed });
 
   // (2d) A HOLD OF THE HUB's OWN ON AN ACCOUNT THE PERSON SWITCHED OFF: «they go on by themselves» is not true of it — not said; back on, said again
   const offHeld = async (eng, tag) => {
@@ -852,6 +884,25 @@ console.log('㉒c 主开发 r15490: a conversation a PERSON opened goes first �
   ok(J(held.asks) === J([`gmail/${CONV}`, `gmail/${CONV2}`, `second/${CONV2}`]) && dead(held.lines[0]) && dead(held.lines[1]) && !dead(held.lines[2]),
     `the second's sign-in refused at its opened conversation: its page says so (${J(held.lines[0])}) and the first's run goes on beside it; signed in again, its line goes at the next tick and its conversation is asked for then (${held.asks.join(', ')})`, held);
   ok(J(heldRed.asks) === J([`gmail/${CONV}`, `gmail/${CONV2}`, `gmail/${LAST}`]) && dead(heldRed.lines[2]), `RED (d7f0bbdcc: a hold's cause looked at in the account's own turn alone): signed in again, the page still asks for it (${J(heldRed.lines[2])}), until the first's run is over`, heldRed);
+
+  // (2') AN OPENED CONVERSATION WHOSE RECORDS CANNOT BE READ (主开发 r15517): it does not go first, said once; the first's run asks in the same
+  // tick; the records readable again, the second reaches it in its own order
+  const blindLeg = async (eng, tag) => {
+    const said = [], out = { asks: [], reads: 0, threw: [] };
+    const h = await rig(tag, { eng, settings: WIDE, msgs: [...TWO_CONVS, mail('m-old-9', T0 - 43200e3, { conv: LAST })], log: { log() {}, info() {}, warn: (x) => said.push(String(x)), error() {} } }), id2 = await secondAccount(h, tag), ids = ['gmail', id2];
+    const page0 = h.e2.store.readKeepPageSettled; let blind = true;
+    h.e2.store.readKeepPageSettled = async (a, c, ...r) => { if (blind && a === id2 && c === CONV2) throw Object.assign(new Error('EIO, read'), { code: 'EIO' }); return page0(a, c, ...r); };
+    polled(h, 'gmail', [CONV, CONV2, LAST]); polled(h, id2, [CONV2]);
+    const go = async (n) => { for (let i = 0; i < n; i++) try { await turn(h, out, ids); } catch (e) { out.threw.push(String((e && e.code) || e)); } };
+    await go(1); await h.e2.watch(id2, CONV2, { person: true }); await go(2);
+    const blindAsks = out.asks.length;
+    blind = false; await go(4); close(h);
+    return { ...out, blindAsks, asks: out.asks.map((x) => x.replace(`${id2}/`, 'second/')), said: said.filter((x) => /opened by the person/.test(x)).map((x) => x.replace(id2, 'second')) };
+  };
+  const blindOne = await blindLeg(ENG, 'opened-blind'), blindRed = await blindLeg(ENG_8da, 'opened-blind-red');
+  ok(!blindOne.threw.length && blindOne.blindAsks === 3 && J(blindOne.asks) === J([`gmail/${CONV}`, `gmail/${CONV2}`, `gmail/${LAST}`, `second/${CONV2}`]) && blindOne.said.length === 1 && blindOne.said[0].startsWith(`[channels] second/${CONV2}: `) && blindOne.said[0].includes('(EIO)'),
+    `an opened conversation whose records cannot be read: the first's run asks at that tick and the next (${blindOne.asks.join(', ')}), said once in the journal by its code («${blindOne.said[0]}»), and read in its own order once it can be`, blindOne);
+  ok(blindRed.blindAsks === 1 && J(blindRed.threw) === J(['EIO', 'EIO']), `RED (8da4b7671): every tick ends there (${blindRed.threw.join(', ')}) — no account asks anything while it stands (${blindRed.blindAsks} ask before it was opened)`, blindRed);
 
   // (3) MANY OPENED: the newest opening first, the last twenty alone; then the order, every conversation once — nobody is put off for good
   { const convs = many(23), h = await rig('opened-many', { settings: WIDE, msgs: convs.map(oldOf) }), out = { asks: [], reads: 0 };
