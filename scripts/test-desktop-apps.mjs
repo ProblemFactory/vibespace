@@ -834,6 +834,8 @@ console.log('§10 HiDPI (2.369.158, docs/design-desktop-apps.zh.md §7.6): the a
   { const iWait = keeper.indexOf('display.waitForXftDpi('), iMerge = keeper.indexOf('display.applyXResources('), iApp = keeper.indexOf('display.startApp(');
     ok(iWait > 0 && iWait < iMerge && iMerge < iApp && verdictOf(/if \(own && M\.capsOf\(rec, backends\)\.crispText\) \{\n\s*const xd = await display\.waitForXftDpi\(/.test(keeper)), 'WIRING PIN (r2, the verifier\'s race): on its own xpra display the keeper WAITS for xpra\'s resource write (Xft.dpi) BEFORE it merges its X resources and BEFORE it starts the app — xpra replaces the database ~1 s after the display is up'); }
   ok(gateOf(/dpi: rec\.dpi \|\| 96,/.test(keeper)) && verdictOf(/startXpra\(\{ binPath: ctx\.bins\.xpra, port, dir: ctx\.dir, env, logFd: ctx\.logFd, dpi: ctx\.dpi \}\)/.test(disp)), 'WIRING PIN: the record\'s dpi reaches `xpra start --dpi` through the recipe ctx');
+  { const word = /spawnDetached\(binPath \|\| 'xpra', args, \{ env: \{ \.\.\.\(env \|\| process\.env\), XPRA_CLIENT_CAN_SHUTDOWN: '0', XPRA_SIZEHINTS_SIZE: '0' \}/;
+    ok(word.test(disp) && !word.test(disp.replace(", XPRA_SIZEHINTS_SIZE: '0' }", ' }')), 'WIRING PIN (主开发 r15439): xpra is started with the word that keeps a new window at its own size (test-desktop-display §5 (g) shows on a real xpra what it is without it); CONTROL: the text without the word does not pass'); }
   const schema = read('src/lib/settings-schema.js');
   ok(verdictOf(/'desktop\.appScale': \{\s*type: 'enum', default: 'auto', options: \[\s*\{ value: 'auto'[^\]]*\{ value: '1', [^\]]*\{ value: '1\.5', [^\]]*\{ value: '2', /.test(schema)), 'the setting `desktop.appScale` (auto | 1 | 1.5 | 2, default auto) exists in the schema — only for working code');
 }

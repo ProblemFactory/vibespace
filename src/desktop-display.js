@@ -655,7 +655,8 @@ function startX11vnc({ binPath, display, authFile, rfbPort, env, logFd = 'ignore
  *                          the keeper's; the bridge drops the packet spellings (desktop-stream
  *                          XPRA_LIFECYCLE_TYPES) and XPRA_CLIENT_CAN_SHUTDOWN=0 in xpra's env
  *                          makes xpra itself ignore `shutdown-server` (exit-server has no such
- *                          switch in 6.5.3 — the bridge is its only gate)
+ *                          switch in 6.5.3 — the bridge is its only gate); beside it XPRA_SIZEHINTS_SIZE=0
+ *                          (a new window keeps its own size, not the one its hint states: see startXpra)
  *   --bind=none            no unix socket (nothing under ~/.xpra or /run/user); --socket-dir/--sessions-dir
  *                          keep xpra's session files under the app dir all the same
  *   --resize-display=yes   the virtual screen follows the client's viewport (RANDR)
@@ -718,7 +719,9 @@ function startXpra({ binPath, port, dir, env, logFd = 'ignore', deadlineMs = 150
   env = withoutWayland(env || process.env);
   return new Promise((resolve, reject) => {
     // XPRA_CLIENT_CAN_SHUTDOWN=0: xpra ignores a client's `shutdown-server` (server/base.py `_request_stop`) — the keeper stops it
-    const { child, spawned } = spawnDetached(binPath || 'xpra', args, { env: { ...(env || process.env), XPRA_CLIENT_CAN_SHUTDOWN: '0' }, logFd, extraStdio: 'pipe', name: 'xpra' });
+    // XPRA_SIZEHINTS_SIZE=0: a new window is taken at the size it HAS, not at the size its hint states (the hint's limits and steps
+    // still hold) — xpra 6.5.0 to 6.5.5 can make an xterm state one cell (issue 5074), believe it, and shrink it ⇒ kb «ONE CELL»
+    const { child, spawned } = spawnDetached(binPath || 'xpra', args, { env: { ...(env || process.env), XPRA_CLIENT_CAN_SHUTDOWN: '0', XPRA_SIZEHINTS_SIZE: '0' }, logFd, extraStdio: 'pipe', name: 'xpra' });
     let settled = false;
     const done = (fn, v) => { if (settled) return; settled = true; clearTimeout(t); fn(v); };
     const t = setTimeout(() => { if (!settled) { try { child?.kill('SIGTERM'); } catch { } done(reject, namedError('x-timeout', `xpra did not report a display within ${deadlineMs} ms`)); } }, deadlineMs);

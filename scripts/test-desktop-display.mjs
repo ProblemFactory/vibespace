@@ -538,7 +538,7 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
       // CONTROL: the pre-fix argv/env on the same three
       const srcD = fs.readFileSync(path.join(repo, 'src/desktop-display.js'), 'utf8');
       const R1 = ["`--bind-tcp=127.0.0.1:${port},${XPRA_BIND_REFUSALS}`", '`--bind-tcp=127.0.0.1:${port}`'];
-      const R2 = ["{ env: { ...(env || process.env), XPRA_CLIENT_CAN_SHUTDOWN: '0' }, logFd, extraStdio: 'pipe', name: 'xpra' }", "{ env, logFd, extraStdio: 'pipe', name: 'xpra' }"];
+      const R2 = ["XPRA_CLIENT_CAN_SHUTDOWN: '0', XPRA_SIZEHINTS_SIZE: '0' }", "XPRA_SIZEHINTS_SIZE: '0' }"];
       ok(srcD.split(R1[0]).length === 2 && srcD.split(R2[0]).length === 2, 'the bind refusals and the shutdown switch are each spelled once (the control patches exactly them)');
       const mfile = MUTDD.write('src/desktop-display.js', editAnchor(editAnchor(srcD, R1[0], R1[1], "src/desktop-display.js"), R2[0], R2[1], "src/desktop-display.js"), 'life');
       try {
@@ -546,6 +546,44 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
         const ca = await session(Dm, 'c-stop', stopReq), cb = await session(Dm, 'c-exit', exitReq), cc = await session(Dm, 'c-shut', shutdown);
         ok(ca.alive === false && cb.alive === false && cc.alive === false, `CONTROL: the pre-fix recipe's xpra is ENDED by each of the three (stop ${ca.alive}, exit ${cb.alive}, shutdown-server ${cc.alive} alive) — the reproduced session kill`, { ca, cb, cc });
       } finally { /* MUTDD's scratch dir is removed at exit */ }
+    }
+    // (g) A WINDOW STANDS AT ITS OWN SIZE, NOT AT THE SIZE ITS HINT STATES (主开发 r15433 / r15439, lane bl-design; met as an xterm of
+    // one cell in test-desktop-app-keeper §19 / §20). xpra's own issue 5074: before 6.5.6 it answers a new window's request for a size
+    // twice, the second answer can come after the window's NEXT request, an X toolkit program takes it for a refusal and states one
+    // cell in its hint; xpra 6.5 then sizes the window to that hint, and with no pane that drives and no pin it stays so. The client
+    // scripts/fixtures/one-cell-hint-window.py makes the state the refusal leaves, so no load and no race decides this leg; it does
+    // not show the late answer itself. CONTROL = a copy of this module whose xpra starts without the word: that window ends at ONE CELL.
+    // Read on xpra 6.5.4. On 6.4 the word is off by default (the control would not shrink), 6.3 has no such word: kb «ONE CELL».
+    {
+      const py = D.binOnPath('python3', { env: process.env });
+      const standing = async (mod, tag) => {
+        const sdir = path.join(dir, `xpra-size-${tag}`); fs.mkdirSync(sdir, { recursive: true });
+        const sAuth = path.join(sdir, 'Xauthority'), sLog = fs.openSync(path.join(sdir, 'app.log'), 'a'), sparts = [];
+        const sctx = { ...ctx, dir: sdir, authFile: sAuth, logFd: sLog, cookie: D.newCookie(), dpi: 96, x11Env: (disp) => D.x11Env(base, { display: disp, authFile: sAuth }), onPart: (part, child) => sparts.push(child.pid) };
+        let u = null, xid = null;
+        try {
+          u = await mod.RECIPES['xpra-seamless'](sctx);
+          xid = sparts[0] ? idOf(sparts[0]) : null;
+          const w = await D.waitForListen('http', u.port, { deadlineMs: 15000 }); // answered by xpra's own loop, which runs only once it holds the window manager's place
+          if (!w.ok) return { error: w.why };
+          const said = await new Promise((res) => execFile(py || 'python3', ['-I', path.join(repo, 'scripts/fixtures/one-cell-hint-window.py')], { env: sctx.x11Env(u.display), timeout: 30000, encoding: 'utf8' }, (e, out, errOut) => res({ e, out: String(out || ''), errOut: String(errOut || '') })));
+          try { return JSON.parse(said.out); } catch { return { error: `the client said no line of JSON (${said.e ? said.e.message.split('\n')[0] : 'exit 0'}) ${said.errOut.trim().slice(0, 300)}` }; }
+        } catch (e) { return { error: e.message }; }
+        finally {
+          if (xid) await endOwnX(xid, u && u.display, { members: D.sessionCensus([xid.pid], { fresh: true }).filter((q) => q !== xid.pid).map((q) => idOf(q)).filter(Boolean) });
+          try { fs.closeSync(sLog); } catch {}
+        }
+      };
+      const at = (r, name) => (r && r[name] ? r[name].after.join('x') : r && r.error ? `none: ${r.error}` : 'none');
+      const formed = (r) => !!r && !r.error && !!r.grid && !!r.plain && same(r.grid.before, [484, 316]) && same(r.grid.stated, [10, 17]) && same(r.plain.before, r.plain.stated) && same(r.plain.after, r.plain.stated);
+      const ver = ((await D.xpraVersion({ binPath: bins.xpra, env: process.env })) || {}).version || 'of an unknown version';
+      const now = await standing(D, 'now');
+      ok(formed(now), `§5 (g) the scene forms on xpra ${ver}: a window of 484x316 that states 10x17, taken by xpra, then a healthy one that keeps its own size (${at(now, 'plain')})`, now);
+      ok(!!now.grid && same(now.grid.after, now.grid.before), `§5 (g) xpra ${ver} takes a window at the size it HAS, not at the 10x17 its hint states: 484x316 stands at ${at(now, 'grid')}`, now);
+      const R3 = [", XPRA_SIZEHINTS_SIZE: '0' }", ' }'];
+      const srcG = fs.readFileSync(path.join(repo, 'src/desktop-display.js'), 'utf8');
+      const without = await standing(require(MUTDD.write('src/desktop-display.js', editAnchor(srcG, R3[0], R3[1], 'src/desktop-display.js'), 'hint-size')), 'hint');
+      ok(formed(without) && same(without.grid.after, without.grid.stated), `§5 (g) CONTROL: started without the word, xpra ${ver} shrinks the same window to the ONE CELL its hint states (${at(without, 'grid')}), and leaves the healthy one alone (${at(without, 'plain')})`, without);
     }
   }
 }
@@ -863,6 +901,15 @@ console.log('\n§9 a desktop app never reaches the machine\'s own Wayland deskto
   const up = await D.startXpra({ binPath: xp, port: 1, dir: sdir, env: xenv, deadlineMs: 4000 }).catch((e) => ({ error: e.message }));
   const xe = await envOf(xp);
   ok(up.display === ':4' && !!xe && !xe.some((l) => l.startsWith('WAYLAND_DISPLAY=')) && verdictOf(xe.includes('XPRA_CLIENT_CAN_SHUTDOWN=0')), 'startXpra hands xpra an x11Env WITHOUT WAYLAND_DISPLAY (its env as before the fix; the shutdown switch kept)', { up: up.display || up.error, wl: xe && xe.filter((l) => /WAYLAND|XPRA_CLIENT/.test(l)) });
+  // §5 (g)'s word, read where xpra reads it — its own environment — with no real xpra (主开发 r15439); CONTROL = the module without it
+  ok(!!xe && verdictOf(xe.includes('XPRA_SIZEHINTS_SIZE=0')), 'startXpra tells xpra to take a window at its own size (XPRA_SIZEHINTS_SIZE=0 in the environment it is started with)', xe && xe.filter((l) => /^XPRA_/.test(l)));
+  {
+    const bare = shim('xpra-bare', 'echo 4 >&3\nexec sleep 1');
+    const Dw = require(MUTDD.write('src/desktop-display.js', editAnchor(fs.readFileSync(path.join(repo, 'src/desktop-display.js'), 'utf8'), ", XPRA_SIZEHINTS_SIZE: '0' }", ' }', 'src/desktop-display.js'), 'no-size-word'));
+    const upW = await Dw.startXpra({ binPath: bare, port: 1, dir: sdir, env: xenv, deadlineMs: 4000 }).catch((e) => ({ error: e.message }));
+    const we = await envOf(bare);
+    ok(upW.display === ':4' && !!we && we.includes('XPRA_CLIENT_CAN_SHUTDOWN=0') && !we.some((l) => l.startsWith('XPRA_SIZEHINTS_SIZE=')), 'CONTROL: the module without the word starts the same stand-in and its environment names no size word — the line above reads the word, not the stand-in', { up: upW.display || upW.error, env: we && we.filter((l) => /^XPRA_/.test(l)) });
+  }
   // lane xpra-ime-mac (UPSTREAM bug, xpra 6.5.4): the scroll encoder loses every frame it picks, on the make_data_packet road
   // AND the video encoder's (XPRA_SCROLL_ALL=0 gates only the first — MEASURED: 93 lost frames through do_video_encode with it
   // set) — so the client advertises no `scroll` (xpra-proto ENCODINGS). The drift guard reads the INSTALLED xpra: what its
