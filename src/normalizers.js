@@ -526,6 +526,7 @@ const isNoticeDue = (c) => !!c && (c.type === 'vs-notice' || c.type === 'vs-noti
 function placeNoticeDue(mm, c) {
   if (c.type === 'vs-notices-dropped') {
     if (typeof mm._create !== 'function') return null;
+    if (typeof mm._leaveRecord === 'function') mm._leaveRecord();   // placed between two records: part of neither
     return mm._create({ role: 'system', status: 'complete', ts: Number(c.at) || Date.now(), noticeKind: 'notices-dropped', content: [{ type: 'system_info', text: NR.droppedText(c.n), noticesDropped: c.n }] });
   }
   const e = c.entry, was = e.msg;

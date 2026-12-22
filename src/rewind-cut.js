@@ -27,9 +27,16 @@ function startsATurn(m) {
   return !!m && m.role === 'user' && !m.noticeKind && !m.afloat && !m.midTurn && !m.batchOf && m.startsTurn !== false;
 }
 
+/** A card VibeSpace drew itself (a delivered message, a notice of its own): of no record, so it wears no uuid. A tool's card
+ *  wears none either and is of a record; a person's message without one (not stamped yet) is a person's. */
+function ofNoRecord(m) {
+  return !!m && !m.uuid && (m.role === 'system' || !!m.originKind);
+}
+
 /** The ids a record's cut takes back, over the messages as they stand when it is read (record order). `targetUuid` =
  *  the person's message the rewind went back to — it, the earlier members of its batch, and everything after go;
- *  else `leafUuid` = the last message KEPT (everything after it; null = nothing kept). `placed: false` = an anchor this
+ *  else `leafUuid` = the last message KEPT (everything after it; null = nothing kept) — what VibeSpace drew right behind
+ *  that one stood before the message taken back and stands on, as on the first road. `placed: false` = an anchor this
  *  view does not hold (mark nothing, say it); `already: true` = this rewind is cut already (its twin record). */
 function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = null } = {}) {
   const list = Array.isArray(messages) ? messages : [];
@@ -42,6 +49,7 @@ function cutOf(messages, { targetUuid = null, leafUuid = undefined, untilId = nu
   } else if (leafUuid === null) from = 0;
   else if (typeof leafUuid === 'string' && leafUuid) {
     for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].uuid === leafUuid) { from = i + 1; break; }
+    while (from > 0 && ofNoRecord(list[from])) from++;
   }
   if (from < 0) return { ids: [], placed: false, already: false };
   // what stood when the request went out (untilId) bounds the cut: a message sent after it ran AFTER the rewind

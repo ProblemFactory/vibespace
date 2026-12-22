@@ -463,5 +463,140 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
   }
 }
 
+// ── A CARD OF NO RECORD (主开发 r15664, lane lg-vault-file) ──
+// A card drawn outside any record (a message delivered into the conversation, a notice of VibeSpace's own, the line that counts the dropped
+// notices, the drift card a rebuild draws at its end) is no part of the record read before it. The claude normalizer gave it that record's
+// uuid and its line of the file, and the two last ones its key too: the info named a neighbour's record, a tombstone of that record hid a
+// message that stands, and a rewind told the CLI that a reply was the newest message the person has seen.
+{
+  const path = await import('node:path');
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+  const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+  const { AcpMessageManager } = require('../src/acp-message-manager.js');
+  const DOOR = require('../src/rewind-door.js');
+  const NZ = require('../src/normalizers.js');
+  const CHATS = Object.values(require('../src/harnesses/index.js').HARNESSES).filter((h) => h.Normalizer);
+  const U = (n) => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
+  const TN = Date.UTC(2026, 11, 22, 18, 0, 0);
+  const at = (n) => new Date(TN + n * 60000).toISOString();
+  const person = (n, text) => ({ type: 'user', uuid: U(n), promptSource: 'sdk', timestamp: at(n), message: { role: 'user', content: [{ type: 'text', text }] }, __line: n });
+  const said = (n, text) => ({ type: 'assistant', uuid: U(n), timestamp: at(n), message: { id: 'msg_nr' + n, role: 'assistant', model: 'claude-opus-5', content: [{ type: 'text', text }] }, __line: n });
+  const two = () => [person(1, 'first ask'), said(2, 'reply one'), person(3, 'second ask'), said(4, 'reply two')];
+  const row = (fields) => ({ type: 'last-prompt', lastPrompt: 'x', explicit: true, sessionId: 's', ...fields });
+  const answer = (target) => ({ type: 'control_response', response: { subtype: 'success', request_id: 'vsr-nr', response: { rewound: true, targetMessageUuid: target, prefillText: 'second ask' } } });
+  const NOTICE = { fromName: 'VibeSpace', text: 'Taken over by the browser', kind: 'notification', ownNotice: true };
+  const ofNone = (m) => !!m && !m.uuid && m.srcLine === null;
+  const worn = (m) => (m ? `id ${m.id}, uuid ${m.uuid}, line ${m.srcLine}` : 'no card');
+  const byUuid = (mm, n) => mm.messages.find((m) => m.uuid === U(n) && m.originKind !== 'peer-message') || {};
+  const driftOf = (mm) => mm.messages.find((m) => m.noticeKind === 'unknown-fields') || null;
+
+  const laws = async (over = {}) => {
+    const M = { MessageManager, CodexMessageManager, AcpMessageManager, NZ, ...over }, bad = [];
+    const want = (name, c, e) => { if (!c) bad.push(e ? `${name} (${e})` : name); };
+    {
+      // the message delivered into a conversation read from its file
+      const mm = new M.MessageManager('nr1'); mm.convertHistory(two());
+      const d = mm.injectPeerCard({ fromName: 'scout-7', text: 'found it', kind: 'peer' });
+      want('claude:a-delivered-card-is-of-no-record', ofNone(d) && /^nr1:s\d+$/.test(d.id), worn(d));
+      mm.processLive(person(5, 'third ask'));
+      want('claude:the-next-record-wears-its-own', byUuid(mm, 5).srcLine === 5);
+      // THE REWIND's DOOR: the newest message the person has seen is a person's
+      const m2 = new M.MessageManager('nr2'); m2.convertHistory(two()); m2.injectPeerCard(NOTICE);
+      const plan = DOOR.rewindPlanOf({ conversation: true, files: false, granularity: 'message', redo: false }, m2.messages, byUuid(m2, 3).id, { live: true });
+      want('door:last-seen-is-a-persons-message', plan.ok === true && plan.lastSeenUuid === U(3), `${plan.reason || 'ok'}, ${plan.lastSeenUuid}`);
+    }
+    {
+      // A TOMBSTONE takes the record it names and no other card
+      const mm = new M.MessageManager('nr3'); mm.convertHistory([person(1, 'first ask'), said(2, 'half an answer')]);
+      const d = mm.injectPeerCard({ fromName: 'scout-7', text: 'found it', kind: 'peer' });
+      mm.processLive({ type: 'tombstone', message: { type: 'assistant', uuid: U(2), message: { id: 'msg_nr2' } } });
+      want('tombstone:takes-its-record', byUuid(mm, 2).rewound === 'superseded', byUuid(mm, 2).rewound);
+      want('tombstone:the-delivered-card-stands', !d.rewound, d.rewound);
+    }
+    {
+      // A REWIND WHOSE ROW NAMES ONLY THE LAST MESSAGE KEPT: a notice drawn right behind that one stands, as it does on the other road
+      for (const [name, fields] of [['names-the-message-taken-back', { leafUuid: U(2), cutUuid: U(3) }], ['names-only-the-last-one-kept', { leafUuid: U(2) }]]) {
+        for (const twin of [false, true]) {
+          const mm = new M.MessageManager('nr4'); mm.convertHistory(two().slice(0, 2));
+          const d = mm.injectPeerCard(NOTICE), d2 = mm.injectPeerCard({ ...NOTICE, text: 'and one more' });
+          const recs = [...two().slice(2), ...(twin ? [answer(U(3))] : []), row({ rewound: true, ...fields }), person(5, 'third ask')];
+          for (const r of recs) mm.processLive(r);
+          const n = mm.messages.filter((m) => m.noticeKind === 'rewound').length;
+          want(`rewind:${name}${twin ? '-and-its-answer' : ''}`, !d.rewound && !d2.rewound && byUuid(mm, 3).rewound === 'rollback' && byUuid(mm, 4).rewound === 'rollback' && !byUuid(mm, 2).rewound && !byUuid(mm, 5).rewound && n === 1,
+            `the notices ${d.rewound || 'stand'} / ${d2.rewound || 'stand'}, ${n} said`);
+        }
+      }
+    }
+    {
+      // THE TWINS: no uuid on their cards; the line of the file
+      const cx = new M.CodexMessageManager('nr5'); cx.convertHistory([{ ...userRec(1, 'a question'), __line: 6 }]);
+      const c = cx.injectPeerCard({ fromName: 'scout-7', text: 'found it', kind: 'peer' });
+      want('codex:the-record-before-has-its-line', cx.messages[0].srcLine === 6, worn(cx.messages[0]));
+      want('codex:a-delivered-card-is-of-no-record', ofNone(c) && /^nr5:s\d+$/.test(c.id), worn(c));
+      const ac = new M.AcpMessageManager('nr6'); ac.convertHistory([{ type: 'acp', kind: 'user', ts: TN, content: [{ type: 'text', text: 'a question' }], __line: 6 }]);
+      const a = ac.injectPeerCard({ fromName: 'scout-7', text: 'found it', kind: 'peer' });
+      want('acp:the-record-before-has-its-line', ac.messages[0].srcLine === 6, worn(ac.messages[0]));
+      want('acp:a-delivered-card-is-of-no-record', ofNone(a) && /^nr6:s\d+$/.test(a.id), worn(a));
+    }
+    for (const { id: backend, Normalizer } of CHATS) {
+      // A REBUILD's COUNTED LINE, laid by its time between two records: in every harness that has a normalizer
+      const recs = Normalizer === MessageManager ? two() : [1, 2, 3, 4].map((n) => (Normalizer === CodexMessageManager ? { ...userRec(0, 'question ' + n), timestamp: at(n), __line: n } : { type: 'acp', kind: 'user', ts: TN + n * 60000, content: [{ type: 'text', text: 'question ' + n }], __line: n }));
+      const s = { claudeSessionId: 'c-nr', backend, mode: 'chat', _normalizer: createMessageManager(backend, 'nr7'), _noticeCards: { list: [], dropped: 3, bytes: 0, droppedAt: TN + 2.5 * 60000, droppedSeq: 0, seq: 0 } };
+      await M.NZ.rebuildHistory(s, 'nr7', recs);
+      const all = s._normalizer.messages, i = all.findIndex((m) => m.noticeKind === 'notices-dropped'), l = all[i];
+      want(`${backend}:the-counted-line-stands-between-them`, i === 2 && all.length === 5, `${i} of ${all.length}`);
+      want(`${backend}:the-counted-line-is-of-no-record`, ofNone(l) && /^nr7:s\d+$/.test(l.id), worn(l));
+      want(`${backend}:its-neighbours-keep-theirs`, !!all[1] && all[1].srcLine === 2 && !!all[3] && all[3].srcLine === 3, `${worn(all[1])}; ${worn(all[3])}`);
+    }
+    {
+      // THE DRIFT CARD A REBUILD DRAWS AT ITS END: under a key of its own, the same at every rebuild whatever was read last
+      const use = { type: 'assistant', uuid: U(6), timestamp: at(6), message: { id: 'msg_nr6', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_nr', name: 'Bash', input: { command: 'make' } }] }, __line: 6 };
+      const res = { type: 'user', uuid: U(7), timestamp: at(7), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_nr', content: 'a sentence no build has declared so far', is_error: true }] }, __line: 7 };
+      const ask = { type: 'control_request', request_id: 'req-nr', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'make' }, tool_use_id: 'toolu_nr' } };
+      const at2 = [[said(8, 'done')], [said(8, 'done'), person(9, 'one more ask')]].map((tail) => { const mm = new M.MessageManager('nr8'); mm.convertHistory([use, res, ask, ...tail]); mm.sealPendingAsks(); return driftOf(mm); });
+      want('rebuild:the-drift-card-is-drawn', at2.every(Boolean));
+      want('rebuild:the-drift-card-is-of-no-record', at2.every((d) => ofNone(d) && /^nr8:h:/.test(d.id)), at2.map(worn).join('; '));
+      want('rebuild:the-drift-card-keeps-its-id', !!at2[0] && !!at2[1] && at2[0].id === at2[1].id, at2.map(worn).join('; '));
+    }
+    return bad;
+  };
+  console.log('A CARD OF NO RECORD ① the cards VibeSpace draws between two records (claude, codex, ACP; live and in a rebuild)');
+  { const bad = await laws(); check(`every law holds in the ${CHATS.length} harnesses that draw a chat (${bad.length} broken)`, bad.length === 0 && CHATS.length >= 4, bad.join(' | ')); }
+
+  console.log('A CARD OF NO RECORD ② the census of the places that make a card');
+  {
+    const files = ['src/message-manager.js', 'src/codex-message-manager.js', 'src/acp-message-manager.js', 'src/normalizers.js'].map((f) => [f, read(f)]);
+    const byHand = files.filter(([, t]) => /_currentRk = null/.test(t)).map(([f]) => f);
+    check('no normalizer clears the record\'s key by itself: `_leaveRecord` (src/message-window.js) clears the key, the uuid and the line together', byHand.length === 0, byHand.join(', '));
+    const doors = files.slice(0, 3).filter(([, t]) => { const b = t.split('\n  injectPeerCard({')[1] || ''; const c = b.indexOf('this._create('), l = b.indexOf('this._leaveRecord();'); return !(l >= 0 && c > l); }).map(([f]) => f);
+    check('each of the three `injectPeerCard` leaves the record before it makes its card', doors.length === 0, doors.join(', '));
+    const nz = files[3][1], made = nz.split('mm._create(').length - 1, left = (nz.match(/mm\._leaveRecord\(\);[^\n]*\n\s*return mm\._create\(/g) || []).length;
+    check('src/normalizers.js: a card made through a normalizer from outside leaves the record first', made === 1 && left === made, `${left} of ${made}`);
+    const own = nz.match(/const msg = \{ id, role: [^\n]*/g) || [];
+    check(`…and a card it makes by hand says itself that it has no record (${own.length} makers)`, own.length >= 4 && own.every((l) => /srcLine: null, uuid: null/.test(l)), String(own.length));
+  }
+
+  console.log('A CARD OF NO RECORD ③ CONTROLS (scratch copies: the tree is never written)');
+  {
+    const MUT = mutantCopies('card-of-no-record', REPO);
+    const copy = (file, from, to, tag) => require(MUT.write(file, editAnchor(read(file), from, to, file), tag));
+    const LEAVE = '    this._leaveRecord();\n', KEY = '    this._currentRk = null;\n';
+    const cut = MUT.write('src/rewind-cut.js', editAnchor(read('src/rewind-cut.js'), '    while (from > 0 && ofNoRecord(list[from])) from++;\n', '', 'src/rewind-cut.js'), 'leaf-takes-the-notice');
+    const REDS = [
+      ['the claude card keeps the uuid and the line of the record before it (the release)', copy('src/message-manager.js', LEAVE, KEY, 'claude-key-only'), ['claude:a-delivered-card-is-of-no-record', 'door:last-seen-is-a-persons-message', 'tombstone:the-delivered-card-stands']],
+      ['the codex card keeps the line', copy('src/codex-message-manager.js', LEAVE, KEY, 'codex-key-only'), ['codex:a-delivered-card-is-of-no-record']],
+      ['the ACP card keeps the line', copy('src/acp-message-manager.js', LEAVE, KEY, 'acp-key-only'), ['acp:a-delivered-card-is-of-no-record']],
+      ['the counted line is made in the record before it', { NZ: copy('src/normalizers.js', "    if (typeof mm._leaveRecord === 'function') mm._leaveRecord();", '', 'line-in-a-record') }, CHATS.map((h) => `${h.id}:the-counted-line-is-of-no-record`)],
+      ['the drift card is made in the last record read', copy('src/message-manager.js', "    if (!emit) this._leaveRecord(MessageWindow.hashKey('outcome:' + head));", '', 'drift-in-a-record'), ['rebuild:the-drift-card-is-of-no-record', 'rebuild:the-drift-card-keeps-its-id']],
+      ['the row that names only the last message kept takes the notice with it', copy('src/message-manager.js', "require('./rewind-cut.js')", `require(${JSON.stringify(cut)})`, 'leaf-cut'), ['rewind:names-only-the-last-one-kept', 'rewind:names-only-the-last-one-kept-and-its-answer']],
+    ];
+    for (const [name, over, names] of REDS) {
+      const bad = await laws(over), missed = names.filter((n) => !bad.some((b) => b === n || b.startsWith(n + ' (')));
+      check(`RED ${name}: ${names.join(', ')}`, missed.length === 0, `not red: ${missed.join(', ')} | red: ${bad.join(' | ')}`);
+    }
+  }
+}
+
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);
 process.exit(failed ? 1 : 0);

@@ -74,6 +74,10 @@ class MessageWindow {
     this._rkCounts.set(rk, n + 1);
     return `${this.sessionId}:${rk}${n ? '.' + n : ''}`;
   }
+  /** BEFORE A CARD DRAWN OUTSIDE ANY RECORD (a delivered message, VibeSpace's own notice, what a rebuild says at its end): it is no part of
+   *  the record read before it, so it takes the s-fallback id (or `rk`, a key of its own), no record's uuid and no source line. The next
+   *  record sets them anew ⇒ kb-file-structure «A CARD OF NO RECORD» */
+  _leaveRecord(rk = null) { this._currentRk = rk; this._currentUuid = null; this._currentLine = null; }
 
   onOp(fn) { this.listeners.push(fn); }
   offOp(fn) { const i = this.listeners.indexOf(fn); if (i >= 0) this.listeners.splice(i, 1); }

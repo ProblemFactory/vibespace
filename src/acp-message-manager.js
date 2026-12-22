@@ -313,9 +313,8 @@ class AcpMessageManager extends MessageWindow {
     const body = String(text || '').trim();
     if (!body) return null;
     const placing = Number.isFinite(at) && at > 0;   // C1 (r7047): a placement by time inside a history conversion — its own instant, no op
-    this._currentRk = null;
+    this._leaveRecord();
     this._currentTs = placing ? at : Date.now();
-    this._currentLine = null;
     if (!ownNotice) this.turnIndex++;   // r7067 (b): an own notice (the ring's card) takes the turn it fell in, never one of its own
     const msg = this._create({ role: 'user', status: 'complete', content: [{ type: 'text', text: body }], turnIndex: this.turnIndex });
     msg.originKind = 'peer-message';
