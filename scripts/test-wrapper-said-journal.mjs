@@ -73,6 +73,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 6000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await sleep(5); } return fn(); };
 const readFile = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+// 主开发 r15257 (6) / r15307, THE SPLIT: seventeen of the live restarts of sections ⑰ and ⑳ to ㉒ (a real wrapper and its agent each) run in the heavy
+// twin scripts/test-wrapper-said-journal-lives.mjs (WRAPPER_SAID_LIVES=1, this whole file); here stand one restart over the new wrapper, both new
+// wrappers' own lives, and everything in-process
+const LIVES = process.env.WRAPPER_SAID_LIVES === '1';
+const twin = (what) => console.log(`  LIVE (${what}): run by the heavy twin test-wrapper-said-journal-lives (r15307)`);
 const M = mutantCopies('said-journal', REPO);
 const SJ = require(path.join(REPO, 'src/said-journal.js'));
 const CW = 'data/bin/chat-wrapper.js', CX = 'data/bin/codex-chat-wrapper.js', AW = 'data/bin/acp-wrapper.js', AG = 'data/bin/agy-wrapper.js';
@@ -923,15 +928,17 @@ setInterval(() => { }, 1e3);
 
   console.log('— ⑰ A PERMISSION ASKED WHILE NO HUB IS ATTACHED: the card is drawn, once, and the answer reaches the agent');
   {
-    const G = { window: await restart(REPO), before: await restart(REPO, { when: 'before' }) };
+    const G = { window: await restart(REPO), ...(LIVES ? { before: await restart(REPO, { when: 'before' }) } : {}) };
     for (const [when, x] of Object.entries(G)) ok(x.asked && x.first === 'ask-1 open' && x.live === 'ask-1 open' && x.then === 'ask-1 allowed' && x.goesOn && x.whole && x.marks === 0 && !x.errors.length,
       `the agent asks ${when === 'window' ? 'between the hub\'s catch-up and its connect' : 'before the hub\'s catch-up'}: one card, open, in the ring and live; the person's answer reaches the agent and its turn goes on; every record it said is in the hub's ring once, no mark`, told(x));
     // AN OLDER WRAPPER THAT STILL RUNS, under a hub that asks it nothing (㉒ says what this tree's hub does): the harm itself (RED) — the ask not yet
     // in its file: no card, the agent waits, the place marked. Its file held the ask by then: the card, once, and the place marked all the same
+    if (LIVES) {
     const hole = await restart(olderRoot, { older: true, closes: false }), none = await restart(olderRoot, { older: true, closes: false, when: 'before', save: true });
     ok(!hole.asked && !hole.states && hole.first === '' && hole.live === '' && !hole.goesOn && hole.lost > 0 && hole.marks === 1 && !hole.errors.length,
       `RED (a wrapper that still runs the release's save code, the ask not yet in its file, the hub asking it nothing): no card, the agent waits (${hole.lost} records in no ring), and the place is marked`, told(hole));
     ok(!none.asked && none.first === 'ask-1 open' && none.then === 'ask-1 allowed' && none.goesOn && none.whole && none.marks === 1 && !none.errors.length, 'the same older wrapper, its file written before the attach: the card once, the answer reaches the agent; the place marked all the same (such a hub cannot know)', told(none));
+    } else twin('the ask before the hub\'s catch-up, and RED the harm itself: an older wrapper under a hub that asks it nothing');
   }
 
   console.log('— ⑱ THE GATE THAT OPENS WITHOUT ITS GAP CLOSED LEAVES THE MARK · ⑲ WHAT BOTH THE FILE AND THE LIVE BYTES HOLD IS THERE ONCE');
@@ -1150,6 +1157,7 @@ setInterval(() => { }, 1e3);
     const REL = require(M.write('src/acp-message-manager.js', splice(read('src/acp-message-manager.js'), '  _processPermissionRequest(rec, emit) {\n', '  _resolvePermission(requestId, resolved', frozen('src/acp-message-manager.js'), 'the card'), 'acp-manager-453')).AcpMessageManager;
     const relHub = hubWith(consumerIn(patient(relSo), relEv, 'the ACP consumer'), 'hub-453');
     ok(!/holeHere|dropSaid|noteHole|ringIsRecord|sinceConnect|windowOnce|splitGoodbye|waitTurn|unmetSaid/.test(relSo.replace(/\/\/[^\n]*/g, '')) && !/_asksDrawn\.(has|add)/.test(REL.prototype._processPermissionRequest.toString()), 'the copies hold the release\'s gate and card: no name of this unit in them');
+    if (LIVES) {
     const N = { window: await restart(REPO, { so: relHub, Cls: REL }), before: await restart(REPO, { so: relHub, Cls: REL, when: 'before' }) }, was = await restart(olderRoot, { so: relHub, Cls: REL, older: true, closes: false });
     for (const [when, x] of Object.entries(N)) ok(x.asked && x.first === 'ask-1 open' && x.live === 'ask-1 open' && x.then === 'ask-1 allowed' && x.goesOn && x.whole && !x.errors.length,
       `the release's hub over the new wrapper, the ask said ${when === 'window' ? 'between its catch-up and its connect' : 'before its catch-up'}: it asks the fence by the same word, draws one card, the answer reaches the agent, no error on the page`, told(x));
@@ -1159,6 +1167,7 @@ setInterval(() => { }, 1e3);
     ok(f.includes(SJ.FENCE_TYPE) && shape(f) === shape(bareF) && shape(f).length > 200, 'the wrapper\'s file read while the fence still rides it: the release\'s reader draws the same messages as without it');
     const y = await restart(REPO, { of: AGY, so: relHub, Cls: REL });
     ok(y.asked && y.first === 'ask-1 open' && y.live === 'ask-1 open' && y.then === 'ask-1 denied' && y.goesOn && y.whole && !y.errors.length, 'the release\'s hub over the new Antigravity wrapper: the skipped tool\'s card once, «Keep skipped» reaches it, no error on the page', told(y));
+    } else twin('the release\'s hub over the two new wrappers and over its own');
   }
 
   console.log('— ㉑ ANTIGRAVITY\'S WRAPPER, the same form: a skipped tool\'s card is a record of the wrapper\'s own, in no transcript');
@@ -1179,11 +1188,13 @@ setInterval(() => { }, 1e3);
       `every record it said was in its file at that moment, the skipped tool's card too (${g.kinds.join(', ')}); killed the moment the card was said, its file holds it; its fence in its file at its place, never acked, no error`, g);
     ok(r.atSay === false && !r.afterKill && r.fence === null && r.caps === null && r.acks === 0 && !r.errors.length, 'RED: its journal cut (the timer alone, the base) ⇒ the card is said with nothing of it in the file, and the kill loses it; it adverts no fence, and a fence asked all the same is let pass', r);
     // a restart of the hub over it: the card once, the person's answer reaches it; and the older one that still runs
+    if (LIVES) {
     const G = { 'between the hub\'s catch-up and its connect': await restart(REPO, { of: AGY }), 'before the hub\'s catch-up': await restart(REPO, { of: AGY, when: 'before' }) };
     for (const [when, x] of Object.entries(G)) ok(x.asked && x.first === 'ask-1 open' && x.live === 'ask-1 open' && x.then === 'ask-1 denied' && x.goesOn && x.whole && !x.errors.length,
       `a tool skipped ${when}: one card, open, in the ring and live; «Keep skipped» reaches the wrapper; every record it said is in the hub's ring once`, told(x));
     const was = await restart(olderAgy, { of: AGY, older: true, closes: false });
     ok(!was.asked && !was.states && was.first === '' && was.live === '' && !was.goesOn && was.lost > 0 && !was.errors.length, `RED (a wrapper that still runs the release's save code, the card not yet in its file, the hub asking it nothing): the tool is skipped and nothing says so (${was.lost} records in no ring)`, told(was));
+    } else twin('a restart of the hub over Antigravity\'s wrapper, the new one and the older one');
   }
 
   console.log('— ㉒ A WRAPPER FROM BEFORE THE JOURNAL THAT STILL RUNS: its own answer is its fence');
@@ -1191,6 +1202,7 @@ setInterval(() => { }, 1e3);
     // the real older wrappers (their timer of a second fired by hand, after the answer): the ask said while no hub is attached, wherever it falls
     const turns = (src, ms, n) => anchored(anchored(src, 'const FENCE_WAIT_MS = 3000,', `const FENCE_WAIT_MS = ${ms},`, 'old-wait'), 'const FENCE_WAIT_TURNS = 12;', `const FENCE_WAIT_TURNS = ${n};`, 'old-turns');
     const LOOKS = hubWith(turns(soA, 30000, 600), 'old-looks'), BRIEF = hubWith(turns(soA, 400, 8), 'old-brief');
+    if (LIVES) {
     for (const [name, root, of, then] of [['an ACP wrapper', olderRoot, OC, 'ask-1 allowed'], ["Antigravity's wrapper", olderAgy, AGY, 'ask-1 denied']]) for (const [where, o] of [['between the catch-up and the connect', {}], ['before the catch-up, not yet in its file', { when: 'before' }], ['before the catch-up, in its file', { when: 'before', save: true }]]) {
       const x = await restart(root, { of, older: true, so: LOOKS, ...o });
       ok(!x.asked && x.states === 1 && x.first === 'ask-1 open' && x.live === 'ask-1 open' && x.then === then && x.goesOn && x.whole && x.marks === 0 && !x.errors.length,
@@ -1200,6 +1212,7 @@ setInterval(() => { }, 1e3);
     const qw = await restart(olderRoot, { of: OC, older: true, so: LOOKS, when: 'before', waits: true }), stated = qw.queues.filter(Boolean);
     ok(qw.states === 1 && qw.wrote === 1 && stated.length >= 2 && stated.every((q) => q === 'm-2') && qw.queues.at(-1) === '' && qw.turns === 2 && qw.first === 'ask-1 open' && qw.whole && qw.marks === 0 && !qw.errors.length,
       `one message waits in its queue: the hub writes its one ask and nothing else, the queue is stated again with that message in it (${stated.length} times in all), and it runs once: ${qw.turns} turns for the two messages, nothing waits behind them`, told(qw));
+    } else twin('the two real older wrappers, the card said at each of three moments, and a message that waits in the queue; the gate over a model of them stays here');
     // THE GATE OVER A MODEL OF THAT WRAPPER: a ring, a file written whole and IN PLACE when a scene says so. `cu` = the file at the catch-up, `files` = what
     // the hub's looks meet, one after another: whole, half (the rewrite caught in its middle), empty (just truncated), none (not written); `held` = said again
     // live, in the file since the read; `torn` = the half line the first read ended in; `sent` = a person's send while the gate holds; `halves` = a line
@@ -1274,8 +1287,8 @@ setInterval(() => { }, 1e3);
     const quoted = line(1, 'update', { update: { sessionUpdate: 'tool_call', rawInput: { type: 'acp', kind: 'queue_changed' } } }), a = SJ.answerIn(`${T(0)}\r\n${quoted}\r\n${Q(2)}\r\n${Q(3)}\r\n`);
     ok(a && a.line === Q(2) && a.at === `${T(0)}\r\n${quoted}\r\n`.length && SJ.answerIn(Q(2)) === null && SJ.answerIn(`${Q(2).slice(9)}\n`) === null && SJ.answerIn('') === null, 'answerIn (PURE): the first whole record of that kind, at its place; one a tool\'s input holds, a half line and a torn one are none', a);
     const marked = (caps, o = {}) => { const r = BRa.answersOf(o.none ? null : BRa.restoreBufOf('/none/w.buf', Buffer.from('x\n')), { file: '/none/w.buf', caps, backend: 'opencode', mode: 'chat', ...o }); return r ? `${r.answers === true && r.wholeLines === true}` : 'none'; };
-    const V = { older: marked({ queueResync: true }), agy: marked({ queueResync: true }, { backend: 'antigravity' }), noFile: marked({ queueResync: true }, { none: true }), fenced: marked({ queueResync: true, fence: SJ.FENCE_VERSION }), silent: marked({}), unread: marked(null), claude: marked({ queueResync: true }, { backend: 'claude' }), codex: marked({ queueResync: true }, { backend: 'codex' }), terminal: marked({ queueResync: true }, { mode: 'terminal' }), gone: marked({}, { none: true }) };
-    ok(JSON.stringify(V) === JSON.stringify({ older: 'true', agy: 'true', noFile: 'true', fenced: 'false', silent: 'false', unread: 'false', claude: 'false', codex: 'false', terminal: 'false', gone: 'none' }), `answersOf (PURE): only an ACP or Antigravity chat wrapper with no fence that says it states its queue, a file not there yet among them (${JSON.stringify(V)})`, V);
+    const V = { older: marked({ queueResync: true }), olderToo: marked({ queueResync: true }, { backend: 'antigravity' }), noFile: marked({ queueResync: true }, { none: true }), fenced: marked({ queueResync: true, fence: SJ.FENCE_VERSION }), silent: marked({}), unread: marked(null), notAcp: marked({ queueResync: true }, { backend: 'claude' }), notAcpToo: marked({ queueResync: true }, { backend: 'codex' }), terminal: marked({ queueResync: true }, { mode: 'terminal' }), gone: marked({}, { none: true }) };
+    ok(JSON.stringify(V) === JSON.stringify({ older: 'true', olderToo: 'true', noFile: 'true', fenced: 'false', silent: 'false', unread: 'false', notAcp: 'false', notAcpToo: 'false', terminal: 'false', gone: 'none' }), `answersOf (PURE): only an ACP or Antigravity chat wrapper with no fence that says it states its queue, a file not there yet among them (${JSON.stringify(V)})`, V);
     const brT = read('src/server/boot-restore.js'), pipeRoad = cutIn(brT, 'function reopenPipeSession(sockFile, meta) {\n', '\n  }\n');
     ok(brT.includes('restoreBuf = answersOf(restoreBuf, { none, file: wrapperFiles.buf, caps: wrapperObs && wrapperObs.caps, backend: meta.backend, mode: sessionMode });') && brT.includes('fence = restoreFenceOf(rb0, cu) || restoreAnswerOf(rb0, cu);') && !pipeRoad.includes('restoreAnswerOf'), 'the restore marks the read and hands the gate its word on the dtach road; a daemon pipe re-opened keeps the release\'s road (by text)');
   }
