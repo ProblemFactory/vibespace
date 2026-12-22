@@ -2496,8 +2496,9 @@ storage bill nobody budgeted.
 the sweep's scope is EXACTLY the provider rows that own a directory on this
 machine (`cloud:*` / `local-window` / `cdp` / a paired-machine record are
 refused `not_ours` by name); the panel lists every profile with a STATE and a
-WHY (in-use / live / recent — with the in-flight grace and its age / stale /
-kept / not-ours), its size (measured by `du -sb` in a child, cached), its trace
+WHY (in-use / held — a conversation's lease with NO live browser, after a person's Stop: «stopped · held by a conversation», never «in
+use» (r14992, the owner's «after Stop the row still shows running»; the press's own answer moves the row at once) / live / recent — with
+the in-flight grace and its age / stale / kept / not-ours), its size (measured by `du -sb` in a child, cached), its trace
 digest and its recordings, and NEVER proposes a deletion; `forget` ARCHIVES
 BEFORE IT REMOVES (the directory is renamed beside itself, a ledger row is
 filed first; refused while leased or running); the ONE permanent deletion is

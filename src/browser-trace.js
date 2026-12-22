@@ -633,7 +633,11 @@ function housekeepingVerdict({ profiles = [], leases = [], browsers = {}, dirFac
     const stoppedBy = !live && br && br.stoppedBy === 'manager' ? 'manager' : null;
     const base = { id: p.id, label: p.label, ...(stoppedBy ? { stoppedBy } : {}), dir: p.dir || null, provider: p.provider, host: p.host || null, legacy: !!p.legacy, record: !!p.record, recordMine: p.recordMine !== false, canBrowse, sharing: p.sharing === 'instance' ? 'instance' : 'owner', mediated: B.isMediatedProfile(p), bytes: Number.isFinite(facts.bytes) ? facts.bytes : null, lastUsedAt: Number(p.lastUsedAt) || 0, ageMs, held, live, browserClosed, closedHow, unresponsive };
     if (!q.ok && !remoteOwned(p, rowOf)) return { ...base, state: 'not-ours', why: q.error, canForget: false }; // lane remote-profile-start: a paired machine's profile is the user's to browse / delete (through its machine)
-    if (held) return { ...base, state: 'in-use', why: `attached by ${held} session(s)${closedWhy}`, canForget: false };
+    // r14992 (the owner's report «after pressing Stop the row still shows running»): a standing LEASE is not a running browser —
+    // a person's Stop leaves the conversations' leases (they keep their profile), and the row said 'in-use' («1 conversation uses
+    // it») over a browser that had stopped. A lease beside a LIVE browser stays 'in-use'; a lease with no live browser is 'held'
+    if (held && live) return { ...base, state: 'in-use', why: `attached by ${held} session(s)${closedWhy}`, canForget: false };
+    if (held) return { ...base, state: 'held', why: `its browser is stopped; held by ${held} session(s) — their next command starts it again`, canForget: false };
     if (live) return { ...base, state: 'live', why: browserClosed ? `its daemon is running${closedWhy}` : 'its browser is running', canForget: false };
     if (ageMs !== null && ageMs < graceMs) return { ...base, state: 'recent', why: `written ${Math.round(ageMs / 60000)} min ago — may be in flight (grace ${Math.round(graceMs / 60000)} min)`, canForget: true };
     if (ageMs !== null && ageMs > staleDays * 86400000) return { ...base, state: 'stale', why: `unused for ${Math.round(ageMs / 86400000)} d (listed, never deleted by itself)`, canForget: true };
@@ -690,7 +694,7 @@ function orphanPathVerdict({ dir, base } = {}) {
 }
 // ── the client's DOM-free half (bundled: the tool card, the timeline, the panel) ──
 /** The closed set of states `housekeepingVerdict` answers — the panel's phrase table must cover every one (pinned by the suite). */
-const HOUSEKEEPING_STATES = Object.freeze(['not-ours', 'in-use', 'live', 'recent', 'stale', 'kept']);
+const HOUSEKEEPING_STATES = Object.freeze(['not-ours', 'in-use', 'held', 'live', 'recent', 'stale', 'kept']);   // 'held' (r14992): a lease with no live browser
 /** The URL a frame is drawn from through `.src` (never markup); '' for anything that is not an entry id. */
 function frameUrl(id, which) { return isEntryId(id) && (which === 'before' || which === 'after') ? `/api/browser/actions/${id}/frame/${which}` : ''; }
 /** Bytes as the panel prints them (units are units, not prose); '—' for an unmeasured size. */

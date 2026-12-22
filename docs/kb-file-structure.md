@@ -8680,7 +8680,7 @@ refuses BY NAME (off / not ours / not local / below the 0.37.0 floor).
 HOUSEKEEPING: `sweepScope` = exactly the provider rows with `ownsDir` on this
 machine; `queueVerdict` refuses `cloud:*` / `local-window` / `cdp` / a remote
 record as `not_ours`; `housekeepingVerdict` answers a state from the closed
-`HOUSEKEEPING_STATES` (`not-ours` / `in-use` / `live` / `recent` — in-flight
+`HOUSEKEEPING_STATES` (`not-ours` / `in-use` — a lease beside a LIVE browser / `held` — a lease with no live browser, r14992 / `live` / `recent` — in-flight
 grace with its age / `stale` / `kept`) with its `why` and NEVER answers
 "delete"; `forgetVerdict` refuses while leased or running; `orphanCandidates` =
 a Chromium-marker directory no record names; `orphanPathVerdict` = a top-level

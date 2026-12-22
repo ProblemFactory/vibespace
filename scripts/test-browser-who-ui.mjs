@@ -143,6 +143,8 @@ function PAGE_WRAPPERS() {
       return r;
     }
     if (/\/api\/browser\/housekeeping(\?|$)/.test(url) && method === 'GET') {
+      // ⑬ (r14992): the re-read HELD BACK — every list GET waits on the leg's gate, then asks the hub (late, never a stale copy)
+      if (S.gateHK) { S.hkWaiting = (S.hkWaiting || 0) + 1; await S.gateHK; S.hkLanded = (S.hkLanded || 0) + 1; }
       // mirror-193's recipe: the panel's copy HELD a frame (many frames) behind the server
       if (S.holdHK && S.lastHK) return new Response(S.lastHK, { status: 200, headers: { 'Content-Type': 'application/json' } });
       const r = await realFetch(input, init);
@@ -1546,6 +1548,42 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       await sectionInView(tr('zh', 'Unregistered directories'));
       await p4.frames();
       await p4.shot('32-zh-list-empty');
+    })();
+
+    // ═══ ⑬ THE STOP ROW (r14992 / r14995 — the owner: «in the Browser panel, after pressing Stop the row still shows running»): «work»
+    // RUNS and a conversation's lease stands; the person's Stop is a REAL press (the row's ⋯ → Stop). With every re-read of the list
+    // HELD BACK (S.gateHK — late, never stale), the row says «stopped · held by a conversation» AT ONCE: only the press's own answer can
+    // have moved it there (the release's handler, which applied no answer, kept the row's «in use» through this window). Released, the
+    // hub's own re-read lands and the row agrees; sampled through the release, never «in use» (state-in-use) nor «running» (state-live) ═══
+    await (async () => {
+      console.log('— ⑬ the person\'s Stop with a conversation\'s lease standing: the row says stopped at once');
+      const a13 = await api('POST', '/api/browser/attach', { sessionId: SID.west, profile: 'work' });
+      const rowOf = async () => { const hk = (await api('GET', '/api/browser/housekeeping')).json; const r = hk && (hk.profiles || []).find((p) => p.id === WORK); return r ? { state: r.state, live: r.live, held: r.held } : null; };
+      const r0 = await rowOf();
+      if (!ok(!!r0 && r0.live === true && Number(r0.held) > 0 && r0.state === 'in-use', `⑬ the scene: «work» RUNS and a conversation's lease stands (the hub's row: ${JSON.stringify(r0)}) — else NOT FORMED`, { attach: a13.status, r0 })) return;
+      await p1.load('en', 1280, 800);
+      ok(verdictOf(await p1.openPanel()), '⑬ the panel shows «work»');
+      const word = () => p1.ev(`(() => { const s = document.querySelector('${ROW} .bprof-state'); return s ? { cls: s.className, l1: ((s.querySelector('.bprof-state-word') || {}).textContent || '').trim(), text: s.textContent.trim() } : null; })()`);
+      const w0 = await until(async () => { const w = await word(); return w && /\bstate-in-use\b/.test(w.cls) ? w : null; }, 8000, 80);
+      ok(!!w0, `⑬ before the press the row reads «${w0 ? w0.l1 : '?'}» (its browser runs, a conversation uses it)`, w0);
+      await p1.ev(`(() => { const S = window.__who; S.hkWaiting = 0; S.hkLanded = 0; S.gateHK = new Promise((go) => { S.openHK = go; }); return true; })()`);
+      await p1.click(`${ROW} .bprof-more`);
+      await until(() => p1.ev(`!!document.querySelector('.context-menu .bprof-mi[data-act="stop"]')`), 4000, 50);
+      await p1.click('.context-menu .bprof-mi[data-act="stop"]');
+      const toast = await until(() => p1.ev(`[...document.querySelectorAll('.global-toast .global-toast-body')].map((e) => e.textContent).find((x) => x === 'Stopped work') || null`), 8000, 50);
+      const w1 = await until(async () => { const w = await word(); return w && /\bstate-held\b/.test(w.cls) ? w : null; }, 3000, 30);
+      const waiting = await p1.ev('({ waiting: window.__who.hkWaiting || 0, landed: window.__who.hkLanded || 0 })');
+      ok(!!toast && !!w1 && w1.l1 === 'stopped · held by a conversation' && /1 conversation holds it/.test(w1.text) && waiting.landed === 0,
+        `⑬ AT ONCE, by the press's own answer (the re-read held back: ${waiting.waiting} waiting, ${waiting.landed} landed): the toast «${toast}», the row «${w1 ? w1.l1 : 'not moved'}» — «${w1 ? w1.text.slice(0, 120) : ''}»`, { w1, waiting });
+      await p1.shot('13-en-stopped-held');
+      // released: the hub's own re-read lands; the row sampled every 25 ms through it
+      await p1.ev(`(() => { const S = window.__who; const go = S.openHK; S.gateHK = null; S.openHK = null; if (go) go(); return true; })()`);
+      const samples = []; const t13 = Date.now();
+      while (Date.now() - t13 < 2500) { const w = await word(); if (w) samples.push(w.cls); if (Date.now() - t13 > 600 && (await p1.ev('window.__who.hkLanded || 0')) > 0 && samples.length > 10) break; await sleep(25); }
+      const w2 = await word(), r2 = await rowOf();
+      const bad = samples.filter((c) => /\bstate-(in-use|live)\b/.test(c));
+      ok(!!w2 && /\bstate-held\b/.test(w2.cls) && !!r2 && r2.state === 'held' && r2.live === false && Number(r2.held) > 0 && bad.length === 0,
+        `⑬ …and after the re-read lands the row AGREES with the hub (${JSON.stringify(r2)}); through the release, ${samples.length} samples, never «in use» nor «running» (${bad.length})`, { w2, r2, bad: bad.slice(0, 3) });
     })();
 
     const errs = [...p1.errors, ...p2.errors, ...(p3 ? p3.errors : []), ...(p4 ? p4.errors : []), ...(p5 ? p5.errors : []), ...(p6 ? p6.errors : [])].filter((e) => !/ResizeObserver/.test(e));

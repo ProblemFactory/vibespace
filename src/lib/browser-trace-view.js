@@ -700,6 +700,7 @@ export function stateText(state) {
   switch (state) {
     case 'not-ours': return t('not ours');
     case 'in-use': return t('in use');
+    case 'held': return t('stopped · held by a conversation');   // r14992: a conversation's lease beside a browser that is NOT running — never «in use», never «running»
     case 'live': return t('running');
     case 'recent': return t('recent');
     case 'stale': return t('stale');
@@ -735,6 +736,7 @@ export function rowWhyText(r) {
 }
 function rowStateWhy(x, closed, age) {
   switch (x.state) {
+    case 'held': { const n = Number(x.held) || 0; return n === 1 ? t('its browser is stopped; 1 conversation holds it — its next command starts it again') : t('its browser is stopped; {n} conversations hold it — their next command starts it again', { n }); }   // r14992
     case 'in-use': { const n = Number(x.held) || 0; const head = n === 1 ? t('1 conversation uses it') : t('{n} conversations use it', { n }); return closed ? `${head} · ${closed}` : head; }
     case 'live': return closed || t('its browser is running');
     case 'recent': return t('written {ago}; it may still be in use', { ago: agoText(age) });
@@ -1191,7 +1193,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     },
     // lane H verify r5: a live NAMED profile's browser can be stopped here — the remedy the "keeps closing" notice names
     // (a Stop ends the record and its restart count); its logins stay in the profile, the next command starts it again
-    stop: async (r) => { const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (res) sayStop(res, String(r.label || r.id)); load(); },   // r9923 (ii): what the keeper replied
+    stop: async (r) => { const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (res) { sayStop(res, String(r.label || r.id)); stoppedNow(r.id, res); } load(); },   // r9923 (ii): what the keeper replied
+    // (r14992 — the press's OWN answer is the row's at once, before the re-read lands: see stoppedNow)
     // lane browser-stuck: a page that does not respond — the user's Restart (never automatic)
     restart: async (r) => { const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/restart`, jsonInit('POST'), t('Could not restart the browser'), restartWordsOf(r)); if (res) showToast(t('Restarted {label}', { label: String(r.label || r.id) }), { duration: 4000 }); load(); },
     // verify r2 (the builder's open question 2): a browser launched before the lane still accepts leave-page dialogs
@@ -1588,6 +1591,20 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     if (st.closed) return;
     if (!r || r.error) { st.error = (r && r.error) || t('server unreachable'); render(); return; }
     st.error = null; st.view = r; render();
+  }
+  /** r14992 (the owner: «after pressing Stop the row still shows running»): THE PRESS's OWN ANSWER IS ITS ROW's AT ONCE — a stop
+   *  the keeper answered as done (its record, never `failed`) leaves the row not live; a conversation's lease still standing makes it
+   *  the verdict's own 'held' (its browser stopped, held by a conversation), none makes it 'recent' (the verdict's word for a folder
+   *  just written). The re-read that follows (load) confirms it; a failed stop leaves the row as it is and its toast says why. */
+  function stoppedNow(id, res) {
+    const b = res && res.browser;
+    if (!b || b.state === 'failed') return;
+    const row = (st.view && Array.isArray(st.view.profiles) ? st.view.profiles : []).find((p) => p && p.id === id);
+    if (!row || !row.live) return;
+    row.live = false;
+    row.state = Number(row.held) > 0 ? 'held' : 'recent';
+    if (row.state === 'recent') row.ageMs = 0;
+    render();
   }
   const scheduleLoad = () => { if (st.timer) clearTimeout(st.timer); st.timer = setTimeout(() => { st.timer = null; load(); }, PANEL_REFRESH_DEBOUNCE_MS); };
   // (+ tasks-updated: a Task Group's title / membership on a "Who can use it" chip follows the store)
