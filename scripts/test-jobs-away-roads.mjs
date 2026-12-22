@@ -37,7 +37,7 @@ const rig = (name, wiringMod = wiring, dir = null) => {
       deliverToConversation: async () => AWAY,
       parkEndedWake: (cid, o) => { wakes.push({ cid, meta: o && o.meta }); return { parked: true, merged: wakes.filter((w) => w.cid === cid).length > 1 }; },
     } });
-  W.initAfterListen();
+  W.jm.init();   // row B-1ec1 slice E: the suites' form of the start (the hub's own reads off the loop: scripts/test-jobs-start-reads.mjs)
   return { dir: d, W, jm: W.jm, todos, logs, wakes, stop: () => { W.shutdown?.(); todos.stop(); } };
 };
 const owner = (cid) => ({ conversation: { backend: 'claude', id: cid }, sessionId: 's-' + cid, sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] });

@@ -146,7 +146,7 @@ const J_W = jobsWiring.create({
   serverSetting: () => undefined, taskGroups: tasks, activeSessions: new Map(),
   deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'no lane' }) },
 });
-J_W.initAfterListen();
+await J_W.initAfterListen();   // row B-1ec1 slice E: the start reads off the loop — its promise
 const jm = J_W.jm;
 
 // agent groups

@@ -601,7 +601,7 @@ console.log('J3 the server is stopped before the engine read — nothing written
   ok(j3.same && j3.owed && j3.park === 1 && j3.lock, `J3 STOPPED IN THE WINDOW: both files byte for byte as they were, the memory still owes its copy (${j3.owed}), the park keeps its entry (${j3.park}), another's lock stays (${j3.lock})`, j3);
   ok(/^jobs engine not ready — retry shortly$/.test(j3.refused || '') && j3.recordsHeld === 0, `J3 a job asked for before the read is refused by name, never made beside the unread records: «${j3.refused}»`, j3);
   PLANTS.clear();
-  const j3x = await run(wiringOver([['    if (this._unread.store && this._unread.store.early) return;   // B-574d: stopped', '    ' + MARK('J3') + '// B-574d: stopped']], 'a stop that removes a lock it never took'), 'j3x');
+  const j3x = await run(wiringOver([['    if (!this._lockOurs) return;   // B-574d: stopped', '    ' + MARK('J3') + '// B-574d: stopped']], 'a stop that removes a lock it never took'), 'j3x');
   redIf((PLANTS.get('J3') || 0) > 0, `the lock's removal ran ${PLANTS.get('J3') || 0} time(s)`, !j3x.lock, `J3 RED CONTROL (the release's stop): another engine's lock is removed (${!j3x.lock})`, j3x);
 }
 

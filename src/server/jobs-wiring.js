@@ -553,15 +553,19 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     setProposalDoor: (fn) => { jm.proposeWakeDoor = typeof fn === 'function' ? fn : null; },
     getJobs: () => jm,
     initAfterListen: () => {
-      try { jm.init(); } catch (e) { log('[jobs] init threw (isolated):', e.message); }
-      // B-2c5c (4c): a VibeSpace started AS a background job lives under its memory bound — said ONCE, here: the bound IN FORCE and
-      // its rung (r4380, r4564), the run's hub-main fact (r4673), a cron's run (r4695); r5680: while the engine HOLDS its records the
-      // job is never named «not held» — the hold is said, then the line again once they read
-      try { const id = require('./throwaway-root.js').handedJobId(); if (id) { const say = (held) => { const job = held ? null : jm.jobs && jm.jobs.get(id), run = job && Array.isArray(job.runs) ? job.runs[job.runs.length - 1] : null; log(M.startedInJobLine(id, job ? { label: jm.labelOf(job), mainIsHub: !!(run && typeof jm._hubMainOf === 'function' && jm._hubMainOf(run, null)), scheduled: !!job.cronParent, ...M.boundInForceOf(job, typeof jm._memoryCtx === 'function' ? jm._memoryCtx() : {}) } : null, held)); }; const held = typeof jm.heldReason === 'function' ? jm.heldReason() : null; say(held); if (held) jm.afterRead(() => say(null)); } } catch (e) { log('[jobs] the boot could not say which job holds this VibeSpace —', e && e.message); }
+      // row B-1ec1 slice E (主开发 r15147): THE START READS OFF THE LOOP (src/jobs.js start) — the hub serves while a slow data folder answers. What the hub says
+      // of its own job is said when that start has ended: before it, every start would say the records are held. → the start's promise (a suite awaits it)
+      const up = jm.start().catch((e) => log('[jobs] the start threw (isolated):', e && e.message)).then(() => {
+        // B-2c5c (4c): a VibeSpace started AS a background job lives under its memory bound — said ONCE, here: the bound IN FORCE and
+        // its rung (r4380, r4564), the run's hub-main fact (r4673), a cron's run (r4695); r5680: while the engine HOLDS its records the
+        // job is never named «not held» — the hold is said, then the line again once they read
+        try { const id = require('./throwaway-root.js').handedJobId(); if (id) { const say = (held) => { const job = held ? null : jm.jobs && jm.jobs.get(id), run = job && Array.isArray(job.runs) ? job.runs[job.runs.length - 1] : null; log(M.startedInJobLine(id, job ? { label: jm.labelOf(job), mainIsHub: !!(run && typeof jm._hubMainOf === 'function' && jm._hubMainOf(run, null)), scheduled: !!job.cronParent, ...M.boundInForceOf(job, typeof jm._memoryCtx === 'function' ? jm._memoryCtx() : {}) } : null, held)); }; const held = typeof jm.heldReason === 'function' ? jm.heldReason() : null; say(held); if (held) jm.afterRead(() => say(null)); } } catch (e) { log('[jobs] the boot could not say which job holds this VibeSpace —', e && e.message); }
+      });
       // two passes: dtach re-attaches trickle in after boot
       const t1 = setTimeout(pushAcceptToLiveSessions, 5000);
       const t2 = setTimeout(pushAcceptToLiveSessions, 60_000);
       t1.unref?.(); t2.unref?.();
+      return up;
     },
     shutdown: () => { try { jm.shutdown(); } catch { } },
   };

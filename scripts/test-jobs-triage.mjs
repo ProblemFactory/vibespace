@@ -79,7 +79,7 @@ function boot(dir, { broadcasts = [], mod = wiring } = {}) {   // mod: a wiring 
     serverSetting: (k) => (k === 'jobs.archiveDoneAfterHours' ? policy.doneAfterHours : k === 'jobs.archiveFailedAfterDays' ? policy.failedAfterDays : undefined),
     taskGroups: null, activeSessions: null, deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'no lane' }) },
   });
-  W.initAfterListen();
+  W.jm.init();   // row B-1ec1 slice E: the suites' form of the start (the hub's own reads off the loop: scripts/test-jobs-start-reads.mjs)
   W.jm.d.recLineMax = 8192; W.jm.d.recReadBoundMs = 60e3;   // row B-1ec1 slice A (主开发 r14284 A): the line and its bound sized for this scene's records in ONE pass (a pass asks one chunk of half the line; the chunk's own law: §6c)
   return { W, jm: W.jm, call, broadcasts };
 }
@@ -563,7 +563,7 @@ console.log('§11 B-dfb4: notifications dropped at the 30-entry stash cap are SA
     app, dataDir: dir, broadcastAll: () => { }, userTodos: todos, log: (...a) => logs.push(a.join(' ')),
     serverSetting: () => undefined, taskGroups: null, activeSessions: sessions, deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'no lane' }) },
   });
-  W.initAfterListen();
+  await W.initAfterListen();   // row B-1ec1 slice E: the hub's start reads off the loop — its promise
   const jm = W.jm;
   const job = (i) => ({ id: 'j-drop-' + (i % 3), name: ['nightly', 'scrape', 'build'][i % 3], state: 'done', notifyLog: [] });
   for (let i = 0; i < 30; i++) jm._stashNotif('conv-drop', job(i), { what: 'result ' + i }, 'not reachable');
@@ -592,7 +592,7 @@ console.log('§11 B-dfb4: notifications dropped at the 30-entry stash cap are SA
   // notice the user had dismissed (said twice in ten minutes). The store's own filing time is the memory now.
   {
     const dir2 = mkDir('jobs-triage-drop-restart');
-    const boot = () => { const t = new UserTodoManager({ dataDir: dir2, expirySweepMs: 0 }); const lg = []; const w = wiring.create({ app: fakeApp().app, dataDir: dir2, broadcastAll: () => { }, userTodos: t, log: (...a) => lg.push(a.join(' ')), serverSetting: () => undefined, taskGroups: null, activeSessions: sessions, deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'no lane' }) } }); w.initAfterListen(); return { t, w, lg }; };
+    const boot = () => { const t = new UserTodoManager({ dataDir: dir2, expirySweepMs: 0 }); const lg = []; const w = wiring.create({ app: fakeApp().app, dataDir: dir2, broadcastAll: () => { }, userTodos: t, log: (...a) => lg.push(a.join(' ')), serverSetting: () => undefined, taskGroups: null, activeSessions: sessions, deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'no lane' }) } }); w.jm.init(); return { t, w, lg }; };
     const mine = (t, key) => { const s = t.snapshot(); return [...s.open, ...s.resolved].filter((i) => i.sessionKey === key && i.origin === 'jobs'); };
     const r1 = boot();
     for (let i = 0; i < 31; i++) r1.w.jm._stashNotif('conv-drop', job(i), { what: 'r' + i }, 'not reachable');
@@ -1004,7 +1004,7 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   // row B-1ec1 slice C (its gate's red): the archive has TWO reads now — the boot's before its first turn (synchronous) and the first read
   // off the loop after it — each anchored by its own text, each classified as the release did
   const archLine = "try { read = { text: fs.readFileSync(this.archiveFile, 'utf-8') }; } catch (error) { read = { error }; }\n    this._archiveAnswer(SR.storeAnswer(read, { valid: Array.isArray }));";
-  const archLine2 = 'this._archiveAnswer(SR.storeAnswer(read, { valid: Array.isArray }));   // r14702 (1)';
+  const archLine2 = 'const a = SR.storeAnswer(read, { valid: Array.isArray });   // r14702 (1)';   // row B-1ec1 slice E: its answer is taken after torn bytes were set aside, off the loop
   const saveLine = "if (!this._unread.store) {";   // lane lg-store-writes U4: the store's write hold now guards its hand-off to the store writer
   ok(verdictOf([readLine, archLine, archLine2, saveLine].every((x) => jsrc.split(x).length === 2)), 'B-f276 control setup: the store\'s read, the archive\'s two reads and the store\'s write hold are each one line');
   const release = (r, f) => `((r) => (r.state === 'unreadable' && fs.existsSync(${f}) ? { ...r, state: 'corrupt' } : r))(${r})`;   // MUTANT: the release
@@ -1012,7 +1012,7 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   const JMod = MJ.load('src/jobs.js', anchored(editAnchor(editAnchor(editAnchor(editAnchor(jsrc,
     readLine, `this._loadAnswer(${release('SR.storeAnswer(read, { valid: STORE_SHAPE })', 'this.file')});`, "src/jobs.js"),
     archLine, `try { read = { text: fs.readFileSync(this.archiveFile, 'utf-8') }; } catch (error) { read = { error }; }\n    this._archiveAnswer(${release('SR.storeAnswer(read, { valid: Array.isArray })', 'this.archiveFile')});`, "src/jobs.js"),
-    archLine2, `this._archiveAnswer(${release('SR.storeAnswer(read, { valid: Array.isArray })', 'this.archiveFile')});   // r14702 (1)`, "src/jobs.js"),
+    archLine2, `const a = ${release('SR.storeAnswer(read, { valid: Array.isArray })', 'this.archiveFile')};   // r14702 (1)`, "src/jobs.js"),
     saveLine, "if (true) {", "src/jobs.js"), "  _recordsBytes() { if (this._unread && this._unread.store) throw", "  _recordsBytes() { if (false) throw", 'the release: no producer guard'));
   if (!asRoot) {
   const dX = mkDir('jobs-triage-unread-mut'), XF = path.join(dX, 'jobs.json');
@@ -1347,7 +1347,7 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
     J.shutdown(); try { holder.kill('SIGKILL'); } catch { }
     return out;
   };
-  const AR_A = "      if (which === 'store' && this.archive == null) {";
+  const AR_A = "      if (which === 'store' && !first && this.archive == null) {";   // row B-1ec1 slice E: a start asked the archive itself
   // row B-1ec1 slice C (its gate's red): after the boot's first turn the archive is never read on the loop (asked off it) — cure 2's form
   // reads it there only with that guard cut too: the copy cuts both
   const AR_T = '    if (this._turned) { this._archiveAsk(); return []; }';
@@ -1817,7 +1817,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
       const J = u2engine(JMod, d, rec);
       const during = { ready: !!J.ready, readOnly: !!J.readOnly, jobs: J.jobs.size, words: J.lockHeldWords(), reason: J.heldReason() };
       held = false; rec.land();
-      await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
+      for (const end = Date.now() + 5000; !J.ready && Date.now() < end;) await new Promise((r) => setTimeout(r, 5));   // row B-1ec1 slice E: the start at the landing reads off the loop — waited for on its fact
       const after = { ready: !!J.ready, readOnly: !!J.readOnly, jobs: J.jobs.size, words: J.lockHeldWords() };
       J.shutdown();
       return { during, after };
@@ -2097,7 +2097,7 @@ W.serve(parentPort, workerData && workerData.sab ? new Int32Array(workerData.sab
       const J = u2engine(JMod, d, rec), stand = { id: 'jb-0574d214', kind: 'cron', runs: [] };
       const cr = J.create({ kind: 'task', name: 'made-up', cmd: { argv: ['/bin/true'], cwd: d }, owner: {} }, null), st = J.stop(stand), sa = J.start(stand);
       held = false; rec.land();
-      await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
+      for (const end = Date.now() + 5000; !J.ready && Date.now() < end;) await new Promise((r) => setTimeout(r, 5));   // row B-1ec1 slice E: the start at the landing reads off the loop
       await J._cronTick().catch(() => { });
       const kids = [...J.jobs.values()].filter((x) => x.cronParent === 'jb-0574d214');
       for (const k of kids) { await J.startAnswer(k, 0); killKid(k); }
@@ -2361,7 +2361,7 @@ console.log('§12 B-2566: a failure of a job whose owner conversation is not run
         machineNameOf: (hid) => (hid === 'h-b' ? 'laptop-b' : String(hid)),
         deliverToConversation: async (cid, text, opts) => { if (opts && opts.retry) metas.push({ cid, meta: opts.retry.meta }); const u = away(cid); if (u) return { ok: false, lane: 'remote-message', hostId: u.hostId, reason: 'the machine did not answer within 6000 ms', notRunning: true, unreachable: true, since: u.since }; if (down.has(cid)) return { ok: true, lane: 'remote-message', hostId: down.get(cid) }; return ended.has(cid) ? { ok: false, lane: 'remote-message', hostId: 'h-paired', reason: 'no live inbox for this conversation on that machine', notRunning: true, remoteEnded: true } : live.has(cid) ? { ok: true, lane: 'message' } : local.has(cid) ? { ok: false, parked: true, reason: 'busy', phase: 'mid-turn', busy: true } : AWAY; },
       } });
-    W.initAfterListen();
+    W.jm.init();   // row B-1ec1 slice E: the suites' form of the start
     return { dir, W, jm: W.jm, todos, logs, live, local, ended, metas, down, hostsDown, clock, stop: () => { W.shutdown?.(); todos.stop(); } };
   };
   const owner = (cid) => ({ conversation: { backend: 'claude', id: cid }, sessionId: 's-' + cid, sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] });
