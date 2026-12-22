@@ -428,7 +428,7 @@ function opsOver(getDeps) {
 
   /** THE BIRTH GROUP IS A MEMBERSHIP (lane open-task-binds — the owner 2026-10-23: the lanes an automation opened with --task
    *  were in no group's panel, while the agent's own groupsForSession counted the group: two truths). Every live conversation
-   *  carrying `_birthBind` is bound through bindConversation the moment it has its OWN id (a fork waits past its source's), then
+   *  carrying `_birthBind` is bound through bindConversation the moment it has its OWN id (a fork waits past its source's: liveForkPending), then
    *  the mark goes — bound or refused (a deleted group), never asked twice. An automation's open names who bound it (the same
    *  activity line conversations.bind writes); a window's open writes none (the owner's own bind route writes none). → the
    *  number bound. */
@@ -442,7 +442,7 @@ function opsOver(getDeps) {
     if (D().tasks.unreadState?.()) return 0;   // THE STORE HELD UNREAD (lane bl-windows): the birth binds WAIT (kept on the sessions) for the lift — never consumed and lost
     let n = 0;
     for (const [id, s] of active.entries()) {
-      const v = birthBindVerdict(s);
+      const v = birthBindVerdict(s, { forkPending: require('../claude-lock-capture.js').liveForkPending(s) });   // 主开发 r15201: a Codex fork keeps the raw flag for life — its adoption is read, never the flag
       if (!v.bind) continue;
       const { by, follows } = s._birthBind;
       s._birthBind = null;

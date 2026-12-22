@@ -11,8 +11,10 @@
  *   insideFolder(cwd, folder)  THE folder rule: a folder INCLUDES ITSELF (cwd === path); a recursive one also every path under
  *                              it — on a whole segment (`/x-old` is not inside `/x`). Every Task Group folder match calls it
  *                              (scripts/test-task-groups.mjs's census refuses a hand-rolled `startsWith(<folder>.path + '/')`).
- *   birthBindVerdict(s)        a conversation opened INTO a group (`_birthBind`, set by ws-create from the create's `taskId`):
- *                              {none} · {wait, why} until it has its OWN id (a fork's row carries its source's until adopted)
+ *   birthBindVerdict(s, {forkPending})  a conversation opened INTO a group (`_birthBind`, set by ws-create from the create's `taskId`):
+ *                              {none} · {wait, why} until it has its OWN id (a fork's row carries its source's until adopted:
+ *                              `forkPending` is the CALLER's answer, src/claude-lock-capture.js liveForkPending — a Codex fork keeps
+ *                              the raw `_forkRequested` for life, 主开发 r15201; not handed, the raw flag is read and waits)
  *                              · {bind, groupId, groupIds} — the birth group is a MEMBERSHIP, written through the one bind
  *                              writer; `groupIds` = every group the create named (`taskIds`, the order picked; int346).
  *   birthBindOwed(s)           主开发 r15104 (a): the mark a RUNNING session with no id of its own still owes its start's groups
@@ -75,10 +77,10 @@ function membershipCwds({ cwd = null, realCwd = null, hostRealCwd = null, host =
   return out;
 }
 
-function birthBindVerdict(s) {
+function birthBindVerdict(s, { forkPending = !!(s && s._forkRequested) } = {}) {
   const want = s && s._birthBind;
   if (!want || typeof want.groupId !== 'string' || !want.groupId) return { none: true };
-  if (s._forkRequested) return { wait: true, why: 'fork-source-id' };
+  if (forkPending) return { wait: true, why: 'fork-source-id' };
   if (!(s.backendSessionId || s.claudeSessionId)) return { wait: true, why: 'no-id-yet' };
   // int346: a create that named SEVERAL groups (new-session-form's `taskIds`) binds each, in the order picked
   const groupIds = [want.groupId];

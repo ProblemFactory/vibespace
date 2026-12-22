@@ -48,7 +48,7 @@ const crypto = require('crypto');
 const B = require('../browser-profiles.js');
 const BF = require('../browser-fact.js');
 const BB = require('./browser-bindings.js');
-const { restoredForkPending } = require('../claude-lock-capture.js');
+const { restoredForkPending, liveForkPending } = require('../claude-lock-capture.js');
 
 /**
  * THE FRESH-KEY RULE's facts (identity verify r4, 2026-09-28; moved HERE at the .197 integration so the spawn AND the
@@ -313,7 +313,7 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     if (!integrationOn()) return null;
     const e = be();
     if (!e || !isolationOn(e)) return null;
-    if (!(session.claudeSessionId || session.backendSessionId) || session._forkRequested) return null;
+    if (!(session.claudeSessionId || session.backendSessionId) || liveForkPending(session)) return null;   // (r15201: never the raw flag — a Codex fork keeps it for life)
     return BF.keylessFact();
   }
 

@@ -72,7 +72,7 @@ console.log('① PURE src/task-membership.js — the folder rule and the birth b
   ];
   const badIn = rowsIn.filter(([c, f, want]) => inn(c, f) !== want).map(([c, f, want]) => ({ c, f, want, got: inn(c, f) }));
   ok(badIn.length === 0, `insideFolder: ${rowsIn.length} rows — a folder INCLUDES ITSELF, a recursive one every path under it on a whole segment, a non-recursive one only itself`, badIn);
-  const bv = (s) => (has('birthBindVerdict') ? M.birthBindVerdict(s) : 'missing');
+  const bv = (s, o) => (has('birthBindVerdict') ? M.birthBindVerdict(s, o) : 'missing');
   ok(gateOf(same(bv({}), { none: true })) && gateOf(same(bv({ _birthBind: null, claudeSessionId: 'a' }), { none: true })) && gateOf(same(bv({ _birthBind: { groupId: 'T-1' } }), { wait: true, why: 'no-id-yet' }))
     && gateOf(same(bv({ _birthBind: { groupId: 'T-1' }, claudeSessionId: 'p', _forkRequested: true }), { wait: true, why: 'fork-source-id' }))
     && gateOf(same(bv({ _birthBind: { groupId: 'T-1' }, backendSessionId: 'th-1' }), { bind: true, groupId: 'T-1', groupIds: ['T-1'] }))
@@ -84,6 +84,9 @@ console.log('① PURE src/task-membership.js — the folder rule and the birth b
     && gateOf(same(bo({ ...two, claudeSessionId: 'p', _forkRequested: true }), { groupId: 'T-1', groupIds: ['T-1', 'T-2'], by: null }))
     && verdictOf(same(bo({ ...two, _letGoThreads: ['th-a', 'th-b'] }), { groupId: 'T-1', groupIds: ['T-1', 'T-2'], by: null, follows: 'codex:th-b' })),
     'birthBindOwed: nothing for no session, no group, or an id of its own · the mark it carries as it is · a new one over every group of the start (an older record\'s one group too; a fork on its source\'s id waits) · after a let-go it follows the thread let go last', [bo(two), bo({ ...two, _letGoThreads: ['th-a', 'th-b'] })]);
+  // r15201: the raw fork flag stays set for life on a Codex or an ACP fork — whether the id is still its source's is the CALLER's answer
+  const forked = { _birthBind: { groupId: 'T-1' }, backendSessionId: 'th-2', _forkRequested: true };
+  ok(same(bv(forked, { forkPending: false }), { bind: true, groupId: 'T-1', groupIds: ['T-1'] }) && same(bv(forked, { forkPending: true }), { wait: true, why: 'fork-source-id' }) && same(bv(forked), { wait: true, why: 'fork-source-id' }), 'birthBindVerdict: a fork whose caller says «its own id by now» is bound, whatever the raw flag says; still on its source\'s, or not said ⇒ it waits');
   ok(!!read('src/task-membership.js') && !/require\(|\bimport\b/.test(read('src/task-membership.js').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '')), 'task-membership.js imports nothing (PURE — the test-architecture PURE row)');
 }
 
@@ -199,6 +202,28 @@ const lines = (tgm, gid) => (tgm.get(gid).progress || []).map((p) => p.note).fil
   const w = W.activeSessions.get('sess-7-w'); w.claudeSessionId = w.backendSessionId = 'aa00w003';
   W.notify();
   ok(gateOf(same(tgm.get(a.id).sessions.slice().sort(), ['claude:aa00f002', 'claude:aa00w003'])) && lines(tgm, a.id).length === 0, 'the fork\'s own id ⇒ bound under it; a window\'s open ⇒ bound, no activity line (the owner\'s own bind route writes none)', tgm.get(a.id).sessions);
+  // r15201: A CODEX AND AN ACP FORK — the reader of its wrapper's records takes the new thread's id and leaves the raw flag set, for life
+  const noop = () => { }, SRC = 'aa00c010', OWN = 'aa00c011', BIND = "birthBindVerdict(s, { forkPending: require('../claude-lock-capture.js').liveForkPending(s) })";
+  const forkRun = (backend, file, said, O) => {
+    const tg = freshStore(), grp = tg.create({ title: 'Forks' }), F = world(tg, O), fork = { backend, mode: 'chat', name: 'a fork', buffer: '', clients: new Map(), claudeSessionId: null, backendSessionId: SRC, forkedFrom: [], _forkRequested: true, _forkSourceId: SRC, _birthBind: { groupId: grp.id, groupIds: [grp.id], by: null } };
+    let data = null; F.activeSessions.set('sess-7-c', fork); fork._normalizer = { processLive: noop, listeners: [] };
+    require(path.join(ROOT, file)).create({ engine: {}, noteHarnessModels: noop, deliverRef: null, permissionRulesRef: null }).attach(fork, 'sess-7-c', { onData(cb) { data = cb; }, onExit: noop, write: noop, kill: noop, resize: noop },
+      { feedLive: noop, broadcastToSession: noop, broadcastActiveSessions: () => F.notify(), readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), updateSessionTodos: noop });
+    F.notify(); const first = tg.get(grp.id).sessions.slice(); data(JSON.stringify(said) + '\n'); F.notify(); F.notify();
+    return { first, then: tg.get(grp.id).sessions.slice(), flag: fork._forkRequested, spent: fork._birthBind === null, lines: lines(tg, grp.id).length };
+  };
+  const RAW = mutantCopies('tg-forkbind', ROOT).load('src/server/conversation-ops.js', anchored(read('src/server/conversation-ops.js'), BIND, 'birthBindVerdict(s)', 'the raw flag is asked'), 'raw-flag');
+  for (const [backend, file, said] of [['codex', 'src/server/stdout/codex-events.js', { type: 'wrapper_meta', payload: { threadId: OWN } }], ['opencode', 'src/server/stdout/acp-events.js', { type: 'acp', kind: 'session', ts: Date.now(), sessionId: OWN }]]) {
+    const got = forkRun(backend, file, said), red = forkRun(backend, file, said, RAW);
+    ok(same(got, { first: [], then: [`${backend}:${OWN}`], flag: true, spent: true, lines: 0 }), `${backend}: a fork opened in a group — nothing while it carries its source's id (the source is never tagged), a member the moment its own is announced, though its fork flag stays set`, got);
+    ok(same(red, { first: [], then: [], flag: true, spent: false, lines: 0 }), `RED, ${backend}: a hub that asks the raw flag (the release) — the fork is in no group, for as long as it lives`, red);
+  }
+  // …a record from an older server (it names no source): the adoption's trace decides
+  const older = (chain) => { const tg = freshStore(), grp = tg.create({ title: 'Older' }), F = world(tg); F.activeSessions.set('sess-7-o', { backend: 'codex', claudeSessionId: null, backendSessionId: OWN, forkedFrom: chain, _forkRequested: true, _birthBind: { groupId: grp.id, groupIds: [grp.id], by: null } }); F.notify(); return tg.get(grp.id).sessions.slice(); };
+  ok(same(older([SRC]), [`codex:${OWN}`]) && same(older([]), []), 'a fork whose record names no source: bound once its chain shows the id it came from, else it waits', { landed: older([SRC]), unknown: older([]) });
+  // …an OpenCode fork has its own id from the start (its store mints it before the spawn: src/ws-create.js), with the same flag
+  const minted = (O) => { const tg = freshStore(), grp = tg.create({ title: 'Minted' }), F = world(tg, O); F.activeSessions.set('sess-7-m', { backend: 'opencode', claudeSessionId: null, backendSessionId: OWN, forkedFrom: [], _forkRequested: true, _forkSourceId: SRC, _birthBind: { groupId: grp.id, groupIds: [grp.id], by: null } }); F.notify(); return tg.get(grp.id).sessions.slice(); };
+  ok(same(minted(), [`opencode:${OWN}`]) && same(minted(RAW), []), 'an OpenCode fork, its id minted before it starts: a member at the first notify; RED, the raw flag asked: in no group', { now: minted(), raw: minted(RAW) });
   W.activeSessions.set('sess-7-g', { backend: 'claude', claudeSessionId: 'aa00g004', backendSessionId: 'aa00g004', _birthBind: { groupId: 'T-261231-gone', by: null } });
   let threw = null; const warn = console.warn; console.warn = () => { };
   try { W.notify(); } catch (e) { threw = e.message; } finally { console.warn = warn; }

@@ -657,6 +657,14 @@ console.log('— ⑦ the keyless fact: "no browser yet" where the first browser 
   const stream = require('../src/browser-stream.js');
   const nk = stream.streamTargetFor({ browserKey: '' });
   ok(nk.code === 'no-key' && gateOf(/no browser yet/.test(nk.error)) && !/predates/.test(nk.error), '⑦ the live view of such a session says "no browser yet" too (a view never starts a browser nor mints a key)', nk.error);
+  // 主开发 r15201: a fork that has its own id says it too — a Codex fork keeps the raw `_forkRequested` for life, so the engine asks liveForkPending
+  const MUTK = mutantCopies('browser-fact-fork', REPO), ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-key.js'), 'utf8');
+  const factOf = (mod, s) => mod.create({ browserEnv: () => ({ isolationOn: () => true }) }).keylessFactOf({ backend: 'codex', _forkRequested: true, _forkSourceId: 'th-parent', ...s });
+  const BKEY = require('../src/server/browser-key.js'), own = { backendSessionId: 'th-own', forkedFrom: ['th-parent'] };
+  ok(factOf(BKEY, own)?.keyless === true && factOf(BKEY, { backendSessionId: 'th-parent', forkedFrom: [] }) === null, '⑦ a Codex fork with its own id says "no browser yet" though its fork flag stays set; one still on the id it was forked from says nothing');
+  const rawKey = MUTK.load('src/server/browser-key.js', editAnchor(ksrc, ' || liveForkPending(session)) return null;', ' || session._forkRequested) return null;', 'src/server/browser-key.js'), 'raw-fork-flag');
+  ok(factOf(rawKey, own) === null, '⑦ RED, the release (the raw flag is asked): such a fork says nothing about its browser, for as long as it lives');
+  for (const c of copiesCensus(MUTK.files, MUTK.dir, REPO, { label: '⑦ controls: ' })) ok(verdictOf(c.pass), c.name, c.detail);
 }
 
 // ═══ ⑧ lane browser-resume B (§3.9): WHAT IS KEPT rides THE fact — the Resume every surface offers reads it here ═══
