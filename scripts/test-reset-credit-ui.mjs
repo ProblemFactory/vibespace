@@ -976,10 +976,20 @@ console.log('\n§3 the route over the real engine');
       const inTurn = (engine) => { const w = world({ engine, sends: false, readsFirst: false, ackMs: ACKW }); const r1 = pressS(w); standFor(STAND); const r2 = pressS(w); const out = { r1: said(r1), r2: said(r2), verbs: w.verbs() }; w.killTimers(); return out; };
       { const now = inTurn(engMod), was = inTurn(engWas);
         ok('stand (b): the hub stands past the wait right after the send, the carrier\'s word unread ⇒ the second press is 409 in_flight, one verb — CONTROL (RED): the rule as it was writes a second', now.r1[0] === 200 && now.r2[0] === 409 && now.r2[1] === 'in_flight' && now.verbs === 1 && was.r2[0] === 200 && was.verbs === 2, JSON.stringify([now, was])); }
-      const nextTurn = async (engine) => { const w = world({ engine, sends: false, readsFirst: false, ackMs: ACKW }); pressS(w); const t = w.tries(), armed = t.ackTimer;
-        standFor(STAND); await new Promise((res) => { const look = () => (t.outcome || t.ackTimer !== armed ? res() : setImmediate(look)); setImmediate(look); });
-        const atEnd = t.outcome, r2 = pressS(w); w.quietly(() => w.eng.recordCodexQuotaSignal(w.s1, { type: 'reset_credit_sent', idempotencyKey: w.keyOf(0), attempt: 1 }));
-        const out = { atEnd, r2: said(r2), verbs: w.verbs(), sent: !!t.sentAt, outcome: t.outcome, charged: w.charged(), told: w.notices.filter((n) => /never sent the request/.test(n)).length }; w.killTimers(); return out; };
+      // THE SCENE OF THE NEXT LEG, STATED: press 2 and the word come INSIDE the hub's last listen. A wait of 900 ms gives a listen of 20 ms (the
+      // product's 90 s give 2 s); a loop that reached the press only after those 20 ms has spoiled the scene, not the rule — said by name, set
+      // up again, and red with that sentence when five in a row were spoiled
+      const WAIT2 = 900, LISTEN2 = WAIT2 / 45;
+      const oneTurn = async (engine, round) => { const w = world({ engine, sends: false, readsFirst: false, ackMs: WAIT2 }); const set = globalThis.setTimeout; let listenAt = 0;
+        globalThis.setTimeout = (fn, ms, ...a) => { if (ms === LISTEN2) listenAt = performance.now(); return set(fn, ms, ...a); };
+        try { pressS(w); const t = w.tries(), armed = t.ackTimer;
+          standFor(WAIT2 + 60); await new Promise((res) => { const look = () => (t.outcome || t.ackTimer !== armed ? res() : setImmediate(look)); setImmediate(look); });
+          const into = listenAt ? performance.now() - listenAt : 0;
+          if (into >= LISTEN2) return { spoiled: `the scene did not stand: press 2 came ${into.toFixed(1)} ms into a listen of ${LISTEN2} ms (round ${round} of 5)`, atEnd: t.outcome, r2: [null, null] };
+          const atEnd = t.outcome, r2 = pressS(w); w.quietly(() => w.eng.recordCodexQuotaSignal(w.s1, { type: 'reset_credit_sent', idempotencyKey: w.keyOf(0), attempt: 1 }));
+          return { atEnd, r2: said(r2), verbs: w.verbs(), sent: !!t.sentAt, outcome: t.outcome, charged: w.charged(), told: w.notices.filter((n) => /never sent the request/.test(n)).length };
+        } finally { globalThis.setTimeout = set; w.killTimers(); } };
+      const nextTurn = async (engine) => { let r; for (let round = 1; round <= 5; round++) { r = await oneTurn(engine, round); if (!r.spoiled) return r; console.log('    SPOILED — ' + r.spoiled); } return r; };
       { const now = await nextTurn(engMod), was = await nextTurn(engNoListen);
         ok('stand (b): …in the turn after it the wait has ended and the hub LISTENS once more: press 2 is 409 in_flight, then the word is read — sent, charged once, nobody told «never sent»', now.atEnd === null && now.r2[0] === 409 && now.r2[1] === 'in_flight' && now.verbs === 1 && gateOf(now.sent) && now.outcome === null && now.charged === 1 && now.told === 0, JSON.stringify(now));
         ok('stand (b) CONTROL (RED — no last listen): the wait\'s end stamps «never sent» over a word that waits in the pipe; press 2 is a SECOND KEY and the person is told nothing was spent', was.atEnd === 'not-sent' && was.r2[0] === 200 && was.verbs === 2 && was.told === 1, JSON.stringify(was)); }

@@ -413,7 +413,8 @@ function lapsedLine(pv, { fmtTime = isoMinute } = {}) {
 const RESET_CREDIT_FLOOR_MS = 10 * 60e3;
 // how long a written verb may wait for its "sent" before it counts as never sent (the 2.369.199
 // wrapper reports its send only in its answer: consume 30 s + one same-key retry 30 s + the
-// post-reset read 20 s = 80 s; a spend hold lives 3 min — RESERVE_TTL_MS — so 90 s fits both).
+// post-reset read 20 s = 80 s; a spend hold lives 3 min — RESERVE_TTL_MS — and is taken anew where the wait is armed, at the save's
+// landing: so the 90 s and the last listen fit both).
 // WHOSE WORD ENDS IT (2026-12-22, 主开发 r15593 — money): counted from the instant the attempt's save has LANDED, never from
 // the press; and for a carrier that SAYS when it sends (`reportsSent`) the clock alone ends nothing — only its own word
 // (sent / an answer) or the engine's stamp `not-sent`, given after the hub has listened once more (armResetCreditWait)

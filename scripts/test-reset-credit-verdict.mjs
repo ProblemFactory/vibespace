@@ -608,9 +608,10 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
     && gateOf(/if \(!t\.reportsSent\) return onResetCreditUnknown\(t\);/.test(eng9)) && gateOf(/const r = resetCredit\.settleByReading\(x, \{[^\n]*\}, co\);/.test(eng9))
     && gateOf(/if \(Number\(t\.sentAt\) > 0\) t\.prior = resetCredit\.supersede\(t\.prior, Number\(t\.sentAt\), clockOpts\(Number\(t\.sentAt\)\)\);/.test(eng9)) && verdictOf(/t\.outcome = 'unknown'; t\.outcomeAt = Date\.now\(\); t\.settled = null;/.test(eng9)));
   // 2026-12-22 (主开发 r15593, money): the wait is armed in ONE place, AFTER the save has landed (a press, a revived press), and only it ends in «never sent»
-  ok('§9 WIRING (r15593): both roads mark the save as out, save, then arm the wait from the instant it landed; one place arms it, a carrier that says is listened to once more before the stamp',
+  ok('§9 WIRING (r15593, r15672): both roads mark the save as out, save, then arm the wait from the instant it landed; one place arms it, a carrier that says is listened to once more before the stamp; the spend hold is taken anew at the landing, and an attempt REPLACED before it went out gives its own back',
     gateOf(/\n  t\.landing = true;[^\n]*\n  if \(!persistResetCreditTries\(\)\) \{[\s\S]{0,1200}?\n  armResetCreditWait\(t\);/.test(eng9)) && gateOf(/\n  t\.landing = true;\n  persistResetCreditTries\(\);\n  armResetCreditWait\(t\);/.test(eng9))
     && gateOf(/function armResetCreditWait\(t\) \{\n  t\.landing = false; t\.at = Date\.now\(\);\n/.test(eng9)) && gateOf(/arm\(t\.reportsSent \? \(\) => \{ if \(!t\.outcome && !t\.sentAt\) arm\(over, RESET_CREDIT_LISTEN_MS\); \} : over, RESET_CREDIT_ACK_MS\);/.test(eng9))
+    && gateOf(/\n  if \(t\.hold && !t\.charged\) \{ try \{ spendGuard\.renewHolds\(\[t\.hold\]\); \} catch \{ \} \}\n/.test(eng9)) && gateOf(/\n  if \(prev && prev\.hold && !prev\.charged && t\.prior !== prev\) \{ try \{ spendGuard\.release\(\{ hold: prev\.hold \}\); \} catch \{ \} prev\.hold = null; \}\n/.test(eng9))
     && (eng9.match(/armResetCreditWait\(t\);/g) || []).length === 2 && verdictOf((eng9.match(/onResetCreditNotSent\(t\)/g) || []).length === 2));
 }
 

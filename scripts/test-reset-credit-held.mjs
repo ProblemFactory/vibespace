@@ -23,6 +23,9 @@
 //   writes it at once and the merge keeps every record (a restart reads them back); H5 the helper road's look; H6 nothing is sent
 //   after a save that did not land (the save only creates: a hard link). r3154's small: H7 a save that FAILS — the rung names it and
 //   tries once a limit event, the dialog's own line; H8 the helper road's back-out; H9 the copy synced and removed on every road.
+//   THE HUB STANDS INSIDE A PRESS'S OWN SAVE (2026-12-22, 主开发 r15672): at the product's own 90 s, the hub's clock in hand. ⑭ two presses,
+//   a save that stood 200 s: one verb, one key; ⑮ the spend hold covers the wait and the last listen; ⑯ the end of the wait and a «sent»
+//   after it; ⑰ a save that fails over an earlier open attempt; ⑱ a revived read-first press whose save fails. Each with its red control.
 // In-process: the real engine over a scratch data/, a stub conversation whose wrapper takes the verb (nothing reaches a vendor).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,7 +54,7 @@ const MUT = mutantCopies('rct-held', REPO);
 let wn = 0;
 /** one world: a codex account, the real engine over its data/, the reset-credit routes; `session` = a conversation on that account whose
  *  (stub) wrapper advertises the keyed verb — the carrier a press goes through (its verbs are collected, nothing is sent anywhere) */
-function world({ engine = engMod, root: root0 = null, todos = null, session = false, mode = 'off', warm = false, cards = null, helper = null } = {}) {
+function world({ engine = engMod, root: root0 = null, todos = null, session = false, mode = 'off', warm = false, cards = null, helper = null, hour = 100 } = {}) {
   const root = root0 || path.join(ROOT, `w${++wn}`);
   fs.mkdirSync(path.join(root, 'data'), { recursive: true });
   const prevHome = process.env.CODEX_HOME;
@@ -60,8 +63,8 @@ function world({ engine = engMod, root: root0 = null, todos = null, session = fa
   const A = root0 ? wam.list().accounts.find((a) => a.name === 'Cx Held').id : wam.createCodexSubscription({ name: 'Cx Held' }).id;
   process.env.CODEX_HOME = prevHome;
   const cacheDir = path.join(root, 'data', 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
-  const settings = { 'codex.limitResetCredit': mode, 'spend.unattendedPerIdentityHour': 100 };
-  const sessions = new Map(), wrote = [];
+  const settings = { 'codex.limitResetCredit': mode, 'spend.unattendedPerIdentityHour': hour };
+  const sessions = new Map(), wrote = [], notices = [];
   if (session) {
     const bd = path.join(root, 'data', 'session-buffers'); fs.mkdirSync(bd, { recursive: true });
     fs.writeFileSync(path.join(bd, 'cx1.json'), JSON.stringify({ caps: { resetCreditKey: true, resetCreditReadFirst: true } }));
@@ -69,7 +72,7 @@ function world({ engine = engMod, root: root0 = null, todos = null, session = fa
   }
   const eng = quiet(() => engine.create({
     app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
-    wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { },
+    wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (id, text) => { notices.push(String(text)); },
     serverSetting: (k) => settings[k], getAccounts: () => wam, getHosts: () => null, getUsageHistory: () => null,
     recordUsageAttribution() { }, adapterRegistry: { get() { return null; } },
     getAutoResume: () => ({ armIfEnabled() { }, noteRecovered() { }, noteFireOutcome() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { } }),
@@ -82,7 +85,7 @@ function world({ engine = engMod, root: root0 = null, todos = null, session = fa
     Promise.resolve(routes[`${method} /api/accounts/:id/reset-credit`]({ params: { id: A }, body, query: {}, headers: {} }, res)).catch((e) => resolve({ code: 'threw', body: { error: e && e.message } }));
   }));
   const verbs = () => wrote.filter((x) => /"codex-reset-credit"/.test(x)).length;
-  return { root, A, eng, call, verbs, wam, session: sessions.get('cx1') || null, file: path.resolve(path.join(root, 'data', 'reset-credit-tries.json')) };
+  return { root, A, eng, call, verbs, wrote, notices, wam, session: sessions.get('cx1') || null, file: path.resolve(path.join(root, 'data', 'reset-credit-tries.json')) };
 }
 /** an attempt that WENT OUT and got no answer before the stop (the money case: it may have landed) */
 const TRIES = (A) => JSON.stringify({ v: 1, at: Date.now(), tries: [{ key: A, at: Date.now() - 60e3, sentAt: Date.now() - 59e3, sid: 'cx1', via: 'session', origin: 'user', idempotencyKey: 'k-held-1', identity: { key: A, name: 'Cx Held' }, charged: false }] });
@@ -567,5 +570,131 @@ const ad = await adoptRun(engMod);
 ok(ad.held && ad.added === 0 && ad.todoId === 'ut-last-run', 'a start that is itself HELD takes the last run\'s open «could not be read» notice as its own — no second notice the same', ad);
 const adx = await adoptRun(MUT.load('src/server/usage-pool-engine.js', anchored(ESRC, '  if (!H.adoptAsked && typeof todos.snapshot === \'function\') {\n', '  if (false) {\n', 'never adopted'), 'rct-adopt-never'));
 ok(adx.added === 1, 'RED CONTROL (never adopted, as before): the held start files its own beside the last run\'s — two the same — red', adx);
+
+// ── THE HUB STANDS INSIDE A PRESS'S OWN SAVE (2026-12-22, 主开发 r15593 / r15672 — MONEY). The heavy test-reset-credit-ui runs these scenes in real
+//    time with a short wait; here they run as behaviour at the PRODUCT's own wait (90 s) with the hub's CLOCK in hand: nothing waits, nothing
+//    blocks. `stand` = the disk stands inside the attempts file's next write (the clock moves on in it), `refuse` = that write fails; every
+//    timer armed or ended is seen, and one is run by hand the way a due timer runs
+const inHand = () => {
+  const realNow = Date.now, realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout, realW = fs.writeFileSync;
+  let add = 0, at = null, act = null;
+  const arms = [], ended = new Set();
+  Date.now = () => realNow() + add;
+  globalThis.setTimeout = (fn, ms, ...a) => { const t = realSet(fn, ms, ...a); arms.push({ fn, ms, t }); return t; };
+  globalThis.clearTimeout = (t) => { if (t) ended.add(t); return realClear(t); };
+  fs.writeFileSync = function (p, ...a) { if (act && String(p) === at) { const f = act; act = null; f(); } return realW.call(this, p, ...a); };
+  const next = (w, f) => { at = w.file + '.tmp'; act = f; };
+  return { go: (ms) => { add += ms; }, stand: (w, ms) => next(w, () => { add += ms; }), refuse: (w, code) => next(w, () => { throw Object.assign(new Error(code + ': stand-in, write'), { code }); }), planted: () => act !== null,
+    since: () => arms.length, waits: (from = 0) => arms.slice(from).filter((x) => x.ms === RC.RESET_CREDIT_ACK_MS || x.ms === 2000).map((x) => x.ms), run: (ms, from = 0) => { const x = arms.slice(from).filter((y) => y.ms === ms && !ended.has(y.t)).pop(); if (x) { ended.add(x.t); realClear(x.t); quiet(() => x.fn()); } return !!x; },
+    isEnded: (t) => ended.has(t), off: () => { Date.now = realNow; globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; fs.writeFileSync = realW; } };
+};
+const PRESS = { sessionId: 'cx1' };
+const said14 = (r) => [r.code, (r.body && r.body.code) || null];
+const twoPresses = (w) => quietly(() => Promise.all([w.call('POST', PRESS), w.call('POST', PRESS)]));   // both in ONE turn: the second waited in the socket while the first one's save stood
+const keysOf = (w) => w.wrote.filter((x) => /"codex-reset-credit"/.test(x)).map((x) => JSON.parse(x).idempotencyKey);
+const charges = (w) => (w.eng.spendGuard.snapshot().budget.instance || []).length;
+const sentWord = (w, key) => quiet(() => w.eng.recordCodexQuotaSignal(w.session, { type: 'reset_credit_sent', idempotencyKey: key, attempt: 1 }));
+const STAND_MS = 200_000;   // past the wait (90 s) and past a spend hold's life (3 min)
+// the rule as it was before r15593, for the red copy: the table's two lines out, the wait counted from the press, no last listen
+const PSRC = fs.readFileSync(path.join(REPO, 'src/reset-credit.js'), 'utf8');
+const NO_LISTEN = (src) => anchored(src, '  arm(t.reportsSent ? () => { if (!t.outcome && !t.sentAt) arm(over, RESET_CREDIT_LISTEN_MS); } : over, RESET_CREDIT_ACK_MS);\n', '  arm(over, RESET_CREDIT_ACK_MS);\n', 'no last listen');
+const pureWas = MUT.write('src/reset-credit.js', anchored(anchored(PSRC, "  if (!t.outcome && !sentAt && (t.landing === true || t.reportsSent !== false)) return { code: 'in_flight', until: Math.max(at + ackMs, now + 1000), armedAt: 0 };\n", '', 'the clock alone frees an unsent attempt'), "  if (t.landing === true) return 0; // its save is still out: nothing was handed to a carrier yet, whatever the clock says\n", '', 'a save that is out is no fact'), 'rct-14-pure-was');
+const engWas = MUT.load('src/server/usage-pool-engine.js', NO_LISTEN(anchored(anchored(ESRC, "const resetCredit = require('../reset-credit.js');", `const resetCredit = require(${JSON.stringify(pureWas)});`, 'the table as it was'), '  t.landing = false; t.at = Date.now();\n', '  t.landing = false;\n', 'the wait counted from the press')), 'rct-14-was');
+
+console.log('⑭ (r15672 (3)) the disk stands past the wait inside the first press\'s save, the second press waits in the socket');
+const standRun = async (engine) => {
+  const w = world({ engine, session: true }), H = inHand();
+  try { H.stand(w, STAND_MS); const [a, b] = await twoPresses(w); const keys = keysOf(w); return { stood: !H.planted(), first: said14(a), second: said14(b), verbs: w.verbs(), keys: new Set(keys).size, open: w.eng._resetCreditTries.get(w.A).idempotencyKey === keys[0] }; } finally { H.off(); }
+};
+const s14 = await standRun(engMod);
+console.log(`    facts: ${JSON.stringify(s14)}`);
+ok(s14.stood && s14.first[0] === 200 && s14.second[0] === 409 && s14.second[1] === 'in_flight' && s14.verbs === 1 && s14.keys === 1 && s14.open, 'the save stood 200 s: the second press is 409 in_flight — ONE verb, ONE key, the first press\'s attempt is the open one', s14);
+const s14x = await standRun(engWas);
+ok(s14x.stood && s14x.first[0] === 200 && s14x.second[0] === 200 && s14x.verbs === 2 && s14x.keys === 2, 'RED CONTROL (the rule as it was: 90 s from the press, freed by the clock): the second press is let through — two verbs, TWO KEYS — red', s14x);
+
+console.log('⑮ (r15672 (1)) the spend hold is taken anew where the wait is armed: it covers the wait and the last listen, however long the save stood');
+const holdRun = async (engine) => {
+  const w = world({ engine, session: true, hour: 1 }), H = inHand();   // ONE unattended turn an hour on this account: the press is that one
+  const other = () => { const v = quiet(() => w.eng.spendGuard.authorize({ reason: 'auto-resume', session: null, sessionId: null, sessionName: null, identity: { key: w.A, name: 'Cx Held' } })); return { ok: v.ok, why: v.why || null }; };
+  try { H.stand(w, STAND_MS); const a = await w.call('POST', PRESS); H.go(91_900); return { stood: !H.planted(), press: said14(a), open: w.eng._resetCreditTries.get(w.A).outcome === null, other: other() }; } finally { H.off(); }
+};
+const h15 = await holdRun(engMod);
+console.log(`    facts: ${JSON.stringify(h15)}`);
+ok(h15.stood && h15.press[0] === 200 && h15.open && h15.other.ok === false, 'one turn an hour allowed, the save stood 200 s, the attempt is open to the end of its last listen (91.9 s after the landing): another turn nobody typed is REFUSED — the press\'s hold stands', h15);
+const h15x = await holdRun(MUT.load('src/server/usage-pool-engine.js', anchored(ESRC, '  if (t.hold && !t.charged) { try { spendGuard.renewHolds([t.hold]); } catch { } }\n', '', 'the hold lives from before the save'), 'rct-15-norenew'));
+ok(h15x.stood && h15x.press[0] === 200 && h15x.open && h15x.other.ok === true, 'RED CONTROL (the hold lives from before the save): it ended while the attempt is open — one turn over the cap is let through — red', h15x);
+
+console.log('⑯ (r15672 (3)(4)) the end of the wait: one more listen of 2 s, then «never sent»; a «sent» that comes after it');
+const endRun = async (engine) => {
+  const w = world({ engine, session: true }), H = inHand(), out = {};
+  try {
+    out.first = said14(await w.call('POST', PRESS)); const t = w.eng._resetCreditTries.get(w.A), key = keysOf(w)[0];
+    H.go(RC.RESET_CREDIT_ACK_MS); H.run(RC.RESET_CREDIT_ACK_MS);   // the 90 s are over
+    out.waits = H.waits(); out.atWait = t.outcome; out.during = said14(await w.call('POST', PRESS));
+    H.go(2000); H.run(2000); out.atEnd = t.outcome; out.told = w.notices.filter((n) => /never sent the request/.test(n)).length; out.holds = w.eng.spendGuard.snapshot().holdsOpen; out.before = charges(w);
+    H.go(5000); sentWord(w, key);   // the carrier's word, five seconds late
+    out.sent = t.sentAt > 0; out.outcome = t.outcome; out.charged = t.charged; out.charges = charges(w);
+    out.next = said14(await w.call('POST', PRESS)); out.verbs = w.verbs();
+    return out;
+  } finally { H.off(); }
+};
+const e16 = await endRun(engMod);
+console.log(`    facts: ${JSON.stringify(e16)}`);
+ok(e16.first[0] === 200 && e16.waits.join() === '90000,2000' && e16.atWait === null && e16.during[1] === 'in_flight' && e16.atEnd === 'not-sent' && e16.told === 1 && e16.holds === 0 && e16.before === 0, 'at the product\'s own wait: 90 s, then ONE more listen of 2 s (a press inside it is still 409 in_flight), then «never sent» — told once, the hold given back, nothing charged', e16);
+ok(e16.sent && e16.outcome === null && e16.charged === true && e16.charges === 1 && e16.next[0] === 429 && e16.next[1] === 'cooldown' && e16.verbs === 1, 'the carrier\'s «sent» that comes after the listen ended OPENS the attempt again: sent, charged once, the ten minutes run — the next press is 429 cooldown, no second key', e16);
+const e16l = await endRun(MUT.load('src/server/usage-pool-engine.js', NO_LISTEN(ESRC), 'rct-16-nolisten'));
+ok(e16l.waits.join() === '90000' && e16l.atWait === 'not-sent', 'RED CONTROL (no last listen): «never sent» is stamped at the 90 s, whatever waits unread in the pipe — red', e16l);
+const e16s = await endRun(MUT.load('src/server/usage-pool-engine.js', anchored(ESRC, "    if (t.outcome === 'not-sent') { console.log(", '    if (false) { console.log(', 'a late «sent» opens nothing'), 'rct-16-noreopen'));
+ok(e16s.atEnd === 'not-sent' && e16s.outcome === 'not-sent' && e16s.next[0] === 200 && e16s.verbs === 2, 'RED CONTROL (a late «sent» opens nothing): the next press is let through over a request that went out — a SECOND KEY — red', e16s);
+
+console.log('⑰ (r15672 (4)) a press whose save FAILS while an earlier attempt is still open: the earlier one is back, its timer runs, the next press goes');
+const failRun = async (engine) => {
+  const w = world({ engine, session: true }), H = inHand(), out = {};
+  const nowS = Math.floor(Date.now() / 1000);
+  const reading = () => quiet(() => w.eng.recordCodexQuotaSignal(w.session, { type: 'rate_limits_updated', onDemand: true, resetCredits: { availableCount: 2 }, rateLimits: { primary: { used_percent: 100, window_minutes: 10080, resets_at: nowS + 3 * 86400 }, secondary: null } }));
+  try {
+    reading(); H.go(1000);
+    out.first = said14(await w.call('POST', PRESS)); H.go(1000); sentWord(w, keysOf(w)[0]);
+    const prev = w.eng._resetCreditTries.get(w.A);
+    H.go(RC.RESET_CREDIT_FLOOR_MS + 60_000); reading();   // eleven minutes on, its own timer not run yet: a reading says it did not land — the next press is let in over a record with no outcome
+    out.scene = [prev.outcome, prev.settled && prev.settled.how, !!prev.timer && !H.isEnded(prev.timer)];
+    H.refuse(w, 'ENOSPC'); out.failed = said14(await w.call('POST', PRESS)); out.refused = !H.planted(); out.verbsFailed = w.verbs();
+    out.back = w.eng._resetCreditTries.get(w.A) === prev; out.timer = !!prev.timer && !H.isEnded(prev.timer); out.holds = w.eng.spendGuard.snapshot().holdsOpen;
+    H.go(3_600_000); out.next = said14(await w.call('POST', PRESS)); out.verbs = w.verbs(); out.replaced = H.isEnded(prev.timer);   // an hour later, the disk good again
+    return out;
+  } finally { H.off(); }
+};
+const f17 = await failRun(engMod);
+console.log(`    facts: ${JSON.stringify(f17)}`);
+ok(f17.first[0] === 200 && f17.scene.join() === ',not-landed,true' && f17.refused && f17.failed[0] === 409 && f17.failed[1] === 'attempts_unwritten' && f17.verbsFailed === 1 && f17.back && f17.timer && f17.holds === 0, 'the disk is full at the second press: 409 attempts_unwritten, nothing sent, its hold given back — the earlier attempt is back in its place and its own timer still runs', f17);
+ok(f17.next[0] === 200 && f17.verbs === 2 && f17.replaced, '…and the next press, the disk good again, GOES (the failed one holds nobody) — only now the earlier attempt\'s timer is ended', f17);
+const BACK = '    if (prev) _resetCreditTries.set(key, prev); else _resetCreditTries.delete(key);\n';
+const f17d = await failRun(MUT.load('src/server/usage-pool-engine.js', anchored(ESRC, BACK, '    _resetCreditTries.delete(key);\n', 'the earlier attempt forgotten'), 'rct-17-forgot'));
+ok(!f17d.back, 'RED CONTROL (the failed press only removed): the earlier attempt is FORGOTTEN — red', f17d);
+const f17k = await failRun(MUT.load('src/server/usage-pool-engine.js', anchored(ESRC, BACK, '', 'the failed attempt left in place'), 'rct-17-left'));
+ok(!f17k.back && f17k.next[0] === 409 && f17k.next[1] === 'in_flight', 'RED CONTROL (the failed attempt left in place): «its save is out» for ever — an hour later the next press is still 409 in_flight — red', f17k);
+const f17t = await failRun(MUT.load('src/server/usage-pool-engine.js', anchored(ESRC, '  if (!persistResetCreditTries()) {\n    if (prev)', '  try { clearTimeout(prev && prev.timer); } catch { }\n  if (!persistResetCreditTries()) {\n    if (prev)', 'the earlier timer ended before the save'), 'rct-17-timer'));
+ok(f17t.back && !f17t.timer, 'RED CONTROL (the earlier attempt\'s timer ended before the save): it is back with nobody to end it — red', f17t);
+
+console.log('⑱ (r15672 (4)) a read-first press a restart revived: its wait is armed even when its save fails');
+const revivedRun = async (engine) => {
+  const w0 = world({ engine });
+  fs.writeFileSync(w0.file, JSON.stringify({ v: 1, at: Date.now(), tries: [{ key: w0.A, at: Date.now() - 30e3, sentAt: 0, sid: 'cx1', via: 'session', origin: 'user', resetsAtSec: 0, idempotencyKey: 'k-rev-1', identity: { key: w0.A, name: 'Cx Held' }, charged: false, outcome: null, reportsSent: true, readFirst: true }] }));
+  const w = world({ engine, root: w0.root, session: true }), H = inHand(), out = {};
+  try {
+    const t = w.eng._resetCreditTries.get(w.A), from = H.since(); out.revived = [t.outcome, t.sentGuessed];
+    H.refuse(w, 'EIO');
+    quiet(() => w.eng.recordCodexQuotaSignal(w.session, { type: 'rate_limits_updated', beforeReset: true, idempotencyKey: 'k-rev-1', onDemand: true, resetCredits: { availableCount: 2 }, rateLimits: { primary: { used_percent: 100, window_minutes: 10080, resets_at: Math.floor(Date.now() / 1000) + 3 * 86400 }, secondary: null } }));   // the wrapper's read before its consume reaches the new hub
+    out.refused = !H.planted(); out.open = t.outcome === null && !t.sentAt; out.landing = t.landing; out.go = w.wrote.filter((x) => /"codex-reset-credit-go"/.test(x) && JSON.parse(x).go === true).length;
+    H.go(RC.RESET_CREDIT_ACK_MS); H.run(RC.RESET_CREDIT_ACK_MS, from); H.go(2000); H.run(2000, from); out.waits = H.waits(from); out.outcome = t.outcome;   // no word ever comes
+    H.go(86_400_000); out.next = said14(await w.call('POST', PRESS));
+    return out;
+  } finally { H.off(); }
+};
+const r18 = await revivedRun(engMod);
+console.log(`    facts: ${JSON.stringify(r18)}`);
+ok(r18.revived.join() === 'unknown,true' && r18.refused && r18.open && r18.landing === false && r18.go === 1 && r18.waits.join() === '90000,2000' && r18.outcome === 'not-sent' && r18.next[0] === 200, 'the save of the re-opened press fails (EIO): its go is written, its wait and its last listen are armed all the same, «never sent» ends it — a press the next day goes', r18);
+const r18x = await revivedRun(MUT.load('src/server/usage-pool-engine.js', anchored(ESRC, '  t.landing = true;\n  persistResetCreditTries();\n  armResetCreditWait(t);', '  t.landing = true;\n  if (persistResetCreditTries()) armResetCreditWait(t);', 'armed only by a save that landed'), 'rct-18-landed'));
+ok(r18x.refused && r18x.landing === true && r18x.waits.length === 0 && r18x.next[0] === 409 && r18x.next[1] === 'in_flight', 'RED CONTROL (armed only by a save that landed): the attempt is held «in flight» with no timer — a day later the next press is still refused — red', r18x);
 
 report();

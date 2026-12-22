@@ -7789,7 +7789,7 @@ function openResetCreditTry({ key, sid = null, via = 'session', origin = 'auto',
     // verify r3 (reproduced, money): the prior is the newest UNSETTLED attempt in the chain, wherever it sits — a free
     // record in front of it (a helper that never started) used to hide it, and the next press consumed with no read
     creditsAt: creditsAt != null && creditsAt !== '' && Number.isFinite(Number(creditsAt)) ? Number(creditsAt) : null, reportsSent: reportsSent !== false, window: window && Number(window.resetsAtSec) > 0 ? { resetsAtSec: Number(window.resetsAtSec), periodSec: Number(window.periodSec) || null } : null, settled: null, readFirst: via === 'helper' || readFirst === true, prior: resetCredit.priorForPress(prev, clockOpts(now)) };
-  // NOBODY SAID IT WENT OUT within the ack window ⇒ it did not (a wrapper that never took the
+  // NOBODY SAID IT WENT OUT by the end of the wait and its last listen ⇒ it did not (a wrapper that never took the
   // verb, a dead process): nothing armed, the hold given back, a person told, the followers walk
   _resetCreditTries.set(key, t);
   // THE HOTFIX's follow (主开发 r2973 must 1): NOTHING IS SENT AFTER A SAVE THAT DID NOT LAND — the attempt is on disk before its request
@@ -7819,6 +7819,10 @@ function openResetCreditTry({ key, sid = null, via = 'session', origin = 'auto',
  *  only then «never sent». A carrier that cannot say has nothing to listen for: `unknown` at once, as before. */
 function armResetCreditWait(t) {
   t.landing = false; t.at = Date.now();
+  // THE SPEND HOLD FROM HERE TOO (主开发 r15672 (1)): it is taken before the save and lives three minutes (RESERVE_TTL_MS), so a save that stood
+  // that long left an open attempt with no hold, and one other turn nobody typed over the cap. Taken anew at the landing, by the guard's own
+  // one call — nothing was judged meanwhile, the save holds the loop — it outlives the wait and the last listen; the send makes it the charge
+  if (t.hold && !t.charged) { try { spendGuard.renewHolds([t.hold]); } catch { } }
   try { clearTimeout(t.ackTimer); } catch { }
   const arm = (fn, ms) => { t.ackTimer = setTimeout(fn, ms); if (t.ackTimer.unref) t.ackTimer.unref(); };
   const over = () => onResetCreditNotSent(t);
@@ -7867,7 +7871,7 @@ function onResetCreditNotSent(t) {
   if (!t || t.outcome || t.sentAt) return;
   if (!t.reportsSent) return onResetCreditUnknown(t); // silence from a carrier that cannot say is not "not sent" (verify r1)
   try { if (t.hold && !t.charged) spendGuard.release({ hold: t.hold }); } catch { }
-  console.log(`[reset-credit] ${t.sid || 'helper'}: the reset-credit request on ${journalWordOf(t.key)} was never sent (no word from ${t.via === 'helper' ? 'the helper' : 'the conversation\'s codex wrapper'} within ${RESET_CREDIT_ACK_MS / 1000} s) — nothing spent, the ten-minute wait not started`);
+  console.log(`[reset-credit] ${t.sid || 'helper'}: the reset-credit request on ${journalWordOf(t.key)} was never sent (no word from ${t.via === 'helper' ? 'the helper' : 'the conversation\'s codex wrapper'} in the ${Math.round((RESET_CREDIT_ACK_MS + RESET_CREDIT_LISTEN_MS) / 1000)} s after its save landed) — nothing spent, the ten-minute wait not started`);
   settleResetCreditTry(t, 'not-sent', { failed: true });
   const leader = t.sid ? activeSessions.get(t.sid) : null;
   if (t.origin === 'user') {
@@ -7890,7 +7894,7 @@ function onResetCreditUnknown(t) {
     t.charged = true;
     try { spendGuard.note({ reason: 'codex-reset-credit', session: t.sid ? activeSessions.get(t.sid) || null : null, identity: t.identity, hold: t.hold }); } catch (e) { console.warn('[codex] spend accounting failed:', e.message); }
   }
-  console.log(`[reset-credit] ${t.sid || 'helper'}: no word about the reset-credit request on ${journalWordOf(t.key)} within ${RESET_CREDIT_ACK_MS / 1000} s from a wrapper that cannot report a send (it predates resetCreditKey) — the request MAY have gone out: charged, the ten-minute wait armed, and the account's next reading settles it`);
+  console.log(`[reset-credit] ${t.sid || 'helper'}: no word about the reset-credit request on ${journalWordOf(t.key)} in the ${RESET_CREDIT_ACK_MS / 1000} s after its save landed, from a wrapper that cannot report a send (it predates resetCreditKey) — the request MAY have gone out: charged, the ten-minute wait armed, and the account's next reading settles it`);
   settleResetCreditTry(t, 'unknown', { failed: true });
   const leader = t.sid ? activeSessions.get(t.sid) : null;
   if (t.origin === 'user') {
@@ -8083,7 +8087,7 @@ function resetCreditPreview(key, { preferSessionId = null, now = Date.now() } = 
   const creditsLeft = resetCreditsLeft(carrier, key);
   // the IDENTITY's floor (r2) — an attempt through ANY session on this account. ARMED ONLY BY A
   // CONSUME THAT WENT OUT (lane reset-path): a refused / never-sent / nothing-to-reset attempt
-  // blocks nothing; one written and not yet sent is `in_flight` (≤ the ack window), not the floor
+  // blocks nothing; one written and not yet sent is `in_flight` (until its carrier's word or the engine's «never sent» — PURE attemptBlock), not the floor
   const block = resetCreditBlock(key, now);
   const coolMs = block.code === 'cooldown' ? block.until : 0;
   const helper = carrier ? null : resetCreditHelperFor(key);
