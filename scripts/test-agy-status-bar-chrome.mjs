@@ -491,10 +491,11 @@ try {
     const seed9 = await evalJs(`(() => { const h = document.getElementById('input-host'), rows = () => { app.applyBackend('claude'); return [...document.querySelectorAll('#input-model option')].map((o) => [o.value, o.textContent]); }; const o = new Option('box-9', 'h-9'); h.add(o); const was = h.value, here = rows(); h.value = 'h-9'; const there = rows(), set = h.value; h.value = was; o.remove(); app.applyBackend('claude'); return { here, there, set, heads: document.querySelectorAll('#input-model optgroup').length }; })()`);
     check('the New Session field before its answer, another machine chosen: every word it holds here but the one this program names, an alias by its name alone, no word of this program', seed9.set === 'h-9' && seed9.heads === 1 && seed9.here.some(([v, w]) => v === 'opus' && w === WORDS9[0]) && seed9.here.some(([v]) => v === 'claude-sonnet-5-6') && JSON.stringify(seed9.there.map(([v]) => v).sort()) === JSON.stringify(seed9.here.map(([v]) => v).filter((v) => v !== 'claude-sonnet-5-6').sort()) && ['opus', 'fable', 'sonnet', 'haiku'].every((i) => seed9.there.some(([v, w]) => v === i && w === i)) && !seed9.there.some(([, w]) => /2\.1\.274/.test(w)), seed9);
     await field9('');
-    // the field as an open list, for its picture alone: a native popup is no part of a page's picture
-    await evalJs(`(() => { const s = document.getElementById('input-model'); s.size = 16; s.style.height = 'auto'; s.scrollIntoView({ block: 'center' }); return true; })()`);
+    // the field as an open list, for its picture alone: a native popup is no part of a page's picture, and it is as wide as its longest row — the form
+    // stands wide for it, the field alone in its line; the styles go back after
+    await evalJs(`(() => { const by = (i) => document.getElementById(i), s = by('input-model'); window.__css9 = ['input-model', 'dialog-new-session', 'ns-model-pair', 'row-effort'].map((i) => [i, by(i).style.cssText]); s.size = 24; s.style.height = 'auto'; Object.assign(by('dialog-new-session').style, { width: '1300px', maxWidth: 'none' }); by('ns-model-pair').style.display = 'block'; by('row-effort').style.display = 'none'; s.scrollIntoView({ block: 'center' }); return true; })()`);
     await both9('claude-models-new-session', '#row-model');
-    await evalJs(`(() => { const s = document.getElementById('input-model'); s.size = 0; s.style.height = ''; return true; })()`);
+    await evalJs(`(() => { document.getElementById('input-model').size = 0; for (const [i, css] of window.__css9) document.getElementById(i).style.cssText = css; return true; })()`);
     for (const [saved, words, why] of [['opus', WORDS9[0], 'a saved ALIAS is chosen as the alias — the id it means today stands beside it, never in its place'], ['claude-opus-5-6', 'claude-opus-5-6', 'a saved id that an alias means today: shown as itself, chosen, no mark'], ['my-own-model', 'my-own-model — not in Claude Code’s report', 'a saved model no row is: shown, chosen, with its mark']]) {
       await evalJs(`app.hideDialogs(); app.settings.set('claude.defaultModel', ${JSON.stringify(saved)}); app.showNewSessionDialog({ backend: 'claude' }); true`);
       const s9 = await field9(saved);
@@ -520,7 +521,7 @@ try {
     const ROW9 = '.settings-row[data-path="claude.defaultModel"]';
     await waitFor(`!!document.querySelector(${JSON.stringify(ROW9 + ' select optgroup')})`, 10000);
     const g9 = await all9(ROW9 + ' select'), gl9 = await lineOf9(ROW9 + ' .settings-row-models');
-    check('⚙ the default model: the same rows under the same heading, Default chosen, and the same line of whose list it is', whole9(g9) && g9.value === '' && LINE9.test(gl9 || ''), { g9, gl9 });
+    check('⚙ the default model: the same rows under the same heading, Default chosen, and the same line of whose list it is', whole9(g9) && g9.value === '' && LINE9.test(gl9 || ''), { gl9, g9 });
     await evalJs(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'settings') app.wm.closeWindow(w.id); app.sidebar.toggle(true); return true; })()`);
     const CARD9 = `[...document.querySelectorAll('.session-item-card')].find((c) => c._sessionId === ${JSON.stringify(KEPT9)})`;
     // its folder opened as «Locate in sidebar» opens it (a folded or not yet drawn one holds no card)
@@ -528,7 +529,7 @@ try {
     await evalJs(`(() => { const c = ${CARD9}, b = c && c.querySelector('.session-expand-btn'); if (b && !c.classList.contains('expanded')) b.click(); return !!b; })()`);
     const gear9 = await waitFor(`(() => { const c = ${CARD9}, g = c && [...c.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!g) return false; if (!document.querySelector('.session-config-popover')) g.click(); return !!document.querySelector('.session-config-popover select optgroup'); })()`, 10000);
     const POP9 = '.session-config-popover .session-config-row', s9p = await all9(POP9 + ' select'), sl9 = await lineOf9(POP9 + ' .session-config-note');
-    check('a stopped conversation\'s «Session parameters»: the same rows under the same heading, and the same line of whose list it is', card9 === true && gear9 === true && whole9(s9p) && LINE9.test(sl9 || ''), { card9, gear9, s9p, sl9, list: card9 ? null : await evalJs(`({ tab: app.sidebar._activeTab, open: app.sidebar.isOpen, vc: app._vc, groups: [...document.querySelectorAll('.folder-group')].map((g) => [g.textContent.trim().slice(0, 60), g.className]) })`) });
+    check('a stopped conversation\'s «Session parameters»: the same rows under the same heading, and the same line of whose list it is', card9 === true && gear9 === true && whole9(s9p) && LINE9.test(sl9 || ''), { card9, gear9, sl9, s9p, list: card9 ? null : await evalJs(`({ tab: app.sidebar._activeTab, open: app.sidebar.isOpen, vc: app._vc, groups: [...document.querySelectorAll('.folder-group')].map((g) => [g.textContent.trim().slice(0, 60), g.className]) })`) });
     await evalJs(`document.querySelectorAll('.session-config-popover').forEach((p) => p.remove()); true`);
     check('through all of it the program was started for this suite\'s own claude conversation alone: no menu, field or settings row starts it', from9.length > 0 && JSON.stringify(starts9()) === JSON.stringify(from9), { from9, now: starts9() });
   }

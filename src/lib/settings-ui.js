@@ -2,7 +2,7 @@ import { personChange, PROSE } from './person-input.js'; // B-b589: a box that c
 import { SETTINGS_SCHEMA, SETTINGS_CATEGORIES, pluginSectionFor, harnessSectionFor, harnessFileRel, harnessCategory, channelVendorName, orderedCategories, settingsGroupOf, settingsGroups, clampToSchema, pluginCategoryOf } from './settings-schema.js';
 import { settingsViewModel, hiddenAdvancedText, whenClauses, clauseKind, SHOW_ADVANCED_KEY, bindNumberField, inForceOf, saveMarkWords, settingFocusOf, footWords, resetRefusedWords } from './settings-view.js';
 import { budgetLimits } from '../spend-authorizer.js';   // lane owner-press-attended: a Spending row says the number the server USES (the guard's own PURE reader) // PURE: what is drawn — tiers, `when`, search, modified (B-df40 part 2)
-import { showConfirmDialog, fetchJson, showToast, copyText, markTyped, markLandedOnSave, carryUnsaved, storeHeldWords, optionHome, agoText } from './utils.js';
+import { showConfirmDialog, fetchJson, showToast, copyText, markTyped, markLandedOnSave, carryUnsaved, storeHeldWords, optionHome } from './utils.js';
 import { reportLine } from './cli-models-words.js';
 import { receiptLine, offLine, applyHead, refusalLine, recoveredLine } from './cli-config-chips.js';
 import { entryFactText } from './entry-label-words.js'; // 主开发 r4483: the entry label's fact line (what the next chat start passes)
@@ -20,7 +20,7 @@ import { ATTENTION_RULES, attentionPolicy, presetOf, presetSwitches } from './ch
 import { paintDecisionLine, liveDecisionLine } from './decision-readout.js';   // lane decision-spend-readout: the judge's money (ONE PURE line)
 import { mountSuggestionList } from './voice-teach-ui.js';   // lane voice-dictionary-nag: 「词典建议」's words, each 加入 / 忽略
 import { mountLearnDraft } from './learn-card.js';   // lane rule-learning: 「从我的判定起草」 — the text model's proposal card (only with an OpenRouter key)
-import { holdWords } from './user-todos-row.js';   // lane setting-doors pick 2: a held row's words («1600 until 22:00, then 800») — ONE spelling with the For-you card's held line
+import { holdWords, agoText } from './user-todos-row.js';   // lane setting-doors pick 2: a held row's words («1600 until 22:00, then 800») — ONE spelling with the For-you card's held line
 import { renderAutoResumeBulk } from './bulk-resume.js'; // lane auto-resume-bulk: the auto-resume row's two bulk acts + the passive cost line
 
 /** THE DOORS A SETTINGS ROW MAY CARRY (B-7aef — B-8703's remainder: a Settings description named «⚙ → Diagnostics report» / «⚙ →
@@ -544,7 +544,7 @@ class SettingsUI {
     if (chipLine.childNodes.length) info.append(chipLine);
     info.append(desc);
     { // a default-model row says whose list its options are, by the menus' own line (主开发 r15579 (3); app.js applyAvailableModels sets it)
-      const line = reportLine(schema.modelReport, { t, ago: agoText, harness: schema.modelReport ? schema.modelReport.by : '' });
+      const line = reportLine(schema.modelReport, { t, ago: (ts) => agoText(ts, t), harness: schema.modelReport ? schema.modelReport.by : '' });
       if (line) { const m = document.createElement('div'); m.className = 'settings-row-desc settings-row-models'; m.textContent = line.text; info.append(m); }
     }
     // B-7aef (B-8703's remainder): a row whose words name a command elsewhere carries its DOOR on its own line — the sentence
