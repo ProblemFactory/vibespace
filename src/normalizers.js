@@ -662,8 +662,8 @@ function pendingHelperApprovals(session) {
   try {
     for (const a of mm.pendingAsks()) {
       if (a.kind !== 'helper') continue;
-      const hit = mm.helperAskById(a.requestId);
-      if (hit) out.push({ requestId: a.requestId, toolName: a.toolName || null, input: hit.ask.input || {}, kind: null, resolved: null, helperCall: a.parentToolUseId || null });
+      const hit = mm.helperAskById(a.requestId), ask = hit ? hit.ask : a.ask;   // B-54e3 unit 6: one held with no card rides its row, its helper's call known by the task records
+      if (ask) out.push({ requestId: a.requestId, toolName: a.toolName || null, input: ask.input || {}, kind: null, resolved: null, helperCall: a.parentToolUseId || helperParentFromTaskRecords(a.agentId, session._taskRecords) || null });
     }
   } catch { }
   return out;

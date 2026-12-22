@@ -61,6 +61,7 @@ const forgotten = new WeakSet();  // sessions the kill / exit path ended — a l
 const KEPT_ENDS_MAX = 100;        // B-54e3 unit 6: how many ends a conversation keeps, the oldest out first
 const ends = new WeakMap();       // session → Map<requestId, {state, helper}>: what became of the requests that waited here (state: a settled one of THE TABLE)
 const waited = new WeakMap();     // session → Map<requestId, is it a helper's>: the requests waiting at the last sync, main and helpers' — one that left has an end
+const restored = new WeakMap();   // session → Map<requestId, it waits since>: the clocks a restart brought back, until the history that holds their questions is read
 
 function install({ userTodos = null, sessionKeyFor = null, activeSessions = null, log = console, persistAskedAt = null } = {}) {
   deps = { userTodos, sessionKeyFor, activeSessions, log, persistAskedAt };
@@ -83,7 +84,7 @@ function helperAskAt(mm, requestId) {
 }
 
 // ── WHAT BECAME OF REQUEST X (B-54e3 unit 6) ──
-/** the session meta's clocks as they were restored or last written: {requestId: it waits since} */
+/** the session meta's clocks: as a restart brought them back, and from the first sync on as THIS hub wrote them — {requestId: it waits since} */
 const savedOf = (session) => (session._helperAskedAt && typeof session._helperAskedAt === 'object' ? session._helperAskedAt : {});
 function endsOf(session) { let m = ends.get(session); if (!m) ends.set(session, m = new Map()); return m; }
 function keepEnd(session, rid, state, helper) {
@@ -113,14 +114,19 @@ function keepAnswered(session, requestId, known, approved) {
     const after = stateHere(session, rid);
     const state = after != null && !H.isWaiting(after) ? after : H.askTransition(H.ASK_INITIAL, approved ? 'press-allow' : 'press-deny').state;
     keepEnd(session, rid, state, !!helperAskAt(session._normalizer, rid) || w.get(rid) === true);
+    if (known == null && !session._rebuildQueue) sync(session);   // a question whose history is not read yet: its answer moves no card, so nothing else closes its item
   } catch (e) { deps?.log?.warn?.(`[helper-ask] the answer's end not kept — ${e && e.message}`); }
 }
 /** AFTER A RESTART, BEFORE THE HISTORY IS READ (its manager was never handed the saved map: rebuildHistory does that): the waiting requests
- *  the map names are not known here yet, so nothing is said of them — a live ask's sync neither closes their items nor drops their clocks */
+ *  the RESTORED map names are not known here yet, so nothing is said of them — a live ask's sync neither closes their items nor drops their
+ *  clocks. Only the restored ones (taken at the first sync, before it writes): a conversation born in this hub never rebuilds, so «never
+ *  handed the map» alone held every clock this process wrote, and an answered question's item stood open. One answered meanwhile, from an
+ *  open page, has its end: it is not unread. */
 function notReadYet(session, live) {
   const mm = session._normalizer;
   if (!mm || mm._askedAt !== undefined) return new Map();
-  return new Map(Object.entries(savedOf(session)).filter(([rid]) => !live.has(rid)));
+  if (!restored.has(session)) restored.set(session, new Map(Object.entries(savedOf(session))));
+  return new Map([...restored.get(session)].filter(([rid]) => !live.has(rid) && !endsOf(session).has(rid)));
 }
 
 const idOf = (session) => (session && session._webuiId) || null;
@@ -141,7 +147,12 @@ function fileItem(session, ask) {
     if (typeof userTodos.hiddenFor === 'function' && (userTodos.hiddenFor(key) || []).some(mine)) return true;
     // B-54e3 unit 6: …and so does an OPEN one: an ask filed with no card («A helper …») has its helper's name once a card adopts it, and
     // the store is idempotent by its words — after a restart the same request would be filed twice (main-asks' rule)
-    if (typeof userTodos.forSession === 'function' && (userTodos.forSession(key) || []).some(mine)) return true;
+    const open = typeof userTodos.forSession === 'function' ? userTodos.forSession(key) || [] : [];
+    if (open.some(mine)) return true;
+    // …and one with these very words that stands for a question of a history not read yet is not taken from it: it stands for both, and this
+    // one has it when that one ends (resolveItems' twin)
+    const unread = notReadYet(session, new Map());
+    if (open.some((x) => x && x.text === it.text && x.action && unread.has(String(x.action.requestId)))) return true;
     userTodos.add(key, { ...it, origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: session.name || session.webuiName || null });
     log?.log?.(`[helper-ask] ${idOf(session)}: ${ask.label || 'a helper'} waits for approval (${ask.toolName}) — filed in For you`);
     return true;

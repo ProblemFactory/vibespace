@@ -1977,7 +1977,7 @@ class ChatRenderers {
       let row = [...box.children].find((c) => c.dataset.requestId === String(ask.requestId));
       if (!row) { row = document.createElement('div'); row.className = 'chat-helper-ask'; row.dataset.requestId = String(ask.requestId); box.appendChild(row); }
       const state = askState(ask, msg);
-      const sig = `${state}`; // the card's words are a function of the STATE alone (the table's vocabulary)
+      const sig = `${state} ${ask.toolUseId || ''}`; // the row's words are a function of the state (the table's vocabulary) and of the call asked about: a request id begun again asks about another one
       if (row.dataset.sig === sig) continue; // an unchanged ask keeps its node (and a half-typed answer)
       row.dataset.sig = sig;
       row.classList.toggle('pending', isWaiting(state));

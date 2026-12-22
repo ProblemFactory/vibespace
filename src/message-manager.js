@@ -799,17 +799,24 @@ class MessageManager extends MessageWindow {
     if (card) { this._attachHelperAsks(card, [entry], emit); return; }
     const key = ask.agentId || `ptu:${ask.parentToolUseId}`;
     const orph = this._helperOrphans || (this._helperOrphans = new Map());
-    orph.set(key, capHeld(putAsk(orph.get(key) || [], entry), 20));
+    orph.set(key, this._asksWithin(putAsk(orph.get(key) || [], entry), 20));
     // past 50 helpers: the oldest whose asks are all settled goes first, a waiting one only when every one waits
-    if (orph.size > 50) { const over = [...orph].find(([, l]) => !l.some((a) => isWaiting(askState(a, null)))); orph.delete(over ? over[0] : orph.keys().next().value); }
+    if (orph.size > 50) { const over = [...orph].find(([, l]) => !l.some((a) => isWaiting(askState(a, null)))); if (!over) this._noteLetGo(orph.values().next().value); orph.delete(over ? over[0] : orph.keys().next().value); }
     if (emit) this._syncPendingAsks();
+  }
+
+  /** a helper's asks within their bound; one that still WAITED and was let go can be answered nowhere here any more: the journal has it, by a
+   *  count alone, at the 1st, 2nd, 4th, 8th… one */
+  _asksWithin(list, n, card = null) { const kept = capHeld(list, n); this._noteLetGo(list.filter((a) => !kept.includes(a)), card); return kept; }
+  _noteLetGo(asks, card = null) {
+    for (const a of asks) if (isWaiting(askState(a, card))) { const n = this._asksLetGo = (this._asksLetGo || 0) + 1; if (!(n & (n - 1))) console.warn(`[normalizer] waiting_ask_let_go: ${n} so far — past 20 questions of one helper, or 50 helpers with one, all of them waiting, the oldest goes`); }
   }
 
   _attachHelperAsks(card, entries, emit) {
     const prev = Array.isArray(card.helperAsks) ? card.helperAsks : [];
     const next = entries.reduce(putAsk, prev); // a replayed ask is the same ask
     if (next === prev) return;
-    card.helperAsks = capHeld(next, 20);
+    card.helperAsks = this._asksWithin(next, 20, card);
     (this._askIds || (this._askIds = new Set())).add(card.id);
     if (emit) this._emit({ op: 'edit', id: card.id, fields: { helperAsks: card.helperAsks } });
   }
@@ -838,7 +845,7 @@ class MessageManager extends MessageWindow {
    *  behind the asks it ends. The task records kept beside the session (a rebuild replays them last) carry no order, and may hold the end of
    *  an earlier run of a helper that was woken again and asked since: they end no ask — the ring that holds the ask holds what came after. */
   _endHeldAsks(taskId, callId, status, emit) {
-    if (this._replayAt != null) return;
+    if (this._replayAt != null || status === 'running' || status === 'pending') return;   // and no end is taken back by a word that it runs
     let n = 0;
     for (const a of this._heldAsks()) if ((taskId != null && a.agentId === String(taskId)) || (callId && a.parentToolUseId === callId)) { a.over = status; n++; }
     if (n && emit) this._syncPendingAsks();
@@ -1953,7 +1960,7 @@ class MessageManager extends MessageWindow {
     // notification arrived (2.368.15: the reason every conversation
     // accumulated forever-'running' cards despite the 2.233.0 closer).
     const taskMsg = this._taskMsgFor(tuMatch ? tuMatch[1].trim() : null, tidMatch ? tidMatch[1].trim() : null);
-    if (!taskMsg && tidMatch) this._endHeldAsks(tidMatch[1].trim(), tuMatch ? tuMatch[1].trim() : null, stMatch ? stMatch[1].trim().toLowerCase() : 'completed', emit);   // B-54e3 unit 6
+    if (!taskMsg) this._endHeldAsks(tidMatch ? tidMatch[1].trim() : null, tuMatch ? tuMatch[1].trim() : null, stMatch ? stMatch[1].trim().toLowerCase() : 'completed', emit);   // B-54e3 unit 6
     // a level-set close (`finished`, closedBy 'level') is a guess the real outcome overwrites
     if (taskMsg?.taskInfo && (taskMsg.taskInfo.status === 'running' || taskMsg.taskInfo.closedBy === 'level')) {
       const st = (stMatch ? stMatch[1].trim() : 'completed').toLowerCase();
