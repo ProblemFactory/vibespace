@@ -821,7 +821,8 @@ console.log('— ②d the WebMCP testing interface on a paired machine: the laun
   const w9 = driven('owner'); const s9 = await w9.ask('start', S, { hub: X });
   const w9p = driven('press', { runs: GONE }); w9p.st.up = GONE; const s9p = await w9p.ask('start', S, { hub: Y, take: { owner: 'none', browser: { pid: GONE, starttime: null } } });
   ok(s9.ok === true && w9.st.infos === 2 && w9.calls.join(' ') === 'open:1 get:1' && s9p.ok === true && w9p.st.infos === 3 && w9p.calls.join(' ') === 'close:- open:1 get:1', 'a VibeSpace\'s first start asks the driver once before its launch (and once after); a person\'s press closes the older browser under its own view and launches with the pair', { infos: w9.st.infos, calls: w9.calls, s9p, pressInfos: w9p.st.infos, press: w9p.calls });
-  const press9 = async (name, T = S) => { const v = driven(name, { runs: GONE, table: false, stays: true }); await v.ask('start', T, { hub: Y, take: { owner: 'none', browser: { pid: GONE, starttime: null } } }); return v.calls.join(' '); };
+  // …where a browser runs its folder stands: the red's start writes there whose it is before it asks the address
+  const press9 = async (name, T = S) => { const v = driven(name, { runs: GONE, table: false, stays: true }); fs.mkdirSync(S.placeOf(v.m.bs, ID).dir, { recursive: true }); await v.ask('start', T, { hub: Y, take: { owner: 'none', browser: { pid: GONE, starttime: null } } }); return v.calls.join(' '); };
   const c9 = await press9('press-stays'), r9 = await press9('red-press-stays', red('asked-again-after-the-close', ' own.at = { runs: null };', ''));
   ok(c9 === 'close:- open:1 get:1' && r9 === 'close:- get:-', 'a press where the driver\'s process outlives its close and no table names it: the folder\'s lock is free, so it is a launch (RED, the driver asked again: that process reads as a browser that runs, and the start joins what the press has just closed)', { c9, r9 });
 
@@ -843,17 +844,20 @@ console.log('— ②d the WebMCP testing interface on a paired machine: the laun
   // 11 · OVER A DRIVER THAT PLAYS THE LAUNCH IDENTITY (scripts/fixtures/fake-agent-browser.mjs `launchIdentity`: real processes, no Chrome): what
   // the logged switches above DO. A browser a differing call closes and starts again gets the next number. An older agent's browser, met by this
   // agent: joined, asked and still the same one; stopped and started, the next is launched off and stays one browser too
-  const played = async (name, T) => {
+  const played = async (name, T, ops = 6) => {   // `ops`: how many of the six are played
     const m = machine('fab-' + name), dir = path.join(ROOT, 'fab-' + name), fake = writeFakeAgentBrowser(path.join(dir, 'bin'), path.join(dir, 'state'), { launchIdentity: true });
     process.on('exit', () => fake.reap());
-    Object.assign(m.bs, { stopGraceMs: 5000, runtime: RT.createBrowserRuntime({ env: { HOME: m.home, PATH: `${path.join(dir, 'bin')}:${path.dirname(process.execPath)}:/usr/bin:/bin`, FAKE_AB_STATE: path.join(dir, 'state') }, daemonCwd: () => ({ ok: true, dir: m.home }) }) });
+    const rt = RT.createBrowserRuntime({ env: { HOME: m.home, PATH: `${path.join(dir, 'bin')}:${path.dirname(process.execPath)}:/usr/bin:/bin`, FAKE_AB_STATE: path.join(dir, 'state') }, daemonCwd: () => ({ ok: true, dir: m.home }) });
+    // «does one run» starts nothing and compares nothing: answered here, as the fake answers it, from its own state — only a call that can MOVE the browser is a process
+    const info = async () => { const s = fake.stateOf(NS), up = !!s && RT.pidAlive(s.pid); return { ok: true, active: up, pid: up ? s.pid : null, socketDir: path.join(dir, 'state', NS, 'run'), version: up ? s.version : null, raw: {} }; };
+    Object.assign(m.bs, { stopGraceMs: 5000, runtime: { ...rt, info } });
     const ask = (op, Mod) => Mod.runBrowserServeOp(m.bs, op, { profileId: ID }), now = () => { const s = fake.stateOf(NS); return s ? `${s.webmcpOff ? 'off' : 'on'} ${s.browserNo}` : 'none'; };
-    const at = {}; for (const [k, op, Mod] of [['older', 'start', AGENT_BEFORE], ['joined', 'start', T], ['asked', 'cdp-url', T], ['stopped', 'stop', T], ['next', 'start', T], ['nextAsked', 'cdp-url', T]]) { const r = await ask(op, Mod); at[k] = r && r.ok ? now() : r; }
+    const at = {}; for (const [k, op, Mod] of [['older', 'start', AGENT_BEFORE], ['joined', 'start', T], ['asked', 'cdp-url', T], ['stopped', 'stop', T], ['next', 'start', T], ['nextAsked', 'cdp-url', T]].slice(0, ops)) { const r = await ask(op, Mod); at[k] = r && r.ok ? now() : r; }
     await ask('stop', T);
     return { at, again: fake.relaunches().map((x) => `${x.verb}: ${x.from} to ${x.to}`) };
   };
   const AGENT_BEFORE = red('an-agent-before-this-row', 'const pair = fresh ? plan.webmcp : webmcpEnvOf(bs, ns);', 'const pair = {};');
-  const w11 = await played('same', S), r11 = await played('red', red('a-start-always-launches', ...LAUNCHES));
+  const [w11, r11] = await Promise.all([played('same', S), played('red', red('a-start-always-launches', ...LAUNCHES), 2)]);
   ok(JSON.stringify(w11) === JSON.stringify({ at: { older: 'on 1', joined: 'on 1', asked: 'on 1', stopped: 'none', next: 'off 1', nextAsked: 'off 1' }, again: [] }),
     'a browser an older agent started, over a driver that keeps the launch identity: a start that joins it, an address ask and the Stop leave it the SAME browser; the next one is launched off and its calls keep it', w11);
   ok(r11.again.length === 1 && r11.again[0] === 'open about:blank: 1 to 2' && r11.at.joined === 'off 2', 'RED (nobody asks whether one runs): the start that joins it closes the browser and starts another', r11);
