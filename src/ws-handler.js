@@ -1359,6 +1359,7 @@ function registerWsHandler(wss, ctx) {
           const ask0 = (() => { const s0 = activeSessions.get(data.sessionId); return s0 ? require('./server/stream-wall.js').ownModelOf(s0) : null; })();
           // a pick goes to the CLI: its live echo answers it, in the order sent (model-ask notePick / noteEcho — round 15)
           { const s1 = activeSessions.get(data.sessionId); if (s1 && model) MA.notePick(s1, model); }
+          { const s1 = activeSessions.get(data.sessionId); if (s1 && data.model && model) require('./server/conversation-ops.js').handPick(s1, { model }); }   // 主开发 r15029: a hand change wins over the pick the conversation was opened with (src/stated-picks.js)
           { const s2 = activeSessions.get(data.sessionId); if (s2 && model) { s2._pickedModel = model; s2._pickedModelAt = Date.now(); if (data.model) s2._modelOrigin = 'chosen'; try { writeSessionMeta(s2.sockName, { ...readSessionMeta(s2.sockName), pickedModel: s2._pickedModel, pickedModelAt: s2._pickedModelAt, modelOrigin: s2._modelOrigin || null }, { durable: true }).then((ok) => { if (ok === false) { try { ws.send(JSON.stringify({ type: 'error', code: 'not-durable', scope: 'action', sessionId: data.sessionId, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' })); } catch { } } }); } catch { } } }   // round 3 (smaller 6a): its promise is never dropped — a failure is said
           const session = activeSessions.get(data.sessionId);
           let lockSaid = null;   // the lock frame's promise, when this frame moved the lock (its broadcast waits for the durable write)
@@ -1454,6 +1455,7 @@ function registerWsHandler(wss, ctx) {
                 // conversation's own value" (the contradiction 2.369.58's r2
                 // review removed from the response-style row).
                 session._effortOrigin = 'chosen';
+                ConversationOps.handPick(session, { effort: session._effort || '' });   // 主开发 r15029: the last hand change wins (src/stated-picks.js)
                 if (session.sockName) {
                   const m = readSessionMeta(session.sockName);
                   writeSessionMeta(session.sockName, { ...m, effort: session._effort, effortOrigin: session._effortOrigin }, { durable: true }).then((ok) => { if (ok === false) { try { ws.send(JSON.stringify({ type: 'error', code: 'not-durable', scope: 'action', sessionId: data.sessionId, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.', message: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' })); } catch { } } }, () => { });

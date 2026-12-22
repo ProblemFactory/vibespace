@@ -60,6 +60,8 @@ export const noticeKeyTables = () => {
     // B-6c55: a locked conversation's resume that cannot keep its 1M ask — the hub's notice, worded by t() on the page
     { name: 'src/lock-context.js NO_LONG_CONTEXT', keys: [req('../src/lock-context.js').NO_LONG_CONTEXT] },
     { name: 'src/resume-continuity.js PUT_OFF', keys: [req('../src/resume-continuity.js').PUT_OFF] },   // r15159: a restart that could not go to the account picked for the conversation — the hub's notice, worded by t() on the page
+    // 主开发 r15029: a resume whose saved model the provider does not serve started on the provider's own — the hub's notice, worded by t() on the page
+    { name: 'src/stated-picks.js NOT_SERVED', keys: [req('../src/stated-picks.js').NOT_SERVED] },
     // B-c9ed: THE picture rule's refusal words — a table of keys, worded by t() at the picture door (src/lib/image-attach.js)
     { name: 'src/image-attach-rule.js REFUSAL_WORDS', keys: Object.values(req('../src/image-attach-rule.js').REFUSAL_WORDS) },
     // batch 20 cure: the reopen road's frame the just-started conversation cannot take yet — the route hands the key, the page words it

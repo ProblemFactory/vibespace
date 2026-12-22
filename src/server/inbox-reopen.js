@@ -40,7 +40,7 @@ const stateOf = (map, key) => {
 };
 
 function create({ getOpenConversation, activeSessions, discover = async () => null, locate = () => null, readUserState = () => ({}), defaultsFor = () => ({}),
-  taskFor = () => null, log = console.log } = {}) {
+  taskFor = () => null, log = console.log, keptOf = (key) => require('./boot-restore.js').keptRecordOf(key) } = {}) {
   const inflight = new Map(); // conversation key → the reopen in flight
 
   async function run(item, by, accountId = null) {
@@ -72,7 +72,11 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     let us = {};
     // (B-0248 (c) r1053 (1): server.js hands the PENDING list — the config and the account the reopened turn is billed to, the moment a person set them)
     try { us = readUserState() || {}; } catch (e) { if (e && e.code === 'store_unread') return { ok: false, code: 'store_unread', why: `the conversation's saved settings cannot be read yet — ${e.message}` }; }   // B-225b R3: never reopened on the defaults (another account, another model)
-    const name = stateOf(us.customNames, key) || (entry && entry.name) || item.sessionName || '';
+    // 主开发 r15027 (the name's roads): the row may be older than the end (swept while it ran), or there may be none: a name somebody GAVE the
+    // conversation, held by its own kept record, goes before the row's word (its first message). None at all: the create asks the record too
+    let kept = null; try { kept = ((await keptOf(key)) || {}).meta || null; } catch { kept = null; }
+    const keptName = kept && typeof kept.name === 'string' ? kept.name.trim() : '';
+    const name = stateOf(us.customNames, key) || (kept && kept.nameExplicit === true ? keptName : '') || (entry && entry.name) || item.sessionName || '';
     let taskId = null;
     try { taskId = taskFor(key) || null; } catch { }
     let defaults = {};

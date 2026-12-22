@@ -46,7 +46,8 @@ const crypto = require('crypto');
 const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
-const { runValuesOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
+const { runValuesOf, savedByHub } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
+const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 
 const OPEN_REASON = 'automation-open';
 const OPEN_TIMEOUT_MS = 90 * 1000;       // the coordinator's old road waited 90 s for `created` (mkworker.mjs)
@@ -87,6 +88,7 @@ function renameSession(deps, data) {
   if (!session) return { ok: false, code: 'not_found' };
 
   if (trimmedName) session.name = trimmedName;
+  if (trimmedName) { const owed = PICKS.handChange(session, { name: trimmedName }); if (owed) session._picks = owed; }   // 主开发 r15027: a rename before its own id is the name that lands
   // lane peer-card-sender (③): an outside rename (an agent, a script) lands where the sidebar's own rename does —
   // user-state `customNames[<backend>:<id>]`, broadcast to every client — and the name is explicit (②)
   if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { console.warn('[rename] custom name not stored:', e && e.message); } } }
@@ -112,6 +114,7 @@ function renameSession(deps, data) {
       parentThreadId: session.parentThreadId || null,
       permissionMode: session._permissionMode || null,
       effort: session._effort || null,
+      ...(session._picks === undefined ? {} : { picks: session._picks }),   // 主开发 r15027: the name the conversation owes itself is in its record too
       createdAt: session.createdAt,
       webuiSessionId: targetId,
       mode: session.mode || 'terminal',
@@ -359,6 +362,60 @@ function opsOver(getDeps) {
     return task;
   }
 
+  /** THE STATED PICKS LAND (主开发 r15027 / r15029, lane lg-providers; the rule is PURE src/stated-picks.js): every live conversation that
+   *  owes the picks it was opened with has them saved the moment it has its OWN id (a fork waits past its source's) — once, into empty
+   *  fields only — by the store's one writer (`savePicks`). A list that cannot be read or written now leaves them owed (kept in the
+   *  session's record: a restart asks again). A record from before this rule owes the model and the effort it was BORN with, once. */
+  function settlePicks() {
+    const active = D().activeSessions, save = D().savePicks;
+    if (!active || typeof active.values !== 'function' || typeof save !== 'function') return 0;
+    const rows = [], due = [];
+    for (const s of active.values()) {
+      if (!s || s._picks === undefined || s._metaUnread) continue;   // (a record the hub could not read yet says nothing: its own read brings it)
+      if (s._picks === null) keepPicks(s, PICKS.olderPicks(s, olderFactsOf(s)));
+      const v = PICKS.landingOf(s), key = v ? ownKeyOf(s) : null;
+      if (key) { due.push(s); rows.push({ key, ...v }); }
+    }
+    if (!due.length) return 0;
+    let n = null; try { n = save(rows); } catch (e) { console.warn(`[picks] ${rows.map((r) => r.key).slice(0, 5).join(', ')}: not saved — ${e && e.message}`); }
+    if (n === null) return 0;   // still owed: the next notify asks again
+    due.forEach((s, i) => { s._savedAtStart = savedByHub(s._savedAtStart, ownIdOf(s), rows[i].config); keepPicks(s, { ...PICKS.SAVED }); });   // r15096: the hub's own save is no change by the person
+    return n;
+  }
+  const ownIdOf = (s) => s.claudeSessionId || s.backendSessionId || null;
+  /** the conversation's own key, once it has its own id (never a fork's source, never the run's) */
+  function ownKeyOf(s) {
+    if (s._forkRequested || !(s.backendSessionId || s.claudeSessionId)) return null;
+    try { return D().getSessionKey(s) || null; } catch { return null; }
+  }
+  function keepPicks(s, picks) { s._picks = picks; try { if (typeof D().keepPicks === 'function') D().keepPicks(s, picks); } catch (e) { console.warn(`[picks] the record was not written — ${e && e.message}`); } }
+  /** which knobs the harness reads back from the conversation's own record (never saved here: that record follows every change) */
+  function readsOf(backend) { let st = null; try { st = require('../harnesses').harnessOf(backend || 'claude').store; } catch { st = null; } return { model: typeof (st && st.lastTurnModel) === 'function', effort: typeof (st && st.lastTurnEffort) === 'function' }; }
+  /** what the older record's rule asks: BORN by its create (only a harness whose resume is marked in the record can prove it), and the
+   *  instance's own defaults now */
+  function olderFactsOf(s) {
+    const b = s.backend || 'claude', cfg = D().pickSettings || {};
+    let marks = false; try { marks = require('../harnesses').harnessOf(b).spawn.resumeMayFork === true; } catch { marks = false; }
+    const dflt = (k) => { try { return cfg.harnessDeclares(b, k) ? String(cfg.harnessSetting(b, k) ?? '') : ''; } catch { return ''; } };
+    return { born: marks && !s._resumeSpawn && !s._forkRequested && !s._forkSourceId, defaults: { model: dflt('defaultModel'), effort: dflt('defaultEffort') }, reads: readsOf(b) };
+  }
+  /** A HAND CHANGE of a running conversation (the last one wins): before its own id it joins what is owed; after it, it is saved over
+   *  the pick before. `change` = {model | effort | permission}; `leaving` = only where that is the saved permission. Never called for a
+   *  fallback, a limit's step down, a lock's repin or any other switch the hub or the CLI made. */
+  function handPick(s, change, { leaving = '' } = {}) {
+    if (!s || !change || s.mode !== 'chat') return false;
+    const reads = readsOf(s.backend);
+    if (PICKS.owes(s)) { if (leaving && s._picks.permission !== leaving) return false; const next = PICKS.handChange(s, change, { reads }); if (next) keepPicks(s, next); return true; }
+    const config = {}; for (const k of ['model', 'effort', 'permission']) if (change[k] && !reads[k]) config[k] = change[k];
+    const key = ownKeyOf(s), save = D().savePicks;
+    if (!key || typeof save !== 'function' || !Object.keys(config).length) return false;
+    try {
+      const n = save([{ key, config, over: Object.keys(config), leaving }]);
+      if (n === 1 || (n === 0 && !leaving)) { s._savedAtStart = savedByHub(s._savedAtStart, ownIdOf(s), config); keepPicks(s, s._picks); }   // (r15096: the run's own word, noted as saved; 0 = it stood there already)
+      return n === 1;
+    } catch (e) { console.warn(`[picks] ${key}: a hand change was not saved — ${e && e.message}`); return false; }
+  }
+
   /** THE BIRTH GROUP IS A MEMBERSHIP (lane open-task-binds — the owner 2026-10-23: the lanes an automation opened with --task
    *  were in no group's panel, while the agent's own groupsForSession counted the group: two truths). Every live conversation
    *  carrying `_birthBind` is bound through bindConversation the moment it has its OWN id (a fork waits past its source's), then
@@ -369,6 +426,7 @@ function opsOver(getDeps) {
     // THE session list's other listeners ride this call (server.js broadcastActiveSessions — its ONE notify point): the proposal
     // card's sweep (lane login-request-card, provide({ onSessionList }) from mounts-plugins-wiring — no line of its own in server.js)
     try { if (typeof D().onSessionList === 'function') D().onSessionList(); } catch { }
+    try { settlePicks(); } catch (e) { console.warn(`[picks] the stated picks were not settled — ${e && e.message}`); }   // 主开发 r15027: before the Task Group store is asked (a store held unread holds no pick back)
     const active = D().activeSessions;
     if (!active || typeof active.entries !== 'function' || !D().tasks) return 0;
     if (D().tasks.unreadState?.()) return 0;   // THE STORE HELD UNREAD (lane bl-windows): the birth binds WAIT (kept on the sessions) for the lift — never consumed and lost
@@ -513,7 +571,7 @@ function opsOver(getDeps) {
     const g = D().spendGuard;
     try { return g && typeof g.overageFor === 'function' ? g.overageFor(memberId) : null; } catch { return null; }
   }
-  return { conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */

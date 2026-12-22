@@ -61,6 +61,8 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
       if ('modeNamed' in rec) broadcastToSession(session, id, { type: 'permission-mode-named', sessionId: id, mode: typeof rec.modeNamed === 'string' ? rec.modeNamed : '' });
       if (typeof rec.mode !== 'string') return;
       const m = rec.mode || null;
+      // 主开发 r15027: the mode a person asked for on this running conversation, confirmed — saved as its own; the wrapper's own word is nobody's pick
+      if (m && session._pendingModeReqs?.get('untracked')?.mode === m) { session._pendingModeReqs.delete('untracked'); try { require('../conversation-ops.js').handPick(session, { permission: m }); } catch { } }
       if ((session._permissionMode || null) === m) return;
       session._permissionMode = m;
       // round 2 (law B): the person's permission mode — the writer's NEXT write, the ack after it

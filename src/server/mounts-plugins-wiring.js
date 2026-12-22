@@ -512,6 +512,7 @@ const endProposals = require('./end-proposals.js').create({ userTodos, deliver, 
 // the sweep rides THE session list's one notify point through conversation-ops (server.js broadcastActiveSessions calls its
 // settleBirthGroups there) — no line of its own in the server file (主开发's cure, must 3: at the cap, code moves OUT of server.js)
 require('./conversation-ops.js').provide({ onSessionList: () => { endProposals.sweep().catch(() => { }); } });
+require('./conversation-ops.js').provide({ savePicks: (rows) => (persistenceRouter && typeof persistenceRouter.savePicks === 'function' ? persistenceRouter.savePicks(rows) : null), pickSettings: automationSettings });   // 主开发 r15027: a conversation's stated picks (src/stated-picks.js) — the one store, and the instance's own defaults
 if (jobsWiring && typeof jobsWiring.setProposalDoor === 'function') jobsWiring.setProposalDoor((caller, a) => endProposals.proposeWakeGrant(caller, a));   // piece 7's job tool ends here
 require('../routes/end-proposals.js').registerEndProposalRoutes(app, { proposals: endProposals });
 const automation = require('./automation-engine.js').create({ dataDir: path.join(rootDir, 'data'), vault, userTodos, attention: vaultAttention, groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; }, log: (m) => console.log('[automation]', m),

@@ -175,6 +175,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           // wrapper's own word for a start it degraded (no sandbox on this machine: «read-only» runs as «default») is no person's change
           if (msg.type === 'wrapper_meta' && typeof payload.permissionMode === 'string' && session._pendingModeReqs?.get('untracked')?.mode === payload.permissionMode) {
             session._pendingModeReqs.delete('untracked');
+            try { require('../conversation-ops.js').handPick(session, { permission: payload.permissionMode }); } catch { }   // …and it is the conversation's own from here on (src/stated-picks.js)
             if (session._permissionMode !== payload.permissionMode) { session._permissionMode = payload.permissionMode; changed = true; }
           }
           if (sourceMeta) {

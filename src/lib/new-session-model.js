@@ -333,8 +333,15 @@ export function createPlan(v = {}) {
       browserProfileId: v.browserProfileId || undefined,
       browserProfileOrigin: v.browserProfileOrigin || undefined,
       worktree: !!v.worktreeSupported && !!v.worktree,
+      untouched: v.untouched || undefined,   // 主开发 r15027: the rows still on the form's prefill (untouchedRows) — sent as ever, never saved as picks
     },
   };
+}
+/** 主开发 r15027 (src/stated-picks.js): WHICH ROWS NOBODY TOUCHED — `rows` = {model, effort, permission: {value, stated}}, `stated` = the value
+ *  the person's own change left in the field (dataset.stated). A row that a redraw, another harness or the model's own levels moved off that
+ *  value is not the person's any more; picked back, it is. */
+export function untouchedRows(rows = {}) {
+  return ['model', 'effort', 'permission'].filter((k) => { const r = rows[k] || {}; return r.stated === undefined || r.stated === null || String(r.stated) !== String(r.value ?? ''); });
 }
 /** The name field's empty placeholder: the chosen folder's own name (null = the field's default words). */
 export function nameHint(path) {

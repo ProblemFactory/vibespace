@@ -1265,6 +1265,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id && typeof msg.model === 'string' && msg.model) { try { require('../model-ask.js').noteCliModel(session, msg.model, { readSessionMeta, writeSessionMeta }); } catch { } }   // told AFTER the record (below)
           if (msg.type === 'system' && msg.subtype === 'init' && typeof msg.permissionMode === 'string' && msg.permissionMode
               && session._permissionMode !== msg.permissionMode) {
+            // 主开发 r15027: a PLAN the person approved — the CLI says it left «plan»: a saved «plan» would start the next run in it again; no other
+            // mode the CLI moves to by itself is anybody's pick
+            if (session._permissionMode === 'plan') { try { require('../conversation-ops.js').handPick(session, { permission: msg.permissionMode }, { leaving: 'plan' }); } catch { } }
             session._permissionMode = msg.permissionMode;
             // round 3 (smaller 3): DURABLE — re-derived only while the CLI runs; a kill in the window resumed the conversation
             // in the OLD mode (a person who had left plan mode found it again)
@@ -1286,6 +1289,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             let persisted = Promise.resolve(true);
             if (ok) {
               session._permissionMode = pend.mode;
+              try { require('../conversation-ops.js').handPick(session, { permission: pend.mode }); } catch { }   // 主开发 r15027: a mode a person set, confirmed by the CLI, is the conversation's (src/stated-picks.js)
               if (session.sockName) persisted = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: pend.mode }, { durable: true }));   // round 2 (law B): the ack after the disk
             }
             if (!ok) global.__vsEvent?.('perm-mode-refused', pend.mode);
@@ -1477,6 +1481,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               // …and the same LIVE record is the CLI's report of the set_model it answers (rounds 14–15): the oldest pick this hub sent that
               // it names, else the lock's repin — a backlog's echo is no report, and no drawn record ever comes through here
               try { const MA = require('../model-ask.js'); if (MA.noteEcho(session, parseSetModelEcho(uText, { envelope: 'required' }), { readSessionMeta, writeSessionMeta }, { late: !!recordIsLate?.(session, msg) })) MA.broadcastFacts(session, id, broadcastToSession); } catch { }
+              // 主开发 r15029: …and it confirms a `/model` the person TYPED (src/server/user-input.js keeps the word): a hand change, saved as typed
+              // — never under a lock (the lock holds), never for an echo that names another model
+              if (session._typedModel && !recordIsLate?.(session, msg)) { try { const ST = require('../../stated-picks.js'), typed = session._typedModel; if (ST.echoNames(typed, parseSetModelEcho(uText, { envelope: 'required' }))) { session._typedModel = null; if (!session._modelLocked) require('../conversation-ops.js').handPick(session, { model: typed }); } } catch { } }
               if (sendsRequest(msg)) {
                 if (!authoritative) session._isStreaming = true;
                 (recordIsLate?.(session, msg) ? noteTurnFlight : noteRequestSent)(session, Date.now()); // the prompt's echo or a TOOL RESULT: a request goes out NOW — a backlog's record proves nothing about now (lane cache-warmth-tiles r4 — the device feed's twin)

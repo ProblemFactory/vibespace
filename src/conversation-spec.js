@@ -188,7 +188,8 @@ function wireOf(spec) {
   const hint = {};
   if (s.model !== undefined) hint.model = 'chosen';
   if (s.effort !== undefined) hint.effort = 'chosen';
-  if (Object.keys(hint).length) w.spawnOriginHint = hint;
+  if (s.permissionMode !== undefined) hint.permission = 'chosen';   // 主开发 r15027 (src/stated-picks.js): a stated permission is the conversation's own, as its model and its effort
+  if (Object.keys(hint).length) w.spawnOriginHint = { ...hint, untouched: [] };   // …and a spec has no form: nothing in it is a prefill
   return w;
 }
 

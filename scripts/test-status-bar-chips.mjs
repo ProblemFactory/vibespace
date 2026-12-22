@@ -917,7 +917,8 @@ const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
   // (a line that LISTS the CLI's tag names — 'local-command-stdout', 'command-name', … — strips tags from text and reads no model:
   //  browser-stuck, channel-record)
   // (round 14: master's A5 is back — the parse loop reads the LIVE echo: its import, A5's own parse, and noteEcho over the same record)
-  const a5 = (x) => x.file === 'src/server/stdout/claude-stream-json.js' && (/^const \{ parseSetModelEcho \} = require\('\.\.\/\.\.\/model-echo\.js'\);/.test(x.line) || /const echo = parseSetModelEcho\(uText, \{ envelope: 'required' \}\);/.test(x.line) || /MA\.noteEcho\(session, parseSetModelEcho\(uText, \{ envelope: 'required' \}\)/.test(x.line));
+  const a5 = (x) => x.file === 'src/server/stdout/claude-stream-json.js' && (/^const \{ parseSetModelEcho \} = require\('\.\.\/\.\.\/model-echo\.js'\);/.test(x.line) || /const echo = parseSetModelEcho\(uText, \{ envelope: 'required' \}\);/.test(x.line) || /MA\.noteEcho\(session, parseSetModelEcho\(uText, \{ envelope: 'required' \}\)/.test(x.line)
+    || /ST\.echoNames\(typed, parseSetModelEcho\(uText, \{ envelope: 'required' \}\)\)/.test(x.line));   // (主开发 r15029: the same live echo confirms a `/model` the person typed — saved with the conversation, no bar fact)
   // (B-ba09: src/turn-state.js's ONE envelope line LOCAL_REPLY reads a reply's KIND — a send it ends, a record's kind — never its words)
   const replyKind = (x) => x.file === 'src/turn-state.js' && /^const LOCAL_REPLY = \/\^<local-command-stdout>\/;/.test(x.line);
   const echoOk = (x) => a5(x) || replyKind(x) || x.file === 'src/model-echo.js' || (x.file === 'src/lib/chat-renderers.js' && (x.enc === '_renderNotificationMsg' || /^import \{ stripSetModelBackticks \} from '\.\.\/model-echo\.js';/.test(x.line))) || /^\s*(\/\/|\*|\/\*)/.test(x.line) || (/'local-command-stdout',\s*'command-name'/.test(x.line) && !/set[\s_-]*model/i.test(x.line));

@@ -1179,6 +1179,20 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     writeUserState({ ...cur, customNames: names });
     return true;
   };
+  // THE STATED PICKS LIVE WITH THE CONVERSATION (主开发 r15027 / r15029, lane lg-providers): what a person or an automation's open STATED —
+  // the model, the effort, the permission mode, the name — into the conversation's own settings, through the same store and broadcast as a
+  // press of the gear. THE HUB's ONE WRITER of them (src/server/conversation-ops.js settlePicks at the conversation's own id, handPick at
+  // a later hand change); the rule is PURE src/stated-picks.js picksInto: an empty field only, but for the fields `over` names. `rows` =
+  // [{key, config, name, over, leaving}]: however many conversations land at once, ONE write.
+  // → how many were written (0: nothing to write) · null (the list is HELD unread: ask again)
+  router.savePicks = (rows) => {
+    let cur; try { cur = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
+    const { picksInto } = require('../stated-picks.js');
+    let next = cur, n = 0;
+    for (const r of rows || []) { const k = String((r && r.key) || ''), add = k.includes(':') ? picksInto(next, k, r) : null; if (add) { next = { ...next, ...add }; n++; } }
+    if (n) writeUserState(next);
+    return n;
+  };
   /** r1054 (7): THE NAME'S LANDING, for the rename verb — a promise: true once the list ON DISK holds `name` for `key` (at once when
    *  it already does), false when the write that carries it failed or passed the writer's bound (kept, written again) */
   //   (r1092's law: at once only when the landed list, the write in flight and the pending list all hold that name — a rename BACK to

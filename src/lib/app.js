@@ -45,7 +45,7 @@ import { MobileNav } from './mobile-nav.js';
 import { installMobileBack } from './mobile-back.js'; // lane mobile-back-guard: the phone's back gesture closes the open panel first
 import { pathField, appGroups } from './path-field.js'; // lane path-field: THE path field at every door (src/path-candidates.js ranks)
 import { installNewSessionForm } from './new-session-form.js'; // lane new-session-form: the two columns, the fold, the right column, the footer
-import { createPlan } from './new-session-model.js'; // PURE: what Create sends (lane new-session-layout-v3-build: Agent | Terminal + the harness's own terminal UI → the road + the v2 payload)
+import { createPlan, untouchedRows } from './new-session-model.js'; // PURE: what Create sends (lane new-session-layout-v3-build: Agent | Terminal + the harness's own terminal UI → the road + the v2 payload)
 import { getAvailableFonts } from './terminal.js';
 import { SettingsManager } from './settings.js';
 import { SETTINGS_SCHEMA, registerHarnessSettings, isSettingKey } from './settings-schema.js';
@@ -1786,6 +1786,7 @@ class App {
         // Only sent when the harness HAS the row (the box is hidden + cleared
         // otherwise, but the read is gated too so a stale DOM cannot leak it).
         worktreeSupported: worktreeCapsFor(backend).supported, worktree: !!document.getElementById('input-worktree')?.checked,
+        untouched: untouchedRows(Object.fromEntries(['model', 'permission', 'effort'].map((k) => { const el = document.getElementById(`input-${k}`); return [k, { value: el?.value, stated: el?.dataset?.stated }]; }))),   // 主开发 r15027: a row still on its prefill is no pick (never saved with the conversation)
       });
       if (plan.login) {
         this.openShellTerminal(plan.login.cwd, { hostId: plan.login.hostId });
@@ -1908,6 +1909,7 @@ class App {
     modelSel.innerHTML = '';
     this._modelMenuSig = null; // the harness's seed list is drawn: the account's answer below draws over it
     delete modelSel.dataset.touched; // a new harness: nothing picked yet
+    if (applyDefaults) for (const el of [modelSel, permissionSel, effortSel]) { if (el?.dataset) delete el.dataset.stated; }   // 主开发 r15027: a form just opened — no row is the person's yet (dataset.stated = the value the person's own change left)
     const modelIds = [];
     for (const m of cfg.models) {
       const opt = document.createElement('option');
@@ -1935,6 +1937,7 @@ class App {
       if (modelSel.value === '__refresh__') { modelSel.value = modelSel.dataset.prev || ''; this._askCliModels?.(); return; }
       modelSel.dataset.prev = modelSel.value;
       modelSel.dataset.touched = '1'; // the person's own pick: a report's redraw keeps it (round 2 law E)
+      modelSel.dataset.stated = modelSel.value;
       const isCustom = modelSel.value === '__custom__';
       customModelRow.classList.toggle('hidden', !isCustom);
       if (isCustom && customModelInput) customModelInput.focus();
@@ -1943,6 +1946,7 @@ class App {
     if (customModelInput) customModelInput.oninput = () => this._judgeSessionEffort(backend);   // a typed slug carries its level too
     customModelRow.classList.add('hidden');
 
+    permissionSel.onchange = () => { permissionSel.dataset.stated = permissionSel.value; };
     permissionSel.innerHTML = '';
     for (const optData of cfg.permissions) {
       const opt = document.createElement('option');
@@ -2121,7 +2125,7 @@ class App {
     if (!fact) { fact = document.createElement('span'); fact.className = 'ns-effort-fact'; effortSel.after(fact); }
     if (!note) { note = document.createElement('small'); note.className = 'ns-effort-note'; row.appendChild(note); }
     this._nsEffortBe = be;   // 主开发 r5979 M2: the ONE listener (bound once) judges a pick as the harness the dialog holds NOW
-    if (!effortSel.dataset.judged) { effortSel.dataset.judged = '1'; effortSel.addEventListener('change', () => { if (!this._effortJudging) { this._effortNote = null; this._judgeSessionEffort(this._nsEffortBe, { person: true }); } }); }
+    if (!effortSel.dataset.judged) { effortSel.dataset.judged = '1'; effortSel.addEventListener('change', () => { if (!this._effortJudging) { effortSel.dataset.stated = effortSel.value; this._effortNote = null; this._judgeSessionEffort(this._nsEffortBe, { person: true }); } }); }
     // the choices: Auto + the model's own levels (a level it does not take is never offered)
     if (effortSel.options.length !== dv.offered.length || dv.offered.some((o, i) => effortSel.options[i]?.value !== o.value)) {
       effortSel.innerHTML = '';

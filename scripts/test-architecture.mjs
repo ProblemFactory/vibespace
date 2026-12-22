@@ -289,6 +289,9 @@ const PURE = new Set(['src/tail-facts.js' /* row B-54e3 unit 7 (主开发 r15241
   // the instance default is a NEW-session default" — ONE decision for the spawn
   // (ws-create) and for what the client is allowed to send (session-lifecycle).
   'src/resume-continuity.js',
+  // THE STATED PICKS (主开发 r15027 / r15029): what a create stated, what lands with the conversation, what a later hand change replaces — one rule
+  // for the create, the session list's notify, the store's writer and the page's words
+  'src/stated-picks.js',
   // WHOSE NUMBERS ARE THESE (inc-mts8a8mr-ulmm): the lag shadow + the window
   // identity guard. PURE because the shipped statusline tool carries a VERBATIM
   // mirror of its core block (a checkout-less host cannot require src/), and a

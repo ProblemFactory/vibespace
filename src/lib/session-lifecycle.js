@@ -107,7 +107,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return true;
   },   // B-c87d r673: the ONE fact { at, by } — the person's act now, else unhanded
 
-  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, extraTaskBinds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, openAt: pressAt = null, restartOf = null, savedPicks = null }) {
+  createSession({ cwd, name, model, permission, extraArgs, resumeId, mode, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, forkTitle, taskId, taskIds, tools, extraTaskBinds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, bulk = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -278,6 +278,10 @@ export function installSessionLifecycle(App, ctx = {}) {
     // agent browser P1 (§3.2.5): WHICH fact chose the browser profile rides the same
     // hint (its own statement — test-codex-effort-meta pins the model/effort line verbatim)
     if (browserProfileOrigin) createMsg.spawnOriginHint.browserProfile = browserProfileOrigin;
+    // WHAT THE PERSON STATED LIVES WITH THE CONVERSATION, A DEFAULT NEVER DOES (主开发 r15027, src/stated-picks.js): the rows the form prefilled and
+    // nobody touched are named here (their values go as before), and a permission a caller gave says so — the hub saves only what was stated
+    createMsg.spawnOriginHint.untouched = Array.isArray(untouched) ? untouched : [];
+    if (permission && !createMsg.spawnOriginHint.untouched.includes('permission')) createMsg.spawnOriginHint.permission = 'chosen';
 
     // Request/reply via ws.request (2026-07-03 review structural fix):
     // self-cleanup on window close + the reply watchdog (a create swallowed by

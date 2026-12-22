@@ -181,6 +181,15 @@ function savedAtStart({ resume, resumeId, fork, keeperSid, savedPicks } = {}) {
   return p ? { id: String(resumeId), ...p } : null;
 }
 
+/** …and what THE HUB ITSELF saves off a running conversation (a stated pick landing at its own id, a mode the CLI confirmed —
+ *  conversation-ops settlePicks / handPick) is the run's own word, no pick for the next start: the note takes it, so it is no change. */
+function savedByHub(note, id, config) {
+  if (!note || !id) return note || null;
+  const next = note.id === String(id) ? { ...note } : { ...NONE_SAVED, id: String(id) };
+  for (const k of RESTART_STATES) if (config && typeof config[k] === 'string' && config[k].trim()) next[k] = config[k].trim().slice(0, 128);
+  return next;
+}
+
 /** What a live session runs with, as the hub holds it now → the note, or null (no session; a record the hub could not read). */
 function runValuesOf(s) {
   if (!s || typeof s !== 'object' || s._metaUnread) return null;
@@ -256,4 +265,4 @@ function restartLine(backend, resumeId, carry) {
 /** SAID after such a stand-in (from.account «stands-in»): nobody pressed, so nobody was there to see where the conversation went (src/ws-create.js) */
 const PUT_OFF = '{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.';
 
-module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, restartCarry, restartLine, savedPicksOf, savedAtStart, PUT_OFF };
+module.exports = { resumeSpawnPick, applyOriginHint, continuityLogLine, SPAWN_ORIGINS, runValuesOf, restartCarry, restartLine, savedPicksOf, savedAtStart, savedByHub, PUT_OFF };

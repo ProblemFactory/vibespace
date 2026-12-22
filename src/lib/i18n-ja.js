@@ -4094,6 +4094,7 @@ export default {
   "fable (latest, 200k)": "fable（最新、200k コンテキスト）",
   "fable[1m] (latest, 1M)": "fable[1m]（最新、1M コンテキスト）",
   "{name} is locked to {model} with the 1M context, but this Claude Code gives {model} no 1M context — it resumed with the standard context": "「{name}」は 1M コンテキストで {model} にロックされていますが、この Claude Code は {model} に 1M コンテキストを提供していません——標準のコンテキストで再開しました",
+  "{name}: {provider} does not serve {picked}, the model picked for this conversation — it started on {model}. The pick is kept.": "「{name}」：{provider} はこの会話に選ばれたモデル {picked} を提供していません——{model} で開始しました。選択はそのまま残ります。",
   "haiku (latest)": "haiku（最新）",
   "installed, not dialed in": "インストール済み、未接続",
   "last known": "最終確認",

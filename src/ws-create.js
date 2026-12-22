@@ -34,6 +34,7 @@ const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adop
 const { readPpid } = require('./cli-identity');
 const { resumeSpawnPick, applyOriginHint, continuityLogLine } = require('./resume-continuity');
 const { restartCarry, restartLine, savedAtStart } = require('./resume-continuity');   // 主开发 r15027: what a restart carries of the run it ended (r15096: what was saved with the conversation as a run began)
+const STATED = require('./stated-picks.js');   // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const { openOpencodePty } = require('./server/opencode-pty-bridge'); // S9 remainder (c): a serve-owned pty as a normal terminal session
 /** B-460d's remainder: a serve terminal runs at the SERVE's priority — the fact its start got (src/opencode-serve.js snapshot cpuNice:
  *  a serve this process started below the hub), or null (a serve adopted from another life claims nothing) */
@@ -462,6 +463,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             ? restartCarry(data, require('./server/conversation-ops.js').runOf(activeSessions, data.restartOf.run), { strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
               canStart: data.hostId ? null : canStart, serves }) : null;
           if (carry) { Object.assign(data, carry.data); data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry)); }
+          // 主开发 r15027 (the name's roads): A RESUME THAT NAMES NOTHING takes the name its own kept record holds — a conversation is never
+          // renamed «Session N» by its resume; a name nobody gave stays nobody's word
+          let keptGiven = null;
+          if (data.resume && data.resumeId && !data.fork && !data.keeperSid && !(typeof data.sessionName === 'string' && data.sessionName.trim())) {
+            let kept = null; try { kept = (await require('./server/boot-restore.js').keptRecordOf(`${backend}:${data.resumeId}`))?.meta || null; } catch { kept = null; }
+            if (kept && typeof kept.name === 'string' && kept.name.trim()) { data.sessionName = kept.name.trim(); keptGiven = kept.nameExplicit === true; }
+          }
           // A RESUME THAT STATES NO ACCOUNT GOES TO THE ACCOUNT ITS CONVERSATION IS HELD ON (lane dead-socket-keeps-chat-meta
           // r2 — the ONE seam every door crosses: the page's Resume, the For-you reply reopen, an automation's open): the
           // conversation's stopped row names it (a kept meta's, the account root whose index lists it); a harness that keeps
@@ -871,6 +879,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (!data.permissionMode && !isResume && !data.fork && !data.keeperSid && settingsHeldNow()) data.permissionMode = instDefault('defaultPermissionMode') || undefined;
             data._modelOrigin = picks.model.origin;
             data._effortOrigin = picks.effort.origin;
+            data._pickedAs = picks.model.value || '';   // 主开发 r15029: the model AS PICKED (an alias stays the alias): a provider's own row for it, resolved below, is the command, never the pick
+            data._stated = STATED.statedOf({ origins: { model: picks.model.origin, effort: picks.effort.origin }, hint, values: { model: picks.model.value, effort: picks.effort.value }, defaults: { model: instDefault('defaultModel'), effort: instDefault('defaultEffort') } });   // 主开发 r15027: which knobs somebody STATED (a form's untouched prefill is none)
             // PLACEMENT IS NOT COMMANDING (round 3). The pooled-spawn chooser
             // downstream wants a model FAMILY ('fable'/'opus'/'sonnet' —
             // src/model-family.js, coarse by construction: no point release, no
@@ -907,7 +917,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // A THIRD-PARTY PROVIDER serves only ITS OWN rows (lane lg-providers U2 r1): the model this session starts with is
           // re-resolved against them — an alias onto its row, nothing ⇒ its default; one it does not serve is REFUSED by name
           const pvModelOf = (id) => (accounts && typeof accounts.providerModelFor === 'function' ? ((r) => { if (!(r && !r.ok && r.code === 'model-not-served' && /^(instance|harness)$/.test(String(data._modelOrigin || '')))) return r; const bare = String(data.model || '').replace(/\[1m\]$/i, ''); const a = bare !== String(data.model || '') ? accounts.providerModelFor(id, backend, bare) : null; return a && a.ok ? a : accounts.providerModelFor(id, backend, ''); })(accounts.providerModelFor(id, backend, data.model)) : null);   // an instance / harness DEFAULT the provider does not serve (through its aliases) is no pick at a third party: its own default (U2 cure)
-          const pvModel = pvModelOf(data.accountId);   // (the same rule for a pooled create the store places on a provider member: pool unit (d), below)
+          // 主开发 r15029: A RESUME NEVER FAILS FOR ITS SAVED PICK — a model the provider this resume runs on does not serve (retired there, or
+          // picked while the conversation ran elsewhere) gives way to the provider's own default, SAID by name after the start; the pick stays
+          // saved. A NEW conversation's pick is still refused by name: the person is there to pick another
+          const pvModelHere = (id) => { const r = pvModelOf(id); if (!(r && !r.ok && r.code === 'model-not-served' && data.resume && data.resumeId && !data.fork)) return r; const own = accounts.providerModelFor(id, backend, ''); if (!own || !own.ok) return r; data._pickNotServed = { id, picked: String(data.model || ''), runs: String(own.model || '') }; data._modelOrigin = 'harness'; return own; };
+          const pvModel = pvModelHere(data.accountId);   // (the same rule for a pooled create the store places on a provider member: pool unit (d), below)
           if (pvModel && !pvModel.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pvModel.code, message: pvModel.message })); break; }
           if (pvModel) data.model = pvModel.model;
           // A MACHINE WHOSE MANAGED CLAUDE SETTINGS SET A KEY HELPER, OR AN ANTHROPIC CREDENTIAL OR ADDRESS (主开发 23:45Z, as if a must —
@@ -1114,7 +1128,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (pooledPv) {
               // the record a move onto this fallback left in the engine's carry (the resume of a conversation the pool moved): the session takes it now
               if (data.resumeId && !data.fork) { try { const rec = poolChooser?.(spawnAccount.id, { resumeOf: String(data.resumeId), carryRecord: true }); if (rec && rec.provider === pooledPv) { const was = data.restartOf && data.restartOf.modelOf; poolFallbackRec = was && typeof was.saved === 'string' ? { ...rec, savedModel: was.saved } : rec; } } catch { } }   // r15186: …with the model saved beside the conversation as the fallback began (one saved since stands at the move back)
-              const pm = pvModelOf(pooledPv);
+              const pm = pvModelHere(pooledPv);
               if (pm && !pm.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pm.code, message: pm.message })); return; }
               if (pm) {   // the member's own row is what the spawn COMMANDS (the command was fixed before the member was known)
                 data.model = pm.model;
@@ -1454,10 +1468,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // lane cache-warmth-compact r2: a conversation this hub STARTED — nothing before its first record (the cache facts'
             // «no request yet» is true only for it; a resume, a fork or an adopted keeper session carries history)
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid,
+            // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
+            // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
+            _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data.permissionMode, name: data.sessionName, nameGiven: data.purpose !== 'sign-in',
+              stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };
           { const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }   // C3 (r8894): the creating page's entry keeps its create's caps words (history-let-go: its window may be let go)
-          if (carry && carry.nameExplicit === false) session._nameExplicit = false;   // r15027: a carried «Session N» stays nobody's word
+          if ((carry && carry.nameExplicit === false) || keptGiven === false) session._nameExplicit = false;   // r15027: a carried «Session N» stays nobody's word
           if (convIdField) session[convIdField] = data.resumeId || null;
           if (codexThreadBaseline) session._codexThreadBaseline = codexThreadBaseline;
           if (sessionMode === 'chat') {
@@ -2101,6 +2119,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const RCY = require('./resume-continuity.js'), at = String(data._pickPutOff), params = { name: String(session.name || '').slice(0, 80) || 'This conversation', account: String((() => { try { return accounts?.get?.(at)?.name || accounts?.providerRecordOf?.(at)?.label; } catch { return null; } })() || at).slice(0, 80) };
             try { serverNotice?.(`pick-put-off-${backend}:${data.resumeId}:${at}`, RCY.PUT_OFF.replace(/\{(name|account)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: RCY.PUT_OFF, params }, journal: `account ${at}` }); } catch { }
           }
+          // 主开发 r15029: the resume that ran on the provider's own default because its saved pick is not served there — said once, by name
+          if (data._pickNotServed && !data.keeperSid) {
+            const pn = data._pickNotServed, params = { name: String(session.name || '').slice(0, 80) || 'This conversation', provider: String((() => { try { return accounts?.providerRecordOf?.(pn.id)?.label; } catch { return null; } })() || pn.id).slice(0, 80), picked: pn.picked.slice(0, 80), model: pn.runs.slice(0, 80) };
+            try { serverNotice?.(`pick-not-served-${backend}:${data.resumeId}:${pn.id}:${pn.picked}`, STATED.NOT_SERVED.replace(/\{(name|provider|picked|model)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: STATED.NOT_SERVED, params }, journal: `model ${params.picked}` }); } catch { }
+          }
           // THE MODEL / EFFORT VERDICT's word (主开发 r5749 (5)): the pair this start did NOT send, said once a conversation, by name
           if (data._effortSaid && !data.keeperSid) {
             const said = require('./effort-verdict.js').effortSaid(data._effortSaid.v, { model: data._effortSaid.model, name: String(session.name || data.name || '').slice(0, 80) || 'This conversation' });
@@ -2243,6 +2266,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             modelOrigin: session._modelOrigin || null, // B-6b6d: which fact the spawn's model/effort came from — a restart must not turn an honest
             effortOrigin: session._effortOrigin || null, // "this conversation's own value" row into a guess
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
+            picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
             outputStyle: session._outputStyle || null, // 2.369.58: the EFFECTIVE response style survives a server restart (the chip otherwise reported "default" for a session really running one)
             fileCheckpoints: session._fileCheckpointsFacts || null, // B-437e U1: the files switch as this start set it (a hub restart restores it: boot-restore)
             // AGENT BROWSER (P0, §3.2.1): the browser key is how a CONVERSATION
