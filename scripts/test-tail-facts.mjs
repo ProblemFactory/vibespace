@@ -13,8 +13,11 @@
 //      ONE read of the tail, no file call on this thread; with the conversation growing only what it gained is read; an undelivered message
 //      still stands. RED: a store that does not ask its facts; one whose tail stays
 //   §5 what the facts are never read for (whole records), what keeps a tail (a history window open on it, a reader that refuses its file),
-//      and what they cannot follow: a file rewritten, a file gone, more gained than one answer carries, a reader's pool that refuses
-//   §6 the heap before and after, a workflow's script never held by its name, the census row, and the facts of a conversation that ended
+//      and what they cannot follow: a file rewritten, a file gone, more gained than one answer carries, a reader's pool that refuses, a
+//      worker that stands still in the file past this ask's own bound. The journal's two lines, each told once, by a code. A tail asked to go
+//      while it is read, and while its file gains; the bound of all the facts together, and who goes past it
+//   §6 the heap before and after, a workflow's script never held by its name, the census row, the facts of a conversation that ended; PRINTED:
+//      what one append to a long conversation costs the hub's loop
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import path from 'node:path';
@@ -270,6 +273,13 @@ try {
       ['a step\'s move', "['taskId', 'status', 'subject', 'activeForm']", "['taskId']"],
       ['the newest list of steps', 'i === keep.todos || i >= end', 'false'],
       ['the order of an answer\'s lines', 'parts.sort((a, b) => a.at - b.at).map', 'parts.map'],
+      ['the notice a queued command carries', '      if (p) a.prompt = S(p);\n', ''],
+      ['the notice a person\'s record carries', "w.content = typeof g.content === 'string' ? S(notificationOf(g.content)) :", "w.content = typeof g.content === 'string' ? '' :"],
+      ['the kind of a system record', "      if (m.subtype !== undefined) t.subtype = typeof m.subtype === 'string' ? N(m.subtype) : m.subtype;\n", ''],
+      ['the type of a record', '    const t = { type };\n', '    const t = {};\n'],
+      ['a call\'s id', "const t = { type: 'tool_use', id: typeof b.id === 'string' ? S(b.id) : b.id };", "const t = { type: 'tool_use' };"],
+      ['a call\'s name', 'if (kept) { t.name = N(b.name); ', 'if (kept) { '],
+      ['the call an answer answers', "const t = { type: 'tool_result', tool_use_id: typeof b.tool_use_id === 'string' ? S(b.tool_use_id) : b.tool_use_id };\n      const use = uses.get(t.tool_use_id);", "const t = { type: 'tool_result' };\n      const use = uses.get(b.tool_use_id);"],
     ];
     const wholeSays = new Map();   // the whole records' answers, asked once a list, ring and length
     const says = (name, ring, k) => { const key = `${name} ${ring} ${k}`; if (!wholeSays.has(key)) wholeSays.set(key, J(answers(readerOver(LISTS[name].slice(0, k), RINGS[ring])))); return wholeSays.get(key); };
@@ -505,6 +515,81 @@ try {
     const z2 = await A.properties(z), nz = tails();
     ok(zWent && zKept.tail === CX.SMALL_TAIL_BYTES && word(z1) === word(tz) && nz === 1 && word(z2) === word(tz) && await until(() => !SS.jsonlHas(z), 3000) && SS._tailFacts.of(z).tail === undefined,
       'a tail read under a first load\'s small bound goes too: its facts answer while the reader refuses, and are read anew under the full bound at the first ask it answers', { zWent, tail: zKept && zKept.tail, nz, z1: word(z1), z2: word(z2), truth: word(tz) });
+
+    // the journal: facts that cannot be followed and a transcript the parse cannot read are two lines, each told once
+    const hears = async (fn) => { const lines = [], was = console.warn; console.warn = (...x) => { lines.push(x.join(' ')); }; try { await fn(); } finally { console.warn = was; } return lines; };
+    const drawn = async (HB, sid) => { await readyWith(sid); HB.born(sid); await HB.attach(sid); return until(() => !HB.S.jsonlHas(sid), 3000); };
+    const failsWith = (e) => (op) => (op === 'tailFacts' ? Promise.reject(e) : undefined);
+    const bothFail = async (S, sid) => {
+      const HB = hub(S), real = fs.statSync;
+      await drawn(HB, sid);
+      return (await hears(async () => {
+        standIn = failsWith(Object.assign(new Error('EACCES: permission denied, open'), { code: 'EACCES' }));
+        try { await HB.properties(sid); } finally { standIn = null; }
+        await until(() => !S.jsonlHas(sid), 3000);
+        fs.statSync = function (p, ...x) { if (p === fileOf(sid)) throw Object.assign(new Error('EIO: i/o error, stat'), { code: 'EIO' }); return real.call(this, p, ...x); };
+        try { new S.SessionMessages(HB.sessions.get(sid), sid, { buffersDir: BUF, permissionModes: [] }).raw(); } finally { fs.statSync = real; }
+      })).filter((x) => x.includes(sid));
+    };
+    const two = await bothFail(SS, sidOf(27));
+    ok(two.length === 2 && /could not be followed: EACCES$/.test(two[0]) && /could not be read: EIO$/.test(two[1]), 'its facts could not be followed, later the file itself could not be read: the journal has both lines, each with its raw code', two);
+    const ONEMARK = MC.load('src/session-store.js', anchored(SSRC, 'const k = `${line} ${id}`;', 'const k = id;', 'one mark for every line'), 'one-mark');
+    const lone = await bothFail(ONEMARK, sidOf(28));
+    ok(lone.length === 1 && lone[0].includes('EACCES'), 'RED (one mark for the two): the file that could not be read is never told', lone);
+    const B = hub(), e = sidOf(29), WORDS = 'the words of a failure', thinnerWas = TF.thinner;
+    await drawn(B, e);
+    let stayed;
+    const nameless = (await hears(async () => {
+      standIn = failsWith(new Error(WORDS)); try { await B.properties(e); await until(() => !SS.jsonlHas(e), 3000); } finally { standIn = null; }
+      await SS.warmSessionJsonlAsync(e, CWD);
+      TF.thinner = () => { throw new Error(WORDS); }; try { stayed = [await SS.letTailGo(e), await SS.letTailGo(e), SS.jsonlHas(e)]; } finally { TF.thinner = thinnerWas; }
+    })).filter((x) => x.includes(e));
+    ok(nameless.length === 2 && /could not be followed: an error$/.test(nameless[0]) && /stays: an error$/.test(nameless[1]) && !nameless.join('').includes(WORDS) && J(stayed) === J([false, false, true]) && await SS.letTailGo(e) === true,
+      'facts that cannot be followed, then a tail that cannot be made thin, of one conversation: both told, each once, with no code as «an error» and never by the message; that tail stays, and goes at the next ask', { nameless, stayed });
+
+    // the reader's bound for this ask: a worker that stands still in the very file past it (a hundredth of it here)
+    const h = sidOf(31), lock = new SharedArrayBuffer(4); let sentWith = 'not asked';
+    await drawn(B, h); const h0 = await B.properties(h);
+    fs.appendFileSync(fileOf(h), linesOf([{ type: 'assistant', uuid: 'late-1', timestamp: at(2500), message: { id: 'msg_late', role: 'assistant', model: 'claude-two', content: [{ type: 'text', text: 'late' }], usage: usage(40000) } }]));
+    asked = [];
+    standIn = (op, payload, opts) => { if (op !== 'tailFacts') return undefined; sentWith = opts; return realCall('__hold', { fp: payload.fp, sab: lock, ms: 20000 }, { timeoutMs: pool.timeouts.tailFacts / 100 }); };
+    let h1; try { h1 = await B.properties(h); } finally { standIn = null; Atomics.store(new Int32Array(lock), 0, 1); Atomics.notify(new Int32Array(lock), 0); }
+    const sends = asked.filter((x) => x === 'tailFacts').length;
+    ok(pool.timeouts.tailFacts === 20000 && pool.timeouts.tailFacts < pool.timeouts.jsonlTail && sentWith === undefined, `what a transcript gained is asked under a bound of its own, ${pool.timeouts.tailFacts / 1000} s (a whole tail's: ${pool.timeouts.jsonlTail / 1000} s)`, sentWith);
+    ok(sends === 1 && tails() === 0 && CX.fileStorageHung(fileOf(h)) && word(h1) === word(h0) && !SS.jsonlHas(h), 'the bound run out in this very file: the file is the storage\'s, the status answers as it stood, its tail is not asked, nor the file a second time', { sends, tails: tails(), got: word(h1), was: word(h0) });
+    await until(() => !CX.poolRefusing(), 3000);
+
+    // letting go, at its edges
+    const m = sidOf(35), n = sidOf(36); await readyWith(m); await readyWith(n);
+    const none3 = [await SS.letTailGo(''), await SS.letTailGo(null), await SS.letTailGo(m)];
+    const warm = SS.warmSessionJsonlAsync(m, CWD), going = SS.letTailGo(m), joined = SS.letTailGo(m) === going, waited = await going; await warm;
+    ok(J(none3) === J([false, false, false]) && joined && waited === true && !SS.jsonlHas(m) && SS._tailFacts.of(m).messages.length === LONG, 'no conversation named, none held: nothing goes; asked while its tail is being read: it goes once that read has ended, and a second ask joins the first', { none3, joined, waited });
+    const NOWAIT = MC.load('src/session-store.js', anchored(SSRC, '      if (warming.length) { await Promise.all(warming.map((w) => w.catch(() => false))); continue; }\n', '', 'the read in flight not waited for'), 'no-wait');
+    let answer, wentN; const held = new Promise((r) => { answer = r; });   // the read answers only once that is known
+    standIn = (op, payload, opts) => (['boundedParsedPage', 'jsonlTail', 'boundedParsed'].includes(op) ? held.then(() => realCall(op, payload, opts)) : undefined);
+    const warmN = NOWAIT.warmSessionJsonlAsync(n, CWD); try { wentN = await NOWAIT.letTailGo(n); } finally { standIn = null; answer(); } await warmN;
+    ok(wentN === false && NOWAIT.jsonlHas(n), 'RED (the read in flight not waited for): the tail it brings stays');
+    /** its tail let go while the file gains a record in each of the first `times` portions of work */
+    const movesOn = async (times) => {
+      let made = 0; const warms = [];
+      await SS.warmSessionJsonlAsync(m, CWD);
+      TF.thinner = (recs, o) => { if (made++ < times) { fs.appendFileSync(fileOf(m), linesOf([{ type: 'user', uuid: `on-${times}-${made}`, timestamp: at(3000 + made), message: { role: 'user', content: 'said meanwhile' } }])); warms.push(SS.warmSessionJsonlAsync(m, CWD).catch(() => false)); } return thinnerWas(recs, o); };
+      try { return { went: await SS.letTailGo(m), made }; } finally { TF.thinner = thinnerWas; await Promise.all(warms); }
+    };
+    const once1 = await movesOn(1), held1 = SS._tailFacts.of(m).messages.length;
+    ok(once1.went === true && once1.made === 2 && held1 === LONG + 1 && !SS.jsonlHas(m), 'the file gained a record while its tail was made thin: made thin again, the kept facts hold the new record', { ...once1, held1 });
+    const always = await movesOn(Infinity), stands1 = SS.jsonlHas(m), later = await SS.letTailGo(m);
+    ok(always.went === false && always.made > 1 && stands1 && later === true && SS._tailFacts.of(m).messages.length === LONG + 1 + always.made, `a conversation that never stops: given up after ${always.made} tries, its tail stands; the next ask lets it go`, always);
+
+    // the bound of all the facts together, in a copy where it holds two and a half of these conversations
+    const each = TF.thin(CONV).bytes, SMALL = MC.load('src/session-store.js', anchored(SSRC, 'const FACTS_MAX_BYTES = 128 * 1024 * 1024', `const FACTS_MAX_BYTES = ${Math.floor(2.5 * each)}`, 'room for two and a half conversations'), 'small-bound');
+    const Q = hub(SMALL), trio = [32, 33, 34].map(sidOf);
+    await drawn(Q, trio[0]); await drawn(Q, trio[1]); const pair = SMALL.factsStats();
+    await Q.properties(trio[0]);   // asked: the second one is now the longest unasked
+    await drawn(Q, trio[2]); const full3 = SMALL.factsStats(), here = trio.map((s) => !!SMALL._tailFacts.of(s));
+    asked = []; const back1 = await Q.properties(trio[1]), read1 = tails();
+    ok(pair.holding === 2 && pair.pushedOut === 0 && full3.holding === 2 && full3.pushedOut === 1 && full3.bytes <= 2.5 * each && J(here) === J([true, false, true]) && read1 === 1 && word(back1) === word(await truth(trio[1])),
+      'past the bound of them all the facts longest unasked go, those asked just before stand; the next ask of the one that went reads its tail once', { pair, full3, here, read1 });
     H.store.warmTranscript = storeWas.t; H.store.warmTaskState = storeWas.s; H.store.letTailGo = storeWas.g;
   }
 
@@ -540,6 +625,16 @@ try {
     const loaded = ENF.loadedOf(new Map([['x', { _historyLoaded: true, claudeSessionId: 'c1', backendSessionId: 'b1' }], ['y', { _historyLoaded: false, claudeSessionId: 'c2' }], ['z', null]]));
     ok(J([...loaded].sort()) === J(['b1', 'c1']), 'the ids that stand: a loaded conversation\'s, under both of its names');
     ok(SS._tailFacts.FACTS_MAX_BYTES === 128 * 1024 * 1024, 'their bound: 128 MiB for all of them');
+    // PRINTED, judged by nobody (r15134): what one append costs the hub's loop on a long list — the offsets copied for the worker and sent, then
+    // the records' and the offsets' lists copied with the new ones behind them
+    const TIMED = MC.load('src/session-store.js', anchored(anchored(anchored(SSRC, '    try { r = await C().tailFactsAsync(fp, prev, starts); }\n', '    try { const q0 = performance.now(), q = C().tailFactsAsync(fp, prev, starts); globalThis.__vsFactsCopy = performance.now() - q0; r = await q; }\n', 'the send timed'),
+      '      const to = r.drop + r.kept;\n', '      const q1 = performance.now(), to = r.drop + r.kept;\n', 'the copies timed, from here'), '      carryPosFrom(entry, f.entry);\n', '      carryPosFrom(entry, f.entry); globalThis.__vsFactsCopy += performance.now() - q1;\n', '…to here'), 'timed');
+    const many = sidOf(41), MANY = 100000, small = (k) => ({ type: k % 2 ? 'assistant' : 'user', uuid: `s-${k}`, timestamp: at(k), message: { ...(k % 2 ? { id: `msg_s${k}`, model: 'claude-one' } : {}), role: k % 2 ? 'assistant' : 'user', content: 'ok' } });
+    { const text = []; for (let k = 0; k < MANY; k++) text.push(J(small(k))); fs.writeFileSync(fileOf(many), text.join('\n') + '\n'); }
+    await TIMED.warmSessionJsonlAsync(many, CWD); const wentMany = await TIMED.letTailGo(many), took = [];
+    for (let k = 0; k < 8; k++) { globalThis.__vsFactsCopy = NaN; fs.appendFileSync(fileOf(many), J(small(MANY + k)) + '\n'); await TIMED.warmSessionJsonlAsync(many, CWD, { standing: true }); took.push(globalThis.__vsFactsCopy); }
+    ok(wentMany === true && TIMED.factsStats().appends === 8 && TIMED._tailFacts.of(many).messages.length === MANY + 8 && took.every((x) => x > 0), `an append to a conversation of ${MANY} records (${mb(fs.statSync(fileOf(many)).size)} MB) copies its lists on this thread: ${Math.min(...took).toFixed(2)} ms at best, ${Math.max(...took).toFixed(2)} ms at most of 8 (printed, not judged)`, took);
+    delete globalThis.__vsFactsCopy; TIMED.jsonlCacheClear();
   }
 } catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || String(e)); }
 finally { trap.on = false; global.__vsMetric = metricWas; pool.close(); }

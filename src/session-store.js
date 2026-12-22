@@ -1163,8 +1163,10 @@ const wholeOf = (id) => _jsonlCache.get(id) || _handoffGet(id);
 const viewedNow = (id) => { for (const m of _jsonlViews.values()) for (const v of m.values()) if (v.key === id) return true; return false; };
 const warmsOf = (id) => [..._warmOfSession].filter(([k]) => k.startsWith(id + '\u0000')).map(([, w]) => w.p);
 const refusedNow = (id) => { const fp = knownPathOf(id); return C().poolRefusing() || !!(fp && (C().fileRefused(fp) || C().fileStorageHung(fp))); };   // the parse's own question (parseSessionJsonlAt)
-/** the journal is told once a conversation that its transcript could not be read (its raw code; a page says the cause itself) → its first time */
-const untoldYet = (id) => { if (_unreadableSaid.has(id)) return false; _unreadableSaid.add(id); while (_unreadableSaid.size > FP_OF_MAX) _unreadableSaid.delete(_unreadableSaid.values().next().value); return true; };
+/** the journal is told each of the two lines below once a conversation, by the error's code (a page says the cause itself) → its first time.
+ *  Their marks stand beside the parse's own («could not be read», by the bare id), each under its line's name (round 440): with one mark for
+ *  them all, the first line told silenced the others for good */
+const untoldYet = (line, id) => { const k = `${line} ${id}`; if (_unreadableSaid.has(k)) return false; _unreadableSaid.add(k); while (_unreadableSaid.size > FP_OF_MAX) _unreadableSaid.delete(_unreadableSaid.values().next().value); return true; };
 /** a View History window closed: the tail it held goes, if its conversation is loaded (another window on it keeps it: letTailGo looks) */
 function viewGone(key) { const on = standingNow(); if (on && on.has(key)) letTailGo(key); }
 function factsPut(id, entry, bytes) {
@@ -1205,7 +1207,7 @@ function letTailGo(claudeSessionId) {
       return true;
     }
     return false;
-  })().catch((e) => { if (untoldYet(id)) console.warn(`[session-store] the tail of ${id}, loaded in a window, stays: ${(e && (e.code || e.message)) || e}`); return false; }).finally(() => _going.delete(id));
+  })().catch((e) => { if (untoldYet('stays', id)) console.warn(`[session-store] the tail of ${id}, loaded in a window, stays: ${(e && e.code) || 'an error'}`); return false; }).finally(() => _going.delete(id));
   _going.set(id, p);
   return p;
 }
@@ -1238,7 +1240,7 @@ async function factsNow(id, cwd, f) {
     try { r = await C().tailFactsAsync(fp, prev, starts); }
     catch (e) {
       if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) continue;
-      if (!(e && e.code === NOT_LOADED) && untoldYet(id)) console.warn(`[session-store] the transcript of ${id}, loaded in a window, could not be followed: ${(e && (e.code || e.message)) || e}`);   // its file refuses a read, or the read itself broke: the pool's refusals say themselves
+      if (!(e && e.code === NOT_LOADED) && untoldYet('not-followed', id)) console.warn(`[session-store] the transcript of ${id}, loaded in a window, could not be followed: ${(e && e.code) || 'an error'}`);   // its file refuses a read, or the read itself broke: the pool's refusals say themselves
       return undefined;
     }
     if (!r || (r.mode !== 'hit' && r.mode !== 'append')) return undefined;

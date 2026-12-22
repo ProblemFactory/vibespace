@@ -1127,7 +1127,7 @@ THE FAULT: a conversation was held twice. Its cards, and the parsed tail of its 
 
 THE CURE: once a window drew the conversation, src/session-store.js `letTailGo` lets its tail go by name and keeps a thin twin of it (src/tail-facts.js: a record for a record, only the fields the status readers look at), read by the same reader. The transcript worker reads what the file gained since and hands back its thin twin. A reader of whole records forgets the facts and parses the file; an open View History window keeps the tail.
 
-THE GATE: test-tail-facts — the answers of the thin records against the whole ones at every length of a made-up conversation and of a second one with the stream's own records and the hub's marks, each field left out its red (24); through the real attach and the real service a load, ten re-attaches and ten refreshes of Properties are one read of the tail, with an undelivered message still standing; the heap before and after.
+THE GATE: test-tail-facts — the answers of the thin records against the whole ones at every length of a made-up conversation and of a second one with the stream's own records and the hub's marks, each field left out its red (31); through the real attach and the real service a load, ten re-attaches and ten refreshes of Properties are one read of the tail, with an undelivered message still standing; a worker that stands still in the file past the ask's own bound, a tail asked to go while its file gains, the bound of all the facts together; the heap before and after.
 
 不变量 = what a loaded conversation still asks of its transcript is kept as FACTS that follow the file, never as the records themselves; a new question of a status reader is a new field of the thin record.
 

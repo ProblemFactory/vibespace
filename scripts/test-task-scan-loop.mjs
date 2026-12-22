@@ -955,15 +955,18 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       AD._resetRolloutIndexForTests();
       fs.rmSync(rfile, { force: true });
     }
-    // claude: its own task-state warm, awaited before the reader is built — on both roads
+    // claude: its own task-state warm, awaited before the reader READS its task state — on both roads (B-54e3 unit 7, round 440: judged at the
+    // read, never at the construction — taskState builds its reader before its last wait, and the warm is that last wait)
     const calls = [];
     H.store.warmTaskState = async (...a) => { calls.push('warm'); await realWts(...a); calls.push('warmed'); order.push('warmed'); };
+    const mkReads = (s) => { const sm = mkReader(s), real = sm.taskState; sm.taskState = function (...a) { order.push('reads'); return real.apply(this, a); }; return sm; };
     try {
-      const svc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: mkReader, hosts: null });
-      order.length = 0; await svc.taskState({ backend: 'claude', sessionId: sid, cwd }); const o1 = order.join(' ');
-      order.length = 0; await svc.status({ backend: 'claude', sessionId: sid, cwd }); const o2 = order.join(' ');
-      ok(o1 === 'warmed reader' && o2 === 'warmed reader' && calls.length === 4,
-        `claude: status() and taskState() await ITS task-state warm (the task scan) before the reader answers (${o1} · ${o2})`);
+      const svc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: mkReads, hosts: null });
+      const said = () => order.filter((x) => x !== 'reader').join(' ');
+      order.length = 0; await svc.taskState({ backend: 'claude', sessionId: sid, cwd }); const o1 = said();
+      order.length = 0; await svc.status({ backend: 'claude', sessionId: sid, cwd }); const o2 = said();
+      ok(o1 === 'warmed reads' && o2 === 'warmed reads' && calls.length === 4,
+        `claude: status() and taskState() await ITS task-state warm (the task scan) before the reader reads (${o1} · ${o2})`);
     } finally { H.store.warmTaskState = realWts; }
     // B-952b: A LIVE CODEX CONVERSATION'S «AGENT STEPS» ARE ITS WRAPPER'S PLAN — the task-state road hands the reader the session's
     // own id (its key in activeSessions, the webui id the wrapper was spawned with), so BUFFERS_DIR/<id>.json is read. RED CONTROL:
