@@ -476,6 +476,7 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
   const { AcpMessageManager } = require('../src/acp-message-manager.js');
   const DOOR = require('../src/rewind-door.js');
   const NZ = require('../src/normalizers.js');
+  const NR = require('../src/notice-ring.js');
   const CHATS = Object.values(require('../src/harnesses/index.js').HARNESSES).filter((h) => h.Normalizer);
   const U = (n) => `0000000${n}-aaaa-4bbb-8ccc-00000000000${n}`;
   const TN = Date.UTC(2026, 11, 22, 18, 0, 0);
@@ -529,6 +530,25 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
       }
     }
     {
+      // A CARD LAID BETWEEN A REWIND's ROW AND THE NEXT RECORD: of no record; the rewind says itself once, in a line that is of no record either
+      const s = { claudeSessionId: 'c-nr', backend: 'claude', mode: 'chat', _normalizer: createMessageManager('claude', 'nr9'), _noticeCards: NR.addNotice(null, { card: { ...NOTICE }, at: TN + 4.5 * 60000, msg: null }).ring };
+      await M.NZ.rebuildHistory(s, 'nr9', [...two(), row({ rewound: true, leafUuid: U(2), cutUuid: U(3), __line: 5 }), { ...person(5, 'third ask'), __line: 6 }]);
+      const all = s._normalizer.messages, d = all.find((m) => /Taken over/.test(JSON.stringify(m.content))), said1 = all.filter((m) => m.noticeKind === 'rewound');
+      want('rewind-row:a-card-behind-it-is-of-no-record', ofNone(d) && /^nr9:s\d+$/.test(d.id), worn(d));
+      want('rewind-row:the-rewind-is-said-once-and-of-no-record', said1.length === 1 && ofNone(said1[0]) && /^nr9:s\d+$/.test(said1[0].id), said1.map(worn).join('; '));
+      want('rewind-row:the-next-record-wears-its-own', byUuid(s._normalizer, 5).srcLine === 6 && !byUuid(s._normalizer, 5).rewound, worn(byUuid(s._normalizer, 5)));
+    }
+    {
+      // A CARD IN THE MIDDLE OF ONE REPLY THAT COMES IN SEVERAL RECORDS: no part of the reply changes for it
+      const part = (n, block) => ({ type: 'assistant', uuid: U(n), timestamp: at(n), message: { id: 'msg_nr6', role: 'assistant', model: 'claude-opus-5', content: [block] }, __line: n });
+      const parts = [part(6, { type: 'text', text: 'part one' }), part(7, { type: 'tool_use', id: 'toolu_nr6', name: 'Read', input: { file_path: '/a' } }), part(8, { type: 'text', text: 'part three' })];
+      const drawn = (withCard) => { const mm = new M.MessageManager('nr10'); mm.convertHistory([person(1, 'first ask')]); let d = null; parts.forEach((r, i) => { mm.processLive(r); if (withCard && i < 2) d = mm.injectPeerCard({ fromName: 'scout-7', text: 'found it ' + i, kind: 'peer' }); }); return { d, own: mm.messages.filter((m) => m.originKind !== 'peer-message').map((m) => [m.id, m.uuid, m.srcLine, m.role]) }; };
+      const plain = drawn(false), mixed = drawn(true);
+      want('reply:has-its-parts', plain.own.length >= 3 && !plain.d && !!mixed.d, JSON.stringify(plain.own));
+      want('reply:a-card-in-its-middle-changes-none', JSON.stringify(plain.own) === JSON.stringify(mixed.own), JSON.stringify(mixed.own));
+      want('reply:the-card-in-its-middle-is-of-no-record', ofNone(mixed.d) && /^nr10:s\d+$/.test(mixed.d.id), worn(mixed.d));
+    }
+    {
       // THE TWINS: no uuid on their cards; the line of the file
       const cx = new M.CodexMessageManager('nr5'); cx.convertHistory([{ ...userRec(1, 'a question'), __line: 6 }]);
       const c = cx.injectPeerCard({ fromName: 'scout-7', text: 'found it', kind: 'peer' });
@@ -571,6 +591,31 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
     check('no normalizer clears the record\'s key by itself: `_leaveRecord` (src/message-window.js) clears the key, the uuid and the line together', byHand.length === 0, byHand.join(', '));
     const doors = files.slice(0, 3).filter(([, t]) => { const b = t.split('\n  injectPeerCard({')[1] || ''; const c = b.indexOf('this._create('), l = b.indexOf('this._leaveRecord();'); return !(l >= 0 && c > l); }).map(([f]) => f);
     check('each of the three `injectPeerCard` leaves the record before it makes its card', doors.length === 0, doors.join(', '));
+    // INSIDE A MANAGER: from its public methods along `this.<method>(`, stopping where a record is processed and where the record is left.
+    // A method that makes a card and is reached so makes it outside a record, in the context of the record read before
+    const methodsOf = (t) => { const out = new Map(); let cur = null; for (const l of t.split('\n')) { const m = /^  (?:static )?(?:async )?([A-Za-z_$][\w$]*)\(.*\{/.exec(l); if (m && !['if', 'for', 'while', 'switch'].includes(m[1])) { cur = m[1]; if (!out.has(cur)) out.set(cur, ''); } if (cur) out.set(cur, out.get(cur) + l.replace(/\/\/.*$/, '') + '\n'); if (/^  \}/.test(l)) cur = null; } return out; };
+    const outside = (src) => {
+      const all = new Map([...methodsOf(read('src/message-window.js')), ...methodsOf(src)]), seen = new Set(), found = [];
+      const from = [...all.keys()].filter((n) => !n.startsWith('_') && n !== 'constructor'), line = from.map((n) => [n]);
+      while (line.length) {
+        const way = line.shift(), n = way.at(-1), body = all.get(n);
+        if (seen.has(n) || ['_processMessage', '_processRecord', '_feedRecord'].includes(n)) continue;
+        seen.add(n);
+        if (body.includes('_leaveRecord(')) continue;
+        if (n !== '_create' && /\._create\(|\._place\(|messages\.(?:push|splice)\(/.test(body)) found.push(way.join(' > '));
+        for (const c of body.matchAll(/this\.([A-Za-z_$][\w$]*)\??\.?\(/g)) if (all.has(c[1])) line.push([...way, c[1]]);
+      }
+      return { found, methods: all.size, from: from.length, seen: seen.size };
+    };
+    const ROWS_OWN = '_processRewindCut';   // a rewind's row is a record: its notice, said when the next record or the end comes, is that row's
+    for (const [f, t] of files.slice(0, 3)) {
+      const o = outside(t), wrong = o.found.filter((w) => !w.endsWith(' > ' + ROWS_OWN));
+      check(`${f}: every card made outside a record leaves the record first (${o.seen} methods reached from ${o.from} public ones)`, wrong.length === 0 && o.methods >= 80 && o.from >= 20, wrong.join('; '));
+    }
+    const planted = outside(editAnchor(files[0][1], '\n  _raiseOutcomeDrift(head, emit) {', "\n  sayHello() { return this._greet(); }\n  _greet() { return this._create({ role: 'system' }); }\n  _raiseOutcomeDrift(head, emit) {", files[0][0])).found;
+    check('RED a new card made inside a manager, outside a record, is found by its way', planted.some((w) => w === 'sayHello > _greet'), planted.join('; '));
+    const drift = outside(editAnchor(files[0][1], "this._leaveRecord(MessageWindow.hashKey('outcome:' + head));", ';', files[0][0])).found;
+    check('RED the drift card made in the last record read is found by its way', drift.some((w) => w.endsWith('_raiseOutcomeDrift > _noteDrift')), drift.join('; '));
     const nz = files[3][1], made = nz.split('mm._create(').length - 1, left = (nz.match(/mm\._leaveRecord\(\);[^\n]*\n\s*return mm\._create\(/g) || []).length;
     check('src/normalizers.js: a card made through a normalizer from outside leaves the record first', made === 1 && left === made, `${left} of ${made}`);
     const own = nz.match(/const msg = \{ id, role: [^\n]*/g) || [];
@@ -584,7 +629,7 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
     const LEAVE = '    this._leaveRecord();\n', KEY = '    this._currentRk = null;\n';
     const cut = MUT.write('src/rewind-cut.js', editAnchor(read('src/rewind-cut.js'), '    while (from > 0 && ofNoRecord(list[from])) from++;\n', '', 'src/rewind-cut.js'), 'leaf-takes-the-notice');
     const REDS = [
-      ['the claude card keeps the uuid and the line of the record before it (the release)', copy('src/message-manager.js', LEAVE, KEY, 'claude-key-only'), ['claude:a-delivered-card-is-of-no-record', 'door:last-seen-is-a-persons-message', 'tombstone:the-delivered-card-stands']],
+      ['the claude card keeps the uuid and the line of the record before it (the release)', copy('src/message-manager.js', LEAVE, KEY, 'claude-key-only'), ['claude:a-delivered-card-is-of-no-record', 'door:last-seen-is-a-persons-message', 'tombstone:the-delivered-card-stands', 'reply:the-card-in-its-middle-is-of-no-record']],
       ['the codex card keeps the line', copy('src/codex-message-manager.js', LEAVE, KEY, 'codex-key-only'), ['codex:a-delivered-card-is-of-no-record']],
       ['the ACP card keeps the line', copy('src/acp-message-manager.js', LEAVE, KEY, 'acp-key-only'), ['acp:a-delivered-card-is-of-no-record']],
       ['the counted line is made in the record before it', { NZ: copy('src/normalizers.js', "    if (typeof mm._leaveRecord === 'function') mm._leaveRecord();", '', 'line-in-a-record') }, CHATS.map((h) => `${h.id}:the-counted-line-is-of-no-record`)],

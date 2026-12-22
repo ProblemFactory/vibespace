@@ -2913,7 +2913,7 @@ class MessageManager extends MessageWindow {
     this._raiseOutcomeDrift(head, true);
   }
   _raiseOutcomeDrift(head, emit) {
-    if (!emit) this._leaveRecord(MessageWindow.hashKey('outcome:' + head));   // a rebuild's END: the last record read is not the one that failed; the key is the sentence's own, the same on every rebuild (the persisted `_shapeDrift` names the card)
+    if (!emit) this._leaveRecord(MessageWindow.hashKey('outcome:' + head));   // a rebuild's END: the last record read is not the one that failed; the key is the sentence's own, so the card's id is the same at every rebuild and a page that holds the card keeps it
     this._noteDrift({ shape: 'claude:stream:tool_result/permission_outcome', fields: [], enumDrift: [{ field: 'is_error sentence', value: head }] }, { type: 'tool_result', is_error: true, content: head }, emit);
   }
   /** Do any of this normalizer's cards still read `unknown` with this sentence head? */
