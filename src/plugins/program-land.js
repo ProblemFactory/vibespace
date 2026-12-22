@@ -100,8 +100,8 @@ async function landPrograms({ name, dir, body, archive, folder, programs, unpack
   const stage = await fsp.mkdtemp(path.join(dir, STAGE));
   try {
     const tgz = path.join(stage, archive); let n = 0;
-    const bounded = async function* (from) { for await (const c of from) { n += c.length; if (n > ARCHIVE_MAX) throw refused('program_unproven', name, { why: `${folder}, more than ${ARCHIVE_MAX} bytes` }); yield c; } };
-    await pipeline(Readable.fromWeb(body), bounded, fs.createWriteStream(tgz, { flags: 'wx', mode: 0o600 }));
+    const from = Readable.fromWeb(body), bounded = async function* (src) { for await (const c of src) { n += c.length; if (n > ARCHIVE_MAX) throw refused('program_unproven', name, { why: `${folder}, more than ${ARCHIVE_MAX} bytes` }); yield c; } };
+    await pipeline(from, bounded, fs.createWriteStream(tgz, { flags: 'wx', mode: 0o600 }));
     if (proof.holds(await hashOf(tgz, proof.hash)) !== true) throw refused('program_unproven', name, { why: `${folder}, ${n} bytes` });
     const out = path.join(stage, 'out'); await fsp.mkdir(out, { mode: 0o700 });
     await unpack(tgz, out);

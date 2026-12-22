@@ -405,7 +405,7 @@ console.log('④ THE ROUTE answers a plugin\'s own held code (503 + its code)');
 {
   const W = read('src/server/mounts-plugins-wiring.js');
   const lines = W.split('\n').filter((l) => /^const (heldOf|pluginRefusal) = /.test(l));
-  const fn = new Function(`${lines.join('\n')}\nreturn pluginRefusal;`)();
+  const fn = new Function('refusalOf', `${lines.join('\n')}\nreturn pluginRefusal;`)(require(path.join(REPO, 'src/plugins/program-land.js')).refusalOf);   // 主开发 r15540: a download that was not installed answers its own code too
   const resOf = () => { const r = { code: 0, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
   const held = Object.assign(new Error('starting the OpenCode background service: …'), { code: 'serve_record_unread', status: 503 });
   const a = fn(resOf(), held), b = fn(resOf(), new Error('the opencode CLI is not on PATH')), c = fn(resOf(), Object.assign(new Error('x'), { code: 'plugins_unread' }));
