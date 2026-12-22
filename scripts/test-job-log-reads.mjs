@@ -413,7 +413,12 @@ console.log('⑦ R1 — a stalled disk: every asker answered at a said bound; a 
   const filesR = new Map(), LFR = standIn(filesR, { hold: () => never });
   const JR = engineOf(C.noBound, mkDir('job-log-reads-stall-red'), LFR, { logReadBoundMs: 150 }), R = mkJob('jb-7a7a0008'); JR.jobs.set(R.id, R); filesR.set(logOf(JR, R), { buf: lines(2), ino: 78 });
   let answered = false; JR.logTailOf(R, { tail: 1 }).then(() => { answered = true; });
-  ok(gateOf(!(await waitFact(() => answered, 600))), 'RED (this tip, a copy with no bound): the asker of a stalled log is NOT answered (600 ms waited)');
+  // road (1), 主开发 r15147 (3): by ORDER, not by a clock of the leg's — the shipped engine is asked AFTER the copy, over a log as stalled, with the
+  // same bound: once it has answered, an asker of the copy with a bound would have been answered before it
+  const filesS = new Map(), LFS = standIn(filesS, { hold: () => never });
+  const JS = engineOf({ JobManager }, mkDir('job-log-reads-stall-after'), LFS, { logReadBoundMs: 150 }), SA = mkJob('jb-7a7a0009'); JS.jobs.set(SA.id, SA); filesS.set(logOf(JS, SA), { buf: lines(2), ino: 79 });
+  const after = await JS.logTailOf(SA, { tail: 1 });
+  ok(gateOf(!!after && /not read within/.test(after.notRead || '') && !answered), 'RED (this tip, a copy with no bound): the asker of a stalled log is NOT answered when the shipped engine, asked after it with the same bound, has answered', { after, answered });
   const filesN = new Map(), LFN = standIn(filesN, { hold: () => never });
   const JN = engineOf(C.noCap, mkDir('job-log-reads-cap-red'), LFN, { logReadBoundMs: 100 });
   for (const id of ['jb-7b7b0001', 'jb-7b7b0002', 'jb-7b7b0003', 'jb-7b7b0004']) { const j = mkJob(id); JN.jobs.set(j.id, j); filesN.set(logOf(JN, j), { buf: lines(2), ino: 80 }); JN.logTailOf(j, { tail: 1 }); }
@@ -699,8 +704,10 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
     const jobs = [0, 1, 2, 3, 4].map((i) => { const j = mkJob('jb-1ec1a00' + i, { runs: [{ startedAt: T1 + i, trigger: 'manual' }] }); J.jobs.set(j.id, j); return j; });
     for (const j of jobs) J._readStamp(j);
     const lp = logOf(J, jobs[0]); fs.mkdirSync(path.dirname(lp), { recursive: true }); fs.writeFileSync(lp, 'line 1\nline 2\n');
-    const r = await Promise.race([J._logAsk(jobs[0], () => J._logWindow(lp, { max: 4096 })), new Promise((x) => { const t = setTimeout(() => x(null), 1500); t.unref?.(); })]);
-    const out = { served: !!r && r.ok !== false, most: R.most, out: J._recOut || 0 };
+    const asked = J._logAsk(jobs[0], () => J._logWindow(lp, { max: 4096 })), line = J._logLines && J._logLines.get(jobs[0].id);
+    const behind = !!(line && line.out && line.waiting.length);   // road (1), 主开发 r15147 (3): judged by the line itself — the person's read stands in it behind a read that never returns; nothing is waited for
+    const r = behind ? null : await Promise.race([asked, new Promise((x) => { const t = setTimeout(() => x(null), 1500); t.unref?.(); })]);
+    const out = { served: !!r && r.ok !== false, behind, most: R.most, out: J._recOut || 0 };
     try { J.shutdown(); } catch { }
     return out;
   };
@@ -724,7 +731,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
     const j = mkJob('jb-1ec1c001', { kind: 'service', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j);
     const said = [], T0f = J._touch.bind(J); J._touch = (jb, ev) => { if (ev && ev.what) said.push(ev.what); return T0f(jb, ev); };
     const r = J.stop(j) || {};
-    await waitFact(() => said.some((w) => /could not reach the job/.test(w)), 2000);
+    if (r.waits) await waitFact(() => said.some((w) => /could not reach the job/.test(w)), 2000);   // road (1): a press that does not wait is never told so later — the red ends at its press
     const out = { waits: r.waits || null, words: r.words || r.error || '', pending: !!j._stopRequested, down: j.desiredUp === false, reached: said.filter((w) => /could not reach the job/.test(w)).length };
     try { J.shutdown(); } catch { }
     return out;
@@ -767,7 +774,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
       const atPress = { saves, marked: [H, H2, H3, O, V].filter((j) => j._stopRequested || j.desiredUp === false || j._startAfterStop).map((j) => j.id), sigs: sigs.length };
       open();
       const settled = await waitFact(() => [H, H2, H3, O, V].every((j) => j.runs[0]._rec && j.runs[0]._rec['pid.json'] && j.runs[0]._rec['pid.json'].state === 'data' && !j.runs[0]._stopWaits), 3000);
-      await waitFact(() => sigs.some((x) => x.pid === other.pid), Mod === MOD ? 3000 : 300);   // the other job's SIGTERM goes at its stop intent's landing (_termRun's pending road)
+      if (Mod === MOD) await waitFact(() => sigs.some((x) => x.pid === other.pid), 3000);   // road (1): the red is judged by what its press marked (atPress); the other job's SIGTERM goes at its stop intent's landing (_termRun's pending road)
       const toPid = (n) => sigs.filter((x) => x.pid === n).length;
       return { pH: pH.waits || pH.error || null, pR: pR.pending ? 'pending' : pR.error || null, pRwords: pR.words || '', pRm: pRm.code || pRm.error || null, pO: pO.waits || null, atPress, settled,
         refusedH: said.filter((w) => w.startsWith(H.id + ' ') && /refused — this job is the running VibeSpace/.test(w)).length,
@@ -862,7 +869,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
     for (const j of [A, B, C]) J._recKept(j, j.runs[0], 'pid.json');   // the first asks
     const answered = await waitFact(() => [A, B].every((j) => { const k = j.runs[0]._rec && j.runs[0]._rec['pid.json']; return k && k.state === 'unreadable' && !k.waiting; }), 2000);
     const sA = J.stop(A) || {}, sB = J.stop(B) || {}, sC = J.stop(C) || {};
-    await waitFact(() => !!A.runs[0].endedAt && !!B.runs[0].endedAt, Mod === MOD ? 3000 : 300);   // the way out ends the run after its forward
+    if (!sA.waits || !sB.waits) await waitFact(() => !!A.runs[0].endedAt && !!B.runs[0].endedAt, 3000);   // the way out ends the run after its forward; road (1): two Stops that wait end nothing — judged at the press
     const out = { answered, a: { waits: sA.waits || null, ended: !!A.runs[0].endedAt }, b: { waits: sB.waits || null, ended: !!B.runs[0].endedAt }, c: { waits: sC.waits || null, ended: !!C.runs[0].endedAt } };
     try { J.shutdown(); } catch { }
     return out;
@@ -898,7 +905,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
       const j = mkJob('jb-1ec1k001', { kind: 'service', state: 'down', desiredUp: true, runs: [run] }); J.jobs.set(j.id, j);
       const ctl = J._ctlDir(j, T1); fs.mkdirSync(ctl, { recursive: true }); fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify({ pid: 999999, starttime: 1, bootId: id.bootId }));   // its wrapper: long gone
       await J._clearKept(j, run);
-      const killed = await waitFact(() => PI.aliveIdentity(id) !== true, Mod === MOD ? 3000 : 300);
+      const killed = run.left.cut ? PI.aliveIdentity(id) !== true : await waitFact(() => PI.aliveIdentity(id) !== true, 3000);   // road (1): a clear that saved its cut signals nothing — judged when it returns
       return { cut: run.left.cut ? run.left.cut.why : null, cleared: !!(run.left.cleared || run.left.gone), killed };
     } finally { if (J) { try { J.shutdown(); } catch { } } if (id && PI.aliveIdentity(id) === true) PI.signalIdentity(id, 'SIGKILL'); }   // this suite's own sleep, by its identity
   };
@@ -1080,7 +1087,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
     const open = () => { gate.open = true; for (const w of gate.waiters.splice(0)) w(); };
     const dir = mkDir('sliceb-reapexit-' + tag); let J = null;
     try {
-      J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 150, reapTries: 2 }));
+      J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 50, reapTries: 2 }));   // road (1): the one read it bounds is held shut by the leg
       const said = [], T0f = J._touch.bind(J); J._touch = (jb, ev) => { if (ev && ev.what) said.push(ev.what); return T0f(jb, ev); };
       const j = mkJob('jb-1ec1r001', { kind: 'task', state: 'error', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1, endedAt: T1 + 1000 }] }); J.jobs.set(j.id, j);
       const run = j.runs[0]; fs.mkdirSync(J._ctlDir(j, T1), { recursive: true });
@@ -1243,7 +1250,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   };
   const a = await sceneA(MOD, 'real'), aL = await sceneA(ON_LOG_LINE, 'red-line'), aW = await sceneA(WIDE, 'red-wide');
   ok(a.served && a.most === 1, `(a) r14113: five runs' first record reads HELD (a data folder that does not answer) — a person's log read asked meanwhile is SERVED at once, and ONE record read is out in all (${a.most})`, a);
-  ok(!aL.served, 'RED (the records on the log line, a copy): the log read waits behind a run\'s held record read — the law above bites', aL);
+  ok(!aL.served && aL.behind, 'RED (the records on the log line, a copy): the log read waits behind a run\'s held record read — the law above bites', aL);
   ok(aW.most > 1, `RED (no cap of one, a copy): ${aW.most} record reads out at once on a folder that hangs — the law above bites`, aW);
   const b = await sceneB(MOD, 'real'), bR = await sceneB(ANY_WHOLE, 'red');
   ok(b.s0 === 'unreadable' && b.s1 === 'missing' && b.np1 === true && b.s2 === 'data' && b.s2notWhole && b.s3 === 'data' && b.s3start === 12345 && b.s4 === 'data', '(b) A RUN\'s PROCESS RECORD is unknown until it answers; an ANSWERED absent asked past the look is the failed start\'s (A4); a stamp with no start is ANSWERED as data to its reader and NOT kept (asked again: r14210 M3); the whole one is kept and never read again (its file gone, still the kept record)', b);
@@ -1262,7 +1269,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   ok(e.settled && e.refusedH === 1 && e.refusedH2 === 1 && e.hubSigs === 0 && !e.H.stopping && !e.H.down && e.H.state === 'up' && !e.H2.startAfter && !e.H2.down && !e.H2.stopping && e.H3.kept && !e.H3.stopping && !e.H3.down && e.refusedV === 1 && !e.V.stopping && !e.V.down,
     '(e) S1: WHEN THE RECORD READS WHOLE each press is taken by its own road from its top — the main door refuses the hub\'s own job BY NAME (its Stop, its restart, the removal\'s stop, the vault\'s owed stop): nothing signalled, the job not stopping, its service not down, no start remembered, the removed one kept', e);
   ok(e.otherSigs === 1 && e.O.stopping && e.O.down, '(e) S1: the same press on ANOTHER job stops it ONCE, as an ordinary press (one signal, its service down)', e);
-  ok(eR.H.stopping || eR.H.down, 'RED (the wait road as built, a copy): a Stop that waited marked the hub\'s own job stopping and its service down — the law above bites', eR);
+  ok(eR.atPress.marked.includes('jb-1ec1e001') && (eR.H.stopping || eR.H.down), 'RED (the wait road as built, a copy): a Stop that waited marked the hub\'s own job stopping and its service down — the law above bites', eR);
   const f = await sceneF(MOD, 'real'), fR = await sceneF(FINAL_GONE, 'red');
   ok(f.oldReads === 1 && f.oldState === 'missing' && f.oldFinal && f.youngReads === 3 && f.youngKept, `(f) 主开发 r14118 S3: a bound record ANSWERED absent past its run's look is FINAL (asked once in five asks: ${f.oldReads}); inside the look an absent is asked again (${f.youngReads} of 3) and the record that lands then is kept`, f);
   ok(fR.oldReads === 5, `RED (no final absent, a copy): a bound record never written is read at every ask (${fR.oldReads} of 5) — the law above bites`, fR);
