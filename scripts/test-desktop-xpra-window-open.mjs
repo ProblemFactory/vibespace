@@ -80,6 +80,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome } from './scratch.mjs';
 import { bootXpraWindow } from './xpra-window-boot.mjs';
+import { holdGroup, endGroup, endChild } from './lib/ends-by-identity.mjs';
 
 const require = createRequire(import.meta.url);
 // B-34bc's MEASURE (主开发 r2145, tests only: it prints, it judges nothing): where the page and the display part. For one app:
@@ -117,6 +118,12 @@ function editAnchor(text, from, to, file, mode = 'one') {
   if (many ? n === 0 : n !== 1) { const shown = re ? String(from) : JSON.stringify(String(from)).slice(0, 100); check(`ANCHOR (${file}): ${shown} — found ${n} times, ${many ? 'at least one' : 'one'} meant: the copy is not the control it says`, false); }
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
+// B-a2fc slice A3 (主开发 r15040): what this part starts on an app's display (the clipboard's holders, a second window) is ended as the
+// GROUP it holds — the record taken in the spawn's own run —, never by a group's number. A holder's `sh` ends at once and leaves its
+// clipboard program in the session: the record keeps who was there at that end, each by its pid and its start time
+const recs = new Map();
+const hold = (k) => { recs.set(k, holdGroup(k)); xclipKids.push(k); return k; };   // xclipKids: the boot's cleanup ends what still stands
+const endHeld = (k) => (recs.get(k) ? endGroup(recs.get(k)) : endChild(k));
 let p1 = await page(target);
 let appId = null, rec = null;
 try {
@@ -200,7 +207,7 @@ try {
     const xsel = await until(() => { try { const s = execFileSync(XCLIP, ['-o', '-selection', 'clipboard'], { env: xenv, encoding: 'utf8', timeout: 4000 }); return s === 'from-the-browser' ? s : null; } catch { return null; } }, 10000, 400);
     check('browser → app: the paste event\'s text is what `xclip -o` reads on the app\'s display', xsel === 'from-the-browser', xsel);
     // app → browser on the SECURE page: a copy on the display lands in navigator.clipboard
-    const holder = spawn('sh', ['-c', `printf 'from-the-app' | ${XCLIP} -i -selection clipboard`], { env: xenv, stdio: 'ignore', detached: true }); xclipKids.push(holder);
+    hold(spawn('sh', ['-c', `printf 'from-the-app' | ${XCLIP} -i -selection clipboard`], { env: xenv, stdio: 'ignore', detached: true }));
     const gotSecure = await until(() => p1.evalJs(`navigator.clipboard.readText().then((t) => (t === 'from-the-app' ? t : null)).catch(() => null)`), 10000, 400);
     check('app → browser (secure context): a copy inside the app (xclip -i on its display) lands in navigator.clipboard', gotSecure === 'from-the-app', { got: gotSecure, chip: (await p1.evalJs(WIN(appId))).chip, logs: p1.logs.slice(-5) });
     // app → browser on the PLAIN-HTTP page: the chip, then a trusted click copies — read back from the secure page
@@ -227,8 +234,8 @@ try {
         // copies. The click below is what a human does before copying anyway.
         await trustedClickAt(p2, c2.pane.x + c2.pane.w / 2, c2.pane.y + c2.pane.h / 2);
         await sleep(400);
-        for (const k of xclipKids.splice(0)) { try { process.kill(-k.pid, 'SIGKILL'); } catch {} }
-        const holder2 = spawn('sh', ['-c', `printf 'from-the-app-2' | ${XCLIP} -i -selection clipboard`], { env: xenv, stdio: 'ignore', detached: true }); xclipKids.push(holder2);
+        for (const k of xclipKids.splice(0)) endHeld(k);
+        hold(spawn('sh', ['-c', `printf 'from-the-app-2' | ${XCLIP} -i -selection clipboard`], { env: xenv, stdio: 'ignore', detached: true }));
         const chipSt = await until(async () => { const s = await p2.evalJs(WIN(appId)); return s && s.chip && s.chip.shown && s.chip.text === 'from-the-app-2' ? s : null; }, 10000, 300);
         check('on plain http the copy becomes the "Copied in the app — click to copy" chip holding the text (never a silent no-op)', !!chipSt, chipSt || (await p2.evalJs(WIN(appId))).chip);
         // round 3, A1: the FIRST chip on this plain-http device carries the one-time "Enable HTTPS for seamless copy" hint + the docs link
@@ -367,7 +374,7 @@ try {
     const clock5 = () => { const d = new Date(), z = (n, w = 2) => String(n).padStart(w, '0'); return `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())},${z(d.getMilliseconds(), 3)}`; };
     const CLIENT5 = `(() => { const m = [...app.wm.windows.values()].find((w) => w._desktopAppId === ${JSON.stringify(appId)} && !w._desktopSatelliteWid); const c = m && m._desktopAppView && m._desktopAppView.client; return c && c.display ? c.display.width + 'x' + c.display.height : null; })()`;
     ask5.timer = setInterval(() => { p1.evalJs(CLIENT5).then((k) => { if (k && k !== ask5.last) { ask5.last = k; ask5.asks.push({ seen: clock5(), size: k }); } }).catch(() => {}); }, 100);
-    const second = spawn(XTERM, ['-T', 'vs-second-top', '-geometry', '40x10+2000+1500'], { env: xenv, stdio: 'ignore', detached: true }); xclipKids.push(second);
+    const second = hold(spawn(XTERM, ['-T', 'vs-second-top', '-geometry', '40x10+2000+1500'], { env: xenv, stdio: 'ignore', detached: true }));
     const SATS = `[...app.wm.windows.values()].filter((w) => w._desktopAppId === ${JSON.stringify(appId)} && w._desktopSatelliteWid).map((w) => ({ title: w.title, wid: w._desktopSatelliteWid, bound: !!(w._desktopSatellite && w._desktopSatellite.bound), slot: [...app.wm.windows.values()].find((m) => m._desktopAppId === ${JSON.stringify(appId)} && !m._desktopSatelliteWid)._desktopAppView.client.slotOf(w._desktopSatelliteWid) }))`;
     const own = await until(async () => { const s = await p1.evalJs(WIN(appId)); const w = s && s.windows.find((x) => x.title === 'vs-second-top'); const sats = await p1.evalJs(SATS); const main = s && s.windows.find((x) => x.title === 'vs-xpra-title'); return w && main && sats.length === 1 && sats[0].bound && sats[0].wid === w.wid && sats[0].slot && w.x === sats[0].slot.x && w.y === sats[0].slot.y ? { w, main, sat: sats[0] } : null; }, 12000, 250);
     // X reports the corral's place only after the window's first paint (a read before it says 0,0 / an in-flight spot —
@@ -394,7 +401,7 @@ try {
     check('a second top-level the app opened at +2000+1500 (kind main, not transient) opens its OWN window (design 016 S2: titled "vs-xpra-title · vs-second-top") and lies in its slot of the root beside the main, and X agrees', !!own && own.sat.title === 'vs-xpra-title · vs-second-top' && own.w.x >= own.main.w && !!xSecond, { own, x: xSecond });
     const m4 = await mainNow();
     check('…the first window stays the main and the picture, titled "vs-xpra-title" — the second is in front in its own window, not named here (S1c is for a window with no satellite: §18)', fitsPane(m4) && m4.s.title === 'vs-xpra-title', m4 && { m: m4.m, title: m4.s.title });
-    try { process.kill(-second.pid, 'SIGKILL'); } catch {}
+    endHeld(second);
     const back4 = await until(async () => { const s = await p1.evalJs(WIN(appId)); return s && s.title === 'vs-xpra-title' && !(await p1.evalJs(SATS)).length ? s : null; }, 8000, 200);
     check('…and with the second top-level gone its own window closes and the title is the main\'s alone', !!back4);
     await until(async () => { const s = await p1.evalJs(WIN(appId)); return s && !s.windows.some((x) => x.title === 'vs-second-top') ? true : null; }, 6000, 200);
@@ -907,7 +914,7 @@ try {
         };
         const readClip = async () => { await p1.cdp('Page.bringToFront'); const r = await p1.evalJs(`navigator.clipboard.readText().then((t) => t).catch((e) => 'err:' + e.message)`); await H9.p.cdp('Page.bringToFront'); return r; };
         const setClip = async (text) => { await p1.cdp('Page.bringToFront'); const r = await p1.evalJs(`navigator.clipboard.writeText(${JSON.stringify(text)}).then(() => 'ok').catch((e) => 'err:' + e.message)`); await H9.p.cdp('Page.bringToFront'); return r; };
-        const hold9 = (text) => { const k = spawn('sh', ['-c', `printf '%s' ${JSON.stringify(text)} | ${XCLIP} -i -selection clipboard`], { env: xe9, stdio: 'ignore', detached: true }); kids9.push(k); xclipKids.push(k); };
+        const hold9 = (text) => { kids9.push(hold(spawn('sh', ['-c', `printf '%s' ${JSON.stringify(text)} | ${XCLIP} -i -selection clipboard`], { env: xe9, stdio: 'ignore', detached: true }))); };
         // (a) type 1 2 3 4 into the calculator, then the user's own Ctrl+C: the calculator copies "1234", the token is written — no click
         const wrote0 = await setClip('vs-a1-sentinel');
         await H9.p.evalJs(`(() => { const w = [...app.wm.windows.values()].find((w) => w._desktopAppId === ${JSON.stringify(id9)}); w._desktopAppView.focus(); return true; })()`);
@@ -956,7 +963,7 @@ try {
       }
     } catch (e) { threw('§9', e); }
     finally {
-      for (const k of kids9) { try { process.kill(-k.pid, 'SIGKILL'); } catch {} }
+      for (const k of kids9) endHeld(k);
       if (id9) await H9.p.evalJs(`fetch('/api/desktop/apps/${id9}/stop', { method: 'POST' }).then((r) => r.status)`).catch(() => {});
       await dropPage(H9);
       await p1.cdp('Page.bringToFront').catch(() => {});

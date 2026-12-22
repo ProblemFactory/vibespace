@@ -115,7 +115,7 @@ const copyDir = scratch('dsremote-bundle');
 const rootOf = (h) => path.join(h, 'agentd-root');
 const started = []; // { home } — every daemon root this suite booted (reaped on exit, by its pidfile)
 const ids = new Set();
-const orphanPids = new Set(); // producers the F2 leg started (the control's stays paused — reaped on exit)
+const orphanIds = []; // producers the F2 leg started, each by its pid AND its start time, taken while it runs (the control's stays paused — reaped on exit)
 function killDaemon(h, sig = 'SIGKILL') { try { const pid = Number(fs.readFileSync(path.join(rootOf(h), 'state', 'agentd.pid'), 'utf8')); if (pid > 0) endAgent(path.join(rootOf(h), 'state'), sig); return pid; } catch { return null; } }   // B-0bd4 U1: by its own birth record
 // B-1279 (主开发 r8061): a session's processes by FACTS the run holds — the DEVICE's own record of it (<home>/.vibespace/desktop-apps.json:
 // the pids and starts of its x, server, app and wm), each part still that process, with the trees of those parts read from their own
@@ -136,7 +136,7 @@ const sessionIds = (id) => {
 const standing = (xs) => xs.filter(sameStart);
 const cleanup = () => {
   for (const id of ids) for (const x of sessionIds(id)) endId(x, 'SIGKILL'); // B-1279: OUR sessions, by the device's own record and those processes' trees
-  for (const p of orphanPids) { try { process.kill(p, 'SIGKILL'); } catch { } } // the F2 control's producer, paused for good by construction
+  for (const x of orphanIds) endId(x, 'SIGKILL'); // the F2 control's producer, paused for good by construction (B-a2fc slice A3, 主开发 r15040: by its identity, never its bare number)
   for (const h of [home, home2, home3, home4, home5, home6]) { try { endAgent(path.join(rootOf(h), 'state'), 'SIGCONT'); } catch { } killDaemon(h); }
   for (const h of [home, home2, home3, home4, home5, home6]) { try { fs.rmSync(lockPathOf(path.join(h, '.vibespace')), { force: true }); } catch { } } // the locks our daemons' installs named (r5 L3)
   for (const d of [home, home2, home3, home4, home5, home6, work, copyDir, hubDir]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
@@ -517,13 +517,14 @@ console.log('§8 the link dies MID-OP, and a long run past its deadline (C2 veri
     const logOf = (pid) => path.join(logDir, `${pid}.log`);
     const plantNow = () => { if (!plant) return; const pid = Number(fs.readFileSync(pidfX, 'utf8')); fs.mkdirSync(logDir, { recursive: true, mode: 0o700 }); plant(logOf(pid), logDir, pid); };
     let got = 0, tCut = 0;
-    const cut = () => { if (tCut) return; plantNow(); tCut = Date.now(); dmX._conn.mux.destroy(); }; // the hub's side only — the daemon is untouched
+    const holdProducer = () => { try { const x = idOf(Number(fs.readFileSync(pidfX, 'utf8'))); if (x) orphanIds.push(x); } catch { /* it never wrote its number: the leg's own checks say so */ } }; // B-a2fc slice A3: taken BEFORE the cut, while it certainly runs — after it, a producer that reached its end has given its number back
+    const cut = () => { if (tCut) return; holdProducer(); plantNow(); tCut = Date.now(); dmX._conn.mux.destroy(); }; // the hub's side only — the daemon is untouched
     const st = dmX.runStream('sh', ['-c', script], { by: 'system:test', onData: (b) => { got += b.length; if (stall && !tCut) { const t = Date.now(); while (Date.now() - t < 400) { /* the hub's loop is busy: no credit leaves */ } cut(); } }, timeoutMs: 60000 });
     if (!stall) { await until(() => fs.existsSync(pidfX), 3000, 20); await sleep(200); cut(); }
     const settled = await st;
     const gotAtCut = got;
     const landed = await until(() => fs.existsSync(marker), waitMs || (tag.startsWith('pre') ? 3000 : 10000), 100);
-    const pid = Number(fs.readFileSync(pidfX, 'utf8')); orphanPids.add(pid);
+    const pid = Number(fs.readFileSync(pidfX, 'utf8'));
     const line = (() => { try { return Number(fs.readFileSync(prog, 'utf8').trim()); } catch { return null; } })();
     const logf = logOf(pid);
     const isFile = () => { try { return fs.lstatSync(logf).isFile(); } catch { return false; } };

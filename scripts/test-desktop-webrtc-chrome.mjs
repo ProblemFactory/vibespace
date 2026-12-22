@@ -117,6 +117,7 @@ import { writeFakeEncoder, hasOpusFfmpeg } from './fixtures/stream/sound-fakes.m
 import { markTimedOut, never } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): THE ONE SCRUB of this suite's browser starts
+import { holdGroup, endGroup, endChild } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3 (主开发 r15040): the page's Chrome ended as the group this run holds, never by a number
 import { startChrome } from './cdp-page-target.mjs';   // 主开发 r12031: the sound ground's red — a second, short Chrome through the door's launcher
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): the starts' own temp folder
 // B-1279, lane bl-vault's slice (主开发 r11295): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
@@ -142,12 +143,12 @@ for (const f of [BUNDLE, NOVNC, FIXTURE]) if (!fs.existsSync(f)) { ok(false, `${
 const root = scratchDir('webrtc-chrome');   // B-a2fc slice C (主开发 r11858 (2)): minted AND stamped with this run's record (a root with no record is never read by the gate's reaper)
 const realHome = process.env.HOME;
 const rootOf = (h) => path.join(h, 'agentd-root');
-let chrome = null, srv = null, vnc = null, dm = null, chromeG = null;   // chromeG: the sound ground's red (主开发 r12031), its own handle
+let chrome = null, chromeHeld = null, srv = null, vnc = null, dm = null, chromeG = null;   // chromeHeld: the record of chrome's group, taken in the spawn's own run; chromeG: the sound ground's red (主开发 r12031), its own handle
 const home = path.join(root, 'win');
 const cleanup = () => {
   try { dm && dm.stop(); } catch { /* gone */ }
   try { endDaemonsOf(rootOf(home)); } catch { /* gone */ } // every daemon of this root (the pid file alone missed the device process — it outlived the suite)
-  try { chrome && process.kill(-chrome.pid, 'SIGKILL'); } catch { try { chrome && chrome.kill('SIGKILL'); } catch { /* gone */ } }
+  if (chromeHeld) endGroup(chromeHeld); else endChild(chrome);   // no record (it ended in its own spawn's run: said there) ⇒ its handle alone
   try { if (chromeG && chromeG.exitCode == null && chromeG.signalCode == null) chromeG.kill('SIGKILL'); } catch { /* gone */ }
   try { srv && srv.close(); } catch { /* gone */ }
   try { vnc && vnc.server.close(); } catch { /* gone */ }
@@ -370,6 +371,7 @@ const cenv = { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP })
 const MIC_WAV = path.join(root, 'mic-tone.wav');
 { const n = 48000 * 3, d = Buffer.alloc(n * 2); for (let i = 0; i < n; i++) d.writeInt16LE(Math.round(3277 * Math.sin(2 * Math.PI * 1000 * i / 48000)), i * 2); const h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(48000, 24); h.writeUInt32LE(96000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40); fs.writeFileSync(MIC_WAV, Buffer.concat([h, d])); }
 chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--font-render-hinting=none', `--user-data-dir=${path.join(root, 'chrome-profile')}`, '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${MIC_WAV}`, 'about:blank'], { stdio: 'ignore', env: cenv, detached: true }); // ⑰: Chrome's fake microphone = a 1 kHz tone WAV. NEVER --use-fake-ui-for-media-stream: a page holding the microphone permission makes Chrome gather on every adapter, and a new stream to werift's ICE-lite agent then never connects on a multi-homed box (measured on base c1aba74c) — ⑰ grants it only once its stream plays, and resets it
+chromeHeld = holdGroup(chrome);   // in the spawn's own run, while the handle is unreaped (null when it never led a session: cleanup ends the handle)
 const WebSocket = require(path.join(REPO, 'node_modules/ws'));
 // 主开发 r12030 / r12031: THE SOUND GROUND — read in the BROWSER, upstream of the product's road (the hub, the agent, the helper): every
 // audio media-source on the page's senders (getStats: its energy and its samples since the press). The tone there: Chrome's fake
