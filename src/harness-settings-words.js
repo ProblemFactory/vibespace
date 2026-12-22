@@ -96,7 +96,7 @@ const HARNESS_SETTINGS_WORDS = {
           t("Custom… takes a number of tokens from 100k to 1M, such as 300k or 300000. Any other text is not used."),
         ],
         how: '--autocompact',
-        options: { [""]: t("CLI default"), ["auto"]: t("Auto"), ["100k"]: "100k", ["200k"]: "200k", ["400k"]: "400k", ["500k"]: "500k", ["1m"]: "1M" },
+        options: { [""]: t("CLI default"), ["auto"]: t("Auto"), ["100k"]: "100k", ["200k"]: "200k", ["400k"]: "400k", ["500k"]: "500k", ["1m"]: t("1M") },
       },
       tuiRenderer: {
         label: t("Terminal TUI renderer"),

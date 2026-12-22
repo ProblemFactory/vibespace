@@ -5128,6 +5128,7 @@ export default {
   "Move per-machine prompt sections into the first message": "把与机器相关的提示词段落移到第一条消息里",
   "Passes --exclude-dynamic-system-prompt-sections: the cwd, environment info, memory paths and git status move out of the system prompt and into the first user message, so the cached prefix is identical across machines and users. Only applies with the default system prompt. Off by default — measure before turning it on.": "传 --exclude-dynamic-system-prompt-sections: 把 cwd、环境信息、记忆路径、git 状态从系统提示词移进第一条用户消息, 于是被缓存的前缀在不同机器和不同用户之间完全一致。仅在使用默认系统提示词时有效。默认关闭 —— 先实测再开。",
   "Auto-compact window size": "自动压缩窗口大小",
+  "1M": "1M",   // row B-8a5c: a size, read the same in every language (the label of the stored value 1m)
   "How long a Claude Code conversation gets before it is compacted: a summary takes the place of what came before. A smaller size compacts sooner, and each request costs less. It counts at a conversation's next start or Restart.": "Claude Code 的对话长到多少时压缩：压缩会用一份摘要代替之前的内容。数值越小，压缩得越早，每次请求的花费越低。在对话下次启动或重启时生效。",
   "Since 2.1.334, Claude Code by itself uses about 400K tokens on most models with a 1M window, so a long conversation is compacted at about 367K. Auto asks for its own choice too, even when a size is saved in Claude Code.": "从 2.1.334 起，在大多数有 1M 窗口的模型上，Claude Code 自己会用约 400K token，所以长对话会在约 367K 时压缩。选“自动”也是由它自己决定，即使 Claude Code 里保存过大小。",
   "With 1M, a conversation is compacted only when the 1M window is nearly full, and each request of a long conversation costs more.": "选 1M 时，要到 1M 的窗口快满了才压缩，长对话的每次请求花费更高。",
