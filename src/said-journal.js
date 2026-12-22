@@ -20,8 +20,8 @@
 // THE FENCE (the restore's last gap — src/server/session-stdout.js): `_fence` is the one record a wrapper says ONLY when a hub asks
 // for it (`webui_fence`, written once its attach is connected). It is in the file AT ITS PLACE before it is said, so the restore
 // reads exactly what was said between its catch-up and its connect (dtach dropped it) and nothing the live stream also brings.
-// SHARED: required by data/bin/chat-wrapper.js, data/bin/codex-chat-wrapper.js and data/bin/acp-wrapper.js (guarded: a tree without it
-// keeps the timer alone), and by the hub (the fence's words). Node builtins only.
+// SHARED: required by data/bin/chat-wrapper.js, data/bin/codex-chat-wrapper.js, data/bin/acp-wrapper.js and data/bin/agy-wrapper.js
+// (guarded: a tree without it keeps the timer alone), and by the hub (the fence's words). Node builtins only.
 const FS = require('fs');
 const { closeWritten } = require('./fd-close.js');
 

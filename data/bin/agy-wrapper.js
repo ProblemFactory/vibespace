@@ -130,7 +130,37 @@ const meta = {
 { const b = birthOf(process.pid); if (b) { meta.pidStart = b.start; meta.pidBoot = b.boot; if (b.unread) meta.pidBirth = 'unread'; } }   // its own birth, in its first record
 
 let buffer = '', writeTimer = null, metaTimer = null;
-function persistBuffer() { writeTimer = null; try { fs.mkdirSync(path.dirname(bufferFile), { recursive: true }); fs.writeFileSync(bufferFile, buffer); } catch { } }
+// THE SAID JOURNAL (row B-54e3, 主开发 r15182 (2); src/said-journal.js says the law — the claude, codex and ACP wrappers' form): every record
+// this wrapper SAYS is APPENDED to the file before it is said, between the timer's whole rewrites. agy's own transcript holds the
+// conversation's words, never this wrapper's records: a skipped tool's card with its «Allow once and retry», a notice, the lines a Stop
+// puts back into the box — said while no hub was attached and not yet in the file, they were drawn nowhere. A tree without the module
+// keeps the timer alone, and adverts no fence.
+let SJ = null; try { SJ = require(path.join(__dirname, '..', '..', 'src', 'said-journal.js')); } catch { SJ = null; }
+const JOURNAL = SJ ? SJ.create({ file: bufferFile, rewrite: () => { if (writeTimer) { clearTimeout(writeTimer); } persistBuffer(); }, say: log }) : null;
+if (JOURNAL) meta.caps.fence = SJ.FENCE_VERSION;   // a restoring hub asks this wrapper's fence (session-stdout's gate); a wrapper without the word is never asked
+// THE FENCE (the hub's half is src/server/session-stdout.js setupSessionPty `fence`): the answer to a restoring hub's `webui_fence` is in
+// the file AT ITS PLACE before it is said; it rides the ring for FENCE_KEEP_MS, then leaves it (the reader takes `acp` records alone).
+const FENCE_KEEP_MS = 10000;
+function sayFence(id) {
+  const line = SJ.fenceLine(id);
+  buffer += `${line}\n`;
+  JOURNAL.add(`${line}\n`); JOURNAL.flush();
+  try { process.stdout.write(`${line}\n`); } catch { }
+  const t = setTimeout(() => { const at = buffer.indexOf(`${line}\n`); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(); }, FENCE_KEEP_MS);
+  if (t && t.unref) t.unref();
+}
+// r4578 (主开发's ruling — a buffer is not a durable record): the buffer file asks no sync on any road
+function persistBuffer() {
+  writeTimer = null;
+  // tmp + rename, as the other chat wrappers': a restarting hub that read this file between an in-place write's truncate and its bytes
+  // restored an EMPTY or half ring; the journal's descriptor named the file the rename replaced (`rewritten`)
+  const tmp = `${bufferFile}.${process.pid}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(bufferFile), { recursive: true });
+    renameSynced(tmp, bufferFile, buffer, { where: 'the Antigravity buffer', say: log, sync: false });
+    if (JOURNAL) JOURNAL.rewritten();
+  } catch { try { fs.unlinkSync(tmp); } catch { } }
+}
 // THE SIDECAR IS REPLACED, NEVER REWRITTEN IN PLACE (ci358-reds item 7, the .358 mirror's fast red): writeFileSync truncates
 // it first, and a hub read in that instant (src/server/wrapper-files.js wrapperCaps) found it EMPTY — 'no-sidecar' — so the
 // ladder said a LIVE session had «no live inbox … on any reachable machine». The bytes go to a temp file beside it, renamed
@@ -166,6 +196,7 @@ function writeMetaNow() { if (metaTimer) clearTimeout(metaTimer); persistMeta();
 function writeRecord(rec) {
   const line = JSON.stringify(rec);
   buffer += line + '\n';
+  if (JOURNAL) { JOURNAL.add(line + '\n'); JOURNAL.flush(); }   // B-54e3: in the file (the said journal's append) before it is said
   if (buffer.length > MAX_BUFFER) { const i = buffer.indexOf('\n', buffer.length - MAX_BUFFER); if (i > 0) buffer = buffer.slice(i + 1); }
   try { process.stdout.write(line + '\n'); } catch { }
   schedulePersist();
@@ -1863,6 +1894,7 @@ function boot() {
       // the ack: "the pipe is alive" (also for a line that is not valid) — naming its frame's msgId; a frame that asks for a
       // RECEIPT (`webui_receipt`, the person's CLI) gets it in its receipts file, never the replay buffer (lane human-cli r4)
       let msg = safeJsonParse(line);
+      if (msg && typeof msg === 'object' && msg.type === 'webui_fence') { if (JOURNAL) sayFence(msg.id); continue; }   // B-54e3: a restoring hub's fence — never acked (the other chat wrappers' rule), never agy's
       const receipt = !!(msg && typeof msg === 'object' && msg.webui_receipt === true);
       if (receipt) delete msg.webui_receipt;
       const ack = { type: '_stdin_ack', timestamp: Date.now(), ...(msg && typeof msg === 'object' && (msg.msgId || msg.webui_msg_id) ? { msg_id: String(msg.msgId || msg.webui_msg_id) } : {}) };

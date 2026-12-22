@@ -156,3 +156,15 @@ function writeRecord(rec) {
     else this.pendingApprovals.delete(requestId);
     if (emit) this._emit({ op: 'edit', id: existing.id, fields: { permission } });
   }
+//== data/bin/agy-wrapper.js: its ring, its timer, its file
+const MAX_BUFFER = 800000;
+let buffer = '', writeTimer = null, metaTimer = null;
+function persistBuffer() { writeTimer = null; try { fs.mkdirSync(path.dirname(bufferFile), { recursive: true }); fs.writeFileSync(bufferFile, buffer); } catch { } }
+function schedulePersist() { if (!writeTimer) writeTimer = setTimeout(persistBuffer, Date.now() - lastReceiptAt < FOLLOWED_MS ? 250 : 1000); }   // a person's CLI follows the buffer (it asked for a receipt lately): its replies land in 250 ms
+function writeRecord(rec) {
+  const line = JSON.stringify(rec);
+  buffer += line + '\n';
+  if (buffer.length > MAX_BUFFER) { const i = buffer.indexOf('\n', buffer.length - MAX_BUFFER); if (i > 0) buffer = buffer.slice(i + 1); }
+  try { process.stdout.write(line + '\n'); } catch { }
+  schedulePersist();
+}
