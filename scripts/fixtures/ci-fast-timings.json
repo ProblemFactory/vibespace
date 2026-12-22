@@ -616,7 +616,6 @@
   "test-job-forwards": 8709,
   "test-job-forwards-follow": 3421,
   "test-job-hub-main": 4365,
-  "test-job-log-reads": 3896,
   "test-job-logs-remover-bounds": 4628,
   "test-job-logs-remover-start": 6621,
   "test-job-logs-sweep": 103,
