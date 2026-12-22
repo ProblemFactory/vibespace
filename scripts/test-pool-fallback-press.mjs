@@ -151,12 +151,12 @@ console.log('— the conversation\'s own press: its fact, its two doors, the pus
       const page = await rt.call('POST /api/accounts/pool-cross/asks/:askId', { askId: ask }, { answer: 'once', sid: 'cp0' }, PAGEc);
       await landed(wC);
       const q = [...wC.eng._fbAsks.values()].find((x) => x.askId === ask);
-      return { ask, fCan, bearer: bearer.code, notWaiting: notWaiting.code + ':' + (notWaiting.body && notWaiting.body.code), page: page.code + ':' + (page.body && page.body.queued), moved: wC.restarts().map((t) => t.serverId), own: wC.restarts().map((t) => t.own === true), left: q ? [...q.sids.keys()].sort() : null };
+      return { ask, fCan, bearer: bearer.code, notWaiting: notWaiting.code + ':' + (notWaiting.body && notWaiting.body.code), page: page.code + ':' + (page.body && page.body.queued), moved: wC.restarts().map((t) => t.serverId), own: wC.restarts().map((t) => t.own === true), kept: wC.restarts().map((t) => t.modelKept === true), left: q ? [...q.sids.keys()].sort() : null };
     };
     const tc = await toScene();
     ok(!!(tc.ask && tc.fCan && tc.fCan.can && tc.fCan.can.askId === tc.ask && tc.fCan.can.sid === 'cp0' && !tc.fCan.on),
       '(r3918) a conversation waiting at every member\'s wall while its pool ASKS carries {can: the fallback and the open ask} — its strip\'s «Move to»', tc.fCan);
-    ok(tc.bearer === 403 && tc.notWaiting === '409:not_waiting' && tc.page === '200:1' && eq(tc.moved, ['cp0']) && eq(tc.own, [true]) && eq(tc.left, ['cp1', 'cp2']),
+    ok(tc.bearer === 403 && tc.notWaiting === '409:not_waiting' && tc.page === '200:1' && eq(tc.moved, ['cp0']) && eq(tc.own, [true]) && eq(tc.kept, [false]) && eq(tc.left, ['cp1', 'cp2']),
       '(r3918 (a) (f)) «Move to» BY REQUESTS: an agent\'s bearer is refused (the For-you road\'s own guard); a conversation not waiting is refused by name; the page\'s own request is the ask\'s Allow once for THAT conversation — it alone moves, the pool\'s other two still wait and the ask stays open for them; its row says the person moved it (r15131: over an account saved before)', tc);
     // «Move back»: two conversations on the fallback, a member can take them NOW
     const backScene = async (MOD = AURc) => {
@@ -169,12 +169,12 @@ console.log('— the conversation\'s own press: its fact, its two doors, the pus
       await landed(wD);
       const moved = wD.restarts().map((t) => t.serverId);
       wall(wD); const fNo = wD.eng.fallbackFactOf('cb1');
-      return { own: wD.restarts().map((t) => t.own === true), fOn, A: wD.A, bearer: bearer.code, notOn: notOn.code + ':' + (notOn.body && notOn.body.code), page: page.code + ':' + (page.body && page.body.queued), moved, fNo };
+      return { own: wD.restarts().map((t) => t.own === true), kept: wD.restarts().map((t) => t.modelKept === true), fOn, A: wD.A, bearer: bearer.code, notOn: notOn.code + ':' + (notOn.body && notOn.body.code), page: page.code + ':' + (page.body && page.body.queued), moved, fNo };
     };
     const bc = await backScene();
     ok(!!(bc.fOn && bc.fOn.on && bc.fOn.on.sid === 'cb0' && bc.fOn.on.back && bc.fOn.on.back.id === bc.A && !/@/.test(bc.fOn.on.back.name || '') && !bc.fOn.can),
       '(r3918) a conversation on its pool\'s fallback that a member can take NOW carries {on: the provider, back: that member BY NAME} — its strip\'s «Move back»', bc.fOn);
-    ok(bc.bearer === 403 && bc.notOn === '409:not_on_fallback' && bc.page === '200:1' && eq(bc.moved, ['cb0']) && eq(bc.own, [true]),
+    ok(bc.bearer === 403 && bc.notOn === '409:not_on_fallback' && bc.page === '200:1' && eq(bc.moved, ['cb0']) && eq(bc.own, [true]) && eq(bc.kept, [true]),
       '(r3918 (f)) «Move back» BY REQUESTS: a bearer is refused; a conversation not on the pool\'s fallback is refused by name; the page\'s own request moves THAT conversation back only — the other stays on the fallback', bc);
     ok(!!(bc.fNo && bc.fNo.on && !bc.fNo.on.back && bc.fNo.on.why), '(r3918 (d)) with no member able to take it, the fact carries NO member and says why — the strip draws no press', bc.fNo);
     // RED (loaded, run): an engine copy whose «Allow once» ignores the named conversation queues the whole pool

@@ -883,6 +883,23 @@ console.log('— §4 the move there (unit F2): every member out, the switch, the
   const queuedBefore = w10.eng._fbQueue.size;
   await w10.pass();
   ok(!w10.eng._fbQueue.has('b1r') && !w10.restarts().some((t) => t.serverId === 'b1r'), 'NO FLAP: A walls again INSIDE the dwell ⇒ the conversation the pool just moved back is NOT moved onto the fallback again (nobody moves twice)', { queuedBefore, queue: [...w10.eng._fbQueue.keys()] });
+  // (主开发 r15186) A MODEL THE PERSON PICKED SINCE THE FALLBACK BEGAN stands over the first one (r15096: the newest act), and the member is judged for IT
+  const pickedBack = async (pick, { engM, cap } = {}) => {
+    const w = world({ cross: 'allow', ...(engM ? { engM } : {}) });
+    w.client(); heal(w);
+    if (cap) fs.writeFileSync(path.join(w.cacheDir, w.A + '.json'), JSON.stringify({ ...JSON.parse(cacheOf(0.1)), scopedWeekly: [{ name: cap, utilization: 1, resetsAt: nowS() + 86400 }] }));
+    Object.assign(onFb(w, 'pk1'), pick); await w.pass();
+    return w.restarts().map((t) => t.model).join() || 'stays';
+  };
+  const PICK = { _pickedModel: 'haiku', _pickedModelAt: Date.now() }, NOPICK = "&& loginModel(s2._pickedModel) ? s2._pickedModel : record.fromModel";
+  const pkSince = await pickedBack(PICK), pkOld = await pickedBack({ ...PICK, _pickedModelAt: Date.now() - 60 * 60e3 }), pkRow = await pickedBack({ ...PICK, _pickedModel: 'deepseek-reasoner' });
+  const capPick = await pickedBack(PICK, { cap: 'Haiku' }), capFirst = await pickedBack(PICK, { cap: 'Sonnet' });
+  const firstM = M.load('src/server/usage-pool-engine.js', anchored(ENG, NOPICK, '&& false ? null : record.fromModel', 'the first model whatever was picked since'), 'eng-first-model-wins');
+  const pkRed = await pickedBack(PICK, { engM: firstM });
+  ok(pkSince === 'haiku', '(r15186) a model picked in the conversation since the fallback began: the move back is made on IT, not on the model from before the fallback', pkSince);
+  ok(pkOld === 'sonnet' && pkRow === 'sonnet', '(r15186) …one picked before the fallback began, or a row of the provider\'s own that no login can be commanded with: the first model', { pkOld, pkRow });
+  ok(capPick === 'stays' && capFirst === 'haiku', '(r15186) …and the member is judged for the picked one: its cap spent there keeps the conversation where it is, the first model\'s own cap does not', { capPick, capFirst });
+  ok(pkRed === 'sonnet', 'RED (r15186), an engine copy that never asks: the older model takes the pick\'s place', pkRed);
   const w11 = world({ cross: 'allow' });
   w11.client(); heal(w11); onFb(w11, 'd1', { ago: 5 * 60e3 });
   await w11.pass();
@@ -1123,7 +1140,7 @@ console.log('— §4 the move there (unit F2): every member out, the switch, the
   wall(wNf);
   await wNf.pass();
   ok(wNf.eng._fbQueue.has('b1r') || wNf.restarts().some((t) => t.serverId === 'b1r'), 'CONTROL: a copy without the dwell gate puts the conversation the pool just moved back onto the fallback again ⇒ the NO FLAP leg goes RED', { queue: [...wNf.eng._fbQueue.keys()], dwell: b1rN._poolFallbackDwell });
-  const FIRST_MODEL = "toModel: rec.fromModel || null, fallbackOnly: false, back: true, removed: removed2 } };";
+  const FIRST_MODEL = "toModel: backModelOf(rec, s3) || null, fallbackOnly: false, back: true, removed: removed2 } };";
   const wF = world({ cross: 'allow', engM: M.load('src/server/usage-pool-engine.js', anchored(ENG, FIRST_MODEL, "toModel: rec.toModel || null, fallbackOnly: false, back: true, removed: removed2 } };", 'the provider\'s model kept on the way back'), 'eng-no-first-model') });
   wF.client(); heal(wF); onFb(wF, 'ff1');
   await wF.pass();

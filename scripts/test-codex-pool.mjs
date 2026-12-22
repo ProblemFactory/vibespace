@@ -776,11 +776,11 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
   // (14b2) 主开发 r5961 (b): THE SECOND ROAD carries THE MOVE's OWN TARGET AND ITS MODEL — a cross move's carry names B and the model it
   //        chose while the pool's default still names the held A: the held road asks for B on that model (today's: the default, so nothing)
   {
-    const run2 = (engineModule = engMod) => {
+    const run2 = (engineModule = engMod, more = {}) => {
       const w = world({ mode: 'off', sessions: 1, held: true, clients: 1, engineModule });
       const s = w.ss[0];
       const page = { readyState: 1, send: (x) => w.sentWs.push(JSON.parse(x)) }; s.clients = new Map([[page, {}]]);
-      w.eng._crossPlacementOwed.set(String(s.backendSessionId), { poolId: w.P, to: w.B, at: Date.now(), fromSid: s._webuiId, model: 'gpt-5-codex-mini' });
+      w.eng._crossPlacementOwed.set(String(s.backendSessionId), { poolId: w.P, to: w.B, at: Date.now(), fromSid: s._webuiId, model: 'gpt-5-codex-mini', ...more });
       let went = null; quietly(() => { went = w.eng.requestHeldRestart(s); });
       return { w, went };
     };
@@ -788,6 +788,11 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const a0 = (w.sentWs[0] && w.sentWs[0].affected && w.sentWs[0].affected[0]) || {};
     ok('R14b2 the held road carries the move\'s OWN target and its model: the cross carry names B on gpt-5-codex-mini while the default still names the held A — ONE request for B on that model, charged on B',
       went === true && w.current() === w.A && w.sentWs.length === 1 && a0.to === w.B && a0.model === 'gpt-5-codex-mini' && w.charges().B === 1, JSON.stringify({ went, sent: w.sentWs, charges: w.charges() }));
+    // r15159: a move BACK asked again names its model as the conversation's own, as its first ask did
+    const kept = (engineModule) => { const c = run2(engineModule, { back: Date.now() }), x = (c.w.sentWs[0] && c.w.sentWs[0].affected && c.w.sentWs[0].affected[0]) || {}; return { model: x.model, kept: x.modelKept === true }; };
+    const lost = patchedEngine('heldBackPlain', [['...(live.back ? { modelKept: true } : {})', '']]), kb = kept(engMod), kl = lost ? kept(lost) : {};
+    ok('R14b2 a move BACK asked again says its model is the conversation\'s own (modelKept); a move forward does not', a0.modelKept === undefined && kb.kept === true && kb.model === 'gpt-5-codex-mini', JSON.stringify(kb));
+    ok('R14b2 NEGATIVE CONTROL: the second ask without the word — a model the pool chose, given back for the saved one', !!lost && kl.kept === false && kl.model === 'gpt-5-codex-mini', JSON.stringify(kl));
     const pre = patchedEngine('heldRoadDefault', [['    const cur = (live && live.to) || linkMemberOf(session) || accounts.poolCurrent(poolId);\n', '    const cur = accounts.poolCurrent(poolId);\n']]);
     ok('R14b2 NEGATIVE CONTROL: the patch hit the product source', !!pre);
     if (pre) { const c = run2(pre); ok('R14b2 NEGATIVE CONTROL (today\'s shape, the pool\'s default): the held road asks nothing — the move\'s own target is never restarted onto', c.went === false && c.w.sentWs.length === 0, JSON.stringify(c.w.sentWs)); }

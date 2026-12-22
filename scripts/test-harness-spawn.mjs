@@ -683,6 +683,12 @@ console.log('— ⑤ a third-party provider account through the real ws-create h
   ok(pRes.spawned.length === 1 && !!pRes.session && pRes.session._heldPoolMember === ds.id && gateOf(asked.includes('peek')) && gateOf(asked.includes('record')) && !asked.includes('ordinary') && !!firstMeta.poolFallback && firstMeta.poolFallback.fromModel === 'sonnet' && firstMeta.poolFallback.provider === ds.id && firstMeta.heldPoolMember === ds.id,
     'THE RESUME the pool moved (r2939 (1)): the PEEK names DeepSeek, the resume lands there, and the move\'s record is in the create\'s FIRST meta write beside the held member — never only in a carry held in memory',
     { spawned: pRes.spawned.length, held: pRes.session && pRes.session._heldPoolMember, asked, first: firstMeta.poolFallback || null, writes: metaWrites.length, err: (pRes.sent || []).filter((m) => m.type === 'error').map((m) => m.message) });
+  // (主开发 r15186) …and the model SAVED with the conversation as the fallback begins rides that record (one picked since stands at the move back)
+  const savedWrites = [], REC_OF = require(path.join(REPO, 'src/server/boot-restore.js')).poolFallbackOf;
+  await drive(wsCreate, { backend: 'claude', accountId: realPool, resume: true, resumeId: 'conv-moved-2', ignoreNoConvo: true, model: 'deepseek-chat', restartOf: { run: 'sess-was', states: [], alone: true, modelOf: { account: realPool, saved: 'opus' } } }, { accounts: am, managedClaudeDir: path.join(scratchDir('hspawn-pool-real-s'), 'no-managed'), poolChooser: chooserReal, writeSessionMeta: (k, m) => { savedWrites.push(m); return Promise.resolve(true); } });
+  const savedMeta = savedWrites[0] || {}, readBack = REC_OF(savedMeta) || {}, plainBack = REC_OF(firstMeta) || {};
+  ok(!!savedMeta.poolFallback && savedMeta.poolFallback.savedModel === 'opus' && readBack.savedModel === 'opus' && readBack.fromModel === 'sonnet' && plainBack.provider === ds.id && !('savedModel' in plainBack),
+    '(r15186) the restart onto the fallback says what model was saved with the conversation then: it is in the record of the create\'s first meta write, and boot-restore reads it back; a start that does not say leaves it unsaid', { rec: savedMeta.poolFallback || null, readBack, plainBack });
   // THE MANAGED ENV BLOCK (its reader's MUST): the CLI copies a managed `env` over the spawn's own — an Anthropic credential there
   // goes to the provider, an address there sends the provider's key to the organisation: both refuse like a helper
   const ORG_TOKEN = ['org', 'bearer', 'from', 'policy'].join('-');

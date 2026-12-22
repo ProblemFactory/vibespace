@@ -25,11 +25,14 @@ const registry = createAdapterRegistry({ claudeCmd: '/opt/bin/claude', codexCmd:
   acpWrapper: W('acp-wrapper.js'), acpCommands: { opencode: '/opt/bin/opencode', antigravity: '/opt/bin/agy' }, ptyWrapper: W('pty-wrapper.js'), buffersDir: '/b' });
 const SUB = (id, name) => ({ rec: { id, name, type: 'subscription' }, spawn: { id, name, kind: 'subscription', localEnv: { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/stub/subs/' + id }, secret: null } });
 const POOL = (id) => ({ rec: { id, name: 'Team pool', type: 'pooled' }, spawn: { id, name: 'Team pool', kind: 'subscription', pooled: true, poolTarget: 'sub-a1', linkPath: '/stub/subs/' + id, localEnv: { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/stub/subs/' + id }, secret: null } });
-const ACCOUNTS = { 'sub-a1': SUB('sub-a1', 'Work Max'), 'sub-b2': SUB('sub-b2', 'Home Max'), 'pool-p1': POOL('pool-p1'),
-  'sub-out': { rec: { id: 'sub-out', name: 'Old Max', type: 'subscription' }, get spawn() { throw new Error('subscription not logged in: Old Max'); } } };   // signed out: its spawn refuses as the store's does
+const ACCOUNTS = { 'sub-a1': SUB('sub-a1', 'Work Max'), 'sub-b2': SUB('sub-b2', 'Home Max'), 'pool-p1': POOL('pool-p1'), 'sub-lapsed': SUB('sub-lapsed', 'Ended Max'),
+  'sub-out': { rec: { id: 'sub-out', name: 'Old Max', type: 'subscription' }, get spawn() { throw new Error('subscription not logged in: Old Max'); } },   // signed out: its spawn refuses as the store's does
+  'pool-p9': { rec: { id: 'pool-p9', name: 'Old pool', type: 'pooled' }, get spawn() { throw new Error('every member of pool "Old pool" that is signed in has an inactive subscription'); } } };   // signed in, its subscriptions ended: refused as the store refuses it
 const accounts = { _state: { accounts: Object.values(ACCOUNTS).map((a) => a.rec), defaultAccountId: 'sub-b2' },   // the instance's default account: another than the run's
-  resolveForSpawn(requested) { if (requested === 'subscription') return null; const a = ACCOUNTS[requested || 'sub-b2']; if (!a) throw new Error('unknown account: ' + requested); return { ...a.spawn }; },
-  get: (id) => (ACCOUNTS[id] ? { ...ACCOUNTS[id].rec } : null), poolMembership: () => [], poolMembers: () => [ACCOUNTS['sub-a1'].rec], poolCurrent: () => 'sub-a1' };
+  resolveForSpawn(requested) { if (requested === 'subscription') return null; if (/^pv-/.test(requested || '')) return { id: requested, name: 'Mirror AI', kind: 'provider', provider: { id: requested, label: 'Mirror AI' }, localEnv: {}, argv: [], secret: null, plainEnv: {} }; const a = ACCOUNTS[requested || 'sub-b2']; if (!a) throw new Error('unknown account: ' + requested); return { ...a.spawn }; },
+  get: (id) => (ACCOUNTS[id] ? { ...ACCOUNTS[id].rec } : null), poolMembership: () => [], poolMembers: (id) => [ACCOUNTS[id === 'pool-p9' ? 'sub-lapsed' : 'sub-a1'].rec], poolCurrent: () => 'sub-a1',
+  serveStateOf: (id) => (id === 'sub-lapsed' ? { state: 'lapsed' } : null),
+  providerModelFor: (id, b, model) => (!/^pv-/.test(id || '') ? null : !model || model === 'mirror-1' ? { ok: true, model: 'mirror-1' } : { ok: false, code: 'model-not-served', message: `Mirror AI does not serve the model “${model}”` }) };
 const DEFAULTS = { permission: 'bypassPermissions', effort: 'max' };   // the instance's own: WIDER than every run below
 /** the real create over `active`: `create(frame)` → {id, session, argv, env, errs} */
 function creator(active, mod = require(path.join(REPO, 'src/ws-create.js')), over = {}) {   // `over`: parts of the create's context a suite brings

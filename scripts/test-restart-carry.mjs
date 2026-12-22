@@ -39,7 +39,7 @@ const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 process.env.HOME = scratchHome('rcarry-home');   // the person's own ~/.claude and ~/.codex are never read
 delete process.env.CODEX_HOME; delete process.env.CLAUDE_CONFIG_DIR;
 const M = mutantCopies('restart-carry', REPO);
-const { BUF, CWD, ACCOUNTS, POOL, DEFAULTS, creator, flag, startOf, wsDoor, page: pageIn } = runWorld('rcarry');
+const { BUF, CWD, ACCOUNTS, SUB, POOL, DEFAULTS, creator, flag, startOf, wsDoor, page: pageIn } = runWorld('rcarry');
 
 // ── a page whose instance defaults are wider, on the real resume door; its create frames are kept, never answered ───────────────────
 const CV = read('src/lib/chat-view.js'), MA = read('src/lib/manage-agents.js'), SL = read('src/lib/session-lifecycle.js');
@@ -87,7 +87,7 @@ const ruleBy = (from, to, tag) => M.load('src/ws-create.js', anchored(read('src/
 const createBy = (rule, tag) => ruleBy(MOVED, rule, tag);
 const tip = createBy('  const moved = () => false;', 'no-compare');
 const OPUS = 'claude-opus-4-1', SON = 'claude-sonnet-4-5';   // a model a pool chose for its own account; the one saved with the conversation
-const stays = ruleBy("  if (pools && pools.account !== (('accountId' in out ? out.accountId : data.accountId) || '')) {", '  if (false) {', 'model-stays');   // daa03e563: the pool's model wherever it lands
+const stays = ruleBy("  if (pools && pools.account !== lands) {", '  if (false) {', 'model-stays');   // daa03e563: the pool's model wherever it lands
 
 say('— ① THE PAGE\'S DOORS: a run on «plan» under an instance default of bypassPermissions comes back on «plan»');
 const load = (src) => loadLifecycle(src, { real: ['../resume-continuity.js', './stopped-why.js'] });   // the page's own reading of a saved effort and account, not a stand-in's
@@ -149,9 +149,9 @@ say('— ② THE HUB\'S OWN RESTART of a pool\'s conversation no page can restar
 {
   const E = await import('./pool-never-bill-world.mjs');
   const IR_REL = 'src/server/inbox-reopen.js', IR = require(path.join(REPO, IR_REL));
-  const hubRestart = async (ENG, WSH, { cfg = {}, then = null, creatorMod, row = {} } = {}) => {   // `row` = what the engine's own row adds (r15131); r15096: `cfg` = what is saved with the conversation as the hub restarts it, `then` = as its run began
+  const hubRestart = async (ENG, WSH, { cfg = {}, then = null, creatorMod, row = {}, fallback = null } = {}) => {   // `fallback` = its record of the move onto the fallback (r15186); `row` = what the engine's own row adds (r15131); r15096: `cfg` = what is saved with the conversation as the hub restarts it, `then` = as its run began
     const w = E.cold(ENG), sid = 'sess-carry-1', s = E.conv(w, sid), cid = CID();
-    Object.assign(s, { claudeSessionId: cid, _permissionMode: RUN.permission, _effort: RUN.effort, _effortOrigin: 'chosen', name: RUN.name, _nameExplicit: true, _savedAtStart: then && { id: cid, ...then } });
+    Object.assign(s, { claudeSessionId: cid, _permissionMode: RUN.permission, _effort: RUN.effort, _effortOrigin: 'chosen', name: RUN.name, _nameExplicit: true, _savedAtStart: then && { id: cid, ...then }, ...(fallback ? { _poolFallback: fallback } : {}) });
     ACCOUNTS[w.P] = POOL(w.P);
     const H = creator(w.sessions, creatorMod); let sp = null;
     const road = IR.create({ activeSessions: w.sessions, discover: async () => ({ cwd: CWD, name: 'listed name' }), readUserState: () => ({ sessionConfigs: { ['claude:' + cid]: cfg } }), defaultsFor: () => ({ permission: DEFAULTS.permission, extraArgs: '' }), log() { },
@@ -186,6 +186,12 @@ say('— ② THE HUB\'S OWN RESTART of a pool\'s conversation no page can restar
   ok(la.out.account === 'sub-b2' && la.model === SON && la.said === 0, 'it comes back on the account picked while it ran: the pool\'s «was restarted on …» is not said, and the model is the saved one, not the pool\'s', la);
   ok(lr.out.account === 'sub-b2' && lr.model === OPUS && lr.said === 1, 'RED, the form of daa03e563: on the picked account, told it was restarted on the pool\'s member, and on the pool\'s model', lr);
   ok(lo.out.account === lo.pool && lo.model === OPUS && lo.said === 1, 'the same with the row the engine marks as the person\'s own move of this conversation: the pool, over the account saved before the press', lo);
+  const lk = await hubRestart(E.engMod, undefined, { ...PICKED, row: { model: OPUS, modelKept: true } });
+  ok(lk.out.account === 'sub-b2' && lk.model === OPUS && lk.said === 0, 'a move back from the fallback, by the hub, onto the account picked while it ran: the model the conversation had before the fallback (r15159)', lk);
+  const lm = await hubRestart(E.engMod, undefined, { cfg: { account: 'pv-mirror' }, then: NOTHING, row: { model: OPUS, modelKept: true } });
+  ok(lm.out.account === lm.pool && lm.model === OPUS, '…and where the picked provider does not serve that model: the pool, by the hub\'s road too', lm);
+  const ln = await hubRestart(E.engMod, undefined, { cfg: { model: 'claude-haiku-4-5' }, row: { model: OPUS, modelKept: true }, fallback: { savedModel: SON } });
+  ok(ln.out.account === ln.pool && ln.model === 'claude-haiku-4-5', '…another model picked since the fallback began: that one, by the hub\'s road too (r15186)', ln);
 }
 
 say('— ③ NOT KNOWN takes the narrower road; NONE STATED stays none');
@@ -302,18 +308,29 @@ say('— ⑤ A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS (r15096); one 
   say('— ⑦ THE NEWEST ACT WINS (r15131); a carried value says where it came from; a restart asked again is still that restart');
   const CARD = methods(anchored(CV, 'excludeWebuiId: ended, statesAccount: true', 'excludeWebuiId: ended', 'the card states no account'), ['_resendWaiting(at) {']);
   const DEAF = methods(anchored(MA, '...(sess.own === true ? { statesAccount: true } : {}), ', '', 'the page does not read whose press it was'), ['_poolColdRestart(sess, poolId) {']);
-  const WC = read('src/ws-create.js'), LAID = 'if (carry && carry.effortOrigin) picks.effort.origin', CAN = 'canStart: data.hostId ? null : (acct) =>', AGAIN = ' restartOf, savedPicks,   // r15131: a restart asked again is still that restart';
+  const WC = read('src/ws-create.js'), LAID = 'if (carry && carry.effortOrigin) picks.effort.origin', CAN = 'canStart: data.hostId ? null : canStart, serves })', AGAIN = ' restartOf, savedPicks,   // r15131: a restart asked again is still that restart';
   const hintFirst = M.load('src/ws-create.js', anchored(WC, LAID, "if (carry && carry.effortOrigin && picks.effort.origin === 'chosen') picks.effort.origin", 'the page\'s hint speaks first'), 'hint-first');
-  const neverAsked = M.load('src/ws-create.js', anchored(WC, CAN, 'canStart: true ? null : (acct) =>', 'the picked account is not asked'), 'never-asked');
+  const neverAsked = M.load('src/ws-create.js', anchored(WC, CAN, 'canStart: null, serves })', 'the picked account is not asked'), 'never-asked');
   const oneId = M.load('src/ws-handler.js', anchored(read('src/ws-handler.js'), 'ConversationOps.noteRun(activeSessions, requestedKillId, es); ', '', 'the id the page sent is not noted'), 'one-id');
   // a pool's restart of a conversation of its own, on a page: `row` = what the engine's row adds; saved with the conversation since its run began: an account (and a model)
-  const byPool = async (row, { account = 'sub-b2', model, agents = AGENTS, creatorMod } = {}) => {
-    const L = await life({ saved: POOLED, creatorMod }), press = (more, who = AGENTS) => (P, run, cid) => { who._poolColdRestart.call(P.app, { backend: 'claude', backendSessionId: cid, serverId: run.id, cwd: CWD, name: RUN.name, mode: 'chat', ...more }, 'pool-p1'); };
+  const byPool = async (row, { account = 'sub-b2', model, agents = AGENTS, creatorMod, over } = {}) => {
+    const L = await life({ saved: POOLED, creatorMod, over }), press = (more, who = AGENTS) => (P, run, cid) => { who._poolColdRestart.call(P.app, { backend: 'claude', backendSessionId: cid, serverId: run.id, cwd: CWD, name: RUN.name, mode: 'chat', ...more }, 'pool-p1'); };
     L.save({ account, ...(model ? { model } : {}) });
     const first = await L.restart(press(row, agents)), on = flag(L.run, '--model');
     return { on: first.account || first.none, model: on, then: row.own ? (await L.restart(press({}))).account : undefined };
   };
   const pressedOut = async () => { const L = await life({ saved: POOLED }); L.save({ account: 'sub-out' }); return L.restart(); };
+  /** the account picked while it ran is signed out as the pool restarts it by itself, and signed in LATER: where does the next Restart a person presses land? (r15159) */
+  const signedLater = async (creatorMod) => {
+    const id = `sub-late-${++seq}`, who = SUB(id, 'Late Max'); let inNow = false;
+    ACCOUNTS[id] = { rec: who.rec, get spawn() { if (!inNow) throw new Error('subscription not logged in: Late Max'); return who.spawn; } };
+    const L = await life({ saved: POOLED, creatorMod }); L.save({ account: id });
+    const first = (await L.restart((P, run, cid) => DOORS['the pool\'s restart on a page'].press(P, run, cid))).account; inNow = true;
+    const then = (await L.restart()).account, after = (await L.restart()).account;
+    return { first, then: then === id ? 'the pick' : then, after: after === id ? 'the pick' : after };
+  };
+  const PUTOFF = "  if (from.account === 'stands-in') out.savedPicks = ", KEPT_MODEL = ', ...(sess.modelKept === true ? { modelKept: true } : {})';
+  const applied = ruleBy(PUTOFF, "  if (false) out.savedPicks = ", 'pick-applied'), POOLS = methods(anchored(MA, KEPT_MODEL, '', 'the page takes a move back\'s model for the pool\'s'), ['_poolColdRestart(sess, poolId) {']);
   /** the hub answers the restart's create «that folder is gone»; the person confirms; the page's second create goes to the hub */
   globalThis.__rcarryYes = () => Promise.resolve(true);
   const folderGone = async (src) => {
@@ -345,6 +362,37 @@ say('— ⑤ A SAVED PICK THAT CHANGED SINCE THE RUN BEGAN STANDS (r15096); one 
   ok(so.on === 'pool-p1', 'the pool\'s restart, nobody pressing, onto a picked account that is signed out: that account is asked first, the pool stands — the conversation goes on', so);
   ok(/not logged in/.test(String(sp.none || '')), '…a restart the person presses goes to the account picked, refused by name as their own Resume is', sp);
   ok(/not logged in/.test(String(sr.on || '')), 'RED, a create that never asks: nobody pressed, and the conversation is ended for good', sr);
+  const [sl, sa, bm, bp] = await Promise.all([signedLater(), signedLater(applied), byPool({ model: OPUS, modelKept: true }, { model: SON }), byPool({ model: OPUS, modelKept: true }, { model: SON, agents: POOLS })]);
+  ok(sl.first === 'pool-p1' && sl.then === 'the pick' && sl.after === 'the pick', '…that login signed in later: the next Restart a person presses lands on the account picked, and it stays there', sl);
+  ok(sa.first === 'pool-p1' && sa.then === 'pool-p1', 'RED (c661091de), a start that stood in notes the pick as applied: the Restart after the sign-in stays on the pool, the pick is lost', sa);
+  ok(bm.on === 'sub-b2' && bm.model === OPUS, 'a move BACK from the fallback names the model the conversation had before it: that model, on the picked account too', bm);
+  ok(bp.on === 'sub-b2' && bp.model === SON, 'RED, a page that takes it for the pool\'s own choice: it gives way to the saved model', bp);
+  // (r15159, its own readers) «can it start one» is that start's own answer; where the conversation went is said; a run not known
+  const LAPSED = ".some((m) => (accounts.serveStateOf(m.id) || {}).state !== 'lapsed')", HELD = '!canStart(now.account, held)', TOLD = 'if (data._pickPutOff && !data.keeperSid) {';
+  const signedIn = M.load('src/ws-create.js', anchored(WC, LAPSED, '.length > 0', 'a pool can start with any member signed in'), 'any-signed-in'), anyModel = ruleBy(HELD, "!canStart(now.account, '')", 'any-model'), silent = M.load('src/ws-create.js', anchored(WC, TOLD, 'if (false) {', 'the stand-in is not said'), 'stand-in-silent');
+  const heard = async (account, creatorMod) => { const said = [], x = await byPool({}, { account, creatorMod, over: { serverNotice: (key, words, o) => { said.push({ key, words, o }); return 1; } } }); return { on: x.on, said: said.filter((n) => /^pick-put-off-/.test(n.key)) }; };
+  const BACK = { model: OPUS, modelKept: true };
+  const [lp, lr, kp, kr, hs, hn, hr] = await Promise.all([byPool({}, { account: 'pool-p9' }), byPool({}, { account: 'pool-p9', creatorMod: signedIn }), byPool(BACK, { account: 'pv-mirror' }), byPool(BACK, { account: 'pv-mirror', creatorMod: anyModel }), heard('sub-out'), heard('sub-b2'), heard('sub-out', silent)]);
+  ok(lp.on === 'pool-p1', 'a picked pool whose signed-in members\' subscriptions all ended cannot start one: the run\'s pool stands, nobody pressing', lp);
+  ok(/inactive subscription/.test(String(lr.on || '')), 'RED, a pool asked only for a member signed in: the start is refused, the conversation is ended for good', lr);
+  ok(kp.on === 'pool-p1' && kp.model === OPUS, 'a move back whose picked provider does not serve the conversation\'s own model: the pool stands, on that model', kp);
+  ok(/does not serve the model/.test(String(kr.on || '')), 'RED, a rule that asks the provider for any model: refused, the conversation is ended for good', kr);
+  ok(hs.on === 'pool-p1' && hs.said.length === 1 && hs.said[0].key.endsWith(':sub-out') && hs.said[0].words.includes(RUN.name) && hs.said[0].words.includes('Old Max') && hs.said[0].o.i18n.params.account === 'Old Max' && hn.said.length === 0, 'a stand-in is SAID, once, by the conversation\'s name and the account\'s; a restart that went to the pick says nothing', { hs, hn });
+  ok(hr.on === 'pool-p1' && hr.said.length === 0, 'RED, the form before: the conversation stays off the account picked for it and no one is told', hr);
+  // 主开发 r15186: A MODEL PICKED SINCE THE FALLBACK BEGAN stands over the one from before it (`at` = saved as the fallback began, null = its record does not say)
+  const HAI = 'claude-haiku-4-5', SINCE = 'const since = ask.modelKept === true && r && ', firstWins = ruleBy(SINCE, 'const since = false && ', 'first-model-wins'), anyRow = M.load('src/ws-create.js', anchored(WC, "require('./model-family.js').loginModel(model)", 'true', 'a pool is taken to serve any word'), 'any-word');
+  const backOn = async (at, saved, creatorMod, account) => {
+    const L = await life({ saved: { ...POOLED, model: SON }, creatorMod });
+    L.run.session._poolFallback = { poolId: 'pool-p1', provider: 'pv-mirror', fromModel: OPUS, toModel: 'mirror-1', at: 1, by: 'pool', ...(at === null ? {} : { savedModel: at }) }; L.save({ model: saved, ...(account ? { account } : {}) });
+    const x = await L.restart((P, run, cid) => { AGENTS._poolColdRestart.call(P.app, { backend: 'claude', backendSessionId: cid, serverId: run.id, cwd: CWD, name: RUN.name, mode: 'chat', ...BACK }, 'pool-p1'); });
+    return `${x.account || x.none} ${flag(L.run, '--model')}`;
+  };
+  const [sn, sm, su, sv, sb, s1, s2] = await Promise.all([backOn(SON, HAI), backOn(SON, SON), backOn(null, HAI), backOn(SON, 'mirror-1'), backOn(SON, HAI, undefined, 'sub-b2'), backOn(SON, HAI, firstWins), backOn(SON, 'mirror-1', anyRow)]);
+  ok(sn === `pool-p1 ${HAI}` && sb === `sub-b2 ${HAI}`, 'a move back, another model picked for the conversation since the fallback began: the picked one, not the one from before it — on the account picked meanwhile too', { sn, sb });
+  ok(sm === `pool-p1 ${OPUS}` && su === `pool-p1 ${OPUS}`, '…nothing picked since, or a record that does not say what was saved then: the one from before the fallback', { sm, su });
+  ok(sv === `pool-p1 ${OPUS}`, '…picked among the provider\'s own rows, which no login can be commanded with: the one from before the fallback', sv);
+  ok(s1 === `pool-p1 ${OPUS}`, 'RED, a rule that never asks what was picked since: the older model takes the pick\'s place', s1);
+  ok(s2 === 'pool-p1 mirror-1', 'RED, a create that takes any word for a login\'s: the login is started on the provider\'s own row', s2);
   ok(ef.out.effort === RUN.effort && originOf(ef) === ef.run.session._effortOrigin && originOf(ef) === 'chosen' && ef.frame.spawnOriginHint.effort !== 'chosen', 'the run\'s effort keeps the origin it had, through the page\'s own frame (its hint speaks of what the page resolved: nothing)', { was: ef.run.session._effortOrigin, now: originOf(ef), hint: ef.frame.spawnOriginHint });
   ok(er.out.effort === RUN.effort && originOf(er) === er.frame.spawnOriginHint.effort, 'RED, the test read after the hint: the same effort, said to be the agent\'s own config\'s', { now: originOf(er) });
   ok(fg.recreate && same(fg.out, wantOf()), 'a restart refused for a missing folder, then confirmed: still that restart — the run\'s permission, effort, account and name', fg);
@@ -365,6 +413,7 @@ say('— ⑥ THE PURE RULE\'s rows, and the census of the doors');
       'a harness with no accounts is told none': !('accountId' in R.restartCarry(D(), run, { strictest: '', accounts: false }).data),
       'the run\'s effort keeps the origin it had': R.restartCarry(D(), run, o).effortOrigin === 'conversation',
       'the hub\'s own «Session 3» is carried, never made a given name — also when the page hands the same word back': [undefined, 'Session 3'].every((n) => { const c = R.restartCarry(D({ sessionName: n }), run, o); return c.data.sessionName === 'Session 3' && c.nameExplicit === false; }),
+      'the spawn log says the model where the pool\'s own was given back, and only there': [{ modelOf: { account: 'p-1', saved: 'm-1' } }, {}].map((x) => / model=m-1\(saved\)$/.test(R.restartLine('claude', 'c-1', R.restartCarry(D({ accountId: 'a-2', model: 'm-2', restartOf: { run: 'w-1', states: ['account'], ...x } }), run, o)))).join() === 'true,false',
       '…and a person\'s saved name beats it': R.restartCarry(D({ sessionName: 'Mine' }), run, o).from.name === 'saved',
       'a run of ANOTHER conversation or harness gives nothing (the narrower road)': [D({ resumeId: 'c-2' }), D({ backend: 'codex' })].every((d) => R.restartCarry(d, run, o).data.permissionMode === 'default'),
       'a harness that declares no strictest mode: nothing is stated': R.restartCarry(D(), null, { strictest: '', accounts: true }).data.permissionMode === undefined,
@@ -384,6 +433,12 @@ say('— ⑥ THE PURE RULE\'s rows, and the census of the doors');
       'an effort whose origin its record does not say is the conversation\'s own; none laid, none said': [{ _effortOrigin: null }, { _effort: null }].map((x) => String(R.restartCarry(D(), R.runValuesOf({ ...s, ...x }), o).effortOrigin)).join() === 'conversation,null',
       'a picked account is asked whether it can start only where nobody pressed; it gives way only when it cannot': [[{ alone: true }, false], [{ alone: true }, true], [{}, false]].map(([ask, can]) => { const asked = [], c = R.restartCarry(D({ restartOf: { run: 'w-1', states: [], ...ask }, savedPicks: { account: 'a-2' }, accountId: 'a-2' }), { ...run, saved: { id: 'c-1', permission: '', effort: '', account: '' } }, { ...o, canStart: (x) => { asked.push(x); return can; } }); return `${c.from.account} ${c.data.accountId} [${asked}]`; }).join(' | ') === 'stands-in subscription [a-2] | picked a-2 [a-2] | picked a-2 []',
       'a pool\'s model stays where the create lands on that pool, the run known or not': [run, null].every((r) => !('model' in R.restartCarry(D({ accountId: 'p-1', model: 'm-2', restartOf: { run: 'w-1', states: r ? ['account'] : [], modelOf: { account: 'p-1', saved: 'm-1' } } }), r, o).data)),
+      // r15186
+      'a login can be commanded with Claude Code\'s own words alone, never a provider\'s row': ((f) => ['claude-opus-4-1', 'claude-sonnet-4-5[1m]', 'sonnet', 'opus[1m]'].every(f) && !['anthropic/claude-opus-4', 'claude-opus-4@20250514', 'us.anthropic.claude-opus-4-v1:0', 'mirror-1', 'gpt-5', '', null].some(f))(require(path.join(REPO, 'src/model-family.js')).loginModel),
+      // r15159, its own readers: a run not known, nobody pressing
+      'a run not known, nobody pressing: the account saved with the conversation, over the pool the door names; one that cannot start: the pool, and the pick noted as not applied': [true, false].map((can) => { const c = R.restartCarry(D({ accountId: 'p-1', restartOf: { run: 'w-1', states: [], alone: true }, savedPicks: { permission: 'plan', account: 'a-2' } }), null, { ...o, canStart: () => can }); return `${c.from.account} ${c.data.accountId} ${c.data.savedPicks ? `[${c.data.savedPicks.permission},${c.data.savedPicks.account}]` : '-'} ${c.putOff || '-'}`; }).join(' | ') === 'saved a-2 - - | stands-in undefined [plan,] a-2',
+      '…a restart the person pressed, or a conversation held in one account\'s own store: the account its door names': [[{}, {}], [{ alone: true }, { bound: true }]].every(([ask, more]) => { const c = R.restartCarry(D({ accountId: 'p-1', restartOf: { run: 'w-1', states: [], ...ask }, savedPicks: { account: 'a-2' } }), null, { ...o, ...more, canStart: () => true }); return !('accountId' in c.data) && c.from.account === 'saved'; }),
+      'the picked account is asked for the model that start is held to: a locked one, a move back\'s own; never the pool\'s, never one that gives way': [{ modelLock: true }, { restartOf: { modelKept: true } }, { restartOf: { modelOf: { account: 'p-1', saved: 'm-1' } } }, { modelLock: true, restartOf: { modelOf: { account: 'p-1', saved: 'm-1' } } }, {}].map((x) => { const got = []; R.restartCarry(D({ accountId: 'p-1', model: 'm-2', ...x, restartOf: { run: 'w-1', states: [], alone: true, ...(x.restartOf || {}) }, savedPicks: { account: 'a-2' } }), { ...run, saved: { id: 'c-1', permission: '', effort: '', account: '' } }, { ...o, canStart: (a, m) => { got.push(m); return true; } }); return got.join() || '∅'; }).join() === 'm-2,m-2,∅,m-1,∅',
     }; };
   const good = rows(RC);
   for (const [name, yes] of Object.entries(good)) ok(yes === true, name);

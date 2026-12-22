@@ -288,6 +288,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           { const MP = require('./model-providers.js');
             for (const k of ['model', 'lockModel']) if (data[k] != null && data[k] !== '') { const named = MP.namedModel(data[k]); if (!named) console.warn(`[create] ${k} is not a model id — dropped, the default spawns`); data[k] = named || undefined; } }
           { const m = data.restartOf && data.restartOf.modelOf; if (m && typeof m === 'object') m.saved = require('./model-providers.js').namedModel(m.saved) || ''; }   // r15131: …and the saved model a restart may go back to
+          if (data.restartOf && data.restartOf.modelSaved !== undefined) data.restartOf.modelSaved = require('./model-providers.js').namedModel(data.restartOf.modelSaved) || '';   // r15186: …and the one saved beside a move back
           // An ACP harness whose executable is not on this machine (S8) is refused by THE ONE verdict below
           // (cliCmds.forSpawn's cli-missing, lane cli-shell-truth) — one road for every harness, before any spawn.
           // Writer-sweep options per backend (P1 codex double-writer, see
@@ -454,11 +455,13 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // 主开发 r15027: A RESTART CARRIES THE ENDING RUN's OWN VALUES — the door that ended a run names it (`restartOf`), and its
           // permission, effort, account and name (noted as it ended) go over this create's saved ones; what the press itself chose stands;
           // a value not known takes the narrower road. The rule is PURE src/resume-continuity.js restartCarry (r15096: over a pick saved since that run began it lays nothing); the model's ladder is untouched
+          // r15131: can a picked account start one here? A login's own spawn answer (a pool: any member signed in whose subscription still serves; a provider: a model it can start, `held` = the one this start is held to); accounts not read yet are no «cannot»; a paired machine may hold the login itself, so there it is not asked
+          const canStart = (acct, held = '') => { try { const a = accounts.get(acct); if (a && a.type === 'pooled') return accounts.poolMembers(acct).some((m) => (accounts.serveStateOf(m.id) || {}).state !== 'lapsed'); const m = accounts.providerModelFor(acct, backend, held); if (m && !m.ok) return false; accounts.resolveForSpawn(acct, backend); return true; } catch (e) { return !!(e && e.code === 'accounts_unread'); } };
+          const serves = (acct, model) => { try { const m = accounts.providerModelFor(acct, backend, model); return m ? !!m.ok : require('./model-family.js').loginModel(model); } catch { return false; } };   // r15186: can a start on that account be commanded with it (a provider answers for its own rows; a login or a pool of them takes the CLI's own words)
           const carry = data.resume && data.resumeId && !data.fork && data.restartOf
             ? restartCarry(data, require('./server/conversation-ops.js').runOf(activeSessions, data.restartOf.run), { strictest: SP.strictestPermission || '', accounts: !!(harness && harness.creds), bound: !data.hostId && !!(harness && harness.store && harness.store.accountBound === true),
-              // r15131: can a picked account start one here? A login's own spawn answer (a pool: any member signed in); accounts not read yet are no «cannot»; a paired machine may hold the login itself, so there it is not asked
-              canStart: data.hostId ? null : (acct) => { try { const a = accounts.get(acct); if (a && a.type === 'pooled') return accounts.poolMembers(acct).length > 0; accounts.resolveForSpawn(acct, backend); return true; } catch (e) { return !!(e && e.code === 'accounts_unread'); } } }) : null;
-          if (carry) { Object.assign(data, carry.data); console.log(restartLine(backend, data.resumeId, carry)); }
+              canStart: data.hostId ? null : canStart, serves }) : null;
+          if (carry) { Object.assign(data, carry.data); data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry)); }
           // A RESUME THAT STATES NO ACCOUNT GOES TO THE ACCOUNT ITS CONVERSATION IS HELD ON (lane dead-socket-keeps-chat-meta
           // r2 — the ONE seam every door crosses: the page's Resume, the For-you reply reopen, an automation's open): the
           // conversation's stopped row names it (a kept meta's, the account root whose index lists it); a harness that keeps
@@ -1110,7 +1113,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             const pooledPv = !data.hostId && spawnAccount && spawnAccount.pooled && spawnAccount.kind === 'provider' && /^pv-/.test(String(spawnAccount.poolTarget || '')) ? String(spawnAccount.poolTarget) : null;
             if (pooledPv) {
               // the record a move onto this fallback left in the engine's carry (the resume of a conversation the pool moved): the session takes it now
-              if (data.resumeId && !data.fork) { try { const rec = poolChooser?.(spawnAccount.id, { resumeOf: String(data.resumeId), carryRecord: true }); if (rec && rec.provider === pooledPv) poolFallbackRec = rec; } catch { } }
+              if (data.resumeId && !data.fork) { try { const rec = poolChooser?.(spawnAccount.id, { resumeOf: String(data.resumeId), carryRecord: true }); if (rec && rec.provider === pooledPv) { const was = data.restartOf && data.restartOf.modelOf; poolFallbackRec = was && typeof was.saved === 'string' ? { ...rec, savedModel: was.saved } : rec; } } catch { } }   // r15186: …with the model saved beside the conversation as the fallback began (one saved since stands at the move back)
               const pm = pvModelOf(pooledPv);
               if (pm && !pm.ok) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, scope: 'action', code: pm.code, message: pm.message })); return; }
               if (pm) {   // the member's own row is what the spawn COMMANDS (the command was fixed before the member was known)
@@ -2092,6 +2095,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data._contextRefused && !data.keeperSid) {
             const said = LOCKCTX.NO_LONG_CONTEXT, model = data._contextRefused, name = String(data.name || data.sessionName || '').slice(0, 80) || 'This conversation';
             try { serverNotice?.(`lock-context-${id}`, said.replace(/\{(model|name)\}/g, (m, k) => (k === 'model' ? model : name)), { level: 2, i18n: { key: said, params: { model, name } }, journal: `model ${model}` }); } catch { }   // B-ae8c step two (W6)
+          }
+          // r15159 (its own readers): a restart nobody pressed that could not go to the account picked for the conversation — said once a pick, by name
+          if (data._pickPutOff && !data.keeperSid) {
+            const RCY = require('./resume-continuity.js'), at = String(data._pickPutOff), params = { name: String(session.name || '').slice(0, 80) || 'This conversation', account: String((() => { try { return accounts?.get?.(at)?.name || accounts?.providerRecordOf?.(at)?.label; } catch { return null; } })() || at).slice(0, 80) };
+            try { serverNotice?.(`pick-put-off-${backend}:${data.resumeId}:${at}`, RCY.PUT_OFF.replace(/\{(name|account)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: RCY.PUT_OFF, params }, journal: `account ${at}` }); } catch { }
           }
           // THE MODEL / EFFORT VERDICT's word (主开发 r5749 (5)): the pair this start did NOT send, said once a conversation, by name
           if (data._effortSaid && !data.keeperSid) {

@@ -65,4 +65,8 @@ function projectCacheForFamily(cache, fam) {
   }
   return { ...cache, scopedWeekly, spareScoped };
 }
-module.exports = { familyOfModel, familyOfScopedBucket, projectCacheForFamily, setCatalogFamilies, SEED_FAMILIES: Object.freeze([...SEED_FAMILIES]) };
+// (主开发 r15186) A MODEL A LOGIN CAN BE COMMANDED WITH: Claude Code's own word for one (an alias, a claude-… id) of a family this module
+// can name. A provider's own row («vendor/claude-…», «…@date», its own names) is that provider's alone: a move back from it never commands it.
+function loginModel(model) { const m = String(model || '').trim(); return /^(claude-[a-z0-9][a-z0-9.-]*|[a-z]+)(\[1m\])?$/i.test(m) && !!familyOfModel(m); }
+
+module.exports = { familyOfModel, loginModel, familyOfScopedBucket, projectCacheForFamily, setCatalogFamilies, SEED_FAMILIES: Object.freeze([...SEED_FAMILIES]) };

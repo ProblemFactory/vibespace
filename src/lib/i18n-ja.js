@@ -4087,6 +4087,7 @@ export default {
   "checking accounts on {host}…": "{host} のアカウントを確認中…",
   "checking {host}…": "{host} を確認中…",
   "checking…": "確認中…",
+  "{name}: {account}, the account picked for this conversation, cannot start it now — it was restarted where it ran before. The pick is kept: once that account can start it, the next restart goes there.": "「{name}」：この会話に選ばれたアカウント {account} では今は開始できません——これまでのアカウントで再起動しました。選択はそのまま残り、そのアカウントで開始できるようになると、次の再起動でそちらに移ります。",
   "click “List shared drives” or paste an id": "「共有ドライブを一覧」をクリック、または id を貼り付け",
   "couldn’t reach {host} — account availability unknown": "{host} に到達できません — アカウントの利用可否は不明です",
   "e.g. 5173, or 10.0.0.5:8080 to forward a machine on its LAN": "例：5173、または LAN 内のマシンを転送する場合は 10.0.0.5:8080",

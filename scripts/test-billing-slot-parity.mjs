@@ -279,6 +279,7 @@ export const ROWS = Object.freeze([
   ['resolveForSpawn', 'src/server/cli-usage-door.js', 'readOnce', 'readings', 1],   // a usage probe spawned under the account
   ['resolveForSpawn', 'src/server/permission-rules.js', 'runOracle', 'spend', 1],   // the account the permission oracle's billed check runs under
   ['resolveForSpawn', 'src/ws-create.js', 'createBody', 'spend', 1],   // the account a created conversation spawns under
+  ['resolveForSpawn', 'src/ws-create.js', 'canStart', 'spend', 1],   // r15131: a restart nobody pressed asks whether the account picked for the conversation can start here
   ['sessionAuth@server.js', 'server.js', 'activeSessionsPayload', 'routes', 1],
   ['sessionAuth@src/routes/sessions.js', 'src/routes/sessions.js', 'setup', 'routes', 1],
   ['setConversationPin', 'src/server/account-usage-routes.js', '(module)', 'routes', 1],
@@ -645,6 +646,7 @@ export const CONSUMERS = Object.freeze({
   "cliHomes": {"file": "src/accounts.js", "fields": ["key", "dir"], "why": "B-0444: returns a harness's CLI homes [{key, dir}]; poolCurrent names the home a NEW conversation of a pool would run under (its current member's) — the path a model menu reads, never a billing answer"},
   "cliDoor": {"file": "src/routes/provider-models.js", "fields": null, "why": "Builds the CLI-models door handler; cliTarget's account keys the listing request inside it, and the factory hands back only the handler.", "gap": "Returns an Express request handler (a closure); its outcome is an HTTP response, not a value any caller reads."},
   "consumeResetCreditFor": {"file": "src/server/usage-pool-engine.js", "fields": ["preview"], "why": "The manual reset-credit use: spends via writeResetCredit on resetCreditPreview's key inside; its return echoes that preview for the route."},
+  "canStart": {"file": "src/ws-create.js", "fields": [], "why": "r15131 a restart nobody pressed: resolveForSpawn is asked only whether the account picked for the conversation can start here (a login signed out cannot); the arrow answers true or false — no account leaves it"},
   "createBody": {"file": "src/ws-create.js", "fields": [], "why": "The create path spawns on resolveForSpawn's account and stamps the held member on the session; the async body returns nothing."},
   "executeFallbackBack": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-d578 F3a: a move BACK made — heldPoolMemberFor names the fallback it leaves, fallbackBackTarget the member (re-judged after the record landed); it restarts there and returns {moved, why} only."},
   "fallbackMoveBack": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-d578 F3a: the person's press — queues each conversation held by a fallback (heldPoolMemberFor) whose way back fallbackBackTarget names; returns {queued} only."},

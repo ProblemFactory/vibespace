@@ -65,7 +65,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
   // effort, account and name from the run it names (resume-continuity restartCarry), the person's saved ones where that run is not known
   const restartOf = str(it.restartOf);
   // r15131: a POOL's restart names its pool, as the page's own does (an account saved since the run began stands over it — the create's rule);
-  // `own` = the person moved THIS conversation: the pool is stated; the move's model is that pool's choice, with what is saved beside it
+  // `own` = the person moved THIS conversation: the pool is stated; the move's model is that pool's choice, with what is saved beside it; `modelKept` = a move back's: the conversation's own, with what is saved now (r15186)
   const pool = restartOf ? str(it.pool) : '';
   const permission = c.permission !== undefined || restartOf ? c.permission : d.permission;
   const pin = c.poolPin && typeof c.poolPin === 'object' && typeof c.poolPin.memberId === 'string' ? c.poolPin : null;
@@ -78,7 +78,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
     tools: c.tools && typeof c.tools === 'object' && !Array.isArray(c.tools) ? c.tools : undefined, // lane new-session-form: the 「可用工具」 pick (the spawn re-judges it)
     spawnOriginHint: { model: modelPick.origin, effort: effortPick.origin },
     resume: true, resumeId: conv.id, cols: 120, rows: 30, reqId: str(reqId) || undefined,
-    restartOf: restartOf ? { run: restartOf, states: pool && it.own === true ? ['account'] : [], ...(it.own === true ? {} : { alone: true }), ...(pool && str(it.model) ? { modelOf: { account: pool, saved: modelPick.value || '' } } : {}) } : undefined,
+    restartOf: restartOf ? { run: restartOf, states: pool && it.own === true ? ['account'] : [], ...(it.own === true ? {} : { alone: true }), ...(pool && str(it.model) && it.modelKept === true ? { modelKept: true, modelSaved: modelPick.value || '' } : {}), ...(pool && str(it.model) && it.modelKept !== true ? { modelOf: { account: pool, saved: modelPick.value || '' } } : {}) } : undefined,
     savedPicks: { permission: str(c.permission), effort: str(c.effort), account: str(c.account) },   // 主开发 r15096: what is saved now, as the page's resume says it (a restart compares it with what was saved as the run began)
     taskId: str(taskId) || undefined,
     accountId: pool || str(c.account) || undefined,

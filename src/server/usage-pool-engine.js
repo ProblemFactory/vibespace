@@ -650,7 +650,7 @@ const usageReadingForYou = require('./usage-reading-for-you.js').create({ app, t
 // session is not running stop vetoing its placement; 5h/7d always count
 // (nested buckets); an unknown family means NO projection — today's
 // conservative semantics, never a relaxation on ignorance.
-const { familyOfModel, projectCacheForFamily, SEED_FAMILIES } = require('../model-family.js');
+const { familyOfModel, loginModel, projectCacheForFamily, SEED_FAMILIES } = require('../model-family.js');
 // THE POOL'S BASIS (lane account-reset-door K1 r2, after .397) — A FACT OF ONE POOL. A decision compares the members of ONE
 // pool; every reading inside it stands on one basis, decided by what THAT pool compares: its membership (read now) + the ids
 // its own last switch pass compared beyond it (the default's current member, each of its conversations' billing member — a
@@ -4650,7 +4650,7 @@ function requestHeldRestart(session, now = Date.now()) {
     if (!cur || cur === held) return false;
     if (now - (Number(session._heldRestartAskedAt) || 0) < HELD_RESTART_GAP_MS) return false;
     if (!bsid) { console.log(`[pool] ${session._webuiId}: holds ${held}'s login while the pool is on ${cur}, and has no conversation id to restart by — it waits for ${held}'s reset`); session._heldRestartAskedAt = now; return false; }   // members by their codes (r5961 (f))
-    const r = sendColdRestart(poolId, [{ serverId: session._webuiId, backend: session.backend || 'claude', backendSessionId: bsid, cwd: session.cwd || null, name: session.name || null, host: session.host || null, to: cur, ...(live && live.model ? { model: live.model } : {}) }], now);
+    const r = sendColdRestart(poolId, [{ serverId: session._webuiId, backend: session.backend || 'claude', backendSessionId: bsid, cwd: session.cwd || null, name: session.name || null, host: session.host || null, to: cur, ...(live && live.model ? { model: live.model, ...(live.back ? { modelKept: true } : {}) } : {}) }], now);
     if (r.sent) {
       console.log(`[pool] ${session._webuiId}: holds ${held}'s login while the pool is on ${cur} — its restart there went out (${r.page.length ? 'the page that shows it' : 'the hub'}; no continue into the held login)`);   // members by their codes (r5913 (9))
       global.__vsEvent?.('pool-held-restart', String(poolId));
@@ -5016,7 +5016,7 @@ async function hubStart(poolId, t, road, identity) {
       return { ok: false, why: 'a person ended it' };
     }
     restartLine(poolId, tl, s, 'restarted');   // owed to the resumed conversation: said by it, once it exists
-    const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', restartOf: t.serverId, pool: poolId, ...(t.own === true ? { own: true } : {}), ...(t.model ? { model: t.model } : {}) }, { by: 'pool-restart' });   // 主开发 r15027: it names the run it ended (the end's own body noted what that run had)
+    const res = await road.reopen({ sessionKey: key, cwd: t.cwd || '', restartOf: t.serverId, pool: poolId, ...(t.own === true ? { own: true } : {}), ...(t.model ? { model: t.model, ...(t.modelKept === true ? { modelKept: true } : {}) } : {}) }, { by: 'pool-restart' });   // 主开发 r15027: it names the run it ended (the end's own body noted what that run had)
     if (!res || res.ok === false) throw new Error((res && (res.code || 'resume refused')) || 'resume failed');
     try { spendGuard.note({ reason: 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
     // (主开发 r6083 (a)) THE WINDOW ENDS AT THE REOPEN's RETURN: a person's end noted while the reopen was in flight is read ONCE MORE here,
@@ -10531,7 +10531,7 @@ function applyCrossMove(poolId, sid, s2, fromId, d, now = Date.now(), { why = 'c
     console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} — its restart waits (${whyWait}): ${made ? `the move is undone — ${linkWord}, nothing carried` : 'nothing re-pointed'}`);
     if (typeof onWait === 'function') { try { onWait(whyWait); } catch { } }
   };
-  const r = sendColdRestart(poolId, [{ serverId: sid, backend: convBackend(s2), backendSessionId: bsid, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, model: x.toModel, to: d.to, ...(own ? { own: true } : {}), go, waited }], now, { pressed, toPage });
+  const r = sendColdRestart(poolId, [{ serverId: sid, backend: convBackend(s2), backendSessionId: bsid, cwd: s2.cwd || null, name: s2.name || null, host: s2.host || null, model: x.toModel, ...(x.back ? { modelKept: true } : {}), to: d.to, ...(own ? { own: true } : {}), go, waited }], now, { pressed, toPage });
   if (!r.sent) {
     const w = (r.waits[0] || {}).why || 'in-flight';
     if (!waitedOnce) console.log(`[pool] cross-provider ${poolId}/${sid}: ${fromId || '?'} → ${d.to} waits — its restart could not be asked now (${w}); nothing re-pointed`);
@@ -10822,19 +10822,22 @@ const FB_CAN_RETURN_LINE = '{member} ({memberProvider}) can serve again — Move
 const FB_GONE_RETURN_LINE = '{provider} was removed — this conversation can move back to {member} ({memberProvider})';
 const FB_GONE_STUCK_LINE = '{provider} was removed — this conversation cannot continue on {provider}: no member can serve now — Move back when one can';
 const FB_NO_RECORD_LINE = '{provider} has no record of the model this conversation came from — the pool does not move it back by itself';
+/** (主开发 r15186) THE MODEL A MOVE BACK IS FOR: the one the person picked in this conversation SINCE the fallback began (the newest act
+ *  wins), where a login can be commanded with it (a provider's own row cannot); else the one it came from. The member is judged for it. */
+const backModelOf = (record, s2) => (s2 && (Number(s2._pickedModelAt) || 0) > (Number(record.at) || 0) && loginModel(s2._pickedModel) ? s2._pickedModel : record.fromModel);
 /** (r3338 (2)) THE WAY BACK's VERDICT WITH ITS REASON → { to, why } — `to` the member (or null); `why` (when null): 'no-first-model'
  *  (no record of the model it came from), 'family-unknown' (that model's family cannot be read), 'default-lapsed' (the pool's default
  *  member has lapsed — the verdict-only ask fails closed on both, r3319), 'no-member' (no member can take it now: the ordinary wait) */
 function fallbackBackVerdict(poolId, record, now = Date.now(), s2 = null, sid = null) {
   if (!record || !record.fromModel) return { to: null, why: 'no-first-model' };   // (r3319 MUST) the target is never a guess
-  const fam = familyOfModel(record.fromModel);
+  const model = backModelOf(record, s2), fam = familyOfModel(model);
   if (!fam) return { to: null, why: 'family-unknown' };
   const cur = accounts.poolCurrent(poolId), membership = poolMembershipOf(poolId);
   const staleDefault = !!cur && Array.isArray(membership) && membership.length > 0 && !membership.includes(cur);
   if (!staleDefault && memberServeLapsed(cur)) return { to: null, why: 'default-lapsed' };
   // `hinted`: no PROVING placement (a member read as reset but unconfirmed is the guess a new conversation would test — never where
   // a conversation is moved back) and no spare-lane placing; the claim check is verdictOnly's own
-  const to = poolChooserForModel(poolId, { model: record.fromModel, hinted: true, verdictOnly: true });
+  const to = poolChooserForModel(poolId, { model, hinted: true, verdictOnly: true });
   if (!to || /^pv-/.test(String(to))) return { to: null, why: 'no-member' };
   // (r3319 (6), r3338 (3)) the member's own judgement under the FIRST model's family, explicit — the session only adds the walls THIS
   // conversation met since it moved (its walls on the member it LEFT are the old server id's: one restart and a dwell at most)
@@ -10900,7 +10903,7 @@ async function executeFallbackBack(e, now = Date.now()) {
   if (inTurnOf(s3)) { try { await writeFallbackRecord(s3, rec); } catch { } _fbInFlight.delete(e.sid); queueFallbackMove(e.poolId, e.sid, to, e.by, now); if (e.own) ownPress(e.sid); return { moved: false, why: 'in-turn' }; }   // (r3319 (2), r3338 (5)) in this order: the record put back as it was (no `back`), then the in-flight mark dropped (else the entry stays the one in flight and is never queued), then queued again   // the in-flight mark goes first, or the entry would be the one in flight (never queued again)
   s3._poolFallback = back;
   const pv = poolProviderOf(a);
-  const d = { to, cross: { from: providerLabel(pv(held)), fromId: held, to: providerLabel(pv(to)), toId: providerKey(pv(to)), model: rec.toModel || null, toModel: rec.fromModel || null, fallbackOnly: false, back: true, removed: removed2 } };
+  const d = { to, cross: { from: providerLabel(pv(held)), fromId: held, to: providerLabel(pv(to)), toId: providerKey(pv(to)), model: rec.toModel || null, toModel: backModelOf(rec, s3) || null, fallbackOnly: false, back: true, removed: removed2 } };
   // (r6039 (2)) a hub restart that waits AFTER this answered: the record as it was (no `back`) — never half-moved
   const onWait = () => { s3._poolFallback = rec; Promise.resolve().then(() => writeFallbackRecord(s3, rec)).catch(() => { }); _fbMovedRecently.delete(String(e.sid)); const w = _fbLanding.get(String(s3.claudeSessionId || s3.backendSessionId || '')); if (w) w.done('unseen'); };
   const r = applyCrossMove(e.poolId, e.sid, s3, held, d, Date.now(), { why: 'fallback-back', quiet: true, onWait, own: e.own === true });
