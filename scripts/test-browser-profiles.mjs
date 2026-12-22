@@ -925,8 +925,23 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
   const l2 = [];
   mk({ homeDir: H13b, log: { warn: (s) => l2.push(String(s)), log() { } } }).envFor({ browserKey: 'bk-13131302', integrationOn: true, cwd: PROJ });
   const dl = l2.find((l) => /drops `profile`/.test(l)) || '';
-  ok(gateOf(dl.includes('and ' + path.join(PROJ, 'agent-browser.json'))) && verdictOf(/carried across unchanged/.test(dl)),
-    'the drop line now says what it carried FROM — both files — so it is not read as "your config was ignored"');
+  // 主开发 r15003 (row 3697, the first reading of this driver-handed leg at the unit's tip): the line names BOTH files — the home's
+  // config by its fixed relative name, the project's file by its CODE NAME (r14847: never the folder a person chose) — and still says
+  // the other keys are carried across unchanged; the negative beside the positive: the project folder's path is NOT in it
+  const FROM_BOTH = `Every other key of ~/${B.USER_CONFIG_REL} and the project's ${B.PROJECT_CONFIG_NAME} is carried across unchanged`;
+  ok(gateOf(dl.includes(FROM_BOTH)) && verdictOf(!dl.includes(PROJ)),
+    'the drop line now says what it carried FROM — both files, the project\'s by its code name and never its folder — so it is not read as "your config was ignored"');
+  { // RED: a copy with the release's line (the project file's full path) fails the negative
+    const REL_LINE = "const carriedFrom = `~/${B.USER_CONFIG_REL}` + (pc && pc.path && !pc.error ? ` and the project's ${B.PROJECT_CONFIG_NAME}` : '');";
+    const m = mutantBE([[REL_LINE, /* stale-pins: kept — the RED copy's text: the release's line, gone on purpose */ "const carriedFrom = `~/${B.USER_CONFIG_REL}` + (pc && pc.path && !pc.error ? ` and ${pc.path}` : '');"]]);
+    const lr = [];
+    if (m.err) ok(false, 'RED setup (r15003): ' + m.err);
+    else {
+      m.mod.create({ dataDir: DATA, homeDir: H13b, serverNotice: null, telemetry: null, serverSetting: NO_FLAG, log: { warn: (s) => lr.push(String(s)), log() { } }, keepOn: () => false, ...SESSION_ENV }).envFor({ browserKey: 'bk-13131309', integrationOn: true, cwd: PROJ });
+      const dr = lr.find((l) => /drops `profile`/.test(l)) || '';
+      ok(!!dr && dr.includes(PROJ) && !dr.includes(FROM_BOTH), 'RED (r15003, a copy with the release\'s line): the drop line holds the project folder\'s path — the negative above fails on it', dr.slice(0, 200));
+    }
+  }
 
   // CONTROLS — each must be the thing it names.
   // (a) no cwd ⇒ round 2's behaviour by construction: user file only, no line
