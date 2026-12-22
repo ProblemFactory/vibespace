@@ -1939,8 +1939,13 @@ class JobManager {
     // (verify r3) — every such entry filed under a cleared job's name loses its words
     // …never ANOTHER job's (lane-redact verify r9): names are not unique — an entry naming (by id, `… (jb-…): …`) only jobs
     // this clear did not take is a same-name job's undelivered notification, kept; one naming a cleared job or no job goes
-    const otherJobsOnly = (e) => { const ids = typeof e.text === 'string' ? e.text.match(/\bjb-[0-9a-f]{8}\b/g) : null; return !!ids && ids.every((id) => !gone.has(id)); };
-    try { if (this.d.redactStash) this.d.redactStash((e) => (e && typeof e.fromName === 'string' && namesBefore.has(e.fromName.replace(/^Background Work · /, '')) && !otherJobsOnly(e) ? { text: CLEARED_TEXT, fromName: 'Background Work · ' + CLEARED_TEXT } : null), { jobIds: [...gone] }); } catch (e) { this.d.log('[jobs] ladder stash rewrite failed:', e.message); }
+    // …and AN ENTRY THAT CARRIES ITS JOB'S FACTS IS ASKED BY THEM (B-0ec4: a parked notice, an owed wake, a delivery that rides one — `meta` / `metas`): its label is
+    // one of its jobs' (the one of that name, else any of them); another job of the same name keeps its own, and a label older than the job's name of today is found
+    const LABEL = 'Background Work · ';
+    const factsOf = (e) => [e.meta, ...(Array.isArray(e.metas) ? e.metas : [])].filter((m) => m && m.jobId);
+    const filedUnder = (e) => { const of = factsOf(e), own = of.filter((m) => LABEL + m.jobName === e.fromName); return of.length ? e.fromName.startsWith(LABEL) && (own.length ? own : of).some((m) => gone.has(m.jobId)) : namesBefore.has(e.fromName.replace(/^Background Work · /, '')); };
+    const otherJobsOnly = (e) => { const ids = !factsOf(e).length && typeof e.text === 'string' ? e.text.match(/\bjb-[0-9a-f]{8}\b/g) : null; return !!ids && ids.every((id) => !gone.has(id)); };
+    try { if (this.d.redactStash) this.d.redactStash((e) => (e && typeof e.fromName === 'string' && filedUnder(e) && !otherJobsOnly(e) ? { text: CLEARED_TEXT, fromName: 'Background Work · ' + CLEARED_TEXT } : null), { jobIds: [...gone] }); } catch (e) { this.d.log('[jobs] ladder stash rewrite failed:', e.message); }
     // a PUBLISHED service's forward is labelled with the service's name (the Ports panel, data/port-forwards.json):
     // relabelled through the same door that labelled it (verify r3) — a running service cleared mid-flight keeps its forward.
     // Found BY ITS LABEL, never by the runtime-only `_pfId` (lane-redact verify r8, reproduced): the forward is persisted and

@@ -1174,7 +1174,7 @@ await leg('⑦ a clear reaches a job\'s own words, and a wake two of them asked 
     const held = await onFile(W, SECRET); jobClear(W); const m = W.deliver.retryPeek(X)[0].meta, out = { held, kept: await onFile(W, SECRET), handed: m.ev.what, name: m.jobName }; W.close(); return out;
   };
   const n = await notice('head'), nx = await notice('cut', red(DEL, 'if (m.ev && m.ev.what && m.ev.what !== CLEARED_TEXT) { m.ev.what = CLEARED_TEXT; any = true; }', '', 'what the job said stays'));
-  ok(n.held && !n.kept && n.handed === "[cleared at the user's request]" && n.name === null, 'a job cleared while its notice waits: what it said is gone from the file and from what the next prompt is handed', n);
+  ok(n.held && !n.kept && n.handed === "[cleared at the user's request]" && n.name === n.handed, 'a job cleared while its notice waits: what it said is gone from the file and from what the next prompt is handed', n);
   ok(nx.held && nx.kept && nx.handed === SECRET, 'RED CONTROL (its facts not asked): the next prompt is handed the cleared words', nx);
   // a job's wake is owed first, then a message rides it: the job cleared, then the message — the card the message left on it goes too
   const both = async (tag, dm = null) => {
@@ -1206,6 +1206,32 @@ await leg('⑦ a clear reaches a job\'s own words, and a wake two of them asked 
   };
   const p = await posting('head'), px = await posting('cut', red(DEL, '          if (e.posting) log(', '          if (false) log(', 'a clear in the middle of a post says nothing'));
   ok(p.card === null && p.said === true && px.said === false, 'a message cleared while its hand-over is being posted: the wake lets the words go, and the log says that the card of that turn may still show them; RED CONTROL (nothing said): the clear is counted as whole', { p, px });
+});
+await leg('⑦ a clear asks a job by its id, and leaves the word that it was one', async () => {
+  const JOBS = 'src/jobs.js', DEL = 'src/server/conversation-deliver.js', { resumedLine } = require(path.join(REPO, 'src/delivery-wake.js')), WORD = "[cleared at the user's request]";
+  // three jobs of one conversation, two of them of ONE name, the third renamed since its result was owed; the REAL engine clears them one by one
+  const scene = async (tag, { jobs = null, dm = null } = {}) => {
+    const W = world('by-id-' + tag, { ...STOPPED, ...(dm ? { DELIVER: dm } : {}) }), xray = W.sessions.get('w-xray'); W.sessions.delete('w-xray'); let start = null;
+    const dir = path.join(W.dataDir, 'jobs-engine'); fs.mkdirSync(dir, { recursive: true });
+    const jm = new (jobs || require(path.join(REPO, JOBS))).JobManager({ dataDir: dir, broadcast() { }, log() { }, redactStash: (m, s) => W.deliver.redactStash(m, s) });
+    Object.assign(jm, { readOnly: false, jobs: new Map(), events: [], pendingNotifs: new Map(), _loadArchive: () => [], _writeArchive: () => ({ ok: true }), _save: () => { }, _rewriteSpills: () => { } });
+    for (const [id, name] of [['jb-0000aa01', 'nightly'], ['jb-0000aa02', 'nightly'], ['jb-0000aa03', 'renamed since']]) jm.jobs.set(id, { id, kind: 'task', name, note: '', cmd: { argv: ['true'], cwd: dir }, envFrom: [], ports: [], schedule: null, action: null, context: null, interaction: { pending: null, answers: [] }, owner: {}, access: {}, runs: [], notifyLog: [], state: 'done' });
+    const owe = (jobId, jobName) => W.deliver.parkEndedWake(X, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · ' + jobName, meta: { jobId, jobName } });
+    W.deliver.registerEndedWake((cid, e) => new Promise((end) => { start = { e, end }; }));
+    owe('jb-0000aa01', 'nightly'); dueNow(W); await until(() => start, 'its start runs');
+    W.sessions.set('w-xray', xray); owe('jb-0000aa02', 'nightly'); owe('jb-0000aa03', 'the name before');   // …it brought xray up: the two others ride it
+    const e = start.e, short = (d) => [d.fromName.replace('Background Work · ', ''), d.meta.jobName].map((x) => (x === WORD ? '-' : String(x))).join('/'), all = () => [e, ...(e.riders || [])].map(short).join();
+    const seen = [all()]; for (const id of ['jb-0000aa02', 'jb-0000aa03', 'jb-0000aa01']) { const r = jm.clearJobs([id], { by: 'owner', at: T0 }); if (r.cleared.join() !== id) throw new Error('NOT FORMED: ' + JSON.stringify(r)); seen.push(all()); }
+    const line = resumedLine(e.metas.map((m) => m.jobName), T0); await W.deliver.whenRetryOnDisk(); const kept = /nightly|the name before/.test(fs.readFileSync(path.join(W.dataDir, 'msg-retry.json'), 'utf8'));   // what the start reads its line's names from
+    start.end({ ok: false, outcome: 'failed', why: 'the scene ends' }); await turns(); W.close(); return { seen: seen.join(' | '), kept, says: line && line.params.what };
+  };
+  const h = await scene('head'), WHOLE = 'nightly/nightly,nightly/nightly,the name before/the name before';
+  ok(h.seen === [WHOLE, 'nightly/nightly,-/-,the name before/the name before', 'nightly/nightly,-/-,-/-', '-/-,-/-,-/-'].join(' | ') && !h.kept, 'a job is found by its id where the wake or its rider has one: another job of the same name keeps its own, and one owed under the name it had before is found', h);
+  ok(h.says === WORD, 'and the conversation resumed for a job cleared since still says that something woke it: the cleared word, no name', h.says);
+  const x = await scene('cut', { jobs: red(JOBS, 'return of.length ? e.fromName.startsWith(LABEL)', 'return false ? e.fromName.startsWith(LABEL)', 'the name alone') });
+  ok(x.seen.startsWith(WHOLE + ' | -/nightly,-/-,') && x.kept, 'RED CONTROL (asked by the name alone): the clear of one takes the other\'s label, and the name a job had before stays on disk', x);
+  const nx = await scene('no-word', { dm: red(DEL, 'if (m.jobName && m.jobName !== CLEARED_TEXT) { m.jobName = CLEARED_TEXT; any = true; }', 'if (m.jobName) { m.jobName = null; any = true; }', 'the name goes, no word stays') });
+  ok(nx.says === null, 'RED CONTROL (nothing left in the name\'s place): the resumed conversation says nothing of why it runs', nx);
 });
 await leg('⑦ nothing changed, nothing written', async () => {
   const scene = async (tag, ge = null) => {

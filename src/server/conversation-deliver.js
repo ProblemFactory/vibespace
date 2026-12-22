@@ -767,7 +767,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       let any = false;
       for (const m of [...metasOf(e), e.meta]) {
         if (!m || !cleared.has(String(m.jobId))) continue;
-        if (m.jobName) { m.jobName = null; any = true; }
+        if (m.jobName && m.jobName !== CLEARED_TEXT) { m.jobName = CLEARED_TEXT; any = true; }   // the word, never nothing: a conversation resumed for this job alone still says that something woke it (resumedLine)
         if (m.ev && m.ev.what && m.ev.what !== CLEARED_TEXT) { m.ev.what = CLEARED_TEXT; any = true; }
         if (m === e.meta && isEnded(e) && e.held.reason) { e.held.reason = ''; any = true; }   // why that job asked: its own words
       }

@@ -2121,8 +2121,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     const g0 = groupGen;
     const r = await fetchJson(`/api/channel-groups/${encodeURIComponent(groupId)}/messages?${q}`);
     if (!r || r.error) return { error: r || {} };
-    if (r.group && groupGen === g0) group = r.group;
-    if (r.group && group) group = withTaken({ ...group, takenBack: r.group.takenBack });
+    if (r.group && groupGen === g0) group = r.group; if (r.group && group) group = withTaken({ ...group, takenBack: r.group.takenBack });
     const recs = r.records || [];
     if (recs.length) oldest = Number(recs[0].at) || 0;
     return { n: place(recs, { prepend }) };
