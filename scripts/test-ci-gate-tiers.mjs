@@ -661,6 +661,51 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
   ok(lsel.selected.map((s) => s.name).sort().join() === 'test-cc,test-ci,test-cq,test-cr,test-ct',
     `require(REPO + '/src/x'), require(\`\${REPO}/src/x\`), import(REPO + '/src/x'), require.resolve('../src/x') and createRequire(...)('../src/x') all select the suite (${lsel.selected.map((s) => s.name).sort().join()})`);
   ok(['test-cc', 'test-ct', 'test-ci', 'test-cr', 'test-cq'].every((n) => /^loads src\/b\.js/.test(lsel.why.get(n) || '')), 'each says "loads" (a load, walked), never "names"');
+  // A BARE IMPORT (主开发 r15404, lane bl-ci): `import './lib/side.mjs';` loads the file, and what its module-level lines load; what a
+  // function of it would load is no input of the bare importer. A bare import of a product file is an edge, walked whole (r15418).
+  {
+    w('scripts/lib/side.mjs', "import { two } from './side-two.mjs';\nconst top = require('../../src/side-top.js');\nexport function later() {\n  return require('../../src/b.js');\n}\nconsole.log(two, top);\n");
+    w('scripts/lib/side-two.mjs', 'export const two = 2;\n'); w('src/side-top.js', 'module.exports = 1;\n');
+    w('scripts/test-side-bare.mjs', "import './lib/side.mjs';\nconsole.log('bare');\n");
+    w('scripts/test-side-named.mjs', "import { later } from './lib/side.mjs';\nlater();\n");
+    w('scripts/test-side-twin.mjs', "import './test-side-named.mjs';\n");
+    w('src/side-page.js', "import './side-card.js';\n"); w('src/side-card.js', "import { d } from './side-deep.js';\nconsole.log(d);\n"); w('src/side-deep.js', 'export const d = 1;\n');
+    w('scripts/test-side-page.mjs', "import * as page from '../src/side-page.js';\nconsole.log(page);\n");
+    w('src/side-prod.js', "function start() {\n  return require('./side-lazy.js');\n}\nstart();\n"); w('src/side-lazy.js', 'module.exports = 1;\n');
+    w('scripts/test-side-prod.mjs', "import '../src/side-prod.js';\n");
+    const SB = ['test-side-bare', 'test-side-named', 'test-side-twin', 'test-side-page', 'test-side-prod'].map((name) => ({ name }));
+    const by = (m, f) => { const a = m.affectedSuites({ suites: SB, root, changed: [f], range: 'x..y' }); return { sel: a.selected.map((s) => s.name.slice('test-side-'.length)).sort().join(), why: a.why.get('test-side-bare') || '' }; };
+    const files = { helper: 'scripts/lib/side.mjs', itsImport: 'scripts/lib/side-two.mjs', itsTop: 'src/side-top.js', inFunction: 'src/b.js', page: 'src/side-deep.js', lazy: 'src/side-lazy.js' };
+    const got = (m) => Object.fromEntries(Object.entries(files).map(([k, f]) => [k, by(m, f).sel])), g = got(ci);
+    ok(g.helper === 'bare,named,twin' && g.itsImport === 'bare,named,twin' && g.itsTop === 'bare,named,twin' && g.inFunction === 'named,twin' && g.page === 'page' && g.lazy === 'prod' && /^loads scripts\/lib\/side\.mjs/.test(by(ci, files.helper).why),
+      `a helper loaded by a bare import alone selects the suite, and so does what its module-level lines load; what one of its functions would load selects only the suite that is handed a name, and the twin that loads that suite whole; a page module's bare import is walked, and so is a suite's of a product file: what a function of that file loads selects it (${JSON.stringify(g)})`);
+    const { anchored } = await import('./scratch.mjs');
+    const BSRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), BM = mutantCopies('ci-bare-import', REPO), LEAF = "ops.push(['leaf', f]);";
+    const copyOf = async (src, tag) => import(pathToFileURL(BM.write('scripts/ci.mjs', src, tag, { esm: true })).href);
+    const blind = got(await copyOf(anchored(BSRC, 'for (const m of text.matchAll(BARE_IMPORT)) {', 'for (const m of []) {', 'no-bare-import'), 'no-bare-import'));
+    ok(blind.helper === 'named' && blind.itsTop === 'named' && blind.page === '', `RED «the reader sees no bare import»: the helper's change leaves out the suite that loads it by that form alone (${JSON.stringify(blind)})`);
+    const whole = got(await copyOf(anchored(BSRC, LEAF, "ops.push(['enq', f, 'import']);", 'walked-whole'), 'walked-whole'));
+    ok(whole.helper === 'bare,named,twin' && whole.inFunction === 'bare,named,twin', `RED «a bare import is walked whole»: a file only a function of the helper would load selects the bare importer (${JSON.stringify(whole)})`);
+    const flat = got(await copyOf(anchored(BSRC, "r.startsWith('scripts/') && !r.startsWith('scripts/test-')", "!r.startsWith('scripts/test-')", 'product-shallow'), 'product-shallow'));
+    ok(flat.lazy === '' && flat.helper === g.helper, `RED «a product file is read shallow too»: what a function of it loads at its load selects nothing (${JSON.stringify(flat)})`);
+    // WHAT A BARE IMPORT OF scratch.mjs LOADS, MEASURED ONCE (r15418): a real child, named as a suite is, loads it by that form alone and
+    // prints, after its last end hook (its wrap of emit is the outermost), the files of this checkout in its require cache.
+    const real = fs.realpathSync(REPO), list = ci.bareLoads(REPO, 'scripts/scratch.mjs');
+    const atEnd = (tag, more = '') => {
+      const kid = path.join(mktmp(tag), 'test-bare-child.mjs'), url = (rel) => JSON.stringify(pathToFileURL(path.join(REPO, rel)).href);
+      fs.writeFileSync(kid, `import ${url('scripts/scratch.mjs')};\nimport fs from 'node:fs';\nimport { createRequire } from 'node:module';\nconst load = createRequire(${url('scripts/scratch.mjs')}), emit = process.emit;\n${more}`
+        + "process.emit = function (name, ...rest) {\n  try { return emit.call(this, name, ...rest); } finally { if (name === 'exit') fs.writeSync(1, '\\nLOADED ' + JSON.stringify(Object.keys(load.cache)) + '\\n'); }\n};\n");
+      const r = spawnSync(process.execPath, [kid], { encoding: 'utf-8', timeout: 60000 }), line = (r.stdout || '').split('\n').find((l) => l.startsWith('LOADED '));
+      const files = line ? JSON.parse(line.slice('LOADED '.length)).map((f) => path.relative(real, fs.realpathSync(f))).filter((f) => !f.startsWith('..')) : [];
+      return { exit: r.status, signal: r.signal, files, notIn: (l) => files.filter((f) => !l.includes(f)).join() };
+    };
+    const end = atEnd('bare-child');
+    ok(end.exit === 0 && end.files.length >= 5 && end.files.includes('src/home-verdict.js') && end.notIn(list) === '',
+      `a real child that loads scratch.mjs by a bare import alone: every one of the ${end.files.length} files of the checkout in its require cache after its last end hook is in bareLoads' list of ${list.length} (not in it: ${end.notIn(list) || 'none'}; exit ${end.exit}${end.signal ? ', ' + end.signal : ''})`);
+    ok(end.notIn(list.filter((f) => f !== 'src/home-verdict.js')) === 'src/home-verdict.js', 'RED «the list without one of its entries»: the measure names the file left out');
+    const hook = atEnd('bare-child-hook', "process.on('exit', () => load('../src/proc-identity.js'));\n");
+    ok(hook.exit === 0 && hook.notIn(list) === 'src/proc-identity.js', `CONTROL: a file loaded inside an end hook is seen, and it is not in the list (${hook.notIn(list) || 'none'})`);
+  }
   // …over the REAL table: the four measured misses, by name, and a census that
   // every heavy row without always:/reads: has at least one PRODUCT input
   // (src/, server.js, data/bin/) — a row with none is a suite the affected

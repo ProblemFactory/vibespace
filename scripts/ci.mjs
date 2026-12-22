@@ -5376,6 +5376,26 @@ const specsOf = (src) => {
   for (const m of src.matchAll(/new URL\(\s*['"](\.[^'"]+)['"]\s*,\s*import\.meta\.url/g)) out.add(m[1]);
   return [...out];
 };
+// A BARE IMPORT (`import './scratch.mjs';` — no name, no «from»; 主开发 r15404, lane bl-ci) LOADS ITS FILE TOO. specsOf reads no such line, so
+// a change of scratch.mjs left out every suite that loads it by this form alone: 237 fast and 57 slow ones over 01639b746. A script's bare
+// import of a HELPER (a file under scripts that is no suite) is read for WHAT IT LOADS — the file and what its module-level lines import
+// or require, and theirs (bareLoads) — and not walked into the bodies of its functions: scratch.mjs loads the browser's launcher inside
+// one, and walked whole any change behind that file listed the entire fast tier. Its end hooks do run some of those functions, so the
+// list is MEASURED: a real child's require cache at its own end (test-ci-gate-tiers §8). Every other bare import is an edge like any
+// other, walked whole (r15418): a product file loaded for what it does at load can run any function of its own there; a suite runs whole.
+const BARE_IMPORT = /(?:^|\n)\s*import\s*['"](\.[^'"]+)['"]/g;
+const TOP_LOAD = /^(?:import\s[^;]*?from\s+|import\s*|export\s[^;]*?from\s+|(?:const|let|var)\s[^\n]*?\brequire\(\s*)['"](\.[^'"]+)['"]/gm;
+export function bareLoads(root, rel, memo = null) {
+  const key = 'bare\0' + root + '\0' + rel;
+  if (memo && memo.has(key)) return memo.get(key);
+  const out = new Set([rel]);
+  for (const f of out) {   // a Set walked while it grows: each file once
+    let text = ''; try { text = fs.readFileSync(path.join(root, f), 'utf-8'); } catch { }
+    for (const m of text.matchAll(TOP_LOAD)) { const r = resolveLocal(f, m[1], root); if (r) out.add(r); }
+  }
+  if (memo) memo.set(key, [...out]);
+  return [...out];
+}
 function resolveLocal(fromRel, spec, root) {
   if (!spec.startsWith('.')) return null;
   const base = path.normalize(path.join(path.dirname(fromRel), spec)).replace(/\\/g, '/');
@@ -5409,6 +5429,7 @@ export function suiteInputs(s, { root = repo, memo = null, leaves = null } = {})
     if (leaves && leaves.has(rel)) continue; // a composition root, named, not walked (the suite's OWN closure — reachContext)
     for (const op of fileExpansion(root, rel, memo)) {
       if (op[0] === 'enq') enq(op[1], op[2]);
+      else if (op[0] === 'leaf') { files.add(op[1]); if (!via.has(op[1])) via.set(op[1], 'import'); }   // an input, not walked; another road may still walk it
       else if (op[0] === 'prefix') { prefixes.add(op[1]); if (!via.has(op[1])) via.set(op[1], 'literal'); }
       else for (const p of BOOT_INPUTS) { (p.endsWith('/') ? prefixes : files).add(p); if (!via.has(p)) via.set(p, 'boot'); }
     }
@@ -5426,6 +5447,7 @@ export function fileExpansion(root, rel, memo) {   // exported: test-clause-c re
   try { text = fs.readFileSync(path.join(root, rel), 'utf-8'); } catch { }
   if (text) {
     for (const spec of specsOf(text)) { const r = resolveLocal(rel, spec, root); if (r) ops.push(['enq', r, 'import']); }
+    for (const m of text.matchAll(BARE_IMPORT)) { const r = resolveLocal(rel, m[1], root); if (!r) continue; if (rel.startsWith('scripts/') && r.startsWith('scripts/') && !r.startsWith('scripts/test-')) for (const f of bareLoads(root, r, memo)) ops.push(['leaf', f]); else ops.push(['enq', r, 'import']); }
     // a SUITE names its fixtures and `path.join(REPO, 'src/x.js')` modules as
     // repo-relative literals; a directory literal is a prefix, a file is walked
     if (rel.startsWith('scripts/')) {
