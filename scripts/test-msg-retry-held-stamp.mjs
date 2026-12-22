@@ -6,7 +6,8 @@
 //   ⑮ B-574d (主开发 r15177, lane lg-store-writes; r9181's 500 ms ON the loop before it): a stamp is waited for OFF the loop, three seconds at
 //      most — a disk that takes 700 ms for each write posts at the landing; a landing past the bound puts the frame back and sends it;
 //   ⑯ …and what changed while it was waited for is read again before the post: a clear, the stop (the next start posts it), another road's post, a new
-//      inbox, a conversation that ended (no post, its letter kept); a hand-over asking meanwhile keeps the floor.
+//      inbox, a conversation that ended (no post, its letter kept); a hand-over asking meanwhile keeps the floor; a wake that goes down a wrapper's
+//      queue (no inbox here) reads the clear and the stop again as well.
 // Their costly red controls run in the heavy twin test-msg-retry-held-stamp-reds (MSG_RETRY_HELD_REDS=1, this whole file); three skip
 // lines name that twin (they named test-msg-retry-held-reds before the move); ⑬ and ⑭ are the old suite's own but for how a stamp is waited for.
 // In-process: the real deliverer over scratch data/, a manual clock; nothing is posted anywhere.
@@ -205,6 +206,7 @@ console.log('⑮ B-574d (主开发 r15177), A STAMP IS WAITED FOR OFF THE LOOP, 
   else ok(l.before === 0 && l.said === 1 && l.door === 0 && l.landed === true && l.after === 1, `⑮ a landing past the bound: no post goes (${l.before}), put back and said once (${l.said}), a delivery parked meanwhile waits for nothing (${l.door}); at the landing it goes within one millisecond of the deliverer's clock (${l.after})`, l);
   const lx = await runLate(cut(DSRC, "    if (!parkFailing) openSpell(retryFile);   // late,", "    if (false) openSpell(retryFile);   // late,", 'a late stamp opens nothing for the doors', 'mr-stamp-late-doors'));
   if (lx.applied) ok(lx.door === 1, `⑮ RED CONTROL (a late stamp opens nothing for the doors): the next delivery parked holds the loop for its wait (${lx.door})`, lx);
+  else ok(false, `⑮ RED CONTROL NOT FORMED: the placed hold was never applied (${JSON.stringify(lx)})`, lx);
 }
 
 
@@ -214,10 +216,15 @@ console.log('⑯ B-574d (主开发 r15177), THE LOOP TURNS WHILE A STAMP IS WAIT
   const PARK = PARK_FILE, OLD = 'the words before the clear', NEW = 'the cleared sentence';
   /** one wake due (`plain`: a letter whose first post timed out), its stamp's write held; `during` runs while the stamp is waited for, then the
    *  storage answers. The owed wake's words are its producer's: its entry holds none of them, as a group's or a job's never does */
-  const run16 = async (DL, during, { after = async () => { }, plain = false } = {}) => {
+  const run16 = async (DL, during, { after = async () => { }, plain = false, queue = false } = {}) => {
     const sdir = path.join(ROOT, `ws${++wn}`); fs.mkdirSync(sdir, { recursive: true });
-    const S = STAND.make(sdir), wr = SW.create({ log: () => { }, workerPath: S.path }), F = watchStamps(wr, S), posts = [], inbox = { n: 1 }, dead = [], spend = { asked: [], noted: [], given: [] }, w = world(DL, { writer: wr, posts, inbox, dead, spend, stampLandMs: 20000 });
+    const S = STAND.make(sdir), wr = SW.create({ log: () => { }, workerPath: S.path }), F = watchStamps(wr, S), posts = [], inbox = { n: 1 }, dead = queue ? [A] : [], spend = { asked: [], noted: [], given: [] }, sessions = new Map(), w = world(DL, { writer: wr, posts, inbox, dead, spend, sessions, stampLandMs: 20000 });
     const words = { text: OLD };
+    if (queue) {   // no inbox on this machine: a live wrapper whose queue takes the frame (its own sidecar says so)
+      const wid = 'w-queue', dir = path.join(w.dataDir, 'session-buffers'); fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, `${wid}.json`), JSON.stringify({ pid: process.pid, startedAt: Date.now(), mode: 'chat', backend: 'codex', threadId: A, caps: { peerMessage: true } }));
+      sessions.set(wid, { backend: 'codex', mode: 'chat', backendSessionId: A, name: 'Stand-in', host: null, socketPath: path.join(w.dataDir, 'sockets', `cw-${wid}`), pty: { write: (x) => { posts.push({ cid: A, text: String(JSON.parse(String(x)).text), lane: 'queue' }); } } });
+    }
     try {
       w.d.registerOwedWake('test-held', { render: () => ({ text: words.text, kind: 'peer', fromName: 'Stand-in' }), fell: () => true, cancelled: () => { } });
       if (plain) { inbox.fail = { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 }; await w.d.deliverToConversation(A, OLD, { kind: 'notification', spendReason: 'job-notification', fromName: 'Stand-in', retry: { producer: 'test-plain' } }); delete inbox.fail; }
@@ -225,7 +232,7 @@ console.log('⑯ B-574d (主开发 r15177), THE LOOP TURNS WHILE A STAMP IS WAIT
       F.waits = 0;
       S.holdUntil(PARK);
       w.c.timers.sort((x, y) => x.at - y.at); const t = w.c.timers.shift(); w.c.now = t.at; t.fn();   // the wake falls due: its stamp is handed
-      for (let i = 0; i < 2000 && !(F.waits && S.applied(PARK).length); i++) await new Promise((r) => setTimeout(r, 2));
+      for (const end = Date.now() + 20000; !(F.waits && S.applied(PARK).length) && Date.now() < end;) await new Promise((r) => setTimeout(r, 2));
       const formed = F.waits === 1 && S.applied(PARK).length >= 1 && posts.length === 0 && !!(w.d.retryPeek(A)[0] || {}).inflight;
       const seen = await during({ w, S, words, inbox, posts, dead });
       S.unhold(PARK); await idle(w);
@@ -272,6 +279,16 @@ console.log('⑯ B-574d (主开发 r15177), THE LOOP TURNS WHILE A STAMP IS WAIT
   judge(s, s2.posts.length === 1 && s2.posts[0].includes(OLD) && s2.charged === 1 && s2.left === 0, `⑯b …the next start posts the frame once (${s2.posts.length}), charged once (${s2.charged}); the park is empty`);
   const sx = await run16(without("retryClosed ? { at: clock.now(), why: 'the hub stops' } : ", '', 'stop-unread'), stop, { after: settled });
   judge(sx, sx.posts.length === 1, `⑯b RED CONTROL (the stop is not read again): a post leaves after the stop began (${sx.posts.length})`);
+  // (b2) THE LADDER'S ROAD (主开发 r15417): the conversation has no inbox on this machine — a wrapper's queue takes the owed wake's frame, after a stamp of
+  // its own. The clear and the stop are read again there too: its gate is asked AFTER the stamp, so a frame put back was never charged
+  const q = await run16(DELIVER0, clear, { after: again, queue: true });
+  judge(q, q.at.length === 1 && q.posts.length === 1 && q.posts[0].lane === 'queue' && q.posts[0].text.includes(NEW) && !q.posts[0].text.includes(OLD) && q.charged === 1, `⑯b2 a clear during the wait of a wake a wrapper's queue takes: made anew, written once with the cleared sentence (${q.at.length} of ${q.posts.length}), charged once (${q.charged})`);
+  const qs = await run16(DELIVER0, stop, { after: settled, queue: true });
+  judge(qs, qs.posts.length === 0 && qs.asked === 0 && qs.left === 1 && /k-16/.test(String(qs.disk)) && !/"inflight":\d/.test(String(qs.disk)), `⑯b2 …the stop during that wait: nothing written (${qs.posts.length}), its gate never asked (${qs.asked}); the file keeps the wake, parked, with no mark of a post`);
+  const QBACK = "      if (back) { giveBack({ attempted: false }); putBack(cid, shown, back, 'the ladder\\'s post'); return; }\n", QRED = cut(DSRC, QBACK, '', 'the ladder posts whatever changed', 'mr-stamp-ladder-unread');
+  const qx = await run16(QRED, clear, { after: again, queue: true }), qsx = await run16(QRED, stop, { after: settled, queue: true });
+  judge(qx, qx.posts.length >= 1 && qx.posts[0].text.includes(OLD), '⑯b2 RED CONTROL (the ladder posts whatever changed): the words before the clear are written after it');
+  judge(qsx, qsx.posts.length === 1, `⑯b2 RED CONTROL (the same): a frame is written after the stop began (${qsx.posts.length})`);
   // (c) ANOTHER ROAD posts to the same conversation while the stamp is waited for: the floor stands again, never two posts inside it
   const other = async ({ w }) => { await w.d.deliverToConversation(A, 'a peer\'s message', { kind: 'peer', spendReason: 'agent-message', fromName: 'a made-up peer' }); };
   const floorOver = async ({ w, landed }) => { await landed(); await adv(w, w.c.now + w.d.RETRY_FLOOR_MS + 1); await idle(w); };

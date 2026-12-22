@@ -25,7 +25,7 @@ const tick = () => new Promise((z) => setImmediate(z));
 
 let wn = 0;
 /** one deliverer over a scratch data/: `failBoot` = the start's read fails by that code, `asideFails` = the start's set-aside refused */
-function world(DL = DELIVER0, { text = null, failBoot = null, asideFails = false, dir = null, posts = null, c: c0 = null, dead = [], writer = null, landings = true, stampLandMs = null, inbox = { n: 1 }, spend = null } = {}) {   // B-574d (主开发 r15177): a stamp's own bound, off the loop; `inbox.n` = which inbox a conversation has NOW (its CLI started again), `inbox.fail` = the answer every post gets; `spend` = {asked, noted, given} the money gate's calls
+function world(DL = DELIVER0, { text = null, failBoot = null, asideFails = false, dir = null, posts = null, c: c0 = null, dead = [], writer = null, landings = true, stampLandMs = null, inbox = { n: 1 }, spend = null, sessions = null } = {}) {   // B-574d (主开发 r15177): a stamp's own bound, off the loop; `inbox.n` = which inbox a conversation has NOW (its CLI started again), `inbox.fail` = the answer every post gets; `spend` = {asked, noted, given} the money gate's calls; `sessions` = the running sessions (a wrapper's queue: a conversation with no inbox here)
   const dataDir = dir || path.join(ROOT, `w${++wn}`); fs.mkdirSync(dataDir, { recursive: true });
   const file = path.resolve(path.join(dataDir, 'msg-retry.json'));
   if (text != null) fs.writeFileSync(file, text);
@@ -36,7 +36,7 @@ function world(DL = DELIVER0, { text = null, failBoot = null, asideFails = false
   if (asideFails) fs.renameSync = function (a, b) { if (path.resolve(String(a)) === file) throw stand('EACCES'); return realRename.call(this, a, b); };
   let d;
   try {
-    d = DL.create({ dataDir, activeSessions: new Map(), serverSetting: () => undefined, log: (...a) => logs.push(a.join(' ')), ...(writer ? { writer } : {}), ...(stampLandMs ? { stampLandMs } : {}),
+    d = DL.create({ dataDir, activeSessions: sessions || new Map(), serverSetting: () => undefined, log: (...a) => logs.push(a.join(' ')), ...(writer ? { writer } : {}), ...(stampLandMs ? { stampLandMs } : {}),
       peerMsg: { findPeer: (cid) => (dead.includes(cid) ? null : { name: cid, socketPath: '/dev/null', inbox: inbox.n }),   // `dead`: ENDED conversations (no inbox — a wake owed to one goes to the resume line)
                  postToPeer: async (peer, text) => { if (inbox.fail) return { ...inbox.fail }; if (!posts) return { ok: false }; posts.push({ cid: peer.name, text, inbox: peer.inbox }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
       ...(spend ? { authorizeSpend: (q) => { spend.asked.push(q.cid); return { ok: true, identity: { key: 'acct', name: 'Stand-in' }, hold: `h${spend.asked.length}`, reason: q.reason }; }, noteSpend: (x) => spend.noted.push(x.hold), releaseSpend: (x) => spend.given.push(x.hold) } : {}),

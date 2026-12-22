@@ -3,7 +3,7 @@
 // test-notify-retry by 主开发 r10713: with it that suite read 10064 / 10202 ms QUIET (run a580f2e30-20261209130800-both), over the
 // fast bound. The cure stays there (the rigs' manual clock never runs past the park's write in flight; S31's waits on facts); the
 // control that proves it stands here, over the same rigs (scripts/lib/notify-retry-rigs.mjs, imported by both files — nothing copied).
-// A planted writer holds the park's NEXT write in flight past the stamp's own 500 ms budget, then serves: the OLD form (the manual
+// A planted writer holds the park's NEXT write in flight past the stamp's own bound (three seconds off the loop since r15177), then serves: the OLD form (the manual
 // clock leaping, S31's 8 ms sleeps) reads the two reds of 2026-12-09; the CURED form reads what a fast disk reads.
 import fs from 'node:fs';
 import path from 'node:path';

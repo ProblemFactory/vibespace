@@ -45,7 +45,7 @@ export function pacedRig({ ROOT, T0, NAMES }) {
     R.todos = new UserTodoManager({ dataDir, now: () => c.now });
     R.eng = GE.create({ store: R.store, deliver: R.deliver, broadcast: () => { }, now: () => c.now, paceClock: () => c.now, roster: () => roster, groupSetting: () => 'none', log: quiet, userTodos: R.todos });
     // 主开发 r10825: THE SETTLE TAKES THE PARK's LANDING, by construction (scripts/lib/park-landing.mjs): after the posts in flight settle,
-    // WHILE A STAMP SPELL STANDS OPEN (r10947: the narrower form), its landing and the landing's own turns — a frame whose claim stamp missed its 500 ms budget
+    // WHILE A STAMP SPELL STANDS OPEN (r10947: the narrower form), its landing and the landing's own turns — a frame whose claim stamp missed its bound (three seconds off the loop since r15177)
     // was put back, and the landing re-arms it at this same instant (the clock's loop below fires it) — under the helper's named bound
     const parkFile = path.join(dataDir, 'msg-retry.json'), spellOpen = spellWatch(R.logs);   // r10947: the landing waited ONLY while a stamp spell stands open
     R.settle = async () => { for (let i = 0; i < 2; i++) { await R.deliver.settleRetries(2000); await spellLanding(R.deliver, parkFile, null, spellOpen, { what: 'the paced rig\'s settle' }); if (!i) await sleep(1); } };

@@ -6,7 +6,7 @@
 // verdict legs this suite's door completes): ① three chains, then a restart — and two restarts in a row, a week apart; ② the
 // door keys the RECORD, never the vendor id; ③ the door's read touches nothing; ④ a start that fails after the ladder was asked
 // (no door row, delivered later; the note AFTER the reply) and the one window left; ⑤ the same cut on both sides; ⑥ a record
-// with no vendor id has a door; ⑦ a hand-over by the next-turn list has its door once the list is on disk (B-574d, 主开发 r15177). Every lock has its RED control through anchored(); every leg prints its counts. Moved out of
+// with no vendor id has a door; ⑦ a hand-over by the next-turn list has its door once the list is on disk (B-574d, 主开发 r15177 / r15417). Every lock has its RED control through anchored(); every leg prints its counts. Moved out of
 // test-channel-take-race by the follow (the fast tier's 10 s).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -362,26 +362,28 @@ console.log('⑥ B-1ca5 follow (r1273, 2) — A RECORD WITH NO VENDOR ID HAS A D
 console.log('⑦ B-574d (主开发 r15177) — HANDED BY THE NEXT-TURN LIST: whether a restart keeps it is settled at the list\'s landing, not at its door\'s answer');
 {
   // The list's door waits half a second at most and answers «kept, not on disk yet» while its write is in flight. Read as «in memory only», the
-  // hand-over left no door: after a restart the same receiver's digest started the message again, though the list had held it all along. Three
-  // sites hand by the list: the next-turn watch, a digest and a wake whose turn was refused. In each, agent-1's own digest holds m as well,
-  // the group G (agent-1 its one live member) hands m to agent-1 by the list, then a RESTART and agent-1's digest is flushed
+  // hand-over left no door: after a restart the same receiver's digest started the message again, though the list had held it all along. Four
+  // sites hand by the list: the next-turn watch, its FLUSH (nobody of G ran when m came: the hit was stored, and the pending flush hands it once
+  // one does — 主开发 r15417), a digest and a wake whose turn was refused. In each, agent-1's own digest holds m as well, the group G (agent-1 its
+  // one live member) hands m to agent-1 by the list, then a RESTART and agent-1's digest is flushed
   const pause = (ms) => new Promise((res) => setTimeout(res, ms));
   const waitFor = async (f, ms) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await pause(5); return !!f(); };
   const roster = () => [{ cid: 'agent-1', name: 'Worker', groups: ['G'] }, { cid: 'agent-2', name: 'Other', groups: [] }];
   async function listLeg(ENGM, tag, site, lands) {
-    const dataDir = path.join(ROOT, `list-${tag}-${site}`); let asked = 0;
-    const w = mkEngine(ENGM, dataDir, { roster, answer: (k) => (site !== 'next-turn' && k === 0 ? { ok: false, reason: 'the spend cap is reached (planted)', refused: 'cap' } : null),
+    const dataDir = path.join(ROOT, `list-${tag}-${site}`), nextTurn = site === 'next-turn' || site === 'flush'; let asked = 0, here = site !== 'flush', stored = null, reply = null;
+    const w = mkEngine(ENGM, dataDir, { roster: () => (here ? roster() : roster().map((x) => ({ ...x, groups: [] }))), answer: (k) => (!nextTurn && k === 0 ? { ok: false, reason: 'the spend cap is reached (planted)', refused: 'cap' } : null),
       stashAnswer: () => ({ stored: false, kept: true, why: 'not on disk yet (planted)' }), stashLands: async () => { asked++; await pause(5); return lands; } });
     const digest = (p) => ({ principal: p, notify: 'digest', digestMinutes: 30 });
     await w.eng.pass(A, { force: true });
     await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT), ...(site === 'digest' ? [acc(GRP)] : [])], watchers: [digest(AGENT), ...(site === 'digest' ? [digest(GRP)] : [])] });
-    if (site !== 'digest') await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP, ...(site === 'next-turn' ? { delivery: 'next-turn' } : {}) }] });
-    const m = w.tail(OPS).slice(-1)[0], own = () => ((w.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === 'agent:agent-1').length;
+    if (site !== 'digest') await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP, ...(nextTurn ? { delivery: 'next-turn' } : {}) }] });
+    const m = w.tail(OPS).slice(-1)[0], rowsOf = (pk) => ((w.eng.store.index.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === pk).length, own = () => rowsOf('agent:agent-1');
     await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });
+    if (site === 'flush') { stored = rowsOf('group:G') === 1 && w.blocks().length === 0; here = true; reply = await w.eng.flushPending(A, OPS, { pk: 'group:G' }); }
     if (site === 'digest') await w.eng.flushScope(A, 'account', null, 'group:G');
     const noted = await waitFor(() => recs(w, 'agent-1', m) >= 1, 5000);   // the hand-over's row and its clears are ONE write
     if (w.eng.settleWakes) await w.eng.settleWakes();
-    const out = { site, noted, asked, listed: w.blocks().filter((b) => b.cid === 'agent-1').length, own: own() };
+    const out = { site, noted, asked, listed: w.blocks().filter((b) => b.cid === 'agent-1').length, own: own(), ...(site === 'flush' ? { stored, left: rowsOf('group:G'), leak: !!reply && 'door' in reply } : {}) };
     await w.eng.stop();
     const w2 = mkEngine(ENGM, dataDir, { clock: w.clock, roster });   // THE RESTART: the marks in memory are gone
     await w2.eng.flushScope(A, 'account', null, 'agent:agent-1');
@@ -390,14 +392,67 @@ console.log('⑦ B-574d (主开发 r15177) — HANDED BY THE NEXT-TURN LIST: whe
     await w2.eng.stop();
     return out;
   }
-  const SITES = ['next-turn', 'digest', 'wake'], all = async (ENGM, tag, lands) => { const xs = []; for (const s of SITES) xs.push(await listLeg(ENGM, tag, s, lands)); return xs; };
-  const formed = (x) => x.noted && x.listed === 1;
+  const SITES = ['next-turn', 'flush', 'digest', 'wake'], all = async (ENGM, tag, lands) => { const xs = []; for (const s of SITES) xs.push(await listLeg(ENGM, tag, s, lands)); return xs; };
+  const formed = (x) => x.noted && x.listed === 1 && (x.site !== 'flush' || (x.stored && x.left === 0 && !x.leak));
   const g = await all(ENG, 'landed', true);
-  ok(g.every((x) => formed(x) && x.asked === 1 && x.own === 0 && x.again === 0), `⑦ the list on disk a moment after its door's answer: at each of the three sites (${SITES.join(', ')}) the hand-over has its door — agent-1's own row dropped in the same write, nothing started again after a restart (${g.map((x) => x.again).join(', ')})`, J(g));
+  ok(g.every((x) => formed(x) && x.asked === 1 && x.own === 0 && x.again === 0), `⑦ the list on disk a moment after its door's answer: at each of the four sites (${SITES.join(', ')}) the hand-over has its door — agent-1's own row dropped in the same write, nothing started again after a restart (${g.map((x) => x.again).join(', ')})`, J(g));
   const n = await all(ENG, 'not-landed', false);
   ok(n.every((x) => formed(x) && x.asked === 1 && x.own === 1 && x.again === 1), `⑦ …the list NOT on disk at its bound: no door — agent-1's own row stays, and after the restart the message goes (${n.map((x) => x.again).join(', ')}), never lost`, J(n));
   const x = await all(MUT.load('src/server/channels-engine.js', anchored(src, "    if (!(st && st.stored === false && st.kept) || typeof deliver.whenStashOnDisk !== 'function') return false;\n", '    return false;\n', 'the door\'s answer read as the last word'), 'list-door-answer'), 'red', true);
   ok(x.every((y) => formed(y) && y.asked === 0 && y.own === 1 && y.again === 1), `⑦ RED CONTROL (the door's answer read as the last word, as before): after the restart each site's message is started AGAIN for the receiver whose list holds it (${x.map((y) => y.again).join(', ')})`, J(x));
+  const fx = await listLeg(MUT.load('src/server/channels-engine.js', anchored(src, '    if (door && await door()) notify([convId]);\n', '', 'the flush asks for no door'), 'list-flush-no-door'), 'flush-red', 'flush', true);
+  ok(formed(fx) && fx.asked === 0 && fx.own === 1 && fx.again === 1, `⑦ RED CONTROL (the flush of stored hits asks for no door): every other site has its own, and the message a flush handed is started AGAIN after the restart (${fx.again})`, J(fx));
+  // THE DOOR'S OWN WRITE FAILS after the list landed (主开发 r15417): one line in the journal and nothing else — the digest's answer stands, its
+  // outcome stays written, the receiver's own row waits (after a restart the message may come once more, never lost)
+  async function doorFailsLeg(ENGM, tag) {
+    const lines = [], keep = (l) => { lines.push(String(l)); }; let asked = 0, idx = null, got = null, threw = null;
+    const w = mkEngine(ENGM, path.join(ROOT, `list-fails-${tag}`), { roster, log: { log() {}, warn: keep, error: keep }, answer: (k) => (k === 0 ? { ok: false, reason: 'the spend cap is reached (planted)', refused: 'cap' } : null),
+      stashAnswer: () => ({ stored: false, kept: true, why: 'not on disk yet (planted)' }), stashLands: async () => { asked++; const real = idx.update; idx.update = async () => { idx.update = real; throw Object.assign(new Error('the storage refused it (planted)'), { code: 'EIO' }); }; return true; } });
+    idx = w.eng.store.index;
+    await w.eng.pass(A, { force: true });
+    await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT), acc(GRP)], watchers: [AGENT, GRP].map((p) => ({ principal: p, notify: 'digest', digestMinutes: 30 })) });
+    const m = w.tail(OPS).slice(-1)[0], rowsOf = (pk) => ((idx.live()[`${A}/${OPS}`] || {}).pending || []).filter((p) => p && p.record && p.record.id === m.id && p.for === pk).length;
+    await w.eng.onFresh(w.recOf(), OPS, [m], { origin: 'test' });
+    lines.length = 0;
+    try { got = await w.eng.flushScope(A, 'account', null, 'group:G'); } catch (err) { threw = err.code || err.name; }
+    if (w.eng.settleWakes) await w.eng.settleWakes();
+    const out = { asked, threw, stashed: !!(got && got.stashed), said: lines.filter((l) => /the list landed, but the hand-over's door could not be written \(EIO\)/.test(l)).length, lines: lines.filter((l) => /scope digest|hand-over/.test(l)).length, listed: w.blocks().filter((b) => b.cid === 'agent-1').length, noted: recs(w, 'agent-1', m), doors: w.woke(OPS).filter((x) => x && x.door === 1).length, group: rowsOf('group:G'), own: rowsOf('agent:agent-1') };
+    await w.eng.stop();
+    return out;
+  }
+  const df = await doorFailsLeg(ENG, 'head'), stands = (y) => y.asked === 1 && y.listed === 1 && y.noted === 1 && y.doors === 0 && y.group === 0 && y.own === 1;
+  ok(stands(df) && df.threw === null && df.stashed && df.said === 1 && df.lines === 1, `⑦ the door's own write fails once the list landed: ONE line in the journal (${df.said} of ${df.lines}) and nothing else — the digest answers as handed over, its outcome stays, the receiver's own row waits`, J(df));
+  const dx = await doorFailsLeg(MUT.load('src/server/channels-engine.js', anchored(src, 'a restart may hand it over again`); return false; }', 'a restart may hand it over again`); throw err; }', 'the door\'s failed write thrown on'), 'list-door-throws'), 'red');
+  ok(stands(dx) && dx.threw === 'EIO', `⑦ RED CONTROL (the failed write thrown on): a digest that WAS handed over answers with an error (${dx.threw})`, J(dx));
+  // ONE HAND-OVER, TWO RECORDS OF ONE MESSAGE (主开发 r15417): the original and its edited copy share the vendor id, so the ledger holds two rows of
+  // one name; each takes its own door, and what a recall wrote on a row meanwhile stays
+  async function twoRecordsLeg(ENGM, tag) {
+    const dataDir = path.join(ROOT, `list-two-${tag}`); let asked = 0, free = null; const gate = new Promise((res) => { free = res; });
+    const w = mkEngine(ENGM, dataDir, { roster, stashAnswer: () => ({ stored: false, kept: true, why: 'not on disk yet (planted)' }), stashLands: () => { asked++; return gate; } });
+    await w.eng.pass(A, { force: true });
+    await w.eng.setGrain(A, { kind: 'account' }, { access: [acc(AGENT)], watchers: [{ principal: AGENT, notify: 'digest', digestMinutes: 30 }] });
+    await w.eng.setGrain(A, { kind: 'conversation', convId: OPS }, { access: [acc(GRP)], watchers: [{ principal: GRP, delivery: 'next-turn' }] });
+    const m = w.tail(OPS).slice(-1)[0], copy = { ...m, id: `${m.id}~edited`, text: `${m.text} (edited)` }, mine = () => w.woke(OPS).filter((x) => x && x.cid === 'agent-1' && x.vid === Rev.wokeKeyOf(m.vendorId));
+    const flight = w.eng.onFresh(w.recOf(), OPS, [m, copy], { origin: 'test' });
+    const waited = await waitFor(() => asked === 1 && mine().length === 2, 5000), bare = mine().every((x) => !x.door);
+    w.recall(m.vendorId); const later = w.hourLater();   // the recall is learned while the list's landing is waited for: both rows are marked, one note
+    const heard = await waitFor(() => w.notes().length === 1 && mine().every((x) => x.noted === true), 5000);
+    free(true); await flight; await later;
+    if (w.eng.settleWakes) await w.eng.settleWakes();
+    const rows = mine(), out = { waited, bare, heard, rows: rows.length, doors: rows.filter((x) => x.door === 1).map((x) => x.rid).sort(), noted: rows.filter((x) => x.noted === true).length, want: [String(m.id), copy.id].sort() };
+    await w.park(OPS, [m, copy].map((record) => ({ record, why: [], at: w.clock(), road: 'wake', for: 'agent:agent-1' })));   // a stale row of each survives
+    await w.eng.stop();
+    const w2 = mkEngine(ENGM, dataDir, { clock: w.clock, roster });   // THE RESTART
+    await w2.eng.flushScope(A, 'account', null, 'agent:agent-1'); if (w2.eng.settleWakes) await w2.eng.settleWakes();
+    out.again = w2.starts.length; await w2.eng.stop();
+    return out;
+  }
+  const two = await twoRecordsLeg(ENG, 'head'), placed = (y) => y.waited && y.bare && y.heard;
+  ok(placed(two) && two.rows === 2 && J(two.doors) === J(two.want) && two.noted === 2 && two.again === 0, `⑦ two records of one message in one hand-over: each row has its own record's door (${two.doors.length}), the recall's mark stays on both (${two.noted}), nothing starts again after a restart (${two.again})`, J(two));
+  const tx = await twoRecordsLeg(MUT.load('src/server/channels-engine.js', anchored(src, ' && (!w.rid || w.rid === rid)).pop()', ').pop()', 'the newest row whatever record it names'), 'list-two-one-row'), 'red');
+  ok(placed(tx) && tx.rows === 2 && tx.doors.length === 1 && tx.again === 1, `⑦ RED CONTROL (the newest row whatever record it names): the second record writes over the first one's door (${tx.doors.length} left), and that message starts again after the restart (${tx.again})`, J(tx));
+  const rx = await twoRecordsLeg(MUT.load('src/server/channels-engine.js', anchored(src, 'if (row) { row.door = 1; row.rid = rid; } else rest.push(h);', 'if (row) rows.splice(rows.indexOf(row), 1); rest.push(h);', 'the row made anew'), 'list-two-made-anew'), 'red-anew');
+  ok(placed(rx) && rx.doors.length === 2 && rx.noted === 0, `⑦ RED CONTROL (the row made anew for its door): the recall's mark is gone from both (${rx.noted})`, J(rx));
   // THE STOP COMES WHILE THE LIST'S LANDING IS WAITED FOR: the outcome was written before that wait, so what the digest carried is gone from its rows and
   // the next start sends none of it again. RED: the outcome written after the wait (the first form of this cure): the stop loses it
   async function stopLeg(ENGM, tag) {

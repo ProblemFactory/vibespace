@@ -10258,9 +10258,10 @@ function create(deps = {}) {
     if (!en || !cid) return;
     const rows = Array.isArray(en.wokeFor) ? en.wokeFor : [], c = doorCut(cid, DOOR_CID_MAX), k = pk ? doorCut(pk, DOOR_PK_MAX) : undefined, rest = [];
     for (const h of hits || []) {
-      const r = h && h.record, vid = r ? Rev.wokeKeyOf(r.vendorId) : null, named = !!r && r.id !== null && r.id !== undefined;
-      const row = vid && named ? rows.filter((w) => w && w.vid === vid && w.cid === c && w.pk === k).pop() : null;
-      if (row) { row.door = 1; row.rid = doorCut(r.id, DOOR_RID_MAX); } else rest.push(h);
+      const r = h && h.record, vid = r ? Rev.wokeKeyOf(r.vendorId) : null, rid = r && r.id !== null && r.id !== undefined ? doorCut(r.id, DOOR_RID_MAX) : null;
+      // 主开发 r15417: two records of ONE vendor message (the original and its edited copy) share `vid` — a row that is another record's door is never written over
+      const row = vid && rid ? rows.filter((w) => w && w.vid === vid && w.cid === c && w.pk === k && (!w.rid || w.rid === rid)).pop() : null;
+      if (row) { row.door = 1; row.rid = rid; } else rest.push(h);
     }
     if (rest.length) noteDelivered(en, rest, cid, t, pk, true);
   }

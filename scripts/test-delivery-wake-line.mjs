@@ -45,7 +45,7 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
 const { ok, counts } = checker();   // B-119d: THE ONE checker (scripts/lib/check.mjs) — a condition is a boolean, a name a string, else it throws
-// 主开发 r11007 — THE SPLIT: the red copies of sections ㉖ to ㉘ (the stamp law at the resume line) run in the heavy twin
+// 主开发 r11007 — THE SPLIT: the red copies of sections ㉖ to ㉘ (the stamp law at the resume line), and since r15417 those of ⑫c and ⑫d, run in the heavy twin
 // scripts/test-delivery-wake-line-reds.mjs (DELIVERY_WAKE_LINE_REDS=1, this whole file), moved verbatim and guarded; the fast row keeps
 // every green scene and every control that is not a mutant copy
 const REDS = process.env.DELIVERY_WAKE_LINE_REDS === '1';
@@ -623,17 +623,22 @@ console.log('⑫ a hand-over refused AFTER the resume leaves its line');
   const g = await run('ho-turn-in-mark', cidOf(152));
   ok(g.asked === 1 && g.reopens === 1 && g.frames === 0 && g.charged === 0 && g.stash === 1 && g.claimed === 0 && g.wakes.join() === 'running',
     '⑫c a person\'s turn starts while the posting mark is waited for ⇒ «running»: no frame into that turn, no charge, the words wait for it, unclaimed', g);
+  if (REDS) {   // 主开发 r15417: the three red copies of ⑫c and ⑫d in the twin too (the file read 9075 ms QUIET before these scenes)
   const ONCE = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    if (retryClosed || another()) {", '    if (retryClosed) {', 'r15177-asked-once'), 'r15177-asked-once');
   const x = await run('ho-turn-in-mark-red', cidOf(153), ONCE);
   ok(x.asked === 1 && x.frames === 1 && x.charged === 1, `⑫c RED CONTROL (another hand asked once, before the wait): the frame goes into the person's running turn, charged (${x.frames})`, x);
+  } else twin('r15177-asked-once');
 }
 {
   // B-574d (主开发 r15177 / r15230): THE HUB'S STOP begins while the posting mark is waited for — no frame leaves after it, nothing is charged, and the
   // next start hands the frame to the session this wake resumed (it lived through the stop): never a second reopen
-  const run = async (tag, X, deliverMod = DELIVER) => {
+  // `held`: the storage takes nothing from the mark on (heldPark): the stop's own write does not land either, and the mark misses its bound
+  const run = async (tag, X, deliverMod = DELIVER, held = false) => {
     let R = null, asked = 0;
-    R = rig(tag, { kept: { [X]: RESTART }, deliverMod, onStamp: () => { asked++; R.deliver.closeRetries(); } });
+    const dir = held ? path.join(ROOT, `${tag}-held`) : null, HP = held ? heldPark(path.join(dir, 'msg-retry.json')) : null, stops = () => { asked++; if (HP) HP.hold(); R.deliver.closeRetries(); };
+    R = rig(tag, { kept: { [X]: RESTART }, deliverMod, ...(HP ? { dir, writer: { ...HP.W, afterLanding: (file, step, o) => { if (/posting mark/.test(String(o && o.what))) stops(); return HP.W.afterLanding(file, step, o); } } } : { onStamp: stops }) });
     R.result(X, 'jb-c', 'nightly report', 'nightly report finished: 3 files'); await R.at(10);
+    if (HP) HP.land();
     await R.deliver.whenRetryOnDisk({ timeoutMs: RIG_STAMP_BUDGET_MS }); await R.deliver.whenStashOnDisk({ timeoutMs: RIG_STAMP_BUDGET_MS });
     const e = R.deliver.endedEntries(X)[0] || null;
     const at = { asked, reopens: R.reopens.length, frames: R.framesTo(X).length, charged: R.notes.length, owed: R.deliver.endedEntries(X).length, mark: e && e.resumedAs ? { sessionId: e.resumedAs.sessionId, tries: e.resumedAs.tries } : null, claimed: R.deliver.claimedCount(X), lines: R.lines.length };
@@ -647,9 +652,20 @@ console.log('⑫ a hand-over refused AFTER the resume leaves its line');
   await N.advanceTo(N.c.now + 10 * 60e3);
   const n = { reopens: N.reopens.length, frames: N.framesTo(X).length, words: N.framesTo(X).some((f) => f.text.includes('nightly report finished')), charged: N.notes.length, owed: N.deliver.endedEntries(X).length };
   ok(n.reopens === 0 && n.frames === 1 && n.words && n.charged === 1 && n.owed === 0, '⑫d …the next start hands the frame over to it: one frame with the words, charged once, no second reopen', n);
+  if (REDS) {
   const STOPS = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, "    if (retryClosed || another()) {", '    if (another()) {', 'r15177-stop-unread'), 'r15177-stop-unread');
   const x = await run('ho-stop-in-mark-red', cidOf(155), STOPS);
   ok(x.at.asked === 1 && x.at.frames === 1 && x.at.charged === 1, `⑫d RED CONTROL (the stop is not read again): a frame leaves after the stop began, charged (${x.at.frames})`, x.at);
+  } else twin('r15177-stop-unread');
+  // …and the mark MISSED its bound while the hub was stopping (主开发 r15417): the stop's own answer, never the disk's — no line in the window, no miss counted
+  const m = await run('ho-stop-mark-missed', cidOf(156), DELIVER, true);
+  ok(m.at.asked === 1 && m.at.reopens === 1 && m.at.frames === 0 && m.at.charged === 0 && m.at.owed === 1 && m.at.claimed === 0 && !!m.at.mark && m.at.mark.tries === 0 && m.at.lines === 0,
+    '⑫d the mark misses its bound while the hub stops: no frame, the wake owed and marked — the window says nothing and no miss is counted', m.at);
+  if (REDS) {
+  const MISSED = MJ_DWL.load('src/server/conversation-deliver.js', anchored(DELIVER_SRC, '    if (!landed && !retryClosed) {', '    if (!landed) {', 'r15417-miss-first'), 'r15417-miss-first');
+  const mx = await run('ho-stop-mark-missed-red', cidOf(157), MISSED, true);
+  ok(mx.at.asked === 1 && mx.at.frames === 0 && mx.at.lines === 1 && !!mx.at.mark && mx.at.mark.tries === 1, `⑫d RED CONTROL (the miss read before the stop): the window gets the refusal line (${mx.at.lines}) and one miss is counted (${mx.at.mark && mx.at.mark.tries})`, mx.at);
+  } else twin('r15417-miss-first');
 }
 
 console.log('⑬ a wake that joins a key\'s resume looks again');

@@ -1350,8 +1350,8 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
     const { renderMsgStash } = require(path.join(ROOT, 'src/agent-routes.js'));
     const { renderNotifStash } = require(path.join(ROOT, 'src/job-model.js'));
     // `when`: the clear lands while the POST is on its way ('post'), while the hand-over's CLAIM is waited for ('claim'), or between a resumed
-    // conversation's claim and its hand-over, its whole start ('resume')
-    const race = async (tag, { shMod = SH, when = 'post' } = {}) => {
+    // conversation's claim and its hand-over, its whole start ('resume'); `beside(ladder)` = what else happens in that same moment
+    const race = async (tag, { shMod = SH, when = 'post', beside = null } = {}) => {
       const dir = path.join(DATA, 'handover-race-' + tag); fs.mkdirSync(dir, { recursive: true });
       const ladder = DELIVER.create({ dataDir: dir, peerMsg: null, getHosts: () => null, getConvIndex: () => null, serverSetting: () => undefined, activeSessions: new Map(), emitPeerCard: () => {}, log: () => {} });
       let release; const gate = new Promise((r) => { release = r; });
@@ -1376,13 +1376,16 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
       if (when === 'post') for (let i = 0; i < 1000 && sent === null; i++) await new Promise((r) => setTimeout(r, 5));   // the post IS in flight: its frame handed to the ladder, once the claim is on disk — never a guess of the disk's time
       const early = sent !== null;
       const out = jmx.clearJobs([JOBR], { by: 'owner', at: JT });
+      if (beside) beside(ladder);
       landed(); release(); const r = await (claim ? view.handOverWake(ME_CID, claim, { reason: 'job-notification' }) : p);
+      const left = { list: ladder.stashEntries(ME_CID).map((e) => e.text), claimed: ladder.claimedCount(ME_CID), jobs: (jmx.pendingNotifs.get(ME_CID) || []).map((n) => ({ text: n.text, ho: n.ho || null })) };
+      if (sent === null) return { early, asks, out, r, said, sent, left, view };   // nothing left: no record, no frame to hand back
       const disk = memOnDisk(dir);
       const rec = JSON.parse(disk)[r.id];
       // the wrapper hands the frame back (its `ok:false` echo of the headed text): what comes back?
       const { vibespaceNoticeText } = require(path.join(ROOT, 'src/notification-senders.js'));
       const k = ladder.restoreFrame(ME_CID, vibespaceNoticeText(sent), { kind: 'notification' });
-      return { early, asks, out, r, disk, rec, said, sent, k, back: ladder.stashEntries(ME_CID), jobsBack: jmx.pendingNotifs.get(ME_CID) || [] };
+      return { early, asks, out, r, disk, rec, said, sent, left, k, back: ladder.stashEntries(ME_CID), jobsBack: jmx.pendingNotifs.get(ME_CID) || [] };
     };
     const rr = await race('real');
     ok(rr.out.cleared.length === 1 && gateOf(rr.early && rr.r.ok) && rr.r.delivered === 2 && verdictOf(has(rr.sent)), 'setup: the clear landed while the hand-over awaited its post (the frame on its way carried the words); the post then delivered both entries', { early: rr.early, out: rr.out, r: rr.r });
@@ -1412,6 +1415,29 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
         ok(!has(w.disk) && verdictOf(saidOf(/before its frame left/) === 1 && saidOf(/on its way when a clear reached/) === 0), '…its record holds no word, and the journal says the frame was made anew, never that the words went', w.said);
         const x = await race(`before-${when}-ctl`, { when, shMod: PRE_MV });
         ok(gateOf(x.out.cleared.length === 1 && x.r.ok) && verdictOf(has(x.sent)), `NEGATIVE CONTROL: not read again, the words leave after a clear made ${words}`, String(x.sent).slice(0, 200));
+      }
+      // THE CLAIM TAKEN AGAIN IS REFUSED (主开发 r15417): between the give-back and the second take the list's file could no longer be read — the
+      // hand-over ends with that refusal, by name; nothing leaves, and what waited waits on, claimed by nobody
+      {
+        const REFUSED = '      if (!next.ok) return { ...next, id };\n', held = { beside: (l) => { l.stashHeld = () => true; } };
+        ok(SH_SRC.split(REFUSED).length === 2, 'the second take\'s refusal is read once (the control removes exactly it)');
+        const w = await race('retake-refused', { when: 'claim', ...held });
+        ok(gateOf(!w.early && w.out.cleared.length === 1 && w.asks === 1) && w.r.ok === false && w.r.code === 'msg_stash_unread' && !!w.r.id && verdictOf(w.sent === null && w.left.list.length === 1 && w.left.claimed === 0 && w.left.jobs.length === 1 && w.left.jobs[0].ho === null),
+          'the claim taken again is refused: the press hears that refusal by its name, no frame leaves, both entries wait on, claimed by nobody', { r: w.r, left: w.left, sent: w.sent });
+        const x = await race('retake-refused-ctl', { when: 'claim', ...held, shMod: MUT.load(SH_REL, SH_SRC.replace(REFUSED, '      if (!next.ok) return null;\n'), 'handover-retake-unread') });
+        ok(gateOf(x.out.cleared.length === 1 && x.r.ok) && verdictOf(has(x.sent)), 'NEGATIVE CONTROL: the refusal unread, the frame of the first take leaves with the words the person had cleared', String(x.sent).slice(0, 200));
+      }
+      // THE CLAIM GREW (主开发 r15417): a new notice came while the first claim was waited for — the second take holds it too: it rides the frame, is
+      // let go with the others, and never goes a second time
+      {
+        const NEWER = 'a notice that came during the wait', grew = { beside: (l) => { l.stashFor(ME_CID, { source: 'agent', kind: 'notification', fromName: 'Background Work · another', text: NEWER }); } };
+        const TAKES = '      Object.assign(prep, next);\n';
+        ok(SH_SRC.split(TAKES).length === 2, 'the second take replaces the first once (the control narrows exactly it)');
+        const w = await race('retake-grew', { when: 'claim', ...grew });
+        ok(gateOf(!w.early && w.out.cleared.length === 1 && w.asks === 2) && w.r.ok && w.r.delivered === 3 && verdictOf(!has(w.sent) && w.sent.split(NEWER).length === 2) && w.left.list.length === 0 && w.left.jobs.length === 0 && w.rec.msg.length === 2,
+          'the claim grew between the give-back and the second take: one frame carries all three, each let go once, the record holds the new one too', { r: w.r, asks: w.asks, left: w.left, sent: w.sent });
+        const x = await race('retake-grew-ctl', { when: 'claim', ...grew, shMod: MUT.load(SH_REL, SH_SRC.replace(TAKES, '      Object.assign(prep, { text: next.text, n: next.n, words: wordsOf(prep) });\n'), 'handover-retake-text-only') });
+        ok(gateOf(x.out.cleared.length === 1 && x.r.ok) && verdictOf(x.sent.includes(NEWER) && x.left.list.includes(NEWER)), 'NEGATIVE CONTROL: the words alone taken anew, the new notice rides the frame and still waits — it would go a second time', { left: x.left });
       }
     }
     // (f3c) A SPENT RECORD WHOSE FRAME CARRIED THE LADDER FORM (verify r3 on the merged tree, reproduced): the frame judge

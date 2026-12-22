@@ -1920,8 +1920,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const another = () => !!(e.resumedAs && e.resumedAs.sessionId && otherHandOf(cid, e.resumedAs, null));
     if (another()) return 'another-hand';
     e.posting = clock.now();
-    if (stampSpellOpen() || !await stampLanded('the resume line\'s posting mark')) { delete e.posting; return 'not-landed'; }   // R4: on disk before the hand-over; r9100 (a): the line does not hand over
-    // …and again once the mark landed: the loop turned meanwhile (B-574d r15177). The hub's stop began: no frame leaves after it, the next start hands it over
+    const landed = !stampSpellOpen() && await stampLanded('the resume line\'s posting mark');
+    if (!landed && !retryClosed) { delete e.posting; return 'not-landed'; }   // R4: on disk before the hand-over; r9100 (a): the line does not hand over
+    // …and again once the mark's wait is over: the loop turned meanwhile (B-574d r15177). The hub's stop began, the mark landed or not (r15417: no miss
+    // counted, no refusal line in the window): no frame leaves after it, the next start hands it over
     if (retryClosed || another()) { delete e.posting; handRetry(); return retryClosed ? 'closing' : 'another-hand'; }
     return true;
   }
