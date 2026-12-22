@@ -208,7 +208,8 @@ function runOp(op, payload = {}) {
       //  · THE HISTORY (no token): codex-session-store's _ensureParsed steps HERE — each file of the fork ancestry, then the thread's
       //    own (every one: no cap), read (the bounded tail), parsed (parseTailLine), cut at its fork ordinal, tagged with its thread and
       //    merged in order. A file a compressed read refuses for good (EZSTBIG / EZSTUNSUPPORTED) reads as nothing, as both old roads
-      //    end it; any other failure throws (the caller reads the old road). → { token, historyCount }
+      //    end it — one of several (B-437e unit 1 B2) is a hole, said in its place; what each of one conversation's files gives is decided
+      //    here, by their real bytes (codexHeld; `plan`: that answer alone), and `gap` = the notice this history owes; any other failure throws (the caller reads the old road). → { token, historyCount }
       //  · THE LIVE BUFFER (token + `liveBuffer`, the first page): merged LAST, the buffer the caller read AFTER the history was
       //    merged (as late as the old road read it); then pages.
       //  · A PAGE (token, start, count): a slice of the FINAL records — ≤ `count` records and ≤ `maxBytes` of their JSON (at least
@@ -223,13 +224,16 @@ function runOp(op, payload = {}) {
         if (_mergedSnap) { clearTimeout(_mergedSnap.timer); _mergedSnap = null; }
         throw Object.assign(new Error(`this history needs more memory than the history worker's ${payload.capMb} MB bound (${Math.round(used / 1048576)} MB ${where})`), { code: 'heap_bound' });
       };
+      if (payload.plan) return { result: _codex().codexHeld(Array.isArray(payload.files) ? payload.files : []) };
       if (!payload.token) {
         if (_mergedSnap) { clearTimeout(_mergedSnap.timer); _mergedSnap = null; }   // one conversation at a time: an older read's pages are gone
         let history = [];
-        for (const f of Array.isArray(payload.files) ? payload.files : []) {
-          let content = '';
-          try { content = _codex().readJsonlBounded(f.fp, { tailOnly: true, cut: f }); }   // B-437e unit 1 B1: an earlier file's end is found FIRST, then its bounded tail is read before it
-          catch (e) { if (e && (e.code === 'EZSTBIG' || e.code === 'EZSTUNSUPPORTED')) continue; throw e; }
+        const files = Array.isArray(payload.files) ? payload.files : [], held = _codex().codexHeld(files), holes = [];
+        for (const [i, f] of files.entries()) {
+          const give = held.gives[i];
+          if (!give) continue;
+          if (give.hole) { if (files.length > 1) holes.push({ fp: f.fp, after: S.lastTimeOf(history) }); continue; }
+          let content = _codex().readJsonlBounded(f.fp, { tailOnly: true, cut: { ...f, ...give } });   // B-437e unit 1 B1: an earlier file's end is found FIRST, then its bounded tail is read before it
           const recs = [];
           for (const line of content.split('\n')) { const msg = parseTailLine(line, false); if (msg !== undefined) recs.push(msg); }
           content = null;
@@ -237,7 +241,7 @@ function runOp(op, payload = {}) {
           if (one.length) history = S.mergeCodexRecords(history, one);
           overCap('after a file');
         }
-        const snap = _mergedSnap = { token: `${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`, history, records: null, timer: null };
+        const snap = _mergedSnap = { token: `${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`, history, holes, gap: S.gapSaid(payload.gap, held), records: null, timer: null };
         _dropMergedSnapLater(snap);
         overCap('after the history');
         return { result: { token: snap.token, historyCount: history.length } };
@@ -246,7 +250,7 @@ function runOp(op, payload = {}) {
       if (!snap || snap.token !== payload.token) return { result: { gone: true } };
       if (!snap.records) {
         if (typeof payload.liveBuffer !== 'string') return { result: { gone: true } };   // a page before the live merge: never answered from half a read
-        snap.records = S.mergeCodexRecords(snap.history, S.parseBufferRecords(payload.liveBuffer));
+        snap.records = S.withGap(S.withHoles(S.mergeCodexRecords(snap.history, S.parseBufferRecords(payload.liveBuffer)), snap.holes), snap.gap);
         snap.history = null;
         overCap('after the merge');
       }

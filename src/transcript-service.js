@@ -965,19 +965,20 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 
   /** B-437e unit 1 B2: A CODEX CONVERSATION TAKEN BACK IN ITS OWN TERMINAL HAS SEVERAL FILES, and the family below speaks of LINES: they are
    *  counted over all of them (adapters/codex.js piecedGapInfo). `earlierOf`: the files before its present one, or null — every other
-   *  conversation, without a disk read. `partsOf`: whose lines are whose [{ fp, from, lines }], the present one last, or null. */
+   *  conversation, without a disk read. `linePartsOf`: whose lines are whose [{ fp, from, lines, holes? }], the present one last, or null. */
   const earlierOf = async (r, fp) => { const st = r.host || !fp || isDeviceHandle(fp) ? null : harnessOf(r.backend || 'claude').store; return st && typeof st.earlierFiles === 'function' ? st.earlierFiles(r.sessionId, fp) : null; };
-  async function partsOf(ref, fp) {
+  async function linePartsOf(ref, fp) {
     const pieces = await earlierOf(norm(ref), fp);
     if (!pieces) return null;
     try { return (await jsonlGapInfoAsync(fp, null, { always: true, pieces })).parts; } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
   }
   /** the records of the lines [from, to), read out of the files they lie in, each under its line's number in them all */
   async function linesOf(ref, fp, from, to) {
-    const parts = await partsOf(ref, fp);
+    const parts = await linePartsOf(ref, fp);
     if (!parts) return readJsonlLineRangeAsync(fp, from, to);
     const out = [];
     for (const p of parts) {
+      if (p.holes && (p.from === 0 ? from === 0 : from < p.from && p.from <= to)) for (const h of p.holes) out.push({ ...h, __line: p.from });   // what is not here is said in its place, by the one page that passes it
       const a = Math.max(0, from - p.from), b = p.lines === null ? to - p.from : Math.min(p.lines, to - p.from);
       if (b > a) for (const rec of await readJsonlLineRangeAsync(p.fp, a, b)) { if (Number.isFinite(rec.__line)) rec.__line += p.from; out.push(rec); }
     }
@@ -1181,8 +1182,21 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  its own (searchPage). It goes with the device's op (E10's block: a new op is a signed agent release). */
   async function searchFull(ref, fp, q) {
     if (isDeviceHandle(fp)) { const res = await tryDevice(norm(ref), 'searchFull', { q }); if (!res) throw deviceRefusal(); return res; }   // E1: a cause, never «no match»
-    return searchJsonlFull(fp, norm(ref).backend, q);
+    const { backend } = norm(ref), parts = await linePartsOf(ref, fp);
+    if (!parts) return searchJsonlFull(fp, backend, q);
+    // B-437e unit 1 B2: a machine's own scan of a conversation in several files — one after the other, each up to where the history left it, the lines counted over all
+    const out = { matches: [], truncated: false }, notRead = [];
+    let notReadMore = 0;
+    for (const p of parts) {
+      const x = searchJsonlFull(p.fp, backend, q, OLD_WAY_MAX - out.matches.length, { to: p.lines ?? Infinity }), up = (m) => ({ ...m, line: m.line + p.from });
+      out.matches.push(...x.matches.map(up)); notRead.push(...(x.notRead || []).map(up)); notReadMore += x.notReadMore || 0;
+      if (x.truncated) { out.truncated = true; break; }
+      await new Promise((res) => setImmediate(res));   // the agent's loop turns between two files
+    }
+    if (notRead.length) { notReadMore += Math.max(0, notRead.length - 32); Object.assign(out, { notRead: notRead.slice(0, 32), notReadMore }); }   // the scan's own cap (NOT_READ_MAX)
+    return out;
   }
+  const OLD_WAY_MAX = 500;   // searchJsonlFull's own
 
   // ── E5 UNIT 1, COMMIT 2 (lane bl-chat-c; 主开发 r9257 / r9267, the ten lines §2 / §3 / §8): THE PAGE ASK's ANSWER ──
   // ONE SEARCH FOR EVERY CONVERSATION, a page at a time, NEWEST FIRST (the route's `search=<q>&page=1[&before=<line>]`):
@@ -1349,7 +1363,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (!viaDev) throw deviceRefusal();   // E1: a cause, never a blank map
       { const t = viaDev?.turns || []; if (viaDev && viaDev.unjudged) t.unjudged = viaDev.unjudged; return t; }   // E3 r7410 (7): the device's code word kept
     }
-    const parts = await partsOf(ref, fp);
+    const parts = await linePartsOf(ref, fp);
     if (parts) {   // B-437e unit 1 B2: file by file, each up to where the history left it
       const all = [];
       for (const p of parts) { const t = await scanJsonlUserTurnsAsync(p.fp, norm(ref).backend, require('./sent-provenance.js').rowsOf(norm(ref).sessionId)); for (const x of t) if (p.lines === null || x.line < p.lines) all.push({ ...x, line: x.line + p.from }); if (t.unjudged) all.unjudged = t.unjudged; }

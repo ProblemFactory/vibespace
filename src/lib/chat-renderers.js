@@ -165,6 +165,7 @@ function bypassLineWords(p) {
  *  our words; the CLI's reason codes (too_large, not_found, …) ride the hover. */
 /** B-437e unit 1 B1: a Codex history that begins after its beginning (src/codex-session-store.js gapRecord) */
 function earlierNotHereWords(p) {
+  if (p.why === 'unread') return t('A part of this conversation is missing here: the file that holds it could not be read.');
   return p.why === 'depth' ? t('This conversation begins earlier: it was rewound or forked too many times to read it all here.') : t('This conversation begins earlier: the file that holds that part was not found.');
 }
 function attachmentsMissingWords(p) {

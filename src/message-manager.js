@@ -3181,10 +3181,12 @@ function notReadBlock(raw) {
   return { type: 'harness_informational', text: `A record of ${mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.`, level: 'notice', say: 'record-not-read', params: { mib } };
 }
 /** B-437e unit 1 B1: where a Codex history begins after its beginning (src/codex-session-store.js gapRecord) — the same notice line, in the
- *  first place: 'missing' = the file that holds the earlier part was not found, 'depth' = a bound ended the walk */
+ *  first place: 'missing' = the file that holds the earlier part was not found, 'depth' = a bound ended the walk; 'unread' stands where
+ *  the file lies that is here and could not be unpacked (B2) */
+const NOT_HERE = { missing: 'This conversation begins earlier: the file that holds that part was not found.', depth: 'This conversation begins earlier: it was rewound or forked too many times to read it all here.', unread: 'A part of this conversation is missing here: the file that holds it could not be read.' };
 function earlierNotHereBlock(raw) {
-  const depth = !!raw && raw.why === 'depth';
-  return { type: 'harness_informational', text: depth ? 'This conversation begins earlier: it was rewound or forked too many times to read it all here.' : 'This conversation begins earlier: the file that holds that part was not found.', level: 'notice', say: 'earlier-not-here', params: { why: depth ? 'depth' : 'missing' } };
+  const why = raw && Object.hasOwn(NOT_HERE, raw.why) ? raw.why : 'missing';
+  return { type: 'harness_informational', text: NOT_HERE[why], level: 'notice', say: 'earlier-not-here', params: { why } };
 }
 function noteFieldDrift({ conversation, harness, shape, fields, cli, raw, recordKey }) {
   const conv = String(conversation || '?').slice(0, 80);

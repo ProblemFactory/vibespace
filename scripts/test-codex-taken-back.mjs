@@ -9,6 +9,7 @@
 //   its FORK: 102 → back before 15 → 103    ·    conversation TWO: 41 42 → back before 41 (its very first turn) → 43
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
@@ -47,11 +48,11 @@ const reader = (id, Store = S, extra = {}) => new Store.CodexSessionMessages({ b
 const syncRead = (id, Store, extra) => reader(id, Store, extra).raw();
 const hubRead = (id, Store, extra) => reader(id, Store, extra).rawAsync();
 const ONE_WHOLE = '11 (11) 15 (15) 17 (17) 101 (101)', FORK_BACK = '11 (11) 103 (103)', FORK_FIRST = '11 (11) 15 (15) 17 (17) 101 (101) 102 (102)';
-/** a copy of a product file with ONE anchored edit, compiled where the file lives (its relative requires are the tree's) */
+/** a copy of a product file with ONE anchored edit (or a list of them), compiled where the file lives (its relative requires are the tree's) */
 function copyOf(file, anchor, to, name) {
   const full = path.join(REPO, file), m = new Module(full, null);
   m.filename = full; m.paths = Module._nodeModulePaths(path.dirname(full));
-  m._compile(anchored(read(file), anchor, to, name), full);
+  m._compile((Array.isArray(anchor) ? anchor : [[anchor, to]]).reduce((text, [a, b]) => anchored(text, a, b, name), read(file)), full);
   return m.exports;
 }
 const STORE = 'src/codex-session-store.js', ADAPTER = 'src/adapters/codex.js';
@@ -251,32 +252,59 @@ console.log('— ⑩ a picture of any of its files, through the hub\'s own pictu
   ok((await TP.findAmong(at(A3), { backend: 'codex', key: 'call_old', n: 0 }, {}, ONE)).gone === 'missing', 'RED (the present file alone is asked): the older picture is «no longer there»');
 }
 
+/** the hub's index of every conversation, over one of them: read() = the hub's list, then the index's own round; found(…n) → '1 0 …' */
+async function indexOf(sid) {
+  const SI = require(path.join(REPO, 'src/server/search-index.js')), quiet = { log() { }, warn() { }, error() { } };
+  const data = path.join(HOME, `index-${++indexes}`); fs.mkdirSync(data, { recursive: true });
+  const ix = SI.create({ dataDir: data, homeDir: HOME, log: quiet, exitHook: false, bootDelayMs: 1e9, listConversations: async () => [{ sid, backend: 'codex', cwd: '/srv/stand-in' }] });
+  ix.start(); await ix.call('status', {});
+  return {
+    read: async () => { S.listCodexThreads({ activeSessions: new Map() }); await ix.backfill(); },
+    found: async (...ns) => { const got = []; for (const n of ns) got.push((await ix.search({ q: `VS-U${n}` })).hits.length); return got.join(' '); },
+    close: () => ix.close({ final: true }),
+  };
+}
+let indexes = 0;
 console.log('— ⑪ the search over every conversation: a taken-back turn is found no more');
 {
-  const SI = require(path.join(REPO, 'src/server/search-index.js')), quiet = { log() { }, warn() { }, error() { } };
-  const data = path.join(HOME, 'index'); fs.mkdirSync(data, { recursive: true });
-  const ix = SI.create({ dataDir: data, homeDir: HOME, log: quiet, exitHook: false, bootDelayMs: 1e9, listConversations: async () => [{ sid: ONE, backend: 'codex', cwd: '/srv/stand-in' }] });
-  const found = async (n) => (await ix.search({ q: `VS-U${n}` })).hits.length;
-  await lay([A1]); ix.start(); await ix.call('status', {}); await ix.backfill();
-  const first = [await found(11), await found(12), await found(13)];
-  fs.writeFileSync(at(A3), textOf(A3)); S.listCodexThreads({ activeSessions: new Map() });
-  await ix.backfill();
-  const then = [await found(11), await found(12), await found(13), await found(15), await found(16)];
-  ok(first.join() === '1,1,1' && then.join() === '1,0,0,1,1', `11 12 13, then back before 12 and on with 15 16: found ${then.join(' ')} of 11 12 13 15 16`, { first, then });
-  await ix.close({ final: true });
+  const one = await indexOf(ONE);
+  await lay([A1]); await one.read();
+  const first = await one.found(11, 12, 13);
+  fs.writeFileSync(at(A3), textOf(A3)); await one.read();
+  const then = await one.found(11, 12, 13, 15, 16);
+  ok(first === '1 1 1' && then === '1 0 0 1 1', `11 12 13, then back before 12 and on with 15 16: found ${then} of 11 12 13 15 16`, { first, then });
+  await one.close();
+  const two = await indexOf(TWO);
+  await lay([B1]); await two.read();
+  const both = await two.found(41, 42);
+  fs.writeFileSync(at(B2), textOf(B2)); await two.read();
+  const only = await two.found(41, 42, 43), read = said(syncRead(TWO));
+  ok(both === '1 1' && only === '0 0 1' && read === '43 (43)', `its very first turn taken back: found ${only} of 41 42 43 (the read holds «${read}» and says nothing of the two before it)`, { both, only });
+  await two.close();
+  const bare = await indexOf(ONE);
+  await lay([A1]); await bare.read();
+  fs.writeFileSync(at(A3), FIX[A3][0] + '\n'); await bare.read();
+  const none = await bare.found(11, 12, 13);
+  ok(none === '1 0 0', `taken back, and nothing said since: found ${none} of 11 12 13`, none);
+  await bare.close();
+  await lay([A1, A2, A3, A4, B1, B2]);
+  const spans = [ONE, TWO].map((id) => S.codexTakenBackSpans(id)), when = (n, k) => Date.parse(FIX[n].map((l) => JSON.parse(l)).find((r) => r.type === 'response_item' && JSON.stringify(r).includes(`VS-U${k} `)).timestamp), inside = (ss, t) => ss.some((s) => t > s.after && t < s.before);
+  ok(spans[0].length === 2 && spans[1].length === 1 && [[A1, 12], [A1, 13], [A2, 14], [A3, 16]].every(([n, k]) => inside(spans[0], when(n, k))) && ![[A1, 11], [A3, 15], [A4, 17], [A4, 101]].some(([n, k]) => inside(spans[0], when(n, k))) && inside(spans[1], when(B1, 41)) && !inside(spans[1], when(B2, 43)),
+    'when the taken-back turns were written is read from the files: every one of them lies in a span, the file passed over too, and no turn that stands does', spans);
 }
 
 console.log('— ⑫ a long one: its files share one bound, and the older pages go on where the held part begins');
 {
   const TS = 'src/transcript-service.js', X = '01a2c000-0000-7000-8000-000000000000', fid = (i) => `01a2c000-000${i}-7000-8000-000000000000`, nm = (i) => `rollout-2026-12-22T21-00-0${i}-${X}${i ? '_' + fid(i) : ''}.jsonl`;
-  const pad = 'x'.repeat(2 * 1048576), rec = (o, type, payload) => JSON.stringify({ timestamp: new Date(Date.UTC(2026, 11, 22, 11, 0, o)).toISOString(), ordinal: o, type, payload }) + '\n';
+  const pad = 'x'.repeat(2 * 1048576), rec = (o, type, payload) => JSON.stringify({ timestamp: new Date(Date.UTC(2026, 11, 22, 11, minute, o)).toISOString(), ordinal: o, type, payload }) + '\n';
+  let minute = 0;   // each file is begun after the last record of the one before it
   const msg = (o, n) => rec(o, 'response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: `VS-U${n} go on` }] }), fat = (o) => rec(o, 'event_msg', { type: 'stand_in_padding', text: pad });
   // the first file: 12 turns of 2 MiB, the last two taken back; the second: 10 more, the last taken back; the present one: two short turns
   const lines = [[rec(0, 'session_meta', { id: X, cwd: '/srv/stand-in' })], [], []], byte = (i, k) => Buffer.byteLength(lines[i].slice(0, k).join(''));
   for (let i = 0; i < 12; i++) lines[0].push(msg(1 + 2 * i, 200 + i), fat(2 + 2 * i));
-  lines[1].push(rec(21, 'session_meta', { id: X, cwd: '/srv/stand-in', history_base: { thread_id: X, end_ordinal_exclusive: 21, end_byte_offset: byte(0, 21) } }));
+  minute = 1; lines[1].push(rec(21, 'session_meta', { id: X, cwd: '/srv/stand-in', history_base: { thread_id: X, end_ordinal_exclusive: 21, end_byte_offset: byte(0, 21) } }));
   for (let i = 0; i < 10; i++) lines[1].push(msg(22 + 2 * i, 300 + i), fat(23 + 2 * i));
-  lines[2].push(rec(40, 'session_meta', { id: X, cwd: '/srv/stand-in', history_base: { thread_id: fid(1), end_ordinal_exclusive: 40, end_byte_offset: byte(1, 19) } }), msg(41, 400), msg(42, 401));
+  minute = 2; lines[2].push(rec(40, 'session_meta', { id: X, cwd: '/srv/stand-in', history_base: { thread_id: fid(1), end_ordinal_exclusive: 40, end_byte_offset: byte(1, 19) } }), msg(41, 400), msg(42, 401));
   await lay([0, 1, 2].map((i) => [nm(i), DAY, lines[i].join('')]));
   const all = [...Array.from({ length: 10 }, (_, i) => 200 + i), ...Array.from({ length: 9 }, (_, i) => 300 + i), 400, 401], textIn = (ms) => ms.map((m) => Number((/VS-U(\d+)/.exec(JSON.stringify(m.content)) || [])[1])).filter(Boolean);
   const log = console.warn; console.warn = () => { };
@@ -297,10 +325,109 @@ console.log('— ⑫ a long one: its files share one bound, and the older pages 
     const One = copyOf(TS, "typeof st.earlierFiles === 'function' ? st.earlierFiles(r.sessionId, fp) : null", 'false ? 0 : null', 'the present file alone').createTranscriptService({ activeSessions: new Map(), createSessionMessages: null, hosts: null });
     const red = await One.gapInfo(ref);
     ok(red.gap === null, `RED (the present file alone): no older page is offered, and turns ${below[0]} to ${below.at(-1)} cannot be reached`, red.gap);
-    const Each = copyOf(STORE, 'if (room > 0) put(id, size > room ? { ...e, max: room } : e);', 'put(id, e);', 'a bound a file');
+    const Each = copyOf(STORE, 'const held = files.length > 1 || partial.gap ? codexHeld(files, ', 'const held = files.length > 1 || partial.gap ? ((list) => ({ gives: list.map(() => ({})), whole: true }))(files, ', 'a bound a file');
     const much = said(syncRead(X, Each)).split(' ').length;
     ok(much === all.length, `RED (a bound a file): all ${much} turns at once, ${Math.round((byte(0, 21) + byte(1, 19)) / 1048576)} MiB held for one conversation`, much);
+    // a machine's own agent scans its files with this same service (the page of a paired machine asks it so)
+    const agent = await svc.searchFull(ref, g.fp, 'go on'), alone = C.searchJsonlFull(g.fp, 'codex', 'go on').matches.map((m) => m.line);
+    ok(agent.matches.map((m) => m.line).join() === map.map((t) => t.line).join() && agent.truncated === false, `a machine's own scan: ${agent.matches.length} hits, each on its turn's line in them all; RED (the present file alone): ${alone.length}, on the lines ${alone.join(' and ')}`, agent);
+    ok(C.searchJsonlFull(g.gap.parts[0].fp, 'codex', 'go on', 3, { to: 6 }).truncated === false && C.searchJsonlFull(g.gap.parts[0].fp, 'codex', 'go on', 3, { to: 7 }).truncated === true, 'a scan that ends at its file\'s last line in this history is whole; one that ends at its hits is not');
+    // the index over it, read at each stage: what the read does not hold is not what was taken back
+    const ix = await indexOf(X), stage = async (n) => { await lay(Array.from({ length: n }, (_, i) => [nm(i), DAY, lines[i].join('')])); await ix.read(); };
+    await stage(1); const s1 = await ix.found(200, 209, 210, 211);
+    await stage(2); const s2 = await ix.found(200, 209, 210, 211, 300, 309);
+    await stage(3); const s3 = await ix.found(200, 201, 209, 210, 211, 300, 308, 309, 400, 401);
+    await ix.close();
+    ok(s1 === '1 1 1 1' && s2 === '1 1 0 0 1 1' && s3 === '1 1 1 0 0 1 1 0 1 1', `the index over it: turns 200 and 201 are older than the held part and are still found; the ones taken back (210 211, then 309) are not`, { s1, s2, s3 });
+    // its present file compressed: the same part is held, by its real bytes, and the older pages meet it there
+    const meets = async (files) => { await lay(files); const h = said(await hubRead(X)), z = await svc.gapInfo(ref), o = textIn((await svc.gapSlabAt(ref, z.fp, 0, z.gap.tailStartLine, { totalLines: z.gap.totalLines })).messages); return { h, o, gap: z.gap, ok: h === said(held) && said(syncRead(X)) === h && [...o, ...nums].join() === all.join() }; };
+    if (F.ZSTD_SUPPORTED) {
+      const z = await meets([...[0, 1].map((i) => [nm(i), DAY, lines[i].join('')]), [nm(2) + '.zst', DAY, zlib.zstdCompressSync(Buffer.from(lines[2].join('')))]]);
+      const fresh = await indexOf(X); await fresh.read(); const f = await fresh.found(300, 308, 309, 400); await fresh.close();
+      ok(z.ok && f === '1 1 0 1', `its present file compressed: the same turns are held, the older pages meet them, and the index's first read of it finds an earlier file's turns: ${f} of 300 308 309 400`, { ...z, f });
+    }
+    // the byte place it was handed is not one (or not there): the ordinal says the place, to the read and to the pages alike
+    for (const place of [7, undefined]) {
+      const head = JSON.parse(lines[2][0]); head.payload.history_base.end_byte_offset = place;
+      const z = await meets([...[0, 1].map((i) => [nm(i), DAY, lines[i].join('')]), [nm(2), DAY, JSON.stringify(head) + '\n' + lines[2].slice(1).join('')]]);
+      ok(z.ok, `a take-back whose byte place is ${place === undefined ? 'absent' : 'wrong'}: the same part is held and the older pages meet it`, z);
+    }
+    // its first file is not here: the held part begins in the middle, so the page where the history starts says it, and no other
+    const early = '01a2c000-0000-7000-8000-0000000000aa', from = (i, base) => { minute = i; return rec(i ? 21 : 0, 'session_meta', { id: X, cwd: '/srv/stand-in', history_base: base }) + lines[i].slice(1).join(''); };
+    const second = from(0, { thread_id: X, end_ordinal_exclusive: 0, end_byte_offset: 0 }), end = Buffer.byteLength(second.split('\n').slice(0, 21).join('\n') + '\n');
+    await lay([[`rollout-2026-12-22T21-00-00-${X}_${early}.jsonl`, DAY, second], [nm(1), DAY, from(1, { thread_id: early, end_ordinal_exclusive: 21, end_byte_offset: end })], [nm(2), DAY, lines[2].join('')]]);
+    const held2 = await hubRead(X), g2 = await svc.gapInfo(ref), top = (await svc.gapSlabAt(ref, g2.fp, 0, 3, { totalLines: g2.gap.totalLines })).messages, next = (await svc.gapSlabAt(ref, g2.fp, 3, g2.gap.tailStartLine, { totalLines: g2.gap.totalLines })).messages;
+    const notice = (ms) => ms.filter((m) => (m.content[0] || {}).say === 'earlier-not-here').length;
+    ok(!held2.some((r) => r.subtype) && notice(top) === 1 && top[0].content[0].params.why === 'missing' && notice(next) === 0 && [...textIn(top), ...textIn(next), ...said(held2).split(' ').map(Number)].join() === all.join(), 'its first file is not here: the oldest page says so, first; the held part and the page after it do not', { held: said(held2), top: top[0].content[0], next: notice(next) });
   } finally { console.warn = log; }
+}
+
+console.log('— ⑬ a file of it that cannot be unpacked: said in its place, and the rest is read');
+if (F.ZSTD_SUPPORTED) {
+  const small = [['const ZST_MAX_PLAIN = 256 * 1024 * 1024;', 'const ZST_MAX_PLAIN = 1000;']], Small = copyOf(ADAPTER, small, null, 'a small bound of what is unpacked');
+  const bounded = (head, tail) => copyOf(ADAPTER, [...small, ['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', `const JSONL_HEAD_BYTES = ${head};`], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', `const JSONL_TAIL_BYTES = ${tail};`]], null, 'small bounds'), Tight = bounded(100, 2000);
+  const zst = (n) => [n + '.zst', DAY, zlib.zstdCompressSync(Buffer.from(textOf(n)))], WORKER = 'src/transcript-worker.js';
+  // the worker's merged read, in this process, over a given copy of the adapter; and the older pages' answer over the same copy
+  const merged = (Codex, id = ONE) => {
+    globalThis.__standInCodex = Codex;
+    try {
+      const W = copyOf(WORKER, "function _codex() { return require('./adapters/codex'); }", 'function _codex() { return globalThis.__standInCodex; }', 'that bound in the worker\'s body'), partial = {};
+      const { files } = S.codexHistoryFiles(id, S.resolveCodexForkAncestry(id, [], { partial })), { token } = W.runOp('codexHistoryMergedPage', { files, gap: partial }).result;
+      return W.runOp('codexHistoryMergedPage', { token, start: 0, count: 1e6, liveBuffer: '' }).result.records;
+    } finally { delete globalThis.__standInCodex; }
+  };
+  const pagesOf = async (Codex, n = A4, id = ONE) => Codex.jsonlGapInfo(at(n), null, { always: true, pieces: await S.codexEarlierFiles(id, at(n)) });
+  const whys = (g) => g.parts.map((p) => (p.holes || []).map((h) => h.why).join('+')).join('|');
+  const shown = (recs) => recs.map((r) => (r.subtype === 'vs_earlier_not_here' ? `[${r.why}]` : said([r]))).filter(Boolean).join(' '), quiet = (g) => !g.parts.some((p) => p.holes);
+  await lay([A1, zst(A3), A4]);
+  const MIDDLE = '11 (11) [unread] 17 (17) 101 (101)', recs = merged(Small), mm = new CodexMessageManager('w-hole'); mm.convertHistory(recs);
+  const card = mm.messages.find((m) => m.content[0] && m.content[0].say === 'earlier-not-here');
+  ok(shown(recs) === MIDDLE && card.content[0].params.why === 'unread' && /could not be read/.test(card.content[0].text), `the file in the middle: what came before it and after it is shown, and the notice stands between them: ${shown(recs)}`, card);
+  globalThis.__standInHeld = (files) => Small.codexHeld(files);
+  try {
+    const Other = copyOf(STORE, [['const held = files.length > 1 || partial.gap ? codexHeld(files, ', 'const held = files.length > 1 || partial.gap ? globalThis.__standInHeld(files, '], ['held = await codexHeldAsync(asked)', 'held = globalThis.__standInHeld(asked)'], ["const got = await require('./adapters/codex').codexHistoryMergedPagedAsync(", 'const got = await (async () => null)(']], null, 'that bound on the two other roads');
+    const two = [shown(syncRead(ONE, Other)), shown(await hubRead(ONE, Other))];
+    ok(two.every((x) => x === MIDDLE), 'the synchronous road and the one that reads a file at a time (the worker\'s merge gave no answer) say it in the same place', two);
+  } finally { delete globalThis.__standInHeld; }
+  const g = await pagesOf(Small);
+  ok(g.parts.length === 2 && g.whole && quiet(g) && g.totalLines === g.parts[0].lines + FIX[A4].length, 'the older pages, the turn map and the search count the files that can be read (a throw here left the conversation with none of them)', g);
+  await lay([zst(A1), A3, A4]);
+  const t = await pagesOf(Tight);
+  ok(!shown(merged(Tight)).includes('[') && t.parts.length === 2 && t.tailStartLine > t.parts[1].from && whys(t) === 'unread|' && t.parts[0].holes[0].uuid.endsWith(own(A1)), 'and where the held part does not reach it, the older page that does says it, and the held part does not', t.parts);
+  await lay([zst(A1), zst(A3), A4]);
+  const Edge = bounded(100, Buffer.byteLength(textOf(A4)) - 50), e = await pagesOf(Edge);
+  ok(shown(merged(Edge)) === '[unread] [unread] 17 (17) 101 (101)' && e.whole && e.parts.length === 1 && quiet(e), 'none of its earlier files can be, and the present one fills the bound: both are said, though no older page is offered', { merged: shown(merged(Edge)), e });
+  await lay([A1, A3, zst(A4)]);
+  const p = await pagesOf(Small, A4 + '.zst'), last = shown(merged(Small));
+  ok(last === '11 (11) 15 (15) [unread]' && p.whole && p.parts.length === 2 && p.totalLines === p.parts[0].lines + p.parts[1].lines, `its present file is the one: the earlier ones are shown and the notice stands last: ${last}`, p);
+  // a file before is not here at all: one place says it, and it is where the history begins
+  await lay([A4]);
+  const far = await pagesOf(Tight), near = await pagesOf(Small), held = shown(merged(Tight)), whole = shown(merged(Small));
+  ok(whole === '[missing] 17 (17) 101 (101)' && quiet(near) && !held.includes('[') && far.tailStartLine > 0 && whys(far) === 'missing', 'the file before is not here: the held part says so where it begins there; where the present file is too long to be held whole, its oldest page does', { whole, held, far: far.parts, near: near.parts });
+  const alone = (gate) => copyOf(STORE, 'const held = files.length > 1 || partial.gap ? codexHeld(files, ', `const held = ${gate} ? globalThis.__standInHeld(files, `, 'that bound on the synchronous road');
+  globalThis.__standInHeld = (files) => Tight.codexHeld(files);
+  try {
+    const now = shown(syncRead(ONE, alone('files.length > 1 || partial.gap'))), red = shown(syncRead(ONE, alone('files.length > 1')));
+    ok(now === '17 (17) 101 (101)' && red === '[missing] ' + now, `the synchronous road says it no second time; RED (a lone file taken for whole): ${red}`, { now, red });
+  } finally { delete globalThis.__standInHeld; }
+  // …and the one before it cannot be unpacked: two things to say in one place
+  await lay([zst(A3), A4]);
+  const both = await pagesOf(Tight), Last = copyOf(ADAPTER, [...small, ['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', 'const JSONL_HEAD_BYTES = 100;'], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', 'const JSONL_TAIL_BYTES = 2000;'], ["holes.push(notHereRecord('unread', p.fp))", "holes = [notHereRecord('unread', p.fp)]"]], null, 'the last of them alone');
+  ok(whys(both) === 'missing+unread' && !shown(merged(Tight)).includes('['), 'one file before it cannot be unpacked and the one before that is not here: both are said, the older first', both.parts);
+  ok(whys(await pagesOf(Last)) === 'unread', 'RED (the last of them alone): nothing says that the beginning is not here');
+  // a fork whose parent is not here, taken back after its first turn: the walk over its own files ends at its first one
+  const X = '01a2d000-0000-7000-8000-000000000000', Y = '01a2d100-0000-7000-8000-000000000000', y1 = '01a2d100-0001-7000-8000-000000000000';
+  const line = (o, type, payload) => JSON.stringify({ timestamp: new Date(Date.UTC(2026, 11, 22, 13, 0, o)).toISOString(), ordinal: o, type, payload }) + '\n', turn = (o, n) => line(o, 'response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: `VS-U${n} ${'y'.repeat(900)}` }] });
+  const forked = line(5, 'session_meta', { id: Y, cwd: '/srv/stand-in', forked_from_id: X, history_base: { thread_id: X, end_ordinal_exclusive: 5, end_byte_offset: 4000 } }) + turn(6, 501) + turn(7, 502);
+  const after = line(8, 'session_meta', { id: Y, cwd: '/srv/stand-in', forked_from_id: X, history_base: { thread_id: Y, end_ordinal_exclusive: 8, end_byte_offset: Buffer.byteLength(forked) } }) + turn(9, 503) + turn(10, 504);
+  const y = [`rollout-2026-12-22T13-00-00-${Y}.jsonl`, `rollout-2026-12-22T13-00-08-${Y}_${y1}.jsonl`];
+  await lay([[y[0], DAY, forked], [y[1], DAY, after]]);
+  const twice = async (Codex) => [shown(merged(Codex, Y)), whys(await pagesOf(Codex, y[1], Y))].join(' · ');
+  const big = await twice(Tight), little = await twice(Small);
+  ok(little === '[missing] 501 502 503 504 · |' && big === '504 · missing|', `a fork of a conversation that is not here, taken back: said once, where its own first file begins — held: ${little}; too long to be held: ${big}`, { big, little });
+  await lay([[y[0], DAY, forked], [y[1], DAY, after], A4]);
+  const partial = {}; S.resolveCodexForkAncestry(Y, [ONE], { partial });
+  ok(partial.gap === 'missing' && partial.gapOwn === false && (await S.codexEarlierFiles(Y, at(y[1]))).before === 'missing', 'and where a conversation it took over lacks a file too, the held part says that one: its oldest page speaks of its own files alone', partial);
 }
 
 report();

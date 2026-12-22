@@ -1297,6 +1297,7 @@ export default {
   "Its saved history is not known yet — it fills in here by itself.": "它保存的历史暂时还无法确定——会在这里自动补上。",
   "Its saved history was not found.": "没有找到它保存的历史。",
   "This conversation begins earlier: the file that holds that part was not found.": "这个对话开始得更早：没有找到保存那一部分的文件。",
+  "A part of this conversation is missing here: the file that holds it could not be read.": "这个对话有一部分没有显示在这里：保存那一部分的文件读不出来。",
   "This conversation begins earlier: it was rewound or forked too many times to read it all here.": "这个对话开始得更早：它回退或分叉的次数太多，这里没有全部读出。",
   "A folder of its saved history cannot be read.": "无法读取它保存的历史所在的一个文件夹。",
   "No results": "无结果",

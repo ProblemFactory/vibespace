@@ -377,7 +377,7 @@ console.log('F14 the internal word');
   // worker's op body, the folds' own op) and never answer the word; the async forms go through poolRead's driver, which takes it
   const CALLERS = {
     getJsonlLineIndex: ['src/adapters/codex.js'],            // jsonlGapInfo and readJsonlLineRange: the word passes through them untouched
-    jsonlGapInfo: ['src/transcript-worker.js'], readJsonlLineRange: ['src/transcript-worker.js'],   // the ops' bodies (paged by runOp's head)
+    jsonlGapInfo: ['src/adapters/codex.js', 'src/transcript-worker.js'], readJsonlLineRange: ['src/transcript-worker.js'],   // the ops' bodies (paged by runOp's head); piecedGapInfo asks it of the present file, inside that op (B-437e unit 1 B2: the word passes through it untouched)
     scanJsonlUserTurns: ['src/adapters/codex.js', 'src/transcript-worker.js'],   // transcriptFolds' turnsIn; the userTurns op's body
     transcriptFolds: ['src/transcript-worker.js'],
     jsonlGapInfoAsync: ['src/transcript-service.js'], readJsonlLineRangeAsync: ['src/transcript-service.js'], scanJsonlUserTurnsAsync: ['src/transcript-service.js'], transcriptFoldsAsync: ['src/server/card-lines.js', 'src/transcript-service.js'],
