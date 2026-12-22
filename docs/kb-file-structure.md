@@ -10059,7 +10059,10 @@ IDEMPOTENT TAKE (one handle after a rescue whose body loads another), a worker l
 own `ulimit -n`): a timer's first load of a module whose body loads another — alive, armed, EXACTLY ONE handle on /dev/null after — and
 the copies without the retry (ENDS) and with the unchecked take (a SECOND handle — 主开发 r15107: the inner module's body gives eight
 filler handles back before the takes, so both find a slot; at a table still full that copy could also end armed with one handle, the
-cure's own picture); a hold inside a guarded load names the load's caller in the
+cure's own picture). A child scene is FORMED when its journal holds the rescue of both modules and no «unarmed» line; one that another
+thread spoiled (the honest limit above, read once in a gate on a loaded machine: the guard's own child ended, nothing broken) is asked again,
+three times at most, each lost ask printed; none formed is a red by name (主开发 r15178). What that hides, said: a guard that rescues only now
+and then. A hold inside a guarded load names the load's caller in the
 hold reading, the slow-call reading, the boot trace's site and its CPU sampler's fold (a hand-built profile through a stand-in session)
 — each reader's copy without the guard names the guard — and the skip is exact (a file whose name only ends so is a caller; the copy
 skipping by a bare substring passes it); the journal's name with no control character (the raw copy keeps a line break); the PIN of server.js's

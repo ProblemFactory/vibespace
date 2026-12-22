@@ -13,7 +13,8 @@
 //      mark set with no catch.
 //   ② REAL: a child node at a full table (its own limit, `ulimit -n`), a timer that first-loads a module WHOSE BODY first-loads another:
 //      alive, both loaded, the guard armed with EXACTLY ONE handle on the null device after the rescue, the journal lines; RED: the copy
-//      without the retry ENDS (EMFILE); the copy with the unchecked take is left unarmed (or with two handles).
+//      without the retry ENDS (EMFILE); the copy with the unchecked take, given room, ends with two handles. A scene another thread of the
+//      child spoiled is asked again, three times at most, each lost ask printed (主开发 r15178).
 //   ③ THE INSTRUMENTS (r13692 (2)): a hold made inside a guarded load names the LOAD'S CALLER in the hold reading (src/loop-hold.js), the
 //      slow-call reading (src/server/loop-blame.js callerOf) and the boot trace's site (src/server/boot-trace.js); RED: each reader's
 //      copy without the guard among its skipped files names src/module-guard.js.
@@ -209,23 +210,46 @@ const child = (guardPath, room = '') => {
 };
 const legChild = (c) => ({ pass: c.code === 0 && !!c.out && c.out.loaded === 'late-target' && c.out.dep === 'late-dep' && c.out.held > 0 && !!c.out.state && c.out.state.armed === true && c.out.nulls === 1,
   said: `exit ${c.code}, ${c.out ? `${c.out.held} handles filled, loaded ${c.out.loaded} + ${c.out.dep}, armed ${c.out.state && c.out.state.armed}, ${c.out.nulls} handle(s) on the null device` : 'no answer'}` });
+// THE SCENE IS FORMED (主开发 r14603, r15107, r15178) when the child's journal says the rescue of BOTH modules and no «unarmed» line. Another
+// thread of the child may open a file between the reserve given back and the second try — the limit the guard's own head states; then the
+// child ends, or stays unarmed, with nothing broken (read so once in a gate on a loaded machine; the thread is not known). So an unformed
+// ask is asked again, ASKS at most, each one printed with its end; none formed is a red by name. A guard that never rescues is unformed every
+// time (the copy without the retry, below). WHAT THIS WOULD HIDE: a guard that rescues only now and then — its lost asks are printed, not red
+const ASKS = 3;
+const lineOf = (x, n) => (x.out && x.out.lines.find((l) => new RegExp(`^\\[module-guard\\] EMFILE · \\d+ · ${n.replace('.', '\\.')}$`).test(l))) || null;
+const isFormed = (x) => !!lineOf(x, 'late-target.js') && !!lineOf(x, 'late-dep.js') && !x.out.lines.some((l) => l.startsWith('[module-guard] unarmed'));
+const emfileOf = (x) => (x.err.match(/Error: EMFILE[^\n]*/) || [''])[0].replace(/'[^']*\//, "'…/");
+const asked = (what, ask) => {
+  const lost = [];
+  for (;;) {
+    const c = ask();
+    if (isFormed(c)) return { ...c, formed: true, lost };
+    lost.push(c); console.log(`  · ${what}: ask ${lost.length} of ${ASKS} not formed — ${legChild(c).said}${c.out ? ` ${JSON.stringify(c.out.lines)}` : `, «${emfileOf(c)}»`}`);
+    if (lost.length === ASKS) return { ...c, formed: false, lost };
+  }
+};
+const formedOr = (x, held, name) => ok(x.formed && held, x.formed ? name : `NOT FORMED in ${ASKS} asks: ${name}`, x.out ? x.out.lines : x.err.slice(-400));
 {
-  const c = child(path.join(REPO, REL));
-  ok(legChild(c).pass, `② the guard: the child ALIVE at a full table, both modules loaded in the timer, THE RESERVE ALONE after the rescue — ${legChild(c).said}`, c.err.slice(-400));
-  const lineOf = (n) => (c.out && c.out.lines.find((l) => new RegExp(`^\\[module-guard\\] EMFILE · \\d+ · ${n.replace('.', '\\.')}$`).test(l))) || null;
-  ok(!!lineOf('late-target.js') && !!lineOf('late-dep.js'), `② …its journal lines «${lineOf('late-target.js')}» and «${lineOf('late-dep.js')}»`, c.out && c.out.lines);
-  const red = child(M.write(REL, anchored(SRC, RETRY, '      throw e;\n', 'the guard without its retry (a child)'), 'no-retry-child'));
-  ok(red.code !== 0 && /EMFILE: too many open files/.test(red.err), `RED (the copy without the retry): the same child ENDS at the timer's first load — exit ${red.code}, «${(red.err.match(/Error: EMFILE[^\n]*/) || [''])[0].replace(/'[^']*\//, "'…/")}»`);
+  const good = { code: 0, out: { loaded: 'late-target', dep: 'late-dep', held: 1, state: { armed: true }, nulls: 1, lines: ['[module-guard] EMFILE · 1 · late-target.js', '[module-guard] EMFILE · 2 · late-dep.js'] }, err: '' };
+  const ended = { code: 1, out: null, err: "Error: EMFILE: too many open files, open '/x/late-dep.js'" }, unarmed = { ...good, out: { ...good.out, lines: [...good.out.lines, '[module-guard] unarmed: EMFILE — …'] } };
+  const over = (list) => { let n = 0; const r = asked('(a stand-in child)', () => list[n++]); return `${r.formed} ${r.lost.length} lost, ${n} asked`; };
+  const reads = [over([good]), over([ended, unarmed, good]), over([ended, ended, ended, good])];
+  ok(JSON.stringify(reads) === JSON.stringify(['true 0 lost, 1 asked', 'true 2 lost, 3 asked', 'false 3 lost, 3 asked']), `② the scene is asked until it is formed, ${ASKS} times at most — ${reads.join(' · ')}`, reads);
+  const c = asked('the guard', () => child(path.join(REPO, REL)));
+  formedOr(c, legChild(c).pass, `② the guard: the child ALIVE at a full table, both modules loaded in the timer, THE RESERVE ALONE after the rescue — ${legChild(c).said}`);
+  formedOr(c, true, `② …its journal lines «${lineOf(c, 'late-target.js')}» and «${lineOf(c, 'late-dep.js')}»`);
+  const noRetry = M.write(REL, anchored(SRC, RETRY, '      throw e;\n', 'the guard without its retry (a child)'), 'no-retry-child');
+  const red = asked('(RED) the copy without the retry', () => child(noRetry));
+  ok(!red.formed && red.lost.length === ASKS && red.lost.every((x) => x.code !== 0 && /EMFILE: too many open files/.test(x.err)), `RED (the copy without the retry): the same child ENDS at the timer's first load, every one of ${ASKS} asks — exit ${red.lost.map((x) => x.code).join(', ')}, «${emfileOf(red)}»`, red.err.slice(-300));
   // THE IDEMPOTENT TAKE in a real child, and its red MADE CERTAIN BY CONSTRUCTION (主开发 r15107). At a table still full the red copy had
   // THREE ends: the inner take opens the one free slot and the outer one fails (unarmed); both open (a second handle); or, by a slot the
   // runtime held for a moment, the inner fails and the outer opens — armed with ONE handle, the cure's own picture (read red so on a
   // loaded machine). With the room above both takes open: the module itself ends with the reserve alone, the unchecked copy always with
-  // TWO handles on the null device. r14603 stays: no rescue of both modules (no EMFILE line for each) is NOT FORMED — a red by name
-  const rescued = (x) => !!x.out && ['late-target\\.js', 'late-dep\\.js'].every((n) => x.out.lines.some((l) => new RegExp(`^\\[module-guard\\] EMFILE · \\d+ · ${n}$`).test(l)));
-  const roomy = child(path.join(REPO, REL), 'room'), un = child(M.write(REL, anchored(SRC, IDEM, '', 'the unchecked take (a child)'), 'unchecked-take-child'), 'room');
-  const formedOr = (x, what, held, name) => (rescued(x) ? ok(held, name, x.err.slice(-300)) : ok(false, `NOT FORMED: ${what} — no rescue of both modules (the table was not full at the load): ${legChild(x).said}`, x.out ? x.out.lines : x.err.slice(-300)));
-  formedOr(roomy, 'the guard with room after the rescue', legChild(roomy).pass, `② with room for a second handle after the rescue the guard still holds THE RESERVE ALONE — ${legChild(roomy).said}`);
-  formedOr(un, "the unchecked take's scene", un.code === 0 && !!un.out.state && un.out.state.armed === true && un.out.nulls === 2, `RED (the unchecked take): the same child, its rescue formed, ends with a SECOND handle — ${legChild(un).said}`);
+  // TWO handles on the null device
+  const unchecked = M.write(REL, anchored(SRC, IDEM, '', 'the unchecked take (a child)'), 'unchecked-take-child');
+  const roomy = asked('the guard with room after the rescue', () => child(path.join(REPO, REL), 'room')), un = asked('(RED) the unchecked take', () => child(unchecked, 'room'));
+  formedOr(roomy, legChild(roomy).pass, `② with room for a second handle after the rescue the guard still holds THE RESERVE ALONE — ${legChild(roomy).said}`);
+  formedOr(un, un.code === 0 && !!un.out && !!un.out.state && un.out.state.armed === true && un.out.nulls === 2, `RED (the unchecked take): the same child, its rescue formed, ends with a SECOND handle — ${legChild(un).said}`);
 }
 
 // ── ③ THE INSTRUMENTS: a hold inside a guarded load names the load's caller ──
