@@ -437,7 +437,7 @@ class JobManager {
   readCopies() { return this._copies().warm(); }   // (round wxzvih2as: read once if never read; round wjgchwl6a (4): a promise again, settled once the read in flight ends)
   _copies() { return this.__copies || (this.__copies = HOLD.copiesOf({ file: this.file, prefix: path.basename(asideOf(this.file)).replace(/\d+$/, ''), log: (m) => { try { this.d.log(m); } catch { } } })); }
   init({ lockRead = null } = {}) {   // lockRead: the lock hold's lift (B-f276 s1126) — its answer, never a second read on the loop
-    // row B-1ec1 slice C (主开发 r14702): THE BOOT's FIRST TURN — before it the boot's own reads stay synchronous (r14412 (c)); after it
+    // row B-1ec1 slice C (主开发 r14702): THE BOOT's FIRST TURN (the ENGINE's: init runs 1.5 s after the hub listens) — before it the boot's own reads stay synchronous (r14412 (c)); after it
     // nothing of the data folder is read on the loop: the archive's first read is asked OFF the loop at that turn (_archiveAsk), and the
     // boot's door, reached late (a set-aside record's lift, a held stamp's lift), reads only what its lift awaited (_lateDoor)
     { const t = setImmediate(() => { this._turned = true; if (this.ready && !this.archive && !this._unreadStopped) this._archiveAsk(); }); t.unref?.(); }
@@ -519,6 +519,7 @@ class JobManager {
     // r10513 §4 / r10524 (THE CONTRACT WITH THE WRITER): «after» names only the stores this engine HANDED the writer in this life — a
     // store that never changed owes nothing, and the writer refuses a name it keeps no store of (an unknown store never counts as landed)
     const after = [this.file, this.notifsFile].filter((f) => this._handed && this._handed.has(f));
+    if (this._notesHanded) after.push(...this._notesHanded);   // row B-1ec1 slice D: a store's «could not be read» note too — an engine that takes the lock finds it
     if (W && typeof W.removeAfter === 'function') { W.removeAfter(this.lockFile, { after }).then((r) => { if (r && !r.removed && r.why !== 'absent') this.d.log(`[jobs] the engine lock stays (${r.why}) — the next start sees its pid dead and takes it`); }, () => { }); return; }
     fs.promises.unlink(this.lockFile).catch(() => { });
   }
@@ -949,16 +950,30 @@ class JobManager {
     this._logsNoteSoon();
     return null;
   }
-  /** round 4 §1: at the hub's EXIT a note still owed (its child had not written it, or could not) is written by the exit itself — ONE
-   *  O_EXCL write per store, BEFORE the exit's own write of that store, on a loop that serves nothing any more (as the exit's flush
-   *  writes the stores). What is left uncovered: a crash between the failed load and the child's note (the in-process hold's window) */
+  /** round 4 §1 / row B-1ec1 slice D (主开发 r15137): at the hub's EXIT a note still owed (its child had not written it, or could not) is
+   *  HANDED TO THE STORE WRITER — this thread makes no call to the data folder for it. The writer's thread makes it with ONE exclusive
+   *  open of the note's own name (`ownOnly` on an append: O_EXCL, as the child's — a note that stands is never written over, and no temp
+   *  is left beside the store: a name `<store>.corrupt-unread.tmp-…` would hold the clean-up as a person's file). Rank 0 and the smallest:
+   *  the exit's last pass lands it BEFORE its own write of that store, and the engine's lock goes only after it (_unlockAfterStore).
+   *  OUTSIDE an exit (a suite's engine) it is on disk before the store's save is handed, as before. Its words are said at the write's
+   *  answer. What is left uncovered: a crash between the failed load and the child's note (the in-process hold's window) */
   _logsNoteAtExit() {
     if (this.readOnly) return;
     for (const w of ['store', 'archive']) {
       const o = this._logsNoteOwed[w]; if (!o) continue;
-      const base = path.basename(w === 'store' ? this.file : this.archiveFile), name = base + LS.NOTE_SUFFIX;
-      try { fs.writeFileSync(path.join(this.d.dataDir, name), JSON.stringify({ store: base, error: o.error, at: o.at }), { flag: 'wx' }); this._logsNoteOwed[w] = null; this.d.log(`[jobs] ${w} could not be read (${o.error}) — its note ${name} was written at the exit; it holds the job-logs clean-up until a person moves it`); }
-      catch (e) { if (e && e.code === 'EEXIST') this._logsNoteOwed[w] = null; else this.d.log(`[jobs] ${w} could not be read (${o.error}) and its note could not be written at the exit either (${(e && e.code) || e}) — the next start cannot know those records were unread`); }
+      const base = path.basename(w === 'store' ? this.file : this.archiveFile), name = base + LS.NOTE_SUFFIX, file = path.join(this.d.dataDir, name); let said = false;
+      const answered = (ok, e) => {
+        if (ok || (e && e.code === 'EEXIST')) {
+          if (this._logsNoteOwed[w] === o) this._logsNoteOwed[w] = null;
+          this.d.log(`[jobs] ${w} could not be read (${o.error}) — ${ok ? `its note ${name} was written at the exit; it holds` : `the note ${name} already stands and holds`} the job-logs clean-up until a person moves it`);
+        } else if (!said && !(e && e.code === 'EDROPPED')) { said = true; this.d.log(`[jobs] ${w} could not be read (${o.error}) and its note could not be written at the exit either (${(e && e.code) || e}) — the next start cannot know those records were unread`); }
+      };
+      try {
+        const W = this._writer();
+        W.dirty(file, { name: 'jobs-unread-note.write', rank: 0, ownOnly: true, produce: () => ({ append: JSON.stringify({ store: base, error: o.error, at: o.at }) }), onWritten: answered });
+        (this._notesHanded || (this._notesHanded = [])).push(file);
+        if (!(typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null)) this._onDisk(file, 'the note of a store that could not be read');
+      } catch (e) { answered(false, e); }
     }
   }
   /** round 4 §1: the store's NOTE, written by the remover's child (never this thread) — one attempt at a time, asked at the failed load

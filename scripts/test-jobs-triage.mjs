@@ -1882,6 +1882,84 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
     const c2 = await exitScene(u2copy("    const after = [this.file, this.notifsFile].filter((f) => this._handed && this._handed.has(f));\n", "    const after = [this.file, this.notifsFile];\n", 'the lock\'s «after»: both names, always', 'after-both'), 'red');
     ok(gateOf(c2.ready && !c2.handed.includes('job-notifications.json')) && c2.gone === false, 'RED (the form before the contract: both names always) — the writer refuses a name it keeps no store of, and the lock STAYS after the exit (the law above bites)', c2);
   }
+  {
+    // row B-1ec1 SLICE D (主开发 r15137) — THE NOTE STILL OWED AT THE HUB'S EXIT IS THE WRITER'S: a jobs file could not be read and the
+    // remover's child had not written its note when the hub stopped. The engine HANDS the note to the store writer; its own thread makes no
+    // call that names it. On the REAL store writer, in the hub's exit order (beginExit, the rank-0 pass, the engine's shutdown, the last
+    // pass — server.js); the debt is placed as a failed read leaves it. Four laws, each with its red: (a) not on the loop, and BEFORE the
+    // exit's own write of jobs.json; (b) a note that stands is kept byte for byte; (c) a refused note is said once, jobs.json is still
+    // written and the lock stays; (d) outside an exit it is on disk when shutdown() returns
+    const NOTE = '.corrupt-unread', OWED = { store: { error: 'EIO', at: T0 }, archive: { error: 'EACCES', at: T0 + 1 } }, FILE_OF = { store: 'jobs.json', archive: 'jobs-archive.json' };
+    const bodyOf = (side) => JSON.stringify({ store: FILE_OF[side], error: OWED[side].error, at: OWED[side].at });
+    // every fs function of THIS thread that is handed a name ending in the note's (the writer's thread has its own fs)
+    const callsNaming = (run) => {
+      const real = {}, seen = [];
+      for (const k of Object.keys(fs)) { if (!/^[a-z]/.test(k) || k === 'promises' || typeof fs[k] !== 'function') continue; real[k] = fs[k]; fs[k] = Object.assign(function (...a) { if (a.some((x) => typeof x === 'string' && x.includes(NOTE))) seen.push(k); return real[k].apply(this, a); }, real[k]); }
+      try { run(); } finally { for (const k of Object.keys(real)) fs[k] = real[k]; }
+      return seen;
+    };
+    const noteScene = async (JMod, tag, { sides = ['store'], exit = true, stands = null, workerPath = null } = {}) => {
+      const d = u2world('note-' + tag, u2task('jb-0574d2e1')), said = [], fileOf = (side) => path.join(d, FILE_OF[side] + NOTE), read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+      const w = SWu4.create({ log: { warn() { }, log() { }, error() { } }, graceMs: 5000, ...(workerPath ? { workerPath } : {}) });
+      const J = new JMod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: (...x) => said.push(x.join(' ')), archivePolicy: () => policy, writer: w, logsSweep: { bootDelayMs: 3600e3 } });
+      const out = {};
+      try {
+        J.init(); out.ready = !!J.ready;
+        for (const side of sides) J._logsNoteOwed[side] = { ...OWED[side] };
+        if (stands != null) fs.writeFileSync(fileOf('store'), stands);
+        if (exit) { w.beginExit(); w.exitFlush({ only: 'rank0' }); }
+        J._save({ storeOnly: true, paced: true });   // the exit's own write of jobs.json, owed BEFORE the note is handed
+        out.sized = (w.stats().find((x) => x.file === J.file) || {}).bytes;   // 0: never written in this life, so its size puts it behind nothing
+        let last = null;
+        out.onLoop = callsNaming(() => { J.shutdown(); if (exit) last = w.exitFlush({ debtMs: 0 }); });
+        out.bodies = sides.map((side) => read(fileOf(side)));
+        out.owed = sides.filter((side) => J._logsNoteOwed[side]);
+        out.lock = fs.existsSync(path.join(d, 'jobs.lock'));
+        out.order = last && last.all ? last.all.written.filter((n) => /^jobs(-unread-note)?\.write$/.test(n)) : null;
+        out.names = fs.readdirSync(d).filter((n) => n.includes('.corrupt-')).sort();
+        await new Promise((r) => setImmediate(r));   // the lock's answer is a promise's
+        out.said = said.filter((l) => /could not be read|the engine lock stays/.test(l));
+      } finally { try { w.stop(); } catch { } }
+      return out;
+    };
+    const HAND = "        W.dirty(file, { name: 'jobs-unread-note.write', rank: 0, ownOnly: true, produce: () => ({ append: JSON.stringify({ store: base, error: o.error, at: o.at }) }), onWritten: answered });\n        (this._notesHanded || (this._notesHanded = [])).push(file);\n";
+    const WAIT = "        if (!(typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null)) this._onDisk(file, 'the note of a store that could not be read');\n";
+    // (a) both files' notes, before jobs.json, no temp beside them, the lock gone after them
+    const a1 = await noteScene({ JobManager }, 'cure', { sides: ['store', 'archive'] });
+    ok(gateOf(a1.ready) && gateOf(a1.sized === 0) && a1.onLoop.length === 0 && a1.bodies[0] === bodyOf('store') && a1.bodies[1] === bodyOf('archive') && a1.order.join() === 'jobs-unread-note.write,jobs-unread-note.write,jobs.write'
+      && a1.names.join() === 'jobs-archive.json.corrupt-unread,jobs.json.corrupt-unread' && a1.owed.length === 0 && a1.lock === false && a1.said.length === 2 && verdictOf(a1.said.every((l) => /^\[jobs\] (store|archive) could not be read \((EIO|EACCES)\) — its note \S+\.corrupt-unread was written at the exit; it holds the job-logs clean-up until a person moves it$/.test(l))),
+      'row B-1ec1 slice D (a): a note still owed at the hub\'s exit is WRITTEN BY THE STORE WRITER — no call of this thread names it, it is on disk BEFORE the exit\'s own write of jobs.json, nothing else is left beside it, and the engine\'s lock goes after it', a1);
+    const a2 = await noteScene(u2copy(HAND + WAIT, "        fs.writeFileSync(file, JSON.stringify({ store: base, error: o.error, at: o.at }), { flag: 'wx' }); answered(true);\n", 'the note handed to the writer', 'note-on-loop'), 'red-loop');
+    ok(gateOf(a2.ready) && gateOf(a2.bodies[0] === bodyOf('store')) && a2.onLoop.join() === 'writeFileSync', 'RED (the form before slice D: one exclusive write on this thread) — the same note, and the loop makes the call that names it (the law above bites)', a2);
+    const a3 = await noteScene(u2copy('rank: 0, ownOnly: true', 'ownOnly: true', 'the note\'s rank', 'note-no-rank'), 'red-rank');
+    ok(gateOf(a3.ready) && gateOf(a3.sized === 0) && a3.order.join() === 'jobs.write,jobs-unread-note.write', 'RED (the note not of the first rank) — jobs.json is written BEFORE the note that says it was not read (the order bites)', a3);
+    // (b) a note that stands
+    const STANDS = JSON.stringify({ store: 'jobs.json', error: 'ESTALE', at: T0 - H });
+    const b1 = await noteScene({ JobManager }, 'stands', { stands: STANDS });
+    ok(gateOf(b1.ready) && b1.bodies[0] === STANDS && b1.owed.length === 0 && b1.onLoop.length === 0 && b1.lock === false && b1.names.join() === 'jobs.json.corrupt-unread' && b1.said.length === 1 && verdictOf(/^\[jobs\] store could not be read \(EIO\) — the note jobs\.json\.corrupt-unread already stands and holds the job-logs clean-up until a person moves it$/.test(b1.said[0] || '')),
+      'row B-1ec1 slice D (b): a note that already STANDS is kept byte for byte (the first failure keeps its moment), the debt ends and the journal says so', b1);
+    const b2 = await noteScene(u2copy('rank: 0, ownOnly: true', 'rank: 0', 'the note\'s exclusive create', 'note-not-own'), 'red-stands', { stands: STANDS });
+    ok(gateOf(b2.ready) && b2.bodies[0] === STANDS + bodyOf('store'), 'RED (not its own file only) — a second body is written behind the standing note\'s, and neither can be read (the law above bites)', b2);
+    // (c) a note the storage refuses: the writer's own thread over a placed fs (store-writer-worker serve)
+    const REFUSER = path.join(mkDir('jobs-triage-u2-note-refuser'), 'refuser.cjs');
+    fs.writeFileSync(REFUSER, `'use strict';
+const { parentPort, workerData } = require('worker_threads'), FS = require('fs');
+const W = require(${JSON.stringify(path.join(ROOT, 'src/store-writer-worker.js'))});
+const refuse = Object.create(FS);
+refuse.openSync = (f, ...a) => { if (String(f).endsWith('.corrupt-unread')) throw Object.assign(new Error('EROFS: a placed refusal'), { code: 'EROFS' }); return FS.openSync(f, ...a); };
+W.serve(parentPort, workerData && workerData.sab ? new Int32Array(workerData.sab) : null, refuse);
+`);
+    const n1 = await noteScene({ JobManager }, 'refused', { workerPath: REFUSER });
+    ok(gateOf(n1.ready) && n1.bodies[0] === null && n1.owed.join() === 'store' && n1.order.join() === 'jobs.write' && n1.lock === true && n1.said.length === 2 && verdictOf(/^\[jobs\] store could not be read \(EIO\) and its note could not be written at the exit either \(EROFS\) — the next start cannot know those records were unread$/.test(n1.said[0] || '')) && verdictOf(/^\[jobs\] the engine lock stays \(its stores did not land at the exit\)/.test(n1.said[1] || '')),
+      'row B-1ec1 slice D (c): a note the storage REFUSES is said once by its code, jobs.json is still written, and the engine\'s lock STAYS (the next start finds its pid dead and takes it)', n1);
+    const n2 = await noteScene(u2copy('    if (this._notesHanded) after.push(...this._notesHanded);', '    ', 'the lock\'s «after»: the note', 'note-not-after'), 'red-refused', { workerPath: REFUSER });
+    ok(gateOf(n2.ready) && gateOf(n2.bodies[0] === null) && n2.lock === false, 'RED (the lock\'s removal does not name the note) — the lock goes while the note is still owed (the law above bites)', n2);
+    // (d) an engine ended in a process that lives on
+    const d1 = await noteScene({ JobManager }, 'no-exit', { exit: false });
+    ok(gateOf(d1.ready) && d1.bodies[0] === bodyOf('store') && d1.owed.length === 0 && d1.onLoop.length === 0, 'row B-1ec1 slice D (d): OUTSIDE an exit the note is on disk when shutdown() returns — this thread waits for the writer\'s one write, and makes no call that names it', d1);
+    const d2 = await noteScene(u2copy(WAIT, '', 'the wait outside an exit', 'note-no-wait'), 'red-no-exit', { exit: false });
+    ok(gateOf(d2.ready) && d2.bodies[0] === null && d2.owed.join() === 'store', 'RED (no wait outside an exit) — shutdown() returns with the note still owed (the law above bites)', d2);
+  }
   // ── 主开发 r10007 — unit 2's FOLLOW (the full round wf_65a04cfc-2db): two musts, four required, three of money and the machine ──
   // the spec's write HELD by the storage (the record lands): what a start waiting on its spec meets; unstall = the storage answers
   const u2stallSpec = (rec) => {
