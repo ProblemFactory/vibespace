@@ -12,9 +12,10 @@
 //     (src/adapters/acp.js _buildUserPreview, its key "_fromWebui":true wherever it stands) is shaped as a record; the ring a restart seeds is
 //     the wrapper's buffer, which never held it, so the two would never meet at the seam and every card would draw twice (主开发 r15075 (c)).
 //     ONE FILTER (recordLinesOf): the head holds the wrapper's own records alone (its own `user` record carries the person's message).
-//   - THE RING's ONE BOUND (主开发 r15075) — acp-events' own trim, the one caller of keepCut. The chat ring's trim (src/chat-ring.js: a person's
-//     send, a permission answer, the continue after a limit) cuts a claude or codex ring; a ring of a store that keeps heads it only appends
-//     to (`session._ringHeadKept`) — its cut was handed to nobody, and what it took stood in neither ring nor head.
+//   - THE RING's ONE BOUND (主开发 r15075) — acp-events' own trim, the one caller of keepCut, at a line's end alone (a record still arriving
+//     is never torn between the ring and the head: r15075 (d)). The chat ring's trim (src/chat-ring.js: a person's send, a permission answer,
+//     the continue after a limit) cuts a claude or codex ring; a ring of a store that keeps heads it only appends to
+//     (`session._ringHeadKept`) — its cut was handed to nobody, and what it took stood in neither ring nor head.
 //   - ITS WRITER — the one store writer, an append ring (32 MiB, then the rotated copy: at most about 64 MiB a session), rank 1, the file
 //     0600. A failed append (no space, a refused folder, a dropped job): the session's keep has failed for this hub life — its hidden
 //     attach loads whole and C3 holds it «cards-only-here», said once by its id.

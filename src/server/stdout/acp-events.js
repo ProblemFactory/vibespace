@@ -90,10 +90,17 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
       session.buffer += output;
       // the ring keeps the last 800 000 bytes FROM A WHOLE LINE (lane agy-harness-fixes): a cut mid-line left a corrupt
       // half record as the history's first line
-      // B-54e3 THE KEPT HEAD (主开发 r14502): what the trim below cuts is kept on disk for a store that keeps heads — its record lines, by
-      // src/server/journal-head.js (the first trim of a hub life joined at the seam); the cut itself stays the one line below
-      if (keepHead && session.buffer.length > 1200000) { const c = session.buffer.indexOf('\n', session.buffer.length - 800000); HEAD.keepCut(session, id, c >= 0 ? session.buffer.slice(0, c + 1) : session.buffer); }
-      if (session.buffer.length > 1200000) { const cut = session.buffer.indexOf('\n', session.buffer.length - 800000); session.buffer = cut >= 0 ? session.buffer.slice(cut + 1) : ''; }
+      // B-54e3 THE KEPT HEAD (主开发 r14502): what the trim cuts of the ring of a store that keeps heads is kept on disk — its record lines, by
+      // src/server/journal-head.js (the first trim of a hub life joined at the seam). 主开发 r15075 (d): such a ring is cut at a line's end ALONE —
+      // while a record longer than the kept part is still arriving there is none to cut at, and the ring waits for it whole (cut there, the
+      // record stood half in the head and half in the ring: lost to both). Only an output that brings a line's end is asked (a long record's
+      // chunks search nothing). A ring with no kept head keeps the release's one cut line
+      if (keepHead) {
+        if (session.buffer.length > 1200000 && output.includes('\n')) {
+          const c = session.buffer.indexOf('\n', session.buffer.length - 800000);
+          if (c >= 0) { HEAD.keepCut(session, id, session.buffer.slice(0, c + 1)); session.buffer = session.buffer.slice(c + 1); }
+        }
+      } else if (session.buffer.length > 1200000) { const cut = session.buffer.indexOf('\n', session.buffer.length - 800000); session.buffer = cut >= 0 ? session.buffer.slice(cut + 1) : ''; }
       lineBuf += output;
       let nlIdx;
       while ((nlIdx = lineBuf.indexOf('\n')) !== -1) {

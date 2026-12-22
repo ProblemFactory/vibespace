@@ -291,7 +291,8 @@ const WRITES = [
   ['src/server/session-stdout.js', 'session.buffer = session.buffer.slice(-50000)', 2, 'other', 'a terminal\'s ring (75 000 → 50 000)'],
   ['src/server/session-stdout.js', 'session.buffer = tail.toString(\'utf-8\').slice(-50000);', 1, 'other', 'a terminal\'s repaint from its buffer file'],
   ['src/server/stdout/acp-events.js', 'session.buffer += output;', 1, 'other', 'an ACP harness\'s ring'],
-  ['src/server/stdout/acp-events.js', 'session.buffer = cut >= 0 ? session.buffer.slice(cut + 1) : \'\'', 1, 'other', 'an ACP harness\'s ring (1.2 MB → 800 KB at a line) — the ONE bound of a ring whose store keeps heads: its cut is handed to the head (src/server/journal-head.js)'],
+  ['src/server/stdout/acp-events.js', 'session.buffer = cut >= 0 ? session.buffer.slice(cut + 1) : \'\'', 1, 'other', 'an ACP harness\'s ring whose store keeps no head (1.2 MB → 800 KB at a line)'],
+  ['src/server/stdout/acp-events.js', 'session.buffer = session.buffer.slice(c + 1);', 1, 'other', 'the ONE bound of an ACP ring whose store keeps heads (1.2 MB → 800 KB, at a line\'s end alone — B-54e3, 主开发 r15075 (d)): its cut is handed to the head first (src/server/journal-head.js)'],
   ['src/server/stdout/codex-events.js', 'session.buffer += output;', 1, 'other', 'codex\'s ring'],
   ['src/server/stdout/codex-events.js', 'session.buffer = session.buffer.slice(-800000);', 1, 'other', 'codex\'s ring (1.2 MB → 800 KB)'],
 ];

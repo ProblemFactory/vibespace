@@ -1830,6 +1830,45 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               `B-54e3 r15075 (c), the ring's raw text past the seam: a permission answer's echo and a preview not recorded yet reach the reader, every record once (${JSON.stringify(CE)}); RED (the record lines alone): both gone (${JSON.stringify(CER)})`, JSON.stringify({ CE, CER }));
           }
 
+          // r15075 (d) A LONG RECORD IS NEVER TORN BETWEEN THE HEAD AND THE RING — the real stream parser attached to an OpenCode ring of about
+          // 1 100 000 characters; one record of 1 300 000 arrives in chunks as a pty hands them, then a short one: every record once, the long
+          // one whole; while it arrives the ring waits for its end, and it is cut there. RED: the train's two lines — no line end in the last
+          // 800 000 characters, so the whole ring goes with half of the record: the record stands whole in neither
+          {
+            const aeSrc = fs.readFileSync(path.join(REPO, 'src/server/stdout/acp-events.js'), 'utf8');
+            const TORN = anchA(aeSrc, `      if (keepHead) {
+        if (session.buffer.length > 1200000 && output.includes('\\n')) {
+          const c = session.buffer.indexOf('\\n', session.buffer.length - 800000);
+          if (c >= 0) { HEAD.keepCut(session, id, session.buffer.slice(0, c + 1)); session.buffer = session.buffer.slice(c + 1); }
+        }
+      } else if (session.buffer.length > 1200000) {`, `      if (keepHead && session.buffer.length > 1200000) { const c = session.buffer.indexOf('\\n', session.buffer.length - 800000); HEAD.keepCut(session, id, c >= 0 ? session.buffer.slice(0, c + 1) : session.buffer); }   // B-54e3 RED: the train's two lines
+      if (session.buffer.length > 1200000) {`, 'b54e3-r15075-d');
+            const LONG = 9000, longRec = R(LONG, 'L'.repeat(1300000));
+            const longArrives = async (AE, tag) => {
+              const dir = dirOf(tag), sid = `sess-${tag}`;
+              let seeded = '', n = 0; while (seeded.length < 1100000) { seeded += R(n, `torn card ${n} ` + 't'.repeat(1900)); n++; }
+              const s = { backend: 'opencode', mode: 'chat', backendSessionId: KID, cwd: '/srv/stand-in', buffer: seeded, clients: new Map(), name: sid };
+              let feed = null, peak = 0;
+              const keepWas = HD.keepCut; HD.keepCut = (a, b, t, o = {}) => keepWas(a, b, t, { ...o, buffersDir: dir, writer: syncWriter() });   // this leg's own folder; the line that hands the cut is acp-events' own
+              try {
+                AE.create({ engine: { noteTurnEnd() { }, sessionModelFor: () => null, noteTurnRunning() { }, noteTurnStart() { }, recordIsLate: () => false, noteBoundWall() { }, feedOwedLine() { } }, deliverRef: null })
+                  .attach(s, sid, { onData: (cb) => { feed = cb; } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, readSessionMeta: () => null, writeSessionMeta() { }, updateSessionTodos() { } });
+                const text = longRec + R(n); for (let o = 0; o < text.length; o += 65521) { feed(text.slice(o, o + 65521)); peak = Math.max(peak, s.buffer.length); }
+                const got = await HD.wholeText(s, sid, { buffersDir: dir }), seen = new Map(); let broken = 0, longWhole = 0;
+                for (const l of (got.parts.join('') + got.ring).split('\n')) {
+                  if (!l) continue;
+                  let r = null; try { r = JSON.parse(l); } catch { broken++; continue; }
+                  const k = Number(String(r.update && r.update.messageId).slice(2)); seen.set(k, (seen.get(k) || 0) + 1);
+                  if (k === LONG && l + '\n' === longRec) longWhole++;
+                }
+                return { cards: n + 1, shortOnce: Array.from({ length: n + 1 }, (_, k) => seen.get(k) || 0).every((c) => c === 1), longWhole, broken, peak, left: s.buffer.length };
+              } finally { HD.keepCut = keepWas; }
+            };
+            const TD = await longArrives(require(path.join(REPO, 'src/server/stdout/acp-events.js')), 'torn'), TDR = await longArrives(require(mcA('b54e3-r15075-d', REPO).write('src/server/stdout/acp-events.js', TORN, 'b54e3-r15075-d')), 'torn-red');
+            ok(TD.shortOnce && TD.longWhole === 1 && TD.broken === 0 && TD.peak > 2000000 && TD.left <= 1200000 && TDR.shortOnce && TDR.longWhole === 0 && TDR.broken === 2,
+              `B-54e3 r15075 (d): a record of ${longRec.length} characters arriving in chunks past the ring's bound stays whole — every record once, the ring cut at the record's end (${JSON.stringify(TD)}); RED (the train's two lines): torn between the head and the ring, whole in neither (${JSON.stringify(TDR)})`, JSON.stringify({ TD, TDR }));
+          }
+
           // ROUND 354 (主开发 r14518), THE KEPT HEAD's FOLLOWS — each leg with its red control by construction
           const recs = (got) => got.parts.join('') + got.ring;
           const later = (log = {}) => { const W = { lands: [], dirty(file, o) { const p = o.produce(); if (!p || !p.append) return; const land = new Promise((res) => setImmediate(() => setImmediate(() => setImmediate(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); res(true); })))); W.lands.push(land); }, durable: () => Promise.all(W.lands).then(() => true), forget(f) { log.forgot = f; } }; return W; };
