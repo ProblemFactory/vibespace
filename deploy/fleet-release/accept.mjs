@@ -344,7 +344,7 @@ async function wrapped(o, run, script, args, judge, own = null) {   // own (ä¸»å
   const plan = await command(script, args), digest = A.digestOf(plan.out), planOk = plan.code === 0 && !!digest, pre = [];
   if (stopSent || plan.signal || plan.code === 130) { say(`INTERRUPTED: the ${script} plan was not finished: nothing is written, and no section goes into the report`); return 130; }
   if (!planOk) {
-    pre.push({ name: `the ${script} plan`, verdict: A.DIFFERS, words: plan.code !== 0 ? `its plan has a refusal (exit ${plan.code}): ${A.wordsOf(A.refusalsOf(plan.out))}` : 'its plan printed no digest' });
+    pre.push({ name: `the ${script} plan`, verdict: A.DIFFERS, words: plan.code !== 0 ? A.planRefused(plan.code, plan.out) : 'its plan printed no digest' });
     if (!(own && own.always)) { append(o, pre); return 1; }
     say(`the ${script} plan has a refusal: only the kit's own writes below are offered`);
   }

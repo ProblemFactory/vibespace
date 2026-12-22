@@ -1,8 +1,8 @@
 // scripts/lib/fleet-stage-world.mjs — THE ONE WORLD of the owner's fleet commands' two suites (row B-079b, 主开发 r15541 / r15584: the split of a row
-// past half its budget): test-fleet-stage (§1 to §10: the stage, the adopt, the status, the rights, the open, the close, the by-hand verbs) and
-// test-fleet-accept (§11: the owner's acceptance kit). Every line below is the old suite's own, moved word for word: the names read from the TREE, a
+// near half its budget): test-fleet-stage (§1 to §10: the stage, the adopt, the status, the rights, the open, the close, the by-hand verbs) and
+// test-fleet-accept (§11: the owner's acceptance kit). Every line below is the old suite's own, moved as it stood: the names read from the TREE, a
 // made-up fleet in a scratch folder under FAKE helm and kubectl (scripts/fixtures/fleet-stage/fake-cluster.cjs), a command as the owner types it, and
-// the readers of the fakes' log. NO CLUSTER: each command's PATH is the fakes' folder and node's own. One line changed: ROOT climbs one more folder
+// the readers of the fakes' log. NO CLUSTER: each command's PATH is the fakes' folder and node's own. Changed: the imports, and ROOT climbs one more folder
 // (this file stands in scripts/lib). Each suite's process makes its own scratch root at its load and removes it at its exit.
 import fs from 'node:fs';
 import path from 'node:path';

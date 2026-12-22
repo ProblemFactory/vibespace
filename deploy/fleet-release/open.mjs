@@ -196,4 +196,4 @@ async function main() {
   if (back !== true) F.finish(1, `STOPPED: the target read back ${back === false ? 'absent' : 'not read'}`);
   F.finish(0, `OPEN for ${P.shown(o.id, 40)}: ${rows.length} release(s) in the record, the proofs passed, the service up, the target set — every press starts its own rebuild${O.wayOutDoubt(still, o.serviceNs)}`);
 }
-main().catch((e) => { lastWords(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });   // the output's reader may be gone: the error stream takes it then
+main().catch((e) => { lastWords(`STOPPED: ${P.phrase(e && e.message)}\n`); process.exit(1); });   // the output's reader may be gone: the error stream takes it then

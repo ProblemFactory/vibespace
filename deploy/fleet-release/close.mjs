@@ -118,4 +118,4 @@ async function main() {
   }
   end(O.stood(found) ? 0 : 1, O.closedWords(found, { ns: o.namespace, serviceNs: o.serviceNs, presetsName: o.presetsName, noSecret }));
 }
-main().catch((e) => { lastWords(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });   // the output's reader may be gone: the error stream takes it then
+main().catch((e) => { lastWords(`STOPPED: ${P.phrase(e && e.message)}\n`); process.exit(1); });   // the output's reader may be gone: the error stream takes it then

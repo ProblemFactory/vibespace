@@ -25,7 +25,7 @@ export const ENV_PREFIXES = Object.freeze(['LC_', 'XDG_', 'HELM_']);
 const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 /** the child's environment: the allowlist plus the NAMES the owner passed (a name that is no name is refused) */
 export function childEnv(env = process.env, pass = []) {
-  for (const n of pass) if (!NAME_RE.test(String(n))) throw new Error(`--pass-env ${JSON.stringify(String(n).slice(0, 40))}: a NAME (letters, digits, _)`);
+  for (const n of pass) if (!NAME_RE.test(String(n))) throw new Error(`--pass-env ${JSON.stringify(String(n).split('=')[0].slice(0, 40))}: a NAME alone (letters, digits, _), no value`);   // a value typed behind it is never said back
   const out = {};
   for (const [k, v] of Object.entries(env || {})) if (ENV_NAMES.includes(k) || ENV_PREFIXES.some((p) => k.startsWith(p)) || pass.includes(k)) out[k] = String(v);
   return out;

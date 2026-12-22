@@ -29,6 +29,9 @@ const WRITING = Object.freeze(new Set(['stage', 'release']));
 const named = (re, x) => typeof x === 'string' && re.test(x);
 /** a name or a word FROM THE FACTS, as printed to the owner's terminal: a closed form — no line break, no escape (r7201 (d)) */
 const shown = (x, max = 64) => String(x).replace(/[^A-Za-z0-9._:/=|,+-]/g, '?').slice(0, max);
+/** WORDS made of several names, or a fault's message, as printed there: the spaces stay (`shown` is for ONE name, and makes each a «?»); no line break, no
+ *  escape, no mark that turns the reading */
+const phrase = (x, max = 200) => String(x).replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, '?').slice(0, max);
 /** the workload objects and the person's volume: a change to them is REFUSED by name, never reviewed through (r7201 (1)) */
 const WORKLOAD = new Set(['Deployment', 'StatefulSet', 'DaemonSet', 'ReplicaSet', 'Pod']);
 /** THE FACTS the runner hands in, each judged by its read type — an unread one REFUSES by its name (r7201 (2)) */
@@ -232,11 +235,14 @@ function adoptArgv({ release, namespace, chart, valuesFile }) {
 /** a release's own override Secret is its Deployment's name and this (the chart; pinned by test-fleet-open-plan §8) */
 const OVERRIDE_SUFFIX = '-preset-override';
 /** the adopt's dry-run diff is accepted EXACTLY: the Deployment changed outside its template (the paused line), this release's
- *  override Secret (the road's field), its egress policy (the one entry) — nothing in the pod template, nothing added or removed */
+ *  override Secret (the road's field), its egress policy (the one entry) — nothing in the pod template, nothing added or removed. `words`: what more it
+ *  would change, each thing named (a key gone and an object never staged too), for the adopt's and the rekey's refusal */
 function adoptDiffOk(d, { deployment }) {
   const allowed = new Set([`Deployment/${deployment}/changed outside its pod template`, `Secret/${deployment}${OVERRIDE_SUFFIX}/changed`, `NetworkPolicy/${deployment}/changed`]);
   const extra = (d.side || []).map((x) => `${x.kind}/${x.name}/${x.change}`).filter((k) => !allowed.has(k));
-  return { ok: !d.template && extra.length === 0 && (d.removedKeys || []).length === 0 && (d.refusedObjects || []).length === 0, extra, template: !!d.template };
+  const gone = (d.removedKeys || []).map((k) => `the key ${k.key} of ${k.secret} removed`), never = (d.refusedObjects || []).map((k) => `${k.kind}/${k.name} ${k.change}`);
+  const words = d.template ? 'the pod template' : [...extra, ...gone, ...never].map((x) => phrase(x, 160)).join(', ');
+  return { ok: !d.template && extra.length === 0 && gone.length === 0 && never.length === 0, extra, template: !!d.template, words };
 }
 /** THE ADOPT's CHOICE for one release (主开发 r7313 M1 / S3), from the facts the runner read: every fact judged by its read type
  *  FIRST — a presence never read is null, never «absent», so a values read that failed or timed out REFUSES by name and never
@@ -342,5 +348,5 @@ function closingBlock(f) {
 /** the names of a release's facts that are not of their read type (the preflight's own judgement, for the status command) */
 const unreadOf = (r) => Object.keys(FACT_TYPES).filter((f) => !readAs(FACT_TYPES[f], (r || {})[f]));
 
-module.exports = { BUILT_FOR, OVERRIDE_SUFFIX, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, NO_USER, shown, unreadOf, revisionWords, serviceWords, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
+module.exports = { BUILT_FOR, OVERRIDE_SUFFIX, ID_RE, FORBIDDEN_FLAGS, WRITING, SET_RESERVED, FACT_TYPES, NO_USER, shown, phrase, unreadOf, revisionWords, serviceWords, classOf, preflight, diffOf, checkedSet, stageArgv, releasePatch, releaseArgv, readBack, stageActs, planLines, closingBlock,
   ORIGIN_SRC, ORIGIN_RE, urlOk, keyNeeded, seedValuesText, recordRow, adoptArgv, adoptDiffOk, adoptChoice, adoptReadBack, adoptClosing };

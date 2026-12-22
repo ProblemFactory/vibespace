@@ -174,7 +174,7 @@ async function main() {
     const s = stored.ok ? M.manifestObjects(stored.stdout) : null, r = typeof man === 'string' ? M.manifestObjects(man) : null;
     if (!s || !r || s.unread || r.unread) F.finish(1, `REFUSED ${P.shown(one.release)}: its stored manifest or its dry run could not be read — NOTHING WRITTEN`);
     const ok = P.adoptDiffOk(P.diffOf({ stored: s.objects, rendered: r.objects, secretRefs: M.storedSecretRefs(s.objects) }, { sideReviewed: true }), { deployment: one.deployment });
-    if (!ok.ok) F.finish(1, `REFUSED ${P.shown(one.release)}: its rekey would change more than the road's field (${ok.template ? 'the pod template' : ok.extra.map((e) => P.shown(e, 80)).join(', ')}) — NOTHING WRITTEN`);
+    if (!ok.ok) F.finish(1, `REFUSED ${P.shown(one.release)}: its rekey would change more than the road's field (${ok.words}) — NOTHING WRITTEN`);
     await F.beforeWrite();
     const u = run('helm', argv, { act: `rekey ${one.release}` });
     F.stoppedBy(u);
@@ -194,4 +194,4 @@ async function main() {
     F.finish(0, `REKEYED ${P.shown(one.release)}${inRecord ? ', its record row following' : ''}`);
   }
 }
-main().catch((e) => { lastWords(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });   // the output's reader may be gone: the error stream takes it then
+main().catch((e) => { lastWords(`STOPPED: ${P.phrase(e && e.message)}\n`); process.exit(1); });   // the output's reader may be gone: the error stream takes it then

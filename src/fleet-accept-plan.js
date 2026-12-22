@@ -165,7 +165,10 @@ function holdersRow(h) {
 const HOLDERS_WORDS_MAX = 1000;   // eight lists by their names, each with a namespace of 63 characters and its closed word, fit whole
 /** A WRAPPED PLAN's OWN REFUSALS, for the report: the lines the plan writes at its left edge (none, or its two spaces). A holder stands
  *  deeper in, so no name of one goes into the report, whatever words it is made of */
-const refusalsOf = (text) => String(text || '').split('\n').filter((l) => /^(?: {2})?REFUSED |^NOTHING |^the releases could not be read/.test(l)).map((l) => l.trim()).join(' · ');
+const refusalsOf = (text) => String(text || '').split('\n').filter((l) => /^(?: {2})?REFUSED |^NOTHING |^STOPPED: |^the releases could not be read/.test(l)).map((l) => l.trim()).join(' · ');
+/** a wrapped plan that did not pass, in the report: its own refusals, or the fault that stopped it. A command that said neither (a word it did not take)
+ *  has its words on the terminal alone, and the row says that: never a row without its reason */
+const planRefused = (code, text) => `its plan ${/^STOPPED: /m.test(String(text || '')) ? 'stopped' : 'has a refusal'} (exit ${code}): ${wordsOf(refusalsOf(text)) || 'its words stand on the terminal alone'}`;
 
 // ── 主开发 r8664: THE FENCE IN THE TEST NAMESPACE — a SECOND binding of the same policy, the test namespace's alone ─────────────────
 /** the label the cluster sets on every namespace itself, its own name — nobody can take it off (a label somebody PUTS ON a namespace
@@ -587,4 +590,4 @@ function summaryLines(text, own = null) {
 
 module.exports = { ROW_LONG: RULE_WORDS_MAX, KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, NOT_PROVED, PASSING, passed, stands, ofRelease, notTestWhy, refused, answered, pairOf, pairRow, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingMade, testBindingGone, testBindingStands, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, reasonOf, WAY_OUT_ROW, WAY_OUT_OPENED, WAY_OUT_GONE, wayOutRow, wayOutGoneRow, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ownStands, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
   proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, tokenConfigOf, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, podFileWhy, pressAtOf, podTimesOf, openPodOf,
-  measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, NOT_SHOWN, holdersRow, refusalsOf, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };
+  measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, NOT_SHOWN, holdersRow, refusalsOf, planRefused, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };

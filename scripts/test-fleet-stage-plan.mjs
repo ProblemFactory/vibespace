@@ -190,8 +190,14 @@ console.log('§6 the seed (the wire\'s form) and the adopt');
   ok(P.adoptDiffOk(good, { deployment: 'vibespace-ada' }).ok, 'the adopt\'s diff accepted EXACTLY: the paused line, the override key, the egress entry');
   const bad = P.adoptDiffOk({ ...good, side: [...good.side, { kind: 'Service', name: 'vibespace-ada', change: 'changed' }] }, { deployment: 'vibespace-ada' }), tpl = P.adoptDiffOk({ ...good, template: true }, { deployment: 'vibespace-ada' });
   ok(!bad.ok && JSON.stringify(bad.extra) === '["Service/vibespace-ada/changed"]' && !tpl.ok, 'anything more — another object, a pod-template change (a restart) — refuses the adopt by name', { bad, tpl });
-  const red = mutant("  return { ok: !d.template && extra.length === 0 && (d.removedKeys || []).length === 0 && (d.refusedObjects || []).length === 0, extra, template: !!d.template };", "  return { ok: extra.length === 0 && (d.removedKeys || []).length === 0 && (d.refusedObjects || []).length === 0, extra, template: !!d.template };", 'the template change let through');
+  const red = mutant('  return { ok: !d.template && extra.length === 0 &&', '  return { ok: extra.length === 0 &&', 'the template change let through');
   ok(red.adoptDiffOk({ ...good, template: true }, { deployment: 'vibespace-ada' }).ok === true, 'RED: an adopt that lets a pod-template change through would restart pods (the law above bites)');
+  // WHAT MORE it would change, in words: each thing named (a key gone and an object never staged too), the spaces kept, no escape of a name on the terminal
+  const MORE = { side: [...good.side, { kind: 'Deployment', name: 'other\u001b[2J', change: 'changed outside its pod template' }], removedKeys: [{ secret: 'made-up-keys', key: 'made-up' }], refusedObjects: [{ kind: 'PersistentVolumeClaim', name: 'home-ada', change: 'no longer mounted by vibespace-ada' }] };
+  const moreOf = (PP, d) => PP.adoptDiffOk({ ...good, ...d }, { deployment: 'vibespace-ada' }).words;
+  ok(moreOf(P, MORE) === 'Deployment/other?[2J/changed outside its pod template, the key made-up of made-up-keys removed, PersistentVolumeClaim/home-ada no longer mounted by vibespace-ada' && moreOf(P, { template: true }) === 'the pod template' && moreOf(P, {}) === '' && P.phrase('a b\nc\u202ed') === 'a b?c?d' && P.phrase('x'.repeat(300)).length === 200, 'what more an adopt or a rekey would change is said in words, each thing named, no escape and no line break in them', moreOf(P, MORE));
+  const oneName = mutant('.map((x) => phrase(x, 160))', '.map((x) => shown(x, 80))', 'the words taken for one name'), changedOnly = mutant('[...extra, ...gone, ...never]', '[...extra]', 'the changed objects alone');
+  ok(moreOf(oneName, MORE).includes('changed?outside?its?pod?template') && moreOf(changedOnly, { removedKeys: MORE.removedKeys }) === '' && moreOf(changedOnly, { refusedObjects: MORE.refusedObjects }) === '', 'RED: a copy that takes the words for one name says a «?» for each space; one that names the changed objects alone refuses with no reason (the law above bites)');
 }
 
 console.log('§7 the cure round (主开发 r7313)');

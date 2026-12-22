@@ -75,6 +75,7 @@ module.exports = function fake(prog, argv) {
       }
       if (argv.includes('--dry-run=server')) {
         if (state.slowDry) { fs.writeFileSync(path.join(root, 'inflight-dry'), argv[1]); sleep(state.slowDry); }
+        if (state.holdDry) { fs.writeFileSync(path.join(root, 'inflight-dry'), argv[1]); for (let i = 0; i < 600 && !fs.existsSync(path.join(root, 'go')); i++) sleep(0.1); }   // held until the suite has done its part (an order, no clock)
         return say(JSON.stringify({ name: argv[1], manifest: render(values, N), config: values }));
       }
       if (state.slow) { fs.writeFileSync(path.join(root, 'inflight'), argv[1]); sleep(state.slow); }

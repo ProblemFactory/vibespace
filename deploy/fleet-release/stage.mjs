@@ -239,7 +239,7 @@ async function adopt(o, run, fleet) {
     const d = P.diffOf({ stored: s.objects, rendered: r.objects, secretRefs: M.storedSecretRefs(s.objects) }, { sideReviewed: true });
     for (const sec of d.outside || []) out(`  ${P.shown(x.f.release)}: the Secret ${P.shown(sec)} is OUTSIDE the release (minted by hand): the adopt neither renders nor removes it`);
     const ok = P.adoptDiffOk(d, { deployment: x.f.deployment });
-    if (!ok.ok) finish(1, `REFUSED ${P.shown(x.f.release)}: its adopt would change more than the hold, the road's field and the egress entry (${ok.template ? 'the pod template' : [...ok.extra, ...(d.removedKeys || []).map((k) => `the key ${k.key} of ${k.secret} removed`), ...(d.refusedObjects || []).map((k) => `${k.kind}/${k.name} ${k.change}`)].map((e) => P.shown(e, 80)).join(', ')}) — NOTHING WRITTEN`);
+    if (!ok.ok) finish(1, `REFUSED ${P.shown(x.f.release)}: its adopt would change more than the hold, the road's field and the egress entry (${ok.words}) — NOTHING WRITTEN`);
   }
   if (!o.yes) finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above (each dry run was accepted)');
   for (const x of todo) {
@@ -255,4 +255,4 @@ async function adopt(o, run, fleet) {
   finish(0, words(todo.map((x) => x.f.release)));
 }
 
-main().catch((e) => finish(1, `STOPPED: ${String(e && e.message).slice(0, 200)}`));
+main().catch((e) => finish(1, `STOPPED: ${P.phrase(e && e.message)}`));

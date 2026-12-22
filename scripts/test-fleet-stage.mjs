@@ -24,7 +24,7 @@
 //   said so in the last word (RED) · the close takes away an open's rule, never one without its mark (RED), and a rule that lost its mark is said with
 //   the one command (REDs) · a stop at either write ends 130 and says what is left (REDs)
 // THE SPLIT (主开发 r15541 / r15584): §11, the owner's acceptance kit, is scripts/test-fleet-accept.mjs; the world both suites read — the tree's names, the
-// made-up fleet, the fakes, the readers of their log — is scripts/lib/fleet-stage-world.mjs. Every leg stands where it stood, word for word.
+// made-up fleet, the fakes, the readers of their log — is scripts/lib/fleet-stage-world.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -192,35 +192,43 @@ console.log('§4 an interruption; a leftover folder');
   const qr = await closeOut(QR);
   ok(leftIn(QR).length === 1, 'RED: the form of the round\'s tip dies of the closed output past its closing and LEAVES the seed\'s folder (the leg above bites)', qr);
   // A STOP AT A TERMINAL ENDS THE READER OF `| tee` TOO: the closing block is said on the error stream then. RED: an ordinary write fails a moment later, when the process has ended.
-  // The stop comes during the DRY RUN, the last read before the write: the stop's own handler speaks first there, before any word met the closed output. (During the command's
-  // last write there is no turn left: it ends 0 with a true word, r15584; between two writes the closed output itself ends the run, M3 above.)
+  // The stop comes while the DRY RUN is held: the turn before the write is the stop's, before any word met the closed output. (These two commands' last write leaves no turn:
+  // each ends 0 with a true word, r15584; between two writes the closed output itself ends the run, M3 above.)
   const deafStop = async (W, script, args, formed) => {
     const ch = spawn(process.execPath, [path.join(W.tree, 'deploy/fleet-release', script), ...args], { cwd: W.w, env: envOf(W), stdio: ['ignore', 'pipe', 'pipe'] });
     let err = ''; ch.stderr.on('data', (d) => { err += d; }); ch.stdout.on('data', () => {});
     const done = new Promise((res) => ch.on('close', (c) => res(c))), until2 = Date.now() + 60000;
     while (!formed(W) && Date.now() < until2) await new Promise((r) => setTimeout(r, 50));
-    const held = formed(W); ch.stdout.destroy(); ch.kill('SIGTERM');   // OUR end of OUR child's output, and OUR child
+    const held = formed(W); ch.stdout.destroy(); ch.kill('SIGTERM'); fs.writeFileSync(path.join(W.fake, 'go'), '');   // OUR end of OUR child's output, OUR child, then the held dry run let go
     const code = await done;
     return { held, code, says: /INTERRUPTED \(SIGTERM\)/.test(err) && /WHAT STANDS NOW:/.test(err) };
   };
   const inDry = (W) => fs.existsSync(path.join(W.fake, 'inflight-dry'));
-  const midAdopt = (mutate) => deafStop(world({ 'u-ada': REL('ada', { adopted: false }) }, { extra: { slowDry: 2 }, mutate }), 'stage.mjs', [...ADOPT, '--yes'], inDry);
-  const midHand = (mutate) => deafStop(world({ 'u-ada': REL('ada') }, { extra: { slowDry: 2 }, mutate }), 'hand.mjs', ['--rekey', 'u-ada', '--chart', './made-up-chart.tgz', '--url', ORIGIN, '--yes'], inDry);
+  const midAdopt = (mutate) => deafStop(world({ 'u-ada': REL('ada', { adopted: false }) }, { extra: { holdDry: true }, mutate }), 'stage.mjs', [...ADOPT, '--yes'], inDry);
+  const midHand = (mutate) => deafStop(world({ 'u-ada': REL('ada') }, { extra: { holdDry: true }, mutate }), 'hand.mjs', ['--rekey', 'u-ada', '--chart', './made-up-chart.tgz', '--url', ORIGIN, '--yes'], inDry);
   const [da, dax, dh, dhx] = await Promise.all([midAdopt(null), midAdopt(['deploy/fleet-release/stage.mjs', 'if (ending) lastWords(', 'if (false) lastWords(']), midHand(null), midHand(['deploy/fleet-release/command.mjs', 'if (ending) lastWords(', 'if (false) lastWords('])]);
   ok([da, dh].every((x) => x.held && x.code === 130 && x.says) && [dax, dhx].every((x) => x.held && x.code === 130 && !x.says), 'a stop that takes the output\'s reader with it (`| tee` at a terminal) says the last act and the closing block on the error stream, the stage and the other commands; RED: a copy that writes them as before ends silent (the law above bites)', { stage: da, hand: dh, red: [dax, dhx] });
   // …and a fault of the command itself, its reader gone before it says a word (planted at its start), is said on the error stream. RED: the ordinary write, lost
   const deafFault = async (script, args, mutate = []) => {
-    const at = `deploy/fleet-release/${script}`, W4 = world({ 'u-ada': REL('ada') }, { mutate: [[at, '  const F = frame();\n', "  const F = frame(); throw new Error('a made-up fault');\n"], ...mutate.map(([a, b]) => [at, a, b])] });
+    const at = `deploy/fleet-release/${script}`, W4 = world({ 'u-ada': REL('ada') }, { mutate: [[at, '  const F = frame();\n', "  const F = frame(); throw new Error('a made-up fault\\u001b[2J');\n"], ...mutate.map(([a, b]) => [at, a, b])] });
     const ch = spawn(process.execPath, [path.join(W4.tree, at), ...args], { cwd: W4.w, env: envOf(W4), stdio: ['ignore', 'pipe', 'pipe'] });
     let err = ''; ch.stderr.on('data', (d) => { err += d; }); ch.stdout.destroy();   // OUR end of OUR child's output, before it runs
-    return { code: await new Promise((res) => ch.on('close', (c) => res(c))), says: /^STOPPED: a made-up fault$/m.test(err) };
+    return { code: await new Promise((res) => ch.on('close', (c) => res(c))), says: /^STOPPED: a made-up fault\?\[2J$/m.test(err) };
   };
   const FAULTS = ['open.mjs', 'close.mjs', 'hand.mjs'], df = await Promise.all(FAULTS.map((s) => deafFault(s, []))), dfx = await Promise.all(FAULTS.map((s) => deafFault(s, [], [['main().catch((e) => { lastWords(', 'main().catch((e) => { process.stdout.write(']])));
   ok(df.every((x) => x.code === 1 && x.says) && dfx.every((x) => !x.says), 'a fault of the open, the close or a by-hand verb whose output has no reader is said on the error stream; RED: written as before it is lost (the law above bites)', { tree: df, red: dfx });
-  // …and a fault of the stage itself is said in its own words before the closing block. RED: the words put through the form for ONE name, each space of them a «?»
-  const stageFault = (mutate = []) => cmd(world({ 'u-ada': REL('ada') }, { mutate: [['deploy/fleet-release/stage.mjs', '  ctx = { run, o };\n', "  ctx = { run, o }; throw new Error('a made-up fault');\n"], ...mutate] }), 'stage.mjs', STAGE);
-  const sf = stageFault(), sfx = stageFault([['deploy/fleet-release/stage.mjs', '`STOPPED: ${String(e && e.message).slice(0, 200)}`', '`STOPPED: ${P.shown(String(e && e.message), 200)}`']]);
-  ok(sf.code === 1 && /^STOPPED: a made-up fault$/m.test(sf.out) && /^WHAT STANDS NOW:$/m.test(sf.out) && sfx.code === 1 && /^STOPPED: a\?made-up\?fault$/m.test(sfx.out), 'a fault of the stage itself is said in its own words, with the closing block; RED: a copy that puts them through the form for one name says a «?» for each space (the law above bites)', { tree: sf.out, red: sfx.out });
+  // …and a fault of the stage itself is said in its own words, no escape in them, before the closing block. RED: the words put through the form for ONE name, each space
+  // of them a «?»; the words as they came, the escape and all
+  const STG = 'deploy/fleet-release/stage.mjs', stageFault = (mutate = []) => cmd(world({ 'u-ada': REL('ada') }, { mutate: [[STG, '  ctx = { run, o };\n', "  ctx = { run, o }; throw new Error('a made-up fault\\u001b[2J');\n"], ...mutate] }), 'stage.mjs', STAGE);
+  const sf = stageFault(), sfx = stageFault([[STG, 'P.phrase(e && e.message)', 'P.shown(e && e.message, 200)']]), sfy = stageFault([[STG, 'P.phrase(e && e.message)', 'String(e && e.message)']]);
+  ok(sf.code === 1 && /^STOPPED: a made-up fault\?\[2J\n(?:.*\n)*?WHAT STANDS NOW:$/m.test(sf.out) && !sf.out.includes('\u001b') && /^STOPPED: a\?made-up\?fault/m.test(sfx.out) && sfy.out.includes('\u001b'), 'a fault of the stage itself is said in its own words before the closing block, and no escape of it reaches the terminal; RED: a copy that takes them for one name says a «?» for each space, one that says them as they came hands the escape on (the laws above bite)', { tree: sf.out, red: [sfx.out, JSON.stringify(sfy.out.slice(0, 200))] });
+  // …an adopt or a rekey that would change MORE is refused by each thing's name (planted: a key gone from the render). RED: the stage's words put through the form for one
+  // name; a rekey that names its changed objects alone says «()» of a key gone
+  const GONE = ['src/fleet-stage-plan.js', 'const gone = (d.removedKeys || []).map(', "const gone = [{ key: 'made-up', secret: 'a-secret' }].map("], moreSaid = (out) => (/^REFUSED u-ada: its (?:adopt|rekey) would change more than .*? \((.*)\) — NOTHING WRITTEN$/m.exec(out) || [])[1];
+  const moreAdopt = (mutate = []) => { const W4 = world({ 'u-ada': REL('ada', { adopted: false }) }, { mutate: [GONE, ...mutate] }); return { said: moreSaid(cmd(W4, 'stage.mjs', [...ADOPT, '--yes']).out), wrote: writes(acts(W4)).length }; };
+  const moreRekey = (mutate = []) => { const W4 = world({ 'u-ada': REL('ada') }, { mutate: [GONE, ...mutate] }); return { said: moreSaid(cmd(W4, 'hand.mjs', ['--rekey', 'u-ada', '--chart', './made-up-chart.tgz', '--url', ORIGIN, '--yes']).out), wrote: writes(acts(W4)).length }; };
+  const ma = moreAdopt(), mr = moreRekey(), max = moreAdopt([[STG, '(${ok.words})', '(${P.shown(ok.words, 80)})']]), mrx = moreRekey([['deploy/fleet-release/hand.mjs', '(${ok.words})', "(${ok.extra.join(', ')})"]]);
+  ok([ma, mr].every((x) => x.said === 'the key made-up of a-secret removed' && x.wrote === 0) && max.said === 'the?key?made-up?of?a-secret?removed' && mrx.said === '', 'an adopt and a rekey that would change more say what, in words, and write nothing; RED: a copy that takes the words for one name says a «?» for each space, and a rekey that names its changed objects alone gives no reason (the law above bites)', { ma, mr, max, mrx });
   const F = world({ 'u-ada': REL('ada'), 'u-bo': REL('bo') }), old = path.join(F.run, 'vs-fleet-stage-older');
   fs.mkdirSync(old, { mode: 0o700 });
   const r = cmd(F, 'stage.mjs', STAGE);
@@ -237,6 +245,9 @@ console.log('§5 the child\'s environment, a failure before the server, a child\
   const H = world({ 'u-ada': REL('ada') }, { mutate: ['deploy/fleet-release/runner.mjs', "  for (const [k, v] of Object.entries(env || {})) if (", "  for (const [k, v] of Object.entries(env || {})) if (true || "] });
   cmd(H, 'status.mjs', ['--id', '2026-12-a'], { extra });
   ok(acts(H).some((a) => a.env.includes('SECRET_NOT_PASSED')), 'RED: a copy that hands the whole environment on passes a name outside the list — the leg above bites');
+  // a value typed behind the name is refused and never said back. RED: the whole word said
+  const passed = (mutate = null) => cmd(world({ 'u-ada': REL('ada') }, { mutate }), 'stage.mjs', [...STAGE, '--pass-env', 'EXTRA_NAME=a-made-up-value']), pv = passed(), pvx = passed(['deploy/fleet-release/runner.mjs', "String(n).split('=')[0]", 'String(n)']);
+  ok(pv.code === 1 && /^STOPPED: --pass-env "EXTRA_NAME": a NAME alone \(letters, digits, _\), no value$/m.test(pv.out) && !/a-made-up-value/.test(pv.out) && /a-made-up-value/.test(pvx.out), 'a value typed behind --pass-env\'s name is refused by the name alone, never said back; RED: a copy that says the whole word (the law above bites)', { tree: pv.out, red: pvx.out });
   const I = world({ 'u-ada': REL('ada') }, { extra: { beforeServer: true } });
   const b = cmd(I, 'status.mjs', ['--id', '2026-12-a']);
   ok(/a child failed before it reached the server — .*SHORT environment.*--pass-env NAME/.test(b.out), 'a child that failed before it reached the server is told so: the short environment and the flag named', b.out);
