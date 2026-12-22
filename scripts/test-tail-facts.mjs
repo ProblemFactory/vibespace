@@ -16,7 +16,8 @@
 //      and what they cannot follow: a file rewritten, a file gone, more gained than one answer carries, a reader's pool that refuses, a
 //      worker that stands still in the file past this ask's own bound. The journal's two lines, each told once, by a code. A tail asked to go
 //      while it is read, and while its file gains; the bound of all the facts together, and who goes past it
-//   §6 the heap before and after, a workflow's script never held by its name, the census row, the facts of a conversation that ended; PRINTED:
+//   §6 the heap before and after (read once the tail's own list is gone; RED: a store that keeps it), a workflow's script never held by its
+//      name, the census row, the facts of a conversation that ended; PRINTED:
 //      what one append to a long conversation costs the hub's loop
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -601,23 +602,43 @@ try {
     const big = sidOf(40), recs = [];
     for (let k = 0; k < 40; k++) for (const x of CONV) recs.push({ ...x, uuid: `${x.uuid}-${k}`, ...(x.message && x.message.id ? { message: { ...x.message, id: `${x.message.id}-${k}` } } : {}) });
     const rows = recs.length; fs.writeFileSync(fileOf(big), linesOf(recs)); recs.length = 0;
-    const size = fs.statSync(fileOf(big)).size, h0 = heap();
-    await SS.warmSessionJsonlAsync(big, CWD); const h1 = heap(), live1 = SS.jsonlCacheCensus()[1].bytes;
-    const went = await SS.letTailGo(big), h2 = heap(), live2 = SS.jsonlCacheCensus()[1].bytes, facts = SS.factsStats();
+    // THE HEAP IS READ ONCE THE LIST ITSELF IS GONE, said by a WeakRef to it, never at the answer: the engine may hold what a function it has
+    // just run worked on for a while longer and lets it go by itself (Node 22 in the whole tier of a train: the tail still counted at the
+    // answer, both zones, every try; Node 24: not). Nothing of the product is called while this waits, so what the PRODUCT holds stands to the
+    // end of the wait: the red copy keeps the tail, and is told by the list and by the heap
+    const turn = () => new Promise((r) => { setImmediate(r); });
+    const stands0 = (ref) => ref.deref() !== undefined;   // in a call of its own: no frame that waits holds the list it asked about
+    const goneAfter = async (ref, ms = 5000) => { for (let k = 1, t0 = performance.now(); ; k++) { await turn(); gc(); if (!stands0(ref)) return k; if (performance.now() - t0 > ms) return 0; } };   // → the turns of the loop it took; 0 = it stands
     const mb = (n) => (n / 1048576).toFixed(2);
-    ok(went === true && h1 - h0 > size && (h2 - h0) < (h1 - h0) / 2, `a transcript of ${mb(size)} MB (${rows} records): the heap holds ${mb(h1 - h0)} MB of it with its tail, ${mb(h2 - h0)} MB with its facts`, { h0, h1, h2 });
-    ok(live2 < live1 / 2 && live2 >= facts.bytes && facts.bytes > (h2 - h0) / 4 && facts.bytes < (h2 - h0) * 4, `the census says it: ${mb(live1)} MB, then ${mb(live2)} MB; the facts' own estimate ${mb(facts.bytes)} MB`, { live1, live2, facts });
-    // a workflow told by its script: the name found in it is a slice of it, so the twin keeps a copy of the name
-    const heldBy = (M) => {
-      const g0 = heap();
-      const made = () => M.thin(JSON.parse(J([{ type: 'assistant', uuid: 'w-1', message: { id: 'msg_w', role: 'assistant', model: 'claude-one', content: [{ type: 'tool_use', id: 'wf-big', name: 'Workflow', input: { script: `export const meta = { name: 'a-sweep-with-a-long-name' }\n${'y'.repeat(8 * 1048576)}` } }] } }]))).list;   // in a call of its own: a frame still open holds what it handed on (here the 8 MB of JSON)
-      const list = made(); /b(.)d/.exec('a bid');   // the engine holds the subject of its last match: another one
-      const held = heap() - g0;
-      return { held, name: list[0].message.content[0].input.name };
+    const size = fs.statSync(fileOf(big)).size;
+    const goes = async (S, ms) => {
+      for (let k = 0; k < 3; k++) { await turn(); gc(); }
+      const h0 = heap(); await S.warmSessionJsonlAsync(big, CWD);
+      const h1 = heap(), live1 = S.jsonlCacheCensus()[1].bytes, tail = (() => new WeakRef(S.parseSessionJsonl(big, CWD)))();
+      const went = await S.letTailGo(big), turns = await goneAfter(tail, ms);
+      return { went, turns, h0, h1, h2: heap(), live1, live2: S.jsonlCacheCensus()[1].bytes, facts: S.factsStats() };
     };
-    const copied = heldBy(TF), sliced = heldBy(MC.load('src/tail-facts.js', anchored(TFSRC, 'return { name: flat(cut(', 'return { name: (cut(', 'the name as it was found'), 'name-as-found'));
-    ok(copied.name === 'a-sweep-with-a-long-name' && copied.held < 4 * 1048576, `a run named in its own 8 MB script: its name is kept, ${mb(copied.held)} MB of the heap with it`, copied);
-    ok(sliced.name === copied.name && sliced.held > 4 * 1048576, `RED (the name as it was found): ${mb(sliced.held)} MB stay behind those ${sliced.name.length} characters`, sliced);
+    const g = await goes(SS), whole = g.h1 - g.h0, left = g.h2 - g.h0;
+    ok(g.went === true && g.turns > 0 && whole > size && left < whole / 2, `a transcript of ${mb(size)} MB (${rows} records): the heap holds ${mb(whole)} MB of it with its tail, ${mb(left)} MB with its facts (the tail's list gone ${g.turns} turn(s) of the loop after the answer)`, g);
+    ok(g.live2 < g.live1 / 2 && g.live2 >= g.facts.bytes && g.facts.bytes > left / 4 && g.facts.bytes < left * 4, `the census says it: ${mb(g.live1)} MB, then ${mb(g.live2)} MB; the facts' own estimate ${mb(g.facts.bytes)} MB`, g);
+    const KEEPS = MC.load('src/session-store.js', anchored(SSRC, '      _factsStats.letGo++;\n', '      _factsStats.letGo++; globalThis.__vsKeptTail = whole;\n', 'the tail kept'), 'tail-kept');
+    const r = await goes(KEEPS, 300); delete globalThis.__vsKeptTail; KEEPS.jsonlCacheClear();
+    ok(r.went === true && r.turns === 0 && r.h1 - r.h0 > size && r.h2 - r.h0 > (r.h1 - r.h0) / 2, `RED (a store that keeps the tail): its list stands, ${mb(r.h1 - r.h0)} MB of the heap with the tail, ${mb(r.h2 - r.h0)} MB after it «went»`, r);
+    // a workflow told by its script: the name found in it is a slice of it, so the twin keeps a copy of the name
+    const heldBy = async (M) => {
+      const g0 = heap();
+      const made = () => {   // in a call of its own: a frame still open holds what it handed on (here the 8 MB of JSON)
+        const records = JSON.parse(J([{ type: 'assistant', uuid: 'w-1', message: { id: 'msg_w', role: 'assistant', model: 'claude-one', content: [{ type: 'tool_use', id: 'wf-big', name: 'Workflow', input: { script: `export const meta = { name: 'a-sweep-with-a-long-name' }\n${'y'.repeat(8 * 1048576)}` } }] } }]));
+        return { list: M.thin(records).list, given: new WeakRef(records) };
+      };
+      const { list, given } = made(), turns = await goneAfter(given);   // the records it was made of are gone, as above: what is left is the twin's
+      /b(.)d/.exec('a bid');   // the engine holds the subject of its last match: another one
+      const held = heap() - g0;
+      return { held, turns, name: list[0].message.content[0].input.name };
+    };
+    const copied = await heldBy(TF), sliced = await heldBy(MC.load('src/tail-facts.js', anchored(TFSRC, 'return { name: flat(cut(', 'return { name: (cut(', 'the name as it was found'), 'name-as-found'));
+    ok(copied.name === 'a-sweep-with-a-long-name' && copied.turns > 0 && copied.held < 4 * 1048576, `a run named in its own 8 MB script: its name is kept, ${mb(copied.held)} MB of the heap with it`, copied);
+    ok(sliced.name === copied.name && sliced.turns > 0 && sliced.held > 4 * 1048576, `RED (the name as it was found): ${mb(sliced.held)} MB stay behind those ${sliced.name.length} characters`, sliced);
     SS.setFactsStanding(() => new Set([big])); SS.jsonlCacheTrim(Date.now());
     const stands = !!SS._tailFacts.of(big);
     SS.setFactsStanding(() => new Set()); SS.jsonlCacheTrim(Date.now());
