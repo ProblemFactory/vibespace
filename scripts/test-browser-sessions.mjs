@@ -403,7 +403,8 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
     };
     const w = await drawn('sess-w', true), r = await drawn('sess-r', false);
     ok(w.early === 0 && w.shape === 'user assistant [start] assistant [end] user', 'a history opened while the browser record is read waits for it, then places its cards by time', w);
-    ok(r.early === 1 && r.shape === 'user assistant assistant user', 'CONTROL: a source with no such word (the release\'s) — the history is drawn without its browser cards — RED', r);
+    // (two texts of the agent with no card between them are ONE bubble, the later text in it — these records carry no other kind between)
+    ok(r.early === 1 && r.shape === 'user assistant user', 'CONTROL: a source with no such word (the release\'s) — the history is drawn without its browser cards — RED', r);
   }
   // 主开发 r15331: PAST that wait a history is drawn without its cards and they are OWED to it — given when the record is home, each at the
   // place its time gives it (what an on-time rebuild draws). The reader stays, nothing drawn is drawn again, and none counts as a new message

@@ -2642,8 +2642,8 @@ function registerWsHandler(wss, ctx) {
             const viewMark = !data.host && require('./adapters/codex.js').smallFirstLoadOn() ? require('./transcript-service').residentMarkOf(require('./session-store').residentStartOf(sm.raw())) : null;
             ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat',
               messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark ? { residentMark: viewMark } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
-            lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed);
             if (ws.readyState === WS_OPEN && !sm.notLoaded) for (const [, s] of activeSessions) if (addressableId(s) === backendSessionId && (s.host || null) === (data.host || null)) BULK.replied(s);   // B-cd4b r1093, THE DOOR: View History replied the history of the live conversation it names (its own address: a pending fork carrying the id is not it)
+            lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed);
           } else {
             // Include sessionId so the requesting ChatView can correlate the
             // failure (otherwise it waits forever on a blank window)

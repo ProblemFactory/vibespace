@@ -998,7 +998,8 @@ console.log('— ⑩ B-574d: the browser record is read off the loop at a start:
   const ONETRY = copy('try { await loadMarkersAsync(sc, step, whole); } catch (e) { markersFailed.set(sc, bad(e)); loadedNone(markersBy, sc, BS.MARKERS_FILE); }', 'await loadMarkersAsync(sc, step, whole);', 'one-try-for-all');   // stale-pins: kept — the red copy puts the release's text back on purpose
   const NOWORD = copy('{ n: 0, reading: true, limit: bytesLimit() }', '{ n: 0, limit: bytesLimit() }', 'panel-says-none'), NOTSAID = copy(', ...unreadOf(sc) });', ' });', 'panel-not-told');
   const route = (from, to, tag) => M.load(RTF, editAnchor(RTS, from, to, RTF), 'first-route-' + tag);
-  const RTopen = route("if (!tr || typeof tr.reading !== 'function' || !tr.reading()) return next();", 'return next();', 'asks-at-once'), RTnow = route('tr.recordWithin().then(', 'Promise.resolve(false).then(', 'waits-for-nothing');
+  const RTopen = M.load(RTF, editAnchor(editAnchor(RTS, "if (!tr || typeof tr.reading !== 'function' || !tr.reading()) return next();", 'return next();', RTF), 'const un = entries.length ? null : unreadOf(', 'const un = true ? null : unreadOf(', RTF), 'first-route-asks-at-once');   // both its guards: the ask that waits, and the empty list refused while a list is unread
+  const RTnow = route('tr.recordWithin().then(', 'Promise.resolve(false).then(', 'waits-for-nothing');
   const RTempty = route("const code = typeof tr.recordUnread === 'function' ? tr.recordUnread(ask) : null;", 'const code = null;', 'unread-is-empty'), RTsteps = route('const un = all.length ? null : unreadOf(', 'const un = true ? null : unreadOf(', 'asked-is-empty');
   const keep = setInterval(() => { }, 1000);
   try {
