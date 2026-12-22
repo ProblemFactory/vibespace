@@ -476,6 +476,9 @@ const NOTICE_RENDERERS = Object.freeze({
   // lane browser-resource-care (B-afeb): a Chrome this conversation started outside vibespace-browser (debugging port, no
   // keeper mark, under its process tree) — told once per launch burst, free, at its next turn; never killed
   'browser-own-chrome': (n) => require('./memory-pressure').renderOwnChromeNotice(n),
+  // row B-0bb2 (主开发 r15135 (5)): the system ended programs for memory and a large program of THIS conversation, seen before that,
+  // is gone — told once a rise of the count, free, at its next turn; its cause is an «if» (a count and an absence were read)
+  'memory-program-gone': (n) => require('./memory-pressure').renderGoneNotice(n),
   // lane browser-admin 2a: the user's Change build… restarted a browser this conversation uses — the relaunch's own words
   // (browser-interrupt.relaunchText: what was interrupted, its tab reopened), free, at the agent's next turn
   'browser-relaunch': (n) => '<system-reminder>\n' + require('./browser-interrupt').relaunchText({ label: n && n.label, from: n && n.from, to: n && n.to, n: n && n.n, verbs: n && n.verbs, outcome: n && n.outcome }) + '\n</system-reminder>',

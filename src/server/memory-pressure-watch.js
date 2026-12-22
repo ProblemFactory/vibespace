@@ -9,6 +9,7 @@
  *     hub's OWN group (memory.events `oom_kill`), and — only while memory stands at 80 % or more — ONE last look at the large
  *     programs. The count rose ⇒ the episode's one item is filed again in place, says so and STAYS (with no episode open: one item
  *     of that same kind); a program is named only as last seen then and gone now. A read or a look that did not come home is none.
+ *     A conversation whose own large program is gone then is told so (notice kind `memory-program-gone`, free, at its next turn).
  *   · scanOwnChrome() — every OWN_CHROME_SCAN_MS: a Chrome with a debugging port and no `--vibespace-keeper` mark under a
  *     conversation's process tree is that conversation's OWN Chrome; the conversation is TOLD once per launch burst
  *     (session-status notice kind `browser-own-chrome`, free, at its next turn).
@@ -252,7 +253,7 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     if (!Array.isArray(rows)) return;   // not home, or the table was not read: not a look
     const before = seen || [], c = await countNow();
     seen = rows;
-    if (c.rose) await rise(c, [...before, ...rows], here);
+    if (c.rose) { await rise(c, [...before, ...rows], here); seen = rows.filter((row) => stands(row) !== false); }   // what this rise said is no part of the next
   }
   /** THE COUNT ROSE: said in the open episode's item — or with none open in the last such item, half an hour long, or in one of its own */
   async function rise(c, rows, here) {
@@ -262,6 +263,7 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     ep.ended = MP.endedJoin(ep.ended, c, gone);
     kept = ep;
     file(ep);
+    tellGone(gone, ep.ended);
     log.warn?.(`[sysinfo] the system ended ${c.rose} program(s) for memory between ${new Date(c.from).toISOString()} and ${new Date(c.to).toISOString()} (its count is ${c.state.n} now); ${gone.length} large program(s) seen before are gone — For-you item ${ep.id ? 'filed' : 'NOT filed'}`);   // numbers only: no name, no pid
   }
   /** a sample's second half: THE COUNT FIRST, so a rise is said before the episode it belongs to may end */
@@ -284,10 +286,21 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     return r;
   }
 
+  /** A conversation is told ONE thing of a kind, free, at its next message — no turn is started. BY ITS ID (B-0bb2): two may carry one
+   *  name, and the first of that name was told of the other's program */
+  function tellSession(id, kind, text) {
+    const s = id && activeSessions ? activeSessions.get(id) : null, st = getSessionStatus && getSessionStatus();
+    if (!s) return false;
+    try { st.pushNotice(sessionStatusKey(s, id), { kind, text, at: Date.now() }, { replaceKind: true }); return true; }
+    catch (e) { log.warn?.(`[sysinfo] ${id}: a note (${kind}) was not queued — ${e && e.message}`); return false; }
+  }
+  /** B-0bb2: the conversations whose own large programs went in THIS rise — each told once, of every one the item lists as its own */
+  function tellGone(gone, ended) {
+    for (const id of new Set(gone.map((r) => r.id).filter(Boolean))) tellSession(id, MP.GONE_NOTICE_KIND, MP.goneNotice({ ...ended, gone: ended.gone.filter((r) => r.id === id) }));
+  }
   async function tell(g) {
-    const sid = (() => { for (const [id, s] of activeSessions || []) if (s && (s.name || s.webuiName || id) === g.name) return [id, s]; return null; })();
-    if (!sid) return false;
-    const [id, s] = sid;
+    const id = g.id;
+    if (!id || !activeSessions || !activeSessions.has(id)) return false;
     const pids = new Set(g.chromes || []);
     const prev = told.get(id);
     const fresh = [...pids].filter((p) => !prev || !prev.pids.has(p));
@@ -297,8 +310,7 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     const sized = await du(onTmp.slice(0, 5), 10000);
     const bytes = sized.length ? sized.reduce((a, b) => a + b.bytes, 0) : null;
     const text = MP.ownChromeNotice({ count: pids.size, dirs: g.dirs || [], tmpfsDirs: onTmp, bytes });
-    const st = getSessionStatus && getSessionStatus();
-    try { st.pushNotice(sessionStatusKey(s, id), { kind: MP.NOTICE_KIND, text, at: Date.now() }, { replaceKind: true }); } catch (e) { log.warn?.(`[browser] ${id}: the own-Chrome note was not queued — ${e && e.message}`); return false; }
+    if (!tellSession(id, MP.NOTICE_KIND, text)) return false;
     told.set(id, { pids: new Set([...(prev ? prev.pids : []), ...pids]), at: Date.now() });
     return true;
   }

@@ -15,7 +15,8 @@
  *     job (its pid), a desktop app (its pid), a Chrome with a debugging port but no keeper mark under a conversation (that
  *     conversation's OWN Chrome, outside vibespace-browser), else "a process VibeSpace did not start".
  *   · pressureItem(...) — the words (text ≤ 500, detail ≤ 8000: user-todos' bounds) + their i18n keys.
- *   · ownChromeNotice(...) — the one line a conversation is told about its own Chrome processes.
+ *   · ownChromeNotice(...) — the one line a conversation is told about its own Chrome processes; goneNotice(...) — the one a
+ *     conversation is told when a large program of its own is gone after the system ended programs for memory (B-0bb2).
  *   · THE SAYING HALF (row B-0bb2, 主开发 r15135): countStep / bigOf / seenRows / goneOf / endedJoin / endedItem — when the system
  *     ended programs for memory, the episode's one item says how many, between which two reads, and which large program was last
  *     seen before that and is gone now. A COUNT AND AN ABSENCE are read, never the kernel's act: no word here says WHO was ended.
@@ -39,6 +40,7 @@ const ENDED_GROUPS = 3;
 const GONE_KEPT = 50;
 const KEEPER_MARK = '--vibespace-keeper=';
 const NOTICE_KIND = 'browser-own-chrome';
+const GONE_NOTICE_KIND = 'memory-program-gone';
 const i18nKey = (s) => s;
 
 const gb = (b) => (Math.max(0, Number(b) || 0) / 2 ** 30).toFixed(1);
@@ -288,6 +290,20 @@ function endedItem({ ended, pct, used, limit, at, groups = null, notRead = null 
   return { text: head.text.slice(0, TEXT_MAX), detail: lines.join('\n').slice(0, DETAIL_MAX), i18n: { text: { key: head.key, params: head.params }, detail: rows } };
 }
 
+/** What ONE conversation is told of it (free, at its next message; English: an agent reads it). `gone` = the ended record's rows of that
+ *  conversation alone. The same two facts as the item — a count and an absence —, so what it should do hangs on an «if». A program's
+ *  name is what the process calls itself: letters, digits and . _ + : - alone pass; no command line is ever shown. */
+function goneNotice({ n, from, to, gone = [] } = {}) {
+  const span = spanOf({ from, to }), rows = gone.slice(0, GONE_SHOWN), more = gone.length - rows.length, one = gone.length === 1;
+  const said = rows.map((g) => `${String(g.program).replace(/[^\w.+:-]/g, '?')} (pid ${g.pid}, ${gb(g.size)} GB when last seen at ${utc(g.at)})`).join(', ') + (more > 0 ? ` and ${more} more` : '');
+  return `Between ${utc(span.from)} and ${utc(span.to)} the system ended ${n === 1 ? 'one program' : `${n} programs`} on this machine to free memory. ${one ? 'This program' : 'These programs'} of your conversation ran before that and ${one ? 'is' : 'are'} gone now: ${said}. VibeSpace reads how many programs the system ended, not which. If ${one ? 'it did not end by itself' : 'one of them did not end by itself'}, do not run the same command again unchanged: make it use less memory first.`;
+}
+
+/** session-status's renderer for GONE_NOTICE_KIND. */
+function renderGoneNotice(n) {
+  return '<system-reminder>\n' + String((n && n.text) || '').slice(0, 1000) + '\n</system-reminder>';
+}
+
 /** The ONE line a conversation is told (free, next turn) about Chrome it started outside vibespace-browser. */
 function ownChromeNotice({ count, dirs = [], bytes = null, tmpfsDirs = null } = {}) {
   const n = Math.max(1, Math.floor(Number(count) || 1));
@@ -301,4 +317,4 @@ function renderOwnChromeNotice(n) {
   return '<system-reminder>\n' + String((n && n.text) || ownChromeNotice(n || {})).slice(0, 600) + '\n</system-reminder>';
 }
 
-module.exports = { pressureStep, attribute, whoOf, pressureItem, countStep, bigOf, seenRows, goneOf, endedJoin, endedItem, ownChromeNotice, renderOwnChromeNotice, isOwnChromeRoot, markOf, ON_PCT, OFF_PCT, TOP_GROUPS, TEXT_MAX, DETAIL_MAX, ROWS_MAX, SEEN_MIN_PCT, SEEN_MIN_BYTES, SEEN_MAX, NOTICE_KIND };
+module.exports = { pressureStep, attribute, whoOf, pressureItem, countStep, bigOf, seenRows, goneOf, endedJoin, endedItem, goneNotice, renderGoneNotice, ownChromeNotice, renderOwnChromeNotice, isOwnChromeRoot, markOf, ON_PCT, OFF_PCT, TOP_GROUPS, TEXT_MAX, DETAIL_MAX, ROWS_MAX, SEEN_MIN_PCT, SEEN_MIN_BYTES, SEEN_MAX, NOTICE_KIND, GONE_NOTICE_KIND };

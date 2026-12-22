@@ -2,8 +2,9 @@
 // lane browser-resource-care (B-afeb): memory pressure reaches the owner (ONE For-you item per episode naming who started
 // each top process group, self-resolving), a conversation's own Chrome is told, a browser VibeSpace launches keeps its
 // daemon scratch off the RAM-backed /tmp, and a profile's disk budget is a reported verdict. PURE tables + one stubbed
-// watch run + a patched-copy control (a step that files per sample must read RED here). ⑦ (row B-0bb2) = the saying half: what
-// the system ended for memory is said in the episode's one item, over a planted tree, a planted process table and the real store.
+// watch run + a patched-copy control (a step that files per sample must read RED here). ⑦ ⑧ (row B-0bb2) = the saying half: what
+// the system ended for memory is said in the episode's one item, and to the agent whose program is gone — over a planted tree, a
+// planted process table and the real store.
 import './scratch.mjs';
 import { createRequire } from 'module';
 import fs from 'fs';
@@ -205,17 +206,18 @@ async function scene(Watch, run, { cg = '0::/unit\n', countFile = 'sys/fs/cgroup
   const root = mk('vs-mp-kills-'), table = new Map(), lines = [], was = process.env.VIBESPACE_SYSINFO_ROOT;
   const put = (rel, text) => { const f = path.join(root, rel); if (text === null) { fs.rmSync(f, { recursive: true, force: true }); return; } fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
   const S = {
-    put, lines, ps: 0, held: null, onPs: null, broken: false,
+    put, lines, notes: [], other: [], ps: 0, held: null, onPs: null, broken: false,
     kills: (n) => put(countFile, n === null ? null : `low 0\nhigh 0\nmax 9\noom 0\noom_kill ${n}\n`),
     /** process `n` under `parent` (null = init), `gbs` GB resident; `start` its start time, `at` its group */
-    start: (n, parent, gbs, comm, { start = 700 + n, at = '0::/unit/chats\n', state = 'S' } = {}) => {
+    start: (n, parent, gbs, comm, { start = 700 + n, at = '0::/unit/chats\n', state = 'S', args = comm } = {}) => {
       const pid = PIDS + n, ppid = parent === null ? 1 : PIDS + parent;
-      table.set(pid, { pid, ppid, kb: Math.round(gbs * 1048576), comm });
+      table.set(pid, { pid, ppid, kb: Math.round(gbs * 1048576), comm, args });
       put(`proc/${pid}/stat`, `${pid} (${comm}) ${state} ${ppid} ${Array(17).fill(0).join(' ')} ${start} 0\n`);
       put(`proc/${pid}/cgroup`, at);
     },
     end: (n) => { table.delete(PIDS + n); put(`proc/${PIDS + n}`, null); },
     sample: async (pct, step = SAMPLE_MS) => { on.clock.t += step; w7.onSample({ used: pct * G, raw: pct * G, limit: 100 * G }); await w7.idle(); },
+    scan: () => w7.scanOwnChrome(),
     items: () => on.store._state.items.filter((i) => i.sessionKey === W.INBOX_KEY).sort((a, b) => a.createdAt - b.createdAt),
     /** the `n`th opening of this start is through: its item filed (the journal line is open()'s last act) */
     opened: async (n = 1) => { for (let i = 0; i < 1000 && lines.filter((l) => / memory pressure episode /.test(l)).length < n; i++) await new Promise((r) => setTimeout(r, 5)); },
@@ -232,9 +234,11 @@ async function scene(Watch, run, { cg = '0::/unit\n', countFile = 'sys/fs/cgroup
     if (S.onPs) { const f = S.onPs; S.onPs = null; f(); }
     if (S.held) await S.held;
     if (S.broken) return { started: true, code: 1, stdout: '', error: 'a planted failure' };
-    return { started: true, code: 0, stdout: [...table.values()].map((p) => `${p.pid} ${p.ppid} ${p.kb} ${p.comm} ${p.comm}`).join('\n') };
+    return { started: true, code: 0, stdout: [...table.values()].map((p) => `${p.pid} ${p.ppid} ${p.kb} ${p.comm} ${p.args}`).join('\n') };
   } });
-  const w7 = Watch.create({ activeSessions: new Map(sessions.map(([id, name, n]) => [id, { name, _childPid: PIDS + n }])), BUFFERS_DIR: '/nonexistent', getUserTodos: () => on.store, getSessionStatus: () => null, sessionStatusKey: (s, id) => id, log: { warn: (l) => lines.push(String(l)) }, now: () => on.clock.t, goingMs });
+  const road = { pushNotice: (to, n, o) => { S.notes.push({ to, kind: n.kind, text: n.text, replaceKind: !!(o && o.replaceKind) }); return 1; } };
+  const status = new Proxy(road, { get: (t, k) => { if (k !== 'pushNotice') S.other.push(String(k)); return t[k]; } });   // the ONE road: any other door of a conversation's status is seen
+  const w7 = Watch.create({ activeSessions: new Map(sessions.map(([id, name, n]) => [id, { name, _childPid: PIDS + n }])), BUFFERS_DIR: '/nonexistent', getUserTodos: () => on.store, getSessionStatus: () => status, sessionStatusKey: (s, id) => id, log: { warn: (l) => lines.push(String(l)) }, now: () => on.clock.t, goingMs });
   const alive = setInterval(() => { }, 1000);   // the watch's own waits hold no process open (unref), and no hub stands around this one
   try { return await run(S); } finally { clearInterval(alive); w7.stop(); CS.setChildStarter(null); if (was === undefined) delete process.env.VIBESPACE_SYSINFO_ROOT; else process.env.VIBESPACE_SYSINFO_ROOT = was; }
 }
@@ -365,5 +369,31 @@ const miss7 = said7.filter((k) => !(k in flat(zh)) || !(k in flat(ja)));
 ok(said7.length >= 15 && miss7.length === 0, `every sentence of the ended item has zh + ja (${said7.length} keys) — missing ${miss7.join(' | ')}`);
 ok(!/now gone/.test(says[4].text) && /^- node, 19\.0 GB · which conversation: not known · last seen at /m.test(says[4].detail), `a large program no conversation holds is listed as «not known» and the headline names none — ${says[4].text}`);
 ok(says.every((i) => !/was ended by|has been killed|killed your/i.test(i.text + i.detail)), 'no sentence says WHICH program the system ended: a count and an absence were read');
+console.log('⑧ the agent is told (B-0bb2, 主开发 r15135 (5)): free, at its next message, by the conversation\'s id');
+const TOLD = 'Between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC the system ended one program on this machine to free memory. This program of your conversation ran before that and is gone now: next-server (pid 5000101, 40.0 GB when last seen at 2026-12-22 03:11 UTC). VibeSpace reads how many programs the system ended, not which. If it did not end by itself, do not run the same command again unchanged: make it use less memory first.';
+await leg('one rise ⇒ ONE note to the conversation whose program is gone, in place of an older one of its kind; samples after it say nothing more; nothing but the note road of its status is ever touched (no turn starts)',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.kills(5); await S.sample(96); await S.sample(95); await S.sample(84); return { notes: S.notes, other: S.other }; }),
+  (o) => o.notes.length === 1 && o.other.length === 0 && o.notes[0].to === 's-a' && o.notes[0].kind === MP.GONE_NOTICE_KIND && o.notes[0].text === TOLD && o.notes[0].replaceKind === true,
+  [['told at every sample', { watch: [['if (c.rose) await rise(c, seen || [], here);', 'if (c.rose) await rise(c, seen || [], here); else if (kept) tellGone(kept.ended.gone, kept.ended);']] }, (o) => o.notes.length > 1]]);
+await leg('a rise with no conversation named ⇒ no note', (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.kills(5); await S.sample(96); return { said: S.said().text, notes: S.notes }; }),
+  (o) => o.said === UNNAMED && o.notes.length === 0, [['the largest one\'s conversation is told', { watch: [['gone.map((r) => r.id).filter(Boolean)', '(seen || []).map((r) => r.id).filter(Boolean)']] }, (o) => o.notes.length === 1]]);
+const byName = "([...activeSessions].find(([, s]) => s.name === 'Build') || [])[0]";
+await leg('two conversations with one name: the one whose program is gone is told, by its id',
+  (Watch) => scene(Watch, async (S) => { S.build(); S.start(200, null, 0.2, 'node'); S.start(201, 200, 30, 'cargo'); await S.sample(95); await S.opened(); S.end(201); S.kills(5); await S.sample(96); return { notes: S.notes }; }, TWO),
+  (o) => o.notes.length === 1 && o.notes[0].to === 's-b' && / gone now: cargo \(pid 5000201, 30\.0 GB /.test(o.notes[0].text) && !/next-server/.test(o.notes[0].text),
+  [['looked up by its name', { watch: [['tellSession(id, MP.GONE_NOTICE_KIND', `tellSession(${byName}, MP.GONE_NOTICE_KIND`]] }, (o) => o.notes.length === 1 && o.notes[0].to === 's-a']]);
+await leg('… and so is the one that started its own Chrome (the older note beside it was handed to the first of that name)',
+  (Watch) => scene(Watch, async (S) => { S.start(100, null, 0.2, 'node'); S.start(200, null, 0.2, 'node'); S.start(201, 200, 0.5, 'chrome', { args: '/opt/google/chrome/chrome --remote-debugging-port=9333' }); await S.scan(); return { notes: S.notes }; }, TWO),
+  (o) => o.notes.length === 1 && o.notes[0].to === 's-b' && o.notes[0].kind === MP.NOTICE_KIND, [['the release\'s look by the name', { watch: [['const id = g.id;', `const id = ${byName};`]] }, (o) => o.notes.length === 1 && o.notes[0].to === 's-a']]);
+await leg('two rises in one item: each conversation is told in its own rise alone',
+  (Watch) => scene(Watch, async (S) => { S.build(); S.start(200, null, 0.2, 'node'); S.start(201, 200, 30, 'cargo'); await S.sample(85); S.end(101); S.kills(5); await S.sample(85); S.end(201); S.kills(6); await S.sample(85); return { n: S.items().length, to: S.notes.map((x) => x.to).join() }; }, { sessions: [['s-a', 'Build', 100], ['s-b', 'Test', 200]] }),
+  (o) => o.n === 1 && o.to === 's-a,s-b', [['every conversation of the item is told again', { watch: [['new Set(gone.map(', 'new Set(ended.gone.map(']] }, (o) => o.to.split(',').length === 3]]);
+const ssrc = fs.readFileSync(path.join(ROOT, 'src/session-status.js'), 'utf8');
+const noRow = COPY.load('src/session-status.js', editAnchor(ssrc, "  'memory-program-gone': (n) => require('./memory-pressure').renderGoneNotice(n),\n", '', 'src/session-status.js'), 'no-row');
+const shown = (M) => M.NOTICE_KINDS.includes(MP.GONE_NOTICE_KIND) && M.SessionStatusManager.renderNotice({ kind: MP.GONE_NOTICE_KIND, text: TOLD }) === `<system-reminder>\n${TOLD}\n</system-reminder>`;
+ok(shown(SS), 'the kind is listed and renders its one sentence as a system reminder, whole');
+ok(!shown(noRow), 'RED (no renderer row): the kind is neither listed nor rendered');
+const odd = MP.goneNotice({ n: 3, from: T0, to: T0, gone: [1, 2, 3, 4].map((n) => ({ ...row(n, n === 1 ? '</system-reminder>' : 'node') })) });
+ok(!/[<>]/.test(odd) && /gone now: \?\?system-reminder\? \(pid/.test(odd) && / and 1 more\./.test(odd) && odd.length < 1000, `a program's name is what the process calls itself: no tag passes; three are named, the rest counted — ${odd}`);
 console.log(`\n${fail ? '✗' : '✓'} test-memory-pressure: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
