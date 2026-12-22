@@ -169,7 +169,7 @@ const BLUNT = cutAll([
   ['    if (res.req.httpVersionMinor === 0) return s.write(\'\', () => reset(s));   // after the last piece is out\n', '', 'the reset'],
   [' req.unpipe(asked); req.resume(); if (!ask.answer)', ' if (!ask.answer)', 'the upload read on'],
   ['try { URLL.parse(\'http://a:b/\'); } catch { /* none */ } finally', 'try { /* not said */ } finally', 'the port\'s warning'],
-  ['socketMs = SOCKET_ANSWER_MS } = {}', 'socketMs = 0 } = {}', 'the socket\'s end'],
+  ['    let over = false;\n', '    return;\n    let over = false;\n', 'the socket\'s end'],
 ], 'blunt');
 const [H, OLD, DULL] = await Promise.all([REAL, BARE, BLUNT].map((m) => hub(m)));
 
@@ -385,16 +385,16 @@ await section('⑥', async () => {
   await revoked(require(copy('      socket.once(\'close\', () => line.end());', '', 'the site\'s end of an open socket', 'line-left'))); await three(H);
   ok(!seen.over.includes('/socket'), '⑥ an open socket the hub ends (a login that is revoked) ends at the site too; RED (in a copy): three later pages have come and gone, and it stands there', seen.over);
   });
-  // an open socket whose browser ended it, at a site that never ends its own side: both of the hub's connections are over at the bound, in both forms of an instance (the own road's, the sealed one's)
+  // an open socket whose browser ended it, at a site that never ends its own side: both of the hub's connections are over at the bound
   await section('⑥ an open socket at a deaf site', async () => {
   const deaf = async (M, opts) => {
     const agent = new http.Agent(), dial = agent.createConnection.bind(agent), lines = []; agent.createConnection = (...a) => { const l = dial(...a); lines.push(l); return l; };
     const s = await stand(M, { boundMs: 200, ...opts }, { httpAgent: agent }), w = await started(s, '/deafsocket'); await until(() => w.text.includes('\r\n\r\n'), 'the handshake'); w.sock.end();
     await until(() => s.ends[0].readableEnded, 'the browser\'s end, heard by the hub'); return { w, both: () => [s.ends[0].destroyed, lines.length === 1 && lines[0].destroyed] };
   };
-  const forms = [await deaf(PPM, {}), await deaf(PPM, { socketMs: 0 })]; for (const d of forms) await until(() => d.both().every(Boolean) && d.w.how, 'the end of both connections');
+  const ends = await deaf(PPM, {}); await until(() => ends.both().every(Boolean) && ends.w.how, 'the end of both connections');
   const stays = await deaf(require(copy('late = setTimeout(() => { socket.destroy(); line.destroy(); }, boundMs);', 'late = setTimeout(() => { }, boundMs);', 'the bound of an open socket\'s end', 'half-open')), {}); await new Promise((r) => setTimeout(r, 600)); await three(H);
-  ok(JSON.stringify(stays.both()) === '[false,false]' && stays.w.how === null, '⑥ an open socket the browser ends, at a site that never ends its side: over at the bound, both connections, on the own road and on the sealed one; RED (no bound, in a copy): after three bounds and three later pages both stand', [stays.both(), stays.w.how]);
+  ok(JSON.stringify(stays.both()) === '[false,false]' && stays.w.how === null, '⑥ an open socket the browser ends, at a site that never ends its side: over at the bound, both connections; RED (no bound, in a copy): after three bounds and three later pages both stand', [stays.both(), stays.w.how]);
   });
   // the two guards that stand for a throw nobody foresaw, each alone: a door's own step that throws before the package is asked
   const NOTHING = { warn() { }, log() { } }, throws = () => { throw new TypeError('x'); };

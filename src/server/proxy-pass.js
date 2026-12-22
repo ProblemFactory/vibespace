@@ -115,12 +115,11 @@ async function judgeTarget(url, { lookup = dns.lookup, hubAddrs = ownAddresses()
 }
 /** S2 AT THE CONNECTION: an agent whose connections reach only PUBLIC addresses — the name resolved, every own answer dropped, the
  *  first public one dialled; an own name or address is refused by name. `dial` maps an address (a suite's loopback stand-in). */
-function publicOnlyAgent(secure, { lookup = dns.lookup, dial = null, hubAddrs = ownAddresses, isTailnetName, lookupMs = LOOKUP_MS, onRequest = null } = {}) {
+function publicOnlyAgent(secure, { lookup = dns.lookup, dial = null, hubAddrs = ownAddresses, isTailnetName, lookupMs = LOOKUP_MS } = {}) {
   const a = new (secure ? https.Agent : http.Agent)(agentOptionsOf(secure ? https.globalAgent : http.globalAgent));   // r12270: the global agent's options
-  // r12535 A4: the REQUEST's own errors reduced to their code too (a parse error carries the site's own bytes, and the package's socket
-  // road prints its request's error whole); A5: who asked is told (the sealed socket door ends its request to the site at its bound)
+  // r12535 A4: the REQUEST's own errors reduced to their code too (a parse error carries the site's own bytes)
   const addRequest = a.addRequest.bind(a);
-  a.addRequest = (req, opts) => { quietErrors(req); if (onRequest) { try { onRequest(req); } catch { /* the request first */ } } return addRequest(req, opts); };
+  a.addRequest = (req, opts) => { quietErrors(req); return addRequest(req, opts); };
   const look = boundedLookup(lookup, lookupMs);   // r12270: bounded
   a.createConnection = (options, cb) => {
     const host = String(options.host || options.hostname || '').replace(/^\[|\]$/g, '');
@@ -501,7 +500,7 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
    *  sockets are half open: each try of such a page would leave two connections for good (and by the WebSocket standard's rule a browser opens
    *  no second socket to an address while one is still connecting, the hub's own page's among them). Such an ask is over here as soon as the
    *  site said no (the browser is told its status) or failed, or after `socketMs` of nothing; a browser that leaves first ends the site's
-   *  request. `socketMs` 0: until the site opens it, the door that asks has an end of its own (the sealed one's).
+   *  request. The same on both roads, the own one and the sealed one.
    *  AN OPEN ONE is two connections: where either is over (its end, its break, a revoked login), the other is ended and has `boundMs` for it. */
   const onUpgrade = function onUpgrade(req, socket, head) {
     const ask = { data: null };
@@ -519,7 +518,6 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
       for (const s of [socket, line]) s.once('end', other).once('close', () => { if (--open) other(); else clearTimeout(late); });
       socket.once('close', () => line.end());   // the package's pipe ends the site's side at the browser's end alone, never where its socket was destroyed
     });
-    if (!socketMs) return;
     let over = false;
     const first = () => { if (over) return false; over = true; clearTimeout(bound); for (const e of ['end', 'close']) socket.removeListener(e, left); return true; };
     const left = () => { if (first()) { asked.destroy(); socket.destroy(); } };
@@ -850,12 +848,11 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     }
     return true;
   }
-  let askedOf = null;   // r12535 A5: while the socket door hands its ask to the package, the request it makes to the site is told here
-  const seams = { lookup, dial, hubAddrs, isTailnetName, lookupMs, onRequest: (r) => { if (askedOf) askedOf(r); } };
+  const seams = { lookup, dial, hubAddrs, isTailnetName, lookupMs };
   const agents = { httpAgent: publicOnlyAgent(false, seams), httpsAgent: publicOnlyAgent(true, seams) };
   /** r12272: the SECOND instance on the sign-in road — a public sub-resource of an own page, on the public-only agents (a pool of their
    *  own, every connection judged; never the sign-in road's pool) */
-  const sayFault = faultSayer({ log, now }), made = (config) => answered(Unblocker, config, { langOf, say: sayFault, tell: sayFailure, socketMs: 0 });   // r15093: every instance of this file is made here (A SITE NEVER ENDS THE HUB)
+  const sayFault = faultSayer({ log, now }), made = (config) => answered(Unblocker, config, { langOf, say: sayFault, tell: sayFailure, socketMs: socketAnswerMs });   // r15093: every instance of this file is made here (A SITE NEVER ENDS THE HUB)
   let subInst = null;
   const subresourceInst = () => subInst || (subInst = made({ prefix: '/proxy/', ...agents, requestMiddleware: [subresourceRequest], responseMiddleware: [subresourceResponse] }));
   let noMarkInst = null;   // THE NO-MARK RULE's instance: the same agents and request step, its own answer step
@@ -915,19 +912,11 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     handNoCookie(req);   // the follow, the socket too
     if (!headerLaw(req, e, keyOf(String(req.url || ''), `${PREFIX}${m[1]}/`), 'socket')) return endSocketWith(socket, 431);   // r12151 step two: a handshake carries no page header (r12542 F1: refused by name)
     sealFirstWrite(socket);   // M4: the handshake head under the seal's own list
-    // r12346 W3: a site that answers the socket ask with a PLAIN answer leaves the browser's socket standing (the package neither writes
-    // nor ends it): ended plainly after socketAnswerMs, the bound cleared at the first write (the handshake head) and at the close
-    // r12535 A5: the package neither reads nor ends its request to the site when the site answered plainly: ended here with the socket
-    let upstream = null, answeredYet = false;
-    const endUpstream = () => { if (upstream && !answeredYet) { try { upstream.destroy(); } catch { /* gone */ } } };
-    const answerT = setTimeout(() => { endSocketPlainly(socket, Object.assign(new Error('no handshake'), { code: 'ECONNRESET' }), null); endUpstream(); }, socketAnswerMs); if (answerT.unref) answerT.unref();
-    const headOut = socket.write; socket.write = function answered(...a) { clearTimeout(answerT); answeredYet = true; socket.write = headOut; return headOut.apply(this, a); };
-    if (typeof socket.once === 'function') socket.once('close', () => { clearTimeout(answerT); endUpstream(); });
+    // r12346 W3 / r12535 A5: a site that says no to the ask, or nothing: the ask's end on both sides is `answered`'s (its socket road), its bound `socketAnswerMs`
     // r12270: A DOOR THAT NEEDS NO SIGN-IN NEVER ENDS THE HUB. The package's socket road runs every request step with NO response
     // (lib/unblocker.js onUpgrade: initData(req, null, socket)): its cookie-copy step (a __proxy_cookies_to query) calls redirectTo on
     // it and throws, synchronously, out of onUpgrade — the hub's uncaught-error road exits. Answered plainly by the guard of `upgrade` above, its line said once.
-    askedOf = (r) => { upstream = r; };
-    try { instOf(m[1], e).onUpgrade(req, socket, head); } finally { askedOf = null; }
+    instOf(m[1], e).onUpgrade(req, socket, head);
   }
   /** THE COOKIE ROAD SERVES THE PERSON's OWN MACHINES' DOCUMENTS ONLY (mounted at /proxy/ after the arrival door, before the sign-in road's
    *  wrapper): a PUBLIC document there gets words true of how it came (r12270 M2 (1): from an own page, an older page of the hub, or

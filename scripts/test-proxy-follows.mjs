@@ -392,8 +392,9 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   const SW7 = await bindRoad(PW); const wire = await wireAsk(SW7.address().port, `/sealed/${PW.mint('view-wire', '127.0.0.1')}/http://site.test:${SP}/ws${COPY}`); await closedIn(SW7);
   ok('P1 second follow S7 (r12346): the sealed socket\'s plain answer reaches the wire as its status line and the end of its head alone', /^HTTP\/1\.1 500 Internal Server Error\r\n(Content-Length: 0\r\n)?\r\n$/.test(wire), JSON.stringify(wire));
   // W2: THE PACKAGE's SOCKET ROAD PRINTS A FAILED UPSTREAM's WHOLE ERROR TO THE JOURNAL (lib/websockets.js onError, console.error of its
-  // arguments): the dialling agents' errors reach it reduced to their code — the journal seam holds neither the site's name nor its
-  // address or port. RED: the follow's agents, in a copy (the refused connection's address and port in the journal).
+  // arguments). The hub takes that listener off and says nothing of a failure that has a code, as on every other road of the proxy; and the
+  // dialling agents' errors are reduced to their code before anybody hears them. RED: a copy without both (the refused connection's address
+  // and port in the package's journal line).
   const journalOf = async (Pm) => {
     const said = [], ce = console.error;
     console.error = (...a) => { said.push(require('util').inspect(a, { depth: 4 })); };
@@ -403,24 +404,25 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
       await closedIn(s);
     } finally { console.error = ce; }
     const all = said.join('\n');
-    return { lines: said.length, refusedSaid: /ECONNREFUSED/.test(all), ownSaid: /EOWNADDRESS/.test(all), names: ['site.test', 'evil.test', `127.0.0.1:${DEAD}`, `:${DEAD})`, `:${DEAD}\n`, PUB].filter((x) => all.includes(x)) };
+    return { lines: said.length, names: ['site.test', 'evil.test', `127.0.0.1:${DEAD}`, `:${DEAD})`, `:${DEAD}\n`, PUB].filter((x) => all.includes(x)) };
   };
   const jn = await journalOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet }));
-  ok('P1 second follow W2 (r12346): a sealed socket whose upstream is refused or judged own leaves the package\'s journal lines with the CODE only — no site name, no address, no port', jn.refusedSaid && jn.ownSaid && jn.names.length === 0, JSON.stringify(jn));
+  ok('P1 second follow W2 (r12346): a sealed socket whose upstream is refused or judged own leaves no line in the journal — no site name, no address, no port', jn.lines === 0 && jn.names.length === 0, JSON.stringify(jn));
   const SRCW2 = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
-  const loud = MUP.load('src/server/proxy-pass.js', anchored(SRCW2, 'const quietErrors = (s) => {', 'const quietErrors = (s) => s; const quietErrorsWas = (s) => {', 'the reduced errors'), 'p1f2-loud');
+  const loud = MUP.load('src/server/proxy-pass.js', anchored(anchored(SRCW2, '    let over = false;\n', '    return;\n    let over = false;\n', 'the hub\'s own end'), 'const quietErrors = (s) => {', 'const quietErrors = (s) => s; const quietErrorsWas = (s) => {', 'the reduced errors'), 'p1f2-loud');
   const jnRed = await journalOf(loud.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet }));
-  ok('RED CONTROL (the follow\'s agents, in a copy): the refused connection\'s address and port stand in the package\'s journal line', jnRed.names.includes(`127.0.0.1:${DEAD}`), JSON.stringify(jnRed));
+  ok('RED CONTROL (the package\'s socket road alone, the errors not reduced, in a copy): the refused connection\'s address and port stand in the package\'s journal line', jnRed.names.includes(`127.0.0.1:${DEAD}`), JSON.stringify(jnRed));
   // W3: A SITE THAT ANSWERS THE SOCKET ASK WITH A PLAIN ANSWER (no handshake): the package neither writes nor ends the browser's socket;
-  // the sealed door ends it plainly after its own bound. RED: no bound, in a copy (the socket stands, nothing written).
+  // the hub ends it at once, with the site's status and nothing else of its answer (the bound here is the shipped half minute, the leg waits
+  // a second and a half). RED: the package's socket road alone, in a copy (the socket stands, nothing written).
   const plainSite = http.createServer((q, r) => r.end('plain')); plainSite.on('upgrade', (q, so) => { so.end('HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nplain'); });
   await new Promise((r) => plainSite.listen(0, '127.0.0.1', r));
   const standOf = async (Pm) => { const s = await bindRoad(Pm); const got3 = await wireAsk(s.address().port, `/sealed/${Pm.mint('view-plain', '127.0.0.1')}/http://site.test:${plainSite.address().port}/ws`, 1500); await closedIn(s); return got3; };
-  const st = await standOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 300 }));
-  ok('P1 second follow W3 (r12346): a site answering the socket ask with a plain answer — the sealed door ends the browser\'s socket plainly after its bound (502)', /^HTTP\/1\.1 502 Bad Gateway\r\n/.test(st) && !/plain/.test(st), JSON.stringify(st));
-  const noBound = MUP.load('src/server/proxy-pass.js', anchored(SRCW2, /    const answerT = setTimeout\([^\n]*\n/, '    const answerT = null;\n', 'the socket\'s bound'), 'p1f2-nobound');
-  const stRed = await standOf(noBound.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 300 }));
-  ok('RED CONTROL (the follow\'s socket door, in a copy): the browser\'s socket stands with nothing written', stRed === '', JSON.stringify(stRed));
+  const st = await standOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet }));
+  ok('P1 second follow W3 (r12346): a site answering the socket ask with a plain answer — the sealed door ends the browser\'s socket at once, with the site\'s status and nothing else', st === 'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n', JSON.stringify(st));
+  const noEnd = MUP.load('src/server/proxy-pass.js', anchored(SRCW2, '    let over = false;\n', '    return;\n    let over = false;\n', 'the socket\'s end'), 'p1f2-noend');
+  const stRed = await standOf(noEnd.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet, socketAnswerMs: 300 }));
+  ok('RED CONTROL (the package\'s socket road alone, in a copy): the browser\'s socket stands with nothing written', stRed === '', JSON.stringify(stRed));
   await closedIn(plainSite);
   await new Promise((r) => site.close(r));
 }
