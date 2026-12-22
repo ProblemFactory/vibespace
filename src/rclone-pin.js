@@ -11,8 +11,10 @@
 // per zip the two installers may ask: linux amd64 / arm64 / arm-v7, osx amd64 / arm64 — any other file has no digest and is refused by
 // name, never fetched and run unchecked.
 // EVERY INSTALL unpacks BESIDE the old copy (a fresh folder in the same bin folder), checks the zip's SHA-256 against the digest here,
-// and only then RENAMES the new program into place: a running daemon keeps its own image, a start never meets a missing or a
-// half-written program, and a mismatch keeps the old copy and says why. PURE: no I/O here (the two installers do theirs).
+// ASKS IT ITS VERSION THERE (主开发 r15229 (2): a newer program may not run on an older system, and until then the working copy was already
+// gone), and only then RENAMES the new program into place: a running daemon keeps its own image, a start never meets a missing or a
+// half-written program, and a mismatch, or a program that does not answer, keeps the old copy and says why. PURE: no I/O here (the two
+// installers do theirs).
 
 const { SYNC_FILE } = require('./install-slot.js');   // the one data-only sync of a file the tree's machine scripts use (never the machine's)
 const VERSION = 'v1.69.3';
@@ -44,18 +46,21 @@ const sumOf = (name) => (Object.prototype.hasOwnProperty.call(SUMS, name) ? SUMS
 const MISMATCH_EXIT = 117;   // the download did not match the digest (the old copy kept)
 const NO_TOOL_EXIT = 118;   // r10398 (3): no tool to compute a SHA-256 (sha256sum, shasum, python3) — its own words, nothing fetched
 const NEED_UNZIP_EXIT = 119;   // no unzip, busybox or python3 to unpack with
+const NO_RUN_EXIT = 120;   // r15229 (2): the new program did not answer its version in its fresh folder (nothing moved)
 // r10520 (3): the machine's fetch is BOUNDED under the sweep's age (STALE_STAGE_MIN below), so no live install's fresh folder is ever
 // old enough to be swept; the unpack after it is short
 const MACHINE_FETCH_MAX_S = 300;
 // r10398 (4): a fresh folder older than this is a dead install's (a kill between its making and its removal): swept at the next install.
-// No live install's folder is that old — the fetch is bounded at 120 s, the unpack at 30 s
+// No live install's folder is that old — the hub's fetch is bounded at 120 s, the unpack at 30 s, the new program's answer at STAGE_ASK_MS
+// (long: a start of a program this size from a network folder was measured at 22 s)
+const STAGE_ASK_MS = 60e3;
 const STALE_STAGE_MIN = 10, STALE_STAGE_MS = STALE_STAGE_MIN * 60e3;
 
 /** A PAIRED MACHINE's install as ONE shell script (sh): fetch into a fresh folder BESIDE the program (mktemp in the same bin folder),
  *  check the zip's digest (sha256sum, else shasum -a 256, else python3), unpack INTO THAT FOLDER (unzip, else busybox, else python3 —
  *  never into the program's own file), its DATA synced (src/install-slot.js sync_file: that file's, never the machine's), then ONE rename (mv -f within one folder); the fresh folder is removed on every way out. `want`
- *  is the digest (64 hex); a mismatch exits MISMATCH_EXIT with its words on stderr and nothing moved. Prints OK when the new program
- *  answers its version. 主开发 r10398 (3)(4): a machine with no tool to compute the digest is refused by its OWN words and exit
+ *  is the digest (64 hex); a mismatch exits MISMATCH_EXIT with its words on stderr and nothing moved; so does a new program that does not
+ *  answer its version in the fresh folder (NO_RUN_EXIT). Prints OK when it answers in its place too. 主开发 r10398 (3)(4): a machine with no tool to compute the digest is refused by its OWN words and exit
  *  (NO_TOOL_EXIT) before anything is fetched; a dead install's fresh folders older than STALE_STAGE_MIN minutes are swept first. */
 function machineInstallScript({ home, url, want }) {
   if (!/^[0-9a-f]{64}$/.test(String(want || ''))) throw new Error('machineInstallScript: no digest — refused');
@@ -73,7 +78,19 @@ function machineInstallScript({ home, url, want }) {
     + `elif command -v busybox >/dev/null 2>&1 && busybox unzip -h >/dev/null 2>&1; then busybox unzip -o r.zip -d u >/dev/null && cp u/rclone-*/rclone x/rclone; `
     + `elif command -v python3 >/dev/null 2>&1; then python3 -c "import zipfile,glob,shutil; zipfile.ZipFile('r.zip').extractall('u'); shutil.copy(glob.glob('u/rclone-*/rclone')[0],'x/rclone')"; `
     + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit ${NEED_UNZIP_EXIT}; fi; `
-    + `chmod 755 x/rclone; sync_file x/rclone; mv -f x/rclone "${dst}"; "${dst}" version >/dev/null 2>&1 && echo OK`;
+    + `chmod 755 x/rclone; sync_file x/rclone; `
+    + `if ! x/rclone version >/dev/null 2>&1; then echo "the new program does not run on this machine — it was not put in place, the old copy is kept" >&2; exit ${NO_RUN_EXIT}; fi; `
+    + `mv -f x/rclone "${dst}"; "${dst}" version >/dev/null 2>&1 && echo OK`;
 }
 
-module.exports = { VERSION, SUMS, SUMS_SOURCE, HUB_ARCH, MACHINE_ARCH, hubArch, machineArch, osOf, zipName, zipEntry, urlOf, sumOf, MISMATCH_EXIT, NO_TOOL_EXIT, NEED_UNZIP_EXIT, MACHINE_FETCH_MAX_S, STALE_STAGE_MIN, STALE_STAGE_MS, machineInstallScript };
+/** The script's OWN last word on a machine (its exit number AND its own sentence: a tool's exit that shares a number is not) → that sentence,
+ *  plain, or null. It is final: the same machine asked again by another road answers the same. */
+const MACHINE_VERDICTS = Object.freeze([[MISMATCH_EXIT, /the download did not match the vendor's published digest[^\n]*/],
+  [NO_TOOL_EXIT, /no tool on this machine to check the download's SHA-256[^\n]*|the download's SHA-256 could not be computed[^\n]*/],
+  [NO_RUN_EXIT, /the new program does not run on this machine[^\n]*/]]);
+function machineVerdict(code, said) {
+  const row = MACHINE_VERDICTS.find(([n]) => n === code), m = row && row[1].exec(String(said || ''));
+  return m ? m[0].trim().slice(0, 200) : null;
+}
+
+module.exports = { VERSION, SUMS, SUMS_SOURCE, HUB_ARCH, MACHINE_ARCH, hubArch, machineArch, osOf, zipName, zipEntry, urlOf, sumOf, MISMATCH_EXIT, NO_TOOL_EXIT, NEED_UNZIP_EXIT, NO_RUN_EXIT, MACHINE_FETCH_MAX_S, STAGE_ASK_MS, STALE_STAGE_MIN, STALE_STAGE_MS, machineInstallScript, machineVerdict };

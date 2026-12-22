@@ -588,7 +588,7 @@ class MountManager {
 
   /** THE ONE INSTALL of the hub's own copy (data/bin/rclone), at the pin (主开发 r10320): fetched into a fresh folder BESIDE the old
    *  copy, PROVEN before it is run — its SHA-256 against the vendor's published digest carried in src/rclone-pin.js — unpacked THERE,
-   *  then moved into place by ONE rename: a daemon running the old copy keeps its own image, a start never meets a missing or a
+   *  ASKED ITS VERSION THERE (r15229 (2)), then moved into place by ONE rename: a daemon running the old copy keeps its own image, a start never meets a missing or a
    *  half-written program, and a mismatch (or any failure) keeps the old copy and says why. `pin` is the one place (a leg hands its own). */
   async installRclone({ pin = RCLONE_PIN_MOD, runs } = {}) {
     // 主开发 r10398 (1): THE ROW's LINE IS THE INSTALL's OWN — whichever road installed (the boot self-heal, or a person's press of
@@ -615,8 +615,9 @@ class MountManager {
     const binDir = path.join(this.dataDir, 'bin');
     await fs.promises.mkdir(binDir, { recursive: true });
     // r10398 (4): a dead install's fresh folders (a kill between their making and the finally below) are swept here — only those older
-    // than the pin's STALE_STAGE_MS: no live install's folder is that old (the fetch is bounded at 120 s, the unpack at 30 s)
-    for (const d of await fs.promises.readdir(binDir).catch(() => [])) {
+    // than the pin's STALE_STAGE_MS: no live install's folder is that old (the fetch is bounded at 120 s, the unpack at 30 s, the ask at 60 s)
+    const there = await fs.promises.readdir(binDir).catch(() => []);
+    for (const d of there) {
       if (!d.startsWith('.rclone-new-')) continue;
       const st = await fs.promises.stat(path.join(binDir, d)).catch(() => null);
       if (st && st.isDirectory() && Date.now() - st.mtimeMs > pin.STALE_STAGE_MS) await fs.promises.rm(path.join(binDir, d), { recursive: true, force: true }).catch(() => {});
@@ -642,6 +643,8 @@ class MountManager {
       await fs.promises.chmod(path.join(stage, 'rclone'), 0o755);
       const fh = await fs.promises.open(path.join(stage, 'rclone'), 'r');   // ITS DATA synced before it takes the name (that file only, never the machine)
       try { await fh.sync(); } finally { await fh.close(); }
+      const not = await this._stagedNot(path.join(stage, 'rclone'), ver, pin.STAGE_ASK_MS);   // 主开发 r15229 (2): a program that does not run here never takes the place of one that does
+      if (not) throw new Error(`${not} — ${there.includes('rclone') ? 'the old copy is kept' : 'it was not installed'}`);
       await fs.promises.rename(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));   // THE SWAP: one rename, never a write into the program
     } finally {
       await fs.promises.rm(stage, { recursive: true, force: true }).catch(() => {});
@@ -652,6 +655,20 @@ class MountManager {
     this._toolsGen = (this._toolsGen || 0) + 1; this._tools?.delete('rclone');   // B-323e: the kept answer was about the old binary
     if ((await this.rcloneAvailable()) === false) throw new Error('installed binary failed to run');   // no answer is no proof of failure
     return { version: ver, path: path.join(binDir, 'rclone') };
+  }
+
+  /** 主开发 r15229 (2): THE NEW PROGRAM, ASKED ITS VERSION WHERE IT WAS UNPACKED (by the starter, never a fork of the hub) → null when it
+   *  answers as the pin, else why not, as a plain sentence for the row. Only its own answer lets it in: no answer keeps the old copy. */
+  async _stagedNot(file, ver, timeoutMs) {
+    const r = await viaStarter(file, ['version'], { timeoutMs, capture: true, maxBuffer: 64 * 1024, env: serviceEnv(process.env), envAdd: { PATH: process.env.PATH || '' } });
+    if (r && r.timedOut) return `the new program did not answer within ${Math.round(timeoutMs / 1000)} seconds`;
+    if (!r || r.unknown) return 'the new program could not be tried: VibeSpace had no answer from its own helper';
+    if (!endedOk(r)) {
+      const said = String(r.stderr || '').trim().split('\n').pop().slice(0, 160);
+      return `the new program does not run on this machine${said ? ` (it said: ${said})` : ''}`;
+    }
+    const has = (/^rclone (v\S+)/m.exec(String(r.stdout || '')) || [])[1];
+    return has === ver ? null : `the new program says it is ${has || 'no version of rclone'}, not ${ver}`;
   }
 
   /** Boot self-heal: a data/bin/rclone WE installed stays at its download

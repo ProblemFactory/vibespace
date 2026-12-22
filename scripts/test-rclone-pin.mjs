@@ -19,6 +19,9 @@
 //      maps to nothing (32-bit ARM to arm-v7), §3 the hub and §4 a paired machine's REAL road refuse it by name, nothing fetched (RED: the
 //      release's amd64 fallback); (3) §4 no tool to check the digest: its own words and exit (RED: read as a mismatch); (4) §3/§4 a dead
 //      install's fresh folder swept, a live one's kept (REDs: the sweep cut); a mismatch on the device road is not fetched again over ssh.
+// 主开发 r15229 (2): THE NEW PROGRAM IS ASKED ITS VERSION WHERE IT WAS UNPACKED — §3 the hub's own, §4 a paired machine's: one that does not run
+//      there (or says another version, or does not answer) never takes the old copy's place, and the person reads a sentence, never an exit
+//      number (REDs: the question cut in a copy of each installer ⇒ the working copy is gone).
 // Run: node scripts/test-rclone-pin.mjs
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -92,7 +95,9 @@ const UNBOUND = require(MC.write('src/rclone-pin.js', anchored(PIN_SRC, 'curl -f
 ok(fetchBound(UNBOUND) === null, '§2 RED (r10520): the fetch unbounded (a copy) ⇒ the leg above sees it');
 
 // ── the stand-in tools and the fixture zip ──
-const NEW_PROGRAM = '#!/bin/sh\necho "rclone v1.69.3 (the new copy)"\n', OLD_PROGRAM = '#!/bin/sh\necho "rclone v1.69.3 (the old copy)"\n';
+const NEW_PROGRAM = `#!/bin/sh\necho "rclone ${PIN.VERSION} (the new copy)"\n`, OLD_PROGRAM = '#!/bin/sh\necho "rclone v1.65.2 (the old copy)"\n';
+// r15229 (2): a new program that cannot run here (as a build too new for the system says it), one that says another version, one that never answers
+const CANNOT = '#!/bin/sh\necho "this program needs a newer system" >&2\nexit 1\n', OTHER = '#!/bin/sh\necho "rclone v9.9.9 (the new copy)"\n', SILENT = '#!/bin/sh\nexec sleep 20\n';
 function storedZip(name, data) {   // one entry, stored (no compression) — enough for python's zipfile and any unzip
   const nameB = Buffer.from(name), crc = zlib.crc32(data) >>> 0;
   const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(nameB.length, 26);
@@ -117,17 +122,17 @@ const HUBBIN = path.join(ROOT, 'fakebin-hub');
 tool(HUBBIN, 'curl', CURL); tool(HUBBIN, 'unzip', UNZIP);
 const DEAD = '.rclone-new-dead', LIVE = '.rclone-new-live';   // r10398 (4): a dead install's fresh folder (20 min old) and a live one's (now)
 const plantStages = (dir) => { for (const d of [DEAD, LIVE]) fs.mkdirSync(path.join(dir, d), { recursive: true }); const old = new Date(Date.now() - 20 * 60e3); fs.utimesSync(path.join(dir, DEAD), old, old); };
-async function hubInstall(MMc, tag, { want, url = null, arch, plant = false }) {
+async function hubInstall(MMc, tag, { want, url = null, arch, plant = false, program = NEW_PROGRAM, askMs = PIN.STAGE_ASK_MS }) {
   const dataDir = path.join(ROOT, `hub-${tag}`), binDir = path.join(dataDir, 'bin'), bin = path.join(binDir, 'rclone');
   fs.mkdirSync(binDir, { recursive: true }); fs.writeFileSync(bin, OLD_PROGRAM, { mode: 0o755 });
   if (plant) plantStages(binDir);
   const fd = fs.openSync(bin, 'r'), ino0 = fs.statSync(bin).ino;
   const mm = new MMc({ dataDir, broadcast: () => { } }); mm.rcloneAvailable = async () => true;
   const name = PIN.zipName(PIN.osOf(process.platform === 'darwin'), PIN.hubArch(process.arch));
-  const pin = { ...PIN, sumOf: (n) => (n === name ? want : null), ...(url ? { urlOf: () => url } : {}), ...(arch !== undefined ? { hubArch: () => arch } : {}) };
+  const pin = { ...PIN, STAGE_ASK_MS: askMs, sumOf: (n) => (n === name ? want : null), ...(url ? { urlOf: () => url } : {}), ...(arch !== undefined ? { hubArch: () => arch } : {}) };
   fs.writeFileSync(LOG, '');
   const env0 = { PATH: process.env.PATH, ...Object.fromEntries(Object.keys(FAKE_ENV).map((k) => [k, process.env[k]])) };
-  Object.assign(process.env, FAKE_ENV, { PATH: `${HUBBIN}${path.delimiter}${process.env.PATH}` });
+  Object.assign(process.env, FAKE_ENV, { FAKE_NEW: program, PATH: `${HUBBIN}${path.delimiter}${process.env.PATH}` });
   let err = null;
   try { await mm.installRclone({ pin }); } catch (e) { err = String((e && e.message) || e); }
   finally { for (const [k, v] of Object.entries(env0)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
@@ -152,6 +157,12 @@ const F3 = await hubInstall(MM, 'stale', { want: ZIP_SUM, plant: true });
 ok(F3.err === null && F3.now === NEW_PROGRAM && F3.left.join() === LIVE,
   `§3 r10398: a dead install's fresh folder (older than ${PIN.STALE_STAGE_MIN} min) is swept at the next install, a live one's left alone — left ${JSON.stringify(F3.left)}`);
 const MOUNTS_SRC = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
+const G3 = await hubInstall(MM, 'cannot-run', { want: ZIP_SUM, program: CANNOT }), G3b = await hubInstall(MM, 'other-version', { want: ZIP_SUM, program: OTHER }), G3c = await hubInstall(MM, 'silent', { want: ZIP_SUM, program: SILENT, askMs: 1000 });
+ok([G3, G3b, G3c].every((r) => r.now === OLD_PROGRAM && !r.renamed && r.left.length === 0) && G3.err === 'the new program does not run on this machine (it said: this program needs a newer system) — the old copy is kept' && G3b.err === `the new program says it is v9.9.9, not ${PIN.VERSION} — the old copy is kept` && G3c.err === 'the new program did not answer within 1 seconds — the old copy is kept',
+  `§3 r15229: a new program that does not run here, says another version or never answers — the old copy kept inode for inode, a plain sentence — ${say(G3)} · ${G3.err} · ${G3b.err} · ${G3c.err}`);
+const NOASK = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, '      if (not) throw new Error(`${not} — ', '      if (false) throw new Error(`${not} — ', 'the staged question'), 'noask')).MountManager;
+const RG3 = await hubInstall(NOASK, 'red-noask', { want: ZIP_SUM, program: CANNOT });
+ok(RG3.now === CANNOT, `§3 RED: the question cut (a copy) ⇒ a program that cannot run here stands where the working copy stood — ${JSON.stringify({ err: RG3.err, renamed: RG3.renamed })}`);
 const INPLACE = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, "await fs.promises.rename(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));", "await fs.promises.copyFile(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));", 'the swap by rename'), 'inplace')).MountManager;
 const RA3 = await hubInstall(INPLACE, 'red-inplace', { want: ZIP_SUM });
 ok(!RA3.renamed && RA3.held === NEW_PROGRAM, `§3 RED: a copy INTO the program file (in a copy of the manager) ⇒ the same inode, the held image rewritten — ${say(RA3)}`);
@@ -185,7 +196,7 @@ function machineBin(branch) {
   if (branch === 'python3') { const py = which('python3'); if (!py) return null; if (!fs.existsSync(path.join(dir, 'python3'))) fs.symlinkSync(py, path.join(dir, 'python3')); }
   return dir;
 }
-function machineRun(branch, tag, script, { plant = false } = {}) {
+function machineRun(branch, tag, script, { plant = false, program = NEW_PROGRAM } = {}) {
   const bin = machineBin(branch);
   if (!bin) return null;
   const home = path.join(ROOT, `home-${tag}`), dst = path.join(home, '.vibespace', 'bin', 'rclone');
@@ -193,7 +204,7 @@ function machineRun(branch, tag, script, { plant = false } = {}) {
   if (plant) plantStages(path.dirname(dst));
   const fd = fs.openSync(dst, 'r'), ino0 = fs.statSync(dst).ino;
   fs.writeFileSync(LOG, '');
-  const r = spawnSync(SH, ['-c', script(home)], { encoding: 'utf8', timeout: 20000, cwd: ROOT, env: { PATH: bin, HOME: home, TMPDIR: path.join(ROOT, 'tmp'), ...FAKE_ENV } });
+  const r = spawnSync(SH, ['-c', script(home)], { encoding: 'utf8', timeout: 20000, cwd: ROOT, env: { PATH: bin, HOME: home, TMPDIR: path.join(ROOT, 'tmp'), ...FAKE_ENV, FAKE_NEW: program } });
   const buf = Buffer.alloc(64), n = fs.readSync(fd, buf, 0, 64, 0); fs.closeSync(fd);
   return { status: r.status, out: (r.stdout || '').trim(), err: (r.stderr || '').trim().slice(0, 160), now: fs.readFileSync(dst, 'utf8'), held: buf.subarray(0, n).toString(), renamed: fs.statSync(dst).ino !== ino0, left: fs.readdirSync(path.dirname(dst)).filter((x) => x.startsWith('.rclone-new-')), calls: calls() };
 }
@@ -228,14 +239,23 @@ const NOSWEEPM = require(MC.write('src/rclone-pin.js', anchored(PIN_SRC, "find \
 const RSW = machineRun('unzip', 'stale-red', (home) => NOSWEEPM.machineInstallScript({ home, url: URL0, want: ZIP_SUM }), { plant: true });
 ok(RSW.left.includes(DEAD), `§4 RED: the sweep cut (a copy) ⇒ the dead install's folder stays — left ${JSON.stringify(RSW.left)}`);
 
+// r15229 (2): a new program that does not run on that machine — its own exit and sentence, the old copy where it was; RED (a copy of the script
+// without the question): the new program in its place, «OK» never said, the working copy gone
+const NR = machineRun('unzip', 'cannot-run', (home) => PIN.machineInstallScript({ home, url: URL0, want: ZIP_SUM }), { program: CANNOT });
+ok(NR.status === PIN.NO_RUN_EXIT && /^the new program does not run on this machine — it was not put in place, the old copy is kept$/.test(NR.err) && NR.out === '' && NR.now === OLD_PROGRAM && !NR.renamed && NR.left.length === 0,
+  `§4 r15229: a new program that does not run on the machine — exit ${PIN.NO_RUN_EXIT}, its sentence, the old copy kept inode for inode — ${sayM(NR)}`);
+const NOASKM = require(MC.write('src/rclone-pin.js', anchored(PIN_SRC, /    \+ `if ! x\/rclone version [^\n]*\n/, '', 'the machine question'), 'noaskm'));
+const RNR = machineRun('unzip', 'cannot-run-red', (home) => NOASKM.machineInstallScript({ home, url: URL0, want: ZIP_SUM }), { program: CANNOT });
+ok(RNR.now === CANNOT && RNR.out === '', `§4 RED: the question cut (a copy) ⇒ the working copy is gone and the install fails after it — ${sayM(RNR)}`);
+
 // r10398 (2)(4): THE PAIRED MACHINE's ROAD (src/machine-mounts.js _ensureRclone, the REAL one on a stand-in host): a kind with no row
 // fetches NOTHING; a 32-bit ARM machine asks the arm-v7 zip; a mismatch seen on the device road is not fetched again over ssh
 const { MachineMounts } = require(path.join(REPO, 'src/machine-mounts.js'));
-async function machineRoad(kind, { device = null } = {}) {
+async function machineRoad(kind, { device = null, transport = 'ssh' } = {}) {
   const runs = [];
   const self = { _remoteHome: async () => '/h', _hasBin: async () => false,
     _run: async (_h, cmd, args = []) => { runs.push([cmd, ...args].join(' ')); return cmd === 'uname' ? { stdout: `${kind}\n` } : { stdout: '', stderr: '' }; },
-    hosts: { get: () => ({ transport: 'ssh' }), dataPlaneOn: () => !!device, deviceBounded: async () => ({ runStream: async (_c, _a, { onData }) => { onData(Buffer.from(device.out)); return { code: device.code }; } }) } };
+    hosts: { get: () => ({ transport }), dataPlaneOn: () => !!device, deviceBounded: async () => ({ runStream: async (_c, _a, { onData }) => { onData(Buffer.from(device.out)); return { code: device.code }; } }) } };
   let err = null;
   try { await MachineMounts.prototype._ensureRclone.call(self, 'h1', 'linux', { force: true }); } catch (e) { err = e; }
   return { err: err && String(err.message || err), code: err && err.code, scripts: runs.filter((r) => r.startsWith('sh -c ')), runs };
@@ -247,6 +267,9 @@ const A7 = await machineRoad('armv7l');
 ok(A7.scripts.length === 1 && A7.scripts[0].includes(PIN.zipName('linux', 'arm-v7')) && A7.scripts[0].includes(PIN.SUMS[PIN.zipName('linux', 'arm-v7')]), `§4 r10398: a 32-bit ARM machine (armv7l) asks the arm-v7 zip with its digest`);
 const MX = await machineRoad('x86_64', { device: { code: PIN.MISMATCH_EXIT, out: "the download did not match the vendor's published digest (got abc) — the old copy is kept" } });
 ok(MX.code === 'rclone_install_host_failed' && /did not match/.test(MX.err || '') && MX.scripts.length === 0, `§4 r10398: a mismatch seen on the device road is final — no second fetch over ssh (${MX.scripts.length} ssh runs)`);
+const NRS = 'the new program does not run on this machine — it was not put in place, the old copy is kept';
+const NX = await machineRoad('x86_64', { device: { code: PIN.NO_RUN_EXIT, out: `${NRS}\n` } }), ND = await machineRoad('x86_64', { device: { code: PIN.NO_RUN_EXIT, out: `${NRS}\n` }, transport: 'dial' });
+ok(NX.code === 'rclone_install_host_failed' && ND.code === 'rclone_install_device_failed' && NX.scripts.length === 0 && [NX, ND].every((r) => (r.err || '').includes(NRS) && !/exit \d/.test(r.err || '')), `§4 r15229: a program that does not run there is final on the device road (${NX.scripts.length} ssh runs), and the person reads the sentence, never an exit number — ${ND.err}`);
 const CX = await machineRoad('x86_64', { device: { code: 8, out: 'curl: (8) Weird server reply' } });
 const SX = await machineRoad('x86_64', { device: { code: PIN.MISMATCH_EXIT, out: 'some other program ended with this number' } });
 ok(CX.scripts.length === 1 && SX.scripts.length === 1, `§4 r10520: the script's own verdict only — a curl failure with ITS 8 (${CX.scripts.length} ssh run) and the script's number without its sentence (${SX.scripts.length}) fall back to ssh as before; the exit numbers ${PIN.MISMATCH_EXIT} / ${PIN.NO_TOOL_EXIT} / ${PIN.NEED_UNZIP_EXIT} are no tool's`);
