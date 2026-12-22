@@ -1906,7 +1906,11 @@ const completedTurns = new Set();
 // (review/compact turns answer ActiveTurnNotSteerable, and a turn can end
 // between the click and the RPC), and on that path the item must simply stay
 // queued in its original position — which delete-first could not restore.
-const queueMeta = new Map();   // clientUserMessageId → {kind:'user'|'peer', msgId, ts, from}
+const queueMeta = new Map();   // clientUserMessageId → {kind:'user'|'peer', msgId, ts, from, over}
+// WHICH LIST MAY SAY A ROW HAS LEFT (主开发 r15148): `over` = the number of the row's add, given when that add was answered (or failed), null
+// until then. A list asked before that knows nothing of the row, and its answer can come after the row was noted: it once dropped such a
+// note, so a Stop named no bubble, and an agent's message it dropped was not handed back.
+let queueAddsOver = 0;
 let queueFingerprint = null;
 let queueRefreshInFlight = false, queueRefreshAgain = false;
 // Stop is emptying the queue: hold every publish until the sweep has emitted
@@ -2062,9 +2066,13 @@ function recordInboundUserMessage(cid, content, via) {
 
 function noteQueued(clientUserMessageId, info) {
   if (!clientUserMessageId) return;
-  queueMeta.set(String(clientUserMessageId), { kind: 'user', msgId: '', ts: Date.now(), from: null, ...info });
+  queueMeta.set(String(clientUserMessageId), { kind: 'user', msgId: '', ts: Date.now(), from: null, over: null, ...info });
   if (queueMeta.size > 200) queueMeta.delete(queueMeta.keys().next().value);
 }
+/** the row's add is over, answered or failed: every list asked from now on may say the row has left the queue */
+function queueAddOver(cid) { const k = queueMeta.get(String(cid)); if (k) k.over = ++queueAddsOver; }
+/** a row THIS wrapper holds no note of (one it inherited): an agent's or a notification's by the id its writer gave it, never the person's */
+const AGENT_ROW_CID = /^(peer|notif|jump)-\d+-\d+$/;
 
 /** <=120 chars of what this queued submission will actually send. */
 function queuePreview(input) {
@@ -2313,7 +2321,7 @@ async function refreshQueue({ timeoutMs = 15000 } = {}) {
   try {
     do {
       queueRefreshAgain = false;
-      const gen = queueSweepSeq;
+      const gen = queueSweepSeq, asked = queueAddsOver;   // `asked`: the adds that were over when this list was asked
       const listed = await listQueueAll({ timeoutMs });
       // A sweep OWNS the publish while it runs — drop this answer, prune
       // nothing (the sweep ends with its own refresh).
@@ -2331,7 +2339,7 @@ async function refreshQueue({ timeoutMs = 15000 } = {}) {
       // reached, and those items are still queued.
       if (listed.complete) {
         const live = new Set(rows.map((q) => asString(q?.clientUserMessageId)));
-        for (const cid of [...queueMeta.keys()]) if (!live.has(cid)) queueMeta.delete(cid);
+        for (const [cid, k] of [...queueMeta]) if (!live.has(cid) && k.over !== null && k.over <= asked) queueMeta.delete(cid);
       }
       if (listed.complete !== true && meta.queueReadAt !== undefined) { delete meta.queueReadAt; scheduleMeta(); }   // THE ONE END RECORD: a PARTIAL read is no read — «read» always means a complete read
       publishQueue(items, { fresh: listed.complete === true });   // a complete real read = fresh evidence (round 4)
@@ -2576,7 +2584,7 @@ async function _clearQueueForStop() {
         // cut its turn off is that turn's state (below).
         log(`interrupt: ${id} had already left the queue (deleted:false) — the app-server drained it`);
         drained.push({ id, cid, msgId: known?.msgId || '', at: putBack.length,
-          row: (known ? known.kind !== 'peer' : !/^(peer|notif)-\d+-\d+$/.test(cid)) ? { id, msgId: known?.msgId || cid, ts: known?.ts || null, text: queuedFullText(q?.input), attachments: attachmentDescriptors(q?.input) } : null });
+          row: (known ? known.kind !== 'peer' : !AGENT_ROW_CID.test(cid)) ? { id, msgId: known?.msgId || cid, ts: known?.ts || null, text: queuedFullText(q?.input), attachments: attachmentDescriptors(q?.input) } : null });
         continue;
       }
       removed++;
@@ -2584,8 +2592,8 @@ async function _clearQueueForStop() {
       emitTaskEvent('queue_op_result', { op: 'remove', id, ok: true, msg_id: known?.msgId || '', reason: 'stopped' });
       // The PERSON's row only: a peer / job row goes back through its own ladder (below). An INHERITED row (queued by the
       // wrapper this one replaced — no queueMeta) is judged by this wrapper's own cid convention, the only witness: a
-      // `peer-<pid>-<n>` / `notif-<pid>-<n>` submission is never put into the owner's composer.
-      if (known ? known.kind !== 'peer' : !/^(peer|notif)-\d+-\d+$/.test(cid)) {
+      // `peer-<pid>-<n>` / `notif-<pid>-<n>` / `jump-<pid>-<n>` submission is never put into the owner's composer.
+      if (known ? known.kind !== 'peer' : !AGENT_ROW_CID.test(cid)) {
         putBack.push({ id, msgId: known?.msgId || cid, ts: known?.ts || null, text: queuedFullText(q?.input), attachments: attachmentDescriptors(q?.input) });
       }
       // A queued PEER/job message was already reported delivered (peer_message_result
@@ -2864,6 +2872,7 @@ async function takeJumpFrame(msg, c, metHold = null) {
   // interrupt: a turn that ends by itself during the add, the list or the reorder drains a row that claims nothing
   try { added = await request('thread/queue/add', { threadId: meta.threadId, input: encodeUserInput(c.text, []), clientUserMessageId: entry.cid }, 30000); }
   catch (e) { queueMeta.delete(entry.cid); recordedUserCids.delete(entry.cid); if (entry.paused) await jumpKillSettle(entry, { ended: false }); throw e; }   // r14080: a refused add leaves no noted cid behind (its words go back: the caller); a kill's pause goes back
+  queueAddOver(entry.cid);
   entry.qid = asString(added?.queuedSubmission?.id);
   jumpsQueued.push(entry.cid);
   let placed = false;
@@ -3764,7 +3773,7 @@ async function handleInput(msg) {
         // claiming a twin that will never exist.
         retractUserRecord(msg.msgId || cid, 'thread/queue/add failed: ' + e.message);
         throw e;
-      }
+      } finally { queueAddOver(cid); }
       emitTaskEvent('queued_input', { msg_id: msg.msgId || '', turn_id: meta.activeTurnId });
       log('chat-input queued (turn active; runs after the current turn)');
       refreshQueue();
@@ -3920,12 +3929,13 @@ async function handleInput(msg) {
         // delivered (the ACP wrapper's Stop-drop rule, same reason).
         noteQueued(cid, { kind: 'peer', msgId: '', from: fromName, text, via: peerKind }); // via = the frame's kind, echoed if a Stop/remove hands it back (S3 verify F3)
         noteRecordedUserCid(cid);   // recordPeerMessage() below IS this submission's bubble
-        await request('thread/queue/add', {
+        try { await request('thread/queue/add', {
           threadId: meta.threadId,
           input: encodeUserInput(text, []),
           clientUserMessageId: cid,
         }, 30000);
-        recordPeerMessage(false, cid);   // queued: codex commits its copy when the queue drains — ours is first
+          recordPeerMessage(false, cid);   // queued: codex commits its copy when the queue drains — ours is first
+        } finally { queueAddOver(cid); }
         emitTaskEvent('peer_message_result', { ok: true, mode: 'queued', ...fell });
         log('peer message queued (turn active; runs after the current turn)');
       } else {

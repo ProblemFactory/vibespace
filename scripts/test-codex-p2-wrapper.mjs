@@ -750,7 +750,7 @@ process.stdin.on('data', (d) => {
 }
 
 // lane stop-refills-composer: an INHERITED queue (rows a PREVIOUS wrapper queued — this one holds no queueMeta for them):
-// the wrapper's own cid convention is the only witness, so a `peer-<pid>-<n>` / `notif-<pid>-<n>` row never reaches the
+// the wrapper's own cid convention is the only witness, so a `peer-<pid>-<n>` / `notif-<pid>-<n>` / `jump-<pid>-<n>` row never reaches the
 // owner's composer, while an inherited row of the person's still comes back (attachments as descriptors, never bytes)
 const STUB_PUTBACK_INHERIT = `
 const fs = require('fs');
@@ -758,6 +758,7 @@ let b = ''; let turns = 0; let activeTurn = null;
 let queue = [
   { id: 'q-peer', input: [{ type: 'text', text: 'words a peer sent' }], clientUserMessageId: 'peer-1-1' },
   { id: 'q-notif', input: [{ type: 'text', text: 'a notification' }], clientUserMessageId: 'notif-2-3' },
+  { id: 'q-jump', input: [{ type: 'text', text: 'words an agent jumped in with' }], clientUserMessageId: 'jump-4-5' },
   { id: 'q-old', input: [{ type: 'text', text: 'an old typed row' }, { type: 'image', url: 'data:image/png;base64,AAAA' }], clientUserMessageId: 'm-old' },
 ];
 const send = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
@@ -785,13 +786,72 @@ process.stdin.on('data', (d) => {
   I.send({ type: 'chat-input', text: 'go', msgId: 'i0' });
   ok(verdictOf(await waitFor(() => I.meta()?.activeTurnId === 'turn-1')), 'inherited-queue stub: a turn is running');
   I.send({ type: 'queue-resync' });
-  ok(verdictOf(await waitFor(() => I.lastQueue().length === 3)), `inherited-queue stub: the three inherited rows are listed (${JSON.stringify(I.lastQueue().map((r) => [r.msgId, r.kind]))})`);
+  ok(verdictOf(await waitFor(() => I.lastQueue().length === 4)), `inherited-queue stub: the four inherited rows are listed (${JSON.stringify(I.lastQueue().map((r) => [r.msgId, r.kind]))})`);
   I.send({ type: 'interrupt' });
-  ok(verdictOf(await waitFor(() => I.ops().filter((r) => r.op === 'remove' && r.reason === 'stopped').length === 3 && I.lastQueue().length === 0)), `inherited-queue stub: Stop deletes all three (${JSON.stringify(I.ops())})`);
+  ok(verdictOf(await waitFor(() => I.ops().filter((r) => r.op === 'remove' && r.reason === 'stopped').length === 4 && I.lastQueue().length === 0)), `inherited-queue stub: Stop deletes all four (${JSON.stringify(I.ops())})`);
   const dropsI = I.msgs().filter((m) => m.type === 'queue_dropped');
-  ok(dropsI.length === 1 && dropsI[0].items.length === 1 && dropsI[0].items[0].msgId === 'm-old' && dropsI[0].items[0].text === 'an old typed row', `an inherited peer-1-1 / notif-2-3 row is NEVER put into the owner's composer; the inherited row of the person's is (${JSON.stringify(dropsI.map((d) => d.items.map((x) => x.msgId)))})`);
+  ok(dropsI.length === 1 && dropsI[0].items.length === 1 && dropsI[0].items[0].msgId === 'm-old' && dropsI[0].items[0].text === 'an old typed row', `an inherited peer-1-1 / notif-2-3 / jump-4-5 row is NEVER put into the owner's composer; the inherited row of the person's is (${JSON.stringify(dropsI.map((d) => d.items.map((x) => x.msgId)))})`);
   ok(gateOf(dropsI[0]) && JSON.stringify(dropsI[0].items[0].attachments) === JSON.stringify([{ type: 'image', mime: 'image/png', name: null }]) && !JSON.stringify(dropsI[0]).includes('base64'), `…its picture rides as a DESCRIPTOR (type + mime), never the data URL (${JSON.stringify(dropsI[0] && dropsI[0].items[0].attachments)})`);
   await I.stop();
+}
+
+// 主开发 r15148 (seen once on the hosted runner: a message Stop really dropped, reported with an empty id): A LIST ASKED BEFORE A MESSAGE'S ADD,
+// ANSWERED AFTER THE MESSAGE WAS NOTED. It cannot hold the row, and the wrapper took that for «it has left the queue» and dropped its note.
+// FORMED BY ORDER, never by time: the app-server holds each list it is asked while the queue has one row, or two, until the next add
+// comes, and answers it (without the new row) before that add. Then a Stop drops all three. RED: the wrapper's old rule, in a copy.
+const STUB_LATE_LIST = `
+const fs = require('fs');
+let b = ''; let turns = 0; let queue = []; let qseq = 0; let activeTurn = null; let held = null; let stopping = false;
+const send = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (d) => {
+  b += d; let i;
+  while ((i = b.indexOf('\\n')) !== -1) {
+    const line = b.slice(0, i); b = b.slice(i + 1);
+    if (!line.trim()) continue;
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    if (m.id === undefined || !m.method) continue;
+    fs.appendFileSync(__RPCLOG__, line + '\\n');
+    if (m.method === 'thread/start') { send({ id: m.id, result: { thread: { id: 'th-late' } } }); continue; }
+    if (m.method === 'turn/start') { turns++; activeTurn = 'turn-' + turns; send({ id: m.id, result: { turn: { id: activeTurn } } }); send({ method: 'turn/started', params: { turn: { id: activeTurn } } }); continue; }
+    if (m.method === 'thread/queue/add') {
+      if (held) { send(held); held = null; }   // the list asked before this add, answered now, without it
+      const q = { id: 'q' + (++qseq), input: m.params.input, clientUserMessageId: m.params.clientUserMessageId }; queue.push(q);
+      send({ id: m.id, result: { queuedSubmission: q } }); send({ method: 'thread/queue/changed', params: { threadId: 'th-late' } }); continue;
+    }
+    if (m.method === 'thread/queue/list') {
+      const answer = { id: m.id, result: { data: queue.slice(), nextCursor: null } };
+      if (!stopping && (queue.length === 1 || queue.length === 2)) held = answer; else send(answer);
+      continue;
+    }
+    if (m.method === 'thread/queue/delete') { stopping = true; queue = queue.filter((q) => q.id !== m.params.queuedSubmissionId); send({ id: m.id, result: { deleted: true } }); send({ method: 'thread/queue/changed', params: { threadId: 'th-late' } }); continue; }
+    if (m.method === 'turn/interrupt') { send({ id: m.id, result: {} }); const e = activeTurn; activeTurn = null; send({ method: 'turn/completed', params: { turn: { id: e }, status: 'interrupted' } }); continue; }
+    send({ id: m.id, result: {} });
+  }
+});
+`;
+{
+  const NOW = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8'), ldir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-latelist-'));
+  const OLD_RULE = path.join(ldir, 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(OLD_RULE), { recursive: true });
+  fs.writeFileSync(OLD_RULE, anchored(NOW, 'if (!live.has(cid) && k.over !== null && k.over <= asked) queueMeta.delete(cid);', 'if (!live.has(cid)) queueMeta.delete(cid);', 'the old rule: a row no list holds has left'));
+  const lateList = async (tag, opts) => {
+    const X = spawnStub(tag, STUB_LATE_LIST, opts);
+    const addsSeen = () => X.rpc().filter((m) => m.method === 'thread/queue/add').length, listAsked = () => { const r = X.rpc(), at = r.map((m) => m.method).lastIndexOf('thread/queue/add'); return r.slice(at + 1).some((m) => m.method === 'thread/queue/list'); };
+    const formed = [await waitFor(() => X.meta()?.threadId === 'th-late')]; X.send({ type: 'chat-input', text: 'go', msgId: 'l0' }); formed.push(await waitFor(() => X.meta()?.activeTurnId === 'turn-1'));
+    X.send({ type: 'chat-input', text: 'the first', msgId: 'l1' }); formed.push(await waitFor(() => addsSeen() === 1 && listAsked()));   // held: one row
+    X.send({ type: 'chat-input', text: 'the second', msgId: 'l2' }); formed.push(await waitFor(() => addsSeen() === 2 && listAsked()));   // the held one answered without it; the next one held: two rows
+    X.send({ type: 'peer-message', text: 'words of an agent', fromName: 'session D' }); formed.push(await waitFor(() => X.lastQueue().length === 3));
+    const strip = X.lastQueue().map((it) => [it.kind, it.from, it.preview.includes('words of an agent')]);
+    X.send({ type: 'interrupt' }); formed.push(await waitFor(() => X.ops().filter((r) => r.op === 'remove' && r.reason === 'stopped').length === 3 && X.lastQueue().length === 0));
+    const got = { formed: formed.every(Boolean), ids: X.ops().filter((r) => r.op === 'remove').map((r) => r.msg_id), strip, handedBack: X.msgs().filter((m) => m.type === 'peer_message_result' && m.ok === false).map((m) => [m.text, m.fromName, m.reason]), box: X.msgs().filter((m) => m.type === 'queue_dropped').flatMap((m) => m.items.map((it) => it.msgId)) };
+    await X.stop(); return got;
+  };
+  const [now, old] = await Promise.all([lateList('late-list'), lateList('late-list-red', { wrapper: OLD_RULE })]);
+  ok(gateOf(now.formed) && verdictOf(JSON.stringify(now.ids) === JSON.stringify(['l1', 'l2', ''])), `a list asked before a message's add and answered after it was noted: Stop still names each of the person's bubbles (an agent's has none) (${JSON.stringify(now.ids)})`, JSON.stringify(now));
+  ok(verdictOf(JSON.stringify(now.strip.at(-1)) === JSON.stringify(['peer', 'session D', true]) && JSON.stringify(now.handedBack) === JSON.stringify([['words of an agent', 'session D', 'dropped by Stop before it was delivered']])), '…the agent\'s row is shown as an agent\'s, and its message, once reported queued, is handed back when Stop drops it', JSON.stringify(now));
+  ok(JSON.stringify(now.box) === JSON.stringify(['l1', 'l2']) && JSON.stringify(old.box) === JSON.stringify(['l1', 'l2']), '…the person\'s two come back into the box, the agent\'s never', JSON.stringify([now.box, old.box]));
+  ok(gateOf(old.formed) && JSON.stringify(old.ids) === JSON.stringify(['l1', '', '']) && old.handedBack.length === 0 && old.strip.at(-1)[0] === 'user', `RED (the old rule, in a copy): the second message's removal names no bubble, the agent's row reads as the person's and its message is handed back to nobody (${JSON.stringify(old.ids)})`, JSON.stringify(old));
+  fs.rmSync(ldir, { recursive: true, force: true });
 }
 
 // (3) — an app-server that stops answering. Stop is a SAFETY CONTROL: it must

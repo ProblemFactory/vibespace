@@ -1079,6 +1079,7 @@
 - (2026-12-22) THE TIER'S OUTSIDE BOUND RAN THE HOSTED SUITES IN A BUILT ENVIRONMENT (主开发 r15123): no claude on PATH, the one real turn skipped in a green job. 不变量 = what stands in front of ci.mjs hands on the step's environment whole: a NOT_REHOMED row (kb-bugfix-invariants)
 - (2026-12-22) A CLAUDE BUILD THAT CARRIES NO SOURCE TEXT (2.1.354, 主开发 r15128): the look-ahead said «names no version» five times; the dump, the catalogue and the signal's read find nothing. 不变量 = a reader of the program's bytes says WHICH build and WHY it read nothing (kb-bugfix-invariants)
 - (2026-12-21) A PAIRED CODEX TERMINAL KEPT THE THREAD OF A PROGRAM THAT HAD ENDED (B-7e2d's follow, 主开发 r15077). 不变量 = a program opened anew keeps the id only when its own command names it; else the id is let go, durably, and the device asked again (kb-bugfix-invariants)
+- (2026-12-22) A QUEUED MESSAGE LOST ITS NOTE TO A LIST ASKED BEFORE IT (主开发 r15148; Codex). 不变量 = only a list asked AFTER a row's add was over may say the row has left the queue: a Stop names each bubble, and an agent's message it drops is handed back (kb-bugfix-invariants)
 ## THE TIER'S OUTSIDE BOUND RAN THE HOSTED SUITES IN A BUILT ENVIRONMENT (主开发 r15123, lane bl-ci — found by .454's candidate, never shipped)
 - WHAT HAPPENED. Hosted run 50957914090 at the candidate ea9c9e622: test-record-shape §4 red twice in «fast 1/2» (Node 22), «installed (none), pinned 2.1.332», though the pin step had installed that build in the same job; in «fast 2/2» test-chat-e2e, the run's one real turn, said SKIP in 118 ms and the job was green (33 to 37 s and ALL PASS in the four runs of 2.369.453).
 - THE CAUSE. The train put scripts/ci-step-bound.mjs in front of ci.mjs on both suite steps. It imports ci.mjs, which imports scripts/scratch.mjs, and that module gives a main file of scripts/ a home and a BUILT environment of its own when the home it is handed lies outside every temp root, unless the file is a NOT_REHOMED row. ci.mjs was one; the wrapper was not. The runner's home is a real one, so the wrapper re-homed itself (its own line stands in both job logs: 38 names carried, 75 not, the Node tool folder off PATH) and handed THAT environment to the tier runner and every suite.
@@ -1122,6 +1123,17 @@ THE CURE: the folder is adopted only from the thread's own records, `session_met
 **Legs.** scripts/test-delivery-order.mjs J1 to J7, over the real wiring, each red on a copy: J1 / J2 the release's wiring (records and waiting notices lost), J2 the merge without its twin rule (told twice), J3 the lock removed by an engine that never took it, J4 the park not waiting and a release that tells no strip, J5 a read-only engine, J6 a wake shared with a peer kept back and a permission not read taken for «no», J7 a start that failed told as one still under way. scripts/test-setting-holds.mjs: a raise pressed before the read, its red, and the bound.
 
 **The invariant.** An engine that has not read its files writes neither. Whoever makes an engine whose first read comes later says so where it is made.
+
+## A QUEUED MESSAGE LOST ITS NOTE TO A LIST THAT WAS ASKED BEFORE IT (主开发 r15148, lane card-door-in-chat, 2026-12-22; Codex conversations — seen once on the hosted runner as a red of test-codex-p2-wrapper, green at its next run)
+
+WHAT IT WAS. data/bin/codex-chat-wrapper.js keeps a note of each message it queues behind a running turn (`queueMeta`: the person's or an agent's, its bubble, its sender, its words), written BEFORE the add is asked. After each complete list of the queue it dropped every note whose row the list did not hold. A list asked just before a message's add and answered just after the message was noted cannot hold it, so the note of a message that was still queued was dropped. Two messages sent quickly behind a running turn are enough. What a person met then:
+- A Stop that really dropped the message said so with an empty id: its bubble kept «queued» (its words did come back into the box).
+- An agent's message, told to its sender as queued, showed as the person's, and a Stop that dropped it handed it back to nobody: it was lost.
+- An agent's jump message in that state would have gone into the PERSON's box: the rule for a row with no note knew the ids of a peer and of a notification, not a jump's. An inherited jump row (the wrapper replaced while it was queued) met the same.
+
+THE CURE. A note carries the number its add got when it was OVER (answered, or failed: `queueAddOver`); `refreshQueue` keeps how many were over when it ASKED its list, and that list drops only the notes at or below. `AGENT_ROW_CID` holds the three id forms once.
+
+Gate: scripts/test-codex-p2-wrapper.mjs (heavy): the order is formed by the app-server's stand-in, which holds a list until the next add comes, never by time; RED = the old rule in a copy of the wrapper. The inherited-queue leg has a jump row.
 
 ## A CODEX CONVERSATION WHOSE HISTORY LOADS PAST TWO MINUTES COULD NEVER BE RESUMED (r12881 / r12883, lane lg-providers — a hotfix-class unit on .444)
 
