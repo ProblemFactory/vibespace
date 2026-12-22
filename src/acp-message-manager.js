@@ -127,17 +127,29 @@ function parseAcpBufferRecords(buffer) {
   }
   return out;
 }
-/** …the same parse IN SLICES (B-54e3, 主开发 r14465): a ring-only reader's read where it is asked (stage B's hidden attach, C3's act) —
- *  no turn parses more than `sliceMs` of the ring; the ring as it stood at the ask, each line as parseAcpBufferRecords reads it */
-async function parseAcpBufferRecordsAsync(buffer, sliceMs = 20) {
-  const text = String(buffer || ''), out = [];
-  let at = 0, t0 = performance.now();
+/** THE CLOCK OF ONE READ (主开发 r15617): how long the turn it stands in has parsed. ONE for a whole read, however many texts it parses — a clock
+ *  begun anew at each page of a kept head (1 MiB, mostly less than a slice) never came due: the whole head ran in one turn of the loop */
+function sliceClock(sliceMs = 20) {
+  let t0 = performance.now();
+  return { due: () => performance.now() - t0 >= sliceMs, turn: async () => { await RING.turn(); t0 = performance.now(); } };
+}
+/** The records of one text, each straight into `out`, by the read's own clock; `wanted` is asked after each turn → false when it said no */
+async function parseInto(out, buffer, clock, wanted = null) {
+  const text = String(buffer || '');
+  let at = 0;
   while (at < text.length) {
     let nl = text.indexOf('\n', at); if (nl < 0) nl = text.length;
     const t = RING.lineOf(text.slice(at, nl)); at = nl + 1;
     if (t) { try { const r = JSON.parse(t); if (r && typeof r === 'object') out.push(r); } catch {} }
-    if (performance.now() - t0 >= sliceMs) { await new Promise((res) => setImmediate(res)); t0 = performance.now(); }
+    if (clock.due()) { await clock.turn(); if (wanted && !wanted()) return false; }
   }
+  return true;
+}
+/** …the same parse IN SLICES (B-54e3, 主开发 r14465): a ring-only reader's read where it is asked (stage B's hidden attach, C3's act) —
+ *  no turn parses more than `sliceMs` of the ring; the ring as it stood at the ask, each line as parseAcpBufferRecords reads it */
+async function parseAcpBufferRecordsAsync(buffer, sliceMs = 20) {
+  const out = [];
+  await parseInto(out, buffer, sliceClock(sliceMs));
   return out;
 }
 
@@ -1217,20 +1229,31 @@ class AcpSessionMessages {
     // B-54e3 THE KEPT HEAD (主开发 r14502): the WHOLE reader of a store that keeps heads gets its whole text from the hub (`wholeRead`, handed
     // by src/server/mounts-plugins-wiring.js — src/server/journal-head.js wholeText: the head off the loop after the writer's landing, then
     // the ring, joined at the seam), parsed in slices; the ring-only reader above reads no head. Neither module rides into the device bundle
-    else if (typeof wholeRead === 'function') this.rawAsync = (o = {}) => (o && o.statusOnly ? Promise.resolve(null) : (this._rawAsync = this._rawAsync || this._wholeAsync(wholeRead, o)));   // round 360 s3: a status ask is no whole read and memoes nothing (its raw() parses the ring, a later whole read answers whole)
+    else if (typeof wholeRead === 'function') {
+      this._wants = [];   // r15617 (c): the asks of the read in the making, each by its own «still wanted?» (null: always); no list once it answered
+      this.rawAsync = (o = {}) => {
+        if (this._wants && !(o && o.statusOnly)) this._wants.push(o && typeof o.wanted === 'function' ? o.wanted : null);
+        return (o && o.statusOnly ? Promise.resolve(null) : (this._rawAsync = this._rawAsync || this._wholeAsync(wholeRead, o)));   // round 360 s3: a status ask is no whole read and memoes nothing (its raw() parses the ring, a later whole read answers whole)
+      };
+    }
   }
-  /** B-54e3 THE KEPT HEAD, a whole read (round 354): the parts (the head's pages, the held cuts) parsed PAGE BY PAGE in slices, then the
-   *  ring; the answer assigned whole (S5: a synchronous raw() before it does not freeze it). A status ask (`statusOnly`) parses the ring alone,
-   *  as before the head (M5 (a)). A read that failed (EHEADMOVED, or the head unreadable) answers the ring and says «not loaded» by the
-   *  reader's own word — never a short text silently. The snapshot is kept: the rebuild's raw() folds what the stream wrote after it (M2). */
+  /** B-54e3 THE KEPT HEAD, a whole read (round 354): the parts (the head's pages, the held cuts), then the ring, parsed IN SLICES BY ONE CLOCK
+   *  (主开发 r15617): a turn of the loop at each 20 ms wherever it falls, one before the first record (the turn that brought the text joined it)
+   *  and one after the last; every record straight into the one list, which nobody sees before it is whole; the answer assigned whole (S5: a
+   *  synchronous raw() before it does not freeze it). A status ask (`statusOnly`) parses the ring alone, as before the head (M5 (a)). A read
+   *  that failed (EHEADMOVED, or the head unreadable) answers the ring and says «not loaded» by the reader's own word — never a short text
+   *  silently. The snapshot is kept: the rebuild's raw() folds what the stream wrote after it (M2). A read that NONE of its asks wants any more
+   *  (the socket gone, the conversation ended or replaced) ends at its next turn: `_drop`. */
   async _wholeAsync(wholeRead) {
-    const s = this._session;
+    const s = this._session, wanted = () => this._wants.some((w) => !w || w());
+    if (this.notLoadedWhy === 'dropped') { this.notLoaded = null; this.notLoadedWhy = null; }   // the read before this one was dropped: this one answers
     if (s) s._wholeReads = (s._wholeReads || 0) + 1;   // M2: the cuts made from now on are kept for this read's fold
     try {
-      const got = await wholeRead();
-      const all = [];
-      for (const part of got.parts) { const recs = await parseAcpBufferRecordsAsync(part); for (const r of recs) all.push(r); }
-      for (const r of await parseAcpBufferRecordsAsync(got.ring)) all.push(r);
+      const got = await wholeRead(), all = [], clock = sliceClock();
+      await clock.turn(); if (!wanted()) return this._drop();
+      for (const text of [...got.parts, got.ring]) if (!(await parseInto(all, text, clock, wanted))) return this._drop();
+      await clock.turn(); if (!wanted()) return this._drop();
+      this._wants = null;
       this._snapRing = got.snapshot;
       // round 360 A: a read ABANDONED before its rebuild (a reload, a socket dropped while it waited) gives its count back — the cuts kept
       // for its fold stop, and a raw() after that bound says «not loaded» rather than a history missing what the stream wrote since.
@@ -1241,9 +1264,16 @@ class AcpSessionMessages {
       return (this._all = all);
     } catch (e) {
       this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = (e && e.code) || 'EHEAD';   // the page's line: «not loaded yet, or not all of it … fills in by itself» (EHEADMOVED, EHEADNOTLANDED, an unreadable head)
-      this._snapRing = null; foldDone(s);
+      this._snapRing = null; foldDone(s); this._wants = null;
       return (this._all = parseAcpBufferRecords(s?.buffer || ''));
     }
+  }
+  /** r15617 (c): A WHOLE READ NOBODY WANTS ends — its count given back at once (no timer), what it had parsed let go, nothing memoed: the next ask
+   *  reads anew. A raw() after it, asked of no door today, says «not loaded» by the reader's word, never the ring alone in silence */
+  _drop() {
+    foldDone(this._session); this._rawAsync = null; this._wants = [];
+    this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = 'dropped';
+    return null;
   }
   /** M2 (round 354): THE REBUILD's TURN — what the stream wrote after the whole read's snapshot, folded in by the ring reader's own rule
    *  (src/ring-read.js tailSince; the cuts made since, when the ring was trimmed between); no answer = «not loaded» by the reader's word */
