@@ -264,7 +264,7 @@ console.log('— ④ the spawn-ladder seam: a fake transport through ONE registr
   ok(made.length === 1 && made[0] === `[session] ${idOf(N.again)}: its missing folder was made again, on the person's yes (this machine)` && fs.existsSync(N.gone) && N.again.spawned.length === 1 && N.again.spawned[0].cwd === N.gone,
     'a missing folder made again on the person\'s yes: said by the id and the machine — the folder is there and the spawn runs in it', { lines: N.again.lines, there: fs.existsSync(N.gone) });
   const unread = N.unread.lines.filter((l) => l.includes('the git-repo probe of its folder could not answer'));
-  ok(unread.length === 1 && gateOf(/^\[session\] sess-\S+: a worktree was asked for and the git-repo probe of its folder could not answer \(host-acme-1\) — letting the CLI decide$/.test(unread[0])) && N.asked.some((c) => c.includes(`cd '/home/u/${CHOSEN}'`) && c.includes('rev-parse')) && N.link.length === 1,
+  ok(unread.length === 1 && gateOf(/^\[session\] sess-\S+: a worktree was asked for and the git-repo probe of its folder could not answer \(host-acme-1\) — letting the CLI decide$/.test(unread[0])) && N.asked.some((c) => c.endsWith(` sh '/home/u/${CHOSEN}'`) && c.includes('rev-parse')) && N.link.length === 1,
     'a worktree whose probe gets no answer: said by the id and the machine\'s registry id — the machine was asked about that folder, and the start goes on', { lines: N.unread.lines, asked: N.asked.length, link: N.link.length });
   const all = [N.named, N.labelled, N.again, N.unread].flatMap((x) => x.lines);
   ok(all.length >= 6 && personal(all).length === 0, `none of the ${all.length} lines the four starts wrote holds the given name, the chosen folder or the machine's label`, personal(all));
