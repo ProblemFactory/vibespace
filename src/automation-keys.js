@@ -605,6 +605,8 @@ const SUBSCRIPTION = 'subscription';   // the CLI's own login — the account an
 const ROOTS_MAX = 20, LIMIT_LIST_MAX = 50, PATH_MAX = 4096;
 const ACCOUNT_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;            // an account / pool id (src/conversation-spec.js)
 const LIMIT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]{0,79}$/;      // a model / permission-mode id (conversation-spec.js MODEL_RE)
+/** THE ONE READING OF THAT RULE for a door that OFFERS ids (主开发 r15076; conversation-ops limitChoices): what a page offers is what a save takes. */
+const limitIdOk = (v) => typeof v === 'string' && LIMIT_ID_RE.test(v);
 const PATH_BAD_RE = /[\u0000-\u001f\u007f\u2028\u2029]/;
 /** 「所有路径」 (lane key-folder-picker-all): the root `/` — any folder on this instance, the owner's home included. Not a new
  *  verdict: `/` was always a valid root (a root covers its subfolders); the window writes exactly `['/']` for it. */
@@ -861,7 +863,7 @@ module.exports = {
   subjectOfRow, reachOfRow, useRowOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
   listedUseRow,   // r5746 unit two: the form's key ticks
   useVerdict, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,
-  LIMIT_FIELDS, LIMIT_CODES, OPEN_MODES, HARNESS_DEFAULT, SUBSCRIPTION, DEFAULT_LIMITS, ALL_PATHS, allPaths, normPath, limitsOf, limitsPlan, limitsWords, openLimitsVerdict, permissionResolvedVerdict,
+  LIMIT_FIELDS, LIMIT_CODES, OPEN_MODES, HARNESS_DEFAULT, SUBSCRIPTION, DEFAULT_LIMITS, ALL_PATHS, allPaths, normPath, limitsOf, limitsPlan, limitIdOk, limitsWords, openLimitsVerdict, permissionResolvedVerdict,
   NAMED_MAX, limitSetView, FAMILIES, familyOf, verbFamilies, grantEnded, grantOrder, pruneWords,   // lane vault-key-row-compact
   MAINTAINER_PREFIX, MAINTAINER_RE, MAINTAINER_SHA_ENV, MAINTAINER_VERBS, MAINTAINER_SUBJECT, MAINTAINER_NAME, maintainerShaOf, isMaintainerToken, maintainerVerdict, maintainerNote,   // lane fleet-feedback-marks
 };

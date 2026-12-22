@@ -478,5 +478,27 @@ console.log('⑧ 主开发 r14962 (1): a key\'s limit choices of models are the 
   ok(JSON.stringify(red8) === JSON.stringify(staticRow) && !red8.includes('gpt-new'), `RED (the static rows always): the model the CLI added cannot be chosen (${JSON.stringify(red8)})`, red8);
 }
 
+console.log('⑨ 主开发 r15076: every id the limit pickers offer is one a key\'s save takes (OpenCode states its models as provider/model, which the key\'s rule refuses); RED: the train\'s bytes offer them, and the whole save is refused');
+{
+  const AK9 = require(path.join(ROOT, 'src/automation-keys.js'));
+  const SLASH = 'anthropic/claude-x', CAT9 = { opencode: [{ id: '', label: 'Default' }, { id: SLASH, label: 'X' }, { id: 'plain-model', label: 'Plain' }], codex: [{ id: '', label: 'Default' }, { id: 'gpt-new', label: 'New' }] };
+  const cat9 = (h) => CAT9[h] || null;
+  const save = (models, permissionModes = ['default']) => AK9.limitsPlan({ cwdRoots: ['/tmp'], accounts: 'any', permissionModes, models, modes: ['chat'] }, ['conversations.open']);
+  const of = (M, b) => M.limitChoices({}).models.filter((m) => m.backend === b).map((m) => m.value);
+  const refusedOf = (M) => { const c = M.limitChoices({}); return [...c.models.filter((m) => !save([m.value]).ok).map((m) => `${m.backend} ${m.value}`), ...c.permissionModes.filter((m) => !save(['default'], [m.value]).ok).map((m) => `${m.backend} ${m.value}`)]; };
+  OPS.provide({ catalogOf: cat9 });
+  const oc9 = of(OPS, 'opencode'), cx9 = of(OPS, 'codex'), refused9 = refusedOf(OPS), counted9 = OPS.limitChoices({}).models.length, together9 = save([...new Set([...oc9, ...cx9])]);
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const MK9 = mutantCopies('convops-limit-ids', ROOT);
+  const RED9 = MK9.load('src/server/conversation-ops.js', editAnchor(read('src/server/conversation-ops.js'), " && limitIdOk(o.value || 'default')) out.push(", ') out.push(', 'src/server/conversation-ops.js'), 'offers-any-id');
+  RED9.provide({ catalogOf: cat9 });
+  const redOc9 = of(RED9, 'opencode'), redRefused9 = refusedOf(RED9), redSave9 = save(redOc9);
+  OPS.provide({ catalogOf: null });
+  ok(counted9 > 3 && refused9.length === 0 && together9.ok === true && oc9.includes('plain-model') && !oc9.includes(SLASH) && cx9.includes('gpt-new'),
+    `WHAT IS OFFERED IS WHAT A SAVE TAKES: each of the ${counted9} model choices and every permission mode passes the key's own rule (OpenCode ${JSON.stringify(oc9)}), one by one and together`, { refused9, together9 });
+  ok(redOc9.includes(SLASH) && redRefused9.length === 1 && redRefused9[0] === `opencode ${SLASH}` && redSave9.ok === false && /anthropic\/claude-x" is not a model id/.test(JSON.stringify(redSave9).replace(/\\"/g, '"')),
+    `RED (the train's bytes): the provider/model id is offered and refused by name, the good ids of the same save with it (${JSON.stringify(redRefused9)})`, { redOc9, redSave9 });
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

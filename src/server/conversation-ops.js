@@ -191,6 +191,7 @@ function limitChoices({ accounts = null } = {}) {
   try { HS = require('../harness-settings'); } catch { HS = null; }
   let joinWords = (tbl) => tbl;   // B-82b8: the option labels are a person's words — joined from the words module (the hub's; never the device's)
   try { joinWords = require('../harness-settings-words').withWords; } catch (e) { console.warn(`[settings] the settings words module could not be loaded — the limit choices show their values: ${e && e.message}`); }
+  const { limitIdOk } = require('../automation-keys.js');   // PURE: the key's own rule, read from its one place
   const permissionModes = [], models = [];
   for (const id of ids) {
     const table = HS && HS.HARNESS_SETTINGS ? joinWords(HS.HARNESS_SETTINGS[id]) : null;
@@ -201,7 +202,9 @@ function limitChoices({ accounts = null } = {}) {
       // for no home) — the spawn row's own «default» kept first; a list NOT READ keeps the row's static options (nothing new on the page)
       const read = out === models ? catalogRows(id) : null;
       const opts = read ? [...(row && Array.isArray(row.options) ? row.options.filter((o) => o && o.value === '') : []), ...read.map((r) => ({ value: r.id, label: r.label || r.id }))] : (row && Array.isArray(row.options) ? row.options : []);
-      for (const o of opts) if (o && typeof o.value === 'string') out.push({ backend: id, value: o.value || 'default', label: String(o.label || o.value || 'default') });
+      // 主开发 r15076: only what the key's own rule takes — an OpenCode model is «provider/model», which that rule refuses, and one refused id
+      // refuses the whole save; the harness then offers its own «default», as the release did
+      for (const o of opts) if (o && typeof o.value === 'string' && limitIdOk(o.value || 'default')) out.push({ backend: id, value: o.value || 'default', label: String(o.label || o.value || 'default') });
     }
   }
   let list = [];
