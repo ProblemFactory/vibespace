@@ -1973,7 +1973,7 @@ class MountManager {
     // (`v2By` stays too, so the next start asks); a version that could not be read asks nothing of a kept verdict. A storage SERVED BY V2
     // is asked by V2 FIRST and keeps it when it answers (one listing): a listing that passes by V4 — a proxy may leave listings as they
     // are — never takes it off what works for it; V4 is asked only where V2's own answer was a refused signature or «not supported»
-    // (round 408: a busy server's 503 took it off). BOTH FORMS REFUSED is kept beside the verdict (`v2No`) and never is one.
+    // (round 408: a busy server's 503 took it off). BOTH FORMS REFUSED is kept beside the verdict (`v2No`), by a refusal of each, and never is one.
     if (s3 && (had === undefined || (prog && prog !== m.v2By))) {
       const says = (v2) => { m.v2Auth = v2; m.v2At = at; delete m.v2No; if (prog) m.v2By = prog; else delete m.v2By; };
       // B-323e (its mount half): by THE STARTER with the record's whole env, as the sweep's probes; an ended 0 = signed fine (null),
@@ -1995,8 +1995,9 @@ class MountManager {
           return false;
         }
         if (had !== true) v2err = await byV2();
+        const said = providerWords(v2err, [remote], [remote.slice(remote.indexOf(':') + 1)]);   // the storage's words, never its path (as the access check reads them)
         if (v2err === null) says(true);
-        else if (prog && !/^(no answer|failed)$/.test(v2err)) m.v2No = refusedBoth(prog, at);
+        else if (prog && (V2_REFUSED.test(said) || ACCESS_DENIED.test(said))) m.v2No = refusedBoth(prog, at);   // V2's own answer was a REFUSAL (主开发 r15114): a busy server's 503 is a word too, and judged nothing
       }
       if (noAccess(v4err) || noAccess(v2err)) {
         // Definitive server answer (by V4, or by V2 once V4's signature was refused): the token can't list this path. Fail NOW
