@@ -10799,7 +10799,7 @@ export default {
   "- {program}, {size} GB · {who} · last seen at {time}": "- {program}，{size} GB · {who} · 最后一次看到是 {time}",
   "- and {n} more": "- 另外还有 {n} 个",
   "VibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.": "VibeSpace 只能读到系统结束了几个程序，读不到是哪几个：这里列出的程序也可能是自己结束的。",
-  "Which conversation: not known. VibeSpace reads how many programs the system ended, not which, and no large program it saw before that is gone.": "哪个对话：不清楚。VibeSpace 只能读到系统结束了几个程序，读不到是哪几个；它此前看到的大程序没有一个不在了。",
+  "Which conversation: not known. VibeSpace reads how many programs the system ended, not which.": "哪个对话：不清楚。VibeSpace 只能读到系统结束了几个程序，读不到是哪几个。",
   "Memory was {pct}% full ({used} of {limit} GB) at {time}.": "{time} 时内存已用 {pct}%（{used} / {limit} GB）。",
   "VibeSpace stopped nothing. This item stays until you mark it done.": "VibeSpace 没有停止任何进程。这一条会一直留着，直到你把它标记为完成。",
   "A pod over its limit is ended by its cluster, with every conversation in it.": "超出上限的 pod 会被集群结束，其中所有对话也会一并结束。",

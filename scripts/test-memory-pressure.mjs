@@ -200,13 +200,20 @@ process.on('exit', () => { for (const d of scratchDirs) { try { fs.rmSync(d, { r
 const mk = (name) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), name)); scratchDirs.push(d); return d; };
 const PIDS = 5000000;   // above the kernel's largest pid (4194304): no read of a planted pid can ever open a real process
 const T0 = Date.UTC(2026, 11, 22, 3, 10, 20), SAMPLE_MS = 45 * 1000;
-const world = () => { const clock = { t: T0 }; return { clock, store: new UserTodoManager({ dataDir: mk('vs-mp-store-'), expirySweepMs: 0, now: () => clock.t }) }; };
+/** For you's real store on a clock of its own; `held`: its file cannot be read (a folder stands there) until `read()` */
+const world = ({ held = false } = {}) => {
+  const clock = { t: T0 }, dataDir = mk('vs-mp-store-'), f = path.join(dataDir, 'user-todos.json');
+  if (held) fs.mkdirSync(f);
+  const store = new UserTodoManager({ dataDir, expirySweepMs: 0, now: () => clock.t, unreadRetry: { firstMs: 60_000, maxMs: 60_000 } });
+  return { clock, store, read: async () => { fs.rmdirSync(f); fs.writeFileSync(f, JSON.stringify({ items: [] })); return store.readAgain(); },
+    waits: () => store._readWaiters.filter((w) => w.step === 'the memory notice').length };   // this notice's own waits (the watch door waits there too)
+};
 /** ONE START OF THE WATCH over a planted /proc + /sys, a planted `ps` (the starter's seam) and the real For-you store: `run(S)` drives it */
 async function scene(Watch, run, { cg = '0::/unit\n', countFile = 'sys/fs/cgroup/unit/memory.events', sessions = [['s-a', 'Build', 100]], goingMs = 5, on = world() } = {}) {
   const root = mk('vs-mp-kills-'), table = new Map(), lines = [], was = process.env.VIBESPACE_SYSINFO_ROOT;
   const put = (rel, text) => { const f = path.join(root, rel); if (text === null) { fs.rmSync(f, { recursive: true, force: true }); return; } fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
   const S = {
-    put, lines, notes: [], other: [], ps: 0, held: null, onPs: null, broken: false,
+    put, lines, notes: [], other: [], ps: 0, held: null, onPs: null, onWait: null, broken: false, statusHeld: false, live: new Map(sessions.map(([id, name, n, key]) => [id, { name, key: key || id, _childPid: PIDS + n }])),
     kills: (n) => put(countFile, n === null ? null : `low 0\nhigh 0\nmax 9\noom 0\noom_kill ${n}\n`),
     /** process `n` under `parent` (null = init), `gbs` GB resident; `start` its start time, `at` its group */
     start: (n, parent, gbs, comm, { start = 700 + n, at = '0::/unit/chats\n', state = 'S', args = comm } = {}) => {
@@ -217,7 +224,7 @@ async function scene(Watch, run, { cg = '0::/unit\n', countFile = 'sys/fs/cgroup
     },
     end: (n) => { table.delete(PIDS + n); put(`proc/${PIDS + n}`, null); },
     sample: async (pct, step = SAMPLE_MS) => { on.clock.t += step; w7.onSample({ used: pct * G, raw: pct * G, limit: 100 * G }); await w7.idle(); },
-    scan: () => w7.scanOwnChrome(),
+    scan: () => w7.scanOwnChrome(), store: on.store,
     items: () => on.store._state.items.filter((i) => i.sessionKey === W.INBOX_KEY).sort((a, b) => a.createdAt - b.createdAt),
     /** the `n`th opening of this start is through: its item filed (the journal line is open()'s last act) */
     opened: async (n = 1) => { for (let i = 0; i < 1000 && lines.filter((l) => / memory pressure episode /.test(l)).length < n; i++) await new Promise((r) => setTimeout(r, 5)); },
@@ -236,9 +243,10 @@ async function scene(Watch, run, { cg = '0::/unit\n', countFile = 'sys/fs/cgroup
     if (S.broken) return { started: true, code: 1, stdout: '', error: 'a planted failure' };
     return { started: true, code: 0, stdout: [...table.values()].map((p) => `${p.pid} ${p.ppid} ${p.kb} ${p.comm} ${p.args}`).join('\n') };
   } });
-  const road = { pushNotice: (to, n, o) => { S.notes.push({ to, kind: n.kind, text: n.text, replaceKind: !!(o && o.replaceKind) }); return 1; } };
+  const road = { pushNotice: (to, n, o) => { if (S.statusHeld) return 0; S.notes.push({ to, kind: n.kind, text: n.text, replaceKind: !!(o && o.replaceKind) }); return 1; } };
   const status = new Proxy(road, { get: (t, k) => { if (k !== 'pushNotice') S.other.push(String(k)); return t[k]; } });   // the ONE road: any other door of a conversation's status is seen
-  const w7 = Watch.create({ activeSessions: new Map(sessions.map(([id, name, n]) => [id, { name, _childPid: PIDS + n }])), BUFFERS_DIR: '/nonexistent', getUserTodos: () => on.store, getSessionStatus: () => status, sessionStatusKey: (s, id) => id, log: { warn: (l) => lines.push(String(l)) }, now: () => on.clock.t, goingMs });
+  const wait = { valueOf: () => { const f = S.onWait; S.onWait = null; if (f) f(); return goingMs; } };   // the timer asks its length as the wait begins: what `onWait` does happens after the first judgement, on no clock
+  const w7 = Watch.create({ activeSessions: S.live, BUFFERS_DIR: '/nonexistent', getUserTodos: () => on.store, getSessionStatus: () => status, sessionStatusKey: (s) => s.key, log: { warn: (l) => lines.push(String(l)) }, now: () => on.clock.t, goingMs: wait });
   const alive = setInterval(() => { }, 1000);   // the watch's own waits hold no process open (unref), and no hub stands around this one
   try { return await run(S); } finally { clearInterval(alive); w7.stop(); CS.setChildStarter(null); if (was === undefined) delete process.env.VIBESPACE_SYSINFO_ROOT; else process.env.VIBESPACE_SYSINFO_ROOT = was; }
 }
@@ -254,7 +262,7 @@ async function leg(name, act, want, reds, opts) {
 let redSeq = 0;
 const NAMED = 'The system ended a program to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC — last seen before that and now gone: next-server (the conversation Build)';
 const UNNAMED = 'The system ended a program to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC';
-const NOT_TOLD = 'Which conversation: not known. VibeSpace reads how many programs the system ended, not which, and no large program it saw before that is gone.';
+const NOT_TOLD = 'Which conversation: not known. VibeSpace reads how many programs the system ended, not which.';
 const STAYS = 'VibeSpace stopped nothing. This item stays until you mark it done.', ENDS = 'VibeSpace stopped nothing. This item resolves itself when memory falls below 80%.';
 const namesNobody = (o) => o.status === 'open' && o.text === UNNAMED && o.detail.startsWith(NOT_TOLD);
 const namesIt = (o) => /now gone: next-server/.test(o.text);
@@ -278,8 +286,13 @@ await leg('the count rose but the large program still stands: no conversation is
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.kills(5); await S.sample(96); return S.said(); }),
   namesNobody, [['the largest one is always named', { pure: [['.filter((r) => stands(r) === false)', '.filter(() => true)']] }, namesIt]]);
 await leg('a program the system ended takes a moment to go (the count is ahead of it): it is looked at once more, then named',
-  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.kills(5); setTimeout(() => S.end(101), 20); await S.sample(96); return S.said(); }, { goingMs: 300 }),
-  (o) => o.text === NAMED, [['judged once, at once', { watch: [['if (gone.length < c.rose && gone.length < rows.length) {', 'if (false) {']] }, namesNobody]]);
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.kills(5); S.onWait = () => S.end(101); await S.sample(96); return S.said(); }),
+  (o) => o.text === NAMED, [['judged once, at once', { watch: [['if (gone.length < rows.length) {', 'if (false) {']] }, namesNobody]]);
+const TWO = { sessions: [['s-a', 'Build', 100], ['s-b', 'Build', 200]] };
+await leg('one large program ended by itself just then, the one the system ended still goes: looked at once more, both are listed and the headline names none',
+  (Watch) => scene(Watch, async (S) => { S.build(); S.start(200, null, 0.2, 'node'); S.start(201, 200, 2, 'cargo'); await S.sample(95); await S.opened(); S.end(201); S.kills(5); S.onWait = () => S.end(101); await S.sample(96); return S.said(); }, TWO),
+  (o) => o.text === UNNAMED && /^- next-server, 40\.0 GB/m.test(o.detail) && /^- cargo, 2\.0 GB/m.test(o.detail),
+  [['as many gone as the count rose by is enough: the one that ended by itself is named alone', { watch: [['if (gone.length < rows.length) {', 'if (gone.length < c.rose) {']] }, (o) => /now gone: cargo/.test(o.text)]]);
 await leg('A PID IS NEVER AN IDENTITY: the same pid with another start time is another program — the first is gone',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.start(101, 100, 0.01, 'sh', { start: 99999 }); S.kills(5); await S.sample(96); return S.said(); }),
   (o) => o.text === NAMED, [['the pid alone is compared', { watch: [['st !== null && st[1] === row.start && ', 'st !== null && ']] }, namesNobody]]);
@@ -296,12 +309,11 @@ await leg('the count rose between two samples under 90 % (no episode): ONE item 
 await leg('memory fell while the item was still being read together (a machine that keeps no count): it is filed and ends resolved',
   (Watch) => scene(Watch, async (S) => { S.build(); S.kills(null); let go; S.held = new Promise((r) => { go = r; }); await S.sample(95); await S.sample(70); const early = S.items().length; go(); await S.opened(); return { early, ...S.said() }; }),
   (o) => o.early === 0 && o.n === 1 && o.status === 'done', [["today's order: close() found no item", { watch: [['    settle(ep);   // B-0bb2', '    // B-0bb2']] }, (o) => o.status === 'open']]);
-const TWO = { sessions: [['s-a', 'Build', 100], ['s-b', 'Build', 200]] };
 await leg('two conversations with one name stay two, by id: both programs gone ⇒ the headline names none, the lines list both',
   (Watch) => scene(Watch, async (S) => { S.build(); S.start(200, null, 0.2, 'node'); S.start(201, 200, 30, 'cargo'); await S.sample(95); await S.opened(); S.end(101); S.end(201); S.kills(6); await S.sample(96); return S.said(); }, TWO),
   (o) => o.text === UNNAMED.replace('a program', '2 programs') && /^- next-server, 40\.0 GB · the conversation Build/m.test(o.detail) && /^- cargo, 30\.0 GB · the conversation Build/m.test(o.detail),
   [['keyed by the name: the two are one, and the headline names it', { pure: [["key: 'session:' + (id || name), name, id }", "key: 'session:' + name, name, id }"]] }, namesIt]]);
-await leg('a program that ended by itself BEFORE the count rose is no part of that rise (the look between them did not come home)',
+await leg('a program that ended by itself BEFORE the count rose is no part of that rise (the look between them read no table)',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.end(101); S.broken = true; await S.sample(85); S.kills(5); await S.sample(85); return S.said(); }),
   (o) => o.n === 1 && !/now gone/.test(o.text) && o.detail.startsWith(NOT_TOLD), [['the last look is kept as it was', { watch: [['seen = high && seen ? seen.filter((row) => stands(row) !== false) : null;', 'seen = high ? seen : null;']] }, namesIt]]);
 await leg("a program outside the hub's own group (a job in its own scope) is not one the count sees: it is never named",
@@ -309,11 +321,59 @@ await leg("a program outside the hub's own group (a job in its own scope) is not
   namesNobody, [['its group is not asked', { watch: [['kills.holds(await textOf(`${sysRoot()}/proc/${row.pid}/cgroup`)) !== true', 'false']] }, namesIt]]);
 await leg('the count rose WHILE the look was read: it is read again after the look, and judged by the look before it too',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.onPs = () => { S.end(101); S.kills(5); }; await S.sample(85); return S.said(); }),
-  (o) => o.n === 1 && namesIt(o), [['this look alone', { watch: [['[...before, ...rows]', 'rows']] }, (o) => o.n === 1 && !namesIt(o)]]);
+  (o) => o.n === 1 && namesIt(o), [['this look alone', { watch: [['[...(seen || []), ...rows]', 'rows']] }, (o) => o.n === 1 && !namesIt(o)]]);
 await leg('with no episode open a rise within half an hour is told in the SAME item, a later one in its own',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.end(101); S.kills(5); await S.sample(85); S.start(102, 100, 20, 'cargo'); await S.sample(85); S.end(102); S.kills(6); await S.sample(85); const first = S.said(); S.start(103, 100, 20, 'webpack'); await S.sample(85); S.end(103); S.kills(7); await S.sample(85, 31 * 60 * 1000); return { first: first.text, n: S.items().length, detail: first.detail, second: S.said(S.items()[1]).text }; }),
   (o) => o.n === 2 && o.first === 'The system ended 2 programs to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:14 UTC — last seen before that and now gone: next-server (the conversation Build)' && /^- cargo, 20\.0 GB/m.test(o.detail) && /^The system ended a program .*now gone: webpack \(the conversation Build\)$/.test(o.second),
   [['every rise in its own item', { watch: [['const JOIN_MS = 30 * 60 * 1000;', 'const JOIN_MS = 0;']] }, (o) => o.n === 3]]);
+await leg('… and when the count could NOT be read after that look, what went meanwhile is still judged at the next rise',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.onPs = () => { S.end(101); S.kills(null); }; await S.sample(85); S.kills(5); await S.sample(85); return S.said(); }),
+  (o) => o.n === 1 && namesIt(o), [['the look alone is remembered', { watch: [['seen = c.read ? rows : both;', 'seen = rows;']] }, (o) => o.n === 1 && !namesIt(o)]]);
+{ // the bound on a look: the product's 30 s for every look but the one held here (its timer asks its length as it is set)
+  const wedged = (Watch, wait) => scene(Watch, async (S) => {
+    S.build(); await S.sample(85);
+    let go, t = null; S.held = new Promise((r) => { go = r; }); globalThis.lookHeld = true;
+    const sample = S.sample(85), home = await Promise.race([sample.then(() => 'home'), new Promise((r) => { t = setTimeout(() => r('hung'), wait); })]);
+    clearTimeout(t); globalThis.lookHeld = false;
+    if (home === 'home') { S.end(101); S.kills(5); await S.sample(85); }
+    go(); await sample;
+    return { home, ...S.said() };
+  });
+  const BOUND = ['const LOOK_BOUND_MS = 30 * 1000;', 'const LOOK_BOUND_MS = { valueOf: () => (globalThis.lookHeld ? 1 : 30 * 1000) };'];
+  const o = await wedged(redWatch('bound', { watch: [BOUND] }), 10000);
+  ok(o.home === 'home' && namesIt(o), `a look that does not come home holds no sample past its bound, is no look, and the one before it still counts — ${JSON.stringify(o).slice(0, 400)}`);
+  const r = await wedged(redWatch('no-bound', { watch: [BOUND, ['const rows = await within(p, LOOK_BOUND_MS);', 'const rows = await p;']] }), 300);
+  ok(r.home === 'hung', 'RED (no bound on the look): the samples wait for it');
+}
+// FOR YOU's OWN STATE: its list not read yet · an item its person ended or cleared · many items that stay
+await leg('the count rose while For you could not read its list: the item is filed ONCE, at its read, with all it says',
+  async (Watch) => { const on = world({ held: true }); return scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.kills(5); await S.sample(96); await S.sample(70); const before = S.items().length, waits = on.waits(); await on.read(); return { before, waits, ...S.said(), journal: S.lines.join('\n') }; }, { on }); },
+  (o) => o.before === 0 && o.waits === 1 && o.n === 1 && o.status === 'open' && o.kept && o.text === NAMED && /For-you item waits for its list to be read/.test(o.journal),
+  [
+    ['filed at once: refused, and never said', { watch: [['if (heldUnread(todos)) {', 'if (false) {']] }, (o) => o.n === 0],
+    ['one more wait at every filing', { watch: [['if (!ep.waits) {', 'if (true) {']] }, (o) => o.waits > 1],
+  ]);
+await leg('… memory rose and fell while it could not, and nothing was ended: nothing is filed at the read',
+  async (Watch) => { const on = world({ held: true }); return scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); await S.sample(70); const waits = on.waits(); await on.read(); return { waits, n: S.items().length }; }, { on }); },
+  (o) => o.waits === 1 && o.n === 0, [['filed at the read whatever happened since', { watch: [['if (!ep.over || ep.ended) file(ep);', 'file(ep);']] }, (o) => o.n === 1]]);
+await leg('its person marked it done while the episode was still being read together: it stays done',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); let go; S.held = new Promise((r) => { go = r; }); S.end(101); S.kills(5); const sample = S.sample(95); for (let i = 0; i < 1000 && !S.items().length; i++) await new Promise((r) => setTimeout(r, 5)); const first = S.said(); S.store.setStatus(S.items()[0].id, 'done', 'user'); go(); await sample; await S.opened(); return { first: first.text, n: S.items().length, status: S.said().status }; }),
+  (o) => namesIt({ text: o.first }) && o.n === 1 && o.status === 'done', [['filed again over it', { watch: [["if (['open', null].includes(standing(ep))) file(ep);", 'file(ep);']] }, (o) => o.status === 'open']]);
+const clearedOnce = async (Watch) => {
+  const out = [];
+  for (const pct of [95, 85]) out.push(await scene(Watch, async (S) => { S.build(); await S.sample(pct); if (pct === 95) await S.opened(); S.end(101); S.kills(5); await S.sample(pct); const first = S.items()[0].id; S.store.clearItems([first]); S.start(102, 100, 20, 'cargo'); await S.sample(pct); S.end(102); S.kills(6); await S.sample(pct); const next = S.items().filter((i) => i.id !== first); return { n: next.length, text: next.map((i) => i.text).join(), again: /next-server/.test(JSON.stringify(S.store._state.items)) }; }));
+  return out;
+};
+await leg('an item its person CLEARED (in an episode, and with none open): a later rise is an item of its own and says nothing of the first', clearedOnce,
+  (o) => o.length === 2 && o.every((x) => x.n === 1 && !x.again && /^The system ended a program .*now gone: cargo \(the conversation Build\)$/.test(x.text)),
+  [['said again from the hub\'s memory', { watch: [["if (!ep || standing(ep) !== 'cleared') return ep;", 'return ep;']] }, (o) => o.every((x) => x.again)]]);
+await leg('FIVE items that stay are open: a further rise is told in the last of them, and an episode\'s own item resolves itself as ever',
+  (Watch) => scene(Watch, async (S) => { S.build(); const one = async (i, pct) => { S.start(110 + i, 100, 20, 'cargo'); await S.sample(pct); S.end(110 + i); S.kills(4 + i); await S.sample(pct, 31 * 60 * 1000); }; for (let i = 1; i <= 6; i++) await one(i, 85); const six = S.items().map((i) => i.status).join(); await S.sample(95); await S.opened(); await one(7, 95); await S.sample(70); return { six, all: S.items().map((i) => i.status).join(), last: (S.items()[4] || {}).text }; }),
+  (o) => o.six === 'open,open,open,open,open' && o.all === 'open,open,open,open,open,done' && /^The system ended 3 programs /.test(o.last),
+  [['an item for every rise, until For you refuses them all', { watch: [['>= KEPT_OPEN_MAX', '>= 1000']] }, (o) => o.six.split(',').length === 6]]);
+await leg("an earlier start's items: one that cannot be resolved keeps no other from it",
+  async (Watch) => { const on = world(); for (const n of [1, 2]) on.store.add(W.INBOX_KEY, { itemKey: `episode:${n}`, origin: 'server', kind: 'notice', by: 'agent', text: `Memory is 9${n}% full` }); const real = on.store.setStatus.bind(on.store); let asked = 0; on.store.setStatus = (...a) => { if (!asked++) throw new Error('planted'); return real(...a); }; return scene(Watch, async (S) => { await S.sample(70); return { done: S.items().filter((i) => i.status === 'done').length, asked }; }, { on }); },
+  (o) => o.asked === 2 && o.done === 1, [['the first refusal ends the round', { watch: [["was not resolved — ${e && e.message}`); }", "was not resolved — ${e && e.message}`); break; }"]] }, (o) => o.asked === 1 && o.done === 0]]);
 /** two starts over ONE store: the first leaves a kept item and an open one that says nothing was ended; the second files its own */
 const twoStarts = async (Watch) => {
   const on = world();
@@ -374,7 +434,8 @@ const TOLD = 'Between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC the system e
 await leg('one rise ⇒ ONE note to the conversation whose program is gone, in place of an older one of its kind; samples after it say nothing more; nothing but the note road of its status is ever touched (no turn starts)',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.kills(5); await S.sample(96); await S.sample(95); await S.sample(84); return { notes: S.notes, other: S.other }; }),
   (o) => o.notes.length === 1 && o.other.length === 0 && o.notes[0].to === 's-a' && o.notes[0].kind === MP.GONE_NOTICE_KIND && o.notes[0].text === TOLD && o.notes[0].replaceKind === true,
-  [['told at every sample', { watch: [['if (c.rose) await rise(c, seen || [], here);', 'if (c.rose) await rise(c, seen || [], here); else if (kept) tellGone(kept.ended.gone, kept.ended);']] }, (o) => o.notes.length > 1]]);
+  [['told at every sample', { watch: [['if (c.rose) await rise(c, seen || [], here);', 'if (c.rose) await rise(c, seen || [], here); else if (kept) tellGone(kept.ended.gone, kept.ended);']] }, (o) => o.notes.length > 1],
+    ['another door of its status is asked', { watch: [['try { if (st.pushNotice(key,', 'try { void st.statuses; if (st.pushNotice(key,']] }, (o) => o.other.length > 0]]);
 await leg('a rise with no conversation named ⇒ no note', (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.kills(5); await S.sample(96); return { said: S.said().text, notes: S.notes }; }),
   (o) => o.said === UNNAMED && o.notes.length === 0, [['the largest one\'s conversation is told', { watch: [['gone.map((r) => r.id).filter(Boolean)', '(seen || []).map((r) => r.id).filter(Boolean)']] }, (o) => o.notes.length === 1]]);
 const byName = "([...activeSessions].find(([, s]) => s.name === 'Build') || [])[0]";
@@ -388,6 +449,21 @@ await leg('… and so is the one that started its own Chrome (the older note bes
 await leg('two rises in one item: each conversation is told in its own rise alone',
   (Watch) => scene(Watch, async (S) => { S.build(); S.start(200, null, 0.2, 'node'); S.start(201, 200, 30, 'cargo'); await S.sample(85); S.end(101); S.kills(5); await S.sample(85); S.end(201); S.kills(6); await S.sample(85); return { n: S.items().length, to: S.notes.map((x) => x.to).join() }; }, { sessions: [['s-a', 'Build', 100], ['s-b', 'Test', 200]] }),
   (o) => o.n === 1 && o.to === 's-a,s-b', [['every conversation of the item is told again', { watch: [['new Set(gone.map(', 'new Set(ended.gone.map(']] }, (o) => o.to.split(',').length === 3]]);
+/** the large program was the conversation's own agent: the conversation ended with it (`key` = where its notes waited then) */
+const ownAgent = (Watch, key) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.end(100); S.live.delete('s-a'); S.kills(5); await S.sample(96); return S.notes.map((x) => x.to).join(); }, { sessions: [['s-a', 'Build', 100, key]] });
+await leg('the conversation ended with its program: the note waits under its own key until it comes back — with no such key nobody is told',
+  async (Watch) => ({ known: await ownAgent(Watch, 'claude:c-1'), not: await ownAgent(Watch, 'webui:s-a') }),
+  (o) => o.known === 'claude:c-1' && o.not === '',
+  [
+    ['a conversation that does not run is told nothing', { watch: [["(was && !was.startsWith('webui:') ? was : null)", 'null']] }, (o) => o.known === ''],
+    ['a note under a key that never comes back', { watch: [["(was && !was.startsWith('webui:') ? was : null)", 'was']] }, (o) => o.not === 'webui:s-a'],
+  ]);
+await leg('a conversation that got its own key after the look is told under the one it has now',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.live.get('s-a').key = 'claude:c-1'; S.end(101); S.kills(5); await S.sample(96); return { to: S.notes.map((x) => x.to).join() }; }, { sessions: [['s-a', 'Build', 100, 'webui:s-a']] }),
+  (o) => o.to === 'claude:c-1', [["the look's key first", { watch: [['const key = tellKeyOf(id) || (', 'const key = was || tellKeyOf(id) || (']] }, (o) => o.to === 'webui:s-a']]);
+await leg('a note that was not taken (the status file is not read yet) counts as not told: the next round says it',
+  (Watch) => scene(Watch, async (S) => { S.start(100, null, 0.2, 'node'); S.start(101, 100, 0.5, 'chrome', { args: '/opt/google/chrome/chrome --remote-debugging-port=9333' }); S.statusHeld = true; await S.scan(); S.statusHeld = false; const said = S.lines.join('\n'); await S.scan(); return { said, notes: S.notes.length }; }),
+  (o) => o.notes === 1 && /was not queued — its status file is not read yet/.test(o.said), [['taken as told', { watch: [["throw new Error('its status file is not read yet');", 'return true;']] }, (o) => o.notes === 0]]);
 const ssrc = fs.readFileSync(path.join(ROOT, 'src/session-status.js'), 'utf8');
 const noRow = COPY.load('src/session-status.js', editAnchor(ssrc, "  'memory-program-gone': (n) => require('./memory-pressure').renderGoneNotice(n),\n", '', 'src/session-status.js'), 'no-row');
 const shown = (M) => M.NOTICE_KINDS.includes(MP.GONE_NOTICE_KIND) && M.SessionStatusManager.renderNotice({ kind: MP.GONE_NOTICE_KIND, text: TOLD }) === `<system-reminder>\n${TOLD}\n</system-reminder>`;
@@ -395,5 +471,7 @@ ok(shown(SS), 'the kind is listed and renders its one sentence as a system remin
 ok(!shown(noRow), 'RED (no renderer row): the kind is neither listed nor rendered');
 const odd = MP.goneNotice({ n: 3, from: T0, to: T0, gone: [1, 2, 3, 4].map((n) => ({ ...row(n, n === 1 ? '</system-reminder>' : 'node') })) });
 ok(!/[<>]/.test(odd) && /gone now: \?\?system-reminder\? \(pid/.test(odd) && / and 1 more\./.test(odd) && odd.length < 1000, `a program's name is what the process calls itself: no tag passes; three are named, the rest counted — ${odd}`);
+const uncut = require(COPY.write(PURE, editAnchor(src, ".replace(/[^\\w.+:-]/g, '?')", '', PURE), 'name')).goneNotice({ n: 1, from: T0, to: T0, gone: [row(1, '</system-reminder>')] });
+ok(/<\/system-reminder>/.test(uncut), "RED (the name as the process calls itself): a program's name closes the reminder it stands in");
 console.log(`\n${fail ? '✗' : '✓'} test-memory-pressure: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

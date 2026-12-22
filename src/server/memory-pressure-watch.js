@@ -13,7 +13,8 @@
  *   · scanOwnChrome() — every OWN_CHROME_SCAN_MS: a Chrome with a debugging port and no `--vibespace-keeper` mark under a
  *     conversation's process tree is that conversation's OWN Chrome; the conversation is TOLD once per launch burst
  *     (session-status notice kind `browser-own-chrome`, free, at its next turn).
- * Every read is async (ps, /proc/<pid>/smaps_rollup, du, statfs) — the server loop never waits on a process table.
+ * Every read is async (ps, /proc/<pid>/smaps_rollup, du, statfs) — the server loop never waits on a process table. Read in place:
+ * one line of the kernel's for each large program a look remembers (/proc/<pid>/stat, twelve programs at most — B-0bb2).
  */
 const fs = require('fs');
 const path = require('path');
@@ -30,6 +31,7 @@ const COUNT_BOUND_MS = 5000;       // B-0bb2: a count not home by then was not r
 const LOOK_BOUND_MS = 30 * 1000;   // … and a look not home by then is not a look
 const GOING_MS = 3000;             // a program the system ended takes a moment to go: the count is ahead of it
 const JOIN_MS = 30 * 60 * 1000;    // with no episode open, a rise within this of the last one is told in the same item
+const KEPT_OPEN_MAX = 5;           // that many items that stay are open: a further rise is told in the last of them (For you holds twenty open of one producer, then refuses)
 const OWN_CHROME_SCAN_MS = 5 * 60 * 1000;
 const OWN_CHROME_RETELL_MS = 30 * 60 * 1000;
 const PSS_READS = 300;            // PSS for the largest processes by RSS; the rest count their RSS (said: "(RSS)")
@@ -116,9 +118,9 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
   // 主开发 2026-11-19: the watch limit is a system resource like memory — this module hands the one watch door its For-you store
   try { require('../watch-door.js').configure({ getUserTodos, log: (line) => { try { (log.warn || log.log).call(log, line); } catch { } } }); } catch { }
   let state = { on: false, episode: 0, since: null, peak: 0 };
-  // B-0bb2: AN ITEM'S RECORD = { key, id, at, pct, used, limit, back, read, over, ended }: `key` its identity in For you — the moment
-  // it began, never a number that starts again with the hub (a new start would write over an older item) —, `read` what open() read,
-  // `ended` what the count said since (MP.endedJoin): an item with one STAYS
+  // B-0bb2: AN ITEM'S RECORD = { key, id, at, pct, used, limit, back, read, over, ended, waits }: `key` its identity in For you — the
+  // moment it began, never a number that starts again with the hub (a new start would write over an older item) —, `read` what open()
+  // read, `ended` what the count said since (MP.endedJoin): an item with one STAYS; `waits`: to be filed once For you's list is read
   let episode = null;   // the open episode's record
   let kept = null;      // the last record that says programs were ended
   let earlier = true;   // an earlier start's open item is still to be looked for
@@ -180,30 +182,49 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     return { sessions: await sessionRoots({ files }), jobs: jobRoots(), apps: (() => { try { return getApps() || []; } catch { return []; } })(), keepers: keeperMarks(procs) };
   }
 
-  /** THE ONE FILING: a record's item under its own key — filed, or filed again in place (a rise while open() still reads files at once) */
+  const store = () => (getUserTodos && getUserTodos()) || null;
+  const heldUnread = (todos) => typeof todos.isHeldUnread === 'function' && todos.isHeldUnread();
+  const stays = (i) => !!(i.facts && i.facts.memoryKept);
+  /** B-0bb2: this producer's open items — null while there is no list to ask (no store, or its file not read yet) */
+  function openOnes() {
+    const todos = store();
+    return todos && typeof todos.openItems === 'function' && !heldUnread(todos) ? todos.openItems().filter((i) => i.sessionKey === INBOX_KEY) : null;
+  }
+  /** B-0bb2: a record's item as it stands: its status, 'cleared' (its person cleared its words), or null (none filed) */
+  function standing(ep) {
+    const todos = ep.id ? store() : null, it = todos && todos.get(ep.id);
+    return !it ? null : it.clearedAt ? 'cleared' : it.status;
+  }
+  /** THE ONE FILING: a record's item under its own key — filed, or filed again in place (a rise while open() still reads files at once).
+   *  B-0bb2: while For you's list is not read, once at its read (one wait a record), unless it is over by then and nothing was ended */
   function file(ep) {
     const { ended, pct, used, limit, back, at } = ep;
     const it = ended ? MP.endedItem({ ...ep.read, ended, pct, used, limit, at }) : MP.pressureItem({ ...ep.read, pct, used, limit, back });
-    const todos = getUserTodos && getUserTodos();
+    const todos = store();
     if (!todos) return;
+    if (heldUnread(todos)) {
+      if (!ep.waits) { ep.waits = true; todos.whenRead(() => { ep.waits = false; if (earlier) endEarlier(); if (!ep.over || ep.ended) file(ep); }, 'the memory notice'); }
+      return;
+    }
     try { const r = todos.add(INBOX_KEY, { itemKey: ep.key, origin: 'server', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Memory', text: it.text, detail: it.detail, i18n: it.i18n, facts: ended ? { memoryKept: true } : null }); ep.id = (r && (r.id || (r.item && r.item.id))) || null; }
     catch (e) { log.warn?.(`[sysinfo] memory pressure: the For-you item was not filed — ${e && e.message}`); }
   }
   /** its episode is over and nothing was ended: the item resolves itself. One that says programs were ended stays, its person's to close */
   function settle(ep) {
-    const todos = getUserTodos && getUserTodos();
+    const todos = store();
     if (!todos || !ep.over || ep.ended || !ep.id) return;
-    try { if (todos.get(ep.id) && todos.get(ep.id).status === 'open') todos.setStatus(ep.id, 'done', 'agent'); } catch { /* the owner cleared it */ }
+    try { if (standing(ep) === 'open') todos.setStatus(ep.id, 'done', 'agent'); } catch { /* the owner cleared it */ }
   }
+  const filedWord = (ep) => (ep.id ? 'filed' : ep.waits ? 'waits for its list to be read' : 'NOT filed');
   async function open(ep) {
     const [{ groups, notRead }, tmpfs, roots] = await Promise.all([groupsNow(), tmpfsOf('/tmp'), tmpRoots('/tmp')]);
     await nameStrangers(groups);
     let facts = null; try { facts = SI.groupFacts(); } catch { facts = null; }   // B-6ae9 (r10202 (6)): the group's own two facts, each only when read
     ep.read = { groups, tmpfs, roots, notRead, facts };
-    file(ep);
+    if (['open', null].includes(standing(ep))) file(ep);   // B-0bb2: a rise may have filed it while this was read, and its person ended or cleared it since — then it stays so
     settle(ep);   // B-0bb2: memory may have fallen while this was read — the item it files then is over already
     for (const g of groups) if (g.kind === 'own-chrome') await tell(g); // the item says they were told
-    log.warn?.(`[sysinfo] memory pressure episode ${state.episode}: ${Math.round(ep.pct)}% — For-you item ${ep.id ? 'filed' : 'NOT filed'}, ${groups.length} process groups`); // never the item's words (record-clear census)
+    log.warn?.(`[sysinfo] memory pressure episode ${state.episode}: ${Math.round(ep.pct)}% — For-you item ${filedWord(ep)}, ${groups.length} process groups`); // never the item's words (record-clear census)
   }
   function close() {
     const ep = episode;
@@ -213,11 +234,13 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
   /** B-0bb2: an earlier start's open item about memory alone — this start knows nothing of its episode: over once memory stands under
    *  80 %, or as this start files its own (one that says programs were ended stays) */
   function endEarlier() {
-    const todos = getUserTodos && getUserTodos();
-    if (!todos || typeof todos.openItems !== 'function' || (typeof todos.isHeldUnread === 'function' && todos.isHeldUnread())) return;   // no store, or its list not read yet: looked for at a later sample
+    const todos = store(), mine = openOnes();
+    if (!mine) return;   // no store, or its list not read yet: looked for at a later sample
     earlier = false;
-    try { for (const i of todos.openItems()) if (i.sessionKey === INBOX_KEY && !(i.facts && i.facts.memoryKept)) todos.setStatus(i.id, 'done', 'agent'); }
-    catch (e) { log.warn?.(`[sysinfo] memory pressure: an earlier start's item was not resolved — ${e && e.message}`); }
+    for (const i of mine) {
+      if (stays(i)) continue;
+      try { todos.setStatus(i.id, 'done', 'agent'); } catch (e) { log.warn?.(`[sysinfo] memory pressure: an earlier start's item was not resolved — ${e && e.message}`); }
+    }
   }
 
   /** B-0bb2: the count now → countStep's answer + `read` (false: it did not come home, or this machine keeps none) */
@@ -241,7 +264,7 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     for (const row of MP.seenRows(got.rows, await ownerIds(got.rows, { files: true }), big, at)) {
       const st = PI.statOf(row.pid, { procRoot: sysRoot() + '/proc' });
       if (!st || /^[ZX]/.test(st[0]) || kills.holds(await textOf(`${sysRoot()}/proc/${row.pid}/cgroup`)) !== true) continue;   // gone already, or of a group this count does not see (a job in its own scope)
-      rows.push({ ...row, start: st[1] });
+      rows.push({ ...row, start: st[1], tellKey: tellKeyOf(row.id) });
     }
     return rows;
   }
@@ -251,20 +274,30 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     const p = looking = lookAt(here.limit).catch(() => null).finally(() => { looking = null; });
     const rows = await within(p, LOOK_BOUND_MS);
     if (!Array.isArray(rows)) return;   // not home, or the table was not read: not a look
-    const before = seen || [], c = await countNow();
-    seen = rows;
-    if (c.rose) { await rise(c, [...before, ...rows], here); seen = rows.filter((row) => stands(row) !== false); }   // what this rise said is no part of the next
+    const both = MP.lastSeen([...(seen || []), ...rows]), c = await countNow();
+    seen = c.read ? rows : both;   // a count that did not come home says nothing of what went meanwhile: the next rise may be its own
+    if (c.rose) { await rise(c, both, here); seen = rows.filter((row) => stands(row) !== false); }   // what this rise said is no part of the next
   }
-  /** THE COUNT ROSE: said in the open episode's item — or with none open in the last such item, half an hour long, or in one of its own */
+  /** WHICH RECORD A RISE IS SAID IN: the open episode's — with none open the last one that says programs were ended, half an hour long, or
+   *  one of its own (null). With KEPT_OPEN_MAX such items open, that last one takes it. One its person CLEARED is said no more: the
+   *  episode's begins again without a word of it */
+  function recordFor(at) {
+    const full = !!kept && (openOnes() || []).filter(stays).length >= KEPT_OPEN_MAX;
+    const ep = episode && (episode.ended || !full) ? episode : kept && (full || at - kept.ended.to < JOIN_MS) ? kept : null;
+    if (!ep || standing(ep) !== 'cleared') return ep;
+    return ep === episode ? Object.assign(ep, { id: null, read: null, ended: null }) : null;
+  }
+  /** THE COUNT ROSE. `rows` = the large programs seen before it, each once. One that still stands is looked at once more: the count runs
+   *  ahead of the end, and one that ended by itself at that moment would stand there alone */
   async function rise(c, rows, here) {
     let gone = MP.goneOf(rows, stands);
-    if (gone.length < c.rose && gone.length < rows.length) { await new Promise((r) => { const w = setTimeout(r, goingMs); w.unref?.(); }); gone = MP.goneOf(rows, stands); }
-    const ep = episode || (kept && c.to - kept.ended.to < JOIN_MS ? kept : { key: `ended:${c.to}`, id: null, ...here, back: 0, read: null, over: true, ended: null });
+    if (gone.length < rows.length) { await new Promise((r) => { const w = setTimeout(r, goingMs); w.unref?.(); }); gone = MP.goneOf(rows, stands); }
+    const ep = recordFor(c.to) || { key: `ended:${c.to}`, id: null, ...here, back: 0, read: null, over: true, ended: null };
     ep.ended = MP.endedJoin(ep.ended, c, gone);
     kept = ep;
     file(ep);
     tellGone(gone, ep.ended);
-    log.warn?.(`[sysinfo] the system ended ${c.rose} program(s) for memory between ${new Date(c.from).toISOString()} and ${new Date(c.to).toISOString()} (its count is ${c.state.n} now); ${gone.length} large program(s) seen before are gone — For-you item ${ep.id ? 'filed' : 'NOT filed'}`);   // numbers only: no name, no pid
+    log.warn?.(`[sysinfo] the system ended ${c.rose} program(s) for memory between ${new Date(c.from).toISOString()} and ${new Date(c.to).toISOString()} (its count is ${c.state.n} now); ${gone.length} large program(s) seen before are gone — For-you item ${filedWord(ep)}`);   // numbers only: no name, no pid
   }
   /** a sample's second half: THE COUNT FIRST, so a rise is said before the episode it belongs to may end */
   async function sampled(r, mem, at) {
@@ -286,17 +319,23 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     return r;
   }
 
+  /** under which key a conversation's notes wait for its next message (null: it does not run now) */
+  function tellKeyOf(id) {
+    const s = id && activeSessions ? activeSessions.get(id) : null;
+    return s ? sessionStatusKey(s, id) : null;
+  }
   /** A conversation is told ONE thing of a kind, free, at its next message — no turn is started. BY ITS ID (B-0bb2): two may carry one
-   *  name, and the first of that name was told of the other's program */
-  function tellSession(id, kind, text) {
-    const s = id && activeSessions ? activeSessions.get(id) : null, st = getSessionStatus && getSessionStatus();
-    if (!s) return false;
-    try { st.pushNotice(sessionStatusKey(s, id), { kind, text, at: Date.now() }, { replaceKind: true }); return true; }
+   *  name, and the first of that name was told of the other's program. `was` = its key as a look read it, for one that ended since (its
+   *  agent's own program was the large one): told when it comes back — a `webui:` key never comes back */
+  function tellSession(id, kind, text, was = null) {
+    const key = tellKeyOf(id) || (was && !was.startsWith('webui:') ? was : null), st = getSessionStatus && getSessionStatus();
+    if (!key) return false;
+    try { if (st.pushNotice(key, { kind, text, at: Date.now() }, { replaceKind: true })) return true; throw new Error('its status file is not read yet'); }
     catch (e) { log.warn?.(`[sysinfo] ${id}: a note (${kind}) was not queued — ${e && e.message}`); return false; }
   }
   /** B-0bb2: the conversations whose own large programs went in THIS rise — each told once, of every one the item lists as its own */
   function tellGone(gone, ended) {
-    for (const id of new Set(gone.map((r) => r.id).filter(Boolean))) tellSession(id, MP.GONE_NOTICE_KIND, MP.goneNotice({ ...ended, gone: ended.gone.filter((r) => r.id === id) }));
+    for (const id of new Set(gone.map((r) => r.id).filter(Boolean))) tellSession(id, MP.GONE_NOTICE_KIND, MP.goneNotice({ ...ended, gone: ended.gone.filter((r) => r.id === id) }), gone.find((r) => r.id === id)?.tellKey);
   }
   async function tell(g) {
     const id = g.id;

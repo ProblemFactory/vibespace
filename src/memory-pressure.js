@@ -233,12 +233,14 @@ function seenRows(procs, ids, big, at) {
   }
   return rows.sort(bySize);
 }
-/** which of the rows are GONE, each process once, as it was last seen. `stands(row)` → true | false | null (could not be told: never «gone») */
-function goneOf(rows, stands) {
+/** the rows of two looks as one: each process once, as it was last seen */
+function lastSeen(rows) {
   const last = new Map();
   for (const r of Array.isArray(rows) ? rows : []) { const k = `${r.pid}:${r.start}`, was = last.get(k); if (!was || r.at > was.at) last.set(k, r); }
-  return [...last.values()].filter((r) => stands(r) === false).sort(bySize);
+  return [...last.values()].sort(bySize);
 }
+/** which of the rows are GONE. `stands(row)` → true | false | null (could not be told: never «gone») */
+const goneOf = (rows, stands) => lastSeen(rows).filter((r) => stands(r) === false);
 /** what one item says, over every rise it holds: { n, from, to, gone, goneN } */
 function endedJoin(prev, step, gone) {
   const had = prev ? prev.gone : [], fresh = (gone || []).filter((r) => !had.some((x) => x.pid === r.pid && x.start === r.start));
@@ -272,7 +274,7 @@ function endedItem({ ended, pct, used, limit, at, groups = null, notRead = null 
     const more = Math.max(gone.length, Number(ended.goneN) || 0) - GONE_SHOWN;
     if (more > 0) add(`- and ${more} more`, i18nKey('- and {n} more'), { n: more });
     add('VibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.', i18nKey('VibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.'));
-  } else add('Which conversation: not known. VibeSpace reads how many programs the system ended, not which, and no large program it saw before that is gone.', i18nKey('Which conversation: not known. VibeSpace reads how many programs the system ended, not which, and no large program it saw before that is gone.'));
+  } else add('Which conversation: not known. VibeSpace reads how many programs the system ended, not which.', i18nKey('Which conversation: not known. VibeSpace reads how many programs the system ended, not which.'));
   lines.push('');
   const P = Math.round(Number(pct) || 0);
   add(`Memory was ${P}% full (${gb(used)} of ${gb(limit)} GB) at ${utc(at)}.`, i18nKey('Memory was {pct}% full ({used} of {limit} GB) at {time}.'), { pct: P, used: gb(used), limit: gb(limit), time: inst(at) });
@@ -317,4 +319,4 @@ function renderOwnChromeNotice(n) {
   return '<system-reminder>\n' + String((n && n.text) || ownChromeNotice(n || {})).slice(0, 600) + '\n</system-reminder>';
 }
 
-module.exports = { pressureStep, attribute, whoOf, pressureItem, countStep, bigOf, seenRows, goneOf, endedJoin, endedItem, goneNotice, renderGoneNotice, ownChromeNotice, renderOwnChromeNotice, isOwnChromeRoot, markOf, ON_PCT, OFF_PCT, TOP_GROUPS, TEXT_MAX, DETAIL_MAX, ROWS_MAX, SEEN_MIN_PCT, SEEN_MIN_BYTES, SEEN_MAX, NOTICE_KIND, GONE_NOTICE_KIND };
+module.exports = { pressureStep, attribute, whoOf, pressureItem, countStep, bigOf, seenRows, lastSeen, goneOf, endedJoin, endedItem, goneNotice, renderGoneNotice, ownChromeNotice, renderOwnChromeNotice, isOwnChromeRoot, markOf, ON_PCT, OFF_PCT, TOP_GROUPS, TEXT_MAX, DETAIL_MAX, ROWS_MAX, SEEN_MIN_PCT, SEEN_MIN_BYTES, SEEN_MAX, NOTICE_KIND, GONE_NOTICE_KIND };

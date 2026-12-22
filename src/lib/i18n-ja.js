@@ -10798,7 +10798,7 @@ export default {
   "- {program}, {size} GB · {who} · last seen at {time}": "- {program}、{size} GB · {who} · 最後に見えたのは {time}",
   "- and {n} more": "- ほか {n} 個",
   "VibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.": "VibeSpace が読めるのはシステムが終了させたプログラムの数だけで、どれかは読めません：ここに挙げたプログラムは自分で終了した可能性もあります。",
-  "Which conversation: not known. VibeSpace reads how many programs the system ended, not which, and no large program it saw before that is gone.": "どの会話か：不明。VibeSpace が読めるのはシステムが終了させたプログラムの数だけで、どれかは読めません。その前に見えていた大きなプログラムで、なくなったものはありません。",
+  "Which conversation: not known. VibeSpace reads how many programs the system ended, not which.": "どの会話か：不明。VibeSpace が読めるのはシステムが終了させたプログラムの数だけで、どれかは読めません。",
   "Memory was {pct}% full ({used} of {limit} GB) at {time}.": "{time} の時点でメモリは {pct}% 使用中でした（{used} / {limit} GB）。",
   "VibeSpace stopped nothing. This item stays until you mark it done.": "VibeSpace は何も停止していません。この項目は完了にするまで残ります。",
   "A pod over its limit is ended by its cluster, with every conversation in it.": "上限を超えた pod はクラスタによって終了され、その中のすべての会話も終了します。",
