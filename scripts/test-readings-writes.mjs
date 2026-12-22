@@ -33,6 +33,15 @@
 //      SA2 a sync of the stub's temp refused (EIO placed): the door's record law — said once, the stub still lands
 //      SA3 a close of the stub's temp that fails (EIO placed): nothing is moved — the torn file stands, no aside, no temp
 //      RED: the release's stub (an anchored copy) asks no sync of it and moves the file aside
+//   LR (B-574d, lane lg-store-writes, 主开发 r15038) THE USAGE LEDGER'S RUN-ONCE REPAIRS AND ITS RE-BAKE, one shared scene over the five
+//      modules whose rewrite helper goes through the door and had no leg of its own (src/codex-fork-ledger-purge.js,
+//      src/ledger-slot-backfill.js, src/usage-origin-backfill.js, src/reading-repair.js — its anchors, its attribution, its
+//      by-window repair — and src/usage-history.js _maybeRebakeAttribution); the fixture purge's twin is test-migrations (s2-a).
+//      Each act runs as the hub runs it: a repair through the real registry and its ledger (src/server/migrations.js), the re-bake by
+//      a start's own UsageHistory. An EIO placed at the rewritten file's sync: the act failed and is NOT recorded (the ledger's
+//      row, the re-bake's marker), the file byte for byte, no temp; the next start lands it and records it; a third changes nothing.
+//      RED for each: an anchored copy whose helper is back to the bare temp + rename (its planted line seen to run on THAT file) —
+//      no sync asked, the same refused scene reads «applied» and is recorded
 // Run: node scripts/test-readings-writes.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -58,7 +67,7 @@ function placeFd(match, at) {
   const o = fs.openSync, s = fs.fsyncSync, c = fs.closeSync, fds = new Set(), asked = [];
   fs.openSync = function (p, ...a) { const fd = o.call(this, p, ...a); if (typeof p === 'string' && match(p)) fds.add(fd); return fd; };
   fs.fsyncSync = function (fd, ...a) { if (fds.has(fd)) { asked.push(fd); if (at === 'sync') throw eio('sync'); } return s.call(this, fd, ...a); };
-  fs.closeSync = function (fd, ...a) { const r = c.call(this, fd, ...a); if (fds.has(fd) && at === 'close') { fds.delete(fd); throw eio('close'); } return r; };
+  fs.closeSync = function (fd, ...a) { const r = c.call(this, fd, ...a); if (fds.delete(fd) && at === 'close') throw eio('close'); return r; };   // a number is FORGOTTEN at its close: the next open may be given it again
   return { asked, restore: () => { fs.openSync = o; fs.fsyncSync = s; fs.closeSync = c; } };
 }
 /** THE PLACED SYNC (or CLOSE), handle road (fs.promises.open): the handle's sync() / close() answers EIO for a path `match` admits */
@@ -291,6 +300,116 @@ console.log('SA the person\'s set-aside of a reading: its stub through the devic
   try { red = asideScene(asModule(UC_REL, anchored(srcOf(UC_REL), UC_TIP, UC_RELEASE, 'sa-release')), { at: 'sync' }, 'red'); } catch (e) { why = e.message; }
   console.log('    RED: ' + JSON.stringify(red || why));
   ok(!!red && red.asked === 0 && red.ok && red.asides === 1, 'SA RED CONTROL: the release\'s stub asks no sync of it and moves the file aside under the same placed refusal', red || why);
+}
+
+// ── LR: the usage ledger's run-once repairs and its re-bake ─────────────────────────────────────────────────────────────────
+console.log('LR the usage ledger\'s repairs and its re-bake: a rewrite whose sync is refused is never «applied»');
+{
+  const MIG = require(path.join(REPO, 'src/server/migrations.js'));
+  const HOUR = 3600e3, T = Date.UTC(2026, 7, 12, 12), WEEK_END = Math.round(Date.UTC(2026, 7, 14) / 1000);   // the scene's own instants (a shard is a UTC month)
+  const SHARD = 'usage-history/events-2026-08.ndjson', ANCHORS = 'usage-anchors/anchors-org_a.ndjson';
+  const uuid = (n) => `0000000${n}-0000-4000-8000-00000000000${n}`;
+  const put = (root, rel, rows) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, rows.map((r) => JSON.stringify(r)).join('\n') + '\n'); return f; };
+  const rowsOf = (f) => (bytes(f) || '').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const inShard = (root) => rowsOf(path.join(root, 'data', SHARD));
+  /** the usage-history rows a repair archived, over every archive file whose name starts so (a rerun must not archive a row again) */
+  const archived = (root, head) => { const d = path.join(root, 'data', 'archive'); let n = []; try { n = fs.readdirSync(d).filter((x) => x.startsWith(head)); } catch { } return n.flatMap((x) => rowsOf(path.join(d, x))).filter((r) => r.store === 'usage-history').length; };
+  /** a member whose login was emptied at T: every reading of it after T is foreign (src/login-state.js «wiped», dated by the file) */
+  const deadMember = (root) => { const f = put(root, 'data/subs/sub-dead/.credentials.json', [{ claudeAiOauth: { accessToken: '', refreshToken: '', expiresAt: 0 } }]); fs.utimesSync(f, T / 1000, T / 1000); };
+  const DOOR_MIGRATE = "renameSynced(fp + '.tmp', fp, text, { where: `[migrate] ${path.basename(fp)}`, say: (l) => console.warn(l) });";
+  const DOOR_REPAIR = "renameSynced(f + '.tmp', f, text, { where: `[usage-repair] ${path.basename(f)}`, say: (l) => console.warn(l) });";
+  const DOOR_HISTORY = "renameSynced(f + '.tmp', f, data, { where: `[usage-history] ${path.basename(f)}`, say: (l) => console.warn(l) });";
+  const bare = (f, text) => `fs.writeFileSync(${f} + '.tmp', ${text}); fs.renameSync(${f} + '.tmp', ${f}); globalThis.__lrBare.push(${f});`;   // the release's road before the door, and its witness
+  const BY_SLOT = '2026-09-reattribute-readings-by-slot';
+  const CASES = [
+    { name: 'the codex fork purge', rel: 'src/codex-fork-ledger-purge.js', id: '2026-10-archive-codex-fork-replays', file: SHARD, door: DOOR_MIGRATE, bare: bare('fp', 'text'), archive: 'codex-fork-replays-',
+      seed: (root) => {
+        const row = (thread, ts) => ({ rid: `cx:${uuid(thread)}:100`, ts, sid: uuid(thread), be: 'codex', i: 10, cr: 0, o: 5 });
+        put(root, `data/${SHARD}`, [row(1, T), row(2, T + HOUR)]);
+        put(root, `home/.codex/sessions/2026/08/rollout-2026-08-12T13-00-00-${uuid(2)}.jsonl`, [{ type: 'session_meta', payload: { forked_from_id: uuid(1), timestamp: new Date(T + HOUR).toISOString() } }]);
+      },
+      landed: (root) => inShard(root).map((r) => r.rid).join() === `cx:${uuid(1)}:100` },
+    { name: 'the ledger-by-slot backfill', rel: 'src/ledger-slot-backfill.js', id: '2026-09-backfill-ledger-by-slot', file: SHARD, door: DOOR_MIGRATE, bare: bare('fp', 'text'), archive: 'ledger-by-slot-',
+      seed: (root) => {
+        const row = (rid) => ({ rid, ts: T, sid: uuid(3), be: 'claude', pool: 'pool-1', acct: 'sub-a', atype: 'subscription', i: 10, o: 5 });
+        put(root, `data/${SHARD}`, [row('r-observed'), row('r-kept')]);
+        put(root, 'data/usage-history/otel-truth.ndjson', [{ rid: 'r-observed', acctKnown: true, acct: 'sub-a', sid: uuid(3), ts: T }]);
+      },
+      landed: (root) => inShard(root).map((r) => r.rid).join() === 'r-kept' },
+    { name: 'the origin backfill', rel: 'src/usage-origin-backfill.js', id: '2026-09-usage-origin-backfill', file: SHARD, door: DOOR_MIGRATE, bare: bare('fp', 'text'),
+      seed: (root) => { put(root, `data/${SHARD}`, [{ rid: 'r-1', ts: T, sid: uuid(4), be: 'claude' }, { rid: 'r-2', ts: T, sid: uuid(4), be: 'codex' }]); },
+      landed: (root) => inShard(root).map((r) => `${r.rid} ${r.origin}`).join() === 'r-1 unknown,r-2 main' },
+    { name: 'the readings repair, its anchors', rel: 'src/reading-repair.js', id: BY_SLOT, file: ANCHORS, door: DOOR_REPAIR, bare: bare('f', 'text'),
+      seed: (root) => { deadMember(root); put(root, `data/${ANCHORS}`, [{ accountId: 'sub-dead', fetchedAt: T - HOUR }, { accountId: 'sub-dead', fetchedAt: T + HOUR }]); },
+      landed: (root) => rowsOf(path.join(root, 'data', ANCHORS)).map((r) => r.fetchedAt).join() === String(T - HOUR) },
+    { name: 'the readings repair, its attribution', rel: 'src/reading-repair.js', id: BY_SLOT, file: 'usage-history/attribution.ndjson', door: DOOR_REPAIR, bare: bare('f', 'text'),
+      seed: (root) => { deadMember(root); put(root, 'data/usage-history/attribution.ndjson', [{ sid: uuid(5), acct: 'sub-dead', ts: T + HOUR }, { sid: uuid(6), acct: 'sub-live', ts: T + HOUR }]); },
+      landed: (root) => rowsOf(path.join(root, 'data/usage-history/attribution.ndjson')).map((r) => r.acct).join() === 'sub-live' },
+    { name: 'the by-window repair', rel: 'src/reading-repair.js', id: '2026-09-refile-readings-by-window-v2', file: ANCHORS, door: DOOR_REPAIR, bare: bare('f', 'text'),
+      seed: (root) => {
+        const row = (i, source, resetsAt) => ({ accountId: 'sub-a', identityKey: 'org_a', source, fetchedAt: T + i * HOUR, buckets: { sevenDay: { u: 10 + i, resetsAt } } });
+        put(root, `data/${ANCHORS}`, [...[0, 1, 2, 3, 4].map((i) => row(i, 'on-demand', WEEK_END)), row(5, 'statusline', WEEK_END + 3 * 86400)]);   // five panel readings establish the window; the sixth states another account's
+      },
+      landed: (root) => rowsOf(path.join(root, 'data', ANCHORS)).map((r) => r.fetchedAt).join() === [0, 1, 2, 3, 4].map((i) => T + i * HOUR).join() },
+    { name: 'the attribution re-bake', rel: 'src/usage-history.js', id: null, file: SHARD, door: DOOR_HISTORY, bare: bare('f', 'data'),
+      seed: (root) => {
+        put(root, `data/${SHARD}`, [{ rid: 'r-1', ts: T, sid: uuid(7), be: 'claude', acct: 'sub-a', atype: 'subscription', aname: 'A' }]);
+        put(root, 'data/usage-history/attribution.ndjson', [{ sid: uuid(7), acct: 'sub-b', pool: null, ts: T - HOUR }]);
+      },
+      landed: (root) => inShard(root).map((r) => r.acct).join() === 'sub-b' },
+  ];
+  const MARKER = 'data/usage-history/.attrib-rebake-v1';
+  const recorded = (c, root) => (c.id ? !!((JSON.parse(bytes(path.join(root, 'data/migrations.json')) || '{}').applied || {})[c.id]) : fs.existsSync(path.join(root, MARKER)));
+  /** ONE START of the hub over `root`: the repair through the real registry and ledger, or the re-bake as a start's first scan asks it */
+  function start(c, root) {
+    if (c.id) { const r = MIG.create({ rootDir: root, homeDir: path.join(root, 'home'), serverNotice: () => { } }).runLocalMigrations({ only: [c.id] }).find((x) => x.id === c.id); return r ? r.status : 'no row'; }
+    const already = recorded(c, root), { UsageHistory } = require(path.join(REPO, c.rel));
+    const uh = new UsageHistory({ dataDir: path.join(root, 'data'), homeDir: path.join(root, 'home'), resolveAccount: (id) => (id ? { type: 'subscription', name: 'B' } : null) });
+    uh._rebuildInWorker = () => true;   // the memory's reload (a worker): not this scene's
+    try { uh._maybeRebakeAttribution(); } catch { return 'failed'; }
+    return already ? 'already' : recorded(c, root) ? 'ran' : 'not run';
+  }
+  /** the module of a case answered by its anchored copy while `fn` runs (every product require of it is made at the act) */
+  function withCopy(c, fn) {
+    const abs = path.join(REPO, c.rel); require(abs);
+    const real = require.cache[abs], copy = new Module(abs, null);
+    copy.filename = abs; copy.loaded = true; copy.exports = asModule(c.rel, anchored(srcOf(c.rel), c.door, c.bare, `lr-${path.basename(c.rel)}`));
+    require.cache[abs] = copy;
+    try { return fn(); } finally { require.cache[abs] = real; }
+  }
+  /** the scene: a start under the placed EIO; then (never for a red) two more starts with nothing placed */
+  function repairScene(c, tag, { red = false } = {}) {
+    const root = world('lr-' + tag); c.seed(root);
+    const f = path.join(root, 'data', c.file), before = bytes(f), kept = { log: console.log, warn: console.warn, error: console.error }, codexHome = process.env.CODEX_HOME;
+    const out = {};
+    globalThis.__lrBare = [];
+    console.log = console.warn = console.error = () => { };
+    delete process.env.CODEX_HOME;   // the codex sessions folder is the scene's own home's
+    try {
+      const p = placeFd((x) => x === f + '.tmp', 'sync');
+      try { out.first = start(c, root); } finally { p.restore(); }
+      Object.assign(out, { asked: p.asked.length, whole: bytes(f) === before, temp: fs.existsSync(f + '.tmp'), recorded: recorded(c, root), applied: c.landed(root) });
+      if (!red) {
+        out.second = start(c, root); Object.assign(out, { landed: c.landed(root), recordedNow: recorded(c, root), tempNow: fs.existsSync(f + '.tmp') });
+        const now = bytes(f); out.third = start(c, root); out.still = bytes(f) === now;
+        if (c.archive) out.archived = archived(root, c.archive);
+      }
+    } finally { Object.assign(console, kept); if (codexHome !== undefined) process.env.CODEX_HOME = codexHome; }
+    out.bare = globalThis.__lrBare.filter((x) => x === f).length; delete globalThis.__lrBare;
+    return out;
+  }
+  CASES.forEach((c, i) => {
+    const n = `LR${i + 1}`;
+    let t = null, red = null, why = null, whyRed = null;
+    try { t = repairScene(c, `${i + 1}`); } catch (e) { why = e.message; }
+    console.log(`    ${n}: ${JSON.stringify(t || why)}`);
+    ok(!!t && t.first === 'failed' && t.asked === 1 && t.whole && !t.temp && !t.recorded && !t.applied && t.second === 'ran' && t.landed && t.recordedNow && !t.tempNow && t.third === 'already' && t.still && (!c.archive || t.archived === 1),
+      `${n} ${c.name} with the sync of its rewritten file REFUSED (EIO placed): failed, not recorded, the file byte for byte, no temp; the next start lands it and records it, a third changes nothing${c.archive ? '; the row it took out is archived ONCE' : ''}`, t || why);
+    try { red = withCopy(c, () => repairScene(c, `${i + 1}-red`, { red: true })); } catch (e) { whyRed = e.message; }
+    console.log(`    RED ${n}: ${JSON.stringify(red || whyRed)}`);
+    ok(!!red && red.bare === 1 && red.asked === 0 && red.first === 'ran' && red.applied && red.recorded,
+      `${n} RED CONTROL (${c.name}'s helper back to the bare temp + rename, its planted line run on that file): no sync is asked — the same refused scene reads «applied» and is recorded`, red || whyRed);
+  });
 }
 
 report();
