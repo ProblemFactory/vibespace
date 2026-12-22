@@ -265,7 +265,13 @@ function commandHead(raw) { const s = String(raw || '').slice(0, COMMAND_HEAD_MA
 // r6378 (d): THE CLI's OWN SENTENCE when the mode a person asked is not available (measured, CLI 1.5.20, on stderr before its init:
 // «warning: --mode auto is not available for this account; continuing in the default mode.») — said to the person ONCE a conversation,
 // quoted, and nothing else changes: no mode is rewritten, no default touched. A mark beside the conversation's mode record, synced.
-const MODE_UNAVAILABLE_RE = /^warning: --mode (\S+) is not available for this account; continuing in the default mode\.$/;
+// B-2063: since 1.5.19 the warning for a missing terminal sandbox carries its REASON (scripts/fixtures/antigravity-changes-1.6.1.json
+// `autoUnavailable`), in words not established — so none is guessed: a line that BEGINS as the measured one, about a mode THIS process
+// was handed (modesSentOf), is quoted whole, up to MODE_WARNING_MAX; about any other mode or flag it is only logged
+const MODE_UNAVAILABLE_RE = /^warning: --mode ([a-z-]+)\b.+$/;
+const MODE_WARNING_MAX = 600;
+const modesSentOf = new WeakMap();   // a CLI process → the --mode values on its own command line (the settings row's extra args too)
+const modesIn = (args) => args.flatMap((a, i) => (a === '--mode' ? [args[i + 1]] : a.startsWith('--mode=') ? [a.slice(7)] : []));
 let modeWarnSaid = false, modeWarnMarkOwed = false;
 const modeWarnMark = (id) => { const f = convModeFile(id); return f ? f.replace(/\.json$/, '.mode-unavailable.json') : null; };
 function keepModeWarnMark(id) {
@@ -275,14 +281,15 @@ function keepModeWarnMark(id) {
   try { fs.mkdirSync(CONV_MODES_DIR, { recursive: true, mode: 0o700 }); renameSynced(tmp, mark, JSON.stringify({ at: Date.now() }), { mode: 0o600, where: "the mode warning's mark", say: log }); }
   catch (e) { try { fs.unlinkSync(tmp); } catch { } log(`the mode warning's mark was not kept: ${e.message}`); }
 }
-function modeUnavailable(line) {
+function modeUnavailable(line, from) {
   const m = MODE_UNAVAILABLE_RE.exec(String(line || '').trim());
   if (!m || modeWarnSaid) return false;
+  if (!(modesSentOf.get(from) || []).includes(m[1])) return false;
   modeWarnSaid = true;
   const id = meta.sessionId || resumeId || '', mark = id ? modeWarnMark(id) : null;
   if (mark) { try { if (fs.existsSync(mark)) return true; } catch { } keepModeWarnMark(id); }
   else modeWarnMarkOwed = true;   // a NEW conversation: its id comes with the CLI's init, after this line
-  notice('info', `Antigravity says: «${m[0]}»`, 'mode-unavailable', { mode: m[1] });
+  notice('info', `Antigravity says: «${clip(m[0], MODE_WARNING_MAX)}»`, 'mode-unavailable', { mode: m[1] });
   return true;
 }
 
@@ -332,6 +339,7 @@ function startChild() {
   catch (err) { notice('error', `Could not start Antigravity (${cmd}): ${err.message}`, 'spawn-failed'); finalizeExit(1); return; }
   const mine = child;
   allApprovedOf.set(child, args.includes('--dangerously-skip-permissions'));   // r11401: a late line of THIS process is judged by it
+  modesSentOf.set(child, modesIn(args));
   askedOf.set(child, meta.sessionId || null);   // r11718 U1: the id this CLI was asked to open
   delete meta.confirmed;   // r11724 (a): a confirmed fact is THIS CLI's alone — every new start drops the last one's word until its own init comes
   meta.childPid = child.pid;
@@ -977,7 +985,7 @@ function handleStderr(line, from = null, { ending: endingIn = false } = {}) {
   log(`[stderr] ${clip(line, 2000)}`);
   if (stoppedChild(from)) { lateError(line, from); return; }   // bug 5: a process asked to stop says nothing to the chat (logged above) — B-bba6: but a late error of one replaced after its turn, once; r11401: and its late skip, once a line
   sandboxFailed(line);   // r5751: the same words said on stderr
-  modeUnavailable(line);   // r6378 (d): the CLI's own «--mode X is not available» sentence, once a conversation
+  modeUnavailable(line, from || child);   // r6378 (d): the CLI's own warning about the mode it was handed, once a conversation
   if (AUTH_URL_RE.test(line)) authUrl = line.trim();
   if (AUTH_URL_RE.test(line) || AUTH_HEAD_RE.test(line)) {
     if (authFailed) return;

@@ -32,7 +32,7 @@ export function permissionModeWords(backend, value, t) {
     switch (v) {
       // B-2063: the vendor's 1.5.7 made Auto the mode of a start with none SAVED in agy's own settings (a saved one wins), where Auto
       // is available (scripts/fixtures/antigravity-changes-1.6.1.json `unpickedMode`). We still send no --mode for this row
-      case '': return t('Default (the mode saved in Antigravity; with none saved, Auto where available, from 1.5.7 on)');
+      case '': return t('Default (your saved Antigravity mode, else Auto where available)');
       case 'accept-edits': return t('Edit files freely, ask before commands');
       case 'auto': return t('Auto — a safety check decides');
       case 'plan': return t('Plan only — read and propose, change nothing');

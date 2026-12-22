@@ -490,7 +490,7 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
   fs.writeFileSync(unguarded2, anchored(fs.readFileSync(unguarded, 'utf8'), '  if (mark) { try { if (fs.existsSync(mark)) return true; } catch { } keepModeWarnMark(id); }', '  if (mark) keepModeWarnMark(id);', 'data/bin/agy-wrapper.js (mode-warning-unguarded)'));
   const ru = await restartScene(unguarded2);
   ok(ru.starts === 2 && ru.notes === 2, 'RED CONTROL mode-warning-unguarded (no once guard, no mark read): the restart says it TWICE — the restart leg is RED there', JSON.stringify(ru));
-  const noWarn = copy('no-mode-warning', '  modeUnavailable(line);   // r6378 (d): the CLI\'s own «--mode X is not available» sentence, once a conversation\n', '');
+  const noWarn = copy('no-mode-warning', '  modeUnavailable(line, from || child);   // r6378 (d): the CLI\'s own warning about the mode it was handed, once a conversation\n', '');
   const DM3 = fs.mkdtempSync(path.join(ROOT, 'mode-auto-red-'));
   const wm3 = start({ dir: DM3, env: AUTO, wrapper: noWarn });
   wm3.send('hello there');
@@ -498,6 +498,31 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
   await sleep(150);
   ok(modeNotes(wm3).length === 0, 'RED CONTROL (the release\'s wrapper): the CLI\'s sentence reaches no one — the (d) leg is RED there');
   await wm3.stop();
+  // B-2063 (主开发 r15087): since 1.5.19 the CLI's warning for a missing terminal sandbox carries its REASON (its changelog; the words not
+  // established): a line that begins as the measured one does, about the mode WE sent, is quoted whole and bounded. Every line below but
+  // the measured one is this suite's OWN, never seen on the program — each says PLANTED
+  const MEASURED = 'warning: --mode auto is not available for this account; continuing in the default mode.';
+  const REASON = 'warning: --mode auto cannot run here: PLANTED REASON <b>no terminal sandbox</b>; continuing in the default mode.';
+  const OTHER_MODE = 'warning: --mode plan PLANTED, a mode this process was not handed.', OTHER_FLAG = 'warning: --model auto PLANTED, another flag.';
+  const LONG = `warning: --mode auto PLANTED ${'x'.repeat(2000)}`;
+  const quoted = (l) => `Antigravity says: «${l}»`;
+  const warned = async (lines, wrapper) => {
+    const dir = fs.mkdtempSync(path.join(ROOT, 'mode-reason-')), w = start({ dir, env: { AGY_WEBUI_MODE: 'auto', AGY_STUB_AUTO_UNAVAILABLE: lines.join('\n') }, wrapper });
+    w.send('hello there');
+    await w.until(() => turns(w) >= 1);
+    await sleep(150);
+    const said = modeNotes(w).map((n) => n.text);
+    await w.stop();
+    return said;
+  };
+  const oneSentence = copy('one-sentence-warning', String.raw`const MODE_UNAVAILABLE_RE = /^warning: --mode ([a-z-]+)\b.+$/;`, String.raw`const MODE_UNAVAILABLE_RE = /^warning: --mode (\S+) is not available for this account; continuing in the default mode\.$/;`);
+  const anyMode = copy('any-mode-warning', '  if (!(modesSentOf.get(from) || []).includes(m[1])) return false;\n', '');
+  const [reason, measured, long, redOne, redAny] = await Promise.all([warned([REASON, REASON]), warned([OTHER_FLAG, OTHER_MODE, MEASURED]), warned([LONG]), warned([REASON], oneSentence), warned([OTHER_FLAG, OTHER_MODE, MEASURED], anyMode)]);
+  ok(JSON.stringify(reason) === JSON.stringify([quoted(REASON)]), 'B-2063: a warning about the mode we sent is quoted WHOLE, its reason with it, as text, once — the reason is this suite\'s own words', JSON.stringify(reason));
+  ok(JSON.stringify(measured) === JSON.stringify([quoted(MEASURED)]), 'B-2063: the line measured on 1.5.20 reads as before; a warning about another flag (--model) or a mode we did not send (--mode plan), said before it, is not quoted', JSON.stringify(measured));
+  ok(long.length === 1 && long[0] === quoted(`${LONG.slice(0, 600)}…`), 'B-2063: a line past the bound is cut at 600 characters and says so (…)', JSON.stringify(long.map((x) => x.length)));
+  ok(redOne.length === 0, 'RED CONTROL (the release\'s reader, the ONE measured sentence): a warning that carries its reason reaches no one', JSON.stringify(redOne));
+  ok(JSON.stringify(redAny) === JSON.stringify([quoted(OTHER_MODE)]), 'RED CONTROL (a copy that never asks which mode was sent): the line about --mode plan is quoted, and the true one is lost to the once', JSON.stringify(redAny));
   ok(!WSRC.includes('sandboxModeNote') && !WSRC.includes('AGY_WEBUI_SANDBOX_MODE_SET') && !read('src/adapters/agy.js').includes('AGY_WEBUI_SANDBOX_MODE_SET'), 'PIECE 3 LEFT THIS UNIT (r6248): no default mode, no note saying one — nothing of it in the wrapper or the adapter');
 }
 

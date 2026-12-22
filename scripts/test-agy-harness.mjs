@@ -18,7 +18,7 @@
 //     "/…" is text — + its RED control (the base's first-character rule: the attachment message is «/home»); B-2063: + /settings and
 //     /plugin, each pinned to a quoted line of the vendor's changelog since 1.4.3 (scripts/fixtures/antigravity-changes-1.6.1.json)
 //   ㉝ THE UNPICKED MODE (B-2063): its words in three languages hold the vendor's condition (a saved mode first, else Auto where
-//     available, from 1.5.7), and a start with no mode picked still carries no --mode + the reds
+//     available), and a start with no mode picked still carries no --mode + the reds
 //   ③ THE SLASH REFUSAL + its RED control (a wrapper copy that forwards it: agy ends the stream, exit 2)
 //   ④ THE SOFT-DENY CARD + Allow once and retry (one turn with the bypass, then back) / Keep skipped / stale + its RED control
 //     (a copy whose stderr reader drops it: the skip is silent); ④b the one-turn bypass never reaches a reordered user
@@ -375,17 +375,18 @@ console.log('— ㉝ B-2063: THE UNPICKED MODE — its words hold the vendor\'s 
 {
   const labelFile = path.join(REPO, 'src/lib/permission-mode-labels.js'), labelSrc = fs.readFileSync(labelFile, 'utf8'), adSrc = fs.readFileSync(path.join(REPO, 'src/adapters/agy.js'), 'utf8');
   const [L, ZH, JA] = await Promise.all([labelFile, path.join(REPO, 'src/lib/i18n-zh.js'), path.join(REPO, 'src/lib/i18n-ja.js')].map((f) => import(pathToFileURL(f).href)));
-  // what the words must say: the SAVED mode first, then Auto by the name the menu gives it, with the version it began at
-  const NEED = { en: ['mode saved', 'none saved, Auto where available', '1.5.7'], zh: ['保存的模式', '没有保存', '自动', '1.5.7'], ja: ['保存したモード', '保存がなければ', '自動', '1.5.7'] };
+  // what the words must say, in this order: the SAVED mode first, then Auto by the name the menu gives it, where it is available (the
+  // version it began at, 1.5.7, stands in the fixture and the kb, never in the sentence — 主开发 r15087)
+  const NEED = { en: ['your saved Antigravity mode', 'else Auto', 'where available'], zh: ['保存的模式', '没保存过就用自动', '前提是能用'], ja: ['保存したモード', 'なければ', '使える環境では自動'] };
   const saidBy = (M) => { const key = M.permissionModeWords('antigravity', '', (s) => s); return { en: key, zh: ZH.default[key], ja: JA.default[key] }; };
-  const lacks = (said) => Object.entries(NEED).flatMap(([lang, parts]) => parts.filter((p) => !String(said[lang] || '').includes(p)).map((p) => `${lang}: ${p}`));
+  const lacks = (said) => Object.entries(NEED).flatMap(([lang, parts]) => parts.filter((p, i) => { const s = String(said[lang] || ''), at = s.indexOf(p); return at < 0 || (i > 0 && at < s.indexOf(parts[i - 1])); }).map((p) => `${lang}: ${p}`));
   const said = saidBy(L), since = CHANGES.unpickedMode;
-  ok(`the unpicked mode's words say the saved mode first, then Auto where available from 1.5.7, in en / zh / ja, as the vendor's ${since.since} line has it («${said.zh}»)`,
+  ok(`the unpicked mode's words say the saved mode first, then Auto where available, in en / zh / ja, as the vendor's ${since.since} line has it («${said.zh}»)`,
     lacks(said).length === 0 && since.since === '1.5.7' && since.lines[0].version === since.since && since.lines[0].text.includes('sessions with no saved mode') && since.lines[0].text.includes('now start in Auto wherever Auto mode is available'), { said, lacks: lacks(said) });
   const MW = mutantCopies('agy-unpicked', REPO), LINE = `return t('${said.en}');`;
   const word = async (to, tag) => saidBy(await import(pathToFileURL(MW.write('src/lib/permission-mode-labels.js', anchored(labelSrc, LINE, `return t('${to}');`, tag), tag, { esm: true })).href));
-  const old = await word('Default (Antigravity’s own setting)', 'the-release-words'), bold = await word('Default (Auto since 1.5.7)', 'auto-with-no-condition');
-  ok('RED (the release\'s words; and words that promise Auto with no condition): both read false', lacks(old).includes('en: 1.5.7') && lacks(bold).includes('en: mode saved') && !lacks(bold).includes('en: 1.5.7'), { old: lacks(old), bold: lacks(bold) });
+  const old = await word('Default (Antigravity’s own setting)', 'the-release-words'), bold = await word('Default (else Auto where available)', 'auto-with-no-saved-mode');
+  ok('RED (the release\'s words; and words that promise Auto and leave the saved mode out): both read false', lacks(old).includes('en: else Auto') && JSON.stringify(lacks(bold).filter((x) => x.startsWith('en'))) === JSON.stringify(['en: your saved Antigravity mode']), { old: lacks(old), bold: lacks(bold) });
   const startsOf = (A) => { const ad = new A.AgyAdapter(g.adapterConfig({ acpCommands: { antigravity: '/opt/agy' }, acpWrapper: '/w/acp-wrapper.js', ptyWrapper: '/w/pty' }));
     return ['', undefined, 'default'].flatMap((permissionMode) => [A.agyFlags({ permissionMode }).join(' '), ad.buildSessionArgs({ mode: 'terminal', permissionMode }).args.join(' '), ad.buildSessionArgs({ mode: 'chat', permissionMode }).env.AGY_WEBUI_MODE]); };
   const plain = startsOf({ AgyAdapter, agyFlags });
