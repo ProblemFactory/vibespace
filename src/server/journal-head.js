@@ -143,7 +143,7 @@ function forgetFile(file) { const K = KEEPS.get(file); if (K) K.forget(); }
 
 /** a handle closed once, the number forgotten in the statement that closes it; a failed close said by the SESSION's id, never a file's
  *  name (test-fd-close-census; test-journal-names) */
-async function closeOnce(fh, sid) { if (!fh) return; await fh.close().catch((e) => { try { console.warn(`[journal-head] ${sid}: a head file's close failed (${(e && e.code) || e})`); } catch { } }); }
+async function closeOnce(fh, sid) { if (!fh) return; await fh.close().catch((e) => { try { console.warn(`[journal-head] ${sid}: a head file's close failed (${(e && e.code) || (e && e.name) || 'Error'})`); } catch { } }); }
 /** The last bytes of the head — the live file, or its rotated copy when the live one is empty — from its first whole line, and whether its
  *  last byte ends a line (round 354 S2: a hub killed during an append leaves a torn last line). Off the loop. → { text, torn } */
 async function headEnd(file, max = END_MAX, sid = null) {
