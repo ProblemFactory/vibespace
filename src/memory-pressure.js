@@ -18,8 +18,8 @@
  *   · ownChromeNotice(...) — the one line a conversation is told about its own Chrome processes; goneNotice(...) — the one a
  *     conversation is told when a large program of its own is gone after the system ended programs for memory (B-0bb2).
  *   · THE SAYING HALF (row B-0bb2, 主开发 r15135): countStep / bigOf / seenRows / goneOf / endedJoin / endedItem — when the system
- *     ended programs for memory, the episode's one item says how many, between which two reads, and which large program was last
- *     seen before that and is gone now. A COUNT AND AN ABSENCE are read, never the kernel's act: no word here says WHO was ended.
+ *     ended programs for memory, the episode's one item says how many at least, between which two reads, and which large program was
+ *     seen earlier and is gone now; keptFacts / keptRecord: that record over a restart, in the item's own facts. A COUNT AND AN ABSENCE are read, never the kernel's act: no word here says WHO was ended.
  * ORIGIN RULE (one): the item is origin `server` ("This machine") — memory is the machine's, whoever holds it.
  * THE STRANGER (lane ledger-dedup-law F5): an unknown group names its LARGEST process by pid and command-line head (the
  * watch reads it through src/sysinfo.js cmdlineHead — `topCmd`, and its tree root's `rootCmd`) and says whether VibeSpace
@@ -59,7 +59,8 @@ function pressureStep(state, sample) {
 }
 
 const argvOf = (p) => (Array.isArray(p && p.argv) ? p.argv.map(String) : String((p && p.args) || '').split(/\s+/).filter(Boolean));
-const markOf = (p) => { for (const a of argvOf(p)) if (a.startsWith(KEEPER_MARK)) return a.slice(KEEPER_MARK.length); return null; };
+/** a keeper's browser by its mark — looked for in the whole line first: nearly no process carries one, and a look reads the whole table (B-0bb2) */
+const markOf = (p) => { if (!(p && Array.isArray(p.argv)) && !String((p && p.args) || '').includes(KEEPER_MARK)) return null; for (const a of argvOf(p)) if (a.startsWith(KEEPER_MARK)) return a.slice(KEEPER_MARK.length); return null; };
 const isChromeComm = (p) => /chrom(e|ium)|headless_shell/i.test(String((p && p.comm) || '')) || /(^|\/)(google-chrome|chrome|chromium(-browser)?|headless_shell)$/.test(argvOf(p)[0] || '');
 /** A Chrome BROWSER process (not a renderer / GPU child) with a debugging port and no keeper mark. */
 const isOwnChromeRoot = (p) => isChromeComm(p) && !markOf(p) && argvOf(p).some((a) => a.startsWith('--remote-debugging-port') || a === '--remote-debugging-pipe') && !argvOf(p).some((a) => a.startsWith('--type='));
@@ -246,6 +247,19 @@ function endedJoin(prev, step, gone) {
   const had = prev ? prev.gone : [], fresh = (gone || []).filter((r) => !had.some((x) => x.pid === r.pid && x.start === r.start));
   return { n: (prev ? prev.n : 0) + step.rose, from: prev ? prev.from : step.from, to: step.to, gone: [...had, ...fresh].sort(bySize).slice(0, GONE_KEPT), goneN: (prev ? prev.goneN : 0) + fresh.length };
 }
+const FIGURES = ['pct', 'used', 'limit', 'at', 'n', 'from', 'to', 'goneN'];
+/** WHAT AN ITEM THAT STAYS CARRIES FOR A LATER START (its `facts`: `memoryKept` = it stays; a clear drops them with its words): the
+ *  figures and the largest rows, so a further rise can be told in it word for word … */
+function keptFacts({ pct, used, limit, at, ended }) {
+  const { n, from, to, goneN, gone } = ended, row = ({ pid, start, size, program, at: seenAt, kind, id, owner, who }) => ({ pid, start, size, program, at: seenAt, kind, id, owner, who: { text: who.text, key: who.key, params: who.params } });
+  return { memoryKept: true, pct, used, limit, at, n, from, to, goneN, gone: gone.slice(0, SEEN_MAX).map(row) };
+}
+/** … and the record they make — null when a figure does not read: nothing is made up */
+function keptRecord(facts) {
+  if (!facts || !facts.memoryKept || !FIGURES.every((k) => Number.isFinite(facts[k])) || !Array.isArray(facts.gone) || !facts.gone.every((g) => g && g.who && g.who.key && Number.isFinite(g.at))) return null;
+  const { pct, used, limit, at, n, from, to, goneN, gone } = facts;
+  return { pct, used, limit, at, ended: { n, from, to, goneN, gone } };
+}
 
 const MIN_MS = 60 * 1000;
 const utc = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
@@ -254,22 +268,23 @@ const spanOf = (e) => ({ from: Math.floor(e.from / MIN_MS) * MIN_MS, to: (Math.f
 
 /**
  * THE EPISODE's ONE ITEM ONCE THE COUNT ROSE (with no episode open: one item of that same kind): it stays until its person marks it
- * done. `ended` = endedJoin's; the rest = memory as the item's own sample read it, and its groups when they were read. A clock is
- * handed as an instant ({at}): the page says it in the viewer's zone. → { text, detail, i18n }.
+ * done. `ended` = endedJoin's; the rest = memory as the item's own sample read it, and its groups when they were read. «At least»: the
+ * count is the hub's own group's, what ended in another is not in it. «Seen earlier»: an item holds several rises, a program may be seen
+ * after the first. A clock is handed as an instant ({at}): the page says it in the viewer's zone. → { text, detail, i18n }.
  */
 function endedItem({ ended, pct, used, limit, at, groups = null, notRead = null } = {}) {
   const { from, to } = spanOf(ended), n = ended.n, gone = ended.gone || [];
   const inst = (ms) => ({ at: ms }), say = (w) => ({ key: w.key, params: w.params });
-  const span = { from: inst(from), to: inst(to) }, between = `between ${utc(from)} and ${utc(to)}`, count = n === 1 ? 'a program' : `${n} programs`;
+  const span = { from: inst(from), to: inst(to) }, between = `between ${utc(from)} and ${utc(to)}`, count = n === 1 ? 'at least one program' : `at least ${n} programs`;
   // the headline names a program only when every one that is gone has ONE known owner
   const one = gone.length && gone[0].kind !== 'unknown' && gone.every((g) => g.owner === gone[0].owner) ? gone[0] : null;
   const head = one
-    ? { text: `The system ended ${count} to free memory, ${between} — last seen before that and now gone: ${one.program} (${one.who.text})`, key: n === 1 ? i18nKey('The system ended a program to free memory, between {from} and {to} — last seen before that and now gone: {program} ({who})') : i18nKey('The system ended {n} programs to free memory, between {from} and {to} — last seen before that and now gone: {program} ({who})'), params: { n, ...span, program: one.program, who: say(one.who) } }
-    : { text: `The system ended ${count} to free memory, ${between}`, key: n === 1 ? i18nKey('The system ended a program to free memory, between {from} and {to}') : i18nKey('The system ended {n} programs to free memory, between {from} and {to}'), params: { n, ...span } };
+    ? { text: `The system ended ${count} to free memory, ${between} — seen earlier, now gone: ${one.program} (${one.who.text})`, key: n === 1 ? i18nKey('The system ended at least one program to free memory, between {from} and {to} — seen earlier, now gone: {program} ({who})') : i18nKey('The system ended at least {n} programs to free memory, between {from} and {to} — seen earlier, now gone: {program} ({who})'), params: { n, ...span, program: one.program, who: say(one.who) } }
+    : { text: `The system ended ${count} to free memory, ${between}`, key: n === 1 ? i18nKey('The system ended at least one program to free memory, between {from} and {to}') : i18nKey('The system ended at least {n} programs to free memory, between {from} and {to}'), params: { n, ...span } };
   const lines = [], rows = [];
   const add = (text, key, params) => { lines.push(text); rows.push(params ? { key, params } : { key }); };
   if (gone.length) {
-    add('Last seen before that, now gone:', i18nKey('Last seen before that, now gone:'));
+    add('Seen earlier, now gone:', i18nKey('Seen earlier, now gone:'));
     for (const g of gone.slice(0, GONE_SHOWN)) add(`- ${g.program}, ${gb(g.size)} GB · ${g.who.text} · last seen at ${utc(g.at)}`, i18nKey('- {program}, {size} GB · {who} · last seen at {time}'), { program: g.program, size: gb(g.size), who: say(g.who), time: inst(g.at) });
     const more = Math.max(gone.length, Number(ended.goneN) || 0) - GONE_SHOWN;
     if (more > 0) add(`- and ${more} more`, i18nKey('- and {n} more'), { n: more });
@@ -298,7 +313,7 @@ function endedItem({ ended, pct, used, limit, at, groups = null, notRead = null 
 function goneNotice({ n, from, to, gone = [] } = {}) {
   const span = spanOf({ from, to }), rows = gone.slice(0, GONE_SHOWN), more = gone.length - rows.length, one = gone.length === 1;
   const said = rows.map((g) => `${String(g.program).replace(/[^\w.+:-]/g, '?')} (pid ${g.pid}, ${gb(g.size)} GB when last seen at ${utc(g.at)})`).join(', ') + (more > 0 ? ` and ${more} more` : '');
-  return `Between ${utc(span.from)} and ${utc(span.to)} the system ended ${n === 1 ? 'one program' : `${n} programs`} on this machine to free memory. ${one ? 'This program' : 'These programs'} of your conversation ran before that and ${one ? 'is' : 'are'} gone now: ${said}. VibeSpace reads how many programs the system ended, not which. If ${one ? 'it did not end by itself' : 'one of them did not end by itself'}, do not run the same command again unchanged: make it use less memory first.`;
+  return `Between ${utc(span.from)} and ${utc(span.to)} the system ended at least ${n === 1 ? 'one program' : `${n} programs`} on this machine to free memory. ${one ? 'This program' : 'These programs'} of your conversation ${one ? 'was seen running and is' : 'were seen running and are'} gone now: ${said}. VibeSpace reads how many programs the system ended, not which. If ${one ? 'it did not end by itself' : 'one of them did not end by itself'}, do not run the same command again unchanged: make it use less memory first.`;
 }
 
 /** session-status's renderer for GONE_NOTICE_KIND. */
@@ -319,4 +334,4 @@ function renderOwnChromeNotice(n) {
   return '<system-reminder>\n' + String((n && n.text) || ownChromeNotice(n || {})).slice(0, 600) + '\n</system-reminder>';
 }
 
-module.exports = { pressureStep, attribute, whoOf, pressureItem, countStep, bigOf, seenRows, lastSeen, goneOf, endedJoin, endedItem, goneNotice, renderGoneNotice, ownChromeNotice, renderOwnChromeNotice, isOwnChromeRoot, markOf, ON_PCT, OFF_PCT, TOP_GROUPS, TEXT_MAX, DETAIL_MAX, ROWS_MAX, SEEN_MIN_PCT, SEEN_MIN_BYTES, SEEN_MAX, NOTICE_KIND, GONE_NOTICE_KIND };
+module.exports = { pressureStep, attribute, whoOf, pressureItem, countStep, bigOf, seenRows, lastSeen, goneOf, endedJoin, keptFacts, keptRecord, endedItem, goneNotice, renderGoneNotice, ownChromeNotice, renderOwnChromeNotice, isOwnChromeRoot, markOf, ON_PCT, OFF_PCT, TOP_GROUPS, TEXT_MAX, DETAIL_MAX, ROWS_MAX, SEEN_MIN_PCT, SEEN_MIN_BYTES, SEEN_MAX, NOTICE_KIND, GONE_NOTICE_KIND };

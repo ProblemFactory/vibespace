@@ -260,8 +260,8 @@ async function leg(name, act, want, reds, opts) {
   }
 }
 let redSeq = 0;
-const NAMED = 'The system ended a program to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC — last seen before that and now gone: next-server (the conversation Build)';
-const UNNAMED = 'The system ended a program to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC';
+const NAMED = 'The system ended at least one program to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC — seen earlier, now gone: next-server (the conversation Build)';
+const UNNAMED = 'The system ended at least one program to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC';
 const NOT_TOLD = 'Which conversation: not known. VibeSpace reads how many programs the system ended, not which.';
 const STAYS = 'VibeSpace stopped nothing. This item stays until you mark it done.', ENDS = 'VibeSpace stopped nothing. This item resolves itself when memory falls below 80%.';
 const namesNobody = (o) => o.status === 'open' && o.text === UNNAMED && o.detail.startsWith(NOT_TOLD);
@@ -270,7 +270,7 @@ const namesIt = (o) => /now gone: next-server/.test(o.text);
 await leg('the count rose in an episode and memory fell to 70 %: the ONE item says how many, between which two reads, which large program was seen before and is gone, and it STAYS open; the journal line carries numbers only',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.kills(5); await S.sample(96); await S.sample(70); return { ...S.said(), journal: S.lines.join('\n') }; }),
   (o) => o.n === 1 && o.status === 'open' && o.kept && o.text === NAMED && o.last === STAYS
-    && o.detail.split('\n').slice(0, 3).join('\n') === 'Last seen before that, now gone:\n- next-server, 40.0 GB · the conversation Build · last seen at 2026-12-22 03:11 UTC\nVibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.'
+    && o.detail.split('\n').slice(0, 3).join('\n') === 'Seen earlier, now gone:\n- next-server, 40.0 GB · the conversation Build · last seen at 2026-12-22 03:11 UTC\nVibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.'
     && o.detail.includes('Memory was 95% full (95.0 of 100.0 GB) at 2026-12-22 03:11 UTC.') && o.detail.includes('- 40.2 GB (RSS) · the conversation Build · 2 processes')
     && /ended 1 program\(s\) for memory between/.test(o.journal) && !/Build|next-server|50001/.test(o.journal),
   [
@@ -281,7 +281,11 @@ await leg('the count rose in an episode and memory fell to 70 %: the ONE item sa
 await leg('the count did not rise, and once was NOT READ: the item resolves itself as before and claims nothing',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.kills(null); await S.sample(96); S.kills(4); await S.sample(95); await S.sample(70); return S.said(); }),
   (o) => o.n === 1 && o.status === 'done' && !o.kept && o.text.startsWith('Memory is 95% full') && !/The system ended/.test(o.text + o.detail) && o.last === ENDS,
-  [['an unread count taken as nought', { pure: [['if (!Number.isInteger(n) || n < 0) return { state: state || null, rose: 0, from: null, to: null };', 'if (!Number.isInteger(n) || n < 0) n = 0;']] }, (o) => /The system ended 4 programs/.test(o.text)]]);
+  [['an unread count taken as nought', { pure: [['if (!Number.isInteger(n) || n < 0) return { state: state || null, rose: 0, from: null, to: null };', 'if (!Number.isInteger(n) || n < 0) n = 0;']] }, (o) => /The system ended at least 4 programs/.test(o.text)]]);
+await leg('A LOWER COUNT IS A NEW BASE (the group was made again): no rise by itself, and the next one is counted from it',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.kills(2); await S.sample(85); const lower = S.items().length; S.end(101); S.kills(3); await S.sample(85); return { lower, ...S.said() }; }),
+  (o) => o.lower === 0 && o.n === 1 && /^The system ended at least one program .*now gone: next-server \(the conversation Build\)$/.test(o.text),
+  [['a lower count is a rise like another', { pure: [['if (!state || n < state.n) return', 'if (!state) return']] }, (o) => o.lower === 1]]);
 await leg('the count rose but the large program still stands: no conversation is named, the item says so',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.kills(5); await S.sample(96); return S.said(); }),
   namesNobody, [['the largest one is always named', { pure: [['.filter((r) => stands(r) === false)', '.filter(() => true)']] }, namesIt]]);
@@ -311,7 +315,7 @@ await leg('memory fell while the item was still being read together (a machine t
   (o) => o.early === 0 && o.n === 1 && o.status === 'done', [["today's order: close() found no item", { watch: [['    settle(ep);   // B-0bb2', '    // B-0bb2']] }, (o) => o.status === 'open']]);
 await leg('two conversations with one name stay two, by id: both programs gone ⇒ the headline names none, the lines list both',
   (Watch) => scene(Watch, async (S) => { S.build(); S.start(200, null, 0.2, 'node'); S.start(201, 200, 30, 'cargo'); await S.sample(95); await S.opened(); S.end(101); S.end(201); S.kills(6); await S.sample(96); return S.said(); }, TWO),
-  (o) => o.text === UNNAMED.replace('a program', '2 programs') && /^- next-server, 40\.0 GB · the conversation Build/m.test(o.detail) && /^- cargo, 30\.0 GB · the conversation Build/m.test(o.detail),
+  (o) => o.text === UNNAMED.replace('at least one program', 'at least 2 programs') && /^- next-server, 40\.0 GB · the conversation Build/m.test(o.detail) && /^- cargo, 30\.0 GB · the conversation Build/m.test(o.detail),
   [['keyed by the name: the two are one, and the headline names it', { pure: [["key: 'session:' + (id || name), name, id }", "key: 'session:' + name, name, id }"]] }, namesIt]]);
 await leg('a program that ended by itself BEFORE the count rose is no part of that rise (the look between them read no table)',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.end(101); S.broken = true; await S.sample(85); S.kills(5); await S.sample(85); return S.said(); }),
@@ -324,7 +328,7 @@ await leg('the count rose WHILE the look was read: it is read again after the lo
   (o) => o.n === 1 && namesIt(o), [['this look alone', { watch: [['[...(seen || []), ...rows]', 'rows']] }, (o) => o.n === 1 && !namesIt(o)]]);
 await leg('with no episode open a rise within half an hour is told in the SAME item, a later one in its own',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.end(101); S.kills(5); await S.sample(85); S.start(102, 100, 20, 'cargo'); await S.sample(85); S.end(102); S.kills(6); await S.sample(85); const first = S.said(); S.start(103, 100, 20, 'webpack'); await S.sample(85); S.end(103); S.kills(7); await S.sample(85, 31 * 60 * 1000); return { first: first.text, n: S.items().length, detail: first.detail, second: S.said(S.items()[1]).text }; }),
-  (o) => o.n === 2 && o.first === 'The system ended 2 programs to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:14 UTC — last seen before that and now gone: next-server (the conversation Build)' && /^- cargo, 20\.0 GB/m.test(o.detail) && /^The system ended a program .*now gone: webpack \(the conversation Build\)$/.test(o.second),
+  (o) => o.n === 2 && o.first === 'The system ended at least 2 programs to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:14 UTC — seen earlier, now gone: next-server (the conversation Build)' && /^- cargo, 20\.0 GB/m.test(o.detail) && /^The system ended at least one program .*now gone: webpack \(the conversation Build\)$/.test(o.second),
   [['every rise in its own item', { watch: [['const JOIN_MS = 30 * 60 * 1000;', 'const JOIN_MS = 0;']] }, (o) => o.n === 3]]);
 await leg('… and when the count could NOT be read after that look, what went meanwhile is still judged at the next rise',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.onPs = () => { S.end(101); S.kills(null); }; await S.sample(85); S.kills(5); await S.sample(85); return S.said(); }),
@@ -358,18 +362,49 @@ await leg('… memory rose and fell while it could not, and nothing was ended: n
   (o) => o.waits === 1 && o.n === 0, [['filed at the read whatever happened since', { watch: [['if (!ep.over || ep.ended) file(ep);', 'file(ep);']] }, (o) => o.n === 1]]);
 await leg('its person marked it done while the episode was still being read together: it stays done',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); let go; S.held = new Promise((r) => { go = r; }); S.end(101); S.kills(5); const sample = S.sample(95); for (let i = 0; i < 1000 && !S.items().length; i++) await new Promise((r) => setTimeout(r, 5)); const first = S.said(); S.store.setStatus(S.items()[0].id, 'done', 'user'); go(); await sample; await S.opened(); return { first: first.text, n: S.items().length, status: S.said().status }; }),
-  (o) => namesIt({ text: o.first }) && o.n === 1 && o.status === 'done', [['filed again over it', { watch: [["if (['open', null].includes(standing(ep))) file(ep);", 'file(ep);']] }, (o) => o.status === 'open']]);
-const clearedOnce = async (Watch) => {
+  (o) => namesIt({ text: o.first }) && o.n === 1 && o.status === 'done', [['filed again over it', { watch: [['if (writable(ep)) file(ep);', 'file(ep);']] }, (o) => o.status === 'open']]);
+/** its person ends the item of a rise (`by`), in an episode and with none open; then another program is ended */
+const overThenRise = (by) => async (Watch) => {
   const out = [];
-  for (const pct of [95, 85]) out.push(await scene(Watch, async (S) => { S.build(); await S.sample(pct); if (pct === 95) await S.opened(); S.end(101); S.kills(5); await S.sample(pct); const first = S.items()[0].id; S.store.clearItems([first]); S.start(102, 100, 20, 'cargo'); await S.sample(pct); S.end(102); S.kills(6); await S.sample(pct); const next = S.items().filter((i) => i.id !== first); return { n: next.length, text: next.map((i) => i.text).join(), again: /next-server/.test(JSON.stringify(S.store._state.items)) }; }));
+  for (const pct of [95, 85]) out.push(await scene(Watch, async (S) => { S.build(); await S.sample(pct); if (pct === 95) await S.opened(); S.end(101); S.kills(5); await S.sample(pct); const first = S.items()[0].id; by(S.store, first); S.start(102, 100, 20, 'cargo'); await S.sample(pct); S.end(102); S.kills(6); await S.sample(pct); const next = S.items().filter((i) => i.id !== first), was = S.store.get(first); return { n: next.length, text: next.map((i) => i.text).join(), again: next.some((i) => /next-server/.test(JSON.stringify(i))), first: `${was.status} ${was.text === NAMED}` }; }));
   return out;
 };
-await leg('an item its person CLEARED (in an episode, and with none open): a later rise is an item of its own and says nothing of the first', clearedOnce,
-  (o) => o.length === 2 && o.every((x) => x.n === 1 && !x.again && /^The system ended a program .*now gone: cargo \(the conversation Build\)$/.test(x.text)),
-  [['said again from the hub\'s memory', { watch: [["if (!ep || standing(ep) !== 'cleared') return ep;", 'return ep;']] }, (o) => o.every((x) => x.again)]]);
+const ALONE = /^The system ended at least one program .*now gone: cargo \(the conversation Build\)$/;
+const WRITABLE = "const writable = (ep) => [null, 'open'].includes(standing(ep));";
+await leg('an item its person CLEARED (in an episode, and with none open): a later rise is an item of its own and says nothing of the first', overThenRise((store, id) => store.clearItems([id])),
+  (o) => o.length === 2 && o.every((x) => x.n === 1 && !x.again && ALONE.test(x.text)),
+  [['said again from the hub\'s memory', { watch: [[WRITABLE, WRITABLE.replace('[null,', "[null, 'cleared',")]] }, (o) => o.every((x) => x.again)]]);
+await leg('an item its person marked DONE is over too: the next rise is an item of its own with that rise alone, and the first stays done, word for word', overThenRise((store, id) => store.setStatus(id, 'done', 'user')),
+  (o) => o.length === 2 && o.every((x) => x.n === 1 && !x.again && ALONE.test(x.text) && x.first === 'done true'),
+  [['the done one is opened again with both', { watch: [[WRITABLE, WRITABLE.replace('[null,', "[null, 'done',")]] }, (o) => o.every((x) => x.n === 0 && x.first === 'open false')]]);
+const statusesOf = (S) => S.items().map((i) => i.status).join();
+/** its person clears the item (four ways it may stand), a sample at `pct`, then one at 70 % */
+const clearedThenFell = async (Watch) => {
+  const out = {};
+  for (const [what, pct, ended, again] of [['nothing ended', 95, false, false], ['ended', 95, true, false], ['ended, then a rise', 95, true, true], ['no episode', 85, true, false]]) {
+    out[what] = await scene(Watch, async (S) => {
+      S.build(); await S.sample(pct); if (pct === 95) await S.opened();
+      if (ended) { S.end(101); S.kills(5); await S.sample(pct); }
+      S.store.clearItems([S.items()[0].id]);
+      if (again) { S.start(102, 100, 20, 'cargo'); await S.sample(pct); S.end(102); S.kills(6); }
+      await S.sample(pct); const high = statusesOf(S);
+      await S.sample(70); return `${high} > ${statusesOf(S)}`;
+    });
+  }
+  return out;
+};
+await leg('an item whose words its person CLEARED is resolved when memory falls under 80 %, whatever it said — and the rise after it stays', clearedThenFell,
+  (o) => o['nothing ended'] === 'open > done' && o.ended === 'open > done' && o['ended, then a rise'] === 'open,open > done,open' && o['no episode'] === 'open > done',
+  [
+    ['asked by its record alone: «cleared» is not «open», nobody ends it', { watch: [['if (!high) endLoose();', '']] }, (o) => Object.values(o).every((x) => !/done/.test(x))],
+    ["an earlier start's alone", { watch: [['if (!i.clearedAt && (!first || stays(i))) continue;', 'if (!first || stays(i)) continue;']] }, (o) => Object.values(o).every((x) => !/done/.test(x))],
+  ]);
+await leg('an item that resolved itself and that its person opened again by hand is left to its person',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); await S.sample(70); const fell = statusesOf(S); S.store.setStatus(S.items()[0].id, 'open', 'user'); await S.sample(70); return { fell, after: statusesOf(S) }; }),
+  (o) => o.fell === 'done' && o.after === 'open', [['every open one that does not stay is ended at every sample', { watch: [['if (!i.clearedAt && (!first || stays(i))) continue;', 'if (!i.clearedAt && stays(i)) continue;']] }, (o) => o.after === 'done']]);
 await leg('FIVE items that stay are open: a further rise is told in the last of them, and an episode\'s own item resolves itself as ever',
   (Watch) => scene(Watch, async (S) => { S.build(); const one = async (i, pct) => { S.start(110 + i, 100, 20, 'cargo'); await S.sample(pct); S.end(110 + i); S.kills(4 + i); await S.sample(pct, 31 * 60 * 1000); }; for (let i = 1; i <= 6; i++) await one(i, 85); const six = S.items().map((i) => i.status).join(); await S.sample(95); await S.opened(); await one(7, 95); await S.sample(70); return { six, all: S.items().map((i) => i.status).join(), last: (S.items()[4] || {}).text }; }),
-  (o) => o.six === 'open,open,open,open,open' && o.all === 'open,open,open,open,open,done' && /^The system ended 3 programs /.test(o.last),
+  (o) => o.six === 'open,open,open,open,open' && o.all === 'open,open,open,open,open,done' && /^The system ended at least 3 programs /.test(o.last),
   [['an item for every rise, until For you refuses them all', { watch: [['>= KEPT_OPEN_MAX', '>= 1000']] }, (o) => o.six.split(',').length === 6]]);
 await leg("an earlier start's items: one that cannot be resolved keeps no other from it",
   async (Watch) => { const on = world(); for (const n of [1, 2]) on.store.add(W.INBOX_KEY, { itemKey: `episode:${n}`, origin: 'server', kind: 'notice', by: 'agent', text: `Memory is 9${n}% full` }); const real = on.store.setStatus.bind(on.store); let asked = 0; on.store.setStatus = (...a) => { if (!asked++) throw new Error('planted'); return real(...a); }; return scene(Watch, async (S) => { await S.sample(70); return { done: S.items().filter((i) => i.status === 'done').length, asked }; }, { on }); },
@@ -384,8 +419,30 @@ await leg("a restart: an earlier start's item that says programs were ended stay
   (o) => o.after === 'open,done' && o.n === 3 && o.same && o.open === 'open,done,open',
   [
     ['the key counts episodes from one again: the new item is written over the kept one', { watch: [['key: `episode:${at}`', 'key: `episode:${r.state.episode}`']] }, (o) => !o.same],
-    ["an earlier start's item is never looked for", { watch: [['if (earlier && (r.open || !high)) endEarlier();', '']] }, (o) => o.after === 'open,open'],
+    ["an earlier start's item is never looked for", { watch: [['mine = openOnes(), first = earlier;', 'mine = openOnes(), first = false;']] }, (o) => o.after === 'open,open'],
   ]);
+/** FIVE items that stay, left by an earlier start; this start's own rise after them */
+const fiveThenRise = async (Watch) => {
+  const on = world();
+  await scene(Watch, async (S) => { S.build(); for (let i = 1; i <= 5; i++) { S.start(110 + i, 100, 20, 'cargo'); await S.sample(85); S.end(110 + i); S.kills(4 + i); await S.sample(85, 31 * 60 * 1000); } }, { on });
+  return scene(Watch, async (S) => { const was = S.items().map((i) => i.text); S.build(); await S.sample(85); S.end(101); S.kills(5); await S.sample(85); const now = S.items(); return { five: was.length, n: now.length, open: now.every((i) => i.status === 'open'), same: now.slice(0, 4).every((i, k) => i.text === was[k]), last: S.said(now[4]) }; }, { on });
+};
+await leg("FIVE items that stay were left by an earlier start: this start's rise is told in the newest of them, beside what it said already", fiveThenRise,
+  (o) => o.five === 5 && o.n === 5 && o.open && o.same && o.last.kept && /^The system ended at least 2 programs .*now gone: next-server \(the conversation Build\)$/.test(o.last.text) && /^- next-server, 40\.0 GB/m.test(o.last.detail) && /^- cargo, 20\.0 GB/m.test(o.last.detail),
+  [
+    ['which was the last is not known after a restart: a sixth', { watch: [['full ? recordOf(open) : null;', 'null;']] }, (o) => o.n === 6],
+    ['the oldest of them', { watch: [['b.createdAt - a.createdAt', 'a.createdAt - b.createdAt']] }, (o) => o.n === 5 && !o.same],
+  ]);
+await leg("an earlier start's item that says nothing was ended is over as this start files its first, memory still high",
+  async (Watch) => { const on = world(); await scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); }, { on }); return scene(Watch, async (S) => { S.build(); await S.sample(85); const before = statusesOf(S); S.end(101); S.kills(5); await S.sample(85); return { before, after: statusesOf(S), text: S.said(S.items()[1]).text }; }, { on }); },
+  (o) => o.before === 'open' && o.after === 'done,open' && namesIt(o), [['looked for at a fall alone', { watch: [['if (earlier) endLoose();', '']] }, (o) => o.after === 'open,open']]);
+{ // what an item that stays carries for a later start, through the store's own bounds
+  const many = { pct: 92, used: 92 * G, limit: 100 * G, at: T0, ended: { n: 14, from: T0, to: T0 + 1000, goneN: 14, gone: Array.from({ length: 14 }, (_, i) => ({ pid: PIDS + i, start: '1', size: (20 - i) * G, program: 'node', at: T0, kind: 'session', id: 's-a', owner: 'session:s-a', who: MP.whoOf({ kind: 'session', name: 'Build' }), tellKey: 'claude:c-1' })) } };
+  const st = world().store; st.add(W.INBOX_KEY, { itemKey: 'k', origin: 'server', kind: 'notice', by: 'agent', text: 'x', facts: MP.keptFacts(many) });
+  const facts = st._state.items[0].facts, back = MP.keptRecord(facts), a = back && MP.endedItem(back), b = MP.endedItem(many);
+  ok(back && !facts.cut && back.ended.gone.length === 12 && back.ended.goneN === 14 && a.text === b.text && a.detail === b.detail && JSON.stringify(a.i18n) === JSON.stringify(b.i18n) && !/c-1/.test(JSON.stringify(facts)), `an item's facts, kept by the store whole, make the same words again — ${JSON.stringify({ cut: facts.cut, n: back && back.ended.gone.length, text: a && a.text })}`);
+  ok(MP.keptRecord({ memoryKept: true }) === null && MP.keptRecord({ ...facts, n: 'x' }) === null && MP.keptRecord({ ...facts, gone: [{}] }) === null && MP.keptRecord(null) === null, 'facts that do not read make no record: nothing is made up');
+}
 const looks = (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(70); await S.sample(70); const low = S.ps; await S.sample(85); await S.sample(85); const high = S.ps - low; await S.sample(95); const opening = S.ps - low - high; await S.opened(); S.kills(null); const was = S.ps; await S.sample(85); return { low, high, opening, noCount: S.ps - was }; });
 await leg('THE COST: no look at the process table under 80 % or while the count is not read, one a sample at 80 % and more, and the one an opening item reads is shared', looks,
   (o) => o.low === 0 && o.high === 2 && o.opening === 1 && o.noCount === 0,
@@ -430,7 +487,7 @@ ok(said7.length >= 15 && miss7.length === 0, `every sentence of the ended item h
 ok(!/now gone/.test(says[4].text) && /^- node, 19\.0 GB · which conversation: not known · last seen at /m.test(says[4].detail), `a large program no conversation holds is listed as «not known» and the headline names none — ${says[4].text}`);
 ok(says.every((i) => !/was ended by|has been killed|killed your/i.test(i.text + i.detail)), 'no sentence says WHICH program the system ended: a count and an absence were read');
 console.log('⑧ the agent is told (B-0bb2, 主开发 r15135 (5)): free, at its next message, by the conversation\'s id');
-const TOLD = 'Between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC the system ended one program on this machine to free memory. This program of your conversation ran before that and is gone now: next-server (pid 5000101, 40.0 GB when last seen at 2026-12-22 03:11 UTC). VibeSpace reads how many programs the system ended, not which. If it did not end by itself, do not run the same command again unchanged: make it use less memory first.';
+const TOLD = 'Between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC the system ended at least one program on this machine to free memory. This program of your conversation was seen running and is gone now: next-server (pid 5000101, 40.0 GB when last seen at 2026-12-22 03:11 UTC). VibeSpace reads how many programs the system ended, not which. If it did not end by itself, do not run the same command again unchanged: make it use less memory first.';
 await leg('one rise ⇒ ONE note to the conversation whose program is gone, in place of an older one of its kind; samples after it say nothing more; nothing but the note road of its status is ever touched (no turn starts)',
   (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.kills(5); await S.sample(96); await S.sample(95); await S.sample(84); return { notes: S.notes, other: S.other }; }),
   (o) => o.notes.length === 1 && o.other.length === 0 && o.notes[0].to === 's-a' && o.notes[0].kind === MP.GONE_NOTICE_KIND && o.notes[0].text === TOLD && o.notes[0].replaceKind === true,
@@ -464,6 +521,9 @@ await leg('a conversation that got its own key after the look is told under the 
 await leg('a note that was not taken (the status file is not read yet) counts as not told: the next round says it',
   (Watch) => scene(Watch, async (S) => { S.start(100, null, 0.2, 'node'); S.start(101, 100, 0.5, 'chrome', { args: '/opt/google/chrome/chrome --remote-debugging-port=9333' }); S.statusHeld = true; await S.scan(); S.statusHeld = false; const said = S.lines.join('\n'); await S.scan(); return { said, notes: S.notes.length }; }),
   (o) => o.notes === 1 && /was not queued — its status file is not read yet/.test(o.said), [['taken as told', { watch: [["throw new Error('its status file is not read yet');", 'return true;']] }, (o) => o.notes === 0]]);
+await leg('… and one refused at a RISE is said in the journal and not told again: the item says it all the same',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.kills(5); S.statusHeld = true; await S.sample(96); S.statusHeld = false; await S.sample(95); return { notes: S.notes.length, text: S.said().text, journal: S.lines.join('\n') }; }),
+  (o) => o.notes === 0 && o.text === NAMED && /s-a: a note \(memory-program-gone\) was not queued — its status file is not read yet/.test(o.journal), [['refused without a word', { watch: [["throw new Error('its status file is not read yet');", 'return false;']] }, (o) => o.notes === 0 && !/was not queued/.test(o.journal)]]);
 const ssrc = fs.readFileSync(path.join(ROOT, 'src/session-status.js'), 'utf8');
 const noRow = COPY.load('src/session-status.js', editAnchor(ssrc, "  'memory-program-gone': (n) => require('./memory-pressure').renderGoneNotice(n),\n", '', 'src/session-status.js'), 'no-row');
 const shown = (M) => M.NOTICE_KINDS.includes(MP.GONE_NOTICE_KIND) && M.SessionStatusManager.renderNotice({ kind: MP.GONE_NOTICE_KIND, text: TOLD }) === `<system-reminder>\n${TOLD}\n</system-reminder>`;
