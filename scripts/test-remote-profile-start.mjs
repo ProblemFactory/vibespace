@@ -693,8 +693,8 @@ console.log('— ②c whose a browser profile is: kept in its folder, asked by e
   const askC = async (caps, params) => { let sent = null; const self = { connect: async () => ({ info: { capabilities: caps, daemonVersion: '2.369.453' } }), _request: async (m) => { sent = m; return { result: { ok: true } }; } }; try { await DeviceManager.prototype.browserServe.call(self, 'start', params); return { sent }; } catch (e) { return { thrown: e.code, message: e.message, sent }; } };
   const OLDER = ['browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts'], P = { profileId: w.id, hub: X, hubName: 'desk-one' };
   const c1 = await askC(OLDER, { ...P, take: { owner: X, browser: null } }), c2 = await askC(OLDER, P), c0 = await askC(OLDER, { profileId: w.id }), c3 = await askC([...OLDER, 'browser-owner'], { ...P, take: { owner: X, browser: null } });
-  ok(c1.thrown === 'owner_unsupported' && c1.sent === null && /updates it by itself when the machine next connects/.test(c1.message) && c2.sent.params.hub === X && c3.sent.params.take.owner === X && c0.sent.timeoutMs === 120_000 && c2.sent.timeoutMs === 120_000 && c3.sent.timeoutMs === 180_000,
-    'AN OLDER AGENT keeps no owner: the press is refused by name before it is asked; a plain start is asked as before (it does not read the hub\'s name); a start has 120 s, with a name or without one (its own calls added up: ②d leg 12), a press longer (it closes a browser before it starts one)', { c1, c2: !!c2.sent, c3: !!c3.sent });
+  ok(c1.thrown === 'owner_unsupported' && c1.sent === null && /updates it by itself when the machine next connects/.test(c1.message) && c2.sent.params.hub === X && c3.sent.params.take.owner === X && c0.sent.timeoutMs === 130_000 && c2.sent.timeoutMs === 130_000 && c3.sent.timeoutMs === 180_000,
+    'AN OLDER AGENT keeps no owner: the press is refused by name before it is asked; a plain start is asked as before (it does not read the hub\'s name); a start has 130 s, with a name or without one (its own calls added up: ②d leg 12), a press longer (it closes a browser before it starts one)', { c1, c2: !!c2.sent, c3: !!c3.sent });
   ok(/capabilities: \[[^\]]*'browser-owner'[^\]]*\]/.test(fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8')), 'the agent announces `browser-owner`');
 }
 
@@ -707,20 +707,22 @@ console.log('— ②d the WebMCP testing interface on a paired machine: the laun
   const V = require('../src/browser-verbs.js'), RT = require('../src/browser-facts.js'), ID = 'bp-0b411201', NS = 'vs-' + ID, GONE = noProcessPid(3);
   const X = 'habcdefghij', Y = 'hzyxwvutsrq', MINE = { pid: process.pid, starttime: RT.procStart(process.pid) }, NAMES = { noWebmcp: false }, NO_DISPLAY = require('../src/browser-display.js').displayVerdict({ env: {}, runtimeDir: null, entries: [] });
   const SRC_W = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), MW = mutantCopies('rps-webmcp', REPO);
-  const red = (name, from, to) => MW.load('src/browser-serve.js', anchored(SRC_W, from, to, name), name);
+  const red = (name, ...edits) => { let t = SRC_W; for (let i = 0; i < edits.length; i += 2) t = anchored(t, edits[i], edits[i + 1], name); return MW.load('src/browser-serve.js', t, name); };
+  const LAUNCHES = ['    if (at.runs) {', '    if (false) {', 'fresh = !at.no && !at.runs;', 'fresh = true;'];   // a start that never looks whether a browser runs
   const driven = (name, { config, runs = null, file = undefined, table = true, stays = false } = {}) => {   // `table` false: a process table that names no driver (a Mac's); `stays`: the driver's process outlives its close
-    const m = machine('w-' + name), calls = [], said = [], view = S.webmcpFileOf(m.bs, NS), st = { pid: runs, chrome: !!runs, up: MINE.pid, deaf: 0, infos: 0, fails: 0, nopid: false, mute: false, onGet: null }, exes = [], cfgs = [], waits = [];
+    const m = machine('w-' + name), calls = [], said = [], view = S.webmcpFileOf(m.bs, NS), st = { pid: runs, chrome: !!runs, up: MINE.pid, deaf: 0, silent: false, noAddr: 0, infos: 0, fails: 0, nopid: false, mute: false, onGet: null }, exes = [], cfgs = [], waits = [];
     const say = (v) => fs.writeFileSync(path.join(m.home, '.agent-browser', 'config.json'), typeof v === 'string' ? v : JSON.stringify(v));
     if (config !== undefined) say(config);
     if (file !== undefined) { fs.mkdirSync(path.dirname(view), { recursive: true }); fs.writeFileSync(view, typeof file === 'string' ? file : JSON.stringify(file)); }
     const driver = (bin, args, opts, cb) => {
       const done = (data) => cb(null, JSON.stringify({ success: true, data }) + '\n', '');
       waits.push(opts.timeout);
-      if (args[0] === 'session') { st.infos++; if (st.deaf > 0) { st.deaf--; return cb(new Error('the driver did not answer'), '', ''); } return done({ active: !!st.pid && !st.mute, pid: st.nopid || st.mute ? null : st.pid, version: '0.38.2' }); }
+      if (args[0] === 'session') { st.infos++; if (st.deaf > 0) { st.deaf--; return cb(Object.assign(new Error('Command failed'), { killed: st.silent }), '', ''); } return done({ active: !!st.pid && !st.mute, pid: st.nopid || st.mute ? null : st.pid, version: '0.38.2' }); }
       calls.push(`${args[0]}:${opts.env[V.WEBMCP_KEY] === undefined ? '-' : opts.env[V.WEBMCP_KEY]}`);
       exes.push(opts.env.AGENT_BROWSER_EXECUTABLE_PATH || null); cfgs.push(opts.env.AGENT_BROWSER_CONFIG || null);
       if (args[0] === 'open') { st.pid = st.pid || st.up; if (st.fails > 0) { st.fails--; return cb(new Error('Command failed'), '', 'the driver refused'); } st.chrome = true; return done({}); }
       if (args[0] === 'close') { if (!stays) st.pid = null; st.chrome = false; return done({}); }
+      if (st.noAddr > 0) { st.noAddr--; return cb(new Error('Command failed'), '', 'it gave no address'); }
       if (st.onGet) st.onGet();
       return done({ url: `ws://127.0.0.1:${CDP_PORT}/devtools/browser/x` });
     };
@@ -748,22 +750,22 @@ console.log('— ②d the WebMCP testing interface on a paired machine: the laun
 
   // 3 · A BROWSER THAT RUNS AT THE AGENT'S UPDATE keeps the view it was started with; its next launch is off
   const w3 = driven('update', { runs: MINE.pid }), on3 = await w3.run(['cdp-url', 'start', 'cdp-url']), f3 = w3.stamp(), next3 = await w3.run(['stop', 'start', 'cdp-url']);
-  ok(on3 === 'get:- open:- get:- get:-' && f3 === null && next3 === 'close:- open:1 get:1 get:1' && w3.stamp() !== null, 'a browser an older agent started: its address, a start that joins it and its Stop carry nothing (what the pair would do to it: leg 11); the next launch carries it', { on3, f3, next3 });
-  const r3 = await driven('red-update', { runs: MINE.pid }).run(['start'], red('every-start-is-a-launch', 'fresh = !at.no && !at.runs;', 'fresh = true;'));
+  ok(on3 === 'get:- get:- get:-' && f3 === null && next3 === 'close:- open:1 get:1 get:1' && w3.stamp() !== null, 'a browser an older agent started: its address, a start that joins it (r15288: nothing opened) and its Stop carry nothing (what the pair would do to it: leg 11); the next launch carries it', { on3, f3, next3 });
+  const r3 = await driven('red-update', { runs: MINE.pid }).run(['start'], red('every-start-is-a-launch', ...LAUNCHES));
   ok(r3 === 'open:1 get:1', 'RED (nobody asks whether one runs): the pair is laid on a running browser that was started without it', r3);
 
-  // 4 · THE CONFIG NAMES IT SINCE: the process keeps its view, the next launch follows the person's word
+  // 4 · THE CONFIG NAMES IT SINCE: the process keeps its view, the next launch follows the person's word — also where the driver's tool failed before it said whether one runs
   const w4 = driven('since'); await w4.ask('start'); w4.say(NAMES);
-  const on4 = await w4.run(['start', 'cdp-url']), f4 = w4.stamp(), next4 = await w4.run(['stop', 'start', 'cdp-url']);
-  ok(on4 === 'open:1 get:1 get:1' && f4 !== null && next4 === 'close:1 open:- get:- get:-' && w4.stamp() === null, 'the config names the feature while the browser runs: every call keeps the view of its launch; stopped and started again, theirs stands and the file is gone', { on4, f4, next4 });
-  const w4r = driven('red-since'); await w4r.ask('start'); w4r.say(NAMES);
+  const on4 = await w4.run(['start', 'cdp-url']); w4.st.deaf = 1; const deaf4 = await w4.run(['start']), f4 = w4.stamp(), next4 = await w4.run(['stop', 'start', 'cdp-url']);
+  ok(on4 === 'get:1 get:1' && deaf4 === 'open:1 get:1' && f4 !== null && next4 === 'close:1 open:- get:- get:-' && w4.stamp() === null, 'the config names the feature while the browser runs: every call keeps the view of its launch; stopped and started again, theirs stands and the file is gone', { on4, deaf4, f4, next4 });
+  const w4r = driven('red-since'); await w4r.ask('start'); w4r.say(NAMES); w4r.st.deaf = 1;
   const r4 = await w4r.run(['start'], red('config-of-the-moment', 'const pair = fresh ? plan.webmcp : webmcpEnvOf(bs, ns);', 'const pair = plan.webmcp;'));
-  ok(r4 === 'open:- get:1', 'RED (the config of the moment decides a running browser\'s call): the start that joins it asks under another view than its launch\'s', r4);
+  ok(r4 === 'open:- get:1', 'RED (the config of the moment decides, where the driver\'s tool failed): the start asks a running browser under another view than its launch\'s', r4);
 
   // 5 · THE FILE NAMES A PROCESS, not itself: one an older agent left behind proves nothing about the browser that runs now
   const stale5 = { gone: { pid: GONE, starttime: 1 }, recycled: { pid: MINE.pid, starttime: Number(MINE.starttime) + 1 }, nostart: { pid: MINE.pid }, nullstart: { pid: MINE.pid, starttime: null }, torn: '{"pid":', empty: {}, words: '"x"' };
   const w5 = {}; for (const [k, file] of Object.entries(stale5)) w5[k] = await driven('stale-' + k, { runs: MINE.pid, file }).run(['cdp-url', 'start', 'stop']);
-  ok(Object.values(w5).every((c) => c === 'get:- open:- get:- close:-'), 'a file whose process is gone, whose number is another process\'s now, or that names none: the running browser\'s calls carry nothing', w5);
+  ok(Object.values(w5).every((c) => c === 'get:- get:- close:-'), 'a file whose process is gone, whose number is another process\'s now, or that names none: the running browser\'s calls carry nothing', w5);
   const r5 = await driven('red-exists', { runs: MINE.pid, file: stale5.gone }).run(['cdp-url'], red('existence-is-the-view', 'return s && F.pidAlive(s.pid) && F.sameProcess(s.pid, s.starttime) ?', 'return s ?'));
   const r5n = await driven('red-number', { runs: MINE.pid, file: stale5.recycled }).run(['cdp-url'], red('the-number-alone', ' && F.sameProcess(s.pid, s.starttime) ?', ' ?'));
   ok(r5 === 'get:1' && r5n === 'get:1', 'RED (the file\'s existence is the view; the number without its start): an address ask carries the switch to a browser an older agent started without it (what that does to it: leg 11)', { r5, r5n });
@@ -788,10 +790,22 @@ console.log('— ②d the WebMCP testing interface on a paired machine: the laun
   const w6f = driven('fails'); w6f.st.fails = 1; const s6f = await w6f.ask('start'), at6f = w6f.calls.join(' '), f6f = w6f.stamp(), next6f = await w6f.run(['cdp-url', 'start', 'cdp-url']);
   ok(s6f.ok === false && s6f.code === 'launch_failed' && at6f === 'open:1' && f6f === null && next6f === 'get:- open:1 get:1 get:1' && w6f.stamp() !== null, 'a start whose launch fails with its driver\'s process left standing: no file, a call in between carries nothing, the next start launches with the pair and writes it', { s6f, at6f, f6f, next6f });
 
-  // 7 · THE DRIVER DID NOT SAY WHETHER ONE RUNS: what the file proves is carried, nothing is written
+  // 7 · THE DRIVER'S TOOL FAILED BEFORE IT SAID WHETHER ONE RUNS: what the file proves is carried, nothing is written. One that did not answer in
+  // the bound is another case: a browser may stand there with its driver held, and the start is refused by name (r15305)
   const w7 = driven('deaf-stamped'); await w7.ask('start'); w7.st.deaf = 1; const c7 = await w7.run(['start']), f7 = w7.stamp();
   const w7u = driven('deaf-unknown', { runs: MINE.pid }); w7u.st.deaf = 1; const c7u = await w7u.run(['start']);
-  ok(c7 === 'open:1 get:1' && f7 !== null && c7u === 'open:- get:-' && w7u.stamp() === null, 'the first question unanswered: a browser the file proves keeps the pair, one nobody knows gets none and no file is written', { c7, f7, c7u });
+  ok(c7 === 'open:1 get:1' && f7 !== null && c7u === 'open:- get:-' && w7u.stamp() === null, 'the first question failed: a browser the file proves keeps the pair, one nobody knows gets none and no file is written', { c7, f7, c7u });
+  const held7 = async (name, T = S) => { const v = driven(name); await v.ask('start'); v.say(NAMES); Object.assign(v.st, { deaf: 1, silent: true }); v.calls.length = 0; const r = await v.ask('start', T); return { said: r.ok ? 'ok' : r.code, did: v.calls.join(' '), kept: v.stamp() !== null }; };
+  const h7 = await held7('silent'), h7r = await held7('red-silent', red('silence-is-a-failure', '    if (at.silent) return ', '    if (false) return '));
+  ok(h7.said === 'browser_unread' && h7.did === '' && h7.kept && h7r.said === 'ok' && h7r.did === 'open:1 get:1', 'a driver that does not answer in the bound: the start is refused by name, nothing is launched and the file stands (RED, silence taken for a failed tool: a page is opened over the browser that may run)', { h7, h7r });
+
+  // 7b · A DRIVER NO TABLE NAMES GIVES NO ADDRESS: it is launched into (r15288). An address not given does not prove that nothing runs, so the
+  // launch lays nothing new: what the file proves is carried, nothing is written
+  const w7n = driven('no-address', { runs: MINE.pid, table: false }); w7n.st.noAddr = 1; const c7n = await w7n.run(['start']);
+  const w7s = driven('no-address-stamped', { table: false }); await w7s.ask('start'); w7s.st.noAddr = 1; const c7s = await w7s.run(['start']);
+  const w7r = driven('red-no-address', { runs: MINE.pid, table: false }); w7r.st.noAddr = 1; const r7 = await w7r.run(['start'], red('no-address-is-nothing-runs', 'fresh = !at.no && !at.runs;', 'fresh = !at.no;'));
+  ok(c7n === 'get:- open:- get:-' && w7n.stamp() === null && c7s === 'get:1 open:1 get:1' && w7s.stamp() !== null, 'a driver no process table names, and it gives no address: launched into without the pair and without a file; one the file proves keeps the pair', { c7n, c7s });
+  ok(r7 === 'get:- open:1 get:1', 'RED (no address read as «nothing runs»): the pair is laid where a browser may stand that was started without it', r7);
 
   // 8 · THE FILE CANNOT BE WRITTEN after the launch: the browser runs, the journal says it, its later calls carry nothing
   const w8 = driven('unwritable'); fs.mkdirSync(path.join(`${w8.view}.${process.pid}.tmp`, 'x'), { recursive: true });   // its temp's name is taken by a folder
@@ -809,7 +823,7 @@ console.log('— ②d the WebMCP testing interface on a paired machine: the laun
   ok(s9.ok === true && w9.st.infos === 2 && w9.calls.join(' ') === 'open:1 get:1' && s9p.ok === true && w9p.st.infos === 3 && w9p.calls.join(' ') === 'close:- open:1 get:1', 'a VibeSpace\'s first start asks the driver once before its launch (and once after); a person\'s press closes the older browser under its own view and launches with the pair', { infos: w9.st.infos, calls: w9.calls, s9p, pressInfos: w9p.st.infos, press: w9p.calls });
   const press9 = async (name, T = S) => { const v = driven(name, { runs: GONE, table: false, stays: true }); await v.ask('start', T, { hub: Y, take: { owner: 'none', browser: { pid: GONE, starttime: null } } }); return v.calls.join(' '); };
   const c9 = await press9('press-stays'), r9 = await press9('red-press-stays', red('asked-again-after-the-close', ' own.at = { runs: null };', ''));
-  ok(c9 === 'close:- open:1 get:1' && r9 === 'close:- open:- get:-', 'a press where the driver\'s process outlives its close and no table names it: the folder\'s lock is free, so it is a launch (RED, the driver asked again: that process reads as the browser just closed, and the new one starts without the pair)', { c9, r9 });
+  ok(c9 === 'close:- open:1 get:1' && r9 === 'close:- get:-', 'a press where the driver\'s process outlives its close and no table names it: the folder\'s lock is free, so it is a launch (RED, the driver asked again: that process reads as a browser that runs, and the start joins what the press has just closed)', { c9, r9 });
 
   // 10 · BESIDE THE OTHER VIEWS: a chosen build and the pair ride together, to the Stop
   const w10 = driven('build'), exe10 = path.join(w10.m.home, '.agent-browser', 'browsers', 'chrome-148.0.1.1', 'chrome');
@@ -839,7 +853,7 @@ console.log('— ②d the WebMCP testing interface on a paired machine: the laun
     return { at, again: fake.relaunches().map((x) => `${x.verb}: ${x.from} to ${x.to}`) };
   };
   const AGENT_BEFORE = red('an-agent-before-this-row', 'const pair = fresh ? plan.webmcp : webmcpEnvOf(bs, ns);', 'const pair = {};');
-  const w11 = await played('same', S), r11 = await played('red', red('a-start-always-launches', 'fresh = !at.no && !at.runs;', 'fresh = true;'));
+  const w11 = await played('same', S), r11 = await played('red', red('a-start-always-launches', ...LAUNCHES));
   ok(JSON.stringify(w11) === JSON.stringify({ at: { older: 'on 1', joined: 'on 1', asked: 'on 1', stopped: 'none', next: 'off 1', nextAsked: 'off 1' }, again: [] }),
     'a browser an older agent started, over a driver that keeps the launch identity: a start that joins it, an address ask and the Stop leave it the SAME browser; the next one is launched off and its calls keep it', w11);
   ok(r11.again.length === 1 && r11.again[0] === 'open about:blank: 1 to 2' && r11.at.joined === 'off 2', 'RED (nobody asks whether one runs): the start that joins it closes the browser and starts another', r11);
@@ -850,22 +864,25 @@ console.log('— ②d the WebMCP testing interface on a paired machine: the laun
   const FIXED = require('../src/socket-dir.js').LOOK_MS + require('../src/desktop-display.js').CTYPE_START_MS + bound('src/browser-facts.js', /async function probeDisplay\(\{[^}]*connectMs = (\d+)/);   // asked before the calls: the socket folder's look, the character type's walk, the display's sockets (all at once)
   const waitOf = async (params, DM = DeviceManager) => { let ms = null; await DM.prototype.browserServe.call({ connect: async () => ({ info: { capabilities: ['browser-serve', 'browser-owner'] } }), _request: async (m) => { ms = m.timeoutMs; return { result: { ok: true } }; } }, 'start', params); return ms; };
   const TAKE = { hub: Y, take: { owner: 'none', browser: { pid: GONE, starttime: null } } };
+  const again12 = async (v) => { await v.ask('start', S, { hub: X }); };
   const ROADS = {
-    'an older VibeSpace': [{}], 'a first start': [{ hub: X }], 'its next start': [{ hub: X }, async (v) => { await v.ask('start', S, { hub: X }); await v.ask('stop', S, { hub: X }); }],
+    'an older VibeSpace': [{}], 'a first start': [{ hub: X }], 'its next start': [{ hub: X }, async (v) => { await again12(v); await v.ask('stop', S, { hub: X }); }], 'one that runs is joined': [{ hub: X }, again12],
+    'no table names its driver, and it gives no address': [{ hub: X }, async (v) => { await again12(v); v.st.noAddr = 1; }, { table: false }],   // asked, launched into, asked again: the longest
     'the launch fails': [{ hub: X }, (v) => { v.st.fails = 1; }], 'not active after it': [{ hub: X }, (v) => { v.st.mute = true; }],
     'another\'s by the end': [{ hub: X }, (v) => { v.st.onGet = () => fs.writeFileSync(path.join(S.placeOf(v.m.bs, ID).dir, S.OWNER_FILE), JSON.stringify({ hub: Y, at: 1, name: 'desk-two' })); }],
   };
   const road = async (name, params, before, T, more = {}) => { const v = driven(name, more); if (before) await before(v); v.waits.length = 0; const r = await v.ask('start', T, params); return { ms: v.waits.reduce((a, b) => a + b, 0) + FIXED, calls: v.waits.length, said: r.ok ? 'ok' : r.code }; };
-  const roads = async (tag, T = S) => { const o = {}; let i = 0; for (const [k, [params, before]] of Object.entries(ROADS)) o[k] = await road(`wait-${tag}-${i++}`, params, before, T); return o; };
+  const roads = async (tag, T = S) => { const o = {}; let i = 0; for (const [k, [params, before, more]] of Object.entries(ROADS)) o[k] = await road(`wait-${tag}-${i++}`, params, before, T, more); return o; };
   const longest = (o) => Math.max(...Object.values(o).map((x) => x.ms));
   const r12 = await roads('now'), press12 = await road('wait-press', TAKE, (v) => { v.st.up = GONE; }, S, { runs: GONE }), press12ms = press12.ms + 2 * S.STOP_GRACE_MS;   // a press: its close's grace, then the folder's lock, each STOP_GRACE_MS at most (0 in these scenes)
   const wait12 = [await waitOf({}), await waitOf({ hub: X }), await waitOf(TAKE)];
-  ok(Object.values(r12).map((x) => x.said).join(' ') === 'ok ok ok launch_failed launch_failed another_hub' && press12.said === 'ok' && Object.values(r12).every((x) => x.calls >= 3 && x.ms <= wait12[0] && x.ms <= wait12[1]) && press12ms <= wait12[2],
+  ok(Object.values(r12).map((x) => `${x.said} ${x.calls}`).join(' · ') === 'ok 4 · ok 4 · ok 4 · ok 3 · ok 5 · launch_failed 3 · launch_failed 4 · another_hub 4' && press12.said === 'ok' && Object.values(r12).every((x) => x.ms <= wait12[0] && x.ms <= wait12[1]) && press12ms <= wait12[2],
     'every road of a start, its calls\' bounds added up, ends inside the wait of the hub that asked: a plain start\'s, one that names its VibeSpace, a person\'s press', { r12, press12ms, wait12, FIXED });
   ok(longest(r12) + 15000 > wait12[1], '…with less than one more call to spare: a call added to a start is seen here', { longest: longest(r12), wait: wait12[1] });
   const more12 = await roads('red-more', red('one-more-question', '    const r = await bs.runtime.launch(ns, {', '    await bs.runtime.info(ns, { dir });\n    const r = await bs.runtime.launch(ns, {')), late12 = await roads('red-late', red('asked-before-its-owner', "!own.proven && mine() && (await runsNow(", "!own.proven && (await runsNow("));
-  const { DeviceManager: Was12 } = MW.load(CSRC, anchored(fs.readFileSync(path.join(REPO, CSRC), 'utf8'), "action === 'start' ? 120000 : 90000", '90000', 'the wait for a start'), 'the-wait-of-the-release'), was12 = await waitOf({ hub: X }, Was12);
-  ok(longest(more12) > wait12[1] && late12['another\'s by the end'].ms > wait12[1] && was12 === 90000 && longest(r12) > was12, 'RED (one question more before the launch; a failed start that asks before it looks whose the folder is; the release\'s wait of 90 s): each runs over', { more: longest(more12), late: late12['another\'s by the end'], was12 });
+  const { DeviceManager: Was12 } = MW.load(CSRC, anchored(fs.readFileSync(path.join(REPO, CSRC), 'utf8'), "action === 'start' ? 130000 : 90000", '90000', 'the wait for a start'), 'the-wait-of-the-release'), was12 = await waitOf({ hub: X }, Was12), END12 = 'another\'s by the end';
+  ok(longest(more12) > wait12[1] && was12 === 90000 && longest(r12) > was12, 'RED (one question more before the launch; the release\'s wait of 90 s): each runs over', { more: longest(more12), was12 });
+  ok(late12[END12].ms === r12[END12].ms + 15000 && late12[END12].calls === r12[END12].calls + 1, 'RED (a failed start that asks before it looks whose the folder is): one question more, up to 15 s, with nothing to give back', { late: late12[END12], now: r12[END12] });
 }
 
 // ═══ ③ THE HUB: keeper + access layer + routes over the fake machines ═══

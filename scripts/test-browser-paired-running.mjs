@@ -110,7 +110,7 @@ console.log('— a start of VibeSpace leaves a paired machine\'s browser as it i
       return say(verb === 'get cdp-url' ? { cdpUrl: `ws://127.0.0.1:${m.port}/devtools/browser/${m.daemon.id}` } : { url: args[1] });
     };
     const home = path.join(ROOT, `ah${++seq}`); fs.mkdirSync(home, { recursive: true });
-    m.runs = (Mod) => { const bs = Mod.install({ env: { PATH: PATH_ENV, HOME: home }, homeDir: home, execFileImpl: driver }); m.agent = async (action, params) => { const r = await Mod.runBrowserServeOp(bs, action, params); return m.say ? m.say(action, r) : r; }; };
+    m.runs = (Mod) => { const bs = m.bs = Mod.install({ env: { PATH: PATH_ENV, HOME: home }, homeDir: home, execFileImpl: driver }); m.agent = async (action, params) => { const r = await Mod.runBrowserServeOp(bs, action, params); return m.say ? m.say(action, r) : r; }; };
     m.runs(agent);
     m.hosts = { isLocal: (id) => !id || id === 'local', get: (id) => ({ id }), deviceBounded: async () => ({ browserServe: (action, params) => m.agent(action, params), tcpForward }) };
     return m;
@@ -231,6 +231,19 @@ console.log('— a start of VibeSpace leaves a paired machine\'s browser as it i
   ok(update.restarts === 1 && update.asks.length === 0 && update.state === 'ready' && update.first.pid !== update.now.pid && update.rec.pid === update.now.pid && update.rec.driverIdle === null, 'r15261: the update itself — a browser the release opened again at an earlier start (that one restart) is NOT closed at this one: it is proven by its id, and the record names its driver from here on', seen(update));
   const updateAsked = await scene([...ONCE, [K, S]], CHANGED.another);
   ok(updateAsked.restarts === 1 && updateAsked.asks.length === 1 && updateAsked.asks[0] === null && updateAsked.state === 'ready' && updateAsked.rec.pid === updateAsked.now.pid, '…nor where it cannot be proven: its driver is asked under what IT was started with, none', seen(updateAsked));
+  // …AND THE MACHINE'S OWNER (row B-456e) MEETS THAT UPDATE: the release's agent kept no owner, so the new one gives a running browser's address, or
+  // closes it, only to the VibeSpace whose record names its driver — and the release's record names the driver BEFORE its ask. The browser's own
+  // id proves it, the adoption writes the driver that runs, and from then on the machine knows the browser as this VibeSpace's
+  const agentNone = MA.load(SF, editAnchor(wasText, 'hub = p.hub == null ? null : String(p.hub), take', 'hub = null, take', SF), 'agent-that-keeps-no-owner');
+  const ownerIn = (m, id) => S.ownerOf(S.placeOf(m.bs, id).dir).state;
+  const stopsIt = async (m, k, id) => {
+    const at = { state: k.browserOf(id).state, asked: m.asks.length, restarts: m.restarts, owner: ownerIn(m, id) };
+    await k.stop(id); at.gone = m.daemon === null; at.known = ownerIn(m, id);
+    await k.attach({ profileId: id, browserKey: KEY_P, sessionId: 'sess-p' }); at.next = k.browserOf(id).state; return at;
+  };
+  const owned = await scene([[hubWas, agentNone], [hubWas, agentNone], [K, S]], null, {}, stopsIt), redOwned = await scene([[hubWas, agentNone], [hubWas, agentNone], [compared, S]]);
+  ok(JSON.stringify(owned.after) === JSON.stringify({ state: 'ready', asked: 0, restarts: 1, owner: 'none', gone: true, known: 'named', next: 'ready' }), 'row B-4112 beside B-456e: a browser of the release, opened again by it once, no owner on its machine: the update shows it (its driver asked nothing), its Stop is accepted and names the owner, the next use starts it', JSON.stringify(owned.after));
+  ok(redOwned.state === 'stopped' && redOwned.rec.elsewhere && redOwned.rec.elsewhere.state === 'unknown' && redOwned.now.id !== null && redOwned.asks.length === 0, '…RED (the driver\'s number and start asked to agree, the same copy): the machine refuses this VibeSpace its own person\'s browser, whose it is «unknown»', JSON.stringify({ seen: JSON.parse(seen(redOwned)), elsewhere: redOwned.rec.elsewhere || null }));
 
   // r15288 (3): THE RECORD READS «stopped» OVER A BROWSER THAT RUNS — its machine was silent at a start of VibeSpace. The next use of the
   // profile JOINS it as it stands: nothing is opened over the person's active tab, whatever its driver was started with

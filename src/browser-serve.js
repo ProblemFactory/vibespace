@@ -603,7 +603,7 @@ async function runOp(bs, action, params, own) {
     if (pick.no) return { ...pick.no, display: plan.fact };
     const buildEnv = pick.executablePath ? { AGENT_BROWSER_EXECUTABLE_PATH: pick.executablePath } : {};
     // row B-4112: a start that comes here launches. Where nothing runs it follows the config; where a driver stands that no table names
-    // and that gave no address, or nobody could say, what the file proves is carried and nothing is written
+    // and that gave no address, or its tool failed before it said, what the file proves is carried and nothing is written
     const fresh = !at.no && !at.runs;
     const pair = fresh ? plan.webmcp : webmcpEnvOf(bs, ns);
     { const no = own.note(had); if (no) return { ...no, display: plan.fact }; }   // B-456e: whose it is, written last before anything runs on it
