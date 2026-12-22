@@ -1748,6 +1748,44 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
                 `B-54e3 r15075 A PERMISSION ANSWER NEVER CUTS IT: the same, one answer through THE answer's door — every card there, once (${JSON.stringify(DG.answer)}); RED (the train's chat-ring.js): the oldest gone (${JSON.stringify(DR.answer)})`, JSON.stringify({ g: DG.answer, r: DR.answer }));
               ok(wholeD(DG.picture) && DG.picture.atDoor > 1300000 && DG.picture.own === 1 && DG.picture.picture && DG.picture.head && formedD(DR.picture) && DR.picture.atDoor === 0 && DR.picture.cards === 0 && DR.picture.own === 1 && !DR.picture.head,
                 `B-54e3 r15075 A PICTURE's LINE OVER 500 000 CHARACTERS: the send only appends; the stream's own trim cuts at the wrapper's next line and hands its cut to the head — every card there, once, and the picture's (${JSON.stringify(DG.picture)}); RED (the train's chat-ring.js): the send empties the whole ring, every older card gone (${JSON.stringify(DR.picture)})`, JSON.stringify({ g: DG.picture, r: DR.picture }));
+
+              // r15075 (e) THE LIVE TAIL IS FOLDED AT THE REBUILD's TURN, NEVER BEFORE THE ATTACH's WAITS — a SHOWN attach that says a person sees it
+              // reads, and another page's rebuild of the conversation is in flight at its rebuild call (a stand-in promise that counts its joins,
+              // placed when the attach's reader is made): while it waits there the stream writes one record; the wait over, the window has every
+              // record once, that one too. An OpenCode reader (the whole read, its tail folded by raw()) and an Antigravity one (its ring parsed by
+              // raw()). RED: the train's stamp, asked of raw() before the wait — the list stands from there, and the record is gone from the window
+              const WSHearly = require(mcA('b54e3-r15075-e', REPO).write('src/ws-handler.js', anchA(srcD('src/ws-handler.js'), "typeof sm.unfolded === 'function' ? sm.unfolded() : sm.raw()", 'sm.raw()', 'b54e3-r15075-e'), 'b54e3-r15075-e'));
+              const tailScene = async (W, tag, backend) => {
+                LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+                const headDir = dirOf(tag), sessionsE = new Map(), sid = `sb-${tag}`;
+                const s = { backend, mode: 'chat', backendSessionId: KID, cwd: '/srv/stand-in', buffer: R(1) + R(2) + R(3), clients: new Map(), name: sid, _normalizer: createMessageManager(backend, sid), _historyLoaded: false, _normEpoch: 1 };
+                sessionsE.set(sid, s);
+                const make = facD(sessionsE, headDir, ['default'], require(path.join(REPO, 'src/codex-session-store.js')).CodexSessionMessages, require(path.join(REPO, 'src/session-store.js')).SessionMessages, createRequire(path.join(REPO, 'src/server/mounts-plugins-wiring.js')));
+                let joins = 0, placed = false, open = null; const held = new Promise((r) => { open = r; });
+                const factory = (...a) => { const sm = make(...a); if (!placed) { placed = true; s._rebuildPromise = { then(ok1, no1) { joins++; return held.then(ok1, no1); } }; } return sm; };
+                const ctxE = new Proxy({ activeSessions: sessionsE, WS_OPEN: 1, BUFFERS_DIR: headDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
+                  broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: factory }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+                const onE = {}, wssE = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { onE[ev] = fn; } };
+                W.registerWsHandler(wssE, ctxE);
+                const h = {}, frames = [], sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } }; wssE.clients.add(sock); onE.connection(sock);
+                try {
+                  h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: LET_CAPS, seen: true }));
+                  const joined = await untilMs(() => joins > 0, 1000), early = frames.some((f) => f.type === 'attached');
+                  s.buffer += R(4); feedLive(s, JSON.parse(R(4)));   // the stream writes while the attach waits: the ring, and the manager this rebuild replaces
+                  s._rebuildPromise = null; open();
+                  const loaded = await untilMs(() => s._historyLoaded === true && frames.some((f) => f.type === 'attached'), 1000);
+                  const t = JSON.stringify(s._normalizer.messages.map((m) => m.content)), sent = JSON.stringify((frames.find((f) => f.type === 'attached') || {}).messages || []);
+                  return { formed: joined && !early && loaded, cards: [1, 2, 3, 4].map((k) => t.split(`record ${k}`).length - 1), answered: sent.includes('record 4') };
+                } finally { s._rebuildPromise = null; open(); }
+              };
+              const AGe = HREG.get('antigravity').store, warmWas = { t: AGe.warmTranscript, s: AGe.warmTaskState };
+              const TE = {}, TER = {};
+              try {
+                AGe.warmTranscript = async () => true; AGe.warmTaskState = async () => true;   // no store in the scratch home for the warm to read
+                for (const b of ['opencode', 'antigravity']) { TE[b] = await tailScene(WSH, `tail-${b}`, b); TER[b] = await tailScene(WSHearly, `tail-red-${b}`, b); }
+              } finally { AGe.warmTranscript = warmWas.t; AGe.warmTaskState = warmWas.s; }
+              ok(['opencode', 'antigravity'].every((b) => TE[b].formed && TE[b].cards.join() === '1,1,1,1' && TE[b].answered && TER[b].formed && TER[b].cards.join() === '1,1,1,0' && !TER[b].answered),
+                `B-54e3 r15075 (e): what the stream writes while a shown attach waits for another page's rebuild stands in the window — the live tail is folded at the rebuild's own turn (${JSON.stringify(TE)}); RED (the train's stamp, asked of raw() before the wait): the record is gone (${JSON.stringify(TER)})`, JSON.stringify({ TE, TER }));
             }
           }
 

@@ -1251,6 +1251,10 @@ class AcpSessionMessages {
   _ensureParsed() { if (!this._all) this._all = parseAcpBufferRecords(this._session?.buffer || ''); }
   get total() { this._ensureParsed(); return this._all.length; }
   raw() { this._ensureParsed(); const m = this._foldMark; if (m && m.live) this._foldTail(); else if (m && m.late) { this._foldMark = null; this._snapRing = null; this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = 'fold-late'; } return this._all; }
+  /** The records as the off-loop read left them (null before any) — nothing parsed, the live tail NOT folded: for a road that only asks
+   *  something of the list before the rebuild's own turn (主开发 r15075 (e): the shown attach's seed stamp, src/ws-handler.js). raw() folds
+   *  once and the list stands after it, so a raw() before the attach's waits lost what the stream wrote during them */
+  unfolded() { return this._all; }
   tail(n = 50) { this._ensureParsed(); return this._all.slice(-n); }
   slice(offset, limit) { this._ensureParsed(); return this._all.slice(offset, offset + limit); }
   get isStreaming() { return !!this.wrapperMeta()?.streaming; }
