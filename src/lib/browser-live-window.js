@@ -164,11 +164,12 @@ import { dialogFocusTarget } from './keyboard-yield.js'; // lane dialog-keys: wh
 import { PROXY_REFUSALS } from './browser-proxy-model.js'; // B-7aef (主开发 r2863): a launch's proxy refusal on this view's roads (Browse yourself, Resume, Restart)
 import { sayProxyRefusal } from './browser-proxy-dialog.js'; // … said with ITS press (the profile's own move, aimed at the id the hub's answer names)
 import { createTraceTimeline } from './browser-trace-view.js'; // agent browser P5 (§4.5 / D35): the Actions pane
+import { sayStop, stopToastOf } from './browser-trace-view.js'; // row B-456e U2: what a machine said to a Stop or a Quit, in the row's words
 import { shortModeBadge } from './live-bar-layout.js'; // lane I: the bar's never-fold badge words (the full sentence is its tooltip)
 import { createBarFold } from './bar-fold.js'; // lane I: the bar folds into ⋯ by priority — never wraps, never overlaps
 import { fitChipState, fitChipWords, pictureState, zoomAt, pinchStep, panStep, zoomClamp, isZoomed, transformCss, FIT_REPORT_MS, ZOOM_DOUBLE_TAP, ZOOM_NONE } from '../browser-fit.js'; // lane S4: the page is the pane's size, the picture clocks, the phone's pinch (PURE)
 import { browserFactWords, liveFollowPlan } from '../browser-fact.js'; // lane S2: THE browser fact — the view's names, and a view FOLLOWS its session's browser
-import { ownResumable, keptLineWords, startNoteWords } from '../browser-fact.js'; // lane browser-resume B (§3.9): may the user Resume its own browser, and the stopped line's words
+import { ownResumable, keptLineWords, startNoteWords, startSaid, startText } from '../browser-fact.js'; // lane browser-resume B (§3.9): may the user Resume its own browser, and the stopped line's words
 import { receiptBook, noteInputSent, noteInputReceipt, sweepInputReceipts } from '../browser-stream.js'; // lane S2: every input has a receipt
 import { restartRefusalWords } from './browser-build-model.js'; // B-53df: the Restart's refusal by its code (PURE words)
 import { humanEndChoices, humanRefusalText, humanSyncId, addressVerdict, humanShareLine, LAUNCH_CODES } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the user's own browsing — its end buttons, its refusals, the address row (PURE)
@@ -356,7 +357,7 @@ export function openBrowserLinked(app, { profileId, key, name = '', who = '', la
  * A refusal is said in the device's words (PURE humanRefusalText by its code; a launch-time refusal keeps the server's).
  */
 export async function browseYourself(app, profileId, { label = null } = {}) {
-  const r = await fetchJson(`/api/browser/profiles/${encodeURIComponent(String(profileId || ''))}/browse`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const r = startSaid(await fetchJson(`/api/browser/profiles/${encodeURIComponent(String(profileId || ''))}/browse`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), t);
   if (!r || r.error) {
     const code = r && r.code;
     // lane remote-profile-start: the profile's machine has no browser to run — said by name with ITS one command (Copy)
@@ -924,7 +925,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   async function doResume() {
     if (st.resuming || st.closed) return;
     st.resuming = true; renderResume();
-    const r = await fetchJson(`/api/browser/session/${encodeURIComponent(sessionId)}/resume`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: curRef() || EPHEMERAL_REF }) });
+    const r = startSaid(await fetchJson(`/api/browser/session/${encodeURIComponent(sessionId)}/resume`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: curRef() || EPHEMERAL_REF }) }), t);
     st.resuming = false;
     if (st.closed) return;
     if (!r || r.error) { renderResume(); if (r && PROXY_REFUSALS.includes(r.code)) { sayProxyRefusal(r, t('Could not resume the browser')); return; } showToast(t('Could not resume the browser: {why}', { why: resumeWhy(r) }), { type: 'error', duration: 7000 }); return; }   // B-7aef: a proxy's refusal with its press
@@ -1481,7 +1482,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const ref = curRef();
     if (!ref || st.restarting) return;
     st.restarting = true; renderDialog();
-    const r = await fetchJson(`/api/browser/session/${encodeURIComponent(sessionId)}/restart`, { method: 'POST', body: JSON.stringify({ ref }), headers: { 'Content-Type': 'application/json' } });
+    const r = startSaid(await fetchJson(`/api/browser/session/${encodeURIComponent(sessionId)}/restart`, { method: 'POST', body: JSON.stringify({ ref }), headers: { 'Content-Type': 'application/json' } }), t);
     st.restarting = false; renderDialog();
     if (r?.error && PROXY_REFUSALS.includes(r.code)) sayProxyRefusal(r, t('Could not restart the browser'));   // B-7aef: a proxy's refusal with its press
     else if (r?.error) showToast(t('Could not restart the browser: {why}', { why: restartRefusalWords(r, { label: String((st.target && st.target.label) || ''), human: humanRefusalText }, t) || String(r.error) }), { type: 'error' });
@@ -1848,7 +1849,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       if (!yes) return;
       const r = await fetchJson(`/api/browser/browse/${encodeURIComponent(H.key)}/quit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (!r || r.error) { showToast(t('Could not quit the browser: {why}', { why: String((r && r.error) || t('server unreachable')) }), { type: 'error' }); return; }
-      showToast(t('Stopped {label}', { label }), { duration: 4000 });
+      sayStop(r, label);   // row B-456e U2: what the machine said, as the row's Stop
       return;
     }
     const name = rowName((st.rows || []).find((x) => x.ref === q.ref) || q);
@@ -1858,7 +1859,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     if (!yes) return;
     const r = await fetchJson(`/api/browser/session/${encodeURIComponent(sessionId)}/stop`, { method: 'POST', body: JSON.stringify({ ref: q.ref }), headers: { 'Content-Type': 'application/json' } });
     if (!r || r.error) { showToast(r && r.code === 'browsing_yourself' ? humanRefusalText('browsing_yourself', { label: name, act: 'stop' }, t) : t('Could not quit the browser: {why}', { why: String((r && r.error) || t('server unreachable')) }), { type: 'error' }); return; }
-    showToast(t('Stopped — the next command starts it again'), { duration: 3000 });
+    if (stopToastOf(r, name).type) sayStop(r, name); else showToast(t('Stopped — the next command starts it again'), { duration: 3000 });   // row B-456e U2: a Stop its machine refused is never told as done
   }
   tabRowQuit.onclick = () => { closeAllTabs(); };
   const renderConsole = () => {
@@ -2107,7 +2108,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
           stop.disabled = true;
           const r = await fetchJson(`/api/browser/session/${encodeURIComponent(sessionId)}/stop`, { method: 'POST', body: JSON.stringify({ ref: x.ref }), headers: { 'Content-Type': 'application/json' } });
           if (!r || r.error) { stop.disabled = false; showToast(r && r.code === 'browsing_yourself' ? humanRefusalText('browsing_yourself', { label: x.label || '', act: 'stop' }, t) : ((r && r.error) || t('server unreachable')), { type: 'error' }); return; }
-          showToast(t('Stopped — the next command starts it again'), { duration: 3000 });
+          if (stopToastOf(r, name.textContent).type) sayStop(r, name.textContent); else showToast(t('Stopped — the next command starts it again'), { duration: 3000 });
           pop.remove(); refreshSet();
         };
         row.appendChild(stop);
@@ -2555,7 +2556,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
           // lane H verify r6 MINOR 1: `unstable: 'failing'` = every ask to start it again failed — it never came back to close
           st.error = m; st.stopped = m.code; noteStop(); st.stoppedHow = m.unstable || null; renderMode(); maybeShowSessions();
           setStatus(m.code === 'browser_unstable' ? (m.unstable === 'failing' ? t('This browser could not be started — VibeSpace stopped trying. Stop it in «Agent browser…», then the next command starts it fresh') : t('This browser keeps closing — VibeSpace stopped starting it again. Stop it in «Agent browser…», then the next command starts it fresh')) : t('Closed — the agent\'s next browser command starts it again, and this view reconnects then'), { reconnect: true, error: m.code === 'browser_unstable', agentBrowser: m.code === 'browser_unstable' });
-        } else if (m.state === 'error') { st.error = m; if (m.code === 'not-found') st.sessionEnded = true; setStatus(t('Live view unavailable: {why}', { why: String(m.error || m.code || '') }), { error: true, reconnect: true }); maybeShowSessions(); }
+        } else if (m.state === 'error') { st.error = m; if (m.code === 'not-found') st.sessionEnded = true; setStatus(t('Live view unavailable: {why}', { why: startText(m.error || m.code, t) }), { error: true, reconnect: true }); maybeShowSessions(); }
         else if (m.state === 'connecting') setStatus(t('Starting the browser stream…'));
         else if (m.state === 'upstream-open') { st.connected = true; st.reconnects = 0; st.openAt = Date.now(); if (st.stopped) { st.stopped = false; renderMode(); } setStatus(st.frames ? '' : t('Connected — waiting for the first frame…'), { hide: !!st.frames }); renderKbd(); syncKeyboard(); renderPicture(); }
         else if (m.state === 'upstream-closed') { st.connected = false; setStatus(t('Stream ended'), { error: true, reconnect: true }); syncKeyboard(); } // verify r2 (H1): the view stops owning — said at once
@@ -2845,7 +2846,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const r = await fetchJson(`/api/browser/browse/${encodeURIComponent(H.key)}/quit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     quitBtn.disabled = false;
     if (!r || r.error) { showToast(t('Could not quit the browser: {why}', { why: String((r && r.error) || t('server unreachable')) }), { type: 'error' }); return; }
-    showToast(t('Stopped {label}', { label: humanLabel() || String(profileId || '') }), { duration: 4000 });
+    sayStop(r, humanLabel() || String(profileId || ''));   // row B-456e U2: what the machine said, as the row's Stop
   };
   reBtn.onclick = () => {
     // lane browser-resume B: RESUME — the user's act (a POST): its own browser relaunched on the SAME directory with its tabs

@@ -3310,6 +3310,9 @@ await section(async () => {
         const callers = [...t.matchAll(/(?<!function )retireEphemeral\(([^)]*)\)/g)].map((c) => (/,\s*'([^']*)'\s*$/.exec(c[1]) || [])[1]);
         if (defn && STOP_WHYS.includes(defn[1]) && callers.length && callers.every((w) => STOP_WHYS.includes(w)) && (t.match(/\bstop\(\w+, \{ why \}\)/g) || []).length === 1) continue;
       }
+      // + THE STOP'S OWN SECOND ASK (主开发 r15851): inside the stop's own body, once, with the `why` its caller gave (that call is judged by this rule
+      //   itself), when the paired machine's stop it had joined broke off — that spelling, there and nowhere else: no new why comes in by it
+      if (args.trim() === 'profileId, { why, unused }' && t.split('stop(profileId, { why, unused })').length === 2) { const def = t.indexOf('async function stop(profileId, {'), end = def < 0 ? -1 : t.indexOf('\n  function ', def); if (def >= 0 && m.index > def && m.index < end) continue; }
       out.push(`stop(${args.trim()})`);
     }
     return out;
@@ -3347,6 +3350,8 @@ await section(async () => {
   const plantEnd = (f, stmt) => ({ ...code, [f]: code[f] + '\n' + stmt });
   const caughtEnd = PLANTS.slice(0, 5).map(([n, stmt]) => [n, Object.keys(offenders(plantEnd('src/server/desktop-app-keeper.js', stmt))).includes('src/server/desktop-app-keeper.js')]);
   ok(verdictOf(caughtEnd.every(([, c]) => c)), `§54b NEGATIVE CONTROL: the stop / park spellings OUTSIDE the block (a later reader of the verdict, an unlisted why, a bare stop) are caught too (${JSON.stringify(caughtEnd.filter(([, c]) => !c))})`);
+  const again = (stmt) => Object.keys(offenders(plantEnd('src/server/browser-keeper.js', stmt))).includes('src/server/browser-keeper.js'), keeperCode = code['src/server/browser-keeper.js'], elsewhere = { ...code, 'src/server/browser-keeper.js': keeperCode.replace('return stop(profileId, { why, unused });', 'return null;') + '\nasync function later(profileId, why, unused) { return stop(profileId, { why, unused }); }' };
+  ok(verdictOf(keeperCode.includes('return stop(profileId, { why, unused });') && again('async function later(profileId, why, unused) { return stop(profileId, { why, unused }); }') && Object.keys(offenders(elsewhere)).includes('src/server/browser-keeper.js')), '§54b NEGATIVE CONTROL: the stop\'s own second ask is let through inside the stop alone — the same spelling a second time, or outside it, is caught');
   const plantStored = plantEnd('src/server/browser-keeper.js', "function sweepHot() { for (const [id, l] of live) if (l.over) stop(id, { why: 'idle' }); }");
   ok(verdictOf(Object.keys(offenders(plantStored)).includes('src/server/browser-keeper.js')), '§54b NEGATIVE CONTROL: a later sweep that stops on the STORED live row\'s `over` (with an allow-listed why) is caught');
   ok(gateOf(/if \(why\) parkRunaway\(why\)/.test(code['src/opencode-serve.js'])) && verdictOf(/const why = v\.over;/.test(code['src/opencode-serve.js'])), '§54b the headless serve alone stops + parks, on the verdict\'s `over`');

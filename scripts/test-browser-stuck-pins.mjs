@@ -46,6 +46,16 @@ console.log('— the UI words: every kind × accept/dismiss × en/zh/ja (diction
   ok(liveKeys.every((k) => liveSrc.includes(`t('${k}'`) && k in zh && k in ja), 'the live view\'s own new toasts are literal t() keys with zh + ja entries');
 }
 
+console.log('①c the driver\'s words for a tab that does not answer (主开发 r15295 (2), lane bl-design)');
+{
+  // the sentences of its own source at the pinned 0.38.2 (cli/src/native/browser.rs `ensure_renderer_alive`), as its CLI prints an error; the first was recorded on a real 0.38.1 too
+  const SAID = ['tab is not responding and did not recover after activation', 'tab is not responding and Target.activateTarget timed out', 'tab is not responding and Target.activateTarget failed: CDP connection closed'].map((s) => `✗ ${s}`);
+  const got = (S) => SAID.map((s) => S.timedOutText(s)), f = path.join(REPO, 'src/browser-stuck.js'), Module = require('node:module');
+  const old = (() => { const m = new Module(f, null); m.filename = f; m.paths = Module._nodeModulePaths(path.dirname(f)); m._compile(anchored(fs.readFileSync(f, 'utf8'), 'tab is not responding and (?:did not recover|Target\\.activateTarget (?:timed out|failed))/', 'tab is not responding and did not recover/', 'the one sentence of the release'), f); return m.exports; })();   // stale-pins: kept — the release's pattern, written back by this red control
+  ok(got(ST).every(Boolean) && ST.timedOutText('✗ CDP command timed out: Page.navigate') && !["the page says: this tab is not responding and we are sorry", '✗ Target.activateTarget failed', '✓ Done', '', null].some((s) => ST.timedOutText(s)), 'timedOutText: each of the three sentences the driver ends its look at a silent tab with is a command that ran into a tab that never answered; other words are not', got(ST));
+  ok(JSON.stringify(got(old)) === '[true,false,false]', 'RED (the release\'s pattern): it knows one of the three, so a browser that answers nothing at all is noted as one that ANSWERED, and the count of its silences starts again', got(old));
+}
+
 console.log('② the notice wiring (source pin)');
 {
   const wsrc = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');

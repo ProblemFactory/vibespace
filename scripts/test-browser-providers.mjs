@@ -236,6 +236,13 @@ console.log('— ③ a real agentd answers browser-serve; an old daemon is never
   // {ok:false, code, error}); the ACCESS layer is where it becomes a coded throw (④)
   const bad = await dmReal.browserServe('start', { profileId: 'nope' }, { by: 'system:test' });
   ok(gateOf(bad) && bad.ok === false && bad.code === 'bad-request' && verdictOf(/profile id/.test(bad.error)), 'a machine-side refusal arrives as the machine\'s own {ok:false, code, error} object — never a throw across the wire');
+  // row B-456e: WHOSE THE PROFILE IS crosses the wire — announced in the hello, written on the machine, another hub refused by name
+  const HX = 'habcdefghij', HY = 'hzyxwvutsrq', oid = 'bp-0b0b456e';
+  const o1 = await dmReal.browserServe('start', { profileId: oid, hub: HX, hubName: 'desk-one' }, { by: 'system:test' });
+  const o2 = await dmReal.browserServe('stop', { profileId: oid, hub: HY }, { by: 'system:test' }), o3 = await dmReal.browserServe('status', { profileId: oid, hub: HY }, { by: 'system:test' });
+  const o4 = await dmReal.browserServe('stop', { profileId: oid, hub: HX }, { by: 'system:test' });
+  ok(conn.info.capabilities.includes('browser-owner') && o1.ok === true && o1.owner.claimed === 'new' && JSON.parse(fs.readFileSync(path.join(HOME, '.agent-browser', 'vs-' + oid, S.OWNER_FILE), 'utf8')).hub === HX && o2.ok === false && o2.code === 'another_hub' && o2.owner.name === 'desk-one' && o3.active === true && o4.ok === true && o4.closed === 1,
+    'a real agent announces `browser-owner`, writes the owner in the folder under ITS home, refuses another VibeSpace\'s stop by name with the browser still running, and serves the owner', { o1, o2, o3, o4 });
   // THE GATE: an OLD daemon (no capability) is never sent a frame
   const c2 = await dmReal.connect();
   const saved = c2.info.capabilities;

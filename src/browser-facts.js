@@ -675,7 +675,7 @@ function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, 
      *  other (never argv, never a log line); `argvPrefix` = the provider's
      *  launch flags before `open` (`-p <name>` / `--executable-path` +
      *  `--args --fingerprint=<seed>`, src/browser-switch.js launchArgsFor). */
-    async launch(ns, { dir, idleMs = 0, headed = null, url = 'about:blank', timeout = 60000, extraEnv = null, argvPrefix = null, cli = null } = {}) {
+    async launch(ns, { dir, idleMs = 0, headed = null, url = 'about:blank', timeout = B.START_BOUND_MS, extraEnv = null, argvPrefix = null, cli = null } = {}) {
       const extra = { ...(ns ? nsEnv(ns, dir) : {}), ...(extraEnv || {}), AGENT_BROWSER_IDLE_TIMEOUT_MS: String(Math.max(0, Number(idleMs) || 0)) };
       if (headed === true) extra.AGENT_BROWSER_HEADED = '1';
       if (headed === false) extra.AGENT_BROWSER_HEADED = '0';

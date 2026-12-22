@@ -69,6 +69,7 @@ import { hubRegistrationRow, draftLine } from './cli-registration-words.js'; // 
 import { mintShowVerdict } from '../oat-mint-model.js'; // PURE (lane heavy3-flake-races): a late answer never repaints over a newer push
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card (the same one the chat and the tour show)
 import { rowActionsFold } from './row-fold-model.js'; // PURE (lane phone-roster-fold): which of a phone row's buttons stand inline, which fold into its «…»
+import { startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
 import { FOLDED } from './bar-fold.js'; // the fold's ONE class (the chrome bars wear it too)
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
 
@@ -1745,7 +1746,7 @@ export function installManageAgents(App, ctx = {}) {
         const url = mint?.localUrl; if (!url) return;
         // the keeper's browse answer is idempotent (a second press focuses):
         // take the tab's key, point it at the URL, then the live window
-        const r = await fetchJson('/api/browser/profiles/' + encodeURIComponent(p.id) + '/browse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null);
+        const r = startSaid(await fetchJson('/api/browser/profiles/' + encodeURIComponent(p.id) + '/browse', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null), t);
         if (!r?.key) { showToast(r?.error || t('server unreachable'), { type: 'error' }); return; }
         await fetchJson('/api/browser/browse/' + encodeURIComponent(r.key) + '/navigate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) }).catch(() => null);
         this.browseYourself?.(p.id, { label });

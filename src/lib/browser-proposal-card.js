@@ -13,6 +13,7 @@ import { fetchJson, showToast } from './utils.js';
 import { UI_ICONS } from './icons.js';
 import { btn, el } from './channel-chrome.js';
 import * as SW from '../browser-switch.js';
+import { startText } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
 import { pressVerdict } from './press-arm.js'; // verify r1: an Approve counts only once it sat still where it was read
 import { passkeyCardWords } from '../browser-passkey.js'; // lane passkey-ui: THE passkey card's words (tray = chat = live banner)
 
@@ -57,7 +58,7 @@ export function proposalStateText(b, tt = t) {
   // decided before the update (its steps' words left with the backend they ran)
   if (x.state === 'approved') return tt(i18nKey('Approved — starting…'));
   if (x.state === 'done') return tt(i18nKey('Done.'));
-  if (x.state === 'failed') return tt(i18nKey('Failed while {step}: {error}'), { step: tt(i18nKey('starting')), error: o.error || tt(i18nKey('no reason was given')) });
+  if (x.state === 'failed') return tt(i18nKey('Failed while {step}: {error}'), { step: tt(i18nKey('starting')), error: startText(o.error, tt) || tt(i18nKey('no reason was given')) });
   if (x.state === 'rejected') return x.told ? tt(i18nKey('Rejected — the agent was told.')) : tt(i18nKey('Rejected — the agent is told the next time it opens {host}.'), { host: x.site });
   return null;
 }
@@ -79,7 +80,7 @@ function siteResetStateText(x, tt) {
   }
   if (x.state === 'failed') {
     const where = o.step === 'start' ? tt(i18nKey('starting the browser')) : o.step === 'clear' ? tt(i18nKey('clearing the site')) : tt(i18nKey('starting'));
-    return tt(i18nKey('Failed while {step}: {error}'), { step: where, error: o.error || tt(i18nKey('no reason was given')) });
+    return tt(i18nKey('Failed while {step}: {error}'), { step: where, error: startText(o.error, tt) || tt(i18nKey('no reason was given')) });
   }
   if (x.state === 'rejected') return x.told ? tt(i18nKey('Rejected — the agent was told.')) : tt(i18nKey('Rejected — the agent is told the next time it opens {host}.'), { host: x.site });
   return null;
@@ -159,7 +160,7 @@ export function listenProposalUpdates(app) {
   listening = true;
   app.ws.onGlobal((m) => {
     if (!m || m.type !== 'browser-proposal-updated' || !pressed.has(m.id)) return;
-    if (m.state === 'failed') { pressed.delete(m.id); const why = (m.outcome && m.outcome.error) || t('no reason was given'); showToast(String(m.id).startsWith('sr-') ? t('Clearing the site\'s login failed: {error}', { error: why }) : t('The proposal failed: {error}', { error: why }), { type: 'error' }); } // lane site-reset: its own words
+    if (m.state === 'failed') { pressed.delete(m.id); const why = startText(m.outcome && m.outcome.error, t) || t('no reason was given'); showToast(String(m.id).startsWith('sr-') ? t('Clearing the site\'s login failed: {error}', { error: why }) : t('The proposal failed: {error}', { error: why }), { type: 'error' }); } // lane site-reset: its own words
     else if (m.state === 'done') pressed.delete(m.id);
   });
 }

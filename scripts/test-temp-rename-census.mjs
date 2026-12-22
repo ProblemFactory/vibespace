@@ -453,7 +453,7 @@ function doorsVerdict(families, rows) {
 // module (each named in the leg: hub slices add them). The bundle's inputs are esbuild's own (build:agentd's flags, nothing
 // written); a SECOND build with the hub's helper planted into a bundled module shows the leg can see it carried.
 const DEVICE_DOOR = 'src/agentd/durable-file.js', HUB_DOOR = 'src/fd-close.js';
-const DEVICE_DOOR_TAKERS = Object.freeze(['src/agentd/agentd.js', 'src/agentd/self-retire.js', 'src/agentd/stream-mac.js', 'src/app-serve.js', 'src/desktop-mic.js', 'src/desktop-serve.js', 'src/migration-runner.js', 'src/opencode-serve.js', 'src/usage-cache-write.js']);   // + desktop-serve (B-93e7's last site, lane bl-machines-b, r5680): the desktop apps' store on a paired machine;   // + usage-cache-write (B-574d «usage-readings», 主开发 r5075 (B)): the person's set-aside's stub
+const DEVICE_DOOR_TAKERS = Object.freeze(['src/agentd/agentd.js', 'src/agentd/self-retire.js', 'src/agentd/stream-mac.js', 'src/app-serve.js', 'src/browser-serve.js' /* row B-456e: whose a browser profile's folder is */, 'src/desktop-mic.js', 'src/desktop-serve.js', 'src/migration-runner.js', 'src/opencode-serve.js', 'src/usage-cache-write.js']);   // + desktop-serve (B-93e7's last site, lane bl-machines-b, r5680): the desktop apps' store on a paired machine;   // + usage-cache-write (B-574d «usage-readings», 主开发 r5075 (B)): the person's set-aside's stub
 async function bundleInputs(plant = null) {
   const script = (JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).scripts || {})['build:agentd'] || '';
   const m = /esbuild src\/agentd\/agentd\.js ([^&]*?)--outfile=/.exec(script), flags = m ? m[1] : '';

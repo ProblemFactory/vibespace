@@ -288,8 +288,10 @@ function daemonDialogLine(text) {
 function stripDaemonDialogLines(text) {
   return str(text).split('\n').filter((l) => !/JavaScript [a-z]+ dialog is (?:blocking the page|open):/.test(l) && !/^\s*(?:Default prompt text: |Use `dialog accept)/.test(l)).join('\n');
 }
-/** A command that ran into the CLI's own timeout / a tab that never answered (measured words, 0.38.1). */
-function timedOutText(text) { return /CDP command timed out|tab is not responding and did not recover/.test(str(text)); }
+/** A command that ran into the CLI's own timeout / a tab that never answered. The driver's words at the pinned 0.38.2: its one look at a silent tab ends in THREE
+ *  sentences (cli/src/native/browser.rs `ensure_renderer_alive`): «… did not recover after activation» (recorded on 0.38.1 too), «… Target.activateTarget timed out» (a browser that answers
+ *  nothing at all) and «… Target.activateTarget failed: <why>». */
+function timedOutText(text) { return /CDP command timed out|tab is not responding and (?:did not recover|Target\.activateTarget (?:timed out|failed))/.test(str(text)); }
 
 /**
  * The brief's navigate verdict: one command's outcome from what the CLI can see.
@@ -1099,9 +1101,10 @@ function frameFieldsListed(listing) {
   }
   return false;
 }
-/** The driver's own «not found» words (measured: «✗ Element not found: #sel…», «✗ Frame not found») — a miss a frame of
- *  another site may explain; any other failure says nothing of frames. PURE. */
-const FRAME_MISS_RE = /\b(?:Element|Frame) not found\b/;
+/** The driver's own «not found» words (measured: «✗ Element not found: #sel…», «✗ Frame not found»; by its source at 0.38.2, the `find …` verbs and a list's
+ *  choice: «No element found: …», «No element found by …», «No element at index N for selector …», cli/src/native/actions.rs) — a miss a frame of another site may
+ *  explain; any other failure («No element in response» is a protocol error) says nothing of frames. PURE. */
+const FRAME_MISS_RE = /\b(?:Element|Frame) not found\b|\bNo element (?:found\b|at index \d)/;
 function frameMissText(text) { return FRAME_MISS_RE.test(str(text).slice(0, 65536)); }
 
 // ── lane browser-ui-prompts-r2 (B-ebfc): THE TWO MEASURED HANGS — a permission prompt and print, decided before they hold ──

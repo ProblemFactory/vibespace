@@ -223,7 +223,9 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   // P4 (§7.1–§7.3): the provider rows' typed refusals, the paired-machine rungs, the cdp provider
   provider_needs_local_key: 400, provider_local_only: 400, provider_lacks_capability: 400, cdp_port_required: 400,
   // P10 (§7.6 tier 3, D27 (b)): the consent gate on the local-window row, and "tier 3 is not a profile"
-  provider_needs_consent: 403, tier3_is_a_window_target: 409, cdp_unreachable: 502, host_needs_daemon: 409, host_unavailable: 503, op_failed: 502, no_cdp: 502, browser_unread: 503, stop_failed: 502,
+  provider_needs_consent: 403, tier3_is_a_window_target: 409, cdp_unreachable: 502, host_needs_daemon: 409, host_unavailable: 503, op_failed: 502, no_cdp: 502, stop_failed: 502,
+  // row B-456e U2: whose a paired machine's profile is — the machine's refusals by name, a copy's own, and the press
+  another_hub: 409, owner_unknown: 409, owner_unreadable: 409, owner_changed: 409, owner_unwritable: 502, owner_unsupported: 409, copy_unproven: 409, delete_changed: 409, hub_unnamed: 409, not_paired: 409, profile_busy: 409, folder_locked: 409, browser_unread: 503,
   // P6 (§6.2 / §6.5): a mediated profile with no proxy in this process / a browser that answered no CDP url
   // owner ruling A: a pin is an attachment default now — P6's `pin_refused` is gone (lane browser-windows: and `browser_busy`
   // with the retired drive claim — each conversation works in a window of its own)
@@ -328,6 +330,8 @@ function fail(res, e) {
     ...(e?.action ? { action: e.action } : {}), ...(Array.isArray(e?.waysOut) && e.waysOut.length ? { waysOut: e.waysOut } : {}), ...(e?.needsConfirm ? { needsConfirm: true } : {}), ...(e?.provider ? { provider: e.provider } : {}), ...(e?.integrationId ? { integrationId: e.integrationId } : {}),
     // lane H verify r2: a thrown `browser_paused` (an agent's detach while the user drives) carries when, like a resolve's; `profile_locked` names the holder pid
     ...(Number.isInteger(e?.takenAt) && e.takenAt > 0 ? { takenAt: e.takenAt, lastUserInputAt: e.lastUserInputAt || 0 } : {}), ...(Number.isInteger(e?.holderPid) ? { holderPid: e.holderPid } : {}),
+    ...(!agentRoad && e?.closed === true ? { closed: true } : {}),   // row B-456e U2: a press closed the browser that ran there, and then failed
+    ...(!agentRoad && e?.owner && typeof e.owner === 'object' && e.owner.shown ? { owner: e.owner } : {}),   // row B-456e U2: the facts of now, for the press asked again (the owner's cookie door)
     ...(e?.endable === true ? { endable: true } : {}), ...(e?.mine === true ? { mine: true } : {}),   // row B-456e U1's follow: whether the row offers the End, and whose
     // the rebuilt switch dialog: a switch whose target did not START carries its rollback facts (whatever the code) —
     // the dialog words the answer by them first: `restored` (the profile is back as it was), `from`, `to`
@@ -500,11 +504,20 @@ function attachAnswer(r, { cdp = false, agent = null } = {}) {
   if (agent && out.browser) out.browser = agentBrowserOf(out.browser);
   return out;
 }
+/** row B-456e U2: a browser record as an asker of the panel's own routes reads it — the keeper's own marks of whose it is (the hub's id, a
+ *  start not proven, the daemon before) leave for everyone; which computer uses a paired machine's profile now is the person's to read:
+ *  any other asker (an agent's token, an automation key) gets the record without it. */
+const notThePerson = (req) => isAgentBearer(req) || !!pressBearer(req.headers);
+function browserFor(req, b) {
+  if (!b || typeof b !== 'object') return b;
+  const v = { ...b, hub: undefined, unproven: undefined, daemonWas: undefined };
+  return notThePerson(req) ? require('../browser-profiles.js').withoutOtherComputer(v) : v;
+}
 /** verify r1 (F5): a browser record in an AGENT's answer — never its launch view (`launchEnv` carries the executable's
  *  path) and a path choice by kind only (versions cross to an agent, paths never; the keeper's `agentBrowserView` rule). */
 function agentBrowserOf(b) {
   if (!b || typeof b !== 'object') return b;
-  const { launchEnv, paint, framed, ...rest } = b; // eslint-disable-line no-unused-vars — r5747 (lens two): `paint` and `framed` are the PERSON's (the live view's lines), never another conversation's answer
+  const { launchEnv, paint, framed, elsewhere, daemonWas, hub, unproven, ...rest } = b; // eslint-disable-line no-unused-vars — row B-456e U2: the other VibeSpace's computer is the person's to read; r5747 (lens two): `paint` and `framed` are the PERSON's (the live view's lines), never another conversation's answer
   delete rest.healedClock;   // 主开发 r15083: the keeper's own relaunch mark, never an agent's (the keeper's agentBrowserView rule)
   // verify r2 (H1): the CLI the browser runs, by VERSION (the agent's CLI finds that version on its own machine) + the words
   // when it left this machine — never the program's path
@@ -610,11 +623,32 @@ router.post('/api/browser/profiles/:id/end-held', async (req, res) => {
   // 主开发 r10882, the sweep: the person's End rides its landing (an End that did not end everything is the person's hand: its mark on disk)
   try { const r = await k.endHeld(req.params.id); if (r.ok) return landedOf(k).then((L) => res.json({ ok: true, ended: (r.ended || []).map((x) => ({ result: x.result })), ...(typeof r.said === 'string' && r.said ? { said: r.said } : {}), ...(L && L.landed ? {} : FINISHES) })); res.status(409).json(/* r10133 (g): no process number; the server's sentence kept */ { ok: false, error: r.error, code: r.code }); } catch (e) { fail(res, e); }
 });
+/** row B-456e U2 (主开发 r15164) — «USE IT HERE»: whose a paired machine's profile is NOW, as that machine answers (GET, what the confirm
+ *  says), and the person's press (POST {shown}: the digest of what the person read; anything changed since = 409 owner_changed, nothing done,
+ *  the facts of now in `owner`). The owner's cookie alone: no agent's token, no CLI verb, no automation verb; no id and no process number. */
+const USE_HERE_IS_USERS = 'taking a browser profile over from another VibeSpace is the user\'s act (the Browser panel\'s «Use it here») — an agent token may not do it';
+router.get('/api/browser/profiles/:id/owner', async (req, res) => {
+  if (refuseHost(req, res)) return;
+  if (refuseAgentBearer(req, res, USE_HERE_IS_USERS)) return;
+  const k = keeperOr503(res); if (!k) return;
+  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
+  if (typeof k.ownerOnMachine !== 'function') return res.status(503).json({ error: 'this keeper cannot ask whose a profile is', code: 'unavailable' });
+  try { res.json({ owner: await k.ownerOnMachine(req.params.id) }); } catch (e) { fail(res, e); }
+});
+router.post('/api/browser/profiles/:id/use-here', async (req, res) => {
+  if (refuseHost(req, res)) return;
+  if (refuseAgentBearer(req, res, USE_HERE_IS_USERS)) return;
+  const k = keeperOr503(res); if (!k) return;
+  if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
+  if (typeof k.useHere !== 'function') return res.status(503).json({ error: 'this keeper cannot take a profile over', code: 'unavailable' });
+  const shown = req.body && typeof req.body.shown === 'string' ? req.body.shown.slice(0, 64) : null;
+  try { res.json(await k.useHere(req.params.id, { shown })); } catch (e) { fail(res, e); }
+});
 router.get('/api/browser/profiles', (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
   if (!isAgentBearer(req) && !pressBearer(req.headers) && typeof k.personLook === 'function') k.personLook();   // r12862 W3: a person's own look files the doubt again; an agent's or an automation key's read files nothing
-  try { res.json(k.list()); } catch (e) { fail(res, e); }
+  try { const all = k.list(); res.json(notThePerson(req) ? { ...all, browsers: Object.fromEntries(Object.entries(all.browsers || {}).map(([id, b]) => [id, browserFor(req, b)])) } : all); } catch (e) { fail(res, e); }
 });
 /** lane new-session-form: THE NEW SESSION FORM'S 浏览器 ROW — which profiles a conversation that does not exist yet may use
  *  through the Task Groups it is about to join (`?taskIds=T-…,T-…`, selection order): the keeper's mayAttach per profile,
@@ -717,7 +751,8 @@ router.get('/api/browser/profiles/:id', (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   const p = k.profile(req.params.id);
   if (!p) return res.status(404).json({ error: `no profile ${req.params.id}`, code: 'not-found' });
-  res.json({ profile: require('../browser-profiles.js').publicProfileView(p), leases: k.leasesOn(p.id), browser: k.browserOf(p.id) ? { ...k.browserOf(p.id), cdpUrl: undefined, tailnet: require('../tailnet-reach.js').stampView(k.browserOf(p.id).tailnet) } : null }); // lane tailnet-names r4: the stamp's {on, mode, why} — never its arg (the PAC token)
+  const answer = (a) => res.json({ ...a, browser: browserFor(req, a.browser) });
+  answer({ profile: require('../browser-profiles.js').publicProfileView(p), leases: k.leasesOn(p.id), browser: k.browserOf(p.id) ? { ...k.browserOf(p.id), cdpUrl: undefined, tailnet: require('../tailnet-reach.js').stampView(k.browserOf(p.id).tailnet) } : null }); // lane tailnet-names r4: the stamp's {on, mode, why} — never its arg (the PAC token)
 });
 router.delete('/api/browser/profiles/:id', async (req, res) => {
   if (refuseHost(req, res)) return;
@@ -753,7 +788,7 @@ router.post('/api/browser/profiles/:id/stop', async (req, res) => {
   // BROWSE YOURSELF verify r2 (KILL CLASS): while the USER browses it, only HIS Stop (the panel row, his cookie) ends it — an
   // agent's session / job token on this cookie route (an auth-off instance answers it) is refused like on his own routes
   if (typeof k.humanOf === 'function' && k.humanOf(req.params.id) && refuseAgentBearer(req, res)) return;
-  try { res.json({ browser: await k.stop(req.params.id, { why: 'user' }) }); } catch (e) { fail(res, e); }
+  try { res.json({ browser: browserFor(req, await k.stop(req.params.id, { why: 'user' })) }); } catch (e) { fail(res, e); }
 });
 // B-5f2e (r5723 MUST 1 — the person's Stop): the person's Clear on the live view's line of a frame's sign-in — what was typed in the
 // frame wiped, the fill ended. The person's act alone: an agent's token is refused by name
@@ -855,7 +890,7 @@ router.post('/api/browser/browse/:key/quit', async (req, res) => {
   if (refuseAgentBearer(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
   const key = humanKeyOr400(req, res); if (!key) return;
-  try { const r = await k.quitHuman(key); res.json({ ok: true, stopped: !!r.stopped, conversations: r.conversations.length }); } catch (e) { fail(res, e); }
+  try { const r = await k.quitHuman(key); res.json({ ok: true, stopped: !!r.stopped, conversations: r.conversations.length, browser: browserFor(req, r.browser) || null }); } catch (e) { fail(res, e); }
 });
 /** verify r2 (r1's held #3, lane browser-stuck): a Restart is the USER's act (keepers report, never kill a used session) —
  *  an agent's own session / job token is refused BY NAME on the two human Restart routes through THE guard above
@@ -1232,7 +1267,7 @@ router.post('/api/browser/session/:sessionId/stop', async (req, res) => {
     // page (reproduced: this route stopped the browser under his window, naming nobody); only Quit in his own window or the
     // panel row's Stop end it, both naming him. Refused by name, like `shared`
     if (row.profileId && typeof k.humanOf === 'function' && k.humanOf(row.profileId)) return res.status(409).json({ error: require('../browser-human.js').humanRefusalText('browsing_yourself', { label: row.label, act: 'stop' }), code: 'browsing_yourself' });
-    res.json({ ref, browser: await k.stop(row.profileId, { why: 'user' }) });
+    res.json({ ref, browser: browserFor(req, await k.stop(row.profileId, { why: 'user' })) });
   } catch (e) { fail(res, e); }
 });
 /** lane browser-stuck (the brief's step 4): the user's RESTART of a page that does not respond (the live view's banner, the

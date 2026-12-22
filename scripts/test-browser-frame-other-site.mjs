@@ -126,6 +126,11 @@ console.log('— ① PURE: the tab\'s frames, their origins, the sentence, the d
     'en / zh / ja: each sentence its own words, the origin in each, never the top-level-tab advice', all);
   ok(ST.frameMissText('✗ Element not found: #xu. Verify the selector, role, or name is correct and the element exists in the DOM.') && ST.frameMissText('✗ Frame not found') && !ST.frameMissText('✗ Element is not visible') && !ST.frameMissText('Navigation failed: net::ERR_NAME_NOT_RESOLVED') && !ST.frameMissText(null),
     'frameMissText: the driver\'s measured «Element not found» / «Frame not found»; another failure says nothing of frames');
+  // the other family, by the driver's source at the pinned 0.38.2 (cli/src/native/actions.rs: `find role|text|…`, a WebDriver miss, `find nth`, a list's choice), with the advice its CLI adds
+  const MISS = ["No element found: getByRole('button', { name: 'Sign in' })", "No element found by css selector '#xu'", "No element at index 5 for selector '.card'", 'No element found: #country'].map((s) => `✗ ${s}. Verify the selector, role, or name is correct and the element exists in the DOM.`);
+  const got2 = (S) => MISS.map((s) => S.frameMissText(s)), rel = copyOf('src/browser-stuck.js', '|\\bNo element (?:found\\b|at index \\d)/;', '/;', 'the release\'s one family');
+  ok(got2(ST).every(Boolean) && !ST.frameMissText('✗ No element in response') && !ST.frameMissText('✗ No element ID in response'), 'frameMissText: the driver\'s «No element found …» and «No element at index N …» are misses too; its protocol errors («No element in response») are not', got2(ST));
+  ok(got2(rel).every((x) => x === false), 'RED (the release\'s pattern): a missed `find …` on a page with a frame of another site prints no word of that frame', got2(rel));
 }
 
 // ═══ ② THE REAL WATCH over a fake CDP ═══

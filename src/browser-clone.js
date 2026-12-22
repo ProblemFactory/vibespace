@@ -15,7 +15,8 @@
 
 /** The files a running Chrome (and the keeper reading its launch stamp) owns in a profile directory — never copied: a
  *  copied SingletonLock names the SOURCE's process, so the copy's first start would judge its own directory held. */
-const CLONE_RUNTIME_NAMES = Object.freeze(['SingletonLock', 'SingletonSocket', 'SingletonCookie', 'DevToolsActivePort', 'lockfile', 'RunningChromeVersion']);
+const CLONE_RUNTIME_NAMES = Object.freeze(['SingletonLock', 'SingletonSocket', 'SingletonCookie', 'DevToolsActivePort', 'lockfile', 'RunningChromeVersion',
+  '.vibespace-owner']);   // row B-456e: whose a paired machine's profile is (src/browser-serve.js OWNER_FILE) — the copy is a profile of its own, and its first start names its owner
 const CLONE_RUNTIME_SUFFIXES = Object.freeze(['.lock']);
 /** Pure caches — Chrome rebuilds them; copying them is only bytes. `Service Worker` and `IndexedDB` are NOT here: sites
  *  keep sessions there. */

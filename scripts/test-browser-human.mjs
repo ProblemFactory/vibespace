@@ -1583,6 +1583,9 @@ ok(gateOf(hs) && hs.browserKey === HL && gateOf(hs.open) && hs.recorded === true
       // list's own shape that names NO entry (`u` + six letters + digits), so even past the guard nothing could be ended and no process signalled
       ['POST', '/api/browser/unproven/:token/end', '/api/browser/unproven/uabcdef999999999/end', {}],
       ['POST', '/api/browser/profiles/:id/end-held', `/api/browser/profiles/${liveP.id}/end-held`, {}],
+      // row B-456e U2 (lane bl-design): whose a paired machine's profile is, and the person's press «Use it here» (USE_HERE_IS_USERS)
+      ['GET', '/api/browser/profiles/:id/owner', `/api/browser/profiles/${liveP.id}/owner`],
+      ['POST', '/api/browser/profiles/:id/use-here', `/api/browser/profiles/${liveP.id}/use-here`, { shown: 'x' }],
     ];
     const table = WALK_H.map(([m, p]) => m + ' ' + p).sort();
     ok(J(derived) === J(table), `the human-route census: the routes that serve the person's own browsing, derived from the routers (${derived.length}), are exactly the walk's table — a new one is RED until it is walked`, { derived, table });

@@ -176,7 +176,7 @@ const SIZE_WAITS = new Set(['not_attached', 'not-found', 'browser_stopped']);
 const sizeRefOf = (r, profileId, h) => (r.kind === 'ephemeral' ? EPHEMERAL_REF : r.kind === 'child' ? (r.handle || null) : r.kind === 'none' ? (h || null) : (profileId || h || null));
 const USAGE = `vibespace-browser — THIS session's browser: every page verb, named profiles, handles
 PAGE VERBS (your own browser, or the attachment you name):
-  vibespace-browser open <url>                    navigate (a 403/429 prints a may-need-anti-bot HINT)
+  vibespace-browser open <url>                    navigate (a page whose own title or address says «HTTP 403» or «status 429» prints a may-need-anti-bot HINT)
   vibespace-browser open <url> --size WxH         …and FIX the picture size (${SIZE_HELP}): see \`size\`
   vibespace-browser snapshot [-i] [-c]            the accessibility tree with @refs (read this first)
   vibespace-browser click @ref | fill @ref "…" | type @ref "…" | press Enter | select @ref <v> | hover @ref
@@ -330,7 +330,7 @@ const ago = (ms) => { if (!ms) return ''; const s = Math.max(0, Math.round((Date
 const profileLine = (p, lease, others, alias) => `profile: ${p.label} (${p.id})${alias ? ` · handle ${alias}` : ''}${lease ? ` · attached ${ago(lease.since)}` : ''}${others != null ? ` · ${others} other session(s) on it` : ''}`;
 const handlesLine = (handles) => (handles && handles.length ? handles.map((h) => `${h.handle}${h.profileId ? ' (' + h.profileId + ')' : ''}${h.isDefault ? ' [default]' : ''}`).join(', ') : '(none)');
 /** A refusal from /resolve is TYPED (§3.8): print the code, the handles and — for profile_changed — was → now. */
-/** P4 (§7.4): the verbs that navigate — their URL is stamped on the lease (what a backend switch re-opens) and their output is read for the 403/429 HINT. */
+/** P4 (§7.4): the verbs that navigate — their URL is stamped on the lease (what a backend switch re-opens) and their output is read for the 403/429 HINT (navHint). */
 const NAV_VERBS = new Set(['open', 'goto', 'navigate', 'nav']);
 /** lane site-reset: the loop's ways out where the rules file beside this one predates the loop (the same list as
  *  src/browser-stuck.js LOOP_PASS_VERBS — pinned equal by test-browser-stuck), and a looping tab's screenshot bound.
@@ -342,11 +342,12 @@ const LOOP_READ_FALLBACK = new Set(['snapshot', 'get', 'is', 'console', 'errors'
  *  src/browser-stuck.js DIALOG_PASS_VERBS — pinned equal by test-browser-peer-door): answer it, leave the tab, close */
 const DIALOG_PASS_FALLBACK = new Set(['dialog', 'tab', 'close', 'answer', 'surfaces']);
 const LOOP_SHOT_MS = 4000;
-/** A real 403/429 in a navigation's output yields a HINT that names its source — worded so it cannot be read as a detection (§7.6 rule 5). */
+/** «HTTP 403» / «status 429» in a navigation's output yields a HINT that names its source — worded so it cannot be read as a detection (§7.6 rule 5). THE SOURCE IS THE PAGE:
+ *  the driver (0.38.2) prints a navigation's title and address and never its status, so only a page that says the number itself is read here. */
 function navHint(text) {
   const m = /\b(?:HTTP\s*|status(?:Code)?\W{0,3})(403|429)\b/i.exec(String(text || ''));
   if (!m) return null;
-  return `hint: may-need-anti-bot — HTTP ${m[1]} is a hint from the status code, not a detection: the page may need a tier-2 backend; \`vibespace-browser blocked --url <u> --why http-${m[1]}\` records your claim (the user decides)`;
+  return `hint: may-need-anti-bot — the page itself says ${m[1]} (in its title, its address or a message it opened): a hint from the page, not a detection. The page may need a tier-2 backend; \`vibespace-browser blocked --url <u> --why http-${m[1]}\` records your claim (the user decides)`;
 }
 /** lane browser-propose step 2: a navigation's FINAL url + title off the browser CLI's own result — `--json`'s
  *  `{data:{url,title}}`, else its text form (0.38.1: "✓ <title>\n  <url>"). The server judges them against its sign-in

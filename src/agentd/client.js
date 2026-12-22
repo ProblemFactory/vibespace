@@ -2160,7 +2160,7 @@ class DeviceManager {
    *  src/browser-serve.js — the daemon runs the same runBrowserServeOp()
    *  against its own facts. Capability-gated: an old daemon that does not
    *  know the op would HANG (the 2.300.0 rule), so it is never asked. */
-  async browserServe(action, params = {}, { timeoutMs = 90000, by } = {}) {
+  async browserServe(action, params = {}, { timeoutMs = params && params.take ? 180000 : action === 'start' && params && params.hub ? 100000 : 90000 /* row B-456e: a press closes a browser first; a start that names its VibeSpace is preceded by one more question to the browser tool */, by } = {}) {
     const conn = await this.connect();
     if (!conn.info?.capabilities?.includes?.('browser-serve')) { const e = new Error('daemon lacks browser-serve (capabilities gate) -- upgrade the agent on this machine'); e.code = 'host_needs_daemon'; throw e; }
     // lane browser-admin 2a: the Chrome build list is its own capability — an older agent is never asked (it would refuse
@@ -2174,6 +2174,9 @@ class DeviceManager {
     // machine's next connection (src/server/device-upgrade-watch.js), so nothing is the asker's to do but ask again after it
     if (action === 'stop' && params && params.facts === true && !conn.info.capabilities.includes('browser-stop-facts')) { const e = new Error(`this machine's agent${conn.info.daemonVersion ? ' (' + conn.info.daemonVersion + ')' : ''} predates the structured stop answer: VibeSpace updates it by itself when the machine next connects — ask again after that; do not try to update it yourself (if its update is stuck, the machine's row in Machines and For you say why and the one step)`); e.code = 'stop_facts_unsupported'; throw e; }
     if (action === 'remove' && !conn.info.capabilities.includes('browser-remove')) { const e = new Error('this machine\'s agent cannot remove a profile\'s folder (it predates it) -- upgrade the agent on this machine'); e.code = 'remove_unsupported'; throw e; }
+    // row B-456e: THE PRESS «Use it here» is its own capability — an older agent keeps no owner: it would open the folder beside the other
+    // VibeSpace's browser and remember nothing (a plain start names its hub to any agent: an older one does not read it)
+    if (action === 'start' && params && params.take && !conn.info.capabilities.includes('browser-owner')) { const e = new Error('this machine\'s agent does not keep whose a browser profile is yet: VibeSpace updates it by itself when the machine next connects -- press again after that'); e.code = 'owner_unsupported'; throw e; }
     const r = await this._request({ op: 'browser-serve', action, params, timeoutMs, by });
     if (r.error) throw new Error(r.error);
     return r.result || {};

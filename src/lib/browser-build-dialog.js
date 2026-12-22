@@ -9,6 +9,7 @@ import { t } from './i18n.js';
 import { needDoorButton, pluginsDoor } from './need-line.js'; // lane ui-needs-a-button: a refusal's door on its line
 import { fetchJson, showToast, createModalShell, showConfirmDialog } from './utils.js';
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
+import { startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
 import { UI_ICONS } from './icons.js'; // lane engine-plugin: the «自研内核» card's glyph
 import { buildRefusalDoorOf, buildRows, choiceOfRow, choiceWords, cardBuildLine, changeSentences, installHint, changedWords, buildRefusalWords,
   pickerIntro, channelLabel, majorLabel, verdictLines, downloadConfirmWords, downloadRefusalWords, downloadProgressWords, installedWords, freeWords, removeConfirmWords, removedWords } from './browser-build-model.js';
@@ -82,7 +83,7 @@ export async function openBuildDialog(app, profileId, { label = '', onDone = nul
     const choice = choiceOfRow(st.picked, pathInput ? pathInput.value : '');
     if (!choice) { say(st.picked && st.picked.kind === 'path' ? buildRefusalWords({ code: 'browser_choice_invalid' }, t) : t('Pick a build.')); return; }
     st.busy = true; change.disabled = true; cancel.disabled = true;
-    const r = await fetchJson(`/api/browser/profiles/${encodeURIComponent(id)}/build`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choice, ...(st.confirm ? { confirmed: true } : {}) }) });
+    const r = startSaid(await fetchJson(`/api/browser/profiles/${encodeURIComponent(id)}/build`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choice, ...(st.confirm ? { confirmed: true } : {}) }) }), t);
     if (st.closed) return;
     st.busy = false; change.disabled = false; cancel.disabled = false;
     if (!r || r.error) {

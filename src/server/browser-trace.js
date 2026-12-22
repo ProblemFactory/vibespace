@@ -1397,12 +1397,13 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     return mv;
   }
   /** `forget` a registry profile: verdict → the lineage WRITTEN under the new name → RENAME the directory beside itself → ledger row → the record goes. */
-  async function forgetProfile(id, { unpin = false } = {}) {
+  async function forgetProfile(id, { unpin = false, keeps = undefined } = {}) {
     if (!keeper) throw namedError('unavailable', 'no keeper');
     loadForgotten(); fgHold.refuse('setting this browser aside');   // r3008: the ledger HELD — refused by name before anything moves
     { const ph = keeper && typeof keeper.passkeyHeldNow === 'function' ? keeper.passkeyHeldNow() : null; if (ph) throw namedError('passkeys_unread', `this browser was not set aside: its passkeys could not be read (${ph.code || 'unread'}), and removing it now would drop them from a store that could not be read — nothing was moved; VibeSpace reads them again by itself, then it can be set aside`); }   // r3632 MUST 1: the passkeys HELD — refused before the unwatch and the lineage's move
     if (typeof keeper.ready === 'function') await keeper.ready();   // 主开发 r11540 A1: Forget waits for this start's proof reads before its verdict
     const p = keeper.profile(id);
+    { const dc = typeof keeper.deleteChanged === 'function' ? keeper.deleteChanged(id, keeps) : null; if (dc) throw namedError(dc.code, dc.error); }   // row B-456e U2: asked again after the release (a press it waited for may have landed); nothing awaits between here and the removal
     const reg = keeper._reg();
     const v = T.forgetVerdict({ profile: p, leases: reg.leases, browsers: reg.browsers, heldBy: p && typeof keeper.heldFor === 'function' && !(typeof keeper.keepsFolderOf === 'function' && keeper.keepsFolderOf(id) === 'held') ? keeper.heldFor({ profileId: id }) : null });   /* 主开发 r12474 (1): a paired machine's held record passes — its Delete removes the record only */   // 主开发 r11524 K4: the held judge, before anything moves
     if (!v.ok) throw namedError(v.code, v.error);
@@ -1559,6 +1560,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     // the person's press behind its confirm, never while a live process holds it
     const kindOf = (dir) => {
       if (keeper && typeof keeper.folderHeld === 'function' && keeper.folderHeld(dir)) return 'held';
+      if (keeper && typeof keeper.folderOwner === 'function' && keeper.folderOwner(dir) === 'another') return 'another';   // row B-456e U2: a VibeSpace that uses this computer as a paired machine says so in the folder itself
       const lin = keeper && typeof keeper.lineageOfDir === 'function' ? keeper.lineageOfDir(dir) : null;
       return !lin || !lin.marked ? 'unmarked' : lin.ours ? 'orphan' : 'another';
     };
@@ -1589,6 +1591,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       r.usage = keeper && typeof keeper.usageOf === 'function' ? keeper.usageOf(r.id) : null; // 2026-09-25: the live resource row (report only — memBytes + memMetric, `over`)
       r.refused = keeper && typeof keeper.egressRefusedOf === 'function' ? keeper.egressRefusedOf(r.id) : null; // row B-ae8c (主开发 r12154 (2)): the sites its list refused — memory only, null when none
       r.disk = keeper && typeof keeper.diskOf === 'function' ? keeper.diskOf(r.id) : null; // lane browser-disk-sample: the keeper's du sample {bytes, at, state} (the row's On disk)
+      // row B-456e U2: whose it is on its paired machine, and what its Delete leaves there — the row's own words and its confirm read them here
+      // (the confirm of a copy's row read a field this list never carried, and said the folder is deleted when only the record goes)
+      { const kf = keeper && typeof keeper.keepsFolderOf === 'function' ? keeper.keepsFolderOf(r.id) : null; if (kf) { r.keepsFolder = kf; if (kf === 'held' && !(B.providerRow(r.provider) || {}).starts) r.keepsNoFolder = true; } }
+      { const ew = keeper && typeof keeper.elsewhereFact === 'function' ? keeper.elsewhereFact(r.id) : null; if (ew) r.elsewhere = ew; }
       r.human = keeper && typeof keeper.humanOf === 'function' ? keeper.humanOf(r.id) : null; // BROWSE YOURSELF (B-6ae8): the user browsing it himself (the row's state line)
       r.display = keeper && typeof keeper.browserOf === 'function' ? ((keeper.browserOf(r.id) || {}).display || null) : null; // lane headless-fallback: its launch's display fact (headless instead of a window, and why)
       r.engineDropped = keeper && typeof keeper.browserOf === 'function' ? ((keeper.browserOf(r.id) || {}).engineDropped || null) : null; // lane hotfix-attach-engine-args: its engine's switches the attach road dropped (the row says so)

@@ -105,7 +105,7 @@ import { assistantNoteOf, noteSentence, toolResultSentence } from './chat-run-su
 import { isVibespaceNotice, noticeCardView, impersonatesVibespace } from '../notification-senders.js'; // lane S3: a VibeSpace notice is titled "VibeSpace · …", never `Message from "…"`; S3 verify F3: decided by the record's PATH (`peerVia`), never its sender's name or first sentence
 import { markProofCardFacts } from './account-wall-words.js'; // 主开发 r7418: the proof's cards — a short head of their own words + the whole sentence, translated
 import { handbackFacts } from '../browser-takeover.js'; // lane S3: the handback card's title, read back by the module that wrote the words
-import { ownResumable, startNoteWords } from '../browser-fact.js'; // lane browser-resume B (§3.9): the newest end card of the conversation's own browser offers Resume when THE fact says it can
+import { ownResumable, startNoteWords, startSaid } from '../browser-fact.js'; // lane browser-resume B (§3.9): the newest end card of the conversation's own browser offers Resume when THE fact says it can
 import { wakeFacts as channelWakeFacts, refOf as channelRefOf, splitLead as channelSplitLead } from '../channel-ref.js'; // B-c127: a channel notice names its conversation (THE NAME LADDER) and opens it with one click
 import { handoverFacts } from '../stash-summary.js'; // 2026-09-28: the hand-over card's title + the notices behind its expander, read back by the module that wrote the words
 import { encodedCommandOf } from '../encoded-command.js'; // lane machine-card-fold: a PowerShell -EncodedCommand drawn as the script it runs (PURE, bundled)
@@ -1600,7 +1600,7 @@ class ChatRenderers {
   async _resumeBrowserFromCard(btn) {
     if (!this.sessionId || (btn && btn.disabled)) return;
     if (btn) btn.disabled = true;
-    const r = await fetchJson(`/api/browser/session/${encodeURIComponent(this.sessionId)}/resume`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: '~ephemeral' }) });
+    const r = startSaid(await fetchJson(`/api/browser/session/${encodeURIComponent(this.sessionId)}/resume`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: '~ephemeral' }) }), t);
     if (btn) btn.disabled = false;
     if (!r || r.error) { showToast(t('Could not resume the browser: {why}', { why: String((r && r.error) || t('server unreachable')) }), { type: 'error', duration: 7000 }); return; }
     const n = Number(r.restored) || 0;

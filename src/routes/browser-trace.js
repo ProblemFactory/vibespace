@@ -368,6 +368,7 @@ router.get('/api/browser/housekeeping', async (req, res) => {
       r.kernelLive = p && p.kernelLive ? { engine: p.kernelLive.engine, version: p.kernelLive.version, why: p.kernelLive.why, probe: p.kernelLive.probe, live: p.kernelLive.live } : null;
     }
     h.kept = keptRowsFor(req, h.kept); // lane browser-resume (§3.9)
+    if (isAgentBearer(req) || require('../write-origin.js').pressBearer(req.headers)) h.profiles = (h.profiles || []).map(B.withoutOtherComputer);   // row B-456e U2
     if (isAgentBearer(req)) for (const r of h.profiles || []) delete r.refused;   // r12722 s5: the sites a profile's proxy refused are the user's page's, never an agent's (as the kept tabs)
     res.json({ ...h, conversations: convs.map(({ pinned, lastActive, ...c }) => c) });
   } catch (e) { fail(res, e); }
@@ -458,6 +459,8 @@ router.post('/api/browser/profiles/:id/forget', async (req, res) => {
   const tr = traceOr503(res); if (!tr) return;
   if (!PROFILE_ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   const release = req.body?.release === true, unpin = req.body?.unpin === true;
+  // row B-456e U2: what the page's confirm said is kept on the paired machine (null: the folder goes too; absent: a page that does not say)
+  const keeps = req.body && 'keeps' in req.body ? (typeof req.body.keeps === 'string' ? req.body.keeps.slice(0, 16) : null) : undefined;
   try {
     // owner ruling A (6): Delete… — release every lease + stop the browser FIRST (a user act: the leases are what a plain
     // set-aside would be refused for), then lane S2's refuse-or-warn — the housekeeping verdict (leased / running / not
@@ -468,13 +471,14 @@ router.post('/api/browser/profiles/:id/forget', async (req, res) => {
     if (ctx.keeper && typeof ctx.keeper.ready === 'function') await ctx.keeper.ready();   // 主开发 r11540 A1: the Delete… door waits for this start's proof reads before its release and its verdicts
     // 主开发 r11585 (c): the set-aside renames the folder — a living holder of it is read FIRST, before any lease is released or pin cleared
     { const fd = ctx.keeper && typeof ctx.keeper.folderDoor === 'function' ? ctx.keeper.folderDoor(req.params.id) : { ok: true }; if (!fd.ok) return res.status(STATUS[fd.code] || 409).json({ error: fd.error, code: fd.code, ...(fd.endable ? { endable: true } : {}) }); }
+    { const dc = ctx.keeper && typeof ctx.keeper.deleteChanged === 'function' ? ctx.keeper.deleteChanged(req.params.id, keeps) : null; if (dc) return res.status(409).json(dc); }   // before anything is released
     if (release && typeof ctx?.releaseProfile === 'function') released = await ctx.releaseProfile(req.params.id);
     const kv = ctx.keeper && typeof ctx.keeper.removeVerdict === 'function' ? ctx.keeper.removeVerdict(req.params.id) : { ok: true };
     if (!kv.ok) return res.status(STATUS[kv.code] || 409).json({ error: kv.error, code: kv.code });
     const g = typeof ctx.pinGuard === 'function' ? ctx.pinGuard(req.params.id, unpin) : null;
     if (g) return res.status(409).json(g);
     const u = unpin && typeof ctx.unpinProfile === 'function' ? ctx.unpinProfile(req.params.id) : null;
-    const r = await tr.forgetProfile(req.params.id, { unpin });
+    const r = await tr.forgetProfile(req.params.id, { unpin, keeps });
     res.json({ ...r, ...(released ? { detached: released.detached.length, stopped: released.stopped } : {}), unpinned: u ? u.cleared : 0 });
   } catch (e) { fail(res, e); }
 });

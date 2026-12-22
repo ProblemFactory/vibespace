@@ -2303,8 +2303,8 @@ URL/host, why, with what evidence and which tier it suggests; the live view
 shows "the agent says this page is blocked: <host>" with a one-click "Open
 with CloakBrowser" that is the USER's act (it preselects the cloak row in the
 switcher — seats and the fingerprint sentence are shown before anything
-moves); a real HTTP 403/429 in a navigation's output prints `hint:
-may-need-cloak`, worded so it cannot be mistaken for a detection. **Per-site
+moves); an «HTTP 403» / «status 429» that a page writes in its own title or
+address prints `hint: may-need-anti-bot` (the driver prints no status), worded so it cannot be mistaken for a detection. **Per-site
 memory** ("this site needs cloak") is keyed by EXACT host — never a registrable
 domain — stores WHO claimed it, when and why (`{host, tier, backend, by, at,
 why}`), each row deletable from the switcher, and `tier` is legal ONLY while
@@ -2384,7 +2384,7 @@ The core ships no anti-bot browser. Its provider row, its installer (`/api/brows
 
 - **The update moves what an instance held, ONCE** (the migration `2026-11-cloak-to-plugin`): each profile on it back to Chromium with its build set to the plugin `vibespace.cloak-browser`, its seed into the plugin's table, the program path and the site list into the plugin's rows (never over a value the plugin holds), a CloakBrowser running at the update ended by identity before anything adopts it, a proposal waiting on it re-judged as offering nothing; ONE For-you notice says what moved (nothing moved ⇒ nothing said). Profile directories are never deleted; a licence key stays where it was, unused.
 - **A refused site is still ONE proposal — that offers nothing.** `vibespace-browser blocked --tier 2` puts one card in the chat and one For-you notice: the claim, then «No switch can be offered: this version of VibeSpace cannot switch a browser for the agent yet. If a site refuses this browser, install a browser plugin (⚙ → Plugins → Install plugin…) and choose it for this profile with Change build….» — no Approve (an Approve answers 409 `proposal_unavailable`). The agent is told to say which page refused it, never to work around it.
-- **The hint word** a 403 / 429 / a sign-in refusal page prints is `may-need-anti-bot` (was `may-need-cloak`).
+- **The hint word** is `may-need-anti-bot` (was `may-need-cloak`): printed for a sign-in refusal page, and for a page whose own title or address says «HTTP 403» / «status 429» (the driver tells no status, and VibeSpace reads none).
 - **The switch dialog** keeps its machinery for any in-place row a plugin or a later version brings; on the shipped table no row is an in-place target, so its entry points (the live bar's browser name, the blocked banner) stay plain, and the banner says the way out (take over).
 - Gates: test-migrations (the migration's legs), test-browser-orphans ⑧ (ended by identity), test-architecture §106 (no anti-bot backend named in src/ outside its file rows), test-browser-propose / -propose-chrome (the proposal that offers nothing), test-browser-backend / -switcher-model / -switcher-ui over the fixture row.
 

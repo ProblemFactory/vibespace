@@ -126,6 +126,7 @@
   "/api/browser/profiles",
   "/api/browser/profiles/:id",
   "/api/browser/profiles/:id/builds",
+  "/api/browser/profiles/:id/owner",
   "/api/browser/profiles/:id/use",
   "/api/browser/proposals/:id",
   "/api/browser/providers",

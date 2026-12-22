@@ -9011,7 +9011,7 @@ label.chan-cap-row { cursor: default; }
 .bprof-record { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; color: var(--text-secondary); cursor: pointer; }
 .bprof-record input { margin: 0; }
 /* BROWSE YOURSELF (B-6ae8): the row's first act + his own line under the state ("You are browsing it") */
-.file-tool-btn.bprof-btn.bprof-browse { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.file-tool-btn.bprof-btn.bprof-browse, .file-tool-btn.bprof-btn.bprof-use-here { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .file-tool-btn.bprof-btn.bprof-browse.open { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .bprof-human { display: block; font-size: 10px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bprof-human.driving { color: var(--accent); }

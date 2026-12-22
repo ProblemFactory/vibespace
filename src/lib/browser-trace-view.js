@@ -49,12 +49,14 @@ import { whoChips, foldChips, CHIPS_WIDE, allAgentsSentence } from './browser-wh
 import { openWhoDialog, nameHelpers } from './browser-who-dialog.js';
 import { mountLinkedVibeSpaces } from './browser-peer-links.js';   // row B-98ea lane B: the asking side's part of «Linked VibeSpaces» (r12199)
 import { openNewProfileDialog } from './browser-new-profile.js'; // lane browser-admin: the panel's New profile…
+import { machineStepWords } from './browser-new-profile-model.js'; // row B-456e: «Use it here» on a machine with no browser to run: the one command
 import { openBuildDialog } from './browser-build-dialog.js'; // lane browser-admin 2a: a row's Change build…
 import { cardBuildLine, restartRefusalWords, temporaryBrowserWords } from './browser-build-model.js'; // lane browser-admin 2a: the row's Chrome build line (PURE words); B-53df: a restart's refusal by its code
 import { cliRowWords, cliOfferLabel, cliConfirmWords, cliOutcomeWords } from './browser-cli-model.js'; // lane browser-admin 2b: the Browser CLI row
 import { UI_ICONS } from './icons.js';
 import { memoryText } from '../runaway-guard.js';
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): a Task Group's title / membership moved
+import { startUnreadyWords, startText, startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
 import { stepWord } from '../browser-cover.js'; // row B-8b15 (主开发 r8038): a press refused as covered / not judged, said on its step
 import { stuckWords, unresponsiveWords } from '../browser-stuck.js'; // lane browser-stuck: a profile row whose page waits on a dialog / does not respond
 import { frameUrl, bytesText, traceSummary, timelineLabel, positionText, overlayGeometry, traceWindowFor, unionWindow, assignEntriesToWindows, armGapFor, EPHEMERAL_SCOPE, TRACE_BYTES_PER_PROFILE, foldFits, visibleEntries, isFitEntry, fitCount, mayRunText /* r15335 */ } from '../browser-trace.js'; // lane trace-fits: the page-size fold
@@ -62,7 +64,7 @@ import { sessionOfEntry, sessionOrdinals } from '../browser-sessions.js'; // 202
 import { humanStateLine, humanRefusalText } from '../browser-human.js'; // BROWSE YOURSELF (B-6ae8): the row's "You are browsing it" line (PURE)
 import { dividerText, sessionRowText, sessionReplays, retentionText, sizeText, traceHeldText, sweepHeldText, sweepNotDoneText /* r4703 */, noPictureText, recordText } from './browser-session-words.js'; // the words every session surface shares
 import { displayFactText } from './browser-display-words.js';
-import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf, stateLines, deleteRequest, refusedWhere } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
+import { rowLine, rowFold, rowMenu, gridNeed, orphanOrder, usageLine as usageCell, diskFold, linkedReadOf, stateLines, deleteRequest, deleteRefusal, refusedWhere, useHereConfirm, useHereRefusal, pressUseHere } from './browser-panel-model.js'; // design 015 (lane browser-panel-tidy): the row's line / fold / menu (PURE)
 import { createPasskeysSection, isPhoneWidth } from './browser-passkeys-view.js'; // lane passkey-ui: a profile's Passkeys table
 import { barLayout, chipLineLayout } from './live-bar-layout.js'; // design 015 §2b: a cell's line never wraps — what does not fit folds by width (the bar-fold rule) // lane headless-fallback: a browser that runs headless because the machine has no desktop session says so
 import { createTakeoverSection, takeoverWindowTitle } from './browser-takeover-queue.js'; // lane browser-takeover-queue: «Waiting for you» — the takeover requests, above Profiles
@@ -70,6 +72,7 @@ import { openProxyDialog, sayProxyRefusal } from './browser-proxy-dialog.js'; //
 import { PROXY_REFUSALS } from './browser-proxy-model.js'; // B-8b87 cure: a proxy refusal in the page's words (B-7aef: said by browser-proxy-dialog.js's sayProxyRefusal)
 import { openExitDialog } from './browser-exit-dialog.js'; // the exit check (the owner 2026-11-17)
 import { openEnvironmentDialog } from './browser-environment-dialog.js'; // B-9584 U3: the profile's environment
+import { agentUpdateAction, isAgentOld } from './agent-update-door.js'; // row B-456e: «Use it here» refused by an agent too old for it
 import { registerBrowserProfileCommands } from './browser-profile-commands.js'; // B-acb9: a plugin's window opens this card's «Proxy…» / «Check the exit…»
 import { techFold } from './plain-words.js';   // r3104: where a damaged list's bytes are kept — in the fold, never on the face
 
@@ -93,11 +96,12 @@ export function ephemeralStopOf(e) {
  *  named still stands) is never told «Stopped» → { type, text } */
 export function stopToastOf(reply, label) {
   const b = reply && reply.browser;
+  if (b && b.elsewhere) return { type: 'warn', text: b.elsewhere.state === 'another' ? t('{label} was not closed: another VibeSpace uses it now — its row says what you can do', { label: String(label || '') }) : t('{label} was not closed: its machine does not know it as this VibeSpace\'s — its row says what you can do', { label: String(label || '') }) };   // row B-456e U2: another one is named only where the machine named one
   if (b && b.state === 'failed') return { type: 'error', text: t('{label} is NOT stopped — something it named still stands; its row says what', { label: String(label || '') }) };
   if (mayRunText(b)) return { type: 'error', text: `${String(label || '')} — ${t('its browser may still be running')}` };   // r15335: its machine could not be asked, or its stop failed there
   return { type: null, text: t('Stopped {label}', { label: String(label || '') }) };
 }
-const sayStop = (reply, label) => { const st = stopToastOf(reply, label); showToast(st.text, st.type ? { type: st.type, duration: 9000 } : { duration: 4000 }); };
+export const sayStop = (reply, label) => { const st = stopToastOf(reply, label); showToast(st.text, st.type ? { type: st.type, duration: 9000 } : { duration: 4000 }); };
 export function ephemeralStateText(e) {
   if (!e) return '';
   if (e.state === 'ready') return e.adopted ? t('running (adopted)') : t('running');
@@ -912,7 +916,7 @@ export function usersOf(row) { return (Array.isArray(row && row.usedBy) ? row.us
 /** A user-action call: fetchJson never throws, so `{error}` IS the failure and must reach the user. `wordsOf(r)` = the door's
  *  own words for a refusal by its code (B-53df: the restarts); '' ⇒ the server's sentence. */
 async function act(url, init, what, wordsOf = null) {
-  const r = await fetchJson(url, init);
+  const r = startSaid(await fetchJson(url, init), t);
   if (!r || r.error) {
     if (PROXY_REFUSALS.includes(r && r.code)) { sayProxyRefusal(r, what); return null; }   // B-8b87 cure: a proxy's refusal in the page's words, with its press (B-7aef: the profile's own move, aimed at the id the hub's answer names)
     showToast(t('{what} — {reason}', { what, reason: (r && r.error && typeof wordsOf === 'function' && wordsOf(r)) || (r && r.error) || t('server unreachable') }), { type: 'error', duration: 9000 }); return null;
@@ -939,7 +943,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   // lane browser-admin: the row's AGE enters the signature as the words it prints (rowWhyText — minutes / hours), never the
   // raw `ageMs`, which moves every millisecond and rebuilt every row on every load (the keyed reuse never held: a click
   // across a load hit a detached node; the heavy UI suite caught it keeping the row a New profile… create must leave alone)
-  const rowSig = (r, v) => { const { use, ageMs, disk, usage, ...rest } = r || {}; /* lane browser-disk-sample: `disk` is patched in place (patchDisk) */ /* r12828 u1: of the usage SAMPLE the signature takes what the row draws (its memory text and its over mark) — never its time, share, bytes or numbers, written anew each minute */ return JSON.stringify([rest, usage ? [memoryText(usage.memBytes, usage.memMetric), usage.over || null] : null, rowWhyText(r), r && r.egress && r.egress.checkedAt ? agoText(Date.now() - Number(r.egress.checkedAt)) : null, app.browserChipFor ? app.browserChipFor(r.id) : null, v?.limits?.recordingFloor || null, st.busy, joinRefusedOf(r.id), pageStuckOf(r.id), autoDialogsOf(r), openLeftOf(r.id), runningBuildOf(r.id)]); }; // row B-d62d's follow (主开发 r10204): + a failed start's clause — a row drawn before it is rebuilt when it comes, and when Stop clears it // lane browser-admin 2a: + the build its browser reports // lane browser-stuck: the page's state is part of what the row prints (+ verify r1 A6: its dialog mode)
+  const rowSig = (r, v) => { const { use, ageMs, disk, usage, ...rest } = r || {}; /* lane browser-disk-sample: `disk` is patched in place (patchDisk) */ /* r12828 u1: of the usage SAMPLE the signature takes what the row draws (its memory text and its over mark) — never its time, share, bytes or numbers, written anew each minute */ return JSON.stringify([rest, usage ? [memoryText(usage.memBytes, usage.memMetric), usage.over || null] : null, rowWhyText(r), r && r.egress && r.egress.checkedAt ? agoText(Date.now() - Number(r.egress.checkedAt)) : null, app.browserChipFor ? app.browserChipFor(r.id) : null, v?.limits?.recordingFloor || null, st.busy, joinRefusedOf(r.id), pageStuckOf(r.id), autoDialogsOf(r), openLeftOf(r.id), heldOf(r.id), runningBuildOf(r.id)]); }; // row B-d62d's follow (主开发 r10204): + a failed start's clause — a row drawn before it is rebuilt when it comes, and when Stop clears it // lane browser-admin 2a: + the build its browser reports // lane browser-stuck: the page's state is part of what the row prints (+ verify r1 A6: its dialog mode)
   const root = el('div', 'bprof');
   const bar = el('div', 'bprof-bar');
   const summary = el('span', 'bprof-summary', t('Loading…'));
@@ -1162,6 +1166,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       const bb = el('button', 'file-tool-btn bprof-btn bprof-browse' + (L.primary.open ? ' open' : ''), L.primary.label);
       bb.title = L.primary.title;
       bb.onclick = () => { if (app.browseYourself) app.browseYourself(r.id, { label: String(r.label || r.id) }); };
+      if (L.primary.id === 'use-here') { bb.className = 'file-tool-btn bprof-btn bprof-use-here'; bb.onclick = () => RUN['use-here'](r); }   // row B-456e U2: never greyed — a press while another act is on its way says so (RUN)
       if (L.primary.id === 'restart') { bb.className = 'file-tool-btn bprof-btn bprof-restart bprof-restart-primary'; bb.onclick = () => RUN.restart(r); } // lane browser-unresponsive: the hung browser's ONE way out
       acts.appendChild(bb);
     }
@@ -1253,6 +1258,26 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       if (res) showToast(notEnded || ((rs.length === 0 || rs.every((x) => x === 'gone')) ? t('That browser had already exited — nothing to end') : t('Ended the browser of {label}', { label: String(r.label || r.id) })), { duration: notEnded ? 6000 : 4000 });
       load();
     },
+    // row B-456e U2 (主开发 r15164): THE PRESS «Use it here» — the machine is asked first (whose it is NOW, and whether a browser runs), the
+    // confirm says exactly that, and the press carries what the person read: anything that changed meanwhile asks again, with nothing done
+    'use-here': async (r) => {
+      if (st.busy) { showToast(t('Another act on this page is still on its way; press again in a moment')); return; }   // one act at a time, and it says so
+      const base = `/api/browser/profiles/${encodeURIComponent(r.id)}`, label = String(r.label || r.id), what = t('Could not use it here'), words = (e) => useHereRefusal(e, { machine: String(r.host || ''), unready: startUnreadyWords(e && e.error, t), step: machineStepWords(e && e.step, { machine: String(r.host || ''), t }), folder: `~/.agent-browser/vs-${r.id}` }, t);
+      // a refusal of the look or of the press, said once; an agent too old for it carries its machine's door «Update its agent…» (src/machine-needs.js agent-version)
+      const refused = (e) => showToast(t('{what} — {reason}', { what, reason: words(e) || (e && e.error) || t('server unreachable') }), { type: 'error', duration: 12000, action: e && isAgentOld(e.code) ? agentUpdateAction(r.host, { app }) : undefined });
+      const held = async (f) => { st.busy = true; try { return await f(); } finally { st.busy = false; } };
+      const out = await pressUseHere({
+        look: () => held(async () => { const a = await fetchJson(`${base}/owner`); if (a && !a.error) return a.owner; refused(a); return null; }),
+        ask: (o, changed) => { const c = useHereConfirm(o, { label, changed, now: Date.now() }, t, agoText); return showConfirmDialog({ title: c.title, message: c.message, confirmText: c.confirmText, danger: !!o.running }); },
+        send: (shown) => held(async () => {
+          const note = showToast(t('Starting {label} here…', { label }), { pinned: true });   // it stands until the reply: a browser closes there and one starts here
+          try { return await fetchJson(`${base}/use-here`, jsonInit('POST', { shown })); } finally { note.remove(); }
+        }),
+      });
+      if (out.sent && (!out.res || out.res.error)) refused(out.res);
+      else if (out.sent) showToast(t('{label} is used here now', { label }), { duration: 5000 });
+      load();
+    },
     'restart-hold': async (r) => {
       const yes = await showConfirmDialog({ title: t('Restart {label}?', { label: String(r.label || r.id) }), message: t('Its open tabs close (logins in the profile stay). From its next start VibeSpace holds leave-page dialogs for a decision, so nothing typed on a page is lost without a word.'), confirmText: t('Restart') });
       if (!yes) return;
@@ -1269,17 +1294,17 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       const names = users.map((u) => u.name).filter(Boolean);
       const warn = users.length ? t('{n} conversation(s) use it — they go back to a temporary browser.', { n: users.length }) + (names.length ? ' (' + names.slice(0, 8).join(', ') + ')' : '') + ' ' : '';
       // lane remote-profile-start: a paired machine's profile is deleted WITH its folder there (no set-aside on another machine) — said before the click
-      const yes = await showConfirmDialog({ title: t('Delete {label}?', { label: String(r.label || r.id) }), message: warn + (r.host && r.keepsFolder === 'held' ? (r.keepsNoFolder ? t('Only its record in this VibeSpace is deleted: its browser on {machine} is left as it is — this VibeSpace cannot prove it is its own.', { machine: String(r.host) }) /* r12690 (1): no folder named that the record does not have */ : t('Only its record in this VibeSpace is deleted: its folder and its browser on {machine} are left as they are — this VibeSpace cannot prove they are its own.', { machine: String(r.host) })) : r.host && r.keepsFolder === 'copy' ? t('Only its record in this VibeSpace is deleted: its folder on {machine} is left there — this VibeSpace is a copy and cannot prove that folder is its own.', { machine: String(r.host) }) : r.host ? t('Its folder on {machine} is deleted with its logins — this cannot be undone.', { machine: String(r.host) }) : t('Its logins are kept aside under “Deleted profiles” until you press Delete permanently there.'))
+      const yes = await showConfirmDialog({ title: t('Delete {label}?', { label: String(r.label || r.id) }), message: warn + (r.host && r.keepsFolder === 'held' ? (r.keepsNoFolder ? t('Only its record in this VibeSpace is deleted: its browser on {machine} is left as it is — this VibeSpace cannot prove it is its own.', { machine: String(r.host) }) /* r12690 (1): no folder named that the record does not have */ : t('Only its record in this VibeSpace is deleted: its folder and its browser on {machine} are left as they are — this VibeSpace cannot prove they are its own.', { machine: String(r.host) })) : r.host && r.keepsFolder === 'copy' ? t('Only its record in this VibeSpace is deleted: its folder on {machine} is left there — this VibeSpace is a copy and cannot prove that folder is its own.', { machine: String(r.host) }) : r.host && r.keepsFolder === 'elsewhere' ? t('Only its record in this VibeSpace is deleted: its folder on {machine} is left there — that machine does not know this VibeSpace as the one it belongs to.', { machine: String(r.host) }) : r.host ? t('Its folder on {machine} is deleted with its logins — this cannot be undone.', { machine: String(r.host) }) : t('Its logins are kept aside under “Deleted profiles” until you press Delete permanently there.'))
         // 主开发 r12565 A3: a removal of the RECORD only names what else of this VibeSpace goes with it, and is no dangerous act where
         // nothing on the machine is touched (only conversations that use it make it one)
-        + (r.host && (r.keepsFolder === 'held' || r.keepsFolder === 'copy') ? ' ' + t('Its passkeys saved in this VibeSpace and its “Who can use it” list go with the record.') : ''),
-        confirmText: t('Delete'), danger: users.length > 0 || (!!r.host && r.keepsFolder !== 'held' && r.keepsFolder !== 'copy') });
+        + (r.host && r.keepsFolder ? ' ' + t('Its passkeys saved in this VibeSpace and its “Who can use it” list go with the record.') : ''),
+        confirmText: t('Delete'), danger: users.length > 0 || (!!r.host && !r.keepsFolder) });
       if (!yes) return;
       const rq = deleteRequest(r);   // 主开发 r12565 M4: the menu item's own act — the page presses exactly this
-      const res = await act(rq.url, jsonInit(rq.method, rq.body), t('Could not delete'));
+      const res = await act(rq.url, jsonInit(rq.method, rq.body), t('Could not delete'), (e) => deleteRefusal(e, t));
       // 主开发 r12253 ruling 1 / r12468 (A) (C): a removal of the RECORD only says what it left, in the page's language, by the keeper's code
       if (res && res.machine && res.machine.code === 'remote_held') showToast(res.machine.dir ? t('Deleted {label} here; its folder and its browser on {machine} were left as they are: this VibeSpace cannot prove they are its own', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || '') }) : t('Deleted {label} here; its browser on {machine} was left as it is: this VibeSpace cannot prove it is its own', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || '') }),   /* r12690 (1): the keeper's answer names no folder (dir null) — nor does the page */ { type: 'warn', duration: 12000 });
-      else if (res && res.machine && res.machine.left) showToast(t('Deleted {label}, but its folder on {machine} was left there: {why}', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || ''), why: res.machine.code === 'copy_unproven' ? t('this VibeSpace is a copy and cannot prove that folder is its own') : String(res.machine.left) }), { type: 'warn', duration: 12000 });
+      else if (res && res.machine && res.machine.left) showToast(t('Deleted {label}, but its folder on {machine} was left there: {why}', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || ''), why: res.machine.code === 'copy_unproven' ? t('this VibeSpace is a copy and cannot prove that folder is its own') : res.machine.code === 'another_hub' ? t('that machine does not know this VibeSpace as the one it belongs to') : String(res.machine.left) }), { type: 'warn', duration: 12000 });
       else if (res && res.machine) showToast(t('Deleted {label} and its folder on {machine}', { label: String(r.label || r.id), machine: String(res.machine.host || r.host || '') }), { duration: 7000 });
       // the moved line's must 3's should (主开发 2026-11-19 22:38Z): a Forget that only partly happened is SAID — a removal not on disk
       // yet was said by fetchJson (it finishes by itself: no «deleted» on top of it); a record removed whose folder could not be set
@@ -1301,7 +1326,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     const ident = el('div', 'bprof-ident'); ident.appendChild(el('span', 'bprof-label', ephemeralWords(e))); if (e.child) ident.appendChild(el('span', 'bprof-chip', t('sub-agent'))); ident.title = String(e.profileId || ''); row.appendChild(ident);
     cell(row, 'bprof-conv bprof-mono', '', [String(e.browserKey || ''), e.sessionId ? t('session {id}', { id: String(e.sessionId) }) : ''].filter(Boolean).join(' · ')); // lane ui-plain-words browser-live-16: the browser key is the tooltip's, not a column of ids
     const st = cell(row, 'bprof-state state-' + (e.live ? 'live' : 'kept'), ephemeralStateText(e));
-    if (e.lastError) st.title = String(e.lastError);
+    if (e.lastError) st.title = startText(e.lastError, t);
     if (e.live) usageLine(st, e.usage);
     displayLine(st, e.display);
     { const ol = openLeftLineOf(e, WORDS); if (ol) st.appendChild(el('div', 'bprof-open-left', ol.text)); }   // 主开发 r9685 (3): a conversation's own failed start

@@ -407,7 +407,7 @@ function signinRefusalOf({ url = '', title = '' } = {}) {
 }
 /**
  * The HINT a navigation carries on the CLI's output (§7.6 rule 5): typed `{tier, why, hint, source, text}`, worded so it
- * cannot be mistaken for a detection. Two rungs: a real 403/429 (`navHint(403)` — the status the CLI read), and a known
+ * cannot be mistaken for a detection. Two rungs: an HTTP 403/429 handed in (`navHint(403)`; the driver prints no status, so the CLI's own line comes only from a page that writes the number), and a known
  * vendor's SIGN-IN REFUSAL page (`navHint({url, title})` — the navigate result's final url + title, SIGNIN_REFUSAL_ROWS).
  */
 function navHint(status) {

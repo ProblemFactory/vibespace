@@ -83,6 +83,9 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
     return dm;
   }
 
+  /** row B-456e U2: whose a profile is, as a machine says it → the four fields this hub reads, each bounded here again (another computer's
+   *  answer; the name is a person's word, drawn as text): anything else is dropped. PURE. */
+  const ownerSaid = (o) => (o && typeof o === 'object' ? { state: ['mine', 'another', 'none'].includes(o.state) ? o.state : 'unreadable', id: String(o.id || '').slice(0, 32), at: Number.isFinite(o.at) ? o.at : null, name: S.ownerNameOf(o.name), ...(o.made === true ? { made: true } : {}), ...(o.claimed ? { claimed: String(o.claimed).slice(0, 12) } : {}) } : null);
   /** Run ONE browser-serve op on the machine named by hostId. Throws a
    *  coded error on every failure (no silent failures law); the op's own
    *  `{ok:false, code, error}` is thrown too, so callers see ONE shape. */
@@ -93,13 +96,16 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
     else {
       const dm = await deviceOf(hostId);
       try { r = await dm.browserServe(action, params, { by }); }
-      catch (e) { throw named(e && (e.code === 'host_needs_daemon' || e.code === 'builds_unsupported' || e.code === 'remove_unsupported' || e.code === 'stop_facts_unsupported') ? e.code : 'host_unavailable', `${hostId}: ${e && e.message}`); } // lane browser-admin 2a: an agent too old to list builds says so by name
+      catch (e) { throw named(e && (e.code === 'host_needs_daemon' || e.code === 'builds_unsupported' || e.code === 'remove_unsupported' || e.code === 'stop_facts_unsupported' || e.code === 'owner_unsupported') ? e.code : 'host_unavailable', `${hostId}: ${e && e.message}`); } // lane browser-admin 2a: an agent too old to list builds says so by name
     }
     // lane remote-profile-start: a machine's refusal keeps its ONE step (`{code, command, shell}`) for whoever says it
     // r13949 (round 310 point 3): a machine's refusal words are MASKED here, the hub's one door — an agent that predates the masked reply
     // (a mixed pair) hands its driver's raw words; every reader after this door (the keeper's record and its thrown error, the page, the
     // browser CLI, a journal line) reads the masked text
-    if (!r || r.ok === false) throw Object.assign(named((r && r.code) || 'op_failed', (r && r.error) ? doorText(r.error) : `browser-serve ${action} failed on ${hostId || 'this machine'}`), r && r.step ? { step: r.step } : {}, r && typeof r.said === 'string' && r.said ? { said: doorText(r.said, 300) } : {});   // 主开发 r9527 / r9767: the driver's own words ride beside the refusal (the record's lastError keeps them; the message is today's)
+    if (r && r.owner) r.owner = ownerSaid(r.owner);
+    // 主开发 r15311 (2): an agent from before those words hands its driver's sentence about a page as it came: a start is told as a start on this road too
+    if (action === 'start' && r && r.ok === false) { const u = B.startUnreadyOf({ all: r.said }); if (u) { r.said = u; if (r.closed !== true) r.error = B.startSentence(u); } }
+    if (!r || r.ok === false) throw Object.assign(named((r && r.code) || 'op_failed', (r && r.error) ? doorText(r.error) : `browser-serve ${action} failed on ${hostId || 'this machine'}`), r && r.step ? { step: r.step } : {}, r && typeof r.said === 'string' && r.said ? { said: doorText(r.said, 300) } : {}, r && r.owner ? { owner: r.owner } : {}, r && r.browser && typeof r.browser === 'object' ? { browser: r.browser } : {}, r && r.closed === true ? { closed: true } : {});   // 主开发 r9527 / r9767: the driver's own words ride beside the refusal (the record's lastError keeps them; the message is today's); row B-456e U2: whose the profile is there, the browser that runs, and that one was closed before the failure
     return r;
   }
 
@@ -108,39 +114,44 @@ function create({ hosts = null, env = () => ({}), homeDir = undefined, local = n
    * Idempotent per (hostId, remotePort); returns `{localPort, url, close}`
    * where `url` is `remoteUrl` re-pointed at the forward (scheme + path kept).
    * For the LOCAL machine no forward is made: the port is already ours.
+   * row B-456e U2: `onBreak()` = the MACHINE's side ended a connection first, or gave none (a browser that went, a tab that closed, a link
+   * that dropped: which one is the caller's question) — said for each, never judged here; nothing is said for one this side ended, nor for
+   * one that carried a short question alone (`GET /json…`): a browser closes that one when it has answered.
    */
-  async function forwardCdp(hostId, remotePort, { remoteUrl = null } = {}) {
+  async function forwardCdp(hostId, remotePort, { remoteUrl = null, onBreak = null } = {}) {
     const rp = Number(remotePort);
     if (!Number.isInteger(rp) || rp < 1 || rp > 65535) throw named('bad-request', `bad CDP port ${JSON.stringify(remotePort)}`);
     if (isLocal(hostId)) return { localPort: rp, url: B.forwardedCdpUrl(remoteUrl || rp, rp), close: () => false, local: true };
     const key = `${hostId}:${rp}`;
     const have = forwards.get(key);
-    if (have) { have.refs++; return { localPort: have.localPort, url: B.forwardedCdpUrl(remoteUrl || rp, have.localPort), close: () => closeForward(key) }; }
+    if (have) { have.refs++; if (typeof onBreak === 'function') have.onBreak = onBreak; return { localPort: have.localPort, url: B.forwardedCdpUrl(remoteUrl || rp, have.localPort), close: () => closeForward(key) }; }
     // two records starting at once on the same key share ONE listen (the
     // second joins the first's promise instead of minting a second server)
-    if (opening.has(key)) { await opening.get(key); return forwardCdp(hostId, rp, { remoteUrl }); }
+    if (opening.has(key)) { await opening.get(key); return forwardCdp(hostId, rp, { remoteUrl, onBreak }); }
     const p = (async () => {
       await deviceOf(hostId); // fail loud NOW so the caller can say "device offline"
       const sockets = new Set();
+      const broke = () => { const f = forwards.get(key); if (f && f.server === server && f.onBreak) { try { f.onBreak(); } catch (err) { log.warn?.(`[browser] cdp forward ${key}: its watcher failed — ${(err && (err.code || err.name)) || 'an error'}`); } } };
       const server = net.createServer({ allowHalfOpen: true }, async (sock) => {
         sock.setNoDelay(true); // the browser view's screencast and input: never behind Nagle (the desktop forward's twin)
         sockets.add(sock);
         sock.on('close', () => sockets.delete(sock));
         sock.on('error', () => { try { sock.destroy(); } catch { /* gone */ } });
-        let h;
+        let h, over = false, question = null;
+        sock.on('end', () => { over = true; });   // row B-456e U2: this side was done first — the machine's close after it is no break
         try { const dm = await deviceOf(hostId); h = await dm.tcpForward(rp); }
-        catch (e) { log.warn?.(`[browser] cdp forward ${key}: upstream failed — ${e && e.message}`); try { sock.destroy(); } catch { /* gone */ } return; }
+        catch (e) { log.warn?.(`[browser] cdp forward ${key}: upstream failed — ${e && e.message}`); try { sock.destroy(); } catch { /* gone */ } broke(); return; }
         if (sock.destroyed) { try { h.close(); } catch { /* gone */ } return; }
         h.onData = (b) => { try { sock.write(b); } catch { /* gone */ } };
-        h.onClose = () => { try { sock.end(); } catch { /* gone */ } };
-        sock.on('data', (b) => { try { h.write(b); } catch { /* gone */ } });
+        h.onClose = () => { const first = !over && !question && !sock.destroyed; try { sock.end(); } catch { /* gone */ } if (first) broke(); };
+        sock.on('data', (b) => { if (question === null) question = /^[A-Z]+ \/json\b/.test(b.toString('latin1', 0, 24)); try { h.write(b); } catch { /* gone */ } });
         sock.on('close', () => { try { h.close(); } catch { /* gone */ } });
       });
       const localPort = await new Promise((resolve, reject) => {
         server.once('error', reject);
         server.listen(0, '127.0.0.1', () => resolve(server.address().port));
       });
-      forwards.set(key, { server, sockets, localPort, hostId, remotePort: rp, refs: 1 });
+      forwards.set(key, { server, sockets, localPort, hostId, remotePort: rp, refs: 1, onBreak: typeof onBreak === 'function' ? onBreak : null });
       log.log?.(`[browser] cdp forward: 127.0.0.1:${localPort} → ${hostId}:${rp}`);
       return { localPort, url: B.forwardedCdpUrl(remoteUrl || rp, localPort), close: () => closeForward(key) };
     })();

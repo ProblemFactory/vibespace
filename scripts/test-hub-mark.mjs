@@ -247,11 +247,11 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const noProof = MK.load('src/server/browser-keeper.js', anchored(kSrc, "    if (a.state === 'data') proveRecords({ load: true });", "    /* RED: no proof at the read */", 'the proof at the read'), 'noproof');
   const R = await actsOfB(noProof, copyOf(A.D, 'copy-red'), A);
   ok(!untouched(R), 'RED (no proof at the read): the copy re-owns, asks or ends the first hub\'s browser — the copy row is red on it', { calls: R.calls, aliveA: R.aliveA, held: R.held, start: R.start });
-  const noRefuse = MK.load('src/server/browser-keeper.js', anchored(kSrc, "    { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label, 'started', heldWordsOf(hr))); }   // row B-456e U1; r12474 (2): a paired machine's has no End\n", '', 'the held start\'s refusal'), 'norefuse');
+  const noRefuse = MK.load('src/server/browser-keeper.js', anchored(kSrc, "    { const hr = reg.browsers[profileId]; if (hr && hr.held && !(take && takeable(hr))) throw namedError('browser_held', B.heldRefusalText(p.label, 'started', heldWordsOf(hr))); }   // row B-456e U1; r12474 (2): a paired machine's has no End\n", '', 'the held start\'s refusal'), 'norefuse');
   const A2 = A.pid && alive(A.pid) ? A : await hubA('copy2');
   const R2 = await actsOfB(noRefuse, copyOf(A2.D, 'copy-red2'), A2);
   ok(R2.start !== 'browser_held' && R2.calls.length > 0, 'RED (a held browser started): B\'s start of the copied profile calls the driver under the first hub\'s name — the start row is red on it', { start: R2.start, calls: R2.calls });
-  const leaky = MK.load('src/server/browser-keeper.js', anchored(kSrc, '    return { ...rec, held: heldViewOf(rec.held, { record: true, remote: !isLocalRec(rec) }), cdpUrl: undefined,', '    return { ...rec, cdpUrl: undefined,', 'the held view'), 'leaky');
+  const leaky = MK.load('src/server/browser-keeper.js', anchored(kSrc, ' held: heldViewOf(rec.held, { record: true, remote: !isLocalRec(rec), take: takeable(rec) }), cdpUrl: undefined,', ' cdpUrl: undefined,', 'the held view'), 'leaky');
   const A3 = A2.pid && alive(A2.pid) ? A2 : await hubA('copy3');
   const R3 = await actsOfB(leaky, copyOf(A3.D, 'copy-red3'), A3);
   ok(R3.viewHasPid === true, 'RED (a view of the whole held field): the person\'s view carries the first hub\'s process numbers — the view row is red on it');
@@ -686,7 +686,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   };
   const Lh = await view(K);
   ok(Lh.held && Lh.read && !Lh.hasPid && Lh.heldKeys.length > 0 && Lh.heldKeys.every((k) => k === 'words'), '(h) THE AGENT\'s VIEW of a browser set aside, through a real lease: it names the browser and says it is set aside by its WORDS only — never its process number, never whose it may be (the person\'s alone)', Lh);
-  const keeps = keeperWith({ k: anchored(kSrc, "...(held ? { held: { words: held.remote ? B.HELD_AGENT_WORDS_REMOTE : B.HELD_AGENT_WORDS } } : {})", "...(held ? { held } : {})   /* RED: the person's held view handed to an agent */", 'the agent view\'s held words') }, 'keepsheld');
+  const keeps = keeperWith({ k: anchored(kSrc, "...(held ? { held: { words: held.take ? B.HELD_AGENT_WORDS_TAKE : held.remote ? B.HELD_AGENT_WORDS_REMOTE : B.HELD_AGENT_WORDS } } : {})", "...(held ? { held } : {})   /* RED: the person's held view handed to an agent */", 'the agent view\'s held words') }, 'keepsheld');
   const Rh = await view(keeps);
   ok(Rh.heldKeys.some((k) => k !== 'words'), 'RED (the person\'s held view handed to an agent) — whose it may be reaches the agent; the (h) leg is red on it', Rh);
   try { await A.k.stop(A.p.id); } catch { } A.k.shutdown(); flush();
@@ -734,7 +734,7 @@ const deadClaim = async (id, D) => { const t = spawn('true'); await new Promise(
   const noRetireGuard = keeperWith({ k: anchored(kSrc, "  function heldFor({ profileId = null, pid = null, starttime = null, spare = false } = {}) {\n", "  function heldFor() { return null; }\n  function heldForAsAtTheTip({ profileId = null, pid = null, starttime = null, spare = false } = {}) {\n", 'the one held judge') }, 'noretire');
   const R6a = await scene(noRetireGuard, 'm6-r1');
   ok(R6a.calls.length > 0 || !R6a.ephAlive, 'RED (the one held judge answering nothing — the reconcile\'s filter, the retire\'s ask, the removal\'s verdict and the census\'s report all out, as at the tip) — the copy\'s boot retires the conversation record and its close reaches the original\'s browser under the shared namespace; the MUST 6 leg is red on it', R6a);
-  const noStartGuard = keeperWith({ k: anchored(anchored(kSrc, "if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText('')); }", "if (false) throw namedError('browser_held', B.heldRefusalText('')); }   /* RED */", 'the conversation start\'s refusal'), "    { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label, 'started', heldWordsOf(hr))); }", "    /* RED: no refusal at the start */", 'the start\'s refusal') }, 'nostart');
+  const noStartGuard = keeperWith({ k: anchored(anchored(kSrc, "if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText('')); }", "if (false) throw namedError('browser_held', B.heldRefusalText('')); }   /* RED */", 'the conversation start\'s refusal'), "    { const hr = reg.browsers[profileId]; if (hr && hr.held && !(take && takeable(hr))) throw namedError('browser_held', B.heldRefusalText(p.label, 'started', heldWordsOf(hr))); }", "    /* RED: no refusal at the start */", 'the start\'s refusal') }, 'nostart');
   const R6b = await scene(noStartGuard, 'm6-r2');
   ok(R6b.eph !== 'browser_held' && (R6b.calls.length > 0 || !R6b.ephAlive), 'RED (no refusal at the conversation\'s start) — the copy starts in the original\'s namespace; the MUST 6 leg is red on it', R6b);
   try { ach.kill(); } catch { }

@@ -80,6 +80,15 @@ console.log('— the shipped CLI reads the final url + title off the browser CLI
   ok(JSON.stringify(navFacts('noise\n{"success":true,"data":{"url":"https://a.example/","title":"T"}}\n')) === JSON.stringify({ url: 'https://a.example/', title: 'T' }), 'the --json form');
   ok(navFacts('✗ navigation failed') === null, 'a failed navigation reads nothing');
   ok(gateOf(/\.\.\.\(nav \? \{ nav \} : \{\}\)/.test(cli)) && verdictOf(/au\.hint && au\.hint\.text\) console\.error\(`hint: \$\{au\.hint\.hint \|\| 'may-need-anti-bot'\} — \$\{au\.hint\.text\}`\)/.test(cli)), 'WIRING: the audit call carries `nav` and the server\'s hint is printed like the 403/429 one');
+  // 主开发 r15295 (2): THE 403/429 HINT IS PROMISED WHERE IT CAN COME — the driver prints a navigation's title and address, never its status
+  { const h = /\nfunction navHint\(text\) \{[\s\S]*?\n\}\n/.exec(cli); ok(!!h, 'the CLI carries navHint');
+    const navHint = h ? new Function(h[0] + '\nreturn navHint;')() : () => null, manual = fs.readFileSync(path.join(REPO, 'docs/agent/browser-manual.md'), 'utf8');
+    const byTitle = navHint('✓ HTTP 403\n  https://a.example/\n'), byAddress = navHint('✓ Sorry\n  https://a.example/e?status=429\n');
+    ok(/the page itself says 403 \(in its title, its address or a message/.test(byTitle || '') && /the page itself says 429 /.test(byAddress || '') && /--why http-429/.test(byAddress || '') && /not a detection/.test(byTitle || '') && !/status code/.test(`${byTitle}${byAddress}`) && navHint('✓ Shop\n  https://a.example/\n') === null, 'the hint names where it was read, the page\'s own title or address, and a refused page that does not say its number gives none', { byTitle, byAddress });
+    const promise = (s) => (s.split('\n').find((l) => /^\s*vibespace-browser open <url>\s+navigate \(/.test(l)) || '');
+    const true1 = (l) => /whose own title or address says .HTTP 403. or .status 429. prints a/.test(l);
+    ok([cli, manual].every((s) => true1(promise(s))), 'the help and the manual promise it in those words and no wider', [cli, manual].map(promise));
+    ok(!true1(promise('  vibespace-browser open <url>                    navigate (a 403/429 prints a may-need-anti-bot HINT)')) && !true1(promise('')), 'RED (the release\'s promise, or the line gone): the check reads it as wider than what comes'); }   // stale-pins: kept — the release's line, judged as this check's red
   const routes = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
   ok(gateOf(/require\('\.\.\/browser-switch\.js'\)\.navHint\(\{ url: typeof nav\.url === 'string'/.test(routes)) && verdictOf(/\.\.\.\(hint \? \{ hint \} : \{\}\)/.test(routes)), 'WIRING: the audit route answers `hint` from the PURE table');
 }

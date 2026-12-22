@@ -19,7 +19,7 @@ export const GRID = Object.freeze({ mins: Object.freeze([140, 100, 170, 120]), g
 export function gridNeed(actsPx) { return GRID.mins.reduce((s, n) => s + n, 0) + Math.max(0, Number(actsPx) || 0) + GRID.gap * GRID.mins.length; }
 
 /** Every act a profile row offers, once: the primary, the ⋯ menu's items, the who cell's Change… (the ACT CENSUS). */
-export const ROW_ACTS = Object.freeze(['browse', 'record', 'record-mine', 'replay', 'build', 'proxy-move', 'proxy', 'exit-check', 'environment', 'rename', 'stop', 'restart', 'restart-hold', 'end-held', 'passkeys', 'delete', 'who']); // + B-8b87: Proxy… and «Move the password to the vault» // lane passkey-ui: + Passkeys (n)…
+export const ROW_ACTS = Object.freeze(['browse', 'record', 'record-mine', 'replay', 'build', 'proxy-move', 'proxy', 'exit-check', 'environment', 'rename', 'stop', 'restart', 'restart-hold', 'end-held', 'passkeys', 'delete', 'who', 'use-here']);   // + row B-456e U2: «Use it here», a primary // + B-8b87: Proxy… and «Move the password to the vault» // lane passkey-ui: + Passkeys (n)…
 
 const T = (x) => (x && x.w && typeof x.w.t === 'function' ? x.w.t : (s) => s);
 const W = (x, k, d) => (x && x.w && typeof x.w[k] === 'function' ? x.w[k] : d);
@@ -83,8 +83,10 @@ export function stateLines(r, x = {}) {
   }
   // row B-456e U1: a browser SET ASIDE (not this VibeSpace's, or not proven) — whose it may be, first; the server's why rides its title
   if (x.held && typeof x.held === 'object') out.push({ key: 'held', tone: 'warn', title: [x.held.other ? t('Its VibeSpace: {folder}', { folder: String(x.held.other) }) : '', String(x.held.why || '')].filter(Boolean).join(' — '),
-    text: x.held.remote && x.held.whose !== 'pending' ? t('A browser on a paired machine this VibeSpace cannot prove it started — set aside here; stop it in the VibeSpace that started it; from here only its record can be deleted')   /* 主开发 r12474 (2) */
+    text: x.held.remote && x.held.take ? t('A browser on a paired machine this VibeSpace cannot prove it started — set aside here; stop it in the VibeSpace that started it, or press “Use it here” to take its profile over; without that press only its record can be deleted here')   /* row B-456e U2: its row offers the press */
+      : x.held.remote && x.held.whose !== 'pending' ? t('A browser on a paired machine this VibeSpace cannot prove it started — set aside here; stop it in the VibeSpace that started it; from here only its record can be deleted')   /* 主开发 r12474 (2) */
       : x.held.whose === 'another' ? t('Another VibeSpace\'s browser — set aside here; stop it there, or End it here when that VibeSpace is gone') : x.held.whose === 'pending' ? (x.held.state === 'unfiled' ? t('Set aside until you answer whether this VibeSpace moved here or is a copy — the question could not be put in For you yet') : x.held.state === 'reading' ? t('Set aside while this VibeSpace reads its own place') : x.held.asked === false ? t('Set aside until VibeSpace reads its own place again — restart VibeSpace to read it now')   /* r12781 T1 */ : t('Set aside until you answer in For you')) /* r12565 A2 / r12694 W3 W4: the question only where its item stands; a read still running is said */ : x.held.whose === 'program' ? t('Its folder was found open in a browser VibeSpace did not start — it may be your own: close it, or End it here') : t('Set aside — VibeSpace could not prove it started this browser; End it here if it is yours') });
+  { const ew = elsewhereOf(r, x), text = ew ? elsewhereText(ew, r, t) : ''; if (text) out.push({ key: 'elsewhere', text, tone: 'warn' }); }   // row B-456e U2
   if (x.stuck && x.stuck.line) out.push({ key: 'stuck', text: String(x.stuck.line), tone: x.stuck.tone === 'info' ? 'info' : 'warn' }); // lane browser-held-not-hung: a blind watch is info
   if (r.browserClosed && why) out.push({ key: 'closed', text: why, tone: 'warn' });
   if (x.autoDialogs && x.autoText) out.push({ key: 'auto-dialogs', text: String(x.autoText), tone: 'warn' });
@@ -155,14 +157,84 @@ export function diskFold(r, x = {}) {
   return { key: 'disk', k, v: t('not measured yet'), tone: '', title: d && d.state === 'unknown' && d.why ? String(d.why) : '' };
 }
 
+/** row B-456e U2 (主开发 r15164): a paired machine's profile that is not this VibeSpace's there → what its row says and offers, or null.
+ *  `state`: another | unknown (a browser runs, nobody proven) | unreadable | copy (this VibeSpace is a copy, and the folder was there first) |
+ *  held (its record here is another VibeSpace's: a copy's row). Never while its browser runs for this VibeSpace. */
+const ELSEWHERE_STATES = ['another', 'unknown', 'unreadable', 'copy'];
+export function elsewhereOf(r, x = {}) {
+  if (!r || !r.host || notOurs(r) || r.live) return null;
+  if (r.elsewhere && ELSEWHERE_STATES.includes(r.elsewhere.state)) return r.elsewhere;
+  return x.held && x.held.remote && x.held.take ? { state: 'held', name: null, at: null, running: false } : null;   // `take` = the keeper's word that the press is lawful here
+}
+/** The row's one sentence for it ('' = the held line says it already). */
+export function elsewhereText(o, r, t = (s) => s) {
+  const machine = String((r && r.host) || ''), computer = String((o && o.name) || '');
+  if (!o || o.state === 'held') return '';
+  if (o.state === 'unknown') return t('A browser runs on this profile on {machine}, and nothing there says which VibeSpace started it', { machine });
+  if (o.state === 'unreadable') return t('Whose this profile is could not be read on {machine}', { machine });
+  if (o.state === 'copy') return t('{machine} had a folder of this profile already, and this VibeSpace is a copy: the folder may belong to the one it was copied from', { machine });
+  return computer ? t('Another VibeSpace uses this profile now: the one on {computer}', { computer }) : t('Another VibeSpace uses this profile now');
+}
+/** THE CONFIRM of «Use it here» — from the machine's answer of now (`o` = GET …/owner), never from what the row remembers. What closes, what
+ *  is lost, what stays. `changed` = the facts moved while the person read. → {title, message, confirmText} */
+export function useHereConfirm(o, { label: name = '', changed = false, now = 0 } = {}, t = (s) => s, ago = () => '') {
+  const machine = String((o && o.machine) || ''), computer = String((o && o.name) || ''), when = o && o.at && now ? String(ago(now - o.at) || '') : '';
+  const lost = t('anything typed on its pages and not sent is lost'), out = [];
+  if (changed) out.push(t('This changed while you were reading.'));
+  if (o && o.state === 'another') {
+    if (o.running) out.push(computer ? t('The VibeSpace on {computer} has this browser open now. Using it here closes it there, and {lost}.', { computer, lost }) : t('Another VibeSpace has this browser open now. Using it here closes it there, and {lost}.', { lost }));
+    else out.push(computer ? (when ? t('The VibeSpace on {computer} used this profile last ({when}).', { computer, when }) : t('The VibeSpace on {computer} used this profile last.', { computer })) : when ? t('Another VibeSpace used this profile last ({when}).', { when }) : t('Another VibeSpace used this profile last.'));
+  } else {
+    out.push(o && o.state === 'unreadable' ? t('Whose this profile is could not be read on {machine}.', { machine }) : t('Nothing on {machine} says which VibeSpace this profile belongs to.', { machine }));
+    if (o && o.running) out.push(t('A browser runs on it now. Using it here closes it, and {lost}.', { lost }));
+  }
+  out.push(t('From then on it is this VibeSpace\'s: another one can no longer start, stop or delete it. The sign-ins saved in it stay.'));
+  return { title: t('Use {label} here?', { label: name }), message: out.join(' '), confirmText: t('Use it here') };
+}
+/** THE PRESS as the page runs it: look (the machine's answer of now) → the person's yes, wherever a folder or a browser of somebody else's
+ *  stands there → the press, which sends back exactly what was read. «It changed» asks the person AGAIN with the facts of now, every time;
+ *  nothing is ever sent that was not shown. → {sent, res}: sent false = there was no answer to show, or the person said no. */
+export async function pressUseHere({ look, ask, send }) {
+  let o = await look(), changed = false;
+  while (o) {
+    if (o.state !== 'mine' && (o.exists || o.running) && !await ask(o, changed)) return { sent: false, res: null };
+    const res = await send(o.shown);
+    if (!(res && res.code === 'owner_changed' && res.owner)) return { sent: true, res };
+    o = res.owner; changed = true;
+  }
+  return { sent: false, res: null };
+}
+/** A refusal of the press in the page's words, by its code ('' = the server's sentence, which says a close itself). `closed`: the browser
+ *  that ran there was closed before the press failed — said first, whatever failed after it. */
+export function useHereRefusal(e, { machine = '', unready = '', step = null, folder = '' } = {}, t = (s) => s) {   // `unready`: the start's own words where its time ran out (src/browser-fact.js startUnreadyWords); `step`: the one command where no browser can run there (src/lib/browser-new-profile-model.js machineStepWords); `folder`: the profile's folder there
+  const why = useHereWhy(e, { machine, step, folder }, t) || (e && e.code === 'launch_failed' ? String(unready || '') : '');
+  return why && e && e.closed ? t('the browser that ran on {machine} was closed; then: {reason}', { machine, reason: why }) : why;
+}
+function useHereWhy(e, { machine, step, folder }, t) {
+  switch (String((e && e.code) || '')) {
+    case 'owner_unsupported': return t('the agent on {machine} is too old for this; VibeSpace updates it by itself when that machine next connects — press again after that', { machine });
+    case 'running': return t('the browser on {machine} did not close, so it stays where it is; close it there, or press again in a moment', { machine });
+    case 'folder_locked': return t('the folder of this profile on {machine} is still locked, and what locked it could not be checked; if no browser is open on it there, delete the file SingletonLock in {folder} on that machine, then press again', { machine, folder });
+    case 'browser_cli_missing': case 'browser_missing': return step ? `${step.note} ${step.command}` : '';
+    case 'profile_busy': return t('another act on this profile is on its way on {machine}; press again in a moment', { machine });
+    case 'browser_unread': return t('{machine} could not say whether a browser runs on this profile; nothing was done — press again in a moment', { machine });
+    case 'owner_unwritable': return t('{machine} could not write down that this VibeSpace uses the profile now; nothing was started', { machine });
+    case 'host_unavailable': return t('{machine} did not answer; look at this row again before you press once more', { machine });
+    default: return '';
+  }
+}
+
 /** The ONE visible act: Browse yourself / Open your browsing window — ABSENT (never greyed) for a paired machine's
  *  profile, a browser VibeSpace only connects to, or a folder it does not keep. */
 export function rowPrimary(r, x = {}) {
   // lane browser-unresponsive: a browser that stopped answering has ONE way out — Restart is the primary, Browse is not offered
   if (hung(r, x)) return { id: 'restart', open: false, warn: true, label: String(x.unresponsive.action), title: String(x.unresponsive.tooltip || '') };
+  // row B-456e U2: a profile another VibeSpace holds has ONE way on — the press (a browse, a start would only be refused)
+  const t = T(x);
+  if (elsewhereOf(r, x)) return { id: 'use-here', open: false, label: t('Use it here'), title: t('Take this profile over from the other VibeSpace: you are asked first, and told what closes') };
   if (joinRefused(r, x) && !unread(r, x)) return { id: 'restart', open: false, warn: true, ...RESTART_WORDS(T(x)) };
   if (!canBrowse(r)) return null;
-  const t = T(x), open = !!r.human;
+  const open = !!r.human;
   return { id: 'browse', open, label: open ? t('Open your browsing window') : t('Browse yourself'), title: open ? t('Your own tab in this browser — its window') : t('Open this profile\'s browser and browse it yourself — its logins are there; conversations using it keep working in their own tabs') };
 }
 
@@ -195,7 +267,7 @@ export function rowMenu(r, x = {}) {
   if (!notOurs(r)) out.push({ id: 'passkeys', label: x.passkeys === null ? t('Passkeys…') : t('Passkeys ({n})…', { n: Math.max(0, Number(x.passkeys) || 0) }),   /* r3261: the store held ⇒ no count (unknown), never «(0)» */ title: t('The passkeys this profile keeps — site, user, who registered it, last use, policy') });
   // 主开发 r11524 K5: a HELD row offers no Delete… (absent, never greyed: its act is End it…, above — the person's own press);
   // 主开发 r12565 M4: a PAIRED MACHINE's held row has no End (r12468 (A)) — its one act is Delete, the record only: drawn here
-  const recordOnly = !!(x.held && x.held.remote) || r.keepsFolder === 'held' || r.keepsFolder === 'copy';
+  const recordOnly = !!(x.held && x.held.remote) || ['held', 'copy', 'elsewhere'].includes(r.keepsFolder);
   if (!notOurs(r) && (!x.held || x.held.remote)) { out.push({ sep: true }); out.push({ id: 'delete', label: t('Delete…'), warn: !recordOnly, act: deleteRequest(r), title: recordOnly ? t('Delete its record in this VibeSpace only — nothing on its machine is touched') : t('Stop it, take it away from every conversation that uses it, and move its directory beside itself — nothing is deleted for good until you click Delete permanently below') }); }
   return out;
 }
@@ -203,7 +275,12 @@ export function rowMenu(r, x = {}) {
 /** 主开发 r12565 M4: THE ROW'S DELETE, as the page presses it — the forget road with the release and unpin words (the menu item carries
  *  it as its `act`; the view's press posts exactly this). */
 export function deleteRequest(r) {
-  return { method: 'POST', url: `/api/browser/profiles/${encodeURIComponent(String((r && r.id) || ''))}/forget`, body: { release: true, unpin: true } };
+  // row B-456e U2: a paired machine's row says what its confirm said is kept there (null: the folder goes too) — another answer by now is refused
+  return { method: 'POST', url: `/api/browser/profiles/${encodeURIComponent(String((r && r.id) || ''))}/forget`, body: { release: true, unpin: true, ...(r && r.host ? { keeps: r.keepsFolder || null } : {}) } };
+}
+/** A refusal of the Delete in the page's words, by its code ('' = the server's sentence). */
+export function deleteRefusal(e, t = (s) => s) {
+  return String((e && e.code) || '') === 'delete_changed' ? t('what this Delete does changed while you were reading; nothing was deleted — look at the row and press Delete… again') : '';
 }
 
 /** The ids of every act the row offers (primary ∪ menu ∪ the who cell's Change…) — each at most once. */

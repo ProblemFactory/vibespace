@@ -574,6 +574,16 @@
   "stops": "the switch: an unlanded first stamp is taken back, no switch"
  },
  {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > remoteGone · commit()",
+  "verdict": "none",
+  "why": "local record; nothing asked there"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > start > unpress · commit()",
+  "verdict": "none",
+  "why": "the record before; nothing waits"
+ },
+ {
   "key": "browser-keeper · src/server/browser-keeper.js · create > start > signinRide · commit()",
   "verdict": "none",
   "why": "stamp taken back; nothing waits"

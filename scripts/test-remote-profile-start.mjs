@@ -69,6 +69,8 @@ servers.add(cdp);
 const CDP_PORT = await new Promise((r) => cdp.listen(0, '127.0.0.1', () => r(cdp.address().port)));
 
 // ── the FAKE MACHINES: the real op table over a runtime that launches nothing, a platform, an env and file facts ──
+// the launch's own words where there is no Chrome, as published: agent-browser v0.38.2, cli/src/native/cdp/chrome.rs `launch_chrome` (its prefix: actions.rs, a command that starts the browser by itself)
+const NO_CHROME = 'Auto-launch failed: Chrome not found. Checked:\n  - agent-browser cache: /home/x/.agent-browser/browsers\n  - System Chrome installations\n  - Puppeteer browser cache\n  - Playwright browser cache\nRun `agent-browser install` to download Chrome, or use --executable-path.';
 function machine(name, { platform = 'linux', env = {}, files = [], dirs = {}, cli = '/usr/local/bin/agent-browser', noChrome = false, failSay = null, failErr = null } = {}) {
   const home = path.join(ROOT, 'm-' + name); fs.mkdirSync(path.join(home, '.agent-browser'), { recursive: true });
   const st = { running: new Map(), launches: [], noChrome, failSay, failErr };   // failErr (r13952): the driver refuses on STDERR, its words as given   // failSay (r9527): the driver refuses the launch in its OWN words, on stdout (its JSON mode), stderr empty
@@ -76,7 +78,7 @@ function machine(name, { platform = 'linux', env = {}, files = [], dirs = {}, cl
   const FAKE_CLI_NAME = 'agent-browser';
   const fset = new Set(files);
   const runtime = {
-    launch: async (ns) => { st.launches.push(ns); if (st.failErr) return { ok: false, code: 1, stdout: '', stderr: st.failErr, json: null, error: 'Command failed: agent-browser open about:blank' }; if (st.failSay) return { ok: false, code: 1, stdout: JSON.stringify({ success: false, error: st.failSay }) + '\n', stderr: '', json: { success: false, error: st.failSay }, error: 'Command failed: agent-browser open about:blank' }; if (st.noChrome) return { ok: false, stderr: '✗ No Chrome binary found. Run `agent-browser install` to download Chrome from Chrome for Testing.' }; st.running.set(ns, true); return { ok: true }; },
+    launch: async (ns) => { st.launches.push(ns); if (st.failErr) return { ok: false, code: 1, stdout: '', stderr: st.failErr, json: null, error: 'Command failed: agent-browser open about:blank' }; if (st.failSay) return { ok: false, code: 1, stdout: JSON.stringify({ success: false, error: st.failSay }) + '\n', stderr: '', json: { success: false, error: st.failSay }, error: 'Command failed: agent-browser open about:blank' }; if (st.noChrome) return { ok: false, code: 1, stdout: JSON.stringify({ success: false, error: NO_CHROME }) + '\n', stderr: '', json: { success: false, error: NO_CHROME }, error: 'Command failed: agent-browser open about:blank' }; st.running.set(ns, true); return { ok: true }; },
     info: async (ns) => ({ active: !!st.running.get(ns), pid: st.running.get(ns) ? noProcessPid(1) : null, socketDir: null, version: '0.38.1' }),
     cdpUrl: async (ns) => (st.running.get(ns) ? { ok: true, url: `ws://127.0.0.1:${CDP_PORT}/devtools/browser/x` } : { ok: false, raw: { error: 'not running' } }),
     closeAll: async (ns) => { st.running.delete(ns); return { ok: true }; },
@@ -123,8 +125,10 @@ console.log('— ① the machine\'s own facts + ops (win32 / darwin / linux)');
   // the CLI's OWN "no Chrome" verdict at a launch ⇒ browser_missing + the step (never a generic launch_failed)
   const noChrome = machine('lin-nochrome', { platform: 'linux', noChrome: true });
   const s2 = await op(noChrome, 'start', { profileId: id });
-  ok(s2.ok === false && s2.code === 'browser_missing' && gateOf(s2.step) && s2.step.command === 'agent-browser install', 'a launch the CLI answers "No Chrome binary found": browser_missing + agent-browser install', s2);
-  const Sm2 = mutant('src/browser-serve.js', "if (!r.ok && /No Chrome binary found/i.test(", "if (false && /No Chrome binary found/i.test(");
+  ok(s2.ok === false && s2.code === 'browser_missing' && gateOf(s2.step) && s2.step.command === 'agent-browser install', 'a launch the CLI answers «Chrome not found. Checked: …» (its published words): browser_missing + agent-browser install', s2);
+  const s2d = await op(machine('lin-nochrome-doctor', { platform: 'linux', failErr: '✗ No Chrome binary found' }), 'start', { profileId: id }), Sm2w = mutant('src/browser-serve.js', '/Chrome not found\\. Checked|No Chrome binary found/i', '/No Chrome binary found/i');   // stale-pins: kept — an earlier form of the line, written back by this red control
+  ok(s2d.code === 'browser_missing' && (await Sm2w.runBrowserServeOp(noChrome.bs, 'start', { profileId: id })).code === 'launch_failed', 'the sentence its doctor says counts as well; RED (that one alone, as until 2.369.453): a real launch with no Chrome is a generic launch_failed, and the one command is never shown');
+  const Sm2 = mutant('src/browser-serve.js', "if (!r.ok && /Chrome not found\\. Checked|No Chrome binary found/i.test(", "if (false && /No Chrome binary found/i.test(");
   ok((await Sm2.runBrowserServeOp(noChrome.bs, 'start', { profileId: id })).code === 'launch_failed', 'CONTROL (no translation): the same launch is a generic launch_failed');
   // REMOVE: the profile's OWN folder + its two launch views; a sibling, a running browser, a link — each kept and said
   const m = machine('lin-rm', { platform: 'linux' });
@@ -145,12 +149,12 @@ console.log('— ① the machine\'s own facts + ops (win32 / darwin / linux)');
   { const sSrcR = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), realRm = fs.promises.rm;
     const heldRemove = async (Serve) => {
       fs.mkdirSync(path.join(own, 'Default'), { recursive: true }); fs.writeFileSync(path.join(own, 'Default', 'Cookies'), 'x');
-      let go, asked = 0, done = false; const gate = new Promise((r) => { go = r; });
-      fs.promises.rm = async (p, o) => { if (path.resolve(String(p)) === own) { asked++; await gate; } return realRm.call(fs.promises, p, o); };
+      let go, met, asked = 0, done = false; const gate = new Promise((r) => { go = r; }), reached = new Promise((r) => { met = r; });
+      fs.promises.rm = async (p, o) => { const f = path.resolve(String(p)); if (f === own || path.dirname(f) === own) { asked++; met(); await gate; } return realRm.call(fs.promises, p, o); };   // r15851: its entries first, each awaited, then the folder
       try {
-        const first = Serve.runBrowserServeOp(m.bs, 'remove', { profileId: id }).then((r) => { done = true; return r; });
+        const first = Serve.runBrowserServeOp(m.bs, 'remove', { profileId: id }).then((r) => { done = true; met(); return r; });
+        await reached;   // held at its first remove, or (the red copy) over: a fact, never a wait by the clock
         const other = await Serve.runBrowserServeOp(m.bs, 'status', { profileId: 'bp-0e0e0e0e' });
-        await new Promise((r) => setTimeout(r, 20));   // the red copy's answer has long come by then
         const mid = { asked, done, there: fs.existsSync(own), other: other.ok === true };
         go(); const r = await first;
         return { mid, removed: r.removed === true, gone: !fs.existsSync(own) };
@@ -158,7 +162,7 @@ console.log('— ① the machine\'s own facts + ops (win32 / darwin / linux)');
     };
     const h = await heldRemove(S);
     ok(h.mid.asked === 1 && !h.mid.done && h.mid.there && h.mid.other && h.removed && h.gone, 'remove: the folder goes through the asynchronous remove — another profile is answered meanwhile, and the answer comes once it is gone (r15331 (3))', h);
-    const OnLoopS = mutantCopies('rps-r15331', REPO).load('src/browser-serve.js', anchored(sSrcR, 'await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 2 });', 'fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2 });', 'the folder removed on the loop'), 'onloop');   // stale-pins: kept — the RED: the release's own call
+    const OnLoopS = mutantCopies('rps-r15331', REPO).load('src/browser-serve.js', anchored(anchored(sSrcR, 'await fs.promises.rm(f, { recursive: true, force: true, maxRetries: 2 });', 'fs.rmSync(f, { recursive: true, force: true, maxRetries: 2 });', 'the folder removed on the loop'), '(await fs.promises.readdir(dir))', 'fs.readdirSync(dir)', 'its list read on the loop'), 'onloop');   // stale-pins: kept — the RED: the release's own call
     const hr = await heldRemove(OnLoopS);
     ok(hr.mid.asked === 0 && hr.mid.done && !hr.mid.there, 'RED (the remove on the loop, a copy): it never asks the asynchronous one, and all of it is over before the agent answers anything else', hr);
     // 主开发 r15384 (2) b: A BROWSER TOOL THAT GAVE NO ANSWER IN TIME (its call ended at its bound) is no word that nothing runs — refused by
@@ -258,6 +262,438 @@ console.log('— ②b the structured stop: the outcome in fields, the gate, the 
   const S_LATE = MS.load('src/browser-serve.js', anchored(SSRC, "  if (ownHolder) return { outcome: 'survived'", "  if (!ran && ownHolder) return { outcome: 'survived'", 'e799-lock-not-active-only'), 'e799-lock-not-active-only');
   const rEnv = pure(S_ENV, { before: { active: false }, lockFacts: OWN_PRE }), rLate = pure(S_LATE, { before: { active: true }, daemon: { pid: DEAD, starttime: null }, lockFacts: OWN_PRE });
   ok(rEnv.outcome === 'not_ours' && rLate.outcome === 'stopped', 'B-e799 RED (two copies): the environment rule calls our own orphan «not ours» (a false cause); the lock read only when the daemon was not active calls a lingering Chrome «stopped» (FREED with its memory there)', { rEnv: rEnv.outcome, rLate: rLate.outcome });
+}
+
+// ═══ ②c ROW B-456e, THE MACHINE'S HALF: a profile's folder names the VibeSpace that started it (capability `browser-owner`) ═══
+// The harm the row names is the test: no scene in which two hubs write one profile folder. The real op table over fake machines; every
+// call of a machine's runtime is logged with the owner that stood at that moment, so an ORDER is judged, never a clock.
+console.log('— ②c whose a browser profile is: kept in its folder, asked by every op, taken over by a person\'s press only');
+{
+  const X = 'habcdefghij', Y = 'hzyxwvutsrq', PID = noProcessPid(1), RUNS = { pid: PID, starttime: null };
+  const world = (name, opts = {}) => {
+    const m = machine('own-' + name, { files: ['/usr/bin/google-chrome'], ...opts }), id = 'bp-0b456e01', place = S.placeOf(m.bs, id), calls = [], said = [];
+    const file = path.join(place.dir, S.OWNER_FILE), base = m.bs.runtime, hold = {};
+    const who = () => { const o = S.ownerOf(place.dir); return o.state === 'named' ? o.hub : o.state; };
+    m.bs.runtime = Object.fromEntries(Object.keys(base).map((k) => [k, async (...a) => { calls.push(`${k}:${who()}`); if (hold[k]) await hold[k]; return base[k](...a); }]));
+    m.bs.log = { warn: (l) => said.push(String(l)) }; m.bs.stopGraceMs = 50;
+    // the machine's process table: the driver's process while the tool calls it active, and a Chrome under it unless `alone` says there is none
+    const table = { alone: false, unread: false };
+    m.bs.daemonRows = async () => (table.unread || !m.st.running.get('vs-' + id) ? [] : [{ pid: PID, ppid: 1, starttime: null, argv: ['/opt/agent-browser-linux-x64'], env: { AGENT_BROWSER_DAEMON: '1' } }, ...(table.alone ? [] : [{ pid: noProcessPid(2), ppid: PID, starttime: null, argv: ['/opt/chrome/chrome', '--remote-debugging-port=0'] }])]);
+    const ask = (hub, action, more = {}, T = S) => T.runBrowserServeOp(m.bs, action, { profileId: id, ...(hub ? { hub, hubName: hub === X ? 'desk-one' : 'desk-two' } : {}), ...more });
+    return { m, id, dir: place.dir, file, calls, said, hold, who, ask, table, runs: () => m.st.running.get('vs-' + id) === true, clear: () => { calls.length = 0; } };
+  };
+  const SRC_S = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), MO = mutantCopies('rps-owner', REPO);
+  const red = (name, from, to) => MO.load('src/browser-serve.js', anchored(SRC_S, from, to, name), name);
+  const OPS = ['start', 'stop', 'cdp-url', 'end-daemon', 'remove'];
+  ok(JSON.stringify([...S.OWNED_OPS].sort()) === JSON.stringify([...OPS].sort()) && S.BROWSER_SERVE_OPS.every((o) => S.OWNED_OPS.includes(o) || ['version', 'status', 'builds'].includes(o)),
+    'every op of the table is owned, or one of the three that only answer (a new op must say which it is)', S.BROWSER_SERVE_OPS);
+
+  // 1 · THE OWNER WRITTEN, AND EVERY OTHER HUB REFUSED BY NAME
+  const w = world('two');
+  const s1 = await w.ask(X, 'start');
+  const doc = JSON.parse(fs.readFileSync(w.file, 'utf8'));
+  ok(s1.ok === true && s1.owner.state === 'mine' && s1.owner.claimed === 'new' && doc.hub === X && doc.name === 'desk-one' && Number.isFinite(doc.at) && (fs.statSync(w.file).mode & 0o777) === 0o600 && w.calls.indexOf(`launch:${X}`) >= 0,
+    'the first start writes whose the profile is INSIDE its folder (0600) before the browser runs on it, and says the profile is new', { s1, doc, calls: w.calls });
+  w.clear();
+  const no = {}; for (const o of OPS) no[o] = await w.ask(Y, o, o === 'end-daemon' ? RUNS : {});
+  ok(OPS.every((o) => no[o].ok === false && no[o].code === 'another_hub' && no[o].owner.state === 'another' && no[o].owner.id === X && no[o].owner.name === 'desk-one' && no[o].owner.at === doc.at) && w.calls.length === 0 && w.runs() && fs.existsSync(w.dir) && w.who() === X,
+    'another VibeSpace\'s start, stop, address, daemon\'s end and removal: each refused `another_hub` with NOTHING asked of the browser and the folder as it was', { no, calls: w.calls });
+  ok(OPS.every((o) => !/desk-one/.test(no[o].error)) && w.said.length === 1 && !/desk-one/.test(w.said.join('\n')), 'the owner\'s computer name is a field of the answer only: in no message, in no journal line', { said: w.said });
+  const st1 = await w.ask(Y, 'status');
+  ok(st1.ok === true && st1.active === true && st1.pid === PID && st1.owner.state === 'another' && st1.owner.id === X, 'its status is answered to anyone, with whose it is (a press needs both)', st1);
+  w.m.st.running.delete('vs-' + w.id);
+  const Open = red('no-verdict', "  if (o.state === 'none' || (o.state === 'named' && hub && o.hub === hub)) return null;", '  return null;   /* RED: nobody is asked whose it is */');
+  const open1 = await w.ask(Y, 'remove', {}, Open);
+  ok(open1.ok === true && open1.removed === true && !fs.existsSync(w.dir), 'RED (the owner never asked, the release\'s way): the other VibeSpace\'s Delete removes the signed-in folder', open1);
+
+  // 2 · THE OWNER ITSELF: a restart, a stop, its address, a restored backup (the same id), a Delete — with no word
+  const w2 = world('own');
+  await w2.ask(X, 'start'); const at1 = JSON.parse(fs.readFileSync(w2.file, 'utf8')).at;
+  fs.writeFileSync(w2.file, JSON.stringify({ hub: X, at: at1 - 86400e3, name: 'desk-one' }));   // yesterday's own start
+  const again = await w2.ask(X, 'start'), at2 = JSON.parse(fs.readFileSync(w2.file, 'utf8')).at, addr = await w2.ask(X, 'cdp-url'), stop2 = await w2.ask(X, 'stop'), end2 = await w2.ask(X, 'end-daemon', RUNS), rm2 = await w2.ask(X, 'remove');
+  ok(again.ok === true && !('claimed' in again.owner) && again.owner.at === at2 && at2 !== at1 - 86400e3 && addr.ok === true && stop2.ok === true && end2.code === 'not_that_daemon' && rm2.removed === true && !fs.existsSync(w2.dir), 'the owner\'s own ops pass with no word, whatever the time in the file; its Delete takes the record with the folder', { again, addr, stop2, end2, rm2 });
+  ok(S.ownerRefusal({ state: 'named', hub: X }, X, 'remove') === null, 'THE NAMED LIMIT (r15164 (1)): a copy on another computer that keeps the SAME id is not told apart here — the id alone decides');
+
+  // 3 · A PROFILE MADE BEFORE THE RECORD: the first hub that starts it takes it, and that is said
+  const w3 = world('old');
+  fs.mkdirSync(path.join(w3.dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(w3.dir, 'Default', 'Cookies'), 'signed in');
+  const q3 = await w3.ask(Y, 'status'), b3 = await w3.ask(Y, 'stop');
+  ok(q3.owner.state === 'none' && q3.exists === true && b3.ok === true && w3.who() === 'none', 'a folder with no record and nothing running: its status says none, a stop answers as before and records nothing', { q3, b3 });
+  const s3 = await w3.ask(X, 'start'), n3 = await w3.ask(Y, 'start');
+  ok(s3.ok === true && s3.owner.claimed === 'old' && w3.said.some((l) => /no owner was recorded/.test(l)) && n3.code === 'another_hub' && fs.readFileSync(path.join(w3.dir, 'Default', 'Cookies'), 'utf8') === 'signed in',
+    'an old profile belongs to the first VibeSpace that starts it — the answer says so (`claimed: old`), the agent\'s journal too; the next one is refused, its sign-ins untouched', { s3, said: w3.said, n3 });
+
+  // 3b · NO RECORD, AND A BROWSER ALREADY RUNS (started before the record existed): only the hub whose own record names its daemon goes on
+  const w3b = world('old-running'); await w3b.ask(null, 'start'); w3b.clear();
+  const u3 = []; for (const o of ['start', 'stop', 'cdp-url']) u3.push(await w3b.ask(Y, o, o === 'stop' ? { daemon: { pid: PID + 1, starttime: null } } : {}));
+  ok(u3.every((r) => r.ok === false && r.code === 'owner_unknown' && r.browser.pid === PID && r.owner.state === 'none') && w3b.calls.every((c) => c.startsWith('info:')) && w3b.runs() && w3b.who() === 'none',
+    'no record and a browser running: a start, a stop and an address asked by a VibeSpace that cannot name its daemon are refused `owner_unknown` — nothing joined, closed, handed out or taken', { u3, calls: w3b.calls });
+  const mine3 = await w3b.ask(X, 'cdp-url', { daemon: RUNS }), took3 = await w3b.ask(X, 'start', { daemon: RUNS });
+  const copy3 = await w3b.ask(null, 'stop');
+  ok(mine3.ok === true && mine3.owner.claimed === 'old' && mine3.owner.state === 'mine' && took3.ok === true && !('claimed' in took3.owner) && w3b.who() === X && copy3.code === 'hub_unnamed' && w3b.runs(), 'the VibeSpace whose record names that daemon has its address, and whose it is stands from then on: an older copy\'s Stop no longer closes it', { mine3, took3, copy3 });
+  const Joins = red('no-meets', "    if (!hub || ownerOf(dir).state !== 'none') return null;", '    return null;   /* RED: a running browser is joined, whoever started it */');
+  const w3c = world('red-old-running'); await w3c.ask(null, 'start'); w3c.clear();
+  const j3 = await w3c.ask(Y, 'start', {}, Joins);
+  ok(j3.ok === true && w3c.who() === Y && !!j3.cdpUrl, 'RED (nobody proves the running browser): the other VibeSpace\'s plain start takes the folder and is handed the browser that runs there', j3);
+
+  // 3b′ · AN ASK THAT FAILED IS NOT «NOTHING RUNS»
+  const UNREAD = async () => ({ ok: false, active: false, pid: null });
+  const w3u = world('unread'); await w3u.ask(null, 'start'); w3u.clear(); const info3 = w3u.m.bs.runtime.info; w3u.m.bs.runtime.info = UNREAD;
+  const un3 = await w3u.ask(Y, 'start'); w3u.m.bs.runtime.info = info3; await w3u.ask(X, 'start', { daemon: RUNS }); w3u.m.bs.runtime.info = UNREAD; w3u.clear();
+  const un3p = await w3u.ask(Y, 'start', { take: { owner: X, browser: null } });
+  ok(un3.code === 'browser_unread' && un3p.code === 'browser_unread' && un3p.owner.id === X && w3u.runs() && w3u.who() === X && w3u.calls.length === 0, 'the machine\'s browser tool did not say whether one runs: a start and a press are refused `browser_unread`, nothing joined and nothing closed unseen', { un3, un3p, calls: w3u.calls });
+  const Blind = red('unread-is-idle', '  if (!i || i.ok === false) return', '  if (false) return');
+  await w3u.ask(Y, 'start', { take: { owner: X, browser: null } }, Blind);
+  ok(w3u.calls.includes(`closeAll:${X}`) && w3u.who() === Y, 'RED (an ask that failed read as «nothing runs»): the press closes a browser the person was never shown', w3u.calls);
+
+  // 3b″ · A DRIVER THAT HANGS, under a browser from before the record: the process table names the very one this hub's own record names, so the
+  // person's Stop goes on to the close and the start's sentence names Restart. Another's number, or no such table (a Mac), proves nothing
+  const SILENT = async () => ({ ok: false, active: false, pid: null, raw: { killed: true } });
+  const hung3 = async (name, op, { T = S, daemon = RUNS, unread = false } = {}) => { const v = world(name); await v.ask(null, 'start'); v.m.bs.runtime.info = SILENT; v.table.unread = unread; v.clear(); const r = await v.ask(X, op, { daemon }, T); return { ok: r.ok, code: r.code || null, said: r.error || '', who: v.who(), calls: v.calls.join(), runs: v.runs() }; };
+  const hs3 = await hung3('hung-stop', 'stop'), hb3 = await hung3('hung-start', 'start'), STRANGER = { daemon: { pid: PID + 1, starttime: null } }, hx3 = await hung3('hung-another', 'stop', STRANGER), hm3 = await hung3('hung-no-table', 'stop', { unread: true });
+  ok(hs3.ok === true && !hs3.runs && hs3.calls === `closeAll:${X}` && hb3.code === 'browser_unread' && /or the user presses Restart on its row/.test(hb3.said) && hb3.who === X && hb3.calls === '' && hb3.runs, 'a browser from before the record whose driver hangs: the VibeSpace whose record names that driver closes it with a Stop, and its start is refused with the words that name Restart', { hs3, hb3 });
+  ok([hx3, hm3].every((r) => r.code === 'browser_unread' && !/presses Restart/.test(r.said) && r.who === 'none' && r.calls === '' && r.runs), 'the same named by another number, or on a machine whose process table names no driver: refused `browser_unread`, nothing closed, nothing taken', { hx3, hm3 });
+  const hs3r = await hung3('red-hung-stop', 'stop', { T: red('hung-is-nobodys', 'const runs = silent ? await driverStands(bs, p.daemon) : seen;', 'const runs = seen;') }), hx3r = await hung3('red-hung-another', 'stop', { ...STRANGER, T: red('named-is-proven', '  return d && namesIt(named, d) ? d : null;', '  return named;') });
+  ok(hs3r.code === 'browser_unread' && hs3r.runs, 'RED (a driver that hangs is nobody\'s): the person\'s Stop is refused for as long as it hangs, and the browser runs on', hs3r);
+  ok(hx3r.ok === true && !hx3r.runs, 'RED (the number taken at its word): a Stop that names another driver closes this browser', hx3r);
+  // …and a machine that has NO browser tool: a Stop answers as at the release, so a Restart reaches the start that names what to install
+  const bare3 = async (name, T = S) => { const v = world(name, { cli: null }); fs.mkdirSync(v.dir, { recursive: true }); Object.assign(v.m.bs.runtime, { info: UNREAD, closeAll: async () => ({ ok: false, error: 'the tool is not there' }) }); return { stop: await v.ask(X, 'stop', {}, T), start: await v.ask(X, 'start', {}, T), look: await v.ask(X, 'status', {}, T), older: await v.ask(null, 'status', {}, T) }; };
+  const bt3 = await bare3('no-tool'), bt3r = await bare3('red-no-tool', red('no-tool-asked', '    if (!cliFact(bs).found) return null;', '    if (false) return null;'));
+  ok(bt3.stop.ok === true && bt3.start.code === 'browser_cli_missing' && bt3r.stop.code === 'browser_unread', 'no browser tool on the machine: the Stop goes through and the start names what is missing (RED, a tool that is not there asked: «ask again in a moment», for ever)', { bt3, red: bt3r.stop });
+  const wl3 = world('look-unread'); wl3.m.bs.runtime.info = UNREAD; const lk3 = await wl3.ask(X, 'status');
+  ok(bt3.look.unread === true && bt3.look.step.code === 'browser_cli_missing' && bt3.look.step.command === bt3.start.step.command && bt3.older.unread === true && !('step' in bt3.older) && lk3.unread === true && !('step' in lk3), '…and its look says so with the same one command, which the press reads first; a VibeSpace that names no hub, and a tool that is there and did not answer, are told as before', { look: bt3.look, older: bt3.older, there: lk3 });
+
+  // 3c · A START THAT FAILS TAKES NOTHING
+  const w3d = world('fails', { failSay: 'the driver refused' }); fs.mkdirSync(w3d.dir, { recursive: true });
+  const f3 = await w3d.ask(Y, 'start'), miss3 = await w3d.ask(Y, 'start', { browser: { kind: 'build', version: '151.0.7922.34' } });
+  ok(f3.ok === false && f3.code === 'launch_failed' && !('claimed' in f3.owner) && f3.owner.state === 'none' && w3d.who() === 'none' && miss3.code === 'browser_build_missing' && w3d.calls.filter((c) => c.startsWith('launch')).length === 1 && !('closed' in f3),
+    'a plain start whose launch fails gives the folder back, and one whose build is not here never takes it: the VibeSpace it belongs to is not refused later', { f3, miss3, calls: w3d.calls });
+  const w3f = world('fails-unread', { failSay: 'the driver refused' }); let asks3 = 0; w3f.m.bs.runtime.info = async () => (++asks3 === 1 ? { ok: true, active: false, pid: null } : UNREAD());
+  const f3u = await w3f.ask(X, 'start');
+  ok(f3u.ok === false && asks3 === 2 && w3f.who() === X && f3u.owner.claimed === 'new', 'a failed start that cannot read whether its browser came up keeps the record: a browser may run there', { f3u, asks3 });
+  const Keeps = red('failed-start-keeps', "  if ((own.claimed === 'new' || own.claimed === 'old') &&", '  if (false &&');
+  const w3e = world('red-fails', { failSay: 'the driver refused' }); await w3e.ask(Y, 'start', {}, Keeps);
+  ok(w3e.who() === Y && (await w3e.ask(X, 'start')).code === 'another_hub', 'RED (the record left behind): a start that started nothing locks the other VibeSpace out');
+
+  // 3c″ · A FOLDER THAT A FAILED START MADE ITSELF keeps one word: whose start that was. No owner — but the VibeSpace that made it knows it for its own (a known copy would else be locked out of its own new profile)
+  const docOf = (v) => { try { return JSON.parse(fs.readFileSync(v.file, 'utf8')); } catch { return null; } };
+  const made3 = async (name, T = S, more = {}) => {
+    const v = world(name, { noChrome: true }), had = fs.existsSync(v.dir), first = await v.ask(X, 'start', more, T), doc = docOf(v), mode = doc ? fs.statSync(v.file).mode & 0o777 : null;
+    return { v, had, first, doc, mode, who: v.who(), mine: (await v.ask(X, 'status', {}, T)).owner, theirs: (await v.ask(Y, 'status', {}, T)).owner };
+  };
+  const k3 = await made3('word'), k3s = await k3.v.ask(X, 'start'), k3d = docOf(k3.v); k3.v.m.st.noChrome = false; const k3n = await k3.v.ask(X, 'start');
+  ok(!k3.had && k3.first.code === 'browser_missing' && k3.first.owner.state === 'none' && k3.first.owner.made === true && k3.who === 'none' && k3.doc.made === X && !('hub' in k3.doc) && !('name' in k3.doc) && k3.mode === 0o600 && k3.mine.made === true && !('made' in k3.theirs) && !JSON.stringify(k3.theirs).includes(X),
+    'a first start on a machine with no Chrome: the folder it made names no owner and keeps the word of whose start it was (0600) — said to that VibeSpace alone', { first: k3.first, doc: k3.doc, mine: k3.mine, theirs: k3.theirs });
+  ok(k3s.code === 'browser_missing' && k3d.made === X && k3n.ok === true && k3.v.who() === X && docOf(k3.v).made === undefined && !('made' in k3n.owner), 'a second failure keeps the word; once Chrome is there the same VibeSpace\'s start takes the folder, and the owner stands in the word\'s place', { again: k3s.code, d: k3d, next: k3n });
+  const k3r = await made3('red-word', red('no-word', 'if (own.made && bareFolder(dir)) word(); else fs.unlinkSync(ownerFileOf(dir));', 'fs.unlinkSync(ownerFileOf(dir));'));
+  ok(k3r.first.code === 'browser_missing' && k3r.doc === null && !('made' in k3r.mine), 'RED (the failed start\'s record taken away and nothing left): the folder it made is a folder nobody explains', { doc: k3r.doc, mine: k3r.mine });
+  const k3b = await made3('word-build', S, { browser: { kind: 'build', version: '151.0.7922.34' } }), k3br = await made3('red-word-build', red('no-word-before-launch', 'else if (own.made && !own.claimed && bareFolder(dir)) {', 'else if (false) {'), { browser: { kind: 'build', version: '151.0.7922.34' } });
+  ok(k3b.first.code === 'browser_build_missing' && k3b.doc.made === X && k3b.mine.made === true && k3br.first.code === 'browser_build_missing' && fs.existsSync(k3br.v.dir) && k3br.doc === null, 'the same where the chosen Chrome is not there and nothing was launched (RED: the folder is left with no word)', { doc: k3b.doc, red: k3br.doc });
+  ok(!('made' in f3.owner) && docOf(w3d) === null, 'a folder that was there before the start keeps no such word: a failed start says nothing of who made it', { f3: f3.owner });
+  // …and what ends the word: another VibeSpace's browser on that folder, and one too old to name itself; another's FAILED start changes nothing of it
+  const k3y = await made3('word-other'), k3yf = await k3y.v.ask(Y, 'start'), k3yd = docOf(k3y.v); k3y.v.m.st.noChrome = false; const k3yo = await k3y.v.ask(Y, 'start'), k3yx = await k3y.v.ask(X, 'start');
+  ok(k3yf.code === 'browser_missing' && !('made' in k3yf.owner) && k3yd.made === X && k3yo.ok === true && k3y.v.who() === Y && k3yx.code === 'another_hub', 'another VibeSpace\'s start that fails there too leaves the word as it was; one whose browser comes up owns the folder, and the word is gone', { after: k3yd, next: k3yx.code });
+  // …and IT COUNTS IN A FOLDER THAT HOLDS NOTHING ELSE: what a browser wrote there may be another's sign-ins, whichever road put that browser there — a VibeSpace that names no hub, an agent from before the record (it reads no file and takes none away)
+  const signed3 = (v) => { fs.mkdirSync(path.join(v.dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(v.dir, 'Default', 'Cookies'), 'signed in'); };
+  const used3 = async (name, T = S) => { const m = await made3(name), v = m.v; v.m.st.noChrome = false; const s = await v.ask(null, 'start', {}, T); signed3(v); v.m.st.running.delete('vs-' + v.id); return { formed: m.mine.made === true && s.ok === true && docOf(v).made === X, mine: (await v.ask(X, 'status', {}, T)).owner }; };
+  const k3o = await used3('word-used'), k3or = await used3('red-word-used', red('word-in-a-used-folder', '...(bareFolder(dir) ? { made: String(v.made) } : {})', 'made: String(v.made)'));
+  ok(k3o.formed && k3o.mine.state === 'none' && !('made' in k3o.mine) && k3or.formed && k3or.mine.made === true, 'a VibeSpace that names no hub had its browser there: the word is still in the file and says nothing any more (RED: the folder with that one\'s sign-ins is still called the first one\'s own)', { mine: k3o.mine, red: k3or });
+  const wrote3 = async (name, T = S) => { const v = world(name, { failSay: 'the display went away' }), launch = v.m.bs.runtime.launch; v.m.bs.runtime.launch = async (ns, o) => { signed3(v); return launch(ns, o); }; const r = await v.ask(X, 'start', {}, T); return { code: r.code, owner: r.owner, doc: docOf(v) }; };
+  const k3w = await wrote3('word-after-browser'), k3wr = await wrote3('red-word-after-browser', red('word-after-a-browser', 'if (own.made && bareFolder(dir)) word(); else fs.unlinkSync(ownerFileOf(dir));', 'if (own.made) word(); else fs.unlinkSync(ownerFileOf(dir));'));
+  ok(k3w.code === 'launch_failed' && k3w.doc === null && !('made' in k3w.owner) && k3wr.code === 'launch_failed' && k3wr.doc.made === X, 'a first start whose browser wrote there before it failed leaves no word at all (RED: a word on a folder that is not empty)', { r: k3w, red: k3wr });
+  // …and only the call that MADE the folder leaves it: a look that failed (ESTALE, EIO) reads as «not there», and that is no making
+  const blind3 = async (name, T = S) => { const v = world(name, { noChrome: true }), st3 = fs.statSync; fs.mkdirSync(v.dir, { recursive: true }); fs.statSync = (f, ...a) => { if (String(f) === v.dir) throw Object.assign(new Error('ESTALE: stale file handle'), { code: 'ESTALE' }); return st3(f, ...a); }; let r; try { r = await v.ask(X, 'start', {}, T); } finally { fs.statSync = st3; } return { code: r.code, doc: docOf(v) }; };
+  const k3u = await blind3('word-unseen'), k3ur = await blind3('red-word-unseen', red('not-seen-is-not-made', "if (made !== undefined /* THIS call made it: `had` reads a stat that failed as «not there» */) own.made = own.hub;", 'if (!had) own.made = own.hub;'));
+  ok(k3u.code === 'browser_missing' && k3u.doc === null && k3ur.code === 'browser_missing' && k3ur.doc.made === X, 'a folder that was there and could not be looked at keeps no such word (RED: it is said to be this start\'s own)', { r: k3u, red: k3ur });
+
+  // 3c′ · THE DRIVER'S PROCESS IS NOT A BROWSER: the real driver's stands after a start that failed, with no Chrome under it
+  const leaves3 = async (name, T = S, unread = false) => {
+    const v = world(name, { failSay: 'the driver refused' }), launch = v.m.bs.runtime.launch;
+    v.m.bs.runtime.launch = async (ns, o) => { const r = await launch(ns, o); if (!r.ok) { v.m.st.running.set(ns, true); v.table.alone = true; } else v.table.alone = false; return r; };
+    v.table.unread = unread; const failed = await v.ask(X, 'start', {}, T), after = v.who(), st = await v.ask(Y, 'status', {}, T);
+    v.m.st.failSay = null; v.clear(); return { v, failed, after, st, next: await v.ask(Y, 'start', {}, T) };
+  };
+  const l3 = await leaves3('fails-leaves'), l3u = await leaves3('fails-leaves-unread', S, true);
+  ok(l3.failed.code === 'launch_failed' && l3.after === 'none' && l3.st.active === true && l3.st.daemon.chrome === false && l3.next.ok === true && l3.next.owner.claimed === 'old' && l3.v.who() === Y,
+    'a failed start that LEAVES its driver\'s process with no Chrome started nothing: its record is gone and the other VibeSpace\'s start passes', { failed: l3.failed, after: l3.after, st: l3.st, next: l3.next });
+  ok(l3u.after === X && l3u.next.code === 'another_hub', 'the same with a process table that does not name it (every one on a Mac): it counts as a browser, the record stands', { after: l3u.after, next: l3u.next });
+  const Alone = red('driver-is-a-browser', '  return { runs: d && !d.chrome ? null : {', '  return { runs: false ? null : {');
+  const l3r = await leaves3('red-fails-leaves', Alone);
+  ok(l3r.after === X && l3r.next.code === 'another_hub', 'RED (the driver\'s process alone read as a browser): a start that started nothing keeps the record, and the other VibeSpace is told that this one uses the profile', { after: l3r.after, next: l3r.next });
+  // …BUT A START WE STOPPED WAITING FOR (the tool's call ended at our own 60 s, the driver said nothing) is not over while that process stands:
+  // the browser that comes up late finds its owner. The cost, named: until then another VibeSpace is sent to the press
+  const cut3 = async (name, T = S, stands = true, line = '') => {   // `line`: what the driver had written before the cut
+    const v = world(name); v.table.alone = true;
+    v.m.bs.runtime.launch = async (ns) => { v.m.st.running.set(ns, stands); return { ok: false, code: 1, stdout: '', stderr: line, json: null, error: 'Command failed: agent-browser open about:blank', killed: true }; };
+    const r = await v.ask(X, 'start', {}, T), after = v.who(); v.table.alone = false;   // its Chrome comes up now
+    return { r, after, next: stands ? await v.ask(X, 'start', {}, T) : null, other: stands ? await v.ask(Y, 'stop', {}, T) : null };
+  };
+  const ct3 = await cut3('cut'), ct3g = await cut3('cut-gone', S, false), ct3r = await cut3('red-cut', red('cut-is-over', 'own.late = !r.ok && r.killed === true;', 'own.late = false;'));
+  ok(ct3.r.code === 'launch_failed' && /did not start in time/.test(ct3.r.error) && ct3.after === X && ct3.next.ok === true && ct3.next.joined === true && ct3.other.code === 'another_hub', 'a first start cut at our own bound whose driver stands: whose the profile is stays written, and the browser that comes up late is joined by the next start of the VibeSpace that asked for it', ct3);
+  ok(ct3g.r.code === 'launch_failed' && ct3g.after === 'none', '…and with no driver left behind nothing can come up: the profile is given back', ct3g);
+  ok(ct3r.after === 'none' && ct3r.next.code === 'owner_unknown', 'RED (a start cut short read as over): its own browser comes up as nobody\'s, and the VibeSpace that started it is refused', ct3r);
+  // …whatever that driver had written before the cut: OUR bound ended the call, and that is a fact of the call, no sentence's
+  const LINE3 = 'warning: one other line of the driver', ct3w = await cut3('cut-after-a-line', S, true, LINE3), ct3wr = await cut3('red-cut-after-a-line', red('cut-by-its-sentence', 'own.late = !r.ok && r.killed === true;', 'own.late = B.startUnreadyOf(B.driverFailText(r)) === B.START_NO_ANSWER;'), true, LINE3);
+  ok(ct3w.r.code === 'launch_failed' && ct3w.r.error.includes(LINE3) && ct3w.after === X && ct3w.next.ok === true && ct3w.next.joined === true && ct3w.other.code === 'another_hub', 'the same where the driver had written one other line before the cut: its words are said, and whose the profile is stays written', ct3w);
+  ok(ct3wr.r.error.includes(LINE3) && ct3wr.after === 'none' && ct3wr.next.code === 'owner_unknown', 'RED (the cut read from the sentence): one line of the driver, and its own late browser is nobody\'s', ct3wr);
+  // …so a press on it names no browser, and its close is not judged by whether that process ends
+  const alone3 = async (name, T = S) => {
+    const v = world(name); await v.ask(X, 'start'); v.table.alone = true; const base = v.m.bs.runtime;
+    v.m.bs.runtime = { ...base, info: async (ns, o) => ({ ...(await base.info(ns, o)), pid: null }), closeAll: async (ns, o) => { await base.closeAll(ns, o); return { ok: false, stderr: 'the driver did not answer' }; }, launch: async (ns, o) => { v.table.alone = false; return base.launch(ns, o); } };
+    v.m.st.running.delete('vs-' + v.id); v.clear(); return { v, r: await v.ask(Y, 'start', { take: { owner: X, browser: null } }, T) };
+  };
+  const p3 = await alone3('press-close-fails'), p3r = await alone3('red-press-close-fails', red('close-judged-alone', "own.runs && c.code === 'stop_failed' && !c.daemon", "c.code === 'stop_failed' && !c.daemon"));
+  ok(p3.v.calls.includes(`closeAll:${X}`) && p3.r.ok === true && p3.v.who() === Y, 'a press where nothing runs, and the close itself fails: never refused «running» — the folder\'s lock is free, the profile is taken', { r: p3.r, calls: p3.v.calls });
+  ok(p3r.r.code === 'running' && p3r.v.who() === X, 'RED (the close\'s failure read as a browser): the press is refused `running` with nothing there', p3r.r);
+  const stands3 = async (name, T = S) => {   // the driver's process outlives its close (this suite's own number stands in for it: it is asked only whether it is alive)
+    const v = world(name); await v.ask(X, 'start'); const base = v.m.bs.runtime, up = { chrome: false };
+    v.m.bs.runtime = { ...base, info: async () => ({ ok: true, active: true, pid: process.pid }), launch: async (ns, o) => { up.chrome = true; return base.launch(ns, o); } };
+    v.m.bs.daemonRows = async () => [{ pid: process.pid, ppid: 1, starttime: null, argv: ['/opt/agent-browser-linux-x64'], env: { AGENT_BROWSER_DAEMON: '1' } }, ...(up.chrome ? [{ pid: noProcessPid(2), ppid: process.pid, starttime: null, argv: ['/opt/chrome/chrome'] }] : [])];
+    v.clear(); return { v, r: await v.ask(Y, 'start', { take: { owner: X, browser: null } }, T) };
+  };
+  const q3s = await stands3('press-driver-stands'), q3r = await stands3('red-press-driver-stands', red('driver-left-is-a-browser', '  const still = own.runs && c.left ?', '  const still = c.left ?'));   // stale-pins: kept — an earlier form of the line, written back by this red control
+  ok(q3s.r.ok === true && q3s.v.who() === Y && q3r.r.code === 'running' && q3r.v.who() === X, 'the driver\'s process outlives its close with no Chrome: the profile is taken (RED, that process read as a browser: refused `running`)', { r: q3s.r, red: q3r.r });
+  const w3g = world('press-alone'); await w3g.ask(X, 'start'); w3g.table.alone = true; w3g.clear();
+  const shown3 = await w3g.ask(Y, 'start', { take: { owner: X, browser: RUNS } }), took3g = await w3g.ask(Y, 'start', { take: { owner: X, browser: null } });
+  ok(shown3.code === 'owner_changed' && shown3.browser === null && took3g.ok === true && !('closed' in took3g) && w3g.who() === Y, 'what a press names for such a process is NO browser: one that names it is asked again, one that names none takes the profile', { shown3, took3g });
+
+  // 4 · NOT READABLE IS NEVER «NO RECORD»
+  const w4 = world('torn');
+  fs.mkdirSync(w4.dir, { recursive: true });
+  const shapes = { torn: () => fs.writeFileSync(w4.file, '{"hub":"habc'), empty: () => fs.writeFileSync(w4.file, ''), 'no id': () => fs.writeFileSync(w4.file, '{"hub":"someone","at":1}'), long: () => fs.writeFileSync(w4.file, ' '.repeat(5000)), link: () => { fs.writeFileSync(path.join(w4.m.home, 'elsewhere.json'), JSON.stringify({ hub: X, at: 1 })); fs.symlinkSync(path.join(w4.m.home, 'elsewhere.json'), w4.file); } };
+  const seen4 = {};
+  for (const [k, make] of Object.entries(shapes)) { fs.rmSync(w4.file, { force: true }); make(); seen4[k] = []; for (const o of OPS) seen4[k].push((await w4.ask(X, o, o === 'end-daemon' ? RUNS : {})).code); }
+  ok(Object.values(seen4).every((c) => c.length === 5 && c.every((x) => x === 'owner_unreadable')) && w4.calls.length === 0 && fs.existsSync(w4.dir), 'a torn, empty, foreign, oversized or linked record refuses all five ops `owner_unreadable`, nothing asked of the browser', { seen4, calls: w4.calls });
+  fs.rmSync(w4.file, { force: true }); shapes.torn();
+  const un4 = await w4.ask(null, 'start');
+  ok(un4.code === 'hub_unnamed' && !/Use it here/.test(un4.error) && /update this VibeSpace/.test(un4.error), 'an older VibeSpace on such a folder is told to update, never sent to a button it does not have', un4);
+  const Absent = red('unread-is-none', "return e && (e.code === 'ENOENT' || e.code === 'ENOTDIR') ? { state: 'none' }", "return true ? { state: 'none' }");
+  const a4 = await w4.ask(Y, 'remove', {}, Absent);
+  ok(a4.removed === true, 'RED (a record not read taken for none): anyone\'s Delete removes the folder', a4);
+
+  // 4b · A FOLDER THE AGENT MAY NOT LOOK INTO: a hub that names itself is refused; an older one meets the op's own words, never «update»
+  const blind4 = async (name, code, T = S) => {
+    const v = world(name); await v.ask(X, 'start'); await v.ask(X, 'stop'); v.clear();
+    const real = fs.lstatSync; fs.lstatSync = (f, ...o) => { if (String(f) === v.file) throw Object.assign(new Error(`${code}: not to be looked into`), { code }); return real(f, ...o); };
+    try { return { named: await v.ask(Y, 'start', {}, T), asked: v.calls.length, stop: await v.ask(null, 'stop', {}, T), addr: await v.ask(null, 'cdp-url', {}, T) }; } finally { fs.lstatSync = real; }
+  };
+  const dim4 = []; for (const c of ['EACCES', 'EIO', 'ESTALE']) dim4.push(await blind4('blind-' + c, c));
+  ok(dim4.every((r) => r.named.code === 'owner_unreadable' && r.asked === 0 && r.stop.ok === true && r.addr.code === 'no_cdp' && !/update this VibeSpace/.test(JSON.stringify([r.stop, r.addr]))), 'the look at the record fails (EACCES, EIO, ESTALE): a VibeSpace that names itself is refused `owner_unreadable`; one that names none gets the release\'s answers', dim4);
+  const dim4r = await blind4('red-blind', 'EACCES', red('unseen-is-a-record', '  if (!hub && o.unseen) return null;', '  if (false) return null;'));
+  ok(dim4r.stop.code === 'hub_unnamed' && /update this VibeSpace/.test(dim4r.stop.error), 'RED (a look that failed read as a record): the older VibeSpace is told to update for a folder nobody could look into', dim4r.stop);
+
+  // 5 · A VIBESPACE OLDER THAN THE RECORD names no hub: with no record the release's answers, field for field; with one, refused
+  const w5 = world('older');
+  const o5 = await w5.ask(null, 'start'), t5 = await w5.ask(null, 'status');
+  ok(o5.ok === true && !('owner' in o5) && !('owner' in t5) && !fs.existsSync(w5.file), 'an older VibeSpace, no record: started as before, no record made for it, no new field in its answer', { o5, t5 });
+  await w5.ask(X, 'start', { daemon: RUNS }); w5.clear();
+  const n5 = []; for (const o of OPS) n5.push(await w5.ask(null, o, o === 'end-daemon' ? RUNS : {}));
+  ok(n5.every((r) => r.ok === false && r.code === 'hub_unnamed' && !('owner' in r)) && w5.calls.length === 0 && w5.runs() && w5.who() === X, 'an older VibeSpace (a copy nobody updated) on a profile that names its owner: all five refused by name, the browser left running', n5);
+  const Nameless = red('nameless-passes', "  if (!hub) return { ok: false, code: 'hub_unnamed'", "  if (!hub) return null;\n  if (false) return { ok: false, code: 'hub_unnamed'");
+  await w5.ask(null, 'stop', {}, Nameless);
+  ok(!w5.runs(), 'RED (a nameless ask let through): the older copy\'s Stop closes the owner\'s browser');
+  const bad5 = await w5.ask(null, 'start', { hub: 'not an id' }), bad5t = await w5.ask(null, 'start', { take: { owner: X, browser: null } });
+  ok(bad5.code === 'bad-request' && bad5t.code === 'bad-request', 'a hub id of another shape, and a take-over that names no hub: bad-request', { bad5, bad5t });
+
+  // 6 · THE PERSON'S PRESS
+  const w6 = world('press');
+  await w6.ask(X, 'start'); await w6.ask(X, 'stop'); w6.clear();
+  const t6 = await w6.ask(Y, 'start', { take: { owner: X, browser: null } }), back6 = await w6.ask(X, 'start');
+  ok(t6.ok === true && t6.owner.state === 'mine' && t6.owner.claimed === 'taken' && w6.who() === Y && back6.code === 'another_hub' && back6.owner.name === 'desk-two', 'nothing runs: the press takes the profile over, and the VibeSpace that had it is refused by name at its next start', { t6, back6 });
+  const w7 = world('press-running');
+  await w7.ask(X, 'start'); w7.clear();
+  const unsaid = await w7.ask(Y, 'start', { take: { owner: X, browser: null } });
+  ok(unsaid.ok === false && unsaid.code === 'owner_changed' && /nothing was done/.test(unsaid.error) && unsaid.browser.pid === PID && w7.runs() && w7.who() === X && w7.calls.every((c) => c.startsWith('info:')), 'a browser runs there and the person was NOT told: `owner_changed` with the facts of now, nothing closed', { unsaid, calls: w7.calls });
+  const wrong = await w7.ask(Y, 'start', { take: { owner: 'none', browser: RUNS } });
+  ok(wrong.code === 'owner_changed' && wrong.owner.id === X && wrong.browser.pid === PID && w7.runs(), 'the owner is not the one the person was shown: `owner_changed` with the owner and the browser of now, nothing closed', wrong);
+  w7.clear();
+  const t7 = await w7.ask(Y, 'start', { take: { owner: X, browser: RUNS } });
+  const iClose = w7.calls.indexOf(`closeAll:${X}`), iLaunch = w7.calls.indexOf(`launch:${Y}`);
+  ok(t7.ok === true && w7.who() === Y && iClose >= 0 && iLaunch > iClose && !w7.calls.includes(`launch:${X}`), 'told and pressed: the running browser is closed FIRST while the old owner still stands, then the new owner is written, then the browser starts', w7.calls);
+  w7.clear();
+  const page2 = await w7.ask(Y, 'start', { take: { owner: X, browser: RUNS } });
+  ok(page2.ok === true && !('claimed' in page2.owner) && !w7.calls.some((c) => c.startsWith('closeAll')) && w7.runs(), 'a second page\'s press finds the profile here already: a plain start, nothing closed', { page2, calls: w7.calls });
+  const pressRed = async (name, from, to, more, T = red(name, from, to)) => { const v = world('red-' + name); await v.ask(X, 'start'); v.clear(); v.answer = await v.ask(Y, 'start', more, T); return v; };
+  const r8 = await pressRed('unsaid-close', '  if (!own.shownBrowser(own.runs)) return', '  if (false) return', { take: { owner: X, browser: null } });
+  ok(r8.calls.includes(`closeAll:${X}`), 'RED (the browser the person was shown never compared): a browser nobody named to the person is closed', r8.calls);
+  const r8o = await pressRed('owner-not-shown', '  own.shown = (o) => ownerKey(o) === String(take.owner);', '  own.shown = () => true;', { take: { owner: 'none', browser: RUNS } });
+  ok(r8o.calls.includes(`closeAll:${X}`) && r8o.who() === Y, 'RED (the owner the person was shown never compared): a press on «nobody\'s» profile takes another VibeSpace\'s', r8o.calls);
+  const w10 = world('press-build'); await w10.ask(X, 'start'); w10.clear();
+  const NOBUILD = { take: { owner: X, browser: RUNS }, browser: { kind: 'build', version: '151.0.7922.34' } }, nob = await w10.ask(Y, 'start', NOBUILD);
+  ok(nob.ok === false && nob.code === 'browser_build_missing' && !('closed' in nob) && w10.runs() && w10.who() === X, 'the pressing VibeSpace\'s Chrome build is not on this machine: refused before anything is closed', nob);
+  const r10 = await pressRed('build-late', '  if (pick.no) return pick.no;\n', '', NOBUILD);
+  ok(r10.answer.ok === false && r10.calls.includes(`closeAll:${X}`) && !r10.runs(), 'RED (the build judged after the close only): the other VibeSpace\'s browser is closed for a start that cannot happen', r10.calls);
+  const w11 = world('press-torn'); fs.mkdirSync(w11.dir, { recursive: true }); fs.writeFileSync(w11.file, '{');
+  const t11 = await w11.ask(X, 'start', { take: { owner: 'unreadable', browser: null } });
+  ok(t11.ok === true && t11.owner.claimed === 'taken' && w11.who() === X, 'a record that cannot be read: one press writes a new one', t11);
+  const w11b = world('press-nameless-daemon'); await w11b.ask(X, 'start');
+  w11b.m.bs.runtime.info = async () => ({ active: w11b.runs(), pid: null });
+  const t11b = await w11b.ask(Y, 'start', { take: { owner: X, browser: { pid: null, starttime: null } } });
+  ok(t11b.ok === true && w11b.who() === Y, 'a running browser whose number the machine cannot say is still one the person can be shown and take over', t11b);
+
+  // 6b · A BROWSER THAT DOES NOT GO KEEPS ITS OWNER: the folder's lock is read after the close, and waited for
+  const lockOf = (v, cmdline) => ({ lock: { host: os.hostname(), pid: 4321 }, holder: { pid: 4321, alive: true, starttime: 777, cmdline: cmdline ? ['chrome', `--user-data-dir=${v.dir}`, '--remote-debugging-port=0'].join('\0') : null, dirs: cmdline ? [v.dir] : [], parentIsDaemon: false } });
+  for (const [name, readable] of [['its own Chrome', true], ['one whose command line cannot be read (every one on a Mac)', false]]) {
+    const v = world(`stays-${readable}`); await v.ask(X, 'start'); v.clear(); v.m.bs.lockFactsOf = () => lockOf(v, readable);
+    const stays = await v.ask(Y, 'start', { take: { owner: X, browser: RUNS } });
+    ok(stays.ok === false && stays.code === 'running' && /pid 4321/.test(stays.error) && !('closed' in stays) && /the browser that ran there was asked to close/.test(stays.error) && /SingletonLock/.test(stays.error) === !readable && v.who() === X && !v.calls.some((c) => c.startsWith('launch')), `after the close a Chrome still holds the folder (${name}): refused \`running\` by its number, the owner stands, no second browser on the folder; the answer says that a close was asked`, { stays, calls: v.calls });
+  }
+  // …and where NOTHING RAN, a lock that names this computer's former name: no browser failed to close, and pressing again changes nothing
+  const former6 = async (name, T = S) => { const v = world(name); await v.ask(X, 'start'); await v.ask(X, 'stop'); v.clear(); v.m.bs.lockFactsOf = () => ({ lock: { host: 'its-former-name', pid: 4321 }, holder: null }); const r = await v.ask(Y, 'start', { take: { owner: X, browser: null } }, T); return { code: r.code, said: r.error || '', closed: 'closed' in r, who: v.who(), launched: v.calls.some((c) => c.startsWith('launch')) }; };
+  const fo6 = await former6('former-name'), fo6r = await former6('red-former-name', red('locked-is-running', "own.runs || still.sure ? 'running' : 'folder_locked'", "'running'"));
+  ok(fo6.code === 'folder_locked' && /SingletonLock/.test(fo6.said) && !/asked to close/.test(fo6.said) && !fo6.closed && fo6.who === X && !fo6.launched, 'a press where nothing runs, on a folder whose lock names the machine\'s former name: a refusal of its own, with the file to delete, nothing started', fo6);
+  ok(fo6r.code === 'running' && /SingletonLock/.test(fo6r.said), 'RED (told as a browser that did not close): the page says «close it there, or press again», for ever', fo6r);
+  const NoClose = red('no-lock-read', '  if (still) return {', '  if (false) return {');
+  const w9 = world('red-stays'); await w9.ask(X, 'start'); w9.clear(); w9.m.bs.lockFactsOf = () => lockOf(w9, true);
+  await w9.ask(Y, 'start', { take: { owner: X, browser: RUNS } }, NoClose);
+  ok(w9.calls.includes(`launch:${Y}`), 'RED (the lock after the close not read): the new owner\'s browser starts on a folder the old one still holds', w9.calls);
+  const w9b = world('leaves'); await w9b.ask(X, 'start'); w9b.m.bs.stopGraceMs = 30000;
+  let reads9 = 0; w9b.m.bs.lockFactsOf = () => (++reads9 <= 2 ? lockOf(w9b, true) : { lock: null, holder: null });   // it goes a moment after its daemon
+  const leaves = await w9b.ask(Y, 'start', { take: { owner: X, browser: RUNS } });
+  ok(leaves.ok === true && reads9 === 3 && w9b.who() === Y, 'a Chrome that goes a moment after its daemon is waited for, then the profile is taken', { leaves, reads9 });
+
+  const w9d = world('delete-held'); fs.mkdirSync(w9d.dir, { recursive: true }); w9d.m.bs.lockFactsOf = () => lockOf(w9d, true);
+  const held9 = await w9d.ask(Y, 'remove'); w9d.m.bs.lockFactsOf = () => ({ lock: null, holder: null }); const free9 = await w9d.ask(Y, 'remove');
+  ok(held9.ok === false && held9.code === 'running' && /pid 4321/.test(held9.error) && /was left/.test(held9.error) && free9.removed === true && !fs.existsSync(w9d.dir), 'a Delete under a Chrome whose daemon is gone leaves the folder and says who holds it; with the lock free it deletes', { held9, free9 });
+
+  const deaf9 = async (name, T = S, hub = Y, cli = undefined) => { const v = world(name, cli === undefined ? {} : { cli }); fs.mkdirSync(v.dir, { recursive: true }); v.m.bs.runtime.info = UNREAD; return { v, r: await v.ask(hub, 'remove', {}, T) }; };
+  const d9 = await deaf9('delete-unread'), d9o = await deaf9('delete-unread-older', S, null), d9n = await deaf9('delete-no-tool', S, Y, null), d9r = await deaf9('red-delete-unread', red('delete-deaf', '    if (own.hub && (!st || st.ok === false) && cliFact(bs).found) return', '    if (false) return'));
+  ok(d9.r.code === 'browser_unread' && /nothing was deleted/.test(d9.r.error) && fs.existsSync(d9.v.dir) && d9o.r.removed === true && d9n.r.removed === true, 'a Delete whose question to the browser tool was not answered is refused `browser_unread`, the folder left; an older VibeSpace\'s, and one on a machine that has no such tool, delete as before', { d9: d9.r, older: d9o.r, none: d9n.r });
+  ok(d9r.r.removed === true && !fs.existsSync(d9r.v.dir), 'RED (an ask not answered read as «not active»): the folder goes while nobody could say whether a browser runs on it', d9r.r);
+
+  // 6c · AN ANSWER AFTER THE CLOSE SAYS THE CLOSE
+  const w9c = world('press-fails'); await w9c.ask(X, 'start'); w9c.m.st.failSay = 'the driver refused';
+  const after9 = await w9c.ask(Y, 'start', { take: { owner: X, browser: RUNS } });
+  ok(after9.ok === false && after9.code === 'launch_failed' && after9.closed === true && /was closed before that; the profile is this VibeSpace's now/.test(after9.error) && after9.owner.claimed === 'taken' && w9c.who() === Y, 'the press closed the browser and the new one did not start: the answer says both, and whose the profile is now', after9);
+
+  const thrown9 = async (name, T = S, hub = Y) => { const v = world(name); if (hub) await v.ask(X, 'start'); v.m.bs.runtime.launch = async () => { throw new Error('the driver could not be run'); }; try { return { v, r: await v.ask(hub, 'start', hub ? { take: { owner: X, browser: RUNS } } : {}, T) }; } catch (e) { return { v, threw: String(e.message) }; } };
+  const t9 = await thrown9('press-throws'), t9o = await thrown9('older-throws', S, null), t9r = await thrown9('red-press-throws', red('throw-says-nothing', "if (op !== 'start' || !own.hub) throw e;", 'throw e;'));
+  ok(!t9.threw && t9.r.code === 'launch_failed' && t9.r.closed === true && /could not be run/.test(t9.r.error) && /was closed before that/.test(t9.r.error) && t9.v.who() === Y && /could not be run/.test(t9o.threw || ''), 'a start that breaks off after the close is an answer that says the close; an older VibeSpace\'s breaks off as at the release', { t9: t9.r, older: t9o.threw });
+  ok(/could not be run/.test(t9r.threw || '') && !/closed/.test(t9r.threw) && !t9r.v.runs(), 'RED (the break-off passed on): the browser that ran there is gone and no answer says it', t9r.threw);
+
+  // 7 · ONE VIBESPACE AT A TIME: while one's op is on its way another's is refused by name — nothing waits, nothing crosses
+  const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
+  const reach = async (v, k) => { for (let i = 0; i < 200 && !v.calls.some((c) => c.startsWith(k + ':')); i++) await new Promise((r) => setImmediate(r)); return v.calls.some((c) => c.startsWith(k + ':')); };
+  const PRESS = { take: { owner: X, browser: null } };
+  /** an ask that must be ANSWERED while another one is held open: one that waits for it instead is a red by name, never a suite that hangs */
+  const soon = (p) => { let t; return Promise.race([p, new Promise((r) => { t = setTimeout(() => r({ ok: null, code: 'NOT_ANSWERED', error: '', owner: {} }), 10000); })]).finally(() => clearTimeout(t)); };
+  /** X's op waits inside the machine's own call `k`; `then` is what happens meanwhile */
+  const during = async (name, op, k, then, { stopped = true, T = S, more = {} } = {}) => {
+    const v = world(name); await v.ask(X, 'start'); if (stopped) await v.ask(X, 'stop'); v.clear();
+    const g = gate(); v.hold[k] = g.p; const slow = v.ask(X, op, more, T);
+    const reached = await reach(v, k); v.hold[k] = null;
+    const met = await soon(then(v)); g.open(); return { v, reached, met, slow: await slow };
+  };
+  const press = (T = S) => (v) => v.ask(Y, 'start', PRESS, T);
+  const m1 = await during('meets-start', 'start', 'launch', press()), m2 = await during('meets-remove', 'remove', 'info', press()), m3 = await during('meets-stop', 'stop', 'closeAll', press(), { stopped: false }), m4 = await during('meets-address', 'cdp-url', 'cdpUrl', press(), { stopped: false });
+  ok([m1, m2, m3, m4].every((m) => m.reached && m.met.ok === false && m.met.code === 'profile_busy' && m.met.owner.id === X && /nothing was started/.test(m.met.error)) && m1.slow.ok === true && m1.v.m.st.launches.length === 2 && m1.v.who() === X && m2.slow.removed === true && m3.slow.ok === true && m4.slow.ok === true,
+    'a press while the owner\'s start, Delete, Stop or address is on its way: refused `profile_busy`, and the owner\'s op ends as it would have', { m: [m1, m2, m3, m4].map((m) => [m.reached, m.met.code, m.slow.ok]) });
+  const late1 = await m1.v.ask(Y, 'start', PRESS);
+  ok(late1.code === 'owner_changed' && late1.browser.pid === PID && m1.v.runs(), 'the press asked again meets what the owner\'s start left: a browser the person was not shown', late1);
+  const NoTurn = red('no-turn', '  if (at && (alone || at.alone || at.key !== key)) return null;\n', '');
+  const r7 = await during('red-turn', 'start', 'launch', press(NoTurn), { T: NoTurn });
+  ok(r7.reached && r7.met.ok === true && r7.v.m.st.launches.length === 3 && r7.v.who() === Y, 'RED (no turn): two VibeSpaces\' browsers are launched on one folder, one inside the other\'s start', { met: r7.met, launches: r7.v.m.st.launches });
+  // …the other way round: the press is on its way (its close), and the owner that sees its browser go starts again; a third VibeSpace presses too
+  const v7 = world('press-first'); await v7.ask(X, 'start'); v7.clear();
+  const g7 = gate(); v7.hold.closeAll = g7.p;
+  const slow7 = v7.ask(Y, 'start', { take: { owner: X, browser: RUNS } }), reached7 = await reach(v7, 'closeAll'); v7.hold.closeAll = null;
+  const Z = 'hbcdefghijk', again7 = await soon(v7.ask(X, 'start')), addr7 = await soon(v7.ask(X, 'cdp-url')), third7 = await soon(v7.ask(Z, 'start', { take: { owner: X, browser: RUNS } })), twice7 = await soon(v7.ask(Y, 'start', { take: { owner: X, browser: RUNS } })), st7 = await v7.ask(X, 'status');
+  g7.open(); const done7 = await slow7;
+  ok(reached7 && [again7, addr7, third7, twice7].every((r) => r.ok === false && r.code === 'profile_busy') && st7.ok === true && done7.ok === true && v7.who() === Y && v7.calls.filter((c) => c.startsWith('closeAll')).length === 1 && v7.calls.filter((c) => c.startsWith('launch')).join() === `launch:${Y}`,
+    'a press on its way runs alone: the old owner\'s new start, a third VibeSpace\'s press and a second press of the same one are refused `profile_busy` (a status is answered); one close, one launch', { calls: v7.calls, codes: [again7, addr7, third7, twice7].map((r) => r.code) });
+  const w7k = world('two-keys'), g7k = gate(); w7k.hold.launch = g7k.p;
+  const slow7k = w7k.ask(null, 'start'), reached7k = await reach(w7k, 'launch'); w7k.hold.launch = null;
+  const met7k = await w7k.ask(Y, 'start'); g7k.open(); const done7k = await slow7k;
+  ok(reached7k && met7k.code === 'profile_busy' && done7k.ok === true && w7k.who() === 'none' && w7k.m.st.launches.length === 1, 'no press and no record: a start of one VibeSpace while another\'s is on its way is refused too', { met7k, done7k });
+  const own7 = await during('same-hub', 'start', 'launch', (v) => v.ask(X, 'cdp-url'));
+  ok(own7.reached && own7.met.code === 'no_cdp' && own7.slow.ok === true, 'a VibeSpace\'s own second ask is not held up by its first (as at the release)', { met: own7.met.code });
+  // …and EVERY HUB OF TODAY names none: two of its asks overlap as at the release — a Stop and an address go on while its start is in the launch
+  const today7 = async (name, T = S) => {
+    const v = world(name), g = gate(); v.hold.launch = g.p; const slow = v.ask(null, 'start', {}, T), reached = await reach(v, 'launch'); v.hold.launch = null;
+    const stop = await v.ask(null, 'stop', {}, T), addr = await v.ask(null, 'cdp-url', {}, T), calls = [...v.calls]; g.open(); return { v, reached, stop, addr, calls, slow: await slow };
+  };
+  const n7 = await today7('older-overlap'), n7r = await today7('red-older-overlap', red('turn-for-one', '  if (at && (alone || at.alone || at.key !== key)) return null;', '  if (at) return null;'));
+  ok(n7.reached && n7.stop.ok === true && n7.addr.code === 'no_cdp' && n7.calls.includes('closeAll:none') && n7.calls.includes('cdpUrl:none') && n7.slow.ok === true && n7.v.who() === 'none' && n7.v.m.bs.turns.size === 0, 'two asks that name no hub overlap: the Stop and the address reach the browser tool while the start is still in its launch, and the start ends as it would have', { stop: n7.stop, addr: n7.addr, calls: n7.calls });
+  ok(n7r.reached && n7r.stop.code === 'profile_busy' && n7r.addr.code === 'profile_busy' && !n7r.calls.some((c) => c.startsWith('closeAll')), 'RED (one ask at a time for all): today\'s hub is refused `profile_busy` by its own start', { stop: n7r.stop, addr: n7r.addr });
+  ok([m1, m2, m3, m4, own7].every((m) => m.v.m.bs.turns.size === 0) && v7.m.bs.turns.size === 0, 'every turn is given back');
+
+  // 7a′ · A REMOVAL IS AWAITED FILE BY FILE (r15331 (3)), so the machine answers its other asks in the middle of it. IT RUNS ALONE (主开发
+  // r15851): held open after its first file, a press, and the same VibeSpace's own start, its address, a Stop, the end of a driver and a second
+  // Delete are refused by name, a read of whose it is says «moving», and at every file that goes the folder still names its owner
+  const inside = async (name, T = S) => {
+    const v = world(name); await v.ask(X, 'start'); await v.ask(X, 'stop');
+    for (const d of ['Cache', 'Default']) { fs.mkdirSync(path.join(v.dir, d), { recursive: true }); fs.writeFileSync(path.join(v.dir, d, 'one'), 'x'); }
+    const real = fs.promises.rm, g = gate(), there = gate(), seen = [], n = v.m.st.launches.length, list = () => { try { return fs.readdirSync(v.dir).sort(); } catch { return null; } };
+    fs.promises.rm = async (f, o) => { const at = path.resolve(String(f)); if (at === v.dir || path.dirname(at) === v.dir) { seen.push(list()); if (seen.length === 2) { there.open(); await g.p; } } return real.call(fs.promises, f, o); };
+    try {
+      const slow = v.ask(X, 'remove', {}, T), reached = await Promise.race([there.p.then(() => true), slow.then(() => false)]), mid = list();
+      const press = await soon(v.ask(Y, 'start', PRESS, T)), addr = await soon(v.ask(X, 'cdp-url', {}, T)), mine = await soon(v.ask(X, 'start', {}, T)), look = await soon(v.ask(Y, 'status', {}, T));
+      const more = []; if (T === S) for (const [op, q] of [['stop', {}], ['end-daemon', { pid: PID }], ['remove', {}]]) more.push(await soon(v.ask(X, op, q)));
+      g.open(); const r = await slow;
+      return { v, reached, mid, seen, press, addr, mine, look, more, r, launched: v.m.st.launches.length - n, gone: !fs.existsSync(v.dir), runs: v.runs() };
+    } finally { g.open(); fs.promises.rm = real; }
+  };
+  const i7 = await inside('removal-open'), i7n = await i7.v.ask(Y, 'start');
+  ok(i7.reached && i7.mid.length === 2 && i7.mid.includes(S.OWNER_FILE) && i7.more.length === 3 && [i7.press, i7.addr, i7.mine, ...i7.more].every((r) => r.ok === false && r.code === 'profile_busy') && /nothing was started/.test(i7.press.error) && /nothing was closed/.test(i7.more[0].error) && /nothing was deleted/.test(i7.more[2].error) && i7.press.owner.id === X && i7.launched === 0 && i7.r.removed === true && i7.gone && !i7.runs,
+    'in the middle of a removal: a press, the same VibeSpace\'s own start, its address, its Stop, the end of a driver and a second Delete are refused `profile_busy`, nothing is launched, and the removal ends as it would have', { mid: i7.mid, codes: [i7.press, i7.addr, i7.mine, ...i7.more].map((r) => r.code), r: i7.r });
+  ok(i7.look.ok === true && i7.look.moving === true && i7.look.owner.id === X && i7.seen.length === 3 && i7.seen.every((l) => l.includes(S.OWNER_FILE)) && i7.seen[2].length === 1, '…a read of whose it is is answered, and says it is moving; the folder names its owner while anything of it stands: its file goes last, with the folder', { look: i7.look, seen: i7.seen });
+  ok(i7n.ok === true && i7n.owner.claimed === 'new' && i7.v.who() === Y && i7.v.m.bs.turns.size === 0, '…and once it is over the turn is given back: the next start makes a folder of its own', i7n);
+  const i7p = await inside('red-removal-press', NoTurn), i7o = await inside('red-removal-start', red('removal-beside-others', "press || op === 'remove');", 'press);'));
+  const files7 = ['Cache', 'Default'].filter((d) => fs.existsSync(path.join(i7p.v.dir, d, 'one')));
+  ok(i7p.reached && i7p.press.ok === true && i7p.press.owner.claimed === 'taken' && i7p.runs && i7p.r.code === 'another_hub' && !i7p.gone && files7.length === 0, 'RED (no turn): the press takes a folder that is half gone and opens a browser on it, and the removal takes the rest of its files from under it before it reads the new owner', { press: i7p.press, r: i7p.r, files: files7 });
+  ok(i7o.reached && i7o.press.code === 'profile_busy' && i7o.mine.ok === true && i7o.runs && i7o.gone && i7o.look.moving !== true, 'RED (a removal beside its own VibeSpace\'s asks): a start in that folder goes on, and its browser runs on a folder that is gone', { mine: i7o.mine, r: i7o.r });
+
+  // 7b · THE BELT for an agent on another state folder of this home (its own turns): the owner read again right before what cannot be taken back
+  const other = (hub) => (v) => { fs.writeFileSync(v.file, JSON.stringify({ hub, at: 1, name: null })); };
+  const b1 = await during('belt-remove', 'remove', 'info', other(Y)), b2 = await during('belt-start', 'start', 'cdpUrl', other(Y)), b3b = await during('belt-stop', 'stop', 'info', other(Y), { stopped: false });
+  ok(b1.reached && b1.slow.code === 'another_hub' && b1.slow.owner.id === Y && fs.existsSync(b1.v.dir) && b2.reached && b2.slow.code === 'another_hub' && !('cdpUrl' in b2.slow) && !/nothing was started/.test(b2.slow.error) && b3b.reached && b3b.slow.code === 'another_hub' && b3b.v.runs() && !b3b.v.calls.some((c) => c.startsWith('closeAll')),
+    'the owner changed under a Delete, a start and a Stop on their way: nothing removed, no address handed out (and the answer does not say nothing was started), nothing closed — each with whose it is now', { b1: b1.slow, b2: b2.slow, b3: b3b.slow });
+  const AGAIN = "const no = own.refused(some ? 'part of its folder was deleted before that' : undefined);";
+  const Late = red('no-second-read', AGAIN + ' if (no) return no; ', '');
+  const b4 = await during('red-belt', 'remove', 'info', other(Y), { T: Late });
+  ok(b4.reached && b4.slow.removed === true && !fs.existsSync(b4.v.dir), 'RED (asked at the door only): the late Delete removes the folder another VibeSpace had just taken', { slow: b4.slow });
+  // …and before EVERY entry: a removal can take minutes, and that other agent's press comes after its first file
+  const crossed = async (name, T = S) => {
+    const v = world(name); await v.ask(X, 'start'); await v.ask(X, 'stop'); for (const d of ['Cache', 'Default']) fs.mkdirSync(path.join(v.dir, d), { recursive: true });
+    const real = fs.promises.rm; let n = 0; fs.promises.rm = async (f, o) => { await real.call(fs.promises, f, o); if (path.dirname(path.resolve(String(f))) === v.dir && ++n === 1) other(Y)(v); };
+    try { const r = await v.ask(X, 'remove', {}, T); return { r, n, who: v.who(), left: fs.existsSync(v.dir) ? fs.readdirSync(v.dir) : null }; } finally { fs.promises.rm = real; }
+  };
+  const x1 = await crossed('belt-between'), x0 = await crossed('red-belt-between', red('asked-once', AGAIN, 'const no = some ? null : own.refused();'));
+  ok(x1.r.code === 'another_hub' && x1.r.owner.id === Y && x1.n === 1 && x1.who === Y && x1.left.length === 2 && x1.left.includes(S.OWNER_FILE) && /part of its folder was deleted before that/.test(x1.r.error) && !/nothing was deleted/.test(x1.r.error), 'taken by another VibeSpace after the removal\'s first file: the rest and the new owner\'s record stay, and the answer says that part of the folder is gone', x1);
+  ok(x0.r.removed === true && x0.left === null, 'RED (asked once, before the first file): the removal goes on over the folder that is another\'s by now', x0);
+  const v7c = world('belt-press'); await v7c.ask(X, 'start'); v7c.clear();
+  const g7c = gate(); v7c.hold.closeAll = g7c.p; const slow7c = v7c.ask(Y, 'start', { take: { owner: X, browser: RUNS } }), reached7c = await reach(v7c, 'closeAll'); other(Z)(v7c); g7c.open();
+  const done7c = await slow7c;
+  ok(reached7c && done7c.code === 'owner_changed' && done7c.closed === true && !/nothing was done/.test(done7c.error) && v7c.who() === Z && !v7c.calls.some((c) => c.startsWith('launch')), 'the owner changed during a press\'s close: not taken over, and the answer says the browser was closed', done7c);
+
+  // 8 · A DELETE THAT STOPS HALFWAY STILL NAMES ITS OWNER, the record that cannot be written, the name's bounds, the device's journal, the gate
+  const half = async (name, T = S, stuck = true) => {
+    const v = world(name); await v.ask(X, 'start'); await v.ask(X, 'stop'); fs.mkdirSync(path.join(v.dir, 'Default'), { recursive: true });
+    const real = fs.promises.rm, gone = []; fs.promises.rm = async (f, o) => { if (stuck && path.basename(String(f)) === 'Default') throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }); gone.push(path.basename(String(f))); return real.call(fs.promises, f, o); };
+    try { return { v, gone, r: await v.ask(X, 'remove', {}, T) }; } finally { fs.promises.rm = real; }
+  };
+  const h1 = await half('half'), h2 = await half('red-half', red('owner-not-last', '.filter((n) => n !== OWNER_FILE)', ''), false);
+  // …AND IT GIVES THE TURN BACK (主开发 r15861): the same VibeSpace's next Delete is answered by the machine, and takes what had stayed
+  const after = async (h, T = S) => ({ turns: h.v.m.bs.turns.size, look: await h.v.ask(X, 'status', {}, T), again: await h.v.ask(X, 'remove', {}, T), gone: !fs.existsSync(h.v.dir) });
+  ok(h1.r.code === 'remove_failed' && h1.r.owner.state === 'mine' && h1.v.who() === X && !h1.gone.includes(S.OWNER_FILE) && h2.gone.includes(S.OWNER_FILE), 'a file that cannot be deleted stops the Delete: the folder that stays still says whose it is (RED: the record taken like any other file)', { r: h1.r, gone: h1.gone, red: h2.gone });
+  const HeldTurn = red('turn-kept-by-a-failed-removal', '  } finally { done(); }', "  } finally { if (op !== 'remove' || !fs.existsSync(place.dir)) done(); }");
+  const a1 = await after(h1), h3 = await half('red-half-turn', HeldTurn), a3 = await after(h3, HeldTurn);
+  ok(a1.turns === 0 && a1.look.ok === true && a1.look.moving !== true && a1.look.owner.id === X && a1.again.ok === true && a1.again.removed === true && a1.gone, 'a Delete that failed in the middle gives the profile\'s turn back: a read of whose it is names its owner and does not say moving, and the next Delete is done', a1);
+  ok(h3.r.code === 'remove_failed' && a3.turns === 1 && a3.look.moving === true && a3.again.code === 'profile_busy' && !a3.gone, 'RED (the turn given back by a removal that ended well only): the folder that stayed says it is moving, and the next Delete is refused `profile_busy`, for good', a3);
+  const w12 = world('unwritable'); fs.mkdirSync(path.join(w12.dir, `${S.OWNER_FILE}.${process.pid}.tmp`, 'x'), { recursive: true });   // its temp's name is taken by a folder
+  const u12 = await w12.ask(X, 'start');
+  ok(u12.ok === false && u12.code === 'owner_unwritable' && !w12.calls.some((c) => c.startsWith('launch')) && w12.who() === 'none', 'a record that cannot be written: the start is refused by name, no browser runs on a folder nobody owns', { u12, calls: w12.calls });
+  const LRO = String.fromCharCode(0x202e), long = S.ownerNameOf(`  desk${LRO}\n\u0007 one ${'z'.repeat(300)}`);
+  ok(long.startsWith('desk one z') && Array.from(long).length === S.OWNER_NAME_MAX && S.ownerNameOf('') === null && S.ownerNameOf({}) === null && S.ownerNameOf(LRO) === null, 'the computer\'s name: one line, no control or direction character, at most 64 characters; nothing left ⇒ none', { long });
+  const DA = require('../src/device-acts.js');
+  const line = JSON.stringify(DA.lineOf({ at: 1, hostId: 'dev-lin', payload: { op: 'browser-serve', action: 'start', params: { profileId: w.id, hub: X, hubName: 'desk-one' } }, by: 'system:test', ok: true }));
+  ok(line.includes(w.id) && !line.includes('desk-one'), 'the hub\'s own journal of device acts names the profile, never the computer\'s name', line);
+  const askC = async (caps, params) => { let sent = null; const self = { connect: async () => ({ info: { capabilities: caps, daemonVersion: '2.369.453' } }), _request: async (m) => { sent = m; return { result: { ok: true } }; } }; try { await DeviceManager.prototype.browserServe.call(self, 'start', params); return { sent }; } catch (e) { return { thrown: e.code, message: e.message, sent }; } };
+  const OLDER = ['browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts'], P = { profileId: w.id, hub: X, hubName: 'desk-one' };
+  const c1 = await askC(OLDER, { ...P, take: { owner: X, browser: null } }), c2 = await askC(OLDER, P), c0 = await askC(OLDER, { profileId: w.id }), c3 = await askC([...OLDER, 'browser-owner'], { ...P, take: { owner: X, browser: null } });
+  ok(c1.thrown === 'owner_unsupported' && c1.sent === null && /updates it by itself when the machine next connects/.test(c1.message) && c2.sent.params.hub === X && c3.sent.params.take.owner === X && c0.sent.timeoutMs === 90_000 && c2.sent.timeoutMs === 100_000 && c3.sent.timeoutMs === 180_000,
+    'AN OLDER AGENT keeps no owner: the press is refused by name before it is asked; a plain start is asked as before (it does not read the hub\'s name); a press has a longer bound (it closes a browser before it starts one), and a start that names its VibeSpace 100 s — the 90 s of one that does not are the launch\'s 60 and its two questions of at most 15 each; this one asks the browser tool one question more before them, whether a browser runs there, which answers inside the ten seconds more or, not answered, ends the start by name (browser_unread)', { c1, c2: !!c2.sent, c3: !!c3.sent });
+  ok(/capabilities: \[[^\]]*'browser-owner'[^\]]*\]/.test(fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8')), 'the agent announces `browser-owner`');
 }
 
 // ═══ ③ THE HUB: keeper + access layer + routes over the fake machines ═══
@@ -361,6 +797,518 @@ const owner = { owner: { kind: 'instance', id: null } };
   const fr = await tr.forgetProfile(f.id, {});
   ok(gateOf(fr.ok) && gateOf(fr.machine) && fr.machine.removed === true && !fs.existsSync(path.join(mac.home, '.agent-browser', 'vs-' + f.id)) && gateOf(/on dev-mac deleted there/.test(fr.ledger.why)) && !/already gone/.test(fr.ledger.why), 'the panel\'s Delete… of a paired machine\'s profile: its folder on dev-mac deleted, the ledger says so (never "already gone")', fr);
   try { tr.stop?.(); } catch { /* none */ }
+}
+
+// ═══ ③b ROW B-456e, THE HUB's HALF (主开发 r15164): two VibeSpaces and one paired machine ═══
+// The harm the row names is the test: no scene in which two hubs write one profile folder. Two real keepers with their own data folders and
+// the real access layer (and its real forward) over ONE stand-in machine running the real op table; the second folder is a COPY of the
+// first. A «browser» there is a small server of its own, so a connection really breaks when it goes. An order or a fact is judged, never a clock.
+console.log('— ③b two VibeSpaces, one paired machine: a copy asks first, the person\'s press, the side that loses a profile says so');
+{
+  const HMK = require('../src/hub-mark.js'), SW = require('../src/store-writer.js'), TS = require('../src/server/browser-trace.js'), PM = await import('../src/lib/browser-panel-model.js'), TV = await import('../src/lib/browser-trace-view.js');
+  const HOST = 'dev-shared', NEW_CAPS = ['browser-serve', 'browser-builds', 'browser-remove', 'browser-end-daemon', 'browser-stop-facts', 'browser-owner'];
+  const hostname0 = os.hostname; let desk = 'desk-one'; os.hostname = () => desk;   // the computer's name a start says: a made-up one, never this machine's
+  const land = () => { try { SW.storeWriter().flushSync(); } catch { /* none */ } };
+  const until = async (f, ms = 5000) => { for (const t = Date.now() + ms; Date.now() < t; await new Promise((r) => setTimeout(r, 5))) if (f()) return true; return !!f(); };
+  const quietFor = (ms) => new Promise((r) => setTimeout(r, ms));
+  let seq = 0; const open = [];
+  const shared = (tag, { older = false } = {}) => {
+    const m = machine('shared-' + tag, { files: ['/usr/bin/google-chrome'] });
+    const w = { m, older, down: 0, isDown: false, holdA: null, asked: 0, trail: [], live: new Map(), id: null, holds: [], holdClose: null, alone: false, unread: false };   // `asked` = the short questions its browsers answered; `holdA` = A's asks wait for it (an order placed, never a race)
+    w.end = (ns) => { const b = w.live.get(ns); if (!b) return; w.live.delete(ns); b.srv.close(); b.srv.closeAllConnections(); };
+    w.drop = () => { for (const b of w.live.values()) for (const c of b.held) c.destroy(); };   // a tab closed: its connection ends, the browser stays
+    w.ns = () => 'vs-' + w.id; w.dir = () => S.placeOf(m.bs, w.id).dir; w.runs = () => (w.live.has(w.ns()) ? w.live.get(w.ns()).n : null);
+    w.owner = () => { const o = S.ownerOf(w.dir()); return o.state === 'named' ? o.hub : o.state; };
+    Object.assign(m.bs, { stopGraceMs: 50, hostname: 'the-machine', log: { warn: () => { } } });
+    // its process table: the driver's process of each browser, and the Chrome under it (`alone`: that process stands with none)
+    m.bs.daemonRows = async () => [...w.live.values()].flatMap((b) => [{ pid: b.pid, ppid: 1, starttime: null, argv: ['/opt/agent-browser-linux-x64'], env: { AGENT_BROWSER_DAEMON: '1' } }, ...(w.alone ? [] : [{ pid: noProcessPid(900 + b.n), ppid: b.pid, starttime: null, argv: ['/opt/chrome/chrome'] }])]);
+    m.bs.runtime = {
+      launch: async (ns) => {
+        if (w.failErr) return { ok: false, code: 1, stdout: '', stderr: w.failErr, json: null, error: 'Command failed' };
+        w.trail.push(w.live.has(ns) ? 'launch (joined the running one)' : 'launch');
+        if (!w.live.has(ns)) {
+          const n = ++seq, held = new Set();
+          const srv = http.createServer((q, s) => { w.asked++; s.writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' }); s.end(JSON.stringify({ Browser: 'Chrome/141.0.7390.54', webSocketDebuggerUrl: `ws://127.0.0.1/devtools/browser/b${n}` })); });
+          srv.on('connection', (c) => { c.on('error', () => { }); held.add(c); c.on('close', () => held.delete(c)); });
+          servers.add(srv); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+          w.live.set(ns, { n, srv, held, port: srv.address().port, pid: noProcessPid(60 + n) });
+        }
+        return { ok: true };
+      },
+      info: async (ns) => (w.unread ? { ok: false, active: false, pid: null } : { active: w.live.has(ns), pid: w.live.has(ns) ? w.live.get(ns).pid : null, socketDir: null, version: '0.38.1' }),
+      cdpUrl: async (ns) => (w.live.has(ns) ? { ok: true, url: `ws://127.0.0.1:${w.live.get(ns).port}/devtools/browser/b${w.live.get(ns).n}` } : { ok: false, raw: { error: 'not running' } }),
+      closeAll: async (ns) => { w.trail.push('close'); w.end(ns); if (w.holdClose) await w.holdClose; return { ok: true }; },
+    };
+    return w;
+  };
+  /** One VibeSpace on `w`. `from` = its data folder is a copy of that one (its own id, the other's kept as the prior one); `data` = a restart. */
+  const hub = (w, tag, { Mod = K, Acc = A, from = null, data = null, doubt = false } = {}) => {
+    const dir = data || path.join(ROOT, `hub-${tag}-${++seq}`, 'data'), home = path.join(path.dirname(dir), 'home');
+    fs.mkdirSync(path.join(dir, 'browser-env'), { recursive: true }); fs.mkdirSync(home, { recursive: true });
+    const idDoc = (d, v) => { fs.mkdirSync(path.join(d, 'browser-env'), { recursive: true }); fs.writeFileSync(path.join(d, 'browser-env', HMK.ID_FILE), JSON.stringify(v)); };
+    if (from) { land(); fs.cpSync(from.dir, dir, { recursive: true }); idDoc(dir, { id: HMK.mintHubId(), path: fs.realpathSync(dir), prior: from.id }); }
+    if (doubt) { const X = HMK.mintHubId(), old = dir + '-old'; fs.mkdirSync(old, { recursive: true }); for (const d of [dir, old]) idDoc(d, { id: X, path: fs.realpathSync(old) }); }
+    const asks = [];
+    const self = { connect: async () => ({ info: { capabilities: w.older ? NEW_CAPS.slice(0, -1) : NEW_CAPS, daemonVersion: '2.369.453' } }), _request: async ({ action, params }) => {
+      if (w.isDown) { w.down++; throw new Error('the link is down'); }
+      asks.push({ action, params }); w.trail.push(`${tag} ${action}`); if (w.holdA && tag === 'A') await w.holdA;
+      for (const h of w.holds) if (h.tag === tag && h.at === asks.length - 1) await h.p;   // ONE question of one side waits (an order placed)
+      const q = { ...params }; if (w.older) for (const f of ['hub', 'hubName', 'daemon', 'take']) delete q[f];   // an agent from before the record: it reads none of these, and answers no owner
+      const r = { ...(await (w.S || S).runBrowserServeOp(w.m.bs, action, q)) }; if (w.older) { delete r.owner; delete r.unread; delete r.moving; }
+      return { result: r };
+    } };
+    const dm = { browserServe: (action, params, o) => DeviceManager.prototype.browserServe.call(self, action, params, o),
+      tcpForward: async (port) => {
+        if (w.isDown) throw new Error('the link is down');
+        const up = net.connect({ host: '127.0.0.1', port }); let ended = false;
+        const h = { onData: null, onClose: null, write: (b) => { try { up.write(b); } catch { /* gone */ } }, close: () => { try { up.destroy(); } catch { /* gone */ } } }, over = () => { if (!ended) { ended = true; h.onClose?.(); } };
+        await new Promise((resolve, reject) => { up.once('connect', resolve); up.once('error', reject); });
+        up.on('data', (b) => { h.onData?.(b); if (/^HTTP\/1\.1 200/.test(b.toString('latin1', 0, 16))) over(); });   // the answer and the machine's close reach the hub together
+        up.on('end', over); up.on('close', over); up.on('error', over);
+        return h;
+      } };
+    const ac = Acc.create({ hosts: { isLocal: (id) => !id || id === 'local', get: (id) => { if (id === HOST) return { id }; throw new Error('host not found'); }, deviceBounded: async () => dm }, env: () => ({ PATH: PATH_ENV, HOME: home }), homeDir: home, install: false, log });
+    const kk = Mod.create({ dataDir: dir, homeDir: home, env: () => ({ PATH: PATH_ENV, HOME: home }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => { },
+      getTelemetry: () => null, liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log, tickMs: 3600e3, install: false, access: ac, hostKnown: (h) => ac.hostKnown(h), breakSettleMs: 5, now: () => (w.clock == null ? Date.now() : w.clock) });
+    kk.list(); open.push(kk);
+    const h = { tag, dir, home, k: kk, ac, asks, id: kk.hubMark().id, kind: kk.hubMark().kind, name: tag === 'A' ? 'desk-one' : 'desk-two' };
+    h.rec = () => kk._reg().browsers[w.id] || null; h.acts = () => asks.map((x) => x.action).join();
+    const said = (p) => p.then((v) => ({ ok: true, v }), (e) => ({ ok: false, code: (e && e.code) || 'threw', message: String((e && e.message) || e), owner: (e && e.owner) || null, closed: !!(e && e.closed) }));
+    h.start = (id = w.id) => { desk = h.name; return said(kk.start(id, { why: 'attach' })); };
+    h.look = () => said(kk.ownerOnMachine(w.id)); h.press = (shown) => { desk = h.name; return said(kk.useHere(w.id, { shown })); };
+    h.take = async () => { const l = await h.look(); return l.ok ? h.press(l.v.shown) : l; };
+    /** a connection of this VibeSpace to the browser, held open as a page's is */
+    h.wire = async () => { const n0 = w.live.get(w.ns()).held.size; const c = net.connect(h.rec().forward.localPort, '127.0.0.1'); c.on('error', () => { }); c.on('connect', () => c.write('GET /devtools/browser/x HTTP/1.1\r\n')); await until(() => w.live.get(w.ns()).held.size > n0); return c; };
+    return h;
+  };
+  /** A started the profile; B is a copy of A's folder, made `before` the profile ever ran (no record of it there), or after (B's record is A's). */
+  const twin = async (tag, { older = false, before = false, ModA = K, ModB = K, AccA = A } = {}) => {
+    const w = shared(tag, { older }), a = hub(w, 'A', { Mod: ModA, Acc: AccA });
+    w.id = a.k.createProfile({ label: 'Bank', host: HOST }, owner).id;
+    let b = before ? hub(w, 'B', { from: a, Mod: ModB }) : null;
+    const s = await a.start(), first = a.asks.slice();
+    if (!b) b = hub(w, 'B', { from: a, Mod: ModB });
+    a.asks.length = 0; b.asks.length = 0; w.trail.length = 0; w.asked = 0;
+    return { w, a, b, first, formed: s.ok && w.runs() !== null && a.id !== b.id && a.kind === 'mine' };
+  };
+  const KSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'), ASRC = fs.readFileSync(path.join(REPO, 'src/server/browser-access.js'), 'utf8'), MB = mutantCopies('rps-two-hubs', REPO);
+  const T = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] !== undefined ? String(p[x]) : m));
+  /** the row's one act as the page draws it, over the housekeeping's own row of the profile */
+  const actOf = async (h, id) => { const tr = TS.create({ dataDir: h.dir, homeDir: h.home, keeper: h.k, log, sweepEveryMs: 3600e3 }); try { const row = (await tr.housekeeping()).profiles.find((x) => x.id === id); return (PM.rowPrimary(row, { w: { t: T }, held: ((h.k.list().browsers || {})[id] || {}).held, passkeys: 0 }) || {}).id || null; } finally { tr.shutdown(); } };
+  const redK = (name, from, to) => MB.load('src/server/browser-keeper.js', anchored(KSRC, from, to, name), name);
+  const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; }, turns = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+  /** B takes the profile while A holds a connection to its browser; A's question is answered once the press is over → true when A's record ended. */
+  const lose = async (t) => { const c = await t.a.wire(), g = gate(); t.w.holdA = g.p; const p = await t.b.take(); g.open(); t.w.holdA = null; const ended = await until(() => t.a.rec().state === 'stopped'); c.destroy(); return p.ok && ended; };
+  const stopOf = (h, id, why = 'user') => h.k.stop(id, { why }).then((v) => v, (e) => ({ threw: e.code }));
+  try {
+    // 1 · A KNOWN COPY ASKS FIRST — a profile the copy never ran, whose folder is on the machine already
+    const t1 = await twin('copy-first', { before: true }), r1 = await t1.b.start(), f1 = t1.b.k.elsewhereFact(t1.w.id);
+    ok(t1.formed && r1.code === 'another_hub' && /nothing was started/.test(r1.message) && /«Use it here»/.test(r1.message) && t1.b.acts() === 'status' && !t1.b.rec() && t1.w.owner() === t1.a.id && t1.w.trail.join() === 'B status',
+      'a copy\'s start of a profile whose folder is there already: the machine is asked one question, the start is refused by name, no record is made and nothing runs beside the original\'s browser', { r1, asks: t1.b.acts(), trail: t1.w.trail, rec: t1.b.rec() });
+    ok(!!f1 && f1.state === 'another' && f1.name === 'desk-one' && f1.running === true && !JSON.stringify(f1).includes(t1.a.id), '…and its row knows whose it is: the other VibeSpace, by its computer\'s name, with no id', f1);
+    const o1 = await twin('older', { older: true, before: true }), q1 = await o1.b.start(), p1 = await o1.b.look();
+    ok(o1.formed && o1.w.owner() === 'none' && q1.code === 'copy_unproven' && /updates it by itself when the machine next connects/.test(q1.message) && o1.w.trail.every((x) => x === 'B status') && p1.code === 'owner_unsupported',
+      'AN OLDER AGENT keeps no owner, and the copy still opens nothing beside the original: refused before it is asked to start; the press says what the machine waits for', { q1, p1, trail: o1.w.trail });
+    const NOFIRST = redK('copy-does-not-ask', "if (p.host && prow.starts && !take && ['copy', 'elsewhere'].includes(keepsFolderOf(profileId, p))) {", 'if (false) {   /* RED: a copy starts at once */');
+    const x1 = await twin('older-red', { older: true, before: true, ModB: NOFIRST }), n1 = x1.w.runs(), y1 = await x1.b.start();
+    ok(x1.formed && y1.ok === true && x1.w.trail.includes('B start') && x1.w.runs() === n1, 'RED (the copy does not ask): with an older agent its start is handed the browser that runs on the original\'s folder — two VibeSpaces on one folder', { y1, trail: x1.w.trail });
+    const own1 = t1.b.k.createProfile({ label: 'The copy\'s own', host: HOST }, owner).id, z1 = await t1.b.start(own1); await t1.b.k.stop(own1, { why: 'user' }); t1.b.asks.length = 0; const z2 = await t1.b.start(own1);
+    ok(z1.ok && z2.ok && t1.b.acts() === 'start', 'a profile the copy makes itself starts with no press, and its next start asks nothing first: its record is the copy\'s own', { z1, z2, asks: t1.b.acts() });
+
+    // 1b · A START THAT FAILED IS NO PROOF: the copy tried the profile before the original ever ran it
+    const early1 = async (tag, Mod = K) => {
+      const w = shared(tag, { older: true }), a = hub(w, 'A'); w.id = a.k.createProfile({ label: 'Bank', host: HOST }, owner).id; const b = hub(w, 'B', { from: a, Mod });
+      w.failErr = 'no display'; const failed = await b.start(); w.failErr = null; const first = await a.start(), n = w.runs(); w.trail.length = 0;
+      return { formed: failed.code === 'launch_failed' && first.ok && n !== null, again: await b.start(), keeps: b.k.keepsFolderOf(w.id), same: w.runs() === n, trail: w.trail };
+    };
+    const e1 = await early1('failed-first'), e1r = await early1('failed-first-red', redK('failed-start-proves', 'if (p.host && prow.starts && unprovenCopy(prevRec)) rec.unproven = true;', 'if (false) rec.unproven = true;'));
+    ok(e1.formed && e1.again.code === 'copy_unproven' && e1.keeps === 'copy' && e1.same && e1.trail.join() === 'B status', 'a copy whose own start failed before the original ever ran the profile: its record is no proof — it still asks first, opens nothing beside the original, and its Delete is the record only', e1);
+    ok(e1r.formed && e1r.again.ok && e1r.keeps === null && e1r.trail.includes('B start') && e1r.same, 'RED (a failed start taken for proof): the copy joins the original\'s browser, and its Delete would remove that folder', e1r);
+    // 1b′ · ITS OWN NEW PROFILE, whose first start failed there (no Chrome on that machine): the folder is there, and nobody else's — the copy goes on without a press
+    const self1 = async (tag, { Mod = K, Machine = S } = {}) => {
+      const w = shared(tag), a = hub(w, 'A'), b = hub(w, 'B', { from: a, Mod }); w.S = Machine; w.id = b.k.createProfile({ label: 'The copy\'s own', host: HOST }, owner).id;
+      w.failErr = '✗ No Chrome binary found.'; const first = await b.start(), there = fs.existsSync(w.dir()), second = await b.start(), act = await actOf(b, w.id); w.failErr = null; b.asks.length = 0; const third = await b.start();
+      return { formed: b.id !== a.id && first.code === 'browser_missing' && there, second: second.code, act, third: third.ok || third.code, asks: b.acts(), mine: w.owner() === b.id, runs: w.runs() !== null };
+    };
+    const sf1 = await self1('own-first'), sf1m = await self1('own-first-red-machine', { Machine: MB.load('src/browser-serve.js', anchored(fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), 'if (own.made && bareFolder(dir)) word(); else fs.unlinkSync(ownerFileOf(dir));', 'fs.unlinkSync(ownerFileOf(dir));   /* RED: no word is left */', 'no-word-left'), 'no-word-left') });
+    const sf1h = await self1('own-first-red-hub', { Mod: redK('word-not-read', "(st.owner.state === 'mine' || st.owner.made === true)", "st.owner.state === 'mine'") });
+    ok(sf1.formed && sf1.second === 'browser_missing' && sf1.act !== 'use-here' && sf1.third === true && sf1.asks === 'status,start' && sf1.mine && sf1.runs, 'a copy\'s own new profile whose first start failed: the second start says the machine\'s same cause, and with Chrome there it starts — no press, no other VibeSpace named', sf1);
+    ok([sf1m, sf1h].every((r) => r.formed && r.second === 'copy_unproven' && r.third === 'copy_unproven' && !r.runs), 'RED (two copies: the machine leaves no word; this side does not read it): the copy is locked out of its own profile, told that the folder may be another\'s', { machine: sf1m, hub: sf1h });
+    // …BUT NOT ONCE A BROWSER WROTE THERE: between the copy's failed start and its next one the shared profile was used by a road that names nobody (an agent from before the record, put back for a while) and signed in
+    const since1 = async (tag, Machine = S) => {
+      const w = shared(tag), a = hub(w, 'A'); w.S = Machine; w.id = a.k.createProfile({ label: 'Bank', host: HOST }, owner).id; const b = hub(w, 'B', { from: a });
+      w.failErr = '✗ No Chrome binary found.'; const first = await b.start(), word = S.ownerOf(w.dir()).made === b.id; w.failErr = null;
+      fs.mkdirSync(path.join(w.dir(), 'Default'), { recursive: true }); fs.writeFileSync(path.join(w.dir(), 'Default', 'Cookies'), 'signed in');
+      const next = await b.start(); return { formed: first.code === 'browser_missing' && word, next: next.ok || next.code, runs: w.runs() !== null, mine: w.owner() === b.id, act: next.ok ? null : await actOf(b, w.id) };
+    };
+    const sw1 = await since1('own-first-used'), sw1r = await since1('own-first-used-red', MB.load('src/browser-serve.js', anchored(fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), '...(bareFolder(dir) ? { made: String(v.made) } : {})', 'made: String(v.made)', 'word-outlives-a-browser'), 'word-outlives-a-browser'));
+    ok(sw1.formed && sw1.next === 'copy_unproven' && !sw1.runs && !sw1.mine && sw1.act === 'use-here', 'a copy whose first start failed, on a folder a browser has signed in to since: refused with the press, and nothing opens', sw1);
+    ok(sw1r.formed && sw1r.next === true && sw1r.runs && sw1r.mine, 'RED (the word counted whatever stands in the folder): the copy opens the other\'s sign-ins with no press, and the profile is written down as its own', sw1r);
+    // …and WHEREVER THAT REFUSAL IS SAID THE ROW OFFERS THE PRESS IT NAMES: with a record of its own (a start that failed) as with none, and while the machine's agent is still an older one
+    const named1 = async (tag, Mod = K) => {
+      const w = shared(tag, { older: true }), a = hub(w, 'A'); w.id = a.k.createProfile({ label: 'Bank', host: HOST }, owner).id; const b = hub(w, 'B', { from: a, Mod });
+      w.failErr = 'no display'; const failed = await b.start(); w.failErr = null; const first = await a.start(), older = await b.start(), actOlder = await actOf(b, w.id), press = await b.take();
+      w.older = false; const again = await b.start(), act = await actOf(b, w.id); return { formed: failed.code === 'launch_failed' && first.ok && b.rec().state === 'failed', older: older.code, actOlder, press: press.code, again: again.code, act, taken: (await b.take()).ok, mine: w.owner() === b.id };
+    };
+    const na1 = await named1('press-named'), na1r = await named1('press-named-red', redK('no-press-beside-a-record', 'const w = (rec && rec.elsewhere) || copyRefused.get(profileId);', 'const w = rec ? rec.elsewhere : copyRefused.get(profileId);'));
+    ok(na1.formed && na1.older === 'copy_unproven' && na1.actOlder === 'use-here' && na1.press === 'owner_unsupported' && na1.again === 'copy_unproven' && na1.act === 'use-here' && na1.taken && na1.mine, 'a copy with a failed start of its own on record is refused with the press named: its row offers that press — an older agent\'s answer to it says what the machine waits for, and after the agent\'s update it takes the profile', na1);
+    ok(na1r.formed && na1r.again === 'copy_unproven' && na1r.act !== 'use-here', 'RED (the refusal looked at only where there is no record): the person is sent to a button the row does not draw', na1r);
+    // 1c · DELETED WHILE ITS MACHINE WAS ASKED
+    const gone1 = async (tag, Mod = K) => {
+      const w = shared(tag), a = hub(w, 'A'), g = gate(); w.id = a.k.createProfile({ label: 'Bank', host: HOST }, owner).id; const b = hub(w, 'B', { from: a, Mod }); w.holds.push({ tag: 'B', at: 0, p: g.p });
+      const s = b.start(), reached = await until(() => b.asks.length === 1); b.k.removeProfile(w.id); g.open(); return { reached, r: await s, trail: w.trail, rec: b.rec() };
+    };
+    const g1 = await gone1('deleted-meanwhile'), g1r = await gone1('deleted-meanwhile-red', redK('deleted-and-started', 'if (!profile(profileId)) throw namedError(\'not-found\', `no profile ${profileId}`);   // deleted while its machine was asked', '/* RED */   // deleted while its machine was asked'));
+    ok(g1.reached && g1.r.code === 'not-found' && g1.trail.join() === 'B status' && !g1.rec, 'a profile deleted while its machine was asked: nothing is started for a row that is gone', g1);
+    ok(g1r.reached && g1r.trail.includes('launch'), 'RED (the row not looked at again): a browser runs for a profile nobody has', g1r);
+    ok(require('../src/browser-clone.js').CLONE_RUNTIME_NAMES.includes(S.OWNER_FILE), 'a profile\'s copy never carries whose the first one is: the owner\'s record is among the files left out');
+
+    // 2 · WHAT AN ASK CARRIES
+    const s2 = t1.first.find((x) => x.action === 'start').params;
+    t1.a.rec().starttime = 777; t1.a.asks.length = 0; await t1.a.k._machineCall(HOST, 'cdp-url', { profileId: t1.w.id }).catch(() => null); const c2 = t1.a.asks[0].params;
+    const stamp2 = t1.a.rec().hub; t1.a.rec().hub = t1.b.id; await t1.a.k._machineCall(HOST, 'cdp-url', { profileId: t1.w.id }).catch(() => null); const n2 = t1.a.asks[1].params; t1.a.rec().hub = stamp2;
+    // 2b · a machine that says no start of a process (no /proc: a Mac), and a browser from before the owner's record
+    const mac2 = async (tag, Mod = K) => { const t = await twin(tag, { older: true, ModA: Mod }); t.w.older = false; return { formed: t.formed && t.a.rec().starttime === null && t.w.owner() === 'none', r: await stopOf(t.a, t.w.id), runs: t.w.runs() !== null }; };
+    const mc2 = await mac2('no-starts'), mc2r = await mac2('no-starts-red', redK('number-with-no-start', 'Number.isInteger(rec.pid) ? { pid: rec.pid, starttime: rec.starttime == null ? null : rec.starttime }', 'Number.isInteger(rec.pid) && rec.starttime != null ? { pid: rec.pid, starttime: rec.starttime }'));
+    ok(mc2.formed && mc2.r.state === 'stopped' && !mc2.r.elsewhere && !mc2.runs, 'a machine that says no start of a process (a Mac): this VibeSpace still names its own browser by the number, and its Stop closes it', mc2);
+    ok(mc2r.formed && mc2r.r.elsewhere && mc2r.r.elsewhere.state === 'unknown' && mc2r.runs, 'RED (named only with a start): its own browser is nobody\'s, and the Stop is refused', mc2r);
+    const d2 = hub(t1.w, 'D', { doubt: true }), kind2 = d2.k.hubMark().kind; await d2.k._machineCall(HOST, 'status', { profileId: t1.w.id }).catch(() => null);
+    ok(s2.hub === t1.a.id && s2.hubName === 'desk-one' && !('take' in s2) && !('daemon' in s2) && c2.hub === t1.a.id && !('hubName' in c2) && c2.daemon.pid === t1.a.rec().pid && c2.daemon.starttime === 777 && !('daemon' in n2),
+      'every ask names this VibeSpace; a start says its computer\'s name; the daemon is named from this VibeSpace\'s own record only — never from one another VibeSpace stamped', { s2, c2, n2 });
+    ok((kind2 === 'away' || kind2 === 'doubt') && d2.asks.length === 1 && !('hub' in d2.asks[0].params), 'an id that is not its own alone yet (moved, or a copy: not answered) names nobody', { kind: kind2, asks: d2.asks });
+
+    // 2c · AN ID THAT COULD NOT BE SAVED names nobody, and the refusal says THAT, never «update this VibeSpace» (the machine's words are for one too old to name itself)
+    const unsaved2 = async (tag, Mod = K, state = null) => {
+      const t = await twin(tag), dir = path.join(ROOT, `hub-${tag}-unsaved`, 'data'); land(); fs.cpSync(t.a.dir, dir, { recursive: true }); fs.rmSync(path.join(dir, 'browser-env', HMK.ID_FILE));
+      const reg = path.join(dir, K.STORE_FILE), doc = JSON.parse(fs.readFileSync(reg, 'utf8')); delete doc.browsers[t.w.id].hub; if (state) doc.browsers[t.w.id].state = state; fs.writeFileSync(reg, JSON.stringify(doc));   // a browser from before the ids: nobody's stamp
+      const write = HMK.writeIdFile; HMK.writeIdFile = () => { throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }); };
+      try { const u = hub(t.w, 'U', { data: dir, Mod }), r = await u.k.stop(t.w.id, { why: 'user' }).then((v) => ({ ok: true, v }), (e) => ({ code: e.code, message: e.message })); return { formed: t.formed && u.kind === 'mine' && (state !== null || u.acts() === 'stop') && u.asks.every((x) => !('hub' in x.params)), asks: u.acts(), r, state: u.rec().state, runs: t.w.runs() !== null }; } finally { HMK.writeIdFile = write; }
+    };
+    const un2 = await unsaved2('unsaved'), un2r = await unsaved2('unsaved-red', redK('machine-words', "if (e && e.code === 'hub_unnamed' && !hubOwnAlone()) {", 'if (false) {'));
+    ok(un2.formed && un2.r.code === 'hub_unnamed' && /^dev-shared: "Bank" was not stopped: its machine keeps which VibeSpace it belongs to/.test(un2.r.message) && /own mark is written in its data folder — it could not be written/.test(un2.r.message) && /restart VibeSpace to try now/.test(un2.r.message) && !/update this VibeSpace/.test(un2.r.message) && un2.state === 'ready' && un2.runs, 'a VibeSpace whose id could not be saved: its Stop is refused with that cause and what helps, the browser and the record stand', un2);
+    ok(un2r.formed && /update this VibeSpace/.test(un2r.r.message), 'RED (the machine\'s words handed on): the person is sent to an update that changes nothing', un2r);
+    // …and under a record that is NOT live the same Stop says the same: asked whose the profile is by nobody, the machine names nobody, and «not told to close» was silence
+    const un2s = await unsaved2('unsaved-not-live', K, 'stopped'), un2sr = await unsaved2('unsaved-not-live-red', redK('nobody-asks-whose', "if (!hubOwnAlone()) no = namedError('hub_unnamed',", "if (false) no = namedError('hub_unnamed',"), 'stopped');
+    ok(un2s.formed && un2s.asks === '' && un2s.r.code === 'hub_unnamed' && /^dev-shared: "Bank" was not stopped: /.test(un2s.r.message) && /restart VibeSpace to try now/.test(un2s.r.message) && un2s.runs, 'its Stop under a record that is not live is refused with the same cause, and the machine is asked nothing', un2s);
+    ok(un2sr.formed && un2sr.asks === 'status' && un2sr.r.ok === true && un2sr.runs, 'RED (the machine asked by nobody): the Stop reads as done, the browser runs on, and nobody is told', un2sr);
+
+    // 3 · THE PRESS on a copy's held row: what the person was shown, then the close, then the start
+    const t3 = await twin('press'), s3 = await t3.b.start(), h3 = JSON.stringify(t3.b.rec()), v3 = t3.b.k.list().browsers[t3.w.id];
+    ok(t3.formed && s3.code === 'browser_held' && /«Use it here»/.test(s3.message) && t3.b.asks.length === 0 && v3.held.remote === true && v3.held.take === true, 'a copy\'s record of a browser the original started: a start is refused with nothing asked, and the words name the press', { s3, held: v3.held });
+    const l3 = await t3.b.look(), w3 = await t3.b.press('0'.repeat(32));
+    ok(l3.ok && l3.v.state === 'another' && l3.v.name === 'desk-one' && l3.v.running === true && l3.v.exists === true && l3.v.machine === HOST && /^[0-9a-f]{32}$/.test(l3.v.shown) && !JSON.stringify(l3.v).includes(t3.a.id) && !JSON.stringify(l3.v).includes(String(t3.a.rec().pid)),
+      'what the person is shown comes from the machine\'s answer of now: whose, its computer, a browser runs — no id and no process number', l3);
+    ok(w3.code === 'owner_changed' && w3.owner.shown === l3.v.shown && t3.b.acts() === 'status,status' && t3.w.runs() !== null && t3.w.owner() === t3.a.id && JSON.stringify(t3.b.rec()) === h3, 'a press that carries something else than what stands now does nothing: the facts of now come back, the record is as it was', { w3, asks: t3.b.acts() });
+    const n3 = t3.w.runs(), line3 = await t3.a.wire(); t3.w.trail.length = 0; let go; t3.w.holdA = new Promise((r) => { go = r; });   // A's question is answered once the press is over
+    const u3 = await t3.b.press(l3.v.shown); go(); t3.w.holdA = null;
+    ok(u3.ok && u3.v.was === 'another' && u3.v.browser.state === 'ready' && t3.w.trail.filter((x) => !/^A /.test(x)).join() === 'B status,B start,close,launch' && t3.w.runs() !== n3 && t3.w.owner() === t3.b.id && t3.b.rec().hub === t3.b.id && !t3.b.rec().held,
+      'the press with what was shown: the running browser is closed FIRST, then one is started for this VibeSpace; the folder names it, and the record is its own', { u3, trail: t3.w.trail });
+
+    // 3a · A MACHINE THAT HAS NO BROWSER TOOL: the look says what is missing with the one command, never «ask again in a moment»
+    const bare3 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModB: Mod }); t.w.end(t.w.ns()); t.w.unread = true; t.w.m.bs.facts = { ...t.w.m.bs.facts, binPath: () => null, probeVersion: async () => null }; R.setup({ keeper: t.b.k, activeSessions: new Map(), browserEnv: () => null });
+      const res = await fetch(`${API}/api/browser/profiles/${t.w.id}/owner`), j = await res.json(), words = M.machineStepWords(j.step, { t: T });
+      return { formed: t.formed && t.b.acts() === 'status', status: res.status, code: j.code, said: j.error, command: j.step ? j.step.command : null, page: PM.useHereRefusal(j, { machine: HOST, step: words }, T) };
+    };
+    const ba3 = await bare3('no-tool-there'), ba3r = await bare3('no-tool-there-red', redK('no-tool-is-unread', 'if (st.unread && st.step) throw', 'if (false) throw'));
+    ok(ba3.formed && ba3.status === 409 && ba3.code === 'browser_cli_missing' && ba3.said === `${HOST}: ${S.NO_TOOL}` && /npm install/.test(ba3.command) && ba3.page.includes(HOST) && ba3.page.endsWith(ba3.command), '«Use it here» on a machine without the browser tool: the words its start has, and the one command on the page', ba3);
+    ok(ba3r.formed && ba3r.code === 'browser_unread' && /press again in a moment/.test(ba3r.page), 'RED (the missing tool read as an ask not answered): «press again in a moment», for ever', ba3r);
+
+    // 3b · A DRIVER'S PROCESS WITH NO CHROME is no browser: what the person reads, and what the press sends, name none
+    const alone3 = async (tag, Mod = K) => { const t = await twin(tag, { ModB: Mod }); t.w.alone = true; const l = await t.b.look(); return { formed: t.formed && l.ok, running: l.ok && l.v.running, r: await t.b.press(l.v.shown), mine: t.w.owner() === t.b.id }; };
+    const al3 = await alone3('driver-alone'), al3r = await alone3('driver-alone-red', redK('driver-is-a-browser', 'const runsThere = (st) => !!st.active && !(st.daemon && st.daemon.chrome === false);', 'const runsThere = (st) => !!st.active;'));
+    ok(al3.formed && al3.running === false && al3.r.ok && al3.mine, 'a driver\'s process that stands with no Chrome: the person reads that nothing runs, and the press goes through at once', al3);
+    ok(al3r.formed && al3r.running === true && al3r.r.code === 'owner_changed' && !al3r.mine, 'RED (its process read as a browser): the press is told that something changed', al3r);
+
+    // 3c · A PRESS WHILE THIS SIDE'S RECORD STILL READS LIVE (it held no connection, so nothing told it that the profile was taken): the stale record ends first, never joined
+    const stale3 = async (tag, Mod = K) => { const t = await twin(tag, { ModA: Mod }), b = await t.b.take(), port = (t.a.rec().forward || {}).localPort, live = t.a.rec().state; t.w.trail.length = 0; const p = await t.a.take(), r = t.a.rec(); return { formed: t.formed && b.ok && live === 'ready' && port > 0, ok: p.ok, was: p.ok && p.v.was, mine: t.w.owner() === t.a.id, moved: !!r.forward && r.remoteCdpUrl.endsWith(`/b${t.w.runs()}`), trail: t.w.trail.join() }; };
+    const st3 = await stale3('stale-live'), st3r = await stale3('stale-live-red', redK('stale-joined', 'if (cur && !cur.held && B.isLiveBrowser(cur) && !starting.has(profileId)) remoteGone(', 'if (false) remoteGone('));
+    ok(st3.formed && st3.ok && st3.was === 'another' && st3.mine && st3.moved && st3.trail === 'A status,A status,A start,close,launch', 'the press from a side whose record still reads «runs»: the other\'s browser is closed, one starts here, and the record is the new one\'s', st3);
+    ok(st3r.formed && st3r.ok && !st3r.mine && !st3r.trail.includes('start'), 'RED (the record that reads live is joined): the person is told «used here now» while the other VibeSpace has it', st3r);
+
+    // 4 · THE SIDE THAT LOST IT asks once, says so, and starts nothing over it
+    const e4 = await until(() => t3.a.rec().state === 'stopped'); line3.destroy();
+    ok(e4 && t3.a.acts() === 'status' && t3.a.rec().stoppedBy === 'elsewhere' && t3.a.rec().elsewhere.state === 'another' && t3.a.rec().elsewhere.name === 'desk-two' && /another VibeSpace uses this browser profile/.test(t3.a.rec().lastError) && !t3.a.ac.forwards().length,
+      'the side that lost the profile: its connection broke, the machine is asked ONCE, its record ends and names the computer that uses it now', { rec: t3.a.rec(), asks: t3.a.acts() });
+    const b4 = t3.w.runs(), g4 = await t3.a.start();
+    ok(g4.code === 'another_hub' && t3.w.runs() === b4 && t3.a.rec().elsewhere.state === 'another', '…its next start is refused by name, and the other VibeSpace\'s browser runs on', { g4 });
+    const DEAF = redK('deaf', "    if (!remoteRuns(rec)) return;\n    const ask = { again: false, timer: null };", '    return;   /* RED: a broken connection is nobody\'s business */\n    const ask = { again: false, timer: null };');
+    const x4 = await twin('deaf', { ModA: DEAF }); let cut4 = false; (await x4.a.wire()).on('close', () => { cut4 = true; }); const y4 = await x4.b.take(), over4 = await until(() => cut4); await turns();
+    ok(x4.formed && y4.ok && over4 && x4.a.rec().state === 'ready' && x4.a.asks.length === 0 && x4.a.k._breakLooks() === 0, 'RED (the broken connection not heard): the side that lost it still says its browser runs', { state: x4.a.rec().state });
+    // 4a · THE PERSON'S OWN WINDOW ON IT ends with the browser that was taken there
+    const mine4 = async (tag, Mod = K) => { const t = await twin(tag, { ModA: Mod }), b = await t.a.k.browse(t.w.id).then((v) => v.ok, (e) => e.code), had = !!t.a.k.humanOf(t.w.id), lost = await lose(t); return { formed: t.formed && b === true && had && lost, browse: b, still: !!t.a.k.humanOf(t.w.id), state: t.a.rec().state, runs: t.w.runs() !== null }; };
+    const mi4 = await mine4('own-window'), mi4r = await mine4('own-window-red', redK('window-left', "if (humans.has(id)) endHuman(id, 'stopped', { closeTab: false })", "if (false) endHuman(id, 'stopped', { closeTab: false })"));
+    ok(mi4.formed && !mi4.still && mi4.state === 'stopped' && mi4.runs, 'the person browses the profile here while it is taken there: their window ends with this side\'s record, and the other VibeSpace\'s browser runs on', mi4);
+    ok(mi4r.formed && mi4r.still && mi4r.state === 'stopped', 'RED (the window left): the row still says that the person browses a browser this side no longer has', mi4r);
+    // 4b · A LOOK THAT COMES BEFORE THE TAKER IS WRITTEN (the press has closed the browser and still waits for the lock) is not the end of it
+    const soon4 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }), c = await t.a.wire(), shut = gate(), say = gate(); t.w.holdClose = shut.p; t.w.holds.push({ tag: 'A', at: 1, p: say.p });   // its second question is answered once the press is over
+      const l = await t.b.look(), p = t.b.press(l.v.shown), reached = await until(() => t.a.asks.length > 1 || t.a.rec().state === 'stopped'), mid = { state: t.a.rec().state, mine: t.w.owner() === t.a.id };
+      shut.open(); t.w.holdClose = null; const r = await p; say.open(); await until(() => t.a.rec().state === 'stopped'); c.destroy();
+      return { formed: t.formed && reached && r.ok && mid.mine, mid, rec: { state: t.a.rec().state, stoppedBy: t.a.rec().stoppedBy, elsewhere: t.a.rec().elsewhere || null }, asks: t.a.acts() };
+    };
+    const so4 = await soon4('soon'), so4r = await soon4('soon-red', redK('close-is-the-end', "if (st.moving) return 'moving';", ''));
+    ok(so4.formed && so4.mid.state === 'ready' && so4.asks === 'status,status' && so4.rec.stoppedBy === 'elsewhere' && so4.rec.elsewhere.name === 'desk-two', 'the side that lost it asks while the press is still closing: the machine says one is on its way, and the next question finds whose it is', so4);
+    ok(so4r.formed && so4r.rec.stoppedBy === 'ended-there' && !so4r.rec.elsewhere, 'RED (the press on its way not said): «its browser there ended», and nobody is told who uses the profile', so4r);
+    const long4 = async (tag, Mod = K) => { const t = await twin(tag, { ModA: Mod }); await t.a.wire(); t.w.m.bs.turns = new Map([[t.w.id, { key: 'x', alone: true, n: 1 }]]); t.w.end(t.w.ns()); const over = await until(() => t.a.asks.length > 6 || (t.a.asks.length > 3 && t.a.k._breakLooks() === 0)); t.a.k.shutdown(); return { formed: t.formed && over, asks: t.a.asks.length, state: t.a.rec().state }; };
+    const lo4 = await long4('press-hangs'), lo4r = await long4('press-hangs-red', redK('moving-without-end', 'if (moving < MOVING_ASKS)', 'if (true)'));
+    ok(lo4.formed && lo4.asks === 4 && lo4.state === 'ready', 'a press that never ends: four questions, then none, and the record stands', lo4);
+    ok(lo4r.formed && lo4r.asks > 6, 'RED (no end to it): the machine is asked again and again', lo4r);
+    // 4c · AN AGENT PUT BACK to one from before the record can no longer say whose the profile is: this VibeSpace remembers that it was another's
+    const BEFORE = MB.load('src/browser-serve.js', anchored(fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), "if (o.state === 'none' || (o.state === 'named' && hub && o.hub === hub)) return null;", 'return null;', 'before-the-record'), 'before-the-record');   // that agent reads no owner: it refuses nobody
+    const back4 = async (tag, Mod = K) => { const t = await twin(tag, { ModA: Mod }), lost = await lose(t); t.w.older = true; t.w.S = BEFORE; t.a.asks.length = 0; t.w.trail.length = 0; const n = t.w.runs(), r = await t.a.start(); return { formed: t.formed && lost && n !== null, r, asks: t.a.acts(), same: t.w.runs() === n, trail: t.w.trail, keeps: t.a.k.keepsFolderOf(t.w.id) }; };
+    const ba4 = await back4('agent-back'), ba4r = await back4('agent-back-red', redK('elsewhere-not-asked', "['copy', 'elsewhere'].includes(keepsFolderOf(profileId, p))", "['copy'].includes(keepsFolderOf(profileId, p))"));
+    ok(ba4.formed && ba4.r.code === 'another_hub' && /does not keep whose a profile is now/.test(ba4.r.message) && ba4.asks === 'status' && ba4.same && ba4.keeps === 'elsewhere', 'the machine\'s agent was put back to an older one: a profile that was another VibeSpace\'s is not started here, whoever made it', ba4);
+    ok(ba4r.formed && ba4r.r.ok && ba4r.trail.includes('A start') && ba4r.same, 'RED (only a copy asks first): the older agent hands over the other VibeSpace\'s browser — two on one folder', ba4r);
+    // 4d · A PRESS BESIDE A START ON ITS WAY is not dropped for it
+    const beside4 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }), lost = await lose(t), l = await t.a.look(), g = gate(); t.a.asks.length = 0; t.w.holds.push({ tag: 'A', at: 0, p: g.p });
+      const s = t.a.start(), one4 = await until(() => t.a.asks.length === 1), p = t.a.press(l.v.shown), two4 = await until(() => t.a.asks.length === 2); await turns(); g.open();
+      return { formed: t.formed && lost && one4 && two4, s: await s, p: await p, mine: t.w.owner() === t.a.id };
+    };
+    const be4 = await beside4('press-beside'), be4r = await beside4('press-beside-red', redK('press-dropped', "if (how === 'wait' && take) {", 'if (false) {'));
+    ok(be4.formed && be4.s.code === 'another_hub' && be4.p.ok && be4.mine, 'a press while an agent\'s start of the same profile is on its way: that start is refused as it would have been, and the press takes the profile', be4);
+    ok(be4r.formed && be4r.p.code === 'another_hub' && !be4r.mine, 'RED (the press handed that start\'s answer): the person is told to press what was just pressed', be4r);
+    // 4e · A REFUSAL BY NAME IS NOT «COULD NOT BE ASKED»: another's act is on its way there — the browser runs on, and so does the record; a Delete that cannot stop it takes it from nobody
+    const busy4 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }); t.a.k._reg().leases.push({ profileId: t.w.id, browserKey: 'bk-0b456e01', sessionId: null, at: 1 }); t.w.m.bs.turns = new Map([[t.w.id, { key: 'x', alone: true, n: 1 }]]);
+      const del = await t.a.k.releaseAll(t.w.id).then(() => 'passed', (e) => e.code), leases = t.a.k._reg().leases.filter((l) => l.profileId === t.w.id).length, idle = await stopOf(t.a, t.w.id, 'idle'); return { formed: t.formed, del, leases, idle: idle.threw || idle.state, state: t.a.rec().state, runs: t.w.runs() !== null };
+    };
+    const bu4 = await busy4('busy'), bu4d = await busy4('busy-red-delete', redK('leases-first', 'if (p.host && B.isLiveBrowser(reg.browsers[profileId])) { await stop(', 'if (false) { await stop(')), bu4i = await busy4('busy-red-idle', redK('refusal-is-no-answer', "else if (!facts && e && STOP_REFUSED.includes(e.code)) throw", 'else if (false) throw'));
+    ok(bu4.formed && bu4.del === 'profile_busy' && bu4.leases === 1 && bu4.idle === 'profile_busy' && bu4.state === 'ready' && bu4.runs, 'another VibeSpace\'s press is on its way there: a Delete is refused before any conversation loses the browser, and the idle stop leaves the record as it is', bu4);
+    ok(bu4d.formed && bu4d.del === 'profile_busy' && bu4d.leases === 0, 'RED (the conversations first): the Delete is refused and they have lost the browser', bu4d);
+    ok(bu4i.formed && bu4i.state === 'stopped' && bu4i.runs, 'RED (the refusal read as «could not be asked»): the record says stopped while the browser runs', bu4i);
+    // 4e′ · …AND A DELETE WHOSE STOP LEARNS THAT THE PROFILE IS ANOTHER'S BY NOW is refused before any conversation loses the browser; asked again, it is the record only
+    const late4 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }); t.a.k._reg().leases.push({ profileId: t.w.id, browserKey: 'bk-0b456e02', sessionId: null, at: 1 }); const b = await t.b.take(), keeps = t.a.k.keepsFolderOf(t.w.id), live = t.a.rec().state === 'ready';
+      const held = () => t.a.k._reg().leases.filter((l) => l.profileId === t.w.id).length, del = () => t.a.k.releaseAll(t.w.id).then(() => 'passed', (e) => e.code);
+      const first = await del(), left = held(), then = t.a.k.deleteChanged(t.w.id, keeps), second = await del(); return { formed: t.formed && b.ok && live && keeps === null, first, left, then: then && then.code, keeps: t.a.k.keepsFolderOf(t.w.id), second, after: held(), runs: t.w.runs() !== null, folder: fs.existsSync(t.w.dir()) };
+    };
+    const la4 = await late4('delete-learns'), la4r = await late4('delete-learns-red', redK('detached-then-judged', '{ const dc = deleteChanged(profileId, keeps); if (dc) throw', '{ const dc = deleteChanged(profileId, keeps); if (false) throw'));
+    ok(la4.formed && la4.first === 'delete_changed' && la4.left === 1 && la4.keeps === 'elsewhere' && la4.second === 'passed' && la4.after === 0 && la4.runs && la4.folder, 'a Delete whose stop learns that another VibeSpace has the profile: refused with the conversations as they were; the next one, read as «only its record», goes through', la4);
+    ok(la4r.formed && la4r.first === 'passed' && la4r.left === 0 && la4r.then === 'delete_changed', 'RED (judged after the conversations): they have lost the browser, and then the Delete is refused', la4r);
+    // 4e″ · …A DELETE PRESSED WHILE THIS SIDE'S OWN STOP IS ON ITS WAY THERE waits for that answer; refused by name, it asks in its own name, and it too takes the browser from nobody
+    const joined4 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }), g = gate(); t.a.k._reg().leases.push({ profileId: t.w.id, browserKey: 'bk-0b456e03', sessionId: null, at: 1 }); t.w.m.bs.turns = new Map([[t.w.id, { key: 'x', alone: true, n: 1 }]]); t.w.holds.push({ tag: 'A', at: 0, p: g.p });
+      const idle = stopOf(t.a, t.w.id, 'idle'), out = await until(() => t.a.asks.length === 1), del = t.a.k.releaseAll(t.w.id).then(() => 'passed', (e) => e.code); await turns(); const joined = t.a.asks.length === 1; g.open();
+      return { formed: t.formed && out && joined, idle: (await idle).threw || null, del: await del, leases: t.a.k._reg().leases.filter((l) => l.profileId === t.w.id).length, asks: t.a.acts(), state: t.a.rec().state, runs: t.w.runs() !== null };
+    };
+    const jo4 = await joined4('delete-joins'), jo4r = await joined4('delete-joins-red', redK('joined-refusal-unread', 'if (broke) return stop(profileId, { why, unused });', ''));
+    ok(jo4.formed && jo4.idle === 'profile_busy' && jo4.del === 'profile_busy' && jo4.asks === 'stop,stop' && jo4.leases === 1 && jo4.state === 'ready' && jo4.runs, 'a Delete that joined the idle stop\'s ask, refused there by name: it asks for itself, is refused, and the conversation keeps its browser', jo4);
+    ok(jo4r.formed && jo4r.idle === 'profile_busy' && jo4r.leases === 0 && jo4r.runs, 'RED (the joined ask\'s refusal not read): the conversation has lost the browser for a Delete that did not happen', jo4r);
+    // 4e‴ · A DELETE'S FOLDER REFUSED BY NAME (another act on that profile is on its way there) is asked again, three times at most: its record is gone here, so nobody would ask later
+    const folder4 = async (tag, busy, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }); await stopOf(t.a, t.w.id); const there = fs.existsSync(t.w.dir()); let n = 0; t.a.asks.length = 0;
+      t.w.m.bs.turns = new (class extends Map { get(k) { return ++n <= busy ? { key: 'x', alone: true, n: 1 } : super.get(k); } })();   // that act ends after `busy` asks
+      const L = await t.a.k.removeProfile(t.w.id, { machine: t.a.k.profile(t.w.id) }).landing, m = await L.value.onMachine; return { formed: t.formed && there, asks: t.a.acts(), removed: m.removed, code: m.code || null, left: m.left, gone: !fs.existsSync(t.w.dir()) };
+    };
+    const fd4 = await folder4('folder-busy', 2), fd4e = await folder4('folder-busy-on', 1e9), fd4r = await folder4('folder-busy-red', 2, redK('folder-asked-once', 'n < MOVING_ASKS', 'false'));
+    ok(fd4.formed && fd4.asks === 'remove,remove,remove' && fd4.removed === true && fd4.gone && fd4.left === null, 'a Delete whose folder is busy there for a moment: asked again, and the folder goes', fd4);
+    ok(fd4e.formed && fd4e.asks === 'remove,remove,remove,remove' && fd4e.removed === false && fd4e.code === 'profile_busy' && /was left there/.test(fd4e.left) && !fd4e.gone, '…and busy for good: four asks, then the answer says that the folder was left', fd4e);
+    ok(fd4r.formed && fd4r.asks === 'remove' && fd4r.removed === false && !fd4r.gone, 'RED (asked once): the folder and its sign-ins stay there for a moment\'s refusal, and nobody asks again', fd4r);
+    // 4f · …AND THE IDLE CLOCK DOES NOT ASK AT EVERY TICK: a stop the machine refused by name waits fifteen settles (75 ms here, by the scene's own clock)
+    const idle4 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }), n = () => t.a.asks.filter((x) => x.action === 'stop').length, out = []; t.w.m.bs.turns = new Map([[t.w.id, { key: 'x', alone: true, n: 1 }]]); t.w.clock = Date.now() + 30 * 864e5;
+      const tick = async (ms) => { t.w.clock += ms; await t.a.k.tick(); await turns(60); out.push(n()); }; await tick(0); const idle = B.browserIdle(t.a.rec(), [], t.w.clock, B.DEFAULT_IDLE_TIMEOUT_MS).expired; await tick(1); await tick(73); await tick(1); t.w.m.bs.turns.clear(); await tick(74); const before = t.a.rec().state; await tick(1); const ended = await until(() => t.a.rec().state === 'stopped');
+      return { formed: t.formed && idle, asked: out.join(), before, ended, closed: t.w.runs() === null };
+    };
+    const id4 = await idle4('idle-refused'), id4r = await idle4('idle-refused-red', redK('asked-every-tick', 'if (idleRefusedAt.has(id) && Math.abs(now() - idleRefusedAt.get(id)) < 15 * breakSettleMs) continue;', ''));
+    ok(id4.formed && id4.asked === '1,1,1,2,2,3' && id4.before === 'ready' && id4.ended && id4.closed, 'an idle browser whose machine refuses the stop by name: asked once, again after fifteen settles, and closed at the first ask that is let through', id4);
+    ok(id4r.formed && id4r.asked.startsWith('1,2,3,4'), 'RED (no wait): the machine is asked at every tick', id4r);
+    // 4f′ · THE ROUND THAT ENDS A DRIVER LEFT WITHOUT A BROWSER passes by one that is another VibeSpace's now
+    const round4 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }); await stopOf(t.a, t.w.id, 'idle'); const b = await t.b.take(), rows = t.w.m.bs.daemonRows; t.w.alone = true; t.w.m.bs.daemonRows = async () => (await rows()).map((r) => ({ ...r, starttime: 777 }));   // its driver stands with no Chrome, and the table knows its start
+      t.a.asks.length = 0; t.w.clock = Date.now() + 30 * 864e5; const out = await t.a.k.orphanCensus('the round', t.w.clock, { force: true });
+      return { formed: t.formed && b.ok && t.a.rec().stoppedBy === 'idle' && t.w.owner() === t.b.id, asks: t.a.acts(), told: out.reported.filter((x) => x.host === HOST).length, note: t.a.rec().note || null, runs: t.w.runs() !== null };
+    };
+    const ro4 = await round4('round-another'), ro4r = await round4('round-another-red', redK('another-ones-driver', "if (st && st.owner && st.owner.state === 'another') continue;", ''));
+    ok(ro4.formed && ro4.asks === 'status' && ro4.told === 0 && ro4.note === null && ro4.runs, 'a driver with no browser under a profile that is another VibeSpace\'s by now: this side\'s round neither asks its end nor reports it', ro4);
+    ok(ro4r.formed && ro4r.asks === 'status,end-daemon' && ro4r.told === 1 && /reported, not ended/.test(ro4r.note), 'RED (whose it is not looked at): its end is asked, the machine refuses, and this side\'s row speaks of the other one\'s driver', ro4r);
+    // 4g · THE OTHER ONE'S TIME THERE IS OVER once the machine says that nobody owns the profile: taken there, deleted there, and this side's next start finds no Chrome
+    const past4 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }), lost = await lose(t), was = { state: (t.a.rec().elsewhere || {}).state, act: await actOf(t.a, t.w.id) };
+      await t.b.k.stop(t.w.id, { why: 'user' }); const L = await t.b.k.removeProfile(t.w.id, { machine: t.b.k.profile(t.w.id) }).landing, gone = (await L.value.onMachine).removed === true && !fs.existsSync(t.w.dir());
+      t.w.failErr = '✗ No Chrome binary found.'; const r = await t.a.start(); t.w.failErr = null;
+      return { formed: t.formed && lost && was.state === 'another' && was.act === 'use-here' && gone, code: r.code, elsewhere: (t.a.rec().elsewhere || {}).state || null, act: await actOf(t.a, t.w.id), keeps: t.a.k.keepsFolderOf(t.w.id) };
+    };
+    const pt4 = await past4('other-is-over'), pt4r = await past4('other-is-over-red', redK('stale-other', "else if (e && e.owner && e.owner.state === 'none') delete at.elsewhere;", ''));
+    ok(pt4.formed && pt4.code === 'browser_missing' && pt4.elsewhere === null && pt4.act !== 'use-here' && pt4.keeps === null, 'a start that failed on a profile nobody owns any more: the row names no other VibeSpace, and a Delete takes the folder this start made', pt4);
+    ok(pt4r.formed && pt4r.code === 'browser_missing' && pt4r.elsewhere === 'another' && pt4r.act === 'use-here' && pt4r.keeps === 'elsewhere', 'RED (the mark carried on): the row still says that the other VibeSpace uses it now', pt4r);
+    // back again by the person's press, and a Delete by the side that has it no longer: the record only
+    const p4 = await t3.a.take(), wire4 = t3.b.rec().state;
+    const stop4 = await t3.b.k.stop(t3.w.id, { why: 'user' }).then((v) => v, (e) => ({ threw: e.code }));
+    ok(p4.ok && t3.w.owner() === t3.a.id && !t3.a.rec().elsewhere && wire4 === 'ready' && t3.b.acts().endsWith('stop') && stop4.state === 'stopped' && stop4.elsewhere.state === 'another' && t3.w.runs() !== null && t3.a.rec().state === 'ready',
+      'pressed back; then a Stop from the side that did not know yet: the machine refuses it, that record ends with whose it is, and the other browser runs on', { p4, stop4, asks: t3.b.acts() });
+    t3.b.asks.length = 0; const keeps4 = t3.b.k.keepsFolderOf(t3.w.id), rm4 = t3.b.k.removeProfile(t3.w.id, { machine: t3.b.k.profile(t3.w.id) }), L4 = await rm4.landing, m4 = await L4.value.onMachine;
+    ok(keeps4 === 'elsewhere' && m4.removed === false && m4.code === 'another_hub' && t3.b.asks.length === 0 && !t3.b.k.profile(t3.w.id) && fs.existsSync(t3.w.dir()) && t3.w.owner() === t3.a.id, 'a Delete there takes its record only: the machine is asked nothing, the folder and its sign-ins stay', { m4, asks: t3.b.acts() });
+
+    // 5 · A CONNECTION THAT ENDS IS NOT A PROFILE THAT IS LOST: a tab that closed, a browser that ended, a machine that does not answer
+    const t5 = await twin('breaks'); await t5.a.wire(); t5.w.asked = 0; t5.w.drop();
+    const e5 = await until(() => t5.w.asked > 0 && t5.a.k._breakLooks() === 0); await fetch(`http://127.0.0.1:${t5.a.rec().forward.localPort}/json/version`).then((r) => r.text()); await turns();   // one more short question by the same road: the look's own connection has ended before this one's
+    ok(t5.formed && e5 && t5.w.asked === 2 && t5.a.k._breakLooks() === 0 && t5.a.asks.length === 0 && t5.a.rec().state === 'ready', 'a tab that closed: one short look at the browser, which answers — the machine is asked nothing, and the look does not start another', { asked: t5.w.asked, asks: t5.a.acts() });
+    const LOOPS = MB.load('src/server/browser-access.js', anchored(ASRC, 'const first = !over && !question && !sock.destroyed;', 'const first = !over && !sock.destroyed;   /* RED: a question that was answered counts as a break */', 'look-loop'), 'look-loop');
+    const x5 = await twin('look-loop', { AccA: LOOPS }); await x5.a.wire(); x5.w.asked = 0; x5.w.drop();
+    ok(x5.formed && await until(() => x5.w.asked > 3), 'RED (the look\'s own connection counted as a break): one look brings the next, without end', { asked: x5.w.asked });
+    x5.a.k.shutdown();
+    const HASTY = redK('hasty', "    if (pr.ok && (!mine || !pr.path || pr.path === mine)) return 'same';", '    /* RED: no look at the browser first */');
+    const v5 = await twin('hasty', { ModA: HASTY }); await v5.a.wire(); v5.w.drop();
+    ok(v5.formed && await until(() => v5.a.asks.length > 0) && v5.a.acts() === 'status' && v5.w.runs() !== null, 'RED (no look first): the machine is asked about every tab that closes', { asks: v5.a.acts(), state: v5.a.rec().state });
+    t5.w.isDown = true; const f5 = net.connect(t5.a.rec().forward.localPort, '127.0.0.1'); f5.on('error', () => { });
+    const d5 = await until(() => t5.w.down > 0 && t5.a.k._breakLooks() === 0); f5.destroy();
+    ok(d5 && t5.a.rec().state === 'ready' && t5.a.asks.length === 0, 'a machine that does not answer changes nothing: the record stands', { down: t5.w.down, state: t5.a.rec().state });
+    t5.w.isDown = false; const t6 = await twin('ended'); await t6.a.wire(); t6.w.end(t6.w.ns());
+    const e6 = await until(() => t6.a.rec().state === 'stopped'), r6 = { ...t6.a.rec() }, s6 = await t6.a.start();
+    ok(t6.formed && e6 && t6.a.asks[0].action === 'status' && r6.stoppedBy === 'ended-there' && !r6.elsewhere && s6.ok && t6.w.owner() === t6.a.id, 'a browser that ended there by itself: the record ends and names nobody else, and the next start runs', { r6, s6 });
+
+    // …and an agent from before the owner's record says neither whose it is nor that its tool did not answer: as at the release, the record stands
+    const old5 = async (tag, Mod = K) => { const t = await twin(tag, { older: true, ModA: Mod }); await t.a.wire(); t.w.end(t.w.ns()); const over = await until(() => t.a.asks.length > 0 && t.a.k._breakLooks() === 0); return { formed: t.formed && over, asks: t.a.acts(), state: t.a.rec().state }; };
+    const od5 = await old5('breaks-older'), od5r = await old5('breaks-older-red', redK('older-says-ended', "if (!st.owner) return 'stands';", "if (!st.owner) st.owner = { state: 'none' };"));
+    ok(od5.formed && od5.asks === 'status' && od5.state === 'ready', 'an agent older than the record: one question, and the record stands as at the release', od5);
+    ok(od5r.formed && od5r.state === 'stopped', 'RED (its silence read as an answer): the record ends on a word nobody said', od5r);
+
+    // 6 · A PRESS THAT IS REFUSED leaves the record as it was; one that took the profile and failed to start says so, and it is this VibeSpace's
+    const t7 = await twin('refused'), was7 = JSON.stringify(t7.b.rec());
+    const holds7 = t7.w.m.bs.lockFactsOf = (dir) => ({ lock: { host: 'the-machine', pid: noProcessPid(7) }, holder: { pid: noProcessPid(7), alive: true, starttime: 777, cmdline: ['chrome', `--user-data-dir=${dir}`].join('\0'), dirs: [dir], parentIsDaemon: false } });   // a Chrome that outlives its daemon
+    const r7 = await t7.b.take();
+    ok(t7.formed && r7.code === 'running' && t7.w.owner() === t7.a.id && !t7.w.trail.includes('launch') && JSON.stringify(t7.b.rec()) === was7, 'a browser that does not let go of the folder: the press is refused, the profile stays where it was, and the row is as it was', { r7, rec: t7.b.rec() });
+    const LOSES = redK('press-loses', "if (pressed) { unpress(); return namedError(code, msg); } rec.state = 'failed';", "rec.state = 'failed';");
+    const x7 = await twin('refused-red', { ModB: LOSES }); x7.w.m.bs.lockFactsOf = t7.w.m.bs.lockFactsOf; const y7 = await x7.b.take();
+    ok(x7.formed && y7.code === 'running' && !x7.b.rec().held, 'RED (a refused press keeps its own record): the copy\'s row no longer says it was set aside', { rec: x7.b.rec() });
+    delete t7.w.m.bs.lockFactsOf; t7.w.failErr = 'no display'; const g7 = await t7.b.take(); t7.w.failErr = null;
+    const own7 = t7.w.owner(), rec7 = { ...t7.b.rec() }, z7 = await t7.b.start();
+    ok(g7.code === 'launch_failed' && own7 === t7.b.id && rec7.state === 'failed' && rec7.hub === t7.b.id && !rec7.held && z7.ok, 'a press that took the profile whose browser then did not start: the record says the failure as this VibeSpace\'s own, and a plain start goes on', { g7, rec7, z7 });
+
+    // 6b · A STOP THAT WAITED FOR SUCH A PRESS finds the record the press put back, and nothing of it to stop: on the side that lost the profile, and on a copy's set-aside row
+    const waits6 = async (tag, { Mod = K, copy = false } = {}) => {
+      const t = await twin(tag, copy ? { ModB: Mod } : { ModA: Mod }), h = copy ? t.b : t.a, ready = copy ? !!h.rec().held : await lose(t), l = await h.look(), was = JSON.stringify(h.rec()), g = gate(); t.w.m.bs.lockFactsOf = holds7;
+      h.asks.length = 0; t.w.holds.push({ tag: h.tag, at: 1, p: g.p }); const p = h.press(l.v.shown), sent = await until(() => h.asks.length === 2), s = stopOf(h, t.w.id); await turns(); g.open(); const r = await p, v = await s;
+      return { formed: t.formed && ready && l.ok && sent && r.code === 'running', view: v.threw || v.state, held: !!v.held, asks: h.acts(), same: JSON.stringify(h.rec()) === was };
+    };
+    const NOLOOK = ['stop-goes-on', 'if (!isLocalRec(rec) && reg.browsers[profileId] !== rec) return', 'if (false) return'];
+    const wa6 = await waits6('stop-waits'), wa6r = await waits6('stop-waits-red', { Mod: redK(...NOLOOK) }), wc6 = await waits6('stop-waits-copy', { copy: true }), wc6r = await waits6('stop-waits-copy-red', { copy: true, Mod: redK(...NOLOOK) });
+    ok(wa6.formed && wa6.view === 'stopped' && wa6.asks === 'status,start' && wa6.same && wc6.formed && wc6.held && wc6.asks === 'status,start' && wc6.same, 'a Stop pressed while a press was on its way that is then refused: the row as it was before the press, and the machine is asked nothing more', { lost: wa6, copy: wc6 });
+    ok(wa6r.formed && wa6r.asks === 'status,start,stop' && wc6r.formed && !wc6r.held, 'RED (the press\'s own record gone on with): a stop is asked for a browser that is not there, and a copy\'s row reads as one that starts', { lost: wa6r, copy: wc6r });
+
+    const t7c = await twin('closed-then-fails'); t7c.w.failErr = 'no display'; R.setup({ keeper: t7c.b.k, activeSessions: new Map(), browserEnv: () => null });
+    const at7 = `${API}/api/browser/profiles/${t7c.w.id}`, l7 = await (await fetch(`${at7}/owner`)).json(); desk = t7c.b.name;
+    const c7 = await (await fetch(`${at7}/use-here`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shown: l7.owner && l7.owner.shown }) })).json();
+    ok(t7c.formed && c7.code === 'launch_failed' && c7.closed === true && /was closed before that/.test(c7.error) && t7c.w.trail.includes('close'), 'a press that closed the browser and then failed: the page is told both', c7);
+
+    // 7 · THE RESTART OF THE SIDE THAT LOST IT: its record still reads «runs», and the boot joins nothing
+    const t8 = await twin('restart'), p8 = await t8.b.take(); t8.a.k.shutdown(); land();
+    const a8 = hub(t8.w, 'A', { data: t8.a.dir }); await a8.k.boot(); await until(() => a8.rec().state === 'stopped');
+    ok(t8.formed && p8.ok && a8.id === t8.a.id && a8.acts() === 'status' && a8.rec().state === 'stopped' && a8.rec().elsewhere.name === 'desk-two' && !a8.ac.forwards().length, 'a restart of the side that lost it: one question, no address asked, its record ends with whose the profile is', { asks: a8.acts(), rec: a8.rec() });
+
+    const mute8 = async (tag, Mod = K) => { const t = await twin(tag); t.a.k.shutdown(); land(); t.w.unread = true; const n = t.w.runs(), a = hub(t.w, 'A', { data: t.a.dir, Mod }); await a.k.boot(); const over = await until(() => a.rec().state === 'stopped'), said = String(a.rec().lastError || ''); t.w.unread = false; const s = await a.start(); return { formed: t.formed && over, said, back: s.ok && t.w.runs() === n }; };
+    const mu8 = await mute8('restart-unread'), mu8r = await mute8('restart-unread-red', redK('unread-is-gone', 'if (st.unread) return ended(', 'if (false) return ended('));
+    ok(mu8.formed && /could not be read/.test(mu8.said) && !/gone/.test(mu8.said) && mu8.back, 'a restart while the machine\'s browser tool does not answer: the row says that it could not be read, and the next start finds the browser that runs', mu8);
+    ok(mu8r.formed && /gone/.test(mu8r.said), 'RED (not answered read as gone): the row says that a browser which runs is gone', mu8r);
+
+    // 8 · THE OWNER'S DOORS, AND THE PAGE'S ROW
+    const t9 = await twin('doors'); R.setup({ keeper: t9.b.k, activeSessions: new Map(), browserEnv: () => null });
+    const door = async (method, url, body, bearer = null) => { const res = await fetch(`${API}/api/browser/profiles/${t9.w.id}/${url}`, { method, headers: { 'Content-Type': 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: res.status, json: await res.json() }; };
+    const AGENT = ['vsst', 'an-agent'].join('_'), a9 = [await door('GET', 'owner', null, AGENT), await door('POST', 'use-here', { shown: 'x' }, AGENT)];
+    ok(t9.formed && a9.every((r) => r.status === 403 && r.json.code === 'agent_forbidden') && t9.b.asks.length === 0, 'an agent\'s token neither asks whose a profile is nor presses: both doors refuse it, the machine asked nothing', a9);
+    // …nor does an automation key (the person's own program, no person)
+    const RSRC = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'), KEY = ['vsak', 'a-program'].join('_'), k9 = [await door('GET', 'owner', null, KEY), await door('POST', 'use-here', { shown: 'x' }, KEY)];
+    ok(k9.every((r) => r.status === 403 && r.json.code === 'agent_forbidden') && t9.b.asks.length === 0, 'an automation key neither: both doors refuse it, the machine asked nothing', k9);
+    const appOf = async (Rt, h) => { const ap = express(); ap.use(express.json()); Rt.setup({ keeper: h.k, activeSessions: new Map(), browserEnv: () => null }); ap.use(Rt.router); return new Promise((r) => { const x = ap.listen(0, '127.0.0.1', () => { servers.add(x); r(`http://127.0.0.1:${x.address().port}`); }); }); };
+    const askAs = async (base, method, url, bearer, body) => { const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, json: await r.json() }; };
+    const x9k = await twin('doors-red'), base9k = await appOf(MB.load('src/routes/browser.js', anchored(RSRC, 'if (!isAgentBearer(req) && !pressBearer(req.headers)) return false; res.status(403).json({ error, code: \'agent_forbidden\' }); return true; }', 'if (!isAgentBearer(req)) return false; res.status(403).json({ error, code: \'agent_forbidden\' }); return true; }', 'keys-pass'), 'keys-pass'), x9k.b), at9k = `/api/browser/profiles/${x9k.w.id}`;
+    desk = x9k.b.name; const g9k = await askAs(base9k, 'GET', `${at9k}/owner`, KEY), y9k = await askAs(base9k, 'POST', `${at9k}/use-here`, KEY, { shown: g9k.json.owner && g9k.json.owner.shown });
+    ok(x9k.formed && g9k.status === 200 && y9k.status === 200 && x9k.w.owner() === x9k.b.id, 'RED (the doors refuse an agent\'s token alone): a program with a key takes the profile over, and nobody was asked', { g: g9k.status, y: y9k.status });
+    // QUIT, from the person's own browsing window, of a browser that is another VibeSpace's by now: the answer carries what the machine said, and the page says it
+    const quit9 = async (tag, Rt) => { const t = await twin(tag), b = await t.b.take(), r = await askAs(await appOf(Rt, t.a), 'POST', `/api/browser/browse/${require('../src/browser-human.js').humanKeyFor(t.w.id)}/quit`, null, {}); return { formed: t.formed && b.ok && r.status === 200, stopped: r.json.stopped, toast: TV.stopToastOf(r.json, 'Bank'), runs: t.w.runs() !== null, id: JSON.stringify(r.json).includes(t.a.id) || JSON.stringify(r.json).includes(t.b.id) }; };
+    const qu9 = await quit9('quit', R), qu9r = await quit9('quit-red', MB.load('src/routes/browser.js', anchored(RSRC, ', browser: browserFor(req, r.browser) || null });', ' });', 'quit-says-less'), 'quit-says-less'));
+    ok(qu9.formed && qu9.stopped === false && qu9.toast.type === 'warn' && /was not closed: another VibeSpace uses it now/.test(qu9.toast.text) && qu9.runs && !qu9.id, 'Quit where the machine refused the stop: «not closed, another VibeSpace uses it now», as the row\'s Stop says it; the other browser runs on', qu9);
+    ok(qu9r.formed && qu9r.toast.type === null && /^Stopped/.test(qu9r.toast.text) && qu9r.runs, 'RED (the answer without the browser): the person reads «Stopped» while it runs', qu9r);
+    // 8b · A STOP, THEN A RESTART, OF THE SIDE WHOSE RECORD IS NOT LIVE (r15305 / r15328): its machine's stop is asked only where the profile is not known another's,
+    // and that machine's own word is kept — whatever its agent can say, the other one's browser runs on and the Restart is refused by name
+    const over8 = async (tag, { Mod = K, back = false, busy = false, older = false, refused = false } = {}) => {
+      const t = await twin(tag, { ModA: Mod }); let a = t.a, ended;
+      if (back) { ended = await lose(t); t.w.older = true; t.w.S = BEFORE; }   // this side knows; the machine's agent was put back to one that refuses nobody
+      else { a.k.shutdown(); land(); t.w.unread = true; a = hub(t.w, 'A', { data: t.a.dir, Mod }); await a.k.boot(); ended = await until(() => a.rec().state === 'stopped'); t.w.unread = false; if (!busy && !refused) ended = ended && (await t.b.take()).ok; }   // its record ended unread, and the other one took the profile since
+      if (older) { t.w.older = true; t.w.S = BEFORE; }   // …and the machine's agent keeps no owner: it answers `status` without one
+      if (refused) a.rec().joinRefused = 'no_cdp';
+      if (busy) t.w.m.bs.turns = new Map([[t.w.id, { key: 'x', alone: true, n: 1 }]]);   // …or its press is on its way there
+      const n = t.w.runs(), knew = a.k.keepsFolderOf(t.w.id); a.asks.length = 0; t.w.trail.length = 0;
+      const stop = await stopOf(a, t.w.id), rec = JSON.parse(JSON.stringify(a.rec())), act = await actOf(a, t.w.id), r = await askAs(await appOf(R, a), 'POST', `/api/browser/profiles/${t.w.id}/restart`, null, {});
+      return { formed: t.formed && ended && n !== null, knew, stop: stop.threw || stop.state, elsewhere: (rec.elsewhere || {}).name || null, said: String(rec.lastError || ''), act, restart: `${r.status} ${r.json.code}`, asks: a.acts(), closed: t.w.trail.includes('close'), runs: t.w.runs() === n };
+    };
+    const ASKS_FIRST = '          if (!rec.joinRefused) {';   // whose the profile is, asked of its machine before the stop
+    const ov8 = await over8('not-live-back', { back: true }), ov8r = await over8('not-live-back-red', { back: true, Mod: MB.load('src/server/browser-keeper.js', anchored(anchored(KSRC, ' && !rec.external && !keepsFolderOf(profileId)) {', ' && !rec.external) {', 'another-ones-stop-asked'), ASKS_FIRST, '          if (false) {', 'another-ones-stop-asked'), 'another-ones-stop-asked') });
+    ok(ov8.formed && ov8.knew === 'elsewhere' && ov8.stop === 'stopped' && ov8.restart === '409 another_hub' && ov8.asks === 'status' && !ov8.closed && ov8.runs, 'the side that lost the profile presses Stop, then Restart, over an agent put back to one that keeps no owner: no stop reaches the machine, the other VibeSpace\'s browser runs on, the Restart is refused by name', ov8);
+    ok(ov8r.formed && ov8r.asks.startsWith('stop') && ov8r.closed && !ov8r.runs, 'RED (whose the profile is not looked at): that Stop closes the other VibeSpace\'s browser', ov8r);
+    const on8 = await over8('not-live-asked'), on8r = await over8('not-live-asked-red', { Mod: redK('another-ones-word-lost', 'if (elsewhereOf(e)) { theirs = elsewhereOf(e); left = `${rec.hostId}: ${e.message}`; }\n            else if (e && ', 'if (e && ') });
+    ok(on8.formed && on8.knew === null && on8.stop === 'stopped' && on8.elsewhere === 'desk-two' && on8.act === 'use-here' && on8.restart === '409 another_hub' && on8.asks === 'status,stop,status,start' && !on8.closed && on8.runs, 'the same where this side does not know it yet and the agent keeps whose it is: one stop asked, refused by the machine — the row says whose the profile is and offers «Use it here», the Restart is refused by name, the other browser runs on', on8);
+    ok(on8r.formed && on8r.elsewhere === null && /could not be asked to stop it/.test(on8r.said) && on8r.runs, 'RED (that answer read as «could not be asked»): the machine answered, and the row says that it did not', on8r);
+    const ob8 = await over8('not-live-busy', { busy: true }), ob8r = await over8('not-live-busy-red', { busy: true, Mod: redK('refusal-then-a-start', '            else if (e && STOP_REFUSED.includes(e.code)) no = e;\n', '') });
+    ok(ob8.formed && ob8.stop === 'profile_busy' && ob8.restart === '409 profile_busy' && ob8.asks === 'status,stop,status,stop' && ob8.runs, 'a stop the machine refuses by name (another\'s press is on its way there) goes back as that refusal, and the Restart starts nothing after it', ob8);
+    ok(ob8r.formed && ob8r.asks.includes('start'), 'RED (the refusal swallowed): a start is asked beside a browser that still runs', ob8r);
+    // 8c · TWO PRESSES AT ONCE THERE: the Restart that joined a Stop on its way to the machine waits for that answer; refused by name, it asks in its own name and starts nothing
+    const two8 = async (tag, Mod = K) => {
+      const t = await twin(tag, { ModA: Mod }), g = gate(); t.a.k.shutdown(); land(); t.w.unread = true; const a = hub(t.w, 'A', { data: t.a.dir, Mod }); await a.k.boot(); const ended = await until(() => a.rec().state === 'stopped'); t.w.unread = false;
+      t.w.m.bs.turns = new Map([[t.w.id, { key: 'x', alone: true, n: 1 }]]); const base = await appOf(R, a), n = t.w.runs(); a.asks.length = 0; t.w.holds.push({ tag: 'A', at: 1, p: g.p });
+      const one = stopOf(a, t.w.id), out = await until(() => a.asks.length === 2), stops = a.k.stop; let pressed = false; a.k.stop = (...x) => { pressed = true; return stops(...x); };
+      const two = askAs(base, 'POST', `/api/browser/profiles/${t.w.id}/restart`, null, {}), on = await until(() => pressed); await turns(); a.k.stop = stops; const joined = a.acts() === 'status,stop'; g.open(); const r = await two;
+      return { formed: t.formed && ended && n !== null && out && on && joined, one: (await one).threw || null, two: `${r.status} ${r.json.code}`, asks: a.acts(), runs: t.w.runs() === n };
+    };
+    const tw8 = await two8('not-live-two'), tw8r = await two8('not-live-two-red', redK('not-live-join-unread', 'starting.has(profileId)) return joined();', 'starting.has(profileId)) return browserView(reg.browsers[profileId]);'));
+    ok(tw8.formed && tw8.one === 'profile_busy' && tw8.two === '409 profile_busy' && tw8.asks === 'status,stop,status,stop' && tw8.runs, 'a Restart pressed while a Stop of the same record, not live here, is on its way to the machine: both are told the refusal, and nothing is started', tw8);
+    ok(tw8r.formed && tw8r.one === 'profile_busy' && tw8r.asks.includes('start') && tw8r.runs, 'RED (that Stop\'s answer not waited for): a start is asked beside the browser the press was to end', tw8r);
+    // 主开发 r15332: AN AGENT FROM BEFORE THE OWNER'S RECORD, and a side that does not know the profile is another's now: its machine would close whatever runs there
+    const oo8 = await over8('not-live-older', { older: true }), oo8r = await over8('not-live-older-red', { older: true, Mod: redK('older-agent-told-to-close', ASKS_FIRST, '          if (false) {') });
+    ok(oo8.formed && oo8.knew === null && oo8.stop === 'stopped' && oo8.elsewhere === null && oo8.asks === 'status,status,start' && !oo8.closed && oo8.runs, 'r15332: over an agent that does not say whose the profile is, a Stop and a Restart under a record that is not live close nothing: the other VibeSpace\'s browser runs on, and the start goes as at the release', oo8);
+    ok(oo8r.formed && oo8r.asks.startsWith('stop') && oo8r.closed && !oo8r.runs, 'RED (that agent is told to stop unasked): the other VibeSpace\'s browser is closed', oo8r);
+    const or8 = await over8('not-live-older-refused', { older: true, refused: true }), or8r = await over8('not-live-older-refused-red', { older: true, refused: true, Mod: redK('no-way-out', ASKS_FIRST, '          if (true) {') });
+    ok(or8.formed && or8.asks === 'stop,status,start' && or8.closed && !or8.runs && or8.restart.startsWith('200'), 'r15332: …but where that agent refused this record\'s own start over the browser that runs there, the press ends it: the one way out', or8);
+    ok(or8r.formed && !or8r.closed && !or8r.asks.includes('stop'), 'RED (asked nothing there too): the browser that refuses every start runs on', or8r);
+    R.setup({ keeper: t9.b.k, activeSessions: new Map(), browserEnv: () => null });
+    // THE KEEPER'S OWN MARKS of whose a record is (the hub's id, a start not proven, the daemon before) are in no view
+    const marks9 = async (tag, Mod = K) => { const t = await twin(tag, { ModA: Mod }); Object.assign(t.a.rec(), { unproven: true, daemonWas: { pid: 4242, starttime: 7 } }); const at = `/api/browser/profiles/${t.w.id}`, base = await appOf(R, t.a), seen = []; for (const b of [null, AGENT]) seen.push((await askAs(base, 'GET', '/api/browser/profiles', b)).json.browsers[t.w.id], (await askAs(base, 'GET', at, b)).json.browser); return { formed: t.formed && seen.every((v) => v && v.state === 'ready') && t.a.rec().hub === t.a.id, keys: [...new Set(seen.flatMap((v) => Object.keys(v).filter((k) => ['hub', 'unproven', 'daemonWas'].includes(k))))].sort().join(), id: JSON.stringify(seen).includes(t.a.id) }; };
+    const mk9 = await marks9('marks'), mk9r = await marks9('marks-red', redK('marks-in-views', 'return { ...rec, hub: undefined, unproven: undefined, daemonWas: undefined /*', 'return { ...rec /*'));
+    ok(mk9.formed && mk9.keys === '' && !mk9.id, 'the list and the profile\'s own answer carry none of the keeper\'s marks, to the person or to an agent', mk9);
+    ok(mk9r.formed && mk9r.keys === 'daemonWas,hub,unproven' && mk9r.id, 'RED (the record handed as it is): the list carries this VibeSpace\'s id and the number of a process', mk9r);
+    R.setup({ keeper: t9.b.k, activeSessions: new Map(), browserEnv: () => null });
+    const trail9 = TS.create({ dataDir: t9.b.dir, homeDir: t9.b.home, keeper: t9.b.k, log, sweepEveryMs: 3600e3 }), row9 = async () => (await trail9.housekeeping()).profiles.find((x) => x.id === t9.w.id);
+    const xOf = (h) => ({ w: { t: T }, held: ((h.k.list().browsers || {})[t9.w.id] || {}).held, passkeys: 0 });
+    const held9 = await row9(), hx9 = xOf(t9.b);
+    ok(held9.keepsFolder === 'held' && PM.rowPrimary(held9, hx9).id === 'use-here' && PM.stateLines(held9, hx9).some((l) => l.key === 'held' && /press “Use it here”/.test(l.text)) && PM.rowMenu(held9, hx9).find((x) => x.id === 'delete').warn === false,
+      'the page\'s own row of a copy\'s held profile: one act «Use it here», the line that names it, and a Delete that is the record only (the list carries what that Delete keeps)', { keeps: held9.keepsFolder, primary: PM.rowPrimary(held9, hx9) });
+    desk = t9.b.name; const g9 = await door('GET', 'owner'), c9 = await door('POST', 'use-here', { shown: 'x' }), y9 = await door('POST', 'use-here', { shown: g9.json.owner.shown });
+    ok(g9.status === 200 && g9.json.owner.name === 'desk-one' && c9.status === 409 && c9.json.code === 'owner_changed' && c9.json.owner.shown === g9.json.owner.shown && y9.status === 200 && y9.json.was === 'another' && t9.w.owner() === t9.b.id, 'the person\'s doors: what stands now; a press with something else is 409 with the facts of now; the press with what was shown takes it', { g9, c9, y9: y9.status });
+    const trailA = TS.create({ dataDir: t9.a.dir, homeDir: t9.a.home, keeper: t9.a.k, log, sweepEveryMs: 3600e3 });
+    await t9.a.k.stop(t9.w.id, { why: 'user' }).catch(() => null); const rowA = (await trailA.housekeeping()).profiles.find((x) => x.id === t9.w.id), ax = xOf(t9.a);
+    ok(rowA.keepsFolder === 'elsewhere' && rowA.elsewhere.name === 'desk-two' && PM.rowPrimary(rowA, ax).id === 'use-here' && PM.stateLines(rowA, ax).some((l) => l.key === 'elsewhere' && l.text === 'Another VibeSpace uses this profile now: the one on desk-two'), 'the row of the side that lost it says which computer uses the profile now, and offers the same press', { rowA: { keeps: rowA.keepsFolder, elsewhere: rowA.elsewhere }, lines: PM.stateLines(rowA, ax) });
+    // …and to a bearer that is not the person: that another VibeSpace uses it, never on which computer
+    const BT = require('../src/routes/browser-trace.js'), app9 = express(); app9.use(express.json()); app9.use(R.router); app9.use(BT.router);
+    const srv9 = await new Promise((r) => { const x = app9.listen(0, '127.0.0.1', () => { servers.add(x); r(`http://127.0.0.1:${x.address().port}`); }); });
+    const as9 = (h, tr) => { R.setup({ keeper: h.k, activeSessions: new Map(), browserEnv: () => null }); BT.setup({ keeper: h.k, trace: tr, activeSessions: new Map(), releaseProfile: (id) => h.k.releaseAll(id), pinGuard: () => null, unpinProfile: () => ({ cleared: 0 }) }); };
+    const get9 = async (url, bearer) => (await fetch(srv9 + url, { headers: bearer ? { Authorization: `Bearer ${bearer}` } : {} })).json();
+    as9(t9.a, trailA); const names9 = []; for (const b of [null, AGENT]) { const l = await get9('/api/browser/profiles', b), one = await get9(`/api/browser/profiles/${t9.w.id}`, b), hk = await get9('/api/browser/housekeeping', b); names9.push([l.browsers[t9.w.id].elsewhere, one.browser.elsewhere, hk.profiles.find((x) => x.id === t9.w.id).elsewhere].map((e) => `${e && e.state}:${e && e.name}`).join()); }
+    ok(names9[0] === 'another:desk-two,another:desk-two,another:desk-two' && names9[1] === 'another:null,another:null,another:null', 'the two lists and the profile\'s own answer carry the other VibeSpace\'s computer to the person alone: an agent\'s token reads that another one uses the profile, not where', names9);
+    // …and THE DELETE ACTS ON WHAT THE PERSON READ: a confirm that said «only its record», and a press landed since
+    as9(t9.b, trail9); const rq9 = PM.deleteRequest(held9), d9 = await fetch(srv9 + rq9.url, { method: rq9.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rq9.body) }), dj9 = await d9.json();
+    ok(rq9.body.keeps === 'held' && d9.status === 409 && dj9.code === 'delete_changed' && PM.deleteRefusal(dj9, T).length > 0 && t9.b.rec().state === 'ready' && t9.w.runs() !== null && fs.existsSync(t9.w.dir()) && !!t9.b.k.profile(t9.w.id), 'a Delete confirmed as «only its record» after the profile was taken here: refused before anything is released — the browser, the folder and the row stand', { rq: rq9.body, status: d9.status, dj9 });
+    const ANYWAY = redK('delete-as-now', '    if (shown === undefined || !p || !p.host) return null;', '    return null;'), x9 = await twin('delete-red', { ModB: ANYWAY }), xk = x9.b.k.keepsFolderOf(x9.w.id), xt = await x9.b.take(), trailX = TS.create({ dataDir: x9.b.dir, homeDir: x9.b.home, keeper: x9.b.k, log, sweepEveryMs: 3600e3 });
+    await x9.b.k.releaseAll(x9.w.id); const xf = await trailX.forgetProfile(x9.w.id, { unpin: true, keeps: xk });
+    ok(x9.formed && xk === 'held' && xt.ok && !fs.existsSync(x9.w.dir()), 'RED (what the person read not compared): the folder that was to be left is deleted with its sign-ins', { xk, xf });
+    for (const x of [trail9, trailA, trailX]) { try { x.shutdown(); } catch { /* none */ } }
+
+    // 9 · A VIBESPACE THAT LIVES ON THE PAIRED MACHINE: the folder there names another one
+    fs.mkdirSync(path.join(t9.w.dir(), 'Default'), { recursive: true });
+    const free = path.join(t9.w.m.home, '.agent-browser', 'vs-bp-0f4ee001'); fs.mkdirSync(path.join(free, 'Default'), { recursive: true });
+    const there = K.create({ dataDir: path.join(ROOT, 'hub-there', 'data'), homeDir: t9.w.m.home, env: () => ({ PATH: PATH_ENV, HOME: t9.w.m.home }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => { }, getTelemetry: () => null, liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log, tickMs: 3600e3, install: false, access, hostKnown: () => true });
+    there.list(); open.push(there);
+    const trailT = TS.create({ dataDir: path.join(ROOT, 'hub-there', 'data'), homeDir: t9.w.m.home, keeper: there, log, sweepEveryMs: 3600e3 }), H = await trailT.housekeeping(), kinds = Object.fromEntries(H.orphans.map((o) => [path.basename(o.dir), o.kind]));
+    let ad = null; try { ad = trailT.adoptOrphan({ dir: t9.w.dir(), label: 'found' }); } catch (e) { ad = { code: e.code, message: e.message }; }
+    const adFree = trailT.adoptOrphan({ dir: free, label: 'found' });
+    ok(kinds['vs-' + t9.w.id] === 'another' && kinds['vs-bp-0f4ee001'] !== 'another' && ad.code === 'adopt_failed' && /another VibeSpace, which uses this computer as a paired machine/.test(ad.message) && !!adFree.profile, 'a VibeSpace that lives on that machine: the folder is listed as another VibeSpace\'s and is not adopted; one that names nobody is, as before', { kinds, ad, adFree: !!adFree.profile });
+    try { trailT.shutdown(); } catch { /* none */ }
+  } finally {
+    os.hostname = hostname0; for (const x of open) { try { x.shutdown(); } catch { /* none */ } }
+    R.setup({ keeper: k, activeSessions: new Map(), browserEnv: () => null, forwards: () => access.forwards() });
+  }
 }
 
 // ═══ ④ THE NEW PROFILE DIALOG'S MACHINE ROW (PURE model) ═══
@@ -704,17 +1652,32 @@ console.log('— ⑦ r9527: a paired machine\'s failed start — the driver\'s o
   const RelS7 = M7.load('src/browser-serve.js', anchored(fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), ", said: B.driverFailText(r).text, display: plan.fact };", ", display: plan.fact };   /* RED: the release */", 'the driver\'s words beside the refusal'), 'release');
   const mr7 = await RelS7.runBrowserServeOp(say.bs, 'start', { profileId: 'bp-0000000a' });
   ok(!mr7.ok && mr7.said === undefined, 'RED (the release\'s machine): no driver words beside its refusal — the leg above is red on it', mr7);
+  // 主开发 r15311 (2): a start whose time ran out — the driver's clock (its sentence at 0.38.2 is about a page: cli/src/native/browser.rs `to_ai_friendly_error`), on stdout (its JSON
+  // mode) and on stderr; and the runtime's own bound, with no word of the driver
+  const CLOCK = '✗ Operation timed out. The page may still be loading or the element may not exist.', sSrc7 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');
+  const clockM = (tag, how) => { const m = machine(`dev-clock-${tag}`, { platform: 'linux', files: ['/usr/bin/google-chrome'], ...how }); if (how.silent) m.bs.runtime.launch = async () => ({ ok: false, code: 1, stdout: '', stderr: '', json: null, error: 'Command failed: /x/driver open about:blank', killed: true, signal: 'SIGTERM' }); return m; };
+  const clockOf = async (Smod, tag, how) => { const r = await Smod.runBrowserServeOp(clockM(tag, how).bs, 'start', { profileId: 'bp-0000000d' }); return { ok: r.ok, code: r.code || null, error: String(r.error || ''), said: String(r.said || '') }; };
+  const toldAs = (o, w) => !o.ok && o.code === 'launch_failed' && o.error === `the browser did not start${w === B.START_NO_ANSWER ? ' in time' : ''}: ${w}` && o.said === w;
+  const c1 = await clockOf(S, 'out', { failSay: CLOCK }), c2 = await clockOf(S, 'err', { failErr: CLOCK }), c4 = await clockOf(S, 'cut', { silent: true });
+  ok(toldAs(c1, B.START_TIMED_OUT) && toldAs(c2, B.START_TIMED_OUT) && toldAs(c4, B.START_NO_ANSWER), 'r15311: a paired machine\'s start whose time ran out is told as a start, in the reply and on the row: by the driver\'s clock, or by ours with no word of the driver', { c1, c2, c4 });
+  const RelC = M7.load('src/browser-serve.js', anchored(sSrc7, 'const u = r.ok ? null : B.startUnreadyOf(B.driverFailText(r));', 'const u = null;   /* RED: the words as they came */', 'the start\'s own words'), 'clock');
+  const c3 = await clockOf(RelC, 'red', { failErr: CLOCK }), c5 = await clockOf(RelC, 'red-cut', { silent: true });
+  ok(/page may still be loading/.test(c3.error) && /Command failed: \/x\/driver/.test(c5.error), 'RED (the release\'s machine): the person reads of a page that is still loading, or the driver\'s path, for a browser that never came up', { c3, c5 });
   // the hub: the keeper's remote start through the access layer, the machine reached as every paired machine of this suite is
   MACH['dev-say'] = say; CAPS['dev-say'] = ['browser-serve'];
   { const self = { connect: async () => ({ info: { capabilities: CAPS['dev-say'] } }), _request: async ({ action, params }) => ({ result: await S.runBrowserServeOp(say.bs, action, params) }) };
     devices['dev-say'] = { browserServe: (action, params) => DeviceManager.prototype.browserServe.call(self, action, params), tcpForward: async () => { throw new Error('no browser runs there'); } }; }
-  const hubStart = async (Kmod, Amod, tag) => {
+  // …and one whose agent is from before r15311 (2): its driver's sentence comes over the wire as it is
+  MACH['dev-old'] = clockM('old', { failSay: CLOCK }); CAPS['dev-old'] = ['browser-serve'];
+  { const self = { connect: async () => ({ info: { capabilities: CAPS['dev-old'] } }), _request: async ({ action, params }) => ({ result: await RelC.runBrowserServeOp(MACH['dev-old'].bs, action, params) }) };
+    devices['dev-old'] = { browserServe: (action, params) => DeviceManager.prototype.browserServe.call(self, action, params), tcpForward: async () => { throw new Error('no browser runs there'); } }; }
+  const hubStart = async (Kmod, Amod, tag, host = 'dev-say') => {
     const acc7 = Amod.create({ hosts, env: () => ({ PATH: PATH_ENV, HOME }), homeDir: HOME, install: false, log });
     const D7 = path.join(ROOT, 'data-r9527-' + tag); fs.mkdirSync(D7, { recursive: true });
     const k7 = Kmod.create({ dataDir: D7, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => { },
       getTelemetry: () => null, liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log, tickMs: 3600e3, install: false, access: acc7, hostKnown: (h) => acc7.hostKnown(h) });
     try {
-      const p7 = k7.createProfile({ label: 'Says on the machine ' + tag, host: 'dev-say' }, owner);
+      const p7 = k7.createProfile({ label: 'Says on the machine ' + tag, host }, owner);
       let thrown = null; try { await k7.start(p7.id); } catch (e) { thrown = { code: (e && e.code) || null, message: String((e && e.message) || e) }; }
       const rec7 = k7.browserOf(p7.id);
       return { thrown, lastError: rec7 ? rec7.lastError : null };
@@ -723,13 +1686,29 @@ console.log('— ⑦ r9527: a paired machine\'s failed start — the driver\'s o
   const rowOk = (o) => !!o.thrown && o.thrown.code === 'launch_failed' && !o.thrown.message.includes(WORDS) && /did not start: Command failed/.test(o.thrown.message) && o.lastError === `dev-say: the browser did not start: ${WORDS}`;
   const H7 = await hubStart(K, A, 'own');
   ok(rowOk(H7), '⑦ r9527: on the HUB, the person\'s row says the machine\'s driver words (as a start on the hub says its own), while the reply an agent reads keeps today\'s words', H7);
-  const AR7 = M7.load('src/server/browser-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-access.js'), 'utf8'), ", r && typeof r.said === 'string' && r.said ? { said: doorText(r.said, 300) } : {});", ");   /* RED: the words dropped */", 'the access layer carries the words'), 'access');
+  const OLD7 = `dev-old: the browser did not start: ${B.START_TIMED_OUT}`, oldOk = (o) => !!o.thrown && o.thrown.code === 'launch_failed' && o.thrown.message === OLD7 && o.lastError === OLD7;
+  const HO7 = await hubStart(K, A, 'old-agent', 'dev-old');
+  const AO7 = M7.load('src/server/browser-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-access.js'), 'utf8'), "const u = B.startUnreadyOf({ all: r.said });", 'const u = null;   /* RED: an older agent as it comes */', 'an older agent\'s start'), 'old-agent');
+  const HOr = await hubStart(K, AO7, 'red-old-agent', 'dev-old');
+  ok(oldOk(HO7), '⑦ r15311: a machine whose agent is older hands the driver\'s sentence about a page: on the hub the row and the reply tell a start', HO7);
+  ok(!oldOk(HOr) && /page may still be loading/.test(String(HOr.lastError)), 'RED (an access layer that hands it on as it came): the row tells of a page that is still loading', HOr);
+  const AR7 = M7.load('src/server/browser-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-access.js'), 'utf8'), ", r && typeof r.said === 'string' && r.said ? { said: doorText(r.said, 300) } : {}", " /* RED: the words dropped */", 'the access layer carries the words'), 'access');
   const HA7 = await hubStart(K, AR7, 'red-access');
   const kSrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  const KR7 = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${B.maskSignIns(e.said)}` : null;", "const row = null;   /* RED: today's words on the row */", 'the remote catch\'s row'), 'keeper');
+  const KR7 = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "const row = e && typeof e.said === 'string' && e.said ? `${p.host}: ${B.startSentence(B.maskSignIns(e.said))}` : null;", "const row = null;   /* RED: today's words on the row */", 'the remote catch\'s row'), 'keeper');
   const HK7 = await hubStart(KR7, A, 'red-keeper');
   ok(!rowOk(HA7) && !!HA7.thrown && HA7.lastError !== `dev-say: the browser did not start: ${WORDS}`, 'RED (an access layer that drops the words): the row says today\'s words — the hub leg above is red on it', HA7);
   ok(!rowOk(HK7) && !!HK7.thrown && HK7.lastError !== `dev-say: the browser did not start: ${WORDS}`, 'RED (a keeper whose remote catch writes today\'s words on the row): the hub leg above is red on it', HK7);
+  // 主开发 r15332: a call our own bound ended: the driver goes on, so its browser can still come up — the row and the reply say «in time»
+  MACH['dev-cut'] = clockM('cut-hub', { silent: true }); CAPS['dev-cut'] = ['browser-serve'];
+  { const self = { connect: async () => ({ info: { capabilities: CAPS['dev-cut'] } }), _request: async ({ action, params }) => ({ result: await S.runBrowserServeOp(MACH['dev-cut'].bs, action, params) }) };
+    devices['dev-cut'] = { browserServe: (action, params) => DeviceManager.prototype.browserServe.call(self, action, params), tcpForward: async () => { throw new Error('no browser runs there'); } }; }
+  const CUT7 = `dev-cut: the browser did not start in time: ${B.START_NO_ANSWER}`, cutOk = (o) => !!o.thrown && o.thrown.code === 'launch_failed' && o.thrown.message === CUT7 && o.lastError === CUT7;
+  const HC7 = await hubStart(K, A, 'cut', 'dev-cut');
+  const KL7 = M7.load('src/server/browser-keeper.js', anchored(kSrc7, '${B.startSentence(B.maskSignIns(e.said))}', 'the browser did not start: ${B.maskSignIns(e.said)}', 'the row\'s sentence'), 'one-lead');   // stale-pins: kept — the one lead for every start, written back by this red control
+  const HL7 = await hubStart(KL7, A, 'red-one-lead', 'dev-cut');
+  ok(cutOk(HC7), '⑦ r15332: a paired machine\'s start our own bound ended: the row and the reply say it did not start in time', HC7);
+  ok(!cutOk(HL7) && !!HL7.thrown && HL7.thrown.message === CUT7 && /did not start: its driver gave no answer/.test(String(HL7.lastError)), 'RED (a row with the one lead for every start): it says the browser did not start, and that browser can still come up', HL7);
   // 主开发 r9767: a NAMED control for WAY B — a keeper that puts the driver's words into the THROWN reply (the reply must keep today's words)
   const KB7 = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "failed(e.code || 'launch_failed', `${p.host}: ${e.message}`, row)", "failed(e.code || 'launch_failed', row || `${p.host}: ${e.message}`, row)   /* RED: WAY B */", 'the thrown reply\'s words'), 'wayb');
   const HB7 = await hubStart(KB7, A, 'red-wayb');

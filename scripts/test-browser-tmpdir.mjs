@@ -6,7 +6,7 @@
 // SingletonSocket — the verdict's dir binds, the pre-fix data path FAILS (the arithmetic judged by the kernel, not a
 // constant), and the 62/63-byte boundary · ③ launchFatalOf names the FATAL, never a profile lock · ④ the maker: 0700,
 // a planted symlink refused, the why said once · ⑤ the REAL browser-env + keeper wiring. Scratch dirs only, no browser.
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of the suite's code
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -73,6 +73,21 @@ try {
   ok(gateOf(lf) && lf.reason === 'socket_path_too_long' && gateOf(/temp path is too long for Chrome's singleton socket/.test(lf.error)) && verdictOf(/process_singleton_posix\.cc:313\] Socket path too long/.test(lf.error)), "the owner's FATAL ⇒ socket_path_too_long with the fix and Chrome's line", lf && lf.error);
   ok(B.launchFatalOf('ERROR: cannot create default profile directory').reason === 'tmp_dir_unwritable', 'cannot create default profile directory ⇒ tmp_dir_unwritable');
   ok(B.launchFatalOf('Failed to create /p/SingletonLock: File exists (17)') === null && B.launchFatalOf('') === null && B.launchFatalOf(null) === null, 'a profile lock / nothing ⇒ null (the lock verdict keeps its own sentence)');
+  // 主开发 r15311 (2): a start whose time ran out. THE DRIVER'S CLOCK: its one sentence at the pinned 0.38.2 (cli/src/native/browser.rs `to_ai_friendly_error`), as its CLI prints it
+  { const CLOCK = '✗ Operation timed out. The page may still be loading or the element may not exist.', said = (w) => `the browser did not start${w === B.START_NO_ANSWER ? ' in time' : ''}: ${w}`, q = B.launchFatalOf(CLOCK), both = B.launchFatalOf(`${CLOCK}\n${owner}`);
+    ok(!!q && q.reason === 'start_unready' && q.error === said(B.START_TIMED_OUT) && !/page may still be loading|element/.test(q.error), 'a start the driver\'s clock ended ⇒ start_unready, in words about the browser, never about a page', JSON.stringify(q));
+    ok(!!both && both.reason === 'socket_path_too_long' && B.launchFatalOf('✗ CDP command timed out: Page.navigate') === null, 'a cause Chrome named is said first; another sentence of the driver is left as it is', JSON.stringify(both));
+    // OURS: the runtime's own launch, its child a stand-in that is cut at the bound (what execFile hands back then), with or without a word of the driver
+    const launch = async (P, out, errs) => { let bound = null; const rt = F.createBrowserRuntime({ env: { PATH: '/x' }, daemonCwd: () => ({ ok: true, dir: os.tmpdir() }), execFileImpl: (bin, args, o, cb) => { bound = o.timeout; setImmediate(() => cb(Object.assign(new Error(`Command failed: ${bin} ${args.join(' ')}`), { killed: true, signal: 'SIGTERM', code: null }), out, errs)); } });
+      const r = await rt.launch('vs-bp-1', { dir: '/x/profile', cli: { path: '/x/driver' } }), w = P.driverFailText(r); return { bound, text: w.text, fatal: P.launchFatalOf(w.all, { cut: w.cut }) }; };
+    const s1 = await launch(B, '', ''), s2 = await launch(B, '', 'a word of the driver\n'), s3 = await launch(B, JSON.stringify({ success: false, error: CLOCK }) + '\n', ''), s4 = await launch(B, '', '⚠ Daemon version mismatch detected, restarting...\n');
+    ok(s1.bound === B.START_BOUND_MS && B.START_NO_ANSWER.includes(`within ${B.START_BOUND_MS / 1000} seconds`) && !!s1.fatal && s1.fatal.reason === 'start_unready' && s1.fatal.error === said(B.START_NO_ANSWER), 'a driver that gave no answer inside our own bound ⇒ said so, with the figure that ended the call', JSON.stringify(s1));
+    ok(s2.fatal === null && s2.text === 'a word of the driver' && !!s3.fatal && s3.fatal.error === said(B.START_TIMED_OUT), 'one that had said a word is told by its word', JSON.stringify({ s2, s3 }));
+    ok(!!s4.fatal && s4.fatal.error === said(B.START_NO_ANSWER), 'its client\'s note on its own daemon is no word of the start', JSON.stringify(s4));
+    const Module = require('node:module'), file = path.join(REPO, 'src/browser-profiles.js'), rel = new Module(file, null); rel.filename = file; rel.paths = Module._nodeModulePaths(path.dirname(file));
+    rel._compile(anchored(fs.readFileSync(file, 'utf8'), 'const u = startUnreadyOf({ all: s, cut });', 'const u = null;', 'the start\'s own words'), file);
+    const r1 = await launch(rel.exports, '', '');
+    ok(rel.exports.launchFatalOf(CLOCK) === null && r1.fatal === null && /^Command failed: \/x\/driver /.test(r1.text), 'RED (the release): no cause is named, so the person reads of a page that is still loading, or the driver\'s path and «Command failed»', JSON.stringify(r1)); }
 
   console.log('④ makeBrowserTmpDir');
   const lines = []; const log = { log: (s) => lines.push(['log', s]), warn: (s) => lines.push(['warn', s]) };
@@ -105,7 +120,7 @@ try {
   ok(be.tmpDir() === path.join(shortData, 'browser-env', 'tmp') && be.tmpDir() === be.tmpDir(), 'browser-env.tmpDir() (the /resolve answer → the CLI\'s TMPDIR) = the verdict, memoized');
   const ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   ok(gateOf(/const daemonTmp = \(\) => \{ if \(daemonTmpMade\) return daemonTmpMade; const d = F\.makeBrowserTmpDir\(\{ dataDir, log \}\);/.test(ksrc)) && !/path\.join\(dataDir, 'browser-env', 'tmp'\)/.test(ksrc), "the keeper's daemon TMPDIR = the same maker (no second spelling of the data path)");
-  ok((ksrc.match(/B\.launchFatalOf\(said\.all, \{ lineOf: ownConfigLine \}\)/g) || []).length === 2 && (ksrc.match(/const said = B\.driverFailText\(r\);/g) || []).length === 2, 'both launch-failure sites (ephemeral + named) name a known FATAL — read over every source the driver\'s call left, its own words first (主开发 r9227: browser-profiles.js driverFailText)');
+  ok((ksrc.match(/B\.launchFatalOf\(said\.all, \{ lineOf: ownConfigLine, cut: said\.cut \}\)/g) || []).length === 2 && (ksrc.match(/const said = B\.driverFailText\(r\);/g) || []).length === 2, 'both launch-failure sites (ephemeral + named) name a known FATAL — read over every source the driver\'s call left, its own words first (主开发 r9227: browser-profiles.js driverFailText)');
 } finally {
   for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 }

@@ -269,8 +269,8 @@ const childCensus = (src) => { const calls = [...src.matchAll(/\b(?:execFileImpl
   {
     const sigOf = (src) => {
       const a = src.indexOf('const rowSig = '), b = a < 0 ? -1 : src.indexOf(']); };', a); if (a < 0 || b < 0) return null;
-      const mk = new Function('memoryText', 'rowWhyText', 'agoText', 'app', 'st', 'joinRefusedOf', 'pageStuckOf', 'autoDialogsOf', 'openLeftOf', 'runningBuildOf', `return (${src.slice(a + 'const rowSig = '.length, b + ']); }'.length)});`);
-      return mk(RG.memoryText, () => 'a minute old', () => '', {}, { busy: false }, () => null, () => null, () => false, () => null, () => null);
+      const mk = new Function('memoryText', 'rowWhyText', 'agoText', 'app', 'st', 'joinRefusedOf', 'pageStuckOf', 'autoDialogsOf', 'openLeftOf', 'heldOf', 'runningBuildOf', `return (${src.slice(a + 'const rowSig = '.length, b + ']); }'.length)});`);
+      return mk(RG.memoryText, () => 'a minute old', () => '', {}, { busy: false }, () => null, () => null, () => false, () => null, () => null, () => null);
     };
     const row = (bytes, at, share, pid) => ({ id: 'bp-0000d15c', label: 'Shop', state: 'running', usage: { memBytes: bytes, memMetric: 'pss', over: null, at, cpuShare: share, rssBytes: bytes * 2, pids: [pid], gpu: { pid: pid + 1, cpuPct: share } } });
     const judge = (src) => { const f = sigOf(src); return f ? { same: f(row(512 * 1048576, 1, 0.1, 101), null) === f(row(512 * 1048576, 2, 0.7, 202), null), moved: f(row(512 * 1048576, 1, 0.1, 101), null) !== f(row(2048 * 1048576, 1, 0.1, 101), null) } : null; };

@@ -900,10 +900,10 @@ console.log('— ⑥ r9227: a failed start says the driver\'s own words on the o
 await section('⑥', async () => {
   const SW6 = require('../src/store-writer.js');
   const SAYS = 'fake agent-browser: Chrome refused to start here (the r9227 sentence)', ERRS = 'fake agent-browser: the r9227 stderr sentence';
-  const failLeg = async (Kmod, tag, says) => {
+  const failLeg = async (Kmod, tag, says, runtime = null) => {
     const D6 = path.join(ROOT, 'data-r9227-' + tag); fs.mkdirSync(D6, { recursive: true });
     const k6 = Kmod.create({ dataDir: D6, homeDir: HOME, env: () => ({ ...keeperEnv(), FAKE_OPEN_SAYS: says }), broadcast: () => { }, serverSetting: (k) => settings[k], serverNotice: () => true,
-      getTelemetry: () => ({ record: () => { } }), liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 2 }, log, now, tickMs: 3600e3, install: false });
+      getTelemetry: () => ({ record: () => { } }), liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 2 }, log, now, tickMs: 3600e3, install: false, ...(runtime ? { runtime } : {}) });
     await k6._facts.probeVersion();
     const p6 = k6.createProfile({ label: 'R9227 ' + tag }, { owner: { kind: 'instance', id: null } });
     let thrown = null; try { await k6.start(p6.id); } catch (e) { thrown = { code: (e && e.code) || null, message: String((e && e.message) || e) }; }
@@ -926,6 +926,15 @@ await section('⑥', async () => {
   const r6 = await failLeg(RelK, 'red', 'json');
   ok(r6.state === 'failed' && !String(r6.row || '').includes(SAYS) && /Command failed/.test(String(r6.row || '')),
     'RED (the release\'s order: stderr, else the runtime\'s message): the row says only «Command failed …» — the driver\'s sentence never read; the first ⑥ leg is red on it', r6);
+  // 主开发 r15311 (2): OUR OWN BOUND ENDED THE CALL and the driver had said no word (a Chrome that gives no sign: the driver waits for it longer than that) —
+  // the row and the reply both say so, never «Command failed: <the driver's path>». The start's call is a stand-in, as the runtime answers one cut at its bound
+  const silent6 = () => ({ ...F.createBrowserRuntime({ env: keeperEnv() }), launch: async () => ({ ok: false, code: 1, stdout: '', stderr: '', json: null, error: 'Command failed: /x/driver open about:blank', killed: true, signal: 'SIGTERM' }) });
+  const c6 = await failLeg(K, 'silent', '', silent6()), saidCut = (o) => o.state === 'failed' && !!o.thrown && o.thrown.code === 'launch_failed' && o.row === `the browser did not start in time: ${B.START_NO_ANSWER}` && o.thrown.message === o.row;
+  ok(saidCut(c6), '⑥ r15311: a driver that gave no answer inside the bound: the row and the reply say that, with the bound', c6);
+  const RelC6 = mutantCopies('browser-pin-r15311', REPO).load('src/server/browser-keeper.js', anchored(kSrc6, '(B.launchFatalOf(said.all, { lineOf: ownConfigLine, cut: said.cut }) || {}).error', '(B.launchFatalOf(said.all, { lineOf: ownConfigLine }) || {}).error', 'the named start hands on that its call was cut'), 'cut-dropped');   // stale-pins: kept — the line without the fact, written back by this red control
+  const d6 = await failLeg(RelC6, 'silent-red', '', silent6());
+  ok(!saidCut(d6) && /Command failed: \/x\/driver/.test(String(d6.row)), 'RED (the named start does not hand it on): the person reads the driver\'s path and «Command failed»', d6);
+  ok(kSrc6.split('{ lineOf: ownConfigLine, cut: said.cut }').length === 3, '⑥ r15311: both failure sites hand it on');
   // 主开发 r9767: ONE SCRUB at the one helper — an agent's status reads the record's lastError, so the sign-in part of ANY address in
   // the driver's words is masked before it is kept (no agent is answered a stored value); nothing else of the words changes
   // (the sign-in-shaped addresses are joined at run time: the tree's secret scan reads the source text, never a value)
@@ -1221,7 +1230,7 @@ await section('⑦', async () => {
     const JNR7 = await held7(joinOf(sdNoJoin));
     ok(JNR7.n === 2, 'RED (every look its own check) — two starts against a hung folder hold two threads; the join leg is red on it', JNR7);
     ok(sdSrc7.includes("if (timer && typeof timer.unref === 'function') timer.unref();"), '⑦ B-ae3c (r9966 (iii)): the bound\'s timer is UNREF\'d — it never holds the hub open by itself (its line pinned)');
-    ok(kSrc7.includes('`${p.host}: the browser did not start: ${B.maskSignIns(e.said)}`'), '⑦ (r9966 (iii)): the hub masks a device\'s words AGAIN where it keeps them (an older device\'s said is not masked at its end)');
+    ok(kSrc7.includes('`${p.host}: ${B.startSentence(B.maskSignIns(e.said))}`'), '⑦ (r9966 (iii)): the hub masks a device\'s words AGAIN where it keeps them (an older device\'s said is not masked at its end)');
     // 主开发 r9966 (ii): ON THE HUB TOO, an unanswered look never replaces the held root — a browser running under it, its record from
     // before its own root (no socketRoot), keeps it: its Stop reaches it; the start that met the stall is refused by name
     const sdHangFile = M7.write('src/socket-dir.js', anchored(anchored(sdSrc7, 'const LOOK_MS = 5000;', 'const LOOK_MS = 300;', 'the bound'), 'check = ownedSocketDirAsync, boundMs = LOOK_MS } = {}) {', 'check = (dir, o) => (globalThis.__VS_LOOK_HANG ? new Promise(() => { }) : ownedSocketDirAsync(dir, o)), boundMs = LOOK_MS } = {}) {', 'the switchable stall'), 'hang');

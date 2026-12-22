@@ -428,20 +428,34 @@ function configRefusalOf(text, { lineOf = null } = {}) {
   const why = t ? `it holds ${({ sequence: 'a list', map: 'an object', string: 'a string', boolean: 'true / false', integer: 'a number', null: 'nothing' })[t[1]] || t[1]} where the driver expects ${t[2]}` : m[2];
   return { reason: 'config_refused', error: `the browser did not start: the browser driver refused the launch settings VibeSpace wrote for it — ${key ? `the setting "${key}"` : `line ${m[3]}`} of ${m[1].split('/').pop()}: ${why} (a VibeSpace fault, not the page's)` };
 }
-function launchFatalOf(text, { lineOf = null } = {}) {
+/** A START WHOSE TIME RAN OUT (主开发 r15311 (2)), in words that hold on every road that ends so; read at the pinned 0.38.2. THE DRIVER'S CLOCK: a command's
+ *  error that holds «timeout» is rewritten as a WHOLE into one sentence about a page (cli/src/native/browser.rs `to_ai_friendly_error`), and Chrome's own lines are
+ *  gone with it: Chrome answered and its first blank page did not load, or Chrome ended at once and one of its last lines held that word. OURS: a Chrome that gives
+ *  no sign at all is waited for longer than START_BOUND_MS (cli/src/native/cdp/chrome.rs `launch_chrome`: 30 s, then its own lines are read with no bound while none
+ *  comes, and it is started again, three times in all), so the runtime ends its own call first (src/browser-facts.js `launch`): `cut` (driverFailText) = it ended so
+ *  and the driver had said no word of the start. Said of a START alone: after a verb the driver's sentence is
+ *  about a page. → the words, or null. src/browser-fact.js startUnreadyWords says them in the page's language, by these very words.
+ *  `startSentence` = the whole sentence: after our own bound «in time», for the driver goes on when nobody listens and its browser can still come up (主开发 r15332). */
+const START_BOUND_MS = 60000;
+const START_TIMED_OUT = 'its driver says only that something timed out, and kept no more of the cause';
+const START_NO_ANSWER = 'its driver gave no answer within 60 seconds of the start, and VibeSpace waits no longer';
+function startUnreadyOf({ all = '', cut = false } = {}) { return /Operation timed out\. The page may still be loading or the element may not exist/.test(String(all || '')) ? START_TIMED_OUT : cut ? START_NO_ANSWER : null; }
+function startSentence(said) { return `the browser did not start${said === START_NO_ANSWER ? ' in time' : ''}: ${said}`; }
+function launchFatalOf(text, { lineOf = null, cut = false } = {}) {
   const s = String(text || '');
   { const cr = configRefusalOf(s, { lineOf }); if (cr) return cr; }
   for (const f of LAUNCH_FATALS) {
     const m = f.re.exec(s);
     if (m) { const line = (s.slice(0, m.index).split('\n').pop() + s.slice(m.index).split('\n')[0]).trim().slice(0, 240); return { reason: f.reason, error: `the browser did not start (${f.reason}): ${f.fix} — Chrome said: ${line}` }; }
   }
-  return null;
+  const u = startUnreadyOf({ all: s, cut });   // last: a cause Chrome named is said first
+  return u ? { reason: 'start_unready', error: startSentence(u) } : null;
 }
 /** 主开发 r9227: WHAT A FAILED DRIVER CALL SAID, the driver's own words FIRST. The runtime (src/browser-facts.js
  *  createBrowserRuntime) runs every call in the driver's JSON mode, so the driver answers on STDOUT: its parsed reply's `error`,
  *  else its last stdout line when that is no JSON; then stderr; then the runtime's own message («Command failed: <the driver> …»,
- *  never empty on a failure — read FIRST before, so the driver's own sentence never was). → `{ text, all }`: `text` the shown form
- *  (control characters out, bounded); `all` every source in that order, lines kept, for launchFatalOf. Text of a program, kept in a
+ *  never empty on a failure — read FIRST before, so the driver's own sentence never was). → `{ text, all, cut }`: `text` the shown form
+ *  (control characters out, bounded); `all` every source in that order, lines kept, for launchFatalOf; `cut` = the call ran out its bound with no word of the driver. Text of a program, kept in a
  *  record's lastError: the OWNER's row AND an agent's status read it (the two agent views copy that field), as in the release; the
  *  THROWN reply keeps today's words (主开发 r9767). So the sign-in part of ANY address in it is masked before it is kept (a proxy
  *  address with a name and a secret before its host → «scheme://***@host»): no agent is answered a stored value. */
@@ -455,7 +469,7 @@ function driverFailText(r, { max = 300 } = {}) {
   const own = jerr.trim() || (j ? '' : lastOut.trim());
   const err = String((r && r.stderr) || '').trim(), msg = String((r && r.error) || '').trim();
   const text = maskSignIns(own || err || msg || out).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, max);
-  return { text, all: maskSignIns([own, err, msg, out].filter(Boolean).join('\n')) };
+  return { text, all: maskSignIns([own, err, msg, out].filter(Boolean).join('\n')), cut: !!(r && r.killed) && !own && !out && !err.replace(/^.*Daemon version mismatch detected, restarting\.\.\.$/gm, '').trim() /* the client's note on its own daemon says nothing of the start */ };
 }
 /** Bytes, not characters: the kernel's `sun_path` counts bytes. */
 function utf8Bytes(s) {
@@ -496,10 +510,15 @@ const KEEPER_SOCKET_NAMES = Object.freeze({ ns: sessionNameFor('bp-00000000'), s
 const HELD_AGENT_WORDS = 'set aside: VibeSpace found this browser running but could not prove this VibeSpace started it — the person decides on it in the Browser panel';
 // 主开发 r12474 (2): a PAIRED MACHINE's record set aside — nothing proves it runs (its machine is never asked), and its row offers only the record's Delete
 const HELD_AGENT_WORDS_REMOTE = 'set aside: a browser on a paired machine that this VibeSpace could not prove it started — nothing here adopts, signals or closes it; the person decides on it in the Browser panel, where only its record can be deleted';
+// row B-456e U2: one whose row offers the press «Use it here»
+const HELD_AGENT_WORDS_TAKE = 'set aside: a browser on a paired machine that this VibeSpace could not prove it started — nothing here adopts, signals or closes it; the person decides on it in the Browser panel: «Use it here» takes its profile over; without that press only its record can be deleted';
+/** row B-456e U2: a browser record or a profile's row for a bearer that is not the person: that another VibeSpace uses the profile, never on
+ *  which computer. PURE. */
+function withoutOtherComputer(r) { return r && r.elsewhere && r.elsewhere.name ? { ...r, elsewhere: { ...r.elsewhere, name: null } } : r; }
 /** `act` (主开发 r11524 K3/K4/K6): what was refused — the start by default; 'removed', 'deleted', 'restarted' at the doors that refuse a
  *  held profile by the same code, so the words stay true for each (one closed set: anything else reads as the start) */
-const HELD_ACTS = Object.freeze(['started', 'removed', 'deleted', 'restarted']);
-function heldRefusalText(label, act = 'started', { remote = false, pending = false } = {}) {
+const HELD_ACTS = Object.freeze(['started', 'removed', 'deleted', 'restarted', 'taken over']);
+function heldRefusalText(label, act = 'started', { remote = false, pending = false, take = false } = {}) {
   const who = label ? `"${String(label).slice(0, 80)}"` : 'This browser';
   const did = HELD_ACTS.includes(act) ? act : 'started';
   // 主开发 r12468 (A) / r12474 (2): a PAIRED MACHINE's record set aside has NO End here — the words name the act it has
@@ -512,7 +531,7 @@ function heldRefusalText(label, act = 'started', { remote = false, pending = fal
   if (remote && pending === 'unwritten') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — its own mark could not be written in its data folder; VibeSpace tries again only when VibeSpace itself starts again (restart VibeSpace to try now). ${held2}`;
   if (remote && pending === 'unsettled') return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — its own place could not be read; VibeSpace reads it again only when VibeSpace itself starts again (restart VibeSpace to read it now). Until then it is never adopted, signalled or closed from here. From here only its record can be deleted (Delete in the Browser panel).`;
   if (remote && pending) return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace cannot tell yet whether it started it — that waits for your answer in For you (did this VibeSpace move here, or is it a copy?). Until then it is never adopted, signalled or closed from here. Answer in For you; or delete only its record from here (Delete in the Browser panel).`;
-  if (remote) return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace could not prove it started it (a copy of this data folder, or another VibeSpace of this user). It is never adopted, signalled or closed from here. Stop it in the VibeSpace that started it; from here only its record can be deleted (Delete in the Browser panel).`;
+  if (remote) return `${who} was not ${did}: it runs on a paired machine, and this VibeSpace could not prove it started it (a copy of this data folder, or another VibeSpace of this user). It is never adopted, signalled or closed from here. ${take ? 'Stop it in the VibeSpace that started it, or the person takes its profile over with «Use it here» in the Browser panel; without that press, from here only its record can be deleted (Delete there).' : 'Stop it in the VibeSpace that started it; from here only its record can be deleted (Delete in the Browser panel).'}`;   // row B-456e U2: `take` = its row offers the press
   return `${who} was not ${did}: when this VibeSpace started, it found a browser of it running that this VibeSpace did not start, or could not prove its own (a copy of this data folder, another VibeSpace of this user, or a move not yet answered). It is never adopted, signalled or closed from here. The person decides on its row in the Browser panel: stop it in the VibeSpace that started it, or End it there when that VibeSpace no longer exists.`;
 }
 /** THE DOUBT's ONE item in For you (r9826 U1; its buttons: src/foryou-actions.js browser-hub-doubt). Its words, and their keys. */
@@ -521,12 +540,14 @@ const HUB_DOUBT_DETAIL = 'A data folder with the same mark is still at {old}. Un
 /** 主开发 r12694 W1: A PAIRED MACHINE's profile while this VibeSpace's id is not its own alone (the doubt, away, an id not written) —
  *  nothing is started or removed there. The words name the state only; no «it runs» (nothing proves it does) and no Delete clause.
  *  `state`: 'asked' (the doubt, its item standing in For you) | 'unfiled' (the doubt, its item not filed) | 'reading' (away, its own
- *  place still being read) | 'unwritten' (its mark not written) | anything else: away, its own place not read. */
+ *  place still being read) | 'unwritten' (its mark not written) | anything else: away, its own place not read.
+ *  `act` 'stopped' | 'used' (row B-456e U2): the machine keeps whose the profile is and refused an ask that named no VibeSpace. */
 function unsettledPairedText(label, act = 'started', { state = 'unsettled' } = {}) {
   const who = label ? `"${String(label).slice(0, 80)}"` : 'This browser';
   // r12862 W2: a SWITCH refused says what the press asked and what stands: it still runs the browser it had (nothing was changed)
   const del = act === 'deleted', did = del ? 'deleted' : act === 'restarted' ? 'restarted' : act === 'switched' ? 'switched to another browser (nothing was changed)' : 'started';
-  const open = `${who} was not ${did}: it is kept on a paired machine, and nothing is ${del ? 'removed' : 'started'} there`;
+  const open = act === 'stopped' || act === 'used' ? `${who} was not ${act}: its machine keeps which VibeSpace it belongs to, and this VibeSpace cannot say that it is the one`
+    : `${who} was not ${did}: it is kept on a paired machine, and nothing is ${del ? 'removed' : 'started'} there`;
   if (state === 'asked') return `${open} until this VibeSpace knows whether it is a copy — that waits for your answer in For you (did this VibeSpace move here, or is it a copy?). Answer in For you.`;
   if (state === 'unfiled') return `${open} until this VibeSpace knows whether it is a copy — that waits for your answer, and the question could not be put in For you yet; VibeSpace puts it there again by itself.`;
   if (state === 'reading') return `${open} until this VibeSpace knows its own place — it is still being read; try again in a moment.`;
@@ -4019,13 +4040,13 @@ function floorNoticeDetail(v, { retryMs = [], timeoutMs = 0 } = {}) {
 
 module.exports = {
   maskSignIns,   // r9966 (iii): the hub masks a device's words again with it
-  HELD_AGENT_WORDS, HELD_AGENT_WORDS_REMOTE, heldRefusalText, unsettledPairedText, HUB_DOUBT_TEXT, HUB_DOUBT_DETAIL, hubDoubtItem,   // row B-456e U1
+  HELD_AGENT_WORDS, HELD_AGENT_WORDS_REMOTE, HELD_AGENT_WORDS_TAKE, withoutOtherComputer, heldRefusalText, unsettledPairedText, HUB_DOUBT_TEXT, HUB_DOUBT_DETAIL, hubDoubtItem,   // row B-456e U1
   sessionCloseKey, attachWaitVerdict, // lane jobs-browser-f11-race: a holder's session close, then its next attach — one sequence
   desktopAppNewVerdict, DESKTOP_APP_DOOR, NOT_YET_FLAGS, // lane e2a (§E2): the desktop-app rung's door
   sessionNameFor, mintBrowserKey, isBrowserKey, BROWSER_KEY_RE,
   browserKeyFor, LATE_KEY_WHYS, lateKeyVerdict, lateKeyRefusal, lateDefaultPin, isPinWitness, isEmptyPinWitness, witnessCap, // B-f7ab: the late key (first use); r2: the witnessed default (a PREFERENCE — the list admits)
   VARIANTS, REJECTED_VARIANTS, ISOLATED_VARIANTS, isolatedVariant, variantLadder, fencedRungReason, configNamesProfile,
-  driverFailText, SOCKET_PATH_MAX, SOCKET_DIR_BASE, socketTailFor, KEEPER_SOCKET_NAMES, socketRootRefusal, SUN_PATH_LIMIT, CHROME_SINGLETON_TAIL, BROWSER_TMP_SHORT_BASE, browserTmpDir, launchFatalOf, configRefusalOf, utf8Bytes, socketTailBytes, socketRootFor, socketDirBaseOf, socketDirDecision,
+  driverFailText, SOCKET_PATH_MAX, SOCKET_DIR_BASE, socketTailFor, KEEPER_SOCKET_NAMES, socketRootRefusal, SUN_PATH_LIMIT, CHROME_SINGLETON_TAIL, BROWSER_TMP_SHORT_BASE, browserTmpDir, launchFatalOf, START_BOUND_MS, START_TIMED_OUT, START_NO_ANSWER, startUnreadyOf, startSentence, configRefusalOf, utf8Bytes, socketTailBytes, socketRootFor, socketDirBaseOf, socketDirDecision,
   USER_CONFIG_REL, PROJECT_CONFIG_NAME, layerProjectConfig,
   DEFAULT_IDLE_TIMEOUT_MS, idleTimeoutMs, DEFAULT_UNUSED_STOP_HOURS, unusedStopMs, childUrlKey,
   browserEnvFor,

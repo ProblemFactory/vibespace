@@ -248,7 +248,7 @@ function browserFactWords(fact, tIn) {
   lines.push(t('Using: {name} — {state}', { name, state }));
   lines.push(fact.pinned ? t('Pinned: {p}', { p: fact.pinned.label }) : (fact.pinGone ? t('Pinned: a profile that no longer exists') : t('Pinned: none')));
   if (why) lines.push(why);
-  if (u.error) lines.push(t('Why it did not start: {error}', { error: u.error }));
+  if (u.error) lines.push(t('Why it did not start: {error}', { error: startText(u.error, t) }));
   lines.push(fact.lastUsed ? t('The agent last used: {x}', { x: fact.lastUsed.kind === 'own' ? (u.kind === 'own' ? name : TEMP) : (fact.lastUsed.label || t('a deleted profile')) }) : t('The agent has not used a browser yet'));
   const ids = [fact.pinned && fact.pinned.id, fact.pinGone && fact.pinGone.id, u.kind === 'profile' && u.id, fact.key].filter(Boolean);
   lines.push(t('ids: {ids}', { ids: [...new Set(ids)].join(' · ') }));
@@ -299,6 +299,18 @@ function startNoteWords(fact, tIn) {
   if (n === 'not-started-reconcile') return t("Not started: VibeSpace had not finished reading its kept browsers, and here this browser cannot run without its kept folder — the conversation's next resume gets its own browser");
   return '';
 }
+/** 主开发 r15311 (2): A START WHOSE TIME RAN OUT, in the page's language: the hub's very words inside its refusal are the keys
+ *  (src/browser-profiles.js START_TIMED_OUT, START_NO_ANSWER). '' = another refusal. */
+const START_UNREADY = [
+  (t) => t('the browser did not start: its driver says only that something timed out, and kept no more of the cause'),
+  (t) => t('the browser did not start in time: its driver gave no answer within 60 seconds of the start, and VibeSpace waits no longer'),
+];
+const unreadyIn = (text) => START_UNREADY.find((w) => str(text).includes(w((s) => s))) || null;
+function startUnreadyWords(text, tIn) { const w = unreadyIn(text); return w ? w(typeof tIn === 'function' ? tIn : fill) : ''; }
+/** THE SAME TEXT with that sentence in the page's language, the words around it (a machine's name) as they came; a text without one as it came. */
+function startText(text, tIn) { const w = unreadyIn(text), s = str(text); return w ? s.replace(w((x) => x), () => startUnreadyWords(s, tIn)) : s; }
+/** The hub's answer to a page door that may have started a browser: its `error` read through startText, any other answer as it came. */
+function startSaid(r, t) { return r && typeof r.error === 'string' && unreadyIn(r.error) ? { ...r, error: startText(r.error, t) } : r; }
 /** The ref a live view shows for the browser in use (a profile id, the conversation's own, else none). */
 function refOfUsing(u) {
   if (!u) return null;
@@ -363,4 +375,5 @@ module.exports = {
   EPHEMERAL_REF, PIN_RUNGS, MANAGED_RUNGS, PIN_CLEARED_MS, DIFFERS, USING_STATES, STALE_CODES,
   sessionFactsOf, stateOf, browserFactFor, keylessFact, factDigest, browserFactWords, refOfUsing, liveFollowPlan, deletePinnedVerdict,
   KEPT_KINDS, ownResumable, keptLineWords, startNoteWords, // lane browser-resume B; r3786
+  startUnreadyWords, startText, startSaid, // r15311 (2)
 };

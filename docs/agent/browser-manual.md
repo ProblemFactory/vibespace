@@ -60,7 +60,7 @@ are refused by name (below) — the refusal tells you what to do instead.
 ## 1. The one tool
 
 ```
-vibespace-browser open <url>                    navigate (a real 403/429 prints a "may-need-anti-bot" HINT)
+vibespace-browser open <url>                    navigate (a page whose own title or address says "HTTP 403" or "status 429" prints a "may-need-anti-bot" HINT; the status itself is not read)
 vibespace-browser snapshot [-i] [-c]            the accessibility tree with @refs — read this FIRST
 vibespace-browser click @ref                    click (use this, not a script's .click())
 vibespace-browser fill @ref "text"              clear the field and type

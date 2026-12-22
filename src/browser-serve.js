@@ -30,6 +30,7 @@ const B = require('./browser-profiles.js');
 const F = require('./browser-facts.js');
 const BB = require('./browser-builds.js'); // lane browser-admin 2a: this machine's Chrome builds + the ONE verdict
 const { REAL_BINARY } = require('./browser-verbs.js'); // lane remote-profile-start: the CLI's name, spelled once (the steps are the USER's)
+const { writeDurable } = require('./agentd/durable-file.js');   // row B-456e: the owner's record takes its name only after ONE sync (the device's one door)
 
 /** The closed op set — a caller cannot invent one (unknown ops on an old
  *  daemon hang; unknown ops here are refused by name). */
@@ -171,6 +172,219 @@ function placeOf(bs, profileId) {
 }
 
 /**
+ * ROW B-456e, THE MACHINE'S HALF (主开发 r15164) — WHOSE A PROFILE IS, kept WHERE ITS FOLDER IS. Two VibeSpaces hold one profile id only
+ * when one's data folder is a copy of the other's; both then reach the same folder here. The profile's folder carries one small file
+ * naming the hub that started it (`.vibespace-owner`, 0600: {hub, at, name}) — INSIDE the folder, so it goes with it at Delete and
+ * two agents of one home read the same one. A start, a stop, an address, a daemon's end and a removal NAME the hub that asks
+ * (`params.hub`, the hub's own id); each is refused by name for any other, before anything is made, launched, closed or deleted:
+ *   no file       a start takes the folder for the hub that asks and SAYS so (`owner.claimed`: 'new', or 'old' for a folder that was there
+ *                 already). A browser that ALREADY RUNS there is joined, closed or handed out only to the hub whose own record names its
+ *                 daemon (`params.daemon` = {pid, starttime}) — and the record is written then, 'old'; any other hub that names itself:
+ *                 `owner_unknown`. Whether one runs could not be read: `browser_unread`, never taken for «nothing runs» (a Delete too).
+ *                 «Runs» = its driver's process AND a Chrome under it: the driver's process alone stands after a start that failed
+ *   mine          as before; a start writes the time again
+ *   another's     `another_hub`
+ *   not readable  `owner_unreadable` — never read as «no file»
+ *   no hub named  (a VibeSpace older than this record) with no file, or where the folder cannot be looked into: as before; WITH a file:
+ *                 `hub_unnamed` — it cannot say it is the owner
+ * ONE VIBESPACE AT A TIME: an owned op holds the profile's TURN for as long as it runs; another hub's op in that time is refused
+ * `profile_busy` — never queued, so nothing starts after its asker gave up — and a press and a removal run ALONE: the same hub's other ops
+ * are refused too, and a status answered meanwhile says `moving` (r15851: the removal is awaited, r15331). (One agent runs per home: its state
+ * folder's lock.) A turn ends with its op: a tool that never ends keeps the others out, by name, until the agent starts again. The owner
+ * is still read again right before a close, a removal and a start's answer: a belt for an agent on another state folder of the same home (a
+ * daemon's end needs none: it ends one number with its start, and never one that has a browser).
+ * THE PERSON'S PRESS (`take`, on a start only; the hub sends it from the owner's cookie door): it carries what the person was SHOWN —
+ * `{owner: <hub id> | 'none' | 'unreadable', browser: {pid, starttime} | null}`. Another owner or another browser now ⇒ `owner_changed`,
+ * nothing done, the facts of now beside it (`owner`, `browser`). A running browser is closed FIRST by this machine's own stop, and the
+ * folder's lock is waited for; a browser that does not go keeps its owner (`running`). Only then is the new owner written, and the
+ * browser started. An answer that fails AFTER the close says that the browser was closed.
+ * A PLAIN START THAT FAILS TAKES NOTHING: the owner is written last before the launch (the build is judged first), and taken away again
+ * when no browser came up. After a press the record stands: the person said where the profile is used. A folder THAT VERY START MADE keeps
+ * one word in the file's place, `{made: <hub id>, at}`: no owner (any VibeSpace's start goes on as on a folder without a record, and takes
+ * the word's place), but the hub that made it reads `owner.made` and knows the folder for its own — a known copy asks before every start,
+ * and would else be locked out of its own new profile by its own first start. THE WORD COUNTS IN A FOLDER THAT HOLDS NOTHING ELSE
+ * (`bareFolder`): one a browser ever wrote in may hold another's sign-ins, whichever road put that browser there (a VibeSpace that names
+ * no hub, an agent from before this record). It stays when another start fails there too.
+ * NO SEAL (r15164 (1)): the id alone. THE LIMITS: a copy put back on ANOTHER computer keeps the id (src/hub-mark.js takes it for a move),
+ * and this machine cannot tell the two apart; a folder with no record and nothing running says nothing of whose it is — a Delete there
+ * answers as before (the hub's own half keeps a known copy from asking). A guard against a slip, not an attack.
+ * `name` = the owner's computer name, for a person's sentence only: bounded, answered as a field, never in a message or a journal line.
+ */
+const OWNER_FILE = '.vibespace-owner';
+const OWNER_MAX = 4096;          // a larger file is not this record
+const OWNER_NAME_MAX = 64;
+const OWNED_OPS = Object.freeze(['start', 'stop', 'cdp-url', 'end-daemon', 'remove']);
+const ownerFileOf = (dir) => path.join(dir, OWNER_FILE);
+/** A computer's name as a person reads it: no control or direction character, one line, bounded; '' ⇒ null. PURE. */
+function ownerNameOf(v) {
+  const s = typeof v === 'string' ? v.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim() : '';
+  return s ? Array.from(s).slice(0, OWNER_NAME_MAX).join('') : null;
+}
+/** Does the folder hold that file alone? Asked where the word of a failed start is read or left: nothing else there = no browser ever
+ *  wrote in it. A folder that cannot be listed is not one (the person's press is the way then). Never throws. */
+function bareFolder(dir) { try { return fs.readdirSync(dir).every((n) => n === OWNER_FILE); } catch { return false; } }
+/** Whose the profile in `dir` is → {state: 'none', made?: <the hub whose own start made the folder, and no browser came up>} | {state: 'named', hub, at, name} | {state: 'unreadable', why, unseen?}. `unseen`: the look
+ *  itself failed (EACCES, EIO, ESTALE …), so whether a record stands there is not known. Never throws. */
+function ownerOf(dir) {
+  let seen = false;
+  try {
+    const f = ownerFileOf(dir), st = fs.lstatSync(f); seen = true;
+    if (!st.isFile() || st.size > OWNER_MAX) return { state: 'unreadable', why: 'it is not a small file' };
+    const v = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (v && typeof v === 'object' && v.hub === undefined && B.HUB_SWITCH_ID_RE.test(String(v.made))) return { state: 'none', ...(bareFolder(dir) ? { made: String(v.made) } : {}) };   // no owner: the word of a start that failed on a folder it had made
+    if (!v || typeof v !== 'object' || !B.HUB_SWITCH_ID_RE.test(String(v.hub))) return { state: 'unreadable', why: 'it names no VibeSpace' };
+    return { state: 'named', hub: String(v.hub), at: Number.isFinite(v.at) ? v.at : null, name: ownerNameOf(v.name) };
+  } catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ENOTDIR') ? { state: 'none' } : { state: 'unreadable', why: String((e && e.code) || 'its text is not whole'), ...(seen ? {} : { unseen: true }) }; }
+}
+const ownerKey = (o) => (o.state === 'named' ? o.hub : o.state);
+/** What the asking hub is answered: `id` is what a press sends back, `at` the owner's last start, `name` for the sentence, `made` (true
+ *  only) = no owner, and this hub's own start made the folder. PURE. */
+function ownerView(o, hub) { return { state: o.state === 'named' ? (o.hub === hub ? 'mine' : 'another') : o.state, id: ownerKey(o), at: o.at || null, name: o.name || null, ...(o.made && o.made === hub ? { made: true } : {}) }; }
+// the press exists in every VibeSpace that names itself (the two came together): the sentence never sends an older one to it
+const PRESS = 'the person can take it over in the Browser panel with «Use it here»';
+const NOTHING_DONE = Object.freeze({ start: 'nothing was started', stop: 'nothing was closed', 'cdp-url': 'its address was not given', 'end-daemon': 'nothing was ended', remove: 'nothing was deleted' });
+/** THE VERDICT of an owned op: null (go on) or the refusal by name; `done` = what did not happen. PURE. */
+function ownerRefusal(o, hub, op, done = NOTHING_DONE[op] || 'nothing was done') {
+  if (o.state === 'none' || (o.state === 'named' && hub && o.hub === hub)) return null;
+  if (!hub && o.unseen) return null;   // no record was seen: an older VibeSpace meets the folder's own trouble in the op's own words, as at the release
+  if (!hub) return { ok: false, code: 'hub_unnamed', error: `the machine of this browser profile keeps which VibeSpace it belongs to, and this VibeSpace is a version that does not say which it is — ${done}; update this VibeSpace` };
+  if (o.state === 'unreadable') return { ok: false, code: 'owner_unreadable', error: `whose this browser profile is could not be read on its machine (${o.why}) — ${done}; ${PRESS}` };
+  return { ok: false, code: 'another_hub', error: `another VibeSpace uses this browser profile on its machine — ${done}; ${PRESS}` };
+}
+/** The browser that runs on the profile now, as a press or a hub's own record names it → {runs: {pid, starttime} | null}, or {no: the
+ *  refusal} when the machine's browser tool did not say: an ask that failed is never «nothing runs». The tool's «active» is its driver's
+ *  process alone, and that process stands with no browser after a start that failed: one SEEN with no Chrome is «nothing runs»; where
+ *  the process table does not name it (none on a Mac, on Windows) it counts as a browser. `silent`: it did not answer in the bound. */
+async function runsNow(bs, { ns, dir }, op) {
+  const i = await bs.runtime.info(ns, { dir });
+  if (!i || i.ok === false) return { no: browserUnread(op), silent: noAnswer(i) };
+  if (!i.active) return { runs: null };
+  const d = i.pid ? await daemonFactsOf(bs, i.pid) : null;
+  return { runs: d && !d.chrome ? null : { pid: i.pid == null ? null : i.pid, starttime: i.pid ? F.procStart(i.pid) : null }, seen: !!d, info: i };   // `seen`: the process table names its driver
+}
+const browserUnread = (op) => ({ ok: false, code: 'browser_unread', error: `whether a browser runs on this profile could not be read on its machine — ${NOTHING_DONE[op]}; ask again in a moment` });
+/** Does what was named (over the wire: any shape) name THIS running browser — its daemon's number and start. PURE. */
+const namesIt = (s, b) => !!s && typeof s === 'object' && !!b && ['pid', 'starttime'].every((k) => String(s[k] == null ? '' : s[k]) === String(b[k] == null ? '' : b[k]));
+/** The driver a hub's own record names, while this machine's process table names it too, by its number and its start → its facts, or null
+ *  (another one, gone, or a machine with no such table: a Mac). Without it a browser opened before the owner's record, whose driver
+ *  hangs, was refused its start, its Stop and the press alike: nobody could end it from VibeSpace. */
+async function driverStands(bs, named) {
+  const d = named && Number.isInteger(named.pid) ? await daemonFactsOf(bs, named.pid) : null;
+  return d && namesIt(named, d) ? d : null;
+}
+/** One op's owner: who asks, the press it carries, and the questions the ops below ask of it. */
+function ownerAsk(bs, op, place, p) {
+  const { dir } = place, hub = p.hub == null ? null : String(p.hub), take = op === 'start' && p.take && typeof p.take === 'object' ? p.take : null;
+  const own = { hub, claimed: null, made: null /* the VibeSpace whose own start made this folder, while no browser has come up on it */, proven: false, late: false /* its start was cut at our own bound */, closed: false, runs: null, refused: (done) => ownerRefusal(ownerOf(dir), hub, op, done), note: (had) => noteOwner(bs, dir, own, p.hubName, had) };
+  /** the press stands only on a folder that is not this hub's already (a second page's press finds it here: a plain start) */
+  own.pressing = () => { const o = ownerOf(dir); return take && !(o.state === 'named' && o.hub === hub) ? o : null; };
+  own.changed = (why) => ({ ok: false, code: 'owner_changed', error: `${why} since the person was asked — ${own.closed ? 'the profile was not taken over' : 'nothing was done'}; the person is asked again`, browser: own.runs });
+  own.shown = (o) => ownerKey(o) === String(take.owner);
+  own.shownBrowser = (b) => (b ? namesIt(take.browser, b) : !take.browser);
+  /** no record, and a browser runs there: only the hub whose own record names its daemon goes on, and whose it is stands from then on */
+  own.meets = async () => {
+    if (!hub || ownerOf(dir).state !== 'none') return null;
+    if (!cliFact(bs).found) return null;   // no browser tool here: nobody can answer, «ask again in a moment» never ends, and the op's own words say it (as a Delete's, r15222)
+    const { no, silent, runs: seen } = own.at = await runsNow(bs, place, op);
+    const runs = silent ? await driverStands(bs, p.daemon) : seen;   // a driver that hangs is proven by the process table: its Stop goes on, and its start names Restart
+    if (!runs) return no || null;
+    if (!runs.pid || !namesIt(p.daemon, runs)) return { ok: false, code: 'owner_unknown', error: `a browser runs on this profile, and nothing on its machine says which VibeSpace started it — ${NOTHING_DONE[op]}; ${PRESS}`, browser: runs };
+    own.proven = !own.note(true);
+    return null;
+  };
+  return own;
+}
+/** The ops of one that names no profile, and of a take-over's own close: the owner was asked already. */
+const askedAlready = (refused = () => null) => ({ refused, meets: async () => null });
+/** THE PROFILE'S TURN in this agent → its release; null = refused: another VibeSpace's op is in flight, or one that runs `alone` (a press, a removal) is or asks. */
+function takeTurn(bs, id, key, alone) {
+  const turns = bs.turns || (bs.turns = new Map()), at = turns.get(id);
+  if (at && (alone || at.alone || at.key !== key)) return null;
+  const t = at || { key, alone, n: 0 }; t.n++; turns.set(id, t);
+  return () => { if (--t.n === 0) turns.delete(id); };
+}
+/** THE ONE WRITE of that file (an owner, or the word of a folder a failed start made): on disk when it returns, through the device's door. */
+function writeOwner(bs, dir, doc) { writeDurable({ file: ownerFileOf(dir), data: JSON.stringify(doc), mode: 0o600, what: 'the owner of a browser profile', log: (l) => ownerSay(bs, l) }); }
+/** A start's owner, WRITTEN last before the launch: read again here, then this hub's id, the time and its computer's name under the
+ *  file's name after one sync → null, or the refusal (nothing launched). */
+function noteOwner(bs, dir, own, hubName, had) {
+  const { hub } = own;
+  if (!hub) return null;   // an older VibeSpace: no record is made for it
+  const o = ownerOf(dir), pressed = own.pressing();
+  const no = !pressed ? ownerRefusal(o, hub, 'start') : own.shown(o) ? null : own.changed('its owner changed');
+  if (no) return no;
+  const mine = o.state === 'named', id = path.basename(dir);
+  try { writeOwner(bs, dir, { hub, at: Date.now(), name: ownerNameOf(hubName) }); }
+  catch (e) {
+    ownerSay(bs, `${id}: ${mine && !pressed ? 'the time of its start' : 'whose it is'} could not be written (${(e && e.code) || 'error'})`);
+    if (mine && !pressed) return null;   // its owner stands
+    return { ok: false, code: 'owner_unwritable', error: `whose this browser profile is could not be written on its machine (${(e && e.code) || 'error'}) — nothing was started` };
+  }
+  if (mine && !pressed) return null;
+  if (o.made) own.made = o.made;   // an earlier start made the folder, and no browser came up on it: that stays true should this one fail too
+  own.claimed = pressed ? 'taken' : had ? 'old' : 'new';
+  ownerSay(bs, `${id}: ${{ taken: 'taken over by the person\'s press', old: 'no owner was recorded — it belongs to this VibeSpace from now on', new: 'a new profile' }[own.claimed]} (${hub})`);
+  return null;
+}
+/** A start that FAILED: a folder it took by itself is given back when no browser came up (kept when that could not be read, or while
+ *  another start of the same hub is on its way) — one a start had made keeps the word of whose start that was — and a browser a press had closed is said.
+ *  A start WE stopped waiting for is not over while its driver's process stands: its browser can still come up, and it has to find its owner. */
+async function startFailed(bs, place, own, r) {
+  const { dir } = place, mine = () => { const o = ownerOf(dir); return o.state === 'named' && o.hub === own.hub; };
+  const word = () => writeOwner(bs, dir, { made: own.made, at: Date.now() }), nothingComes = (now) => now.runs === null && !(own.late && now.info);
+  if ((own.claimed === 'new' || own.claimed === 'old') && !own.proven && nothingComes(await runsNow(bs, place, 'start')) && bs.turns.get(place.id).n === 1 && mine()) {
+    try { if (own.made && bareFolder(dir)) word(); else fs.unlinkSync(ownerFileOf(dir)); own.claimed = null; ownerSay(bs, `${path.basename(dir)}: its start failed and nothing runs — no owner is recorded`); }
+    catch (e) { ownerSay(bs, `${path.basename(dir)}: its start failed, and its owner's record could not be taken away (${(e && e.code) || 'error'}) — it stands`); }
+  } else if (own.made && !own.claimed && bareFolder(dir)) {   // refused after it had made the folder and before anything ran (its Chrome build is gone)
+    const o = ownerOf(dir);
+    if (o.state === 'none' && !o.made) { try { word(); } catch (e) { ownerSay(bs, `${path.basename(dir)}: that its own start made the folder could not be written (${(e && e.code) || 'error'})`); } }
+  }
+  return own.closed ? { ...r, closed: true, error: `${r.error} — the browser that ran there was closed before that${mine() ? '; the profile is this VibeSpace\'s now' : ''}` } : r;
+}
+function ownerSay(bs, line) { try { if (bs.log) (bs.log.warn || bs.log.log || bs.log).call(bs.log, `[browser-serve] ${line}`); } catch { /* a journal line only */ } }
+/** The build a start names, judged on THIS machine → {executablePath} (null: the default build) | {no: the refusal by name}. */
+function buildPick(bs, browser) {
+  const choice = BB.normalizeBrowserChoice(browser);
+  if (browser != null && !choice) return { no: { ok: false, code: 'browser_choice_invalid', error: 'the start named a browser build that is not one' } };
+  if (!choice || choice.kind === 'default') return { executablePath: null };
+  const bv = BB.browserChoiceVerdict({ choice, by: 'user', builds: choice.kind === 'build' ? BB.listBuilds({ homeDir: bs.homeDir }) : null, pathFact: choice.kind === 'path' ? BB.fileFact(choice.path) : null, machine: os.hostname() });
+  return bv.ok ? { executablePath: bv.executablePath } : { no: { ok: false, code: bv.code === 'browser_build_not_executable' ? 'browser_build_missing' : bv.code, error: bv.error } };
+}
+/** THE PRESS on a folder that is not this hub's: what the person was shown is compared with now, a build that is gone refuses before
+ *  anything is closed, a running browser is closed by this machine's own stop, and the folder's lock must be free after it (a Chrome that
+ *  outlives its daemon still writes there). → null (the owner may be written), or the refusal. */
+async function takeOver(bs, place, p, own, was) {
+  const now = await runsNow(bs, place, 'start');
+  if (now.no) return now.no;
+  own.runs = now.runs;
+  if (!own.shown(was)) return own.changed('its owner changed');
+  if (!own.shownBrowser(own.runs)) return own.changed(own.runs ? 'another browser runs there' : 'its browser ended');
+  const pick = buildPick(bs, p.browser);
+  if (pick.no) return pick.no;
+  const c = await runOp(bs, 'stop', { profileId: place.id, facts: true }, askedAlready(() => (own.shown(ownerOf(place.dir)) ? null : own.changed('its owner changed'))));
+  if (!c.outcome) return c;   // refused before its close
+  // the close's own failure speaks of a browser only where one ran; else the folder's lock alone says who is there
+  const still = own.runs && c.left ? { pid: c.daemon.pid, sure: true } : own.runs && c.code === 'stop_failed' && !c.daemon ? { pid: null, sure: true } : await holderLeft(bs, place, graceOf(bs));
+  // nothing ran and the lock names nobody who can be checked (this computer's former name, say): no browser failed to close, and pressing again
+  // changes nothing — a code of its own, so that what helps (the file SingletonLock) reaches the person
+  if (still) return { ok: false, code: own.runs || still.sure ? 'running' : 'folder_locked', error: `${holderWords(still)} — ${own.runs ? 'the browser that ran there was asked to close; ' : ''}the profile was not taken over` };
+  own.closed = !!own.runs; own.runs = null; own.at = { runs: null };
+  return null;
+}
+/** Who still holds the profile's folder after up to `ms` → {pid, alive, sure} (`alive` on this machine; `sure`: it names the folder), or
+ *  null: its lock is free, or names a program that is not on it. A lock nobody can check (a command line that cannot be read — every one
+ *  on a Mac —, another computer's name) counts as held: Chrome refuses it too. On Windows Chrome keeps no such lock: nothing is read. */
+async function holderLeft(bs, place, ms) {
+  for (const until = Date.now() + ms; ; await sleep(100)) {
+    const lf = lockFactsOf(bs, place.dir) || {}, h = lf.holder && lf.holder.alive ? lf.holder : null, v = lockVerdictOf(lf, { hostname: hostnameOf(bs), dir: place.dir, mark: place.id });
+    if (v.kind === 'free') return null;
+    if (!h || Date.now() >= until) return { pid: v.pid, alive: !!h, sure: !!h && h.cmdline != null };
+  }
+}
+const holderWords = (h) => (h.sure ? `a browser still holds this profile on its machine${h.pid ? ` (pid ${h.pid})` : ''}`
+  : `this profile's folder is still locked on its machine (pid ${h.pid}, which could not be checked; if no browser is open on it there, delete the file SingletonLock in that folder and try again)`);
+
+/**
  * LANE REMOTE-PROFILE-START (design 014 lane 3b, part 1) — CAN A BROWSER RUN ON THIS MACHINE? Read HERE with file checks
  * only (never a launch, never a download): the agent-browser CLI (posix: the very resolver the runtime runs; win32: PATH ×
  * PATHEXT + npm's global bin — the exec bit means nothing there) and a Chrome it would find (its own downloads under
@@ -192,6 +406,7 @@ const STEP_COMMANDS = Object.freeze({
 });
 /** → {code, command, shell} — `shell` names where it is typed ('powershell' on Windows, 'sh' elsewhere). */
 function stepFor(code, platform) { const c = STEP_COMMANDS[code]; if (!c) return null; const win = platform === 'win32'; return { code, command: win ? c.win32 : c.other, shell: win ? 'powershell' : 'sh' }; }
+const NO_TOOL = 'no browser can start on this machine: the browser tool VibeSpace runs is not installed here — the user installs it once on this machine (the Agent browser panel names the one command)';
 function cliFact(bs) {
   const plat = bs.platform || process.platform, fx = bs.fsx || FSX, env = bs.env || {};
   if (plat !== 'win32') {
@@ -245,7 +460,8 @@ const RESTART_IT = 'the user presses Restart on its row (the Agent browser panel
  *   version                 → {ok, version|null, floor}
  *   status  {profileId}     → {ok, active, pid, starttime, socketDir, version, dir, daemon, unread?}   (lane daemon-orphan-end: `daemon` =
  *                             {pid, starttime, startedAt, chrome} — the census facts the hub's keeper judges; r15305: `unread` = the
- *                             browser tool did not answer, so `active: false` says nothing)
+ *                             browser tool did not answer, so `active: false` says nothing; + `step`, to a hub that names itself: that
+ *                             tool is not on this machine)
  *   end-daemon {profileId, pid, starttime} → {ok, result, xvfb}   (lane daemon-orphan-end, capability `browser-end-daemon`:
  *                             ONLY that profile's daemon, by pid + starttime, only with no Chrome under it; its Xvfb with it)
  *   start   {profileId, idleMs?, headed?, noDisplayMode?} → {ok, pid, starttime, socketDir, cdpUrl, cdpPort, dir, active, display}
@@ -261,8 +477,38 @@ const RESTART_IT = 'the user presses Restart on its row (the Agent browser panel
  *                             lane remote-profile-start: `ready` = machineReady, can a browser run here at all)
  *   remove  {profileId}     → {ok, removed, dir, views}   (lane remote-profile-start: the profile's OWN folder, composed here)
  *   start   {…, browser?}  — the chosen build ({kind:'build', version} | {kind:'path', path}), judged on this machine
+ *   start / stop / cdp-url / end-daemon / remove {…, hub?, hubName?}, start / stop / cdp-url {…, daemon?}, start {…, take?}   (row B-456e,
+ *                             capability `browser-owner`: whose the profile is — refused by name for another hub; to a hub that names itself
+ *                             a start's and a status' answer, every answer that is not ok and one that wrote the record carry `owner`:
+ *                             {state: mine|another|none|unreadable, id, at, name, claimed?, made?})
  */
 async function runBrowserServeOp(bs, action, params = {}) {
+  const op = String(action || ''), p = params && typeof params === 'object' ? params : {};
+  const place = OWNED_OPS.includes(op) || op === 'status' ? placeOf(bs, p.profileId) : null;
+  if (!place || !place.ok) return runOp(bs, action, params, askedAlready());   // no profile in it, or no profile id (refused there)
+  if (p.hub != null && !B.HUB_SWITCH_ID_RE.test(String(p.hub))) return { ok: false, code: 'bad-request', error: 'the ask names a VibeSpace by something that is not its id' };
+  if (p.take && p.hub == null) return { ok: false, code: 'bad-request', error: 'a take-over names the VibeSpace that takes' };
+  const own = ownerAsk(bs, op, place, p), r = await inTurn(bs, op, place, params, own);
+  if (p.hub == null || !(op === 'start' || op === 'status' || !r.ok || own.claimed)) return r;
+  const owner = ownerView(ownerOf(place.dir), own.hub), turn = op === 'status' && bs.turns ? bs.turns.get(place.id) : null;
+  // `moving`: a person's press is on its way (its close, the wait for the lock, then the new owner), or the folder's removal — what is read now is not the end of it
+  return { ...r, ...(turn && turn.alone ? { moving: true } : {}), owner: { ...owner, ...(own.claimed && owner.state === 'mine' ? { claimed: own.claimed } : {}) } };
+}
+/** The owner's verdict at the door, then the op in the profile's turn. A status is a question: answered to anyone, at any time. */
+async function inTurn(bs, op, place, params, own) {
+  if (op === 'status') return runOp(bs, op, params, own);
+  const press = !!own.pressing(), no = press ? null : own.refused();   // a press is judged by what the person was shown
+  if (no) return no;
+  const done = takeTurn(bs, place.id, own.hub || '', press || op === 'remove');   // a removal is awaited file by file: it runs alone, as a press does, so nothing starts, closes or takes a folder that is going
+  if (!done) return { ok: false, code: 'profile_busy', error: `another act on this browser profile is on its way on its machine right now — ${NOTHING_DONE[op]}; ask again in a moment` };
+  try {
+    const r = await runOp(bs, op, params, own).catch((e) => { if (op !== 'start' || !own.hub) throw e; return { ok: false, code: 'launch_failed', error: `the browser did not start: ${B.maskSignIns(String((e && e.message) || e)).slice(0, 300)}` }; });   // a start that broke off is an answer too: what it closed is said, what it took is given back
+    return op === 'start' && !r.ok ? await startFailed(bs, place, own, r) : r;
+  } finally { done(); }
+}
+/** One op, its owner already asked at the door above; `own.refused()` is asked AGAIN right before what cannot be taken back, `own.meets()`
+ *  before a browser that already runs is joined, closed or handed out. */
+async function runOp(bs, action, params, own) {
   const op = String(action || '');
   if (!BROWSER_SERVE_OPS.includes(op)) return { ok: false, code: 'bad-request', error: `unknown browser-serve op ${JSON.stringify(op)} — one of ${BROWSER_SERVE_OPS.join(', ')}` };
   const p = params && typeof params === 'object' ? params : {};
@@ -281,13 +527,13 @@ async function runBrowserServeOp(bs, action, params = {}) {
   if (op === 'status') {
     const info = await bs.runtime.info(ns, { dir });
     const starttime = info.pid ? F.procStart(info.pid) : null;
-    return { ok: true, active: !!info.active, pid: info.pid, starttime, socketDir: info.socketDir, version: info.version, dir, exists: dirExists(dir), daemon: info.pid ? await daemonFactsOf(info.pid) : null, ...(info.ok === false ? { unread: true } : {}) };   // r15305: an ask its browser tool did not answer says so — «active: false» alone reads as «nothing runs»
+    return { ok: true, active: !!info.active, pid: info.pid, starttime, socketDir: info.socketDir, version: info.version, dir, exists: dirExists(dir), daemon: info.pid ? await daemonFactsOf(bs, info.pid) : null, ...(info.ok === false ? { unread: true, ...(own.hub && !cliFact(bs).found ? { step: stepFor('browser_cli_missing', bs.platform || process.platform) } : {}) } : {}) };   // B-456e U2: an ask its browser tool did not answer says so — «active: false» alone would read as «nothing runs»; `step`: that tool is not here at all, so asking again never ends
   }
   if (op === 'end-daemon') {
     const info = await bs.runtime.info(ns, { dir });
     const pid = Number(p.pid);
     if (!info.pid || info.pid !== pid || F.procStart(pid) == null || F.procStart(pid) !== p.starttime) return { ok: false, code: 'not_that_daemon', error: `pid ${p.pid} is not ${ns}'s daemon here (now ${info.pid || 'none'}) — left alone` };
-    const d = await daemonFactsOf(pid);
+    const d = await daemonFactsOf(bs, pid);
     if (!d) return { ok: false, code: 'not_a_daemon', error: `pid ${pid} is not a browser daemon here — left alone` };
     if (d.chrome) return { ok: false, code: 'has_browser', error: `${ns}'s daemon pid ${pid} has a browser — left running` };
     const result = await endByIdentity(pid, p.starttime);
@@ -296,12 +542,13 @@ async function runBrowserServeOp(bs, action, params = {}) {
   }
   if (op === 'start') {
     // lane remote-profile-start: no CLI here ⇒ refused BY NAME with the one step, before anything is created on this machine
-    { const cli = cliFact(bs); if (!cli.found) { const step = stepFor('browser_cli_missing', bs.platform || process.platform); return { ok: false, code: 'browser_cli_missing', error: 'no browser can start on this machine: the browser tool VibeSpace runs is not installed here — the user installs it once on this machine (the Agent browser panel names the one command)', step }; } }
+    { const cli = cliFact(bs); if (!cli.found) { const step = stepFor('browser_cli_missing', bs.platform || process.platform); return { ok: false, code: 'browser_cli_missing', error: NO_TOOL, step }; } }
     // 主开发 r9966 (i): A LOOK THE TEMP FOLDER DID NOT ANSWER NEVER REPLACES THE HELD ROOT — the browsers running under it keep it (their Stop,
     // status and address still reach them); this start is refused by name, and the next start looks again. A refusal of the other kinds
     // (planted, another user's, unwritable) does replace it: that folder is gone or not ours, and the sockets went with it
     if (bs.socket && bs.socket.needed) { const looked = await require('./socket-dir.js').lookSocketRoot(bs.socket, lookOptsOf(bs)); if (looked.refusedKind === 'unanswered') return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(looked, looked.refused) }; bs.socket = looked; }   // 主开发 r9635: the look at each start, off the main loop (gone: made again; no longer ours: refused by name, never kept)
     if (bs.socket && bs.socket.needed && !bs.socket.use) return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(bs.socket, bs.socket.refused) };   // B-ae3c: no root fits — by name, before anything is created here
+    { const was = own.pressing(), no = was ? await takeOver(bs, place, p, own, was) : await own.meets(); if (no) return no; }   // B-456e: the person's press — closed first, then taken; a plain start never joins a browser nobody proves
     // r15288 (3): A BROWSER THAT RUNS HERE IS JOINED AS IT STANDS. The hub's record may read «stopped» over one that runs (this machine was
     // silent at a start of VibeSpace, or a start's answer came too late); `open` would put an empty page over the person's active tab, and
     // the launch view of now need not be the one it was started with. So nothing is opened, judged or written, its address is read. «Runs» =
@@ -310,35 +557,37 @@ async function runBrowserServeOp(bs, action, params = {}) {
     // r15305: a driver that did not say whether it runs in the bound (a page's dialog can hold it) is refused by name, never read as «nothing
     // runs»; the join's ask is under the idle time the hub knows of THAT driver (`runsIdle`; an older hub sends none: the start's own); the
     // answer names the driver that runs AFTER the ask, which may have started it again
-    const on = await bs.runtime.info(ns, { dir });
-    if (noAnswer(on)) return { ok: false, code: 'browser_unread', error: `whether a browser runs on this profile could not be read on its machine — no page was opened; ask again in a moment, or ${RESTART_IT}` };
-    const held = on.active && on.pid ? await daemonFactsOf(on.pid) : null;
-    if (on.active && (!held || held.chrome)) {
-      const { silent, ...a } = await addressOf(bs, place, on.pid, p.runsIdle === undefined ? p.idleMs : p.runsIdle);
+    const at = own.at || await runsNow(bs, place, op);   // `own.at`: the owner's questions above have asked already
+    if (at.silent) return { ...at.no, error: `${at.no.error}, or ${RESTART_IT}` };
+    if (at.runs) {
+      { const no = own.note(true); if (no) return no; }   // B-456e: the time of its start
+      const { silent, ...a } = await addressOf(bs, place, at.runs.pid, p.runsIdle === undefined ? p.idleMs : p.runsIdle), no = own.refused('the address of the browser that runs there is not given');
+      if (no) return no;
       if (a.ok) {
-        const after = await bs.runtime.info(ns, { dir }), runs = after.active ? after : on;
-        return { ok: true, active: true, joined: true, pid: runs.pid, starttime: runs.pid ? F.procStart(runs.pid) : null, socketDir: runs.socketDir, version: runs.version, cdpUrl: a.url, cdpPort: a.port, idleMs: a.idleMs, dir };
+        const after = await bs.runtime.info(ns, { dir }), on = after.active ? after : at.info;
+        return { ok: true, active: true, joined: true, pid: on.pid, starttime: on.pid ? F.procStart(on.pid) : null, socketDir: on.socketDir, version: on.version, cdpUrl: a.url, cdpPort: a.port, idleMs: a.idleMs, dir };
       }
-      if (held || silent) return { ...a, error: `its browser runs on this machine and did not state its address — no page was opened; ${RESTART_IT} (${a.error})` };   // r15335: the way out before the driver's words, which can be long: the hub cuts the whole at 600
+      if (at.seen || silent) return { ...a, error: `its browser runs on this machine and did not state its address — no page was opened; ${RESTART_IT} (${a.error})` };   // r15335: the way out before the driver's words, which can be long: the hub cuts the whole at 600
     }
-    try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (e) { return { ok: false, code: 'dir_unwritable', error: `cannot create the profile directory ${dir}: ${e.message}` }; }
+    const had = dirExists(dir);
+    try { const made = fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); if (made !== undefined /* THIS call made it: `had` reads a stat that failed as «not there» */) own.made = own.hub; } catch (e) { return { ok: false, code: 'dir_unwritable', error: `cannot create the profile directory ${dir}: ${e.message}` }; }
     const headed = p.headed === true || p.headed === 'yes' ? true : (p.headed === false || p.headed === 'no' ? false : null);
     // lane headless-fallback: this machine's display, now — the launch runs with the plan and answers the fact
     const plan = await planLaunch(bs, ns, headed, p.noDisplayMode === 'headless' ? 'headless' : 'auto');
     // lane browser-admin 2a: the chosen build, judged HERE (this machine's list / file) — gone ⇒ refused by name, never
     // a silent fall back; the hub already decided it is the user's choice
-    let buildEnv = {};
-    const choice = BB.normalizeBrowserChoice(p.browser);
-    if (p.browser != null && !choice) return { ok: false, code: 'browser_choice_invalid', error: 'the start named a browser build that is not one' };
-    if (choice && choice.kind !== 'default') {
-      const bv = BB.browserChoiceVerdict({ choice, by: 'user', builds: choice.kind === 'build' ? BB.listBuilds({ homeDir: bs.homeDir }) : null, pathFact: choice.kind === 'path' ? BB.fileFact(choice.path) : null, machine: os.hostname() });
-      if (!bv.ok) return { ok: false, code: bv.code === 'browser_build_not_executable' ? 'browser_build_missing' : bv.code, error: bv.error, display: plan.fact };
-      buildEnv = { AGENT_BROWSER_EXECUTABLE_PATH: bv.executablePath };
-    }
+    const pick = buildPick(bs, p.browser);
+    if (pick.no) return { ...pick.no, display: plan.fact };
+    const buildEnv = pick.executablePath ? { AGENT_BROWSER_EXECUTABLE_PATH: pick.executablePath } : {};
+    { const no = own.note(had); if (no) return { ...no, display: plan.fact }; }   // B-456e: whose it is, written last before anything runs on it
     try { writeBuildView(bs, ns, buildEnv.AGENT_BROWSER_EXECUTABLE_PATH || null); } catch (e) { return { ok: false, code: 'launch_failed', error: `the launch view could not be written (${e && e.message})`, display: plan.fact }; }
     const r = await bs.runtime.launch(ns, { dir, idleMs: Number(p.idleMs) || 0, headed: plan.headed, extraEnv: { ...plan.env, ...buildEnv } });
-    // lane remote-profile-start: the CLI's OWN verdict that it found no Chrome (never guessed from a list) ⇒ by name, with the step
-    if (!r.ok && /No Chrome binary found/i.test([r.stderr, r.error, r.stdout].filter(Boolean).join('\n'))) { const step = stepFor('browser_missing', bs.platform || process.platform); return { ok: false, code: 'browser_missing', error: 'no browser can start on this machine: there is no Chrome here for it to run — the user installs one once on this machine (the Agent browser panel names the one command)', step, display: plan.fact }; }
+    // lane remote-profile-start: the CLI's OWN verdict that it found no Chrome (never guessed from a list) ⇒ by name, with the step. Two sentences
+    // of the pinned 0.38.2: a LAUNCH says «Chrome not found. Checked: …» (cli/src/native/cdp/chrome.rs `launch_chrome`), `doctor` the other
+    if (!r.ok && /Chrome not found\. Checked|No Chrome binary found/i.test([r.stderr, r.error, r.stdout].filter(Boolean).join('\n'))) { const step = stepFor('browser_missing', bs.platform || process.platform); return { ok: false, code: 'browser_missing', error: 'no browser can start on this machine: there is no Chrome here for it to run — the user installs one once on this machine (the Agent browser panel names the one command)', step, display: plan.fact }; }
+    // this start's time ran out, on the driver's clock or on ours: both fields carry the words for a start (主开发 r15311 (2); src/browser-profiles.js startUnreadyOf)
+    own.late = !r.ok && r.killed === true;   // B-456e: OUR bound ended the call, by the call's own fact and by no sentence: a driver that had written another line before it goes on too
+    { const u = r.ok ? null : B.startUnreadyOf(B.driverFailText(r)); if (u) { return { ok: false, code: 'launch_failed', error: B.startSentence(u), said: u, display: plan.fact }; } }
     // 主开发 r9527 (WAY A): `error` keeps today's words (every reply an agent reads); `said` = the driver's OWN words in record 3281's order
     // (its JSON reply first) — the hub keeps them in the record's lastError (the owner's row and an agent's status read it, r9767), as it does
     // for a start on the hub. r13949 (round 310 point 3): ONE MASKING for both fields — `error`'s words pass the same sign-in mask as `said`'s,
@@ -351,8 +600,10 @@ async function runBrowserServeOp(bs, action, params = {}) {
     const view = { ...(viewEnvOf(bs, ns) || {}), AGENT_BROWSER_IDLE_TIMEOUT_MS: String(Math.max(0, Number(p.idleMs) || 0)), ...(plan.headed === true ? { AGENT_BROWSER_HEADED: '1' } : plan.headed === false ? { AGENT_BROWSER_HEADED: '0' } : {}) };
     const cdp = await bs.runtime.cdpUrl(ns, { dir, extraEnv: view });
     const cdpUrl = cdp.ok ? cdp.url : null;
+    { const no = own.refused('the address of the browser that runs there is not given'); if (no) return no; }   // B-456e: never the other's browser handed out here
     return { ok: true, active: true, pid: info.pid, starttime: info.pid ? F.procStart(info.pid) : null, socketDir: info.socketDir, version: info.version, cdpUrl, cdpPort: cdpUrl ? B.cdpPortOf(cdpUrl) : null, dir, display: plan.fact };
   }
+  if (op === 'stop' || op === 'cdp-url') { const no = await own.meets(); if (no) return no; }   // B-456e: a browser nobody proves is not closed and not handed out
   if (op === 'cdp-url') return addressOf(bs, place, (await bs.runtime.info(ns, { dir })).pid, p.idleMs);   // `info` starts nothing
   // lane remote-profile-start: REMOVE — the profile's OWN folder (placeOf composed it from the id; the hub never names a
   // path) and its two launch views; a running browser is refused (its folder is in use), a link / file there is LEFT and
@@ -361,11 +612,16 @@ async function runBrowserServeOp(bs, action, params = {}) {
     const st = await bs.runtime.info(ns, { dir });
     if (noAnswer(st)) return { ok: false, code: 'browser_unread', error: `whether its browser runs here could not be read (${ns}): the browser tool gave no answer in time — its folder ${dir} was left`, dir };   // r15384 (2) b: silence is never «nothing runs» — the folder may be a running browser's own
     if (st && st.active) return { ok: false, code: 'running', error: `its browser is running here (${ns}) — stop it first; its folder ${dir} was left`, dir };
+    if (own.hub && (!st || st.ok === false) && cliFact(bs).found) return { ...browserUnread(op), dir };   // B-456e: an ask that failed is never «nothing runs»; with no browser tool on this machine there is none to ask, and the folder's lock says it below
     let lst = null; try { lst = fs.lstatSync(dir); } catch { lst = null; }
     if (lst && !lst.isDirectory()) return { ok: false, code: 'not_a_folder', error: `${dir} is ${lst.isSymbolicLink() ? 'a link' : 'not a folder'} — left as it is`, dir };
+    if (lst && own.hub) { const h = await holderLeft(bs, place, graceOf(bs)); if (h && h.alive) return { ok: false, code: 'running', error: `${holderWords(h)} — its folder ${dir} was left`, dir }; }   // B-456e: a daemon that is gone, or did not answer, is not a folder that is free
     // r15331 (3): OFF THE AGENT's LOOP — a profile is hundreds of MB in thousands of files, and this one process serves every terminal of its
-    // machine. Nothing is asked of this folder by THIS hub meanwhile: it takes the profile's record away before it asks (removeOnMachine's callers)
-    if (lst) { try { await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 2 }); } catch (e) { return { ok: false, code: 'remove_failed', error: `could not delete ${dir}: ${e && e.message}`, dir }; } }
+    // machine: its list and every entry are awaited, and the machine answers its other asks meanwhile. B-456e: whose it is goes LAST — a removal
+    // that stops halfway still names its owner. And whose it is is asked again before EVERY entry: this agent refuses its other asks meanwhile (a
+    // removal holds the profile's turn ALONE), but an agent on another state folder of this home has turns of its own, and its press can come between two
+    let some = false;
+    if (lst) { try { for (const f of [...(await fs.promises.readdir(dir)).filter((n) => n !== OWNER_FILE).map((n) => path.join(dir, n)), dir]) { const no = own.refused(some ? 'part of its folder was deleted before that' : undefined); if (no) return no; await fs.promises.rm(f, { recursive: true, force: true, maxRetries: 2 }); some = true; } } catch (e) { return { ok: false, code: 'remove_failed', error: `could not delete ${dir}: ${e && e.message}`, dir }; } }
     let views = 0; for (const f of [planFileOf(bs, ns), buildFileOf(bs, ns)]) { try { fs.unlinkSync(f); views++; } catch { /* none */ } }
     return { ok: true, removed: !!lst, dir, views };
   }
@@ -374,14 +630,15 @@ async function runBrowserServeOp(bs, action, params = {}) {
   // the hub's keeper decides what to do with a machine's stray process.
   const before = await bs.runtime.info(ns, { dir });
   const daemon = before && Number.isInteger(before.pid) ? { pid: before.pid, starttime: F.procStart(before.pid) } : null;
+  { const no = own.refused(); if (no) return no; }   // B-456e: asked again before the close
   const r = await bs.runtime.closeAll(ns, { dir, extraEnv: viewEnvOf(bs, ns) });
   let left = null;
   if (before.pid) {
-    const until = Date.now() + (Number.isInteger(bs.stopGraceMs) && bs.stopGraceMs >= 0 ? bs.stopGraceMs : STOP_GRACE_MS);   // B-e799: a suite's stand-in machine may shorten the grace; a machine's install() never sets it
+    const until = Date.now() + graceOf(bs);
     while (Date.now() < until && F.pidAlive(before.pid)) await sleep(100);
     if (F.pidAlive(before.pid)) left = `daemon pid ${before.pid} is still alive after close --all`;
   }
-  return { ok: !!r.ok || !(before.active || noAnswer(before)), closed: before.active ? 1 : 0, left, ...(p.facts === true ? stopFactsOf({ before, daemon, closed: r, daemonAlive: !!left, lockFacts: lockFactsOf(bs, dir), dir, mark: place.id, hostname: typeof bs.hostname === 'string' ? bs.hostname : os.hostname() }) : {}),   /* B-e799 round wvdrkjdvx (4): the fields ONLY when asked — a person's stop keeps its road; the lock read AFTER the grace on every branch (2) */ ...(r.ok ? {} : { code: 'stop_failed', error: (r.stderr || r.error || '').trim().slice(0, 300) || 'close --all failed' }) };
+  return { ok: !!r.ok || !(before.active || noAnswer(before)), closed: before.active ? 1 : 0, left, ...(p.facts === true ? stopFactsOf({ before, daemon, closed: r, daemonAlive: !!left, lockFacts: lockFactsOf(bs, dir), dir, mark: place.id, hostname: hostnameOf(bs) }) : {}),   /* B-e799 round wvdrkjdvx (4): the fields ONLY when asked — a person's stop keeps its road; the lock read AFTER the grace on every branch (2) */ ...(r.ok ? {} : { code: 'stop_failed', error: (r.stderr || r.error || '').trim().slice(0, 300) || 'close --all failed' }) };
 }
 /** B-e799 (capability `browser-stop-facts`): THE STRUCTURED OUTCOME of a stop on this machine — the hub's keeper reads these fields,
  *  never `left`'s words (piece 6's round: «freed» was read out of leftover text). A pid that survives is REPORTED, never signalled here.
@@ -397,7 +654,7 @@ async function runBrowserServeOp(bs, action, params = {}) {
  *   failed       close --all failed and our daemon is still alive */
 function stopFactsOf({ before, daemon, closed, daemonAlive = false, lockFacts = null, dir = '', mark = null, hostname = '' }) {
   const lf = lockFacts || {};
-  const v = B.profileLockVerdict({ lock: lf.lock || null, holder: lf.holder || null, hostname, dir, minted: true, recorded: null, mark, preMarkAllowed: true, launchHosts: [] });
+  const v = lockVerdictOf(lf, { hostname, dir, mark });
   const hh = lf.holder && lf.holder.alive && Number.isInteger(lf.holder.pid) ? { pid: lf.holder.pid, starttime: Number.isInteger(lf.holder.starttime) ? lf.holder.starttime : null } : null;
   const ownHolder = v.kind === 'own-orphan' && hh ? hh : null;
   const ran = !!(before && before.active);
@@ -407,11 +664,16 @@ function stopFactsOf({ before, daemon, closed, daemonAlive = false, lockFacts = 
   if (ran) return { outcome: 'stopped', daemon, survivors: [], holder: null };
   return { outcome: 'not_running', daemon, survivors: [], holder: null, ...(daemon ? { daemonEnded: true } : {}) };
 }
+/** Who the folder's lock names, judged as this machine judges it (a folder VibeSpace minted, by its launch mark). PURE. */
+function lockVerdictOf(lf, { hostname, dir, mark }) { return B.profileLockVerdict({ lock: lf.lock || null, holder: lf.holder || null, hostname, dir, minted: true, recorded: null, mark, preMarkAllowed: true, launchHosts: [] }); }
+const hostnameOf = (bs) => (typeof bs.hostname === 'string' ? bs.hostname : os.hostname());
+const graceOf = (bs) => (Number.isInteger(bs.stopGraceMs) && bs.stopGraceMs >= 0 ? bs.stopGraceMs : STOP_GRACE_MS);   // B-e799: a suite's stand-in machine may shorten the grace; a machine's install() never sets it
 /** The profile folder's lock facts ({lock, holder}) — read through the facts module (a stand-in machine may inject `bs.lockFactsOf`). Never throws. */
 function lockFactsOf(bs, dir) { try { return typeof bs.lockFactsOf === 'function' ? bs.lockFactsOf(dir) : F.lockHolderFacts(dir); } catch { return null; } }
-/** lane daemon-orphan-end: one daemon's census facts (browser-orphans over this machine's process table). */
-async function daemonFactsOf(pid) {
-  const d = require('./browser-orphans.js').daemonsFromRows(await F.daemonRows()).find((x) => x.pid === pid);
+/** lane daemon-orphan-end: one daemon's census facts (browser-orphans over this machine's process table; a stand-in machine may inject
+ *  `bs.daemonRows`), or null: the table does not name it. */
+async function daemonFactsOf(bs, pid) {
+  const d = require('./browser-orphans.js').daemonsFromRows(await (typeof bs.daemonRows === 'function' ? bs : F).daemonRows()).find((x) => x.pid === pid);
   return d ? { pid: d.pid, starttime: d.starttime, startedAt: d.startedAt, chrome: d.chrome.length > 0, xvfb: d.xvfb } : null;
 }
 /** SIGTERM, then SIGKILL after 5 s — each only while pid + starttime still name the process. */
@@ -426,4 +688,4 @@ async function endByIdentity(pid, starttime) {
 }
 function dirExists(d) { try { return fs.statSync(d).isDirectory(); } catch { return false; } }
 
-module.exports = { machineSocketRoot, BROWSER_SERVE_OPS, install, runBrowserServeOp, placeOf, STOP_GRACE_MS, stopFactsOf, planFileOf, buildFileOf, machineReady, stepFor, STEP_COMMANDS };
+module.exports = { machineSocketRoot, BROWSER_SERVE_OPS, install, runBrowserServeOp, placeOf, OWNED_OPS, OWNER_FILE, OWNER_NAME_MAX, ownerOf, ownerNameOf, ownerRefusal, ownerView, STOP_GRACE_MS, stopFactsOf, planFileOf, buildFileOf, machineReady, stepFor, STEP_COMMANDS, NO_TOOL };

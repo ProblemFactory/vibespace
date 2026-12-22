@@ -681,7 +681,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     'Delete removes the RECORD only — its row says so before the press (keepsFolder), and the answer names the folder and the browser left as they are', { keepsFolder: a.keepsFolder, removed: a.removed });
   // r12474 (2): EVERY SENTENCE ABOUT SUCH A ROW NAMES THE ACT IT HAS — no End offered in words where none is offered on the row
   const NAMES_ACT = (x) => /paired machine/.test(String(x)) && /only its record can be deleted/.test(String(x)) && !/\bEnd\b/.test(String(x));
-  ok(/^browser_held: /.test(a.startSay) && NAMES_ACT(a.startSay) && /Stop it in the VibeSpace that started it/.test(a.startSay) && NAMES_ACT(a.panelLine) && a.remoteView === true,
+  ok(/^browser_held: /.test(a.startSay) && NAMES_ACT(a.startSay) && /Stop it in the VibeSpace that started it, or the person takes its profile over with «Use it here»/.test(a.startSay) /* row B-456e U2: the press its row offers */ && NAMES_ACT(a.panelLine) && a.remoteView === true,
     'r12474 (2): the start\'s held refusal (an agent\'s ask reads the same) and the panel\'s held line say it runs on a paired machine, where it is stopped, and that from here only its record can be deleted — no End named; the view carries remote', { startSay: a.startSay, panelLine: a.panelLine, remoteView: a.remoteView });
   { const pend = BPR.heldRefusalText('On the Mac', 'started', { remote: true, pending: true }), local = BPR.heldRefusalText('On the Mac', 'started');
     ok(/answer in For you/.test(pend) && /Delete in the Browser panel/.test(pend) && !/\bEnd\b/.test(pend) && /End it there/.test(local),
@@ -746,7 +746,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     const fo = await forgetScene(KR, 'remote-forget-old-menu', PMOLD);
     ok(!fo.menuDelete && !fo.menuEnd && !fo.gone && fo.status === 0, 'CONTROL (the menu\'s old line, a copy): that row draws neither Delete nor End — no press removes the record (the M4 legs are RED on it)', fo);
   }
-  ok(fg.agentWords === BPR.HELD_AGENT_WORDS_REMOTE && /paired machine/.test(fg.agentWords) && /only its record can be deleted/.test(fg.agentWords),
+  ok(fg.agentWords === BPR.HELD_AGENT_WORDS_TAKE && /«Use it here»/.test(fg.agentWords) && /paired machine/.test(fg.agentWords) && /only its record can be deleted/.test(fg.agentWords),
     'r12474 (2): the conversation leasing it reads the row by its words only — a paired machine\'s, never «found running», and the one act the person has', fg.agentWords);
   const RELA = "    if (heldFor({ profileId }) && keepsFolderOf(profileId) !== 'held') throw namedError('browser_held', B.heldRefusalText(p.label, 'deleted'));";
   const KREL = MJ.load('src/server/browser-keeper.js', anchored(KSRC, RELA, "    if (heldFor({ profileId })) throw namedError('browser_held', B.heldRefusalText(p.label, 'deleted'));   /* MUTANT: the release's refusal put back */", 'b456e-release-refusal'), 'b456e-release-refusal');
@@ -757,8 +757,9 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
   {
     const accLines = KSRC.split('\n').filter((l) => /acc\(\)\.(call|forwardCdp)\(/.test(l));
     const sites = (KSRC.match(/\bmachine(Call|Forward)\(/g) || []).length - 2;   // the two definitions are not call sites
-    ok(accLines.length === 2 && accLines.every((l) => /return (opts === undefined \? )?acc\(\)\.(call|forwardCdp)\(/.test(l)) && sites === 16,
-      `r12565 M2 (the census): every ask of a paired machine goes through the one road — only its own two lines call the access layer; ${sites} call sites go through it`, { accLines: accLines.map((l) => l.trim().slice(0, 120)), sites });
+    const persons = (KSRC.match(/\{ person: true \}/g) || []).length;   // row B-456e U2: the ONE ask about a held record — the person's press «Use it here» looks at the machine first
+    ok(accLines.length === 2 && accLines.every((l) => /return (opts === undefined \? )?acc\(\)\.(call|forwardCdp)\(/.test(l)) && sites === 20 && persons === 1,
+      `r12565 M2 (the census): every ask of a paired machine goes through the one road — only its own two lines call the access layer; ${sites} call sites go through it, ONE of them a person's press on a held record`, { accLines: accLines.map((l) => l.trim().slice(0, 120)), sites });
     const roads = async (Mod, name) => {
       const { k, calls } = remoteKeeper(Mod, name, { idle: true });   // the usual state: stopped for idleness before the copy was made
       const o = { changed: [] };
@@ -780,7 +781,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     const rd = await roads(KR, 'seam-roads');
     ok(rd.held && rd.calls.length === 0 && rd.boot === 0 && rd.tick === 0 && rd.changed.length === 0 && /"whose":"another"/.test(rd.first) && rd.forward === 'remote_held',
       `r12565 M2 / r12578 (1): a held record STOPPED FOR IDLENESS — the boot, the clock's orphan census, the stops, a start, a restart, End and a road straight to the machine's removal: the machine asked NOTHING (${rd.calls.length} call(s); the direct road answered ${rd.direct}), and the record reads UNCHANGED after each (its state, its hold, its stop)`, rd);
-    const SEAM = "    if (params && heldOnMachine(params.profileId)) throw remoteHeldAsk(`«${String(action)}»`);\n";
+    const SEAM = "    if (params && !person && heldOnMachine(params.profileId)) throw remoteHeldAsk(`«${String(action)}»`);\n";
     const KSEAM = MJ.load('src/server/browser-keeper.js', anchored(anchored(KSRC, SEAM, "    /* MUTANT: the one road's refusal removed */\n", 'b456e-seam-cut'), "    if (heldOnMachine(profileId)) throw remoteHeldAsk('a forward');\n", "    /* MUTANT: the forward's refusal removed */\n", 'b456e-seam-cut'), 'b456e-seam-cut');
     const rc = await roads(KSEAM, 'seam-roads-control');
     ok(rc.calls.some((c) => / status$/.test(c)) && rc.calls.includes('forwardCdp'), `CONTROL (the one road's refusals removed, a copy): the clock asks the machine about the held record, and the forward is opened (${rc.calls.join(', ')}) — the census leg is RED on it`, rc.calls);
@@ -917,7 +918,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     const dd = await delOf(await scene(KR, 'doubt', 'law-del-doubt', { todos: tray() })), da = await delOf(await scene(KR, 'away', 'law-del-away'));
     ok(dd.verdict === 'browser_held' && /was not deleted: it is kept on a paired machine, and nothing is removed there/.test(dd.words) && dd.asked.length === 0 && dd.stands && da.verdict === 'browser_held' && da.asked.length === 0 && da.stands,
       'r12694 (d) D1: Delete of a paired machine\'s profile with no record, in the doubt and in away — refused by name, zero calls, the profile stands', { dd, da });
-    const D1L = "    if (unsettledPaired(p) && !['held', 'copy'].includes(keepsFolderOf(id, p))) return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };   // r12781 T6: a removal that asks nothing of the machine (a record only) passes; r12862 W4: a one-time profile is never paired (B.newProfileRecord's ephemeral branch: host null; updateProfileNow refuses it) — unsettledPaired is false for it by construction\n";   // r12862 W4: the Delete refusal's line as it reads now
+    const D1L = "    if (unsettledPaired(p) && !['held', 'copy', 'elsewhere'].includes(keepsFolderOf(id, p))) return { ok: false, code: 'browser_held', error: unsettledWords(p, 'deleted') };   // r12781 T6: a removal that asks nothing of the machine (a record only) passes; r12862 W4: a one-time profile is never paired (B.newProfileRecord's ephemeral branch: host null; updateProfileNow refuses it) — unsettledPaired is false for it by construction\n";   // r12862 W4: the Delete refusal's line as it reads now
     const KND = MJ.load('src/server/browser-keeper.js', anchored(anchored(KSRC2, D1L, "    /* MUTANT: the Delete's refusal removed */\n", 'r12694-no-d1'), BELT, "    if (false) throw namedError('browser_held',", 'r12694-no-d1'), 'r12694-no-d1');
     const dr = await delOf(await scene(KND, 'doubt', 'law-del-red'));
     ok(dr.asked.some((c) => / remove$/.test(c)), `CONTROL (the Delete's refusal and the belt removed, a copy): the machine is asked to remove the folder (${dr.asked.join(', ')}) — the (d) leg is RED on it`, dr);
