@@ -294,7 +294,7 @@ await section('④', async () => {
   const open = await bounded(PPM, true), before = open.got; open.site.push('two'); await turn(1); const after = open.got; open.site.complete = true; open.site.push(null); await until(() => open.got.endsWith('\r\n0\r\n\r\n'), 'its own end');
   ok(before.includes('one') && !before.includes('two') && after.includes('two') && open.said.length === 0 && !open.sock.destroyed, '④ an answer that goes well has no bound: silent for three bounds, its next piece goes through at once, its end is its own', [before, after, open.said]);
   const brk = async (M) => { const x = await bounded(M, false); const early = [...x.said]; x.site.destroy(new Error('gone')); await turn(3 * B); return [early.length, ...x.said, x.sock.destroyed]; };
-  const late = await brk(PPM), lateRed = await brk(require(copy('    timer = setTimeout(() => { say(\'late\'); res.destroy(); }, boundMs); if (timer.unref) timer.unref();\n', '', 'the bound', 'no-bound')));
+  const late = await brk(PPM), lateRed = await brk(require(copy('    timer = setTimeout(() => { told(say, \'late\'); res.destroy(); }, boundMs); if (timer.unref) timer.unref();\n', '', 'the bound', 'no-bound')));
   ok(JSON.stringify(late) === JSON.stringify([0, 'aborted', 'late', true]), '④ a broken answer whose browser takes nothing: its connection ends at the bound, said as late', late);
   ok(JSON.stringify(lateRed) === JSON.stringify([0, 'aborted', false]), '④ RED (no bound, in a copy): the connection still stands after three bounds', lateRed);
   });
@@ -307,8 +307,14 @@ await section('④', async () => {
   // a throw of a step of the hub's own: beside the closed word its class and its frames, never its message
   const thrown = async (M) => { const lines = [], x = serve(M, true, { steps: [function hubStep() { throw new TypeError('the words of a site'); }], log: { warn: (l) => lines.push(l) } }); await until(() => /\r\n\r\n[^]*\n$/.test(x.got), 'the plain reply'); return [x.got.slice(0, 13), [...x.said], lines]; };
   await section('④ a step that throws', async () => {
-  const own1 = await thrown(PPM), own2 = await thrown(require(copy(' if (word === \'step\') tell(err, STEP_MET);', '', 'the error handed on', 'untold')));
+  const own1 = await thrown(PPM), own2 = await thrown(require(copy(' if (word === \'step\') told(tell, err, STEP_MET);', '', 'the error handed on', 'untold')));
   ok(own1[0] === 'HTTP/1.1 502 ' && JSON.stringify(own1[1]) === '["step"]' && own1[2].length === 1 && /^\[proxy\] a failure with no code, in a step of a site's answer: TypeError at hubStep /.test(own1[2][0]) && !own1[2][0].includes('the words') && own2[0] === 'HTTP/1.1 502 ' && own2[2].length === 0, '④ a step of the hub\'s own that throws: the plain reply, the closed word, and the error\'s class and frames in the journal, never its message (RED, not handed on, in a copy: it reads as a fault of the site)', [own1, own2]);
+  });
+  // a journal word that throws is no fault of the answer
+  await section('④ a journal word that throws', async () => {
+  const mute = async (M) => { const x = serve(M, true, { steps: [function hubStep() { throw new TypeError('x'); }], say() { throw new Error('no journal'); } }); await until(() => /\r\n\r\n[^]*\n$/.test(x.got) || x.said.length, 'its end'); return [x.got.slice(0, 13), ...x.said]; };
+  const m1 = await mute(PPM), m2 = await mute(require(copy('{ try { to(...words); } catch { /* the answer first */ } };', '{ to(...words); };', 'the word in a try', 'loud-word')));
+  ok(JSON.stringify([m1, m2]) === JSON.stringify([['HTTP/1.1 502 '], ['', 'to the door']]), '④ a fault whose journal word throws: the browser still gets the plain reply; RED (the word not in a try, in a copy): the throw reaches the door in its place', [m1, m2]);
   });
   // the compressor emptied before the end: without it the browser holds none of the page the hub had read
   const full = await ask(DULL, DULL.sealed('/small'), { headers: GZ }), lost = await ask(DULL, DULL.sealed('/abortedpage'), { headers: GZ });
@@ -322,8 +328,9 @@ await section('⑥', async () => {
   ok(JSON.stringify(talks) === JSON.stringify([['own', 'HTTP/1.1 101 ', true, null], ['sealed', 'HTTP/1.1 101 ', true, null]]), '⑥ a page\'s socket on both roads, through server.js\'s own dispatcher: it opens and carries both ways (RED in ②: the release\'s hub ends at the own road\'s)', talks);
   });
   await section('⑥ an address nobody can read', async () => {
-  const got = []; for (const road of ['own', 'sealed']) for (const a of Object.values(UNREAD)) { const w = await socketEnd(H, H.at(road, a)), page = await ask(H, H.at(road, a)); got.push([road, a, w.text.slice(0, 13), page.status, page.how]); }
-  ok(got.every((g) => g[2] === 'HTTP/1.1 400 ' && g[3] === 400 && g[4] === 'whole'), '⑥ an address the package\'s parser cannot read, asked by a socket and by a page, on both roads: refused (400)', got);
+  const got = []; for (const road of ['own', 'sealed']) for (const a of Object.values(UNREAD)) { const w = await socketEnd(H, H.at(road, a)), page = await ask(H, H.at(road, a), { headers: { 'accept-language': 'zh' } }); got.push([road, a, w.text.slice(0, 13), page.status, page.how, page.text.includes(PPM.UNREAD_WORDS.zh)]); }
+  const other = []; for (const road of ['own', 'sealed']) other.push((await ask(H, H.at(road, 'httpx://site.example.com/'))).text.includes(PPM.SCHEME_WORDS.en));
+  ok(got.every((g) => g[2] === 'HTTP/1.1 400 ' && g[3] === 400 && g[4] === 'whole' && g[5]) && other.every(Boolean), '⑥ an address the package\'s parser cannot read, asked by a socket and by a page, on both roads: refused (400), and the page says that it cannot be read; one of another scheme is told «only http or https»', [got, other]);
   });
   // A SOCKET THE SITE DOES NOT OPEN, on the own road: the browser's is ended, and nothing of it is left at the site
   const GONE = await deadPort();   // a port nothing listens at
@@ -341,7 +348,17 @@ await section('⑥', async () => {
   const stand = (M, opts, config) => doorOf(M.answered(require('unblocker'), { prefix: '/proxy/', ...config }, opts).onUpgrade);
   await section('⑥ a site that says nothing', async () => {
   const n0 = seen.asked.length, late = await socketEnd(await stand(PPM, { socketMs: 300 }), H.own('/silentsocket')); await until(() => !seen.asked.slice(n0).includes('/silentsocket') || seen.over.includes('/silentsocket'), 'its end at the site');   // a machine that stood still for the whole bound: the site was never asked
-  ok(late.text.startsWith('HTTP/1.1 502 '), '⑥ a site that says nothing to a socket\'s ask: ended at the bound, at the site too', late.text);
+  const never = await started(await stand(require(copy('const bound = setTimeout(unanswered, socketMs);', 'const bound = setTimeout(() => { }, socketMs);', 'the bound of an unanswered ask', 'no-ask-bound')), { socketMs: 100 }), '/silentsocket'); await new Promise((r) => setTimeout(r, 300)); await three(H);
+  ok(late.text.startsWith('HTTP/1.1 502 ') && PPM.SOCKET_ANSWER_MS === 30000 && never.how === null && never.text === '', '⑥ a site that says nothing to a socket\'s ask: ended at the bound (30 s where it ships), at the site too; RED (no bound, in a copy): after three bounds and three later pages the browser still waits', [late.text, never.how, never.text]); never.sock.destroy();
+  });
+  // a refused browser that goes on writing: the refusal is over on both sides, though nobody read what it wrote before
+  await section('⑥ a refused browser that goes on writing', async () => {
+  const wrote = async (M) => {
+    const P = M.create({ hubAddrs: () => [], log: { warn() { }, log() { } } }), s = await doorOf((q, so, head) => { until(() => so.readableLength > 0, 'the browser\'s words').then(() => P.upgrade(q, so, head)); });
+    const w = socketAsk(s, `/sealed/${'x'.repeat(24)}/http://site.example.com/socket`); await until(() => s.ends.length, 'the ask at the door'); w.sock.write('more words'); await until(() => w.how, 'its end'); return { w, over: () => s.ends[0].destroyed };
+  };
+  const read = await wrote(PPM); await until(read.over, 'the refused connection\'s end'); const unread = await wrote(require(copy(' if (typeof socket.resume === \'function\') socket.resume(); socket.end(', ' socket.end(', 'what it wrote read on', 'unread'))); await three(H);
+  ok(read.w.text === 'HTTP/1.1 410 Gone\r\nContent-Length: 0\r\n\r\n' && unread.w.text === read.w.text && !unread.over(), '⑥ a refused socket whose browser goes on writing: its connection is over; RED (what it wrote left unread, in a copy): three later pages have come and gone, and the hub still holds it', [read.w.text, unread.w.text, unread.over()]);
   });
   await section('⑥ a login that is revoked', async () => {
   const revoked = async (M) => { const s = await stand(M), w = await started(s, '/socket'); await until(() => w.text.includes('\r\n\r\n'), 'the handshake'); seen.over.length = 0; s.ends[0].destroy(); await until(() => w.how, 'the browser\'s end'); };

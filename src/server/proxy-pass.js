@@ -166,6 +166,9 @@ const SCHEME_WORDS = Object.freeze({
   zh: '只有 http 或 https 地址可以经 VibeSpace 的内置浏览器打开。',
   ja: 'VibeSpace の内蔵ブラウザで開けるのは http または https のアドレスだけです。',
 });
+const UNREAD_WORDS = Object.freeze({ en: 'VibeSpace cannot read this address.', zh: 'VibeSpace 无法识别这个地址。', ja: 'VibeSpace はこのアドレスを読み取れません。' });
+/** what the browser is told of a refused address: one that names no scheme anybody could read is not told «only http or https» */
+const schemeWords = (reqUrl, prefix, lang) => { const w = packageScheme(reqUrl, prefix) ? SCHEME_WORDS : UNREAD_WORDS; return w[lang] || w.en; };
 /** M2 (主开发 r11830): UNDER A PASS ONLY NAMED RESPONSE HEADERS PASS — the answer is served FROM THE HUB's ORIGIN, and a header that
  *  acts on the origin or the host (Clear-Site-Data, NEL / Report-To / Reporting-Endpoints, Strict-Transport-Security, Alt-Svc,
  *  Accept-CH, Service-Worker-Allowed, Set-Login, Origin-Agent-Cluster, WWW-Authenticate, Link …) would act on the HUB's. A list
@@ -395,10 +398,11 @@ function siteAnswer(data, { res, steps, fitting, lang, say, tell, boundMs }) {
   const site = data.remoteResponse, onto = new Map(), heard = new Set(), spent = new Set();   // onto: a stream → { next, piped }, where its bytes go
   let last = null, broken = false, started = false, done = false, timer = null;
   const plain = () => { done = true; failureReply(res, Object.assign(new Error('a site\'s answer could not be read'), { code: 'EANSWER' }), lang()); };
+  const told = (to, ...words) => { try { to(...words); } catch { /* the answer first */ } };
   const fault = (word, err) => {
     if (broken) return;
-    broken = true; say(word); if (word === 'step') tell(err, STEP_MET);
-    timer = setTimeout(() => { say('late'); res.destroy(); }, boundMs); if (timer.unref) timer.unref();
+    broken = true; told(say, word); if (word === 'step') told(tell, err, STEP_MET);
+    timer = setTimeout(() => { told(say, 'late'); res.destroy(); }, boundMs); if (timer.unref) timer.unref();
     if (!site.complete && !site.destroyed) site.destroy();
   };
   const refuse = (word, err) => { fault(word, err); if (!done) plain(); };
@@ -443,7 +447,7 @@ function siteAnswer(data, { res, steps, fitting, lang, say, tell, boundMs }) {
     const lines = data.headers['set-cookie'];
     if (Array.isArray(lines)) {   // a cookie line the package cannot write is dropped alone, and the page served
       const kept = lines.filter(fitting);
-      if (kept.length < lines.length) { say('head'); if (kept.length) data.headers['set-cookie'] = kept; else delete data.headers['set-cookie']; }
+      if (kept.length < lines.length) { told(say, 'head'); if (kept.length) data.headers['set-cookie'] = kept; else delete data.headers['set-cookie']; }
     }
     for (const step of steps) {
       const was = data.stream; step(data);
@@ -775,9 +779,10 @@ function endSocketPlainly(socket, err, say) {
   if (say) { try { say(err); } catch { /* the answer first */ } }
   endSocketWith(socket, FAILURE_KINDS[failureKind(err)].status);
 }
-/** a socket's ask answered with a status and no body, its connection over */
+/** a socket's ask answered with a status and no body, its connection over: what the browser goes on writing is read to its end by nobody (left
+ *  unread, its own end behind it is never heard, and the connection stands for good) */
 function endSocketWith(socket, st) {
-  try { socket.end(`HTTP/1.1 ${st} ${http.STATUS_CODES[st] || ''}\r\nContent-Length: 0\r\n\r\n`); } catch { try { socket.destroy(); } catch { /* gone */ } }
+  try { if (typeof socket.resume === 'function') socket.resume(); socket.end(`HTTP/1.1 ${st} ${http.STATUS_CODES[st] || ''}\r\nContent-Length: 0\r\n\r\n`); } catch { try { socket.destroy(); } catch { /* gone */ } }
 }
 function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = null, hubAddrs = ownAddresses, isTailnetName = () => false, now = Date.now, max = MAX_LIVE, langOf = () => 'en', log = console, lookupMs = LOOKUP_MS, socketAnswerMs = SOCKET_ANSWER_MS, envProxy = envProxyOn, mono = () => performance.now(), keyOf = lawKey } = {}) {
   /** r12346 S6: the clause a sealed page's NETWORK failure (a name, a site) adds where the hub's own road uses its environment's proxy */
@@ -875,7 +880,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     const e = found && found.addr === clientAddr(req) ? found : null;   // r12270 M1: another address is answered as a pass that is gone
     const lang = langOf(req.headers && req.headers['accept-language']);
     if (!e) return goneWords(req, res, lang);
-    if (schemeRefused(full, `${PREFIX}${m[1]}/`)) return wordsPage(res, 400, SCHEME_WORDS[lang] || SCHEME_WORDS.en);   // M1: before the package
+    if (schemeRefused(full, `${PREFIX}${m[1]}/`)) return wordsPage(res, 400, schemeWords(full, `${PREFIX}${m[1]}/`, lang));   // M1: before the package
     // r12146 (1): A REFERER GOES ON ONLY UNDER THIS REQUEST's OWN PASS (the package then makes it the site's own address); every other —
     // the hub's own page under whatever name it was reached by, another pass's page (another site's address), anything else — is
     // dropped before the package reads it: an allow-list, nothing to keep true about which hosts are the hub's
@@ -893,11 +898,11 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
     const m = /^\/sealed\/([A-Za-z0-9_-]{24})\//.exec(String(req.url || ''));
     const found = m && live(m[1]);
     const e = found && found.addr === clientAddr(req) ? found : null;   // r12270 M1, the socket too
-    if (!e) { try { socket.end('HTTP/1.1 410 Gone\r\nContent-Length: 0\r\n\r\n'); } catch { /* gone */ } return; }
-    if (schemeRefused(req.url, `${PREFIX}${m[1]}/`)) { try { socket.end('HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n'); } catch { /* gone */ } return; }   // M1: before the package
+    if (!e) return endSocketWith(socket, 410);
+    if (schemeRefused(req.url, `${PREFIX}${m[1]}/`)) return endSocketWith(socket, 400);   // M1: before the package
     if (req.headers && req.headers.referer != null) { let own = false; try { own = new URL(String(req.headers.referer)).pathname.startsWith(`${PREFIX}${m[1]}/`); } catch { /* not an address */ } if (!own) delete req.headers.referer; }   // r12146 (1), the socket's road too
     handNoCookie(req);   // the follow, the socket too
-    if (!headerLaw(req, e, keyOf(String(req.url || ''), `${PREFIX}${m[1]}/`), 'socket')) { try { socket.end('HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\n\r\n'); } catch { /* gone */ } return; }   // r12151 step two: a handshake carries no page header (r12542 F1: refused by name)
+    if (!headerLaw(req, e, keyOf(String(req.url || ''), `${PREFIX}${m[1]}/`), 'socket')) return endSocketWith(socket, 431);   // r12151 step two: a handshake carries no page header (r12542 F1: refused by name)
     sealFirstWrite(socket);   // M4: the handshake head under the seal's own list
     // r12346 W3: a site that answers the socket ask with a PLAIN answer leaves the browser's socket standing (the package neither writes
     // nor ends it): ended plainly after socketAnswerMs, the bound cleared at the first write (the handshake head) and at the close
@@ -929,7 +934,7 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   function ownRoad(langOfReq = langOf) {
     const road = async function ownRoadDoor(req, res, next) {
       const full = String(req.originalUrl || req.url || '');
-      if (schemeRefused(full, '/proxy/')) { const lw = langOfReq(req.headers && req.headers['accept-language']); return wordsPage(res, 400, SCHEME_WORDS[lw] || SCHEME_WORDS.en); }   // M1: before the package
+      if (schemeRefused(full, '/proxy/')) return wordsPage(res, 400, schemeWords(full, '/proxy/', langOfReq(req.headers && req.headers['accept-language'])));   // M1: before the package
       const target = full.replace(/^\/proxy\//, '');
       let j; try { j = await ownOf(target); } catch { j = { ok: false }; }
       const lang = langOfReq(req.headers && req.headers['accept-language']);
@@ -972,4 +977,4 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   return { mint, keep, live, door, upgrade, schemeRefused, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size), learned: () => [...learnedNames.keys()] };   // schemeRefused too: server.js's upgrade dispatcher asks it of this object for every socket of the own road
 }
 
-module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, answered, faultSayer, headFits, endBroken, headOf, ANSWER_FAULTS, ANSWER_BOUND_MS, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS, NO_MARK_SEAL, DOCUMENT_ACCEPT, noMarkSubresource, COOKIE_PRELUDE, STORAGE_PRELUDE, STORAGE_HOLD_MAX, DOCUMENT_TAGS, DOCUMENT_DESTS, documentAsked, documentStart, storagePrelude };
+module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, answered, faultSayer, headFits, endBroken, headOf, ANSWER_FAULTS, ANSWER_BOUND_MS, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, UNREAD_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS, NO_MARK_SEAL, DOCUMENT_ACCEPT, noMarkSubresource, COOKIE_PRELUDE, STORAGE_PRELUDE, STORAGE_HOLD_MAX, DOCUMENT_TAGS, DOCUMENT_DESTS, documentAsked, documentStart, storagePrelude };
