@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, anchored, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { startChrome } from './cdp-page-target.mjs';
+import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (the train's census, test-start-scrub-debt; 主开发 r12957): THE ONE SCRUB of this suite's browser start
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -246,7 +247,7 @@ console.log('③ the storage in memory, in a real browser');
     await cmd('Page.navigate', { url: `http://127.0.0.1:${s.address().port}/top3` });
     return { s, atHub };
   };
-  const factOf = async (read, done, tries = 200) => { let v = null; for (let i = 0; i < tries; i++) { try { v = await read(); } catch { v = null; /* loading */ } if (done(v)) return v; await sleep(100); } return v; };
+  const factOf = async (read, done, tries = 200) => { let v = null; for (let i = 0; i < tries; i++) { try { v = await read(); } catch { v = null; /* loading */ } if (done(v)) return v; await sleep(100); } return markTimedOut(v, tries * 100, 'a fact of the page'); };
   const sceneOf = async (Mod, view, sandbox) => { const h = await hubOf(Mod, view, '/page', sandbox), store = await factOf(() => evalJs('window.__store'), (v) => !!v); await closedIn(h.s, 3000, 'the hub of ' + view); return { store, sent: h.atHub }; };
   const real = await sceneOf(PPM, 'chrome-store'), store = real.store;
   const noStep = await sceneOf(MU3.load('src/server/proxy-pass.js', anchored(SRC3, ', sealedResponse, storagePrelude] });', ', sealedResponse] });', 'the storage step'), 'chrome-nostore'), 'chrome-store-red'), storeRed = noStep.store;

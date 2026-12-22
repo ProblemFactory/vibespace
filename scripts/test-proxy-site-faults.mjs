@@ -22,7 +22,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { Duplex, Readable } from 'node:stream';
-import { anchored, scratchDir } from './scratch.mjs';
+import { anchored, deadPort, scratchDir } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { endChild } from './lib/ends-by-identity.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -171,7 +171,7 @@ const BLUNT = cutAll([
   ['try { URLL.parse(\'http://a:b/\'); } catch { /* none */ } finally', 'try { /* not said */ } finally', 'the port\'s warning'],
   ['socketMs = SOCKET_ANSWER_MS } = {}', 'socketMs = 0 } = {}', 'the socket\'s end'],
 ], 'blunt');
-const [H, OLD, DULL] = await Promise.all([REAL, BARE, BLUNT].map(hub));
+const [H, OLD, DULL] = await Promise.all([REAL, BARE, BLUNT].map((m) => hub(m)));
 
 // ① ONE HUB UNDER EVERY FAULT
 await section('①', async () => {
@@ -296,7 +296,7 @@ await section('⑥', async () => {
   const got = []; for (const road of ['own', 'sealed']) for (const a of Object.values(UNREAD)) { const w = await socketEnd(H, H.at(road, a)), page = await ask(H, H.at(road, a)); got.push([road, a, w.text.slice(0, 13), page.status, page.how]); }
   ok(got.every((g) => g[2] === 'HTTP/1.1 400 ' && g[3] === 400 && g[4] === 'whole'), '⑥ an address the package\'s parser cannot read, asked by a socket and by a page, on both roads: refused (400)', got);
   // A SOCKET THE SITE DOES NOT OPEN, on the own road: the browser's is ended, and nothing of it is left at the site
-  const GONE = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });   // a port nothing listens at
+  const GONE = await deadPort();   // a port nothing listens at
   const started = async (h, p) => { const n = seen.asked.length, w = socketAsk(h, h.own(p)); await until(() => seen.asked.slice(n).includes(p) || w.how, `the site's ask for ${p}`); return w; };
   const three = async (h) => { for (let i = 0; i < 3; i++) await ask(h, h.sealed('/small')); };   // three later pages have come and gone
   const no = await socketEnd(H, H.own('/nosocket')), away1 = await started(H, '/silentsocket'); away1.sock.end();

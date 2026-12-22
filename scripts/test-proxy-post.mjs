@@ -486,7 +486,7 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const DOC = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';   // what a browser's navigation names in its Accept (over plain http its only mark)
   const pages = { '/doc': placeOf(SHAPES.head).text, '/header': placeOf(SHAPES.headerTag).text, '/bare': placeOf(SHAPES.noDoctype).text, '/json': SHAPES.json, '/part': SHAPES.part, '/accent': '<!doctype html><html><head><title>é — 中文 — 🙂</title></head><body>é</body></html>' };
   const typeOf = (u) => (u === '/plain' ? 'text/plain' : u === '/xhtml' ? 'application/xhtml+xml' : ['/gbk', '/uncoded'].includes(u) ? 'text/html' : 'text/html; charset=utf-8');
-  pages['/gbk'] = Buffer.from('<!doctype html><html><head><meta charset="gbk"><title>\xD6\xD0\xCE\xC4</title></head><body>\xD6\xD0\xCE\xC4</body></html>', 'latin1');   // «中文» in GBK, the coding named in a meta tag alone
+  pages['/gbk'] = Buffer.from('<!doctype html><html><head><meta charset="gbk"><title>\xD6\xD0\xCE\xC4</title> </head><body>\xD6\xD0\xCE\xC4</body></html>', 'latin1');   // «中文» in GBK, the coding named in a meta tag alone; the space after the title puts it into the piece the script's step holds (the package keeps a page's last word back)
   pages['/uncoded'] = pages['/accent'];   // UTF-8 with no coding named anywhere
   pages['/plain'] = pages['/doc']; pages['/xhtml'] = '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>x</body></html>';
   pages['/download'] = pages['/doc']; pages['/saved'] = pages['/doc']; pages['/named'] = pages['/doc']; pages['/fragment'] = '<style>.a{}</style><div>a part</div>';   // a fragment that begins as a document may
