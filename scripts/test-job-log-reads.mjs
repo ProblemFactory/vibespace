@@ -1340,15 +1340,21 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
     const sets = code.match(/\._gone(?:Proven|At)\s*=(?!=)[^;]*;/g) || [];
     if (sets.length !== 1 || !/= true;$/.test(sets[0])) found.push(`the proof is set as ${sets.join(' ') || 'nothing'}`);
     for (const l of code.split('\n')) if (/\._gone(?:Proven|At)\b/.test(l) && /(?:<|>)=?\s*(?:Number\()?(?:run|r)\._gone|\._gone(?:Proven|At)\)?\s*(?:<|>)/.test(l)) found.push('compared with a time: ' + l.trim().slice(0, 120));
-    if (/askedAt|askedMono|now\(\)/.test(body('  _exitAnswer(job, run, road, given = null) {'))) found.push('the exit answer reads a time');
+    // …under whatever name: neither the exit answer nor what decides that one is OWED holds a time or an order; the read's one order is the bound record's look
+    const orders = (x) => (x.match(/(?<!=)>|</g) || []).length, owedAt = code.indexOf('  _exitOwed(run, exA) { '), answer = body('  _exitAnswer(job, run, road, given = null) {'), owed = owedAt < 0 ? '' : code.slice(owedAt, code.indexOf('\n', owedAt));
+    if (/askedAt|askedMono|now\(\)/.test(answer) || orders(answer)) found.push('the exit answer reads a time');
+    if (!owed || /askedAt|askedMono|now\(\)/.test(owed) || orders(owed)) found.push('what is owed reads a time');
     const reads = body('  _recRead(job, run, name, { lift = false } = {}) {');
     if (!/const gone = name === 'exit\.json' && afterProof;/.test(reads)) found.push('what is kept is not decided by the ask\'s own note');
+    if (orders(reads) !== 1 || !/name === 'bound\.json' && askedAt >= spawnOf\(run\)/.test(reads)) found.push('the read orders more than the bound record\'s look');
     if (!(reads.indexOf('const afterProof = run._goneProven === true;') > 0 && reads.indexOf('const afterProof') < reads.indexOf('this._recAsk('))) found.push('the note is not made at the ask');
     return found;
   };
   const law = byClock(jsrc), lawR = byClock(RELEASE_LINES.reduce((t, [a, b]) => editAnchor(t, a, b, F), jsrc));
   ok(law.length === 0, '(v2) THE LAW OVER src/jobs.js: the proof is a mark with no time, the ask notes it before it is queued, and neither the keeping nor the exit answer compares two times', law);
-  ok(lawR.length >= 4, 'RED (the release\'s lines): each of them is named', lawR);
+  ok(lawR.length >= 5, 'RED (the release\'s lines): each of them is named', lawR);
+  const other = byClock(editAnchor(jsrc, '  _exitOwed(run, exA) { return !!exA && (', '  _exitOwed(run, exA) { return !!exA && (run._provenWhen > exA.readWhen || ', F));
+  ok(other.length === 1 && other[0] === 'what is owed reads a time', 'RED (two times compared under other names where an answer is judged owed): named', other);
 }
 
 console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s first turn nothing of the data folder is read on the loop: the boot\'s late door awaits its records on the line; the archive\'s first read is asked off it');
