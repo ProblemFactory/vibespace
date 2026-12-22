@@ -2,7 +2,7 @@
 // test-walk-reach-census — A SUITE THAT WALKS A DIRECTORY DECLARES IT (主开发 r14867 (2)(b), lane bl-ci, 2026-12-21).
 // The gate's reader (scripts/ci.mjs suiteInputs / fileExpansion) sees a path only as a LITERAL: a suite that lists a top
 // directory (scripts, src, docs, public, data/bin) — a directory listing on a path built from the bare directory's name, or
-// git ls-files with that pathspec, or the gate's own listSuiteFiles — reads every file in it, and is selected for a change
+// git ls-files with that pathspec (trackedFiles(REPO, 'src') too), or the gate's own listSuiteFiles — reads every file in it, and is selected for a change
 // there only when some chain of literals happens to reach that file (the four reds of the backtest, CLOSURE453: test-anchor-
 // census's and test-agent-end-census's walks of scripts/ held only by such chains).
 // THE LAW (主开发 r14874 (1)): every directory a suite's code walks is DECLARED in scripts/ci.mjs WALKS — one table beside the
@@ -17,15 +17,18 @@
 // A directory held in a NAME is seen only when the call's own line sets it from a list (['scripts', 'scripts/lib'].flatMap((d)
 // => …(d)…), test-agent-end-census's form).
 // WHAT IT DOES NOT SEE, by name: a directory set in a name on another line or at run time (const D = 'src'; … readdirSync(D));
-// a path built in a template (`${REPO}/src`); a listing through fs under another name (FS.readdirSync); a listing of the WHOLE
-// tree with no pathspec (trackedFiles(repo) alone, git ls-files alone — the every-gate riders' class, ci.mjs 4723); trackedFiles
-// with a directory handed to it (trackedFiles(REPO, 'src')) — the helper's own text names none.
+// a directory handed to a walker the suite or a helper declares, whose listing takes its parameter (walk('src') — a name set on
+// another line, the same limit); a path built in a template (`${REPO}/src`); a listing through fs under another name
+// (FS.readdirSync); a listing of the WHOLE tree with no pathspec (trackedFiles(repo) alone, git ls-files alone — the every-gate
+// riders' class, ci.mjs 4723).
 //   §1 THE CONTROLS (planted texts, the reader over them): a walker the table does not hold is red; held with its directory,
 //      green; an entry whose suite walks nothing, or a directory it does not walk, is red; a walk in a comment is none; a helper
 //      binding the suite calls carries the walk of the private function it calls, one it imports and never uses carries none; a
 //      twin carries its walk; git ls-files with a pathspec, the data/bin pair, listSuiteFiles and a list on the call's own line
 //      are walks; a list set on another line is not seen (the limit, planted); a listing behind a spread is a walk, the suite's own
-//      and a helper's called behind one, and a member's of another object is none — RED: the release's rule sees neither.
+//      and a helper's called behind one, and a member's of another object is none — RED: the release's rule sees neither; a
+//      directory handed to trackedFiles is a walk of it (the suite's own call, one behind a spread, a helper's), a file or nothing
+//      handed is none — RED: the reader without that rule sees none of the three.
 //   §2 THE TABLE: every row of SUITES read; the list printed (each walker, each directory, where its walk stands); WALKS equal
 //      to the walks; the gate's walk holds every entry as a prefix of its suite; WALKS sorted by name.
 import './scratch.mjs';
@@ -43,14 +46,17 @@ const ok = (c, msg, extra) => { if (typeof c !== 'boolean') throw new TypeError(
 const LISTERS = ['read' + 'dirSync', 'read' + 'dir', 'open' + 'dirSync', 'open' + 'dir', 'glob' + 'Sync'];
 /** THE RULE of where a name stands by itself: no word character and no member dot before it. A spread's three dots are no member
  *  access — `[...fs.<lister>(…)]` lists the directory (主开发 r15336: read as one, it hid 14 walks). The release's own rule, the
- *  last dot of `...` taken for a member access, is kept for its red leg alone (§1). */
-const readerRule = (head) => ({
+ *  last dot of `...` taken for a member access, is kept for its red leg alone (§1). `tracked` = the tree's tracked files under a
+ *  directory handed to the call (主开发 r15351): git ls-files with that pathspec, and only the call names the directory. */
+const readerRule = (head, { tracked = true } = {}) => ({
   head,
   list: new RegExp(`${head}(?:fs\\.|fsp\\.|promises\\.)?(?:${LISTERS.join('|')})\\s*\\(`, 'g'),
   lister: new RegExp(`${head}${'listSuite' + 'Files'}\\s*\\(`, 'g'),
   names: new RegExp(`${head}[A-Za-z_$][\\w$]*`, 'g'),
+  tracked: tracked ? new RegExp(`${head}${'tracked' + 'Files'}\\s*\\(`, 'g') : null,
 });
-const RULE = readerRule('(?:(?<![\\w$.])|(?<=\\.\\.\\.))'), DOT_BLIND_RULE = readerRule('(?<![\\w$.])');
+const STANDS = '(?:(?<![\\w$.])|(?<=\\.\\.\\.))';
+const RULE = readerRule(STANDS), DOT_BLIND_RULE = readerRule('(?<![\\w$.])', { tracked: false }), HELPER_BLIND_RULE = readerRule(STANDS, { tracked: false });
 const LS_FILES = 'ls-' + 'files';
 const BARE = /(['"])(scripts|src|docs|public|data\/bin)\1/g;
 const DATA_BIN = /(['"])data\1\s*,\s*(['"])bin\2/;
@@ -77,6 +83,7 @@ export function walksIn(b, rule = RULE) {
     for (const arr of head.matchAll(/\[[^[\]\n]*\]/g)) for (const x of arr[0].matchAll(BARE)) add(x[2] + '/', m.index);
   }
   for (const m of b.matchAll(rule.lister)) add('scripts/', m.index);
+  if (rule.tracked) for (const m of b.matchAll(rule.tracked)) for (const x of argsAt(b, m.index + m[0].length - 1).matchAll(BARE)) add(x[2] + '/', m.index);
   for (let at = b.indexOf(`'${LS_FILES}'`); at >= 0; at = b.indexOf(`'${LS_FILES}'`, at + 1)) {
     const nl = b.indexOf('\n', at), rest = b.slice(at, nl < 0 ? b.length : nl);
     for (const x of rest.matchAll(BARE)) add(x[2] + '/', at);
@@ -177,7 +184,7 @@ export function tableFindings(found, table) {
 // ── §1 THE CONTROLS ─────────────────────────────────────────────────────────────────────────────────────────────────────
 console.log('§1 the controls — the reader over planted texts');
 {
-  const L = LISTERS[0], SF = 'listSuite' + 'Files', LS = LS_FILES;
+  const L = LISTERS[0], SF = 'listSuite' + 'Files', LS = LS_FILES, TF = 'tracked' + 'Files';
   const head = "import fs from 'node:fs';\nimport path from 'node:path';\nimport { execFileSync } from 'node:child_process';\nconst R = '/r';\n";
   const files = {
     'scripts/test-p-bare.mjs': head + `const xs = fs.${L}(path.join(R, 'src'));\n`,
@@ -195,6 +202,11 @@ console.log('§1 the controls — the reader over planted texts');
     'scripts/test-p-spread-helper.mjs': head + "import { walkIt } from './h-walk.mjs';\nconst hs = ['a', ...walkIt()];\n",
     'scripts/test-p-spread-space.mjs': head + "import * as H from './h-walk.mjs';\nconst hs = [...H.walkIt()];\n",
     'scripts/test-p-member.mjs': head + `const tree = {};\nconst ts = tree.${L}(path.join(R, 'src'));\n`,
+    'scripts/test-p-tracked.mjs': head + `import { ${TF} } from './h-tracked.mjs';\nconst gs = ${TF}(R, 'src', 'data/bin');\n`,
+    'scripts/test-p-tracked-spread.mjs': head + `import { ${TF} } from './h-tracked.mjs';\nconst gs = ['a', ...${TF}(R, 'docs')];\n`,
+    'scripts/test-p-tracked-helper.mjs': head + "import { listed } from './h-tracked.mjs';\nlisted();\n",
+    'scripts/test-p-tracked-none.mjs': head + `import { ${TF} } from './h-tracked.mjs';\nconst gs = [${TF}(R), ${TF}(R, 'server.js')];\n`,
+    'scripts/h-tracked.mjs': head + `export function ${TF}(repo, ...specs) { return execFileSync('git', ['${LS}', '--', ...specs], { cwd: repo }); }\nexport function listed() { return ${TF}(R, 'public'); }\n`,
     'scripts/test-p-list-line.mjs': head + `const ms = ['scripts', 'scripts/lib'].flatMap((d) => fs.${L}(path.join(R, d)));\n`,
     'scripts/test-p-list-far.mjs': head + "const DIRS = ['src'];\n" + `const fs2 = DIRS.flatMap((d) => fs.${L}(path.join(R, d)));\n`,
   };
@@ -217,6 +229,12 @@ console.log('§1 the controls — the reader over planted texts');
   ok(JSON.stringify(spreads) === '{"own":["src/"],"helper":["scripts/"],"space":["scripts/"]}', 'a listing behind a spread is a walk: the suite\'s own ([\'server.js\', ...fs.<lister>(…)]), a helper\'s called behind one, a namespace\'s member called behind one', spreads);
   ok(dotBlind('test-p-spread').length === 0 && dotBlind('test-p-spread-helper').length === 0 && dotBlind('test-p-spread-space').length === 0 && JSON.stringify(dotBlind('test-p-bare')) === '["src/"]', 'RED (the release\'s rule, the last dot of ... taken for a member access): the same reader sees none of the three, and the plain listing still', { own: dotBlind('test-p-spread'), helper: dotBlind('test-p-spread-helper'), space: dotBlind('test-p-spread-space') });
   ok(w('test-p-member').length === 0, 'CONTROL: ONE dot is still a member access — another object\'s own method of that name is no walk', w('test-p-member'));
+  // 主开发 r15351: a directory handed to the tracked-file lister, whose own text names none
+  const helperBlind = (n) => suiteWalks(n, { read, rule: HELPER_BLIND_RULE }).map((x) => x.dir);
+  const handed = { own: w('test-p-tracked'), spread: w('test-p-tracked-spread'), helper: w('test-p-tracked-helper') };
+  ok(JSON.stringify(handed) === '{"own":["data/bin/","src/"],"spread":["docs/"],"helper":["public/"]}', 'a directory handed to the tracked-file lister is a walk of it: the suite\'s own call (two directories), one behind a spread, a helper\'s', handed);
+  ok(helperBlind('test-p-tracked').length === 0 && helperBlind('test-p-tracked-spread').length === 0 && helperBlind('test-p-tracked-helper').length === 0 && JSON.stringify(helperBlind('test-p-spread')) === '["src/"]', 'RED (the reader without that rule): the same three are no walk, and the listing behind a spread still is one', { own: helperBlind('test-p-tracked'), spread: helperBlind('test-p-tracked-spread'), helper: helperBlind('test-p-tracked-helper') });
+  ok(w('test-p-tracked-none').length === 0, 'CONTROL: the tracked-file lister handed nothing, or a file, walks no directory the table holds', w('test-p-tracked-none'));
   const viaHelper = suiteWalks('test-p-helper', { read });
   ok(JSON.stringify(viaHelper.map((x) => x.dir)) === '["scripts/"]' && /scripts\/h-walk\.mjs:inner/.test(viaHelper[0] && viaHelper[0].at), 'CONTROL: a helper binding the suite CALLS carries the walk of the private function it calls (said where)', viaHelper);
   ok(w('test-p-unused').length === 0, 'CONTROL: a helper binding imported and never used carries no walk', w('test-p-unused'));

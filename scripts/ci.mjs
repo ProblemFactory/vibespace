@@ -2292,7 +2292,7 @@ export const EXCLUDED = [
 ];
 
 // THE WALKS (主开发 r14867 (2) / r14874 (1), lane bl-ci, 2026-12-21): a suite whose CODE lists a top directory — a directory
-// listing on a path built from the bare directory's name, git ls-files with that pathspec, or listSuiteFiles — reads every file
+// listing on a path built from the bare directory's name, git ls-files or trackedFiles with that pathspec, or listSuiteFiles — reads every file
 // in it, and the walk below (suiteInputs) sees a path only as a LITERAL: such a suite was selected for a change there only when a
 // chain of literals happened to reach the changed file (the backtest's lost red, test-agent-end-census at ff4ac9d91). Each entry
 // is a suite's walked directories, read by suiteInputs exactly as a row's reads are (a prefix of its own, never a boot); ONE
@@ -2302,10 +2302,12 @@ export const WALKS = Object.freeze({
   'test-account-reset-door': ['src/'],
   'test-account-reset-door-controls': ['src/'],
   'test-agent-end-census': ['scripts/'],
+  'test-agent-leak-census': ['src/'],
   'test-anchor-census': ['scripts/'],
   'test-app-display-secrets': ['src/'],
   'test-app-manifest': ['data/bin/', 'src/'],
   'test-automation-keys': ['data/bin/', 'src/'],
+  'test-billing-slot-parity': ['src/'],
   'test-boot-sentinel': ['src/'],
   'test-brand-svg': ['public/'],
   'test-browser-human-pins': ['data/bin/'],
@@ -2333,6 +2335,7 @@ export const WALKS = Object.freeze({
   'test-ci-heavy-verdict-real': ['scripts/'],
   'test-claude-bash-edit-diff': ['data/bin/', 'src/'],
   'test-claude-retention': ['data/bin/', 'scripts/', 'src/'],
+  'test-claude-update-needs-nothing': ['data/bin/', 'src/'],
   'test-cli-registration': ['data/bin/', 'src/'],
   'test-cli-registration-reds': ['data/bin/', 'src/'],
   'test-cli-registry': ['data/bin/'],
@@ -2357,6 +2360,8 @@ export const WALKS = Object.freeze({
   'test-hub-sync-holds': ['src/'],
   'test-incident-recorder': ['src/'],
   'test-job-model': ['data/bin/', 'src/'],
+  'test-job-no-procfs': ['data/bin/', 'src/'],
+  'test-jobs-triage': ['data/bin/'],
   'test-ledger-boot-load': ['src/'],
   'test-ledger-readers-census': ['src/'],
   'test-ledger-rebuild': ['data/bin/', 'src/'],
@@ -2383,6 +2388,8 @@ export const WALKS = Object.freeze({
   'test-proxy-site-faults': ['src/'],
   'test-raw-filename': ['src/'],
   'test-reach-model': ['src/'],
+  'test-record-clear-census': ['data/bin/'],
+  'test-record-clear-census-interp': ['data/bin/'],
   'test-reset-credit-ui-pins': ['data/bin/'],
   'test-safe-fs-path-memory': ['src/'],
   'test-session-meta-synced': ['src/'],
@@ -2393,20 +2400,24 @@ export const WALKS = Object.freeze({
   'test-spend-rows-owner': ['data/bin/', 'scripts/', 'src/'],
   'test-start-door-census': ['data/bin/', 'src/'],
   'test-start-scrub-debt': ['scripts/'],
+  'test-stdout-registry': ['data/bin/'],
   'test-stop-rung': ['data/bin/', 'src/'],
   'test-store-held-page': ['src/'],
   'test-store-writer-lanes': ['src/'],
   'test-suite-files-parse': ['scripts/'],
   'test-task-injection': ['data/bin/', 'src/'],
   'test-taskbar-group': ['public/'],
+  'test-temp-rename-census': ['data/bin/', 'src/'],
+  'test-throwaway-boot': ['data/bin/', 'src/'],
   'test-ui-fit': ['public/'],
   'test-undeclared-names': ['data/bin/', 'src/'],
   'test-update-clean': ['src/'],
   'test-vault-job': ['src/'],
   'test-vault-job-wrapper': ['src/'],
   'test-vault-law': ['data/bin/', 'src/'],
+  'test-vault-secrets': ['data/bin/'],
   'test-vault-words': ['data/bin/', 'src/'],
-  'test-vendor-whitelist': ['src/'],
+  'test-vendor-whitelist': ['data/bin/', 'src/'],
   'test-windows-device-fs-pins': ['src/'],
   'test-worktree-userchan-ui': ['src/'],
   'test-wrapper-said-journal': ['src/'],
