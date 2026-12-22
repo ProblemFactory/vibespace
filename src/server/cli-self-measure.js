@@ -22,6 +22,8 @@
  * themselves). FAIL ⇒ the hold stays, the For-you item names WHICH observation differed; cannot-run / stopped ⇒ the same,
  * naming why. Bounds: late at 10 min (the item appears), killed at 20 min without a gate (cannot-run `timeout`; the gate's
  * own worst case is 17 min), the whole record at 30 min. A later variant that VOIDS the run or reaches off loopback revokes.
+ * THE MODELS OF A BUILD WITH NO SOURCE TEXT (主开发 r15178, r15231): a build whose program file cannot be read for them is ASKED, once for its
+ * version and bytes — a run of its own beside this check (askModels, below): `models` in the same file, nothing of a sign-in in it.
  * PACING (ruling R6): one run at a time; a FAIL never again for the same version + sha + PROBE_VERSION; cannot-run at the
  * next hub start or after 6 h; aborted never — and a person's «check again» (the item's press, POST
  * /api/accounts/cli-check-again, cookie only) runs it once more whatever the pacing. R4: every tick stats the file the
@@ -49,7 +51,7 @@ const FC = require('../fd-close.js');
 // B-574d (主开发 r5834 — the exported unsynced writer's callers, the derived stores last): the CLI builds' measured verdicts (cli-self-measure.json — whether a build
 // may use the long-lived token: a lost verdict measures that build again). SYNCHRONOUS BY THE RATE RULE (r4758): written only at a
 // measurement's transitions, through writeLedger() (keep(): a run's start, its PASS / FAIL, its record; keepCkpt(): the
-// checkpoint pair's verdict) — a rare event, never a cadence.
+// checkpoint pair's verdict; keepAsked(): what a build answered of its models) — a rare event, never a cadence.
 // A SYNCED REPLACE through the tree's one door (src/fd-close.js renameSynced) — the release renamed an UNSYNCED temp over it
 // (channel-store.js writeJsonAtomic). The bytes are the release's (`_`-prefixed keys dropped, one space); a write, sync, close or
 // rename that FAILS is the save's failed write — said as before —, the temp removed, the OLD file standing; only a file system with
@@ -60,8 +62,9 @@ function writeJsonAtomic(target, obj, say) {   // (not `file`: the sync-fs censu
 }
 const SR = require('../store-read.js');   // B-f276 (lane bl-scratch, slice hub-own-ledgers): the store-read law's answer of one read…
 const HOLD = require('../store-read-hold.js');   // …and the family's hold: torn bytes kept aside before anything reads them as empty
-const { cliVersionOf, OAT_IN_FILE_GATE, oatInFile, MINT_VARIANT, scopesOk } = require('../cli-caps.js'); // PURE — oatInFile is THE judge (law I)
+const { cliVersionOf, OAT_IN_FILE_GATE, oatInFile, MINT_VARIANT, scopesOk, askedText } = require('../cli-caps.js'); // PURE — oatInFile is THE judge (law I)
 const { CKPT_VARIANTS, CKPT_RESUME_VARIANT, RESUME_VERDICTS, RESUME_FENCE_VOIDS } = require('../ckpt-switch.js'); // PURE (row B-437e U1): the checkpoint pair's two variants of the same probe
+const CMC = require('../claude-model-catalog.js'); // PURE: the strict reader of what a program answers of its models (主开发 r15178), and the judge of a kept row
 const PROBE = require('../claude-oat-probe.js'); // SHARED: its constants here; the measurement itself runs only in the forked child
 
 const TYPICAL_MS = 271e3;          // the gate on 2.1.321, this box, 2026-11-09 (the hotfix lane's record: 68 + 70 + 133 s)
@@ -69,6 +72,7 @@ const LATE_MS = 10 * 60e3;         // past this the check is late: the For-you i
 const KILL_MS = 20 * 60e3;         // no gate by now ⇒ cannot-run `timeout` (the gate's worst case: 17 min, every turn timing out)
 const RECORD_MS = 30 * 60e3;       // the whole record (the three behind the gate)
 const RETRY_MS = 6 * 3600e3;       // a cannot-run is retried after this (or at the next hub start)
+const MODELS_MS = 3 * 60e3;        // the question to a build with no source text (one process, no turn): no answer by now ⇒ cannot-run `timeout`
 const TICK_MS = 60e3;              // law A: a ledger that did not read is read again no faster than this (the engine's tick)
 const VERSIONS_MAX = 20;
 // every check this process forked: a hub that exits takes them with it (the child also watches its IPC: a parent gone ⇒ it ends)
@@ -113,7 +117,8 @@ const verdictCodes = (gate) => OAT_IN_FILE_GATE.map((g) => `${g} ${(gate && gate
 function create({ accounts = () => null, dataDir, enabled = () => true, onMembersBack = () => { }, onCheckEnded = () => { }, app = null, log = (...a) => console.log(...a),
   event = (n, d) => global.__vsEvent?.(n, d), now = () => Date.now(), forkFn = null, probePath = require.resolve('../claude-oat-probe.js'),
   statIdentity = (cmd) => require('../machine-probes.js').cliBinaryIdentity(cmd), platform = process.platform, job = {}, bounds = {},
-  scratchBases = () => [process.env.XDG_RUNTIME_DIR, os.tmpdir(), '/tmp', '/var/tmp'].filter(Boolean), home = PROBE.REAL_HOME } = {}) {
+  scratchBases = () => [process.env.XDG_RUNTIME_DIR, os.tmpdir(), '/tmp', '/var/tmp'].filter(Boolean), home = PROBE.REAL_HOME,
+  noTextBuild = () => require('./cli-model-catalog.js').noTextBuild() } = {}) {
   if (!dataDir) throw new Error('cli-self-measure: dataDir is required');
   const file = path.join(dataDir, 'cli-self-measure.json');
   const scratchRoot = path.join(dataDir, 'cli-self-measure'); // .393's run dirs (swept); a run lives under scratchBase() now
@@ -130,16 +135,18 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     }
     return null;
   }
-  const B = { late: LATE_MS, kill: KILL_MS, record: RECORD_MS, retry: RETRY_MS, typical: TYPICAL_MS, tick: TICK_MS, ...bounds };
+  const B = { late: LATE_MS, kill: KILL_MS, record: RECORD_MS, retry: RETRY_MS, typical: TYPICAL_MS, tick: TICK_MS, models: MODELS_MS, ...bounds };
   const lifeStart = now();
   // law G4: the live answer every reader of an arm's `checking` facet asks (auto-resume liveCause) — this run, still checking, or null
   global.__vsCliCheckingNow = () => (run && !run.settled ? { cli: run.cli, startedAt: run.startedAt } : null);
+  // what a build answered of its models, for the line ⚙ Diagnostics has of that build (src/server/cli-registration.js status())
+  global.__vsCliModelsAsked = (v) => askedOf(v);
   // B-27e2 (主开发 r8274): what a press of claude's Update would hold while its new build is checked — the update door asks it BEFORE
   // it starts anything (src/server/cli-update.js): the accounts' preview and the last measured check's time to its gate (the newest
   // PASS on this hub's ledger; null where it holds none — the page then says «about five minutes»)
   const lastCheckMs = () => { let best = null; for (const byV of Object.values(ledger.binaries || {})) for (const r of Object.values(byV || {})) if (r && r.state === 'pass' && Number(r.gateMs) > 0 && (!best || (Number(r.endedAt) || 0) > (Number(best.endedAt) || 0))) best = r; return best ? Number(best.gateMs) : null; };
   global.__vsUpdateHoldPreview = () => { const a = accounts(); if (!a || typeof a.updateHoldPreview !== 'function') return null; const p = a.updateHoldPreview(); return p ? { ...p, aboutMs: lastCheckMs() } : null; };
-  let ledger = { schema: 1, binaries: {}, ckpt: {} }, read = false, loading = null;   // ckpt: B-437e U1's checkpoint pairs, beside the sign-in rows
+  let ledger = { schema: 1, binaries: {}, ckpt: {}, models: {} }, read = false, loading = null;   // ckpt: B-437e U1's checkpoint pairs, beside the sign-in rows; models: what a build with no source text answered of its models
   let readFail = null, readFailSaid = false; // law A: {code, at} of the last failed read — said ONCE per spell, retried no faster than the tick
   let run = null;           // {cli, sha, path, child, startedAt, gateAt, timer, attended, root, err}
   let viewKey = null;
@@ -154,7 +161,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   const hold = HOLD.create({ file, valid: isLedger, code: 'cli_measure_unread', aside: (m) => file + '.corrupt-' + m,
     words: (h) => `this hub's record of the Claude Code builds it measured could not be read (${h && h.code}) — it is read again by itself; nothing is written over it meanwhile, and no build is placed on this hub's own measurement until it reads`,
     log: (l) => log(`[cli-self-measure] ${l}`),
-    onLift: (v) => { ledger = { schema: 1, binaries: merged(isLedger(v) ? v.binaries : {}), ckpt: ckptKept(isLedger(v) ? v.ckpt : {}) }; read = true; readFail = null; readFailSaid = false; try { const a = accounts(); if (a) decide(a.oatFileCaps(), { attended: false }); } catch { } } });
+    onLift: (v) => { ledger = { schema: 1, binaries: merged(isLedger(v) ? v.binaries : {}), ckpt: ckptKept(isLedger(v) ? v.ckpt : {}), models: askedKept(isLedger(v) ? v.models : {}) }; read = true; readFail = null; readFailSaid = false; try { const a = accounts(); if (a) decide(a.oatFileCaps(), { attended: false }); } catch { } } });
   function load() {
     if (read) return Promise.resolve(true);
     if (loading) return loading;
@@ -167,10 +174,10 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     loading = fs.promises.readFile(file, 'utf8').then((txt) => {
       const a = SR.storeAnswer({ text: txt }, { valid: isLedger });
       if (a.state !== 'data') { readFail = { code: 'torn bytes', at: now() }; hold.start(a); return false; }   // held: kept aside, then empty (onLift)
-      ledger = { schema: 1, binaries: merged(a.value.binaries), ckpt: ckptKept(a.value.ckpt) };
+      ledger = { schema: 1, binaries: merged(a.value.binaries), ckpt: ckptKept(a.value.ckpt), models: askedKept(a.value.models) };
       read = true; readFail = null; readFailSaid = false; return true;
     }, (e) => {
-      if (e && e.code === 'ENOENT') { ledger = { schema: 1, binaries: merged({}), ckpt: {} }; read = true; readFail = null; readFailSaid = false; return true; }
+      if (e && e.code === 'ENOENT') { ledger = { schema: 1, binaries: merged({}), ckpt: {}, models: {} }; read = true; readFail = null; readFailSaid = false; return true; }
       readFail = { code: (e && e.code) || String(e), at: now() };
       if (!readFailSaid) { readFailSaid = true; log(`[cli-self-measure] ${file} did not read (${readFail.code}) — until it does, nothing is placed on this hub's own measurement and nothing is checked; read again at the tick`); }
       hold.start(SR.storeAnswer({ error: e }));   // HELD by the family's hold (its read's S4): a storage coming back answers ENOENT first — never taken for «empty» at once
@@ -185,7 +192,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   // the probe version that runs today; used on the child's message, on a row read from the file, and after a bump
   const judgedPass = (v, r) => !!r && Number(r.probe) === PROBE.PROBE_VERSION && oatInFile(v, { versions: { [v]: { cliVersion: v, variants: (r.gate && typeof r.gate === 'object') ? r.gate : {} } } });
   const recOf = (v, sha) => { const m = ledger.binaries[v]; const r = m && m[sha]; return r && STATES.includes(r.state) ? r : null; };
-  /** the ledger to disk — ONE write for both checks' rows (the sign-in check's `binaries`, the checkpoint pair's `ckpt`) */
+  /** the ledger to disk — ONE write for every row (the sign-in check's `binaries`, the checkpoint pair's `ckpt`, the models asked of a build: `models`) */
   function writeLedger() {
     try { fs.mkdirSync(dataDir, { recursive: true }); writeJsonAtomic(file, ledger, (w) => log(`[cli-self-measure] ${w}`)); } catch (e) { log(`[cli-self-measure] could not keep ${file}: ${(e && e.message) || e}`); }
   }
@@ -248,6 +255,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     // ONE RUN AT A TIME, BOTH WAYS (r5839 (5)): a checkpoint pair in flight keeps its folder and its child alone — the sign-in check
     // waits for its end (endCkpt decides again), never sweeping the pair's folder from under it
     if (ckpt) { signInAsked = { attended: !!(attended || (signInAsked && signInAsked.attended)) }; return { state: 'queued' }; }
+    if (ask) { signInAsked = { attended: !!(attended || (signInAsked && signInAsked.attended)) }; return { state: 'queued' }; }   // …and the question to a build with no source text the same (MODELS_MS at most)
     if (run) stopRun(null); // a settled run still completing its record behind a FAIL: the person asked again
     if (stale) log(`[cli-self-measure] Claude Code ${v}: the PASS on file is not one the judge gives under probe ${PROBE.PROBE_VERSION} (probe ${onFile.probe}, gate ${verdictCodes(onFile.gate)}) — measured again`);
     start(v, sha, bin.path, attended);
@@ -297,7 +305,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   const makeRoot = (root) => { fs.mkdirSync(root, { mode: 0o700 }); for (const d of [path.join(root, 'home0'), path.join(root, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 }); };
   async function sweepScratch(keepName) {
     // a LIVE run's folder is never swept, whichever check owns it; another check's sweep while a pair runs disturbs that pair (r5839 (5))
-    const live = new Set([keepName, run && run.root ? path.basename(run.root) : null, ckpt && ckpt.root ? path.basename(ckpt.root) : null].filter(Boolean));
+    const live = new Set([keepName, run && run.root ? path.basename(run.root) : null, ckpt && ckpt.root ? path.basename(ckpt.root) : null, ask && ask.root ? path.basename(ask.root) : null].filter(Boolean));
     if (ckpt && keepName !== ckpt.runName) ckpt.disturbed = true;
     // .393's run dirs in data/, then this hub's own leftovers under every base — a directory it made (its uid, never a link)
     let names = []; try { names = await fs.promises.readdir(scratchRoot); } catch { names = []; }
@@ -463,6 +471,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     if (j.state !== 'due' && !resumeOnly) { ckptViewNow(); return j; }
     const b = binNow();
     if (run) { ckptAsked = true; ckptViewNow(); return { state: 'queued' }; }   // one run at a time: it starts when the sign-in check ends
+    if (ask) { ckptAsked = true; ckptViewNow(); return { state: 'queued' }; }   // …or when the question to a build with no source text does
     startCkpt(b.v, b.sha, b.path, { resumeOnly });
     return resumeOnly ? j : { state: 'checking' };
   }
@@ -525,7 +534,121 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     log(`[cli-self-measure] Claude Code ${me.cli}: the checkpoint pair ${rec.state === 'measured' ? `reads ${rec.verdict}${rec.verdict === 'SAME' ? ' — a conversation whose own switch is on keeps file checkpoints from its next start' : ' — the switch\'s variable is never set on this build'}` : `could not be measured (${(rec.reason && rec.reason.code) || rec.state}) — no file checkpoint is switched on`}`);
     endChild(me);
     ckptViewNow();
-    if (signInAsked && !stopped) { const att = signInAsked.attended; signInAsked = null; try { const a = accounts(); if (a) decide(a.oatFileCaps(), { attended: att }); } catch { } }   // the sign-in check that waited for this pair (r5839 (5))
+    decideWaiting();   // the sign-in check that waited for this pair (r5839 (5))
+  }
+  function decideWaiting() { if (signInAsked && !stopped) { const att = signInAsked.attended; signInAsked = null; try { const a = accounts(); if (a) decide(a.oatFileCaps(), { attended: att }); } catch { } } }
+  // ── THE MODELS, ASKED OF A BUILD WITH NO SOURCE TEXT (主开发 r15178, r15231) ─────────────────────────────────────────────────────────
+  // Such a build's file says nothing of its models (src/server/cli-model-catalog.js noTextBuild); the program itself does, to whoever asks. The
+  // probe's `models` variant asks it: ONE process, ONE question, NO TURN — the same child, launcher, stand-in, made-up sign-in and fences as every
+  // run here, never a vendor request. ONCE for a version and its bytes, at a tick at which nothing runs or waits to run here, under this
+  // check's own switch; nobody waits for it and nothing about sign-ins is decided by it. THREE STATES: `read` — at least one model, each
+  // field judged again here (the child's word is data) · `not-read` — it answered, and no list can be kept: NEVER an empty list · `cannot-run` — it could
+  // not be asked, did not answer, or broke a fence (what a broken fence let through is no answer): asked again at the next hub start or after the retry
+  // bound, as the sign-in check's own. A row an older reader kept (CMC.ANSWER_READER) is asked once more. EVERY ROW NAMES ITS BUILD and stands for those
+  // bytes only: a hub back on an older build is never shown the newer one's list. This records and says it; no menu reads it yet
+  const ASK_STATES = Object.freeze(['read', 'not-read', 'cannot-run']), ASK_WHYS = Object.freeze(['refused', 'no-reply', 'no-models', 'no-valid-model']);
+  let ask = null;   // {cli, sha, path, startedAt, root, child, timer, err}
+  const askedOk = (v, sha, r) => !!r && typeof r === 'object' && ASK_STATES.includes(r.state) && r.cli === v && r.sha256 === sha && (r.state !== 'read' || !!CMC.answeredRows(r.models));
+  /** the rows kept in the file → only those that name the build they stand under; a `read` one with no list is none */
+  function askedKept(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const [v, m] of Object.entries(raw)) {
+      if (cliVersionOf(v) !== v || !m || typeof m !== 'object') continue;
+      for (const [sha, r] of Object.entries(m)) if (/^[0-9a-f]{64}$/.test(sha) && askedOk(v, sha, r)) out[v] = { ...(out[v] || {}), [sha]: { ...r } };
+    }
+    return out;
+  }
+  const askedRecOf = (v, sha) => { const m = ledger.models && ledger.models[v]; return (m && m[sha]) || null; };
+  function keepAsked(v, sha, rec) {
+    if (!read) return;   // law A: a ledger that did not read is never written over
+    const all = { ...(ledger.models || {}) }; all[v] = { ...(all[v] || {}), [sha]: rec };
+    const vs = Object.keys(all).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    while (vs.length > VERSIONS_MAX) { const drop = vs.find((x) => x !== v); if (!drop) break; delete all[drop]; vs.splice(vs.indexOf(drop), 1); }
+    ledger.models = all;
+    writeLedger();
+  }
+  /** the build in use, when it is due the question → {v, sha, path} | null */
+  function askDue() {
+    if (stopped || run || ckpt || ask || ckptAsked || signInAsked) return null;   // after whatever runs, or waits to run, here
+    if (platform === 'darwin' || platform === 'win32' || !read) return null;
+    const b = binNow(); if (!b) return null;
+    // the very file the catalog read (its stat identity) — a file changed since is read first
+    let t = null, id = null; try { t = noTextBuild(); id = accounts().cliBinary().identity; } catch { t = null; }
+    if (!t || !t.stat || !(id === t.stat || String(id).startsWith(t.stat + ':'))) return null;
+    const r = askedRecOf(b.v, b.sha);
+    if (!r) return b;
+    if (r.reason && r.reason.code === 'aborted') return null;   // it reached past the stand-in: never by itself again (the sign-in check's own law)
+    const again = r.state === 'cannot-run' && (Number(r.endedAt) < lifeStart || now() - Number(r.endedAt) >= B.retry);
+    return again || !(Number(r.reader) >= CMC.ANSWER_READER) ? b : null;
+  }
+  /** the tick's: ends a question whose switch went off or whose build is no longer the one in use, asks the one that is due */
+  function askModels() {
+    if (!enabled()) { dropAsk('the switch is off'); return; }
+    if (ask) { const n = binNow(); if (n && (n.v !== ask.cli || n.sha !== ask.sha)) dropAsk('the CLI moved on'); return; }
+    const b = askDue(); if (b) startAsk(b);
+  }
+  function startAsk({ v, sha, path: binPath }) {
+    const startedAt = now();
+    const runName = `${RUN_PREFIX}${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+    const me = ask = { cli: v, sha, path: binPath, startedAt, root: null, child: null, timer: null, err: '' };
+    log(`[cli-self-measure] Claude Code ${v} (sha256 ${sha.slice(0, 12)}…) carries no source text: asking the program itself for its models, once (the loopback stand-in, a made-up sign-in, no turn)`);
+    sweepScratch(runName).then(() => scratchBase()).then((base) => {
+      if (ask !== me) return;
+      if (!base) { cannotAsk(me, 'scratch', `no private folder outside the home and the data dir among ${scratchBases().join(', ')}`); return; }
+      const root = path.join(base, runName); me.root = root;
+      try {
+        makeRoot(root);
+        const child = forkProbe(root, (e) => { me.err += `spawn: ${(e && e.message) || e}\n`; });
+        me.child = child; LIVE_CHILDREN.add(child); child.on('exit', () => LIVE_CHILDREN.delete(child));
+        if (child.stderr) child.stderr.on('data', (d) => { me.err = (me.err + d).slice(-4000); });
+        child.on('message', (m) => { try { onAskMessage(me, m); } catch (e) { log(`[cli-self-measure] a message from the models question failed: ${(e && (e.code || e.name)) || 'error'}`); } });
+        child.on('exit', (code, sig) => { if (ask === me) cannotAsk(me, sig === 'SIGKILL' ? 'child-killed' : 'setup', `the question ended (${sig || `exit ${code}`}) without an answer`); });
+        child.send({ claude: binPath, root: path.join(root, 'm'), runDir: root, dataDir, ...(home && home !== PROBE.REAL_HOME ? { home } : {}), deadline: startedAt + B.models, variants: [PROBE.MODELS_VARIANT], forbid: forbidDirs(), ...job });
+        me.timer = setTimeout(() => { if (ask === me) cannotAsk(me, 'timeout', `no answer after ${Math.round(B.models / 60e3)} min`); }, B.models); if (me.timer.unref) me.timer.unref();
+      } catch (e) { cannotAsk(me, 'setup', (e && e.message) || e); }
+    });
+  }
+  const cannotAsk = (me, code, observation = '', extra = {}) => endAsk(me, { state: 'cannot-run', reason: { code, observation: String(observation).slice(0, 200) }, ...extra });
+  function onAskMessage(me, m) {
+    if (ask !== me || !m || typeof m !== 'object') return;
+    if (m.type === 'refused' || m.type === 'error') { cannotAsk(me, m.type === 'refused' ? reasonOf(m.code) : 'setup', m.detail || m.message || ''); return; }
+    if (m.type !== 'record' || !m.record) return;
+    const rec = m.record, r = (Array.isArray(rec.results) ? rec.results : []).find((x) => x && x.variant === PROBE.MODELS_VARIANT);
+    // what it asked of the stand-in, by path and count (never a head, never a body) — kept with every row that got this far
+    const calls = r && Array.isArray(r.calls) ? { calls: r.calls.slice(0, 40).map((x) => String(x).slice(0, 140)) } : {};
+    if (rec.aborted) { cannotAsk(me, 'aborted', 'the run escaped its containment', calls); return; }
+    const broke = rec.void || (r && r.void);
+    if (broke) { cannotAsk(me, reasonOf(broke), readsOf(rec, home).join(', '), calls); return; }
+    if (!r || cliVersionOf(rec.version) !== me.cli || !rec.binary || rec.binary.sha256 !== me.sha) { cannotAsk(me, 'setup', r ? 'the binary changed during the question' : 'the question was not put', calls); return; }
+    const a = r.asked && typeof r.asked === 'object' ? r.asked : {}, models = a.ok === true ? CMC.answeredRows(a.models) : null;
+    const names = (x) => (Array.isArray(x) ? x : []).filter((k) => typeof k === 'string').slice(0, 24).map((k) => k.slice(0, 40));
+    const left = { left: names(a.left), ...(Array.isArray(a.rowLeft) ? { rowLeft: names(a.rowLeft) } : {}) };   // the NAMES of what the reply held beside
+    if (models) { endAsk(me, { state: 'read', models, refused: Math.max(0, Number(a.refused) || 0), ...left, ...calls }); return; }
+    if (a.why === 'no-answer') { cannotAsk(me, 'no-answer', 'the program did not answer the question', calls); return; }
+    endAsk(me, { state: 'not-read', reason: { code: ASK_WHYS.includes(a.why) ? a.why : 'no-valid-model' }, ...left, ...calls });
+  }
+  function endAsk(me, rec) {
+    if (ask !== me) return;
+    ask = null; clearTimeout(me.timer);
+    keepAsked(me.cli, me.sha, { cli: me.cli, sha256: me.sha, reader: CMC.ANSWER_READER, probe: PROBE.PROBE_VERSION, startedAt: me.startedAt, endedAt: now(), ...rec });
+    const said = rec.state === 'read' ? `${rec.models.length} models` : `${rec.state} ${rec.reason.code}`;
+    try { event(rec.state === 'read' ? 'cli-models-asked' : 'cli-models-ask-fail', `claude ${me.cli} · sha256 ${me.sha} · ${said}`); } catch { }
+    log(`[cli-self-measure] Claude Code ${me.cli}: asked for its models — ${said}${rec.state === 'read' ? '' : ' (no list of its own is kept)'}`);
+    endChild(me);
+    askWaiting();
+  }
+  /** a question ended with nothing kept (its switch went off, its build is no longer the one in use, the hub stops) */
+  function dropAsk(why) { const me = ask; if (!me) return; ask = null; clearTimeout(me.timer); endChild(me); log(`[cli-self-measure] the question to Claude Code ${me.cli} stopped: ${why}`); askWaiting(); }
+  function askWaiting() { decideWaiting(); if (!run) askQueuedCkpt(); }   // what became due while the program was asked: the sign-in check first (its end starts the pair)
+  /** what the hub has of `version`'s models → {state: 'asking'} | {state, at, models?, why?} | null (never asked): of the version in use, the row
+   *  of the bytes in use or none; of another, its newest — a version's line never says another version's answer */
+  function askedOf(version) {
+    const v = cliVersionOf(version); if (!v) return null;
+    if (ask && ask.cli === v) return { state: 'asking' };
+    const m = (ledger.models && ledger.models[v]) || {}, b = binNow();
+    const r = b && b.v === v ? m[b.sha] : Object.values(m).sort((x, y) => (Number(y.endedAt) || 0) - (Number(x.endedAt) || 0))[0];
+    return r ? { state: r.state, at: Number(r.endedAt) || null, ...(r.state === 'read' ? { models: r.models.map((x) => x.name || x.value) } : { why: askedText(r.reason && r.reason.code) }) } : null;
   }
   async function placeBack(view) {
     const acc = accounts(); if (!acc) return;
@@ -548,7 +671,9 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
       if (id && id.identity !== bin.identity) { try { await acc.recheckCli(); } catch { } }
     }
     ckptViewNow();   // B-437e U1: the store's view of the binary in use's checkpoint pair (no I/O: the ledger in memory)
-    return decide(acc.oatFileCaps());
+    const d = decide(acc.oatFileCaps());
+    askModels();   // after the sign-in check's own decision: a check it started is waited for
+    return d;
   }
   /** a person's «check again» (the For-you item's press): attended — runs once more whatever the pacing (ruling R6) */
   async function checkAgain() {
@@ -571,8 +696,8 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     });
   }
   load().then(() => { try { ckptViewNow(); } catch { } });
-  const stop = () => { stopped = true; try { hold.stop(); } catch { } if (ckpt) { const c = ckpt; ckpt = null; clearTimeout(c.timer); endChild(c); } const me = run; stopRun('stopped'); if (me) { const rec = recOf(me.cli, me.sha); setView(rec ? viewOfRec(me.cli, me.sha, rec) : null); } }; // small 2: never left at «checking»
-  return { tick, checkAgain, decide, askCkpt, state: () => ({ read, readFail, running: run ? { cli: run.cli, sha256: run.sha, startedAt: run.startedAt, gateAt: run.gateAt } : null, ckptRunning: ckpt ? { cli: ckpt.cli, sha256: ckpt.sha, startedAt: ckpt.startedAt } : null, ckptQueued: ckptAsked, ledger: JSON.parse(JSON.stringify(ledger)) }), stop, file };
+  const stop = () => { stopped = true; try { hold.stop(); } catch { } if (ckpt) { const c = ckpt; ckpt = null; clearTimeout(c.timer); endChild(c); } dropAsk('stopped'); const me = run; stopRun('stopped'); if (me) { const rec = recOf(me.cli, me.sha); setView(rec ? viewOfRec(me.cli, me.sha, rec) : null); } }; // small 2: never left at «checking»
+  return { tick, checkAgain, decide, askCkpt, askedOf, state: () => ({ read, readFail, running: run ? { cli: run.cli, sha256: run.sha, startedAt: run.startedAt, gateAt: run.gateAt } : null, ckptRunning: ckpt ? { cli: ckpt.cli, sha256: ckpt.sha, startedAt: ckpt.startedAt } : null, ckptQueued: ckptAsked, asking: ask ? { cli: ask.cli, sha256: ask.sha, startedAt: ask.startedAt } : null, ledger: JSON.parse(JSON.stringify(ledger)) }), stop, file };
 }
 
-module.exports = { create, observationOf, TYPICAL_MS, LATE_MS, KILL_MS, RECORD_MS, RETRY_MS, VERSIONS_MAX };
+module.exports = { create, observationOf, TYPICAL_MS, LATE_MS, KILL_MS, RECORD_MS, RETRY_MS, MODELS_MS, VERSIONS_MAX };

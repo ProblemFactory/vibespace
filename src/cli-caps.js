@@ -138,6 +138,17 @@ const REASONS = Object.freeze({
   'timeout': i18nKey('the check did not finish in time'),
   'setup': i18nKey('the check could not set itself up on this machine'),
 });
+// why a build that was asked for its models gave none here (主开发 r15231, src/server/cli-self-measure.js askModels): its own answers; a question that
+// could not be put is said by REASONS above
+const ASKED = Object.freeze({
+  'refused': i18nKey('it refused the question'),
+  'no-reply': i18nKey('its answer holds no list of models'),
+  'no-models': i18nKey('its answer holds no list of models'),
+  'no-valid-model': i18nKey('no model in its answer is written in a form VibeSpace knows'),
+  'no-answer': i18nKey('it did not answer'),
+  'aborted': i18nKey('it reached past the local stand-in server and was stopped — it is not asked again'),
+});
+const askedText = (code) => ASKED[code] || REASONS[code] || REASONS.setup;
 const observationText = (code) => OBSERVATIONS[code] || OBSERVATIONS['not-the-token'];
 const reasonText = (code) => REASONS[code] || REASONS.setup;
 /** a cannot-run reason's words + params: strace-old by machine kind (the version on a managed machine, the CLI build in an image).
@@ -250,5 +261,5 @@ function mintScopesOf(version, fixture) {
   return scopesOk(rec.scopes);
 }
 
-module.exports = { oatInFile, cliVersionOf, measuredVersions, withMeasured, cliUnmeasuredItem, cliUnmeasuredPrefix, cliHeldSpawnText, observationText, reasonText, reasonWords, OBSERVATIONS, REASONS, OAT_VARIANTS, OAT_IN_FILE_GATE,
+module.exports = { oatInFile, cliVersionOf, measuredVersions, withMeasured, cliUnmeasuredItem, cliUnmeasuredPrefix, cliHeldSpawnText, observationText, reasonText, reasonWords, askedText, OBSERVATIONS, REASONS, ASKED, OAT_VARIANTS, OAT_IN_FILE_GATE,
   MINT_VARIANT, mintScopesIn, mintScopesOf, scopesOk };

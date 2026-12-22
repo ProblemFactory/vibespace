@@ -442,6 +442,30 @@ else {
     wr.r.status === 0 && !!FXR && K.ckptSwitchOf('9.9.9', FXR) === 'SAME' && K.resumeOf('9.9.9', FXR) === 'RESUME-KEEPS' && !!g.F && K.resumeOf('9.9.9', g.F) === null, { status: wr.r.status, rec: FXR && FXR.versions && FXR.versions['9.9.9'] });
 }
 
+// ── THE MODELS, ASKED OF THE FAKE (主开发 r15178, step three; the reader's own table is test-claude-update-needs-nothing §P, fast) ──
+console.log('the models asked of the FAKE claude: one process, one question, no turn; only the rows go on');
+if (!haveStrace) { skip++; console.log('  SKIP the asked-models runs: no strace on this machine'); }
+else {
+  const WHO = ['asked', 'example.invalid'].join('\u0040');
+  const askModels = (mode) => {
+    const out = path.join(tmp, `models-rec-${mode.split(':')[0]}.json`), r = measure(['--claude', wrap(mode), '--variant', 'models', '--out', out]);
+    let text = ''; try { text = fs.readFileSync(out, 'utf8'); } catch { }
+    let R = null; try { R = JSON.parse(text); } catch { }
+    return { r, R, text, m: R && R.results.find((x) => x.variant === 'models'), printed: `${r.stdout}${r.stderr}` };
+  };
+  const a = askModels('models');
+  ok('it answers: its two rows, the third refused by number, the names of what was left; the one request it made counted by its path; not void, nothing off loopback',
+    a.r.status === 0 && !!a.m && a.m.verdict === 'PASS' && JSON.stringify(a.m.asked) === JSON.stringify({ ok: true, models: [{ value: 'default', name: 'Default (recommended)', about: 'Opus 5.6 · Most capable', efforts: ['low', 'high'] }, { value: 'claude-sonnet-5-6', name: 'Sonnet 5.6', about: 'For everyday work' }], refused: 1, left: ['account', 'commands'], rowLeft: ['owner'] })
+      && JSON.stringify(a.m.calls) === JSON.stringify(['POST /api/claude_code/looked-up ×1']) && !a.m.void && !a.R.void && a.R.escapes.length === 0, a.m || a.printed.slice(-400));
+  ok('no turn was asked, and nothing of the account stands in the record or in what was printed', a.text.length > 0 && !a.text.includes(WHO) && !a.printed.includes(WHO) && !/\/v1\/messages/.test(JSON.stringify(a.m && a.m.calls)), a.m && a.m.calls);
+  const no = ['models-refuse', 'models-exit'].map(askModels);
+  ok('a refusal and an end at the question are «no list», each with its reason; the refusal\'s own words are not kept',
+    no.map((x) => x.m && `${x.m.verdict} ${x.m.asked.ok} ${x.m.asked.why}`).join(' · ') === 'FAIL false refused · FAIL false no-answer' && no.every((x) => !x.text.includes(WHO) && !x.printed.includes(WHO)), no.map((x) => x.m && x.m.note));
+  const f = askModels('models-foreign');
+  ok('a fence it broke (one request with a sign-in this run did not make) VOIDS the run: what it then answered is no list',
+    !!f.m && f.m.void === 'foreign-token' && f.R.void === 'foreign-token' && f.m.verdict === 'FAIL' && JSON.stringify(f.m.asked) === '{"ok":false,"why":"void","left":[]}' && !f.text.includes('claude-sonnet-5-6'), f.m || f.printed.slice(-400));
+}
+
 // ── THE ENTRY LABEL over the fake (主开发 r4483; the verdict's own table is test-claude-entry-label ⑦, fast) ──
 console.log('the entry label over the FAKE claude (主开发 r4483: the request heads and the first stream events, without and with the name)');
 if (!haveStrace) { skip++; console.log('  SKIP the entry runs: no strace on this machine'); }

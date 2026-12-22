@@ -50,6 +50,8 @@ const { CKPT_VARIANTS, CKPT_SWITCH, CKPT_DEVICE, systemHeadOf, ckptVerdict, CKPT
 const { filesAnswerOf } = require('./rewind-files.js'); // row B-437e U1b: the resumed CLI's file-rewind answer read by the files door's own parser
 const { ENTRY_VARIANTS, ENTRY_DEFAULT_NAME, eventShapeOf, entryVerdict } = require('./entry-measure.js'); // 主开发 r4483: the entry label's pair + its PURE verdict
 const { ENTRY_VAR, nameVerdict: entryNameVerdict } = require('./claude-entry-label.js'); // the setting's own naming rule judges the measured name
+const { answeredModels } = require('./claude-model-catalog.js'); // 主开发 r15178: of the program's own answer only the models' rows, by strict patterns
+const MODELS_VARIANT = 'models'; // …the variant that asks for them (runModels): one process, one question, no turn
 // THE PAIRS (主开发 r4483, law 4 of r4340: a second pair is ONE runner, runPair): the same short turn without and with one env name
 const PAIR_VARIANTS = Object.freeze([...CKPT_VARIANTS, ...ENTRY_VARIANTS]);
 
@@ -1207,6 +1209,46 @@ async function measure(o = {}) {
     return r;
   }
 
+  // ── THE MODELS, ASKED OF THE PROGRAM (主开发 r15178, step three): a build that carries no source text can still say its models to whoever
+  // asks. ONE process, ONE question (`initialize`), NO TURN — launched, traced, belted and fenced exactly as every variant, its sign-in the
+  // run's made-up one. Of the reply only the models' rows go on (answeredModels); the reply itself, its account block first, ends here: what was
+  // read from the program is let go before anything is written or printed. Every request its start and the question made is counted by its
+  // path. It says nothing about the sign-ins; no answer is «no list», with its reason ──
+  async function runModels() {
+    const variant = MODELS_VARIANT;
+    VARIANT = variant;
+    const dir = path.join(ROOT, variant);
+    fs.rmSync(dir, { recursive: true, force: true });
+    const home = path.join(dir, 'home'), O = path.join(dir, 'subs', 'sub-O');
+    const linkDir = path.join(dir, 'pool-links', 'pool-t'), link = path.join(linkDir, 'sess-1');
+    for (const d of [home, O, linkDir, path.join(dir, 'cwd'), path.join(dir, 'tmp')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+    homeConfig(home);
+    fs.writeFileSync(path.join(O, '.credentials.json'), oatCreds(Date.now() + OAT_TTL_MS, true), { mode: 0o600 });
+    fs.symlinkSync(O, link);
+    resetMock();
+    const e0 = M.escapes.length;   // the refused escapes are the run's (never reset): this variant's begin here
+    const cli = startCli({ dir, env: { ...cliEnv(home), ...PROXY_ENV, CLAUDE_SECURESTORAGE_CONFIG_DIR: link }, variant });
+    const resp = await cli.control({ subtype: 'initialize' });
+    const asked = !resp ? { ok: false, why: 'no-answer', left: [] } : resp.subtype === 'error' ? { ok: false, why: 'refused', left: [] } : answeredModels(resp.response);
+    await sleep(FLUSH_MS);
+    await cli.stop();
+    cli.out.length = 0;
+    const byPath = new Map();
+    for (const p of [...M.reqs.map((q) => q.path), ...M.oauth.map((x) => `oauth ${x.kind}`), ...M.other.map((x) => `${x.method} ${x.path}`), ...M.otel.map((x) => `otel ${x.event || '?'}`), ...M.escapes.slice(e0).map((x) => `refused ${x.via} ${x.what}`)]) {
+      const k = String(p).split('?')[0].slice(0, 120); byPath.set(k, (byPath.get(k) || 0) + 1);
+    }
+    const calls = [...byPath].sort((a, b) => a[0].localeCompare(b[0])).slice(0, 40).map(([k, n]) => `${k} ×${n}`);
+    const lines = cli.record(), doors = doorsOpenedOf(lines);
+    const r = { variant, version, verdict: asked.ok ? 'PASS' : 'FAIL', note: '', asked, calls, events: eventsOf(variant, []) };
+    r.foreignTokens = M.foreign.length;
+    r.guardedReads = guardedReadsOf(lines, [...(o.guarded || GUARDED).map((g) => g.path), ...(o.forbid || [])], { deny: DENY, allow: ALLOW });
+    r.outboundConnects = afterPass(lines);
+    const broke = r.foreignTokens ? 'foreign-token' : r.guardedReads.length ? 'guarded-read' : lines.gap ? lines.gap.void : doors.length ? 'door' : null;
+    if (broke) { r.void = broke; r.verdict = 'FAIL'; r.asked = { ok: false, why: 'void', left: [] }; if (lines.gap) r.traceGap = lines.gap.why; if (doors.length) r.doors = doors; }   // what a broken fence let through is no answer
+    r.note = `${r.asked.ok ? `${asked.models.length} model(s) answered: ${asked.models.map((m) => m.value).join(', ').slice(0, 600)}${asked.refused ? ` · ${asked.refused} refused` : ''}` : `no list (${broke ? `VOID: ${broke}` : r.asked.why})`}${r.asked.left.length ? ` · left where it was: ${r.asked.left.join(', ')}` : ''} · it asked the stand-in for ${calls.join(', ') || 'nothing'}`.slice(0, 1500);
+    return r;
+  }
+
   // THE AFTER-PASS (acceptance r2 (c)): a variant's record, judged once its run ended — the netlink lines counted ONCE per call
   // (the belt counts none), the off-loopback connects in words. ONE implementation: the oat variants and the mint (lane oat-add-door)
   const afterPass = (lines) => {
@@ -1379,6 +1421,13 @@ async function measure(o = {}) {
       log(`[ckpt] ${variant}: ${r.verdict} — ${r.note}\n`);
       continue;
     }
+    if (variant === MODELS_VARIANT) {
+      const r = await runModels();
+      VARIANT = null;
+      results.push(r);
+      log(`[models] ${r.verdict} — ${r.note}\n`);
+      continue;
+    }
     if (PAIR_VARIANTS.includes(variant)) {
       const r = await runPair(variant);
       VARIANT = null;
@@ -1445,4 +1494,4 @@ async function runChild() {
 }
 if (require.main === module) runChild();
 
-module.exports = { NO_BROWSER, measure, preflight, resolveClaude, assertEnv, guardedReadsOf, unquoted, isLive, MAX_RECORD, parseTrace, recordGap, doorsOpenedOf, outboundOf, sockaddrOf, sockaddrsOf, straceVersionOf, TRACE_SET, DENIED_DOORS, DOOR_CALLS, OPEN_CALLS, credentialRoots, REAL_HOME, sha256Of, killAll, refusal, gateOf, PROBE_VERSION, RUN_ORDER, GUARDED, ENV_ALLOW, isLoopbackAddr, nameserversOf };
+module.exports = { NO_BROWSER, measure, preflight, resolveClaude, assertEnv, guardedReadsOf, unquoted, isLive, MAX_RECORD, parseTrace, recordGap, doorsOpenedOf, outboundOf, sockaddrOf, sockaddrsOf, straceVersionOf, TRACE_SET, DENIED_DOORS, DOOR_CALLS, OPEN_CALLS, credentialRoots, REAL_HOME, sha256Of, killAll, refusal, gateOf, PROBE_VERSION, RUN_ORDER, MODELS_VARIANT, GUARDED, ENV_ALLOW, isLoopbackAddr, nameserversOf };

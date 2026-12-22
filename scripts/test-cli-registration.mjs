@@ -70,6 +70,13 @@ console.log('① the PURE words — the line, the row, the Diagnostics section')
   ok('…escaped: a version string can never write markup', !W.diagnosticsSection(reg(null, [{ version: '<b>2.1.399</b>', sources: ['hub'], draft: null }]), { t, esc }).includes('<b>2.1.399'));
   const zsec = W.diagnosticsSection(reg({ version: '2.1.399', registered: false }, [u]), { t: tOf(zh), esc, when: () => 'WHEN' });
   ok('Diagnostics in zh: the heading and the line in Chinese', gateOf(zsec.includes('没有记录表的 claude 版本')) && verdictOf(zsec.includes('Claude Code 2.1.399 比这个 VibeSpace 的记录表新')), zsec.slice(0, 300));
+  // 主开发 r15231: what a build with no source text answered of its models — words on that build's own line, no new row
+  const C = require('../src/cli-caps.js'), asked = (a) => [null, zh, ja].map((d) => W.askedLine(a, tOf(d)));
+  const names = asked({ state: 'read', models: ['Fable 6', 'quill'] }), none = asked({ state: 'not-read', why: C.askedText('no-models') }), couldNot = asked({ state: 'cannot-run', why: C.askedText('no-strace') });
+  ok('a build asked for its models: its line says what it named, that it gave none and why, or why it could not be asked — en / zh / ja; a build never asked says nothing', names.join('|') === 'Asked for its models, it named 2: Fable 6, quill|问它有哪些模型，它报了 2 个：Fable 6, quill|モデルを問い合わせたところ、2 個の回答がありました：Fable 6, quill' && none[0] === 'Asked for its models, it gave none: its answer holds no list of models' && none[1] === '问它有哪些模型，没有得到：它的回答里没有模型列表' && couldNot[0].startsWith('It could not be asked for its models: this machine has no strace') && couldNot[1].startsWith('没能问它有哪些模型：') && !/strace, which/.test(couldNot[1]) && asked({ state: 'asking' })[1] === '正在问它有哪些模型' && W.askedLine(null, t) === '' && W.askedLine({ state: 'read', models: [] }, t) === '', [names, none, couldNot]);
+  const bare = W.diagnosticsSection(reg(null, [u]), { t, esc, when: () => 'WHEN' }), told = W.diagnosticsSection(reg(null, [{ ...u, asked: { state: 'read', models: ['<b>x</b>'] } }]), { t, esc, when: () => 'WHEN' });
+  ok('…on that build\'s own line: the same rows, and a model\'s name can never write markup', gateOf(told.includes('it named 1: &lt;b&gt;x&lt;/b&gt;')) && !told.includes('<b>x</b>') && (told.match(/<tr>/g) || []).length === (bare.match(/<tr>/g) || []).length && !bare.includes('Asked for its models'), told.slice(-500));
+  ok('every reason the hub can keep has words of its own, in all three languages', Object.values(C.ASKED).every((k) => zh[k] && ja[k]) && ['refused', 'no-reply', 'no-models', 'no-valid-model', 'no-answer', 'aborted'].every((k) => C.ASKED[k]) && C.askedText('timeout') === C.reasonText('timeout') && C.askedText('no such') === C.reasonText('setup'));
   const src = read('src/lib/cli-registration-words.js');
   const lits = [...src.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
   const ma = read('src/lib/manage-agents.js'), maCut = ma.slice(ma.indexOf('THE UNREGISTERED BUILD (lane cli-2-1-308-records'), ma.indexOf('row.append(left, actions);', ma.indexOf('THE UNREGISTERED BUILD (lane cli-2-1-308-records')));
@@ -92,6 +99,10 @@ console.log('② the registry — said ONCE per build, kept across a restart');
   reg.note('2.1.399', 'hub'); reg.note('2.1.399', 'conversation'); reg.note('2.1.399', 'conversation');
   const st = reg.status();
   ok('…every later sighting — the 15-min tick again, a conversation\'s drift card — adds no line and no event; the build lists both sources', lines.length === 1 && events.length === 1 && st.unregistered.length === 1 && st.unregistered[0].version === '2.1.399' && st.unregistered[0].sources.join() === 'hub,conversation' && st.unregistered[0].firstSeen === 1792652400000 && st.unregistered[0].draft === null, { lines, st });
+  const heard = REG.create({ dataDir: path.join(tmp, 'data-asked'), rootDir: REPO, log: () => { }, event: () => { }, modelsAsked: (v) => { if (v === '2.1.401') throw new Error('made up'); return v === '2.1.399' ? { state: 'read', at: 5, models: ['Fable 6'] } : undefined; } });
+  for (const v of ['2.1.399', '2.1.400', '2.1.401']) heard.note(v, 'hub');
+  ok('主开发 r15231: each build\'s row carries what that build answered of its models (asked of the hub\'s own check), null for one never asked and when it cannot say', JSON.stringify(heard.status().unregistered.map((x) => x.asked)) === JSON.stringify([{ state: 'read', at: 5, models: ['Fable 6'] }, null, null]) && st.unregistered[0].asked === null, heard.status().unregistered);
+  heard.stop();
   ok('…an unparseable version or an unknown source is ignored', reg.note('unparsed', 'hub') === null && reg.note('2.1.400', 'elsewhere') === null && lines.length === 1);
   await reg.landed();   // B-574d: the store writer lands the state off the loop — the restart reads it once ON DISK (its own answer)
   const again = mk();

@@ -512,6 +512,106 @@ for (const [tag, row, what] of [
   ok((ENG_SRC.match(/cause: withChecking\(armCauseFor\(/g) || []).length === 5, 'LAW G4: every arm the pool makes carries the check (withChecking at the five armCauseFor sites — r5806: + the give-up\'s end, ladderHearsFiled; holdToLadder is handed its callers\' checked cause)');
 }
 
+// ── §4b THE MODELS OF A BUILD WITH NO SOURCE TEXT (主开发 r15178, r15231): asked of the program, once, after whatever runs here ──
+console.log('§4b the models of a build with no source text: one question, once a build, after any running check; its answer names its build');
+{
+  const SHA = { a: 'a'.repeat(64), b: 'b'.repeat(64) }, SRC = read('src/server/cli-self-measure.js'), copies = mutantCopies('cli-self-measure-ask', REPO);
+  const LIST = [{ value: 'fable', name: 'Fable 6', about: 'made up', efforts: ['low', 'high'] }, { value: 'claude-quill-1[1m]' }];
+  // the store's side as this road reads it; by default the fixture names the build (`named`), so the sign-in check has nothing to do
+  const asks = (tag, { Mod = ORCH, dir = path.join(tmp, 'ask-' + tag), ...extra } = {}) => {
+    fs.mkdirSync(dir, { recursive: true });
+    const s = { v: '2.1.410', sha: SHA.a, stat: '1:2:3:4', noText: '1:2:3:4', named: true, on: true, clock: Date.now() }, forks = [], events = [], lines = [];
+    const a = { oatFileCaps: () => ({ known: true, cli: `${s.v} (Claude Code)`, ok: s.named, local: false }), cliBinary: () => ({ path: '/opt/claude', cmd: '/opt/claude', sha256: s.sha, identity: `${s.stat}:9` }),
+      hasLongLivedTokens: () => true, cliUnmeasuredMembers: () => (s.named ? [] : [{ id: 'm1' }]), noteCliMeasured: () => { }, noteCkptMeasured: () => { }, setCliNoteHook: () => { }, setCkptAsk: (fn) => { a.ask = fn; }, oatFileSettled: async () => { }, recheckCli: async () => { } };
+    const o = Mod.create({ accounts: () => a, dataDir: dir, scratchBases: () => [SCRATCH_BASE], forkFn: (file, args, opts) => { const c = new FakeChild(); forks.push({ file, args, opts, c }); return c; }, event: (n, d) => events.push([n, d]), log: (...x) => lines.push(x.join(' ')),
+      now: () => s.clock, statIdentity: async () => ({ identity: `${s.stat}:9` }), enabled: () => s.on, noTextBuild: () => (s.noText ? { cli: s.v, stat: s.noText } : null), ...extra });
+    const kinds = () => forks.map((f) => { const v = (f.c.sent[0] && f.c.sent[0].variants) || []; return v.length === 1 && v[0] === P.MODELS_VARIANT ? 'models' : v[0] === P.RUN_ORDER[0] ? 'sign-in' : v[0] === 'ckpt-off' ? 'pair' : '?'; }).join();
+    // the ONE async step is a fork (after the scratch sweep): what a start sets is read off state() at once
+    const forked = (n) => until(() => forks.length >= n && forks.slice(0, n).every((f) => f.c.sent.length));
+    const answer = (asked, { sha = s.sha, version = s.v, row = {}, rec = {} } = {}) => forks[forks.length - 1].c.emit('message', { type: 'record', record: { version, binary: { sha256: sha }, results: [{ variant: P.MODELS_VARIANT, asked, calls: ['/v1/made-up ×1'], ...row }], ...rec } });
+    return { s, a, o, dir, forks, events, lines, kinds, forked, answer, kept: () => ((ledgerOf(dir) || {}).models || {}) };
+  };
+  const YES = { ok: true, models: LIST, refused: 1, left: ['account'], rowLeft: ['isDefault'] };
+  // (1) one child, the one variant, the same fork; the answer kept beside the sign-in rows under the build it names
+  const W = asks('one'); await W.o.tick(); await W.forked(1);
+  const f = W.forks[0], j = f.c.sent[0];
+  ok(W.kinds() === 'models' && j.deadline - W.s.clock === ORCH.MODELS_MS && ORCH.MODELS_MS <= 3 * 60e3 && f.args.length === 0 && JSON.stringify(Object.keys(f.opts.env).sort()) === JSON.stringify(['HOME', 'LANG', 'PATH', 'TMPDIR']) && JSON.stringify(f.opts.execArgv) === '[]' && Array.isArray(j.forbid) && j.forbid.length > 0,
+    'a build the hub read as one with no source text: ONE child of the same fork (its env the literal, the credential stores forbidden) with the ONE variant `models`, three minutes at most', { kinds: W.kinds(), env: Object.keys(f.opts.env) });
+  await W.o.tick(); await sleep(2);
+  ok(W.forks.length === 1 && W.o.state().asking && W.o.state().asking.cli === '2.1.410' && W.o.askedOf('2.1.410').state === 'asking', '…a tick while it is asked starts nothing');
+  W.answer(YES);
+  const row = (W.kept()['2.1.410'] || {})[SHA.a];
+  ok(!!row && row.state === 'read' && row.cli === '2.1.410' && row.sha256 === SHA.a && JSON.stringify(row.models) === JSON.stringify(LIST) && row.refused === 1 && row.left.join() === 'account' && row.rowLeft.join() === 'isDefault' && row.calls.join() === '/v1/made-up ×1' && JSON.stringify(ledgerOf(W.dir).binaries) === '{}' && f.c.killed === true,
+    'its answer is kept beside the sign-in rows (none written for it): the models, the names of what was left out, what it asked of the stand-in by path — and the build and bytes that said it', row);
+  ok(JSON.stringify(W.events) === JSON.stringify([['cli-models-asked', `claude 2.1.410 · sha256 ${SHA.a} · 2 models`]]) && W.o.askedOf('2.1.410').models.join() === 'Fable 6,claude-quill-1[1m]' && global.__vsCliModelsAsked('2.1.410').state === 'read' && !W.lines.some((l) => /Fable|made up/.test(l)),
+    '…one event (version, sha256, the count), no model word in the journal; the line of that build reads the names', { e: W.events, a: W.o.askedOf('2.1.410') });
+  // (2) ONCE: hours later, and over a restart
+  W.s.clock += 7 * 3600e3; await W.o.tick(); await sleep(2); W.o.stop();
+  const R = asks('again', { dir: W.dir }); await R.o.tick(); await sleep(2);
+  ok(W.forks.length === 1 && R.forks.length === 0 && R.o.askedOf('2.1.410').state === 'read', 'ONCE for its version and bytes: not hours later, not after a restart (the row reads back)', { w: W.forks.length, r: R.forks.length });
+  const Again = copies.load('src/server/cli-self-measure.js', anchored(SRC, '    return again || !(Number(r.reader) >= CMC.ANSWER_READER) ? b : null;', '    return b;', 'the once'), 'ask-again');
+  const Ra = asks('again-red', { Mod: Again, dir: W.dir }); await Ra.o.tick(); await Ra.forked(1);
+  ok(Ra.kinds() === 'models', 'RED (a due law without its «once»): the same build is asked again after a restart', Ra.kinds()); Ra.o.stop();
+  // the bytes are the key: the same version rewritten is another build — asked, and the old bytes' answer is not said of it
+  R.s.sha = SHA.b; const before = R.o.askedOf('2.1.410'); await R.o.tick(); await R.forked(1);
+  ok(before === null && R.kinds() === 'models', '…other bytes under the same version: nothing is said of them until they are asked', before); R.o.stop();
+  // (3) WHO IS ASKED: only a build read as «no source text», only while the switch is on, only the very file that was read
+  const never = async (tag, set, extra) => { const w = asks('never-' + tag, extra); set(w.s); await w.o.tick(); await w.o.tick(); await sleep(3); const r = w.forks.length === 0 && w.o.state().asking === null && w.o.askedOf('2.1.410') === null; w.o.stop(); return r; };
+  const quiet = [await never('text', (s) => { s.noText = null; }), await never('file', (s) => { s.noText = '1:2:3:44'; }), await never('off', (s) => { s.on = false; }), await never('mac', () => { }, { platform: 'darwin' })];
+  ok(quiet.every(Boolean), 'NOT asked: a build whose file says its models · a file changed since it was read · the switch off · not a Linux hub', quiet);
+  const Any = copies.load('src/server/cli-self-measure.js', anchored(SRC, "    if (!t || !t.stat || !(id === t.stat || String(id).startsWith(t.stat + ':'))) return null;\n", '', 'the kind'), 'ask-any');
+  const A = asks('any-red', { Mod: Any }); A.s.noText = null; await A.o.tick(); await A.forked(1);
+  ok(A.kinds() === 'models', 'RED (the kind not asked for): a build whose own file states its models is started for nothing', A.kinds()); A.o.stop();
+  // (4) AFTER ANY RUNNING CHECK, and what becomes due meanwhile waits for it (one run at a time, both ways)
+  const S = asks('after'); S.s.named = false; await S.o.tick(); await S.forked(1); await S.o.tick(); await sleep(2);
+  const alone = S.kinds();
+  S.forks[0].c.emit('exit', 1, null); await S.o.tick(); await S.forked(2);
+  ok(alone === 'sign-in' && S.kinds() === 'sign-in,models', 'the sign-in check first: the question waits for its end', { alone, then: S.kinds() });
+  S.s.clock += 7 * 3600e3;   // the sign-in check is due again (its cannot-run past the bound), and a person's switch asks for the pair
+  const d = S.o.decide(S.a.oatFileCaps()), p = S.a.ask(), still = S.forks.length;
+  S.answer(YES); await S.forked(3); S.forks[2].c.emit('exit', 1, null); await S.forked(4);
+  ok(d.state === 'queued' && p.state === 'queued' && still === 2 && S.kinds() === 'sign-in,models,sign-in,pair', '…and a sign-in check and a checkpoint pair that become due while it is asked start at its end, one after the other', { d, p, kinds: S.kinds() }); S.o.stop();
+  const Beside = copies.load('src/server/cli-self-measure.js', anchored(SRC, 'if (stopped || run || ckpt || ask ||', 'if (stopped || ckpt || ask ||', 'the wait'), 'ask-beside');
+  const B = asks('beside-red', { Mod: Beside }); B.s.named = false; await B.o.tick(); await B.forked(2);
+  ok(B.kinds().split(',').sort().join() === 'models,sign-in' && B.o.state().running !== null && B.o.state().asking !== null, 'RED (no wait): the question starts beside the running sign-in check', B.kinds()); B.o.stop();
+  // (5) NOUGHT IS NEVER A LIST: kept as «not read», and never asked again; the child's word is judged again here
+  const said = async (tag, asked, o2 = {}, extra = {}) => { const w = asks(tag, extra); await w.o.tick(); await w.forked(1); w.answer(asked, o2); const r = (w.kept()[w.s.v] || {})[w.s.sha] || null; w.s.clock += 7 * 3600e3; await w.o.tick(); await sleep(2); const n = w.o.state().asking !== null; const line = n ? null : w.o.askedOf(w.s.v); w.o.stop(); return { r, again: n, line, ev: w.events[0] && w.events[0][0] }; };
+  const nought = [await said('nought', { ok: true, models: [] }), await said('none', { ok: false, why: 'no-models', left: ['commands'] }), await said('odd', { ok: true, models: [{ value: 'fable', price: 3 }] }), await said('refused', { ok: false, why: 'refused' })];
+  ok(nought.every((x) => x.r && x.r.state === 'not-read' && !('models' in x.r) && x.again === false && x.ev === 'cli-models-ask-fail' && !('models' in x.line)) && nought.map((x) => x.r.reason.code).join() === 'no-valid-model,no-models,no-valid-model,refused' && nought[1].r.left.join() === 'commands',
+    'an answer with no model, or with a row the reader would not write, is kept as «not read» with its reason — never an empty list — and is not asked again', nought);
+  const Nought = copies.load('src/server/cli-self-measure.js', anchored(SRC, 'a.ok === true ? CMC.answeredRows(a.models) : null;', 'a.ok === true ? a.models : null;', 'the judge'), 'ask-nought');
+  const nr = await said('nought-red', { ok: true, models: [] }, {}, { Mod: Nought });
+  ok(nr.r && nr.r.state === 'read' && nr.r.models.length === 0, 'RED (the child\'s word taken): a list of nought is kept as «read»', nr.r);
+  // (6) COULD NOT: no answer, a broken fence (what it let through is no answer), other bytes — asked again after six hours; past the stand-in — never by itself
+  const could = [await said('mute', { ok: false, why: 'no-answer' }), await said('fence', YES, { row: { void: 'guarded-read' }, rec: { void: 'guarded-read' } }), await said('bytes', YES, { sha: SHA.b }), await said('version', YES, { version: '2.1.411' })];
+  ok(could.every((x) => x.r && x.r.state === 'cannot-run' && !('models' in x.r) && x.again === true) && could.map((x) => x.r.reason.code).join() === 'no-answer,guarded-read,setup,setup', 'no answer · a broken fence · other bytes or another version than the one asked: «could not», no list kept, asked again after the retry bound', could);
+  const esc = await said('escape', YES, { rec: { aborted: [{}] } });
+  ok(esc.r.state === 'cannot-run' && esc.r.reason.code === 'aborted' && esc.again === false && esc.line.why === C.askedText('aborted'), 'a program that reached past the stand-in is never asked again by itself', esc);
+  const Fence = copies.load('src/server/cli-self-measure.js', anchored(SRC, '    const broke = rec.void || (r && r.void);', '    const broke = null;', 'the fence'), 'ask-fence');
+  const fr = await said('fence-red', YES, { row: { void: 'guarded-read' }, rec: { void: 'guarded-read' } }, { Mod: Fence });
+  ok(fr.r && fr.r.state === 'read', 'RED (the void not asked): what a broken fence let through is kept as the build\'s list', fr.r);
+  const T = asks('slow', { bounds: { models: 10 } }); await T.o.tick(); const timed = await until(() => ((T.kept()['2.1.410'] || {})[SHA.a] || {}).state === 'cannot-run');
+  ok(timed && T.kept()['2.1.410'][SHA.a].reason.code === 'timeout' && T.o.state().asking === null, 'no answer inside the bound ⇒ «could not», by name (timeout)'); T.o.stop();
+  // (7) THE SWITCH, AND ANOTHER BUILD, while it is asked: the child ended, nothing kept
+  const O = asks('off-midway'); await O.o.tick(); await O.forked(1); O.s.on = false; await O.o.tick();
+  const M2 = asks('moved'); await M2.o.tick(); await M2.forked(1); M2.s.v = '2.1.411'; M2.s.sha = SHA.b; M2.s.noText = null; await M2.o.tick();
+  ok([O, M2].every((w) => w.forks.length === 1 && w.forks[0].c.killed === true && w.o.state().asking === null && ledgerOf(w.dir) === null), 'the switch turned off, or another build in use, while it is asked: the child ends and nothing is kept'); O.o.stop(); M2.o.stop();
+  // (8) EVERY ROW NAMES ITS BUILD: a hub back on an older build is not shown the newer one's list — nor by a row that stands under another build's name
+  const G = asks('back', { dir: W.dir }); await G.o.tick(); G.s.v = '2.1.409'; G.s.sha = SHA.b; G.s.noText = null; await G.o.tick();
+  ok(G.o.askedOf('2.1.409') === null && G.o.askedOf('2.1.410').models.length === 2 && G.forks.length === 0, 'back on an older build: nothing is said of it, the newer build\'s answer stays the newer one\'s', G.o.askedOf('2.1.409')); G.o.stop();
+  const swapped = (Mod, tag) => { const dir = path.join(tmp, 'ask-swap-' + tag); fs.mkdirSync(dir, { recursive: true }); const l = ledgerOf(W.dir); l.models['2.1.409'] = { [SHA.b]: l.models['2.1.410'][SHA.a] }; l.models['2.1.408'] = { [SHA.a]: { ...l.models['2.1.410'][SHA.a], cli: '2.1.408', models: [] } }; fs.writeFileSync(path.join(dir, 'cli-self-measure.json'), JSON.stringify(l)); return asks('swap-' + tag, { Mod, dir }); };
+  const Z1 = swapped(ORCH, 'tip'); await Z1.o.tick();
+  ok(Z1.o.askedOf('2.1.409') === null && Z1.o.askedOf('2.1.408') === null && Z1.o.askedOf('2.1.410').state === 'read', 'a row of the file under another build\'s name, or a «read» one with no model, is no row'); Z1.o.stop();
+  const Z2 = swapped(copies.load('src/server/cli-self-measure.js', anchored(SRC, ' && r.cli === v && r.sha256 === sha && ', ' && ', 'the row names its build'), 'ask-unnamed'), 'red'); await Z2.o.tick();
+  ok((Z2.o.askedOf('2.1.409') || {}).state === 'read', 'RED (the names not judged): the older build is shown the newer one\'s list', Z2.o.askedOf('2.1.409')); Z2.o.stop();
+  // a row an older reader of the answer kept is asked once more
+  const old = path.join(tmp, 'ask-old'); fs.mkdirSync(old, { recursive: true }); { const l = ledgerOf(W.dir); l.models['2.1.410'][SHA.a].reader = 0; fs.writeFileSync(path.join(old, 'cli-self-measure.json'), JSON.stringify(l)); }
+  const L = asks('old', { dir: old }); await L.o.tick(); await L.forked(1);
+  ok(L.kinds() === 'models', 'a row an older reader of the answer kept is asked once more', L.kinds()); L.o.stop();
+  ok((SRC.match(/models: askedKept\(/g) || []).length === 2 && (SRC.match(/ckpt: \{\}, models: \{\} \}/g) || []).length === 2 && (SRC.match(/ledger = \{ schema: 1,/g) || []).length === 4, 'the ledger is built at four places and each carries the models\' rows (a hold\'s lift and a restart lose none)');
+  delete global.__vsCliModelsAsked;
+}
+
 // ── §5 the engine's wiring ──
 console.log('§5 the engine: the one edge, the pool card, no blocked-pool item while it checks');
 const ENG = ENG_SRC;
@@ -775,10 +875,12 @@ console.log('§10 ROUND 5: a clean build can pass; the launcher as shipped; a li
     && /if \(!launcherAsShipped\(\)\) \{ VERSION_RUN\.void = 'launcher-changed'; return ''; \}/.test(src.slice(src.indexOf('const VERSION_RUN = {'), src.indexOf("const vh = launch({ args: ['--version']")))
     && /^for \(const variant of want\) \{\n\s*if \(ESCAPED\.length\) break;\n\s*if \(!launcherAsShipped\(\)\) \{ launcherChanged = variant;[^\n]*break; \}/.test(src.slice(src.indexOf('for (const variant of want) {'), src.indexOf('const voided = ', src.indexOf('for (const variant of want) {'))))
     && /const voided = VERSION_RUN\.void \? \{ void: VERSION_RUN\.void \} : launcherChanged \? \{ void: 'launcher-changed' \}/.test(src)
-    && (src.match(/(?<!function )\blaunch\(\{/g) || []).length === 3 && (src.match(/(?<!function )\bstartCli\(\{/g) || []).length === 5
+    && (src.match(/(?<!function )\blaunch\(\{/g) || []).length === 3 && (src.match(/(?<!function )\bstartCli\(\{/g) || []).length === 6
     // row B-437e U1b (主开发 r6144 (a)): the resume's two processes — runResume is called ONLY from the variant loop, after its launcher
     // check, and its SECOND launch is checked again before it starts (startCli 3 → 5)
     && (src.match(/\brunResume\(\)/g) || []).length === 2 && /if \(variant === CKPT_RESUME_VARIANT\) \{\n\s*const r = await runResume\(\);/.test(src.slice(src.indexOf('for (const variant of want) {'), src.indexOf('const voided = ', src.indexOf('for (const variant of want) {'))))
+    // 主开发 r15178, step three: the asked models' one process (startCli 5 → 6) — runModels is called ONLY from the variant loop, after its launcher check
+    && (src.match(/\brunModels\(\)/g) || []).length === 2 && /if \(variant === MODELS_VARIANT\) \{\n\s*const r = await runModels\(\);/.test(src.slice(src.indexOf('for (const variant of want) {'), src.indexOf('const voided = ', src.indexOf('for (const variant of want) {'))))
     && (() => { const s0 = src.indexOf('async function runResume('), c0 = src.indexOf('if (!launcherAsShipped()) { launcherVoid = true;', s0), b0 = src.indexOf('b = startCli({', s0); return s0 > 0 && c0 > s0 && b0 > c0; })()
     // row B-437e U0: the third startCli call is the pairs' (runPair — the checkpoint pair and, 主开发 r4483, the entry pair) — called ONLY from the variant loop, after its launcher check
     && (src.match(/\brunPair\(/g) || []).length === 2 && /if \(PAIR_VARIANTS\.includes\(variant\)\) \{\n\s*const r = await runPair\(variant\);/.test(src.slice(src.indexOf('for (const variant of want) {'), src.indexOf('const voided = ', src.indexOf('for (const variant of want) {'))))
@@ -800,7 +902,15 @@ console.log('§10 ROUND 5: a clean build can pass; the launcher as shipped; a li
     && gateOf(runRes.includes("b = startCli({ dir, env, variant, extraArgs: ['--resume', sessionId, '--permission-mode', 'acceptEdits'] });")) && verdictOf(runRes.includes("const a = startCli({ dir, env, variant, extraArgs: ['--permission-mode', 'acceptEdits'] });")),
     'PIN U1b (r6228): the resume\'s own void stays its own (unfinished, the pair stands) unless the build broke a fence during it (RESUME_FENCE_VOIDS: the run is void); a changed launcher before its second process voids the run, the pair with it (r6294 (3): the fence\'s kind); both processes start under ONE environment (the stand-in\'s address, the made-up values, the scratch home), the second with exactly --resume <the probe\'s own conversation> added');
   ok(!PS5.replace("x.void && (x.variant !== CKPT_RESUME_VARIANT || RESUME_FENCE_VOIDS.includes(x.void))", 'x.void').includes("results.find((x) => x.void && (x.variant !== CKPT_RESUME_VARIANT"), 'RED CONTROL: the run\'s void formed from every result (the lined tip) is caught by the pin above');
-  ok(gateOf(shape2(PS5)) && vr.length > 0 && loop.length > 0, 'PIN 2: the trampoline\'s shipped bytes are read once and written into the scratch; before the --version run and before EACH variant (one launch each: 3 launch sites — the version run, startCli once per variant (runVariant, runOat, the pairs\' runPair — row B-437e U0, r4483; the resume\'s two processes, its second checked again — row B-437e U1b), the mint\'s inside the loop — lane oat-add-door) the copy is compared byte for byte — a difference (or a copy gone) VOIDS `launcher-changed` and nothing more starts');
+  // 主开发 r15178, step three: what the question may touch — the environment every variant has and nothing more, one question, no turn; the reply let go
+  // before the record is made; a broken fence leaves no list
+  const askFence = (src) => { const f = src.slice(src.indexOf('async function runModels() {'), src.indexOf('const afterPass = ', src.indexOf('async function runModels() {')));
+    return f.length > 0 && f.includes("const cli = startCli({ dir, env: { ...cliEnv(home), ...PROXY_ENV, CLAUDE_SECURESTORAGE_CONFIG_DIR: link }, variant });")
+      && (f.match(/cli\.control\(/g) || []).length === 1 && f.includes("cli.control({ subtype: 'initialize' })") && !/cli\.turn\(|\bsend\(/.test(f) && (f.match(/\bresp\b/g) || []).length === 4
+      && f.indexOf('cli.out.length = 0;') > f.indexOf('await cli.stop();') && f.indexOf('cli.out.length = 0;') < f.indexOf('const r = {') && f.includes("if (broke) { r.void = broke; r.verdict = 'FAIL'; r.asked = { ok: false, why: 'void', left: [] };") && !/stderr\(\)/.test(f); };
+  ok(gateOf(askFence(PS5)) && !askFence(anchored(PS5, 'left: [] } : answeredModels(resp.response);', 'left: [] } : { ...resp.response, ...answeredModels(resp.response) };', 'ask-keeps-the-reply')) && !askFence(anchored(PS5, '    cli.out.length = 0;\n', '', 'ask-keeps-what-was-read')),
+    'PIN (step three): the models are asked in one process with one question and no turn, in the environment every variant has; the reply is read by the strict reader alone and let go before the record is made; a broken fence leaves no list. RED: the reply handed on, or kept, is caught');
+  ok(gateOf(shape2(PS5)) && vr.length > 0 && loop.length > 0, 'PIN 2: the trampoline\'s shipped bytes are read once and written into the scratch; before the --version run and before EACH variant (one launch each: 3 launch sites — the version run, startCli once per variant (runVariant, runOat, the pairs\' runPair — row B-437e U0, r4483; the resume\'s two processes, its second checked again — row B-437e U1b; the asked models\' one), the mint\'s inside the loop — lane oat-add-door) the copy is compared byte for byte — a difference (or a copy gone) VOIDS `launcher-changed` and nothing more starts');
   ok(!shape2(PS5.replace(/\n\s*if \(!launcherAsShipped\(\)\) \{ launcherChanged = variant;[^\n]*\n/, '\n')) && !shape2(PS5 + '\nfunction again() { return launch({ args: [] }); }\n'), 'RED CONTROL: the loop\'s check removed, or a third launch site, is caught');
   ok(!!C.REASONS['launcher-changed'] && !!C.REASONS['trace-oversize'] && verdictOf(/^const OWN_REASONS = new Set\(\[[^\n]*'trace-oversize', 'launcher-changed'/m.test(read('src/server/cli-self-measure.js'))), 'PIN 2/4: the two voids are the hub\'s own reasons (said by name, never «setup»)');
   // PIN 3 — a link's / a rename's SOURCE is judged like an open

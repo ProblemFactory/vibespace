@@ -345,8 +345,8 @@ console.log('⑥ THE HUB\'S OWN CHECK of an unmeasured build — the real self-m
   ok(again && x.forks.length === 2, 'RED (computed — a check without its «measured» row): the next conversation measures the same build again — the ONCE leg above tells the two apart', x.forks.length);
   x.o.stop();
   const OR = fs.readFileSync(path.join(REPO, 'src/server/cli-self-measure.js'), 'utf8');
-  ok(OR.split('fork(probePath, [], {').length === 2 && OR.split('forkFn(probePath, [], {').length === 2 && OR.split('forkProbe(root, (e) => {').length === 3 && /child\.on\('error', onError\);/.test(OR) && /if \(run\) \{ ckptAsked = true; ckptViewNow\(\); return \{ state: 'queued' \}; \}/.test(OR) && /if \(ckptAsked && !stopped\) \{ ckptAsked = false; askCkpt\(\); \}/.test(OR),
-    'ONE fork site for both checks (its env a literal), and one run at a time: a pair asked while the sign-in check runs is queued and starts when it ends');
+  ok(OR.split('fork(probePath, [], {').length === 2 && OR.split('forkFn(probePath, [], {').length === 2 && OR.split('forkProbe(root, (e) => {').length === 4 && /child\.on\('error', onError\);/.test(OR) && /if \(run\) \{ ckptAsked = true; ckptViewNow\(\); return \{ state: 'queued' \}; \}/.test(OR) && /if \(ckptAsked && !stopped\) \{ ckptAsked = false; askCkpt\(\); \}/.test(OR),
+    'ONE fork site for all three runs (the models question the third; its env a literal), and one run at a time: a pair asked while the sign-in check runs is queued and starts when it ends');
 }
 
 

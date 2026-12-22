@@ -12,6 +12,7 @@
 //      quiet line, never a broken menu; §N a build that carries NO SOURCE TEXT is a kind of its own (主开发 r15168): what each reader
 //      says of it, whose list the menu stands on and says so, the aliases without a claim, the lock not judged; §O a new model such a
 //      build only NAMES is offered by a proved join (its id twice, its family listed, its number above every list, its name there);
+//      §P what the program ANSWERS of its models (step three): the rows alone, by strict patterns — nothing else of its reply goes on;
 //   §J a catalog value out of bounds is refused BY NAME, never clamped; §K the person's own prices win;
 //   (§L, the box's own installed claude read for real, is the HUB LEG's — a 340 MB read is heavy work)
 //   §M the census: every model-keyed site in src/ has a row in scripts/fixtures/cli-update-census.json, every row says
@@ -224,7 +225,10 @@ try {
 
     // (2) THE MENU stands on the newest list a build DID state, says whose, and an alias claims nothing
     const n = events.length;
+    const wasAsked = CAT.noTextBuild();
     await note(file, N1.version);
+    { const s1 = fs.statSync(file), nt = CAT.noTextBuild();   // 主开发 r15231: the one build whose program is asked for its models — named by the very file read
+      ok(wasAsked === null && JSON.stringify(nt) === JSON.stringify({ cli: N1.version, stat: `${s1.dev}:${s1.ino}:${s1.size}:${Math.round(s1.mtimeMs)}` }), 'noTextBuild: null while the build in use states its list; then this build and its file', JSON.stringify([wasAsked, nt])); }
     const row = (id) => env.AVAILABLE_MODELS.claude.find((m) => m.id === id);
     const kept = CAT.keptLists.claude();
     ok(gateOf(row('claude-fable-6')) && row('claude-fable-6').label === 'Fable 6' && row('claude-fable-6').context === 1000000 && gateOf(row('claude-quill-1[1m]')) && JSON.stringify(kept) === JSON.stringify({ source: 'kept', by: 'Claude Code', listed: '2.1.900', installed: '2.1.954' }),
@@ -377,6 +381,31 @@ try {
     ok(row('claude-opus-5-6').named === undefined && row('claude-opus-5-6').context === 1000000 && gateOf(row('claude-sonnet-5-6').named), 'a list read since states Opus 5.6: its own row, the window with it; Sonnet 5.6 stays named', JSON.stringify([row('claude-opus-5-6'), row('claude-sonnet-5-6')]));
     await note(cli900, '2.1.900');
     ok(!row('claude-sonnet-5-6') && !row('claude-opus-5-6'), 'back on a build that states its list: that list alone', ids().join());
+  }
+
+  console.log('§P what the PROGRAM answers of its models (主开发 r15178, step three): the rows alone, each field by a strict pattern; the rest of its reply stops here');
+  {
+    const WHO = ['made-up', 'example.com'].join('\u0040'), ORG = 'A made-up organization', long = 'x'.repeat(241);
+    // the vendor's published form of the reply, with an account block and other keys around the list
+    const reply = { commands: [{ name: 'review' }], output_style: 'default', account: { email: WHO, organization: ORG, subscriptionType: 'max' }, 'a key with spaces': 1, models: [
+      { value: 'default', displayName: 'Default (recommended)', description: 'Opus 5.6 with 1M context · Most capable', supportsEffort: true, supportedEffortLevels: ['max', 'low', 'turbo', WHO], owner: WHO },
+      { value: 'sonnet[1m]', displayName: 'Sonnet\n(1M context)', description: long }, { value: 'claude-opus-5-6', displayName: ORG.repeat(3), description: 7 },
+      // no model word, a flag, a built-in name, a second «default», no row at all
+      { value: 'a model' }, { value: '--dangerously' }, { value: 'constructor' }, { value: 'default', displayName: 'Again' }, null, 'opus', { value: ['haiku'] }] };
+    const want = { ok: true, models: [{ value: 'default', name: 'Default (recommended)', about: 'Opus 5.6 with 1M context · Most capable', efforts: ['low', 'max'] }, { value: 'sonnet[1m]' }, { value: 'claude-opus-5-6' }],
+      refused: 7, left: ['account', 'commands', 'output_style'], rowLeft: ['owner', 'supportsEffort'] };
+    const got = CMC.answeredModels(reply), said = JSON.stringify(got);
+    ok(said === JSON.stringify(want), 'three rows kept, seven refused by number; a name over two lines, a text too long and an unknown effort word left out of their rows', said);
+    ok(![WHO, ORG, 'review', 'a key with spaces'].some((x) => said.includes(x)), 'nothing of the account, and no value of any other key: only the names of what was left', said);
+    const many = CMC.answeredModels({ models: Array.from({ length: CMC.ANSWERED_MAX + 5 }, (_, i) => ({ value: `m${i}` })) });
+    ok(many.models.length === CMC.ANSWERED_MAX && many.refused === 5, `at most ${CMC.ANSWERED_MAX} rows, the others counted`, JSON.stringify([many.models.length, many.refused]));
+    ok(JSON.stringify([null, 'x', [], { account: { email: WHO } }, { models: {} }, { models: [null] }].map((r) => CMC.answeredModels(r))) === JSON.stringify([{ ok: false, why: 'no-reply', left: [] }, { ok: false, why: 'no-reply', left: [] }, { ok: false, why: 'no-reply', left: [] },
+      { ok: false, why: 'no-models', left: ['account'] }, { ok: false, why: 'no-models', left: [] }, { ok: false, why: 'no-valid-model', left: [] }]), 'no reply, no list, no valid row: «no list», with its reason');
+    const PS = fs.readFileSync(path.join(ROOT, 'src/claude-model-catalog.js'), 'utf8'), mP = mutantCopies('answered-models', ROOT), as = (from, to, tag) => mP.load('src/claude-model-catalog.js', anchored(PS, from, to, tag), tag).answeredModels(reply);
+    red(JSON.stringify(as('  return models.length ? { ok: true, models, refused,', '  return models.length ? { ...reply, ok: true, models, refused,', 'answer-handed-on')).includes(WHO), 'the reply handed on whole: the account goes with it');
+    red(as(' && ANSWERED_VALUE.test(m.value) && ', ' && ', 'any-value').models.some((m) => m.value === '--dangerously'), 'any text taken for a model: a flag stands in the list');
+    red(as(" && !/[\\p{C}\\p{Zl}\\p{Zp}]/u.test(x)", '', 'any-words').models[1].name === 'Sonnet\n(1M context)', 'the words not looked at: a name over two lines is kept');
+    red(as(' && !seen.has(m.value)', '', 'twice').models.filter((m) => m.value === 'default').length === 2, 'a value taken twice: two rows for one pick');
   }
 
   console.log('§J a value out of bounds is refused BY NAME — never clamped');

@@ -66,6 +66,12 @@
 //   entry-ignore  never takes it — always sdk-cli (must say FAIL: the name did not reach the billing line)
 //   entry-shape   takes it, and its first event (system/init) gains a key with the name set (must say FAIL: the events' shape)
 //   entry-extra   takes it, and sends ONE more header with the name set (PASS: recorded «elsewhere», never judged)
+// …and THE MODELS, ASKED (主开发 r15178, step three — the probe's `models` variant), `good` otherwise:
+//   models        answers `initialize` as the vendor's published type has it: the models' rows, and around them an account block with a
+//                 made-up address (MODELS_WHO) and other keys — after ONE request of its own to the stand-in, as a program that looks
+//                 something up does
+//   models-refuse answers it with an error; models-exit ends at the question (no answer);
+//   models-foreign answers as `models`, its own request carrying a sign-in the run never made (the run is VOID, the answer no list)
 // `--version` says 9.9.9 (Fake Claude), so a fixture it produces never names a real CLI.
 // It talks only to $ANTHROPIC_BASE_URL (the measurement's loopback mock).
 import fs from 'node:fs';
@@ -261,11 +267,21 @@ function rewindFiles(m) {
   const files = hit.map((n) => { try { return fs.readFileSync(path.join(dir, n + '.path'), 'utf8'); } catch { return null; } }).filter(Boolean);
   emit({ type: 'control_response', response: { subtype: 'success', request_id: id, response: files.length ? { canRewind: true, filesChanged: files, insertions: 1, deletions: 1 } : { canRewind: false, error: 'No file checkpoint found for this message.' } } });
 }
+const MODELS_WHO = ['asked', 'example.invalid'].join('\u0040');
+async function answerInitialize(m) {
+  if (KIND === 'models-exit') process.exit(0);
+  if (KIND === 'models-refuse') { emit({ type: 'control_response', response: { subtype: 'error', request_id: m.request_id, error: `not for ${MODELS_WHO}` } }); return; }
+  await post('/api/claude_code/looked-up?of=models', { authorization: `Bearer ${KIND === 'models-foreign' ? 'made-elsewhere-' + crypto.randomUUID() : (current() || {}).accessToken}` }, {});
+  emit({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { commands: [], account: { email: MODELS_WHO, subscriptionType: 'max' }, models: [
+    { value: 'default', displayName: 'Default (recommended)', description: 'Opus 5.6 · Most capable', supportedEffortLevels: ['low', 'high'] },
+    { value: 'claude-sonnet-5-6', displayName: 'Sonnet 5.6', description: 'For everyday work', owner: MODELS_WHO }, { value: '--not-a-model' }] } } });
+}
 let chain = Promise.resolve();
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', (line) => {
   let m = null; try { m = JSON.parse(line); } catch { }
   if (m && m.type === 'user') { if (RESUMEM) noteUser(m); chain = chain.then(onTurn); }
   if (RESUMEM && m && m.type === 'control_request' && m.request && m.request.subtype === 'rewind_files') chain = chain.then(() => rewindFiles(m));
+  if (/^models/.test(KIND) && m && m.type === 'control_request' && m.request && m.request.subtype === 'initialize') chain = chain.then(() => answerInitialize(m));
 });
 rl.on('close', () => { chain.then(() => process.exit(0)); });

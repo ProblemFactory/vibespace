@@ -33,7 +33,8 @@ const DRAFT_TIMEOUT_MS = 120e3;
 const KEEP_BUILDS = 20;
 const vcmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 
-function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIONS, log = (...a) => console.log(...a), event = (n, d) => global.__vsEvent?.(n, d), now = Date.now, timeoutMs = DRAFT_TIMEOUT_MS, writer: W = null } = {}) {
+function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIONS, log = (...a) => console.log(...a), event = (n, d) => global.__vsEvent?.(n, d), now = Date.now, timeoutMs = DRAFT_TIMEOUT_MS, writer: W = null,
+  modelsAsked = (v) => (typeof global.__vsCliModelsAsked === 'function' ? global.__vsCliModelsAsked(v) : null) } = {}) {
   if (!dataDir || !rootDir) throw new Error('cli-registration: dataDir and rootDir are required');
   const stateFile = path.join(dataDir, 'cli-registration.json');
   const dumpsDir = path.join(dataDir, 'claude-cli-dumps');
@@ -108,12 +109,14 @@ function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIO
     const dr = d && d.draft;
     return dr ? { file: 'data/claude-cli-dumps/' + v + '.json', takenAt: dr.takenAt || null, against: dr.against || null, changes: dr.diff && Number.isFinite(dr.diff.changes) ? dr.diff.changes : null } : null;
   }
+  /** what this hub's own check asked a build with no source text (主开发 r15231: src/server/cli-self-measure.js askedOf) — {state, models?, why?} | null */
+  const askedOf = (v) => { try { return modelsAsked(v) || null; } catch { return null; } };
   /** what Diagnostics and Manage agents word: the hub's CLI, the newest registered build, every unregistered build seen */
   function status() {
     return {
       newest: pinned[pinned.length - 1],
       hub: hub ? { version: hub, registered: known(hub) } : null,
-      unregistered: Object.keys(seen).filter((v) => !known(v)).sort(vcmp).map((v) => ({ version: v, sources: seen[v].sources.slice(), firstSeen: seen[v].firstSeen || null, draft: draftOf(v) })),
+      unregistered: Object.keys(seen).filter((v) => !known(v)).sort(vcmp).map((v) => ({ version: v, sources: seen[v].sources.slice(), firstSeen: seen[v].firstSeen || null, draft: draftOf(v), asked: askedOf(v) })),   // `asked`: what the program itself answered of its models
       held: hold.held() ? { code: 'cli_registration_unread', words: hold.words() } : null,   // B-f276: the record unread — what it holds is not shown as nothing
     };
   }

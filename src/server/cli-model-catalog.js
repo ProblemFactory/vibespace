@@ -461,6 +461,12 @@ function onView(fn) {
 }
 /** the build IN USE's own list, for the readers that judge by it — null when it cannot be read (never the kept one) */
 function view() { const l = st.ledger; return l && l.current ? viewOf(l.binaries[l.current]) : null; }
+/** the build IN USE, when this hub read it as one that carries NO SOURCE TEXT → {cli, stat} (`stat`: the file it read, dev:ino:size:mtime) | null —
+ *  the one build whose program is asked for its models (主开发 r15178: src/server/cli-self-measure.js askDue) */
+function noTextBuild() {
+  const l = st.ledger, k = l && l.current, e = k ? l.binaries[k] : null;
+  return e && !e.retry && noTextOf(e) ? { cli: e.cli || null, stat: k.slice(k.indexOf('|') + 1) } : null;
+}
 /** majordomo piece 2b: does the build `version` DECLARE the background level signal, as this reader found in its binary? →
  *  true | false (the whole file read, not found) | 'partial' (not found in the bytes read — the window's bound came first: «could
  *  not look», never «does not declare») | 'no-text' (a build with no source text: it cannot be read from it) | null (no binary of that
@@ -503,4 +509,4 @@ function _saveNow() { saveLedger(); return _landed(); }
 /** (suites) the ledger's last save ON DISK: the writer's own answer, never a fixed wait */
 function _writer(w) { st.writer = w || null; }   // (suites) a stand-in writer: it records the file, the bytes, the name
 function _landed() { return st.dataDir ? Promise.resolve(writer().durable(path.join(st.dataDir, LEDGER))) : Promise.resolve(true); }
-module.exports = { boot, noteBinary, readBinary, onView, view, keptLists: { claude: keptList }, plans, levelSignalOf, status, apply, LEDGER, READ_TIMEOUT_MS, PLAN_SCAN_MAX, LEVEL_SCAN_MAX, _reset, _load, _saveNow, _landed, _writer };
+module.exports = { boot, noteBinary, readBinary, onView, view, noTextBuild, keptLists: { claude: keptList }, plans, levelSignalOf, status, apply, LEDGER, READ_TIMEOUT_MS, PLAN_SCAN_MAX, LEVEL_SCAN_MAX, _reset, _load, _saveNow, _landed, _writer };

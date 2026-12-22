@@ -253,6 +253,49 @@ function newerIds(counts, lists) {
   return out.sort((a, b) => a.id.localeCompare(b.id)).slice(0, NAMED_MAX);
 }
 
+/** WHAT THE PROGRAM ANSWERS OF ITS MODELS (主开发 r15178, step three): the `models` of its reply to `initialize`, DATA FROM OUTSIDE — each field
+ *  by a strict pattern and a bound. A row whose `value` is no model word, or stands twice, is counted and never kept; a field outside its
+ *  pattern is left out of its row. Everything else the reply holds (its account block first of all) stops here: only the NAMES of what was
+ *  left are told. The form is the vendor's published type, not yet a measured answer — the names left say what it really is.
+ *  → {ok: true, models: [{value, name?, about?, efforts?}], refused, left, rowLeft} | {ok: false, why, left} */
+const ANSWERED_MAX = 40, LEFT_MAX = 24;
+const ANSWER_READER = 1;   // a row kept by an older reader of the answer is asked once more (src/server/cli-self-measure.js askDue)
+const ANSWERED_VALUE = /^[a-z][a-z0-9.-]{0,79}(?:\[1m\])?$/, KEY_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
+const wordsIn = (x, max) => (typeof x === 'string' && x.length > 0 && x.length <= max && !/[\p{C}\p{Zl}\p{Zp}]/u.test(x) && x.trim() === x ? x : null);
+function answeredModels(reply) {
+  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const namesOf = (keys) => [...new Set(keys)].filter((k) => KEY_NAME.test(k)).sort().slice(0, LEFT_MAX);
+  if (!isObj(reply)) return { ok: false, why: 'no-reply', left: [] };
+  const left = namesOf(Object.keys(reply).filter((k) => k !== 'models'));
+  if (!Array.isArray(reply.models)) return { ok: false, why: 'no-models', left };
+  const models = [], seen = new Set(), rowLeft = [];
+  let refused = Math.max(0, reply.models.length - ANSWERED_MAX);
+  for (const m of reply.models.slice(0, ANSWERED_MAX)) {
+    const value = isObj(m) && typeof m.value === 'string' && ANSWERED_VALUE.test(m.value) && !RESERVED.has(m.value) && !seen.has(m.value) ? m.value : null;
+    if (!value) { refused++; continue; }
+    seen.add(value);
+    const name = wordsIn(m.displayName, 60), about = wordsIn(m.description, 240);
+    const efforts = Array.isArray(m.supportedEffortLevels) ? EFFORTS.filter((e) => m.supportedEffortLevels.includes(e)) : [];
+    models.push({ value, ...(name ? { name } : {}), ...(about ? { about } : {}), ...(efforts.length ? { efforts } : {}) });
+    rowLeft.push(...Object.keys(m).filter((k) => !['value', 'displayName', 'description', 'supportedEffortLevels'].includes(k)));
+  }
+  return models.length ? { ok: true, models, refused, left, rowLeft: namesOf(rowLeft) } : { ok: false, why: 'no-valid-model', left };
+}
+/** the same rows once they were kept (the check's child sends them, its file holds them): every one judged again → the rows | null (one that is not
+ *  what answeredModels writes, or none at all: nought is never a list) */
+function answeredRows(rows) {
+  if (!Array.isArray(rows) || !rows.length || rows.length > ANSWERED_MAX) return null;
+  const keys = new Set(['value', 'name', 'about', 'efforts']), seen = new Set(), out = [];
+  for (const m of rows) {
+    if (!m || typeof m !== 'object' || Array.isArray(m) || Object.keys(m).some((k) => !keys.has(k))) return null;
+    if (typeof m.value !== 'string' || !ANSWERED_VALUE.test(m.value) || RESERVED.has(m.value) || seen.has(m.value)) return null;
+    if ((m.name !== undefined && !wordsIn(m.name, 60)) || (m.about !== undefined && !wordsIn(m.about, 240))) return null;
+    if (m.efforts !== undefined && !(Array.isArray(m.efforts) && m.efforts.length && m.efforts.length <= EFFORTS.length && m.efforts.every((e) => EFFORTS.includes(e)))) return null;
+    seen.add(m.value); out.push({ ...m });
+  }
+  return out;
+}
+
 /** THE PICKER's rows for the installed CLI (ruling R4/R5): the seed aliases (and the catalog's own alias names), each labelled
  *  by what it means ON THIS CLI («fable · Fable 5.2 · 1M»); then per family the catalog's latest id + every id the shipped
  *  list names, each with its [1m] form when the CLI says it has one; rows carry the catalog's window as `context`. Any other
@@ -346,6 +389,6 @@ const { LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, identityIn, createVersionLine
 
 module.exports = {
   READER_VERSION, ANCHOR, LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, LITERAL_MAX, RATE_MAX, KNOWN_CATALOG_IDS, START_TRIES, PARSE_BUDGET,
-  NAMED_MIN, NAMED_MAX, ID_NEEDLE, ID_LOOK, idAt, numberOf, newerIds,
+  NAMED_MIN, NAMED_MAX, ID_NEEDLE, ID_LOOK, idAt, numberOf, newerIds, ANSWERED_MAX, ANSWER_READER, answeredModels, answeredRows,
   parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
 };
