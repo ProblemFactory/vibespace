@@ -376,7 +376,7 @@ if (codexRead) {   // B-5278: by the proof (a runtime whose listing does not go 
 }
 for (const rel of rollouts) {
   if (spent()) break; // the run's bound
-  const m = /rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(\.zst)?$/i.exec(String(rel));
+  const m = /rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\.jsonl(\.zst)?$/i.exec(String(rel));   // the second id: a take-back's own file (B-437e unit 1 C) — read under the conversation's
   if (!m) continue;
   if (isFixtureSid(m[1])) continue; // synthetic thread id — same rule, both harnesses
   const fp = path.join(CODEX_DIR, String(rel));

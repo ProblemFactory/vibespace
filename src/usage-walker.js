@@ -432,6 +432,9 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   }
 
   // ── Codex rollouts (v2, R4): ~/.codex/sessions/**/rollout-*-<threadId>.jsonl
+  // (B-437e unit 1 C: a take-back in Codex's own terminal goes on in rollout-*-<threadId>_<its own id>.jsonl, which copies nothing and
+  // whose running total goes on from the turn it went back to — read under the CONVERSATION's id, as the page keys its messages; what
+  // the taken-back turns cost stays counted, from the older file)
   // (CODEX_HOME honored like the local walk). Per-request usage rides
   // event_msg/token_count records (info.last_token_usage; info===null =
   // rate-limit heartbeat, skip). NO requestId — the synthetic rid is the
@@ -448,7 +451,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   }
   for (const rel of rollouts) {
     if (spent()) break; // B-5278 (L1) the run's bound: the rollouts after it keep their cursors
-    const m = /rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(\.zst)?$/i.exec(String(rel));
+    const m = /rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\.jsonl(\.zst)?$/i.exec(String(rel));
     if (!m) continue;
     if (isFixtureSid(m[1])) continue; // synthetic thread id — same rule, both harnesses
     const fp = path.join(codexDir, String(rel));

@@ -5,7 +5,7 @@
 // function_call twin was), invisible sub-agents, and a live status bar that
 // could not show context% until re-attach. Shapes below are verbatim from
 // the real rollout (ids sanitized).
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -595,24 +595,23 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
 // rollout) has no message to carry its key, yet the ledger counts it.
 // Skipped with a printed reason where the directory is absent (CI).
 // B-437e unit 1 A (主开发 r15055): the file's id by THE name rule (discovery-facts.js), and a conversation TAKEN BACK in Codex's own
-// terminal goes on in rollout-*-<threadId>_<file id>.jsonl, which the usage walker does not read yet (kb-bugfix-invariants «A CONVERSATION
-// TAKEN BACK»): such a file is counted and never compared — this block's own pattern read no id in its name and the suite stopped there.
+// terminal goes on in rollout-*-<threadId>_<file id>.jsonl. Part C: the walker reads such a file under the conversation's id, so the two
+// sets are compared a CONVERSATION at a time, over all its files here.
 {
   const fs = require('node:fs'), os = require('node:os');
   const { codexThreadIdOf, codexTakenBack } = require(REPO + '/src/discovery-facts.js');
-  const corpusOf = (sessionsDir, label = 'corpus', { taken = codexTakenBack, ok: check = ok } = {}) => {   // taken / ok: the red control's
+  const corpusOf = (sessionsDir, label = 'corpus', { walk = null, ok: check = ok } = {}) => {   // walk / ok: the red control's
   let rollouts = [], back = 0, counted = 0;
   try { rollouts = fs.readdirSync(sessionsDir, { recursive: true }).map(String).filter((f) => /rollout-.*\.jsonl$/.test(f)); } catch { }
-  back = rollouts.filter((f) => taken(f)).length;
-  rollouts = rollouts.filter((f) => !taken(f) && codexThreadIdOf(f));
-  if (back) console.log(`  – ${label}: ${back} file(s) of a conversation taken back, not compared (the usage walker does not read them yet)`);
+  rollouts = rollouts.filter((f) => codexThreadIdOf(f));
+  back = rollouts.filter((f) => codexTakenBack(f)).length;
   if (!rollouts.length) {
     console.log(`  – corpus smoke SKIPPED: no codex rollouts under ${sessionsDir} on this machine (CI runners have none)`);
   } else {
     const MAX_FILES = 30, MAX_BYTES = 24 * 1024 * 1024;
     const picked = rollouts.map((rel) => { const fp = path.join(sessionsDir, rel); let st; try { st = fs.statSync(fp); } catch { return null; } return st && st.isFile() && st.size <= MAX_BYTES ? { rel, fp, size: st.size, mtime: st.mtimeMs } : null; })
       .filter(Boolean).sort((a, b) => b.mtime - a.mtime).slice(0, MAX_FILES);
-    const { runUsageWalk } = require(REPO + '/src/usage-walker.js');
+    const runUsageWalk = walk || require(REPO + '/src/usage-walker.js').runUsageWalk;
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxcorpus-'));
     const cxDir = path.join(home, '.codex', 'sessions');
     fs.mkdirSync(cxDir, { recursive: true });
@@ -625,6 +624,7 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
     }
     fs.rmSync(home, { recursive: true, force: true });
     let files = 0, msgsSeen = 0, minted = 0, cardless = 0, prefixBad = [], setBad = [], midBad = [], stampedBad = [];
+    const mintedOf = new Map();   // a conversation → { set, name }: the keys of all its files here
     for (const p of picked) {
       const uuid = codexThreadIdOf(p.rel).toLowerCase();
       const records = [];
@@ -639,16 +639,20 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
       const keys = mm._ledgerKeys; minted += keys.length; cardless += keys.filter((k) => !k.n).length;
       const normSet = new Set(keys.map((k) => k.rid));
       const walkMap = bySid.get(uuid) || new Map();
-      const missing = [...walkMap.keys()].filter((r) => !normSet.has(r)), extra = [...normSet].filter((r) => !walkMap.has(r));
-      if (missing.length || extra.length || normSet.size !== keys.length) setBad.push(`${path.basename(p.rel).slice(0, 44)}: walker-only ${missing.length} (${missing.slice(0, 2).join(',')}) normalizer-only ${extra.length} (${extra.slice(0, 2).join(',')}) minted ${keys.length} distinct ${normSet.size}`);
+      if (normSet.size !== keys.length) setBad.push(`${path.basename(p.rel).slice(0, 44)}: minted ${keys.length} distinct ${normSet.size}`);
+      const conv = mintedOf.get(uuid) || { set: new Set(), name: path.basename(p.rel).slice(0, 44) }; for (const r of normSet) conv.set.add(r); mintedOf.set(uuid, conv);
       const notMinted = stamped.filter((m) => !normSet.has(m.meta.requestId));
       if (notMinted.length) stampedBad.push(`${path.basename(p.rel).slice(0, 44)}: ${notMinted.length} stamped keys never minted`);
       const midMismatch = keys.filter((k) => walkMap.has(k.rid) && (walkMap.get(k.rid) || null) !== (k.mid || null));
       if (midMismatch.length) midBad.push(`${path.basename(p.rel).slice(0, 44)}: ${midMismatch.length} mids differ (${midMismatch[0].rid.slice(-8)}: ${walkMap.get(midMismatch[0].rid)} vs ${midMismatch[0].mid})`);
     }
+    for (const [uuid, { set, name }] of mintedOf) {
+      const walkMap = bySid.get(uuid) || new Map(), missing = [...walkMap.keys()].filter((r) => !set.has(r)), extra = [...set].filter((r) => !walkMap.has(r));
+      if (missing.length || extra.length) setBad.push(`${name}: walker-only ${missing.length} (${missing.slice(0, 2).join(',')}) normalizer-only ${extra.length} (${extra.slice(0, 2).join(',')})`);
+    }
     console.log(`  · corpus smoke: ${files} local rollouts (≤${MAX_BYTES / 1048576}MB each, newest first), ${minted} ledger keys minted (${cardless} cardless), ${msgsSeen} stamped messages, ${[...bySid.values()].reduce((n, m) => n + m.size, 0)} walker events`);
     check(`${label}: every meta.requestId starts with cx:<the file's own uuid>: (${files} rollouts)`, files > 0 && prefixBad.length === 0, prefixBad.slice(0, 5).join(' | '));
-    check(`${label}: the set of ledger keys the normalizer MINTS EQUALS the walker's rid set for every file, each minted once (dedup + heartbeat skip + thread id all agree)`, files > 0 && setBad.length === 0, setBad.slice(0, 5).join(' | '));
+    check(`${label}: the set of ledger keys the normalizer MINTS EQUALS the walker's rid set for every conversation, each minted once a file (dedup + heartbeat skip + thread id all agree)`, files > 0 && setBad.length === 0, setBad.slice(0, 5).join(' | '));
     check(`${label}: every stamped message key is a minted key`, files > 0 && stampedBad.length === 0, stampedBad.slice(0, 5).join(' | '));
     check(`${label}: the response id (msgId) matches the walker's mid on every minted key`, files > 0 && midBad.length === 0, midBad.slice(0, 5).join(' | '));
     counted = files;
@@ -666,9 +670,11 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
     const later = `rollout-2026-12-20T11-00-00-${C}_${FILE_ID}.jsonl`;
     fs.writeFileSync(path.join(day, `rollout-2026-12-20T10-00-00-${C}.jsonl`), half(0, 'the first part', 242, 4242)); fs.writeFileSync(path.join(day, later), half(1, 'the part after the take-back', 100, 5000));
     const made = corpusOf(path.join(home, 'sessions'), 'corpus, a made folder');
-    ok('corpus, a made folder: a conversation taken back — its first file is compared, the file it goes on in is counted and not compared', made.counted === 1 && made.back === 1, JSON.stringify(made));
-    const wrong = []; const compared = corpusOf(path.join(home, 'sessions'), 'corpus, a made folder, every file compared', { taken: () => false, ok: (n, c) => { if (!c) wrong.push(n); } });
-    ok('RED CONTROL (the same folder, the later file compared like any other): the keys the page mints for it are none of the walker\'s, which passes it by — so it is counted, not compared', compared.counted === 2 && wrong.length === 1 && wrong[0].includes('the set of ledger keys'), JSON.stringify({ counted: compared.counted, wrong }));
+    ok('corpus, a made folder: a conversation taken back — both its files are compared, under the one conversation', made.counted === 2 && made.back === 1, JSON.stringify(made));
+    const WALKER = REPO + '/src/usage-walker.js', Old = new (require('node:module'))(WALKER, null); Old.filename = WALKER; Old.paths = require('node:module')._nodeModulePaths(path.dirname(WALKER));
+    Old._compile(anchored(fs.readFileSync(WALKER, 'utf8'), '(?:_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\\.jsonl', '\\.jsonl', 'one id alone'), WALKER);
+    const wrong = []; const compared = corpusOf(path.join(home, 'sessions'), 'corpus, a made folder, the walker that reads one id', { walk: Old.exports.runUsageWalk, ok: (n, c) => { if (!c) wrong.push(n); } });
+    ok('RED CONTROL (the same folder, a walker that reads no name with two ids): the keys the page mints for the later file are none of the walker\'s', compared.counted === 2 && wrong.length === 1 && wrong[0].includes('the set of ledger keys'), JSON.stringify({ compared, wrong }));
     fs.rmSync(home, { recursive: true, force: true });
   }
   corpusOf(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions'));

@@ -552,4 +552,19 @@ console.log('— ⑭ on a paired machine: each of its files is fetched under its
   } finally { console.warn = quiet; Date.now = clock; for (const d of made) fs.rmSync(d, { recursive: true, force: true }); }
 }
 
+console.log('— ⑮ what it cost: the requests of all its files, each once, under the conversation');
+{
+  const WALK = 'src/usage-walker.js', who = new Map([[ONE, 'ONE'], [TWO, 'TWO'], [FORK, 'FORK']]);
+  const total = (r) => r.type === 'event_msg' && r.payload.type === 'token_count' && r.payload.info ? r.payload.info.total_token_usage.total_tokens : null;
+  const want = names.flatMap((n) => FIX[n].map((l) => total(JSON.parse(l))).filter((t) => t != null).map((t) => `${who.get(conv(n))} ${t}`)).sort();
+  const rows = (lines) => lines.map((l) => JSON.parse(l)).filter((e) => e.be === 'codex').map((e) => `${who.get(e.sid) || e.sid} ${String(e.rid).split(':').at(-1)}`).sort();
+  await lay(names);
+  const walk = (W, cursors = {}) => W.runUsageWalk({ home: HOME, codexSessionsDir: SESSIONS, cursors }), hub = walk(require(path.join(REPO, WALK)));
+  const far = execFileSync(process.execPath, [path.join(REPO, 'data/bin/vibespace-usage-scan')], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME, VIBESPACE_USAGE_CURSOR: path.join(HOME, 'scan-cursor.json') } }).split('\n').filter(Boolean);
+  ok(want.length === new Set(want).size && rows(hub.events).join() === want.join() && rows(far).join() === want.join(), `${want.length} requests in ${names.length} files, none twice: the hub's own walk and the one a paired machine without an agent runs`, { want, hub: rows(hub.events), far: rows(far) });
+  ok(walk(require(path.join(REPO, WALK)), hub.cursors).events.length === 0, 'a second walk adds nothing');
+  const red = rows(walk(copyOf(WALK, '(?:_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\\.jsonl', '\\.jsonl', 'one id alone')).events);
+  ok(red.length === want.length - 7 && red.every((r) => want.includes(r)), `RED (a name with two ids is nobody's): ${want.length - red.length} requests after a take-back are never counted`, red);
+}
+
 report();
