@@ -10,7 +10,8 @@ controller, and (optionally) cert-manager. Each user gets an isolated pod + PVC.
   entrypoint seeds it into the per-user PVC (`~/vibespace`) on first boot and runs
   from there, so a user can `git pull` to self-update and fork/modify VibeSpace,
   and it all survives pod rebuilds. Persistent per-user customization (apt packages,
-  env) goes in `~/.vibespace-init.sh`, replayed each boot.
+  env) goes in `~/.vibespace-init.sh`, replayed each boot. `docker/npmrc` and
+  `docker/profile-path.sh` make npm install a program under the home (below).
 - `helm/vibespace-user/` — one Helm release = one user (Deployment + PVC + Service
   + Ingress + Secret + optional NetworkPolicy). All values are placeholders.
 
@@ -119,10 +120,21 @@ refusal.
 - **Agent CLIs at a rebuild**: the image holds Claude Code and Codex as npm had
   them on the day it was built. The pod's start puts a Claude Code copy into the
   home when none is there, and that copy stays. Codex has none until the person
-  presses «Install persistent copy» on its row in Manage agents: before that, an
-  Update goes into the image's folder and a rebuild brings the old version back.
-  A copy in the home wins over the image's. Codex's gets newer only by «Update»;
-  Claude Code's updates itself.
+  presses «Install persistent copy» or «Update» on its row in Manage agents: both
+  put it into the home. A copy in the home wins over the image's, also when the
+  image's is newer; the row then says so. Codex's gets newer only by «Update»;
+  Claude Code's updates itself. On an image built before `docker/npmrc` an Update
+  goes into the image's folder, and a rebuild brings the old version back.
+- **What npm installs stays**: `npm install -g` puts a program into `~/.local`,
+  whoever runs it (a person or an agent), and `~/.local/bin` stands first on the
+  path. That holds for the browser driver too: a copy installed that way stands
+  before the image's pinned one, and a rebuild no longer heals a wrong one. The
+  browser command says so when its version is another; `npm uninstall -g
+  agent-browser` brings the pinned one back. `npm ls -g` lists the home's
+  programs; the image's: `npm ls -g --prefix /usr/local`. `sudo npm install -g`
+  still goes into the image's folder and ends with the container. A `kubectl exec`
+  runs as root with the user's home: use `runuser -u <name> -- npm …` there, or
+  root owns what it puts into the home.
 - **NetworkPolicy**: `networkPolicy.enabled` + `allowedInternalCidrs` lock down an
   agent container's egress (needs a NetworkPolicy-enforcing CNI). Off by default.
   `networkPolicy.ingress` is its own switch for what may reach the pod: «The entry policy» below.

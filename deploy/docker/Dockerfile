@@ -141,8 +141,10 @@ RUN npm install -g @anthropic-ai/claude-code @openai/codex
 # agent-browser = the engine the agent's browser runs on (data/bin/vibespace-browser
 # drives it). PINNED to the version src/browser-verbs.js measured its verb and
 # flag tables on (TABLE_VERSION); the build fails by name if npm hands back
-# anything else. Baked here so every pod has it — a copy a user installed into
-# /usr/local is wiped by the next roll. Its postinstall points
+# anything else. Baked here so every pod has it. What a person or an agent
+# installs with npm goes under the home (the npm step below), outlives a rebuild
+# and stands BEFORE this copy; the browser command says so when that one's
+# version is another. Its postinstall points
 # /usr/local/bin/agent-browser at the native binary; nothing is downloaded at
 # runtime: with no ~/.agent-browser/browsers it launches the Debian chromium
 # installed above (in the CDP census).
@@ -151,12 +153,28 @@ RUN npm install -g agent-browser@0.38.2 \
 
 # node:22 ships a `node` user at UID 1000 — remove it so `vibe` gets 1000
 # (matches the default host user, keeps bind-mount ownership sane).
-# Single-user container: hand the npm global tree to `vibe` so the in-app
-# Update/Install buttons (`npm i -g …`, `claude update`) work without root —
-# root-owned /usr/local is why plain `npm i -g` EACCESes for non-root users.
+# Single-user container: the npm global tree belongs to `vibe`, so a step that
+# still names /usr/local (`npm i -g --prefix /usr/local …`, a home whose own
+# ~/.npmrc says so) works without root.
 RUN userdel -r node 2>/dev/null || true; \
     useradd -m -u 1000 -s /bin/bash vibe; \
     chown -R vibe:vibe /usr/local/lib/node_modules /usr/local/bin
+# WHERE npm PUTS A PROGRAM (row B-e243): under the home, which a rebuild keeps —
+# never into this image's own folder, which goes with the container (an agent
+# program updated there fell back to the image's version at the next rebuild).
+# npm's own settings file says it (deploy/docker/npmrc) and every login shell
+# finds ~/.local/bin first (deploy/docker/profile-path.sh). The build and `sudo`
+# are root and keep /usr/local (/root/.npmrc). It stands AFTER the global
+# installs above, and the build ASKS npm and a login shell: another answer fails
+# it by name.
+COPY deploy/docker/npmrc /usr/local/lib/node_modules/npm/npmrc
+COPY deploy/docker/profile-path.sh /etc/profile.d/vibespace-path.sh
+RUN set -e; echo 'prefix=/usr/local' > /root/.npmrc; \
+    want() { [ "$2" = "$3" ] || { echo "$1 is «$2», not «$3»" >&2; exit 1; }; }; \
+    want "npm's global folder for root" "$(HOME=/root npm prefix -g --no-update-notifier)" /usr/local; \
+    want "npm's global folder for vibe" "$(runuser -u vibe -- env HOME=/home/vibe npm prefix -g --no-update-notifier)" /home/vibe/.local; \
+    want "the first folder of vibe's login shell" "$(runuser -u vibe -- env HOME=/home/vibe bash -lc 'echo "${PATH%%:*}"')" /home/vibe/.local/bin; \
+    rm -rf /home/vibe/.npm
 # The instance user OWNS their container: passwordless sudo (user request —
 # in-terminal apt installs etc.). The rootfs is EPHEMERAL — persistent setup
 # belongs in ~/.vibespace-init.sh (re-run each boot), now with sudo available.

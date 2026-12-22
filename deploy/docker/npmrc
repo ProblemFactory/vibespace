@@ -1,0 +1,4 @@
+; npm's own settings file in the fleet image (deploy/docker/Dockerfile copies it to npm's folder, the place npm calls «builtin»).
+; `npm install -g` puts a program under the home, which a rebuild of the pod keeps; the image's own folder, /usr/local, goes with
+; the container. A person's ~/.npmrc, npm_config_prefix or --prefix still wins. npm turns ~ into the home at every start.
+prefix=~/.local
