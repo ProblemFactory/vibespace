@@ -2198,7 +2198,9 @@ typed text (r15261)** — before, the first start after it was opened closed it 
 opened an empty one in its place, and nothing said so (kb-bugfix-invariants, the
 incident of that number, with the limits that stay). A machine that was silent
 then: the next use of the profile joins the browser that runs, no page opened
-over the open one (r15288). `vibespace-browser
+over the open one (r15288); Restart closes it and starts a fresh one, and a browser
+that does not state its address, so that no start can join it, shows Restart on its
+row (r15305). `vibespace-browser
 providers [--host]` tells an agent WHY before it asks. Not in this half: the
 live view of a reached/remote browser (`stream_unavailable` by name), §7.4's
 live backend switch and §7.5's key half. Gate: test-browser-providers (fast,

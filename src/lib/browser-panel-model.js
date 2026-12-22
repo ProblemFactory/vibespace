@@ -10,7 +10,7 @@
 // x = { w: { t, state, why, ago, bytes, size, memory, display, human } — the view's word functions;
 //       chip (the browser chip's words), mine (this machine's name), stuck (stuckWords(…) or null), autoDialogs (bool),
 //       autoText (its sentence), buildLine (cardBuildLine's {text, warn} or null), limits (the housekeeping view's), now,
-//       unresponsive (browser-stuck's unresponsiveWords(…) for a row whose `r.unresponsive` stands, or null) }
+//       unresponsive (browser-stuck's unresponsiveWords(…) for a row whose `r.unresponsive` stands, or null), joinRefused (r15305: bool) }
 
 /** The grid's four sized tracks (px minimums: profile, state, who, size) + the column gap; the fifth track (the acts)
  *  is `max-content` — the widest row's buttons, shared by every row. public/style.css's `.bprof-table` template says
@@ -29,6 +29,9 @@ const canBrowse = (r) => !!r.canBrowse && !notOurs(r);
 const label = (r) => String(r.label || r.id || '');
 /** lane browser-unresponsive: a live browser of THIS computer judged hung — its state word and its ONE primary (Restart). */
 const hung = (r, x) => !!(r && r.unresponsive && r.live && !r.host && x && x.unresponsive);
+/** r15305: a paired machine's browser whose last start was refused over what runs there (it did not state its address, or whether one runs was
+ *  not read) — every next start is refused the same way while it stands, so the row has the same ONE way out: Restart ends it and starts anew. */
+const joinRefused = (r, x) => !!(r && r.host && !r.live && x && x.joinRefused && !x.held && !notOurs(r));
 
 /** The name cell's l2 chips, in order: the browser (whole, never folds), then the machine · legacy · separate tabs ·
  *  renamed-from — those fold from the end into "+n" when the column is narrow (the view measures). */
@@ -148,6 +151,7 @@ export function diskFold(r, x = {}) {
 export function rowPrimary(r, x = {}) {
   // lane browser-unresponsive: a browser that stopped answering has ONE way out — Restart is the primary, Browse is not offered
   if (hung(r, x)) return { id: 'restart', open: false, warn: true, label: String(x.unresponsive.action), title: String(x.unresponsive.tooltip || '') };
+  if (joinRefused(r, x)) return { id: 'restart', open: false, warn: true, label: T(x)('Restart'), title: T(x)('Restart stops this browser and starts it again; open tabs close, logins in a saved profile stay') };
   if (!canBrowse(r)) return null;
   const t = T(x), open = !!r.human;
   return { id: 'browse', open, label: open ? t('Open your browsing window') : t('Browse yourself'), title: open ? t('Your own tab in this browser — its window') : t('Open this profile\'s browser and browse it yourself — its logins are there; conversations using it keep working in their own tabs') };

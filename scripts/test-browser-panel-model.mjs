@@ -123,6 +123,10 @@ console.log('— ③ the menu: the closed act list, no disabled item');
     ok(ids(leg) === 'record,record-mine,replay,build,proxy-move,proxy,exit-check,environment,rename,stop,passkeys,|,delete' && !/proxy/.test(ids({ ...P.personal, host: 'm1', proxy: 'http://p.example.test:1' })) && gateOf(pc) && gateOf(/warn/.test(pc.cls || '')) && gateOf(ok2) && verdictOf(/with its login from the vault/.test(ok2.title)),
       'B-8b87: an address that holds its password ⇒ «Move the password to the vault» before Proxy… and a warn chip; a paired machine\'s row offers neither; a proxied row\'s chip names its proxy and its vault login', [ids(leg), pc, ok2 && ok2.title]); }
   ok(ids(P.office) === 'build,environment,rename,passkeys,|,delete' && ids(P.notours) === 'rename', "a paired machine's: no record switches; a not-ours: Rename… only (no record, no build, no Delete…)", [ids(P.office), ids(P.notours)]);
+  // r15305: a paired machine's start REFUSED over the browser that runs there: Restart is the row's one way out, as a hung browser's
+  { const off = { ...P.office, live: false }, on = (more) => x(off, { joinRefused: true, ...more }), pr = M.rowPrimary(off, on()) || {}, none = (r, y) => (M.rowPrimary(r, y) || {}).id !== 'restart';
+    ok(pr.id === 'restart' && pr.warn === true && pr.label === 'Restart' && M.rowActs(off, on()).filter((a) => a === 'restart').length === 1 && ids(P.office, { joinRefused: true }) === ids(P.office), 'r15305: a paired machine\'s start refused over what runs there ⇒ Restart, the row\'s primary, once; its menu is as it was', [pr, M.rowActs(off, on())]);
+    ok(none(off, x(off)) && none({ ...off, live: true }, on()) && none(P.personal, x(P.personal, { joinRefused: true })) && none(off, on({ held: { whose: 'another', remote: true } })), '…not without that refusal, not on a live row, not on this computer\'s, not on a record set aside'); }
   const all = Object.values(P).flatMap((r) => M.rowMenu(r, x(r, { stuck: STUCK, autoDialogs: true, autoText: AUTO })));
   ok(gateOf(all.every((m) => !('disabled' in m))) && verdictOf(all.filter((m) => m.check !== undefined).every((m) => ['record', 'record-mine'].includes(m.id))), 'no menu item is ever `disabled`; only the two switches are check rows', all.filter((m) => 'disabled' in m));
   const pm = M.rowMenu(P.personal, x(P.personal));
@@ -155,6 +159,7 @@ const census = (Mod) => {
   ok(gateOf(/if \(L\.primary\) \{[\s\S]{0,400}app\.browseYourself\(r\.id/.test(tv)) && verdictOf(/btn\(t\('Change…'\), \(\) => \{ if \(rowNow\) openWhoDialog\(app, rowNow\.id/.test(tv)), 'the primary opens Browse yourself; the who cell\'s Change… opens the who dialog');
   // lane browser-unresponsive: a hung row's primary is Restart — the view runs RUN.restart (THE user's restart route)
   ok(verdictOf(/if \(L\.primary\.id === 'restart'\) \{[^\n]*bb\.onclick = \(\) => RUN\.restart\(r\);/.test(tv)), 'a hung row\'s primary (Restart) runs RUN.restart');
+  ok(tv.includes('joinRefused: joinRefusedOf(r.id),') && verdictOf(/const rowSig = [^\n]*joinRefusedOf\(r\.id\)[^\n]*\]\); \};/.test(tv)) && tv.includes("b.state === 'failed' && b.joinRefused"), 'r15305: that refusal is read off the record the digest carries, while it is still the failed one, and is part of what redraws the row');
   const menuFn = tv.slice(tv.indexOf('  function openRowMenu('), tv.indexOf('  const patchSwitch'));
   ok(menuFn.length > 100 && !/disabled/.test(menuFn) && gateOf(/showContextMenu\(/.test(menuFn)) && verdictOf(/rowMenu\(r, x\)/.test(menuFn)), 'the ⋯ menu is showContextMenu over rowMenu — the view never passes `disabled`');
   // CONTROL: a patched copy that drops Replay… from the menu

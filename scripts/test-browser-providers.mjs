@@ -447,11 +447,11 @@ console.log('— ④b r15261: a start of VibeSpace leaves a paired machine\'s br
   const kText = fs.readFileSync(path.join(REPO, KF), 'utf8'), sText = fs.readFileSync(path.join(REPO, SF), 'utf8');
   const IDLE = 'AGENT_BROWSER_IDLE_TIMEOUT_MS', KEY_P = 'bk-0000a0b1', HOST = 'dev-9';
   const kids = []; process.on('exit', () => { for (const c of kids) endChild(c); });   // a signal's road ends in an exit too
-  const F = require('../src/browser-facts.js'), tableOf = F.daemonRows; F.daemonRows = async () => [];   // read at call time by the keeper and the op table, copies included; given back below
+  const HMK = require('../src/hub-mark.js'), F = require('../src/browser-facts.js'), tableOf = F.daemonRows; F.daemonRows = async () => [];   // read at call time by the keeper and the op table, copies included; given back below
   let seq = 0;
   // one machine: its driver, its Chrome's endpoint, its agent (a module of the op table)
   const machine = async (agent) => {
-    const m = { daemon: null, asks: [], restarts: 0, answer: 'own', say: null, fail: null, onLook: null, stop: null };
+    const m = { daemon: null, asks: [], restarts: 0, closes: 0, answer: 'own', say: null, fail: null, deaf: null, mute: false, shut: false, onLook: null, stop: null };
     const chrome = http.createServer(async (req, res) => {
       if (m.onLook) { const f = m.onLook; m.onLook = null; await f().catch(() => { }); }   // its own error is the scene's to tell (m.stop)
       const own = `ws://${req.headers.host}/devtools/browser/${m.daemon ? m.daemon.id : 'none'}`;
@@ -467,9 +467,11 @@ console.log('— ④b r15261: a start of VibeSpace leaves a paired machine\'s br
     const driver = (bin, args, opts, cb) => {
       const idle = typeof opts.env[IDLE] === 'string' ? opts.env[IDLE] : null, verb = args.slice(0, 2).join(' ');
       const say = (data) => setImmediate(() => cb(null, JSON.stringify({ success: true, data }), ''));
-      if (verb === 'session info') return say({ active: m.daemon !== null, pid: m.daemon ? m.daemon.child.pid : null, socketDir: ROOT, version: '0.38.2' });   // starts nothing, compares nothing
-      if (verb === 'close --all') { end(); return say({ closed: true }); }   // nor does this
+      const quiet = () => setImmediate(() => cb(Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM' }), '', ''));   // no answer in the bound
+      if (verb === 'session info') return m.mute ? quiet() : say({ active: m.daemon !== null, pid: m.daemon ? m.daemon.child.pid : null, socketDir: ROOT, version: '0.38.2' });   // starts nothing, compares nothing
+      if (verb === 'close --all') { if (m.shut) return quiet(); m.closes++; end(); return say({ closed: true }); }   // nor does this
       m.asks.push({ verb, idle });
+      if (verb === 'get cdp-url' && m.daemon && m.deaf === m.daemon.id) return quiet();   // this browser never states its address
       if (m.fail && verb === 'get cdp-url') { const how = m.fail; m.fail = null; return setImmediate(() => cb(Object.assign(new Error('Command failed'), how === 'silent' ? { killed: true, signal: 'SIGTERM' } : { code: 1 }), '', how === 'silent' ? '' : 'Chrome not found')); }
       if (m.daemon && m.daemon.idle !== idle) { end(); m.restarts++; }
       if (!m.daemon) start(opts.env);
@@ -510,11 +512,11 @@ console.log('— ④b r15261: a start of VibeSpace leaves a paired machine\'s br
     if (m.stop) await m.stop;
     const did = after ? await after(m, h.k, p.id) : null;
     const rec = { ...h.k.browserOf(p.id) }, d = m.daemon;
-    const out = { restarts: m.restarts, asks: m.asks.map((a) => a.idle), verbs: m.asks.map((a) => a.verb).join(' · '), after: did, same: d !== null && d.id === firstId, state: rec.state, first, rec, forwards: h.acc.forwards().map((f) => f.refs), points: [...points], id: p.id, now: { id: d ? d.id : null, pid: d ? d.child.pid : null } };
+    const out = { restarts: m.restarts, closes: m.closes, asks: m.asks.map((a) => a.idle), verbs: m.asks.map((a) => a.verb).join(' · '), after: did, same: d !== null && d.id === firstId, state: rec.state, first, rec, forwards: h.acc.forwards().map((f) => f.refs), points: [...points], id: p.id, now: { id: d ? d.id : null, pid: d ? d.child.pid : null } };
     h.end();
     return out;
   };
-  const seen = (o) => JSON.stringify({ restarts: o.restarts, asks: o.asks, verbs: o.verbs, same: o.same, state: o.state, forwards: o.forwards, recorded: o.rec.pid === o.now.pid, error: o.rec.lastError || null });
+  const seen = (o) => JSON.stringify({ restarts: o.restarts, closes: o.closes, asks: o.asks, verbs: o.verbs, same: o.same, state: o.state, forwards: o.forwards, recorded: o.rec.pid === o.now.pid, error: o.rec.lastError || null });
   const edits = (text, file, pairs) => pairs.reduce((t, [from, to, mode]) => editAnchor(t, from, to, file, mode), text);
 
   // THE RELEASE's TWO HALVES, put back in copies: the op names no idle time and says none; the hub always asks the driver, says
@@ -610,20 +612,66 @@ console.log('— ④b r15261: a start of VibeSpace leaves a paired machine\'s br
   const joinedOnce = await scene([...ONCE, [K, S]], silent, {}, used), redOnce = await scene([...ONCE, [K, Opens]], silent, {}, used);
   ok(joinedOnce.verbs === 'get cdp-url' && joinedOnce.asks[0] === null && joinedOnce.restarts === 1 && joinedOnce.state === 'ready' && joinedOnce.rec.driverIdle === null, '…one the release had opened again at an earlier start (that one restart) is joined too, its driver asked under what IT was started with, none', seen(joinedOnce));
   ok(redOnce.restarts === 2, '…RED (the same copy): the start names its own idle time, and that browser is closed once more', seen(redOnce));
+  // r15305: A PERSON's RESTART OVER A RECORD THAT IS NOT LIVE HERE ends the browser that runs there first. A browser that does not state its
+  // address refuses every start, and its record reads «failed»; one whose machine was silent at a start of VibeSpace reads «stopped». The
+  // red is the keeper before it: the stop of such a record asked its machine nothing. (`restart` = the two steps of the route)
+  const restart = async (k, id) => { try { await k.stop(id, { why: 'user' }); return (await k.start(id, { why: 'restarted by the user' })).state; } catch (e) { return e.code; } };
+  const tryStart = (k, id) => k.start(id, { why: 'attach' }).then((b) => b.state, (e) => e.code);
+  const unasked = MA.load(KF, editAnchor(kText, "        if (why === 'user' && p0 && rec.hostId && !rec.external && !keepsFolderOf(profileId)) {", '        if (false) {', KF), 'a-stop-not-live-asks-nothing');
+  const refusedThen = async (m, k, id) => { m.say = null; m.deaf = m.daemon.id; const code = await tryStart(k, id), b = { ...k.browserOf(id) }; m.asks.length = 0; return { code, state: b.state, mark: b.joinRefused || null, said: b.lastError, then: await restart(k, id) }; };
+  const wayOut = await scene([[K, S], [K, S]], silent, {}, refusedThen), redWayOut = await scene([[K, S], [unasked, S]], silent, {}, refusedThen);
+  ok(wayOut.after.code === 'no_cdp' && wayOut.after.state === 'failed' && wayOut.after.mark === 'no_cdp' && /did not state its address — no page was opened .*the user presses Restart on its row/.test(wayOut.after.said), 'r15305: a start over a browser that does not state its address is refused, no page opened; the record keeps that refusal for its row, whose sentence names Restart', wayOut.after);
+  ok(wayOut.after.then === 'ready' && wayOut.closes === 1 && wayOut.same === false && wayOut.verbs === 'open about:blank · get cdp-url' && wayOut.state === 'ready' && !wayOut.rec.joinRefused && !wayOut.rec.lastError && wayOut.forwards.length === 1, '…Restart asks its machine\'s stop, once, and a fresh browser runs there', seen(wayOut));
+  ok(redWayOut.after.then === 'no_cdp' && redWayOut.closes === 0 && redWayOut.same === true && redWayOut.state === 'failed', 'r15305 RED (that stop asks nothing, a copy): Restart is refused as the start was — the person has no way out', seen(redWayOut));
+  const pressedOn = async (m, k, id) => { const at = k.browserOf(id).state; m.say = null; m.asks.length = 0; return { at, then: await restart(k, id) }; };
+  const fresh = await scene([[K, S], [K, S]], silent, {}, pressedOn), redFresh = await scene([[K, S], [unasked, S]], silent, {}, pressedOn);
+  ok(fresh.after.at === 'stopped' && fresh.after.then === 'ready' && fresh.closes === 1 && fresh.same === false && fresh.verbs === 'open about:blank · get cdp-url', 'r15305: a machine silent at a start of VibeSpace, its record «stopped»: Restart is a fresh browser there too', seen(fresh));
+  ok(redFresh.after.then === 'ready' && redFresh.closes === 0 && redFresh.same === true && redFresh.verbs === 'get cdp-url', 'r15305 RED (the same copy): the person pressed Restart for a fresh browser, and the old one is joined', seen(redFresh));
+  // …asked by a person's press alone; a machine that cannot be asked is said on the record, once however often it is pressed
+  const away = (m) => { const real = m.agent; m.agent = async () => { throw new Error('the machine did not answer'); }; return () => { m.agent = real; }; };
+  const unreached = async (m, k, id) => { const back = away(m); await k.stop(id, { why: 'user' }); await k.stop(id, { why: 'user' }); back(); m.say = null; await k.stop(id, { why: 'idle' }); return String(k.browserOf(id).lastError).split('could not be asked to stop it').length - 1; };
+  const said1 = await scene([[K, S], [K, S]], silent, {}, unreached);
+  ok(said1.after === 1 && said1.closes === 0 && said1.same === true && said1.state === 'stopped', 'r15305: a machine that cannot be asked: the record says that the browser may still run there; the idle clock\'s own stop asks nothing', seen(said1));
+  // …and never where that machine's folder is not proven this VibeSpace's (keepsFolderOf): a folder known a copy, its record another one's.
+  // The record is set by hand after the look at the folder: here such a record is held, and a held one is answered before
+  const othersBrowser = async (Mod) => {
+    const m = await machine(S), data = path.join(ROOT, `ad${++seq}`); fs.mkdirSync(data, { recursive: true });
+    let h = hubLife(K, m, data);
+    const p = h.k.createProfile({ label: 'On the other machine', host: HOST }, { owner: { kind: 'session', id: KEY_P } });
+    await h.k.start(p.id, { why: 'attach' }); h.end();
+    const mark = path.join(data, 'browser-env', HMK.ID_FILE), prior = HMK.mintHubId(); fs.writeFileSync(mark, JSON.stringify({ ...JSON.parse(fs.readFileSync(mark, 'utf8')), prior }));
+    h = hubLife(Mod, m, data); h.k.list();
+    const rec = h.k._reg().browsers[p.id], held = !!rec.held; Object.assign(rec, { hub: prior, state: 'stopped' });
+    const view = await h.k.stop(p.id, { why: 'user' }); h.end();
+    return { held, closes: m.closes, runs: m.daemon !== null, state: view.state };
+  };
+  const others = await othersBrowser(K), redOthers = await othersBrowser(MA.load(KF, editAnchor(kText, " && !rec.external && !keepsFolderOf(profileId)) {", ' && !rec.external) {', KF), 'a-folder-not-proven-asked'));
+  ok(!others.held && others.closes === 0 && others.runs && others.state === 'stopped' && !redOthers.held && redOthers.closes === 1 && !redOthers.runs, 'r15328: a record that may stand for another VibeSpace\'s browser: nothing is asked of its machine, and that browser runs on (RED, a copy without the condition: it is closed)', { others, redOthers });
+
+  // r15305: SILENCE IS NOT «NOTHING RUNS» — `session info` that ran out its bound (a page's dialog can hold the driver), in the three places
+  const took = MA.load(SF, edits(sText, SF, [[', ...(info.ok === false ? { unread: true } : {}) };', ' };'], ['    if (noAnswer(on)) return ', '    if (false) return '], ['!(before.active || noAnswer(before))', '!before.active']]), 'silence-taken-for-nothing-runs');
+  const mute = (m) => { m.mute = true; }, spoken = async (m, k, id) => { const b = k.browserOf(id), at = `${b.state}: ${b.lastError}`, code = await tryStart(k, id), verbs = m.asks.map((a) => a.verb).join(' · '); m.mute = false; return { at, code, verbs, then: await used(m, k, id) }; };
+  const heard = await scene([[K, S], [K, S]], mute, {}, spoken), redHeard = await scene([[K, S], [K, took]], mute, {}, spoken);
+  ok(/^stopped: dev-9 could not read whether its browser runs/.test(heard.after.at) && heard.after.code === 'browser_unread' && heard.after.verbs === '' && heard.after.then === 'failed' && heard.verbs === 'get cdp-url' && heard.same === true && heard.state === 'ready', 'r15305: a driver that does not answer: the adoption says that it could not be read, the start is refused by name and opens nothing, and the browser is joined once it answers', { ...heard.after, seen: seen(heard) });
+  ok(/reports the browser daemon gone/.test(redHeard.after.at) && /^open about:blank/.test(redHeard.after.verbs), 'r15305 RED (silence taken for «nothing runs», a copy): recorded as gone, and an empty page opened over the person\'s active tab', redHeard.after);
+  const shutUp = async (agentMod) => { const m = await machine(agentMod); await m.agent('start', { profileId: 'bp-0000a0b7', idleMs: 0 }); m.mute = true; m.shut = true; return { code: (await m.agent('stop', { profileId: 'bp-0000a0b7' })).code || 'ok', runs: m.daemon !== null }; };
+  const shut = await shutUp(S), redShut = await shutUp(took);
+  ok(shut.code === 'stop_failed' && shut.runs && redShut.code === 'ok' && redShut.runs, 'r15305: a stop its driver answers nothing to failed, by name (RED, the same copy: «nothing ran», and the browser runs on)', { shut, redShut });
+
   // WHAT COUNTS AS A BROWSER THAT RUNS: the driver and a Chrome under it; where no table names the driver, its own answer decides
   const m5 = await machine(S), said5 = {};
-  const start5 = async (k, { rows = 0, fail = null } = {}) => {
+  const start5 = async (k, { rows = 0, fail = null, mute = false } = {}) => {
     const pid = m5.daemon ? m5.daemon.child.pid : 0;   // the table as the scene has it: nobody's process is read
     F.daemonRows = async () => (rows ? [{ pid, ppid: 1, starttime: null, argv: ['agent-browser'], env: { AGENT_BROWSER_DAEMON: '1' } }, ...(rows > 1 ? [{ pid: pid + 1, ppid: pid, starttime: null, argv: ['chrome'] }] : [])] : []);
-    m5.asks.length = 0; m5.fail = fail;
+    m5.asks.length = 0; m5.fail = fail; m5.mute = mute;
     const r = await m5.agent('start', { profileId: 'bp-0000a0b5', idleMs: 0 }); F.daemonRows = async () => [];
     said5[k] = `${r.ok ? (r.joined ? 'joined' : 'launched') : r.code}: ${m5.asks.map((a) => a.verb).join(' · ')}`; return r;
   };
   await start5('nothing runs'); await start5('a Chrome under it', { rows: 2 }); await start5('no Chrome under it', { rows: 1 }); await start5('no table, it answers');
-  await start5('no table, it refuses', { fail: 'refuses' }); const mute5 = await start5('no table, it is silent', { fail: 'silent' }), deaf5 = await start5('a Chrome under it, it refuses', { rows: 2, fail: 'refuses' });
+  await start5('no table, it refuses', { fail: 'refuses' }); const mute5 = await start5('no table, it is silent', { fail: 'silent' }), deaf5 = await start5('a Chrome under it, it refuses', { rows: 2, fail: 'refuses' }), dumb5 = await start5('its driver does not answer', { rows: 2, mute: true });
   const OPENED = 'launched: open about:blank · get cdp-url';
-  ok(JSON.stringify(said5) === JSON.stringify({ 'nothing runs': OPENED, 'a Chrome under it': 'joined: get cdp-url', 'no Chrome under it': OPENED, 'no table, it answers': 'joined: get cdp-url', 'no table, it refuses': 'launched: get cdp-url · open about:blank · get cdp-url', 'no table, it is silent': 'no_cdp: get cdp-url', 'a Chrome under it, it refuses': 'no_cdp: get cdp-url' }) && [mute5, deaf5].every((r) => /nothing was opened/.test(r.error)),
-    'r15288 (3): what a start joins: a driver with a Chrome under it, or one no table names that states an address; a driver alone is launched into; a browser that does not state its address is refused by name, nothing opened over it', said5);
+  ok(JSON.stringify(said5) === JSON.stringify({ 'nothing runs': OPENED, 'a Chrome under it': 'joined: get cdp-url', 'no Chrome under it': OPENED, 'no table, it answers': 'joined: get cdp-url', 'no table, it refuses': 'launched: get cdp-url · open about:blank · get cdp-url', 'no table, it is silent': 'no_cdp: get cdp-url', 'a Chrome under it, it refuses': 'no_cdp: get cdp-url', 'its driver does not answer': 'browser_unread: ' }) && [mute5, deaf5, dumb5].every((r) => /no page was opened.*presses Restart on its row/.test(r.error)),
+    'r15288 (3): what a start joins: a driver with a Chrome under it, or one no table names that states an address; a driver alone is launched into; a browser that does not state its address, or a driver that does not answer, is refused by name, no page opened over it', said5);
 
   // A MACHINE WHOSE PROCESSES CANNOT BE READ (no /proc, a Mac): the browser is proven by its id there too. Where it is not, the driver's
   // environment cannot be read, so WHAT THE HUB KEEPS of it (driverIdle) is what the ask names. (`another` = not proven at the last start)
@@ -647,6 +695,24 @@ console.log('— ④b r15261: a start of VibeSpace leaves a paired machine\'s br
   const agentZero = MA.load(SF, editAnchor(macText, '  return hubs === null ? {} : ', '  return ', SF), 'zero-whatever');
   const redUpdate = await scene([...ONCE, [K, agentZero]], CHANGED.another);
   ok(redUpdate.restarts === 2 && redUpdate.asks.length === 1 && redUpdate.asks[0] === '0', 'r15261 RED (0 named whatever the driver was started with, a copy): the update that brings the cure closes the browser once more', seen(redUpdate));
+  // r15305: WHAT THE HUB KNOWS OF THAT DRIVER rides the start that may join it, and a start that failed in between loses nothing of it
+  const between = async (m, k, id) => { const back = away(m); await tryStart(k, id); back(); return used(m, k, id); };
+  const kept = await scene([...ONCE, [K, agentMac]], silent, {}, between);
+  ok(kept.after === 'failed' && kept.verbs === 'get cdp-url' && kept.asks[0] === null && kept.restarts === 1 && kept.state === 'ready' && kept.rec.driverIdle === null && kept.rec.adoptedAt > 0 && kept.rec.display !== null && JSON.stringify(kept.rec.display) === JSON.stringify(kept.first.display), 'r15305 (no /proc): a start its machine did not answer, then the next use: the join\'s ask names what the hub knew before it (none) — the same browser, and its record keeps how it was launched', seen(kept));
+  // NOT KNOWN IS NEVER 0 (r15328; the real driver's reading: either word closes a browser that runs with the other): a driver that runs with 0
+  // is named 0 after a failed start, one that runs with none is named none, and so is one this hub has no record of
+  const zero = await scene([[K, agentMac], [K, agentMac]], silent, {}, between);
+  ok(zero.after === 'failed' && zero.verbs === 'get cdp-url' && zero.asks[0] === '0' && zero.restarts === 0 && zero.same === true && zero.rec.driverIdle === 0, 'r15305 (no /proc): …and a driver this hub started is named the 0 it runs with, over a start that failed in between', seen(zero));
+  const unknown = async (m, k, id) => { delete k._reg().browsers[id]; m.say = null; m.asks.length = 0; return tryStart(k, id); };
+  const blank = await scene([...ONCE, [K, agentMac]], silent, {}, unknown);
+  ok(blank.after === 'ready' && blank.verbs === 'get cdp-url' && blank.asks[0] === null && blank.restarts === 1 && blank.rec.driverIdle === null, 'r15328 (no /proc): a browser this hub has no record of: the start says that it does not know, the ask names none, and nothing starts again', seen(blank));
+  const NOTHING_CARRIED = MA.load(KF, editAnchor(kText, 'rec.driverIdle = idleKnownOf(was); }', 'rec.driverIdle = idleKnownOf(null); }', KF), 'nothing-carried'), OWN_ALONE = MA.load(KF, editAnchor(kText, ' runsIdle: rec.driverIdle,', '', KF), 'its-own-idle-time-alone'), UNKNOWN_ZERO = MA.load(KF, editAnchor(kText, 'rec.remoteCdpUrl) ? driverIdleOf(rec) : null);', 'rec.remoteCdpUrl) ? driverIdleOf(rec) : 0);', KF), 'not-known-is-zero');
+  const redZero = await scene([[K, agentMac], [NOTHING_CARRIED, agentMac]], silent, {}, between), redKeptNone = await scene([...ONCE, [OWN_ALONE, agentMac]], silent, {}, between), redBlank = await scene([...ONCE, [UNKNOWN_ZERO, agentMac]], silent, {}, unknown);
+  ok(redZero.asks[0] === null && redZero.restarts === 1 && redKeptNone.asks[0] === '0' && redKeptNone.restarts === 2 && redBlank.asks[0] === '0' && redBlank.restarts === 2, 'r15305 / r15328 RED (three copies: nothing carried to the new record; the start names its own idle time alone; not known written as 0): each closes the person\'s browser once more', [redZero, redKeptNone, redBlank].map(seen));
+  // …and the driver a join names is the one that runs AFTER its ask, which may have started it again
+  const joinTwice = async (agentMod) => { const m = await machine(agentMod), id = 'bp-0000a0b6'; await m.agent('start', { profileId: id, idleMs: 0 }); const r = await m.agent('start', { profileId: id, idleMs: 0, runsIdle: null }); return { joined: r.joined === true, restarts: m.restarts, named: r.pid === m.daemon.child.pid, idle: r.idleMs }; };
+  const late = await joinTwice(agentMac), redLateJoin = await joinTwice(MA.load(SF, editAnchor(macText, 'runs = after.active ? after : on;', 'runs = on;', SF), 'the-number-before-the-ask'));
+  ok(late.joined && late.restarts === 1 && late.named && late.idle === null && redLateJoin.restarts === 1 && !redLateJoin.named, 'r15305 (no /proc): a join whose ask started the driver again names the driver that runs now (RED, a copy: the one before the ask, gone)', { late, redLateJoin });
   for (const r of copiesCensus(MA.files, MA.dir, REPO, { minCopies: 10, label: '④b ' })) ok(verdictOf(r.pass), r.name, r.detail);
   F.daemonRows = tableOf;
 }

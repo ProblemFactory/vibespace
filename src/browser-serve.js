@@ -236,15 +236,21 @@ function machineReady(bs) {
 
 const STOP_GRACE_MS = 8000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** r15305: an ask of the driver that ran out its bound — silence, never «nothing runs». */
+const noAnswer = (i) => !!(i && i.raw && i.raw.killed);
+const RESTART_IT = 'the user presses Restart on its row (the Agent browser panel), which closes that browser and starts a new one';
 
 /**
  * Run ONE op. `bs` is install()'s handle. Shapes:
  *   version                 → {ok, version|null, floor}
- *   status  {profileId}     → {ok, active, pid, starttime, socketDir, version, dir, daemon}   (lane daemon-orphan-end: `daemon` =
- *                             {pid, starttime, startedAt, chrome} — the census facts the hub's keeper judges)
+ *   status  {profileId}     → {ok, active, pid, starttime, socketDir, version, dir, daemon, unread?}   (lane daemon-orphan-end: `daemon` =
+ *                             {pid, starttime, startedAt, chrome} — the census facts the hub's keeper judges; r15305: `unread` = the
+ *                             browser tool did not answer, so `active: false` says nothing)
  *   end-daemon {profileId, pid, starttime} → {ok, result, xvfb}   (lane daemon-orphan-end, capability `browser-end-daemon`:
  *                             ONLY that profile's daemon, by pid + starttime, only with no Chrome under it; its Xvfb with it)
  *   start   {profileId, idleMs?, headed?, noDisplayMode?} → {ok, pid, starttime, socketDir, cdpUrl, cdpPort, dir, active, display}
+ *           {…, runsIdle?}  → {ok, joined: true, idleMs, …} for a browser that runs there already (r15288 (3)): `runsIdle` = the idle time
+ *                             the hub knows its driver runs with (null: none), used as `cdp-url` uses its idleMs
  *   stop    {profileId}     → {ok, closed, left|null}   + (B-e799, capability `browser-stop-facts`) the STRUCTURED outcome the hub
  *                             reads, never `left`'s words: {outcome: stopped|survived|not_running|not_ours|failed, daemon: {pid,
  *                             starttime}|null, survivors: [{pid, starttime}], holder: {pid, starttime}|null}
@@ -275,7 +281,7 @@ async function runBrowserServeOp(bs, action, params = {}) {
   if (op === 'status') {
     const info = await bs.runtime.info(ns, { dir });
     const starttime = info.pid ? F.procStart(info.pid) : null;
-    return { ok: true, active: !!info.active, pid: info.pid, starttime, socketDir: info.socketDir, version: info.version, dir, exists: dirExists(dir), daemon: info.pid ? await daemonFactsOf(info.pid) : null };
+    return { ok: true, active: !!info.active, pid: info.pid, starttime, socketDir: info.socketDir, version: info.version, dir, exists: dirExists(dir), daemon: info.pid ? await daemonFactsOf(info.pid) : null, ...(info.ok === false ? { unread: true } : {}) };   // r15305: an ask its browser tool did not answer says so — «active: false» alone reads as «nothing runs»
   }
   if (op === 'end-daemon') {
     const info = await bs.runtime.info(ns, { dir });
@@ -301,11 +307,19 @@ async function runBrowserServeOp(bs, action, params = {}) {
     // the launch view of now need not be the one it was started with. So nothing is opened, judged or written, its address is read. «Runs» =
     // its driver AND a Chrome under it: a driver alone (its window closed, a start that failed) is launched into as before. Where the
     // process table does not name the driver (a Mac) its answer decides: an address ⇒ joined, a refusal ⇒ launched into, silence ⇒ refused
-    const on = await bs.runtime.info(ns, { dir }), held = on.active && on.pid ? await daemonFactsOf(on.pid) : null;
+    // r15305: a driver that did not say whether it runs in the bound (a page's dialog can hold it) is refused by name, never read as «nothing
+    // runs»; the join's ask is under the idle time the hub knows of THAT driver (`runsIdle`; an older hub sends none: the start's own); the
+    // answer names the driver that runs AFTER the ask, which may have started it again
+    const on = await bs.runtime.info(ns, { dir });
+    if (noAnswer(on)) return { ok: false, code: 'browser_unread', error: `whether a browser runs on this profile could not be read on its machine — no page was opened; ask again in a moment, or ${RESTART_IT}` };
+    const held = on.active && on.pid ? await daemonFactsOf(on.pid) : null;
     if (on.active && (!held || held.chrome)) {
-      const { silent, ...a } = await addressOf(bs, place, on.pid, p.idleMs);
-      if (a.ok) return { ok: true, active: true, joined: true, pid: on.pid, starttime: on.pid ? F.procStart(on.pid) : null, socketDir: on.socketDir, version: on.version, cdpUrl: a.url, cdpPort: a.port, idleMs: a.idleMs, dir };
-      if (held || silent) return { ...a, error: `its browser runs on this machine and did not state its address — nothing was opened (${a.error})` };
+      const { silent, ...a } = await addressOf(bs, place, on.pid, p.runsIdle === undefined ? p.idleMs : p.runsIdle);
+      if (a.ok) {
+        const after = await bs.runtime.info(ns, { dir }), runs = after.active ? after : on;
+        return { ok: true, active: true, joined: true, pid: runs.pid, starttime: runs.pid ? F.procStart(runs.pid) : null, socketDir: runs.socketDir, version: runs.version, cdpUrl: a.url, cdpPort: a.port, idleMs: a.idleMs, dir };
+      }
+      if (held || silent) return { ...a, error: `its browser runs on this machine and did not state its address — no page was opened (${a.error}); ${RESTART_IT}` };
     }
     try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (e) { return { ok: false, code: 'dir_unwritable', error: `cannot create the profile directory ${dir}: ${e.message}` }; }
     const headed = p.headed === true || p.headed === 'yes' ? true : (p.headed === false || p.headed === 'no' ? false : null);
@@ -364,7 +378,7 @@ async function runBrowserServeOp(bs, action, params = {}) {
     while (Date.now() < until && F.pidAlive(before.pid)) await sleep(100);
     if (F.pidAlive(before.pid)) left = `daemon pid ${before.pid} is still alive after close --all`;
   }
-  return { ok: !!r.ok || !before.active, closed: before.active ? 1 : 0, left, ...(p.facts === true ? stopFactsOf({ before, daemon, closed: r, daemonAlive: !!left, lockFacts: lockFactsOf(bs, dir), dir, mark: place.id, hostname: typeof bs.hostname === 'string' ? bs.hostname : os.hostname() }) : {}),   /* B-e799 round wvdrkjdvx (4): the fields ONLY when asked — a person's stop keeps its road; the lock read AFTER the grace on every branch (2) */ ...(r.ok ? {} : { code: 'stop_failed', error: (r.stderr || r.error || '').trim().slice(0, 300) || 'close --all failed' }) };
+  return { ok: !!r.ok || !(before.active || noAnswer(before)), closed: before.active ? 1 : 0, left, ...(p.facts === true ? stopFactsOf({ before, daemon, closed: r, daemonAlive: !!left, lockFacts: lockFactsOf(bs, dir), dir, mark: place.id, hostname: typeof bs.hostname === 'string' ? bs.hostname : os.hostname() }) : {}),   /* B-e799 round wvdrkjdvx (4): the fields ONLY when asked — a person's stop keeps its road; the lock read AFTER the grace on every branch (2) */ ...(r.ok ? {} : { code: 'stop_failed', error: (r.stderr || r.error || '').trim().slice(0, 300) || 'close --all failed' }) };
 }
 /** B-e799 (capability `browser-stop-facts`): THE STRUCTURED OUTCOME of a stop on this machine — the hub's keeper reads these fields,
  *  never `left`'s words (piece 6's round: «freed» was read out of leftover text). A pid that survives is REPORTED, never signalled here.
