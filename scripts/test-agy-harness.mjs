@@ -19,6 +19,9 @@
 //     /plugin, each pinned to a quoted line of the vendor's changelog since 1.4.3 (scripts/fixtures/antigravity-changes-1.6.1.json)
 //   ㉝ THE UNPICKED MODE (B-2063): its words in three languages hold the vendor's condition (a saved mode first, else Auto where
 //     available), and a start with no mode picked still carries no --mode + the reds
+//   ㉞ THE PROBE'S ROAD (B-2063 unit 1): the heavy probe over the REAL program is run by word alone, so what it judges with is
+//     driven here on planted texts (scripts/lib/agy-cli-record.mjs): which record judges a version, the help, its door and its
+//     fence by its own text, and the record it prints without the sign-in link's query + the reds
 //   ③ THE SLASH REFUSAL + its RED control (a wrapper copy that forwards it: agy ends the stream, exit 2)
 //   ④ THE SOFT-DENY CARD + Allow once and retry (one turn with the bypass, then back) / Keep skipped / stale + its RED control
 //     (a copy whose stderr reader drops it: the skip is silent); ④b the one-turn bypass never reaches a reordered user
@@ -57,7 +60,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { scratchDir, anchored } from './scratch.mjs';
+import { scratchDir, anchored, REAL_CLI_ALLOW, fencedProgram, fencedVerdict } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { LEGS, FILES, trackLegs, judge, controls } from './lib/agy-harness-legs.mjs';   // B-7e49 (主开发 r2347): the ONE table of this suite's legs and its twin's
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -393,6 +396,78 @@ console.log('— ㉝ B-2063: THE UNPICKED MODE — its words hold the vendor\'s 
   ok('what is SENT did not change: no mode picked ⇒ no --mode in the flags and in the terminal\'s line, an empty AGY_WEBUI_MODE in the chat\'s (its wrapper\'s own argv: the twin\'s ②)', plain.length === 9 && plain.every((x) => x === ''), plain);
   const auto = startsOf(MW.load('src/adapters/agy.js', anchored(adSrc, "else if (AGY_MODES.includes(permissionMode)) a.push('--mode', permissionMode);", "else a.push('--mode', permissionMode || 'auto');", 'a start that sends Auto'), 'sends-auto'));
   ok('RED (a copy whose unpicked start sends --mode auto): the line above reads it false', auto.includes('--mode auto') && !auto.every((x) => x === ''), auto);
+}
+
+
+console.log('— ㉞ B-2063: THE PROBE\'S ROAD — which record judges a version, the help judged, the door, the fence, and a printed record with nothing of the sign-in link');
+{
+  const PROBE = path.join(REPO, 'scripts/test-agy-cli-probe.mjs'), REC_REL = 'scripts/lib/agy-cli-record.mjs';
+  const probeSrc = fs.readFileSync(PROBE, 'utf8'), recSrc = fs.readFileSync(path.join(REPO, REC_REL), 'utf8');
+  const REC = await import(pathToFileURL(path.join(REPO, REC_REL)).href), MR = mutantCopies('agy-record', REPO);
+  const recordCopy = (tag, ...edits) => import(pathToFileURL(MR.write(REC_REL, edits.reduce((s, [from, to]) => anchored(s, from, to, tag), recSrc), tag, { esm: true })).href);
+  // WHICH RECORD
+  const NAMES = ['antigravity-cli-1.6.1.json', 'antigravity-agy', 'antigravity-usage-9.9.9.json', 'antigravity-cli-1.10.0.json', 'antigravity-cli-1.4.3.json', 'antigravity-changes-9.9.9.json'];
+  const newest = (R) => R.planFor(NAMES, '1.12.0').against;
+  ok('the newest record is picked by NUMBER: of 1.4.3, 1.6.1 and 1.10.0 it is 1.10.0, and no other fixture\'s name counts', newest(REC) === '1.10.0' && REC.recordedIn(NAMES).join() === '1.4.3,1.6.1,1.10.0', REC.recordedIn(NAMES));
+  const asText = await recordCopy('sorts-as-text', ['.sort(byNumber)', '.sort()']);
+  ok('RED (a copy that sorts the versions as text): it takes 1.6.1', newest(asText) === '1.6.1', newest(asText));
+  // THE HELP
+  const helpWith = (flags) => ['Usage of agy:', '', 'Flags:', ...Object.entries(flags).map(([f, w]) => `  ${f.padEnd(34)}${w}`), '', 'Available subcommands:', ...FX.help.subcommands.map((c) => `  ${c.padEnd(18)}words`), ''].join('\n');
+  const { '--conversation': cut, ...fewer } = FX.help.flags, HELP = helpWith({ ...FX.help.flags, '--brand-new': 'A flag of a later version' }), SHORT = helpWith(fewer);
+  const read = REC.helpOf(HELP), lost = (R) => R.missingFlags(FX, R.helpOf(SHORT).flags);
+  ok('the help is judged from its text: every flag and subcommand of the 1.4.3 record is read back with its words, a flag more is no fault (named), a missing --conversation is named',
+    cut.length > 0 && JSON.stringify({ ...read.flags, '--brand-new': undefined }) === JSON.stringify(FX.help.flags) && JSON.stringify(read.subcommands) === JSON.stringify(FX.help.subcommands)
+    && REC.missingFlags(FX, read.flags).length === 0 && REC.newFlags(FX, read.flags).join() === '--brand-new' && lost(REC).join() === '--conversation', { lost: lost(REC), more: REC.newFlags(FX, read.flags) });
+  const blind = await recordCopy('compares-nothing', ['.filter((f) => !(f in flags))', '.filter(() => false)']);
+  ok('RED (a copy that does not compare): the help without --conversation passes', lost(blind).length === 0, lost(blind));
+  // ANY VERSION IS JUDGED
+  const OLD = ['antigravity-cli-1.4.3.json'], later = REC.planFor(OLD, '1.6.1'), same = REC.planFor(OLD, '1.4.3');
+  ok(`a version with no record of its own is judged against the newest, in one line («${later.line}»); one with its own against that; no version stated, or no record at all, is red`,
+    later.act === 'run' && later.own === false && later.line === 'agy 1.6.1, measured against 1.4.3 (the newest record; it has none of its own)' && same.act === 'run' && same.own === true && same.line === 'agy 1.4.3, measured against its own record'
+    && REC.planFor(OLD, null).act === 'red' && REC.planFor([], '1.6.1').act === 'red' && REC.statedVersion('1.6.1\n') === '1.6.1' && REC.statedVersion('agy version 1.7.0-rc.1\n') === '1.7.0-rc.1' && REC.statedVersion('unknown\n') === null, { later, same });
+  const exact = await recordCopy('the-exact-file-rule', ['own ? version : have[have.length - 1];', "own ? version : have[have.length - 1];\n  if (!own) return { act: 'skip', why: 'no fixture records that version' };"]);
+  ok('RED (the release\'s exact-file rule): 1.6.1 beside a 1.4.3 record is a whole skip', exact.planFor(OLD, '1.6.1').act === 'skip' && exact.planFor(OLD, '1.4.3').act === 'run', exact.planFor(OLD, '1.6.1'));
+  // THE DOOR (its row in ci.mjs: test-ci-gate-hosts §8c; its allow row both ways: test-architecture §113; its run row: test-vendor-whitelist)
+  const ASKS = ['Candidates', 'Named'].map((n) => ['handedCli', n, "('agy')"].join(''));   // spelled in pieces: this file is no caller
+  const byAccessor = (src) => ASKS.every((c) => src.split(c).length === 2) && src.includes("NO_REAL_CLI = process.env.VS_NO_REAL_CLI === '1'") && !/_PROBE_CMD|which\('agy'\)|ANTIGRAVITY_CMD/.test(src);
+  const usable = (p) => (p === '/there/agy' ? p : null), verdict = (o) => fencedVerdict({ ...o, found: fencedProgram({ candidates: [], usable, ...o }) }).act;
+  ok('the program comes through the shared accessor alone, the suite is a row of the allow table; the switch on skips, a NAMED program that is absent is red though another stands there, a found one runs, none is a skip',
+    byAccessor(probeSrc) && REAL_CLI_ALLOW.some((r) => r.suite === path.basename(PROBE) && r.kind === 'suite')
+    && verdict({ off: true, named: '/there/agy' }) === 'skip' && verdict({ named: '/gone/agy', candidates: ['/there/agy'] }) === 'red' && verdict({ named: '/there/agy' }) === 'run' && verdict({ candidates: ['/there/agy'] }) === 'run' && verdict({}) === 'skip');
+  const kid = (args) => new Promise((res) => { const c = spawn(process.execPath, [PROBE, ...args], { env: { ...CLEAN_ENV, VS_NO_REAL_CLI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; }); c.on('close', (code) => res({ code, out, err })); });
+  const [plainRun, recordRun] = await Promise.all([kid([]), kid(['--record'])]);
+  ok('with the lanes\' switch on the suite itself says its skip and passes nothing (0 legs); its record mode prints nothing and ends 2 with the reason',
+    plainRun.code === 0 && gateOf(/^ {2}- SKIP: VS_NO_REAL_CLI=1 /m.test(plainRun.out)) && gateOf(/\nALL PASS \(0, the probe SKIPPED\)\n$/.test(plainRun.out)) && recordRun.code === 2 && recordRun.out === '' && verdictOf(/not run: VS_NO_REAL_CLI=1 /.test(recordRun.err)), { plainRun, recordRun });
+  const ownLookup = anchored(probeSrc, 'const agy = fencedProgram({', `const agy = ${['process.env.AGY', '_PROBE_CMD'].join('')} || which('agy') || fencedProgram({`, 'the release\'s own lookup');
+  ok('RED (the release\'s own lookup in front of the accessor): the line above reads it false', !byAccessor(ownLookup));
+  // THE FENCE: every start of the suite but the shell's lookup and the sandbox's own trial is the whole box, in this order
+  const BOX = "['--unshare-net', '--die-with-parent', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/run/user', '--bind', H, H, 'env', '-i', `HOME=";
+  const fenceOf = (src) => {
+    const flat = src.split('\n').filter((l) => !/^\s*(?:\/\/|\/?\*)/.test(l)).join('\n').replace(/\s+/g, ' ');
+    const starts = [...flat.matchAll(/\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork|runAsync)\((?!cmd, args)/g)].map((m) => flat.slice(m.index + m[0].length));
+    const whole = (s) => s.startsWith("'bwrap', boxed(") || s.startsWith(`'bwrap', ${BOX}`), aside = (s) => s.startsWith("'sh', ['-c', `command -v ${c}`]") || s.startsWith("'bwrap', ['--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', 'true']");
+    return { boxedIs: flat.includes(`const boxed = (args) => ${BOX}`), inside: starts.filter(whole).length, open: starts.filter((s) => !whole(s) && !aside(s)).map((s) => s.slice(0, 60)) };
+  };
+  const fence = fenceOf(probeSrc);
+  ok(`THE FENCE: each of the suite's ${fence.inside} starts of the program is inside the whole box — no network, empty /tmp and /run/user, an environment of its own — and nothing starts outside it`, fence.boxedIs && fence.inside === 6 && fence.open.length === 0, fence);
+  const noNet = fenceOf(anchored(probeSrc, /\['--unshare-net', ('--die-with-parent', [^\n]*\n\s*'env', '-i', `HOME=\$\{H\}`, 'PATH=\/usr\/bin:\/bin', `TMPDIR)/, '[$1', 'the capture with a network'));
+  const bare = fenceOf(`${probeSrc}\nspawnSync(agy, ['--version']);\n`);
+  ok('RED (a copy whose capture keeps its network; a copy with one bare start): each is named', noNet.open.length === 1 && noNet.inside === 5 && bare.open.length === 1 && bare.open[0].startsWith("agy, ['--version']"), { noNet, bare });
+  // THE PRINTED RECORD
+  const CID = ['123456789012-planted', '.apps.google', 'usercontent.com'].join(''), STATE = 'planted-state-0001';
+  const LINK = `https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&${['client', 'id'].join('_')}=${CID}&redirect_uri=https%3A%2F%2Fexample.com%2Fcb&state=${STATE}`;
+  const start = (argv, err) => ({ argv, ended: 'killed at the sign-in link', err, out: `${JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'authentication failed or timed out', where: LINK } })}\n` });
+  const print = (R, said = '') => { const stream = start(['--output-format', 'stream-json'], `Authentication required. Please visit the URL to log in:\n  ${LINK}\nlog: /scratch/h/log\n${said}`), slash = { argv: ['-p', '/help'], ended: 'exit 0', err: '', out: '/usage\twords\n/settings\twords\n' };
+    return R.printedRecord(R.recordOf({ version: '1.6.1', measuredAt: '2026-12-22', help: HELP, stream, slash, hide: [['/scratch/h', '<home>']] }), [stream.err, stream.out].join('\n')); };
+  const printed = print(REC), rec = printed.text ? JSON.parse(printed.text) : null, holdsLink = (t) => [CID, STATE].filter((v) => String(t).includes(v)).length;
+  ok('THE PRINTED RECORD has the fixtures\' shape (its own flags miss none, its refusal\'s first line and its one result event), names the home by a stand-in, and holds neither the sign-in link\'s client id nor its state: the link stands without its query',
+    printed.refused === null && gateOf(rec) && rec.version === '1.6.1' && REC.missingFlags(rec, read.flags).length === 0 && rec.unauthenticated.streamPipe.stderr[0] === 'Authentication required. Please visit the URL to log in:' && rec.unauthenticated.streamPipe.stdout.event === 'result'
+    && rec.unauthenticated.streamPipe.stderr[1] === '  https://accounts.google.com/o/oauth2/v2/auth?<redacted>' && rec.unauthenticated.streamPipe.stderr[2] === 'log: <home>/log' && rec.slashHelp.stdout.length === 2 && holdsLink(printed.text) === 0, printed.refused || rec.unauthenticated);
+  const apart = print(REC, `the state is ${STATE}\n`);
+  ok('…a value of the link said apart from it: NOTHING is printed, and the reason does not say the value', apart.text === null && gateOf(/^NOT PRINTED: /.test(apart.refused)) && holdsLink(apart.refused) === 0, apart.refused);
+  const CUT = ['return at < 0 ? link : `${link.slice(0, at)}?<redacted>`;', 'return link;'], REREAD = ['left = linkLeft(text, raw);', 'left = null;'];
+  const uncut = print(await recordCopy('link-uncut', CUT)), unread = print(await recordCopy('link-uncut-unread', CUT, REREAD));
+  ok('RED (a copy that leaves the link whole): the second reading prints nothing; without that reading too, the client id and the state are printed', uncut.text === null && unread.refused === null && holdsLink(unread.text) === 2, { uncut: uncut.refused, unread: unread.refused });
 }
 
 

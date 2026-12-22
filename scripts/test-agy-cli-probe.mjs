@@ -1,31 +1,52 @@
 #!/usr/bin/env node
-// THE REAL agy, OFFLINE (lane antigravity-harness): the installed Antigravity CLI against the measured fixture
-// (scripts/fixtures/antigravity-cli-<version>.json) — `--version`, `--help`, and the unauthenticated headless start
-// (the OAuth URL on stderr; killed the moment it shows, never left to its 60 s wait). Every run is inside
-// `bwrap --unshare-net` (loopback only) with a scratch HOME and NO D-Bus session bus, so nothing leaves the box and no
-// keyring is touched; nothing is signed in and no prompt reaches anyone. SKIP, with the reason, when there is no agy
-// (the hosted runner), no network-less sandbox, or agy updated itself to a version no fixture records (it
-// self-updates: register the version — the drift-card rule). AGY_PROBE_CMD=<path> picks the binary. Heavy: it runs a
-// real program.
+// THE REAL agy, OFFLINE (lane antigravity-harness; its road since B-2063 unit 1, lane bl-ci, 主开发 r15107): the installed
+// Antigravity CLI against the measured record (scripts/fixtures/antigravity-cli-<version>.json) — `--version`, `--help`, and the
+// unauthenticated headless start (the OAuth URL on stderr; killed the moment it shows, never left to its 60 s wait).
+// THE FENCE: every run is inside `bwrap --unshare-net` (loopback only) with a scratch HOME and NO D-Bus session bus, so nothing
+// leaves the box and no keyring is touched; nothing is signed in and no prompt reaches anyone. Heavy: it runs a real program.
+// WHO RUNS IT: a row of scripts/scratch.mjs REAL_CLI_ALLOW and `handed: 'cli-fence'` in scripts/ci.mjs — one box row on the
+//   coordinator's word, never a lane's or the kit's. The program is the one the run NAMES (the handed VS_AGY_BIN), else the first
+//   usable one the handed env holds. VS_NO_REAL_CLI=1 ⇒ a counted SKIP by name; named and not there (or no sandbox to run it in) ⇒ RED;
+//   not named and none found ⇒ a counted SKIP. The fence covers /tmp and /run/user with empty folders: a program kept there is not
+//   usable, and a named one is said so.
+// ANY VERSION IS JUDGED (the rule CHANGED here: «the fixture is per version» skipped the whole suite on every version after 1.4.3 —
+//   the CLI updates itself within days). A version with a record of its own is measured against it, any other against the NEWEST
+//   record, and one line says «agy X, measured against Y». So a red here can come with no byte of the tree moved: the program did.
+// THE RECORD: `node scripts/test-agy-cli-probe.mjs --record` runs the same starts in the same fence and prints them to stdout as a
+//   record of that version (scripts/lib/agy-cli-record.mjs, PURE): version, help, the refusal on a pipe, and what `-p /help` answers.
+//   The sign-in link is printed without its query, and nothing at all is printed while a piece of it is left. Every other word goes to
+//   stderr. Exit 0 printed · 2 not run (the reason said) · 3 not printed.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import { createRequire } from 'node:module';
-import { scratchDir } from './scratch.mjs';
+import { scratchDir, handedCliCandidates, handedCliNamed, fencedProgram, fencedVerdict } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { statedVersion, planFor, recordFile, helpOf, missingFlags, newFlags, cutLinks, recordOf, printedRecord } from './lib/agy-cli-record.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+const FIXTURES = path.join(REPO, 'scripts/fixtures');
 let pass = 0, fail = 0;
 const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 500) : '')); } };
 const which = (c) => { const r = spawnSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }); return (r.stdout || '').trim() || null; };
-const agy = process.env.AGY_PROBE_CMD || which('agy');
-const sandboxed = !!which('bwrap') && spawnSync('bwrap', ['--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', 'true']).status === 0;
+// THE PROGRAM (scripts/scratch.mjs, the fenced suites' form): under the switch the accessor is not even asked
+const NO_REAL_CLI = process.env.VS_NO_REAL_CLI === '1';
+const agyCands = NO_REAL_CLI ? [] : handedCliCandidates('agy');
+const agyNamed = NO_REAL_CLI ? null : handedCliNamed('agy');
+const covered = (p) => /^\/(?:tmp|run\/user)\//.test(p);   // the fence's own empty folders hide it
+const realOf = (p) => { try { return fs.realpathSync(p); } catch { return null; } };
+const usableAgy = (c) => { const real = realOf(c); try { const st = fs.statSync(real); return st.isFile() && (st.mode & 0o111) !== 0 && st.size > 10 * 1048576 && !covered(real) ? real : null; } catch { return null; } };   // the program is one file of some 200 MB; a stand-in or a launcher is not it
+const agy = fencedProgram({ off: NO_REAL_CLI, named: agyNamed, candidates: agyCands, usable: usableAgy });
+const fenced = fencedVerdict({ off: NO_REAL_CLI, named: agyNamed, found: agy });
+const sandboxed = fenced.act === 'run' && !!which('bwrap') && spawnSync('bwrap', ['--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', 'true']).status === 0;
 const H = scratchDir('agy-probe');
 process.on('exit', () => { try { fs.rmSync(H, { recursive: true, force: true }); } catch { } });
 const boxed = (args) => ['--unshare-net', '--die-with-parent', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/run/user', '--bind', H, H,
   'env', '-i', `HOME=${H}`, 'PATH=/usr/bin:/bin', 'TERM=dumb', `DBUS_SESSION_BUS_ADDRESS=unix:path=${H}/no-bus`, agy, ...args];
 const run = (args) => spawnSync('bwrap', boxed(args), { encoding: 'utf8', timeout: 30000 });
+const helpText = () => { const r = run(['--help']); return `${r.stderr || ''}\n${r.stdout || ''}`; };   // 1.4.3 prints it on stderr
 /** spawnSync's twin that keeps THIS process's event loop running — an in-process listener must be able to accept a
  *  dial while agy runs (spawnSync blocked it: a dial sat in the backlog and was never counted). */
 const runAsync = (cmd, args, { timeoutMs = 30000 } = {}) => new Promise((resolve) => {
@@ -36,37 +57,68 @@ const runAsync = (cmd, args, { timeoutMs = 30000 } = {}) => new Promise((resolve
   const to = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, timeoutMs);
   c.on('close', (status) => { clearTimeout(to); resolve({ status, stdout, stderr }); });
 });
-console.log('— the installed agy against the recorded fixture (offline)');
-let why = !agy ? 'no `agy` on PATH (set AGY_PROBE_CMD to probe one)' : !sandboxed ? 'no network-less sandbox here (bwrap --unshare-net) — agy is never run with a network' : null;
-let FX = null, ver = null;
-if (!why) {
-  ver = (run(['--version']).stdout || '').trim();
-  const fp = path.join(REPO, 'scripts/fixtures', `antigravity-cli-${ver}.json`);
-  if (!fs.existsSync(fp)) why = `agy is ${ver || '?'} and no fixture records that version — it updated itself; register it (scripts/fixtures/antigravity-cli-${ver}.json)`;
-  else FX = JSON.parse(fs.readFileSync(fp, 'utf8'));
+/** one unauthenticated start with its stdin a pipe: ended by itself, killed the moment the OAuth line shows (never its 60 s wait), or
+ *  killed after 20 s → { argv, err, out, ms, ended }. `end` closes the pipe at once. */
+const pipeStart = (argv, { end = false } = {}) => new Promise((resolve) => {
+  const c = spawn('bwrap', boxed(argv), { stdio: ['pipe', 'pipe', 'pipe'] });
+  let err = '', out = '', killed = null;
+  const t0 = Date.now();
+  const kill = (word) => { killed = killed || word; try { c.kill('SIGKILL'); } catch { } };
+  c.stdout.on('data', (d) => { out += d; });
+  c.stderr.on('data', (d) => { err += d; if (/accounts\.google\.com\/\S*\?/.test(err)) kill('killed at the sign-in link'); });
+  c.stdin.on('error', () => { });
+  if (end) c.stdin.end();
+  const to = setTimeout(() => kill('killed after 20 s'), 20000);
+  let left = null;
+  const done = (code, sig) => { clearTimeout(to); clearTimeout(left); resolve({ argv, err, out, ms: Date.now() - t0, ended: killed || (sig ? `signal ${sig}` : `exit ${code}`) }); };
+  c.on('close', done);
+  c.on('exit', (code, sig) => { left = setTimeout(() => done(code, sig), 2000); });   // a child of its own may hold the pipes past its end
+});
+const STREAM = ['--input-format', 'stream-json', '--output-format', 'stream-json'];
+// WHAT THIS RUN DOES: the program's own verdict, then the sandbox's
+const NO_BOX = 'no network-less sandbox here (bwrap --unshare-net) — agy is never run with a network';
+let why = fenced.act === 'skip' ? fenced.why : null, red = fenced.act === 'red' ? fenced.why : null;
+if (red && covered(realOf(agyNamed) || agyNamed)) red += ' — it is kept under /tmp or /run/user, which the fence covers: keep it elsewhere';
+if (fenced.act === 'run' && !sandboxed) { if (agyNamed) red = `the run NAMES its program and there is ${NO_BOX}`; else why = NO_BOX; }
+
+if (process.argv.includes('--record')) {
+  const stop = (code, said) => { console.error(`[agy record] ${said}`); process.exit(code); };
+  if (why || red) stop(2, `not run: ${why || red}`);
+  const version = statedVersion(run(['--version']).stdout);
+  if (!version) stop(2, 'not run: the program states no version number (--version)');
+  const help = helpText(), stream = await pipeStart(STREAM), slash = await pipeStart(['-p', '/help'], { end: true });
+  // no person and no machine in a record: a name long enough to be one is replaced where it stands as a word
+  const word = (name) => new RegExp(`(?<![\\w-])${String(name).replace(/[^\w-]/g, '\\$&')}(?![\\w-])`, 'g');
+  const names = [[os.userInfo().username, '<user>'], [os.hostname(), '<machine>']].filter(([n]) => n && n.length >= 5).map(([n, to]) => [word(n), to]);
+  const printed = printedRecord(recordOf({ version, measuredAt: new Date().toISOString().slice(0, 10), help, stream, slash, hide: [[H, '<home>'], [agy, '<agy>'], ...names] }), [help, stream.err, stream.out, slash.err, slash.out].join('\n'));
+  if (!printed.text) stop(3, printed.refused);
+  await new Promise((r) => process.stdout.write(printed.text, r));
+  stop(0, `agy ${version}: printed; it lands as scripts/fixtures/${recordFile(version)}`);
 }
+
+console.log('— the installed agy against the measured record (offline)');
 if (why) console.log(`  - SKIP: ${why}`);
+else if (red) ok(red, false);
 else {
-  ok(`--version answers the recorded version offline (${ver})`, ver === FX.version);
-  const help = run(['--help']).stderr || '';
-  const flags = [...help.matchAll(/^\s{2}(-{1,2}[\w-]+)\s{2,}/gm)].map((m) => m[1]);
-  const missing = Object.keys(FX.help.flags).filter((f) => !flags.includes(f));
-  ok('--help still lists every flag the fixture (and the descriptor) relies on', !missing.length, missing);
-  for (const f of ['--input-format', '--output-format', '--conversation', '--model', '--effort', '--mode', '--dangerously-skip-permissions']) ok(`  …${f}`, verdictOf(flags.includes(f)));
-  // the unauthenticated start: wait for the OAuth line, then kill (never its 60 s wait)
-  const r = await new Promise((resolve) => {
-    const c = spawn('bwrap', boxed(['--input-format', 'stream-json', '--output-format', 'stream-json']), { stdio: ['pipe', 'pipe', 'pipe'] });
-    let err = '', out = '';
-    const t0 = Date.now();
-    c.stdout.on('data', (d) => { out += d; });
-    c.stderr.on('data', (d) => { err += d; if (/accounts\.google\.com\/o\/oauth2\/auth\?/.test(err)) { try { c.kill('SIGKILL'); } catch { } } });
-    const to = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 20000);
-    c.on('exit', () => { clearTimeout(to); resolve({ err, out, ms: Date.now() - t0 }); });
-  });
+  const ver = statedVersion(run(['--version']).stdout), plan = planFor(fs.readdirSync(FIXTURES), ver);
+  ok(`--version states a version number offline (${ver}), and a record stands to judge it by`, plan.act === 'run', plan.why);
+  if (plan.act === 'run') await probe(ver, plan);
+}
+console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass}${why ? ', the probe SKIPPED' : ''})`);
+process.exit(fail ? 1 : 0);
+
+async function probe(ver, plan) {
+  const FX = JSON.parse(fs.readFileSync(path.join(FIXTURES, recordFile(plan.against)), 'utf8'));
+  console.log(`  · ${plan.line}`);
+  const { flags } = helpOf(helpText()), missing = missingFlags(FX, flags), more = newFlags(FX, flags);
+  ok(`--help still lists every flag the ${plan.against} record (and the descriptor) relies on`, missing.length === 0, missing);
+  if (more.length) console.log(`  · flags the ${plan.against} record lacks (no fault): ${more.join(', ')}`);
+  for (const f of ['--input-format', '--output-format', '--conversation', '--model', '--effort', '--mode', '--dangerously-skip-permissions']) ok(`  …${f}`, verdictOf(f in flags));
+  const r = await pipeStart(STREAM);
   const want = FX.unauthenticated.streamPipe;
-  ok('an unauthenticated stream start on a PIPE (how the wrapper runs it) refuses at once with the recorded words', r.err.split('\n')[0] === want.stderr[0] && gateOf(/authentication required/i.test(r.err)) && r.ms < 15000, { err: r.err.slice(0, 300), ms: r.ms });
+  ok('an unauthenticated stream start on a PIPE (how the wrapper runs it) refuses at once with the recorded words', r.err.split('\n')[0] === want.stderr[0] && gateOf(/authentication required/i.test(r.err)) && r.ms < 15000, { err: cutLinks(r.err).slice(0, 300), ms: r.ms, ended: r.ended });
   const evs = r.out.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } });
-  ok('…its stdout is ONE result event, status ERROR, the recorded error (no init, no turn)', evs.length === 1 && gateOf(evs[0]) && evs[0].event === 'result' && evs[0].result.status === 'ERROR' && evs[0].result.error === want.stdout.result.error, r.out.slice(0, 300));
+  ok('…its stdout is ONE result event, status ERROR, the recorded error (no init, no turn)', evs.length === 1 && gateOf(evs[0]) && evs[0].event === 'result' && evs[0].result.status === 'ERROR' && evs[0].result.error === want.stdout.result.error, cutLinks(r.out).slice(0, 300));
   // THE WRAPPER ON THE REAL agy: the shipped data/bin/agy-wrapper.js runs the real binary (inside the same sandbox)
   // and turns its refusal into the auth-required notice by name, ending the session — never a silent hang
   const W = path.join(REPO, 'data/bin/agy-wrapper.js');
@@ -84,7 +136,7 @@ else {
   const auth = recs.find((x) => x.kind === 'notice' && x.noticeKind === 'auth-required');
   const v = recs.find((x) => x.kind === 'agent_version');
   ok('the wrapper on the REAL agy: the refusal becomes the auth-required notice by name, the session ends (exit 1)', !!auth && wr.code === 1 && wr.ms < 25000, { code: wr.code, ms: wr.ms, kinds: recs.map((x) => x.kind) });
-  ok('…and it recorded the version it ran (the version law, on the real binary)', gateOf(v) && v.version === FX.version, v);
+  ok('…and it recorded the version the program itself states (the version law, on the real binary)', gateOf(v) && v.version === ver, { recorded: v, stated: ver });
 
   // COMMIT 2's MEASUREMENT AS A LEG: a named account's spawn env (HOME = a seeded root, the bus `disabled:`) on the real
   // agy reads THE ROOT's login file and dials NO bus — even with a listening `bus` under XDG_RUNTIME_DIR, which without
@@ -111,7 +163,7 @@ else {
     const launched = /execve\([^)]*dbus-launch/.test(tr);
     ok('the ACCOUNT env on the real agy reads the ROOT\'s login file (antigravity-oauth-token under the root)', verdictOf(tokenOpened), tr.split('\n').filter((l) => /oauth-token/.test(l)).slice(0, 3));
     ok('…dials NO bus (no connect to a bus path, the planted XDG bus untouched) and autolaunches nothing (no dbus-launch)', busDials.length === 0 && dialed === 0 && !launched, { busDials: busDials.slice(0, 3), dialed, launched });
-    ok('…and answers the measured refusal (not signed in), exit 1', ar.status === 1 && verdictOf(/authentication required/i.test(ar.stderr || '')), { status: ar.status, err: (ar.stderr || '').slice(0, 200) });
+    ok('…and answers the measured refusal (not signed in), exit 1', ar.status === 1 && verdictOf(/authentication required/i.test(ar.stderr || '')), { status: ar.status, err: cutLinks(ar.stderr || '').slice(0, 200) });
     // RED CONTROL: a fresh root with the bus ADDRESS pointing at a planted socket (no `disabled:`): agy dials it
     // (measured: the keyring lookup), so the detector can see a dial when there is one. Both legs run agy ASYNC — a
     // spawnSync blocks this process's event loop, a dial then waits in the listener's backlog uncounted (it did).
@@ -129,7 +181,5 @@ else {
   const capOut = path.join(H, 'usage-capture.json');
   const cr = spawnSync('bwrap', ['--unshare-net', '--die-with-parent', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/run/user', '--bind', H, H,
     'env', '-i', `HOME=${H}`, 'PATH=/usr/bin:/bin', `TMPDIR=${H}`, process.execPath, path.join(REPO, 'scripts/agy-usage-capture.mjs'), '--account', root, '--agy', agy, '--out', capOut], { encoding: 'utf8', timeout: 60000 });
-  ok('the /usage capture script on the real agy (an account root, offline, not signed in): auth-required, exit 2, nothing written', cr.status === 2 && gateOf(/auth-required/.test(cr.stdout || '')) && !fs.existsSync(capOut), { status: cr.status, out: (cr.stdout || '') + (cr.stderr || '') });
+  ok('the /usage capture script on the real agy (an account root, offline, not signed in): auth-required, exit 2, nothing written', cr.status === 2 && gateOf(/auth-required/.test(cr.stdout || '')) && !fs.existsSync(capOut), { status: cr.status, out: cutLinks((cr.stdout || '') + (cr.stderr || '')) });
 }
-console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass}${why ? ', the probe SKIPPED' : ''})`);
-process.exit(fail ? 1 : 0);

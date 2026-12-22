@@ -1931,6 +1931,7 @@ console.log('— B-ddb9 a suite that runs the real agent CLI honours VS_NO_REAL_
     'test-sign-in-notice-cli.mjs': ['run', '§A (B-1bdf unit 1, lane bl-windows): the real claude under a scratch HOME with our PreToolUse hook, against a loopback mock of the messages API and a stand-in hub — the vendor\'s deny contract measured'],
     'test-claude-rewind-cli.mjs': ['run', 'B-437e unit 2 (lane card-door-in-chat): the real claude behind the real wrapper under a scratch HOME, against a loopback mock of the messages API, every other address behind a refusing proxy — «Rewind to here» run on the program itself'],
     'test-claude-steer-chrome.mjs': ['run', '§A: the same shape, the R0 recording as a regression'],
+    'test-agy-cli-probe.mjs': ['run', 'the installed agy with no network (bwrap --unshare-net), a scratch HOME and no session bus: --version, --help, the refusal of an unsigned start (B-2063) — by word alone'],
     'test-queue-steer.mjs': ['run', '⑥ / ⑩: the real `codex app-server` (its --version included; no turn started)'],
     'test-stdout-registry.mjs': ['run', 'the wire leg ⓕ, and ⓒ\'s --version of the binary it greps'],
     'test-record-shape.mjs': ['read', 'the installed binary\'s shapes and its version are READ off the binary (B-5e52, 2.369.410: never --version) — nothing is started'],
