@@ -1255,7 +1255,7 @@ class ChatView {
       });
       this._handler = (msg) => {
         if (msg.type === 'msg' && msg.sessionId === sessionId) {
-          this._onOp(msg);
+          this._onLiveOp(msg);
         } else if (msg.type === 'attached' && msg.sessionId === sessionId) {
           // H3 (the helper watch, 主开发 r7174): a READ-ONLY view (a helper's viewer) registers THIS handler, not the live one below —
           // its log's HEAD LINE is drawn here from every attach answer (the hub's earlierNotShown or loadPart, headLineText; '' removes
@@ -1463,7 +1463,7 @@ class ChatView {
         // (chat-input dead-ws-window loss defense).
         this._chatInput?.confirmDelivery?.();
         if (msg.op === 'create' && msg.message && msg.message.webuiMsgId) this._chatInput?.sentLanded?.(msg.message.webuiMsgId); // B-437e: a person's send carries one, and so does a queued or a peer's message of Codex («peer-…»): an id this page did not send lands nothing
-        this._onOp(msg);
+        this._onLiveOp(msg);
       } else if (msg.type === 'streaming-label' && msg.sessionId === sessionId) {
         this._onServerStreamLabel(msg.label, msg.kind || null);
       } else if (msg.type === 'auto-resume' && msg.sessionId === sessionId) {
@@ -5639,6 +5639,15 @@ class ChatView {
     return null;
   }
 
+  /** AN OP AS IT ARRIVES on this view's socket (row B-54e3's follow, 主开发 r15787); `_onOp` runs again for one that was held or missed. A turn that
+   *  begins names the mode the program runs in: that is taken HERE, as a yes is, whether its card is drawn, held or never drawn (a reader who is
+   *  scrolled back, a jump to the tail on its way). A record REPLAYED says the mode of ITS turn, over a later word: it never comes here. */
+  _onLiveOp(op) {
+    const mode = op.op === 'create' && op.message?.content?.[0]?.initData?.permissionMode;
+    if (mode) this._onPermissionModeAck({ ok: true, mode });
+    this._onOp(op);
+  }
+
   // Handle normalized message ops from server (create/edit/meta)
   _onOp(op) {
     // A REBUILD IS PENDING (B-63f1 ②): the op post-dates the slab a timer is about
@@ -5760,9 +5769,6 @@ class ChatView {
     // the server picks the NEWEST init over the whole record list, which a
     // page-up never can.
     this._applyInitHealth(initFrameOf(msg), { replay: this._loadingHistory });
-    // THE MODE THE PROGRAM RUNS IN, by the same law (row B-54e3's follow): every turn's init says it, so a live one moves the badge wherever
-    // its reader stands, and one replayed out of history says the mode of ITS turn: a page-up past an older turn put that on the badge
-    if (!this._loadingHistory && msg.content?.[0]?.initData?.permissionMode) this._statusBar?.setPermMode(msg.content[0].initData.permissionMode);
     // §26 (B-099e): a LIVE user message starts a turn — the channels chip keeps only what this turn touches (above
     // the deferral, like the init frame: the turn changed whether or not the reader is scrolled back)
     if (!this._loadingHistory && msg.role === 'user' && !msg.imageAttachment) this._channelTouches?.noteTurn(msg.ts);
@@ -5821,8 +5827,8 @@ class ChatView {
           if (se.slashCommands && this._chatInput) this._chatInput.setSlashCommands(se.slashCommands, { terminal: se.terminalSlashCommands || null });
           if (se.memoryPaths) noteMemoryPaths(se.memoryPaths);
           if (se.refusalFallback) this._statusBar.setRefusalFallback(se.refusalFallback); // B-c643
-          // (the init frame's health facts and its permission mode are applied
-          // ABOVE the deferral, not here — a renderer runs for replays too; see round 5)
+          // (the init frame's health facts are applied ABOVE the deferral, its
+          // permission mode where a live record arrives (_onLiveOp), not here — a renderer runs for replays too; see round 5)
           this._statusBar.render();
         }
         el = result?.el || null;
@@ -6487,8 +6493,9 @@ class ChatView {
     // Never judged by the badge's way back: an init, a status or the yes for an
     // older pick clears it while a later pick is on its way, and that one's
     // refusal or loss was then said to nobody.
-    const mine = by === this._statusBar?._pressBy;
+    const mine = !!by && by === this._statusBar?._pressBy;   // a word with no name is nobody's
     if (ok) {
+      if (this._resetPending?.chatStatus) this._resetPending.chatStatus.permissionMode = mode;   // a rebuild is pending: the status it holds is older than this word, and is laid over the badge with it
       this._statusBar?.setPermMode(mode);
       return;
     }
@@ -8450,7 +8457,6 @@ class ChatView {
       // asks for no seq, so the full rung rebuilds the lost one (perf r1)
       try { this._onOp(op); applied++; } catch (e) { failed++; console.error('[chat] held replay op failed', e); }
     }
-    if (msg.chatStatus?.permissionMode) this._statusBar?.setPermMode(msg.chatStatus.permissionMode);   // the replayed inits said the mode of their turns; this attach's status is the later word
     if (typeof msg.opSeq === 'number' && !this._seqPoisoned) {
       if (!(typeof this._lastSeq === 'number' && this._seqEpoch === msg.normEpoch && this._lastSeq > msg.opSeq)) this._lastSeq = msg.opSeq;
       if (msg.normEpoch) this._seqEpoch = msg.normEpoch;
@@ -8552,6 +8558,7 @@ class ChatView {
     if (!this._resetQueue) this._resetQueue = [];
     if (this._resetPending && msg.slab === 'held' && Array.isArray(msg.replay)) {
       for (const op of msg.replay) if (op && op.type === 'msg' && op.sessionId === this.sessionId) this._holdResetOp(op);
+      if (msg.chatStatus?.permissionMode) this._onPermissionModeAck({ ok: true, mode: msg.chatStatus.permissionMode });   // the later status of the two names it
       return;
     }
     this._resetPending = msg;

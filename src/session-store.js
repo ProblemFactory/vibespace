@@ -2051,7 +2051,7 @@ class SessionMessages {
     // `slash_commands` cannot happen on a real CLI (the field is REQUIRED in
     // the 2.1.257 zod schema) — this is the degradation branch, not a shape
     // we expect.
-    let initFrame = null, initIdx = -1, pushedCommands = null, pushedIdx = -1, permissionMode = (this._session && this._session._permissionMode) || null;   // THE MODE IN FORCE is the hub's own copy (every init and every confirmed press moves it); a view with none: the NEWEST init's word — the first init says the mode the run was STARTED in
+    let initFrame = null, initIdx = -1, pushedCommands = null, pushedIdx = -1, permissionMode = (this._session && this._session._permissionMode) || null;   // THE MODE: the hub's own copy, which every init and every confirmed press moves (NOT the program's own word that it changed its mode, after an approved plan: the copy says «plan» to the next init); a view with none: the NEWEST init's word — the first init says the mode the run was STARTED in
     for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 2000); i--) {
       const m = msgs[i];
       if (!pushedCommands && m.type === 'system' && m.subtype === 'commands_changed') { pushedCommands = commandNames(m.commands); pushedIdx = i; }

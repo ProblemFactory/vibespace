@@ -2517,7 +2517,6 @@ class ChatRenderers {
       const f = initFrameOf(msg); // the ONE reader of where the frame lives (agent-meta)
       const sideEffect = {};
       if (d.model) sideEffect.model = d.model.replace(/\[.*$/, '');
-      if (d.permissionMode) sideEffect.permMode = d.permissionMode;
       if (d.slashCommands) sideEffect.slashCommands = d.slashCommands;
       if (f?.terminalSlashCommands) sideEffect.terminalSlashCommands = f.terminalSlashCommands;
       if (f?.memoryPaths) sideEffect.memoryPaths = f.memoryPaths;

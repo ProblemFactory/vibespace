@@ -168,7 +168,7 @@ export class ChatStatusBar {
     this._statusCost = 0;
     this._statusContextWindow = 0;
     this._statusPermMode = '';
-    this._pressBy = Math.random().toString(36).slice(2, 12);   // names THIS window's mode presses: the hub says it back with a refusal or a loss, and that window alone says it to the person
+    this._pressBy = 'w' + Math.random().toString(36).slice(2, 12);   // names THIS window's mode presses: the hub says it back with a refusal or a loss, and that window alone says it to the person
     this._statusEffort = '';      // applies from the NEXT turn (what the chip shows)
     this._statusEffortLive = '';  // what the running / last turn actually ran at
     // seeded per backend (BACKEND_META.permissionModes) so an early click never

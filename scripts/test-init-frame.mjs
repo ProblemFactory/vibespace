@@ -770,8 +770,8 @@ if (!CHROME) {
     ok('the summary answers "what is this session" at a glance: skills count + output style', gateOf(/Session start/.test(r1.summaryText)) && gateOf(/3 skills/.test(r1.summaryText)) && verdictOf(/Explanatory/.test(r1.summaryText)), r1.summaryText);
     ok('the collapsed body is not taking vertical space, and holds the inventory + the per-issue detail lines', r1.bodyHeight === 0
       && gateOf(/github \(failed\)/.test(r1.bodyText)) && gateOf(/dataviz/.test(r1.bodyText)) && gateOf(/commit-commands 1\.2\.0/.test(r1.bodyText)) && gateOf(/old-helper/.test(r1.bodyText)) && verdictOf(/2\.1\.257/.test(r1.bodyText)), JSON.stringify({ h: r1.bodyHeight, t: r1.bodyText.slice(0, 200) }));
-    ok('the card\'s side effect still carries model/mode/commands, plus the terminal subset and the memory dirs the client needs',
-      r1.sideEffect.model === 'claude-fable-5' && r1.sideEffect.permMode === 'default'
+    ok('the card\'s side effect still carries model and commands (its mode is said where a live record arrives, never by a drawing), plus the terminal subset and the memory dirs the client needs',
+      r1.sideEffect.model === 'claude-fable-5' && !('permMode' in r1.sideEffect)
       && r1.sideEffect.terminalSlashCommands.join(',') === 'doctor,color' && !!r1.sideEffect.memoryPaths.auto, JSON.stringify(r1.sideEffect).slice(0, 300));
     // XSS: every value from the frame is peer-controlled text (a plugin name
     // reaches every client) — it must never become markup.
