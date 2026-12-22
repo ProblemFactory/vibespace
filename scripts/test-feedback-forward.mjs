@@ -1076,7 +1076,7 @@ console.log('⑪c SENT MEANS TAKEN (row B-5786 units 1 and 3, 主开发 r15050):
     await HN.close();
     const many = async (Mod) => { const l = []; const J = Mod.doorJournal({ log: (s) => l.push(s), setTimeout: fakeT.setTimeout }); const at = clock; for (let i = 0; i < 200; i++) J.refused('bad_token'); for (let i = 0; i < 60; i++) J.took('0123456789ab' + String(1000 + i), false); await due(at + HOUR); return [l.filter((x) => /refused/.test(x)).length, l.filter((x) => /took/.test(x)).length, l.filter((x) => /other origins/.test(x)).length]; };
     const COUNTED = '    if (c) { c[field] = (c[field] || 0) + 1; return; }\n';
-    const real = await many(FW), red = await many(sender('a-line-each', { own: [[COUNTED, '    if (c) { say(kind, { [field]: 1 }, false); return; }\n']] }));
+    const real = await many(FW), red = await many(sender('a-line-each', { own: [[COUNTED, '    if (c) { log(lineOf(kind, { [field]: 1 }, false)); return; }\n']] }));
     ok(real.join() === '2,52,2' && red[0] === 200, '(k) two hundred refusals in one hour are TWO lines; sixty origins are fifty of their own and one kind more; RED CONTROL — a line each: 200', { real, red });
     ok(gateOf(/log: \(\.\.\.a\) => console\.warn\(\.\.\.a\),/.test(read('src/server/mounts-plugins-wiring.js').split('registerFeedbackRoutes(app, {')[1].split('\n});')[0])), '(k) the wiring hands the doors the hub\'s own log');
   }

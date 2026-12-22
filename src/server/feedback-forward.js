@@ -527,23 +527,23 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
 const JOURNAL_EVERY_MS = 3600e3, ORIGINS_MAX = 50;
 function doorJournal({ log = () => { }, setTimeout: setT = setTimeout } = {}) {
   const open = new Map();   // kind → what came since its last line: { fresh, repeated } | { n }
-  const say = (kind, c, later) => {
+  const lineOf = (kind, c, later) => {   // the words; each line goes out at a log( below, where the journal's name census reads it
     const hour = later ? ' in the hour since the last such line' : '';
-    if (kind.startsWith('refused ')) log(`[feedback] the forward doors refused ${c.n} request(s): ${kind.slice(8)}${hour}`);
-    else log(`[feedback] the forward door took ${c.fresh || 0} new and ${c.repeated || 0} repeated report(s) from ${kind}${hour}`);
+    return kind.startsWith('refused ') ? `[feedback] the forward doors refused ${c.n} request(s): ${kind.slice(8)}${hour}`
+      : `[feedback] the forward door took ${c.fresh || 0} new and ${c.repeated || 0} repeated report(s) from ${kind}${hour}`;
   };
   const arm = (kind) => {
     const t = setT(() => {
       const c = open.get(kind);
       if (!c || !Object.keys(c).length) { open.delete(kind); return; }
-      say(kind, c, true); open.set(kind, {}); arm(kind);
+      log(lineOf(kind, c, true)); open.set(kind, {}); arm(kind);
     }, JOURNAL_EVERY_MS);
     if (t && typeof t.unref === 'function') t.unref();
   };
   const note = (kind, field) => {
     const c = open.get(kind);
     if (c) { c[field] = (c[field] || 0) + 1; return; }
-    say(kind, { [field]: 1 }, false); open.set(kind, {}); arm(kind);
+    log(lineOf(kind, { [field]: 1 }, false)); open.set(kind, {}); arm(kind);
   };
   const origins = () => { let n = 0; for (const k of open.keys()) if (k.startsWith('origin ')) n++; return n; };
   return {
