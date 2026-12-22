@@ -647,7 +647,7 @@ function create({
     // ⇒ the mark stands in memory, and the entry says it again at the next start
     deliver?.onQueuedTaken?.((cid, e) => {
       if (!(e && e.mark && e.taken)) return;
-      const mark = () => markFrameTaken(cid, e).then(() => deliver.queuedTakenLanded(e.id)).catch((err) => (log.warn || log.log || (() => {})).call(log, '[groups] a frame taken back could not be marked (kept, marked at the next start):', err.message));
+      const mark = () => markFrameTaken(cid, e).then(() => deliver.queuedTakenLanded(e.id)).catch((err) => (log.warn || log.log || (() => {})).call(log, `[groups] a frame taken back could not be marked (${(err && (err.code || err.name)) || 'an error'}) — kept, marked at the next start`));
       if (groupsPaused() && store.whenRead) store.whenRead(GROUP_FAMILIES, mark); else mark();
     });
     deliver?.onQueuedDropped?.((cid, e) => { if (e && e.mark) markDropped(e.mark.gid, cid, e.mark.upTo).catch((err) => (log.warn || log.log || (() => {})).call(log, '[groups] queued wake drop failed:', err.message)); });
@@ -1842,7 +1842,7 @@ function create({
     await Promise.all(step.frames.map(async (f) => {
       let r = null;
       try { r = deliver && typeof deliver.takeQueued === 'function' ? await deliver.takeQueued(f.member, { gid, upTo: f.upTo }, { by, at: step.at, recs: f.recs }) : null; }
-      catch (e) { (log.warn || log.log || (() => {})).call(log, `[groups] a queued copy could not be asked back (${(e && e.message) || e})`); }
+      catch (e) { (log.warn || log.log || (() => {})).call(log, `[groups] a queued copy could not be asked back (${(e && (e.code || e.name)) || 'an error'})`); }
       for (const [i, row] of f.rows.entries()) {
         if (r && r.done) Object.assign(row, { state: 'taken-back', at: step.at, ...(r.maybe || f.recs[i].maybe ? { maybe: true } : {}) });
         else if (r && r.unknown) Object.assign(row, { state: 'asked' });
@@ -1900,7 +1900,7 @@ function create({
       for (const row of f.rows) Object.assign(row, { state: 'too-late', why: others ? 'shares-frame' : 'not-now' });
     }
     for (const [member, recs] of marks) { takeFrom(g, recs, member, { at, by }); withdrawWakes(g, member, records); }
-    if (marks.size) { forgetCounts(g.id, marks.keys()); try { dispatchLedger.takenBack([...marks.values()].flat().map((r) => r.id)); } catch (e) { (log.warn || log.log || (() => {})).call(log, `[groups] the dispatch ledger could not forget a brief taken back (${(e && e.message) || e})`); } }
+    if (marks.size) { forgetCounts(g.id, marks.keys()); try { dispatchLedger.takenBack([...marks.values()].flat().map((r) => r.id)); } catch (e) { (log.warn || log.log || (() => {})).call(log, `[groups] the dispatch ledger could not forget a brief taken back (${(e && (e.code || e.name)) || 'an error'})`); } }
     const newest = want || messages.length ? null : own[own.length - 1];   // nothing waits: what became of the newest one is the answer
     return { at, messages, frames: out, marked: [...marks.keys()], ...(newest ? { latest: said(newest, rowsOf(newest).map((d) => ({ member: d.member, name: d.name, state: d.state, at: d.at }))) } : {}) };
   }

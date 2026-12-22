@@ -239,7 +239,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
             try { if (session.backendSessionId) deliverRef?.noteQueueItems?.(session.backendSessionId, msg.items, { fresh: msg.fresh === true }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); }
           } else if (msg.kind === 'queue_op_result') {
             // B-0ec4: the wrapper's own answer to a queue edit — a frame its sender takes back is taken, or had already started, by THIS word
-            try { if (session.backendSessionId) deliverRef?.noteQueueOp?.(session.backendSessionId, msg); } catch (e) { console.warn(`[deliver] ${id}: queue answer note failed: ${e.message}`); }
+            try { if (session.backendSessionId) deliverRef?.noteQueueOp?.(session.backendSessionId, msg); } catch (e) { console.warn(`[deliver] ${id}: queue answer note failed: ${(e && (e.code || e.name)) || 'an error'}`); }
           } else if (msg.kind === 'peer_result') {
             // THE CODEX TWIN'S THREE HANDLERS (src/server/stdout/codex-events.js, peer_message_result — lane agy-peer-wake: the
             // antigravity row rides the rpc-queue rung, whose answer is this record). PROPERTY ACCESS on the lazy refs, never

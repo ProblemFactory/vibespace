@@ -1962,7 +1962,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const asked = ended ? withRiders(e) : e;
       if (ended ? !mergeProducers(asked, {}).includes(producer) || e.posting || e.ho || e.withdrawn : !(isOwed(e) && e.producer === producer) || e.inflight || e.ho || e.maybeDelivered) continue;
       let v = null;
-      try { v = judge(asked, ended); } catch (err) { log(`[deliver] ${cid}: ${e.id}: its producer could not judge it after a take-back (${(err && err.message) || err}) — it stands`); continue; }
+      try { v = judge(asked, ended); } catch (err) { log(`[deliver] ${cid}: ${e.id}: its producer could not judge it after a take-back (${(err && (err.code || err.name)) || 'an error'}) — it stands`); continue; }
       if (!v) continue;
       n++;
       if (v !== 'end') { leaveTo(e, asked, v); continue; }

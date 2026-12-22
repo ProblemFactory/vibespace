@@ -1161,7 +1161,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       log.log?.(`[stash] ${cid}: ${n} group message(s) handed to the running turn (group hand-over ${id})`);
       return { ok: true, id, delivered: n, lane: 'steer' };
     } finally {
-      if (notSent && notSent.length) { try { ge.reportsNotSent?.(cid, notSent); } catch (e) { log.warn?.(`[stash] ${cid}: ${(e && e.message) || e}`); } }
+      if (notSent && notSent.length) { try { ge.reportsNotSent?.(cid, notSent); } catch (e) { log.warn?.(`[stash] ${cid}: what its report named could not be given back (${(e && (e.code || e.name)) || 'an error'})`); } }
       groupInflight.delete(cid);
       changed();
     }
