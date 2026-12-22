@@ -563,12 +563,14 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   }
   /** THE MENUS ARE HANDED EVERY LIST KEPT (主开发 r15579: src/server/cli-model-catalog.js noteAnswers) — when the ledger is read, at a question's end
    *  and at each tick (it says itself whether anything a menu shows changed). `file` = the file the answer stands for: the one that was asked, so a
-   *  start is right before the bytes were read again; a copy laid anew (the same bytes in use under another identity) is written into the record */
+   *  start is right before the bytes were read again; a copy laid anew (the same bytes in use under another identity) is written into the record, and
+   *  the file before it is told beside it (`was`): the catalog may still be reading the new one */
+  let movedFrom = null;   // {v, sha, file}: this process saw these bytes under another file before
   function tellMenus() {
     const b = binNow(); let id = null; try { id = b ? accounts().cliBinary().identity || null : null; } catch { id = null; }
-    const mine = b && id && askedRecOf(b.v, b.sha); if (mine && mine.state === 'read' && mine.file !== id && id.length <= 200) keepAsked(b.v, b.sha, { ...mine, file: id });
+    const mine = b && id && askedRecOf(b.v, b.sha); if (mine && mine.state === 'read' && mine.file !== id && id.length <= 200) { movedFrom = { v: b.v, sha: b.sha, file: mine.file }; keepAsked(b.v, b.sha, { ...mine, file: id }); }
     const out = [];
-    for (const [v, m] of Object.entries(ledger.models || {})) for (const [sha, r] of Object.entries(m)) if (r.state === 'read') out.push({ cli: v, file: r.file || null, at: Number(r.endedAt) || null, rows: r.models });
+    for (const [v, m] of Object.entries(ledger.models || {})) for (const [sha, r] of Object.entries(m)) if (r.state === 'read') out.push({ cli: v, file: r.file || null, ...(movedFrom && movedFrom.file && movedFrom.v === v && movedFrom.sha === sha ? { was: movedFrom.file } : {}), at: Number(r.endedAt) || null, rows: r.models });
     try { noteAnswers(out); } catch (e) { log(`[cli-self-measure] the model menu could not be told: ${(e && (e.code || e.name)) || 'error'}`); }
   }
   const askedRecOf = (v, sha) => { const m = ledger.models && ledger.models[v]; return (m && m[sha]) || null; };
@@ -707,7 +709,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   }
   // the store's note hook: the decision rides the version clock's own note (no lag between the hold and its words); the store
   // is created after the engine in boot order, so the hook is installed as soon as it exists
-  const hook = () => { let a = null; try { a = accounts(); } catch { a = null; } if (!a || typeof a.setCliNoteHook !== 'function') return false; a.setCliNoteHook((caps) => { decide(caps); }); if (typeof a.setCkptAsk === 'function') a.setCkptAsk(() => askCkpt()); if (typeof a.setCkptRefresh === 'function') a.setCkptRefresh(() => ckptViewNow()); if (typeof a.primeCkptFixture === 'function') a.primeCkptFixture().catch(() => { }); return true; };   // B-437e U1: only a person's switch reaches askCkpt (accounts.askCkptMeasure)
+  const hook = () => { let a = null; try { a = accounts(); } catch { a = null; } if (!a || typeof a.setCliNoteHook !== 'function') return false; a.setCliNoteHook((caps) => { decide(caps); if (read) tellMenus(); }); if (typeof a.setCkptAsk === 'function') a.setCkptAsk(() => askCkpt()); if (typeof a.setCkptRefresh === 'function') a.setCkptRefresh(() => ckptViewNow()); if (typeof a.primeCkptFixture === 'function') a.primeCkptFixture().catch(() => { }); return true; };   // B-437e U1: only a person's switch reaches askCkpt (accounts.askCkptMeasure)
   if (!hook()) { const iv = setInterval(() => { if (hook()) clearInterval(iv); }, 1000); if (iv.unref) iv.unref(); }
   if (app && typeof app.post === 'function') {
     // THE OWNER'S PRESS (cookie only — an agent's bearer is refused: the person fixed something and asks; an agent may not)

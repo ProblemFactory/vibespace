@@ -98,10 +98,11 @@ const agyPath = path.join(stubDir, 'agy');
 fs.writeFileSync(agyPath, `#!${process.execPath}\nrequire(${JSON.stringify(path.join(wt, 'scripts/fixtures/antigravity-agy'))});\n`, { mode: 0o755 });
 // the claude: one turn of the real stream-json shapes — an assistant message with its usage, a result naming the window
 const CLAUDE_SID = '5c3a0000-0000-4000-8000-0000000ab001';
-const claudePath = path.join(stubDir, 'claude');
+const claudePath = path.join(stubDir, 'claude'), STARTS9 = path.join(stubDir, 'claude-starts');   // ⑨: every start of it that is no question about itself
 fs.writeFileSync(claudePath, `#!${process.execPath}
 const args = process.argv.slice(2);
 if (args.includes('--version')) { console.log('2.1.274 (Claude Code) stub'); process.exit(0); }
+if (!args.includes('--help')) try { require('fs').appendFileSync(${JSON.stringify(STARTS9)}, args.join(' ') + '\\n'); } catch {}
 if (args.includes('--help')) { console.log('Usage: claude [options]'); process.exit(0); }
 const SID = ${JSON.stringify(CLAUDE_SID)};
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
@@ -135,6 +136,12 @@ process.stdin.on('end', () => process.exit(0));
 // claude-sonnet-5-6 claude-sonnet-5-6 Sonnet 5.6
 // 2.1.274 (built 2026-12-01T00:00:00Z)
 `, { mode: 0o755 });   // ⑨: the two sentences (--version's and this last one) and no catalog literal = a build with no source text (src/claude-level-signal.js); it NAMES one model beyond every list
+// ⑨ a claude conversation an hour old, stopped, in a folder of its own (its «Session parameters» draw the same list)
+const KEPT9 = '5c3a0000-0000-4000-8000-0000000ab009', KEPT9_CWD = path.join(fakeHome, 'kept');
+{
+  const d = path.join(fakeHome, '.claude', 'projects', KEPT9_CWD.replace(/[/._]/g, '-')), at = (s) => new Date(Date.now() - 3600e3 + s * 1000).toISOString(); fs.mkdirSync(KEPT9_CWD, { recursive: true }); fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, KEPT9 + '.jsonl'), [{ type: 'user', uuid: 'k9-u', timestamp: at(0), message: { role: 'user', content: 'Audit the kiln notes.' } }, { type: 'assistant', uuid: 'k9-a', timestamp: at(5), message: { id: 'msg_k9', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Audited.' }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } } }].map((r) => JSON.stringify({ ...r, sessionId: KEPT9, cwd: KEPT9_CWD })).join('\n') + '\n');
+}
 // ⑨ the hub's two records, as an earlier start left them: 2.1.270 stated its list, 2.1.274's own cannot be read, and its program answered 5 min ago
 const SAID9 = [['default', 'claude-opus-5-6', 'Default (recommended)', 'Opus 5.6 · For complex work and everyday tasks'], ['opus', 'claude-opus-5-6', 'Opus', 'Opus 5.6 · For complex work and everyday tasks'], ['fable', 'claude-fable-5-2', 'Fable', 'Fable 5.2 · For your toughest challenges'],
   ['sonnet', 'claude-sonnet-5-6', 'Sonnet', 'Sonnet 5.6 · Most efficient for simpler tasks'], ['haiku', 'claude-haiku-5-5', 'Haiku', 'Haiku 5.5 · Fastest for quick answers']];
@@ -443,7 +450,8 @@ try {
   await waitFor(`document.getElementById('dialog-overlay').classList.contains('hidden')`, 3000);
   console.log('⑨ the dividing line of Claude\'s model menu: what the program in use answered above, VibeSpace\'s own list below');
   {
-    const HEAD9 = 'VibeSpace’s list, from Claude Code 2.1.270 — 2.1.274 did not report these', WORDS9 = [...SAID9.slice(1).map(([v, id, , about]) => `${v} · ${about} · ${id}`), 'Sonnet 5.6 — named by Claude Code 2.1.274'], IDS9 = [...SAID9.slice(1).map(([v]) => v), 'claude-sonnet-5-6'], LINE9 = /^As reported by Claude Code 2\.1\.274 \d+min ago$/;
+    const starts9 = () => (fs.existsSync(STARTS9) ? fs.readFileSync(STARTS9, 'utf8').split('\n').filter(Boolean) : []), from9 = starts9();   // what the program was started with till now
+    const HEAD9 = 'VibeSpace’s list, from Claude Code 2.1.270 — not among the choices 2.1.274 reported', WORDS9 = [...SAID9.slice(1).map(([v, id, , about]) => `${v} · ${about} · ${id}`), 'Sonnet 5.6 — named by Claude Code 2.1.274'], IDS9 = [...SAID9.slice(1).map(([v]) => v), 'claude-sonnet-5-6'], LINE9 = /^As reported by Claude Code 2\.1\.274 \d+min ago$/;
     const DIR9 = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'agy-status-bar-chrome') : null, was9 = await evalJs(`document.documentElement.getAttribute('data-theme')`);
     // one picture a theme: the box named by a selector, a little air around it
     const both9 = async (name, sel) => { for (const th of ['dark', 'light']) {
@@ -458,8 +466,8 @@ try {
       c.scrollIntoView({ block: 'nearest' }); const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, at = document.elementFromPoint(x, y); window.__cm.length = 0; return { x, y, on: !!(r.width && at && c.contains(at)) }; })()`);
     if (at9.on) await press(at9.x, at9.y);
     await waitFor(`!!document.querySelector('.chat-status-dropdown .chat-status-models-head')`, 8000);
-    const read9 = () => evalJs(`(() => { const d = document.querySelector('.chat-status-dropdown'); if (!d) return null; const xs = [...d.querySelectorAll('.chat-status-dropdown-item')].filter((i) => !i.classList.contains('chat-status-dropdown-lock')); const h = d.querySelector('.chat-status-models-head'); if (h) h.scrollIntoView({ block: 'nearest' }); const r = h && h.getBoundingClientRect(), b = d.getBoundingClientRect();
-      return { rows: xs.map((i) => i.textContent.trim()), ids: xs.map((i) => i.dataset.model || ''), heads: d.querySelectorAll('.chat-status-models-head').length, over: d.scrollWidth - d.clientWidth, head: r && { x: r.left + r.width / 2, y: r.top + r.height / 2, inside: r.left >= b.left - 1 && r.right <= b.right + 1 }, active: xs.filter((i) => i.classList.contains('active')).map((i) => i.textContent.trim()) }; })()`);
+    const read9 = () => evalJs(`(() => { const d = document.querySelector('.chat-status-dropdown'); if (!d) return null; const xs = [...d.querySelectorAll('.chat-status-dropdown-item')].filter((i) => !i.classList.contains('chat-status-dropdown-lock')); const h = d.querySelector('.chat-status-models-head'); if (h) h.scrollIntoView({ block: 'nearest' }); const r = h && h.getBoundingClientRect(), b = d.getBoundingClientRect(), hx = r ? r.left + r.width / 2 : 0, hy = r ? r.top + r.height / 2 : 0, at = r && document.elementFromPoint(hx, hy);
+      return { rows: xs.map((i) => i.textContent.trim()), ids: xs.map((i) => i.dataset.model || ''), heads: d.querySelectorAll('.chat-status-models-head').length, over: d.scrollWidth - d.clientWidth, head: r && { x: hx, y: hy, on: !!at && h.contains(at), inside: r.left >= b.left - 1 && r.right <= b.right + 1 }, active: xs.filter((i) => i.classList.contains('active')).map((i) => i.textContent.trim()) }; })()`);
     const c9 = await read9(), h9 = c9 ? c9.rows.indexOf(HEAD9) : -1;
     check('a claude chat\'s model menu (a real press on its chip): whose report it is, the answered rows in the program\'s order and words, the model it only names, ONE heading, VibeSpace\'s own rows under it, Custom…', at9.on === true && !!c9 && c9.rows.some((x) => LINE9.test(x)) && c9.heads === 1 && JSON.stringify(c9.rows.slice(h9 - 5, h9)) === JSON.stringify(WORDS9) && JSON.stringify(c9.ids.slice(h9 - 5, h9)) === JSON.stringify(IDS9) && c9.rows.at(-1) === 'Custom…', { at9, c9 });
     check('…nothing left it: the 1M words, the pinned ids and the earlier list\'s own models stand under the heading, each word once, «default» nowhere', !!c9 && ['fable[1m]', 'opus[1m]', 'claude-fable-5-2', 'claude-fable-5-2[1m]', 'claude-opus-5-5'].every((id) => c9.ids.indexOf(id) > h9) && c9.ids.filter(Boolean).length === new Set(c9.ids.filter(Boolean)).size && !c9.ids.includes('default'), c9 && c9.ids);
@@ -468,7 +476,7 @@ try {
     const h2 = (await read9())?.head || null;
     if (h2) await press(h2.x, h2.y);
     const p9 = await read9();
-    check('a REAL press on the heading picks nothing: the menu stands open, the running model as it was', !!p9 && JSON.stringify(p9.rows) === JSON.stringify(c9.rows) && JSON.stringify(p9.active) === JSON.stringify(c9.active), p9 && p9.active);
+    check('a REAL press on the heading (it is what stands at that point) picks nothing: the menu stands open, the running model — one row, named — as it was', !!h2 && h2.on === true && c9.active.length === 1 && (c9.ids[c9.rows.indexOf(c9.active[0])] || c9.active[0].split(' ')[0]) === 'claude-fable-5' && !!p9 && JSON.stringify(p9.rows) === JSON.stringify(c9.rows) && JSON.stringify(p9.active) === JSON.stringify(c9.active), { head: h2, before: c9 && c9.active, after: p9 && p9.active });
     await evalJs(`document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); app.showNewSessionDialog({ backend: 'claude' }); true`);
     // the ANSWER's own line is waited for: the seed list has the rows and the group too (src/lib/app.js), and the line of the harness before was hidden with it
     const field9 = async (want) => { await waitFor(`(() => { const s = document.getElementById('input-model'), l = document.querySelector('#row-model .ns-models-src'); return !!s && !!s.querySelector('optgroup') && s.value === ${JSON.stringify(want)} && !!l && !l.classList.contains('hidden') && new RegExp(${JSON.stringify(LINE9.source)}).test(l.textContent); })()`, 15000);
@@ -484,8 +492,36 @@ try {
       const s9 = await field9(saved);
       check(`${why}: «${s9.picked}»`, s9.value === saved && s9.picked === words && await evalJs(`app.settings.get('claude.defaultModel')`) === saved, { value: s9.value, picked: s9.picked });
     }
-    await evalJs(`app.hideDialogs(); app.settings.reset('claude.defaultModel'); true`);
+    // WHAT CREATE SENDS (r15579 (2): an alias stays an alias): the alias's own row picked by a person; the Create door is recorded here, nothing starts
+    await evalJs(`app.hideDialogs(); app.settings.reset('claude.defaultModel'); app.showNewSessionDialog({ backend: 'claude' }); window.__sent9 = []; app.createSession = (o) => { window.__sent9.push(o.model || '(none)'); }; true`);
+    await field9('');
+    await evalJs(`(() => { const c = document.getElementById('input-cwd'); c.value = ${JSON.stringify(CWD)}; c.dispatchEvent(new Event('input')); const s = document.getElementById('input-model'); s.value = 'opus'; s.dispatchEvent(new Event('change')); return true; })()`);
+    const go9 = await evalJs(`(() => { const b = document.querySelector('#dialog-new-session .btn-create'); b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, at = document.elementFromPoint(x, y); return { x, y, on: !!at && b.contains(at) }; })()`);
+    if (go9.on) await press(go9.x, go9.y);
+    await waitFor('window.__sent9.length > 0', 8000);
+    const sent9 = await evalJs('window.__sent9.slice()');
+    check('the row «opus» picked, Create pressed: the conversation is asked for with the word «opus», not with the id it means today', go9.on === true && JSON.stringify(sent9) === JSON.stringify(['opus']), { go9, sent9 });
+    await evalJs(`delete app.createSession; app.hideDialogs(); true`);
     await waitFor(`document.getElementById('dialog-overlay').classList.contains('hidden')`, 3000);
+    // THE TWO PLACES THAT HOLD THE WHOLE LIST (r15579 (3)): ⚙'s default model, a stopped conversation's «Session parameters» — the same rows, the same
+    // heading, and the menus' own line under them
+    const all9 = (sel) => evalJs(`(() => { const s = document.querySelector(${JSON.stringify(sel)}); return s && { top: [...s.children].map((c) => (c.tagName === 'OPTGROUP' ? ['GROUP', c.label] : [c.value, c.textContent])), under: [...s.querySelectorAll('optgroup option')].map((o) => o.value), value: s.value }; })()`), TOP9 = [['', 'Default'], ...IDS9.map((v, i) => [v, WORDS9[i]]), ['GROUP', HEAD9], ['__custom__', 'Custom…']], UNDER9 = (c9 ? c9.ids.slice(h9 + 1) : []).filter(Boolean);
+    const whole9 = (x) => !!x && JSON.stringify(x.top) === JSON.stringify(TOP9) && JSON.stringify(x.under) === JSON.stringify(UNDER9);
+    const lineOf9 = (sel) => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e && e.getClientRects().length ? e.textContent : null; })()`);
+    await evalJs(`app._settingsUI.open({ focusKey: 'claude.defaultModel' }); true`);
+    const ROW9 = '.settings-row[data-path="claude.defaultModel"]';
+    await waitFor(`!!document.querySelector(${JSON.stringify(ROW9 + ' select optgroup')})`, 10000);
+    const g9 = await all9(ROW9 + ' select'), gl9 = await lineOf9(ROW9 + ' .settings-row-models');
+    check('⚙ the default model: the same rows under the same heading, Default chosen, and the same line of whose list it is', whole9(g9) && g9.value === '' && LINE9.test(gl9 || ''), { g9, gl9 });
+    await evalJs(`(() => { for (const w of [...app.wm.windows.values()]) if (w.type === 'settings') app.wm.closeWindow(w.id); app.sidebar.toggle(true); return true; })()`);
+    const CARD9 = `[...document.querySelectorAll('.session-item-card')].find((c) => c._sessionId === ${JSON.stringify(KEPT9)})`;
+    const card9 = await waitFor(`!!${CARD9}`, 30000);
+    await evalJs(`(() => { const c = ${CARD9}, b = c && c.querySelector('.session-expand-btn'); if (b && !c.classList.contains('expanded')) b.click(); return !!b; })()`);
+    const gear9 = await waitFor(`(() => { const c = ${CARD9}, g = c && [...c.querySelectorAll('button')].find((b) => b.title === 'Session parameters'); if (!g) return false; if (!document.querySelector('.session-config-popover')) g.click(); return !!document.querySelector('.session-config-popover select optgroup'); })()`, 10000);
+    const POP9 = '.session-config-popover .session-config-row', s9p = await all9(POP9 + ' select'), sl9 = await lineOf9(POP9 + ' .session-config-note');
+    check('a stopped conversation\'s «Session parameters»: the same rows under the same heading, and the same line of whose list it is', card9 === true && gear9 === true && whole9(s9p) && LINE9.test(sl9 || ''), { card9, gear9, s9p, sl9 });
+    await evalJs(`document.querySelectorAll('.session-config-popover').forEach((p) => p.remove()); true`);
+    check('through all of it the program was started for this suite\'s own claude conversation alone: no menu, field or settings row starts it', from9.length > 0 && JSON.stringify(starts9()) === JSON.stringify(from9), { from9, now: starts9() });
   }
   // ⑦ B-882d (主开发 r7697 / r7701 (6)): AN ANTIGRAVITY CONVERSATION THAT STOPPED AFTER THE VENDOR's ERROR — en, then zh (a reload into the
   // other language, a conversation of its own). REAL: the notice (the fake agy's NOT_FOUND then its own exit 3, behind the real wrapper, on

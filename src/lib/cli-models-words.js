@@ -18,14 +18,14 @@ export function whyText(code, t) {
 
 /** May a menu ask the CLI for its models? — a report of THIS machine's CLI; another machine's is not read (one rule, both
  *  surfaces: the New Session field and a chat's menu send nothing for another machine). A KEPT list (主开发 r15168) has nobody to ask:
- *  the build in use does not state its models, and no CLI is started for a menu — nor for one its program ANSWERED (r15580: asked once by the hub). */
-export const opensFor = (report) => !!(report && typeof report === 'object' && !report.host && report.source !== 'kept' && report.source !== 'answered');
+ *  the build in use does not state its models, and no CLI is started for a menu — nor for one its program ANSWERED (`answered`, r15580: asked once by the hub). */
+export const opensFor = (report) => !!(report && typeof report === 'object' && !report.host && report.source !== 'kept');
 
 /** A model the person chose (a saved default, a pick, a conversation's model) that the report does not list — kept, and said. */
 export const notInReport = (t, harness, model) => t('{model} — not in {harness}’s report', { model, harness });
 /** May a menu say of a model that its list lacks it? — a list this machine's program reported, answered, or stated in an earlier build; and VibeSpace's
  *  list for a machine whose program is not asked (`asked: false`). Every other menu keeps its own rule. */
-export const holdsChoice = (report) => !!(report && typeof report === 'object' && (report.host ? report.asked === false : ['reported', 'answered', 'kept'].includes(report.source)));
+export const holdsChoice = (report) => !!(report && typeof report === 'object' && (report.host ? report.asked === false : ['reported', 'kept'].includes(report.source)));
 /** A saved or running model NO ROW is → its words, or null (a row is it: nothing to add). 主开发 r15580: what a person chose never falls out of the menu.
  *  A model some row means (`resolves`) or spells otherwise is shown as itself: nothing is missing from the list then; so is Claude Code's own word
  *  `default`, which its answer does hold (it has no row beside «Default» on purpose). */
@@ -33,8 +33,10 @@ export function heldChoice(report, models, model, { t, harness }) {
   const rows = Array.isArray(models) ? models : [];
   if (!model || !holdsChoice(report) || rows.some((m) => m && m.id === model)) return null;
   if (report.source !== 'reported' && (model === 'default' || rows.some((m) => m && m.id && (sameModel(m.id, model) || sameModel(m.resolves || '', model))))) return model;
-  return report.source === 'reported' || report.source === 'answered' ? notInReport(t, harness, model) : t('{model} — not in this list', { model });
+  return report.source === 'reported' || report.answered ? notInReport(t, harness, model) : t('{model} — not in this list', { model });
 }
+/** Whose list an answer draws: the harness's own, or one provider's (two providers may hold the very same rows). */
+export const modelListOf = (ans) => (ans && ans.open ? 'harness' : `provider ${(ans && ans.provider && ans.provider.id) || ''}`);
 /** THE MODEL THE NEW SESSION FIELD STANDS ON once a list was drawn → {value, add, keep}. `prev` = what stood in it, `touched` = a person picked that,
  *  `want` = the saved default, `ids` = the rows drawn, `same` = the rows before were of the same list (an account of another provider brings another
  *  one). A REPORT NEVER DROPS A PERSON'S CHOICE (round 2 law E): under a list that holds it, a model that is no row is added (`add`; heldChoice words
@@ -49,14 +51,24 @@ export function fieldChoice({ report = null, ids = [], open = false, defaultId =
   return { value: open ? (ids.includes(want) ? want : '') : (defaultId && ids.includes(defaultId) ? defaultId : ids[0]), add: false, keep };
 }
 
+/** THE REPORT OF A SURFACE THAT HOLDS A HARNESS'S WHOLE LIST, not one menu's answer (⚙ default model, a conversation's own properties, a stopped
+ *  conversation's menu) — by the same line as every menu (主开发 r15579 (3), (4)). `reports` = what that whole answer says of each harness whose program
+ *  states its own list (server.js; none from an older hub): for this machine whose list stands in place of an unreadable one, for another
+ *  machine (`host`) that its program was not asked → a report | null (the installed program's own list: no line). */
+export function wholeReport(reports, backend, host = '') {
+  const r = reports && typeof reports === 'object' && Object.prototype.hasOwnProperty.call(reports, backend) ? reports[backend] : null;
+  if (!r || typeof r !== 'object') return null;
+  return host ? { source: 'shipped', by: r.by, host: String(host), asked: false } : r.source === 'kept' ? r : null;
+}
+
 /** → { text, tone: 'dim' | 'warn', door: 'sign-in' | null } | null (a harness that reports nothing: no line). */
 export function reportLine(report, { t, ago, harness, machine = '' }) {
   if (!report || typeof report !== 'object') return null;
+  // 主开发 r15580: the build in use stated no list and its program was asked (`answered` = when) — above the dividing line stands what it answered (value-words.js menuGroups)
+  if (report.source === 'kept' && report.answered) return { text: t('As reported by {harness} {when}', { harness: report.installed ? `${harness} ${report.installed}` : harness, when: ago(report.answered) }), tone: 'dim', door: null };
   // 主开发 r15168: the list of the build in use cannot be read — the newest list an earlier build stated stands, and says whose it is
   if (report.source === 'kept') return { text: report.listed ? t('As listed by {harness} {listed} — the model list of the installed {installed} cannot be read', { harness, listed: report.listed, installed: report.installed || '?' })
     : t('VibeSpace’s list — the model list of the installed {harness} {installed} cannot be read', { harness, installed: report.installed || '?' }), tone: 'dim', door: null };
-  // 主开发 r15580: the build in use stated no list and its program was asked — above the dividing line stands what it answered (value-words.js menuGroups)
-  if (report.source === 'answered') return { text: t('As reported by {harness} {when}', { harness: report.installed ? `${harness} ${report.installed}` : harness, when: ago(report.at) }), tone: 'dim', door: null };
   if (report.host && report.asked === false) return { text: t('On {machine}: VibeSpace’s list — that machine’s {harness} was not asked for its models', { machine: machine || report.host, harness }), tone: 'dim', door: null };
   if (report.host) return { text: t('On {machine}: VibeSpace’s list — that machine’s {harness} is not read yet', { machine: machine || report.host, harness }), tone: 'dim', door: null };
   if (report.listing) return { text: t('Asking {harness} for its models…', { harness }), tone: 'dim', door: null };

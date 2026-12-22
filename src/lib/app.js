@@ -31,8 +31,8 @@ import { askTails, withTails, credentialDoorWords } from './account-tails.js'; /
 import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
 import { stampAt as when, clockOf, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { themeWord, modelOptions } from './value-words.js'; // lane ui-language: a theme key in the reader's words (the walk's window-manager-9)
-import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, fieldChoice, heldChoice } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
+import { themeWord, modelOptions, rowsElsewhere } from './value-words.js'; // lane ui-language: a theme key in the reader's words (the walk's window-manager-9)
+import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, fieldChoice, heldChoice, modelListOf, wholeReport } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
 import { agoText as agoWords, registerSettingFacts } from './user-todos-row.js'; // the client's relative-time helper («5min ago»), in the device's words
 import { installManageAgents } from './manage-agents.js';
 import { openAccountModelsDialog } from './account-models.js'; // q-053 §3 (lane models-at-session): a provider with no models — the door to its account's models
@@ -168,7 +168,8 @@ const applyAvailableModels = (data) => {
   for (const be of Object.keys(data)) {
     if (!BACKEND_SESSION_OPTIONS[be] || !data[be]?.length) continue;
     BACKEND_SESSION_OPTIONS[be].models = data[be];
-    if (SETTINGS_SCHEMA[`${be}.defaultModel`]) SETTINGS_SCHEMA[`${be}.defaultModel`].options = toSchemaOptions(data[be]);
+    BACKEND_SESSION_OPTIONS[be].reports = data.reports || null;   // whose list it is (cli-models-words wholeReport): the surfaces that hold this list alone say it
+    if (SETTINGS_SCHEMA[`${be}.defaultModel`]) { SETTINGS_SCHEMA[`${be}.defaultModel`].options = toSchemaOptions(data[be]); SETTINGS_SCHEMA[`${be}.defaultModel`].modelReport = wholeReport(data.reports, be); }
   }
   // Per-model facts that are not pickable options (multiAgentEffort) — the
   // metadata popup and the status-bar tooltip read them from here (2.369.62).
@@ -1914,7 +1915,8 @@ class App {
     modelSel.classList.remove('hidden');
     if (applyDefaults) for (const el of [modelSel, permissionSel, effortSel]) { if (el?.dataset) delete el.dataset.stated; }   // 主开发 r15027: a form just opened — no row is the person's yet (dataset.stated = the value the person's own change left)
     const modelIds = [];
-    for (const m of modelOptions(cfg.models.map((x) => (typeof x === 'string' ? { id: x, label: x } : x)), t)) {   // the answer's own words and line (主开发 r15580): it may be slow, or never come
+    const seed = cfg.models.map((x) => (typeof x === 'string' ? { id: x, label: x } : x));
+    for (const m of modelOptions(document.getElementById('input-host')?.value ? rowsElsewhere(seed).filter((r) => !r.named) : seed, t)) {   // the answer's own words and line (主开发 r15580): it may be slow, or never come — another machine is told nothing of this one's program
       const opt = document.createElement('option');
       opt.value = m.value;
       opt.textContent = m.label;
@@ -1999,7 +2001,8 @@ class App {
       if ((document.getElementById('input-backend')?.value || 'claude') !== ans.backend) return;
       this._modelMenuAns = ans;
       // an answer that changes no row never rebuilds the field (the person may be holding it open): its line only
-      if (this._modelMenuSig && rowsSig(ans) === this._modelMenuSig) { this._paintModelReport(be, ans); return; }
+      // — but the same rows of ANOTHER provider are another list: its own default, and no model the one before put there
+      if (this._modelMenuSig && rowsSig(ans) === this._modelMenuSig && document.getElementById('input-model')?.dataset.list === modelListOf(ans)) { this._paintModelReport(be, ans); return; }
       this._drawModelMenu(be, ans);
       this._nsPaintFoot?.(); // the footer's model chip / its «no models» refusal: after the field stands on its model
     }, 0);
@@ -2046,7 +2049,7 @@ class App {
     const customRow = document.getElementById('custom-model-row');
     if (!sel || !row) return;
     row.dataset.provider = ans.provider?.id || '';
-    const list = ans.open ? 'harness' : `provider ${ans.provider?.id || ''}`, same = !sel.dataset.list || sel.dataset.list === list;   // whose rows the field held till now
+    const list = modelListOf(ans), same = (sel.dataset.list || 'harness') === list;   // whose rows the field held till now (none drawn yet: the seed, the harness's own)
     sel.dataset.list = list;
     row.title = ans.provider ? t('Models of {provider}', { provider: t(ans.provider.label) }) : '';
     let none = row.querySelector('.ns-models-none');

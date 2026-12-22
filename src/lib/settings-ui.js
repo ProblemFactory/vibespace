@@ -2,7 +2,8 @@ import { personChange, PROSE } from './person-input.js'; // B-b589: a box that c
 import { SETTINGS_SCHEMA, SETTINGS_CATEGORIES, pluginSectionFor, harnessSectionFor, harnessFileRel, harnessCategory, channelVendorName, orderedCategories, settingsGroupOf, settingsGroups, clampToSchema, pluginCategoryOf } from './settings-schema.js';
 import { settingsViewModel, hiddenAdvancedText, whenClauses, clauseKind, SHOW_ADVANCED_KEY, bindNumberField, inForceOf, saveMarkWords, settingFocusOf, footWords, resetRefusedWords } from './settings-view.js';
 import { budgetLimits } from '../spend-authorizer.js';   // lane owner-press-attended: a Spending row says the number the server USES (the guard's own PURE reader) // PURE: what is drawn — tiers, `when`, search, modified (B-df40 part 2)
-import { showConfirmDialog, fetchJson, showToast, copyText, markTyped, markLandedOnSave, carryUnsaved, storeHeldWords, optionHome } from './utils.js';
+import { showConfirmDialog, fetchJson, showToast, copyText, markTyped, markLandedOnSave, carryUnsaved, storeHeldWords, optionHome, agoText } from './utils.js';
+import { reportLine } from './cli-models-words.js';
 import { receiptLine, offLine, applyHead, refusalLine, recoveredLine } from './cli-config-chips.js';
 import { entryFactText } from './entry-label-words.js'; // 主开发 r4483: the entry label's fact line (what the next chat start passes)
 import { codexWindowWords } from './value-words.js'; // B-e670: the Codex window's fact line
@@ -542,6 +543,10 @@ class SettingsUI {
     info.append(label);
     if (chipLine.childNodes.length) info.append(chipLine);
     info.append(desc);
+    { // a default-model row says whose list its options are, by the menus' own line (主开发 r15579 (3); app.js applyAvailableModels sets it)
+      const line = reportLine(schema.modelReport, { t, ago: agoText, harness: schema.modelReport ? schema.modelReport.by : '' });
+      if (line) { const m = document.createElement('div'); m.className = 'settings-row-desc settings-row-models'; m.textContent = line.text; info.append(m); }
+    }
     // B-7aef (B-8703's remainder): a row whose words name a command elsewhere carries its DOOR on its own line — the sentence
     // says the state, the button does the act (src/ui-needs.js: a description never routes by a menu path)
     const door = schema.door ? SETTINGS_DOORS[schema.door] : null;   // a door whose opener is missing here is never drawn (a dead button is worse than none)

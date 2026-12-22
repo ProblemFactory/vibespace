@@ -323,17 +323,18 @@ function keptKey(l) {
   for (const [k, e] of Object.entries(l.binaries)) if (e.state === 'read' && (best === null || String(e.builtAt || '').localeCompare(String(l.binaries[best].builtAt || '')) > 0)) best = k;
   return best;
 }
+/** what a build names beyond every list — judged again against the lists of NOW (a build read since may state it, or a newer one) */
+const namedOf = (l, e) => (e && Array.isArray(e.named) ? CMC.newerIds(Object.fromEntries(e.named.map((r) => [r.id, r.ids])), listedIds(l)) : []);
 function menuViewOf(l) {
   const own = l && l.current ? viewOf(l.binaries[l.current]) : null;
   if (own) return own;
   const k = keptKey(l), cur = l && l.current ? l.binaries[l.current] : null;
-  // what the build in use names beyond every list — judged again against the lists of NOW (a build read since may state it, or a newer one)
-  const named = cur && Array.isArray(cur.named) ? CMC.newerIds(Object.fromEntries(cur.named.map((r) => [r.id, r.ids])), listedIds(l)) : [];
+  const named = namedOf(l, cur);
   const stated = statedOf(l), list = k ? viewOf(l.binaries[k]) : { models: [], aliases: {}, latestPerFamily: {} };
-  // an update takes no word away: until the build in use has answered, a word only an earlier build's program stated stays, named by that build
-  const before = stated ? null : earlierAnswer(cur);
-  const were = before ? before.rows.filter((r) => r.value !== 'default' && !(r.value in list.aliases) && !list.models.some((m) => m.id === r.value) && !named.some((m) => m.id === r.value)) : [];
-  const more = [...named, ...were.map((r) => ({ id: r.value, label: r.value, by: before.cli }))];
+  // AN UPDATE TAKES NO WORD AWAY: what an earlier build's program stated, or its file named, stays, named by the newest build that said it — until the
+  // build in use says it itself (a word the list builds a row of its own for is that row: listRows)
+  const nowSaid = new Set([...(stated ? stated.rows.map((r) => r.value) : []), ...named.map((m) => m.id)]);
+  const more = [...named, ...earlierWords(l, cur).filter((r) => !nowSaid.has(r.id))];
   if (!k && !more.length && !stated) return null;
   return { ...list, kept: true, ...(more.length ? { named: more, namedBy: cur.cli || null } : {}), ...(stated ? { stated: { cli: cur.cli || null, listed: k ? l.binaries[k].cli || null : null, rows: stated.rows } } : {}) };
 }
@@ -343,19 +344,25 @@ function menuViewOf(l) {
 // lock's 1M verdict — the prices, the families and the listed rows never see it
 const sameFile = (file, stat) => typeof file === 'string' && !!stat && (file === stat || file.startsWith(stat + ':'));   // the self check's identity carries the ctime beside the stat's four
 function statedOf(l) {
-  const k = l && l.current, e = k ? l.binaries[k] : null;
-  return e && !e.retry && noTextOf(e) ? st.answers.find((a) => sameFile(a.file, k.slice(k.indexOf('|') + 1))) || null : null;
+  const k = l && l.current, e = k ? l.binaries[k] : null, stat = k ? k.slice(k.indexOf('|') + 1) : null;
+  return e && !e.retry && noTextOf(e) ? st.answers.find((a) => (sameFile(a.file, stat) || sameFile(a.was, stat)) && a.rows.some((r) => r.value !== 'default')) || null : null;   // an answer of «default» alone names no model: no list
 }
-/** the newest answer of a build that is not newer than `cur` (a hub back on an older build is never told the newer one's words) | null */
-function earlierAnswer(cur) {
-  const v = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
-  return cur && cur.cli ? st.answers.filter((a) => v(a.cli, cur.cli) <= 0).sort((a, b) => v(b.cli, a.cli) || (b.at || 0) - (a.at || 0))[0] || null : null;
+/** every word a build NOT NEWER than `cur` stated of itself (its program's answer) or named beyond every list (its file), each once, by the newest
+ *  build that said it → [{id, label, by}] (a hub back on an older build is never told a newer one's words) */
+function earlierWords(l, cur) {
+  if (!cur || !cur.cli) return [];
+  const v = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true }), out = new Map();
+  const said = [...st.answers.map((a) => ({ cli: a.cli, at: a.at || 0, rows: a.rows.filter((r) => r.value !== 'default').map((r) => ({ id: r.value, label: r.value })) })),
+    ...Object.values(l.binaries).filter((e) => e !== cur && e.cli && Array.isArray(e.named)).map((e) => ({ cli: e.cli, at: 0, rows: namedOf(l, e) }))];
+  for (const s of said.filter((x) => v(x.cli, cur.cli) <= 0).sort((a, b) => v(b.cli, a.cli) || b.at - a.at)) for (const r of s.rows) if (!out.has(r.id)) out.set(r.id, { id: r.id, label: r.label, by: s.cli });
+  return [...out.values()];
 }
-/** `list` = [{cli, file, at, rows}] — the whole of what is kept, each time; the menus are told only when what a menu shows changed */
+/** `list` = [{cli, file, was?, at, rows}] — the whole of what is kept, each time (`was` = the file the same bytes stood in before they were laid anew:
+ *  either is the build in use until this hub read the new one); the menus are told only when what a menu shows changed */
 function noteAnswers(list) {
   const shown = () => JSON.stringify(st.ledger && st.ledger.current ? menuViewOf(st.ledger) : null);
   const was = shown();
-  st.answers = (Array.isArray(list) ? list : []).map((a) => ({ cli: a && isStr(a.cli, 40) ? a.cli : null, file: a && isStr(a.file, 200) ? a.file : null, at: Number(a && a.at) || null, rows: CMC.answeredRows(a && a.rows) })).filter((a) => a.cli && a.rows);
+  st.answers = (Array.isArray(list) ? list : []).map((a) => ({ cli: a && isStr(a.cli, 40) ? a.cli : null, file: a && isStr(a.file, 200) ? a.file : null, was: a && isStr(a.was, 200) ? a.was : null, at: Number(a && a.at) || null, rows: CMC.answeredRows(a && a.rows) })).filter((a) => a.cli && a.at && a.rows);
   if (shown() === was) return false;
   const menu = menuViewOf(st.ledger);
   for (const fn of st.subs) { try { fn(menu); } catch { } }
@@ -364,7 +371,7 @@ function noteAnswers(list) {
 /** every id a list read so far names: the lists in the ledger, and the one this release read (KNOWN_CATALOG_IDS) */
 const listedIds = (l) => [...CMC.KNOWN_CATALOG_IDS, ...Object.values((l && l.binaries) || {}).filter((e) => e.state === 'read').flatMap((e) => e.models.map((m) => m.id))];
 /** the line under a menu whose build in use cannot be read → {source: 'kept', by, listed, installed} (`listed` null: no build ever stated
- *  one here, the shipped rows stand), or 'answered' with `at` once its program answered | null (its own list, or no build read yet). A menu for
+ *  one here, the shipped rows stand; `answered` = when, once its program was asked and stated them: a page of an older hub reads the rest) | null (its own list, or no build read yet). A menu for
  *  another machine (`host`): this hub asks that one's program nothing, and the line says so (主开发 r15579 (4)). The clients word it
  *  (src/lib/cli-models-words.js) */
 function keptList(host = null) {
@@ -372,8 +379,11 @@ function keptList(host = null) {
   const l = st.ledger, cur = l && l.current ? l.binaries[l.current] : null;
   if (!cur || cur.state === 'read') return null;
   const k = keptKey(l), a = statedOf(l);
-  return { source: a ? 'answered' : 'kept', by: 'Claude Code', listed: k ? l.binaries[k].cli || null : null, installed: cur.cli || null, ...(a ? { at: a.at } : {}) };
+  return { source: 'kept', by: 'Claude Code', listed: k ? l.binaries[k].cli || null : null, installed: cur.cli || null, ...(a ? { answered: a.at } : {}) };
 }
+/** what the whole list's answer says beside its rows (GET /api/available-models with no query, server.js): per harness whose program states its own
+ *  list, the line of its rows here (`kept`), or that the list is the installed program's own (`listed`: no line) */
+const keptReports = () => ({ claude: keptList() || { source: 'listed', by: 'Claude Code' } });
 const usd = (r) => (r ? `$${r.input}/$${r.output}, cache hit $${r.cacheRead}` : '?');
 /** B2 (acceptance r2): a price disagreement is said ONCE when it comes to exist — at the read, at boot (an instance built
  *  after it), at the person's save: usage-history hands every recomputation's list here (onPriceDisagreements). */
@@ -541,4 +551,4 @@ function _saveNow() { saveLedger(); return _landed(); }
 /** (suites) the ledger's last save ON DISK: the writer's own answer, never a fixed wait */
 function _writer(w) { st.writer = w || null; }   // (suites) a stand-in writer: it records the file, the bytes, the name
 function _landed() { return st.dataDir ? Promise.resolve(writer().durable(path.join(st.dataDir, LEDGER))) : Promise.resolve(true); }
-module.exports = { boot, noteBinary, readBinary, onView, view, noTextBuild, noteAnswers, keptLists: { claude: keptList }, plans, levelSignalOf, status, apply, LEDGER, READ_TIMEOUT_MS, PLAN_SCAN_MAX, LEVEL_SCAN_MAX, _reset, _load, _saveNow, _landed, _writer };
+module.exports = { boot, noteBinary, readBinary, onView, view, noTextBuild, noteAnswers, keptLists: { claude: keptList }, keptReports, plans, levelSignalOf, status, apply, LEDGER, READ_TIMEOUT_MS, PLAN_SCAN_MAX, LEVEL_SCAN_MAX, _reset, _load, _saveNow, _landed, _writer };

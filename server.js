@@ -1370,7 +1370,7 @@ MessageManager.getSetting = (k) => { try { return serverSetting(k); } catch { re
 const { getOAuthToken, usagePollingEnabled, summarizeCodexRateLimit, summarizeCodexRateLimits } = usage;
 app.locals.harnessAvailability = harnessAvailability; app.get('/api/available-models', (req, res) => { // S8: /api/home reads harnessAvailability (installed ACP harnesses for the picker)
   refreshHarnessModels(); // mtime-guarded local reads — stay current despite old-CLI cache rewrites
-  res.json(AVAILABLE_MODELS);
+  res.json({ ...AVAILABLE_MODELS, reports: require('./src/server/cli-model-catalog.js').keptReports() });   // whose list each is (主开发 r15579 (3)): no harness is called «reports»
 });
 app.get('/api/session-options', (req, res) => { // ?backend=<id>[&model=]: each harness's OWN effort levels + extras (src/harness-efforts.js) — never claude's ultracode for another backend (lane effort-menu-per-harness)
   res.json(require('./src/harness-efforts.js').sessionOptionsAnswer(req.query, { harnessOf: (id) => require('./src/harnesses').get(id), cliLevels: EFFORT_LEVELS, permissionModes: PERMISSION_MODES, catalog: AVAILABLE_MODELS }));

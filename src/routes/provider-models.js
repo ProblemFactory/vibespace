@@ -11,13 +11,14 @@
  *       → a NEW conversation's menu for the account the dialog's row names ('' / 'subscription' = the machine's own login)
  *       → both: { backend, account: { id, name, type } | null, provider: <the record, no keyRef / baseUrl> | null,
  *                 models: [{ id, label, … }], empty, open, defaultId, refreshable }
- *       — no query ⇒ next(): server.js's whole-catalog answer, unchanged (Settings, the codex effort ladder)
+ *       — no query ⇒ next(): server.js's whole-catalog answer (Settings, the codex effort ladder, a stopped conversation's menu), and beside its
+ *         rows `reports` { <harness>: { source: 'kept' | 'listed', by, … } } — whose list it is, for a harness whose program states its own
  *       — a harness that REPORTS its models per account (the descriptor's `modelsReport`, antigravity's `agy models`; lane
  *         agy-models-report) answers `models` = what the CLI reported for THAT account (the key «machine» = the machine's own
  *         login), else the shipped rows, plus `report` { source: 'reported' | 'shipped', listedAt, lastError, listing,
  *         account, host, by }. A harness whose program states its own list (claude) and whose program IN USE cannot be read answers
  *         the newest list an earlier build stated and `report` { source: 'kept', by, listed, installed } (主开发 r15168; `listed` null =
- *         no build ever stated one here, the shipped rows stand), or 'answered' with `at` once that build's program was asked by the hub
+ *         no build ever stated one here, the shipped rows stand), with `answered` = when, once that build's program was asked by the hub
  *         (主开发 r15580); a menu for ANOTHER machine: { source: 'shipped', by, host, asked: false }. A GET NEVER LISTS — not an attach, a page load or reload, the re-read after the door's own
  *         dirty push, a second client: it answers what is known, at once, and never waits on the vendor.
  *   POST /api/cli-models/open {backend, account} | {session}

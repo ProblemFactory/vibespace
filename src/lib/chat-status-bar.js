@@ -32,7 +32,7 @@ import { attachDictation, voiceField } from './voice-input.js'; // lane voice-ev
 import { enterSubmits } from './chat-enter-keys.js';
 import { MENU_EMPTY, resolvePick, sourceOf, namedModel } from '../model-providers.js'; // PURE (q-053 §3, lane models-at-session): the badge's list is THIS conversation's provider's
 import { openAccountModelsDialog } from './account-models.js';
-import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, heldChoice } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
+import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, heldChoice, wholeReport } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
 import { agoText as agoWords } from './user-todos-row.js'; // the client's relative-time helper, in the device's words
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { columnShape } from './side-column.js'; // B-78db slice 1b: the bar in the system's side column — the conversation's search and menu come here
@@ -2466,6 +2466,26 @@ export class ChatStatusBar {
         held.onclick = (ev) => { ev.stopPropagation(); dropdown.remove(); };
         dropdown.appendChild(held);
       };
+      // THE LINE of whose list this is, one per drawing of the rows; another machine is said by its NAME, which this page may not have read yet: read
+      // now, and the line said again
+      const linePainter = (by) => {
+        let repLine = null, last = null;
+        const paint = (r) => {
+          last = r;
+          const line = reportLine(r, { t, ago: (ts) => agoWords(ts, t), harness: by, machine: r && r.host ? this._app?.hostName?.(r.host) || r.host : '' });
+          if (!line) return;
+          if (!repLine) { repLine = document.createElement('div'); dropdown.appendChild(repLine); }
+          repLine.className = 'chat-status-dropdown-item chat-status-dim chat-status-models-src' + (line.tone === 'warn' ? ' chat-status-models-src-warn' : '');
+          repLine.textContent = line.text;
+          return line;
+        };
+        repaintLine = (r) => { if (dropdown.isConnected) paint(r); };
+        return (r) => {
+          const line = paint(r);
+          if (line && r.host && this._app?.hostName?.(r.host) === r.host) this._app._ensureHostNames?.()?.then?.(() => { if (dropdown.isConnected && repLine && repLine.isConnected) paint(last); }).catch?.(() => { });
+          return line;
+        };
+      };
       const providerItems = (data) => {
         const p = data.provider, rep = data.report;
         if (p) {
@@ -2487,16 +2507,7 @@ export class ChatStatusBar {
         }
         // lane agy-models-report: a CLI that reports its own models — ONE line says whose list this is (and a failure's door)
         const by = rep ? (rep.by || data.backend) : '';
-        let repLine = null;
-        const paintLine = (r) => {
-          const line = reportLine(r, { t, ago: (ts) => agoWords(ts, t), harness: by, machine: r.host ? this._app?.hostName?.(r.host) || r.host : '' });
-          if (!line) return;
-          if (!repLine) { repLine = document.createElement('div'); dropdown.appendChild(repLine); }
-          repLine.className = 'chat-status-dropdown-item chat-status-dim chat-status-models-src' + (line.tone === 'warn' ? ' chat-status-models-src-warn' : '');
-          repLine.textContent = line.text;
-          return line;
-        };
-        repaintLine = (r) => { if (dropdown.isConnected) paintLine(r); };
+        const paintLine = linePainter(by);
         if (rep && paintLine(rep)?.door === 'sign-in') {
           const si = document.createElement('div');
           si.className = 'chat-status-dropdown-item chat-status-models-signin-row';
@@ -2585,9 +2596,10 @@ export class ChatStatusBar {
           this._modelMenuDirty = onDirty;
           window.addEventListener('vs-available-models-dirty', onDirty);
         }
-        if (!Array.isArray(data?.models)) {   // that whole list carries no report: the line's two rules, read off its rows (主开发 r15580)
-          const all = (data?.[backend] || []).filter(m => m.id), rows = this._getWorkflowIds()?.host ? rowsElsewhere(all) : all;
-          if (all.some((m) => m.stated)) addHeld(heldChoice({ source: 'kept' }, rows, this._statusModel, { t, harness: '' }));
+        if (!Array.isArray(data?.models)) {   // that whole list: the same line and the same two rules as a running conversation's menu (主开发 r15579 (3), (4))
+          const host = this._getWorkflowIds()?.host || '', all = (data?.[backend] || []).filter(m => m.id), rows = host ? rowsElsewhere(all) : all;
+          const rep = wholeReport(data?.reports, backend, host);
+          if (rep) { linePainter(rep.by)(rep); addHeld(heldChoice(rep, rows, this._statusModel, { t, harness: rep.by })); }
           return addModelItems(rows);
         }
         drawRows(data);

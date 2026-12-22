@@ -4,6 +4,7 @@ import { t as tr, tc } from './i18n.js';
 import { markRescue, noteOwnRescue, endOwnRescue, rescueOutcomeWords } from './rescue-marks.js';   // 主开发 r10125 (iii): «Rescuing» on every page's card
 import { staleTip } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
 import { stampAt as when, clockOf, stampAt as whenAt } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
+import { reportLine, wholeReport } from './cli-models-words.js';
 import { valueWord, modelOptions, rowsElsewhere } from './value-words.js'; // lane ui-language: the board status's stored values in words (the walk's task-groups-19 / -23)
 import { registerCommand, registerMenuItem, menuItems } from './contributions.js';
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
@@ -1052,6 +1053,10 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
 
       // the models in the menus' own words and under the same dividing line (主开发 r15580); a conversation of another machine is offered VibeSpace's list
       const modelRow = makeRow(tr('Model'), modelOptions(s.host ? rowsElsewhere(opts.models) : opts.models, tr), 'model', true), effortRow = makeRow(tr('Effort'), opts.efforts, 'effort');
+      {   // …and the menus' own line: whose list it is where the installed program's cannot be read, or that another machine's program was not asked (主开发 r15579 (3), (4))
+        const rep = wholeReport(opts.reports, backend, s.host || ''), line = reportLine(rep, { t: tr, ago: agoText, harness: rep ? rep.by : '', machine: s.hostName || s.host || '' });
+        if (line) { const n = document.createElement('small'); n.className = 'session-config-note'; n.textContent = line.text; modelRow.appendChild(n); }
+      }
       // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): the effort row FOLLOWS THE MODEL chosen here — a model whose own
       // slug fixes its effort shows that level as a fact (no second control); one that takes none says so; otherwise only the model's
       // own levels are offered, and an effort the model does not take falls to the default (src/effort-verdict.js)

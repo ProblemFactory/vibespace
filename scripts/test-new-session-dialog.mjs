@@ -209,10 +209,12 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
   const D = path.join(wt, 'data'), crypto = require('node:crypto'), k = crypto.randomBytes(32);
   fs.writeFileSync(path.join(D, '.accounts-key'), k.toString('hex'), { mode: 0o600 });
   const seal = (text) => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', k, iv), e = Buffer.concat([c.update(text, 'utf-8'), c.final()]); return `${iv.toString('hex')}:${c.getAuthTag().toString('hex')}:${e.toString('hex')}`; };
-  const k1 = 'sk-ant-api03-' + 'd'.repeat(40), k2 = 'sk-ant-api03-' + 'e'.repeat(40);
+  const k1 = 'sk-ant-api03-' + 'd'.repeat(40), k2 = 'sk-ant-api03-' + 'e'.repeat(40), k3 = 'sk-ant-api03-' + 'f'.repeat(40);
+  const rowsDs = [{ id: 'deepseek-chat', label: 'DeepSeek Chat', context: 128000, caps: ['tools'] }, { id: 'deepseek-reasoner', label: 'deepseek-reasoner', context: null, caps: ['reasoning'] }];
   fs.writeFileSync(path.join(D, 'accounts.json'), JSON.stringify({ version: 1, accounts: [
     { id: 'acct-lane-ds', name: 'DeepSeek key', type: 'api', backend: 'claude', keyEnc: seal(k1), tail: k1.slice(-8), providerId: 'pv-lane-ds' },
     { id: 'acct-lane-empty', name: 'Empty provider', type: 'api', backend: 'claude', keyEnc: seal(k2), tail: k2.slice(-8), providerId: 'pv-lane-empty' },
+    { id: 'acct-lane-twin', name: 'DeepSeek twin', type: 'api', backend: 'claude', keyEnc: seal(k3), tail: k3.slice(-8), providerId: 'pv-lane-twin' },   // D6: the very same rows, another default
     // lane new-session-account-follows-backend (F): an Antigravity account signed in (its root holds agy's token file —
     // a stat, never read) and a codex one that is not (no usage probe can run on it)
     { id: 'agy-lane-follow', name: 'Agy work', type: 'subscription', backend: 'antigravity' },
@@ -222,9 +224,15 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
   fs.mkdirSync(path.dirname(agyTok), { recursive: true, mode: 0o700 });
   fs.writeFileSync(agyTok, 'lane-fixture-not-a-token', { mode: 0o600 });
   fs.writeFileSync(path.join(D, 'providers.json'), JSON.stringify({ v: 1, providers: [
-    { id: 'pv-lane-ds', kind: 'self-hosted', label: 'DeepSeek', auth: 'x-api-key', modelsSource: 'configured', models: [{ id: 'deepseek-chat', label: 'DeepSeek Chat', context: 128000, caps: ['tools'] }, { id: 'deepseek-reasoner', label: 'deepseek-reasoner', context: null, caps: ['reasoning'] }], aliases: { fast: 'deepseek-chat' }, defaultModel: 'deepseek-reasoner' },
+    { id: 'pv-lane-ds', kind: 'self-hosted', label: 'DeepSeek', auth: 'x-api-key', modelsSource: 'configured', models: rowsDs, aliases: { fast: 'deepseek-chat' }, defaultModel: 'deepseek-reasoner' },
     { id: 'pv-lane-empty', kind: 'self-hosted', label: 'Empty', modelsSource: 'none' },
+    { id: 'pv-lane-twin', kind: 'self-hosted', label: 'Twin', auth: 'x-api-key', modelsSource: 'configured', models: rowsDs, defaultModel: 'deepseek-chat' },
   ] }), { mode: 0o600 });
+  // D6: the hub's own reading of the stand-in's bytes (they state no list), as an earlier start left it — the report under which a choice is HELD stands
+  // from this hub's first answer (its own first look comes 20 s after its start)
+  const CAT = require(path.join(repo, 'src/server/cli-model-catalog.js'));
+  await CAT.noteBinary({ cmd: stubPath, version: '2.1.281', dataDir: D, which: (c) => c, event: () => { }, log: () => { } });
+  await CAT._saveNow();
 }
 // the hub's ONE start (主开发 r6284: ⓛ starts a hub again over a planted keys file — the same env, a log of its own)
 const hubStart = (log = 'hub') => startHub({ root, tree: wt, port: PORT, log, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANNELS_FAKE: '1' /* H: the fake channel accounts the form's 「账号 · 以你的身份」 lists */, PATH: `${sshDir}:${process.env.PATH}` /* I: the stub ssh */ } });
@@ -669,11 +677,11 @@ try {
     // whether its list put it in the field or a person picked it (it stood there, «not in this list», and Create would have sent it to that login)
     await evalJs(`(() => { const c = document.getElementById('input-cwd'); c.value = ${JSON.stringify(CWD)}; c.dispatchEvent(new Event('input')); return true; })()`);   // a folder: the footer shows the run's chips, not the refusal
     const foot6 = `(document.querySelector('#ns-foot-info [data-chip="model"]')?.textContent || '')`, seen6 = [];
-    // the report that HOLDS a choice (the stand-in's bytes state no list; the hub reads them at its first version look, 20 s after its start): before it
-    // the old field fell to «Default» as well, so nothing below could go red
+    // the report that HOLDS a choice (the stand-in's bytes state no list; planted before the hub's start): before it the old field fell to «Default» as
+    // well, so nothing below could go red
     const line6 = `(() => { const l = document.querySelector('#row-model .ns-models-src'); return l && !l.classList.contains('hidden') ? l.textContent : ''; })()`, KEPT6 = /^VibeSpace’s list — the model list of the installed Claude Code \S+ cannot be read$/, isKept6 = `new RegExp(${JSON.stringify(KEPT6.source)}).test(${line6})`;
-    let held6 = false;
-    for (let i = 0; i < 45 && !held6; i++) { await pickAcct(''); held6 = !!(await waitFor(isKept6, 1000)); }
+    await pickAcct('');
+    const held6 = !!(await waitFor(isKept6, 8000));
     check('D6 the login\'s menu says whose list it is (the installed build\'s cannot be read): the report under which a choice is held', held6, await evalJs(line6));
     for (const pick of [null, 'deepseek-chat']) {
       await pickAcct('acct-lane-ds');
@@ -685,6 +693,17 @@ try {
       seen6.push({ there, ...(await evalJs(`(() => { const m = ${menu}; return { value: m.value, theirs: m.ids.filter((i) => /deepseek/.test(i)), foot: ${foot6}, line: ${line6} }; })()`)) });
     }
     check('D6 from the DeepSeek account straight to Default: the field stands on Default, no DeepSeek model in it or picked — its own default or one a person picked — and the footer says the same', seen6.length === 2 && seen6[0].there === 'deepseek-reasoner / deepseek-reasoner' && / \/ deepseek-chat$/.test(seen6[1].there) && seen6.every((x) => x.value === '' && x.theirs.length === 0 && x.foot === 'Default model' && KEPT6.test(x.line)), seen6);
+    // …and between two providers of the VERY SAME rows: the second's own default, never the model the first's list put there (no row changed, so the
+    // field was not drawn at all and Create would have sent the first's default to the second)
+    const twin6 = [];
+    for (const [id, want] of [['acct-lane-ds', 'deepseek-reasoner'], ['acct-lane-twin', 'deepseek-chat'], ['acct-lane-ds', 'deepseek-reasoner']]) {
+      await pickAcct(id);
+      await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-' + ${JSON.stringify(id)}.slice(5) && m.value === ${JSON.stringify(want)} && ${foot6} === ${JSON.stringify(want)}; })()`, 8000);
+      twin6.push({ want, ...(await evalJs(`(() => { const m = ${menu}; return { provider: m.provider, ids: m.ids, value: m.value, foot: ${foot6} }; })()`)) });
+    }
+    check('D6 two providers of the very same rows: each picked account\'s OWN default stands in the field and in the footer', JSON.stringify(twin6.map((x) => x.provider)) === JSON.stringify(['pv-lane-ds', 'pv-lane-twin', 'pv-lane-ds']) && twin6.every((x) => JSON.stringify(x.ids) === JSON.stringify(['deepseek-chat', 'deepseek-reasoner']) && x.value === x.want && x.foot === x.want), twin6);
+    await pickAcct('');
+    await waitFor(`(${menu}).provider === 'pv-anthropic-subscription'`, 8000);
     // D7: an account with NO models, then straight back: that login's list is drawn again (its rows were «unchanged», and the field stayed hidden) — and
     // a harness applied anew shows its own list at once, without the line or the «no models» of the one before (its answer may be slow, or never come)
     const none7 = `(() => { const m = ${menu}; return m.provider === 'pv-lane-empty' && m.line !== null && !m.selectShown; })()`, seed7 = `(() => { app.applyBackend('claude'); const m = ${menu}; return { line: ${line6}, none: m.line, shown: m.selectShown, opus: m.ids.includes('opus') }; })()`;

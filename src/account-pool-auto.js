@@ -412,6 +412,7 @@ function resolveModel(provider, model) {
   const want = String(model || '').trim();
   if (!want) return provider.defaultModel && ids.includes(String(provider.defaultModel)) ? String(provider.defaultModel) : null;
   if (ids.includes(want)) return want;
+  if (Array.isArray(provider.offered) && provider.offered.includes(want)) return want;   // a model its menu offers beside the list (src/model-providers.js withListed): served as it stands
   const bare = want.replace(/\s*\[[^\]]*\]$/, '');
   if (ids.includes(bare)) return bare;
   const al = provider.aliases && typeof provider.aliases === 'object' ? provider.aliases[bare.toLowerCase()] : null;

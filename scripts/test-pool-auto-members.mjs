@@ -139,6 +139,8 @@ import { require, waitEverySave, decidePoolSwitch, poolBlockedNotice, pass, fail
   ck('resolveModel: no list / modelsSource none / an alias to an UNLISTED id / an unknown id / a non-dated prefix ⇒ null (it cannot serve it)',
     R(P, 'opus') === null && R({ ...Q, modelsSource: 'none' }, 'deepseek-chat') === null && R({ ...Q, aliases: { haiku: 'deepseek-v9' } }, 'haiku') === null
     && R(Q, 'gpt-5') === null && R({ models: [{ id: 'gpt-4-turbo' }] }, 'gpt-4') === null && R(null, 'x') === null);
+  const QO = { ...Q, offered: ['claude-made-7', 'quartz[1m]'] };   // what its menu offers beside the list (src/model-providers.js withListed)
+  ck('resolveModel: a model the provider\'s menu offers beside its list is served, as it stands; anything else is still no model of it', R(QO, 'claude-made-7') === 'claude-made-7' && R(QO, 'quartz[1m]') === 'quartz[1m]' && R(Q, 'claude-made-7') === null && R(QO, 'claude-made-8') === null && R({ ...QO, modelsSource: 'none' }, 'claude-made-7') === null && R({ ...QO, offered: 'x' }, 'claude-made-7') === null);
   ck('resolveModel: no model asked ⇒ the provider\'s LISTED defaultModel, else null', R({ ...Q, defaultModel: 'deepseek-chat' }, '') === 'deepseek-chat' && R({ ...Q, defaultModel: 'nope' }, null) === null && R(Q, '') === null);
   ck('hotSwitchFor: one provider ⇒ the pool\'s own rule; another ⇒ cold', L.hotSwitchFor(P, { ...P }, 'verified') === 'verified' && L.hotSwitchFor(P, Q, 'verified') === 'cold');
   ck('crossProviderMode: only "allow" allows (absent / junk ⇒ never)', L.crossProviderMode('allow') === 'allow' && L.crossProviderMode(undefined) === 'never' && L.crossProviderMode('yes') === 'never');
