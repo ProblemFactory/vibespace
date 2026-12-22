@@ -470,7 +470,8 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
       if (!['path', 'git', 'zip', 'github-release'].includes(source)) throw httpErr(400, 'source must be path | git | zip | github-release');
       fs.mkdirSync(stagingDir, { recursive: true });
       const stage = fs.mkdtempSync(path.join(stagingDir, 'st-'));
-      let resolvedValue = value, gitRef = null, gitSha = null;
+      let resolvedValue = value, gitRef = null, gitSha = null, staged = true;
+      const dropStage = async () => { staged = false; try { await fsp.rm(stage, { recursive: true, force: true }); } catch { } };   // the long removals: off the loop
       try {
         let pkgDir;
         if (source === 'path') pkgDir = await stageFromPath(value, stage);
@@ -501,12 +502,15 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
           const stood = fs.existsSync(target), prev = stood ? await trashNow(id, expectId ? 'update' : 'reinstall') : null;
           fs.mkdirSync(pluginsDir, { recursive: true });
           await moveDir(root, target);
+          // r15384 (2) a: the new package stands, and the loader has not judged its consent yet. The stage goes UNDER THE HOLD, so nothing is
+          // awaited between the hold's end and the loader's registry row: another package under a trusted id is never reached as the trusted one
+          await dropStage();
           return { replaced: stood, previous: prev };
         });
         log.log?.(`[plugins] installed ${id}@${v.manifest.version} from ${source}${gitSha ? ` @${gitRef || 'HEAD'} (${gitSha.slice(0, 12)})` : ''}${replaced ? ' (previous copy in trash)' : ''}`);
         return { id, version: v.manifest.version, dir: target, replaced, previous, source, value: resolvedValue, contentHash, warnings: v.warnings, ref: gitRef, sha: gitSha };
       } finally {
-        try { await fsp.rm(stage, { recursive: true, force: true }); } catch { }   // the long removals: off the loop
+        if (staged) await dropStage();   // an install that was refused or failed
       }
     } finally {
       if (file) { try { fs.rmSync(file, { force: true }); } catch { } }

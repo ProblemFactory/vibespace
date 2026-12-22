@@ -282,6 +282,37 @@ console.log('— git source + the Plugin Git credential (lane engine-distributio
     const r3 = await midMove(Mv.load(LREL, editAnchor(LSRCV, 'if (!seen.has(id) && !installer.moving(id)) {', 'if (!seen.has(id)) {', LREL), 'moving-gone'), 'red-gone');
     ok(r3.none === '' && gateOf(r3.half) && verdictOf(r3.none !== m.none), 'RED CONTROL: a loader that forgets a plugin whose folder is not there drops its row in the middle of its move', r3);
   }
+  // 主开发 r15384 (2) a: ANOTHER PACKAGE UNDER A TRUSTED ID IS NEVER REACHED AS THE TRUSTED ONE. The new package stands and the installer still
+  // removes its staging folder, off the loop; only after that the loader takes the old consent back. The removal is held there and the page's
+  // door asked over HTTP: the plugin is on the move, so its files are refused, and from the hold's end on it is a disabled plugin.
+  {
+    const Mc = mutantCopies('plugin-trust-consent', REPO), LREL = 'src/server/plugin-loader.js', IREL = 'src/server/plugin-install.js';
+    const swapScene = async (mod, tag) => {
+      const root = path.join(G, 'consent-' + tag), at = path.join(root, 'data', 'plugins', 'acme.swap'), staging = path.join(root, 'data', 'plugins-staging') + path.sep;
+      const pkgOf = (code) => { const d = path.join(G, `swap-${tag}-${code}`); writeJson(path.join(d, 'vibespace-plugin.json'), { ...pkg('1.0.0'), id: 'acme.swap', client: 'module' }); fs.writeFileSync(path.join(d, 'client.js'), `export const code = '${code}';\n`); return d; };
+      fs.mkdirSync(path.join(root, 'data', 'plugins'), { recursive: true });
+      const web = express(), L = mod.create({ rootDir: root, app: web, autoStart: false, log: quiet }), s = await new Promise((r) => { const x = web.listen(0, '127.0.0.1', () => r(x)); });
+      const door = async () => { const r = await fetch(`http://127.0.0.1:${s.address().port}/plugins/acme.swap/client.js`), t = await r.text(); return `${r.status} ${(/code = '(\w)'/.exec(t) || [])[1] || '-'}`; };
+      const rm = fs.promises.rm; let go, reached, settled = false; const gate = new Promise((r) => { go = r; }), there = new Promise((r) => { reached = r; });
+      try {
+        await L.install({ source: 'path', value: pkgOf('A') }); await L.setEnabled('acme.swap', true, { trusted: true });
+        const before = await door();
+        fs.promises.rm = async (p, o) => { if (String(p).startsWith(staging)) { reached(); await gate; } return rm.call(fs.promises, p, o); };
+        const p = L.install({ source: 'path', value: pkgOf('B') }).finally(() => { settled = true; });
+        await Promise.race([there, p]); await sleep(50);   // the red copy lets its hold go before the removal: long done by then
+        const mid = { settled, disk: fs.readFileSync(path.join(at, 'client.js'), 'utf8').includes("'B'"), door: await door() };
+        go(); const seen = []; while (!settled) seen.push(await door());
+        const r = await p; return { before, mid, served: seen.filter((x) => x.startsWith('200')), after: await door(), disabled: r.disabled, trusted: L.isTrusted('acme.swap'), left: fs.readdirSync(staging).length };
+      } finally { go(); fs.promises.rm = rm; s.close(); s.closeAllConnections?.(); }
+    };
+    const w = await swapScene(require(path.join(REPO, LREL)), 'cure');
+    ok(w.before === '200 A' && !w.mid.settled && w.mid.disk && w.mid.door === '409 -' && w.served.length === 0 && w.after === '404 -' && w.disabled === true && w.trusted === false && w.left === 0, 'r15384 (2) a: another package installed under a trusted id, held at the removal of its staging folder — its files are refused while the plugin is on the move, and at the end it is disabled, its trust gone, the staging folder empty', w);
+    const redI = Mc.write(IREL, editAnchor(read(IREL), '          await dropStage();\n', '', IREL), 'stage-after-hold');   // the shape round 446 read: the hold let go, then the removal awaited
+    const w1 = await swapScene(Mc.load(LREL, editAnchor(read(LREL), "const installer = require('./plugin-install.js').create(", `const installer = require(${JSON.stringify(redI)}).create(`, LREL), 'stage-after-hold'), 'red-hold');
+    ok(w1.before === '200 A' && w1.mid.disk && verdictOf(w1.mid.door === '200 B'), 'RED CONTROL: an installer that lets its hold go before that removal — the page is handed the NEW package\'s code under the OLD consent', w1);
+    const w2 = await swapScene(Mc.load(LREL, editAnchor(read(LREL), '      if (installer.moving(rec.id)) return res.status(409)', '      if (false) return res.status(409)', LREL), 'door-unasked'), 'red-door');
+    ok(w2.before === '200 A' && w2.mid.disk && verdictOf(w2.mid.door === '200 B'), 'RED CONTROL: a page door that does not ask who is on the move hands the new code out in the same moment', w2);
+  }
   const thr = async (p) => { try { await p; return null; } catch (e) { return e; } };
   const fetchOf = (cs) => cs.find((c) => c.argv.includes('fetch')) || null;
   /** THE LEAK CENSUS of one recorded call: the token / the key never on argv, in a URL, in any env value; the askpass names

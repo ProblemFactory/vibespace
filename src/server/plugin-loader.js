@@ -581,6 +581,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
       const rec = plugins.get(String(req.params.id));
       const rel = String(req.params[0] || '');
       if (!rec || !rec.enabled || !rec.manifest) return res.status(404).type('text').send('plugin not found or disabled');
+      if (installer.moving(rec.id)) return res.status(409).type('text').send(`the plugin "${rec.id}" is being moved right now — try again in a moment`);   // r15384 (2) a: its folder may hold another package already, its consent not judged yet
       const inside = (root, p) => p === root || p.startsWith(root + path.sep);
       const theme = rec.manifest.contributes.themes.find((t) => t.file === rel);
       if (theme) {
