@@ -311,26 +311,43 @@ function removeWrapperFiles(BUFFERS_DIR, id, { keepBuf = false } = {}) {
   }
 }
 
+/** ONE FOLDER's AGED FILES, OFF THE LOOP (r15331 (3), fs.promises only): a folder of thousands of files on slow storage was one held
+ *  turn of the main thread. `keeps(name)` = this name is none of the sweep's, or its owner lives. It is asked TWICE: before the file is
+ *  looked at, and again AFTER that look, with nothing awaited between the answer and the removal — the main thread serves others while
+ *  the disk answers, and a conversation that came back meanwhile keeps its files. The one window left is the removal's own await.
+ *  A file untouched since `cutoff` that nobody keeps goes; one that cannot be looked at or removed stays for the next start.
+ *  → the count removed */
+async function sweepAgedFiles(dir, { cutoff, keeps = () => false, remove = (fp) => fs.promises.unlink(fp) } = {}) {
+  let swept = 0, names;
+  try { names = await fs.promises.readdir(dir); } catch { return 0; }
+  for (const fn of names) {
+    if (keeps(fn)) continue;
+    const fp = path.join(dir, fn);
+    try {
+      const st = await fs.promises.stat(fp);
+      if (st.mtimeMs > cutoff || keeps(fn)) continue;
+      await remove(fp, fn); swept++;
+    } catch { }
+  }
+  return swept;
+}
+
 /** THE AGE SWEEP OF THE WRAPPERS' FILES (2.89.1's law; moved here out of server.js's boot by ci358-reds round 2 so a
  *  leg drives the code the hub runs): <id>.buf, <id>.json and <id>.json.<pid>.tmp — the temp a wrapper's persistMeta
  *  renames over its sidecar (ci358-reds item 7), left behind when the wrapper is killed between its write and its rename.
  *  A file is unlinked only when untouched since `cutoff` AND its id is not live: a dead wrapper's files stop being
- *  written, so age is race-free by construction. Returns the count unlinked. */
+ *  written, so age is race-free by construction. → a promise of the count unlinked (off the loop: sweepAgedFiles). */
 const AGED_WRAPPER_FILE = new RegExp(`^(.+)\\.(${[...WRAPPER_FILE_KINDS.map((k) => k.replace(/\./g, '\\.')), 'json\\.\\d+\\.tmp'].join('|')})$`); // THE ONE LIST's kinds (lane human-cli r5) + the json.<pid>.tmp a wrapper killed between its sidecar temp and the rename leaves (ci358-reds item 7)
 function sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive = () => false } = {}) {
-  let swept = 0, names;
-  try { names = fs.readdirSync(BUFFERS_DIR); } catch { return 0; }
-  for (const fn of names) {
-    const m = fn.match(AGED_WRAPPER_FILE);
-    if (!m || isActive(m[1])) continue;
-    try {
-      const st = fs.statSync(path.join(BUFFERS_DIR, fn));
-      if (st.mtimeMs > cutoff) continue; // recently written → possibly a live-but-unadopted session
-      if (m[2] === 'head') forgetHead(path.join(BUFFERS_DIR, fn));   // B-54e3 (a head no live session keeps: nothing pending; forgotten all the same)
-      if (m[2] === 'img') fs.rmSync(path.join(BUFFERS_DIR, fn), { recursive: true, force: true }); else fs.unlinkSync(path.join(BUFFERS_DIR, fn)); swept++;
-    } catch {}
-  }
-  return swept;
+  return sweepAgedFiles(BUFFERS_DIR, {
+    cutoff,
+    keeps: (fn) => { const m = AGED_WRAPPER_FILE.exec(fn); return !m || isActive(m[1]); },   // recently written → possibly a live-but-unadopted session: the cutoff's half
+    remove: (f, fn) => {
+      const kind = AGED_WRAPPER_FILE.exec(fn)[2];
+      if (kind === 'head') forgetHead(f);   // B-54e3 (a head no live session keeps: nothing pending; forgotten all the same)
+      return kind === 'img' ? fs.promises.rm(f, { recursive: true, force: true }) : fs.promises.unlink(f);
+    },
+  });
 }
 
 /** r11724 (主开发, U1's must): A CONFIRMED FACT IS BELIEVED ONLY FOR THE CLI THAT GAVE IT. `confirmed` = what a «confirmed» record stated
@@ -345,4 +362,4 @@ function confirmedNow(confirmed, side, id = null) {
   return Number.isInteger(pid) && pid > 0 && !!start && Number(side.childPid) === pid && side.childStart === start;
 }
 
-module.exports = { confirmedNow, resolveWrapperFiles, resolveWrapperFilesAsync, readSidecarFacts, SIDECAR_FACTS_MS, wrapperCaps, heldWrapperCaps, capsOfMeta, primeWrapperCaps, noteAdvertVerbs, dropWrapperCaps, capsGapReads: () => capsGap.reads, CAPS_PRIME_EVERY_MS, CAPS_PRIME_BOUND_MS, notificationSteerOf, sweepAgedWrapperFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles };
+module.exports = { confirmedNow, resolveWrapperFiles, resolveWrapperFilesAsync, readSidecarFacts, SIDECAR_FACTS_MS, wrapperCaps, heldWrapperCaps, capsOfMeta, primeWrapperCaps, noteAdvertVerbs, dropWrapperCaps, capsGapReads: () => capsGap.reads, CAPS_PRIME_EVERY_MS, CAPS_PRIME_BOUND_MS, notificationSteerOf, sweepAgedWrapperFiles, sweepAgedFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles };

@@ -41,7 +41,7 @@ const BUILDS_MAX = 64;
 /** Every refusal this module answers — a closed set the routes' STATUS table mirrors. */
 const BUILD_CODES = Object.freeze(['browser_choice_invalid', 'browser_choice_user_only', 'browser_choice_provider', 'builds_unsupported', 'builds_unreadable', 'browser_build_missing', 'browser_build_not_executable', 'browser_path_missing', 'browser_path_not_executable', 'downgrade_refused', 'downgrade_unknown',
   // lane chrome-builds-download (design 004): the download's refusals, each said by name
-  'build_platform_unsupported', 'disk', 'build_present', 'build_version_invalid', 'build_version_unknown', 'build_list_invalid', 'build_list_unreachable', 'build_url_offhost', 'build_fetch_failed', 'build_check_failed', 'build_zip_shape', 'build_unpack_failed', 'build_verify_failed', 'build_in_use', 'build_not_downloaded', 'build_removing', 'unzip_unavailable', 'install_running', 'build_stalled',
+  'build_platform_unsupported', 'disk', 'build_present', 'build_version_invalid', 'build_version_unknown', 'build_list_invalid', 'build_list_unreachable', 'build_url_offhost', 'build_fetch_failed', 'build_check_failed', 'build_zip_shape', 'build_unpack_failed', 'build_verify_failed', 'build_in_use', 'build_not_downloaded', 'build_removing', 'build_being_removed', 'unzip_unavailable', 'install_running', 'build_stalled',
   // lane engine-plugin: a browser ENGINE's refusals (src/browser-engines.js ENGINE_CODES), each said by name
   ...BE.ENGINE_CODES]);
 
@@ -402,6 +402,11 @@ function downloadPlan({ version, url = null, bytes = null, buildsRoot } = {}) {
   const b = Number(bytes);
   return { ok: true, version: v, url, root, part: path.join(root, `chrome-${v}.part`), unpackDir: path.join(root, `.unpack-${v}`), targetDir: path.join(root, `chrome-${v}`), removingDir: path.join(root, `.removing-${v}`), witness: path.join(root, `chrome-${v}`, WITNESS_FILE), needBytes: Number.isFinite(b) && b > 0 ? b * DISK_FACTOR : null };
 }
+/** The version a removal's own folder name says (`.removing-<version>`, downloadPlan's removingDir); null for every other name. */
+function removingVersionOf(name) {
+  const m = /^\.removing-(.+)$/.exec(String(name == null ? '' : name));
+  return m && VERSION_RE.test(m[1]) ? m[1] : null;
+}
 /** `unzip -Z1` (the names unzip itself will use) + `unzip -Zs` (each entry's type, first character of its mode) → entries
  *  `[{name, kind: 'file'|'dir'|'link'|'other'}]`. Two listings that do not pair up one to one are refused. */
 function parseZipListing(namesText, longText) {
@@ -444,5 +449,5 @@ function versionSays(out, version) {
 
 module.exports = { buildWords, missingNotice, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
   // lane chrome-builds-download (design 004)
-  CFT_CHANNELS, DOWNLOAD_PLATFORM, DISK_FACTOR, WITNESS_FILE, VERSION_RE, downloadUrlVerdict, parseLastKnownGood, parseKnownGood, majorsOf, buildCompatVerdict, downloadPlan, parseZipListing, zipShapeVerdict, versionSays,
+  CFT_CHANNELS, DOWNLOAD_PLATFORM, DISK_FACTOR, WITNESS_FILE, VERSION_RE, downloadUrlVerdict, parseLastKnownGood, parseKnownGood, majorsOf, buildCompatVerdict, downloadPlan, removingVersionOf, parseZipListing, zipShapeVerdict, versionSays,
   downloadHardRows }; // lane engine-distribution: the two hard rows, shared with a browser engine's kernel download

@@ -598,7 +598,7 @@ ok('wrapperCaps surfaces peerMessage (stateless, negative verdicts never cached)
   const deadTmp = plant('sess-7-1000.json.4242.tmp', true), deadBuf = plant('sess-7-1000.buf', true), deadSide = plant('sess-7-1000.json', true);
   const youngTmp = plant('sess-8-1000.json.4343.tmp', false), liveTmp = plant('sess-9-1000.json.4444.tmp', true), stranger = plant('notes.json.tmp', true);
   let n = null;
-  try { n = sweepAgedWrapperFiles(SD, { cutoff, isActive: (id) => id === 'sess-9-1000' }); } catch (e) { n = 'threw: ' + e.message; }
+  try { n = await sweepAgedWrapperFiles(SD, { cutoff, isActive: (id) => id === 'sess-9-1000' }); } catch (e) { n = 'threw: ' + e.message; }
   const left = `swept ${n}; left: ${fs.readdirSync(SD).sort().join(' ')}`;
   ok('age sweep (ci358-reds round 2): a sidecar TEMP untouched for longer than the age, of a session not live, is REAPED', !fs.existsSync(deadTmp), left);
   ok('age sweep: …beside the old law\'s own files — the dead session\'s aged .buf and .json go too (3 unlinked)', !fs.existsSync(deadBuf) && !fs.existsSync(deadSide) && n === 3, left);

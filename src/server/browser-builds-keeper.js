@@ -196,7 +196,9 @@ function create(ctx, slot) {
     return fromHash || fromEtag ? { md5: fromHash || fromEtag, etag: et || null } : { md5: null, why: 'the server sent no checksum for the file (no md5 in x-goog-hash, no plain etag)' };
   }
   const execText = (cmd, argv, opts) => new Promise((resolve) => { try { require('child_process').execFile(cmd, argv, { encoding: 'utf8', maxBuffer: 16 << 20, ...opts }, (er, so, se) => resolve({ ok: !er, out: String(so || ''), err: String(se || ''), error: er ? (er.killed ? 'timed out' : er.code != null ? `exited ${er.code}` : er.message) : null })); } catch (e) { resolve({ ok: false, out: '', err: '', error: e.message }); } });
-  const dropPartials = (plan) => { try { fs.rmSync(plan.part, { force: true }); } catch { /* gone */ } try { fs.rmSync(plan.unpackDir, { recursive: true, force: true }); } catch { /* gone */ } };
+  // THE LONG REMOVALS (主开发 r15331 (3)): a build is some 400 MB in hundreds of files — its folder goes off the hub's loop, awaited; the
+  // slot stays busy until its partials are gone (a second download of that version would unpack into a folder still being removed)
+  const dropPartials = async (plan) => { try { await fs.promises.rm(plan.part, { force: true }); } catch { /* gone */ } try { await fs.promises.rm(plan.unpackDir, { recursive: true, force: true }); } catch { /* gone */ } };
   /** verify → THE witness → ONE rename: the unpacked folder (all `files` there) runs and SAYS the version; only then is it a build. */
   async function landUnpacked({ version, url = null, bytes = null, etag = null, files = null, cli = null }) {
     const plan = BB.downloadPlan({ version, buildsRoot: buildsRoot() });
@@ -214,12 +216,12 @@ function create(ctx, slot) {
     const witness = { version, url, bytes, etag, at: now(), cli: cli || null };
     if (recDoors.synced) await recDoors.synced(path.join(top, BB.WITNESS_FILE), witness); else recDoors.write(path.join(top, BB.WITNESS_FILE), witness);
     fs.renameSync(top, plan.targetDir); // THE one rename (same filesystem): the build appears whole, its witness inside
-    dropPartials(plan);
+    await dropPartials(plan);
   }
-  function finishChromeBuild(run, err, code = null) {
+  async function finishChromeBuild(run, err, code = null) {
     if (run !== cbState.run) return; // a run this keeper abandoned (shutdown) — the next keeper judges what it left
     const plan = BB.downloadPlan({ version: cbState.version, buildsRoot: buildsRoot() });
-    if (err && plan.ok) dropPartials(plan);
+    if (err && plan.ok) { await dropPartials(plan); if (run !== cbState.run) return; }
     try { if (recDoors.forget) recDoors.forget(installMarker()); fs.rmSync(installMarker(), { force: true }); } catch { /* none */ }
     cbState.abort = null; cbState.code = err ? code || 'build_fetch_failed' : null;
     Object.assign(installState, { running: false, finishedAt: now(), exitCode: err ? 1 : 0, error: err ? `${installState.step || 'fetch'}: ${err}` : null, step: err ? installState.step || 'fetch' : 'done', pid: null });
@@ -300,7 +302,8 @@ function create(ctx, slot) {
         if (!shape.ok) throw namedError(shape.code, shape.error);
         // verify r1 (L1): what the zip SAYS it unpacks to, against the free space now — before `unzip -q` (a 65 KB zip can declare 64 MB)
         { const fr2 = freeOf(plan.root); if (fr2.free != null && shape.unpacked > fr2.free) throw namedError('disk', `the zip unpacks to ${Math.ceil(shape.unpacked / 1e6)} MB, ${Math.floor(fr2.free / 1e6)} MB left on ${fr2.path} — nothing was extracted`, { build: { need: shape.unpacked, free: fr2.free, path: fr2.path } }); }
-        fs.rmSync(plan.unpackDir, { recursive: true, force: true });
+        await fs.promises.rm(plan.unpackDir, { recursive: true, force: true });   // the long removals: off the loop
+        if (run !== cbState.run) return;
         fs.mkdirSync(plan.unpackDir, { mode: 0o700 });
         fs.mkdirSync(installDir, { recursive: true, mode: 0o700 });
         const r = await runStep('unpack', unzip, ['-q', '-n', plan.part, '-d', plan.unpackDir], zenv, { version: v, url, bytes: total, etag: cbState.etag, files: shape.files, cli });
@@ -308,11 +311,11 @@ function create(ctx, slot) {
         if (!r.ok) throw namedError('build_unpack_failed', `unzip ${r.error || 'failed'} — see ${installState.log}`);
         await landUnpacked({ version: v, url, bytes: total, etag: cbState.etag, files: shape.files, cli });
         clearTimeout(deadline);
-        finishChromeBuild(run, null);
+        await finishChromeBuild(run, null);
       } catch (e) {
         clearTimeout(deadline);
         const stalled = cbState.abort && cbState.abort.signal.aborted && run === cbState.run;
-        finishChromeBuild(run, stalled ? stalledWords('the download') : e && e.message ? e.message : String(e), stalled ? 'build_stalled' : (e && e.code) || null);
+        await finishChromeBuild(run, stalled ? stalledWords('the download') : e && e.message ? e.message : String(e), stalled ? 'build_stalled' : (e && e.code) || null);
       } finally { if (out) { try { out.destroy(); } catch { /* none */ } } } // every way out (an abandoned run's return too) closes the .part
     })();
     return { ok: true, started: true, version: v, bytes: total, host: head.host, target: plan.targetDir, log: installState.log };
@@ -328,21 +331,23 @@ function create(ctx, slot) {
       else if (m.step === 'unpack' && !stalled && !letGo) { try { await landUnpacked({ version: m.version, url: m.url || null, bytes: m.bytes || null, etag: m.etag || null, files: m.files == null ? null : m.files, cli: m.cli || null }); } catch (x) { e = `VibeSpace restarted during the unpack, and ${x && x.message}`; code = (x && x.code) || 'build_unpack_failed'; } }
       else e = stalled ? `VibeSpace restarted during the download, and its ${stalledWords(`${m.step || 'unpack'} step`)}` : `VibeSpace restarted during the download (step ${m.step || 'fetch'}) — nothing was kept; download it again`;
     } catch (x) { e = String(x && x.message || x); }
-    if (e && plan.ok) dropPartials(plan);
+    if (e && plan.ok) await dropPartials(plan);
     try { if (recDoors.forget) recDoors.forget(installMarker()); fs.rmSync(installMarker(), { force: true }); } catch { /* none */ }
     cbState.code = e ? code || (stalled ? 'build_stalled' : 'build_fetch_failed') : null;
     Object.assign(installState, { running: false, finishedAt: now(), exitCode: e ? 1 : 0, error: e ? `${m.step || 'fetch'}: ${e}` : null, step: e ? (m.step || 'fetch') : 'done', pid: null });
     log[e ? 'warn' : 'log']?.(`[browser] Chrome ${m.version} download after a restart: ${e || 'finished from what it left'}`);
     notify();
   }
+  const removing = new Set();   // the versions whose folder is going now
   /** REMOVE a build VibeSpace downloaded (the user's act): its witness, no profile choosing it, no running browser reporting it —
    *  else refused by name; renamed to `.removing-<v>`, then deleted (never a delete in place). */
-  function removeChromeBuild({ version } = {}) {
+  async function removeChromeBuild({ version } = {}) {
     const v = String(version || '');
     const plan = BB.downloadPlan({ version: v, buildsRoot: buildsRoot() });
     if (!plan.ok) throw namedError(plan.code, plan.error);
     ensureLoaded();
     if (typeof ctx.refuseIfHeld === 'function') ctx.refuseIfHeld('removing a Chrome build');   // the B-f276 remainder: a HELD registry names no profile choosing it, no browser running it
+    if (removing.has(v)) throw namedError('build_being_removed', `Chrome ${v} is being removed — its folder is still going`);   // before the place is asked: the first press moved it aside
     if (!fs.existsSync(plan.targetDir)) throw namedError('browser_build_missing', `Chrome ${v} is not on this computer`);
     if (!witnessOf(v)) throw namedError('build_not_downloaded', `Chrome ${v} was installed by hand (its folder has no ${BB.WITNESS_FILE}) — VibeSpace removes only the builds it downloaded`);
     if (installState.running && isMine(ROW.id) && cbState.version === v) throw namedError('install_running', `Chrome ${v} is being downloaded right now`);
@@ -350,10 +355,40 @@ function create(ctx, slot) {
     if (u.profiles.length || u.running.length || u.defaults.length || u.kept.length) throw namedError('build_in_use', `Chrome ${v} is in use — ${[u.profiles.length ? `chosen by ${u.profiles.map((x) => `"${x}"`).join(', ')}` : '', u.running.length ? `running in ${u.running.map((x) => `"${x}"`).join(', ')}` : '', u.defaults.length ? `the browser CLI's default build of ${u.defaults.map((x) => `"${x}"`).join(', ')}, last opened by a newer Chrome than every build that would be left` : '', u.kept.length ? `the kept browser of ${u.kept.map((x) => `"${x}"`).join(', ')} (its conversation's logins), last opened by a newer Chrome than every build that would be left` : ''].filter(Boolean).join('; ')}${u.profiles.length + u.running.length ? ` — pick another build for ${u.profiles.length + u.running.length > 1 ? 'them' : 'it'} first` : ''}`, { build: { profiles: [...u.profiles, ...u.defaults, ...u.kept], running: u.running } }); // verify r1 (H1): + the default-choice profiles it last opened
     if (fs.existsSync(plan.removingDir)) throw namedError('build_removing', `a removal of Chrome ${v} was cut short — ${plan.removingDir} is still there; remove that folder by hand`);
     fs.renameSync(plan.targetDir, plan.removingDir);
-    fs.rmSync(plan.removingDir, { recursive: true, force: true });
+    removing.add(v);   // before the first wait: a second press meets it
+    notify();   // off the list now, its folder still going
+    try { await fs.promises.rm(plan.removingDir, { recursive: true, force: true }); }
+    catch (e) { throw namedError('build_removing', `Chrome ${v} is off the list, but its folder could not be deleted (${(e && e.code) || 'an error'}) — ${plan.removingDir} is still there; remove that folder by hand`); }
+    finally { removing.delete(v); }
     log.log?.(`[browser] removed Chrome ${v} (downloaded by VibeSpace) from ${plan.root} — the user's act`);
     notify();
     return { ok: true, removed: v };
+  }
+  /** A REMOVAL CUT SHORT BY A STOP is finished at the next start (主开发 r15331 (3) (b): it ends an act a person pressed), from the
+   *  keeper's boot, not awaited, off the loop, one journal line a folder. Only a name of the removal's own form
+   *  (`.removing-<version>`, BB.removingVersionOf), only a REAL folder lying in the builds' own folder of this home: a link, a file, a name
+   *  that only looks like one, or a builds' folder reached through a link stays as it is. One that cannot go stays, said by its code
+   *  (then `build_removing` tells the person at the next press). → the versions whose folder is gone. */
+  async function finishCutRemovals() {
+    const root = buildsRoot(), gone = [];
+    let names = [];
+    try { names = (await fs.promises.readdir(root)).filter((n) => BB.removingVersionOf(n)); } catch { return gone; }   // no builds' folder: nothing was removed
+    if (!names.length) return gone;
+    let own = false; try { own = await fs.promises.realpath(root) === path.join(await fs.promises.realpath(homeDir), BB.BUILDS_REL); } catch { own = false; }
+    if (!own) { log.warn?.(`[browser] ${names.length} build removal(s) cut short stay: the builds' folder is reached through a link`); return gone; }
+    for (const name of names) {
+      const v = BB.removingVersionOf(name), dir = path.join(root, name);
+      if (removing.has(v)) continue;   // a person's own press is on it
+      removing.add(v);
+      try {
+        if (!(await fs.promises.lstat(dir)).isDirectory()) continue;   // a link or a file is not what a removal leaves
+        await fs.promises.rm(dir, { recursive: true, force: true });
+        gone.push(v);
+        log.log?.(`[browser] finished the removal of Chrome ${v} that a stop of VibeSpace cut short`);
+      } catch (e) { log.warn?.(`[browser] the removal of Chrome ${v} that a stop cut short could not be finished (${(e && e.code) || 'an error'}) — its folder stays`); }
+      finally { removing.delete(v); }
+    }
+    return gone;
   }
   // ── lane browser-admin 2a: CHANGE BUILD… — which Chrome build a profile runs (the user's act; the route is cookie-only) ──
   const relaunchListeners = new Set();
@@ -540,7 +575,7 @@ function create(ctx, slot) {
     beforeReattach: (m) => Object.assign(cbState, { version: String(m.version || ''), url: m.url || null, bytes: 0, total: m.bytes || null, etag: m.etag || null, code: null, abort: null }),
     afterRestart: finishChromeBuildAfterRestart,
     shutdown: () => { if (cbState.abort) { cbState.run++; try { cbState.abort.abort(); } catch { /* none */ } } } };
-  return { row: ROW, api: { buildsView, machineBuilds, setBrowserChoice, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, fallBackFromChange, downloadOffer, installCommandFor } };
+  return { row: ROW, api: { buildsView, machineBuilds, setBrowserChoice, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
 }
 
 module.exports = { create };

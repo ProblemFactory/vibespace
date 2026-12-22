@@ -1650,7 +1650,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const WFno = require(mcA('b54e3-head-door', REPO).write('src/server/wrapper-files.js', anchA(wfSrc, "    if (k === 'head') forgetHead(f);", '    /* B-54e3 RED: no forget */', 'b54e3-head-door'), 'b54e3-head-door'));
             const D1 = await doors(WF, 'door'), DR = await doors(WFno, 'door-red');
             const swDir = dirOf('sweep'); fs.writeFileSync(path.join(swDir, 'sess-old-1.head'), R(0)); fs.writeFileSync(path.join(swDir, 'sess-old-1.head.1'), R(0));
-            const swept = WF.sweepAgedWrapperFiles(swDir, { cutoff: Date.now() + 60000, isActive: () => false });
+            const swept = await WF.sweepAgedWrapperFiles(swDir, { cutoff: Date.now() + 60000, isActive: () => false });
             const K = { kinds: WF.WRAPPER_FILE_KINDS.includes('head') && WF.WRAPPER_FILE_KINDS.includes('head.1'), pattern: WF.AGED_WRAPPER_FILE.test('sess-1-2.head') && WF.AGED_WRAPPER_FILE.test('sess-1-2.head.1') && !WF.AGED_WRAPPER_FILE.test('sess-1-2.headx'), swept };
             ok(D1.gone && D1.forgot && D1.late === null && K.kinds && K.pattern && K.swept === 2 && DR.gone && !DR.forgot && DR.late !== null,
               `B-54e3 THE KEPT HEAD (d): the head and its rotated copy are kinds of THE ONE LIST — the end of a session removes both, the writer forgetting the head first and its pending append dropped (${JSON.stringify(D1)}), the age sweep takes them (${JSON.stringify(K)}); RED (a removal without the forget): the append still pending would write it back (${JSON.stringify(DR)})`, JSON.stringify({ D1, DR, K }));

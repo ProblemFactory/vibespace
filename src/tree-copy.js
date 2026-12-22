@@ -1,5 +1,5 @@
 'use strict';
-// SHARED (the device agent bundles it; the hub's plugin installer requires it) — 主开发 r12904 / r12905, the hotfix on 2.369.444:
+// THE DEVICE AGENT's (it bundles it; the hub's plugin installer copies through its own file pool since r15331 (3)) — 主开发 r12904 / r12905, the hotfix on 2.369.444:
 // A FOLDER IS COPIED BY ONE SYNCHRONOUS WALK OF OURS, NEVER BY NODE's SYNCHRONOUS RECURSIVE COPY. On Node 24 that copy ENDS THE
 // PROCESS (std::terminate, exit 134, no error reaches JavaScript) on a folder holding a link whose target cannot be read for a reason
 // other than «not there» — a link that names itself, a link under a folder with no search right — and such links are ordinary in a

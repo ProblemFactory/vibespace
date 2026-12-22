@@ -233,7 +233,7 @@ console.log('— git source + the Plugin Git credential (lane engine-distributio
     ok(gateOf(before) && before.code === 'repository-unknown' && gateOf(before.params) && before.params.host === 'repo.test' && after === null,
       'B-3b8e 4b: the Plugin Git Test WAITS while no repository on its host is known (the card says when) — and is offered once one is (the first install from repo.test)', { before, after });
     const movedInstall = moved.slice();
-    PLW.uninstall('acme.private');
+    await PLW.uninstall('acme.private');
     const afterU = waitsNow();
     ok(movedInstall.join() === 'plugin-git' && moved.join() === 'plugin-git,plugin-git' && gateOf(afterU) && afterU.code === 'repository-unknown',
       'B-3b8e 4b (the read\'s should): the git install and the uninstall each push the Plugin Git card again (an open window follows without a reopen) — and with its only repository gone the Test waits again', { movedInstall, moved, afterU });

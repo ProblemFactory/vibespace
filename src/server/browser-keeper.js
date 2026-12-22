@@ -12163,6 +12163,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     commit();
     if (Object.values(reg.browsers).some(B.isLiveBrowser) || reg.leases.length || humans.size || orphanPending) startTimer();
     disk.start(); // lane browser-disk-sample: the minute clock of the disk sample (unref'd; stopped profiles are measured too)
+    if (install) installs.api.finishCutRemovals().catch((e) => log.warn?.(`[browser] the builds' cut removals were not looked at (${(e && e.code) || 'an error'})`));   // 主开发 r15331 (3) (b): not awaited; the hub's installed keeper only (a suite's keeper asks it itself: never a home of the test machine)
     // B-0b8c: the act's version, asked once at boot (not awaited) — a miss starts THE ladder; the notice waits for its end
     if (bf.lastVersion() === undefined) { try { bf.probeVersion().catch(() => { }); } catch { /* the state says it */ } }
     return { droppedLeases: r.dropped.length, browsers: Object.values(reg.browsers).filter((b) => B.isLiveBrowser(b) && !!b.adoptedAt).length, humans: humans.size };   // 主开发 r9227 (3): «adopted» counts the records an adoption stamped — a launch's fresh record (made a moment before the boot's end) carries no adoptedAt

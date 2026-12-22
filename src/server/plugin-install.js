@@ -46,7 +46,7 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const { validateManifest } = require('../plugin-manifest');
-const { copyTree } = require('../tree-copy');   // 主开发 r12904: a folder moved across disks by the shared walk
+const { SafeFs } = require('../safe-fs.js');   // a folder moved across disks is copied by the file pool's worker (moveDir)
 const { serviceEnv } = require('../agent-env.js');
 const { shredFile } = require('../secret-file.js');
 const IR = require('../integration-registry.js'); // PURE: the credential's `why` in words (a locked vault, none set)
@@ -375,17 +375,21 @@ async function stageFromGithubRelease(value, stage) {
   return { dir, resolvedValue: `${owner}/${repo}@${rel.tag_name || tag || 'latest'}` };
 }
 
-function moveDir(from, to) {
+/** A folder moved to its new place. Across disks (主开发 r12904 / r12905, r12936, r15331 (3)) it is COPIED OFF THE HUB's LOOP by the file
+ *  pool's staged copy (a worker thread; src/safe-fs-worker.js `copy`: each link as written and never read, a pipe, a socket or a device
+ *  left out and counted, the place taken whole by one rename — never Node's recursive copy) and only then removed, off the loop too. The
+ *  pool is this move's own, ended with it: such a move is rare (the plugins' folders on two disks). A place that stands is refused. */
+const MOVE_MS = 600000;
+async function moveDir(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
-  try { fs.renameSync(from, to); }
-  catch (e) {
-    if (e.code !== 'EXDEV') throw e;
-    // 主开发 r12904 / r12905: the shared walk (links as written, as verbatimSymlinks gave) — never Node's SYNCHRONOUS RECURSIVE copy,
-    // which on Node 24 ENDS THE HUB's PROCESS on a link whose target it cannot read; a pipe, a socket or a device left out is said
-    const r = copyTree(from, to, { exist: 'replace', links: 'written' });
-    if (r.leftOut) console.warn(`[plugins] ESPECIAL: a folder move left out ${r.leftOut} item(s) of a kind it does not copy`);
-    fs.rmSync(from, { recursive: true, force: true }); // only after the copy succeeded — a move, never a delete
-  }
+  try { fs.renameSync(from, to); return; }
+  catch (e) { if (e.code !== 'EXDEV') throw e; }
+  const pool = new SafeFs({ name: 'plugin-move', poolSize: 1 });
+  try {
+    const r = await pool.call('copy', { src: from, dest: to, overwrite: false }, { timeoutMs: MOVE_MS });
+    if (r && r.leftOut) console.warn(`[plugins] ESPECIAL: a folder move left out ${r.leftOut} item(s) of a kind it does not copy`);
+  } finally { pool.close(); }
+  await fsp.rm(from, { recursive: true, force: true }); // only after the copy succeeded — a move, never a delete
 }
 
 function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = console, integrations = () => null, gitBin = 'git', gitTimeoutMs = GIT_TIMEOUT_MS } = {}) {
@@ -428,14 +432,23 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     return lsRemote(url, { cred, gitBin, scratch: stagingDir });
   }
 
+  // ONE MOVE A PLUGIN AT A TIME: a move across disks takes seconds with the loop free, and a second act on the same plugin in between would
+  // meet a folder half gone (its removal's last step would take away what an install had just put there)
+  const moving = new Set();
+  const holdFor = async (id, fn) => {
+    if (moving.has(id)) throw httpErr(409, `the plugin "${id}" is being moved right now — try again in a moment`);
+    moving.add(id);
+    try { return await fn(); } finally { moving.delete(id); }
+  };
   /** Move a plugin's dir + state dir to the trash (never rmSync). Returns the trash path or null. */
-  function trash(id, { reason = 'uninstall' } = {}) {
+  const trash = (id, { reason = 'uninstall' } = {}) => holdFor(id, () => trashNow(id, reason));
+  async function trashNow(id, reason) {
     const pdir = path.join(pluginsDir, id), sdir = path.join(stateDir, id);
     if (!fs.existsSync(pdir) && !fs.existsSync(sdir)) return null;
     const dest = path.join(trashDir, `${id}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
     fs.mkdirSync(dest, { recursive: true });
-    if (fs.existsSync(pdir)) moveDir(pdir, path.join(dest, 'plugin'));
-    if (reason === 'uninstall' && fs.existsSync(sdir)) moveDir(sdir, path.join(dest, 'state'));
+    if (fs.existsSync(pdir)) await moveDir(pdir, path.join(dest, 'plugin'));
+    if (reason === 'uninstall' && fs.existsSync(sdir)) await moveDir(sdir, path.join(dest, 'state'));
     try { fs.writeFileSync(path.join(dest, 'why.json'), JSON.stringify({ id, reason, at: new Date().toISOString() }, null, 2)); } catch { }
     return dest;
   }
@@ -484,21 +497,23 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
         let contentHash;
         try { ({ contentHash } = await auditTree(root)); } catch (e) { throw Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }); } // the fingerprint of what actually lands on disk
         const target = path.join(pluginsDir, id);
-        const replaced = fs.existsSync(target);
-        const previous = replaced ? trash(id, { reason: expectId ? 'update' : 'reinstall' }) : null;
-        fs.mkdirSync(pluginsDir, { recursive: true });
-        moveDir(root, target);
+        const { replaced, previous } = await holdFor(id, async () => {
+          const stood = fs.existsSync(target), prev = stood ? await trashNow(id, expectId ? 'update' : 'reinstall') : null;
+          fs.mkdirSync(pluginsDir, { recursive: true });
+          await moveDir(root, target);
+          return { replaced: stood, previous: prev };
+        });
         log.log?.(`[plugins] installed ${id}@${v.manifest.version} from ${source}${gitSha ? ` @${gitRef || 'HEAD'} (${gitSha.slice(0, 12)})` : ''}${replaced ? ' (previous copy in trash)' : ''}`);
         return { id, version: v.manifest.version, dir: target, replaced, previous, source, value: resolvedValue, contentHash, warnings: v.warnings, ref: gitRef, sha: gitSha };
       } finally {
-        try { fs.rmSync(stage, { recursive: true, force: true }); } catch { }
+        try { await fsp.rm(stage, { recursive: true, force: true }); } catch { }   // the long removals: off the loop
       }
     } finally {
       if (file) { try { fs.rmSync(file, { force: true }); } catch { } }
     }
   }
 
-  return { install, trash, testCredential, pluginsDir, stateDir, trashDir, stagingDir };
+  return { install, trash, moving: (id) => moving.has(id), testCredential, pluginsDir, stateDir, trashDir, stagingDir };
 }
 
 module.exports = { create, auditTree, findPackageRoot, stageFromZip, GH_SPEC_RE, MAX_ZIP_BYTES, MANIFEST,

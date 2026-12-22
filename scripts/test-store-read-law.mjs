@@ -52,7 +52,7 @@ console.log('§1 hosts.json (src/hosts.js) — every paired machine and its dial
     const held = !!(H.unreadWords && H.unreadWords()), listedWhileHeld = H.list().length;
     let refused = null; try { H.reshapeStore((st) => st); } catch (e) { refused = e; }   // a change while held (the release: saved)
     if (typeof H._copies === 'function') await H._copies().refresh();   // (B-f276 family unit 2 commit 3: the sweep asks the kept copies — read first, as the boot's 60 s give them)
-    H.sweepJsonlCache();   // its read r1 (M1): the boot's sweep, 60 s on — the held list must not make every machine's cache an orphan
+    await H.sweepJsonlCache();   // its read r1 (M1): the boot's sweep, 60 s on — the held list must not make every machine's cache an orphan
     const cacheKept = fs.existsSync(CACHE);
     const ran = [], lifts = []; if (H.whenRead) H.whenRead(() => ran.push('swept')); H.onReadAgain = () => lifts.push(1);   // its read r1 (S5, S1)
     const ranWhileHeld = ran.length;

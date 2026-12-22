@@ -295,7 +295,7 @@ app.post('/api/hub-acts/asks/:askId', async (req, res) => {
   try { res.json(await hosts.hubActs.answer(req.params.askId, { answer: (req.body || {}).answer, by: 'user', answeredBy: DAU.byOfReq(req), person: true })); }
   catch (e) { cookieFail(res, e); }
 });
-setTimeout(() => { try { hosts.sweepJsonlCache(); } catch {} }, 60000); // orphaned/stale remote-transcript cache
+setTimeout(() => { Promise.resolve().then(() => hosts.sweepJsonlCache()).catch(() => {}); }, 60000); // orphaned/stale remote-transcript cache (off the loop: r15331 (3))
 hosts.onReadAgain = () => bcastAll({ type: 'hosts-updated' });   // the B-f276 remainder (its read r1, S1): a held hosts.json read again — every page draws its machines again
 const sshKey = require('../ssh-key'); // passphrase-protected private-key import
 const { RemoteFs } = require('../remote-fs');

@@ -128,7 +128,7 @@ const WF = require(path.join(REPO, 'src/server/wrapper-files.js'));
 const sw = scratch('kept-copies-sweep'); fs.mkdirSync(sw, { recursive: true });
 for (const n of ['old-1', 'young-1', 'live-1']) { fs.mkdirSync(path.join(sw, n + '.img')); fs.writeFileSync(path.join(sw, n + '.img', 'a.png'), 'x'); }
 const past = (Date.now() - 9 * 86400000) / 1000; fs.utimesSync(path.join(sw, 'old-1.img'), past, past); fs.utimesSync(path.join(sw, 'live-1.img'), past, past);
-WF.sweepAgedWrapperFiles(sw, { cutoff: Date.now() - 7 * 86400000, isActive: (id) => id === 'live-1' });
+await WF.sweepAgedWrapperFiles(sw, { cutoff: Date.now() - 7 * 86400000, isActive: (id) => id === 'live-1' });
 ok(!fs.existsSync(path.join(sw, 'old-1.img')) && gateOf(fs.existsSync(path.join(sw, 'young-1.img'))) && verdictOf(fs.existsSync(path.join(sw, 'live-1.img'))), 'the 7-day sweep takes an old <id>.img folder, never a young or a live one');
 ok(gateOf((WF.WRAPPER_FILE_KINDS || []).includes('img')) && verdictOf(['src/server/session-stdout.js', 'src/server/boot-restore.js', 'src/ws-handler.js'].every((f) => /removeWrapperFiles\(BUFFERS_DIR, /.test(read(f)))), 'the kill path, retireDuplicate and ws close take <id>.img beside <id>.buf — THE ONE LIST of a wrapper\'s files (src/server/wrapper-files.js WRAPPER_FILE_KINDS, lane human-cli r5), off the loop (fs.rm)');
 {

@@ -246,7 +246,7 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
     return args;
   }
   function startChild(rec) {
-    if (!rec.manifest?.server || rec.child || !rec.enabled) return;
+    if (!rec.manifest?.server || rec.child || !rec.enabled || installer.moving(rec.id)) return;   // its folder on the move (across disks): whoever moves it starts it again, or drops it
     const now = Date.now();
     rec.crashes = rec.crashes.filter((t) => now - t < CRASH_WINDOW_MS);
     if (rec.crashes.length >= MAX_CRASHES) { rec.state = 'parked'; log.warn?.(`[plugins] ${rec.id}: parked after ${MAX_CRASHES} crashes in 10min`); return; }
@@ -496,12 +496,12 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     const plugin = list().find((p) => p.id === r.id);
     return { plugin, replaced: r.replaced, previous: r.previous, warnings: r.warnings, disabled: reconsent && !fleetTrust, consentRequired: reconsent && !fleetTrust && !!plugin?.needsConsent, notice: reconsent && !fleetTrust ? rec?.notice || null : null, ref: r.ref || null, sha: r.sha || null, trustedBy: fleetTrust ? 'fleet' : null };
   }
-  function uninstall(id) {
+  async function uninstall(id) {
     heldRefuse('removing a plugin');   // r3305 (c): nothing is moved to the trash by the registry's silence
     const rec = plugins.get(id);
     if (!rec) throw httpErr(404, `unknown plugin "${id}"`);
     stopChild(rec);
-    const trashPath = installer.trash(id, { reason: 'uninstall' });
+    const trashPath = await installer.trash(id, { reason: 'uninstall' });
     const wasGit = !!registry.installs[id] && registry.installs[id].source === 'git';
     delete registry.enabled[id]; delete registry.trust[id]; delete registry.installs[id]; saveRegistry();
     plugins.delete(id);
@@ -566,7 +566,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
       try { res.json(await install({ source: req.body?.source, value: req.body?.value, file: req.file?.path || null, ref: req.body?.ref || null, credential: cred, by: 'user' })); }
       catch (e) { tele('plugin-install-failed', `${req.body?.source || '?'} ${e.message}`); sendErr(res, e); }
     });
-    app.delete('/api/plugins/manifests/:id', (req, res) => { try { res.json(uninstall(String(req.params.id))); } catch (e) { sendErr(res, e); } });
+    app.delete('/api/plugins/manifests/:id', async (req, res) => { try { res.json(await uninstall(String(req.params.id))); } catch (e) { sendErr(res, e); } });
     app.post('/api/plugins/manifests/:id/update', async (req, res) => {
       try { res.json(await update(String(req.params.id))); }
       catch (e) { tele('plugin-update-failed', `${req.params.id} ${e.message}`); sendErr(res, e); }

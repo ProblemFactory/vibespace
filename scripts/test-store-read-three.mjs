@@ -732,14 +732,39 @@ try {
       fs.mkdirSync(path.join(d, 'remote-jsonl', 'h-made0001'), { recursive: true }); fs.writeFileSync(path.join(d, 'remote-jsonl', 'h-made0001', 'a.jsonl'), '{}\n');
       if (copy) fs.writeFileSync(f + '.corrupt-1700000000000', '{"hosts": [{"id": "h-made0001", "name": "made-up"');
       const Hm = new MOD.HostManager({ dataDir: d });
-      await Hm._copies().refresh(); Hm.sweepJsonlCache();
+      await Hm._copies().refresh(); await Hm.sweepJsonlCache();
       return fs.existsSync(path.join(d, 'remote-jsonl', 'h-made0001'));
     };
     const HM = require('../src/hosts.js');
     const h1 = await hRun(HM, 'h-copy', true), h2 = await hRun(HM, 'h-nocopy', false);
-    const hx = await hRun(mutant('src/hosts.js', [["      if (!live.has(d)) { if (this.namedByCopy(d)) continue; try {", "      if (!live.has(d)) { try {"]]), 'h-copy-ctl', true);
+    const hx = await hRun(mutant('src/hosts.js', [["      if (!live(d)) { if (this.namedByCopy(d)) continue; try {", "      if (!live(d)) { try {"]]), 'h-copy-ctl', true);
     ok(h1 === true && h2 === false, 'hosts.json (H1): a machine a kept copy names keeps its transcript cache; with no copy the cache is removed as today', { h1, h2 });
     ok(hx === false, 'RED CONTROL — the copies not asked (in a copy): the cache of the machine the copy names is removed');
+    // r15331 (3): THE SWEEP IS OFF THE LOOP, so the list may change under it — two machines nobody lists, the FIRST one's removal held on
+    // the disk, the second added to the list meanwhile: its cache stays. And the main thread is free while the removal waits
+    const heldSweep = async (MOD, tag) => {
+      const d = dirOf(tag), base = path.join(d, 'remote-jsonl'), ids = ['h-gone0001', 'h-gone0002'], there = (id) => fs.existsSync(path.join(base, id));
+      fs.writeFileSync(path.join(d, 'hosts.json'), '{"hosts": []}');
+      for (const id of ids) { fs.mkdirSync(path.join(base, id), { recursive: true }); fs.writeFileSync(path.join(base, id, 'a.jsonl'), '{}\n'); }
+      const Hm = new MOD.HostManager({ dataDir: d });
+      await Hm._copies().refresh();
+      const real = fs.promises.rm, asked = []; let go = null; const held = new Promise((r) => { go = r; });
+      fs.promises.rm = async function (p, ...x) { if (path.dirname(String(p)) !== base) return real.call(fs.promises, p, ...x); asked.push(path.basename(String(p))); if (asked.length === 1) await held; return real.call(fs.promises, p, ...x); };
+      try {
+        const p = Promise.resolve(Hm.sweepJsonlCache());
+        await until(() => asked.length > 0 || !ids.some(there));
+        const first = asked[0] || null, second = ids.find((id) => id !== first), waiting = !!first && there(first);
+        Hm._state.hosts.push({ id: second, name: 'made-up' });
+        go(); await p;
+        return { waiting, firstGone: !there(first || ids[0]), secondKept: there(second) };
+      } finally { go(); fs.promises.rm = real; }
+    };
+    const s1 = await heldSweep(HM, 'h-sweep');
+    const sx = await heldSweep(mutant('src/hosts.js', [["try { await fs.promises.rm(dir, { recursive: true, force: true }); } catch {} continue; }", "try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} continue; }"]]), 'h-sweep-sync');
+    const sy = await heldSweep(mutant('src/hosts.js', [["    const live = (id) => this._state.hosts.some((h) => h.id === id);\n", "    const known = new Set(this._state.hosts.map((h) => h.id)), live = (id) => known.has(id);\n"]]), 'h-sweep-once');
+    ok(s1.waiting && s1.firstGone && s1.secondKept, 'the transcript caches\' sweep (r15331 (3)): the removal waits on the disk with the main thread free, and a machine listed again meanwhile keeps its cache — the list is asked at each folder', s1);
+    ok(!sx.waiting && !sx.secondKept, 'RED CONTROL — the removal on the main thread (in a copy): both folders gone before anything else could run', sx);
+    ok(sy.waiting && sy.firstGone && !sy.secondKept, 'RED CONTROL — the list read once at the start of the walk (in a copy): the cache of the machine listed meanwhile is removed', sy);
     // the exit lists (H2)
     const prune = (EP, named) => { const set = []; const me = Object.create(EP.ExitProxyManager.prototype); Object.assign(me, { _grants: () => ({ rowsOfDoor: () => [{ resource: 'h-made0001:use', except: [] }, { resource: 'h-made0002:run', except: [] }], setMany: (rows) => { set.push(...rows.map((r) => r.resource)); return { ok: true }; } }), hosts: { held: () => false, namedByCopy: (id) => named.has(id) }, _hosts: () => [], log() { } }); me.pruneLists(); return set; };
     const EPm = require('../src/exit-proxy.js');

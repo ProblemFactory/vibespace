@@ -219,7 +219,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   source_not_found: 404, source_same_machine_only: 409, source_leased: 409, source_still_running: 409, source_no_folder: 409, clone_too_big: 413, clone_failed: 500, clone_unsupported_platform: 400, clone_agent_too_old: 400,
   'not-found': 404, no_lease: 404, 'bad-request': 400, label_required: 400, label_taken: 409, provider_unknown: 400, provider_unavailable: 400, 'unsupported-host': 400, sharing_refused: 400, fence_refused: 409, bad_proxy: 400, ambiguous: 409, not_owner: 403, leased: 409, running: 409, cap: 409, launch_failed: 502, dir_unwritable: 500, unavailable: 503,
   // lane chrome-builds-download (design 004): the download's refusals by name
-  build_platform_unsupported: 400, disk: 507, build_present: 409, build_version_invalid: 400, build_version_unknown: 404, build_list_invalid: 502, build_list_unreachable: 502, build_url_offhost: 502, build_fetch_failed: 502, build_check_failed: 502, build_zip_shape: 502, build_unpack_failed: 500, build_verify_failed: 502, build_in_use: 409, build_not_downloaded: 409, build_removing: 409, unzip_unavailable: 503, build_stalled: 504,
+  build_platform_unsupported: 400, disk: 507, build_present: 409, build_version_invalid: 400, build_version_unknown: 404, build_list_invalid: 502, build_list_unreachable: 502, build_url_offhost: 502, build_fetch_failed: 502, build_check_failed: 502, build_zip_shape: 502, build_unpack_failed: 500, build_verify_failed: 502, build_in_use: 409, build_not_downloaded: 409, build_removing: 409, build_being_removed: 409, unzip_unavailable: 503, build_stalled: 504,
   // P4 (§7.1–§7.3): the provider rows' typed refusals, the paired-machine rungs, the cdp provider
   provider_needs_local_key: 400, provider_local_only: 400, provider_lacks_capability: 400, cdp_port_required: 400,
   // P10 (§7.6 tier 3, D27 (b)): the consent gate on the local-window row, and "tier 3 is not a profile"
@@ -935,12 +935,12 @@ router.post('/api/browser/builds/download', async (req, res) => {
   if (typeof k.installChromeBuild !== 'function') return res.status(503).json({ error: 'this keeper cannot download Chrome builds', code: 'unavailable' });
   try { res.json(await k.installChromeBuild({ version: String((req.body && req.body.version) || '').slice(0, 40) })); } catch (e) { failBuild(res, e); }
 });
-router.delete('/api/browser/builds/:version', (req, res) => {
+router.delete('/api/browser/builds/:version', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, BUILDS_DOWNLOAD_IS_USERS)) return;
   const k = keeperOr503(res); if (!k) return;
   if (typeof k.removeChromeBuild !== 'function') return res.status(503).json({ error: 'this keeper cannot remove Chrome builds', code: 'unavailable' });
-  try { res.json(k.removeChromeBuild({ version: String(req.params.version || '').slice(0, 40) })); } catch (e) { failBuild(res, e); }
+  try { res.json(await k.removeChromeBuild({ version: String(req.params.version || '').slice(0, 40) })); } catch (e) { failBuild(res, e); }
 });
 router.post('/api/browser/attach', async (req, res) => {
   if (refuseHost(req, res)) return;

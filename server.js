@@ -1751,35 +1751,25 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
   // 7 days are ever deleted, and never for a currently-active session.
   setTimeout(() => {
     const cutoff = Date.now() - 7 * 86400000;
-    // <id>.buf / <id>.json / <id>.json.<pid>.tmp (a wrapper killed between its sidecar temp and the rename, ci358-reds round 2) — src/server/wrapper-files.js
-    let swept = require('./src/server/wrapper-files.js').sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive: (id) => activeSessions.has(id) || require('./src/server/session-meta-verdict.js').keeps(id) || !!roadOf(id) });   // r10918: a conversation whose road into the live set is open is kept
-    // data/agentd/session-*.json attach configs (0600, vsht_ host token +
-    // full spawn command) — the kill-path unlink needs the live session, so
-    // pod recreation leaked one per dial/agentd session forever (audit
-    // #16/#53). Same age rule: written once at create, so 7d + not-active is
-    // race-free (active sessions are protected by the id check alone).
-    try {
-      for (const fn of fs.readdirSync(AGENTD_DIR)) {
+    (async () => {   // r15331 (3): OFF THE LOOP — each folder walked by fs.promises, a file's owner asked again right before it goes (wrapper-files.js sweepAgedFiles)
+      const { sweepAgedFiles } = require('./src/server/wrapper-files.js');
+      // <id>.buf / <id>.json / <id>.json.<pid>.tmp (a wrapper killed between its sidecar temp and the rename, ci358-reds round 2) — src/server/wrapper-files.js
+      let swept = await require('./src/server/wrapper-files.js').sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive: (id) => activeSessions.has(id) || require('./src/server/session-meta-verdict.js').keeps(id) || !!roadOf(id) });   // r10918: a conversation whose road into the live set is open is kept
+      // data/agentd/session-*.json attach configs (0600, vsht_ host token +
+      // full spawn command) — the kill-path unlink needs the live session, so
+      // pod recreation leaked one per dial/agentd session forever (audit
+      // #16/#53). Same age rule: written once at create, so 7d + not-active is
+      // race-free (active sessions are protected by the id check alone).
+      swept += await sweepAgedFiles(AGENTD_DIR, { cutoff, keeps: (fn) => {
         const m = fn.match(/^session-(.+)\.json$/);
-        if (!m || activeSessions.has(m[1]) || require('./src/server/session-meta-verdict.js').keeps(m[1]) || roadOf(m[1])) continue;   // r10918: its road open — kept
-        try {
-          const st = fs.statSync(path.join(AGENTD_DIR, fn));
-          if (st.mtimeMs > cutoff) continue;
-          fs.unlinkSync(path.join(AGENTD_DIR, fn)); swept++;
-        } catch {}
-      }
-    } catch {}
-    // data/chat-frames: the NEW wrapper unlinks after forwarding; a frame sent
-    // to a pre-2.360.0 wrapper is orphaned forever (2.361.1 skew incident) —
-    // age-based like everything else here, 48h is far past any redelivery use.
-    try {
-      const fdir = path.join(__dirname, 'data', 'chat-frames');
-      const fcut = Date.now() - 48 * 3600 * 1000;
-      for (const fn of fs.readdirSync(fdir)) {
-        try { if (fs.statSync(path.join(fdir, fn)).mtimeMs < fcut) { fs.unlinkSync(path.join(fdir, fn)); swept++; } } catch {}
-      }
-    } catch {}
-    if (swept) console.log(`  Swept ${swept} orphaned session-buffer/attach-cfg/chat-frame files (age-based)`);
+        return !m || activeSessions.has(m[1]) || require('./src/server/session-meta-verdict.js').keeps(m[1]) || !!roadOf(m[1]);   // r10918: its road open — kept
+      } });
+      // data/chat-frames: the NEW wrapper unlinks after forwarding; a frame sent
+      // to a pre-2.360.0 wrapper is orphaned forever (2.361.1 skew incident) —
+      // age-based like everything else here, 48h is far past any redelivery use.
+      swept += await sweepAgedFiles(path.join(__dirname, 'data', 'chat-frames'), { cutoff: Date.now() - 48 * 3600 * 1000 });
+      if (swept) console.log(`  Swept ${swept} orphaned session-buffer/attach-cfg/chat-frame files (age-based)`);
+    })().catch((e) => console.warn('[buffers] the age sweep failed:', (e && e.code) || 'an error with no code'));   // a code, never a message (it can carry a path)
     // B-5a4d root: the handed records (<buffers>/handed/) go by the same cutoff only when no transcript and no record names them — off the loop
     require('./src/server/handed-sweep.js').sweep({ buffersDir: BUFFERS_DIR, metaDir: META_DIR, cutoff, activeSessions }).catch((e) => console.warn('[handed] the age sweep failed:', (e && e.code) || 'an error with no code'));   // a code, never a message (it can carry a path)
   }, 30000);

@@ -57,7 +57,6 @@ const BR = require(path.join(REPO, 'src/server/boot-restore.js'));
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 const WTE = require(path.join(REPO, 'src/server/window-targets-engine.js'));
 const within = (p, ms) => { let t = null; const bound = new Promise((r) => { t = setTimeout(() => r('late'), ms); }); return Promise.race([p, bound]).finally(() => clearTimeout(t)); };
-const quietlySync = (fn) => { const l0 = console.log, w0 = console.warn; console.log = console.warn = () => { }; try { return fn(); } finally { console.log = l0; console.warn = w0; } };
 // a red control's product edit, its anchor judged BY NAME (B-0d3e): any count but one ('all': none) is a red row naming the anchor and the file
 function editAnchor(text, from, to, file, mode = 'one') {
   const t = String(text), n = t.split(String(from)).length - 1;
@@ -358,17 +357,41 @@ try {
     const SRVT = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
     const am = /sweepAgedWrapperFiles\(BUFFERS_DIR, \{ cutoff, isActive: (\(id\) => [^\n]*?) \}\);/.exec(SRVT);
     const srvRequire = createRequire(path.join(REPO, 'server.js'));
-    const agedRun = (lambdaText, tag) => {
+    const agedRun = async (lambdaText, tag) => {
       const BUF = path.join(DIR, 'aged-' + tag); fs.mkdirSync(BUF, { recursive: true });
       const old = Date.now() / 1000 - 8 * 86400;
       for (const id of ['sess-far-1', 'sess-gone-1']) for (const ext of ['.buf', '.json']) { const f = path.join(BUF, id + ext); fs.writeFileSync(f, ext === '.json' ? '{}' : '$ '); fs.utimesSync(f, old, old); }
       const isActive = new Function('activeSessions', 'require', 'roadOf', `return (${lambdaText});`)(new Map(), srvRequire, (id) => (id === 'sess-far-1' ? 'machine' : null));
-      quietlySync(() => require(path.join(REPO, 'src/server/wrapper-files.js')).sweepAgedWrapperFiles(BUF, { cutoff: Date.now() - 7 * 86400e3, isActive }));
+      await quietly(() => require(path.join(REPO, 'src/server/wrapper-files.js')).sweepAgedWrapperFiles(BUF, { cutoff: Date.now() - 7 * 86400e3, isActive }));
       return fs.readdirSync(BUF).sort();
     };
-    const aged = am ? agedRun(am[1], 'cure') : null, agedR = am ? agedRun(am[1].replace(' || !!roadOf(id)', ''), 'red') : null;
+    const aged = am ? await agedRun(am[1], 'cure') : null, agedR = am ? await agedRun(am[1].replace(' || !!roadOf(id)', ''), 'red') : null;
     ok(!!aged && aged.includes('sess-far-1.buf') && !aged.includes('sess-gone-1.buf'), `the aged files' sweep (server.js's own isActive): a conversation whose road is open keeps its buffer and side file; a gone one's go — left ${JSON.stringify(aged)}`, aged);
     ok(!!agedR && !agedR.includes('sess-far-1.buf'), 'RED (its isActive without the road): the open road\'s files swept with the gone one\'s', agedR);
+    // r15331 (3): THE WALK IS OFF THE LOOP, so a conversation may come back while the disk answers — its owner is asked again right before the file goes
+    const WREL = 'src/server/wrapper-files.js', WFSRC = fs.readFileSync(path.join(REPO, WREL), 'utf8'), WFN = require(path.join(REPO, WREL)), weekAgo = () => Date.now() - 7 * 86400e3;
+    const planted = (dir, names) => { fs.mkdirSync(dir, { recursive: true }); const old = Date.now() / 1000 - 8 * 86400; for (const n of names) { fs.writeFileSync(path.join(dir, n), '{}'); fs.utimesSync(path.join(dir, n), old, old); } return dir; };
+    const backRun = async (WF, tag) => {   // sess-back-1 is live again from the moment its file's age is asked
+      const BUF = planted(path.join(DIR, 'back-' + tag), ['sess-back-1.buf', 'sess-gone-1.buf']), live = new Set(), real = fs.promises.stat; let asked = 0;
+      fs.promises.stat = async function (p, ...x) { if (String(p) === path.join(BUF, 'sess-back-1.buf')) { asked++; live.add('sess-back-1'); } return real.call(fs.promises, p, ...x); };
+      try { await quietly(() => WF.sweepAgedWrapperFiles(BUF, { cutoff: weekAgo(), isActive: (id) => live.has(id) })); } finally { fs.promises.stat = real; }
+      return { asked, left: fs.readdirSync(BUF).sort().join() };
+    };
+    const back = await backRun(WFN, 'cure'), backR = await backRun(M.load(WREL, editAnchor(WFSRC, '      if (st.mtimeMs > cutoff || keeps(fn)) continue;\n', '      if (st.mtimeMs > cutoff) continue;\n', WREL), 'asked-once'), 'red');
+    ok(back.asked === 1 && back.left === 'sess-back-1.buf', `a conversation that comes back while its aged file is being looked at keeps the file; a gone one's goes — left ${back.left}`, back);
+    ok(backR.asked === 1 && backR.left === '', 'RED (the owner asked only before the look): the file of the conversation that came back is removed', backR);
+    // the attach configs' folder holds other files too (the paired machines' tokens): server.js's own `keeps`, driven
+    const km = /sweepAgedFiles\(AGENTD_DIR, \{ cutoff, keeps: (\(fn\) => \{\n[\s\S]{0,400}?\n      \}) \}\);/.exec(SRVT);
+    const cfgRun = async (lambdaText, tag) => {
+      const dir = planted(path.join(DIR, 'attach-' + tag), ['dial-tokens.json', 'session-sess-far-1.json', 'session-sess-gone-1.json']);
+      const keeps = new Function('activeSessions', 'require', 'roadOf', `return (${lambdaText});`)(new Map(), srvRequire, (id) => (id === 'sess-far-1' ? 'machine' : null));
+      const n = await quietly(() => WFN.sweepAgedFiles(dir, { cutoff: weekAgo(), keeps }));
+      return { n, left: fs.readdirSync(dir).sort().join() };
+    };
+    const cfg = km ? await cfgRun(km[1], 'cure') : null, cfgR = km ? await cfgRun(km[1].replace(' || !!roadOf(m[1])', ''), 'red') : null;
+    ok(!!cfg && cfg.n === 1 && cfg.left === 'dial-tokens.json,session-sess-far-1.json', `the attach configs' sweep (server.js's own keeps): a gone conversation's config goes; one whose road is open, and every file that is no attach config, stay — left ${cfg && cfg.left}`, cfg);
+    ok(!!cfgR && cfgR.left === 'dial-tokens.json', 'RED (its keeps without the road): the open road\'s attach config removed with the gone one\'s', cfgR);
+    ok((SRVT.match(/\bsweepAgedFiles\(/g) || []).length === 2 && SRVT.includes("sweepAgedFiles(path.join(__dirname, 'data', 'chat-frames'), { cutoff: Date.now() - 48 * 3600 * 1000 })"), 'server.js sweeps two folders by the shared helper: the attach configs (with a keeps) and the handed-over chat frames, whose files name no owner — by age alone, 48 h');
     // the agent browsers' end: an agent browser opened by a conversation whose road is open is not ended at the boot's reconcile
     const agentRun = (roadOf, tag) => {
       const dir = path.join(DIR, 'agent-' + tag); fs.mkdirSync(dir, { recursive: true }); WTE.landedIn(dir);
@@ -501,7 +524,7 @@ try {
     { pin: 'setInterval(() => { require(\'./src/reading-repair.js\').prefetchAnchorRows', what: 'the hourly identity repair (the accounts\' readings)', answer: 'not-the-live-set' },
     { pin: 'setTimeout(() => { try { bridgeWatch.bootSweep(); bridgeWatch.start();', what: 'the dead bridge\'s boot sweep', answer: 'armed after the restore\'s registration: it ends a dead server\'s attach clients found by their parent process, never by the live set, and waits for a live survivor\'s first byte first' },
     { pin: 'setTimeout(() => { const go = () => Promise.resolve().then(() => readoptOrphanKeeperSessions())', what: 'the re-adoption of paired machines\' conversations', answer: 'no-remove' },
-    { pin: 'let swept = require(\'./src/server/wrapper-files.js\').sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive:', what: 'THE AGED FILES\' SWEEP (30 s): buffers, side files, attach configs', answer: 'roads', timer: 'setTimeout(() => {\n    const cutoff = Date.now() - 7 * 86400000;' },
+    { pin: 'let swept = await require(\'./src/server/wrapper-files.js\').sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive:', what: 'THE AGED FILES\' SWEEP (30 s): buffers, side files, attach configs', answer: 'roads', timer: 'setTimeout(() => {\n    const cutoff = Date.now() - 7 * 86400000;' },
   ];
   const LISTEN = [
     { pin: 'restoreSessions(); hub.turn(() => { bootBrowserKeeper(); bootWindowLeases();', what: 'THE BROWSER KEEPER\'s and THE WINDOW LEASES\' boot drops', answer: 'roads' },

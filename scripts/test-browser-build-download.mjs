@@ -30,7 +30,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mutantCopies, keeperWithInstalls } from './mutant-copy.mjs';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { chromeZip } from './fixtures/chrome-for-testing/fake-zip.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -326,8 +326,94 @@ console.log('— ⑧ removal: pinned / running / hand-installed refused by name;
   ok(gateOf(e3) && e3.code === 'build_not_downloaded' && verdictOf(fs.existsSync(hand)), 'a folder installed by hand (no witness): refused `build_not_downloaded`, untouched');
   const e4 = await thr(() => kk.removeChromeBuild({ version: '../../etc' }));
   ok(gateOf(e4) && e4.code === 'build_version_invalid', 'a version that is a path: refused before any file is named');
-  const r = kk.removeChromeBuild({ version: v });
+  const r = await kk.removeChromeBuild({ version: v });
   ok(r.removed === v && !fs.existsSync(plan(v).targetDir) && !fs.existsSync(plan(v).removingDir) && !listed(v), 'nobody uses it: removed (renamed to .removing-<v>, then deleted)');
+}
+
+// ═══ ⑧b the long removals (主开发 r15331 (3)) ═══════════════════════════════════
+console.log('— ⑧b a build\'s folder goes off the loop, awaited; a second press is told it is going; a removal a stop cut short is finished at the next start');
+{
+  const src = fs.readFileSync(path.join(REPO, 'src/server/browser-builds-keeper.js'), 'utf8'), SUITE = 'test-browser-build-download ⑧b';
+  const MUT = mutantCopies('cbdl-removal', REPO);
+  const copyOf = (tag, ...edits) => keeperWithInstalls(MUT, REPO, { 'src/server/browser-builds-keeper.js': edits.reduce((s, [a, b]) => anchored(s, a, b, `${SUITE} ${tag}`), src) }, tag);
+  const realRm = fs.promises.rm;
+  /** the file system's own remove, held at ONE path until `go()` (or failing there with `fault`) — the keeper asks fs.promises.rm at each call */
+  const holdRm = (at, fault = null) => {
+    let go; const gate = new Promise((r) => { go = r; }), st = { asked: 0, go: () => go(), end: () => { go(); fs.promises.rm = realRm; } };
+    fs.promises.rm = async (p, o) => { if (String(p) === at) { st.asked++; await gate; if (fault) throw Object.assign(new Error(`${fault}: planted at ${p}`), { code: fault }); } return realRm.call(fs.promises, p, o); };
+    return st;
+  };
+  /** a version no kept list names is offered by the channel list first (the picker's own read), then downloaded */
+  const offer = async (k, v) => { const was = LKG; LKG = { ...LKG0, channels: { ...LKG0.channels, Canary: { ...LKG0.channels.Canary, version: v, downloads: { chrome: [{ platform: 'linux64', url: `https://${CBR.fileHost}${zipUrl(v)}` }] } } } }; try { await k.chromeBuildsAvailable({ lists: 'channels' }); } finally { LKG = was; } };
+  const land = async (k, v) => { plant(v, 'ok'); await offer(k, v); await k.installChromeBuild({ version: v }); const i = await done(k); if (i.done !== v) throw new Error(`${SUITE}: Chrome ${v} did not land — ${JSON.stringify(i)}`); };
+  /** one press held in its folder, a second beside it: what each is told, and whether the hub answered anything else in between */
+  const twoPresses = async (k, v) => {
+    await land(k, v);
+    const h = holdRm(plan(v).removingDir);
+    try {
+      const first = thr(() => k.removeChromeBuild({ version: v })).then((e) => ({ e }));
+      await sleep(5); const asked = h.asked === 1;   // the press asks for the remove before it first waits
+      const mid = { listed: listed(v), aside: fs.existsSync(plan(v).removingDir), second: await thr(() => k.removeChromeBuild({ version: v })), settled: await Promise.race([first.then(() => true), sleep(30).then(() => false)]) };
+      h.go();
+      return { asked, mid, e: (await first).e, left: leftovers(v).length };
+    } finally { h.end(); }
+  };
+  const a = await twoPresses(kk, '153.0.7981.0');
+  ok(a.asked && !a.mid.listed && a.mid.aside && !a.mid.settled && a.e === null && a.left === 0, 'Remove: the build is off the list at once, its folder goes through the asynchronous remove and the answer waits for it', a);
+  ok(gateOf(a.mid.second) && a.mid.second.code === 'build_being_removed' && gateOf(/153\.0\.7981\.0 is being removed/.test(a.mid.second.message)), 'a second press meanwhile: refused `build_being_removed` (not «cut short — by hand», not «not on this computer»)', a.mid.second && a.mid.second.message);
+  const ka = mkKeeper(path.join(ROOT, 'data-rm-sync'), {}, copyOf('on-the-loop', ['try { await fs.promises.rm(plan.removingDir, { recursive: true, force: true }); }', 'try { fs.rmSync(plan.removingDir, { recursive: true, force: true }); }']));
+  const ra = await twoPresses(ka, '153.0.7982.0'); ka.shutdown();
+  ok(!ra.asked && ra.mid.settled, 'control: the remove on the loop never asks the asynchronous one and is over before anything else turns — what the leg above refuses', ra);
+  const kb = mkKeeper(path.join(ROOT, 'data-rm-word'), {}, copyOf('no-word', ["if (removing.has(v)) throw namedError('build_being_removed',", "if (false) throw namedError('build_being_removed',"]));
+  const rb = await twoPresses(kb, '153.0.7983.0'); kb.shutdown();
+  ok(gateOf(rb.mid.second) && rb.mid.second.code === 'browser_build_missing', 'control: without the check the second press hears that the build is not on this computer', rb.mid.second && rb.mid.second.message);
+  { const v = '153.0.7984.0'; await land(kk, v);
+    const h = holdRm(plan(v).removingDir, 'EBUSY'); h.go();
+    const e = await thr(() => kk.removeChromeBuild({ version: v })); h.end();
+    ok(gateOf(e) && e.code === 'build_removing' && gateOf(/could not be deleted \(EBUSY\)/.test(e.message)) && gateOf(e.message.includes(plan(v).removingDir)) && fs.existsSync(plan(v).removingDir) && !listed(v), 'a folder that cannot be deleted: said by name (`build_removing`, its folder and the code), off the list', e && e.message); }
+  // the finish at the next start: 153.0.7984.0's folder is still there from the leg above
+  const OUT = path.join(ROOT, 'outside'); fs.mkdirSync(path.join(OUT, 'keep'), { recursive: true }); fs.writeFileSync(path.join(OUT, 'keep', 'mine.txt'), 'mine');
+  const at = (n) => path.join(BROWSERS, n), CUT = '.removing-153.0.7984.0', CUT2 = '.removing-153.0.7985.0';
+  const LOOKS = ['.removing-notes', '.removing-153.0.7984.0-copy', '.removing-153', 'removing-153.0.7984.0', '.removing-153.0.7984.0.1.2'], LINK = '.removing-153.0.7986.0', FILE = '.removing-153.0.7987.0';
+  const plantCuts = () => {
+    for (const n of [CUT, CUT2, ...LOOKS]) { fs.mkdirSync(path.join(at(n), 'locales'), { recursive: true }); fs.writeFileSync(path.join(at(n), 'locales', 'en-US.pak'), 'x'); }
+    try { fs.symlinkSync(path.join(OUT, 'keep'), path.join(at(CUT), 'inner')); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    try { fs.symlinkSync(path.join(OUT, 'keep'), at(LINK)); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    fs.writeFileSync(at(FILE), 'x');
+  };
+  const isThere = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
+  const mine = () => fs.existsSync(path.join(OUT, 'keep', 'mine.txt'));
+  const said = [], hears = { log: (l) => said.push(String(l)), warn: (l) => said.push(String(l)), error() { } };
+  const finish = async (KK, tag, extra = {}) => { said.length = 0; const k = mkKeeper(path.join(ROOT, 'data-fin-' + tag), { log: hears, ...extra }, KK); const gone = await k.finishCutRemovals(); k.shutdown(); return { gone, said: said.filter((l) => /removal/.test(l)) }; };
+  plantCuts();
+  const f = await finish(K, 'now');
+  ok(f.gone.slice().sort().join() === '153.0.7984.0,153.0.7985.0' && !isThere(at(CUT)) && !isThere(at(CUT2)) && f.said.length === 2 && f.said.every((l) => /finished the removal of Chrome 153\.0\.798[45]\.0 that a stop of VibeSpace cut short/.test(l)), 'the next start finishes a removal a stop cut short: its folder is gone, one journal line a folder', f);
+  ok(LOOKS.every((n) => fs.existsSync(path.join(at(n), 'locales', 'en-US.pak'))) && isThere(at(LINK)) && isThere(at(FILE)) && mine(), 'a folder that only looks like one, a link and a file of that name stay; what a link inside a removed folder points at stays', { left: fs.readdirSync(BROWSERS), mine: mine() });
+  const f2 = await finish(K, 'again');
+  ok(f2.gone.length === 0 && f2.said.length === 0, 'nothing left to finish: nothing removed, no line', f2);
+  { const HOME2 = path.join(ROOT, 'home2'), REAL = path.join(ROOT, 'elsewhere'); fs.mkdirSync(path.join(REAL, CUT, 'locales'), { recursive: true }); fs.mkdirSync(path.join(HOME2, '.agent-browser'), { recursive: true }); fs.symlinkSync(REAL, path.join(HOME2, '.agent-browser', 'browsers'));
+    const l = await finish(K, 'link', { homeDir: HOME2 });
+    ok(l.gone.length === 0 && fs.existsSync(path.join(REAL, CUT, 'locales')) && l.said.length === 1 && gateOf(/reached through a link/.test(l.said[0])), 'the builds\' folder itself a link: its cut removal stays, said once', l);
+    const lc = await finish(copyOf('through-a-link', ['if (!own) {', 'if (false) {']), 'link-red', { homeDir: HOME2 });
+    ok(lc.gone.join() === '153.0.7984.0' && !fs.existsSync(path.join(REAL, CUT)), 'control: without the check of the way there, the folder behind the link is deleted', lc); }
+  plantCuts();
+  const r1 = await finish(copyOf('any-kind', ['if (!(await fs.promises.lstat(dir)).isDirectory()) continue;', '']), 'kind-red');
+  ok(!isThere(at(LINK)) && !isThere(at(FILE)) && r1.gone.length === 4, 'control: without the look at its kind, the link and the file of that name go too', r1);
+  plantCuts();
+  const r2 = await finish(copyOf('any-name', ['.filter((n) => BB.removingVersionOf(n))', ".filter((n) => n.startsWith('.removing-'))"], ['const v = BB.removingVersionOf(name), dir', 'const v = name, dir']), 'name-red');
+  ok(!isThere(at(LOOKS[0])) && !isThere(at(LOOKS[1])), 'control: a finish that asks only how a name begins deletes a folder that only looks like one', r2);
+  for (const n of [...LOOKS, LINK, FILE, CUT, CUT2]) fs.rmSync(at(n), { recursive: true, force: true });
+  const KS = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'), bootAt = KS.indexOf('  async function boot() {'), bootText = KS.slice(bootAt, KS.indexOf('\n  }\n', bootAt));
+  ok(bootText.includes('    if (install) installs.api.finishCutRemovals().catch(') && bootText.indexOf('finishCutRemovals()') > bootText.indexOf('await adoptAll();'), 'the keeper\'s boot asks for it once, not awaited, after its own judging — the hub\'s installed keeper only (never a home of a test machine)');
+  // a failed download's partials: the slot stays busy until their folder is gone
+  { const v = '153.0.7988.0', slotHeld = async (k) => {
+      plant(v, 'badetag'); await offer(k, v); const h = holdRm(plan(v).unpackDir);
+      try { await k.installChromeBuild({ version: v }); const asked = await until(() => h.asked === 1, 5000, 5); await sleep(20); const busy = k.chromeBuildFacts().install.running; const e = await thr(() => k.installChromeBuild({ version: v })); h.go(); const i = await done(k); return { asked: !!asked, busy, second: e && e.code, code: i.code }; } finally { h.end(); await done(k); } };
+    const s = await slotHeld(kk);
+    ok(s.asked && s.busy && s.second === 'install_running' && s.code === 'build_check_failed', 'a failed download: the slot stays busy while its partials go (a second download would unpack into a folder being removed), then says why', s);
+    const kc = mkKeeper(path.join(ROOT, 'data-rm-slot'), {}, copyOf('slot-first', ['if (err && plan.ok) { await dropPartials(plan); if (run !== cbState.run) return; }', 'if (err && plan.ok) dropPartials(plan);']));
+    const c = await slotHeld(kc); kc.shutdown();
+    ok(c.asked && !c.busy && c.second !== 'install_running', 'control: partials not waited for free the slot while the folder is still going', c); }
 }
 
 // ═══ ⑨ controls ═══════════════════════════════════════════════════════════════

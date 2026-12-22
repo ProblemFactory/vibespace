@@ -1277,9 +1277,9 @@ class HostManager {
       try { const W = this._W(), base = path.join(this.dataDir, 'remote-jsonl', id) + path.sep, until = Date.now() + CACHE_LAND_MS;
         for (const st of (typeof W.stats === 'function' ? W.stats() : [])) if (st && typeof st.file === 'string' && st.file.startsWith(base)) { this._letCacheGo(W, st.file); if (st.inflight && typeof W.durable === 'function') inFlight.push(this._cacheLanded(W, st.file, until)); }   // forget FIRST (it answers every waiter at once), then wait for the in-flight write's landing
       } catch { }
-      return Promise.all(inFlight).then(() => {
-        try { fs.rmSync(path.join(this.dataDir, 'remote-jsonl', id), { recursive: true, force: true }); } catch {}
-        this._removed(id);
+      return Promise.all(inFlight).then(async () => {
+        this._removed(id);   // before the folder's own removal, which waits on the disk now: whoever hears of the removal hears it as early as before
+        try { await fs.promises.rm(path.join(this.dataDir, 'remote-jsonl', id), { recursive: true, force: true }); } catch { }   // r15331 (3): OFF THE LOOP — a machine's cache is a file a conversation, up to 64 MB each (one that will not go is the next start's sweep's)
         return true;
       });
     }, () => false);
@@ -1303,22 +1303,27 @@ class HostManager {
 
   // Boot sweep: remote-jsonl dirs whose host no longer exists (orphaned before
   // remove() learned to clean up) + cached transcripts unused for 30 days.
-  sweepJsonlCache() {
+  // r15331 (3): OFF THE LOOP (fs.promises only) — one start's sweep walks every machine's folder and may remove many files of up to
+  // 64 MB each; on the main thread no page and no conversation was served until it ended. While it waits on the disk the machines
+  // list may change, so each folder ASKS THE LIST AS IT IS NOW, right before it goes (never one list read at the start of the walk): a
+  // machine added meanwhile keeps its cache. The one window left is the await of the removal
+  // itself — what is lost there is a copy, fetched again from its machine. → a promise (never rejects)
+  async sweepJsonlCache() {
     if (this._unread) return;   // the B-f276 remainder, its read r1 (M1): a HELD list knows no machine — every machine's cache would read as an orphan
     const base = path.join(this.dataDir, 'remote-jsonl');
     let dirs = [];
-    try { dirs = fs.readdirSync(base); } catch { return; }
-    const live = new Set(this._state.hosts.map((h) => h.id));
+    try { dirs = await fs.promises.readdir(base); } catch { return; }
+    const live = (id) => this._state.hosts.some((h) => h.id === id);
     const cutoff = Date.now() - 30 * 86400000;
     for (const d of dirs) {
       const dir = path.join(base, d);
-      if (!live.has(d)) { if (this.namedByCopy(d)) continue; try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} continue; }   // (B-f276 family unit 2: a machine a kept copy names keeps its cache)
+      if (!live(d)) { if (this.namedByCopy(d)) continue; try { await fs.promises.rm(dir, { recursive: true, force: true }); } catch {} continue; }   // (B-f276 family unit 2: a machine a kept copy names keeps its cache)
       let files = [];
-      try { files = fs.readdirSync(dir); } catch { continue; }
+      try { files = await fs.promises.readdir(dir); } catch { continue; }
       for (const f of files) {
         try {
           const fp = path.join(dir, f);
-          if (fs.statSync(fp).mtimeMs < cutoff) fs.unlinkSync(fp);
+          if ((await fs.promises.stat(fp)).mtimeMs < cutoff) await fs.promises.unlink(fp);
         } catch {}
       }
     }

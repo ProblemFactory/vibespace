@@ -9770,6 +9770,7 @@ export default {
   "That build is in use — {who}. Pick another build for them first.": "这个版本正在使用中——{who}。请先给它们换一个版本。",
   "That build was installed by hand — VibeSpace removes only the builds it downloaded.": "这个版本是手动安装的——VibeSpace 只删除它自己下载的版本。",
   "A removal of that build was cut short — remove its folder by hand.": "上次删除这个版本时被中断——请手动删除它的文件夹。",
+  "That build is being removed.": "这个版本正在删除。",
   "Checking Chrome {version}…": "正在校验 Chrome {version}…",
   "Unpacking Chrome {version}…": "正在解压 Chrome {version}…",
   "Verifying Chrome {version}…": "正在确认 Chrome {version} 能运行…",

@@ -354,7 +354,7 @@ try {
       move: (src, dest) => { const undo = exdevFor(src); try { return W_LIVE.runOp('move', { src, dest, overwrite: false, tag: 'tc1m' }).result; } finally { undo(); } },
       agentCopy: (src, dest) => agentAct(path.join(REPO, AG_REL), 'copy', src, dest),
       agentMove: (file) => (src, dest) => agentAct(file, 'move', src, dest),
-      plugin: (src, dest) => { const undo = exdevFor(src); try { PI.__moveDir(src, dest); return 'returned'; } finally { undo(); } },
+      plugin: async (src, dest) => { const undo = exdevFor(src); try { await PI.__moveDir(src, dest); return 'returned'; } finally { undo(); } },   // r15331 (3): copied on the file pool's worker
     };
     const C1_ROADS = [
       ['the worker\'s copy', 'leave', false, ROAD.copy(W_LIVE)], ['this machine\'s move across disks', 'refuse', true, ROAD.move],
@@ -411,8 +411,25 @@ try {
     const ROUTE_DEV = /\{ const rc = await R\.fs\.copy\(R\.host, from, to\), left = Number\(rc && rc\.leftOut\) \|\| 0; return res\.json\(\{ success: true, \.\.\.\(left \? \{ notes: \[leftOutNote\(name, left\)\] \} : \{\}\) \}\); \}/.test(FILES);
     ok(rc1.leftOut === 2 && rc1r.leftOut === undefined && ROUTE_DEV, `⑰ r13111 (A): the hub's remote copy on a machine served by its agent answers ${JSON.stringify(rc1)} and the copy route turns it into the person's note (its line ${ROUTE_DEV ? 'so' : 'NOT SO'}) — RED (the train form's line, a copy): ${JSON.stringify(rc1r)}`, JSON.stringify({ rc1, rc1r }));
     ok(/copy: \(m\) => \{ const r = require\('\.\.\/tree-copy\.js'\)\.copyTree\(m\.path, String\(m\.to\), \{ exist: 'keep', links: 'written' \}\);/.test(AGENTD) && /const r = require\('\.\.\/tree-copy\.js'\)\.copyTree\(m\.path, to, \{ exist: 'refuse', links: 'written' \}\); leftOut = r\.leftOut;/.test(AGENTD)
-      && /const r = copyTree\(from, to, \{ exist: 'replace', links: 'written' \}\);/.test(PLUGINS) && !/fs\.cpSync\(/.test(AGENTD.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')) && !/fs\.cpSync\(/.test(PLUGINS.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')),
-      '⑰ the device agent\'s copy (exist keep: cp -rn) and its move across drives (exist refuse), each link as written, and the plugin\'s move (exist replace, links as written) call the shared walk — no fs.cpSync is left in either file');
+      && /const r = await pool\.call\('copy', \{ src: from, dest: to, overwrite: false \}, \{ timeoutMs: MOVE_MS \}\);/.test(PLUGINS) && !/copyTree\(/.test(PLUGINS) && !/fs\.cpSync\(/.test(AGENTD.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')) && !/fs\.cpSync\(/.test(PLUGINS.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')),
+      '⑰ the device agent\'s copy (exist keep: cp -rn) and its move across drives (exist refuse), each link as written, call the shared walk; the plugin\'s move across disks calls the file pool\'s staged copy on its worker (r15331 (3)) — no fs.cpSync is left in either file');
+    // 主开发 r15331 (3), THE LONG REMOVALS: the plugin's move across disks (its rename refused EXDEV in this process) is copied OFF this thread:
+    // the call answers before anything has landed, the source standing until the copy is whole — RED (a copy with the walk back on the
+    // caller's thread): everything has landed when the call answers. And ONE MOVE A PLUGIN AT A TIME: a second removal of a plugin whose
+    // folder is still being moved is refused 409 and takes nothing — RED (a copy without the hold): it is let in
+    { const COPY_AT = "const r = await pool.call('copy', { src: from, dest: to, overwrite: false }, { timeoutMs: MOVE_MS });";
+      const PI_R = require(MC.write('src/server/plugin-install.js', anchored(PLUGINS, COPY_AT, `const r = require(${JSON.stringify(path.join(REPO, 'src/tree-copy.js'))}).copyTree(from, to, { exist: 'replace', links: 'written' });`, 'the plugin\'s copy back on the caller\'s thread') + '\nmodule.exports.__moveDir = moveDir;\n', 'pi-onthread'));   // stale-pins: kept — the RED: the walk on the loop
+      const atAnswer = async (M) => { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, 'moved'); fs.mkdirSync(path.join(src, 'in'), { recursive: true }); for (let i = 0; i < 20; i++) fs.writeFileSync(path.join(src, 'in', `f${i}`), 'x');
+        const undo = exdevFor(src); try { const p = M.__moveDir(src, dest); const at = { landed: fs.existsSync(dest), source: fs.existsSync(src) }; await p; return { at, after: { landed: fs.existsSync(path.join(dest, 'in', 'f19')), source: fs.existsSync(src), left: fs.readdirSync(d).join() } }; } finally { undo(); } };
+      const o = await atAnswer(PI), oR = await atAnswer(PI_R);
+      ok(!o.at.landed && o.at.source && o.after.landed && !o.after.source && o.after.left === 'moved' && oR.at.landed, `⑰ r15331 (3): the plugin's move across disks answers with ${o.at.landed ? 'EVERYTHING LANDED ALREADY' : 'nothing landed yet, the source standing'}, then ${o.after.left} alone — RED (the walk on the caller's thread, a copy): ${oR.at.landed ? 'all of it landed before the call answered' : 'nothing landed yet'}`, JSON.stringify({ o, oR }));
+      const PI_H = require(MC.write('src/server/plugin-install.js', anchored(PLUGINS, 'if (moving.has(id)) throw httpErr(409,', 'if (false) throw httpErr(409,', 'the hold on a plugin being moved cut'), 'pi-nohold'));   // stale-pins: kept — the RED: a second act is let in
+      const twice = async (M) => { const root = scene(), pdir = path.join(root, 'data', 'plugins', 'acme'); fs.mkdirSync(pdir, { recursive: true }); fs.writeFileSync(path.join(pdir, 'vibespace-plugin.json'), '{}');
+        const inst = M.create({ rootDir: root, log: { log() { }, warn() { } } }), undo = exdevFor(pdir);
+        try { const first = inst.trash('acme').then((to) => ({ to }), (e) => ({ err: (e && e.code) || (e && e.message) })), busy = inst.moving ? inst.moving('acme') : null; let second = null; try { await inst.trash('acme'); } catch (e) { second = e.status || e.code || 'failed'; } const f = await first; return { busy, second, landed: !!f.to && fs.existsSync(path.join(f.to, 'plugin', 'vibespace-plugin.json')), gone: !fs.existsSync(pdir), after: inst.moving('acme') }; } finally { undo(); } };
+      const h = await twice(PI), hR = await twice(PI_H);
+      ok(h.busy === true && h.second === 409 && h.landed && h.gone && h.after === false && hR.second !== 409, `⑰ r15331 (3): a second removal while a plugin's folder is on the move is refused ${h.second}, the first lands in the trash whole — RED (no hold, a copy): ${hR.second === null ? 'let in' : `«${hR.second}»`}`, JSON.stringify({ h, hR }));
+    }
     // (b) THE HAZARD TREES through every cured act, in THIS process (no act hands a link to Node)
     const hazard = (top, which) => { fs.mkdirSync(top); fs.writeFileSync(path.join(top, 'f'), 'f'); if (which === 'self') fs.symlinkSync('self', path.join(top, 'self'));
       else { const blocked = path.join(path.dirname(top), 'blocked'); fs.mkdirSync(blocked); fs.writeFileSync(path.join(blocked, 'x'), 'x'); fs.chmodSync(blocked, 0o000); fs.symlinkSync(path.join('..', 'blocked', 'x'), path.join(top, 'under')); } };
@@ -426,7 +443,7 @@ try {
         ['the merge with Replace', async (src, dest) => { fs.mkdirSync(dest); W_LIVE.runOp('copy', { src, dest, overwrite: true, tag: 'tmerge17' }); }],
         ['the agent\'s copy (exist keep)', async (src, dest) => { TC.copyTree(src, dest, { exist: 'keep', links: 'written' }); }],
         ['the agent\'s move across drives (exist refuse)', async (src, dest) => { TC.copyTree(src, dest, { exist: 'refuse', links: 'written' }); }],
-        ['the plugin\'s move (links as written)', async (src, dest) => { TC.copyTree(src, dest, { exist: 'replace', links: 'written' }); }],
+        ['the plugin\'s move across disks (the pool\'s copy)', async (src, dest) => { await ROAD.plugin(src, dest); }],
       ]) { const d = scene(), src = path.join(d, 'tree'), dest = path.join(d, 'copy'); hazard(src, which); let err = null; try { await go(src, dest, d); } catch (e) { err = (e && e.code) || (e && e.message) || 'failed'; } cured.push({ which, act, ok: !err && lands(dest, which), err }); reopen(d); }
     }
     ok(cured.every((x) => x.ok), `⑰ (b) on Node ${NODE}: the hazard trees (a link that names itself; a link under a folder with no search right) land through every cured act, the link a link — ${cured.filter((x) => !x.ok).map((x) => `${x.which} by ${x.act}: ${x.err || 'not landed'}`).join(' · ') || `${cured.length} of ${cured.length}`}`, JSON.stringify(cured.filter((x) => !x.ok)));

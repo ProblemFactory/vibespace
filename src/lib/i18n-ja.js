@@ -9769,6 +9769,7 @@ export default {
   "That build is in use — {who}. Pick another build for them first.": "そのビルドは使用中です——{who}。先に別のビルドを選んでください。",
   "That build was installed by hand — VibeSpace removes only the builds it downloaded.": "そのビルドは手動でインストールされたものです。VibeSpace は自分でダウンロードしたビルドだけを削除します。",
   "A removal of that build was cut short — remove its folder by hand.": "そのビルドの削除が途中で止まりました。フォルダーを手動で削除してください。",
+  "That build is being removed.": "そのビルドは削除中です。",
   "Checking Chrome {version}…": "Chrome {version} を検証中…",
   "Unpacking Chrome {version}…": "Chrome {version} を展開中…",
   "Verifying Chrome {version}…": "Chrome {version} の動作を確認中…",

@@ -538,6 +538,7 @@ export function downloadRefusalWords(r, t) {
     case 'build_in_use': { const who = r && r.build ? [...(r.build.profiles || []), ...(r.build.running || [])] : []; return t(i18nKey('That build is in use — {who}. Pick another build for them first.'), { who: who.join(', ') }); }
     case 'build_not_downloaded': return t(i18nKey('That build was installed by hand — VibeSpace removes only the builds it downloaded.'));
     case 'build_removing': return t(i18nKey('A removal of that build was cut short — remove its folder by hand.'));
+    case 'build_being_removed': return t(i18nKey('That build is being removed.'));   // 主开发 r15331 (3) (a): a second press while its folder still goes
     case 'build_platform_unsupported': return t(i18nKey('Downloads are offered on Linux x64 computers.'));
     default: return buildRefusalWords(r, t);
   }
