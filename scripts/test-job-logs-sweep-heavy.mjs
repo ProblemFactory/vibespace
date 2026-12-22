@@ -279,10 +279,17 @@ try {
     await sweepAt(J1, Date.now());
   } finally { fs.readFileSync = rfa; }
   ok(gateOf(heldFirst) && syncArc === 0 && gateOf(!!J1.archive) && gateOf(has(arc2Run)) && !has(arc2Dropped), 'an archive the hub has not loaded is NOT READ YET (row B-1ec1 slice C): the first pass removes nothing and asks it off the loop; at its answer the next pass keeps its listed run and removes its dropped run — and the main thread read it synchronously never', { heldFirst, syncArc, loaded: !!J1.archive });
+  // …and one that cannot be read. The leg above LOADED the archive (the engine then judges by its own copy and never looks at the file), so it
+  // is taken back to «not loaded» first: a pass before the read, the read's own torn answer awaited, a pass after it
+  J1.archive = null;
   fs.writeFileSync(path.join(d1, 'jobs-archive.json'), '[{ torn');
   const orphanOld = seedRun(d1, 'jb-0e1a0001', Date.now() - 30 * DAY, { ageMs: 30 * DAY });
   await sweepAt(J1, Date.now());
-  ok(verdictOf(has(orphanOld)), 'an archive that cannot be read removes NOTHING (a record it names could be lost) — the pass fails and says so');
+  const tornFirst = has(orphanOld);
+  { const w = typeof J1.archiveRead === 'function' ? J1.archiveRead() : null; if (w) await w; }
+  await sweepAt(J1, Date.now());
+  const tornAside = fs.readdirSync(d1).filter((n) => /^jobs-archive\.json\.corrupt-\d+$/.test(n)).length;
+  ok(gateOf(tornFirst) && tornAside === 1 && verdictOf(has(orphanOld)), 'an archive that cannot be read removes NOTHING (a record it names could be lost), before its read answers and after it answered torn (its bytes set aside)', { tornFirst, tornAside });
   fs.writeFileSync(path.join(d1, 'jobs-archive.json'), '[]');
   // A WEDGED CHILD: a storage call that never returns is an uninterruptible wait not even SIGKILL ends (a child cannot model it
   // on a local disk — a FIFO's open IS interruptible): B-323e — a stand-in for THE STARTER's run (the remover's one road) whose
