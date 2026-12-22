@@ -198,9 +198,14 @@ const againScene = (K, meanwhile) => { const w = world(K), late = deafAfterAsk(w
   const ir = [await acts(edits('the-first-switch-stays', DOOR, ['if (turnsTo) target.session._modeAccepted = ', 'if (turnsTo) target.session._modeAccepted ||= ']), 'default', ...TWO), await acts(edits('any-word-spends-it', STREAM, ['if (session._modeAccepted?.mode === msg.permissionMode) session._modeAccepted = null;', 'session._modeAccepted = null;']), 'plan', ...TWO)];
   ok(ir.every((x) => x === 'acceptEdits · true acceptEdits'), 'RED: the first switch stays noted; a word of another mode spends the note: the second switch is never heard', ir);
   // a press on its way out of «plan», the plan allowed after it: the program's echo of that press is not the word of the allow
-  const ECHO = ['press default', 'plan', 'says default', 'yes', 'says acceptEdits'], j1 = await acts(REAL, 'plan', ...ECHO);
-  const jr = [await acts(edits('an-echo-spends-the-allow', STREAM, ['if (!session._pendingModeReqs?.size) session._planAllowed = false;', 'session._planAllowed = false;']), 'plan', ...ECHO), await acts(edits('an-allow-only-in-plan', STREAM, [" || (session._planAllowed && msg.permissionMode !== 'plan')", '']), 'plan', ...PLANNED)];
+  const ECHOES = ' && !pressedNow(session, msg.permissionMode)) session._planAllowed = false;', ECHO = ['press default', 'plan', 'says default', 'yes', 'says acceptEdits'], j1 = await acts(REAL, 'plan', ...ECHO);
+  const jr = [await acts(edits('an-echo-spends-the-allow', STREAM, [ECHOES, ') session._planAllowed = false;']), 'plan', ...ECHO), await acts(edits('an-allow-only-in-plan', STREAM, [" || (session._planAllowed && msg.permissionMode !== 'plan')", '']), 'plan', ...PLANNED)];
   ok(j1 === 'acceptEdits · true default, true default, true acceptEdits' && jr[0] === 'default · true default, true default' && jr[1] === HOLDS, 'the press\'s own echo comes first: the allow stands until its word; RED: the echo spends it; an allowed plan is heard only while the hub\'s copy says «plan»', { j1, jr });
+  // the agent planned by itself (the hub's copy never said «plan»), the plan allowed, the program back in the run's own mode (主开发 r15824): that word ends the
+  // allow, a later one of the turn has nobody behind it. The echo of a press for that very mode is no such word
+  const BACK = ['plan', 'says default', 'says acceptEdits'], l1 = await acts(REAL, 'default', ...BACK), l2 = await acts(REAL, 'default', ...ECHO);
+  const lr = await acts(edits('an-allow-that-lingers', STREAM, ["session._planAllowed && msg.permissionMode !== 'plan' && msg.permissionMode === session._permissionMode", 'false']), 'default', ...BACK);
+  ok(l1 === 'default · no word' && l2 === BOTH && lr === 'acceptEdits · true acceptEdits', 'a plan allowed while the hub\'s copy is off «plan» already, and the program\'s word equals that copy: the allow is spent; RED (it lingers): a later word of the turn moves the run with nobody behind it', { l1, l2, lr });
 }
 
 console.log('— ⑤ no bridge connects: one heal, then it is given up, said, and the question is open again —');

@@ -206,6 +206,8 @@ const { lockFrame } = require('../../server/stream-wall.js'); // (spelled from s
 const browserHelpers = require('../../server/browser-helpers.js'); // (spelled from src/ like every require here — suites rebase '../../') MULTIVIEW §4 (B-89d0): a helper's browser is named by WITNESS — the Task that opened it + its `vibespace-browser new-child`
 const { acked } = require('../../server/input-road.js'); // (spelled from src/) the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
+/** Is a press of THIS mode on its way? The program's bare word of it may be that press's own echo, never the word of a plan the person allowed (主开发 r15807, r15824). */
+const pressedNow = (session, mode) => [...(session._pendingModeReqs?.values() || [])].some((p) => p.mode === mode);
 
 // SendUserFile → the published-pages channel (owner ruling 8(c),
 // design-harness-features §2.12). The CLI's tool names LOCAL files; we turn
@@ -1273,7 +1275,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // 主开发 r15793: a bare word is the run's mode where A PERSON'S ACT stands behind it, the allowed plan or an accepted card that carried the
           // switch to THAT mode (`_modeAccepted`, src/server/helper-asks.js); any other word of the CLI's own is not. The saved pick stays: the switch is the run's alone.
           // Both notes carry when the person answered (r15807): a mode pressed BEFORE that and confirmed after it is the older act and takes neither away. So an
-          // accepted switch is spent by the word that names it, no other; and while a press is on its way a word may be that press's own, so the allow outlives it
+          // accepted switch is spent by the word that names it, no other; an allowed plan by the first word that is not the echo of a press on its way (`pressedNow`)
           if (msg.type === 'system' && (msg.subtype === 'init' || (msg.subtype === 'status' && (session._permissionMode === 'plan' || session._modeAccepted?.mode === msg.permissionMode || (session._planAllowed && msg.permissionMode !== 'plan')))) && !msg.parent_tool_use_id && !msg.isSidechain && typeof msg.permissionMode === 'string' && msg.permissionMode
               && session._permissionMode !== msg.permissionMode) {
             // 主开发 r15027: a PLAN the person approved (r15159: only then — the allow of that ask in this run, src/server/helper-asks.js; the CLI
@@ -1282,7 +1284,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             // that stands again (none ⇒ none; `_beforePlan`), never that mode as a pick
             if (session._permissionMode === 'plan' && session._planAllowed) { try { const was = session._beforePlan; require('../conversation-ops.js').handPick(session, { permission: was && was.mode === msg.permissionMode ? was.saved : msg.permissionMode }, { leaving: 'plan' }); } catch { } }
             if (session._modeAccepted?.mode === msg.permissionMode) session._modeAccepted = null;
-            if (!session._pendingModeReqs?.size) session._planAllowed = false;
+            if (msg.permissionMode === 'plan') session._planAllowed = false;   // in «plan» again: an older allow is not of this one
             session._beforePlan = msg.permissionMode === 'plan' ? require('../conversation-ops.js').beforePlan(session) : null;   // (the next message's init may come before the CLI's answer to the person's switch, below)
             session._permissionMode = msg.permissionMode;
             // round 3 (smaller 3): DURABLE — re-derived only while the CLI runs; a kill in the window resumed the conversation
@@ -1292,6 +1294,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             // that edits, until the next turn. So the pages hear the yes of a confirmed press, after the disk
             if (msg.subtype === 'status') { const now = msg.permissionMode; Promise.resolve(kept).then((ok) => { if (session._permissionMode === now) broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: now, ...notSaved(ok) }); }, () => { }); }   // (still the run's mode: an init waits for no disk, and an older yes never follows it on a page)
           }
+          // …the word just taken, or one that EQUALS the hub's copy (r15824: the agent planned by itself, the program is back where the run was): kept, the allow
+          // would stand behind any later word of the turn. «plan» over «plan» is no word of leaving it
+          if (msg.type === 'system' && msg.subtype === 'status' && session._planAllowed && msg.permissionMode !== 'plan' && msg.permissionMode === session._permissionMode && !msg.parent_tool_use_id && !msg.isSidechain && !pressedNow(session, msg.permissionMode)) session._planAllowed = false;
           if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;   // r15159: an allow is spent by the next message, whether or not the mode moved
           if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._modeAccepted = null;   // …and an accepted switch: the init says the mode itself
 
@@ -1317,11 +1322,11 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               if (session.sockName) persisted = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: pend.mode }, { durable: true }));   // round 2 (law B): the ack after the disk
             }
             if (!ok) global.__vsEvent?.('perm-mode-refused', pend.mode);
-            persisted.then((pok) => broadcastToSession(session, id, {
+            persisted.then((pok) => { if (!ok || session._permissionMode === pend.mode) broadcastToSession(session, id, {   // (a yes only while that is still the run's mode, as the word's above: what moved it on told the pages; a refusal is always said)
               type: 'permission-mode-ack', sessionId: id, ok, mode: pend.mode, by: pend.by,
               error: ok ? null : String(msg.response?.error || 'permission mode change refused'),
             ...notSaved(pok),
-            }), () => { });
+            }); }, () => { });
           }
 
           // lane artifacts-model: Write / Edit → the conversation's deliverable rows + their cards (the registry asks the
