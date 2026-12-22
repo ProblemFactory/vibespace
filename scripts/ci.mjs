@@ -2433,6 +2433,7 @@ export const WALKS = Object.freeze({
   'test-start-door-census': ['data/bin/', 'src/'],
   'test-start-scrub-debt': ['scripts/'],
   'test-stdout-registry': ['data/bin/'],
+  'test-stated-picks': ['src/'],
   'test-stop-rung': ['data/bin/', 'src/'],
   'test-store-held-page': ['src/'],
   'test-store-writer-lanes': ['src/'],

@@ -48,6 +48,8 @@ const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
 const { runValuesOf, savedByHub } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
+/** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). */
+const errWord = (e) => (e && (e.code || e.name)) || 'error';
 
 const OPEN_REASON = 'automation-open';
 const OPEN_TIMEOUT_MS = 90 * 1000;       // the coordinator's old road waited 90 s for `created` (mkworker.mjs)
@@ -92,7 +94,7 @@ function renameSession(deps, data) {
   // lane peer-card-sender (③): an outside rename (an agent, a script) lands where the sidebar's own rename does —
   // user-state `customNames[<backend>:<id>]`, broadcast to every client — and the name is explicit (②)
   // r15159: a list that could not take it now: the name stays owed, as any hand change does (src/stated-picks.js)
-  if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { console.warn('[rename] custom name not stored:', e && e.message); if (!PICKS.owes(session)) session._picks = PICKS.lateChange({ name: trimmedName }); } } }
+  if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { console.warn('[rename] custom name not stored:', errWord(e)); if (!PICKS.owes(session)) session._picks = PICKS.lateChange({ name: trimmedName }); } } }
   // Write the new name back into the AGENT's own store when the
   // harness has somewhere to write it (caps.renameWriteback — codex's
   // thread name; claude's JSONL has no title field). Never a backend id.
@@ -376,7 +378,7 @@ function opsOver(getDeps) {
     for (const s of ended.values()) take(s);
     for (const s of active.values()) if (s && !s._metaUnread) take(s);   // (a record the hub could not read yet says nothing: its own read brings it)
     if (!due.length) { askLanded(); return 0; }
-    let n = null; try { n = save(rows); } catch (e) { console.warn(`[picks] ${rows.map((r) => r.key).slice(0, 5).join(', ')}: not saved — ${e && e.message}`); }
+    let n = null; try { n = save(rows); } catch (e) { console.warn(`[picks] ${rows.map((r) => r.key).slice(0, 5).join(', ')}: not saved — ${errWord(e)}`); }
     if (n === null) return 0;   // still owed: the next notify asks again
     due.forEach((s, i) => {
       if (!s.endedRun) { noteSaved(s, rows[i]); keepLanded(s); return; }
@@ -406,7 +408,7 @@ function opsOver(getDeps) {
     if (!(s.backendSessionId || s.claudeSessionId) || require('../claude-lock-capture.js').liveForkPending(s)) return null;
     try { return D().getSessionKey(s) || null; } catch { return null; }
   }
-  function keepPicks(s, picks) { s._picks = picks; try { if (!s._metaUnread && typeof D().keepPicks === 'function') D().keepPicks(s, picks); } catch (e) { console.warn(`[picks] the record was not written — ${e && e.message}`); } }
+  function keepPicks(s, picks) { s._picks = picks; try { if (!s._metaUnread && typeof D().keepPicks === 'function') D().keepPicks(s, picks); } catch (e) { console.warn(`[picks] the record was not written — ${errWord(e)}`); } }
   /** which knobs the harness reads back from the conversation's own record (never saved here: that record follows every change) */
   function readsOf(backend) { let st = null; try { st = require('../harnesses').harnessOf(backend || 'claude').store; } catch { st = null; } return { model: typeof (st && st.lastTurnModel) === 'function', effort: typeof (st && st.lastTurnEffort) === 'function' }; }
   /** A HAND CHANGE of a running conversation (the last one wins): while something is owed it joins that; else it is saved over the pick
@@ -420,7 +422,7 @@ function opsOver(getDeps) {
     const config = {}; for (const k of ['model', 'effort', 'permission']) if (k in change && !reads[k]) config[k] = String(change[k] || '').trim();   // (empty = taken away: the saved one goes)
     const key = ownKeyOf(s), save = D().savePicks;
     if (!key || typeof save !== 'function' || !Object.keys(config).length) return false;
-    let n = null; try { n = save([{ key, config, over: Object.keys(config), leaving }]); } catch (e) { console.warn(`[picks] ${key}: a hand change was not saved, it stays owed — ${e && e.message}`); }
+    let n = null; try { n = save([{ key, config, over: Object.keys(config), leaving }]); } catch (e) { console.warn(`[picks] ${key}: a hand change was not saved, it stays owed — ${errWord(e)}`); }
     if (n === null) { keepPicks(s, PICKS.lateChange(config, { leaving })); return false; }
     if (n === 1 || !leaving) { noteSaved(s, { config }); keepLanded(s); askLanded(); }   // (0 = it stood there already)
     return n === 1;
@@ -436,7 +438,7 @@ function opsOver(getDeps) {
     // THE session list's other listeners ride this call (server.js broadcastActiveSessions — its ONE notify point): the proposal
     // card's sweep (lane login-request-card, provide({ onSessionList }) from mounts-plugins-wiring — no line of its own in server.js)
     try { if (typeof D().onSessionList === 'function') D().onSessionList(); } catch { }
-    try { settlePicks(); } catch (e) { console.warn(`[picks] the stated picks were not settled — ${e && e.message}`); }   // 主开发 r15027: before the Task Group store is asked (a store held unread holds no pick back)
+    try { settlePicks(); } catch (e) { console.warn(`[picks] the stated picks were not settled — ${errWord(e)}`); }   // 主开发 r15027: before the Task Group store is asked (a store held unread holds no pick back)
     const active = D().activeSessions;
     if (!active || typeof active.entries !== 'function' || !D().tasks) return 0;
     if (D().tasks.unreadState?.()) return 0;   // THE STORE HELD UNREAD (lane bl-windows): the birth binds WAIT (kept on the sessions) for the lift — never consumed and lost
