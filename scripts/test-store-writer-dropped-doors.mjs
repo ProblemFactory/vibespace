@@ -7,6 +7,7 @@
 //   landing hears TRUE at the re-made landing) · B7 the retry park (no failing spell; a wait on the park's landing hears TRUE) · B8 the agent
 //   tools (never «did not land») and the hooks opt-out mark (never undone). RED each: the door with its EDROPPED line taken away.
 // The writer's roads and the census: test-store-writer-dropped; the stores' hooks: test-store-writer-dropped-hooks.
+// door-budget: none — its subject is a write the writer DROPS at a bound of its own world (scripts/lib/store-dropped-world.mjs); no door waits here.
 // Run: node scripts/test-store-writer-dropped-doors.mjs
 import fs from 'node:fs';
 import path from 'node:path';

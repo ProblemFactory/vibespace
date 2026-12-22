@@ -323,7 +323,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (ok) { spellLanded(stashFile); lastWriteError = null; if (madeRefs) onDiskRefs = madeRefs; noteLanded(); return; }
     landingOwed = true;
     if (err && err.code === 'EDROPPED') return;   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — owed, never «could not be saved to disk» (no last error)
-    if (!(err && err.code === 'EHELD')) { lastWriteError = { at: Date.now(), message: String((err && (err.message || err.code)) || err).slice(0, 240), code: (err && err.code) || null }; log('[deliver] stash persist failed:', (err && (err.code || err.name)) || 'an error'); }   // the thread's answer carries its code alone; r14791 (C): the journal hears its code, else its name — the message (bounded) stays for the person's words (notOnDiskWhy, stashHealth)
+    if (!(err && err.code === 'EHELD')) { lastWriteError = { at: Date.now(), message: String((err && (err.message || err.code)) || err).slice(0, 240), code: (err && err.code) || null, name: (err && err.name) || null }; log('[deliver] stash persist failed:', (err && (err.code || err.name)) || 'an error'); }   // the thread's answer carries its code alone; r14791 (C): the journal hears its code, else its name — the message (bounded) stays for the person's words (notOnDiskWhy, stashHealth)
   };
   /** HANDED: the list's next write (urgent, no debounce) — the loop never waits. → false while HELD (memory keeps it; the lift writes) */
   function handStash() {   // a declaration: the timed-store census reads its site by name (test-architecture §72)
@@ -388,7 +388,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // 主开发 r5164 (2), a silence of the release: the health read only the last write's ERROR — while the list is HELD (unread: every write
   // refused, what comes kept in memory) it answered «durable» over a file nothing is written to. A hold and an owed landing count now;
   // a failed write answers as before (durable false, its error), a healed one durable again
-  const stashHealth = () => { const held = !!stashHold.held(), owed = !held && !lastWriteError && landingOwed; return { durable: !lastWriteError && !held && !landingOwed, error: lastWriteError ? lastWriteError.message : held ? 'the list of messages waiting for conversations could not be read — nothing is written over it until it reads' : owed ? 'a write is owed: it has not landed yet' : null, since: lastWriteError ? lastWriteError.at : null, ...(lastWriteError && lastWriteError.code ? { code: lastWriteError.code } : {}), ...(held ? { held: true } : {}), ...(owed ? { owed: true } : {}) }; };
+  const stashHealth = () => { const held = !!stashHold.held(), owed = !held && !lastWriteError && landingOwed; return { durable: !lastWriteError && !held && !landingOwed, error: lastWriteError ? lastWriteError.message : held ? 'the list of messages waiting for conversations could not be read — nothing is written over it until it reads' : owed ? 'a write is owed: it has not landed yet' : null, since: lastWriteError ? lastWriteError.at : null, ...(lastWriteError && lastWriteError.code ? { code: lastWriteError.code } : {}), ...(lastWriteError && lastWriteError.name ? { name: lastWriteError.name } : {}), ...(held ? { held: true } : {}), ...(owed ? { owed: true } : {}) }; };
   // SIGTERM/SIGINT belt (review-caught): a debounced-only write loses a
   // just-stashed "queued" promise on the ROUTINE restart path — same law as
   // every other data/*.json store.
@@ -1057,7 +1057,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** A DOOR THAT ANSWERS «parked» AT ONCE: handed, then the writer's synchronous flush of the park on its answer lane (bounded). → landed
    *  now; not landed at the bound = owed (its write lands by itself) */
   // 主开发 r9181 — THE STAMP's OWN BUDGET: the three stamp doors (the plain post's claim, the ladder's post, the resume line's posting
-  // mark) wait at most STAMP_BUDGET_MS for the park's landing, never the writer's sync bound (a third of the stop grace: 30 000 ms under
+  // mark) wait at most AT_ONCE_MS for the park's landing, never the writer's sync bound (a third of the stop grace: 30 000 ms under
   // systemd, 10 000 ms in a pod). The long wait buys nothing since r9100: a stamp that did not land means the post is put back, so a
   // stamp that misses its budget opens the spell exactly as a failed one does, and the landing posts it. A healthy landing of the park
   // took a median of 0.80 ms and at the longest 33.65 ms over twenty landings of a 10 KB park on the test kit at load 37 (the measure

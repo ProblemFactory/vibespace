@@ -20,7 +20,7 @@
 //      charge (RED CONTROL: the same delivery with no goal resumes) · ⑧ the kept record GOES on a resume: ended later by the
 //      manager, an ungranted job waits · ⑨ ALREADY running: no hand-over, no «had been ended» into a live agent · ⑩ WHICH ACCOUNT:
 //      the stated one is judged and handed to the reopen · ⑪ an unreadable limit waits · ⑫ a hand-over refused after the resume
-//      leaves its line · ⑬ a wake that JOINS a key's resume looks again · ⑭ the REAL jobs engine into the park; a nested grant is
+//      leaves its line (⑫b a claim not on disk too, in its own words — RED CONTROL: the words dropped) · ⑬ a wake that JOINS a key's resume looks again · ⑭ the REAL jobs engine into the park; a nested grant is
 //      no grant · ⑮ the key's verb: reach first, with the owner's Task Groups
 //   (place-8, 主开发 2026-11-20 03:35Z / 03:44Z) ㉑ the hand-over waits for THE RESUMED SESSION's inbox (a CLI answers once it started,
 //      never at «created»), OFF the line; a miss gives the claim back and says it by name — RED CONTROLS: the wait removed (the
@@ -38,6 +38,7 @@ import { pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { RIG_DOOR_MS } from './lib/door-budget.mjs';
 import { parkLanding, spellLanding, spellStats, spellWatch, unformedTail } from './lib/park-landing.mjs';
 
 const require = createRequire(import.meta.url);
@@ -80,7 +81,7 @@ let seq = 0;
 // Every rig without a writer of its own hands its deliverer the real writer through THIS seam: a budgeted flush of the park alone (a
 // stamp) is given RIG_STAMP_BUDGET_MS (at least what it asked); every other call is the real writer's, unchanged. The scenes read the
 // road, never the disk's speed; a stamp that misses is PLACED (heldPark, sections ㉖ to ㉘). → {W, asked: each stamp's own budget}
-const RIG_STAMP_BUDGET_MS = 10_000;
+const RIG_STAMP_BUDGET_MS = RIG_DOOR_MS;   // one number for the class (主开发 r15177, scripts/lib/door-budget.mjs); this seam keeps what each stamp ASKED
 const PRODUCT_STAMP_MS = Number((/\n  const AT_ONCE_MS = (\d+), SPELL_FLOOR_MS = \d+;\n/.exec(DELIVER_SRC) || [])[1]);   // B-574d SET TWO: one number for every door that answers at once, the stamps too
 function stampBudgetWriter() {
   const real = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), asked = [];
@@ -589,6 +590,26 @@ console.log('⑫ a hand-over refused AFTER the resume leaves its line');
   ok(R.reopens.length === 1 && R.posts.length === 0 && !!ln && !!ln.refused && ln.refused.code === 'spend' && R.deliver.stashCount(X) === 1 && R.wakes.some((w) => w.cid === X && w.outcome === 'refused'),
     'the ceiling refuses the hand-over after the resume ⇒ the now-live window says why (code spend), the words wait for its next turn', { lines: R.lines, stash: R.deliver.stashCount(X) });
 }
+{
+  // B-574d SET TWO (主开发 r15177): the resumed road's answer to a claim that is not on disk (stash-handover claimLanded, `claim_not_saved` — formed by its
+  // own file held in test-delivery-short-waits W5; here that answer is PLACED, and what the wake makes of it is judged)
+  const SAVED = '    if (await park) return null;\n', SHS = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8'), DWS = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
+  const REFUSAL = (/\n    (return \{ ok: false, code: 'claim_not_saved', id, error: '[^'\n]+' \};)\n/.exec(SHS) || [])[1] || '';
+  const UNSAVED = mutantCopies('wake-claim-unsaved', REPO).load('src/server/stash-handover.js', anchored(SHS, SAVED, `    ${REFUSAL}\n`, 'claim-unsaved'), 'claim-unsaved');
+  const run = async (tag, X, mod = DWO) => {
+    const R = rig(tag, { kept: { [X]: RESTART }, shMod: UNSAVED, mod });
+    R.result(X, 'jb-u', 'nightly report', 'done'); await R.at(10);
+    const ln = R.lines[0] && R.lines[0].line, end = R.wakes.find((w) => w.cid === X && w.outcome === 'failed') || null;
+    return { reopens: R.reopens.length, posts: R.posts.length, line: ln && ln.refused ? { code: ln.refused.code, why: ln.params.why } : null, end: end && { code: end.code, why: end.why }, stash: R.deliver.stashCount(X), claimed: R.deliver.claimedCount(X), charged: R.notes.length };
+  };
+  const words = 'the hand-over could not be saved to disk in time, so nothing was sent — the notices keep waiting';
+  const g = await run('ho-unsaved', cidOf(150));
+  ok(REFUSAL.includes(words) && g.reopens === 1 && g.posts === 0 && g.charged === 0 && !!g.line && g.line.code === 'handover_failed' && g.line.why === words && g.stash === 1 && g.claimed === 0,
+    '⑫b a claim not on disk after the resume ⇒ nothing posted, nothing charged; the now-live window says it in the hand-over\'s own words; the words wait, unclaimed, for its next turn', g);
+  const MUTE = mutantCopies('wake-unsaved-mute', REPO).load('src/server/delivery-wake.js', anchored(DWS, "const why = (ho && ho.error) || 'the hand-over did not land';", "const why = 'the hand-over did not land';", 'unsaved-mute'), 'unsaved-mute');
+  const x = await run('ho-unsaved-mute', cidOf(151), MUTE);
+  ok(x.reopens === 1 && x.posts === 0 && !!x.line && x.line.why === 'the hand-over did not land', `⑫b RED CONTROL (the hand-over's words dropped): the window says «${x.line && x.line.why}» — nobody reads that the disk did not take it`, x);
+}
 
 console.log('⑬ a wake that joins a key\'s resume looks again');
 {
@@ -845,7 +866,7 @@ console.log('㉑b a claim taken is ALWAYS ended; a delivery reopens only a kind 
       const bounded = await fact(() => R.wakes.some((w) => w.cid === X && w.code === 'start_bound'));   // the line's bound ANSWERED while the reopen is held
       open();   // the leg's own hand releases the reopen: it answers AFTER the bound, by construction
       const ended = await fact(() => R.reopens.length === 1 && R.inReopen === 0);
-      const landed = !words || await fact(() => R.framesTo(X).length > 0);   // the late rest's words (a red that never hands them asks no such fact)
+      const landed = !words || await fact(() => R.framesTo(X).length > 0 && R.deliver.stashCount(X) === 0 && R.deliver.claimedCount(X) === 0 && R.view.inFlightCount() === 0);   // the late rest's words, and its END: a hand-over ends once its record is on disk (B-574d) — a red that never hands them asks no such fact
       const wrote = !end || await fact(() => R.wakes.filter((w) => w.cid === X).length > 1);   // the cure's own late end
       const again = R.view.claimForWake(X);
       if (again.ok) R.view.releaseWake(X, again);

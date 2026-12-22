@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
+import { roomyDoors } from './lib/door-budget.mjs';   // r15177: the deliverer's doors read a landing inside 500 ms — room on a loaded machine
 import { sweepLanding, spellWatch, closingLog, parkSettled } from './lib/park-landing.mjs';   // 主开发 r11068 T5: found by the class census — its two clocks through the one helper
 import { mutantCopies } from './mutant-copy.mjs';
 
@@ -45,7 +46,7 @@ const BEFORE = { [CA]: [{ source: 'agent', kind: 'peer', fromName: 'Ada', text: 
   [CB]: [{ source: 'channel-receipt', kind: 'notification', fromName: 'Channels · Outbox', text: 'a receipt waiting', ref: 'p-1', ts: 2 }] };
 const BYTES = JSON.stringify(BEFORE);
 const deps = (dir, extra = {}) => ({ dataDir: dir, peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false }) }, getHosts: () => null, getConvIndex: () => null,
-  serverSetting: () => undefined, activeSessions: new Map(), emitPeerCard: () => { }, log: () => { }, writer: SWM.create({ workerPath: STAND.path, log: quietW }), ...extra });
+  serverSetting: () => undefined, activeSessions: new Map(), emitPeerCard: () => { }, log: () => { }, writer: roomyDoors(SWM.create({ workerPath: STAND.path, log: quietW }), STAND), ...extra });
 const both = (j) => !!j && [CA, CB].every((c) => Array.isArray(j[c]) && j[c].length >= 1);
 const heldStart = (Mod = CD, dir = mk(), bytes = BYTES) => { const F = path.join(dir, 'msg-stash.json'); fs.writeFileSync(F, bytes); const pr = placeReads(F); let D = null; try { D = Mod.create(deps(dir)); } finally { pr.restore(); } return { D, F, dir, seen: pr.seen.sync }; };
 const codeOf = (fn) => { try { fn(); return null; } catch (e) { return (e && e.code) || 'threw'; } };

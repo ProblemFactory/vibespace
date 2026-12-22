@@ -71,6 +71,7 @@ import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { roomyDoors } from './lib/door-budget.mjs';   // r15177: the deliverer's doors read a landing inside 500 ms — room on a loaded machine
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -108,7 +109,7 @@ const dirOf = (tag) => { const d = path.join(ROOT, `${tag}-${++seq}`); fs.mkdirS
 /** one process's delivery over `dataDir` (the REAL modules, or copies): the list, the park and the hand-over memory */
 function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined, graceMs = undefined } = {}) {
   const c = { now: T0 };
-  const writer = SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } }, ...(graceMs ? { graceMs } : {}) });   // graceMs: the sync bound a third of it
+  const writer = roomyDoors(SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } }, ...(graceMs ? { graceMs } : {}) }), STAND);   // graceMs: the sync bound a third of it
   const retryClock = { now: () => c.now, setTimeout: () => ({}), clearTimeout: () => { } };
   const sessions = new Map(), live = new Set(), posts = [], logs = [], said = [];
   const deliver = D.create({

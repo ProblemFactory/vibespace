@@ -127,6 +127,37 @@ const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
     `r10825 CENSUS: ${suites.length} suite(s) settle the deliverer's retries (${suites.map((x) => x.f.replace(/\.mjs$/, '')).join(', ')}) — ${named.length ? `NAMED, with no helper: ${named.join(', ')}` : 'every one through the ONE helper, scripts/lib/park-landing.mjs'}; CONTROL: a planted settle with no helper is ${ctl.bare ? 'named' : 'NOT named'}, one through a rig module that imports it is ${ctl.viaRig ? 'not' : 'NAMED'}; r11068 T5: a planted suite firing timers on its own clock is ${ctl.ownClock ? 'found' : 'NOT found'}, a planted bare settle beside the helper's import is ${ctl.bareAt ? 'named' : 'NOT named'}`, named);
 }
 
+// 主开发 r15177 — THE SECOND CLASS, BESIDE IT: every suite that MAKES a deliverer (itself, or through a module of scripts/ it imports) and names
+// the list's file or the park's reads what a door left on disk — and those doors wait 500 ms (B-574d SET TWO), which a loaded machine crosses.
+// It takes the rig's room through the ONE helper, scripts/lib/door-budget.mjs (its own import, or a module's), or says why it needs none
+// («door-budget: none — <why>», in its text). One that does neither is NAMED. A census that only spells the paths makes no deliverer.
+{
+  const SCRIPTS = path.join(REPO, 'scripts'), HELPER = 'lib/door-budget.mjs', NONE = 'door-budget: none —';
+  const codeOf = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/^\s*\/\/.*$/, '')).join('\n');
+  const text = (rel) => { try { return fs.readFileSync(path.join(SCRIPTS, rel), 'utf8'); } catch { return ''; } };
+  const importsOf = (t) => [...t.matchAll(/^import\s(?:[^'"\n]*\sfrom\s+)?['"](\.\.?\/[^'"\n]+)['"]/gm)].map((m) => m[1]);
+  /** every module of scripts/ a text imports, the ones those import too → Map(path under scripts/ → its code) */
+  const reach = (t, here, seen = new Map()) => { for (const imp of importsOf(t)) { const rel = path.posix.normalize(path.posix.join(path.posix.dirname(here), imp)); if (seen.has(rel) || rel.startsWith('..')) continue; const tt = text(rel); seen.set(rel, codeOf(tt)); reach(tt, rel, seen); } return seen; };
+  const PATHED = 'conversation-deliver.js';
+  const makes = (c) => { if (!c.includes(PATHED)) return false; if (/require\([^;\n]{0,120}conversation-deliver\.js/.test(c)) return true;
+    return [...c.matchAll(/\b(\w+) = '[^'\n]*conversation-deliver\.js'/g)].some((m) => c.includes(`require(path.join(REPO, ${m[1]}))`)); };
+  const names = (c) => c.includes('msg-stash.json') || c.includes('msg-retry.json');
+  const verdict = (t, here) => { const own = codeOf(t), mods = reach(t, here), rest = [...mods].filter(([rel]) => rel !== HELPER).map(([, c]) => c);
+    if (![own, ...rest].some(makes) || ![own, ...rest].some(names)) return null;
+    return mods.has(HELPER) ? 'room' : t.includes(NONE) ? 'none' : 'NAMED'; };
+  const rows = fs.readdirSync(SCRIPTS).filter((f) => /^test-.*\.mjs$/.test(f)).map((f) => ({ f, v: verdict(text(f), f) })).filter((x) => x.v);
+  const of = (v) => rows.filter((x) => x.v === v).map((x) => x.f.replace(/\.mjs$/, ''));
+  const load = "const D = require(path.join(REPO, 'src/server/conversation-deliver.js'));\n", loadBy = "const DP = 'src/server/conversation-deliver.js';\nconst D = require(path.join(REPO, DP));\n", reads = "fs.readFileSync(path.join(dir, 'msg-stash.json'));\n";
+  const ctl = {
+    bare: verdict(load + reads, 'test-planted.mjs'), byConst: verdict(loadBy + reads, 'test-planted.mjs'), viaWorld: verdict("import { mkReal } from './msg-world-planted.mjs';\n" + load + reads, 'test-planted.mjs'),
+    own: verdict("import './lib/door-budget.mjs';\n" + load + reads, 'test-planted.mjs'), viaLib: verdict("import { closingLog } from './lib/park-landing.mjs';\n" + load + reads, 'test-planted.mjs'),
+    says: verdict('// ' + NONE + ' planted\n' + load + reads, 'test-planted.mjs'), spells: verdict("const ROWS = [['src/server/conversation-deliver.js', 'msg-stash.json']];\n", 'test-planted.mjs'),
+  };
+  const planted = ctl.bare === 'NAMED' && ctl.byConst === 'NAMED' && ctl.viaWorld === 'NAMED' && ctl.own === 'room' && ctl.viaLib === 'room' && ctl.says === 'none' && ctl.spells === null;
+  ok(of('NAMED').length === 0 && of('room').length >= 20 && planted,
+    `r15177 CENSUS: ${rows.length} suite(s) make a deliverer and name the list's file or the park's — ${of('NAMED').length ? `NAMED, with no room and no reason: ${of('NAMED').join(', ')}` : `${of('room').length} through scripts/lib/door-budget.mjs, ${of('none').length} saying why not (${of('none').join(', ')})`}; CONTROL: a planted one with neither is ${ctl.bare === 'NAMED' && ctl.byConst === 'NAMED' ? 'named, its path in the call or in a name' : 'NOT named'}; its own import, a module's, or its reason ${ctl.own === 'room' && ctl.viaLib === 'room' && ctl.says === 'none' ? 'answers for it' : 'does NOT answer'}; one that only spells the paths is ${ctl.spells === null ? 'none of them' : 'FOUND'}`, { named: of('NAMED'), ctl });
+}
+
 console.log(`\n  · the park landing waits (r10615): ${landingStats.waited} of ${landingStats.asked} fired timers found the park's write at the writer and waited, ${landingStats.ms} ms in all`);
 console.log(`  · the narrower landings (r10947): ${spellStats.waited} of ${spellStats.asked} asks found a stamp spell open and waited, ${spellStats.ms} ms in all; ${spellStats.held} met a hold the leg placed`);
 console.log(`\n${pass} passed, ${fail} failed${unformedTail()}`);

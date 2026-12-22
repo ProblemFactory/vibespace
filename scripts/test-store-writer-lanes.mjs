@@ -691,7 +691,7 @@ parentPort.on('message', (m) => {
         const ended = (n) => evs(dir).some((e) => e.ev === 'end' && e.name === n);
         if (turns) await timerTurns(turns); else await until(() => ended('msg-stash.json'), 'the handed write on a fresh thread');
         const out = { stashEnded: ended('msg-stash.json'), stashBegun: evs(dir).some((e) => e.ev === 'begin' && e.name === 'msg-stash.json'), hungEnded: ended('hung.json'), said: said.filter((l) => /hung\.write's write has been in flight/.test(l)).length, fails };
-        out.named = (w.flushSync([hung], { budgetMs: 1, waitedBy: 'the suite' }).left || []).map((x) => `${x.name}: ${x.why}`); out.hungStill = !evs(dir).some((e) => e.ev === 'end' && e.name === 'hung.json');
+        out.named = (w.flushSync([hung], { budgetMs: 0, waitedBy: 'the suite' }).left || []).map((x) => `${x.name}: ${x.why}`); out.hungStill = !evs(dir).some((e) => e.ev === 'end' && e.name === 'hung.json');
         fs.writeFileSync(path.join(dir, 'release'), '1');
         out.settled = await until(() => !w.pending(hung) && !w.pending(stash), 'both answered after the release', 8000).then(() => true, () => false);
         out.disk = [hung, stash].every((f) => fs.existsSync(f));

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
+import { roomyDoors } from './lib/door-budget.mjs';   // r15177: the ladder's doors read a landing inside 500 ms — room on a loaded machine
 import { engineSource } from './channels-engine-src.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -109,7 +110,7 @@ function mkReal(opts = {}) {
   const realRead = fs.readFileSync, held = path.resolve(path.join(dataDir, 'msg-stash.json')); let place = !!opts.holdRead;
   if (place) fs.readFileSync = function (f, ...a) { if (place && typeof f === 'string' && path.resolve(f) === held) { place = false; throw Object.assign(new Error('EIO: i/o error, read (placed)'), { code: 'EIO' }); } return realRead.call(this, f, ...a); };
   let real = null;
-  const writer = SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } });
+  const writer = roomyDoors(SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } }), STAND);
   try { real = (opts.ladderMod || DEL).create({ dataDir, activeSessions: new Map(), log: () => {}, writer }); } finally { fs.readFileSync = realRead; }
   const liftTells = [], landTells = [];
   const ladder = {

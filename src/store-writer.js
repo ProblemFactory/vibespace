@@ -233,6 +233,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     w.on('exit', () => sideEnded(l, side));
     l.worker = null; l.S = null; l.inflight = null; l.posted = 0; l.heldBy = null;
     const file = f.name, s = stores.get(file);
+    if (s && s.sideSaid) return true;   // B-574d (主开发 r15177): said once a spell for a file — a storage that holds each of its writes past the second said it at every one; `finish` ends the spell at the file's first quick landing
+    if (s) s.sideSaid = true;
     say(`[store-write] ${storeWordOf(s, file)}'s write has been in flight ${((now() - f.startedAt) / 1000).toFixed(1)} s — the ${threadWord(l)} goes on with a fresh thread; that write keeps its own, its store waits for its answer`);
     return true;
   }
@@ -269,8 +271,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (m.ev === 'unlinked') { const f = side.inflight; side.inflight = null; sideOver(l, side); const s = stores.get(f.name); if (s && s.forgotten) stores.delete(f.name); schedule(); return; }   // r10348 (1): a sidelined removal answered from its own reply
     if (m.ev !== 'written') return;
     const f = side.inflight; side.inflight = null;
-    const s = stores.get(f.name);
-    if (s) finish(s, m.err, m.ms, f.size, f.since, false, f.append, null, f.as, f.land);
+    const s = stores.get(f.name), sideSaid = !!(s && s.sideSaid);
+    if (s) { finish(s, m.err, m.ms, f.size, f.since, false, f.append, null, f.as, f.land); s.sideSaid = sideSaid; }   // this landing is the one that was late: it ends no spell
     // r8169 (2): AN UNLINK IS NEVER UNDONE BY A RENAME THAT LANDS AFTER IT — a store forgotten while its write hung on this thread: its file
     // goes again, on this same thread, the file fenced (the sidelined entry holds it) until the unlink's answer
     if (s && s.forgotten && !m.err && !f.append) {
@@ -795,6 +797,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (err) { fail(s, since, err); return; }   // r6005: a write that FAILED records nothing
     if (land !== undefined) s.landedKey = land;   // r6005: A LANDING RECORDS WHAT THAT WRITE CARRIED — never what was handed last
     if (s.exclusive && !append) s.exclusive = false;   // B-f276 1b: its first whole write landed — the file is its store's own now
+    if (s.sideSaid && ms < SIDELINE_AFTER_MS) s.sideSaid = false;
     s.failures = 0; s.failedAt = null; s.lastEndAt = now(); if (!append) s.bytes = size; s.writes++; s.bytesWritten += size; s.lastMs = ms; s.maxMs = Math.max(s.maxMs, ms);
     if (!onMain) LC.max('writeMaxMs', ms);   // loop-day-report M5: the hour's longest write on the writer thread
     if (Number.isFinite(since)) s.ageMaxMs = Math.max(s.ageMaxMs || 0, s.lastEndAt - since);   // round 3: the MEASURED age of its oldest change when it reached the disk

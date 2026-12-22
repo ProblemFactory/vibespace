@@ -1327,12 +1327,12 @@
   "stops": "a ref'd entry taken back and refused by name"
  },
  {
-  "key": "msg-stash · src/server/conversation-deliver.js · create > takeDroppedAgent · flush()",
+  "key": "msg-stash · src/server/conversation-deliver.js · create > takeDroppedAgent · handStash()",
   "verdict": "none",
   "why": "a kill re-tells the line"
  },
  {
-  "key": "msg-stash · src/server/conversation-deliver.js · create > seenDropped · flush()",
+  "key": "msg-stash · src/server/conversation-deliver.js · create > seenDropped · handStash()",
   "verdict": "none",
   "why": "a kill re-shows the count"
  },
@@ -1346,7 +1346,7 @@
   "verdict": "waits",
   "why": "the claim and its release are handed; the hand-over's post waits off the loop for the claim's landing, bounded",
   "at": "src/server/stash-handover.js:try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }",
-  "branch": "src/server/stash-handover.js:    if (!ok) { const k = prep.shownStashed.length;",
+  "branch": "src/server/stash-handover.js:      if (!ok) { const h = typeof d.stashHealth === 'function' ? d.stashHealth() : null;",
   "stops": "the post's wait, then it goes on, said"
  },
  {
@@ -1376,16 +1376,23 @@
   "stops": "the unwritten event: its producer told not on disk"
  },
  {
-  "key": "msg-stash · src/server/conversation-deliver.js · create > redactStash · writeStashNow()",
-  "verdict": "sync-last",
-  "why": "a clear is a person's act: its words leave the disk before the clear returns (the answer lane's synchronous flush)",
-  "at": "src/server/conversation-deliver.js:try { r = SW().flushSync([f], { waitedBy,"
+  "key": "msg-stash · src/server/conversation-deliver.js · create > redactStash · handStash()",
+  "verdict": "waits",
+  "why": "a clear is a person's act: its write is handed, and the clear's answer waits off the loop for its landing, bounded",
+  "at": "src/server/record-clear.js:for (const [wait, words] of copies) wait((ok) => one(ok, words));",
+  "branch": "src/server/record-clear.js:      if (!saved && res.ok) res.notOnDisk = true;",
+  "stops": "a bare «cleared»: the answer says not on disk yet"
  },
  {
   "key": "msg-stash · src/server/conversation-deliver.js · create > liftStash · writeStashNow()",
   "verdict": "sync-last",
   "why": "the lift's one write of the list; its landing tells the lift's listeners",
   "at": "src/server/conversation-deliver.js:try { r = SW().flushSync([f], { waitedBy,"
+ },
+ {
+  "key": "msg-stash · src/server/conversation-deliver.js · create > flushAtStop · handStash()",
+  "verdict": "none",
+  "why": "a lift's dropped marks; no answer"
  },
  {
   "key": "msg-stash · src/server/conversation-deliver.js · create > flushAtStop · flush()",

@@ -676,6 +676,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   const { CLEARED_TEXT } = require(path.join(REPO, 'src/record-clear.js'));
   const n = R.deliver.redactStash((e) => (e && typeof e.fromName === 'string' && /dc-watch/.test(e.fromName) ? { text: CLEARED_TEXT, fromName: 'Background Work · ' + CLEARED_TEXT } : null), { jobIds: ['jb-1'] });
   const e = R.deliver.retryPeek(R.cid)[0];
+  await R.deliver.whenRetryOnDisk({ timeoutMs: 5000 });   // B-574d SET TWO: a clear's write of the park is handed — its landing first (the clear's own answer waits for it: test-delivery-short-waits W7)
   const { vibespaceNoticeText: headed } = require(path.join(REPO, 'src/notification-senders.js'));
   ok(n === 1 && e.text === headed(CLEARED_TEXT) && e.fromName === 'Background Work · ' + CLEARED_TEXT && !e.cardText && JSON.parse(fs.readFileSync(path.join(R.dir, 'msg-retry.json'), 'utf-8'))[R.cid][0].text === headed(CLEARED_TEXT), '(r) a clear rewrites the parked copy (the sentence under the ladder\'s head, the fromName, the card text dropped) and it is on disk', JSON.stringify({ n, e: { text: e.text, fromName: e.fromName } }));
   R.session._isStreaming = false; R.setAnswer(async () => ({ ok: true, phase: 'written' }));
@@ -1012,7 +1013,7 @@ await (async () => {
   {
     const SHSRC = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf-8');
     const KEEP_A = "    rec.jobsOwed = true;\n    if (!jm || typeof jm.afterNotifsLanded !== 'function') return;";
-    const SHX = mutantCopies('ntr-ho-drop', REPO).load('src/server/stash-handover.js', anchored(SHSRC, KEEP_A, "    rec.jobs = []; return;   // MUTANT: the copy dropped at the put-back, landed or not", 'the copy waits for the landing'), 'ho-drop-now');
+    const SHX = mutantCopies('ntr-ho-drop', REPO).load('src/server/stash-handover.js', anchored(SHSRC, KEEP_A, "    rec.jobs = []; delete rec.jobsOwed; return;   // MUTANT: the copy dropped at the put-back, landed or not", 'the copy waits for the landing'), 'ho-drop-now');
     const Rx = rig('ride-handover-red'), Hx = heldWriter(), { jm: jmx, job: jobx } = mkJm({ JobManager }, Rx, Hx.W);
     const viewx = SHX.create({ handoverLandMs: 30, activeSessions: Rx.sessions, getDeliver: () => Rx.deliver, getJobs: () => jmx, broadcastSessions: () => { }, renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, dataDir: Rx.dir, log: { log() { }, warn() { } } });
     jmx._stashNotif(Rx.cid, jobx, { what: 'a kept result' }, 'not reachable', { held: { kind: 'not-reachable' } });
@@ -1021,7 +1022,7 @@ await (async () => {
     viewx.restoreHandedOver(Rx.cid, Rx.posts[Rx.posts.length - 1], { kind: 'notification' });
     await memDown(path.join(Rx.dir, 'stash-handover.json'));
     let recx = {}; try { recx = Object.values(JSON.parse(fs.readFileSync(path.join(Rx.dir, 'stash-handover.json'), 'utf-8')))[0] || {}; } catch { }
-    ok(!recx.jobsOwed && (recx.jobs || []).length === 0, '(must 1) CONTROL (a copy that drops the kept copy at the put-back): the copy is GONE while the put-back is not on disk — a kill now loses the job notifications (red)', recx);
+    ok(!recx.jobsOwed && (recx.jobs || []).length === 0, '(must 1) CONTROL (a copy that drops the kept copy at the put-back): the copy is GONE while the put-back is not on disk — a kill now loses the job notifications (red)', JSON.stringify(recx));
   }
   {   // THE MOVED LINE'S MUST 2 (主开发 2026-11-19 22:38Z): while job-notifications.json is HELD the put-back writes nothing — the
       // writer owes nothing for the file, so its ride answered «landed» at once and the hand-over dropped its kept copy (the notices

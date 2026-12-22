@@ -12,20 +12,31 @@
 //   W3 a door inside the spell answers the file's own last word: no failure since — a card's entry KEPT; a write that FAILED — taken back, its
 //      producer told; the folder refused since — taken back too. RED: every skipped wait read as «in flight» — the card's entry kept over a write
 //      that failed; RED: the folder's refusal not asked — kept over a folder nothing is written in
-//   W4 the park's doors and the stamps before a post read ONE spell: a door's wait ran out, the next due post is put back with no wait of its own
+//   W4 the park's doors and the stamps before a post read ONE spell: a door's wait ran out, the next ten parks and the next due posts ask for no
+//      wait of their own. REDS: the park's doors with no spell — a wait at each; the stamps blind to a door's miss — a wait before a post
 //   W5 A PARKED ENTRY'S CLAIM NOT ON DISK POSTS NOTHING (point 5): the press is told, everything keeps waiting, no claim left; once the disk
-//      answers it is posted ONCE, the claim in the file at the post. RED: the post that does not wait for it — the frame leaves over an unstamped file
-//   W6 …the park HELD unread posts (its entries are in memory only)
+//      answers it is posted ONCE, the claim in the file at the post. The hand-over of a RESUMED conversation the same way. REDS: the post that
+//      does not wait for it, on either road — the frame leaves over an unstamped file
+//   W6 …the park HELD unread posts (its entries are in memory only). RED: a hold read as «not on disk» — nothing is posted for as long as it stands
 //   W7 THE CLEAR'S ANSWER WAITS FOR THE LIST AND THE PARK, the loop turning: a hold — «not on disk» at its bound (20 s in the hub, 250 ms here); a landing — the words
 //      in neither file at the answer. RED: the clear that asks the jobs' store alone — «cleared» with the words still in the file
-//   W8 a restore's two files share ONE bound; a memory that missed it is not waited for again inside its own spell
+//   W8 a restore's two files share ONE bound; a memory that missed it is not waited for again inside its own spell. REDS: a bound for each; the
+//      memory's miss opens nothing
 //   W9 the list's healthy landing on this machine, measured and printed (judged nothing)
 //   W10 ANOTHER STORE's WRITE HANGS: a message's door waits its 500 ms behind it, the next ones not at all — and the list lands by itself a second
 //      into that write, which still hangs. RED: a writer whose own clock moves nothing aside — the messages in memory only for as long as it hangs
 //   W11 A DISK THAT LANDS EVERY WRITE OF THE PARK LATER THAN A POST WAITS FOR IT: two waits in thirty seconds, then the posts wait for their end.
 //      RED: the second miss reads nothing — a wait at every landing, the loop held most of the time and nothing posted
+//   W12 THE STOP AND THE START WAIT THE WRITER'S OWN BOUND, INSIDE A SPELL TOO (主开发 r15177: that is where memory is lost): the list and the park
+//      are on disk when the stop's calls return; an earlier hand-over's claims are released on disk when the start answers. REDS, one a file:
+//      the short bound there — what was said last is in no file when the process ends; the claims still stand in the file
+//   W13 THE AUTOMATIC HAND-OVERS TRY AGAIN BY THEMSELVES after a claim not saved (nobody may type there): the one armed at a turn's end, at 30 s
+//      then a minute, said once; the one of a conversation owed a wake, at its chain's next step. REDS: the miss ends either — no look is left
+//   W14 a write that hangs again and again is moved aside each time and SAID ONCE, until one of its landings is quick. RED: said every time
+//   W15 a claim that FAILED names a code, else the error's NAME, never its message. RED: the message — a path in the journal
 // A HEALTHY phase runs with the writer's clock slowed (its 500 ms pass in ten seconds of this machine's time), so a loaded machine misses no
 // bound the leg did not place; a wait runs out only over a hold the leg placed and lifts itself, the clock run ten times faster meanwhile.
+// door-budget: none — this suite JUDGES the bounds that helper widens, over writers of its own.
 // Run: node scripts/test-delivery-short-waits.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -34,6 +45,8 @@ import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { parkLanding } from './lib/park-landing.mjs';
+import { placedOn } from './lib/door-budget.mjs';   // its reader of the stand-in's switches alone: no writer of this suite is handed to it (the head's «none»)
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -64,40 +77,44 @@ let seq = 0;
 const HEALTHY = 0.05, PLACED = 10;   // the writer's clock against this machine's: slowed while nothing is held, fast over a placed hold
 /** one hub's delivery over its own folder. `speed(k)`: the WRITER's clock runs k times real time from here on (never back) — the deliverer's own
  *  clock is the suite's (`c.now`), so a spell of thirty seconds is a number, never a wait */
-function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined, claimLandMs = 150, plant = null } = {}) {
+function rig({ D = DELIVER, S = SH, C = CLEAR, W = SWM, clearLandMs = undefined, claimLandMs = 150, plant = null, jm = null } = {}) {
   const dir = path.join(ROOT, 'r' + (++seq)); fs.mkdirSync(dir, { recursive: true });
-  if (plant) plant(dir);
   const stand = STANDS.make(path.join(dir, 'ctl')), c = { now: T0, timers: [] };
   let k0 = HEALTHY, r0 = Date.now(), base = 1e9;
   const clockNow = () => base + (Date.now() - r0) * k0, speed = (k) => { base = clockNow(); r0 = Date.now(); k0 = k; };
-  const writer = W.create({ workerPath: stand.path, log: { warn() { }, log() { }, error() { } }, now: clockNow });
+  if (plant) plant(dir, stand, speed);
+  const written = [], writer = W.create({ workerPath: stand.path, log: { warn: (l) => written.push(String(l)), log() { }, error() { } }, now: clockNow });
   const asked = [], real = writer.flushSync;   // every synchronous wait a door asked: its file, the bound it named, whether it landed
   writer.flushSync = function (names, o) { const r = real.call(this, names, o), file = path.basename(String((names || [])[0] || '')); asked.push({ file, budgetMs: o && o.budgetMs != null ? o.budgetMs : null, landed: !!r && !(r.left || []).length }); return r; };
   const waits = (file) => asked.filter((x) => x.file === file);
-  const sessions = new Map(), live = new Set(), posts = [], logs = [], said = [];
+  const sessions = new Map(), live = new Set(), posts = [], logs = [], said = [], later = [], post = { misses: false };   // misses: an agent that does not answer — a transient miss, so the ladder parks the delivery
+  const schedule = (fn, ms) => { if (ms < 1000) { const t = setTimeout(fn, ms); t.unref?.(); return t; } later.push({ fn, ms }); return null; };   // the view's own looks of a second or more: kept, run by the leg
   const retryClock = { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + ms, fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } };
   const deliver = D.create({
     dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, retryClock, log: (...a) => logs.push(a.join(' ')), renderBatch: AR.renderMsgStash,
-    peerMsg: { findPeer: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text, park: rowsOf(dir, PARK, peer.name) }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
+    peerMsg: { findPeer: (cid) => (live.has(cid) ? { name: cid, socketPath: '/dev/null', pid: process.pid } : null), postToPeer: async (peer, text) => { if (post.misses) return { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5000 }; posts.push({ cid: peer.name, text, park: rowsOf(dir, PARK, peer.name) }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
     getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
     authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend: () => { }, releaseSpend: () => { }, writer, ...(clearLandMs ? { clearLandMs } : {}),
   });
-  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => null, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, claimLandMs, writer, handoverLandMs: 100, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir: dir });
+  const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, schedule, getJobs: () => jm, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, claimLandMs, writer, handoverLandMs: 100, log: { log: (...a) => said.push(a.join(' ')), warn: (...a) => said.push(a.join(' ')) }, now: () => c.now, dataDir: dir });
   deliver.registerFrameRestorer((cid, text, meta) => view.restoreHandedOver(cid, text, meta));
   deliver.registerOwedWake('test-short', { render: () => ({ text: 'the words of the wake', kind: 'peer', fromName: 'Stand-in' }), fell: () => true, cancelled: () => { } });
   // the person's clear of a job over the REAL clear: its store a stand-in that answers «on disk» at once — what is left to wait for is the delivery's own files
   const jobs = { ready: true, clearJobs: (ids) => { deliver.redactStash((e) => (e && String(e.text || '').includes('CLEAR-ME') ? { text: 'cleared' } : null), { jobIds: ids }); return { cleared: ids.slice(), already: [], unknown: [], refused: [] }; }, persisted: (answer) => { answer(true); return Promise.resolve(true); } };
   const clear = C.create({ getJobs: () => jobs, getHandover: () => view, getDeliver: () => deliver, log: (...a) => logs.push(a.join(' ')) });
   const goLive = (cid) => { live.add(cid); const s = { claudeSessionId: cid, backendSessionId: cid, mode: 'chat', backend: 'claude', name: 'live', _isStreaming: false }; sessions.set('w-' + cid, s); return s; };
-  /** the suite's clock moved to `to`, each timer fired in its order (no landing waited for between them: a leg places its own) */
-  const advanceTo = async (to) => { for (;;) { c.timers.sort((x, y) => x.at - y.at); const t = c.timers[0]; if (!t || t.at > to) break; c.timers.shift(); c.now = Math.max(c.now, t.at); t.fn(); await sleep(2); } c.now = to; await sleep(2); };
+  /** the suite's clock moved to `to`, each timer fired in its order; the park's landing taken after each through the ONE helper (主开发 r10825),
+   *  but where a leg PLACED something on the storage: what stands in flight then is its subject */
+  const advanceTo = async (to) => { for (;;) { c.timers.sort((x, y) => x.at - y.at); const t = c.timers[0]; if (!t || t.at > to) break; c.timers.shift(); c.now = Math.max(c.now, t.at); t.fn(); await sleep(2); if (!placedOn(stand)) await parkLanding(deliver, path.join(dir, PARK), writer); } c.now = to; await sleep(2); };
+  /** a delivery the agent does not take now: the REAL ladder parks it for a retry */
+  const park = async (cid, text) => { post.misses = true; try { return await deliver.deliverToConversation(cid, text, { kind: 'notification', spendReason: 'job-notification', fromName: 'Background Work · made up', retry: { producer: 'test-short', meta: {} } }); } finally { post.misses = false; } };
   const owe = (cid, key, retryInMs = 60_000) => deliver.parkOwedWake(cid, { producer: 'test-short', key, retryInMs, text: 'a wake held for the pace', meta: { k: key } });
   /** PLACED: `file`'s writes held until `lift` — a wait for one of them runs out in 50 ms of this machine's time */
   const hold = (file) => { stand.holdUntil(file); speed(PLACED); };
   const lift = async (file) => { speed(HEALTHY); stand.unhold(file); await landed(); };
   const landed = async () => { await deliver.whenStashOnDisk({ timeoutMs: 8000 }); await deliver.whenRetryOnDisk({ timeoutMs: 8000 }); await new Promise((r) => setImmediate(r)); };
   const end = () => { for (const f of [STASH, PARK, MEMO]) { stand.unhold(f); stand.failOn(f, false); } try { deliver.closeRetries(); } catch { /* ends */ } try { writer.stop(); } catch { /* ends */ } };
-  return { dir, stand, c, writer, asked, waits, deliver, view, clear, posts, logs, said, goLive, advanceTo, owe, landed, speed, hold, lift, end };
+  return { dir, stand, c, writer, written, later, post, park, asked, waits, deliver, view, clear, posts, logs, said, goLive, advanceTo, owe, landed, speed, hold, lift, end };
 }
 
 const SKIP_LINE = "      const skip = !full && inSpell(f);\n";
@@ -105,6 +122,15 @@ const IN_SPELL = "if (!s.landed || nowMs() - s.at < SPELL_FLOOR_MS) return true;
 const LAST_WORD = "landingOwed = true; stashInFlight = !lastWriteError && !folderRefused(); return false; }";
 const SLOW_LEFT = 'return s && s.again ? ';
 const PARK_WAIT = "    if (await park) return null;\n";
+const PARK_SPELL = "    const skip = !stamp && budgetMs > 0 && inSpell(retryFile);\n";
+const STUCK = ' || spellStuck(retryFile) || slowLeft(retryFile) > 0;';
+const WAKE_UNSAVED = '      if (unsaved) return unsaved;   // B-574d SET TWO, the same law';
+const UNREAD_POSTS = 'release.onDisk = ({ timeoutMs = 3000 } = {}) => (onDisk ? Promise.resolve(true)';
+const ONE_ROOM = "      if (f !== stashFile) { room = Math.max(1, (r.budgetMs - r.ms) || 1);";
+const MEMO_SPELL = "if (!full && !r.deferred && ranOut((r.left || []).find((x) => x.file === f))) openSpell(f); }\n";
+const STOP_LIST = "flush('the list\\'s own flush (the stop)', { full: true })", STOP_PARK = "writeRetryNow('msg-retry.json: the stop', { budgetMs: null })", START_LIST = "of an earlier hand-over', { full: true })";
+const ARMED_AGAIN = "    if (r && r.code === 'claim_not_saved') { armAgain(cid, why, r); return; }\n", CHAIN_AGAIN = " || r.code === 'claim_not_saved')) { next = [step + 1, null]; return; }";
+const SIDE_ONCE = '    if (s && s.sideSaid) return true;', FAILED_NAME = "`could not be written (${h.code || h.name || 'an error'})`";
 const COPIES = "    const copies = !touched.memory ? [] : [[getHandover, 'the memory of delivered hand-overs'], [getDeliver, 'the messages waiting for conversations']]";
 
 console.log('W1 a storage that does not answer: one short wait a spell, never one a message');
@@ -163,15 +189,15 @@ console.log('W3 a door inside the spell answers the file\'s own last word');
       const word = r.writer.whyNotDurable; r.writer.whyNotDurable = () => ({ why: 'failed', code: 'EFOLDER' });   // PLACED: another store's write found the folder replaced
       const f = card('p-folder'), keptFolder = has('p-folder'); r.writer.whyNotDurable = word;
       r.stand.failOn(STASH, true); r.stand.unhold(STASH);   // the same write answers now: REFUSED
-      const refused = await until(() => !!r.deliver.stashHealth().error && !r.deliver.stashHealth().owed);
+      const refused = await until(() => r.deliver.stashHealth().since != null);   // the write itself FAILED (an owed one has an error and no instant)
       const b = card('p-failed'), keptFailed = has('p-failed'), waited = r.waits(STASH).length - n;
       r.stand.failOn(STASH, false);
-      return { refused, waited, held: { stored: a && a.stored, kept: keptHeld, why: String((a && a.why) || '') }, folder: { stored: f && f.stored, kept: keptFolder }, failed: { stored: b && b.stored, kept: keptFailed } };
+      return { refused, waited, held: { stored: a && a.stored, kept: keptHeld, why: String((a && a.why) || '') }, folder: { stored: f && f.stored, threw: !!(f && f.threw), kept: keptFolder }, failed: { stored: b && b.stored, threw: !!(b && b.threw), kept: keptFailed } };
     } finally { r.end(); }
   };
   const w = await run(DELIVER);
   if (!w.refused) ok(false, 'W3 NOT FORMED: the placed refusal never answered', w);
-  else ok(w.waited === 0 && w.held.stored === false && w.held.kept && w.folder.stored === false && !w.folder.kept && w.failed.stored === false && !w.failed.kept, 'W3 three receipts with a card, all inside the spell, none waited for: the write still in flight — kept, «not on disk yet»; the folder refused since, the write refused since — taken back, their cards told', w);
+  else ok(w.waited === 0 && w.held.stored === false && w.held.kept && w.folder.threw && !w.folder.kept && w.failed.threw && !w.failed.kept, 'W3 three receipts with a card, all inside the spell, none waited for: the write still in flight — kept, «not on disk yet»; the folder refused since, the write refused since — taken back, their cards told by a throw', w);
   PLANTS.clear();
   const x = await run(copyOf(DP, [[LAST_WORD, `landingOwed = true; stashInFlight = !(${MARK('W3')}); return false; }`]], 'every skipped wait read as in flight'));
   if (x.refused) redIf('W3', x.failed.kept === true, 'W3 RED CONTROL (every skipped wait read as «in flight»): the receipt is kept over a write that failed — its card says it waits', x);
@@ -182,35 +208,48 @@ console.log('W3 a door inside the spell answers the file\'s own last word');
 
 console.log('W4 the park\'s doors and the stamps before a post read one spell');
 {
-  const r = rig({});
-  try {
-    const C = cidOf(40), E = cidOf(41); r.goLive(C); r.goLive(E);
-    r.owe(C, 'k-1'); await r.landed(); const n0 = r.waits(PARK).length;
-    r.hold(PARK); r.owe(E, 'k-2');   // a delivery's park over a storage that holds it: its wait runs out
-    const door = r.waits(PARK).slice(n0);
-    await r.advanceTo(T0 + 61_000);   // both fall due: each stamp before its post reads the same spell
-    const stamps = r.waits(PARK).length - n0 - door.length, posted = r.posts.length;
-    await r.lift(PARK); await r.advanceTo(r.c.now + 1); await until(() => r.posts.length >= 2);
-    ok(door.length === 1 && door[0].budgetMs === 500 && !door[0].landed && stamps === 0 && posted === 0 && r.posts.length === 2, `W4 a parked delivery's wait ran out (${door.length} wait of ${door[0] && door[0].budgetMs} ms); the two posts due after it were put back with no wait of their own (${stamps}), nothing posted (${posted}); the landing sent each once (${r.posts.length})`, { door, stamps, posted, after: r.posts.length });
-  } finally { r.end(); }
+  const run = async (D) => {
+    const r = rig({ D });
+    try {
+      const C = cidOf(40), E = cidOf(41), more = [...Array(10)].map((_, i) => cidOf(400 + i)); for (const c of [C, E, ...more]) r.goLive(c);
+      r.owe(C, 'k-1'); await r.landed(); const n0 = r.waits(PARK).length;
+      r.hold(PARK); r.owe(E, 'k-2');   // a delivery's park over a storage that holds it: its wait runs out
+      const door = r.waits(PARK).slice(n0);
+      more.forEach((c, i) => r.owe(c, `m-${i}`, 3_600_000));   // ten more parks: the same spell
+      const doors = r.waits(PARK).length - n0 - door.length, n1 = r.waits(PARK).length;
+      await r.advanceTo(T0 + 61_000);   // C and E fall due: each stamp before its post reads the same spell
+      const stamps = r.waits(PARK).length - n1, posted = r.posts.length;
+      await r.lift(PARK); await r.advanceTo(r.c.now + 1); await until(() => r.posts.length >= 2);
+      return { door, doors, stamps, posted, after: r.posts.length };
+    } finally { r.end(); }
+  };
+  const w = await run(DELIVER);
+  ok(w.door.length === 1 && w.door[0].budgetMs === 500 && !w.door[0].landed && w.doors === 0 && w.stamps === 0 && w.posted === 0 && w.after === 2, `W4 a parked delivery's wait ran out (${w.door.length} wait of ${w.door[0] && w.door[0].budgetMs} ms): ten more parks asked for none (${w.doors}), the two posts due after it were put back with none (${w.stamps}), nothing posted (${w.posted}); the landing sent each once (${w.after})`, w);
+  PLANTS.clear();
+  const x = await run(copyOf(DP, [[PARK_SPELL, `    const skip = ${MARK('W4d')};\n`]], 'the park\'s doors with no spell'));
+  redIf('W4d', x.doors === 10, `W4 RED CONTROL (the park's doors with no spell): the loop waited ${x.doors} more times, once a park`, x);
+  PLANTS.clear();
+  const y = await run(copyOf(DP, [[STUCK, ` || ${MARK('W4s')};`]], 'the stamps blind to a door\'s miss'));
+  redIf('W4s', y.stamps >= 1 && y.posted === 0, `W4 RED CONTROL (the stamps blind to a door's miss): a due post waited on the loop again (${y.stamps})`, y);
 }
 
 console.log('W5 a parked entry\'s claim not on disk posts nothing; on disk, it posts once');
 {
-  const run = async (S) => {
+  const run = async (S, { resumed = false } = {}) => {
     const r = rig({ S });
     try {
       const C = cidOf(50); r.goLive(C);
-      await r.deliver.deliverToConversation(C, 'a made-up report', { kind: 'notification', spendReason: 'job-notification', fromName: 'Background Work · made up' });   // posted: the floor holds the next one
-      await r.deliver.deliverToConversation(C, 'a second made-up report', { kind: 'notification', spendReason: 'job-notification', fromName: 'Background Work · made up' });
+      // the two roads of a hand-over: a press, and the one after a resume (its claim taken before the reopen — delivery-wake.js)
+      const hand = async () => { if (!resumed) return r.view.handOver('w-' + C); const cl = r.view.claimForWake(C); return cl.ok ? r.view.handOverWake(C, cl, { reason: 'job-notification' }) : cl; };
+      await r.park(C, 'a second made-up report');
       r.deliver.stashFor(C, msg('a made-up message')); await r.landed();
       const parked = r.deliver.retryEntries(C).length, n0 = r.posts.length;
       r.stand.clearApplied(PARK); r.hold(PARK);   // PLACED: the claim's write held
-      const w0 = r.waits(PARK).length, a = await r.view.handOver('w-' + C), waits = r.waits(PARK).length - w0;
+      const w0 = r.waits(PARK).length, a = await hand(), waits = r.waits(PARK).length - w0;
       const first = { code: a && a.code, posted: r.posts.length - n0, stamp: r.posts.length > n0 ? r.posts[r.posts.length - 1].park.filter((e) => e.ho).length : null, parked: r.deliver.retryEntries(C).length, claimed: r.deliver.retryEntries(C).filter((e) => e.ho).length, listed: r.deliver.stashEntries(C).filter((e) => !e.ho).length };
       const said = r.said.filter((l) => /still being retried is not on disk within .* nothing is posted/.test(l)).length;
       await r.lift(PARK);
-      let b = null; for (let k = 0; k < 60; k++) { b = await r.view.handOver('w-' + C); if (!b || b.ok || b.code !== 'claim_not_saved') break; }   // a loaded machine may miss the claim's 150 ms: the press again, as a person's
+      let b = null; for (let k = 0; k < 60; k++) { b = await hand(); if (!b || b.ok || b.code !== 'claim_not_saved') break; }   // a loaded machine may miss the claim's 150 ms: the press again, as a person's
       await r.landed();
       const p = r.posts[r.posts.length - 1];
       return { formed: r.stand.applied(PARK).includes('hold'), parked, waits, first, again: { ok: !!(b && b.ok), posted: r.posts.length - n0, stamp: p ? p.park.filter((e) => e.ho).length : null, both: !!p && p.text.includes('a second made-up report') && p.text.includes('a made-up message'), left: rowsOf(r.dir, PARK, C).length }, said };
@@ -222,6 +261,11 @@ console.log('W5 a parked entry\'s claim not on disk posts nothing; on disk, it p
     ok(w.first.code === 'claim_not_saved' && w.first.posted === 0 && w.first.parked === 1 && w.first.claimed === 0 && w.first.listed === 1 && w.waits === 0 && w.said === 1, `W5 the claim not on disk: nothing posted (${w.first.posted}), the press told by name (${w.first.code}), the parked report and the message both waiting, no claim left (${w.first.claimed}); the loop never waited (${w.waits})`, w);
     ok(w.again.ok && w.again.posted === 1 && w.again.stamp === 1 && w.again.both && w.again.left === 0, `W5 the storage answers: ONE post carries both (${w.again.posted}), the claim in the park's file at that post (${w.again.stamp}), then the park lets go (${w.again.left} left)`, w);
   }
+  const v = await run(SH, { resumed: true });
+  ok(v.formed && v.parked === 1 && v.first.code === 'claim_not_saved' && v.first.posted === 0 && v.first.claimed === 0 && v.first.listed === 1 && v.again.ok && v.again.posted === 1 && v.again.stamp === 1, `W5 the hand-over of a RESUMED conversation the same way: refused by name (${v.first.code}), nothing posted, its claim given back (a later one is taken); on disk, ONE post (${v.again.posted})`, v);
+  PLANTS.clear();
+  const u = await run(copyOf(SP, [[WAKE_UNSAVED, `      if (unsaved && ${MARK('W5r')}) return unsaved;   // the copy`]], 'the resumed road posts all the same'), { resumed: true });
+  redIf('W5r', u.first.posted === 1 && u.first.stamp === 0, `W5 RED CONTROL (the resumed road posts all the same): the frame left over a file with no claim (${u.first.stamp} stamped)`, u);
   PLANTS.clear();
   const x = await run(copyOf(SP, [[PARK_WAIT, `    ${MARK('W5')}; return null;\n`]], 'the post not waiting for the park\'s claim'));
   redIf('W5', x.first.posted === 1 && x.first.stamp === 0, `W5 RED CONTROL (the post not waiting): the frame left over a file with no claim (${x.first.stamp} stamped) — a crash there posts it again at the next start, billed`, x);
@@ -229,17 +273,22 @@ console.log('W5 a parked entry\'s claim not on disk posts nothing; on disk, it p
 
 console.log('W6 the park held unread posts: its entries are in memory only');
 {
-  const real = fs.readFileSync; let r = null, n = 0;
-  try {
-    r = rig({ claimLandMs: 8000, plant: (dir) => { fs.writeFileSync(path.join(dir, PARK), '{}'); const f = path.resolve(dir, PARK); fs.readFileSync = function (p, ...a) { if (typeof p === 'string' && path.resolve(p) === f) { n++; throw Object.assign(new Error('a placed EIO at the read'), { code: 'EIO' }); } return real.call(this, p, ...a); }; } });
-  } finally { fs.readFileSync = real; }
-  try {
-    const C = cidOf(60); r.goLive(C);
-    await r.deliver.deliverToConversation(C, 'a made-up report', { kind: 'notification', spendReason: 'job-notification', fromName: 'Background Work · made up' });
-    await r.deliver.deliverToConversation(C, 'a second made-up report', { kind: 'notification', spendReason: 'job-notification', fromName: 'Background Work · made up' });
-    const parked = r.deliver.retryEntries(C).length, n0 = r.posts.length, a = await r.view.handOver('w-' + C);
-    ok(n >= 1 && parked === 1 && !!(a && a.ok) && r.posts.length - n0 === 1, `W6 the park's file could not be read: the hand-over of the report parked since goes out once (${r.posts.length - n0})`, { reads: n, parked, a });
-  } finally { r.end(); }
+  const run = async (D) => {
+    const real = fs.readFileSync; let r = null, reads = 0;
+    try {
+      r = rig({ D, claimLandMs: 8000, plant: (dir) => { fs.writeFileSync(path.join(dir, PARK), '{}'); const f = path.resolve(dir, PARK); fs.readFileSync = function (p, ...a) { if (typeof p === 'string' && path.resolve(p) === f) { reads++; throw Object.assign(new Error('a placed EIO at the read'), { code: 'EIO' }); } return real.call(this, p, ...a); }; } });
+      const C = cidOf(60); r.goLive(C);
+      await r.park(C, 'a second made-up report');   // the file's read again at this park answers EIO too: the hold stands
+      const held = !!r.deliver.retryHeldState(), parked = r.deliver.retryEntries(C).length, a = await r.view.handOver('w-' + C);
+      return { reads, held, parked, code: a && a.code, ok: !!(a && a.ok), posted: r.posts.length };
+    } finally { fs.readFileSync = real; if (r) r.end(); }
+  };
+  const w = await run(DELIVER);
+  if (!w.held || w.parked !== 1) ok(false, 'W6 NOT FORMED: the park did not stand unread with one entry', w);
+  else ok(w.ok && w.posted === 1, `W6 the park's file could not be read: the hand-over of the report parked since goes out once (${w.posted})`, w);
+  PLANTS.clear();
+  const x = await run(copyOf(DP, [[UNREAD_POSTS, `release.onDisk = ({ timeoutMs = 3000 } = {}) => (onDisk ? Promise.resolve(!retryHeld || ${MARK('W6')})`]], 'a hold read as not on disk'));
+  redIf('W6', x.held && !x.ok && x.code === 'claim_not_saved' && x.posted === 0, `W6 RED CONTROL (a hold read as «not on disk»): nothing is posted (${x.posted}) for as long as the file cannot be read`, x);
 }
 
 console.log('W7 a clear\'s answer waits for the list and the park, the loop turning');
@@ -248,8 +297,7 @@ console.log('W7 a clear\'s answer waits for the list and the park, the loop turn
     const r = rig({ C, clearLandMs: landing ? 8000 : 250 });
     try {
       const X = cidOf(70); r.goLive(X);
-      await r.deliver.deliverToConversation(X, 'a made-up report', { kind: 'notification', spendReason: 'job-notification', fromName: 'Background Work · made up' });
-      await r.deliver.deliverToConversation(X, 'CLEAR-ME in the park', { kind: 'notification', spendReason: 'job-notification', fromName: 'Background Work · made up' });
+      await r.park(X, 'CLEAR-ME in the park');
       r.deliver.stashFor(X, msg('CLEAR-ME in the list')); await r.landed();
       const words = () => [STASH, PARK].filter((f) => rowsOf(r.dir, f, X).some((e) => String(e.text).includes('CLEAR-ME'))).length;
       const before = words(), w0 = r.asked.length;
@@ -270,18 +318,27 @@ console.log('W7 a clear\'s answer waits for the list and the park, the loop turn
 
 console.log('W8 a restore\'s two files share one bound');
 {
-  const r = rig({});
-  try {
-    const C = cidOf(80), memo = path.join(r.dir, MEMO), rows = (k) => [msg(`a restored message ${k}`, { ts: T0 + k, sid: `s-${k}` })];
-    const own = (v) => r.writer.dirty(memo, { name: 'stash-handover.write', produce: () => Buffer.from(JSON.stringify({ v })), mode: 0o600, rank: 0, urgent: true, answers: true });
-    r.deliver.stashFor(C, msg('a first message')); await r.landed();
-    r.hold(MEMO); own(1); const n = r.asked.length;
-    r.deliver.restoreStash(C, rows(1), { keptBy: 'handover-handed', first: memo });
-    const one = r.asked.slice(n), n2 = r.asked.length;
-    own(2); r.deliver.restoreStash(C, rows(2), { keptBy: 'handover-handed', first: memo });
-    const two = r.asked.slice(n2);
-    ok(one.length === 2 && one[0].file === MEMO && one[0].budgetMs === 500 && !one[0].landed && one[1].file === STASH && one[1].budgetMs <= 500 - one[0].budgetMs + 1 && two.every((x) => x.file !== MEMO), `W8 the memory's mark first (${one[0] && one[0].budgetMs} ms), the list with what is left of it (${one[1] && one[1].budgetMs} ms); the next restore does not wait for that memory again (${two.map((x) => x.file).join() || 'no wait'})`, { one, two });
-  } finally { r.end(); }
+  const run = async (D) => {
+    const r = rig({ D });
+    try {
+      const C = cidOf(80), memo = path.join(r.dir, MEMO), rows = (k) => [msg(`a restored message ${k}`, { ts: T0 + k, sid: `s-${k}` })];
+      const own = (v) => r.writer.dirty(memo, { name: 'stash-handover.write', produce: () => Buffer.from(JSON.stringify({ v })), mode: 0o600, rank: 0, urgent: true, answers: true });
+      r.deliver.stashFor(C, msg('a first message')); await r.landed();
+      r.hold(MEMO); own(1); const n = r.asked.length;
+      r.deliver.restoreStash(C, rows(1), { keptBy: 'handover-handed', first: memo });
+      const one = r.asked.slice(n), n2 = r.asked.length;
+      own(2); r.deliver.restoreStash(C, rows(2), { keptBy: 'handover-handed', first: memo });
+      return { one, two: r.asked.slice(n2) };
+    } finally { r.end(); }
+  };
+  const { one, two } = await run(DELIVER);
+  ok(one.length === 2 && one[0].file === MEMO && one[0].budgetMs === 500 && !one[0].landed && one[1].file === STASH && one[1].budgetMs === 1 && two.every((x) => x.file !== MEMO), `W8 the memory's mark first (${one[0] && one[0].budgetMs} ms), the list with what is left of it (${one[1] && one[1].budgetMs} ms); the next restore does not wait for that memory again (${two.map((x) => x.file).join() || 'no wait'})`, { one, two });
+  PLANTS.clear();
+  const x = await run(copyOf(DP, [[ONE_ROOM, `      if (f !== stashFile) { ${MARK('W8')};`]], 'a bound for each file'));
+  redIf('W8', x.one.length === 2 && x.one[1].budgetMs === 500, `W8 RED CONTROL (a bound for each file): the list waits a whole one of its own after the memory's (${x.one.map((a) => a.budgetMs).join(' + ')} ms)`, x);
+  PLANTS.clear();
+  const y = await run(copyOf(DP, [[MEMO_SPELL, `${MARK('W8m')}; }\n`]], 'the memory\'s miss opens nothing'));
+  redIf('W8m', y.two.some((a) => a.file === MEMO), 'W8 RED CONTROL (the memory\'s miss opens nothing): the next restore waits for that memory again', y);
 }
 
 console.log('W10 another store\'s write hangs: the list lands by itself, one second into it');
@@ -315,7 +372,7 @@ console.log('W11 a disk that lands every write of the park later than a post wai
       r.owe(C, 'k-1'); r.owe(E, 'k-2', 70_000); await r.landed();
       const n0 = r.waits(PARK).length, at = [];
       r.hold(PARK);
-      for (let s = 0; s <= 30; s++) {   // half a minute of the deliverer's clock from the first post due: each write held past its wait, then landed
+      for (let s = 0; s < 30; s++) {   // half a minute of the deliverer's clock from the first post due (at its thirtieth second the floor ends): each write held past its wait, then landed
         const n = r.waits(PARK).length; await r.advanceTo(T0 + 60_000 + s * 1000);
         for (let k = r.waits(PARK).length - n; k > 0; k--) at.push(s);
         await r.lift(PARK); r.hold(PARK);
@@ -330,6 +387,146 @@ console.log('W11 a disk that lands every write of the park later than a post wai
   PLANTS.clear();
   const x = await run(copyOf(DP, [[SLOW_LEFT, `return s && s.again && ${MARK('W11')} ? `]], 'the second miss reads nothing'));
   redIf('W11', x.at.length >= 20 && x.slow === 0, `W11 RED CONTROL (the second miss reads nothing): the loop waited ${x.at.length} times in that half minute, a wait at every landing, and nothing was posted`, x);
+}
+
+console.log('W12 the stop and the start wait the writer\'s own bound, inside a spell too');
+{
+  // PLACED: every write of the two files takes 200 ms of this machine's time, past a door's 500 ms of the fast clock; the stop's own calls run on
+  // the slowed one, far inside the writer's bound. All of it in one turn of the loop: what a file holds when they return is what a kill leaves
+  const stop = async (D) => {
+    const r = rig({ D });
+    try {
+      const C = cidOf(120), E = cidOf(121), F = cidOf(122), G = cidOf(124); for (const c of [E, F, G]) r.goLive(c);
+      r.deliver.stashFor(C, msg('a first message')); r.owe(E, 'k-1'); await r.landed();
+      for (const f of [STASH, PARK]) r.stand.hold(f, 200); r.speed(PLACED);
+      r.deliver.stashFor(C, msg('the one whose wait runs out')); r.owe(G, 'k-2');   // both spells open
+      r.deliver.stashFor(C, msg('the last word')); r.owe(F, 'k-last');
+      const spells = [STASH, PARK].map((f) => r.waits(f)[r.waits(f).length - 1]).every((a) => !a.landed), n = r.asked.length;
+      r.speed(HEALTHY); r.deliver.closeRetries(); const answered = r.deliver.flush();   // server.js's stop: the park's door shut, then the list's own flush
+      const asked = r.asked.slice(n), list = rowsOf(r.dir, STASH, C).some((e) => e.text.includes('the last word')), park = rowsOf(r.dir, PARK, F).length;
+      return { spells, asked, answered, list, park, said: r.logs.filter((l) => /the retry park stops NOT on disk/.test(l)).length };
+    } finally { r.end(); }
+  };
+  const w = await stop(DELIVER);
+  if (!w.spells) ok(false, 'W12 NOT FORMED: a door\'s wait did not run out', w);
+  else ok(w.asked.length === 2 && w.asked.every((a) => a.budgetMs === null && a.landed) && w.answered === true && w.list && w.park === 1 && w.said === 0, `W12 THE STOP inside both spells: it waited for each file at the writer's own bound (${w.asked.map((a) => a.file).join(', ')}), and the last word of each is on disk when it returns`, w);
+  PLANTS.clear();
+  const x = await stop(copyOf(DP, [[STOP_LIST, `(${MARK('W12l')}, flush('the list\\'s own flush (the stop)'))`]], 'the stop\'s list at a door\'s bound'));
+  redIf('W12l', !x.list && x.answered === false && x.park === 1, 'W12 RED CONTROL (the stop\'s list at a door\'s bound): inside the spell it is not waited for — the last message is in no file when the process ends', x);
+  PLANTS.clear();
+  const y = await stop(copyOf(DP, [[STOP_PARK, `(${MARK('W12p')}, writeRetryNow('msg-retry.json: the stop'))`]], 'the stop\'s park at a door\'s bound'));
+  redIf('W12p', y.park === 0 && y.said === 1 && y.list, 'W12 RED CONTROL (the stop\'s park at a door\'s bound): the last parked delivery is in no file when the process ends', y);
+
+  const start = (D) => {
+    const C = cidOf(123);
+    const r = rig({ D, plant: (dir, stand, speed) => { fs.writeFileSync(path.join(dir, STASH), JSON.stringify({ [C]: [msg('claimed by a process that died', { ts: T0, sid: 's-1', ho: 'ho-made-up' })] })); stand.hold(STASH, 400); speed(2); } });   // PLACED: 400 ms a write — a door's bound passes in 250, the writer's own in seconds
+    try { return { released: r.deliver.releasedAtBoot.length, asked: r.waits(STASH), disk: rowsOf(r.dir, STASH, C).map((e) => e.ho || null), waiting: r.deliver.stashEntries(C).length }; } finally { r.end(); }
+  };
+  const a = start(DELIVER);
+  ok(a.released === 1 && a.asked.length === 1 && a.asked[0].budgetMs === null && a.asked[0].landed && a.disk.length === 1 && a.disk[0] === null && a.waiting === 1, 'W12 THE START: the claim of a hand-over the last process did not finish is released ON DISK when the start answers (the writer\'s own bound)', a);
+  PLANTS.clear();
+  const b = start(copyOf(DP, [[START_LIST, `of an earlier hand-over', { full: ${MARK('W12s')} })`]], 'the start\'s release at a door\'s bound'));
+  redIf('W12s', b.released === 1 && b.disk[0] === 'ho-made-up', 'W12 RED CONTROL (the start\'s release at a door\'s bound): the claim still stands in the file, and the list\'s spell is open from the first second', b);
+}
+
+console.log('W13 the automatic hand-overs try again by themselves after a claim not saved');
+{
+  const at = (r) => r.later.map((t) => t.ms), take = (r) => { const t = r.later.shift(); if (t) t.fn(); return !!t; };
+  /** a look of the view run, then its end waited for: a frame posted, or its next look kept */
+  const look = async (r) => { const n = r.posts.length; if (!take(r)) return false; await until(() => r.posts.length > n || r.later.length > 0, 2000); return true; };
+  const armed = async (S) => {
+    const r = rig({ S });
+    try {
+      const C = cidOf(130), s = r.goLive(C);
+      await r.park(C, 'a made-up report'); r.deliver.stashFor(C, msg('a made-up message')); await r.landed();
+      r.hold(PARK); r.later.length = 0;
+      const arm = r.deliver.armStashHandover(C, 'a made-up why');
+      await r.deliver.noteTurnEnd(s);   // the turn's end takes the arm: its claim is not on disk in time
+      const first = { posted: r.posts.length, armed: r.deliver.handoverArmed(C), at: at(r) };
+      await look(r); const second = { posted: r.posts.length, armed: r.deliver.handoverArmed(C), at: at(r) };   // the disk still does not answer
+      const said = r.said.filter((l) => /the armed hand-over after the turn end was not made — claim_not_saved/.test(l)).length;
+      await r.lift(PARK); for (let k = 0; k < 60 && !r.posts.length && r.later.length; k++) await look(r);   // a loaded machine may miss the claim's 150 ms: its own next look again
+      if (r.posts.length) await until(() => !r.deliver.stashEntries(C).length && !r.deliver.retryEntries(C).length);
+      const p = r.posts[0];
+      return { arm, first, second, said, posted: r.posts.length, both: !!p && p.text.includes('a made-up report') && p.text.includes('a made-up message'), left: at(r).length, armedAfter: r.deliver.handoverArmed(C) };
+    } finally { r.end(); }
+  };
+  const w = await armed(SH);
+  ok(w.arm && w.first.posted === 0 && w.first.armed && w.first.at.join() === '30000' && w.second.posted === 0 && w.second.armed && w.second.at.join() === '60000' && w.said === 1 && w.posted === 1 && w.both && w.left === 0 && !w.armedAfter, `W13 THE ONE ARMED AT A TURN'S END: its claim not on disk — nothing posted, armed again with a look of its own in ${w.first.at.map((x) => x / 1000)} s, then ${w.second.at.map((x) => x / 1000)} s, said ${w.said} time; the disk answers — ONE post carries both, nothing left armed`, w);
+  PLANTS.clear();
+  const x = await armed(copyOf(SP, [[ARMED_AGAIN, `    ${MARK('W13a')};\n`]], 'the miss ends the arm'));
+  redIf('W13a', x.first.posted === 0 && !x.first.armed && x.first.at.length === 0 && x.posted === 0, 'W13 RED CONTROL (the miss ends the arm): no look is left — the notices wait for a prompt nobody types', x);
+
+  const chain = async (S) => {
+    const C = cidOf(131), notes = [];   // empty while the view comes up: its own look at the start is another road
+    // a stand-in of the jobs engine: one notice, owed a wake; its claim and its drain land at once
+    const jm = { ready: true, pendingNotifs: new Map([[C, notes]]), peekNotifs: (c) => (c === C ? notes.slice() : []), wakeOwed: (c) => (c === C ? notes.slice() : []), claimNotifs: () => () => { }, drainNotifs: (c, set) => Object.assign(notes.splice(0).filter((n) => set.has(n)), { landed: true }), wakeSettled: () => { } };
+    const r = rig({ S, jm });
+    try {
+      r.goLive(C); await r.park(C, 'a made-up report'); await r.landed();
+      notes.push({ jobId: 'jb-made-up', jobName: 'a made-up job', text: 'a made-up result', ts: T0, held: { kind: 'not-running' } });
+      r.view.changed(); await until(() => r.later.length > 0);   // the store's change arms the chain: its first look
+      const armedAt = at(r); r.hold(PARK); await look(r);
+      const first = { posted: r.posts.length, at: at(r) };
+      await r.lift(PARK); for (let k = 0; k < 60 && !r.posts.length && r.later.length; k++) await look(r);
+      if (r.posts.length) await until(() => !notes.length);
+      return { armedAt, first, posted: r.posts.length, both: !!r.posts[0] && r.posts[0].text.includes('a made-up report') && r.posts[0].text.includes('a made-up result'), notes: notes.length };
+    } finally { r.end(); }
+  };
+  const c = await chain(SH);
+  ok(c.armedAt.join() === '5000' && c.first.posted === 0 && c.first.at.join() === '30000' && c.posted === 1 && c.both && c.notes === 0, `W13 THE ONE OF A CONVERSATION OWED A WAKE: its claim not on disk — nothing posted, its chain looks again in ${c.first.at.map((k) => k / 1000)} s; the disk answers — ONE post`, c);
+  PLANTS.clear();
+  const d = await chain(copyOf(SP, [[CHAIN_AGAIN, ` || ${MARK('W13c')})) { next = [step + 1, null]; return; }`]], 'the miss ends the chain'));
+  redIf('W13c', d.first.posted === 0 && d.first.at.length === 0 && d.posted === 0, 'W13 RED CONTROL (the miss ends the chain): no look is left until something new comes', d);
+}
+
+console.log('W14 a write that hangs again and again is said once');
+{
+  const OTHER = 'made-up-other.json';
+  const run = async (W) => {
+    const r = rig({ W });
+    try {
+      const C = cidOf(140), other = path.join(r.dir, OTHER), lines = () => r.written.filter((l) => /has been in flight .* goes on with a fresh thread/.test(l)).length, seen = [];
+      let v = 0; const write = () => r.writer.dirty(other, { name: 'made-up-other.write', produce: () => `{"v":${v}}`, debounceMs: 0, urgent: true, answers: true });
+      r.deliver.stashFor(C, msg('a first message')); await r.landed();
+      const hangs = async () => {   // PLACED: the other store's write held; the message behind it moves it aside at its second of the writer's clock
+        v++; r.stand.clearApplied(OTHER); r.stand.holdUntil(OTHER); write();
+        const formed = await until(() => r.stand.applied(OTHER).includes('hold')); r.speed(PLACED);
+        r.deliver.stashFor(C, msg(`behind it ${v}`)); const aside = await until(() => rowsOf(r.dir, STASH, C).some((e) => e.text.includes(`behind it ${v}`)));
+        const stood = (readJson(r.dir, OTHER) || {}).v !== v;
+        r.speed(HEALTHY); r.stand.unhold(OTHER); await until(() => !r.writer.pending(other)); await r.landed(); seen.push(lines()); return formed && aside && stood;
+      };
+      const a = await hangs(), b = await hangs();
+      let quick = false; for (let k = 0; k < 20 && !quick; k++) { v++; write(); await until(() => !r.writer.pending(other)); quick = r.writer.stats().some((x) => x.file === other && x.lastMs < 900); }   // one quick landing (a loaded machine may need more than one)
+      const c = await hangs();
+      return { formed: a && b && quick && c, seen };
+    } finally { r.stand.unhold(OTHER); r.end(); }
+  };
+  const w = await run(SWM);
+  if (!w.formed) ok(false, 'W14 NOT FORMED: a placed hang was not moved aside', w);
+  else ok(w.seen.join() === '1,1,2', `W14 two hangs in a row are said once, the one after a quick landing again (${w.seen.join(', ')} lines)`, w);
+  PLANTS.clear();
+  const x = await run(copyOf('src/store-writer.js', [[SIDE_ONCE, `    if (${MARK('W14')}) return true;`]], 'said every time'));
+  redIf('W14', x.formed && x.seen.join() === '1,2,3', `W14 RED CONTROL (said every time): ${x.seen.join(', ')} lines`, x);
+}
+
+console.log('W15 a claim that failed names a code or the error\'s name, never its message');
+{
+  const run = async (S, health) => {
+    const r = rig({ S });
+    try {
+      const C = cidOf(150); r.goLive(C); r.deliver.stashFor(C, msg('a made-up message')); await r.landed();
+      r.deliver.whenStashOnDisk = async () => false; r.deliver.stashHealth = () => ({ durable: false, since: 1, ...health });   // PLACED: the claim's write failed
+      const a = await r.view.handOver('w-' + C);
+      return { ok: !!(a && a.ok), line: (r.said.find((l) => /the claim of hand-over .* could not be written/.test(l)) || '').replace(/^.*(could not be written \([^)]*\)).*$/, '$1') };
+    } finally { r.end(); }
+  };
+  const bare = { error: 'cannot make /made/up/path of a store', name: 'TypeError' };
+  const w = await run(SH, { ...bare, code: 'EIO' }), n = await run(SH, bare);
+  ok(w.ok && w.line === 'could not be written (EIO)' && n.ok && n.line === 'could not be written (TypeError)', `W15 the journal says «${w.line}», and with no code «${n.line}»; the post goes on`, { w, n });
+  PLANTS.clear();
+  const x = await run(copyOf(SP, [[FAILED_NAME, "`could not be written (${h.code || (" + MARK('W15') + ", h.error)})`"]], 'the message in the journal'), bare);
+  redIf('W15', x.line.includes('/made/up/path'), 'W15 RED CONTROL (the message in the journal): a path stands in the line', x);
 }
 
 console.log('W9 the measure');

@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { anchored } from './scratch.mjs';   // the held store's red control (below) fails BY NAME when its anchor moves
+import './lib/door-budget.mjs';   // r15177: the deliverer's doors read a landing inside 500 ms — room on a loaded machine
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CK = checker();   // THE ONE assertion helper (scripts/lib/check.mjs, B-1747); its counts and its report

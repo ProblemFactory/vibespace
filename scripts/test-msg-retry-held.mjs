@@ -447,7 +447,7 @@ console.log('⑫ 主开发 r5164 (2), a silence of the release: the park\'s FAIL
   const s1 = await stopRun(DELIVER0);
   if (!(s1.atPark >= 1)) console.log(`  SKIP ⑫b: the placed refusal was never applied (${JSON.stringify(s1)})`);
   else ok(s1.said && s1.atStop > s1.atPark, '⑫b the STOP while failing: its last write TRIED at the stop and its failure SAID by name (what is lost with the stop)', s1);
-  const s1y = await stopRun(cut(DSRC, "    if (!retryHeld && SW().pending(retryFile) && !writeRetryNow('msg-retry.json: the stop')) {", "    if (false) {", 'the stop neither writes nor says', 'mr-park-stopsilent'));
+  const s1y = await stopRun(cut(DSRC, "    if (!retryHeld && SW().pending(retryFile) && !writeRetryNow('msg-retry.json: the stop', { budgetMs: null })) {", "    if (false) {", 'the stop neither writes nor says', 'mr-park-stopsilent'));
   if (!(s1y.atPark >= 1)) console.log(`  SKIP ⑫b RED: the placed refusal was never applied (${JSON.stringify(s1y)})`);
   else ok(!s1y.said && s1y.atStop === s1y.atPark, '⑫b RED CONTROL (the stop neither writes nor says): what memory alone held is lost with no word', s1y);
 }

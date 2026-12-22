@@ -239,18 +239,33 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const d = getDeliver();
     const wid = ownWidOf(cid);   // B-6721: by the ladder's predicate (a pending fork listed before its live parent was picked)
     const s = wid != null ? activeSessions.get(wid) : null;
-    if (!d || !s) return;
+    if (!d || !s) { armMisses.delete(cid); return; }
     const floor = Number(d.RETRY_FLOOR_MS) || 30 * 1000;
     const since = typeof d.sincePost === 'function' ? d.sincePost(cid) : Infinity;
     if (since < floor) { schedule(() => { runArmed(cid, why, true).catch(() => { }); }, floor - since); return; }   // the floor: never two posts inside it
     if (deferred) {
       const sm = summaryFor(s);
-      if (!sm || (sm.dropped && !(Number(sm.count) > 0))) return;     // drained meanwhile (a prompt, a click); r10645: a drop alone is nothing to hand over
+      if (!sm || (sm.dropped && !(Number(sm.count) > 0))) { armMisses.delete(cid); return; }     // drained meanwhile (a prompt, a click); r10645: a drop alone is nothing to hand over
       if (s._isStreaming) { if (typeof d.armStashHandover === 'function') d.armStashHandover(cid, why); return; }   // a turn runs again: its own end runs this
     }
     const r = await handOver(wid, { auto: true });
+    if (r && r.code === 'claim_not_saved') { armAgain(cid, why, r); return; }
+    armMisses.delete(cid);
     if (r && r.ok) log.log?.(`[stash] ${cid}: ${r.delivered} waiting notice(s) posted as a message after the turn ended (hand-over ${r.id}, lane ${r.lane || '?'}${r.held ? `, ${r.held} more held` : ''})`);
     else log.log?.(`[stash] ${cid}: the armed hand-over after the turn end was ${r && r.cameBack ? 'handed back' : 'not made'} — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (the notices keep waiting; the next prompt re-arms it)`);
+  }
+  /** B-574d SET TWO (主开发 r15177): AN ARMED HAND-OVER WHOSE CLAIM WAS NOT ON DISK IN TIME POSTED NOTHING, AND IS ARMED AGAIN — nobody may type in
+   *  that conversation, so no prompt would come to do it. A turn that ends meanwhile takes the arm, as any; else its own timer does, at the
+   *  wake chain's longer steps (30 s, 1, 2, 5, 10 min). One timer a conversation; said once, at the first miss in a row */
+  const armMisses = new Map();   // cid → { n: misses in a row, timer }
+  function armAgain(cid, why, r) {
+    const d = getDeliver();
+    const m = armMisses.get(cid) || { n: 0, timer: false }; armMisses.set(cid, m); m.n++;
+    const armed = !closed && !!d && typeof d.armStashHandover === 'function' && d.armStashHandover(cid, why);   // no live inbox now: nothing to arm
+    if (m.n === 1) log.log?.(`[stash] ${cid}: the armed hand-over after the turn end was not made — ${r.code}: ${r.error} (${armed ? `tried again by itself, first in ${WAKE_STEPS_MS[1] / 1000} s, then at longer steps` : 'the next prompt re-arms it'})`);
+    if (!armed || m.timer) return;
+    m.timer = true;
+    schedule(() => { m.timer = false; const a = d.takeArmedHandover(cid); if (a) runArmed(cid, a.why, true).catch(() => { }); }, WAKE_STEPS_MS[Math.min(m.n, WAKE_STEPS_MS.length - 1)]);
   }
   { const d0 = getDeliver(); if (d0 && typeof d0.onTurnEnd === 'function') d0.onTurnEnd(async (cid) => { const a = typeof d0.takeArmedHandover === 'function' ? d0.takeArmedHandover(cid) : null; if (a) await runArmed(cid, a.why); }); }
 
@@ -876,7 +891,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       let ok = false;
       try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }
       if (!ok) { const h = typeof d.stashHealth === 'function' ? d.stashHealth() : null;   // a write that FAILED is said as failed, never as late
-        log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} (${some(prep.shownStashed.length)}) ${h && h.since ? `could not be written (${h.code || h.error})` : late} — held in memory, the post goes on; a crash before it lands re-delivers them`); }
+        log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} (${some(prep.shownStashed.length)}) ${h && h.since ? `could not be written (${h.code || h.name || 'an error'})` : late} — held in memory, the post goes on; a crash before it lands re-delivers them`); }
     }
     if (await park) return null;
     log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} on ${some(prep.shownParked.length)} still being retried ${typeof prep.parkClaim.failing === 'function' && prep.parkClaim.failing() ? 'could not be written' : late} — nothing is posted (a crash after the post would post ${prep.shownParked.length === 1 ? 'it' : 'them'} again, billed); all of it keeps waiting`);

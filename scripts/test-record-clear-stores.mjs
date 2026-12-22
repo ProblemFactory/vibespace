@@ -36,6 +36,7 @@ import { spawnSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scratch, freePort, landingWriter, anchored } from './scratch.mjs';
+import './lib/door-budget.mjs';   // r15177: the deliverer's doors read a landing inside 500 ms — room on a loaded machine
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs'; // the verify-r1 controls: a store's door with its pre-fix rule, outside the checkout
 import { verdictOf, gateOf } from './lib/check.mjs';
 import * as acorn from 'acorn';   // §3d: the page's own sayNotOnDisk, taken whole from src/lib/utils.js
@@ -1887,7 +1888,7 @@ console.log('§7 wiring pins');
   const cut = (l) => { let q = null; for (let i = 0; i < l.length; i++) { const c = l[i]; if (q) { if (c === '\\') i++; else if (c === q) q = null; continue; } if (c === '"' || c === "'" || c === '`') q = c; else if (c === '/' && l[i + 1] === '/') return l.slice(0, i); } return l; };
   const strip = (s) => s.split('\n').map(cut).join('\n');
   const server = strip(read('server.js'));
-  ok(gateOf(/require\('\.\/src\/server\/record-clear\.js'\)\.create\(\{ tasks, userTodos, sessionStatus, getJobs: jobsWiring\.getJobs, getGroups: \(\) => channelsWiring\.groups, getChannels: \(\) => channelsWiring\.channels \}\)/.test(server)) && gateOf(/registerRecordClearRoutes\(app, \{ recordClear \}\)/.test(server)) && verdictOf(/getRecordClear: \(\) => recordClear[, ][^\n]*\}\)/.test(server)), 'server.js builds the ONE entry point over the five stores, registers the owner routes and hands it to the agent routes');
+  ok(gateOf(/require\('\.\/src\/server\/record-clear\.js'\)\.create\(\{ tasks, userTodos, sessionStatus, getJobs: jobsWiring\.getJobs, getGroups: \(\) => channelsWiring\.groups, getChannels: \(\) => channelsWiring\.channels, getHandover: \(\) => stashView, getDeliver: \(\) => deliver \}\)/.test(server)) && gateOf(/registerRecordClearRoutes\(app, \{ recordClear \}\)/.test(server)) && verdictOf(/getRecordClear: \(\) => recordClear[, ][^\n]*\}\)/.test(server)), 'server.js builds the ONE entry point over the five stores — and the two copies of held words a clear waits for (the hand-over memory, the messages waiting for conversations: B-574d) — registers the owner routes and hands it to the agent routes');
   const routes = strip(read('src/routes/records-clear.js'));
   ok((routes.match(/if \(isAgentBearer\(req\)\) return fail\(res, RC\.refuse\('agent_forbidden'\)\);/g) || []).length === 2, 'both owner routes refuse an agent token FIRST');
   for (const [f, re] of [

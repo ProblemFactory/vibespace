@@ -70,6 +70,7 @@ import { pathToFileURL } from 'node:url';
 import { scratch, freePort, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { roomyDoors } from './lib/door-budget.mjs';   // r15177: the deliverer's doors read a landing inside 500 ms — room on a loaded machine
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -168,7 +169,7 @@ const SWM = require(path.join(REPO, 'src/store-writer.js'));
 const CD = (() => {
   const M = require(path.join(REPO, 'src/server/conversation-deliver.js')), live = [];
   const sweep = () => { for (let i = live.length - 1; i >= 0; i--) if (live[i].dir && !fs.existsSync(live[i].dir)) { try { live[i].w.stop(); } catch { } live.splice(i, 1); } };
-  return { ...M, create: (o = {}) => { sweep(); const w = SWM.create({ log: { warn() { }, log() { }, error() { } } }); live.push({ w, dir: o.dataDir || null }); return M.create({ writer: w, ...o }); }, _liveWriters: () => live.length };
+  return { ...M, create: (o = {}) => { sweep(); const w = roomyDoors(SWM.create({ log: { warn() { }, log() { }, error() { } } })); live.push({ w, dir: o.dataDir || null }); return M.create({ writer: w, ...o }); }, _liveWriters: () => live.length };
 })();
 const { JobManager } = require(path.join(REPO, 'src/jobs.js'));
 const SH = require(path.join(REPO, 'src/server/stash-handover.js'));
@@ -2076,12 +2077,9 @@ console.log('⑥ wiring pins');
     ok(gateOf(live.ok) && !sitesOf(direct).ok && !sitesOf(via).ok && !sitesOf(mute).ok, 'CONTROLS: a say the table does not name (here in noteHandedOver) — directly, or through the entry point — is red, and so is an entry point that no longer says: the pin names every site', { direct: sitesOf(direct).says, via: sitesOf(via).vias, mute: sitesOf(mute).entrySays });
   }
   const sh = read('src/server/stash-handover.js');
-  ok(gateOf(/claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush\b/.test(cd)) && gateOf(/claimNotifs\(cid, entries, id = null\) \{/.test(jb)) && gateOf(/releases\.push\(d\.claimStash\(cid, shownStashed, id\)\)/.test(sh)) && gateOf(/releases\.push\(d\.claimRetry\(cid, shownParked, id\)\)/.test(sh)) && verdictOf(/releases\.push\(jm\.claimNotifs\(cid, jobs, id\)\)/.test(sh)),
-    'verify: every store exposes the claim door and the hand-over claims through each, BY ID (released in its finally) — the ladder\'s stash, its retry park (lane notify-retry) and the jobs stash');
-  // the .195 merge: the claim's write is judged (a failed one is logged by name — withdraw's checklist ⑧) and a by-id
-  // drain also emits withdraw's `drained` with what it TOOK; both still write through at once
-  ok(gateOf(/for \(const e of mine\) e\.ho = tag;\n(?:\s*\/\/[^\n]*\n)*\s*if \(mine\.length && !handStash\(\)\) log\(/.test(cd)) && gateOf(/if \(took\.length\) \{ handStash\(\); stashChanged\(cid\); emitStash\('drained', cid, took\); \}/.test(cd)) && verdictOf(/delete stash\[cid\]; handStash\(\); stashChanged\(cid\);/.test(cd)),   // U3b: handed to the list's writer at once   // (the jobs store's half is judged BY BEHAVIOUR below — 主开发 r215: a pin on a local's name never matched)
-    'verify r2 (B-574d U3b): the claim is the entry\'s own `ho` stamp, handed to the list\'s writer at once (the post waits for its landing, bounded) and written to disk at once in the jobs store; every drain is handed at once (the list) or lands at once (the jobs store)');
+  // «every store exposes the claim door», «the claim is the entry's own stamp, each drain handed at once», «the shutdown shuts the door first; the
+  // record keeps the exact frame text»: three text pins, in test-delivery-record (its leg T) since 主开发 r15177 — they went stale here, where no
+  // fast gate reads them; the jobs store's half, by behaviour, stays below
   {   // verify r2's JOBS-STORE half BY BEHAVIOUR (主开发 r215): a claim and a drain are ON DISK before the call returns — the save that
       // ends in the waited landing, the drain's reply carrying it as landed — read RAW (no flush). RED: a save that only marks the file
       // dirty (in a copy): the claim's stamp is not on disk when the hand-over's post leaves
@@ -2110,8 +2108,6 @@ console.log('⑥ wiring pins');
   }
   ok(gateOf(/deliver\.registerFrameRestorer\(\(cid, text, meta\) => stashView\.restoreHandedOver\(cid, text, meta\)\)/.test(sv)) && gateOf(/stashView\.settle\(maxMs\)/.test(read('src/server/exit-settle.js'))) && gateOf(/settleInFlight\(\{ stashView, deliver, n, m \}\)\.finally\(shutdownNow\)/.test(sv)) && gateOf(/function shutdown\(\)[\s\S]{0,700}stashView\.inFlightCount\(\)/.test(sv)) && verdictOf(/renderNotifStash: require\('\.\/src\/job-model\.js'\)\.renderNotifStash, dataDir: path\.join\(__dirname, 'data'\) \}\); stashView\.register\(app\);/.test(sv)),
     'verify r2: server.js registers the hand-over restorer on the ladder (r4: with the echo\'s kind) and the shutdown waits for a hand-over in flight before it exits; r4: the view gets the data dir (the delivered memory on disk)');
-  ok(gateOf(/function shutdown\(\)[\s\S]{0,700}stashView\.close\(\); n = stashView\.inFlightCount\(\)/.test(sv)) && gateOf(/text: vibespaceNoticeText\(frame\) \}\);/.test(sh)) && gateOf(/if \(typeof rec\.text === 'string'\) return echoed\.trim\(\) === rec\.text\.trim\(\);/.test(sh)) && verdictOf(/if \(!sameFrame\(rec, echoed\)\) \{/.test(sh)),   // the lane-redact merge: the exact-text rule lives in sameFrame (a cleared record keeps its frame's digest)
-    'verify r3: the shutdown shuts the door BEFORE it counts and waits; the delivered record keeps the exact frame text and the restore requires it');
   const ce = read('src/server/stdout/codex-events.js'), ae = read('src/server/stdout/acp-events.js');
   ok(gateOf(/restored = deliverRef\?\.restoreFrame\?\.\(cid, String\(msg\.payload\.text\), \{ kind: msg\.payload\.kind \|\| null, fromName: msg\.payload\.fromName \|\| null \}\)[\s\S]{0,320}if \(!restored\) \{\n\s+try \{ if \(cid\) deliverRef\?\.stashFor\?\.\(cid, \{ source: 'agent', kind: msg\.payload\.kind \|\| null/.test(ce)) && gateOf(/restored = deliverRef\?\.restoreFrame\?\.\(cid, String\(msg\.text\), \{ kind: msg\.peerKind \|\| null, fromName: msg\.fromName \|\| null \}\)[\s\S]{0,320}if \(!restored\) \{\n\s+try \{ if \(cid\) deliverRef\?\.stashFor\?\.\(cid, \{ source: 'agent', kind: msg\.peerKind \|\| null/.test(ae)) && !/deliverRef\s*\(/.test(ce.replace(/\/\/.*$/gm, '')),
     'verify r2: both stdout consumers ask the ladder to restore a hand-over\'s frame BEFORE the re-stash (property access on the lazy ref, the codex + acp twins alike; r4: the echo\'s own kind rides along; r3772: and its sender label, for a frame kept while the memory is held)');

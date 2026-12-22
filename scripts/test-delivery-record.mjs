@@ -26,6 +26,7 @@
 //   J8 (r15056 (6) over this engine) a record shows a job notice delivered, its file still holds that hand-over's claim: taken out when the engine
 //      reads, the notice beside it stays. RED: the rule asked at the start alone — told again
 //   J9 the notices' file unread at the start, the records read: the told notice leaves at that file's lift. RED: asked at the records' read alone
+//   T the doors a hand-over stands on, read as text (moved here from the heavy strip suite, 主开发 r15177). CONTROLS: each pin taken out is named
 // Run: node scripts/test-delivery-record.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -34,6 +35,7 @@ import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { roomyDoors } from './lib/door-budget.mjs';   // r15177: the deliverer's doors read a landing inside 500 ms — room on a loaded machine
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -67,7 +69,7 @@ const dirOf = (tag) => { const d = path.join(ROOT, `${tag}-${++seq}`); fs.mkdirS
 /** one process's delivery over `dataDir` (the REAL modules, or copies): the list, the park and the hand-over memory */
 function rig(dataDir, { D = DELIVER, S = SH, claimLandMs = undefined, graceMs = undefined, jobs = false, onPost = null, channels = null } = {}) {   // jobs: the REAL jobs store beside them, its notices read as a start reads them; onPost: a fault placed at the instant of the post; channels: a stand-in engine
   const c = { now: T0 };
-  const writer = SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } }, ...(graceMs ? { graceMs } : {}) });   // graceMs: the sync bound a third of it
+  const writer = roomyDoors(SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } }, ...(graceMs ? { graceMs } : {}) }), STAND);   // graceMs: the sync bound a third of it
   const retryClock = { now: () => c.now, setTimeout: () => ({}), clearTimeout: () => { } };
   const sessions = new Map(), live = new Set(), posts = [], logs = [], said = [];
   const deliver = D.create({
@@ -234,9 +236,10 @@ console.log('D8 the frame handed back while the hand-over waits for its record �
       await until(() => r.posts.length === 1 && STAND.applied(MEMO).includes('hold'));
       const k = r.view.restoreHandedOver(P, r.posts[0].text, { kind: null });   // the wrapper's ok:false, inside the wait
       STAND.unhold(MEMO); const h = await p;
-      await r.view.whenMemoryOnDisk({ timeoutMs: 5000 }); await r.deliver.whenStashOnDisk({ timeoutMs: 5000 });
+      const asked = [await r.view.whenMemoryOnDisk({ timeoutMs: 5000 }), await r.deliver.whenStashOnDisk({ timeoutMs: 5000 })];
+      await until(() => hoOnDisk(readJson(dir, STASH), P).n === r.deliver.stashEntries(P).length);   // the FACT the cut reads: the list's file holds what waits (a write that failed and is written again answers `asked` false first)
       const left = cut(dir, tag + '-cut'), r2 = rig(left); await sleep(40);
-      const out = { k, code: h && h.code, cameBack: !!(h && h.cameBack), okd: !!(h && h.ok), waiting: [0, 1, 2].map((i) => inList(r, P, `a made-up returned ${i}`)).join(','), claimed: r.deliver.claimedCount ? r.deliver.claimedCount(P) : null, disk: hoOnDisk(readJson(left, STASH), P), next: [0, 1, 2].map((i) => inList(r2, P, `a made-up returned ${i}`)).join(','), posts: r.posts.length };
+      const out = { asked, k, code: h && h.code, cameBack: !!(h && h.cameBack), okd: !!(h && h.ok), waiting: [0, 1, 2].map((i) => inList(r, P, `a made-up returned ${i}`)).join(','), claimed: r.deliver.claimedCount ? r.deliver.claimedCount(P) : null, disk: hoOnDisk(readJson(left, STASH), P), next: [0, 1, 2].map((i) => inList(r2, P, `a made-up returned ${i}`)).join(','), posts: r.posts.length };
       kill(r2); return out;
     } finally { STAND.unhold(MEMO); kill(r); }
   };
@@ -453,6 +456,34 @@ console.log('C1 the channels engine is told exactly what a hand-over drained (a 
   PLANTS.clear();
   const c1x = await run(copyOf(SP, [[TELL_CHANNELS, '      ' + MARK('C1') + '\n']], 'the engine not told'), 'c1x');
   redIf((PLANTS.get('C1') || 0) > 0, `the copy's drain ran ${PLANTS.get('C1') || 0} time(s)`, c1x.ok && c1x.calls === 0, `C1 RED CONTROL (the engine not told): ${c1x.calls} calls — the row would go on saying «last wake held»`, c1x);
+}
+
+console.log('T the doors a hand-over stands on, read as text (three pins of the heavy strip suite, here since 主开发 r15177: they went stale there and no fast gate saw it)');
+{
+  const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+  const PINS = [
+    [DP, 'claimStash, claimedCount, restoreStash, registerFrameRestorer, restoreFrame, releasedAtBoot, flush', 'the list\'s claim door on the ladder'],
+    ['src/jobs.js', 'claimNotifs(cid, entries, id = null) {', 'the job notices\' claim door'],
+    [SP, 'releases.push(d.claimStash(cid, shownStashed, id));', 'the hand-over claims the list\'s entries by its id'],
+    [SP, 'd.claimRetry(cid, shownParked, id, { handed: true })', 'and the park\'s, by the same id'],
+    [SP, 'if (parkClaim) releases.push(parkClaim);', 'the park\'s claim released with the others'],
+    [SP, 'releases.push(jm.claimNotifs(cid, jobs, id));', 'and the job notices\''],
+    [DP, 'for (const e of mine) { sidOf(e); e.ho = tag; }', 'the claim is the entry\'s own stamp, its own id beside it'],
+    [DP, 'if (mine.length && !handStash()) log(', 'handed to the list\'s writer at once, a refusal said'],
+    [DP, 'if (took.length) { handStash(); stashChanged(cid); emitStash(\'drained\', cid, took); }', 'a drain by id is handed at once'],
+    [DP, 'delete stash[cid]; handStash(); stashChanged(cid);', 'and a whole one'],
+    [SP, 'at: now(), text: vibespaceNoticeText(frame) };', 'the delivered record keeps the frame\'s exact text'],
+    [SP, "if (typeof rec.text === 'string') return echoed.trim() === rec.text.trim();", 'a restore asks for that text'],
+    [SP, 'if (!sameFrame(rec, echoed)) {', 'and gives nothing back without it'],
+  ];
+  const gone = (texts) => PINS.filter(([rel, words]) => !texts(rel).includes(words)).map(([, , why]) => why);
+  /** the stop: the door shut, then the hand-overs in flight counted, then waited for → the order, or null */
+  const stops = (sv) => { const at = sv.indexOf('function shutdown() {'), b = at < 0 ? '' : sv.slice(at, sv.indexOf('\n}\n', at)); const i = ['stashView.close();', 'n = stashView.inFlightCount();', 'settleInFlight({ stashView, deliver, n, m }).finally(shutdownNow)'].map((w) => b.indexOf(w)); return i.every((x) => x >= 0) && i[0] < i[1] && i[1] < i[2]; };
+  const g = gone(read), sv = read('server.js');
+  ok(g.length === 0 && stops(sv), `T every store has a claim door and the hand-over claims through each by its id; a claim and a drain are handed at once; the record keeps the frame's exact text, a restore asks for it; the stop shuts the door before it counts (${PINS.length} pins)`, { gone: g, stops: stops(sv) });
+  const each = PINS.filter(([rel, words, why]) => { const x = gone((r) => (r === rel ? read(r).split(words).join('/* taken */') : read(r))); return x.length === 1 && x[0] === why; }).length;
+  const late = stops(sv.replace('stashView.close(); n = stashView.inFlightCount();', 'n = stashView.inFlightCount(); stashView.close();'));
+  ok(each === PINS.length && !late, `T CONTROLS: each pin's words taken out are named, that one alone (${each} of ${PINS.length}); a stop that counts before it shuts the door is ${late ? 'NOT seen' : 'seen'}`, { each, late });
 }
 
 report();

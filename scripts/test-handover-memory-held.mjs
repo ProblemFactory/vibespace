@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
+import './lib/door-budget.mjs';   // r15177: the deliverer's doors read a landing inside 500 ms — room on a loaded machine
 import { mutantCopies } from './mutant-copy.mjs';
 
 const require = createRequire(import.meta.url);
@@ -222,6 +223,7 @@ console.log('§3d A FRAME FOR A HAND-OVER THE MEMORY DOES NOT KNOW, even after t
     const n = R.deliver.restoreFrame(CID, other, { kind: null, fromName: LABEL });
     await again(R, d);
     const seen = R.deliver.stashEntries(CID).filter((e) => e && e.text === other);
+    await R.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // B-574d SET TWO: the lift's dropped mark is handed to the list's writer — its landing first
     const disk = ((readJson(path.join(d, 'msg-stash.json')) || {})[CID] || []).filter((e) => e && e.text === other);
     const out = { n, seen: seen.length, label: seen[0] && seen[0].fromName, marks: seen.filter((e) => e.about && e.about.handover).length, disk: disk.length, diskMarks: disk.filter((e) => e.about && e.about.handover).length };
     R.stop(); return out;

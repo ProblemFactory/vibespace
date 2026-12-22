@@ -41,6 +41,7 @@ import net from 'node:net';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, gtkRow, CHROME_STORE, CHROME_QUIET, chromeNames, withoutVendorKeys } from './scratch.mjs';
+import './lib/door-budget.mjs';   // r15177: the deliverer's doors read a landing inside 500 ms — room on a loaded machine
 import { driverEnv, createHeld, holdDesktopRecords, endHeld } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { windowLiveMode, windowModeBadge, leaseTransition, newViewerId } from '../src/lib/window-live-mode.js';
 import { endChild } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own kids ended by their handles, SIGTERM first

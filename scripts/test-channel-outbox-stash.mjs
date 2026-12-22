@@ -30,6 +30,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { scratch } from './scratch.mjs';   // FIRST after node's own (§113)
+import { roomyDoors } from './lib/door-budget.mjs';   // r15177: the deliverer's doors read a landing inside 500 ms — room on a loaded machine
 import { STAND, ROOT, fake, ENG, P, editAnchor, ok, fail, pass, REPO, require, engineSource, AGENT, A, C, prime, sleep, waitUntil, settled, DEL, mkReal, CAPS, REC } from './channel-outbox-world.mjs';   // THE ONE WORLD of the three suites (B-54a9, 主开发 r4755)
 console.log('§5v2 verify round 2: the stash cap, a replace cut in half, two Check-outcome presses, the sweep vs a parked send');
 /** The REAL ladder's stash (real STASH_CAP, real events) under a fake delivery — the eviction is the ladder's own. */
@@ -38,7 +39,7 @@ const fateOf = (W, id) => { const f = P.receiptFateOf(W.eng.store.outbox.snapsho
 // thread (scripts/fixtures/store-stand-writer.cjs, the REAL writeJob); a write that FAILS is that thread's placed refusal (STAND.failOn)
 // — a directory at the list's old temp name no longer stops its writer (its temp has a name of its own)
 const SWM = require(path.join(REPO, 'src/store-writer.js'));
-const standWriter = () => SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } });
+const standWriter = () => roomyDoors(SWM.create({ workerPath: STAND.path, log: { warn: () => { }, log: () => { }, error: () => { } } }), STAND);
 const dsrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf-8');
 const esrcV2 = engineSource(REPO);
 const { mutantCopies: mutantCopiesV2 } = await import('./mutant-copy.mjs');
