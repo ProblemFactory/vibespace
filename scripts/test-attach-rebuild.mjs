@@ -1855,7 +1855,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             // THE READER GETS THE RING's RAW TEXT PAST THE SEAM — a permission answer's echo and a preview whose record the wrapper has not
             // written yet stand in the ring past the seam's place: the whole read hands them on, as a joined read does. RED: the ring's record
             // lines alone from the seam — both gone from the read
-            const HDrecsOnly = require(mcA('b54e3-r15075-c4', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'ring: snapshot.slice(rawPlaceOf(snapshot, RING.seamOverlap(tail, recs)))', 'ring: recs.slice(RING.seamOverlap(tail, recs))', 'b54e3-r15075-c4'), 'b54e3-r15075-c4'));
+            const HDrecsOnly = require(mcA('b54e3-r15075-c4', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'ring: snapshot.slice(rawPlaceOf(snapshot, n))', 'ring: recs.slice(n)', 'b54e3-r15075-c4'), 'b54e3-r15075-c4'));
             const ECHO = JSON.stringify({ type: 'permission-response', requestId: 'p-9', approved: true }) + '\n';   // the hub's echo of an answer (src/server/permission-answer.js)
             const past = async (M, tag) => {
               const dir = dirOf(tag), sid = `sess-${tag}`;
@@ -1967,6 +1967,45 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             ok(allOnce(FH.half) && allOnce(FH.beside) && FH.beside.lines === 1 && [FH.half, FH.beside].every((x) => x.reread.join() === '1,1,1,1')
               && FHR.half.seen.join() === '1,1,0,1' && FHR.half.said === null && FHR.beside.seen.join() === '1,1,0,1' && FHR.beside.lines === 0 && FHR.beside.reread.join() === '1,1,0,1',
               `B-54e3 r15095: a record half arrived at the read's snapshot comes whole with the fold, and the hub's line written beside the half stands before it (${JSON.stringify(FH)}); RED (the snapshot as the ring stood; the hub's line after the half): the record gone, said loaded, and the hub's line with it (${JSON.stringify(FHR)})`, JSON.stringify({ FH, FHR }));
+
+            // 主开发 r15103 (1): THE FIRST TRIM CANNOT READ THE HEAD's END (an input-output error at its open, planted here) — the keep fails by that
+            // code, nothing is appended, this cut and the next are held in memory; once the disk answers the whole read asks the seam of the
+            // held cuts too: every record once, and the head as it was. RED: any failure is no head — the overlap on disk twice, for good
+            const HDendAny = require(mcA('b54e3-r15103-end', REPO).write('src/server/journal-head.js', anchA(hdSrc, "    } catch (e) { if (!(e && e.code === 'ENOENT')) throw Object.assign(new Error('the end of the kept head could not be read'), { code: (e && e.code) || 'EHEADREAD' }); } finally {", '    } catch { /* B-54e3 RED: any failure is no head */ } finally {', 'b54e3-r15103-end'), 'b54e3-r15103-end'));
+            const endUnread = async (M, tag) => {
+              const dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), at = { buffersDir: dir, writer: syncWriter(), log: () => { } }, s = { backend: 'opencode', mode: 'chat', buffer: '' };
+              fs.writeFileSync(file, R(1) + R(2) + R(3));
+              const was = fs.promises.open; fs.promises.open = (f, ...a) => (f === file ? Promise.reject(Object.assign(new Error('a stand-in input-output error'), { code: 'EIO' })) : was.call(fs.promises, f, ...a));
+              try { M.keepCut(s, sid, R(2) + R(3) + R(4), at); await s._headChain; } finally { fs.promises.open = was; }
+              M.keepCut(s, sid, R(5), at); await s._headChain;
+              s.buffer = R(6);
+              const r = readerOf(ACPM, M, s, sid, dir); await r.rawAsync();
+              const head = fs.readFileSync(file, 'utf8');
+              return { failed: s._headFailed || null, held: (s._headHeld || []).length, head: [1, 2, 3, 4, 5].map((k) => countOf(head, k)).join(), whole: M.onlyHere({ keepsHead: true }, s), ...seenOf(r, 6) };
+            };
+            const FE = await endUnread(HD, 'end-unread'), FER = await endUnread(HDendAny, 'end-unread-red');
+            ok(FE.failed === 'EIO' && FE.held === 2 && FE.head === '1,1,1,0,0' && FE.whole && allOnce(FE) && FER.failed === null && FER.head === '1,2,2,1,1' && FER.seen.join() === '1,2,2,1,1,1',
+              `B-54e3 r15103 (1): a head whose end cannot be read at a life's first trim fails the keep by its code — nothing appended, the cuts held, every record once in the whole read (${JSON.stringify(FE)}); RED (any failure is no head): the overlap on disk twice (${JSON.stringify(FER)})`, JSON.stringify({ FE, FER }));
+
+            // 主开发 r15103 (2): A TORN LAST LINE AND THE WHOLE READ BEFORE THE FIRST TRIM — a hub killed inside an append: half a record at the head's
+            // end, or a whole one that lacks only its line break. The seam is asked of whole lines alone, by the read and by the trim: every
+            // record once in the read, and in the head after the first trim. REDS: the read's seam asked of the pages as read — the overlap
+            // twice; the trim's asked of what ends in a line break — the record without one twice in the head
+            const HDtornRead = require(mcA('b54e3-r15103-torn', REPO).write('src/server/journal-head.js', anchA(hdSrc, "whole = pages.slice(0, -1).concat(wholeEnd(pages[pages.length - 1] || ''));", 'whole = pages;   // B-54e3 RED: the pages as read', 'b54e3-r15103-torn'), 'b54e3-r15103-torn'));
+            const HDbareEnd = require(mcA('b54e3-r15103-bare', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'RING.seamOverlap(wholeEnd(end.text), text)', "RING.seamOverlap(end.text.slice(0, end.text.lastIndexOf('\\n') + 1), text)", 'b54e3-r15103-bare'), 'b54e3-r15103-bare'));
+            const tornRead = async (M, tag, end) => {
+              const dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), s = { backend: 'opencode', mode: 'chat', buffer: R(2) + R(3) + R(4) + R(5) };
+              fs.writeFileSync(file, R(1) + R(2) + end);
+              const r = readerOf(ACPM, M, s, sid, dir); await r.rawAsync(); const before = seenOf(r, 5);
+              M.keepCut(s, sid, R(2) + R(3) + R(4), { buffersDir: dir, writer: syncWriter() }); s.buffer = R(5); await s._headChain;
+              const lines = fs.readFileSync(file, 'utf8').split('\n');
+              return { ...before, head: [1, 2, 3, 4].map((k) => lines.filter((l) => l === R(k).trimEnd()).length).join() };
+            };
+            const HALF = R(3).slice(0, 60), BARE = R(3).trimEnd();
+            const FT = { half: await tornRead(HD, 'torn-half', HALF), bare: await tornRead(HD, 'torn-bare', BARE) };
+            const FTR = { half: await tornRead(HDtornRead, 'torn-half-red', HALF), bare: await tornRead(HDbareEnd, 'torn-bare-red', BARE) };
+            ok([FT.half, FT.bare].every((x) => allOnce(x) && x.head === '1,1,1,1') && FTR.half.seen.join() === '1,2,1,1,1' && FTR.half.said === null && FTR.bare.head === '1,1,2,1',
+              `B-54e3 r15103 (2): a head that ends in a torn line meets the seeded ring at its whole lines — every record once in the read before any trim and in the head after it (${JSON.stringify(FT)}); RED (the pages as read; the trim's end cut at the last line break): the overlap twice (${JSON.stringify(FTR)})`, JSON.stringify({ FT, FTR }));
           }
 
           // ROUND 354 (主开发 r14518), THE KEPT HEAD's FOLLOWS — each leg with its red control by construction
@@ -2127,7 +2166,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           // 500 000 characters: every record once. RED: the seam asked of the last page alone — the overlap drawn twice
           const pageSrc = anchA(hdSrc, 'const PAGE = 1024 * 1024;', 'const PAGE = 65536;   // a test-sized page', 'b54e3-b');
           const HDpage = require(mcA('b54e3-b', REPO).write('src/server/journal-head.js', pageSrc, 'b54e3-b'));
-          const HDpageR = require(mcA('b54e3-br', REPO).write('src/server/journal-head.js', anchA(pageSrc, '      for (let i = parts.length - 1; i >= 0 && tail.length < Math.min(recs.length, END_MAX); i--) tail = parts[i] + tail;\n', '      tail = parts[parts.length - 1];   // B-54e3 RED: the last page alone\n', 'b54e3-br'), 'b54e3-br'));
+          const HDpageR = require(mcA('b54e3-br', REPO).write('src/server/journal-head.js', anchA(pageSrc, '      for (let i = whole.length - 1; i >= 0 && tail.length < Math.min(stream.length, END_MAX); i--) tail = whole[i] + tail;\n', '      tail = whole[whole.length - 1];   // B-54e3 RED: the last page alone\n', 'b54e3-br'), 'b54e3-br'));
           const longSeam = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-b-${tag}`;
             const recsAll = Array.from({ length: 6000 }, (_, k) => R(k, `seam record ${k} ` + 'q'.repeat(150)));
@@ -2216,7 +2255,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
 
           // s4: AN OVERLAP AND A TORN LAST LINE — the seam is asked of the end's whole lines, then the fresh line: the line stands whole. RED:
           // the seam over the torn fragment (the fragment matches as a prefix and the line is cut in two)
-          const HDfrag = require(mcA('b54e3-s4f', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'RING.seamOverlap(end.text.slice(0, end.text.lastIndexOf(\'\\n\') + 1), text)', 'RING.seamOverlap(end.text, text)', 'b54e3-s4f'), 'b54e3-s4f'));
+          const HDfrag = require(mcA('b54e3-s4f', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'RING.seamOverlap(wholeEnd(end.text), text)', 'RING.seamOverlap(end.text, text)', 'b54e3-s4f'), 'b54e3-s4f'));
           const tornSeam = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-s4f-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
             fs.writeFileSync(path.join(dir, `${sid}.head`), R(1) + R(2) + R(3).slice(0, 30));

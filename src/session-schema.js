@@ -65,7 +65,7 @@ const SESSION_FIELDS = {
   _headKeep:           { owner: 'journal-head', persisted: null, note: 'the session\'s one queue on the store writer (keepOf): the cut record lines not yet written — the conversation\'s words; null once the keep ends' },
   _headChain:          { owner: 'journal-head', persisted: null, note: 'the promise of the session\'s cuts in order (keepCut): a pending step holds its cut\'s record lines until it hands them to the queue' },
   _headCuts:           { owner: 'journal-head', persisted: null, note: 'how many trims cut the ring in this hub life (round 354 M1): a whole read reads it before its awaits and again in the ring line' },
-  _headJoined:         { owner: 'journal-head', persisted: null, note: 'a yes or no: the life\'s first trim was joined at the seam, every later one appends plainly' },
+  _headJoined:         { owner: 'journal-head', persisted: null, note: 'a yes or no: the life\'s first trim was joined at the seam, every later one appends plainly (no again when the head\'s end could not be read: its cuts are held, a whole read asks their seam)' },
   _headFailed:         { owner: 'journal-head', persisted: null, note: 'the code of a keep that failed in this hub life (ENOSPC, EQUEUE, EFOLDER …): the session is held whole («cards-only-here»), its cuts kept in memory' },
   _headHeld:           { owner: 'journal-head', persisted: null, note: 'a failed keep\'s cuts kept in memory (round 354 M4), bounded by QUEUE_MAX: record lines — the conversation\'s words; the whole read joins them after the head' },
   _headHeldCut:        { owner: 'journal-head', persisted: null, note: 'a yes or no: the held cuts passed their bound once (said once by the session\'s id)' },

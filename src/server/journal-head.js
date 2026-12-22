@@ -104,7 +104,7 @@ function failed(session, sid, err, log, { fromFlight = false } = {}) {   // from
   session._headFailed = (err && err.code) || 'EWRITE';
   const K = session._headKeep;
   session._headHeld = K ? K.unwritten(fromFlight) : [];
-  try { log(`[journal-head] ${sid}: its kept head could not be written (${session._headFailed}) — held whole («cards-only-here») for this hub life, its later cuts kept in memory`); } catch { }
+  try { log(`[journal-head] ${sid}: its kept head could not be read or written (${session._headFailed}) — held whole («cards-only-here») for this hub life, its later cuts kept in memory`); } catch { }
 }
 /** a cut kept in memory after a failed keep (M4), the oldest let go past QUEUE_MAX — said once */
 function holdCut(session, sid, text, log) {
@@ -179,7 +179,9 @@ function forgetFile(file) { const K = KEEPS.get(file); if (K) K.forget(); }
  *  name (test-fd-close-census; test-journal-names) */
 async function closeOnce(fh, sid) { if (!fh) return; await fh.close().catch((e) => { try { console.warn(`[journal-head] ${sid}: a head file's close failed (${(e && e.code) || (e && e.name) || 'Error'})`); } catch { } }); }
 /** The last bytes of the head — the live file, or its rotated copy when the live one is empty — from its first whole line, and whether its
- *  last byte ends a line (round 354 S2: a hub killed during an append leaves a torn last line). Off the loop. → { text, torn } */
+ *  last byte ends a line (round 354 S2: a hub killed during an append leaves a torn last line). ONLY «NO SUCH FILE» IS NO HEAD here too
+ *  (主开发 r15103 (1)): any other failure throws by its code — taken for none, the first trim appended the whole overlap a second time, for
+ *  good. Off the loop. → { text, torn } */
 async function headEnd(file, max = END_MAX, sid = null) {
   for (const f of [file, `${file}.1`]) {
     let fh = null;
@@ -192,14 +194,24 @@ async function headEnd(file, max = END_MAX, sid = null) {
       const text = buf.toString('utf8', 0, got);
       const whole = n < size ? text.slice(text.indexOf('\n') + 1) : text;
       return f === file ? { text: whole, torn: got > 0 && buf[got - 1] !== 10 } : { text: whole, torn: false };
-    } catch { /* no such file, or unreadable: the next (a head not read is joined as none — every record appended) */ } finally { const h = fh; fh = null; await closeOnce(h, sid); }
+    } catch (e) { if (!(e && e.code === 'ENOENT')) throw Object.assign(new Error('the end of the kept head could not be read'), { code: (e && e.code) || 'EHEADREAD' }); } finally { const h = fh; fh = null; await closeOnce(h, sid); }
   }
   return { text: '', torn: false };
 }
 
+/** THE END A SEAM IS ASKED OF (round 360 s4; 主开发 r15103 (2)), the first trim's and the whole read's alike: a head's end without A TORN LAST
+ *  LINE — a hub killed inside an append leaves one, no ring holds it, and with it at the end no seam is found (the whole overlap twice). A
+ *  line that lacks only its line break is whole: it is a record. PURE */
+function wholeEnd(text) {
+  const t = text && !text.endsWith('\n') ? text + '\n' : text, at = t.lastIndexOf('\n', t.length - 2) + 1;   // where the last line starts
+  try { JSON.parse(t.slice(at)); return t; } catch { return t.slice(0, at); }
+}
+
 /** A trim of the hub's ring of a session whose store keeps heads: its cut part's record lines kept. The first of a hub life joins at the
  *  seam (and starts on a fresh line after a torn one); every later one appends plainly; all in the session's own order. The cut COUNT moves
- *  here, synchronously, before the ring is cut (round 354 M1: a whole read reading the head meanwhile reads it again). Never throws. */
+ *  here, synchronously, before the ring is cut (round 354 M1: a whole read reading the head meanwhile reads it again). A head's end that could
+ *  not be read (主开发 r15103 (1)) FAILS THE KEEP by its code: the cut is held in memory, as a failed keep's is (M4), nothing is appended over an
+ *  end not known, and the held cuts are not joined yet — a whole read asks their seam. Never throws. */
 function keepCut(session, sid, cutText, opts = {}) {
   try {
     if (!session || session._headEnded) return;   // M3: an ended session keeps nothing
@@ -217,7 +229,8 @@ function keepCut(session, sid, cutText, opts = {}) {
     if (!K) return;
     const first = session._headJoined !== true;
     session._headJoined = true;
-    const step = first ? () => headEnd(K.file, END_MAX, sid).then((end) => K.push((end.torn ? '\n' : '') + text.slice(RING.seamOverlap(end.text.slice(0, end.text.lastIndexOf('\n') + 1), text))), () => K.push(text)) : () => K.push(text);   // s4 (round 360): the seam against the end's whole lines, then the fresh line
+    const unread = (e) => { failed(session, sid, e, opts.log || WARN); session._headJoined = false; holdCut(session, sid, text, opts.log || WARN); };
+    const step = first ? () => headEnd(K.file, END_MAX, sid).then((end) => K.push((end.torn ? '\n' : '') + text.slice(RING.seamOverlap(wholeEnd(end.text), text))), unread) : () => K.push(text);   // s4 (round 360): the seam against the end's whole lines, then the fresh line
     session._headChain = (session._headChain || Promise.resolve()).then(step, step);
   } catch { }
 }
@@ -306,10 +319,14 @@ async function wholeText(session, sid, { buffersDir } = {}) {
       if (!parts.length || (session && session._headJoined === true)) return { parts, ring: snapshot, snapshot };
       // round 360 B: the seam asked of the TRAILING parts joined until they hold the ring's length, bounded as the first trim's own read
       // of the head's end (END_MAX) — never one string of the whole head
-      const recs = recordLinesOf(snapshot);
+      // r15103: asked of WHOLE LINES alone, as the first trim asks it (2), and of the held cuts before the ring when that trim could not read
+      // the head's end (1: the keep failed there, its cuts held and not joined)
+      const recs = recordLinesOf(snapshot), stream = held.join('') + recs, whole = pages.slice(0, -1).concat(wholeEnd(pages[pages.length - 1] || ''));
       let tail = '';
-      for (let i = parts.length - 1; i >= 0 && tail.length < Math.min(recs.length, END_MAX); i--) tail = parts[i] + tail;
-      return { parts, ring: snapshot.slice(rawPlaceOf(snapshot, RING.seamOverlap(tail, recs))), snapshot };   // r15075 (c): from the seam's place in the ring's RAW text (the hub's own lines past it reach the reader)
+      for (let i = whole.length - 1; i >= 0 && tail.length < Math.min(stream.length, END_MAX); i--) tail = whole[i] + tail;
+      let n = RING.seamOverlap(tail, stream); const rest = [];
+      for (const t of held) { if (n >= t.length) n -= t.length; else { rest.push(t.slice(n)); n = 0; } }
+      return { parts: pages.concat(rest), ring: snapshot.slice(rawPlaceOf(snapshot, n)), snapshot };   // r15075 (c): from the seam's place in the ring's RAW text (the hub's own lines past it reach the reader)
     });
     if (got) return got;
   }
