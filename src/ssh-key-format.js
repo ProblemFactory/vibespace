@@ -158,6 +158,15 @@ const isHostKey = (type, key) => hostKeyWhy(type, key) === null;
  *  no space or comma, at most 64) and a key that is one of that type by the same half — a published key, not a mixed-up paste. */
 const TYPE_WORD_RE = /^[A-Za-z0-9][A-Za-z0-9@._+-]{0,63}$/;
 const isUnknownKey = (type, key) => TYPE_WORD_RE.test(String(type)) && !HOST_KEY_TYPES.includes(type) && keyWhy(type, key) === null;
+/** a line's names word (`a,[b]:2222,|1|salt|hash`) → its plain names and its hashed ones */
+function hostsOf(word) {
+  const names = [], hashed = [];
+  for (const n of word.split(',')) {
+    const h = /^\|1\|([A-Za-z0-9+/=]+)\|([A-Za-z0-9+/=]+)$/.exec(n);
+    if (h) hashed.push({ salt: h[1], hash: h[2] }); else if (n) names.push(n.toLowerCase());
+  }
+  return { names, hashed };
+}
 
 /**
  * parseKnownHosts(text, {leaveOutUnknown}) → {ok: true, keys: [{names, hashed, type, key}], left: [{line, names, hashed, type}]} |
@@ -171,7 +180,8 @@ const isUnknownKey = (type, key) => TYPE_WORD_RE.test(String(type)) && !HOST_KEY
  *   line. It passes every other check first. Without it such a line is refused, as ever: the form tells the person who pasted it, by
  *   its line. Leaving a line out only NARROWS a pin; who asks for it says what was left out, and refuses when no key is left.
  *   A SECOND KEY ON ONE LINE (a lost line break) is never read as a comment in silence: of a known type, refused on every road; of an
- *   unknown type, refused without the option and, with it, answered in `left` like a line of its own.
+ *   unknown type, refused without the option and, with it, answered in `left` like a line of its own, for the host the word before its
+ *   type names AND for the line's own (that word may be the first key's comment: read alone, nobody would hear of the key).
  */
 function parseKnownHosts(text, { leaveOutUnknown = false } = {}) {
   const s = String(text == null ? '' : text).replace(/\r\n/g, '\n');
@@ -194,21 +204,14 @@ function parseKnownHosts(text, { leaveOutUnknown = false } = {}) {
       if (bad) return no(bad);
     }
     // a second key on the same line (a lost line break) would be read as a comment and silently not pinned (unit 1's reader)
-    const rest = f.slice(at + 2), later = rest.filter((x, j) => isUnknownKey(x, rest[j + 1]));
+    const rest = f.slice(at + 2), later = rest.map((type, j) => ({ type, by: rest[j - 1] || '' })).filter((x, j) => isUnknownKey(x.type, rest[j + 1]));
     if (rest.some((x) => HOST_KEY_TYPES.includes(x)) || (later.length && !leaveOutUnknown)) return no('two keys on one line — one key per line');
-    const names = [], hashed = [];
-    if (at === 1) {
-      // a negated (!host) or wildcard (*, ?) name is ssh's own matching language, not a pin of one host: refused by name
-      // (a `host,!host` line would otherwise be kept for the host ssh itself would exclude — unit 1's reader)
-      if (f[0].split(',').some((n) => /^!|[*?]/.test(n))) return no('a negated (!) or wildcard (* ?) host name is not a pinned key — name the host itself');
-      for (const n of f[0].split(',')) {
-        const h = /^\|1\|([A-Za-z0-9+/=]+)\|([A-Za-z0-9+/=]+)$/.exec(n);
-        if (h) hashed.push({ salt: h[1], hash: h[2] }); else if (n) names.push(n.toLowerCase());
-      }
-    }
-    const row = { names: at === 1 ? names : null, hashed, type };
+    // a negated (!host) or wildcard (*, ?) name is ssh's own matching language, not a pin of one host: refused by name
+    // (a `host,!host` line would otherwise be kept for the host ssh itself would exclude — unit 1's reader)
+    if (at === 1 && f[0].split(',').some((n) => /^!|[*?]/.test(n))) return no('a negated (!) or wildcard (* ?) host name is not a pinned key — name the host itself');
+    const row = { ...(at === 1 ? hostsOf(f[0]) : { names: null, hashed: [] }), type };
     if (unknown >= 0) left.push({ line: i + 1, ...row }); else keys.push({ ...row, key });
-    for (const x of later) left.push({ line: i + 1, ...row, type: x });
+    for (const x of later) { const by = hostsOf(x.by); left.push({ line: i + 1, names: row.names && [...row.names, ...by.names], hashed: [...row.hashed, ...by.hashed], type: x.type }); }
     if (keys.length + left.length > KNOWN_HOSTS_MAX.keys) return no(`at most ${KNOWN_HOSTS_MAX.keys} keys`);
   }
   return { ok: true, keys, left };

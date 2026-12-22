@@ -236,7 +236,7 @@ function gitFailure(e, { url, ref, cred, timeout = GIT_TIMEOUT_MS }) {
     // B-7f0b: a pin of NOTHING BUT the newest type fails with the same words in an ssh client that does not know it (the type came with
     // OpenSSH 10.6, and an older client skips the line): «paste its published ones» was done, so the door says what is missing
     const newestOnly = pinnedRoad && !changed.test(t) && String(cred.knownHosts).trim().split('\n').every((l) => l.split(' ')[1] === 'ssh-mldsa44-ed25519');
-    const door = newestOnly ? `the pin holds only ssh-mldsa44-ed25519 keys, which an ssh client before OpenSSH 10.6 cannot check: paste the host's other published keys beside them in ${HOSTKEY_DOOR}`
+    const door = newestOnly ? `paste the host's other published keys beside them in ${HOSTKEY_DOOR} (the pin holds only ssh-mldsa44-ed25519 keys, which an ssh client before OpenSSH 10.6 cannot check)`
       : pinnedRoad ? `if the host really changed its keys, paste its published ones in ${HOSTKEY_DOOR}` : `pin the keys the host publishes in ${HOSTKEY_DOOR}`;
     return codedErr(400, 'plugin_git_hostkey', `git: ${host} ${what} — nothing was fetched; compare the keys the host publishes${fp ? ` (it showed ${fp[1]})` : ''}, then ${door} (${said.slice(0, 160)})`);
   }
@@ -418,7 +418,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     // lane lg-remote-hardening: a pin that is set but unreadable / names no key for this host is refused even for 'auto' — an
     // unpinned clone in its place is exactly the first-key trust the pin was set to end
     if (!v.deployKey) return no('it holds no deploy key for an ssh repository');
-    const knownHosts = String(v.knownHosts || '').trim() ? pinnedHostsText(spec, String(v.knownHosts), (left) => log.log?.(`[plugins] the host keys pinned for ${pinAliasOf(spec)}: left out, a key type this VibeSpace does not know — ${leftOutWords(left)}; the other keys pin it`)) : null;
+    const knownHosts = String(v.knownHosts || '').trim() ? pinnedHostsText(spec, String(v.knownHosts), (left) => log.log?.(`[plugins] the host keys of the Plugin Git credential: left out, a key type this VibeSpace does not know — ${leftOutWords(left)}; the other keys pin the host`)) : null;
     return { kind: 'key', host, key: String(v.deployKey).replace(/\r\n/g, '\n'), knownHosts, ...(knownHosts ? { alias: pinAliasOf(spec) } : {}) };
   }
   /** The row's Test (registered by the loader with a repository it knows on that host): ls-remote with the credential. */
