@@ -540,7 +540,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const readersOfATurn = async (n, readOne) => {
     const real = JSON.parse, by = new Map(), seen = new Set(); let turn = 0, on = true;
     const beat = () => { turn++; if (on) setImmediate(beat); }; setImmediate(beat);
-    JSON.parse = function (...a) { const i = WHOSE.getStore(); if (i !== undefined) { seen.add(i); if (!by.has(turn)) by.set(turn, new Set()); by.get(turn).add(i); } return real.apply(this, a); };
+    JSON.parse = function (...a) { const reader = WHOSE.getStore(); if (reader !== undefined) { seen.add(reader); if (!by.has(turn)) by.set(turn, new Set()); by.get(turn).add(reader); } return real.apply(this, a); };
     try { const all = await Promise.all(Array.from({ length: n }, (_, i) => WHOSE.run(i, () => readOne(i)))); return { all, most: Math.max(0, ...[...by.values()].map((s) => s.size)), seen: seen.size, turns: by.size }; }
     finally { on = false; JSON.parse = real; }
   };
