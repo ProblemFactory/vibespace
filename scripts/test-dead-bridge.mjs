@@ -49,7 +49,7 @@ import { scratch, scratchHome, freePort, vncEnv, endRootedProcesses } from './sc
 import { mutantCopies } from './mutant-copy.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { idOf } from './lib/ends-by-identity.mjs';   // B-1279: a job's processes by its own record (pid + start)
+import { idOf, procIds, endIds, PI } from './lib/ends-by-identity.mjs';   // B-1279: a job's processes by its own record (pid + start)
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
@@ -80,8 +80,25 @@ fs.mkdirSync(ROOT, { recursive: true });
 const HOMEDIR = scratchHome('dbridge-home', fs);
 const servers = new Set();
 const worktrees = new Set();
+// WHAT THE SCENES LET GO OF (lane bl-ci, 2026-12-22): §1's raw master, which dtach re-parents, with its writer, and the wrapper and the
+// program of each job §2 and §3 start through the hub's starter show endRootedProcesses no lineage, so its law leaves them alone by name
+// (scratch.mjs): ten processes stood after each run. The scenes KNOW them: each hands its own here as it starts them, a function
+// that names them when they are to end — by pid and start time, read again at the signal
+const letGo = [];
+const letGoIds = () => letGo.flatMap((f) => { try { return f(); } catch { return []; } });
+const stands = (id) => PI.aliveIdentity(id) === true && PI.stateOf(id.pid) !== 'Z';
+/** End what the scenes let go of so far, and say it: each stood until now, none stands after (5 s ceiling). Sync: `done` ends the process */
+const endLetGo = (what) => {
+  const ids = letGoIds(), lived = ids.filter(stands).length, t0 = Date.now(); letGo.length = 0;
+  if (!ids.length) return;
+  endIds(ids, 'SIGKILL');
+  while (ids.some(stands) && Date.now() - t0 < 5000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  const left = ids.filter(stands);
+  ok(lived === ids.length && !left.length, `THE END of ${what}: ${ids.length} processes no lineage leads to, ended by pid and start time — ${lived} stood until now, ${left.length} after${left.length ? ` (${left.map((x) => x.pid).join(', ')})` : ''}`);
+};
 const cleanup = () => {
   for (const s of servers) { try { s.kill('SIGKILL'); } catch { } }
+  try { endIds(letGoIds(), 'SIGKILL'); } catch { }   // a signal's end, before the scenes' own
   try { endRootedProcesses(ROOT); } catch { }
   try { endRootedProcesses(HOMEDIR); } catch { }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', REPO, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
@@ -89,6 +106,7 @@ const cleanup = () => {
   try { fs.rmSync(HOMEDIR, { recursive: true, force: true }); } catch { }
 };
 const done = () => {
+  endLetGo('the jobs of §2 and §3');
   console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed' + (skipped ? ', ' + skipped + ' skipped' : '') + ')' : 'ALL PASS (' + pass + (skipped ? ', ' + skipped + ' skipped' : '') + ')'}`);
   cleanup();
   process.exit(fail ? 1 : 0);
@@ -139,20 +157,20 @@ const faultStarter = async (serverPid) => {
  *  (<wt>/data/job-logs/<id>/<run>/pid.json); that wrapper, still that process, and its tree read from its own /proc entries.
  *  Waited for (a ceiling) until at least one shows */
 const treeOf = (pid) => { const out = [], seen = new Set(), q = [Number(pid)]; while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); let ts = []; try { ts = fs.readdirSync(`/proc/${x}/task`); } catch { } for (const t of ts) { let kids = []; try { kids = fs.readFileSync(`/proc/${x}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { } for (const c of kids) if (!seen.has(c)) { out.push(c); q.push(c); } } } return out; };
-const markedOf = async (id, ms = 8000) => {
-  const scan = () => {
-    const out = [], d = path.join(wt, 'data', 'job-logs', String(id));
-    let runs = []; try { runs = fs.readdirSync(d); } catch { return out; }
-    for (const r of runs) {
-      let st = null; try { st = JSON.parse(fs.readFileSync(path.join(d, r, 'pid.json'), 'utf8')); } catch { continue; }
-      const pid = Number(st && st.pid), now = pid > 1 ? idOf(pid) : null;
-      if (!now || st.starttime == null || String(now.starttime) !== String(st.starttime)) continue;
-      for (const p of [pid, ...treeOf(pid)]) if (!out.includes(p)) out.push(p);
-    }
-    return out;
-  };
-  let out = []; await until(() => (out = scan()).length > 0, ms, 100); return out;
+/** …the same as identities, for the end: the wrapper's by its record, its tree's read between two readings of that tree */
+const jobIds = (id) => jobPids(id).map((p) => idOf(p)).filter((x) => x && jobPids(id).includes(x.pid));
+const jobPids = (id) => {
+  const out = [], d = path.join(wt, 'data', 'job-logs', String(id));
+  let runs = []; try { runs = fs.readdirSync(d); } catch { return out; }
+  for (const r of runs) {
+    let st = null; try { st = JSON.parse(fs.readFileSync(path.join(d, r, 'pid.json'), 'utf8')); } catch { continue; }
+    const pid = Number(st && st.pid), now = pid > 1 ? idOf(pid) : null;
+    if (!now || st.starttime == null || String(now.starttime) !== String(st.starttime)) continue;
+    for (const p of [pid, ...treeOf(pid)]) if (!out.includes(p)) out.push(p);
+  }
+  return out;
 };
+const markedOf = async (id, ms = 8000) => { let out = []; await until(() => (out = jobPids(id)).length > 0, ms, 100); return out; };
 const plantInForce = (serverPid, killed, pts) => { const s = starterOf(serverPid); return { starter: s, inForce: !!s && s !== killed && pts != null && ptmxIndexes(s).includes(pts) }; };
 const ptsIndexOfStdout = (pid) => { try { const m = /^\/dev\/pts\/(\d+)$/.exec(fs.readlinkSync(`/proc/${pid}/fd/1`)); return m ? Number(m[1]) : null; } catch { return null; } };
 const ttyNrOf = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[4]); } catch { return 0; } };
@@ -223,6 +241,7 @@ console.log('\n§1 the premise — the leak, the orphan, the dead attach, the cu
   const RAW_TICK_MS = 5, STALL_SEEN_MS = RAW_TICK_MS * 100;
   const stalled = (what) => seen1(`${what}: the writer stalled (its stamp ${STALL_SEEN_MS} ms old)`, () => { const q = progressOf(prog); return q.t > 0 && Date.now() - q.t >= STALL_SEEN_MS; }, () => { const q = progressOf(prog); return `its last record ${q.n}, ${q.t ? Date.now() - q.t : '—'} ms ago`; });
   execFileSync(DTACH, ['-n', sock, '-E', '-r', 'none', process.execPath, WRITER, prog, String(RAW_TICK_MS), INLOG, RAWBLOCK]);
+  letGo.push(() => procIds((p) => { const a = argvOf(p); return (/dtach$/.test(a[0] || '') && a[1] === '-n' && a[2] === sock) || (a[1] === WRITER && a[2] === prog); }));   // this run's own socket and progress file
   await until(() => fs.existsSync(sock), 3000);
   const healthy = attach(sock);
   await seen1('a healthy attach streams more than 20 records', () => healthy.maxN() > 20, () => `${healthy.maxN()} seen`);
@@ -380,6 +399,7 @@ setTimeout(() => {
     b2.kill(); for (const p of attachClientsOf(sockB)) { try { process.kill(p, 'SIGKILL'); } catch { } }
     try { execFileSync('pkill', ['-9', '-f', sockB]); } catch { }
   }
+  endLetGo('§1, its raw master and its writer');
 }
 
 // ═══ §5 B-c20d — A NEVER-SPOKE BRIDGE HOLDS EVERY INPUT; THE TERMINAL HEAL REPAINTS (raw dtach + the REAL session-stdout + user-input) ═══
@@ -735,6 +755,7 @@ e2e: {
       if (!(out && /starting/.test(String(out.error || '')))) break;
       await sleep(500);
     }
+    if (out && out.job && out.job.id) letGo.push(() => jobIds(out.job.id));
     return out && /starting/.test(String(out.error || '')) ? markTimedOut(out, 40 * 500, `startHolder ${name} (the jobs engine past «starting»)`) : out;   // a wait that runs out says so (r1372; test-ci-gate §2p)
   };
   // ── r5405 THE NEW LAW (since 20080c900): a PLAIN job started through the hub's starter holds NO master of the attach — read on
