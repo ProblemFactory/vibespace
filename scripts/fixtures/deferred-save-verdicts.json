@@ -1277,7 +1277,17 @@
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > loadFrom · dirty = true",
   "verdict": "none",
-  "why": "load re-derives it every boot"
+  "why": "re-derived, or stamped anew, next boot"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > moveUse · dirty = true",
+  "verdict": "none",
+  "why": "a use stamp; next use restamps"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > startHealing · dirty = true",
+  "verdict": "none",
+  "why": "a heal's clock; lost, counts later"
  },
  {
   "key": "msg-stash · src/server/conversation-deliver.js · create · writeStashNow()",

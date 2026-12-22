@@ -1207,7 +1207,7 @@ let work, solo, shop;
 // CONTROL: a keeper whose idle clock reads the leases only stops the browser under his kept page
 {
   const src = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  // 主开发 r14958 (B): the idle clock reads its ONE place, holdersForIdle — today holdersOn's holders (E not built)
+  // 主开发 r14958 (B): the idle clock reads its ONE place, holdersForIdle (holdersOn's holders, less the leases the owner's rule (E) no longer counts)
   const needle = '      const idle = B.browserIdle(rec, holdersForIdle(rec.profileId), t, idleMs());';
   ok(verdictOf(src.includes(needle)), 'the idle clock reads its one place holdersForIdle (the census needle; its body is pinned by the fast test-browser-human-pins, r15006)');
   const Kc = M.load('src/server/browser-keeper.js', editAnchor(src, needle, '      const idle = B.browserIdle(rec, reg.leases, t, idleMs());', "src/server/browser-keeper.js"), 'idle-leases-only');

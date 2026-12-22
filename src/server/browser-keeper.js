@@ -181,7 +181,8 @@ const AUDIT_PEER_FILE = 'browser-peer-audit.jsonl';   // row B-98ea lane A (主�
 const TICK_MS = 5000;
 const MOVED_SAID = 20;     // 主开发 r14986 C6: the re-point's line names the first twenty moves, then «and N more»
 const HELPERS_KEPT = 64;   // 主开发 r14986 C5: the ended helpers remembered (in memory) for a continued sub-agent's truth
-const USE_SAVE_MS = 60 * 1000;             // r14990 (E): a lease's use stamp rides the tick's deferred save at most once a minute (never a file write a command)
+const USE_SAVE_MS = 60 * 1000;             // r14990 (E): a browser's use stamp rides the tick's deferred save at most once a minute (never a file write a command)
+const HANDS_SAVE_MS = 10 * 60 * 1000;      // r14990 (E): …and a person's hands on it (seen at every tick) at most once in ten minutes
 const STOP_GRACE_MS = 3000;
 /** Lane H: the longest a verb waits for the lease seam's listeners (the action-trace recorder arming its tap). */
 const ARM_WAIT_MS = 3000;
@@ -986,12 +987,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   let timer = null;
   let loaded = false;
   // 主开发 r14990 / r14991 (E): THE BROWSER's OWN USE STAMP — `profile.agentUsedAt`, the last interaction of ANY agent (a conversation,
-  // a helper, a job) with that browser: set in memory at each command's start (resolveFor, beside noteVerb) and end (audit), saved by
-  // the tick's deferred save (`dirty`) at most once a minute a browser, never a write of its own; a command whose start was seen and
-  // whose end was not is IN FLIGHT (usesOpen, by browser and key). `usedBase` = this keeper's first read of its store: a browser the
-  // store holds no stamp for counts from it (a stamp not known is «used now», never «unused»).
+  // a helper, a job) with that browser: known in memory at each command's start (resolveFor, beside noteVerb) and end (audit) — `usedNow`
+  // — and moved ON THE RECORD at most once a minute a browser, saved by the tick's deferred save (`dirty`), never a write of its own; a
+  // command whose start was seen and whose end was not is IN FLIGHT (usesOpen, by browser and key). `usedBase` = this keeper's first read
+  // of its store: a browser the store holds no stamp for counts from it (a stamp not known is «used now», never «unused»).
   let usedBase = null;
-  const usedSaved = new Map(), usesOpen = new Map(), unusedSaid = new Set();
+  const usedNow = new Map(), usesOpen = new Map(), unusedSaid = new Set();
   // the follow-owed unit: the keys whose group cap was UNKNOWN (Task Groups held) — stamped at the store's read, once; KEPT in the
   // registry too (`reg.caps[bk].waiting` + the create's facts): load() seeds them and asks once (a restart that ended the hold fires
   // no store change — the delta read)
@@ -1389,10 +1390,28 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const p = profileId ? profile(String(profileId)) : null;
     if (!p) return;
     const t = now(), k = `${p.id}|${String(bk || '')}`;
-    p.agentUsedAt = t;
-    unusedSaid.delete(p.id);
     if (open === true) usesOpen.set(k, t); else if (open === false) usesOpen.delete(k);
-    if (t - (usedSaved.get(p.id) || 0) >= USE_SAVE_MS) { usedSaved.set(p.id, t); dirty = true; }
+    moveUse(p, t, USE_SAVE_MS);
+  }
+  /** THE ONE WRITER of a use after the load's stamp: the browser's clock moves to `t` in memory; the RECORD's stamp moves at most once
+   *  every `every` ms a browser, and the tick's deferred save carries it — a stamp moved on the record at every look would make every other
+   *  save of the registry a write of the whole file (the writer skips one whose content is the landed one). */
+  function moveUse(p, t, every) {
+    usedNow.set(p.id, t);
+    unusedSaid.delete(p.id);
+    if (Math.abs(t - (Number(p.agentUsedAt) || 0)) >= every) { p.agentUsedAt = t; dirty = true; }
+  }
+  /** r14990 (3), «a person's hands always COUNT AS USE» (a reader's find, r15032): while a person drives it, took it over, watches it or
+   *  is asked to act on it (handsOn; the person's own row driving), the clock MOVES at each look — not only held: a hand-back or a Done
+   *  40 h after the last agent's command would else end the browser within one tick, before the woken agent's first command (a sign-in
+   *  just made with it), and a hub start would read a browser a person is driving as long unused. Hands NOT KNOWN (the takeover requests
+   *  unread) hold it and are nobody's use. → true while hands are on it, or cannot be told. */
+  function noteHands(profileId, hs, t) {
+    const p = profile(profileId), bound = unusedStopMs();
+    if (!p || isEph(p) || !(bound > 0)) return false;
+    const seen = hs.map((h) => (h.human ? h.state === 'driving' : handsOn(h)));
+    if (seen.includes(true)) moveUse(p, t, Math.min(HANDS_SAVE_MS, bound / 2));
+    return seen.some((x) => x !== false);
   }
   /** THE BOUND (主开发 r14991, the owner's «configurable»): `browser.unusedStopHours` (default 24; 0 = the rule is off), read as the idle
    *  end's own setting is — held with nothing read this run ⇒ 0 (off: never a stop on a silence). → ms. */
@@ -1407,12 +1426,31 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (!p || isEph(p)) return { unused: false };
     const rec = reg.browsers[p.id] || null;
     if (rec && rec.external) return { unused: false };   // r15006 C6: an EXTERNAL browser (the hub does not run it: its stop only releases a forward) is untouched; a paired machine's is covered
-    const u = Number(p.agentUsedAt), base = usedBase === null ? t : usedBase;
-    let at = Number.isFinite(u) && u > 0 ? u : base;
-    for (const l of leasesOn(p.id)) at = Math.max(at, Number(l.since) || 0);
-    if (rec && Number(rec.startedAt) > 0) at = Math.max(at, Number(rec.startedAt));   // r15006 C3: a START is a use (a person's Restart past the bound is never undone at the next tick)
-    if (Number(p.lastUsedAt) > 0) at = Math.max(at, Number(p.lastUsedAt));   // r15006 C4: the keeper's OWN stamp, moved at every start and every attach (a command's, a `use` of an existing lease, a restart)
+    const at = useClockOf(p, rec, t);
     return { unused: t - at >= bound, hours: Math.floor((t - at) / 3600000), boundHours: bound / 3600000 };
+  }
+  /** (E)'s CLOCK of a named browser: the instant of its last use, as the store and this life know it. */
+  function useClockOf(p, rec, t) {
+    const u = Number(p.agentUsedAt), base = usedBase === null ? t : usedBase;
+    const started = rec ? Number(rec.startedAt) || 0 : 0, last = Number(p.lastUsedAt) || 0;
+    const healed = rec && rec.healedClock && typeof rec.healedClock === 'object' ? rec.healedClock : null;   // startHealing: this run is the keeper's own relaunch
+    let at = Math.max(Number.isFinite(u) && u > 0 ? u : base, usedNow.get(p.id) || 0);
+    for (const l of leasesOn(p.id)) at = Math.max(at, Number(l.since) || 0);
+    if (!(healed && Number(healed.startedAt) === started)) at = Math.max(at, started);   // r15006 C3: a START is a use (a person's Restart past the bound is never undone at the next tick)
+    if (!(healed && Number(healed.lastUsedAt) === last)) at = Math.max(at, last);   // r15006 C4: the keeper's OWN stamp, moved at every start and every attach (a command's, a `use` of an existing lease, a restart)
+    return healed ? Math.max(at, Number(healed.at) || 0) : at;
+  }
+  /** THE KEEPER's OWN RELAUNCH IS NO USE (a reader's find, r15032): a browser whose Chrome died under a lease is started again by the
+   *  keeper itself; that start would move (E)'s clock, and an unused browser that dies more often than the bound would never end. The
+   *  new run keeps the clock it had; any use after it counts as ever. A run somebody else started meanwhile (joined here: its record's
+   *  `startedBy` is not the heal's) is that start's, a use. */
+  async function startHealing(profileId) {
+    const p = profile(profileId), named = !!p && !isEph(p);
+    const was = named ? useClockOf(p, reg.browsers[p.id] || null, now()) : null;
+    const v = await start(profileId, { why: 'heal' });
+    const rec = named ? reg.browsers[p.id] : null;
+    if (rec && B.isLiveBrowser(rec) && rec.startedBy === 'heal') { rec.healedClock = { at: was, startedAt: Number(rec.startedAt) || 0, lastUsedAt: Number(p.lastUsedAt) || 0 }; dirty = true; }
+    return v;
   }
   /** r15006 M1: the owner's rule's facts when a stop of this browser is the rule's OWN (leases stand, none of them holds it for its idle
    *  end) — the record then says so; else null (the idle end's own sentence). */
@@ -1422,25 +1460,31 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     return u.unused ? { hours: u.hours, boundHours: u.boundHours } : null;
   }
   const unusedStopWords = (u) => `stopped by itself: no agent has used it for ${u.hours} h (the bound: ${u.boundHours} h); its leases stay, and the next command opens it again`;
-  /** r14990 (3): what still HOLDS a browser no agent has used for the bound — a person's hands (personHoldsLease: driving, a takeover,
-   *  an open request, a viewer), a running job's handle (r14986 C2; not known = holds), a command in flight (its start seen, its end
-   *  not, its conversation's turn not idle) and a linked VibeSpace's holder (its commands are not this keeper's road). */
-  function stillHolds(h) {
+  /** r14990 (3): what still HOLDS a browser nobody has used for the bound (a person's hands never come here: noteHands moved the clock) —
+   *  the person's own row left away, a running job's handle (r14986 C2; not known = holds), a linked VibeSpace's holder (its commands are
+   *  not this keeper's road) and a command IN FLIGHT: its start seen, its end not, its conversation's turn running — or NOT KNOWN (a
+   *  terminal conversation), and then for ONE MORE BOUND only: a command whose CLI was killed never ends, and would hold the browser until
+   *  the hub's next start (a reader's find, r15032: the nineteen days again). */
+  function stillHolds(h, t) {
     if (!h || h.human || h.peer) return true;
-    if (personHoldsLease(h)) return true;
     const j = jobFactOf(String(h.browserKey)).job;
     if (j === 'running' || j === 'unknown') return true;
-    if (usesOpen.has(`${h.profileId}|${h.browserKey}`)) { let turn = null; try { turn = convFacts(String(h.browserKey)).turn; } catch { turn = null; } if (turn !== 'idle') return true; }
-    return false;
+    const opened = usesOpen.get(`${h.profileId}|${h.browserKey}`);
+    if (opened === undefined) return false;
+    let turn = null; try { turn = convFacts(String(h.browserKey)).turn; } catch { turn = null; }
+    if (turn === 'idle') return false;
+    return !!turn || t - opened < 2 * unusedStopMs();
   }
   /** THE IDLE CLOCK's HOLDERS — its ONE place (主开发 r14958 (B)): every holder holdersOn names (a lease stands only while a live
    *  conversation carries its key: the reconcile's rule) — BUT on a named profile's browser NO AGENT has used for the bound (主开发
    *  r14990 / r14991 (E), the owner's answer), only what stillHolds counts: the leases stay and stop holding it, said once by ids
    *  with the hours. Taken here and nowhere else; with nothing else holding it the idle clock's own end follows. */
   function holdersForIdle(profileId) {
-    const hs = holdersOn(profileId), t = now(), u = hs.length ? browserUnused(profileId, t) : { unused: false };
+    const hs = holdersOn(profileId), t = now();
+    if (!hs.length || noteHands(profileId, hs, t)) return hs;
+    const u = browserUnused(profileId, t);
     if (!u.unused) return hs;
-    const kept = hs.filter(stillHolds);
+    const kept = hs.filter((h) => stillHolds(h, t));
     if (kept.length < hs.length && !unusedSaid.has(profileId)) { unusedSaid.add(profileId); log.log?.(`[browser] ${profileId}: no agent has used this browser for ${u.hours} h (the bound: ${u.boundHours} h) — its ${hs.length - kept.length} lease(s) stay and no longer hold it for its idle end`); }
     return kept;
   }
@@ -5282,7 +5326,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     log.warn?.(`[browser] ${p.id}: ${why} — its daemon ${old} is stopped and a FRESH daemon started with the display probed now (seen by ${seenBy})`);
     try { await stop(p.id, { why: 'relaunch' }); /* §54b: a sanctioned stop reason — the daemon is replaced, not ended */ } catch (e) { log.warn?.(`[browser] ${p.id}: its daemon ${old} could not be stopped for a fresh one (${e && e.message})`); return null; }
     let v = null;
-    try { v = await start(p.id, { why: 'heal' }); }
+    try { v = await startHealing(p.id); }
     catch (e) { log.warn?.(`[browser] ${p.id}: the fresh daemon did not start either — ${e && e.code ? e.code : String((e && e.message) || e)} (failed by name; the next command starts it again with the display probed then — never a loop)`); return null; }
     const nrec = reg.browsers[p.id];
     if (!nrec || nrec === rec) return null;
@@ -8137,7 +8181,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     }
     attachHeals.set(rec.profileId, [...bud.kept, t]);
     log.log?.(`[browser] ${rec.profileId}: its Chrome exited under a holder (seen by ${seenBy}) — started again on the attach road (${bud.kept.length + 1} in the window)`);
-    return start(rec.profileId, { why: 'heal' }).catch((e) => log.warn?.(`[browser] ${rec.profileId}: the attach road's heal did not start it — ${e && e.code ? e.code : String((e && e.message) || e)}`));   // B-ae8c (r12135, r12136 (1)): by its code where it has one, else its message as the error gives it
+    return startHealing(rec.profileId).catch((e) => log.warn?.(`[browser] ${rec.profileId}: the attach road's heal did not start it — ${e && e.code ? e.code : String((e && e.message) || e)}`));   // B-ae8c (r12135, r12136 (1)): by its code where it has one, else its message as the error gives it
   }
   /**
    * THE ATTACH LAUNCH — the keeper's own `launch` + `cdpUrl` (design §2.4: the boundary moves one step; `exec` is
@@ -10490,10 +10534,16 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   function noteHelperEnded(handle) { endedHelpers.delete(handle); endedHelpers.set(handle, now()); while (endedHelpers.size > HELPERS_KEPT) endedHelpers.delete(endedHelpers.keys().next().value); }
   /** r14986 C1: does a PERSON hold this lease's browser now — a takeover (the input is the user's), a request open to a person, or a
    *  live viewer? The takeover requests held ⇒ not known ⇒ held (a browser is never ended under a person's hands on a silence). */
-  function personHoldsLease(l) {
-    if (takeoversHeld()) return true;
-    const p = profile(l.profileId), scope = p && isEph(p) ? null : l.profileId, bk = String(l.browserKey);
-    try { return inputStateFor(bk, scope).input === 'user' || !!openRequestFor(bk, scope) || (watchers.get(inputKey(bk, scope)) || 0) > 0; } catch { return true; }
+  function personHoldsLease(l) { return handsOn(l) !== false; }
+  /** …the same fact in its three answers: true (hands seen), false (none), null (NOT KNOWN: the takeover requests unread, a read that
+   *  threw) — who only holds a browser takes «not known» as hands (above); who COUNTS A USE (noteHands) takes true alone (r15032). */
+  function handsOn(l) {
+    try {
+      const p = profile(l.profileId), scope = p && isEph(p) ? null : l.profileId, bk = String(l.browserKey);
+      if (inputStateFor(bk, scope).input === 'user' || (watchers.get(inputKey(bk, scope)) || 0) > 0) return true;
+      if (takeoversHeld()) return null;
+      return !!openRequestFor(bk, scope);
+    } catch { return null; }
   }
   /** r14986 C5: is `handle` a helper of this conversation's that ENDED (marked, or ended and gone)? */
   function helperEndedFor(bk, handle) {
@@ -10540,7 +10590,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // already have recorded the daemon gone — the store re-words that stop)
     if (ok && profileId && String(Array.isArray(verb) ? verb[0] : verb) === 'close') { const pe = profile(profileId); if (pe && isEph(pe) && B.isBrowserKey(pe.owner.id) && B.parentKeyOf(String(browserKey || '')) === pe.owner.id) { try { keptStore()?.noteDeliberate?.(pe.owner.id, 'agent'); } catch { /* the store says its own */ } } }
     try { convJournal().append(line + '\n'); } catch (e) { log.warn?.(`[browser] audit line not queued: ${e && e.message}`); }   // B-574d (2): queued, never an append on the loop
-    if (profileId && !peer) { try { ensureLoaded(); if (!heldReg) noteAgentUse(profileId, browserKey, { open: false }); } catch { /* the line is the audit's; the stamp follows the next command */ } }   // 主开发 r14990 / r14991 (E): an agent's command ENDED on this browser
+    // 主开发 r14990 / r14991 (E): an agent's command ENDED on this browser — never the keeper's OWN lines (lease-unread-…, lease-reads-again:
+    // a Task Groups outage is nobody's use, and would close a running command's mark; a reader's find, r15032)
+    if (profileId && !peer && !/^lease-/.test(String(Array.isArray(verb) ? verb[0] : verb))) { try { ensureLoaded(); if (!heldReg) noteAgentUse(profileId, browserKey, { open: false }); } catch { /* the line is the audit's; the stamp follows the next command */ } }
     return line;
   }
   // row B-98ea lane A (主开发 r7319, should; r7386 (3)): A LINKED VibeSpace's command — a stranger's door drives it, up to 120 a minute
@@ -12064,10 +12116,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (p && isLocalRec(rec) && rec.state === 'ready' && rec.cdpUrl) asks.push(askAnswer(rec, p, 'the tick'));
       // BROWSE YOURSELF (B-6ae8): the user's own holder row counts — a browser he browses (or keeps while away) is USED
       const idle = B.browserIdle(rec, holdersForIdle(rec.profileId), t, idleMs());   // r14958 (B): the idle clock's one place
-      if (idle.expired) { const uf = unusedStopOf(rec.profileId, t); stop(rec.profileId, { why: 'idle', ...(uf ? { unused: uf } : {}) }).catch(() => { }); continue; }   // r15006 M1: the rule's own stop says so on the record
-      // 主开发 r14990 (E): THE OWNER's RULE IS ITS OWN — with the idle clock OFF (its setting at 0) a named profile's browser that only
-      // leases no agent used for the bound hold (holdersForIdle: none left of holdersOn's) still ends, by the same end road
-      if (!(idleMs() > 0)) { const uf = unusedStopOf(rec.profileId, t); if (uf) { stop(rec.profileId, { why: 'idle', unused: uf }).catch(() => { }); continue; } }
+      // 主开发 r14990 (E): THE OWNER's RULE IS ITS OWN — a named profile's browser that only leases nobody used for the bound hold
+      // (holdersForIdle: none left of holdersOn's) ends by the same end road WHATEVER the idle clock says: off (0), or longer than the
+      // bound. Judged at the rule's own instant, never the tick's start: the bound passing inside a long tick would else end it with the
+      // idle end's sentence, false while leases stand (r15006 M1; two readers' finds, r15032)
+      const uf = unusedStopOf(rec.profileId, now());
+      if (idle.expired || uf) { stop(rec.profileId, { why: 'idle', ...(uf ? { unused: uf } : {}) }).catch(() => { }); continue; }
       const g = guard.get(rec.profileId) || { prev: null, hotSince: 0, lastSampleAt: 0 };
       if (isLocalRec(rec) && t - g.lastSampleAt >= sampleEvery) {
         // 2026-09-25: the tree sample is AWAITED (ΣPss via smaps_rollup, ≈1.1 ms per pid, on the libuv pool); the slot
@@ -12672,7 +12726,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog
     // P6 (§6.2 / §6.5): is `sharing:"instance"` a value here; the proxy (the routes ask it nothing directly)
     mediationOn, isMediated, mediator: () => (mediationOn() ? mediator : null),
-    storeFile, STORE_FILE, uid, _reg: () => reg, _webmcpLaunch: webmcpLaunch /* row B-4112: a suite's seam — the launch's one decision over a record */, _idleHoldersOf: (pid) => { ensureLoaded(); return holdersForIdle(String(pid || "")); } /* 主开发 r14990 (E): a suite's read of the idle clock's holders (the rule's one place) */, _tickArmed: () => !!timer /* row B-a2fc C9: a suite's seam — the real timer armed */, _reapOrphan: (profileId, seenBy = 'a suite') => { ensureLoaded(); return reapOrphan(reg.browsers[String(profileId || '')], seenBy); } /* row B-a2fc C13: a suite's seam — the keeper's own reap of a record's leftover browser */, _lockKept: () => lockKept, _starting: () => starting /* 主开发 r11816 S4: a suite's seam — a start begun inside an end's grace */, /* r10002 (1): a suite's seam */ _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
+    storeFile, STORE_FILE, uid, _reg: () => reg, _webmcpLaunch: webmcpLaunch /* row B-4112: a suite's seam — the launch's one decision over a record */, _idleHoldersOf: (pid) => { ensureLoaded(); return holdersForIdle(String(pid || "")); } /* 主开发 r14990 (E): a suite's read of the idle clock's holders (the rule's one place) */, _startHealing: (pid) => { ensureLoaded(); return startHealing(String(pid || '')); } /* r15032: a suite's seam — the keeper's own relaunch, as its two roads call it */, _tickArmed: () => !!timer /* row B-a2fc C9: a suite's seam — the real timer armed */, _reapOrphan: (profileId, seenBy = 'a suite') => { ensureLoaded(); return reapOrphan(reg.browsers[String(profileId || '')], seenBy); } /* row B-a2fc C13: a suite's seam — the keeper's own reap of a record's leftover browser */, _lockKept: () => lockKept, _starting: () => starting /* 主开发 r11816 S4: a suite's seam — a start begun inside an end's grace */, /* r10002 (1): a suite's seam */ _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
     floorFacts, checkFloorNow, // B-0b8c (lane browser-probe-transient): the facts API + the For-you notice's Check again
     detachGrants, // lane lg-store-writes, the moved2 cure 2: a keeper that ends (a migration's private one) answers no grant change
     whenLanded, // lane lg-store-writes, the moved2 cure 2: a reply / a login fill waits (bounded) for the registry as it is now
