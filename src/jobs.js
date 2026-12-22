@@ -6542,19 +6542,20 @@ class JobManager {
     if (asks.has(name)) return asks.get(name);
     const r = run._rec || (run._rec = {});
     const f = path.join(this._ctlDir(job, run.startedAt), name), askedAt = now(), askedMono = monoNow();   // askedMono (row B-1ec1 slice C, 主开发 r14731 (e)): the ask's moment on the hub's monotonic clock — a lift's proof is ordered on it
+    const afterProof = run._goneProven === true;   // 主开发 r15624: THE ASK's OWN NOTE, set in the turn it is made — did the pass's proof stand? A read out while the proof is made is one from BEFORE it, whatever a clock says (two wall times fell into one millisecond, or were set back)
     const p = this._recAsk(() => (this.d.recFs || fs.promises).readFile(f, 'utf-8').then((text) => ({ text }), (error) => ({ error })), { lift }).then((read) => {   // d.recFs: a suite's stand-in file layer (readFile)
       asks.delete(name);
       if (recHeld(r[name])) return r[name];   // kept meanwhile (the boot's read)
       const a = SR.storeAnswer(read, { valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v) });
       const code = a.state === 'corrupt' ? 'torn bytes' : String(a.code || 'unreadable');
       // row B-1ec1 slice B (主开发 r14412 (b), line 3): AN EXIT RECORD IS KEPT ONLY ONCE WHOLE AND ITS WRAPPER PROVEN GONE — asked after the pass
-      // judged the stamp's process gone (run._goneAt): the wrapper rewrites it once inside its late wait (stopBy intent-late), so a read
+      // judged the stamp's process gone (run._goneProven, the ask's own note): the wrapper rewrites it once inside its late wait (stopBy intent-late), so a read
       // before that proof is that read's answer and is asked again; a missing one asked after the proof is FINAL («no exit record»,
       // answered). A STOPPING RECORD IS NEVER KEPT (each stop of the wrapper writes its own): every press reads it afresh
-      const gone = name === 'exit.json' && !!run._goneAt && askedAt >= run._goneAt;
+      const gone = name === 'exit.json' && afterProof;
       r[name] = a.state === 'data' ? { state: 'data', value: a.value, askedAt, askedMono, ...((name === 'exit.json' ? gone : recWhole(name, a.value)) ? {} : { notWhole: true }) }
         : a.state === 'missing' ? { state: 'missing', askedAt, askedMono, ...(gone || (name === 'bound.json' && askedAt >= spawnOf(run) + (this.d.startLookMs || START_LOOK_MS) + (this.d.recBoundLookMs || REC_BOUND_LOOK_MS)) ? { final: true } : {}) }
-          : { state: 'unreadable', code, askedAt, askedMono, ...(REC_UNANSWERED.has(code) ? { waiting: true } : {}) };
+          : { state: 'unreadable', code, askedAt, askedMono, ...(afterProof ? { afterProof } : {}), ...(REC_UNANSWERED.has(code) ? { waiting: true } : {}) };
       try { this._recAnswered(job, run, name, r[name]); } catch (e) { this.d.log(`[jobs] ${job.id}: the answer of its ${name} could not be taken: ${(e && e.message) || e}`); }   // 主开发 r14222 b: the stored answer still resolves every awaiter
       return r[name];
     });
@@ -6617,7 +6618,7 @@ class JobManager {
     if (recWaits(a)) return { state: 'waiting' };   // row B-1ec1 slice B (主开发 r14412 (b)): NOT READ IS NEVER «NO EXIT RECORD» — not answered: no hold, nothing judged (its road awaits it)
     if (a.state === 'data') return { state: 'data', value: a.value };
     if (a.state === 'missing') return { state: 'missing', value: null };
-    if (road !== 'boot' && run._goneAt && !(Number(a.askedAt) >= run._goneAt)) return { state: 'waiting' };   // row B-1ec1 slice B follow (主开发 r14450 R5): an ANSWERED FAILURE asked before its wrapper's proof (torn bytes inside the wrapper's own rewrite) is no answer the judge uses — owed and asked again after the proof, like any pre-proof answer; a hold starts only from one asked after it
+    if (road !== 'boot' && !a.afterProof) return { state: 'waiting' };   // row B-1ec1 slice B follow (主开发 r14450 R5): an ANSWERED FAILURE asked before its wrapper's proof (torn bytes inside the wrapper's own rewrite) is no answer the judge uses — owed and asked again after the proof, like any pre-proof answer; a hold starts only from one asked after it
     const entry = { lifted: null, hold: null };
     entry.hold = HOLD.create({ file: f, valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v), code: 'exit_record_unread', aside: (m) => f + '.corrupt-' + m,
       words: (x) => `the exit record of ${job.id}'s run could not be read (${x && x.code}) — the run is judged once it reads; nothing is decided from it meanwhile`,
@@ -7197,7 +7198,7 @@ class JobManager {
       if (live === null) this._keptUnknown(job, run);   // KEPT: never finalized, never started again beside itself — said once a run
       if (live === null && run && run._unknownWhy !== 'newer' && (run._termOwed || (job._stopRequested && !job._termAt))) this._termOwe(job, run, { why: this._listingRoad() ? 'list' : 'unread', pass: true, ...(run._termOwed && !job._stopRequested ? { cause: run._termOwed.cause } : {}) });   // 主开发 r15478: a stop owed (or accepted before its stamp) met by one more silent look: counted, its row says it
       const gone = !!stamp && live === false;   // B-f276 (s1126): asked ONCE a tick (the release asked it twice, below)
-      if (gone && run && !run._goneAt) run._goneAt = now();   // row B-1ec1 slice B: ITS WRAPPER PROVEN GONE — an exit record asked from now is kept (_recRead)
+      if (gone && run) run._goneProven = true;   // row B-1ec1 slice B: ITS WRAPPER PROVEN GONE — an exit record asked from here on is kept (_recRead); a mark, never a time (主开发 r15624)
       if (gone && L && L.rows && run) run._endProven = true;   // r12854 R5: an end a listing judged is PROVEN (the restart ladder reads nothing again)
       const exA = gone && run ? this._exitAnswer(job, run, 'sweep') : null;   // a gone wrapper's record — HELD judges nothing
       if (exA && exA.state === 'held') continue;

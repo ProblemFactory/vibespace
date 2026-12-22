@@ -1173,7 +1173,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   // its wrapper still lives, the exit record answers torn (the wrapper inside its own rewrite); rewritten whole and the wrapper proven gone, the
   // pass asks it again and ends the run on it: no hold, nothing said of torn bytes. RED: a copy starting a hold from the torn answer read before
   // the proof — «its exit record could not be read (torn bytes)» said of a file whole by then
-  const HOLD_PRE_PROOF = copy([["    if (road !== 'boot' && run._goneAt && !(Number(a.askedAt) >= run._goneAt)) return { state: 'waiting' };", '    /* MUTANT: a hold from an answer asked before the proof */']]);
+  const HOLD_PRE_PROOF = copy([["    if (road !== 'boot' && !a.afterProof) return { state: 'waiting' };", '    /* MUTANT: a hold from an answer asked before the proof */']]);
   const sceneV = async (Mod, tag) => {
     const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' });
     const dir = mkDir('sliceb-preproof-' + tag); let J = null;
@@ -1192,6 +1192,54 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
       await J._sweep();   // the wrapper proven gone: its exit record asked again after the proof, the end judged on it
       return { tornFirst, ended: !!run.endedAt, exit: run.exit, tornSaid: said.filter((w) => /could not be read \(torn bytes\)/.test(w)).length };
     } finally { if (J) { for (const e of (J._exitHolds || new Map()).values()) { try { e.hold.stop(); } catch { } } try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
+  };
+  // (v2) 主开发 r15624 — NO CLOCK ORDERS AN ASK AND THE PROOF. Leg (v) read red three times, the last on a quiet machine: the release compared the ask's
+  // time with the proof's, both whole milliseconds, and ask, answer, death and proof can fall into one. The scenes hold the wall clock STILL from the
+  // ask on, or set it BACK five seconds between the ask and the proof; the stand-in's death is its own exit event. BY_CLOCK = the release's lines:
+  //   torn    — answered torn before the proof, whole after it: ended on the whole record, nothing said (the release: a hold, its sentence said)
+  //   absent  — asked before the proof, absent then, and still OUT when the proof is made: «no end record» is not kept, the run's end keeps its
+  //             code (the release: kept as final, the run ended without it)
+  //   for good — torn before and after (its hold reads again after half a minute, not waited for): said once, for the read asked after the proof
+  //             alone. RED: a copy whose hold is not found again
+  const RELEASE_LINES = [["      const gone = name === 'exit.json' && afterProof;\n", "      const gone = name === 'exit.json' && !!run._goneAt && askedAt >= run._goneAt;   // MUTANT: the release's\n"],
+    ["    if (road !== 'boot' && !a.afterProof) return { state: 'waiting' };", "    if (road !== 'boot' && run._goneAt && !(Number(a.askedAt) >= run._goneAt)) return { state: 'waiting' };   /* MUTANT: the release's */"],
+    ['      if (gone && run) run._goneProven = true;', '      if (gone && run && !run._goneAt) run._goneAt = now();   /* MUTANT: the release\'s */']], BY_CLOCK = copy(RELEASE_LINES);
+  const HOLD_NOT_FOUND = copy([['    holds.set(f, entry);\n    entry.hold.start(a);\n    this._touch(job, { what: `its wrapper is gone and', "    holds.set(f + '#' + holds.size, entry);   // MUTANT: the next asker does not find it\n    entry.hold.start(a);\n    this._touch(job, { what: `its wrapper is gone and"]]);
+  const proven = (run) => run._goneProven === true || !!run._goneAt;
+  const comes = async (f, ms = 20000) => { for (const t0 = performance.now(); performance.now() - t0 < ms;) { if (f()) return true; await new Promise((r) => setImmediate(r)); } return false; };   // a hang guard on the monotonic clock: the wall clock stands still here
+  const sceneProof = async (Mod, tag, kind, clock) => {
+    const kid = spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' }), died = new Promise((r) => kid.once('exit', r));
+    const wall = Date.now, out = { asked: false, home: null };
+    // the end record's FIRST read of the «absent» scene: what stood on disk at the ask, handed home when the scene says so
+    const R = { readFile: async (f, enc) => {
+      const read = fs.promises.readFile(f, enc || 'utf-8').then((text) => ({ text }), (error) => ({ error }));
+      if (kind === 'absent' && /exit\.json$/.test(String(f)) && !out.asked) { const got = await read; out.asked = true; await new Promise((r) => { out.home = r; }); if (got.error) throw got.error; return got.text; }
+      const got = await read; if (got.error) throw got.error; return got.text;
+    } };
+    const dir = mkDir('proof-' + tag); let J = null;
+    try {
+      await waitFact(() => !!PI.identityOf(kid.pid), 2000);
+      J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 60000 }));
+      const j = mkJob('jb-1ec1w001', { kind: 'task', runs: [{ startedAt: T1, trigger: 'manual', spawnedAt: T1 }] }); J.jobs.set(j.id, j);
+      const run = j.runs[0], ctl = J._ctlDir(j, T1), ef = path.join(ctl, 'exit.json'); fs.mkdirSync(ctl, { recursive: true });
+      const said = [], T0f = J._touch.bind(J);   // each telling, with whether the answer it stands on was asked after the proof
+      J._touch = (jb, ev) => { if (ev && /could not be read \(torn bytes\)/.test(ev.what || '')) said.push(run._rec['exit.json'].afterProof === true); return T0f(jb, ev); };
+      fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify(PI.identityOf(kid.pid)));
+      const whole = JSON.stringify({ code: 7, endedAt: wall() });
+      if (kind !== 'absent') fs.writeFileSync(ef, '{"code": 0, "endedAt": 17');
+      const t = wall(); Date.now = () => t;   // the wall clock stands still from here on
+      const press = J.pressReady(j);   // a reader while the wrapper still lives
+      if (kind === 'absent') await comes(() => out.asked); else await press;
+      const k0 = run._rec && run._rec['exit.json'], before = kind === 'absent' ? (out.asked ? 'out' : 'not asked') : k0 ? k0.code : null;
+      if (kind !== 'for good') fs.writeFileSync(ef, whole);   // its last write, then its end
+      try { kid.kill('SIGKILL'); } catch { }
+      await died; if (clock === 'back') Date.now = () => t - 5000;
+      const alive = proven(run), pass = J._sweep(); const made = await comes(() => proven(run));   // the proof is made…
+      if (kind === 'absent') { out.home?.(); await press; }   // …and the read from before it comes home behind it
+      await pass; const first = { ended: !!run.endedAt, exit: run.endedAt ? run.exit : 'none yet', said: said.length };
+      await J._sweep();   // the next pass
+      return { formed: !alive && made && before === (kind === 'absent' ? 'out' : 'torn bytes'), before, first, ended: !!run.endedAt, exit: run.exit, said: said.length, fromBefore: said.filter((x) => !x).length };
+    } finally { Date.now = wall; out.home?.(); if (J) { for (const e of (J._exitHolds || new Map()).values()) { try { e.hold.stop(); } catch { } } try { J.shutdown(); } catch { } } try { kid.kill('SIGKILL'); } catch { } }
   };
   const a = await sceneA(MOD, 'real'), aL = await sceneA(ON_LOG_LINE, 'red-line'), aW = await sceneA(WIDE, 'red-wide');
   ok(a.served && a.most === 1, `(a) r14113: five runs' first record reads HELD (a data folder that does not answer) — a person's log read asked meanwhile is SERVED at once, and ONE record read is out in all (${a.most})`, a);
@@ -1273,6 +1321,34 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   const vB = await sceneV(MOD, 'real'), vR = await sceneV(HOLD_PRE_PROOF, 'red');
   ok(vB.tornFirst && vB.ended && vB.exit === 7 && vB.tornSaid === 0, '(v) row B-1ec1 slice B follow (主开发 r14450 R5): AN ANSWER ASKED BEFORE THE PROOF IS NEVER THE ONE THE JUDGE USES, WHATEVER IT SAID — its torn read inside the wrapper\'s rewrite asked again after the proof: the run ended on the whole record (code 7), nothing said of torn bytes', vB);
   ok(vR.tornFirst && !vR.ended && vR.tornSaid === 1, 'RED (a copy holding from the torn answer read before the proof): «its exit record could not be read (torn bytes)» said of a file whole by then, the run not judged — the law above bites', vR);
+  for (const clock of ['still', 'back']) {
+    const words = clock === 'still' ? 'the wall clock standing still' : 'the wall clock set back between them';
+    const tB = await sceneProof(MOD, 'torn-' + clock, 'torn', clock), tR = await sceneProof(BY_CLOCK, 'torn-red-' + clock, 'torn', clock);
+    ok(tB.formed && tB.first.ended && tB.exit === 7 && tB.said === 0, `(v2) 主开发 r15624: NO CLOCK ORDERS AN ASK AND THE PROOF — answered torn before the proof, ${words}: asked again behind it, ended on the whole record (code 7), nothing said of torn bytes`, tB);
+    ok(tR.formed && !tR.first.ended && tR.first.said === 1, `RED (the release's two times compared, ${words}): the answer from before the proof starts a hold, its sentence said of a file whole by then — the law above bites`, tR);
+    const aB = await sceneProof(MOD, 'absent-' + clock, 'absent', clock), aR = await sceneProof(BY_CLOCK, 'absent-red-' + clock, 'absent', clock);
+    ok(aB.formed && !aB.first.ended && aB.ended && aB.exit === 7, `(v2) … and a read out while the proof is made is one from before it, ${words}: its «no end record» is not kept, the next pass asks again and the run's end keeps its code (7)`, aB);
+    ok(aR.formed && aR.first.ended && aR.first.exit !== 7, `RED (the release's two times compared, ${words}): «no end record» kept for good — the run ended without its code while the record stood on disk — the law above bites`, aR);
+  }
+  const onceB = await sceneProof(MOD, 'for-good', 'for good', 'still'), onceR = await sceneProof(HOLD_NOT_FOUND, 'for-good-red', 'for good', 'still');
+  ok(onceB.formed && onceB.first.said === 1 && onceB.said === 1 && onceB.fromBefore === 0 && !onceB.ended, '(v2) … a record torn before and after the proof: the sentence is said once, for the read asked after it; held, the run is judged on nothing', onceB);
+  ok(onceR.formed && onceR.said > 1, 'RED (a copy whose hold is not found again): the sentence said at every ask — the law above bites', onceR);
+  // THE LAW OVER THE FILE: the proof is a mark, never a time, and nothing that decides on it compares two times
+  const byClock = (src) => {
+    const code = src.split('\n').map((l) => l.replace(/^\s*(?:\*|\/\*\*|\/\/).*$/, '').replace(/\/\/.*$/, '')).join('\n'), found = [];
+    const body = (head) => { const a = code.indexOf(head), z = code.indexOf('\n  }\n', a); if (a < 0 || z < 0) throw new Error(`not in the file: ${head}`); return code.slice(a, z); };
+    const sets = code.match(/\._gone(?:Proven|At)\s*=(?!=)[^;]*;/g) || [];
+    if (sets.length !== 1 || !/= true;$/.test(sets[0])) found.push(`the proof is set as ${sets.join(' ') || 'nothing'}`);
+    for (const l of code.split('\n')) if (/\._gone(?:Proven|At)\b/.test(l) && /(?:<|>)=?\s*(?:Number\()?(?:run|r)\._gone|\._gone(?:Proven|At)\)?\s*(?:<|>)/.test(l)) found.push('compared with a time: ' + l.trim().slice(0, 120));
+    if (/askedAt|askedMono|now\(\)/.test(body('  _exitAnswer(job, run, road, given = null) {'))) found.push('the exit answer reads a time');
+    const reads = body('  _recRead(job, run, name, { lift = false } = {}) {');
+    if (!/const gone = name === 'exit\.json' && afterProof;/.test(reads)) found.push('what is kept is not decided by the ask\'s own note');
+    if (!(reads.indexOf('const afterProof = run._goneProven === true;') > 0 && reads.indexOf('const afterProof') < reads.indexOf('this._recAsk('))) found.push('the note is not made at the ask');
+    return found;
+  };
+  const law = byClock(jsrc), lawR = byClock(RELEASE_LINES.reduce((t, [a, b]) => editAnchor(t, a, b, F), jsrc));
+  ok(law.length === 0, '(v2) THE LAW OVER src/jobs.js: the proof is a mark with no time, the ask notes it before it is queued, and neither the keeping nor the exit answer compares two times', law);
+  ok(lawR.length >= 4, 'RED (the release\'s lines): each of them is named', lawR);
 }
 
 console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s first turn nothing of the data folder is read on the loop: the boot\'s late door awaits its records on the line; the archive\'s first read is asked off it');
