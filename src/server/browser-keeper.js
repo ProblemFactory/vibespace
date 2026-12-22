@@ -1345,6 +1345,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const v = browserView(rec);
     if (!v) return null;
     const { launchEnv, paint, framed, ...rest } = v; // eslint-disable-line no-unused-vars — B-5f2e (r5723 MUST 2): `framed` (a frame's sign-in: its sites) is the PERSON's line, never an agent's view; — r4297 (B-bcf8): `paint` is the PAGE's (the live view's still line), never the agent's: a code that comes and goes would tell an agent a person watches
+    delete rest.healedClock;   // 主开发 r15083: the keeper's own relaunch mark (startHealing) is its bookkeeping, never an agent's
     const held = rest.held; delete rest.held;   // row B-456e U1: a set-aside record reaches an agent by its words only
     return { ...rest, cli: cliFactOf(rec), ...(v.browserChoice ? { browserChoice: BB.agentChoiceView(v.browserChoice) } : {}), ...(held ? { held: { words: held.remote ? B.HELD_AGENT_WORDS_REMOTE : B.HELD_AGENT_WORDS } } : {}) }; // verify r2 (H1): the CLI by VERSION only — row B-456e U1: a set-aside record, by its words only
   }
@@ -1401,8 +1402,12 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     unusedSaid.delete(p.id);
     if (Math.abs(t - (Number(p.agentUsedAt) || 0)) >= every) { p.agentUsedAt = t; dirty = true; }
   }
-  /** r14990 (3), «a person's hands always COUNT AS USE» (a reader's find, r15032): while a person drives it, took it over, watches it or
-   *  is asked to act on it (handsOn; the person's own row driving), the clock MOVES at each look — not only held: a hand-back or a Done
+  /** 主开发 r15006 C4 / r15083: an EXPLICIT size of its page (an agent's `size`, the person's Pin size… — the live view bridge's setFixed,
+   *  the one door of both) acts on the browser: a use. The view's OWN fits of the page to its pane (setViewportFor) are nobody's act. */
+  function noteSizeSet(profileId, bk) { ensureLoaded(); if (!heldReg) noteAgentUse(profileId, bk); }
+  /** r14990 (3), «a person's hands always COUNT AS USE» (a reader's find, r15032): while a person drives it, took it over or is asked to
+   *  act on it (handsOn; the person's own row driving) — a live view left open is NO use (主开发 r15083: it opens by itself beside a chat
+   *  and stays while the page stays open) — the clock MOVES at each look — not only held: a hand-back or a Done
    *  40 h after the last agent's command would else end the browser within one tick, before the woken agent's first command (a sign-in
    *  just made with it), and a hub start would read a browser a person is driving as long unused. Hands NOT KNOWN (the takeover requests
    *  unread) hold it and are nobody's use. → true while hands are on it, or cannot be told. */
@@ -1462,9 +1467,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   const unusedStopWords = (u) => `stopped by itself: no agent has used it for ${u.hours} h (the bound: ${u.boundHours} h); its leases stay, and the next command opens it again`;
   /** r14990 (3): what still HOLDS a browser nobody has used for the bound (a person's hands never come here: noteHands moved the clock) —
    *  the person's own row left away, a running job's handle (r14986 C2; not known = holds), a linked VibeSpace's holder (its commands are
-   *  not this keeper's road) and a command IN FLIGHT: its start seen, its end not, its conversation's turn running — or NOT KNOWN (a
-   *  terminal conversation), and then for ONE MORE BOUND only: a command whose CLI was killed never ends, and would hold the browser until
-   *  the hub's next start (a reader's find, r15032: the nineteen days again). */
+   *  not this keeper's road) and a command IN FLIGHT: its start seen, its end not, its conversation's turn not idle (running, waiting, or
+   *  not known: a terminal conversation) — and that for ONE MORE BOUND only, whatever the turn (主开发 r15083): a command whose CLI was
+   *  killed never ends, and would hold the browser for days (a reader's find, r15032: the nineteen days again). */
   function stillHolds(h, t) {
     if (!h || h.human || h.peer) return true;
     const j = jobFactOf(String(h.browserKey)).job;
@@ -1473,7 +1478,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (opened === undefined) return false;
     let turn = null; try { turn = convFacts(String(h.browserKey)).turn; } catch { turn = null; }
     if (turn === 'idle') return false;
-    return !!turn || t - opened < 2 * unusedStopMs();
+    return t - opened < 2 * unusedStopMs();
   }
   /** THE IDLE CLOCK's HOLDERS — its ONE place (主开发 r14958 (B)): every holder holdersOn names (a lease stands only while a live
    *  conversation carries its key: the reconcile's rule) — BUT on a named profile's browser NO AGENT has used for the bound (主开发
@@ -10534,13 +10539,16 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   function noteHelperEnded(handle) { endedHelpers.delete(handle); endedHelpers.set(handle, now()); while (endedHelpers.size > HELPERS_KEPT) endedHelpers.delete(endedHelpers.keys().next().value); }
   /** r14986 C1: does a PERSON hold this lease's browser now — a takeover (the input is the user's), a request open to a person, or a
    *  live viewer? The takeover requests held ⇒ not known ⇒ held (a browser is never ended under a person's hands on a silence). */
-  function personHoldsLease(l) { return handsOn(l) !== false; }
-  /** …the same fact in its three answers: true (hands seen), false (none), null (NOT KNOWN: the takeover requests unread, a read that
-   *  threw) — who only holds a browser takes «not known» as hands (above); who COUNTS A USE (noteHands) takes true alone (r15032). */
+  function personHoldsLease(l) { return handsOn(l) !== false || watchedNow(l); }
+  /** …the live viewer alone: it keeps an ended helper's browser (above), and is NO use of one (主开发 r15083: a view opens by itself). */
+  const watchedNow = (l) => { const p = profile(l.profileId); return (watchers.get(inputKey(String(l.browserKey), p && isEph(p) ? null : l.profileId)) || 0) > 0; };
+  /** …a person's HANDS in three answers: true (a takeover, a request open to them), false (none), null (NOT KNOWN: the takeover requests
+   *  unread, a read that threw) — who only holds a browser takes «not known» as hands (above); who COUNTS A USE (noteHands) takes true
+   *  alone (r15032). */
   function handsOn(l) {
     try {
       const p = profile(l.profileId), scope = p && isEph(p) ? null : l.profileId, bk = String(l.browserKey);
-      if (inputStateFor(bk, scope).input === 'user' || (watchers.get(inputKey(bk, scope)) || 0) > 0) return true;
+      if (inputStateFor(bk, scope).input === 'user') return true;
       if (takeoversHeld()) return null;
       return !!openRequestFor(bk, scope);
     } catch { return null; }
@@ -12427,7 +12435,6 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     } else {
       const p = profile(target.profileId);
       if (!p) return { ok: false, code: 'not-found', error: `no profile ${target.profileId}` };
-      noteAgentUse(p.id, target.browserKey || '');   // 主开发 r15006 C4: `size` acts on the browser — a use (the owner: an agent that interacted with it has used it)
       const rec = reg.browsers[p.id];
       if (!rec || rec.state !== 'ready' || starting.has(p.id) || stopping.has(p.id)) return { ok: false, code: 'browser_stopped', error: `"${p.label}"'s browser is not running` };
       if (p.host || !(B.providerRow(p.provider) || {}).starts) return { ok: false, code: 'stream_unavailable', error: `"${p.label}" is ${p.host ? 'on ' + p.host : 'an external browser over CDP'} — its page size is its own` };
@@ -12677,7 +12684,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     ephemeralPairsFor: (browserKey) => { ensureLoaded(); const p = reg.profiles.find((x) => isEph(x) && x.owner.id === String(browserKey || '')); return p ? (pairsOf(p.id) || null) : null; }, // naive study 2 (finding 4): a sub-agent browser's OWN pairs — the recorder's tap on it
     viewportFor, // lane J: the page's own viewport (the live view's input space)
     tabVisibilityFor, captureTabFor, watchTabFor, // lane browser-windows (U3/U0b): a background tab is said and polled; a watched tab's frames
-    setViewportFor, freshFrameFor, // lane S4: size the page to the pane (never starting a browser) + a fresh frame after a navigation
+    setViewportFor, noteSizeSet /* r15083: an explicit size is a use, a view's own fit is not */, freshFrameFor, // lane S4: size the page to the pane (never starting a browser) + a fresh frame after a navigation
     watchCopiesFor, // lane live-input: the copies the page performs while the user drives (copy out)
     geoRegrant: (profileId) => (geoHoldOwn ? geoHoldOwn.regrant(String(profileId || '')).catch(() => false) : Promise.resolve(false)),   // r2311 (i): the dialog watch's reset or leaving ⇒ the hold grants again
     placeKindFor,   // r2767 (a): the profile's location kind the gates judge by (the running browser's, else the saved)

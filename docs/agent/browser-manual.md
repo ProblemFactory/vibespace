@@ -700,8 +700,9 @@ vibespace-browser blocked --url <u> [--why <code>] [--evidence <text>] [--tier 2
   `browser.unusedStopHours` (24 hours unless the person changed it; 0 is
   off) stops by itself even while conversations hold it: your lease stays,
   your next command opens it again signed in as before, and the tabs open
-  before the stop are not restored. A person browsing in it, a running job
-  and a command in progress keep it open.
+  before the stop are not restored. A person browsing it in VibeSpace, a
+  running job and a command in progress keep it open; a live view left open
+  does not.
 * **When the user closes a profile's browser (or it crashes).** VibeSpace
   starts it again by itself, within seconds while you hold it, or on your next
   command — your open pages are gone. Your next command then answers

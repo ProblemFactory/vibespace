@@ -1249,6 +1249,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (!target.ok) return { ok: false, code: target.code, error: target.error, handles: target.handles || [] };
     // row B-a64a (r9250): THE SEAM of an agent's fixed size — the lease it picked (named, the default, the only or the first), judged by the keeper's one judge
     if (by === 'agent' && target.profileId && keeper && typeof keeper.judgeHeldAct === 'function') { const jv = keeper.judgeHeldAct({ profileId: target.profileId, browserKey: f.browserKey, sessionId: sid, facts }); if (jv) return { ok: false, code: jv.code, error: jv.error, ...(jv.remedy ? { remedy: jv.remedy } : {}) }; }
+    if (target.profileId && keeper && typeof keeper.noteSizeSet === 'function') keeper.noteSizeSet(target.profileId, f.browserKey);   // 主开发 r15083: an explicit size is a use of the browser; the view's own fits (runFit, the restore) are not
     const key = relayKeyFor(sid, target);
     const relay = relays.get(key) || null;
     const fs = fitStateFor(key, sid, target);

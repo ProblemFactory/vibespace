@@ -692,7 +692,7 @@ const SETTINGS_SCHEMA = {
     type: 'number', default: 24, min: 0, max: 8760,
     label: t('Stop a named browser no agent has used after (hours)'),
     description: t('A named browser profile that conversations still hold, but that no agent has used for this many hours, stops by itself. The conversations keep it: their next command opens it again, signed in as before. 0 turns this off.'),
-    details: [t('The tabs open before the stop are not restored. A person browsing in it, a running job and a command in progress keep it open.')],
+    details: [t('The tabs open before the stop are not restored. A person browsing it in VibeSpace, a running job and a command in progress keep it open; a live view left open does not.')],
     tier: 'advanced',
     category: t('Agent browser'), liveApply: true,
   },

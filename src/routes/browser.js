@@ -505,6 +505,7 @@ function attachAnswer(r, { cdp = false, agent = null } = {}) {
 function agentBrowserOf(b) {
   if (!b || typeof b !== 'object') return b;
   const { launchEnv, paint, framed, ...rest } = b; // eslint-disable-line no-unused-vars — r5747 (lens two): `paint` and `framed` are the PERSON's (the live view's lines), never another conversation's answer
+  delete rest.healedClock;   // 主开发 r15083: the keeper's own relaunch mark, never an agent's (the keeper's agentBrowserView rule)
   // verify r2 (H1): the CLI the browser runs, by VERSION (the agent's CLI finds that version on its own machine) + the words
   // when it left this machine — never the program's path
   const cli = b.cli && typeof b.cli === 'object' && b.cli.version ? { version: String(b.cli.version), ...(typeof b.cli.gone === 'string' ? { gone: b.cli.gone } : {}), ...(b.cli.checking ? { checking: true } : {}) } : null; // B-7a30: not judged yet ⇒ said
