@@ -45,6 +45,7 @@
   "scripts/test-browser-profile-commands-chrome.mjs": {"n": 1, "wait": "browser"},
   "scripts/test-browser-profiles-ui.mjs": {"n": 1, "wait": "browser"},
   "scripts/test-browser-propose-chrome.mjs": {"n": 1, "wait": "page"},
+  "scripts/test-browser-replaced-drivers-chrome.mjs": {"n": 1, "wait": "browser"},
   "scripts/test-browser-replay-ui.mjs": {"n": 1, "wait": "page"},
   "scripts/test-browser-resume-ui.mjs": {"n": 1, "wait": "page"},
   "scripts/test-browser-switcher-ui.mjs": {"n": 1, "wait": "page"},

@@ -559,6 +559,82 @@ async function daemonRows({ procRoot = '/proc', batch = 64, hz = 100, pids = nul
   return rows;
 }
 
+/** 主开发 r15887 (4): WHO STANDS ON THESE DRIVERS, by the kernel's own tables and those processes' open files (their caller read their numbers and
+ *  starts at this census) → Map(pid → { read, at, streams, taken, loose }): `at` = the one unix path it listens on (its command socket);
+ *  `streams` = connections open on a TCP port it listens on (its stream server: a live view's, the trace's, any program's); `taken` = the
+ *  connections of its command socket it holds (a command out IN it: that file may be another driver's by now), by their numbers; `loose` = the
+ *  ones on that path that none of these processes holds (not taken yet, or another's). NOT READ IS NEVER «NOBODY» (`read: false`): a file that
+ *  could not be read, a process of another network than this one's, no or more than one listening unix path. The tables are read ONCE for all,
+ *  after the open files, so a connection taken in between is counted loose, never missed. Async; no walk of the process table. */
+async function driverTies(pids, { procRoot = '/proc', tcp: withTcp = true } = {}) {
+  const out = new Map([...new Set((Array.isArray(pids) ? pids : []).map(Number))].map((pid) => [pid, { read: false, at: null, streams: 0, taken: [], loose: 0 }]));
+  const linkOf = (f) => fs.promises.readlink(`${procRoot}/${f}`);
+  const rowsOf = async (f) => String(await fs.promises.readFile(`${procRoot}/net/${f}`, 'utf8')).split('\n').slice(1).map((l) => l.trim().split(/\s+/)).filter((c) => c.length > 6);
+  const socketsOf = async (pid) => {
+    const own = new Set();
+    await Promise.all((await fs.promises.readdir(`${procRoot}/${pid}/fd`)).map(async (n) => {
+      let to = ''; try { to = await linkOf(`${pid}/fd/${n}`); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }   // (closed between the listing and this read)
+      const m = /^socket:\[(\d+)\]$/.exec(to); if (m) own.add(m[1]);
+    }));
+    return own;
+  };
+  try {
+    const here = await linkOf('self/ns/net'), files = new Map();
+    await Promise.all([...out.keys()].map(async (pid) => { try { if (await linkOf(`${pid}/ns/net`) === here) files.set(pid, await socketsOf(pid)); } catch { /* not read */ } }));
+    if (!files.size) return out;
+    // unix: Num RefCount Protocol Flags Type St Inode Path — flags 0x10000 = it listens; an accepted one bears its listener's path (state 03), one not accepted yet too (02, no number)
+    const unix = (await rowsOf('unix')).map((c) => ({ listens: (parseInt(c[3], 16) & 0x10000) !== 0, on: c[5] === '03' || c[5] === '02', inode: c[6], at: c.slice(7).join(' ') })).filter((u) => u.at);
+    // tcp: sl local rem st … inode (the tenth) — state 0A = it listens, 01 = open (one not accepted yet bears no number: counted by the port)
+    const tcp = withTcp ? [...await rowsOf('tcp'), ...await rowsOf('tcp6').catch((e) => { if (e && e.code === 'ENOENT') return []; throw e; })].filter((c) => c[3] === '0A' || c[3] === '01').map((c) => ({ port: String(c[1]).split(':').pop(), listens: c[3] === '0A', inode: c[9] })) : [];
+    const anyOf = (inode) => [...files.values()].some((own) => own.has(inode));
+    for (const [pid, own] of files) {
+      const at = [...new Set(unix.filter((u) => u.listens && own.has(u.inode)).map((u) => u.at))];
+      if (at.length !== 1) continue;
+      const on = unix.filter((u) => !u.listens && u.on && u.at === at[0]), ports = new Set(tcp.filter((c) => c.listens && own.has(c.inode)).map((c) => c.port));
+      out.set(pid, { read: true, at: at[0], streams: tcp.filter((c) => !c.listens && ports.has(c.port)).length, taken: on.filter((u) => own.has(u.inode)).map((u) => u.inode), loose: on.filter((u) => !anyOf(u.inode)).length });
+    }
+  } catch { for (const pid of out.keys()) out.set(pid, { read: false, at: null, streams: 0, taken: [], loose: 0 }); }
+  return out;
+}
+/** 主开发 r15887 (1)/(2): WHO SERVES A SESSION — the process that TAKES a connection to the session's own socket. `asks` = [{ at, pids }] (the path its
+ *  drivers listen on, the drivers) → [{ pid, filePid } | null] in that order. The connection is the bare one the driver's own CLI makes to see whether
+ *  a driver is there (connection.rs daemon_ready): no command goes over it, so nothing is asked OF the driver — no viewer hears of it, no idle clock is
+ *  marked; a driver deep in a command takes it only once that has ended, which is «not told» here —, and no program is started, so where no driver stands none comes (refused = null). WHOSE it became is read off
+ *  the kernel: exactly one new connection among the candidates' open files, and it goes as ours is closed. `filePid` = the number the session's pid file
+ *  names (null: not read). Anything else — two new ones at once, a driver that takes none within `boundMs` — is null: not told. All at once, one bound. */
+async function whoServes(asks, { boundMs = 1500, stepMs = 20, ties = driverTies } = {}) {
+  const of = (t, a) => new Map(a.pids.flatMap((pid) => ((t.get(pid) || {}).taken || []).map((i) => [i, pid])));
+  const whole = (t, a) => a.pids.every((pid) => (t.get(pid) || {}).read === true);   // one that could not be read: nothing is taken from that reading
+  const pids = asks.flatMap((a) => a.pids), read = () => ties(pids, { tcp: false }), t0 = performance.now(), before = await read();
+  const q = asks.map((a) => {
+    const x = { a, was: of(before, a), open: false, got: null, said: undefined, close: () => { /* none opened */ } };
+    if (!whole(before, a)) { x.said = null; return x; }
+    const c = require('net').connect({ path: a.at });
+    c.on('error', () => { if (!x.got && x.said === undefined) x.said = null; }); c.once('connect', () => { x.open = true; }); c.resume();
+    x.close = () => { try { c.destroy(); } catch { /* closed */ } };
+    return x;
+  });
+  try {
+    while (q.some((x) => x.said === undefined) && performance.now() - t0 < boundMs) {
+      await new Promise((r) => setTimeout(r, stepMs));
+      if (!q.some((x) => x.said === undefined && x.open)) continue;
+      const t = await read();
+      for (const x of q) {
+        if (x.said !== undefined || !x.open || !whole(t, x.a)) continue;
+        const now = of(t, x.a);
+        if (x.got) { if (!now.has(x.got[0])) x.said = x.got[1]; continue; }
+        const fresh = [...now].filter(([i]) => !x.was.has(i));
+        if (fresh.length > 1) x.said = null; else if (fresh.length) { x.got = fresh[0]; x.close(); }
+      }
+    }
+  } finally { for (const x of q) x.close(); }
+  return Promise.all(q.map(async (x) => {
+    if (!Number.isInteger(x.said)) return null;
+    let named = ''; try { named = String(await fs.promises.readFile(x.a.at.replace(/\.sock$/, '.pid'), 'utf8')).trim(); } catch { named = ''; }
+    return { pid: x.said, filePid: /^\d{1,10}$/.test(named) ? Number(named) : null };
+  }));
+}
+
 /** lane L r5 F1 (b) — THE DIRECTORY A DAEMON RUNS IN (verify r3 F1: the keeper
  *  launched every managed daemon with no `cwd`, so it inherited the SERVER's —
  *  `WorkingDirectory=<repo>` — and resolved a relative `pdf ./data/bin/vibespace-
@@ -795,7 +871,7 @@ function makeBrowserTmpDir({ dataDir, log = null, mountinfo = null, shortBase = 
   return v.dir;
 }
 
-module.exports = { makeBrowserTmpDir, daemonRows, versionFromProbe, probeWhy, PROBE_TIMEOUT_MS, PROBE_RETRY_MS, cliPinReader, createBrowserFacts, binaryResolver, sanitizeProbeEnv, VERSION_TTL_MS, createBrowserRuntime, pidAlive, procStart, sameProcess, treeUsage,
+module.exports = { makeBrowserTmpDir, daemonRows, driverTies, whoServes /* 主开发 r15887 */, versionFromProbe, probeWhy, PROBE_TIMEOUT_MS, PROBE_RETRY_MS, cliPinReader, createBrowserFacts, binaryResolver, sanitizeProbeEnv, VERSION_TTL_MS, createBrowserRuntime, pidAlive, procStart, sameProcess, treeUsage,
   // lane headless-fallback: the display this machine has now (probed at every launch where the browser runs)
   probeDisplay,
   // lane H verify r2 (M1): the browser a daemon launched, and who holds a profile directory's lock

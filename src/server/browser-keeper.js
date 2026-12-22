@@ -357,6 +357,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   breakSettleMs = 4000, // row B-456e U2: how long after a paired browser's connection broke it is looked at (a take-over there closes, then writes its owner)
   askWaitMs = null, // lane browser-takeover-queue: how long ONE agent verb waits for the person (the gate's short one; production: the PURE module's WAIT_MS)
   daemonTable = null, endIdentity = null, orphanScanMs = O.SCAN_MS, /* lane daemon-orphan-end: the gate's process table (rows) + ending seam */
+  driverTies = F.driverTies, whoServes = F.whoServes, hubUp = null, /* 主开发 r15887: who stands on a session's drivers, which of them takes its connections (the kernel's tables), this hub's own age in ms (the monotonic clock) — a gate hands its own */
   judgeIdentity = null, /* row B-a2fc (r11495 C6): the identity module's own read of a recorded browser (src/proc-identity.js judge) — a suite's seam */
   uptimeRead = null, /* row B-d62d's follow (主开发 r10204): the read of /proc/uptime for an open's moment — a suite's seam (unreadable, a clock that disagrees) */
   hubSwitchOf = null, /* row B-456e U3: a SUITE's seam only — the hub's switch id (a function; null from it = a hub BEFORE the update: no switch written, none believed) */
@@ -5414,15 +5415,17 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    *  injectable clock (a stuck fake clock must not spin this). → 'ended' | 'gone' | 'unproven' | 'survived' | 'held'.
    *  主开发 r11604 F1: A SIGNAL SEQUENCE STOPS AT THE HOLD — `heldNow` (the caller's own ask of the judge): asked before each signal; a
    *  record that became held during the grace gets no further signal ('held') */
-  async function endProcess(pid, starttime, { termMs = 1500, site = 'the keeper', heldNow = null } = {}) {
+  async function endProcess(pid, starttime, { termMs = 1500, site = 'the keeper', heldNow = null, hard = false } = {}) {   // `hard` (主开发 r15887): no soft signal first — a replaced driver, whose soft end takes the present one's files
     const same = () => F.pidAlive(pid) && F.sameProcess(pid, starttime);
     if (!F.pidAlive(pid)) return 'gone';
     if (!same()) return 'unproven';
     if (heldNow && heldNow()) return 'held';
-    try { process.kill(pid, 'SIGTERM'); SL.noteSignal(pid, site, 'SIGTERM', now(), starttime); } catch { /* gone meanwhile */ } // B-346d's recorder (c): noted only when the kill succeeded
-    for (let i = 0; i < termMs / 100 && F.pidAlive(pid); i++) await sleep(100);
-    if (heldNow && same() && heldNow()) return 'held';
-    if (same()) { try { process.kill(pid, 'SIGKILL'); SL.noteSignal(pid, site, 'SIGKILL', now(), starttime); } catch { /* gone */ } for (let i = 0; i < 10 && F.pidAlive(pid); i++) await sleep(50); }
+    if (!hard) {
+      try { process.kill(pid, 'SIGTERM'); SL.noteSignal(pid, site, 'SIGTERM', now(), starttime); } catch { /* gone meanwhile */ } // B-346d's recorder (c): noted only when the kill succeeded
+      for (let i = 0; i < termMs / 100 && F.pidAlive(pid); i++) await sleep(100);
+      if (heldNow && same() && heldNow()) return 'held';
+    }
+    if (same()) { try { process.kill(pid, 'SIGKILL'); SL.noteSignal(pid, site, 'SIGKILL', now(), starttime); } catch { /* gone */ } for (let i = 0; i < (hard ? 60 : 10) && F.pidAlive(pid); i++) await sleep(50); }   // (r15887: the hard signal alone is waited for up to three seconds — on a loaded machine half a second is no proof that it stayed)
     return F.pidAlive(pid) && F.sameProcess(pid, starttime) ? 'survived' : 'ended';
   }
   /** End the browser a record's (gone) daemon launched — tracked per profile, single flight. The RECORDED browser first
@@ -5795,6 +5798,49 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     }
     log.log?.(`[browser] ${line} (seen by ${seenBy})`); out.ended.push({ pid: d.pid, why: v.why, result }); return 0;
   }
+  // ── 主开发 r15887 (r15380 (4)): A REPLACED DRIVER — more than one driver stands for ONE session of a profile whose browser LIVES. Judged last in
+  // a census, over what the lease judgement kept (O.replacedVerdict, its laws and why its end is HARD): who stands on the session's drivers and which
+  // of them takes its connections are read off the kernel — no driver is asked, no program is started —, and the others are ended at the second
+  // census in a row that finds them so, one session a census. Beside each signal the SAME verdict is put again over what is read then.
+  const bornMs = performance.now(), upMs = () => (hubUp ? hubUp() : performance.now() - bornMs);   // this hub's age: a clock set forward ends no first minute
+  let replacedSeen = new Map();   // `<pid>:<starttime>` → who served its session at the last census (memory only)
+  async function judgeReplaced(leases, { rowStart, out, seenBy }) {
+    const heldNowR = (id) => heldStopped || !!heldFor({ profileId: id, spare: true }), busyNow = (id) => starting.has(id) || stopping.has(id) || switching.has(id);   // (a hub on its way out signals nothing more)
+    // the start of a command was seen and its end was not. One mark a session: of two at once the first end clears it — a command that has reached
+    // its driver is seen by its connection (the verdict's `taken`) whatever this says
+    const outOn = (id, session) => { const k = String(session).replace(/^vs-/, ''); return [k, B.parentKeyOf(k)].some((x) => { const at = usesOpen.get(`${id}|${x}`); return at !== undefined && now() - at < O.COMMAND_OUT_MS; }); };
+    const factsOf = (s) => {
+      const rec = reg.browsers[s.profileId] || null, ident = recordedIdentityOf(rec), size = (rec && rec.viewport) || {};
+      return { young: upMs() < O.HUB_YOUNG_MS, held: heldNowR(s.profileId), busy: busyNow(s.profileId), commandOut: outOn(s.profileId, s.session), sized: !!(size.agent || size.applied || size.fixed), recorded: !!(profile(s.profileId) || {}).record,
+        lives: !!rec && isLocalRec(rec) && ownRec(rec) && B.isLiveBrowser(rec) && !!ident && rowStart.get(ident.pid) != null && String(rowStart.get(ident.pid)) === String(ident.starttime) };
+    };
+    const tiesOf = async (list) => { try { return await driverTies(list.flatMap((s) => s.drivers.map((d) => d.pid))); } catch { return null; } };
+    const idOf = (d) => `${d.pid}:${d.starttime}`, judged = (s, more) => O.replacedVerdict({ ...s, ...factsOf(s), ...more });
+    let due = O.crowdedSessions(leases).filter((s) => judged(s).act === 'look');
+    const ties = due.length ? await tiesOf(due) : null;
+    due = due.map((s) => ({ s, v: judged(s, { ties }) })).filter((x) => x.v.act === 'ask');
+    let told = []; if (due.length) { try { told = await whoServes(due.map(({ s, v }) => ({ at: v.at, pids: s.drivers.map((d) => d.pid) }))); } catch { told = []; } }
+    const found = due.map(({ s }, i) => { const answer = told[i] || null, v = judged(s, { ties, answer }); return v.act === 'candidate' ? { ...s, answer, why: v.why, serving: v.serving, replaced: v.replaced.filter((d) => !leaseLeft.has(idOf(d))) } : null; }).filter(Boolean);   // leaseLeft: it did not end once — said then, not signalled again
+    const step = O.replacedStep(replacedSeen, found); replacedSeen = step.seen;
+    if (!step.ripe) return;
+    const { profileId, session, replaced, answer } = step.ripe, how = { hard: true, site: 'the keeper: a replaced driver', heldNow: () => heldNowR(profileId) || busyNow(profileId) || outOn(profileId, session) };
+    let stand = step.ripe.drivers;
+    for (const d of replaced) {
+      // read again at its end: its profile set aside, somebody on it, a command out in any of them (no door is noted: the profile's own browser and
+      // daemon stand, and a later «gone» line of theirs must not name this end)
+      const s = { ...step.ripe, drivers: stand }, v = judged(s, { ties: await tiesOf([s]), answer });
+      if (heldFor({ profileId, spare: true })) return;
+      if (v.act !== 'candidate' || !v.replaced.some((x) => idOf(x) === idOf(d))) continue;
+      const result = await (endIdentity ? endIdentity(d.pid, d.starttime, how) : endProcess(d.pid, d.starttime, how));
+      replacedSeen.delete(idOf(d));
+      if (result === 'held') continue;
+      const unsent = result === 'gone' || result === 'unproven', left = result === 'survived';
+      if (left) leaseLeft.add(idOf(d)); else stand = stand.filter((x) => x !== d);
+      log[left ? 'warn' : 'log']?.(`[browser] ${O.replacedLine({ pid: d.pid, session, why: v.why, result: left ? 'it did not end; left, not signalled again in this life of the hub' : unsent ? 'NOT SIGNALLED: its number was no longer that process when its end came' : result })} (seen by ${seenBy})`);
+      out.kept = out.kept.filter((x) => x.pid !== d.pid);
+      (left || unsent ? out.reported : out.ended).push({ pid: d.pid, why: v.why, result });
+    }
+  }
   const orphanDirs = () => { const d = [CONFIG_DIR]; try { d.push(fs.realpathSync(CONFIG_DIR)); } catch { /* not yet */ } return d; };
   async function endOrphan(d, v, { rec, p, conversation, idleMs, rowIdleMs = idleMs, seenBy }) {
     const end = endIdentity || ((pid, st) => endProcess(pid, st, { termMs: 5000 })); // SIGTERM, SIGKILL after 5 s
@@ -5890,6 +5936,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const daemons = O.daemonsFromRows(rows); // lane ledger-dedup-law r12: once a pass (the forget below re-derived it per daemon seen)
       const rowStart = new Map(rows.filter((r) => r && Number.isInteger(r.pid)).map((r) => [r.pid, r.starttime == null ? null : r.starttime])); let leaseWatch = 0;   // row B-a2fc: the table's own starts (C6), the daemons the tick watches (C9)
       const plainFiles = dirs.map((x) => path.join(x, 'machine.json'));   // row B-a2fc C2: this keeper's plain file, in its folder and that folder's real path
+      const leased = [];   // 主开发 r15887: the lease-shaped ones of this census, for the judgement of the replaced ones after it
       const leaseJudged = new Set();   // 主开发 r11816 S2: the daemons that reached the lease judgement at THIS census (their counts alone live on)
       for (const d of daemons) {
         const id = `${d.pid}:${d.starttime}`; const seen = orphanSeen.get(id) || {}; orphanSeen.set(id, seen);
@@ -5897,6 +5944,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         if (rec && (starting.has(rec.profileId) || stopping.has(rec.profileId))) continue;
         const mark = O.daemonMark(d.env, dirs);
         const lease = !rec && !mark ? O.leaseShape(d, plainFiles) : null;   // row B-a2fc C2 + C3: no record names it, no launch mark, the plain file, a lease's session
+        if (lease) leased.push({ d, lease });
         if (lease) { leaseJudged.add(id); leaseWatch += await judgeLeaseDaemon(d, lease, { rowStart, out, seenBy, unread: !!rows.unread }); continue; }
         const p = rec ? profile(rec.profileId) : mark ? (mark.kind === 'ephemeral' ? reg.profiles.find((x) => isEph(x) && x.owner.id === mark.mark) : profile(mark.mark)) || null : null;
         if (p && (starting.has(p.id) || stopping.has(p.id))) continue;
@@ -5936,6 +5984,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       await remoteOrphans(seenBy, t, out);
       if (!rows.unread) orphanPending = pending + leaseWatch;   // row B-a2fc C9 (r11497): the tick does not stop under a watched lease daemon; NOT READ IS NEVER EMPTY for the watch too — an unread table keeps the count it had
       if (dirty) commit();
+      if (!rows.unread) { try { await judgeReplaced(leased.filter((x) => !out.ended.some((e) => e.pid === x.d.pid)), { rowStart, out, seenBy }); } catch (e) { log.warn?.(`[browser] the replaced drivers were not judged (${(e && e.code) || 'an error'})`); } }   // 主开发 r15887: the last act of a census, what it decided is written (a table not read judges nothing and changes no count)
       return out;
     })().finally(() => { orphanRun = null; });
     return orphanRun;

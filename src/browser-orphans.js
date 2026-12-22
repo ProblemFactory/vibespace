@@ -103,6 +103,78 @@ function leaseLine({ pid, profileId, namespace = null, session = null, why, resu
   return `the driver daemon pid ${pid} of ${profileId} (namespace ${namespace || '?'}, session ${s}): ${why} — ${result}`;
 }
 
+// ── 主开发 r15380 (4) / r15887: A REPLACED DRIVER. On a named profile every session's driver is ATTACHED to the profile's one Chrome, and more
+// than one driver of ONE session can stand there: one serves, the others are reachable by no command and run on until the profile's browser
+// ends. MEASURED on the real driver 0.38.2 (box row 3807): ending one leaves the browser, its tabs and what was typed as they were; a SOFT end
+// removes the session's files BY PATH as it goes (daemon.rs, after its loop) and those are the PRESENT driver's by then, so the next command
+// starts a third and the present one is lost; a HARD end touches no file. So a replaced one is ended HARD, by its number and its start. WHO
+// SERVES is the process that TAKES a connection to the session's own socket (src/browser-facts.js `whoServes`): the socket is what every
+// command of the session goes to, and nothing is asked OF a driver — its own word (`session info`) waits for the command that is out in it,
+// is shown to who watches, and its client first removes files of any session of the profile. How such ones come to stand is NOT measured (a
+// changed launch view ends the old one by itself; two first calls at once left one, three times of three).
+/** …never in the first minute of a hub's life: what stands and who uses it is not whole yet */
+const HUB_YOUNG_MS = 60 * 1000;
+/** …a command seen to start on the session and not to end counts as out for this long: the longest one an agent's tool runs in the foreground */
+const COMMAND_OUT_MS = 10 * 60 * 1000;
+/** The census's lease-shaped daemons (`{ d, lease }`) → the sessions MORE THAN ONE driver stands for, each with its drivers: one namespace AND
+ *  one session. leaseShape let in only this hub's own (its plain file by its whole path), so another hub's never stands beside them. */
+function crowdedSessions(leases) {
+  const by = new Map();
+  for (const x of Array.isArray(leases) ? leases : []) {
+    if (!x || !x.d || !x.lease) continue;
+    const key = `${x.lease.namespace}\0${x.lease.session}`, s = by.get(key) || { key, profileId: x.lease.profileId, namespace: x.lease.namespace, session: x.lease.session, drivers: [] };
+    s.drivers.push({ pid: x.d.pid, starttime: x.d.starttime == null ? null : x.d.starttime });
+    by.set(key, s);
+  }
+  return [...by.values()].filter((s) => s.drivers.length > 1);
+}
+/** ONE crowded session judged → { act: 'keep' | 'look' | 'ask' | 'candidate', why, at, serving, replaced }. 'look' = who stands on its drivers was
+ *  not read yet (`ties`, src/browser-facts.js driverTies' Map); 'ask' = they were, and who serves at `at` was not (`answer`, whoServes': `pid` took
+ *  the connection, `filePid` is what the session's pid file names). The two numbers must be ONE: a driver writes its pid file before it takes the
+ *  socket (daemon.rs), so two that started together can leave the file of one over the socket of the other — and with the named one ended, the
+ *  driver's own clean-up of a stale file would take the serving one's socket. A replaced one somebody watches (`streams`: a live view, the trace) stands on. The SAME
+ *  verdict is put again beside the signal, over what is read then. Anything not read, not told, or told of another ends none. */
+function replacedVerdict({ session = '', namespace = '', drivers = [], young = false, held = false, busy = false, lives = false, commandOut = false, sized = false, recorded = false, ties, answer } = {}) {
+  const no = (why, act = 'keep', at = null) => ({ act, why, at, serving: null, replaced: [] });
+  if (!Array.isArray(drivers) || drivers.length < 2) return no('one driver stands for its session');
+  if (young) return no('this hub has just started');
+  if (held) return no('its profile is set aside: the person decides on its row');
+  if (busy) return no('its profile is being started, stopped or switched');
+  if (!lives) return no("its profile's browser is not proven to live: the other judgement's");
+  if (commandOut) return no('a command of its session is out');
+  if (sized) return no('a page size was set on its browser: it may go with the driver that set it');
+  if (recorded) return no('its profile is recorded: a recording runs inside the driver it was started in');
+  if (ties === undefined) return no('who stands on its drivers was not read yet', 'look');
+  const on = drivers.map((d) => ({ d, tie: (ties && ties.get(d.pid)) || null }));
+  if (on.some((x) => !x.tie || !x.tie.read)) return no('who stands on one of its drivers could not be read');
+  const at = on[0].tie.at;
+  if (on.some((x) => x.tie.at !== at)) return no('its drivers listen at two places');
+  if (!String(at).endsWith(`/namespaces/${namespace}/run/${session}.sock`)) return no("its drivers do not listen at the session's own place");
+  if (on.some((x) => x.tie.taken.length || x.tie.loose)) return no('a command is out in one of its drivers');
+  if (answer === undefined) return no('which driver serves it was not read yet', 'ask', at);
+  if (!answer || !Number.isInteger(answer.pid)) return no('which driver serves it could not be told');
+  if (answer.filePid !== answer.pid) return no("the session's pid file names another driver than the one that serves it");
+  const serving = drivers.find((d) => d.pid === answer.pid);
+  if (!serving || serving.starttime == null) return no('the driver that serves it is not one of those the table shows');
+  return { act: 'candidate', why: 'another driver serves its session now', at, serving: `${serving.pid}:${serving.starttime}`, replaced: on.filter((x) => x.d !== serving && x.d.starttime != null && !x.tie.streams).map((x) => x.d) };
+}
+/** TWO CENSUSES IN A ROW, ONE SESSION A CENSUS. `seen` = the last census's found ones (`<pid>:<starttime>` → who served then); `found` = this
+ *  census's candidates ([{ key, serving, replaced }]) → { seen, ripe }: `ripe` = the first session with drivers found the last time too, under
+ *  the SAME serving one, and those alone. A driver not found this time is counted from nought again. */
+function replacedStep(seen, found) {
+  const next = new Map(); let ripe = null;
+  for (const f of Array.isArray(found) ? found : []) {
+    const again = f.replaced.filter((d) => seen.get(`${d.pid}:${d.starttime}`) === f.serving);
+    for (const d of f.replaced) next.set(`${d.pid}:${d.starttime}`, f.serving);
+    if (!ripe && again.length) ripe = { ...f, replaced: again };
+  }
+  return { seen: next, ripe };
+}
+/** Its journal line: the number, the session's id and the reason (a session in none of the hub's own shapes is «?», as leaseLine's). */
+function replacedLine({ pid, session = null, why, result }) {
+  return `the replaced driver pid ${pid} of session ${typeof session === 'string' && LEASE_SESSION_RE.test(session) ? session : '?'}: ${why} — ${result}`;
+}
+
 /** One /proc walk's rows (`{pid, ppid, starttime, startedAt, argv, env?}`) → the daemons with their Chrome children
  *  and their Xvfb. A daemon = an `agent-browser*` argv[0] started with AGENT_BROWSER_DAEMON=1 (a client verb is not one). */
 function daemonsFromRows(rows) {
@@ -270,4 +342,4 @@ function reportLine({ pid, startedAt = 0, now = 0 } = {}) {
   return `the browser daemon pid ${pid} (up ${durText(num(now) - num(startedAt))}) has no browser and was not started by this keeper (no launch mark, no record) — reported, left running`;
 }
 
-module.exports = { GRACE_MS, IDLE_CAP_MS, SCAN_MS, BROWSER_ENDED_MS, SILENT_WHY, daemonMark, leaseShape, leaseBVerdict, identityState, leaseLine, daemonsFromRows, daemonVerdict, durText, rowNote, endedNote, endedLine, reportLine, reownVerdict, reownLine, pagesReached, namespaceVerdict, silentNoteFor };
+module.exports = { GRACE_MS, IDLE_CAP_MS, SCAN_MS, BROWSER_ENDED_MS, SILENT_WHY, daemonMark, leaseShape, leaseBVerdict, identityState, leaseLine, HUB_YOUNG_MS, COMMAND_OUT_MS, crowdedSessions, replacedVerdict, replacedStep, replacedLine, daemonsFromRows, daemonVerdict, durText, rowNote, endedNote, endedLine, reportLine, reownVerdict, reownLine, pagesReached, namespaceVerdict, silentNoteFor };
