@@ -473,7 +473,8 @@ const fixes2 = (async () => {
       await a.until(() => starts(a).length >= 2, 8000, 'the mode restart');
       a.send({ type: 'chat-input', text: 'a bulk reply', msgId: 'b1' });
       await a.until(() => a.find('prompt_end'), 15000, 'the bulk turn');
-      const cut = await a.until(() => { try { const b = fs.readFileSync(path.join(dir, 's.buf'), 'utf8'); return b.length > 700000 && b.includes('"kind":"prompt_end"') ? b : null; } catch { return null; } }, 6000, 'the persisted journal').catch(() => '');
+      // the fact waited for is the timer's WHOLE REWRITE (the ring, trimmed): since B-54e3 each record is appended before it is said, so between two rewrites the file holds the turn's end while its head still stands and is longer than the ring
+      const cut = await a.until(() => { try { const b = fs.readFileSync(path.join(dir, 's.buf'), 'utf8'); return b.length > 700000 && b.length <= 800000 && b.includes('"kind":"prompt_end"') ? b : null; } catch { return null; } }, 6000, 'the persisted journal').catch(() => '');
       ck('⑮ the ring cut the journal\'s HEAD: the persisted journal (800 KB) has no `session` record and no `config` record — the mode + its values went with them',
         cut.length > 700000 && cut.length <= 800000 && !cut.includes('"kind":"session"') && !cut.includes('"kind":"config"') && a.find('session')?.modeValues?.join() === FOUR, { len: cut.length, session: cut.includes('"kind":"session"') });
       const side = await a.until(() => { try { const m = JSON.parse(fs.readFileSync(path.join(dir, 's.json'), 'utf8')); return m.modes?.currentModeId === 'bypassPermissions' ? m : null; } catch { return null; } }, 3000, 'the sidecar').catch(() => null);
