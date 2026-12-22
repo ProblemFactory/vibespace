@@ -173,8 +173,8 @@ console.log('\n§7 WIRING PINS (code only, comments stripped)');
   // attempt record (openResetCreditTry) and is converted by noteResetCreditSent, given back when it never went out
   // (the reset-credit hotfix's follow, bl-windows r2973: the open's answer is asked first — a save that did not land sends nothing)
   ok('AUTO consumes through the spend ceiling, and charges the slot it authorized — when the request WENT OUT',
-    gateOf(/spendGuard\.authorize\(\{ reason: 'codex-reset-credit'[^\n]*identity: key \? \{ key, name: nameOf\(key\) \|\| key \} : null \}\)[\s\S]{0,3000}if \(key && !openResetCreditTry\(\{[^\n]*\bav\b[^\n]*\}\)\) \{[\s\S]{0,700}?\n    return r;\n  \}\n[\s\S]{0,700}?session\.pty\.write\(JSON\.stringify\(\{ type: 'codex-reset-credit', idempotencyKey: idemKey, \.\.\.\(rf \? \{ readFirst: true \} : \{\}\) \}\)/.test(eng))
-    && gateOf(/function noteResetCreditSent\(t, now = Date\.now\(\), \{ proof = 'record' \} = \{\}\) \{[\s\S]{0,1100}spendGuard\.note\(\{ reason: 'codex-reset-credit', session: [^\n]*identity: t\.identity, hold: t\.hold \}\)/.test(eng)) // (verify r10: the guessed-send rule sits between the head and the charge)
+    gateOf(/spendGuard\.authorize\(\{ reason: 'codex-reset-credit'[^\n]*identity: key \? \{ key, name: nameOf\(key\) \|\| key \} : null \}\)[\s\S]{0,3000}if \(key && !\(opened = openResetCreditTry\(\{[^\n]*\bav\b[^\n]*\}\)\)\) \{[\s\S]{0,700}?\n    return r;\n  \}\n[\s\S]{0,700}?session\.pty\.write\(JSON\.stringify\(\{ type: 'codex-reset-credit', idempotencyKey: idemKey, \.\.\.\(rf \? \{ readFirst: true \} : \{\}\) \}\)/.test(eng))
+    && gateOf(/function noteResetCreditSent\(t, now = Date\.now\(\), \{ proof = 'record' \} = \{\}\) \{[\s\S]{0,1900}spendGuard\.note\(\{ reason: 'codex-reset-credit', session: [^\n]*identity: t\.identity, hold: t\.hold \}\)/.test(eng)) // (verify r10: the guessed-send rule sits between the head and the charge)
     && gateOf(/identity: \(av && av\.identity\) \|\| null/.test(eng)) && verdictOf(/spendGuard\.release\(\{ hold: t\.hold \}\)/.test(eng)));
   ok('ASK files ONE For-you action item with an i18n structure and a reset-credit action payload',
     verdictOf(/if \(mode === 'ask'\) \{[\s\S]{0,300}if \(session\._resetCreditAsked === eventKey\) return 'skipped';\s*\n\s*session\._resetCreditAsked = eventKey;[\s\S]{0,900}todos\.add\(sessionKey, \{[\s\S]{0,600}kind: 'action'[\s\S]{0,300}i18n: \{ text: \{ key: i18nKey\('Use a stored reset credit on \{account\}\?'\)[\s\S]{0,200}action: \{ type: 'reset-credit', sessionId: session\._webuiId/.test(eng)));
@@ -329,6 +329,11 @@ const ATTEMPT_TABLE = (M) => {
   row('chain (r3): …a LAPSED prior behind it ⇒ free, and the lapsed fact names the prior', (() => { const b = B({ ...FREE, prior: { ...U, resetsAtSec: Math.floor(NOWMS / 1000) - G - 1 } }); return b.code === null && b.lapsed && b.lapsed.sinceMs === U.sentAt; })());
   row('chain (r3): …two deep (free → free → unsettled) the same; a chain with nothing unsettled answers free', B({ ...FREE, prior: { ...FREE, prior: U } }).code === 'unsettled' && B({ ...FREE, prior: { ...U, settled: { how: 'not-landed' } } }).code === null);
   row('chain (r3): unsettledInChain = the newest unsettled attempt wherever it sits (the record itself first); none ⇒ null', typeof M.unsettledInChain === 'function' && M.unsettledInChain(FREE) === U && M.unsettledInChain(U) === U && M.unsettledInChain({ ...FREE, prior: { ...U, settled: { how: 'expired' } } }) === null && M.unsettledInChain(null) === null);
+  // 2026-12-22 (主开发 r15736) — THE CHAIN, WHOLE: a held file read back can put a newer, free record in front of an attempt still open, or sent a moment ago
+  const OPEN1 = { at: NOWMS - 10e3, sentAt: 0, outcome: null, reportsSent: true, prior: null }, SENT1 = { at: NOWMS - 60e3, sentAt: NOWMS - 60e3, outcome: null, prior: null }, FREE1 = { ...FREE, prior: null };
+  row('chain (r15736): a FREE newest record in front of an attempt still OPEN ⇒ in_flight, until ITS bound — over one sent a moment ago as well, and behind a head that was sent', (() => { const b = B({ ...FREE1, prior: OPEN1 }); return b.code === 'in_flight' && b.until === OPEN1.at + ACK && B({ ...FREE1, prior: { ...SENT1, prior: OPEN1 } }).code === 'in_flight' && B({ ...SENT1, prior: OPEN1 }).code === 'in_flight'; })());
+  row('chain (r15736): …in front of one SENT inside the ten minutes ⇒ cooldown, from ITS send; past them the unsettled row stands; the rung reads the same bound', (() => { const b = B({ ...FREE1, prior: SENT1 }); return b.code === 'cooldown' && b.until === SENT1.sentAt + FLOOR && B({ ...FREE1, prior: { ...SENT1, sentAt: NOWMS - FLOOR - 1 } }).code === 'unsettled' && M.rungBlockUntil({ ...FREE1, prior: SENT1 }, { now: NOWMS, eventKey: 'A|other' }) === SENT1.sentAt + FLOOR; })());
+  row('go (r15736): goneFrom = the go, never before the press; the press where no go is on the record', typeof M.goneFrom === 'function' && M.goneFrom({ at: 5, goAt: 9 }) === 9 && M.goneFrom({ at: 9, goAt: 5 }) === 9 && M.goneFrom({ at: 5 }) === 5 && M.goneFrom(null) === 0);
   return rows;
 };
 {
@@ -379,6 +384,9 @@ const ATTEMPT_TABLE = (M) => {
     ['an open attempt on a non-reporting carrier free past the ack window', "  if (t.reportsSent === false && now - at >= ackMs) return at; // the ack timer's `unknown`, from the write, by the clock\n", '', 'clock (r3): an OPEN attempt on a carrier that CANNOT report, past the ack window ⇒ the cooldown from the WRITE (the unknown its timer will stamp), a floor later unsettled; a reporting carrier\'s stays in_flight (its word or the stamp ends it, 2026-12-22)'],
     // verify r3: the block that read only the newest record (an unsettled prior behind a free one blocked nothing)
     ['a block that reads only the newest record', '  for (let x = t; x; x = x.prior) { if (!isUnsettled(x, opts)) continue;', '  for (let x = t; x; x = x.prior) { if (!isUnsettled(x, opts) || x !== t) continue;', 'chain (r3): a FREE newest record with an UNSETTLED prior behind it ⇒ the block is unsettled, naming the prior\'s send'],
+    // r15736: the newest record asked alone
+    ['an open attempt behind the newest record not asked', "  const openBehind = behind('in_flight'); if (openBehind) return openBehind; // (r15736) the open one first, wherever it sits\n", '', 'chain (r15736): a FREE newest record in front of an attempt still OPEN ⇒ in_flight, until ITS bound — over one sent a moment ago as well, and behind a head that was sent'],
+    ['one sent a moment ago behind the newest record not asked', "  const sentBehind = behind('cooldown'); if (sentBehind) return sentBehind;\n", '', 'chain (r15736): …in front of one SENT inside the ten minutes ⇒ cooldown, from ITS send; past them the unsettled row stands; the rung reads the same bound'],
   ];
   for (const [what, from, to, rowName] of ctl) {
     const m = patched(what.replace(/\W+/g, '-'), from, to, what);
@@ -419,6 +427,8 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
     const kk = (t && t.idempotencyKey) || 'k'; // verify r4: a keyed answer belongs to the record that holds its key — the walk answers the newest
     return [
       { type: 'press', origin: 'user', creditsAt: 3, resetsAtSec: R0, window: { resetsAtSec: R0, periodSec: 604800 }, now },
+      { type: 'press', origin: 'user', readFirst: true, creditsAt: 3, resetsAtSec: R0, window: { resetsAtSec: R0, periodSec: 604800 }, now }, // r15736: this one gets its go with the verdict on its read
+      { type: 'go', now },
       { type: 'press', origin: 'auto', reportsSent: false, creditsAt: null, resetsAtSec: R0, now },
       { type: 'press', via: 'helper', origin: 'user', creditsAt: 3, resetsAtSec: R0, window: { resetsAtSec: R0, periodSec: 604800 }, now },
       { type: 'sent', now }, { type: 'skipped', now },
@@ -443,7 +453,7 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
     ].filter((ev) => !(gated && ev.type === 'answer' && saysSent(ev.payload)));
   };
   const cls = (x) => (!x.outcome ? '-' : x.outcome === 'reset' ? 'R' : M.UNSETTLED_OUTCOMES.includes(x.outcome) ? 'U' : x.outcome === 'not-sent' ? 'N' : 'X');
-  const canon = (t, now) => { if (!t) return 'none'; const k = [`${M.phaseOf(t, { ...o0, now })}:${t.charged ? 1 : 0}:${t.reportsSent === false ? 0 : 1}:${t.settled ? t.settled.how : '-'}:${cls(t)}:${t.supersededAt ? 's' : '-'}`]; let n = 0; for (let x = t.prior; x && n < 2; x = x.prior) { if (x.settled) continue; k.push('p' + M.phaseOf(x, { ...o0, now })); n++; } return k.join('|'); };
+  const canon = (t, now, gone) => { if (!t) return 'none'; const k = [`${gone.has(t.idempotencyKey) ? 'g' : '-'}${t.sentGuessed ? '?' : '-'}:${M.phaseOf(t, { ...o0, now })}:${t.charged ? 1 : 0}:${t.reportsSent === false ? 0 : 1}:${t.settled ? t.settled.how : '-'}:${cls(t)}:${t.supersededAt ? 's' : '-'}`]; let n = 0; for (let x = t.prior; x && n < 2; x = x.prior) { if (x.settled) continue; k.push('p' + M.phaseOf(x, { ...o0, now })); n++; } return k.join('|'); };
   const chainKeys = (t) => { const m = new Map(); for (let x = t; x; x = x.prior) m.set(x.idempotencyKey, x); return m; };
   const chainLen = (t) => { let n = 0; for (let x = t; x; x = x.prior) n++; return n; };
   // THE INDEPENDENT ORACLE (raw fields + the clock + the vendor's words spelled here, never the module's phase)
@@ -451,47 +461,52 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
   const mayHaveGoneOut = (x, now) => num(x.sentAt) > 0 || (x.reportsSent === false && now - (num(x.at) || 0) >= ACK) || ['unanswered', 'no-answer', 'unknown', 'unknown-outcome'].includes(x.outcome);
   // 2026-12-22 (主开发 r15593): a carrier that SAYS when it sends is open until it said so or the engine stamped it — whatever the clock reads
   const isOpen = (x, now) => !x.outcome && !num(x.sentAt) && (x.reportsSent !== false || now - (num(x.at) || 0) < ACK);
-  const answered = (x) => !!x.settled || x.outcome === 'reset' || SPENT_NOTHING.includes(x.outcome);
+  // 2026-12-22 (主开发 r15736): WHICH attempts were free to send, kept by the walk itself (never read from the record): a session press that reads
+  // nothing first from its verb on, any other from its go. One of those that nobody said a word about may have gone out — «never sent» is no answer for it
+  const goneBy = (gone, ev, before, after, fx) => (fx.minted ? (ev.via !== 'helper' && ev.readFirst !== true ? new Set([...gone, after.idempotencyKey]) : gone)
+    : ev.type === 'go' && before && before.via !== 'helper' && isOpen(before, ev.now) ? new Set([...gone, before.idempotencyKey]) : gone);
+  const answered = (x, gone) => !!x.settled || x.outcome === 'reset' || (SPENT_NOTHING.includes(x.outcome) && !(x.outcome === 'not-sent' && gone.has(x.idempotencyKey)));
   const lapsedByClock = (x, now) => now >= (num(x.resetsAtSec) ? (num(x.resetsAtSec) + G) * 1000 : (num(x.sentAt) || num(x.at) || 0) + LAPSE);
   const viol = [];
   const flipped = (before, after) => { const B = chainKeys(before); const out = []; for (const [k, x] of chainKeys(after)) if (x.charged && !(B.get(k) && B.get(k).charged)) out.push(k); return out; };
-  const check = (before, nowB, ev, after, fx, nowA, trail) => {
+  const check = (before, nowB, ev, after, fx, nowA, trail, gone) => {
     const B = chainKeys(before), A = chainKeys(after);
     for (const [k, x] of A) {
       const b = B.get(k);
       if (b && b.charged && !x.charged) viol.push(['I2 a charge undone', k, trail]);
-      if (b && b.settled && !x.settled && x.outcome !== 'reset') viol.push(['I4 a settle undone', k, trail]);
+      if (b && b.settled && !x.settled && x.outcome !== 'reset' && !(ev.type === 'sent' && b.sentGuessed)) viol.push(['I4 a settle undone', k, trail]);
       if (b && b.settled && x.settled && b.settled.how !== x.settled.how) viol.push(['I4 a settle re-judged', k, trail]);
       if (num(x.sentAt) > 0 && !x.charged) viol.push(['I5 went out, not charged', k, trail]);
       if (M.phaseOf(M.persistedView(x), { ...o0, now: nowA }) !== M.phaseOf(x, { ...o0, now: nowA })) viol.push(['I6 the file is not the state', k, trail]);
     }
     // I3 at a SESSION press (its verb goes out at once) and at every FIRST SEND (the helper read first): no attempt in the
     // chain may have gone out unanswered and unlapsed, none may be open
-    const liveBefore = (x) => isOpen(x, nowB) || (mayHaveGoneOut(x, nowB) && !answered(x) && !lapsedByClock(x, nowB));
+    // (I4's one exception, r15736: a verdict about a GUESSED send is taken back by the carrier's own «sent» — the request left after that reading)
+    const liveBefore = (x) => isOpen(x, nowB) || ((mayHaveGoneOut(x, nowB) || gone.has(x.idempotencyKey)) && !answered(x, gone) && !lapsedByClock(x, nowB));
     if (fx.minted && ev.via !== 'helper') for (let x = before; x; x = x.prior) if (liveBefore(x)) viol.push(['I3 minted over an attempt that may have gone out (or is open)', x.idempotencyKey, trail]);
     if (fx.minted) for (let x = before; x; x = x.prior) if (isOpen(x, nowB)) viol.push(['I3 minted over an OPEN attempt', x.idempotencyKey, trail]); // a helper press too (its read-first settles an UNSETTLED prior, never one still on its way)
     const nb = chainKeys(before);
     if (ev.type !== 'boot') for (const [k, x] of A) { const b = nb.get(k); if (b && !num(b.sentAt) && num(x.sentAt) > 0) for (let y = b.prior; y; y = y.prior) if (liveBefore(y)) viol.push(['I3 sent over a prior that may have gone out', y.idempotencyKey, trail]); }
     // I7, STRUCTURAL: (a) at a supersession no entry lapsed at that instant is kept (nothing can settle it); (b) a press
     // carries at most MAX_PRIOR_TAIL live entries behind its head, none settled, none lapsed; (c) a step adds at most one
-    for (const [k, x] of A) { const b = nb.get(k); if (num(x.supersededAt) && !(b && num(b.supersededAt)) && !answered(x) && lapsedByClock(x, num(x.supersededAt))) viol.push(['I7 a lapsed prior kept at its supersession', k, trail]); }
-    if (fx.minted && after && after.prior) { let n = 0; for (let y = after.prior.prior; y; y = y.prior) { n++; if (answered(y) || lapsedByClock(y, nowA) || !mayHaveGoneOut(y, nowA)) viol.push(['I7 a press carried a dead tail entry', y.idempotencyKey, trail]); } if (n > 8) viol.push(['I7 a press carried a tail past MAX_PRIOR_TAIL', n, trail]); }
+    for (const [k, x] of A) { const b = nb.get(k); if (num(x.supersededAt) && !(b && num(b.supersededAt)) && !answered(x, gone) && lapsedByClock(x, num(x.supersededAt))) viol.push(['I7 a lapsed prior kept at its supersession', k, trail]); }
+    if (fx.minted && after && after.prior) { let n = 0; for (let y = after.prior.prior; y; y = y.prior) { n++; if (answered(y, gone) || lapsedByClock(y, nowA) || !mayHaveGoneOut(y, nowA)) viol.push(['I7 a press carried a dead tail entry', y.idempotencyKey, trail]); } if (n > 8) viol.push(['I7 a press carried a tail past MAX_PRIOR_TAIL', n, trail]); }
     if (chainLen(after) > chainLen(before) + 1) viol.push(['I7 a step grew the chain by more than one', chainLen(after), trail]);
   };
-  const phases = new Set(), seen = new Map(), queue = [{ t: null, now: NOW0 }]; let cells = 0; seen.set('none', { t: null, now: NOW0 });
+  const phases = new Set(), seen = new Map(), queue = [{ t: null, now: NOW0, gone: new Set() }]; let cells = 0; seen.set('none', { t: null, now: NOW0, gone: new Set() });
   while (queue.length) {
-    const { t, now } = queue.shift();
+    const { t, now, gone } = queue.shift();
     for (const ev of EV(now, t)) {
       const { t: t2, effects } = M.attemptStep(t, ev, o0);
       const now2 = ev.type === 'clock' ? now + ev.ms : now;
       cells++;
-      const trail = [canon(t, now), ev.type + (ev.payload ? ':' + String(ev.payload.outcome || ev.payload.error || '').slice(0, 14) : ev.ms ? ':' + ev.ms : '')];
+      const trail = [canon(t, now, gone), ev.type + (ev.payload ? ':' + String(ev.payload.outcome || ev.payload.error || '').slice(0, 14) : ev.ms ? ':' + ev.ms : '')];
       const f = flipped(t, t2);
       if (effects.charge !== (f.length > 0)) viol.push(['I1 a charge effect and the records flipped disagree', f, trail]);
-      check(t, now, ev, t2, effects, now2, trail);
+      check(t, now, ev, t2, effects, now2, trail, gone);
       for (let x = t2; x; x = x.prior) phases.add(M.phaseOf(x, { ...o0, now: now2 }));
-      const key = canon(t2, now2);
-      if (!seen.has(key)) { seen.set(key, { t: t2, now: now2 }); queue.push({ t: t2, now: now2 }); }
+      const gone2 = goneBy(gone, ev, t, t2, effects), key = canon(t2, now2, gone2);
+      if (!seen.has(key)) { seen.set(key, { t: t2, now: now2, gone: gone2 }); queue.push({ t: t2, now: now2, gone: gone2 }); }
       if (cells > 200000) { viol.push(['the quotient did not close (cells > 200000)']); queue.length = 0; break; }
     }
   }
@@ -500,14 +515,14 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
   let walked = 0, maxChain = 0;
   for (const [k0, st] of seen) {
     for (let n = 0; n < seedRuns; n++) {
-      let t = st.t, now = st.now; const charges = new Map(); const trail = [k0];
+      let t = st.t, now = st.now, gone = st.gone; const charges = new Map(); const trail = [k0];
       for (let d = 0; d < 4; d++) {
         const evs = EV(now, t); const ev = evs[Math.floor(rnd() * evs.length)];
         const { t: t2, effects } = M.attemptStep(t, ev, o0);
         const now2 = ev.type === 'clock' ? now + ev.ms : now;
         trail.push(ev.type);
         for (const k of flipped(t, t2)) { charges.set(k, (charges.get(k) || 0) + 1); if (charges.get(k) > 1) viol.push(['I1 charged twice on one path', k, trail.join(' > ')]); }
-        check(t, now, ev, t2, effects, now2, trail);
+        check(t, now, ev, t2, effects, now2, trail, gone); gone = goneBy(gone, ev, t, t2, effects);
         maxChain = Math.max(maxChain, chainLen(t2));
         t = t2; now = now2; walked++;
       }
@@ -517,7 +532,7 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
 };
 {
   const L = LIFECYCLE(RC);
-  ok(`§9 the quotient closes: ${L.states} canonical states × every event = ${L.cells} cells, ${L.walked} seeded steps`, L.states >= 40 && L.cells >= 1000 && L.walked >= 5000 && L.cells >= L.states * 25 && L.cells <= L.states * 29, JSON.stringify([L.states, L.cells, L.walked]));
+  ok(`§9 the quotient closes: ${L.states} canonical states × every event = ${L.cells} cells, ${L.walked} seeded steps`, L.states >= 40 && L.cells >= 1000 && L.walked >= 5000 && L.cells >= L.states * 27 && L.cells <= L.states * 31, JSON.stringify([L.states, L.cells, L.walked]));
   ok('§9 every phase of the closed set is reached (none · open · sent · landed · unspent · not-sent · unanswered · unsettled · lapsed · settled)', gateOf(RC.ATTEMPT_PHASES.every((p) => L.phases.has(p))) && verdictOf([...L.phases].every((p) => RC.ATTEMPT_PHASES.includes(p))), [...L.phases].join(','));
   ok('§9 the invariants hold on every cell and every seeded step (I1 one charge per attempt · I2 never undone · I3 never a send over an attempt that may have gone out · I4 one settle · I5 went out ⇒ charged · I6 the file is the state · I7 the chain is bounded)', L.viol.length === 0, L.viol.slice(0, 5).map((v) => JSON.stringify(v)).join(' | '));
   ok('§9 the chain stays short through the walk (a superseded lapsed prior is dropped at the send; the carried tail is capped at MAX_PRIOR_TAIL)', L.maxChain <= 6, String(L.maxChain));
@@ -555,6 +570,13 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
   const readOn = (t, r) => { const x = RC.attemptStep(t, { type: 'reading', r, now: NOWMS }, o); return `${RC.phaseOf(x.t, o)}:${x.effects.settle || '-'}`; };
   ok('§9 THE READING ROW: unsettled + count fell ⇒ landed; same count ⇒ settled (not-landed); a lagging reading (older than the send) settles nothing; a reading at or after a newer send never CREDITS a landing (a fallen count ⇒ untold, verify r4) but the same count still proves not-landed; a settled / landed / unspent record ignores every reading', readOn(FIX.unsettled, { fetchedAt: NOWMS, creditsLeft: 2 }) === 'landed:landed' && readOn(FIX.unsettled, { fetchedAt: NOWMS, creditsLeft: 3 }) === 'settled:not-landed' && readOn(FIX.unsettled, { fetchedAt: FIX.unsettled.sentAt - 1, creditsLeft: 2 }) === 'unsettled:-' && readOn({ ...FIX.unsettled, supersededAt: NOWMS - 1 }, { fetchedAt: NOWMS, creditsLeft: 2 }) === 'settled:untold' && readOn({ ...FIX.unsettled, supersededAt: NOWMS - 1 }, { fetchedAt: NOWMS, creditsLeft: 3 }) === 'settled:not-landed' && readOn({ ...FIX.unsettled, supersededAt: NOWMS - 1, creditsAt: null }, { fetchedAt: NOWMS, resetsAtSec: R + 500, periodSec: 604800 }) === 'settled:untold' && verdictOf(['settled', 'landed', 'unspent'].every((p) => readOn(FIX[p], { fetchedAt: NOWMS, creditsLeft: 1 }) === p + ':-')));
   ok('§9 THE ACK / FLOOR ROWS: ack-expired on an open reporting carrier ⇒ not-sent (the hold released); on one that cannot report ⇒ unanswered (unknown) + charged; floor-expired on sent ⇒ no-answer — unsettled the instant the floor is full; neither touches another phase', verdictOf((() => { const a = RC.attemptStep(FIX.open, { type: 'ack-expired', now: FIX.open.at + ACK }, o); const b = RC.attemptStep({ ...FIX.open, reportsSent: false }, { type: 'ack-expired', now: FIX.open.at + ACK }, o); const c = RC.attemptStep(FIX.sent, { type: 'floor-expired', now: FIX.sent.sentAt + FLOOR }, o); return RC.phaseOf(a.t, { ...o, now: FIX.open.at + ACK }) === 'not-sent' && a.effects.release && RC.phaseOf(b.t, { ...o, now: FIX.open.at + ACK }) === 'unanswered' && b.effects.charge && c.t.outcome === 'no-answer' && RC.phaseOf(c.t, { ...o, now: FIX.sent.sentAt + FLOOR }) === 'unsettled' && RC.phaseOf(c.t, { ...o, now: FIX.sent.sentAt + FLOOR - 1 }) === 'unanswered' && ['landed', 'unspent', 'settled'].every((p) => RC.phaseOf(RC.attemptStep(FIX[p], { type: 'floor-expired', now: NOWMS }, o).t, o) === p); })()));
+  // 2026-12-22 (主开发 r15736) — THE GO: silence before it is «never sent», silence after it «it may have gone out», from the go
+  { const go = NOWMS - 5e3, at = FIX.open.at, gone = { ...FIX.open, readFirst: true, goAt: go, creditsAt: 3, resetsAtSec: R }, step = (t, type, now, more = {}) => RC.attemptStep(t, { type, now, ...more }, o);
+    const g = step({ ...FIX.open, readFirst: true }, 'go', go).t, quiet = step(gone, 'ack-expired', at + ACK), boot = step(gone, 'boot', NOWMS), early = step({ ...FIX.open, readFirst: true }, 'ack-expired', at + ACK);
+    ok('§9 THE GO ROW: a go puts its instant on an OPEN session attempt (written again, the last one stands), on nothing sent, ended or the helper\'s; a press that reads nothing first has it at once, one that reads first and the helper\'s have none', g.goAt === go && step(g, 'go', go + 9).t.goAt === go + 9 && ['sent', 'landed', 'unspent', 'not-sent', 'unanswered'].every((p) => !step(FIX[p], 'go', NOWMS).t.goAt) && !step({ ...FIX.open, via: 'helper' }, 'go', NOWMS).t.goAt && step(null, 'press', NOWMS).t.goAt === NOWMS && step(null, 'press', NOWMS, { readFirst: true }).t.goAt === 0 && step(null, 'press', NOWMS, { via: 'helper' }).t.goAt === 0, JSON.stringify(g));
+    ok('§9 …the wait that ends in silence: BEFORE the go not-sent, the hold given back; AFTER it unknown from the GO, charged, the send a guess — and a boot takes an open one the same way', early.t.outcome === 'not-sent' && early.effects.release === true && quiet.t.outcome === 'unknown' && quiet.t.sentAt === go && quiet.t.sentGuessed === true && quiet.effects.charge === true && RC.phaseOf(quiet.t, { ...o, now: at + ACK }) === 'unanswered' && boot.t.sentAt === go && boot.t.outcome === 'unknown', JSON.stringify([early.t.outcome, quiet.t, boot.t.sentAt]));
+    const u = { ...quiet.t }, was = step(u, 'reading', NOWMS + 11 * 60e3, { r: { fetchedAt: go - 1, creditsLeft: 3 } }), now = step(u, 'reading', NOWMS + 11 * 60e3, { r: { fetchedAt: NOWMS + 11 * 60e3, creditsLeft: 3 } }), late = step(now.t, 'sent', NOWMS + 12 * 60e3), landed = step(step(u, 'reading', NOWMS + 11 * 60e3, { r: { fetchedAt: NOWMS + 11 * 60e3, creditsLeft: 2 } }).t, 'sent', NOWMS + 12 * 60e3);
+    ok('§9 …the reading the go was given on settles nothing; one taken after it does; the carrier\'s own «sent» AFTER that reading takes the verdict back (not landed or landed: it was about nothing) and the account is held from the send; `skipped` ends the guess', was.effects.settle === null && !was.t.settled && now.t.settled.how === 'not-landed' && late.t.settled === null && late.t.sentAt === NOWMS + 12 * 60e3 && RC.attemptBlock(late.t, { ...o, now: NOWMS + 13 * 60e3 }).code === 'cooldown' && landed.t.outcome === 'unknown' && landed.t.settled === null && (() => { const s = step(u, 'answer', NOWMS + 2 * 60e3, { payload: { skipped: true, sent: false, idempotencyKey: 'o' } }).t; return s.outcome === 'skipped' && s.sentAt === 0 && RC.attemptBlock(s, { ...o, now: NOWMS + 2 * 60e3 }).code === null; })(), JSON.stringify([was.effects, now.t.settled, late.t, landed.t.outcome])); }
   ok('§9 pool-move and Clear content… change no attempt; a torn file is none + a notice; an unknown event throws (the set is closed)', RC.phaseOf(RC.attemptStep(FIX.unsettled, { type: 'pool-move', now: NOWMS }, o).t, o) === 'unsettled' && RC.phaseOf(RC.attemptStep(FIX.sent, { type: 'clear', now: NOWMS }, o).t, o) === 'sent' && RC.attemptStep(FIX.sent, { type: 'torn', now: NOWMS }, o).t === null && RC.attemptStep(FIX.sent, { type: 'torn', now: NOWMS }, o).effects.notice === 'attempts-unreadable' && verdictOf((() => { try { RC.attemptStep(null, { type: 'nap' }, o); return false; } catch { return true; } })()));
   ok('§9 THE ANSWER ROW BY KEY (verify r4): a keyed answer settles the record that holds its key wherever it sits in the chain; one whose key no record holds is LATE — it changes no record (a late reset is said by the engine)', verdictOf((() => { const c = { ...FIX.sent, idempotencyKey: 'new', prior: { ...FIX.unsettled, idempotencyKey: 'old' } }; const a = RC.attemptStep(c, { type: 'answer', payload: { outcome: 'reset', idempotencyKey: 'old', attempts: 2 }, now: NOWMS }, o); const b = RC.attemptStep(c, { type: 'answer', payload: { outcome: 'reset', idempotencyKey: 'gone', attempts: 2 }, now: NOWMS }, o); return a.t.outcome === null && a.t.prior.outcome === 'reset' && a.effects.settle === 'reset' && !a.effects.late && b.effects.late && b.t.outcome === null && b.t.prior.outcome === 'unanswered' && b.effects.settle === 'late-reset'; })()));
   ok('§9 attemptStep never writes its input (the engine\'s record is the engine\'s)', verdictOf((() => { const t = JSON.parse(JSON.stringify(FIX.open)); const before = JSON.stringify(t); RC.attemptStep(t, { type: 'sent', now: NOWMS }, o); RC.attemptStep(t, { type: 'boot', now: NOWMS }, o); return JSON.stringify(t) === before; })()));
@@ -572,7 +594,8 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
     ['an open attempt freed by the clock alone (the rule before 2026-12-22: a stand past the ack window, a second key — with two helpers two resets)', [["  if (!t.outcome && !sentAt && (t.landing === true || t.reportsSent !== false)) return { code: 'in_flight', until: Math.max(at + ackMs, now + 1000), armedAt: 0 };\n", '']], /^I3 minted over an OPEN attempt/],
     ['a send that ignores a live prior (the helper consuming without its read-first)', [["      for (let x = t.prior; x; x = x.prior) if (isUnsettled(x, o) && now < lapseAtOf(x)) { fx.refused = 'unsettled-prior'; break; }\n      if (fx.refused) break;\n", '']], /^I3/],
     ['a press that carries the whole tail uncut (the chain grows)', [['  h.prior = tail;\n  return h;', '  return h;'], ['const MAX_PRIOR_TAIL = 8;', 'const MAX_PRIOR_TAIL = 0;']], /^I7/],
-    ['a boot that charges the open record twice (once per boot)', [["      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = !x.sentAt; x.sentAt = x.sentAt || x.at; x.outcome = 'unknown'; x.outcomeAt = now; charge(x); x.revivedAt = now; }", "      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = !x.sentAt; x.sentAt = x.sentAt || x.at; x.outcome = 'unknown'; x.outcomeAt = now; charge(x); x.revivedAt = now; } if (x.outcome === 'unknown') { x.charged = false; charge(x); }"]], /^I1|^I2/],
+    ['a boot that charges the open record twice (once per boot)', [["      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = !x.sentAt; x.sentAt = x.sentAt || goneFrom(x); x.outcome = 'unknown'; x.outcomeAt = now; charge(x); x.revivedAt = now; }", "      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = !x.sentAt; x.sentAt = x.sentAt || goneFrom(x); x.outcome = 'unknown'; x.outcomeAt = now; charge(x); x.revivedAt = now; } if (x.outcome === 'unknown') { x.charged = false; charge(x); }"]], /^I1|^I2/],
+    ['silence after the go read as «never sent» (the rule before r15736)', [['      if (t.reportsSent === false || t.goAt) { t.sentAt = goneFrom(t);', '      if (t.reportsSent === false) { t.sentAt = goneFrom(t);']], /^I3 minted over an attempt/],
   ];
   for (const [what, edits, re] of CTL9) {
     const m = patched9(what.replace(/\W+/g, '-'), edits);
@@ -594,8 +617,21 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
       return { t, fx }; };
     const open = run(RC, false), sent = run(RC, true);
     ok('§9 r10 ②: a press OPEN at the boot (its send guessed) is re-opened by its wrapper\'s later push (sentAt 0, outcome null, the guess kept until a real send); a press SENT before the boot (its send a fact) is NOT — the reading settles it not-landed, it stays sent, unknown and charged', open.fx.reopened === true && open.t.outcome === null && open.t.sentAt === 0 && open.t.sentGuessed === true && sent.fx.reopened === false && sent.t.outcome === 'unknown' && sent.t.sentAt === NOW + 1000 && sent.t.sentGuessed === false && gateOf(sent.t.settled) && sent.t.settled.how === 'not-landed' && sent.t.charged === true, JSON.stringify([open.fx, open.t.sentAt, sent.fx, sent.t.settled]));
-    const m10 = patched9('r10-guess-every-send', [["      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = !x.sentAt; x.sentAt = x.sentAt || x.at;", "      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = true; x.sentAt = x.sentAt || x.at;"]]);
+    const m10 = patched9('r10-guess-every-send', [["      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = !x.sentAt; x.sentAt = x.sentAt || goneFrom(x);", "      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = true; x.sentAt = x.sentAt || goneFrom(x);"]]);
     ok('§9 r10 ② NEGATIVE CONTROL (a boot that guesses EVERY revived send — the r9 shape): the SENT press is re-opened by the replayed push (sentAt 0 over a consume that went out) — the pin above sees the rule', !!m10 && run(m10, true).fx.reopened === true && run(m10, true).t.sentAt === 0);
+    // r15736: the same push when the GO is on the record — the read was answered in the last life: nothing is re-opened, nothing settled by it
+    { let t = null; const ev = (e, M = RC) => { const r = M.attemptStep(t, e, o10); t = r.t; return r.effects; }; const press = (M) => { t = null; ev({ type: 'press', key: 'k', origin: 'user', readFirst: true, creditsAt: 3, resetsAtSec: R, window: { resetsAtSec: R, periodSec: 604800 }, now: NOW }, M); ev({ type: 'go', now: NOW + 1000 }, M); ev({ type: 'boot', now: NOW + 5000 }, M); return ev({ type: 'reading', beforeReset: true, idemKey: t.idempotencyKey, now: NOW + 6000, r: { fetchedAt: NOW + 999, creditsLeft: 3, resetsAtSec: R, periodSec: 604800, windowStartSec: R - 604800 } }, M); };
+      const fx = press(RC), real = { ...t };
+      ok('§9 r15736: a press whose GO is on the record at the boot is not re-opened by its push, and the read taken before the go settles nothing: unknown, from the go, charged', fx.reopened === false && fx.settle === null && real.outcome === 'unknown' && real.sentAt === NOW + 1000 && !real.settled && real.charged === true, JSON.stringify([fx, real]));
+      const mGo = patched9('r15736-reopen', [[' && t.readFirst === true && !t.goAt && (', ' && t.readFirst === true && (']]), mAt = patched9('r15736-press', [['x.sentAt = x.sentAt || goneFrom(x);', 'x.sentAt = x.sentAt || x.at;']]);
+      ok('§9 r15736 NEGATIVE CONTROL (the go not asked at the push): it is re-opened over a request that may have gone out — red', !!mGo && press(mGo).reopened === true);
+      ok('§9 r15736 NEGATIVE CONTROL (the boot counts from the press): the read taken before the go settles the request «not landed» — red', !!mAt && press(mAt).settle === 'not-landed');
+      const mVerdict = patched9('r15736-verdict', [["      if (t.sentGuessed && t.settled && now >= (num(t.settled.at) || 0)) {", '      if (false) {']]), lateSend = (M) => { let x = null; const ev = (e) => { x = M.attemptStep(x, e, o10).t; }; ev({ type: 'press', key: 'k', origin: 'user', creditsAt: 3, resetsAtSec: R, now: NOW }); ev({ type: 'ack-expired', now: NOW + RC.RESET_CREDIT_ACK_MS }); ev({ type: 'reading', now: NOW + 11 * 60e3, r: { fetchedAt: NOW + 11 * 60e3, creditsLeft: 3 } }); ev({ type: 'sent', now: NOW + 12 * 60e3 }); return M.attemptBlock(x, { ...o10, now: NOW + 13 * 60e3 }).code; };
+      ok('§9 r15736 NEGATIVE CONTROL (the verdict about the guess stands over the real send): the account is free one minute after a request went out — red; the product holds it', lateSend(RC) === 'cooldown' && !!mVerdict && lateSend(mVerdict) === null);
+      // …and a reading that passes BETWEEN the go and the silence is a witness, never the new start (3 → 2 after the go = this request's own credit)
+      const mCount = patched9('r15736-count', [[' && !x.sentAt && !x.outcome && !x.goAt && num(', ' && !x.sentAt && !x.outcome && num(']]), passing = (M) => { let x = null, fx = null; const ev = (e) => { const r = M.attemptStep(x, e, o10); x = r.t; fx = r.effects; }; ev({ type: 'press', key: 'k', origin: 'user', readFirst: true, creditsAt: 5, resetsAtSec: R, now: NOW }); ev({ type: 'reading', now: NOW + 1000, r: { fetchedAt: NOW + 1000, creditsLeft: 3 } }); ev({ type: 'go', now: NOW + 1001 }); ev({ type: 'reading', now: NOW + 5000, r: { fetchedAt: NOW + 5000, creditsLeft: 2 } }); const at = x.creditsAt; ev({ type: 'ack-expired', now: NOW + RC.RESET_CREDIT_ACK_MS }); ev({ type: 'reading', now: NOW + 11 * 60e3, r: { fetchedAt: NOW + 11 * 60e3, creditsLeft: 2 } }); return [at, fx.settle]; };
+      ok('§9 r15736: the count the go was judged on is the last one before the request — a lower one read between the go and the silence settles it LANDED later; CONTROL (the start moves with every reading while it is open): «not landed» over a credit that was spent — red', JSON.stringify(passing(RC)) === '[3,"landed"]' && !!mCount && JSON.stringify(passing(mCount)) === '[2,"not-landed"]', JSON.stringify([passing(RC), mCount && passing(mCount)]));
+      }
     { let t = null; const ev = (e) => { const r = RC.attemptStep(t, e, o10); t = r.t; return r.effects; };
       ev({ type: 'press', key: 'k', origin: 'user', readFirst: true, creditsAt: 3, resetsAtSec: R, now: NOW }); ev({ type: 'boot', now: NOW + 5000 }); const g = { ...t }; const fx = ev({ type: 'sent', now: NOW + 7000 });
       ok('§9 r10: a REAL send over a guessed one (the wrapper\'s own `reset_credit_sent`, read back from its file at its instant) takes the real instant and clears the guess; the charge stays the boot\'s one (no second)', g.sentGuessed === true && g.sentAt === NOW && t.sentGuessed === false && t.sentAt === NOW + 7000 && t.charged === true && fx.charge === false && t.outcome === 'unknown', JSON.stringify([g.sentAt, t.sentAt, t.sentGuessed, fx])); }
@@ -604,8 +640,8 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
   // WIRING: the engine's handlers are the table's events (the step is pinned to the code that runs)
   const eng9 = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
   ok('§9 WIRING: press = openResetCreditTry (prior = priorForPress) · sent = noteResetCreditSent (charge + supersede) · ack-expired = onResetCreditNotSent / onResetCreditUnknown · reading = settleResetCreditByReading (settleByReading with the clock) · boot = loadResetCreditTries (unknown + charged + supersede)',
-    gateOf(/prior: resetCredit\.priorForPress\(prev, clockOpts\(now\)\) \}/.test(eng9)) && gateOf(/function noteResetCreditSent\(t, now = Date\.now\(\), \{ proof = 'record' \} = \{\}\) \{[\s\S]{0,1100}t\.prior = resetCredit\.supersede\(t\.prior, now, clockOpts\(now\)\);/.test(eng9)) // (verify r10: the guessed-send rule + its essay sit between the head and the supersede; `proof` = record | answer)
-    && gateOf(/if \(!t\.reportsSent\) return onResetCreditUnknown\(t\);/.test(eng9)) && gateOf(/const r = resetCredit\.settleByReading\(x, \{[^\n]*\}, co\);/.test(eng9))
+    gateOf(/prior: resetCredit\.priorForPress\(prev, clockOpts\(now\)\) \}/.test(eng9)) && gateOf(/function noteResetCreditSent\(t, now = Date\.now\(\), \{ proof = 'record' \} = \{\}\) \{[\s\S]{0,1800}t\.prior = resetCredit\.supersede\(t\.prior, now, clockOpts\(now\)\);/.test(eng9)) // (verify r10: the guessed-send rule + its essay sit between the head and the supersede; `proof` = record | answer)
+    && gateOf(/if \(!t\.reportsSent \|\| t\.goAt\) return onResetCreditUnknown\(t\);/.test(eng9)) && gateOf(/const r = resetCredit\.settleByReading\(x, \{[^\n]*\}, co\);/.test(eng9))
     && gateOf(/if \(Number\(t\.sentAt\) > 0\) t\.prior = resetCredit\.supersede\(t\.prior, Number\(t\.sentAt\), clockOpts\(Number\(t\.sentAt\)\)\);/.test(eng9)) && verdictOf(/t\.outcome = 'unknown'; t\.outcomeAt = Date\.now\(\); t\.settled = null;/.test(eng9)));
   // 2026-12-22 (主开发 r15593, money): the wait is armed in ONE place, AFTER the save has landed (a press, a revived press), and only it ends in «never sent»
   ok('§9 WIRING (r15593, r15672): both roads mark the save as out, save, then arm the wait from the instant it landed; one place arms it, a carrier that says is listened to once more before the stamp; the spend hold is taken anew at the landing, and an attempt REPLACED before it went out gives its own back',
@@ -613,6 +649,13 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
     && gateOf(/function armResetCreditWait\(t\) \{\n  t\.landing = false; t\.at = Date\.now\(\);\n/.test(eng9)) && gateOf(/arm\(t\.reportsSent \? \(\) => \{ if \(!t\.outcome && !t\.sentAt\) arm\(over, RESET_CREDIT_LISTEN_MS\); \} : over, RESET_CREDIT_ACK_MS\);/.test(eng9))
     && gateOf(/\n  if \(t\.hold && !t\.charged\) \{ try \{ spendGuard\.renewHolds\(\[t\.hold\]\); \} catch \{ \} \}\n/.test(eng9)) && gateOf(/\n  if \(prev && prev\.hold && !prev\.charged && t\.prior !== prev\) \{ try \{ spendGuard\.release\(\{ hold: prev\.hold \}\); \} catch \{ \} prev\.hold = null; \}\n/.test(eng9))
     && (eng9.match(/armResetCreditWait\(t\);/g) || []).length === 2 && verdictOf((eng9.match(/onResetCreditNotSent\(t\)/g) || []).length === 2));
+  // 2026-12-22 (主开发 r15736, money): the go's instant is on disk BEFORE the carrier can act on it, at every place a carrier is set free
+  { const fnOf = (name) => { const a = eng9.indexOf(`\nfunction ${name}(`); return a < 0 ? '' : eng9.slice(a, eng9.indexOf('\n}\n', a) + 3); };
+    const stamp = fnOf('stampResetCreditGo'), read = fnOf('answerReadBeforePress'), hand = "handResetCreditGo(session, idemKey, free ? { go: true }";
+    ok('§9 WIRING (r15736): goAt rides the persisted record; a verb that reads nothing first carries it from the press\'s own save; the go written after the read is stamped and SAVED before it is handed over, taken back where the save or the handing over failed; a failed read notes it; and no go is written for an attempt that is gone, sent or ended',
+      gateOf(RC.PERSISTED_FIELDS.includes('goAt')) && gateOf(/goAt: goes \? now : 0/.test(eng9)) && gateOf(/goes: !rf \}\)/.test(eng9)) && gateOf(/t\.goAt = Date\.now\(\);\n  if \(persistResetCreditTries\(\)\) return true;\n  t\.goAt = was;\n  return false;/.test(stamp)) && gateOf(/\nfunction takeBackResetCreditGo\(t, was = 0\) \{ if \(t && !t\.sentAt && !t\.outcome\) \{ t\.goAt = was; persistResetCreditTries\(\); \} \}\n/.test(eng9))
+      && read.indexOf('const free = go && stampResetCreditGo(t);') > 0 && read.indexOf(hand) > read.indexOf('const free = go && stampResetCreditGo(t);') && gateOf(/&& free\) takeBackResetCreditGo\(t\);/.test(read)) && gateOf(/if \(!snap\) \{ if \(!stampResetCreditGo\(t\)\) t\.goAt = Date\.now\(\); return; \}/.test(read))
+      && read.indexOf('if (!t || t.sentAt || t.outcome) {') > 0 && read.indexOf('if (!t || t.sentAt || t.outcome) {') < read.indexOf('resetCredit.preConsumeVerdict('), stamp.slice(0, 260)); }
 }
 
 console.log('\n§10 THE READ BEFORE A PRESS (verify r8 T0 — the owner\'s yes on ut-cdaa01aff0, 2026-10-02): ONE table for both carriers');

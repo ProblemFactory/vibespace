@@ -454,6 +454,10 @@ function armedByClock(t, { now = Date.now(), ackMs = RESET_CREDIT_ACK_MS } = {})
   if (t.reportsSent === false && now - at >= ackMs) return at; // the ack timer's `unknown`, from the write, by the clock
   return 0;
 }
+/** FROM WHEN a request nobody reported may have gone out (2026-12-22, 主开发 r15736 — money): its GO (`goAt`), never before its
+ *  press. A reading taken BEFORE the go — the very one the go was given on, read back from the wrapper's file at a restart —
+ *  says nothing about a request that followed it: counted from the press it settled the attempt «not landed» and a second key went. */
+function goneFrom(t) { return Math.max(num(t && t.goAt) || 0, num(t && t.at) || 0); }
 /** Is the attempt unsettled — an unanswered outcome no reading settled, OR (r3) a record with no outcome whose armed
  *  instant is a whole floor ago by the clock (its timer has not run yet)? `opts` = {now, floorMs, ackMs}. */
 function isUnsettled(t, opts = {}) {
@@ -634,7 +638,10 @@ function outcomeArmsFloor(outcome) { return FLOOR_OUTCOMES.includes(outcome); }
  * `in_flight` = written, not yet sent (a second press would race it): while its save is still out (`landing`, whatever the
  *   carrier), while its carrier can still SAY it sent (`reportsSent`: until its word or the engine's `not-sent` — the clock
  *   alone frees nothing), and for a carrier that cannot say, inside the ack window;
+ *   (THE GO, r15736: silence BEFORE the carrier's go = `not-sent`, free; silence AFTER it = `unknown`, the two rows below)
  * `cooldown` = THE floor, from the instant it went out, for FLOOR_OUTCOMES (or still open);
+ * …asked of the newest record AND of every attempt behind it (r15736: a held file read back at a late boot can put a newer
+ *   record in front of an attempt still open, or sent a moment ago — the free one in front minted a second key);
  * `unsettled` = past the floor, never answered, not yet settled by a reading (verify r1: `until` 0 — a reading ends it).
  */
 function attemptBlock(t, { now = Date.now(), floorMs = RESET_CREDIT_FLOOR_MS, ackMs = RESET_CREDIT_ACK_MS } = {}) {
@@ -647,7 +654,10 @@ function attemptBlock(t, { now = Date.now(), floorMs = RESET_CREDIT_FLOOR_MS, ac
   if (!t.outcome && !sentAt && (t.landing === true || t.reportsSent !== false)) return { code: 'in_flight', until: Math.max(at + ackMs, now + 1000), armedAt: 0 };
   const armedAt = armedByClock(t, { now, ackMs }); // r3: the clock, not the timer's stamp
   if (!t.outcome && !sentAt && now - at < ackMs) return { code: 'in_flight', until: at + ackMs, armedAt: 0 };
+  const behind = (code) => { for (let x = t.prior; x; x = x.prior) { const b = attemptBlock({ ...x, prior: null }, { now, floorMs, ackMs }); if (b.code === code) return b; } return null; };
+  const openBehind = behind('in_flight'); if (openBehind) return openBehind; // (r15736) the open one first, wherever it sits
   if (armedAt && armedAt + floorMs > now) return { code: 'cooldown', until: armedAt + floorMs, armedAt };
+  const sentBehind = behind('cooldown'); if (sentBehind) return sentBehind;
   // past the floor, an attempt nobody answered is not free: it blocks until a reading settles it (verify r1) —
   // or until it LAPSES (verify r2: the wall it was for is gone by itself; said, never silently free). THE CHAIN
   // (verify r3): the newest record may be free (a helper that never started, a refused answer) while an older
@@ -695,14 +705,16 @@ function rungBlockUntil(t, { now = Date.now(), eventKey = null, resetsAtSec = nu
 //   nothingToReset / noCredit / a keyless alreadyRedeemed / error / refused-stale / skipped / superseded) · not-sent ·
 //   unanswered (no answer, inside the floor) · unsettled (past the floor, no reading settled it) · lapsed (past its
 //   wall's reset + grace, else 7 d — free, said) · settled (a reading settled it: not-landed / expired / untold).
-//   EVENTS: press {via, origin, reportsSent, creditsAt, window, resetsAtSec} · sent · answer {payload} · skipped (the
-//   helper's read-first said no) · ack-expired · floor-expired · reading {r} · clock · boot · torn · pool-move · clear.
+//   EVENTS: press {via, origin, reportsSent, creditsAt, window, resetsAtSec, readFirst} · go (r15736: the carrier is free to
+//   consume — the verdict on its read, or a read that failed; a session's press that reads nothing first IS its go; the
+//   helper has none, the hub writes its request itself) · sent · answer {payload} · skipped (the
+//   helper's read-first said no) · ack-expired (before the go: not-sent; after it: unknown) · floor-expired · reading {r} · clock · boot · torn · pool-move · clear.
 //   A SESSION press is refused by the block (the verb would go out at once); a HELPER press over an unsettled chain
 //   is ADMITTED with that attempt as its prior — its read-first settles it, and the send is refused while any prior
 //   is still unsettled and not lapsed (the engine's readFirst gate).
 const ATTEMPT_PHASES = Object.freeze(['none', 'open', 'sent', 'landed', 'unspent', 'not-sent', 'unanswered', 'unsettled', 'lapsed', 'settled']);
 // what the engine WRITES (data/reset-credit-tries.json, resetCreditTryRecord) — the phase is a function of these alone
-const PERSISTED_FIELDS = Object.freeze(['key', 'at', 'sentAt', 'sid', 'via', 'origin', 'resetsAtSec', 'lane', 'eventKey', 'idempotencyKey', 'identity', 'charged', 'outcome', 'outcomeAt', 'creditsAt', 'reportsSent', 'window', 'settled', 'supersededAt']);
+const PERSISTED_FIELDS = Object.freeze(['key', 'at', 'sentAt', 'sid', 'via', 'origin', 'resetsAtSec', 'lane', 'eventKey', 'idempotencyKey', 'identity', 'charged', 'outcome', 'outcomeAt', 'creditsAt', 'reportsSent', 'window', 'settled', 'supersededAt', 'goAt']);
 function persistedView(t) { if (!t || typeof t !== 'object') return null; const o = {}; for (const k of PERSISTED_FIELDS) if (t[k] !== undefined) o[k] = t[k]; o.prior = persistedView(t.prior); return JSON.parse(JSON.stringify(o)); }
 /** The phase of a record NOW. `opts` = {now, floorMs, ackMs}. */
 function phaseOf(t, opts = {}) {
@@ -780,11 +792,16 @@ function attemptStep(t0, ev, opts = {}) {
       const key = String(e.key || 'k');
       // verify r8 T0: `readFirst` = the carrier reads the account BEFORE its consume (the helper always since the owner's
       // yes; a session wrapper that advertises it) — its open head takes the reading's count, and a `skipped` ends it
-      t = { key, at: now, sentAt: 0, sid: helper ? null : (e.sid || 'cx1'), via: helper ? 'helper' : 'session', origin: e.origin === 'auto' ? 'auto' : 'user', resetsAtSec: num(e.resetsAtSec) || 0, lane: null, eventKey: `${key}|${num(e.resetsAtSec) || '?'}`, idempotencyKey: e.idemKey || `k-${++ATTEMPT_KEY_SEQ}`, hold: true, identity: { key, name: key }, charged: false, outcome: null, outcomeAt: 0, creditsAt: num(e.creditsAt), reportsSent: e.reportsSent !== false, window: e.window && num(e.window.resetsAtSec) > 0 ? { resetsAtSec: num(e.window.resetsAtSec), periodSec: num(e.window.periodSec) } : null, settled: null, readFirst: helper || e.readFirst === true, prior: priorForPress(t, o) };
+      t = { key, at: now, sentAt: 0, sid: helper ? null : (e.sid || 'cx1'), via: helper ? 'helper' : 'session', origin: e.origin === 'auto' ? 'auto' : 'user', resetsAtSec: num(e.resetsAtSec) || 0, lane: null, eventKey: `${key}|${num(e.resetsAtSec) || '?'}`, idempotencyKey: e.idemKey || `k-${++ATTEMPT_KEY_SEQ}`, hold: true, identity: { key, name: key }, charged: false, outcome: null, outcomeAt: 0, creditsAt: num(e.creditsAt), reportsSent: e.reportsSent !== false, window: e.window && num(e.window.resetsAtSec) > 0 ? { resetsAtSec: num(e.window.resetsAtSec), periodSec: num(e.window.periodSec) } : null, settled: null, readFirst: helper || e.readFirst === true, goAt: helper || e.readFirst === true ? 0 : now, prior: priorForPress(t, o) };
       fx.minted = true; break;
     }
+    // THE GO (r15736): from here on the carrier may consume at any moment. Written again for a read pushed again — its instant moves
+    // with it: only a reading after the LAST go can say what became of the request
+    case 'go': { if (t && !t.outcome && !t.sentAt && t.via !== 'helper') t.goAt = now; break; }
     case 'sent': {
       if (!t) break;
+      // (r15736) the request left AFTER the reading that judged the guess: that verdict was about nothing, the account is held again
+      if (t.sentGuessed && t.settled && now >= (num(t.settled.at) || 0)) { if (t.settled.how === 'landed') { t.outcome = 'unknown'; t.outcomeAt = now; } t.settled = null; }
       if (t.sentGuessed) { t.sentGuessed = false; t.sentAt = 0; } // verify r10: a REAL send over a boot's guessed one (the wrapper's own `reset_credit_sent`, read back from its file at its instant) — the floor runs from it
       if (t.sentAt) break;
       // the helper's readFirst gate: no send while a prior is unsettled and not lapsed (it read first; the reading did not tell)
@@ -809,7 +826,7 @@ function attemptStep(t0, ev, opts = {}) {
       if (ans.sent && !x.sentAt) { x.sentAt = now; charge(x); x.prior = supersede(x.prior, now, o); }
       if (ans.sent && x.sentGuessed) x.sentGuessed = false; // verify r10: an answer that proves a send ends the boot's guess — the earliest-known instant stays (only a `sent` record carries the instant)
       if (!ans.sent) release(x);
-      if (!ans.sent && ans.outcome === 'skipped' && x.outcome === 'unknown' && x.revivedAt && x.sentGuessed) { x.sentAt = 0; x.sentGuessed = false; x.settled = null; } // verify r9 ②: the wrapper's word (nothing sent) over a boot's guess — verify r10: only while the SEND is the guess (a sent record's `skipped` is nobody's)
+      if (!ans.sent && ans.outcome === 'skipped' && x.outcome === 'unknown' && x.sentGuessed) { x.sentAt = 0; x.sentGuessed = false; x.settled = null; } // verify r9 ②: the wrapper's word (nothing sent) over a boot's guess (r15736: or over the silence's after a go) — verify r10: only while the SEND is the guess (a sent record's `skipped` is nobody's)
       if (ans.outcome === 'reset') { x.outcome = 'reset'; x.outcomeAt = now; x.settled = null; fx.settle = 'reset'; break; }
       if (x.outcome) { if (x.outcome !== ans.outcome) { x.outcome = ans.outcome; x.outcomeAt = now; } } // a late answer states the true outcome
       else { x.outcome = ans.outcome; x.outcomeAt = now; fx.walk = x.origin === 'auto'; }
@@ -817,7 +834,7 @@ function attemptStep(t0, ev, opts = {}) {
     }
     case 'ack-expired': {
       if (!t || t.outcome || t.sentAt || now - (num(t.at) || 0) < o.ackMs) break;
-      if (t.reportsSent === false) { t.sentAt = t.at; charge(t); t.outcome = 'unknown'; t.outcomeAt = now; t.prior = supersede(t.prior, t.at, o); }
+      if (t.reportsSent === false || t.goAt) { t.sentAt = goneFrom(t); t.sentGuessed = true; charge(t); t.outcome = 'unknown'; t.outcomeAt = now; t.prior = supersede(t.prior, t.sentAt, o); } // (r15736) silence AFTER the go may be a request that went out
       else { release(t); t.outcome = 'not-sent'; t.outcomeAt = now; }
       fx.walk = t.origin === 'auto'; fx.settle = t.outcome; break;
     }
@@ -830,12 +847,14 @@ function attemptStep(t0, ev, opts = {}) {
       // key) proves nothing went out — the record is RE-OPENED (the press instant = now: the in_flight window covers the go's
       // flight), the boot's charge stands, and this reading then judges it like any press (the engine: reopenRevivedReadFirst)
       // verify r10 ② (reproduced): only while the SEND is the boot's guess (`sentGuessed`) — a record SENT before the restart is never re-opened by a replayed push
-      if (t && e.beforeReset === true && t.outcome === 'unknown' && t.revivedAt && t.sentGuessed === true && t.readFirst === true && (!e.idemKey || e.idemKey === t.idempotencyKey)) { t.pressedAt = t.pressedAt || t.at; t.at = now; t.reopenedAt = now; t.outcome = null; t.outcomeAt = 0; t.sentAt = 0; t.settled = null; fx.reopened = true; }
+      // (r15736) …nor one whose GO is on file: the read was answered in the last life, the request may have followed it
+      if (t && e.beforeReset === true && t.outcome === 'unknown' && t.revivedAt && t.sentGuessed === true && t.readFirst === true && !t.goAt && (!e.idemKey || e.idemKey === t.idempotencyKey)) { t.pressedAt = t.pressedAt || t.at; t.at = now; t.reopenedAt = now; t.outcome = null; t.outcomeAt = 0; t.sentAt = 0; t.settled = null; fx.reopened = true; }
       for (let x = t; x; x = x.prior) {
         // verify r5 (the read-first seam): a helper press still OPEN (read first, not yet sent) takes the reading's count as
         // the count AT ITS SEND — the cached count the press carried was the r3 LOW (a credit granted between the cached
         // reading and the press made an unanswered consume read "not landed")
-        if (x === t && (x.via === 'helper' || x.readFirst === true) && !x.sentAt && !x.outcome && num(e.r && e.r.creditsLeft) !== null) x.creditsAt = num(e.r.creditsLeft);
+        // (r15736) …up to its GO: from then on a count that fell may be this very request, so it is the witness and no longer the start
+        if (x === t && (x.via === 'helper' || x.readFirst === true) && !x.sentAt && !x.outcome && !x.goAt && num(e.r && e.r.creditsLeft) !== null) x.creditsAt = num(e.r.creditsLeft);
         if (!isUnsettled(x, o)) continue;
         const r = settleByReading(x, e.r || {}, o);
         if (!r) continue;
@@ -847,7 +866,7 @@ function attemptStep(t0, ev, opts = {}) {
     }
     case 'boot': { // the process died: a record with no outcome may have gone out — unknown, charged by its identity
       // verify r10 ②: WHICH half is the guess — a record with no send on file has its SEND guessed (`sentGuessed`); one sent before the boot keeps its send as a fact
-      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = !x.sentAt; x.sentAt = x.sentAt || x.at; x.outcome = 'unknown'; x.outcomeAt = now; charge(x); x.revivedAt = now; } if (x.sentAt) x.prior = supersede(x.prior, x.sentAt, o); }
+      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = !x.sentAt; x.sentAt = x.sentAt || goneFrom(x); x.outcome = 'unknown'; x.outcomeAt = now; charge(x); x.revivedAt = now; } if (x.sentAt) x.prior = supersede(x.prior, x.sentAt, o); }
       break;
     }
     case 'torn': { if (t) { fx.dropped = true; fx.notice = 'attempts-unreadable'; } t = null; break; }
@@ -885,7 +904,7 @@ module.exports = {
   RESET_CREDIT_FLOOR_MS, RESET_CREDIT_ACK_MS, ATTEMPT_OUTCOMES, FLOOR_OUTCOMES, VENDOR_OUTCOMES,
   creditAnswerOf, outcomeArmsFloor, attemptBlock, rungBlockUntil, helperLine,
   // verify r1: the unknown consume — unsettled after the floor until a reading says whether it landed
-  UNSETTLED_OUTCOMES, isUnsettled, unsettledInChain, priorForPress, armedByClock, settleByReading, unsettledLine,
+  UNSETTLED_OUTCOMES, isUnsettled, unsettledInChain, priorForPress, armedByClock, goneFrom, settleByReading, unsettledLine,
   // verify r2: the lapse (the wall it was for is gone), the clock grace, the untold attempt's line
   RESET_GRACE_SEC, RESET_CREDIT_LAPSE_MS, lapseAtOf, isLapsed, lapsedLine, supersede,
   // verify r8 T0: the read before every press — ONE verdict table for the helper's read-first and the wrapper's

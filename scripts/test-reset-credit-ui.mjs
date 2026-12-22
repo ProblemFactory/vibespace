@@ -366,12 +366,20 @@ console.log('\n§3 the route over the real engine');
     const ph2 = wh.quietly(() => wh.call('POST', wh.A, { body: { sessionId: 'cx1' } }));
     ok('reset-path: …a second press then ⇒ 409 in_flight, no second verb, nothing charged yet', ph2.code === 409 && ph2.body.code === 'in_flight' && wh.verbs() === 1 && wh.charged() === 0, JSON.stringify(ph2.body));
     wh.killTimers();
-    const whn = world({ sends: false, ackMs: 80 });
+    const whn = world({ sends: false, ackMs: 80 }); whn.s1.stubHold = true; // (r15736) the wrapper took the verb and never pushed its read: it was given no go, so its silence IS «nothing was spent»
     whn.quietly(() => whn.call('POST', whn.A, { body: { sessionId: 'cx1' } }));
     { const t0 = Date.now(); while (!(whn.tries() || {}).outcome && Date.now() - t0 < 20000) await new Promise((r) => setTimeout(r, 20)); }
     const ph3 = whn.call('GET', whn.A).body;
-    ok('reset-path: nothing said it went out within the ack window ⇒ no wait at all, the spend hold given back, nothing charged', (whn.tries() || {}).outcome === 'not-sent' && !ph3.code && ph3.cooldownUntilSec === null && whn.holdsOpen() === 0 && whn.charged() === 0, JSON.stringify(ph3) + ` outcome=${(whn.tries() || {}).outcome} holds=${whn.holdsOpen()} charged=${whn.charged()}`);
+    ok('reset-path: no read pushed, no go given, nothing said within the ack window ⇒ no wait at all, the spend hold given back, nothing charged', (whn.tries() || {}).outcome === 'not-sent' && !ph3.code && ph3.cooldownUntilSec === null && whn.holdsOpen() === 0 && whn.charged() === 0, JSON.stringify(ph3) + ` outcome=${(whn.tries() || {}).outcome} holds=${whn.holdsOpen()} charged=${whn.charged()}`);
     ok('reset-path: …and the person is told the request was never sent (nothing spent)', verdictOf(whn.notices.some((n) => /Reset credit not used on Cx Alpha — the conversation's codex wrapper never sent the request \(nothing was spent\)/.test(n))), JSON.stringify(whn.notices));
+    // (3b) 2026-12-22 (主开发 r15736, money): the SAME silence after the wrapper was given its GO — it read first, the hub said yes: the request
+    // may have gone out. Charged once, held, the person told so, and no second press beside it
+    const whg = world({ sends: false, ackMs: 80 });
+    whg.quietly(() => whg.call('POST', whg.A, { body: { sessionId: 'cx1' } }));
+    { const t0 = Date.now(); while (!(whg.tries() || {}).outcome && Date.now() - t0 < 20000) await new Promise((r) => setTimeout(r, 20)); }
+    const phg = whg.call('GET', whg.A).body, pg2 = whg.quietly(() => whg.call('POST', whg.A, { body: { sessionId: 'cx1' } })), tg = whg.tries() || {};
+    ok('reset-path (r15736): silence AFTER the go ⇒ «it may have gone out»: charged once, no hold open, the ten-minute wait from the GO, a second press refused 429 with no second verb', whg.goes.length === 1 && whg.goes[0].go === true && tg.outcome === 'unknown' && tg.sentAt === tg.goAt && whg.charged() === 1 && whg.holdsOpen() === 0 && phg.code === 'cooldown' && pg2.code === 429 && pg2.body.code === 'cooldown' && whg.verbs() === 1, JSON.stringify([tg.outcome, tg.sentAt, tg.goAt, whg.charged(), whg.holdsOpen(), phg.code, pg2.code, whg.verbs()]));
+    ok('reset-path (r15736): …and the person is told it may have been spent, never «nothing was spent»', verdictOf(whg.notices.some((n) => /^Reset credit on Cx Alpha — the conversation was told to send the request and said nothing more; it may have been spent\. The next reading of this account settles it\.$/.test(n)) && !whg.notices.some((n) => /never sent the request/.test(n))), JSON.stringify(whg.notices));
     // (4) the shape of the owner's report: a wrapper older than the key — codex refused the keyless consume locally
     const ws = world({ sends: false });
     ws.quietly(() => ws.call('POST', ws.A, { body: { sessionId: 'cx1' } }));
@@ -661,7 +669,7 @@ console.log('\n§3 the route over the real engine');
   {
     const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
     const post = (w, id, body, engine = w.eng) => new Promise((resolve) => { const routes = {}; registerResetCreditRoutes({ get() { }, post: (p, h) => { routes[p] = h; } }, { engine }); const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(o) { this.body = o; resolve(this); return this; } }; routes['/api/accounts/:id/reset-credit']({ params: { id }, body, query: {}, headers: {} }, res); });
-    const past = (t) => { t.at -= 11 * 60e3; if (t.sentAt) t.sentAt -= 11 * 60e3; try { clearTimeout(t.timer); } catch { } if (!t.outcome) { t.outcome = 'no-answer'; t.outcomeAt = Date.now() - 60e3; } };
+    const past = (t) => { t.at -= 11 * 60e3; if (t.sentAt) t.sentAt -= 11 * 60e3; if (t.goAt) t.goAt -= 11 * 60e3; try { clearTimeout(t.timer); } catch { } if (!t.outcome) { t.outcome = 'no-answer'; t.outcomeAt = Date.now() - 60e3; } };
     const reading = (w, count, { moved = false } = {}) => ({ type: 'rate_limits_updated', onDemand: true, ...(count === null ? {} : { resetCredits: { availableCount: count } }), rateLimits: { primary: { used_percent: moved ? 0 : 100, window_minutes: 10080, resets_at: moved ? w.nowS + 7 * 86400 : w.nowS + 2 * 86400 }, secondary: null } });
     const SDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-rcui-unk-')); roots.push(SDIR);
     const STUB = writeStub(SDIR);
@@ -985,18 +993,19 @@ console.log('\n§3 the route over the real engine');
       // up again, and red with that sentence when five in a row were spoiled
       const WAIT2 = 900, LISTEN2 = WAIT2 / 45;
       const oneTurn = async (engine, round) => { const w = world({ engine, sends: false, readsFirst: false, ackMs: WAIT2 }); const set = globalThis.setTimeout; let listenAt = 0;
+        const TOLD = /never sent the request|told to send the request and said nothing more/;
         globalThis.setTimeout = (fn, ms, ...a) => { if (ms === LISTEN2) listenAt = performance.now(); return set(fn, ms, ...a); };
         try { pressS(w); const t = w.tries(), armed = t.ackTimer;
           standFor(WAIT2 + 60); await new Promise((res) => { const look = () => (t.outcome || t.ackTimer !== armed ? res() : setImmediate(look)); setImmediate(look); });
           const into = listenAt ? performance.now() - listenAt : 0;
           if (into >= LISTEN2) return { spoiled: `the scene did not stand: press 2 came ${into.toFixed(1)} ms into a listen of ${LISTEN2} ms (round ${round} of 5)`, atEnd: t.outcome, r2: [null, null] };
           const atEnd = t.outcome, r2 = pressS(w); w.quietly(() => w.eng.recordCodexQuotaSignal(w.s1, { type: 'reset_credit_sent', idempotencyKey: w.keyOf(0), attempt: 1 }));
-          return { atEnd, r2: said(r2), verbs: w.verbs(), sent: !!t.sentAt, outcome: t.outcome, charged: w.charged(), told: w.notices.filter((n) => /never sent the request/.test(n)).length };
+          return { atEnd, r2: said(r2), verbs: w.verbs(), sent: !!t.sentAt, outcome: t.outcome, charged: w.charged(), told: w.notices.filter((n) => TOLD.test(n)).length };
         } finally { globalThis.setTimeout = set; w.killTimers(); } };
       const nextTurn = async (engine) => { let r; for (let round = 1; round <= 5; round++) { r = await oneTurn(engine, round); if (!r.spoiled) return r; console.log('    SPOILED — ' + r.spoiled); } return r; };
       { const now = await nextTurn(engMod), was = await nextTurn(engNoListen);
-        ok('stand (b): …in the turn after it the wait has ended and the hub LISTENS once more: press 2 is 409 in_flight, then the word is read — sent, charged once, nobody told «never sent»', now.atEnd === null && now.r2[0] === 409 && now.r2[1] === 'in_flight' && now.verbs === 1 && gateOf(now.sent) && now.outcome === null && now.charged === 1 && now.told === 0, JSON.stringify(now));
-        ok('stand (b) CONTROL (RED — no last listen): the wait\'s end stamps «never sent» over a word that waits in the pipe; press 2 is a SECOND KEY and the person is told nothing was spent', was.atEnd === 'not-sent' && was.r2[0] === 200 && was.verbs === 2 && was.told === 1, JSON.stringify(was)); }
+        ok('stand (b): …in the turn after it the wait has ended and the hub LISTENS once more: press 2 is 409 in_flight, then the word is read — sent, charged once, nobody told of a silence', now.atEnd === null && now.r2[0] === 409 && now.r2[1] === 'in_flight' && now.verbs === 1 && gateOf(now.sent) && now.outcome === null && now.charged === 1 && now.told === 0, JSON.stringify(now));
+        ok('stand (b) CONTROL (RED — no last listen): the wait\'s end stamps «it may have gone out» over a word that waits in the pipe and the person is told so; press 2 is refused all the same (r15736: silence after the go holds the account — before that rule this was a SECOND KEY)', was.atEnd === 'unknown' && was.r2[0] === 429 && was.r2[1] === 'cooldown' && was.verbs === 1 && was.charged === 1 && was.told === 1, JSON.stringify(was)); }
       // (c) A PRESS THAT COMES WHILE THE SAVE IS OUT (today's save holds the loop; the rule does not lean on that): refused by the FACT that a
       // write is out — asked on the carrier the clock still judges, where nothing else can refuse it
       const during = (engine, auto) => { const w = auto ? worldAuto(engine) : world({ engine, sends: false, readsFirst: false, ackMs: ACKW }); let r2 = null;
@@ -1008,7 +1017,7 @@ console.log('\n§3 the route over the real engine');
       // THE REPLACED ATTEMPT: its timer is ended at the replacement, so its spend hold is given back THERE. No road of the rule replaces an
       // unsent attempt any more; the belt is asked over a table that still does
       const replaced = async (engine) => { const w = world({ engine, sends: false, readsFirst: false, ackMs: ACKW }); const p = plantSave(w, STAND); try { pressS(w); pressS(w); } finally { p.off(); }
-        const holds = w.holdsOpen(), verbs = w.verbs(), t = w.tries(); await until(() => !!t.outcome, 8000); const out = { verbs, holds, after: w.holdsOpen(), told: w.notices.filter((n) => /never sent the request/.test(n)).length }; w.killTimers(); return out; };
+        const holds = w.holdsOpen(), verbs = w.verbs(), t = w.tries(); await until(() => !!t.outcome, 8000); const out = { verbs, holds, after: w.holdsOpen(), told: w.notices.filter((n) => /told to send the request and said nothing more/.test(n)).length }; w.killTimers(); return out; };
       { const b = await replaced(engFreed), n = await replaced(engFreedNoBelt);
         ok('stand: an attempt REPLACED before it went out gives its spend hold back at once (one hold for the one attempt left, none after it) and says nothing of its own later — CONTROL (RED — the belt removed): its hold stays on the budget with nobody to give it back', b.verbs === 2 && b.holds === 1 && b.after === 0 && b.told === 1 && n.verbs === 2 && n.holds === 2 && n.after === 1, JSON.stringify([b, n])); }
     }
@@ -1098,14 +1107,14 @@ console.log('\n§3 the route over the real engine');
       ok('parity: the floor constant is the one the engine reads', verdictOf(esrcP.includes(fromFP)));
       const engP = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrcP, fromFP, `const RESET_CREDIT_FLOOR_MS = ${FLOOR};`, "src/server/usage-pool-engine.js"), 'parity'));
       const o = () => ({ now: Date.now(), floorMs: FLOOR, ackMs: ACK });
-      const shift = (t, ms) => { for (let x = t; x; x = x.prior) { for (const k of ['at', 'sentAt', 'outcomeAt', 'supersededAt']) if (x[k]) x[k] -= ms; if (x.settled && x.settled.at) x.settled.at -= ms; if (x.resetsAtSec) x.resetsAtSec -= Math.round(ms / 1000); if (x.window && x.window.resetsAtSec) x.window.resetsAtSec -= Math.round(ms / 1000); } };
+      const shift = (t, ms) => { for (let x = t; x; x = x.prior) { for (const k of ['at', 'sentAt', 'goAt', 'outcomeAt', 'supersededAt']) if (x[k]) x[k] -= ms; if (x.settled && x.settled.at) x.settled.at -= ms; if (x.resetsAtSec) x.resetsAtSec -= Math.round(ms / 1000); if (x.window && x.window.resetsAtSec) x.window.resetsAtSec -= Math.round(ms / 1000); } };
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       let seed = 0x2545f491; const rnd = () => { seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0; return seed / 4294967296; };
       const cls = (x) => (!x || !x.outcome ? '-' : x.outcome === 'reset' ? 'R' : RC.UNSETTLED_OUTCOMES.includes(x.outcome) ? 'U' : x.outcome === 'not-sent' ? 'N' : 'X');
       const view = (t) => { const v = []; for (let x = t, n = 0; x && n < 4; x = x.prior, n++) v.push(`${RC.phaseOf(x, o())}:${x.charged ? 1 : 0}:${cls(x)}:${x.settled ? x.settled.how : '-'}`); return v.join('|') || 'none'; };
-      // the engine's ack timer stamps «not sent», its floor timer «no answer» (the ack timer's «unknown» needs a carrier that cannot
-      // say it sent — reportsSent false — which no world of this leg is)
-      const TIMER_EVENT = { 'not-sent': 'ack-expired', 'no-answer': 'floor-expired' };
+      // the engine's ack timer stamps «not sent» for a carrier that was given no go, «unknown» for one that was (r15736), its floor timer «no
+      // answer»; a restart's «unknown» is no timer's: the record a boot revives holds none
+      const TIMER_EVENT = { 'not-sent': 'ack-expired', unknown: 'ack-expired', 'no-answer': 'floor-expired' };
       const realST = globalThis.setTimeout;   // THE TIMERS OBSERVED: the engine reads the global setTimeout at each call; the real Timeout is returned
       const observedST = function setTimeout(fn, ms, ...a) { if (typeof fn !== 'function') return realST(fn, ms, ...a); const armedAt = Date.now(); const tm = realST(function (...b) { tm._parityRanAt = Date.now(); return fn.apply(this, b); }, ms, ...a); tm._parityArmedAt = armedAt; tm._parityDelay = Number(ms) || 0; return tm; };
       observedST[require('node:util').promisify.custom] = realST[require('node:util').promisify.custom];
@@ -1118,11 +1127,13 @@ console.log('\n§3 the route over the real engine');
       const engineListens = (e, ack) => !!(e && !e.outcome && !e.sentAt && e.ackTimer && e.ackTimer._parityArmedAt && !e.ackTimer._parityRanAt && e.ackTimer._parityDelay === listenOf(ack));
       const SEQS = 20, STEPS = 5;
       // one run: `pick` chooses each step's event, `engAck` is the ENGINE's ack window (the table's is ACK), `pauses[d]` = [ms in step
-      // d's own tail, ms after its await before the compare], `sync: false` = the leg as it was (the table told only in its waits)
-      const parityRun0 = async ({ seqs: nSeqs, steps: nSteps, pick, engAck = ACK, pauses = {}, sync = true }) => {
+      // d's own tail, ms after its await before the compare], `sync: false` = the leg as it was (the table told only in its waits),
+      // `hold(n)` (r15736) = sequence n's wrapper never gets to push its read, so no go is given («not sent» is the end of its silence); the
+      // others read, are judged and get their go in the press itself. `tellGo: false` = a table that is not told of the go
+      const parityRun0 = async ({ seqs: nSeqs, steps: nSteps, pick, engAck = ACK, pauses = {}, sync = true, hold = () => true, tellGo = true }) => {
       const mism = []; let stepsRun = 0, seqs = 0; const kinds = new Set(), verdicts = [], stamps = [];
       for (let n = 0; n < nSeqs; n++) {
-        let cur = world({ engine: engP, ackMs: engAck, sends: false });
+        let cur = world({ engine: engP, ackMs: engAck, sends: false }); cur.s1.stubHold = hold(n);
         const key = cur.A; let T = null; let ledger0 = cur.charged(), tableCharges = 0; const trail = [];
         // THE ENGINE'S TIMER, GIVEN TO THE TABLE ONCE IT RAN, at the instant it was DUE by its own arming (its arming instant + its
         // own delay): the arming is never before the table's press (taken first), so an on-time timer is at or past the table's
@@ -1134,7 +1145,7 @@ console.log('\n§3 the route over the real engine');
           // the stamp is the timer's OWN (written after its run began) and the two newest records are ONE attempt (one key)
           if (!type || !T || T.outcome || !tm || !tm._parityRanAt || !(e3.outcomeAt >= tm._parityRanAt) || e3.idempotencyKey !== T.idempotencyKey) return null;
           const base = type === 'ack-expired' ? T.at : T.sentAt, due = tm._parityArmedAt + tm._parityDelay;
-          stamps.push({ type, lag: tm._parityArmedAt - base, delay: tm._parityDelay, fedLag: due - base, ranLag: tm._parityRanAt - base });
+          stamps.push({ type, outcome: e3.outcome, lag: tm._parityArmedAt - base, delay: tm._parityDelay, fedLag: due - base, ranLag: tm._parityRanAt - base });
           const st = RC.attemptStep(T, { type, now: due }, o()); if (st.effects.charge) tableCharges++; T = st.t;
           return type;
         };
@@ -1143,7 +1154,8 @@ console.log('\n§3 the route over the real engine');
           const pv = cur.call('GET', key).body;
           const live = RC.unsettledInChain(T, o());
           const c0 = live ? live.creditsAt : null, Rr = live && live.window ? live.window.resetsAtSec : null;
-          const r7 = (count, moved) => ({ engine: { type: 'rate_limits_updated', onDemand: true, ...(count === null ? {} : { resetCredits: { availableCount: count } }), rateLimits: { primary: { used_percent: moved ? 0 : 100, window_minutes: 10080, resets_at: moved ? cur.nowS + 7 * 86400 : cur.nowS + 2 * 86400 }, secondary: null } }, table: { creditsLeft: count, resetsAtSec: moved ? cur.nowS + 7 * 86400 : cur.nowS + 2 * 86400, periodSec: 604800, windowStartSec: (moved ? cur.nowS + 7 * 86400 : cur.nowS + 2 * 86400) - 7 * 86400 } });
+          const reads = !!(T && !T.outcome && !T.sentAt && !T.goAt);   // (r15736) while its wrapper still reads, the table takes any reading's count for the start and the engine only the wrapper's own: such a reading states none here
+          const r7 = (count0, moved, count = reads ? null : count0) => ({ engine: { type: 'rate_limits_updated', onDemand: true, ...(count === null ? {} : { resetCredits: { availableCount: count } }), rateLimits: { primary: { used_percent: moved ? 0 : 100, window_minutes: 10080, resets_at: moved ? cur.nowS + 7 * 86400 : cur.nowS + 2 * 86400 }, secondary: null } }, table: { creditsLeft: count, resetsAtSec: moved ? cur.nowS + 7 * 86400 : cur.nowS + 2 * 86400, periodSec: 604800, windowStartSec: (moved ? cur.nowS + 7 * 86400 : cur.nowS + 2 * 86400) - 7 * 86400 } });
           const EVS = [
             ['press', 'press'], ['press', 'press'], ['sent', 'sent'], ['sent', 'sent'],
             ['answer', { outcome: 'reset' }], ['answer', { outcome: 'nothingToReset' }], ['answer', { error: 'account/rateLimitResetCredit/consume timed out after 30000ms', attempts: 2 }],
@@ -1158,8 +1170,15 @@ console.log('\n§3 the route over the real engine');
           if (kind === 'press') {
             const r = cur.quietly(() => cur.eng.consumeResetCreditFor(key, { preferSessionId: 'cx1' }));
             const eNew = cur.eng._resetCreditTries.get(key) || null; // verify r4: the table's record carries the ENGINE's key (an answer is matched by key)
-            const st = RC.attemptStep(T, { type: 'press', origin: 'user', creditsAt: pv.creditsLeft, resetsAtSec: pv.resetsAtSec, window: { resetsAtSec: pv.resetsAtSec, periodSec: pv.periodSec }, now, ...(eNew && eNew !== e ? { idemKey: eNew.idempotencyKey } : {}) }, o());
+            const st = RC.attemptStep(T, { type: 'press', origin: 'user', creditsAt: pv.creditsLeft, resetsAtSec: pv.resetsAtSec, window: { resetsAtSec: pv.resetsAtSec, periodSec: pv.periodSec }, now, ...(eNew && eNew !== e ? { idemKey: eNew.idempotencyKey, readFirst: eNew.readFirst === true } : {}) }, o());
             T = st.t; if (st.effects.charge) tableCharges++;
+            // (r15736) the wrapper's own read and the go it was handed, as the stub saw them (the go's instant = the engine's record's, as its timers' are)
+            const bf = cur.lastBefore();
+            if (st.effects.minted && eNew && eNew !== e && !cur.s1.stubHold && bf && bf.idempotencyKey === eNew.idempotencyKey) {
+              const b1 = Number(bf.rateLimits.primary.resets_at), g = cur.goes.find((x) => x.idempotencyKey === eNew.idempotencyKey);
+              T = RC.attemptStep(T, { type: 'reading', r: { fetchedAt: now, creditsLeft: bf.resetCredits && bf.resetCredits.availableCount !== undefined ? bf.resetCredits.availableCount : null, resetsAtSec: b1, periodSec: 604800, windowStartSec: b1 - 604800 }, now }, o()).t;
+              if (g && tellGo) T = RC.attemptStep(T, { type: g.go === true ? 'go' : 'skipped', now: g.go === true ? eNew.goAt || now : now }, o()).t;
+            }
             const want = st.effects.minted ? null : st.effects.refused;
             const got = r && r.ok ? null : (r && r.code) || 'refused';
             if (want !== got) mism.push(['press verdict', want, got, trail.join('>')]);
@@ -1190,7 +1209,7 @@ console.log('\n§3 the route over the real engine');
             // would settle the open record and persist it before the "new" engine reads the file (a harness artefact)
             for (const t of cur.eng._resetCreditTries.values()) for (let x = t; x; x = x.prior) { try { clearTimeout(x.ackTimer); clearTimeout(x.timer); } catch { } }
             await sleep(600); // the spend guard flushes its ledger 500 ms after a charge — the next engine reads it from disk
-            cur = world({ root: cur.root, credits: null, engine: engP, ackMs: engAck, sends: false, todos: { add: () => ({ id: 'ut-p' }) } });
+            cur = world({ root: cur.root, credits: null, engine: engP, ackMs: engAck, sends: false, todos: { add: () => ({ id: 'ut-p' }) } }); cur.s1.stubHold = hold(n);
             const st = RC.attemptStep(T, { type: kind, now: Date.now() }, o()); T = st.t; ledger0 = cur.charged() - (st.effects.charge ? 1 : 0); tableCharges = st.effects.charge ? 1 : 0;
           }
           pauseFor((pauses[d] || [])[0]);   // a pause placed in the step's own tail (the controls)
@@ -1214,7 +1233,7 @@ console.log('\n§3 the route over the real engine');
       return { mism, stepsRun, seqs, kinds, verdicts, stamps };
       };
       const parityRun = async (opts) => { globalThis.setTimeout = observedST; try { return await parityRun0(opts); } finally { globalThis.setTimeout = realST; } };
-      const { mism, stepsRun, seqs, kinds } = await parityRun({ seqs: SEQS, steps: STEPS, pick: (EVS) => EVS[Math.floor(rnd() * EVS.length)] });
+      const { mism, stepsRun, seqs, kinds } = await parityRun({ seqs: SEQS, steps: STEPS, pick: (EVS) => EVS[Math.floor(rnd() * EVS.length)], hold: (n) => n % 2 === 1 });
       ok(`parity: ${seqs} seeded sequences × ${STEPS} steps on the real engine (${stepsRun} steps) agree with the table — the newest record and its priors, the block, the preview, the ledger`, stepsRun === SEQS * STEPS && mism.length === 0, JSON.stringify(mism.slice(0, 6)));
       ok('parity: the sample exercised every event kind (press · sent · answer · the ack and floor waits · reading · clock · boot · torn)', verdictOf(['press', 'sent', 'answer', 'wait-ack', 'wait-floor', 'reading', 'clock', 'boot', 'torn'].every((k) => kinds.has(k))), [...kinds].join(','));
       // THE LAW'S CONTROLS (主开发 r1036): scripted runs, each pause PLACED; a scene a pause on the machine could spoil states its
@@ -1239,6 +1258,12 @@ console.log('\n§3 the route over the real engine');
       ok(`parity: AT THE EDGE — a pause of ${ACK - 3} ms that ends before the timer is due, so the engine's ack timer runs ON TIME inside the step's 5 ms tail (its own clock in whole milliseconds may read 119), agrees: the table is given it at its DUE instant (its arming + its delay, ≥ the window), never when it ran — CONTROL: the leg as it was is red there`,
         edge.stepsRun === 1 && edge.mism.length === 0 && edge.stamps.length > 0 && gateOf(edge.stamps.every((x) => x.fedLag === x.lag + x.delay && x.fedLag >= ACK)) && verdictOf(recordRed(edgeWas)),
         JSON.stringify([edge.stamps, edge.mism.slice(0, 2), edgeWas.mism.slice(0, 2)]));
+      // 2026-12-22 (主开发 r15736, money): THE SAME SILENCE AFTER THE GO, on the engine's real timers — «it may have gone out», charged, from the go
+      const gave = (r) => r.stamps.some((x) => x.type === 'ack-expired');
+      const given = await tries(() => parityRun({ seqs: 1, steps: 2, pick: script(['press', 'wait-ack']), hold: () => false }), gave);
+      const untold = await tries(() => parityRun({ seqs: 1, steps: 2, pick: script(['press', 'wait-ack']), hold: () => false, tellGo: false }), gave);
+      ok('parity (r15736): a press that read first, got its go and fell silent — the engine\'s wait and the table end it the same way (it may have gone out: charged, held) — CONTROL (RED): a table never told of the go calls it «not sent», free and uncharged',
+        given.tries > 0 && untold.tries > 0 && given.mism.length === 0 && verdictOf(untold.mism.some((m) => m[0] === 'record' && /^unanswered:1:U:-$|^unsettled:1:U:-$/.test(m[1]) && m[2] === 'not-sent:0:N:-')), JSON.stringify([given.stamps, given.mism.slice(0, 2), untold.mism.slice(0, 3)]));
       const refusedHeld = (r) => r.verdicts.length === 2 && r.verdicts[0] === null && !!r.verdicts[1];   // the second press refused (no pause between them spoiled it)
       const twice = await tries(() => parityRun({ seqs: 1, steps: 2, pick: script(['press', 'press']), pauses: { 1: [ACK + 30, 0] } }), refusedHeld);
       const twiceWas = await tries(() => parityRun({ seqs: 1, steps: 2, pick: script(['press', 'press']), pauses: { 1: [ACK + 30, 0] }, sync: false }), refusedHeld);
@@ -1280,7 +1305,7 @@ console.log('\n§3 the route over the real engine');
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const quietly4 = (fn) => { const o = console.log, w = console.warn; console.log = () => { }; console.warn = () => { }; try { return fn(); } finally { console.log = o; console.warn = w; } };
       const stubEnv4 = (tag, { mode = 'answer', readUsed = 100, readCount = null } = {}) => { const log = path.join(SDIR, 'r4-' + tag + '.ndjson'); fs.writeFileSync(log, ''); Object.assign(process.env, { STUB_TABLE: TABLE, STUB_LOG: log, STUB_MODE: mode, STUB_READ_USED: String(readUsed) }); if (readCount !== null) process.env.STUB_READ_COUNT = String(readCount); else delete process.env.STUB_READ_COUNT; return () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); };
-      const past4 = (t, ms = 11 * 60e3) => { for (let x = t; x; x = x.prior) { x.at -= ms; if (x.sentAt) x.sentAt -= ms; if (x.outcomeAt) x.outcomeAt -= ms; if (x.supersededAt) x.supersededAt -= ms; if (x.settled && x.settled.at) x.settled.at -= ms; try { clearTimeout(x.timer); clearTimeout(x.ackTimer); } catch { } } };
+      const past4 = (t, ms = 11 * 60e3) => { for (let x = t; x; x = x.prior) { x.at -= ms; if (x.sentAt) x.sentAt -= ms; if (x.goAt) x.goAt -= ms; if (x.outcomeAt) x.outcomeAt -= ms; if (x.supersededAt) x.supersededAt -= ms; if (x.settled && x.settled.at) x.settled.at -= ms; try { clearTimeout(x.timer); clearTimeout(x.ackTimer); } catch { } } };
       const makeTorn = (w) => fs.writeFileSync(path.join(w.root, 'data', 'reset-credit-tries.json'), '{"v":1,"tries":[{"key":"x","at":1');
       // THE RESTART: a new engine over the same root; the old one's timers never run again (a dead process has none)
       // the For-you box is first asked during the new engine's first preview, INSIDE world(): it names w2 only once w2 exists (it threw
@@ -1349,7 +1374,7 @@ console.log('\n§3 the route over the real engine');
       // credits, one read per press over an unsettled prior, an older keyed wrapper, the auto rung unchanged)
       // verify r9 ②: ≥ 69 — two more (a press that straddles a restart: the wrapper's push re-opens the revived record and the
       // consume goes out once; the wrapper's `skipped` beats the boot's guess)
-      ok(`r4 T1 + r5 + r6 + r8 + r9: the table holds ${SCENARIOS.length} scenarios (≥ 69) and the engine, the table, the oracle and the truth agree on every one (${agreed}/${rows.length})`, SCENARIOS.length >= 69 && agreed === rows.length && rows.length === SCENARIOS.length);
+      ok(`r4 T1 + r5 + r6 + r8 + r9: the table holds ${SCENARIOS.length} scenarios (≥ 79) and the engine, the table, the oracle and the truth agree on every one (${agreed}/${rows.length})`, SCENARIOS.length >= 79 && agreed === rows.length && rows.length === SCENARIOS.length);
       // 2.369.423 (主开发 r5644 / r5647): S44 AS THE RELEASE STATED IT (the codex reading on the process that holds A re-filed on B
       // by its hour, A's attempt unsettled, A's cache untouched) — RED on the engine as it stands: the guard judges no codex
       // reading, the reading is A's own and settles A's attempt untold (the table's S44)
@@ -1399,7 +1424,7 @@ console.log('\n§3 the route over the real engine');
     }
     // CONTROLS — the pre-verify rules, as patched copies
     const esrc = read('src/server/usage-pool-engine.js');
-    const fromAck = "  if (!t.reportsSent) return onResetCreditUnknown(t); // silence from a carrier that cannot say is not \"not sent\" (verify r1)\n";
+    const fromAck = "  if (!t.reportsSent || t.goAt) return onResetCreditUnknown(t); // silence from a carrier that cannot say is not \"not sent\" (verify r1); nor is silence AFTER its go (r15736): the request may have gone out\n";
     ok('unknown CONTROL: the ack patch hits the product source', verdictOf(esrc.includes(fromAck)));
     const preAck = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrc, fromAck, '', "src/server/usage-pool-engine.js"), 'notsent'));
     const wc = worldAuto(preAck);
@@ -1602,7 +1627,7 @@ console.log('\n§4c the held ring, its replay and the late-wall notice (verify r
   // `fetchedAt` (a reading written at its arrival; a replay at the fact's own arrival) — never by a raw stamp (a held stream's stamps
   // are the whole skew behind: the raw stamp would call the wall 5 min OLDER than the reading). The bound: a reading EMITTED before
   // the wall but delivered inside LATE_MS is live by the rule and supersedes it — bounded by LATE_MS, self-correcting at the next turn
-  { ok('§4c ⑦ the comparator is arrival vs arrival (code pin): the hold stamps Date.now(), the belt compares the cache\'s fetchedAt to it, a replay runs at the fact\'s own instant, and no stamp enters the comparison', gateOf(/h\.push\(\{ what, lateMs: Number\(v\.lateMs\) \|\| 0, at: Date\.now\(\), key, replay \}\)/.test(esrc8)) && gateOf(/if \(e\.key && newestAt\[e\.key\] > Number\(e\.at\)\)/.test(esrc8)) && gateOf(/const now = Number\(asOf\) > 0 \? Number\(asOf\) : Date\.now\(\);/.test(esrc8)) && !/newestAt\[[^\]]+\] > [^\n]*stampOf/.test(esrc8));
+  { ok('§4c ⑦ the comparator is arrival vs arrival (code pin): the hold stamps Date.now(), the belt compares the cache\'s fetchedAt to it, a replay runs at the fact\'s own instant, and no stamp enters the comparison', gateOf(/h\.push\(\{ what, lateMs: Number\(v\.lateMs\) \|\| 0, at: Date\.now\(\), key, replay \}\)/.test(esrc8)) && gateOf(/if \(e\.key && newestAt\[e\.key\] > Number\(e\.at\)\)/.test(esrc8)) && gateOf(/let now = Number\(asOf\) > 0 \? Number\(asOf\) : Date\.now\(\);/.test(esrc8)) && !/newestAt\[[^\]]+\] > [^\n]*stampOf/.test(esrc8));
     J.length = 0; const w = world({ todos: todoStub() }); const s3 = sib(w);
     feed(w, w.s1, wall(w)); busy(20);
     feed(w, s3, w.reading(2, { moved: true }), { skew: 110e3 }); // cx3 (in step) read A 110 s ago — delivered now: live by the rule (< LATE_MS), its arrival after the wall's
@@ -1628,7 +1653,7 @@ console.log('\n§4d a press that straddles a restart, the two clocks, two conver
 {
   const esrc9 = read('src/server/usage-pool-engine.js');
   const fromReopen = "      if (payload.beforeReset === true && typeof payload.idempotencyKey === 'string' && payload.idempotencyKey) { try { reopenRevivedReadFirst(session, payload.idempotencyKey); } catch (e) { console.warn('[reset-credit] the revived attempt could not be re-opened:', e.message); } }\n";
-  const fromAccept = "    if (tryRec && ans.sent === false && revivedReadFirstWaiting(tryRec)) {";
+  const fromAccept = "    if (tryRec && ans.sent === false && silentReadFirst(tryRec)) {";
   const fromRestamp = "  t.pressedAt = t.pressedAt || t.at; t.at = now; t.reopenedAt = now;\n";
   ok('§4d CONTROLS: the three patches hit the product source', gateOf(esrc9.includes(fromReopen)) && gateOf(esrc9.includes(fromAccept)) && verdictOf(esrc9.includes(fromRestamp)));
   const engNoReopen = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrc9, fromReopen, '', "src/server/usage-pool-engine.js"), 'r9-noreopen'));
@@ -1699,7 +1724,10 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
   const fromPersist2 = "  persistResetCreditTries();\n  if (t.outcome) return; // a late \"sent\" after the attempt ended: charged, nothing left to wait for";
   const fromCatchUp = "function catchUpResetCreditFromBuffer(session, id) {\n  if (!session || !id || session.host) return null;";
   ok('§4e CONTROLS: the three patches hit the product source', gateOf(esrc10.includes(fromGuess)) && gateOf(esrc10.includes(fromPersist)) && gateOf(esrc10.includes(fromPersist2)) && verdictOf(esrc10.includes(fromCatchUp)));
-  const engNoGuess = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrc10, fromGuess, "function revivedReadFirstWaiting(t) { return !!(t && t.outcome === 'unknown' && t.revivedAt && t.readFirst === true); }", "src/server/usage-pool-engine.js"), 'r10-noguess'));
+  // (r15736) the go's own line of the re-open: an attempt whose go is on file is never re-opened, whatever the send's half says — the r9 copy goes without both
+  const GO_AT = esrc10.indexOf('  if (t.goAt) { console.log(`[reset-credit] ${sid}: the read before the consume for the press revived unknown'), goLine = esrc10.slice(GO_AT, esrc10.indexOf('\n', GO_AT) + 1);
+  ok('§4e CONTROLS (r15736): the go line of the re-open is found once', GO_AT > 0 && verdictOf(esrc10.split(goLine).length === 2));
+  const engNoGuess = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(editAnchor(esrc10, goLine, '', "src/server/usage-pool-engine.js"), fromGuess, "function revivedReadFirstWaiting(t) { return !!(t && t.outcome === 'unknown' && t.revivedAt && t.readFirst === true); }", "src/server/usage-pool-engine.js"), 'r10-noguess'));
   const engPersistFirst = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(editAnchor(esrc10, fromPersist, "  t.prior = resetCredit.supersede(t.prior, now, clockOpts(now));\n  persistResetCreditTries();\n  if (!t.charged) {", "src/server/usage-pool-engine.js"), fromPersist2, "  if (t.outcome) return; // a late \"sent\" after the attempt ended: charged, nothing left to wait for", "src/server/usage-pool-engine.js"), 'r10-persistfirst'));
   const engNoCatchUp = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrc10, fromCatchUp, "function catchUpResetCreditFromBuffer(session, id) {\n  return null;", "src/server/usage-pool-engine.js"), 'r10-nocatchup'));
   const J = []; const jl = (fn) => { const o = console.log; console.log = (...a) => J.push(a.join(' ')); try { return fn(); } finally { console.log = o; } };
@@ -1709,7 +1737,7 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
   const block = (w) => RC.attemptBlock(w.tries(), { now: Date.now() });
   const bootW = async (w, engine, over = {}) => { w.killTimers(); await sleep(600); return world({ engine, root: w.root, credits: null, acct: w.A, ...w.opts, ...over }); };
   const press = (w, sid = 'cx1') => { const pv = w.call('GET', w.A, { query: { sessionId: sid } }).body; return jl(() => w.call('POST', w.A, { body: { sessionId: sid, expect: { resetsAtSec: pv.resetsAtSec } } })); };
-  const age = (t, ms) => { for (const k of ['at', 'sentAt', 'outcomeAt', 'revivedAt']) if (t[k]) t[k] -= ms; };
+  const age = (t, ms) => { for (const k of ['at', 'sentAt', 'goAt', 'outcomeAt', 'revivedAt']) if (t[k]) t[k] -= ms; };
   // ① TWO identical pushes for one revived press (a duplicated stream): before the send ⇒ two go:true for ONE key (the wrapper's one
   //    waiter drops the second by name — §4b ④); after the send ⇒ nothing; ONE consume, charged once
   { J.length = 0; const w = world(); w.s1.stubHold = true; press(w); const key = w.keyOf(0); const held = w.held().splice(0);
@@ -1722,7 +1750,7 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
     ok('§4e ① the same keyed push twice before the send ⇒ two go:true for ONE key (the wrapper\'s single waiter takes one), a third push after the send writes no go ("sent already"); ONE consume, the restart\'s charge the only ledger line, the reset lands', goes1.length === 2 && gateOf(goes1.every((g) => g.go === true && g.idempotencyKey === key)) && w2.goes.length === 2 && w2.tries().outcome === 'reset' && w2.charged() === 1 && verdictOf(J.some((l) => /sent already/.test(l))), JSON.stringify([goes1.map((g) => g.go), w2.goes.length, w2.tries().outcome, w2.charged()]));
     w2.killTimers(); }
   // ② a press SENT before the restart (its consume went out, the answer lost): revived unknown with its send a FACT — a replayed copy
-  //    of its ORIGINAL push re-opens NOTHING (no go, the floor holds, a second press refused), its late answer lands
+  //    of its ORIGINAL push re-opens NOTHING (no go, the floor holds, a second press refused) and settles nothing: that read is OLDER than its go (r15736); its late answer lands
   const legSent = async (engine) => { J.length = 0; const w = world({ engine, ackMs: 600 }); press(w); const key = w.keyOf(0); const pushed = w.lastBefore();
     const L1 = w.charged(); const onDisk = JSON.parse(fs.readFileSync(path.join(w.root, 'data', 'reset-credit-tries.json'), 'utf8')).tries[0];
     const w2 = await bootW(w, engine); const revived = rec(w2.tries()); const L2 = w2.charged();
@@ -1733,13 +1761,13 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
     const out = { key, L1, L2, diskCharged: onDisk.charged, revived, afterPush, goes, b1, second: { code: second.code, c: second.body && second.body.code }, verbs: w2.verbs(), notices: w2.notices.slice(), w: w2, said: J.slice() };
     return out; };
   { const r = await legSent(engMod);
-    ok('§4e ② a press SENT before the restart is revived unknown with its send a FACT (not guessed): the replayed ORIGINAL push re-opens nothing and writes no go; its reading settles the record NOT LANDED (the count is still 3); the floor holds — a second press is refused cooldown, no second verb', r.revived.outcome === 'unknown' && gateOf(r.revived.sent) && !r.revived.guessed && !r.afterPush.reopened && r.goes.length === 0 && r.afterPush.settled === 'not-landed' && r.b1.code === 'cooldown' && r.second.code === 429 && r.second.c === 'cooldown' && r.verbs === 0, JSON.stringify([r.revived, r.afterPush, r.goes, r.b1.code, r.second, r.verbs]));
+    ok('§4e ② a press SENT before the restart is revived unknown with its send a FACT (not guessed): the replayed ORIGINAL push re-opens nothing, writes no go, and its reading — taken BEFORE the go — settles nothing (r15736: it was called NOT LANDED over a consume that went out); the floor holds — a second press is refused cooldown, no second verb', r.revived.outcome === 'unknown' && gateOf(r.revived.sent) && !r.revived.guessed && !r.afterPush.reopened && r.goes.length === 0 && !r.afterPush.settled && r.b1.code === 'cooldown' && r.second.code === 429 && r.second.c === 'cooldown' && r.verbs === 0, JSON.stringify([r.revived, r.afterPush, r.goes, r.b1.code, r.second, r.verbs]));
     jl(() => r.w.eng.recordCodexQuotaSignal(r.w.s1, { type: 'reset_credit_result', result: { outcome: 'reset' }, outcome: 'reset', idempotencyKey: r.key, attempts: 1 }));
     ok('§4e ② …and the first consume\'s late `reset` lands on it (said), the ledger still one line', r.w.tries().outcome === 'reset' && gateOf(r.w.notices.some((n) => /reset credit consumed/.test(n))) && r.w.charged() === 1, JSON.stringify([r.w.tries().outcome, r.w.charged(), r.w.notices]));
     ok('§4e THE DOUBLE CHARGE (reproduced, money): the record is on disk `charged:true` WITH its send, so the boot over a sent-and-unanswered press charges nothing — one ledger line before and after the restart', r.diskCharged === true && r.L1 === 1 && r.L2 === 1, JSON.stringify([r.diskCharged, r.L1, r.L2]));
     r.w.killTimers(); }
   { const c = await legSent(engNoGuess);
-    ok('§4e ② CONTROL (the r9 predicate — `revivedAt` alone): the replayed push RE-OPENS the sent record (a go to nobody), the ack window ends it not-sent and a SECOND press is admitted — a second key over a consume that went out (the money leg sees the rule)', gateOf(c.afterPush.reopened) && c.goes.length === 1 && c.second.code === 200 && c.verbs === 1 && verdictOf(c.notices.some((n) => /never sent the request/.test(n))), JSON.stringify([c.afterPush, c.goes.length, c.second, c.verbs])); c.w.killTimers(); }
+    ok('§4e ② CONTROL (the r9 predicate — `revivedAt` alone — and no go line): the replayed push RE-OPENS the sent record, its send WIPED, a second go to nobody, and the person is told of a silence after it (r15736: the second press is refused all the same, its go being on file — before that rule it was a SECOND KEY over a consume that went out)', gateOf(c.afterPush.reopened) && !c.afterPush.sent && c.goes.length === 1 && c.second.code === 429 && c.verbs === 0 && verdictOf(c.notices.some((n) => /told to send the request and said nothing more/.test(n))), JSON.stringify([c.afterPush, c.goes.length, c.second, c.verbs])); c.w.killTimers(); }
   { const c = await legSent(engPersistFirst);
     ok('§4e DOUBLE CHARGE CONTROL (the persist moved back before the charge — the pre-r10 order): the file says charged:false at the send and the boot charges the SAME consume again — two ledger lines (the leg sees the rule)', c.diskCharged === false && c.L1 === 1 && c.L2 === 2, JSON.stringify([c.diskCharged, c.L1, c.L2])); c.w.killTimers(); }
   // ③ the clocks after a re-open: a press 9 min old revived (1 min of guessed floor left) → the push re-opens it: in_flight (the ack window
