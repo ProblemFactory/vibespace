@@ -12510,7 +12510,7 @@ Gate: scripts/test-fork-flag.mjs ③ (the door's refusal and its passes, RED the
 - WHAT A PERSON MET (read in the vendor's text, then measured; not reported by anyone): a file saved to a connected storage in the last seconds before a disconnect, a restart or a crash was not uploaded yet, and the next connect came with another sign-in: it never went up, and nothing said so. For a WebDAV or SFTP storage with a password EVERY connect was such a one.
 - WHY: rclone names the folder that keeps what it has not uploaded by a hash over every setting it was handed by flag or environment, the sign-in among them, and takes up again only what lies in the folder of that very name. The hub hands every setting by environment, and it scrambled a password anew at each connect.
 - INVARIANTS: anything that changes what the program is handed (a new flag, another spelling of a value, a renewed token) moves the folder, so it rides on the hand-over of the last start's folder, never beside it; a person's waiting files are moved only on proof (whose storage, which folder) and never merged; the records are renamed before the bytes; what is not proven is said, with its number and its place, and never removed; «not read» is never «nothing waits».
-- GATE: test-vfs-cache-place ⑦, test-rclone-obscure §5, and with the programs scripts/test-mount-cache-folder.mjs; the essay: kb-file-structure «THE LAST START'S FOLDER IS HANDED ON».
+- GATE: test-vfs-cache-carry, test-vfs-cache-left, test-rclone-obscure §5, and with the programs scripts/test-mount-cache-folder.mjs; the essay: kb-file-structure «THE LAST START'S FOLDER IS HANDED ON».
 
 
 ## AN ACP AGENT'S PERMISSION ASK SAID WHILE VIBESPACE RESTARTED DREW NO CARD (row B-54e3's wrapper unit, 主开发 r15182, lane hub-loop-stalls)
