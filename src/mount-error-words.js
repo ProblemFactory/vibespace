@@ -179,6 +179,11 @@ const WORDS = Object.freeze({
   rclone_unexpected_output: i18nKey("unexpected rclone output"),
   auth_forward_failed: i18nKey("forward failed: {detail}"),
   rclone_no_token: i18nKey("rclone did not return a token: {detail}"),
+  // B-4893: rclone answers a sign-in only at its own fixed port, and that number was not open — who has it, said as read
+  sign_in_port_connection: i18nKey('the sign-in did not start: its program waits for the answer at port {port} of the machine VibeSpace runs on, and a connection of another program there (to {peer}) has that number just now. Press the button again in a minute; if it stays so, close the program that holds the connection. The install notes say how to keep that number free'),
+  sign_in_port_ending: i18nKey('the sign-in did not start: its program waits for the answer at port {port} of the machine VibeSpace runs on, and a connection that has just ended keeps that number for up to a minute. Press the button again in a minute'),
+  sign_in_port_listening: i18nKey('the sign-in did not start: its program waits for the answer at port {port} of the machine VibeSpace runs on, and another program already waits there — a sign-in started in a terminal, or another VibeSpace on that machine. Finish or end it, then press the button again'),
+  sign_in_port_taken: i18nKey('the sign-in did not start: its program waits for the answer at port {port} of the machine VibeSpace runs on, and that number is in use there. Press the button again in a minute; if it stays so, a program on that machine holds it'),
   sign_in_kind_refused: i18nKey("a storage sign-in starts only for the kinds that sign in here — “{backend}” is none of them; nothing was started"),   // B-e23d r14358 (A): the start's closed check
   mint_service_failed: i18nKey("mint service {status}"),
   share_root_absolute: i18nKey("root must be an absolute path"),

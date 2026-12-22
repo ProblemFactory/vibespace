@@ -145,6 +145,20 @@ Open `http://localhost:3456` in your browser.
 
 Example: `PORT=8080 HOST=127.0.0.1 npm start`
 
+### Keeping the storage sign-in port free (Linux, optional)
+
+Connecting Google Drive, OneDrive, Dropbox and the other storage kinds that sign in uses `rclone`, which waits for the answer at port `53682` of the machine VibeSpace runs on. The port is fixed in `rclone`. Linux may give the same number to any program's outgoing connection, and a sign-in then says that the port is in use. VibeSpace's own connections do not stand in the way; another program's can.
+
+If that happens often, tell the system to leave the number out of the ones it gives away:
+
+```bash
+cat /proc/sys/net/ipv4/ip_local_reserved_ports          # what is kept free now (often empty)
+echo 'net.ipv4.ip_local_reserved_ports = 53682' | sudo tee /etc/sysctl.d/90-vibespace-sign-in.conf
+sudo sysctl --system
+```
+
+The setting is one list for the whole machine: if the first command shows numbers, put them into the line too, separated by commas. VibeSpace never changes this setting itself.
+
 ### Updating
 
 In VibeSpace, press **⚙ → Update VibeSpace…**: it pulls, installs, builds and restarts the server for you. Agent sessions survive the restart (dtach), and the page reconnects. A restart on its own never updates VibeSpace (since 2.369.397).

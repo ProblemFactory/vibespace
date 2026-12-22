@@ -509,7 +509,7 @@ if (process.argv.includes('--discovery-snapshot-child')) {
   })();
   return;
 }
-const net = require('net');
+const net = require('net'); require('../loopback-share.js').install();   // B-4893: the same for the agent's own loopback connections (on the hub's machine they would keep rclone's sign-in port)
 const { Mux, PROTO_VERSION } = require('./mux.js');
 const AR = require('./attach-roads.js'); // B-beaf: the pipe pump and the terminal road stop when the link holds them back
 const { utf8Stream } = require('../utf8-stream.js');   // B-b968: the chat tail's read edge decodes ONE stream (a character cut by a read)

@@ -60,6 +60,7 @@ const CANT_TELL_MS = 60000;   // B-e783 r8: a connect waits at most this long on
 const hasProcMemo = new Map();   // no /proc (a hub on macOS): «can't tell» — the walks' callers keep their old answer; asked once per root
 const hasProc = (opts) => { const k = (opts && opts.procRoot) || ''; if (!hasProcMemo.has(k)) hasProcMemo.set(k, PI.hasProc(opts)); return hasProcMemo.get(k); };
 const crypto = require('crypto');
+const LS = require('./loopback-share.js');   // B-4893: is rclone's fixed sign-in port open, and who has it
 const RCLONE_PIN_MOD = require('./rclone-pin.js');   // THE mount program's pin, its digests and a paired machine's install script: ONE place (r10320)
 const { spawn, execFile } = require('child_process');
 // At-rest encryption is THE shared primitive (src/secret-box.js, design
@@ -4696,6 +4697,17 @@ class MountManager {
 
   /** The wait for the authorize child's consent address (r14358: a constant the suites can shorten — the stand-in prints none) */
   static AUTH_URL_WAIT_MS = 15000;
+  /** rclone's own sign-in port, a constant of the program (lib/oauthutil bindPort; no option names another) — a static so a suite can stand its stand-in elsewhere */
+  static AUTH_PORT = 53682;
+  /** B-4893: rclone's own words when that port was not open to it, how often one press starts it again, how long it waits for the number */
+  static AUTH_PORT_TAKEN = /bind: address already in use/i;
+  static AUTH_AGAIN_MAX = 3;
+  static AUTH_PORT_WAIT_MS = 8000;
+  static authPortRefusal(who, port) {   // B-4893: who has the number, said as it is — never «another sign-in» for a connection
+    if (who && who.listening) return MW.refusal('sign_in_port_listening', { port });
+    if (who && who.connections.length) return MW.refusal('sign_in_port_connection', { port, peer: who.connections[0] });
+    return MW.refusal(who && who.ended ? 'sign_in_port_ending' : 'sign_in_port_taken', { port });
+  }
 
   async startDriveAuth({ backend = 'drive', clientId, clientSecret, clientPreset } = {}) {
     if (!MountManager.OAUTH_BACKENDS.includes(backend)) throw MW.refusal('sign_in_kind_refused', { backend: String(backend).slice(0, 40) });   // B-e23d r14358 (A): THE CLOSED CHECK — the backend is the command's second word and the middle of a variable's name: only the class's own sign-in kinds, refused by name BEFORE anything is started or cancelled (a dash-led word would be the tool's option)
@@ -4715,17 +4727,16 @@ class MountManager {
     }
     const authEnv = clientId && clientSecret ? MountManager.authorizeClientEnv(backend, clientId, clientSecret) : {};
     authArgs.push('--auth-no-open-browser');
-    const child = spawn(this.rcloneBin(), authArgs, { env: rcloneEnv(authEnv), stdio: ['ignore', 'pipe', 'pipe'] });
-    child.on('error', (e) => console.warn(`[mounts] the drive sign-in's rclone could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
     // B-e40d: the client this sign-in mints under — a token saved from it names THAT client (MountManager.mintClientOf)
-    const st = { child, url: null, token: null, error: null, buf: '', startedAt: Date.now(), client: clientId && clientSecret ? { clientId: String(clientId), clientSecret: String(clientSecret) } : null };
+    const st = { child: null, url: null, token: null, error: null, buf: '', startedAt: Date.now(), client: clientId && clientSecret ? { clientId: String(clientId), clientSecret: String(clientSecret) } : null };
     this._driveAuth = st;
+    const localRe = new RegExp(`http://127\\.0\\.0\\.1:${MountManager.AUTH_PORT}/auth\\?state=[\\w-]+`);
     const onData = (d) => {
       st.buf += d.toString();
       // rclone prints a LOCAL redirector URL (http://127.0.0.1:53682/auth?state=…)
       // that 302s to the real Google consent URL — resolve it server-side so a
       // user on ANOTHER machine gets a link that actually works.
-      const m = st.buf.match(/http:\/\/127\.0\.0\.1:53682\/auth\?state=[\w-]+/);
+      const m = st.buf.match(localRe);
       if (m && !st.localUrl) {
         st.localUrl = m[0];
         execFile('curl', ['-s', '-o', '/dev/null', '-w', '%{redirect_url}', st.localUrl], { timeout: 10000 },
@@ -4733,18 +4744,34 @@ class MountManager {
       }
       // token JSON is printed between marker lines on stdout
       const tok = st.buf.match(/--->\s*(\{[\s\S]*?\})\s*<---/);
-      if (tok) { st.token = tok[1]; try { child.kill(); } catch {} }
+      if (tok) { st.token = tok[1]; try { st.child.kill(); } catch {} }
     };
-    child.stdout.on('data', onData);
-    child.stderr.on('data', onData);
-    child.on('close', () => { if (!st.token && !st.error) st.error = st.error || null; });
+    const begin = () => {
+      const child = spawn(this.rcloneBin(), authArgs, { env: rcloneEnv(authEnv), stdio: ['ignore', 'pipe', 'pipe'] });
+      st.child = child; st.portTaken = false;
+      child.on('error', (e) => console.warn(`[mounts] the drive sign-in's rclone could not be started: ${(e && e.code) || e}`));   // ckpt61 cure 2: the hub survives a start that fails (the road's own failure words owed: the next unit)
+      child.stdout.on('data', onData);
+      child.stderr.on('data', onData);
+      child.on('close', () => { st.portTaken = !st.localUrl && MountManager.AUTH_PORT_TAKEN.test(st.buf); });   // B-4893: it ended because its port was not open
+    };
+    // B-4893: rclone could not open its port. Our own connection there is given back, another program's short one is waited
+    // for, then rclone is started again BY ITSELF; a number that stays taken is said by name — and nothing of it is touched
+    const beginAgain = async () => {
+      const r = await LS.openFor(MountManager.AUTH_PORT, { waitMs: MountManager.AUTH_PORT_WAIT_MS, stop: () => gen !== this._driveAuthGen });
+      if (gen !== this._driveAuthGen) return false;
+      if (!r.open) { this.cancelDriveAuth(); throw MountManager.authPortRefusal(r.who, MountManager.AUTH_PORT); }
+      if (r.moved) console.log(`[mounts] a connection of this hub had the sign-in port ${MountManager.AUTH_PORT} — it was ended (its owner dials again) and the sign-in starts again`);
+      st.buf = ''; begin(); return true;
+    };
+    begin();
     // safety: kill after 10 minutes
     st.timer = setTimeout(() => this.cancelDriveAuth(), 10 * 60 * 1000);
     st.timer.unref?.();
-    return new Promise((resolve) => {
-      const t0 = Date.now();
+    return new Promise((resolve, reject) => {
+      let t0 = Date.now(), again = 0;
       const tick = () => {
         if (st.url) return resolve({ url: st.url });
+        if (st.portTaken && again++ < MountManager.AUTH_AGAIN_MAX) { st.portTaken = false; return void beginAgain().then((go) => { if (!go) return resolve({ error: 'the sign-in was cancelled or started again' }); t0 = Date.now(); tick(); }, reject); }
         if (Date.now() - t0 > MountManager.AUTH_URL_WAIT_MS) return resolve({ error: 'rclone did not produce an auth URL: ' + signInTail(st.buf) });
         setTimeout(tick, 200);
       };
@@ -4855,7 +4882,7 @@ class MountManager {
     try { u = new URL(String(pastedUrl).trim()); } catch { throw new Error('paste the full URL from the browser address bar'); }
     if (!u.searchParams.get('code')) throw new Error('that URL has no ?code= — paste the address the browser showed AFTER approving');
     await new Promise((resolve, reject) => {
-      execFile('curl', ['-fsS', '-o', '/dev/null', `http://127.0.0.1:53682${u.pathname}${u.search}`], { timeout: 20000 },
+      execFile('curl', ['-fsS', '-o', '/dev/null', `http://127.0.0.1:${MountManager.AUTH_PORT}${u.pathname}${u.search}`], { timeout: 20000 },
         (err, _o, stderr) => err ? reject(new Error('forward failed: ' + (stderr || err.message).slice(0, 150))) : resolve());
     });
     // token appears on rclone stdout momentarily

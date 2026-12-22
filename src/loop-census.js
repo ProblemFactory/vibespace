@@ -117,6 +117,7 @@ const OWNERS = Object.freeze([
   { id: 'machines', words: 'the machines registry: hosts and pairing, browser records and leases, jobs records, mounts, desktop apps and windows, plugins, exits',
     rules: [dir('app-kinds|mount-providers|plugins|browser-backends'),
       name('x-display-leftovers'),   // r7311 (lane bl-windows): an ended display's own socket + lock (desktop apps and the Desktop)
+      name('loopback-share'),   // row B-4893 (lane bl-storage): the one place every dial passes — a loopback connection of ours keeps no number from a program (the storage sign-in's port)
       name('machine-name'),   // record 3948 (lane nl-mounts, 主开发 r12020 (C)): the one rule of a machine's name — PURE, nothing kept (the hosts registry, the rename door and the page read it)
       name('proxy-text'),   // B-9d93 (主开发 r15148): the proxy's three steps over a page's text, called by proxy-pass.js alone
       name('proxy-pass'),   // B-9d93 P1 (lane card-door-in-chat): the embedded browser's sealed pass table — the proxy's own road, as tailnet-door's

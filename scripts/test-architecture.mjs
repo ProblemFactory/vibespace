@@ -586,6 +586,8 @@ const SHARED = new Set(['src/agentd/durable-file.js' /* B-93e7: THE device's one
   // so the daemon bundle and its workers load it: it changes NOTHING at load (the first watch() wraps fs's writes, and only
   // the hub's owners of the watched folders watch — test-pool-pass-reads pins a process that watches nothing as untouched)
   'src/run-reads.js',
+  // B-4893 (lane bl-storage): THE ONE PLACE every dial passes — net/fs only; the device agent wraps its own dials with it at its start
+  'src/loopback-share.js',
   'src/session-store.js', 'src/codex-session-store.js', 'src/normalizers.js', 'src/message-manager.js',
   'src/codex-message-manager.js', 'src/message-window.js', 'src/adapters/base.js', 'src/adapters/claude-code.js', 'src/adapters/codex.js',
   'src/adapters/shell.js', 'src/adapters/index.js', 'src/usage-estimator.js', 'src/usage-anchors.js', 'src/safe-fs.js',
