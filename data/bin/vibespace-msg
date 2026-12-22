@@ -201,8 +201,8 @@ const USAGE = `vibespace-msg — message other agent sessions (groups; Task-Grou
   vibespace-msg read <group> [--before <ts>] [--limit N]   ← the group's log (older history on purpose); each message ends with where it
           stands: "waiting for <name>'s next turn" (not handed over yet) / "read by <name>" / muted / left / taken back
   vibespace-msg withdraw <agent|group> [<message>…]   ← TAKE BACK YOUR OWN messages there (stale or repeated orders). Naming no message takes
-        back what nobody has read yet (200 a call); one that some have read goes back from the others by the number «read» prints in
-        [brackets]. Nobody is woken for it. Each message's line says what became of it for each receiver; one already read, or on its
+        back what nobody has read yet (200 a call); in a group, one that some have read goes back from the others by the number «read»
+        prints in [brackets]. Nobody is woken for it. Each message's line says what became of it for each receiver; one already read, or on its
         way to a turn, is too late and says so.
         A wake you already paid for stays paid; the receiver's log keeps «taken back by you», without the words.
   vibespace-msg group create <name> <member…> [--context "why"] [--quiet] [--yes]
@@ -276,15 +276,15 @@ const deliveryClause = (rows) => {
   // B-0ec4: one that may have been read is never told as not read in the same line
   const sure = (w) => w.replace(/^not delivered — /, '').replace(/ before a turn read it; send it again$| \(never reads it\)$/, '');
   if (rows.length === 1) { const w = word(rows[0]); return !w ? '' : ' — ' + (rows[0].maybe ? sure(w) + ' — it may have read it' : w); }
-  const names = (s) => rows.filter((x) => x.state === s).map((x) => x.name), unsure = (x) => x.name + (x.maybe ? ' (it may have read it)' : '');
+  const names = (s) => rows.filter((x) => x.state === s).map((x) => x.name), doubted = (x) => x.name + (x.maybe ? ' (it may have read it)' : '');
   const parts = [];
   const named = (s) => rows.filter((x) => x.state === s).map((x) => x.name + (s === 'handed' || s === 'taken-back' ? hhmm(x.at) : '') + (x.maybe ? ' (it may have read it)' : ''));
   for (const [s, label] of [['waiting', 'waiting'], ['queued', 'waiting for a current turn'], ['handed', 'read'], ['muted', 'muted'], ['left', 'left'], ['taken-back', 'taken back from']]) if (names(s).length) parts.push(`${label}: ${named(s).join(', ')}`);
   // K9 (follow-up 2026-11-13): a copy DROPPED before a turn read it is not an ended conversation — said apart, with its door
   const und = rows.filter((x) => x.state === 'undeliverable');
   const dropped = und.filter((x) => x.why === 'dropped'), ended = und.filter((x) => x.why !== 'dropped');
-  if (dropped.length) parts.push(`not delivered (dropped before a turn read it — send it again): ${dropped.map(unsure).join(', ')}`);
-  if (ended.length) parts.push(`not delivered (ended): ${ended.map(unsure).join(', ')}`);
+  if (dropped.length) parts.push(`not delivered (dropped before a turn read it — send it again): ${dropped.map(doubted).join(', ')}`);
+  if (ended.length) parts.push(`not delivered (ended): ${ended.map(doubted).join(', ')}`);
   return parts.length ? ' — ' + parts.join(' · ') : '';
 };
 
@@ -438,7 +438,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     const known = r.messages.filter((m) => !m.unknown);
     const back = known.filter((m) => m.of.some((d) => d.state === 'taken-back')), taken = back.length, unsure = back.filter((m) => m.of.some((d) => d.state === 'taken-back' && d.maybe)).length, asked = known.filter((m) => m.of.some((d) => d.state === 'asked')).length;
     if (!r.messages.length) {
-      console.log(`no message of yours waits in "${g.name}" (${g.id}) that nobody has read yet — one that some have read is taken back from the others by its number`);
+      console.log(`no message of yours waits in "${g.name}" (${g.id}) that nobody has read yet${g.pair ? '' : ' — one that some have read is taken back from the others by its number'}`);
       if (r.latest) console.log(`  your newest message there: [${r.latest.at}] ${r.latest.text}${deliveryClause(r.latest.of)}`);
       return;
     }

@@ -162,6 +162,8 @@ vibespace-msg withdraw <agent|group> <message>…     # only these: the number `
   own answer decides whether you or the turn was first. One wake can hold
   several messages; it goes back whole or not at all: one that also holds
   somebody else's message stays, and so does a message that waits in two wakes.
+  A wake that also holds an older message of yours that somebody has read stays
+  when you name none: name both numbers.
 - **Nobody is woken for it**, and what a wake cost you is not given back.
 - **The receiver's log keeps the row**: `[taken back by <you> at <when>, before
   you read it]`, without your words. You and the user still read them. Where

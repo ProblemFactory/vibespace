@@ -896,11 +896,16 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** …asked once, of every judge there is, for every entry that came from a file: at the lift of its hold, and at the first attempt of its
    *  conversation after a start (the stores that judge are made after this one). One a judge cannot say anything about yet is asked again at
-   *  the next attempt, and so is one that was parked at such a moment (`askLater`); nothing waits for the answer */
+   *  the next attempt, and so is one that was parked at such a moment (`askLater`). A TEXT among these is passed over meanwhile, ONE ROUND AND
+   *  NEVER MORE (主开发 r15546): for RETRY_FLOOR_MS from the first such answer neither a prompt nor an attempt takes it; what was not at hand is
+   *  read off the loop, and the next ask finds it. After that it goes as it is. The round is a time, not a count of asks: one prompt asks this
+   *  door twice, and the strip at every list */
   const toAsk = new WeakMap();   // entry → how many judges were asked (none here = nothing to ask)
   const askLater = (e) => { toAsk.set(e, 0); };
   const askOf = (from, to) => { if (toAsk.has(from) && toAsk.get(from) !== judges.length) askLater(to); };   // …and one that folds into another leaves its question with the wake that holds its words now
-  const askFiled = (e) => { const n = judges.length; if (!n || !toAsk.has(e) || toAsk.get(e) === n) return false; const v = judgeParked(e); if (!v.keep) toAsk.set(e, n); return v.any; };
+  const keptAt = new WeakMap();   // entry → when a judge first could not say, asked at a prompt or at an attempt
+  const askFiled = (e) => { const n = judges.length; if (!n || !toAsk.has(e) || toAsk.get(e) === n) return false; const v = judgeParked(e); if (!v.keep) toAsk.set(e, n); else if (typeof e.text === 'string' && !keptAt.has(e)) keptAt.set(e, clock.now()); return v.any; };
+  const keptUntil = (e) => { const at = toAsk.has(e) && toAsk.get(e) !== judges.length ? keptAt.get(e) : undefined, now = clock.now(); return at <= now && now < at + RETRY_FLOOR_MS ? at + RETRY_FLOOR_MS : 0; };   // 0 = it goes (answered, its round is over, or the clock went back)
   function askParked(cid) {
     let n = 0;
     for (const e of retry[cid] || []) if (e && askFiled(e)) n++;
@@ -1454,7 +1459,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function retryEntries(cid) {
     askParked(cid);   // B-0ec4 unit 2
     judgeRetries(cid);
-    return (retry[cid] || []).filter((e) => e && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !waitsStart(e)).map((e) => ({ source: 'retry', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'retrying', nextAt: e.nextAt, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, producer: e.producer || null, meta: e.meta || null }, ho: e.ho || undefined, _retry: e }));
+    return (retry[cid] || []).filter((e) => e && !keptUntil(e) && !isEnded(e) && !e.inflight && !e.maybeDelivered && !isOwed(e) && !waitsStart(e)).map((e) => ({ source: 'retry', kind: e.kind, fromName: e.fromName || null, text: e.text, ts: e.firstAt, held: { kind: 'retrying', nextAt: e.nextAt, attempts: e.attempts.length, phase: (e.attempts[e.attempts.length - 1] || {}).phase || null, busy: (e.attempts[e.attempts.length - 1] || {}).busy ?? null, producer: e.producer || null, meta: e.meta || null }, ho: e.ho || undefined, _retry: e }));
   }
   function releaseHoldOf(e) {
     if (e && e.charged && e.charged.hold && releaseSpend) { try { releaseSpend({ reason: e.charged.reason, identity: e.charged.identity, hold: e.charged.hold }); } catch (err) { log('[deliver] releasing the parked hold failed:', err.message); } }
@@ -2277,6 +2282,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const wait = all.filter((e) => listUnchecked.has(e) && !isOwed(e));   // a plain entry only (an owed wake's producer reads its own store)
       if (wait.length) { rescheduleMany(wait, clock.now() + RETRY_FLOOR_MS, 'floor'); all = all.filter((e) => !wait.includes(e)); }   // r10118 (1): only what was put back leaves this attempt (an owed wake goes on)
     }
+    const kept = all.filter(keptUntil);   // B-0ec4 unit 2: a text no judge can speak for yet, one round
+    if (kept.length) { rescheduleMany(kept, Math.min(...kept.map(keptUntil)), 'floor'); all = all.filter((e) => !kept.includes(e)); }
     if (!all.length) return;
     const now = clock.now();
     const peer = peerMsg.findPeer(cid);

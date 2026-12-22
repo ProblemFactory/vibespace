@@ -1903,7 +1903,7 @@ function create({
     const floors = g.members.filter((m) => m.member !== by).map((m) => Math.min(memberSince(m), ...(Array.isArray(m.queued) ? m.queued : []).map((q) => (q && Number.isFinite(q.from) ? q.from : -Infinity))));
     const floor = floors.length ? Math.min(...floors) : Infinity;
     const named = (id) => { const rec = own.find((r) => r.vendorId === id) || own.find((r) => String(r.at) === id) || null; return { id: rec ? rec.vendorId : id, rec }; };
-    const rowsOf = (rec) => G.deliveryOf(g, rec, { liveness: livenessNow });
+    const rowsOf = (rec, log = []) => G.deliveryOf(g, rec, { log, liveness: livenessNow });
     // …and of the rest exactly what the send's count counts (waitsUnread): the newest TAKE_IDS_MAX of them go, `older` = how many wait behind
     const waits = waitsUnread(g, records), open = want ? [] : own.filter((r) => Number(r.at) > floor && waits(r));
     const picked = want ? want.map(named).filter((p, i, xs) => xs.findIndex((x) => x.id === p.id) === i) : open.slice(-TAKE_IDS_MAX).map((rec) => ({ id: rec.vendorId, rec }));
@@ -1940,9 +1940,9 @@ function create({
     for (const [member, recs] of marks) { takeFrom(g, recs, member, { at, by }); withdrawWakes(g, member, records); }
     if (marks.size) { forgetCounts(g.id, marks.keys()); try { dispatchLedger.takenBack([...marks.values()].flat().map((r) => r.id)); } catch (e) { (log.warn || log.log || (() => {})).call(log, `[groups] the dispatch ledger could not forget a brief taken back (${(e && (e.code || e.name)) || 'an error'})`); } }
     const newest = want || messages.length ? null : own[own.length - 1];   // nothing waits: what became of the newest one is the answer
-    // …worded by the log's own rows, whole (`maybe`, `why`, `stopped`), with what they do not know yet: read by the receiver's own `read`, or gone out once unconfirmed
+    // …worded by the log's own rows, whole (`maybe`, `why`, `stopped`; asked over the same log as the rule, so a receiver that left since is said as left), with what they do not know yet: read by the receiver's own `read`, or gone out once unconfirmed
     const became = (d) => { const v = verdictNow(g, newest, d); return v.no === 'read' && d.state !== 'handed' ? { member: d.member, name: d.name, state: 'handed', at: null } : { member: d.member, name: d.name, state: d.state, at: d.at, ...(d.why ? { why: d.why } : {}), ...(d.stopped ? { stopped: true } : {}), ...(d.maybe || v.maybe ? { maybe: true } : {}) }; };
-    return { at, messages, frames: out, marked: [...marks.keys()], ...(!want && older > 0 ? { older } : {}), ...(newest ? { latest: said(newest, rowsOf(newest).map(became)) } : {}) };
+    return { at, messages, frames: out, marked: [...marks.keys()], ...(!want && older > 0 ? { older } : {}), ...(newest ? { latest: said(newest, rowsOf(newest, records).map(became)) } : {}) };
   }
 
   /**
@@ -2143,7 +2143,7 @@ function create({
       const c = parked ? needlesAtHand(gid, vids) : clearedNeedles(gid, vids);
       // row B-5ab4 unit 2c (主开发 r6615 C1): A CLEARED RECORD's WORDS NEVER REACH AN AGENT WHILE THE SET IS PARTIAL — the entry is
       // KEPT (the deliverer judges it again at every read) until the refill makes the set whole; the release redacted only what
-      // it had found and delivered the rest. (The STASH keeps it. A parked text is not held back by the word: its next ask finds the set)
+      // it had found and delivered the rest. (The STASH keeps it. A parked text is passed over for one round, conversation-deliver `keptUntil`: its next ask finds the set)
       if (c.partial) return { keep: true };
       const r = redactHeldReport({ ...e, ...(out || {}) }, gid, c.recs);
       if (r) out = { ...(out || {}), ...r };

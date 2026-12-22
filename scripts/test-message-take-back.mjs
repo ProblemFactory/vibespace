@@ -362,6 +362,13 @@ await leg('③ the count a send says, and what became of the newest one', async 
   };
   const g = await gone('head'), gx = await gone('cut', red('src/server/groups-engine.js', 'const rows = G.deliveryOf(g, rec, { log: moves, liveness: livenessNow });', 'const rows = G.deliveryOf(g, rec, { liveness: livenessNow });', 'the members of today alone are asked'));
   ok(g === '0,1' && gx === '1,2', 'one that a member read before it left the group is not among them; one written after it left is — RED CONTROL (the members of today alone asked): «nobody has read it» said of a message that was read', { g, gx });
+  // …and the answer of an ask that took nothing says that one left: the newest message by the same log
+  const since = async (tag, ge = null) => {
+    const W = world('since-left-' + tag, ge ? { GE: ge } : {}), gid = await W.group('lane', A, [B, X]); await W.post(gid, A, 'one'); W.c.now += 1000; const l = await W.eng.leave({ by: B, group: gid }); if (!l.ok) throw new Error('NOT FORMED: ' + JSON.stringify(l));
+    const r = await W.eng.takeBack({ by: A, to: gid }); W.close(); return `${r.messages.length} ${r.latest && r.latest.of.map((d) => `${d.name}:${d.state}`).join()}`;
+  };
+  const le = await since('head'), leX = await since('cut', red('src/server/groups-engine.js', 'rowsOf(newest, records).map(became)', 'rowsOf(newest).map(became)', 'the newest one is asked of the members of today'));
+  ok(le === '0 xray:waiting,beta:left' && leX === '0 xray:waiting', 'a receiver that left since is said as left in the answer that takes nothing — RED CONTROL (the members of today alone asked): «nothing waits» and «waiting for xray» in one answer, and no word of the one that left', { le, leX });
   // ONE RULE, TWO READERS (主开发 r15536): an ask that names no message takes back exactly what a send's count counts
   const GRP = 'src/server/groups-engine.js', RULE = "if (!rows.some((d) => d.state === 'waiting' || d.state === 'queued')) return false;";
   const same = async (tag, ge = null) => {
@@ -422,7 +429,7 @@ await leg('③ the count a send says, and what became of the newest one', async 
     if (sees === 'out') { W.eng.reportsForTurn(X); W.c.now += CLAIM_MS; } else if (sees) W.eng.read({ by: X, group: gid }); else { await W.eng.takeBack({ by: A, to: gid }); await W.store.groups.update((gr) => { for (const t of Object.values(gr.groups[gid].takenBack)) t.of[X].maybe = true; }); }
     const r = await W.eng.takeBack({ by: A, to: gid }); W.close(); return `${r.messages.length} ${r.latest && r.latest.text}: ${r.latest && r.latest.of.map((d) => d.state + (d.maybe ? '?' : '')).join()}`;
   };
-  const OLD = red('src/server/groups-engine.js', 'rowsOf(newest).map(became)', 'rowsOf(newest).map((d) => ({ member: d.member, name: d.name, state: d.state, at: d.at }))', 'the bare state');
+  const OLD = red('src/server/groups-engine.js', 'rowsOf(newest, records).map(became)', 'rowsOf(newest, records).map((d) => ({ member: d.member, name: d.name, state: d.state, at: d.at }))', 'the bare state');
   const w = [await newest('read', true), await newest('maybe', false), await newest('out', 'out')], wx = [await newest('read-cut', true, OLD), await newest('maybe-cut', false, OLD), await newest('out-cut', 'out', OLD)];
   ok(w.join(' | ') === '0 the newest: handed | 0 the newest: taken-back? | 0 the newest: waiting?' && wx.join(' | ') === '0 the newest: waiting | 0 the newest: taken-back | 0 the newest: waiting', 'nothing waits: the newest message is said as the log says it — read, where the receiver read it by itself; «may have been read», where nobody can vouch — RED CONTROL (the bare state): «nothing waits» and «waiting» in one answer, and a doubt told as certain', { w, wx });
 });
@@ -1451,16 +1458,27 @@ await leg('⑦ a delivery parked at a bad moment is asked again, and nobody walk
   };
   const co = await cold('head'), coX = await cold('cut', red(GRP, 'const c = needlesAtHand(gid, vids);\n      if (c.partial || cardHolds(', 'const c = clearedNeedles(gid, vids);\n      if (c.partial || cardHolds(', 'the set is read where it is asked'));
   ok(co === 'null 0' && /^still true [1-9]/.test(coX), 'a card asked before this start has the group\'s cleared set: the card goes, the set is read off the loop, and the next card is judged by it — RED CONTROL (read where it is asked): the group\'s log is walked on the loop at the park\'s door', { co, coX });
-  // …a TEXT that quotes a cleared line is not held back by «cannot say»: its first ask has the set read, off the loop, and the next prompt is not handed the line
-  const quote = async (tag, ge = null) => {
+  // …a TEXT that quotes a cleared line is passed over for ONE ROUND while the set is read, off the loop: what takes it next finds the line. Where nothing is found it goes after that round, as it is
+  const quote = async (tag, how, { ge = null, dm = null } = {}) => {
     const W0 = world('quote-' + tag), goes = await W0.eng.sendToAgent({ from: B, to: X, text: 'beta\'s own secret', wake: false }), gid = goes.group.id; W0.c.now += 1000; await W0.eng.clearMessages({ group: gid, ids: [goes.message.vendorId] }); W0.close();
-    const W = world('quote-' + tag, { dir: W0.dataDir, shared: W0.c, ...(ge ? { GE: ge } : {}) }); let walks = 0; for (const k of ['findRecordsBounded', 'findRecord']) { const was = W.store[k]; W.store[k] = (...a) => { walks++; return was.apply(W.store, a); }; }
-    const far = W.store.findRecordsAsync; let go = null; const gate = new Promise((r) => { go = r; }); W.store.findRecordsAsync = async (...a) => { await gate; return far.apply(W.store, a); };   // the read beside the loop comes home after the first look
+    const W = world('quote-' + tag, { dir: W0.dataDir, shared: W0.c, ...(ge ? { GE: ge } : {}), ...(dm ? { DELIVER: dm } : {}) }); let walks = 0; for (const k of ['findRecordsBounded', 'findRecord']) { const was = W.store[k]; W.store[k] = (...a) => { walks++; return was.apply(W.store, a); }; }
+    const far = W.store.findRecordsAsync; let go = null, home = false; const gate = new Promise((r) => { go = r; }); W.store.findRecordsAsync = async (...a) => { await gate; const r = await far.apply(W.store, a); home = true; return r; };   // the read beside the loop comes home when the scene says so
     W.answers.push({ ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5000 }); await W.deliver.deliverToConversation(X, `what the job read in "alpha" (${gid}):\n- beta: beta's own secret\n- a line that stays`, { kind: 'notification', spendReason: 'job-notification', fromName: LABEL + 'nightly', retry: { producer: 'jobs', meta: { jobId: 'jb-0000aa02', jobName: 'nightly', ev: { what: 'read', at: W.c.now } } } });
-    const told = () => W.deliver.retryEntries(X).map((v) => `${v.text.includes('beta\'s own secret') ? 'told' : 'clean'}${v.text.includes('a line that stays') ? '' : ' EMPTY'}`).join(), first = told(); go(); await until(() => told() === 'clean', 'the cleared line is found'); W.close(); return `${first} ${walks}`;
+    const says = (xs) => xs.map((v) => `${v.text.includes('beta\'s own secret') ? 'told' : 'clean'}${v.text.includes('a line that stays') ? '' : ' EMPTY'}`).join() || 'passed', asks = () => says(W.deliver.retryEntries(X)), at = () => (W.deliver.retryPeek(X)[0] || {}).nextAt, out = [];
+    const goesOut = async () => { const was = at(); W.c.now = Math.max(W.c.now, was); dueNow(W); await until(() => W.posts.length || at() !== was, 'the attempt has answered'); return says(W.posts); };
+    if (how === 'prompt') { out.push(asks(), asks()); go(); await until(() => asks() === 'clean', 'the cleared line is found'); out.push(asks()); }   // asked twice in the first round: one prompt asks twice, and the strip at every list
+    if (how === 'timer') { out.push(await goesOut()); if (!W.posts.length) { out.push(String(at() - W.c.now)); go(); await until(() => home, 'the set is read'); await turns(9); out.push(await goesOut()); } }
+    if (how === 'never') { out.push(asks()); W.c.now += 29_999; out.push(asks()); W.c.now += 1; out.push(asks(), asks()); }
+    if (how === 'back') { out.push(asks()); W.c.now -= 3600e3; out.push(asks()); }
+    W.close(); return `${out.join(' ')} · ${walks}`;
   };
-  const qu = await quote('head'), quX = await quote('cut', red(GRP, 'const c = parked ? needlesAtHand(gid, vids) : clearedNeedles(gid, vids);', 'const c = clearedNeedles(gid, vids);', 'a parked text has the set read where it is asked'));
-  ok(qu === 'told 0' && /^clean [1-9]/.test(quX), 'THE LIMIT, PINNED: a parked text that quotes a cleared line is handed on as it was until the group\'s cleared set is at hand; the set is read off the loop, and the next prompt is not handed the line — RED CONTROL (read where it is asked): the group\'s log is walked on the loop', { qu, quX });
+  const qp = await quote('prompt', 'prompt'), qt = await quote('timer', 'timer'), qn = await quote('never', 'never'), qb = await quote('back', 'back');
+  ok(qp === 'passed passed clean · 0' && qt === 'passed 30000 clean · 0', 'a parked text that quotes a cleared line, asked before this start has the group\'s cleared set: neither a prompt nor the next try takes it in that round, the set is read off the loop, and what takes it then is not handed the line', { qp, qt });
+  ok(qn === 'passed passed told told · 0' && qb === 'passed told · 0', 'ONE ROUND, NEVER MORE: the set never comes, and after 30 s the text goes as it is, whoever asked in between; a clock that went back ends the round too', { qn, qb });
+  const qpX = await quote('prompt-cut', 'prompt', { dm: red(DEL, 'filter((e) => e && !keptUntil(e) && !isEnded(e)', 'filter((e) => e && !isEnded(e)', 'a prompt takes what nobody can speak for') }), qtX = await quote('timer-cut', 'timer', { dm: red(DEL, 'const kept = all.filter(keptUntil);', 'const kept = [];', 'an attempt takes what nobody can speak for') }), qwX = await quote('walk-cut', 'prompt', { ge: red(GRP, 'const c = parked ? needlesAtHand(gid, vids) : clearedNeedles(gid, vids);', 'const c = clearedNeedles(gid, vids);', 'a parked text has the set read where it is asked') });
+  ok(qpX === 'told told clean · 0' && qtX === 'told · 0' && /^clean clean clean · [1-9]/.test(qwX), 'RED CONTROLS (a prompt takes it; an attempt takes it; the set read where it is asked): the cleared line is handed on, is posted; the group\'s log is walked on the loop', { qpX, qtX, qwX });
+  const qnX = await quote('never-cut', 'never', { dm: red(DEL, 'return at <= now && now < at + RETRY_FLOOR_MS ?', 'return at <= now ?', 'a round without an end') }), qmX = await quote('moved-cut', 'never', { dm: red(DEL, " && !keptAt.has(e)) keptAt.set(e, clock.now());", ") keptAt.set(e, clock.now());", 'each ask begins the round again') }), qbX = await quote('back-cut', 'back', { dm: red(DEL, 'return at <= now && now < at + RETRY_FLOOR_MS ?', 'return now < at + RETRY_FLOOR_MS ?', 'a clock that went back is not seen') });
+  ok([qnX, qmX].every((x) => x === 'passed passed passed passed · 0') && qbX === 'passed passed · 0', 'RED CONTROLS (a round without an end; each ask begins it again; a clock that went back not seen): the text is held for as long as nobody can say, or as somebody asks', { qnX, qmX, qbX });
   // …and a wake that folds into another leaves its question with the one that holds its words: in the resume line when the last run's file reads again (`line`), beside it at the next attempt (`twin`), or asked for while one is owed (`rides`)
   const folds = async (tag, how, dm = null) => {
     const readNow = fs.readFileSync; let W, answer = null;
