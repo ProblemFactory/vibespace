@@ -699,6 +699,9 @@ function jsonlCacheTrim(now = Date.now()) {
 }
 /** (a suite's) a parsed tail of `bytes` put as if last read at `usedAt` — the trim's and the rows' legs over this very map */
 function jsonlHas(id) { return _jsonlCache.has(id); }
+/** E8 cut (ii) unit 1, the reading (主开发 r15227 / r15240): the bytes of the parsed tail held for one conversation (the cache's, or a warm's handed to its readers), and how many characters of its output ring the kept parse stands for → 0 = none. Read alone: no touch, no expiry. */
+function jsonlTailBytes(id) { const h = _warmHandoff.get(id); return _jsonlBytes(_jsonlCache.get(id) || (h && h.entry)); }
+function ringParsedChars(session) { const c = session && typeof session === 'object' ? _bufRecsOf.get(session) : null; return c ? c.len : 0; }
 function jsonlCacheTestPut(id, bytes, usedAt = Date.now()) { const e = { spanStart: 0, spanEnd: bytes }; _jsonlCachePut(id, e); _jsonlUsed.set(e, usedAt); return e; }
 /** The census row (tail bytes ≈ the parsed messages' share of the heap) + the position indexes their merges keep (the agy
  *  chain's cure: that memory was out of sight) — an index lives beside its tail's array, so the row counts it with them. */
@@ -2467,4 +2470,5 @@ module.exports = { knownPathOf, residentStartOf, setJsonlHeld, noteJsonlView, dr
   getHistorySessionId, historyWaitersOf, noteAwaiting, noteReadable, noteHostUnanswered, hostUnansweredOf, forgetHostUnanswered, noteViewStamp, viewStampOf,
   SessionMessages,
   discoverClaudeSessions, lastWalkSteps,
+  jsonlTailBytes, ringParsedChars,   // E8 cut (ii) unit 1: the memory census's reading
 };

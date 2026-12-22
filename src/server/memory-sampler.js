@@ -13,6 +13,7 @@ const fsp = require('fs').promises;
 const v8 = require('v8');
 const { memoryCensus, parseSmapsRollup, censusMetrics, censusEvent, bootLine, hourLine, heapHighLine } = require('../memory-census.js');
 const { askMemory } = require('../worker-memory.js');
+const { rowOf: windowRow, linesOf: windowLines } = require('../history-census.js'); // PURE: E8 cut (ii) unit 1, the reading above a window of cards
 
 function readMain() {
   const mu = process.memoryUsage();
@@ -25,7 +26,7 @@ const readSmaps = () => (process.platform === 'linux' ? fsp.readFile('/proc/self
 function create({ record = () => {}, log = console, intervalMs = 60000, metricEvery = 5, eventEvery = 10, askTimeoutMs = 2000,
   readMainMemory = readMain, readSmapsText = readSmaps, ask = (o) => askMemory(undefined, o), now = () => Date.now(),
   timers = { setInterval, clearInterval }, caches = () => [], enforce = () => null, hourEvery = 60, hr = () => Number(process.hrtime.bigint()) / 1e6, uptimeH = () => process.uptime() / 3600,
-  histories = () => null, onReading = null } = {}) { // 主开发 r7044: the loaded histories' weight (src/history-weight.js historyCensus) — its fold timed in loopMs; onReading (主开发 r12252): the main isolate's figures handed on after each census (src/server/hub-memory.js)
+  histories = () => null, cards = () => null, onReading = null } = {}) { // `cards` (主开发 r15240): the walk over the cards' own characters (src/server/history-release.js reading), started every `eventEvery`th census and never awaited, never in loopMs: it goes on a slice a loop turn, and its last answer rides histories().主开发 r7044: the loaded histories' weight (src/history-weight.js historyCensus) — its fold timed in loopMs; onReading (主开发 r12252): the main isolate's figures handed on after each census (src/server/hub-memory.js)
   let latest = null, n = 0, busy = null, timer = null, booted = false, highSaidAt = -Infinity;
 
   /** One census. A sample still running is joined, never doubled. Never rejects. */
@@ -47,6 +48,7 @@ function create({ record = () => {}, log = console, intervalMs = 60000, metricEv
       let rows = []; try { rows = caches() || []; } catch { } // the bounded caches by name (B-9428)
       let hist = null; try { hist = histories(); } catch { } // r7044: O(conversations), one number a manager — inside the census's own loopMs
       const c = memoryCensus({ main, workers, smaps: parseSmapsRollup(text), at: now(), caches: rows, histories: hist });
+      if (c.histories && hist.window) c.histories.window = windowRow(hist.window);   // the reading's figures alone (r15227)
       loopMs += hr() - h0;
       c.tookMs = now() - t0;
       c.loopMs = loopMs;   // what this census held the loop (its synchronous parts)
@@ -58,11 +60,12 @@ function create({ record = () => {}, log = console, intervalMs = 60000, metricEv
         if (k % eventEvery === 0) record(censusEvent(c));
       } catch { }
       try {
-        if (k > 0 && k % hourEvery === 0) log.log?.(hourLine(c, Math.round(uptimeH() * 10) / 10, c.loopMs));
+        if (k > 0 && k % hourEvery === 0) { log.log?.(hourLine(c, Math.round(uptimeH() * 10) / 10, c.loopMs)); for (const line of windowLines(c.histories && c.histories.window, c.at)) log.log?.(line); }
         const high = heapHighLine(main.heapUsed, main.heapLimit);
         if (high && now() - highSaidAt >= 3600000) { highSaidAt = now(); log.warn?.(high); }
       } catch { }
       if (typeof onReading === 'function') { try { onReading(main); } catch { } }   // 主开发 r12252: the hub's own memory said to a person (src/server/hub-memory.js) — after the census, never inside its timed part
+      if (k > 0 && k % eventEvery === 0) Promise.resolve().then(cards).catch(() => { });   // the walk over the cards: after the census, not awaited (a walk still going is joined by its own maker)
       return c;
     })().finally(() => { busy = null; });
     return busy;

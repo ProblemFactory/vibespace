@@ -28,6 +28,7 @@
  */
 const SHOWN = require('../shown-clock.js');
 const HW = require('../history-weight.js');
+const HC = require('../history-census.js');
 const LL = require('./load-line.js');
 
 // THE BUDGET, READ LIVE AT EACH PASS (主开发 r8975 (7)): the Settings row «chat.historyRelease» (on by default, off = today's hub — the
@@ -198,7 +199,64 @@ function offPart(sessions) {
 function census(sessions) {
   const row = HW.historyCensus(sessions);
   const b = budgetNow();
+  row.window = readLast;   // E8 cut (ii) unit 1: the last walk's answer, with its own moment
   return b > 0 ? { ...row, ceiling: b, proposed: false } : { ...row, ceiling: null, proposed: false, enforced: null };
+}
+
+// ── E8 CUT (ii) UNIT 1, THE READING (主开发 r15227 / r15240, row B-54e3) — FIGURES ONLY, NOTHING ACTS ON THEM: the walk is the PURE
+// src/history-census.js's; here stand what it asks of one conversation, the loop's turns between its slices, and its last answer.
+/** does the manager's own reading say a turn runs → true | false (it read the turn's end) | null (it read neither since it was made: the
+ *  judge's ruling B — never the session's running word, which a helper keeps standing, nor `session._turnLive`) */
+function turnOf(mm) {
+  if (mm && mm._turnLive === false && mm._turnNo === 0) return null;   // an ACP agent's manager is made with «false» and counts the turns' starts and ends: none was read
+  const v = mm && (typeof mm._turnRunning === 'boolean' ? mm._turnRunning : mm._turnLive);   // codex's word, else claude's and the ACP agents'
+  return typeof v === 'boolean' ? v : null;
+}
+const runWord = (s) => s._isStreaming === true || s._turnState === 'running';   // letGoBar's own «running»
+/** letGoBar with the running word set aside: may the release let it go but for that word? */
+const barStill = (s) => SHOWN.letGoBar(Object.create(s, { _isStreaming: { value: false }, _turnState: { value: 'idle' } }), now(), { floorMs, ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s), cardsOnlyHere: onlyHere(s) });
+/** what holds a conversation now → one word of HC.HOLDS, the first that is true */
+function holdOf(s, live) {
+  if (SHOWN.shownNow(s)) return 'shown';
+  if (SHOWN.askingNow(s)) return 'asking';   // before the turn: a permission or a question stands inside a turn that runs until it is answered
+  if (live) return 'running';
+  const since = SHOWN.offSince(s);
+  if (since == null || now() - since < floorMs) return 'recent';
+  if (barOf(s) === null) return 'free';
+  return runWord(s) && barStill(s) === null ? 'flag' : 'other';
+}
+const yes = (fn) => { try { return !!fn(); } catch { return false; } };
+/** what the walk asks of ONE conversation (src/history-census.js walk): states and sizes, no name, no id */
+function factsOf(s) {
+  // a turn runs = the conversation's running word stands and its manager read no end of it (a rollout whose last turn died says no end: the word is down there)
+  const mm = s._normalizer, turn = turnOf(mm), said = runWord(s), live = said && turn !== false;
+  let label = 'unknown', tail = 0, parsed = 0;
+  try { label = String(deps.harnessOf(s.backend || 'claude').label || '') || 'unknown'; } catch { }
+  try {
+    const SS = require('../session-store.js');
+    for (const id of new Set([s.claudeSessionId, s.backendSessionId])) { const n = id ? SS.jsonlTailBytes(String(id)) : 0; if (n > 0) { tail = n; break; } }   // the tails' cache keeps it under one of its two ids
+    parsed = SS.ringParsedChars(s);
+  } catch { }
+  return { hold: holdOf(s, live), live, flagged: said && turn === false, unsaid: said && turn === null, label, lines: !!mm.constructor && mm.constructor.CARD_UUID === true, paired: !!s.host,
+    oldPage: yes(() => require('./old-page.js').holds(s)), rewind: yes(() => require('./rewind-requests.js').rewindOut(s)), afloat: Array.isArray(mm._afloat) && mm._afloat.length > 0,
+    away: !SHOWN.shownNow(s), tail, parsed };
+}
+/** what a card's id says of a file line (src/server/card-lines.js, the one reader of the ids): 'hub' (no record's) | 'typed' (its line comes
+ *  with the re-key alone) | 'file' */
+const homeOf = (m) => { const CL = require('./card-lines.js'); return CL.kindOf(m) !== 'file' ? 'hub' : CL.keyPartOf(m.id).startsWith('h:') ? 'typed' : 'file'; };
+const lineRoad = () => { try { return !!deps && require('../transcript-service.js').rangeCardsOn(deps.serverSetting); } catch { return null; } };
+let readLast = null, readBusy = null, readFailed = false;
+/** ONE WALK over the live conversations' cards (a walk still going is joined, never doubled), the loop's turn after each slice; the hub's
+ *  stop ends it and keeps the answer before; so does a walk that fails, said once. → its figures (`census` carries them) */
+function reading(sessions, opts = {}) {
+  if (readBusy) return readBusy;
+  readBusy = (async () => {
+    const it = HC.walk([...(sessions || [])], { facts: factsOf, weigh: HW.recordWeight, home: homeOf, clock: () => performance.now(), at: now(), lineRoad: lineRoad(), ...opts });
+    let step = it.next();
+    while (!step.done) { await yieldTurn(); if (stopped) return readLast; step = it.next(); }
+    return (readLast = step.value);
+  })().catch((e) => { if (!readFailed) { readFailed = true; journal(`[history-release] the reading over the cards failed (said once): ${e && e.message}`); } return readLast; }).finally(() => { readBusy = null; });
+  return readBusy;
 }
 const stats = () => ({ ...st, budget: budgetNow(), floorMs, running: !!inPass, stopped, overSaid });
 const setBudget = (n) => { budgetSet = n == null ? null : (Number.isFinite(n) && n >= 0 ? n : SHOWN.HISTORY_BUDGET_DEFAULT); return budgetNow(); };
@@ -220,4 +278,5 @@ function freeAt(s, at, { ringOk: rk = false, readable: rd = true, weight = 0, ri
   return SHOWN.letGoBar(v, at, { floorMs: 0, ringOk: rk, readable: rd !== false, weight, ringKeepsQueue: kq, cardsOnlyHere: oh }) === null;
 }
 const freeOf = (s) => { try { return freeAt(s, now(), { ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s), cardsOnlyHere: onlyHere(s) }); } catch { return false; } };
-module.exports = { wire, tick, pass, stop, releaseHistory, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop, barOf, envHolds, freeAt, freeOf };
+module.exports = { wire, tick, pass, stop, releaseHistory, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop, barOf, envHolds, freeAt, freeOf,
+  reading, factsOf, homeOf };   // E8 cut (ii) unit 1: the reading over the cards

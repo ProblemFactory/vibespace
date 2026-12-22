@@ -18,6 +18,11 @@
 //      reference, its depth bound (red: no bound), the fixtures' calibration and the walk's work (values visited, counted); the count at the
 //      message window's two feed sites on the claude / codex / acp managers (red: processLive only); a rebuild recomputes it
 //      (red: the same manager re-fed); the census row — counts only, «proposed … not enforced» (red: the largest named by id)
+//   §8 E8 cut (ii) unit 1 (主开发 r15227 / r15240): WHAT STANDS ABOVE A WINDOW of the newest cards, by the characters the cards
+//      HOLD (red: weighed as fed) — pictures and tool copies by hand, the running turn alone (red: its start not looked for), whether
+//      one runs by each harness's real manager (red: a new ACP manager's «no»), the holds (red: the running word not set aside), the owed
+//      cards, the cards no file line gives back, the causes, the holders beside the cards;
+//      the walk's slices by cards and by time (red: no share, no bound); the sampler's cadence; the journal's lines (figures alone)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -431,6 +436,206 @@ console.log('§7 the weight of a loaded history: the walk, the count at the two 
   const CN = require(MW.write('src/memory-census.js', editAnchor(read('src/memory-census.js'), '.slice(0, 3).map(num)', '.slice(0, 3)', 'src/memory-census.js'), 'nostrip'));
   const hr = CN.memoryCensus({ main, workers, smaps: sm, histories: named });
   ok(JSON.stringify(hr.histories.largest).includes(SECRET_ID), `RED (the stripping removed): the name reaches the census row («${String(hr.histories.largest[0]).slice(0, 30)}»)`);
+}
+
+// ── §8 E8 CUT (ii) UNIT 1, THE READING (主开发 r15227 / r15240, row B-54e3) ──
+console.log('§8 what stands above a window of the newest cards: the characters held, what holds them, what a cut would meet, the slices, the words');
+{
+  const HW = require('../src/history-weight.js'), HC = require('../src/history-census.js'), HRC = require('../src/server/history-release.js'), SS = require('../src/session-store.js');
+  const M8 = mutantCopies('memcensus-cards', REPO), J = JSON.stringify, KEEP = HC.WINDOW.keep;
+  const deep = (v) => (Array.isArray(v) ? v.map(deep) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, deep(v[k])])) : v), alike = (a, b) => J(deep(a)) === J(deep(b));
+  const home = HRC.homeOf;
+  const plainFacts = (x = {}) => () => ({ hold: 'free', live: false, flagged: false, unsaid: false, label: 'Claude Code', lines: true, paired: false, oldPage: false, rewind: false, afloat: false, away: true, tail: 0, parsed: 0, ...x });
+  const drive = (it) => { let s = it.next(), n = 1; while (!s.done) { s = it.next(); n++; } return { r: s.value, turns: n }; };
+  ok(KEEP === 4 * MB && HC.WINDOW.trimAt === 8 * MB, `the two start values stand in one place: a cut past ${HC.WINDOW.trimAt / MB} M characters held, down to ${KEEP / MB} M`);
+
+  // (a) THE CARDS' OWN CHARACTERS, NEVER THE ONES FED — on claude's real manager: a picture's bytes and a tool's second copy are fed and
+  // stand in no card. The reference is JSON's reviver, independent of the walk
+  const { MessageManager } = require('../src/message-manager.js'), { CodexMessageManager } = require('../src/codex-message-manager.js');
+  const leaf = (v) => { let n = 0; JSON.parse(J(v), (k, x) => { if (typeof x === 'string') n += x.length; return x; }); return n; };
+  const call = (i) => ({ type: 'assistant', uuid: 'ca' + i, message: { id: 'msg_ca' + i, role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_' + i, name: 'Read', input: { file_path: '/tmp/f' + i } }] } });
+  const answer = (i, content, copy) => ({ type: 'user', uuid: 'cr' + i, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_' + i, content }] }, ...(copy ? { toolUseResult: copy } : {}) });
+  const PIC = 3 * MB, COPY = 2 * MB;
+  const pictures = [], copies = [];
+  for (let i = 0; i < 4; i++) pictures.push(call(i), answer(i, [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'A'.repeat(PIC) } }]));
+  for (let i = 0; i < 4; i++) copies.push(call(i), answer(i, 'a short answer', { file: { content: 'c'.repeat(COPY) } }));
+  const readOf = (mm, x = {}) => drive(HC.walk([{ _normalizer: mm }], { facts: plainFacts(x), weigh: HW.recordWeight, home })).r;
+  for (const [name, recs, big] of [['pictures', pictures, PIC], ['large tool copies', copies, COPY]]) {
+    const mm = new MessageManager('cen-' + name.slice(0, 3)), fed = recs.reduce((n, r) => n + leaf(r), 0);
+    await mm.convertHistoryAsync(recs, { budgetMs: 25 });
+    const r = readOf(mm), held = mm.messages.reduce((n, m) => n + leaf(m), 0);
+    ok(r.fed === fed && fed > 4 * big && r.held === held && held > 0 && held < 10000 && r.above.count === 0 && r.above.chars === 0 && r.pictures.count === 0, `(a) a conversation of ${name}: ${r.fed} characters were fed and its ${r.cards} cards hold ${r.held} — by the reference ${fed} and ${held}; nothing stands above the window (by the fed count ${Math.round((fed - KEEP) / MB)} M would)`);
+  }
+  const sentPic = [1, 2].map((i) => ({ type: 'user', uuid: 'pp' + i, message: { role: 'user', content: [{ type: 'text', text: 'look at this, ' + i }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'B'.repeat(PIC) } }] } }));
+  const pm = new MessageManager('cen-sent'); await pm.convertHistoryAsync(sentPic, { budgetMs: 25 });
+  const pr = readOf(pm), pHeld = pm.messages.reduce((n, m) => n + leaf(m), 0);
+  ok(pr.held === pHeld && pr.held > 2 * PIC && J(pr.pictures) === J({ count: 2, chars: pHeld }), `(a) a picture a PERSON sends stands in its card, bytes and all: ${pr.pictures.count} cards hold ${pr.pictures.chars} characters, by the reference ${pHeld}`);
+
+  // (a) THE CUT'S LINE over made-up lists: the card that reaches the window's size stands inside, every older one above
+  const card = (x) => ({ role: 'assistant', status: 'complete', permission: null, taskInfo: null, content: [{ type: 'text', text: '' }], w: MB, ...x });
+  const one = (list, x = {}, o = {}) => drive(HC.walk([{ _normalizer: { fedChars: 1, messages: list } }], { facts: plainFacts(x), weigh: (m) => m.w || 0, home, ...o })).r;
+  const row = (ws) => ws.map((w, i) => card({ w: w * MB, id: 'v:u:' + i, srcLine: i }));
+  const aboveOf = (ws) => { const r = one(row(ws)); return [r.above.cards, r.above.chars / MB, r.held / MB, r.due.count, r.marks.find((k) => k.keep === KEEP).chars / MB]; };
+  ok(J(aboveOf([1, 1, 1, 1])) === '[0,0,4,0,0]' && J(aboveOf([1, 1, 1, 1, 1])) === '[1,1,5,0,1]' && J(aboveOf([2, 3, 3])) === '[1,2,8,0,2]' && J(aboveOf([1, 0.5, 9])) === '[2,1.5,10.5,1,1.5]' && J(aboveOf([])) === '[0,0,0,0,0]',
+    '(a) four cards of 1 M are the window; a fifth stands above it; of 2, 3 and 3 the oldest stands above; one of 9 M is a window of its own; a cut is due only past 8 M; the table of other windows says the same of this one');
+
+  // (b) WHAT A CARD IS OWED FOR: one word a card, the first that is true; its settled twin none; every chip state on one of the two lists
+  const { QUEUE_STATES } = require('../src/queue-chips.js');
+  const prop = (state) => card({ role: 'system', noticeKind: 'browser-proposal', content: [{ type: 'browser_proposal', id: 'bl-0a0b0c0d', state }] });
+  const CASES = [['ask', card({ permission: { requestId: 'q1' } }), card({ permission: { requestId: 'q1', resolved: 'allow' } })], ['ask', card({ permission: { requestId: 'q2', resolved: 'allow', late: { state: 'waiting' } } }), card({ permission: { requestId: 'q2', stale: true } })],
+    ['ask', card({ taskInfo: { status: 'running' }, helperAsks: [{ requestId: 'h1' }] }), card({ taskInfo: { status: 'completed' }, helperAsks: [{ requestId: 'h1', resolved: 'allowed' }] })], ['task', card({ taskInfo: { status: 'running' } }), card({ taskInfo: { status: 'completed' } })],
+    ['task', card({ taskInfo: { status: 'finished', closedBy: 'level' } }), card({ taskInfo: { status: 'finished' } })], ['queue', card({ role: 'user', queueState: 'kept' }), card({ role: 'user', queueState: 'read' })],
+    ['offer', card({ resetCredit: { id: 'o' } }), card({ resetCredit: { id: 'o', resolved: 'used' } })], ['offer', prop('open'), prop('rejected')], ['open', card({ status: 'pending' }), card({ status: 'error' })], ['open', card({ status: 'streaming' }), card({})]];
+  const wrong = CASES.filter(([w, a, b]) => HC.owedOf(a) !== w || HC.owedOf(b) !== null);
+  ok(!wrong.length && J(HC.OWED) === J(['ask', 'task', 'queue', 'offer', 'open']) && HC.owedOf(null) === null && new Set(CASES.map((c) => c[0])).size === HC.OWED.length, `(b) ${CASES.length} cards something still waits on, each by its word, and their settled twins by none${wrong.length ? ' — WRONG: ' + J(wrong) : ''}`);
+  const chipsOf = (states) => { const all = [...HC.OPEN_CHIPS, ...HC.SETTLED_CHIPS]; return { none: states.filter((x) => !all.includes(x)), twice: all.filter((x, i) => all.indexOf(x) !== i), gone: all.filter((x) => !states.includes(x)) }; };
+  ok(J(chipsOf(QUEUE_STATES)) === J({ none: [], twice: [], gone: [] }) && J(chipsOf([...QUEUE_STATES, 'planted']).none) === '["planted"]', `(b) every chip state a message can carry (${QUEUE_STATES.length}) is open or settled, once; RED (a new state): it is named`);
+
+  // (c) THE RUNNING TURN ALONE, each harness by its own facts: the newest cards back to the one that opened the turn, by the real managers
+  const web = (text, msgId) => ({ type: 'user', _fromWebui: true, msgId, message: { role: 'user', content: text } });
+  const says = (id, text) => ({ type: 'assistant', uuid: 'u' + id, message: { id: 'msg_' + id, role: 'assistant', content: [{ type: 'text', text }] } });
+  const ended = () => ({ type: 'result', subtype: 'success', result: 'done', is_error: false });
+  const cx = (payload, type = 'response_item') => ({ timestamp: '2026-10-28T10:00:00.000Z', type, payload }), cxEv = (type, id) => cx({ type, turn_id: id }, 'event_msg');
+  const cxUser = (t, extra = {}) => cx({ type: 'message', role: 'user', content: [{ type: 'input_text', text: t }], ...extra });
+  const cxCall = (id) => cx({ type: 'function_call', name: 'exec_command', call_id: id, arguments: J({ cmd: 'ls' }) }), cxOut = (id) => cx({ type: 'function_call_output', call_id: id, output: 'ok' });
+  const textOf = (m) => J(m.content) + J(m.toolCallId || '');
+  const turnLeg = (mm, scene, opener, mod = HC) => {
+    for (const r of scene) mm.processLive(r);
+    const at = mm.messages.findIndex((m) => textOf(m).includes(opener)), r = drive(mod.walk([{ _normalizer: mm }], { facts: plainFacts({ live: true }), weigh: HW.recordWeight, home, window: { keep: 0, trimAt: 0 } })).r;
+    return { at, cards: mm.messages.length, got: r.turn.chars, hand: at < 0 ? -1 : mm.messages.slice(at).reduce((n, m) => n + leaf(m), 0), whole: r.held };
+  };
+  const HELD = [web('one', 'w1'), says('a', 'working'), web('two, typed while it works', 'w2'), says('b', 'still working'), ended(), says('c', 'now the second one'), says('d', 'and on it goes')];
+  const TYPED = [web('one', 'w1'), says('a', 'working'), ended(), web('go on', 'w2'), says('b', 'going on'), web('a word meanwhile', 'w3'), says('c', 'read it')];
+  const CODEX = [cxEv('task_started', 'T1'), cxUser('triage the inbox', { webui_msg_id: 'w1' }), cxCall('c1'), cxOut('c1'), cxEv('task_complete', 'T1'), cxEv('task_started', 'T2'), cxUser('and the roadmap thread', { webui_queue_id: 'inh-2', webui_queue_via: 'drained' }), cxCall('c2'), cxOut('c2'), cxUser('look at the release thread', { webui_peer: { name: 'beta', body: 'look at the release thread', kind: 'peer' }, webui_queue_id: 'peer-2' }), cxCall('c3'), cxOut('c3')];
+  const legs = [['claude: a held message opens its turn where the agent begins on it, not where it was typed', turnLeg(new MessageManager('cen-held'), HELD, 'now the second one')], ['claude: a message typed into the turn does not start it', turnLeg(new MessageManager('cen-typed'), TYPED, 'go on')], ['codex: a peer\'s message steered into the turn does not start it', turnLeg(new CodexMessageManager('cen-codex'), CODEX, 'and the roadmap thread')]];
+  for (const [name, l] of legs) ok(l.at > 0 && l.got === l.hand && l.got < l.whole, `(c) ${name}: ${l.got} characters in ${l.cards - l.at} of ${l.cards} cards, by hand ${l.hand}`);
+  const cenSrc = read('src/history-census.js');
+  const NOOPEN = require(M8.write('src/history-census.js', editAnchor(cenSrc, 'if (one.inTurn && opensTurn(m, prev)) one.inTurn = false;', '', 'src/history-census.js'), 'noopen'));
+  const no = turnLeg(new MessageManager('cen-noopen'), TYPED, 'go on', NOOPEN);
+  ok(no.got === no.whole && no.got > no.hand, `RED (the turn's start not looked for): the whole conversation is said to be the running turn (${no.got}, by hand ${no.hand})`);
+  // …and WHETHER a turn runs: the manager's own word, by each harness's real manager — nothing read since it was made (a restart inside a turn) is «not known», never «over»
+  const { createMessageManager } = require('../src/normalizers.js'), acp = (kind, x = {}) => ({ type: 'acp', kind, promptId: 'p1', ...x }), fedWith = (mm, recs) => { for (const r of recs) mm.processLive(r); return mm; };
+  const factsBy = (HR) => (mm, streaming = true) => { const f = HR.factsOf({ mode: 'chat', clients: new Map(), _shown: { by: new Set(), endAt: 1, startAt: 0 }, _isStreaming: streaming, _normalizer: mm }); return f.live ? (f.unsaid ? 'not known' : 'runs') : f.flagged ? 'over' : 'down'; };
+  const turnWord = factsBy(HRC), START = acp('prompt_start', { blocks: 1 }), END = acp('prompt_end', { stopReason: 'end_turn', error: null });
+  const TURNS = [['claude, nothing read', new MessageManager('ct1'), 'not known'], ['claude, an answer under way', fedWith(new MessageManager('ct2'), TYPED), 'runs'], ['claude, its result read', fedWith(new MessageManager('ct3'), [...TYPED, ended()]), 'over'],
+    ['codex, nothing read', new CodexMessageManager('ct4'), 'not known'], ['codex, a turn begun', fedWith(new CodexMessageManager('ct5'), CODEX), 'runs'], ['codex, its end read', fedWith(new CodexMessageManager('ct6'), [...CODEX, cxEv('task_complete', 'T2')]), 'over'], ['codex, a turn that died, the running word down', fedWith(new CodexMessageManager('ct7'), CODEX), 'down', false],
+    ['an ACP agent, nothing read', createMessageManager('opencode', 'ct8'), 'not known'], ['an ACP agent, a prompt begun', fedWith(createMessageManager('opencode', 'ct9'), [START]), 'runs'], ['an ACP agent, its end read', fedWith(createMessageManager('opencode', 'ct10'), [START, END]), 'over']];
+  const badTurns = TURNS.filter(([, mm, want, streaming]) => turnWord(mm, streaming) !== want).map(([name, mm, want, streaming]) => `${name}: ${turnWord(mm, streaming)} for ${want}`);
+  ok(!badTurns.length, `(c) whether a turn runs, ${TURNS.length} scenes over the real managers of claude, codex and an ACP agent${badTurns.length ? ' — WRONG: ' + badTurns.join(' · ') : ''}`);
+  const NONO = require(M8.write('src/server/history-release.js', editAnchor(read('src/server/history-release.js'), 'if (mm && mm._turnLive === false && mm._turnNo === 0) return null;', '', 'src/server/history-release.js'), 'nono'));
+  ok(factsBy(NONO)(createMessageManager('opencode', 'ct11')) === 'over', 'RED (the count of its turns not asked): an ACP agent\'s turn that runs across a restart of the hub is said to be over');
+
+  // (d) THE WHOLE ROW over eight conversations, every figure written by hand (a card = 1 M, the window 4 M)
+  const T = 1797900000000, MIN = 60000, SECRET = ['conv-9f1d', 'SECRET'].join('-'), TITLE = 'A Hidden Title';
+  const HARN = { claude: { label: 'Claude Code', store: { ringReader: true, ringKeepsQueue: true } }, codex: { label: 'Codex', store: { ringReader: true } }, opencode: { label: 'OpenCode', store: { cardsOnlyHere: true } } };
+  class Mm { static CARD_UUID = true; constructor(messages, x) { Object.assign(this, { fedChars: 2 * messages.length * MB, messages }, x); } }
+  class Bare extends Mm { static CARD_UUID = false; }
+  const away = (min) => ({ by: new Set(), endAt: T - min * MIN, startAt: 0 });
+  const cardsOf = (n, planted = {}, lines = true) => Array.from({ length: n }, (_, i) => card({ id: 'v:u:' + i, ...(lines ? { srcLine: i } : {}), ...(planted[i] || {}) }));
+  const conv = (messages, x = {}, mm = {}, Kind = Mm) => ({ mode: 'chat', name: TITLE, _historyLoaded: true, clients: new Map(), _shown: away(60), _normalizer: new Kind(messages, mm), ...x });
+  const nowhere = { srcLine: null };
+  const scene = () => new Map([
+    [SECRET, conv(cardsOf(14, { 0: { ...nowhere, role: 'system', status: 'error', content: [{ type: 'system_info', text: 'Error' }] }, 1: { ...nowhere, id: 'v:s5', role: 'user', queueState: 'undelivered' }, 2: nowhere, 3: { permission: { requestId: 'q' } }, 5: nowhere, 7: { ...nowhere, id: 'v:h:0a1b', uuid: '0a0b0c0d-0000-4000-8000-00000000c0de', role: 'user' } }), { _shown: { by: new Set(['a page']), endAt: 0, startAt: T } })],
+    ['c-running', conv(cardsOf(8, { 2: { role: 'user', turnStart: true } }), { _isStreaming: true, _olderPageEpoch: 0 }, { _turnLive: true })],
+    ['c-asking', conv(cardsOf(6, { 3: { role: 'user', turnStart: true } }), { _isStreaming: true }, { _turnLive: true, pendingAsks: () => [{ id: 'q' }], _afloat: [{ id: 'x' }] })],
+    ['c-recent', conv(cardsOf(5), { backend: 'codex', host: 'm1', _shown: away(1), _rewindOut: { id: 'r', at: Number.MAX_SAFE_INTEGER } }, {}, Bare)],
+    ['c-flag', conv(cardsOf(9, { 0: { role: 'tool', taskInfo: { status: 'finished', closedBy: 'level' } } }, false), { _isStreaming: true }, { _turnLive: false })],
+    ['c-free', conv(cardsOf(20), { claudeSessionId: 'cen-tail-free', buffer: 'b'.repeat(2 * MB), _opRing: { bytes: 3 * MB }, _subNormalizers: new Map([['toolu_h', { messages: cardsOf(3) }]]), subagentBuffers: new Map([['toolu_h', [{ w: MB }, { w: MB }]]]) })],
+    ['c-other', conv(cardsOf(5), { backend: 'opencode' }, {}, Bare)],
+    ['c-small', conv(cardsOf(2), { backendSessionId: 'cen-tail-small', _isStreaming: true })],
+    ['c-rebuild', conv(cardsOf(3), { _rebuildPromise: Promise.resolve() })],
+    ['c-terminal', { mode: 'terminal', buffer: 'x' }],
+  ]);
+  const two = (count, chars) => ({ count, chars: chars * MB }), none = two(0, 0);
+  const HAND = { at: T, ms: 0, turns: 1, slice: 0, count: 8, left: 0, moved: 1, lineRoad: true, trimAt: 8 * MB, keep: KEEP, marks: [{ keep: 2 * MB, ...two(7, 53) }, { keep: 4 * MB, ...two(7, 39) }, { keep: 8 * MB, ...two(3, 19) }, { keep: 16 * MB, ...two(1, 4) }],
+    fed: 138 * MB, held: 69 * MB, cards: 69, pictures: none, above: { ...two(7, 39), cards: 39 }, due: two(3, 31), holds: { shown: two(1, 10), running: two(1, 4), asking: two(1, 2), recent: two(1, 1), flag: two(1, 5), free: two(1, 16), other: two(1, 1) },
+    flagged: two(1, 9), flagOnly: two(1, 9), unsaid: two(1, 2), turn: two(1, 2), owed: { ask: 1, task: 1, queue: 1, offer: 0, open: 0, chars: 3 * MB, presumed: 1, noLine: 1 }, before: two(32, 32),
+    causes: { agent: two(2, 2), paired: two(1, 1), 'old-page': two(1, 4), rewind: two(1, 1), afloat: two(1, 2), 'no-home': two(1, 10), 'no-line': two(1, 5), turn: two(1, 2) }, clear: two(1, 16),
+    noHome: [{ kind: 'result-line', ...two(1, 1) }, { kind: 'user/undelivered', ...two(1, 1) }], noHomeAll: two(2, 2), unfound: [{ kind: 'assistant/text', ...two(1, 1) }], unfoundAll: two(1, 1),
+    unasked: [{ kind: 'assistant/text', ...two(5, 5) }, { kind: 'tool', ...two(1, 1) }, { kind: 'user/text', ...two(1, 1) }], unaskedAll: two(7, 7),
+    by: [{ label: 'Claude Code', count: 6, fed: 118 * MB, held: 59 * MB, above: 37 * MB }, { label: 'Codex', count: 1, fed: 10 * MB, held: 5 * MB, above: 1 * MB }, { label: 'OpenCode', count: 1, fed: 10 * MB, held: 5 * MB, above: 1 * MB }],
+    views: two(1, 3), records: two(1, 2), tails: two(2, 15), tailsAbove: two(1, 10), frames: two(1, 3), framesAway: two(1, 3), rings: two(1, 2), parsed: none };
+  const still = { clock: () => 0, weigh: (m) => (m && m.w) || 0 };
+  const wired = (HR) => { HR.setNow(() => T); HR.wire({ harnessOf: (b) => HARN[b], serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) }); return HR; };
+  const differ = (got, want) => Object.keys({ ...got, ...want }).filter((k) => !alike(got[k], want[k])).map((k) => `${k}: ${J(got[k])} for ${J(want[k])}`).join(' · ');
+  SS.jsonlCacheTestPut('cen-tail-free', 10 * MB); SS.jsonlCacheTestPut('cen-tail-small', 5 * MB);
+  try {
+    wired(HRC);
+    ok(HRC.census([]).window === null, '(d) before the first walk the census row says there is no reading');
+    const got = await HRC.reading(scene().values(), still);   // an iterator, as the hub hands it
+    ok(alike(got, HAND), `(d) the row over eight conversations and one being rebuilt, each figure by hand: ${HAND.held / MB} M held of ${HAND.fed / MB} M fed, ${HAND.above.chars / MB} M above the window by the word that holds each conversation, what a cut would meet, what stands beside the cards${alike(got, HAND) ? '' : ' — DIFFERS: ' + differ(got, HAND)}`);
+    ok(HRC.census(scene().values()).window === got && HRC.census([]).chars === 0, '(d) the census row carries the last answer');
+    const relSrc = read('src/server/history-release.js');
+    const NOFLAG = wired(require(M8.write('src/server/history-release.js', editAnchor(relSrc, "return runWord(s) && barStill(s) === null ? 'flag' : 'other';", "return 'other';", 'src/server/history-release.js'), 'noflag')));
+    const nf = await NOFLAG.reading(scene().values(), still);
+    ok(nf.holds.flag.count === 0 && nf.holds.other.count === 2 && nf.flagOnly.count === 0, `RED (the running word not set aside): the conversation it alone holds is counted as «other» (${nf.holds.other.count})`);
+    const FEDS = require(M8.write('src/history-census.js', editAnchor(cenSrc, "  one.held += w; one.cards++;\n", "  one.held += w * 2; one.cards++;\n", 'src/history-census.js'), 'feds'));
+    const fr = drive(FEDS.walk(scene().values(), { ...still, facts: HRC.factsOf, home, at: T })).r;
+    ok(fr.above.chars > HAND.above.chars && fr.held === HAND.fed, `RED (weighed as fed, twice what the cards hold): ${fr.above.chars / MB} M would be said to stand above the window, not ${HAND.above.chars / MB} M`);
+    const ringS = { backend: 'claude', mode: 'chat', cwd: '/nowhere', buffer: J({ type: 'system', subtype: 'status' }) + '\n{"half' };
+    const before = SS.ringParsedChars(ringS); new SS.SessionMessages(ringS, 'cen-ring', { ringOnly: true }).raw();
+    ok(before === 0 && SS.ringParsedChars(ringS) === ringS.buffer.indexOf('\n') + 1 && SS.jsonlTailBytes('cen-tail-free') === 10 * MB && SS.jsonlTailBytes('no-such') === 0, `(d) a ring's parsed copy is known by the characters it stands for (${SS.ringParsedChars(ringS)}: whole lines only), a parsed tail by its bytes`);
+
+    // (e) NEVER A WHOLE LIST ON ONE TURN: judged by the cards looked at between two turns of the loop, and by a clock that moves a card at a time
+    let looked = 0;
+    const list = (n) => new Proxy(Array.from({ length: n }, (_, i) => card({ id: 'v:u:' + i, srcLine: i, w: 100 })), { get(t, k) { if (typeof k === 'string' && /^\d+$/.test(k)) looked++; return t[k]; } });
+    const big = (n = 75000) => ({ mode: 'chat', _normalizer: new Mm(list(n), {}) });
+    const slices = async (HR, sessions, o) => {
+      let last = looked = 0, done = false; const per = [];
+      const tick = () => { per.push(looked - last); last = looked; if (!done) setImmediate(tick); };
+      setImmediate(tick);
+      const r = await HR.reading(sessions, { weigh: (m) => m.w, ...o }); done = true; per.push(looked - last);
+      return { r, most: Math.max(...per), all: looked };
+    };
+    const LOOKS = 2;   // a card is read as itself and as the one before the next
+    const s1 = await slices(HRC, [big(), big(500)], { clock: () => 0 });
+    ok(s1.r.cards === 75500 && s1.r.turns === 76 && s1.most <= 1000 * LOOKS && s1.all <= 75500 * LOOKS, `(e) 75 500 cards in ${s1.r.turns} turns of the loop, at most ${s1.most / LOOKS} on one`);
+    const s0 = await slices(HRC, [big(), big(500)], { clock: () => 0, perTurn: Infinity });
+    ok(s0.r.turns === 1 && s0.most >= 75500, `RED (no share of cards): ${s0.r.cards} cards on one turn of the loop`);
+    let t = 0; const slow = { clock: () => t, weigh: (m) => { t += 0.5; return m.w; } };
+    const s2 = await slices(HRC, [big(3000)], slow);
+    ok(s2.r.slice <= 8.5 && s2.r.turns >= 3000 / 17 && s2.r.cards === 3000 && s2.r.left === 0, `(e) heavy cards, half a millisecond each: no slice past ${s2.r.slice} ms (${s2.r.turns} turns)`);
+    t = 0; const s3 = await slices(HRC, [big(3000)], { ...slow, sliceMs: Infinity });
+    ok(s3.r.slice >= 500, `RED (no bound on a slice's time): ${s3.r.slice} ms on one turn`);
+    const real = await slices(HRC, [big()], { weigh: HW.recordWeight });
+    ok(real.r.cards === 75000 && real.r.slice > 0, `(e) the same 75 000 cards by the machine's own clock: the longest slice ${real.r.slice.toFixed(1)} ms, ${real.r.ms.toFixed(0)} ms in all (said, not judged)`);
+    t = 0; const lt = await slices(HRC, [big(3000), big(400), big(300)], { ...slow, maxMs: 100 });
+    ok(lt.r.left === 3 && lt.r.count === 0 && lt.r.cards === 0 && lt.r.ms < 120, `(e) past its whole time the walk stops, and the conversations it did not finish are said (${lt.r.left})`);
+    const swapped = big(3000); setImmediate(() => { swapped._normalizer = new Mm([], {}); });
+    const began = big(2000); setImmediate(() => { began._rebuildPromise = Promise.resolve(); });
+    const mv = await HRC.reading([swapped, began, big(500)], { clock: () => 0, weigh: (m) => m.w });
+    ok(mv.moved === 2 && mv.count === 1 && mv.cards === 500 && mv.left === 0, `(e) a conversation rebuilt between two turns, and one whose rebuild has begun, are left out and said (${mv.moved}); the next one is read`);
+    const twice = [HRC.reading([big(2500)], { clock: () => 0 }), HRC.reading([big(10)], { clock: () => 0 })];
+    ok(twice[0] === twice[1] && (await twice[1]).cards === 2500, '(e) a walk asked while one goes joins it');
+    const kept = HRC.census([]).window, endedW = HRC.reading([big()], { clock: () => 0 }); HRC.stop();
+    ok(await endedW === kept && HRC.census([]).window === kept, '(e) the hub\'s stop ends the walk between two turns; the answer before it stands');
+    HRC.resetStop();
+    const told = [], odd = { clock: () => 0, weigh() { throw new Error('an odd card'); } }; HRC.setJournal((l) => told.push(l));
+    const f1 = await HRC.reading([big(5)], odd), f2 = await HRC.reading([big(5)], odd); HRC.setJournal(null);
+    ok(f1 === kept && f2 === kept && told.length === 1 && told[0].includes('the reading over the cards failed') && told[0].includes('an odd card'), `(e) a walk that fails keeps the answer before it and says so once (${told.length} line for two)`);
+
+    // (f) THE SAMPLER: the walk after every tenth census, never awaited and outside its timed part; figures alone; the journal's words
+    await HRC.reading(scene().values(), still);
+    let ms = 0, k = 0; const asked = [], lines = [], hung = [];
+    const smp8 = SAMPLER.create({ readMainMemory: () => main, readSmapsText: () => null, ask: () => [], now: () => T + 3 * MIN, hr: () => ms, hourEvery: 6, log: { log: (l) => lines.push(l), warn() { } },
+      histories: () => { const r = HRC.census(scene().values()); return { ...r, window: { ...r.window, names: [SECRET], by: [...r.window.by, { label: 'A new agent', held: 1, id: SECRET }], noHome: [...r.window.noHome, { kind: TITLE, count: 1, chars: 1 }] } }; },
+      cards: () => { asked.push(k); ms += 1000; return new Promise(() => { hung.push(1); }); } });
+    let c8 = null, spent = 0;
+    for (k = 0; k < 22; k++) { c8 = await smp8.sample(); spent += c8.loopMs; await new Promise((r) => setImmediate(r)); }
+    ok(J(asked) === '[10,20]' && hung.length === 2 && spent === 0 && c8.histories.window.cards === 69, `(f) twenty-two censuses start the walk twice (${J(asked)}); a walk that never ends holds none of them, and its time is not in what they say they held the loop; the last answer rides the row`);
+    ok(!J(c8.histories).includes(SECRET) && !J(c8.histories).includes(TITLE) && !('names' in c8.histories.window) && c8.histories.window.noHome[2].kind === 'other' && !lines.some((l) => l.includes(SECRET) || l.includes(TITLE)), '(f) no conversation\'s name or id in the row or the lines, even one handed in');
+    const WANT = ['[memory] cards: 8 conversations hold 69 M characters in 69 cards (138 M were fed to them; 0 M in 0 cards with a person\'s picture); Claude Code 59 M held, 118 M fed, 37 M above the window; Codex 5 M held, 10 M fed, 1 M above the window; OpenCode 5 M held, 10 M fed, 1 M above the window; whole conversations whose running word stands though the turn is over: 9 M in 1, of them held by nothing else: 9 M in 1; whose turn\'s end was never read: 2 M in 1; counted 3 min before in 1 loop turn, the longest 0 ms; not counted: 0 left, 1 moved',
+      '[memory] above a window of the newest 4 M: 39 M in 7 conversations, 39 cards; shown 10 M in 1, asking 2 M in 1, a turn running 4 M in 1, just left 1 M in 1, held by the running word alone though the turn is over 5 M in 1, may go now 16 M in 1, held otherwise 1 M in 1; past 8 M held: 31 M in 3; in a running turn: 2 M in 1; other windows: 2 M leaves 53 M in 7, 4 M leaves 39 M in 7, 8 M leaves 19 M in 3, 16 M leaves 4 M in 1',
+      '[memory] a cut there would keep 3 owed cards (ask 1, task 1, queue 1, offer 0, open 0; 1 presumed ended, 1 with no line; 3 M); stopping at the oldest open question it would let go 32 M; refused today for: its agent keeps no file lines 2 M in 2, on a paired machine 1 M in 1, an older page 4 M in 1, a rewind out 1 M in 1, an unread message 2 M in 1, a card no file line gives back 10 M in 1, an owed card with no line 5 M in 1, the running turn itself 2 M in 1; for none of these: 16 M in 1; cards no file line can come for: result-line 1 (1 M), user/undelivered 1 (1 M); a line asked for and not found: assistant/text 1 (1 M); no line asked for yet (this says nothing of the file): assistant/text 5 (5 M), tool 1 (1 M), user/text 1 (1 M)',
+      '[memory] beside the cards: parsed file tails 15 MB in 2 (10 MB in 1 above the window); sent frames 3 M in 1 (3 M in 1 on no page); output rings 2 M in 1, their parsed copies of 0 M in 0; helpers\' views 3 M in 1, their records 2 M in 1'];
+    const words = HC.linesOf(HC.rowOf(HAND), T + 3 * MIN), off = words.findIndex((l, i) => l !== WANT[i]);
+    ok(words.length === 4 && off < 0, `(f) the journal's four lines, word for word${off < 0 ? '' : ` — line ${off + 1}: «${words[off]}»`}`);
+    const hours = lines.filter((l) => /census, up/.test(l)), cardLines = lines.filter((l) => l.startsWith('[memory] cards: '));
+    ok(hours.length === 3 && cardLines.length === 3 && lines.length === 15 && J(HC.linesOf(null, T)) === '[]' && HC.rowOf(null) === null, `(f) they follow the hourly census line (${hours.length} hours, ${lines.length} lines), and a census with no reading says nothing of it`);
+    const many = one(Array.from({ length: 40 }, (_, i) => card({ id: 'v:s' + i, role: 'system', noticeKind: 'kind-' + i, w: i < 4 ? 4 * MB : i })).reverse(), {}, { window: { keep: 1, trimAt: 1 } });
+    ok(many.noHome.length === HC.KINDS_MAX && many.noHome[HC.KINDS_MAX - 1].kind === 'other' && many.noHome.reduce((n, x) => n + x.count, 0) === many.noHomeAll.count, `(f) a table names ${HC.KINDS_MAX - 1} kinds at most, the rest summed: every card is still counted (${many.noHomeAll.count})`);
+    ok(gateOf(/cards: \(\) => require\('\.\/src\/server\/history-release\.js'\)\.reading\(activeSessions\.values\(\)\)/.test(read('server.js'))), '(f) server.js hands the sampler the walk over the live conversations');
+  } finally { HRC.wire(null); HRC.setNow(null); HRC.resetStop(); SS.jsonlCacheClear(); }
 }
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
