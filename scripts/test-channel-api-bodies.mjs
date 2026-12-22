@@ -4,9 +4,8 @@
 // BODY IS ITS OWN FILE (data/channels/api-bodies/<id>.body, mode 0600): written once, off the loop, before the record names it; re-read at
 // the send and checked against the approved digest byte for byte; removed with its proposal; an older record with a body inside still
 // reads, and its body moves to its file once — a person's press writes a record whose size does not grow with the bodies waiting.
-//   ⑧ the record small, the files byte for byte, the exact bytes sent, a changed or missing file refused, an older record moved, a press on
-//     storage placed slow (the stand-in writer's own thread) under a 4th of the release's record measured in the same run, removed with
-//     its proposal
+//   ⑧ the record small, the files byte for byte, the exact bytes sent, a changed or missing file refused, an older record moved, what a
+//     press handles on the loop COUNTED (主开发 r15124: never a timing), removed with its proposal
 //   ⑨ the reader round wdfd8f27c's legs: a body the storage cannot keep (the call, a resubmit), a shorter file, a passing read error (the
 //     card stays pending), the daily budget asked again after the write, THE ROAD BACK (the release's own thaw refuses the tip's record)
 // Split from test-channel-api-cards (its ⑦ — the views — stays there): the two together read past the fast tier's 10 s.
@@ -20,20 +19,19 @@ import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
-// law 1 of the release laws: a control whose PLANT was not witnessed is a named, counted skip — never a red, never a green
-let skipped = 0;
-const site8 = (witnessed, name, why, judge) => { if (witnessed) return judge(); skipped++; console.log(`  ⊘ SKIP ${name} — ${why}`); };
-const SLACK = 4;   // a hold judged against the release's own code measured in the same run: the cure under a 4th of it
 const nullW = () => ({ dirty() { }, flushSync: () => ({ written: [], left: [] }), durable: () => Promise.resolve(true), pending: () => false, forget() { }, whyNotDurable: () => null });
 
 // ── ⑧ r5729 (2 of 2) ── A PERSON's PRESS WRITES A RECORD WHOSE SIZE DOES NOT GROW WITH THE BODIES WAITING: a body is its proposal's OWN
 //     FILE (channels/api-bodies/<id>.body, mode 0600) — written once, off the loop, before the record names it; re-read at the send and
 //     checked against the approved digest byte for byte; removed with its proposal; an older record with a body inside still reads, and its
 //     body moves to its file once (the digest unchanged). The storage is placed SLOW by the stand-in writer's own thread (its `rate`: 40 ms
-//     per MiB written — the release's 16.8 MB record took 640 ms a write there), never load: a press (the route's look-up, Approve, the
-//     sync its broadcast runs) holds the loop under a 4th of the release's record measured in the same run — the probe read 1946–2018 ms there (zz-probe-capi-hold, machine 2) — and
-//     stays durable before it answers (r5041). RED (in a copy): the release's record, the bodies inside it
-console.log('⑧ r5729 a body is its proposal\'s own file: the record stays small, a press on slow storage holds the loop under a 4th of the release\'s, the send re-reads the bytes and checks them');
+//     per MiB written), never load: a press (the route's look-up, Approve, the sync its broadcast runs) stays durable before it answers (r5041).
+//     WHAT A PRESS HANDLES ON THE LOOP IS COUNTED (主开发 r15124; two holds of one run were compared until then, and a loaded runner read 36 ms
+//     against 130: red once, run 50957914090): every piece of bytes one call encodes, joins, parses, hashes, reads or writes on this thread, with
+//     its turn (loopWork). The LAW: the body PRESSED is read once, off the loop, then encoded, joined and hashed once each — its digest's own
+//     check, one body of at most 1 MiB; no other piece passes the small record's bound, no other body is read. RED by the same count (in a
+//     copy): the release's record, the bodies inside it — each press joins all twelve in one piece. The time is printed, judged by nobody
+console.log('⑧ r5729 a body is its proposal\'s own file: the record stays small, a press handles one body on the loop however many wait, the send re-reads the bytes and checks them');
 {
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const { anchored, scratchDir } = await import('./scratch.mjs');
@@ -71,8 +69,29 @@ console.log('⑧ r5729 a body is its proposal\'s own file: the record stays smal
     await cards.sync();
     return { dataDir, api, cards, ids, bodies, sent, A, B };
   };
-  const monitor = () => { let last = performance.now(), max = 0, on = true; const tick = () => { const t = performance.now(); if (t - last > max) max = t - last; last = t; if (on) setImmediate(tick); }; setImmediate(tick); return () => { on = false; const t = performance.now(); if (t - last > max) max = t - last; return max; }; };
-  const press = async (Wd, id) => { const stop = monitor(); const cur = (Wd.api.ownerView().proposals || []).find((p) => p.id === id); const r = await Wd.api.approve(id, { by: 'user', digest: cur.digest }); await Wd.cards.sync(); return { hold: stop(), ok: r.ok, notOnDisk: !!r.notOnDisk, code: r.code || null }; };
+  const SMALL = 256 * 1024, ONE = Math.ceil(MB / 3) * 4 + 4096;   // the small record's bound (leg (a)'s); one body's frozen text: its base64 and its request's line
+  /** What this thread handles until the returned stop(): every tapped call's bytes with its loop turn, the body files read (off the loop), the longest turn's ms (printed only). */
+  const loopWork = () => {
+    const P = [], reads = [], back = []; let turn = 0, on = true, last = performance.now(), hold = 0;
+    const beat = () => { const t = performance.now(); if (t - last > hold) hold = t - last; last = t; };
+    const tick = () => { beat(); turn++; if (on) setImmediate(tick); }; setImmediate(tick);
+    const sizeOf = (x) => (typeof x === 'string' ? x.length : typeof x === 'number' ? x : x && typeof x.byteLength === 'number' ? x.byteLength : 0);
+    const tap = (o, k, what, of) => { const f = o[k]; o[k] = function (...a) { const r = f.apply(this, a); P.push({ what, bytes: sizeOf(of(a, r)), turn }); return r; }; back.push(() => { o[k] = f; }); };
+    tap(JSON, 'stringify', 'joined', (a, r) => r); tap(JSON, 'parse', 'parsed', (a) => a[0]); tap(Buffer, 'concat', 'joined', (a, r) => r); tap(Buffer.prototype, 'toString', 'encoded', (a, r) => r);
+    tap(Object.getPrototypeOf(require('crypto').createHash('sha256')), 'update', 'hashed', (a) => a[0]);
+    for (const k of ['readFileSync', 'readSync']) tap(fs, k, 'read', (a, r) => r);
+    for (const k of ['writeFileSync', 'appendFileSync']) tap(fs, k, 'written', (a) => a[1]);
+    tap(fs, 'writeSync', 'written', (a, r) => r);
+    const rf = fs.promises.readFile; fs.promises.readFile = function (f, ...a) { if (String(f).includes(path.join('channels', 'api-bodies') + path.sep)) reads.push(path.basename(String(f))); return rf.call(this, f, ...a); }; back.push(() => { fs.promises.readFile = rf; });
+    return () => {
+      on = false; beat(); for (const f of back) f();
+      const turns = new Map(); for (const x of P) turns.set(x.turn, (turns.get(x.turn) || 0) + x.bytes);
+      return { hold, piece: Math.max(0, ...P.map((x) => x.bytes)), turn: Math.max(0, ...turns.values()), big: P.filter((x) => x.bytes > SMALL).map((x) => `${x.what} ${x.bytes}`), reads };
+    };
+  };
+  /** THE LAW of one press (above): the pressed body's own three pieces at most, each at most one body's text, in one turn or several; nothing else big; its file alone read. */
+  const oneBody = (x) => x.big.length <= 3 && x.piece <= ONE && x.turn <= 3 * ONE + SMALL && x.reads.length === 1 && x.reads[0] === `${x.id}.body`;
+  const press = async (Wd, id) => { const stop = loopWork(); let r = null, w = null; try { const cur = (Wd.api.ownerView().proposals || []).find((p) => p.id === id); r = await Wd.api.approve(id, { by: 'user', digest: cur.digest }); await Wd.cards.sync(); } finally { w = stop(); } return { id, ...w, ok: r.ok, notOnDisk: !!r.notOnDisk, code: r.code || null }; };
   const recFile = (d) => path.join(d, 'channels', 'api-proposals.json');
   // (a) the record and the files
   const ctl1 = sub8('ctl'), S1 = STAND.make(ctl1), SW1 = SW.create({ log: quiet, workerPath: S1.path });
@@ -93,25 +112,27 @@ console.log('⑧ r5729 a body is its proposal\'s own file: the record stays smal
   const v5 = W1.api.ownerView().proposals.find((p) => p.id === W1.ids[5]);
   ok(!!(exact && s3.code === 'api_frozen_mismatch' && s5.code === 'api_frozen_mismatch' && /not on disk any more/.test(v5.reason || '') && W1.sent.length === 1),
     '⑧ Approve sends EXACTLY the body\'s bytes (re-read from its file); a body changed by one byte on disk after the card was drawn runs nothing (the digest, byte for byte), and one whose file is gone runs nothing and says so («not on disk any more»)', { exact, s3: s3.code, s5: s5.code, r5: v5.reason, sent: W1.sent.length });
-  // (b) THE PRESS on slow storage (placed), and its red
+  // (b) THE PRESS on slow storage (placed), what it handles on the loop, and its red (a record of the release's size: no slow storage needed, its count is the witness)
   const pressWorld = async (Orch, given = null) => {
     let S, W, Wd, ids;
     if (given) ({ S, W, Wd, ids } = given);
     else { const ctl = sub8('ctl'); S = STAND.make(ctl); W = SW.create({ log: quiet, workerPath: S.path }); Wd = await world8(Orch, { writer: W }); await W.durable(recFile(Wd.dataDir)); ids = Wd.ids.slice(2, 3); }
-    S.rate('api-proposals.json', 40);
+    if (given) S.rate('api-proposals.json', 40);
     const runs = [];
     for (const id of ids) runs.push(await press(Wd, id));
     const applied = S.applied('api-proposals.json').filter((x) => x.startsWith('rate:'));
     try { W.stop(); } catch { }
-    return { Wd, runs, hold: Math.max(...runs.map((x) => x.hold)), landed: runs.every((x) => x.ok && !x.notOnDisk), applied, size: fs.statSync(recFile(Wd.dataDir)).size };
+    return { Wd, runs, hold: Math.max(...runs.map((x) => x.hold)), piece: Math.max(...runs.map((x) => x.piece)), turn: Math.max(...runs.map((x) => x.turn)), landed: runs.every((x) => x.ok && !x.notOnDisk), applied, size: fs.statSync(recFile(Wd.dataDir)).size };
   };
   const pc = await pressWorld(ORCH, { S: S1, W: SW1, Wd: W1, ids: W1.ids.slice(6, 9) });   // the first world, 3 presses
   ok(!!(pc.landed && pc.applied.length >= 1),
     `⑧ a person's press on storage placed slow (40 ms per MiB written, witnessed: ${pc.applied.slice(-3).join(' ')}): 3 presses, the record ${pc.size} bytes, each durable before its answer (r5041)`, { runs: pc.runs, applied: pc.applied, size: pc.size });
   const pr = await pressWorld(RelOrch);
-  const wit = pr.applied.some((x) => Number(x.split(':')[1]) >= 300);
-  site8(wit, 'CONTROL ⑧ (the release\'s record — the bodies inside it — in a copy)', `the storage's rate was not applied to a release-sized record (${pr.applied.join(' ')})`, () => ok(!!(pc.hold * SLACK < pr.hold),
-    `⑧ a press holds the loop ${pc.hold.toFixed(1)} ms at most — under a ${SLACK}th of the release's record (the bodies inside it, in a copy) on the same slow storage in this run: ${(pr.size / MB).toFixed(1)} MB, a press ${pr.hold.toFixed(1)} ms (witnessed: ${pr.applied.slice(-2).join(' ')}; the probe read the release 1946–2018 ms there) — the release red`, { cure: pc.hold, release: pr.hold, size: pr.size }));
+  console.log(`  · the loop's longest turn in a press: ${pc.hold.toFixed(1)} ms, with the release's record ${pr.hold.toFixed(1)} ms (${(pr.size / MB).toFixed(1)} MB) — printed, judged by nobody`);
+  ok(pc.runs.length === 3 && pc.runs.every(oneBody),
+    `⑧ a press handles ONE body on the loop, a dozen filed: its own file alone read (off the loop), then encoded, joined and hashed once each for its digest — the largest piece ${pc.piece} bytes (one body's text at most ${ONE}), the largest turn ${pc.turn}; no other piece over ${SMALL}`, pc.runs.map((x) => ({ piece: x.piece, turn: x.turn, big: x.big, reads: x.reads.length })));
+  ok(pr.runs.length === 1 && !pr.runs.some(oneBody) && pr.piece >= 12 * MB,
+    `⑧ RED by the same count (the release's record, the bodies inside it, in a copy): a press joins all twelve in one piece of ${pr.piece} bytes, ${pr.turn} in one turn`, pr.runs.map((x) => ({ piece: x.piece, turn: x.turn, big: x.big, reads: x.reads.length })));
   // (d) an older record (filed by the release's own road: the body inside) still reads, and its body MOVES to its file — the digest unchanged
   const old = await world8(RelOrch, { n: 2 });
   const oldRec = JSON.parse(fs.readFileSync(recFile(old.dataDir), 'utf8')), oid = old.ids[1], odig = oldRec.proposals[oid].frozen.digest;
@@ -195,5 +216,4 @@ console.log('⑧ r5729 a body is its proposal\'s own file: the record stays smal
   for (const x of [W1, pr.Wd, now8, many]) { try { x.api.close(); x.cards.stop(); } catch { } }
 }
 
-if (skipped) console.log(`\n${skipped} skipped (named above)`);
 report();
