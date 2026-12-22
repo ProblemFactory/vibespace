@@ -31,7 +31,7 @@ const AGENT = ['agentd.js', 'attach-cli.js', 'stream-screen.js', 'stream-mac.js'
 const OWN = 'own words';   // the status, the names and the values are the hub's own, or read by a rule that lets nothing else through
 // [file, heads, raws, asks, how, why]
 const ROWS = [
-  ['server.js', 2, 2, 0, OWN, 'the metrics door; the refusals of a socket: a 401 and a 400, written whole'],
+  ['server.js', 2, 1, 0, OWN, 'the metrics door; the refusal of a socket: a 401, written whole'],
   ['src/agentd/ws-min.js', 0, 0, 1, OWN, 'a handshake of the agent\'s own dial: its names are written here, its values are the pairing\'s'],
   ['src/app-serve.js', 0, 0, 2, OWN, 'an app\'s files fetched from the address of its catalogue: two lines, written here'],
   ['src/claude-oat-probe.js', 15, 3, 0, OWN, 'the loopback mock a new Claude Code is checked against: a process of its own, every answer written here'],

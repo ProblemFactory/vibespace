@@ -1530,7 +1530,7 @@ hub.attachToServers('upgrade', (req, socket, head) => { // BOTH servers (http + 
   } else if (pathname.startsWith('/proxy/')) {
     if (!auth.requestAuthed(req)) return deny();
     auth.holdSocket(req, socket);
-    require('./src/server/live-socket.js').holdRawSocket(socket, 'the embedded browser\'s proxy'); if (proxyPass.schemeRefused(req.url, '/proxy/')) { socket.resume(); socket.end('HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n'); return undefined; }   // row B-e351 (r10190): held before the hand-off — unblocker 2.3.1 holds it only once the upstream answered; and before the refusal, whose socket stands until the browser has read it   // B-9d93 P1 M1 (r11830): only http and https reach the package
+    require('./src/server/live-socket.js').holdRawSocket(socket, 'the embedded browser\'s proxy'); if (proxyPass.schemeRefused(req.url, '/proxy/')) { require('./src/server/proxy-pass.js').endSocketWith(socket, 400); return undefined; }   // row B-e351 (r10190): held before the hand-off — unblocker 2.3.1 holds it only once the upstream answered; and before the refusal, whose socket stands until the browser has read it   // B-9d93 P1 M1 (r11830): only http and https reach the package
     require('./src/server/tailnet-door.js').upgrade(unblocker)(req, socket, head);   // B-9d93 U1: the hub's sign-in cut before the package's onUpgrade
   } else if (desktopStream.upgradeId(pathname)) {
     // /api/vnc (the singleton desktop) + /api/desktop/<id>/stream: ONE bridge, cookie auth checked inside

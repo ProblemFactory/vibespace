@@ -506,9 +506,13 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
   const onUpgrade = function onUpgrade(req, socket, head) {
     const ask = { data: null };
     asks.set(socket, ask);
-    inst.onUpgrade(req, socket, head);   // what it throws is the door's to answer
+    try { inst.onUpgrade(req, socket, head); } catch (err) {   // the door's to answer; a request it had made already ends here, heard by nobody
+      const made = ask.data && ask.data.remoteRequest;
+      if (made) { made.removeAllListeners('error'); made.on('error', () => { }); made.destroy(); }
+      throw err;
+    }
     const asked = ask.data && ask.data.remoteRequest;
-    if (!asked) return;   // an address that names no site: the package has answered
+    if (!asked) return overAfter(socket, boundMs);   // an address that names no site: the package has answered
     asked.once('upgrade', (site, line) => {
       let late = null, open = 2;
       const other = () => { if (late) return; late = setTimeout(() => { socket.destroy(); line.destroy(); }, boundMs); if (late.unref) late.unref(); };
@@ -519,13 +523,13 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
     let over = false;
     const first = () => { if (over) return false; over = true; clearTimeout(bound); for (const e of ['end', 'close']) socket.removeListener(e, left); return true; };
     const left = () => { if (first()) { asked.destroy(); socket.destroy(); } };
-    const failed = (err) => { if (first()) { asked.destroy(); endSocketPlainly(socket, err, tell); } };
+    const failed = (err) => { if (first()) { asked.destroy(); endSocketPlainly(socket, err, tell, boundMs); } };
     const unanswered = () => failed(Object.assign(new Error('no handshake'), { code: 'ECONNRESET' }));
     const bound = setTimeout(unanswered, socketMs); if (bound.unref) bound.unref();
     for (const e of ['end', 'close']) socket.once(e, left);
     asked.removeAllListeners('error');   // the package's own prints the error whole, the site's address with it, at every try
     asked.on('error', failed).once('close', unanswered);
-    asked.once('response', (site) => { if (first()) { site.destroy(); endSocketWith(socket, site.statusCode >= 200 && site.statusCode < 600 ? site.statusCode : 502); } });
+    asked.once('response', (site) => { if (first()) { site.destroy(); endSocketWith(socket, site.statusCode >= 200 && site.statusCode < 600 ? site.statusCode : 502, boundMs); } });
     asked.once('upgrade', first);
   };
   return Object.assign(proxied, { onUpgrade });
@@ -775,14 +779,21 @@ const clientAddr = (req) => normIp(req && req.socket && req.socket.remoteAddress
 const ledgerRouteOf = (p) => { const s = String(p || ''); return s.startsWith(PREFIX) ? PREFIX.slice(0, -1) : (s.split('/').slice(0, 4).join('/') || '/'); };
 /** a socket door's failure (a throw of the package's onUpgrade): the plain reply's status by its kind (r12105's table; a throw with no
  *  code is 500) on the socket, no body; the failure's journal line by its sayer (r12108) */
-function endSocketPlainly(socket, err, say) {
+function endSocketPlainly(socket, err, say, boundMs) {
   if (say) { try { say(err); } catch { /* the answer first */ } }
-  endSocketWith(socket, FAILURE_KINDS[failureKind(err)].status);
+  endSocketWith(socket, FAILURE_KINDS[failureKind(err)].status, boundMs);
 }
-/** a socket's ask answered with a status and no body, its connection over: what the browser goes on writing is read to its end by nobody (left
- *  unread, its own end behind it is never heard, and the connection stands for good) */
-function endSocketWith(socket, st) {
-  try { if (typeof socket.resume === 'function') socket.resume(); socket.end(`HTTP/1.1 ${st} ${http.STATUS_CODES[st] || ''}\r\nContent-Length: 0\r\n\r\n`); } catch { try { socket.destroy(); } catch { /* gone */ } }
+/** a socket whose answer is written: what the browser goes on writing is read to its end by nobody (left unread, its own end behind it is never
+ *  heard, and the connection stands for good); a browser that never ends its side has `boundMs` */
+function overAfter(socket, boundMs = ANSWER_BOUND_MS) {
+  if (typeof socket.resume === 'function') socket.resume();
+  if (typeof socket.once !== 'function' || socket.destroyed) return;
+  const late = setTimeout(() => socket.destroy(), boundMs); if (late.unref) late.unref();
+  socket.once('close', () => clearTimeout(late));
+}
+/** a socket's ask answered with a status and no body, its connection over */
+function endSocketWith(socket, st, boundMs) {
+  try { overAfter(socket, boundMs); socket.end(`HTTP/1.1 ${st} ${http.STATUS_CODES[st] || ''}\r\nContent-Length: 0\r\n\r\n`); } catch { try { socket.destroy(); } catch { /* gone */ } }
 }
 function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = null, hubAddrs = ownAddresses, isTailnetName = () => false, now = Date.now, max = MAX_LIVE, langOf = () => 'en', log = console, lookupMs = LOOKUP_MS, socketAnswerMs = SOCKET_ANSWER_MS, envProxy = envProxyOn, mono = () => performance.now(), keyOf = lawKey } = {}) {
   /** r12346 S6: the clause a sealed page's NETWORK failure (a name, a site) adds where the hub's own road uses its environment's proxy */
@@ -977,4 +988,4 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   return { mint, keep, live, door, upgrade, schemeRefused, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size), learned: () => [...learnedNames.keys()] };   // schemeRefused too: server.js's upgrade dispatcher asks it of this object for every socket of the own road
 }
 
-module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, answered, faultSayer, headFits, endBroken, headOf, ANSWER_FAULTS, ANSWER_BOUND_MS, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, UNREAD_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS, NO_MARK_SEAL, DOCUMENT_ACCEPT, noMarkSubresource, COOKIE_PRELUDE, STORAGE_PRELUDE, STORAGE_HOLD_MAX, DOCUMENT_TAGS, DOCUMENT_DESTS, documentAsked, documentStart, storagePrelude };
+module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, endSocketWith, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, answered, faultSayer, headFits, endBroken, headOf, ANSWER_FAULTS, ANSWER_BOUND_MS, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, UNREAD_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS, NO_MARK_SEAL, DOCUMENT_ACCEPT, noMarkSubresource, COOKIE_PRELUDE, STORAGE_PRELUDE, STORAGE_HOLD_MAX, DOCUMENT_TAGS, DOCUMENT_DESTS, documentAsked, documentStart, storagePrelude };
