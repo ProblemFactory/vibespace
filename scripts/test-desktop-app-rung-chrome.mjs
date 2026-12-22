@@ -15,6 +15,9 @@
 //      desktop client's ~700 px split pane scales the picture (chip "(pinned)"), screenshot = 1600×900, click --at 1500,800
 //      lands at xdotool getmouselocation x:1500 y:800; `size <h> auto` unpins
 //     own window — PNGs for the owner (beside.png, beside-phone.png in VIBESPACE_RUNG_PNG_DIR when set)
+//   ④d B-dbb4 (r15494): the pinned browser's two popups, each found by its title in its display's own window tree: in the picture or
+//      named as its place asks (scripts/lib/popup-naming.mjs), DRAWN in it at that place, its own image and its own keys by its own
+//      handle, named or not; a popup left out is named, and a key it hears is said to be there
 //   ④ D6: the session ends ⇒ both of its browsers stop (why opener-ended); the throwaway profile is removed, the
 //     --keep-profile one is kept
 import { execSync, execFileSync, spawn, execFile } from 'node:child_process';
@@ -28,6 +31,7 @@ import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, 
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import { holdGroup, endGroup, signalGroup, endId, procIds } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { MAIN_TITLE, POPUP_TITLE, mainWindowOf, standsAt, placesOf, sayingOf, judgeNaming, noteFault, sameRows, popupHandle, pngPixels, drawnShares } from './lib/popup-naming.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
@@ -94,8 +98,9 @@ const KEYS_JS = (w) => `<script>addEventListener('keydown', (e) => { fetch('/key
 // more drawn over the main; a pick reports itself (/pick?v=<value>). A THIRD click on the button opens nothing (the leg's aim into
 // the main page)
 const SELECT_HTML = '<select id="pick" style="position:fixed;left:20px;top:20px;z-index:2;font-size:20px;width:240px" onchange="fetch(\'/pick?v=\' + this.value)">' + ['one', 'two', 'three', 'four', 'five', 'six'].map((v) => `<option value="${v}">${v}</option>`).join('') + '</select>';
-const POPUPS_HTML = '<!doctype html><title>Popups</title><button id="open" style="position:fixed;inset:0;width:100%;height:100%;font-size:40px" onclick="var n = (window.__n = (window.__n || 0) + 1); if (n > 2) return; (window.__pops = window.__pops || []).push(n === 1 ? window.open(\'/p1\', \'p1\', \'left=0,top=0,width=520,height=620\') : window.open(\'/p2\', \'p2\', \'left=3200,top=2400,width=420,height=320\'))">Open the sign-in windows</button>' + SELECT_HTML + KEYS_JS('main');
-const page = http.createServer((req, res) => { hits.push({ url: req.url, ua: req.headers['user-agent'] || '' }); res.setHeader('Content-Type', 'text/html; charset=utf-8'); if (String(req.url).startsWith('/popups')) return res.end(POPUPS_HTML); if (/^\/p[12]\b/.test(String(req.url))) return res.end(`<!doctype html><title>Sign in – stand-in ${String(req.url).slice(2, 3)}</title><h1>Sign in</h1>${KEYS_JS('p' + String(req.url).slice(2, 3))}`); res.end('<!doctype html><title>E2A rung page</title><h1>Hello rung</h1><button>Press me</button>'); });
+const POPUP_GROUND = { 1: 'rgb(176, 48, 48)', 2: 'rgb(48, 80, 176)' }; // each popup its own ground: its pixels are nobody else's (the drawn leg)
+const POPUPS_HTML = `<!doctype html><title>${MAIN_TITLE}</title>` + '<button id="open" style="position:fixed;inset:0;width:100%;height:100%;font-size:40px" onclick="var n = (window.__n = (window.__n || 0) + 1); if (n > 2) return; (window.__pops = window.__pops || []).push(n === 1 ? window.open(\'/p1\', \'p1\', \'left=0,top=0,width=520,height=620\') : window.open(\'/p2\', \'p2\', \'left=3200,top=2400,width=420,height=320\'))">Open the sign-in windows</button>' + SELECT_HTML + KEYS_JS('main');
+const page = http.createServer((req, res) => { hits.push({ url: req.url, ua: req.headers['user-agent'] || '' }); res.setHeader('Content-Type', 'text/html; charset=utf-8'); if (String(req.url).startsWith('/popups')) return res.end(POPUPS_HTML); if (/^\/p[12]\b/.test(String(req.url))) return res.end(`<!doctype html><title>${POPUP_TITLE(String(req.url).slice(2, 3))}</title><body style="background:${POPUP_GROUND[String(req.url).slice(2, 3)]}"><h1>Sign in</h1>${KEYS_JS('p' + String(req.url).slice(2, 3))}`); res.end('<!doctype html><title>E2A rung page</title><h1>Hello rung</h1><button>Press me</button>'); });
 await new Promise((r) => page.listen(PAGE_PORT, '127.0.0.1', r));
 const appsOf = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps); } catch { return []; } };
 let srv2 = null, srv2Held = null;   // the hub started again at the end (e2b r3)
@@ -302,9 +307,33 @@ try {
   const shot2 = path.join(PNG_DIR || scratch('da-rung-png'), 'e2c-pixels-screenshot.png'); let ss2 = null, dims2 = null;
   await until(async () => { ss2 = await cli('vibespace-window', ['screenshot', H2, '--out', shot2]); dims2 = pngDims(shot2); return dims2 && dims2[0] === 1920 && dims2[1] === 1080 ? true : null; }, 90000, 3000);
   check(`e2c: vibespace-window screenshot of the --mode pixels browser is exactly 1920×1080 (${dims2 ? dims2.join('×') : 'no PNG'})`, !!dims2 && dims2[0] === 1920 && dims2[1] === 1080, { ss2, dims2 });
+  // THE SECOND BROWSER'S OWN DISPLAY, READ BY THE SUITE (主开发 r15494): the app's windows as the keeper's `windows` answers them
+  // (title, X id, place, mapped). The leg below once took a popup from the image's words, true only while the main window stood
+  // off its display's corner; it takes each popup from this tree now, and judges the words by where the windows stand
+  // (scripts/lib/popup-naming.mjs)
+  const PIN2 = { w: 1920, h: 1080 };
+  const xenv2 = { ...baseEnv, DISPLAY: (rec2 && rec2.display) || '', XAUTHORITY: path.join(wt, 'data', 'desktop-apps', String(H2), 'Xauthority') };
+  const x2 = (args) => new Promise((resolve) => execFile('xdotool', args, { env: xenv2, timeout: 5000 }, (e, out) => resolve(e ? `unread (${e.code ?? 'error'})` : String(out).trim())));
+  const rows2 = async () => { const r = await D.enumerateWindows({ display: xenv2.DISPLAY, authFile: xenv2.XAUTHORITY, env: xenv2 }); return r.ok ? D.seamlessWindows(r.windows).map(D.appWindowRow) : null; };
+  const placesIn = (rows) => placesOf(rows || [], { app: H2, pin: PIN2 });
+  const placesText = (ps) => ps.map((p) => `«${POPUP_TITLE(p.n)}» ${p.row ? `${p.handle} ${p.row.w}x${p.row.h}+${p.row.x}+${p.row.y}, ${p.place}` : 'not listed once'}`).join('; ');
+  // an act judged by the windows' places: the tree right before it and right after it are the same, else the act is made again
+  const steady = async (what, act) => {
+    let made = null;
+    for (let i = 0; i < 8; i++) { const before = await rows2(); made = await act(); const rows = await rows2(); if (sameRows(before, rows)) return { still: true, rows, made }; await sleep(500); }
+    console.log(`    (${what}: a window moved between the two reads of the tree in each of 8 tries)`);
+    return { still: false, rows: null, made };
+  };
+  let main2 = null;
+  // three runs at one tree read this window at 10,10, 10,10 and 0,0 right after the popups opened: the keeper's look at a watched window
+  // comes every 5 s, so the corner is WAITED for, and its fit lines are printed
+  const stood = await until(async () => { main2 = mainWindowOf(await rows2()); return standsAt(main2, PIN2); }, 90000, 500);
+  for (const l of srvLog.join('').split('\n').filter((x) => H2 && x.includes(H2) && /pinned|fitted|cannot fit/.test(x)).slice(-8)) console.log(`  · server (the browser pinned from launch): ${l.trim().slice(0, 220)}`);
+  check(`B-dbb4 the main window of the browser pinned from launch stands at its display's corner at the pinned size, where the fit aims (${main2 ? `${main2.w}x${main2.h}+${main2.x}+${main2.y}` : 'not on the display'})`, stood === true, main2);
+  check('CONTROL: a main window 10 px off the corner, or one pixel short of the pinned size, does not stand there', !!main2 && !standsAt({ ...main2, x: 10, y: 10 }, PIN2) && !standsAt({ ...main2, h: PIN2.h - 1 }, PIN2), main2);
   // B-dbb4 unit 2 (r772), THE STAND-IN on the REAL chromium: a click opens the page's two popups; THE LAW — every window of the
-  // app is either IN the image or NAMED with its own handle (never a silent stay on the first window), and a named window's own
-  // handle gives THAT window's image. Printed whole (a MEASURE of where xpra puts a popup the page placed)
+  // app is either IN the image or NAMED with its own handle (never a silent stay on the first window), and a window's own handle
+  // gives THAT window's image. Printed whole (a MEASURE of where xpra puts a popup the page placed)
   {
     // the box run (int361 row 39, 5b4176f46): a real Chrome's popup blocker lets ONE window.open use a click's activation — the
     // second never opened (the server saw /p1 alone). The page opens one popup a click; the leg clicks twice, each popup waited for
@@ -314,87 +343,160 @@ try {
     const ckP2 = await cli('vibespace-window', ['click', H2, '--at', '960,540']);
     const opened = opened1 && await until(async () => (hits.slice(hits0).some((h) => /^\/p2\b/.test(h.url)) ? true : null), 30000, 500);
     check(`B-dbb4 stand-in: two REAL clicks on the page opened its two top-level popups, one each (the server saw /p1, then /p2 load)`, ckP.code === 0 && ckP2.code === 0 && !!opened, { ckP, ckP2, hits: hits.slice(hits0).map((h) => h.url) });
-    const shotP = path.join(PNG_DIR || scratch('da-rung-png'), 'dbb4-popups.png'); let ssP = null, acc = null;
-    await until(async () => {
-      ssP = await cli('vibespace-window', ['screenshot', H2, '--out', shotP]);
-      const composed = Number((/(\d+) windows of the app composed in this image/.exec(ssP.out) || [])[1] || 1);
-      const named = [...ssP.out.matchAll(/its own handle `([^`]+)`/g)].map((m) => m[1]);
-      acc = { composed, named };
-      return composed + named.length >= 3 ? acc : null; // the main window + the two popups, each accounted for
-    }, 30000, 2000);
-    console.log(`    MEASURE B-dbb4 (not a proof): after the click the screenshot of ${H2} says: ${JSON.stringify((ssP && ssP.out || '').trim().slice(0, 1600))}`);
-    check(`B-dbb4 THE LAW on the real chromium: every window of the app is in the image or NAMED with its own handle — ${acc ? `${acc.composed} composed + ${acc.named.length} named` : 'not accounted'} (main + 2 popups)`, !!acc && acc.composed + acc.named.length >= 3, { ssP, acc });
+    // each popup BY ITS TITLE from the display's own tree: its X id, and the handle the id makes. Every leg below runs on these two,
+    // whatever the main image says of them (a popup never listed has a handle no window has: the legs go red by name, none is skipped)
+    let listed = placesIn(null);
+    const bothListed = await until(async () => { listed = placesIn(await rows2()); return listed.pops.every((p) => p.id !== null); }, 30000, 500);
+    const pops = listed.pops;
+    check(`B-dbb4 stand-in: both popups stand on the browser's own display by their titles — ${placesText(pops)}`, bothListed === true && pops[0].id !== pops[1].id, listed.faults);
+    const shotP = path.join(PNG_DIR || scratch('da-rung-png'), 'dbb4-popups.png');
+    const pic = await steady('the picture of the app', () => cli('vibespace-window', ['screenshot', H2, '--out', shotP]));
+    const said = sayingOf(pic.made && pic.made.out);
+    const seenBy = (rows, words) => judgeNaming({ rows: rows || [], app: H2, pin: PIN2, said: words });
+    const naming = seenBy(pic.rows, said);
+    console.log(`    MEASURE B-dbb4 (not a proof): after the clicks the display holds ${placesText(naming.pops)}; the screenshot of ${H2} says: ${JSON.stringify((pic.made && pic.made.out || '').trim().slice(0, 1600))}`);
+    check(`B-dbb4 THE LAW on the real chromium: each popup, by its X id, is NAMED with its own handle or stands inside a picture that counts every window of its box — ${naming.pops.map((p) => `popup ${p.n} ${p.named ? 'named' : p.accounted ? 'inside, counted' : 'NOWHERE'}`).join(', ')} (${said.composed} composed, ${said.named.length} named)`, pic.still && pic.made.code === 0 && naming.pops.every((p) => p.accounted), { still: pic.still, faults: naming.faults, out: pic.made });
+    check(`B-dbb4 the naming is the geometry's, read around the picture: a popup not wholly inside the image's box is named once, by exactly its own handle and at its place; one wholly inside is not named and is counted — ${placesText(naming.pops)}`, pic.still && pic.made.code === 0 && naming.ok, { still: pic.still, faults: naming.faults, said });
+    // the reds, on this very picture: its words with popup 1 left out both ways, and with popup 1's naming turned round
+    const p1 = naming.pops[0], sansP1 = said.named.filter((x) => x.handle !== p1.handle);
+    const claimP1 = p1.row && naming.main && { title: POPUP_TITLE(1), handle: p1.handle, w: p1.row.w, h: p1.row.h, x: p1.row.x - naming.main.x, y: p1.row.y - naming.main.y };
+    check('CONTROL: the same words with popup 1 neither counted nor named break the law', !!claimP1 && !seenBy(pic.rows, { ...said, composed: naming.shown - 1, named: sansP1 }).pops[0].accounted, naming.pops);
+    check(`CONTROL: the same words with popup 1 ${p1.place === 'inside' ? 'named though it is inside' : 'not named though it is not wholly inside'} are refused`, !!claimP1 && !seenBy(pic.rows, { ...said, named: p1.place === 'inside' ? [...sansP1, claimP1] : sansP1 }).ok, naming.pops);
+    // each popup's OWN picture, asked by the handle its X id makes, whether or not the main image named it
     const own = [];
-    for (const h of (acc && acc.named) || []) { const f = path.join(PNG_DIR || scratch('da-rung-png'), `dbb4-${h}.png`); const r = await cli('vibespace-window', ['screenshot', h, '--out', f]); own.push({ h, code: r.code, dims: pngDims(f), subject: /this image is ONE window of the app: /.test(r.out), out: r.out.trim().slice(0, 300), err: r.err.trim().slice(0, 300) }); }
-    console.log(`    MEASURE B-dbb4 (not a proof): each named window's own screenshot: ${JSON.stringify(own)}`);
-    // the cure (wudero5nj): the leg cannot pass on nothing — at least one NAMED window is the stand-in's own popup, BY ITS TITLE,
-    // and its own handle gave its own image
-    const popNamed = ((ssP && ssP.out) || '').match(/«Sign in – stand-in ([12])(?: - [^»]*)?» \d+x\d+ at [^;]*? its own handle `([^`]+)`/); // the title as the window bar has it: + the browser's own suffix
-    const popOwn = popNamed ? own.find((x) => x.h === popNamed[2]) : null;
-    check(`B-dbb4 unit 2 on the real chromium: a NAMED window is the stand-in's own popup by its title (${popNamed ? `«Sign in – stand-in ${popNamed[1]}» as ${popNamed[2]}` : 'none named'}) and its OWN handle gives its own image; every other named window's too (${own.length} named)`, !!popNamed && !!popOwn && popOwn.code === 0 && gateOf(popOwn.subject) && !!popOwn.dims && verdictOf(own.every((x) => (x.code === 0 && x.subject && x.dims) || /\[window_not_visible\]/.test(x.err))), { popNamed, own });
-    // M3, THE SHAPE (the coordinator's r1873 / r1879): THE ENGINE FOCUSES NOTHING for a key on the APP's own handle; the display's
-    // own word (X's input focus, read right before the key) says where the keyboard was. Here, the box's scene: the clicks opened
-    // the popups and one of them took the keyboard; this lease aimed at no popup.
-    //   (1) THE CONTROL: `key <app> c` — the key goes where the keyboard is (one page hears it), and the reply NAMES that popup's own
-    //       handle exactly when the page that heard it is a popup this image does not show (never a claim about another window);
-    //   (2) M3: a key on the popup's OWN handle arrives in THAT popup, the main window hears none;
-    //   r2220: an ENGINE click gives the keyboard to the window it lands in (the box's row 236: on xpra nothing else does);
-    //   (3) after an aim INTO the main (a click on its page — the third click opens nothing), the keys stand there: the select's list
-    //       opened by Tab + alt+Down (the page's own keys say it is open: Down and Return reach the list, not the page), Down then Return PICK «two» (nothing forced, the
-    //       list's grab kept); `key <app> x` lands in the main page (and closes both popups: the clean-up)
-    if (popNamed) {
-      const heardSince = (k0) => hits.slice(k0).filter((h) => /^\/key\?/.test(h.url)).map((h) => h.url);
-      // r2220's MEASURE (judged by nothing): X's own word right before the key, on THIS browser's display — the focus window as
-      // xdotool's top-level climb names it, the raw one (-f), and the named popups' X ids
-      const xenv2 = { ...baseEnv, DISPLAY: rec2.display, XAUTHORITY: path.join(wt, 'data', 'desktop-apps', H2, 'Xauthority') };
-      const x2 = (args) => new Promise((resolve) => execFile('xdotool', args, { env: xenv2, timeout: 5000 }, (e, out) => resolve(e ? `unread (${e.code ?? 'error'})` : String(out).trim())));
-      const focusSane = await x2(['getwindowfocus']), focusRaw = await x2(['getwindowfocus', '-f']);
-      console.log(`    MEASURE B-dbb4 r2220 (not a proof): right before \`key ${H2} c\` X's focus is ${focusSane} (getwindowfocus) / ${focusRaw} (getwindowfocus -f); the named windows ${JSON.stringify(((acc && acc.named) || []).map((h) => [h, parseInt(h.slice(h.lastIndexOf('.w') + 2), 16)]))}`);
+    for (const p of pops) {
+      const f = path.join(PNG_DIR || scratch('da-rung-png'), `dbb4-popup${p.n}.png`);
+      const o = await steady(`popup ${p.n}'s own picture`, () => cli('vibespace-window', ['screenshot', p.handle, '--out', f]));
+      const row = (o.rows || []).find((r) => r.id === p.id) || null;
+      own.push({ n: p.n, handle: p.handle, still: o.still, code: o.made.code, dims: pngDims(f), size: row && [row.w, row.h], subject: o.made.out.includes(`this image is ONE window of the app: ${p.handle} «${POPUP_TITLE(p.n)}`), out: o.made.out.trim().slice(0, 300), err: o.made.err.trim().slice(0, 300) });
+    }
+    const itsOwn = (x) => x.still && x.code === 0 && x.subject && !!x.dims && !!x.size && x.dims[0] === x.size[0] && x.dims[1] === x.size[1];
+    check(`B-dbb4 unit 2 on the real chromium: each popup's OWN handle gives its own image, at that window's own size — ${own.map((x) => `${x.handle} ${x.dims ? x.dims.join('×') : 'no picture'}`).join(', ')}`, own.length === 2 && own.every(itsOwn), own);
+    check('CONTROL: the main window\'s picture in a popup\'s place is no popup\'s own image', own.length === 2 && own.every((x) => itsOwn(x) && !itsOwn({ ...x, dims: [PIN2.w, PIN2.h] })), own);
+    // DRAWN, not only counted: the CLI's number is the plan's. Each popup's own pixels stand in the app's picture at the popup's place.
+    // A popup that has its title may not have painted yet: all three pictures are taken again until each popup's own is found at its
+    // place and the other's is not (two blank popups would agree with anything); no new try begins after a minute
+    let drawn = [0, 0], swapped = [1, 1], lookedAt = null;
+    await until(async () => {
+      const files = [H2, ...pops.map((p) => p.handle)].map((h, k) => [h, path.join(PNG_DIR || scratch('da-rung-png'), `dbb4-drawn${k}.png`)]);
+      const o = await steady('the three pictures', async () => { const made = []; for (const [h, f] of files) { fs.rmSync(f, { force: true }); made.push(await cli('vibespace-window', ['screenshot', h, '--out', f])); } return made; });
+      const [app, ...owns] = files.map(([, f]) => pngPixels(fs.existsSync(f) ? fs.readFileSync(f) : null)), places = placesIn(o.rows);
+      lookedAt = { still: o.still, codes: o.made.map((r) => [r.code, r.err.trim().slice(0, 120)]), topmostFirst: (o.rows || []).map((r) => `${r.id.toString(16)} ${r.title || r.cls} ${r.w}x${r.h}+${r.x}+${r.y}${r.mapped === false ? ' without pixels' : ''}`) };
+      if (!o.still || !places.main) return null;
+      drawn = drawnShares({ rows: o.rows, places, app, owns }); swapped = drawnShares({ rows: o.rows, places, app, owns: [owns[1], owns[0]] });
+      return drawn.every((s) => s >= 0.9) && swapped.every((s) => s < 0.5);
+    }, 60000, 1000);
+    const share = (l) => l.map((s, k) => `popup ${k + 1} ${(100 * s).toFixed(1)} %`).join(', ');
+    check(`B-dbb4 on the real chromium: each popup is DRAWN in the app's picture at its own place, by its own pixels (${share(drawn)} of what no window above it covers)`, drawn.every((s) => s >= 0.9), { drawn, lookedAt });
+    check(`CONTROL: with the two popups' own pictures changed for each other neither is found there (${share(swapped)})`, drawn.every((s) => s >= 0.9) && swapped.every((s) => s < 0.5), swapped);
+    const others = [];
+    for (const h of said.named.map((x) => x.handle).filter((h) => !pops.some((p) => p.handle === h))) { const f = path.join(PNG_DIR || scratch('da-rung-png'), `dbb4-${h}.png`); const r = await cli('vibespace-window', ['screenshot', h, '--out', f]); others.push({ h, code: r.code, dims: pngDims(f), subject: /this image is ONE window of the app: /.test(r.out), out: r.out.trim().slice(0, 300), err: r.err.trim().slice(0, 300) }); }
+    check(`B-dbb4 unit 2: every other window the picture named gives its own image by its handle, or is refused for having no pixels (${others.length} named)`, others.every((x) => (x.code === 0 && x.subject && !!x.dims) || /\[window_not_visible\]/.test(x.err)), others);
+    const heardSince = (k0) => hits.slice(k0).filter((h) => /^\/key\?/.test(h.url)).map((h) => h.url);
+    const keys0 = hits.length;
+    /** `key <app> c`, whoever holds the keyboard: the one page that heard it, and the reply's note */
+    const keyC = async () => {
       const c0 = hits.length;
       const kc = await cli('vibespace-window', ['key', H2, 'c']);
       await until(async () => (heardSince(c0).length ? true : null), 15000, 300);
       await sleep(800);
-      const heardC = heardSince(c0);
-      const who = (/^\/key\?w=(\w+)&k=c$/.exec(heardC[0] || '') || [])[1] || null;
-      const noteC = (kc.out || '').split('\n').find((l) => /when this was sent, the keyboard was in /.test(l)) || '';
-      // round wd6ogrta0 (e): «unseen» is WHICHEVER popup heard the key being one the screenshot named (outside its image) — every
-      // named «Sign in – stand-in N» mapped to its own handle, never the first named one only
-      const namedByPage = new Map([...((ssP && ssP.out) || '').matchAll(/«Sign in – stand-in ([12])(?: - [^»]*)?» \d+x\d+ at [^;]*? its own handle `([^`]+)`/g)].map((m) => [`p${m[1]}`, m[2]]));
-      const unseen = !!who && namedByPage.has(who);
-      console.log(`    MEASURE B-dbb4 M3 shape (not a proof): \`key ${H2} c\` was heard by ${JSON.stringify(heardC)}; the reply's note: ${noteC ? JSON.stringify(noteC.trim()) : 'none'}`);
-      check(`B-dbb4 M3 shape on the real chromium: \`key ${H2} c\` goes where the keyboard is (ONE page heard it: ${who || 'none'}) and the reply ${noteC ? 'NAMES the own handle of the window this image does not show that held the keyboard' : 'says nothing (the keyboard was in a window this image shows)'} — a note only for an unseen window, and always for the named popup when it heard the key`, kc.code === 0 && heardC.length === 1 && (who !== 'main' || !noteC) && (!noteC || gateOf(((acc && acc.named) || []).some((h) => noteC.includes(h)))) && (!unseen || gateOf(noteC.includes(namedByPage.get(who)))) && (verdictOf(unseen) || !noteC), { kc, heardC, noteC, named: [...namedByPage] });
-      const k0 = hits.length;
-      const kp = await cli('vibespace-window', ['key', popNamed[2], 'k']);
-      const inPop = await until(async () => (hits.slice(k0).some((h) => h.url === `/key?w=p${popNamed[1]}&k=k`) ? true : null), 15000, 300);
-      await sleep(1500);
-      const inMain = hits.slice(k0).filter((h) => /^\/key\?w=main/.test(h.url)).map((h) => h.url);
-      // the aim INTO the main page, then the select's list (its open list is drawn over the main: nothing is looked at or forced)
-      const ckA = await cli('vibespace-window', ['click', H2, '--at', '960,540']);
-      await sleep(800);
-      const composed = async () => { const r = await cli('vibespace-window', ['screenshot', H2]); const m = /(\d+) windows? of the app composed/.exec(r.out || ''); return m ? Number(m[1]) : 1; };
-      const s0 = hits.length;
-      const kt = await cli('vibespace-window', ['key', H2, 'Tab']);
-      const before = await composed();
-      const ko = await cli('vibespace-window', ['key', H2, 'alt+Down']);
-      await sleep(800);
-      const after = await composed();
-      const kd = await cli('vibespace-window', ['key', H2, 'Down']);
-      const kr = await cli('vibespace-window', ['key', H2, 'Return']);
-      const picked = await until(async () => (hits.slice(s0).some((h) => h.url === '/pick?v=two') ? true : null), 15000, 300);
-      console.log(`    MEASURE B-dbb4 r1691 (not a proof): the windows composed in the main handle's image ${before} → ${after} after alt+Down (the select's list); what the page heard — ${JSON.stringify(hits.slice(s0).filter((h) => /^\/(key|pick)/.test(h.url)).map((h) => h.url))}`);
-      // box row 417 (int361, at the trial 30e68023c): the list's popup is no window the composition counts (3 → 3 with the list open) —
-      // «one more window drawn» was a count the product never promised. THE PAGE's OWN EVENTS say the list was open: after alt+Down
-      // (its own keydown, heard once) Down and Return reached the OPEN LIST, not the page (it heard neither), and «two» was picked; a
-      // list that never opened would let the page hear a second ArrowDown and the Enter
-      const heardSel = hits.slice(s0).filter((h) => /^\/(key|pick)/.test(h.url)).map((h) => h.url);
-      const listHeld = heardSel.filter((u) => u === '/key?w=main&k=ArrowDown').length === 1 && !heardSel.includes('/key?w=main&k=Enter');
-      check(`B-dbb4 r1691 on the real chromium: after an aim into the main page, a select's list OPEN (the page's own keys: after alt+Down, Down and Return reached the open list, not the page — ${listHeld ? 'it heard neither' : 'it heard them'}; the windows composed ${before} → ${after}, measured only), Down then Return on the APP's own handle PICK the option «two» (nothing forced)`, ckA.code === 0 && kt.code === 0 && ko.code === 0 && kd.code === 0 && kr.code === 0 && gateOf(listHeld) && !!picked, { ckA: ckA.code, kt: kt.code, ko: ko.code, kd: kd.code, kr: kr.code, before, after, picked: !!picked, heardSel });
-      const k1 = hits.length;
-      const km = await cli('vibespace-window', ['key', H2, 'x']);
-      const mainGot = await until(async () => (hits.slice(k1).some((h) => h.url === '/key?w=main&k=x') ? true : null), 15000, 300);
-      console.log(`    MEASURE B-dbb4 (not a proof): the keys the pages heard — ${JSON.stringify(hits.slice(k0).filter((h) => /^\/key/.test(h.url)).map((h) => h.url))}`);
-      check(`B-dbb4 M3 on the real chromium: \`key ${popNamed[2]} k\` arrives in the POPUP (its own keydown) and the main window hears none; after the aim into the main page, \`key ${H2} x\` lands in the main page`, kp.code === 0 && !!inPop && !inMain.length && km.code === 0 && !!mainGot, { kp, inPop: !!inPop, inMain, km, mainGot: !!mainGot });
+      const heard = heardSince(c0);
+      return { kc, heard, who: heard.length === 1 ? (/^\/key\?w=(\w+)&k=c$/.exec(heard[0]) || [])[1] || null : null, note: (kc.out || '').split('\n').find((l) => /when this was sent, the keyboard was in /.test(l)) || '' };
+    };
+    // M3, THE SHAPE (the coordinator's r1873 / r1879): THE ENGINE FOCUSES NOTHING for a key on the APP's own handle; the display's
+    // own word (X's input focus, read right before the key) says where the keyboard was. Here, the box's scene: the clicks opened
+    // the popups, whichever window has the keyboard now has it, and this lease aimed at no popup.
+    //   (1) THE CONTROL: `key <app> c` — the key goes where the keyboard is (one page hears it), and the reply NAMES that popup's own
+    //       handle exactly when the page that heard it is a popup this image does not wholly show (never a claim about another window;
+    //       with the main at its corner both popups are inside, so here no note is due: the popup left out is the leg after it);
+    //   (2) M3: a key on a popup's OWN handle arrives in THAT popup alone — both popups, named by the image or not;
+    //   r2220: an ENGINE click gives the keyboard to the window it lands in (the box's row 236: on xpra nothing else does);
+    //   (3) after an aim INTO the main (a click on its page — the third click opens nothing), the keys stand there: the select's list
+    //       opened by Tab + alt+Down (the page's own keys say it is open: Down and Return reach the list, not the page), Down then Return PICK «two» (nothing forced, the
+    //       list's grab kept); `key <app> x` lands in the main page, which closes both popups (the clean-up)
+    // r2220's MEASURE (judged by nothing): X's own word right before the key, on THIS browser's display — the focus window as
+    // xdotool's top-level climb names it, the raw one (-f), and the popups' X ids
+    const focusSane = await x2(['getwindowfocus']), focusRaw = await x2(['getwindowfocus', '-f']);
+    console.log(`    MEASURE B-dbb4 r2220 (not a proof): right before \`key ${H2} c\` X's focus is ${focusSane} (getwindowfocus) / ${focusRaw} (getwindowfocus -f); the popups ${JSON.stringify(pops.map((p) => [p.handle, p.id]))}`);
+    const askedC = await steady('the key on the app\'s own handle', keyC);
+    const { kc, heard: heardC, who, note: noteC } = askedC.made;
+    // round wd6ogrta0 (e): «unseen» is WHICHEVER popup heard the key being one the image does not wholly show — by its place now
+    const placesC = placesIn(askedC.rows), partC = noteFault({ who, note: noteC, places: placesC });
+    console.log(`    MEASURE B-dbb4 M3 shape (not a proof): \`key ${H2} c\` was heard by ${JSON.stringify(heardC)} (${placesText(placesC.pops)}); the reply's note: ${noteC ? JSON.stringify(noteC.trim()) : 'none'}`);
+    check(`B-dbb4 M3 shape on the real chromium: \`key ${H2} c\` goes where the keyboard is (ONE page heard it: ${who || 'none'}) and the reply ${noteC ? 'NAMES the own handle of the window this image does not show that held the keyboard' : 'says nothing (the keyboard was in a window this image shows)'} — a note only for a popup the image does not wholly show, and always for that one`, askedC.still && kc.code === 0 && partC === null, { partC, kc, heardC, noteC });
+    check('CONTROL: the same key with the reply turned round (a note where none is due, none where one is) is refused', !!who && noteFault({ who, note: noteC ? '' : `the keyboard was in \`${pops[0].handle}\``, places: placesC }) !== null, { who, noteC });
+    // A NAMED POPUP ON THE REAL CHROMIUM (r15494 (f)): the main window is moved 10 px past popup 1's corner, as it stood in the greens
+    // before, and the act is made at once: the keeper brings the window back at its next look, so an act
+    // counts only when the tree shows the offset on both sides of it. Popup 1 then reaches out of the image and must be named
+    let asideSaid = 'never tried';
+    const aside = async (act) => {
+      const now = placesIn(await rows2()), p = now.pops[0].row;
+      if (!p || !now.main) { asideSaid = now.faults.join('; '); return null; }
+      const want = { x: p.x + 10, y: p.y + 10 };
+      const moved = await x2(['windowmove', String(now.main.frame || now.main.id), String(want.x), String(want.y)]);
+      const before = await rows2(), made = await act(p), rows = await rows2(), m = mainWindowOf(rows);
+      asideSaid = `xdotool windowmove ${want.x},${want.y}: ${moved || 'done'}; after the act the main window stood at ${m ? `${m.x},${m.y}` : 'no place'}${sameRows(before, rows) ? '' : ', and a window moved between the two reads'}`;
+      return sameRows(before, rows) && m && m.x === want.x && m.y === want.y ? { rows, made } : null;
+    };
+    let shifted = null;
+    for (let i = 0; i < 12 && !shifted; i++) shifted = await aside(() => cli('vibespace-window', ['screenshot', H2]));
+    const saidAside = sayingOf(shifted && shifted.made.out), aside1 = seenBy(shifted && shifted.rows, saidAside);
+    check(`B-dbb4 on the real chromium: with the main window 10 px past popup 1's corner the picture NAMES popup 1 by its own handle (${shifted ? placesText(aside1.pops) : 'no picture was taken while the main window stood there'})`, !!shifted && shifted.made.code === 0 && aside1.ok && aside1.pops[0].named, { asideSaid, faults: aside1.faults, out: shifted && shifted.made });
+    check('CONTROL: the same words with popup 1 called by the main window\'s handle, or not named at all, are refused', !!shifted && !seenBy(shifted.rows, { ...saidAside, named: saidAside.named.map((x) => (x.handle === aside1.pops[0].handle ? { ...x, handle: popupHandle(H2, aside1.main.id) } : x)) }).ok && !seenBy(shifted.rows, { ...saidAside, named: saidAside.named.filter((x) => x.handle !== aside1.pops[0].handle) }).ok, saidAside);
+    // …and a key on the APP's own handle while popup 1, left out so, holds the keyboard (the suite gives it, as Chrome may: this lease
+    // aimed at no popup): popup 1 hears it and the reply NAMES popup 1. The product may stay silent when its own look at the keyboard
+    // comes late (400 ms), so a silent reply asks again; a note that names another window is refused at once
+    let left = null, silent = 0; const heardThere = [];
+    for (let i = 0; i < 8 && !left; i++) {
+      const a = await aside(async (p) => { await x2(['windowfocus', String(p.id)]); return keyC(); });
+      heardThere.push(a ? a.made.heard : 'the scene did not hold');
+      if (a && a.made.who === 'p1') { if (a.made.note) left = a; else silent++; }
     }
+    const leftPlaces = placesIn(left && left.rows), leftFault = left ? noteFault({ who: 'p1', note: left.made.note, places: leftPlaces }) : `popup 1 never heard the key with a note in the reply (${silent} silent)`;
+    check(`B-dbb4 M3 on the real chromium: \`key ${H2} c\` heard by popup 1 while the image leaves it out ⇒ the reply NAMES popup 1's own handle (${left ? left.made.note.trim().slice(0, 160) : 'no note'}; ${silent} repl${silent === 1 ? 'y' : 'ies'} before it said nothing)`, !!left && left.made.kc.code === 0 && leftFault === null, { leftFault, heardThere, asideSaid });
+    check('CONTROL: that key with no note, with popup 2 named in it, or with popup 2 named beside popup 1, is refused', !!left && noteFault({ who: 'p1', note: '', places: leftPlaces }) !== null && noteFault({ who: 'p1', note: `${left.made.note} \`${leftPlaces.pops[1].handle}\``, places: leftPlaces }) !== null && noteFault({ who: 'p1', note: `the keyboard was in \`${leftPlaces.pops[1].handle}\``, places: leftPlaces }) !== null);
+    if (main2) await x2(['windowmove', String(main2.frame || main2.id), '0', '0']);
+    // (2), then (3), on the main window at its corner again
+    const restood = await until(async () => standsAt(mainWindowOf(await rows2()), PIN2), 60000, 500);
+    check('B-dbb4 stand-in: the main window stands at its corner again (the key legs below aim into it)', restood === true);
+    for (const p of pops) {
+      const its = `/key?w=p${p.n}&k=k`, onlyIt = (urls) => urls.length === 1 && urls[0] === its;
+      const k0 = hits.length;
+      const kp = await cli('vibespace-window', ['key', p.handle, 'k']);
+      await until(async () => (heardSince(k0).includes(its) ? true : null), 15000, 300);
+      await sleep(1500);
+      const heard = heardSince(k0);
+      check(`B-dbb4 M3 on the real chromium: \`key ${p.handle} k\` arrives in popup ${p.n} (its own keydown) and in no other page; CONTROL: one more keydown in the main page is refused`, kp.code === 0 && onlyIt(heard) && !onlyIt([...heard, '/key?w=main&k=k']), { kp, heard });
+    }
+    // the aim INTO the main page, then the select's list (its open list is drawn over the main: nothing is looked at or forced)
+    const ckA = await cli('vibespace-window', ['click', H2, '--at', '960,540']);
+    await sleep(800);
+    const composed = async () => { const r = await cli('vibespace-window', ['screenshot', H2]); const m = /(\d+) windows? of the app composed/.exec(r.out || ''); return m ? Number(m[1]) : 1; };
+    const s0 = hits.length;
+    const kt = await cli('vibespace-window', ['key', H2, 'Tab']);
+    const before = await composed();
+    const ko = await cli('vibespace-window', ['key', H2, 'alt+Down']);
+    await sleep(800);
+    const after = await composed();
+    const kd = await cli('vibespace-window', ['key', H2, 'Down']);
+    const kr = await cli('vibespace-window', ['key', H2, 'Return']);
+    const picked = await until(async () => (hits.slice(s0).some((h) => h.url === '/pick?v=two') ? true : null), 15000, 300);
+    console.log(`    MEASURE B-dbb4 r1691 (not a proof): the windows composed in the main handle's image ${before} → ${after} after alt+Down (the select's list); what the page heard — ${JSON.stringify(hits.slice(s0).filter((h) => /^\/(key|pick)/.test(h.url)).map((h) => h.url))}`);
+    // box row 417 (int361, at the trial 30e68023c): the list's popup is no window the composition counts (3 → 3 with the list open) —
+    // «one more window drawn» was a count the product never promised. THE PAGE's OWN EVENTS say the list was open: after alt+Down
+    // (its own keydown, heard once) Down and Return reached the OPEN LIST, not the page (it heard neither), and «two» was picked; a
+    // list that never opened would let the page hear a second ArrowDown and the Enter
+    const heardSel = hits.slice(s0).filter((h) => /^\/(key|pick)/.test(h.url)).map((h) => h.url);
+    const listHeld = heardSel.filter((u) => u === '/key?w=main&k=ArrowDown').length === 1 && !heardSel.includes('/key?w=main&k=Enter');
+    check(`B-dbb4 r1691 on the real chromium: after an aim into the main page, a select's list OPEN (the page's own keys: after alt+Down, Down and Return reached the open list, not the page — ${listHeld ? 'it heard neither' : 'it heard them'}; the windows composed ${before} → ${after}, measured only), Down then Return on the APP's own handle PICK the option «two» (nothing forced)`, ckA.code === 0 && kt.code === 0 && ko.code === 0 && kd.code === 0 && kr.code === 0 && gateOf(listHeld) && !!picked, { ckA: ckA.code, kt: kt.code, ko: ko.code, kd: kd.code, kr: kr.code, before, after, picked: !!picked, heardSel });
+    const k1 = hits.length;
+    const standing = (rows) => pops.filter((p) => p.id !== null && (rows || []).some((r) => r.id === p.id)).length;
+    const rowsOpen = await rows2();
+    const km = await cli('vibespace-window', ['key', H2, 'x']);
+    const mainGot = await until(async () => (hits.slice(k1).some((h) => h.url === '/key?w=main&k=x') ? true : null), 15000, 300);
+    const closed = await until(async () => { const rows = await rows2(); return !!rows && standing(rows) === 0; }, 30000, 500);
+    console.log(`    MEASURE B-dbb4 (not a proof): the keys the pages heard — ${JSON.stringify(heardSince(keys0))}`);
+    check(`B-dbb4 M3 on the real chromium: after the aim into the main page, \`key ${H2} x\` lands in the main page, and the page closes both popups (${standing(rowsOpen)} of their windows stood on the display before the key, none after)`, km.code === 0 && !!mainGot && closed === true && standing(rowsOpen) === 2, { km, mainGot: !!mainGot, closed: closed === true, open: placesText(placesIn(rowsOpen).pops) });
   }
   // lane e2-canvas (THE SECOND E2 CHROME PATH, 4/6 at 1 and 2 lanes after the first race's fix): xpra 6.5.4 closes a connection
   // whose packet beats its threaded hello answer (server/base.py handle_invalid_packet ⇒ proto.close(), no disconnect packet ⇒

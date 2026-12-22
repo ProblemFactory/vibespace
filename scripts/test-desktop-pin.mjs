@@ -28,11 +28,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import * as J from './lib/popup-naming.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 let pass = 0, fail = 0;
@@ -485,6 +487,71 @@ console.log('CONTROLS (patched copies)');
     'unshownText: each window by title, size and place, why the image leaves it out, and ITS OWN HANDLE (unit 2: the agent chooses it as the subject); an unmapped one waits for the user\'s live view', words);
   ok(UN.subHandle('da-pop', 0x2a00004) === 'da-pop.w2a00004' && UN.SUB_RE.exec('da-pop.w2a00004')[1] === 'da-pop' && parseInt(UN.SUB_RE.exec('da-pop.w2a00004')[2], 16) === 0x2a00004 && !UN.SUB_RE.test('da-pop'), 'unit 2: a window\'s handle is `<handle>.w<hex X id>` and reads back (the route\'s handle rule already admits it)');
   ok(UN.UNSHOWN_MIN_PX === 100, 'the smallest window named is 100×100 (Chrome\'s helper is 15×15)');
+  // THE JUDGE OF THE REAL-CHROME LEG (主开发 r15494: scripts/lib/popup-naming.mjs, read by test-desktop-app-rung-chrome) over the
+  // product's own plan, naming and words — the heavy leg once asked that a NAMED window be a popup, true only while the main stood
+  // off its display's corner. Five places of the two popups against a 1920×1080 pin, the right answer each; then the product broken
+  // three ways, and the display's tree read wrong
+  {
+    const PINJ = { w: 1920, h: 1080 };
+    const rowJ = (id, title, x, y, w, h, mapped = true) => ({ id, title, cls: 'Chromium', x, y, w, h, mapped });
+    const helperJ = rowJ(0x200003, null, 0, 0, 10, 10); // Chrome's own small helper: composed when it lies in the box, never named
+    const sceneJ = (mx, my, p1, p2) => [rowJ(0x200012, `${J.POPUP_TITLE(2)} - Chromium`, ...p2), rowJ(0x200011, `${J.POPUP_TITLE(1)} - Chromium`, ...p1), helperJ, rowJ(0x200010, `${J.MAIN_TITLE} - Chromium`, mx, my, 1920, 1080)];
+    const IN1 = [0, 0, 520, 700], IN2 = [1500, 700, 420, 380];
+    const scenes = {
+      'the main at the corner, both popups inside': [sceneJ(0, 0, IN1, IN2), false, false],
+      'the main 10 px off, popup 1 out of the image by 10 px': [sceneJ(10, 10, IN1, IN2), true, false],
+      'popup 2 past the pin\'s right and lower edge': [sceneJ(0, 0, IN1, [1800, 900, 420, 380]), false, true],
+      'popup 1 without pixels': [sceneJ(0, 0, [...IN1, false], IN2), true, false],
+      'popup 1 left of the main, not over it': [sceneJ(600, 0, IN1, IN2), true, false],
+    };
+    // the CLI's three lines of a picture (its own words are read back off the shipped CLI below)
+    const wordsJ = (U, rows) => { const plan = R.pixelPlan(rows, { pin: PINJ }), un = U.unshownOf(rows, plan); return `/x.png (9 bytes, ${plan.w}x${plan.h} — the window's own pixels (origin ${plan.origin.x},${plan.origin.y} on its display)\n${plan.members.length > 1 ? `  ${plan.members.length} windows of the app composed in this image\n` : ''}${un.length ? `  ${U.unshownText(un, 'da-j')}\n` : ''}`; };
+    const judgeJ = (U, rows, tree = rows) => J.judgeNaming({ rows: tree, app: 'da-j', pin: PINJ, said: J.sayingOf(wordsJ(U, rows)) });
+    const readJ = Object.entries(scenes).map(([name, [rows, n1, n2]]) => { const v = judgeJ(UN, rows); return { name, ok: v.ok && v.pops[0].named === n1 && v.pops[1].named === n2 && v.pops.every((p) => p.accounted), faults: v.faults, named: v.pops.map((p) => p.named) }; });
+    ok(readJ.length === 5 && readJ.every((x) => x.ok), `the judge over the product's own words: ${readJ.map((x) => `${x.name} ⇒ ${x.named.map((n, i) => (n ? `popup ${i + 1} named` : null)).filter(Boolean).join(', ') || 'none named, both counted'}`).join('; ')}`, readJ.filter((x) => !x.ok));
+    const UNS = read('src/window-unshown.js');
+    const redJ = (from, to, tag) => { const U = MUT.load('src/window-unshown.js', anchored(UNS, from, to, `the judge's control: ${tag}`), tag); return Object.values(scenes).map(([rows]) => !judgeJ(U, rows).ok); };
+    const noClip = redJ("(x < ox || y < oy || x + ww > right || y + hh > bottom) ? 'clipped' : null", 'null', 'dbb4-no-clipped');
+    ok(same(noClip, [false, true, true, false, false]), 'CONTROL: a product that never names a popup cut by the image\'s edge ⇒ RED in the two scenes that cut one, and only there', noClip);
+    const nameAll = redJ("? 'clipped' : null;", "? 'clipped' : 'clipped';", 'dbb4-names-all');
+    ok(nameAll[0] && nameAll.every(Boolean), 'CONTROL: a product that names the popups inside the image too ⇒ RED in every scene, the main at the corner first', nameAll);
+    const wrongHandle = redJ('(Number(id) >>> 0).toString(16)', '((Number(id) >>> 0) + 1).toString(16)', 'dbb4-next-handle');
+    ok(same(wrongHandle, [false, true, true, true, true]), 'CONTROL: a product that names a popup by the next window\'s handle ⇒ RED wherever one is named', wrongHandle);
+    const [atCorner, offCorner] = [scenes['the main at the corner, both popups inside'][0], scenes['the main 10 px off, popup 1 out of the image by 10 px'][0]];
+    const lone = judgeJ(UN, atCorner, atCorner.filter((r) => r.id !== 0x200011)), twice = judgeJ(UN, atCorner, [...atCorner, { ...atCorner[1], id: 0x200099 }]);
+    ok(!judgeJ(UN, atCorner, offCorner).ok && !lone.ok && !lone.pops[0].accounted && lone.pops[0].handle === 'da-j.w0' && !twice.ok && !twice.pops[0].accounted && !judgeJ(UN, atCorner, []).ok && !J.judgeNaming({ rows: atCorner, app: 'da-j', pin: PINJ, said: J.sayingOf('') }).ok,
+      'CONTROL: the words of one place judged over another, a popup the display does not hold or holds twice, an empty display and an empty answer are each refused', { lone: lone.faults, twice: twice.faults });
+    // the pixels: a picture written with each of PNG's five row filters reads back as it was, and each popup's own pixels are looked for
+    // in the app's picture at the popup's place — a count of windows is only what the picture was planned with
+    const paintJ = (w, h, at) => { const px = Buffer.alloc(w * h * 4, 255); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set(at(x, y), (y * w + x) * 4); return px; };
+    const pngJ = (w, h, px) => {
+      const raw = Buffer.alloc((w * 4 + 1) * h), chunk = (type, data) => { const b = Buffer.alloc(12 + data.length); b.writeUInt32BE(data.length, 0); b.write(type, 4, 'latin1'); data.copy(b, 8); return b; };
+      for (let y = 0; y < h; y++) for (let i = 0, o = y * w * 4, f = (raw[y * (w * 4 + 1)] = y % 5); i < w * 4; i++) {
+        const left = i > 3 ? px[o + i - 4] : 0, up = y ? px[o - w * 4 + i] : 0, corner = y && i > 3 ? px[o - w * 4 + i - 4] : 0, p = left + up - corner;
+        const paeth = [left, up, corner].sort((m, n) => Math.abs(p - m) - Math.abs(p - n))[0];   // a stable sort: a tie keeps left, up, corner
+        raw[y * (w * 4 + 1) + 1 + i] = px[o + i] - [0, left, up, Math.floor((left + up) / 2), paeth][f];
+      }
+      const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 6;
+      return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+    };
+    const pageJ = (x, y) => [x * 5, y * 7, 90], RED1 = () => [176, 48, 48], BLUE2 = () => [48, 80, 176];
+    const inR = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+    const smallJ = (r1, r2) => [rowJ(3, `${J.POPUP_TITLE(2)} - Chromium`, ...r2), rowJ(2, `${J.POPUP_TITLE(1)} - Chromium`, ...r1), rowJ(1, J.MAIN_TITLE, 0, 0, 40, 30)];
+    const pictureJ = (rows) => J.pngPixels(pngJ(40, 30, paintJ(40, 30, (x, y) => (rows.some((r) => r.id === 3 && inR(r, x, y)) ? BLUE2() : rows.some((r) => r.id === 2 && inR(r, x, y)) ? RED1() : pageJ(x, y)))));
+    const sharesJ = (rows, app, swap = false) => { const owns = [J.pngPixels(pngJ(10, 8, paintJ(10, 8, RED1))), J.pngPixels(pngJ(12, 10, paintJ(12, 10, BLUE2)))]; return J.drawnShares({ rows, places: J.placesOf(rows, { app: 'da-j', pin: { w: 40, h: 30 } }), app, owns: swap ? owns.reverse() : owns }); };
+    const wavy = paintJ(17, 11, (x, y) => [(x * 37 + y * 11) % 256, (x * y * 13) % 256, 255 - x * 9]), readBack = J.pngPixels(pngJ(17, 11, wavy));
+    ok(!!readBack && readBack.w === 17 && readBack.h === 11 && readBack.px.equals(wavy) && J.pngPixels(Buffer.from('no picture at all, but long enough to be one')) === null && J.pngPixels(null) === null, 'a PNG with all five row filters reads back byte for byte; what is no PNG reads as nothing');
+    const apart = smallJ([2, 3, 10, 8], [25, 15, 12, 10]), crossed = smallJ([2, 3, 10, 8], [6, 6, 12, 10]), cut = smallJ([-4, 3, 10, 8], [25, 15, 12, 10]);
+    const drawnJ = [apart, crossed, cut].map((rows) => sharesJ(rows, pictureJ(rows)));
+    ok(drawnJ.every((s) => same(s, [1, 1])), 'each popup\'s own pixels are found in the picture at its place: apart, one partly under the other, one cut by the image\'s edge', drawnJ);
+    const undrawn = sharesJ(apart, pictureJ(apart.filter((r) => r.id !== 2))), under = sharesJ([apart[2], apart[0], apart[1]], pictureJ([])), changed = sharesJ(apart, pictureJ(apart), true);
+    ok(undrawn[0] < 0.1 && undrawn[1] === 1 && same(under, [0, 0]) && changed.every((s) => s < 0.1) && same(sharesJ(apart, null), [0, 0]), 'CONTROL: a popup counted and not drawn, both hidden under the main window, the two changed for each other, and no picture at all ⇒ not found there', { undrawn, under, changed });
+    // a key on the app's own handle: the note exactly for a popup the image does not wholly show (the product's own sentence)
+    const placesJ = J.placesOf(offCorner, { app: 'da-j', pin: PINJ }), noteOn = (n) => UN.keyboardText({ id: 0x200010 + n, title: J.POPUP_TITLE(n) }, 'da-j');
+    const keyJ = [['p1', noteOn(1)], ['p2', ''], ['main', '']].map(([who, note]) => J.noteFault({ who, note, places: placesJ })), keyRed = [['p1', ''], ['p1', noteOn(2)], ['p1', `${noteOn(1)}; ${noteOn(2)}`], ['p2', noteOn(2)], ['main', noteOn(1)], ['p3', ''], [null, '']].map(([who, note]) => J.noteFault({ who, note, places: placesJ }));
+    ok(keyJ.every((x) => x === null) && keyRed.every((x) => typeof x === 'string' && x.length > 10), 'a key\'s note is asked for exactly the popup the image does not wholly show; CONTROL: no note there, another window\'s handle, another window named beside the right one, a note for a popup inside or for the main page, a page with no window, a key nobody heard — each refused', { keyJ, keyRed });
+    ok(J.standsAt(atCorner[3], PINJ) && !J.standsAt(offCorner[3], PINJ) && !J.standsAt({ ...atCorner[3], h: 1079 }, PINJ) && !J.standsAt(null, PINJ) && J.mainWindowOf(atCorner).id === 0x200010 && J.sameRows(atCorner, atCorner.map((r) => ({ ...r }))) && !J.sameRows(atCorner, offCorner) && !J.sameRows(null, null), 'the main at its corner at the pinned size, and a tree that stood still, are read as they are (a tree not read twice never stands still)');
+  }
   // THE ENGINE over a fake xpra keeper: the screenshot answer carries {unshown, note}; CONTROL: the popup moved over the main
   const recP = { id: 'da-pop', label: 'Pop', exec: 'x', state: 'ready', display: ':96', pids: { app: 4545 }, backend: 'xpra', startedAt: Date.now(), readyAt: Date.now() };
   let rowsP = [pop, helper, main].map((w) => ({ ...w }));
@@ -880,6 +947,9 @@ console.log('CONTROLS (patched copies)');
     const c2 = await cliP('screenshot', 'da-pop');
     const c3 = await cliP('screenshot', 'da-pop.w2'); // unit 2: the window's own handle through the route and the CLI
     srvP.close();
+    const [j1, j2, j3] = [c1, c2, c3].map((c) => J.sayingOf(c.stdout));
+    ok(same(j1, { composed: 1, image: { w: 1200, h: 800, x: 600, y: 400 }, named: [{ title: 'Sign in – Google Accounts', w: 500, h: 600, x: -600, y: -400, handle: 'da-pop.w2' }] }) && j2.composed === 2 && !j2.named.length && !!j2.image && j3.composed === 1 && !j3.named.length && same(j3.image, { w: 500, h: 600, x: 650, y: 450 }),
+      'the judge of the real-chromium leg reads the SHIPPED CLI\'s own lines: how many are composed, where the image begins, its size, and each window named with its place and handle', { j1, j2, j3 });
     ok(c1.status === 0 && gateOf(c1.stdout.includes('this app has 1 more window(s) this image does not show — «Sign in – Google Accounts» 500x600 at -600,-400 of this image')) && gateOf(c1.stdout.includes('its own handle `da-pop.w2`')) && c2.status === 0 && !/does not show/.test(c2.stdout),
       'the shipped CLI prints the words under the image line (the title with its en dash through the escaped header); CONTROL: the popup over the main ⇒ in the image, nothing said', { c1: c1.stdout.slice(-400) + c1.stderr.slice(-300), c2: c2.stdout.slice(-300) });
     ok(c3.status === 0 && gateOf(c3.stdout.includes('this image is ONE window of the app: da-pop.w2 «Sign in – Google Accounts» — --at, keys and typing on this handle go to it')) && verdictOf(c2.stdout.includes('2 windows of the app composed in this image')),
