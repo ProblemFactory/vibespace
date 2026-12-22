@@ -17,7 +17,7 @@
 // RED CONTROL: an engine copy whose sessionBillingMember answers the pool's default for every conversation parts where a
 // conversation has its own link — the differential reads it as partings OWED does not list.
 // Every account and token is made up; each scene is a temp folder of its own; nothing is spawned.
-import { scratchDir, anchored, landedFile } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import { scratchDir, anchored, landedFile, placedWriter } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,9 +57,9 @@ ck(`the spend stage's rows are read from test-billing-slot-parity's ROWS (${ROWS
 
 // ── THE WORLD: one pool P of two members A and B (A its default), the real accounts and engine over a temp data folder ──
 let worlds = 0;
-function world({ backend = 'claude', hot = true, AMC = AccountManager, answerThrows = false } = {}) {
+function world({ backend = 'claude', hot = true, AMC = AccountManager, answerThrows = false, device = null, over = null } = {}) {   // device: a stand-in for this machine's agent; over: another world's folder, opened again (a hub's next start)
   const sessions = new Map();
-  const root = path.join(scratchDir('billing-slot-differential'), 'w' + (++worlds)), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');   // scratchDir answers ONE folder a process: each world its own under it
+  const root = over ? over.root : path.join(scratchDir('billing-slot-differential'), 'w' + (++worlds)), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');   // scratchDir answers ONE folder a process: each world its own under it
   if (backend === 'codex') process.env.CODEX_HOME = path.join(root, 'shared-codex');   // the codex seeder's shared home: the scratch one, never a real ~/.codex
   fs.mkdirSync(dataDir, { recursive: true });
   const am = new AMC({ dataDir });
@@ -67,9 +67,9 @@ function world({ backend = 'claude', hot = true, AMC = AccountManager, answerThr
     if (backend === 'codex') { const { id } = am.createCodexSubscription({ name: 'cx-' + tag }); fs.writeFileSync(path.join(am.codexSubDir(id), 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: ['tok', tag].join('-') } })); return id; }
     const id = am.createSubscription({ name: 'acct-' + tag }).id; fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'), CREDS(id), { mode: 0o600 }); return id;
   };
-  const id = { A: mk('a'), B: mk('b') };
-  const P = am.createPool({ name: 'pool-diff', backend, members: [id.A, id.B] }).id;
-  am.setPoolTarget(P, id.A); am.updatePool(P, backend === 'codex' ? { auto: true } : { auto: true, hot });   // a codex pool is cold by its harness
+  const id = over ? over.id : { A: mk('a'), B: mk('b') };
+  const P = over ? over.P : am.createPool({ name: 'pool-diff', backend, members: [id.A, id.B] }).id;
+  if (!over) { am.setPoolTarget(P, id.A); am.updatePool(P, backend === 'codex' ? { auto: true } : { auto: true, hot }); }   // a codex pool is cold by its harness
   fs.mkdirSync(cacheDir, { recursive: true });
   const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
   const autoResume = { armIfEnabled() { return true; }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null };
@@ -77,14 +77,14 @@ function world({ backend = 'claude', hot = true, AMC = AccountManager, answerThr
     const eng = E.create({
       app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
       serverNotice() { }, serverSetting: () => undefined, getAccounts: () => am,
-      getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
+      getHosts: () => ({ device: async () => device || { poolOrders: async () => { }, ackPoolOrdersLog() { } } }),
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => autoResume, getQuotaProbe: () => null, getSessionMetaStore: () => null,
       // B-87fd (3) the readings stage (主开发 r9206): THE HUB's WIRING, as server.js hands it — the cost writer's one answer over this world's stores
       memberAnswerFor: answerThrows ? () => { throw new Error('a stand-in for a wire that throws'); } : (s0) => require(path.join(REPO, 'src/server/usage-attribution.js')).create({ activeSessions: sessions, accounts: am, usageHistory: { recordAttribution() { } } }).memberAnswerFor(s0),
     });
     const name = (x) => (x === P ? 'the pool P' : x === id.A ? 'A' : x === id.B ? 'B' : x == null ? 'nobody' : String(x));
-    return { am, eng, P, id, backend, sessions, name, dataDir, app };   // app: the engine's own slot record (app.locals.slotTransitions), for r12966 (2)
+    return { am, eng, P, id, backend, sessions, name, root, dataDir, app };   // app: the engine's own slot record (app.locals.slotTransitions), for r12966 (2)
   };
 }
 const conv = (w, sid, extra = {}) => ({ backend: w.backend, mode: 'chat', host: null, _webuiId: sid, _accountId: w.P, pty: { write() { } }, name: sid, createdAt: Date.now(), ...extra });
@@ -1550,6 +1550,56 @@ console.log('\nB-87fd\'s remainder (r12929 (a)): the live cost is priced on the 
     const k = await quiet(() => w.eng.liveCostKeyFor(s));
     ck(`(2e) the SAME MILLISECOND (a move stamped at the request's own instant): read as before it — booked on the new member (${w.name(k)})`, !!row && k === w.id.B, { at: row && row.at, k: w.name(k) });
   }
+}
+
+// ── B-574d (主开发 r15162 (c)): A DEVICE'S REPORT IS ACKNOWLEDGED ONCE ITS ROWS ARE ON DISK ──────────────────────────────────────
+// The device moved a pool's link by itself while no hub was there; the next hub records the move and acknowledges the report, and the
+// device clears its log at that word. The row is only QUEUED in the report's turn, so the word waits for the ledger's write. THE SCENE: the
+// write held ⇒ the move is in the record and nothing is acknowledged; a hard kill there (the folder as the disk holds it) ⇒ the device
+// still has its log, tells the row again, and the next hub records it once and acknowledges it; a report told once more is no second row.
+// A write the storage refused ⇒ no word either. RED: the word given in the report's turn — after the kill the move is in no record.
+console.log('\nB-574d (r15162 (c)): a device\'s report is acknowledged once its rows are on disk');
+{
+  const SW = require(path.join(REPO, 'src/store-writer.js'));
+  const agent = (log) => { const d = { log: log.slice(), acks: 0, async poolOrders(_o, tell) { if (d.log.length) tell(d.log.slice(), { n: d.log.length }); }, ackPoolOrdersLog(r) { d.acks++; d.log.splice(0, r.n); } }; return d; };
+  const turns = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
+  const scene = async (E) => {
+    const dev = agent([]), w = world({ device: dev })(E), file = landedFile(w.am.slotTransitions.file), at = Date.now() + 5000;
+    const onDisk = (f) => fs.readFileSync(f, 'utf8').split('\n').filter((l) => l && JSON.parse(l).at === at).length;
+    const recorded = (am) => am.slotTransitions.all().filter((r) => r.at === at && r.to === w.id.B && r.sessionId === null).length;
+    dev.log.push({ ts: at, poolId: w.P, sid: null, banner: 'fiveHour', from: w.am.subDir(w.id.A), to: w.id.B, link: w.am.subDir(w.P) });
+    const over = { root: w.root + '-killed', id: w.id, P: w.P };
+    const first = await placedWriter(async () => {
+      const W = SW.storeWriter(), land = W.durable; let open; const gate = new Promise((r) => { open = r; });
+      W.durable = async (f) => { await gate; return land(f); };   // the storage has not answered yet
+      await quiet(() => w.eng.pushSealedOrders(w.P)); await turns();
+      const held = { recorded: recorded(w.am), disk: onDisk(file), acks: dev.acks };
+      fs.cpSync(w.root, over.root, { recursive: true, verbatimSymlinks: true });   // what a hard kill leaves
+      const left = dev.log.slice();
+      open(); await turns();
+      return { held, left, landed: { disk: onDisk(file), acks: dev.acks, log: dev.log.length } };
+    });
+    const dev2 = agent(first.left), next = world({ device: dev2, over })(E), F2 = path.join(over.root, 'data', 'slot-transitions.jsonl');
+    await quiet(() => next.eng.pushSealedOrders(next.P)); await next.am.slotTransitions.whenWritten(); await turns();
+    const again = { recorded: recorded(next.am), disk: onDisk(F2), acks: dev2.acks, log: dev2.log.length };
+    const dev3 = agent(first.left), third = world({ device: dev3, over })(E);
+    await quiet(() => third.eng.pushSealedOrders(third.P)); await third.am.slotTransitions.whenWritten(); await turns();
+    return { ...first, left: first.left.length, again, repeat: { disk: onDisk(F2), acks: dev3.acks } };
+  };
+  const refused = async (E) => {
+    const dev = agent([]), w = world({ device: dev })(E); landedFile(w.am.slotTransitions.file);
+    dev.log.push({ ts: Date.now() + 5000, poolId: w.P, sid: null, banner: 'fiveHour', from: w.am.subDir(w.id.A), to: w.id.B, link: w.am.subDir(w.P) });
+    return placedWriter(async () => { SW.storeWriter().durable = async () => false; await quiet(() => w.eng.pushSealedOrders(w.P)); await turns(); return { acks: dev.acks, log: dev.log.length }; });
+  };
+  const c = await scene(engX), no = await refused(engX);
+  ck(`the write held: the move is in the record (${c.held.recorded}), not on disk (${c.held.disk}), and nothing is acknowledged (${c.held.acks}); once it is on disk (${c.landed.disk}) the device hears it (${c.landed.acks}) and clears its log (${c.landed.log} left)`,
+    c.held.recorded === 1 && c.held.disk === 0 && c.held.acks === 0 && c.left === 1 && c.landed.disk === 1 && c.landed.acks === 1 && c.landed.log === 0, c);
+  ck(`a hard kill while the write is held: the device still has the row (${c.left}), tells it again, and the next hub records it once (${c.again.disk} on disk) and acknowledges it (${c.again.acks}); told once more it is no second row (${c.repeat.disk})`,
+    c.again.recorded === 1 && c.again.disk === 1 && c.again.acks === 1 && c.again.log === 0 && c.repeat.disk === 1 && c.repeat.acks === 1, c);
+  ck(`a write the storage refused: no word (${no.acks}), the device keeps its row (${no.log})`, no.acks === 0 && no.log === 1, no);
+  const AT_ONCE = M.load(ENG_REL, anchored(withExports(engText), '    accounts.slotTransitions.whenWritten().then((kept) => { if (kept) dm.ackPoolOrdersLog(report); }).catch(() => { });\n', '    try { dm.ackPoolOrdersLog(report); } catch { }   /* RED r15162 (c): the word in the report\'s turn */\n', 'r15162 (c) the ack in the report\'s turn'), 'ack-at-once');
+  const r = await scene(AT_ONCE);
+  ck(`RED CONTROL (the word in the report's turn): acknowledged with nothing on disk (${r.held.acks} / ${r.held.disk}), the device's log is empty (${r.left}) and after the kill the move is in no record (${r.again.recorded})`, r.held.acks === 1 && r.held.disk === 0 && r.left === 0 && r.again.recorded === 0 && r.again.disk === 0, r);
 }
 
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 21, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);

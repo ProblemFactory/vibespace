@@ -393,6 +393,30 @@ console.log('③b no line twice (B-574d, 主开发 r15081): an append not answer
   let n = T3.st.asks; T3.step({ land: LN(1).length * 2 + 20 }); await answered(T3, n); T3.step();
   ok(T3.text() === LN(0) + LN(1) + LN(2) + LN(3).slice(0, 20) + '\n' + LN(3) + LN(4) && T3.jr.pending().length === 0, 'a torn append: its two whole lines are not written again, the torn half is closed by a line end, the two others follow whole and in order', T3.text());
 
+  // (b2) A WRITE CUT JUST BEFORE A LINE END (r15162 (d)): the record itself stands — it is not written again, its line end alone is owed,
+  // and goes first; that write cut in its turn (the line end lands, the rest does not) owes the rest alone
+  const cutAtEnd = async (mod, name) => {
+    const J = of(mod, name); J.add(0); J.step(); for (let i = 1; i < 4; i++) J.add(i);
+    let k = J.st.asks; J.step({ land: LN(1).length * 2 - 1 }); await answered(J, k);
+    const owed = J.jr.pending().length, told = J.told.map(([i]) => i).join();
+    k = J.st.asks; J.step({ land: 1 }); await answered(J, k); J.step();
+    return { owed, told, ids: J.text().split('\n').filter(Boolean).map((l) => JSON.parse(l).i).join(), whole: J.text().endsWith('\n'), left: J.jr.pending().length, end: J.told.map(([i]) => i).join(), text: J.text() };
+  };
+  const ce = await cutAtEnd(DAU, 'cut-at-end.jsonl'), ceR = await cutAtEnd(compileAt('src/device-audit.js', [["    if (cut) q[0].rest = '\\n';\n", '']]), 'cut-at-end-red.jsonl');
+  ok(ce.owed === 2 && ce.told === '0,1' && ce.text === [0, 1, 2, 3].map((i) => LN(i)).join('') && ce.left === 0 && ce.end === '0,1,2,3', `a write cut just before a line end: that record is not written again, its line end goes first (${ce.ids}), its owner told once the line is whole`, ce);
+  ok(ceR.ids.split(',').filter((i) => i === '2').length === 2, `CONTROL (RED), a journal that takes it for a torn line: the record stands twice (${ceR.ids})`, ceR);
+  // (b3) AN ACT ASKS FOR THE WRITER'S NEXT WRITE AGAIN after one that failed (r15162 (d)); a plain line's again is plain
+  const actAgain = async (mod, name) => {
+    const J = of(mod, name); J.add(0, { act: true }); const u = [J.st.urgent];
+    let k = J.st.asks; J.step({ land: false }); await answered(J, k); u.push(J.st.urgent);
+    J.step({ land: false, err: Object.assign(new Error('x'), { code: 'EFOLDER' }) }); u.push(J.st.urgent); J.step();
+    J.add(1); k = J.st.asks; J.step({ land: false }); await answered(J, k); u.push(J.st.urgent); J.step();
+    return { u: u.join(), text: J.text() };
+  };
+  const ag = await actAgain(DAU, 'act-again.jsonl'), agR = await actAgain(compileAt('src/device-audit.js', [['ask(q.some((x) => x.act) ? { ...opts, urgent: true } : opts)', 'ask(opts)']]), 'act-again-red.jsonl');
+  ok(ag.u === '1,2,3,3' && ag.text === LN(0) + LN(1), `an act whose write failed asks again as an act, at the look's answer and at once alike; a plain line's again is plain (${ag.u})`, ag);
+  ok(agR.u === '1,1,1,1', `CONTROL (RED), asked again plainly: the act waits the writer's pace (${agR.u})`, agR);
+
   // (c) NOTHING LANDED, and the line before is EQUAL byte for byte: what stands is the earlier one, this one is owed
   const E = of(DAU, 'equal.jsonl'); E.add(7); E.step(); E.add(7);
   n = E.st.asks; E.step({ land: false }); await answered(E, n);

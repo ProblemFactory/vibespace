@@ -5,7 +5,8 @@
 //     move whole. RED: the release's roll planted back (a whole read, an append, an empty write).
 //  ② EVERY REFUSED READING GOES THROUGH ITS ONE APPENDER (B-574d, 主开发 r15071): the pool engine's one door and the /usage panel's one
 //     site hand their rows over (pin); no synchronous call on the loop; on disk in order; past 5 MB the file is renamed after the
-//     landing that met it and the next row begins the new one. RED: the release's append at the call.
+//     landing that met it and the next row begins the new one; a storage that does not answer holds at most 4 MB of rows, the oldest
+//     dropped, counted and said once (主开发 r15162 (d)). RED: the release's append at the call; every row kept.
 //  ③ data/usage-cache.json (a DERIVED copy: the boot's seed of the machine login's reading) is written by the STORE WRITER:
 //     the REAL setupUsage's first ingestion makes no synchronous write of it, and the bytes it lands are the release's
 //     (`{claude}` pretty-printed). RED: the release's writeUsageCache planted back (a write and a rename on the loop).
@@ -117,8 +118,21 @@ console.log('\n— ② every refused reading goes through the archive\'s ONE app
   AR.archiveReading(fR, { key: 'r2' }); await AR.settled(fR);
   ok(callsR.length === 0 && rolled && shards.length === 1 && [d0, day()].some((x) => shards[0] === `readings-window-mismatch-${x}.ndjson`) && fs.statSync(path.join(dR, shards[0])).size > MB5 + 17 && JSON.stringify(idsOf(path.join(dR, shards[0]))) === '["r1"]' && JSON.stringify(idsOf(fR)) === '["r2"]',
     '② past 5 MB the file is renamed to its day\'s shard after the landing that met it, off the loop, and the next row begins the new one', { callsR, shards, live: idsOf(fR) });
+  // THE QUEUE'S BOUND (主开发 r15162 (d)): a storage that does not answer and 70 rows of 64 KB — at most QUEUE_MAX stays, the oldest go, counted, said once
+  const { QUEUE_MAX } = require(path.join(REPO, 'src/device-audit.js'));
+  const bounded = (mod, tag) => {
+    const fB = path.join(fs.mkdtempSync(path.join(ROOT, `bound-${tag}-`)), 'readings-window-mismatch.ndjson'), said = [];
+    const w = { o: null, dirty(_f, o) { w.o = o; }, durable: async () => false };
+    for (let i = 0; i < 70; i++) mod.archiveReading(fB, { key: i, pad: 'x'.repeat(64 * 1024) }, { writer: w, log: (m) => said.push(m) });
+    const { append } = w.o.produce(), keys = append.trim().split('\n').map((l) => JSON.parse(l).key), lost = mod.lost(fB).total;
+    w.o.onWritten(true);
+    return { bytes: Buffer.byteLength(append), first: keys[0], last: keys[keys.length - 1], n: keys.length, lost, drops: said.filter((m) => /oldest unwritten lines are dropped/.test(m)).length, told: said.filter((m) => m.includes(`${lost} lines were dropped`)).length };
+  };
+  const bd = bounded(AR, 'cure'), KEPT = M.load('src/archive-roll.js', anchored(ROLL_SRC, "store: 'usage-cache', ...row }) + '\\n'); }", "store: 'usage-cache', ...row }) + '\\n', { keep: true }); }", 'every row kept'), 'every-row-kept'), bk = bounded(KEPT, 'red');
+  ok(bd.lost > 0 && bd.n + bd.lost === 70 && bd.first === bd.lost && bd.last === 69 && bd.bytes <= QUEUE_MAX && bd.drops === 1 && bd.told === 1, `② a storage that does not answer: ${bd.n} rows wait (${bd.bytes} bytes, the bound ${QUEUE_MAX}), the ${bd.lost} oldest are gone, counted and said once, and the count is told at the landing`, bd);
+  ok(bk.lost === 0 && bk.n === 70 && bk.bytes > QUEUE_MAX, `② RED CONTROL every row kept: ${bk.bytes} bytes wait in memory, past the bound`, bk);
   // RED: the release's append at the call — a mkdir and an append on the loop, each row
-  const rel = M.load('src/archive-roll.js', anchored(ROLL_SRC, "  try { archiveOf(file, opts).append(JSON.stringify({ at: Date.now(), store: 'usage-cache', ...row }) + '\\n', { keep: true }); }", "  try { fs.mkdirSync(require('path').dirname(file), { recursive: true }); fs.appendFileSync(file, JSON.stringify({ at: Date.now(), store: 'usage-cache', ...row }) + '\\n'); }", 'the release append'), 'release-append');
+  const rel = M.load('src/archive-roll.js', anchored(ROLL_SRC, "  try { archiveOf(file, opts).append(JSON.stringify({ at: Date.now(), store: 'usage-cache', ...row }) + '\\n'); }", "  try { fs.mkdirSync(require('path').dirname(file), { recursive: true }); fs.appendFileSync(file, JSON.stringify({ at: Date.now(), store: 'usage-cache', ...row }) + '\\n'); }", 'the release append'), 'release-append');
   const dS = path.join(fs.mkdtempSync(path.join(ROOT, 'app-red-')), 'archive');
   const callsS = await counting(path.dirname(dS), () => { for (const k of ['k1', 'k2', 'k3']) rel.archiveReading(path.join(dS, 'readings-window-mismatch.ndjson'), { key: k }); });
   ok(n(callsS, 'appendFileSync') === 3 && n(callsS, 'mkdirSync') === 3, `② RED CONTROL the release's append: a mkdir and an append on the loop a row (${callsS.join(' + ')})`, callsS);

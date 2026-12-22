@@ -261,7 +261,7 @@ const code = (f) => read(f).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test
 {
   // WIRING PIN: a pure join that the orchestrator never hands dataDir to is the
   // 2.355.0 unstaged-wiring class.
-  ok('§12a WIRING: repairReadings passes dataDir into repairAttribution, and the lookup goes through the join (never the raw sid)', /repairAttribution\(\{ dataDir, historyDir:/.test(read('src/reading-repair.js')) && /transitions\.slotAt\(keys, r\.ts/.test(read('src/reading-repair.js')) && !/transitions\.slotAt\(r\.sid/.test(code('src/reading-repair.js')));
+  ok('§12a WIRING: repairReadings passes dataDir into repairAttribution, and the lookup goes through the join (never the raw sid)', /report\.attribution = repairAttribution\(\{ dataDir, historyDir, archiveDir, markers, transitions, id \}\);/.test(read('src/reading-repair.js')) && /transitions\.slotAt\(keys, r\.ts/.test(read('src/reading-repair.js')) && !/transitions\.slotAt\(r\.sid/.test(code('src/reading-repair.js')));
   ok('§12a WIRING: the journal backfill records the SAME namespace the engine prints (webui id), so its rows are joinable by the same map', /per-session switch \$\{poolId\}\/\$\{sid\}/.test(read('src/server/usage-pool-engine.js')) && /const row = s\n\s*\? \{ sessionId: s\[2\]/.test(read('src/reading-repair.js')));
 
   ok('§12b …and this is the attribution log\'s own invariant (src/server/usage-attribution.js, moved out of server.js), applied at the second site that reaches the same decision', /never to the pool id itself/.test(read('src/server/usage-attribution.js')) && /_nonPoolAcct/.test(code('src/usage-history.js')));
@@ -361,7 +361,7 @@ const code = (f) => read(f).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test
       // B-a5c0: the per-group step moved into usage-estimator's sweepAnchorGroup — the engine hands it the group whole
       && /sweepAnchorGroup\(\{\s*identityKey, group: g, anchors: usageAnchors,/.test(eng)
       // (no-5h-window r5: the freshest cache is read through the identity's own «no 5h limit» — `group.tomb5h`)
-      && /const cache = (?:withOwnAbsence\(group\?\.cache, group\?\.tomb5h\)|group\?\.cache);[\s\S]{0,3000}anchors\.maybeRecord\(\{ identityKey, accountId: group\.accountId, cache,/.test(read('src/usage-estimator.js')), '');
+      && /const cache = (?:withOwnAbsence\(group\?\.cache, group\?\.tomb5h\)|group\?\.cache);[\s\S]{0,3400}anchors\.maybeRecord\(\{ identityKey, accountId: group\.accountId, cache,/.test(read('src/usage-estimator.js')), '');
 
     ok('§16c SOURCE PIN: that is the engine\'s own spelling — both pseudo caches are recorded with a null accountId',
       /const gOwner = globalKeyOwner\(fn\.slice\(0, -5\)\);[^\n]*\n\s*const accountId = \(fn === '__global__\.json' \|\| gOwner\) \? null : fn\.slice\(0, -5\);/.test(read('src/server/usage-pool-engine.js')));

@@ -93,7 +93,7 @@ function queueOf(file) {
   const W = () => require('./store-writer.js').storeWriter();
   /** the hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72) */
   function askSlots(o) { return W().dirty(file, { name: 'slot-transitions.write', rank: 0, ...o }); }
-  return require('./device-audit.js').journal({ file, bound: Infinity, ask: askSlots, durable: () => W().durable(file), flush: () => W().flushSync([file]), log: (m) => console.warn(m), unread: 'wait', atStop: 'again' });
+  return require('./device-audit.js').journal({ file, bound: Infinity, ask: askSlots, durable: () => W().durable(file), flush: () => { W().flushSync([file]); }, log: (m) => console.warn(m), unread: 'wait', atStop: 'again' });
 }
 /** the lines not known on disk yet, oldest first (none almost always) */
 const owedLines = (st) => st.q.pending().join('').split('\n').filter(Boolean);
@@ -186,6 +186,8 @@ class SlotTransitions {
     }
     return row;
   }
+  /** every row recorded before this call on disk (true), or its append failed and is owed (false): what a device's report waits for */
+  whenWritten() { return this._st.q.whenWritten(); }
   /** `n` queued lines (`bytes` of them) are on disk now: the file's size and its line count move here, where the file did, and the trim is
    *  judged (it runs only when no line is queued). A look or a read again that was out meanwhile saw another file: `gen` drops it */
   _landed(n, bytes) {

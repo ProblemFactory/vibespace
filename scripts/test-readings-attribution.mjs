@@ -685,7 +685,9 @@ if (!probe) {
   const row = st.all().find((r) => r.at === at);
   ok('§11b the reconcile callback RECORDS every device-executed re-point (accounts.js still the single writer)', !!row && row.to === w.SPARE && row.from === w.LINK && row.sessionId === w.SID && row.why === 'sealed-orders', JSON.stringify(row));
   ok('§11b …so slotAt() moves at the instant the DEVICE acted', st.slotAt(w.SID, at).id === w.SPARE && st.slotAt(w.SID, at - 1).id === w.LINK, JSON.stringify(st.slotAt(w.SID, at)));
-  ok('§11b …and the pending-report ack still runs', acked === true && evs.length === 1);
+  ok('§11b nothing is acknowledged in the report\'s own turn: the device clears its log at that word, and the row is only queued (r15162 (c))', acked === false);
+  await st.whenWritten(); await new Promise((r) => setImmediate(r));
+  ok('§11b …and the pending-report ack runs once the row is on disk', acked === true && evs.length === 1);
   // a re-delivered log (crash between report and ack) is ONE fact
   const n = st.all().length;
   ok('§11b a REPLAYED device log does not duplicate the row (the daemon clears its log only on ack, and the in-memory dedup dies with the process)', w.am.noteDeviceRepoint({ link, poolId: w.P, from: w.am.subDir(w.LINK), to: w.SPARE, at }) === null && st.all().length === n);

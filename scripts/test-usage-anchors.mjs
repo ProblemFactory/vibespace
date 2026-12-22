@@ -86,6 +86,11 @@ const linesOf = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').fil
   ck('its journal lines call the file by the account\'s journal word, never its name', words.length >= 2 && words.every((l) => l.includes('usage-anchors/email:…') && !l.includes('@') && !l.includes('someone')));
   ck('RED (its path said): the address is in the journal', named.said.some((l) => l.includes('someone@example.test')));
 }
+{ // A RETIRE TELLS THE ONE FILE IT MOVED (r15162 (d)): another file's queue keeps what it knows of its end; a rewriter of the folder tells all
+  const told = (Mod, tag, one) => { const A = new Mod.UsageAnchors({ dataDir: home(tag) }), qs = ['acct:sub-a', 'acct:sub-b'].map((k) => A._queue(A._name(k))); Mod.noteAnchorsRewritten(A.dir, one ? A._file('acct:sub-a') : null); return qs.map((q) => q.rewrites()).join(); };
+  const Real = require('../' + A_REL), one = told(Real, 'told-one', true), all = told(Real, 'told-all', false), red = told(copy("rewrote(String(file || dir || ''));", "rewrote(String(dir || ''));", 'tells-the-folder'), 'told-red', true);
+  ck(`a file moved away is told to its own queue alone (${one}), a folder rewritten to each (${all}); RED (the folder told at every retire): ${red}`, one === '1,0' && all === '1,1' && red === '1,1');
+}
 fs.rmSync(dir,{recursive:true,force:true});
 console.log(fail?`${fail} FAILED`:`ALL PASS (${pass})`);
 process.exit(fail?1:0);

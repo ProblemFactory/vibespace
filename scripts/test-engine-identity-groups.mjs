@@ -63,7 +63,7 @@ const LANDED = ["        try { const f = accounts.signinFacts(accountId, { since
   "        try { const f = accounts.signinFacts(accountId, { withinMs: 60000 }); landed = f.state === 'read' || f.why !== 'not-read-yet'; } catch { landed = false; }\n        if (landed) { try { rec = accounts.identityRecordOf(accountId, { withinMs: 60000 }); } catch { rec = null; } }\n"];
 const R60 = redCopy('src/server/usage-pool-engine.js', engSrc, [LANDED], '«landed» = confirmed in the last 60 s (RED)');
 const RNoPace = redCopy('src/server/usage-pool-engine.js', engSrc, [["  Object.defineProperty(groups, 'pacing', { value: judged.pacing || null, enumerable: false });\n", '']], 'no pacing memory (RED)');
-const RNoReread = redCopy('src/server/usage-pool-engine.js', engSrc, [["      try { require('../usage-anchors.js').noteAnchorsRewritten(usageAnchors.dir); } catch { }\n", '']], 'no kept line read again (RED)');
+const RNoReread = redCopy('src/server/usage-pool-engine.js', engSrc, [["      try { require('../usage-anchors.js').noteAnchorsRewritten(usageAnchors.dir, fp); } catch { }\n", '']], 'no kept line read again (RED)');
 const RNoSettle = redCopy('src/server/usage-pool-engine.js', engSrc, [['      if (!(await usageAnchors.settled(s.key))) continue;', '']], 'a retire that asks for no queued record (RED)');
 const accPath = path.join(REPO, 'src/accounts.js'), accSrc = fs.readFileSync(accPath, 'utf8');
 const GUARD = "    if (!a || a.loginTieDropped || a.loginTieSeeded || this._hasTie(id) || !o || typeof o !== 'object') return;\n";

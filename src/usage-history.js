@@ -457,13 +457,15 @@ class UsageHistory {
   // the stop, a line whose write failed written again (the release dropped it without a word), never twice (at a stop where the end
   // cannot be read it is: the same entry twice bills nothing twice). WHAT A HARD KILL CAN LOSE: the lines queued since the last landing
   // (milliseconds, or as long as the storage does not answer) — AND THIS ONE COSTS: the requests between that move and the next
-  // recorded one are billed to the member before, for good. It is why these lines never wait for a pace.
+  // recorded one are billed to the member before, for good. A conversation whose FIRST entry is lost has no member before (_acctAt
+  // below): its requests go to the machine's own login, but those within ten minutes before the next entry take that entry's account.
+  // It is why the FIRST hand-off of these lines waits for no pace (after a write that failed, the writer's own backoff holds).
   _attribQueue() {
     if (this._attribQ) return this._attribQ;
     const file = this.attribFile, W = () => require('./store-writer.js').storeWriter();
     /** the hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72) */
     function askAttribution(o) { return W().dirty(file, { name: 'usage-attribution.write', rank: 0, ...o }); }
-    return (this._attribQ = require('./device-audit.js').journal({ file, bound: Infinity, ask: askAttribution, durable: () => W().durable(file), flush: () => W().flushSync([file]), log: (m) => console.warn(m), unread: 'wait', atStop: 'again' }));
+    return (this._attribQ = require('./device-audit.js').journal({ file, bound: Infinity, ask: askAttribution, durable: () => W().durable(file), flush: () => { W().flushSync([file]); }, log: (m) => console.warn(m), unread: 'wait', atStop: 'again' }));
   }
   recordAttribution({ sid, acct, pool, ts }) {
     if (!sid) return;

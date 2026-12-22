@@ -408,7 +408,7 @@ async function retireSplitNames(groups) {
       await usageEstimator.retireRates(s.key);
       if (!(await usageAnchors.settled(s.key))) continue;   // B-574d (主开发 r15081): a record queued for it is on disk first — landing after the rename it would make the bare file again
       await fs.promises.rename(fp, fp + '.retired-' + new Date().toISOString().replace(/[-:]/g, ''));
-      try { require('../usage-anchors.js').noteAnchorsRewritten(usageAnchors.dir); } catch { }
+      try { require('../usage-anchors.js').noteAnchorsRewritten(usageAnchors.dir, fp); } catch { }
       const k = nameKindOf(s.key), kind = k === 'org' ? "an organisation's" : k === 'email' ? "an address's" : "a row's";
       console.log(`[usage] ${kind} shared usage history held two accounts — set apart: ${s.rows.map(journalWordOf).join(', ')} each learn again from their own readings`);
     } catch { }
@@ -557,7 +557,10 @@ async function pushSealedOrders(poolId) {
       try { console.log('[sealed-orders] device-executed fallback switch:', JSON.stringify(ev)); } catch { }
       try { accounts.noteDeviceRepoint({ link: ev.link, poolId: ev.poolId, from: ev.from, to: ev.to, at: ev.ts, why: 'sealed-orders' }); } catch { }
     }
-    try { dm.ackPoolOrdersLog(report); } catch { }
+    // THE ACK WAITS FOR THE DISK (主开发 r15162 (c)): the device clears its log at it, and a row is only QUEUED in this turn (B-574d) — a
+    // hard kill after an earlier ack lost the move for good. Not written ⇒ no ack: the device tells the rows again at its next report,
+    // and noteDeviceRepoint takes a repeat for the one fact it is.
+    accounts.slotTransitions.whenWritten().then((kept) => { if (kept) dm.ackPoolOrdersLog(report); }).catch(() => { });
   }, { by: 'system:usage-pool' }); // lane device-act-audit: the pool engine's sealed orders
   _sealedOrdersSent.set(poolId, j);
 }

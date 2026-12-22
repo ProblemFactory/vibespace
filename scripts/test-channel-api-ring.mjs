@@ -456,7 +456,7 @@ console.log('⑩ B-574d family 2: the audit ring on the one appender — a write
     };
     const ks = keepScene(J, 'g');
     ok(ks.first && ks.lost > 0 && ks.n < 81, 'G5: past the journal\'s bound the pace\'s oldest lines go (counted) and the KEPT line (a write the vendor ran, a person\'s press) stays', ks);
-    const ksRed = keepScene(MUT.load('src/device-audit.js', mutate(SRC_DA, '      while (at < q.length - 1 && q[at].keep) at++;\n', ''), 'follow-g5-nokeep'), 'r');
+    const ksRed = keepScene(MUT.load('src/device-audit.js', mutate(SRC_DA, '      while (at < q.length - 1 && (q[at].keep || q[at].rest)) at++;\n', ''), 'follow-g5-nokeep'), 'r');
     ok(!ksRed.first, 'RED CONTROL (a journal that drops the oldest line whatever it is, in a copy): the kept write\'s line is the first to go', ksRed);
     {
       const { api, w, f } = await world10(ORCH, 'write-all');

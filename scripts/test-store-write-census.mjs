@@ -548,7 +548,9 @@ console.log('② the synchronous flushes the main thread waits on — named debt
   const WAITS = [
     ['src/channel-store.js', 2, 'the index\'s flush() — NO PRESS REACHES IT (B-574d family 4, slice S-channels, lane lg-providers, 主开发 r12121): a change after close (markDirty, durable(), fold() on a closed store — it closes only at the engine\'s stop), the open\'s first empty index (the wiring\'s create, before the listen), close() itself, a suite\'s index.flush() (no caller under src: pinned below); a serving road awaits index.durable() / fold() / journalDurable(); channel-store-off-loop: writeNow() — close() and a change after close, the stamps\' flush() a suite calls (the moved doors\' bytes through the writer, waited for behind a write in flight — test-channel-store-loop-free (d) measures it)'],
     ['src/server/conversation-deliver.js', 2, 'writeRetryNow() — B-574d U4 (主开发 r8948): the retry park\'s doors that answer «parked» at once (a delivery\'s park, a paced wake\'s park and its move, a stopped conversation\'s first wake, a typing turn\'s claim) wait for the park\'s landing on the ANSWER LANE, 500 ms at most and once a spell of thirty seconds (B-574d SET TWO, 主开发 r15056); the three stamps before a post (R4: the plain post, the ladder\'s post, the resume line\'s posting mark: 主开发 r15177), a clear and a hand-over\'s claim are handed, their answers waiting off the loop; every other move of the park is handed · writeStashNow() — B-574d U3b (主开发 r7856 / r7888): the doors that answer «stored» at once (stashFor, stashSlot, restoreStash, the lift) wait for the list\'s landing on the writer\'s ANSWER LANE under the same 500 ms and spell; the start\'s release and the stop keep the writer\'s own bound; the drain, a clear, a claim and its release are handed, never waited'],
-    ['src/usage-history.js', 1, 'flushCursors() — the walk\'s cursors on disk before a caller reads them (a migration, a test, the shutdown hand-over)'],
+    ['src/usage-history.js', 2, 'flushCursors() — the walk\'s cursors on disk before a caller reads them (a migration, a test, the shutdown hand-over); the attribution log\'s queue settled in one turn (settleNow, B-574d) — only a migration that rewrites the log asks, at a start: the entries queued before it, a few lines'],
+    ['src/slot-transitions.js', 1, 'the slot ledger\'s queue settled in one turn (settleNow, B-574d) — only a migration that rewrites the ledger asks, at a start: the moves queued before it, a few lines'],
+    ['src/usage-anchors.js', 1, 'an anchors file\'s queue settled in one turn (settleNow, B-574d) — only the readings\' repair and the migrations that rewrite the anchors ask, at a start: a few lines a file, the files of the folder one after another, each at most the writer\'s bound'],
     ['src/reading-repair.js', 1, 'repairGlobalFile() — data/usage-cache.json flushed before the identity repair judges and removes it (B-360d part 3 U2): no copy owed before the removal lands after it; one small file, at the repair alone'],
     ['src/usage-estimator.js', 1, 'flushRates() / settleRates() — the learned rates on disk before the boot\'s migrations step and a ledger backfill\'s pass completes'],
     ['src/session-status.js', 1, 'flush() — the session-status map before the shutdown hands over (B-574d S-small, 主开发 r12116: a person\'s history clear rides its landing — clearHistory; the set routes answer through persisted())'],
@@ -631,6 +633,9 @@ console.log('② the synchronous flushes the main thread waits on — named debt
     ['src/turn-carry.js', 'f (W().pending(file)) W().flushSync(', 'suite', 'createOutstanding(): a table made again in the same process'],
     ['src/usage-estimator.js', 'writer.js\').storeWriter().flushSync(', 'boot', 'flushRates(): the boot\'s settleRates and the ledger backfill migration'],
     ['src/usage-history.js', 'writer.js\').storeWriter().flushSync(', 'suite', 'flushCursors(): no hub caller (a suite\'s)'],
+    ['src/usage-history.js', 'flush: () => { W().flushSync(', 'boot', 'the attribution log\'s queue settled before a migration rewrites the log (settleNow, B-574d)'],
+    ['src/slot-transitions.js', 'flush: () => { W().flushSync(', 'boot', 'the slot ledger\'s queue settled before a migration rewrites the ledger (settleNow, B-574d)'],
+    ['src/usage-anchors.js', 'flush: () => { W().flushSync(', 'boot', 'an anchors file\'s queue settled before a repair or a migration rewrites the folder (settleNow, B-574d)'],
     ['src/user-todos.js', 'const r = this._W().flushSync(', 'stop', '_flush(): the stop\'s hand-over (and a boot migration, a torn list\'s set-aside) — B-0621 (主开发 r12864): the usage notice rides the list\'s landing (persisted()); a record clear rides its own landing since B-574d S-small'],
   ];
   const callLines = (text) => text.split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l) && /\.flushSync\(/.test(l));
@@ -2703,11 +2708,13 @@ console.log('⑯ the urgent and rank-0 writers by class (主开发 r13209 / r132
   ["src/server/session-stdout.js", "session-meta.write", "act", "a binding or a person's act on a conversation"],
   ["src/server/window-targets-engine.js", "window-targets.write", "start-time", "rank 0 for every write, a start's own included"],
   ["src/session-status.js", "session-status.write", "act", "a status a person or an agent set"],
+  ["src/slot-transitions.js", "slot-transitions.write", "act", "a pool's move: a billing record that cannot be made again (主开发 r15081)"],
   ["src/store-hold.js", "(name passed in)", "start-time", "every hold's write rank 0 and urgent (bookmarks, themes, user state, login-expiry …), a start's own included"],
   ["src/sync-store.js", "sync-store.write", "act", "a synced setting"],
   ["src/task-groups.js", "task-groups.write", "act", "a Task Groups act"],
   ["src/telemetry.js", "telemetry-id.write", "act", "the install's id"],
   ["src/turn-carry.js", "turn-carry-outstanding.write", "act", "a turn's carried record"],
+  ["src/usage-history.js", "usage-attribution.write", "act", "which account a conversation's requests bill: a billing record that cannot be made again (主开发 r15081)"],
   ["src/usage-reset-claim.js", "reset-claims.write", "act", "a reset claim"],
   ["src/user-todos.js", "user-todos.write", "act", "a For-you item"],
   ["src/vnc.js", "vnc.write", "housekeeping", "the display's record: urgent, never rank 0"]

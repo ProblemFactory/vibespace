@@ -63,8 +63,8 @@ async function lastRecordOf(fp) {
 /** A repair or a migration of THIS process rewrote anchors files under `dir`: every store over it reads its kept last lines
  *  again (off the loop); until that read lands, lastAnchor answers as before it (a whole read). */
 const _unreadSaid = new Set();   // r7436 (2): «<file>|<cause>» already said — a lasting fault is said once, not at every sweep
-function noteAnchorsRewritten(dir) {
-  require('./device-audit.js').rewrote(String(dir || ''));   // B-574d: what the files' queues knew of their ends is no longer so
+function noteAnchorsRewritten(dir, file = null) {
+  require('./device-audit.js').rewrote(String(file || dir || ''));   // B-574d: what the queues knew of the ends — of every file here, or of the ONE that moved (`file`) — is no longer so
   const set = _storesByDir.get(path.resolve(String(dir || '')));
   if (!set) return 0;
   for (const st of set) st._rewritten();
@@ -211,7 +211,7 @@ class UsageAnchors {
     const file = path.join(this.dir, name), W = () => require('./store-writer.js').storeWriter();
     /** the hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72) */
     function askAnchors(o) { return W().dirty(file, { name: 'usage-anchors.write', ...o }); }
-    const q = require('./device-audit.js').journal({ file, word: `usage-anchors/${require('./account-pool-auto.js').journalWordOf(name)}`, bound: Infinity, ask: askAnchors, durable: () => W().durable(file), flush: () => W().flushSync([file]), log: (m) => console.warn(m), unread: 'wait', atStop: 'leave' });
+    const q = require('./device-audit.js').journal({ file, word: `usage-anchors/${require('./account-pool-auto.js').journalWordOf(name)}`, bound: Infinity, ask: askAnchors, durable: () => W().durable(file), flush: () => { W().flushSync([file]); }, log: (m) => console.warn(m), unread: 'wait', atStop: 'leave' });
     this._queues.set(name, q);
     return q;
   }

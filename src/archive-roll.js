@@ -5,7 +5,9 @@
 // sites in two files (the pool engine's window guard and its refused wall, the /usage panel's identity verdict), each a mkdir and an
 // append on the data share. Now every one of them hands its row to `archiveReading`, ONE queue of the file, in order, and the store
 // writer's thread appends it, synced (src/device-audit.js journal, THE ONE APPENDER). Each line is the only record of a refused reading:
-//   - it is KEPT: the queue's bound drops none while the storage does not answer; the hub's stop writes what is queued;
+//   - THE QUEUE IS BOUNDED (主开发 r15162 (d)): while the storage does not answer it holds at most QUEUE_MAX (4 MB) of rows; past it the
+//     OLDEST unwritten go, said once and counted at the next landing (`lost`) — a refused reading moves no account and no bill, so the
+//     hub's memory comes first. The hub's stop writes what is queued;
 //   - WHAT A HARD KILL CAN LOSE: the lines queued since the last landed append (the writer's pace, at least 0.5 s). No act waits for one;
 //   - never twice: an append not answered is looked up in the file's end first; an end that cannot be read is no proof that a line is
 //     missing, so its lines WAIT and it is read again (`unread: 'wait'` — the identity repair counts these rows as evidence); at a stop
@@ -49,9 +51,11 @@ function archiveOf(file, { writer = null, maxBytes = READINGS_MAX, log = (m) => 
 }
 /** One refused reading → its line, queued (never throws: an archive line never fails the verdict it records). */
 function archiveReading(file, row, opts) {
-  try { archiveOf(file, opts).append(JSON.stringify({ at: Date.now(), store: 'usage-cache', ...row }) + '\n', { keep: true }); } catch { /* a row that cannot be written as JSON */ }
+  try { archiveOf(file, opts).append(JSON.stringify({ at: Date.now(), store: 'usage-cache', ...row }) + '\n'); } catch { /* a row that cannot be written as JSON */ }
 }
 /** Every row archived before this call on disk (true), or its append failed and is owed (false). A file nothing was archived to: true. */
 const settled = (file) => archiveOf(file).whenWritten();
+/** The rows dropped at the queue's bound since the hub started → { total, lastAt } */
+const lost = (file) => archiveOf(file).lost();
 
-module.exports = { rollIfOver, archiveReading, settled, READINGS_MAX };
+module.exports = { rollIfOver, archiveReading, settled, lost, READINGS_MAX };
