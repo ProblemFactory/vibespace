@@ -441,7 +441,7 @@ console.log('§7 the weight of a loaded history: the walk, the count at the two 
 // ── §8 E8 CUT (ii) UNIT 1, THE READING (主开发 r15227 / r15240, row B-54e3) ──
 console.log('§8 what stands above a window of the newest cards: the characters held, what holds them, what a cut would meet, the slices, the words');
 {
-  const HW = require('../src/history-weight.js'), HC = require('../src/history-census.js'), HRC = require('../src/server/history-release.js'), SS = require('../src/session-store.js');
+  const HW = require('../src/history-weight.js'), HC = require('../src/history-census.js'), HRC = require('../src/server/history-release.js'), SS = require('../src/session-store.js'), CL = require('../src/server/card-lines.js');
   const M8 = mutantCopies('memcensus-cards', REPO), J = JSON.stringify, KEEP = HC.WINDOW.keep;
   const deep = (v) => (Array.isArray(v) ? v.map(deep) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, deep(v[k])])) : v), alike = (a, b) => J(deep(a)) === J(deep(b));
   const home = HRC.homeOf;
@@ -478,6 +478,13 @@ console.log('§8 what stands above a window of the newest cards: the characters 
   const aboveOf = (ws) => { const r = one(row(ws)); return [r.above.cards, r.above.chars / MB, r.held / MB, r.due.count, r.marks.find((k) => k.keep === KEEP).chars / MB]; };
   ok(J(aboveOf([1, 1, 1, 1])) === '[0,0,4,0,0]' && J(aboveOf([1, 1, 1, 1, 1])) === '[1,1,5,0,1]' && J(aboveOf([2, 3, 3])) === '[1,2,8,0,2]' && J(aboveOf([1, 0.5, 9])) === '[2,1.5,10.5,1,1.5]' && J(aboveOf([])) === '[0,0,0,0,0]',
     '(a) four cards of 1 M are the window; a fifth stands above it; of 2, 3 and 3 the oldest stands above; one of 9 M is a window of its own; a cut is due only past 8 M; the table of other windows says the same of this one');
+
+  // (a) A TURN LONGER THAN ONE ASK (主开发 r15262 (c)): a turn's end asks for its newest KEYS_MAX cards and the next walk begins past the
+  // highest line, so the turn's first cards stay without one though the file holds them: said apart, and no reason to refuse a cut
+  const LONG = 400, turnOfLong = Array.from({ length: LONG }, (_, i) => card({ w: 1, id: 'v:u:t' + i, ...(i >= LONG - CL.KEYS_MAX ? { srcLine: 100 + i } : {}) }));
+  const longOf = (older) => one([...older, ...turnOfLong], {}, { window: { keep: 0, trimAt: 0 } }), lt0 = longOf(Array.from({ length: 10 }, (_, i) => card({ w: 1, id: 'v:u:o' + i, srcLine: i })));
+  ok(CL.KEYS_MAX === 256 && J(lt0.unplaced) === J([{ kind: 'assistant/text', count: LONG - CL.KEYS_MAX, chars: LONG - CL.KEYS_MAX }]) && lt0.unaskedAll.count === 0 && lt0.noHomeAll.count === 0 && lt0.causes['no-home'].count === 0 && lt0.clear.count === 1,
+    `(a) a turn of ${LONG} cards whose newest ${CL.KEYS_MAX} have a line: its first ${lt0.unplacedAll.count} stand between cards that have one, and nothing says that no file gives them back`);
 
   // (b) WHAT A CARD IS OWED FOR: one word a card, the first that is true; its settled twin none; every chip state on one of the two lists
   const { QUEUE_STATES } = require('../src/queue-chips.js');
@@ -551,7 +558,7 @@ console.log('§8 what stands above a window of the newest cards: the characters 
     fed: 138 * MB, held: 69 * MB, cards: 69, pictures: none, above: { ...two(7, 39), cards: 39 }, due: two(3, 31), holds: { shown: two(1, 10), running: two(1, 4), asking: two(1, 2), recent: two(1, 1), flag: two(1, 5), free: two(1, 16), other: two(1, 1) },
     flagged: two(1, 9), flagOnly: two(1, 9), unsaid: two(1, 2), turn: two(1, 2), owed: { ask: 1, task: 1, queue: 1, offer: 0, open: 0, chars: 3 * MB, presumed: 1, noLine: 1 }, before: two(32, 32),
     causes: { agent: two(2, 2), paired: two(1, 1), 'old-page': two(1, 4), rewind: two(1, 1), afloat: two(1, 2), 'no-home': two(1, 10), 'no-line': two(1, 5), turn: two(1, 2) }, clear: two(1, 16),
-    noHome: [{ kind: 'result-line', ...two(1, 1) }, { kind: 'user/undelivered', ...two(1, 1) }], noHomeAll: two(2, 2), unfound: [{ kind: 'assistant/text', ...two(1, 1) }], unfoundAll: two(1, 1),
+    noHome: [{ kind: 'result-line', ...two(1, 1) }, { kind: 'user/undelivered', ...two(1, 1) }], noHomeAll: two(2, 2), unplaced: [{ kind: 'assistant/text', ...two(1, 1) }], unplacedAll: two(1, 1),
     unasked: [{ kind: 'assistant/text', ...two(5, 5) }, { kind: 'tool', ...two(1, 1) }, { kind: 'user/text', ...two(1, 1) }], unaskedAll: two(7, 7),
     by: [{ label: 'Claude Code', count: 6, fed: 118 * MB, held: 59 * MB, above: 37 * MB }, { label: 'Codex', count: 1, fed: 10 * MB, held: 5 * MB, above: 1 * MB }, { label: 'OpenCode', count: 1, fed: 10 * MB, held: 5 * MB, above: 1 * MB }],
     views: two(1, 3), records: two(1, 2), tails: two(2, 15), tailsAbove: two(1, 10), frames: two(1, 3), framesAway: two(1, 3), rings: two(1, 2), parsed: none };
@@ -601,6 +608,9 @@ console.log('§8 what stands above a window of the newest cards: the characters 
     ok(real.r.cards === 75000 && real.r.slice > 0, `(e) the same 75 000 cards by the machine's own clock: the longest slice ${real.r.slice.toFixed(1)} ms, ${real.r.ms.toFixed(0)} ms in all (said, not judged)`);
     t = 0; const lt = await slices(HRC, [big(3000), big(400), big(300)], { ...slow, maxMs: 100 });
     ok(lt.r.left === 3 && lt.r.count === 0 && lt.r.cards === 0 && lt.r.ms < 120, `(e) past its whole time the walk stops, and the conversations it did not finish are said (${lt.r.left})`);
+    t = 0; const helped = { mode: 'chat', _normalizer: new Mm(list(100), {}), subagentBuffers: new Map([['toolu_a', list(20)], ['toolu_b', list(3000)]]) };
+    const lh = await slices(HRC, [helped, big(10)], { ...slow, maxMs: 100 });
+    ok(lh.r.left === 2 && lh.r.count === 0 && lh.r.cards === 0 && lh.r.records.count === 0 && lh.r.ms < 120, `(e) a conversation whose time runs out inside a helper's records is among the ones not finished (${lh.r.left}), and none of its figures is counted`);
     const swapped = big(3000); setImmediate(() => { swapped._normalizer = new Mm([], {}); });
     const began = big(2000); setImmediate(() => { began._rebuildPromise = Promise.resolve(); });
     const mv = await HRC.reading([swapped, began, big(500)], { clock: () => 0, weigh: (m) => m.w });
@@ -612,7 +622,7 @@ console.log('§8 what stands above a window of the newest cards: the characters 
     HRC.resetStop();
     const told = [], odd = { clock: () => 0, weigh() { throw new Error('an odd card'); } }; HRC.setJournal((l) => told.push(l));
     const f1 = await HRC.reading([big(5)], odd), f2 = await HRC.reading([big(5)], odd); HRC.setJournal(null);
-    ok(f1 === kept && f2 === kept && told.length === 1 && told[0].includes('the reading over the cards failed') && told[0].includes('an odd card'), `(e) a walk that fails keeps the answer before it and says so once (${told.length} line for two)`);
+    ok(f1 === kept && f2 === kept && told.length === 1 && told[0].includes('the reading over the cards failed') && told[0].includes('an error') && !told[0].includes('an odd card'), `(e) a walk that fails keeps the answer before it and says so once, never by the error's own words (${told.length} line for two)`);
 
     // (f) THE SAMPLER: the walk after every tenth census, never awaited and outside its timed part; figures alone; the journal's words
     await HRC.reading(scene().values(), still);
@@ -625,9 +635,9 @@ console.log('§8 what stands above a window of the newest cards: the characters 
     ok(J(asked) === '[10,20]' && hung.length === 2 && spent === 0 && c8.histories.window.cards === 69, `(f) twenty-two censuses start the walk twice (${J(asked)}); a walk that never ends holds none of them, and its time is not in what they say they held the loop; the last answer rides the row`);
     ok(!J(c8.histories).includes(SECRET) && !J(c8.histories).includes(TITLE) && !('names' in c8.histories.window) && c8.histories.window.noHome[2].kind === 'other' && !lines.some((l) => l.includes(SECRET) || l.includes(TITLE)), '(f) no conversation\'s name or id in the row or the lines, even one handed in');
     const WANT = ['[memory] cards: 8 conversations hold 69 M characters in 69 cards (138 M were fed to them; 0 M in 0 cards with a person\'s picture); Claude Code 59 M held, 118 M fed, 37 M above the window; Codex 5 M held, 10 M fed, 1 M above the window; OpenCode 5 M held, 10 M fed, 1 M above the window; whole conversations whose running word stands though the turn is over: 9 M in 1, of them held by nothing else: 9 M in 1; whose turn\'s end was never read: 2 M in 1; counted 3 min before in 1 loop turn, the longest 0 ms; not counted: 0 left, 1 moved',
-      '[memory] above a window of the newest 4 M: 39 M in 7 conversations, 39 cards; shown 10 M in 1, asking 2 M in 1, a turn running 4 M in 1, just left 1 M in 1, held by the running word alone though the turn is over 5 M in 1, may go now 16 M in 1, held otherwise 1 M in 1; past 8 M held: 31 M in 3; in a running turn: 2 M in 1; other windows: 2 M leaves 53 M in 7, 4 M leaves 39 M in 7, 8 M leaves 19 M in 3, 16 M leaves 4 M in 1',
-      '[memory] a cut there would keep 3 owed cards (ask 1, task 1, queue 1, offer 0, open 0; 1 presumed ended, 1 with no line; 3 M); stopping at the oldest open question it would let go 32 M; refused today for: its agent keeps no file lines 2 M in 2, on a paired machine 1 M in 1, an older page 4 M in 1, a rewind out 1 M in 1, an unread message 2 M in 1, a card no file line gives back 10 M in 1, an owed card with no line 5 M in 1, the running turn itself 2 M in 1; for none of these: 16 M in 1; cards no file line can come for: result-line 1 (1 M), user/undelivered 1 (1 M); a line asked for and not found: assistant/text 1 (1 M); no line asked for yet (this says nothing of the file): assistant/text 5 (5 M), tool 1 (1 M), user/text 1 (1 M)',
-      '[memory] beside the cards: parsed file tails 15 MB in 2 (10 MB in 1 above the window); sent frames 3 M in 1 (3 M in 1 on no page); output rings 2 M in 1, their parsed copies of 0 M in 0; helpers\' views 3 M in 1, their records 2 M in 1'];
+      '[memory] above a window of the newest 4 M: 39 M in 7 conversations, 39 cards; shown 10 M in 1, asking 2 M in 1, a turn running 4 M in 1, just left or never shown 1 M in 1, held by the running word alone though the turn is over 5 M in 1, may go now 16 M in 1, held otherwise 1 M in 1; past 8 M held: 31 M in 3; in a running turn: 2 M in 1; other windows: 2 M leaves 53 M in 7, 4 M leaves 39 M in 7, 8 M leaves 19 M in 3, 16 M leaves 4 M in 1',
+      '[memory] a cut there would keep 3 owed cards (ask 1, task 1, queue 1, offer 0, open 0; 1 presumed ended, 1 with no line; 3 M); stopping at the oldest open question it would let go 32 M; refused today for: its agent keeps no file lines 2 M in 2, on a paired machine 1 M in 1, an older page 4 M in 1, a rewind out 1 M in 1, an unread message 2 M in 1, a card no file line gives back 10 M in 1, an owed card with no line 5 M in 1, the running turn itself 2 M in 1; for none of these: 16 M in 1; cards no file line can come for: result-line 1 (1 M), user/undelivered 1 (1 M); between cards that have a line, none placed, the file may hold it: assistant/text 1 (1 M); no line asked for yet, the file may hold it: assistant/text 5 (5 M), tool 1 (1 M), user/text 1 (1 M)',
+      '[memory] beside the cards: parsed file tails 15 MB in 2 (10 MB in 1 above the window); sent frames 3 M in 1 (3 M in 1 on no page); output rings of the chats 2 M in 1, their parsed copies of 0 M in 0; helpers\' views 3 M in 1, their records 2 M in 1'];
     const words = HC.linesOf(HC.rowOf(HAND), T + 3 * MIN), off = words.findIndex((l, i) => l !== WANT[i]);
     ok(words.length === 4 && off < 0, `(f) the journal's four lines, word for word${off < 0 ? '' : ` — line ${off + 1}: «${words[off]}»`}`);
     const hours = lines.filter((l) => /census, up/.test(l)), cardLines = lines.filter((l) => l.startsWith('[memory] cards: '));

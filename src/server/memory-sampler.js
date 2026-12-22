@@ -26,7 +26,8 @@ const readSmaps = () => (process.platform === 'linux' ? fsp.readFile('/proc/self
 function create({ record = () => {}, log = console, intervalMs = 60000, metricEvery = 5, eventEvery = 10, askTimeoutMs = 2000,
   readMainMemory = readMain, readSmapsText = readSmaps, ask = (o) => askMemory(undefined, o), now = () => Date.now(),
   timers = { setInterval, clearInterval }, caches = () => [], enforce = () => null, hourEvery = 60, hr = () => Number(process.hrtime.bigint()) / 1e6, uptimeH = () => process.uptime() / 3600,
-  histories = () => null, cards = () => null, onReading = null } = {}) { // `cards` (主开发 r15240): the walk over the cards' own characters (src/server/history-release.js reading), started every `eventEvery`th census and never awaited, never in loopMs: it goes on a slice a loop turn, and its last answer rides histories().主开发 r7044: the loaded histories' weight (src/history-weight.js historyCensus) — its fold timed in loopMs; onReading (主开发 r12252): the main isolate's figures handed on after each census (src/server/hub-memory.js)
+  histories = () => null, cards = () => null, onReading = null } = {}) { // `cards` (主开发 r15240): the walk over the cards' own characters (src/server/history-release.js reading), started every `eventEvery`th census and never awaited, never in loopMs: it goes on a slice a loop turn, and its last answer rides histories()
+  // 主开发 r7044: the loaded histories' weight (src/history-weight.js historyCensus) — its fold timed in loopMs; onReading (主开发 r12252): the main isolate's figures handed on after each census (src/server/hub-memory.js)
   let latest = null, n = 0, busy = null, timer = null, booted = false, highSaidAt = -Infinity;
 
   /** One census. A sample still running is joined, never doubled. Never rejects. */
@@ -60,7 +61,7 @@ function create({ record = () => {}, log = console, intervalMs = 60000, metricEv
         if (k % eventEvery === 0) record(censusEvent(c));
       } catch { }
       try {
-        if (k > 0 && k % hourEvery === 0) { log.log?.(hourLine(c, Math.round(uptimeH() * 10) / 10, c.loopMs)); for (const line of windowLines(c.histories && c.histories.window, c.at)) log.log?.(line); }
+        if (k > 0 && k % hourEvery === 0) { log.log?.(hourLine(c, Math.round(uptimeH() * 10) / 10, c.loopMs)); windowLines(c.histories && c.histories.window, c.at).forEach((line) => log.log?.(line)); }
         const high = heapHighLine(main.heapUsed, main.heapLimit);
         if (high && now() - highSaidAt >= 3600000) { highSaidAt = now(); log.warn?.(high); }
       } catch { }

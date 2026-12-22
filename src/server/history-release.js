@@ -255,7 +255,7 @@ function reading(sessions, opts = {}) {
     let step = it.next();
     while (!step.done) { await yieldTurn(); if (stopped) return readLast; step = it.next(); }
     return (readLast = step.value);
-  })().catch((e) => { if (!readFailed) { readFailed = true; journal(`[history-release] the reading over the cards failed (said once): ${e && e.message}`); } return readLast; }).finally(() => { readBusy = null; });
+  })().catch((e) => { if (!readFailed) { readFailed = true; journal(`[history-release] the reading over the cards failed (said once): ${(e && e.code) || 'an error'}`); } return readLast; }).finally(() => { readBusy = null; });
   return readBusy;
 }
 const stats = () => ({ ...st, budget: budgetNow(), floorMs, running: !!inPass, stopped, overSaid });
