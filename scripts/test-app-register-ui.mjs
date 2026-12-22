@@ -84,13 +84,14 @@ const fd = fs.openSync(LOG, 'a');
 const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...oneScrub(), ...VNC_ENV, PATH: `${FBIN}:${process.env.PATH}`, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', fd, fd], detached: true });
 const srvHeld = holdGroup(srv);
 fs.closeSync(fd);
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { env: oneScrub(path.join(fakeHome, 'chrome-home')), stdio: 'ignore' });
+const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { env: oneScrub(path.join(fakeHome, 'chrome-home')), stdio: 'ignore', detached: true });
+const chromeHeld = holdGroup(chrome);
 // the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
 const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
-  try { chrome.kill('SIGKILL'); } catch {}
+  endHeld(chromeHeld, 'the browser');   // its helpers too: the handle's own kill ends the browser process alone
   endHeld(srvHeld, 'the hub');
   for (const root of [wt, fakeHome]) { try { endRootedProcesses(root); } catch {} }
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}

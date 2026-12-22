@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
-import { holdGroup, endGroup, signalGroup, endId, endIds, procIds } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
+import { holdGroup, endGroup, signalGroup, endId, procIds } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,22 +98,24 @@ const POPUPS_HTML = '<!doctype html><title>Popups</title><button id="open" style
 const page = http.createServer((req, res) => { hits.push({ url: req.url, ua: req.headers['user-agent'] || '' }); res.setHeader('Content-Type', 'text/html; charset=utf-8'); if (String(req.url).startsWith('/popups')) return res.end(POPUPS_HTML); if (/^\/p[12]\b/.test(String(req.url))) return res.end(`<!doctype html><title>Sign in – stand-in ${String(req.url).slice(2, 3)}</title><h1>Sign in</h1>${KEYS_JS('p' + String(req.url).slice(2, 3))}`); res.end('<!doctype html><title>E2A rung page</title><h1>Hello rung</h1><button>Press me</button>'); });
 await new Promise((r) => page.listen(PAGE_PORT, '127.0.0.1', r));
 const appsOf = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps); } catch { return []; } };
-let srv2Held = null;   // the hub started again at the end (e2b r3)
+let srv2 = null, srv2Held = null;   // the hub started again at the end (e2b r3)
 // the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
 const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
-// the applications a hub recorded: each part by the pid AND the start its record holds (read again at the signal). One already gone is no lack
-const endApps = (apps) => { for (const a of apps) for (const [part, pid] of Object.entries(a.pids || {})) if (pid) { const r = endId({ pid, starttime: (a.starts || {})[part] }); if (!r.ok && r.why !== 'gone' && r.why !== 'pid-recycled') check(`END NOT SENT: SIGKILL to the ${part} of the application ${a.id} — ${r.why}`, false, r); } };
+// one process by its pid AND its start (read again at the signal), the answer READ too. One already gone is no lack
+const endOne = (id, what) => { const r = endId(id); if (!r.ok && r.why !== 'gone' && r.why !== 'pid-recycled') check(`END NOT SENT: SIGKILL to ${what} — ${r.why}`, false, r); };
+// the applications a hub recorded: each part by the pid and the start its record holds
+const endApps = (apps) => { for (const a of apps) for (const [part, pid] of Object.entries(a.pids || {})) if (pid) endOne({ pid, starttime: (a.starts || {})[part] }, `the ${part} of the application ${a.id}`); };
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
   endHeld(clientHeld, 'the browser');
   endHeld(srvHeld, "the hub (its session bus's runner leads it)");
-  if (srv2Held) endHeld(srv2Held, 'the hub after its restart');
+  if (srv2) endHeld(srv2Held, 'the hub after its restart');   // started and its hold refused: a red here too, never passed over
   const apps = appsOf();
   endApps(apps);
   // by EVIDENCE only: a process carrying one of this tree's app markers (xpra's Xvfb outlives the recorded pids)
   const needles = apps.map((a) => `VIBESPACE_DESKTOP_APP=${a.id}`);
-  if (needles.length) endIds(procIds((p) => needles.some((n) => D.environHas(p, n))));
+  if (needles.length) for (const id of procIds((p) => needles.some((n) => D.environHas(p, n)))) endOne(id, `${id.pid}, which carries an application's marker of this tree`);
   for (const root of [wt, fakeHome]) { try { endRootedProcesses(root); } catch { } } // every process this suite caused carries one of its roots
   try { page.close(); } catch { }
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
@@ -454,7 +456,7 @@ try {
   for (const l of srvLog.join('').split('\n').filter((x) => XT && x.includes(XT) && /pinned|fitted|cannot fit/.test(x)).slice(-5)) console.log(`  · server (xterm): ${l.trim().slice(0, 220)}`);
   if (xtFit) await xx('xdotool', ['windowsize', xtFit.wid, '700', '500']); // r3: the window knocked off-size while VibeSpace is down (the root is xpra's)
   const knocked = await xtGeom();
-  const srv2 = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  srv2 = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   srv2.stdout.on('data', (d) => srvLog.push(String(d))); srv2.stderr.on('data', (d) => srvLog.push(String(d)));
   srv2Held = holdGroup(srv2);
   await until(async () => { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); return true; } catch { return null; } }, 120000, 250);

@@ -90,6 +90,8 @@ const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new'
 const chromeHeld = holdGroup(chrome);
 // the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
 const endHeld = (rec, what, judge = ok) => { const r = endGroup(rec); if (!r.ok) judge(false, `END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, JSON.stringify(r)); return r; };
+// ended by a signal (the gate's own stop): the browser and its helpers go by the record first — a helper the last act has PAUSED would stand for good
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { endHeld(chromeHeld, `the browser, at ${sig}`); process.exit(1); });
 const done = async () => {
   endHeld(chromeHeld, 'the browser');
   if (chrome.exitCode === null && chrome.signalCode === null) await new Promise((r) => { chrome.once('exit', r); setTimeout(r, 5000); });
@@ -178,16 +180,17 @@ if (pagePre) {
     `RED CONTROL: an end with no record answers «${none.why}» / «${alike.why}» and signals nothing (${sent.length} sent; the page still answers), and it is read as a red: «${said.length ? said[0][1] : 'nothing said'}»`, JSON.stringify({ none, alike, sent, said, page }));
   // THE GAIN — the browser itself ends FIRST and its helpers still stand: only the record's snapshot names them. Each is PAUSED by its
   // identity before, so none leaves by itself while it is looked at (unpaused they last some 40 ms, the note above)
-  let held = [];
-  for (let i = 0; i < 200; i++) { for (const m of helpers()) if (!paused(m)) PI.signalIdentity(m, 'SIGSTOP'); await sleep(25); held = helpers(); if (held.length && held.every(paused)) break; }
-  ok(held.length > 0 && held.every(paused), `the browser ${L} has ${held.length} helper(s) in its session, each paused (${names(held)})`);
-  const gone = new Promise((r) => { chrome.once('exit', () => r(true)); setTimeout(() => r(false), 5000); });
-  chrome.kill('SIGKILL');   // the leader alone, by its own handle
-  const reaped = await gone, after = held.filter(stands);
-  ok(reaped && held.length > 0 && after.length === held.length, `the browser itself ended first (its exit is in: ${reaped}) and its ${held.length} helper(s) still stand (${after.length})`, names(after));
-  const byHandle = endChild(chrome, 'SIGKILL', { group: true });
-  ok(!byHandle.ok && byHandle.why === 'gone' && held.length > 0 && held.every(stands), `RED CONTROL: the end by the reaped handle, its group asked too, answers «${byHandle.why}» and every helper still stands (${held.filter(stands).length} of ${held.length})`, JSON.stringify(byHandle));
-  const byRecord = endHeld(chromeHeld, 'the browser, ended first');
+  let held = [], byRecord = null;
+  try {
+    for (let i = 0; i < 200; i++) { for (const m of helpers()) if (!paused(m)) PI.signalIdentity(m, 'SIGSTOP'); await sleep(25); held = helpers(); if (held.length && held.every(paused)) break; }
+    ok(held.length > 0 && held.every(paused), `the browser ${L} has ${held.length} helper(s) in its session, each paused (${names(held)})`);
+    const gone = new Promise((r) => { chrome.once('exit', () => r(true)); setTimeout(() => r(false), 5000); });
+    chrome.kill('SIGKILL');   // the leader alone, by its own handle
+    const reaped = await gone, after = held.filter(stands);
+    ok(reaped && held.length > 0 && after.length === held.length, `the browser itself ended first (its exit is in: ${reaped}) and its ${held.length} helper(s) still stand (${after.length})`, names(after));
+    const byHandle = endChild(chrome, 'SIGKILL', { group: true });
+    ok(!byHandle.ok && byHandle.why === 'gone' && held.length > 0 && held.every(stands), `RED CONTROL: the end by the reaped handle, its group asked too, answers «${byHandle.why}» and every helper still stands (${held.filter(stands).length} of ${held.length})`, JSON.stringify(byHandle));
+  } finally { byRecord = endHeld(chromeHeld, 'the browser, ended first'); }   // a throw above leaves no helper paused either
   let left = held; for (let i = 0; i < 200 && left.length; i++) { left = left.filter(stands); if (left.length) await sleep(25); }
   ok(byRecord.ok && byRecord.by === 'the snapshot' && held.length > 0 && held.every((m) => byRecord.ended.includes(m.pid)) && left.length === 0, `the end by the record ends each helper its snapshot kept (${byRecord.ended.length} by ${byRecord.by}); ${left.length} still stand`, JSON.stringify({ byRecord, left: names(left) }));
 }
