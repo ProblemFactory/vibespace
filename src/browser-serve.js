@@ -362,7 +362,9 @@ async function runBrowserServeOp(bs, action, params = {}) {
     if (st && st.active) return { ok: false, code: 'running', error: `its browser is running here (${ns}) — stop it first; its folder ${dir} was left`, dir };
     let lst = null; try { lst = fs.lstatSync(dir); } catch { lst = null; }
     if (lst && !lst.isDirectory()) return { ok: false, code: 'not_a_folder', error: `${dir} is ${lst.isSymbolicLink() ? 'a link' : 'not a folder'} — left as it is`, dir };
-    if (lst) { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2 }); } catch (e) { return { ok: false, code: 'remove_failed', error: `could not delete ${dir}: ${e && e.message}`, dir }; } }
+    // r15331 (3): OFF THE AGENT's LOOP — a profile is hundreds of MB in thousands of files, and this one process serves every terminal of its
+    // machine. Nothing is asked of this folder meanwhile: the hub takes the profile's record away before it asks (removeOnMachine's callers)
+    if (lst) { try { await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 2 }); } catch (e) { return { ok: false, code: 'remove_failed', error: `could not delete ${dir}: ${e && e.message}`, dir }; } }
     let views = 0; for (const f of [planFileOf(bs, ns), buildFileOf(bs, ns)]) { try { fs.unlinkSync(f); views++; } catch { /* none */ } }
     return { ok: true, removed: !!lst, dir, views };
   }

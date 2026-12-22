@@ -140,6 +140,27 @@ console.log('— ① the machine\'s own facts + ops (win32 / darwin / linux)');
   m.st.running.delete('vs-' + id);
   const rm = await op(m, 'remove', { profileId: id });
   ok(gateOf(rm.ok) && rm.removed === true && rm.views === 2 && !fs.existsSync(own) && fs.readFileSync(path.join(sib, 'Cookies'), 'utf8') === 'keep' && !fs.existsSync(S.planFileOf(m.bs, 'vs-' + id)), 'remove: the profile\'s own folder + its two launch views gone; a sibling profile untouched', rm);
+  // 主开发 r15331 (3): THE FOLDER GOES OFF THE AGENT's LOOP — held at the file system's own remove, the machine answers another profile's ask
+  // meanwhile, and the removal's answer waits until the folder is gone
+  { const sSrcR = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), realRm = fs.promises.rm;
+    const heldRemove = async (Serve) => {
+      fs.mkdirSync(path.join(own, 'Default'), { recursive: true }); fs.writeFileSync(path.join(own, 'Default', 'Cookies'), 'x');
+      let go, asked = 0, done = false; const gate = new Promise((r) => { go = r; });
+      fs.promises.rm = async (p, o) => { if (path.resolve(String(p)) === own) { asked++; await gate; } return realRm.call(fs.promises, p, o); };
+      try {
+        const first = Serve.runBrowserServeOp(m.bs, 'remove', { profileId: id }).then((r) => { done = true; return r; });
+        const other = await Serve.runBrowserServeOp(m.bs, 'status', { profileId: 'bp-0e0e0e0e' });
+        await new Promise((r) => setTimeout(r, 20));   // the red copy's answer has long come by then
+        const mid = { asked, done, there: fs.existsSync(own), other: other.ok === true };
+        go(); const r = await first;
+        return { mid, removed: r.removed === true, gone: !fs.existsSync(own) };
+      } finally { go(); fs.promises.rm = realRm; }
+    };
+    const h = await heldRemove(S);
+    ok(h.mid.asked === 1 && !h.mid.done && h.mid.there && h.mid.other && h.removed && h.gone, 'remove: the folder goes through the asynchronous remove — another profile is answered meanwhile, and the answer comes once it is gone (r15331 (3))', h);
+    const OnLoopS = mutantCopies('rps-r15331', REPO).load('src/browser-serve.js', anchored(sSrcR, 'await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 2 });', 'fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2 });', 'the folder removed on the loop'), 'onloop');   // stale-pins: kept — the RED: the release's own call
+    const hr = await heldRemove(OnLoopS);
+    ok(hr.mid.asked === 0 && hr.mid.done && !hr.mid.there, 'RED (the remove on the loop, a copy): it never asks the asynchronous one, and all of it is over before the agent answers anything else', hr); }
   ok((await op(m, 'remove', { profileId: id })).removed === false, 'remove again: ok, nothing there (removed:false)');
   const bad = await op(m, 'remove', { profileId: '../../etc' });
   ok(bad.ok === false && bad.code === 'bad-request', 'remove of a non-id ("../../etc"): bad-request — the machine composes the path from an id only', bad);
