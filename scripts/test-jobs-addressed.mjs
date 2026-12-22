@@ -446,6 +446,7 @@ const CLASS = {
   // (said once); a Stop that WAITS for the record (said at once, nothing of the job changed); the waited record not read (could not reach)
   // or the press taken at its read refused by another door than the main door; a Start pressed after a waiting Stop (it drops the wait)
   '_recAnswered#1': 'event', '_stopWaitsForRecord#1': 'event', '_stopWaitAnswered#1': 'event', '_stopWaitAnswered#2': 'event', '_stopWaitGo#1': 'event', '_stopWaitGo#2': 'event',   /* row B-1ec1 slice B: the waiting press's act after the doors' wait (its follow, 主开发 r14450 R4: its run looked at there, after the await) */
+  '_stopIntent#1': 'event',   // 主开发 r15147 (4): a stop's signal refused because this machine's processes were not listed — owed, asked again, said once a run (the job still runs: never a failure)
   'start#1': 'event',
   '_startStamped#1': 'event',   // 主开发 r14210 M1: the starter's answer lost and the run's record not read or failed — the run kept UNKNOWN, said (never failed)
   '_recWaitSaid#1': 'event',   // 主开发 r14222 e: a start's decision met a record not answered — said by name, no saved doubt
@@ -508,6 +509,8 @@ const DRIVERS = {
   '_besideLive#2': async () => { const j = svc('drv-beside'); const un = stub(jm, { _readStamp: () => ({ pid: 4243 }), _verifyAlive: () => true }); jm._besideLive(j, 'manual'); un(); return j; },
   // 主开发 r14118 S1: a stop accepted earlier (the job's pending mark) that met «not read» — said once by name
   '_recAnswered#1': async () => { const j = svc('drv-rec-unread'), r = run0(j); j._stopRequested = true; jm._recAnswered(j, r, 'pid.json', { state: 'unreadable', code: 'ETIMEDOUT' }); delete j._stopRequested; return j; },
+  // 主开发 r15147 (4): the stop's intent on disk, its signal refused as «not read» — owed, said once (the store writer's answer placed: landed)
+  '_stopIntent#1': async () => { const j = svc('drv-stop-signal-owed'), r = run0(j); j._stopRequested = true; const realW = jm._writer(); const un = stub(jm, { _writer: () => Object.assign(Object.create(realW), { dirty: (f, o) => (String(f).endsWith('stop.json') ? undefined : realW.dirty(f, o)), durable: (f, o) => { o.answer(true); } }), _runLive: () => true, _signalUnread: () => true }); try { jm._stopIntent(j, r, path.join(tmp, 'stop-owed-ctl'), { sig: 'SIGTERM' }, () => false); } finally { un(); } delete j._stopRequested; return j; },
   // 主开发 r14118 S1: a Stop that waits for its run's process record — said at once, nothing of the job changed
   '_stopWaitsForRecord#1': async () => { const j = svc('drv-stop-waits'), r = run0(j); jm._stopWaitsForRecord(j, r, false, { state: 'unreadable', code: 'not read yet' }); delete r._stopWaits; return j; },
   // row B-1ec1 slice A: an OWED stop (a vault value taken back) whose record did not read — kept, said once, tried at the next read

@@ -254,7 +254,7 @@ const eHR = await ticksScene(FBJ([["      if (this._cronHeld) { const L1 = this.
 T('§8 never two children');
 const eC = await childScene(REAL, 'child'), eCR = await childScene(FBJ([["    if (this._listingChild) return Promise.resolve({ rows: null, askedAt: Date.now(), askedMono: monoNow(), stuck: true });\n", '', 'r12858 (1) the child\'s mark']], 'fd-child-red'), 'child-red');   // after both chains: it stands in for the one listing call
 T('§10 r13809 the main door');
-const OWED_CUT = [["        if (!job._stopRequested) { if (job._timedOut) delete job._timedOut; else if (job._untilHit) run._untilTermOwed = true; }\n", '', 'r15147 (4) the limit and the marker not asked again']];
+const OWED_CUT = [["        if (!job._stopRequested) { if (job._timedOut) delete job._timedOut; else if (job._untilHit) run._untilTermOwed = true; }\n", "        if (!job._stopRequested) { /* RED: neither asked again */ }\n", 'r15147 (4) the limit and the marker not asked again']];   // the «if» stays: the removed job's «else if» stands on it
 const REMOVED_RED_MS = 1500;   // r15165: a red's own window — the engine asks a removed job's stop again 251 ms on (these engines' pace and its margin); past this, never
 const [mA, mAR, mC, mCR, oL, oLR, oM, oMR, oK, oKR, pN, pNR, lS, lSR, lNS, lAR, lL, lLR, lM, lMR, lJ, lJR, lR, lRR, lV, lVR] = await Promise.all([   // r13809 + r13946 + r15147: the door scenes AT ONCE (each its own world and engine; no placed row, no timing judged beside a read)
   doorScene(REAL, 'mdoor-held', true),
