@@ -90,7 +90,7 @@ function engineNoteOf(e, t, { door = false } = {}) { // B-0bc7: `door` — the S
   // of the very kernel that waits is said as a SECOND download of it
   const nx = k && k.next && k.next.version ? k.next : null, dk = k && k.discarded ? k.discarded : null;
   const again = !!(nx && dk && (dk.version === nx.version || (dk.sha256 && dk.sha256 === nx.sha256)));
-  const kept = nx ? ' · ' + nextKernelWords(nx, t, { door }) : '', gone = dk ? ' · ' + discardedWords(dk, t, { again }) : '';
+  const kept = nx ? ' · ' + nextKernelWords(nx, t, { door, holders: e.kernelHolders || null }) : '', gone = dk ? ' · ' + discardedWords(dk, t, { again }) : '';
   const verified = (e.integrity && e.integrity.verified === true ? ' · ' + t(i18nKey('verified')) : '') + (k && k.landing ? ' · ' + t(i18nKey('waiting for the new kernel to land (≤ {s} s)'), { s: String(k.landing.waitS) }) : kept + gone);
   if (e.measuredVersion) return t(i18nKey('{plugin} · measured {version}'), { plugin, version: String(e.measuredVersion) }) + verified;
   if (e.version) return t(i18nKey('{plugin} · version {version}'), { plugin, version: String(e.version) }) + verified;
@@ -108,12 +108,27 @@ export function discardedWords(d, t, { again = false } = {}) {
   if (again) return t(i18nKey('a second download of it was discarded — {why}'), { why });
   return t(i18nKey('its new kernel {version} was discarded — {why}'), { version: String((d && d.version) || ''), why });
 }
+/** lane ui-plain-words browser-live-16: a conversation's own browser by its record's label `(ephemeral) <name>`
+ *  (src/browser-profiles.js ephemeralLabel, stored) in words — «临时浏览器 · <name>» (the panel's rows, the waiting kernel's holders). */
+export function temporaryBrowserWords(label, t) {
+  const n = String(label || '').replace(/^\(ephemeral\)\s*/, '').trim();
+  return t(i18nKey('Temporary browser · {name}'), { name: !n || n === 'this conversation' ? t(i18nKey('this conversation')) : n });
+}
+const holderWords = (label, t) => { const s = String(label || '').trim(); return /^\(ephemeral\)/.test(s) ? temporaryBrowserWords(s, t) : s; };
 /** lane fleet-plugin-catalog: a new kernel that WAITS beside the running one (`kernelFact().next`). r8 (s3): one that could not
- *  be read when last asked (`next.unread` — the error) says so, never «it serves the next browser start». */
-export function nextKernelWords(next, t, { door = false } = {}) {
+ *  be read when last asked (`next.unread` — the error) says so, whoever holds the place.
+ *  Row B-4112 unit 2: EVERY start runs the kernel in its place until no program runs from it (engine-distribution landNext), so
+ *  this never says «the next start». `holders` = the browsers known to run on it (`{n, names}` — the keeper's engine row): their
+ *  count and up to three names. The place's own check reads processes, not records: the names can be fewer than what holds it,
+ *  so no sentence says the kernel lands once the named ones stop; none known ⇒ no count at all, never «0». */
+export function nextKernelWords(next, t, { door = false, holders = null } = {}) {
   // B-0bc7: …and, where the door stands (the Settings engine row — never Change build… or New profile…, which have none), names it
   if (next && next.unread) return t(i18nKey('the waiting kernel {version} could not be read ({code}) — it is kept beside its place and asked again at the next start'), { version: String(next.version || ''), code: String(next.unread) }) + (door ? ' · ' + t(i18nKey('press «Download kernel» to fetch it again')) : '');
-  return t(i18nKey('new kernel {version} downloaded — it serves the next browser start'), { version: String((next && next.version) || '') });
+  const version = String((next && next.version) || ''), n = holders ? Number(holders.n) || 0 : 0;
+  const names = (holders && Array.isArray(holders.names) ? holders.names : []).slice(0, 3).map((l) => holderWords(l, t)).filter(Boolean), more = n - names.length;
+  if (!names.length) return t(i18nKey('new kernel {version} downloaded — browsers start on the current one until no browser runs on it'), { version });
+  if (more > 0) return t(i18nKey('new kernel {version} downloaded — {n} browser(s) still on the current one ({names} and {more} more); browsers start on the current one until no browser runs on it'), { version, n, names: names.join(', '), more });
+  return t(i18nKey('new kernel {version} downloaded — {n} browser(s) still on the current one ({names}); browsers start on the current one until no browser runs on it'), { version, n, names: names.join(', ') });
 }
 const short = (sha) => String(sha || '').slice(0, 12);
 /** lane fleet-plugin-catalog: THE CLUSTER'S PLUGIN ROW (⚙ → Plugins) — `p` = a /api/plugins/manifests row, `fleet` = its `fleet`
@@ -121,7 +136,7 @@ const short = (sha) => String(sha || '').slice(0, 12);
  *  `fact` = the row's trust line («Installed and trusted by the cluster · <sha>» / «Updated by the cluster · <old> → <new> ·
  *  <when>»; round 2: «waiting for your consent — its kernel is not fetched» for the cluster's package it does not trust — r3: with
  *  its door «enable it in ⚙ → Plugins → <id>»; r3 (N4): the cluster's repository holding ANOTHER plugin, on its rows; else null),
- *  `line` = the panel's fleet line above the rows (a refusal by name, the kernel that serves the next start; r3 (N5): a tag pin's
+ *  `line` = the panel's fleet line above the rows (a refusal by name, a kernel that waits or is still to be downloaded; r3 (N5): a tag pin's
  *  words follow trust NOW — `fleet.trusted`; null when there is nothing to say). */
 export function fleetPluginWords(p, fleet, t, when = (ms) => new Date(ms).toISOString()) {
   const f = fleet && typeof fleet === 'object' ? fleet : null;
@@ -144,7 +159,7 @@ export function fleetPluginWords(p, fleet, t, when = (ms) => new Date(ms).toISOS
     else if (f.outcome === 'unpinned') line = t(i18nKey('The cluster names {plugin} at «{ref}» — not a full commit sha, so the cluster does not trust it; review it, then turn {plugin} on in this list'), { plugin: f.plugin, ref: String(f.ref || '') }) + (consent ? ` · ${t(i18nKey('waiting for your consent — its kernel is not fetched'))}` : '');
     else if (consent) line = t(i18nKey("The cluster's plugin {plugin}: waiting for your consent — its kernel is not fetched; turn {plugin} on in this list"), { plugin: f.plugin });
     else if (f.kernel && f.kernel.state === 'staged' && f.kernel.unread) line = t(i18nKey("The cluster's plugin {plugin}: its waiting kernel {version} could not be read ({code}) — it is kept beside its place and asked again at the next start"), { plugin: f.plugin, version: String(f.kernel.version || ''), code: String(f.kernel.unread) }); // r8 (s3)
-    else if (f.kernel && f.kernel.state === 'staged') line = t(i18nKey("The cluster's plugin {plugin}: new kernel {version} downloaded — a browser running the current kernel keeps it; the next browser start uses the new one"), { plugin: f.plugin, version: String(f.kernel.version || '') });
+    else if (f.kernel && f.kernel.state === 'staged') line = t(i18nKey("The cluster's plugin {plugin}: new kernel {version} downloaded — browsers start on the current one until no browser runs on it"), { plugin: f.plugin, version: String(f.kernel.version || '') });
     else if (f.kernel && f.kernel.state === 'due') line = t(i18nKey("The cluster's plugin {plugin}: new kernel {version} — downloaded at the next browser start, which still runs the current one"), { plugin: f.plugin, version: String(f.kernel.version || '') });
     else if (f.kernel && f.kernel.state === 'failed') line = t(i18nKey("The cluster's plugin {plugin}: its new kernel could not be downloaded [{code}] — tried again at the cluster's next change, a restart or the next browser start"), { plugin: f.plugin, code: String(f.kernel.code || '') });
   }

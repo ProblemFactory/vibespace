@@ -546,7 +546,7 @@ router.get('/api/browser/engines', async (req, res) => {
   // profile's own row and browser record (the open form's baseline). A malformed id, or a keeper without it: the table as before
   const pid = String(req.query?.profile || '');
   if (ID_RE.test(pid) && typeof k.placeAnswerFor === 'function') { try { return res.json(k.placeAnswerFor(pid)); } catch (e) { return fail(res, e); } }
-  try { res.json({ engines: await k.engineRowsView(), defaultEngine: k.defaultEngineNow() }); } catch (e) { fail(res, e); }
+  try { res.json({ engines: await k.engineRowsView({ named: true }), defaultEngine: k.defaultEngineNow() }); } catch (e) { fail(res, e); }   // row B-4112 unit 2: the person's read alone (every bearer refused above)
 });
 /** lane engine-distribution: «Download kernel» — a PERSON's act (cookie-only): the engine's kernel downloaded into its place
  *  (kernel.json's artifact, or the fleet's), verified (sha256), unpacked, its receipt written, its version measured. The
@@ -885,19 +885,21 @@ router.post('/api/browser/profiles/:id/restart', async (req, res) => {
 /** lane browser-admin 2a: CHANGE BUILD… — GET = what the dialog shows (the profile's machine's builds, its choice, the
  *  build its browser RUNS, how many conversations would be told); POST `{choice, confirmed?}` = the user's act (an
  *  agent's token refused by name): THE verdict, then — a running browser — every holder told (interrupt + card +
- *  zero-spend notice), the browser restarted on the new build, its tabs reopened. */
+ *  zero-spend notice), the browser restarted on the new build, its tabs reopened. Row B-4112 unit 2: the engine rows name the
+ *  browsers on a kernel another waits for to the PERSON only (`namedTo`) — these two GETs answer an agent's or a key's read too. */
+const namedTo = (req) => ({ named: !isAgentBearer(req) && !pressBearer(req.headers) });
 router.get('/api/browser/builds', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const h = hostOf(req);
   if (typeof k.machineBuilds !== 'function') return res.status(503).json({ error: 'this keeper cannot list Chrome builds', code: 'unavailable' });
-  try { res.json(await k.machineBuilds(LOCAL.has(h) ? null : h)); } catch (e) { fail(res, e); }
+  try { res.json(await k.machineBuilds(LOCAL.has(h) ? null : h, namedTo(req))); } catch (e) { fail(res, e); }
 });
 router.get('/api/browser/profiles/:id/builds', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
   if (!ID_RE.test(req.params.id)) return res.status(400).json({ error: 'bad id', code: 'bad-request' });
   if (typeof k.buildsView !== 'function') return res.status(503).json({ error: 'this keeper cannot choose a Chrome build', code: 'unavailable' });
-  try { res.json(await k.buildsView(req.params.id)); } catch (e) { fail(res, e); }
+  try { res.json(await k.buildsView(req.params.id, namedTo(req))); } catch (e) { fail(res, e); }
 });
 router.post('/api/browser/profiles/:id/build', async (req, res) => {
   if (refuseHost(req, res)) return;

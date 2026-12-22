@@ -2899,9 +2899,22 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   /** B-cf42: the RUNNING browsers on an engine whose kernel answers otherwise than its probe (their profiles' `kernelLive` marks, the
    *  profile still on that engine) — the card's count and the first one's answer; null = none. */
   const liveOfEngine = (id) => { const ms = reg.profiles.filter((p) => p && p.kernelLive && p.kernelLive.engine === id && p.browser && p.browser.kind === 'plugin' && p.browser.id === id && B.isLiveBrowser(reg.browsers[p.id])); return ms.length ? { n: ms.length, why: ms[0].kernelLive.why, probe: ms[0].kernelLive.probe, live: ms[0].kernelLive.live } : null; };
+  /** Row B-4112 unit 2: the browsers KNOWN to run on an engine's kernel in its place, for the sentence of the one that waits beside it
+   *  — this machine's live records (a held one is another place's), counted by what each was STARTED on (`rec.browserChoice`, the
+   *  launch's own record), never by what its profile chooses now: a choice changed while it runs moves nothing until its next start.
+   *  → `{n, names}` (the three oldest starts; `named` false ⇒ the count alone) | null = none known (never «0»: the place's own check
+   *  reads processes and can still find it in use). */
+  function kernelHoldersOf(id, { named = false } = {}) {
+    const on = Object.values(reg.browsers).filter((r) => r && isLocalRec(r) && !r.held && B.isLiveBrowser(r) && r.browserChoice && r.browserChoice.kind === 'plugin' && r.browserChoice.id === id)
+      .sort((a, b) => (Number(a.startedAt) || 0) - (Number(b.startedAt) || 0));
+    if (!on.length) return null;
+    const labelOf = (r) => { try { return String((profile(r.profileId) || {}).label || ''); } catch { return ''; } };
+    return { n: on.length, names: named ? on.map(labelOf).filter(Boolean).slice(0, 3) : [] };
+  }
   /** The engine table as the USER's surfaces read it (Change build…, New profile…, Settings): each row's probe FACT, never its
-   *  path (the kernel's place stays here). A paired machine's dialog has none. */
-  async function engineRowsView({ host = null } = {}) {
+   *  path (the kernel's place stays here). A paired machine's dialog has none. Row B-4112 unit 2: + `kernelHolders` while a new
+   *  kernel waits; `named` = the reader is the PERSON — an agent's or a key's read gets the count, never other browsers' names. */
+  async function engineRowsView({ host = null, named = false } = {}) {
     const r = engs();
     if (host || !r || typeof r.rows !== 'function') return [];
     const out = [];
@@ -2911,7 +2924,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // lane engine-distribution: 实测 / 声明 — the measured version beats the declared one; the receipt's read; the download
         declaredVersion: f.declaredVersion || null, measuredVersion: f.measuredVersion || null, measuredAt: f.measuredAt || null, integrity: f.integrity || null, kernel: f.kernel || null,
         // lane engine-spi-egress L1b: the kernel's SOURCE ('download' | 'user'), and the core's verdict on the owner's program (never its path)
-        source: f.source || 'download', binary: f.userBinary ? { code: f.userBinary.code, why: f.userBinary.why } : null, measureFailed: !!f.measureFailed, geolocationIsolated: f.geolocationIsolated === true && !!f.installed && !!f.executable, live: liveOfEngine(row.id) }) });   // B-9584 r2916 / r3795: the kernel's place fact, said only of a kernel that can run
+        source: f.source || 'download', binary: f.userBinary ? { code: f.userBinary.code, why: f.userBinary.why } : null, measureFailed: !!f.measureFailed, geolocationIsolated: f.geolocationIsolated === true && !!f.installed && !!f.executable, live: liveOfEngine(row.id), ...(f.kernel && f.kernel.next ? { kernelHolders: kernelHoldersOf(row.id, { named }) } : {}) }) });   // B-9584 r2916 / r3795: the kernel's place fact, said only of a kernel that can run
     }
     return out;
   }
@@ -3218,8 +3231,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (refused && refused.code === 'engine_kernel_landing') throw namedError('engine_kernel_landing', refused.message || 'the kernel is being put back in its place — try again in a moment', { engine: c.id });
     } else if (d && engine && !engine.code && engine.installed && engine.source !== 'user' && typeof d.kernelDue === 'function') {
       // lane fleet-plugin-catalog: the kernel in its place is not the one named now (the cluster's new kernel, the plugin's new
-      // kernel.json) ⇒ THIS start runs the current one and the new one downloads beside it — it serves the next start
-      try { const due = await d.kernelDue(c.id); if (due.due && d.kernelFact(c.id).state !== 'downloading') d.installKernel(c.id, { by: 'first-use' }).then((r) => { if (r && r.started) log.log?.(`[browser] ${p.id}: its engine's kernel ${due.version} is named — downloading beside the current one (it serves the next start)`); }, (e) => log.warn?.(`[browser] ${p.id}: its engine's new kernel cannot be downloaded — ${e && e.message}`)); } catch { /* the current kernel runs; asked again at the next start */ }
+      // kernel.json) ⇒ THIS start runs the current one and the new one downloads beside it — it lands once no browser runs the current one
+      try { const due = await d.kernelDue(c.id); if (due.due && d.kernelFact(c.id).state !== 'downloading') d.installKernel(c.id, { by: 'first-use' }).then((r) => { if (r && r.started) log.log?.(`[browser] ${p.id}: its engine's kernel ${due.version} is named — downloading beside the current one; browsers start on the current one until no browser runs on it`); }, (e) => log.warn?.(`[browser] ${p.id}: its engine's new kernel cannot be downloaded — ${e && e.message}`)); } catch { /* the current kernel runs; asked again at the next start */ }
     }
     // round 4: the probe finds the kernel IN its place while the record holds none (dropped once) ⇒ measure — the record follows it
     const unrecorded = !!(engine && engine.kernel && engine.kernel.state !== 'installed' && engine.kernel.state !== 'downloading');

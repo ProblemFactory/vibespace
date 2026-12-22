@@ -394,13 +394,13 @@ function create(ctx, slot) {
     try { return fs.statSync(path.join(String(p.dir), 'Last Version')).isFile(); } catch { return false; }
   }
   /** What Change build… shows: the machine's builds, the profile's choice, the build its browser RUNS (its own answer),
-   *  who would be told. Never a write. */
-  async function buildsView(profileId) {
+   *  who would be told. Never a write. Row B-4112 unit 2: `named` = the reader is the person (engineRowsView's rule). */
+  async function buildsView(profileId, { named = false } = {}) {
     ensureLoaded();
     const p = profile(profileId);
     if (!p || isEph(p)) throw namedError('not-found', `no profile ${profileId}`);
     const rec = ctx.reg.browsers[p.id] || null;
-    const listing = { ...(await buildsFor(p.host || null)), engines: await engineRowsView({ host: p.host || null }) }; // lane engine-plugin: + the engines (the «自研内核» card — each one's probe FACT, its version, never a path)
+    const listing = { ...(await buildsFor(p.host || null)), engines: await engineRowsView({ host: p.host || null, named }) }; // lane engine-plugin: + the engines (the «自研内核» card — each one's probe FACT, its version, never a path)
     return {
       profileId: p.id, label: p.label, provider: p.provider, buildChoice: !!(B.providerRow(p.provider) || {}).buildChoice, host: p.host || null, choice: BB.choiceView(p.browser), missing: p.buildMissing ? { ...p.buildMissing } : null,
       listing, live: B.isLiveBrowser(rec), running: rec ? BB.runningBuildOf(rec.cdpBrowser) : null, holders: ctx.reg.leases.filter((l) => l.profileId === p.id).length,
@@ -423,7 +423,7 @@ function create(ctx, slot) {
   /** The New profile… dialog's build section: a machine's builds before any profile exists. */
   // lane remote-profile-start: + `ready` — can a browser run on that machine at all (its CLI, a Chrome), with the ONE step for
   // ITS platform; null for this computer (its own CLI flows) and for an agent that predates the fact (never claimed missing)
-  async function machineBuilds(hostId = null) { const listing = { ...(await buildsFor(hostId || null)), engines: await engineRowsView({ host: hostId || null }) }; return { host: hostId || null, listing, installCommand: installCommandFor(hostId || null), download: downloadOffer(hostId || null), ready: hostId && listing && listing.ready ? listing.ready : null }; } // lane engine-plugin: the listing carries the engines (New profile…)
+  async function machineBuilds(hostId = null, { named = false } = {}) { const listing = { ...(await buildsFor(hostId || null)), engines: await engineRowsView({ host: hostId || null, named }) }; return { host: hostId || null, listing, installCommand: installCommandFor(hostId || null), download: downloadOffer(hostId || null), ready: hostId && listing && listing.ready ? listing.ready : null }; } // lane engine-plugin: the listing carries the engines (New profile…)
   /**
    * CHANGE BUILD… (lane browser-admin 2a). THE verdict (well-formed · the user's · chromium · on that machine's list /
    * a runnable file · the §7.4 version ladder when the directory was ever written — a downgrade refused by name, an

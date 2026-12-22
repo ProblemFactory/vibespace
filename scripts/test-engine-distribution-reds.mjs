@@ -101,7 +101,7 @@
 //   ㉝ (s2) THE SWEEP KEEPS A NAME ONLY WHILE IT CANNOT TELL: a copy of K2 left as .next-<tag>.prev beside K3 whole at .next-<tag>
 //      ⇒ swept as a duplicate (one line); the same with .next-<tag>'s receipt answering EIO ⇒ both kept, one line
 //   ㉞ (s3) AN UNKNOWN IS SAID WHERE THE PERSON LOOKS: ㉚'s scenes through the keeper's engines view ⇒ the card says «the waiting
-//      kernel <v> could not be read (EIO) — it is kept beside its place …», never «it serves the next browser start» (the
+//      kernel <v> could not be read (EIO) — it is kept beside its place …», never the plain waiting words (the
 //      Plugins line's words too); a PERSON's download under that unknown is set in the free slot (the .prev untouched), the card
 //      says it waits again, and the next sweep removes the .prev as a duplicate while it still cannot be read
 // RED controls (patched copies, scripts/mutant-copy.mjs): the trust kept at the old sha · no listener (the base's shape: a new
@@ -391,7 +391,7 @@ await until(() => P.receiptSha() === KSHA.k2); await settled(P);
 ok(P.receiptSha() === KSHA.k2 && hits.filter((h) => h === '/k2.tar.zst').length === 1 && P.ED.kernelFact(EID).state === 'installed' && !P.ED.kernelFact(EID).next && P.ED.fleetView().kernel?.state === 'ready',
   'preinstall flipped on ⇒ the same pin\'s new kernel downloaded now (no browser runs the old one ⇒ it takes the place)', P.ED.kernelFact(EID));
 
-console.log('— ⑦ a browser runs the kernel ⇒ the new one WAITS beside it and serves the next start');
+console.log('— ⑦ a browser runs the kernel ⇒ the new one WAITS beside it until none does');
 P.use.now = true;
 P.writeFleet({ relayUrl: '', browserEngine: engineAt(shaC, { default: true, preinstall: true }) });
 await until(() => P.ED.kernelFact(EID).next); await settled(P);
@@ -399,10 +399,10 @@ const kf7 = P.ED.kernelFact(EID), nextDir = P.plan().nextDir;
 const stagedLine = fpw(null, P.ED.fleetView(), tW).line;
 const card = BM.engineNote({ id: EID, label: 'Fixture Browser Engine', installed: true, executable: true, measuredVersion: VER.k2, kernel: kf7 }, tW);
 ok(kf7.state === 'installed' && kf7.sha256 === KSHA.k2 && kf7.next && kf7.next.sha256 === KSHA.k3 && P.receiptSha() === KSHA.k2 && fs.existsSync(path.join(nextDir, 'chrome')) && P.ED.fleetView().kernel?.state === 'staged'
-  && P.journal.some((l) => l.includes('a browser runs the current kernel, so the new one waits beside it and serves the next browser start')),
+  && P.journal.some((l) => l.includes('a browser runs the current kernel, so the new one waits beside it; browsers start on the current one until no browser runs on it')),
   'downloaded while a browser runs K2 ⇒ the place is untouched (its receipt still K2), K3 waits at .next-<tag> (the record\'s `next`)', { kf7, next: fs.existsSync(nextDir) });
-ok(stagedLine === `The cluster's plugin ${EID}: new kernel ${VER.k3} downloaded — a browser running the current kernel keeps it; the next browser start uses the new one`, `the panel line reads «${stagedLine}»`);
-ok(card === `Fixture Browser Engine · measured ${VER.k2} · new kernel ${VER.k3} downloaded — it serves the next browser start`, `the engine card reads «${card}»`);
+ok(stagedLine === `The cluster's plugin ${EID}: new kernel ${VER.k3} downloaded — browsers start on the current one until no browser runs on it`, `the panel line reads «${stagedLine}»`);
+ok(card === `Fixture Browser Engine · measured ${VER.k2} · new kernel ${VER.k3} downloaded — browsers start on the current one until no browser runs on it`, `the engine card reads «${card}»`);
 ok((await P.ED.landNext?.(EID)) === false && P.receiptSha() === KSHA.k2, 'a start while a browser still runs K2 ⇒ the waiting kernel does not land');
 const snapC = snapshot(P, 'staged'); // ⑨–⑪'s fixture: K2 in its place, K3 waiting (planned: shaC, trusted by the cluster)
 const tail32b = landingTailScene();   // r6337 ㉜b: started as soon as its fixture exists, beside ⑨–㉜ (its own folder); judged after ㉜
@@ -577,10 +577,10 @@ async function startsBeside(EDM) {
 const slowNext = () => { const slow = { ms: 0, at: 0 }; return { slow, io: { rename: async (a, b) => { if (slow.ms && a.endsWith('/.next-linux-x64')) { slow.at = Date.now(); await sleep(slow.ms); } return fs.promises.rename(a, b); } } }; };
 /** r4 (N2): THE KEEPER over a light scene — its engines view (what GET /api/browser/engines, Change build… and New profile… read):
  *  the registry's probe fact (a stub — the plugin's word) + withKernelFact over the scene's REAL engine distribution. */
-function keeperOver(L, KM = KM0) {
+function keeperOver(L, KM = KM0, more = {}) {
   const d = `${L.R}-keeper`; fs.mkdirSync(d, { recursive: true });
   const engines = { rows: () => [{ id: EID, label: 'Fixture Browser Engine', family: 'chromium', version: '0.1.3' }], probe: async (id) => ({ ok: true, fact: { id, label: 'Fixture Browser Engine', installed: true, executable: true, version: null, protocol: 1, features: [] } }) };
-  return KM.create({ ...socketPlaces(), dataDir: d, homeDir: d, env: () => ({ PATH: process.env.PATH, HOME: d }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() {}, warn() {}, error() {} }, hostKnown: () => false, userTodos: { add: () => 'u' }, engines, engineDistribution: L.ED, fleetFacts: () => null });
+  return KM.create({ ...socketPlaces(), dataDir: d, homeDir: d, env: () => ({ PATH: process.env.PATH, HOME: d }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() {}, warn() {}, error() {} }, hostKnown: () => false, userTodos: { add: () => 'u' }, engines, engineDistribution: L.ED, fleetFacts: () => null, ...more });
 }
 const viewRow = async (K) => ((await K.engineRowsView()) || []).find((e) => e.id === EID) || null;
 async function landingScene(KM = KM0) {
@@ -739,7 +739,7 @@ async function refusedStaging(EDM, at = 'scan') {
     place: at0 === KSHA.k2 ? 'K2' : at0 === KSHA.k3 ? 'K3' : at0, prev: fs.existsSync(`${L.plan.nextDir}.prev`), partials: [L.plan.unpackDir, L.plan.part].filter((f) => fs.existsSync(f)).length,
     trace: L.rec().discarded ? { why: L.rec().discarded.why, by: L.rec().discarded.by, version: L.rec().discarded.version } : null, todos: L.todos.length, card: row ? BM.engineNote(row, tW) : null, row };
 }
-const KEPT_CARD = `Fixture Browser Engine · measured ${VER.k2} · new kernel ${VER.k3} downloaded — it serves the next browser start · a second download of it was discarded — its package was no longer trusted when it arrived`; // r6 (n4): one version, one sentence
+const KEPT_CARD = `Fixture Browser Engine · measured ${VER.k2} · new kernel ${VER.k3} downloaded — browsers start on the current one until no browser runs on it · a second download of it was discarded — its package was no longer trusted when it arrived`; // r6 (n4): one version, one sentence
 
 console.log('— ㉓ (r5 m2) a start is refused ONLY while the place is not whole');
 /** snapC's waiting K3 lands (the fleet's run, no bound of its own); the clean-up of the previous kernel (`.removing-<tag>`, K3
@@ -1056,6 +1056,40 @@ async function dupAside(EDM, { eio = false } = {}) {
 }
 
 console.log('— ㉞ (r8 s3) an unknown is said where the person looks — the card, the Plugins line, the person\'s download');
+
+console.log('— ㉟ (row B-4112) a waiting kernel\'s words name what runs on the current one, counted by what each browser was STARTED on');
+/** snapC (K2 in its place, a browser on it, K3 waiting) through the keeper's engines view, over browser records planted in its registry:
+ *  «Work» and «Bank» STARTED on the engine, «News» on Chrome, beside three that never count (a stopped one, a held one, a paired
+ *  machine's). Then, while all of them run, Bank's profile chooses Chrome, then News's chooses the engine; then a conversation's own
+ *  browser and a fourth join; then none runs and ONE start lands K3. `KM` / `M` = a control's keeper / words. */
+async function holdersScene(KM = KM0, M = BM) {
+  let running = true;
+  const L = light(snapC, { inUse: () => running });
+  await L.ED.ready;
+  const K = keeperOver(L, KM, { env: () => ({ PATH: '/usr/bin:/bin', HOME: `${L.R}-keeper` }) });   // no browser CLI on its path: its registry's read asks none for its version
+  K.profile('bp-00000000');   // the registry read (an empty one) before anything is planted in it
+  const reg = K._reg(), ON = { kind: 'plugin', id: EID }, CHROME = { kind: 'default' };
+  let at = 0;
+  const plant = (id, label, started, { prof = {}, rec = {} } = {}) => { reg.profiles.push({ id, label, provider: 'chromium', owner: { kind: 'instance', id: null }, browser: started, ...prof }); reg.browsers[id] = { profileId: id, state: 'ready', startedAt: ++at, browserChoice: started, ...rec }; };
+  const choose = (id, browser) => { reg.profiles.find((p) => p.id === id).browser = browser; };
+  const read = async (opts = { named: true }) => { const row = ((await K.engineRowsView(opts)) || []).find((e) => e.id === EID) || {}; return { holders: 'kernelHolders' in row ? row.kernelHolders : 'no field', words: String(M.engineNote(row, tW)).replace(/^.* · (?=new kernel )/, '') }; };
+  const out = { none: await read() };
+  plant('bp-0000aa01', 'Work', ON); plant('bp-0000aa02', 'Bank', ON); plant('bp-0000aa03', 'News', CHROME);
+  plant('bp-0000aa04', 'Stopped', ON, { rec: { state: 'stopped' } }); plant('bp-0000aa05', 'Held', ON, { rec: { held: { whose: 'another' } } }); plant('bp-0000aa06', 'Elsewhere', ON, { rec: { hostId: 'dev-1' } });
+  out.two = await read(); out.unnamed = await read({});
+  choose('bp-0000aa02', CHROME); out.left = await read();
+  choose('bp-0000aa03', ON); out.joined = await read();
+  plant('bp-0000aa07', '(ephemeral) Second chat', ON, { prof: { ephemeral: true, owner: { kind: 'conversation', id: 'bk-0000aa07' } } }); out.three = await read();
+  plant('bp-0000aa08', 'Mail', ON); out.four = await read();
+  for (const id of Object.keys(reg.browsers)) delete reg.browsers[id];
+  running = false;
+  const st = await startOf(L.ED); st.release();
+  plant('bp-0000aa09', 'Later', ON); out.landed = { did: st.landed, place: L.receipt() === KSHA.k3 ? 'K3' : L.receipt(), ...(await read()) };
+  reg.profiles.length = 0; delete reg.browsers['bp-0000aa09'];
+  K.shutdown?.();
+  return out;
+}
+const STILL = 'browsers start on the current one until no browser runs on it', UNREAD2 = { version: '9.9', unread: 'EIO' };
 
 console.log('— ㉙ (r6 n5) the refusal in the person\'s language — Browse yourself and the build doors');
 
@@ -1444,7 +1478,7 @@ ctl.push(leg('M35', async () => { // M35 — the r5 sweep: the aside copy of the
   const EDM = MC.load('src/server/engine-distribution.js', swap(swap(EDsrc, '    if (!rec || !rec.next) return known({ gone: true });', '    if (true) return known({ gone: true });', 'heal'), KEEPU, KEEP1, 'keep'), 'sweeps-only-copy'); // r7: re-anchored (healAside's answer; the sweep's two names)
   const bad = [];
   for (const at of ['aside', 'back', 'new']) bad.push(await crashScene(EDM, at));
-  ok(bad.every((x) => x.halted && x.next === VER.k3 && !x.kept && !x.prev && x.due.staged && String(x.card).includes('serves the next browser start') && x.lines.some((l) => l.includes('.next-linux-x64.prev'))),
+  ok(bad.every((x) => x.halted && x.next === VER.k3 && !x.kept && !x.prev && x.due.staged && String(x.card).includes('browsers start on the current one') && x.lines.some((l) => l.includes('.next-linux-x64.prev'))),
     'control M35: the r5 sweep removes the ONLY copy of K3 at all three stops («leftover kernel files the record does not name») while the record, kernelDue (staged) and the card still say it waits — ㉘ RED', bad.map((x) => ({ at: x.at, next: x.next, kept: x.kept, due: x.due, lines: x.lines })));
 }));
 ctl.push(leg('M36', async () => { // M36 — the r6 tip: healAside's «unreadable» taken as gone by its callers (the sweep keeps one name)
@@ -1482,8 +1516,33 @@ ctl.push(leg('M40', async () => { // M40 — the r7 person's download: nothing s
 }));
 ctl.push(leg('M41', async () => { // M41 — the r7 card: kernelFact with no unread state
   const bad = await unreadAside(MC.load('src/server/engine-distribution.js', swap(EDsrc, 'stagedAt: r.next.stagedAt || null, unread: unreadNext(sid) } : null,', 'stagedAt: r.next.stagedAt || null } : null,', 'card'), 'card-blind'), 'sweep');
-  ok(bad.said === 1 && String(bad.card).endsWith(`new kernel ${VER.k3} downloaded — it serves the next browser start`),
-    'control M41: the r7 card says «… downloaded — it serves the next browser start» while its copy cannot be read and every start runs K2 (the journal alone says it) — ㉞ RED', { card: bad.card, said: bad.said });
+  ok(bad.said === 1 && String(bad.card).endsWith(`new kernel ${VER.k3} downloaded — browsers start on the current one until no browser runs on it`),
+    'control M41: the r7 card says the plain waiting words while its copy cannot be read (the journal alone says it) — ㉞ RED', { card: bad.card, said: bad.said });
+}));
+// row B-4112 unit 2 (㉟): the waiting kernel's words
+const NONEWORDS = "  if (!names.length) return t(i18nKey('new kernel {version} downloaded — browsers start on the current one until no browser runs on it'), { version });\n";
+ctl.push(leg('M42', async () => { // M42 — the holders counted by what each profile chooses NOW
+  const bad = await holdersScene(MC.load('src/server/browser-keeper.js', swap(Ksrc, "r.browserChoice && r.browserChoice.kind === 'plugin' && r.browserChoice.id === id)", '((profile(r.profileId) || {}).browser || {}).id === id)', 'present choice'), 'present-choice'));
+  ok(bad.two.holders && bad.two.holders.n === 2 && bad.left.holders && bad.left.holders.names.join() === 'Work' && bad.joined.holders && bad.joined.holders.names.join() === 'Work,News',
+    'control M42: a count by the profile\'s PRESENT choice drops the browser that still runs on the engine and names one that runs Chrome — ㉟ RED', { left: bad.left.holders, joined: bad.joined.holders });
+}));
+ctl.push(leg('M43', async () => { // M43 — the count always printed
+  const bad = await holdersScene(undefined, await bmMutant(swap(BMsrc, NONEWORDS, '', 'none known'), 'always-counts'));
+  ok(bad.none.words.includes('— 0 browser(s) still on the current one ()'), `control M43: words that always print the count say «${bad.none.words}» while a program still holds the place — ㉟ RED`, bad.none);
+}));
+ctl.push(leg('M44', async () => { // M44 — the release's sentence
+  const bad = await holdersScene(undefined, await bmMutant(swap(BMsrc, NONEWORDS, "  return t(i18nKey('new kernel {version} downloaded — it serves the next browser start'), { version });\n", 'the release'), 'next-start'));
+  ok(bad.none.words === `new kernel ${VER.k3} downloaded — it serves the next browser start` && bad.two.words === bad.none.words && bad.two.holders.n === 2,
+    'control M44: the release\'s sentence promises the next start while two browsers hold the current kernel and every start runs it — ㉟ RED', { none: bad.none.words, two: bad.two });
+}));
+ctl.push(leg('M45', async () => { // M45 — the holders' sentence over an unread kernel's own words
+  const B45 = await bmMutant(swap(BMsrc, '  if (next && next.unread) return', '  if (next && next.unread && !(holders && holders.n)) return', 'unread first'), 'holders-over-unread');
+  const bad = B45.nextKernelWords(UNREAD2, tW, { holders: { n: 2, names: ['Work', 'Bank'] } });
+  ok(bad.endsWith(STILL) && !bad.includes('could not be read'), `control M45: with holders known a waiting kernel nobody could read is said as downloaded and waiting: «${bad}» — ㉟ RED`);
+}));
+ctl.push(leg('M46', async () => { // M46 — the names whoever asks
+  const bad = await holdersScene(MC.load('src/server/browser-keeper.js', swap(Ksrc, 'names: named ? on.map(labelOf)', 'names: true ? on.map(labelOf)', 'named'), 'names-to-all'));
+  ok(bad.unnamed.holders && bad.unnamed.holders.names.join() === 'Work,Bank', 'control M46: a keeper that names the browsers to every reader tells an agent what other conversations run — ㉟ RED', bad.unnamed.holders);
 }));
 await Promise.all(ctl);
 await Promise.all(later);

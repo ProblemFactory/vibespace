@@ -487,8 +487,9 @@ upgrade, no restart** (app ≥ 2.369.383):
 - The kernel: when the kernel in place is not the one the pin names now, it is
   downloaded right away with `"preinstall": true`, else at the next browser
   start (that start still runs the current kernel). A browser running the
-  current kernel is never touched — the new kernel waits beside it and serves
-  the next browser start (⚙ → Plugins and Settings → Agent browser say so).
+  current kernel is never touched — the new kernel waits beside it, and every
+  browser starts on the current one until no browser runs on it (⚙ → Plugins and
+  Settings → Agent browser say so; Settings names up to three that still do).
 - One run at a time per pod; a change during a run queues one more; a failed
   step (git refused, the kernel host down) is said by name (⚙ → Plugins + one
   For-you notice) and tried again at the next change of the Secret or the next

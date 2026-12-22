@@ -585,7 +585,7 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
     const receipt = EK.receiptOf({ sha256: sha, bytes: exeStat.size, verifiedAt: now(), version: m.version, archiveBytes: got, binarySha256: bin && binBytes === exeStat.size ? bin.digest('hex') : null });
     await fsp.writeFile(path.join(plan.unpackDir, EK.RECEIPT_FILE), JSON.stringify(receipt, null, 1), { mode: 0o644 });
     const kfact = { version: m.version, sha256: sha, archiveBytes: got, bytes: exeStat.size, host: m.host, source: m.source, by: st.by, credential: st.credential || null };
-    // lane fleet-plugin-catalog: a browser runs the kernel in its place ⇒ the new one WAITS beside it for the next browser start;
+    // lane fleet-plugin-catalog: a browser runs the kernel in its place ⇒ the new one WAITS beside it until none does;
     // round 2 (N3): the landing is ONE critical section with every start, measure and put-back of this engine (onPlace);
     // round 3 (N1): judged NOW by the ONE judge the waiting road asks too — the package trusted, the kernel the planned one — before
     // it lands OR waits beside the place; a mismatch ⇒ discarded, never landed, staged or measured. (N2): a start holding the place
@@ -870,7 +870,7 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
     await save();
     if (beside) log.log?.(`[browser] ${who(sid)}'s copy of the waiting kernel that could not be read (${h.unknown}) stays beside its place until the next sweep finds the new one whole`);
     if (unread) log.warn?.(`[browser] ${who(sid)}'s kernel ${kfact.version} is downloaded (sha256 ${kfact.sha256.slice(0, 12)}…, verified) — ${clip(unread.e && unread.e.message, 160) || 'its plan could not be read now'}, so it is KEPT beside its place, never landed; asked again at the next start or run`);
-    else log.log?.(`[browser] ${who(sid)}'s kernel ${kfact.version} is downloaded (sha256 ${kfact.sha256.slice(0, 12)}…, verified) — ${because}, so the new one waits beside it and serves the next browser start`);
+    else log.log?.(`[browser] ${who(sid)}'s kernel ${kfact.version} is downloaded (sha256 ${kfact.sha256.slice(0, 12)}…, verified) — ${because}, so the new one waits beside it; browsers start on the current one until no browser runs on it`);
     return { ok: true, id: sid, version: kfact.version, sha256: kfact.sha256, bytes: kfact.archiveBytes, files: shape.files, staged: true, ...(unread ? { unread: (unread.e && unread.e.code) || 'unread' } : {}) };
   }
   /** Round 2 (N2 / N5): the waiting kernel is DISCARDED — the record cleared AND its folder removed (whoever clears rec.next removes
@@ -1353,8 +1353,8 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
       // lane kernel-asset-credential: the road of the download in flight / the last one ('plugin-git' = the plugin repository's
       // release asset, with the Plugin Git credential) — STRUCTURE, the card words it
       credential: run ? run.credential || null : f ? f.credential || null : k ? k.credential || null : null,
-      // lane fleet-plugin-catalog: a new kernel downloaded while a browser ran this one — it serves the next browser start
-      // r8 (s3): `unread` — it could not be read when last asked (the error; null once it reads): the card says so, never «it serves the next start»
+      // lane fleet-plugin-catalog: a new kernel downloaded while a browser ran this one — it waits until no program runs from the place (landNext)
+      // r8 (s3): `unread` — it could not be read when last asked (the error; null once it reads): the card says so
       next: r.next ? { version: r.next.version || null, sha256: r.next.sha256 || null, stagedAt: r.next.stagedAt || null, unread: unreadNext(sid) } : null,
       // r3 (N2): a start (a measure) waits for the new kernel to land — at most this many seconds (the card says it meanwhile)
       landing: gates.has(sid) && gates.get(sid).waiting > 0 ? { waitS: secs(landWaitMs) } : null,
@@ -1476,7 +1476,7 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
         : kernel && kernel.staged ? { state: 'staged', version: kernel.version, sha256: kernel.sha256 } : { state: 'ready', version: kernel && kernel.version ? kernel.version : pk ? pk.version : null, sha256: kernel && kernel.sha256 ? kernel.sha256 : null };
       if (kernel && kernel.discarded) { /* r3 (N1): said by the judge's line; the cluster's next run (queued) decides again */ }
       else if (kernel && kernel.unread) { if (fleetUnreadKey !== fleetRanKey) { fleetUnreadKey = fleetRanKey; fleetAgain = true; } } // r4 (N3): said by the staging's line; ONE re-run queued (once per pin — never a loop) judges it again
-      else if (kernel && kernel.staged) log.log?.(`[plugins] fleet plugin: ${id}'s kernel ${kernel.version} waits beside the running one — it serves the next browser start`);
+      else if (kernel && kernel.staged) log.log?.(`[plugins] fleet plugin: ${id}'s kernel ${kernel.version} waits beside the running one; browsers start on the current one until no browser runs on it`);
       else if (kernel && kernel.ok === false) log.warn?.(`[plugins] fleet plugin: ${id}'s kernel could not be downloaded [${kernel.code}] — tried again at the cluster's next change, a restart or the next browser start`);
     } else if (due.due) {
       kernel = { ok: true, due: true, version: due.version };

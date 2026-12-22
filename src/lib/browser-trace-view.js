@@ -48,7 +48,7 @@ import { openWhoDialog, nameHelpers } from './browser-who-dialog.js';
 import { mountLinkedVibeSpaces } from './browser-peer-links.js';   // row B-98ea lane B: the asking side's part of «Linked VibeSpaces» (r12199)
 import { openNewProfileDialog } from './browser-new-profile.js'; // lane browser-admin: the panel's New profile…
 import { openBuildDialog } from './browser-build-dialog.js'; // lane browser-admin 2a: a row's Change build…
-import { cardBuildLine, restartRefusalWords } from './browser-build-model.js'; // lane browser-admin 2a: the row's Chrome build line (PURE words); B-53df: a restart's refusal by its code
+import { cardBuildLine, restartRefusalWords, temporaryBrowserWords } from './browser-build-model.js'; // lane browser-admin 2a: the row's Chrome build line (PURE words); B-53df: a restart's refusal by its code
 import { cliRowWords, cliOfferLabel, cliConfirmWords, cliOutcomeWords } from './browser-cli-model.js'; // lane browser-admin 2b: the Browser CLI row
 import { UI_ICONS } from './icons.js';
 import { memoryText } from '../runaway-guard.js';
@@ -1253,12 +1253,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
   /** takeover C3 (design-browser-takeover §5.3): one managed EPHEMERAL browser —
    *  the record, whose conversation, its state, and the user's Stop (the
    *  profile stop route; the conversation's next command starts it again). */
-  /** lane ui-plain-words browser-live-16: the record's label `(ephemeral) <name>` (src/browser-profiles.js ephemeralLabel, stored) in
-   *  words — «临时浏览器 · <name>» */
-  function ephemeralWords(e) {
-    const n = String(e.label || '').replace(/^\(ephemeral\)\s*/, '').trim();
-    return t('Temporary browser · {name}', { name: !n || n === 'this conversation' ? t('this conversation') : n });
-  }
+  /** lane ui-plain-words browser-live-16: the record's label in words — browser-build-model.js temporaryBrowserWords (one implementation) */
+  const ephemeralWords = (e) => temporaryBrowserWords(e.label, t);
   function ephemeralRow(e) {
     const row = el('div', 'bprof-row bprof-ephemeral-browser');
     row.dataset.profileId = String(e.profileId || '');

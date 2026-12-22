@@ -2476,6 +2476,33 @@ console.log('— ⑧ lane engine-distribution: kernel.json, the download over a 
   await keD.start(pk.id, { why: 'test' });
   ok(keD._reg().browsers[pk.id].browserChoice.version === '150.0.7871.186-vs1' && runs1() === 1 && kernelOf(fake.launches().at(-1).exe) === KP, 'the launch: the kernel, the MEASURED version on the browser record — the kernel ran --version once in all', { runs: runs1(), rc: keD._reg().browsers[pk.id].browserChoice });
   await keD.stop(pk.id, { why: 'user' });
+  // ③b (row B-4112) another kernel waits beside the one two REAL starts run: the engine row counts and names them by what each LAUNCH
+  // recorded — Chrome's not, and not by what a profile chooses once its browser runs
+  {
+    const EDw = { ...ED, kernelFact: (...a) => ({ ...ED.kernelFact(...a), next: { version: '151.0.9999.1-vs1', sha256: 'e'.repeat(64), stagedAt: 1, unread: null } }) };   // the real distribution, its record naming a kernel that waits
+    const keW = mkKeeper(path.join(ROOT, 'data-eng8w'), { engines: ENGR, engineDistribution: EDw, fleetFacts: () => null });
+    const engW = await keW.engineFactOf(EID), onEngine = { kind: 'plugin', id: EID };
+    const wa = keW.createProfile({ label: 'Holder one', browser: onEngine }, { engine: engW }), wb = keW.createProfile({ label: 'Holder two', browser: onEngine }, { engine: engW }), wc = keW.createProfile({ label: 'On Chrome' });
+    for (const p of [wa, wb, wc]) await keW.start(p.id, { why: 'test' });
+    const holdersOf = async (k) => JSON.stringify(((await k.engineRowsView({ named: true })).find((e) => e.id === EID) || {}).kernelHolders);
+    const h1 = await holdersOf(keW), started = [wa, wb, wc].map((p) => keW._reg().browsers[p.id].browserChoice.kind).join();
+    keW._reg().profiles.find((x) => x.id === wb.id).browser = { kind: 'default' };   // its next start's choice: its browser still runs the engine
+    const h2 = await holdersOf(keW), both = JSON.stringify({ n: 2, names: ['Holder one', 'Holder two'] });
+    ok(started === 'plugin,plugin,default' && h1 === both && h2 === both, 'a kernel waits while two started browsers run the engine and one runs Chrome ⇒ the row counts two and names those two, also after one\'s profile chose Chrome while its browser runs (row B-4112)', { started, h1, h2 });
+    // RED: the same records read by a copy that counts by the profile's PRESENT choice
+    const kwRel = 'src/server/browser-keeper.js';
+    const Kpc = mutantCopies('browser-builds-holders', REPO).load(kwRel, editAnchor(read(kwRel), "r.browserChoice && r.browserChoice.kind === 'plugin' && r.browserChoice.id === id)", '((profile(r.profileId) || {}).browser || {}).id === id)', kwRel), 'present-choice');
+    const kpc = mkKeeper(path.join(ROOT, 'data-eng8wr'), { engines: ENGR, engineDistribution: EDw, fleetFacts: () => null }, Kpc);
+    kpc.profile('bp-00000000');   // its own (empty) registry read, then the running one's records handed to it for one read
+    Object.assign(kpc._reg(), { profiles: structuredClone(keW._reg().profiles), browsers: structuredClone(keW._reg().browsers) });
+    const h3 = await holdersOf(kpc);
+    Object.assign(kpc._reg(), { profiles: [], browsers: {} }); kpc.shutdown();
+    ok(h3 === JSON.stringify({ n: 1, names: ['Holder one'] }), 'CONTROL (row B-4112): a copy that counts by the profile\'s present choice loses the browser that still runs the engine (RED for the leg above)', { h3 });
+    for (const p of [wa, wb, wc]) await keW.stop(p.id, { why: 'user' });
+    const h4 = await holdersOf(keW);
+    ok(h4 === 'null', '…all three stopped, the kernel still waiting ⇒ none known, never «0»', { h4 });
+    keW.shutdown();
+  }
   // ④ refusals BY NAME, before / after bytes — the installed kernel untouched by every failed attempt
   const before = fs.readFileSync(KP, 'utf8');
   const thrK = async (p) => { try { await p; return null; } catch (e) { return e; } };
