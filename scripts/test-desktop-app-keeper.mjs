@@ -97,6 +97,8 @@ const XVFB_TABLE = Object.freeze(M.DISPLAY_BACKENDS.map((b) => (b.id === 'vnc-di
 // this box's inventory (the .131 lesson: judge by presence, never a literal). XVFB_TABLE above is the same pin at the
 // table; both hide Xvnc, and the legs that take NO_XVNC keep it.
 const NO_XVNC = { ...D, hostFacts: async (o) => { const f = await D.hostFacts(o); return { ...f, bins: { ...f.bins, Xvnc: null, Xtigervnc: null } }; } };
+// B-f633: the same pin for the window manager — the keeper starts any it finds, and §13 (a) to (f) read the app at depth 1
+const NO_WM = { ...D, hostFacts: async (o) => { const f = await D.hostFacts(o); return { ...f, bins: { ...f.bins, xfwm4: null, openbox: null } }; } };
 const root = scratch('desktop-keeper');
 fs.mkdirSync(root, { recursive: true });
 const keepers = [];
@@ -243,17 +245,19 @@ if (!APP) { skip('none of xmessage/xterm/xlogo on PATH — no X application to l
 const [appName, appBin] = APP;
 const appArgs = appName === 'xmessage' ? ['-geometry', '400x200+10+10', 'vibespace desktop-app keeper'] : appName === 'xterm' ? ['-geometry', '80x24', '-T', 'vs-keeper'] : [];
 const baseEnv = () => ({ PATH: process.env.PATH, HOME: process.env.HOME, WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY || 'wayland-0', XDG_SESSION_TYPE: 'wayland' });
-const mk = (name, extra = {}) => {
+/** a keeper of `Kmod` (the real module, or a mutant() copy of it) with this suite's own defaults; mk = the real one */
+const mkOf = (Kmod, name, extra = {}) => {
   const dataDir = path.join(root, name); fs.mkdirSync(dataDir, { recursive: true });
   const events = [];
   const settings = { ...PIN, ...(extra.settings || {}) };
   // this box gained a REAL Xvnc with the xpra install (2026-09-21) — the §1-§6 legs are written for the Xvfb+x11vnc
   // spelling (three processes), so the default keepers hand in a table whose vnc-display row knows only that group;
   // §7 drives the Xvnc spelling on purpose with the shipped table and its shim, §12 the xpra rung
-  const k = K.create({ dataDir, env: baseEnv, broadcast: (m) => events.push(m), serverSetting: (key) => settings[key], backends: XVFB_TABLE, log: { log() {}, warn() {}, error() {} }, ...extra });
+  const k = Kmod.create({ dataDir, env: baseEnv, broadcast: (m) => events.push(m), serverSetting: (key) => settings[key], backends: XVFB_TABLE, log: { log() {}, warn() {}, error() {} }, ...extra });
   k._events = events; keepers.push(k);
   return k;
 };
+const mk = (name, extra) => mkOf(K, name, extra);
 /** 2026-09-25: the resource verdict REPORTS — the record's live row names `over`; the state never changes for it. */
 const reportedOver = (k, id, ms = 15000) => until(() => { const r = k.get(id); return r && r.live && r.live.over ? r : null; }, ms);
 /** pids of this run whose cmdline names `needle` (our per-app dirs) — the census (B-1279: of the run's own processes). */
@@ -1613,9 +1617,17 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
       ws.on('error', () => resolve(null));
     });
     const top = async (k, id, wid) => (await k.windows(id)).windows.find((w) => w.depth === 1 && (wid == null || w.id === wid)) || null;
+    // B-f633: THE SUITE'S OWN WINDOW MANAGER (its legs are (g)): a folder holding an `openbox` that execs it, one process
+    const WM_PY = path.join(repo, 'scripts/fixtures/reparenting-wm.py'), PY = D.binOnPath('python3', { env: process.env });
+    const wmProbe = PY ? spawnSync(PY, [WM_PY, '--probe'], { encoding: 'utf8', timeout: 15000 }) : null;
+    const WM_WHY = !PY ? 'no python3 on PATH' : wmProbe.status !== 0 ? `python3 cannot run it (${String(wmProbe.stdout || wmProbe.stderr || wmProbe.error || `status ${wmProbe.status}`).trim().slice(0, 200)})` : !D.binOnPath('wmctrl', { env: process.env }) ? 'no wmctrl on PATH' : null;
+    const wmFolder = (mode = '') => { const dir = path.join(root, `k13-wm-bin${mode}`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'openbox'), `#!/bin/sh\nexec ${JSON.stringify(PY || 'python3')} ${JSON.stringify(WM_PY)} ${mode}\n`, { mode: 0o755 }); return dir; };
     // (a) the REAL table pinned to vnc-display ⇒ via Xvnc, fitMode follows; the app is fitted the moment it has a window
+    // (B-f633: with a window manager first on this keeper's PATH, which its facts hide — so a machine that has one reads the same)
     const klog = [];
-    const k = mk('k13', { backends: M.DISPLAY_BACKENDS, tickMs: 1000, log: { log: (l) => klog.push(String(l)), warn: (l) => klog.push('WARN ' + l), error() {} } });
+    const wmFirst = { PATH: `${wmFolder()}:${process.env.PATH}` };
+    D.forgetBin('openbox'); // a memoised NO (or a real one's path) from the earlier legs' probes is not this PATH's answer
+    const k = mk('k13', { backends: M.DISPLAY_BACKENDS, tickMs: 1000, display: NO_WM, env: () => ({ ...baseEnv(), ...wmFirst }), log: { log: (l) => klog.push(String(l)), warn: (l) => klog.push('WARN ' + l), error() {} } });
     await k.adoptAll(); k.start();
     const t0 = Date.now();
     const rec = await k.launch({ exec: appBin, args: appArgs, label: 'fit' });
@@ -1627,6 +1639,7 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
     ok(!!fitted && gateOf(fitted.fb) && fitted.fb.w === 1280 && fitted.fb.h === 800 && fitted.fit.w === 1280 && fitted.fit.h === 800 && fitted.fit.why === 'ready', `fitted ${fitMs} ms after launch: fb 1280x800 measured, fit {wid, 1280x800, why:'ready'} recorded as facts`, fitted && { fb: fitted.fb, fit: fitted.fit });
     const w1 = fitted && await top(k, rec.id, fitted.fit.wid);
     ok(!!w1 && w1.w === 1280 && w1.h === 800 && w1.x === 0 && w1.y === 0, `the app's top-level IS the framebuffer: ${w1 && `${w1.w}x${w1.h}+${w1.x}+${w1.y}`} (windows(id) carries depth; the picture is the app, no black root)`);
+    ok(D.binOnPath('openbox', { env: wmFirst }) === path.join(wmFolder(), 'openbox') && !!fitted && !fitted.pids.wm, 'the window manager first on this keeper\'s PATH is found there and was not started: its facts hide it (B-f633)', fitted && fitted.pids);
     ok(!!fitted && !!w1 && typeof fitted.appTitle === 'string' && fitted.appTitle.length > 0 && fitted.appTitle === w1.title, `the record carries the fitted window's OWN title as a fact: appTitle ${JSON.stringify(fitted && fitted.appTitle)} = X's name for it (the window shows it instead of the label ${JSON.stringify(rec.label)})`, fitted && { appTitle: fitted.appTitle, x: w1 && w1.title });
     ok(verdictOf(klog.some((l) => l.includes(`${rec.id}: fitted its window 0x`) && /fitted its window 0x[0-9a-f]+ \d+x\d+\+\d+\+\d+ → 1280x800\+0\+0 \(ready, \d+ ms\)/.test(l))), 'the keeper logged the act once, with the before/after geometry and its cost');
     // (b) the follow: a real client's SetDesktopSize through the real bridge ⇒ the sieve reports ⇒ noteDesktopSize ⇒ the fb + the fit follow within 2 s
@@ -1707,7 +1720,7 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
     for (const [b, real] of [['xdpyinfo', XDPY], ['xwininfo', XWI], ['xdotool', XDO]]) fs.writeFileSync(path.join(wrapDir, b), `#!/bin/sh\necho ${b} >> '${spawnLog}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
     const WRAPPED = ['xdpyinfo', 'xwininfo', 'xdotool'];
     for (const b of WRAPPED) D.forgetBin(b); // binOnPath memoises a YES by NAME: the wrappers must be the answer for this keeper
-    const ks = mk('k13-spawns', { backends: M.DISPLAY_BACKENDS, tickMs: 3600000, fitSlowBeltMs: 4000, env: () => ({ ...baseEnv(), PATH: `${wrapDir}:${process.env.PATH}` }) });
+    const ks = mk('k13-spawns', { backends: M.DISPLAY_BACKENDS, display: NO_WM, tickMs: 3600000, fitSlowBeltMs: 4000, env: () => ({ ...baseEnv(), PATH: `${wrapDir}:${process.env.PATH}` }) });
     const wrappedFacts = await ks.facts({ fresh: true });
     ok(verdictOf(WRAPPED.every((b) => wrappedFacts.bins[b] === path.join(wrapDir, b))), 'the keeper resolved the COUNTING wrappers (else every count below would be a vacuous 0)', wrappedFacts.bins);
     await ks.adoptAll(); // no start(): the tick is driven by hand
@@ -1748,7 +1761,7 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
     await ks.stop(rsp.id); ks.shutdown();
     for (const b of WRAPPED) D.forgetBin(b);
     // (e) the FIXED spelling (the fleet's other group / this box before tigervnc): Xvfb+x11vnc ⇒ fitMode fixed, the app still fitted to the fixed 1280x800, the view says so for the chip
-    const kf = mk('k13-fixed', { tickMs: 1000 });
+    const kf = mk('k13-fixed', { display: NO_WM, tickMs: 1000 });
     await kf.adoptAll(); kf.start();
     const rf = await kf.launch({ exec: appBin, args: appArgs, label: 'fixed' });
     ok(rf.via === 'Xvfb+x11vnc' && rf.fitMode === 'fixed' && rf.fitBy === 'keeper', 'via Xvfb+x11vnc ⇒ fitMode FIXED, still the keeper\'s to fit');
@@ -1760,7 +1773,7 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
     await kf.stop(rf.id); kf.shutdown();
     // (f) a refusal BY NAME: no xdotool ⇒ recorded once, logged once, the record stays ready
     const warned = [];
-    const noXdo = { ...D, hostFacts: async (o) => { const f = await D.hostFacts(o); return { ...f, bins: { ...f.bins, xdotool: null } }; } };
+    const noXdo = { ...NO_WM, hostFacts: async (o) => { const f = await NO_WM.hostFacts(o); return { ...f, bins: { ...f.bins, xdotool: null } }; } };
     const kr = mk('k13-refused', { display: noXdo, tickMs: 500, log: { log() {}, warn: (l) => warned.push(String(l)), error() {} } });
     await kr.adoptAll(); kr.start();
     const rr = await kr.launch({ exec: appBin, args: appArgs, label: 'refused' });
@@ -1771,33 +1784,85 @@ console.log('§13 P8-2 x4 — THE PICTURE IS THE APP on the vnc-display rung: fi
     await kr.stop(rr.id); kr.shutdown();
     // (g) THE FLEET SHAPE — a reparenting WINDOW MANAGER on the display (the fleet image has xfwm4 and the recipe starts
     // it when present): the plan fits the CLIENT inside the WM's frame, the act maximises it through the WM, the title is
-    // the client's own. VIBESPACE_TEST_WM_DIR may name a directory holding an `xfwm4`/`openbox` for THIS keeper only (the
-    // 2026-09-22 measurement ran the fleet image's own xfwm4 4.18 in a container against the keeper's display that way).
-    const wmDir = process.env.VIBESPACE_TEST_WM_DIR ? path.resolve(process.env.VIBESPACE_TEST_WM_DIR) : null;
-    const wmPath = wmDir ? `${wmDir}:${process.env.PATH}` : process.env.PATH;
-    D.forgetBin('xfwm4'); D.forgetBin('openbox'); // a memoised NO from the earlier legs' probes must not hide the directory named here
-    const WMBIN = D.binOnPath('xfwm4', { env: { PATH: wmPath } }) || D.binOnPath('openbox', { env: { PATH: wmPath } });
-    if (!WMBIN) skip('no xfwm4 / openbox on PATH — the WM-frame leg needs one (the fleet image has xfwm4; VIBESPACE_TEST_WM_DIR may name a directory holding one)');
-    else {
-      const wlog = [];
-      const kw = mk('k13-wm', { backends: M.DISPLAY_BACKENDS, tickMs: 1000, env: () => ({ ...baseEnv(), PATH: wmPath }), log: { log: (l) => wlog.push(String(l)), warn: (l) => wlog.push('WARN ' + l), error() {} } });
+    // the client's own. B-f633: read on EVERY machine — the suite brings its own small frame-drawing manager (WM_PY: the
+    // SHAPE of xfwm4 4.18, not xfwm4) and the KEEPER starts it, as `openbox`, from a folder first on its PATH. A real xfwm4 /
+    // openbox (on PATH, or in the folder VIBESPACE_TEST_WM_DIR names) is read the same way after it (the 2026-09-22
+    // measurement ran the fleet image's own xfwm4 4.18 in a container against the keeper's display that way).
+    const rect = (w) => (w ? `${w.w}x${w.h}+${w.x}+${w.y}` : 'none');
+    /** the fixture manager's words so far (its stdout is the session's app.log), each said once X has the act it names */
+    const wmWords = (kw, id) => { try { return fs.readFileSync(path.join(kw.logRoot, id, 'app.log'), 'utf8').split('\n').filter((l) => l.startsWith('[frame-wm] ')); } catch { return []; } };
+    /** the display NOW: the window the record's fit names, the depth-1 frame it sits in (null: none), the fixture's helper, any framed app */
+    const framedLook = async (kw, id) => {
+      const rows = (await kw.windows(id)).windows, r = kw.get(id);
+      const ci = r.fit && r.fit.ok ? rows.findIndex((w) => w.id === r.fit.wid) : -1;
+      let fi = ci - 1; while (fi >= 0 && rows[fi].depth !== 1) fi--;
+      return { state: r.state, error: r.lastError, wm: r.pids.wm || 0, fit: r.fit, title: r.appTitle, fitted: rows[ci] || null, frame: ci >= 0 && rows[ci].depth >= 2 && fi >= 0 ? rows[fi] : null, helper: rows.find((w) => w.depth === 1 && w.cls === 'VsFrameWm') || null, client: rows.find((w) => w.depth === 2 && !!(w.cls || w.instance)) || null };
+    };
+    const full = (f) => !!f.frame && rect(f.frame) === '1280x800+0+0';
+    // the picture is the app: a small client in a full frame is the black ground this leg is for, so the CLIENT is judged too
+    const filled = (f) => full(f) && f.fitted.x === 0 && f.fitted.y > 0 && f.fitted.w === 1280 && f.fitted.y + f.fitted.h === 800;
+    const maximised = (f) => filled(f) && f.fit.via === 'wm';
+    /** ONE session under a window manager → FACTS, never a verdict: `first` = the look `settled` accepts, `after` = the look once
+     *  the app was asked to be 300x200 and `answered(words, look, ms)` says the ask was dealt with. No `first` ⇒ nothing is asked */
+    const framedRun = async (tag, { mod = K, display, dir, settled, answered = null }) => {
+      const t0 = Date.now(), PATH = dir ? `${dir}:${process.env.PATH}` : process.env.PATH;
+      D.forgetBin('xfwm4'); D.forgetBin('openbox'); // binOnPath keeps a YES by NAME: this run's folder must be the answer
+      const kw = mkOf(mod, `k13-wm-${tag}`, { backends: M.DISPLAY_BACKENDS, tickMs: 500, display, env: () => ({ ...baseEnv(), PATH }) });
       await kw.adoptAll(); kw.start();
-      const rw = await kw.launch({ exec: appBin, args: appArgs, label: 'wm' });
-      const fw = await until(() => { const r = kw.get(rw.id); return r.state === 'ready' && r.pids.wm && r.fit && r.fit.ok ? r : null; }, 40000, 200);
-      // the frame appears after the WM manages the window: the first fit may land before it — wait for a SETTLED frame
-      const framed = async () => { const rows = (await kw.windows(rw.id)).windows; const ci = rows.findIndex((w) => fw && w.id === kw.get(rw.id).fit.wid); if (ci < 0) return null; let fi = ci - 1; while (fi >= 0 && rows[fi].depth !== 1) fi--; return fi >= 0 && rows[ci].depth >= 2 ? { client: rows[ci], frame: rows[fi] } : null; };
-      const got = fw && await until(async () => { const f = await framed(); return f && f.frame.x === 0 && f.frame.y === 0 && f.frame.w === 1280 && f.frame.h === 800 ? f : null; }, 15000, 250);
-      ok(!!fw && fw.backend === 'vnc-display' && fw.pids.wm > 0, `the keeper started the window manager (${path.basename(WMBIN)}, pid ${fw && fw.pids.wm}) beside the app`, fw && { lastError: fw.lastError, fit: fw.fit });
-      ok(!!got && !!(got.client.cls || got.client.instance) && !got.frame.cls && got.client.id === kw.get(rw.id).fit.wid, `the fit names the CLIENT (0x${got ? got.client.id.toString(16) : '?'}, class ${got && got.client.cls}) inside the WM's frame — never the frame, never a WM helper`, got);
-      ok(!!got && got.frame.w === 1280 && got.frame.h === 800 && got.client.w <= 1280 && got.client.h < 800, `the FRAME is the framebuffer (${got && `${got.frame.w}x${got.frame.h}+${got.frame.x}+${got.frame.y}`}), the client inside it under the title (${got && `${got.client.w}x${got.client.h}+${got.client.x}+${got.client.y}`}) — via ${kw.get(rw.id).fit.via}`);
-      ok(!!got && kw.get(rw.id).appTitle === got.client.title && !!kw.get(rw.id).appTitle, `the window's title is the CLIENT's own name (${JSON.stringify(kw.get(rw.id).appTitle)}) — the frame has none`);
-      // the app shrinks itself (with somebody acting) ⇒ the frame is the framebuffer again within a few ticks
-      kw.noteInput(rw.id);
-      execFileSync(XDO, ['windowsize', String(got ? got.client.id : 0), '300', '200'], { env: kw.x11EnvFor(rw.id) });
-      const back = await until(async () => { const f = await framed(); return f && f.frame.w === 1280 && f.frame.h === 800 && f.frame.x === 0 && f.frame.y === 0 ? f : null; }, 8000, 250);
-      ok(!!back, `the app asked for 300x200 under the WM ⇒ the frame is 1280x800+0+0 again (${back ? 'held/restored' : 'not restored'})`);
-      await kw.stop(rw.id); kw.shutdown();
+      kw.setWatchProbe(() => true); // somebody looks at the window: the belt reads every tick, so a frame that comes AFTER the first fit is fitted too
+      const { id } = await kw.launch({ exec: appBin, args: appArgs, label: 'wm' });
+      let last = null, after = null, cmd = '';
+      const first = await waitFact(async () => { last = await framedLook(kw, id); return last.state === 'ready' && settled(last) ? last : null; }, 30000, `${tag}: the app fitted under the window manager`, 200);
+      try { cmd = fs.readFileSync(`/proc/${last.wm}/cmdline`, 'latin1'); } catch {}
+      const depth1 = first ? await top(kw, id, first.fitted.id) : null;
+      if (first && answered) {
+        kw.noteInput(id); // somebody acts in it
+        execFileSync(XDO, ['windowsize', String(first.fitted.id), '300', '200'], { env: kw.x11EnvFor(id) });
+        const t1 = Date.now();
+        after = await waitFact(async () => { const words = wmWords(kw, id); last = await framedLook(kw, id); return answered(words, last, Date.now() - t1) ? last : null; }, 10000, `${tag}: the app's ask for 300x200, dealt with`);
+      }
+      const words = wmWords(kw, id);
+      await kw.stop(id); kw.shutdown();
+      return { first, after, last, words, cmd, depth1, ended: !last.wm || !alive(last.wm), ms: Date.now() - t0 };
+    };
+    const judgeFramed = (who, program, g) => {
+      const f = g.first, a = g.after, seen = { last: g.last, words: g.words };
+      ok(!!f && f.wm > 0 && g.cmd.includes(program) && g.ended, `the keeper started the window manager (${who}, pid ${f && f.wm}) beside the app and ended it with the session (${g.ms} ms in all)`, seen);
+      ok(!!f && !!f.frame && f.fitted.depth === 2 && !!(f.fitted.cls || f.fitted.instance) && !f.frame.cls && !f.frame.title, `the fit names the CLIENT (0x${f ? f.fitted.id.toString(16) : '?'}, class ${f && f.fitted.cls}, depth 2) inside the WM's nameless frame — never the frame, never a WM helper`, seen);
+      ok(!!f && maximised(f), `the FRAME is the framebuffer (${f && rect(f.frame)}) and the client fills it under the title (${f && rect(f.fitted)}) — via ${f && f.fit.via}`, seen);
+      ok(!!f && !!f.title && f.title === f.fitted.title, `the window's title is the CLIENT's own name (${JSON.stringify(f && f.title)}) — the frame has none`, seen);
+      ok(!!a && a.fitted.id === f.fitted.id && filled(a), `the app asked for 300x200 under the WM ⇒ the frame is still the framebuffer (${a && rect(a.frame)}) and the client still fills it (${a && rect(a.fitted)})`, seen);
+    };
+    const askedAt = (words, what) => words.findIndex((l) => l.startsWith(`[frame-wm] ${what} `) && l.endsWith(' 300x200')); // the ask for 300x200, as the manager took it
+    if (WM_WHY) skip(`${WM_WHY} — the window-manager legs run the suite's own manager, scripts/fixtures/reparenting-wm.py`);
+    else {
+      // a real xfwm4 on this machine is hidden (startWindowManager takes it before an openbox)
+      const OWN_WM = { ...D, hostFacts: async (o) => { const f = await D.hostFacts(o); return { ...f, bins: { ...f.bins, xfwm4: null } }; } };
+      const own = await framedRun('own', { display: OWN_WM, dir: wmFolder(), settled: maximised, answered: (words) => askedAt(words, 'HELD') >= 0 });
+      judgeFramed('the suite\'s own', 'reparenting-wm.py', own);
+      ok(!!own.first && !!own.first.helper && own.first.helper.id !== own.first.fitted.id && askedAt(own.words, 'HELD') >= 0, `not vacuous: the WM's own classed helper stood at depth 1 beside the frame (${own.first && rect(own.first.helper)}), and the WM refused the 300x200 ask itself`, own.words);
+      ok(!!own.first && own.depth1 === null, 'CONTROL of (a): the same keeper with the window manager NOT hidden — the depth-1 look (a) takes finds no app window');
+      // CONTROLS, a session each: every one ends on the wrong state it waits FOR, never on a bound that runs out
+      const { mod: KD } = mutant('depth1', [['const plan0 = M.appFitPlan(windows, target, {', 'const plan0 = M.appFitPlan(windows.filter((w) => w.depth === 1) /* the rule before 2026-09-22: the top-levels alone */, target, {']]);
+      // (it STAYS on the helper: 2 s of looks at a 500 ms belt with the app's frame standing — one look alone could be the moment before the app mapped)
+      let since = 0;
+      const onHelper = (f) => { if (!(f.client && f.helper && f.fitted && f.fitted.id === f.helper.id)) { since = 0; return false; } since = since || Date.now(); return Date.now() - since >= 2000; };
+      const c1 = await framedRun('depth1', { mod: KD, display: OWN_WM, dir: wmFolder(), settled: onHelper });
+      ok(!!c1.first && !maximised(c1.first) && !!c1.first.title && c1.first.title === c1.first.helper.title, `CONTROL: the depth-1 rule fits the WM's own helper (now ${c1.first && rect(c1.first.fitted)}) and names the window after it (${JSON.stringify(c1.first && c1.first.title)}), the app framed beside it (${c1.first && rect(c1.first.client)})`, { last: c1.last, words: c1.words });
+      const c2 = await framedRun('none', { display: { ...OWN_WM, startWindowManager: async () => null }, dir: wmFolder(), settled: (f) => !!f.fitted });
+      ok(!!c2.first && c2.first.wm === 0 && c2.first.frame === null && !maximised(c2.first), `CONTROL: a keeper that starts no window manager has no frame to judge (the app at depth ${c2.first && c2.first.fitted.depth}, via ${c2.first && c2.first.fit.via})`, { last: c2.last, words: c2.words });
+      const c3 = await framedRun('then-grant', { display: OWN_WM, dir: wmFolder('--then-grant'), settled: maximised, answered: (words) => { const at = askedAt(words, 'GRANTED'); return at >= 0 && words.slice(at).some((l) => l.startsWith('[frame-wm] IGNORED ')); } });
+      ok(!!c3.after && !full(c3.after) && !filled(c3.after), `CONTROL: a WM that grants the ask and ignores the keeper's next maximise leaves the frame at ${c3.after && rect(c3.after.frame)}`, { last: c3.last, words: c3.words });
+      const c4 = await framedRun('loose-frames', { display: OWN_WM, dir: wmFolder('--loose-frames'), settled: maximised, answered: (_words, f) => !!f.fitted && f.fitted.w === 300 && f.fitted.h === 200 });
+      ok(!!c4.after && full(c4.after) && !filled(c4.after), `CONTROL: a WM that holds no redirect on its frames leaves a ${c4.after && rect(c4.after.fitted)} app in a frame that is still ${c4.after && rect(c4.after.frame)} — a look at the frame alone calls that good`, { last: c4.last, words: c4.words });
+      console.log(`    measured: ${Object.entries({ own, depth1: c1, none: c2, 'then-grant': c3, 'loose-frames': c4 }).map(([n, g]) => `${n} ${g.ms} ms`).join(', ')}`);
     }
+    const wmDir = process.env.VIBESPACE_TEST_WM_DIR ? path.resolve(process.env.VIBESPACE_TEST_WM_DIR) : null;
+    const realEnv = { PATH: wmDir ? `${wmDir}:${process.env.PATH}` : process.env.PATH };
+    D.forgetBin('xfwm4'); D.forgetBin('openbox'); // the legs above found the suite's own by the name `openbox`
+    const WMBIN = D.binOnPath('xfwm4', { env: realEnv }) || D.binOnPath('openbox', { env: realEnv });
+    if (!WMBIN) console.log('    (this machine has no window manager of its own: the legs above read the frame\'s shape, not xfwm4 itself)');
+    else judgeFramed(WMBIN, path.basename(WMBIN), await framedRun('real', { display: D, dir: wmDir, settled: maximised, answered: (_words, _f, ms) => ms >= 2000 })); // a real one says nothing: its look 2 s after the ask is the one judged
     D.forgetBin('xfwm4'); D.forgetBin('openbox');
   }
 }
