@@ -6,7 +6,7 @@
 // writeJob; a placed hold or refusal is that thread's). Judged by FACTS — what each door asked the writer, what the files hold, what was posted —
 // never by a wall-clock bound; each red copy carries its witness (主开发 r5135 law 1).
 //   W1 a storage that does not answer: a message's door asks 500 ms, comes back «not on disk yet», the message kept; ten messages to ten
-//      conversations ask ONCE. RED: no spell — ten waits
+//      conversations ask ONCE. RED: no spell — a wait a message
 //   W2 a disk slower than the bound that does land: inside thirty seconds of the miss no door waits again, landing or not; after them one does.
 //      RED: the spell ended by the landing alone — a wait at every message
 //   W3 a door inside the spell answers the file's own last word: no failure since — a card's entry KEPT; a write that FAILED — taken back, its
@@ -147,46 +147,50 @@ const ARMED_AGAIN = "    if (r && r.code === 'claim_not_saved') { armAgain(cid, 
 const SIDE_ONCE = '    if (s && s.sideSaid) return true;', FAILED_NAME = "`could not be written (${h.failedAs || 'an error'})`";
 const COPIES = "    const copies = !touched.memory ? [] : [[getHandover, 'the memory of delivered hand-overs'], [getDeliver, 'the messages waiting for conversations']]";
 
+// THE LEGS WHOSE WAITS ARE ALL OFF THE LOOP (W5, W7, W10, W11, W13, W16: a claim's bound, a look, a landing) run SIDE BY SIDE, in the time of the
+// longest; each prints its lines together, when it ends. The others hold the loop while they wait, one after another
+const legs = [];
+
 console.log('W1 a storage that does not answer: one short wait a spell, never one a message');
 {
-  const run = async (D) => {
+  const run = async (D, many = 10) => {
     const r = rig({ D });
     try {
       r.deliver.stashFor(cidOf(1), msg('a first message')); await r.landed();
       const before = r.waits(STASH).length;
       r.stand.clearApplied(STASH); r.hold(STASH);   // PLACED: the list's writes held until this leg lifts them
-      const answers = []; for (let k = 1; k <= 10; k++) answers.push(r.deliver.stashFor(cidOf(k), msg(`message ${k}`)));
-      const asked = r.waits(STASH).slice(before), kept = [...Array(10)].filter((_, i) => r.deliver.stashEntries(cidOf(i + 1)).some((e) => e.text.includes(`message ${i + 1}`))).length;
+      const answers = []; for (let k = 1; k <= many; k++) answers.push(r.deliver.stashFor(cidOf(k), msg(`message ${k}`)));
+      const asked = r.waits(STASH).slice(before), kept = [...Array(many)].filter((_, i) => r.deliver.stashEntries(cidOf(i + 1)).some((e) => e.text.includes(`message ${i + 1}`))).length;
       const formed = await until(() => r.stand.applied(STASH).includes('hold'));
       await r.lift(STASH);
-      return { formed, asked: asked.map((x) => x.budgetMs), missed: asked.every((x) => !x.landed), stored: answers.filter((a) => a && a.stored).length, why: String((answers[1] || {}).why || ''), kept, disk: [...Array(10)].filter((_, i) => rowsOf(r.dir, STASH, cidOf(i + 1)).some((e) => e.text.includes(`message ${i + 1}`))).length };
+      return { formed, asked: asked.map((x) => x.budgetMs), missed: asked.every((x) => !x.landed), stored: answers.filter((a) => a && a.stored).length, why: String((answers[1] || {}).why || ''), kept, disk: [...Array(many)].filter((_, i) => rowsOf(r.dir, STASH, cidOf(i + 1)).some((e) => e.text.includes(`message ${i + 1}`))).length };
     } finally { r.end(); }
   };
   const w = await run(DELIVER);
   ok(w.formed && w.asked.length === 1 && w.asked[0] === 500 && w.missed && w.stored === 0 && w.kept === 10 && w.disk === 10, `W1 ten messages to ten conversations over a list the storage holds: the loop waited ${w.asked.length} time(s), ${w.asked[0]} ms at most; none said «stored» (${w.stored}), all ten kept in memory (${w.kept}) and on disk once the storage answers (${w.disk})`, w);
   PLANTS.clear();
-  const x = await run(copyOf(DP, [[SKIP_LINE, `      const skip = ${MARK('W1')};\n`]], 'no spell'));
-  redIf('W1', x.asked.length === 10, `W1 RED CONTROL (no spell): the loop waited ${x.asked.length} times, once a message`, x);
+  const x = await run(copyOf(DP, [[SKIP_LINE, `      const skip = ${MARK('W1')};\n`]], 'no spell'), 3);
+  redIf('W1', x.asked.length === 3, `W1 RED CONTROL (no spell): three messages, the loop waited ${x.asked.length} times`, x);
 }
 
 console.log('W2 a disk slower than the bound that does land: one wait in thirty seconds, never one a landing');
 {
-  const run = async (D) => {
+  const run = async (D, secs = [0, 5, 12, 29, 31, 45]) => {
     const r = rig({ D });
     try {
       const C = cidOf(20); r.deliver.stashFor(C, msg('a first message')); await r.landed();
       const n0 = r.waits(STASH).length, at = [];
       // PLACED: each write is held past the bound of a wait for it, then lands
       const say = async (sec) => { r.c.now = T0 + sec * 1000; r.hold(STASH); const n = r.waits(STASH).length; r.deliver.stashFor(C, msg(`at ${sec} s`)); if (r.waits(STASH).length > n) at.push(sec); await r.lift(STASH); };
-      for (const sec of [0, 5, 12, 29, 31, 45]) await say(sec);   // each one lands before the next is said
+      for (const sec of secs) await say(sec);   // each one lands before the next is said
       return { at, asked: r.waits(STASH).slice(n0).map((x) => x.budgetMs), missed: r.waits(STASH).slice(n0).every((x) => !x.landed), disk: rowsOf(r.dir, STASH, C).length };
     } finally { r.end(); }
   };
   const w = await run(DELIVER);
   ok(w.at.join() === '0,31' && w.asked.every((b) => b === 500) && w.missed && w.disk === 7, `W2 six messages over 45 s, each landed before the next: the loop waited at second ${w.at.join(' and ')} alone; all ${w.disk} on disk`, w);
   PLANTS.clear();
-  const x = await run(copyOf(DP, [[IN_SPELL, `if (!s.landed || ${MARK('W2')}) return true;`]], 'the landing alone ends the spell'));
-  redIf('W2', x.at.length === 6, `W2 RED CONTROL (the landing alone ends the spell): the loop waited at second ${x.at.join(', ')} — a wait at every message`, x);
+  const x = await run(copyOf(DP, [[IN_SPELL, `if (!s.landed || ${MARK('W2')}) return true;`]], 'the landing alone ends the spell'), [0, 5, 12]);
+  redIf('W2', x.at.length === 3, `W2 RED CONTROL (the landing alone ends the spell): the loop waited at second ${x.at.join(', ')} — a wait at every message`, x);
 }
 
 console.log('W3 a door inside the spell answers the file\'s own last word');
@@ -222,10 +226,10 @@ console.log('W3 a door inside the spell answers the file\'s own last word');
 
 console.log('W4 the park\'s doors read one spell; the stamps before a post wait off the loop');
 {
-  const run = async (D, boundMs = 8000) => {
+  const run = async (D, boundMs = 8000, many = 10) => {
     const r = rig({ D });
     try {
-      const C = cidOf(40), E = cidOf(41), more = [...Array(10)].map((_, i) => cidOf(400 + i)); for (const c of [C, E, ...more]) r.goLive(c);
+      const C = cidOf(40), E = cidOf(41), more = [...Array(many)].map((_, i) => cidOf(400 + i)); for (const c of [C, E, ...more]) r.goLive(c);
       r.owe(C, 'k-1'); await r.landed(); const n0 = r.waits(PARK).length;
       r.hold(PARK); r.owe(E, 'k-2');   // a delivery's park over a storage that holds it: its wait runs out
       const door = r.waits(PARK).slice(n0);
@@ -240,15 +244,14 @@ console.log('W4 the park\'s doors read one spell; the stamps before a post wait 
   const w = await run(DELIVER);
   ok(w.door.length === 1 && w.door[0].budgetMs === 500 && !w.door[0].landed && w.doors === 0 && w.onLoop === 0 && w.posted === 0 && w.bounds === '3000' && w.putBack === 0 && w.after === 2, `W4 a parked delivery's wait ran out (${w.door.length} wait of ${w.door[0] && w.door[0].budgetMs} ms): ten more parks asked for none (${w.doors}); the posts due after it asked ${w.bounds} ms for their stamps, never on the loop (${w.onLoop}), nothing posted meanwhile (${w.posted}), none put back (${w.putBack}); the landing sent each once (${w.after})`, w);
   PLANTS.clear();
-  const x = await run(copyOf(DP, [[PARK_SPELL, `    const skip = ${MARK('W4d')};\n`]], 'the park\'s doors with no spell'));
-  redIf('W4d', x.doors === 10, `W4 RED CONTROL (the park's doors with no spell): the loop waited ${x.doors} more times, once a park`, x);
+  const x = await run(copyOf(DP, [[PARK_SPELL, `    const skip = ${MARK('W4d')};\n`]], 'the park\'s doors with no spell'), 8000, 3);
+  redIf('W4d', x.doors === 3, `W4 RED CONTROL (the park's doors with no spell): three more parks, the loop waited ${x.doors} more times`, x);
   PLANTS.clear();
   const y = await run(copyOf(DP, [[STAMPS_OPEN, ` || ${MARK('W4s')} || inSpell(retryFile);`]], 'a door\'s miss read as a stamp\'s'), 50);
   redIf('W4s', y.putBack >= 1, `W4 RED CONTROL (a door's miss read as a stamp's): the due posts are put back (${y.putBack}), none waited for its stamp`, y);
 }
 
-console.log('W5 a parked entry\'s claim not on disk posts nothing; on disk, it posts once');
-{
+legs.push(async function W5() {
   const run = async (S, { resumed = false } = {}) => {
     const r = rig({ S });
     try {
@@ -271,10 +274,10 @@ console.log('W5 a parked entry\'s claim not on disk posts nothing; on disk, it p
     } finally { r.end(); }
   };
   // side by side (none of them holds the loop: each waits for its claim's bound)
-  PLANTS.clear();
   const [w, v, u, x] = await Promise.all([run(SH), run(SH, { resumed: true }),
     run(copyOf(SP, [[WAKE_UNSAVED, `      if (unsaved && ${MARK('W5r')}) return unsaved;   // the copy`]], 'the resumed road posts all the same'), { resumed: true }),
     run(copyOf(SP, [[PARK_WAIT, `    ${MARK('W5')}; return null;\n`]], 'the post not waiting for the park\'s claim'))]);
+  console.log('W5 a parked entry\'s claim not on disk posts nothing; on disk, it posts once');
   if (!w.formed || w.parked !== 1) ok(false, 'W5 NOT FORMED: no parked entry, or its placed hold never applied', w);
   else {
     ok(w.first.code === 'claim_not_saved' && w.first.posted === 0 && w.first.parked === 1 && w.first.claimed === 0 && w.first.listed === 1 && w.waits === 0 && w.said === 1, `W5 the claim not on disk: nothing posted (${w.first.posted}), the press told by name (${w.first.code}), the parked report and the message both waiting, no claim left (${w.first.claimed}); the loop never waited (${w.waits})`, w);
@@ -283,7 +286,7 @@ console.log('W5 a parked entry\'s claim not on disk posts nothing; on disk, it p
   ok(v.formed && v.parked === 1 && v.first.code === 'claim_not_saved' && v.first.posted === 0 && v.first.claimed === 0 && v.first.listed === 1 && v.again.ok && v.again.posted === 1 && v.again.stamp === 1, `W5 the hand-over of a RESUMED conversation the same way: refused by name (${v.first.code}), nothing posted, its claim given back (a later one is taken); on disk, ONE post (${v.again.posted})`, v);
   redIf('W5r', u.first.posted === 1 && u.first.stamp === 0, `W5 RED CONTROL (the resumed road posts all the same): the frame left over a file with no claim (${u.first.stamp} stamped)`, u);
   redIf('W5', x.first.posted === 1 && x.first.stamp === 0, `W5 RED CONTROL (the post not waiting): the frame left over a file with no claim (${x.first.stamp} stamped) — a crash there posts it again at the next start, billed`, x);
-}
+});
 
 console.log('W6 the park held unread posts: its entries are in memory only');
 {
@@ -305,8 +308,7 @@ console.log('W6 the park held unread posts: its entries are in memory only');
   redIf('W6', x.held && !x.ok && x.code === 'claim_not_saved' && x.posted === 0, `W6 RED CONTROL (a hold read as «not on disk»): nothing is posted (${x.posted}) for as long as the file cannot be read`, x);
 }
 
-console.log('W7 a clear\'s answer waits for the list and the park, the loop turning');
-{
+legs.push(async function W7() {
   const run = async (C, { landing = false } = {}) => {
     const r = rig({ C, clearLandMs: landing ? 8000 : 250 });
     try {
@@ -322,13 +324,13 @@ console.log('W7 a clear\'s answer waits for the list and the park, the loop turn
       return { before, ok: !!(a && a.ok), notOnDisk: !!(a && a.notOnDisk), at, turns, waits: r.asked.length - w0, said: r.logs.filter((l) => /cleared in memory, the messages waiting for conversations not on disk yet/.test(l)).length };
     } finally { r.end(); }
   };
-  PLANTS.clear();
   const [h, g, x] = await Promise.all([run(CLEAR), run(CLEAR, { landing: true }),
     run(copyOf(RP, [[COPIES, `    const copies = !(${MARK('W7')}) ? [] : [[getHandover, 'the memory of delivered hand-overs'], [getDeliver, 'the messages waiting for conversations']]`]], 'the clear that asks the stores alone'))]);   // side by side: the loop turns through all three
+  console.log('W7 a clear\'s answer waits for the list and the park, the loop turning');
   ok(h.before === 2 && h.ok && h.notOnDisk && h.at === 2 && h.waits === 0 && h.turns > 1 && h.said === 1, `W7 both files held: the clear answers «not on disk yet» (the words still in ${h.at} files), the loop never waited (${h.waits}) and turned ${h.turns} times`, h);
   ok(g.before === 2 && g.ok && !g.notOnDisk && g.at === 0 && g.waits === 0, `W7 both land late: the clear answers once the words are in neither file (${g.at})`, g);
   redIf('W7', x.ok && !x.notOnDisk && x.at === 2, `W7 RED CONTROL (the clear that asks the jobs' store alone): «cleared», with the words still in ${x.at} files`, x);
-}
+});
 
 console.log('W7b …and for words that left a moment before it: in no memory any more, still in the file');
 {
@@ -390,8 +392,7 @@ console.log('W8 a restore\'s two files share one bound');
   redIf('W8m', y.two.some((a) => a.file === MEMO), 'W8 RED CONTROL (the memory\'s miss opens nothing): the next restore waits for that memory again', y);
 }
 
-console.log('W10 another store\'s write hangs: the list lands by itself, one second into it');
-{
+legs.push(async function W10() {
   const OTHER = 'made-up-other.json';
   let greenDown = false;
   const run = async (W, green) => {
@@ -410,14 +411,13 @@ console.log('W10 another store\'s write hangs: the list lands by itself, one sec
       return { formed, asked: asked.map((x) => x.budgetMs), missed: asked.every((x) => !x.landed), landed, hangs, after: rowsOf(r.dir, STASH, C).length, other: fs.existsSync(other) };
     } finally { r.stand.unhold(OTHER); r.end(); }
   };
-  PLANTS.clear();
   const [w, x] = await Promise.all([run(SWM, true), run(copyOf('src/store-writer.js', [['    watchHung(LS);', `    ${MARK('W10')};`]], 'the writer\'s clock moves nothing aside'), false)]);
+  console.log('W10 another store\'s write hangs: the list lands by itself, one second into it');
   ok(w.formed && w.asked.length === 1 && w.asked[0] === 500 && w.missed && w.landed && w.hangs && w.after === 4 && w.other, `W10 three messages behind another store's hung write: ${w.asked.length} wait of ${w.asked[0]} ms, then all in the list's file while that write still hangs (${w.hangs}); it lands too once the storage answers`, w);
   redIf('W10', x.formed && !x.landed && x.hangs && x.after === 4, `W10 RED CONTROL (the writer's own clock moves nothing aside): the messages stand in memory only for as long as the other write hangs`, x);
-}
+});
 
-console.log('W11 a disk that lands every write of the park later than a post waits for it');
-{
+legs.push(async function W11() {
   const run = async (D, seconds = 30) => {
     const r = rig({ D, stampLandMs: 40 });
     try {
@@ -435,12 +435,11 @@ console.log('W11 a disk that lands every write of the park later than a post wai
       return { at, onLoop, slow, to: r.posts.map((p) => p.cid).sort().join() === [C, E].sort().join(), left: r.deliver.retryEntries(C).length + r.deliver.retryEntries(E).length };
     } finally { r.end(); }
   };
-  const w = await run(DELIVER);
+  const [w, x] = await Promise.all([run(DELIVER), run(copyOf(DP, [[SLOW_LEFT, `return s && s.again && ${MARK('W11')} ? `]], 'the second miss reads nothing'), 15)]);
+  console.log('W11 a disk that lands every write of the park later than a post waits for it');
   ok(w.at.length === 2 && w.onLoop === 0 && w.slow === 0 && w.to && w.left === 0, `W11 two parked deliveries over half a minute of such a disk: a stamp waited for at second ${w.at.join(' and ')} alone, never on the loop (${w.onLoop}), nothing posted meanwhile (${w.slow}); quick again, each went once`, w);
-  PLANTS.clear();
-  const x = await run(copyOf(DP, [[SLOW_LEFT, `return s && s.again && ${MARK('W11')} ? `]], 'the second miss reads nothing'), 15);
   redIf('W11', x.at.length >= 10 && x.slow === 0, `W11 RED CONTROL (the second miss reads nothing): ${x.at.length} stamps waited for in fifteen seconds of it, one at every landing, and nothing was posted`, x);
-}
+});
 
 console.log('W12 the stop and the start land what was said last, inside a spell too');
 {
@@ -483,8 +482,7 @@ console.log('W12 the stop and the start land what was said last, inside a spell 
   redIf('W12s', b.released === 1 && b.disk[0] === 'ho-made-up', 'W12 RED CONTROL (the start\'s release at a door\'s bound): the claim still stands in the file, and the list\'s spell is open from the first second', b);
 }
 
-console.log('W13 the automatic hand-overs try again by themselves after a claim not saved');
-{
+legs.push(async function W13() {
   const at = (r) => r.later.map((t) => t.ms), take = (r) => { const t = r.later.shift(); if (t) t.fn(); return !!t; };
   /** a look of the view run, then its end waited for: a frame posted, its next look kept, or the plant of a copy after which neither comes read */
   const look = async (r, plant = null) => { const n = r.posts.length; if (!take(r)) return false; await until(() => r.posts.length > n || r.later.length > 0 || (PLANTS.get(plant) || 0) > 0, 2000); return true; };
@@ -522,14 +520,14 @@ console.log('W13 the automatic hand-overs try again by themselves after a claim 
       return { armedAt, first, posted: r.posts.length, both: !!r.posts[0] && r.posts[0].text.includes('a made-up report') && r.posts[0].text.includes('a made-up result'), notes: notes.length };
     } finally { r.end(); }
   };
-  PLANTS.clear();
   const [w, x, c, d] = await Promise.all([armed(SH), armed(copyOf(SP, [[ARMED_AGAIN, `    ${MARK('W13a')};\n`]], 'the miss ends the arm')), chain(SH),
     chain(copyOf(SP, [[CHAIN_AGAIN, ` || ${MARK('W13c')})) { next = [step + 1, null]; return; }`]], 'the miss ends the chain'), 'W13c')]);   // side by side: each waits for a claim's bound, none holds the loop
+  console.log('W13 the automatic hand-overs try again by themselves after a claim not saved');
   ok(w.arm && w.first.posted === 0 && w.first.armed && w.first.at.join() === '30000' && w.second.posted === 0 && w.second.armed && w.second.at.join() === '60000' && w.said === 1 && w.posted === 1 && w.both && w.left === 0 && !w.armedAfter, `W13 THE ONE ARMED AT A TURN'S END: its claim not on disk — nothing posted, armed again with a look of its own in ${w.first.at.map((x) => x / 1000)} s, then ${w.second.at.map((x) => x / 1000)} s, said ${w.said} time; the disk answers — ONE post carries both, nothing left armed`, w);
   redIf('W13a', x.first.posted === 0 && !x.first.armed && x.first.at.length === 0 && x.posted === 0, 'W13 RED CONTROL (the miss ends the arm): no look is left — the notices wait for a prompt nobody types', x);
   ok(c.armedAt.join() === '5000' && c.first.posted === 0 && c.first.at.join() === '30000' && c.posted === 1 && c.both && c.notes === 0, `W13 THE ONE OF A CONVERSATION OWED A WAKE: its claim not on disk — nothing posted, its chain looks again in ${c.first.at.map((k) => k / 1000)} s; the disk answers — ONE post`, c);
   redIf('W13c', d.first.posted === 0 && d.first.at.length === 0 && d.posted === 0, 'W13 RED CONTROL (the miss ends the chain): no look is left until something new comes', d);
-}
+});
 
 console.log('W14 a write that hangs again and again is said once');
 {
@@ -592,8 +590,7 @@ console.log('W15 a claim that failed names a code or the error\'s name, never it
   redIf('W15', x.line.includes('/made/up/path'), 'W15 RED CONTROL (the message in the journal): a path stands in the line', x);
 }
 
-console.log('W16 what came while a bare wake was resumed: its claim, made at the last door, not on disk posts nothing either');
-{
+legs.push(async function W16() {
   const REPORT = 'a report that came meanwhile', MESSAGE = 'a message that came meanwhile';
   const run = async (S, { held = true, pressed = true } = {}) => {
     const group = { waiting: 1 }, r = rig({ S, ...(held ? {} : { claimLandMs: 8000 }), groups: { reportsForTurn: () => ({ pending: Array.from({ length: group.waiting }, () => ({ made: 'up' })), unread: 0 }) } });
@@ -618,10 +615,10 @@ console.log('W16 what came while a bare wake was resumed: its claim, made at the
       return { formed, waits, first, again: { ok: !!(b && b.ok), posts: mine.length, report: holds(REPORT), message: holds(MESSAGE), stamp: mine[0] ? mine[0].park.filter((e) => e.ho).length : null, listed: r.deliver.stashEntries(C).length, left: rowsOf(r.dir, PARK, C).length } };
     } finally { r.end(); }
   };
-  PLANTS.clear();
   const [w, own, z, x, y] = await Promise.all([run(SH), run(SH, { pressed: false }), run(SH, { held: false }),
     run(copyOf(SP, [[SINCE_UNSAVED, `        if (unsavedSince && ${MARK('W16')}) return unsavedSince;   // the copy`]], 'the last door\'s claim not read')),
     run(copyOf(SP, [[SINCE_KEPT, `        ${MARK('W16r')}; prep = claimed.prep = { ...since, releases: [] };\n`]], 'the last door\'s claim never given back'))]);
+  console.log('W16 what came while a bare wake was resumed: its claim, made at the last door, not on disk posts nothing either');
   if (!w.formed || !own.formed || !z.formed) ok(false, 'W16 NOT FORMED: no bare claim, no parked report, or no write of a claim made at the last door met the placed hold', { w, own, z });
   else {
     ok(z.first.posted === 1 && z.first.turns === 1 && z.first.stamp === 1 && z.both && z.left === 0 && !z.first.going, `W16 the claim made at the last door on disk: ONE post carries both (${z.first.posted}), the claim in the park's file at that post (${z.first.stamp}), nothing left (${z.left})`, z);
@@ -632,7 +629,10 @@ console.log('W16 what came while a bare wake was resumed: its claim, made at the
   }
   redIf('W16', x.formed && x.first.posted === 1 && x.first.stamp === 0 && x.first.turns === 1, `W16 RED CONTROL (the last door's claim not read): a billed turn started over a file with no claim (${x.first.stamp} stamped) — a crash there posts it again at the next start`, x);
   redIf('W16r', y.formed && y.first.posted === 0 && y.first.claimed === 1 && y.first.listed === 0, `W16 RED CONTROL (its releases not kept): the hand-over ended, the report and the message still claimed (${y.first.claimed}, ${y.first.listed} free)`, y);
-}
+});
+
+PLANTS.clear();
+await Promise.all(legs.map((leg) => leg()));
 
 console.log('W9 the measure');
 {
