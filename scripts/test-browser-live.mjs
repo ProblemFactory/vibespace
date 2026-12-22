@@ -435,7 +435,7 @@ async function legAttach() {
     // THE AGENT: the real driver as the shipped CLI runs it — the attach answer's pairs (the CDP url + the config's socket
     // root) and the config /resolve names (the lease file)
     const pairs = B9.attachedEnvFor({ browserKey: 'bk-0000b901', profileId: p.id, cdpUrl: rec.cdpUrl, socketDir: rec.socketDir });
-    const penv = { ...S.pairsToEnv(pairs), AGENT_BROWSER_CONFIG: k.configFileFor({ ephemeral: false }) };
+    const penv = { ...S.pairsToEnv(pairs), ...S.pairsToEnv(k.webmcpPairsForAnswer({ pairs })), AGENT_BROWSER_CONFIG: k.configFileFor({ ephemeral: false }) };   // row B-4112: the pair /resolve's answer lays too (src/routes/browser.js foldDriverEnv) — without it each keeper call re-attaches the session (box row 3754)
     sess9.push({ AGENT_BROWSER_SESSION: B9.sessionNameFor('bk-0000b901'), AGENT_BROWSER_NAMESPACE: k.nsOf(p.id), ...(typeof rec.socketDir === 'string' && rec.socketDir.startsWith('/') ? { AGENT_BROWSER_SOCKET_DIR: rec.socketDir } : {}) });
     const o1 = await abRun(['open', PAGE], penv);
     const snap = await abRun(['snapshot', '-i'], penv);
