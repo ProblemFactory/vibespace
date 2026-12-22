@@ -527,7 +527,7 @@ const RCLONE_READS_A_PROGRAM = 'the file it names can name a program, which woul
 const RCLONE_FLAG_REFUSED = Object.freeze({
   '--config': 'the storage is the remote VibeSpace supplies; a config of yours is not read here',
   '--password-command': 'it would run a program to unlock a config; there is none here',
-  '--dump': 'it can print the sign-in', '--rc': 'it starts a server beside the command', '--metrics': 'it starts a server beside the command',
+  '--dump': 'it can print the sign-in', '--s3-sdk-log-mode': 'it can print the sign-in', '--rc': 'it starts a server beside the command', '--metrics': 'it starts a server beside the command',
   // 主开发 r15229 (3), READ in the vendor's source at v1.69.3 and v1.76.1: the flags with which rclone starts another program (its child has the
   // command's whole environment). `--name-transform` (since v1.70) is refused only where it names one (RCLONE_TRANSFORM_RUNS)
   '--metadata-mapper': RCLONE_RUNS_A_STEP, '--webdav-bearer-token-command': RCLONE_RUNS_A_PROGRAM, '--sftp-ssh': RCLONE_RUNS_A_PROGRAM, '--s3-shared-credentials-file': RCLONE_READS_A_PROGRAM,
@@ -538,6 +538,8 @@ const RCLONE_FLAG_REFUSED = Object.freeze({
   '--syslog': 'the log of a run comes back as its stderr, filtered: the system log would hold the saved sign-in in plain text at the debug level',
   '--log-systemd': 'the log of a run comes back as its stderr, filtered: the system journal would hold the saved sign-in in plain text at the debug level',
 });
+/** the settings of a storage that a remote's own word, or an option of `backend`, may not carry: each does what its flag above does */
+const RCLONE_SETTING_REFUSED = Object.freeze({ bearer_token_command: RCLONE_RUNS_A_PROGRAM, ssh: RCLONE_RUNS_A_PROGRAM, shared_credentials_file: RCLONE_READS_A_PROGRAM, sdk_log_mode: RCLONE_FLAG_REFUSED['--s3-sdk-log-mode'] });
 /** r14146 R2 (b): the commands whose stdout IS their result — a run of one is ENDED at the output's cut (the answer says what to do);
  *  every other command goes on past it (a long copy that prints its progress is never ended for its output) */
 const RCLONE_RESULT_ON_STDOUT = Object.freeze(['cat', 'ls', 'lsd', 'lsf', 'lsjson', 'lsl', 'tree', 'hashsum', 'md5sum', 'sha1sum']);
@@ -573,6 +575,12 @@ function remoteSettingsOf(word) {
 }
 /** the flags whose value is a LIST of remotes (a union's, a combine's); every other flag that takes a remote takes one */
 const RCLONE_LIST_FLAGS = Object.freeze(['--union-upstreams', '--combine-upstreams']);
+/** a word, and what stands after its first `=` (`name=remote`, `key=value`): the second is a remote of its own where the word is an entry or an option */
+const withAfterEquals = (w) => [w, w.slice(w.indexOf('=') + 1)];
+/** AN OPTION OF `backend` (`-o key=value`, `--option`; joined, tight or the next word, `-o` also last in a cluster of switches) → its key, or null.
+ *  READ at v1.69.3 and v1.76.1: the s3 backend's `set` takes every key as a setting of the storage; the drive backend's `shortcut` opens the value of `target` as a remote */
+const RCLONE_OPTION = new RegExp(`^(?:--option=|-[${RCLONE_BOOL_SHORT}]*o=?)(.+)$`, 's'), RCLONE_OPTION_NEXT = new RegExp(`^(?:--option|-[${RCLONE_BOOL_SHORT}]*o)$`);
+function optionKeyOf(a, prev) { const o = RCLONE_OPTION_NEXT.test(prev) ? a : (RCLONE_OPTION.exec(a) || [])[1]; return o ? flagNameOf(o) : null; }
 /** A LIST OF REMOTES, as rclone reads one: items apart by a space, an item in double quotes whole (a quote inside doubled); an item of a combine is
  *  `name=remote`, cut at its first `=`. → every word of it that can be read as a remote. The plain split on white space is read beside it. */
 function remotesInList(list) {
@@ -583,7 +591,7 @@ function remotesInList(list) {
     while (i < n && list[i] !== ' ' && list[i] !== '\n') item += list[i++];
     items.push(item);
   }
-  return [...new Set([list, ...items, ...list.split(/\s+/)].flatMap((x) => [x, x.slice(x.indexOf('=') + 1)]))];
+  return [...new Set([list, ...items, ...list.split(/\s+/)].flatMap(withAfterEquals))];
 }
 /** a setting a remote's word may not carry → its reason, or null. `global.` / `override.` (since v1.76) set rclone's OWN flags from inside the word:
  *  one that is refused as a flag too says that flag's reason, never «write it as a flag» */
@@ -593,8 +601,7 @@ function rcloneSettingRefusal(key, value = '', paced = []) {
     const r = rcloneFlagRefusal(`--${own[1].toLowerCase().replace(/_/g, '-')}=${value}`, paced);
     return r ? `it sets rclone's own flag ${r.flag}, and that flag is not taken: ${r.why}` : 'it sets a flag of rclone from inside the remote\'s name: write it as a flag, where it is judged as one';
   }
-  if (key === 'shared_credentials_file') return RCLONE_READS_A_PROGRAM;
-  return key === 'bearer_token_command' || key === 'ssh' ? RCLONE_RUNS_A_PROGRAM : null;
+  return Object.hasOwn(RCLONE_SETTING_REFUSED, key) ? RCLONE_SETTING_REFUSED[key] : null;
 }
 /** The refusal of ONE word read as a remote (a path, or the value of a flag that takes one), or null. A setting's value may be a remote itself
  *  (`:alias,remote="…":`) or a list of them (a union's, a combine's): each remote in it is read too. */
@@ -668,8 +675,10 @@ function validateRclone(cred, args, { paced = [] } = {}) {
   if (!Array.isArray(args) || !args.length) return refuse('api_rclone_refused', 'name an rclone command after the word rclone (for example: rclone lsf <remote>)');
   if (args.length > RCLONE_ARGS_MAX || args.some((a) => typeof a !== 'string' || a.length > RCLONE_ARG_MAX || a.includes('\0'))) return refuse('api_rclone_refused', `the command is too long (at most ${RCLONE_ARGS_MAX} words of ${RCLONE_ARG_MAX} characters, none holding a NUL)`);
   const cmd = args[0];
-  if (RCLONE_REFUSED[cmd]) return refuse('api_rclone_refused', `rclone ${cmd} is not run here: ${RCLONE_REFUSED[cmd]}`, { command: cmd });
-  if (!RCLONE_COMMANDS.includes(cmd)) return refuse('api_rclone_refused', `«${String(cmd).slice(0, 60)}» is not a command of rclone ${RCLONE_VERSION} as this door knows it — \`vibespace-channels api docs <cred>\` lists them`, { command: String(cmd).slice(0, 60) });
+  if (Object.hasOwn(RCLONE_REFUSED, cmd)) return refuse('api_rclone_refused', `rclone ${cmd} is not run here: ${RCLONE_REFUSED[cmd]}`, { command: cmd });
+  if (!RCLONE_COMMANDS.includes(cmd)) return refuse('api_rclone_refused', `${plainName(cmd) ? `«${cmd}»` : 'the first word'} is not a command of rclone ${RCLONE_VERSION} as this door knows it — \`vibespace-channels api docs <cred>\` lists them`, plainName(cmd) ? { command: cmd } : {});
+  const line = commandLine(args);
+  if (line.length > RCLONE_LINE_MAX) return refuse('api_rclone_refused', `the command is too long (its line over ${RCLONE_LINE_MAX} characters)`);
   for (const [i, a] of args.entries()) {
     const r = i ? rcloneFlagRefusal(args[i - 1] === '--name-transform' ? `--name-transform=${a}` : a, paced) || rcloneFlagRefusal(a, paced) : null;
     if (r) return refuse('api_rclone_refused', `the flag ${r.flag} is not taken here: ${r.why}`, { flag: r.flag.split(' ')[0] });
@@ -677,8 +686,11 @@ function validateRclone(cred, args, { paced = [] } = {}) {
   for (const [i, a] of args.entries()) {
     if (!i) continue;
     const prev = args[i - 1], flag = a[0] === '-' ? flagNameOf(a) : null, own = !flag ? a : a.includes('=') ? a.slice(flag.length + 1) : '', listed = RCLONE_LIST_FLAGS.includes(prev);
-    // a flag's value, joined, or a word of its own; the word after a list's flag is that list whatever it starts with (a combine's name may be a dash)
-    for (const w of [...(RCLONE_LIST_FLAGS.includes(flag) ? remotesInList(own) : [own]), ...(listed ? remotesInList(a) : [])]) {
+    const option = cmd === 'backend' ? optionKeyOf(a, prev) : null;
+    if (option && Object.hasOwn(RCLONE_SETTING_REFUSED, option)) return refuse('api_rclone_refused', `the option ${option} is not taken here: ${RCLONE_SETTING_REFUSED[option]}`, { setting: option });
+    // a flag's value, joined, or a word of its own, each also after its first `=` (an option's value); the word after a list's flag is that list
+    // whatever it starts with (a combine's name may be a dash)
+    for (const w of [...(RCLONE_LIST_FLAGS.includes(flag) ? remotesInList(own) : withAfterEquals(own)), ...(listed ? remotesInList(a) : [])]) {
       const r = rcloneRemoteRefusal(w, paced);
       if (!r) continue;
       // not every flag takes a remote: a flag's value is said as what it is, and a name only when it is a plain word
@@ -686,8 +698,6 @@ function validateRclone(cred, args, { paced = [] } = {}) {
       return refuse('api_rclone_refused', of ? `the ${of}, read as a remote, carries ${named}, which is not taken here: ${r.why}` : `${named} written in a remote's name is not taken here: ${r.why}`, key ? { setting: key } : {});
     }
   }
-  const line = commandLine(args);
-  if (line.length > RCLONE_LINE_MAX) return refuse('api_rclone_refused', `the command is too long (its line over ${RCLONE_LINE_MAX} characters)`);
   const { cls, sensitive } = rcloneClassOf(cmd, args, rc.name || 'VS');
   const depthAdded = RCLONE_DEEP_LISTINGS.includes(cmd) && !args.slice(1).some((a) => RCLONE_DEPTH_FLAGS.includes(flagNameOf(a)));
   return { ok: true, cmd, cls, sensitive, depthAdded, req: { method: 'RCLONE', host: cred.id, path: line, query: [], headers: {}, body: null } };
@@ -715,13 +725,14 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
     cutNote: `${RCLONE_RESULT_ON_STDOUT.join(', ')} print their result on stdout: such a run is ENDED at the output's cut (a file's bytes come by a copy to a local path; a listing by a narrower path or depth); every other command goes on past it`,   // r14146 R2 (b)
     logNote: 'the log of a run comes back as its stderr, filtered (-v and -vv are fine); --log-file, --syslog and --log-systemd are refused',   // r14146 R6
     flagsRefused: { ...RCLONE_FLAG_REFUSED, '--rc…': RCLONE_FLAG_REFUSED['--rc'], '--metrics…': RCLONE_FLAG_REFUSED['--metrics'], '--dump…': RCLONE_FLAG_REFUSED['--dump'], '--name-transform command=…': RCLONE_RUNS_A_STEP },
-    settingsRefused: { 'global.… / override.…': rcloneSettingRefusal('global.x'), ...Object.fromEntries(['bearer_token_command', 'ssh', 'shared_credentials_file'].map((k) => [k, rcloneSettingRefusal(k)])) },   // in a remote's own name (`name,key=value:path`)
+    settingsRefused: { 'global.… / override.…': rcloneSettingRefusal('global.x'), ...RCLONE_SETTING_REFUSED },   // in a remote's own name (`name,key=value:path`), and as an option of `backend`
     pacedFlags: paced.length ? { flags: paced.map(flagNameOf), why: 'this storage\'s own pace is set by VibeSpace: your copy of these flags is refused' } : null,
     listings: 'ls, lsl and tree recurse by default: with no depth given (--max-depth, --level for tree, -R) they get a depth of one, and the answer says so',
     bounds: { runMs: bound.totalMs, stdoutBytes: bound.outMax, runsAtOnce: oneAtATime ? 1 : 3, out: 'no --out on this road: stdout comes back as text; a file\'s bytes come by a copy to a local path' },
     limits: [
       'A granted agent can do on this storage whatever its saved sign-in can do; the tier decides what runs without asking, it does not narrow the sign-in. A command can also name another remote written in the command itself: that is the agent\'s own reach, not the storage\'s.',
-      'A flag or a setting that changes this storage\'s own address (its url, host, endpoint or token address) makes rclone send the saved sign-in to the address given.',
+      'A flag or a setting that changes this storage\'s own address (its url, host, endpoint or token address) makes rclone send the saved sign-in to the address given; so can a proxy, where the certificate is not checked or there is none.',
+      'The settings that start a program are known from the source of box, drive, dropbox, onedrive, s3, sftp, smb and webdav; another kind of storage can have one of its own, which is not refused. S3 with env_auth or a profile reads the AWS files of the user VibeSpace runs as, and such a file can name a program too.',
       'Agents run as the same user as VibeSpace: one set on it can read the saved sign-in from a running rclone, as it already can from the mounted folder\'s own rclone. VibeSpace keeps the sign-in out of answers, cards and logs: that stops mistakes.',
       'The output is filtered for the saved values; a part of one, or a sign-in renewed during the run, can pass. On a storage set up as a custom rclone remote EVERY saved setting of 8 bytes or more is filtered, the plain ones too (VibeSpace cannot tell which one is the secret): a listing that prints one shows a placeholder.',
       'A run that VibeSpace\'s own stop ends (an update, a restart) leaves no line in your log of calls; a card\'s run is ended in true words at the next start.',

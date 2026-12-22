@@ -609,7 +609,7 @@ class MountManager {
   async _installRcloneWork({ pin }) {
     const os = pin.osOf(process.platform === 'darwin'), arch = pin.hubArch(process.arch);
     const binDir = path.join(this.dataDir, 'bin'), there = await fs.promises.readdir(binDir).catch(() => []);
-    const kept = there.includes('rclone') ? 'the old copy is kept' : 'it was not installed';   // how every refusal below ends (a first install keeps nothing)
+    const kept = there.includes('rclone') ? 'the old copy is kept' : 'it was not installed';   // how a refusal below that judges the program ends (a first install keeps nothing); a download, an unzip or an address that failed says its own words alone
     // r10398 (2): a kind with no row is refused by name, nothing fetched (it used to take the amd64 zip and rename it over a working copy)
     if (!arch) throw new Error(`this machine's kind «${process.arch}» has no download of the pinned program — nothing fetched, ${kept}`);
     const ver = pin.VERSION, file = pin.zipName(os, arch), want = pin.sumOf(file);

@@ -514,7 +514,7 @@ class MachineMounts {
   }
 
   // ── run-on-machine helpers (device link first; ssh fallback for ssh hosts) ──
-  async _run(hostId, cmd, args, { input, env, secret } = {}) {
+  async _run(hostId, cmd, args, { input, env, secret, sshMs = 60000 } = {}) {   // sshMs: how long the hub waits for the run over ssh
     // B-1754 THE RUN'S DOOR: a run handed a SECRET carries it in its INPUT, never in its words — the hub's ssh client would
     // hold it in its own argv, the machine's program in its, the device road's act line in its words. Refused by name
     // before any process starts or any device is asked; the refusal says no part of the secret
@@ -550,7 +550,7 @@ class MachineMounts {
     const sshArgs = [...this.hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(RC.ARGV_SCRIPT, [cmd, ...args])];
     const { feedStdin, sshRefusal } = require('./hosts.js'); // THE ONE STDIN FEED (lane hub-dies-dead-ssh-host): a dead machine's EPIPE is an answer, never the hub's death
     return await new Promise((resolve) => {
-      const child = execFile('ssh', sshArgs, { env: this.hosts.sshEnv(), timeout: 60000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+      const child = execFile('ssh', sshArgs, { env: this.hosts.sshEnv(), timeout: sshMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
         const refusal = err && sshRefusal(h, err, stderr, fed);
         if (err) resolve({ code: err.code || 1, stdout: (stdout || '').toString(), stderr: (stderr || err.message).toString(), ...(refusal ? { refusal: refusal.code } : {}), ...(err.killed || err.signal || typeof err.code !== 'number' ? { ended: 'no-code' } : {}) });   // r4039 (d): killed, timed out, or no exit code of its own
         else resolve({ code: 0, stdout: (stdout || '').toString(), stderr: '' });
@@ -711,21 +711,24 @@ class MachineMounts {
     // unpacked beside the program and moved into place by ONE rename, on every branch (unzip, busybox, python3)
     const file = RCLONE_PIN_MOD.zipName(rcOs, rcArch), want = RCLONE_PIN_MOD.sumOf(file);
     if (!want) throw MW.refusal('rclone_install_host_failed', { detail: `no published digest is carried for ${file} — nothing fetched` });
-    const script = RCLONE_PIN_MOD.machineInstallScript({ home, url: RCLONE_PIN_MOD.urlOf(file), want });
+    const install = RCLONE_PIN_MOD.machineInstallScript({ home, url: RCLONE_PIN_MOD.urlOf(file), want });
     // The ~20MB download exceeds the daemon's 30s run-cmd clamp on slow
     // uplinks (B-ee6d, review finding) — the device path streams it via
-    // runStream (unbounded); ssh keeps the plain _run (no daemon clamp there).
+    // runStream; ssh keeps the plain _run (no daemon clamp there). The stream and the ssh run wait the install's own bound (MACHINE_INSTALL_MAX_MS).
+    // r15586's follow: the device's stream carries stdout ALONE (src/agentd/agentd.js startStreamChild), and the script says its refusals on stderr:
+    // on that road the two are one, or the person reads a bare exit number and an ssh machine is asked again. OK is a line of its own
+    const script = `exec 2>&1; ${install}`, landed = (s) => /^OK$/m.test(s);
     let out = '';
     const h = this.hosts.get(hostId);
     if (h.transport === 'dial' || this.hosts.dataPlaneOn?.()) {
       try {
         const dm = await this.hosts.deviceBounded(hostId, 10000);
         const chunks = [];
-        const r = await dm.runStream('sh', ['-c', script], { onData: (b) => chunks.push(b), by: 'system:machine-mounts' });
+        const r = await dm.runStream('sh', ['-c', script], { onData: (b) => chunks.push(b), timeoutMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS, by: 'system:machine-mounts' });
         out = Buffer.concat(chunks).toString('utf8');
-        if (r.code !== 0 && !out.includes('OK')) { const e = new Error('exit ' + r.code + ': ' + out.slice(-200)); e.exitCode = r.code; throw e; }
+        if (r.code !== 0 && !landed(out)) { const e = new Error((r.code == null ? r.error || 'no exit code' : 'exit ' + r.code) + ': ' + out.slice(-200)); e.exitCode = r.code; throw e; }
       } catch (e) {
-        const own = RCLONE_PIN_MOD.machineVerdict(e.exitCode, e.message);   // the script's own sentence, plain (no exit number before it)
+        const own = RCLONE_PIN_MOD.machineVerdict(e.exitCode, out);   // the script's own sentence, plain (no exit number before it)
         if (h.transport === 'dial') throw MW.refusal('rclone_install_device_failed', { detail: own || String(e.message || e).slice(0, 200) });
         // r10398 (4): the machine's own verdict on the download is final — a mismatch, no tool to check one, or (r15229 (2)) a new program that
         // does not run there, seen on this road is not fetched again over ssh for the same answer
@@ -734,11 +737,11 @@ class MachineMounts {
         out = ''; // ssh fallback below
       }
     }
-    if (!out.includes('OK')) {
-      const fetch = await this._run(hostId, 'sh', ['-c', script]);
+    if (!landed(out)) {
+      const fetch = await this._run(hostId, 'sh', ['-c', install], { sshMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS });
       out = (fetch.stdout || '') + (fetch.stderr || '');
+      if (!landed(out)) throw MW.refusal('rclone_install_host_failed', { detail: RCLONE_PIN_MOD.machineVerdict(fetch.code, out) || out.slice(0, 200) });
     }
-    if (!out.includes('OK')) throw MW.refusal('rclone_install_host_failed', { detail: out.slice(0, 200) });
     return remoteBin;
   }
 

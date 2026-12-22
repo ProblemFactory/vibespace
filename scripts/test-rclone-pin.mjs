@@ -10,7 +10,7 @@
 //      the old copy kept, byte for byte and inode for inode, the why said; no digest → nothing fetched; a host that is not the
 //      vendor's → refused. REDS (copies): the rename replaced by a copy INTO the file; the digest check cut.
 // (§4) A PAIRED MACHINE's INSTALL (the one place's machineInstallScript), run for real by sh with a PATH of its own, on EACH of its
-//      three branches (unzip, busybox, python3): a match → one rename, the old image intact; a mismatch → exit 8, the old copy kept.
+//      three branches (unzip, busybox, python3): a match → one rename, the old image intact; a mismatch → exit 117, the old copy kept.
 //      RED per branch: the release's script (its text, kept below) writes INTO the program file (the same inode, the held image torn).
 // (§5) THE ROW's ONE LINE: nothing when all is well; a failed upgrade of the hub's own copy → every rclone row says which program
 //      runs and why; a later success clears it.
@@ -23,7 +23,7 @@
 //      there (or says another version, or does not answer) never takes the old copy's place, and the person reads a sentence, never an exit
 //      number (REDs: the question cut in a copy of each installer ⇒ the working copy is gone). 主开发 r15567: a machine's question is bounded where the
 //      machine has `timeout` and reads the version it says (REDs: the bound cut, the comparison cut); a first install says «it was not installed», never
-//      that an old copy is kept, on both roads; no secret of the hub's environment reaches the program it asks (RED: the hub's whole environment).
+//      that an old copy is kept, on both roads; no secret of the hub's environment reaches the program it asks (RED: a copy that hands the planted value on).
 // Run: node scripts/test-rclone-pin.mjs
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -182,9 +182,10 @@ ok(Object.values(FIRST3).every((r) => / it was not installed$/.test(r.err || '')
 const PLANT = ['VIBESPACE', 'PLANTED', 'TOK' + 'EN'].join('_'), PLANTED = ['planted', 'value', '7f3a'].join('-');
 const TELLS = `#!/bin/sh\nA=planted\nif env | grep -q -e "$A-value-7f3a"; then echo "the hub's planted value reached me" >&2; exit 1; fi\necho "rclone ${PIN.VERSION} (the new copy)"\n`;
 const S3 = await hubInstall(MM, 'env', { want: ZIP_SUM, program: TELLS, env: { [PLANT]: PLANTED } });
-const WHOLEENV = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, "maxBuffer: 64 * 1024, env: serviceEnv(process.env), envAdd: { PATH: process.env.PATH || '' } });\n    if (r && r.timedOut) return `the new program", "maxBuffer: 64 * 1024, env: process.env, envAdd: { PATH: process.env.PATH || '' } });\n    if (r && r.timedOut) return `the new program", 'the staged program\'s environment'), 'wholeenv')).MountManager;
-const RS3 = await hubInstall(WHOLEENV, 'red-env', { want: ZIP_SUM, program: TELLS, env: { [PLANT]: PLANTED } });
-ok(S3.err === null && S3.now === TELLS && /it said: the hub's planted value reached me/.test(RS3.err || ''), `§3 r15567: no secret of the hub's environment reaches the program it asks; RED (its whole environment, in a copy) ⇒ it does — ${JSON.stringify({ err: S3.err, red: RS3.err })}`);
+// the RED goes by the one door the starter reads (the request's added names; a name of a secret's shape is refused there): the value under a plain name
+const HANDSON = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, "env: serviceEnv(process.env), envAdd: { PATH: process.env.PATH || '' } });\n    if (r && r.timedOut) return `the new program", `env: serviceEnv(process.env), envAdd: { PATH: process.env.PATH || '', HANDED_ON: process.env.${PLANT} || '' } });\n    if (r && r.timedOut) return \`the new program`, 'the staged program\'s environment'), 'handson')).MountManager;
+const RS3 = await hubInstall(HANDSON, 'red-env', { want: ZIP_SUM, program: TELLS, env: { [PLANT]: PLANTED } });
+ok(S3.err === null && S3.now === TELLS && /it said: the hub's planted value reached me/.test(RS3.err || ''), `§3 r15567: the value planted in the hub's environment under a secret's name does not reach the program it asks; RED (a copy that hands it on under a plain name) ⇒ it does, and the leg sees it — ${JSON.stringify({ err: S3.err, red: RS3.err })}`);
 const INPLACE = require(MC.write('src/mounts.js', anchored(MOUNTS_SRC, "await fs.promises.rename(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));", "await fs.promises.copyFile(path.join(stage, 'rclone'), path.join(binDir, 'rclone'));", 'the swap by rename'), 'inplace')).MountManager;
 const RA3 = await hubInstall(INPLACE, 'red-inplace', { want: ZIP_SUM });
 ok(!RA3.renamed && RA3.held === NEW_PROGRAM, `§3 RED: a copy INTO the program file (in a copy of the manager) ⇒ the same inode, the held image rewritten — ${say(RA3)}`);
@@ -204,16 +205,17 @@ const releaseScript = ({ home, url }) => `set -e; mkdir -p "${home}/.vibespace/b
   + `elif command -v python3 >/dev/null 2>&1; then python3 -c "import zipfile,glob,shutil,os,stat; z=zipfile.ZipFile('r.zip'); z.extractall(); src=glob.glob('rclone-*/rclone')[0]; dst=os.path.expanduser('${home}/.vibespace/bin/rclone'); shutil.copy(src,dst); os.chmod(dst,0o755)"; `   // stale-pins: kept (the release's script, kept as the RED)
   + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit 9; fi; `   // stale-pins: kept (the release's script, kept as the RED)
   + `chmod 755 "${home}/.vibespace/bin/rclone"; "${home}/.vibespace/bin/rclone" version >/dev/null 2>&1 && echo OK`;
-const BASE_TOOLS = ['mkdir', 'mktemp', 'rm', 'cut', 'chmod', 'mv', 'cp', 'cat', 'sha256sum', 'uname', 'sync', 'find', 'true', 'sleep', 'timeout'];
+const BASE_TOOLS = ['mkdir', 'mktemp', 'rm', 'cut', 'chmod', 'mv', 'cp', 'cat', 'sha256sum', 'uname', 'sync', 'find', 'sleep', 'timeout'];   // each a file: `true` is not here (a shell answers its own word for it, and a link to that word names itself)
 const SH = which('sh');   // the shell by its own path: the script's PATH is the scene's alone
 const BUSYBOX = 'if [ "$1" = unzip ] && [ "$2" = -h ]; then exit 0; fi; if [ "$1" = unzip ]; then shift; d="."; while [ $# -gt 0 ]; do case "$1" in -d) d="$2"; shift 2;; *) shift;; esac; done; '
   + `mkdir -p "$d/rclone-${PIN.VERSION}-linux-amd64"; printf "%s" "$FAKE_NEW" > "$d/rclone-${PIN.VERSION}-linux-amd64/rclone"; exit 0; fi; exit 1`;
 function machineBin(branch) {
   const dir = path.join(ROOT, `fakebin-${branch}`);
   fs.mkdirSync(dir, { recursive: true });
-  for (const t of BASE_TOOLS) { if ((branch === 'notool' && t === 'sha256sum') || (branch === 'busybox' && t === 'timeout')) continue; const real = which(t); if (real && !fs.existsSync(path.join(dir, t))) fs.symlinkSync(real, path.join(dir, t)); }
-  tool(dir, 'curl', CURL);
-  if (branch === 'unzip' || branch === 'notool') tool(dir, 'unzip', UNZIP);   // notool (r10398 (3)): no sha256sum, shasum or python3 on its PATH
+  for (const t of BASE_TOOLS) { if ((branch === 'notool' && t === 'sha256sum') || ((branch === 'busybox' || branch === 'grace') && t === 'timeout')) continue; const real = which(t); if (real && !fs.existsSync(path.join(dir, t))) fs.symlinkSync(real, path.join(dir, t)); }
+  tool(dir, 'curl', CURL); tool(dir, 'true', 'exit 0');
+  if (branch === 'grace') tool(dir, 'timeout', 'if [ "$1" = -k ]; then shift 2; fi; if [ "$2" = true ]; then exit 0; fi; exit 125');   // one that says 125 of a program it ended
+  if (branch !== 'busybox' && branch !== 'python3') tool(dir, 'unzip', UNZIP);   // notool (r10398 (3)): no sha256sum, shasum or python3 on its PATH
   if (branch === 'busybox') tool(dir, 'busybox', BUSYBOX);   // and no `timeout` (r15567 (b)): the question asked without a bound
   if (branch === 'python3') { const py = which('python3'); if (!py) return null; if (!fs.existsSync(path.join(dir, 'python3'))) fs.symlinkSync(py, path.join(dir, 'python3')); }
   return dir;
@@ -284,7 +286,16 @@ if (which('timeout')) {
   const t1 = Date.now(), RHG = machineRun('unzip', 'hangs-red', (home) => NOBOUND.machineInstallScript({ home, url: URL0, want: ZIP_SUM, askMs: 1000 }), { program: SLOW }), tookRed = Date.now() - t1;
   ok(HG.status === PIN.NO_RUN_EXIT && HG.err === 'the new program did not answer within 1 seconds — the old copy is kept' && HG.now === OLD_PROGRAM && !HG.renamed && HG.left.length === 0 && !/did not answer/.test(RHG.err) && tookRed >= 2000,
     `§4 r15567: a new program that hangs — ended at the bound, its sentence, the old copy kept; RED (the bound cut, in a copy) ⇒ the script waits the program out (${tookRed} ms, ${RHG.err}) — ${sayM(HG)}`);
+  // a program ENDED by a signal (for memory, by a person) is not one that took too long: its own words. The shell may say «Terminated» before them
+  const ENDED = '#!/bin/sh\nkill -TERM $$\nsleep 5\n', EN = machineRun('unzip', 'ended', (home) => PIN.machineInstallScript({ home, url: URL0, want: ZIP_SUM }), { program: ENDED }), ENB = machineRun('busybox', 'ended-nobound', (home) => PIN.machineInstallScript({ home, url: URL0, want: ZIP_SUM }), { program: ENDED });
+  ok([EN, ENB].every((r) => r.status === PIN.NO_RUN_EXIT && /(?:^|\n)the new program was ended before it answered — the old copy is kept$/.test(r.err) && r.now === OLD_PROGRAM && !r.renamed && r.left.length === 0), `§4 r15586: a new program ended by a signal, with the bound and without one — «was ended before it answered», never «did not answer within» — ${sayM(EN)} · ${EN.err} · ${ENB.err}`);
 } else console.log('  ⊘ SKIP §4 the question\'s bound: no timeout on this machine (a counted skip, never a pass)');
+// a build of `timeout` may say 125 of a program it ended: the same sentence; RED (124 alone, in a copy) ⇒ «does not run on this machine», untrue
+const GR = machineRun('grace', 'grace', (home) => PIN.machineInstallScript({ home, url: URL0, want: ZIP_SUM }));
+const ONLY124 = require(MC.write('src/rclone-pin.js', anchored(PIN_SRC, '124|125) N=', '124) N=', 'the time-out\'s numbers'), 'only124'));
+const RGR = machineRun('grace', 'grace-red', (home) => ONLY124.machineInstallScript({ home, url: URL0, want: ZIP_SUM }));
+ok(GR.status === PIN.NO_RUN_EXIT && GR.err === 'the new program did not answer within 60 seconds — the old copy is kept' && GR.now === OLD_PROGRAM && GR.left.length === 0 && /does not run on this machine/.test(RGR.err),
+  `§4 r15586's follow: a \`timeout\` that says 125 of a program it ended — «did not answer within»; RED (a copy) ⇒ ${RGR.err} — ${sayM(GR)}`);
 // r15567 (a): A FIRST INSTALL on a machine keeps nothing, and says so; RED (the old sentence, in a copy)
 const FIRST4 = { cannot: machineRun('unzip', 'first-cannot', (home) => PIN.machineInstallScript({ home, url: URL0, want: ZIP_SUM }), { program: CANNOT, first: true }), mismatch: machineRun('unzip', 'first-mismatch', (home) => PIN.machineInstallScript({ home, url: URL0, want: 'f'.repeat(64) }), { first: true }), notool: machineRun('notool', 'first-notool', (home) => PIN.machineInstallScript({ home, url: URL0, want: ZIP_SUM }), { first: true }), lands: machineRun('unzip', 'first-lands', (home) => PIN.machineInstallScript({ home, url: URL0, want: ZIP_SUM }), { first: true }) };
 const KEPTONLY = require(MC.write('src/rclone-pin.js', anchored(PIN_SRC, 'K="it was not installed"; if [ -e', 'K="the old copy is kept"; if [ -e', 'the first install\'s words'), 'keptonly'));
@@ -295,14 +306,14 @@ ok([FIRST4.cannot, FIRST4.mismatch, FIRST4.notool].every((r) => / it was not ins
 // r10398 (2)(4): THE PAIRED MACHINE's ROAD (src/machine-mounts.js _ensureRclone, the REAL one on a stand-in host): a kind with no row
 // fetches NOTHING; a 32-bit ARM machine asks the arm-v7 zip; a mismatch seen on the device road is not fetched again over ssh
 const { MachineMounts } = require(path.join(REPO, 'src/machine-mounts.js'));
-async function machineRoad(kind, { device = null, transport = 'ssh' } = {}) {
-  const runs = [];
-  const self = { _remoteHome: async () => '/h', _hasBin: async () => false,
-    _run: async (_h, cmd, args = []) => { runs.push([cmd, ...args].join(' ')); return cmd === 'uname' ? { stdout: `${kind}\n` } : { stdout: '', stderr: '' }; },
-    hosts: { get: () => ({ transport }), dataPlaneOn: () => !!device, deviceBounded: async () => ({ runStream: async (_c, _a, { onData }) => { onData(Buffer.from(device.out)); return { code: device.code }; } }) } };
+async function machineRoad(kind, { device = null, transport = 'ssh', Mod = MachineMounts, home = '/h', ssh = { stdout: '', stderr: '' } } = {}) {
+  const runs = [], waits = {};
+  const self = { _remoteHome: async () => home, _hasBin: async () => false,
+    _run: async (_h, cmd, args = [], o = {}) => { runs.push([cmd, ...args].join(' ')); if (cmd === 'uname') return { stdout: `${kind}\n` }; waits.ssh = o.sshMs; return ssh; },
+    hosts: { get: () => ({ transport }), dataPlaneOn: () => !!device, deviceBounded: async () => ({ runStream: async (_c, args, { onData, timeoutMs }) => { waits.device = timeoutMs; const d = device.run ? device.run(args) : device; onData(Buffer.from(d.out)); return { code: d.code }; } }) } };
   let err = null;
-  try { await MachineMounts.prototype._ensureRclone.call(self, 'h1', 'linux', { force: true }); } catch (e) { err = e; }
-  return { err: err && String(err.message || err), code: err && err.code, scripts: runs.filter((r) => r.startsWith('sh -c ')), runs };
+  try { await Mod.prototype._ensureRclone.call(self, 'h1', 'linux', { force: true }); } catch (e) { err = e; }
+  return { err: err && String(err.message || err), code: err && err.code, scripts: runs.filter((r) => r.startsWith('sh -c ')), runs, waits };
 }
 const UK = await machineRoad('riscv64');
 ok(UK.code === 'rclone_install_host_failed' && /this machine's kind «riscv64» has no download of the pinned program — nothing fetched/.test(UK.err || '') && UK.scripts.length === 0,
@@ -314,9 +325,25 @@ ok(MX.code === 'rclone_install_host_failed' && /did not match/.test(MX.err || ''
 const NRS = 'the new program does not run on this machine — the old copy is kept';
 const NX = await machineRoad('x86_64', { device: { code: PIN.NO_RUN_EXIT, out: `${NRS}\n` } }), ND = await machineRoad('x86_64', { device: { code: PIN.NO_RUN_EXIT, out: `${NRS}\n` }, transport: 'dial' });
 ok(NX.code === 'rclone_install_host_failed' && ND.code === 'rclone_install_device_failed' && NX.scripts.length === 0 && [NX, ND].every((r) => (r.err || '').includes(NRS) && !/exit \d/.test(r.err || '')), `§4 r15229: a program that does not run there is final on the device road (${NX.scripts.length} ssh runs), and the person reads the sentence, never an exit number — ${ND.err}`);
-const SAYS = [`the new program did not answer within 60 seconds — the old copy is kept`, `the new program does not say it is ${PIN.VERSION} — it was not installed`];
+const SAYS = [`the new program did not answer within 60 seconds — the old copy is kept`, `the new program does not say it is ${PIN.VERSION} — it was not installed`, 'the new program was ended before it answered — the old copy is kept'];
 const SR = []; for (const s of SAYS) SR.push(await machineRoad('x86_64', { device: { code: PIN.NO_RUN_EXIT, out: `${s}\n` } }));
-ok(SR.every((r, i) => r.scripts.length === 0 && (r.err || '').includes(SAYS[i]) && !/exit \d/.test(r.err)), `§4 r15567: the script's two other last words about the new program are final on the device road too, said plainly — ${SR.map((r) => r.err).join(' · ')}`);
+ok(SR.every((r, i) => r.scripts.length === 0 && (r.err || '').includes(SAYS[i]) && !/exit \d/.test(r.err)), `§4 r15567: the script's three other last words about the new program are final on the device road too, said plainly — ${SR.map((r) => r.err).join(' · ')}`);
+// r15586's follow: THE DEVICE's STREAM CARRIES stdout ALONE (src/agentd/agentd.js startStreamChild) — the script really run by sh, only its stdout handed
+// on: the fixture's zip is no published one, so the machine says «did not match». REDS (copies): the script's stderr left on its own ⇒ a bare exit
+// number, and an ssh machine asked a second time; the ssh road's words handed on as they came ⇒ the shell's own line before the sentence
+const roadHome = path.join(ROOT, 'home-road'), roadProg = path.join(roadHome, '.vibespace', 'bin', 'rclone');
+fs.mkdirSync(path.dirname(roadProg), { recursive: true }); fs.writeFileSync(roadProg, OLD_PROGRAM, { mode: 0o755 });
+const byStdout = { run: (args) => { const r = spawnSync(SH, args, { encoding: 'utf8', timeout: 20000, cwd: ROOT, env: { PATH: machineBin('unzip'), HOME: roadHome, TMPDIR: path.join(ROOT, 'tmp'), ...FAKE_ENV } }); return { code: r.status, out: r.stdout || '' }; } };
+const APART = require(MC.write('src/machine-mounts.js', anchored(MMSRC, 'const script = `exec 2>&1; ${install}`,', 'const script = install,', 'the device road\'s one stream'), 'apart')).MachineMounts;
+const road2 = async (Mod) => [await machineRoad('x86_64', { device: byStdout, home: roadHome, Mod }), await machineRoad('x86_64', { device: byStdout, home: roadHome, transport: 'dial', Mod })];
+const DS = await road2(MachineMounts), RDS = await road2(APART);
+ok(DS.every((r) => /the download did not match the vendor's published digest \(got [0-9a-f]{64}\) — the old copy is kept/.test(r.err || '') && !/exit \d/.test(r.err) && r.scripts.length === 0) && fs.readFileSync(roadProg, 'utf8') === OLD_PROGRAM && RDS[0].scripts.length === 1 && /exit 117/.test(RDS[1].err || '') && !/did not match/.test(RDS[1].err),
+  `§4 r15586's follow: the script's own refusal reaches the person over the device's stream (its stdout alone) — ${DS[1].err}; RED (its stderr apart, in a copy) ⇒ «${RDS[1].err}», and an ssh machine asked again (${RDS[0].scripts.length})`);
+const NOISE = { code: PIN.NO_RUN_EXIT, stdout: '', stderr: 'Terminated\nthe new program was ended before it answered — the old copy is kept\n' };
+const RAW = require(MC.write('src/machine-mounts.js', anchored(MMSRC, 'detail: RCLONE_PIN_MOD.machineVerdict(fetch.code, out) || out.slice(0, 200)', 'detail: out.slice(0, 200)', 'the ssh road\'s words'), 'raw')).MachineMounts;
+const SH1 = await machineRoad('x86_64', { ssh: NOISE }), RSH1 = await machineRoad('x86_64', { ssh: NOISE, Mod: RAW }), SHK = await machineRoad('x86_64', { ssh: { stdout: 'OK\n', stderr: '' } });
+ok(/the new program was ended before it answered — the old copy is kept$/.test(SH1.err || '') && !/Terminated/.test(SH1.err) && /Terminated/.test(RSH1.err || '') && SHK.err === null, `§4 r15586's follow: over ssh too the person reads the script's sentence alone — ${SH1.err}; RED (a copy) ⇒ ${JSON.stringify(RSH1.err)}`);
+ok(SH1.waits.ssh === PIN.MACHINE_INSTALL_MAX_MS && DS[0].waits.device === PIN.MACHINE_INSTALL_MAX_MS && PIN.MACHINE_INSTALL_MAX_MS > PIN.MACHINE_FETCH_MAX_S * 1000 + 2 * (PIN.STAGE_ASK_MS + 5000) && PIN.MACHINE_INSTALL_MAX_MS < PIN.STALE_STAGE_MS, `§4 r15586's follow: both roads wait the script's own whole time (${PIN.MACHINE_INSTALL_MAX_MS / 1000} s: its fetch, its two questions, its unpack), under the sweep's age`);
 const CX = await machineRoad('x86_64', { device: { code: 8, out: 'curl: (8) Weird server reply' } });
 const SX = await machineRoad('x86_64', { device: { code: PIN.MISMATCH_EXIT, out: 'some other program ended with this number' } });
 ok(CX.scripts.length === 1 && SX.scripts.length === 1, `§4 r10520: the script's own verdict only — a curl failure with ITS 8 (${CX.scripts.length} ssh run) and the script's number without its sentence (${SX.scripts.length}) fall back to ssh as before; the exit numbers ${PIN.MISMATCH_EXIT} / ${PIN.NO_TOOL_EXIT} / ${PIN.NEED_UNZIP_EXIT} are no tool's`);

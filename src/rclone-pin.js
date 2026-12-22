@@ -55,13 +55,17 @@ const MACHINE_FETCH_MAX_S = 300;
 // (long: a start of a program this size from a network folder was measured at 22 s)
 const STAGE_ASK_MS = 60e3;
 const STALE_STAGE_MIN = 10, STALE_STAGE_MS = STALE_STAGE_MIN * 60e3;
+// how long the hub waits for a machine's whole script on either road (r15586's follow): its fetch, its two questions and the unpack between — under
+// the sweep's age. A road that stopped waiting sooner would lose the script's own last word
+const MACHINE_INSTALL_MAX_MS = MACHINE_FETCH_MAX_S * 1000 + 3 * STAGE_ASK_MS;
 
 /** A PAIRED MACHINE's install as ONE shell script (sh): fetch into a fresh folder BESIDE the program (mktemp in the same bin folder),
  *  check the zip's digest (sha256sum, else shasum -a 256, else python3), unpack INTO THAT FOLDER (unzip, else busybox, else python3 —
  *  never into the program's own file), its DATA synced (src/install-slot.js sync_file: that file's, never the machine's), then ONE rename (mv -f within one folder); the fresh folder is removed on every way out. `want`
  *  is the digest (64 hex); a mismatch exits MISMATCH_EXIT with its words on stderr and nothing moved; so does a new program that does not
  *  answer as the pin in the fresh folder (NO_RUN_EXIT: it does not run, says another version, or, where the machine has `timeout`, does not
- *  answer within `askMs`). Each refusal ends as the hub's own does (K): the old copy is kept, or, at a first install, nothing was installed.
+ *  answer within `askMs`). Each refusal but «need unzip» ends as the hub's own does (K): the old copy is kept, or, at a first install, it was not
+ *  installed. A fetch or an unpacking that fails says its tool's own words.
  *  Prints OK when it answers in its place too. 主开发 r10398 (3)(4): a machine with no tool to compute the digest is refused by its OWN words and exit
  *  (NO_TOOL_EXIT) before anything is fetched; a dead install's fresh folders older than STALE_STAGE_MIN minutes are swept first. */
 function machineInstallScript({ home, url, want, askMs = STAGE_ASK_MS }) {
@@ -81,20 +85,21 @@ function machineInstallScript({ home, url, want, askMs = STAGE_ASK_MS }) {
     + `elif command -v python3 >/dev/null 2>&1; then python3 -c "import zipfile,glob,shutil; zipfile.ZipFile('r.zip').extractall('u'); shutil.copy(glob.glob('u/rclone-*/rclone')[0],'x/rclone')"; `
     + `else echo 'need unzip (or busybox/python3) on this machine — e.g. apt install unzip' >&2; exit ${NEED_UNZIP_EXIT}; fi; `
     + `chmod 755 x/rclone; sync_file x/rclone; `
-    // the bound of the question, where the machine has a tool for one: `timeout`, asked whether it takes this form (an old busybox has another)
+    // the bound of the question, where the machine has a tool for one: `timeout`, asked whether it takes this form (an old busybox has another). Its
+    // time-out is 124; 125 is taken as one too (a build may say it of a program that ended in the five seconds after the first signal)
     + `B=; for W in "timeout -k 5" timeout; do if $W 5 true >/dev/null 2>&1; then B="$W ${askS}"; break; fi; done; `
-    + `R=0; $B x/rclone version >said 2>/dev/null || R=$?; P=; V=; read -r P V W <said || true; N=; case "$R" in 0) [ "$P $V" = "rclone ${VERSION}" ] || N="does not say it is ${VERSION}";; 124|137|143) N="does not run on this machine"; [ -z "$B" ] || N="did not answer within ${askS} seconds";; *) N="does not run on this machine";; esac; if [ -n "$N" ]; then echo "the new program $N — $K" >&2; exit ${NO_RUN_EXIT}; fi; `
+    + `R=0; $B x/rclone version >said 2>/dev/null || R=$?; P=; V=; read -r P V W <said || true; N=; case "$R" in 0) [ "$P $V" = "rclone ${VERSION}" ] || N="does not say it is ${VERSION}";; 124|125) N="does not run on this machine"; [ -z "$B" ] || N="did not answer within ${askS} seconds";; 137|143) N="was ended before it answered";; *) N="does not run on this machine";; esac; if [ -n "$N" ]; then echo "the new program $N — $K" >&2; exit ${NO_RUN_EXIT}; fi; `
     + `mv -f x/rclone "${dst}"; $B "${dst}" version >/dev/null 2>&1 && echo OK`;
 }
 
 /** The script's OWN last word on a machine (its exit number AND its own sentence: a tool's exit that shares a number is not) → that sentence,
- *  plain, or null. It is final: the same machine asked again by another road answers the same. */
+ *  plain, or null. It is final: the machine is not asked again by another road (a program that did not answer in its time included: a second fetch would wait as long). */
 const MACHINE_VERDICTS = Object.freeze([[MISMATCH_EXIT, /the download did not match the vendor's published digest[^\n]*/],
   [NO_TOOL_EXIT, /no tool on this machine to check the download's SHA-256[^\n]*|the download's SHA-256 could not be computed[^\n]*/],
-  [NO_RUN_EXIT, /the new program (?:does not run on this machine|did not answer within|does not say it is)[^\n]*/]]);
+  [NO_RUN_EXIT, /the new program (?:does not run on this machine|did not answer within|was ended before it answered|does not say it is)[^\n]*/]]);
 function machineVerdict(code, said) {
   const row = MACHINE_VERDICTS.find(([n]) => n === code), m = row && row[1].exec(String(said || ''));
   return m ? m[0].trim().slice(0, 200) : null;
 }
 
-module.exports = { VERSION, SUMS, SUMS_SOURCE, HUB_ARCH, MACHINE_ARCH, hubArch, machineArch, osOf, zipName, zipEntry, urlOf, sumOf, MISMATCH_EXIT, NO_TOOL_EXIT, NEED_UNZIP_EXIT, NO_RUN_EXIT, MACHINE_FETCH_MAX_S, STAGE_ASK_MS, STALE_STAGE_MIN, STALE_STAGE_MS, machineInstallScript, machineVerdict };
+module.exports = { VERSION, SUMS, SUMS_SOURCE, HUB_ARCH, MACHINE_ARCH, hubArch, machineArch, osOf, zipName, zipEntry, urlOf, sumOf, MISMATCH_EXIT, NO_TOOL_EXIT, NEED_UNZIP_EXIT, NO_RUN_EXIT, MACHINE_FETCH_MAX_S, MACHINE_INSTALL_MAX_MS, STAGE_ASK_MS, STALE_STAGE_MIN, STALE_STAGE_MS, machineInstallScript, machineVerdict };

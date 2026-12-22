@@ -243,7 +243,7 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const child = execFile('ssh', sshArgs, { env: this.hosts.sshEnv(), timeout: 60000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {",
+   "at": "const child = execFile('ssh', sshArgs, { env: this.hosts.sshEnv(), timeout: sshMs, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {",
    "n": 1,
    "cls": "built"
   },
@@ -279,7 +279,7 @@
   },
   {
    "file": "src/machine-mounts.js",
-   "at": "const fetch = await this._run(hostId, 'sh', ['-c', script]);",
+   "at": "const fetch = await this._run(hostId, 'sh', ['-c', install], { sshMs: RCLONE_PIN_MOD.MACHINE_INSTALL_MAX_MS });",
    "n": 1,
    "cls": "argv"
   },

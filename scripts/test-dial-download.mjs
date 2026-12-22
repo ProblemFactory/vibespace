@@ -597,7 +597,7 @@ console.log('⑦ L6 — THE CENSUS OF THE STREAM OP\'s CALLERS: each names its f
     { file: 'src/agentd/client.js', needle: "this._streamOp({ op: 'run-stream'", kind: 'pass', form: 'hands its caller\'s choice on (runStream: its clock, its pace and its end — record 3788)' },
     { file: 'src/agentd/client.js', needle: "this._streamOp({ op: 'usage-scan'", kind: 'whole', form: 'whole, 120 s from the start (the default)' },
     { file: 'src/hosts.js', needle: 'dm.runStream(HostManager.scannerNodeOf(dm)', kind: 'whole', form: 'whole, 120 s (the usage walk)' },
-    { file: 'src/machine-mounts.js', needle: "dm.runStream('sh', ['-c', script]", kind: 'whole', form: 'whole, 120 s' },
+    { file: 'src/machine-mounts.js', needle: "dm.runStream('sh', ['-c', script]", kind: 'named', form: 'its own named clock (the mount program\'s install: its fetch alone may take 300 s)' },
     { file: 'src/remote-fs.js', needle: 'dm.runStream(cmd, args, { paced:', kind: 'paced', form: 'PACED — the three doors (a file, every preview, a folder\'s zip)' },
     { file: 'src/remote-fs.js', needle: "dm.runStream('sh', ['-c', cmd], { onData:", kind: 'whole', form: 'whole, 120 s (a copy into a local file for the previews)' },
     { file: 'src/server/desktop-access.js', needle: 'timeoutMs: installMs + holdMs', kind: 'named', form: 'its own named clock (the install rung)' },
