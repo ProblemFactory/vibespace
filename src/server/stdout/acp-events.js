@@ -9,6 +9,7 @@
 // (lineBuf) lives in the attach closure as before; everything else is on the
 // session object.
 const { acked } = require('../input-road.js');   // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
+const { notSaved } = require('../press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 
 const protocol = 'acp-events';
 /** dtach's clear-screen kickoff to an attaching client — the SAME burst claude-stream-json.js strips
@@ -67,7 +68,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
       session._permissionMode = m;
       // round 2 (law B): the person's permission mode — the writer's NEXT write, the ack after it
       let w = Promise.resolve(true); if (session.sockName) { try { w = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: m }, { durable: true })); } catch { } }
-      w.then((ok) => broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: m || '', ...(ok === false ? { persisted: false, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' } : {}) }), () => { });
+      w.then((ok) => broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: m || '', ...notSaved(ok) }), () => { });
     };
     // …AND A MODE THE AGENT REFUSED (主开发 r15891): the wrapper's notice names it (`modeRefused`) and is a card of the conversation. That press is over
     // (no older one: src/stated-picks.js refusedPress): every window's badge goes back to the mode in force, and the window that pressed says it. `final`:

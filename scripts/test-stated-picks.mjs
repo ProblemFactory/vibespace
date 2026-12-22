@@ -63,7 +63,7 @@ function world({ create, handler, parser, ops = OPS, reopen, rule = null, accoun
   const settings = { harnessDeclares: (b, k) => ['defaultModel', 'defaultEffort'].includes(k), harnessSetting: (b, k) => ({ defaultModel: INST.model, defaultEffort: INST.effort })[k] };
   const H = creator(active, create, { ...(held || settings), serverNotice: (...a) => { notices.push(a); return 1; }, ...(accounts ? { accounts } : {}) });
   const door = wsDoor(active, handler);
-  const w = { active, R, H, door, notices, kept, save: save || ((rows) => R.savePicks(rows)) };
+  const w = { active, R, H, door, notices, kept, told: [], save: save || ((rows) => R.savePicks(rows)) };
   const deps = { activeSessions: active, getSessionKey: (s) => { const id = s.backendSessionId || s.claudeSessionId; return id ? `${s.backend || 'claude'}:${id}` : null; }, savePicks: (rows) => w.save(rows), picksLanded: () => (w.landed ? w.landed() : R.picksLanded()), keepPicks: (s, p) => { kept.push(JSON.parse(J(p))); }, tasks: null };
   OPS.provide(deps);
   const mine = w.ops = ops === OPS ? OPS : ops.opsOver(() => deps);
@@ -79,7 +79,7 @@ function world({ create, handler, parser, ops = OPS, reopen, rule = null, accoun
   w.cli = (run) => {
     const wrote = [], pty = { data: null, onData(cb) { pty.data = cb; }, onExit: stub, write: (t) => { wrote.push(String(t)); }, kill: stub, resize: stub, pid: noProcessPid(8) };
     run.session._normalizer ||= { processLive: stub, listeners: [] }; run.session.buffer = run.session.buffer || '';
-    CL.attach(run.session, run.id, pty, { feedLive: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), updateSessionTodos: stub, applyTaskToolUpdate: stub, emitTaskListTodos: stub, broadcastToSession: stub });
+    CL.attach(run.session, run.id, pty, { feedLive: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(!w.badDisk), updateSessionTodos: stub, applyTaskToolUpdate: stub, emitTaskListTodos: stub, broadcastToSession: (s, sid, m) => { w.told.push(m); } });
     run.session.pty = pty;
     return { wrote, feed: (...recs) => quiet(async () => { for (const r of recs) pty.data(J(r) + '\n'); await tick(0); }) };
   };
@@ -258,6 +258,16 @@ say('— ③ THE LAST HAND CHANGE WINS');
   const BARE = "(msg.subtype === 'init' || (msg.subtype === 'status' && session._permissionMode === 'plan'))", SPENT = "if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;";
   const m10 = await modes('plan', ['ALLOW', 'SAYS acceptEdits'], { parser: M.load(CL_REL, anchored(read(CL_REL), BARE, "msg.subtype === 'init'", 'the bare word is not read'), 'no-bare-mode') }), m11 = await modes('plan', ['ALLOW', 'plan', 'acceptEdits'], { parser: M.load(CL_REL, anchored(read(CL_REL), SPENT, '', 'an allow is never over'), 'allow-for-ever') });
   ok(m10 === 'plan' && m11 === 'acceptEdits', 'RED, a hub that reads the mode off an init alone: the next run is back in «plan»; an allow that is never spent: a later leaving counts as allowed', { m10, m11 });
+  // …and the pages hear it (主开发 r15788): an init reaches them as a record of its own, the bare word as none — a badge that went on saying «plan»
+  // over an agent that edits. `bad` = the disk did not take the record
+  const heard = async (start, seen, o = {}, bad = false) => { const w = world(o), c = await w.open(await w.pageCreate(w.form({ ...PICK, permission: start }))); w.badDisk = bad; w.told.length = 0;
+    for (const m of seen) await c.cli.feed(m.startsWith('SAYS ') ? w.status(c.cid, m.slice(5)) : w.init(c.cid, { permissionMode: m })); await tick(2);
+    return w.told.filter((m) => m.type === 'permission-mode-ack').map((m) => `${m.ok} ${m.mode}${m.persisted === false && m.error === NOT_SAVED ? ', not on disk' : ''}`).join(' | '); };
+  const NOT_SAVED = require(path.join(REPO, 'src/server/press-road.js')).notSaved(false).error, h1 = await heard('plan', ['SAYS acceptEdits', 'SAYS acceptEdits', 'acceptEdits']), h2 = await heard('plan', ['SAYS acceptEdits'], {}, true), h3 = await heard('plan', ['acceptEdits']), h4 = await heard('default', ['SAYS plan', 'SAYS default']);
+  ok(h1 === 'true acceptEdits' && h2 === 'true acceptEdits, not on disk', 'the CLI leaves «plan» by its bare word: every page hears the yes of a confirmed press, once, after the disk; a record the disk did not take says so', { h1, h2 });
+  ok(h3 === '' && h4 === '', '…an init is told by its own record, no second word; an agent that enters «plan» by itself and leaves it: the badge stays on the mode that was set', { h3, h4 });
+  const h5 = await heard('plan', ['SAYS acceptEdits'], { parser: M.load(CL_REL, anchored(read(CL_REL), "if (msg.subtype === 'status') { const now", 'if (false) { const now', 'no page is told'), 'no-page-told') });
+  ok(h5 === '', 'RED, no page is told: the hub is on acceptEdits and every badge says «plan» until the next message', h5);
   // …A HELPER's plan allowed is not the conversation's own (r15210), though a card of its own waits beside it
   const ANYPLAN = M.write('src/server/helper-asks.js', anchored(read('src/server/helper-asks.js'), ' && String(m.permission.requestId) === rid && PLAN_TOOLS', ' && PLAN_TOOLS', 'any plan card counts'), 'any-plan-card');
   const m12 = await modes('plan', ['HELPER', 'SAYS acceptEdits']), m13 = await modes('plan', ['HELPER', 'SAYS acceptEdits'], { handler: M.load(WH_REL, anchored(read(WH_REL), "require('./server/helper-asks').answerFrame(data,", `require(${J(ANYPLAN)}).answerFrame(data,`, 'the door asks that rule'), 'door-any-plan') });

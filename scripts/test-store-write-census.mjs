@@ -1024,7 +1024,7 @@ console.log('⑦ round 2 — session-meta\'s writes in two columns (a binding / 
     'src/ws-handler.js|registerWsHandler > handleMessage': [6, 'the lock, its target and the response style answered after the disk; the model pick, effort and the goal told to the CLI at once, a failed write said by the not-durable error frame'],
     'src/server/session-stdout.js|create > liftMeta': [0, 'r3137: the changes that waited, saved at the read — no one waits on it (a failure said by writeSessionMeta)'],
     'src/server/stdout/acp-events.js|create > attach > noteMode': [1, 'the permission mode — the ack after the disk'],
-    'src/server/stdout/claude-stream-json.js|create > attach': [1, 'the person\'s permission mode — the ack after the disk; the ids it adopts and the restated mode are bindings no one waits for'],
+    'src/server/stdout/claude-stream-json.js|create > attach': [2, 'the person\'s permission mode — the ack after the disk; the mode the CLI says it runs in — where its bare word left «plan» the pages hear it after the disk (r15788), an init\'s own record tells them; the ids it adopts are bindings no one waits for'],
     'src/server/boot-restore.js|create > letGoThread': [1, 'B-7e2d\'s follow (r15081): the record loses the id BEFORE the device is asked again — the ask waits for this write\'s answer'],
     'src/server/boot-restore.js|create > keepPicks': [0, '主开发 r15027: what a conversation owes of its stated picks, or that they landed — no one waits (a lost one asks again at the next start: only empty fields are filled)'],
     'src/server/boot-restore.js|create > armRestoredCapture > onAdopt': [0,'a binding at boot — no one waits'], 'src/server/boot-restore.js|create > idRecapture > adoptRestoredThread': [0, 'a binding at boot — no one waits'],

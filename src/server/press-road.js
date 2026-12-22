@@ -25,6 +25,9 @@ const { wrapperCaps } = require('./wrapper-files.js');
 
 const STOP_UNDELIVERED = 'Stop did not reach the agent: nothing was stopped. Press Stop again.';
 const MODE_UNDELIVERED = 'The new permission mode did not reach the agent: it was not changed. Pick it again.';
+/** What a mode's yes says beside itself when its record did not get to the disk (`ok` = the write's own answer): one text for the three readers of
+ *  src/server/stdout (主开发 r15762). */
+const notSaved = (ok) => (ok === false ? { persisted: false, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' } : {});
 
 let deps = null;   // { road: {activeSessions, reattachLocalPty, ptyQuietSince}, broadcast(session, id, msg), buffersDir }
 function install(d) { deps = d || null; }
@@ -141,4 +144,4 @@ function pressMode(session, sessionId, adapter, mode, by) {
     replaced: (written) => { if (!written) pend?.delete(id); } });   // an older press that never went: the last one wins
 }
 
-module.exports = { install, pressStop, dropStop, pressMode, STOP_UNDELIVERED, MODE_UNDELIVERED };
+module.exports = { install, pressStop, dropStop, pressMode, notSaved, STOP_UNDELIVERED, MODE_UNDELIVERED };

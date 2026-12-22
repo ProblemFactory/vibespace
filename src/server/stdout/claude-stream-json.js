@@ -205,6 +205,7 @@ const { parseSetModelEcho } = require('../../model-echo.js'); // the ONE /model 
 const { lockFrame } = require('../../server/stream-wall.js'); // (spelled from src/) lane fable-52-cli-321 F1: the lock's frame, told to every client when the parse moves its target
 const browserHelpers = require('../../server/browser-helpers.js'); // (spelled from src/ like every require here — suites rebase '../../') MULTIVIEW §4 (B-89d0): a helper's browser is named by WITNESS — the Task that opened it + its `vibespace-browser new-child`
 const { acked } = require('../../server/input-road.js'); // (spelled from src/) the wrapper's word that it read a line (主开发 r15374: a press counts from it)
+const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 
 // SendUserFile → the published-pages channel (owner ruling 8(c),
 // design-harness-features §2.12). The CLI's tool names LOCAL files; we turn
@@ -1280,7 +1281,10 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             session._permissionMode = msg.permissionMode;
             // round 3 (smaller 3): DURABLE — re-derived only while the CLI runs; a kill in the window resumed the conversation
             // in the OLD mode (a person who had left plan mode found it again)
-            if (session.sockName) writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: msg.permissionMode }, { durable: true });
+            const kept = session.sockName ? writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: msg.permissionMode }, { durable: true }) : true;
+            // 主开发 r15788: an init reaches the pages as a record of its own, the bare word reaches none — every badge said «plan» over an agent
+            // that edits, until the next turn. So the pages hear the yes of a confirmed press, after the disk
+            if (msg.subtype === 'status') { const now = msg.permissionMode; Promise.resolve(kept).then((ok) => broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: now, ...notSaved(ok) }), () => { }); }
           }
           if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;   // r15159: an allow is spent by the next message, whether or not the mode moved
 
@@ -1308,7 +1312,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             persisted.then((pok) => broadcastToSession(session, id, {
               type: 'permission-mode-ack', sessionId: id, ok, mode: pend.mode, by: pend.by,
               error: ok ? null : String(msg.response?.error || 'permission mode change refused'),
-            ...(pok === false ? { persisted: false, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' } : {}),
+            ...notSaved(pok),
             }), () => { });
           }
 

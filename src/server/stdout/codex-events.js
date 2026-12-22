@@ -14,6 +14,7 @@ const { refusalBy, refusalLine } = require('../../model-refusal.js'); // B-e243:
 const { codexRefusalOf } = require('../../harnesses/model-refusals.js'); // B-e243: Codex's OWN measured reader (the one its descriptor declares)
 const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane auto-resume-bulk: THE reader of codexErrorInfo's two shapes (never a second one)
 const { acked } = require('../../server/input-road.js'); // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
+const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 
 const protocol = 'codex-events';
 
@@ -233,7 +234,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           }
           // 主开发 r15748: …and the pages hear the yes the Claude and ACP readers send, after the disk: a page that did not hear it went on holding the
           // mode from before this one, and turned its badge back to THAT when a later press was lost (a narrower word than the mode that ran)
-          if (picked) Promise.resolve(saved).then((ok) => broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: picked, ...(ok === false ? { persisted: false, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' } : {}) }), () => { });
+          if (picked) Promise.resolve(saved).then((ok) => broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: picked, ...notSaved(ok) }), () => { });
           // Track turn lifecycle: streaming state + activity label
           {
             let newLabel = null;
