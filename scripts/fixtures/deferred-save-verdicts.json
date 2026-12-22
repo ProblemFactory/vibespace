@@ -8,9 +8,9 @@
   "stops": "the agent's «done»: it says not on disk"
  },
  {
-  "key": "jobs · src/jobs.js · JobManager.init · _save()",
-  "verdict": "sync-last",
-  "why": "the skeletons said once; jobs start as released"
+  "key": "jobs · src/jobs.js · JobManager._startAct · _save()",
+  "verdict": "none",
+  "why": "said if late; jobs start regardless"
  },
  {
   "key": "jobs · src/jobs.js · JobManager.shutdown · _save()",
