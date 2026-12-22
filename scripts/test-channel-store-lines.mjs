@@ -12,15 +12,18 @@
 //      (red: no line — two lines of it); what is learned goes to the set that stands THEN (red: the message is stored a second time).
 //   ④ AN ACCOUNT REMOVED: a write that still waits when the removal has ended its wait makes nothing — no file, no folder under the
 //      removed account's name (reds: a write blind to the removal; one that leaves the folder it made). Control: the same write lands
-//      when nothing was removed.
+//      when nothing was removed. A message after the removal makes nothing; one that waited while the account was removed and ADDED AGAIN
+//      makes nothing in the new one's log (red: a write that asks only whether the account is gone now).
 //   ⑤ NOT ONE FILE CALL OF A WRITE ON THE LOOP: an append, a reaction, an audit line (red: an append whose handle is synchronous).
 //   ⑥ THE AUDIT LOG, ONE ORDER: a waited line stands in the file when it is answered; waited and not-waited lines stand in the acts' order;
 //      a line not waited for, asked just before a stop, stands after it (a roll of the day under way included); a disk that takes none
-//      is said once with the count, the lines owed are written when it takes them again, and a stop says what it could not write.
+//      is said once with the count, the lines owed are written when it takes them again, and a stop says what it could not write — an
+//      append given up with its lane or its thread too (red: a stop that counts only what the disk refused).
 //   ⑦ A PUSHED EVENT WHOSE WRITE WAS REFUSED leaves no mark: the same event brought again is stored (red: the mark stays — «duplicate»,
-//      the message in no log); brought again while the first is being written it hears what became of that one.
+//      the message in no log); brought again while the first is being written it hears what became of that one (red: answered at once).
 //   ⑧ A GROUP's LINE is counted once while it is being written (red: a count that takes it — one unread too many); a conversation that
-//      ended is said so when its groups' lines are written (red: the ledger row first).
+//      ended is said so when its groups' lines are written (red: the ledger row first); a log that refuses that line is its own group's
+//      matter (red: the first group told again at every sweep); a member woken again meanwhile gets no message twice (red: the wait first).
 // Run: node scripts/test-channel-store-lines.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -214,7 +217,7 @@ console.log('④ an account removed: a write that still waits when the removal h
   const WAIT = ['for (let k = 0; k < 600 && (flying() || lineOf(adapterId)); k++)', 'for (let k = 0; k < 2 && (flying() || lineOf(adapterId)); k++)', 'the removal\'s thirty seconds, two of its steps'];
   const under = (o) => { const out = []; const walk = (d) => { let ns = []; try { ns = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const n of ns) { const p = path.join(d, n.name); if (n.name === A || p.includes(`/${A}/`)) out.push(path.relative(o.dir, p)); if (n.isDirectory()) walk(p); } }; walk(o.dir); return out; };
   /** the making of the messages' folder and, below it, of the reactions' is held; a second message waits behind the first; the account leaves (or not) meanwhile */
-  const scene = async (edits, tag, { remove = true } = {}) => {
+  const scene = async (edits, tag, { remove = true, again = false } = {}) => {
     const Smod = copy([WAIT, ...edits], tag), o = open({}, Smod), app = gate(), dirOf = path.dirname(logOf(o)), M0 = fs.promises.mkdir; let held = 0;
     fs.promises.mkdir = async function (p, ...a) { if (held < 2 && `${p}/`.startsWith(`${dirOf}/`)) { held++; await app.p; } return M0.call(this, p, ...a); };
     const out = {};
@@ -222,9 +225,11 @@ console.log('④ an account removed: a write that still waits when the removal h
       const a = o.st.appendRecords(A, C, [rec(1, T)]), b = o.st.appendRecords(A, C, [rec(2, T)]), c = o.st.appendSide(A, C, [{ k: 'rx', msg: 'm000001', at: T, form: 'delta', op: 'add', key: 'ok', actor: { id: 'p1', name: '' }, src: 'event', rid: 'r1' }]);
       out.held = await turns(() => held === 2);
       if (remove) { const p = await o.st.purgeAccount(A); out.done = p.done; out.at = under(o); }
+      if (again) await o.st.adapters.update((ad) => { ad.adapters.push({ id: A, kind: 'made-up' }); });
       app.go();
       const [x, y, z] = await Promise.all([a, b, c]);
       Object.assign(out, { appended: x.appended + y.appended, side: z.appended, gone: x.gone === true && y.gone === true && z.gone === true, left: under(o) });
+      if (remove) { const l = await o.st.appendRecords(A, C, [rec(3, T)]); out.later = { appended: l.appended, gone: l.gone === true, stand: linesOf(o).map(idOf).join(), left: under(o).length }; }
     } finally { fs.promises.mkdir = M0; app.go(); }
     shut(o); return out;
   };
@@ -235,6 +240,16 @@ console.log('④ an account removed: a write that still waits when the removal h
   ok(keep.held && keep.appended === 2 && keep.side === 1 && keep.left.length >= 2, '④ CONTROL: the same three writes, nothing removed — both messages and the reaction are on the disk', keep);
   const blind = await scene([['return () => goneAccounts.has(adapterId) || (purgeSeq.get(adapterId) || 0) !== ep; }', 'return () => false; }', 'a write blind to the removal']], 'blind');
   ok(blind.left.some((p) => p.endsWith('.ndjson')), `RED CONTROL (a write blind to the removal): a file stands under the removed account's name (${blind.left.join(', ')})`, blind);
+  // a message that comes AFTER the removal: refused by name, nothing made; the account ADDED AGAIN under its id while the writes of the removed
+  // one still waited: they make nothing in the new one's log, and its own first message stands there alone
+  ok(g.later.gone && g.later.appended === 0 && g.later.left === 0 && g.later.stand === '', '④ a message that comes after the removal is told the account is gone, and makes nothing', g.later);
+  const EPOCH = 'return () => goneAccounts.has(adapterId) || (purgeSeq.get(adapterId) || 0) !== ep; }', LATE = '    if (goneAccounts.has(adapterId)) return { appended: 0, duplicates: 0, lastAt: null, lastText: null, healed: false,';
+  const late = await scene([[LATE, LATE.replace('goneAccounts.has(adapterId)', 'false'), 'a message after the removal is let in'], [EPOCH, 'return () => false; }', 'and nothing down the road asks either']], 'late');
+  ok(late.later.appended === 1, 'RED CONTROL (nobody asks whether the account is gone): the late message is written under the removed account\'s name', late.later);
+  const re = await scene([], 'added-again', { again: true });
+  ok(re.held && re.done === true && re.gone && re.appended === 0 && re.side === 0 && re.later.appended === 1 && re.later.stand === 'm000003', '④ the account removed and added again while two messages and a reaction of the removed one waited: they make nothing in the new one\'s log, its own message stands there alone', re);
+  const reRed = await scene([[EPOCH, 'return () => goneAccounts.has(adapterId); }', 'a write that asks only whether the account is gone NOW']], 'gone-now', { again: true });
+  ok(reRed.later.stand.includes('m000001'), `RED CONTROL (asked only whether the account is gone now): the removed account's messages stand in the new one's log (${reRed.later.stand})`, reRed);
   const leaves = await scene([['    if (!gone()) return true;\n    await leaveNothing(adapterId, fp);\n    return false;\n  }\n\n', '    if (!gone()) return true;\n    return false;\n  }\n\n', 'the folder it made is left']], 'leaves');
   ok(leaves.left.length > 0, `RED CONTROL (what the late write made is left): the removed account's folder is back (${leaves.left.join(', ')})`, leaves);
 }
@@ -320,6 +335,25 @@ console.log('⑥ the audit log: one order, waited or not; a stop writes it; a di
   ok(f.answers.join() === 'false,false' && f.ops.join() === 'a,b,c,d', '⑥ a disk that takes no line: each act is answered at once «owed», and when the disk takes them again every line stands, in the acts\' order', f);
   ok(f.said.filter((l) => l.includes('not written')).length === 1 && f.said.filter((l) => l.includes('written again') && l.includes('4 lines')).length === 1, '⑥ … it is said once, not once a line, and once more when the lines are written, with their count', { said: f.said });
   ok(fs2.said.some((l) => l.includes('3 lines not written as the hub stops')), '⑥ … and a stop that could not write them says how many', { said: fs2.said });
+  // r15483 (4) / r15646 (6): the append GIVEN UP at the stop — its lane held by another write for the whole bound (the writer names the file it
+  // leaves and tells its store nothing), or its thread lost (the store hears «dropped»): the lines are counted for these two as well
+  const given = async (how, Smod = S) => {
+    const said = [], o = open({ log: { ...quiet, warn: (...a) => said.push(a.join(' ')) } }, Smod), D0 = o.w.dirty, F0 = o.w.flushSync; let hears = null;
+    o.w.dirty = function (file, opts) { if (file !== o.st.auditFile) return D0.call(this, file, opts); hears = opts.onWritten; return undefined; };
+    o.w.flushSync = function (names, ...a) {
+      if (!names || !names.includes(o.st.auditFile)) return F0.call(this, names, ...a);
+      if (how === 'lane') return { written: [], left: [{ file: o.st.auditFile, why: 'its lane was held' }] };
+      hears(false, Object.assign(new Error('its thread was lost'), { code: 'EDROPPED' })); return { written: [], left: [] };
+    };
+    o.st.auditLater(line('a')); o.st.auditLater(line('b')); o.st.close();
+    o.w.dirty = D0; o.w.flushSync = F0; try { o.w.stop(); } catch { }
+    return said.filter((l) => l.includes('as the hub stops')).map((l) => l.replace(/^.*?audit\.ndjson: /, ''));
+  };
+  const gl = await given('lane'), gt = await given('thread');
+  ok(gl.join('|') === '2 lines not written as the hub stops (EWRITE)' && gt.join('|') === '2 lines not written as the hub stops (EDROPPED)', '⑥ a stop whose append was given up with its lane, or with its thread, says how many lines it leaves, once', { gl, gt });
+  const MUTE = copy([["if (f === auditFile) auditLeft(String((e && (e.code || e.name)) || 'error')); ", '', 'a stop deaf to a file its writer left'], ['    } else if (!ok && closed) auditLeft(', "    } else if (!ok && closed && !(err && err.code === 'EDROPPED')) auditLeft(", 'and to a dropped append']], 'mute-stop');
+  const rl = await given('lane', MUTE), rt = await given('thread', MUTE);
+  ok(rl.length === 0 && rt.length === 0, 'RED CONTROL (a stop that counts only what the disk refused): two lines are left and nobody is told', { rl, rt });
 }
 
 console.log('⑦ a pushed event whose write was refused is no duplicate when its sender brings it again');
@@ -338,7 +372,8 @@ console.log('⑦ a pushed event whose write was refused is no duplicate when its
     const record = WR.toRecord({ adapterId: 'webhook', slug: 'ci', caller: { id: c.id, name: c.name }, value: { text: 'deploy 1' }, bodyText: JSON.stringify({ text: 'deploy 1' }), eventId: `${c.id}:k1`, at: clock, mapping: { textPath: 'text' } });
     const bring = (name) => e.pushInbound('webhook', { kind: 'record', convId: 'ci', eventId: record.vendorId, record }).then((r) => (r.persisted ? 'stored' : r.duplicate ? 'duplicate' : 'neither'), (err) => `refused ${err.code}`).then((r) => { tellings.push(`${name} ${r}`); return r; });
     const lines = () => { try { return fs.readFileSync(e.store.logPath('webhook', 'ci'), 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
-    return { bring, lines, tellings, stop: () => { try { e.stop(); } catch { } } };
+    const remove = async () => { await e.store.adapters.update((ad) => { ad.adapters = ad.adapters.filter((a) => a.id !== 'webhook'); }); return (await e.store.purgeAccount('webhook')).done === true; };
+    return { bring, lines, tellings, remove, folder: () => fs.existsSync(path.dirname(e.store.logPath('webhook', 'ci'))), stop: () => { try { e.stop(); } catch { } } };
   };
   const again = async (Emod) => { const w = await world(Emod, [async () => { throw refusal(); }]); await w.bring('first'); await w.bring('again'); await w.bring('third'); const out = { told: w.tellings.join(', '), n: w.lines() }; w.stop(); return out; };
   const EREAL = require(ENG), g = await again(EREAL);
@@ -346,14 +381,23 @@ console.log('⑦ a pushed event whose write was refused is no duplicate when its
   const r = await again(MB.load('src/server/channels-engine.js', anchored(ESRC, 'catch (err) { e.seenEvents.delete(id); said(false); throw err; }', 'catch (err) { e.seenEvents.set(id, now()); said(true); throw err; }', 'the mark of an event whose write was refused stays'), 'mark-stays'));
   ok(r.told === 'first refused ENOSPC, again duplicate, third duplicate' && r.n === 0, `RED CONTROL (the mark stands whatever became of the write, as before): ${r.told} — the message is in no log`, r);
   // brought again WHILE the first is being written: it hears what became of the first — and is stored itself when that one was refused
-  const meanwhile = async (refuse) => {
-    const app = gate(), w = await world(EREAL, [async (own) => { app.came = true; await app.p; if (refuse) throw refusal(); return own(); }]);
+  const meanwhile = async (refuse, Emod = EREAL) => {
+    const app = gate(), w = await world(Emod, [async (own) => { app.came = true; await app.p; if (refuse) throw refusal(); return own(); }]);
     const p = w.bring('first'); await turns(() => app.came); const q = w.bring('again'); await turns(() => false, 50); const early = w.tellings.length; app.go(); await p; await q;
     const out = { early, told: w.tellings.slice().sort().join(', '), n: w.lines() }; w.stop(); return out;
   };
   const m = await meanwhile(false), mr = await meanwhile(true);
   ok(m.early === 0 && m.told === 'again duplicate, first stored' && m.n === 1, '⑦ brought again while the first is being written: answered when that one is on the disk, a duplicate, one line', m);
   ok(mr.early === 0 && mr.told === 'again stored, first refused ENOSPC' && mr.n === 1, '⑦ … and when that write is refused, the second copy is the one stored', mr);
+  const ma = await meanwhile(true, MB.load('src/server/channels-engine.js', anchored(ESRC, "if (typeof first === 'number' || await first) return { ok: true, duplicate: true, persisted: false };", 'if (first) return { ok: true, duplicate: true, persisted: false };', 'an event being written answers for its copies at once'), 'answers-at-once'));
+  ok(ma.early === 1 && ma.told === 'again duplicate, first refused ENOSPC' && ma.n === 0, `RED CONTROL (the copy answered while the first is still being written): ${ma.told} — the message is in no log`, ma);
+  // the account REMOVED while its pushed event waited to be written, and the event brought once more after it: neither is stored, nothing is made
+  {
+    const app = gate(), w = await world(EREAL, [async (own) => { app.came = true; await app.p; return own(); }]);
+    const p = w.bring('first'); await turns(() => app.came); const gone = await w.remove(); app.go(); await p; await w.bring('after');
+    const out = { gone, told: w.tellings.join(', '), n: w.lines(), folder: w.folder() }; w.stop();
+    ok(out.gone && out.told === 'first neither, after neither' && out.n === 0 && !out.folder, '⑦ the account removed while a pushed event of it waited, and the event brought again: neither is stored, and no folder stands under its name', out);
+  }
 }
 
 console.log('⑧ a group\'s line is counted once while it is being written; «ended» is said when every group was told');
@@ -385,6 +429,41 @@ console.log('⑧ a group\'s line is counted once while it is being written; «en
   ok(d.held && d.onDisk === 1 && d.during === false && d.after === true, '⑧ a conversation that ended: its ledger row is set when its groups\' lines are written, never before', d);
   const dr = await scene(MB.load('src/server/groups-engine.js', anchored(GSRC, "      const entry = prev && prev.why === why ? prev : { why, at: when };\n", "      const entry = prev && prev.why === why ? prev : { why, at: when }; gr.ended[cid] = entry;\n", 'the ledger row first'), 'ended-first'), ends, said);
   ok(dr.held && dr.during === true, 'RED CONTROL (the ledger row first): a write of the groups owed meanwhile would say «ended» of a conversation whose groups were not told', dr);
+  // r15646 (1): TWO GROUPS, THE SECOND ONE's LOG REFUSES the line, two sweeps — the first group is told once, the refusal is said by its code, and the
+  // sweep goes past it to the next conversation that ended
+  const THIRD = 'c0c00000-0000-4000-8000-00000000c003', ROSTER3 = [...ROSTER, { cid: THIRD, name: 'third', groups: ['tg'], reachability: null }];
+  const sweeps = async (Gmod) => {
+    const said = [], o = open(), A0 = o.st.appendRecords; let t = T, full = null;
+    o.st.appendRecords = function (a, g, ...x) { return g === full ? Promise.reject(Object.assign(new Error('a placed refusal of the disk'), { code: 'ENOSPC' })) : A0.call(this, a, g, ...x); };
+    const ge = Gmod.create({ store: o.st, deliver: { registerStashJudge() { }, deliverToConversation: async () => ({ ok: true, lane: 'test' }) }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER3, groupSetting: () => 'none', onCleared() { }, liveness: (cid) => ({ state: cid === OTHER ? 'running' : 'archived', at: T }), log: { ...quiet, warn: (...a) => said.push(a.join(' ')) } });
+    const make = async (name, members) => (await ge.create({ by: G.OWNER, name, members, quiet: true, consent: () => ({ ok: true }) })).group.id;
+    const g1 = await make('one', [ME, OTHER, THIRD]), g2 = await make('two', [ME, OTHER]); full = g2;
+    const ends = []; for (let i = 0; i < 2; i++) ends.push(await ge.sweepEnded().then(() => 'ran', () => 'threw'));
+    const told = (g, who) => o.st.readTail('groups', g, { limit: 50 }).filter((r) => r.raw && r.raw.kind === 'ended' && r.raw.member === who).length;
+    const out = { ends: ends.join(), me: told(g1, ME), third: told(g1, THIRD), two: told(g2, ME), row: !!(o.st.groups.live().ended || {})[ME], said: said.filter((l) => l.includes(g2) && l.includes('ENOSPC')).length };
+    shut(o); return out;
+  };
+  const s2 = await sweeps(GE);
+  ok(s2.ends === 'ran,ran' && s2.me === 1 && s2.third === 1 && s2.two === 0 && s2.row && s2.said === 1, '⑧ a conversation that ended in two groups, the second log refusing: two sweeps tell the first group once, say the refusal once by its code, and tell of the next conversation as well', s2);
+  const s2r = await sweeps(MB.load('src/server/groups-engine.js', anchored(GSRC, 'const endLine = (g, line) => appendIn(g, line).catch((e) => {', 'const endLine = (g, line) => appendIn(g, line).catch((e) => { throw e;', 'one group\'s refusal ends the whole step'), 'one-refusal-ends-all'));
+  ok(s2r.ends === 'threw,threw' && s2r.me === 2 && s2r.third === 0 && !s2r.row, `RED CONTROL (one group's refusal ends the step): the first group is told ${s2r.me} times and the sweep never comes to the next conversation`, s2r);
+  // r15646 (2): A SECOND WAKE of a member while the first one's audit line is still being written: it carries its own message alone — what the first
+  // one handed is marked before that wait
+  const wakes = async (Gmod) => {
+    const o = open(), app = gate(), sent = [], D0 = o.st.audit; let t = T, first = true;
+    o.st.audit = function (l) { const p = D0.call(this, l); if (!first || l.kind !== 'group-wake') return p; first = false; app.came = true; return app.p.then(() => p); };
+    const ge = Gmod.create({ store: o.st, deliver: { registerStashJudge() { }, deliverToConversation: async (cid, text) => { sent.push(String(text)); return { ok: true, lane: 'test' }; } }, broadcast() { }, now: () => (t += 1000), roster: () => ROSTER, groupSetting: () => 'none', onCleared() { } });
+    const gid = (await ge.create({ by: G.OWNER, name: 'three', members: [ME, OTHER], quiet: true, consent: () => ({ ok: true }) })).group.id;
+    const marked = () => { const g = o.st.groups.live().groups[gid]; return Number(G.memberOf(g, OTHER).reportedUpTo) >= Number(g.lastAt); };
+    const p = ge.post({ group: gid, from: ME, text: 'tok-one', wake: true }), came = await turns(() => app.came); await turns(marked, 3000);
+    const q = ge.post({ group: gid, from: ME, text: 'tok-two', wake: true }); await turns(() => sent.length === 2);
+    app.go(); await p; await q; shut(o);
+    return { came, sent: sent.length, one: sent.map((x) => x.split('tok-one').length - 1).join(), two: sent.map((x) => x.split('tok-two').length - 1).join() };
+  };
+  const w2 = await wakes(GE);
+  ok(w2.came && w2.sent === 2 && w2.one === '1,0' && w2.two === '0,1', '⑧ a member woken again while the first wake\'s line is still being written: each wake carries its own message, once', w2);
+  const w2r = await wakes(MB.load('src/server/groups-engine.js', anchored(GSRC, '    const told = r && r.ok ? store.audit(line) : null; if (!told) store.auditLater(line);', '    const told = r && r.ok ? store.audit(line) : null; if (!told) store.auditLater(line); await told;', 'the line waited for before the mark'), 'waits-before-the-mark'));
+  ok(w2r.came && w2r.one === '1,1', 'RED CONTROL (the line waited for before the mark): the second wake carries the first one\'s message again', w2r);
 }
 for (const r of copiesCensus(MB.files, MB.dir, REPO, { minCopies: 15, label: 'B-574d the channel store\'s lines ' })) ok(r.pass, r.name, r.pass ? undefined : r.detail);
 report();

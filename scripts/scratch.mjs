@@ -262,7 +262,6 @@ export function landingWriter() {
   const failed = new Map();
   const write = (file, o) => {
     const b = o.produce ? o.produce() : null;
-    if (typeof b === 'symbol') return true;   // the store says LATER (src/store-writer.js): nothing is written, nothing is said, it asks again itself
     if (b == null) return;
     if (typeof b === 'symbol') return 'later';   // not ready (the writer's LATER — an appender reading its file's end, an archive being rolled): nothing written, nothing answered, its store asks again
     if (o.makeDir) fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -280,7 +279,7 @@ export function landingWriter() {
   };
   return {
     dirty(file, o = {}) {
-      try { if (write(file, o)) return; failed.delete(file); }
+      try { if (write(file, o) === 'later') return; failed.delete(file); }
       catch (e) { failed.set(file, e); try { if (o.onWritten) o.onWritten(false, e); } catch { /* the store's */ } return; }
       try { if (o.onWritten) o.onWritten(true, null); } catch { /* the store's */ }
     },

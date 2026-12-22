@@ -827,7 +827,9 @@ function create({
       } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     }
     const line = { kind: 'group-wake', groupId: gid, member, why, ok: !!(r && r.ok), lane: (r && r.lane) || null, reason: r && !r.ok ? r.reason || null : null, refused: (r && r.refused) || null, spendWhy: (r && r.why) || null, ...(jump ? { jump } : {}) };   // B-60a0 (r12134): who jumped whom at which level is read here
-    if (r && r.ok) await store.audit(line); else store.auditLater(line);   // B-574d (主开发 r15483): a wake that WENT is written before its poster hears of it; a refused or paced one in its order, not waited for
+    // B-574d (主开发 r15483 / r15646 (2)): a wake that WENT is written before its poster hears of it — its line takes its place now and is waited
+    // for AFTER THE MARK: a second wake of this member meanwhile must not carry these words again. A refused or paced one: in its order, not waited for
+    const told = r && r.ok ? store.audit(line) : null; if (!told) store.auditLater(line);
     // B-60a0 (主开发 r12131): a jump's outcome is the ladder's OWN answer — ran (a new turn), into-turn (the harness took it into
     // its running turn), waits (queued behind a turn that began first: its level unused), refused (the ladder's verdict, its code)
     // B-60a0 U2: handed (the target's running wrapper took the level: it acts by its own road, and says what it did on its own record)
@@ -835,9 +837,9 @@ function create({
     const withJump = jumped ? { jump: jumped } : {};
     // r13239 (4): a HANDED jump is said as handed alone — its mark held as any frame a running turn has not carried yet (law 1), never
     // listed as waiting behind that turn as well (the level stops it)
-    if (r && r.ok && r.queued && r.jumpHanded) { try { await markQueued(gid, member, rep.upTo, { since: r.since, jump: true, held: way.from }); } finally { noMoreOnItsWay(way); } return { ok: true, lane: r.lane || null, ...withJump }; }
-    if (r && r.ok && r.queued) { try { await markQueued(gid, member, rep.upTo, { since: r.since, held: way.from }); } finally { noMoreOnItsWay(way); } return { ok: true, queued: true, since: Number.isFinite(r.since) ? r.since : null, lane: r.lane || null, ...withJump }; }   // law 1: waiting, not woke
-    if (r && r.ok) { try { await markReported(gid, member, rep.upTo, way.from); } finally { noMoreOnItsWay(way); } return { ok: true, lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}), ...withJump }; }
+    if (r && r.ok && r.queued && r.jumpHanded) { try { await markQueued(gid, member, rep.upTo, { since: r.since, jump: true, held: way.from }); } finally { noMoreOnItsWay(way); } await told; return { ok: true, lane: r.lane || null, ...withJump }; }
+    if (r && r.ok && r.queued) { try { await markQueued(gid, member, rep.upTo, { since: r.since, held: way.from }); } finally { noMoreOnItsWay(way); } await told; return { ok: true, queued: true, since: Number.isFinite(r.since) ? r.since : null, lane: r.lane || null, ...withJump }; }   // law 1: waiting, not woke
+    if (r && r.ok) { try { await markReported(gid, member, rep.upTo, way.from); } finally { noMoreOnItsWay(way); } await told; return { ok: true, lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}), ...withJump }; }
     if (mayHaveLanded(r)) way.at = now(); else noMoreOnItsWay(way);   // B-0ec4: it did not go — its sender's to take back again; its post ended with no word whether it went — unconfirmed from here
     (log.info || log.log || (() => {})).call(log, `[groups] wake of ${member.slice(0, 8)} in ${gid} (${why}) not delivered: ${(r && r.reason) || 'refused'} — it rides that member's next report`);
     return { ok: false, reason: (r && r.reason) || 'undelivered', refused: (r && r.refused) || null, ...(r && r.unreachable ? { unreachable: true } : {}), ...(r && r.notRunning ? { notRunning: true, cardText: wcText } : {}), ...withJump };
@@ -1029,9 +1031,11 @@ function create({
       text: rep.text, kind: 'peer', fromName: `${displayName(g, rec.author.id)} · ${g.name}`, cardText: wc.text,
       group: { id: g.id, name: g.name, at: rec.at, from: self ? null : displayName(g, rec.author.id), self, via: 'wake', ...wc.authors },
       landed: async ({ lane = null } = {}) => {
-        await store.audit({ kind: 'group-wake', groupId: gid, member: cid, why: nowWhy, ok: true, lane, reason: 'paced — sent when the window ended', refused: null, spendWhy: null });
-        await markReported(gid, cid, rep.upTo);
+        went = true;
+        const told = store.audit({ kind: 'group-wake', groupId: gid, member: cid, why: nowWhy, ok: true, lane, reason: 'paced — sent when the window ended', refused: null, spendWhy: null });   // waited for after the mark, as a wake's own (r15646 (2))
+        try { await markReported(gid, cid, rep.upTo, way.from); } finally { noMoreOnItsWay(way); }
         await patchAwaits(gid, e.meta.vids, { wokeAt: now(), why: nowWhy });
+        await told;
       },
       release: (r = null) => { if (!went) { if (mayHaveLanded(r)) way.at = now(); else noMoreOnItsWay(way); } const n = (wakesInFlight.get(flight) || 1) - 1; if (n > 0) wakesInFlight.set(flight, n); else wakesInFlight.delete(flight); },
     };
@@ -1519,6 +1523,10 @@ function create({
       const touches = Object.values(cur.groups || {}).some((g) => g && !g.archivedAt && G.memberOf(g, cid) && (g.pair || !said));
       if (said && !touches) return { ok: true, closed: [], marked: [], unchanged: true };
     }
+    // 主开发 r15646 (1): A LOG THAT REFUSES THE LINE IS ITS OWN GROUP's MATTER, said by the refusal's code: the other groups are told, the ledger row
+    // is set after them, and the sweep goes on to the next conversation. A pair not told stays open and is closed by a later sweep; a larger
+    // group is not asked again (its rows read «ended» all the same)
+    const endLine = (g, line) => appendIn(g, line).catch((e) => { (log.warn || log.log || (() => {})).call(log, `[groups] ${g.id}: the line that a member ended was not written (${(e && (e.code || e.name)) || 'error'}) — the other groups are told`); return null; });
     const closed = [], marked = [], recs = [];
     await store.groups.update(async (gr) => {
       gr.ended = gr.ended && typeof gr.ended === 'object' ? gr.ended : {};
@@ -1537,11 +1545,13 @@ function create({
         let lost = 0; try { lost = readLog(g.id).filter((r) => r && Number(r.at) > since && !(r.author && r.author.id === cid) && take(r)).length; } catch (e) { sayUnreadable(g.id, e); lost = 0; }   // r7157: a log not read counts nothing lost by name (the words omit the count)
         const name = displayName(g, cid);
         if (g.pair) {
-          recs.push(await appendIn(g, { author: cid, text: G.endedText({ name, why, n: lost, closed: true }), raw: { kind: 'closed', member: cid, why, lost } }));
+          const rec = await endLine(g, { author: cid, text: G.endedText({ name, why, n: lost, closed: true }), raw: { kind: 'closed', member: cid, why, lost } }); if (!rec) continue;
+          recs.push(rec);
           const t = G.closePair(g, { member: cid, why, at: atE });
           if (t.group && t.event) { gr.groups[g.id] = t.group; closed.push(g.id); }
         } else {
-          recs.push(await appendIn(g, { author: cid, text: G.endedText({ name, why, n: lost }), raw: { kind: 'ended', member: cid, why, lost } }));
+          const rec = await endLine(g, { author: cid, text: G.endedText({ name, why, n: lost }), raw: { kind: 'ended', member: cid, why, lost } }); if (!rec) continue;
+          recs.push(rec);
           marked.push(g.id);
         }
       }
@@ -1858,8 +1868,9 @@ function create({
     }));
     if (step.frames.length) { try { await store.groups.update(() => store.groups.unchanged); } catch { unkept = true; } }   // the frames' own marks were handed to this door first: what this waits for is theirs
     const taken = step.messages.filter((m) => m.of.some((x) => x.state !== 'too-late'));
-    if (taken.length) { try { store.audit({ kind: 'take-back', groupId: gid, recordIds: taken.map((m) => m.id), by, at: step.at, taken: taken.reduce((n, m) => n + m.of.filter((x) => x.state === 'taken-back').length, 0), asked: taken.reduce((n, m) => n + m.of.filter((x) => x.state === 'asked').length, 0) }); } catch { } }
+    const told = taken.length ? store.audit({ kind: 'take-back', groupId: gid, recordIds: taken.map((m) => m.id), by, at: step.at, taken: taken.reduce((n, m) => n + m.of.filter((x) => x.state === 'taken-back').length, 0), asked: taken.reduce((n, m) => n + m.of.filter((x) => x.state === 'asked').length, 0) }) : null;   // B-574d (主开发 r15483): an act that takes away goes on, its line owed; its sender hears of it once the line is written
     const g = getGroup(gid) || g0;
+    await told;
     return { ok: true, group: { id: gid, name: view(g).name, pair: !!g.pair }, at: step.at, messages: step.messages, ...(step.latest ? { latest: step.latest } : {}), ...(step.older ? { older: step.older } : {}), ...(unkept && taken.length ? { notOnDisk: true } : {}) };
   }
   /** one receiver's verdict over its row, with what the row does not know yet: what is on its way to it, what it read a moment ago */

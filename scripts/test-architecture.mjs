@@ -9687,8 +9687,8 @@ await section(async () => {
 //   (a) src and scripts: the promise is TAKEN — awaited, handed back, kept, put in a list; a bare statement (a forEach's too) is red.
 //   (b) src: one that is KEPT is waited for further down the same function, before any way out of it; an `await` that stands behind
 //       the `return` is red.
-//   (c) the lines NOBODY waits for are asked by another name (`auditLater`, or the outbox's `{ waited: false }`) and are the list
-//       主开发 ruled (r15483), both ways: a new one is red by its kind until it is ruled.
+//   (c) the lines NOBODY waits for are asked by another name (`auditLater`, or the outbox's `{ waited: false }`) and are the SITES
+//       主开发 ruled (r15483, r15646 (4)), a count a kind, both ways: one more of a ruled kind, or one that hands another name, is red until ruled.
 // CONTROLS: each red form planted in a text is named; the forms the tree uses are not.
 await section(async () => {
   console.log('\n§114 every write of the channel store\'s logs is waited for (B-574d): the promise is taken, a kept one is waited for before the way out');
@@ -9718,21 +9718,27 @@ await section(async () => {
     }
     return out;
   };
+  /** the lines of one text nobody waits for, a name a SITE: its kind and step, or its file and what it hands on */
+  const offOf = (text, f) => text.split('\n').flatMap((l0) => {
+    const l = l0.split(' // ')[0], at = f.split('/').pop(), out = []; if (/^\s*(?:\/\/|\*|\/\*)/.test(l)) return out;
+    for (const m of l.matchAll(/\bauditLater\b(?:\(\{ kind: '([\w-]+)'(?:, op: '([\w-]+)')?|\(([^()]*)\))?/g)) out.push(!m[1] ? `${at} (${(m[3] || '?').trim()})` : m[2] ? `${m[1]} ${m[2]}${m[2] === 'held-discard' && !l.includes("by: 'system'") ? ' (a person)' : ''}` : m[1]);
+    if (/\bwaited: false/.test(l)) { const o = /^\s*auditOutbox\([^\n]*?, '([\w-]+)',[^\n]*\{ waited: false \}\);/.exec(l); out.push(o ? `outbox ${o[1]}` : `${at} (waited: false)`); }
+    return out;
+  }), tally = (list) => Object.fromEntries([...new Set(list)].sort().map((k) => [k, list.filter((x) => x === k).length]));
   const files = trackedFiles(REPO, 'server.js', 'src', 'scripts').filter((f) => /\.m?js$/.test(f) && f !== OWN && f !== HERE);
   const red = [], n = { src: 0, scripts: 0 }, off = [];
   for (const f of files) {
-    const text = read(f); if (!/\b(?:append(?:Records|Sides?)|widenPlaces|prependRecords|rewriteRecordsAsync|trimAsync|audit\w*)\(/.test(text)) continue;
+    const text = read(f); if (!/\b(?:append(?:Records|Sides?)|widenPlaces|prependRecords|rewriteRecordsAsync|trimAsync|audit\w*)\(|auditLater|waited: false/.test(text)) continue;
     for (const c of callsOf(text, f)) { n[f.startsWith('scripts/') ? 'scripts' : 'src']++; if (c.how !== 'ok' && c.how !== 'unwaited') red.push(`${f}:${c.line} ${c.how}`); }
     if (f.startsWith('scripts/')) continue;
-    for (const l of text.split('\n')) {
-      const o = /^\s*auditOutbox\([^\n]*?, '([\w-]+)',[^\n]*\{ waited: false \}\);/.exec(l); if (o) off.push(`outbox ${o[1]}`);
-      for (const m of l.matchAll(/\bauditLater\((?:line\)|\{ kind: '([\w-]+)'(?:, op: '([\w-]+)')?)/g)) if (m[1]) off.push(m[2] ? `${m[1]} ${m[2]}${m[2] === 'held-discard' && !l.includes("by: 'system'") ? ' (a person)' : ''}` : m[1]); else off.push(`${f.split('/').pop()} (line)`);
-    }
+    off.push(...offOf(text, f));
   }
   ok(red.length === 0 && n.src >= 70 && n.scripts >= 300, `§114 every call of a door that writes the message, side or audit log is waited for: ${n.src} in src, ${n.scripts} in scripts${red.length ? ' — RED: ' + red.slice(0, 5).join(' | ') : ''}`, red.slice(0, 20));
-  const RULED = ['acl request', 'acl watch-expire', 'acl watch-request', 'acl watch-withdraw', 'channels-access.js (line)', 'channels-outbound.js (line)', 'group-wake', 'groups-engine.js (line)', 'outbox expire', 'outbox held', 'outbox receipt-wake-fell', 'watch complete', 'watch held-aside', 'watch held-discard', 'watch held-press-reconciled'];
-  const offNow = [...new Set(off)].sort();
-  ok(JSON.stringify(offNow) === JSON.stringify(RULED), `§114 the audit lines nobody waits for are the ruled list, both ways (${off.length} sites, ${RULED.length} kinds)`, { more: offNow.filter((x) => !RULED.includes(x)), gone: RULED.filter((x) => !offNow.includes(x)) });
+  const RULED = { 'acl request': 1, 'acl watch-expire': 1, 'acl watch-request': 1, 'acl watch-withdraw': 1, 'channels-access.js (line)': 1, 'channels-outbound.js (line)': 1, 'group-wake': 3, 'groups-engine.js (line)': 1, 'outbox expire': 1, 'outbox held': 1, 'outbox receipt-wake-fell': 1, 'watch complete': 1, 'watch held-aside': 1, 'watch held-discard': 2, 'watch held-press-reconciled': 1 };
+  const unruled = (list) => { const n0 = tally(list); return [...new Set([...Object.keys(n0), ...Object.keys(RULED)])].filter((k) => n0[k] !== RULED[k]).sort().map((k) => `${k}: ${n0[k] || 0} of ${RULED[k] || 0}`); };
+  ok(off.length > 0 && unruled(off).length === 0, `§114 the audit lines nobody waits for are the ruled sites, both ways (${off.length} sites, ${Object.keys(RULED).length} kinds)`, unruled(off));
+  const GEF = 'src/server/groups-engine.js', more = unruled([...off, ...offOf("    store.auditLater({ kind: 'group-wake', groupId: gid });\n", GEF)]), named = unruled([...off, ...offOf('    store.auditLater(row);\n', GEF)]), let1 = unruled([...off, ...offOf('    const { auditLater } = store;\n', GEF)]), box = unruled([...off, ...offOf("    const o = { waited: false };\n", 'src/server/channels-outbound.js')]);
+  ok(more.join() === 'group-wake: 4 of 3' && named.join() === 'groups-engine.js (row): 1 of 0' && let1.join() === 'groups-engine.js (?): 1 of 0' && box.join() === 'channels-outbound.js (waited: false): 1 of 0', '§114 CONTROLS: one more line of a ruled kind, one handed under another name, the door taken under a name of its own, the outbox word kept in a variable — each is a site nobody ruled', { more, named, let1, box });
   const E = 'src/server/channels-x.js', fn = (body) => `  async function act() {\n${body}\n  }\n`, hows = (t, f) => callsOf(t, f).map((c) => c.how).join('|');
   const LINE = "store.audit({ kind: 'policy', at: t });";
   const reds = {

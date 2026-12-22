@@ -182,6 +182,115 @@ const RX_KEY = 'hourglass';   // never seeded (the seed draws from the first 12 
   ok(reacts === 1, 'NEGATIVE CONTROL: neither a re-approve nor the sweep ever reacts again');
   eng.stop();
 }
+// ── B-574d (主开发 r15646 (3), (7)): THE LINE BEFORE THE ACT, read where it counts — a stand-in vendor reads the audit FILE at the moment it is
+// asked (the store's tail read also answers lines still in memory): the attempt's line of that proposal stands there, for a send, a reaction
+// and a recall. And «Check outcome» of a lost reaction and a lost recall closes the person's item in the settle's own turn, while its log
+// line is still being written (the plain send's own order is test-channel-outbox's). Each with its red: the waits taken out, then put first.
+{
+  const { mutantCopies } = await import('./mutant-copy.mjs');
+  const { anchored } = await import('./scratch.mjs');
+  const MO = mutantCopies('chan-outbox-r478', REPO);
+  const outPath = require.resolve(path.join(REPO, 'src/server/channels-outbound.js'));
+  const outSrc = fs.readFileSync(outPath, 'utf8');
+  /** An engine over a patched copy of its outbound half (the engine's own text unpatched). */
+  const engineOver = (src, tag) => {
+    const patched = MO.load('src/server/channels-outbound.js', src, tag);
+    const saved = require.cache[outPath];
+    require.cache[outPath] = { id: outPath, filename: outPath, loaded: true, exports: patched };
+    try { return MO.load('src/server/channels-engine.js', fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8'), `engine-over-${tag}`, { same: true }); }
+    finally { if (saved) require.cache[outPath] = saved; else delete require.cache[outPath]; }
+  };
+  const mine = (msg) => ({ vendorId: msg, convId: C, at: Date.now() - 600e3, author: { id: 'ou_me', name: 'me', isSelf: true, isBot: false }, text: 'to be taken back' });
+  /** One hub whose vendor is a stand-in; `acts(impl)` replaces the vendor's acts. */
+  const world = async (name, engine, acts) => {
+    const revf = path.join(ROOT, `${name}-revisions.json`);
+    fs.writeFileSync(revf, '{"revisions":{}}');
+    const registry = CH.createChannelRegistry();
+    const spec = { ...fake.makeFakeAdapter({ kind: A, receive: 'poll', sendAs: ['user'], revisionsFile: revf }) };
+    const inner = spec.create;
+    spec.create = (rec, deps) => { const impl = inner(rec, deps); return { ...impl, ...acts(impl) }; };
+    registry.register(spec);
+    const W = mkEngine({ name, registry, engine });
+    await prime(W.eng);
+    return W;
+  };
+
+  /** Each act once; an attempt's line is asked of the store only after `turns` waits or once the vendor was asked, whichever is first — so a
+   *  hub that waits for its line is never asked early, and one that does not is always caught. */
+  const linesAtTheAct = async (name, { engine = ENG, turns = 15 } = {}) => {
+    let now = null; const saw = {};
+    const look = (what) => {
+      let text = ''; try { text = fs.readFileSync(now.file, 'utf8'); } catch { }
+      saw[what] = text.split('\n').filter(Boolean).map((l) => JSON.parse(l)).some((l) => l.op === 'attempt' && l.proposalId === now.id);
+      now.asked = true;
+    };
+    const { eng } = await world(name, engine, (impl) => ({
+      send: async (...x) => { look('send'); return impl.send(...x); },
+      react: async (...x) => { look('reaction'); return impl.react(...x); },
+      recall: async (...x) => { look('recall'); return impl.recall(...x); },
+    }));
+    const audit = eng.store.audit; let owed = 0;
+    eng.store.audit = async (line) => { if (line.op !== 'attempt') return audit(line); const mineNow = now; owed++; for (let i = 0; i < turns && !mineNow.asked; i++) await sleep(3); try { return await audit(line); } finally { owed--; } };
+    await eng.store.appendRecords(A, C, [mine('m-r478-mine')]);
+    const target = eng.store.readTail(A, C, { limit: 50 }).find((r) => r && r.vendorId && !(r.author && r.author.isSelf));
+    const states = {};
+    for (const [what, propose] of [
+      ['send', () => eng.propose(AGENT, A, C, { text: 'the line stands before I leave' })],
+      ['reaction', () => eng.proposeReaction(AGENT, A, C, { msg: target.vendorId, key: RX_KEY })],
+      ['recall', () => eng.proposeRecall(AGENT, A, C, { msg: 'm-r478-mine' })],
+    ]) {
+      const pr = await propose();
+      now = { id: pr.proposal && pr.proposal.id, file: eng.store.auditFile, asked: false };
+      if (now.id) await eng.approve(now.id);
+      states[what] = now.id ? eng.store.outbox.snapshot().proposals[now.id].state : (pr.code || pr.error);
+    }
+    for (let i = 0; i < 500 && owed; i++) await sleep(2);
+    eng.stop();
+    return { saw, states };
+  };
+  const all = (o, v) => ['send', 'reaction', 'recall'].every((k) => o[k] === v);
+  const g = await linesAtTheAct('r478-lines');
+  ok(all(g.states, 'sent') && all(g.saw, true), 'r15646 (3) THE LINE STANDS IN THE FILE AT THE ACT: the vendor, asked for a send, a reaction and a recall, reads the audit file and finds that proposal\'s attempt line', JSON.stringify(g));
+  const UNWAITED = ["'attempt', { idemKey: p.id, honestyLine: !!line });", "'attempt', { idemKey: p.id, reaction: { op: x.op, key: x.key, msg: x.msg } });", "'attempt', { idemKey: p.id, recall: { msg: x.msg } });"];
+  const head = 'await auditOutbox(store.outbox.snapshot().proposals[id], ';
+  const early = engineOver(UNWAITED.reduce((t, tail) => anchored(t, head + tail, head.slice('await '.length) + tail, 'attempt-not-waited'), outSrc), 'attempt-not-waited');
+  const r = await linesAtTheAct('r478-lines-red', { engine: early, turns: 3000 });
+  ok(all(r.states, 'sent') && all(r.saw, false), 'RED (the three waits taken out): the vendor is asked while the attempt\'s line is on its way — none of the three stands in the file', JSON.stringify(r));
+
+  /** A reaction and a recall whose answers were lost, then «Check outcome» with the outcome's log line HELD: is the person's item closed yet? */
+  const itemWhileTheLineWaits = async (name, engine = ENG) => {
+    const W = await world(name, engine, () => ({ react: async () => { throw new Error('socket hung up mid-react'); } }));
+    const { eng, userTodos } = W;
+    const lostMsg = 'm-r478-[[fake:lost]]';
+    await eng.store.appendRecords(A, C, [mine(lostMsg)]);
+    const target = eng.store.readTail(A, C, { limit: 50 }).find((x) => x && x.vendorId && !(x.author && x.author.isSelf));
+    const audit = eng.store.audit; const out = {};
+    for (const [what, propose] of [['reaction', () => eng.proposeReaction(AGENT, A, C, { msg: target.vendorId, key: RX_KEY })], ['recall', () => eng.proposeRecall(AGENT, A, C, { msg: lostMsg })]]) {
+      const pr = await propose(); const id = pr.proposal && pr.proposal.id;
+      if (!id) { out[what] = pr.code || pr.error; continue; }
+      await eng.approve(id);
+      const item = () => { const it = userTodos.get(userTodos.idsWhere((i) => i.itemKey === `outbox-unknown:${id}`)[0]); return it ? it.status : null; };
+      const before = item();
+      let go = null, reached = null; const held = new Promise((z) => { go = z; }), at = new Promise((z) => { reached = z; });
+      eng.store.audit = async (line) => { if (line.op === 'reconcile-outcome') { reached(); await held; } return audit(line); };
+      const run = eng.reconcile(id);
+      await Promise.race([at, run]);
+      for (let i = 0; i < 5; i++) await new Promise((z) => setImmediate(z));
+      const during = item(); go();
+      const rc = await run; eng.store.audit = audit;
+      out[what] = { before, during, after: item(), state: rc.state, resolved: rc.resolved };
+    }
+    eng.stop();
+    return out;
+  };
+  const both = (o, during) => ['reaction', 'recall'].every((k) => o[k] && o[k].before === 'open' && o[k].during === during && o[k].after === 'done' && o[k].resolved === true && o[k].state === 'failed');
+  const gi = await itemWhileTheLineWaits('r478-item');
+  ok(both(gi, 'done'), 'r15646 (7) «Check outcome» of a lost reaction and a lost recall closes the person\'s item in the settle\'s own turn — the outcome\'s log line still waits', JSON.stringify(gi));
+  const LAST = "{ answer: landed ? 'landed' : 'not-landed', n, ", NEXT = ': true });\n    await retractUnknownItem(p1);';
+  const late = engineOver(['reaction', 'recall'].reduce((t, k) => anchored(t, LAST + k + NEXT, `${LAST}${k}: true });\n    await told;\n    await retractUnknownItem(p1);`, 'item-after-the-line'), outSrc), 'item-after-the-line');
+  const ri = await itemWhileTheLineWaits('r478-item-red', late);
+  ok(both(ri, 'open'), 'RED (the wait put before the retraction): the item stands open for as long as the log line waits', JSON.stringify(ri));
+}
 // THE CONTROL (spec §7.1): an engine copy whose `off` line is gone creates the proposal the row forbids
 {
   const { mutantCopies } = await import('./mutant-copy.mjs');

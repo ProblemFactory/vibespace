@@ -1059,7 +1059,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const st = await fs.promises.stat(fp).catch(unless('ENOENT', 'ENOTDIR'));
       if (st && !st.size && goneAccounts.has(adapterId)) await fs.promises.unlink(fp).catch(unless('ENOENT'));
       for (let d = path.dirname(fp); d.startsWith(msgsDir + path.sep) && goneAccounts.has(adapterId); d = path.dirname(d)) if (!(await fs.promises.rmdir(d).then(() => true, (e) => { if (e && e.code === 'ENOENT') return true; return unless('ENOTEMPTY', 'EEXIST')(e); }))) break;   // only an empty one goes
-    } catch (e) { warn(`[channels] ${adapterId}: what a late write of the removed account made could not be taken away (${(e && e.code) || (e && e.message) || e})`); }
+    } catch (e) { warn(`[channels] ${adapterId}: what a late write of the removed account made could not be taken away (${(e && (e.code || e.name)) || 'error'})`); }
   }
   /** the log's folder, made when it is not there → false: the account was removed meanwhile (nothing of it is left) */
   async function logFolder(adapterId, fp, gone) {
@@ -4779,6 +4779,14 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   let auditRolling = null;   // the old day's file on its way to the archive
   let auditRefused = null;   // the code of the write that failed, until a line lands
   const auditLines = (n) => `${n} line${n === 1 ? '' : 's'}`;
+  /** WHAT A STOP COULD NOT WRITE, with its count (主开发 r15483 (4) / r15646 (6)) — whatever end the append had: refused by the disk, given up with its
+   *  lane (another write held it for the whole bound) or with its thread. Said again only when more lines are left */
+  let auditLost = 0;
+  function auditLeft(code) {
+    auditRefused = code;   // nobody waits on for a line of a stopped store
+    if (auditQ.length > auditLost) warn(`[channels] audit.ndjson: ${auditLines(auditQ.length)} not written as the hub stops (${code})`);
+    auditLost = auditQ.length;
+  }
   function auditBytes({ sync = false } = {}) {
     if (!auditQ.length) return null;
     if (auditRolling && !sync) return LATER;
@@ -4789,12 +4797,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   function auditWritten(ok, err) {
     const n = auditSent; auditSent = 0;
     if (ok && n) {
-      auditDay = auditQ[n - 1].day; auditQ.splice(0, n);
+      auditDay = auditQ[n - 1].day; auditQ.splice(0, n); auditLost = Math.min(auditLost, auditQ.length);
       if (auditRefused) { auditRefused = null; warn(`[channels] audit.ndjson is written again — ${auditLines(n)} that ${n === 1 ? 'was' : 'were'} owed ${n === 1 ? 'is' : 'are'} in it`); }
       if (auditQ.length && !closed) auditAsk();
-    } else if (!ok && !(err && err.code === 'EDROPPED') && (!auditRefused || closed)) {
+    } else if (!ok && closed) auditLeft(String((err && (err.code || err.name)) || 'error').slice(0, 40));
+    else if (!ok && !(err && err.code === 'EDROPPED') && !auditRefused) {
       auditRefused = String((err && (err.code || err.name)) || 'error').slice(0, 40);
-      warn(closed ? `[channels] audit.ndjson: ${auditLines(auditQ.length)} not written as the hub stops (${auditRefused})` : `[channels] audit.ndjson not written (${auditRefused}) — the acts go on, ${auditLines(auditQ.length)} owed, written when the disk takes them again`);
+      warn(`[channels] audit.ndjson not written (${auditRefused}) — the acts go on, ${auditLines(auditQ.length)} owed, written when the disk takes them again`);
     }
   }
   /** the old day's file → `archive/audit-<day>.ndjson`: a rename while no shard of that day stands; a shard that stands takes the file's
@@ -4814,12 +4823,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         await P.appendFile(shardOf(d), await P.readFile(at));
         await P.unlink(at);
       }
-    } catch (e) { warn(`[channels] audit roll failed: ${(e && (e.code || e.message)) || e} — the lines go on in the file as it stands`); }
+    } catch (e) { warn(`[channels] audit roll failed: ${(e && (e.code || e.name)) || 'error'} — the lines go on in the file as it stands`); }
   }
   function auditAsk() {
     if (auditDay === null) auditDay = auditDayOnDisk() || auditQ[0].day;
     if (!closed && !auditRolling && auditQ[0].day !== auditDay) auditRolling = auditRoll(auditDay).then(() => { auditRolling = null; if (auditQ.length) { auditDay = auditQ[0].day; if (!closed) auditAsk(); } });
-    try { owe(auditFile, { name: 'channels-audit.write', produce: auditBytes, act: true, flushed: false, onWritten: auditWritten }); } catch { /* after the close: its line is said (auditWritten) */ }
+    try { owe(auditFile, { name: 'channels-audit.write', produce: auditBytes, act: true, flushed: false, onWritten: auditWritten }); } catch (e) { auditLeft(String((e && (e.code || e.name)) || 'error')); }   // after the close alone (writeNow): the count is said
   }
   function auditLater(rec) {
     const t = now();
@@ -4960,6 +4969,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   let gr = grLoad.value;
   let grChain = Promise.resolve();
   // channel-store-off-loop (commit 1): a group verb and a report's marker are acts — DURABLE, the promise means on disk
+  // B-0ec4: a closure that changed nothing answers `groups.unchanged` — nothing is written for it; what was owed before it is still waited for
+  const GROUPS_UNCHANGED = Symbol('unchanged');
   // B-574d: a verb's body may WAIT (its line in the group's log is written first, off the loop); the next body waits for it. THE LAW OF
   // SUCH A BODY: what it changes in `gr` it changes after its last wait, in one turn — a write of an older change owed meanwhile, and
   // every reader, meets the groups as they were before the verb or after it, never between (src/server/groups-engine.js)
@@ -5303,7 +5314,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     stampsFlush();
     // channel-store-off-loop (commit 1): every file this store handed to the writer, through it now (a suite that reads
     // the file after close reads its last bytes)
-    for (const f of moved) { if (f === stampsFile) continue; try { writeNow(f); } catch (e) { warn(`[channels] ${f} not written at close: ${(e && e.message) || e}`); } }
+    for (const f of moved) { if (f === stampsFile) continue; try { writeNow(f); } catch (e) { if (f === auditFile) auditLeft(String((e && (e.code || e.name)) || 'error')); warn(`[channels] ${f} not written at close: ${(e && e.message) || e}`); } }
     journalFd = FC.closeWritten(journalFd, 'the channels journal', (l) => warn(`[channels] ${l}`));   // B-15ac: said, never swallowed; the number forgotten
     paceFlush();
     dispatchFlush();
