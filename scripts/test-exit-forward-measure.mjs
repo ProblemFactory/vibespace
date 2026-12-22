@@ -63,6 +63,9 @@ const pressAt = ([x, y]) => xdo('mousemove', x, y, 'click', 1);
 const findBack = async (cache) => {
   const w = await evalJs('({ x: screenX, y: screenY, bars: outerHeight - innerHeight })');   // before the phone's metrics take the page over
   await phone();
+  // test-architecture §47: the shared idiom before this search's own navigates (launch() in the world module adds it too: the same keys), taken away at its end
+  const pre = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
+  const said = async (r) => { await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: pre.identifier }); return r; };
   const show = async (tag) => { await cdp('Page.navigate', { url: `${AUX}/plain-find-${cache}-${tag}` }); await sleep(600); await tapAt(191, 300); return (await nav()).index; };
   await show('a'); let top = await show('b');
   const tried = [];
@@ -75,10 +78,10 @@ const findBack = async (cache) => {
     if (step !== -1) continue;
     await pressAt(at); await sleep(700);
     const again = (await nav()).index - top; tried.push(`${at.join(',')} again: ${again}`);
-    if (again === -1) return { at, tried, bars: w.bars };
+    if (again === -1) return said({ at, tried, bars: w.bars });
     top = await show('d');
   }
-  return { at: null, tried, bars: w.bars };
+  return said({ at: null, tried, bars: w.bars });
 };
 
 // ── ONE TRY, read: { left } | { stayed } | { exitLeft } (the exit's own back already stepped over the page's entry) | { no: why } ──
