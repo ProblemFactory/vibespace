@@ -19,7 +19,9 @@
 //    mark of a rewind (`rewound`, on every card it took back) and a turn's length (`meta`) are not in the card's own record. Whoever lets
 //    a card go keeps its `rewound`: without it a message taken back comes back as if it stood.
 //  · A ROW IS A CLAIM ABOUT THE PRODUCT. The suite proves it by a leg: the real maker draws the card, the list drops it, the real reader of
-//    its home gives it back. A row with no such leg says so in `unproved`, by name, and is never let go on the kind's word.
+//    its home gives it back. That the CLI WRITES the record is asked of real transcripts (主开发 r15629: which kinds were SEEN, a word a kind), kept in
+//    the suite. A row with no such leg, or whose record was not seen, says so in `unproved`, by name, and is never let go on the kind's
+//    word; one carrier of several that was not seen is named in `unseen`.
 //  · WHAT IS NOT KNOWN STAYS: a card no row knows, and a 'file' card of an agent whose manager stamps no record's uuid (`ids` false:
 //    CARD_UUID, today every agent but Claude Code) — no line of a file can be named for it. `only: 'no-ids'` = a kind only such an agent makes.
 //  · WHAT STILL WAITS IS NOT THIS TABLE'S: an open question, a running helper, an unread message, an open offer is OWED whatever its kind
@@ -56,7 +58,8 @@ const STORES = Object.freeze({
 const file = (kind, is, from, id, more = {}) => Object.freeze({ kind, is, home: 'file', from: Object.freeze(from), id, ...more });
 const kept = (kind, is, where, more = {}) => Object.freeze({ kind, is, home: 'kept', store: where, ...more });
 const stays = (kind, is, why, most, more = {}) => Object.freeze({ kind, is, home: 'stays', why, most, ...more });
-const NO_IDS_WHY = "its agent's cards carry no record's id: no line of a file can be named for it, and no wrapper keeps what it handed over";
+const NOT_SEEN = 'the maker and the reader agree on the record, but no real transcript was seen to hold one: that the CLI writes it is not proved';
+const NO_IDS_WHY ="its agent's cards carry no record's id: no line of a file can be named for it, and no wrapper keeps what it handed over";
 
 /** THE TABLE, read from the top: the FIRST row whose `is(card, its first block)` is true is the card's. */
 const ROWS = Object.freeze([
@@ -88,18 +91,18 @@ const ROWS = Object.freeze([
   file('model-fallback', notice('model-fallback'), ['assistant'], 'own'),
   file('model-refusal-fallback', notice('model-refusal-fallback'), ['system/model_refusal_fallback'], 'own', { less: Object.freeze(['cliText']) }),   // the rule's explanation: on the stream alone, by its maker's own note
   file('model-refusal-no-fallback', notice('model-refusal-no-fallback'), ['system/model_refusal_no_fallback'], 'own', { less: Object.freeze(['cliText']) }),
-  file('harness-notification', notice('harness-notification'), ['system/notification'], 'own'),
+  file('harness-notification', notice('harness-notification'), ['system/notification'], 'own', { unproved: NOT_SEEN }),
   file('record-not-read', says('record-not-read'), ['line'], 'own'),   // the reader's own stand-in for a line past its bound: the line is its record
   file('banner', (m, b) => m.noticeKind === 'harness-informational' && !b.say, ['system/informational'], 'own'),
   file('safety-stop', notice('safety-stop'), ['system/informational', 'user'], 'own'),
   file('away-summary', notice('away-summary'), ['system/away_summary'], 'own'),
-  file('code-change', notice('code-change-published'), ['system/code_change_published', 'pr-link'], 'other', { less: Object.freeze(['provider', 'action', 'branch']) }),   // the stream's record or the file's pointer: one fact, the pointer says less of it
-  file('rewound', notice('rewound'), ['last-prompt'], 'other'),   // live: the CLI's answer to the press; the file: its anchor row. A page that holds none of what was taken back says so, without the count
+  file('code-change', notice('code-change-published'), ['system/code_change_published', 'pr-link'], 'other', { unseen: Object.freeze(['system/code_change_published']), less: Object.freeze(['provider', 'action', 'branch']) }),   // the stream's record or the file's pointer: one fact, the pointer says less of it
+  file('rewound', notice('rewound'), ['last-prompt'], 'other', { unproved: NOT_SEEN }),   // a last-prompt row that says a rewind; live: the CLI's answer to the press; the file: its anchor row. A page that holds none of what was taken back says so, without the count
   file('hook', (m, b) => !!b.hookData && HOOK_FILE.includes(b.hookData.outcome), ['attachment/hook_success', 'attachment/hook_additional_context'], 'own'),
   file('hook-summary', hookCount, ['system/stop_hook_summary'], 'own'),
 
   // ── what neither holds ──
-  stays('hook/other', (m, b) => !!b.hookData, "the stream's own record of a hook (the file's record of it, if it has one, is another card under another id), or an attachment of a kind no transcript was seen to hold (hook_failure, hook_error, hook_system_message)", null),
+  stays('hook/other', (m, b) => !!b.hookData, "the stream's own record of a hook (the file's record of it, if it has one, is another card under another id), or an attachment no transcript was seen to hold (hook_failure, hook_error) or that no leg proves (hook_system_message)", null),
   stays('model-line', (m, b) => !!b.initData, "the stream's first record: never in the transcript", null),
   stays('result-line', (m, b) => plain(m, b) && (m.status === 'error' || m.status === 'interrupted'), "a turn's result («Error», «Interrupted», a late stop): never in the transcript", null),
   stays('auto-allow', says('bypass-auto-allow'), "VibeSpace's own record of an allow it wrote", null),

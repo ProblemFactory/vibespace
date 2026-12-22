@@ -297,7 +297,7 @@ const LEGS = [
     rows: [F(1, user('take this back', { promptSource: 'sdk' })), F(2, says('msg_b', [{ type: 'text', text: 'Taken.' }])), { type: 'last-prompt', rewound: true, cutUuid: uid(1), sessionId: SID }] },
   same('hook', 'attachment/hook_success', attach({ type: 'hook_success', hookName: 'PostToolUse:Bash', hookEvent: 'PostToolUse', stdout: 'the floor is dry', exitCode: 0 })),
   same('hook', 'attachment/hook_additional_context', attach({ type: 'hook_additional_context', content: ['<shed-notes> the key is on the nail'] })),
-  { kind: 'hook-summary', carrier: ['system/stop_hook_summary'], words: 'the stream names its counts in snake_case, which the maker does not read: the file says more than the live card', live: [L(1, sys('stop_hook_summary', { hook_count: 2, hook_infos: [{ command: 'node sweep.js' }, { command: 'node lock.js' }] }))],
+  { kind: 'hook-summary', carrier: ['system/stop_hook_summary'], words: 'the stream spells its counts in snake_case, and which spelling the maker reads is another suite\'s (test-unknown-records)', live: [L(1, sys('stop_hook_summary', { hook_count: 2, hook_infos: [{ command: 'node sweep.js' }, { command: 'node lock.js' }] }))],
     rows: [F(1, sys('stop_hook_summary', { hookCount: 2, hookInfos: [{ command: 'node sweep.js' }, { command: 'node lock.js' }] }))] },
 ];
 // what says WHERE and WHEN a card stands and not what it says: never compared (`meta` = the request's own facts, which the two carriers spell differently)
@@ -358,6 +358,13 @@ for (const leg of LEGS) await fileLeg(leg);
   const files = H.ROWS.filter((r) => r.home === 'file');
   const missing = files.filter((r) => !r.unproved && !(proved.has(r.kind) && r.from.every((f) => proved.get(r.kind).has(f)))).map((r) => `${r.kind}: ${r.from.filter((f) => !(proved.get(r.kind) || new Set()).has(f)).join(', ')}`);
   ok(missing.length === 0, `every «file» row is proved by a leg for each carrier it names, or says «not proved» (${files.length} rows; not proved: ${files.filter((r) => r.unproved).map((r) => r.kind).join(', ') || 'none'})`, missing);
+  // that the CLI writes the record at all: the kinds real transcripts were SEEN to hold (主开发 r15629: a word a kind, never a number). A
+  // carrier that was not seen is said on its row, never forgotten
+  const SEEN = Object.fromEntries(['user', 'assistant', 'attachment/queued_command', 'attachment/hook_success', 'attachment/hook_additional_context', 'system/local_command', 'system/informational', 'system/model_refusal_fallback',
+    'system/model_refusal_no_fallback', 'system/away_summary', 'system/stop_hook_summary', 'pr-link'].map((k) => [k, 'seen']).concat(['system/notification', 'system/code_change_published', 'last-prompt'].map((k) => [k, 'not seen'])));   // last-prompt: a row that says a rewind (a plain one was seen); «line» is no record of the CLI's
+  const notAsked = files.flatMap((r) => r.from.filter((f) => f !== 'line' && !SEEN[f]).map((f) => `${r.kind}: ${f}`));
+  const saidUnseen = files.filter((r) => { const none = r.from.filter((f) => SEEN[f] === 'not seen'), all = none.length === r.from.length; return J(all ? [] : none) !== J(r.unseen || []) || all !== !!r.unproved; }).map((r) => r.kind);
+  ok(notAsked.length === 0 && saidUnseen.length === 0, `a row whose record no real transcript was seen to hold says «not proved» (${files.filter((r) => r.unproved).map((r) => r.kind).join(', ')}), one carrier of several is named (${files.filter((r) => r.unseen).map((r) => `${r.kind}: ${r.unseen.join(', ')}`).join('; ')}), and no other row does`, { notAsked, saidUnseen });
   const unseen = files.flatMap((r) => (r.less || []).filter((k) => !(lessSeen.get(r.kind) || new Set()).has(k)).map((k) => `${r.kind}.${k}`));
   ok(unseen.length === 0, 'what a row says the file says less of really differs in a leg', unseen);
   const others = files.filter((r) => r.id === 'other' && !otherIds.has(r.kind)).map((r) => r.kind);
@@ -491,7 +498,7 @@ for (const r of LIVE_KEPT) {
   const block = { type: 'artifact', key: 'job:jb-0000abcd', kind: 'service', name: 'the shed page', path: '', firstAt: T0, state: 'running' }, v = sessionOf();
   N.feedArtifactCard(v, block);
   const c = v._normalizer.messages[0];
-  ok(!!c && kindOf(c) === 'artifact/service' && !!rowNamed.get('artifact/service').unproved && J(H.ROWS.filter((r) => r.unproved).map((r) => r.kind)) === J(['artifact/service']), '«artifact/service» has its own row and says it is not proved; no other row does', H.ROWS.filter((r) => r.unproved).map((r) => r.kind));
+  ok(!!c && kindOf(c) === 'artifact/service' && !!rowNamed.get('artifact/service').unproved && J(KEPT.filter((r) => r.unproved).map((r) => r.kind)) === J(['artifact/service']), '«artifact/service» has its own row and says it is not proved; no other row of a store does', KEPT.filter((r) => r.unproved).map((r) => r.kind));
 }
 
 // ═══ §5 WHAT STAYS ═══
