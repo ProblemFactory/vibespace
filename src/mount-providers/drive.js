@@ -12,6 +12,14 @@ module.exports = {
   rcloneType: 'drive',
   presetClient: { idAlone: true, reauthSwitch: true },   // D2: a custom client id alone is its identity; Re-authorize may switch the client
   driveModeDefault: 'mydrive',
+  // 主开发 r15291 (2): this storage signs in with the Google client ALL rclone users share — no client of its own, no preset the hub would take
+  // (MountManager._driveClient's rule), none its token was minted under, no service account among its extra options. The cell is the way out
+  // it can take: 'presets' (the instance has some) or 'none'. A submount signs in through its storage: that row says it
+  listFields(m, x) {
+    const MM = x.constructor;
+    if (m.parentId || !m.tokenEnc || m.clientId || m.mintedClient || Object.keys(m.extraParamsEnc || {}).some((k) => /^(client_id|service_account_file|service_account_credentials|env_auth)$/i.test(k)) || MM._driveClient(m)) return {};
+    return { sharedClient: MM.drivePresets().length ? 'presets' : 'none' };
+  },
   sharedDrives: true,     // listSharedDrives (`rclone backend drives`)
   oauthBacked: () => true,
   mintedClient: () => true,   // B-e40d: a preset-backed record names the OAuth client its token was minted under (MountManager.refreshClient)
@@ -157,7 +165,15 @@ module.exports = {
     driveReauth: true, presets: true,
     clientSwitch: { identity: 'id', customStart: true, authBase: '/api/mounts/gdrive-auth' },
     widgets: ['drive-connect', 'shared-drives'],
-    submit: { client: { choice: 'clientChoice' }, drop: ['clientChoice'] },
+    // r15291 (2): the own client chosen with an empty field — the hub would sign in with the shared one and say nothing
+    submit: { client: { choice: 'clientChoice', need: { shared: i18nKey('Enter the client ID and secret first, or choose the built-in client.'), preset: i18nKey('Enter the client ID and secret first, or choose a preset.') } }, drop: ['clientChoice'] },
+    // r15291 (2): the row's quiet line, by the list cell `sharedClient`. The date is the one the program's own notice (v1.76.1) and its maintainer
+    // (2026-11-26) name; the page still says «during 2026», their older word
+    sharedClient: {
+      page: 'https://rclone.org/drive/#making-your-own-client-id',
+      none: i18nKey('This storage signs in to Google with a client that all rclone users share; it will be heavily rate limited from 1 April 2027. When no file waits to be uploaded, enter your own OAuth client in Edit and sign in again.'),
+      presets: i18nKey('This storage signs in to Google with a client that all rclone users share; it will be heavily rate limited from 1 April 2027. When no file waits to be uploaded, choose a preset or enter your own OAuth client in Edit, and sign in again.'),
+    },
     child: {
       path: { key: 'driveFolder', label: i18nKey('Folder path'), placeholder: 'My Folder/sub' },
       extra: [
@@ -192,9 +208,10 @@ module.exports = {
     connect: [
       { key: 'token', label: i18nKey('Google Drive access'), type: 'textarea', placeholder: i18nKey('press “Connect Google Drive” — no terminal needed'), hint: i18nKey('Advanced: you can also paste the JSON from `rclone authorize "drive"` run elsewhere.') },
       { key: 'driveFolder', label: i18nKey('Folder (optional, blank = whole Drive)'), placeholder: 'Projects/Data' },
-      { key: 'clientChoice', label: i18nKey('OAuth client'), type: 'select', clients: { builtin: i18nKey('Built-in client (rclone shared — being retired by Google)') }, value: { preset: '' },
+      { key: 'clientChoice', label: i18nKey('OAuth client'), type: 'select', clients: { builtin: i18nKey('Built-in client (shared by all rclone users)') }, value: { preset: 'custom' },   // r15291 (2): the own client first, the shared one last
         // lane cluster-presets (P3): no company client is SAID, never just an absent option
-        hint: { presets: i18nKey('Pick the preset matching your Google account\'s organization; external accounts may see a one-time "unverified app" warning.'), none: i18nKey('The built-in client connects right away; its quota is shared with everyone, so for heavy use bring your own client.') } },
+        hint: { presets: i18nKey('Pick the preset matching your Google account\'s organization; external accounts may see a one-time "unverified app" warning.'), none: [i18nKey('The built-in client comes last: all rclone users share it, and it will be heavily rate limited from 1 April 2027.'), i18nKey('How to make your own: rclone.org/drive')],
+          shared: i18nKey('The built-in client comes last: all rclone users share it, and it will be heavily rate limited from 1 April 2027.') } },   // `shared`: presets, none of them the hub's own pick — said below their sentence
       { key: 'clientId', label: i18nKey('Custom OAuth client ID'), placeholder: '….apps.googleusercontent.com', when: { clientChoice: 'custom' } },
       { key: 'clientSecret', label: i18nKey('Custom OAuth client secret'), type: 'password', when: { clientChoice: 'custom' } },
       { key: 'driveMode', label: i18nKey('Cloud-side scope'), type: 'select',

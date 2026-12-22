@@ -3054,7 +3054,13 @@ export default {
   "Comma-separated absolute path prefixes a manager agent may use for a group's context folder / auto-include folders (~ = your home). Keeps agents from pointing context injection at arbitrary paths.": "组管理员 agent 可用于组的共享上下文目录/自动包含文件夹的绝对路径前缀（逗号分隔，~ = 你的主目录）。防止 agent 把上下文注入指向任意路径。",
   "Agent permissions": "Agent 权限",
   "OAuth client": "OAuth 客户端",
-  "Built-in client (rclone shared — being retired by Google)": "内置客户端（rclone 共享——Google 正在退役）",
+  "Built-in client (shared by all rclone users)": "内置客户端（所有 rclone 用户共用）",   // r15291 (2) (lane bl-storage)
+  "The built-in client comes last: all rclone users share it, and it will be heavily rate limited from 1 April 2027.": "内置客户端排在最后：它由所有 rclone 用户共用，从 2027 年 4 月 1 日起会被严格限速。",   // r15291 (2) (lane bl-storage)
+  "How to make your own: rclone.org/drive": "如何创建自己的客户端：rclone.org/drive",   // r15291 (2) (lane bl-storage)
+  "Enter the client ID and secret first, or choose the built-in client.": "请先填写客户端 ID 和密钥，或选择内置客户端。",   // r15291 (2) (lane bl-storage)
+  "Enter the client ID and secret first, or choose a preset.": "请先填写客户端 ID 和密钥，或选择一个预设。",   // r15291 (2) (lane bl-storage)
+  "This storage signs in to Google with a client that all rclone users share; it will be heavily rate limited from 1 April 2027. When no file waits to be uploaded, enter your own OAuth client in Edit and sign in again.": "这个存储登录 Google 用的是所有 rclone 用户共用的客户端，从 2027 年 4 月 1 日起会被严格限速。等没有文件待上传时，在“编辑”里填入你自己的 OAuth 客户端，再重新登录。",   // r15291 (2) (lane bl-storage)
+  "This storage signs in to Google with a client that all rclone users share; it will be heavily rate limited from 1 April 2027. When no file waits to be uploaded, choose a preset or enter your own OAuth client in Edit, and sign in again.": "这个存储登录 Google 用的是所有 rclone 用户共用的客户端，从 2027 年 4 月 1 日起会被严格限速。等没有文件待上传时，在“编辑”里选一个预设或填入你自己的 OAuth 客户端，再重新登录。",   // r15291 (2) (lane bl-storage)
   "Custom (own client id/secret)": "自定义（自己的 client id/secret）",
   "Pick the preset matching your Google account\'s organization; external accounts may see a one-time \"unverified app\" warning.": "选择与你 Google 账号所属组织匹配的预设；外部账号可能会看到一次“未验证应用”警告。",
   "Custom OAuth client ID": "自定义 OAuth client ID",
@@ -16938,7 +16944,6 @@ export default {
   "Sign in to your Claude account to start a conversation.": "登录你的 Claude 账号后才能开始对话。",
   "Sign in with your Claude account — the browser comes back here when it is done.": "用你的 Claude 账号登录，浏览器里完成后会自动回到这里。",
   "Sign up at claude.ai": "去 claude.ai 注册",
-  "The built-in client connects right away; its quota is shared with everyone, so for heavy use bring your own client.": "用内置客户端即可连接；它和其他人共用配额，用量大时可改用你自己的客户端。",
   "The key lives on its Integrations card — this section never holds it.": "密钥保存在它的集成卡片里——这一节从不保存它。",
   "This folder is empty — {n} hidden files": "这个文件夹是空的（{n} 个隐藏文件）",
   "This is a company app: its admin adds the address.": "这是公司应用：地址由它的管理员添加。",

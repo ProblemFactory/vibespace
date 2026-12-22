@@ -3055,7 +3055,13 @@ export default {
   "Comma-separated absolute path prefixes a manager agent may use for a group's context folder / auto-include folders (~ = your home). Keeps agents from pointing context injection at arbitrary paths.": "管理者エージェントがグループの共有コンテキスト/自動インクルードフォルダに使える絶対パス接頭辞（カンマ区切り、~ = ホーム）。任意のパスへのコンテキスト注入を防ぎます。",
   "Agent permissions": "エージェント権限",
   "OAuth client": "OAuth クライアント",
-  "Built-in client (rclone shared — being retired by Google)": "内蔵クライアント（rclone 共有——Google が廃止予定）",
+  "Built-in client (shared by all rclone users)": "内蔵クライアント（rclone の利用者全員で共有）",   // r15291 (2) (lane bl-storage)
+  "The built-in client comes last: all rclone users share it, and it will be heavily rate limited from 1 April 2027.": "内蔵クライアントは最後に並んでいます。rclone の利用者全員で共有しており、2027 年 4 月 1 日から厳しくレート制限されるためです。",   // r15291 (2) (lane bl-storage)
+  "How to make your own: rclone.org/drive": "自分のクライアントの作り方：rclone.org/drive",   // r15291 (2) (lane bl-storage)
+  "Enter the client ID and secret first, or choose the built-in client.": "先にクライアント ID とシークレットを入力するか、内蔵クライアントを選んでください。",   // r15291 (2) (lane bl-storage)
+  "Enter the client ID and secret first, or choose a preset.": "先にクライアント ID とシークレットを入力するか、プリセットを選んでください。",   // r15291 (2) (lane bl-storage)
+  "This storage signs in to Google with a client that all rclone users share; it will be heavily rate limited from 1 April 2027. When no file waits to be uploaded, enter your own OAuth client in Edit and sign in again.": "このストレージは、rclone の利用者全員で共有するクライアントで Google にサインインしています。このクライアントは 2027 年 4 月 1 日から厳しくレート制限されます。アップロード待ちのファイルがなくなったら、「編集」で自分の OAuth クライアントを入力し、もう一度サインインしてください。",   // r15291 (2) (lane bl-storage)
+  "This storage signs in to Google with a client that all rclone users share; it will be heavily rate limited from 1 April 2027. When no file waits to be uploaded, choose a preset or enter your own OAuth client in Edit, and sign in again.": "このストレージは、rclone の利用者全員で共有するクライアントで Google にサインインしています。このクライアントは 2027 年 4 月 1 日から厳しくレート制限されます。アップロード待ちのファイルがなくなったら、「編集」でプリセットを選ぶか自分の OAuth クライアントを入力し、もう一度サインインしてください。",   // r15291 (2) (lane bl-storage)
   "Custom (own client id/secret)": "カスタム（自分の client id/secret）",
   "Pick the preset matching your Google account\'s organization; external accounts may see a one-time \"unverified app\" warning.": "Google アカウントの組織に合うプリセットを選択。外部アカウントには一度だけ「未確認のアプリ」警告が表示されることがあります。",
   "Custom OAuth client ID": "カスタム OAuth client ID",
@@ -16937,7 +16943,6 @@ export default {
   "Sign in to your Claude account to start a conversation.": "会話を始めるには Claude アカウントにサインインしてください。",
   "Sign in with your Claude account — the browser comes back here when it is done.": "Claude アカウントでサインインします。終わるとブラウザーはここに戻ります。",
   "Sign up at claude.ai": "claude.ai で登録",
-  "The built-in client connects right away; its quota is shared with everyone, so for heavy use bring your own client.": "内蔵クライアントですぐ接続できます。クォータは全員で共有なので、たくさん使うなら自分のクライアントを使ってください。",
   "The key lives on its Integrations card — this section never holds it.": "キーは連携カードにあります — このセクションには保存されません。",
   "This folder is empty — {n} hidden files": "このフォルダーは空です（隠しファイル {n} 件）",
   "This is a company app: its admin adds the address.": "これは会社のアプリです。アドレスはその管理者が追加します。",

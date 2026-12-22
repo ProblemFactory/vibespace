@@ -33,6 +33,11 @@
 //    identically (D2 changes what Save does, not what Edit draws). The switch
 //    dialog's skeleton equals the plain re-authorize dialog's. Screenshots:
 //    MDLG_SHOT_DIR=<dir>.
+// §4 主开发 r15291 (2): Connect storage × Google Drive by what the instance holds (no preset · one · one named default · several, none
+//    default): the shared Google client last, and no choice where the hub takes a preset all the same (r15309 (5)); the own client first and
+//    chosen where there is no preset; its two fields empty ⇒ the sign-in button and Connect refuse by name, nothing is asked. THE ROW of a
+//    storage on that client: one quiet line. PICTURES of the row and of the dialog without a preset, in English, Chinese and Japanese:
+//    VS_UI_SHOTS_DIR/test-mounts-dialog-extract (the kit's --shots), else MDLG_SHOT_DIR.
 //
 //   node scripts/test-mounts-dialog-extract.mjs      (SKIPs without chrome)
 import { spawn, execFileSync } from 'node:child_process';
@@ -112,6 +117,10 @@ fs.writeFileSync(entry, `
 import { installSidebarMounts } from ${JSON.stringify(path.join(REPO, 'src/lib/sidebar-mounts.js'))};
 import { installBaseline } from ${JSON.stringify(FIXTURE)};
 const [variant, scenario] = (location.hash.slice(1) || 'A:connect-drive').split(':');
+// the instance's presets, by scenario (r15291 (2)): §1's Connect dialogs hold ONE — the pre-extraction blocks draw a hint as one line, and
+// several presets now say two; §3's Edit dialogs hold two (a switch between them); §4 names its own state
+const P = (...l) => l.map(([key, label]) => ({ key, label })), ACME = ['acme', 'Acme Workspace'], LAB = ['lab', 'Research Lab'];
+const PRESETS = { 'google-none': [], 'google-one': P(ACME), 'google-default': P(ACME, ['default', 'Company']), 'google-several': P(ACME, LAB) }[scenario.split('~')[0]] || (scenario.startsWith('edit-') ? P(ACME, LAB) : P(ACME));
 const J = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
 // chunk 4 (D2): the stub RECORDS every call (url, method, parsed body) and
 // serves the two Edit dialogs' decrypted configs; a consent "lands" when the
@@ -125,7 +134,7 @@ window.fetch = async (url, opts = {}) => {
   const u = String(url);
   let body = null; try { body = opts.body ? JSON.parse(opts.body) : null; } catch {}
   window.__calls.push({ url: u, method: opts.method || 'GET', body });
-  if (u.includes('/api/mounts/drive-defaults')) return J({ presets: [{ key: 'acme', label: 'Acme Workspace' }, { key: 'lab', label: 'Research Lab' }] });
+  if (u.includes('/api/mounts/drive-defaults')) return J({ presets: PRESETS });
   if (u.includes('/gdrive-auth/start') || u.includes('/gmail-auth/start')) return J({ url: 'https://login.example.test/oauth2/authorize?client_id=vs-test&state=s-1234&redirect_uri=http%3A%2F%2F127.0.0.1%3A53682%2F' });
   if (u.includes('/gdrive-auth/status')) return J(window.__statusToken ? { active: false, token: window.__statusToken } : { running: true });
   if (u.includes('/gmail-auth/status')) return J(window.__statusToken ? { running: false, token: window.__statusToken } : { running: true });
@@ -158,6 +167,32 @@ const setSel = (key, v) => { const el = s._lastMountsDialog.inputs[key]; el.valu
         for (let i = 0; i < 50 && !document.querySelector('.dialog-overlay .mounts-oauth-link'); i++) await sleep(20);
       }
       if (scenario === 'connect-s3-advanced') { setSel('type', 's3'); document.querySelector('.dialog-overlay details.mounts-advanced').open = true; }
+    }
+    // §4 (r15291 (2)): the storage's row — on the shared client, and after it has another
+    let google = null;
+    if (scenario.startsWith('google-row')) {
+      const box = document.createElement('div'); box.className = 'mounts-panel'; box.style.cssText = 'position:absolute;left:0;top:0;width:340px;padding:10px;background:var(--bg-secondary);'; document.body.appendChild(box);
+      const M = { id: 'm1', name: 'team-drive', type: 'drive', mode: 'rw', path: '/mnt/team-drive', source: 'Google Drive', mounted: true, childCount: 0 };
+      const on = s._buildMountRow({ ...M, sharedClient: 'none' }), off = s._buildMountRow(M); box.append(on); if (scenario === 'google-row') box.append(off);
+      const line = on.querySelector('.mounts-sharedclient'), probe = document.createElement('span'); probe.style.color = 'var(--text-secondary)'; box.appendChild(probe);
+      google = { text: line ? line.textContent : '', title: line ? line.title : '', quiet: !!line && getComputedStyle(line).color === getComputedStyle(probe).color, wide: line ? line.scrollWidth <= line.clientWidth + 1 : false, off: off.querySelectorAll('.mounts-sharedclient').length, badges: on.querySelectorAll('.mounts-badge').length }; probe.remove();
+    }
+    // Google Drive picked; what the client list holds; then, where the own client is chosen, both doors with its fields empty
+    if (scenario.startsWith('google-') && !scenario.startsWith('google-row')) {
+      await s._showAddMountDialog(); setSel('type', 'drive'); await sleep(30);
+      const ctx = s._lastMountsDialog, sel = ctx.inputs.clientChoice, seen = (el) => !!el && el.offsetParent !== null, hints = () => [...document.querySelectorAll('.dialog-overlay .mounts-field-hint')].filter(seen).map((x) => x.textContent);
+      google = { order: [...sel.options].map((o) => o.value || 'shared'), names: [...sel.options].map((o) => o.textContent), value: sel.value || 'shared', idSeen: seen(ctx.inputs.clientId), secretSeen: seen(ctx.inputs.clientSecret), hints: hints() };
+      if (scenario === 'google-none') {
+        const n0 = window.__calls.length, asked = () => window.__calls.slice(n0).filter((c) => c.url.endsWith('-auth/start') || (c.method === 'POST' && c.url.endsWith('/api/mounts'))).length;
+        const wrap = [...document.querySelectorAll('.dialog-overlay .mounts-drive-connect')].find((w) => w.style.display !== 'none'), btn = wrap.querySelector('button');
+        btn.click(); await sleep(50); google.pressed = { said: wrap.querySelector('.mounts-field-hint').textContent, again: !btn.disabled, asked: asked() };
+        ctx.inputs.token.value = '{"access_token":"T"}'; const go = document.querySelector('.dialog-overlay .dialog-actions .btn-create');
+        go.click(); await sleep(50); google.submitted = { said: document.querySelector('.dialog-overlay .cfg-err').textContent, open: seen(sel), asked: asked() };
+        ctx.inputs.clientId.value = 'cid.apps.example.test'; ctx.inputs.clientSecret.value = 'sec'; btn.click();
+        for (let i = 0; i < 50 && !asked(); i++) await sleep(20);
+        const st = window.__calls.slice(n0).find((c) => c.url.endsWith('-auth/start')); google.withBoth = st ? st.body : null;
+      }
+      if (scenario.endsWith('~draw')) sel.scrollIntoView({ block: 'center' });
     }
     if (scenario === 'add-child-drive') s._showAddChildDialog({ id: 'c1', name: 'team-drive', type: 'drive' });
     if (scenario === 'import-share') s._showImportShareDialog();
@@ -238,7 +273,7 @@ const setSel = (key, v) => { const el = s._lastMountsDialog.inputs[key]; el.valu
     // 'mount-submount-dialog', Import share link 'share-import-dialog' — where the pre-extraction blocks used the shared
     // 'mounts-dialog-overlay'; the root's id is the caller's, not what the dialog DRAWS: it is set aside before the compare)
     const html = dlg ? dlg.outerHTML.replace(' id="' + dlg.id + '"', ' id="(set by the caller)"') : null;
-    window.__state = { html, after, calls: window.__calls, pathInputs: window.__pathInputs, fieldDrawn: !!window.__pathFieldSeen };
+    window.__state = { html, after, google, calls: window.__calls, pathInputs: window.__pathInputs, fieldDrawn: !!window.__pathFieldSeen };
   } catch (e) { window.__state = { error: e.message + ' | ' + e.stack }; }
 })();
 `);
@@ -316,13 +351,13 @@ const diffPixels = (a, b) => {
   let n = 0; for (let i = 0; i < a.px.length; i += a.bpp) { for (let k = 0; k < a.bpp; k++) if (a.px[i + k] !== b.px[i + k]) { n++; break; } }
   return n;
 };
-const render = async (variant, scenario) => {
+const render = async (variant, scenario, clip = null) => {
   // variant O = the §3 control bundle (the patched copy); it runs the A path of the entry
   await cdp('Page.navigate', { url: variant === 'O' ? `file://${path.join(D, 't-old.html')}#A:${scenario}` : `file://${path.join(D, 't.html')}#${variant}:${scenario}` });
   // a hash-only change would not reload; navigate via about:blank between shots
   let st = null;
   for (let i = 0; i < 100 && !st; i++) { await sleep(50); st = await evalJs('window.__state || null'); }
-  const shot = await cdp('Page.captureScreenshot', { format: 'png' });
+  const shot = await cdp('Page.captureScreenshot', { format: 'png', ...(clip ? { clip } : {}) });
   await cdp('Page.navigate', { url: 'about:blank' }); await sleep(50);
   return { st, png: Buffer.from(shot.data, 'base64') };
 };
@@ -419,6 +454,35 @@ console.log('\n§3 D2 — the storage Edit dialog: switching the OAuth client op
   ok(!!inf.st?.html && gateOf(/mounts-oauth-link/.test(inf.st.html)) && skel(inf.st.html) === skel(plain.st?.html),
     'edit-switch-drive-inflight: the switch dialog has the plain re-authorize dialog\'s exact skeleton (same shared component; only the hint names the new client)');
   if (process.env.MDLG_SHOT_DIR) for (const [n, r] of [['edit-drive', dA], ['switch-reauth', inf], ['switch-landed', sw]]) fs.writeFileSync(path.join(process.env.MDLG_SHOT_DIR, `d2-${n}.png`), r.png);
+}
+
+// ── §4 主开发 r15291 (2) (the owner's word, 2026-12-22): the Google client ALL rclone users share stands last in Connect storage ──
+console.log('\n§4 Connect storage × Google Drive: the shared client last, by what the instance holds');
+{
+  const LAST = /comes last: all rclone users share it, and it will be heavily rate limited from 1 April 2027/, HOW = /How to make your own: rclone\.org\/drive/, NEED = 'Enter the client ID and secret first, or choose the built-in client.';
+  const g = {}; for (const k of ['none', 'one', 'default', 'several', 'row']) { const r = await render('A', 'google-' + k); g[k] = r.st?.google || { error: r.st?.error || 'no state' }; }
+  const say = (o) => JSON.stringify(o).slice(0, 700), has = (o, re) => (o.hints || []).filter((h) => re.test(h)).length;
+  ok(String(g.none.order) === 'custom,shared' && g.none.value === 'custom' && g.none.idSeen === true && g.none.secretSeen === true && has(g.none, LAST) === 1 && has(g.none, HOW) === 1,
+    'no preset: the own client first and chosen, its two fields open; the shared one last; the line why, and where to make one', say(g.none));
+  ok(gateOf(Array.isArray(g.none.names)) && g.none.names[1] === 'Built-in client (shared by all rclone users)' && verdictOf(!/retired/.test(g.none.names.join())), 'the shared client is named by what it is, no longer «being retired»', say(g.none.names));
+  ok(g.none.pressed?.said === NEED && g.none.pressed.again === true && g.none.pressed.asked === 0, 'the sign-in button with the own client\'s fields empty: refused by name, no sign-in is asked, the button stays', say(g.none.pressed));
+  ok(g.none.submitted?.said === NEED && g.none.submitted.open === true && g.none.submitted.asked === 0, '…and Connect the same: the dialog stays, nothing is saved', say(g.none.submitted));
+  ok(g.none.withBoth?.clientId === 'cid.apps.example.test' && g.none.withBoth.clientSecret === 'sec' && !g.none.withBoth.clientPreset, '…with both filled the sign-in starts under that client', say(g.none.withBoth));
+  ok(String(g.one.order) === 'acme,custom' && g.one.value === 'acme' && g.one.idSeen === false && has(g.one, LAST) === 0 && String(g.default.order) === 'acme,default,custom' && g.default.value === 'acme' && has(g.default, LAST) === 0,
+    'one preset, or one named default: the preset stays chosen, and the shared client, which the hub would not use, is no choice', say([g.one, g.default]));
+  ok(String(g.several.order) === 'acme,lab,custom,shared' && g.several.value === 'acme' && has(g.several, LAST) === 1 && has(g.several, HOW) === 0, 'several presets, none default: the presets first, and the line why below their own sentence', say(g.several));
+  ok(/^This storage signs in to Google with a client that all rclone users share; it will be heavily rate limited from 1 April 2027\. /.test(g.row.text || '') && g.row.title === 'https://rclone.org/drive/#making-your-own-client-id' && g.row.quiet === true && g.row.wide === true && g.row.badges === 0 && g.row.off === 0,
+    'the row: one line in the note\'s colour, whole inside a narrow panel, no badge, the steps\' address as its title; gone when the storage has another client', say(g.row));
+  const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-mounts-dialog-extract') : process.env.MDLG_SHOT_DIR || null;
+  if (SHOTS) {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    for (const lang of ['en', 'zh', 'ja']) {
+      const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {}` });
+      for (const k of ['none', 'row']) { const r = await render('A', `google-${k}~draw`, k === 'row' ? { x: 0, y: 0, width: 370, height: 170, scale: 2 } : null); fs.writeFileSync(path.join(SHOTS, `connect-google-${k}-${lang}.png`), r.png); }
+      await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    }
+    console.log('  pictures: ' + fs.readdirSync(SHOTS).filter((f) => f.startsWith('connect-google-')).length);
+  }
 }
 
 // teardown: chrome writes into its profile until it is GONE — wait for the

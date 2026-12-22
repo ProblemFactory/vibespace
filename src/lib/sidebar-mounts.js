@@ -901,6 +901,16 @@ export function installSidebarMounts(Sidebar) {
           : tr('Files that were not uploaded: {n}. They are in {dir}, and VibeSpace will not upload them by itself.', { n: l.files, dir: l.folder });
         row.appendChild(ll);
       }
+      // 主开发 r15291 (2) (the owner's word, 2026-12-22): a storage on the Google client all rclone users share says so, quietly, and names the
+      // way out; its words and page are its provider row's, gone as soon as the storage has another client
+      const sc = m.sharedClient && this._providerRow(m.type).sharedClient;
+      if (sc && sc[m.sharedClient]) {
+        const gl = document.createElement('div');
+        gl.className = 'mounts-syncline mounts-sharedclient';
+        gl.textContent = tr(sc[m.sharedClient]);
+        gl.title = sc.page;
+        row.appendChild(gl);
+      }
       // lane vfs-cache-local: the cache's ONE line — only while it sits on a network filesystem (the dir in its title)
       if (m.cache && m.cache.why) {
         const cl = document.createElement('div');
@@ -1008,9 +1018,11 @@ export function installSidebarMounts(Sidebar) {
     _fieldOf(f, presets = [], typeId = null) {
       const o = { ...f };
       for (const k of ['label', 'placeholder']) if (typeof o[k] === 'string') o[k] = tr(o[k]);
-      if (o.hint && typeof o.hint === 'object') o.hint = presets.length ? o.hint.presets : o.hint.none;
+      const picks = !!this._hubPreset(presets);   // r15309 (5): the hub signs in with that preset where none is named — the built-in client is not reached, so it is no choice
+      if (o.hint && typeof o.hint === 'object') o.hint = !presets.length ? o.hint.none : o.hint.shared && !picks ? [o.hint.presets, o.hint.shared] : o.hint.presets;
+      if (Array.isArray(o.hint)) o.hint = o.hint.map((h) => tr(h));   // one line a fact
       if (typeof o.hint === 'string') o.hint = tr(o.hint);
-      if (o.clients) o.options = [...presets.map((p) => [p.key, tr('Preset: {name}', { name: p.label })]), ...(o.clients.builtin ? [['', tr(o.clients.builtin)]] : []), ['custom', tr('Custom (own client id/secret)')]];
+      if (o.clients) o.options = [...presets.map((p) => [p.key, tr('Preset: {name}', { name: p.label })]), ['custom', tr('Custom (own client id/secret)')], ...(o.clients.builtin && !picks ? [['', tr(o.clients.builtin)]] : [])];   // r15291 (2): the shared client stands last
       else if (o.options) o.options = [...o.options.map(([v, l]) => [v, tr(l)]), ...(o.hosts ? (this._hostsData?.hosts || []).map((h) => [h.id, h.name]) : [])];
       if (o.value && typeof o.value === 'object') o.value = presets[0]?.key || o.value.preset;
       if (o.autocomplete?.hostDir) { const k = o.autocomplete.hostDir; o.autocomplete = (inputs) => (inputs[k]?.value ? `/api/hosts/${inputs[k].value}/dir-complete` : '/api/hosts/none/dir-complete'); }
@@ -1111,6 +1123,15 @@ export function installSidebarMounts(Sidebar) {
       });
     },
 
+    /** The preset the hub signs in with where a record names none (MountManager._driveClient): the only one, or `default`; '' = none. */
+    _hubPreset(presets = []) { return presets.length === 1 ? presets[0].key : (presets.find((p) => p.key === 'default')?.key || ''); },
+    /** r15291 (2): the own client chosen with an empty field ⇒ the row's sentence (`submit.client.need`), else ''. Without it the hub signs in
+     *  with a client the person did not choose, and says nothing. `c` = the row's submit.client, `v` = the dialog's values. */
+    _ownClientNeed(c, v, presets = []) {
+      if (!c || !c.need || v[c.choice] !== 'custom' || (v[c.id || 'clientId'] && v[c.secret || 'clientSecret'])) return '';
+      return tr(this._hubPreset(presets) ? c.need.preset : c.need.shared);
+    },
+
     // D2 (docs/design-integrations-per-account.zh.md §6 — the storage side
     // adopts the channel accounts' rule: switching the client IS a
     // re-authorization). The client a Drive / Gmail record RESOLVES to, the
@@ -1125,7 +1146,7 @@ export function installSidebarMounts(Sidebar) {
       const sw = this._providerRow(cfg.type).clientSwitch;   // the row's D2 rule (client.clientSwitch)
       if (!sw || cfg.parentId || cfg.envLocked || cfg.origin === 'my-storage') return null;
       const type = cfg.type;
-      const fallback = presets.length === 1 ? presets[0].key : (presets.find((p) => p.key === 'default')?.key || '');
+      const fallback = this._hubPreset(presets);
       const of = (r) => {
         const custom = sw.identity === 'id' ? (r.clientId || '') : (r.clientId && (r.clientSecret || (r.held || []).includes('clientSecret')) ? r.clientId : '');   // a held secret counts (never sent)
         return custom ? `custom:${custom}` : `preset:${r.clientPreset || fallback}`;
@@ -3248,6 +3269,7 @@ export function installSidebarMounts(Sidebar) {
         for (const [to, from] of Object.entries(sub.orUndef || {})) v[to] = v[from] || undefined;
         Object.assign(v, sub.set || {});
         const c = sub.client;   // the OAuth-client choice: custom (the row's own id/secret keys, else the form's) or a preset
+        const need = this._ownClientNeed(c, v, presets); if (need) throw new Error(need);
         if (c && v[c.choice] === 'custom') { if (c.id) { v.clientId = v[c.id]; v.clientSecret = v[c.secret]; } v.clientPreset = null; }
         else if (c) { v.clientPreset = v[c.choice] || null; if (!c.id) { v.clientId = ''; v.clientSecret = ''; } }
         for (const r of rows) for (const k of r.submit?.drop || []) delete v[k];   // every row's UI-only keys leave the body
@@ -3257,6 +3279,7 @@ export function installSidebarMounts(Sidebar) {
       }, { id: 'mount-add-dialog' });
       const ctx = this._lastMountsDialog;
       if (!ctx) return;
+      ctx.clientPresets = presets;
       // each row's widgets in row order (client.widgets): a host prefill, a guided OAuth connect, a picker
       for (const r of rows) for (const w of r.widgets || []) this._wireWidget(ctx, w);
     },
@@ -3466,6 +3489,9 @@ export function installSidebarMounts(Sidebar) {
         pasteBox?.remove(); pasteBox = null;
       };
       btn.onclick = async () => {
+        const vals = Object.fromEntries(Object.entries(ctx.inputs).map(([k, el]) => [k, String(el.value || '').trim()]));
+        const need = this._ownClientNeed(this._providerRow(vals.type).submit?.client, vals, ctx.clientPresets);
+        if (need) { status.textContent = need; return; }
         btn.disabled = true;
         status.textContent = tr('Preparing authorization…');
         try {

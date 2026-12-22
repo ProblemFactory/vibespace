@@ -301,10 +301,16 @@ ok(gateOf(fake.oauth) && verdictOf(fake.lent), '② its declared cells reach the
   // lane ui-needs-a-button pick 4 (storage-1): the four token placeholders' WORDS changed on purpose — the Connect button sits ABOVE
   // the box, never «below» — so the base client is given the new words and the differential still compares every field's behaviour
   if (baseSm) { const n0 = (baseSm.match(/tr\('click "Connect[^"]*" below — no terminal needed'\)/g) || []).length; baseSm = baseSm.replace(/tr\('click "Connect([^"]*)" below — no terminal needed'\)/g, "tr('press “Connect$1” — no terminal needed')"); ok(n0 === 4, '⑤ the base client’s four «… below — no terminal needed» placeholders are given the new words (4)', n0); // …and the two company sentences (M3: «ask your admin» only beside a company preset) — the same rule, the new words · stale-pins: kept (the base client’s red-control fallback)
-    const CO = [["tr(\"No company OAuth client on this instance — ask your admin. Meanwhile the built-in client works, and your own avoids rclone's shared quota.\")", "tr('The built-in client connects right away; its quota is shared with everyone, so for heavy use bring your own client.')"],
+    const CO = [["tr(\"No company OAuth client on this instance — ask your admin. Meanwhile the built-in client works, and your own avoids rclone's shared quota.\")", "[tr('The built-in client comes last: all rclone users share it, and it will be heavily rate limited from 1 April 2027.'), tr('How to make your own: rclone.org/drive')]"],   // r15291 (2): these words
       ["tr('No company OAuth client on this instance — ask your admin, or provide your own (it needs the gmail.readonly scope).')", "tr('Gmail needs your own OAuth client here (with the gmail.readonly scope).')"]];
     const co = CO.filter(([a]) => baseSm.includes(a)).length; for (const [a, b] of CO) baseSm = baseSm.split(a).join(b);
     ok(co === 2, '⑤ the base client’s two «ask your admin» hints are given the new words (2)', co);
+    // 主开发 r15291 (2) (the owner's word, 2026-12-22): Drive's own client stands first and the shared one last, or nowhere where the only preset is
+    // taken all the same (r15309 (5)) — the base client is given the new order, the shared one's new name and the new first choice of an instance without a preset; every other cell is still compared
+    const SC = [["        ['', tr('Built-in client (rclone shared — being retired by Google)')],\n        ['custom', tr('Custom (own client id/secret)')],\n", "        ['custom', tr('Custom (own client id/secret)')],\n        ...(presets.length ? [] : [['', tr('Built-in client (shared by all rclone users)')]]),\n"],
+      ["options: clientOpts, value: presets[0]?.key || '', when: is('drive'),", "options: clientOpts, value: presets[0]?.key || 'custom', when: is('drive'),"]];
+    const scn = SC.map(([a]) => baseSm.split(a).length - 1); for (const [a, b] of SC) baseSm = baseSm.split(a).join(b);
+    ok(scn.join() === '1,1', '⑤ the base client’s Drive client list is given the new order, name and first choice (1 each)', scn.join());
     // B-8703 unit 2 (主开发 r700): the Drive scope hint's words changed on purpose — the folder path field stands beside it, so
     // «the folder path above» says no direction — the base client is given the new words; every field's behaviour is still compared
     const DA = "the folder path above is inside it.", DB = "the folder path is inside it.", dn = baseSm.split(DA).length - 1; baseSm = baseSm.split(DA).join(DB);
@@ -338,10 +344,86 @@ ok(gateOf(fake.oauth) && verdictOf(fake.lent), '② its declared cells reach the
     const fetch0 = globalThis.fetch;
     globalThis.fetch = async (url, opts) => (String(url).endsWith('/drive-defaults') ? { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ presets: globalThis.__presets }), text: async () => JSON.stringify({ presets: globalThis.__presets }) } : fetch0(url, opts));
     const before = await facts(await bundle(baseSm, 'base')), after = await facts(await bundle(smSrc, 'tree2'));
+    // 主开发 r15291 (2): Connect's OAuth client by the instance's state, over the real client: the shared one last, own client first where there is
+    // no preset; the line why only where the shared one can be reached; an own client with an empty field is refused, nothing is sent
+    const states = async (install) => {
+      function S() { this._mountsData = { providers: PROV.clientRows() }; this._hostsData = { hosts: [] }; }
+      install(S);
+      const s = new S(); let dlg = null; const out = {};
+      s._mountsDialog = (title, fields, submitLabel, onSubmit) => { dlg = { fields, onSubmit }; }; s._connectNewMount = async () => false;
+      const P = (...ks) => ks.map((k) => ({ key: k, label: k.toUpperCase() }));
+      for (const [k, presets] of [['none', []], ['one', P('acme')], ['two', P('acme', 'lab')], ['default', P('acme', 'default')]]) {
+        globalThis.__presets = presets; await s._showAddMountDialog();
+        const f = dlg.fields.find((x) => x.key === 'clientChoice'); out[k] = { order: f.options.map((o) => o[0] || 'shared').join(), value: f.value, why: [].concat(f.hint).filter((h) => /comes last/.test(h)).length, how: [].concat(f.hint).filter((h) => /rclone\.org\/drive/.test(h)).length };
+      }
+      for (const [k, v, presets] of [['empty', {}, []], ['idOnly', { clientId: 'i' }, []], ['both', { clientId: 'i', clientSecret: 's' }, []], ['emptyPreset', {}, P('acme')]]) {
+        globalThis.__presets = presets; await s._showAddMountDialog(); calls.length = 0; let said = ''; try { await dlg.onSubmit({ type: 'drive', name: 'n', token: '{}', clientChoice: 'custom', clientId: '', clientSecret: '', ...v }, { close() {} }); } catch (e) { said = e.message; }
+        out[k] = { said, sent: calls.filter((c) => c.url.endsWith('/api/mounts')).length };
+      }
+      return out;
+    };
+    const st = await states(await bundle(smSrc, 'tree3')), NEED = PROV.byId.drive.client.submit.client.need;
+    ok(st.none.order === 'custom,shared' && st.none.value === 'custom' && st.none.why === 1 && st.none.how === 1, '⑤ Connect, no preset: the own client first and chosen, the shared one last, the line why and where to make one', JSON.stringify(st.none));
+    ok(st.one.order === 'acme,custom' && st.one.value === 'acme' && st.one.why === 0 && st.default.order === 'acme,default,custom' && st.default.value === 'acme' && st.default.why === 0, '⑤ …one preset, or one named default: the preset stays chosen, and the shared client, which the hub would not use, is no choice', JSON.stringify([st.one, st.default]));
+    ok(st.two.order === 'acme,lab,custom,shared' && st.two.value === 'acme' && st.two.why === 1 && st.two.how === 0, '⑤ …several presets, none default: the line why stands below the presets\' own sentence', JSON.stringify(st.two));
+    ok(st.empty.said === NEED.shared && st.empty.sent === 0 && st.idOnly.said === NEED.shared && st.idOnly.sent === 0 && st.both.said === '' && st.both.sent === 1 && st.emptyPreset.said === NEED.preset && st.emptyPreset.sent === 0,
+      '⑤ …the own client with an empty field is refused by name, by the choices that stand there, and nothing is sent; with both it is sent', JSON.stringify([st.empty, st.idOnly, st.both, st.emptyPreset]));
+    const noNeed = editAnchor(smSrc, 'if (need) throw new Error(need);', '', 'src/lib/sidebar-mounts.js'), rn = await states(await bundle(noNeed, 'no-need'));
+    ok(noNeed !== smSrc && rn.empty.sent === 1 && rn.empty.said === '', '⑤ CONTROL: Connect without the refusal ⇒ a storage with no client goes to the hub, silently on the shared one (red)', JSON.stringify(rn.empty));
     const diffs = Object.keys(before).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
     ok(PROV.clientRows().find((r) => r.id === 'sftp')?.fields?.find?.((f) => f.key === 'keyPath')?.pathKind === 'file' || verdictOf(JSON.stringify(PROV.clientRows()).includes('"key":"keyPath","label":"Private key path (absolute) — or use password","placeholder":"~/.ssh/id_ed25519","autocomplete":"local","pathKind":"file"')), '⑤ lane path-field: sftp\'s key path declares pathKind file (THE path field takes a file there)');
     ok(diffs.length === 0 && Object.keys(before).length === Object.keys(after).length, `⑤ DIFFERENTIAL: the base client and this tree answer the same over every real provider (${Object.keys(before).length} facts: Connect fields ×2 preset sets, ${TYPES.length * 4} submit bodies, Edit top/child, names, D2)`, diffs.slice(0, 3).map((k) => { const a = [].concat(before[k]), b = [].concat(after[k]); const i = a.findIndex((x, n) => x !== b[n]); return `${k}[${i}]: ${String(a[i]).slice(0, 300)} ≠ ${String(b[i]).slice(0, 300)}`; }).join('\n    '));
   }
+}
+
+// ⑤b 主开发 r15291 (2) (the owner's word, 2026-12-22): THE GOOGLE CLIENT ALL rclone USERS SHARE — the hub's cell on the storage's row, the row's
+// quiet line, and Connect's order. The hub's rule is MountManager._driveClient's: an own client, else the preset named, else the only one
+// or `default`; what is left is rclone's shared client
+{
+  const TOK = '{"access_token":"a","refresh_token":"r-shared"}', D1 = 'https://rclone.org/drive/#making-your-own-client-id';
+  const envs = { none: '', one: JSON.stringify([{ key: 'acme', label: 'Acme', clientId: 'c1', clientSecret: 's1' }]), two: JSON.stringify([{ key: 'acme', label: 'Acme', clientId: 'c1', clientSecret: 's1' }, { key: 'lab', label: 'Lab', clientId: 'c2', clientSecret: 's2' }]) };
+  const keep = ['VIBESPACE_GDRIVE_CLIENTS', 'VIBESPACE_GDRIVE_CLIENT_ID', 'VIBESPACE_GDRIVE_CLIENT_SECRET'].map((k) => [k, process.env[k]]);
+  const cells = async (MM, tag) => {
+    const dd = path.join(ROOT, 'shared-' + tag); fs.mkdirSync(dd, { recursive: true });
+    const mm = new MM({ dataDir: dd }), out = {};
+    const cell = (id) => mm.list().find((r) => r.id === id).sharedClient || '-';
+    process.env.VIBESPACE_GDRIVE_CLIENTS = '';
+    const plain = mm.add({ type: 'drive', name: 'g plain', token: TOK }), own = mm.add({ type: 'drive', name: 'g own', token: TOK, clientId: 'mine', clientSecret: 'ms' });
+    const child = mm.addChild(plain, { name: 'g child', driveFolder: 'x' }), sa = mm.add({ type: 'drive', name: 'g sa', token: TOK, extraParams: { service_account_file: '/k.json' } });
+    const mint = mm.add({ type: 'drive', name: 'g mint', token: TOK, clientPreset: 'gone' }); mm._get(mint).mintedClient = { id: 'c9', key: 'gone', sealed: mm._enc('s9') };
+    const s3 = mm.add({ type: 's3', name: 's', endpoint: 'https://s3.example', bucket: 'b', accessKey: 'AK', secretKey: 'SK' });
+    const named = mm.add({ type: 'drive', name: 'g gone', token: TOK, clientPreset: 'gone' });
+    const childId = typeof child === 'string' ? child : child && child.id;
+    out.none = { plain: cell(plain), own: cell(own), child: cell(childId), service: cell(sa), minted: cell(mint), s3: cell(s3), gone: cell(named) };
+    for (const k of ['one', 'two']) { process.env.VIBESPACE_GDRIVE_CLIENTS = envs[k]; out[k] = { plain: cell(plain), own: cell(own), gone: cell(named) }; }
+    process.env.VIBESPACE_GDRIVE_CLIENTS = envs.two; await mm.update(plain, { clientPreset: 'lab', token: '{"access_token":"b","refresh_token":"r-lab"}' }); out.moved = cell(plain);
+    return out;
+  };
+  for (const [k] of keep) delete process.env[k];
+  try {
+    const c = await cells(MountManager, 'tree');
+    ok(c.none.plain === 'none' && c.none.gone === 'none', '⑤b no preset here: a Drive storage with no client of its own (or naming a preset that is gone) carries `sharedClient: none`', JSON.stringify(c.none));
+    ok(c.none.own === '-' && c.none.minted === '-' && c.none.service === '-' && c.none.child === '-' && c.none.s3 === '-', '⑤b …an own client, a client its token was minted under, a service account, a submount and another provider carry nothing', JSON.stringify(c.none));
+    ok(c.one.plain === '-' && c.one.gone === 'presets' && c.two.plain === 'presets' && c.two.own === '-' && c.moved === '-', '⑤b the only preset is taken by the hub itself (nothing said); among two with no `default` none is, and the way out names presets; a preset chosen on the storage ends the cell', JSON.stringify(c));
+    // CONTROL: the row's cell without the hub's own rule ⇒ a storage that signs in with the instance's preset is told it shares a client
+    const src = read('src/mount-providers/drive.js'), cut = editAnchor(src, ' || MM._driveClient(m)) return {};', ') return {};', 'src/mount-providers/drive.js');
+    const PRE = PROV.byId.drive.listFields, bad = { exports: {} }; new Function('module', 'exports', 'require', cut)(bad, bad.exports, require);
+    PROV.byId.drive.listFields = bad.exports.listFields;
+    let r; try { r = await cells(MountManager, 'red'); } finally { PROV.byId.drive.listFields = PRE; }
+    ok(cut !== src && r.one.plain === 'presets' && r.moved === 'presets', '⑤b CONTROL: the cell without the hub\'s own rule ⇒ a storage on the instance\'s preset is told it shares a client (red)', JSON.stringify(r));
+  } finally { for (const [k, v] of keep) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+
+  // the row's line: the product's own block over a row that keeps what it is given, in three languages
+  const SMS = read('src/lib/sidebar-mounts.js'), from = SMS.indexOf('      const sc = m.sharedClient && '), block = SMS.slice(from, SMS.indexOf('\n      }\n', from) + 9);
+  const drawn = (m, t = (s) => s) => { const kids = []; new Function('m', 'row', 'document', 'tr', 'const self = this; return (function () {' + block + '}).call(self);').call({ _providerRow: (id) => PROV.clientRows().find((x) => x.id === id) || {} }, m, { appendChild: (x) => kids.push(x) }, { createElement: () => ({}) }, t); return kids; };
+  const n1 = drawn({ type: 'drive', sharedClient: 'none' }), p1 = drawn({ type: 'drive', sharedClient: 'presets' });
+  ok(from > 0 && n1.length === 1 && n1[0].className === 'mounts-syncline mounts-sharedclient' && n1[0].title === D1 && !/https?:/.test(n1[0].textContent) && /When no file waits to be uploaded, enter your own OAuth client in Edit and sign in again\.$/.test(n1[0].textContent) && /from 1 April 2027/.test(n1[0].textContent),
+    '⑤b the row: one line in the note class, the waiting files named, the page\'s address in its title alone', JSON.stringify(n1));
+  ok(p1.length === 1 && /When no file waits to be uploaded, choose a preset or enter your own OAuth client in Edit, and sign in again\.$/.test(p1[0].textContent) && drawn({ type: 'drive' }).length === 0 && drawn({ type: 's3', sharedClient: 'none' }).length === 0, '⑤b …with presets it names them; no cell, or another provider ⇒ no line', JSON.stringify(p1));
+  const D = PROV.byId.drive.client, F = D.connect.find((f) => f.key === 'clientChoice');
+  const said = [F.clients.builtin, ...F.hint.none, D.submit.client.need.shared, D.submit.client.need.preset, D.sharedClient.none, D.sharedClient.presets], miss = [];
+  for (const l of ['zh', 'ja']) { const dict = read(`src/lib/i18n-${l}.js`); for (const s of said) if (dict.split(`\n  ${JSON.stringify(s)}: "`).length !== 2) miss.push(`${l}: ${s.slice(0, 40)}`); }
+  ok(said.length === 7 && miss.length === 0, '⑤b the seven sentences stand in Chinese and in Japanese, each once', miss.join(' · '));
 }
 
 // ⑥ lane mount-argv-dir-cache — the directory cache is a ROW cell (src/mount-argv.js builds the argv from it): every
