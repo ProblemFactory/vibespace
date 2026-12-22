@@ -51,13 +51,14 @@ const WebSocket = require(path.join(REPO, 'node_modules/ws'));
 let chrome = null, chromeHeld = null, srv = null, machineSrv = null, keeper = null;
 // the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
 const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) ok(false, `END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, r); return r; };
-// an application of the keeper is started detached, no handle of ours: its group is ended by the pid AND the start its own record holds
-// (endId re-reads the start at the signal); one already gone is no lack, a record with no start is one
-const endApp = (rec, part) => { const pid = (rec.pids || {})[part]; if (!pid) return; const r = endId({ pid, starttime: (rec.starts || {})[part] }, 'SIGKILL', { group: true }); if (!r.ok && !['gone', 'pid-recycled'].includes(r.why)) ok(false, `END NOT SENT: SIGKILL to the ${part} of the application ${rec.id} — ${r.why}`, r); };
+// an application of the keeper is started detached, no handle of ours: its group is ended by the pid AND the start its own record holds (read
+// again at the signal). One already gone is no lack
+const endApps = (apps) => { for (const a of apps) for (const [part, pid] of Object.entries(a.pids || {})) if (pid) { const r = endId({ pid, starttime: (a.starts || {})[part] }, 'SIGKILL', { group: true }); if (!r.ok && r.why !== 'gone' && r.why !== 'pid-recycled') ok(false, `END NOT SENT: SIGKILL to the ${part} of the application ${a.id} — ${r.why}`, r); } };
 const bye = () => { // Chrome's whole process group: its helpers too
   if (chrome) endHeld(chromeHeld, 'the browser');
   try { srv && srv.close(); machineSrv && machineSrv.close(); } catch { }
-  for (const rec of (() => { try { return keeper ? keeper.machine.listApps() : []; } catch { return []; } })()) for (const part of Object.keys(rec.pids || {})) endApp(rec, part);
+  let apps = []; try { apps = keeper ? keeper.machine.listApps() : []; } catch { }
+  endApps(apps);
 };
 process.on('exit', bye);
 const root = scratch('racard'); fs.mkdirSync(root, { recursive: true });

@@ -48,7 +48,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, vncEnv, endRootedProcesses, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
-import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
+import { holdGroup, endGroup, endId } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -100,11 +100,13 @@ let chrome = null, chromeHeld = null, cleaned = false;
 const CHROME_DIR = path.join(ROOT, 'chrome');
 // the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
 const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
+// the applications a hub recorded: each part by the pid AND the start its record holds (read again at the signal). One already gone is no lack
+const endApps = (apps) => { for (const a of apps) for (const [part, pid] of Object.entries(a.pids || {})) if (pid) { const r = endId({ pid, starttime: (a.starts || {})[part] }); if (!r.ok && r.why !== 'gone' && r.why !== 'pid-recycled') check(`END NOT SENT: SIGKILL to the ${part} of the application ${a.id} — ${r.why}`, false, r); } };
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
   if (chrome) endHeld(chromeHeld, 'the browser');
   for (const s of servers) endHeld(s.held, "a hub (its session bus's runner leads it)");
-  for (const p of trees.flatMap(appsOf).flatMap((a) => Object.values(a.pids || {})).filter(Boolean)) { try { process.kill(p, 'SIGKILL'); } catch {} }
+  endApps(trees.flatMap(appsOf));
   // everything the servers started — the xpra rung, the apps, the session bus's daemons (cwd / HOME / argv under a scratch root)
   for (const r of [ROOT, ...homes]) { try { endRootedProcesses(r); } catch {} }
   // the private session's FUSE daemons (gvfsd-fuse at <home>/run/gvfs, the document portal at <home>/run/doc) die with it
@@ -315,9 +317,10 @@ async function runConfig(origin, { dpr, lang, label, tree, control = false }) {
       await ev('app.wm.setGrid(null); true'); await sleep(300);
       check(`${tag} NORMAL: a drop on the middle cell of a 1×3 grid never sizes it (${fmt(m4.win)})`, gateOf(near(m4.win.w, m.win.w)) && gateOf(near(m4.win.h, m.win.h)) && verdictOf(framed(m4)), m4.win);
       // RELEASE: the fixed window replaced by a resizable main (WeChat's login → its main window)
-      const pid = (await (await fetch(`${origin}/api/desktop/apps/${L.id}`)).json()).pids?.app;
+      const rec = await (await fetch(`${origin}/api/desktop/apps/${L.id}`)).json();
       const pre = m4.pre;
-      try { process.kill(pid, 'SIGUSR1'); } catch (err) { check(`${tag} RELEASE: the fixture takes SIGUSR1`, false, String(err)); }
+      const took = endId({ pid: rec.pids?.app, starttime: rec.starts?.app }, 'SIGUSR1');   // the scene's own word to the fixture, by its recorded identity
+      if (!took.ok) check(`${tag} RELEASE: the fixture takes SIGUSR1`, false, took);
       const r = await until(async () => { const x = await ev(MEAS(L.id)); return x && !x.lock && x.pic && x.xwin && x.xwin.kind === 'main' && !x.fixed ? x : null; }, 20000, 300);
       const m5 = r ? await settle(L.id, 6000) : await ev(MEAS(L.id));
       check(`${tag} RELEASE: the resizable main replaces it ⇒ unlocked, the handles and maximize back, the window at its size before the lock (${JSON.stringify(pre)} ⇒ ${fmt(m5.win)}), the new main fills the pane`, !!r && !m5.cls && gateOf(m5.handles) && gateOf(m5.maxBtn) && !!pre && gateOf(near(m5.win.w, parseFloat(pre.width) + 0, 1)) && gateOf(near(m5.win.h, parseFloat(pre.height), 1)) && verdictOf(framed(m5)), { pre, m5 });

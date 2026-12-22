@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, stillPresser, stillLookSource, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv, SOCKET_BASE_ENV } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts, and the name of the run's own socket folder
-import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
+import { holdGroup, endGroup, endId } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the starts' own temp folder
 // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
@@ -60,14 +60,15 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 
-// THE FAKE CLAUDE: answers init with the id it was asked to resume, writes its pid (the test ends ONE of them), idles
+// THE FAKE CLAUDE: answers init with the id it was asked to resume, writes its own stat line (its pid AND its start: the test ends ONE
+// of them by both), idles
 const FAKE_BIN = path.join(fakeHome, 'fake-bin'); fs.mkdirSync(FAKE_BIN, { recursive: true });
 const FAKE_CLAUDE = path.join(FAKE_BIN, 'claude');
 const PIDS = path.join(fakeHome, 'fake-pids'); fs.mkdirSync(PIDS, { recursive: true });
 fs.writeFileSync(FAKE_CLAUDE, `#!/bin/sh
 sid=""; prev=""
 for a in "$@"; do [ "$prev" = "--resume" ] && sid="$a"; prev="$a"; done
-[ -n "$sid" ] && echo $$ > ${JSON.stringify(PIDS)}/"$sid"
+[ -n "$sid" ] && cat /proc/$$/stat > ${JSON.stringify(PIDS)}/"$sid"
 case " $* " in *" --output-format "*) sleep 1; printf '{"type":"system","subtype":"init","session_id":"%s","cwd":"%s","model":"claude-fable-5","apiKeySource":"none","tools":[],"mcp_servers":[]}\\n' "$sid" "$PWD";; esac
 exec sleep 600
 `, { mode: 0o755 });
@@ -179,8 +180,9 @@ try {
   for (let k = 0; k < 3; k++) await D.ev(`(app.createSession({ cwd: ${JSON.stringify(CWD)}, name: ${JSON.stringify(NAMES[k])}, resumeId: ${JSON.stringify(SIDS[k])}, mode: 'chat', backend: 'claude' }), true)`);
   const live3 = await until(() => D.ev(`(() => { const ids = (app.sidebar._webuiSessions || []).map((s) => s.backendSessionId); return ${JSON.stringify(SIDS)}.every((x) => ids.includes(x)) ? ids : null; })()`), 60000, 300);
   check('desk: three conversations resumed — all three live on the server', !!live3, live3);
-  const pid3 = await until(() => { try { return Number(fs.readFileSync(path.join(PIDS, SIDS[2]), 'utf8').trim()) || null; } catch { return null; } }, 10000, 100);
-  try { process.kill(pid3, 'SIGTERM'); } catch { }
+  const own = (line) => { const rest = line.slice(line.lastIndexOf(')') + 2).split(' '); return /^\d+ \(/.test(line) && /^\d+$/.test(rest[19] || '') ? { pid: Number(line.split(' ')[0]), starttime: rest[19] } : null; };
+  const third = await until(() => { try { return own(fs.readFileSync(path.join(PIDS, SIDS[2]), 'utf8').trim()); } catch { return null; } }, 10000, 100);
+  { const r = endId(third, 'SIGTERM'); if (!r.ok) check(`END NOT SENT: SIGTERM to the third conversation's CLI — ${r.why}`, false, r); }   // the scene's own subject
   const stopped = await until(() => D.ev(`(() => { const f = ${stripOf(SIDS[2])}; const ids = (app.sidebar._webuiSessions || []).map((s) => s.backendSessionId); return f.win && f.readOnly && !ids.includes(${JSON.stringify(SIDS[2])}) ? f : null; })()`), 30000, 250);
   check('desk: the third conversation\'s CLI died — its window stays, read-only ("Session ended."), gone from the live list', !!stopped, await D.ev(stripOf(SIDS[2])));
   await D.ev('(window.__frames.length = 0, window.__toasts.length = 0, true)');

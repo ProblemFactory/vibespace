@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, fixtureSid, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
-import { holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
+import { holdGroup, endGroup, signalGroup, endId, endIds, procIds } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -101,6 +101,8 @@ const appsOf = () => { try { return Object.values(JSON.parse(fs.readFileSync(pat
 let srv2Held = null;   // the hub started again at the end (e2b r3)
 // the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
 const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
+// the applications a hub recorded: each part by the pid AND the start its record holds (read again at the signal). One already gone is no lack
+const endApps = (apps) => { for (const a of apps) for (const [part, pid] of Object.entries(a.pids || {})) if (pid) { const r = endId({ pid, starttime: (a.starts || {})[part] }); if (!r.ok && r.why !== 'gone' && r.why !== 'pid-recycled') check(`END NOT SENT: SIGKILL to the ${part} of the application ${a.id} — ${r.why}`, false, r); } };
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;
@@ -108,10 +110,10 @@ const cleanup = () => {
   endHeld(srvHeld, "the hub (its session bus's runner leads it)");
   if (srv2Held) endHeld(srv2Held, 'the hub after its restart');
   const apps = appsOf();
-  for (const a of apps) for (const p of Object.values(a.pids || {})) if (p) { try { process.kill(p, 'SIGKILL'); } catch { } }
+  endApps(apps);
   // by EVIDENCE only: a process carrying one of this tree's app markers (xpra's Xvfb outlives the recorded pids)
   const needles = apps.map((a) => `VIBESPACE_DESKTOP_APP=${a.id}`);
-  if (needles.length) for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid) continue; if (needles.some((n) => D.environHas(Number(d), n))) { try { process.kill(Number(d), 'SIGKILL'); } catch { } } }
+  if (needles.length) endIds(procIds((p) => needles.some((n) => D.environHas(p, n))));
   for (const root of [wt, fakeHome]) { try { endRootedProcesses(root); } catch { } } // every process this suite caused carries one of its roots
   try { page.close(); } catch { }
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
