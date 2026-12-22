@@ -527,7 +527,7 @@ function create({ dataDir, target = () => ({}), instance = () => ({}), applyMark
 const JOURNAL_EVERY_MS = 3600e3, ORIGINS_MAX = 50;
 function doorJournal({ log = () => { }, setTimeout: setT = setTimeout } = {}) {
   const open = new Map();   // kind → what came since its last line: { fresh, repeated } | { n }
-  const lineOf = (kind, c, later) => {   // the words; each line goes out at a log( below, where the journal's name census reads it
+  const lineOf = (kind, c, later) => {   // the words alone: each line is written where it is called, so the journal's name census reads it there
     const hour = later ? ' in the hour since the last such line' : '';
     return kind.startsWith('refused ') ? `[feedback] the forward doors refused ${c.n} request(s): ${kind.slice(8)}${hour}`
       : `[feedback] the forward door took ${c.fresh || 0} new and ${c.repeated || 0} repeated report(s) from ${kind}${hour}`;
