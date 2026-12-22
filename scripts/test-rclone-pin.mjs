@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // test-rclone-pin — 主开发 r10320 / r10322 (lane nl-mounts): THE INSTALL ROAD OF THE MOUNT PROGRAM MADE SAFE AT THE PRESENT PIN.
 // (§1) ONE SPELLING of the pin — src/rclone-pin.js; the hub's manager and a paired machine's install read it; a census over src/
-//      fails a second spelling (RED: a copy with the paired machine's old line planted back).
+//      fails a second spelling (RED: a copy with the paired machine's old line planted back). The container image's own copy is read beside it.
 // (§2) THE DIGESTS — every zip the two installers may ask has the vendor's published SHA-256 carried in the one place; any other has
 //      none (refused by name).
 // (§3) THE HUB's OWN INSTALL (src/mounts.js installRclone) against stand-in tools on the PATH (curl copies a fixture, unzip writes
@@ -71,6 +71,15 @@ ok(MM.RCLONE_PIN === PIN.VERSION && /static RCLONE_PIN = RCLONE_PIN_MOD\.VERSION
 // the channel door's table of commands was READ in one version's source: a pin moved on without it would judge a new program's commands by an old list
 const DOOR = require(path.join(REPO, 'src/channel-api.js')).RCLONE_VERSION;
 ok(DOOR === PIN.VERSION, `§1 the channel door's table of commands is the pin's own version (${DOOR})`);
+// the container image's own copy (r15207): a file that cannot require the one place, so it is read here — the version, both digests, asked before the program is unpacked
+const imageHolds = (text) => {
+  const runs = text.split(/\n(?=[A-Z]+ )/).filter((b) => b.startsWith('RUN ') && b.includes('downloads.rclone.org')), run = runs.length === 1 ? runs[0] : '';
+  const at = /downloads\.rclone\.org\/(v[\d.]+)\/rclone-(v[\d.]+)-linux-\$\{arch\}\.zip" -o (\S+)/.exec(run), sum = (a) => (new RegExp(`\\b${a}\\) sha=([0-9a-f]{64}) ;;`).exec(run) || [])[1], check = run.indexOf('| sha256sum -c -'), out = run.indexOf('unzip ');
+  return !!at && at[1] === PIN.VERSION && at[2] === PIN.VERSION && ['amd64', 'arm64'].every((a) => !!sum(a) && sum(a) === PIN.SUMS[PIN.zipName('linux', a)]) && run.includes(`echo "\${sha}  ${at[3]}" | sha256sum -c -`) && check > 0 && out > check;
+};
+const IMAGE = fs.readFileSync(path.join(REPO, 'deploy/docker/Dockerfile'), 'utf8'), digest = PIN.SUMS[PIN.zipName('linux', 'amd64')];
+ok(imageHolds(IMAGE), `§1 the container image installs the pin's own version by the pin's own digests, checked before it is unpacked`);
+ok(!imageHolds(anchored(IMAGE, digest, digest.replace(/^./, (c) => (c === '0' ? '1' : '0')), 'the image\'s digest')) && !imageHolds(IMAGE.split(`rclone-${PIN.VERSION}-linux`).join('rclone-v1.69.3-linux')) && !imageHolds(anchored(IMAGE, '    && echo "${sha}  /tmp/rc.zip" | sha256sum -c - \\\n', '', 'the image\'s check')), '§1 RED: a digest with one character moved, another version\'s zip, or no check at all is named');
 
 // ── §2 THE DIGESTS ──
 console.log('§2 the vendor\'s digests, one per zip the installers may ask');

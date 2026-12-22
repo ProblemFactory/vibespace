@@ -132,10 +132,19 @@ RUN set -e; arch="$(dpkg --print-architecture)"; \
     curl -fsSL "https://github.com/minio/mc/releases/download/RELEASE.2025-08-13T08-35-41Z/mc.linux-${arch}.RELEASE.2025-08-13T08-35-41Z" -o /usr/local/bin/mc \
     && echo "${sha}  /usr/local/bin/mc" | sha256sum -c - \
     && chmod +x /usr/local/bin/mc
-# Pinned rclone 1.65.2 at /usr/local/bin (shadows Debian's 1.60): old rclone
-# signs the Accept-Encoding header into V4 signatures — Cloudflare-fronted S3
-# (R2!) rewrites it and every object GET 403s; the counter-flag needs >=1.63.
-RUN curl -fsSL https://downloads.rclone.org/v1.65.2/rclone-v1.65.2-linux-amd64.zip -o /tmp/rc.zip \
+# rclone at /usr/local/bin (shadows Debian's 1.60): the version and the vendor's
+# digests of src/rclone-pin.js, checked before it is unpacked (test-rclone-pin
+# holds the two together). A proxy in front of an S3 storage (Cloudflare) rewrites
+# the Accept-Encoding header, and a signature that holds it is refused: this
+# version leaves the header out by a flag VibeSpace gives it, temporary keys too.
+RUN set -e; arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) sha=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31 ;; \
+      arm64) sha=3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698 ;; \
+      *) echo "rclone: no pinned build for $arch" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-linux-${arch}.zip" -o /tmp/rc.zip \
+    && echo "${sha}  /tmp/rc.zip" | sha256sum -c - \
     && unzip -j /tmp/rc.zip -d /usr/local/bin '*/rclone' && chmod +x /usr/local/bin/rclone && rm /tmp/rc.zip
 RUN npm install -g @anthropic-ai/claude-code @openai/codex
 # agent-browser = the engine the agent's browser runs on (data/bin/vibespace-browser
