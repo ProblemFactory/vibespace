@@ -3259,10 +3259,10 @@ class AccountManager {
   /** B-87fd (3) (B), 主开发 r6417 / r6418: THE RECORD CARRIES THE HOLD. A local process of a pool whose harness cannot switch a login
    *  while it runs (capsOf(backend).hotSwitch not 'verified': codex) HOLDS the member it started on; that member is written to the
    *  slot ledger as the conversation's own row (`why` held-start, or held-ledger for a process whose start the default rows name),
-   *  through the ledger's one writer (`record`: a synchronous append of one line, its trim only past MAX_LINES). The row carries the
+   *  through the ledger's one writer (`record`: the row in the record at once, its line queued for the store writer — B-574d). The row carries the
    *  member's id only. Refused (nothing written): a hot harness, a member that is not a subscription of the pool's harness, a provider
    *  member (its own held road, B-d578). `since`: the row is not written again when the conversation's own row at or after it already
-   *  names the member. A write that fails changes no judgement (the stamp answers, as before) and is said ONCE in the journal by its code.
+   *  names the member. A line that cannot be queued changes no judgement (the stamp answers, as before) and is said ONCE in the journal by its code.
    *  → the row written, or null */
   noteHeldStart(poolId, sessKey, memberId, { why = 'held-start', since = 0 } = {}) {
     try {

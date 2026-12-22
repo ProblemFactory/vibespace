@@ -40,6 +40,10 @@ const { oauthUsageAccount } = require('./backend-caps.js'); // PURE: caps.oauthU
 // MG1 (r2929): inside a migration's run a failed read (anything but «not there») or bytes that do not parse THROW — not run, the
 // next start tries again; the boot's and the hourly identity repair (and every other caller) keep each catch's own answer
 const MR = require('./migration-reads.js');
+const DAQ = require('./device-audit.js');   // the files this module replaces are written through the one appender's queues (B-574d, 主开发 r15081)
+/** B-574d: THIS REPAIR READS A FILE AND REPLACES IT IN ONE TURN — every line queued for it (or for a file of that folder) is on disk first;
+ *  one still owed: not run (the next start tries again), never a file replaced under a line on its way */
+function _queuedFirst(...where) { for (const w of where) if (!DAQ.settleNow(w)) throw MR.unread(w, { code: 'EQUEUED' }); }
 const SR = require('./store-read.js');   // B-f276 (s1126): the emptied list's read answers through the law
 
 function _readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf-8')); } catch (e) { MR.absentOr(e, f); return null; } }
@@ -525,6 +529,7 @@ function sessionKeysFor(keyMap, sid, ts) {
 function repairAttribution({ dataDir, historyDir, archiveDir, markers, transitions, id }) {
   const res = { scanned: 0, foreign: 0, reattributed: 0, archived: 0, emptied: 0, unjoinable: 0 };
   const fp = path.join(historyDir, 'attribution.ndjson');
+  _queuedFirst(fp);
   let txt = ''; try { txt = fs.readFileSync(fp, 'utf-8'); } catch (e) { MR.absentOr(e, fp); return res; }
   const keyMap = _sessionKeyMap(dataDir || path.dirname(historyDir));
   const out = [], archived = [];
@@ -599,6 +604,7 @@ function repairAttribution({ dataDir, historyDir, archiveDir, markers, transitio
     try { fs.unlinkSync(path.join(historyDir, '.attrib-rebake-v1')); } catch (e) { if (!(e && e.code === 'ENOENT')) { MR.absentOr(e, path.join(historyDir, '.attrib-rebake-v1')); res.markerHeld = (e && e.code) || 'unlink'; return res; } }
     _appendArchive(archiveDir, 'readings-foreign-attribution.ndjson', archived);
     _writeAtomic(fp, out.join('\n') + (out.length ? '\n' : ''));
+    DAQ.rewrote(fp);   // the kept attribution map reads the log again (src/usage-history.js _attribMap)
     // HAND-OFF TO THE RE-BAKE. The baked ledger events carry the acct this
     // walk produced, so clearing the one-shot marker makes UsageHistory's own
     // re-bake recompute them from the cleaned walk on the next scan.
@@ -629,15 +635,16 @@ function repairReadings({ dataDir, members, transitions, id = 'readings-by-slot'
   const archiveDir = path.join(dataDir, 'archive');
   const report = { id, at: now, journal: null, markers: [], caches: null, anchors: null, attribution: null };
   if (journalText && transitions) report.journal = backfillFromJournal(journalText, transitions);
+  const anchorsDir = path.join(dataDir, 'usage-anchors'), historyDir = path.join(dataDir, 'usage-history');
+  _queuedFirst(path.join(dataDir, 'slot-transitions.jsonl'), anchorsDir, path.join(historyDir, 'attribution.ndjson'));   // before the first write: the journal's moves too, on disk before this migration is
   const markers = deathMarkers(members, { now });
   report.markers = [...markers].map(([k, v]) => ({ key: k, state: v.state, since: v.since }));
-  const anchorsDir = path.join(dataDir, 'usage-anchors');
   const anchorFiles = _readAnchorFiles(anchorsDir);
   if (markers.size) {
     report.caches = repairUsageCaches({ cacheDir: path.join(dataDir, 'usage-cache'), archiveDir, markers, anchorFiles, id });
     report.anchors = repairAnchors({ anchorsDir, archiveDir, markers, anchorFiles, id });
   }
-  report.attribution = repairAttribution({ dataDir, historyDir: path.join(dataDir, 'usage-history'), archiveDir, markers, transitions, id });
+  report.attribution = repairAttribution({ dataDir, historyDir, archiveDir, markers, transitions, id });
   return report;
 }
 
@@ -1309,6 +1316,7 @@ function repairGlobalFile({ dataDir, cacheDir, archiveDir, windows, accounts = n
 function repairByWindow({ dataDir, roster = null, accounts = null, id = 'readings-by-window', now = Date.now() }) {
   const archiveDir = path.join(dataDir, 'archive');
   const anchorsDir = path.join(dataDir, 'usage-anchors');
+  _queuedFirst(anchorsDir);
   const anchorFiles = _readAnchorFiles(anchorsDir);
   const windows = establishedWindows(anchorFiles, { roster });
   const report = {

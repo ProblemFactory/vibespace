@@ -31,7 +31,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import './scratch.mjs';
+import { landedFile } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
@@ -72,7 +72,7 @@ console.log('① the door: a failed read HOLDS the ledger — its three doors re
   const a = asks(() => W.all()), s = asks(() => W.slotAt('s1', 2000)), t = asks(() => W.transitionsFor('s1'));
   const appended = asks(() => W.record({ sessionId: 's1', poolId: 'p', from: 'b', to: 'c', at: 3000 }));
   refuse = null;
-  const lines = origRFS(path.join(D, 'slot-transitions.jsonl'), 'utf8').split('\n').filter(Boolean).length;
+  const lines = origRFS(landedFile(path.join(D, 'slot-transitions.jsonl')), 'utf8').split('\n').filter(Boolean).length;
   ok(isHeld(a.err) && isHeld(s.err) && isHeld(t.err), `① all(), slotAt() and transitionsFor() REFUSE BY NAME while the live file cannot be read (${a.err ? a.err.code : 'answered ' + JSON.stringify(a.v)}) — never «no row»`, { all: a.err ? a.err.code : a.v, slotAt: s.err ? s.err.code : s.v });
   ok(lines === 2, `① a record while held still APPENDS (append-only, nothing written over): ${lines} lines on disk`, { lines, appended: appended.err ? appended.err.code : !!appended.v });
   const E = dir('door-absent');

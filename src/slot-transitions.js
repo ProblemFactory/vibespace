@@ -39,7 +39,19 @@ const DEDUP_MS = 60000;       // an identical consecutive (session → to) insid
 // path are one file; another ledger, a suite's, has its own) shares ONE state: the rows read, kept exactly as a read of the file
 // would give them. A write of the hub lands in them in the writer's own step, so the reader's NEXT read holds it with nothing
 // between, and a read answers from memory — no stat, no read. The file is read only when no rows are kept: the first read, after
-// a trim, after a write that failed, or after the backstop found the file changed.
+// a trim, or after the backstop found the file changed.
+// THE LINE ITSELF IS QUEUED (B-574d, lane bl-accounts, 主开发 r15071 / r15081): each write was a mkdir and an append on the hub's
+// loop, on the data share. Now the row is in the kept rows AT ONCE and its line goes to THE ONE APPENDER (src/device-audit.js journal):
+// one queue of the file, in order, the store writer's thread appends it, synced.
+//   - it is an ACT (the writer's next write, no pace), a KEPT line (the queue's bound never drops it) and rank 0 at the stop: a stop
+//     writes it before anything that can be made again;
+//   - a line whose write FAILED stays queued and is written again; the kept rows are true meanwhile, so nothing is filed by an older move;
+//   - never twice: a write not answered is looked up in the file's end first (`unread: 'wait'`); at a stop, where nothing can wait, it is
+//     written again: the same move twice is one fact to every reader;
+//   - WHAT A HARD KILL CAN LOSE: the lines queued since the last landing (milliseconds, or as long as the storage does not answer). The
+//     start's link check writes the link's row again where it differs from the record, stamped at the start.
+// Three places know of queued lines: a whole read adds them, each once (all, _readAgain); the backstop's look judges nothing while one
+// is queued; the trim runs only after a landing that left none.
 // THE BACKSTOP is for a writer OUTSIDE the hub — none exists today (every writer in src/ is the hub's; a migration writes before
 // any read). It never holds the loop and adds no timer: a read that finds its last look older than LOOK_EVERY_MS serves its rows
 // NOW and starts ONE look OFF the loop (fs.promises.stat; at most one out a file — a look that never answers starts no second
@@ -49,7 +61,8 @@ const DEDUP_MS = 60000;       // an identical consecutive (session → to) insid
 // answering holds nothing.
 // THE CLAIM, EXACTLY (round wuq1b1trm, 主开发 r2940): NO synchronous file ask on a record's READ road. The WRITE road reads the live
 // file whole at its trim check only when its line count is not known or has passed the bound (B-0248 step 2 unit 5, _maybeTrim below). A whole read of the live file AND every
-// shard happens at the first read, after a trim, after a write that failed and after the backstop found the file changed. The
+// shard happens at the first read, after a trim and after the backstop found the file changed (a write that failed with a part of it
+// on disk is such a change). The
 // kept rows hold every shard's rows for the life of the process, and the per-file map is never emptied (one ledger per hub; a
 // suite's folders are a handful) — fine for a hub. A look that never returns keeps its file's look out for good: the backstop is
 // OFF for that file from then on (said for whoever adds a writer outside the hub). The rows handed out are READ-ONLY: a frozen
@@ -66,15 +79,26 @@ const LEDGER_HELD = 'ELEDGERHELD';
 const SILENT_RUNGS_MS = [1000, 2000, 4000, 8000], LADDER_FIRST_MS = 30000, LADDER_MAX_MS = 300000;
 const isLedgerHeld = (e) => !!(e && e.code === LEDGER_HELD);
 const heldError = (h) => Object.assign(new Error(`the slot ledger (slot-transitions.jsonl) could not be read (${h.code}) — it is held: no move is read from it until it reads again`), { code: LEDGER_HELD, held: { ...h } });
-const _files = new Map();     // resolved file path → { rows, bytes, clean, seen, lookAt, lookOut, gen }
+const _files = new Map();     // resolved file path → { rows, bytes (null: not known, the next look names it), clean, seen, lookAt, lookOut, gen, q }
 const _test = {};             // the suite's seam (test-slot-ledger-reads): a clock, the look's stat
 const lookNow = () => (_test.now ? _test.now() : Date.now());
 function fileState(file) {
   const k = path.resolve(file);
   let st = _files.get(k);
-  if (!st) { st = { rows: null, bytes: -1, clean: true, seen: null, lookAt: 0, lookOut: false, gen: 0, lines: null, held: null, tries: 0, timer: null, readOut: false }; _files.set(k, st); }
+  if (!st) { st = { rows: null, bytes: -1, clean: true, seen: null, lookAt: 0, lookOut: false, gen: 0, lines: null, held: null, tries: 0, timer: null, readOut: false, q: queueOf(file) }; _files.set(k, st); }
   return st;
 }
+/** THE FILE's ONE QUEUE (above): src/device-audit.js journal */
+function queueOf(file) {
+  const W = () => require('./store-writer.js').storeWriter();
+  /** the hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72) */
+  function askSlots(o) { return W().dirty(file, { name: 'slot-transitions.write', rank: 0, ...o }); }
+  return require('./device-audit.js').journal({ file, bound: Infinity, ask: askSlots, durable: () => W().durable(file), flush: () => W().flushSync([file]), log: (m) => console.warn(m), unread: 'wait', atStop: 'again' });
+}
+/** the lines not known on disk yet, oldest first (none almost always) */
+const owedLines = (st) => st.q.pending().join('').split('\n').filter(Boolean);
+/** one line's row, as every read takes it: none for a line that is no row (torn, no target, no finite time) */
+function rowIn(line, rows) { try { const r = JSON.parse(line); if (r && r.to && Number.isFinite(r.at)) rows.push(r); } catch { } }
 
 
 /** slotAt's ANSWER from the rows it found (the conversation's own last row, the pool default's last row) — one shape for slotAt and
@@ -140,19 +164,15 @@ class SlotTransitions {
     if (prev && prev.to === to && !unplaced && !prev.unplaced && at - prev.at < DEDUP_MS && (!from || from === prev.to)) return null;
     const row = { sessionId: sessionId || null, poolId: poolId || null, from: from || null, to, at, ...(why ? { why: String(why).slice(0, 40) } : {}), ...(unplaced ? { unplaced: true } : {}) };
     const st = this._st, line = JSON.stringify(row) + '\n';
-    const counted = st.lines; st.lines = null;   // the trim check's count (below): not known while the append is out — a write that fails leaves it so
-    try {
-      fs.mkdirSync(this.dataDir, { recursive: true });
-      fs.appendFileSync(this.file, line);
-    } catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; { const F = this._failed || (this._failed = new Map()), fk = failKey(sessionId, poolId); if (!F.has(fk)) F.set(fk, { code: (e && e.code) || 'EWRITE', at, sessionId: sessionId || null, poolId: poolId || null }); } return null; }   // r6642 (1): kept by the name AND its pool, the FIRST failure kept (the record lags since then)   // a write that FAILED (a part of it may have landed): the next read reads the file; its code kept for a caller that says it (B-87fd (3) (B), r6418 (b))
-    if (counted != null) st.lines = counted + 1;   // …landed: one line more
+    // a file whose last line was torn when it was read: this one starts on a line of its own, never glued onto it (the readers skip the empty line)
+    try { st.q.append((st.clean ? '' : '\n') + line, { keep: true, act: true, landed: ({ first, n, bytes }) => { if (first) this._landed(n, bytes); } }); st.clean = true; }
+    catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; { const F = this._failed || (this._failed = new Map()), fk = failKey(sessionId, poolId); if (!F.has(fk)) F.set(fk, { code: (e && e.code) || 'EWRITE', at, sessionId: sessionId || null, poolId: poolId || null }); } return null; }   // a line that could not be HANDED ON (none is known to: a write the storage refuses stays queued): the next read reads the file; its code kept for a caller that says it (B-87fd (3) (B), r6418 (b)), r6642 (1) by the name AND its pool, the FIRST failure kept (the record lags since then)
     this._last.set(k, { to, at, ...(unplaced ? { unplaced: true } : {}) });
     if (this._failed) this._failed.delete(failKey(sessionId, poolId));   // r6570 1., r6642 (1): a row of this name IN THIS POOL landed — its earlier failed write is behind it
     // THE WRITE LANDS IN THE KEPT ROWS in this step, exactly as a read would give them (the line parsed back; a row whose `at` is
-    // not finite is one a read drops; the order is the read's stable sort by `at`). Only on a file whose last line was whole: a
-    // line glued onto a partial one is read as the file holds it, so then the next read reads the file
+    // not finite is one a read drops; the order is the read's stable sort by `at`).
     st.gen++; st.seen = null;
-    if (st.rows && st.clean) {
+    if (st.rows) {
       const back = JSON.parse(line);
       if (back && back.to && Number.isFinite(back.at)) {
         const fb = Object.freeze(back), prevRows = st.rows;
@@ -163,10 +183,17 @@ class SlotTransitions {
         // r6570 4.: THE LATEST-ROW INDEX KEPT AS THE ROW LANDS (in order: one entry set; out of order: built again at the next ask)
         if (!sorted && st.latest && st.latestRows === prevRows) { st.latest.set(latestKey(fb.sessionId, fb.poolId), { r: fb, i: next.length - 1 }); st.latestRows = st.rows; }
       }
-      st.bytes = Math.max(0, st.bytes) + Buffer.byteLength(line);
-    } else st.rows = null;
-    this._maybeTrim();
+    }
     return row;
+  }
+  /** `n` queued lines (`bytes` of them) are on disk now: the file's size and its line count move here, where the file did, and the trim is
+   *  judged (it runs only when no line is queued). A look or a read again that was out meanwhile saw another file: `gen` drops it */
+  _landed(n, bytes) {
+    const st = this._st;
+    st.gen++; st.seen = null;
+    if (st.bytes != null) st.bytes = Math.max(0, st.bytes) + bytes;
+    if (st.lines != null) st.lines += n;
+    this._maybeTrim();
   }
 
   /** Every recorded transition, oldest first — the LIVE file plus every
@@ -177,6 +204,7 @@ class SlotTransitions {
     if (st.rows) { this._lookMaybe(); return st.rows; }   // from memory: no stat, no read (the backstop's look is off the loop)
     const rows = [];
     let bytes = -1, clean = true, lines = null, failed = null;
+    const owed = owedLines(st), queued = new Set(owed);   // a line not known on disk yet may stand there already: read ONCE, from the queue
     const eat = (fp, live = false) => {
       let buf; try { buf = fs.readFileSync(fp); } catch (e) { MR.absentOr(e, fp); if (!failed && e && e.code !== 'ENOENT') failed = { file: path.basename(fp), code: e.code || 'EREAD' }; return; }   // MG1: inside a migration an unread record = not run; outside, a failed read HOLDS (below)
       // the live file's size is its BYTES before decoding — the backstop compares it with the size on disk (a byte that is no
@@ -185,9 +213,9 @@ class SlotTransitions {
       const txt = buf.toString('utf-8');
       if (live) lines = 0;
       for (const line of txt.split('\n')) {
-        if (!line) continue;
+        if (!line || (live && queued.has(line))) continue;
         if (live) lines++;
-        try { const r = JSON.parse(line); if (r && r.to && Number.isFinite(r.at)) rows.push(r); } catch { }
+        rowIn(line, rows);
       }
     };
     try {
@@ -197,9 +225,10 @@ class SlotTransitions {
     } catch (e) { if (e && e.code === MR.CODE) throw e; MR.absentOr(e, this.archiveDir); if (!failed && e && e.code !== 'ENOENT') failed = { file: 'archive', code: e.code || 'EREAD' }; }
     eat(this.file, true);
     if (failed) { this._hold(failed); throw heldError(st.held); }
+    for (const line of owed) rowIn(line, rows);
     rows.sort((a, b) => a.at - b.at);
     for (const r of rows) Object.freeze(r);
-    st.rows = Object.freeze(rows); st.bytes = bytes; st.clean = clean; st.lines = lines; st.seen = null; st.lookAt = lookNow(); st.gen++;
+    st.rows = Object.freeze(rows); st.bytes = owed.length ? null : bytes; st.clean = clean; st.lines = lines; st.seen = null; st.lookAt = lookNow(); st.gen++;
     return rows;
   }
 
@@ -234,15 +263,16 @@ class SlotTransitions {
       let live = null;
       try { live = await fs.promises.readFile(this.file); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
       if (st.gen !== gen) return;   // r5109: an append landed while this read was out — its rows are discarded, read again on the next rung
-      const rows = [];
-      for (const [buf] of texts) for (const line of buf.toString('utf-8').split('\n')) { if (!line) continue; try { const r = JSON.parse(line); if (r && r.to && Number.isFinite(r.at)) rows.push(r); } catch { } }
+      const rows = [], owed = owedLines(st), queued = new Set(owed);   // the lines still queued, each once (as all())
+      for (const [buf] of texts) for (const line of buf.toString('utf-8').split('\n')) if (line) rowIn(line, rows);
       let lines = 0;
-      if (live) for (const line of live.toString('utf-8').split('\n')) { if (!line) continue; lines++; try { const r = JSON.parse(line); if (r && r.to && Number.isFinite(r.at)) rows.push(r); } catch { } }
+      if (live) for (const line of live.toString('utf-8').split('\n')) { if (!line || queued.has(line)) continue; lines++; rowIn(line, rows); }
+      for (const line of owed) rowIn(line, rows);
       rows.sort((a, b) => a.at - b.at);
       for (const r of rows) Object.freeze(r);
       const was = st.held;
       st.held = null; st.tries = 0;
-      st.rows = Object.freeze(rows); st.bytes = live ? live.length : -1; st.clean = !live || !live.length || live[live.length - 1] === 0x0a; st.lines = live ? lines : 0; st.seen = null; st.lookAt = lookNow(); st.gen++;
+      st.rows = Object.freeze(rows); st.bytes = owed.length ? null : live ? live.length : -1; st.clean = !live || !live.length || live[live.length - 1] === 0x0a; st.lines = live ? lines : 0; st.seen = null; st.lookAt = lookNow(); st.gen++;
       if (was && was.said) console.warn('[pool] the slot ledger (slot-transitions.jsonl) reads again — its moves are read from it again; what was filed nowhere while it was held stays nowhere');
     } catch (e) {
       st.tries++;
@@ -256,9 +286,9 @@ class SlotTransitions {
     st.lookOut = true; st.lookAt = t;
     const gen = st.gen;
     const said = (size, mtimeMs) => {
-      if (st.gen !== gen || !st.rows) return;   // the hub wrote (or the rows were dropped) while the look was out: its answer is old
-      if (size !== st.bytes || (st.seen != null && mtimeMs !== st.seen)) { st.rows = null; st.lines = null; st.gen++; return; }   // changed outside the hub
-      st.seen = mtimeMs;
+      if (st.gen !== gen || !st.rows || st.q.pending().length) return;   // the hub wrote (or the rows were dropped) while the look was out: its answer is old — and a line still queued may stand on disk already
+      if ((st.bytes != null && size !== st.bytes) || (st.seen != null && mtimeMs !== st.seen)) { st.rows = null; st.lines = null; st.gen++; return; }   // changed outside the hub
+      st.bytes = size; st.seen = mtimeMs;
     };
     Promise.resolve().then(() => (_test.stat ? _test.stat(this.file) : fs.promises.stat(this.file)))   // the census counts this reader site
       .then((s) => said(s.size, s.mtimeMs), (e) => { if (e && e.code === 'ENOENT') said(-1, null); })
@@ -325,16 +355,17 @@ class SlotTransitions {
 
   /** B-0248 step 2 unit 5 (lane bl-loop-b, 主开发 r4147): the release read the live file WHOLE here at EVERY record (up to about 2.4 MB on
    *  the loop at each pool re-point: the page bl-loop-b/b0248-page.md). The live file's line count is now kept in the file's one state
-   *  (every instance of the file shares it): learned at a whole read (all(), or here when not known), one more a line appended, and
-   *  dropped wherever the kept rows are (a failed write, a trim, a change seen outside the hub, a suite's drop). For the hub's own writes
-   *  it is never below the file's count (a line glued onto a partial last one counts one more), so their trim is never missed. A writer
+   *  (every instance of the file shares it): learned at a whole read (all(), or here when not known), more by each batch that lands
+   *  (_landed — B-574d, r15071: this check runs there, and never while a line is queued: a file replaced under a line on its way would
+   *  lose it), and dropped wherever the kept rows are (a trim, a change seen outside the hub, a suite's drop). For the hub's own writes
+   *  it is never below the file's count but by the torn half a failed append left behind, so their trim is never missed. A writer
    *  outside the hub is seen by the backstop's look (above), which drops it — while rows are kept (the look runs from a read that
    *  answers from memory); with none kept, the next whole read (all()) learns the file's count. So another writer's lines can make
    *  the trim late by those lines, never wrong: the cut judges the lines it read. The file is read whole only when
    *  the count is not known or has passed the bound, and the cut judges the lines it read, never the count */
   _maybeTrim() {
     const st = this._st;
-    if (st.held) return;   // held: nothing is moved between files until the ledger reads again
+    if (st.held || st.q.pending().length) return;   // held: nothing is moved between files until the ledger reads again · a line queued: its own landing asks again
     if (st.lines != null && st.lines <= this.max) return;
     let txt; try { txt = fs.readFileSync(this.file, 'utf-8'); } catch { st.lines = null; return; }
     const lines = txt.split('\n').filter(Boolean);
@@ -373,6 +404,7 @@ class SlotTransitions {
     } catch (e) { sayTrim(`the slot ledger's trim did not happen (${(e && e.code) || (e && e.message) || e}) — the live file keeps every line; the next record tries again`); }
     st.lines = null;   // …and its count is learned again
     this._st.rows = null; this._st.gen++;   // a trim (whole or failed half-way) moved rows between files: the next read reads them
+    st.q.changed();   // …and the queue forgets what it knew of the file's end
   }
 }
 

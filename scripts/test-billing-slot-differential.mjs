@@ -17,7 +17,7 @@
 // RED CONTROL: an engine copy whose sessionBillingMember answers the pool's default for every conversation parts where a
 // conversation has its own link — the differential reads it as partings OWED does not list.
 // Every account and token is made up; each scene is a temp folder of its own; nothing is spawned.
-import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
+import { scratchDir, anchored, landedFile } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,6 +29,10 @@ let pass = 0, fail = 0;
 const ck = (n, c, detail) => { if (typeof c !== 'boolean') throw new TypeError(`ck() was handed a ${typeof c} as its condition: ${n}`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (detail === undefined ? '' : ' — ' + String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 600))); } };
 const quiet = async (fn) => { const o = console.log, w = console.warn, e = console.error; console.log = () => { }; console.warn = () => { }; console.error = () => { }; try { return await fn(); } finally { console.log = o; console.warn = w; console.error = e; } };
 const tick = () => new Promise((r) => setTimeout(r, 3));   // rows of one scene on distinct milliseconds (the ledger orders by `at`)
+/** B-574d (主开发 r15071): a move's row that is NOT WRITTEN — its line cannot be handed to the ledger's queue (a write the storage refuses is no such thing: its line stays queued and its row in the record) → fn's answer */
+const notHandedOn = (st, fn) => { const q = st._st.q, was = q.append; q.append = () => { throw Object.assign(new Error('the line was not handed on'), { code: 'EIO' }); }; try { return fn(); } finally { q.append = was; } };
+/** a ledger with no row in it: what was queued lands first, then the file is emptied behind it */
+const noRows = (st) => { fs.writeFileSync(landedFile(st.file), ''); st._st.q.changed(); st._cache = null; };
 const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: ['tok', id].join('-'), refreshToken: ['r', id].join('-'), expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
 const ENG_REL = 'src/server/usage-pool-engine.js';
 const engText = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
@@ -336,13 +340,20 @@ const firstRowAt = (w) => { const r = w.am.slotTransitions.all(); return r.lengt
   const out = {};
   for (const k of ['H7', 'H8']) { out[k] = { base: await scene(AMbase, k), tip: await scene(AccountManager, k) }; console.log(`  (B) r6435 (2) ${k}: a wall is filed — base: ${out[k].base.action} ${out[k].base.key} («${out[k].base.reason}») · tip: ${out[k].tip.action} ${out[k].tip.key} («${out[k].tip.reason}»)`); }
   ck('(B) r6435 (2): a wall for a held Codex conversation is filed under the same member by the same action on the base and at the tip, in both Codex scenes (each printed above, its reason with it)', ['H7', 'H8'].every((k) => out[k].base.action === out[k].tip.action && out[k].base.key === out[k].tip.key), out); }
-{ // r6418 (b): a write that fails changes no judgement and is said once by its code
+{ // r6418 (b): a row that cannot be HANDED ON changes no judgement and is said once by its code (B-574d: a write the STORAGE refuses keeps its line queued — the leg after it)
   const w = cx(), s = conv(w, 'sess-b-l6', { _heldPoolMember: w.id.A, _heldPoolOrigin: 'stamp' });
-  const live = path.join(w.dataDir, 'slot-transitions.jsonl'); fs.rmSync(live, { force: true }); fs.mkdirSync(live);   // the live file cannot take an append (a folder in its place)
   const warns = [], ow = console.warn; console.warn = (...a) => warns.push(a.join(' '));
-  let r1, r2, bill; try { r1 = w.am.noteHeldStart(w.P, 'sess-b-l6', w.id.A); r2 = w.am.noteHeldStart(w.P, 'sess-b-l6b', w.id.A); bill = w.name((w.eng.sessionBillingMember(s, w.P) || {}).id); } finally { console.warn = ow; }
+  let r1, r2, bill; try { [r1, r2] = notHandedOn(w.am.slotTransitions, () => [w.am.noteHeldStart(w.P, 'sess-b-l6', w.id.A), w.am.noteHeldStart(w.P, 'sess-b-l6b', w.id.A)]); bill = w.name((w.eng.sessionBillingMember(s, w.P) || {}).id); } finally { console.warn = ow; }
   const said = warns.filter((l) => /a held start's row was not written/.test(l));
   ck(`(B) r6418 (b): a held row that cannot be written changes no judgement — nothing written (${r1}, ${r2}), the stamp answers (${bill}), said ONCE in the journal by its code (${said.length}: ${String(said[0] || '').slice(0, 120)})`, r1 === null && r2 === null && bill === 'A' && said.length === 1 && /\([A-Z]{2,}\)/.test(said[0] || ''), { said, warns: warns.slice(0, 4) }); }
+{ // B-574d (主开发 r15071): A ROW THE STORAGE REFUSES IS KEPT — a folder stands where the ledger's file is: both held rows are answered and in the record at once, nothing is said of a row not written; when the file can be written again each stands there once, in order
+  const w = cx(), st = w.am.slotTransitions, file = landedFile(st.file), had = fs.readFileSync(file, 'utf8'); st.all();
+  fs.renameSync(file, file + '.aside'); fs.mkdirSync(file);
+  const warns = [], ow = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+  let r1, r2, refused, one; try { r1 = w.am.noteHeldStart(w.P, 'sess-b-l7', w.id.A); r2 = w.am.noteHeldStart(w.P, 'sess-b-l7b', w.id.A); refused = !st._st.q.settleNow(); one = st.latestAt('sess-b-l7', { poolId: w.P }) || {}; } finally { console.warn = ow; fs.rmdirSync(file); fs.renameSync(file + '.aside', file); }
+  const landed = st._st.q.settleNow(), more = fs.readFileSync(file, 'utf8').slice(had.length).split('\n').filter(Boolean).map((l) => JSON.parse(l).sessionId);
+  const said = warns.filter((l) => /a held start's row was not written/.test(l)).length;
+  ck(`(B) B-574d: a held row the storage refuses (${refused ? 'refused' : 'WRITTEN'}) is kept — the record answers ${w.name(one.id)} (${one.scope}) at once, no «not written» line (${said}); the file writable again: ${more.join(', ')}`, refused && !!r1 && !!r2 && one.id === w.id.A && one.scope === 'session' && said === 0 && landed && more.join() === 'sess-b-l7,sess-b-l7b', { more, warns: warns.slice(0, 4) }); }
 
 // ── (A) AN UNPLACED CONVERSATION ANSWERS «NO MEMBER» (B-87fd (3) (A), 主开发 r6417 / r6434): its red in the census, then its legs ──
 console.log('(A) AN UNPLACED CONVERSATION ANSWERS «NO MEMBER» (主开发 r6417 / r6434): the census\'s red, then the legs');
@@ -687,8 +698,8 @@ ck('COST (the cure): the line, found or not found, names what the process really
   // while the record keeps A. No line (as for a record that cannot be read), said once; once a row of it lands, the line is B again.
   // RED: the writer that trusts the record past a failed write names A, the member the process no longer bills
   { const lag = async (UAm) => { const H1 = SCENES.find((x) => x.key === 'H1'); const w = H1.W(AccountManager)(engX), sid = 'sess-diff-lag'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
-      const s = conv(w, sid), st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-' + (++worlds)); fs.mkdirSync(dir, { recursive: true });
-      st.file = dir; try { w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); } finally { st.file = file0; }   // the row's write fails (a folder where the file is)
+      const s = conv(w, sid), st = w.am.slotTransitions;
+      notHandedOn(st, () => w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }));   // the row is not written
       await tick(); const link = path.basename(fs.realpathSync(w.am.sessionPoolLinkPath(w.P, sid)));
       const before = lineOf(w, s, true, { UAm }), before2 = lineOf(w, s, false, { UAm });
       w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); await tick();   // a row of it lands
@@ -708,7 +719,7 @@ ck('COST (the cure): the line, found or not found, names what the process really
   const OLD_LAG = "  const at = one ? Number(one.at) || 0 : 0;\n  for (const f of [st.failedFor(sessKey, pool), st.failedFor(null, pool)]) if (f && Number(f.at) > at && (!f.poolId || f.poolId === pool)) return f;\n  return null;\n}";   // stale-pins: kept (the red's own text: the follow's rule by time alone)
   const NEW_LAG_AT = uaText.indexOf('  const mine = (f) => f && (!f.poolId || f.poolId === pool);'), NEW_LAG_END = uaText.indexOf('\n}', NEW_LAG_AT) + 2;
   const UAlag0 = M.load('src/server/usage-attribution.js', anchored(uaText, uaText.slice(NEW_LAG_AT, NEW_LAG_END), OLD_LAG, 'the follow\'s comparison by time alone'), 'attribution-lag-by-time');
-  const failOnce = (w, fn) => { const st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-' + (++worlds)); fs.mkdirSync(dir, { recursive: true }); st.file = dir; try { fn(); } finally { st.file = file0; } };
+  const failOnce = (w, fn) => notHandedOn(w.am.slotTransitions, fn);
   { const ownFails = async (UAm) => { const H1 = SCENES.find((x) => x.key === 'H1'); const w = H1.W(AccountManager)(engX), sid = 'sess-diff-own-fail';
       const s = conv(w, sid); await tick();
       failOnce(w, () => w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' })); await tick();   // its own move does not land
@@ -737,7 +748,7 @@ ck('COST (the cure): the line, found or not found, names what the process really
   // r6627: A DEFAULT LINK NAMING A MEMBER THAT IS GONE, in a pool with no rows — NO line, never a gone name. RED: a fallback that reads the
   // link's name without asking whether its member exists names the gone member
   { const goneDefault = async (UAm) => { const w = world({})(engX), sid = 'sess-diff-gone-default', st = w.am.slotTransitions;
-      fs.writeFileSync(st.file, ''); st._cache = null;   // no row of the pool at all
+      noRows(st);   // no row of the pool at all
       w.am._state.accounts = w.am._state.accounts.filter((a) => a.id !== w.id.A);   // the default's member is gone; its link still names it
       const s = conv(w, sid); return { found: nameC(w, lineOf(w, s, true, { UAm })), lost: nameC(w, lineOf(w, s, false, { UAm })), link: path.basename(fs.readlinkSync(w.am._poolLinkDir(w.am.get(w.P)))) === w.id.A }; };
     const now = await quiet(async () => goneDefault(M.load('src/server/usage-attribution.js', uaText, 'attribution-gone-default', { same: true })));
@@ -749,8 +760,8 @@ ck('COST (the cure): the line, found or not found, names what the process really
   // landing in ANOTHER pool never drops it, and a second failure never moves its time. RED: kept by the conversation alone, written over
   { const stText = fs.readFileSync(path.join(REPO, 'src/slot-transitions.js'), 'utf8');
     const kept = (STm) => { const dir = path.join(scratchDir('billing-slot-differential'), 'kept-fail-' + (++worlds)); fs.mkdirSync(dir, { recursive: true });
-      const st = new STm.SlotTransitions({ dataDir: dir }), file0 = st.file, nf = path.join(dir, 'not-a-file'); fs.mkdirSync(nf, { recursive: true });
-      st.file = nf; try { st.record({ sessionId: 'sess-kf', poolId: 'pool-1', to: 'm-a', at: 1000, why: 'auto-switch' }); st.record({ sessionId: 'sess-kf', poolId: 'pool-1', to: 'm-b', at: 2000, why: 'auto-switch' }); } finally { st.file = file0; }
+      const st = new STm.SlotTransitions({ dataDir: dir });
+      notHandedOn(st, () => { st.record({ sessionId: 'sess-kf', poolId: 'pool-1', to: 'm-a', at: 1000, why: 'auto-switch' }); st.record({ sessionId: 'sess-kf', poolId: 'pool-1', to: 'm-b', at: 2000, why: 'auto-switch' }); });
       st.record({ sessionId: 'sess-kf', poolId: 'pool-2', to: 'm-a', at: 3000, why: 'spawn' });   // the same conversation's row lands in ANOTHER pool
       const f = st.failedFor('sess-kf', 'pool-1'); return { kept: !!f, at: f ? f.at : null }; };
     const now = kept(require(path.join(REPO, 'src/slot-transitions.js')));
@@ -778,7 +789,7 @@ ck('COST (the cure): the line, found or not found, names what the process really
   // r6570 2.: A DEFAULT FOLLOWER IN A POOL WHOSE DEFAULT HAS NO ROW (a pool older than the record, never moved): the line names the default
   // member, as the release wrote it — never «no line», which the history reads as the machine's own login. RED: the cure before this follow
   { const follower = async (UAm) => { const w = world({})(engX), sid = 'sess-diff-old-pool'; const st = w.am.slotTransitions;
-      fs.writeFileSync(st.file, ''); st._cache = null;   // the pool and its default are older than the record: no row of it at all
+      noRows(st);   // the pool and its default are older than the record: no row of it at all
       const s = conv(w, sid); const found = lineOf(w, s, true, { UAm }), lost = lineOf(w, s, false, { UAm });
       return { found: nameC(w, found), lost: nameC(w, lost), dflt: w.name(w.am.poolCurrent(w.P)), rows: st.all().filter((r) => r.poolId === w.P).length }; };
     const now = await quiet(async () => follower(M.load('src/server/usage-attribution.js', uaText, 'attribution-old-pool', { same: true })));
@@ -978,8 +989,8 @@ console.log('THE READINGS STAGE\'s CURE (r9206): the served-by stamp and the cac
   const lagWorld = async (E) => {
     const w = world()(E); const sid = 'sess-diff-cure-lag';
     w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
-    const st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-cure'); fs.mkdirSync(dir, { recursive: true }); st.file = dir;
-    try { w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); } finally { st.file = file0; }   // its move's row does not land
+    const st = w.am.slotTransitions;
+    notHandedOn(st, () => w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }));   // its move's row does not land
     await tick();
     const s = conv(w, sid); w.sessions.set(sid, s);
     await quiet(async () => w.eng.noteModelRequest(s, REQ('claude-sonnet-5-5')));
@@ -1172,14 +1183,14 @@ console.log('THE POOL STAGE\'s CURE (r9268): the eviction, the alternative and t
   const lagOwn = async (E) => {   // a hot Claude conversation whose own move's row did not land: the one answer names nobody
     const w = world()(E); const sid = 'sess-diff-poolcure-lag';
     w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
-    const st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-poolcure'); fs.mkdirSync(dir, { recursive: true }); st.file = dir;
-    try { w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); } finally { st.file = file0; }
+    const st = w.am.slotTransitions;
+    notHandedOn(st, () => w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }));
     await tick(); const s = conv(w, sid); w.sessions.set(sid, s); return { w, s };
   };
   const lagFollower = async (E) => {   // a follower of the default (no own link) whose pool's default move A → B did not land
     const w = world()(E); const sid = 'sess-diff-poolcure-follow';
-    const st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-poolcure-f'); fs.mkdirSync(dir, { recursive: true }); st.file = dir;
-    try { w.am.setPoolTarget(w.P, w.id.B, { why: 'auto' }); } finally { st.file = file0; }
+    const st = w.am.slotTransitions;
+    notHandedOn(st, () => w.am.setPoolTarget(w.P, w.id.B, { why: 'auto' }));
     await tick(); const s = conv(w, sid); w.sessions.set(sid, s); return { w, s };
   };
   const codexUnread = async (E) => {   // a Codex process whose record cannot be read (the default moved A → B): the one answer names nobody
@@ -1245,8 +1256,8 @@ console.log('THE POOL STAGE\'s CURE (r9268): the eviction, the alternative and t
       w.am.setProviderLookup((acct) => (acct && acct.id === C ? PROVX : null));
       w.am.updatePool(w.P, { members: [w.id.A, w.id.B, C] }); w.am.setPoolTarget(w.P, C); await tick();
       w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
-      const st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-unplaced'); fs.mkdirSync(dir, { recursive: true }); st.file = dir;
-      try { w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); } finally { st.file = file0; }   // its own move's row does not land
+      const st = w.am.slotTransitions;
+      notHandedOn(st, () => w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }));   // its own move's row does not land
       await tick(); await quiet(async () => { w.am.remove(C); }); await tick();   // the default's member removed: the default UNPLACED
       const s = conv(w, sid, { claudeSessionId: 'cs-unplaced' }); w.sessions.set(sid, s);
       w.sessions.set(fsid, conv(w, fsid, { claudeSessionId: 'cs-unplaced-follower' }));

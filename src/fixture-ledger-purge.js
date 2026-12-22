@@ -44,6 +44,7 @@ const path = require('path');
 const { renameSynced } = require('./fd-close.js');   // B-574d «usage-ledger-repairs» (lane nl-migrations): the one synced replace
 const MR = require('./migration-reads.js'); // MG1 (r2929): a failed read inside a migration's run = not run (every other caller keeps this module's answer)
 const { isFixtureSid, isFixtureCwd, isFixtureProjectDir } = require('./fixture-guard.js');
+const DAQ = require('./device-audit.js');   // B-574d (主开发 r15081): the attribution log and the anchors files are written through the one appender's queues
 
 /** B-574d «usage-ledger-repairs» (lane nl-migrations, 主开发 r4881): a repair's rewritten file takes its name only after ONE sync of its
  *  temp (src/fd-close.js renameSynced: written whole, synced, its close judged, renamed) — synchronous as before. A failed write, sync or
@@ -102,6 +103,8 @@ function purgeFixtureLedger({ dataDir, id, now = Date.now(), dryRun = false }) {
     anchorFiles: 0, anchorsVoided: 0, ratesReset: false, dryRun: !!dryRun,
   };
 
+  // B-574d (r15081): ③ and ④ read a file and replace it in one turn — every line queued for them is on disk first; one still owed: not run
+  if (!dryRun) for (const w of [path.join(historyDir, 'attribution.ndjson'), anchorsDir]) if (!DAQ.settleNow(w)) throw MR.unread(w, { code: 'EQUEUED' });
   // ── ① the ledger shards ────────────────────────────────────────────────
   const removedTs = [];      // instants whose cost must no longer be claimed
   // B-574d «usage-ledger-repairs» (the slice's own read, F3): A RUN THAT FAILED PARTWAY IS RESUMED — the rows an earlier run of THIS
@@ -204,6 +207,7 @@ function purgeFixtureLedger({ dataDir, id, now = Date.now(), dryRun = false }) {
           migration: id, at: now, store: 'attribution', reason: `billing attribution for a synthetic conversation (sid ${r.sid})`, entry: r,
         })), seen);
         _writeAtomic(fp, keep.length ? keep.join('\n') + '\n' : '');
+        DAQ.rewrote(fp);   // the kept attribution map reads the log again
       }
     }
   }

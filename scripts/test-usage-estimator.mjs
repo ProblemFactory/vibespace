@@ -2,7 +2,7 @@
 // (prior blend → observation dominance), window-roll estimation semantics,
 // overlay, calibration prediction, and the stateful class (memo/invalidate)
 // against a temp anchor dir + a fake usageHistory ledger.
-import './scratch.mjs';
+import { landedFile, placedWriter, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -552,28 +552,54 @@ const runTicks = (sweep, label) => {
     t.push({ r: sweep({ ...deps, group: reading(T0 + HR, 0.45, 0.11) }), n: out.length, c: costCalls });      // 1: NEW reading, 7d moved 5pt, 5h 1pt
     t.push({ r: sweep({ ...deps, group: reading(T0 + HR, 0.45, 0.11) }), n: out.length, c: costCalls });      // 2: the same snapshot re-seen
     t.push({ r: sweep({ ...deps, group: reading(T0 + HR / 2, 0.40, 0.10) }), n: out.length, c: costCalls });  // 3: an OLDER sibling cache
-    return { t, out, inv: estimator.inv, label };
+    const early = estimator.inv; landedFile(anchors._file('acct:sub-x'));   // B-574d: a line is queued; the relearn is asked when it is on disk
+    return { t, out, early, inv: estimator.inv, label };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 };
 {
-  const { t, out, inv } = runTicks(est.sweepAnchorGroup);
+  const { t, out, early, inv } = runTicks(est.sweepAnchorGroup);
   ck('B-a5c0: a first reading anchors but emits nothing (no prior truth to compare)', gateOf(t[0].r.recorded) && t[0].n === 0);
   ck('B-a5c0: a tick WITH a new reading emits exactly once — the moved bucket only (5h moved 1pt ⇒ none)', gateOf(t[1].r.recorded) && t[1].n === 1 && out[0].name === 'usage-est-rel-err-pct');
   ck('B-a5c0: the row carries its attribution {account, bucket}', out[0]?.detail === 'account=sub-x bucket=sevenDay');
   ck('B-a5c0: the value is |predΔ−actΔ|/|actΔ| (pred Δ 1pt vs act 5pt = 80%)', verdictOf(approx(out[0]?.value, 80, 0.01)));
   ck('B-a5c0: a tick WITHOUT a new reading (same snapshot) emits nothing and walks no ledger', !t[2].r.fresh && t[2].n === 1 && t[2].c === t[1].c);
   ck('B-a5c0: an older sibling cache is not new truth — nothing emitted, nothing recorded', !t[3].r.fresh && !t[3].r.recorded && t[3].n === 1);
-  ck('B-a5c0: the estimator is invalidated once per accepted anchor (2), never on a re-seen tick', inv === 2);
+  ck('B-a5c0: the estimator is invalidated once per accepted anchor (2), never on a re-seen tick — and only when its line is on disk (0 before: B-574d)', inv === 2 && early === 0);
   ck('B-a5c0: calibMetricRows skips a barely-moved bucket and names the account default', est.calibMetricRows({ sevenDay: { rel: null, predDu: 0, actDu: 0.01 }, fiveHour: { rel: 0.5, predDu: 0.02, actDu: 0.04 } }, {}).map((r) => r.detail).join() === 'account=__global__ bucket=fiveHour');
   // NEGATIVE CONTROL — the pre-fix engine shape: calib computed and emitted on EVERY sweep, before
   // (and regardless of) whether the reading was new. The same ticks must go red on it.
   const srcFn = est.sweepAnchorGroup.toString();
   const patched = srcFn
     .replace(/if \(!fresh\) return \{[^}]*\};/, '')
-    .replace(/if \(!recorded\) return \{[^}]*\};\n\s*estimator\.invalidate\(identityKey\);/, 'if (recorded) estimator.invalidate(identityKey);');
+    .replace(/if \(!recorded\) return \{[^}]*\};/, '');
   const control = patched !== srcFn && new Function('predictCalib', 'calibMetricRows', 'withOwnAbsence', 'anchorGroupFresh', `return (${patched});`)(est.predictCalib, est.calibMetricRows, require(path.resolve('src/quota-model.js')).withOwnAbsence, est.anchorGroupFresh);
   const ctl = control ? runTicks(control, 'control') : null;
   ck('B-a5c0 control: the every-tick shape floods (the older sibling re-emits) — the legs above can see it', !!ctl && ctl.t[3].n > ctl.t[2].n);
+}
+// ── B-574d (主开发 r15081): THE RELEARN IS ASKED AT THE LANDING — the estimator learns from the FILE; asked when the line is only queued, it
+//    folds the old bytes as if the new pair were in them, and nothing asks again. A write that failed asks nothing
+{
+  const { sweepAnchorGroup } = est, atQueue = (s) => anchored(s, ', landed: () => estimator.invalidate(identityKey) });', ' });\n  if (recorded) estimator.invalidate(identityKey);', 'asked-at-the-queue');
+  const asked = (sweep) => placedWriter(async (P) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-est-land-'));
+    try {
+      const anchors = new UsageAnchors({ dataDir: dir }), f = anchors._file('acct:sub-y'), saw = [];
+      const linesNow = () => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+      const estimator = { accountIdsFor: (k, ids) => ids || [], ratesFor: () => null, invalidate: () => saw.push(linesNow()) };   // what a relearn asked HERE would read
+      const r = sweep({ identityKey: 'acct:sub-y', anchors, estimator, costBetween: () => cs(1), darkHosts: () => [], metric: () => {},
+        group: { accountId: 'sub-y', accountIds: ['sub-y'], cache: { fetchedAt: T0, source: 'statusline', sevenDay: { utilization: 0.4, resetsAt: RESET } } } });
+      const queued = saw.length; fs.mkdirSync(anchors.dir, { recursive: true });
+      const n0 = P.asks; P.step(f, { land: 0, answer: false }); for (let i = 0; i < 400 && P.asks === n0; i++) await new Promise((z) => setTimeout(z, 5));   // a write that failed: nothing of it on disk, the file's end read, the writer asked again
+      const failed = saw.length; P.step(f);
+      return { recorded: r.recorded, queued, failed, saw, lines: linesNow() };
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+  const g = await asked(sweepAnchorGroup);
+  ck(`B-574d: a new anchor asks the relearn ONCE, when its line is on disk — not at the queue (${g.queued}), not at a write that failed (${g.failed}); it then reads ${g.saw[0]} line`, g.recorded === true && g.queued === 0 && g.failed === 0 && g.saw.length === 1 && g.saw[0] === 1 && g.lines === 1);
+  const src = sweepAnchorGroup.toString(), early = atQueue(src);
+  const red = new Function('predictCalib', 'calibMetricRows', 'withOwnAbsence', 'anchorGroupFresh', `return (${early});`)(est.predictCalib, est.calibMetricRows, require(path.resolve('src/quota-model.js')).withOwnAbsence, est.anchorGroupFresh);
+  const b = await asked(red);
+  ck('B-574d RED (asked at the queue, as the release did over an append made at once): the relearn reads the old bytes, 0 lines, and none is asked after', b.saw.length === 1 && b.saw[0] === 0 && b.lines === 1);
 }
 {
   // the auto-cli drift read: a raw bucket whose window already reset is NO control

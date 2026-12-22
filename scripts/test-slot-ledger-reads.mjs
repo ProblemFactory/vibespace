@@ -6,12 +6,16 @@
 // 200-record turn held the loop 12 s). Now every instance of one FILE shares one state: a write of the hub lands in the kept rows
 // in its own step, a read answers from memory, and a backstop look (off the loop, at most one out, no timer) catches a writer
 // outside the hub. Each leg has its red copy (scripts/mutant-copy.mjs):
-//   ① a record's reads make NO synchronous file call (red: a stat a call)
-//   ② THE MONEY LAW: a move the writer recorded is in the reader's NEXT read, nothing between; a write that failed (a part of it
-//      landed) is read back as the file holds it — never a row the file does not hold, never a miss of one it does (reds: the
-//      write not landed in the kept rows; a failed write that keeps them)
-//   ③ a trim, whole and failed half-way, is read back as the files hold it (red: the trim that drops nothing)
-//   ④ THE BACKSTOP: an outside append is seen within the bound plus one look, never by a stat a call (red: no backstop)
+//   ① a record's reads make NO synchronous file call (red: a stat a call), and neither does a record (B-574d, 主开发 r15071 / r15081:
+//      its line is queued for the store writer's thread; red: the release's folder and append on the loop)
+//   ② THE MONEY LAW: a move the writer recorded is in the reader's NEXT read, nothing between (red: the write not landed in the kept
+//      rows), whatever the storage does with its line: a write that failed keeps the move and writes it again, once (red: the release's
+//      append drops it, and the next reading is filed on the member before); a whole read takes a queued line once (reds: twice, not at
+//      all); a move after a torn line starts on its own (red: glued)
+//   ③ a trim, whole and failed half-way, is read back as the files hold it (red: the trim that drops nothing); never while a line is
+//      queued (red)
+//   ④ THE BACKSTOP: an outside append is seen within the bound plus one look, never by a stat a call (red: no backstop); a look that
+//      falls while the hub's own line is on its way judges nothing (red)
 //   ⑤ the engine: a reading is filed on the member its request went out on — a move after the request (its `movedAt`), and the
 //      next request on the new member — with 0 file asks a record (red: the engine and the writer on a ledger whose writes do not
 //      land in the kept rows)
@@ -25,7 +29,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';
-import { anchored } from './scratch.mjs';
+import { anchored, placedWriter as placed } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';
 import { checker } from './lib/check.mjs';
@@ -45,32 +49,43 @@ const SRC = read('src/slot-transitions.js');
 const M = mutantCopies('slotledger', REPO);
 let copyN = 0;
 const copyOf = (src = SRC, tag = 'same') => M.load('src/slot-transitions.js', src, `${tag}-${++copyN}`, src === SRC ? { same: true } : {});
-// the files as a FRESH reader holds them (its own module: its own state)
-const fresh = (d) => new (copyOf()).SlotTransitions({ dataDir: d }).all();
+// the line that hands a move's text to the file's queue: a copy that writes it on the loop, as the release did, is the red of ① and ②
+const APPEND = "    try { st.q.append((st.clean ? '' : '\\n') + line, { keep: true, act: true, landed: ({ first, n, bytes }) => { if (first) this._landed(n, bytes); } }); st.clean = true; }";
+const DAQ = require(path.join(REPO, 'src/device-audit.js'));
+// each move's line is QUEUED (B-574d, 主开发 r15071 / r15081): what is queued for this folder's ledger is written first — a rewriter's own first step
+const settle = (d) => { if (!DAQ.settleNow(d)) throw new Error('a line of this ledger is still owed'); };
+// the files as a FRESH reader holds them (its own module: its own state), nothing queued
+const fresh = (d) => { settle(d); return new (copyOf()).SlotTransitions({ dataDir: d }).all(); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const SYNC = ['statSync', 'lstatSync', 'readFileSync', 'readdirSync', 'existsSync', 'openSync', 'fstatSync', 'accessSync', 'realpathSync', 'readlinkSync'];
-const syncCalls = (fn) => { const orig = {}; let n = 0; for (const k of SYNC) { orig[k] = fs[k]; fs[k] = function (...a) { n++; return orig[k].apply(this, a); }; } try { return { v: fn(), n }; } finally { for (const k of SYNC) fs[k] = orig[k]; } };
-const seamed = (mod) => { const s = { T: 1e12, looks: 0, last: null, stall: false }; mod._ledgerTestSeam({ now: () => s.T, stat: (f) => { s.looks++; s.last = s.stall ? new Promise(() => { }) : fs.promises.stat(f); return s.last; } }); return s; };
+const WRITES = ['mkdirSync', 'appendFileSync', 'writeFileSync', 'writeSync', 'renameSync'];
+const syncCalls = (fn, names = SYNC) => { const orig = {}; let n = 0; for (const k of names) { orig[k] = fs[k]; fs[k] = function (...a) { n++; return orig[k].apply(this, a); }; } try { return { v: fn(), n }; } finally { for (const k of names) fs[k] = orig[k]; } };
+const seamed = (mod, more = {}) => { const s = { T: 1e12, looks: 0, last: null, stall: false }; mod._ledgerTestSeam({ ...more, now: () => s.T, stat: (f) => { s.looks++; s.last = s.stall ? new Promise(() => { }) : fs.promises.stat(f); return s.last; } }); return s; };
 const row = (sessionId, from, to, when) => ({ sessionId, poolId: 'p', from, to, at: when });
 const fileOf = (d) => path.join(d, 'slot-transitions.jsonl');
 
-console.log('① a record\'s reads make no synchronous file call');
+console.log('① a record\'s reads make no synchronous file call, and neither does the record itself');
 const askScene = (mod) => {
   seamed(mod);
   const D = dir('ask'), W = new mod.SlotTransitions({ dataDir: D }), R = new mod.SlotTransitions({ dataDir: D });
-  for (let i = 0; i < 5; i++) W.record(row('s1', i % 2 ? 'a' : 'b', i % 2 ? 'b' : 'a', 1000 + i * 1000));
+  const move = (i) => W.record(row('s1', i % 2 ? 'a' : 'b', i % 2 ? 'b' : 'a', 1000 + i * 1000));
+  for (let i = 0; i < 5; i++) move(i);
   R.all();   // the first read reads the file
   const { n } = syncCalls(() => { for (let i = 0; i < 200; i++) R.all(); });
-  return { n, rows: R.all().length };
+  const w = syncCalls(() => { for (let i = 5; i < 55; i++) move(i); }, [...SYNC, ...WRITES]);
+  return { n, writes: w.n, rows: R.all().length, eqFile: same(R.all(), fresh(D)) };
 };
 {
   const cure = askScene(copyOf());
   const red = askScene(copyOf(anchored(SRC, '    if (st.rows) { this._lookMaybe(); return st.rows; }', '    try { fs.statSync(this.file); } catch { }\n    if (st.rows) { this._lookMaybe(); return st.rows; }', 'a stat a call'), 'stat-a-call'));
-  ok(!!(cure.n === 0 && cure.rows === 5), `two hundred reads after the first make ${cure.n} synchronous file calls (the reader instance, the writer another)`, cure);
-  ok(!!(red.n === 200), `RED — the copy that stats at every read makes ${red.n}: the judge reads it red`, red);
+  const redW = askScene(copyOf(anchored(SRC, APPEND, '    try { fs.mkdirSync(this.dataDir, { recursive: true }); fs.appendFileSync(this.file, line); }', 'the release\'s append on the loop'), 'release-append'));
+  ok(cure.n === 0 && cure.rows === 55, `two hundred reads after the first make ${cure.n} synchronous file calls (the reader instance, the writer another)`, cure);
+  ok(cure.writes === 0 && cure.eqFile, `fifty moves recorded make ${cure.writes} synchronous file calls (B-574d: each line is queued), and the file holds every one`, cure);
+  ok(red.n === 200, `RED — the copy that stats at every read makes ${red.n}: the judge reads it red`, red);
+  ok(redW.writes >= 100, `RED — the release's record (a folder made and an append, each move) makes ${redW.writes} over the same fifty`, redW);
 }
 
-console.log('② THE MONEY LAW: the writer\'s move is in the reader\'s next read; a failed write is read back as the file holds it');
+console.log('② THE MONEY LAW: the writer\'s move is in the reader\'s next read, whatever the storage does with its line');
 const moneyScene = (mod) => {
   seamed(mod);
   const D = dir('money'), W = new mod.SlotTransitions({ dataDir: D }), R = new mod.SlotTransitions({ dataDir: D });
@@ -82,29 +97,91 @@ const moneyScene = (mod) => {
   // a write behind the newest (a caller's own `at`): the read's order, as a read of the file gives it
   W.record(row(null, 'a', 'c', 1700));
   const back = { eqFile: same(R.all(), fresh(D)) };
-  // A WRITE THAT FAILS with a part of it landed: the file ends in half a line
+  return { moved, back };
+};
+/** A STORAGE THAT TAKES 25 BYTES OF A MOVE'S LINE, THEN FAILS (the release's own append on the loop fails the same way): what the reader
+ *  answers meanwhile, and what the file holds once the storage takes lines again */
+const refusedScene = (mod) => placed(async (P) => {
+  seamed(mod);
+  const D = dir('refused'), F = fileOf(D), W = new mod.SlotTransitions({ dataDir: D }), R = new mod.SlotTransitions({ dataDir: D });
+  W.record(row('s1', null, 'a', 1000)); P.step(F); R.all();
   const ap = fs.appendFileSync;
-  fs.appendFileSync = function (f, data, ...a) { if (String(f) === fileOf(D)) { ap.call(this, f, String(data).slice(0, 25)); throw Object.assign(new Error('EIO'), { code: 'EIO' }); } return ap.call(this, f, data, ...a); };
-  let failed; try { failed = W.record(row('s1', 'b', 'd', 3000)); } finally { fs.appendFileSync = ap; }
-  const afterFail = { returned: failed, eqFile: same(R.all(), fresh(D)) };
-  // the next write glues onto the half line: the file holds no parsable row for it, and neither does the reader
-  W.record(row('s1', 'b', 'e', 4000));
-  const glued = R.all(), file = fresh(D);
-  const afterGlue = { eqFile: same(glued, file), hasE: glued.some((r) => r.to === 'e'), fileHasE: file.some((r) => r.to === 'e') };
-  W.record(row('s1', 'b', 'f', 5000));   // and the write after that is a whole line again
-  const later = R.all(), laterFile = fresh(D);
-  return { moved, back, afterFail, afterGlue, later: { eqFile: same(later, laterFile), hasF: later.some((r) => r.to === 'f') } };
+  fs.appendFileSync = function (f, data, ...x) { if (String(f) === F) { ap.call(this, f, String(data).slice(0, 25)); throw Object.assign(new Error('EIO'), { code: 'EIO' }); } return ap.call(this, f, data, ...x); };
+  let got; try { got = W.record(row('s1', 'a', 'b', 2000)); } finally { fs.appendFileSync = ap; }
+  const handed = P.of(F) ? { rank: P.of(F).rank, act: P.of(F).urgent === true } : null, n = P.asks;
+  const tried = P.step(F, { land: 25, answer: false });
+  const meanwhile = { row: !!got, on: R.slotAt('s1', 2500, { poolId: 'p' }).id, failed: W.failedFor('s1', 'p') };
+  if (tried) await waitFor(() => P.asks > n, 5000, 'the file\'s end is read and the writer asked again');
+  W.record(row('s1', 'b', 'c', 3000));
+  const kept = R.all().map((r) => r.to).join();
+  return { handed, meanwhile, kept, file: fresh(D).map((r) => r.to).join(), eqFile: same(R.all(), fresh(D)), lines: fs.readFileSync(F, 'utf8').split('\n').filter((l) => /"to":"b"/.test(l)).length };
+});
+/** A LINE ON DISK WHOSE ANSWER IS STILL ON ITS WAY, read by a reader with no rows kept; then one only queued */
+const owedScene = (mod) => placed(async (P) => {
+  seamed(mod);
+  const D = dir('owed'), F = fileOf(D), W = new mod.SlotTransitions({ dataDir: D }), R = new mod.SlotTransitions({ dataDir: D });
+  W.record(row('s1', null, 'a', 1000)); P.step(F);
+  W.record(row('s1', 'a', 'b', 2000)); const out = P.write(F);
+  R._cache = null; const both = R.all().map((r) => r.to).join();      // on disk and queued: once
+  W.record(row('s1', 'b', 'c', 3000));
+  R._cache = null; const queued = R.all().map((r) => r.to).join();    // queued only: read all the same
+  out.answer(true); P.step(F);
+  R._cache = null;
+  return { both, queued, after: R.all().map((r) => r.to).join(), owed: R._st.q.pending().length };
+});
+/** THE HELD LEDGER READS ITSELF AGAIN off the loop while one line stands on disk with its answer on its way and another is only queued */
+const heldScene = (mod) => placed(async (P) => {
+  seamed(mod, { rungs: [5] });
+  const D = dir('held'), F = fileOf(D), W = new mod.SlotTransitions({ dataDir: D });
+  W.record(row('s1', null, 'a', 1000)); P.step(F);
+  W.record(row('s1', 'a', 'b', 2000)); const out = P.write(F); W.record(row('s1', 'b', 'c', 3000));
+  const rf = fs.readFileSync; let held = null;
+  fs.readFileSync = function (f, ...x) { if (String(f) === F) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return rf.call(this, f, ...x); };
+  W._cache = null; try { W.all(); } catch (e) { held = e.code; } finally { fs.readFileSync = rf; }
+  await waitFor(() => !W.held(), 5000, 'the held ledger reads itself again');
+  const got = W.held() ? 'held' : W.all().map((r) => r.to).join();
+  out.answer(true); P.step(F);
+  return { held, got };
+});
+/** A FILE WHOSE LAST LINE IS TORN (a power cut's) when it is read: the next move's line starts on a line of its own */
+const tornScene = (mod) => {
+  seamed(mod);
+  const D = dir('torn'), W = new mod.SlotTransitions({ dataDir: D }), R = new mod.SlotTransitions({ dataDir: D });
+  fs.writeFileSync(fileOf(D), JSON.stringify(row('s1', null, 'a', 1000)) + '\n' + JSON.stringify(row('s1', 'a', 'x', 1500)).slice(0, 25));
+  R.all(); W.record(row('s1', 'a', 'b', 2000));
+  return { kept: R.all().map((r) => r.to).join(), file: fresh(D).map((r) => r.to).join() };
 };
 {
   const cure = moneyScene(copyOf());
   const noLand = moneyScene(copyOf(anchored(SRC, '        st.rows = Object.freeze(next);\n', '', 'the write not landed'), 'no-land'));
-  const keepOnFail = moneyScene(copyOf(anchored(SRC, "    } catch (e) { st.rows = null; st.gen++; this.lastWriteFail = { code: (e && e.code) || 'EWRITE', at }; { const F = this._failed || (this._failed = new Map()), fk = failKey(sessionId, poolId); if (!F.has(fk)) F.set(fk, { code: (e && e.code) || 'EWRITE', at, sessionId: sessionId || null, poolId: poolId || null }); } return null; }", '    } catch { return null; }', 'a failed write keeps the rows'), 'keep-on-fail'));
-  const judgeMove = (x) => x.moved.n === 0 && x.moved.last && x.moved.last.to === 'b' && x.moved.eqFile && x.back.eqFile;
-  const judgeFail = (x) => x.afterFail.returned === null && x.afterFail.eqFile && x.afterGlue.eqFile && x.afterGlue.hasE === x.afterGlue.fileHasE && x.later.eqFile && x.later.hasF;
-  ok(!!(judgeMove(cure)), 'the writer\'s move is in the reader\'s NEXT read with nothing between (no file call), and a write behind the newest sits where a read of the file puts it', cure.moved);
-  ok(!!(judgeFail(cure)), 'a write that FAILED with half a line landed: the reader holds what the file holds after it, after the next write glued onto that half (no row the file does not hold), and after the whole line that follows', { afterFail: cure.afterFail, afterGlue: cure.afterGlue, later: cure.later });
-  ok(!!(!judgeMove(noLand) && noLand.moved.last && noLand.moved.last.to !== 'b'), 'RED — the copy whose write does not land in the kept rows: the reader\'s next read misses the move', noLand.moved);
-  ok(!!(!judgeFail(keepOnFail) && keepOnFail.afterGlue.hasE && !keepOnFail.afterGlue.fileHasE), 'RED — the copy whose failed write keeps the rows: after the glued write the reader holds a row the file does not', keepOnFail.afterGlue);
+  const judgeMove = (x) => x.moved.n === 0 && !!x.moved.last && x.moved.last.to === 'b' && x.moved.eqFile && x.back.eqFile;
+  ok(judgeMove(cure), 'the writer\'s move is in the reader\'s NEXT read with nothing between (no file call), and a write behind the newest sits where a read of the file puts it', cure.moved);
+  ok(!judgeMove(noLand) && !!noLand.moved.last && noLand.moved.last.to !== 'b', 'RED — the copy whose write does not land in the kept rows: the reader\'s next read misses the move', noLand.moved);
+
+  const refused = await refusedScene(copyOf());
+  const release = await refusedScene(copyOf(anchored(SRC, APPEND, '    try { fs.appendFileSync(this.file, line); }', 'the release\'s append on the loop'), 'release-append'));
+  const judgeRefused = (x) => x.meanwhile.row && x.meanwhile.on === 'b' && x.meanwhile.failed === null && x.kept === 'a,b,c' && x.file === 'a,b,c' && x.eqFile && x.lines === 1;
+  ok(judgeRefused(refused), 'a storage that takes 25 bytes of a move\'s line and fails: the conversation is on its new member all the while, and once the storage takes lines again the file holds that move once, in its place', refused);
+  ok(!!refused.handed && refused.handed.rank === 0 && refused.handed.act, 'the line is handed on as an act (the writer\'s next write) at rank 0 (a stop writes it before anything that can be made again)', refused.handed);
+  ok(!judgeRefused(release) && release.meanwhile.on === 'a' && !/b/.test(release.file), 'RED — the release\'s append on the loop: the same storage drops the move for good, and the reader files on the member before', release);
+
+  const owed = await owedScene(copyOf());
+  const twice = await owedScene(copyOf(anchored(SRC, 'if (!line || (live && queued.has(line))) continue;', 'if (!line) continue;', 'a queued line on disk is read there too'), 'read-twice'));
+  const missed = await owedScene(copyOf(anchored(anchored(SRC, 'if (!line || (live && queued.has(line))) continue;', 'if (!line) continue;', 'a whole read that knows no queue (its file)'), '    if (failed) { this._hold(failed); throw heldError(st.held); }\n    for (const line of owed) rowIn(line, rows);\n', '    if (failed) { this._hold(failed); throw heldError(st.held); }\n', 'a whole read that knows no queue'), 'no-queue'));
+  const judgeOwed = (x) => x.both === 'a,b' && x.queued === 'a,b,c' && x.after === 'a,b,c' && x.owed === 0;
+  ok(judgeOwed(owed), 'a whole read while lines are queued: one that stands on disk with its answer still on its way is read once, one that is only queued is read too', owed);
+  ok(!judgeOwed(twice) && twice.both === 'a,b,b', 'RED — the copy that reads a queued line from the file as well holds the move twice', twice);
+  ok(!judgeOwed(missed) && missed.queued === 'a,b', 'RED — the copy whose whole read knows no queue misses the newest move', missed);
+
+  const again = await heldScene(copyOf());
+  const againRed = await heldScene(copyOf(anchored(anchored(SRC, 'if (!line || queued.has(line)) continue; lines++;', 'if (!line) continue; lines++;', 'the read again knows no queue (its file)'), '      for (const line of owed) rowIn(line, rows);\n      rows.sort', '      rows.sort', 'the read again knows no queue'), 'again-no-queue'));
+  ok(again.held === 'ELEDGERHELD' && again.got === 'a,b,c', 'a ledger held by a failed read reads itself again off the loop with the queued lines in it, each once', again);
+  ok(againRed.got === 'a,b', 'RED — the copy whose read again knows no queue comes back without the newest move', againRed);
+
+  const torn = tornScene(copyOf());
+  const glued = tornScene(copyOf(anchored(SRC, "st.q.append((st.clean ? '' : '\\n') + line,", 'st.q.append(line,', 'no line end first'), 'glued'));
+  ok(torn.kept === 'a,b' && torn.file === 'a,b', 'a file whose last line is torn: the next move starts on a line of its own, and the file holds it as the reader does', torn);
+  ok(glued.kept === 'a,b' && glued.file === 'a', 'RED — the copy that writes no line end first glues the move onto the torn half: the file does not hold it', glued);
 }
 
 console.log('③ a trim, whole and failed half-way, is read back as the files hold it');
@@ -112,13 +189,13 @@ const trimScene = (mod) => {
   seamed(mod);
   const D = dir('trim'), W = new mod.SlotTransitions({ dataDir: D, max: 6 }), R = new mod.SlotTransitions({ dataDir: D, max: 6 });
   R.all();
-  for (let i = 0; i < 7; i++) W.record(row('s1', i % 2 ? 'a' : 'b', i % 2 ? 'b' : 'a', 1000 + i * 1000));   // the 7th line trims
+  for (let i = 0; i < 7; i++) W.record(row('s1', i % 2 ? 'a' : 'b', i % 2 ? 'b' : 'a', 1000 + i * 1000));   // the 7th line trims, once it is on disk (fresh: every queued line written)
   const whole = { n: R.all().length, eqFile: same(R.all(), fresh(D)), shards: fs.readdirSync(path.join(D, 'archive')).length };
   for (let i = 7; i < 9; i++) W.record(row('s1', i % 2 ? 'a' : 'b', i % 2 ? 'b' : 'a', 1000 + i * 1000));
-  R.all();
+  settle(D); R.all();
   const rn = fs.renameSync; let threw = 0;
   fs.renameSync = function (a, b) { if (String(b) === fileOf(D) && !threw) { threw++; throw Object.assign(new Error('EIO'), { code: 'EIO' }); } return rn.call(this, a, b); };
-  try { W.record(row('s1', 'a', 'b', 1000 + 9 * 1000)); } finally { fs.renameSync = rn; }   // its trim appends the archive, then fails to rewrite the live file
+  try { W.record(row('s1', 'a', 'b', 1000 + 9 * 1000)); settle(D); } finally { fs.renameSync = rn; }   // it lands, and its trim appends the archive, then fails to rewrite the live file
   const file = fresh(D), got = R.all();
   return { whole, failed: { threw, eqFile: same(got, file), got: got.length, file: file.length } };
 };
@@ -129,12 +206,28 @@ const trimScene = (mod) => {
   ok(!!(judge(cure)), `a whole trim (seven rows, one shard) and a trim that failed half-way (${cure.failed.file} rows in the files, the archive's half twice) are each read back as the files hold them`, cure);
   ok(!!(!judge(red) && !red.failed.eqFile), `RED — the copy whose trim drops nothing: after the failed trim the reader holds ${red.failed.got} rows, the files ${red.failed.file}`, red);
 }
+/** THE TRIM AND THE QUEUE: seven lines land while an eighth is queued — the file is not replaced under a line still owed; its own landing trims */
+const trimQueuedScene = (mod) => placed(async (P) => {
+  seamed(mod);
+  const D = dir('trimq'), F = fileOf(D), W = new mod.SlotTransitions({ dataDir: D, max: 6 }), move = (i) => W.record(row('s1', i % 2 ? 'a' : 'b', i % 2 ? 'b' : 'a', 1000 + i * 1000));
+  const shards = () => { try { return fs.readdirSync(path.join(D, 'archive')).length; } catch { return 0; } };
+  W.all(); for (let i = 0; i < 7; i++) move(i);
+  const out = P.write(F); move(7); out.answer(true);
+  const early = shards(); P.step(F);
+  return { early, late: shards(), live: fs.readFileSync(F, 'utf8').split('\n').filter(Boolean).length, rows: W.all().length, eqFile: same(W.all(), fresh(D)) };
+});
+{
+  const cure = await trimQueuedScene(copyOf());
+  const red = await trimQueuedScene(copyOf(anchored(SRC, 'if (st.held || st.q.pending().length) return;', 'if (st.held) return;', 'a trim that knows no queue'), 'trim-queued'));
+  ok(cure.early === 0 && cure.late === 1 && cure.live === 4 && cure.rows === 8 && cure.eqFile, 'seven lines land past the bound while an eighth is queued: nothing is trimmed until that one is on disk too; then the trim, every row in the files once', cure);
+  ok(red.early === 1, 'RED — the copy whose trim knows no queue replaces the file while a line is owed to it', red);
+}
 
 console.log('④ THE BACKSTOP: an outside append is seen within the bound plus one look, never by a stat a call');
 const backScene = async (mod) => {
   const s = seamed(mod);
   const D = dir('back'), W = new mod.SlotTransitions({ dataDir: D }), R = new mod.SlotTransitions({ dataDir: D });
-  W.record(row('s1', null, 'a', 1000)); W.record(row('s1', 'a', 'b', 2000));
+  W.record(row('s1', null, 'a', 1000)); W.record(row('s1', 'a', 'b', 2000)); settle(D);
   const T0 = s.T; R.all();
   fs.appendFileSync(fileOf(D), JSON.stringify(row('s9', 'x', 'y', 2500)) + '\n');   // a writer OUTSIDE the hub
   s.T = T0 + mod.LOOK_EVERY_MS / 2; const early = syncCalls(() => R.all());
@@ -152,6 +245,25 @@ const backScene = async (mod) => {
   const judge = (x) => x.beforeBound.n === 0 && x.beforeBound.looks === 0 && !x.beforeBound.seen && x.atBound.n === 0 && x.atBound.looks === 1 && !x.atBound.seen && x.afterLook.seen && x.afterLook.eqFile;
   ok(!!(judge(cure)), 'an outside append: unseen and unasked before the bound; at the bound the read answers its rows NOW (no file call) and ONE look starts off the loop; after that look the next read holds the files\' rows', cure);
   ok(!!(!judge(red) && !red.afterLook.seen), 'RED — the copy with no backstop never sees the outside append', red.afterLook);
+}
+/** THE LOOK AND THE QUEUE: a line of the hub's own stands on disk while its answer is on its way — the file is longer than the ledger knows */
+const lookOwedScene = (mod) => placed(async (P) => {
+  const s = seamed(mod), D = dir('lookq'), F = fileOf(D), W = new mod.SlotTransitions({ dataDir: D }), R = new mod.SlotTransitions({ dataDir: D });
+  W.record(row('s1', null, 'a', 1000)); P.step(F); const T0 = s.T; R.all();
+  W.record(row('s1', 'a', 'b', 2000)); const out = P.write(F);
+  s.T = T0 + mod.LOOK_EVERY_MS; R.all(); await ticks(); if (s.last) { await s.last.catch(() => { }); await ticks(); }
+  const during = syncCalls(() => R.all());
+  out.answer(true);
+  // …and once it is on disk and known, a look finds the size it expects
+  s.T = T0 + 3 * mod.LOOK_EVERY_MS; R.all(); await ticks(); await s.last.catch(() => { }); await ticks();
+  const later = syncCalls(() => R.all());
+  return { looks: s.looks, during: during.n, later: later.n, rows: later.v.map((r) => r.to).join() };
+});
+{
+  const cure = await lookOwedScene(copyOf());
+  const red = await lookOwedScene(copyOf(anchored(SRC, 'if (st.gen !== gen || !st.rows || st.q.pending().length) return;', 'if (st.gen !== gen || !st.rows) return;', 'a look that knows no queue'), 'look-queued'));
+  ok(cure.looks === 2 && cure.during === 0 && cure.later === 0 && cure.rows === 'a,b', 'a look that falls while a line of the hub\'s own is on its way judges nothing; after the landing the next look finds the size the ledger expects: no read of the files either time', cure);
+  ok(red.during > 0, `RED — the copy whose look knows no queue takes the hub's own line for an outside writer's: the files are read whole on the loop (${red.during} file calls)`, red);
 }
 
 console.log('⑤ the engine: a reading is filed on the member its request went out on, with 0 file asks a record');
@@ -201,7 +313,7 @@ console.log('⑥ the look off the loop: a look that never answers holds no read 
 const stallScene = async (mod) => {
   const s = seamed(mod); s.stall = true;
   const D = dir('stall'), W = new mod.SlotTransitions({ dataDir: D }), R = new mod.SlotTransitions({ dataDir: D });
-  W.record(row('s1', null, 'a', 1000));
+  W.record(row('s1', null, 'a', 1000)); settle(D);
   const T0 = s.T; R.all();
   let n = 0, rows = 0;
   for (let k = 1; k <= 3; k++) { s.T = T0 + k * mod.LOOK_EVERY_MS; const r = syncCalls(() => { let v; for (let i = 0; i < 50; i++) v = R.all(); return v; }); n += r.n; rows = r.v.length; await ticks(); }
@@ -239,9 +351,9 @@ console.log('⑨ the backstop measures the live file in BYTES, before decoding')
 const byteScene = async (mod) => {
   const s = seamed(mod);
   const D = dir('bytes'), W = new mod.SlotTransitions({ dataDir: D }), R = new mod.SlotTransitions({ dataDir: D });
-  W.record(row('s1', null, 'a', 1000));
+  W.record(row('s1', null, 'a', 1000)); settle(D);
   fs.appendFileSync(fileOf(D), Buffer.from([0xff, 0xfe, 0x0a]));   // a line that is no valid text, left by a hand
-  W.record(row('s1', 'a', 'b', 2000));
+  W.record(row('s1', 'a', 'b', 2000)); settle(D);
   const T0 = s.T; R.all();
   let calls = 0;
   for (let k = 1; k <= 3; k++) { s.T = T0 + k * mod.LOOK_EVERY_MS; calls += syncCalls(() => R.all()).n; await ticks(); if (s.last) { await s.last.catch(() => { }); await ticks(); } }   // the look starts in a microtask: tick before reading it

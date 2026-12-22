@@ -85,6 +85,7 @@ const { eachLineSync } = require('./ndjson-lines.js'); // row B-360d: the OTel s
 const path = require('path');
 const { renameSynced } = require('./fd-close.js');   // B-574d «usage-ledger-repairs» (lane nl-migrations): the one synced replace
 const MR = require('./migration-reads.js'); // MG1 (r2929): a failed read inside a migration's run = not run (every other caller keeps this module's answer)
+const DAQ = require('./device-audit.js');   // B-574d (主开发 r15081): the attribution log and the anchors files are written through the one appender's queues
 const { decideLagShadow } = require('./reading-lag.js');
 const { deathMarkers, isForeign, _sessionKeyMap, sessionKeysFor } = require('./reading-repair.js');
 
@@ -379,6 +380,9 @@ function backfillLedgerBySlot({ dataDir, id, transitions = null, members = null,
     const a = roster.find((x) => x.id === acct);
     return a ? { atype: a.backend === 'codex' ? 'codex-subscription' : a.type, aname: a.name || null } : { atype: 'unknown', aname: null };
   };
+  // B-574d (r15081): the attribution log is read here and replaced below, the anchors are read by the re-learn, in one turn — every line
+  // queued for them is on disk first; one still owed: not run (the next start tries again)
+  for (const w of [path.join(historyDir, 'attribution.ndjson'), path.join(dataDir, 'usage-anchors')]) if (!DAQ.settleNow(w)) throw MR.unread(w, { code: 'EQUEUED' });
   const attrib = readAttribution(historyDir, stash.bySid);
   const cleanBySid = new Map();
   for (const [sid, list] of attrib.bySid) cleanBySid.set(sid, list.filter((x) => !x.corrective));
@@ -480,6 +484,7 @@ function backfillLedgerBySlot({ dataDir, id, transitions = null, members = null,
     _appendArchive(archiveDir, archiveName, corrLines, seen);
     const keep = attrib.lines.filter((x) => !x.corrective).map((x) => x.raw);
     _writeAtomic(attrib.fp, keep.length ? keep.join('\n') + '\n' : '');
+    DAQ.rewrote(attrib.fp);   // the kept attribution map reads the log again
   }
   report.untouched = report.rows - report.rekeyed - report.archived;
 

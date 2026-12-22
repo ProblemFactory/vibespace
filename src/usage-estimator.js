@@ -1617,7 +1617,7 @@ function calibMetricRows(calib, { account } = {}) {
 // usage-pool-engine so the "no new reading ⇒ nothing" rule is a TESTED
 // behaviour, not a comment). Every dependency is injected; the engine passes
 // its real anchors store, estimator, ledger cost and dark-host reader.
-//   anchors   — { lastAnchor(key), maybeRecord(rec) → true iff a NEW anchor was written }
+//   anchors   — { lastAnchor(key), maybeRecord(rec) → true iff a NEW anchor was recorded; rec.landed() once its line is on disk }
 //   estimator — { accountIdsFor, ratesFor, invalidate }
 //   costBetween(ids, fromMs, toMs), darkHosts(allIds) → [host], metric(name, value, detail)
 // Returns { fresh, recorded, metrics } (the rows it emitted).
@@ -1666,9 +1666,10 @@ function sweepAnchorGroup({ identityKey, group, anchors, estimator, costBetween,
   // extractPairs voids pairs touching it (both sides of the gap).
   let dark = [];
   try { dark = darkHosts ? darkHosts(allIds) || [] : []; } catch { dark = []; }
-  const recorded = !!anchors.maybeRecord({ identityKey, accountId: group.accountId, cache, costSince, calib, accountIds: allIds, dark });
+  // B-574d (主开发 r15081): THE RELEARN IS ASKED WHEN THE LINE IS ON DISK — the estimator learns from the FILE. Asked at the queue it would
+  // fold the old bytes as if the new pair were in them; a write that failed asks nothing (the line is written again, then it is asked)
+  const recorded = !!anchors.maybeRecord({ identityKey, accountId: group.accountId, cache, costSince, calib, accountIds: allIds, dark, landed: () => estimator.invalidate(identityKey) });
   if (!recorded) return { fresh: true, recorded: false, metrics: [] };
-  estimator.invalidate(identityKey); // rates re-derive from the grown pair set
   const metrics = calibMetricRows(calib, { account: group.accountId || identityKey });
   for (const m of metrics) { try { metric?.(m.name, m.value, m.detail); } catch { } }
   return { fresh: true, recorded: true, metrics };

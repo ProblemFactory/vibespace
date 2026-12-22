@@ -4,7 +4,7 @@
 // this pins the parse + the identity-group cache discipline that the server
 // wiring depends on. Real captured-sample shapes + the anti-poison fetchedAt
 // rule (a resetsAt-only event must not promote a stale file to "freshest").
-import { anchored } from './scratch.mjs';
+import { anchored, landedFile } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -405,7 +405,7 @@ fs.rmSync(dir, { recursive: true, force: true });
     anchors.maybeRecord({ identityKey: 'acct:' + KEY, accountId: KEY, cache: c, costSince: i ? { total: 8, byFamily: { fable: 8, opus: 0, sonnet: 0, other: 0 }, requests: 1 } : null });
   });
   ok(verdictOf(stamps.every((s, i) => s.scopedFetchedAt === AT[i] && s.asOf === AT[i])), "⑨b every stream write stamps the file-level scopedFetchedAt with the READING's clock (the panel's own rule), equal to the entry's asOf", JSON.stringify(stamps));
-  const lines = fs.readFileSync(path.join(dir, 'data', 'usage-anchors', 'anchors-acct_' + KEY + '.ndjson'), 'utf-8').trim().split('\n').map((l) => JSON.parse(l));
+  const lines = fs.readFileSync(landedFile(path.join(dir, 'data', 'usage-anchors', 'anchors-acct_' + KEY + '.ndjson')), 'utf-8').trim().split('\n').map((l) => JSON.parse(l));
   ok(lines.length === 3 && verdictOf(lines.every((l, i) => (l.buckets.scopedWeekly || []).find((s) => s.name === 'Fable')?.asOf === AT[i])), '⑨b …so three anchors carry three DIFFERENT scoped asOf stamps', JSON.stringify(lines.map((l) => l.buckets.scopedWeekly)));
   const pairs = est.extractPairs(lines);
   ok(gateOf(Array.isArray(pairs['scoped:fable'])) && pairs['scoped:fable'].length === 2 && verdictOf(pairs['scoped:fable'].every((p) => Math.abs(p.du - 0.02) < 1e-9 && p.cost === 8)), '⑨b …and the estimator forms TWO scoped:fable pairs (Δu 0.02 over $8 each) — a stream-written cap movement IS rate information', JSON.stringify(pairs));

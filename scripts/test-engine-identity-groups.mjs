@@ -16,7 +16,7 @@
 //  7. THE RETIRE (r3022 (1)), the sweep's alone: only a PROVEN split archives the bare name's file beside itself (dated, never
 //     removed) after its rates entry is on disk, said once by kind and the rows' names and ids; one account, an unreadable row,
 //     an unproven split, a sweep before the landing and the accounts list HELD retire nothing; a crash inside the retire is
-//     finished by the next pass; the kept lines are read again; the archive is read by the real listers; a rates file that does
+//     finished by the next pass; a record still queued for the bare name lands first (B-574d); the kept lines are read again; the archive is read by the real listers; a rates file that does
 //     not parse is read as empty and said once;
 //  8. «LANDED» IS LANDED ONCE (主开发 r3311 MUST 1): two seats split, then their kept facts aged past the bound with no re-read —
 //     still apart, the names unchanged, seat A usable on its own reading, nothing filed under the bare name, no second archive;
@@ -26,7 +26,7 @@
 //     a groups memo built before a landing is dropped at it (r3680); 10. two pieces of a long split name never share one file.
 // RED CONTROLS (each a copy with one named edit, built and run): the release-keyed engine (legs 1, 2 and 4 fail on it — legs 3
 // and 5 are PINS: their law did not move); a retire that archives before its rates entry is on disk; a retire on «unproven»; a
-// retire that reads no kept line again; «landed» as «confirmed in the last 60 s»; an engine with no pacing memory; a loop whose pick
+// retire that reads no kept line again; a retire that asks for no queued record; «landed» as «confirmed in the last 60 s»; an engine with no pacing memory; a loop whose pick
 // does not rotate; a memo that outlives a landing; a store whose
 // seed asks no tie / no mark / no drop; an estimator that refuses a rates file that does not parse.
 // 10. THE PAGE SAYS IT (identity item (d)): the accounts list names, on each row the one comparison puts in another row's group, the
@@ -64,6 +64,7 @@ const LANDED = ["        try { const f = accounts.signinFacts(accountId, { since
 const R60 = redCopy('src/server/usage-pool-engine.js', engSrc, [LANDED], '«landed» = confirmed in the last 60 s (RED)');
 const RNoPace = redCopy('src/server/usage-pool-engine.js', engSrc, [["  Object.defineProperty(groups, 'pacing', { value: judged.pacing || null, enumerable: false });\n", '']], 'no pacing memory (RED)');
 const RNoReread = redCopy('src/server/usage-pool-engine.js', engSrc, [["      try { require('../usage-anchors.js').noteAnchorsRewritten(usageAnchors.dir); } catch { }\n", '']], 'no kept line read again (RED)');
+const RNoSettle = redCopy('src/server/usage-pool-engine.js', engSrc, [['      if (!(await usageAnchors.settled(s.key))) continue;', '']], 'a retire that asks for no queued record (RED)');
 const accPath = path.join(REPO, 'src/accounts.js'), accSrc = fs.readFileSync(accPath, 'utf8');
 const GUARD = "    if (!a || a.loginTieDropped || a.loginTieSeeded || this._hasTie(id) || !o || typeof o !== 'object') return;\n";
 const amOf = (m) => (m && !m.err ? waitEverySave(m.AccountManager || m) : m);
@@ -313,7 +314,7 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   plant(W, key); await W.am.signinFactsSettled(null, { withinMs: 0 }); said.length = 0; await sweep(W.eng); const p0 = stateOf(W, key);
   ok(!p0.bare && p0.archived === 1, 'PLACED (r5846): with the rows\' landing settled BEFORE the first sweep, that sweep already retires the name — the old leg\'s once-red, formed at will; the product is right in either order', JSON.stringify(p0));
   await W.close(); }
-const ROrder = (() => { try { return require(MUT.write('src/server/usage-pool-engine.js', anchored(engSrc, "      await usageEstimator.retireRates(s.key);\n      await fs.promises.rename(fp, fp + '.retired-' + new Date().toISOString().replace(/[-:]/g, ''));\n", "      await fs.promises.rename(fp, fp + '.retired-' + new Date().toISOString().replace(/[-:]/g, ''));\n      await usageEstimator.retireRates(s.key);\n", 'the archive before the rates entry (RED)'))); } catch (e) { return { err: e.message }; } })();
+const ROrder = (() => { try { return require(MUT.write('src/server/usage-pool-engine.js', anchored(anchored(engSrc, "      await usageEstimator.retireRates(s.key);\n", '', 'the rates entry not dropped first'), "      await fs.promises.rename(fp, fp + '.retired-' + new Date().toISOString().replace(/[-:]/g, ''));\n", "      await fs.promises.rename(fp, fp + '.retired-' + new Date().toISOString().replace(/[-:]/g, ''));\n      await usageEstimator.retireRates(s.key);\n", 'the archive before the rates entry (RED)'))); } catch (e) { return { err: e.message }; } })();
 { const { O, rows } = twoSeats('crash'), W = await world(rows, { update: true }), key = `org:${O.toLowerCase()}`;
   // (i) the archive refused once, AFTER the rates entry was dropped: the next pass finishes it
   plant(W, key); said.length = 0;
@@ -358,6 +359,24 @@ for (const [mod, red] of [[null, false], ...(RNoReread.err ? [] : [[RNoReread, t
   if (!red) ok(!!was && st.archived === 1 && now === null, '7. step (3): once the file is archived the kept lines are read again — the bare name has no last line', JSON.stringify({ was: !!was, archived: st.archived, now: !!now }));
   else ok(!!now && st.archived === 1, 'RED: a retire that reads no kept line again still serves the archived file\'s last line for the bare name', JSON.stringify({ now: !!now }));
   await W.close(); }
+// ── 7. A RECORD STILL ON ITS WAY (B-574d, 主开发 r15081): an anchor is queued for the store writer, so a split proven meanwhile finds one that
+//    is not on disk — it lands FIRST and goes with the archive; one that cannot be written yet leaves the file where it is, and the next
+//    pass retires it. `late` stands in for the bare name's one queue (its write placed by the scene)
+for (const [mod, red] of [[null, false], ...(RNoSettle.err ? [] : [[RNoSettle, true]])]) {
+  const { O, rows } = twoSeats(red ? 'queued-red' : 'queued'), W = await world(rows, { copies: mod ? { m: mod } : {} }), key = `org:${O.toLowerCase()}`;
+  const e = mod ? W.copy.m.eng : W.eng; plant(W, key);
+  const late = { line: JSON.stringify({ fetchedAt: Date.now() - 5000, identityKey: key, accountId: null, late: true }) + '\n', out: true, held: true, append() { }, pending: () => (late.out ? [late.line] : []),
+    land() { if (late.out) { late.out = false; fs.appendFileSync(bareOf(W, key), late.line); } }, whenWritten: async () => { if (!late.held) late.land(); return !late.out; } };
+  e.usageAnchors._queues.set(e.usageAnchors._name(key), late);
+  const archOf = () => { const n = path.basename(bareOf(W, key)), f = fs.readdirSync(anchorsDir(W)).find((x) => x.startsWith(n + '.retired-')); return f ? fs.readFileSync(path.join(anchorsDir(W), f), 'utf8') : ''; };
+  said.length = 0; await sweep(e); const s1 = stateOf(W, key), said1 = said.length;
+  late.held = false; if (!red) await sweep(e); late.land();   // the storage answers: the record lands (in the red: after the file was moved away)
+  const s2 = stateOf(W, key);
+  if (!red) { ok(s1.bare && s1.archived === 0 && said1 === 0, '7. a record of the bare name that cannot be written yet: its file stays where it is, nothing said', JSON.stringify({ s1, said1 }));
+    ok(!s2.bare && s2.archived === 1 && said.length === 1 && archOf().includes('"late":true'), '7. …and the next pass, the record on disk, archives the file WITH it — the bare name is not made again', JSON.stringify({ s2, late: archOf().includes('"late":true') })); }
+  else ok(s1.archived === 1 && s2.bare, 'RED: a retire that asks for no queued record moves the file away, and the record that lands after makes the bare name again', JSON.stringify({ s1, s2 }));
+  await W.close(); }
+if (RNoSettle.err) ok(false, 'RED CONTROL built: a retire that asks for no queued record', RNoSettle.err);
 // ── 7. a rates file that DOES NOT PARSE (r3311 (3)): read as empty, as its other writer reads it — the retire goes on, said once ──
 for (const red of [false, ...(EstOld.err ? [] : [true])]) {
   const { O, rows } = twoSeats(red ? 'torn-red' : 'torn'), W = await world(rows), key = `org:${O.toLowerCase()}`;

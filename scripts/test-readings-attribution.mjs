@@ -50,7 +50,7 @@ import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
 import { createRequire } from 'node:module';
-import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, freePort, landedFile } from './scratch.mjs';
+import { ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, freePort, landedFile, landedIn } from './scratch.mjs';
 // B-1279 / B-442c (主开发 r12768, slice K6): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
 // endRootedProcesses: the run's lineage, the session keeper by its socket under the root, the device agent by its birth record);
@@ -334,7 +334,7 @@ if (!probe) {
   // bounded + archive-never-destroy
   const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-slotledger-')); cleanup.push(d2);
   const small = new SlotTransitions({ dataDir: d2, max: 20 });
-  for (let i = 0; i < 40; i++) small.record({ sessionId: 's' + i, poolId: 'p', from: 'sub-000000000104', to: 'sub-000000000108', at: 1000 + i * 1000 });
+  for (let i = 0; i < 40; i++) small.record({ sessionId: 's' + i, poolId: 'p', from: 'sub-000000000104', to: 'sub-000000000108', at: 1000 + i * 1000 }), landedFile(small.file);   // (B-574d: the trim is judged where a line lands)
   const live = fs.readFileSync(path.join(d2, 'slot-transitions.jsonl'), 'utf8').trim().split('\n');
   const arch = fs.readdirSync(path.join(d2, 'archive')).filter((f) => /^slot-transitions-\d+\.jsonl$/.test(f));
   ok('§4 bounded: past the cap the file is trimmed…', live.length < 40 && live.length > 0, `live=${live.length}`);
@@ -1489,7 +1489,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
     ok('§14 …and it SAYS SO, naming both accounts and how late the response was (a write that moves money is not silent)',
       verdictOf(lines.some((l) => /after the link moved to/.test(l) && /window-of-previous-slot/.test(l))), lines.filter((l) => /\[usage\]/.test(l)).join(' | ').slice(0, 220));
     // the anchors follow the cache, so the estimator trains on the right stream (B-360d U1: a sweep that reads off the loop is awaited)
-    await w.eng.sweepUsageAnchors();
+    await w.eng.sweepUsageAnchors(); landedIn(path.join(w.dataDir, 'usage-anchors'));   // B-574d: its lines are queued for the store writer: on disk before the files are read
     const anchorsOf = (id) => {
       const dir = path.join(w.dataDir, 'usage-anchors');
       let out = [];
@@ -2635,6 +2635,7 @@ const mkIncidentWorld = ({ stampWindows = true } = {}) => {
       }
       const ua = new UsageAnchors({ dataDir: dd });
       for (const [key, g] of groups) ua.maybeRecord({ identityKey: key, accountId: g.accountId, cache: g.cache });
+      landedIn(ua.dir);   // B-574d: queued for the store writer: on disk before the rows are read
     };
     const foreignRows = (dd) => rowsOf(dd, 'anchors-org_example-a.ndjson').filter((r) => Number(r.buckets?.sevenDay?.resetsAt) > 0 && readingLag.weeklyNear(r.buckets.sevenDay.resetsAt, WA) === false);
     sweepOnce(dataDir);
@@ -3946,7 +3947,7 @@ esac
     ok('§19 ⑧ one lagging weekly reading after a re-point onto a FRESH member writes NO witness and NO established window for it (a response in flight is slotOk by construction — the base stamped both with the previous member\'s window)',
       w8.apiWin(N) === null && w8.readWindow(N) === null, JSON.stringify({ apiwin: w8.apiWin(N), win: w8.readWindow(N), lines: l8b.filter((l) => /\[usage\]/.test(l)) }));
     // eleven minutes later (the ledger row backdated — this world's own store; the engine re-reads on mtime), N's OWN readings arrive on the same slot
-    const ledger = fs.readdirSync(w8.dataDir).filter((f) => /^slot-transitions/.test(f)).map((f) => path.join(w8.dataDir, f))[0];
+    const ledger = landedFile(w8.eng.slotTransitions.file);
     fs.writeFileSync(ledger, fs.readFileSync(ledger, 'utf8').split('\n').filter(Boolean).map((l) => { const r = JSON.parse(l); if (r.to === N) r.at -= 11 * 60e3; return JSON.stringify(r); }).join('\n') + '\n');
     w8.eng.slotTransitions._cache = null;
     w8.endTurn();

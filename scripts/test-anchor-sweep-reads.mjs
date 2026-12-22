@@ -7,7 +7,8 @@
 // writers — this process's repairs and migrations — say so at their write (noteAnchorsRewritten). The REAL pool engine, a
 // throwaway data folder, invented accounts and records; COUNTS of the synchronous file calls under the anchors folder:
 //  ① the boot reads the last lines off the loop; the steady sweep (no new reading) makes NO synchronous call there
-//  ② a fresh reading: its step reads nothing — the ONE append is its only synchronous call; the record is the release's
+//  ② a fresh reading: its step makes no synchronous file call at all — its one line is queued (B-574d, src/device-audit.js journal) and lands
+//     by the store writer; the record is the release's
 //  ③ a store whose last lines are not read yet: the sweep waits for that read (off the loop), then steps reading nothing
 //  ④ a repair that rewrites a file (the real repairAnchors) says so: the next sweep judges by the rewritten last line, as the
 //     release reads it
@@ -19,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch, anchored } from './scratch.mjs';
+import { scratch, anchored, landedFile } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -123,15 +124,15 @@ ok(W1.eng.usageAnchors.ready() === true && W1.eng.usageAnchors.syncReads === 0, 
   ok(c.reads === 0 && c.writes === 0, `① the steady sweep (three identities, ${ANCHORS} anchors each, nothing new): ${c.reads} synchronous reads and ${c.writes} writes under the anchors folder`, c);
 }
 // ═══ ② a fresh reading ═══
-console.log('\n— ② a fresh reading: its step reads nothing; the one append; the record is the release\'s');
+console.log('\n— ② a fresh reading: its step reads and writes nothing on the loop; one line lands; the record is the release\'s');
 const D2 = seedData();
 const W2 = await quiet(async () => engineOf(ENG, D2));
 await W2.eng.usageAnchors.prime();
 moveCache(D2, 'A', D2.last.A.fetchedAt + 600e3);
 const v0 = W2.est.viewMisses || 0;
 const c2 = await counting(D2.aDir, () => quiet(() => W2.eng.sweepUsageAnchors()));
-const got2 = lastLine(D2.last.A.file);
-ok(c2.reads === 0 && c2.calls.filter((k) => k === 'appendFileSync').length === 1 && (W2.est.viewMisses || 0) === v0 && got2.fetchedAt === D2.last.A.fetchedAt + 600e3, `② the fresh step: ${c2.reads} synchronous reads, its calls ${c2.calls.join(' + ') || 'none'} (the append stays), the view missed ${(W2.est.viewMisses || 0) - v0}`, c2);
+const lines2 = lineCount(D2.last.A.file), got2 = lastLine(landedFile(D2.last.A.file)), grew2 = lineCount(D2.last.A.file) - ANCHORS;
+ok(c2.reads === 0 && c2.writes === 0 && grew2 === 1 && (W2.est.viewMisses || 0) === v0 && got2.fetchedAt === D2.last.A.fetchedAt + 600e3, `② the fresh step: ${c2.reads} synchronous reads, ${c2.writes} writes, one line landed (${lines2 - ANCHORS} at the sweep's end, ${grew2} once written), the view missed ${(W2.est.viewMisses || 0) - v0}`, c2);
 {
   // the release over the same data and the same move: the record it appends is this one (its ts aside)
   const D2r = seedData();
@@ -139,7 +140,7 @@ ok(c2.reads === 0 && c2.calls.filter((k) => k === 'appendFileSync').length === 1
   const W2r = await quiet(async () => engineOf(Rel, D2r));
   moveCache(D2r, 'A', D2r.last.A.fetchedAt + 600e3);
   const c2r = await counting(D2r.aDir, () => quiet(() => W2r.eng.sweepUsageAnchors()));
-  const rel2 = lastLine(D2r.last.A.file);
+  const rel2 = lastLine(landedFile(D2r.last.A.file));
   const tagOf = (x, d) => (x === d.ids.A ? 'A' : x === d.ids.B ? 'B' : x === d.ids.C ? 'C' : x);
   const norm = (r, d) => JSON.stringify({ ...r, identityKey: r.identityKey.replace(/-\d+$/, ''), accountId: tagOf(r.accountId, d), ...(r.accountIds ? { accountIds: r.accountIds.map((x) => tagOf(x, d)) } : {}), prevFetchedAt: r.prevFetchedAt - d.last.A.fetchedAt, fetchedAt: r.fetchedAt - d.last.A.fetchedAt });
   ok(norm(got2, D2) === norm(rel2, D2r) && c2r.reads >= 3, `② the record is the release's (field for field, its stamp aside); the release's sweep read the anchors folder ${c2r.reads} times on the loop`, { cure: norm(got2, D2), release: norm(rel2, D2r) });
@@ -151,7 +152,7 @@ console.log('\n— ③ before the last lines are read: the sweep waits for that 
   moveCache(D3, 'B', D3.last.B.fetchedAt + 600e3);
   let c3 = null, W3 = null;
   await quiet(async () => { W3 = engineOf(ENG, D3); c3 = await counting(D3.aDir, () => W3.eng.sweepUsageAnchors()); });
-  ok(c3.sync === false && c3.reads === 0 && W3.eng.usageAnchors.syncReads === 0 && lastLine(D3.last.B.file).fetchedAt === D3.last.B.fetchedAt + 600e3, `③ a sweep at once after the start: it waited (${c3.sync ? 'ran at once' : 'off the loop'}), ${c3.reads} synchronous reads, B's new reading anchored`, { c3, syncReads: W3.eng.usageAnchors.syncReads });
+  ok(c3.sync === false && c3.reads === 0 && W3.eng.usageAnchors.syncReads === 0 && lastLine(landedFile(D3.last.B.file)).fetchedAt === D3.last.B.fetchedAt + 600e3, `③ a sweep at once after the start: it waited (${c3.sync ? 'ran at once' : 'off the loop'}), ${c3.reads} synchronous reads, B's new reading anchored`, { c3, syncReads: W3.eng.usageAnchors.syncReads });
 }
 // ═══ ④ a repair that rewrites a file says so ═══
 console.log('\n— ④ a repair rewrites a file: the next sweep judges by the rewritten last line');
@@ -167,7 +168,7 @@ const rewriteScene = async (engMod, repairMod) => {
   const before = lineCount(d.last.C.file);
   // the sweep itself waits for a read the repair's notice started (and only then): nothing else is asked of the store here
   await quiet(() => w.eng.sweepUsageAnchors());
-  return { before, after: lineCount(d.last.C.file), last: lastLine(d.last.C.file).fetchedAt - d.last.C.fetchedAt };
+  return { before, after: lineCount(landedFile(d.last.C.file)), last: lastLine(d.last.C.file).fetchedAt - d.last.C.fetchedAt };
 };
 const s4 = await rewriteScene(ENG, RR4), r4 = await rewriteScene(releaseEngine(), RR4);
 ok(s4.before === ANCHORS - 1 && s4.after === ANCHORS && s4.last === 0 && JSON.stringify(s4) === JSON.stringify(r4), `④ after the repair (${s4.before} lines left), the sweep anchored the reading again (${s4.after} lines), as the release did`, { cure: s4, release: r4 });

@@ -298,6 +298,32 @@ export function landedFile(file) {
   for (let i = 0; i < 64 && w.pending(file); i++) w.flushSync([file]);
   return file;
 }
+/** The same for every appender's file of ONE FOLDER (the usage anchors: a file an identity). → the folder */
+export function landedIn(dir) { require('../src/device-audit.js').settleNow(dir); return dir; }
+/** B-574d (主开发 r15081): THE WRITER PLACED — a stand-in for the process's one store writer while `scene` runs, for the queue of an
+ *  append-only file (src/device-audit.js journal; its owner asks for the writer at each hand-off). A write happens when the scene says so:
+ *  `write(file)` puts the next batch on disk (`land`: true = whole, a number = that many bytes of it) and leaves its answer to the scene
+ *  (`answer(true | false)`), `step(file)` does both; `of(file)` = the last hand-off; `asks` = how many there were. A line queued before the
+ *  scene is not seen by it: settle first. */
+export async function placedWriter(scene) {
+  const SW = require('../src/store-writer.js'), real = SW.storeWriter, owes = new Map();
+  const P = {
+    asks: 0, of: (f) => owes.get(f) || null,
+    write(f, { land = true, sync = false } = {}) {
+      const o = owes.get(f), b = o ? o.produce({ sync }) : null; if (!b || typeof b === 'symbol') return null;
+      const bytes = Buffer.from(b.append), fd = fs.openSync(f, 'a');
+      try { fs.writeSync(fd, land === true ? bytes : bytes.subarray(0, land)); } finally { fs.closeSync(fd); }
+      return { answer: (yes) => o.onWritten(yes, yes ? null : Object.assign(new Error('EIO'), { code: 'EIO' })) };
+    },
+    step(f, { land = true, answer = true, sync = false } = {}) { const w = P.write(f, { land, sync }); if (w) w.answer(answer); return w; },
+  };
+  const W = {
+    dirty(f, o) { owes.set(f, o); P.asks++; }, durable: async (f) => { P.step(f); return true; }, flushSync([f]) { P.step(f, { sync: true }); },
+    pending: (f) => owes.has(f) && require('../src/device-audit.js').journal({ file: f }).pending().length > 0,
+  };
+  SW.storeWriter = () => W;
+  try { return await scene(P); } finally { SW.storeWriter = real; }
+}
 export function ownerPageHeaders(base) { return { Origin: new URL(base).origin, 'Sec-Fetch-Site': 'same-origin' }; }
 
 /** r1213: the temp-sweeper row (src/temp-sweepers.js) whose prefix the folder a scratch NAME mints (`vs-<name>-<pid>`) would wear,

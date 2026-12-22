@@ -20,7 +20,8 @@
 //   ③b NO LINE TWICE (B-574d, 主开发 r15081), over a real file whose writer's answer is placed: an append not answered true is looked up in
 //      the file's end first — (a) landed whole (RED the release's journal: three lines twice); (b) torn; (c) nothing landed beside an equal
 //      line; (d) the ring rolled by it; (e) an end that cannot be read: an audit writes again, a money file waits; (f) at a stop; (g) a
-//      storage that hangs holds one thread; (h) refused before a byte was handed on; (i) an act, and the owner's step over the file
+//      storage that hangs holds one thread; (h) refused before a byte was handed on; (i) an act, and the owner's step over the file; (j) a
+//      rewriter's first step: settled in this turn, or told no (RED: taken for a stop, a line twice); (k) the owner's word for the file
 //   ④ THE RING ON THE WRITER'S THREAD (the real store writer): 400 device acts at a 64 KiB bound ⇒ no synchronous call on the data dir,
 //      the live file and .1 each at most the bound, the newest line live; a stop's synchronous flush writes every queued line
 //   ⑤ U3 + (B) — THE MEMBERSHIP ASKED EXACTLY WHEN IT CAN DECIDE: a grant that names no group asks it ONCE a command (asked by the
@@ -457,6 +458,34 @@ console.log('③b no line twice (B-574d, 主开发 r15081): an append not answer
   G3.add(2); const held = G3.st.opts.produce(); fs.renameSync(G3.file, G3.file + '.shard'); n = G3.st.asks; open3(true); await answered(G3, n);
   const g2 = G3.step({ land: true, answer: false }); await until(() => typeof G3.st.opts.produce() !== 'symbol');
   ok(urgent === 1 && typeof held === 'symbol' && rolls === 1 && !!g2 && G3.text(G3.file + '.shard') === LN(0) + LN(1) && G3.text() === LN(2) && G3.jr.pending().length === 0, 'an act asks for the writer\'s next write; while the owner moves the file the queued line waits, then begins the new one — and a lost answer there writes nothing twice', { urgent, held: String(held), rolls, live: G3.text() });
+
+  // (j) A REWRITER's FIRST STEP (a repair, a migration: it reads the file and replaces it in ONE turn): every queued line is on disk in this
+  // turn, or it is told no — a line landing after its read would be gone with the old bytes. What it replaced is forgotten after it
+  fs.mkdirSync(path.join(dir3, 'kept'), { recursive: true });
+  const K1 = of(DAU, 'kept/one.jsonl', { unread: 'wait', flush: () => K1.step({ sync: true }) }), K2 = of(DAU, 'kept/two.jsonl', { flush: () => K2.step({ sync: true }) });
+  K1.add(0); K1.step(); K1.add(1); K1.add(2); K2.add(5);
+  const all = DAU.settleNow(path.join(dir3, 'kept')), settled = [K1.text(), K2.text()];
+  fs.writeFileSync(K1.file, LN(9)); DAU.rewrote(K1.file);
+  K1.add(3); n = K1.st.asks; K1.step({ land: true, answer: false }); await answered(K1, n);
+  ok(all === true && settled[0] === [0, 1, 2].map((i) => LN(i)).join('') && settled[1] === LN(5) && K1.jr.rewrites() === 1 && K2.jr.rewrites() === 0 && K1.step() === null && K1.text() === LN(9) + LN(3),
+    'the files of one folder settled in this turn, whole and in order; one of them replaced by its owner: a lost answer after it still writes nothing twice', { all, settled, live: K1.text(), rewrites: [K1.jr.rewrites(), K2.jr.rewrites()] });
+  const K3 = of(DAU, 'refused.jsonl', { flush: () => K3.step({ sync: true, land: false }) }); K3.add(0);
+  ok(K3.jr.settleNow() === false && K3.jr.pending().length === 1 && K3.text() === null, 'a storage that refuses the line: the rewriter is told no, the line stays queued');
+  const rewriter = async (mod, name) => {   // a MONEY file: the line stands, its answer is lost and the file's end cannot be read in this turn
+    const J = of(mod, name, { unread: 'wait', flush: () => J.step({ sync: true }) }); J.add(0); J.step(); J.add(1); J.step({ land: true, answer: false });
+    const open1 = fs.openSync; fs.openSync = function (p, ...r) { if (String(p) === J.file && r[0] === 'r') throw Object.assign(new Error('refused'), { code: 'EIO' }); return open1.call(this, p, ...r); };
+    let yes; try { yes = J.jr.settleNow(); } finally { fs.openSync = open1; }
+    const left = J.jr.pending().length; await until(() => J.jr.pending().length === 0);
+    return { yes, left, text: J.text() };
+  };
+  const NOSTOP = compileAt('src/device-audit.js', [["if (err && settling && unread === 'wait') return LATER; ", '']]);
+  const rw = await rewriter(DAU, 'settle-unread.jsonl'), rwRed = await rewriter(NOSTOP, 'settle-unread-red.jsonl');
+  ok(rw.yes === false && rw.left === 1 && rw.text === LN(0) + LN(1), 'a money file whose end cannot be read in the rewriter\'s turn: told no, nothing written again — the look off the loop finds the line', rw);
+  ok(rwRed.yes === true && rwRed.text.split('\n').filter((l) => l && JSON.parse(l).i === 1).length === 2, 'CONTROL (RED): a rewriter\'s flush taken for a stop writes the line twice', rwRed);
+
+  // (k) THE OWNER's WORD for the file is what the journal's lines say (a name can hold a person's address), never its path
+  const W1 = of(DAU, 'someone-at-example.jsonl', { word: 'the usage anchors' }); W1.add(0); n = W1.st.asks; W1.step({ land: true, answer: false }); await answered(W1, n);
+  ok(W1.said.length === 1 && W1.said[0].startsWith('[audit] the usage anchors: ') && !W1.said[0].includes('someone'), 'a journal line names the file by its owner\'s word, never by its path', W1.said);
 }
 
 // ═══ ④ ═══

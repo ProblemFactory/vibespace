@@ -18,8 +18,9 @@
 //   ②c a watch built while a save is OWED reads the writer's owed bytes: it files nothing twice. RED: the read of the owed bytes gone.
 //   ③b no writer handed writes nothing — RED: the release's write as a no-writer fallback; and the rings stay owed when the hand-over
 //     THROWS (the mark cleared only once the writer took them) — RED: the mark cleared before the hand-over.
-//   ⑤b the count after a FAILED append is not known: the next re-point reads the file once and counts it right. RED: a count kept
-//     across the failure (below the file's). ⑤c a line appended by ANOTHER HAND: the backstop's look drops the count. RED: a look
+//   ⑤b (restated by B-574d, 主开发 r15081) an append whose answer never came, its bytes on disk: the count is the file's own when the
+//     file's end is read, with no whole read, the line once. RED: a landing that counts nothing (the count below the file's).
+//   ⑤c a line appended by ANOTHER HAND: the backstop's look drops the count. RED: a look
 //     that drops the rows but keeps the count.
 //   (HELD — nothing written over a record that could not be read — is scripts/test-login-expiry-held.mjs §1/§2, carried in this
 //   unit: it awaits the writer before judging the bytes, and its no-hold red writes over the record.)
@@ -39,7 +40,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // §113's order (主开发 r1845): the first import after node's own
-import { scratchDir, anchored } from './scratch.mjs';
+import { scratchDir, anchored, landedFile, placedWriter } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -282,7 +283,7 @@ console.log('④ the slot ledger: forty re-points read the live file at most onc
     const L = new SlotTransitions({ dataDir: dir, max: 1000 });
     if (release) L._maybeTrim = releaseMaybeTrim;   // the RED: the release's trim check on this instance
     const S = STALL.install({ under: dir, ms: 0 });   // counts the reads (never stalls one)
-    let wrote = 0; try { for (let i = 0; i < 40; i++) if (L.record(move(i))) wrote++; } finally { S.restore(); }
+    let wrote = 0; try { for (let i = 0; i < 40; i++) { if (L.record(move(i))) wrote++; landedFile(L.file); } } finally { S.restore(); }   // each line on disk before the next move: the trim is judged at every landing (B-574d)
     return { wrote, reads: S.calls.filter((c) => c.fn === 'readFileSync' && c.path === live).length, rows: L.all().length, lines: liveLines(dir) };
   };
   const D = scene();
@@ -297,11 +298,11 @@ console.log('⑤ the count is THE FILE\'s: two instances writing one file past t
     const dir = dirOf('slots-two');
     const A = new SlotTransitions({ dataDir: dir, max: 10 }), B = new SlotTransitions({ dataDir: dir, max: 10 });
     // the RED: B keeps a count (and rows) of its own — A's appends unseen by B, B's by A
-    if (own) B._st = { rows: null, bytes: -1, clean: true, seen: null, lookAt: 0, lookOut: false, gen: 0, lines: null };
+    if (own) B._st = { rows: null, bytes: -1, clean: true, seen: null, lookAt: 0, lookOut: false, gen: 0, lines: null, q: A._st.q };   // (the file's one queue is the appender's, not the ledger's)
     let i = 0;
-    for (let k = 0; k < 5; k++) A.record(move(i++));
-    for (let k = 0; k < 5; k++) B.record(move(i++));
-    for (let k = 0; k < 5; k++) A.record(move(i++));
+    for (let k = 0; k < 5; k++) { A.record(move(i++)); landedFile(A.file); }
+    for (let k = 0; k < 5; k++) { B.record(move(i++)); landedFile(B.file); }
+    for (let k = 0; k < 5; k++) { A.record(move(i++)); landedFile(A.file); }
     A._cache = null;   // read both files fresh: every row, live and archived
     const all = A.all();
     return { live: liveLines(dir), archived: shardLines(dir), rows: all.length, distinct: new Set(all.map((r) => r.sessionId)).size };
@@ -314,25 +315,26 @@ console.log('⑤ the count is THE FILE\'s: two instances writing one file past t
 
 const ST_REL = 'src/slot-transitions.js';
 const ST_SRC = fs.readFileSync(path.join(REPO, ST_REL), 'utf8');
-console.log('⑤b unit 5\'s follow (r4231): after a FAILED append the count is not known — the next re-point reads the file once and counts it right');
+console.log('⑤b unit 5\'s follow (r4231; B-574d r15081): an append whose answer never came — its line is counted once, when the file\'s end is read; the live file is not read whole');
 {
-  const KEPT = (src) => anchored(src, '    const counted = st.lines; st.lines = null;', '    const counted = st.lines;', 'the-count-kept-across-a-failure');
-  const scene = (Mod) => {
-    const dir = dirOf('slots-fail'), live = path.join(dir, 'slot-transitions.jsonl');
-    const L = new Mod.SlotTransitions({ dataDir: dir, max: 1000 });
-    for (let i = 0; i < 3; i++) L.record(move(i));
-    // THE FAILURE, placed: the append's bytes land, then the call throws (a write that fails after a part — here all — of it landed)
-    const real = fs.appendFileSync; let failed = false;
-    fs.appendFileSync = function (p, ...a) { if (!failed && path.resolve(String(p)) === path.resolve(live)) { failed = true; real.call(this, p, ...a); throw Object.assign(new Error('EIO (placed, after the bytes)'), { code: 'EIO' }); } return real.call(this, p, ...a); };
-    let rec3 = 'x'; try { rec3 = L.record(move(3)); } finally { fs.appendFileSync = real; }
+  const NO_COUNT = (src) => anchored(src, '    if (st.lines != null) st.lines += n;\n', '', 'a-landing-that-counts-nothing');
+  const scene = (Mod) => placedWriter(async (P) => {
+    const dir = dirOf('slots-fail'), L = new Mod.SlotTransitions({ dataDir: dir, max: 1000 });
+    for (let i = 0; i < 3; i++) { L.record(move(i)); P.step(L.file); }
     const S = STALL.install({ under: dir, ms: 0 });
-    try { L.record(move(4)); } finally { S.restore(); }
-    return { failed, rec3, reads: S.calls.filter((c) => c.fn === 'readFileSync' && c.path === 'slot-transitions.jsonl').length, count: L._st.lines, file: liveLines(dir) };
-  };
-  const G = scene({ SlotTransitions });
-  ok(G.failed && G.rec3 === null && G.reads === 1 && G.count === G.file && G.file === 5, `⑤b A FAILED APPEND: the count was not kept — the next re-point read the file once and counts ${G.count}, the file's own`, G);
-  const GX = scene(M.load(ST_REL, KEPT(ST_SRC), 'count-kept'));
-  ok(GX.failed && GX.reads === 0 && GX.count < GX.file, `⑤b RED control (a count kept across the failure): no read, the count ${GX.count} below the file's ${GX.file} (red)`, GX);
+    let rec3 = null, seen = false;
+    try {
+      rec3 = L.record(move(3)); const asked = P.asks;
+      P.step(L.file, { land: true, answer: false });   // every byte lands, and the hub hears a failure
+      seen = await until(() => P.asks > asked);        // the file's end is read, the writer asked again
+      L.record(move(4)); P.step(L.file);
+    } finally { S.restore(); }
+    return { seen, rec3: !!rec3, reads: S.calls.filter((c) => c.fn === 'readFileSync' && c.path === 'slot-transitions.jsonl').length, count: L._st.lines, file: liveLines(dir) };
+  });
+  const G = await scene({ SlotTransitions });
+  ok(G.seen && G.rec3 && G.reads === 0 && G.count === G.file && G.file === 5, `⑤b AN APPEND NOT ANSWERED, its bytes on disk: the count is the file's own (${G.count} of ${G.file}) with no whole read, the line once`, G);
+  const GX = await scene(M.load(ST_REL, NO_COUNT(ST_SRC), 'landing-uncounted'));
+  ok(GX.seen && GX.count < GX.file, `⑤b RED control (a landing that counts nothing): the count ${GX.count} below the file's ${GX.file} (red)`, GX);
 }
 
 console.log('⑤c unit 5\'s follow (r4231): a line appended by ANOTHER HAND — the backstop\'s look drops the count, the next re-point counts it');
@@ -345,13 +347,14 @@ console.log('⑤c unit 5\'s follow (r4231): a line appended by ANOTHER HAND — 
       const dir = dirOf('slots-hand'), live = path.join(dir, 'slot-transitions.jsonl');
       const L = new Mod.SlotTransitions({ dataDir: dir, max: 1000 });
       for (let i = 0; i < 3; i++) L.record(move(i));
+      landedFile(live);
       L.all();   // the rows kept, the count learned (3), the look's clock set
       fs.appendFileSync(live, JSON.stringify(move(50)) + '\n');   // ANOTHER HAND (a tool, a second process): one line the hub never wrote
       clock += Mod.LOOK_EVERY_MS + 1;
       L.all();   // a read answered from memory starts the look (off the loop)
       const dropped = await until(() => L._st.rows == null, 2000);
       const S = STALL.install({ under: dir, ms: 0 });
-      try { L.record(move(5)); } finally { S.restore(); }
+      try { L.record(move(5)); landedFile(live); } finally { S.restore(); }
       return { dropped, reads: S.calls.filter((c) => c.fn === 'readFileSync' && c.path === 'slot-transitions.jsonl').length, count: L._st.lines, file: liveLines(dir) };
     } finally { Mod._ledgerTestSeam({}); }
   };

@@ -348,11 +348,14 @@ function basisWorld(T, { learning = 'C', pool2 = false, onProbe = null, tags = [
   const learnLands = () => { st.learning = null; est.basisGen = (est.basisGen || 0) + 1; };
   return { r, eng, am, P, P2, extra, id, sessions, arms, mkSession, mkDirect, tagOf, viewOf, st, est, learnLands, linkOf: (sid) => tagOf(am.poolCurrentFor(P, sid)), defaultOf: () => tagOf(am.poolCurrent(P)) };
 }
+/** The engine's own anchor sweep, its lines ON DISK: the estimate is made from the file, and since B-574d a line is queued for the store
+ *  writer (a hub's next read comes later than that write). An older tree (the controls) appended it in the sweep. */
+const swept = async (w) => { const v = await w.eng.sweepUsageAnchors(); let q = null; try { q = w.r('./src/device-audit.js'); } catch { } if (q && q.settleNow && w.eng.usageAnchors) q.settleNow(w.eng.usageAnchors.dir); return v; };
 async function enginePass(T, { switchFirst, claim = true }) {
   const w = engineWorld(T);
   const lines = [];
   const run = async (fn) => { const q = await quiet(fn); lines.push(...q.lines); return q.r; };
-  await run(() => w.eng.sweepUsageAnchors());          // the production state: every reading anchored (boot + 20 s, then each minute)
+  await run(() => swept(w));          // the production state: every reading anchored (boot + 20 s, then each minute)
   if (claim) { const c = w.claim('A', [K(T).fable]); if (!c.ok) return { ok: false, detail: `the claim on ${K(T).fable} was refused: ${c.code}` }; }
   const out = { links: [] };
   const tick = async () => { await run(() => w.eng.maybePoolAutoSwitchForPool(w.P, { force: true })); out.links.push(w.linkOf('s1')); };
@@ -492,7 +495,7 @@ const LEGS = {
     const w = engineWorld(T);
     const c = w.claim('A', [K(T).fable]);                       // the claim BEFORE the first sweep: the anchor is written after it
     if (!c.ok) return { ok: false, detail: `claim refused: ${c.code}` };
-    await quiet(() => w.eng.sweepUsageAnchors());
+    await quiet(() => swept(w));
     const E = w.eng.usageEstimator;
     const ident = E.resolveIdentity(w.id.A);
     const lines = ident && ident.identityKey ? E.lines(ident.identityKey) : [];
@@ -509,7 +512,7 @@ const LEGS = {
     const viewedAgain = fabOf(view(w.id.A));
     // a real reading of the cap AFTER the claim (50 %): it settles the claim, and it is the anchor as it is
     await quiet(() => w.r('./src/usage-cache-write.js').writeCacheObject({ cacheDir: w.cacheDir, key: w.id.A, obj: { ...raw, limits: undefined, fetchedAt: now + 1000, scopedFetchedAt: now + 1000, scopedWeekly: [{ ...rawFable, utilization: 0.5 }] }, measuredAt: now + 1000, source: 'on-demand', backend: 'claude', stated: [K(T).fable] }));
-    await quiet(() => w.eng.sweepUsageAnchors());
+    await quiet(() => swept(w));
     const after = fabOf(w.eng.poolReadCache(w.P)(w.id.A));
     // B-9a24 U1 (主开发 r4778 ruling 1): the decision's estimate is the BARE reading's — the claim is no view of the pool's door
     return { ok: anchorRaw && viewed === 100 && bare === 100 && viewedAgain === 100 && after === 50,
@@ -518,7 +521,7 @@ const LEGS = {
   // MUST 8 — the placement line only when the claim decided it: the default A already serves (nobody else can) ⇒ no line
   async 'said-when-decided'(T) {
     const w = engineWorld(T, { def: 'A' });
-    await quiet(() => w.eng.sweepUsageAnchors());
+    await quiet(() => swept(w));
     const c = w.claim('A', [K(T).fable]);
     if (!c.ok) return { ok: false, detail: `claim refused: ${c.code}` };
     // B is also spent; with the claim A serves; without it nobody does and the chooser keeps its default A — the SAME place
@@ -679,7 +682,7 @@ const LEGS = {
     const w = engineWorld(T);
     const cap = w.r('./src/rate-limit-capture.js');
     await quiet(() => cap.captureRateLimitEvent({ cacheDir: w.cacheDir, key: w.id.A, identityIds: [w.id.A], ev: { kind: 'scoped', scopedName: 'fable', status: 'rejected', utilization: null, resetsAt: RC, overage: {} }, now: Date.now() - 120e3, source: 'wall' }));
-    await quiet(() => w.eng.sweepUsageAnchors());
+    await quiet(() => swept(w));
     const cl = w.claim('A', [K(T).fable]);
     w.mkSession('s1', 'A');
     const v1 = (await quiet(() => w.eng.quotaVerdictFor(w.P, { model: 'claude-fable-5-1', session: w.sessions.get('s1') }))).r;

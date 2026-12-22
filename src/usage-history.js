@@ -48,6 +48,7 @@ const billingKeyOf = (x) => (isThirdPartyAccount(x.acct) ? 'provider' /* B-d578 
 const loginNameOf = (x) => (x.be === 'codex' ? 'Codex CLI login' : 'Claude CLI login');
 const CELLS_MAX_BYTES = 160 * 1048576, REMOTE_ID_BYTES = 72, REMOTE_IDS_MAX_BYTES = 360 * 1048576;   // B-360d unit 1 (law 11): the census ceilings of the cells and the remote id sets
 const CELL_UNPRICED = Object.freeze({ unpriced: true });
+const ATTRIB_AGAIN_MS = 5000;    // the attribution log after a read that failed: asked again at the first ask this much later
 const SLOT_ROWS_BATCH = 20000;   // B-cdad: the cold rows of straddling slots read in one pass (one open a shard), at most   // B-d578 P1-b in the cells: a cell whose model has NO price (priceUnknown) — counted apart, never $0
 const { UsageCells, SLOT_MS: CELL_SLOT_MS, KEYS: CELL_KEYS, VALS: CELL_VALS } = require('./usage-cells.js'); // PURE (B-360d unit 1): the Usage window's facts as packed counts, built where a row is taken
 const CP = require('./catalog-pricing.js'); // PURE: the price table's three sources — shipped, the installed Claude Code's catalog, the person (lane cli-update-needs-nothing)
@@ -450,23 +451,45 @@ class UsageHistory {
   // account and the global sum stay correct with no double-count), pool is an
   // extra dimension so the Usage window can also show the total that flowed
   // through each pool.
+  // THE LINE IS QUEUED (B-574d, lane bl-accounts, 主开发 r15071 / r15081): each was an append on the hub's loop, and the next asker read
+  // the WHOLE log again there. Now the entry is in the kept map at once, in its place by time, and its line goes to THE ONE APPENDER
+  // (src/device-audit.js journal; the store writer's thread, synced): an ACT (the writer's next write, no pace), a KEPT line, rank 0 at
+  // the stop, a line whose write failed written again (the release dropped it without a word), never twice (at a stop where the end
+  // cannot be read it is: the same entry twice bills nothing twice). WHAT A HARD KILL CAN LOSE: the lines queued since the last landing
+  // (milliseconds, or as long as the storage does not answer) — AND THIS ONE COSTS: the requests between that move and the next
+  // recorded one are billed to the member before, for good. It is why these lines never wait for a pace.
+  _attribQueue() {
+    if (this._attribQ) return this._attribQ;
+    const file = this.attribFile, W = () => require('./store-writer.js').storeWriter();
+    /** the hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72) */
+    function askAttribution(o) { return W().dirty(file, { name: 'usage-attribution.write', rank: 0, ...o }); }
+    return (this._attribQ = require('./device-audit.js').journal({ file, bound: Infinity, ask: askAttribution, durable: () => W().durable(file), flush: () => W().flushSync([file]), log: (m) => console.warn(m), unread: 'wait', atStop: 'again' }));
+  }
   recordAttribution({ sid, acct, pool, ts }) {
     if (!sid) return;
-    try { fs.appendFileSync(this.attribFile, JSON.stringify({ sid, acct: acct || null, pool: pool || null, ts: ts || Date.now() }) + '\n'); } catch {}
-    this._attrib = null; // invalidate cache
+    const e = { sid, acct: acct || null, pool: pool || null, ts: ts || Date.now() };
+    this._attribQueue().append(JSON.stringify(e) + '\n', { keep: true, act: true });
+    const list = this._attrib && (this._attrib[sid] = this._attrib[sid] || []);
+    if (!list) return;   // no map kept: the next asker reads the log and what is queued
+    list.push({ ts: e.ts, acct: e.acct, pool: e.pool });
+    if (list.length > 1 && list[list.length - 2].ts > e.ts) list.sort((a, b) => a.ts - b.ts);
   }
+  /** The log by conversation, each one's entries in time order: read ONCE, then kept by recordAttribution. Read again after a rewrite of
+   *  the file (a repair's, a migration's: the queue counts them) and, after a read that failed, at the first ask 5 s later: what stands
+   *  there could not be told (the release kept that empty map until the next entry). */
   _attribMap() {
-    if (this._attrib) return this._attrib;
-    const map = {};
-    let data = ''; try { data = fs.readFileSync(this.attribFile, 'utf-8'); } catch {}
-    for (const line of data.split('\n')) {
-      if (!line) continue;
+    const q = this._attribQueue();
+    if (this._attrib && this._attribAt === q.rewrites() && !(this._attribUnread && Date.now() - this._attribUnread >= ATTRIB_AGAIN_MS)) return this._attrib;
+    const map = {}, owed = q.pending().map((t) => t.replace(/\n$/, '')), queued = new Set(owed);   // a queued line may stand on disk already: read once, from the queue
+    let data = ''; this._attribUnread = 0;
+    try { data = fs.readFileSync(this.attribFile, 'utf-8'); } catch (e) { if (!e || e.code !== 'ENOENT') this._attribUnread = Date.now(); }
+    for (const line of [...data.split('\n').filter((l) => l && !queued.has(l)), ...owed]) {
       let e; try { e = JSON.parse(line); } catch { continue; }
       if (!e.sid) continue;
       (map[e.sid] = map[e.sid] || []).push({ ts: e.ts || 0, acct: e.acct || null, pool: e.pool || null });
     }
     for (const sid of Object.keys(map)) map[sid].sort((a, b) => a.ts - b.ts);
-    this._attrib = map;
+    this._attrib = map; this._attribAt = q.rewrites();
     return map;
   }
   // The account active for session `sid` at time `ts` — latest attribution entry

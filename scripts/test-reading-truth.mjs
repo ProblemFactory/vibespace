@@ -276,7 +276,7 @@ console.log('THE CLOSURE LOOK (two verifiers, bounded by the owner\'s four musts
   const W = mkWorld();
   W.out(); await sleep(3);                                                    // the request leaves on MA
   // a row MA → MA: the ledger keeps a same-member row a minute after the one before it (DEDUP_MS) — written here as it stores one
-  fs.appendFileSync(W.am.slotTransitions.file, J({ sessionId: W.session._webuiId, poolId: W.P, from: W.MA, to: W.MA, at: Date.now(), why: 'session-link' }) + '\n'); await sleep(3);
+  fs.appendFileSync(landedFile(W.am.slotTransitions.file), J({ sessionId: W.session._webuiId, poolId: W.P, from: W.MA, to: W.MA, at: Date.now(), why: 'session-link' }) + '\n'); await sleep(3);
   W.move(W.MB); await sleep(3);                                               // the real move, after the request
   const r = W.eng.requestSlotFor(W.session);
   ok('M1 (a same-member row): a re-link to the same member after the request is no move — the request is still MA\'s, not the member the link names now (6d5e94692: MB)', !!r && r.key === W.MA, J({ got: r && r.key, MA: W.MA, MB: W.MB }));
@@ -379,7 +379,7 @@ console.log('THE BOUNDED CHECK (主开发 13:21Z) — a conversation\'s creation
   // …the moved conversation's reading PAST its ten minutes is taken: the same world, its ledger rows ten minutes and a second older
   // (the clock skewed on the moves, not on the reading)
   const W = mkWorld(); W.move(W.MC); await sleep(3); W.move(W.MA); await sleep(3);
-  const f = W.am.slotTransitions.file;
+  const f = landedFile(W.am.slotTransitions.file);   // (B-574d: its lines are queued for the store writer)
   const rows = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => ({ ...r, at: r.at - readingLag.SHADOW_MS - 1000 }));
   fs.writeFileSync(f, rows.map((r) => J(r)).join('\n') + '\n');
   W.out(); await sleep(3); W.reading(0.13);

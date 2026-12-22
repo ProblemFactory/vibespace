@@ -64,6 +64,7 @@ async function lastRecordOf(fp) {
  *  again (off the loop); until that read lands, lastAnchor answers as before it (a whole read). */
 const _unreadSaid = new Set();   // r7436 (2): «<file>|<cause>» already said — a lasting fault is said once, not at every sweep
 function noteAnchorsRewritten(dir) {
+  require('./device-audit.js').rewrote(String(dir || ''));   // B-574d: what the files' queues knew of their ends is no longer so
   const set = _storesByDir.get(path.resolve(String(dir || '')));
   if (!set) return 0;
   for (const st of set) st._rewritten();
@@ -76,6 +77,7 @@ class UsageAnchors {
     this._last = new Map(); // identityKey → last recorded fetchedAt (dedup)
     this._kept = new Map();   // file name → its last record as lastAnchor reads it (null: none, partial, or no file)
     this._ready = false; this._primeP = null; this._epoch = 0; this._since = new Map();
+    this._queues = new Map();   // file name → its one queue (_queue)
     this.syncReads = 0;       // lastAnchor's whole reads (before a prime landed, or after a rewrite until its read did)
     const d = path.resolve(this.dir); let set = _storesByDir.get(d); if (!set) _storesByDir.set(d, set = new Set()); set.add(this);
   }
@@ -89,6 +91,7 @@ class UsageAnchors {
     if (this._primeP) return this._primeP;
     const epoch = this._epoch;
     this._since = new Map();
+    for (const name of this._queues.keys()) { const last = this._queuedLast(name); if (last) this._since.set(name, last); }   // a record queued before this read: the file may not hold it yet
     const p = (async () => {
       const kept = new Map();
       let names = [];
@@ -124,6 +127,7 @@ class UsageAnchors {
   // the cost delta window and by future prediction code as the base point.
   lastAnchor(key) {
     if (this._ready && !(this._unread && this._unread.has(this._name(key)))) { const r = this._kept.get(this._name(key)); return r ? JSON.parse(JSON.stringify(r)) : null; }
+    const queued = this._queuedLast(this._name(key)); if (queued) return queued;   // not on disk yet: the newest there is
     this.syncReads++;
     try {
       const data = fs.readFileSync(this._file(key), 'utf-8');
@@ -135,7 +139,8 @@ class UsageAnchors {
   // the same snapshot every 8s while a terminal runs). costSince = ledger cost
   // between the previous anchor's fetchedAt and this one, split by model
   // family so scoped-bucket (Fable) rates stay derivable offline.
-  maybeRecord({ identityKey, accountId, cache, costSince, calib = null, accountIds = null, dark = null }) {
+  // «Recorded» is QUEUED (_queue below): the record is the file's last one at once; `landed` is called once, when its line is on disk.
+  maybeRecord({ identityKey, accountId, cache, costSince, calib = null, accountIds = null, dark = null, landed = null }) {
     if (!cache || !cache.fetchedAt) return false;
     const seen = this._last.get(identityKey) ?? this.lastAnchor(identityKey)?.fetchedAt ?? 0;
     if (cache.fetchedAt <= seen) { this._last.set(identityKey, seen); return false; }
@@ -181,15 +186,39 @@ class UsageAnchors {
     if (calib) rec.calib = calib;
     if (Array.isArray(accountIds) && accountIds.length > 1) rec.accountIds = accountIds;
     try {
-      fs.mkdirSync(this.dir, { recursive: true });
-      fs.appendFileSync(this._file(identityKey), JSON.stringify(rec) + '\n');
+      const name = this._name(identityKey);
+      this._queue(name).append(JSON.stringify(rec) + '\n', { landed: typeof landed === 'function' ? () => landed() : null });
       this._last.set(identityKey, cache.fetchedAt);
       // the file's new last line, kept as lastAnchor's read would answer it (and over a prime still reading)
       const kept = JSON.parse(JSON.stringify(rec));
-      this._kept.set(this._name(identityKey), kept); this._since.set(this._name(identityKey), kept);
+      this._kept.set(name, kept); this._since.set(name, kept);
       return true;
     } catch { return false; }
   }
+  /** THE ONE QUEUE OF AN ANCHORS FILE (B-574d, lane bl-accounts, 主开发 r15071 / r15081): each record was a mkdir and an append on the
+   *  hub's loop, on the data share. Now it is the file's last record at once (`_kept`) and its line goes to THE ONE APPENDER
+   *  (src/device-audit.js journal; the store writer's thread, synced), at the writer's pace (at least 0.5 s).
+   *   - THE LEARNER READS THE FILE: a pair is learned from the lines on disk, so its relearn is asked at the LANDING (`landed`), never at
+   *     the queue — asked there it would learn from the old bytes as if they were new. A write that failed answers nothing: the line stays
+   *     queued, is written again, and only then is the relearn asked.
+   *   - never twice, for a line twice is a pair counted twice: a write not answered is looked up in the file's end first and WAITS until
+   *     that end reads (`unread: 'wait'`); at a stop, where nothing can wait, it is LEFT OUT (`atStop: 'leave'`).
+   *   - WHAT A HARD KILL (or that stop) CAN LOSE: the records queued since the last landing. The last record on disk is then older than the
+   *     reading, so the next sweep records the reading again, its cost since that record: nothing is learned wrong.
+   *  Its own journal lines name the file by the account's journal word: an email kind's file name holds the person's address (B-ae8c). */
+  _queue(name) {
+    const have = this._queues.get(name); if (have) return have;
+    const file = path.join(this.dir, name), W = () => require('./store-writer.js').storeWriter();
+    /** the hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72) */
+    function askAnchors(o) { return W().dirty(file, { name: 'usage-anchors.write', ...o }); }
+    const q = require('./device-audit.js').journal({ file, word: `usage-anchors/${require('./account-pool-auto.js').journalWordOf(name)}`, bound: Infinity, ask: askAnchors, durable: () => W().durable(file), flush: () => W().flushSync([file]), log: (m) => console.warn(m), unread: 'wait', atStop: 'leave' });
+    this._queues.set(name, q);
+    return q;
+  }
+  /** the newest record still queued for a file — its last record once it lands; null: none is queued */
+  _queuedLast(name) { const p = this._queue(name).pending(); return p.length ? JSON.parse(p[p.length - 1]) : null; }
+  /** every record of `key` queued before this call on disk (true), or one is still owed (false) — before its file is moved away */
+  settled(key) { return this._queue(this._name(key)).whenWritten(); }
 }
 
 // Ledger cost between two times for one account id, split by model family —

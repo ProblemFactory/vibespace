@@ -118,6 +118,9 @@ const STORES = Object.freeze({
   'reading-archive.write': row('write', 'reading-archive', 'src/archive-roll.js', ['askArchive']),   // B-574d (lane bl-accounts, 主开发 r15071): the refused usage readings' archive — three doors, one queue (THE ONE APPENDER; its roll a rename after a landing)
   'usage-probe-log.write': row('write', 'usage-probe-log', 'src/server/usage-probe-log.js', ['askProbeLog']),   // B-574d (r15071): the raw /usage answers' ring (THE ONE APPENDER)
   'csp-reports.write': row('write', 'csp-reports', 'src/server/csp-reports.js', ['askReports']),   // B-574d (r15071): the page's policy reports, a two-file ring (THE ONE APPENDER; the browser's answer after the landing)
+  'slot-transitions.write': row('write', 'slot-transitions', 'src/slot-transitions.js', ['askSlots']),   // B-574d (r15071 / r15081): which login a pool's credential named, each move (THE ONE APPENDER: an act, kept, rank 0 at the stop)
+  'usage-attribution.write': row('write', 'usage-history/attribution', 'src/usage-history.js', ['askAttribution']),   // B-574d (r15071 / r15081): which account a conversation's requests are billed to, from when (as above)
+  'usage-anchors.write': row('write', 'usage-anchors/anchors-<key>', 'src/usage-anchors.js', ['askAnchors']),   // B-574d (r15071 / r15081): a reading beside the ledger's cost since the last one (THE ONE APPENDER, at the writer's pace)
   // channel-store-off-loop (commit 1): the field-named doors through the store writer (it records each write's time here)
   'channels-adapters.write': row('write', 'channels/adapters', 'src/channel-store.js', ['adaptersUpdate']),
   'channels-outbox.write': row('write', 'channels/outbox', 'src/channel-store.js', ['outboxUpdate']),

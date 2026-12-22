@@ -39,7 +39,7 @@ function oneAnswerFor(pool, sessKey) {
   return { write: true, id: one.id };
 }
 
-/** r6570 1., r6627: THE RECORD LAGS a name whose write FAILED and has no landed row of that name since (failedFor keeps it until one lands).
+/** r6570 1., r6627: THE RECORD LAGS a name whose row was not WRITTEN (its line could not be queued) and has no row of that name since (failedFor keeps it until one is).
  *  A CONVERSATION's OWN failed write stands against EVERY reply of the record that is not a landed row of that same conversation — the pool
  *  default's row, however late, never answers for a conversation whose own move did not land. A POOL DEFAULT's failed write stands ONLY
  *  against an answer taken from the default (or none at all), never against a conversation that answers from its own landed row. */

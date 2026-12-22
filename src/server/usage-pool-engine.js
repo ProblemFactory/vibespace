@@ -406,6 +406,7 @@ async function retireSplitNames(groups) {
     try { await fs.promises.stat(fp); } catch { continue; }   // not there: nothing to do (retired already); not readable: not happened
     try {
       await usageEstimator.retireRates(s.key);
+      if (!(await usageAnchors.settled(s.key))) continue;   // B-574d (主开发 r15081): a record queued for it is on disk first — landing after the rename it would make the bare file again
       await fs.promises.rename(fp, fp + '.retired-' + new Date().toISOString().replace(/[-:]/g, ''));
       try { require('../usage-anchors.js').noteAnchorsRewritten(usageAnchors.dir); } catch { }
       const k = nameKindOf(s.key), kind = k === 'org' ? "an organisation's" : k === 'email' ? "an address's" : "a row's";

@@ -72,11 +72,16 @@ function durationMs(s) {
  *  the owner says which way it falls: `unread: 'again'` (the default, an AUDIT: a line twice is a smaller harm than an act with no
  *  line) sends the batch again; `unread: 'wait'` (a MONEY fact) keeps it and looks again until the end is read — at a stop, where
  *  nothing can wait, `atStop` decides: 'again', or 'leave' (not written, counted in lost()).
- *  `append(text, { landed, act })`: `landed({ first, bytes })` once, when that line is known on disk (`first`: the first of its batch,
- *  `bytes`: the batch's); `act`: the writer's next write, its pace set aside. `roll` = the owner's own step over the file (an async
+ *  `append(text, { landed, act })`: `landed({ first, n, bytes })` once, when that line is known on disk (`first`: the first of its batch,
+ *  `n` and `bytes`: the batch's); `act`: the writer's next write, its pace set aside. `roll` = the owner's own step over the file (an async
  *  rename of a full archive) run after a landing with no append of it out; it answers true when it moved the file. `changed()` = the
- *  file was rewritten by its owner: what this journal knew of its end is forgotten.
- *  → { append(text, {id, keep, landed, act}), pending(), whenWritten(), lost(), changed(), file } */
+ *  file was rewritten by its owner: what this journal knew of its end is forgotten (`rewrites()` counts them, for an owner that keeps what
+ *  it read of the file).
+ *  `word` = what its own journal lines call the file (its path; an anchors file, whose name can hold a person's address, by its own word).
+ *  A REWRITER OF SUCH A FILE (a repair or a migration, at a start: it reads the file and replaces it in ONE turn) asks `settleNow(where)`
+ *  first — the file, or the folder it is in: every line queued for it on disk in this turn (`flush`, its owner's synchronous flush), or
+ *  false, and then the file is not replaced: a line landing after the read would be gone with the old bytes. After it, `rewrote(where)`.
+ *  → { append(text, {id, keep, landed, act}), pending(), whenWritten(), settleNow(), lost(), changed(), rewrites(), file } */
 const QUEUE_MAX = 4 * 1024 * 1024;   // the unwritten lines' bound (a storage that never answers keeps at most this much in memory)
 const JOURNALS = new Map();          // file → its one journal: a SECOND journal() of a file gets the FIRST one (its ask, durable and bound — a second caller's are not used; the hub has one manager of each file, only a suite could build two)
 const LATER = Symbol.for('vibespace.store-writer.later');   // the writer's word for «not ready» (src/store-writer.js LATER)
@@ -140,19 +145,20 @@ function standing({ end, known, batch, lens }) {
   if (known.length) { const n = from((p, head) => endsWith(head, known)); if (n || endsWith(end.buf, known)) return n; }
   return end.whole ? from((p, head) => endsWith(known, head)) : 0;
 }
-function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log = () => {}, rollTo = null, unread = 'again', atStop = 'again', roll = null } = {}) {
-  if (JOURNALS.has(file)) return JOURNALS.get(file);
+function journal({ file, word = file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, flush = null, log = () => {}, rollTo = null, unread = 'again', atStop = 'again', roll = null } = {}) {
+  const key = path.resolve(file);     // two spellings of one path are one file: one queue
+  if (JOURNALS.has(key)) return JOURNALS.get(key);
   const batchMax = Math.max(1, Math.floor(bound / 2));
   const q = [];                       // {seq, text, bytes, id, landed} not known on disk, oldest first
   let seq = 0, queuedBytes = 0, inFlight = null, dropped = 0;
   let lostTotal = 0, lostAt = null;   // B-f7a6: every line DROPPED since the hub started — a person reads it on the machine's Commands (exit audit) or Activity (device audit) list
   let doubt = null, looking = false, lookSaid = false;   // the batch of the last append not answered true ({n, text}), until the file's end is read
-  let known = null, lead = '', rolling = false;          // the file's last known bytes · a line end owed before the next batch (a torn half stands)
+  let known = null, lead = '', rolling = false, settling = false;   // the file's last known bytes · a line end owed before the next batch (a torn half stands) · a rewriter waits in this turn
   const opts = { produce, onWritten, ...(mode == null ? {} : { mode }), allowEmpty: false, rotateAt: bound, ...(rollTo ? { rotateTo: rollTo } : {}), makeDir: true };   // `rollTo` (r11562 G7): the ring's rolled file by its owner's own name (the channel API's: the release's api.1.ndjson)   // a data dir not made yet is made on the writer's thread (the old code's mkdir per line)
   function produce({ sync = false } = {}) {
     if (!q.length) return null;       // nothing queued: equal to the disk — the ONLY null
     if ((doubt || rolling) && !sync) return LATER;   // asked again when the end is read / the roll is over
-    if (doubt) { let end = null, err = null; try { end = endOfSync(file, wantOf(doubt)); } catch (e) { err = e; } judge(end, err, true); if (!q.length) return null; }
+    if (doubt) { let end = null, err = null; try { end = endOfSync(file, wantOf(doubt)); } catch (e) { err = e; } if (err && settling && unread === 'wait') return LATER; judge(end, err, true); if (!q.length) return null; }   // a rewriter's flush is no stop: it can wait
     let n = 0, bytes = 0;
     while (n < q.length && (n === 0 || bytes + q[n].bytes <= batchMax)) { bytes += q[n].bytes; n++; }
     inFlight = { n, text: lead + q.slice(0, n).map((x) => x.text).join('') };
@@ -169,8 +175,8 @@ function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log
     if (!n) return;
     const out = q.splice(0, n), bytes = out.reduce((s, x) => s + x.bytes, 0);
     queuedBytes -= bytes;
-    if (dropped) { log(`[audit] ${file}: written again — ${dropped} line${dropped === 1 ? ' was' : 's were'} dropped while the storage did not answer`); dropped = 0; }
-    out.forEach((x, i) => { if (x.landed) { try { x.landed({ first: i === 0, bytes }); } catch (e) { log(`[audit] ${file}: a line's own step after its landing failed (${(e && (e.code || e.name)) || 'error'})`); } } });
+    if (dropped) { log(`[audit] ${word}: written again — ${dropped} line${dropped === 1 ? ' was' : 's were'} dropped while the storage did not answer`); dropped = 0; }
+    out.forEach((x, i) => { if (x.landed) { try { x.landed({ first: i === 0, n: out.length, bytes }); } catch (e) { log(`[audit] ${word}: a line's own step after its landing failed (${(e && (e.code || e.name)) || 'error'})`); } } });
   }
   const wantOf = (d) => Buffer.byteLength(d.text) + (known ? known.length : 0) + 1;
   /** the end of the file is read (or not: `err`): the lines of the batch in doubt that stand there are on disk, the rest go again */
@@ -179,7 +185,7 @@ function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log
     if (err) {
       known = null; lead = '\n';   // what stands is not known: a torn half may be there
       const leave = stop && unread === 'wait' && atStop === 'leave';
-      if (stop) log(`[audit] ${file}: the last append was not answered and the end of the file could not be read at the stop (${(err && err.code) || 'error'}) — its ${d.n} line${d.n === 1 ? '' : 's'} ${leave ? 'not written: they may stand there already' : 'written again'}`);
+      if (stop) log(`[audit] ${word}: the last append was not answered and the end of the file could not be read at the stop (${(err && err.code) || 'error'}) — its ${d.n} line${d.n === 1 ? '' : 's'} ${leave ? 'not written: they may stand there already' : 'written again'}`);
       if (leave) { for (const x of q.splice(0, d.n)) { queuedBytes -= x.bytes; lostTotal++; } lostAt = Date.now(); }
       return;
     }
@@ -188,7 +194,7 @@ function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log
     const lens = q.slice(0, d.n).map((x, i) => x.bytes + (i ? 0 : had));
     const n = standing({ end, known, batch: Buffer.from(d.text), lens });
     known = Buffer.from(end.buf.subarray(-KNOWN_MAX)); lead = end.buf.length && end.buf[end.buf.length - 1] !== 10 ? '\n' : '';
-    if (n) log(`[audit] ${file}: the last append was not answered, ${n} of its ${d.n} line${d.n === 1 ? '' : 's'} stand${n === 1 ? 's' : ''} on disk — not written again`);
+    if (n) log(`[audit] ${word}: the last append was not answered, ${n} of its ${d.n} line${d.n === 1 ? '' : 's'} stand${n === 1 ? 's' : ''} on disk — not written again`);
     land(n);
   }
   function look() {
@@ -198,7 +204,7 @@ function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log
     oneStep(() => endOf(file, wantOf(d))).then((end) => [end, null], (e) => [null, e]).then(([end, err]) => {
       looking = false;
       if (doubt !== d) { if (doubt) look(); return; }   // a synchronous flush judged it meanwhile
-      if (err && !lookSaid) { lookSaid = true; log(`[audit] ${file}: the last append was not answered and the end of the file could not be read (${(err && err.code) || 'error'}) — ${d.n === 1 ? 'its line' : `its ${d.n} lines`} ${unread === 'wait' ? 'kept until it is' : 'written again'}`); }
+      if (err && !lookSaid) { lookSaid = true; log(`[audit] ${word}: the last append was not answered and the end of the file could not be read (${(err && err.code) || 'error'}) — ${d.n === 1 ? 'its line' : `its ${d.n} lines`} ${unread === 'wait' ? 'kept until it is' : 'written again'}`); }
       if (err && unread === 'wait') { const t = setTimeout(() => { if (doubt) look(); }, LOOK_AGAIN_MS); t.unref?.(); return; }
       judge(end, err);
       ask(opts);                      // the writer still owes this file: the rest of the lines, or its word that nothing is left
@@ -223,7 +229,7 @@ function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log
       while (at < q.length - 1 && q[at].keep) at++;
       if (q.length <= at + 1) break;          // the newest line always stays
       const [x] = q.splice(at, 1); queuedBytes -= x.bytes; lostTotal++; lostAt = Date.now();
-      if (dropped++ === 0) log(`[audit] ${file}: the storage has not answered — the oldest unwritten lines are dropped (bound ${Math.round(QUEUE_MAX / 1048576)} MB; said once until a line lands)`);
+      if (dropped++ === 0) log(`[audit] ${word}: the storage has not answered — the oldest unwritten lines are dropped (bound ${Math.round(QUEUE_MAX / 1048576)} MB; said once until a line lands)`);
     }
     ask(act ? { ...opts, urgent: true } : opts);
   }
@@ -237,11 +243,25 @@ function journal({ file, bound = AUDIT_MAX_BYTES, mode = null, ask, durable, log
   /** B-f7a6: the lines dropped since the hub started (the queue's bound, a storage that did not answer) → { total, lastAt } */
   const lost = () => ({ total: lostTotal, lastAt: lostAt });
   /** its owner rewrote the file itself (nothing queued, no append out): what was known of its end is no longer so */
-  const changed = () => { known = null; lead = ''; };
-  const jr = { append, pending, whenWritten, lost, changed, file };
-  JOURNALS.set(file, jr);
+  let rewritten = 0;
+  const changed = () => { known = null; lead = ''; rewritten++; };
+  const rewrites = () => rewritten;
+  /** every queued line on disk IN THIS TURN (a rewriter's, at a start) — false: one is still owed (the storage refused it, or held it) */
+  function settleNow() {
+    settling = true;
+    try { for (let left = Infinity; flush && q.length && q.length < left;) { left = q.length; flush(); } } finally { settling = false; }
+    return !q.length;
+  }
+  const jr = { append, pending, whenWritten, settleNow, lost, changed, rewrites, file };
+  JOURNALS.set(key, jr);
   return jr;
 }
+/** the journals of `where`: a file's, or every one in a folder */
+const journalsAt = (where) => { const w = path.resolve(where); return [...JOURNALS].filter(([f]) => f === w || path.dirname(f) === w).map(([, jr]) => jr); };
+/** A REWRITER's first step (above): every line queued for `where` on disk in this turn; false: it must not replace the file */
+const settleNow = (where) => journalsAt(where).map((jr) => jr.settleNow()).every(Boolean);
+/** …and its last: the file, or the files of the folder, were rewritten */
+const rewrote = (where) => { for (const jr of journalsAt(where)) jr.changed(); };
 /** A record's OWN id in a raw line, for reading each record once: `own` = 'first' (exit-proxy writes {at, id, …}) or 'last'
  *  (this file writes {…line, at, id}); a field inside a JSON string has its quotes escaped, so it never matches. TOP-LEVEL ONLY
  *  (B-e6c1): an older line with no top-level id never answers a NESTED one (two records sharing it would read as one) — 'first'
@@ -330,4 +350,4 @@ function create({ dataDir = null, maxBytes = AUDIT_MAX_BYTES, now = () => Date.n
   return { append, tail, whenWritten, lost, set onLine(f) { listener = typeof f === 'function' ? f : null; }, get onLine() { return listener; }, file: dataDir ? path.join(dataDir, AUDIT_FILE) : null };
 }
 
-module.exports = { create, journal, idIn, byOfReq, durationMs, AUDIT_FILE, AUDIT_MAX_BYTES, LIMIT_DEFAULT, LIMIT_MAX, QUEUE_MAX };
+module.exports = { create, journal, settleNow, rewrote, idIn, byOfReq, durationMs, AUDIT_FILE, AUDIT_MAX_BYTES, LIMIT_DEFAULT, LIMIT_MAX, QUEUE_MAX };

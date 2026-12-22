@@ -408,7 +408,7 @@ function playWall(w, { banner = FABLE_BANNER, rawType = 'seven_day', member = 'w
       !!arm && arm.wall.bucket === 'scoped' && arm.wall.scopedName === 'fable', JSON.stringify(arm && arm.wall));
 
     // the ANCHOR stream is the estimator's ground truth and it must agree (B-360d U1: a sweep that reads off the loop is awaited)
-    await w.eng.sweepUsageAnchors();
+    await w.eng.sweepUsageAnchors(); require('../src/device-audit.js').settleNow(path.join(w.dataDir, 'usage-anchors'));   // B-574d: the sweep's lines are queued for the store writer: on disk before the file is read
     const aDir = path.join(w.dataDir, 'usage-anchors');
     const rows = (fs.existsSync(aDir) ? fs.readdirSync(aDir) : []).filter((f) => f.endsWith('.ndjson')).flatMap((f) => fs.readFileSync(path.join(aDir, f), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)));
     const wRow = rows.filter((r) => r.accountId === w.id.wmax).pop();
@@ -3852,7 +3852,7 @@ console.log('\n㉑3e/㉑3f «no 5h limit» at the wall (lane no-5h-window r3)');
     w.writeCache('__global__', { fetchedAt: Date.now() - 1000, source: 'passive', orgUuid: 'org-n5h-est', fiveHour: { utilization: 0.905, resetsAt: w.nowSec + 3 * 3600 }, sevenDay: { utilization: 0.6, resetsAt: w.resets.wmax }, scopedWeekly: [] });
     if (w.eng.usageFolder) await w.eng.usageFolder.refresh();   // B-360d U3: files written straight into the folder reach the kept reply at its next refresh
     const before = w.eng.poolReadCache(w.P)(w.id.wmax);
-    await w.eng.sweepUsageAnchors();
+    await w.eng.sweepUsageAnchors(); require('../src/device-audit.js').settleNow(path.join(w.dataDir, 'usage-anchors'));   // B-574d: the sweep's lines are queued for the store writer: on disk before the file is read
     const after = w.eng.poolReadCache(w.P)(w.id.wmax);
     let anchor = null;
     try { const t = fs.readFileSync(path.join(w.dataDir, 'usage-anchors', 'anchors-org_org-n5h-est.ndjson'), 'utf8').trim().split('\n'); anchor = JSON.parse(t[t.length - 1]); } catch { }

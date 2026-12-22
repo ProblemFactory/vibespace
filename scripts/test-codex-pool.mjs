@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { landedFile } from './scratch.mjs';   // (mutant-copy imports scratch.mjs already: no new side effect)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread)
@@ -1241,7 +1242,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
     const R3AM = newBlock.length > 100 ? acctPatched('r3Ledger', acctSrc.replace(newBlock, r3Block)) : null;
     ok('R17b NEGATIVE CONTROL source: the r4 ledger block was found and the r3 rule rebuilt', !!R3AM);
     const preLedgerPool = async (w) => {
-      fs.rmSync(path.join(w.root, 'data', 'slot-transitions.jsonl'), { force: true });
+      fs.rmSync(landedFile(w.wam.slotTransitions.file), { force: true }); w.wam.slotTransitions._st.q.changed();   // (B-574d: what is queued lands first)
       w.wam.slotTransitions._cache = null; w.wam.slotTransitions._last.clear();
       w.wam.slotTransitions.record({ sessionId: 'sess-elsewhere', poolId: 'pool-elsewhere', from: null, to: 'sub-x', at: Date.now() - 1000, why: 'spawn' });
       await sleep(5);
@@ -1350,7 +1351,7 @@ ok('a signed-out target self-heals to a live member at spawn', gateOf(r2) && am.
         const w = world({ mode: 'off', sessions: 0, held: false, engineModule });
         const s = w.mk(1);
         const file = path.join(w.root, 'data', 'slot-transitions.jsonl');
-        const saved = fs.readFileSync(file);
+        const saved = fs.readFileSync(landedFile(file));
         fs.rmSync(file); w.wam.slotTransitions._cache = null;
         quietly(() => w.eng.heldPoolMemberFor(s));
         fs.writeFileSync(file, saved); w.wam.slotTransitions._cache = null;

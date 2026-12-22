@@ -28,7 +28,7 @@
 // the slot law, the capability gate) and per verify-r1 finding. The secret's spies + the one-writer
 // census (behaviour + structure) live in test-oat-mint §8. In-process, no network, no real CLI.
 // The store's file acts are ASYNC (one queue, fs.promises): every act here is awaited (so / nv / co).
-import './scratch.mjs';
+import { landedFile } from './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -440,7 +440,7 @@ const P = amP.createPool({ name: 'Pool' }).id;
   amP.ensureSessionPoolLink(P, 'sess-9-1791900000000', O, { why: 'pool-switch' });
   ok(fs.realpathSync(link) === fs.realpathSync(amP.subDir(O)) && readJ(credsViaLink)?.claudeAiOauth?.accessToken === OAT, 'the HOT SWITCH onto O is the ordinary re-point: the link names O\'s dir, the file through it is O\'s token');
   ok(fs.statSync(credsViaLink).mtimeMs > mtA, '…and the target\'s creds mtime moved (repointPoolSymlink\'s utimes — the measured next-turn follow)');
-  const rows = fs.readFileSync(path.join(amP.dataDir, 'slot-transitions.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const rows = fs.readFileSync(landedFile(path.join(amP.dataDir, 'slot-transitions.jsonl')), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const last = rows[rows.length - 1];
   ok(last.sessionId === 'sess-9-1791900000000' && last.from === A && last.to === O && last.why === 'pool-switch', 'attribution by SLOT holds: the ledger records A → O for this conversation (readings key on it)', last);
   void slotsBefore;

@@ -6,13 +6,15 @@
 // (src/reading-repair.js repairAttribution, inside a migration as production runs it) and its reader (src/usage-history.js, the
 // re-bake). The unreadable file is a PLACED refusal of the read call (fs.readFileSync answers EIO for that one path: in-process, or
 // by a preload in the child), never a mode change; torn bytes are bytes written whole that do not parse. Each RED is the tip's read
-// loaded as a copy and run. No vendor call, no real CLI.
+// loaded as a copy and run. No vendor call, no real CLI. (3) usage-history/attribution.ndjson, which account a request bills (B-574d,
+// lane bl-accounts, 主开发 r15071 / r15081): its lines are queued for the store writer (a stand-in here), the kept map answers at once, and
+// the readings repair that replaces the file settles the queue first — each with its RED run.
 // NO DISPLAY IN ITS SUBJECT (主开发 r7293, lane bl-ci): each env this suite builds runs cli-env's create(), whose display probe
 // (detectXDisplay) asks `xset q` of every display under /tmp/.X11-unix, synchronously, 1500 ms each; on the first test machine a
 // display that accepts and never answers made every build wait 1.5 s (23 s for the suite, 1 s on the second machine). The
 // models list and its holds have no display in them, so envOf hands create() a resolver that names a MISSING program for the two
 // display tools: the probe is refused at once. The product's own probe is lane hub-loop-stalls' unit (the loop-child census's debt).
-import { scratch, anchored } from './scratch.mjs';
+import { scratch, anchored, placedWriter } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -303,6 +305,75 @@ const xOf = (fx) => fs.readFileSync(fx.events, 'utf8').trim().split('\n').map((l
   { const fx = fixture(); fs.writeFileSync(fx.list, JSON.stringify(['conv-OLD']));
     repairIn(stopAt(RR_TIP_TEXT, "    _writeAtomic(fp, out.join('\\n') + (out.length ? '\\n' : ''));\n", 'release-stop-after-map'), fx); repairIn(RR_TIP, fx); rebake(UH, fx);
     ok(!JSON.parse(fs.readFileSync(fx.list, 'utf8')).includes('conv-X') && evOf(fx)[0].acct === DEAD, 'CONTROL (the release\'s order, a plain stop after the map\'s rewrite, run): the next run never names conv-X — its spend stays on the refuted account for good', { list: fs.readFileSync(fx.list, 'utf8'), ev: evOf(fx) }); }
+}
+
+console.log('§3b the attribution record (B-574d, 主开发 r15071 / r15081): its line queued, the entry in the kept map at once — which account a request bills');
+{
+  const DAQ = require(path.join(REPO, 'src/device-audit.js')), T = Date.parse('2026-12-01T00:00:00Z');
+  const CALLS = ['readFileSync', 'writeFileSync', 'appendFileSync', 'openSync', 'statSync', 'existsSync', 'mkdirSync', 'renameSync'];
+  /** the synchronous file calls `fn` makes under `dir` */
+  const callsUnder = (dir, fn) => { const was = {}; let n = 0; for (const k of CALLS) { was[k] = fs[k]; fs[k] = function (p, ...a) { if (typeof p === 'string' && path.resolve(p).startsWith(dir + path.sep)) n++; return was[k].call(this, p, ...a); }; } try { fn(); } finally { for (const k of CALLS) fs[k] = was[k]; } return n; };
+  const lineOf = (acct, t) => JSON.stringify({ sid: 'conv-A', acct, pool: 'pool-1', ts: T + t }) + '\n';
+  const world = (Cls, tag, log = null) => {
+    const dataDir = path.join(mk('attrib-' + tag), 'data'), dir = path.join(dataDir, 'usage-history'); fs.mkdirSync(dir, { recursive: true });
+    if (log) fs.writeFileSync(path.join(dir, 'attribution.ndjson'), log);
+    const reader = () => new Cls({ dataDir, homeDir: mk('home'), resolveAccount: () => null }), u = reader();
+    return { dataDir, u, reader, f: u.attribFile, put: (acct, t) => u.recordAttribution({ sid: 'conv-A', acct, pool: 'pool-1', ts: T + t }) };
+  };
+  const who = (u, t) => u.attribAt('conv-A', T + t).acct;
+  const copy = (from, to, tag) => M.load('src/usage-history.js', anchored(UH_SRC, from, to, tag), tag).UsageHistory;
+
+  // three moves, the last one recorded late (its time between the two before it), asked at once — with the storage not written yet
+  const moves = (Cls, tag) => placedWriter(async (P) => {
+    const w = world(Cls, tag), r = { first: who(w.u, 0) };   // the first ask reads the log: there is none
+    r.calls = callsUnder(w.dataDir, () => { w.put('m-a', 0); w.put('m-b', 100); w.put('m-c', 50); r.now = [10, 60, 150].map((t) => who(w.u, t)).join(); });
+    r.other = who(w.reader(), 150);                          // a second reader of the file, the lines still queued
+    const out = P.write(w.f); r.once = (w.reader()._attribMap()['conv-A'] || []).length; if (out) out.answer(true);   // on disk, its answer not back
+    w.put('m-d', 200); const n = P.asks; P.step(w.f, { land: false, answer: false }); r.kept = who(w.u, 250);
+    if (Cls === UH) { await until(() => P.asks > n, 'the refused line asked again'); P.step(w.f); }
+    r.file = fs.readFileSync(w.f, 'utf8');
+    return r;
+  });
+  const now = await moves(UH, 'now');
+  ok(now.first === null && now.calls === 0 && now.now === 'm-a,m-c,m-b', `three moves recorded and asked: no synchronous file call (${now.calls}), each request on the member of its own time — the move recorded late in its place (${now.now})`, now);
+  ok(now.other === 'm-b' && now.once === 3 && now.kept === 'm-d' && now.file === lineOf('m-a', 0) + lineOf('m-b', 100) + lineOf('m-c', 50) + lineOf('m-d', 200), 'a second reader sees the queued lines, each once when they stand on disk too; a line the storage refused is written again — the log in the order recorded, no line twice', now);
+  const rel = await moves(copy("    this._attribQueue().append(JSON.stringify(e) + '\\n', { keep: true, act: true });\n", "    try { fs.appendFileSync(this.attribFile, JSON.stringify(e) + '\\n'); } catch {}\n    this._attrib = null;\n", 'attrib-release'), 'release');
+  ok(rel.calls >= 4, `CONTROL (the release's writer, run): the same three moves and asks make ${rel.calls} synchronous calls on the data folder`, rel);
+  const late = await moves(copy('    if (list.length > 1 && list[list.length - 2].ts > e.ts) list.sort((a, b) => a.ts - b.ts);\n', '', 'attrib-unsorted'), 'unsorted');
+  ok(late.now !== now.now, `CONTROL (kept in the order recorded, not by time): requests billed to the wrong member (${late.now})`, late);
+  const lost = await moves(copy('filter((l) => l && !queued.has(l)), ...owed]', 'filter((l) => l && !queued.has(l))]', 'attrib-no-queue'), 'no-queue');
+  ok(lost.other === null, 'CONTROL (a read that leaves the queued lines out): the second reader knows no member', lost);
+
+  // A READ THAT FAILED is no empty log for long: asked again 5 s later, never at each ask
+  const unread = (Cls, tag) => {
+    const w = world(Cls, tag, lineOf('m-a', 0)), pr = placeReads(w.f); let r; try { r = { refused: [who(w.u, 10), who(w.u, 10)] }; } finally { pr.restore(); }
+    const now0 = Date.now; r.reads = pr.seen.sync; r.within = who(w.u, 10); Date.now = () => now0() + 6000; try { r.later = who(w.u, 10); } finally { Date.now = now0; }
+    return r;
+  };
+  const un = unread(UH, 'unread'), unRed = unread(copy('this._attribUnread = Date.now(); }', 'void 0; }', 'attrib-unread-kept'), 'unread-red');
+  ok(un.reads === 1 && un.refused.join() === [null, null].join() && un.within === null && un.later === 'm-a', 'UNREADABLE (a placed EIO): read once, not at each ask, and again after 5 s — the member is known again', un);
+  ok(unRed.later === null, 'CONTROL (the release: the empty map kept until the next move): the readable log is never read again', unRed);
+
+  // REPLACED BY A REPAIR: the kept map reads it again
+  const replaced = (Cls, tag) => { const w = world(Cls, tag, lineOf('m-a', 0)), before = who(w.u, 10); fs.writeFileSync(w.f, lineOf('m-b', 0)); DAQ.rewrote(w.f); return [before, who(w.u, 10)].join(); };
+  const rw = replaced(UH, 'replaced'), rwRed = replaced(copy('this._attribAt === q.rewrites() && ', '', 'attrib-rewrite-unseen'), 'replaced-red');
+  ok(rw === 'm-a,m-b' && rwRed === 'm-a,m-a', `a log its repair replaced is read again (${rw}); CONTROL (the rewrite not counted): the old member for the hub's life (${rwRed})`);
+
+  // THE REPAIR SETTLES THE QUEUE FIRST: a move on its way is judged with the rest; one the storage refuses = not run, nothing written
+  const settle = (Mod, refuse) => placedWriter(async (P) => {
+    const fx = fixture(), u = new UH({ dataDir: fx.dataDir, homeDir: mk('home'), resolveAccount: () => null }), was = fs.readFileSync(fx.map, 'utf8'), step = P.step;
+    u.recordAttribution({ sid: 'conv-X', acct: LIVE, pool: 'pool-1', ts: AFTER + 1000 });
+    const r = {};
+    if (refuse) { P.step = (f, o) => step(f, { ...o, land: false, answer: false }); const no = repairIn(Mod, fx); r.code = no.e && no.e.code; r.untouched = fs.readFileSync(fx.map, 'utf8') === was && !fs.existsSync(fx.list) && fs.existsSync(fx.marker); P.step = step; }
+    const run = repairIn(Mod, fx);
+    return { ...r, ran: !run.e, emptied: fs.existsSync(fx.list) ? JSON.parse(fs.readFileSync(fx.list, 'utf8')).join() : 'none', accts: fs.readFileSync(fx.map, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).acct).join(), bills: u.attribAt('conv-X', AFTER + 2000).acct };
+  });
+  const st = await settle(RR, false), ow = await settle(RR, true);
+  ok(st.ran && st.emptied === 'none' && st.accts === LIVE && st.bills === LIVE, 'a move still queued when the repair starts is on disk before it reads: the conversation keeps it, and is not named emptied', st);
+  ok(ow.code === MR.CODE && ow.untouched && ow.ran && ow.accts === LIVE && ow.emptied === 'none', 'the storage refuses that line: «not run», the log, the list and the marker untouched — the next run, the line landed, runs whole', ow);
+  const RRblind = M.load('src/reading-repair.js', anchored(RR_SRC, "function _queuedFirst(...where) { for (const w of where) if (!DAQ.settleNow(w)) throw MR.unread(w, { code: 'EQUEUED' }); }", 'function _queuedFirst() { }', 'a repair that does not settle first'), 'repair-no-settle');
+  const bl = await settle(RRblind, false);
+  ok(bl.emptied === 'conv-X', 'CONTROL (a repair that does not settle first): the conversation is named emptied while its own move is on its way', bl);
 }
 
 console.log('§4 production reads through these doors');
