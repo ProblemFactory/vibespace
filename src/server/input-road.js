@@ -36,7 +36,7 @@ function watchStdin({ activeSessions, sessionId, session, ptyQuietSince, heal, o
   if (!session.socketPath) return;
   const sentAt = Date.now();
   if (!owes) session._stdinAckReceived = false;
-  const silent = () => activeSessions.has(sessionId) && (owes ? owes() : !session._stdinAckReceived
+  const silent = () => activeSessions.get(sessionId) === session && (owes ? owes() : !session._stdinAckReceived   // this very session: another begun under its id meanwhile has a bridge and inputs of its own
     && ptyQuietSince(session, sentAt)); // no ack, and no byte came back (an old wrapper sends no ack, but the pty still speaks)
   setTimeout(() => { if (silent()) setTimeout(() => {
     // CONFIRMED AFTER A POLL PHASE (verify r1, reproduced on raw dtach): a blocked event loop runs the TIMERS phase
@@ -59,7 +59,7 @@ function watchStdin({ activeSessions, sessionId, session, ptyQuietSince, heal, o
 
 const owed = new WeakMap();   // session → [{line, still, sent, gone, lost}]: the answers no bridge has taken yet, in the order given
 const take = (session) => { const l = owed.get(session) || []; owed.delete(session); return l; };
-const tell = (fn, why) => { try { fn?.(why); } catch (e) { console.warn(`[answer] what became of an answer was not told: ${e && e.message}`); } };   // one that throws never stops the others, nor the bridge's own reader
+const tell = (fn, why) => { try { fn?.(why); } catch (err) { console.warn(`[answer] what became of an answer was not told: ${(err && (err.code || err.name)) || 'error'}`); } };   // one that throws never stops the others, nor the bridge's own reader
 
 /**
  * ONE ANSWER ON ITS WAY → does it wait? `false`: the bridge had spoken, it was written and `sent` told before this returns (a write that
@@ -77,12 +77,16 @@ function sendAnswer(session, line, { activeSessions, reattachLocalPty, ptyQuietS
   }
   const a = { line, still, sent, gone, lost };
   owed.set(session, [...(owed.get(session) || []), a]);
-  const look = (healed) => watchStdin({ ...watch, owes: () => (owed.get(session) || []).includes(a), heal: (why) => {
-    if (session._ladder && !session.pty) { look(healed); return; }   // between two tries of the re-attach ladder: it is bounded, and it tells its own end (giveUp)
-    let again = false;
-    try { again = !healed && reattachLocalPty(sessionId, session, why); } catch (e) { console.warn(`[${sessionId}] the re-attach for a waiting answer threw: ${e && e.message}`); }
-    if (again) look(true); else giveUp(session, 'no bridge connected');
-  } });
+  const look = (healed) => {
+    const bridge = session.pty;   // the one this look began with
+    watchStdin({ ...watch, owes: () => (owed.get(session) || []).includes(a), heal: (why) => {
+      if (session._ladder && !session.pty) { look(healed); return; }   // between two tries of the re-attach ladder: it is bounded, and it tells its own end (giveUp)
+      if (session.pty && session.pty !== bridge) { look(true); return; }   // another was opened since (the heal of an answer that waits beside this one, the ladder): it has a look of its own, never a second heal over it
+      let again = false;
+      try { again = !healed && reattachLocalPty(sessionId, session, why); } catch (err) { console.warn(`[${sessionId}] the re-attach for a waiting answer threw: ${(err && (err.code || err.name)) || 'error'}`); }
+      if (again) look(true); else giveUp(session, 'no bridge connected');
+    } });
+  };
   look(false);
   return true;
 }
@@ -98,12 +102,14 @@ function heard(session, pty, connected) {
       if (a.still && !a.still()) { tell(a.gone); continue; }
       pty.write(a.line + '\n');
       went = true;
-    } catch (e) { why = String((e && e.message) || e).slice(0, 200); }
+    } catch (err) { why = (err && (err.code || err.name)) || 'error'; }
     if (went) tell(a.sent); else tell(a.lost, why);
   }
 }
 
-/** No bridge will take them: the detector's heal did not help, the re-attach ladder stopped, or the process ended. */
+/** No bridge will take them: the detector's heal did not help, the re-attach ladder stopped, or the process ended. EVERY answer of the
+ *  conversation that waits is given up together, one pressed a moment ago too: they wait for the same bridge, and the one that did not come
+ *  was the heal's; the questions are open again at once instead of one after the other. */
 function giveUp(session, why) {
   const l = take(session);
   if (l.length) console.warn(`[answer] ${l.length} answer(s) never reached the program (${why}) — their questions wait again`);

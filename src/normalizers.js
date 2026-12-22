@@ -714,14 +714,18 @@ function applyAskRedraw(mm, requestId) {
   }
   return n;
 }
+/** …in the conversation's own window (`mm`) and in every helper's. */
+function redrawInViews(session, mm, requestId) {
+  let n = applyAskRedraw(mm, requestId);
+  for (const sub of session._subNormalizers?.values() || []) n += applyAskRedraw(sub, requestId);
+  return n;
+}
 function redrawAsk(session, requestId) {
   try {
     if (!session?._normalizer || requestId == null) return 0;
     if (session._rebuildQueue) { session._rebuildQueue.push({ kind: 'ask-redraw', requestId }); return 0; }
-    let n = applyAskRedraw(session._normalizer, requestId);
-    for (const sub of session._subNormalizers?.values() || []) n += applyAskRedraw(sub, requestId);
-    return n;
-  } catch (e) { console.warn(`[normalizer] a question's card was not drawn again: ${e && e.message}`); return 0; }
+    return redrawInViews(session, session._normalizer, requestId);
+  } catch (err) { console.warn(`[normalizer] a question's card was not drawn again: ${(err && (err.code || err.name)) || 'error'}`); return 0; }
 }
 
 function drainQueue(session, mm, ctx = null) {
@@ -736,7 +740,7 @@ function drainQueue(session, mm, ctx = null) {
       else if (e.kind === 'acard') { if (!patchArtifactCard(mm, e.card)) placeArtifactCard(mm, e.card, { emit: true, rebuilt: true }); } // lane artifacts-model: the rebuild's card is the same id — patched, never twice
       else if (e.kind === 'pcard') { if (!patchProposalCard(mm, e.card)) placeProposalCard(mm, e.card, { emit: true }); } // lane browser-propose: the rebuild's card is the same id — patched, never twice
       else if (e.kind === 'perm-stale') applyPermissionStale(mm, e.requestId, e.staleBy);
-      else if (e.kind === 'ask-redraw') applyAskRedraw(mm, e.requestId);
+      else if (e.kind === 'ask-redraw') redrawInViews(session, mm, e.requestId);
       else if (e.kind === 'helper-result') applyHelperResults(session, mm, e.msg);
       else { mm.processLive(e.msg); if (session._normalizer === mm) routeToHelperView(session, e.msg); }
     } catch (err) { console.error('[normalizer] queued record skipped after rebuild:', err.message); }

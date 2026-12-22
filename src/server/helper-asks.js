@@ -410,8 +410,9 @@ function endsOfAnswer({ id, session }, data, { serverDeny, sent }) {
  *  answers the browser takeover's stale sweep (src/server/mounts-plugins-wiring.js
  *  — `serverDeny: true` keeps the sweep's own `denyMessage`, browser_paused, the
  *  card's words after a restart); a CLIENT frame never spells the deny's text
- *  (stripped, as before). */
-function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapterRegistry, feedLive } = {}, { serverDeny = false } = {}) {
+ *  (stripped, as before). `wentLater` = told when an answer that waited (`held`) has gone, its card settled: the
+ *  sweep's mark on the card belongs to a deny the program was given, never to one that may still be lost. */
+function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapterRegistry, feedLive } = {}, { serverDeny = false, wentLater = null } = {}) {
   const target = sessionForAnswer(data, activeSessions);
   const state = target ? settledState(target.session, data.requestId) : 'unrouted';
   const v = H.answerVerdict(state);
@@ -420,14 +421,17 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
   // client's frame says only which answer (allow / deny / always / an ACP option / a question's answers)
   const shaped = serverDeny ? { ok: true, data: { ...data } } : answerFromRecord(recordOf(target.session, data.requestId), { ...data, denyMessage: undefined });
   if (!shaped.ok) { redrawAsk(target.session, data.requestId); const words = `This answer was not sent: ${shaped.why}. Nothing was sent.`; return { ok: false, code: 'permission-mismatch', state: v.state, words, why: words }; }
+  let held = false;
   const went = () => {   // B-54e3 unit 6: a second reply says settled from here on, its card there or not
     keepAnswered(target.session, data.requestId, state, !!shaped.data.approved);
+    if (held) wentLater?.();
   };
   const told = endsOfAnswer(target, data, { serverDeny, sent: went });
   const res = answerPermission(target.session, shaped.data, { adapterRegistry, feedLive, road: deps && deps.road, sessionId: target.id, told });
   if (!res || !res.ok) { redrawAsk(target.session, data.requestId); const words = `This answer did not reach the agent: ${(res && res.why) || 'no running session holds this request'}. Nothing was sent.`; return { ok: false, code: 'permission-unrouted', state: 'unrouted', words, why: words }; }
-  if (res.held) noteOnTheWay(target.session, data.requestId, !!shaped.data.approved);
-  return { ok: true, state: v.state, payload: res.payload, ...(res.held ? { held: true } : {}) };
+  held = !!res.held;
+  if (held) noteOnTheWay(target.session, data.requestId, !!shaped.data.approved);
+  return { ok: true, state: v.state, payload: res.payload, ...(held ? { held } : {}) };
 }
 
 /** Does this live session know the request — a helper's ask on its parent
@@ -479,7 +483,14 @@ function sessionForAnswer(data, activeSessions = deps && deps.activeSessions) {
 }
 
 /** The bypass door's answer (lane bypass-no-prompts, src/server/bypass-auto-allow.js): an ask NO card ever held — the
- *  session's mode is bypassPermissions — so there is no table state to consult; the frame is still THE one answer. */
-function answerUnasked(session, data, { adapterRegistry, feedLive, sessionId = idOf(session), told = {} } = {}) { return answerPermission(session, data, { adapterRegistry, feedLive, road: deps && deps.road, sessionId, told }); }
+ *  session's mode is bypassPermissions — so there is no table state to consult; the frame is still THE one answer. One that
+ *  waits for a bridge stands among the answers on their way (B-54e3): a rebuild may draw its card meanwhile, and a Deny
+ *  pressed there would be a second answer beside it. */
+function answerUnasked(session, data, { adapterRegistry, feedLive, sessionId = idOf(session), told = {} } = {}) {
+  const over = (then) => (why) => { onTheWay.get(session)?.delete(String(data.requestId)); then?.(why); };
+  const res = answerPermission(session, data, { adapterRegistry, feedLive, road: deps && deps.road, sessionId, told: { ...told, sent: over(told.sent), gone: over(told.gone), lost: over(told.lost) } });
+  if (res && res.held) noteOnTheWay(session, data.requestId, !!data.approved);
+  return res;
+}
 
 module.exports = { install, sync, sessionForAnswer, knowsRequest, reconcileAll, forget, settledState, answerFrame, recordOf, answerUnasked };

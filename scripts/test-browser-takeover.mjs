@@ -1377,7 +1377,7 @@ console.log('— ⑦ lane J r2: keyboard ownership, the key routes, text records
     ok(gateOf(callers.includes('src/server/permission-answer.js')) && verdictOf(callers.every((f) => allowed0.includes(f))), `census: formatPermissionResponse is called ONLY by the one answer (+ the adapters that define it): ${callers.join(', ')}`);
     // lane S1 verify r3: the seam's deny is a LOOKUP into the ask's transition table (helper-asks.answerFrame, serverDeny keeps
     // the sweep's browser_paused words) — the one answer is still the only writer (the census above)
-    ok(gateOf(/approvals: \(\(\) => \{[\s\S]{0,900}HA\.answerFrame\(\{ \.\.\.data, sessionId \}, \{ activeSessions, adapterRegistry, feedLive: N\.feedLive \}, \{ serverDeny: true \}\)/.test(src('src/server/mounts-plugins-wiring.js'))) && verdictOf(/activeSessions, adapterRegistry,\n\}\);/.test(src('server.js'))),
+    ok(gateOf(/approvals: \(\(\) => \{[\s\S]{0,900}HA\.answerFrame\(\{ \.\.\.data, sessionId \}, \{ activeSessions, adapterRegistry, feedLive: N\.feedLive \}, \{ serverDeny: true, wentLater \}\)/.test(src('src/server/mounts-plugins-wiring.js'))) && verdictOf(/activeSessions, adapterRegistry,\n\}\);/.test(src('server.js'))),
       'WIRING PIN: the announcer is handed the approvals seam over the one answer (through the ask table\'s lookup, verify r3), and server.js hands the wiring the adapter registry');
   }
 }

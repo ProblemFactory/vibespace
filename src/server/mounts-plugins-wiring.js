@@ -1938,7 +1938,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
           return {
             pending: (session) => N.pendingPermissions(session),
             pendingHelpers: (session) => N.pendingHelperApprovals(session),
-            answer: (sessionId, _session, data) => HA.answerFrame({ ...data, sessionId }, { activeSessions, adapterRegistry, feedLive: N.feedLive }, { serverDeny: true }),
+            answer: (sessionId, _session, data, wentLater) => HA.answerFrame({ ...data, sessionId }, { activeSessions, adapterRegistry, feedLive: N.feedLive }, { serverDeny: true, wentLater }),   // B-54e3: a deny that waits for a bridge marks its card when it went
             note: (session, requestId, staleBy) => N.notePermissionStale(session, requestId, staleBy),
           };
         })(),

@@ -1227,7 +1227,7 @@ console.log('⑰ (r3/r4) the takeover sweep: a helper\'s pending browser approva
     s._browserHelpers = { tasks: { [callFetch]: { description: 'Fetching', agentType: '' } }, witnesses: [{ id: 'w1', parent: callFetch, open: false, mints: [CHILD_KEY], handle: CHILD_KEY, overlapped: false }], children: [{ handle: CHILD_KEY, witness: 'w1', orphan: false }] };
     const act = new Map([['sess-sweep', s]]);
     const kp = { fns: new Set(), onInput: (fn) => () => {}, onConfirmation: () => () => {}, setFor: () => ({ attachments: [] }), profile: (id) => ({ id, label: 'Work' }) };
-    const approvals = { pending: (x) => N.pendingPermissions(x), pendingHelpers: (x) => N.pendingHelperApprovals(x), answer: (sessionId, _s, data) => HA.answerFrame({ ...data, sessionId }, { activeSessions: act, adapterRegistry: reg, feedLive: N.feedLive }, { serverDeny: true }), note: (x, rid, staleBy) => N.notePermissionStale(x, rid, staleBy) };
+    const approvals = { pending: (x) => N.pendingPermissions(x), pendingHelpers: (x) => N.pendingHelperApprovals(x), answer: (sessionId, _s, data, wentLater) => HA.answerFrame({ ...data, sessionId }, { activeSessions: act, adapterRegistry: reg, feedLive: N.feedLive }, { serverDeny: true, wentLater }), note: (x, rid, staleBy) => N.notePermissionStale(x, rid, staleBy) };
     const mk = (mod) => mod.create({ keeper: kp, activeSessions: act, approvals, deliver: { deliverToConversation: async () => ({ ok: true }) }, log: { log() {}, warn() {} } });
     return { s, written, act, mk, approvals };
   };

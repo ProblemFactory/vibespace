@@ -322,7 +322,7 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
    * ∈ browser-takeover.STALE_MOMENTS. Returns what it did (journal + suite).
    */
   function sweepStale(ev, moment) {
-    const out = { moment, sessionId: null, stale: [], kept: 0, why: null };
+    const out = { moment, sessionId: null, stale: [], waiting: 0, kept: 0, why: null };
     if (!ev || isWindow(ev)) { out.why = 'a window target has no browser approvals'; return out; }
     // 2.369.183: a lane P `pass` (a fold-back moving the SAME takeover to another view) arrives as kind 'takeover' with
     // cause 'pass' — no takeover began, so it is not a stale-approval moment
@@ -351,14 +351,16 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
       const v = T.browserApprovalVerdict({ permission: p, classify: VERBS.classify, taken: takenFor1(p) });
       if (!v.stale) { out.kept++; continue; }
       const staleBy = { code: 'browser_paused', moment, at: Date.now() };
+      const mark = () => { try { approvals.note?.(sess.s, p.requestId, staleBy); } catch { /* the deny was written; the card's words are cosmetic */ } };
       let r = null;
-      try { r = approvals.answer(sess.id, sess.s, { requestId: p.requestId, approved: false, toolInput: p.input, denyMessage: T.staleDenyText({ moment, label }) }); } catch (e) { r = { ok: false, why: e && e.message }; }
-      if (r && r.ok) {
-        try { approvals.note?.(sess.s, p.requestId, staleBy); } catch { /* the deny was written; the card's words are cosmetic */ }
+      try { r = approvals.answer(sess.id, sess.s, { requestId: p.requestId, approved: false, toolInput: p.input, denyMessage: T.staleDenyText({ moment, label }) }, mark); } catch (e) { r = { ok: false, why: e && e.message }; }
+      if (r && r.ok && r.held) out.waiting++;   // B-54e3: no bridge has taken it yet — its card is marked when it went (`mark`, handed in), never while it may still be lost and the person's own Deny come after it
+      else if (r && r.ok) {
+        mark();
         out.stale.push({ requestId: p.requestId, verb: v.verb || null });
       } else out.why = (r && r.why) || 'the answer was not written';
     }
-    if (out.stale.length || out.why) log.log?.(`[browser] ${moment} on ${ev.browserKey}${ev.profileId ? ' ' + ev.profileId : ' (ephemeral)'} for ${sess.id}: ${out.stale.length} pending browser approval(s) answered stale (browser_paused${out.stale.length ? ': ' + out.stale.map((x) => x.verb || '?').join(', ') : ''}), ${out.kept} left alone${out.why ? ' — ' + out.why : ''}`);
+    if (out.stale.length || out.waiting || out.why) log.log?.(`[browser] ${moment} on ${ev.browserKey}${ev.profileId ? ' ' + ev.profileId : ' (ephemeral)'} for ${sess.id}: ${out.stale.length} pending browser approval(s) answered stale (browser_paused${out.stale.length ? ': ' + out.stale.map((x) => x.verb || '?').join(', ') : ''})${out.waiting ? `, ${out.waiting} waiting for a connection to the conversation` : ''}, ${out.kept} left alone${out.why ? ' — ' + out.why : ''}`);
     return out;
   }
 

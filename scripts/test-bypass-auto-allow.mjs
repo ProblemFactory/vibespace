@@ -166,7 +166,7 @@ console.log('§6 wiring + words: the door sits on the claude stdout path before 
   const cs = read('src/server/stdout/claude-stream-json.js');
   const door = cs.indexOf("if (bypassAutoAllow.door(session, id, msg, { feedLive })) continue;");
   ok('claude-stream-json: the door runs right before the live feed (the last feedLive of the line loop)', door > 0 && door < cs.lastIndexOf('feedLive(session, msg);') && cs.lastIndexOf('feedLive(session, msg);') - door < 400);
-  ok('the door answers through THE one answer path (helper-asks.answerUnasked → permission-answer.js)', gateOf(/answerUnasked\(session, \{ requestId: v\.requestId, approved: true, toolInput: v\.input \}/.test(read(DOOR_REL))) && verdictOf(/answerUnasked\(session, data, \{ adapterRegistry, feedLive, sessionId = idOf\(session\), told = \{\} \} = \{\}\) \{ return answerPermission\(/.test(read('src/server/helper-asks.js'))));
+  ok('the door answers through THE one answer path (helper-asks.answerUnasked → permission-answer.js)', gateOf(/answerUnasked\(session, \{ requestId: v\.requestId, approved: true, toolInput: v\.input \}/.test(read(DOOR_REL))) && verdictOf(/answerUnasked\(session, data, \{ adapterRegistry, feedLive, sessionId = idOf\(session\), told = \{\} \} = \{\}\) \{\n[\s\S]{0,300}?\n  const res = answerPermission\(session, data, /.test(read('src/server/helper-asks.js'))));
   const S = require(path.join(REPO, 'src/lib/settings-schema.js'));
   const schema = S.SETTINGS_SCHEMA || S.SCHEMA || S.default || S;
   const row = schema && schema[D.SETTING];

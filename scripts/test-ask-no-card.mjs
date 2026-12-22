@@ -499,7 +499,7 @@ const SCENES = {
     Object.assign(w.s, { _browserKey: KEY, _browserHelpers: { tasks: {}, witnesses: [{ id: 'w1', parent: IN, open: false, mints: [CHILD], handle: CHILD, overlapped: false }], children: [{ handle: CHILD, witness: 'w1', orphan: false }] } });
     const quiet = { log() { }, warn() { } }, keeper = { onInput: () => () => { }, onConfirmation: () => () => { }, setFor: () => ({ attachments: [] }), profile: (id) => ({ id, label: 'Work' }) };
     const approvals = { pending: K.N.pendingPermissions, pendingHelpers: K.N.pendingHelperApprovals, note: K.N.notePermissionStale,
-      answer: (sessionId, _, data) => K.HA.answerFrame({ ...data, sessionId }, { activeSessions: w.act, adapterRegistry, feedLive: K.N.feedLive }, { serverDeny: true }) };
+      answer: (sessionId, _, data, wentLater) => K.HA.answerFrame({ ...data, sessionId }, { activeSessions: w.act, adapterRegistry, feedLive: K.N.feedLive }, { serverDeny: true, wentLater }) };
     const announcer = BROWSER.create({ keeper, activeSessions: w.act, approvals, deliver: { deliverToConversation: async () => ({ ok: true }) }, log: quiet });
     const taken = (browserKey) => announcer.sweepStale({ kind: 'takeover', browserKey, profileId: null, sessionId: w.id, state: {} }, 'takeover').stale.map((x) => x.requestId);
     o.mine = taken(KEY); o.word = /browser_paused/.test(JSON.stringify(w.written.at(-1) || '')); o.late = [said(press(w, 'req-lone')), framesOf(w, 'req-lone')];
