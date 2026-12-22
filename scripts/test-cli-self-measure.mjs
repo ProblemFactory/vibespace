@@ -516,6 +516,7 @@ for (const [tag, row, what] of [
 console.log('§4b the models of a build with no source text: one question, once a build, after any running check; its answer names its build');
 {
   const SHA = { a: 'a'.repeat(64), b: 'b'.repeat(64) }, SRC = read('src/server/cli-self-measure.js'), copies = mutantCopies('cli-self-measure-ask', REPO);
+  const LEAD = 30e3;   // law C: the child's own deadline falls this long after the hub's timer
   const LIST = [{ value: 'fable', name: 'Fable 6', about: 'made up', efforts: ['low', 'high'] }, { value: 'claude-quill-1[1m]' }];
   // the store's side as this road reads it; by default the fixture names the build (`named`), so the sign-in check has nothing to do
   const asks = (tag, { Mod = ORCH, dir = path.join(tmp, 'ask-' + tag), ...extra } = {}) => {
@@ -535,7 +536,7 @@ console.log('§4b the models of a build with no source text: one question, once 
   // (1) one child, the one variant, the same fork; the answer kept beside the sign-in rows under the build it names
   const W = asks('one'); await W.o.tick(); await W.forked(1);
   const f = W.forks[0], j = f.c.sent[0];
-  ok(W.kinds() === 'models' && j.deadline - W.s.clock === ORCH.MODELS_MS && ORCH.MODELS_MS <= 3 * 60e3 && f.args.length === 0 && JSON.stringify(Object.keys(f.opts.env).sort()) === JSON.stringify(['HOME', 'LANG', 'PATH', 'TMPDIR']) && JSON.stringify(f.opts.execArgv) === '[]' && Array.isArray(j.forbid) && j.forbid.length > 0,
+  ok(W.kinds() === 'models' && j.deadline - W.s.clock === ORCH.MODELS_MS + LEAD && ORCH.MODELS_MS <= 3 * 60e3 && f.args.length === 0 && JSON.stringify(Object.keys(f.opts.env).sort()) === JSON.stringify(['HOME', 'LANG', 'PATH', 'TMPDIR']) && JSON.stringify(f.opts.execArgv) === '[]' && Array.isArray(j.forbid) && j.forbid.length > 0,
     'a build the hub read as one with no source text: ONE child of the same fork (its env the literal, the credential stores forbidden) with the ONE variant `models`, three minutes at most', { kinds: W.kinds(), env: Object.keys(f.opts.env) });
   await W.o.tick(); await sleep(2);
   ok(W.forks.length === 1 && W.o.state().asking && W.o.state().asking.cli === '2.1.410' && W.o.askedOf('2.1.410').state === 'asking', '…a tick while it is asked starts nothing');
@@ -562,6 +563,12 @@ console.log('§4b the models of a build with no source text: one question, once 
   const Any = copies.load('src/server/cli-self-measure.js', anchored(SRC, "    if (!t || !t.stat || !(id === t.stat || String(id).startsWith(t.stat + ':'))) return null;\n", '', 'the kind'), 'ask-any');
   const A = asks('any-red', { Mod: Any }); A.s.noText = null; await A.o.tick(); await A.forked(1);
   ok(A.kinds() === 'models', 'RED (the kind not asked for): a build whose own file states its models is started for nothing', A.kinds()); A.o.stop();
+  // …nor a build whose sign-in check stands as aborted: it reached past the stand-in once (round 429)
+  const past = (tag) => { const dir = path.join(tmp, 'ask-past-' + tag); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'cli-self-measure.json'), JSON.stringify({ schema: 1, binaries: { '2.1.410': { [SHA.a]: { cli: '2.1.410', sha256: SHA.a, probe: P.PROBE_VERSION, state: 'aborted', reason: { code: 'aborted', observation: '' }, startedAt: 1, endedAt: 2 } } }, ckpt: {}, models: {} })); return dir; };
+  const ended = await never('past', (s) => { s.named = false; }, { dir: past('tip') });
+  const Past = copies.load('src/server/cli-self-measure.js', anchored(SRC, "if (own && own.state === 'aborted') return null;", '', 'the aborted check'), 'ask-past');
+  const Pr = asks('past-red', { Mod: Past, dir: past('red') }); Pr.s.named = false; await Pr.o.tick(); await Pr.forked(1);
+  ok(ended && Pr.kinds() === 'models', 'a build whose sign-in check reached past the stand-in is not started by the question either; RED (that row not read): it is started once more a tick later', { ended, red: Pr.kinds() }); Pr.o.stop();
   // (4) AFTER ANY RUNNING CHECK, and what becomes due meanwhile waits for it (one run at a time, both ways)
   const S = asks('after'); S.s.named = false; await S.o.tick(); await S.forked(1); await S.o.tick(); await sleep(2);
   const alone = S.kinds();
@@ -570,7 +577,10 @@ console.log('§4b the models of a build with no source text: one question, once 
   S.s.clock += 7 * 3600e3;   // the sign-in check is due again (its cannot-run past the bound), and a person's switch asks for the pair
   const d = S.o.decide(S.a.oatFileCaps()), p = S.a.ask(), still = S.forks.length;
   S.answer(YES); await S.forked(3); S.forks[2].c.emit('exit', 1, null); await S.forked(4);
-  ok(d.state === 'queued' && p.state === 'queued' && still === 2 && S.kinds() === 'sign-in,models,sign-in,pair', '…and a sign-in check and a checkpoint pair that become due while it is asked start at its end, one after the other', { d, p, kinds: S.kinds() }); S.o.stop();
+  ok(d.state === 'queued' && p.state === 'queued' && still === 2 && S.kinds() === 'sign-in,models,sign-in,pair', '…and a sign-in check and a checkpoint pair that become due while it is asked start at its end, one after the other', { d, p, kinds: S.kinds() });
+  // law C: a run past its time is named by the hub — the child's own deadline falls after the hub's timer, in all three
+  const own = S.forks.map((x) => x.c.sent[0].deadline), t0 = S.s.clock - 7 * 3600e3; S.o.stop();
+  ok(own[0] - t0 === ORCH.RECORD_MS + LEAD && own[1] - t0 === ORCH.MODELS_MS + LEAD && own[3] - S.s.clock === ORCH.KILL_MS + LEAD, 'the child\'s own deadline falls thirty seconds after the hub\'s last timer: the sign-in check, the question, the pair', own.map((x) => x - t0));
   const Beside = copies.load('src/server/cli-self-measure.js', anchored(SRC, 'if (stopped || run || ckpt || ask ||', 'if (stopped || ckpt || ask ||', 'the wait'), 'ask-beside');
   const B = asks('beside-red', { Mod: Beside }); B.s.named = false; await B.o.tick(); await B.forked(2);
   ok(B.kinds().split(',').sort().join() === 'models,sign-in' && B.o.state().running !== null && B.o.state().asking !== null, 'RED (no wait): the question starts beside the running sign-in check', B.kinds()); B.o.stop();
@@ -592,6 +602,12 @@ console.log('§4b the models of a build with no source text: one question, once 
   ok(fr.r && fr.r.state === 'read', 'RED (the void not asked): what a broken fence let through is kept as the build\'s list', fr.r);
   const T = asks('slow', { bounds: { models: 10 } }); await T.o.tick(); const timed = await until(() => ((T.kept()['2.1.410'] || {})[SHA.a] || {}).state === 'cannot-run');
   ok(timed && T.kept()['2.1.410'][SHA.a].reason.code === 'timeout' && T.o.state().asking === null, 'no answer inside the bound ⇒ «could not», by name (timeout)'); T.o.stop();
+  // the bound stands before the folder sweep: a folder read that never answers holds neither the question nor the sign-in check behind it (round 429)
+  const hung = async (tag, Mod) => { const w = asks('hung-' + tag, { Mod, bounds: { models: 10 } }), rd = fs.promises.readdir, dead = path.join(w.dir, 'cli-self-measure');
+    fs.promises.readdir = (p, ...a) => (String(p) === dead ? new Promise(() => { }) : rd.call(fs.promises, p, ...a));
+    try { await w.o.tick(); const asking = w.o.state().asking !== null, let_go = await until(() => w.o.state().asking === null, 200); return { asking, let_go, forks: w.forks.length, why: (((w.kept()['2.1.410'] || {})[SHA.a] || {}).reason || {}).code || null }; } finally { fs.promises.readdir = rd; w.o.stop(); } };
+  const free = await hung('tip', ORCH), held = await hung('red', copies.load('src/server/cli-self-measure.js', anchored(SRC, "    me.timer = setTimeout(() => { if (ask === me) cannotAsk(me, 'timeout', `no answer after ${Math.round(B.models / 60e3)} min`); }, B.models); if (me.timer.unref) me.timer.unref();\n", '', 'the bound before the sweep'), 'ask-hung'));
+  ok(free.asking && free.let_go && free.forks === 0 && free.why === 'timeout' && held.asking && !held.let_go, 'a scratch folder that never answers: the question ends at its bound, by name, nothing started; RED (no bound before the sweep): it is held for good', { free, held });
   // (7) THE SWITCH, AND ANOTHER BUILD, while it is asked: the child ended, nothing kept
   const O = asks('off-midway'); await O.o.tick(); await O.forked(1); O.s.on = false; await O.o.tick();
   const M2 = asks('moved'); await M2.o.tick(); await M2.forked(1); M2.s.v = '2.1.411'; M2.s.sha = SHA.b; M2.s.noText = null; await M2.o.tick();

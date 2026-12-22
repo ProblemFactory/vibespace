@@ -1,8 +1,8 @@
 'use strict';
 /**
  * THE LONG-LIVED-TOKEN MEASUREMENT, ONE IMPLEMENTATION (lane cli-self-measure, 2026-11-09 — the owner: «每次更新都要重新测量也太
- * 弱智了？这个用户体验是你觉得最好的方案吗？»). SHARED tier («a fact about a machine»): node builtins + ./cli-caps.js, no server
- * state. Two roads call it and nothing else measures:
+ * 弱智了？这个用户体验是你觉得最好的方案吗？»). SHARED tier («a fact about a machine»): node builtins + ./cli-caps.js and the
+ * PURE readers required below (the newest: ./claude-model-catalog.js, what a build answers of its models), no server state. Two roads call it and nothing else measures:
  *   · scripts/measure-claude-cred-read.mjs — the release road (argv, the sudo netns re-exec, the fixture writer); and
  *   · src/server/cli-self-measure.js — the hub, which FORKS this file (the child entry at the bottom) the first time it sees a
  *     Claude CLI version + binary sha256 with no PASS on record, so a Claude Code update no longer idles the pool until a

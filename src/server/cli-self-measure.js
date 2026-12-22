@@ -73,6 +73,7 @@ const KILL_MS = 20 * 60e3;         // no gate by now ⇒ cannot-run `timeout` (t
 const RECORD_MS = 30 * 60e3;       // the whole record (the three behind the gate)
 const RETRY_MS = 6 * 3600e3;       // a cannot-run is retried after this (or at the next hub start)
 const MODELS_MS = 3 * 60e3;        // the question to a build with no source text (one process, no turn): no answer by now ⇒ cannot-run `timeout`
+const CHILD_LEAD_MS = 30e3;       // law C: the child's own deadline falls this long AFTER the hub's timer — a run past its time is named by the hub (`timeout`), the child's end is for a hub that is gone
 const TICK_MS = 60e3;              // law A: a ledger that did not read is read again no faster than this (the engine's tick)
 const VERSIONS_MAX = 20;
 // every check this process forked: a hub that exits takes them with it (the child also watches its IPC: a parent gone ⇒ it ends)
@@ -286,7 +287,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
         if (child.stderr) child.stderr.on('data', (d) => { me.err = (me.err + d).slice(-4000); });
         child.on('message', (m) => { try { onMessage(me, m); } catch (e) { log('[cli-self-measure] a message from the check failed:', (e && e.message) || e); } });
         child.on('exit', (code, sig) => onExit(me, code, sig));
-        child.send({ claude: binPath, root: path.join(root, 'm'), runDir: root, dataDir, ...(home && home !== PROBE.REAL_HOME ? { home } : {}), deadline: startedAt + B.record + 30e3, variants: [...PROBE.RUN_ORDER, MINT_VARIANT], forbid: forbidDirs(), ...job }); // + the mint's scopes LAST (lane oat-add-door): never in the gate // law C: the child's own deadline
+        child.send({ claude: binPath, root: path.join(root, 'm'), runDir: root, dataDir, ...(home && home !== PROBE.REAL_HOME ? { home } : {}), deadline: startedAt + B.record + CHILD_LEAD_MS, variants: [...PROBE.RUN_ORDER, MINT_VARIANT], forbid: forbidDirs(), ...job }); // + the mint's scopes LAST (lane oat-add-door): never in the gate // law C: the child's own deadline
         me.timer = setTimeout(() => timeUp(me), B.kill); if (me.timer.unref) me.timer.unref();
       } catch (e) { finish(me, { state: 'cannot-run', reason: { code: 'setup', observation: String((e && e.message) || e).slice(0, 200) } }); }
     });
@@ -492,7 +493,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
         if (child.stderr) child.stderr.on('data', (d) => { me.err = (me.err + d).slice(-4000); });
         child.on('message', (m) => { try { onCkptMessage(me, m); } catch (e) { log('[cli-self-measure] a message from the checkpoint pair failed:', (e && e.message) || e); } });
         child.on('exit', (code, sig) => { if (ckpt === me) endCkpt(me, { state: 'cannot-run', reason: { code: sig === 'SIGKILL' ? 'child-killed' : 'setup', observation: `the check ended (${sig || `exit ${code}`}) without the pair's record` } }); });
-        child.send({ claude: binPath, root: path.join(root, 'm'), runDir: root, dataDir, ...(home && home !== PROBE.REAL_HOME ? { home } : {}), deadline: startedAt + B.kill, variants: resumeOnly ? [CKPT_RESUME_VARIANT] : [...CKPT_VARIANTS, CKPT_RESUME_VARIANT], forbid: forbidDirs(), ...job });   // row B-437e U1b: the resume rides the pair (or runs alone for a pair measured before it)
+        child.send({ claude: binPath, root: path.join(root, 'm'), runDir: root, dataDir, ...(home && home !== PROBE.REAL_HOME ? { home } : {}), deadline: startedAt + B.kill + CHILD_LEAD_MS, variants: resumeOnly ? [CKPT_RESUME_VARIANT] : [...CKPT_VARIANTS, CKPT_RESUME_VARIANT], forbid: forbidDirs(), ...job });   // row B-437e U1b: the resume rides the pair (or runs alone for a pair measured before it)
         me.timer = setTimeout(() => { if (ckpt === me) endCkpt(me, { state: 'cannot-run', reason: { code: 'timeout', observation: `no record after ${Math.round(B.kill / 60e3)} min` } }); }, B.kill); if (me.timer.unref) me.timer.unref();
       } catch (e) { endCkpt(me, { state: 'cannot-run', reason: { code: 'setup', observation: String((e && e.message) || e).slice(0, 200) } }); }
     });
@@ -576,6 +577,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     // the very file the catalog read (its stat identity) — a file changed since is read first
     let t = null, id = null; try { t = noTextBuild(); id = accounts().cliBinary().identity; } catch { t = null; }
     if (!t || !t.stat || !(id === t.stat || String(id).startsWith(t.stat + ':'))) return null;
+    const own = recOf(b.v, b.sha); if (own && own.state === 'aborted') return null;   // its sign-in check reached past the stand-in: never by itself here either (round 429)
     const r = askedRecOf(b.v, b.sha);
     if (!r) return b;
     if (r.reason && r.reason.code === 'aborted') return null;   // it reached past the stand-in: never by itself again (the sign-in check's own law)
@@ -592,6 +594,8 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     const startedAt = now();
     const runName = `${RUN_PREFIX}${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
     const me = ask = { cli: v, sha, path: binPath, startedAt, root: null, child: null, timer: null, err: '' };
+    // the bound stands BEFORE the folder sweep: a folder that never answers cannot hold the sign-in check behind the question (round 429)
+    me.timer = setTimeout(() => { if (ask === me) cannotAsk(me, 'timeout', `no answer after ${Math.round(B.models / 60e3)} min`); }, B.models); if (me.timer.unref) me.timer.unref();
     log(`[cli-self-measure] Claude Code ${v} (sha256 ${sha.slice(0, 12)}…) carries no source text: asking the program itself for its models, once (the loopback stand-in, a made-up sign-in, no turn)`);
     sweepScratch(runName).then(() => scratchBase()).then((base) => {
       if (ask !== me) return;
@@ -604,8 +608,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
         if (child.stderr) child.stderr.on('data', (d) => { me.err = (me.err + d).slice(-4000); });
         child.on('message', (m) => { try { onAskMessage(me, m); } catch (e) { log(`[cli-self-measure] a message from the models question failed: ${(e && (e.code || e.name)) || 'error'}`); } });
         child.on('exit', (code, sig) => { if (ask === me) cannotAsk(me, sig === 'SIGKILL' ? 'child-killed' : 'setup', `the question ended (${sig || `exit ${code}`}) without an answer`); });
-        child.send({ claude: binPath, root: path.join(root, 'm'), runDir: root, dataDir, ...(home && home !== PROBE.REAL_HOME ? { home } : {}), deadline: startedAt + B.models, variants: [PROBE.MODELS_VARIANT], forbid: forbidDirs(), ...job });
-        me.timer = setTimeout(() => { if (ask === me) cannotAsk(me, 'timeout', `no answer after ${Math.round(B.models / 60e3)} min`); }, B.models); if (me.timer.unref) me.timer.unref();
+        child.send({ claude: binPath, root: path.join(root, 'm'), runDir: root, dataDir, ...(home && home !== PROBE.REAL_HOME ? { home } : {}), deadline: startedAt + B.models + CHILD_LEAD_MS, variants: [PROBE.MODELS_VARIANT], forbid: forbidDirs(), ...job });
       } catch (e) { cannotAsk(me, 'setup', (e && e.message) || e); }
     });
   }

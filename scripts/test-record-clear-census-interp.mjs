@@ -612,6 +612,8 @@ const I_RECV = {
   // verdict line, the ledger record's reason code) and the pool card's one calm line (PURE account-pool-auto poolCheckingNotice)
   'src/claude-oat-probe.js|ev': ['error', 'a measurement event — the error the CLI, a pipe or the mock raised, scrubbed of token shapes (journal, the forked child)'],
   'src/claude-oat-probe.js|r': ['words', 'a variant\'s verdict line — the measurement\'s own words (journal, the forked child)'],
+  'src/server/cli-self-measure.js|e': ['error', 'the models question (主开发 r15178): a message of the measuring child that failed to be taken — the journal line prints the Error\'s CODE, else its class NAME, else «error», never its message'],
+  'src/server/cli-self-measure.js|r': ['words', 'the models question (主开发 r15231): the kept row of a build that was asked — its reason\'s CODE, worded by cli-caps askedText for that build\'s line in Diagnostics; never the observation, never an item\'s text'],
   'src/server/cli-self-measure.js|full': ['words', 'the ledger record the hub just kept — its state + reason CODE (cli-caps words them), never an item\'s text'],
   'src/server/usage-pool-engine.js|claim': ['account', '主开发 r8606 (the five-hour hotfix): a held five-hour claim — its `from` is a member key the journal line names through nameOf'],
   'src/server/conversation-move.js|row': ['account', 'B-4373 slice 1a (主开发 r11084): a holder record row (src/server/conversation-holders.js) — its `from` / `to` are the product\'s own account ids, never a display name nor a person\'s text, printed in the move\'s [conversation-move] journal lines when a press settles a cut move'],

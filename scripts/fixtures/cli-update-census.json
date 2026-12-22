@@ -17,10 +17,10 @@
    "file": "src/claude-model-catalog.js",
    "keyedOn": "model",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "the [1m] form offered when the installed CLI's own catalog says native_1m / the 1M beta",
+   "road": "the [1m] form offered when the installed CLI's own catalog says native_1m / the 1M beta; + the pattern a model word of the program's own answer is taken by (answeredModels)",
    "suite": "test-claude-update-needs-nothing",
    "match": "one-m-suffix",
-   "sites": 5
+   "sites": 6
   },
   {
    "id": "model-core-1m",
