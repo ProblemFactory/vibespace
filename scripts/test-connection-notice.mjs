@@ -12,14 +12,16 @@
 //   ⑭ one rule, one measurement: the keepalive and the heartbeat read the same verdict over the same mark (round 3)
 //   ⑩ also: a reader the producer outruns is cut within a named bound, one that keeps up is not (rounds 4–6; the bound searched: test-connection-notice-bound)
 //   ⑪ also: the row's time is the owner's clock (chat-view hands the notice `timeOn`, 24-hour in the page's zone; 主开发's merged-tip read, 2026-11-13)
+//   ⑯ how a page's connection ended and how long it lived: one number at its close, a name and a number alone (row B-b025)
 // RED: `REPO=<a git archive of the release (935960b7e, 2.369.398) + node_modules> node scripts/test-connection-notice.mjs` — ①–⑧, ⑩, ⑫ and ⑬ red by name and by
 // behaviour (726 rows for 363 cycles). RED for the slow-link pick: `REPO=<the notice pick's tree with its clock, a5644f599>` — ⑩ (the slow client cut, the flood
 // never bounded) and ⑭. CONTROL for ⑬: `REPO=<a git archive of round 1, 08aebf78e>` — every cycle counted, ⑬ alone red.
 // RED for round 3's two durations: `REPO=<round 2, cde2d80b8>` — «down 5 h», «down 2 h».
-import './scratch.mjs';
+import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { EventEmitter } from 'node:events';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(process.env.REPO || new URL('..', import.meta.url).pathname);
 const require = createRequire(path.join(REPO, 'package.json'));
@@ -681,6 +683,55 @@ console.log('\n⑮ B-8165: the wake toast only when the page fell behind (frames
   let base = ''; try { base = (await import('node:child_process')).execFileSync('git', ['show', 'b06f36e90:src/client.js'], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 }); } catch { base = ''; }
   if (base) { const b = judge(tickOf(base), wsj); ok('⑮ RED CONTROL: the release b06f36e90\'s tick toasts on EVERY wake over 45 s (no count, no settle) — the legs above can go red', !b.before && !b.gated && verdictOf(/showToast\(t\('Browser suspended this page for \{n\}s — caught up now'/.test(tickOf(base))), b); }
   else console.log('  · SKIP: the release b06f36e90 is not in this clone');
+}
+
+// ⑯ row B-b025 (主开发 r15362): WHEN A PAGE'S CONNECTION ENDS THE HUB COUNTS HOW IT ENDED AND HOW LONG IT LIVED — one number under one of
+// three names, no journal line, no verdict of the heartbeat changed. Many drops with one steady life = a proxy's time limit; scattered
+// lives = phones asleep. The clock is injected; the socket is an emitter with the shape the heartbeat reads. Each law with its red copy.
+console.log('\n⑯ how a page\'s connection ended, and how long it lived');
+if (typeof HB.measurePageLife !== 'function') ok('⑯ measurePageLife is exported', false);   // an older tree: red by name, the rows above still read
+else {
+  const HB_FILE = 'src/server/ws-heartbeat.js', hbText = read(HB_FILE);
+  // a red copy, in memory: the file's own text with one place changed (an anchor gone, or there twice, throws by name)
+  const copy = (from, to, tag) => { const m = { exports: {} }; new Function('module', 'exports', 'require', anchored(hbText, from, to, tag))(m, m.exports, createRequire(path.join(REPO, HB_FILE))); return m.exports; };
+  const LINE = "client.on('close', (code) => { try { metric(pageLivedName(code, client._hbCut === true), Math.max(0, now() - openedAt)); } catch {} });";
+  const page = (M, clock, got) => { const ws = Object.assign(new EventEmitter(), { _isAlive: true, pings: 0, ping() { ws.pings++; }, terminate() { ws.emit('close', 1006, Buffer.alloc(0)); }, _socket: { remoteAddress: 'an address' } });
+    M.measurePageLife(ws, { now: () => clock.t, metric: (...a) => got.push(a) }); return ws; };
+  // a connection that opens, lives `ms` and is closed with `code`: every record made of it
+  const lives = (M, code, ms = 60000) => { const clock = { t: 5e6 }, got = [], ws = page(M, clock, got); clock.t += ms; ws.emit('close', code, Buffer.alloc(0)); return got; };
+  // …and one the heartbeat ends: no pong for two healthy rounds (the 1 s pulse beating all round), its terminate closing it with 1006
+  const beaten = (M) => { const clock = { t: 5e6 }, got = [], logs = [], ws = page(M, clock, got), clients = new Set([ws]); ws.on('close', () => clients.delete(ws));
+    const hb = M.createWsHeartbeat({ clients }, { now: () => clock.t, log: { warn: (l) => logs.push(l) }, metric() { } }), rounds = [];
+    for (let r = 0; r < 3; r++) { for (let i = 0; i < 30; i++) { clock.t += 1000; hb.pulse(); } rounds.push(hb.tick().terminated); }
+    return { got, rounds, logs: logs.length, pings: ws.pings }; };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const d = lives(HB, 1006), dRed = lives(copy(LINE, "client.on('close', () => { });", 'no-count'), 1006);
+  ok('⑯ open for 60 s, ended with no close frame (1006) ⇒ exactly one record: page-lived-dropped-ms, 60000', same(d, [['page-lived-dropped-ms', 60000]]), d);
+  ok('⑯ RED: a copy that does not count it records nothing', dRed.length === 0, dRed);
+  const left = [1000, 1001, 1005].map((c) => lives(HB, c, 90000)), byCode = copy('code === 1000 || code === 1001 || code === 1005 ?', 'false ?', 'code-ignored');
+  ok('⑯ the page said it was going (1000, 1001) or closed with no code (1005) ⇒ page-lived-left-ms', left.every((g) => same(g, [['page-lived-left-ms', 90000]])), left);
+  ok('⑯ RED: a copy that ignores the code counts them as dropped', [1000, 1001, 1005].every((c) => same(lives(byCode, c, 90000), [['page-lived-dropped-ms', 90000]])));
+  ok('⑯ any other code (a fault: 1009, 1011) is no page leaving ⇒ dropped', [1009, 1011].every((c) => same(lives(HB, c), [['page-lived-dropped-ms', 60000]])));
+  const cut = beaten(HB), cutRed = beaten(copy('          client._hbCut = true; // read at its close alone (measurePageLife)\n', '', 'no-mark'));
+  ok('⑯ a socket the heartbeat ends is counted as CUT, never as dropped (its close code is 1006 too): two rounds, 60000', same(cut.got, [['page-lived-cut-ms', 60000]]), cut);
+  ok('⑯ RED: a copy without the mark counts it as dropped', same(cutRed.got, [['page-lived-dropped-ms', 60000]]), cutRed);
+  ok('⑯ the heartbeat judges as it did: one ping, ended at its second round, one journal line — and a copy without the mark the same', same([cut.rounds, cut.pings, cut.logs], [[0, 1, 0], 1, 1]) && same([cutRed.rounds, cutRed.pings, cutRed.logs], [cut.rounds, cut.pings, cut.logs]), { cut, cutRed });
+  // a name and a number, nothing else — read on the record itself
+  const NAMES = Object.values(HB.PAGE_LIVED), bare = (recs) => recs.length > 0 && recs.every((r) => r.length === 2 && NAMES.includes(r[0]) && Number.isInteger(r[1]) && r[1] >= 0);
+  const told = lives(copy('Math.max(0, now() - openedAt))', 'Math.max(0, now() - openedAt), client._socket.remoteAddress)', 'address-told'), 1006);
+  ok('⑯ the record holds a name of the three and a number, nothing else', bare([...d, ...left.flat(), ...cut.got]) && NAMES.length === 3);
+  ok('⑯ RED: a copy that adds the socket\'s address is caught', !bare(told) && told.length === 1, told);
+  { const clock = { t: 5e6 }, got = [], ws = page(HB, clock, got); clock.t -= 3000; ws.emit('close', 1006); ok('⑯ a wall clock set back while it was open ⇒ 0, never a negative life', same(got, [['page-lived-dropped-ms', 0]]), got); }
+  // the teardown is a later listener of the same close: an error thrown by the count would end the round before it
+  const teardown = (M) => { const ws = new EventEmitter(); let tore = false; M.measurePageLife(ws, { metric() { throw new Error('no ledger'); } }); ws.on('close', () => { tore = true; }); try { ws.emit('close', 1006); } catch { /* the red copy's */ } return tore; };
+  ok('⑯ a ledger that throws never keeps the socket\'s own teardown from running', teardown(HB));
+  ok('⑯ RED: a copy that lets it throw: the teardown never runs', !teardown(copy(LINE, "client.on('close', (code) => { metric(pageLivedName(code, client._hbCut === true), Math.max(0, now() - openedAt)); });", 'no-catch')));
+  // the wiring: the page's connection handler measures its socket, once; the default sink is the server's metric hook; nothing is said in the journal
+  const wsh = read('src/ws-handler.js'), CALL = '    measurePageLife(ws);', at = wsh.indexOf("  wss.on('connection', (ws, req) => {"), wired = (s) => s.split(CALL).length === 2 && s.indexOf(CALL) > at && s.indexOf(CALL) < s.indexOf('const attachedSessions = new Set();', at);
+  const fn = (hbText.split('function measurePageLife')[1] || '').split('\n}\n')[0];
+  ok('⑯ WIRING: the connection handler measures each page\'s socket, once, before anything is attached', at > 0 && wired(wsh));
+  ok('⑯ RED: the handler\'s text without the line is caught', !wired(wsh.replace(CALL, '')));
+  ok('⑯ …into the server\'s metric hook, and says nothing in the journal', gateOf(/metric = \(name, value\) => global\.__vsMetric\?\.\(name, value\)/.test(fn)) && !/\blog\b|console\./.test(fn));
 }
 
 console.log(fail ? `\nFAILED: ${fail} failed, ${pass} passed` : `\nALL PASS (${pass})`);

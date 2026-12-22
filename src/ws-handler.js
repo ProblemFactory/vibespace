@@ -8,7 +8,7 @@ const { MessageManager } = require('./message-manager');
 const LC = require('./server/loop-counts.js');   // loop-day-report M5: the hour's counts — bound ONCE (a bump on a hot path is an add)
 const { createMessageManager, feedLive, feedPeerCard, rebuildHistory, seedHelperView, convertWithCards, browserCardsFor, artifactDeriveOpts } = require('./normalizers');
 const { chipAsksOf } = require('./helper-ask.js'); // PURE (lane S1): the pending asks, per harness — the ONE function the chip and the wait watch read
-const { createWsHeartbeat } = require('./server/ws-heartbeat');
+const { createWsHeartbeat, measurePageLife } = require('./server/ws-heartbeat');
 const { readOffLoop, ATTACH_ACK_MS } = require('./attach-read'); // lane resume-all-paced L3: every attach reads a codex history off the loop, acked while it waits
 const BULK = require('./bulk-read');   // B-cd4b: the bulk mark's ONE place (isBulk / replied at the doors / personAct)
 const LOAD_LINE = require('./server/load-line.js');   // r6974 THE LOAD LINE: at most two conversations hub-wide between «history read asked» and «rebuild settled»
@@ -1266,6 +1266,7 @@ function registerWsHandler(wss, ctx) {
     ws._isAlive = true;
     ws.on('pong', () => { ws._isAlive = true; });
     require('./server/live-socket.js').holdSocket(ws, 'a page\'s socket');   // row B-e351 (主开发 r10134): a receiver fault (a message over the bound, a broken frame, bad UTF-8) ends THIS socket, said once — never the hub
+    measurePageLife(ws);   // row B-b025: how this connection ends and how long it lived, one number at its close
     // loop-day-report M5: the hour's page-socket messages out — every send to this page counted where it leaves (one add)
     { const send0 = ws.send.bind(ws); ws.send = (d, o, cb) => { LC.inc('wsOut'); return send0(d, o, cb); }; }   // fixed arity: no array per frame
     const attachedSessions = new Set();

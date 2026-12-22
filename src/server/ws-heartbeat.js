@@ -78,6 +78,23 @@ const DRAIN_GRACE_ROUNDS = 1; // after the last proof of a drain: the ping still
 const DRAIN_BACKLOG_ALLOWANCE = LAGGED_LIMIT_BYTES; // past it a backlog must not grow across a pong-less round
 const LOOP_GAP_METRIC = 'srv-loop-gap-ms';
 const LOOP_GAP_METRIC_FLOOR_MS = 50;
+// HOW A PAGE's CONNECTION ENDED, AND HOW LONG IT LIVED (row B-b025, 主开发 r15362). A page that lost its connection reconnects by itself, and
+// the hub kept nothing of the end: nobody could tell a proxy's time limit (many drops, one steady life) from a phone that sleeps (scattered
+// lives, among the drops or the cuts). Each end is ONE number, the connection's life in ms, under one of three names; Diagnostics lists a
+// metric by its name (count, median, p95, max). A name and a number, nothing else (the telemetry charter): no address, no account, no
+// conversation, no journal line an end.
+//   cut      this heartbeat ended it: no word came for its rounds (a machine asleep with its socket open, a proxy that forgot the connection
+//            and told nobody), or its queue outran it; its close code is 1006 too, so it is marked right before its terminate
+//   left     the page said it was going (1000, 1001), or closed with no code (1005)
+//   dropped  any other end: no close frame at all (1006: a proxy, a network, a login that ended closing its pages), or a fault's code
+// It decides nothing: no verdict, round or bound of the heartbeat reads it.
+const PAGE_LIVED = Object.freeze({ cut: 'page-lived-cut-ms', left: 'page-lived-left-ms', dropped: 'page-lived-dropped-ms' });
+const pageLivedName = (code, cut) => (cut ? PAGE_LIVED.cut : code === 1000 || code === 1001 || code === 1005 ? PAGE_LIVED.left : PAGE_LIVED.dropped);
+/** A page's socket has opened: its life is counted once, at its close. */
+function measurePageLife(client, { now = Date.now, metric = (name, value) => global.__vsMetric?.(name, value) } = {}) {
+  const openedAt = now();
+  client.on('close', (code) => { try { metric(pageLivedName(code, client._hbCut === true), Math.max(0, now() - openedAt)); } catch {} });
+}
 
 function createWsHeartbeat(wss, { intervalMs = INTERVAL_MS, stallGraceMs = STALL_GRACE_MS, pulseMs = PULSE_MS, maxTaintedMisses = MAX_TAINTED_MISSES, now = Date.now, log = console, metric = (name, value) => global.__vsMetric?.(name, value), gapFloorMs = LOOP_GAP_METRIC_FLOOR_MS } = {}) {
   let expectedAt = null, round = 0;
@@ -125,6 +142,7 @@ function createWsHeartbeat(wss, { intervalMs = INTERVAL_MS, stallGraceMs = STALL
           log.warn?.(`[ws] heartbeat terminating a client: no pong for ${client._hbMisses} round(s)${stalled ? ' (tainted rounds exhausted)' : ''}${heard === 'losing' ? ` — it is reading, but its queue grew to ${Math.round(mark.backlog / 1048576)} MiB: the producer outruns it` : ''}`);
           global.__vsEvent?.('ws-heartbeat-terminate');
           if (heard === 'losing') global.__vsEvent?.('ws-heartbeat-outrun');
+          client._hbCut = true; // read at its close alone (measurePageLife)
           try { client.terminate(); terminated++; } catch {}
           continue;
         }
@@ -149,4 +167,4 @@ function createWsHeartbeat(wss, { intervalMs = INTERVAL_MS, stallGraceMs = STALL
   return { tick, pulse, start, INTERVAL_MS: intervalMs, STALL_GRACE_MS: stallGraceMs };
 }
 
-module.exports = { createWsHeartbeat, drainMark, DRAIN_GRACE_ROUNDS, DRAIN_BACKLOG_ALLOWANCE, INTERVAL_MS, STALL_GRACE_MS, PULSE_MS, MAX_TAINTED_MISSES, LOOP_GAP_METRIC, LOOP_GAP_METRIC_FLOOR_MS };
+module.exports = { createWsHeartbeat, measurePageLife, pageLivedName, PAGE_LIVED, drainMark, DRAIN_GRACE_ROUNDS, DRAIN_BACKLOG_ALLOWANCE, INTERVAL_MS, STALL_GRACE_MS, PULSE_MS, MAX_TAINTED_MISSES, LOOP_GAP_METRIC, LOOP_GAP_METRIC_FLOOR_MS };
