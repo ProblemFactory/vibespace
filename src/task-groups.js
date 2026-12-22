@@ -324,9 +324,10 @@ const archivableId = (id) => typeof id === 'string' && /^[\w-]{1,80}$/.test(id);
 // B-0248 step 3 (c) follow (r1821 (1)): a clear's or an import's month rewrite, or a group's removal, while an archive append is still
 // on its way past the writer's bound — REFUSED BY NAME, nothing changed (the person tries again; the append lands meanwhile)
 const ARCHIVE_BUSY = (why) => Object.assign(new Error(`the Activity log's storage is still writing (${why}) — nothing was changed; try again in a moment`), { code: 'EVSARCHIVEBUSY' });
-/** row B-96a4: a delete refused because what the group was allowed could not be taken back — nothing moved (KEPT), or the codes alone are left (PART) */
-const RIGHTS_REFUSALS = Object.freeze({ TASK_RIGHTS_KEPT: 'this Task Group was not deleted and nothing has changed: what it was allowed could not be taken back', TASK_RIGHTS_PART: 'this Task Group was not deleted: it has lost what it was allowed, except its two-step codes — delete it again to finish' });
-const rightsError = (code, why) => Object.assign(new Error(`${RIGHTS_REFUSALS[code]} (${why})`), { code, why: String(why) });
+/** row B-96a4: a delete that did not happen, by how far it came — nothing moved (KEPT); the codes alone are left (PART); all it was allowed is
+ *  gone and its archived Activity log could not be removed (ARCHIVE). `cause` = the store's own code, for the page's advice */
+const RIGHTS_REFUSALS = Object.freeze({ TASK_RIGHTS_KEPT: 'this Task Group was not deleted and nothing has changed: what it was allowed could not be taken back', TASK_RIGHTS_PART: 'this Task Group was not deleted: it has lost what it was allowed, except its two-step codes — delete it again to finish', TASK_ARCHIVE_KEPT: 'this Task Group was not deleted: its archived Activity log could not be removed; what it was allowed has been taken back already — delete it again to finish' });
+const rightsError = (code, why, cause = null) => Object.assign(new Error(`${RIGHTS_REFUSALS[code]} (${why})`), { code, why: String(why), ...(cause ? { cause: String(cause) } : {}) });
 // r2292: an IMPORT whose owed archive months could not be written first (the storage keeps failing) — refused by name, nothing imported
 // B-574d, S-groups' import doors (主开发 r13005 (1)): an import still WAITING its turn when the hub stops — nothing of it applied, answered
 // on the writer's synchronous road (inside the exit's flush); the page says it in the reader's language by its code
@@ -726,7 +727,7 @@ class TaskGroupManager {
       // held (EHELD, the hosts.js law) — the writer keeps it owed, and once the store reads again it writes the state READ
       W.dirty(this._file, { name: 'task-groups.write', rank: 0, urgent: !boot, ...this._firstLanding(), produce: () => { if (this._unread) throw Object.assign(new Error('task-groups.json is held (its read failed) — nothing is written over it until it reads'), { code: 'EHELD' }); return JSON.stringify(this._docForDisk(), null, 2); }, onWritten: (ok, e) => this._storeWritten(ok, e) });
       if (boot) { const r = W.flushSync([this._file]); const miss = r.deferred ? { why: 'the hub is stopping — its exit flush writes it next' } : r.left.find((x) => x.file === this._file); if (miss) landed = { ok: false, why: miss.why }; if (miss) console.warn(`[tasks] task-groups.json not on disk at the boot (${miss.why}) — kept in memory, the store writer retries`); }
-    } catch (e) { console.warn(`[tasks] save failed: ${e.message}`); }
+    } catch (e) { landed = { ok: false, why: e.message }; console.warn(`[tasks] save failed: ${e.message}`); }
     // Keep every context folder's generated TASK.md in lockstep with the
     // store (content-compare guard makes this a no-op for unchanged tasks)
     for (const t of Object.values(this._state.tasks)) this._syncTaskMd(t);
@@ -3221,7 +3222,7 @@ class TaskGroupManager {
     return this._out(t);
   }
 
-  remove(id, { answer = null } = {}) {
+  remove(id, { answer = null, by = {} } = {}) {   // `by` = {who, ip} of the person's request (row B-96a4: the vault's own audit line names it)
     this._refuseUnread('deleting a Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     this.get(id); // throws if missing
     // B-574d family (4), S-groups (主开发 r12116 / r12362): an append of its archive ON ITS WAY lands FIRST — awaited, never the loop's
@@ -3232,7 +3233,7 @@ class TaskGroupManager {
     const due = archivableId(id) ? [...this._archQ].filter(([, q]) => q.gid === id && q.flying).map(([f]) => f) : [];
     const ears = answer ? [answer] : [];
     this._removing.set(id, ears);
-    const r = this._whenArchiveSettled(due, () => this._removeNow(id), (err, v) => {
+    const r = this._whenArchiveSettled(due, () => this._removeNow(id, by), (err, v) => {
       this._removing.delete(id);
       // refused (nothing removed): what the group still owes its archive is asked again — its producer gave nothing while the removal waited
       if (err) for (const [f, q] of this._archQ) if (q.gid === id && q.ids.size && !q.flying) this._archiveAsk(f);
@@ -3243,30 +3244,33 @@ class TaskGroupManager {
     return r.value;
   }
   /** the removal itself, once nothing of its archive is on its way (remove's step; the group may have gone meanwhile: nothing then) */
-  _removeNow(id) {
+  _removeNow(id, by = {}) {
     // 主开发 r12380: the entry's two checks read AGAIN at the landing — a hold can BEGIN inside the wait (the store's first landing met a
     // file that appeared: _appeared), and a held store removes nothing (its archive folder would go while its record stays on disk)
     this._refuseUnread('deleting a Task Group');
     if (!this._state.tasks[id]) return;
     // row B-96a4 (主开发 r15843 / r15860): WHAT IT WAS ALLOWED GOES WITH IT, in an order in which a stop between two steps may take a right
-    // away and never hands one out: (0) both stores that hold it answer, else the delete is refused by name and nothing has moved; (1)
-    // every row it was GIVEN, its visibility row among them, in one landed write; (2) the two-step codes it was given; (3) its archive
-    // and its record; (4) the rows that LEAVE IT OUT, once the record's removal is on disk — taken earlier, a stop would let its
-    // conversations in at each of those places while the group still stands.
-    const mine = this.rightsOf(id); if (!mine.ok) throw rightsError('TASK_RIGHTS_KEPT', mine.error);
-    this._takeRights(id, mine);
+    // away and never hands one out: (0) both stores that hold it answer, and no append of its archive is on its way, else the delete is
+    // refused by name and nothing has moved; (1) every row it was GIVEN, its visibility row among them, in one landed write; (2) the
+    // two-step codes it was given; (3) its archive and its record; (4) the rows that LEAVE IT OUT, once the record's removal is on disk —
+    // taken earlier, a stop would let its conversations in at each of those places while the group still stands.
+    const mine = this.rightsOf(id); if (!mine.ok) throw rightsError('TASK_RIGHTS_KEPT', mine.error, mine.code);
+    this._archiveIdle(id);
+    this._takeRights(id, mine, by);
     // THE BASE'S ORDER (the release is the oracle — the census cure, 主开发 2026-11-19 08:56Z, the hunt's finding 4): the cleanup in
     // the other stores FIRST, then the record. A kill before the record lands brings the group back WITHOUT its visibility row (the
     // safe side: it admits nobody new).
     // its archived Activity log goes with it (first: a failed delete keeps the group, never orphaned words)
     try { if (archivableId(id)) { this._archiveDrop(id); fs.rmSync(path.join(this._archiveRoot, id), { recursive: true, force: true }); } }
-    catch (e) { if (mine.to.length || mine.codes.length) e.message = `${e.message} — the Task Group stays, without what it was allowed: that has been taken back already`; throw e; }
+    catch (e) { throw rightsError('TASK_ARCHIVE_KEPT', e.code || e.message, e.code); }
     const touched = this._touchDescendants(id, Date.now());   // lane lg-group-parents U4: the descendants are told without it (the cure (E): each named in the notice)
     delete this._state.tasks[id];
     for (const c of Object.values(this._state.tasks)) if (c && Array.isArray(c.parents) && c.parents.includes(id)) { if (!touched.includes(c.id)) touched.push(c.id); const left = c.parents.filter((p) => p !== id); if (left.length) c.parents = left; else delete c.parents; }   // lane lg-group-parents: a gone parent leaves every child's list
     this._legacy.delete(id);
-    this._save();
-    if (mine.except.length) this.persisted((saved) => this._dropLeftOut(id, saved));   // step 4; asked before the notice, so before the route's own answer
+    const saved = this._save();
+    // step 4 rides the landing (src/store-writer.js ride): a write that fails or waits keeps it, and it runs when the removal lands,
+    // however late; a hub that stops before then never ran it — the group is back on disk, and still left out
+    if (mine.except.length && saved && saved.ok) require('./store-writer.js').ride(this._writer(), this._file, () => this._dropLeftOut(id), { what: 'a deleted Task Group leaves the lists that left it out', timeoutMs: null });
     this._notify(touched.length ? [id, ...touched] : id);
   }
   /** row B-96a4: the two-step codes' list (src/server/vault-totp.js, built later than this store) — a store or a getter */
@@ -3283,19 +3287,35 @@ class TaskGroupManager {
     if (!k.ok) return { ok: false, code: k.code, error: k.why || k.code };
     return { ok: true, to: r.to, except: r.except, codes: k.names };
   }
+  /** row B-96a4: WHAT THE CONFIRM OF A DELETE COUNTS — rightsOf, and what reaches its sessions by the groups around it: `above` = the rows
+   *  its parent groups were given (not «this group only») and the ones that leave a parent out; `children` = its child groups, when anything
+   *  reaches them through it (an ARCHIVED group gives nothing itself, but the road to its child groups runs through it: ancestorsOf). A
+   *  read only: a delete takes the rows of the group itself, never a parent's. */
+  deleteFactsOf(id) {
+    const mine = this.rightsOf(id); if (!mine.ok) return mine;
+    const g = this._grants(), t = this._state.tasks[id], above = { to: [], except: [] }, kids = this._descendantsOf(id).filter((c) => !this._state.tasks[c].archived).length;
+    const seen = new Set([id]), road = g && t && (!t.archived || kids) ? [...this.parentsOf(id)] : [];
+    while (road.length) {
+      const a = road.shift(); if (seen.has(a)) continue;
+      seen.add(a); road.push(...this.parentsOf(a)); if (this._state.tasks[a].archived) continue;
+      const r = g.groupHolds(a); if (!r.ok) return { ok: false, code: r.code, error: r.error };
+      above.to.push(...r.to.filter((x) => !x.only)); above.except.push(...r.except);
+    }
+    const reaches = above.to.length || above.except.length || mine.except.length || mine.to.some((x) => !x.only);
+    return { ...mine, above, children: reaches ? kids : 0 };
+  }
   /** steps 1 and 2 of a delete: what it was given goes, one landed write a store. A write that fails keeps the group and says what it lost. */
-  _takeRights(id, mine) {
+  _takeRights(id, mine, by = {}) {
     const g = this._grants(), c = this._codes ? this._codes() : null;
     const w = g ? g.dropGroup(String(id), 'to', 'user') : { ok: true };
-    if (!w.ok) throw rightsError('TASK_RIGHTS_KEPT', w.error || w.code);
-    const k = c && mine.codes.length ? c.dropGroup(String(id)) : { ok: true };
-    if (!k.ok) throw rightsError('TASK_RIGHTS_PART', k.why || k.code);
+    if (!w.ok) throw rightsError('TASK_RIGHTS_KEPT', w.error || w.code, w.code);
+    const k = c && mine.codes.length ? c.dropGroup(String(id), { who: (by && by.who) || null, ip: (by && by.ip) || null }) : { ok: true };
+    if (!k.ok) throw rightsError('TASK_RIGHTS_PART', k.why || k.code, k.code);
   }
-  /** step 4 of a delete: the rows that leave the group out let go of it, once its removal is on disk. A removal not on disk (the writer
-   *  tries again) or a group that is back under its id keeps them: they are its own then. What stays names nobody: no group gets its id. */
-  _dropLeftOut(id, saved) {
-    let why = saved ? null : 'its removal is not on disk yet';
-    if (!why && this._state.tasks[id]) why = 'it is there again';
+  /** step 4 of a delete: the rows that leave the group out let go of it, its removal on disk. A group that is back under its id by then (an
+   *  import) keeps them: they are its own. What stays names nobody: no new group gets its id. */
+  _dropLeftOut(id) {
+    let why = this._state.tasks[id] ? 'it is there again' : null;
     if (!why) { try { const r = this._grants().dropGroup(String(id), 'except', 'user'); if (!r.ok) why = r.error || r.code; } catch (e) { why = e && e.message; } }
     if (why) console.warn(`[tasks] ${id} is deleted; the places that leave it out still name it (${why}) — they leave out nobody`);
   }
@@ -3705,6 +3725,8 @@ class TaskGroupManager {
     if (flying.length) throw ARCHIVE_BUSY('its write has not landed');
     for (const [file, q] of mine) { q.ids.clear(); W.forget(file); this._archQ.delete(file); }
   }
+  /** throws while an append of this group's archive is on its way (row B-96a4: a delete asks it before it takes anything back) */
+  _archiveIdle(id) { if ([...this._archQ.values()].some((q) => q.gid === id && q.flying)) throw ARCHIVE_BUSY('its write has not landed'); }
   _archiveMonths(id) {
     if (!archivableId(id)) return [];
     try { return fs.readdirSync(path.join(this._archiveRoot, id)).filter((f) => MONTH_FILE_RE.test(f)).sort().reverse(); } catch { return []; }

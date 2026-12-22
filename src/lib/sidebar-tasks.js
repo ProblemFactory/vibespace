@@ -4,7 +4,7 @@ import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
 import { valueWord } from './value-words.js'; // lane ui-language: the board's state / urgency words live in the ONE door
 import { mergePendingBind, pendingBindVerdict, sweepPendingBinds } from './fork-groups.js';
-import { deleteLines, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
+import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
 import { applyTasksDelta, applyStatusDelta, frameStep, fetchVerdict, metaChanged, listVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): a broadcast is a DELTA in the hub's order
@@ -469,15 +469,12 @@ export function installSidebarTasks(SidebarClass) {
     return data;
   };
   /** row B-96a4: THE ONE QUESTION before a Task Group is deleted (the card's menu, its Details window): what goes with it, asked of the hub
-   *  at the press (bounded: a hub that does not answer is said without a count) — then the delete. One question at a time. */
-  proto._askTaskDelete = async function(task) {
-    if (!task || this._deleteAsking) return;
-    this._deleteAsking = true;
-    const stop = new AbortController(), bound = setTimeout(() => stop.abort(), 4000);
-    try {
-      const rights = await fetchJson(`/api/tasks/${encodeURIComponent(task.id)}/rights`, { signal: stop.signal });
-      if (await showConfirmDialog({ title: tr('Delete Task Group'), message: deleteLines(task.title, rights), confirmText: tr('Delete'), danger: true })) await this._taskDelete(task.id);
-    } finally { clearTimeout(bound); this._deleteAsking = false; }
+   *  at the press, then the delete (./task-delete-words.js deleteAsker: one question at a time, a silent hub bounded). */
+  proto._askTaskDelete = function(task) {
+    if (!this._deleteAsker) this._deleteAsker = deleteAsker({
+      rightsOf: (id, signal) => fetchJson(`/api/tasks/${encodeURIComponent(id)}/rights`, { signal }),
+      sure: (message) => showConfirmDialog({ title: tr('Delete Task Group'), message, confirmText: tr('Delete'), danger: true }), remove: (id) => this._taskDelete(id) });
+    return this._deleteAsker(task);
   };
   proto._taskDelete = async function(id) {
     const data = await this._taskApi('DELETE', `/api/tasks/${encodeURIComponent(id)}`, undefined, (d) => { const said = deleteRefusedText(d); if (said) showToast(said, { type: 'error', duration: 12000 }); return !!said; });

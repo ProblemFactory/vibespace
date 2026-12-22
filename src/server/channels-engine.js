@@ -14600,7 +14600,7 @@ function create(deps = {}) {
     attentionFacts: { ready: () => attnInbox.ready(), drop: () => attnInbox.drop(), stats: () => attnInbox.stats() },   // B-0f37: the kept duplicate-inbox map (its suites' reads; drop = the judge switched off)
     owedPass, judgedRoadFor,
     heldPass, membershipChanged: () => { rosterPass(); if (heldDigest.size) heldDigestPass(); return heldUnread.size ? track(heldPass()) : Promise.resolve(0); },
-    groupDeleted: (resources) => track(groupDeleted(resources).catch((err) => { log.warn(`[channels] the channel index did not follow a deleted Task Group (the next start completes it): ${(err && err.message) || err}`); return { completed: [], skipped: [] }; })),   // row B-96a4
+    groupDeleted: (resources, groups) => track(groupDeleted(resources, groups).catch((err) => { log.warn(`[channels] the channel index did not follow a deleted Task Group (the next start completes it): ${(err && err.message) || err}`); return { completed: [], skipped: [] }; })),   // row B-96a4
     rosterPass,   // B-4f57: the roster lists its own account at once (membershipChanged runs it; a suite awaits it by hand)   // B-43bc cure: the kept deliveries' look (the store's signal; a suite drives heldPass by hand)   // lane judged-watch-state: the owed re-judgment's look (a suite drives it by hand) + the doors' reading of a judged road
     onFresh,   // lane channel-agent-watch: the hit dispatch, driven by test-channel-agent-watch ⑤ with records the store already holds
     carryParked,   // lane stash-pending-live: a member's own turn (the hook's stash drain) carries what its watchers parked

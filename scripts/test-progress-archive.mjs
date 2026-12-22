@@ -217,8 +217,9 @@ const ruleFlyingDelete = (M) => { const W = holdWriter(), dir = freshDir(); cons
   W.landFlying();   // whatever was still on its way lands now
   return { waiting, told, group: !!tg._state.tasks[g.id], after: fs.existsSync(archDir(w)) }; };
 { const r = ruleFlyingDelete(REAL); check('a group removed while its archive append FLIES: the removal waits (not answered, the group kept); the append lands first, then the folder goes — nothing is written after the removal', r.waiting.told === null && r.waiting.group === true && r.told === 'removed' && !r.group && !r.after, r); }   // (its folder: none yet — the append in flight is its first)
-// B-574d S-groups: a copy that does not settle what flies — the removal's await (remove) and the drop's guard (_archiveDrop) taken away
-const NO_REMOVE_SETTLE = [["    const due = archivableId(id) ? [...this._archQ].filter(([, q]) => q.gid === id && q.flying).map(([f]) => f) : [];", '    const due = [];'], ["    if (flying.length) throw ARCHIVE_BUSY('its write has not landed');\n", '    void flying;\n']];
+// B-574d S-groups: a copy that does not settle what flies — the removal's await (remove), the look before the rights go (row B-96a4,
+// _archiveIdle) and the drop's guard (_archiveDrop) taken away
+const NO_REMOVE_SETTLE = [["    const due = archivableId(id) ? [...this._archQ].filter(([, q]) => q.gid === id && q.flying).map(([f]) => f) : [];", '    const due = [];'], ['    this._archiveIdle(id);\n', ''], ["    if (flying.length) throw ARCHIVE_BUSY('its write has not landed');\n", '    void flying;\n']];
 { const M = cuts(NO_REMOVE_SETTLE, 'no-drop'); const r = ruleFlyingDelete(M); check('CONTROL (a copy that does not settle what flies): the append lands after the removal and makes the folder again — red', verdictOf(r.after), r); }
 { const w = mk(); seed(w, 505); w.tg._state.tasks[w.id].progress = w.tg._keepLive(w.id, w.tg._state.tasks[w.id].progress); w.tg.remove(w.id); land();
   check('a group removed with its archive append still OWED (not taken): nothing is written after the removal', !fs.existsSync(archDir(w))); }

@@ -158,7 +158,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     changes.forEach((c, i) => {
       if (c.next) sync.set(c.k, GM.publicRow(c.next)); else if (c.k in sync.data) sync.delete(c.k); else sync.version++;
       audit(c.line);
-      for (const fn of listeners) { try { fn({ door: c.line.door, resource: c.line.resource, row: c.next ? copy(c.next) : null, was: was[i] ? copy(was[i]) : null, by: c.line.by, ...(c.line.why ? { why: c.line.why } : {}) }); } catch (e) { log(`[grants] a change listener threw: ${e && e.message}`); } }
+      for (const fn of listeners) { try { fn({ door: c.line.door, resource: c.line.resource, row: c.next ? copy(c.next) : null, was: was[i] ? copy(was[i]) : null, by: c.line.by, ...(c.line.why ? { why: c.line.why, group: c.line.group } : {}) }); } catch (e) { log(`[grants] a change listener threw: ${e && e.message}`); } }
     });
     return { ok: true };
   }
@@ -318,14 +318,15 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     return w.ok ? { ok: true, moved: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })), left } : w;
   };
   /** row B-96a4 (主开发 r15843 / r15860): what names this Task Group — `to` = the rows it was given (its own visibility row, keyed by it, is
-   *  no right of its own and is not among them), `except` = the rows that leave it out. → {ok:true, to:[{door, resource}], except:[…]} | a refusal */
+   *  no right of its own and is not among them; `only: true` = its entry says «this group only»: no child group has it from here), `except` =
+   *  the rows that leave it out. → {ok:true, to:[{door, resource, only?}], except:[{door, resource}]} | a refusal */
   api.groupHolds = (id) => {
     if (owed) return owedRefusal();
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     const out = { ok: true, to: [], except: [] }, p = { kind: 'group', id: String(id) };
     for (const r of rows.values()) {
       const n = GM.names(r, p), own = r.door === 'group-visibility' && r.resource === p.id;
-      if (n.to && !own) out.to.push({ door: r.door, resource: r.resource });
+      if (n.to && !own) out.to.push({ door: r.door, resource: r.resource, ...(r.to.every((e) => !(e.kind === 'group' && e.id === p.id) || e.only === true) ? { only: true } : {}) });
       if (n.except && !own) out.except.push({ door: r.door, resource: r.resource });
     }
     return out;
@@ -343,10 +344,10 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       const w = GM.withoutGroup(r, id, side, { at });
       if (w.kept) kept.push({ door: r.door, resource: r.resource });
       // an automation key's grant that goes takes its reach row with it, as the grant's own ✕ does (automation-engine dropRows)
-      if (!w.gone && r.door === 'automation-key-reach' && side === 'to' && goneUse(r.resource)) { w.gone = 1; w.row = null; }
+      if (r.door === 'automation-key-reach' && side === 'to' && goneUse(r.resource)) { w.gone = w.gone || 1; w.row = null; }
       if (!w.gone) continue;
       const left = (f) => { const d = diff(keysOf(r[f]), keysOf(w.row && w.row[f])); return { added: [], removed: masked(d.removed) }; };
-      changes.push({ k, next: w.row, line: { at, by: String(by || 'user'), op: w.row ? 'set' : 'remove', door: r.door, resource: r.resource, to: left('to'), except: left('except'), why: WHY } });
+      changes.push({ k, next: w.row, line: { at, by: String(by || 'user'), op: w.row ? 'set' : 'remove', door: r.door, resource: r.resource, to: left('to'), except: left('except'), why: WHY, group: String(id) } });
     }
     const w = changes.length ? land(changes) : { ok: true };
     if (!w.ok) return w;

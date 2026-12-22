@@ -323,7 +323,8 @@ setTimeout(() => { try { const n = vaultRun.reconcile(); if (n) console.log(`[va
 const vaultTotp = require('./vault-totp.js').create({ dataDir: path.join(rootDir, 'data'), vault, log: (m) => console.log('[vault-totp]', m) });
 // row B-96a4: a deleted Task Group's rights end with it — the group store takes its codes back too, and every open list follows
 { const tk = getTasks && getTasks(); if (tk) tk.setCodes(vaultTotp); }
-require('./task-groups-wiring.js').followGroupDeletes({ store: require('./grants-store.js').store(), vault, bcast: (m) => bcastAll(m), doors: () => (mayUseDoors ? mayUseDoors() : {}), log: (m) => console.warn(m) });
+require('./task-groups-wiring.js').followGroupDeletes({ store: require('./grants-store.js').store(), vault, bcast: (m) => bcastAll(m), doors: () => (mayUseDoors ? mayUseDoors() : {}), log: (m) => console.warn(m),
+  browserEnded: (list) => require('./task-groups-wiring.js').tellBrowserEnded(list, { activeSessions, sessionStatus: () => (getSessionStatus ? getSessionStatus() : null), sessionStatusKey }) });
 // the RUNNING session that carries `cid` AS ITS OWN (addressableId: a pending fork shares its parent's id and is never picked —
 // test-msg-cli-groups §2c); a use by such a fork presents another token, so the parent's run-bound grant never covers it
 const totpSessionOf = (cid) => [...activeSessions.values()].find((s) => s && !s.isTmuxView && require('../claude-lock-capture.js').addressableId(s) === cid) || null;

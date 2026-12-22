@@ -43,7 +43,7 @@ function create(engineCtx) {
   const {
     agentTitle, agentId, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY, RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos,
     store, adapterRecords, adapterFor, tiers, agentShareRefusal, isWatched, laneOf, effectiveConvCaps, rawFactsOf, viewOf, agentCopy, humanNameOf,
-    vendorNameOf, notify, known, withView, NOT_A_THREAD, threadRead, vendorSearch, aroundFor, clearWakeTimer, coalesceSeconds, ownRecordOf,
+    vendorNameOf, notify, known, withView, NOT_A_THREAD, threadRead, vendorSearch, aroundFor, wakeTimers, clearWakeTimer, coalesceSeconds, ownRecordOf,
     pathBudgetVerdict,
     flushScope, flushPending,   // lane wake-approve-card r6: a held digest the owner releases goes out through the same flush
     judgedRoadFor,   // lane judged-watch-state: a judged rule's road, as its doors word it (the watch answer, --show, watches)
@@ -3588,9 +3588,14 @@ function create(engineCtx) {
   /** row B-96a4 (主开发 r15843 / r15860): A DELETED TASK GROUP LEFT THE CHANNELS' GRANTS ROWS — through the grants store's one writer, no grain
    *  write of this file (src/server/task-groups-wiring.js followGroupDeletes tells it). Its rows are ahead of the index as after a stop, so
    *  the boot's own completion takes the index's copies of its watchers; then what was kept «for the next turn» of a member only the group
-   *  brought is let go, at the accounts those rows are of (`resources`); the open Channels windows read again either way. */
-  async function groupDeleted(resources = []) {
-    const r = await completeGrainActs({ ...grainActsOwedNow(), why: 'group-deleted' });
+   *  brought is let go, at the accounts those rows are of (`resources`), with the digest windows open for it (`groups` = the deleted
+   *  groups' ids; a member's own window is keyed `group:<id>>member`, src/channel-filter.js principalKey) and the inline filters its
+   *  watchers alone had; the open Channels windows read again either way. */
+  async function groupDeleted(resources = [], groups = []) {
+    const r = await completeGrainActs({ ...grainActsOwedNow(), why: 'group-deleted' }), its = groups.map((id) => `|${pkOf({ kind: 'group', id })}`);
+    for (const key of [...wakeTimers.keys()]) if (its.some((e) => key.endsWith(e) || key.includes(`${e}>`))) clearWakeTimer(key);
+    const alone = Object.keys(store.index.table('filters') || {}).filter((fid) => /^f-/.test(fid) && its.some((e) => fid.endsWith(e)));
+    if (alone.length) await store.index.update((ix) => { for (const fid of alone) if (!filterReferenced(ix, fid)) delete filtersOf(ix)[fid]; });
     const ids = adapterRecords().adapters.map((x) => x.id), touched = new Set();
     for (const res of resources) {
       const m = /^(account|rule|conversation):(.+?)(?:#(?:request|user))?$/.exec(String(res));

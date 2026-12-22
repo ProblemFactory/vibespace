@@ -1,26 +1,48 @@
-// row B-96a4 (主开发 r15843 / r15860, lane bl-fleet) — WHAT THE DELETE OF A TASK GROUP SAYS: the confirm's sentences (what the group was allowed
-// goes with it; the places that leave it out let its sessions in again) and a refused delete's. Words over t() only; the counts are the
-// hub's own, asked at the press (GET /api/tasks/:id/rights), and a hub that cannot tell is said without a count.
+// row B-96a4 (主开发 r15843 / r15860, lane bl-fleet) — THE DELETE OF A TASK GROUP, AS THE PAGE ASKS AND SAYS IT: the one question (what the
+// group was allowed goes with it; the places that keep its sessions out may let them in again) and a refused delete's words. Words over
+// t() only; the counts are the hub's own, asked at the press (GET /api/tasks/:id/rights), and a hub that cannot tell is said without a count.
 import { t } from './i18n.js';
 import { GROUP_KINDS } from '../may-use-model.js';
 
 /** the kinds under the names their own windows carry */
-const KIND_WORD = { channels: () => t('Channels'), browser: () => t('Browser'), vault: () => t('Vault'), keys: () => t('Automation keys'), connections: () => t('Connections'), exits: () => t('Machines'), windows: () => t('Shared windows') };
+const KIND_WORD = { channels: () => t('Channels'), storage: () => t('Storage'), browser: () => t('Browser'), vault: () => t('Vault'), keys: () => t('Automation keys'), connections: () => t('Connections'), exits: () => t('Machines'), windows: () => t('Shared windows') };
 
-/** the confirm's sentences, one line each: today's, then only what applies. `rights` = the hub's answer, or null (not reached) */
+/** the confirm's sentences, one line each: the one it always was, then only what applies. `rights` = the hub's answer (src/may-use-model.js
+ *  groupRightsCount), or null (not reached) */
 export function deleteLines(title, rights) {
   const lines = [t('Delete "{title}"? Sessions will not be deleted.', { title })];
-  if (!rights || rights.unknown || !rights.kinds) return [...lines, t('What this group was allowed goes with it.')];
+  if (!rights || rights.unknown || !rights.kinds) return [...lines, t('What this group was allowed goes with it. A place that leaves the group out may let its sessions in again.')];
   const list = GROUP_KINDS.filter((k) => rights.kinds[k] > 0).map((k) => `${KIND_WORD[k]()} ${rights.kinds[k]}`).join(' · '), n = Number(rights.leftOut) || 0;
   if (list) lines.push(t('What this group was allowed goes with it: {list}. A new group starts with nothing, also under the same name.', { list }));
-  if (n > 0) lines.push(n === 1 ? t('One place leaves this group out. Its sessions may be let in there again.') : t('{n} places leave this group out. Its sessions may be let in there again.', { n }));
+  if (rights.above > 0) lines.push(t('What its parent groups are allowed may no longer reach its sessions.'));
+  if (n > 0) lines.push(n === 1 ? t('One place keeps its sessions out because of this group. They may be let in there again.') : t('{n} places keep its sessions out because of this group. They may be let in there again.', { n }));
+  if (rights.childGroups > 0) lines.push(t('The same goes for the sessions of its child groups.'));
   return lines;
 }
 
-/** a delete the hub refused because it could not take back what the group was allowed → its sentence, null for any other refusal */
+/** THE ONE QUESTION before a delete, and then the delete: `rightsOf(id, signal)` asks the hub at the press and is waited for `boundMs` at
+ *  most (a hub that does not answer is said without a count); `sure(lines)` → true for yes; `remove(id)`. One question at a time: a press
+ *  while it is open does nothing, a press after its answer asks anew, whatever the delete itself is still waiting for. */
+export function deleteAsker({ rightsOf, sure, remove, boundMs = 2000 }) {
+  let open = false;
+  return async (task) => {
+    if (!task || open) return;
+    open = true; let yes = false; const stop = new AbortController(), bound = setTimeout(() => stop.abort(), boundMs);
+    try { const rights = await rightsOf(task.id, stop.signal); clearTimeout(bound); yes = await sure(deleteLines(task.title, rights)) === true; }
+    finally { clearTimeout(bound); open = false; }
+    if (yes) await remove(task.id);
+  };
+}
+
+/** a delete the hub refused over what the group was allowed, or its archived log → its sentence, null for any other refusal */
+const REFUSED = {
+  TASK_RIGHTS_PART: (why) => t('This Task Group was not deleted. It has lost what it was allowed, except its two-step codes. Delete it again to finish. ({why})', { why }),
+  TASK_ARCHIVE_KEPT: (why) => t('This Task Group was not deleted: its old Activity log could not be removed. What the group was allowed has been taken back already. Delete it again to finish. ({why})', { why }),
+  TASK_RIGHTS_KEPT: (why, cause) => (cause === 'store_unreadable'
+    ? t('This Task Group was not deleted and nothing has changed: the file that holds what agents may use cannot be read. Repair it, restart VibeSpace, then delete the group. ({why})', { why })
+    : t('This Task Group was not deleted and nothing has changed: VibeSpace could not take back what it was allowed. Try again later. ({why})', { why })),
+};
 export function deleteRefusedText(d) {
-  if (!d || (d.code !== 'TASK_RIGHTS_KEPT' && d.code !== 'TASK_RIGHTS_PART')) return null;
-  const why = String(d.why || d.code);
-  return d.code === 'TASK_RIGHTS_PART' ? t('This Task Group was not deleted. It has lost what it was allowed, except its two-step codes. Delete it again to finish. ({why})', { why })
-    : t('This Task Group was not deleted and nothing has changed: VibeSpace could not take back what it was allowed. Try again in a few minutes. ({why})', { why });
+  const say = d && Object.hasOwn(REFUSED, String(d.code)) ? REFUSED[d.code] : null;
+  return say ? say(String(d.why || d.code), d.cause || null) : null;
 }

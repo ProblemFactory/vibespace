@@ -761,7 +761,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
               detail: [...(onlyLine ? [onlyLine] : []), ...(openLine ? [openLine] : []), ...(rootsLine ? [rootsLine] : []), { key: D1 },
                 // lane key-instance-scope: the card offers the grant's REACH beside its answers (the client draws the three choices off action.groups)
                 { key: 'The reach says which other conversations it may rename, end or archive with this key: only the ones it opens (the default), the conversations of its Task Groups, or every conversation on this VibeSpace — change it later on the key\'s row in the Vault window.' }, { key: D_ALL }] },
-            action: { type: 'automation-ask', askId, keyId: key.id, key: String(key.name).slice(0, 60), verb, subject, groups: q.groups.map((g) => g.slice('group:'.length)).slice(0, 4).join(' ') },   // the caller's Task Group ids, space-joined (an action field is a string of at most 200 characters; an id is up to 42 — row B-96a4 —: four whole ones, never a cut one; the answer grants by `q.groups`, all of them)
+            action: { type: 'automation-ask', askId, keyId: key.id, key: String(key.name).slice(0, 60), verb, subject, groups: [...q.groups.slice(0, 4).map((g) => g.slice('group:'.length)), ...(q.groups.length > 4 ? [`+${q.groups.length - 4}`] : [])].join(' ') },   // the caller's Task Group ids, space-joined (an action field is a string of at most 200 characters; an id is up to 42 — row B-96a4 —: four whole ones, never a cut one, then «+n» for the rest; the answer grants by `q.groups`, all of them)
           });
           q.todoId = it && it.id;
         } catch (e) {

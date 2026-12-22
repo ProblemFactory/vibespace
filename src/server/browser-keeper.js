@@ -758,15 +758,16 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   // a suite's «dead» keeper) — a keeper that no longer owns the registry never answers another's grant change with a commit of
   // its own stale state (a removal's grant row now goes at the landing, after the live keeper's commit)
   let offGrants = null;
+  const groupEnded = [];   // row B-96a4: the leases a deleted Task Group's rows ended here, until the follower tells their conversations (takeGroupEnded)
   function detachGrants() { if (offGrants) { try { offGrants(); } catch { /* gone */ } offGrants = null; } }
   try {
     const g0 = grantsOf();
-    if (g0 && typeof g0.onChange === 'function') offGrants = g0.onChange(({ door, resource }) => {
+    if (g0 && typeof g0.onChange === 'function') offGrants = g0.onChange(({ door, resource, why }) => {
       if (door !== 'browser-profile' || ownUseWrite || !loaded) return;
       const p = reg.profiles.find((x) => x && x.id === resource);
       if (!p || B.isEphemeralProfile(p)) return;
       hydrateUse(p);
-      try { rejudgeLeases(p.id, 'narrowed'); } catch (e) { log.warn?.(`[browser] ${p.id}: the re-judge after its list changed failed — ${e && e.message}`); }
+      try { const rj = rejudgeLeases(p.id, 'narrowed'); if (why === 'group-deleted') for (const d of rj.detached) groupEnded.push({ ...d, profileId: p.id }); } catch (e) { log.warn?.(`[browser] ${p.id}: the re-judge after its list changed failed — ${e && e.message}`); }
       notify();
     });
   } catch (e) { log.warn?.(`[browser] the grants store's change hook is not wired — ${e && e.message}`); }
@@ -12875,7 +12876,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     // row B-a64a: a held lease's Task Groups unread past the bound → the closed refusal (the act routes' one judge), else null;
     // the re-read a tick runs (a suite's seam)
     unreadBoundFor: ({ profileId, browserKey, sessionId = null } = {}) => { ensureLoaded(); return unreadBoundOf(profile(profileId), String(browserKey || ''), sessionId); }, _rereadUnread: () => rereadUnread(), judgeHeldAct, unreadStateFor: ({ profileId, browserKey } = {}) => unreadStateOf(String(profileId || ''), String(browserKey || '')),
-    rejudgeLeases, rejudgeAll, addConversation, knownKeysOf, keyNamed, auditPeer, namedIds: () => { ensureLoaded(); return named().map((p) => p.id); },   // row B-98ea lane A (r7319 M1): the named profiles' ids, for the linked door
+    rejudgeLeases, rejudgeAll, takeGroupEnded: () => groupEnded.splice(0), addConversation, knownKeysOf, keyNamed, auditPeer, namedIds: () => { ensureLoaded(); return named().map((p) => p.id); },   // row B-98ea lane A (r7319 M1): the named profiles' ids, for the linked door
     taskIdsForKey: (bk) => groupsOfKey(bk), taskInfo: (id) => taskFacts(id), taskGroupReadFor,
     copyPin, notePinFailure, pinFailureOf, clearPinFailure, releaseAll, stopEphemeralOf,
     start, stop, attach: attachTimed, detach, statusFor,

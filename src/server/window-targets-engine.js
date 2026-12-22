@@ -2058,6 +2058,14 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
     commit();
     return true;
   }
+  /** row B-96a4: A DELETED TASK GROUP LEFT THESE WINDOWS' ROWS (through the grants store's one writer, no act of this engine:
+   *  src/server/task-groups-wiring.js followGroupDeletes) — a holder that reached a window by the group alone lets go of it now, as at a
+   *  person's own ✕, and the open pages read the shares again. */
+  function groupDeleted(handles = []) {
+    loadReach();
+    for (const h of new Set(handles.map(String))) { const rec = liveRecord(h); if (rec) dropUnreached(rec, 'a Task Group it was shared with was deleted'); }
+    publishReach();
+  }
   function grantReach(handle, principal, { by = 'user' } = {}) {
     const rec = requireWindow(handle);
     const p = resolvePrincipal(principal);
@@ -2205,7 +2213,7 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
   }
   return { fillInfoOf, fillReach, fillSpanStart, fillSpanEnd, fillOpen, typeForPerson, factsForToken, mayUseFor, list, open, openAgentBrowser, agentBrowserFor, stopOwn, setSize, setLaunchMode, setViewerCount, attach, attachWithMode, isHumanBrowser, detach, dropSession, reconcile, boot, tick, shutdown, snapshot, act: actKept, screenshot, watch,
     // lane E: reach + the share mode (the user's side)
-    reachOf, reachViews, grantReach, revokeReach, setReachOnly, setReachExcept, setShareMode, shareAtLaunch, endHold, addressable, modeInfo, reachFile, resolvePrincipal, shareAct, [Symbol.for('vibespace:window targets:handed')]: (which) => HANDED.get(which === 'lease' ? leaseFile : reachFile), storesLanded: () => storesLandedNow([leaseFile, reachFile]),   // 5/8 (+ follow 1, suites only — a Symbol key: a file's record, the writer's states staged on it)
+    reachOf, reachViews, groupDeleted, grantReach, revokeReach, setReachOnly, setReachExcept, setShareMode, shareAtLaunch, endHold, addressable, modeInfo, reachFile, resolvePrincipal, shareAct, [Symbol.for('vibespace:window targets:handed')]: (which) => HANDED.get(which === 'lease' ? leaseFile : reachFile), storesLanded: () => storesLandedNow([leaseFile, reachFile]),   // 5/8 (+ follow 1, suites only — a Symbol key: a file's record, the writer's states staged on it)
     takeover, handback, noteUserInput, inputPolicy, leaseInput, viewerLeft, sweepIdleTakeovers, onInput, setViewerProbe, inputStateFor, inputSummaryFor, takeoverIdleMs, leaseOf,
     leases: () => allViews(), auditFile: path.join(dataDir, AUDIT_FILE), auditWritten: () => (auditJournal ? auditJournal.whenWritten() : Promise.resolve(true)), leaseFile, ORIGIN, storesReadable,
     // P10: the other class

@@ -748,7 +748,7 @@ console.log('§11 B-a64a: A WINDOW LEASE ON A MEMBERSHIP NOT READ HAS A BOUND (�
     const records = new Map([['da-lease', mkRec('da-lease')]]);
     const E = M.create({ keeper: { listApps: () => [...records.values()], get: (id) => records.get(id) || null, sessionPids: (rec) => Object.values(rec.pids).filter(Boolean), x11EnvFor: (id) => (records.get(id) ? D.x11Env({}, { display: ':77', authFile: path.join(dir, 'none') }) : null), launch: async () => null, registry: () => [] },
       dataDir: path.join(dir, sub), env: () => ({}), activeSessions: sessions, bins: { xdotool: null, gdbus: null }, log: { warn() {}, log() {} }, procExe: () => null,
-      now: () => W.t, groupsOf: () => { W.asks++; if (W.mode === 'unread') throw new Error('EIO task-groups.json (the leg)'); return W.mode === 'member' ? [G] : []; } });
+      now: () => W.t, broadcast: (m) => { if (W.sent) W.sent.push(m); }, groupsOf: () => { W.asks++; if (W.mode === 'unread') throw new Error('EIO task-groups.json (the leg)'); return W.mode === 'member' ? [G] : []; } });
     const fH = E.factsForToken('vsst_H'), fO = E.factsForToken('vsst_O');
     const act = (f = fH) => { try { E.watch('da-lease', f); return { code: 'ok' }; } catch (e) { return { code: e.code || e.message, msg: String(e.message || '') }; } };
     const audits = async () => { await E.auditWritten(); try { return fs.readFileSync(E.auditFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -814,6 +814,17 @@ console.log('§11 B-a64a: A WINDOW LEASE ON A MEMBERSHIP NOT READ HAS A BOUND (�
   };
   const rs = await restart(ENGINE, 'restart');
   ok(rs.before === 'reach_unread_bound' && rs.kept2 && rs.first === 'reach_unreadable' && rs.later === 'reach_unreadable', `(5) a hub start carries no clock: past the bound on the first hub (${rs.before}); on the next, the persisted lease kept and its acts at 0 s and 28 s refused by today's code (${rs.first}, ${rs.later})`);
+  // (6) row B-96a4: THE TASK GROUP IS DELETED — its rows leave the grants store through that store's one writer, no act of this engine; the
+  // follower (src/server/task-groups-wiring.js followGroupDeletes) names the windows, and a lease held by the group alone ends at its word
+  const goneGroup = (M, sub) => {
+    const W = { t: T0, mode: 'member', asks: 0, sent: [] }; const h = shared(M, sub, W);
+    const took = require(path.join(REPO, 'src/server/grants-store.js')).forDir(path.join(dir, sub)).dropGroup(G, 'to'), stood = h.kept(); W.sent.length = 0;
+    h.E.groupDeleted(['da-lease', 'da-lease', 'no-such-window']);
+    const said = W.sent.filter((m) => m.type === 'window-reach-updated');
+    return { took: !!took.ok, stood, kept: h.kept(), said: said.length, rows: said.length ? said[said.length - 1].reach.flatMap((v) => v.rows || []).length : -1, after: h.act().code };
+  };
+  const gg = goneGroup(ENGINE, 'group-deleted');
+  ok(gg.took && gg.stood && !gg.kept && gg.said === 1 && gg.rows === 0 && gg.after === 'not_exposed', `(6) a DELETED Task Group: the lease it alone gave stood until the follower's word and ended at it, the open pages read the shares again once, with no row of it; the holder's next act is not_exposed (${JSON.stringify(gg)})`);
   // REDS — each a copy of the engine with one part taken out, judged by the leg that names it
   const esrc = fs.readFileSync(path.join(REPO, 'src/server/window-targets-engine.js'), 'utf8');
   const copy = (from, to, tag) => MUT.load('src/server/window-targets-engine.js', editAnchor(esrc, from, to, 'src/server/window-targets-engine.js'), tag);
@@ -823,6 +834,8 @@ console.log('§11 B-a64a: A WINDOW LEASE ON A MEMBERSHIP NOT READ HAS A BOUND (�
   ok(noReread.keptAfterTick === true, `RED (no re-read): a lease that outlives a membership read as gone until a verb comes (kept after the tick ${noReread.keptAfterTick}) — leg (4) fails on this copy`);
   const carried = await restart(copy('c = { sessionId: l.sessionId, since: now(), said: false };', 'c = { sessionId: l.sessionId, since: Math.min(now(), Number(l.since) || now()), said: false };', 'a64a-clock-carried'), 'red-carried');
   ok(carried.first === 'reach_unread_bound', `RED (a clock carried across a start — seeded from the persisted lease's time): the next hub refuses by the bound at once (${carried.first}) — leg (5) fails on this copy`);
+  const ggRed = goneGroup(copy("if (rec) dropUnreached(rec, 'a Task Group it was shared with was deleted');", '', 'b96a4-lease-stays'), 'red-group-deleted');
+  ok(ggRed.took && ggRed.stood && ggRed.kept, `RED (the follower's word judges no lease): the deleted group's window stays held until its holder's next act (kept ${ggRed.kept}) — leg (6) fails on this copy`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

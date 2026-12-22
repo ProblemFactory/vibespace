@@ -37,13 +37,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
       // narrowing (its tab closes, a mediated grant is revoked), not at its next command. The keeper singleton is null before install.
       try {
         const rj = require('./browser-keeper.js').keeper()?.rejudgeAll?.('task-groups-changed');
-        // each detached conversation hears it at its next message (layer ②, zero billed turns) — the PATCH's own notice
-        for (const d of (rj && rj.detached) || []) {
-          const s = d.sessionId ? activeSessions.get(d.sessionId) : null;
-          if (!s) continue;
-          const label = (() => { try { return require('./browser-keeper.js').keeper()?.profile?.(d.profileId)?.label || ''; } catch { return ''; } })();
-          try { sessionStatus().pushNotice(sessionStatusKey(s, d.sessionId), { ...require('../browser-profiles.js').profileChangeNotice({ was: label, now: '', by: 'user', handles: [] }), kind: 'browser-profile' }); } catch { /* optional */ }
-        }
+        tellBrowserEnded(rj && rj.detached, { activeSessions, sessionStatus, sessionStatusKey });
       } catch (e) { console.warn('[browser] the Task Group change re-judge failed — ' + (e && e.message)); }
     },
     // THE STORE HELD UNREAD (lane bl-windows 2026-11-18): task-groups.json could not be read — the person is told ONCE by a For-you
@@ -70,6 +64,17 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
     sessionStatus: live(sessionStatus), userTodos: live(userTodos),
     keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
   return { tasks, taskFanout };
+}
+
+/** each conversation a group change took off a kept browser hears it at its next message (layer ②, zero billed turns) — the PATCH's own
+ *  notice. `detached` = the keeper's list [{sessionId, profileId}]; one road for a group's change and for its delete (row B-96a4) */
+function tellBrowserEnded(detached, { activeSessions = new Map(), sessionStatus = () => null, sessionStatusKey = () => '' } = {}) {
+  for (const d of detached || []) {
+    const s = d.sessionId ? activeSessions.get(d.sessionId) : null;
+    if (!s) continue;
+    const label = (() => { try { return require('./browser-keeper.js').keeper()?.profile?.(d.profileId)?.label || ''; } catch { return ''; } })();
+    try { sessionStatus().pushNotice(sessionStatusKey(s, d.sessionId), { ...require('../browser-profiles.js').profileChangeNotice({ was: label, now: '', by: 'user', handles: [] }), kind: 'browser-profile' }); } catch { /* optional */ }
+  }
 }
 
 /** row B-9bf6, the group half (主开发 r11403 / r11407, lane lg-vault-file): THE ONE HOOK of an adopted id change (src/copied-from.js
@@ -126,26 +131,29 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
 }
 
 /** row B-96a4 (主开发 r15860 (3)): EVERY OPEN LIST FOLLOWS A DELETED GROUP, with no reload. The delete takes the group's rows through the grants
- *  store alone, not through each door's own act, so the doors whose windows wait for a signal of their own are told here — once a delete a
- *  signal, whatever the number of rows. (Told already by the store's own mirror 'grants': Session Properties, the New Session form, the
- *  Connections dialog; by its own hook of every change: the browser profiles' keeper; the two-step codes tell it themselves.)
+ *  store alone, not through each door's own act, so the doors whose windows wait for a signal of their own are told here — a signal once a
+ *  round, whatever the number of rows (a delete has two rounds: what it was given, then, its removal on disk, where it was left out).
+ *  (Told already by the store's own mirror 'grants': Session Properties, the New Session form, the Connections dialog; the two-step codes
+ *  tell it themselves.) What a RUNNING conversation holds by the group alone ends here too, as after a person's own ✕: a shared window is
+ *  let go (its engine), a kept browser closed by the keeper's own hook is SAID to its conversation (`browserEnded`).
  *  `doors()` = the engines built later: { channels, windows }. → the hook's off() */
-const GROUP_DELETE_SIGNALS = { 'vault-use': 'vault', 'browser-login': 'vault', 'automation-key-use': 'vault', 'automation-key-reach': 'vault', exit: 'hosts', window: 'windows', 'channel-reach': 'channels', 'channel-watch': 'channels', 'channel-api': 'channels' };
-function followGroupDeletes({ store, vault = null, bcast = () => { }, doors = () => ({}), log = (l) => console.warn(l) } = {}) {
+const GROUP_DELETE_SIGNALS = { 'browser-profile': 'browser', 'vault-use': 'vault', 'browser-login': 'vault', 'automation-key-use': 'vault', 'automation-key-reach': 'vault', exit: 'hosts', window: 'windows', 'channel-reach': 'channels', 'channel-watch': 'channels', 'channel-api': 'channels' };
+function followGroupDeletes({ store, vault = null, bcast = () => { }, doors = () => ({}), browserEnded = () => { }, log = (l) => console.warn(l) } = {}) {
   let due = null;
   const act = {
     vault: () => vault && vault.contentsChanged('group-deleted'),
     hosts: () => bcast({ type: 'hosts-updated' }),
-    windows: () => { const w = (doors() || {}).windows; if (w) bcast({ type: 'window-reach-updated', reach: w.reachViews() }); },
-    channels: (resources) => { const c = (doors() || {}).channels; if (c) c.groupDeleted(resources); },
+    windows: (resources) => { const w = (doors() || {}).windows; if (w) w.groupDeleted(resources); },
+    channels: (resources, groups) => { const c = (doors() || {}).channels; if (c) c.groupDeleted(resources, groups); },
+    browser: () => { const k = require('./browser-keeper.js').keeper(); browserEnded(k && k.takeGroupEnded ? k.takeGroupEnded() : []); },
   };
-  const say = () => { const now = due; due = null; for (const [k, resources] of now) { try { act[k](resources); } catch (e) { log(`[tasks] the open windows were not told of a deleted Task Group (${k}): ${e && e.message}`); } } };
+  const say = () => { const now = due; due = null; for (const [k, x] of now) { try { act[k](x.resources, [...x.groups]); } catch (e) { log(`[tasks] the open windows were not told of a deleted Task Group (${k}): ${e && e.message}`); } } };
   return store.onChange((c) => {
     const k = c && c.why === 'group-deleted' ? GROUP_DELETE_SIGNALS[c.door] : null;
     if (!k) return;
     if (!due) { due = new Map(); setImmediate(say); }
-    if (!due.has(k)) due.set(k, []);
-    due.get(k).push(String(c.resource));
+    if (!due.has(k)) due.set(k, { resources: [], groups: new Set() });
+    due.get(k).resources.push(String(c.resource)); due.get(k).groups.add(String(c.group));
   });
 }
 
@@ -178,20 +186,22 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     catch (e) { res.status(e.message === 'task not found' ? 404 : e.code === 'except_unnamed' || e.code === 'parents_stale' || e.code === 'backlog_row_gone' || e.code === 'backlog_row_moved' ? 409 : e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(e.code === 'except_unnamed' || require('../task-groups.js').PARENT_REFUSALS.includes(e.code) || require('../task-groups.js').BACKLOG_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...(e.code === 'parents_stale' && Array.isArray(e.parents) ? { parents: e.parents } : {}) }); }   // lane held-except-doors: a 除了 left out unnamed · the chain's cure (E): + the parent refusals' code
   });
   // row B-96a4: what a delete would take with it — read at the press of «Delete Task Group», since the codes' list is on no page. Kinds and
-  // counts only ({kinds:{browser:2, …}, leftOut:n}); a store that cannot be read ⇒ {unknown:true}: the confirm says it without a count
+  // counts only ({kinds:{browser:2, …}, leftOut:n} + above / childGroups, may-use-model groupRightsCount); a store that cannot be read ⇒
+  // {unknown:true}: the confirm says it without a count
   app.get('/api/tasks/:id/rights', (req, res) => {
     try { tasks.get(req.params.id); } catch (e) { return res.status(404).json({ error: e.message }); }
-    try { const r = tasks.rightsOf(req.params.id); res.json(r.ok ? require('../may-use-model.js').groupRightsCount(r) : { unknown: true, code: r.code }); }
+    try { const r = tasks.deleteFactsOf(req.params.id); res.json(r.ok ? require('../may-use-model.js').groupRightsCount(r) : { unknown: true, code: r.code }); }
     catch (e) { res.json({ unknown: true, code: (e && e.code) || 'failed' }); }
   });
   app.delete('/api/tasks/:id', (req, res) => {
     // B-574d family (4), S-groups (主开发 r12362): the removal runs once an archive append on its way has LANDED — awaited, never the
     // loop's; the answer comes from the removal's own (the writer's synchronous road: inside the exit's flush at a stop)
-    const refused = (e) => { require('../store-writer.js').identityAtExit(res); const held = !!e && e.code === 'TASK_GROUPS_UNREAD'; const rights = !!e && !!require('../task-groups.js').RIGHTS_REFUSALS[e.code]; res.status(e && e.code === 'EVSARCHIVEBUSY' ? 409 : held || rights ? 503 : 404).json({ error: e.message, ...(e && (e.code === 'EVSARCHIVEBUSY' || held || rights) ? { code: e.code } : {}), ...(rights ? { why: e.why } : {}), ...(held ? { unread: tasks.unreadState() } : {}) }); };   // r12380: a hold begun inside the wait — the guard's own answer (503 TASK_GROUPS_UNREAD)   // B-0248 step 3 (c) follow: an archive append still on its way — refused by name, the group stays
-    const removed = () => onDisk(res, { success: true }, { code: 'finishes-on-landing' });   // the moved2 cure 2: its Activity log and grant follow by themselves at the landing
+    const refused = (e) => { require('../store-writer.js').identityAtExit(res); const held = !!e && e.code === 'TASK_GROUPS_UNREAD'; const rights = !!e && !!require('../task-groups.js').RIGHTS_REFUSALS[e.code]; res.status(e && e.code === 'EVSARCHIVEBUSY' ? 409 : held || rights ? 503 : 404).json({ error: e.message, ...(e && (e.code === 'EVSARCHIVEBUSY' || held || rights) ? { code: e.code } : {}), ...(rights ? { why: e.why, ...(e.cause ? { cause: e.cause } : {}) } : {}), ...(held ? { unread: tasks.unreadState() } : {}) }); };   // r12380: a hold begun inside the wait — the guard's own answer (503 TASK_GROUPS_UNREAD)   // B-0248 step 3 (c) follow: an archive append still on its way — refused by name, the group stays
+    const removed = () => onDisk(res, { success: true }, { code: 'group-delete-not-on-disk' });   // the moved2 cure 2, row B-96a4: gone here, its removal lands by itself; a restart before then brings the group back WITHOUT what it was allowed — its own words on the page
+    const by = { who: require('../auth.js').Auth.signInHandle(req), ip: String(req.ip || '').replace(/^::ffff:/, '') || null };   // row B-96a4: the vault's record of its codes names who, as the code's own ✕ does
     try {
       let heard = false;
-      const v = tasks.remove(req.params.id, { answer: (err) => { heard = true; try { if (err) refused(err); else removed(); } catch { } } });
+      const v = tasks.remove(req.params.id, { by, answer: (err) => { heard = true; try { if (err) refused(err); else removed(); } catch { } } });
       if (!heard && !(v && v.pending === true)) removed();   // a store that answers by its return
     }
     catch (e) { refused(e); }
@@ -375,4 +385,4 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   return { syncRemoteGroupCtx, ctxGroupsOf, scheduleCtxSync, remoteCtxBaseFor };
 }
 
-module.exports = { followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange };
+module.exports = { tellBrowserEnded, followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange };
