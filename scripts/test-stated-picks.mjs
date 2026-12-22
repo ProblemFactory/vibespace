@@ -79,7 +79,7 @@ function world({ create, handler, parser, ops = OPS, reopen, rule = null, accoun
   w.cli = (run) => {
     const wrote = [], pty = { data: null, onData(cb) { pty.data = cb; }, onExit: stub, write: (t) => { wrote.push(String(t)); }, kill: stub, resize: stub, pid: noProcessPid(8) };
     run.session._normalizer ||= { processLive: stub, listeners: [] }; run.session.buffer = run.session.buffer || '';
-    CL.attach(run.session, run.id, pty, { feedLive: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(!w.badDisk), updateSessionTodos: stub, applyTaskToolUpdate: stub, emitTaskListTodos: stub, broadcastToSession: (s, sid, m) => { w.told.push(m); } });
+    CL.attach(run.session, run.id, pty, { feedLive: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: () => w.disk || Promise.resolve(!w.badDisk), updateSessionTodos: stub, applyTaskToolUpdate: stub, emitTaskListTodos: stub, broadcastToSession: (s, sid, m) => { w.told.push(m); } });
     run.session.pty = pty;
     return { wrote, feed: (...recs) => quiet(async () => { for (const r of recs) pty.data(J(r) + '\n'); await tick(0); }) };
   };
@@ -255,7 +255,7 @@ say('— ③ THE LAST HAND CHANGE WINS');
   // …the CLI says the mode it goes on in at once, by a bare status word; an allow is spent by the next message
   const m8 = await modes('plan', ['ALLOW', 'SAYS acceptEdits']), m9 = await modes('plan', ['ALLOW', 'plan', 'acceptEdits']);
   ok(m8 === 'acceptEdits' && m9 === 'plan', 'the turn ends on the allowed plan, no message after it: the CLI\'s bare word of its mode is heard; an allow the next message found still in «plan» is over', { m8, m9 });
-  const BARE = "(msg.subtype === 'init' || (msg.subtype === 'status' && (session._permissionMode === 'plan' || session._modeAccepted === msg.permissionMode)))", SPENT = "if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;";
+  const BARE = "(msg.subtype === 'init' || (msg.subtype === 'status' && (session._permissionMode === 'plan' || session._modeAccepted?.mode === msg.permissionMode || (session._planAllowed && msg.permissionMode !== 'plan'))))", SPENT = "if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._planAllowed = false;";
   const m10 = await modes('plan', ['ALLOW', 'SAYS acceptEdits'], { parser: M.load(CL_REL, anchored(read(CL_REL), BARE, "msg.subtype === 'init'", 'the bare word is not read'), 'no-bare-mode') }), m11 = await modes('plan', ['ALLOW', 'plan', 'acceptEdits'], { parser: M.load(CL_REL, anchored(read(CL_REL), SPENT, '', 'an allow is never over'), 'allow-for-ever') });
   ok(m10 === 'plan' && m11 === 'acceptEdits', 'RED, a hub that reads the mode off an init alone: the next run is back in «plan»; an allow that is never spent: a later leaving counts as allowed', { m10, m11 });
   // …and the pages hear it (主开发 r15788): an init reaches them as a record of its own, the bare word as none — a badge that went on saying «plan»
@@ -268,6 +268,12 @@ say('— ③ THE LAST HAND CHANGE WINS');
   ok(h3 === '' && h4 === '', '…an init is told by its own record, no second word; an agent that enters «plan» by itself and leaves it: the badge stays on the mode that was set', { h3, h4 });
   const h5 = await heard('plan', ['SAYS acceptEdits'], { parser: M.load(CL_REL, anchored(read(CL_REL), "if (msg.subtype === 'status') { const now", 'if (false) { const now', 'no page is told'), 'no-page-told') });
   ok(h5 === '', 'RED, no page is told: the hub is on acceptEdits and every badge says «plan» until the next message', h5);
+  // …and never an older yes behind a newer init (主开发 r15807): the yes waits for the disk, the init's record waits for nothing. `then` = the init that
+  // comes while the disk is slow → what the pages heard before it answered / after
+  const slow = async (then, o = {}) => { const w = world(o), c = await w.open(await w.pageCreate(w.form({ ...PICK, permission: 'plan' }))), said = () => w.told.filter((m) => m.type === 'permission-mode-ack').map((m) => `${m.ok} ${m.mode}`).join() || 'nothing'; let lands; w.told.length = 0;
+    w.disk = new Promise((res) => { lands = res; }); await c.cli.feed(w.status(c.cid, 'acceptEdits')); const before = said(); w.disk = null; if (then) await c.cli.feed(w.init(c.cid, { permissionMode: then })); lands(true); await tick(2); return `${before} / ${said()}`; };
+  const h6 = await slow(null), h7 = await slow('default'), h8 = await slow('default', { parser: M.load(CL_REL, anchored(read(CL_REL), 'if (session._permissionMode === now) broadcastToSession', 'broadcastToSession', 'a yes that asks nothing again'), 'older-yes') });
+  ok(h6 === 'nothing / true acceptEdits' && h7 === 'nothing / nothing' && h8 === h6, 'a slow disk: the yes comes after it, and not at all once an init moved the run on; RED (it asks nothing again): each badge says the older mode over the newer one', { h6, h7, h8 });
   // …A HELPER's plan allowed is not the conversation's own (r15210), though a card of its own waits beside it
   const ANYPLAN = M.write('src/server/helper-asks.js', anchored(read('src/server/helper-asks.js'), ' && String(m.permission.requestId) === rid && PLAN_TOOLS', ' && PLAN_TOOLS', 'any plan card counts'), 'any-plan-card');
   const m12 = await modes('plan', ['HELPER', 'SAYS acceptEdits']), m13 = await modes('plan', ['HELPER', 'SAYS acceptEdits'], { handler: M.load(WH_REL, anchored(read(WH_REL), "require('./server/helper-asks').answerFrame(data,", `require(${J(ANYPLAN)}).answerFrame(data,`, 'the door asks that rule'), 'door-any-plan') });
@@ -282,16 +288,19 @@ say('— ③ THE LAST HAND CHANGE WINS');
   ok(plans === 'allow, bypassPermissions, saved bypassPermissions', 'a run on bypassPermissions whose agent enters «plan» inside a turn: its ExitPlanMode is answered at the door, the run stays on its mode', plans);
   ok(plansRed === 'a card, plan, saved bypassPermissions', 'RED, a hub that takes the bare word on entering too (019a665c3): it stops at a card nobody sees, and a restart then would start in «plan»', plansRed);
   // «plan» SET IN THE CHAT, then allowed: back in the mode the run was in, the pick from before the plan stands again — that mode is nobody's pick
-  const planned = async (rows, touched, { first = null, to, early = false } = {}, o = {}) => { const w = world(o), c = await w.open(await w.pageCreate(w.form(rows, touched))), s = c.run.session; if (first) await c.cli.feed(w.init(c.cid, { permissionMode: first }));
+  const planned = async (rows, touched, { first = null, to, early = false, late = false } = {}, o = {}) => { const w = world(o), c = await w.open(await w.pageCreate(w.form(rows, touched))), s = c.run.session; if (first) await c.cli.feed(w.init(c.cid, { permissionMode: first }));
     await w.send({ type: 'set-permission-mode', sessionId: c.run.id, mode: 'plan' }); const m = c.cli.wrote.map((x) => { try { return JSON.parse(x); } catch { return null; } }).filter((x) => x && x.request_id).pop(); if (early) await c.cli.feed(w.status(c.cid, 'plan'));
-    await c.cli.feed({ type: 'control_response', response: { subtype: 'success', request_id: m && m.request_id } }); const mid = w.saved(c.key).permission; s._normalizer = { ...s._normalizer, messages: [PLAN] };
-    await w.send({ type: 'permission-response', sessionId: c.run.id, requestId: 'plan-1', approved: true }); await c.cli.feed(w.status(c.cid, to)); return `${mid} ${w.saved(c.key).permission || 'none'}`; };
+    const allow = async () => { s._normalizer = { ...s._normalizer, messages: [PLAN] }; await w.send({ type: 'permission-response', sessionId: c.run.id, requestId: 'plan-1', approved: true }); }; if (late) await allow();   // (before the CLI answers the press)
+    await c.cli.feed({ type: 'control_response', response: { subtype: 'success', request_id: m && m.request_id } }); const mid = w.saved(c.key).permission; if (!late) await allow(); await c.cli.feed(w.status(c.cid, to)); return `${mid} ${w.saved(c.key).permission || 'none'}`; };
   const WIDE = 'bypassPermissions', EDITS = { ...PICK, permission: 'acceptEdits' }, FIRST = { to: WIDE };
   const q1 = await planned(INST, [], FIRST), q2 = await planned(INST, [], { ...FIRST, early: true }), q3 = await planned(EDITS, ['permission'], { to: 'acceptEdits' }), q4 = await planned(EDITS, ['permission'], { first: 'default', to: 'default' }), q5 = await planned(INST, [], { to: 'acceptEdits' });
   ok(q1 === 'plan none' && q2 === q1, 'a run on a mode nobody picked, «plan» set in the chat and the plan allowed: the CLI is back in that mode and nothing stays saved — also where it says «plan» before it answers the switch', { q1, q2 });
   ok(q3 === 'plan acceptEdits' && q4 === 'plan acceptEdits' && q5 === 'plan acceptEdits', '…a permission picked before the plan stands again, also where the CLI had left it by itself; a mode other than the one before the plan is saved', { q3, q4, q5 });
   const q6 = await planned(INST, [], FIRST, { parser: M.load(CL_REL, anchored(read(CL_REL), 'was && was.mode === msg.permissionMode ? was.saved : msg.permissionMode', 'msg.permissionMode', 'the mode it goes back to is a pick'), 'plan-to-pick') });
   ok(q6 === `plan ${WIDE}`, 'RED, the mode it goes back to taken for a pick: the instance\'s bypassPermissions is saved with the conversation, and nobody chose it', q6);
+  // …«plan» pressed, and the plan allowed before the CLI answers that press (主开发 r15807): the allow is the newer act, the press's yes does not take it
+  const LATE = { to: 'acceptEdits', late: true }, q7 = await planned(EDITS, ['permission'], LATE), q8 = await planned(EDITS, ['permission'], LATE, { parser: M.load(CL_REL, anchored(read(CL_REL), 'if (!(session._planAllowed >= pend.ts)) session._planAllowed = false;', 'session._planAllowed = false;', 'every confirmed press takes the allow'), 'press-takes-allow') });
+  ok(q7 === 'plan acceptEdits' && q8 === 'plan plan', 'the press is confirmed after the plan was allowed: the pick from before stands again; RED (every confirmed press takes the allow): the next run starts in «plan», which the person had left', { q7, q8 });
   // A RESTART (r15096: a pick saved since the run began stands): what THE HUB saved off the run is no such pick — the run's note takes it
   const again = async (steps, o = {}) => { const w = world(o), c = await w.open(await w.pageCreate(w.form({ ...PICK, permission: 'default' }))); await steps(w, c); const saved = w.saved(c.key).permission;
     await w.send({ type: 'kill', sessionId: c.run.id }); await until(() => !w.active.has(c.run.id), 2000);
@@ -306,17 +315,24 @@ say('— ③ THE LAST HAND CHANGE WINS');
   // THE SWITCH ON A CARD THE PERSON ACCEPTED (主开发 r15793): «Always Allow» where the card's update switches the mode. The word that names THAT mode is
   // the run's: the hub's copy, every page, the next restart; the saved pick stays. Any other word is not → the mode · what the pages heard · saved, next
   const EDIT = { id: 'm-edit', permission: { requestId: 'edit-1', toolName: 'Edit', input: { file_path: 'a.txt' }, suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] } }, YES = { approved: true, always: true };
-  const card = async (press, word, o = {}) => { let at = ''; const r = await again(async (w, c) => { const s = c.run.session; w.told.length = 0; s._normalizer = { ...s._normalizer, messages: [EDIT] };
-    if (press) await w.send({ type: 'permission-response', sessionId: c.run.id, requestId: 'edit-1', ...press }); if (word) await c.cli.feed(w.status(c.cid, word)); await tick(2);
+  const card = async (press, word, o = {}, meanwhile = null) => { let at = ''; const r = await again(async (w, c) => { const s = c.run.session; w.told.length = 0; s._normalizer = { ...s._normalizer, messages: [EDIT] };
+    if (press) await w.send({ type: 'permission-response', sessionId: c.run.id, requestId: 'edit-1', ...press }); if (meanwhile) await c.cli.feed(...meanwhile(w, c)); if (word) await c.cli.feed(w.status(c.cid, word)); await tick(2);
     at = `${s._permissionMode} · ${w.told.filter((m) => m.type === 'permission-mode-ack').map((m) => `${m.ok} ${m.mode}`).join() || 'no word'}`; }, o); return `${at} · ${r.saved}, ${r.out}`; };
   const TAKEN = 'acceptEdits · true acceptEdits · default, acceptEdits', NOT = 'default · no word · default, default';
   const k1 = await card(YES, 'acceptEdits'), k2 = await card(null, 'acceptEdits'), k3 = await card(YES, 'dontAsk'), k4 = await card({ approved: false }, 'acceptEdits'), k5 = await card({ approved: true }, 'acceptEdits'), k6 = await card(YES, null);
   ok(k1 === TAKEN, 'the switch accepted, then the CLI\'s bare word of that mode: the hub\'s copy moves, every page hears the yes, a restart goes on in it, the saved pick stays', k1);
   ok([k2, k3, k4, k5].every((x) => x === NOT), '…the word alone, a word of another mode, a Deny, a plain Allow that carries no switch: nothing is taken', { k2, k3, k4, k5 });
   ok(k6 === NOT, '…a restart after the answer and before the word starts on the saved pick', k6);
-  const ACT = 'session._modeAccepted === msg.permissionMode', reads = (to, as) => ({ parser: M.load(CL_REL, anchored(read(CL_REL), ACT, to, 'the rule of the accepted switch'), as) });
+  const ACT = 'session._modeAccepted?.mode === msg.permissionMode || (', reads = (to, as) => ({ parser: M.load(CL_REL, anchored(read(CL_REL), ACT, to + ' || (', 'the rule of the accepted switch'), as) });
   const kr = [await card(YES, 'acceptEdits', reads('false', 'no-accepted-switch')), await card(null, 'acceptEdits', reads('true', 'every-word-is-taken')), await card(YES, 'dontAsk', reads('session._modeAccepted', 'any-mode-after-a-switch'))];
   ok(kr[0] === NOT && kr[1] === TAKEN && kr[2] === 'dontAsk · true dontAsk · default, dontAsk', 'RED: the release (the agent edits unasked, each badge says every change is asked); a word nobody stands behind is taken; an accepted switch stands behind any mode', kr);
+  // …what ends it, and whose word it is not (主开发 r15807): the next message's init says the mode itself; a helper's record names the same mode, for itself
+  const next = (w, c) => [w.init(c.cid, { permissionMode: 'default' })], helper = (w, c) => [{ ...w.status(c.cid, 'acceptEdits'), parent_tool_use_id: 'toolu_helper' }, { ...w.status(c.cid, 'acceptEdits'), isSidechain: true }];
+  const k7 = await card(YES, 'acceptEdits', {}, next), k8 = await card(YES, null, {}, helper), k9 = await card(YES, 'acceptEdits', {}, helper);
+  ok(k7 === NOT && k8 === NOT && k9 === TAKEN, 'an init between the answer and the word ends the note; a helper\'s record that names the accepted mode is not the run\'s word, and the run\'s own is taken after it', { k7, k8, k9 });
+  const cut = (from, tag) => ({ parser: M.load(CL_REL, anchored(read(CL_REL), from, '', tag), tag) });
+  const kn = [await card(YES, 'acceptEdits', cut("if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) session._modeAccepted = null;", 'a-switch-is-never-over'), next), await card(YES, null, cut(" && !msg.parent_tool_use_id && !msg.isSidechain && typeof msg.permissionMode === 'string'", 'whoever-says-it'), helper)];
+  ok(kn[0] === TAKEN && kn[1] === TAKEN, 'RED: a note no init ends (a word of a turn before it moves the run); a helper\'s word taken for the run\'s', kn);
 }
 
 say('— ④ THE CLI\'S OWN FALLBACK AND A SWITCH\'S ECHO never touch the pick (a limit\'s step down, a pool\'s move: the census, ⑨)');

@@ -427,11 +427,11 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
   if (!shaped.ok) { redrawAsk(target.session, data.requestId); const words = `This answer was not sent: ${shaped.why}. Nothing was sent.`; return { ok: false, code: 'permission-mismatch', state: v.state, words, why: words }; }
   let held = false;
   const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);   // read at the press, while its card stands
-  const turnsTo = serverDeny ? null : switchOn(shaped.data);   // 主开发 r15793: the mode this card's own update switches the run to, where the answer accepts it
+  const turnsTo = serverDeny ? null : switchOn(shaped.data), at = Date.now();   // 主开发 r15793: the mode this card's own update switches the run to, where the answer accepts it. `at` = when the person answered: a mode pressed before that and confirmed after it is the older act (r15807)
   const went = () => {   // B-54e3 unit 6: a second reply says settled from here on, its card there or not
     keepAnswered(target.session, data.requestId, state, !!shaped.data.approved);
-    if (ownPlan) target.session._planAllowed = shaped.data.approved === true;   // 主开发 r15159: the person's word on the plan, noted when it WENT (r15727): one that waits may be taken off by a Stop or never arrive, and a «plan» left after that was left by the CLI alone
-    if (turnsTo) target.session._modeAccepted = turnsTo;   // …and the program's bare word naming THAT mode is the run's mode (claude-stream-json): a person's act stands behind it. An answer taken off or lost notes nothing
+    if (ownPlan) target.session._planAllowed = shaped.data.approved === true ? at : false;   // 主开发 r15159: the person's word on the plan, noted when it WENT (r15727): one that waits may be taken off by a Stop or never arrive, and a «plan» left after that was left by the CLI alone
+    if (turnsTo) target.session._modeAccepted = { mode: turnsTo, at };   // …and the program's bare word naming THAT mode is the run's mode (claude-stream-json): a person's act stands behind it. An answer taken off or lost notes nothing
     if (held) wentLater?.();
   };
   const told = endsOfAnswer(target, data, { serverDeny, sent: went });

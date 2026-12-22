@@ -9,7 +9,8 @@
 //      another conversation begun under the same id is not healed for it
 //   ③ it connects late by itself: the answer goes at its first bytes, no heal; a bridge that speaks without the attach's preamble takes it too
 //   ④ judged again before it goes: its question withdrawn, its id begun again for another call ⇒ nothing written, said; an Allow of the plan is the
-//      person's word on it once it went, never one that was taken off or lost; a Deny in its place says No, the hub's own deny says nothing (r15727, r15748)
+//      person's word on it once it went, never one that was taken off or lost; a Deny in its place says No, the hub's own deny says nothing (r15727, r15748);
+//      a card's accepted switch the same, and WHICH ACT CAME FIRST: a mode pressed before that answer and confirmed after it takes neither away (r15807)
 //   ⑤ no bridge at all: after one heal it is given up — every window told, the card drawn again, answered again, the old answer never sent;
 //      THE PAGE'S HALF: its card flipped at the press, its own edit handler (src/lib/chat-view.js) brings the buttons back
 //   ⑥ the re-attach ladder: an answer given while it runs goes at its connect; the ladder stopped ⇒ given up, and a later press refused by name
@@ -26,7 +27,7 @@ import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
-import { REPO, require, read, realTimeout, sleep, until, HEAL_MS, giveConsoleBack, bridge, spawned, setNextBridge, ROAD, DOOR, BYPASS, STREAM, N, H, REAL, M, copyOf, world, CMD, callOf, askOf, cancelOf, deafAfterAsk } from './lib/bridge-world.mjs';
+import { REPO, require, read, realTimeout, sleep, until, HEAL_MS, giveConsoleBack, bridge, spawned, setNextBridge, ROAD, DOOR, BYPASS, STREAM, PRESS, N, H, REAL, M, copyOf, world, CMD, callOf, askOf, cancelOf, deafAfterAsk } from './lib/bridge-world.mjs';
 
 const { ok, report } = checker();
 const { adapterRegistry } = REAL;
@@ -133,7 +134,7 @@ const againScene = (K, meanwhile) => { const w = world(K), late = deafAfterAsk(w
   ok(rx.got === 1 && ry.got === 1, 'RED (not judged again): the withdrawn question is answered, and the old Allow runs the other call', { withdrawn: rx.got, again: ry.got });
   // `_planAllowed` (主开发 r15159): the mode the CLI goes on in may take a saved «plan»'s place only after the person allowed that plan. `was` = what an
   // earlier plan of this run left there; `by` = who answers (the hub's own deny is nobody's press) → was it held, the note at the press, written, the note
-  const PLAN = { plan: 'first this, then that' }, noted = (w) => String(w.s._planAllowed);
+  const PLAN = { plan: 'first this, then that' }, noted = (w) => String(w.s._planAllowed > 0 ? true : w.s._planAllowed);   // (a Yes is noted as when it was given)
   const planOf = (K, { was, by = (w) => w.press('R1') } = {}) => {
     const w = world(K, { mode: 'plan' }); w.prog.asks.add('R1'); w.first.say(callOf('T1', 'ExitPlanMode', PLAN), askOf('R1', 'T1', { tool_name: 'ExitPlanMode', input: PLAN })); w.s._planAllowed = was;
     w.late = w.on(bridge({ prog: w.prog })); const r = by(w); w.at = `${r.held === true} ${noted(w)}`; return w;
@@ -141,7 +142,7 @@ const againScene = (K, meanwhile) => { const w = world(K), late = deafAfterAsk(w
   const plan = (K, meanwhile, how) => { const w = planOf(K, how); meanwhile(w); w.late.connect(); const x = `${w.at} ${w.prog.got.map((f) => f.response.response.behavior).join() || '-'} ${noted(w)}`; w.done(); return x; };
   const given = async (K) => { const w = planOf(K); await until(() => w.told().length > 0, 2500); const x = `${w.at} ${w.told().map((t) => t[0]).join()} ${noted(w)}`; w.done(); return x; };   // no bridge ever connects
   const stop = (K) => (w) => K.PR.pressStop(w.s, w.id, K.adapter, { person: true }), no = (w) => w.press('R1', false), hub = (K) => ({ was: true, by: (w) => K.HA.answerFrame({ sessionId: w.id, requestId: 'R1', approved: false, denyMessage: 'not now' }, { activeSessions: w.act, adapterRegistry: K.adapterRegistry, feedLive: N.feedLive }, { serverDeny: true }) });
-  const ASKED = 'const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);', WENT = 'if (ownPlan) target.session._planAllowed = shaped.data.approved === true;';
+  const ASKED = 'const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);', WENT = 'if (ownPlan) target.session._planAllowed = shaped.data.approved === true ? at : false;';
   const atPress = copyOf('the-plan-at-the-press', { [DOOR]: [[ASKED, 'const ownPlan = false; if (ownPlanAsk(target.session, data.requestId)) target.session._planAllowed = data.approved === true;']] });
   const goes = plan(REAL, () => { }), off = plan(REAL, stop(REAL)), back = plan(REAL, withdrawn), rp = plan(atPress, stop(atPress));
   ok(goes === 'true undefined allow true' && off === 'true undefined - undefined' && back === off, 'the plan\'s Allow waits: it is the person\'s word when it went; taken off by a Stop, or its question withdrawn, it is none', { goes, off, back });
@@ -153,14 +154,53 @@ const againScene = (K, meanwhile) => { const w = world(K), late = deafAfterAsk(w
   const [lost, rl] = await Promise.all([given(REAL), given(atPress)]);
   ok(lost === 'true undefined permission-undelivered undefined' && rl === 'true true permission-undelivered true', 'no bridge ever takes it: said, and nothing is noted; RED (noted at the press): a Yes that never went stands', { lost, rl });
   // …and the switch of the mode a card carries, by the same rule (`_modeAccepted`, 主开发 r15793): the mode it names, noted when that answer went
-  const SWITCH = { permission_suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] }, to = (w) => w.s._modeAccepted || 'none';
+  const SWITCH = { permission_suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] }, to = (w) => w.s._modeAccepted?.mode || 'none';
   const cardOf = (K, yes = true) => { const w = world(K); w.prog.asks.add('R1'); w.first.say(callOf('T1'), askOf('R1', 'T1', SWITCH)); w.late = w.on(bridge({ prog: w.prog })); const r = w.press('R1', yes, { always: yes }); w.at = `${r.held === true} ${to(w)}`; return w; };
   const switched = (K, meanwhile = () => { }, yes = true) => { const w = cardOf(K, yes); meanwhile(w); w.late.connect(); const x = `${w.at} ${w.prog.got.map((f) => f.response.response.behavior).join() || '-'} ${to(w)}`; w.done(); return x; };
   const never = async (K) => { const w = cardOf(K); await until(() => w.told().length > 0, 2500); const x = `${w.at} ${w.told().map((t) => t[0]).join()} ${to(w)}`; w.done(); return x; };
-  const early = copyOf('the-switch-at-the-press', { [DOOR]: [['const turnsTo = serverDeny ? null : switchOn(shaped.data);', 'const turnsTo = null; if (!serverDeny && switchOn(shaped.data)) target.session._modeAccepted = switchOn(shaped.data);']] });
+  const early = copyOf('the-switch-at-the-press', { [DOOR]: [['const turnsTo = serverDeny ? null : switchOn(shaped.data), at = Date.now();', 'const turnsTo = null, at = Date.now(); if (!serverDeny && switchOn(shaped.data)) target.session._modeAccepted = { mode: switchOn(shaped.data), at };']] });
   const s1 = switched(REAL), s2 = switched(REAL, stop(REAL)), s3 = switched(REAL, () => { }, false), s4 = switched(early, stop(early)), s5 = await never(REAL);
   ok(s1 === 'true none allow acceptEdits' && s2 === 'true none - none' && s3 === 'true none deny none' && s5 === 'true none permission-undelivered none', 'a card whose accepted update switches the mode, its answer waiting: the switch is noted when it went; taken off by a Stop, denied, or never taken by a bridge, none is', { s1, s2, s3, s5 });
   ok(s4 === 'true acceptEdits - acceptEdits', 'RED (noted at the press): a switch the program never heard of stands as the person\'s', s4);
+  // WHICH ACT CAME FIRST (主开发 r15807): a note gives way to a mode pressed AFTER that answer, never to one pressed before it and confirmed late. A scene =
+  // the person's acts and the program's words, in order → the run's mode at its end · what the windows were told; `order` = what the program read
+  let order = '';
+  const acts = async (K, start, ...steps) => {
+    const w = world(K, { mode: start, acks: 'named' }), all = steps.map((x, i) => ({ what: x.split(' ')[0], m: x.split(' ')[1], rid: `R${i}`, t: `T${i}` })); let asked = null;
+    for (const a of all) if (a.what === 'card' || a.what === 'plan') { w.prog.asks.add(a.rid); if (a.what === 'plan') w.first.say(callOf(a.t, 'ExitPlanMode', PLAN), askOf(a.rid, a.t, { tool_name: 'ExitPlanMode', input: PLAN })); else w.first.say(callOf(a.t), askOf(a.rid, a.t, { permission_suggestions: [{ type: 'setMode', mode: a.m, destination: 'session' }] })); }
+    const answers = (good) => w.s.pty.say({ type: 'control_response', response: good ? { subtype: 'success', request_id: asked, response: {} } : { subtype: 'error', request_id: asked, error: 'refused' } });
+    const DO = { card: (a) => w.press(a.rid, true, { always: true }), plan: (a) => w.press(a.rid), press: (a) => { K.PR.pressMode(w.s, w.id, K.adapter, a.m); asked = [...w.s._pendingModeReqs.keys()].at(-1); }, yes: () => answers(true), no: () => answers(false),
+      says: (a) => w.s.pty.say({ type: 'system', subtype: 'status', status: null, permissionMode: a.m }), deaf: () => { w.on(bridge({ prog: w.prog })); }, connect: () => w.s.pty.connect(), lost: async () => { await until(() => w.frames.some((f) => f.undelivered), 2500); w.s.pty.connect(); } };
+    for (const a of all) { await DO[a.what](a); await sleep(2); }   // (two acts of a person never fall in one millisecond)
+    const x = `${w.s._permissionMode} · ${w.frames.filter((f) => f.type === 'permission-mode-ack').map((f) => `${f.ok} ${f.mode}`).join(', ') || 'no word'}`; order = w.prog.lines.join(); w.done(); return x;
+  };
+  const CARD = 'if (!(session._modeAccepted?.at >= pend.ts)) session._modeAccepted = null;', YES = 'if (!(session._planAllowed >= pend.ts)) session._planAllowed = false;', edits = (tag, file, ...e) => copyOf(tag, { [file]: e });
+  const LATE = ['press default', 'card acceptEdits', 'yes', 'says acceptEdits'], WAITS = ['deaf', 'press default', 'card acceptEdits', 'connect', 'yes', 'says acceptEdits'], PLANNED = ['press default', 'plan', 'yes', 'says acceptEdits'], BOTH = 'acceptEdits · true default, true acceptEdits';
+  const f1 = await acts(REAL, 'default', ...LATE), f2 = await acts(REAL, 'default', ...WAITS), inOrder = order, f3 = await acts(REAL, 'plan', ...PLANNED);
+  ok(f1 === BOTH && f2 === BOTH && f3 === BOTH && inOrder === 'set_permission_mode default,answer allow', 'a mode pressed, then a card\'s switch accepted (or the plan allowed), then the press is confirmed — also where both wait for one bridge: the program\'s word of the later act is the run\'s mode, and every window hears it', { f1, f2, f3, inOrder });
+  const wipes = edits('every-confirmed-press-wipes', STREAM, [CARD, 'session._modeAccepted = null;'], [YES, 'session._planAllowed = false;']), fr = [await acts(wipes, 'default', ...LATE), await acts(wipes, 'default', ...WAITS), await acts(wipes, 'plan', ...PLANNED)];
+  ok(fr.every((x) => x === 'default · true default'), 'RED (a confirmed press wipes both notes, whichever came first): the agent edits unasked and each badge says that every change is asked', fr);
+  const BEFORE = ['card acceptEdits', 'press default', 'yes', 'says acceptEdits'], NEWER = ['deaf', 'card acceptEdits', 'press default', 'connect', 'yes', 'says acceptEdits'], AGAIN = ['plan', 'press default', 'yes', 'says acceptEdits'], HOLDS = 'default · true default';
+  const g1 = await acts(REAL, 'default', ...BEFORE), g2 = await acts(REAL, 'default', ...NEWER), turned = order, g3 = await acts(REAL, 'plan', ...AGAIN), g4 = await acts(REAL, 'default', 'card acceptEdits', 'press default', 'says acceptEdits', 'yes');
+  ok(g1 === HOLDS && g2 === HOLDS && g3 === HOLDS && turned === 'answer allow,set_permission_mode default', 'the press came after the answer and is confirmed before the word (also where both waited, or after a plan was allowed): it is the newer act, the word is not taken', { g1, g2, g3, turned });
+  ok(g4 === 'default · true acceptEdits, true default', '…confirmed after the word: the mode moves with the word, then to the one pressed', g4);
+  const never2 = edits('no-press-takes-a-note', STREAM, [CARD, ''], [YES, '']), wrote = edits('noted-as-when-it-went', DOOR, ['{ mode: turnsTo, at };', '{ mode: turnsTo, at: Date.now() };']), gr = [await acts(never2, 'default', ...BEFORE), await acts(never2, 'plan', ...AGAIN), await acts(wrote, 'default', ...NEWER)];
+  ok(gr.every((x) => x === BOTH), 'RED: a confirmed press takes no note away; the note says when the answer went, not when it was given (both went in one turn): the word of the older act is taken', gr);
+  const LOST = ['card acceptEdits', 'deaf', 'press default', 'lost', 'says acceptEdits'], REFUSED = ['card acceptEdits', 'press default', 'no', 'says acceptEdits'], STANDS = 'acceptEdits · false default, true acceptEdits';
+  const ends = copyOf('any-end-of-a-press', { [STREAM]: [["const ok = msg.response?.subtype === 'success';", "const ok = msg.response?.subtype === 'success'; if (!ok) session._modeAccepted = null;"]], [PRESS]: [['if (note) session._pendingModeReqs?.delete(note);', 'session._modeAccepted = null; if (note) session._pendingModeReqs?.delete(note);']] });
+  const [h1, hr1] = await Promise.all([acts(REAL, 'default', ...LOST), acts(ends, 'default', ...LOST)]), h2 = await acts(REAL, 'default', ...REFUSED), hr2 = await acts(ends, 'default', ...REFUSED);
+  ok(h1 === STANDS && h2 === STANDS, 'the press after it is refused, or never arrives: it changed nothing, the accepted switch stands', { h1, h2 });
+  ok(hr1 === 'default · false default' && hr2 === hr1, 'RED (any end of a press takes the note): refused or lost, the badge stays behind the agent', { hr1, hr2 });
+  // two cards with two modes in one turn: the last one accepted is where the run ends, whatever word came between
+  const TWO = ['card acceptEdits', 'card dontAsk', 'says acceptEdits', 'says dontAsk'], EACH = 'dontAsk · true acceptEdits, true dontAsk';
+  const i1 = await acts(REAL, 'default', ...TWO), i2 = await acts(REAL, 'plan', ...TWO), i3 = await acts(REAL, 'default', 'card acceptEdits', 'says acceptEdits', 'card dontAsk', 'says dontAsk');
+  ok(i1 === 'dontAsk · true dontAsk' && i2 === EACH && i3 === EACH, 'two cards accepted, each with a mode of its own: the run is on the last one, also where the first word leaves «plan»', { i1, i2, i3 });
+  const ir = [await acts(edits('the-first-switch-stays', DOOR, ['if (turnsTo) target.session._modeAccepted = ', 'if (turnsTo) target.session._modeAccepted ||= ']), 'default', ...TWO), await acts(edits('any-word-spends-it', STREAM, ['if (session._modeAccepted?.mode === msg.permissionMode) session._modeAccepted = null;', 'session._modeAccepted = null;']), 'plan', ...TWO)];
+  ok(ir.every((x) => x === 'acceptEdits · true acceptEdits'), 'RED: the first switch stays noted; a word of another mode spends the note: the second switch is never heard', ir);
+  // a press on its way out of «plan», the plan allowed after it: the program's echo of that press is not the word of the allow
+  const ECHO = ['press default', 'plan', 'says default', 'yes', 'says acceptEdits'], j1 = await acts(REAL, 'plan', ...ECHO);
+  const jr = [await acts(edits('an-echo-spends-the-allow', STREAM, ['if (!session._pendingModeReqs?.size) session._planAllowed = false;', 'session._planAllowed = false;']), 'plan', ...ECHO), await acts(edits('an-allow-only-in-plan', STREAM, [" || (session._planAllowed && msg.permissionMode !== 'plan')", '']), 'plan', ...PLANNED)];
+  ok(j1 === 'acceptEdits · true default, true default, true acceptEdits' && jr[0] === 'default · true default, true default' && jr[1] === HOLDS, 'the press\'s own echo comes first: the allow stands until its word; RED: the echo spends it; an allowed plan is heard only while the hub\'s copy says «plan»', { j1, jr });
 }
 
 console.log('— ⑤ no bridge connects: one heal, then it is given up, said, and the question is open again —');
