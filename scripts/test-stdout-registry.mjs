@@ -22,6 +22,7 @@ import { trackedFiles } from './tracked-files.mjs';
 import { anchored } from './scratch.mjs';   // the planted wrong roads (r4741): an anchor that moved fails by name
 import { mutantCopies } from './mutant-copy.mjs';   // B-1561: the census lists data/bin via git, never a working-tree readdir
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { pinnedBuildVerdict } from './lib/hosted-program.mjs';   // r15128: the pinned build the hosted job installs is never a skip there
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -458,9 +459,10 @@ const inflight = (id) => calls.broadcasts.filter((b) => b.id === id && b.type ==
   // real-cli-env: here the installed claude is only grepped and asked `--version`; the ONE real turn runs in scripts/probe-claude-stdout.mjs, which strips the keys itself (§50 scope) (B-5f0b audit)
   let bin = null;
   bin = handedCli('claude');   // B-ba47: the handed env's CLI (REAL_CLI_ALLOW's row)
-  if (!bin || !fs.existsSync(bin)) {
-    console.log('  SKIP: no claude CLI on PATH — the emitted-vs-declared spelling was not re-dumped (the fixtures above still run)');
-  } else {
+  const program = pinnedBuildVerdict(!!bin && fs.existsSync(bin), 'no claude CLI on PATH — the emitted-vs-declared spelling was not re-dumped (the fixtures above still run)', process.env);
+  if (program.act === 'red') ok(`ⓒ ${program.why}`, false);
+  else if (program.act === 'skip') console.log(`  SKIP: ${program.why}`);
+  else {
     const hits = (needle) => { try { return Number(require('child_process').execFileSync('grep', ['-c', '-a', '-F', needle, bin], { encoding: 'utf8' }).trim()) || 0; } catch { return 0; } };
     const camelHooks = hits('type:"hooks_start",hookType:');
     const camelHint = hits('type:"compact_start",hintText:');
@@ -678,9 +680,10 @@ const inflight = (id) => calls.broadcasts.filter((b) => b.id === id && b.type ==
   //    never remember). SKIP LOUDLY without a CLI.
   let bin = null;
   bin = handedCli('claude');   // B-ba47: the handed env's CLI (REAL_CLI_ALLOW's row)
-  if (!bin || !fs.existsSync(bin)) {
-    console.log('  SKIP: no claude CLI on PATH — the sdk_status↔compact_progress fork was not re-dumped (leg ⓓ still runs on the production-buffer fixtures)');
-  } else {
+  const program = pinnedBuildVerdict(!!bin && fs.existsSync(bin), 'no claude CLI on PATH — the sdk_status↔compact_progress fork was not re-dumped (leg ⓓ still runs on the production-buffer fixtures)', process.env);
+  if (program.act === 'red') ok(`ⓔ ${program.why}`, false);
+  else if (program.act === 'skip') console.log(`  SKIP: ${program.why}`);
+  else {
     const hits = (needle) => { try { return Number(require('child_process').execFileSync('grep', ['-c', '-a', '-F', needle, bin], { encoding: 'utf8' }).trim()) || 0; } catch { return 0; } };
     // The SHAPE, never the minifier's local names (2.369.78): `Oe.status` /
     // `n.onInProgressToolUseIDs?.(e.op)` were the identifiers of ONE build

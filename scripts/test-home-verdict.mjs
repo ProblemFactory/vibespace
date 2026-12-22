@@ -857,6 +857,24 @@ console.log('— a program the hosted run owes a leg: handed what it needs and n
   ok(noSignIn > 0 && verdictAt > noSignIn, '…a run with no sign-in (a fork\'s pull request) has already skipped by name above that line', { noSignIn, verdictAt });
   const greenBefore = endOf(SM.anchored(e2e, lineOf(e2e, 'const program = '), "const program = { act: CLAUDE_REAL ? 'run' : 'skip', why: 'no claude CLI' };", 'the turn before'), HOSTED);
   ok(greenBefore.code === 0 && greenBefore.said.startsWith('SKIP: '), 'RED CONTROL: the same lines with the verdict as it stood exit 0 on the hosted runner — run 50957914090, a skip in 118 ms in a green job', greenBefore);
+  // the suites that only READ the program's bytes: the pinned build is owed them on the hosted runner always (its job installs it first)
+  const READERS = ['test-init-frame', 'test-stdout-registry'];
+  const readsOf = (name) => [...src(name).matchAll(/^ *const program = pinnedBuildVerdict\([^\n]*\n *if \(program\.act === 'red'\)[^\n]*\n *else if \(program\.act === 'skip'\)[^\n]*\n(?= *else \{\n)/gm)].map((m) => m[0]);
+  const readBy = (lines, env, found, verdict = OP.pinnedBuildVerdict) => { const got = [], at = found ? '/x/claude' : null;
+    new Function('process', 'fs', 'bin', 'claudeBin', 'ok', 'skip', 'console', 'pinnedBuildVerdict', lines)({ env }, { existsSync: () => found }, at, at, (n, c) => got.push(c === false && /which its job installs, and its program is not there: no claude /.test(n) ? 'red' : 'ok'), () => got.push('skip'), { log: (s) => got.push(/^ {2}SKIP: no claude /.test(s) ? 'skip' : 'said') }, verdict);
+    return got.join() || 'goes on'; };
+  const reads = READERS.flatMap((name) => readsOf(name).map((lines) => ({ name, lines })));
+  const readSaid = reads.map(({ name, lines }) => ({ name, hosted: readBy(lines, HOSTED, false), found: readBy(lines, HOSTED, true), box: readBy(lines, {}, false) }));
+  ok(reads.map((r) => r.name).join() === 'test-init-frame,test-stdout-registry,test-stdout-registry' && readSaid.every((s) => s.hosted === 'red' && s.found === 'goes on' && s.box === 'skip'),
+    'THE READERS OF ITS BYTES (test-init-frame, test-stdout-registry twice): on the hosted runner, no claude there ⇒ a red naming the pinned build its job installs; anywhere else the skip it was; one found goes on', readSaid);
+  const asBefore = reads.map(({ lines }) => readBy(lines, HOSTED, false, (found, why) => ({ act: found ? 'run' : 'skip', why })));
+  ok(asBefore.length === 3 && asBefore.every((a) => a === 'skip'), 'RED CONTROL: the same lines with the verdict as it stood skip there — that run\'s five checks and six, in green jobs', asBefore);
+  // THE CENSUS: every suite of the allow table that asks for claude has its word for the hosted runner, by the lines above or by a reason here
+  const OWN_WORD = { 'test-record-shape': 'red by its own pin check (r1682)', 'test-sign-in-notice-cli': 'by the coordinator\'s word alone: the heavy job\'s switch holds it off and no sanction names it' };
+  const asks = SM.REAL_CLI_ALLOW.filter((r) => r.kind === 'suite').map((r) => r.suite.replace(/\.mjs$/, '')).filter((name) => /handedCli(?:Named|Candidates)?\('claude'\)/.test(src(name))).sort();
+  const ruled = [...legs.map((l) => l.split(' ')[0]), ...SIGNED, ...READERS, ...Object.keys(OWN_WORD)].sort();
+  const places = READERS.map((name) => [(src(name).match(/= handedCli\('claude'\)/g) || []).length, readsOf(name).length]);
+  ok(JSON.stringify(asks) === JSON.stringify(ruled) && places.every(([asked, judged]) => asked > 0 && asked === judged), 'THE CENSUS: each suite that may ask for a real claude is one of these, and a reader asks as often as it is judged — a new one without its word is red here', { asks, ruled, places });
 }
 
 // ── THE JUDGE, THE NAMED PATH, THE HAND-OFF DRIVEN (主开发 r1156) ──────────────────────────────────────────────────────────────

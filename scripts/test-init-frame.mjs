@@ -60,6 +60,7 @@ import { createRequire } from 'node:module';
 import { ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, handedCli, withoutVendorKeys, freePort } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { pinnedBuildVerdict } from './lib/hosted-program.mjs';   // r15128: the pinned build the hosted job installs is never a skip there
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0, skipped = 0;
@@ -146,9 +147,10 @@ const zodOptional = (win, name) => {
   }
   return false;
 };
-if (!claudeBin || !fs.existsSync(claudeBin)) {
-  skip('every consumed init field exists in the CLI\'s own schema', 'no claude binary on this box (the fixture keys stand unverified here — a box with the CLI re-greps them)');
-} else {
+const program = pinnedBuildVerdict(!!claudeBin && fs.existsSync(claudeBin), 'no claude binary on this box (the fixture keys stand unverified here — a box with the CLI re-greps them)', process.env);
+if (program.act === 'red') ok(`every consumed init field exists in the CLI's own schema — ${program.why}`, false);
+else if (program.act === 'skip') skip('every consumed init field exists in the CLI\'s own schema', program.why);
+else {
   const win = binWindow(claudeBin, 'subtype:I("init"),agents', INIT_SCHEMA_WIN);
   if (!win) {
     skip('every consumed init field exists in the CLI\'s own schema', `the init schema window was not found in ${claudeBin} (upstream reshaped it — re-dump before trusting the reader)`);

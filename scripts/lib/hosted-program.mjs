@@ -12,3 +12,7 @@ export function owedVerdict(verdict, { env = {}, owed = '' } = {}) {
   if (!verdict || verdict.act !== 'skip' || !owed || !onHostedRunner(env)) return verdict;
   return { act: 'red', why: `the hosted run handed this leg ${owed}, and its program is not there: ${verdict.why}` };
 }
+/** A leg that only READS the installed Claude (its bytes, never a start): each hosted job that runs suites installs the tree's pinned build
+ *  before the first of them, and a failed install ends the job. So there the program is owed always; `found` = it is there. In that same run
+ *  test-init-frame and test-stdout-registry lost 5 and 6 checks this way, in green jobs. */
+export const pinnedBuildVerdict = (found, why, env) => owedVerdict({ act: found ? 'run' : 'skip', why }, { env, owed: "the tree's pinned Claude build, which its job installs" });
