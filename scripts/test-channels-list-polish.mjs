@@ -38,7 +38,7 @@ ok(Av.stampSelf(OWNER, null) === OWNER, '② no identity ⇒ the same array');
 const eng = read('src/server/channels-engine.js');
 ok(gateOf(/\.\.\.\(a\.isSelf \? \{ isSelf: true \} : \{\}\)/.test(eng)) && verdictOf(/return Av\.stampSelf\(out\.slice\(0, AUTHORS_MAX\), self\)/.test(eng)), '② mergeAuthors keeps isSelf and stamps the account\'s id at index time');
 ok((eng.match(/en\.authors = Av\.stampSelf\(en\.authors, selfIdOf\(rec\)\)/g) || []).length === 3, '② every index write hands the account\'s id');
-ok(gateOf(/const id = Av\.peerOf\(authors, selfIdOf\(rec\)\);/.test(eng)) && !/find\(\(a\) => a && a\.id && !a\.isSelf\); return p && Av\.authorOk/.test(eng), '② the row\'s peer is Av.peerOf over the healed authors (the old first-non-self find is gone)');
+ok(gateOf(/const me = self === undefined \? selfIdOf\(rec\) : self;\n\s*const authors = authorsView\(rec, en, me\);/.test(eng)) && gateOf(/const id = Av\.peerOf\(authors, me\);/.test(eng)) && !/find\(\(a\) => a && a\.id && !a\.isSelf\); return p && Av\.authorOk/.test(eng), '② the row\'s peer is Av.peerOf over the healed authors (the old first-non-self find is gone)');
 // ③ the list row model
 const inh = F.listRowModel({ lastText: 'line one\nline two', lastWho: { name: 'Mia (Marketing)' }, assignment: { source: 'account' }, unread: 3, lastAt: 5 });
 ok(inh.grainLine === false && inh.last === 'line one' && inh.who.name === 'Mia (Marketing)' && inh.unread === 3, '③ an inherited row: no access line; the last line is the first line, with its author');

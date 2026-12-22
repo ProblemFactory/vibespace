@@ -1686,9 +1686,10 @@ function effectiveGrants({ conversation = null, patterns = [], account = null } 
   const accountG = P ? P.accountG : grainAsFired('account', account, { accountKeys });
   const ranked = P ? P.ranked : rankPatterns((Array.isArray(patterns) ? patterns : []).filter((x) => x && x.pattern));
   const ruleGrainOf = (pa) => {
-    if (!P) return grainAsFired('pattern', pa, { account, accountKeys });
-    if (!P.ruleG.has(pa)) P.ruleG.set(pa, grainAsFired('pattern', pa, { account, accountKeys }));
-    return P.ruleG.get(pa);
+    if (P && P.ruleG.has(pa)) return P.ruleG.get(pa);
+    const g = grainAsFired('pattern', pa, { account, accountKeys });
+    if (P) P.ruleG.set(pa, g);
+    return g;
   };
   const matched = [];
   for (const pa of ranked) {

@@ -392,17 +392,17 @@ const RULE_ONE = { match: 'any', rules: [{ kind: 'title', value: 'Thread 1' }] }
 async function walkTemplate() {
   const D = path.join(ROOT, 'tpl-walk');
   fs.mkdirSync(path.join(D, 'channels'), { recursive: true });
-  const acct = (id, extra = {}) => ({ id, kind: 'fake-poll', label: id, enabled: true, options: {}, state: {}, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, ...extra });
+  // each account sends DIRECTLY and each row's caps offer it: under the default (review) every grant at «send» below is refused at its write
+  const acct = (id, extra = {}) => ({ id, kind: 'fake-poll', label: id, enabled: true, options: {}, state: {}, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, policy: { mode: 'direct' }, lastPass: null, consecutiveFailures: 0, ...extra });
   fs.writeFileSync(path.join(D, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [acct(WA), acct(WS, { lastAuthAt: T - H })] }));   // the second account's credential changed AFTER its rows' verdicts
   const e0 = mkWalkEng(ENG, D);
   const ix = e0.store.index;
+  // round 383 (2): ONE LEGACY RULE RECORD — pre-split, its assignment a top-level principal (the overlay lifts its watcher)
+  const legacyRule = () => ({ id: 'legacy-walk', adapterId: WA, pattern: { match: 'any', rules: [{ kind: 'title', value: 'Thread 9' }] }, principal: AG5, authority: 'draft', notify: 'wake', createdAt: T - 5 * H });
   await ix.update((x) => {
-    for (let i = 0; i < WR; i++) Object.assign(ix.entry(WA, `m-${i}`), rowShape(i), { unread: 1 + (i % 3), lastText: `words ${i}`, authors: [{ id: `p-${i % 4}`, name: `Person ${i % 4}` }], ...(i % 5 === 0 ? { pending: [{ for: 'agent:agent-2', at: T - 60e3, record: { id: `r-${i}` }, why: [] }, { for: 'agent:agent-1', at: T - 90e3, record: { id: `q-${i}` }, why: [] }] } : {}) });
+    for (let i = 0; i < WR; i++) Object.assign(ix.entry(WA, `m-${i}`), rowShape(i), { unread: 1 + (i % 3), lastText: `words ${i}`, authors: [{ id: `p-${i % 4}`, name: `Person ${i % 4}` }], convCaps: { read: 'yes', sendAs: ['user'], at: T - H } });
     for (let i = 0; i < 10; i++) Object.assign(ix.entry(WS, `s-${i}`), rowShape(i), { unread: 1, lastText: `slow ${i}`, convCaps: { read: 'yes', sendAs: ['user'], at: T - 2 * H } });
-    // round 383 (2): ONE LEGACY RULE RECORD — pre-split, its assignment a top-level principal (the overlay lifts its rows), written
-    // through the index's own update before any digest
-    const pa = x.patternAssignments || (x.patternAssignments = {});
-    pa['legacy-walk'] = { id: 'legacy-walk', adapterId: WA, pattern: { match: 'any', rules: [{ kind: 'title', value: 'Thread 9' }] }, principal: AG5, authority: 'draft', notify: 'immediate', createdAt: T - 5 * H };
+    (x.patternAssignments || (x.patternAssignments = {}))['legacy-walk'] = legacyRule();
   });
   ix.flush();
   const w = [];
@@ -414,6 +414,18 @@ async function walkTemplate() {
   w.push(await e0.setGrain(WA, { kind: 'conversation', convId: 'm-7' }, { access: [] }));   // the grant revoked
   w.push(await e0.setGrain(WS, { kind: 'account' }, { access: [{ principal: AG1, authority: 'send' }] }));
   w.push(await e0.setGrain(WS, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value: 'Thread 5' }] }, access: [{ principal: AG2, authority: 'draft' }] }));   // round 383 (2): a rule on the second account
+  // the legacy rule's own rows in the grants store, BARE, as an older release left them: a lifted watcher counts only where the store's watch
+  // row lists it, and an entry that carries settings the index lacks is an act a stop cut short (the start would complete it, and plan the
+  // boot flush only after that)
+  const agent5 = { kind: 'conversation', key: AG5.id, name: AG5.name };
+  w.push(require(path.join(REPO, 'src/server/grants-store.js')).forDir(D).setMany([
+    { door: 'channel-reach', resource: 'rule:legacy-walk', to: [{ ...agent5, authority: 'draft' }] },
+    { door: 'channel-watch', resource: 'rule:legacy-walk', to: [agent5] },
+  ]));
+  // the pending hits parked for the boot flush, AFTER the grants (a grant's write prunes the hits of a principal nothing watches for yet)
+  await ix.update(() => {
+    for (let i = 0; i < WR; i += 5) ix.entry(WA, `m-${i}`).pending = [{ for: 'agent:agent-2', at: T - 60e3, record: { id: `r-${i}` }, why: [] }, { for: 'agent:agent-1', at: T - 90e3, record: { id: `q-${i}` }, why: [] }];
+  });
   ix.flush();
   const ruleId = Object.values(ix.table('patternAssignments') || {}).find((p) => p && p.adapterId === WA && JSON.stringify(p.pattern) === JSON.stringify(RULE_ONE))?.id || null;
   const rule2Id = Object.values(ix.table('patternAssignments') || {}).find((p) => p && p.adapterId === WA && p.pattern && p.pattern.rules && p.pattern.rules[0] && p.pattern.rules[0].value === 'Thread 2')?.id || null;
@@ -437,14 +449,16 @@ async function walkSnap(EM, tag) {
   e.start();
   const boot = e.pendingWindows().map(({ key, principal, kind }) => `${key}|${principal}|${kind}`).sort();
   e.stop();
-  return { first: JSON.stringify(first), totals: JSON.stringify(totals), boot, principals: principalsOf(first), rows: (first.conversations || []).length };
+  const m9 = (first.conversations || []).find((r) => r.key === `${WA}/m-9`), lifted = !!m9 && (m9.watchers || []).some((x) => x.principal.id === AG5.id && x.source === 'pattern');   // the legacy rule's watcher, lifted
+  return { first: JSON.stringify(first), totals: JSON.stringify(totals), boot, principals: principalsOf(first), rows: (first.conversations || []).length, lifted };
 }
 {
   const cut = await walkSnap(ENG, 'cut'), rel = await walkSnap(ENGrel, 'release');
   const diffP = cut.principals.filter(([k, v], i) => !rel.principals[i] || rel.principals[i][0] !== k || rel.principals[i][1] !== v).map(([k]) => k);
   const mixed = cut.principals.filter(([, v]) => /=send/.test(v) && /=draft/.test(v)).length;
-  ok(cut.rows > 0 && cut.boot.length > 0 && mixed > 0 && cut.first === rel.first && cut.totals === rel.totals && JSON.stringify(cut.boot) === JSON.stringify(rel.boot) && diffP.length === 0 && cut.principals.length === rel.principals.length,
-    `④a PARITY: the first read (${cut.rows} rows), the badge's totals and the boot plan (${cut.boot.length} windows) the same byte for byte as the release's road; every row's principals one by one (${cut.principals.length} rows, ${mixed} with principals at send AND at draft) — ${diffP.length ? 'DIFFER on ' + diffP.join(', ') : 'none differs'}`, { cutRows: cut.rows, relRows: rel.rows, boot: cut.boot.length, sameFirst: cut.first === rel.first, sameTotals: cut.totals === rel.totals });
+  const ruleWindow = cut.boot.some((b) => b.includes('|agent:agent-2|'));   // a boot window of the rule's own watcher, beside the account's
+  ok(cut.rows > 0 && cut.boot.length > 0 && ruleWindow && cut.lifted && rel.lifted && mixed > 0 && cut.first === rel.first && cut.totals === rel.totals && JSON.stringify(cut.boot) === JSON.stringify(rel.boot) && diffP.length === 0 && cut.principals.length === rel.principals.length,
+    `④a PARITY: the first read (${cut.rows} rows), the badge's totals and the boot plan (${cut.boot.length} windows) the same byte for byte as the release's road; every row's principals one by one (${cut.principals.length} rows, ${mixed} with principals at send AND at draft) — ${diffP.length ? 'DIFFER on ' + diffP.join(', ') : 'none differs'}; the legacy rule's lifted watcher and the rule's own boot window among them`, { cutRows: cut.rows, relRows: rel.rows, boot: cut.boot, mixed, ruleWindow, lifted: [cut.lifted, rel.lifted], sameFirst: cut.first === rel.first, sameTotals: cut.totals === rel.totals });
   // round 383 (3): RED — A MEMO HANDED TO ANOTHER ACCOUNT: the walk's first account's facts answered for every account, and factsFor
   // without its account test — the parity leg reads it as different
   const crossSrc = anchored(anchored(anchored(SRC,
@@ -524,7 +538,7 @@ async function countLeg(EM, tag) {
 function walkMemoCallers(src) {
   const code = String(src).replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((ln) => ln.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
   const out = [];
-  for (const m of code.matchAll(/viewCtx\([^)]*\{\s*walk:\s*true\s*\}\s*\)/g)) {
+  for (const m of code.matchAll(/\bwalk:\s*true\b/g)) {   // the ask itself, however its call is spelled (viewCtx(now(), { walk: true }) too)
     const at = Math.max(code.lastIndexOf('\n  function ', m.index), code.lastIndexOf('\n  async function ', m.index));
     const head = code.slice(at + 1, code.indexOf('\n', at + 1));
     const name = (head.match(/function (\w+)/) || [])[1] || '?';
