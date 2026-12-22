@@ -376,8 +376,8 @@ console.log('— settings tables');
     const VW = await import(pathToFileURL(path.join(REPO, 'src/lib/value-words.js')).href);
     const said = {}, faces = {};
     for (const lang of ['en', 'zh', 'ja']) {
-      const d = lang === 'en' ? {} : (await import(pathToFileURL(path.join(REPO, `src/lib/i18n-${lang}.js`)).href)).default;
-      const t = (k, prm) => String(Object.prototype.hasOwnProperty.call(d, k) ? d[k] : k).replace(/\{(\w+)\}/g, (all, n) => (prm && n in prm ? String(prm[n]) : all));
+      const dict = lang === 'en' ? {} : (await import(pathToFileURL(path.join(REPO, `src/lib/i18n-${lang}.js`)).href)).default;
+      const t = (k, prm) => String(Object.prototype.hasOwnProperty.call(dict, k) ? dict[k] : k).replace(/\{(\w+)\}/g, (all, n) => (prm && n in prm ? String(prm[n]) : all));
       said[lang] = ['', '872k', '872'].map((v) => VW.codexWindowWords(v, t));
       const w = require(path.join(REPO, 'src/harness-settings-words.js')).HARNESS_SETTINGS_WORDS.codex.rows.contextWindow;
       faces[lang] = [w.label, w.description, ...w.details, w.placeholder, w.options['']].map((k) => t(k));
