@@ -565,20 +565,29 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   { const c = redOf('RED W9', [['throw notSaved(REVOKE_NOT_SAVED, e); }   // r14486 R2', 'throw e; }   // r14486 R2']]);
     if (c) { const x = await revMiss(c, 'red'); ok(x.failed >= 1 && x.code === 'failed' && x.refused, 'RED W9 (the release\'s words over the changed state — the placed failure applied): «could not be written» while the caller is already refused here', x); } }
   // W12 + W13 — 主开发 r14525: a take-back or a put-back touches ONLY the row its own call left. A SLOW storage: the completing side's
-  // pairing write is HELD and its landing MISSES BY ITS BOUND (PLACED — its durable() bound 300 ms, every later one 60 s, as M2's r8102
-  // form; never a failed write, which answers every waiter); in that window a person acts on the same row (W12: a REVOKE of a re-paired
+  // pairing write is HELD and its landing MISSES BY ITS BOUND (PLACED, missAfterTheAct; never a failed write, which answers every
+  // waiter); in that window a person acts on the same row (W12: a REVOKE of a re-paired
   // peer; W13: a SECOND completion re-pairing a new peer's row in place). The newer act's row stands — a revoke takes effect at once and
   // nothing gives it back — and lands once the storage answers
+  // THE WINDOW IS MADE, never timed (主开发 r15414): the first landing asked of W is waited for with no bound of its own, and misses by the
+  // writer's own bound only when the scene says so, its act already made; every later one waits 60 s, as M2's r8102 form. The bound ran
+  // 300 ms from the call: a loaded machine passed it before the act (759d21ba8-20261222074959-both, load 52 to 59) — the put-back came
+  // first, the revoke after it, and RED W12 read a row nothing had been given back to
+  const missAfterTheAct = (W) => {
+    let asks = 0, acted; const act = new Promise((r) => { acted = r; }), d0 = W.durable, whole = (f, o) => d0(f, { ...o, timeoutMs: 60000 });
+    W.durable = (f, o = {}) => { if (asks++) return whole(f, o); whole(f, o); return act.then(() => d0(f, { ...o, timeoutMs: 20 })); };   // asked at once all the same: its write goes to the thread, and is held there
+    return acted;
+  };
   const raceScene = async (Mod, tag, kind) => {
     const dir = dirOf('w12-' + tag); const file = plant(dir); const W = mkW();
     const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
     if (kind === 'revoke') await S.pair('ci', pairArgs());   // an existing peer, landed
-    let asks = 0; const d0 = W.durable; W.durable = (f, o = {}) => d0(f, { ...o, timeoutMs: asks++ === 0 ? 300 : 60000 });   // PLACED: the first landing's bound short
+    const missNow = missAfterTheAct(W);   // PLACED: the first landing misses once the act is made
     SAND.clearApplied(CF); SAND.holdUntil(CF);
     const p = S.pair('ci', { ...pairArgs(), restoreOnMiss: true }); p.catch(() => { });   // the completing side's pairing
     await until(() => holds(CF) >= 1, 5000);   // its write held on the thread
     const later = kind === 'revoke' ? S.revoke('ci', PEER.id) : S.pair('ci', { ...pairArgs(), restoreOnMiss: true });   // the act in the window
-    later.catch(() => { });
+    later.catch(() => { }); missNow();
     let err = null; try { await p; } catch (e) { err = e; }   // its bound passes while the write is held: the miss
     const c = S.caller('ci', PEER.id);
     const r = { held: holds(CF), code: err && err.code, notOnDisk: !!(err && err.notOnDisk), revoked: !!(c && c.revokedAt), oldRefused: !!c && S.keyOf(c) === null, credGone: !!c && !c.tokenEnc && !c.tokenHash && !c.outEnc, row: !!c, gen: c ? c.generation : null };   // credGone: a revoked row holds no credential (r14682: the group put-back)
@@ -606,12 +615,13 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
     const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
     await S.pair('ci', pairArgs());   // the existing peer, landed
     const c0 = S.caller('ci', PEER.id) || {}; const oldEnc = c0.tokenEnc, oldOut = c0.outEnc;
-    let asks = 0; const d0 = W.durable; W.durable = (f, o = {}) => d0(f, { ...o, timeoutMs: asks++ === 0 ? 300 : 60000 });   // PLACED: the re-pair's landing bound short
+    const missNow = missAfterTheAct(W);   // PLACED: the re-pair's landing misses once the act is made
     SAND.clearApplied(CF); SAND.holdUntil(CF);
     const p = S.pair('ci', { ...pairArgs(), restoreOnMiss: true }); p.catch(() => { });
     await until(() => holds(CF) >= 1, 5000);
     const ed = S.setDelivery('ci', PEER.id, EDITED); ed.catch(() => { });   // a person's delivery edit inside the window
     S.noteCall('ci', PEER.id, CALLED);   // the peer's call inside the window
+    missNow();
     let err = null; try { await p; } catch (e) { err = e; }
     const c = S.caller('ci', PEER.id) || {};
     const r = { held: holds(CF), code: err && err.code, oldBack: c.tokenEnc === oldEnc && c.outEnc === oldOut && c.generation === 1, editKept: (c.delivery || {}).replyUrl === EDITED.replyUrl, callKept: c.lastCallAt === CALLED };
@@ -635,11 +645,12 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
     const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
     await S.pair('ci', pairArgs());   // the existing peer, landed (the old address and name)
     const c0 = S.caller('ci', PEER.id) || {}; const oldEnc = c0.tokenEnc, oldUrl = (c0.delivery || {}).replyUrl, oldName = c0.name;
-    let asks = 0; const d0 = W.durable; W.durable = (f, o = {}) => d0(f, { ...o, timeoutMs: asks++ === 0 ? 300 : 60000 });   // PLACED: the first re-pair's landing bound short
+    const missNow = missAfterTheAct(W);   // PLACED: the first re-pair's landing misses once the act is made
     SAND.clearApplied(CF); SAND.holdUntil(CF);
     const p = S.pair('ci', { ...pairArgs(), ...MOVED, restoreOnMiss: true }); p.catch(() => { });   // completion one: a NEW address and name
     await until(() => holds(CF) >= 1, 5000);   // its write held on the thread
     const later = second ? S.pair('ci', { ...pairArgs(), ...MOVED, restoreOnMiss: true }) : null; if (later) later.catch(() => { });   // completion two: the same new address
+    missNow();
     let err = null; try { await p; } catch (e) { err = e; }   // its bound passes while the write is held: the miss
     const c = S.caller('ci', PEER.id) || {};
     const r = { held: holds(CF), code: err && err.code, gen: c.generation, oldCred: c.tokenEnc === oldEnc, newUrl: (c.delivery || {}).replyUrl === MOVED.replyUrl, oldUrlBack: (c.delivery || {}).replyUrl === oldUrl, newName: c.name === MOVED.name, oldNameBack: c.name === oldName };
@@ -660,12 +671,12 @@ console.log('⑤ B-574d «webhook»: callers.json and the pending codes ride the
   const regRace = async (Mod, tag, act) => {
     const dir = dirOf('w15-' + tag); const file = plant(dir); const W = mkW();
     const S = Mod.callersStore(dir, { secrets: box, writer: W }); S.paths();
-    let asks = 0; const d0 = W.durable; W.durable = (f, o = {}) => d0(f, { ...o, timeoutMs: asks++ === 0 ? 300 : 60000 });   // PLACED: the registration's landing bound short
+    const missNow = missAfterTheAct(W);   // PLACED: the registration's landing misses once the act is made
     SAND.clearApplied(CF); SAND.holdUntil(CF);
     const p = S.register('ci', { name: 'w15 made-up bot', auth: 'bearer', delivery: { mode: 'none' } }); p.catch(() => { });
     const id = (S.callersRaw('ci').find((x) => x.name === 'w15 made-up bot') || {}).id;   // the row in memory from its call
     await until(() => holds(CF) >= 1, 5000);
-    const later = act === 'rotate' ? S.rotate('ci', id) : S.setDelivery('ci', id, { mode: 'poll' }); later.catch(() => { });
+    const later = act === 'rotate' ? S.rotate('ci', id) : S.setDelivery('ci', id, { mode: 'poll' }); later.catch(() => { }); missNow();
     let err = null; try { await p; } catch (e) { err = e; }
     const c = id ? S.caller('ci', id) : null;
     const r = { act, held: holds(CF), code: err && err.code, row: !!c, gen: c ? c.generation : null };
