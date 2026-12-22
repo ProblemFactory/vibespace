@@ -116,7 +116,7 @@ function sessionNameMap(app) {
     const cwdFolder = s.cwd ? String(s.cwd).replace(/\/+$/, '').split('/').pop() : '';
     const name = custom || s.name || s.webuiName || cwdFolder || '';
     if (!name) continue;
-    if (s.backendSessionId) out[s.backendSessionId] = name;
+    if (s.backendSessionId && !s.early?.fork) out[s.backendSessionId] = name;   // row B-34bd: a waiting fork shows its source's id
     if (s.webuiId) out[s.webuiId] = name;
   }
   return out;

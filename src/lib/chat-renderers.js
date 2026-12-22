@@ -1340,7 +1340,7 @@ class ChatRenderers {
         const s = this._resolvePeerSession(msg.peerFrom);
         showContextMenu(e.clientX, e.clientY, [
           { label: t('Open session'), action: () => this._jumpToPeer(msg.peerFrom) },
-          ...(s ? [{ label: t('Session properties'), action: () => this.app.openSessionProps(s.webuiId || s) }] : []),
+          ...(s ? [{ label: t('Session properties'), action: () => this.app.openSessionProps(s) }] : []),
           { label: t('Copy sender name'), action: () => copyText(msg.peerFrom) },
         ]);
         if (!s) track('peer-menu-unresolved', { name: String(msg.peerFrom || '').slice(0, 40) });

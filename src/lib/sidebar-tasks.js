@@ -6,7 +6,7 @@ import { valueWord } from './value-words.js'; // lane ui-language: the board's s
 import { mergePendingBind, pendingBindVerdict, sweepPendingBinds } from './fork-groups.js';
 import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
-import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
+import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
 import { applyTasksDelta, applyStatusDelta, frameStep, fetchVerdict, metaChanged, listVerdict } from '../task-delta.js'; // PURE (lane task-group-fanout): a broadcast is a DELTA in the hub's order
 import { pressResumeGroup } from './resume-pacer.js'; // lane resume-all-paced (L1): the group's button paces its resumes
 
@@ -179,13 +179,16 @@ export function installSidebarTasks(SidebarClass) {
     }).catch(() => { }).finally(() => { this._statusFetching = false; });
   };
 
+  /** row B-34bd: the key a conversation's status is kept by — none for a fork that still shows its source's: what it says of itself before its first
+   *  message the hub files under the source's key (agent-routes/status.js), and there it stays the source's; what a person sets on its row is under `webui:<id>` */
+  proto._statusKeyOf = function(s) { return s && s.early && s.early.fork && liveIdOf(s) ? null : this._getSessionStateKey(s); };
   proto._sessionStatusKeyFor = function(sessionOrKey) {
     // Write to the key an EXISTING record lives under — the agent keys its
     // record webui:<serverId> until the backend id exists, and a user
     // override must land on THAT record (a second record under the state key
     // would silently skip override detection).
     const sts = this._sessionStatuses || {};
-    const key = this._getSessionStateKey(sessionOrKey);
+    const key = this._statusKeyOf(sessionOrKey);
     if (key && sts[key]) return key;
     const webuiId = sessionOrKey && typeof sessionOrKey === 'object' ? (sessionOrKey.webuiId || sessionOrKey.id) : null;
     if (webuiId && sts['webui:' + webuiId]) return 'webui:' + webuiId;
@@ -194,7 +197,7 @@ export function installSidebarTasks(SidebarClass) {
 
   proto.getSessionStatus = function(sessionOrKey) {
     const sts = this._sessionStatuses || {};
-    const key = this._getSessionStateKey(sessionOrKey);
+    const key = this._statusKeyOf(sessionOrKey);
     if (key && sts[key]) return sts[key];
     const webuiId = sessionOrKey && typeof sessionOrKey === 'object' ? (sessionOrKey.webuiId || sessionOrKey.id) : null;
     return (webuiId && sts['webui:' + webuiId]) || null;
@@ -297,7 +300,7 @@ export function installSidebarTasks(SidebarClass) {
       if (live && !entry.seen) entry.seen = true;
       if (v.wait) continue; // not listed yet / id not adopted yet / still the fork source's id
       this._pendingTaskBinds.delete(webuiId);
-      for (const taskId of v.taskIds) this._taskBind(taskId, v.sessionKey);
+      for (const taskId of v.taskIds) this._taskBind(taskId, v.sessionKey, webuiId);   // the START's own add, landing late (row B-34bd): nobody taken out since that start comes back by it
     }
     // sweep entries whose session vanished without ever being LISTED (a
     // listed-then-gone one was dropped above by the verdict)
@@ -413,6 +416,7 @@ export function installSidebarTasks(SidebarClass) {
         // engineer reading the report — NOTHING. Always name the status, and
         // leave a telemetry breadcrumb so it is diagnosable after the fact.
         if (data && data.code === 'TASK_GROUPS_UNREAD') { showToast(tr("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do."), { type: 'error' }); if (!this._tasksUnread) this._fetchTasks(); return null; }   // THE STORE HELD UNREAD: worded HERE, in the person's language (主开发 00:41Z (c)); the mirror learns the hold
+        if (data && data.code === 'row_ended') { showToast(tr('This fork ended before its first message — the Task Group was not changed.'), { type: 'error' }); return null; }   // row B-34bd: its row still showed its source's name
         if (data && data.code === 'EVSARCHIVEBUSY') { showToast(tr('The Activity log is still being written to its storage — nothing was changed. Try again in a moment.'), { type: 'error' }); return null; }   // B-0248 step 3 (c) (r2104): a delete refused while an Activity-log append is on its way
         if (data && data.code === 'EVSIMPORTSTOPPED' && Array.isArray(data.applied) && data.applied.length) { showToast(tr('VibeSpace was stopping before this import finished. Already applied: {applied}. Import the same file again once VibeSpace is back.', { applied: data.applied.join(', ') }), { type: 'error' }); return null; }   // 主开发 r13320 (3): applied when the exit began
         if (data && data.code === 'EVSIMPORTSTOPPED') { showToast(tr('VibeSpace was stopping — nothing of this import was applied. Import it again once VibeSpace is back.'), { type: 'error' }); return null; }   // B-574d, the import doors (主开发 r13005): an import still waiting its turn when the hub stopped
@@ -481,15 +485,20 @@ export function installSidebarTasks(SidebarClass) {
     if (data?.success && Array.isArray(this._tasks)) this._tasks = this._tasks.filter((t) => t.id !== id);
     return data;
   };
-  proto._taskBind = function(id, sessionOrKey) {
+  // row B-34bd: a press says WHICH LIVE SESSION it was made on (`webuiId`) beside the row's key — a fork's row carries its source's key until its
+  // first input, and one that has no id yet has no key a list could keep: the hub names the member (task-groups-wiring memberPress).
+  // `fork`: the row is a fork that still shows its source's key — where that session has ended meanwhile the hub refuses (row_ended): the key would name the source.
+  // `start` (a live session's id): the add this page owes a conversation it started in the group (_processPendingTaskBinds)
+  const rowOf = (s) => { const webuiId = liveIdOf(s); return webuiId ? { webuiId, ...(s.early && s.early.fork ? { fork: true } : {}) } : {}; };
+  proto._taskBind = function(id, sessionOrKey, start = null) {
     const sessionKey = this._getSessionStateKey(sessionOrKey);
     if (!sessionKey) return;
-    return this._taskApi('POST', `/api/tasks/${encodeURIComponent(id)}/bind`, { sessionKey });
+    return this._taskApi('POST', `/api/tasks/${encodeURIComponent(id)}/bind`, { sessionKey, ...(start ? { webuiId: start, start } : rowOf(sessionOrKey)) });
   };
   proto._taskUnbind = function(id, sessionOrKey) {
     const sessionKey = this._getSessionStateKey(sessionOrKey);
     if (!sessionKey) return;
-    return this._taskApi('POST', `/api/tasks/${encodeURIComponent(id)}/unbind`, { sessionKey });
+    return this._taskApi('POST', `/api/tasks/${encodeURIComponent(id)}/unbind`, { sessionKey, ...rowOf(sessionOrKey) });
   };
   // Folders are {path, recursive} records; tolerate legacy bare strings (and a
   // glob tail `/x/**` = the recursive switch — PURE folderOf).
@@ -559,29 +568,56 @@ export function installSidebarTasks(SidebarClass) {
 
   // ── Resolvers ──
 
-  // All session state keys of a task: explicit tags + auto-include by folder.
-  // recursive:true → a session whose cwd is UNDER the folder counts; false →
-  // only an exact cwd match (the old behavior was always recursive).
-  // THE folder-match rule — the single client-side implementation (mirrors the
-  // server's groupsForSession): a session matches a folder by cwd OR the
-  // symlink-resolved realCwd the HUB stamped — the latter only for the hub's own
-  // conversations (B-df5f: task-membership membershipCwds; a row merged with
-  // another machine's live session keeps no hub real path). Board, Task View and
-  // the expanded card must all agree, so they all call this.
-  proto._sessionFolderMatch = function(s, folderRecs) {
-    // Remote webui sessions carry the merged DISPLAY cwd "<host>: /path"
-    // (the sidebar's grouping key) — strip the label before comparing or
-    // every remote session fails folder-match while the server's
-    // groupsForSession (which sees the raw cwd) says it belongs (B-b87b:
-    // board membership and injected context disagreed for remote sessions).
-    const cwds = membershipCwds({ cwd: stripCwdHostLabel(s.cwd), realCwd: s.realCwd, hostRealCwd: s.hostRealCwd, host: s.host });
-    for (const f of folderRecs) {
-      if (!folderOnHost(f, s.host)) continue;   // B-06de: a hub row for the hub's conversations, `R::/x` for machine R's (the server's rule)
-      for (const c of cwds) {
-        if (insideFolder(c, f)) return true;
-      }
+  /** row B-34bd: LEAVING IS REAL ON THE PAGE TOO — the page asks THE HUB'S ONE QUESTION (task-membership isMemberOf) with the hub's facts: the group's list,
+   *  whom somebody took out of it (the answer's `left`: their names, leftOutOf), its folders; and of a conversation its names, its folder, and `early` (the live
+   *  row's fact while it has no id of its own): a fork that still shows its source's id, the groups it was started in. So the board and the rights say one thing. */
+  const leftSets = new WeakMap();
+  const rowAsks = new WeakMap();
+  proto._leftSet = function(task) {
+    const left = task && task.left;
+    if (!Array.isArray(left) || !left.length) return new Map();
+    let set = leftSets.get(left); if (!set) leftSets.set(left, set = new Map(leftOutOf(left).map((k) => [k, 'person'])));
+    return set;
+  };
+  /** whom an ask about `s` (a row, a raw live session, or a name) speaks of → { keys: the names it is known by, own: a waiting fork's own, `webui:<id>`, started } */
+  proto._askOf = function(s) {
+    const id = liveIdOf(s), early = (id && s.early) || null, live = id ? `webui:${id}` : null, own = early && early.fork ? live : null;
+    return { own, keys: [own ? null : live, this._getSessionStateKey(s), this._getLegacySessionId(s)].filter(Boolean), started: early && early.started && early.started.length ? new Set(early.started) : null };
+  };
+  /** A ROW'S NAME AMONG THE MEMBERS: its live session's while it has no id of its own (a fork's row shows its source's key, so by the key two rows are one), else its key */
+  proto._memberKey = function(s) { const id = liveIdOf(s); return id && s.early ? `webui:${id}` : this._getSessionStateKey(s); };
+  /** a group as isMemberOf reads it; `many`: asked for a whole list of rows (the names as a Set, the folders read once) */
+  proto._groupFacts = function(task, many = false) {
+    const list = (task && task.sessions) || [], dirs = many ? this._memberFolderRecs(task) : null;
+    return { id: task && task.id, sessions: many ? new Set(list) : { has: (k) => list.includes(k) }, left: this._leftSet(task), dirs: () => dirs || this._memberFolderRecs(task) };
+  };
+  /** THE FOLDERS A CONVERSATION IS LOOKED FOR IN — its cwd, or the symlink-resolved realCwd the HUB stamped (the latter only for the hub's own conversations: B-df5f,
+   *  task-membership membershipCwds — a row merged with another machine's live session keeps no hub real path). Remote webui sessions carry the merged DISPLAY cwd
+   *  "<host>: /path" (the sidebar's grouping key): the label is stripped before comparing, or every remote session fails the folder rows while the server, which
+   *  sees the raw cwd, says it belongs (B-b87b). WHICH rows are of its machine: isMemberOf (folderOnHost, B-06de). */
+  proto._cwdsOf = (s) => membershipCwds({ cwd: stripCwdHostLabel(s.cwd), realCwd: s.realCwd, hostRealCwd: s.hostRealCwd, host: s.host });
+  /** HOW `s` is of `task`: 'listed' (the list holds it, or it was started here and has no id a list could hold), 'folder', or '' — it is not */
+  proto._membership = function(task, s, g = this._groupFacts(task), ask = this._askOf(s), cwds = s ? this._cwdsOf(s) : []) {
+    if (!s || !isMemberOf(g, { ...ask, cwds, hostId: s.host })) return '';
+    return (ask.started && ask.started.has(g.id)) || askedAs(g, ask.keys, ask.own).names.some((k) => g.sessions.has(k)) ? 'listed' : 'folder';
+  };
+  proto._takenOutOf = function(task, s) { const g = this._groupFacts(task), a = this._askOf(s); return g.left.size > 0 && askedAs(g, a.keys, a.own).marks.some((k) => g.left.has(k)); };
+  proto._listedIn = function(task, s) { return this._membership(task, s) === 'listed'; };
+  /** THE MEMBERS OF `task` among `sessions` → Map (a member's name → { s: its row, or null, via: 'listed' | 'folder' }), the list's own order first. Every reader
+   *  that draws or counts members asks this: two rows of one key (a fork and its source) are two members. A name of the list that no row bears stays (`s` null) */
+  proto._membersOf = function(task, sessions) {
+    const g = this._groupFacts(task, true), at = new Map(), rest = [], out = new Map();
+    let rows = sessions ? rowAsks.get(sessions) : []; if (!rows || rows.length !== (sessions || []).length) rowAsks.set(sessions, rows = sessions.map((s) => s && [s, this._askOf(s), this._cwdsOf(s)]));   // a board asks one list for every group; a merge makes a new list
+    for (const row of rows) {
+      if (!row) continue;
+      const [s, ask, cwds] = row, via = this._membership(task, s, g, ask, cwds);
+      if (!via) continue;
+      const hit = [this._memberKey(s), { s, via }], names = (ask.own ? [ask.own] : ask.keys).filter((k) => g.sessions.has(k));   // a fork stands for itself, never for its source's entry
+      if (names.length) for (const k of names) at.set(k, hit); else rest.push(hit);
     }
-    return false;
+    for (const k of (task && task.sessions) || []) { const hit = at.get(k); if (hit) out.set(hit[0], hit[1]); else out.set(k, { s: null, via: 'listed' }); }
+    for (const [k, m] of rest) out.set(k, m);
+    return out;
   };
 
   /** B-06de: a group's folder rows FOR MEMBERSHIP, machine-scoped (task-membership memberFolders over the answer's ctx rows +
@@ -608,15 +644,15 @@ export function installSidebarTasks(SidebarClass) {
     const hubRows = this._memberFolderRecs(task).filter((f) => f.host == null);
     const all = allSessions || this._allSessions || [], out = [];
     if (!hubRows.length || !all.length) return out;
-    const keys = this._getTaskSessionKeys(task, all);
+    const g = this._groupFacts(task, true);
     for (const s of all) {
-      if (!s || !onOtherMachine(s.host) || keys.has(this._getSessionStateKey(s)) || keys.has(s.sessionId)) continue;
-      const cwds = membershipCwds({ cwd: stripCwdHostLabel(s.cwd), realCwd: s.realCwd, hostRealCwd: s.hostRealCwd, host: s.host });   // the page's one rule's facts (B-16d7: that machine's own real folder too)
+      if (!s || !onOtherMachine(s.host) || this._membership(task, s, g) || this._takenOutOf(task, s)) continue;   // taken out is no loss of the rule's
+      const cwds = this._cwdsOf(s);   // the page's one rule's facts (B-16d7: that machine's own real folder too)
       for (const f of hubRows) {
         if (!cwds.some((c) => insideFolder(c, f))) continue;
         let o = out.find((x) => x.path === f.path && x.host === String(s.host));
         if (o) o.n++; else { o = { path: f.path, host: String(s.host), n: 1 }; out.push(o); }
-        if (withKeys) (o.keys || (o.keys = [])).push(this._getSessionStateKey(s));
+        if (withKeys) (o.keys || (o.keys = [])).push(this._memberKey(s));
       }
     }
     return out;
@@ -641,39 +677,22 @@ export function installSidebarTasks(SidebarClass) {
     return m ? `${this._hostNameOf(m[1]) || m[1]}: ${m[2]}` : String(p || '');
   };
 
-  proto._getTaskSessionKeys = function(task, allSessions) {
-    const result = new Set(task.sessions || []);
-    const folders = this._memberFolderRecs(task);
-    for (const s of allSessions || []) {
-      const sessionKey = this._getSessionStateKey(s);
-      if (result.has(sessionKey) || result.has(s.sessionId)) continue;
-      if (this._sessionFolderMatch(s, folders)) result.add(sessionKey);
-    }
-    return result;
-  };
+  /** the members' names (each row's own, _memberKey) */
+  proto._getTaskSessionKeys = function(task, allSessions) { return new Set(this._membersOf(task, allSessions).keys()); };
 
   // Tasks this session is EXPLICITLY tagged with (folder-derived membership is
   // dynamic and not toggleable from the bind popover).
-  proto._getSessionTasks = function(sessionOrKey) {
-    const stateKey = this._getSessionStateKey(sessionOrKey);
-    const legacyId = this._getLegacySessionId(sessionOrKey);
-    return (this._tasks || []).filter(t =>
-      (t.sessions || []).includes(stateKey) || (legacyId && (t.sessions || []).includes(legacyId)));
-  };
+  proto._getSessionTasks = function(sessionOrKey) { return (this._tasks || []).filter((t) => this._listedIn(t, sessionOrKey)); };
 
   // Task Groups this session BELONGS to — explicit tag OR auto-include folder
-  // match (_sessionFolderMatch: cwd, or the hub-stamped realCwd for the hub's
-  // own conversations — task-membership membershipCwds). Mirrors the board's
-  // _getTaskSessionKeys and the server's groupsForSession, so Task View
+  // match of one nobody took out (_membership: the hub's one question). The board's
+  // _membersOf and the server's groupsForSession ask the same, so Task View
   // membership matches Group view. Excludes archived. (Distinct from
   // _getSessionTasks, which is tag-only for the toggleable bind popover.)
   proto._getSessionTaskGroups = function(s) {
-    const stateKey = this._getSessionStateKey(s);
-    const legacyId = this._getLegacySessionId(s);
     return (this._tasks || []).filter(t => {
       if (t.archived) return false;
-      if ((t.sessions || []).includes(stateKey) || (legacyId && (t.sessions || []).includes(legacyId))) return true;
-      return this._sessionFolderMatch(s, this._memberFolderRecs(t));
+      return !!this._membership(t, s);   // row B-34bd: the hub's one question — no folder brings back who was taken out
     });
   };
 
@@ -686,26 +705,12 @@ export function installSidebarTasks(SidebarClass) {
     const statuses = this._sessionStatuses || {};
     const anyStatus = Object.keys(statuses).length > 0;
     if (!waitingKeys.size && !task.attention && !anyStatus) return { waiting: 0, blocked: 0, declared: null };
-    const keys = this._getTaskSessionKeys(task, allSessions || this._allSessions || []);
-    // Declared-blocked keys: a brand-new session's status is keyed webui:<id>
-    // until its backend id exists — resolve those onto state keys so the task
-    // badge counts them too.
-    const blockedKeys = new Set();
-    for (const [k, r] of Object.entries(statuses)) {
-      if (r?.state !== 'blocked') continue;
-      if (k.startsWith('webui:')) {
-        // resolve against the MERGED list — _getTaskSessionKeys derives its
-        // keys from the same objects, so this is the matching key space
-        const id = k.slice(6);
-        const merged = (allSessions || this._allSessions || []).find(s => s.webuiId === id || s.id === id);
-        const sk = merged && this._getSessionStateKey(merged);
-        blockedKeys.add(sk || k);
-      } else blockedKeys.add(k);
-    }
     let waiting = 0, blocked = 0;
-    for (const k of keys) {
-      if (waitingKeys.has(k)) waiting++;
-      if (blockedKeys.has(k)) blocked++; // agent/user-declared blocked feeds the task badge
+    // row B-34bd: each member by ITS OWN name (_memberKey: the one a window's blink is told by, app getWaitingSessionKeys) and its own status record, as its card
+    // reads it — a brand-new conversation's is under webui:<id>; a source that was taken out never raises the badge for its fork, nor the other way round
+    for (const [name, m] of this._membersOf(task, allSessions || this._allSessions || [])) {
+      if (waitingKeys.has(name)) waiting++;
+      if ((m.s ? this.getSessionStatus(m.s) : statuses[name])?.state === 'blocked') blocked++; // agent/user-declared blocked feeds the task badge
     }
     return { waiting, blocked, declared: task.attention || null };
   };
@@ -876,8 +881,7 @@ export function installSidebarTasks(SidebarClass) {
       return st.state;
     }
     if (!isLive) return null;
-    const sKey = `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId || ''}`;
-    return waiting.has(sKey) ? 'needs-input' : 'working';
+    return waiting.has(this._waitKeyOf(s)) ? 'needs-input' : 'working';
   };
 
   // Task View sort rank: urgency dominates (mode 'urgency'), or status dominates
@@ -1013,14 +1017,6 @@ export function installSidebarTasks(SidebarClass) {
     if (this._boardView === 'tasks') { this._renderTaskViewFlat(sessions); return; }
     // Observer must exist before _observeFolder calls (see _renderGrouped)
     this._setupLazyFolders();
-    const sessionById = new Map();
-    for (const s of sessions) {
-      sessionById.set(this._getSessionStateKey(s), s);
-      if (s.sessionId) sessionById.set(s.sessionId, s);
-      const legacyId = this._getLegacySessionId(s);
-      if (legacyId) sessionById.set(legacyId, s);
-    }
-
     const assignedIds = new Set();
 
     const addRow = document.createElement('div');
@@ -1056,9 +1052,8 @@ export function installSidebarTasks(SidebarClass) {
     else this.listEl.appendChild(addRow);
 
     for (const task of this._taskBoardOrder()) {
-      const keys = this._getTaskSessionKeys(task, sessions);
-      const taskSessions = [...keys].map(id => sessionById.get(id)).filter(Boolean);
-      keys.forEach(id => assignedIds.add(id));
+      const members = this._membersOf(task, sessions), taskSessions = [...members.values()].map((m) => m.s).filter(Boolean);
+      members.forEach((m, id) => assignedIds.add(id));
       const attn = this._taskAttention(task, sessions);
 
       const groupEl = document.createElement('div');
@@ -1158,7 +1153,7 @@ export function installSidebarTasks(SidebarClass) {
           const sessionKey = e.dataTransfer.getData('application/x-session-key');
           const sessionId = e.dataTransfer.getData('application/x-session-id');
           if (folderPath) this._taskAddFolder(task.id, folderHost ? `${folderHost}::${folderPath}` : folderPath);
-          else if (sessionKey || sessionId) this._taskBind(task.id, sessionKey || sessionId);
+          else if (sessionKey || sessionId) this._taskBind(task.id, sessionKey ? { sessionKey, webuiId: e.dataTransfer.getData('application/x-webui-id'), early: { fork: !!e.dataTransfer.getData('application/x-waiting-fork') } } : sessionId);
         });
       };
       _setupTaskDrop(groupEl);
@@ -1185,7 +1180,7 @@ export function installSidebarTasks(SidebarClass) {
     }
 
     // Untagged
-    const untagged = sessions.filter(s => !assignedIds.has(this._getSessionStateKey(s)) && !assignedIds.has(s.sessionId));
+    const untagged = sessions.filter(s => !assignedIds.has(this._memberKey(s)));
     if (untagged.length > 0) {
       const groupEl = document.createElement('div'); groupEl.className = 'folder-group';
       const collapseKey = 'group:__ungrouped__';
@@ -1215,16 +1210,10 @@ export function installSidebarTasks(SidebarClass) {
 
   proto._renderMobileTaskList = function(sessions) {
     const MOBILE_ICON_TASK = '<svg class="mobile-folder-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M5 6h6M5 9h6M5 12h3"/></svg>';
-    const sessionById = new Map();
-    for (const s of sessions) {
-      sessionById.set(this._getSessionStateKey(s), s);
-      sessionById.set(s.sessionId, s);
-    }
     const assignedIds = new Set();
     for (const task of this._taskBoardOrder()) {
-      const keys = this._getTaskSessionKeys(task, sessions);
-      const taskSessions = [...keys].map(id => sessionById.get(id)).filter(Boolean);
-      keys.forEach(id => assignedIds.add(id));
+      const members = this._membersOf(task, sessions), taskSessions = [...members.values()].map((m) => m.s).filter(Boolean);
+      members.forEach((m, id) => assignedIds.add(id));
       const liveCount = taskSessions.filter(s => s.status === 'live' || s.status === 'tmux').length;
       const attn = this._taskAttention(task, sessions);
       const card = document.createElement('div'); card.className = 'mobile-folder-card';
@@ -1244,7 +1233,7 @@ export function installSidebarTasks(SidebarClass) {
     // Untagged: list ACTIVE ones only — since 2.47 the tasks tab gets the
     // UNFILTERED session list (thousands of stopped) and the mobile drill-down
     // has no pagination; rendering them all would freeze the phone.
-    const untaggedAll = sessions.filter(s => !assignedIds.has(this._getSessionStateKey(s)) && !assignedIds.has(s.sessionId));
+    const untaggedAll = sessions.filter(s => !assignedIds.has(this._memberKey(s)));
     const untagged = untaggedAll.filter(s => s.status === 'live' || s.status === 'tmux');
     const untaggedStopped = untaggedAll.length - untagged.length;
     if (untagged.length > 0 || untaggedStopped > 0) {

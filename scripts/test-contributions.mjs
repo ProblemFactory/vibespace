@@ -403,8 +403,7 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
       items.push({
         label: tr('Task Groups'),
         children: groups.map(t => ({
-          label: (explicitIds.has(t.id) ? '✓ ' : folderIds.has(t.id) ? '◇ ' : ' ') + t.title + (!explicitIds.has(t.id) && folderIds.has(t.id) ? tr(' (folder)') : ''),
-          disabled: !explicitIds.has(t.id) && folderIds.has(t.id),
+          label: (explicitIds.has(t.id) ? '✓ ' : folderIds.has(t.id) ? '◇ ' : ' ') + t.title + (!explicitIds.has(t.id) && folderIds.has(t.id) ? tr(' (folder)') : ''),   // row B-34bd: never greyed — one that is in by a folder is taken out here too
         })),
       });
     }
@@ -501,8 +500,7 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
         menuItems.push({
           label: t('Task Groups'),
           children: groups.map((tg) => ({
-            label: (explicitIds.has(tg.id) ? '✓ ' : folderIds.has(tg.id) ? '◇ ' : ' ') + tg.title + (!explicitIds.has(tg.id) && folderIds.has(tg.id) ? t(' (folder)') : ''),
-            disabled: !explicitIds.has(tg.id) && folderIds.has(tg.id),
+            label: (explicitIds.has(tg.id) ? '✓ ' : folderIds.has(tg.id) ? '◇ ' : ' ') + tg.title + (!explicitIds.has(tg.id) && folderIds.has(tg.id) ? t(' (folder)') : ''),   // row B-34bd: never greyed — one that is in by a folder is taken out here too
             kind: act('groups'),
           })),
         });

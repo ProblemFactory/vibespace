@@ -99,7 +99,7 @@ const os = require('os');
 const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
-const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
 // lane cli-call-timeouts: one TASK.md mirror write's bound (each op through SafeFs / fs.promises) and the retry after a miss
 const MIRROR_BOUND_MS = 10000;
@@ -108,6 +108,8 @@ const MIRROR_RETRY_MS = 30000;
 // asks between two rebuilds — one per distinct (session key, cwd + its realpath, spawned-into ids) asked, i.e. every live
 // and discovered session × its cwds — and is CLEARED at the cap (an answer is recomputed, never wrong)
 const MEMBER_RESULTS_MAX = 2048;
+// row B-34bd: an add that may not undo who took the conversation out (task-membership leftWithout) — refused by name, nothing written
+const takenOut = (by) => Object.assign(new Error(by === 'person' ? 'a person took this conversation out of that Task Group — only a person puts it back' : 'this conversation was taken out of that Task Group after it was started — adding it again is a new add, not its start\'s'), { code: 'taken_out' });
 // B-55dc: the membership facts' reader when the store has no SafeFs worker (suites; an embedded store) — fs.promises, the
 // libuv pool, never a sync call on the main thread
 const MEMBER_FALLBACK = Object.freeze({
@@ -119,13 +121,13 @@ const MEMBER_FALLBACK = Object.freeze({
 const DECIDE_BOUND_MS = 1500;
 // task-context's own rooted rule (src/task-context.js isRooted): a rooted row resolves without the disk
 const ROOTED_ROW = (p) => p.startsWith('/') || p === '~' || p.startsWith('~/') || TC.isRemote(p);
-// what membership READS, per record, in store order: its key, id, archived, createdAt (the answer's order), sessions[] and
-// its Context rows (the discover folders). A store write that moves none of it (a progress line, a title, a note, a
+// what membership READS, per record, in store order: its key, id, archived, createdAt (the answer's order), sessions[], who was taken
+// out (`left`, row B-34bd) and its Context rows (the discover folders). A store write that moves none of it (a progress line, a title, a note, a
 // backlog item) keeps the index; this is the split of the revision — by what membership reads, never by a list of writers
 // (a writer added later that forgets to say «membership» would leave a stale index, and a stale membership is a wrong grant)
 function memberSig(tasks) {
   const h = crypto.createHash('sha1');
-  for (const [k, t] of Object.entries(tasks)) h.update(JSON.stringify(t && typeof t === 'object' ? [k, t.id, !!t.archived, t.createdAt ?? null, t.sessions ?? null, t.ctx ?? null] : [k, typeof t]) + '\n');
+  for (const [k, t] of Object.entries(tasks)) h.update(JSON.stringify(t && typeof t === 'object' ? [k, t.id, !!t.archived, t.createdAt ?? null, t.sessions ?? null, t.left ?? null, t.ctx ?? null] : [k, typeof t]) + '\n');
   return h.digest('hex');
 }
 // Backlog PRIORITY + the ownership-aware selection every READ uses (TASK.md,
@@ -416,7 +418,7 @@ function sanitizeStrArray(arr, cap = 200) {
 const noneFitWords = (n, gid = '') => `none fit inline — ${n} line${n === 1 ? '' : 's'}; \`vibespace-task ${gid}show\` prints the newest`;
 
 class TaskGroupManager {
-  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null }) {
+  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null }) {
     // B-16d7: (hostId, cwd) → the real path THAT machine resolved for a cwd it listed (src/hosts.js realCwdOf), or null
     this._hostRealOf = typeof hostRealOf === 'function' ? hostRealOf : () => null;
     this._writerDep = writer;   // lane lg-store-writes U5: the store writer (a suite's stand-in), else the process's
@@ -462,6 +464,11 @@ class TaskGroupManager {
     // lane task-group-fanout: the archive list the last user-state write held — noteArchived unbinds only what is NEW in it;
     // `isLiveKey(key)` (server.js: a running conversation) keeps an archived one in its groups until it ends
     this._isLiveKey = typeof isLiveKey === 'function' ? isLiveKey : () => false;
+    // row B-34bd: `liveNames()` → Map (a live session's id, and its conversation's own id) → the ONE name the hub asks by (_nameOf);
+    // `borrowedNameOf(startGroups)` → `webui:<id>` of the live fork whose start's own list that is, while it has no id of its own
+    this._liveNames = typeof liveNames === 'function' ? liveNames : () => null;
+    this._borrowedNameOf = typeof borrowedNameOf === 'function' ? borrowedNameOf : () => null;
+    this._startsOwed = typeof startsOwed === 'function' ? startsOwed : () => null;   // → Set of the ids whose start's own add is still to come (the lists' repair)
     this._archLive = new Set();
     this._archOwed = new Map();   // the census cure (finding 3): archived keys whose unbind is not on disk yet — kept OUT of the baseline (B-0248 step 3: key → the generation of its unbind)
     this._archSeen = null;
@@ -2349,6 +2356,7 @@ class TaskGroupManager {
   // (a) explicit membership (sessions[] holds its key), (b) an auto-include
   // folder matching its cwd, or (c) the group it was spawned into
   // (initialGroupId — covers the window before the async UI bind lands).
+  // Whoever was TAKEN OUT of a group (`left`, row B-34bd) is in it by (a) alone: task-membership isMemberOf, THE one question.
   // lane new-session-form: the New Session form spawns into SEVERAL groups —
   // `initialGroupIds` is that LIST (selection order; the session's
   // `_initialGroupIds`), joined with the single `initialGroupId` older callers
@@ -2485,7 +2493,8 @@ class TaskGroupManager {
         if (!t || typeof t !== 'object') return null;
         if (t.archived) continue;
         if (!(t.createdAt == null || Number.isFinite(t.createdAt))) return null;
-        groups.push({ key, t, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), rows: this._ctxRows(t).length > 0, resKey: null, resEntry: null, dirs: [], fsig: '' });
+        const g = { key, t, id: t.id, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), left: leftIndex(t.left), rows: this._ctxRows(t).length > 0, resKey: null, resEntry: null, folders: [], dirs: () => g.folders, fsig: '' };
+        groups.push(g);
       }
       groups.sort((a, b) => (a.t.createdAt || 0) - (b.t.createdAt || 0));
       ix = this._mix = { tasks, rev, sig: memberSig(tasks), groups, results: new Map() };
@@ -2496,30 +2505,40 @@ class TaskGroupManager {
       if (!g.rows) continue;   // no rows ⇒ no folders (the walk's _res answers [] there, uncached)
       const e = g.resKey !== null && this._mresCache ? this._mresCache.get(g.resKey) : undefined;
       if (e !== undefined && e === g.resEntry && e.gen === this._mfacts.gen() && now - e.at < 4000) continue;
-      g.dirs = this.memberFoldersOf(g.t);   // B-06de: machine-scoped rows
+      g.folders = this.memberFoldersOf(g.t);   // B-06de: machine-scoped rows
       g.resKey = this._resKey(this._ctxRows(g.t));
       g.resEntry = this._mresCache ? this._mresCache.get(g.resKey) : undefined;
-      const fsig = JSON.stringify(g.dirs);
+      const fsig = JSON.stringify(g.folders);
       if (fsig !== g.fsig) { if (g.fsig) (this._movedIds || (this._movedIds = new Set())).add(g.t.id); g.fsig = fsig; moved = true; }
     }
     if (moved && ix.results.size) ix.results.clear();
     return ix;
   }
 
-  _memberAnswer({ sessionKey, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}) {
+  /** row B-34bd: the names an ask speaks for — its key, and the other spellings of the SAME conversation (`alsoKeys`: a stopped job's
+   *  owner, known by its bare id alone): one question, so that a mark under one of them is the answer for all */
+  _askedKeys(sessionKey, alsoKeys) { return [...new Set([sessionKey, ...(Array.isArray(alsoKeys) ? alsoKeys : [])].filter((k) => typeof k === 'string' && k))]; }
+  /** row B-34bd: the ask of a fork that has no id of its own yet speaks its source's name. Every ask of a live session hands that session's
+   *  OWN start list (`_initialGroupIds`, one array a session: ws-create, boot-restore), so the hub knows whose ask it is by that list
+   *  → its own name, `webui:<id>`, or null: whoever took the SOURCE out decided about the source, so the ask must know the two apart (askedAs) */
+  _ownName(initialGroupIds) { if (!Array.isArray(initialGroupIds)) return null; try { return this._borrowedNameOf(initialGroupIds) || null; } catch { return null; } }
+
+  _memberAnswer({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}) {
     for (const v of [sessionKey, cwd, realCwd, hostId]) if (v != null && typeof v !== 'string') return null;   // a shape the index does not key
+    if (alsoKeys != null && !Array.isArray(alsoKeys)) return null;
     const ix = this._memberIndex();
     if (!ix) return null;
     const spawned = [...new Set([...(Array.isArray(initialGroupIds) ? initialGroupIds : []), initialGroupId].filter((x) => typeof x === 'string' && x))].sort();
     const real = this._realHere(cwd, realCwd, hostId);
     const cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean);
-    const key = JSON.stringify([sessionKey || '', cwds, spawned]);
+    const keys = this._askedKeys(sessionKey, alsoKeys), own = this._ownName(initialGroupIds);
+    const key = JSON.stringify([keys.length > 1 ? keys : keys[0] || '', cwds, spawned, ...(own ? [own] : [])]);
     const hkey = onOtherMachine(hostId) ? `${key}\u0001${hostId}` : key;   // B-06de: the machine is part of the answer
     let hit = ix.results.get(hkey);
     if (hit) this._mixStats.hits++;
     else {
       const sp = new Set(spawned);
-      hit = ix.groups.filter((g) => (sessionKey && g.sessions.has(sessionKey)) || sp.has(g.t.id) || (cwds.length > 0 && g.dirs.some((f) => folderOnHost(f, hostId) && cwds.some((c) => insideFolder(c, f)))));
+      hit = ix.groups.filter((g) => isMemberOf(g, { keys, own, started: sp, cwds, hostId }));   // row B-34bd: THE ONE QUESTION, the walk's below
       if (ix.results.size >= MEMBER_RESULTS_MAX) { ix.results.clear(); this._mixStats.cleared++; }
       ix.results.set(hkey, hit);
     }
@@ -2649,22 +2668,15 @@ class TaskGroupManager {
 
   // THE WALK — membership as it was asked before the index, kept as the index's answer on any doubt and as its
   // equality pin (scripts/test-groups-sweep-on-change.mjs: every call shape ≡ the walk over seeded stores)
-  _groupsForSessionWalk({ sessionKey, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}) {
+  _groupsForSessionWalk({ sessionKey, alsoKeys, cwd, realCwd, hostId, initialGroupId, initialGroupIds } = {}) {
     const spawnedInto = new Set([...(Array.isArray(initialGroupIds) ? initialGroupIds : []), initialGroupId].filter((x) => typeof x === 'string' && x));
     const real = this._realHere(cwd, realCwd, hostId);
     const cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean);
-    const out = [];
+    const out = [], keys = this._askedKeys(sessionKey, alsoKeys), own = this._ownName(initialGroupIds);
     for (const t of Object.values(this._state.tasks)) {
       if (t.archived) continue;
-      let member = false;
-      if (sessionKey && Array.isArray(t.sessions) && t.sessions.includes(sessionKey)) member = true;
-      if (!member && spawnedInto.has(t.id)) member = true;
-      if (!member && cwds.length) {
-        for (const f of this.memberFoldersOf(t)) {   // lane task-group-context: the 自动发现会话 rows (recursive) — B-06de: of the conversation's OWN machine
-          if (folderOnHost(f, hostId) && cwds.some((c) => insideFolder(c, f))) { member = true; break; }
-        }
-      }
-      if (member) out.push(t);
+      // lane task-group-context: the 自动发现会话 rows (recursive) — B-06de: of the conversation's OWN machine
+      if (isMemberOf({ id: t.id, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), left: leftIndex(t.left), dirs: () => this.memberFoldersOf(t) }, { keys, own, started: spawnedInto, cwds, hostId })) out.push(t);
     }
     return out.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   }
@@ -2795,7 +2807,7 @@ class TaskGroupManager {
         objective: '',
         backlog: [],
         progress: [],
-        sessions: sanitizeStrArray(groups[name], 2000),
+        sessions: this._named(sanitizeStrArray(groups[name], 2000)),   // row B-34bd: the old groups held bare ids
         ctx: TC.rowsFromLegacy({ folders: sanitizeStrArray(folders[name], 100) }).rows,   // lane task-group-context: the old group folders → 自动发现会话 rows
         color: null,
         injectContext: true,
@@ -2860,6 +2872,7 @@ class TaskGroupManager {
     const rows = this._ctxRows(t), res = this._res(t);
     return {
       ...t, plan: undefined, backlog: (t.backlog || []).map((b) => ({ ...b })), progress: [...(t.progress || [])], sessions: [...(t.sessions || [])],
+      left: leftOutOf(t.left),   // row B-34bd: the names no folder brings back (the page's own folder match asks them) — [] when none, a copy that merges this answer drops its old ones
       ...(Array.isArray(t.parents) ? { parents: [...t.parents] } : {}),   // lane lg-group-parents: a copy, never the live list
       // lane lg-group-parents U5a: the lineage as the store reads it, DERIVED (never stored) — the window draws «继承自 X» and greys
       // a parent pick that would close a cycle from these, so it never re-implements the walk
@@ -2994,7 +3007,7 @@ class TaskGroupManager {
   /** (the U2 read, 8) a record handed back to a caller: a copy of the live parents list, never the list itself */
   // the chain's cure (A, the U5a must): an answer ALWAYS says the list — `[]` when none is stored. A copy that MERGES the answer
   // ({...old, ...answer}, the sidebar's) kept the old parents when the key was absent, and its next edit wrote them back
-  _out(t) { return { ...t, parents: Array.isArray(t.parents) ? [...t.parents] : [] }; }
+  _out(t) { return { ...t, left: leftOutOf(t.left), parents: Array.isArray(t.parents) ? [...t.parents] : [] }; }
 
   create({ title, kind, archived, objective, sessions, ctx, folders, contextDir, color, pattern, injectContext, browserProfileId, browserCap, parents } = {}, { bearer = false } = {}) {
     this._refuseUnread('a new Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
@@ -3015,7 +3028,7 @@ class TaskGroupManager {
       objective: typeof objective === 'string' ? objective.slice(0, CAPS.objective) : '',
       backlog: [],
       progress: [],
-      sessions: sanitizeStrArray(sessions, 2000),
+      sessions: this._named(sanitizeStrArray(sessions, 2000)),   // row B-34bd: each by the name the hub asks by
       // lane task-group-context: THE table; the old fields still create it (the CLI's --folder / --context-dir ship to
       // other hosts, an agent manager's verb, an old bundle) — as the rows they mean
       ctx: this._ctxFromCreate({ ctx, folders, contextDir, id }),
@@ -3123,6 +3136,8 @@ class TaskGroupManager {
       if (patch.backlog !== undefined) throw Object.assign(new Error('a backlog write is the whole list or one row (backlogRow / backlogAdd), never both — nothing was written'), { code: 'backlog_row_bad' });
       patch = { ...patch, backlog: backlogWithRow(t.backlog, patch) };
     }
+    // row B-34bd: the members written whole — judged before any field moves: whoever the list takes away was taken out by this write, whoever it adds comes back
+    const members = patch.sessions !== undefined ? this._named(sanitizeStrArray(patch.sessions, 2000)) : null, membersLeft = members ? this._leftOfWrite(t, members, bearer ? 'agent' : 'person') : null;
     if (patch.title !== undefined) {
       const clean = String(patch.title || '').trim().slice(0, CAPS.title);
       if (!clean) throw new Error('title required');
@@ -3134,7 +3149,7 @@ class TaskGroupManager {
     }
     if (patch.archived !== undefined) t.archived = !!patch.archived;
     if (patch.objective !== undefined) t.objective = String(patch.objective || '').slice(0, CAPS.objective);
-    if (patch.sessions !== undefined) { t.sessions = sanitizeStrArray(patch.sessions, 2000); this._archRebound(t.sessions); }
+    if (members) { t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); }
     // lane task-group-context: the table is written whole (`ctx`); the old fields still edit it, as the rows they mean
     // (folders = exactly these 自动发现会话 folders, contextDir = this 记笔记 folder / null = none)
     const ctxBefore = JSON.stringify(this._ctxRows(t));
@@ -3324,47 +3339,168 @@ class TaskGroupManager {
   }
   // Granular tag add/remove — atomic server-side so two clients binding
   // different sessions never clobber each other's sessions array.
-  bind(id, sessionKey) {
+  // row B-34bd: `by` says whose act it is — 'person' (the default), 'agent', and a START's own add, which lands once the conversation has
+  // an id: 'start' / 'agent-start' with `since`, the time of that start (task-membership leftWithout). An add that may not undo who
+  // took the conversation out is REFUSED BY NAME (code taken_out), nothing written.
+  bind(id, sessionKey, { by = 'person', since = null } = {}) {
     this._refuseUnread('adding a conversation to a Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     const t = this.get(id);
-    const key = String(sessionKey || '');
+    const key = this._named([String(sessionKey || '')])[0] || '';
     if (!key) throw new Error('sessionKey required');
+    if (!Array.isArray(t.sessions)) t.sessions = [];
+    const back = t.sessions.includes(key) ? null : leftWithout(t.left, [key], { by, since });
+    if (back && back.held.length) throw takenOut(back.held.some((m) => m.by === 'person') ? 'person' : null);
     // the census cure (finding 3): a conversation bound AGAIN after its archive stays — an unbind still owed for it is not retried
     // (it re-enters the baseline: the person's later act wins)
     this._archRebound([key]);
-    if (!t.sessions.includes(key)) {
-      t.sessions.push(key);
+    if (back) {
+      t.sessions = [...t.sessions.filter((k) => !sameConversation(k, key)), key];   // an older spelling of the same conversation gives way to its name
+      this._setLeft(t, back);
       t.updatedAt = Date.now();
       this._save();
       this._notify(id);
     }
-    return { ...t };
+    return { ...t, left: leftOutOf(t.left) };
   }
 
-  unbind(id, sessionKey) {
+  unbind(id, sessionKey, { by = 'person' } = {}) {
     this._refuseUnread('removing a conversation from a Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     const t = this.get(id);
-    this.unbindKeys([String(sessionKey || '')], { ids: [id], exact: true });
-    return { ...t };
+    this.unbindKeys([String(sessionKey || '')], { ids: [id], exact: true, by });
+    return { ...t, left: leftOutOf(t.left) };
   }
 
   /** THE ONE UNBIND WRITER (lane task-group-fanout): `keys` leave the members (sessions[]) of `ids` (every group when
    *  null) — ONE save, ONE notify naming the groups that changed (the rule: task-membership membersWithout). `dryRun`
-   *  writes nothing (the migration archives what would go first). → { changed: [group id], gone: { groupId: [key] } } */
-  unbindKeys(keys, { ids = null, exact = false, dryRun = false } = {}) {
+   *  writes nothing (the migration archives what would go first). → { changed: [group id], gone: { groupId: [key] } }
+   *  row B-34bd: LEAVING IS REAL — the list is one of three facts that make a member, so whoever leaves is MARKED (`left`, who took it out:
+   *  `by`), with a bound. A press that names its group marks a conversation the list does not hold too: one started there whose own add never
+   *  landed, one its folder finds. Every group at once (the archive) marks only whom it took off a list. A press speaks of the CONVERSATION
+   *  (its keys are read as names, _named): whatever spelling an older list holds it by, it leaves. */
+  unbindKeys(keys, { ids = null, exact = false, dryRun = false, by = 'person' } = {}) {
     if (!dryRun) this._refuseUnread('a membership change'); // THE STORE HELD UNREAD (a dry run writes nothing)
-    const changed = [], gone = {};
+    const changed = [], gone = {}, at = Date.now();
+    if (ids) keys = this._named(Array.isArray(keys) ? keys.map(String) : []);
     for (const t of ids ? ids.map((i) => this._state.tasks[i]).filter(Boolean) : Object.values(this._state.tasks)) {
-      const r = membersWithout(t.sessions, keys, { exact });
-      if (!r.gone.length) continue;
-      changed.push(t.id); gone[t.id] = r.gone;
+      const r = membersWithout(t.sessions, keys, { exact, same: !!ids });
+      const left = !dryRun && (ids || r.gone.length) ? leftWith(t.left, ids ? keys : r.gone.map(String), { by, at }) : null;
+      if (!r.gone.length && !(left && left.moved)) continue;
+      changed.push(t.id); if (r.gone.length) gone[t.id] = r.gone;
       if (dryRun) continue;
       t.sessions = r.keep;
-      t.updatedAt = Date.now();
+      this._setLeft(t, left);
+      t.updatedAt = at;
     }
     if (changed.length && !dryRun) { this._save(); this._notify(changed); }
     return { changed, gone };
   }
+
+  /** row B-34bd: ONE NAME A CONVERSATION. The hub asks for a member by `<program>:<its own id>`, or `webui:<id>` while it has none; a page names one
+   *  that has no id yet `claude:sess-…`, an agent may write the bare id, or another program's name before it, and the list took each as it came: the
+   *  hub never found that member, and a person's mark did not meet it. So every write of a list goes through here (bind, unbind, the members
+   *  written whole, an import): the live session's name (`liveNames`), a full name as it stands, a bare id by the full name this store has for
+   *  it, or as Claude Code's by its form (claudeName, the repair's own rule); what nobody can name stays as it was written. → (key) => name */
+  _nameOf() {
+    let live = null, known = null; try { live = this._liveNames(); } catch { live = null; }
+    return (k) => {
+      const v = String(k == null ? '' : k), id = conversationOf(v); if (!id) return v;
+      if (live && live.get(id)) return live.get(id);
+      if (v.includes(':')) return v;
+      if (!known) { known = new Map(); for (const t of Object.values(this._state.tasks)) if (t && typeof t === 'object') for (const x of [...(Array.isArray(t.sessions) ? t.sessions : []), ...leftIndex(t.left).keys()]) if (leftKey(x) && !known.has(conversationOf(x))) known.set(conversationOf(x), x); }
+      return known.get(id) || claudeName(id) || v;
+    };
+  }
+  _named(list) { return memberNames(list, this._nameOf()).list.filter(Boolean); }
+
+  /** the repair reads its records off the loop: between its start and its end nothing moves a `webui:<id>` entry to the id its session got since (the
+   *  repair says which of those showed nobody). Whoever has to wait asks whenWhole: run now, or once the store reads again and the repair has ended */
+  repairStarts() { this._repairOwes = this._repairOwes || []; }
+  repairEnds() { const owed = this._repairOwes || []; this._repairOwes = null; for (const fn of owed) this.whenWhole(fn); }
+  whenWhole(fn) {
+    if (this._unread) { const off = this.onLift(() => { off(); this.whenWhole(fn); }); return false; }
+    if (this._repairOwes) { this._repairOwes.push(fn); return false; }
+    try { fn(); } catch (e) { console.warn(`[tasks] what waited for the Task Groups' lists failed — ${(e && e.message) || e}`); }
+    return true;
+  }
+  isRepairing() { return !!this._repairOwes; }
+  /** row B-34bd: THE LISTS WRITTEN BEFORE THIS RELEASE, put right once (src/server/migrations.js 2026-12-task-group-member-names; the rule: task-membership
+   *  repairedMembers). `records`: every session record; `aside(gone)`: called before anything moves, with the entries that go ({ groupId: [entry] }) — a throw
+   *  there moves nothing. → a promise of the counts, kept once the lists are ON DISK (the store writer's landing, never the loop's); else it fails by name: the
+   *  next start does it again, and says the same */
+  async repairMemberNames({ records = [], aside = null } = {}) {
+    this._refuseUnread("the member lists' repair"); // THE STORE HELD UNREAD: refused BY NAME before anything moves
+    const all = Object.values(this._state.tasks).filter((t) => t && typeof t === 'object'), nameOf = bareNamer(all, records), at = Date.now(), owed = this._startsOwed();
+    const plan = all.map((t) => [t, repairedMembers(t, { records, nameOf, at, owed })]), gone = {};
+    for (const [t, r] of plan) if (r.gone.length) gone[t.id] = r.gone;
+    if (Object.keys(gone).length && typeof aside === 'function') aside(gone);
+    const ids = [];
+    for (const [t, r] of plan) if (r.moved) { t.sessions = r.sessions; this._setLeft(t, { left: r.left, moved: r.marks, dropped: r.dropped }); ids.push(t.id); }
+    if (ids.length) {
+      this._save(); this._notify(ids);
+      if (!(await this.persisted())) throw Object.assign(new Error('task-groups.json: the repaired member lists are in memory and not on disk yet — not recorded, the repair runs again at the next boot'), { code: 'EVSNOTONDISK' });
+    }
+    return repairCounts(plan.map(([, r]) => r));
+  }
+
+  /** the marks as an act left them (`r`: task-membership leftWith / leftWithout / leftRekey), stored only when there is one. A mark that fell to
+   *  the bound is said: that conversation is counted in again where it was started, or by its folder. An archived one's is not: it is no news */
+  _setLeft(t, r) {
+    if (!r || !r.moved) return;
+    if (r.left.length) t.left = r.left; else delete t.left;
+    const lost = (r.dropped || []).filter((m) => m.by !== 'archive').length;
+    if (lost) console.warn(`[tasks] ${t.id}: ${lost} of the conversations taken out of it longest ago are not kept in mind any more (at most ${LEFT_MAX})`);
+  }
+  /** the members written whole (`next`), judged against who was taken out → what _setLeft takes, or a throw by name */
+  _leftOfWrite(t, next, by) {
+    const was = Array.isArray(t.sessions) ? t.sessions : [], now = new Set(next.map(conversationOf)), had = new Set(was.map((k) => conversationOf(k)));
+    const back = leftWithout(t.left, next.filter((k) => !had.has(conversationOf(k))), { by });
+    if (back.held.length) throw takenOut('person');
+    const r = leftWith(back.left, was.filter((k) => !now.has(conversationOf(k))), { by, at: Date.now() });
+    return { ...r, moved: r.moved || back.moved };
+  }
+  /** an import of a group: who was taken out of the group it replaces, and out of the one it brings, together — a backup older than a
+   *  press never undoes it in silence; a member it LISTS is in, as a person's own add. A bearer's import takes nobody out as a person,
+   *  and puts back nobody a person took out. → { sessions, left? } */
+  _importMembers(raw, had, bearer) {
+    const own = leftMarks(raw.left).map((m) => (bearer && m.by === 'person' ? { ...m, by: 'agent' } : m)), strong = (m) => (m.by === 'person' ? 0 : m.by === 'agent' ? 1 : 2);
+    const all = leftWith([...leftMarks(had && had.left), ...own].sort((a, b) => strong(a) - strong(b)), []).left, asked = this._named(sanitizeStrArray(raw.sessions, 2000));
+    const back = leftWithout(all, asked, { by: bearer ? 'agent' : 'person' }), out = new Set([...leftIndex(back.held).keys()].map(conversationOf));
+    return { sessions: asked.filter((k) => !out.has(conversationOf(k))), ...(back.left.length ? { left: back.left } : {}) };
+  }
+  /** row B-34bd: the `webui:<id>` names in the lists and the marks — an act on a conversation before it had an id of its own. The one that
+   *  hears the id (conversation-ops settleBirthGroups) moves them; read once a revision */
+  earlyKeys() {
+    const rev = this.rev();
+    if (!this._early || this._early.rev !== rev) { const keys = new Set(); for (const t of Object.values((this._state && this._state.tasks) || {})) if (t && typeof t === 'object') for (const k of [...(Array.isArray(t.sessions) ? t.sessions : []), ...(Array.isArray(t.left) ? t.left : []).map((m) => m && m.k)]) if (typeof k === 'string' && k.startsWith('webui:')) keys.add(k); this._early = { rev, keys }; }
+    return this._early.keys;
+  }
+  /** row B-34bd: a terminal's machine opened a new program at `at` (boot-restore letGoThread, kept in its record): what runs there now is out of
+   *  every group a person, or an agent, had taken the thread before it out of BY THEN — a COPY, that thread stays the conversation it was,
+   *  and what is done to it later is its own. A listed one is in, one marked itself stays as it is; asked again (the next start of the hub)
+   *  it says the same. No time known (a record of an older release, which kept no marks): nothing. → the group ids that changed */
+  leftFollows(fromKey, toKey, at) {
+    if (this._unread || !Number.isFinite(at)) return [];
+    const ids = [];
+    for (const t of Object.values(this._state.tasks)) {
+      if (!Array.isArray(t.left) || (Array.isArray(t.sessions) && t.sessions.includes(toKey))) continue;
+      const r = leftRekey(t.left, String(fromKey || ''), String(toKey || ''), { copyAt: at });
+      if (r.moved) { this._setLeft(t, r); t.updatedAt = Date.now(); ids.push(t.id); }
+    }
+    if (ids.length) { this._save(); this._notify(ids); }
+    return ids;
+  }
+  /** …and does group `id` still take the next thread of a terminal that was started in it (task-membership startStands)? A group deleted since: no */
+  startStands(id, threadKey, at) { const t = this._state.tasks[id]; return !!t && startStands(t, String(threadKey || ''), at); }
+  /** …where it does not, the one that runs there now (`key`) is out of that start. leftFollows marked it, unless the thread before was taken out under a
+   *  release that kept no marks: then here (`update`: nobody pressed since; whoever adds it lifts it) */
+  leaveStart(id, key) {
+    const t = this._state.tasks[id], k = String(key || '');
+    if (this._unread || !t || (Array.isArray(t.sessions) && t.sessions.some((x) => sameConversation(x, k))) || this.outOfStart(id, k)) return false;
+    const r = leftWith(t.left, [k], { by: 'update', at: Date.now() }); if (!r.moved) return false;
+    this._setLeft(t, r); t.updatedAt = Date.now(); this._save(); this._notify([id]); return true;
+  }
+  /** is `name` (a conversation's, or its live session's) out of the start in group `id` — by any mark, the ones a page is not told of too */
+  outOfStart(id, name) { const t = this._state.tasks[id]; return !!t && Array.isArray(t.left) && t.left.length > 0 && leftIndex(t.left).has(String(name)); }
 
   /** row B-9bf6, the group half (主开发 r11403 / r11407, lane lg-vault-file): A CONVERSATION'S PLACE IN ITS TASK GROUPS FOLLOWS AN ADOPTED
    *  ID CHANGE — every key of this file that names the conversation by its OLD session key names the new one: the groups' members
@@ -3373,16 +3509,27 @@ class TaskGroupManager {
    *  listeners are told only when the caller calls the answer's tell() (G2: the id-change hook lands the grants' move in between, so no
    *  door judges the conversation through groups that still name its old key). The log lines already moved to a month's archive keep
    *  the key they were written under. A HELD store refuses by name before anything moves.
-   *  → { memberships, backlog, log, ids: [group id], tell() } (counts) */
+   *  row B-34bd: WHO WAS TAKEN OUT MOVES WITH THE MEMBERS (the mark names the new key and keeps the old among its names: a job made before the
+   *  change asks by that one). Where the new key is marked itself, that stands: an id change puts nobody back.
+   *  → { memberships, backlog, log, left, ids: [group id], tell() } (counts) */
   rekeyConversation(fromKey, toKey) {
     this._refuseUnread('moving a conversation to its new id');
-    const out = { memberships: 0, backlog: 0, log: 0, ids: [], tell: () => { } };
+    const out = { memberships: 0, backlog: 0, log: 0, left: 0, ids: [], tell: () => { } };
     const f = String(fromKey || ''), to = String(toKey || '');
     if (!f || !to || f === to) return out;
     const swap = (list) => (list.includes(to) ? list.filter((k) => k !== f) : list.map((k) => (k === f ? to : k)));
     for (const t of Object.values(this._state.tasks)) {
       let touched = false;
-      if (Array.isArray(t.sessions) && t.sessions.includes(f)) { t.sessions = swap(t.sessions); out.memberships++; touched = true; }
+      if (Array.isArray(t.sessions) && t.sessions.includes(f)) {
+        // what a person said of the id it has now stands, and an agent's press too, unless this entry is itself an add (`webui:<id>`: made while the session
+        // had no id); a mark nobody pressed (an archive's, the update's) goes, as at any add
+        const by = leftIndex(t.left).get(to), stays = by === 'person' || (by === 'agent' && !f.startsWith('webui:')); t.sessions = stays ? t.sessions.filter((k) => k !== f) : swap(t.sessions); out.memberships++; touched = true;
+        if (stays) console.log(`[tasks] ${t.id}: a member's new id is one that was taken out of this group before; it stays out`);
+        else if (by) this._setLeft(t, leftWithout(t.left, [to], { by: 'agent' }));
+      }
+      // taken out before it had an id, and the thread it opened is a member of its own: the list says so, and nobody has the old name any more
+      else if (f.startsWith('webui:') && Array.isArray(t.left) && Array.isArray(t.sessions) && t.sessions.includes(to)) { const r = leftWithout(t.left, [f]); if (r.moved) { this._setLeft(t, r); out.left++; touched = true; } }
+      else if (Array.isArray(t.left) && !(Array.isArray(t.sessions) && t.sessions.includes(to))) { const r = leftRekey(t.left, f, to); if (r.moved) { this._setLeft(t, r); out.left++; touched = true; } }
       for (const b of Array.isArray(t.backlog) ? t.backlog : []) {
         let row = false;
         if (Array.isArray(b.claimedBy) && b.claimedBy.includes(f)) { b.claimedBy = swap(b.claimedBy); row = true; }
@@ -3405,6 +3552,7 @@ class TaskGroupManager {
   noteArchived(list) {
     if (this._unread) return []; // THE STORE HELD UNREAD: nothing consumed — the archive list is judged after the hold lifts
     const now = new Set((Array.isArray(list) ? list : []).map(String));
+    if (Array.isArray(list)) this._liftUnarchived(now);
     const was = this._archSeen;
     this._archList = now;              // B-0248 step 3: the list itself (a landing that answers later puts its keys back into the baseline only while it holds them)
     this._archSeen = new Set(now);
@@ -3417,7 +3565,7 @@ class TaskGroupManager {
       if (!live) { this._archLive.delete(k); due.push(k); }
     }
     if (!due.length && !this._archOwed.size) return [];
-    const changed = due.length ? this.unbindKeys(due).changed : [];
+    const changed = due.length ? this.unbindKeys(due, { by: 'archive' }).changed : [];
     // B-0248 step 3 (r1436): THE UNBIND OFF THE LOOP. It is handed to the store writer (unbindKeys' save: an act, the writer's next
     // writes) — never a synchronous flush of the whole store on the main thread (it was one: lane lg-store-writes U5's law D). THE
     // BASELINE LAW STANDS (the census cure, 主开发 2026-11-19 08:56Z — the hunt's finding 3): from the hand-off until the store says it
@@ -3430,6 +3578,16 @@ class TaskGroupManager {
     if (this._archOwed.size) this._landArchived();
     for (const k of this._archOwed.keys()) this._archSeen.delete(k);
     return changed;
+  }
+  /** row B-34bd: whoever the archive list names no more is set aside no more: the archive's mark goes (never a person's, never an agent's), so it is
+   *  of the group it was started in as before its archive, and a job it left is judged by that. The list it left is not written back */
+  _liftUnarchived(now) {
+    const ids = [];
+    for (const t of Object.values(this._state.tasks)) {
+      if (!t || !Array.isArray(t.left) || !t.left.some((m) => m && m.by === 'archive')) continue;
+      const r = leftUnarchived(t.left, (k) => now.has(k)); if (r.moved) { this._setLeft(t, r); t.updatedAt = Date.now(); ids.push(t.id); }
+    }
+    if (ids.length) { this._save(); this._notify(ids); }
   }
   /** a conversation bound AGAIN (bind, a whole members write): an unbind still owed for it is not retried — it re-enters the baseline
    *  (the census cure, finding 3: the person's later act wins; B-0248 step 3: every membership-adding road, not only bind) */
@@ -4076,6 +4234,7 @@ class TaskGroupManager {
         return list.map((p) => ({ ...p, id: (typeof p.id === 'string' && PROGRESS_ID_RE.test(p.id) && !taken.has(p.id)) ? (taken.add(p.id), p.id) : mintProgressId(taken) }));
       })(),
       sessions: existing?.sessions || [],
+      ...(existing && Array.isArray(existing.left) && existing.left.length ? { left: leftMarks(existing.left) } : {}),   // row B-34bd: who was taken out stays out (the file says nothing of it)
       ctx: existing ? this._ctxRows(existing) : [],   // lane task-group-context: the table is the store's, never the file's
       ...(existing && Array.isArray(existing.parents) ? { parents: [...existing.parents] } : {}),   // lane lg-group-parents (the U2 read, 5): the lineage too
       color: (typeof fm.color === 'string' && fm.color !== 'null' && !/[{};]/.test(fm.color)) ? fm.color.slice(0, 40) : (existing?.color || null),
@@ -4174,7 +4333,7 @@ class TaskGroupManager {
             ...(Number(p?.clearedAt) ? { clearedAt: Number(p.clearedAt), clearedBy: String(p?.clearedBy || 'owner').slice(0, 200) } : {}),
           }))) : [];
         })(),
-        sessions: sanitizeStrArray(raw.sessions, 2000),
+        ...this._importMembers(raw, this._state.tasks[raw.id], bearer),   // row B-34bd: sessions[], and who was taken out
         // lane task-group-context: a bundle carries the table; an older instance's carries the old fields — their rows
         ctx: Array.isArray(raw.ctx) ? TC.sanitizeRows(raw.ctx, { selfId: raw.id })
           : TC.rowsFromLegacy({ folders: this._sanitizeFolders(raw.folders), contextDir: (typeof raw.contextDir === 'string' && path.isAbsolute(raw.contextDir)) ? raw.contextDir : null }).rows,

@@ -242,7 +242,10 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     // the B-f276 remainder (bl-jobs): a HELD profile registry mints NO key — its pin ladder would read the conversation's pick as
     // «no longer exists» and write the key without it (the person's logins lost to a temporary browser): refused by name, asked again
     if (k && typeof k.held === 'function' && k.held()) return refused(session, f.id, { ok: false, code: 'store_unread', why: 'store_unread', error: k.heldWords() });
-    const groupFacts = { cwd: session.cwd || null, hostId: session.host || null, initialGroupId: session._initialGroupId || null, initialGroupIds: session._initialGroupIds || null };
+    // row B-34bd: by its name too — whoever was taken out of the group it was started in gets no default of that group (its own id, or the live
+    // session's while it has none: a fork that has none yet carries its source's)
+    const ownId = f.forkPending ? null : f.conversationId, groupKey = ownId ? `${session.backend || 'claude'}:${ownId}` : `webui:${f.id}`;
+    const groupFacts = { sessionKey: groupKey, cwd: session.cwd || null, hostId: session.host || null, initialGroupId: session._initialGroupId || null, initialGroupIds: session._initialGroupIds || null };
     // verify r2: A DEFAULT REACHES A CONVERSATION ONLY AT ITS START. The ladder above is read NOW; the spawn read it at
     // the start — and a default the user set to a narrowed profile in between walked in through this key (reproduced).
     // The spawn's own record of its pick (`browserPinAtStart`, a keyless spawn's WITNESS since r2) is what the late key

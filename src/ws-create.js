@@ -30,7 +30,7 @@ const { clientCaps } = require('./server/session-broadcast.js');   // C3 (r8894)
 const SPRI = require('./server/spawn-priority.js'); // B-460d: the start's CPU priority — a local conversation starts below the hub (nice +5 on the line itself)
 const { pipePtyShim } = require('./pty-duck'); // B-ae4b: the R6 pipe duck holds a listener SET (the liveness stamp + the consumer)
 const { writerSweepOpts, forkChainEnvAsync } = require('./resume-store'); // descriptor store hooks (writerSweep / forkChain), no id branch
-const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adoptCapturedId, forkSourceOf } = require('./claude-lock-capture'); // the ONE local lock capture (create + boot re-arm; a terminal fork included; the witness is the wrapper's pid, 2026-09-25)
+const { lockCaptureWanted, captureLockId, captureForkProof, armLockCapture, adoptCapturedId, forkSourceOf, liveForkPending } = require('./claude-lock-capture'); // the ONE local lock capture (create + boot re-arm; a terminal fork included; the witness is the wrapper's pid, 2026-09-25)
 const { readPpid } = require('./cli-identity');
 const { resumeSpawnPick, applyOriginHint, continuityLogLine } = require('./resume-continuity');
 const { restartCarry, restartLine, savedAtStart } = require('./resume-continuity');   // 主开发 r15027: what a restart carries of the run it ended (r15096: what was saved with the conversation as a run began)
@@ -344,13 +344,23 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               ws.send(JSON.stringify({ type: 'error', code: 'resume-in-flight', reqId: data.reqId, message: 'This conversation is already being resumed — its window opens when that finishes.' }));
               break;
             }
-            let existing = null;
+            let existing = null, waits = null;
             for (const [eid, es] of activeSessions) {
               if ((es.backend || 'claude') !== backend) continue;
               const liveId = (convIdField && es[convIdField]) || es.backendSessionId; // the harness's own conversation-id field (spawn.conversationIdField), else the generic one
               if (liveId !== data.resumeId) continue;
               if ((es.host || null) !== (data.hostId || null)) continue;
+              if (liveForkPending(es)) { waits = waits || es; continue; }   // row B-34bd: it shows this conversation's id and is another one
               existing = [eid, es]; break;
+            }
+            // A FORK OF IT THAT WAITS FOR ITS FIRST MESSAGE is never opened in its name (it was handed back as «already running», and a reply or a
+            // wake meant for this conversation went to the fork). Nor is this one started beside it: the program's own lock may name the fork by
+            // this id until then, and the sweep before a start ends whoever holds the id. Refused, with the one act that opens the way
+            if (waits && !existing) {
+              ws.send(JSON.stringify({ type: 'error', code: 'resume-fork-waits', reqId: data.reqId, resumeId: data.resumeId,
+                i18n: { key: i18nKey('“{name}” was forked from this conversation and still waits for its first message — send it one, or end it, then resume this conversation.'), params: { name: waits.name || String(data.resumeId).slice(0, 8) } },
+                message: `“${waits.name || String(data.resumeId).slice(0, 8)}” was forked from this conversation and still waits for its first message — send it one, or end it, then resume this conversation.` }));
+              break;
             }
             if (existing) {
               ws.send(JSON.stringify({
@@ -1363,6 +1373,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // page sends one `taskId`. The first stays `_initialGroupId` (and the meta `taskId` old pages read); the list rides
           // `_initialGroupIds` into every groupsForSession ask and the meta `taskIds`. A remote session joins them the same.
           const spawnGroups = spawnGroupIds(data);
+          // row B-34bd: the groups' defaults below (a browser profile, a cap) are asked by the conversation's NAME where it has one: a resumed one a
+          // person took out of a group gets nothing of it. A fork is no conversation yet: its source's name is not its own
+          const groupName = data.resume && data.resumeId && !data.fork ? { sessionKey: `${backend}:${data.resumeId}` } : {};
           const session = {
             mode: sessionMode,
             pty: null, clients: new Map([[ws, { cols: data.cols || 120, rows: data.rows || 30 }]]),
@@ -1377,7 +1390,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // ACTIVE sessions nobody made): a terminal a sign-in opened says so — the sidebar lists no row for it, the live
             // count skips it, and the claude it runs is no discovered row (routes/sessions.js) — src/day-one.js SIGN_IN
             _purpose: data.purpose === DAY_ONE.SIGN_IN ? DAY_ONE.SIGN_IN : null,
-            createdAt: Date.now(),
+            createdAt: Date.now(), _startAskedAt: (held && held.askedAt) || null,
             // Per-session bearer for the agent-facing API (vibespace-status):
             // spawned into the CLI's env, scopes writes to this session only
             agentToken: 'vsst_' + crypto.randomBytes(12).toString('hex'),
@@ -1657,14 +1670,14 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               const kp = require('./server/browser-keeper.js').keeper();
               // B-55dc THE SPAWN ROAD DECIDES: the Task Group store's first reads for this create (the cwd's realpath, a
               // relative discover row) are awaited off the loop, bounded — the profile and cap rungs below then answer as the release
-              if (kp && integrationOn && typeof kp.taskGroupReadFor === 'function') { const rp = kp.taskGroupReadFor({ cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }); if (rp) await rp; }
+              if (kp && integrationOn && typeof kp.taskGroupReadFor === 'function') { const rp = kp.taskGroupReadFor({ ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }); if (rp) await rp; }
               if (kp && integrationOn) {
                 forkParentKey = priorHolder ? (beside || prior) : (data.fork && be0) ? be0.priorKeyFor(data.forkedFromId || data.resumeId) : '';
                 // 主开发 r15710: past the records' bound (startKeyOrder waited above), or where one does not read, a parent no store names is «not
                 // known» — the fork starts without its parent's profile, and is told (r15944: the journal, its first start's word, its card)
                 if (data.fork && be0 && !forkParentKey && !priorHolder && !data.browserProfileId && typeof be0.recordOrder === 'function' && be0.recordOrder(data.forkedFromId || data.resumeId).code) { console.warn(`[browser] ${id}: fork_profile_unread — the conversations' records were not all read when this conversation was forked: whether its parent has a browser profile is not known; it starts without one`); try { liveKeptStore()?.noteStartCode?.(bk.key, 'fork_profile_unread'); } catch { } }
                 // the Task-Group rung asks the store with the facts a create has (cwd + the dialog's taskId)
-                const taskGroupDefault = kp.taskGroupDefaultFor({ cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups });
+                const taskGroupDefault = kp.taskGroupDefaultFor({ ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups });
                 // THE verdict (the keeper's ONE helper — the B-f276 remainder, its read r2 S2: the same for a create judged now and
                 // one the held registry owes to its read): the ladder; then B-6b6d r3 — the New Session dialog sends the value it
                 // filled in on the user's behalf (the group's / the instance default) as an EXPLICIT string, and its hint may only
@@ -1682,7 +1695,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                   console.warn(`[browser] ${id}: its pin waits (${pin.refusedCode || 'refused'}) — it is judged once the registry reads`);   // r13013 (1): never the refusal's words (a typed label can ride them)
                   // its read r3 (S8): the defaults AT THE START ride the facts — the instance default's raw setting and the Task Group's cap
                   // (both readable without the registry), judged with them later (a default reaches a conversation only at its start)
-                  const gf = { cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups };
+                  const gf = { ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups };
                   pinOwed = { facts: { ...pinFacts, instanceRef: typeof kp.instanceDefaultRef === 'function' ? kp.instanceDefaultRef() : undefined }, hint: hint || null, formGroups, remote: !!data.hostId, groupFacts: gf, cap: typeof kp.taskGroupCapFor === 'function' ? kp.taskGroupCapFor(gf) : null, at: Date.now() };
                   pin = { profileId: '', dir: null, origin: 'harness', held: true };
                 }
@@ -1707,7 +1720,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             }
             if (!be.variant && spawnPinWitness) {
               // + the Task Group's default cap in force NOW (stampGroupCap's read, unstamped — there is no key to stamp it on)
-              try { const kc = require('./server/browser-keeper.js').keeper(); const c0 = kc && typeof kc.taskGroupCapFor === 'function' ? kc.taskGroupCapFor({ cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }) : null; spawnPinWitness.cap = c0 === undefined ? 'unread' : c0; } catch { spawnPinWitness.cap = null; }   // undefined = Task Groups held: witnessed UNKNOWN
+              try { const kc = require('./server/browser-keeper.js').keeper(); const c0 = kc && typeof kc.taskGroupCapFor === 'function' ? kc.taskGroupCapFor({ ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }) : null; spawnPinWitness.cap = c0 === undefined ? 'unread' : c0; } catch { spawnPinWitness.cap = null; }   // undefined = Task Groups held: witnessed UNKNOWN
             } else if (!be.variant && pinOwed) {
               // its read r2 (S5): a KEYLESS create the held registry could not judge — its WITNESS is the facts it owes, judged by the
               // late key (the same verdict) once the registry reads: the start's pick, a fork's parent row, never the default by then
@@ -1715,7 +1728,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             } else if (!be.variant && be0 && integrationOn && !pin.held) {   // held: no empty start record (a late key judges afresh then)
               // the ladder ran and picked NOTHING: witnessed too (a cap may still be in force), so the late key knows the
               // start had no default rather than guessing from the default the user has by then
-              let c = null; try { const kc = require('./server/browser-keeper.js').keeper(); c = kc && typeof kc.taskGroupCapFor === 'function' ? kc.taskGroupCapFor({ cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }) : null; if (c === undefined) c = 'unread'; } catch { c = null; }   // undefined = Task Groups held: witnessed UNKNOWN
+              let c = null; try { const kc = require('./server/browser-keeper.js').keeper(); c = kc && typeof kc.taskGroupCapFor === 'function' ? kc.taskGroupCapFor({ ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }) : null; if (c === undefined) c = 'unread'; } catch { c = null; }   // undefined = Task Groups held: witnessed UNKNOWN
               spawnPinWitness = { profileId: '', origin: 'harness', at: Date.now(), by: 'user', cap: c };
             }
             if (be.variant) {
@@ -1751,7 +1764,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               // (once — a conversation that has its stamp keeps it), never read live off the group afterwards
               try {
                 const kc = require('./server/browser-keeper.js').keeper();
-                if (kc && typeof kc.stampGroupCap === 'function') kc.stampGroupCap(bk.key, { cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups });
+                if (kc && typeof kc.stampGroupCap === 'function') kc.stampGroupCap(bk.key, { ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups });
                 session._browserCap = kc && typeof kc.capOf === 'function' ? kc.capOf(bk.key) : null;
               } catch { session._browserCap = null; }
               spawnBrowserPre = be.remotePrelude || '';
@@ -2607,7 +2620,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   // the resume-in-flight hold is released however the create ends (created, refused, thrown)
   return Object.assign(async function handleCreate(ws, data, attachedSessions) {
     try { require('./server/loop-counts.js').inc(data && (data.resumeId || data.resume) ? 'resumes' : 'creates'); } catch { }   // loop-day-report M5
-    const held = { release: null, unstarted: null, takeBack: null };
+    const held = { release: null, unstarted: null, takeBack: null, askedAt: Date.now() };   // askedAt: when this start was asked (session._startAskedAt, row B-34bd)
     if (data && typeof data === 'object') { data._contextRefused = null; data._effortSaid = null; data._effortJudged = null; }   // the hub's own fields (B-6c55's block, the effort verdict write them): a client's create frame never sets them
     try { return await createBody(ws, data, attachedSessions, held); } finally { try { held.release?.(); } catch { } try { held.unstarted?.(); } catch { } if (held.takeBack) Promise.resolve().then(held.takeBack).catch(() => { }); try { if (data && data._startProofId) markProofStartBind?.(null, { startProofId: data._startProofId, end: true }); } catch { } }   // 主开发 r8899 (3): a reservation this create made and never bound is dropped
   }, { onClientConnected });

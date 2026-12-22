@@ -267,6 +267,8 @@ const CODES = Object.freeze({
   // lane fleet-feedback-marks: the maintainer key asked for a verb (or a door) outside its two · a vsmk_ bearer this instance's
   // sha does not name (or the instance has none)
   maintainer_key_scope: 403, maintainer_key_unknown: 401,
+  // row B-34bd (conversations.bind): a person took that conversation out of the Task Group — only a person puts it back
+  taken_out: 409,
   // lane grants-unify: the owner LEFT THIS CONVERSATION OUT of the Task Group grant (or the reach) that would have covered it
   excepted: 403,
   // lane key-grant-everyone r2: the caller's Task Groups could not be read while a grant's Task Group (in `to` or «除了»)

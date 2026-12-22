@@ -17,6 +17,23 @@
 //   followIdChange — row B-9bf6's group half: THE ONE hook of an adopted id change (createStore installs it: the Task Groups' keys, the
 //                  grants, the status record, the To-do items, under one verdict; one journal line a change)
 
+/** row B-34bd, what the store asks of the live sessions: `liveNames()` — the ONE name a list holds a live conversation by, whatever a page or an agent
+ *  called it (by its live session's id, by its own); `borrowedNameOf(startGroups)` — whose start list an ask brought, where that is a fork that has
+ *  no id of its own yet (it is asked for by its source's name); `startsOwed()` — the ids of those whose start's own add into its groups is still to come */
+function memberNames(activeSessions, sessionStatusKey) {
+  const { liveForkPending, memberNameOf } = require('../claude-lock-capture.js'), whose = new WeakMap();   // a start list → its session's id: asked at every question about a live conversation
+  const sessionOf = (into) => {
+    const was = activeSessions.get(whose.get(into)); if (was && was._initialGroupIds === into) return whose.get(into);
+    for (const [id, s] of activeSessions) if (s && s._initialGroupIds === into) { whose.set(into, id); return id; }
+    return null;
+  };
+  return {
+    liveNames: () => { const m = new Map(); for (const [id, s] of activeSessions) { const own = liveForkPending(s) ? null : s.backendSessionId || s.claudeSessionId; if (own && !m.has(own)) m.set(own, sessionStatusKey(s, id)); m.set(id, memberNameOf(s, id, sessionStatusKey)); } return m; },
+    startsOwed: () => { const owed = new Set(); for (const s of activeSessions.values()) if (s && s._birthBind && !liveForkPending(s) && (s.backendSessionId || s.claudeSessionId)) owed.add(s.backendSessionId || s.claudeSessionId); return owed; },
+    borrowedNameOf: (into) => { const id = sessionOf(into); return id !== null && liveForkPending(activeSessions.get(id)) ? `webui:${id}` : null; },
+  };
+}
+
 /** → { tasks, taskFanout } — `exitProxy`, `channelsWiring`, `sessionStatus`, `mounts` are getters (server.js defines them later) */
 function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRouter, serverSetting, sessionStatusKey, dataDir, exitProxy, channelsWiring, sessionStatus, mounts, userTodos = () => null, hosts = () => null }) {
   // ── Task Groups (岗位; task system — docs/design-task-system.md + refactor) ──
@@ -24,10 +41,12 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   // store migrates the legacy data/tasks.json forward once). The one-time legacy
   // Groups migration (sessionGroups/groupFolders) runs in the constructor.
   const { TaskGroupManager } = require('../task-groups');
+  const { memberNameOf } = require('../claude-lock-capture.js');
   const tasks = new TaskGroupManager({
     dataDir: dataDir, grants, // lane grants-unify: a group's outside visibility is its row of the ONE grants store
     readUserState: () => persistenceRouter.readUserState(),
-    getSetting: (k) => serverSetting(k), isPathShadowed: (p) => { let s = null; try { s = mounts().shadowedBy(p); } catch { s = null; } if (s) return s; try { return require('../machine-mounts.js').pullShadowOf(p, { writer: true }); } catch { return null; } }, mirrorFs: () => app.locals.safeFs || null, isLiveKey: (k) => { for (const [id, s] of activeSessions) { const sk = sessionStatusKey(s, id); if (sk === k || sk.endsWith(':' + k)) return true; } return false; }, // lane cli-call-timeouts: TASK.md is mirrored through SafeFs, off the store write; lane task-group-fanout: an archived conversation still RUNNING keeps its groups until it ends
+    getSetting: (k) => serverSetting(k), isPathShadowed: (p) => { let s = null; try { s = mounts().shadowedBy(p); } catch { s = null; } if (s) return s; try { return require('../machine-mounts.js').pullShadowOf(p, { writer: true }); } catch { return null; } }, mirrorFs: () => app.locals.safeFs || null, isLiveKey: (k) => { for (const [id, s] of activeSessions) { const sk = memberNameOf(s, id, sessionStatusKey); if (sk === k || sk.endsWith(':' + k)) return true; } return false; }, // lane cli-call-timeouts: TASK.md is mirrored through SafeFs, off the store write; lane task-group-fanout: an archived conversation still RUNNING keeps its groups until it ends
+    ...memberNames(activeSessions, sessionStatusKey),
     onChange: (ch) => {
       try { taskFanout.note(ch && ch.ids); } catch { } // lane task-group-fanout: THE broadcast = a coalesced DELTA of the groups this write named (src/server/task-fanout.js); the store never travels whole (GET /api/tasks only)
       try { exitProxy().rejudgeAll('task-groups'); } catch { } try { channelsWiring().rosterChanged(); } catch { } /* lane roster-per-pass: the live roster's Task Groups half moved */ // verify-r2: a group change is a revoke too — open exit connections judged NOW (exitProxy is built later: a boot-time change is a caught TDZ)
@@ -87,6 +106,7 @@ function tellBrowserEnded(detached, { activeSessions = new Map(), sessionStatus 
  *  fork, what moved as counts, and each store that did not move by its code — never a name or a path. A store HELD at the change
  *  (the Task Groups, the To-do list) moves at its own lift, once, said in one more line then (r11427 (2)). */
 const FOLLOW_SKIP_WORDS = { 'not a copy': 'a fork is a new conversation', 'original lives': 'the original still runs on this hub', 'new id held': 'another live conversation holds its new id', 'no change': 'the id did not change' };
+const leftWords = (n) => (n > 0 ? `, ${n} mark${n === 1 ? '' : 's'} of who was taken out of a group` : '');   // row B-34bd: said when there is one
 function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, keyOf = null, log = (l) => console.warn(l) } = {}) {
   const e = ev || {};
   const mask = (x) => { try { return require('../secret-shapes.js').redactSecrets(String(x)).text; } catch { return '(an id)'; } };
@@ -102,10 +122,10 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   if (v.go) {
     let g = null;
     if (tasks && from && to) {
-      try { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; }
+      try { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; n.left = g.left || 0; }
       catch (err) {
         const later = err && err.code === 'TASK_GROUPS_UNREAD' && typeof tasks.onLift === 'function'
-          && atLift('the Task Groups', (fn) => { const off = tasks.onLift(() => { off(); fn(); }); }, () => { const r = tasks.rekeyConversation(from, to); r.tell(); return `${r.memberships} group memberships, ${r.backlog} backlog rows, ${r.log} log lines`; });
+          && atLift('the Task Groups', (fn) => { const off = tasks.onLift(() => { off(); fn(); }); }, () => { const r = tasks.rekeyConversation(from, to); r.tell(); return `${r.memberships} group memberships${leftWords(r.left)}, ${r.backlog} backlog rows, ${r.log} log lines`; });
         notMoved.push(`Task Groups (${codeOf(err)}${later ? ', moves when it reads' : ''})`);
       }
     }
@@ -125,7 +145,7 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
     }
   }
   const words = !v.go ? `nothing moved: ${FOLLOW_SKIP_WORDS[v.why] || v.why}`
-    : `moved ${n.memberships} group memberships, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
+    : `moved ${n.memberships} group memberships${leftWords(n.left)}, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
   try { log(`${head}: ${words}`); } catch { /* said nowhere */ }
   return { verdict: v, moved: n, notMoved };
 }
@@ -183,7 +203,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     // and answers 200) tells the person so and keeps what was typed
     const rowWrite = !!(req.body && (req.body.backlogRow !== undefined || req.body.backlogAdd !== undefined));
     try { onDisk(res, { success: true, task: tasks.update(req.params.id, req.body || {}, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }), ...(rowWrite ? { backlogRows: 1 } : {}) }); }
-    catch (e) { res.status(e.message === 'task not found' ? 404 : e.code === 'except_unnamed' || e.code === 'parents_stale' || e.code === 'backlog_row_gone' || e.code === 'backlog_row_moved' ? 409 : e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(e.code === 'except_unnamed' || require('../task-groups.js').PARENT_REFUSALS.includes(e.code) || require('../task-groups.js').BACKLOG_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...(e.code === 'parents_stale' && Array.isArray(e.parents) ? { parents: e.parents } : {}) }); }   // lane held-except-doors: a 除了 left out unnamed · the chain's cure (E): + the parent refusals' code
+    catch (e) { res.status(e.message === 'task not found' ? 404 : e.code === 'except_unnamed' || e.code === 'parents_stale' || e.code === 'backlog_row_gone' || e.code === 'backlog_row_moved' ? 409 : e.code === 'taken_out' ? 409 : e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(e.code === 'except_unnamed' || e.code === 'taken_out' || require('../task-groups.js').PARENT_REFUSALS.includes(e.code) || require('../task-groups.js').BACKLOG_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...(e.code === 'parents_stale' && Array.isArray(e.parents) ? { parents: e.parents } : {}) }); }   // lane held-except-doors: a 除了 left out unnamed · the chain's cure (E): + the parent refusals' code
   });
   // row B-96a4: what a delete would take with it — read at the press of «Delete Task Group», since the codes' list is on no page. Kinds and
   // counts only ({kinds:{browser:2, …}, leftOut:n} + above / childGroups, may-use-model groupRightsCount); a store that cannot be read ⇒
@@ -208,14 +228,33 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   });
   // Granular tag ops (atomic server-side — concurrent clients can't clobber
   // each other's read-modify-write of the sessions array)
-  const convOps = require('./conversation-ops.js'); convOps.provide({ tasks, spendGuard }); // lane automation-verbs: the conversation verbs' seams reach the task store + THE spend guard (an automation open is charged there)
+  const convOps = require('./conversation-ops.js'); convOps.provide({ tasks, spendGuard, membersLanded: () => taskFanout.flush() }); // lane automation-verbs: the conversation verbs' seams reach the task store + THE spend guard (an automation open is charged there)
+  // row B-34bd: LEAVING IS REAL — whose press it is (a bearer's is an agent's: it puts back nobody a person took out, `taken_out`), and WHICH
+  // conversation it is on. `webuiId` = the live session of the row that was pressed: a fork that has no id of its own yet shows its source's
+  // name, so by the name alone «Remove» on the fork took the source out. Without it (a stopped row, an agent) the name decides; the store reads
+  // any spelling of it. `fork`: that row was a fork still showing its source's name — once its session is gone nothing here can name it, and the
+  // name would mean the source: refused (`row_ended`), nothing written. `start` (a live session's id): the page's own late add of a conversation it started in the group — it lands where
+  // nobody took it out since that start was asked, and is no failure where somebody did (`takenOut`).
+  const { memberNameOf } = require('../claude-lock-capture.js'), { startAskedAt } = require('../task-membership.js');
+  const memberPress = (req) => {
+    const b = req.body || {}, bearer = !!require('../write-origin.js').pressBearer(req.headers), live = (id) => (typeof id === 'string' && id && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(id) : null) || null;
+    if (b.fork === true && !live(b.webuiId)) throw Object.assign(new Error('that fork has ended before it had a name of its own'), { code: 'row_ended' });
+    const bare = typeof b.sessionKey === 'string' ? b.sessionKey.slice(b.sessionKey.indexOf(':') + 1) : '', id = live(b.webuiId) ? b.webuiId : bare, s = live(id), key = s ? memberNameOf(s, id, sessionStatusKey) : b.sessionKey;
+    const st = b.start === undefined ? null : live(b.start);
+    return { key, bearer, ...(b.start === undefined ? {} : { start: (st && memberNameOf(st, b.start, sessionStatusKey) === key && startAskedAt(st)) || null }) };
+  };
+  const pressStatus = (e) => (e.message === 'task not found' ? 404 : e.code === 'taken_out' || e.code === 'row_ended' ? 409 : 400), pressRefused = (res, e) => res.status(pressStatus(e)).json({ error: e.message, ...(pressStatus(e) === 409 ? { code: e.code } : {}) });
   app.post('/api/tasks/:id/bind', (req, res) => {
-    try { onDisk(res, { success: true, task: convOps.bindConversation({ sessionKey: req.body?.sessionKey }, req.params.id, { kind: 'human', actBy: require('../device-audit.js').byOfReq(req) }) }); }
-    catch (e) { res.status(e.message === 'task not found' ? 404 : 400).json({ error: e.message }); }
+    let p = {};
+    try { p = memberPress(req); onDisk(res, { success: true, task: convOps.bindConversation({ sessionKey: p.key }, req.params.id, { kind: p.bearer ? 'agent' : 'human', actBy: require('../device-audit.js').byOfReq(req) }, 'start' in p ? { start: p.start } : {}) }); }
+    catch (e) {
+      if (e.code === 'taken_out' && 'start' in p) return res.json({ success: true, takenOut: true });
+      pressRefused(res, e);
+    }
   });
   app.post('/api/tasks/:id/unbind', (req, res) => {
-    try { onDisk(res, { success: true, task: tasks.unbind(req.params.id, req.body?.sessionKey) }); }
-    catch (e) { res.status(e.message === 'task not found' ? 404 : 400).json({ error: e.message }); }
+    try { const p = memberPress(req); onDisk(res, { success: true, task: tasks.unbind(req.params.id, p.key, { by: p.bearer ? 'agent' : 'person' }) }); }
+    catch (e) { pressRefused(res, e); }
   });
   app.post('/api/tasks/:id/progress', (req, res) => {
     try { onDisk(res, { success: true, task: tasks.addProgress(req.params.id, req.body || {}) }); }
@@ -385,4 +424,4 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   return { syncRemoteGroupCtx, ctxGroupsOf, scheduleCtxSync, remoteCtxBaseFor };
 }
 
-module.exports = { tellBrowserEnded, followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange };
+module.exports = { tellBrowserEnded, followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange, memberNames };

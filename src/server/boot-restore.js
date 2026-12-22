@@ -304,7 +304,7 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
   readSessionMetaOff = null, owedMeta = null, metaSeqOf = null, patchSessionMeta = null, pipeScanReads = 8, onPipeScanTurn = null,   // r10140: the pipe scan's bound (a seam) and its turns · r10118: the boot's reads off the loop (absent: the one synchronous read, as before)
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
-  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
+  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, onReadopted = null, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000 }) {   // retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
   const hosts = mk(getHosts);
   const dialBridge = mk(getDialBridge);
   const exitProxyRef = mk(getExitProxy); // B-92a4: a session the re-probe un-adopts ends its exit pairs + waiting asks like any ended one
@@ -556,20 +556,22 @@ const recaptureIds = idRecapture();
 // (a write that did not land is tried again by the store, and the device is asked all the same). → true when let go
 // WHAT IT LET GO IS SAID (主开发 r15104): `_letGoThreads`, the newest last (at most LET_GO_KEPT), in the record as `letGoThreads` and in
 // the session list as `letGo` — a saved window of this session still names the old thread, and a page that reads it knows that thread is
-// this terminal's no more (src/lib/desktop-record.js letItGo); and the start's groups are owed the next thread (birthBindOwed)
+// this terminal's no more (src/lib/desktop-record.js letItGo); and the start's groups are owed the next thread (birthBindOwed).
+// WHEN is kept beside it (`_letGoAt`, in the record as `letGoAt`; row B-34bd): who took the old thread out of a Task Group BY THEN took this
+// terminal out, and a press made later is that conversation's own — asked again at every start of the hub, so the time is in the record
 const LET_GO_KEPT = 8;
 function letGoThreadsOf(list) {
   const l = (Array.isArray(list) ? list : []).filter((x) => typeof x === 'string' && x), out = l.filter((x, i) => l.lastIndexOf(x) === i).slice(-LET_GO_KEPT);
   return out.length ? out : null;
 }
-const letGoPatchOf = (s) => ({ backendSessionId: null, claudeSessionId: null, letGoThreads: s._letGoThreads });
+const letGoPatchOf = (s) => ({ backendSessionId: null, claudeSessionId: null, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt });
 function letGoThread(id, s, program) {
   const threadId = s && s.mode !== 'chat' ? s.backendSessionId || s.claudeSessionId : null;
   if (!threadId || !program || typeof spawnOf(s.backend || 'claude').threadBaseline !== 'function') return false;
   if ([program.cmd, ...(Array.isArray(program.args) ? program.args : [])].some((w) => String(w).includes(threadId))) return false;
   s.backendSessionId = null; s.claudeSessionId = null; delete s._codexCaptureEnded; s._codexWitness = 'waiting';
   require('./sent-record.js').letGo(s);
-  s._letGoThreads = letGoThreadsOf([...(s._letGoThreads || []), threadId]);
+  s._letGoThreads = letGoThreadsOf([...(s._letGoThreads || []), threadId]); s._letGoAt = Date.now();
   s._birthBind = birthBindOwed(s);   // its start's groups took the thread that ended: they are owed the next one
   const lost = s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, letGoPatchOf(s), { durable: true }).catch(() => false) : Promise.resolve(false);
   lost.then(() => {
@@ -2307,6 +2309,7 @@ function restoreSessionsBody() {
       _initialGroupId: meta.taskId || null, // group spawned into; belonging is live-derived, this only covers the pre-bind window
       _initialGroupIds: spawnGroupIds(meta), // lane new-session-form: every group it was spawned into (meta `taskIds`; an older meta's one `taskId`)
       _letGoThreads: letGoThreadsOf(meta.letGoThreads), // 主开发 r15104: the threads its ended programs ran (letGoThread)
+      _letGoAt: Number.isFinite(meta.letGoAt) ? meta.letGoAt : null, // row B-34bd: when the last of them was let go (null: a record of an older release)
       _poolMark: meta.poolMark && typeof meta.poolMark.pool === 'string' && /^pool-[0-9a-f]{6,32}$/.test(meta.poolMark.pool) ? { pool: meta.poolMark.pool } : null, // B-4373 unit B: the pool mark's MIRROR (its one home: src/server/pool-marks.js)
       _heldPoolMember: typeof meta.heldPoolMember === 'string' ? meta.heldPoolMember : null, // the pool member the surviving (non-hot) process holds (design-reset-credits r2)
       _poolFallback: poolFallbackOf(meta), // B-d578 F2: the record of a move onto the pool's fallback provider (its first member and model) — the surviving process stays on the fallback
@@ -2806,6 +2809,7 @@ async function readoptOrphanKeeperSessions() {
     session._normalizer.onOp((op) => broadcastToSession(session, id, { type: 'msg', sessionId: id, ...op }));
     activeSessions.set(id, session); oweRestoredPin(session);
     require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
+    try { onReadopted?.(orphanIdOf(f, meta), id); } catch (e) { console.warn(`[tasks] what was done to ${id} in its Task Groups before the restart did not follow it — ${(e && e.message) || e}`); }   // row B-34bd: a list may hold it by its session's old name
     closeRoad(orphanIdOf(f, meta));   // r10918: re-adopted — live again, under its NEW id (a remover keyed by the old one never meets it again)
     session._webuiId = id; // per-session pool link key (plan C) — the id the session is registered under
     session._spawnModel = meta.spawnModel || null; session._pickedModel = meta.pickedModel || null; session._pickedModelAt = meta.pickedModelAt || 0; Object.assign(session, require('./model-ask.js').hydratedFacts(meta)); session._servedViaFallback = restoredFallback(meta); // plan C model ladder survives restarts — and so does the classifier reroute (r3 §7)

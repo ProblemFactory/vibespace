@@ -85,7 +85,7 @@ function create({
     const sessionKeys = [...new Set([...(cid ? [`${backend}:${cid}`] : []), ...(live ? [`webui:${live.id}`] : [])])];
     let groups = [], groupsUnreadable = false;
     try {
-      groups = (groupsOf({ sessionKey: key, cwd: s.cwd || '', hostId: str(s.host || s.hostId) || null, initialGroupId: live ? s._initialGroupId : undefined, initialGroupIds: live ? s._initialGroupIds : undefined }) || [])
+      groups = (groupsOf({ sessionKey: (live && str(sessionKeyOf(s, live.id))) || key, cwd: s.cwd || '', hostId: str(s.host || s.hostId) || null, initialGroupId: live ? s._initialGroupId : undefined, initialGroupIds: live ? s._initialGroupIds : undefined }) || [])
         .filter((g) => g && g.id).map((g) => ({ id: str(g.id), name: groupName(g) }));
     } catch (e) { groupsUnreadable = true; log(`[may-use] ${key}: the Task Group list could not be read (${e && e.message}) — group grants said «unknown»`); }
     // lane lg-group-parents (restack 412): the ancestors of those groups — a parent's row admits the child at every door; a lineage

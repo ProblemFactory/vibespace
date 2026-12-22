@@ -330,7 +330,7 @@ console.log('⑭ A SESSION AS A ROW — the sidebar\'s rank reads the band');
   ok(A.placeOf(r, NOW) === A.PARKED && r.source === 'session', 'an ask nobody answered for 8 days parks (搁置) like any other');
   ok(A.placeOf(A.sessionRowOf({ state: 'blocked', at: NOW }, { live: true, now: NOW }), NOW, A.settingsPolicy((k) => (k === 'attention.band.waiting' ? false : undefined))) === 5, 'waiting OFF ⇒ a blocked session ranks with the asks (band 5)');
   const SS = fs.readFileSync(path.join(ROOT, 'src/lib/sidebar-state.js'), 'utf8');
-  ok(gateOf(/const row = sessionRowOf\(st, \{ key, live: isLive, waiting: waiting\.has\(key\), now \}\);/.test(SS)) && gateOf(/if \(ab !== bb\) return ab - bb;/.test(SS)) && SS.indexOf('if (ab !== bb)') < SS.indexOf('if (ar !== br) return br - ar;'), 'PIN: _sortSessions orders by the band first (sessionRowOf + placeOf), the old rank only inside a band');
+  ok(gateOf(/const row = sessionRowOf\(st, \{ key, live: isLive, waiting: waiting\.has\(this\._waitKeyOf\(s\)\), now \}\);/.test(SS)) && gateOf(/if \(ab !== bb\) return ab - bb;/.test(SS)) && SS.indexOf('if (ab !== bb)') < SS.indexOf('if (ar !== br) return br - ar;'), 'PIN: _sortSessions orders by the band first (sessionRowOf + placeOf), the old rank only inside a band');
 }
 
 // ⑮ «MARK ALL READ» (lane inbox-fyi-mark-all): the bulk transition as the list sees it — the same items with every notice

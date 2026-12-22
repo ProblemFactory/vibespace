@@ -4796,6 +4796,8 @@ export default {
   "Send now — stops the running turn and sends this first": "今すぐ送信 —— 実行中のターンを停止し、これを先に送信",
   "Alt+Enter stops the turn and sends": "Alt+Enter でターンを停止して送信",
   "Alt+Enter stops the running turn and runs the message first (what the turn already did stays)": "Alt+Enter で実行中のターンを停止し、このメッセージを先に実行（そのターンですでに行った作業は残ります）",
+  "This fork ended before its first message — the Task Group was not changed.": "このフォークは最初のメッセージの前に終了しました——タスクグループは変更されていません。",   // row B-34bd
+  "“{name}” was forked from this conversation and still waits for its first message — send it one, or end it, then resume this conversation.": "「{name}」はこの会話からのフォークで、まだ最初のメッセージを待っています——メッセージを送るか終了してから、この会話を再開してください。",   // row B-34bd: src/ws-create.js
   "The turn this question was about has ended — nothing was stopped; the message is still queued.": "この質問の対象だったターンは終了しました —— 何も停止していません。メッセージはまだキューにあります。",
   "That message is no longer queued — nothing was stopped or sent.": "そのメッセージはもうキューにありません —— 何も停止せず、送信もしていません。",
   // B-f3d9 U2 (主开发 r10243): an error inside a turn that went on; the wait's words (the running turn's age, the starts the stream showed); the stopped words where no undelivered door is served
@@ -14173,7 +14175,7 @@ export default {
   "★ Standing": "★ 常駐", // lane task-group-context
   "☆ Mark standing": "☆ 常駐にする", // lane task-group-context
   "Remove from group": "グループから外す", // lane task-group-context
-  "It joined through a folder row (自动发现会话) — take the folder out, or the verb off the row": "フォルダーの行（会話を自動で加える）から加わりました —— そのフォルダーを外すか、その行のタグを外してください", // lane task-group-context
+  "It is here because of a folder of this group. Taken out, it stays out; the folder still gathers the others": "このグループのフォルダーから入っています。外すと、もうグループに含まれません。フォルダーはほかの会話をこれまでどおり加えます", // row B-34bd: the title of «Remove from group» on one that is in by a folder
   "Changes save as you make them (a path row takes effect when you leave the box, or on Enter)": "変更はその場で保存されます（パスの行は欄を離れるか Enter で反映）", // lane task-group-context
   "tab::Activity log": "アクティビティ記録", // lane task-group-context
   "Saved when you left the box — no Enter needed": "欄を離れた時点で保存しました —— Enter は不要です", // lane task-group-context

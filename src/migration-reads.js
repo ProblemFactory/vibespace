@@ -54,12 +54,11 @@ function absentOr(e, what) {
 const orNone = (fn, what) => { try { return fn(); } catch (e) { if (absent(e)) return null; throw unread(what, e); } };
 /** the text, or null when the file is not there */
 const readText = (file, what = file) => orNone(() => fs.readFileSync(file, 'utf-8'), what);
-/** the parsed JSON, or null when the file is not there; bytes there that do not parse throw */
-function readJson(file, what = file) {
-  const t = readText(file, what);
-  if (t === null) return null;
-  try { return JSON.parse(t); } catch (e) { throw unread(what, e); }
-}
+/** …the same answer off the loop: a STEPPED migration that reads many files (its refusal names the file by `what`: `during` is over by then) */
+const readTextOff = async (file, what = file) => { try { return await fs.promises.readFile(file, 'utf-8'); } catch (e) { if (absent(e)) return null; throw unread(what, e); } };
+/** the parsed JSON, or null when the file is not there; bytes there that do not parse throw (`jsonOf`: of a text read already) */
+function jsonOf(t, what) { if (t === null) return null; try { return JSON.parse(t); } catch (e) { throw unread(what, e); } }
+const readJson = (file, what = file) => jsonOf(readText(file, what), what);
 /** a folder's names, or null when it is not there */
 const list = (dir, what = dir, opts) => orNone(() => (opts ? fs.readdirSync(dir, opts) : fs.readdirSync(dir)), what);
 const lstat = (file, what = file) => orNone(() => fs.lstatSync(file), what);
@@ -67,4 +66,4 @@ const stat = (file, what = file) => orNone(() => fs.statSync(file), what);
 /** existsSync answers false for ANY stat error: this one says false only for «not there» */
 const exists = (file, what = file) => lstat(file, what) !== null;
 
-module.exports = { CODE, during, inMigration, unread, absentOr, readText, readJson, list, lstat, stat, exists };
+module.exports = { CODE, during, inMigration, unread, absentOr, readText, readTextOff, jsonOf, readJson, list, lstat, stat, exists };

@@ -3317,8 +3317,8 @@ class ChatView {
     // could never name the ChatGPT account.)
     const sessionBilling = () => {
       const ids = this._getSessionIds?.() || {};
-      const live = (this.app.sidebar?._allSessions || []).find((s) =>
-        s.webuiId && (s.backendSessionId === ids.backendSessionId || s.claudeSessionId === ids.backendSessionId));
+      const rows = this.app.sidebar?._allSessions || [], live = rows.find((s) => s.webuiId && s.webuiId === this.sessionId)   // this view's own session first: a waiting fork shows its source's id (row B-34bd)
+        || rows.find((s) => s.webuiId && !s.early?.fork && (s.backendSessionId === ids.backendSessionId || s.claudeSessionId === ids.backendSessionId));
       const a = live?.auth;
       if (!a) return null;
       const onHost = a.hostName ? ` · ${t('on {host}', { host: a.hostName })}` : '';

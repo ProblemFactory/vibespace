@@ -2889,10 +2889,9 @@ class App {
       const spec = winInfo._openSpec;
       let backend = spec?.backend || 'claude';
       let bsid = spec?.backendSessionId || null;
-      if (!bsid && spec?.serverId) {
-        const live = (this.sidebar?._webuiSessions || []).find(s => s.id === spec.serverId);
-        if (live) { backend = live.backend || backend; bsid = live.backendSessionId || live.claudeSessionId || null; }
-      }
+      const live = spec?.serverId ? (this.sidebar?._webuiSessions || []).find(s => s.id === spec.serverId) : null;
+      if (live?.early) { keys.add('webui:' + live.id); continue; }   // row B-34bd: no id of its own yet — a fork's window names its source's
+      if (!bsid && live) { backend = live.backend || backend; bsid = live.backendSessionId || live.claudeSessionId || null; }
       if (bsid) keys.add(`${backend}:${bsid}`);
     }
     return keys;

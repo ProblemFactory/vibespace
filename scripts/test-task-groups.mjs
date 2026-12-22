@@ -252,7 +252,7 @@ console.log('③b (int346) THE NEW SESSION FORM × THE BIRTH BIND — a create n
 
 console.log('③c (主开发 r15104 (a)) A NEW PROGRAM UNDER THE SAME TERMINAL — the start\'s groups take the thread that follows the one let go');
 {
-  const FOLLOWS = "      if (follows) v.groupIds = v.groupIds.filter((g) => { try { return (D().tasks.get(g).sessions || []).includes(follows); } catch { return false; } });\n";
+  const FOLLOWS = "      if (follows) v.groupIds = v.groupIds.filter((g) => { try { return D().tasks.startStands(g, follows, s._letGoAt); } catch { return false; } });\n";
   const noRule = mutantCopies('tg-r15104', ROOT).load('src/server/conversation-ops.js', anchored(read('src/server/conversation-ops.js'), FOLLOWS, '', 'follows-nothing'), 'follows-nothing');
   // a terminal started in three groups: its first thread joins them; the person takes it out of one, one is deleted; then its program ends
   // and a new one starts (boot-restore letGoThread: the id let go, the thread kept by name, the mark armed by birthBindOwed)
@@ -276,6 +276,8 @@ console.log('③c (主开发 r15104 (a)) A NEW PROGRAM UNDER THE SAME TERMINAL �
   ok(rAll.n === 2 && same(rAll.b, ['codex:th-new']), 'RED (the rule cut): the person\'s taking out is overruled', rAll);
 }
 
+/** the page's own block of the membership (sidebar-tasks.js, row B-34bd: whom an ask speaks of, the hub's one question, the members), as `proto` */
+const namesOf = (src) => { const i = src.indexOf('  const leftSets = new WeakMap()'), j = i < 0 ? -1 : src.indexOf("  /** B-06de: a group's folder rows FOR MEMBERSHIP", i); if (j < 0) throw new Error('the page has no block of membership'); return `const proto = {};\n${src.slice(i, j)}\n`; };
 console.log('④ the panel\'s own resolver (sidebar-tasks.js, evaluated from the source) lists them');
 {
   const src = read('src/lib/sidebar-tasks.js');
@@ -286,11 +288,11 @@ console.log('④ the panel\'s own resolver (sidebar-tasks.js, evaluated from the
     return null;
   };
   const recLine = (src.match(/proto\._folderRec = (\(f\) => .+);\n/) || [])[1];
-  const sfm = body('proto._sessionFolderMatch = function(s, folderRecs)'), gtk = body('proto._getTaskSessionKeys = function(task, allSessions)'), mfr = body('proto._memberFolderRecs = function(task)') || '{ return ((task && task.folders) || []).map(this._folderRec); }';
+  const gtk = body('proto._getTaskSessionKeys = function(task, allSessions)'), mfr = body('proto._memberFolderRecs = function(task)') || '{ return ((task && task.folders) || []).map(this._folderRec); }';
   let keys = null, err = null;
   try {
-    const mk = new Function('folderOf', 'insideFolder', 'stripCwdHostLabel', 'membershipCwds', 'memberFolders', 'folderOnHost', `return { _folderRec: ${recLine}, _sessionFolderMatch: function(s, folderRecs) ${sfm}, _memberFolderRecs: function(task) ${mfr}, _getTaskSessionKeys: function(task, allSessions) ${gtk}, _getSessionStateKey: (s) => s.sessionKey };`);
-    const sb = mk(M.folderOf, M.insideFolder, (c) => String(c || '').replace(/^[^:]+: (?=\/)/, ''), M.membershipCwds, M.memberFolders, M.folderOnHost);   // B-df5f: the panel's cwds through the one rule; B-06de: its machine-scoped rows
+    const mk = new Function('folderOf', 'insideFolder', 'stripCwdHostLabel', 'membershipCwds', 'memberFolders', 'folderOnHost', 'leftOutOf', 'askedAs', 'liveIdOf', 'isMemberOf', `${namesOf(src)} return { ...proto, _folderRec: ${recLine}, _memberFolderRecs: function(task) ${mfr}, _getTaskSessionKeys: function(task, allSessions) ${gtk}, _getSessionStateKey: (s) => s.sessionKey, _getLegacySessionId: () => null };`);
+    const sb = mk(M.folderOf, M.insideFolder, (c) => String(c || '').replace(/^[^:]+: (?=\/)/, ''), M.membershipCwds, M.memberFolders, M.folderOnHost, M.leftOutOf, M.askedAs, M.liveIdOf, M.isMemberOf);   // B-df5f: the panel's cwds through the one rule; B-06de: its machine-scoped rows; row B-34bd: who was taken out (scripts/test-group-left.mjs judges it)
     const tgm = freshStore();
     const g = tgm.create({ title: 'Lanes', folders: [{ path: LANES + '/**', recursive: true }] });
     tgm.bind(g.id, 'claude:ee55aa01');
@@ -331,21 +333,24 @@ console.log('⑥ B-06de: a Task Group folder row matches conversations of ITS OW
   // CONTROL — the release's matcher (the folders with no machine, matched by spelling — anchored on the source)
   const { anchored } = await import('./scratch.mjs');
   const { mutantCopies } = await import('./mutant-copy.mjs');
-  let rel = anchored(read('src/task-groups.js'), '      g.dirs = this.memberFoldersOf(g.t);', '      g.dirs = this.foldersOf(g.t);', 'the index rows');   // stale-pins: kept — the control writes the release's rows back on purpose
-  rel = anchored(rel, 'for (const f of this.memberFoldersOf(t)) {', 'for (const f of this.foldersOf(t)) {', 'the walk rows');   // stale-pins: kept — the same
-  rel = anchored(rel, 'folderOnHost(f, hostId) && ', '', 'the machine check', { count: 2 });
-  const RelM = mutantCopies('tg-b06de', ROOT).load('src/task-groups.js', rel, 'release').TaskGroupManager;
+  const COPIES = mutantCopies('tg-b06de', ROOT);
+  let rel = anchored(read('src/task-groups.js'), '      g.folders = this.memberFoldersOf(g.t);', '      g.folders = this.foldersOf(g.t);', 'the index rows');
+  rel = anchored(rel, 'dirs: () => this.memberFoldersOf(t) }', 'dirs: () => this.foldersOf(t) }', 'the walk rows');
+  // row B-34bd: the machine check stands once now, in THE ONE QUESTION both ask (task-membership isMemberOf)
+  const anyHost = COPIES.write('src/task-membership.js', anchored(read('src/task-membership.js'), 'g.dirs().some((f) => folderOnHost(f, hostId) && ', 'g.dirs().some((f) => ', 'the machine check'), 'any-host');
+  rel = anchored(rel, "require('./task-membership.js')", `require(${JSON.stringify(anyHost)})`, 'the one question of the copy');
+  const RelM = COPIES.load('src/task-groups.js', rel, 'release').TaskGroupManager;
   const r = judge(RelM);
   const sameSpelling = r.find((c) => /SAME spelling/.test(c.what)), remoteRow = r.find((c) => /under h1/.test(c.what));
   ok(sameSpelling.index !== '' && sameSpelling.walk !== '' && remoteRow.index === '' && remoteRow.walk === '', 'CONTROL — the release\'s matcher: h1\'s conversation at the hub row\'s spelling JOINS the group, and h1\'s conversation under `h1::/srv/app` does NOT', { sameSpelling, remoteRow });
-  // THE PAGE (sidebar-tasks `_getTaskSessionKeys` / `_memberFolderRecs` / `_sessionFolderMatch`, evaluated from the source as ④) — the same rows
+  // THE PAGE (sidebar-tasks `_getTaskSessionKeys` / `_memberFolderRecs` / `_membership`, evaluated from the source as ④) — the same rows
   const src = read('src/lib/sidebar-tasks.js');
   const body = (marker) => { const i = src.indexOf(marker); if (i < 0) return null; const j = src.indexOf('{', i); let d = 0; for (let k = j; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return src.slice(j, k + 1); } return null; };
   const recLine = (src.match(/proto\._folderRec = (\(f\) => .+);\n/) || [])[1];
   let keys = null, err = null;
   try {
-    const mk = new Function('folderOf', 'insideFolder', 'stripCwdHostLabel', 'membershipCwds', 'memberFolders', 'folderOnHost', `return { _folderRec: ${recLine}, _sessionFolderMatch: function(s, folderRecs) ${body('proto._sessionFolderMatch = function(s, folderRecs)')}, _memberFolderRecs: function(task) ${body('proto._memberFolderRecs = function(task)')}, _getTaskSessionKeys: function(task, allSessions) ${body('proto._getTaskSessionKeys = function(task, allSessions)')}, _getSessionTaskGroups: function(s) ${body('proto._getSessionTaskGroups = function(s)')}, _firstFolder: function(task) ${body('proto._firstFolder = function(task)')}, _getSessionStateKey: (s) => s.sessionKey, _getLegacySessionId: () => null, _tasks: [] };`);
-    const sb = mk(M.folderOf, M.insideFolder, (c) => String(c || '').replace(/^[^:]+: (?=\/)/, ''), M.membershipCwds, M.memberFolders, M.folderOnHost);
+    const mk = new Function('folderOf', 'insideFolder', 'stripCwdHostLabel', 'membershipCwds', 'memberFolders', 'folderOnHost', 'leftOutOf', 'askedAs', 'liveIdOf', 'isMemberOf', `${namesOf(src)} return { ...proto, _folderRec: ${recLine}, _memberFolderRecs: function(task) ${body('proto._memberFolderRecs = function(task)')}, _getTaskSessionKeys: function(task, allSessions) ${body('proto._getTaskSessionKeys = function(task, allSessions)')}, _getSessionTaskGroups: function(s) ${body('proto._getSessionTaskGroups = function(s)')}, _firstFolder: function(task) ${body('proto._firstFolder = function(task)')}, _getSessionStateKey: (s) => s.sessionKey, _getLegacySessionId: () => null, _tasks: [] };`);
+    const sb = mk(M.folderOf, M.insideFolder, (c) => String(c || '').replace(/^[^:]+: (?=\/)/, ''), M.membershipCwds, M.memberFolders, M.folderOnHost, M.leftOutOf, M.askedAs, M.liveIdOf, M.isMemberOf);
     const { tgm, g } = world(TaskGroupManager);
     const task = tgm.list().find((t) => t.id === g.id);   // the group as the page receives it (ctx + ctxRes + the derived folders)
     const SESS = [
@@ -380,13 +385,13 @@ console.log('⑥ B-06de: a Task Group folder row matches conversations of ITS OW
     const line = (re) => (ST.match(re) || [])[1];
     const bodyAfter = (marker) => { const i = src.indexOf(marker); if (i < 0) return null; const j = src.indexOf('{', i + marker.length); let d = 0; for (let k = j; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return src.slice(j, k + 1); } return null; };   // the body's brace AFTER the signature (a default `= {}` in it is no body)
     const ctxCopyL = line(/\n  const ctxCopy = (\(t\) => .+);\n/), ctxRowOfL = line(/\n  const ctxRowOf = (\(t, rows, folderPath\) => .+);\n/);
-    const M2 = ['_sessionFolderMatch = function(s, folderRecs)', '_memberFolderRecs = function(task)', '_getTaskSessionKeys = function(task, allSessions)', '_firstFolder = function(task)', '_lostByMachine = function(task, allSessions, withKeys = false)', '_lostKeys = function(task, allSessions)', '_hubSessionsIn = function(p)', '_folderPathsOn = function(task, host = null)', '_hostNameOf = function(id)', '_folderLabel = function(p)', '_taskAddFolder = function(id, folderPath)'];
+    const M2 = ['_memberFolderRecs = function(task)', '_getTaskSessionKeys = function(task, allSessions)', '_firstFolder = function(task)', '_lostByMachine = function(task, allSessions, withKeys = false)', '_lostKeys = function(task, allSessions)', '_hubSessionsIn = function(p)', '_folderPathsOn = function(task, host = null)', '_hostNameOf = function(id)', '_folderLabel = function(p)', '_taskAddFolder = function(id, folderPath)'];
     const methods = M2.map((m) => `${m.slice(0, m.indexOf(' = '))}: ${m.slice(m.indexOf(' = ') + 3)} ${body('proto.' + m)}`).join(',\n');
     const io = { toasts: [], opened: [], updates: [], hosts: null };
-    const mk2 = new Function('folderOf', 'insideFolder', 'stripCwdHostLabel', 'membershipCwds', 'memberFolders', 'folderOnHost', 'onOtherMachine', 'fetchJson', 'showToast', 'tr', 'localStorage', 'isRootRow',
-      `const ctxCopy = ${ctxCopyL}; const ctxRowOf = ${ctxRowOfL}; return { _folderRec: ${recLine}, ${methods}, _openGroupSession: async function(task, extra = {}) ${bodyAfter('proto._openGroupSession = async function(task, extra = {})')}, _getSessionStateKey: (s) => s.sessionKey, _getLegacySessionId: () => null, _tasks: [] };`);
+    const mk2 = new Function('folderOf', 'insideFolder', 'stripCwdHostLabel', 'membershipCwds', 'memberFolders', 'folderOnHost', 'onOtherMachine', 'fetchJson', 'showToast', 'tr', 'localStorage', 'isRootRow', 'leftOutOf', 'askedAs', 'liveIdOf', 'isMemberOf',
+      `const ctxCopy = ${ctxCopyL}; const ctxRowOf = ${ctxRowOfL}; ${namesOf(src)} return { ...proto, _folderRec: ${recLine}, ${methods}, _openGroupSession: async function(task, extra = {}) ${bodyAfter('proto._openGroupSession = async function(task, extra = {})')}, _getSessionStateKey: (s) => s.sessionKey, _getLegacySessionId: () => null, _tasks: [] };`);
     const sb2 = mk2(M.folderOf, M.insideFolder, (c) => String(c || '').replace(/^[^:]+: (?=\/)/, ''), M.membershipCwds, M.memberFolders, M.folderOnHost, M.onOtherMachine,
-      async () => io.hosts, (m, o) => io.toasts.push({ m, type: o && o.type }), (s, v) => (v ? s.replace(/\{(\w+)\}/g, (x, k) => String(v[k])) : s), { setItem() { } }, M.isRootRow);
+      async () => io.hosts, (m, o) => io.toasts.push({ m, type: o && o.type }), (s, v) => (v ? s.replace(/\{(\w+)\}/g, (x, k) => String(v[k])) : s), { setItem() { } }, M.isRootRow, M.leftOutOf, M.askedAs, M.liveIdOf, M.isMemberOf);
     sb2.app = { showNewSessionDialog: (o) => { io.opened.push(o); return 'opened'; }, openTaskDetail() { }, _showAgentsDialog() { } };
     sb2._hostsData = { hosts: [{ id: 'h1', name: 'Build box' }] };
     const w0 = world(TaskGroupManager), task0 = w0.tgm.list().find((x) => x.id === w0.g.id);
@@ -441,11 +446,11 @@ console.log('⑤ the wiring pins + THE CENSUS (one folder rule, one bind writer)
   const server = read('server.js'), ops = read('src/server/conversation-ops.js');
   const bcast = (server.match(/function broadcastActiveSessions\(\) \{[\s\S]*?\n\}/) || [''])[0];
   ok(verdictOf(/try \{ convOps\.settleBirthGroups\(\); \} catch \{ \}/.test(bcast)), 'server.js broadcastActiveSessions (the session list\'s ONE notify point) asks settleBirthGroups');
-  ok(gateOf(/const \{ birthBindVerdict \} = require\('\.\.\/task-membership\.js'\);/.test(ops)) && gateOf(/for \(const groupId of v\.groupIds\) \{[^\n]*\n\s*try \{\n\s*bindConversation\(\{ webuiId: id \}, groupId,/.test(ops)) && gateOf(/\{ birthBy \}\);/.test(ops)) && verdictOf(/if \(s && s\._birthBind && birthBy\) s\._birthBind\.by = birthBy;/.test(ops)),
+  ok(gateOf(/const \{ birthBindVerdict, startAskedAt \} = require\('\.\.\/task-membership\.js'\);/.test(ops)) && gateOf(/for \(const groupId of v\.groupIds\) \{[^\n]*\n\s*try \{\n\s*bindConversation\(\{ webuiId: id \}, groupId,/.test(ops)) && gateOf(/\{ birthBy \}\);/.test(ops)) && verdictOf(/if \(s && s\._birthBind && birthBy\) s\._birthBind\.by = birthBy;/.test(ops)),
     'conversation-ops: the verdict is the PURE one, the bind is bindConversation (the owner\'s route\'s writer), the verb hands who bound it to the headless create');
   ok((ops.match(/\[automation\] session \$\{/g) || []).length === 1 && (ops.match(/boundNote\(/g) || []).length === 2, 'ONE spelling of the automation bind line (boundNote — conversations.bind and the --task open)');
-  ok(gateOf(/import \{ folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow \} from '\.\.\/task-membership\.js';/.test(read('src/lib/sidebar-tasks.js'))) && gateOf(/import \{ insideFolder, membershipCwds \} from '\.\.\/task-membership\.js';/.test(read('src/lib/app.js')))
-    && verdictOf(/const \{ folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost \} = require\('\.\/task-membership\.js'\);/.test(read('src/task-groups.js'))), 'the store, the panel and the New Session chips import THE folder rule (lane task-group-fanout: + THE unbind rule; B-df5f: + THE hub-real-path rule, membershipCwds / onOtherMachine)');
+  ok(gateOf(/import \{ folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf \} from '\.\.\/task-membership\.js';/.test(read('src/lib/sidebar-tasks.js'))) && gateOf(/import \{ insideFolder, membershipCwds \} from '\.\.\/task-membership\.js';/.test(read('src/lib/app.js')))
+    && verdictOf(/const \{ folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, LEFT_MAX, [^}\n]*\bisMemberOf\b[^}\n]* \} = require\('\.\/task-membership\.js'\);/.test(read('src/task-groups.js'))), 'the store, the panel and the New Session chips import THE folder rule (lane task-group-fanout: + THE unbind rule; B-df5f: + THE hub-real-path rule, membershipCwds / onOtherMachine)');
   // THE CENSUS: a Task Group folder file (it reads a group's folders) never hand-rolls the prefix test
   const HAND = /startsWith\(\s*[\w$.]*\.path\s*\+\s*'\/'\s*\)/;
   const FOLDER_FILE = /_folderRec\b|_sanitizeFolders\b|\b(?:t|task|tg|g|group)\.folders\b/;
@@ -650,9 +655,9 @@ console.log('⑥ lane lg-group-parents: THE LINEAGE — parents[] by the ONE wri
     let threw = false; try { sm.update(a.id, { parents: [b.id] }); } catch { threw = true; }
     ok(!threw && verdictOf(same(sm.get(a.id).parents, [b.id])), 'CONTROL: a store without the cycle check WRITES the cycle — ⑥ «refused parent_cycle» would be red');
     // CONTROL (A): an answer that omits an empty list (the unit's own spelling) lets the merged copy keep the removed parent
-    const OUT = '  _out(t) { return { ...t, parents: Array.isArray(t.parents) ? [...t.parents] : [] }; }';
+    const OUT = '  _out(t) { return { ...t, left: leftOutOf(t.left), parents: Array.isArray(t.parents) ? [...t.parents] : [] }; }';
     ok(src.split(OUT).length === 2, 'CONTROL setup: the answer\'s list line is found exactly once');
-    const MO = MZ.load('src/task-groups.js', anchored(src, OUT, '  _out(t) { return Array.isArray(t.parents) ? { ...t, parents: [...t.parents] } : { ...t }; }', 'answer-omits-empty'), 'answer-omits-empty').TaskGroupManager;   // stale-pins: kept (the mutant restores the unit's own answer line)
+    const MO = MZ.load('src/task-groups.js', anchored(src, OUT, '  _out(t) { return Array.isArray(t.parents) ? { ...t, left: leftOutOf(t.left), parents: [...t.parents] } : { ...t, left: leftOutOf(t.left) }; }', 'answer-omits-empty'), 'answer-omits-empty').TaskGroupManager;   // stale-pins: kept (the mutant restores the unit's own answer line)
     const dmo = path.join(SCR, 'data-mut-out'); fs.mkdirSync(dmo, { recursive: true });
     const ro = lastParentScene(new MO({ dataDir: dmo }));
     ok(verdictOf(same(ro.stored, [ro.P, ro.Q])), 'CONTROL (A): a store whose answer omits the empty list lets the next edit PUT THE REMOVED PARENT BACK — the leg above would be red', ro);

@@ -371,6 +371,10 @@ function addressableId(session) {
   return cid && !liveForkPending(session) ? cid : null;
 }
 
+/** THE NAME A LIVE CONVERSATION HAS IN A TASK GROUP'S LIST (row B-34bd): `<program>:<its own id>` (`keyOf`: server.js sessionStatusKey), or
+ *  `webui:<id>` while it has none — a fork that still carries its source's id has none: a press on it is a press on the fork. */
+const memberNameOf = (session, id, keyOf) => (liveForkPending(session) ? `webui:${id}` : keyOf(session, id));
+
 /** May this restored meta take part in the boot DEDUP (boot-restore: one
  *  socket per conversation, the losers SIGTERMed + unlinked)? Only a record
  *  that holds its id AS ITS OWN (round 3, reproduced on a scratch server): a
@@ -385,6 +389,6 @@ function ownsItsId(meta) {
 
 module.exports = {
   lockCaptureWanted, claimedLockIds, pickClaudeLock, wrapperDepthOf, readClaudeLocks, wrapperPidOf,
-  lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, ownsItsId,
+  lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, memberNameOf, ownsItsId,
   forkSourceOf, restoredForkSource,
 };

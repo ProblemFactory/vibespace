@@ -38,7 +38,7 @@ const cliCall = require('./cli-call.js'); // lane cli-call-timeouts: the hub's h
 const { stopNudgeVerdict, turnStartOf } = require('./stop-nudge.js'); // B-a8f0: a turn that bookkept itself stops free (PURE)
 const { artifactsIntroLine } = require('./harnesses/artifacts-of.js'); // PURE: the one Artifacts sentence (lane artifacts-prompt-hint)
 const { renderReminderLine, AGENT_DOC_TOPICS, CHANNELS_REMINDER_SEG } = require('./agent-cli-registry.js'); // PURE: THE agent CLI registry — the reminder's segments, the docs topics (lane cli-registry)
-const { liveForkPending, addressableId } = require('./claude-lock-capture.js'); // verify r3 (lane channel-withdraw): a pending fork carries its PARENT's conversation id — never an owner of a channel draft
+const { liveForkPending, addressableId, memberNameOf } = require('./claude-lock-capture.js'); // verify r3 (lane channel-withdraw): a pending fork carries its PARENT's conversation id — never an owner of a channel draft
 const convOps = require('./server/conversation-ops.js'); // lane automation-verbs (design q-046 L2): the conversation verbs' seams (the manager's bind, an agent's group invite; the automation door)
 const stashSummary = require('./stash-summary.js'); // the stash's kinds, spelled once (a reaction digest is not a channel message)
 const { VIBESPACE_NOTICE_HEAD, stashKindOf, withoutNoticeHead } = require('./notification-senders.js'); // lane S3: a stashed VibeSpace notification drains under the head that names VibeSpace as its speaker — decided by the entry's PATH (`kind`), never its sender's name (S3 verify F3)
@@ -1823,19 +1823,19 @@ app.post('/api/agent/group-admin', (req, res) => {
       return answerOnDisk(res, { success: true, group: brief(tasks.view(update.id)) });   // the U4/U5 cure: may narrow access — durable before its answer
     }
     if (bind && bind.id) {
-      const sk = String(bind.sessionKey || key);
+      const sk = String(bind.sessionKey || memberNameOf(s, id, sessionStatusKey));   // row B-34bd: itself — by its own name, never a fork's source's
       convOps.forDeps({ tasks }).bindConversation({ sessionKey: sk }, bind.id, { kind: 'agent', cid: s.claudeSessionId || s.backendSessionId || null }); // lane automation-verbs: THE seam, over the task store these routes were handed (an in-process hub has its own); the audit line below stays the manager's
       audit(bind.id, `[group-admin] session ${sk} bound by manager agent`);
       return answerOnDisk(res, { success: true, group: brief(tasks.view(bind.id)) });   // the deferred-save census: waits for the store
     }
     if (unbind && unbind.id) {
-      const sk = String(unbind.sessionKey || key);
-      tasks.unbind(unbind.id, sk);
+      const sk = String(unbind.sessionKey || memberNameOf(s, id, sessionStatusKey));
+      tasks.unbind(unbind.id, sk, { by: 'agent' });   // row B-34bd: out of the group everywhere it is read, as a person's press; an agent's own add may undo it
       audit(unbind.id, `[group-admin] session ${sk} unbound by manager agent`);
       return answerOnDisk(res, { success: true, group: brief(tasks.view(unbind.id)) });   // the U4/U5 cure: takes access away — durable before its answer
     }
     return res.status(400).json({ error: 'need create, update, bind, unbind, or list' });
-  } catch (e) { res.status(400).json({ error: e.message }); }
+  } catch (e) { res.status(400).json({ error: e.message, ...(e.code === 'taken_out' ? { code: e.code } : {}) }); }   // row B-34bd: a person took it out — by name
 });
 
 // ── Hook install management (Manage Agents dialog — auto-registers at boot,

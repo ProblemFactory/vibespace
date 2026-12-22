@@ -826,7 +826,7 @@ console.log('⑩ AN ENDED FORK IS A FACT OF THE WINDOW (主开发 r13459 A / r13
   const AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
   const rows12 = { sidebar: { _allSessions: [{ webuiId: 'sess-77-19000', sessionId: FSRC, status: 'live' }, { sessionId: FLANDED, status: 'stopped' }] } };
   const win12 = { type: 'chat', _forkLanded: FLANDED, _openSpec: { action: 'attachSession', serverId: 'sess-77-19000', backendSessionId: FLANDED } };
-  const TBred = await import(MK.write('src/lib/taskbar.js', anchored(anchored(TBSRC, "    || (spec.serverId && !landedAway(win) && s.webuiId === spec.serverId)) || null;", "    || (spec.serverId && s.webuiId === spec.serverId)) || null;", 'the reader cut'), '\nregisterWindowMenu();\n', '\n', 'the copy registers nothing'), 'r13622-p2-cut', { esm: true }));
+  const TBred = await import(MK.write('src/lib/taskbar.js', anchored(anchored(TBSRC, "  return (spec.serverId && !landedAway(win) && all.find(", "  return (spec.serverId && all.find(", 'the reader cut'), '\nregisterWindowMenu();\n', '\n', 'the copy registers nothing'), 'r13622-p2-cut', { esm: true }));
   const APPSRC = read('src/lib/app.js'), LIFESRC = read('src/lib/session-lifecycle.js');
   ok(gateOf(AM.landedAway(win12) === true && AM.landedAway({}) === false) && gateOf(TB.sessionForWin(rows12, win12)?.sessionId === FLANDED && TBred.sessionForWin(rows12, win12)?.sessionId === FSRC)
     && verdictOf(APPSRC.includes('let match = landedAway(win) ? null : (byWebui.get(session.sessionId) || null);') && LIFESRC.includes('live = term && term.sessionId && !landedAway(win) ? allSess.find(s => s.webuiId === term.sessionId) : null;') && CVSRC.includes('const match = landedAway(this.winInfo) ? null : allSess.find(s => s.webuiId === this.sessionId);')),

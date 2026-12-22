@@ -4796,6 +4796,8 @@ export default {
   "Send now — stops the running turn and sends this first": "立即发送 —— 停止正在进行的这一轮，先发送这条",
   "Alt+Enter stops the turn and sends": "Alt+Enter 停止这一轮并发送",
   "Alt+Enter stops the running turn and runs the message first (what the turn already did stays)": "Alt+Enter 停止正在进行的这一轮，先运行这条消息（这一轮已经完成的部分保留）",
+  "This fork ended before its first message — the Task Group was not changed.": "这个分叉会话在第一条消息之前就结束了——任务组没有改动。",   // row B-34bd
+  "“{name}” was forked from this conversation and still waits for its first message — send it one, or end it, then resume this conversation.": "“{name}”是从这个会话分叉出来的，还在等第一条消息——先给它发一条消息，或者结束它，再恢复这个会话。",   // row B-34bd: src/ws-create.js
   "The turn this question was about has ended — nothing was stopped; the message is still queued.": "这个问题所针对的那一轮已经结束 —— 没有停止任何东西；这条消息仍在队列中。",
   "That message is no longer queued — nothing was stopped or sent.": "这条消息已不在队列中 —— 没有停止任何东西，也没有发送。",
   // B-f3d9 U2 (主开发 r10243): an error inside a turn that went on; the wait's words (the running turn's age, the starts the stream showed); the stopped words where no undelivered door is served
@@ -14174,7 +14176,7 @@ export default {
   "★ Standing": "★ 常驻", // lane task-group-context
   "☆ Mark standing": "☆ 标常驻", // lane task-group-context
   "Remove from group": "移出", // lane task-group-context
-  "It joined through a folder row (自动发现会话) — take the folder out, or the verb off the row": "它是通过文件夹那一行（自动发现会话）加入的 —— 把那个文件夹移走，或者去掉那一行的标签", // lane task-group-context
+  "It is here because of a folder of this group. Taken out, it stays out; the folder still gathers the others": "它是因为这个组的文件夹进来的。移出后就不再算在组里；文件夹照旧收别的对话", // row B-34bd: the title of «Remove from group» on one that is in by a folder
   "Changes save as you make them (a path row takes effect when you leave the box, or on Enter)": "改动即时保存（路径行离开字段就生效，回车也行）", // lane task-group-context
   "tab::Activity log": "活动记录", // lane task-group-context
   "Saved when you left the box — no Enter needed": "离开输入框就保存了，不用回车", // lane task-group-context

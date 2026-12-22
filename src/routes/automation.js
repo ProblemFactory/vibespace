@@ -55,6 +55,7 @@ const WORDS = Object.freeze({
   maintainer_key_unknown: 'this instance does not know that maintainer key',
   session_only: 'only a conversation uses automation keys (a job does not, yet)',
   'todos-unread': 'For you is held unread',   // B-44f3: a verb For you held refuses (conversations.archive / .propose)
+  taken_out: 'that conversation was taken out of the Task Group',   // row B-34bd: `why` says by whom
   // the manager design's piece 4 (conversations.resume) — the answer's `why` says which and the door
   not_ended: 'that conversation is running', archived: 'that conversation is archived',
   needs_a_page: 'that conversation resumes only in a window a person opens',

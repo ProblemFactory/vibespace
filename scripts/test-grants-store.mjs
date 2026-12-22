@@ -1767,7 +1767,7 @@ console.log('\nrow B-9bf6 (主开发 r11333) — a grant goes with ITS conversat
       const AFTER = MG.load('src/server/task-groups-wiring.js', anchored(anchored(wsrc, TGL, '', 'groups-after-grants'), GRE, GRE + TGL, 'groups-after-grants'), 'groups-after-grants');
       const ra = world('red-after'); follow(ra, AFTER);
       ok(ra.ev.filter((e) => e[0] === 'grants').every((e) => !e[1].includes(ra.A)), 'RED (the groups moved AFTER the grants\' landing): every grants listener reads the new key in NO group — the G2 leg above would be red', ra.ev);
-      const EARLY = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, 'n.log = g.log; }\n      catch (err) {', 'n.log = g.log; g.tell(); }\n      catch (err) {', 'groups-told-early'), 'groups-told-early');
+      const EARLY = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, 'n.left = g.left || 0; }\n      catch (err) {', 'n.left = g.left || 0; g.tell(); }\n      catch (err) {', 'groups-told-early'), 'groups-told-early');
       const re = world('red-early'); follow(re, EARLY);
       ok(!!re.ev[0] && re.ev[0][0] === 'groups' && re.ev[0][1] === false, 'RED (the groups\' listeners told BEFORE the grants\' landing): they judge the conversation under its new id while its grant still names the old one — the G2 leg above would be red', re.ev);
       const BARE = MG.load('src/server/task-groups-wiring.js', anchored(wsrc, TGL, "    if (tasks && from && to) { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; }\n", 'unguarded'), 'unguarded');

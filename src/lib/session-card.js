@@ -105,7 +105,7 @@ export function registerSessionCardMenu() {
   // (that is what "Resume in Terminal" / the file explorer already give).
   registerCommand({ id: 'session.opencodeTerminal', title: () => tr('Open terminal in this session'), run: (c) => c.app.openOpencodeTerminal(c.s) });
   registerCommand({ id: 'session.toggleStar', title: (c) => (c.state.isStarred(c.s) ? tr('Unstar') : tr('Star')), run: (c) => c.state.toggleStar(c.s) });
-  registerCommand({ id: 'session.toggleArchive', title: (c) => (c.state.isArchived(c.s) ? tr('Unarchive') : tr('Archive')), run: (c) => c.state.toggleArchive(c.s) });
+  registerCommand({ id: 'session.toggleArchive', title: (c) => (c.state.isArchived(c.s) ? tr('Unarchive') : tr('Archive')), run: (c) => c.state.toggleArchive(c.s), when: (c) => !c.s.early?.fork });
   registerCommand({ id: 'session.rename', title: () => tr('Rename…'), run: (c) => c.onRename(c.s, c.originalName) });
   registerCommand({ id: 'session.setStatus', title: () => tr('Set status…'), run: (c) => c.state._showSessionStatusPopover?.(c.card, c.s) });
   registerCommand({ id: 'session.copyId', title: () => tr('Copy session ID'), run: (c) => copyText(c.s.sessionId || '') });
@@ -194,8 +194,7 @@ export function registerSessionCardMenu() {
       const folderIds = new Set((c.state._getSessionTaskGroups?.(c.s) || []).map((t) => t.id));
       return activeGroups(c).map((t) => ({
         label: (explicitIds.has(t.id) ? '✓ ' : folderIds.has(t.id) ? '◇ ' : ' ') + t.title + (!explicitIds.has(t.id) && folderIds.has(t.id) ? tr(' (folder)') : ''),
-        disabled: !explicitIds.has(t.id) && folderIds.has(t.id),
-        action: () => { explicitIds.has(t.id) ? c.state._taskUnbind(t.id, c.s) : c.state._taskBind(t.id, c.s); },
+        action: () => { explicitIds.has(t.id) || folderIds.has(t.id) ? c.state._taskUnbind(t.id, c.s) : c.state._taskBind(t.id, c.s); },   // row B-34bd: one that is in by a folder is taken out too
       }));
     },
   });
@@ -226,7 +225,7 @@ function renderDetailGroups(container, sessionRef, clickToCopy, state) {
   const explicit = state._getSessionTasks(sessionRef);
   const explicitIds = new Set(explicit.map(t => t.id));
   // Show ALL groups this session belongs to — explicit tag AND auto-include
-  // folder match (folder ones marked, since they're not toggleable here).
+  // folder match (folder ones marked: this popover ticks the tags; the card's menu takes one out that is in by a folder).
   const allGroups = state._getSessionTaskGroups ? state._getSessionTaskGroups(sessionRef) : explicit;
   const summary = allGroups.length
     ? allGroups.map(t => explicitIds.has(t.id) ? t.title : t.title + tr(' (folder)')).join(', ')
@@ -298,6 +297,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     e.dataTransfer.setData('application/x-session-id', s.sessionId);
     const sessionKey = getSessionKey(s);
     if (sessionKey) e.dataTransfer.setData('application/x-session-key', sessionKey);
+    if (s.webuiId) e.dataTransfer.setData('application/x-webui-id', s.webuiId);   // row B-34bd: a drop on a group names the live session (_taskBind)
+    if (s.webuiId && s.early?.fork) e.dataTransfer.setData('application/x-waiting-fork', '1');   // …and that the key is its source's
     e.dataTransfer.effectAllowed = 'link';
   });
   const isArchived = state.isArchived(s);
@@ -620,7 +621,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   // Archive button (inline, always visible). In manage mode it becomes a
   // MARK toggle — same position, so entering manage mode doesn't reshuffle
   // the controls the user already knows.
-  const manageKey = state._getSessionStateKey(s) || s.sessionId;
+  const manageKey = state._markKeyOf(s);
   const mark = state._manageMode ? (state._manageMarks?.get(manageKey) || {}) : null;
   const archBtn = document.createElement('button');
   if (mark) {
@@ -634,7 +635,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     archBtn.title = isArchived ? tr('Unarchive') : tr('Archive');
     archBtn.onclick = (e) => { e.stopPropagation(); state.toggleArchive(s); };
   }
-  sideCol.appendChild(archBtn);
+  if (!s.early?.fork) sideCol.appendChild(archBtn);   // row B-34bd: the archive is kept by a conversation's id, and a waiting fork's is its source's
   // Manage mode: a terminate-mark button right next to archive (running only)
   if (mark && s.status !== 'stopped') {
     const termMark = document.createElement('button');
@@ -832,7 +833,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     const histWrap = document.createElement('div');
     histWrap.className = 'session-detail-steps';
     detailPanel.appendChild(histWrap);
-    const keys = [state._getSessionStateKey(s), s.webuiId ? 'webui:' + s.webuiId : null].filter(Boolean).join(',');
+    const keys = [state._statusKeyOf(s), s.webuiId ? 'webui:' + s.webuiId : null].filter(Boolean).join(',');   // row B-34bd: never a source's for its fork
     fetch(`/api/session-status/history?sessionKey=${encodeURIComponent(keys)}`)
       .then(r => r.json()).then(d => {
         const hist = (d?.history || []).slice(-15).reverse();

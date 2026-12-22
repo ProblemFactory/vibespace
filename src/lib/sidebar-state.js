@@ -111,8 +111,8 @@ export function installSidebarState(SidebarClass) {
       const ids = [session.sessionId, session.backendSessionId, session.claudeSessionId, session.webuiId, session.id, this._getLegacySessionId(session)].filter(Boolean);
       return ids.includes(legacyId);
     });
-    if (matches.length !== 1) return null;
-    return this._getSessionStateKey(matches[0]) || null;
+    const keys = new Set(matches.map((session) => this._getSessionStateKey(session)));   // row B-34bd: a source and its waiting fork are two rows of one key
+    return keys.size === 1 ? [...keys][0] || null : null;
   };
 
   proto._getSessionStateKey = function(sessionOrKey, fallback = null) {
@@ -367,6 +367,12 @@ export function installSidebarState(SidebarClass) {
     return w;
   };
 
+  /** the name a waiting window is told by (app getWaitingSessionKeys): its live session's while the conversation has no id of its own (row B-34bd) */
+  proto._waitKeyOf = (s) => (s.early && s.webuiId ? `webui:${s.webuiId}` : `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId || ''}`);
+
+  /** …and the name a row is marked by in Manage mode: a waiting fork shows its source's key, and a mark on the fork ended the source */
+  proto._markKeyOf = function(s) { return s.early?.fork && s.webuiId ? `webui:${s.webuiId}` : this._getSessionStateKey(s) || s.sessionId; };
+
   // Urgency + attention rank for a session (higher floats to the top). The
   // agent sets urgency via vibespace-status; blocked/needs-input/OSC-waiting
   // also bump it so sessions that need you surface without an explicit urgency.
@@ -381,8 +387,7 @@ export function installSidebarState(SidebarClass) {
     // blocked/needs-input declaration describes a process that no longer runs.
     if (isLive && st?.state === 'blocked') r = Math.max(r, 2);
     else if (isLive && st?.state === 'needs-input') r = Math.max(r, 1);
-    const key = `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId || ''}`;
-    if (waiting.has(key)) r = Math.max(r, 1);
+    if (waiting.has(this._waitKeyOf(s))) r = Math.max(r, 1);
     return r;
   };
 
@@ -395,7 +400,7 @@ export function installSidebarState(SidebarClass) {
     const st = this.getSessionStatus?.(s);
     const isLive = s.status === 'live' || s.status === 'tmux';
     const key = `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId || ''}`;
-    const row = sessionRowOf(st, { key, live: isLive, waiting: waiting.has(key), now });
+    const row = sessionRowOf(st, { key, live: isLive, waiting: waiting.has(this._waitKeyOf(s)), now });
     const p = row ? placeOf(row, now, policy) : 0;
     return p > 0 ? p : 7; // 1–5, 6 = 搁置; 7 = not in the list
   };

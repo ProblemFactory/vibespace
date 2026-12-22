@@ -45,11 +45,14 @@ const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4
 const crypto = require('crypto');
 const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
-const { birthBindVerdict } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
+const { birthBindVerdict, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
+const { liveForkPending } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
 const { runValuesOf, savedByHub } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
+const LEFT_FOLLOWED = new WeakMap();   // row B-34bd: live session → the name its terminal's earlier thread's marks were carried on to (settleTakenOut: once a name)
+let settleOwed = false;   // row B-34bd: a pass that met the lists' one-shot repair waits for its end (settleBirthGroups), once
 
 const OPEN_REASON = 'automation-open';
 const OPEN_TIMEOUT_MS = 90 * 1000;       // the coordinator's old road waited 90 s for `created` (mkworker.mjs)
@@ -357,16 +360,20 @@ function opsOver(getDeps) {
     if (!hit) { const e = new Error('session not found'); e.code = 'not_found'; throw e; }
     let k = null;
     try { k = D().getSessionKey(hit.session) || null; } catch { k = null; }
-    if (!k || !(hit.session.claudeSessionId || hit.session.backendSessionId)) { const e = new Error('the conversation has not reported its id yet — poll its status, then bind'); e.code = 'pending'; throw e; }
+    if (!k || liveForkPending(hit.session) || !(hit.session.claudeSessionId || hit.session.backendSessionId)) { const e = new Error('the conversation has not reported its id yet — poll its status, then bind'); e.code = 'pending'; throw e; }
     return k;
   }
   /** BIND TO A TASK GROUP — the task store's own bind, which throws its own refusals ('task not found', a bad key): the
-   *  routes keep their mapping. `note` = the caller's activity line (the manager agent's, an automation's). */
-  function bindConversation(target, taskId, by, { note = null, noteSession = null } = {}) {
+   *  routes keep their mapping. `note` = the caller's activity line (the manager agent's, an automation's).
+   *  row B-34bd: the store is told WHOSE act it is (task-membership leftWithout): a person's, or an agent's (an automation's key is one),
+   *  which puts back nobody a person took out. `start` (a number: that start's time, or null when nobody knows it) = the add a START in the
+   *  group owes, landing late: it puts back nobody who was taken out after that start. Held ⇒ the store throws `taken_out`, nothing written. */
+  function bindConversation(target, taskId, by, { note = null, noteSession = null, start } = {}) {
     const tasks = D().tasks;
     if (!tasks || typeof tasks.bind !== 'function') { const e = new Error('the task store is not wired yet'); e.code = 'not_ready'; throw e; }
     const key = bindKeyOf(target);
-    const task = tasks.bind(taskId, key);
+    const own = !by || by.kind === 'human';
+    const task = tasks.bind(taskId, key, start === undefined ? { by: own ? 'person' : 'agent' } : { by: own ? 'start' : 'agent-start', since: start });
     if (note) { try { tasks.addProgress(taskId, { note, session: noteSession }); } catch { } }
     return task;
   }
@@ -439,7 +446,10 @@ function opsOver(getDeps) {
    *  carrying `_birthBind` is bound through bindConversation the moment it has its OWN id (a fork waits past its source's: liveForkPending), then
    *  the mark goes — bound or refused (a deleted group), never asked twice. An automation's open names who bound it (the same
    *  activity line conversations.bind writes); a window's open writes none (the owner's own bind route writes none). → the
-   *  number bound. */
+   *  number bound.
+   *  row B-34bd: WHO WAS TAKEN OUT IS HEARD HERE FIRST, before any add of this pass: what was done to a conversation while it had no id
+   *  of its own (kept under `webui:<id>`) moves to its id, and a terminal whose machine opened a new program carries on the marks of the
+   *  thread it ran before (B-7e2d). A person's press since the start holds against the start's own add: that is no failure. */
   function settleBirthGroups() {
     // THE session list's other listeners ride this call (server.js broadcastActiveSessions — its ONE notify point): the proposal
     // card's sweep (lane login-request-card, provide({ onSessionList }) from mounts-plugins-wiring — no line of its own in server.js)
@@ -448,24 +458,48 @@ function opsOver(getDeps) {
     const active = D().activeSessions;
     if (!active || typeof active.entries !== 'function' || !D().tasks) return 0;
     if (D().tasks.unreadState?.()) return 0;   // THE STORE HELD UNREAD (lane bl-windows): the birth binds WAIT (kept on the sessions) for the lift — never consumed and lost
+    if (D().tasks.isRepairing?.()) { if (!settleOwed) { settleOwed = true; D().tasks.whenWhole(() => { settleOwed = false; settleBirthGroups(); }); } return 0; }   // row B-34bd: the lists' one-shot repair reads its records: asked again at its end
     let n = 0;
+    try { settleTakenOut(active); } catch (e) { console.warn(`[tasks] who was taken out of a Task Group before it had an id did not follow yet — ${e.message}`); }
     for (const [id, s] of active.entries()) {
+      if (!s || !s._birthBind) continue;
       const v = birthBindVerdict(s, { forkPending: require('../claude-lock-capture.js').liveForkPending(s) });   // 主开发 r15201: a Codex fork keeps the raw flag for life — its adoption is read, never the flag
       if (!v.bind) continue;
-      const { by, follows } = s._birthBind;
+      const { by, follows } = s._birthBind, asked = v.groupIds;
       s._birthBind = null;
       // 主开发 r15104 (a): the thread this terminal ran before was let go — a group a person took THAT one out of does not take the new one
-      // (nor does a group deleted since: the store throws on its id)
-      if (follows) v.groupIds = v.groupIds.filter((g) => { try { return (D().tasks.get(g).sessions || []).includes(follows); } catch { return false; } });
+      // (nor does a group deleted since). Taken out BY THEN: that thread set aside (archived), or taken out later, is its own (row B-34bd)
+      if (follows) v.groupIds = v.groupIds.filter((g) => { try { return D().tasks.startStands(g, follows, s._letGoAt); } catch { return false; } });
+      for (const g of asked) if (!v.groupIds.includes(g)) { try { D().tasks.leaveStart?.(g, `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId}`); } catch { } }   // row B-34bd
       for (const groupId of v.groupIds) {   // int346: every group the create named (new-session-form's taskIds), the same writer each
         try {
           bindConversation({ webuiId: id }, groupId, by ? { kind: 'automation', key: by.key } : { kind: 'human', actBy: null },
-            by ? { note: boundNote(s.backendSessionId || s.claudeSessionId, by), noteSession: by.session || null } : {});
+            { start: startAskedAt(s), ...(by ? { note: boundNote(s.backendSessionId || s.claudeSessionId, by), noteSession: by.session || null } : {}) });
           n++;
-        } catch (e) { console.warn(`[tasks] ${id}: its group ${groupId} was not bound — ${e.message}`); }
+        } catch (e) { if (e.code !== 'taken_out') console.warn(`[tasks] ${id}: its group ${groupId} was not bound — ${e.message}`); }
       }
     }
+    // row B-34bd: a page drew it in the group by its start, and the session list this pass rides names it by its id: the list that holds that id goes first
+    if (n) { try { D().membersLanded?.(); } catch { } }
     return n;
+  }
+  /** (above) one pass over the live conversations: nothing is asked of the store where nothing waits (earlyKeys: once a revision). What was done to a
+   *  terminal BETWEEN two programs, under its `webui:<id>`, is heard before the marks of the program before are carried on: a person who put it back meant it */
+  function settleTakenOut(active) {
+    const tasks = D().tasks;
+    if (typeof tasks.leftFollows !== 'function' || typeof tasks.earlyKeys !== 'function') return;
+    for (const early of [...tasks.earlyKeys()]) {
+      const id = early.slice('webui:'.length), s = active.get(id), own = s && !liveForkPending(s) ? s.backendSessionId || s.claudeSessionId : null;
+      if (own) tasks.rekeyConversation(early, `${s.backend || 'claude'}:${own}`).tell();
+    }
+    for (const [id, s] of active.entries()) {
+      const gone = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null;
+      if (!gone || liveForkPending(s)) continue;
+      const own = s.backendSessionId || s.claudeSessionId, key = own ? `${s.backend || 'claude'}:${own}` : `webui:${id}`;
+      if (LEFT_FOLLOWED.get(s) === key) continue;
+      if (own !== gone) tasks.leftFollows(`${s.backend || 'claude'}:${gone}`, key, s._letGoAt);
+      LEFT_FOLLOWED.set(s, key);
+    }
   }
 
   /** END. The ws case hands its frame and its reply (`killed`); without a reply the answer is returned. */

@@ -83,6 +83,7 @@ const SHAPES = (s) => [
   { sessionKey: s.key },
   { cwd: s.cwd },
   { sessionKey: s.key, cwd: s.cwd, realCwd: s.real },
+  { sessionKey: s.also, alsoKeys: [s.key], cwd: s.cwd, initialGroupIds: s.spawnedList },   // row B-34bd: a stopped job's owner, asked by every spelling at once
 ];
 function check(tg, asks) {
   const bad = [];
@@ -114,8 +115,11 @@ function seeded(T, seed) {
   const n = 2 + Math.floor(r() * 5), tasks = {};
   for (let i = 0; i < n; i++) {
     const id = `T-s${seed}g${i}`;
-    tasks[id] = { id, title: 'group ' + i, kind: 'task', createdAt: 1000 + Math.floor(r() * 3) * 10, archived: r() < 0.2, sessions: keys.filter(() => r() < 0.25), ctx: Array.from({ length: Math.floor(r() * 4) }, () => pick(rowsOf)()), progress: [] };
+    tasks[id] = { id, title: 'group ' + i, kind: 'task', createdAt: 1000 + Math.floor(r() * 3) * 10, archived: r() < 0.2, sessions: keys.filter(() => r() < 0.25), left: [], ctx: Array.from({ length: Math.floor(r() * 4) }, () => pick(rowsOf)()), progress: [] };
   }
+  // row B-34bd: who was taken out — about one name in five of those not listed, by each of the four, every third with an earlier name (no roll of `r`: the seeds' other facts stay)
+  const BY = ['person', 'agent', 'archive', 'update'];
+  Object.values(tasks).forEach((t, i) => { t.left = [...keys, 'claude:unbound-1'].filter((k, j) => !t.sessions.includes(k) && (j * 7 + i * 3 + seed) % 5 === 0).map((k, j) => ({ k, by: BY[j % 4], at: 1 + j, ...(j % 3 === 2 ? { was: ['claude:unbound-2'] } : {}) })); });
   tg._state.tasks = tasks; tg._save();
   const cwds = [...dirs, path.join(base, 'a/sub/deep/z'), path.join(base, 'link-b/inner'), path.join(base, 'missing/q'), '/opt/elsewhere', undefined];
   const gids = Object.keys(tasks);
@@ -127,8 +131,8 @@ function seeded(T, seed) {
 const LEGS = {
   async equality(T) {
     const bad = []; let n = 0;
-    for (let seed = 1; seed <= 40; seed++) { const s = seeded(T, seed); const b = check(s.tg, s.asks); n += s.asks.length * 5; bad.push(...b.map((x) => `store ${seed}: ${x}`)); }
-    return { ok: bad.length === 0, detail: `40 seeded stores × 12 sessions × 5 call shapes (${n} asks, each asked twice): ${bad.length} differ from the walk${bad.length ? ' — ' + bad.slice(0, 2).join(' | ') : ''}` };
+    for (let seed = 1; seed <= 40; seed++) { const s = seeded(T, seed); const b = check(s.tg, s.asks); n += s.asks.length * 6; bad.push(...b.map((x) => `store ${seed}: ${x}`)); }
+    return { ok: bad.length === 0, detail: `40 seeded stores × 12 sessions × 6 call shapes (${n} asks, each asked twice): ${bad.length} differ from the walk${bad.length ? ' — ' + bad.slice(0, 2).join(' | ') : ''}` };
   },
   async writers(T) {
     const s = seeded(T, 101), tg = s.tg, out = [];
@@ -167,6 +171,14 @@ const LEGS = {
     const badLoad = check(fresh, s.asks);
     out.push({ name: 'load', ok: badLoad.length === 0, said: `a fresh load: ${badLoad.length ? 'DIFFERS ' + badLoad[0] : '≡ the walk'}` });
     return { ok: out.every((o) => o.ok), detail: out.map((o) => o.said).join(' · ') };
+  },
+  /** row B-34bd: a mark written alone (nothing left the list) moves the answer, and the names asked together are part of the ask */
+  async marks(T) {
+    const { tg } = manager(T); const g = tg.create({ title: 'marks' }); const ask = (a) => { const x = { initialGroupIds: [g.id], ...a }, i = tg.groupsForSession(x), w = tg._groupsForSessionWalk(x); return { in: i.some((t) => t.id === g.id), same: same(i, w) }; };
+    const b0 = ask({ sessionKey: 'claude:m1' }), other = ask({ sessionKey: 'claude:m2' }); tg.unbindKeys(['claude:m1'], { ids: [g.id], exact: true });
+    const b1 = ask({ sessionKey: 'claude:m1' }), alone = ask({ sessionKey: 'm1' }), also = ask({ sessionKey: 'm1', alsoKeys: ['claude:m1'] }), kept = ask({ sessionKey: 'claude:m2' });
+    const all = { b0, other, b1, alone, also, kept };
+    return { ok: Object.values(all).every((x) => x.same) && b0.in && other.in && !b1.in && alone.in && !also.in && kept.in, detail: `a conversation started in the group and never listed, taken out: ${JSON.stringify(all)}` };
   },
   async 'folder-bound'(T) {
     skew = 0;
@@ -344,10 +356,14 @@ const PATCHES = {
   'no-identity': [" && ix.groups.every((g) => tasks[g.key] === g.t)", '', 'writers', 'an equal copy keeps the old record (the identity check out)'],
   'no-bound': ["      if (e !== undefined && e === g.resEntry && e.gen === this._mfacts.gen() && now - e.at < 4000) continue;\n", "      if (g.resKey !== null) continue;\n", 'folder-bound', 'the folders never re-derived (the 4 s bound out)'],
   'no-cap': ["if (ix.results.size >= MEMBER_RESULTS_MAX) {", 'if (false) {', 'result-bound', 'the result map unbounded (the cap out)'],
-  'no-real-path': ["    const real = this._realHere(cwd, realCwd, hostId);\n    const cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean);\n    const key = ", "    const real = this._realHere(cwd, realCwd, hostId);\n    const cwds = [cwd].filter(Boolean);\n    const key = ", 'real-path', 'the cwds reduced to the cwd alone (主开发\'s mutant a)'],
-  'no-real-in-key': ["const key = JSON.stringify([sessionKey || '', cwds, spawned]);", "const key = JSON.stringify([sessionKey || '', [cwd || ''], spawned]);", 'real-path', 'the result key built without the real path (主开发\'s mutant b)'],
+  'no-real-path': ["    const real = this._realHere(cwd, realCwd, hostId);\n    const cwds = [cwd, real && real !== cwd ? real : null].filter(Boolean);\n    const keys = ", "    const real = this._realHere(cwd, realCwd, hostId);\n    const cwds = [cwd].filter(Boolean);\n    const keys = ", 'real-path', 'the cwds reduced to the cwd alone (主开发\'s mutant a)'],
+  'no-real-in-key': ["const key = JSON.stringify([keys.length > 1 ? keys : keys[0] || '', cwds, spawned, ", "const key = JSON.stringify([keys.length > 1 ? keys : keys[0] || '', [cwd || ''], spawned, ", 'real-path', 'the result key built without the real path (主开发\'s mutant b)'],
   'cache-256': ["if (this._mresCache.size > Math.max(256, 2 * Object.keys(this._state.tasks || {}).length + 64)) this._mresCache.clear();", "if (this._mresCache.size > 256) this._mresCache.clear();", 'cache-cliff', 'the resolver\'s cache back at a fixed 256 cleared whole'],
   'hub-real-for-remote': ["    if (!onOtherMachine(hostId)) return this._realOf(cwd, realCwd);", "    return this._realOf(cwd, realCwd);", 'other-machine', 'another machine\'s path resolved by the hub\'s realpath (the checkpoint as it was, B-df5f)'],
+  // row B-34bd: who was taken out — read by the index as by the walk, part of what membership reads, and of the answer's key
+  'marks-not-in-index': ["left: leftIndex(t.left), rows:", 'left: new Map(), rows:', 'equality', 'the index built without who was taken out (the walk alone reads it)'],
+  'marks-not-signed': ["t.sessions ?? null, t.left ?? null, t.ctx ?? null]", 't.sessions ?? null, null, t.ctx ?? null]', 'marks', 'a mark written alone moves nothing the index is judged by'],
+  'also-not-in-key': ["JSON.stringify([keys.length > 1 ? keys : keys[0] || '', cwds, spawned, ", "JSON.stringify([keys[0] || '', cwds, spawned, ", 'marks', 'the other names of the same conversation left out of the answer\'s key'],
   'no-fallback': ["try { ans = this._memberAnswer(args || {}); } catch { ans = null; }", 'ans = this._memberAnswer(args || {});', 'doubts', 'a throw of the index reaches the caller (the fallback out)'],
 };
 function patched(tag) {
@@ -423,7 +439,7 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   // (src/ws-create.js `const gf = { cwd, hostId: data.hostId || null, … }`, carried as `groupFacts: gf`), persisted WHOLE in the
   // conversation's record (`browserPinOwed`) and re-owed whole at the boot; at the read they are handed on as they are. Two declared
   // hand-ons — only these two calls, only this argument, and only while that builder hands the machine (the controls below)
-  const WSC = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'), builtIn = (w) => /const gf = \{ cwd, hostId: data\.hostId \|\| null, /.test(w) && /, groupFacts: gf, /.test(w), OWED_BUILT = builtIn(WSC);
+  const WSC = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'), builtIn = (w) => /const gf = \{ \.\.\.groupName, cwd, hostId: data\.hostId \|\| null, /.test(w) && /, groupFacts: gf, /.test(w), OWED_BUILT = builtIn(WSC);
   const OWED_PASS = [['src/server/browser-keeper.js', 'stampGroupCap', 1, 'owed.groupFacts'], ['src/server/browser-key.js', 'taskGroupCapFor', 0, 'o.groupFacts || {}']];
   let owedPasses = 0;
   const owedPass = (t, file, m, a, built = OWED_BUILT) => built && OWED_PASS.some(([f, n, i, arg]) => file === f && m[1] === n && (argsOf(a)[i] || '').trim() === arg);
@@ -454,10 +470,10 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
       && missing("x = grantMemberIds(tasks, { sessionKey: k, cwd: s.cwd });", MPF).length === 1 && missing("x = grantMemberIds(tasks, { sessionKey: k, cwd: s.cwd, hostId: s.host || null });", MPF).length === 0,
       'CONTROL (the seam\'s helper): its memberIds(a) passes ONLY on its own line in the wiring (the same line in another file, another name: UNSEEN, a red); a CALLER of it that hands a cwd without its machine is caught, one with it passes');
     passes = before; }
-  ok(gateOf(OWED_BUILT) && owedPasses === 2, `the owed pin's group facts: built ONCE with the machine (src/ws-create.js: gf = { cwd, hostId: data.hostId || null, … } → groupFacts: gf) and handed on as they are at the read — ${owedPasses} declared hand-ons (the keeper's stampGroupCap, the key module's taskGroupCapFor)`);
+  ok(gateOf(OWED_BUILT) && owedPasses === 2, `the owed pin's group facts: built ONCE with the machine (src/ws-create.js: gf = { ...groupName, cwd, hostId: data.hostId || null, … } → groupFacts: gf) and handed on as they are at the read — ${owedPasses} declared hand-ons (the keeper's stampGroupCap, the key module's taskGroupCapFor)`);
   { const before = owedPasses;
     ok(gateOf(/UNSEEN/.test(missing("function f(owed) { return kc.stampGroupCap(k, owed.groupFacts, {}); }", 'src/server/other.js').join(''))) && gateOf(/UNSEEN/.test(missing("function f(o) { return kc.taskGroupCapFor(o.facts || {}); }", 'src/server/browser-key.js').join('')))
-      && verdictOf(OWED_PASS.every(([f, n, i, arg]) => owedPass('', f, [null, n], i ? `k, ${arg}, {}` : arg) && !owedPass('', f, [null, n], i ? `k, ${arg}, {}` : arg, builtIn(WSC.replace('const gf = { cwd, hostId: data.hostId || null, ', 'const gf = { cwd, '))))),
+      && verdictOf(OWED_PASS.every(([f, n, i, arg]) => owedPass('', f, [null, n], i ? `k, ${arg}, {}` : arg) && !owedPass('', f, [null, n], i ? `k, ${arg}, {}` : arg, builtIn(WSC.replace('const gf = { ...groupName, cwd, hostId: data.hostId || null, ', 'const gf = { ...groupName, cwd, '))))),
     'CONTROLS: the same hand-on in ANOTHER file, or another argument in the key module, is UNSEEN (a red); each declared hand-on passes only while its builder hands the machine — a builder copy without hostId fails both (a red)');
     owedPasses = before; }
 
@@ -473,7 +489,7 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
 }
 
 // ⑨c B-df5f cure — THE BOARD AND THE SERVER ANSWER THE SAME MEMBERSHIP (主开发 09:43Z; its reader's must): the page's own copy
-// of the folder rule (src/lib/sidebar-tasks.js _sessionFolderMatch) matches a row's cwd and the realCwd the HUB stamped on
+// of the folder rule (src/lib/sidebar-tasks.js _cwdsOf) matches a row's cwd and the realCwd the HUB stamped on
 // /api/sessions rows. The road where they disagreed is the page's own merge (src/lib/sidebar.js _merge): a shared home makes
 // the hub's discovery row of a REMOTE live conversation (no host, the hub's realCwd), and the merge lays the live session's
 // `host` over it. ONE rule now — task-membership membershipCwds (the page's cwds: a hub real path only for the hub's own) and
@@ -496,8 +512,8 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   const serverSays = (row) => tg.groupsForSession({ sessionKey: row.sessionKey, cwd: row.cwd, hostId: row.host || null }).some((t) => t.id === 'T-bd');   // as every caller asks (no caller hands a realCwd)
   const boardBy = (cwdsOf) => (row) => cwdsOf({ cwd: row.cwd, realCwd: row.realCwd, host: row.host }).some((c) => TM.insideFolder(c, rec));
   ok(typeof TM.membershipCwds === 'function' && typeof TM.onOtherMachine === 'function', 'task-membership carries the ONE rule: membershipCwds (the page\'s cwds) and onOtherMachine (none and \'local\' are the hub)');
-  ok(gateOf(/const cwds = membershipCwds\(\{ cwd: stripCwdHostLabel\(s\.cwd\), realCwd: s\.realCwd, hostRealCwd: s\.hostRealCwd, host: s\.host \}\);/.test(PAGE)) && !/\[stripCwdHostLabel\(s\.cwd\), s\.realCwd\]/.test(PAGE) && verdictOf(/host: wm\?\.host \|\| null,/.test(MERGE)),   // stale-pins: kept — the deliberate absence check: the old cwds line is gone
-    'the page\'s folder match (sidebar-tasks _sessionFolderMatch) takes its cwds from membershipCwds with the row\'s host — the host the merge (sidebar _merge) lays over a hub row');
+  ok(gateOf(/proto\._cwdsOf = \(s\) => membershipCwds\(\{ cwd: stripCwdHostLabel\(s\.cwd\), realCwd: s\.realCwd, hostRealCwd: s\.hostRealCwd, host: s\.host \}\);/.test(PAGE)) && gateOf(/isMemberOf\(g, \{ \.\.\.ask, cwds, hostId: s\.host \}\)/.test(PAGE)) && !/\[stripCwdHostLabel\(s\.cwd\), s\.realCwd\]/.test(PAGE) && verdictOf(/host: wm\?\.host \|\| null,/.test(MERGE)),   // stale-pins: kept — the deliberate absence check: the old cwds line is gone
+    'the page\'s folder match (sidebar-tasks _cwdsOf, asked by _membership) takes its cwds from membershipCwds with the row\'s host — the host the merge (sidebar _merge) lays over a hub row');
   ok(gateOf(/const under = membershipCwds\(\{ cwd: s\.cwd, realCwd: s\.realCwd, host: s\.host \}\)\.some\(\(c\) => insideFolder\(c, rec\)\);/.test(APP)) && !/insideFolder\(s\.cwd, rec\) \|\| \(s\.realCwd && insideFolder\(s\.realCwd, rec\)\)/.test(APP),   // stale-pins: kept — the deliberate absence check: the chips' own copy is gone
     'cure 2: the New Session folder chips (app.js _taskCwdSuggestions) take their cwds from the same membershipCwds — the page holds ONE copy of the rule');
   {   // (on a tree without membershipCwds the page's rule before is judged — the scene goes red BY NAME, never skipped)

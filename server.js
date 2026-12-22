@@ -25,6 +25,7 @@ const { Telemetry } = require('./src/telemetry');
 const { SyncStore } = require('./src/sync-store');
 const { cwdToProjectDir, SessionMessages, findSessionJsonlPathAsync, dedupWebuiSockets } = require('./src/session-store');
 const { addressableId } = require('./src/claude-lock-capture'); // verify r5 (channel-withdraw): the roster's own-id rule — a pending fork is nobody's address
+const { liveForkPending } = require('./src/claude-lock-capture'), { earlyFact } = require('./src/task-membership.js'); // row B-34bd: what a page is told of a conversation that has no id of its own yet
 const { readChildPids } = require('./src/cli-identity');   // THE process reader — /proc first, ONE `ps` table where there is none, never a fork per item
 const { CodexSessionMessages } = require('./src/codex-session-store');
 const { normalizeCodexSource, CODEX_SESSIONS_DIR } = require('./src/adapters/codex');
@@ -441,6 +442,7 @@ const { roadOf, openRoads, onRoadClosed, whenRoadsKnown, migrateLegacyHomeProjec
   getHosts: () => { try { return hosts; } catch { return null; } },
   getDialBridge: () => { try { return dialBridge; } catch { return null; } }, getExitProxy: () => { try { return exitProxy; } catch { return null; } }, getDeliver: () => { try { return deliver; } catch { return null; } }, note: (line) => bootTrace.note(line), step: (name, fn) => bootTrace.step(name, fn), // B-cd4b unit 3: the later registration batches named in the boot trace · B-92a4: the re-probe un-adopts through the exit proxy's onSessionEnd; its lines ride the boot trace (⚙ Diagnostics)
   agentEnv: (...a) => require('./src/ws-handler').agentEnv(...a), // lane spawn-env-debts: the remote chat re-adopt's transport env (as ws-create's r6Env)
+  onReadopted: (was, id) => { tasks.whenWhole(() => { tasks.rekeyConversation(`webui:${was}`, `webui:${id}`).tell(); }); },   // row B-34bd: added to a Task Group, or taken out, before it had an id of its own
 }); bootTrace.span('restore-probes', probeSockets(), probeFacts); // B-1319: the restore's fuser questions and its pairs' side-file reads start now, the questions as children — the server listens once they answered (below); B-92a4: or at the cap, the span naming what did not answer
 // ── Agent-tool generators + hook registration (src/server/agent-tool-generators.js) ──
 const hooksLate = require('./src/server/hooks-late.js').create({ activeSessions, getSessionStatus: () => sessionStatus, getUserTodos: () => userTodos, sessionStatusKey: (...a) => sessionStatusKey(...a), harnesses: require('./src/harnesses'), log: (...a) => console.log(...a), warn: (...a) => console.warn(...a) }); // lane hooks-create: a hook file CREATED by the registration ('dir-exists') is told to the conversations that predate it (one free note each + ONE For-you line); held until ready() after the boot restore; owns POST /api/cli-config/apply
@@ -1449,7 +1451,7 @@ function activeSessionsPayload() {
       backend: s.backend || 'claude',
       backendSessionId: s.backendSessionId || s.claudeSessionId || null,
       sessionKey: getSessionKey(s),
-      claudeSessionId: s.claudeSessionId || null, letGo: s._letGoThreads || undefined, // 主开发 r15104 (b): the threads its ended programs ran — a saved window of it that still names one is no window of that conversation
+      claudeSessionId: s.claudeSessionId || null, early: earlyFact(s, liveForkPending(s), (g) => tasks.outOfStart(g, `webui:${id}`)) || undefined, /* row B-34bd: no id of its own yet — a fork that still shows its source's, the groups it was started in */ letGo: s._letGoThreads || undefined, // 主开发 r15104 (b): the threads its ended programs ran — a saved window of it that still names one is no window of that conversation
       sourceKind: s.sourceKind || null,
       agentKind: s.agentKind || 'primary',
       agentRole: s.agentRole || '',

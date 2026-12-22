@@ -574,7 +574,7 @@ export function installSidebarWorkbench(Sidebar) {
       if (!marks.size) return;
       const byKey = new Map();
       for (const s of this._allSessions || []) {
-        const k = this._getSessionStateKey(s) || s.sessionId;
+        const k = this._markKeyOf(s);
         if (marks.has(k) && !byKey.has(k)) byKey.set(k, s);
       }
       // Remote DISCOVERED cards carry the same mark buttons but live in the

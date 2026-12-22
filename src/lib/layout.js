@@ -1418,7 +1418,7 @@ class LayoutManager {
     const cid = conversationOf(rw);
     if (!cid || rw.openSpec) return null;
     const backend = rw.backend || 'claude', host = hostOf(rw);
-    const live = (this.app.sidebar?._allSessions || []).find((s) => s && s.webuiId && (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === cid && (!host || (s.host || null) === host));
+    const live = (this.app.sidebar?._allSessions || []).find((s) => s && s.webuiId && !s.early?.fork && (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === cid && (!host || (s.host || null) === host));
     if (!live) return null;
     // the row's host is the recipe's (r2 — never dropped); a remote row's cwd is a DISPLAY key («host: /path»), never a recipe's
     return { action: 'attachSession', serverId: live.webuiId, backend, backendSessionId: cid, hostId: live.host || null, sessionKey: `${backend}:${cid}`, name: titleNameOf(rw), cwd: rw.cwd || (live.host ? '' : live.cwd || ''), mode: rw.type === 'terminal' ? 'terminal' : 'chat' };

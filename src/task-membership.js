@@ -24,7 +24,7 @@
  *                              one takes the new (a person who took it out is not overruled) — conversation-ops settleBirthGroups.
  *   onOtherMachine(host)       B-df5f: a conversation's host / hostId names ANOTHER machine than the hub (none, '', false and
  *                              'local' are the hub) — task-groups _realHere and the /api/sessions row builder (routes/sessions).
- *   membershipCwds({cwd, realCwd, hostRealCwd, host})  B-df5f: the PAGE's cwds of a conversation (sidebar-tasks _sessionFolderMatch): its
+ *   membershipCwds({cwd, realCwd, hostRealCwd, host})  B-df5f: the PAGE's cwds of a conversation (sidebar-tasks _cwdsOf): its
  *                              cwd, and the hub-stamped realCwd only for the hub's own.
  *   memberFolders(rows, res)   B-06de: the folder rows FOR MEMBERSHIP, machine-scoped — a Task Group's 'discover' rows with
  *                              their resolution → [{path, recursive, host}]: a hub row (host null) and another machine's
@@ -32,10 +32,20 @@
  *                              index and the page's board read the same list.
  *   folderOnHost(f, host)      B-06de: a folder row belongs to the machine a conversation runs on — a hub row only to the
  *                              hub's conversations, `R::/x` only to machine R's (`host`: the conversation's host / hostId).
- *   membersWithout(list, keys, {exact})  THE unbind rule (lane task-group-fanout): a group's members (sessions[]) without
+ *   membersWithout(list, keys, {exact, same})  THE unbind rule (lane task-group-fanout): a group's members (sessions[]) without
  *                              `keys` → { keep, gone }. A key `<backend>:<id>` matches itself; a BARE id (an older archive
- *                              list's spelling) matches any member with that id unless `exact`. The store's ONE unbind
- *                              writer and the archived-members migration's file road ask it.
+ *                              list's spelling) matches any member with that id unless `exact`; `same` (row B-34bd: a press on
+ *                              ONE conversation): every spelling of it. The store's ONE unbind writer and the archived-members
+ *                              migration's file road ask it.
+ *   conversationOf(key)        row B-34bd: the id inside a name, whatever stands before it — `claude:X`, `X` alone (the old session
+ *                              groups' spelling), `X` under another program's name and `webui:X` are ONE conversation (an id is minted
+ *                              once). Who was taken out is judged by it; membership itself is asked by the whole name.
+ *   memberNames(list, nameOf)  row B-34bd: a member list with each entry under the one name the hub asks by → { list, renamed, left: [entry
+ *                              nobody could name] } (the one-shot repair and every write of a list).
+ *   WHO WAS TAKEN OUT (row B-34bd) — a group's `left` list, [{ k, by, at, was? }], and the ONE verdict that reads it (below).
+ *   isMemberOf(g, ask)         «is this conversation of this group?» — the store's index, its walk, the page and any other list ask this one.
+ *   earlyFact(s, fork)         what the hub tells a page of a live conversation that has no id of its own yet: is it a fork that still shows its
+ *                              source's, and the groups it was started in (no list can hold it by its name) — so the page can ask the same.
  */
 
 const GLOB_TAIL = /(?:\/\*{1,2})+\/*$/;
@@ -88,26 +98,231 @@ function birthBindVerdict(s, { forkPending = !!(s && s._forkRequested) } = {}) {
   return { bind: true, groupId: want.groupId, groupIds };
 }
 
+/** the groups a live conversation was started in, in the order picked */
+const startGroupsOf = (s) => [...new Set([...(Array.isArray(s._initialGroupIds) ? s._initialGroupIds : []), s._initialGroupId].filter((g) => typeof g === 'string' && g))];
+
 function birthBindOwed(s) {
   if (!s) return null;
   if (s._birthBind) return s._birthBind;
-  const groupIds = [];
-  for (const g of [...(Array.isArray(s._initialGroupIds) ? s._initialGroupIds : []), s._initialGroupId]) if (typeof g === 'string' && g && !groupIds.includes(g)) groupIds.push(g);
+  const groupIds = startGroupsOf(s);
   if (!groupIds.length) return null;
   const gone = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null;
   const mark = { groupId: groupIds[0], groupIds, by: null, ...(gone ? { follows: `${s.backend || 'claude'}:${gone}` } : {}) };
   return birthBindVerdict({ _birthBind: mark, _forkRequested: s._forkRequested, backendSessionId: s.backendSessionId, claudeSessionId: s.claudeSessionId }).wait ? mark : null;
 }
 
-function membersWithout(list, keys, { exact = false } = {}) {
+/** row B-34bd: a live conversation that has NO ID OF ITS OWN yet, for the page → { fork, started: [group id] }, null once it has one. `fork`: it still shows its
+ *  source's id (the caller's liveForkPending); `out(id)`: it is out of that start (the store's outOfStart: a mark a page is not told of) */
+function earlyFact(s, fork = false, out = null) {
+  if (!s || (!fork && (s.backendSessionId || s.claudeSessionId))) return null;
+  return { fork: !!fork, started: startGroupsOf(s).filter((g) => !(typeof out === 'function' && out(g))) };
+}
+
+const conversationOf = (key) => { const v = String(key == null ? '' : key); return v.slice(v.indexOf(':') + 1); };
+const sameConversation = (a, b) => a === b || (!!conversationOf(a) && conversationOf(a) === conversationOf(b));
+
+/** row B-34bd: when a conversation's start was ASKED — whoever took it out of a group after that meant this run; null: nobody knows */
+const startAskedAt = (s) => (s && (Number(s._startAskedAt) || Number(s.createdAt))) || null;
+
+function membersWithout(list, keys, { exact = false, same = false } = {}) {
   const full = new Set(), bare = new Set();
-  for (const k of Array.isArray(keys) ? keys : []) { const v = String(k == null ? '' : k); if (!v) continue; full.add(v); if (!exact && !v.includes(':')) bare.add(v); }
+  for (const k of Array.isArray(keys) ? keys : []) { const v = String(k == null ? '' : k); if (!v) continue; full.add(v); if (same) bare.add(conversationOf(v)); else if (!exact && !v.includes(':')) bare.add(v); }
   const keep = [], gone = [];
   for (const k of Array.isArray(list) ? list : []) {
     const v = String(k);
-    if (full.has(v) || (bare.size && bare.has(v.slice(v.indexOf(':') + 1)))) gone.push(k); else keep.push(k);
+    if (full.has(v) || (bare.size && bare.has(conversationOf(v)))) gone.push(k); else keep.push(k);
   }
   return { keep, gone };
+}
+
+function memberNames(list, nameOf) {
+  const out = [], left = []; let renamed = 0;
+  for (const k of Array.isArray(list) ? list : []) {
+    const v = String(k == null ? '' : k), name = (typeof nameOf === 'function' && nameOf(v)) || v;
+    if (name !== v) renamed++; else if (!leftKey(v) || conversationOf(v).startsWith('sess-') && !v.startsWith('webui:')) left.push(v);
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return { list: out, renamed, left };
+}
+
+// ── WHO WAS TAKEN OUT (row B-34bd, 主开发 r15828 / r15842) ───────────────────────────────────────────────────────────────────
+// A conversation is a member of a group by any of three facts: the group's list (sessions[]), the group it was STARTED in (carried on
+// the conversation itself, from its first turn, before it has an id a list could hold), a folder row of the group that finds it. «Remove
+// from group» took it off the list alone: a conversation started there, or found by its folder, was counted in by every reader (the
+// context it is sent, who may write to it, every grant of the group, its jobs) while the person's board showed it out. So a group
+// keeps WHO WAS TAKEN OUT, `left`: [{ k: its session key, by, at, was?: its names before an id change }].
+//   by = 'person'   a person's press. Only a person puts the conversation back (a start of it into the group that came LATER is one).
+//        'agent'    a conversation the person named «Group manager». An agent's own add, or a person's, puts it back.
+//        'archive'  the conversation was set aside. It is out of the list and of the group it was started in; its folder still finds it.
+//        'update'   nobody pressed since the update that began to keep this list: the board had shown the conversation out of the group it was
+//                   started in (repairedMembers). It is out of that start; its folder still finds it, and whoever adds it lifts this.
+// A key is never both listed and marked: the list wins, so whoever adds a conversation takes its mark off (or is refused by name) —
+// by the conversation (conversationOf), never by the spelling: an add under another spelling of a marked one is the same add.
+const LEFT_BY = ['archive', 'update', 'agent', 'person'];   // the weakest first: a stronger mark is never written over by a weaker
+const LEFT_START_ONLY = new Set(['archive', 'update']);     // out of the start alone: a folder still counts it in
+const LEFT_MAX = 2000, LEFT_ARCHIVED_MAX = 300, LEFT_NAMES_MAX = 8;   // 300: an archived conversation's mark speaks for the jobs it left alone
+const LEFT_KEY = /^[A-Za-z][\w.-]{0,40}:[^\s]{1,250}$/;   // `<backend>:<id>`, `webui:<id>` — a bare id names nobody the membership function asks for
+const leftKey = (k) => typeof k === 'string' && LEFT_KEY.test(k);
+const leftNamesOf = (m) => [m.k, ...(m.was || [])];
+/** the list as it is read: every row whole (an unknown `by` is a person's: never weaker than it was), one row a name */
+function leftMarks(raw) {
+  const out = [], seen = new Set();
+  for (const m of Array.isArray(raw) ? raw : []) {
+    if (!m || typeof m !== 'object' || !leftKey(m.k) || seen.has(m.k)) continue;
+    seen.add(m.k);
+    const was = (Array.isArray(m.was) ? m.was : []).filter((k, i, l) => leftKey(k) && k !== m.k && l.indexOf(k) === i).slice(-LEFT_NAMES_MAX);
+    out.push({ k: m.k, by: LEFT_BY.includes(m.by) ? m.by : 'person', at: Number.isFinite(m.at) ? m.at : 0, ...(was.length ? { was } : {}) });
+  }
+  return out;
+}
+/** `keys` leave: a mark each, the stronger stands, the later time of one strength; then the bound — the oldest archive marks go
+ *  first, then the oldest of an agent, a person's last → { left, moved, dropped: [mark] } (dropped: the caller says it) */
+function leftWith(raw, keys, { by = 'person', at = 0 } = {}) {
+  const left = leftMarks(raw), rank = LEFT_BY.indexOf(by), named = new Map(); let moved = false;
+  for (const m of left) for (const k of leftNamesOf(m)) if (!named.has(k)) named.set(k, m);
+  for (const k of new Set(Array.isArray(keys) ? keys : [])) {
+    if (!leftKey(k) || rank < 0) continue;
+    const m = named.get(k);
+    if (!m) { const one = { k, by, at }; left.push(one); named.set(k, one); moved = true; continue; }
+    if (LEFT_BY.indexOf(m.by) < rank || (m.by === by && at > m.at)) { m.by = by; m.at = at; moved = true; }
+  }
+  const dropped = [], over = (l, n) => l.slice().sort((a, b) => a.at - b.at).slice(0, Math.max(0, l.length - n));
+  const drop = (l) => { for (const m of l) { left.splice(left.indexOf(m), 1); dropped.push(m); moved = true; } };
+  drop(over(left.filter((m) => m.by === 'archive'), LEFT_ARCHIVED_MAX));
+  for (const b of LEFT_BY) { const l = left.filter((m) => m.by === b); drop(over(l, Math.max(0, l.length - (left.length - LEFT_MAX)))); }
+  return { left, moved, dropped };
+}
+/** `keys` come back: the marks this act may lift go → { left, moved, held: [mark] } — held = the marks it may not lift: the caller
+ *  refuses by name and adds nothing. by = 'person' lifts every mark; 'agent' (an agent's own add, an automation's) none of a person's;
+ *  'start' (the person's start of the conversation in the group, landing once it has an id) and 'agent-start' (an automation's) lift
+ *  only what is OLDER than that start (`since`): whoever took it out after it was started meant this run; 'unarchive' an archive's alone. */
+function leftWithout(raw, keys, { by = 'person', since = null } = {}) {
+  const left = [], held = [], names = new Set(Array.isArray(keys) ? keys : []), ids = new Set([...names].map(conversationOf).filter(Boolean)); let moved = false;
+  const asked = (k) => names.has(k) || ids.has(conversationOf(k));   // by the conversation, as sameConversation reads two names
+  const older = (m) => Number.isFinite(since) && m.at < since;
+  const may = (m) => (by === 'person' ? true : by === 'agent' ? m.by !== 'person' : by === 'start' ? older(m) : by === 'agent-start' ? older(m) && m.by !== 'person' : by === 'unarchive' ? m.by === 'archive' : false);
+  for (const m of leftMarks(raw)) {
+    if (!leftNamesOf(m).some(asked)) { left.push(m); continue; }
+    if (!may(m)) { held.push(m); left.push(m); continue; }
+    moved = true;
+    if (asked(m.k)) continue;
+    const was = m.was.filter((x) => !asked(x));   // an earlier name alone is put back: the conversation of today stays out
+    left.push({ k: m.k, by: m.by, at: m.at, ...(was.length ? { was } : {}) });
+  }
+  return { left, moved, held };
+}
+/** an id change: the mark of `from` names the conversation by `to`, and keeps `from` among its names (a job it made keeps that one);
+ *  `webui:<id>` is nobody's name once the conversation has its own. `copyAt` (a time): `from` stays a conversation of its own — a
+ *  terminal whose machine opened a new program THEN: the thread it ran before had been taken out, and what runs there now is no member
+ *  either. Only what was done to that thread while this terminal ran it: a press after it was let go is that conversation's own, an
+ *  archive never is this one's, and a mark `to` has itself stands → { left, moved } */
+function leftRekey(raw, from, to, { copyAt = null } = {}) {
+  const left = leftMarks(raw), m = left.find((x) => leftNamesOf(x).includes(from)), copy = copyAt !== null;
+  if (!m || !leftKey(to) || leftNamesOf(m).includes(to)) return { left, moved: false };
+  const there = left.find((x) => leftNamesOf(x).includes(to)), rank = (x) => LEFT_BY.indexOf(x.by);
+  if (copy && (there || m.by === 'archive' || !(m.at <= copyAt))) return { left, moved: false };
+  const strong = there && rank(there) >= rank(m) ? there : m, k = there ? there.k : to;   // two marks of one conversation become one, the stronger
+  const was = [...(copy ? [] : leftNamesOf(m)), ...(there ? leftNamesOf(there) : [])].filter((x, i, l) => x !== k && !x.startsWith('webui:') && l.indexOf(x) === i).slice(-LEFT_NAMES_MAX);
+  return { left: [...left.filter((x) => x !== there && (copy || x !== m)), { k, by: strong.by, at: strong.at, ...(was.length ? { was } : {}) }], moved: true };
+}
+/** a terminal's thread was let go at `at`: does its start's group still take the next one? Listed, or out of it by an archive (that set
+ *  the old thread aside, not the terminal), or by a press made after it was let go */
+function startStands({ sessions = null, left = null } = {}, key, at = null) {
+  if ((Array.isArray(sessions) ? sessions : []).some((k) => sameConversation(k, key))) return true;
+  const m = leftMarks(left).find((x) => leftNamesOf(x).includes(key));
+  return !!m && (m.by === 'archive' || (Number.isFinite(at) && m.at > at));
+}
+/** the archive list as it is now (`has(name)`): an archive's mark of a conversation it does not hold any more goes → { left, moved } */
+function leftUnarchived(raw, has) {
+  const back = leftMarks(raw).filter((m) => m.by === 'archive' && !leftNamesOf(m).some((k) => has(k) || has(conversationOf(k)))).map((m) => m.k);
+  return back.length ? leftWithout(raw, back, { by: 'unarchive' }) : { left: leftMarks(raw), moved: false };
+}
+/** WHO IS ASKED ABOUT: a fork that has no id of its own yet is asked for by its source's name (a borrowed one: src/claude-lock-capture.js
+ *  liveForkPending). `own` = its live session's name, `webui:<id>`: where the group's list or its marks hold that one, somebody decided about
+ *  the fork itself, and that decides. Else it has its source's PLACE on the list, never its source's MARK: whoever took the source out decided
+ *  about the source, and the fork is a conversation of its own, in by its own start and folder. The store and the page ask the same.
+ *  → { names: whom the list may hold, marks: whose marks count } */
+const askedAs = (g, keys, own) => { if (!own) return { names: keys, marks: keys }; const itself = g.sessions.has(own) || g.left.has(own); return { names: itself ? [own] : keys, marks: itself ? [own] : [] }; };
+/** THE PAGE: a conversation's live session id — a row says it as webuiId, the roster's raw live sessions (three pickers judge those) as id; '' for a
+ *  stopped one, and for a name */
+const liveIdOf = (s) => (s && typeof s === 'object' ? s.webuiId || (typeof s.id === 'string' && s.id.startsWith('sess-') ? s.id : '') : '');
+/** → Map name → by: every name of whoever was taken out (the membership index's look-up) */
+function leftIndex(raw) { const out = new Map(); for (const m of leftMarks(raw)) for (const k of leftNamesOf(m)) if (!out.has(k) || LEFT_BY.indexOf(out.get(k)) < LEFT_BY.indexOf(m.by)) out.set(k, m.by); return out; }
+/** → [name]: whoever a folder does not bring back — what a page is told (the store's rows and the page's own copy alike) */
+function leftOutOf(raw) { if (Array.isArray(raw) && raw.every((k) => typeof k === 'string')) return raw.filter(leftKey); return [...leftIndex(raw)].filter(([, by]) => !LEFT_START_ONLY.has(by)).map(([k]) => k); }
+/** THE ONE VERDICT, asked by the store's index, by its walk and by the page (`started`: earlyFact's, while it has no id): `listed` — on the group's list;
+ *  `left` — who took it out (null: nobody); `started` — the group is one it was started in; `inFolder()` — a folder row finds it */
+function memberVerdict({ listed = false, left = null, started = false, inFolder = null } = {}) {
+  if (listed) return true;
+  if (left && !LEFT_START_ONLY.has(left)) return false;
+  if (started && !left) return true;
+  return typeof inFolder === 'function' && !!inFolder();
+}
+
+/** «IS THIS CONVERSATION OF THIS GROUP?» — THE ONE QUESTION (主开发 r15951: its name stays), asked by the store's index and by its walk alike, and by
+ *  whoever needs the answer for a group the two leave out (an archived one). `g` = { id, sessions: Set of names, left: leftIndex's Map, dirs: () =>
+ *  memberFolders' rows }; the ask = { keys: the names the conversation is known by, own: its live session's name while its id is a borrowed one
+ *  (askedAs), started: Set of the groups it was started in, cwds: its folders, hostId: its machine }. PURE */
+function isMemberOf(g, { keys = [], own = null, started = null, cwds = [], hostId = null } = {}) {
+  const { names, marks } = askedAs(g, keys, own);
+  let left = null; if (g.left.size) for (const k of marks) { const by = g.left.get(k); if (by && LEFT_BY.indexOf(by) > LEFT_BY.indexOf(left)) left = by; }   // the strongest of its names' marks
+  return memberVerdict({ listed: names.some((k) => g.sessions.has(k)), left, started: !!started && started.has(g.id),
+    inFolder: () => cwds.length > 0 && g.dirs().some((f) => folderOnHost(f, hostId) && cwds.some((c) => insideFolder(c, f))) });
+}
+
+// ── THE LISTS WRITTEN BEFORE THIS (row B-34bd, 主开发 r15938): the one-shot repair, PURE (src/server/migrations.js 2026-12-task-group-member-names)
+/** a bare id → its one name, or null: the session record that has it (`records`), a full name any group holds for it, and the ids Claude Code mints
+ *  (a UUID of the first five versions: no other program had an id here while bare ones were written — the old session groups) */
+const CLAUDE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const claudeName = (id) => (CLAUDE_ID.test(id) ? `claude:${id}` : null);
+function bareNamer(groups, records) {
+  const by = new Map(), add = (k) => { const id = conversationOf(k); if (leftKey(k) && !k.startsWith('webui:') && !id.startsWith('sess-') && !by.has(id)) by.set(id, k); };
+  for (const r of Array.isArray(records) ? records : []) if (r && r.key) add(r.key);
+  for (const t of Array.isArray(groups) ? groups : []) if (t && typeof t === 'object') for (const k of [...(Array.isArray(t.sessions) ? t.sessions : []), ...leftIndex(t.left).keys()]) if (typeof k === 'string' && k.includes(':')) add(k);
+  return (id) => by.get(id) || claudeName(id);
+}
+/** A list took every entry as its writer spelled it. After the repair it says what the BOARD showed before it, and nobody the board showed as out comes in:
+ *    a bare id            the board counted it in, the hub never did → its one name
+ *    `<program>:sess-…`   written by a press on a conversation that had no id yet; the board counted it in until the id came → `webui:sess-…` while its
+ *                         record still has none (it moves with the id then); one whose record has an id showed nobody → it goes (`gone`, kept aside),
+ *                         and so does a `webui:sess-…` whose record has an id of its own: that name is nobody's any more
+ *    what nobody can name stays as it was written; two spellings of one conversation become one
+ *  …and whoever was STARTED in the group, has an id, and is not on its list was shown out, while every reader on the hub counted it in: out of its start
+ *  from now on (a mark `update`). ONE EXCEPTION: the list still holds it by an EARLIER id, one its own record says it was copied from (`was`: a resume gave it a
+ *  new id before the lists followed one). Nobody took that one out: it is listed by the id it has, beside the old entry. Nor is a job's owner out
+ *  whose id is such an earlier one of a member: a job keeps the id its owner had. `owed` = the ids of the running ones whose start's own add is still to come
+ *  (an id that landed while the records were read): that add decides, no mark is written before it.
+ *  `records` = [{ id: 'sess-…' | null, key: '<program>:<its own id>' | null, bare: a conversation's id alone (a job's owner), borrowed: a fork that still has
+ *  its source's id, was: [earlier id], groups: [id] }] → { sessions, left, dropped, moved, named, gone: [entry], unnamed: [entry], out: [name], followed: [name] } */
+function repairedMembers({ id = '', sessions = null, left = null } = {}, { records = [], nameOf = () => null, at = 0, owed = null } = {}) {
+  const byId = new Map(); for (const r of records) if (r && r.id) byId.set(r.id, r);
+  const marked = leftIndex(left), out = [], gone = [], unnamed = []; let named = 0;
+  for (const k of Array.isArray(sessions) ? sessions : []) {
+    const v = String(k == null ? '' : k), c = conversationOf(v); let name = v;
+    if (c.startsWith('sess-')) {
+      const r = byId.get(c), early = v.startsWith('webui:');
+      if (r && (early ? r.key && !r.borrowed : r.key || r.borrowed)) { gone.push(v); continue; }
+      if (r) name = `webui:${c}`;
+    } else if (!v.includes(':')) name = nameOf(v) || v;
+    if (name === v) { if (!leftKey(v) || (c.startsWith('sess-') && !v.startsWith('webui:'))) unnamed.push(v); }
+    else if (marked.has(name)) { gone.push(v); continue; }   // taken out by its name: an older spelling brings nobody back
+    else named++;
+    if (name && !out.includes(name)) out.push(name);
+  }
+  const shownOut = new Set(), followed = new Set(), ids = new Set(out.map(conversationOf)), markedIds = new Set([...marked.keys()].map(conversationOf));
+  const startedHere = (r, bare) => r && !r.borrowed && !!r.bare === bare && (r.key || r.bare) && Array.isArray(r.groups) && r.groups.includes(id), waits = (c) => !!(owed && owed.has(c));
+  for (const r of records) if (startedHere(r, false)) { const c = conversationOf(r.key); if (!ids.has(c) && !markedIds.has(c) && !waits(c)) ((r.was || []).some((w) => ids.has(w)) ? followed : shownOut).add(r.key); }
+  const older = new Set(); for (const r of records) if (r && r.key && !r.borrowed && (ids.has(conversationOf(r.key)) || followed.has(r.key))) for (const w of r.was || []) older.add(w);
+  for (const r of records) if (startedHere(r, true)) { const key = nameOf(r.bare) || `claude:${r.bare}`, c = conversationOf(key); if (!ids.has(c) && !markedIds.has(c) && !waits(c) && !older.has(c)) shownOut.add(key); }
+  for (const k of followed) { out.push(k); shownOut.delete(k); }
+  const m = leftWith(left, [...shownOut], { by: 'update', at });
+  return { sessions: out, left: m.left, dropped: m.dropped, marks: m.moved, moved: m.moved || named > 0 || gone.length > 0 || out.length !== (Array.isArray(sessions) ? sessions.length : 0), named, gone, unnamed, out: [...shownOut], followed: [...followed] };
+}
+/** …what a repair did, over the groups' answers → { groups: how many changed, named, gone, unnamed, out, followed } */
+function repairCounts(list) {
+  const n = { groups: 0, named: 0, gone: 0, unnamed: 0, out: 0, followed: 0 };
+  for (const r of list) { if (r.moved) n.groups++; n.named += r.named; for (const k of ['gone', 'unnamed', 'out', 'followed']) n[k] += r[k].length; }
+  return n;
 }
 
 const HOST_ROW = /^([^:/\s]+)::(\/.*)$/;   // host::/path — a folder on another machine (task-context's HOST_RE: one spelling)
@@ -140,4 +355,6 @@ function folderOnHost(f, host) {
 const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
-module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, membersWithout, memberFolders, folderOnHost, isRootRow };
+module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
+  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
+  conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };

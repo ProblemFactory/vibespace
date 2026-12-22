@@ -896,9 +896,9 @@ export function installSessionLifecycle(App, ctx = {}) {
   // Same kill→exited→resume machinery the pool cold switch uses.
   restartConversationInPlace(sessLike = {}) {
     const all = this.sidebar?._allSessions || [];
-    const live = all.find((x) => (sessLike.webuiId && x.webuiId === sessLike.webuiId)
-      || (sessLike.sessionId && x.sessionId === sessLike.sessionId)
-      || (sessLike.backendSessionId && x.sessionId === sessLike.backendSessionId)) || sessLike;
+    const live = (sessLike.webuiId && all.find((x) => x.webuiId === sessLike.webuiId))   // the session pressed on first: a waiting fork shows its source's id, and by the id its source was ended (row B-34bd)
+      || all.find((x) => (sessLike.sessionId && x.sessionId === sessLike.sessionId)
+        || (sessLike.backendSessionId && x.sessionId === sessLike.backendSessionId)) || sessLike;
     const cid = live.sessionId || live.backendSessionId;
     if (!cid) { showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' }); return; }
     const webuiId = live.webuiId || sessLike.webuiId || null;
@@ -1541,7 +1541,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (winId === from) continue;
       if (term.sessionId && !term._readOnly) {
         const sidebar = this.sidebar;
-        const match = (sidebar._allSessions || []).find(s => (s.backendSessionId || s.sessionId) === targetBackendId && (s.backend || 'claude') === backend && s.webuiId);
+        const match = (sidebar._allSessions || []).find(s => (s.backendSessionId || s.sessionId) === targetBackendId && (s.backend || 'claude') === backend && s.webuiId && !s.early?.fork);   // row B-34bd: its waiting fork is another conversation
         if (match && term.sessionId === match.webuiId && match.webuiId !== gone) {
           if (from) this._closeSecondView(from, { backend, cid: targetBackendId }); // the window pressed in shows a conversation this page shows live — a second view
           this._focusExistingSession(match.webuiId, { replay: !!syncId, unattended: unattended || stay || unattendedOpen(this), at: openAt });   // B-c87d r558/r671: the resume's own fact (and the page's) and start

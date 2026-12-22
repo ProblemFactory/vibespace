@@ -36,7 +36,9 @@ const grantMemberIds = (tasks, a, reader) => (typeof tasks.isHeldUnread === 'fun
 // parents, still count). The membership is read as the live road reads it (grantMemberIds: a HELD store throws, a folder still being
 // read rides `.unread`). The folder stands in the job's store record only (jobs.json, owner.cwd / owner.hostId), never in a journal line.
 const ownerKeysOf = (cid) => { const s = typeof cid === 'string' ? cid : ''; if (!s) return []; let hs = []; try { hs = require('../harnesses').ids(); } catch { hs = []; } return [...new Set([s, ...['claude', ...hs].map((b) => `${b}:${s}`)])]; };
-const stoppedOwnerGroupIds = (tasks, cid, where = null) => { const at = where || {}, out = []; let unread = false; for (const k of ownerKeysOf(cid)) { const ids = grantMemberIds(tasks, { sessionKey: k, cwd: at.cwd, hostId: at.hostId, initialGroupIds: at.initialGroupIds }); if (ids.unread) unread = true; for (const g of ids) if (!out.includes(g)) out.push(g); } if (unread) Object.defineProperty(out, 'unread', { value: true, enumerable: false }); return out; };
+// row B-34bd: ONE ASK FOR EVERY SPELLING (`alsoKeys`), never one each: whoever was taken out of a group is marked under one of them, and an ask
+// by another spelling found the start's group or the folder beside it — the mark is the answer for all
+const stoppedOwnerGroupIds = (tasks, cid, where = null) => { const at = where || {}, keys = ownerKeysOf(cid); if (!keys.length) return []; const ids = grantMemberIds(tasks, { sessionKey: keys[0], alsoKeys: keys.slice(1), cwd: at.cwd, hostId: at.hostId, initialGroupIds: at.initialGroupIds }), out = [...ids]; if (ids.unread) Object.defineProperty(out, 'unread', { value: true, enumerable: false }); return out; };
 // UNIT B (主开发 r12441 B1): the conversation's row the sessions route KEEPS — real since UNIT A (keptRow: the last sweep's facts, a read: no
 // sweep, no disk); the release's kept-rows read named a field nobody sets, so this row was never found and the order below never ran
 // 主开发 r12505 M3 (a): «NOT YET READ» IS NOT «NOT LISTED» — before the first sweep's reply of this life (and while discovery stays paused

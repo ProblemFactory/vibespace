@@ -92,6 +92,9 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // 主开发 r15104 (b): the threads this terminal's ended programs ran ([id] | undefined). CARRIED-ONLY: no card draws it — a saved window
   // that still names one is judged by it (desktop-manager.js threadLetGo, off the list as it arrived)
   letGo: { digest: null },
+  // row B-34bd: { fork, started: [group id] } while the conversation has no id of its own (task-membership earlyFact): the Task Groups' lists ask by it
+  // whose row this is and where it was started; it goes once, with the id, so it GATES
+  early: { digest: (v) => (v ? `${v.fork ? 'fork' : 'first'} ${(v.started || []).join(' ')}` : '') },
   accountId: { digest: null }, accountName: { digest: null }, accountTail: { digest: null },
   auth: { digest: null },                             // object (source/name/poolTarget)
   todo: { digest: null },                             // object, changes per TodoWrite
@@ -1286,6 +1289,7 @@ class Sidebar {
     // duplicate keys preserves Array.find semantics.
     const webuiByKey = new Map();
     for (const ws of webui) {
+      if (ws.early?.fork) continue;   // row B-34bd: a fork that still shows its source's id is a row of its own (below), never laid over its source's: a source that was stopped had none
       const k = (ws.backend || 'claude') + ':' + (ws.backendSessionId || ws.claudeSessionId || ws.id);
       if (!webuiByKey.has(k)) webuiByKey.set(k, ws);
     }
@@ -1326,7 +1330,12 @@ class Sidebar {
       if (!matchedWebuiIds.has(ws.id)) {
         const backend = ws.backend || 'claude';
         const backendSessionId = ws.backendSessionId || ws.claudeSessionId || ws.id;
-        unified.unshift({
+        // a waiting fork is not in the list the hub made: its folder's real path is on its source's row, where the two share the folder
+        const src = ws.early?.fork && !ws.host ? system.find((s) => (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === backendSessionId && s.cwd === ws.cwd) : null;
+        // …and it stands right AFTER its source's row: whoever looks a conversation up by its id (a dozen places of the page) meets the source, never its fork
+        const beside = ws.early?.fork ? unified.findIndex((x) => (x.backend || 'claude') === backend && (x.backendSessionId || x.sessionId) === backendSessionId) : -1;
+        unified.splice(beside + 1, 0, {
+          ...(src?.realCwd ? { realCwd: src.realCwd } : {}),
           backend,
           backendSessionId,
           sessionKey: ws.sessionKey || `${backend}:${backendSessionId}`,
@@ -1685,8 +1694,6 @@ class Sidebar {
           if (items.length) { this._renderMobileFolderDetail(dd.key, dd.label, items, sessions); return; }
         } else if (dd.type === 'group') {
           // dd.key is a task id (or '__ungrouped__' for untagged)
-          const sessionById = new Map();
-          for (const s of sessions) { sessionById.set(this._getSessionStateKey(s), s); sessionById.set(s.sessionId, s); }
           if (dd.key === '__ungrouped__') {
             const assignedIds = new Set();
             for (const t of this._tasks || []) this._getTaskSessionKeys(t, sessions).forEach(id => assignedIds.add(id));
@@ -1694,13 +1701,12 @@ class Sidebar {
             // tasks-tab list holds thousands of stopped sessions; rendering
             // them all in the drill-down would freeze the phone).
             const untagged = sessions.filter(s => (s.status === 'live' || s.status === 'tmux')
-              && !assignedIds.has(this._getSessionStateKey(s)) && !assignedIds.has(s.sessionId));
+              && !assignedIds.has(this._memberKey(s)));
             if (untagged.length) { this._renderMobileTaskDetail(tr('Untagged'), untagged, sessions); return; }
           } else {
             const task = this._taskById(dd.key);
             if (task) {
-              const ids = this._getTaskSessionKeys(task, sessions);
-              const taskSessions = [...ids].map(id => sessionById.get(id)).filter(Boolean);
+              const taskSessions = [...this._membersOf(task, sessions).values()].map((m) => m.s).filter(Boolean);
               if (taskSessions.length) { this._renderMobileTaskDetail(task.title, taskSessions, sessions); return; }
             }
           }

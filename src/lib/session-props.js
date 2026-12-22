@@ -16,6 +16,7 @@ import { poolMarkRefusalWords, boundPickWords, poolSelectChange } from './accoun
 import { registerOpenAction } from './window-types.js';
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): did a tasks-updated delta move anything but a log
 import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs this conversation owns, attention first
+import { liveIdOf } from '../task-membership.js'; // PURE (row B-34bd): a row's live session
 import { btn as textBtn, icon as uiIcon } from './channel-chrome.js'; // the house text button (`mounts-btn`) and the tree's own icons
 import { cpuPriorityWords } from './cpu-priority-words.js'; // B-460d (PURE): the CPU priority the conversation started at
 import { mountMayUse } from './may-use-section.js'; // unit what-it-may-use: «What it may use» — every door, by what (GET /api/may-use)
@@ -109,10 +110,16 @@ function startBarOf(app, s) {
 
 export function openSessionProps(app, sessionRef, { syncId, section = null } = {}) {
   const sidebar = app.sidebar;
-  const refKey = typeof sessionRef === 'string' ? sessionRef : sidebar._getSessionStateKey(sessionRef);
-  const findSession = () =>
-    (sidebar._allSessions || []).find(x => sidebar._getSessionStateKey(x) === refKey)
-    || (typeof sessionRef === 'object' ? sessionRef : null);
+  // row B-34bd: ONE THAT HAS NO ID OF ITS OWN YET IS NAMED BY ITS LIVE SESSION, `webui:<id>` — here, in the saved window and in what is asked of the hub (its
+  // status, what it may use): a fork shows its source's key until its first message, and by that key the window turned into its source's. It takes its own
+  // key when it gets one; one that ended without is no longer known
+  const named = typeof sessionRef === 'string', row = named ? (/^webui:(.+)$/.exec(sessionRef) || [])[1] || '' : liveIdOf(sessionRef), early = !!row && (named || !!sessionRef.early), ofFork = early && !named && !!sessionRef.early.fork;
+  let refKey = early ? `webui:${row}` : named ? sessionRef : sidebar._getSessionStateKey(sessionRef), keyMoved = null;
+  const findSession = () => {
+    const all = sidebar._allSessions || [], keyOf = (x) => sidebar._getSessionStateKey(x), mine = row ? all.find((x) => x.webuiId === row && (early || keyOf(x) === refKey)) : null;
+    if (mine && early && !mine.early && keyOf(mine) !== refKey) { refKey = keyOf(mine); if (keyMoved) keyMoved(); }
+    return mine || all.find((x) => !x.early?.fork && keyOf(x) === refKey) || (named || ofFork ? null : sessionRef);
+  };
   const s0 = findSession();
   if (!s0) return null;
 
@@ -125,6 +132,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     type: 'task', syncId, openSpec, width: 440, height: 620,
   });
   winInfo._sessionPropsKey = refKey;
+  keyMoved = () => { winInfo._sessionPropsKey = openSpec.sessionKey = refKey; app.wm._notify?.(); };
   winInfo._mayUseFocus = section === 'may-use';   // the menu's «What it may use…» opens at that section
 
   // The Task Group window's shape (task-detail.js): the `.task-detail` root is only the flex column, and ONE scrolling
@@ -670,7 +678,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     if (heldOpt) {
       // r11177 K1: ONE note, always drawn; «Switch billing…» opens the switcher on this conversation; a pick made for it before is said
       const pickedOpt = savedCfg.account && savedCfg.account !== heldBy ? [...acctSel.options].find(o => o.value === savedCfg.account) : null;
-      const rowNow = () => (sidebar._allSessions || []).find(x => (x.backend || 'claude') === sbe && (x.backendSessionId || x.sessionId) === (s.backendSessionId || s.sessionId)) || s;
+      const rowNow = () => findSession() || s;   // this window's own row: a waiting fork shows its source's id (row B-34bd)
       const r = document.createElement('div');
       r.className = 'session-detail-row';
       r.innerHTML = '<span class="session-detail-label"></span>';
@@ -994,7 +1002,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
       }
     }
 
-    // ── Task Groups (explicit toggles; folder-derived shown, not toggleable) ──
+    // ── Task Groups (every one it belongs to is ticked; the tick taken off takes it out, one that is in by a folder too: row B-34bd) ──
     const tgSec = section(t('Task Groups'));
     const explicitIds = new Set((sidebar._getSessionTasks?.(s) || []).map(t => t.id));
     const belonged = sidebar._getSessionTaskGroups?.(s) || [];
@@ -1007,7 +1015,6 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = isExplicit || viaFolder;
-      cb.disabled = viaFolder; // dynamic membership — remove the folder link instead
       // the handler keeps the group's ID, never the group (lane-redact verify r5, a heap snapshot: under the select guard
       // this section outlives a broadcast, and a closure over `g` kept its whole record — Activity notes included)
       const gid = g.id;
@@ -1036,7 +1043,8 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     // ── Agent permissions: Group manager delegation (issue #21) ──
     // Double-gated: this per-session toggle AND the global setting
     // agents.allowGroupManagement must both be on for /api/agent/group-admin.
-    {
+    // Not on a fork that waits for its first message: it is kept by a conversation's id, and that one is its source's still (row B-34bd)
+    if (!s.early?.fork) {
       const mgrSec = section(t('Agent permissions'));
       const lbl = document.createElement('label');
       lbl.className = 'session-props-group';

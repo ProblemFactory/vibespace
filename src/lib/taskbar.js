@@ -61,9 +61,9 @@ export function sessionForWin(app, win) { // exported: the trailing bar's live-v
   if (win._endedFork || win._forkHeld) return null;   // 主开发 r13614 L2: a window HELD for the hub's word acts on nothing either · 主开发 r13459 A4 / r13471: an ended fork's window has NO row — its spec names the source (no Resume, Restart or Terminate of it from here)
   const spec = win._openSpec || {};
   const all = app.sidebar?._allSessions || [];
-  return all.find((s) =>
-    (spec.backendSessionId && s.sessionId === spec.backendSessionId)
-    || (spec.serverId && !landedAway(win) && s.webuiId === spec.serverId)) || null;   // 主开发 r13622 P2: never a stale row of a landed fork's old session
+  // row B-34bd: the window's own live session FIRST — a fork's row shows its source's id until its first message, so by the id a press in the one's window was a press on the other
+  return (spec.serverId && !landedAway(win) && all.find((s) => s.webuiId === spec.serverId))   // 主开发 r13622 P2: never a stale row of a landed fork's old session
+    || (spec.backendSessionId && all.find((s) => s.sessionId === spec.backendSessionId)) || null;
 }
 
 /** P2-2 (lane phone-refusal-wrap — the duo walk: ✕ closed a working conversation's window without a word, the list still
@@ -526,8 +526,7 @@ export function registerWindowMenu() {
       const folderIds = new Set((sb._getSessionTaskGroups?.(c.s) || []).map((tg) => tg.id));
       return activeGroups(c).map((tg) => ({
         label: (explicitIds.has(tg.id) ? '✓ ' : folderIds.has(tg.id) ? '◇ ' : ' ') + tg.title + (!explicitIds.has(tg.id) && folderIds.has(tg.id) ? t(' (folder)') : ''),
-        disabled: !explicitIds.has(tg.id) && folderIds.has(tg.id),
-        action: () => { explicitIds.has(tg.id) ? sb._taskUnbind(tg.id, c.s) : sb._taskBind(tg.id, c.s); },
+        action: () => { explicitIds.has(tg.id) || folderIds.has(tg.id) ? sb._taskUnbind(tg.id, c.s) : sb._taskBind(tg.id, c.s); },   // row B-34bd: one that is in by a folder is taken out too
       }));
     },
   });

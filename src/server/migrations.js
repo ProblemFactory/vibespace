@@ -886,15 +886,11 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
         else for (const [id, t] of Object.entries((doc && doc.tasks) || {})) { const r = require('../task-membership.js').membersWithout(t && t.sessions, archived); if (r.gone.length) gone[id] = r.gone; }
         const n = Object.values(gone).reduce((a, l) => a + l.length, 0);
         if (n) {
-          fs.mkdirSync(archiveDir, { recursive: true });
-          const out = path.join(archiveDir, 'task-group-archived-members.json');
-          const prev = MR.readJson(out, 'archive/' + path.basename(out)) || {};   // MG1: an earlier archive unread is never written over with this run's alone
-          const merged = { ...prev };
-          for (const [id, keys] of Object.entries(gone)) merged[id] = [...new Set([...(Array.isArray(prev[id]) ? prev[id] : []), ...keys])];
-          replaceSynced(out + '.tmp', out, JSON.stringify(merged, null, 2));
-          if (tm && typeof tm.unbindKeys === 'function') tm.unbindKeys(archived);
+          membersAside(path.join(archiveDir, 'task-group-archived-members.json'), gone);
+          if (tm && typeof tm.unbindKeys === 'function') tm.unbindKeys(archived, { by: 'archive' });
           else {
-            for (const [id, keys] of Object.entries(gone)) doc.tasks[id].sessions = require('../task-membership.js').membersWithout(doc.tasks[id].sessions, keys, { exact: true }).keep;
+            const M = require('../task-membership.js');
+            for (const [id, keys] of Object.entries(gone)) { const t = doc.tasks[id], l = M.leftWith(t.left, keys.map(String), { by: 'archive', at: Date.now() }); t.sessions = M.membersWithout(t.sessions, keys, { exact: true }).keep; if (l.left.length) t.left = l.left; }   // row B-34bd: the store's own unbind marks whom it takes out; so does this road
             replaceSynced(f + '.tmp', f, JSON.stringify(doc, null, 2));
           }
         }
@@ -1182,7 +1178,71 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
         return rep;
       },
     },
+    {
+      id: '2026-12-task-group-member-names',
+      note: "A TASK GROUP'S MEMBER LIST NAMES EVERY CONVERSATION BY THE ONE NAME THE HUB ASKS BY (row B-34bd, 主开发 r15938). Until this release a list took each entry as its writer spelled it: a bare id (the old session groups, carried over whole), or `<program>:sess-…` (a press on a conversation that had no id yet). The board counted both in; the hub, which decides the context, the messages, the grants and the jobs, never did. After this run a list says what the BOARD showed before it, and nobody the board showed as out comes in by it (PURE task-membership repairedMembers): a bare id gets its one name; a session's name becomes `webui:sess-…` while that session's record has no id of its own, and goes when it has one (it had shown nobody since; kept in data/archive/task-group-member-names.json); two spellings become one; what nobody can name stays as it was written. And a conversation STARTED in a group, with an id, that is not on its list — whoever was taken out before this release: the hub counted it in for good — is out of that start (a mark `update`; the group's folder still finds it, whoever adds it lifts it). THROUGH the live store, the file alone when there is none; a store held unread, a record that could not be read ⇒ thrown by name, tried again at the next start. STEPPED: the records are read off the loop and the lists land through the store writer, so it ends after the start's own steps (whoever is bound meanwhile is on the list by then: the judging is done in one turn, over the lists as they are)",
+      run() {
+        const M = require('../task-membership.js'), tm = typeof tasks === 'function' ? tasks() : tasks, live = !!tm && typeof tm.repairMemberNames === 'function';
+        { const held = tm && typeof tm.unreadRefusal === 'function' ? tm.unreadRefusal('this migration') : null; if (held) throw new Error(held); }
+        const f = path.join(dataDir, 'task-groups.json'), doc = live ? null : MR.readJson(f);
+        if (!live && !(doc && doc.tasks)) return { groups: 0, via: 'file' };   // no store = nothing to do
+        const aside = (gone) => membersAside(path.join(archiveDir, 'task-group-member-names.json'), gone);
+        if (live && typeof tm.repairStarts === 'function') tm.repairStarts();
+        return sessionNames().then(async ({ records, torn }) => {
+          let n;
+          if (live) n = await tm.repairMemberNames({ records, aside });
+          else {
+            const all = Object.values(doc.tasks).filter((t) => t && typeof t === 'object'), nameOf = M.bareNamer(all, records), at = Date.now(), plan = all.map((t) => [t, M.repairedMembers(t, { records, nameOf, at })]);
+            const gone = Object.fromEntries(plan.filter(([, r]) => r.gone.length).map(([t, r]) => [t.id, r.gone]));
+            if (Object.keys(gone).length) aside(gone);
+            for (const [t, r] of plan) if (r.moved) { t.sessions = r.sessions; if (r.left.length) t.left = r.left; else delete t.left; }
+            n = M.repairCounts(plan.map(([, r]) => r));
+            if (n.groups) replaceSynced(f + '.tmp', f, JSON.stringify(doc, null, 2));
+          }
+          const rep = { ...n, records: records.length, ...(torn ? { torn } : {}), via: live ? 'store' : 'file' };
+          console.log('[migrate] task-group-member-names:', JSON.stringify(rep));
+          return rep;
+        }).finally(() => { if (live && typeof tm.repairEnds === 'function') tm.repairEnds(); });
+      },
+    },
   ];
+  /** THE NAMES A MIGRATION TAKES OFF THE GROUPS' LISTS, SET ASIDE FIRST (2026-10-task-group-archived-members, 2026-12-task-group-member-names):
+   *  `gone` = { group id: [names] }, added to what an earlier run set aside in `out` (a file of <dataDir>/archive) */
+  function membersAside(out, gone) {
+    fs.mkdirSync(archiveDir, { recursive: true });
+    const prev = MR.readJson(out, 'archive/' + path.basename(out)) || {};   // MG1: an earlier archive unread is never written over with this run's alone
+    const merged = { ...prev };
+    for (const [id, keys] of Object.entries(gone)) merged[id] = [...new Set([...(Array.isArray(prev[id]) ? prev[id] : []), ...keys])];
+    replaceSynced(out + '.tmp', out, JSON.stringify(merged, null, 2));
+  }
+  /** row B-34bd: every session record of data/session-meta as the member lists' repair reads it (task-membership repairedMembers): its session's name, its
+   *  own conversation's (a fork that still has its source's id has none: claude-lock-capture restoredForkPending), the groups it was started in — of the
+   *  sessions that run, and of those another machine still holds (`.json.orphan`: the re-adoption brings them back; the restore runs beside this and may
+   *  make one of a record between the listing and its read). …AND THE OWNERS OF THE JOBS (data/jobs.json): a job of a stopped conversation is judged by the
+   *  groups that one was started in, as its record kept them. A folder or a record that could not be read throws (tried again); one whose bytes do not
+   *  parse is no session any more (the restore skips it too): counted */
+  async function sessionNames() {
+    const { restoredForkPending } = require('../claude-lock-capture.js'), { spawnGroupIds } = require('../new-session-spec.js');
+    const dir = path.join(dataDir, 'session-meta'), records = new Map(), files = (MR.list(dir) || []).filter((f) => /\.json(?:\.orphan)?$/.test(f)).sort((a, b) => a.endsWith('.orphan') - b.endsWith('.orphan')); let torn = 0;
+    for (let i = 0; i < files.length; i += 16) {
+      const part = files.slice(i, i + 16), read = (f) => MR.readTextOff(path.join(dir, f), 'data/session-meta/' + f);
+      const texts = await Promise.all(part.map(async (f) => { const t = await read(f); return t === null && f.endsWith('.json') ? read(f + '.orphan') : t; }));
+      part.forEach((file, k) => {
+        if (texts[k] === null) return;
+        let m = null; try { m = JSON.parse(texts[k]); } catch { m = null; }
+        if (!m || typeof m !== 'object' || Array.isArray(m)) { torn++; return; }
+        const sock = file.replace(/\.json(?:\.orphan)?$/, ''), own = m.backendSessionId || m.claudeSessionId || null, borrowed = !!own && restoredForkPending(m);
+        const id = (typeof m.webuiSessionId === 'string' && m.webuiSessionId) || (sock.startsWith('cw-') ? 'sess-' + sock.slice(3) : sock);
+        if (!records.has(id)) records.set(id, { id, key: own && !borrowed ? `${m.backend || 'claude'}:${own}` : null, borrowed, was: Array.isArray(m.copiedFrom) ? m.copiedFrom.filter((x) => typeof x === 'string' && x) : [], groups: spawnGroupIds(m) });   // the running one's record stands before its orphan
+      });
+    }
+    const jobs = MR.jsonOf(await MR.readTextOff(path.join(dataDir, 'jobs.json'), 'data/jobs.json'), 'data/jobs.json'), owners = [];
+    for (const j of Array.isArray(jobs) ? jobs : []) {
+      const o = j && j.owner, bare = o && o.conversation && typeof o.conversation.id === 'string' ? o.conversation.id : '';
+      if (bare && Array.isArray(o.initialGroupIds) && o.initialGroupIds.length) owners.push({ id: null, key: null, bare, borrowed: false, was: [], groups: spawnGroupIds({ taskIds: o.initialGroupIds }) });
+    }
+    return { records: [...records.values(), ...owners], torn };
+  }
   /** MG1 (r2944) on the train (r3615): THE LIVE LIST STARTED OVER A FILE IT NEVER READ. The accounts list's own hold (heldThrows)
    *  covers a read that failed and torn bytes; it does not cover a start whose read answered «not there» while the file IS there by
    *  the migration step (a network folder that answers so once, a file put back during the boot): the list starts fresh, EMPTY and

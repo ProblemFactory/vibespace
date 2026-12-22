@@ -71,7 +71,7 @@ function census(T) {
   };
   for (const m of methodsOf(T.hosts)) if (HOST_WRITE.test(m.body) && !HOST_EXEMPT[m.name] && !/this\._reachChanged\(/.test(m.body)) v.push(`hosts.js ${m.name}() writes a record's reach facts without this._reachChanged(…)`);
   // C2 — Task Group membership: the tasks map, a group's sessions / folders / archived
-  const TASK_WRITE = /this\._state\.tasks\[[^\]]*\]\s*=(?!=)|delete\s+this\._state\.tasks\[|\.sessions\s*=(?!=)|\.sessions\.(?:push|splice|pop|shift)\(|\.folders\s*=(?!=)|\.archived\s*=(?!=)|this\._state\s*=(?!=)/;
+  const TASK_WRITE = /this\._state\.tasks\[[^\]]*\]\s*=(?!=)|delete\s+this\._state\.tasks\[|\.sessions\s*=(?!=)|\.sessions\.(?:push|splice|pop|shift)\(|\.folders\s*=(?!=)|\.archived\s*=(?!=)|this\._state\s*=(?!=)|this\._setLeft\(/;   // row B-34bd: + who was taken out (`left`, one writer)
   const TASK_EXEMPT = { constructor: 'boot', _load: 'boot', _migrateGroups: 'boot (the constructor\'s one-time migration)', _afterLoad: 'boot (the constructor\'s own body, moved whole by lane bl-windows — a held store\'s late load notifies in readAgain)' };
   for (const m of methodsOf(T.tasks)) if (TASK_WRITE.test(m.body) && !TASK_EXEMPT[m.name] && !/this\._notify\([^)]*\)/.test(m.body)) v.push(`task-groups.js ${m.name}() moves membership without this._notify()`);   // lane task-group-fanout: _notify(ids) names the groups
   // «make room» 2026-11-17: moved whole out of server.js: the store is built in src/server/task-groups-wiring.js createStore — server.js hands it the exitProxy getter
@@ -142,8 +142,10 @@ console.log('① the census');
   const plant = (k, from, to) => { const T2 = TEXTS(); if (k.includes('/')) { T2.sessionFiles[k] = T2.sessionFiles[k].replace(from, to); } else T2[k] = T2[k].replace(from, to); return census(T2); };
   let c = plant('hosts', '\n  setLastRun(id, rec) {', '\n  sneak(id) {\n    this.get(id).exit = { use: { mode: \'nobody\' } };\n    this._save();\n  }\n  setLastRun(id, rec) {');
   ok(verdictOf(c.some((x) => /hosts\.js sneak\(\)/.test(x))), 'CONTROL C1: a planted hosts.js method rewriting `exit` without _reachChanged is caught', c);
-  c = plant('tasks', '\n  bind(id, sessionKey) {', '\n  sneakUnbind(id, key) {\n    const t = this.get(id);\n    t.sessions.splice(t.sessions.indexOf(key), 1);\n    this._save();\n  }\n  bind(id, sessionKey) {');
+  c = plant('tasks', '\n  bind(id, sessionKey, {', '\n  sneakUnbind(id, key) {\n    const t = this.get(id);\n    t.sessions.splice(t.sessions.indexOf(key), 1);\n    this._save();\n  }\n  bind(id, sessionKey, {');
   ok(verdictOf(c.some((x) => /task-groups\.js sneakUnbind\(\)/.test(x))), 'CONTROL C2: a planted Task Group unbind without _notify is caught', c);
+  c = plant('tasks', '\n  bind(id, sessionKey, {', '\n  sneakMark(id, key) {\n    const t = this.get(id);\n    this._setLeft(t, leftWith(t.left, [key], { by: \'person\', at: 1 }));\n    this._save();\n  }\n  bind(id, sessionKey, {');
+  ok(verdictOf(c.some((x) => /task-groups\.js sneakMark\(\)/.test(x))), 'CONTROL C2 (row B-34bd): a planted writer of who was taken out, without _notify, is caught', c);
   c = plant('src/ws-handler.js', 'try { getExitProxy()?.onSessionEnd?.(session, data.sessionId); } catch { }', 'try { } catch { }');
   ok(verdictOf(c.some((x) => /src\/ws-handler\.js:\d+ removes a session/.test(x))), 'CONTROL C3: the kill path without onSessionEnd is caught', c);
   c = plant('src/server/stdout/acp-events.js', '              session.claudeSessionId = null;', '              session.claudeSessionId = null;\n' + '\n'.repeat(90) + '              session.backendSessionId = msg.sessionId + "x";');

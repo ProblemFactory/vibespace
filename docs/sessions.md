@@ -192,6 +192,7 @@ A session belongs to 0..N Task Groups, resolved live from: an explicit tag ∪ a
 - **Session card**: expand a card → **Task Groups ▾** → check/uncheck groups (or the right-click menu → Task Groups submenu)
 - **Drag session**: drop a session card on a group header
 - **Folder auto-include**: sessions whose working directory is under a linked folder join automatically (see below)
+- **Take a session out**: uncheck the group in the session's right-click menu, or **Remove from group** in the group's window. It is out for good, also when it was started in the group or a linked folder finds it. Check the group again to put it back
 
 ### Auto-include folders
 

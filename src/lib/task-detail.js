@@ -889,13 +889,9 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     const host = document.createElement('div'); host.className = 'task-detail-members';
     body.appendChild(host);
     const all = sidebar._allSessions || [];
-    const byKey = new Map();
-    for (const s of all) byKey.set(sidebar._getSessionStateKey(s), s);
-    const explicit = task.sessions || [];
-    const resolved = sidebar._getTaskSessionKeys(task, all);
-    const keys = [...explicit, ...[...resolved].filter((k) => !explicit.includes(k))];
-    const starred = (s) => !!(s && sidebar.isStarred && sidebar.isStarred(s));
-    keys.sort((a, b) => Number(starred(byKey.get(b))) - Number(starred(byKey.get(a))));
+    const members = sidebar._membersOf(task, all);   // row B-34bd: by the row, never by its key — a fork shows its source's until its first message
+    const starred = (s) => !!(s && sidebar.isStarred && sidebar.isStarred(s)), byFolder = (k) => members.get(k).via === 'folder';
+    const keys = [...members.keys()].sort((a, b) => Number(starred(members.get(b).s)) - Number(starred(members.get(a).s)) || Number(byFolder(a)) - Number(byFolder(b)));
     const head = document.createElement('div'); head.className = 'task-detail-label';
     head.innerHTML = `${escHtml(t('Members'))}<span class="task-detail-hint">${escHtml(t('{n} conversations · ★ = a standing conversation (it sorts first in the sidebar)', { n: keys.length }))}</span>`;
     host.appendChild(head);
@@ -918,8 +914,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     host.appendChild(startRow);
     const list = document.createElement('div'); list.className = 'task-detail-sessions';
     for (const key of keys) {
-      const s = byKey.get(key);
-      const via = !explicit.includes(key);
+      const { s } = members.get(key), via = byFolder(key);
       const row = document.createElement('div');
       row.className = 'task-detail-session task-detail-member' + (via ? ' via-folder' : '');
       row.dataset.key = key;
@@ -937,9 +932,9 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       const out = document.createElement('button');
       out.className = 'task-detail-btn task-detail-unbind';
       out.textContent = t('Remove from group');
-      out.disabled = via;
-      out.title = via ? t('It joined through a folder row (自动发现会话) — take the folder out, or the verb off the row') : t('Remove from task');
-      out.onclick = () => sidebar._taskUnbind(taskId, key);
+      // row B-34bd: whoever is here by a folder is taken out as any other — the group keeps it in mind, and the folder goes on for the rest
+      out.title = via ? t('It is here because of a folder of this group. Taken out, it stays out; the folder still gathers the others') : t('Remove from task');
+      out.onclick = () => sidebar._taskUnbind(taskId, s || key);   // the row where there is one: a press names its live session
       row.appendChild(out);
       list.appendChild(row);
     }
@@ -999,13 +994,22 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   // members) — never another group's Activity line
   const onTasksMsg = (msg) => { if (msg.type === 'tasks-updated' && (touches(msg, taskId) || metaChanged(msg))) render(); };
   app.ws.onGlobal(onTasksMsg);
+  // row B-34bd: WHO IS IN IT CAN CHANGE WITH THE SESSION LIST ALONE (one started here, a fork: no id a list could hold yet) — asked again 300 ms after a list
+  // came (one question a burst), and only the count and the members' own tab are drawn, only when they moved
+  const membersSig = () => (task ? JSON.stringify([...sidebar._membersOf(task, sidebar._allSessions || [])].map(([k, m]) => [k, m.via, !!m.s])) : '');
+  let sigWas = membersSig(), listTimer = null;
+  const onListMsg = (msg) => {
+    if (msg.type !== 'active-sessions' || listTimer) return;
+    listTimer = setTimeout(() => { listTimer = null; const sig = membersSig(); if (closed || sig === sigWas) return; sigWas = sig; paintTabs(); if (state.tab === 'members') renderMembers(); }, 300);
+  };
+  app.ws.onGlobal(onListMsg);
   // tasks.autoStyleOrder is render-time-read (Auto swatch + texture chip
   // previews show the group's CURRENT auto style) — re-render on change
   // (2.112.4 rule), unsubscribe on close.
   const onOrderChange = () => { try { render(); } catch {} };
   app.settings?.on?.('tasks.autoStyleOrder', onOrderChange);
   const prevClose = winInfo.onClose;
-  winInfo.onClose = () => { closed = true; app.ws.offGlobal(onTasksMsg); app.settings?.off?.('tasks.autoStyleOrder', onOrderChange); viewer?.destroy(); destroyFields(); ro?.disconnect(); clearTimeout(previewTimer); prevClose?.(); };
+  winInfo.onClose = () => { closed = true; app.ws.offGlobal(onTasksMsg); app.ws.offGlobal(onListMsg); clearTimeout(listTimer); app.settings?.off?.('tasks.autoStyleOrder', onOrderChange); viewer?.destroy(); destroyFields(); ro?.disconnect(); clearTimeout(previewTimer); prevClose?.(); };
 
   return winInfo;
 }
