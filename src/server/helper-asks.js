@@ -171,10 +171,11 @@ function resolveItems(session, live, st = null, now = Date.now()) {
   const unread = forgotten.has(session) ? new Map() : notReadYet(session, waiting);
   const textOf = (ask) => { try { return H.inboxItemFor(ask, { label: ask.label || '' }).text; } catch { return null; } };
   let n = 0;
-  for (const it of userTodos.forSession(key) || []) {
-    const a = it && it.action;
-    if (!a || a.type !== 'helper-ask' || waiting.has(String(a.requestId)) || unread.has(String(a.requestId))) continue;
-    const own = (x) => (userTodos.forSession(key) || []).some((y) => y && y.action && y.action.type === 'helper-ask' && String(y.action.requestId) === String(x.requestId));
+  const items = () => (userTodos.forSession(key) || []).filter((y) => y && y.action && y.action.type === 'helper-ask');
+  for (const it of items()) {
+    const a = it.action;
+    if (waiting.has(String(a.requestId)) || unread.has(String(a.requestId))) continue;
+    const own = (x) => items().some((y) => String(y.action.requestId) === String(x.requestId));
     const due = (x) => !!(st && (st.get(String(x.requestId)) || {}).filed) || H.inboxDueAt(x.at || now) <= now;
     const twin = [...waiting.values()].find((x) => x && !own(x) && (textOf(x) === it.text || (due(x) && textOf({ ...x, label: '' }) === it.text)));
     if (twin && fileItem(session, twin)) {
