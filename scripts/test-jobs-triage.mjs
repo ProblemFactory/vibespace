@@ -1347,8 +1347,11 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   // (its follow's gate: the copy still read nothing on the loop — the boot's first turn ASKS the archive off the loop, so it was loaded
   // before the read again; cure 2 had no first ask either: the copy cuts it too)
   const AR_F = 'if (this.ready && !this.archive && !this._unreadStopped) this._archiveAsk(); });';
-  ok(jsrc.split(AR_A).length === 2 && jsrc.split(AR_T).length === 2 && jsrc.split(AR_F).length === 2, 'B-f276 cure 3 control setup: the archive prefetch, the first turn\'s guard and the first turn\'s ask are each one line');
-  const JR = MJ.load('src/jobs.js', editAnchor(editAnchor(editAnchor(jsrc, AR_A, '      if (false /* MUTANT: cure 2 — the load reads the archive on the loop */) {', "src/jobs.js"), AR_T, '    /* MUTANT: cure 2 had no off-loop road — the archive read on the loop after the first turn too */', "src/jobs.js"), AR_F, '/* MUTANT: and no first ask */ });', "src/jobs.js"), 'ro-archive');
+  // (its third gate: still no read on the loop — slice C's load DEFERS the skeletons while the archive's ids are not read, so it never
+  // asks the archive; cure 2 read them at the load: the copy cuts that deferral too, and cure 2's form is whole)
+  const AR_D = '      const idsUnknown = !(pre && Array.isArray(pre.archivedIds)) && (this.archiveUnknown() || !!this._unread.archive);';
+  ok([AR_A, AR_T, AR_F, AR_D].every((x) => jsrc.split(x).length === 2), 'B-f276 cure 3 control setup: the archive prefetch, the first turn\'s guard, the first turn\'s ask and the load\'s deferral are each one line');
+  const JR = MJ.load('src/jobs.js', editAnchor(editAnchor(editAnchor(editAnchor(jsrc, AR_A, '      if (false /* MUTANT: cure 2 — the load reads the archive on the loop */) {', "src/jobs.js"), AR_T, '    /* MUTANT: cure 2 had no off-loop road — the archive read on the loop after the first turn too */', "src/jobs.js"), AR_F, '/* MUTANT: and no first ask */ });', "src/jobs.js"), AR_D, '      const idsUnknown = false;   /* MUTANT: cure 2 — no deferral: the load reads the archive\'s ids itself */', "src/jobs.js"), 'ro-archive');
   const ro = await roScene({ JobManager }, 'jobs-triage-reread-ro'), rox = await roScene(JR, 'jobs-triage-reread-ro-mut');
   ok(gateOf(ro.ro) && ro.sync === 0 && gateOf(ro.skel) && !ro.archivedSkel, 'cure 3: a READ-ONLY engine\'s torn read again makes no synchronous read on the loop — the archive\'s ids come with the prefetch (its skeletons skip the archived job)', ro);
   ok(gateOf(rox.ro) && rox.sync > 0, 'cure 3 CONTROL (cure 2, in a copy): the load reads jobs-archive.json synchronously on the loop', rox);
