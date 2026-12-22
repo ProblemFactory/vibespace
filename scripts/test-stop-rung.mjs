@@ -337,34 +337,51 @@ for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 0, label: 'B-d
 }
 console.log('§12 主开发 r8122 — a write into the job\'s input whose reader is gone is the CHILD\'s end, never the wrapper\'s crash');
 {
-  // a task with its input open whose shell CLOSES that input at once and runs on half a second; an answer is written for it — the
+  // a task with its input open whose shell CLOSES that input at once and runs on until the scene releases it; an answer is written for it — the
   // wrapper's tail (its pace placed at 100 ms in the copy: the product's is 2 s) writes into a pipe nobody reads: EPIPE on the stream.
   // The run must end as its child ends — its exit record written, code 0. RED: a copy without the input's listener dies of the error
   const PACE_IN = (src) => anchored(src, '  }, 2000);\n  ansTimer.unref?.();', '  }, 100);\n  ansTimer.unref?.();', 'the answers tail at a 100 ms pace');
   const NO_LISTENER = (src) => anchored(src, "  if (c.stdin) c.stdin.on('error', () => { });\n", '', 'the input without its error listener');
-  const inputScene = async (wrapperText, tag) => {
+  // FORMED BY CONSTRUCTION, NEVER BY TIME (主开发 r15466, lane bl-ci). The child lived 0.6 s: on a loaded machine it had ended before the answer
+  // was written — nothing went into a closed input, the red copy read a clean end, and the law's leg beside it was green for nothing. So the
+  // child ends when the scene RELEASES it, and the release waits for the wrapper copy's own word on its write (MARKED: how the write ended, by
+  // its callback, which node runs BEFORE the stream's error event), or for the wrapper's death. A leg whose write did not meet EPIPE says NOT
+  // FORMED and judges nothing. `late` = that loaded machine at will: the child is released, and has ended, before the answer is written
+  const MARKED = (src) => anchored(src, 'try { child.stdin.write(buf); } catch { }', "try { child.stdin.write(buf, (e) => { try { fs.writeFileSync(path.join(ctlDir, 'answer-met'), (e && e.code) || 'taken'); } catch { } }); } catch { }", 'the answer\'s write says how it ended');
+  const inputScene = async (wrapperText, tag, { late = false } = {}) => {
     const dd = path.join(D, tag); fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
     fs.writeFileSync(path.join(dd, 'bin', 'job-wrapper.js'), wrapperText);
+    const go = path.join(dd, 'go'); let wrapper = null;   // the child's release, a file; the wrapper's identity
     const { JobManager } = require(path.join(ROOT, 'src/jobs.js'));
     const jm = new JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log() { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [] });
     jm.init();
     const caller = { conversationId: 'conv-in', sessionId: 'sess-in', sessionCreatedAt: 1, groups: new Set() };
     const owner = { conversation: { backend: 'claude', id: 'conv-in' }, sessionId: 'sess-in', sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] };
-    const r = jm.create({ kind: 'task', name: 'input-gone', cmd: { argv: ['sh', '-c', 'exec 0<&-; echo ready; sleep 0.6'] }, stdinOpen: true, owner }, caller);
+    const r = jm.create({ kind: 'task', name: 'input-gone', cmd: { argv: ['sh', '-c', 'exec 0<&-; echo ready; i=0; while [ ! -e "$1" ] && [ $i -lt 600 ]; do i=$((i+1)); sleep 0.05; done', 'sh', go] }, stdinOpen: true, owner }, caller);
     const job = jm.jobs.get(r.job.id);
     const logOf = () => { try { const run = job.runs[job.runs.length - 1]; return fs.readFileSync(path.join(dd, 'job-logs', job.id, String(run.startedAt), 'current.log'), 'utf8'); } catch { return ''; } };
-    const up = await until(async () => { await jm._sweep(); const st = jm._readStamp(job); if (st && st.pid) { const id = PI.identityOf(Number(st.pid)); if (id) mine.push(id); } return /ready/.test(logOf()); }, 8000);
+    const up = await until(async () => { await jm._sweep(); const st = jm._readStamp(job); if (st && st.pid) { const id = PI.identityOf(Number(st.pid)); if (id) { mine.push(id); wrapper = id; } } return /ready/.test(logOf()); }, 8000);
     const run = job.runs[job.runs.length - 1], ctl = jm._ctlDir(job, run.startedAt);
-    fs.appendFileSync(path.join(ctl, 'answers.jsonl'), JSON.stringify({ answer: 'yes' }) + '\n');
-    const ended = await until(async () => { await jm._sweep(); return ['interrupted', 'failed', 'done'].includes(job.state); }, 8000);
+    const answer = () => fs.appendFileSync(path.join(ctl, 'answers.jsonl'), JSON.stringify({ answer: 'yes' }) + '\n'), release = () => fs.writeFileSync(go, '');
+    const metOf = () => { try { return fs.readFileSync(path.join(ctl, 'answer-met'), 'utf8') || null; } catch { return null; } };
+    const endOf = () => until(async () => { await jm._sweep(); return ['interrupted', 'failed', 'done'].includes(job.state); }, 8000);
+    let ended;
+    if (late) { release(); ended = await endOf(); answer(); }
+    else { answer(); await until(() => metOf() || (wrapper && PI.aliveIdentity(wrapper) !== true), 8000); release(); ended = await endOf(); }
+    const met = metOf();
     let ex = null; try { ex = JSON.parse(fs.readFileSync(path.join(ctl, 'exit.json'), 'utf8')); } catch { }
     const st = jm._readStamp(job); if (st) PI.signalIdentity(st, 'SIGKILL');   // the wrapper, by its identity (gone already when the run ended)
     jm.shutdown && jm.shutdown();
-    return { up, ended, exit: !!ex, code: ex ? ex.code : null, state: job.state, epipe: /EPIPE/.test(logOf()) };
+    return { up, met, ended, exit: !!ex, code: ex ? ex.code : null, state: job.state, epipe: /EPIPE/.test(logOf()) };
   };
-  const [I, Ir] = await Promise.all([inputScene(PACE_IN(WRAP), 'input-gone'), inputScene(NO_LISTENER(PACE_IN(WRAP)), 'input-gone-red')]);
-  ok(I.up && I.ended && I.exit && I.code === 0 && I.state === 'done' && !I.epipe, 'r8122: an answer written into an input its job had closed — the wrapper\'s write meets EPIPE on the stream, and the run still ends as its child ends: exit record written, code 0, done, no stack in its log', I);
-  ok(Ir.up && !Ir.exit, 'RED (the input without its error listener): the wrapper dies of the write\'s error — no exit record (the law above bites)', Ir);
+  const BITTEN = NO_LISTENER(MARKED(PACE_IN(WRAP)));
+  const [I, Ir, Il] = await Promise.all([inputScene(MARKED(PACE_IN(WRAP)), 'input-gone'), inputScene(BITTEN, 'input-gone-red'), inputScene(BITTEN, 'input-gone-late', { late: true })]);
+  const notFormed = (r) => (!r.up ? 'the job never said ready' : !r.met ? 'no answer was written into its input' : r.met !== 'EPIPE' ? `its input took the answer (${r.met})` : '');
+  if (notFormed(I)) ok(false, `NOT FORMED — r8122, an answer written into an input its job had closed: ${notFormed(I)} — nothing of it is judged`, I);
+  else ok(I.ended && I.exit && I.code === 0 && I.state === 'done' && !I.epipe, 'r8122: an answer written into an input its job had closed — the wrapper\'s write meets EPIPE on the stream, and the run still ends as its child ends: exit record written, code 0, done, no stack in its log', I);
+  if (notFormed(Ir)) ok(false, `NOT FORMED — RED (the input without its error listener): ${notFormed(Ir)} — nothing of it is judged`, Ir);
+  else ok(!Ir.exit, 'RED (the input without its error listener): the wrapper dies of the write\'s error — no exit record (the law above bites)', Ir);
+  ok(Il.up && Il.ended && Il.exit && Il.code === 0 && notFormed(Il) === 'no answer was written into its input', 'r15466 THE LOADED MACHINE, PLACED: the child ended before the answer was written — the copy without the listener ends clean, code 0 (the red a gate read by load), and the scene says «no answer was written into its input»: it judges nothing', Il);
 }
 console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP — a hub of this checkout the job started (by its shape) and what is listed under it are no stop\'s; the shape test itself over a scratch process folder');
 {
