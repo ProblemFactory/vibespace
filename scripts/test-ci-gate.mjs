@@ -649,7 +649,7 @@ console.log('\n§2 tier hygiene');
       'WIRING: a part runs its own cut; it records no readings and writes no green marker (neither is the whole tier)');
     // THE CUT BY THE HOSTED MEDIANS (主开发 r15054 / r15059): a row's hosted median where the fixture's «fast» block has one, else its
     // statement. Every figure below is PLANTED (every third row, ten times to a third of its statement): none is a reading
-    const cutBy = (M, hosted, rows = tierRows) => M.fastPartPlan(rows, 2, { sourceOf: srcOf, hosted }), statedOf = (s) => C.fastRuleFindings(s, '').measuredMs;
+    const cutBy = (M, hosted, rows = tierRows) => M.fastPartPlan(rows, 2, { sourceOf: srcOf, fixtures: C.machineGlobalFixtures, hosted }), statedOf = (s) => C.fastRuleFindings(s, '').measuredMs;
     const figures = Object.fromEntries(tierRows.filter((_, i) => i % 3 === 0).map((s, i) => [s.name, Math.max(1, Math.round(statedOf(s) * [10, 0.33, 3][i % 3]))])), planted = { ms: figures, why: '' };
     const once = (p) => { const got = p.parts.flat().map((x) => x.name).filter((n) => !lastRows.includes(n)); return got.length === tierRows.length - lastRows.length && new Set(got).size === got.length; };
     const say = (c, n, d) => ok(c, c ? n : `${n}\n      ${JSON.stringify(d)}`);
@@ -671,9 +671,9 @@ console.log('\n§2 tier hygiene');
     const at = (text) => { const root = mktmp('fast-times'); if (text !== null) { fs.mkdirSync(path.join(root, 'scripts', 'fixtures'), { recursive: true }); fs.writeFileSync(path.join(root, 'scripts', 'fixtures', 'ci-shard-timings.json'), text); } return root; };
     const some = tierRows[0].name, other = tierRows[1].name, F = 'scripts/fixtures/ci-shard-timings.json';
     const broken = [[null, `${F} was not read (ENOENT)`], ['{ "ms": ', `${F} is no JSON`], [JSON.stringify({ ms: { [some]: 5 } }), `${F} holds no «fast» block`], [JSON.stringify({ fast: { ms: { [some]: '9', [other]: -1 } } }), `${F}: 2 value(s) of its «fast» block are no time: ${some}, ${other}`]];
-    const read = broken.map(([text]) => C.fastPartPlan(tierRows, 2, { sourceOf: srcOf, root: at(text) }));
-    say(read.every((p, i) => sig(p) === sig(none) && p.by.median === 0 && p.by.why === broken[i][1] && C.fastCutWords(p).endsWith(`packed by the stated times alone — ${broken[i][1]}`)),
-      'no file, no JSON, no «fast» block, values that are no time: each falls back to the statements\' own cut and says its reason in the opening line\'s words', read.map((p) => p.by));
+    const fallen = broken.map(([text]) => C.fastPartPlan(tierRows, 2, { sourceOf: srcOf, root: at(text) }));
+    say(fallen.every((p, i) => sig(p) === sig(none) && p.by.median === 0 && p.by.why === broken[i][1] && C.fastCutWords(p).endsWith(`packed by the stated times alone — ${broken[i][1]}`)),
+      'no file, no JSON, no «fast» block, values that are no time: each falls back to the statements\' own cut and says its reason in the opening line\'s words', fallen.map((p) => p.by));
     const half = at(JSON.stringify({ fast: { ms: { [some]: 'x', [other]: 7000 } } })), t = C.fastTimings(half);
     ok(JSON.stringify(t.ms) === JSON.stringify({ [other]: 7000 }) && t.why.endsWith(`are no time: ${some}`) && 'x' === LOOSE.fastTimings(half).ms[some], 'one value that is no time costs its own row alone, by name; RED (a copy that lets any value through): the word stands as a time');
     const own = C.fastTimings(REPO), held = (() => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(REPO, F), 'utf-8')).fast.ms); } catch { return []; } })();
