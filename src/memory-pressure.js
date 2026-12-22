@@ -16,6 +16,9 @@
  *     conversation's OWN Chrome, outside vibespace-browser), else "a process VibeSpace did not start".
  *   · pressureItem(...) — the words (text ≤ 500, detail ≤ 8000: user-todos' bounds) + their i18n keys.
  *   · ownChromeNotice(...) — the one line a conversation is told about its own Chrome processes.
+ *   · THE SAYING HALF (row B-0bb2, 主开发 r15135): countStep / bigOf / seenRows / goneOf / endedJoin / endedItem — when the system
+ *     ended programs for memory, the episode's one item says how many, between which two reads, and which large program was last
+ *     seen before that and is gone now. A COUNT AND AN ABSENCE are read, never the kernel's act: no word here says WHO was ended.
  * ORIGIN RULE (one): the item is origin `server` ("This machine") — memory is the machine's, whoever holds it.
  * THE STRANGER (lane ledger-dedup-law F5): an unknown group names its LARGEST process by pid and command-line head (the
  * watch reads it through src/sysinfo.js cmdlineHead — `topCmd`, and its tree root's `rootCmd`) and says whether VibeSpace
@@ -27,6 +30,13 @@ const OFF_PCT = 80;
 const TOP_GROUPS = 5;
 const TEXT_MAX = 500;
 const DETAIL_MAX = 8000;
+const ROWS_MAX = 12;               // user-todos keeps twelve lines of an item's words: what does not fit is left out HERE, never the last sentence
+const SEEN_MIN_PCT = 5;            // a look remembers a program at or over 5 % of the limit …
+const SEEN_MIN_BYTES = 2 ** 30;    // … or 1 GB, whichever is less: the system ends the largest, a small one's normal end is no news
+const SEEN_MAX = 12;               // … and the twelve largest at most
+const GONE_SHOWN = 3;              // the item's rows: programs gone, and the groups as the episode began
+const ENDED_GROUPS = 3;
+const GONE_KEPT = 50;
 const KEEPER_MARK = '--vibespace-keeper=';
 const NOTICE_KIND = 'browser-own-chrome';
 const i18nKey = (s) => s;
@@ -56,8 +66,9 @@ const userDataDirOf = (p) => { for (const a of argvOf(p)) if (a.startsWith('--us
 /**
  * → groups sorted by ΣPss (desc): { kind: keeper|own-chrome|session|job|app|unknown, key, who, name, pss, n, pids,
  * profile?, holders?, chromes?, dirs? }. `procs` = [{ pid, ppid, pss, comm, args|argv }] (pss in bytes; a process
- * whose PSS was unreadable carries its rss as `pss` with `approx: true`). `ids` = { sessions: [{pid, name}],
- * jobs: [{pid, name}], apps: [{pid, name}], keepers: { [mark]: { label, holders: [names] } } } — every pid list is
+ * whose PSS was unreadable carries its rss as `pss` with `approx: true`). `ids` = { sessions: [{pid, name, id}],
+ * jobs: [{pid, name}], apps: [{pid, name}], keepers: { [mark]: { label, holders: [names] } } } — a session's `id` keys its group
+ * (B-0bb2: two conversations may carry one name; without an id, its name); every pid list is
  * the ROOT of that owner's tree (a wrapper, a job's child, an app's launcher). `only(p)` (lane fuse-canary-notice) counts
  * just the processes it accepts — the others still carry the ancestry (src/mount-health.js suspectsOf).
  */
@@ -66,6 +77,7 @@ function attribute(procs, ids = {}, { only = null } = {}) {
   for (const p of Array.isArray(procs) ? procs : []) if (p && Number.isInteger(p.pid)) byPid.set(p.pid, p);
   const rootOf = (list) => { const m = new Map(); for (const x of Array.isArray(list) ? list : []) if (x && Number.isInteger(x.pid)) m.set(x.pid, String(x.name || x.pid)); return m; };
   const sessions = rootOf(ids.sessions), jobs = rootOf(ids.jobs), apps = rootOf(ids.apps);
+  const idOf = new Map((Array.isArray(ids.sessions) ? ids.sessions : []).filter((x) => x && Number.isInteger(x.pid) && x.id != null).map((x) => [x.pid, String(x.id)]));
   const keepers = ids.keepers && typeof ids.keepers === 'object' ? ids.keepers : {};
   const groups = new Map();
   const add = (key, base, p) => {
@@ -82,7 +94,7 @@ function attribute(procs, ids = {}, { only = null } = {}) {
       const mark = markOf(cur);
       if (mark) { const k = keepers[mark] || {}; owner = { kind: 'keeper', key: 'keeper:' + mark, name: String(k.label || mark), profile: String(k.label || mark), holders: (Array.isArray(k.holders) ? k.holders : []).map(String) }; break; }
       if (!chromeRoot && isOwnChromeRoot(cur)) chromeRoot = cur;
-      if (sessions.has(cur.pid)) { const name = sessions.get(cur.pid); owner = chromeRoot ? { kind: 'own-chrome', key: 'own:' + name, name } : { kind: 'session', key: 'session:' + name, name }; break; }
+      if (sessions.has(cur.pid)) { const name = sessions.get(cur.pid), id = idOf.get(cur.pid) || null; owner = chromeRoot ? { kind: 'own-chrome', key: 'own:' + (id || name), name, id } : { kind: 'session', key: 'session:' + (id || name), name, id }; break; }
       if (jobs.has(cur.pid)) { owner = { kind: 'job', key: 'job:' + jobs.get(cur.pid), name: jobs.get(cur.pid) }; break; }
       if (apps.has(cur.pid)) { owner = { kind: 'app', key: 'app:' + apps.get(cur.pid), name: apps.get(cur.pid) }; break; }
       root = cur;
@@ -124,12 +136,18 @@ function whoOf(g) {
   return { text: `a process VibeSpace did not start: ${g.name} (${g.rootPid})`, key: i18nKey('a process VibeSpace did not start: {comm} ({pid})'), params: { comm: g.name, pid: g.rootPid } };
 }
 
+/** F5's extra line: a stranger whose tree's root is another process, both named by their command lines */
+const strangerRow = (g) => g.kind === 'unknown' && !!g.topCmd && !!g.rootCmd && g.rootPid !== g.topPid;
+
 /**
  * The For-you item. `tmpfs` = { mount, used, size } | null (the RAM-backed /tmp); `roots` = [{ path, bytes }] (the
  * largest /tmp/vs-* / cdp-prof-* / agent-browser-chrome-* roots). → { text, detail, i18n }.
  */
 function pressureItem({ pct, used, limit, groups = [], tmpfs = null, roots = [], notRead = null, back = null, facts = null } = {}) {
-  const top = (Array.isArray(groups) ? groups : []).slice(0, TOP_GROUPS);
+  const all = (Array.isArray(groups) ? groups : []).slice(0, TOP_GROUPS), has = (c) => (c ? 1 : 0);
+  // B-0bb2: the lines that are no group and no /tmp root; what is left of ROWS_MAX is those two's, so the item's last sentence is never the one cut
+  const fixed = 2 + has(all.some(strangerRow)) + has(tmpfs && Number(tmpfs.size) > 0) + has(all.some((g) => g.kind === 'own-chrome')) + has(Number(back) > 0) + has(facts && Number.isFinite(facts.stallPct10)) + has(facts && Number.isFinite(facts.kills));
+  const top = all.slice(0, ROWS_MAX - fixed), rootsShown = Math.min(5, ROWS_MAX - fixed - top.length);
   const P = Math.round(Number(pct) || 0);
   const first = top.length ? whoOf(top[0]) : null;
   const head = { text: `Memory is ${P}% full (${gb(used)} of ${gb(limit)} GB)` + (first ? ` — the most is held by ${first.text}` : ''), key: first ? i18nKey('Memory is {pct}% full ({used} of {limit} GB) — the most is held by {who}') : i18nKey('Memory is {pct}% full ({used} of {limit} GB)'), params: { pct: P, used: gb(used), limit: gb(limit), ...(first ? { who: first.text } : {}) } };
@@ -144,7 +162,7 @@ function pressureItem({ pct, used, limit, groups = [], tmpfs = null, roots = [],
     lines.push(`- ${size} · ${w.text} · ${g.n} process${g.n === 1 ? '' : 'es'}`);
     rows.push({ key: i18nKey('- {size} · {who} · {n} processes'), params: { size, who: w.text, n: g.n } });
   }
-  const st = top.find((g) => g.kind === 'unknown' && g.topCmd && g.rootCmd && g.rootPid !== g.topPid);
+  const st = top.find(strangerRow);
   if (st) { // F5: who started the stranger — its tree's root, by pid and command line
     lines.push('', `pid ${st.topPid} was started under pid ${st.rootPid}: ${st.rootCmd}${st.outside ? ' — which has no parent inside the container (an exec from outside)' : ''}`);
     rows.push({ key: st.outside ? i18nKey('pid {pid} was started under pid {root}: {cmd} — which has no parent inside the container (an exec from outside)') : i18nKey('pid {pid} was started under pid {root}: {cmd}'), params: { pid: st.topPid, root: st.rootPid, cmd: st.rootCmd } });
@@ -152,7 +170,7 @@ function pressureItem({ pct, used, limit, groups = [], tmpfs = null, roots = [],
   if (tmpfs && Number(tmpfs.size) > 0) {
     lines.push('', `${tmpfs.mount || '/tmp'} is in RAM: ${gb(tmpfs.used)} of ${gb(tmpfs.size)} GB used — files there count as memory.`);
     rows.push({ key: i18nKey('{mount} is in RAM: {used} of {size} GB used — files there count as memory.'), params: { mount: tmpfs.mount || '/tmp', used: gb(tmpfs.used), size: gb(tmpfs.size) } });
-    for (const r of (Array.isArray(roots) ? roots : []).slice(0, 5)) { lines.push(`- ${gb(r.bytes)} GB · ${r.path}`); rows.push({ key: '- {size} GB · {path}', params: { size: gb(r.bytes), path: r.path } }); }
+    for (const r of (Array.isArray(roots) ? roots : []).slice(0, rootsShown)) { lines.push(`- ${gb(r.bytes)} GB · ${r.path}`); rows.push({ key: '- {size} GB · {path}', params: { size: gb(r.bytes), path: r.path } }); }
   }
   if (top.some((g) => g.kind === 'own-chrome')) {
     lines.push('', 'A conversation that started its own Chrome was told to use vibespace-browser, which keeps profiles off RAM and reports their size.');
@@ -173,8 +191,100 @@ function pressureItem({ pct, used, limit, groups = [], tmpfs = null, roots = [],
     lines.push(`Processes the kernel killed for memory since the container started: ${facts.kills}.`);
     rows.push({ key: i18nKey('Processes the kernel killed for memory since the container started: {n}.'), params: { n: facts.kills } });
   }
-  lines.push('', 'Nothing was stopped. This item resolves itself when memory falls below 80%.');
-  rows.push({ key: i18nKey('Nothing was stopped. This item resolves itself when memory falls below 80%.') });
+  lines.push('', 'VibeSpace stopped nothing. This item resolves itself when memory falls below 80%.');
+  rows.push({ key: i18nKey('VibeSpace stopped nothing. This item resolves itself when memory falls below 80%.') });
+  return { text: head.text.slice(0, TEXT_MAX), detail: lines.join('\n').slice(0, DETAIL_MAX), i18n: { text: { key: head.key, params: head.params }, detail: rows } };
+}
+
+// ── THE SAYING HALF (row B-0bb2, 主开发 r15135) ──
+// What is READ: the count of programs the system ended for memory in VibeSpace's own group, on every sample (it only grows), and a
+// last look at the large programs while memory stands at OFF_PCT or more. What is SAID follows from those two alone.
+
+/** THE COUNT's step: `n` = the count now, or null (not read: nothing moves — never a nought) → { state, rose, from, to }. The first
+ *  read, and a count lower than the last (another group's), is a base: it says nothing. */
+function countStep(state, n, at) {
+  if (!Number.isInteger(n) || n < 0) return { state: state || null, rose: 0, from: null, to: null };
+  const next = { n, at };
+  if (!state || n < state.n) return { state: next, rose: 0, from: null, to: null };
+  return { state: next, rose: n - state.n, from: state.at, to: at };
+}
+
+const bySize = (a, b) => b.size - a.size || a.pid - b.pid;
+/** the programs a look remembers: the largest by resident size, at or over SEEN_MIN_PCT of the limit or SEEN_MIN_BYTES */
+function bigOf(procs, limit) {
+  const min = Math.min(SEEN_MIN_BYTES, (Math.max(0, Number(limit) || 0) * SEEN_MIN_PCT) / 100);
+  if (!(min > 0)) return [];
+  return (Array.isArray(procs) ? procs : []).filter((p) => p && p.pid > 1 && Number(p.rss) >= min).sort((a, b) => b.rss - a.rss || a.pid - b.pid).slice(0, SEEN_MAX);
+}
+
+/** a process no owner's tree holds: a program a conversation left behind lands here too, so nothing is said about who started it */
+const NOT_KNOWN = Object.freeze({ text: 'which conversation: not known', key: i18nKey('which conversation: not known'), params: {} });
+/** ONE LOOK's rows (largest first): { pid, start, size, program, at, kind, id, owner, who } — `start` is the watch's to fill (the
+ *  process's start time: a pid is never an identity); `owner` the attribution's group key, `who` its words */
+function seenRows(procs, ids, big, at) {
+  const want = new Map((Array.isArray(big) ? big : []).map((p) => [p.pid, p])), rows = [];
+  for (const g of attribute(procs, ids, { only: (p) => want.has(p.pid) })) {
+    for (const pid of g.pids) {
+      const p = want.get(pid);
+      rows.push({ pid, start: null, size: Number(p.rss), program: String(p.comm || argvOf(p)[0] || 'process').split('/').pop().slice(0, 60), at, kind: g.kind, id: g.id || null, owner: g.key, who: g.kind === 'unknown' ? NOT_KNOWN : whoOf(g) });
+    }
+  }
+  return rows.sort(bySize);
+}
+/** which of the rows are GONE, each process once, as it was last seen. `stands(row)` → true | false | null (could not be told: never «gone») */
+function goneOf(rows, stands) {
+  const last = new Map();
+  for (const r of Array.isArray(rows) ? rows : []) { const k = `${r.pid}:${r.start}`, was = last.get(k); if (!was || r.at > was.at) last.set(k, r); }
+  return [...last.values()].filter((r) => stands(r) === false).sort(bySize);
+}
+/** what one item says, over every rise it holds: { n, from, to, gone, goneN } */
+function endedJoin(prev, step, gone) {
+  const had = prev ? prev.gone : [], fresh = (gone || []).filter((r) => !had.some((x) => x.pid === r.pid && x.start === r.start));
+  return { n: (prev ? prev.n : 0) + step.rose, from: prev ? prev.from : step.from, to: step.to, gone: [...had, ...fresh].sort(bySize).slice(0, GONE_KEPT), goneN: (prev ? prev.goneN : 0) + fresh.length };
+}
+
+const MIN_MS = 60 * 1000;
+const utc = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+/** the two reads the count rose between, in whole minutes OUTWARD (the page words a clock to the minute): never one minute said twice */
+const spanOf = (e) => ({ from: Math.floor(e.from / MIN_MS) * MIN_MS, to: (Math.floor(e.to / MIN_MS) + 1) * MIN_MS });
+
+/**
+ * THE EPISODE's ONE ITEM ONCE THE COUNT ROSE (with no episode open: one item of that same kind): it stays until its person marks it
+ * done. `ended` = endedJoin's; the rest = memory as the item's own sample read it, and its groups when they were read. A clock is
+ * handed as an instant ({at}): the page says it in the viewer's zone. → { text, detail, i18n }.
+ */
+function endedItem({ ended, pct, used, limit, at, groups = null, notRead = null } = {}) {
+  const { from, to } = spanOf(ended), n = ended.n, gone = ended.gone || [];
+  const inst = (ms) => ({ at: ms }), say = (w) => ({ key: w.key, params: w.params });
+  const span = { from: inst(from), to: inst(to) }, between = `between ${utc(from)} and ${utc(to)}`, count = n === 1 ? 'a program' : `${n} programs`;
+  // the headline names a program only when every one that is gone has ONE known owner
+  const one = gone.length && gone[0].kind !== 'unknown' && gone.every((g) => g.owner === gone[0].owner) ? gone[0] : null;
+  const head = one
+    ? { text: `The system ended ${count} to free memory, ${between} — last seen before that and now gone: ${one.program} (${one.who.text})`, key: n === 1 ? i18nKey('The system ended a program to free memory, between {from} and {to} — last seen before that and now gone: {program} ({who})') : i18nKey('The system ended {n} programs to free memory, between {from} and {to} — last seen before that and now gone: {program} ({who})'), params: { n, ...span, program: one.program, who: say(one.who) } }
+    : { text: `The system ended ${count} to free memory, ${between}`, key: n === 1 ? i18nKey('The system ended a program to free memory, between {from} and {to}') : i18nKey('The system ended {n} programs to free memory, between {from} and {to}'), params: { n, ...span } };
+  const lines = [], rows = [];
+  const add = (text, key, params) => { lines.push(text); rows.push(params ? { key, params } : { key }); };
+  if (gone.length) {
+    add('Last seen before that, now gone:', i18nKey('Last seen before that, now gone:'));
+    for (const g of gone.slice(0, GONE_SHOWN)) add(`- ${g.program}, ${gb(g.size)} GB · ${g.who.text} · last seen at ${utc(g.at)}`, i18nKey('- {program}, {size} GB · {who} · last seen at {time}'), { program: g.program, size: gb(g.size), who: say(g.who), time: inst(g.at) });
+    const more = Math.max(gone.length, Number(ended.goneN) || 0) - GONE_SHOWN;
+    if (more > 0) add(`- and ${more} more`, i18nKey('- and {n} more'), { n: more });
+    add('VibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.', i18nKey('VibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.'));
+  } else add('Which conversation: not known. VibeSpace reads how many programs the system ended, not which, and no large program it saw before that is gone.', i18nKey('Which conversation: not known. VibeSpace reads how many programs the system ended, not which, and no large program it saw before that is gone.'));
+  lines.push('');
+  const P = Math.round(Number(pct) || 0);
+  add(`Memory was ${P}% full (${gb(used)} of ${gb(limit)} GB) at ${utc(at)}.`, i18nKey('Memory was {pct}% full ({used} of {limit} GB) at {time}.'), { pct: P, used: gb(used), limit: gb(limit), time: inst(at) });
+  const top = (Array.isArray(groups) ? groups : []).slice(0, ENDED_GROUPS);
+  if (notRead) add(`The process table was not read (${notRead}): which processes hold the memory is not known this time.`, i18nKey('The process table was not read ({why}): which processes hold the memory is not known this time.'), { why: String(notRead) });
+  else if (top.length) {
+    add('The largest process groups (PSS, each page counted once):', i18nKey('The largest process groups (PSS, each page counted once):'));
+    for (const g of top) {
+      const w = whoOf(g), size = `${gb(g.pss)} GB${g.approx ? ' (RSS)' : ''}`;
+      add(`- ${size} · ${w.text} · ${g.n} process${g.n === 1 ? '' : 'es'}`, i18nKey('- {size} · {who} · {n} processes'), { size, who: say(w), n: g.n });
+    }
+  }
+  lines.push('');
+  add('VibeSpace stopped nothing. This item stays until you mark it done.', i18nKey('VibeSpace stopped nothing. This item stays until you mark it done.'));
   return { text: head.text.slice(0, TEXT_MAX), detail: lines.join('\n').slice(0, DETAIL_MAX), i18n: { text: { key: head.key, params: head.params }, detail: rows } };
 }
 
@@ -191,4 +301,4 @@ function renderOwnChromeNotice(n) {
   return '<system-reminder>\n' + String((n && n.text) || ownChromeNotice(n || {})).slice(0, 600) + '\n</system-reminder>';
 }
 
-module.exports = { pressureStep, attribute, whoOf, pressureItem, ownChromeNotice, renderOwnChromeNotice, isOwnChromeRoot, markOf, ON_PCT, OFF_PCT, TOP_GROUPS, TEXT_MAX, DETAIL_MAX, NOTICE_KIND };
+module.exports = { pressureStep, attribute, whoOf, pressureItem, countStep, bigOf, seenRows, goneOf, endedJoin, endedItem, ownChromeNotice, renderOwnChromeNotice, isOwnChromeRoot, markOf, ON_PCT, OFF_PCT, TOP_GROUPS, TEXT_MAX, DETAIL_MAX, ROWS_MAX, SEEN_MIN_PCT, SEEN_MIN_BYTES, SEEN_MAX, NOTICE_KIND };

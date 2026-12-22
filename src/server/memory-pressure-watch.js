@@ -1,10 +1,14 @@
 'use strict';
 /**
- * lane browser-resource-care (B-afeb): the I/O half of src/memory-pressure.js (PURE). Two duties, both report-only —
+ * lane browser-resource-care (B-afeb): the I/O half of src/memory-pressure.js (PURE). Three duties, all report-only —
  * nothing here ever stops a process:
  *   · onSample(mem) — every sysinfo watch sample (45 s): MP.pressureStep decides the EPISODE; at its start ONE For-you
  *     item (origin `server`) names the top process groups by ΣPss with who started each, the RAM-backed /tmp's usage and
  *     its largest roots; at its end the item resolves itself.
+ *   · THE SAYING HALF (row B-0bb2, 主开发 r15135), on the same sample: the COUNT of programs the system ended for memory in the
+ *     hub's OWN group (memory.events `oom_kill`), and — only while memory stands at 80 % or more — ONE last look at the large
+ *     programs. The count rose ⇒ the episode's one item is filed again in place, says so and STAYS (with no episode open: one item
+ *     of that same kind); a program is named only as last seen then and gone now. A read or a look that did not come home is none.
  *   · scanOwnChrome() — every OWN_CHROME_SCAN_MS: a Chrome with a debugging port and no `--vibespace-keeper` mark under a
  *     conversation's process tree is that conversation's OWN Chrome; the conversation is TOLD once per launch burst
  *     (session-status notice kind `browser-own-chrome`, free, at its next turn).
@@ -17,14 +21,51 @@ const path = require('path');
 const via = (cmd, args, o) => require('./child-starter').execFileVia(require('./child-starter').childStarter())(cmd, args, o);
 const MP = require('../memory-pressure.js');
 const SI = require('../sysinfo.js'); // lane ledger-dedup-law F5: THE command-line reader (cmdlineHead) — the shared module, never a second one here
+const GR = require('../browser-gone-record.js'); // B-0bb2: THE readers of the group's kill count (its path from /proc/self/cgroup, `oom_kill`) — the browser keeper's own two
+const PI = require('../proc-identity.js'); // B-0bb2: a process is its pid AND its start time
 
 const INBOX_KEY = 'memory-pressure';
+const COUNT_BOUND_MS = 5000;       // B-0bb2: a count not home by then was not read (a wedged thread pool holds the read, never the watch)
+const LOOK_BOUND_MS = 30 * 1000;   // … and a look not home by then is not a look
+const GOING_MS = 3000;             // a program the system ended takes a moment to go: the count is ahead of it
+const JOIN_MS = 30 * 60 * 1000;    // with no episode open, a rise within this of the last one is told in the same item
 const OWN_CHROME_SCAN_MS = 5 * 60 * 1000;
 const OWN_CHROME_RETELL_MS = 30 * 60 * 1000;
 const PSS_READS = 300;            // PSS for the largest processes by RSS; the rest count their RSS (said: "(RSS)")
 const TMP_ROOT_RE = /^(vs-|cdp-prof-|agent-browser-chrome-)/;
 const TMPFS_MAGIC = 0x01021994;
 const PS_MAX_BUFFER = 8 * 1024 * 1024;   // r1381 (8): the starter's answer is ONE line the loop parses — 8 MB is ~10× the owner's 2 400-process table
+
+/** a suite's planted tree (sysinfo's own seam): every /proc and /sys file here is read under it — '' is the kernel's */
+const sysRoot = () => String(process.env.VIBESPACE_SYSINFO_ROOT || '');
+const textOf = (f) => fs.promises.readFile(f, 'utf8').then((t) => t, () => null);
+/** a promise's answer, or undefined when it did not come home within `ms` */
+function within(p, ms) {
+  let t = null;
+  return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms); t.unref?.(); })]).finally(() => clearTimeout(t));
+}
+const groupPathOf = (cgroupText) => { const f = cgroupText ? GR.memoryEventsPathFrom(cgroupText, '') : null; return f === null ? null : f.slice(0, -'/memory.events'.length); };
+/** B-0bb2: THE COUNT'S READER — programs the system ended for memory in the hub's OWN group. Which file: the group /proc/self/cgroup
+ *  names; one not there ⇒ the root's (a container's own, and v1's). The first that reads stays the one: two files are two counts.
+ *  → { read(): Promise<n | null>, holds(cgroupText): is a process of that group one this count sees (null: not told) } */
+function groupKills() {
+  let from = null;
+  const nOf = async (file) => GR.oomKillsFrom(await textOf(file));
+  return {
+    async read() {
+      if (from) return nOf(from.file);
+      const root = sysRoot(), own = groupPathOf(await textOf(root + '/proc/self/cgroup'));
+      const files = [...(own === null ? [] : [{ file: `${root}/sys/fs/cgroup${own}/memory.events`, group: own }]), { file: `${root}/sys/fs/cgroup/memory.events`, group: null }, { file: `${root}/sys/fs/cgroup/memory/memory.oom_control`, group: null }];
+      for (const f of files) { const n = await nOf(f.file); if (n !== null) { from = f; return n; } }
+      return null;
+    },
+    holds(cgroupText) {
+      if (!from || from.group === null) return true;
+      const g = groupPathOf(cgroupText);
+      return g === null ? null : g === from.group || g.startsWith(from.group + '/');
+    },
+  };
+}
 
 const NOT_READ_MAX = 200;   // r2262: the reason goes into a For-you item whole — bounded
 /** → { rows, notRead } — B-323e follow (r2030 (3c)): a read that failed, ran past its bound or got no reply is `notRead` (its why),
@@ -45,7 +86,7 @@ function psTable() {
 async function withPss(rows, n = PSS_READS) {
   const top = [...rows].sort((a, b) => b.rss - a.rss).slice(0, n);
   await Promise.all(top.map(async (p) => {
-    try { const t = await fs.promises.readFile(`/proc/${p.pid}/smaps_rollup`, 'utf8'); const m = /^Pss:\s+(\d+)\s+kB/m.exec(t); if (m) { p.pss = +m[1] * 1024; p.approx = false; } } catch { /* gone or unreadable: RSS stands */ }
+    try { const t = await fs.promises.readFile(`${sysRoot()}/proc/${p.pid}/smaps_rollup`, 'utf8'); const m = /^Pss:\s+(\d+)\s+kB/m.exec(t); if (m) { p.pss = +m[1] * 1024; p.approx = false; } } catch { /* gone or unreadable: RSS stands */ }
   }));
   return rows;
 }
@@ -70,12 +111,23 @@ async function tmpRoots(dir = '/tmp') {
   return [...fam.entries()].map(([p, bytes]) => ({ path: p, bytes })).sort((a, b) => b.bytes - a.bytes).slice(0, 5);
 }
 
-function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, sessionStatusKey, jobsWiringOf = () => null, getKeeper = () => null, getApps = () => [], log = console } = {}) {
+function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, sessionStatusKey, jobsWiringOf = () => null, getKeeper = () => null, getApps = () => [], log = console, now = Date.now, goingMs = GOING_MS } = {}) {
   // 主开发 2026-11-19: the watch limit is a system resource like memory — this module hands the one watch door its For-you store
   try { require('../watch-door.js').configure({ getUserTodos, log: (line) => { try { (log.warn || log.log).call(log, line); } catch { } } }); } catch { }
   let state = { on: false, episode: 0, since: null, peak: 0 };
-  let itemId = null;
+  // B-0bb2: AN ITEM'S RECORD = { key, id, at, pct, used, limit, back, read, over, ended }: `key` its identity in For you — the moment
+  // it began, never a number that starts again with the hub (a new start would write over an older item) —, `read` what open() read,
+  // `ended` what the count said since (MP.endedJoin): an item with one STAYS
+  let episode = null;   // the open episode's record
+  let kept = null;      // the last record that says programs were ended
+  let earlier = true;   // an earlier start's open item is still to be looked for
+  const kills = groupKills();
+  let count = null, counting = null;   // the count's last read { n, at } · its read in flight
+  let seen = null, looking = null;     // the last look's rows still standing at the last count · the look in flight
+  let table = null;                    // the one process table in flight: who asks meanwhile shares it
+  let queue = Promise.resolve();       // the samples' second halves, one after another
   const told = new Map(); // conversation id → { pids:Set, at }
+  const tableNow = () => table || (table = psTable().finally(() => { table = null; }));
 
   async function sessionRoots({ files = true } = {}) {
     const out = [];
@@ -115,11 +167,11 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     return groups;
   }
   async function groupsNow({ pss = true } = {}) {
-    const table = await psTable();
-    let procs = table.rows;
+    const got = await tableNow();
+    let procs = got.rows;
     if (pss) procs = await withPss(procs);
     const ids = await ownerIds(procs, { files: true });
-    return { procs, sessions: ids.sessions, groups: MP.attribute(procs, ids), notRead: table.notRead };
+    return { procs, sessions: ids.sessions, groups: MP.attribute(procs, ids), notRead: got.notRead };
   }
   /** WHO started what — attribute()'s owner roots. `files: false` (lane fuse-canary-notice) reads no session meta file:
    *  a wedged mount's episode must not queue behind the pool it is reporting. */
@@ -127,30 +179,108 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     return { sessions: await sessionRoots({ files }), jobs: jobRoots(), apps: (() => { try { return getApps() || []; } catch { return []; } })(), keepers: keeperMarks(procs) };
   }
 
-  async function open(pct, mem) {
+  /** THE ONE FILING: a record's item under its own key — filed, or filed again in place (a rise while open() still reads files at once) */
+  function file(ep) {
+    const { ended, pct, used, limit, back, at } = ep;
+    const it = ended ? MP.endedItem({ ...ep.read, ended, pct, used, limit, at }) : MP.pressureItem({ ...ep.read, pct, used, limit, back });
+    const todos = getUserTodos && getUserTodos();
+    if (!todos) return;
+    try { const r = todos.add(INBOX_KEY, { itemKey: ep.key, origin: 'server', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Memory', text: it.text, detail: it.detail, i18n: it.i18n, facts: ended ? { memoryKept: true } : null }); ep.id = (r && (r.id || (r.item && r.item.id))) || null; }
+    catch (e) { log.warn?.(`[sysinfo] memory pressure: the For-you item was not filed — ${e && e.message}`); }
+  }
+  /** its episode is over and nothing was ended: the item resolves itself. One that says programs were ended stays, its person's to close */
+  function settle(ep) {
+    const todos = getUserTodos && getUserTodos();
+    if (!todos || !ep.over || ep.ended || !ep.id) return;
+    try { if (todos.get(ep.id) && todos.get(ep.id).status === 'open') todos.setStatus(ep.id, 'done', 'agent'); } catch { /* the owner cleared it */ }
+  }
+  async function open(ep) {
     const [{ groups, notRead }, tmpfs, roots] = await Promise.all([groupsNow(), tmpfsOf('/tmp'), tmpRoots('/tmp')]);
     await nameStrangers(groups);
     let facts = null; try { facts = SI.groupFacts(); } catch { facts = null; }   // B-6ae9 (r10202 (6)): the group's own two facts, each only when read
-    const it = MP.pressureItem({ pct, used: mem.used, limit: mem.limit, groups, tmpfs, roots, notRead, back: Math.max(0, (Number(mem.raw) || 0) - (Number(mem.used) || 0)), facts });
-    const todos = getUserTodos && getUserTodos();
-    if (todos) {
-      try { const r = todos.add(INBOX_KEY, { origin: 'server', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Memory', text: it.text, detail: it.detail, i18n: it.i18n }); itemId = (r && (r.id || (r.item && r.item.id))) || null; }
-      catch (e) { log.warn?.(`[sysinfo] memory pressure: the For-you item was not filed — ${e && e.message}`); }
-    }
+    ep.read = { groups, tmpfs, roots, notRead, facts };
+    file(ep);
+    settle(ep);   // B-0bb2: memory may have fallen while this was read — the item it files then is over already
     for (const g of groups) if (g.kind === 'own-chrome') await tell(g); // the item says they were told
-    log.warn?.(`[sysinfo] memory pressure episode ${state.episode}: ${Math.round(pct)}% — For-you item ${itemId ? 'filed' : 'NOT filed'}, ${groups.length} process groups`); // never the item's words (record-clear census)
+    log.warn?.(`[sysinfo] memory pressure episode ${state.episode}: ${Math.round(ep.pct)}% — For-you item ${ep.id ? 'filed' : 'NOT filed'}, ${groups.length} process groups`); // never the item's words (record-clear census)
   }
   function close() {
+    const ep = episode;
+    episode = null;
+    if (ep) { ep.over = true; settle(ep); }
+  }
+  /** B-0bb2: an earlier start's open item about memory alone — this start knows nothing of its episode: over once memory stands under
+   *  80 %, or as this start files its own (one that says programs were ended stays) */
+  function endEarlier() {
     const todos = getUserTodos && getUserTodos();
-    if (todos && itemId) { try { if (todos.get(itemId) && todos.get(itemId).status === 'open') todos.setStatus(itemId, 'done', 'agent'); } catch { /* the owner cleared it */ } }
-    itemId = null;
+    if (!todos || typeof todos.openItems !== 'function' || (typeof todos.isHeldUnread === 'function' && todos.isHeldUnread())) return;   // no store, or its list not read yet: looked for at a later sample
+    earlier = false;
+    try { for (const i of todos.openItems()) if (i.sessionKey === INBOX_KEY && !(i.facts && i.facts.memoryKept)) todos.setStatus(i.id, 'done', 'agent'); }
+    catch (e) { log.warn?.(`[sysinfo] memory pressure: an earlier start's item was not resolved — ${e && e.message}`); }
+  }
+
+  /** B-0bb2: the count now → countStep's answer + `read` (false: it did not come home, or this machine keeps none) */
+  async function countNow() {
+    if (counting) return { rose: 0, read: false };
+    const p = counting = kills.read().finally(() => { counting = null; });
+    const n = await within(p, COUNT_BOUND_MS), c = MP.countStep(count, n, now());
+    count = c.state;
+    return { ...c, read: Number.isInteger(n) };
+  }
+  /** does a look's row still stand: its pid AND its start time (a zombie ended; null = /proc did not say) */
+  function stands(row) {
+    const st = PI.statOf(row.pid, { procRoot: sysRoot() + '/proc' });
+    return st === undefined ? null : st !== null && st[1] === row.start && !/^[ZX]/.test(st[0]);
+  }
+  async function lookAt(limit) {
+    const got = await tableNow();
+    if (got.notRead) return null;
+    const big = MP.bigOf(got.rows, limit), at = now(), rows = [];
+    if (!big.length) return rows;
+    for (const row of MP.seenRows(got.rows, await ownerIds(got.rows, { files: true }), big, at)) {
+      const st = PI.statOf(row.pid, { procRoot: sysRoot() + '/proc' });
+      if (!st || /^[ZX]/.test(st[0]) || kills.holds(await textOf(`${sysRoot()}/proc/${row.pid}/cgroup`)) !== true) continue;   // gone already, or of a group this count does not see (a job in its own scope)
+      rows.push({ ...row, start: st[1] });
+    }
+    return rows;
+  }
+  /** ONE LAST LOOK, one at a time; the count is read again after it, so a program ended meanwhile is judged by this look and the one before */
+  async function look(here) {
+    if (looking) return;
+    const p = looking = lookAt(here.limit).catch(() => null).finally(() => { looking = null; });
+    const rows = await within(p, LOOK_BOUND_MS);
+    if (!Array.isArray(rows)) return;   // not home, or the table was not read: not a look
+    const before = seen || [], c = await countNow();
+    seen = rows;
+    if (c.rose) await rise(c, [...before, ...rows], here);
+  }
+  /** THE COUNT ROSE: said in the open episode's item — or with none open in the last such item, half an hour long, or in one of its own */
+  async function rise(c, rows, here) {
+    let gone = MP.goneOf(rows, stands);
+    if (gone.length < c.rose && gone.length < rows.length) { await new Promise((r) => { const w = setTimeout(r, goingMs); w.unref?.(); }); gone = MP.goneOf(rows, stands); }
+    const ep = episode || (kept && c.to - kept.ended.to < JOIN_MS ? kept : { key: `ended:${c.to}`, id: null, ...here, back: 0, read: null, over: true, ended: null });
+    ep.ended = MP.endedJoin(ep.ended, c, gone);
+    kept = ep;
+    file(ep);
+    log.warn?.(`[sysinfo] the system ended ${c.rose} program(s) for memory between ${new Date(c.from).toISOString()} and ${new Date(c.to).toISOString()} (its count is ${c.state.n} now); ${gone.length} large program(s) seen before are gone — For-you item ${ep.id ? 'filed' : 'NOT filed'}`);   // numbers only: no name, no pid
+  }
+  /** a sample's second half: THE COUNT FIRST, so a rise is said before the episode it belongs to may end */
+  async function sampled(r, mem, at) {
+    const high = r.pct >= MP.OFF_PCT, here = { pct: r.pct, used: mem.used, limit: mem.limit, at };
+    if (r.open) episode = { key: `episode:${at}`, id: null, ...here, back: Math.max(0, (Number(mem.raw) || 0) - (Number(mem.used) || 0)), read: null, over: false, ended: null };
+    if (earlier && (r.open || !high)) endEarlier();
+    const c = await countNow();
+    if (c.rose) await rise(c, seen || [], here);
+    if (c.read) seen = high && seen ? seen.filter((row) => stands(row) !== false) : null;   // what went before this read is no part of the next rise
+    if (r.open) open(episode).catch((e) => log.warn?.(`[sysinfo] memory pressure: ${e && e.message}`));
+    if (r.close) close();
+    if (c.read && high) await look(here);   // a machine that keeps no count is never looked at
   }
   /** One sysinfo sample → the episode step (never throws into the watch). */
   function onSample(mem) {
-    const r = MP.pressureStep(state, { used: mem && mem.used, limit: mem && mem.limit, at: Date.now() });
+    const at = now(), r = MP.pressureStep(state, { used: mem && mem.used, limit: mem && mem.limit, at });
     state = r.state;
-    if (r.open) open(r.pct, mem).catch((e) => log.warn?.(`[sysinfo] memory pressure: ${e && e.message}`));
-    if (r.close) close();
+    if (r.pct !== null) queue = queue.then(() => sampled(r, mem, at)).catch((e) => log.warn?.(`[sysinfo] memory pressure: ${e && e.message}`));
     return r;
   }
 
@@ -181,7 +311,7 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
   }
   const t = setInterval(() => { scanOwnChrome().catch(() => {}); }, OWN_CHROME_SCAN_MS);
   t.unref?.();
-  return { onSample, scanOwnChrome, ownerIds, stop: () => clearInterval(t), state: () => ({ ...state, itemId }) };
+  return { onSample, scanOwnChrome, ownerIds, stop: () => clearInterval(t), idle: () => queue /* a suite's: every sample so far is through */, state: () => ({ ...state, itemId: episode ? episode.id : null }) };
 }
 
 module.exports = { create, INBOX_KEY, OWN_CHROME_SCAN_MS, OWN_CHROME_RETELL_MS, tmpRoots, tmpfsOf };

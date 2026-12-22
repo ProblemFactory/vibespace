@@ -634,7 +634,7 @@ console.log('⑪ NOTICES BY ORIGIN (B-328d) — the closed producer set, the leg
     'src/server/wait-watch.js': 'agent', // lane queued-is-not-woke laws 2 + 3 (Shape B): ONE item per conversation per turn once messages have waited an hour (Open the conversation)
     'src/exit-proxy.js': 'machines', // lane-pairing ⑥: "Allow <conversation> to run a command on <machine>?" (Allow / Deny, 60 s)
     'src/server/hub-memory.js': 'server', // 主开发 r12252 (lane hub-loop-stalls): the hub's own memory — ONE item an episode past 80 % of its heap's bound, and an end that was not a clean stop said at the next start
-    'src/server/memory-pressure-watch.js': 'server', // lane browser-resource-care: "Memory is N% full … — the most is held by <who>", ONE per pressure episode
+    'src/server/memory-pressure-watch.js': 'server', // lane browser-resource-care: "Memory is N% full … — the most is held by <who>", ONE per pressure episode; row B-0bb2: the same item says what the system ended for memory (with no episode open: one of that kind)
     'src/server/ledger-shape-notice.js': 'server', // lane ledger-dedup-law F4: "Usage of <machine> for <month> is held — the usage ledger file … is out of shape", ONE per paused machine × month (r4)
     'src/plugins/frp.js': 'plugin', // lane relay-token-per-instance (design q-051): a public name the relay refused (name_in_use:<holder> / name_not_yours) — ONE item per name, the frp plugin's own (it declares 'reminders')
     'src/server/decision-engine.js': 'plugin', // lane judged-watch-state (B-f42e): the LLM plugin's ONE low row a day when its budget paused judged notification rules (notePaused — the door = its settings)

@@ -2,7 +2,8 @@
 // lane browser-resource-care (B-afeb): memory pressure reaches the owner (ONE For-you item per episode naming who started
 // each top process group, self-resolving), a conversation's own Chrome is told, a browser VibeSpace launches keeps its
 // daemon scratch off the RAM-backed /tmp, and a profile's disk budget is a reported verdict. PURE tables + one stubbed
-// watch run + a patched-copy control (a step that files per sample must read RED here).
+// watch run + a patched-copy control (a step that files per sample must read RED here). ⑦ (row B-0bb2) = the saying half: what
+// the system ended for memory is said in the episode's one item, over a planted tree, a planted process table and the real store.
 import './scratch.mjs';
 import { createRequire } from 'module';
 import fs from 'fs';
@@ -10,6 +11,7 @@ import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MP = require(path.join(ROOT, 'src/memory-pressure.js'));
@@ -170,10 +172,198 @@ try {
   const wl = String(items[0] && items[0].detail || '').split('\n');
   ok(wl.includes('Cache the system takes back is not counted (2.0 GB now).') && wl.includes('Memory pressure now: some work waited for memory 4% of the last 10 seconds.') && wl.includes('Processes the kernel killed for memory since the container started: 1.'),
     'r10277 (4): the item\'s size AS THE WATCH COMPUTES IT (the group\'s total beyond the figure: 2.0 GB) and the group\'s two facts the watch read under the planted root', wl.slice(-4));
-  w.onSample({ used: 85 * G, limit: 100 * G });
+  w.onSample({ used: 85 * G, limit: 100 * G }); await w.idle();   // B-0bb2: a sample's second half (the count, the item) runs after it, off the loop
   ok(statuses.length === 0, '85 %: still the same episode');
-  w.onSample({ used: 70 * G, limit: 100 * G });
+  w.onSample({ used: 70 * G, limit: 100 * G }); await w.idle();
   ok(statuses.length === 1 && statuses[0][0] === 'i1' && statuses[0][1] === 'done', 'below 80 %: the item resolves itself');
 } finally { w.stop(); if (rootWas === undefined) delete process.env.VIBESPACE_SYSINFO_ROOT; else process.env.VIBESPACE_SYSINFO_ROOT = rootWas; }
+console.log('⑦ the saying half (B-0bb2): what the system ended for memory is said in the one item, and stays');
+const CS = require(path.join(ROOT, 'src/server/child-starter.js'));
+const { UserTodoManager } = require(path.join(ROOT, 'src/user-todos.js'));
+const COPY = mutantCopies('memory-pressure', ROOT);
+const WATCH = 'src/server/memory-pressure-watch.js', PURE = 'src/memory-pressure.js';
+const wsrc = fs.readFileSync(path.join(ROOT, WATCH), 'utf8');
+/** a red copy of the watch: edits of its own text and / or of the PURE half it requires */
+function redWatch(tag, { watch = [], pure = [] }) {
+  let s = wsrc;
+  for (const [a, b] of watch) s = editAnchor(s, a, b, WATCH);
+  if (pure.length) {
+    let p = src;
+    for (const [a, b] of pure) p = editAnchor(p, a, b, PURE);
+    s = editAnchor(s, "require('../memory-pressure.js')", `require(${JSON.stringify(COPY.write(PURE, p, tag + '-pure'))})`, WATCH);
+  }
+  return COPY.load(WATCH, s, tag);
+}
+const scratchDirs = [];
+process.on('exit', () => { for (const d of scratchDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
+const mk = (name) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), name)); scratchDirs.push(d); return d; };
+const PIDS = 5000000;   // above the kernel's largest pid (4194304): no read of a planted pid can ever open a real process
+const T0 = Date.UTC(2026, 11, 22, 3, 10, 20), SAMPLE_MS = 45 * 1000;
+const world = () => { const clock = { t: T0 }; return { clock, store: new UserTodoManager({ dataDir: mk('vs-mp-store-'), expirySweepMs: 0, now: () => clock.t }) }; };
+/** ONE START OF THE WATCH over a planted /proc + /sys, a planted `ps` (the starter's seam) and the real For-you store: `run(S)` drives it */
+async function scene(Watch, run, { cg = '0::/unit\n', countFile = 'sys/fs/cgroup/unit/memory.events', sessions = [['s-a', 'Build', 100]], goingMs = 5, on = world() } = {}) {
+  const root = mk('vs-mp-kills-'), table = new Map(), lines = [], was = process.env.VIBESPACE_SYSINFO_ROOT;
+  const put = (rel, text) => { const f = path.join(root, rel); if (text === null) { fs.rmSync(f, { recursive: true, force: true }); return; } fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+  const S = {
+    put, lines, ps: 0, held: null, onPs: null, broken: false,
+    kills: (n) => put(countFile, n === null ? null : `low 0\nhigh 0\nmax 9\noom 0\noom_kill ${n}\n`),
+    /** process `n` under `parent` (null = init), `gbs` GB resident; `start` its start time, `at` its group */
+    start: (n, parent, gbs, comm, { start = 700 + n, at = '0::/unit/chats\n', state = 'S' } = {}) => {
+      const pid = PIDS + n, ppid = parent === null ? 1 : PIDS + parent;
+      table.set(pid, { pid, ppid, kb: Math.round(gbs * 1048576), comm });
+      put(`proc/${pid}/stat`, `${pid} (${comm}) ${state} ${ppid} ${Array(17).fill(0).join(' ')} ${start} 0\n`);
+      put(`proc/${pid}/cgroup`, at);
+    },
+    end: (n) => { table.delete(PIDS + n); put(`proc/${PIDS + n}`, null); },
+    sample: async (pct, step = SAMPLE_MS) => { on.clock.t += step; w7.onSample({ used: pct * G, raw: pct * G, limit: 100 * G }); await w7.idle(); },
+    items: () => on.store._state.items.filter((i) => i.sessionKey === W.INBOX_KEY).sort((a, b) => a.createdAt - b.createdAt),
+    /** the `n`th opening of this start is through: its item filed (the journal line is open()'s last act) */
+    opened: async (n = 1) => { for (let i = 0; i < 1000 && lines.filter((l) => / memory pressure episode /.test(l)).length < n; i++) await new Promise((r) => setTimeout(r, 5)); },
+    /** a conversation's wrapper and its large program, both standing */
+    build: () => { S.start(100, null, 0.2, 'node'); S.start(101, 100, 40, 'next-server'); },
+    /** what the one item says, for a judge */
+    said: (i = S.items()[0]) => ({ n: S.items().length, status: i ? i.status : null, text: i ? i.text : '', detail: i ? i.detail : '', last: i && i.i18n && i.i18n.detail ? i.i18n.detail[i.i18n.detail.length - 1].key : null, kept: !!(i && i.facts && i.facts.memoryKept) }),
+  };
+  put('proc/self/cgroup', cg); S.kills(4);
+  process.env.VIBESPACE_SYSINFO_ROOT = root;
+  CS.setChildStarter({ stats: {}, run: async (cmd) => {
+    if (cmd !== 'ps') return { started: true, code: 0, stdout: '' };
+    S.ps++;
+    if (S.onPs) { const f = S.onPs; S.onPs = null; f(); }
+    if (S.held) await S.held;
+    if (S.broken) return { started: true, code: 1, stdout: '', error: 'a planted failure' };
+    return { started: true, code: 0, stdout: [...table.values()].map((p) => `${p.pid} ${p.ppid} ${p.kb} ${p.comm} ${p.comm}`).join('\n') };
+  } });
+  const w7 = Watch.create({ activeSessions: new Map(sessions.map(([id, name, n]) => [id, { name, _childPid: PIDS + n }])), BUFFERS_DIR: '/nonexistent', getUserTodos: () => on.store, getSessionStatus: () => null, sessionStatusKey: (s, id) => id, log: { warn: (l) => lines.push(String(l)) }, now: () => on.clock.t, goingMs });
+  const alive = setInterval(() => { }, 1000);   // the watch's own waits hold no process open (unref), and no hub stands around this one
+  try { return await run(S); } finally { clearInterval(alive); w7.stop(); CS.setChildStarter(null); if (was === undefined) delete process.env.VIBESPACE_SYSINFO_ROOT; else process.env.VIBESPACE_SYSINFO_ROOT = was; }
+}
+/** one judge over the product and over each red copy: `want(o)` must hold for the watch and fail for the copy, which shows `saw(o)` */
+async function leg(name, act, want, reds, opts) {
+  const o = await act(W, opts);
+  ok(want(o), `${name} — ${JSON.stringify(o).slice(0, 900)}`);
+  for (const [what, edits, saw] of reds) {
+    const r = await act(redWatch('red-' + (++redSeq), edits), opts);
+    ok(!want(r) && saw(r), `RED (${what}): the judge above must fail on this copy — ${JSON.stringify(r).slice(0, 900)}`);
+  }
+}
+let redSeq = 0;
+const NAMED = 'The system ended a program to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC — last seen before that and now gone: next-server (the conversation Build)';
+const UNNAMED = 'The system ended a program to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:12 UTC';
+const NOT_TOLD = 'Which conversation: not known. VibeSpace reads how many programs the system ended, not which, and no large program it saw before that is gone.';
+const STAYS = 'VibeSpace stopped nothing. This item stays until you mark it done.', ENDS = 'VibeSpace stopped nothing. This item resolves itself when memory falls below 80%.';
+const namesNobody = (o) => o.status === 'open' && o.text === UNNAMED && o.detail.startsWith(NOT_TOLD);
+const namesIt = (o) => /now gone: next-server/.test(o.text);
+
+await leg('the count rose in an episode and memory fell to 70 %: the ONE item says how many, between which two reads, which large program was seen before and is gone, and it STAYS open; the journal line carries numbers only',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.kills(5); await S.sample(96); await S.sample(70); return { ...S.said(), journal: S.lines.join('\n') }; }),
+  (o) => o.n === 1 && o.status === 'open' && o.kept && o.text === NAMED && o.last === STAYS
+    && o.detail.split('\n').slice(0, 3).join('\n') === 'Last seen before that, now gone:\n- next-server, 40.0 GB · the conversation Build · last seen at 2026-12-22 03:11 UTC\nVibeSpace reads how many programs the system ended, not which: a program listed here may also have ended by itself.'
+    && o.detail.includes('Memory was 95% full (95.0 of 100.0 GB) at 2026-12-22 03:11 UTC.') && o.detail.includes('- 40.2 GB (RSS) · the conversation Build · 2 processes')
+    && /ended 1 program\(s\) for memory between/.test(o.journal) && !/Build|next-server|50001/.test(o.journal),
+  [
+    ["today's close(): the item resolves itself although a program was ended", { watch: [['|| ep.ended || !ep.id) return;', '|| !ep.id) return;']] }, (o) => o.status === 'done'],
+    ['the last look is never compared: nobody is named', { pure: [['.filter((r) => stands(r) === false)', '.filter(() => false)']] }, namesNobody],
+    ["a program's name in the journal", { watch: [['${gone.length} large program(s) seen before', "${gone.map((g) => g.program).join(' ')} large program(s) seen before"]] }, (o) => /next-server/.test(o.journal)],
+  ]);
+await leg('the count did not rise, and once was NOT READ: the item resolves itself as before and claims nothing',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.kills(null); await S.sample(96); S.kills(4); await S.sample(95); await S.sample(70); return S.said(); }),
+  (o) => o.n === 1 && o.status === 'done' && !o.kept && o.text.startsWith('Memory is 95% full') && !/The system ended/.test(o.text + o.detail) && o.last === ENDS,
+  [['an unread count taken as nought', { pure: [['if (!Number.isInteger(n) || n < 0) return { state: state || null, rose: 0, from: null, to: null };', 'if (!Number.isInteger(n) || n < 0) n = 0;']] }, (o) => /The system ended 4 programs/.test(o.text)]]);
+await leg('the count rose but the large program still stands: no conversation is named, the item says so',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.kills(5); await S.sample(96); return S.said(); }),
+  namesNobody, [['the largest one is always named', { pure: [['.filter((r) => stands(r) === false)', '.filter(() => true)']] }, namesIt]]);
+await leg('a program the system ended takes a moment to go (the count is ahead of it): it is looked at once more, then named',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.kills(5); setTimeout(() => S.end(101), 20); await S.sample(96); return S.said(); }, { goingMs: 300 }),
+  (o) => o.text === NAMED, [['judged once, at once', { watch: [['if (gone.length < c.rose && gone.length < rows.length) {', 'if (false) {']] }, namesNobody]]);
+await leg('A PID IS NEVER AN IDENTITY: the same pid with another start time is another program — the first is gone',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.start(101, 100, 0.01, 'sh', { start: 99999 }); S.kills(5); await S.sample(96); return S.said(); }),
+  (o) => o.text === NAMED, [['the pid alone is compared', { watch: [['st !== null && st[1] === row.start && ', 'st !== null && ']] }, namesNobody]]);
+await leg('ended and not yet collected by its parent (a zombie): gone',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.start(101, 100, 0, 'next-server', { state: 'Z' }); S.kills(5); await S.sample(96); return S.said(); }),
+  (o) => o.text === NAMED, [['a zombie stands', { watch: [['st[1] === row.start && !/^[ZX]/.test(st[0]);', 'st[1] === row.start;']] }, namesNobody]]);
+await leg('its process file cannot be read: not told — never «gone»',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.put(`proc/${PIDS + 101}/stat`, null); fs.mkdirSync(path.join(process.env.VIBESPACE_SYSINFO_ROOT, `proc/${PIDS + 101}/stat`)); S.kills(5); await S.sample(96); return S.said(); }),
+  namesNobody, [['not told taken as gone', { pure: [['stands(r) === false', 'stands(r) !== true']] }, namesIt]]);
+await leg('the count rose between two samples under 90 % (no episode): ONE item of the same kind, and it stays',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.end(101); S.kills(5); await S.sample(84); await S.sample(60); return { ...S.said(), key: (S.items()[0] || {}).itemKey || '' }; }),
+  (o) => o.n === 1 && o.status === 'open' && o.kept && o.text === NAMED && o.key === `ended:${T0 + 2 * SAMPLE_MS}`,
+  [['the count is read inside an episode only', { watch: [['if (counting) return { rose: 0, read: false };', 'if (counting || !episode) return { rose: 0, read: false };']] }, (o) => o.n === 0]]);
+await leg('memory fell while the item was still being read together (a machine that keeps no count): it is filed and ends resolved',
+  (Watch) => scene(Watch, async (S) => { S.build(); S.kills(null); let go; S.held = new Promise((r) => { go = r; }); await S.sample(95); await S.sample(70); const early = S.items().length; go(); await S.opened(); return { early, ...S.said() }; }),
+  (o) => o.early === 0 && o.n === 1 && o.status === 'done', [["today's order: close() found no item", { watch: [['    settle(ep);   // B-0bb2', '    // B-0bb2']] }, (o) => o.status === 'open']]);
+const TWO = { sessions: [['s-a', 'Build', 100], ['s-b', 'Build', 200]] };
+await leg('two conversations with one name stay two, by id: both programs gone ⇒ the headline names none, the lines list both',
+  (Watch) => scene(Watch, async (S) => { S.build(); S.start(200, null, 0.2, 'node'); S.start(201, 200, 30, 'cargo'); await S.sample(95); await S.opened(); S.end(101); S.end(201); S.kills(6); await S.sample(96); return S.said(); }, TWO),
+  (o) => o.text === UNNAMED.replace('a program', '2 programs') && /^- next-server, 40\.0 GB · the conversation Build/m.test(o.detail) && /^- cargo, 30\.0 GB · the conversation Build/m.test(o.detail),
+  [['keyed by the name: the two are one, and the headline names it', { pure: [["key: 'session:' + (id || name), name, id }", "key: 'session:' + name, name, id }"]] }, namesIt]]);
+await leg('a program that ended by itself BEFORE the count rose is no part of that rise (the look between them did not come home)',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.end(101); S.broken = true; await S.sample(85); S.kills(5); await S.sample(85); return S.said(); }),
+  (o) => o.n === 1 && !/now gone/.test(o.text) && o.detail.startsWith(NOT_TOLD), [['the last look is kept as it was', { watch: [['seen = high && seen ? seen.filter((row) => stands(row) !== false) : null;', 'seen = high ? seen : null;']] }, namesIt]]);
+await leg("a program outside the hub's own group (a job in its own scope) is not one the count sees: it is never named",
+  (Watch) => scene(Watch, async (S) => { S.start(100, null, 0.2, 'node'); S.start(101, 100, 40, 'next-server', { at: '0::/jobs/one.scope\n' }); await S.sample(95); await S.opened(); S.end(101); S.kills(5); await S.sample(96); return S.said(); }),
+  namesNobody, [['its group is not asked', { watch: [['kills.holds(await textOf(`${sysRoot()}/proc/${row.pid}/cgroup`)) !== true', 'false']] }, namesIt]]);
+await leg('the count rose WHILE the look was read: it is read again after the look, and judged by the look before it too',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.onPs = () => { S.end(101); S.kills(5); }; await S.sample(85); return S.said(); }),
+  (o) => o.n === 1 && namesIt(o), [['this look alone', { watch: [['[...before, ...rows]', 'rows']] }, (o) => o.n === 1 && !namesIt(o)]]);
+await leg('with no episode open a rise within half an hour is told in the SAME item, a later one in its own',
+  (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(85); S.end(101); S.kills(5); await S.sample(85); S.start(102, 100, 20, 'cargo'); await S.sample(85); S.end(102); S.kills(6); await S.sample(85); const first = S.said(); S.start(103, 100, 20, 'webpack'); await S.sample(85); S.end(103); S.kills(7); await S.sample(85, 31 * 60 * 1000); return { first: first.text, n: S.items().length, detail: first.detail, second: S.said(S.items()[1]).text }; }),
+  (o) => o.n === 2 && o.first === 'The system ended 2 programs to free memory, between 2026-12-22 03:11 UTC and 2026-12-22 03:14 UTC — last seen before that and now gone: next-server (the conversation Build)' && /^- cargo, 20\.0 GB/m.test(o.detail) && /^The system ended a program .*now gone: webpack \(the conversation Build\)$/.test(o.second),
+  [['every rise in its own item', { watch: [['const JOIN_MS = 30 * 60 * 1000;', 'const JOIN_MS = 0;']] }, (o) => o.n === 3]]);
+/** two starts over ONE store: the first leaves a kept item and an open one that says nothing was ended; the second files its own */
+const twoStarts = async (Watch) => {
+  const on = world();
+  await scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.kills(5); await S.sample(96); await S.sample(70); await S.sample(95); await S.opened(2); }, { on });
+  return scene(Watch, async (S) => { const kept = S.items()[0].text; S.build(); await S.sample(70); const after = S.items().map((i) => i.status).join(); await S.sample(95); await S.opened(); return { after, n: S.items().length, same: S.items()[0].text === kept && kept === NAMED, open: S.items().map((i) => i.status).join() }; }, { on });
+};
+await leg("a restart: an earlier start's item that says programs were ended stays word for word, its other open one is resolved, a new episode is a new item", twoStarts,
+  (o) => o.after === 'open,done' && o.n === 3 && o.same && o.open === 'open,done,open',
+  [
+    ['the key counts episodes from one again: the new item is written over the kept one', { watch: [['key: `episode:${at}`', 'key: `episode:${r.state.episode}`']] }, (o) => !o.same],
+    ["an earlier start's item is never looked for", { watch: [['if (earlier && (r.open || !high)) endEarlier();', '']] }, (o) => o.after === 'open,open'],
+  ]);
+const looks = (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(70); await S.sample(70); const low = S.ps; await S.sample(85); await S.sample(85); const high = S.ps - low; await S.sample(95); const opening = S.ps - low - high; await S.opened(); S.kills(null); const was = S.ps; await S.sample(85); return { low, high, opening, noCount: S.ps - was }; });
+await leg('THE COST: no look at the process table under 80 % or while the count is not read, one a sample at 80 % and more, and the one an opening item reads is shared', looks,
+  (o) => o.low === 0 && o.high === 2 && o.opening === 1 && o.noCount === 0,
+  [
+    ['a look on every sample', { watch: [['if (c.read && high) await look(here);', 'await look(here);']] }, (o) => o.low === 2 && o.noCount === 1],
+    ['the table in flight is not shared', { watch: [['=> table || (table = psTable()', '=> (table = psTable()']] }, (o) => o.opening === 2],
+  ]);
+// WHICH FILE IS THE COUNT: the hub's own group first (a machine under systemd keeps none at the root), a container's own root, v1's
+const own2 = (Watch) => scene(Watch, async (S) => { S.build(); S.put('sys/fs/cgroup/memory.events', 'oom_kill 1\n'); await S.sample(85); S.put('sys/fs/cgroup/memory.events', 'oom_kill 9\n'); await S.sample(85); const other = S.items().length; S.end(101); S.kills(5); await S.sample(85); return { other, n: S.items().length }; });
+await leg("the count is the hub's OWN group's: another group's rise is not told", own2, (o) => o.other === 0 && o.n === 1,
+  [["the root's file first", { watch: [['...(own === null ? [] : [', '...(true ? [] : [']] }, (o) => o.other === 1]]);
+for (const [what, opts, at] of [
+  ["a container (the hub's group is the root)", { cg: '0::/\n', countFile: 'sys/fs/cgroup/memory.events' }, '0::/chats\n'],
+  ['a group whose folder is not there: the root\'s', { cg: '0::/kubepods/pod1\n', countFile: 'sys/fs/cgroup/memory.events' }, '0::/kubepods/pod1\n'],
+  ['the older layout (v1)', { cg: '9:memory:/docker/one\n', countFile: 'sys/fs/cgroup/memory/memory.oom_control' }, '9:memory:/docker/one\n'],
+]) {
+  const o = await scene(W, async (S) => { S.start(100, null, 0.2, 'node', { at }); S.start(101, 100, 40, 'next-server', { at }); await S.sample(85); S.end(101); S.kills(5); await S.sample(85); return S.said(); }, opts);
+  ok(o.n === 1 && o.text === NAMED, `the count is read in ${what} — ${JSON.stringify(o).slice(0, 400)}`);
+}
+// THE TWELVE LINES the store keeps of an item's words: what does not fit is left out by the producer, never the last sentence
+const full = { pct: 92, used: 92 * G, limit: 100 * G, tmpfs: { mount: '/tmp', used: G, size: 2 * G }, roots: [1, 2, 3, 4, 5].map((n) => ({ path: `/tmp/vs-${n}-*`, bytes: n * G })), back: G, facts: { stallPct10: 3, kills: 2 },
+  groups: [{ kind: 'unknown', name: 'node', rootPid: PIDS + 1, topPid: PIDS + 2, topCmd: 'node a.js', rootCmd: 'node b.js', pss: 9 * G, n: 2 }, { kind: 'own-chrome', name: 'Build', pss: 8 * G, n: 3 }, ...['c', 'd', 'e'].map((n) => ({ kind: 'session', name: n, pss: G, n: 1 }))] };
+const row = (n, name, owner = 'session:s-' + n) => ({ pid: PIDS + n, start: '1', size: (20 - n) * G, program: name, at: T0, kind: 'session', id: 's-' + n, owner, who: MP.whoOf({ kind: 'session', name: 'Build ' + n }) });
+const manyGone = { ended: { n: 6, from: T0, to: T0 + 1000, gone: [1, 2, 3, 4, 5].map((n) => row(n, 'node')), goneN: 5 }, pct: 92, used: 92 * G, limit: 100 * G, at: T0, groups: full.groups };
+const throughStore = (it) => { const st = world().store; st.add(W.INBOX_KEY, { itemKey: 'k', origin: 'server', kind: 'notice', by: 'agent', text: it.text, detail: it.detail, i18n: it.i18n }); return st._state.items[0].i18n.detail; };
+const kept12 = throughStore(MP.pressureItem(full)), gone12 = throughStore(MP.endedItem(manyGone));
+ok(kept12.length === 12 && kept12[11].key === ENDS && kept12.some((r) => r.key.startsWith('Processes the kernel killed')), `an item with every line there is: its last sentence stands after the store's twelve-line bound — ${kept12.length} lines, last «${kept12[kept12.length - 1].key}»`);
+ok(gone12.length === 12 && gone12[11].key === STAYS && gone12[4].key === '- and {n} more' && gone12[4].params.n === 2, `… and so does the ended one's; the programs past three are counted — ${gone12.length} lines, last «${gone12[gone12.length - 1].key}»`);
+const wide = throughStore(require(COPY.write(PURE, editAnchor(src, 'const ROWS_MAX = 12;', 'const ROWS_MAX = 40;', PURE), 'rows')).pressureItem(full));
+ok(wide.length === 12 && wide[11].key !== ENDS, 'RED (no bound at the producer): the store cuts the last sentence');
+// WHAT A LOOK REMEMBERS: at or over 5 % of the limit or 1 GB, whichever is less; the twelve largest; never pid 1
+const pr = (pid, gbs) => ({ pid, rss: gbs * G });
+ok(MP.bigOf([pr(1, 50), pr(2, 0.9), pr(3, 1), pr(4, 30)], 100 * G).map((p) => p.pid).join() === '4,3' && MP.bigOf([pr(2, 0.5), pr(3, 0.3)], 8 * G).map((p) => p.pid).join() === '2' && MP.bigOf(Array.from({ length: 30 }, (_, i) => pr(i + 2, i + 1)), 100 * G).length === 12 && MP.bigOf([pr(2, 5)], 0).length === 0, 'a look remembers the large programs alone, twelve at most');
+// every sentence of the ended item has its zh + ja, and a program with no known owner is «not known», never named in the headline
+const stranger = { ...row(1, 'node', 'unknown:1'), kind: 'unknown', id: null, who: MP.seenRows([{ pid: PIDS + 9, ppid: 1, rss: G, comm: 'node', args: 'node' }], {}, [{ pid: PIDS + 9, rss: G, comm: 'node' }], T0)[0].who };
+const base = { pct: 92, used: G, limit: 2 * G, at: T0 }, step = (n, gone) => ({ n, from: T0, to: T0 + 1000, gone, goneN: gone.length });
+const says = [MP.endedItem(manyGone), MP.endedItem({ ...base, ended: step(1, [row(1, 'node')]) }), MP.endedItem({ ...base, ended: step(2, [row(1, 'node')]) }), MP.endedItem({ ...base, ended: step(1, []), notRead: 'x' }), MP.endedItem({ ...base, ended: step(1, [stranger]) })];
+const inner = (r) => [r.key, ...Object.values(r.params || {}).filter((v) => v && v.key).map((v) => v.key)];
+const said7 = [...new Set(says.flatMap((i) => [i.i18n.text, ...i.i18n.detail].flatMap(inner)))];
+const miss7 = said7.filter((k) => !(k in flat(zh)) || !(k in flat(ja)));
+ok(said7.length >= 15 && miss7.length === 0, `every sentence of the ended item has zh + ja (${said7.length} keys) — missing ${miss7.join(' | ')}`);
+ok(!/now gone/.test(says[4].text) && /^- node, 19\.0 GB · which conversation: not known · last seen at /m.test(says[4].detail), `a large program no conversation holds is listed as «not known» and the headline names none — ${says[4].text}`);
+ok(says.every((i) => !/was ended by|has been killed|killed your/i.test(i.text + i.detail)), 'no sentence says WHICH program the system ended: a count and an absence were read');
 console.log(`\n${fail ? '✗' : '✓'} test-memory-pressure: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
