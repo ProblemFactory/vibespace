@@ -2,7 +2,7 @@
 // test-message-take-back-parked.mjs — B-0ec4 (主开发 r15152, r15546 (h)): the second half of test-message-take-back, a suite of its own since the one
 // row came near ten seconds. Over the same one world (scripts/lib/take-back-world.mjs): the REAL store, groups engine, ladder, retry park,
 // queued-wakes record, hand-over and resume start. THE LAWS, each with its leg and its red control:
-//   ⑤ the wakes parked for it end with no turn (the pace's, a stopped member's resume, before and during its reopen)
+//   ⑤ the wakes parked for it end with no turn (the pace's, a stopped member's resume, before and during its reopen, and while its posting mark is written)
 //   ⑥ what hangs on it: an await, a dispatched brief, a hand-over that did not go
 //   ⑦ what is kept, written and sent of it: a clear reaches every holder of the words, nothing changed is not written, a page hears its own part
 import { anchored } from './scratch.mjs';
@@ -101,7 +101,7 @@ await leg('⑤ a stopped member\'s resume', async () => {
           if (['over', 'late-over', 'late-early'].includes(when)) { if (!r) await take(); await betaSays(); }
           return { ok: true, sessionId: 'w-xray' };
         },
-        markPosting: (cid) => (when === 'stamp' && !missed++ ? 'not-landed' : W.deliver.markEndedPosting(cid)), markResumed: (cid, f) => W.deliver.markEndedResumed(cid, f), inboxOf: (cid) => ({ open: live.has(cid) && (when !== 'inbox' || !!betaTold) }),
+        markPosting: async (cid) => { if (when === 'stamp' && !missed++) return 'not-landed'; const mark = W.deliver.markEndedPosting(cid); if (when.startsWith('mark')) await take(); if (when === 'mark-beta') await betaSays(); return mark; }, markResumed: (cid, f) => W.deliver.markEndedResumed(cid, f), inboxOf: (cid) => ({ open: live.has(cid) && (when !== 'inbox' || !!betaTold) }),
         noteLateWake: (cid, e, x) => { lateEnd = true; return W.deliver.noteLateWake(cid, e, x); }, forgetLateStart: (cid, e) => { lateEnd = true; W.deliver.forgetLateStart(cid, e); },
       },
       spendGuard: { authorize: () => ({ ok: true }) }, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1', jobGrantOf: () => ({ granted: false, by: null }), sleep: () => (when === 'inbox' ? until(() => betaTold, 'beta asks before the inbox opens') : Promise.resolve()),
@@ -118,6 +118,8 @@ await leg('⑤ a stopped member\'s resume', async () => {
     W.deliver.registerEndedWake((cid, e) => orch.onEndedWake(cid, e));
     if (when === 'stamp') { for (const t of W.c.timers.splice(0)) t.fn(); await until(() => missed === 1 && W.deliver.endedEntries(X).some((e) => !e.inflight), 'the posting mark missed the disk, and the wake is still owed'); await take(); }
     await W.advanceTo(W.c.now + 60e3); await turns(20); await W.settle();
+    // beta's line is written off the loop (record 4764): a start that gives up at once has ended before beta asks. Read once beta has heard, and a turn for beta has had its time to come
+    if (when === 'inbox') { await until(() => betaTold, 'beta has asked'); await W.advanceTo(W.c.now + 60e3); await turns(20); await W.settle(); }
     if (when.startsWith('late')) { await until(() => lateEnd, 'the late start has said its last word'); await turns(20); await W.advanceTo(W.c.now + 60e3); await turns(20); await W.settle(); }   // the late start has answered, and what it left owed is asked again
     readable();
     if (when === 'refused') await take();
@@ -145,6 +147,10 @@ await leg('⑤ a stopped member\'s resume', async () => {
   const late = await scene('late', 'late'), lateX = await scene('late-cut', 'late', { sh: door, dm: red('src/server/conversation-deliver.js', "if (r && r.code === 'start_bound') noteLate(cid, e);", "if (false) noteLate(cid, e);", 'a late start is forgotten') });
   ok(late.r === 'xray:taken-back' && late.reopens === 1 && late.posts === 0 && late.auths === 0 && late.late === 0, 'the start passed the line\'s bound and answers later, its message taken back in between: it hands nothing over', late);
   ok(lateX.posts === 1, 'RED CONTROL (a late start forgotten, the hand-over does not ask): it posts, and a turn is billed', lateX);
+  // …and while the posting mark is on its way to the disk (record 4737: that landing is waited for): the wake is being posted, so no take-back ends it, and the last door decides
+  const mark = await scene('mark', 'mark'), markX = await scene('mark-cut', 'mark', { sh: door }), markB = await scene('mark-beta', 'mark-beta'), markY = await scene('mark-beta-cut', 'mark-beta', { sh: red('src/server/stash-handover.js', 'if (prep.bare && groupsWaitingFor(cid) === 0) {', 'if (prep.bare) {', 'the hand-over does not ask what waits in the groups') });
+  ok(mark.r === 'xray:taken-back' && mark.state === 'taken-back' && mark.reopens === 1 && mark.posts === 0 && mark.auths === 0 && mark.left === 0 && markX.r === 'xray:taken-back' && markX.posts === 1, 'taken back while the posting mark is on its way to the disk: nothing is posted — RED CONTROL (the hand-over does not ask): a turn is billed for nobody', { mark, markX });
+  ok(markB.r === 'xray:taken-back' && markB.state === 'taken-back' && markB.told === true && markB.reopens === 1 && markB.posts === 1 && markB.auths === 1 && markB.left === 0 && markY.told === true && markY.posts === 0, 'and beta, who asks in that same wait, is handed over — RED CONTROL (the hand-over does not ask what waits in the groups): beta was told «its next turn carries it», and no turn comes', { markB, markY });
   // somebody else's word rides that resume
   const RIDE = '    for (const e of startsOf(cid)) if (live || e !== own) { onStart(e, delivery); holds(e); }   // B-0ec4: a start that runs hands this one\'s words over too (its own entry takes it below)\n', mineToo = (x) => x.r === 'xray:taken-back' && x.state === 'taken-back' && x.reopens === 1 && x.posts === 1 && x.left === 0 && x.late === 0;
   const rides = await scene('rides', 'rides'), over = await scene('over', 'over');
@@ -509,7 +515,7 @@ await leg('⑦ a clear reaches a job\'s own words, and a wake two of them asked 
   const posting = async (tag, dm = null) => {
     const W = world('posting-' + tag, { ...STOPPED, ...(dm ? { DELIVER: dm } : {}) }); W.sessions.delete('w-xray'); let start = null;
     W.deliver.registerEndedWake((cid, e) => new Promise((end) => { start = { e, end }; })); W.c.now += 1000; const s = await W.eng.sendToAgent({ from: A, to: 'xray', text: 'alpha\'s own secret', wake: true }); dueNow(W); await until(() => start, 'its start runs');
-    if (W.deliver.markEndedPosting(X) !== true) throw new Error('NOT FORMED: the hand-over is not being posted');
+    if (await W.deliver.markEndedPosting(X) !== true) throw new Error('NOT FORMED: the hand-over is not being posted');
     await W.eng.clearMessages({ group: s.group.id, ids: [s.message.vendorId] }); const said = W.logs.some((l) => l.includes('was cleared while its hand-over was being posted')), out = { card: start.e.cardText, said }; start.end({ ok: true, outcome: 'delivered' }); await turns(); W.close(); return out;
   };
   const p = await posting('head'), px = await posting('cut', red(DEL, '          if (e.posting) log(', '          if (false) log(', 'a clear in the middle of a post says nothing'));
