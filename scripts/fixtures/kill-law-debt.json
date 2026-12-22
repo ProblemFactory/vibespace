@@ -1,10 +1,7 @@
 {
 "scripts/test-agent-env.mjs": 2,
-"scripts/test-agentd-adopt.mjs": 2,
 "scripts/test-agentd-dial.mjs": 3,
-"scripts/test-agentd-session.mjs": 1,
 "scripts/test-agentd-transfer.mjs": 1,
-"scripts/test-agentd-wired.mjs": 1,
 "scripts/test-agentd-worker-pool.mjs": 1,
 "scripts/test-agy-harness-wrappers.mjs": 1,
 "scripts/test-antigravity-session.mjs": 2,

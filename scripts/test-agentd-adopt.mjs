@@ -10,20 +10,27 @@
 // startTime identity + an adopted-child liveness watcher (keeper parity).
 // Run: node scripts/test-agentd-adopt.mjs
 import './scratch.mjs';
-import { endDaemonsAndWait } from './scratch.mjs';   // r5404: the harness's own end-and-wait
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';   // r5404: the harness's own end-and-wait
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
-import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
+import { endAgent, endId, endIds, idOf } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-agentd-adopt-'));
+// B-a2fc slice A2 (主开发 r15040, slice A1's form): the root is minted by scratchDir under /tmp and STAMPED with this run's record; the end
+// is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under the WHOLE root by its own
+// birth record (endDaemonsAndWait), then the sessions' children it leaves by design, each by its identity read at its start (born: an
+// agent's end never ends them), then the root; the suite's own end at its last lines still ends its agent first
+const tmp = scratchDir('agentd-adopt');
+const kids = [];
+const born = (pid) => { const id = idOf(pid); if (id) kids.push(id); return id; };   // the child's number AND start, read the moment its session is ready
+process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } try { endIds(kids); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 process.env.VIBESPACE_AGENTD_ROOT = path.join(tmp, 'agentd');
 const dataDir = path.join(tmp, 'data');
 fs.mkdirSync(dataDir, { recursive: true });
@@ -63,7 +70,7 @@ let childA;
   // the REAL remote-chat spawn shape: sh -lc '… exec …' (cmdline loses "sh")
   const h = await dm.openPipeSession({ sid: 'adopt-a', cmd: 'sh', args: ['-lc', 'exec sleep 300'], cwd: tmp, env: {} });
   const r = await h.ready;
-  childA = r.pid;
+  childA = r.pid; born(childA);
   check('pipe child spawned (fresh)', !r.existing && childA > 0, JSON.stringify(r));
   await until(() => { try { return !fs.readFileSync(`/proc/${childA}/cmdline`, 'utf8').includes('sh'); } catch { return false; } }, 3000);
   let cmdline = ''; try { cmdline = fs.readFileSync(`/proc/${childA}/cmdline`, 'utf8').replace(/\0/g, ' ').trim(); } catch { }
@@ -97,7 +104,7 @@ console.log('— kill-pipe-session actually kills an ADOPTED child (terminate pa
 console.log('— a kill ANSWERS: a record with no birth is refused and said, never signalled —');
 {
   const h = await dm.openPipeSession({ sid: 'adopt-d', cmd: 'sh', args: ['-lc', 'exec sleep 300'], cwd: tmp, env: {} });
-  const { pid } = await h.ready;
+  const { pid } = await h.ready; born(pid);
   const mf = sessFile('adopt-d', '.json');
   const meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
   const birth = meta.startTime;
@@ -116,7 +123,7 @@ console.log('— a kill ANSWERS: a record with no birth is refused and said, nev
 console.log('— adopted-child watcher writes the exit sentinel (no wait() possible) —');
 {
   const h = await dm.openPipeSession({ sid: 'adopt-b', cmd: 'sh', args: ['-lc', 'exec sleep 300'], cwd: tmp, env: {} });
-  const { pid } = await h.ready;
+  const { pid } = await h.ready, was = born(pid);
   check('daemon killed again', verdictOf(await killDaemon()), '');
   dm.stop();
   dm = mkDm();
@@ -124,11 +131,11 @@ console.log('— adopted-child watcher writes the exit sentinel (no wait() possi
   const h2 = await dm.openPipeSession({ sid: 'adopt-b', cmd: 'sh', args: ['-lc', 'exec sleep 300'], cwd: tmp, env: {}, offset: 0 });
   const r2 = await h2.ready;
   check('second child adopted alive', gateOf(r2.existing) && r2.exited === undefined, JSON.stringify(r2));
-  process.kill(pid, 'SIGKILL'); // the child dies while only ADOPTED (unwaitable)
+  const sent = endId(was, 'SIGKILL'); // the child dies while only ADOPTED (unwaitable) — by its identity, read at its start (B-a2fc slice A2)
   const ok = await until(() => {
     try { return fs.readFileSync(sessFile('adopt-b', '.out'), 'utf8').includes('_remote_exit'); } catch { return false; }
   }, 12000, 500);
-  check('watcher wrote the exit sentinel for the dead adopted child', verdictOf(ok), '');
+  check('watcher wrote the exit sentinel for the dead adopted child', gateOf(sent.ok) && verdictOf(ok), `the kill: ${JSON.stringify(sent)}`);
   const meta = JSON.parse(fs.readFileSync(sessFile('adopt-b', '.json'), 'utf8'));
   check('meta finalized (exited set, adopted-flagged)', meta.exited !== undefined && meta.adopted === true, JSON.stringify(meta));
 }
@@ -136,7 +143,7 @@ console.log('— adopted-child watcher writes the exit sentinel (no wait() possi
 console.log('— a birthless record (an older agent wrote it) is re-adopted AS IT IS: no birth minted, its kill answered unprovable (B-0bd4 U2 G) —');
 {
   const h = await dm.openPipeSession({ sid: 'adopt-c', cmd: 'sh', args: ['-lc', 'exec sleep 300'], cwd: tmp, env: {} });
-  const { pid } = await h.ready;
+  const { pid } = await h.ready, was = born(pid);
   // simulate a pre-fix meta: strip startTime (old daemons never wrote it)
   const mf = sessFile('adopt-c', '.json');
   const meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
@@ -156,7 +163,7 @@ console.log('— a birthless record (an older agent wrote it) is re-adopted AS I
   await sleep(3000);   // past the agent's 2.5 s second step
   check('the restarted agent re-adopts a birthless record as it is (no startTime written) and its kill is refused, unprovable, the child alive', r3.existing === true && !after.startTime && k3.ok === false && k3.why === 'unprovable' && k3.pid === pid && alive(pid), `${pid} ${JSON.stringify({ r3, startTime: after.startTime, k3 })}`);
   // (the legacy fallback's cmdline pin — MOVED to the fast scripts/test-agentd-adopt-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
-  try { process.kill(pid, 'SIGKILL'); } catch { }
+  endId(was, 'SIGKILL');   // its record is refused by design: the suite ends the child itself, by its identity read at its start
 }
 
 dm.stop();

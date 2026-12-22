@@ -15,12 +15,19 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { endDaemonsAndWait } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
+import { endId, PI } from './lib/ends-by-identity.mjs';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-wired-'));
+// B-a2fc slice A2 (主开发 r15040, slice A1's form): the root is minted by scratchDir under /tmp and STAMPED with this run's record; the end
+// is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — the wrapper first, through its own handle (it would
+// start its attach again), then every agent under the WHOLE root by its own birth record (endDaemonsAndWait), then the root
+const tmp = scratchDir('wired');
+let wrapper = null;
+process.on('exit', () => { try { wrapper?.kill('SIGKILL'); } catch { } try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const AGENTD_ROOT = path.join(tmp, 'agentd');
 
 let failed = 0;
@@ -80,7 +87,7 @@ const w = spawn(process.execPath, [
   path.join(repo, 'data/bin/chat-wrapper.js'), buf, metaF,
   process.execPath, attachBundle, '--config', cfgFile, '--offset', '__VS_OFFSET__',
 ], { env: { ...process.env, VIBESPACE_REMOTE_SID: 'wired-1', VIBESPACE_SESSION_TOKEN: SESSION }, stdio: ['pipe', 'pipe', 'pipe'] });
-w.outText = '';
+wrapper = w; w.outText = '';
 w.stdout.on('data', (d) => { w.outText += d.toString(); });
 w.stderr.on('data', () => {});
 await sleep(3500);
@@ -89,7 +96,9 @@ check('wrapper reports remote connected', gateOf(w.outText.includes('"_remote_st
 
 console.log('— kill the attach bridge (ssh drop): wrapper auto-reconnects by offset —');
 const meta0 = JSON.parse(fs.readFileSync(metaF, 'utf8'));
-process.kill(meta0.childPid, 'SIGKILL'); // the attach bridge = the "ssh"
+// the attach bridge = the "ssh" — by the record the wrapper itself wrote at the bridge's start (its number, its birth, the boot), read again at the signal
+const cut = endId(PI.identityFromToken(Number(meta0.childPid), String(meta0.childStart || ''), String(meta0.childBoot || '')), 'SIGKILL');
+check('the bridge is cut by its own record (the wrapper\'s side file: its number and its birth)', verdictOf(cut.ok), JSON.stringify({ cut, childStart: meta0.childStart || null }));
 await sleep(3500); // wrapper backoff #1 = 1s, respawn, reattach
 const daemonSessMeta = JSON.parse(fs.readFileSync(path.join(stateDir, 'sessions', 'wired-1.json'), 'utf8'));
 let stubAlive = true; try { process.kill(daemonSessMeta.childPid, 0); } catch { stubAlive = false; }

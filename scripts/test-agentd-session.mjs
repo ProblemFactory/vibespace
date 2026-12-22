@@ -14,16 +14,22 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { endDaemonsAndWait } from './scratch.mjs';
-import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
+import { endAgent, endId, idOf, PI } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a device agent ended by its own birth record
 import { agentdBundle, buildPlan, stampPlugin } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf, gateOf } from './lib/check.mjs';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-agentd-sess-'));
+// B-a2fc slice A2 (主开发 r15040, slice A1's form): the root is minted by scratchDir under /tmp and STAMPED with this run's record; the end
+// is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — the dtach session's shell first, by its identity read
+// at its first word (an agent's end leaves a dtach session standing, by design), then every agent under the WHOLE root — each leg's own
+// folder too — by its own birth record (endDaemonsAndWait), then the root
+const tmp = scratchDir('agentd-sess');
+let dtachShell = null;
+process.on('exit', () => { try { if (dtachShell) endId(dtachShell, 'SIGKILL'); } catch { } try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 process.env.VIBESPACE_AGENTD_ROOT = path.join(tmp, 'agentd');
 process.env.VIBESPACE_NODE_MODULES = path.join(repo, 'node_modules');
 const dataDir = path.join(tmp, 'data');
@@ -111,12 +117,13 @@ console.log('— M1: dtach session SURVIVES a dropped connection (invariant #1) 
   if (!hasDtach) { console.log('  · SKIP (informational): dtach not installed'); }
   else {
     const sock = path.join(tmp, 'dtach.sock');
-    // dtach -c creates+attaches; run a marker shell that stays alive
-    const h = await dm.openSession({ cmd: 'dtach', args: ['-c', sock, '-E', '/bin/sh', '-c', 'echo DTACH_UP; sleep 60'], cols: 80, rows: 24 });
+    // dtach -c creates+attaches; run a marker shell that stays alive — it says its own pid ($$, kept through the exec), whose start is read at once
+    const h = await dm.openSession({ cmd: 'dtach', args: ['-c', sock, '-E', '/bin/sh', '-c', 'echo DTACH_UP $$; exec sleep 60'], cols: 80, rows: 24 });
     let out = '';
     h.onData = (buf) => { out += buf.toString('utf-8'); };
     await h.ready;
     await sleep(700);
+    dtachShell = idOf((out.match(/DTACH_UP (\d+)/) || [])[1]);
     check('dtach session created (marker seen)', verdictOf(out.includes('DTACH_UP')), JSON.stringify(out.slice(-80)));
     // drop the connection entirely — the daemon detaches the attach pty
     dm.stop();
@@ -131,7 +138,10 @@ console.log('— M1: dtach session SURVIVES a dropped connection (invariant #1) 
     await sleep(500);
     check('reattached to the surviving dtach session', !!h2, '');
     h2.kill();
-    try { execSync(`pkill -f ${sock}`, { stdio: 'ignore' }); } catch {}
+    // B-a2fc slice A2: ended by its own identity (its number AND its start), never by a pattern over the machine's command lines
+    const ended = endId(dtachShell, 'SIGTERM');
+    for (const t0 = Date.now(); dtachShell && PI.aliveIdentity(dtachShell) && Date.now() - t0 < 3000;) await sleep(50);
+    check('the dtach session is ended by its shell\'s own identity, and it is gone', gateOf(ended.ok) && !PI.aliveIdentity(dtachShell), JSON.stringify({ ended, dtachShell }));
     dm2.stop();
   }
 }
@@ -168,8 +178,6 @@ console.log('— daemon death fires onExit on open session handles (attach self-
 // copy of the bundle (the raw `process.env` base) as the control that hands
 // it down.
 console.log('— the daemon is a second holder: a cluster secret in the server env reaches neither the daemon nor its children —');
-const extraRoots = [];   // B-0bd4 U1: each leg's agent root — ended at exit by its own birth record
-const extraDaemons = [];   // pids to SIGTERM at exit (each leg has its own root)
 if (!fs.existsSync('/proc/self/environ')) {
   console.log('  · SKIP: no /proc — the environ assertions need procfs (Linux only)');
 } else {
@@ -256,7 +264,7 @@ if (!fs.existsSync('/proc/self/environ')) {
   const dm4 = new DeviceManager({ dataDir, bundlePath: bundle, version, nodeModules: path.join(repo, 'node_modules'), log: () => {} });
   dm4.installLocal();
   await dm4.connect();
-  const pid1 = readPid(root1); extraDaemons.push(pid1); extraRoots.push(root1);
+  const pid1 = readPid(root1);
   const denv1 = fs.readFileSync(`/proc/${pid1}/environ`, 'latin1');
   check('POSITIVE CONTROL: the daemon environ is readable and carries the canary', verdictOf(denv1.includes('VS_CANARY_KEEP=canary-1')));
   check('①  the daemon\'s OWN environ carries neither the name nor the secret (born sanitized)', !denv1.includes('VIBESPACE_INTEGRATION') && !denv1.includes(SECRET));
@@ -284,7 +292,7 @@ if (!fs.existsSync('/proc/self/environ')) {
     const up = await waitFor(() => fs.existsSync(path.join(root, 'state', 'agentd.sock')) && fs.existsSync(path.join(root, 'state', 'agentd.pid')), 8000);
     check(`${tag}: the hand-spawned daemon came up`, verdictOf(up));
     await dmX.connect();
-    const pid = readPid(root); extraDaemons.push(pid); extraRoots.push(root);
+    const pid = readPid(root);
     const denv = fs.readFileSync(`/proc/${pid}/environ`, 'latin1');
     check(`${tag}: FIXTURE CONTROL — this daemon really HOLDS the secret in its own environ`, verdictOf(denv.includes(`VIBESPACE_INTEGRATION_FAKE_APIKEY=${SECRET}`)));
     return dmX;
@@ -335,8 +343,6 @@ console.log('— lane device-node-version: the hello says the node the daemon ru
     const up = await waitFor(() => fs.existsSync(path.join(root, 'state', 'agentd.sock')) && fs.existsSync(path.join(root, 'state', 'agentd.pid')), 8000);
     check(`${tag}: the daemon came up`, verdictOf(up));
     await dmX.connect();
-    try { extraDaemons.push(Number(fs.readFileSync(path.join(root, 'state', 'agentd.pid'), 'utf8'))); } catch {}
-    extraRoots.push(root);
     await waitFor(() => seen.length > 0, 3000);
     dmX.stop();
     return seen[0] || null;
@@ -360,8 +366,7 @@ console.log('— lane device-node-version: the hello says the node the daemon ru
 }
 
 // restore version stamp + cleanup
-for (const r of extraRoots) { try { endAgent(path.join(r, 'state'), 'SIGTERM'); } catch {} }   // B-0bd4 U1: by each agent's own birth record
-endDaemonsAndWait(path.join(tmp, 'agentd'));
+endDaemonsAndWait(tmp);   // B-a2fc slice A2: the WHOLE root — each leg's own agent too, each by its own birth record, waited until it is gone
 // the daemon just got SIGTERM and may still be writing its state files while
 // the recursive rm walks the tree — ENOTEMPTY blocked a push (2.369.109);
 // rmSync retries on ENOTEMPTY/EBUSY when asked to

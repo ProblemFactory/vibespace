@@ -15,18 +15,22 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { endDaemonsAndWait } from './scratch.mjs';
+import { endDaemonsAndWait, scratchDir } from './scratch.mjs';
 import { agentdBundle } from './agentd-bundle.mjs';   // B-ba47's class: the daemon bundled at a stamp, nothing written under src/
 import { verdictOf } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(dir, '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-m34-'));
+// B-a2fc slice A2 (主开发 r15040, slice A1's form): the root is minted by scratchDir under /tmp and STAMPED with this run's record; the end
+// is armed BEFORE the first start — on exit and on SIGTERM, SIGINT and SIGHUP — and ends every agent under the WHOLE root by its own
+// birth record (endDaemonsAndWait), then the root
+const tmp = scratchDir('m34');
+process.on('exit', () => { try { endDaemonsAndWait(tmp); } catch { } try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 const AGENTD_ROOT = path.join(tmp, 'agentd');
 process.env.VIBESPACE_AGENTD_ROOT = AGENTD_ROOT;
 // discovery reads ~/.claude — point HOME at a fixture so the test is hermetic
@@ -59,9 +63,8 @@ const daemon = spawn(process.execPath, [path.join(AGENTD_ROOT, 'current', 'agent
 daemon.unref();
 // the EXCLUDED package's adversarial read: a first connect that fails under load makes connect() start a SECOND daemon with
 // daemonEnv(process.env) — so THIS process's HOME is the fake one from here (that daemon reads the fixture too, never the
-// user's ~/.claude), and every daemon of this root is ended at ANY exit, not only after the last leg
+// user's ~/.claude), and every daemon of this root is ended at ANY exit, not only after the last leg (the end armed at the mint above)
 process.env.HOME = fakeHome;
-process.on('exit', () => { try { endDaemonsAndWait(AGENTD_ROOT); } catch { } });
 await sleep(700);
 await dm.connect();
 
