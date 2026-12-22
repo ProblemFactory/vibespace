@@ -824,7 +824,7 @@ await leg('⑮', async () => {
       let r; try { const p = uh.ingestRemoteEvents('host-m', 'M', batchOf(1000, 5)); seen.push(p && typeof p.then === 'function' ? 'a promise' : 'an answer'); r = await p; seen.push('answered'); } finally { fs.promises.open = O; fs.appendFileSync = A; }
       return { seen: seen.join(' · '), onLoop, r: r && { appended: r.appended, ack: r.ack }, file: inFile(sh) };
     };
-    const NOSYNC = lanes("      try { await fh.datasync(); } catch (e) {", "      try { /* RED: written, not synced */ } catch (e) {", 'no-sync');
+    const NOSYNC = lanes("      await fh.appendFile(cut && cut.at !== st.size && !text.startsWith('\\n') ? '\\n' + text : text);\n      try { await fh.datasync(); } catch (e) {", "      await fh.appendFile(cut && cut.at !== st.size && !text.startsWith('\\n') ? '\\n' + text : text);\n      try { /* RED: written, not synced */ } catch (e) {", 'no-sync');
     const a = await order(null, 'tree'), ar = await order(NOSYNC, 'red');
     ok(a.seen === 'a promise · written · synced · answered' && a.onLoop === 0 && a.r.appended === 5 && a.r.ack === true && a.file.rows === 25, `⑮ (a) 5 rows: «${a.seen}», ${a.onLoop} appends made on the loop`, a);
     ok(ar.seen === 'a promise · written · answered', `⑮ (a) RED (a copy without the sync): «${ar.seen}» — acked before the disk has them`, ar);
@@ -975,6 +975,19 @@ await leg('⑮', async () => {
     const o = await owed(null, 'tree'), or = await owed(UNASKED, 'red');
     ok(o.first === 'EIO' && o.vouched === false && o.again === 'true/0/5' && o.third === 'true/0/5' && o.seen === 'synced · acked' && o.file.rows === 25 && o.file.ids === 25, `⑮ (k) the first batch written, its sync failed (${o.first}, unacked); sent again it is ${o.again.split('/')[2]} duplicates, and «${o.seen}» — once: a third time asks for no sync`, o);
     ok(or.again === 'true/0/5' && or.seen === 'acked', `⑮ (k) RED (nothing synced before the duplicates are answered): «${or.seen}» — the device lets go of rows no disk was asked to keep`, or);
+
+    // (l) HALF A ROW HOLDS NO REQUEST (the first gate's find, test-usage-commit-slices ⑯): an append cut short and then given a line end left
+    // the first bytes of a row — its id read there, the whole row sent again was «a duplicate», and a dedup pass took it out: in no reader's sum
+    const halfRow = (L, tag) => {
+      const { d, sh } = world('half-row-' + tag), whole = row(700), half = whole.slice(0, whole.length >> 1), at = (s) => L.ridAt(Buffer.from(s), 0, Buffer.byteLength(s));
+      fs.appendFileSync(sh, half + '\n' + whole + '\n');
+      L.runNow(L.dedupSteps(sh, { archiveDir: path.join(d, 'archive') }));
+      return { half: at(half), whole: at(whole) === JSON.parse(whole).rid, file: inFile(sh) };
+    };
+    const ANYHEAD = MK.load('src/usage-ledger-dedup.js', anchored(LD_SRC, 'if (buf[b - 1] === 125 && b - a > RID_HEAD.length', 'if (b - a > RID_HEAD.length', 'any-head'), 'any-head');
+    const hr = halfRow(LD, 'tree'), hrR = halfRow(ANYHEAD, 'red');
+    ok(hr.half === null && hr.whole && hr.file.ids === 21 && hr.file.torn === 1, `⑮ (l) half a row with a line end holds no request: the whole one after it stays through a dedup pass (${hr.file.ids} requests)`, hr);
+    ok(hrR.half !== null && hrR.file.ids === 20, `⑮ (l) RED (a row read by its first key alone): the half one holds the request and the whole one is taken out — ${hrR.file.ids} requests, one lost to every reader`, hrR);
   } finally { console.warn = said; console.log = log; }
 });
 

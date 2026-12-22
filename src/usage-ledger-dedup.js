@@ -47,10 +47,12 @@ const SHARD_RE = /^events-\d{4}-\d{2}\.ndjson$/;
 const RID_HEAD = Buffer.from('{"rid":"');
 
 /** The rid of one ledger line [a, b) of `buf` (no newline), or null (no rid / not JSON). The rows are JSON.stringify of an
- *  object whose first key is `rid` (both writers), so the fast path reads it without parsing; anything else is parsed. */
+ *  object whose first key is `rid` (both writers), so the fast path reads it without parsing; anything else is parsed. A WHOLE ROW ENDS
+ *  WITH ITS BRACE: half a row (an append cut short, then given a line end by the next one) starts with the same bytes and holds no
+ *  request — read by its first key it made the whole row sent again «a duplicate», in no reader's sum (B-574d). */
 function ridAt(buf, a, b) {
   while (a < b && buf[a] === 0) a++; // a zero-filled gap (a sparse or crash-truncated file) glued to the row's start
-  if (b - a > RID_HEAD.length && buf.compare(RID_HEAD, 0, RID_HEAD.length, a, a + RID_HEAD.length) === 0) {
+  if (buf[b - 1] === 125 && b - a > RID_HEAD.length && buf.compare(RID_HEAD, 0, RID_HEAD.length, a, a + RID_HEAD.length) === 0) {
     const s = a + RID_HEAD.length, line = buf.subarray(s, b);
     const q = line.indexOf(34); // the closing quote
     if (q > 0) { const bs = line.indexOf(92); if (bs < 0 || bs > q) return buf.toString('utf8', s, s + q); }

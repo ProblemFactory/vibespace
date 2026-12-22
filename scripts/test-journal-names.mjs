@@ -283,6 +283,7 @@ const CODE_NAME_CALLS = Object.freeze({
     'path.basename(file)': Object.freeze({ calls: 1, why: "a revoked grab's own image file (the screenshot file the grab wrote under the hub's folder) — a code name the hub made" }),
   }),
   'src/server/apps-ops-door.js': Object.freeze({ 'path.dirname(sock)': Object.freeze({ calls: 3, why: "the operator door's own socket folder, read through sock's one declaration (const sock = socketPath(home), dir = path.dirname(sock)): socketPath is the home's fixed door folder and socket name (DOOR_DIR_REL, SOCKET_NAME) — a path, the path half's (masked at the journal's doors), never a name a person gave; read as a name call only because dirname ends in «name» (B-ae8c, lane lg-vault-file, 主开发 r14381)" }) }),
+  'src/usage-ledger-dedup.js': Object.freeze({ 'path.basename(shard)': Object.freeze({ calls: 1, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (the line of an append that has waited past its bound: B-574d, lane bl-accounts)" }) }),
   'src/usage-hold-road.js': Object.freeze({
     'path.basename(shard)': Object.freeze({ calls: 6, why: "a ledger shard's own file name, events-YYYY-MM.ndjson — a month the ledger made, a code name (its index read, its remedy, its shape wait: B-ae8c, lane lg-vault-file, 主开发 r14381)" }),
     'path.basename(df)': Object.freeze({ calls: 2, why: "a hold's own disk file, events-YYYY-MM~<the machine's registry id>.<generation>.ndjson (HOLD_NAME_RE) — a name the hold road made (its mark's removal, an older generation's set)" }),
