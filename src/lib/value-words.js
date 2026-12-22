@@ -41,6 +41,11 @@ export const VALUE_SETS = Object.freeze({
     'storage-back': i18nKey('after its storage came back'),   // 主开发 r7317 (5): a run that waited on its folder's storage
     'identity-read': i18nKey('after VibeSpace could read when programs start here'),   // B-8e39: a start that waited for the hub to read how this machine tells a program's start
   }),
+  // a Stop that waits, by the code its answer carries (`waits`, src/jobs.js): the Background Work press and «Stop these too» say it — never a silent press
+  'stop-waits': Object.freeze({
+    record: i18nKey('The stop waits: its process record has not been read yet, so nothing is signalled until it reads. A VibeSpace restart before then forgets this stop: press Stop again.'),   // row B-1ec1 slice A (主开发 r14118 S1)
+    listing: i18nKey('The stop waits: this machine did not list its processes, so nothing is signalled yet. VibeSpace asks again by itself. A VibeSpace restart before then forgets this stop: press Stop again.'),   // 主开发 r15147 (4)
+  }),
   // an owner's act on an automation key (src/server/automation-engine.js) — the audit's verb column
   'vault-act': Object.freeze({
     'key.mint': i18nKey('created this key'), 'key.revoke': i18nKey('revoked this key'), 'key.grant': i18nKey('granted this key'),

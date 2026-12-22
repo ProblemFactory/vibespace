@@ -275,7 +275,7 @@ const F10a = async (JM) => {
 };
 const f10a = await F10a();
 ok(f10a && f10a.error === STOPERR && !f10a.stopped, 'F10: a remove-with-stop whose stop failed answers the stop\'s own words — never «stopped, not removed»', f10a);
-const STOPOK = 'const s = this.stop(job, { force: false }); if (s && s.error) return s; return { error: RM_PORTS_HELD_STOPPED';
+const STOPOK = 'const s = this.stop(job, { force: false }); if (s && s.error) return s; if (s && s.waits === \'listing\') return this._rmWaits(job); return { error: RM_PORTS_HELD_STOPPED';
 const f10ared = await F10a(loadJM(anchored(JSRC, STOPOK, "const s = this.stop(job, { force: false }); if (s && s.code === 'hub-is-main') return s; return { error: RM_PORTS_HELD_STOPPED", 'stop-said'), 'stop-said'));
 ok(f10ared && f10ared.stopped === true, 'RED CONTROL F10: the stop\'s own error read only for hub-is-main (in a copy, the follow\'s form) — the words say «stopped» when it was not', f10ared);
 const F10b = async (JM) => {

@@ -6383,6 +6383,7 @@ export default {
   "Stopping 1 background job": "バックグラウンドジョブを 1 件止めています",
   "Stopping {n} background jobs": "バックグラウンドジョブを {n} 件止めています",
   "Could not stop {n} of these background jobs: {error}": "このうち {n} 件のバックグラウンドジョブを止められませんでした：{error}",
+  "{n} of these background jobs — {words}": "このうち {n} 件のバックグラウンドジョブ：{words}",
   "Background jobs keep running: {n}": "バックグラウンドジョブは動き続けています：{n} 件",
   "Background Work notifications for this conversation were dropped — {cap} were already waiting, the most it keeps": "この会話のバックグラウンド作業の通知が破棄されました — すでに上限の {cap} 件が待っていました",
   "{n} dropped, never delivered (from: {jobs}). The {cap} still waiting reach the agent with its next turn; the Background Work panel lists them.": "{n} 件を破棄し、届けていません（送信元：{jobs}）。待っている {cap} 件はエージェントの次のターンで届きます。バックグラウンド作業パネルに一覧があります。",

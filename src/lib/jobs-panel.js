@@ -12,7 +12,7 @@ import { storageRefusalText } from './mount-page-verdicts.js'; // 主开发 r817
 import { showUnlock } from './vault-unlock.js'; // lane vault-job-approval: a job waiting for the vault offers the unlock
 import { takeBackJob } from './vault-job-row.js'; // …and its card's ✕ on an approved entry = the Vault row's (take back + stop)
 import { stampAt as when, clockOf, ago, stampAt, durationMark, markAgo } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { valueWord } from './value-words.js'; // lane ui-language: a job's state / access / end / start in words (the walk's jobs-2 / jobs-6)
+import { valueWord, hasWord } from './value-words.js'; // lane ui-language: a job's state / access / end / start in words (the walk's jobs-2 / jobs-6)
 import { marked } from 'marked';
 import { sanitizeHtml } from './safe-html.js';
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: a panel's ```mermaid fence draws
@@ -179,8 +179,7 @@ async function jobAction(app, j, act, refresh) {
     return;
   }
   if (!r?.error && r?.code === 'waiting-disk') showToast(t('Not started yet: waiting for the disk — it starts once, when the storage answers.'));   // 主开发 r10007: the wait told, never a silent «starting»
-  if (!r?.error && r?.waits === 'record') showToast(t('The stop waits: its process record has not been read yet, so nothing is signalled until it reads. A VibeSpace restart before then forgets this stop: press Stop again.'));   // row B-1ec1 slice A (主开发 r14118 S1): a Stop that waits for its run's process record — never a silent press
-  if (!r?.error && r?.waits === 'listing') showToast(t('The stop waits: this machine did not list its processes, so nothing is signalled yet. VibeSpace asks again by itself. A VibeSpace restart before then forgets this stop: press Stop again.'));   // 主开发 r15147 (4): a Stop whose signal met a listing that did not answer
+  if (!r?.error && hasWord('stop-waits', r?.waits)) showToast(valueWord('stop-waits', r.waits, t));   // a Stop that waits (row B-1ec1 slice A, 主开发 r14118 S1; r15147 (4)) — never a silent press
   if (r?.error) showToast(r.error, { type: 'error' });
   refresh?.();
 }

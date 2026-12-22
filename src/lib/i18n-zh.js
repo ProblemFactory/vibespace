@@ -6384,6 +6384,7 @@ export default {
   "Stopping 1 background job": "正在停止 1 个后台任务",
   "Stopping {n} background jobs": "正在停止 {n} 个后台任务",
   "Could not stop {n} of these background jobs: {error}": "其中 {n} 个后台任务无法停止：{error}",
+  "{n} of these background jobs — {words}": "其中 {n} 个后台任务——{words}",
   "Background jobs keep running: {n}": "后台任务仍在运行：{n} 个",
   "Background Work notifications for this conversation were dropped — {cap} were already waiting, the most it keeps": "这个对话的后台任务通知被丢弃了 — 已有 {cap} 条在等，这是上限",
   "{n} dropped, never delivered (from: {jobs}). The {cap} still waiting reach the agent with its next turn; the Background Work panel lists them.": "丢弃 {n} 条，从未送达（来自：{jobs}）。仍在等的 {cap} 条会在 agent 的下一轮送达；后台任务面板列出了它们。",

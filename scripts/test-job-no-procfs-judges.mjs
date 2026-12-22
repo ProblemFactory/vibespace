@@ -267,28 +267,42 @@ const [[eM, eMR, eF, eFR], [eO, eW, eWR, eP, ePR]] = await Promise.all([
 // through the pace, a door first uses this turn's listing; R4 the pace starts only when a listing was asked and gave nothing, a stamp
 // unread on a good listing is marked (no listing a tick); R5 a vault value's revoke over «not read» leaves its stop owed and tells
 // the owner once; R6 the wrapper's number with another start text is «not read» ════════
+/** 主开发 r15165 (its red at c7bf6339e, a loaded machine): THE STOP IS JUDGED BY ITS FACT, never by a window from its press — the engine's own
+ *  passes, each awaited, until the wrapper has ended; a stop whose signal rides its intent's landing is waited for, and one whose signal went
+ *  out is waited for its end. The product's own bounds (the listing's 3 s, the intent's 2 s) add up past any short window on such a machine.
+ *  `max`: a red's — so many whole passes with nothing in flight and nothing signalled IS its fact */
+async function endsByPasses(w, { max = Infinity } = {}) {
+  const job = w.job(0), run = w.run(0), c = w.ws[0].w, t = Date.now(), gone = () => c.exitCode != null || c.signalCode != null; let n = 0;
+  while (!gone() && Date.now() - t < 30000) {
+    if (run._termPending) { await until(() => gone() || !run._termPending, 30000); continue; }
+    if (job._termAt) { await ended(c, 30000); break; }
+    if (n++ >= max) break;
+    await sleep(5); await w.jm._sweep().catch(() => { });
+  }
+  return gone();
+}
 // R2 (PLACED: a Stop accepted before its stamp existed — its pending mark): the door's listing «did not answer» once, then answers
-async function owedStopScene(JM, tag) {
+async function owedStopScene(JM, tag, red = false) {
   const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0);
   job._stopRequested = true; job.desiredUp = false;
   let n = 0; w.jm.d.hubListing = (rows) => (++n === 1 ? null : rows);
   await w.jm._sweep().catch(() => { });
   const kept = !!job._stopRequested;
-  await sleep(5); await w.jm._sweep().catch(() => { });
-  const out = { kept, signalled: await ended(w.ws[0].w, 4000) };
+  const signalled = await endsByPasses(w, red ? { max: 3 } : {});
+  const out = { kept, signalled };
   await w.end();
   return out;
 }
 // R5: a vault value taken back while the door's listing does not answer — the stop owed, the owner told ONCE; the listing answers: it stops
-async function revokeScene(JM, tag) {
+async function revokeScene(JM, tag, red = false) {
   const w = await fbWorld(JM, tag, { extra: { doorRetryMs: 1 } }), job = w.job(0);
   const told = []; const N0 = w.jm._notifyOwner.bind(w.jm); w.jm._notifyOwner = (j, ev) => { told.push(ev && ev.what); return N0(j, ev); };
   await w.jm.pressReady(job);   // row B-1ec1 slice A (主开发 r14247): a running job's record answered (its passes keep it) — the revoke meets the LISTING's road, not the record's wait
   let n = 0; w.jm.d.hubListing = (rows) => (++n === 1 ? null : rows);
   const r = w.jm.vaultRevoked(job.id, 'its vault value was taken back');
   const owed = !!job._stopRequested;
-  await sleep(5); await w.jm._sweep().catch(() => { });
-  const out = { r, owed, told: told.filter((t) => /it still runs/.test(String(t || ''))), signalled: await ended(w.ws[0].w, 4000) };
+  const signalled = await endsByPasses(w, red ? { max: 3 } : {});
+  const out = { r, owed, told: told.filter((t) => /it still runs/.test(String(t || ''))), signalled };
   await w.end();
   return out;
 }
@@ -324,8 +338,8 @@ function r6Of(PIx) {
 }
 T('§12 r13954 round 312\'s cures');
 const [oS, oSR, rV, rVR] = await Promise.all([   // r13954: four worlds AT ONCE (each its own engine; no placed row)
-  owedStopScene(REAL, 'owed-stop'), owedStopScene(FBJ([["'the stop', hm === 'unread'); if (hm !== 'unread') delete job._stopRequested; return false; }", "'the stop', hm === 'unread'); delete job._stopRequested; return false; }   /* RED: 83fb55601's delete */", "r13954 R2 the delete"]], 'owed-stop-red'), 'owed-stop-red'),
-  revokeScene(REAL, 'revoke'), revokeScene(FBJ([["    if (s && s.code === 'hub-is-main' && s.unread) {", "    if (false) {   /* RED: 83fb55601's revoke (nothing owed, nothing told) */", "r13954 R5 the revoke"]], 'revoke-red'), 'revoke-red'),
+  owedStopScene(REAL, 'owed-stop'), owedStopScene(FBJ([["'the stop', hm === 'unread'); if (hm !== 'unread') delete job._stopRequested; return false; }", "'the stop', hm === 'unread'); delete job._stopRequested; return false; }   /* RED: 83fb55601's delete */", "r13954 R2 the delete"]], 'owed-stop-red'), 'owed-stop-red', true),
+  revokeScene(REAL, 'revoke'), revokeScene(FBJ([["    if (s && s.code === 'hub-is-main' && s.unread) {", "    if (false) {   /* RED: 83fb55601's revoke (nothing owed, nothing told) */", "r13954 R5 the revoke"]], 'revoke-red'), 'revoke-red', true),
 ]);
 const pR = await pressScene(REAL, 'press'), pRR = await pressScene(FBJ([["    if (!heldRows && !press && this._doorUnreadAt && now() - this._doorUnreadAt < pace) return unread('hub');", "    if (this._doorUnreadAt && now() - this._doorUnreadAt < pace) return unread('hub');   /* RED: 83fb55601's pace binds every door */", "r13954 R3 the press paced"]], 'press-red'), 'press-red');   // one after another: each counts its own reads
 const qS = await paceStartScene(REAL, 'pace-start'), qSR = await paceStartScene(FBJ([["    if (a && !rows) this._doorUnreadAt = now();", "    if (!c.read && !rows) this._doorUnreadAt = now();   /* RED: 83fb55601's start of the pace */", "r13954 R4 no listing asked"]], 'pace-start-red'), 'pace-start-red'), qMR = await paceStartScene(FBJ([["      if (!c.read) m.set(key, now()); else m.delete(key);", "      m.delete(key);   /* RED: no mark — a listing every tick */", "r13954 R4 the stamp mark"]], 'stamp-mark-red'), 'stamp-mark-red');

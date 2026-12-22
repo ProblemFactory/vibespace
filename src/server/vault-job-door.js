@@ -612,8 +612,12 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
   // it stands: synchronous, its boolean and its words) the door awaits the records of each job it stops and of each live child of a schedule
   // (the engine's vaultReady, inside the records' bound — never longer): «the job is stopped» is said only of a stop made. Nothing owed: at once,
   // as before. `fail`: what a count answers if the act threw after the wait (said in the journal) — revoke's own answers leave a throw to the route
-  const afterReady = (ids, fn, fail) => {
+  // 主开发 r15165 (e): …and a stop whose signal still waits for the machine's list (known at its intent's landing: the engine's vaultStopWaits, null
+  // where nothing is waited for) is not «stopped» in the person's answer; a count is handed back as it is
+  const signalled = (ids, a) => { const w = a && a.stopped === true && jm && typeof jm.vaultStopWaits === 'function' ? jm.vaultStopWaits(ids[0]) : null; return w ? w.then((waits) => (waits ? { ...a, stopped: false } : a)) : a; };
+  const afterReady = (ids, act, fail) => {
     const p = jm && typeof jm.vaultReady === 'function' ? jm.vaultReady(ids) : null;
+    const fn = () => signalled(ids, act());
     if (!p) return fn();
     const q = p.then(fn, fn);
     return fail === undefined ? q : q.catch((e) => { log(`[vault-job] a take-back after its records' wait failed (${(e && e.code) || (e && e.name) || 'an error'})`); return fail; });   // r14484 (3): the error's code, else its name — never its message
