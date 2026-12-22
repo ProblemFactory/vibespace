@@ -59,7 +59,7 @@ const SEAL = `sandbox ${SEALED_SANDBOX}`;
 /** r12270: the REPLY of every name lookup of both roads is bounded (the mint's judge, the own road's, the dialling agent's). r12346 S5:
  *  the resolver's own work is not — a name that never answers holds one of the shared pool's threads until the resolver gives up */
 const LOOKUP_MS = 5000;
-/** r12346 W3: a page's socket the site has not answered is ended plainly after this (the sealed road's until its handshake head, its first write) */
+/** r12346 W3: a page's socket the site has not answered is ended plainly after this, on both roads */
 const SOCKET_ANSWER_MS = 30000;
 /** r12346 W2: the package's socket road prints a failed upstream's WHOLE error to the journal (lib/websockets.js onError): the site's
  *  name, its address and port in it. A dialling agent's error reaches the package reduced to its CODE (the roads read nothing else) */

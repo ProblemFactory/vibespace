@@ -395,9 +395,10 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
   // arguments). The hub takes that listener off and says nothing of a failure that has a code, as on every other road of the proxy; and the
   // dialling agents' errors are reduced to their code before anybody hears them. RED: a copy without both (the refused connection's address
   // and port in the package's journal line).
-  const journalOf = async (Pm) => {
-    const said = [], ce = console.error;
-    console.error = (...a) => { said.push(require('util').inspect(a, { depth: 4 })); };
+  const journalOf = async (M) => {
+    const said = [], ce = console.error, line = (...a) => { said.push(require('util').inspect(a, { depth: 4 })); };
+    const Pm = M.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: { log: line, info: line, warn: line, error: line } });   // the hub's own words and the package's
+    console.error = line;
     try {
       const s = await bindRoad(Pm), port = s.address().port, pp = Pm.mint('view-journal', '127.0.0.1');
       await sockAsk(port, `/sealed/${pp}/http://site.test:${DEAD}/ws`); await sockAsk(port, `/sealed/${pp}/http://evil.test:${SP}/ws`);
@@ -406,11 +407,11 @@ const closedIn = (s, ms = 3000) => { try { s.closeAllConnections?.(); } catch { 
     const all = said.join('\n');
     return { lines: said.length, names: ['site.test', 'evil.test', `127.0.0.1:${DEAD}`, `:${DEAD})`, `:${DEAD}\n`, PUB].filter((x) => all.includes(x)) };
   };
-  const jn = await journalOf(PPM.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet }));
+  const jn = await journalOf(PPM);
   ok('P1 second follow W2 (r12346): a sealed socket whose upstream is refused or judged own leaves no line in the journal — no site name, no address, no port', jn.lines === 0 && jn.names.length === 0, JSON.stringify(jn));
   const SRCW2 = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
   const loud = MUP.load('src/server/proxy-pass.js', anchored(anchored(SRCW2, '    let over = false;\n', '    return;\n    let over = false;\n', 'the hub\'s own end'), 'const quietErrors = (s) => {', 'const quietErrors = (s) => s; const quietErrorsWas = (s) => {', 'the reduced errors'), 'p1f2-loud');
-  const jnRed = await journalOf(loud.create({ Unblocker, lookup, dial, hubAddrs: () => [], now: () => clock, log: quiet }));
+  const jnRed = await journalOf(loud);
   ok('RED CONTROL (the package\'s socket road alone, the errors not reduced, in a copy): the refused connection\'s address and port stand in the package\'s journal line', jnRed.names.includes(`127.0.0.1:${DEAD}`), JSON.stringify(jnRed));
   // W3: A SITE THAT ANSWERS THE SOCKET ASK WITH A PLAIN ANSWER (no handshake): the package neither writes nor ends the browser's socket;
   // the hub ends it at once, with the site's status and nothing else of its answer (the bound here is the shipped half minute, the leg waits

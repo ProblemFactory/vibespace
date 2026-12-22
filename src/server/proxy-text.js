@@ -130,11 +130,12 @@ function heldFrom(s) {
   return gap >= 4 && s.slice(gap - 4, gap) === 'url(' ? gap - 4 : word - 1;
 }
 /** a word without an end is cut near its own end. Best just before a quote, a «)» or a «\»: an address ends there, and the package's step for cookies,
- *  which comes next, needs each one whole; but not where the sign belongs to what stands before it («="», «("», «/"»). Else where none begins: the
+ *  which comes next, needs each one whole, however long it is (what waits is looked over whole; what is left after the cut has no
+ *  such sign to its end's last characters, so no character is looked at more than a few times); but not where the sign belongs to what stands before it («="», «("», «/"»). Else where none begins: the
  *  first characters of each have a quote, a «=» or a «(» within eight of them */
 function cutAt(s) {
   const last = s.length - 32, inPair = (c) => (s.charCodeAt(c) & 0xfc00) === 0xdc00;
-  for (let c = last; c > last - 4096 && c > 8; c--) if ('"\')\\'.includes(s[c]) && !'=(/'.includes(s[c - 1])) return c;
+  for (let c = last; c > 8; c--) if ('"\')\\'.includes(s[c]) && !'=(/'.includes(s[c - 1])) return c;
   for (let c = last; c > last - 4096 && c > 8; c--) if (!inPair(c) && !/["'=(]/.test(s.slice(c - 8, c + 8))) return c;
   return inPair(last) ? last - 1 : last;
 }
