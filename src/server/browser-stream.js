@@ -479,6 +479,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     Promise.resolve().then(() => keeper.agentTabFollow({ target: relay.target, targetId: want, stillWanted })).catch((e) => ({ ok: false, error: String(e && e.message) })).then((r) => {
       relay.following = false;
       if (relays.get(relay.key) !== relay) return;
+      if (relay.moves) freshOwed(relay); // r15455 (2): the view moved to another driver while this was out: its first picture was held for this tab (followHolds) and dropped — a still page sends no second
       if (r && !r.ok && r.code === 'superseded') { relay.followTo = null; if (relay.anchor && anchorWas && relay.moves === move0) relay.anchor = anchorWas; log.log?.(`[browser-live] ${relay.key}: the move to ${want.slice(0, 8)} was dropped — the agent's own tab verb came first`); judgeFollow(relay, 'a newer report, after a dropped move'); return; } // r8117 (3): the newer report is judged at once
       // M2 (r7948): A MOVE THAT FAILED IS SAID, and the reported tab is forgotten — the next press is judged by what stands (refused
       // by name, or the hidden-hung road), never «moving» again for a move that cannot come
@@ -743,7 +744,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       // the stream being opened beside this one, the tab found gone / not listed and how many asks it still has; `moved` = a move whose new
       // stream has not named its tab yet; `moves` tells a read begun before a move; `flying` = the acts written and not answered yet
       // r15416: `movedSeq` = the last picture before the move (unseenBy); `upAt` = when the present stream opened, `cmdAt` = the last command it mirrored (noteAgentVerb)
-      driver: { asking: false, askedAt: 0, timer: null, next: null, gone: null, far: null, farTimer: null, mute: null, muteTimer: null }, moved: null, moves: 0, movedSeq: 0, upAt: 0, cmdAt: 0, flying: new Set(),
+      driver: { asking: false, askedAt: 0, timer: null, next: null, gone: null, far: null, farTimer: null, mute: null, muteTimer: null, unnamed: false }, moved: null, moves: 0, movedSeq: 0, upAt: 0, cmdAt: 0, flying: new Set(),
       acts: null, actSeq: 0, actTimer: null, // BROWSE YOURSELF: the user's input → ACTS on the taps (humanActStep's state, the synthetic ids, the burst flush)
       bg: { state: null, targetId: null, since: 0, checkedAt: 0, busy: false, pollTimer: null, pollBusy: false, polled: false }, bgTimer: null, lastBg: null, // lane browser-windows (U0b): the tab on show paints nothing (a background tab of its window) — said + polled
       lastOwners: null, ownersTimer: null, ownersBusy: false, ownersAgain: false, // lane browser-resume C: the tab row's `tab-owners` (judged by the keeper after a `tabs` record, debounced)
@@ -866,13 +867,13 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       activeTab: '', activeUrl: '', activeTarget: null, lastUrl: '', navAt: 0, lastUpFrameAt: 0, since: now(), upAt: now(), cmdAt: 0, thawAskedFor: null, cmds: new Map() });
     if (relay.anchor && !relay.personTab) relay.anchor = S.takeoverAnchor(null, now());
     if (!relay.following) relay.followTo = null; // a follow that ended on the old stream holds no picture of the new one
-    d.gone = null; d.far = null; d.mute = null; if (d.muteTimer) { clearTimeout(d.muteTimer); d.muteTimer = null; }
+    d.gone = null; d.far = null; d.mute = null; d.unnamed = false; if (d.muteTimer) { clearTimeout(d.muteTimer); d.muteTimer = null; }
     const m = { tabs: false, url: false, frame: null, timer: null };
     relay.moved = m;
     m.timer = setTimeout(() => settleMoved(relay, m), driverHoldMs); if (m.timer.unref) m.timer.unref();
     // r15416 (c): the taps are told BEFORE anything of the new stream — a step whose after picture is owed never takes the new driver's
     const mv = { type: 'tap-moved', why };
-    for (const fn of [...relay.taps]) { try { fn(mv, null, relay); } catch (e) { log.warn?.(`[browser-live] ${relay.key}: tap failed — ${e && e.message}`); } }
+    for (const fn of [...relay.taps]) { try { fn(mv, null, relay); } catch (e) { log.warn?.(`[browser-live] ${relay.key}: tap failed — ${(e && (e.code || e.name)) || 'an error'}`); } }
     if (old.readyState === 0) broadcast(relay, { type: 'status', state: 'upstream-open' }); // the first upstream had not opened yet: its own «open» will never be said
     pushMaxFps(relay, true); armDialogs(relay);
     log.log?.(`[browser-live] ${relay.key}: another driver serves this session (port ${was} → ${port}; ${why}) — the view moved to it with ${relay.viewers.size} viewer(s) and ${relay.taps.size} tap(s), mode ${relay.mode}`);
@@ -900,8 +901,11 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (relays.get(relay.key) !== relay) return;
     if (!m.url && relay.activeUrl) onUpstream(relay, JSON.stringify({ type: 'url', url: relay.activeUrl }), false);
     if (m.frame) onUpstream(relay, m.frame, false);
-    else if (relay.activeTarget || relay.activeUrl) { relay.navAt = now(); armFresh(relay); } // a stream that named no tab yet: whose picture would be asked is not known
+    else freshOwed(relay);
   }
+  /** r15455 (1) / (2): A PICTURE IS OWED — the gate (unseenBy) is shut and the page may be still: one fresh picture, unless the stream sends its own
+   *  meanwhile. No tab named yet ⇒ whose picture would be asked is not known: remembered, and asked once when a `tabs` record names one (onUpstream). */
+  function freshOwed(relay) { relay.driver.unnamed = !relay.activeTarget; if (relay.activeTarget && !relay.lastFrame) { relay.navAt = now(); armFresh(relay); } }
   /** THE TAB ON SHOW IS GONE (the browser's own target list has no such tab — never a page that does not answer): nothing is said of a
    *  hang; the fact asks which driver serves the session, once a tab (again only after an ask that failed, DRIVER_FACT_TRIES in all). */
   function tabGone(relay, id) {
@@ -990,6 +994,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (msg.type === 'command') { relay.cmdAt = t; relay.driver.mute = null; } // r15413 (i): this stream mirrors a command — its driver serves the session, a later silence is a new fact
     if (cls !== 'frame' && noteViewportCommand(relay, msg, t)) return; // lane S4: the mirror of OUR `set viewport` (+ its launch pair) — never a viewer's "running", never a tap's
     notePicture(relay, msg, cls);
+    if (relay.driver.unnamed) { if (cls === 'frame') relay.driver.unnamed = false; else if (relay.activeTarget) freshOwed(relay); } // r15455 (1): the hold ended with no tab named — named now (or the stream's own picture came)
     if (cls === 'frame') { relay.frameSeq++; relay.lastUpFrameAt = t; if (!relay.firstFrameAt) relay.firstFrameAt = t; if (relay.bg.state) { const b = relay.bg; b.frameTimes = [...(b.frameTimes || []), t].slice(-16); recheckBackground(relay); } } // lane browser-windows: a frame while a background verdict stands is RE-ASKED (a hidden tab can still send a stray frame — the heavy leg's popup); verify r1 ④: the frame instants are kept — a tab that PAINTS clears it whatever the page says
     else if (msg.type === 'url') noteNavigation(relay, typeof msg.url === 'string' ? msg.url : '');
     // row B-0e4a (主开发 r4319, L2): the relay's own picture state above keeps the page's own address (the viewport read finds the
@@ -1240,7 +1245,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
    *  gate + trail, the taps) — unless the stream's own frame arrived meanwhile. Never throws; one at a time. */
   function captureFresh(relay, why) {
     if (!keeper || typeof keeper.freshFrameFor !== 'function' || relay.freshBusy || relay.moved || !relay.upstream || relay.upstream.readyState !== 1) return;
-    if (relay.moves && !relay.activeTarget && !(relay.activeUrl || lastUrlOf(relay))) return; // r15416 (a): after a move, a picture is asked only of a tab the new stream named
+    if (relay.moves && !relay.activeTarget) return; // r15416 (a), r15455 (3): after a move a picture is asked only of a tab the new stream named BY ITS ID — an address alone may be another tab's
     relay.freshBusy = true;
     const askedAt = now(), move0 = relay.moves; // r15380: a picture asked before a move is the old tab's
     Promise.resolve().then(() => keeper.freshFrameFor(relay.target, { activeUrl: relay.activeUrl || lastUrlOf(relay), targetId: relay.activeTarget || null, avoid: deadTabsOf(relay) })).catch((e) => ({ ok: false, error: String(e && e.message) })).then((r) => {
@@ -1250,7 +1255,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       if (!r || !r.ok) { log.warn?.(`[browser-live] ${relay.key}: a fresh frame could not be taken (${r && r.error}) — the view says it is waiting`); return; }
       if (followHolds(relay)) return; // row B-1202 (4): a move of the hub's is landing — the first frame after it is the new tab's
       // r15416 (a): the read falls back to another page where the tab it was asked of is not there — never taken for the tab on show after a move, or once that tab is known gone
-      if ((relay.moves || relay.driver.gone) && r.targetId && relay.activeTarget && String(r.targetId).toUpperCase() !== String(relay.activeTarget).toUpperCase()) { log.log?.(`[browser-live] ${relay.key}: a fresh picture was another tab's than the one on show — not shown`); return; }
+      if ((relay.moves || (relay.driver.gone && relay.activeTarget)) && String(r.targetId || '').toUpperCase() !== String(relay.activeTarget || '').toUpperCase()) { log.log?.(`[browser-live] ${relay.key}: a fresh picture was another tab's than the one on show — not shown`); return; }
       if (why === 'navigation' && relay.lastUpFrameAt > askedAt) return; // the stream's own picture came meanwhile
       const sz = S.jpegSize(r.data);
       const rec = { type: 'frame', data: r.data, metadata: { deviceWidth: Number(r.clientWidth) || (sz && sz.width) || 0, deviceHeight: Number(r.clientHeight) || (sz && sz.height) || 0, pageScaleFactor: 1, offsetTop: 0, scrollOffsetX: 0, scrollOffsetY: 0, timestamp: now(), fresh: why } };

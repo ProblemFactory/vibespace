@@ -316,6 +316,46 @@ async function inFlight(mod) {
   w.end(); O.close(); N.close();
 }
 
+/** A PERSON BEFORE A SHUT GATE ON A STILL PAGE (r15455): the new stream sends no picture that goes out — the hub asks the page for ONE, of a tab the stream
+ *  named by its id. `named` = the hold ended with no tab, named later; `follow` = its first picture was held for a follow that then failed; `address` = its
+ *  row carries an address and no id: nothing is asked, by no road. */
+async function stillPage(mod, how) {
+  const asked = [], O = await oldDriver({ tabs: tabsRec([OLD_TAB, OLD_URL, true], [THIRD, 'https://third.example/', false]) }), N = await newDriver({ mute: true });
+  let fail = null;
+  const w = await world({ mod, opts: { driverHoldMs: 60 }, keeper: {
+    freshFrameFor: async (_t, o) => { asked.push(o.targetId); return { ok: true, data: pic('asked for'), clientWidth: 10, clientHeight: 10, targetId: o.targetId || THIRD }; },
+    agentTabFollow: () => new Promise((r) => { fail = () => r({ ok: false, code: 'stand_in' }); }) } }); w.serve = O.port;
+  const v1 = await w.view(); await until(() => v1.got.some(isPic('old'))); v1.send({ type: 'takeover' }); await until(() => v1.got.some((m) => m.type === 'mode-ack'));
+  const r = w.relay(), press = async (rid) => { v1.send(click(rid)); await until(() => v1.receipts().some((m) => m.rid === rid)); return (v1.receipts().find((m) => m.rid === rid) || {}).code || 'landed'; };
+  w.past();
+  if (how === 'follow') { w.br.noteAgentTab({ browserKey: KA, profileId: P1, targetId: THIRD }); await until(() => fail); }
+  w.serve = N.port; await w.view(); await until(() => r.port === N.port && N.conns.size === 1);
+  if (how === 'follow') { N.say(tabsRec([NEW_TAB, NEW_URL, true]), { type: 'url', url: NEW_URL }, frameRec('held')); await until(() => r.stats.followHeld === 1 && !r.moved); }
+  else await until(() => !r.moved);
+  const shut = await press(1), before = asked.length;
+  if (how === 'follow') fail();
+  if (how === 'named') N.say(tabsRec([NEW_TAB, NEW_URL, true]));
+  if (how === 'address') { N.say({ type: 'tabs', tabs: [{ tabId: 't1', title: 'now', url: NEW_URL, active: true }] }); await until(() => r.activeUrl === NEW_URL); v1.send({ type: 'refresh' }); await until(() => asked.length > 0, mod === BR ? 40 : 4000); }
+  await until(() => v1.got.some(isPic('asked for')), how === 'address' ? (mod === BR ? 40 : 4000) : mod === BR ? 6000 : 1300);
+  const p2 = await press(2); // after the refresh on the same socket: what it would have asked is asked by now
+  const out = { shut, before, asked: asked.slice(), seen: v1.got.some(isPic('asked for')), held: v1.got.some(isPic('held')), press: p2 }; out.landed = !!(await until(() => N.acts.length > 0, out.press === 'landed' ? 4000 : 20));
+  if (how === 'address') { N.say(frameRec('its own')); await until(() => v1.got.some(isPic('its own'))); out.own = await press(3); }
+  w.end(); O.close(); N.close();
+  return out;
+}
+{
+  const nobody = M.load(BRIDGE, anchored(bsrc, '  function freshOwed(relay) { ', '  function freshOwed(relay) { if (relay) return; ', 'r15455 RED (1) (2): a picture owed and asked by nobody'), 'owed-by-nobody');
+  const loose = M.load(BRIDGE, anchored(anchored(bsrc, '    if (relay.moves && !relay.activeTarget) return;', '    if (relay.moves && !relay.activeTarget && !relay.activeUrl) return;', 'r15455 RED (3): an address is enough to ask'),
+    "if ((relay.moves || (relay.driver.gone && relay.activeTarget)) && String(r.targetId || '')", "if (relay.moves && r.targetId && relay.activeTarget && String(r.targetId || '')", 'r15455 RED (3): both ids needed to compare'), 'address-is-enough');
+  const [named, follow, address, namedRed, followRed, addressRed] = await Promise.all([stillPage(BR, 'named'), stillPage(BR, 'follow'), stillPage(BR, 'address'), stillPage(nobody, 'named'), stillPage(nobody, 'follow'), stillPage(loose, 'address')]);
+  const opened = (x) => x.shut !== 'landed' && x.before === 0 && x.asked.join() === NEW_TAB && x.seen && x.press === 'landed' && x.landed, stuck = (x) => x.asked.length === 0 && !x.seen && x.press === 'moved_unseen' && !x.landed;
+  ok(opened(named), 'the hold ended with NO TAB NAMED, and the stream names it later on a still page: one fresh picture is asked, of that tab, it goes out, and the next click lands', named);
+  ok(opened(follow) && !follow.held, 'a FOLLOW in flight across the swap that then fails: the new stream\'s first picture was held for it and dropped — one fresh picture of the tab on show is asked, and the next click lands', follow);
+  ok(stuck(address) && address.own === 'landed', 'a new stream whose row carries an ADDRESS AND NO ID (an old release): no picture is asked by any road, the click is refused; its own picture opens the gate', address);
+  ok(stuck(namedRed) && stuck(followRed), 'RED (a picture owed, asked by nobody): both persons stand before a shut gate', { namedRed, followRed });
+  ok(addressRed.seen && addressRed.press === 'landed', 'RED (an address is enough): another tab\'s picture is shown as this one\'s and the click lands unseen', addressRed);
+}
+
 // ═══ ④ WHAT DOES NOT MOVE ═════════════════════════════════════════════════════
 console.log('— ④ the same port does nothing; a failed ask keeps the old one; facts at once make one ask');
 {
@@ -623,12 +663,13 @@ async function swapped(tmod, tag) {
   O.say(cmd('pictured'), res('pictured'), frameRec('old after'), cmd('owed'), res('owed'), cmd('unanswered'));   // a picture after its result · none yet · no result either
   await until(() => w.relay().lastFrame && w.relay().lastFrame.includes(pic('old after')) && w.relay().cmds.has('unanswered'));
   w.past(); w.serve = N.port; w.br.noteAgentTab({ sessionId: 'sess-a', browserKey: KA, profileId: P1, targetId: NEW_TAB });
-  await until(() => N.conns.size === 1 && w.relay().port === N.port); const late = Date.now() - t0 > 1200;
+  const flying = () => tr.inFlightFor({ sessionId: 'sess-a', browserKey: KA, profileId: P1, at: w.now() }).map((x) => x.id).join(), inAir = [flying()];
+  await until(() => N.conns.size === 1 && w.relay().port === N.port); inAir.push(flying()); const late = Date.now() - t0 > 1200;
   N.say(tabsRec([NEW_TAB, NEW_URL, true]), { type: 'url', url: NEW_URL }, cmd('first'), res('first')); await sleep(430); N.say(frameRec('new after'));
   await until(() => steps().length === 4, tmod ? 400 : 4000); await sleep(20);
   const all = steps(), of = (e) => (e ? { url: e.url, ok: e.ok, before: e.before ? bytes(e.before) : null, after: e.after ? bytes(e.after) : null } : null);
   try { tr.shutdown?.(); } catch { /* ended */ } w.end(); O.close(); N.close();
-  return late ? null : { n: all.length, all: all.map(of) };
+  return late ? null : { n: all.length, all: all.map(of), inAir };
 }
 {
   const TRACE = 'src/server/browser-trace.js', keeps = M.load(TRACE, anchored(read(TRACE), "if (msg.type === 'tap-moved') {", 'if (false) {', 'r15416 RED (c): the recorder not told'), 'recorder-not-told');
@@ -637,6 +678,8 @@ async function swapped(tmod, tag) {
   ok(pictured && pictured.after === 'picture old after' && pictured.url === OLD_URL, 'one that had a picture of the old tab after its result keeps it', pictured);
   ok(unanswered && unanswered.url === OLD_URL && unanswered.after === null, 'one whose result never came is written all the same', unanswered);
   ok(first && first.url === NEW_URL && first.before === null && first.after === 'picture new after', 'the new driver\'s first step takes no picture of the old tab as its before', first);
+  ok(g.inAir && g.inAir.join('|') === 'unanswered|', 'a takeover right after the swap: the command the old driver never answered is in flight before it and named by nobody after it', g.inAir);
+  ok(red.inAir && red.inAir.join('|') === 'unanswered|unanswered', 'RED (the recorder not told): a takeover on the new driver would tell the agent that command was interrupted', red.inAir);
   ok((red.all || []).some((e) => e && e.url === OLD_URL ? e.after === 'picture new after' : e && e.before === 'picture old after'), 'RED (the recorder not told of the move): a step of the old tab stands with the new driver\'s picture after it, or the reverse', red);
 }
 
@@ -705,6 +748,6 @@ async function silentDriver(mod, tag) {
   ok(red.started > 0, 'RED (asked by the road a view OPENS by): a command goes to the silent session, and a driver is started beside the one that stands', red);
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 10 })) ok(r.pass === true, r.name, r.detail);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 12 })) ok(r.pass === true, r.name, r.detail);
 for (const c of closers) { try { c(); } catch { /* closed */ } }
 report();

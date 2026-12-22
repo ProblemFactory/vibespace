@@ -413,6 +413,7 @@ const I_RECV = {
   'src/rate-limit-capture.js|e': ['error', 'r13008 (2): the capture\'s catch — its error field, which the engine\'s lane and demotion lines and the weekly-lanes unfold\'s report print'],
   'src/server/after-turn-read.js|e': ['error', 'r13008 (3): the after-turn read\'s «failed» journal line'],
   'src/server/stream-wall.js|e': ['error', 'r13008 (3): the wall re-check\'s «failed» journal line'],
+  'src/server/browser-stream.js|e': ['error', 'r15455: a tap that threw when it was told its relay moved to another driver — the journal line names the error by its CODE, else its class NAME, never its message'],
   'src/server/vault-job-door.js|e': ['error', 'row B-1ec1 slice B (主开发 r14484 (3)): the take-back after its records\' wait — its «failed» journal line names the error by its code, else its name, never its message'],
   'src/server/browser-helpers.js|e': ['error', '主开发 r14958 (C): a helper\'s end the keeper refused — the journal names the error by its CODE, else its class NAME, else «error», never its message (the parent rule ends the handle with its conversation)'],
   'src/server/usage-pool-engine.js|e': ['error','r13008\'s law beside its lines: the take-back write, the lane write and the banner mark catches — the writer\'s storage error by its code'],

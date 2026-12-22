@@ -1151,16 +1151,17 @@ NAMED, not cured here: the parse's own find and stat, the warm's, the rescue's f
 
 不变量 = an older page's place comes from memory, its facts from the transcript worker, a miss from the worker's search; a refused search is a cause, never «no gap».
 
-## THE LIVE VIEW STOOD ON A DRIVER THAT NO LONGER SERVED (主开发 r15380 / r15416, lane bl-tests-chrome, 2026-12-22; met by the owner)
+## THE LIVE VIEW STOOD ON A DRIVER THAT NO LONGER SERVED (主开发 r15380 / r15416 / r15455, lane bl-tests-chrome, 2026-12-22; met by the owner)
 
 THE FAULT. The view showed an empty tab that had been closed long ago, while the agent worked on another one, and the recorder wrote no step of that work. The relay of a live view asks for the port of the session's driver once and keeps that one socket until it closes. Two drivers of one session can stand: a command that finds the session's socket not answering takes the session's files away and starts another driver, looking at nobody, and the one that stood lives on with its stream open (read in the driver's published source; a changed version or launch view is not that cause, the CLI ends the old driver there). The recorder's tap keeps the relay for ever. So a new viewer, a takeover and the recorder all stood on the old driver. Two faults hid it: a closed tab read as «does not answer» (Chrome refuses the page socket of a target it no longer has with a 500), and the tab verbs of a shared profile never told the view their tab.
 
 THE CURE. The relay asks again on five facts (a viewer, a takeover, a tab that is gone, a reported tab the stream does not list, a verb the stream mirrored nothing of) and moves to another port with its viewers, its tap, its mode and its holder. A closed tab is told from a hung one by the browser's own target list, and is said where the same driver still names it. The door that runs a fenced tab verb reports its tab. The whole mechanism and its limits: kb-file-structure «### src/server/browser-stream.js», 主开发 r15380 + r15416.
 
-THREE THINGS ITS READERS MET BEFORE IT SHIPPED (r15416):
+FOUR THINGS ITS READERS MET BEFORE IT SHIPPED (r15416, r15455):
 - After the swap the window shows the OLD tab until the new stream's first picture, and an act was forwarded from the moment the new tab was named. The gate stays shut until a picture of the new stream went out to that viewer; no clock opens it.
 - The question «which driver serves the session» was asked by the road a view opens by, whose last step is a command: a silent session's files are taken away and a driver is started, the very cause of the fault. A standing view now asks by one launch-free read (`servingPortFor`), and makes no second call.
 - A step in flight at the swap took the new driver's first picture as its after picture: a false pair in a person's record. The recorder is told of the swap before anything of the new stream.
+- The shut gate could stay shut on a still page (r15455): where the hold ended with no tab named, and where a follow in flight across the swap had the first frame dropped, nothing asked for another picture. A picture owed is asked for once, of a tab the stream named by its id.
 
 - Gate: test-browser-driver-moved, a red copy for each.
 - 不变量: a port asked once is a fact of that moment: what stands on it asks again when a fact says otherwise, never on a clock, and by a read that can start nothing; «does not answer» is said only of a tab the browser still has; nobody drives a tab they were not shown.
