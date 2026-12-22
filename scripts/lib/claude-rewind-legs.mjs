@@ -222,7 +222,11 @@ async function scene(label, program, opts, body) {
   let c = null, facts = {};
   try { c = await converse(label, program, opts); facts = await body(c); } catch (e) { facts = { formed: `the scene threw: ${String(e && e.message).slice(0, 200)}` }; }
   if (!c) return { ...facts, label, turns: [], rows: [], log: [], fence: null };
-  const kept = { label, dir: c.dir, version: c.version(), turns: c.turns(), rows: c.transcript(), stream: kindsOf(c.recs), log: c.log() };
+  // the program writes its transcript a little after it says a turn is over: a scene that never waited for it (the files', the outside's) read it
+  // empty on a quick machine (hosted run 51025840992, twice) — the rows are read once they hold every answer the stream gave, or at the bound
+  const answers = (list) => list.filter((r) => r.type === 'assistant').length, whole = () => { const l = c.transcript(); return l.length && answers(l) >= answers(c.recs) ? l : null; };
+  const rows = await until(whole, 5000) || c.transcript();
+  const kept = { label, dir: c.dir, version: c.version(), turns: c.turns(), rows, stream: kindsOf(c.recs), log: c.log() };
   const stands = await c.end();
   return { ...facts, formed: facts.formed || null, ...kept, fence: { asked: [...c.refuser.asked], refused: c.refuser.refused(), main: c.mock.reqs.filter((r) => r.main).length, paths: [...new Set(c.mock.paths)], stands } };
 }

@@ -32,7 +32,7 @@ const SWITCHED = process.env.CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING === 'true
 const LOG = path.join(HOME, '.claude', 'projects', CWD.replace(/[/._]/g, '-'), SID + '.jsonl');
 fs.mkdirSync(path.dirname(LOG), { recursive: true });
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
-const LATE_MS = 100; let late = '';
+const LATE_MS = 400; let late = '';   // well after the turn's end on any machine: a scene that reads the transcript without waiting for it is red everywhere, not on a quick machine alone
 const flush = () => { if (late) fs.appendFileSync(LOG, late); late = ''; };
 const row = (o) => { if (!late) setTimeout(flush, LATE_MS); late += JSON.stringify({ ...o, sessionId: SID }) + '\n'; };
 /** every record of the conversation as it stands: { uuid, role, content, person, words } */
