@@ -427,9 +427,14 @@ console.log('— ㉞ B-2063: THE PROBE\'S ROAD — which record judges a version
     && REC.planFor(OLD, null).act === 'red' && REC.planFor([], '1.6.1').act === 'red' && REC.statedVersion('1.6.1\n') === '1.6.1' && REC.statedVersion('agy version 1.7.0-rc.1\n') === '1.7.0-rc.1' && REC.statedVersion('unknown\n') === null, { later, same });
   const exact = await recordCopy('the-exact-file-rule', ['own ? version : have[have.length - 1];', "own ? version : have[have.length - 1];\n  if (!own) return { act: 'skip', why: 'no fixture records that version' };"]);
   ok('RED (the release\'s exact-file rule): 1.6.1 beside a 1.4.3 record is a whole skip', exact.planFor(OLD, '1.6.1').act === 'skip' && exact.planFor(OLD, '1.4.3').act === 'run', exact.planFor(OLD, '1.6.1'));
+  const RC = 'antigravity-cli-1.7.0-rc.1.json', FULL = 'antigravity-cli-1.7.0.json', builds = (R) => [R.planFor([...OLD, RC], '1.7.0-rc.1').own, R.planFor([RC, FULL], '1.8.0').against, R.planFor([FULL, RC], '1.8.0').against].join(' ');
+  ok('a build ahead of its release (1.7.0-rc.1) is judged by the record it printed, and it is older than the release itself', builds(REC) === 'true 1.7.0 1.7.0', builds(REC));
+  const plainNames = await recordCopy('plain-numbers-only', ['const FILE_RE = new RegExp(`^antigravity-cli-(${VERSION})\\\\.json$`);', 'const FILE_RE = /^antigravity-cli-(\\d+(?:\\.\\d+)+)\\.json$/;']);
+  ok('RED (a copy that reads plain numbers in a file\'s name): that record is never loaded', plainNames.planFor([...OLD, RC], '1.7.0-rc.1').own === false, plainNames.recordedIn([...OLD, RC]));
   // THE DOOR (its row in ci.mjs: test-ci-gate-hosts §8c; its allow row both ways: test-architecture §113; its run row: test-vendor-whitelist)
   const ASKS = ['Candidates', 'Named'].map((n) => ['handedCli', n, "('agy')"].join(''));   // spelled in pieces: this file is no caller
-  const byAccessor = (src) => ASKS.every((c) => src.split(c).length === 2) && src.includes("NO_REAL_CLI = process.env.VS_NO_REAL_CLI === '1'") && !/_PROBE_CMD|which\('agy'\)|ANTIGRAVITY_CMD/.test(src);
+  const HANDED = [`NO_REAL_CLI ? [] : ${ASKS[0]}`, `NO_REAL_CLI ? null : ${ASKS[1]}`, 'fencedProgram({ off: NO_REAL_CLI, named: agyNamed, candidates: agyCands, usable: usableAgy })', 'fencedVerdict({ off: NO_REAL_CLI, named: agyNamed, found: agy })'];   // what the suite hands on, word for word
+  const byAccessor = (src) => ASKS.every((c) => src.split(c).length === 2) && HANDED.every((c) => src.includes(c)) && src.includes("NO_REAL_CLI = process.env.VS_NO_REAL_CLI === '1'") && !/_PROBE_CMD|which\('agy'\)|ANTIGRAVITY_CMD/.test(src);
   const usable = (p) => (p === '/there/agy' ? p : null), verdict = (o) => fencedVerdict({ ...o, found: fencedProgram({ candidates: [], usable, ...o }) }).act;
   ok('the program comes through the shared accessor alone, the suite is a row of the allow table; the switch on skips, a NAMED program that is absent is red though another stands there, a found one runs, none is a skip',
     byAccessor(probeSrc) && REAL_CLI_ALLOW.some((r) => r.suite === path.basename(PROBE) && r.kind === 'suite')
@@ -439,35 +444,48 @@ console.log('— ㉞ B-2063: THE PROBE\'S ROAD — which record judges a version
   ok('with the lanes\' switch on the suite itself says its skip and passes nothing (0 legs); its record mode prints nothing and ends 2 with the reason',
     plainRun.code === 0 && gateOf(/^ {2}- SKIP: VS_NO_REAL_CLI=1 /m.test(plainRun.out)) && gateOf(/\nALL PASS \(0, the probe SKIPPED\)\n$/.test(plainRun.out)) && recordRun.code === 2 && recordRun.out === '' && verdictOf(/not run: VS_NO_REAL_CLI=1 /.test(recordRun.err)), { plainRun, recordRun });
   const ownLookup = anchored(probeSrc, 'const agy = fencedProgram({', `const agy = ${['process.env.AGY', '_PROBE_CMD'].join('')} || which('agy') || fencedProgram({`, 'the release\'s own lookup');
-  ok('RED (the release\'s own lookup in front of the accessor): the line above reads it false', !byAccessor(ownLookup));
+  const unnamed = anchored(probeSrc, 'off: NO_REAL_CLI, named: agyNamed, candidates', 'off: NO_REAL_CLI, named: null, candidates', 'a named program left out'), asked = anchored(probeSrc, 'NO_REAL_CLI ? [] : ', '', 'the accessor asked under the switch');
+  ok('RED (the release\'s own lookup in front of the accessor; a named program never handed on; the accessor asked under the switch): the line above reads each false', !byAccessor(ownLookup) && !byAccessor(unnamed) && !byAccessor(asked));
   // THE FENCE: every start of the suite but the shell's lookup and the sandbox's own trial is the whole box, in this order
   const BOX = "['--unshare-net', '--die-with-parent', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/run/user', '--bind', H, H, 'env', '-i', `HOME=";
   const fenceOf = (src) => {
     const flat = src.split('\n').filter((l) => !/^\s*(?:\/\/|\/?\*)/.test(l)).join('\n').replace(/\s+/g, ' ');
     const starts = [...flat.matchAll(/\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork|runAsync)\((?!cmd, args)/g)].map((m) => flat.slice(m.index + m[0].length));
     const whole = (s) => s.startsWith("'bwrap', boxed(") || s.startsWith(`'bwrap', ${BOX}`), aside = (s) => s.startsWith("'sh', ['-c', `command -v ${c}`]") || s.startsWith("'bwrap', ['--unshare-net', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', 'true']");
-    return { boxedIs: flat.includes(`const boxed = (args) => ${BOX}`), inside: starts.filter(whole).length, open: starts.filter((s) => !whole(s) && !aside(s)).map((s) => s.slice(0, 60)) };
+    return { boxedIs: flat.includes(`const boxed = (args) => ${BOX}`), atHome: (flat.match(/'bwrap', boxed\((?:args|argv)\), \{ cwd: H, /g) || []).length, inside: starts.filter(whole).length, open: starts.filter((s) => !whole(s) && !aside(s)).map((s) => s.slice(0, 60)) };
   };
   const fence = fenceOf(probeSrc);
-  ok(`THE FENCE: each of the suite's ${fence.inside} starts of the program is inside the whole box — no network, empty /tmp and /run/user, an environment of its own — and nothing starts outside it`, fence.boxedIs && fence.inside === 6 && fence.open.length === 0, fence);
+  ok(`THE FENCE: each of the suite's ${fence.inside} starts of the program is inside the whole box — no network, empty /tmp and /run/user, an environment of its own — and nothing starts outside it; what a record is printed from starts in the scratch home, never in the caller's folder`, fence.boxedIs && fence.atHome === 2 && fence.inside === 6 && fence.open.length === 0, fence);
   const noNet = fenceOf(anchored(probeSrc, /\['--unshare-net', ('--die-with-parent', [^\n]*\n\s*'env', '-i', `HOME=\$\{H\}`, 'PATH=\/usr\/bin:\/bin', `TMPDIR)/, '[$1', 'the capture with a network'));
-  const bare = fenceOf(`${probeSrc}\nspawnSync(agy, ['--version']);\n`);
-  ok('RED (a copy whose capture keeps its network; a copy with one bare start): each is named', noNet.open.length === 1 && noNet.inside === 5 && bare.open.length === 1 && bare.open[0].startsWith("agy, ['--version']"), { noNet, bare });
+  const bare = fenceOf(`${probeSrc}\nspawnSync(agy, ['--version']);\n`), roams = fenceOf(anchored(probeSrc, 'boxed(argv), { cwd: H, ', 'boxed(argv), { ', 'a start in the caller\'s folder'));
+  ok('RED (a copy whose capture keeps its network; a copy with one bare start; a copy that starts in the caller\'s folder): each is named', roams.atHome === 1 && noNet.open.length === 1 && noNet.inside === 5 && bare.open.length === 1 && bare.open[0].startsWith("agy, ['--version']"), { noNet, bare });
   // THE PRINTED RECORD
   const CID = ['123456789012-planted', '.apps.google', 'usercontent.com'].join(''), STATE = 'planted-state-0001';
   const LINK = `https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&${['client', 'id'].join('_')}=${CID}&redirect_uri=https%3A%2F%2Fexample.com%2Fcb&state=${STATE}`;
   const start = (argv, err) => ({ argv, ended: 'killed at the sign-in link', err, out: `${JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'authentication failed or timed out', where: LINK } })}\n` });
   const print = (R, said = '') => { const stream = start(['--output-format', 'stream-json'], `Authentication required. Please visit the URL to log in:\n  ${LINK}\nlog: /scratch/h/log\n${said}`), slash = { argv: ['-p', '/help'], ended: 'exit 0', err: '', out: '/usage\twords\n/settings\twords\n' };
-    return R.printedRecord(R.recordOf({ version: '1.6.1', measuredAt: '2026-12-22', help: HELP, stream, slash, hide: [['/scratch/h', '<home>']] }), [stream.err, stream.out].join('\n')); };
+    const hide = R.hiddenOf({ scratch: '/scratch/h', program: '/home/al/.local/bin/agy', homes: ['/home/al', undefined], machine: 'box-7.example', user: 'al' });
+    return R.printedRecord(R.recordOf({ version: '1.6.1', measuredAt: '2026-12-22', help: HELP, stream, slash, hide }), [stream.err, stream.out].join('\n'), hide); };
   const printed = print(REC), rec = printed.text ? JSON.parse(printed.text) : null, holdsLink = (t) => [CID, STATE].filter((v) => String(t).includes(v)).length;
-  ok('THE PRINTED RECORD has the fixtures\' shape (its own flags miss none, its refusal\'s first line and its one result event), names the home by a stand-in, and holds neither the sign-in link\'s client id nor its state: the link stands without its query',
-    printed.refused === null && gateOf(rec) && rec.version === '1.6.1' && REC.missingFlags(rec, read.flags).length === 0 && rec.unauthenticated.streamPipe.stderr[0] === 'Authentication required. Please visit the URL to log in:' && rec.unauthenticated.streamPipe.stdout.event === 'result'
+  ok('THE PRINTED RECORD has the fixtures\' shape (its flags are the help\'s own, its refusal\'s first line, its one result event and that event\'s error), names the home by a stand-in, and holds neither the sign-in link\'s client id nor its state: the link stands without its query',
+    printed.refused === null && gateOf(rec) && rec.version === '1.6.1' && JSON.stringify(rec.help.flags) === JSON.stringify(read.flags) && rec.unauthenticated.streamPipe.stderr[0] === 'Authentication required. Please visit the URL to log in:' && rec.unauthenticated.streamPipe.stdout.event === 'result' && rec.unauthenticated.streamPipe.stdout.result.error === 'authentication failed or timed out'
     && rec.unauthenticated.streamPipe.stderr[1] === '  https://accounts.google.com/o/oauth2/v2/auth?<redacted>' && rec.unauthenticated.streamPipe.stderr[2] === 'log: <home>/log' && rec.slashHelp.stdout.length === 2 && holdsLink(printed.text) === 0, printed.refused || rec.unauthenticated);
   const apart = print(REC, `the state is ${STATE}\n`);
   ok('…a value of the link said apart from it: NOTHING is printed, and the reason does not say the value', apart.text === null && gateOf(/^NOT PRINTED: /.test(apart.refused)) && holdsLink(apart.refused) === 0, apart.refused);
-  const CUT = ['return at < 0 ? link : `${link.slice(0, at)}?<redacted>`;', 'return link;'], REREAD = ['left = linkLeft(text, raw);', 'left = null;'];
+  const CUT = ['return at < 0 ? link : `${link.slice(0, at)}?<redacted>`;', 'return link;'], REREAD = ['left = linkLeft(text, raw) || ', 'left = '];
   const uncut = print(await recordCopy('link-uncut', CUT)), unread = print(await recordCopy('link-uncut-unread', CUT, REREAD));
   ok('RED (a copy that leaves the link whole): the second reading prints nothing; without that reading too, the client id and the state are printed', uncut.text === null && unread.refused === null && holdsLink(unread.text) === 2, { uncut: uncut.refused, unread: unread.refused });
+  // NO PERSON AND NO MACHINE
+  const SAID = 'workspace /home/al/work of al on box-7 (al-1, al_2, box-7.example)\nrun by /home/al/.local/bin/agy, also with --al-flag\n', KEPT = ['workspace <their home>/work of <user> on <machine> (<user>-1, <user>_2, <machine>)', 'run by <agy>, also with --al-flag'];
+  const saidOf = (p) => (p.text ? JSON.parse(p.text).unauthenticated.streamPipe.stderr.slice(3) : null), clean = print(REC, SAID);
+  ok('…it names no person and no machine: a two-letter user name, a folder of that person, the program\'s place and the machine\'s name each stand as a stand-in, a flag\'s own name is left alone', JSON.stringify(saidOf(clean)) === JSON.stringify(KEPT), clean.refused || saidOf(clean));
+  const longOnly = print(await recordCopy('long-names-only', ['.filter(([n]) => n && !NOBODY.test(n))', '.filter(([n]) => n && n.length >= 5)']), SAID), kept = print(await recordCopy('replaces-nothing', ['hide.reduce((s, [from, to]) => s.split(from).join(to), cutLinks(text))', 'cutLinks(text)']), SAID);
+  ok('RED (a copy that replaces names of five letters and more: the short name is printed; a copy that replaces nothing: the second reading prints nothing)', gateOf(/ of al on /.test((saidOf(longOnly) || []).join('\n'))) && kept.text === null && gateOf(/^NOT PRINTED: a folder of this machine /.test(kept.refused)), { longOnly: saidOf(longOnly), kept: kept.refused });
+  // A START IS COMPARED AS A RECORD KEEPS IT
+  const again = { argv: [], ended: 'exit 1', out: '', err: '\nlogin kept in /scratch/other: none\r\n' }, HOME2 = REC.hiddenOf({ scratch: '/scratch/other' }), was = REC.startOf({ ...again, err: again.err.replace('/other', '/first') }, REC.hiddenOf({ scratch: '/scratch/first' })).stderr[0];
+  const asKept = (src) => ["pipeStart(STREAM), kept = startOf(r, HIDE);", 'kept.stderr[0] === want.stderr[0]', 'kept.stdout.result.error === want.stdout.result.error'].every((c) => src.includes(c));
+  ok('a start is compared as a record keeps it: another scratch home, an empty first line and a line end of its own make no difference, and the suite compares so', REC.startOf(again, HOME2).stderr[0] === was && was === 'login kept in <home>: none' && asKept(probeSrc), { was, now: REC.startOf(again, HOME2).stderr });
+  ok('RED (the first line as it came): the same start differs from its own record; a suite that compares so is read false', again.err.split('\n')[0] !== was && !asKept(anchored(probeSrc, 'kept.stderr[0] === want.stderr[0]', "r.err.split('\\n')[0] === want.stderr[0]", 'the raw first line')));
 }
 
 

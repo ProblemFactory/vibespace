@@ -2,8 +2,9 @@
 // THE REAL agy, OFFLINE (lane antigravity-harness; its road since B-2063 unit 1, lane bl-ci, 主开发 r15107): the installed
 // Antigravity CLI against the measured record (scripts/fixtures/antigravity-cli-<version>.json) — `--version`, `--help`, and the
 // unauthenticated headless start (the OAuth URL on stderr; killed the moment it shows, never left to its 60 s wait).
-// THE FENCE: every run is inside `bwrap --unshare-net` (loopback only) with a scratch HOME and NO D-Bus session bus, so nothing
-// leaves the box and no keyring is touched; nothing is signed in and no prompt reaches anyone. Heavy: it runs a real program.
+// THE FENCE: every run is inside `bwrap --unshare-net` (loopback only) with a scratch HOME and NO D-Bus session bus, so no connection of
+// its own leaves the box and no keyring is touched; nothing is signed in and no prompt reaches anyone. What it does not cover: a unix
+// socket kept outside /tmp and /run/user (the system bus) is still there. Heavy: it runs a real program.
 // WHO RUNS IT: a row of scripts/scratch.mjs REAL_CLI_ALLOW and `handed: 'cli-fence'` in scripts/ci.mjs — one box row on the
 //   coordinator's word, never a lane's or the kit's. The program is the one the run NAMES (the handed VS_AGY_BIN), else the first
 //   usable one the handed env holds. VS_NO_REAL_CLI=1 ⇒ a counted SKIP by name; named and not there (or no sandbox to run it in) ⇒ RED;
@@ -14,8 +15,8 @@
 //   record, and one line says «agy X, measured against Y». So a red here can come with no byte of the tree moved: the program did.
 // THE RECORD: `node scripts/test-agy-cli-probe.mjs --record` runs the same starts in the same fence and prints them to stdout as a
 //   record of that version (scripts/lib/agy-cli-record.mjs, PURE): version, help, the refusal on a pipe, and what `-p /help` answers.
-//   The sign-in link is printed without its query, and nothing at all is printed while a piece of it is left. Every other word goes to
-//   stderr. Exit 0 printed · 2 not run (the reason said) · 3 not printed.
+//   The sign-in link is printed without its query, no person's or machine's name or folder is (hiddenOf), and nothing at all is printed
+//   while a piece of the link or such a folder is left. Every other word goes to stderr. Exit 0 printed · 2 not run (the reason said) · 3 not printed.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,7 +25,7 @@ import net from 'node:net';
 import { createRequire } from 'node:module';
 import { scratchDir, handedCliCandidates, handedCliNamed, fencedProgram, fencedVerdict } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { statedVersion, planFor, recordFile, helpOf, missingFlags, newFlags, cutLinks, recordOf, printedRecord } from './lib/agy-cli-record.mjs';
+import { statedVersion, planFor, recordFile, helpOf, missingFlags, newFlags, cutLinks, hiddenOf, startOf, recordOf, printedRecord } from './lib/agy-cli-record.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const FIXTURES = path.join(REPO, 'scripts/fixtures');
@@ -45,8 +46,12 @@ const H = scratchDir('agy-probe');
 process.on('exit', () => { try { fs.rmSync(H, { recursive: true, force: true }); } catch { } });
 const boxed = (args) => ['--unshare-net', '--die-with-parent', '--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp', '--tmpfs', '/run/user', '--bind', H, H,
   'env', '-i', `HOME=${H}`, 'PATH=/usr/bin:/bin', 'TERM=dumb', `DBUS_SESSION_BUS_ADDRESS=unix:path=${H}/no-bus`, agy, ...args];
-const run = (args) => spawnSync('bwrap', boxed(args), { encoding: 'utf8', timeout: 30000 });
+const run = (args) => spawnSync('bwrap', boxed(args), { cwd: H, encoding: 'utf8', timeout: 30000 });   // its folder is the scratch home too: never the caller's own
+const me = (() => { try { return os.userInfo(); } catch { return {}; } })();   // a user id with no name entry has none
+const HIDE = hiddenOf({ scratch: H, program: agy, homes: [me.homedir, process.env.HOME], machine: os.hostname(), user: me.username });
 const helpText = () => { const r = run(['--help']); return `${r.stderr || ''}\n${r.stdout || ''}`; };   // 1.4.3 prints it on stderr
+/** a start's end, once: its pipes closed, or 2 s after its exit — a child of its own may hold them past it */
+const atEnd = (c, done) => { let left = null; c.on('close', (code, sig) => { clearTimeout(left); done(code, sig); }); c.on('exit', (code, sig) => { left = setTimeout(() => done(code, sig), 2000); }); };
 /** spawnSync's twin that keeps THIS process's event loop running — an in-process listener must be able to accept a
  *  dial while agy runs (spawnSync blocked it: a dial sat in the backlog and was never counted). */
 const runAsync = (cmd, args, { timeoutMs = 30000 } = {}) => new Promise((resolve) => {
@@ -55,12 +60,12 @@ const runAsync = (cmd, args, { timeoutMs = 30000 } = {}) => new Promise((resolve
   c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
   c.stdin.end();
   const to = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, timeoutMs);
-  c.on('close', (status) => { clearTimeout(to); resolve({ status, stdout, stderr }); });
+  atEnd(c, (status) => { clearTimeout(to); resolve({ status, stdout, stderr }); });
 });
 /** one unauthenticated start with its stdin a pipe: ended by itself, killed the moment the OAuth line shows (never its 60 s wait), or
  *  killed after 20 s → { argv, err, out, ms, ended }. `end` closes the pipe at once. */
 const pipeStart = (argv, { end = false } = {}) => new Promise((resolve) => {
-  const c = spawn('bwrap', boxed(argv), { stdio: ['pipe', 'pipe', 'pipe'] });
+  const c = spawn('bwrap', boxed(argv), { cwd: H, stdio: ['pipe', 'pipe', 'pipe'] });
   let err = '', out = '', killed = null;
   const t0 = Date.now();
   const kill = (word) => { killed = killed || word; try { c.kill('SIGKILL'); } catch { } };
@@ -69,10 +74,7 @@ const pipeStart = (argv, { end = false } = {}) => new Promise((resolve) => {
   c.stdin.on('error', () => { });
   if (end) c.stdin.end();
   const to = setTimeout(() => kill('killed after 20 s'), 20000);
-  let left = null;
-  const done = (code, sig) => { clearTimeout(to); clearTimeout(left); resolve({ argv, err, out, ms: Date.now() - t0, ended: killed || (sig ? `signal ${sig}` : `exit ${code}`) }); };
-  c.on('close', done);
-  c.on('exit', (code, sig) => { left = setTimeout(() => done(code, sig), 2000); });   // a child of its own may hold the pipes past its end
+  atEnd(c, (code, sig) => { clearTimeout(to); resolve({ argv, err, out, ms: Date.now() - t0, ended: killed || (sig ? `signal ${sig}` : `exit ${code}`) }); });
 });
 const STREAM = ['--input-format', 'stream-json', '--output-format', 'stream-json'];
 // WHAT THIS RUN DOES: the program's own verdict, then the sandbox's
@@ -87,15 +89,13 @@ if (process.argv.includes('--record')) {
   const version = statedVersion(run(['--version']).stdout);
   if (!version) stop(2, 'not run: the program states no version number (--version)');
   const help = helpText(), stream = await pipeStart(STREAM), slash = await pipeStart(['-p', '/help'], { end: true });
-  // no person and no machine in a record: a name long enough to be one is replaced where it stands as a word
-  const word = (name) => new RegExp(`(?<![\\w-])${String(name).replace(/[^\w-]/g, '\\$&')}(?![\\w-])`, 'g');
-  const names = [[os.userInfo().username, '<user>'], [os.hostname(), '<machine>']].filter(([n]) => n && n.length >= 5).map(([n, to]) => [word(n), to]);
-  const printed = printedRecord(recordOf({ version, measuredAt: new Date().toISOString().slice(0, 10), help, stream, slash, hide: [[H, '<home>'], [agy, '<agy>'], ...names] }), [help, stream.err, stream.out, slash.err, slash.out].join('\n'));
+  const printed = printedRecord(recordOf({ version, measuredAt: new Date().toISOString().slice(0, 10), help, stream, slash, hide: HIDE }), [help, stream.err, stream.out, slash.err, slash.out].join('\n'), HIDE);
   if (!printed.text) stop(3, printed.refused);
   await new Promise((r) => process.stdout.write(printed.text, r));
   stop(0, `agy ${version}: printed; it lands as scripts/fixtures/${recordFile(version)}`);
 }
 
+if (fenced.act === 'run' && !why && !red && covered(REPO)) red = 'this checkout is kept under /tmp or /run/user, which the fence covers: the wrapper and the capture script would not be there';
 console.log('— the installed agy against the measured record (offline)');
 if (why) console.log(`  - SKIP: ${why}`);
 else if (red) ok(red, false);
@@ -114,11 +114,11 @@ async function probe(ver, plan) {
   ok(`--help still lists every flag the ${plan.against} record (and the descriptor) relies on`, missing.length === 0, missing);
   if (more.length) console.log(`  · flags the ${plan.against} record lacks (no fault): ${more.join(', ')}`);
   for (const f of ['--input-format', '--output-format', '--conversation', '--model', '--effort', '--mode', '--dangerously-skip-permissions']) ok(`  …${f}`, verdictOf(f in flags));
-  const r = await pipeStart(STREAM);
+  const r = await pipeStart(STREAM), kept = startOf(r, HIDE);   // compared as a record keeps it
   const want = FX.unauthenticated.streamPipe;
-  ok('an unauthenticated stream start on a PIPE (how the wrapper runs it) refuses at once with the recorded words', r.err.split('\n')[0] === want.stderr[0] && gateOf(/authentication required/i.test(r.err)) && r.ms < 15000, { err: cutLinks(r.err).slice(0, 300), ms: r.ms, ended: r.ended });
+  ok('an unauthenticated stream start on a PIPE (how the wrapper runs it) refuses at once with the recorded words', kept.stderr[0] === want.stderr[0] && gateOf(/authentication required/i.test(r.err)) && r.ms < 15000, { err: cutLinks(r.err).slice(0, 300), ms: r.ms, ended: r.ended });
   const evs = r.out.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } });
-  ok('…its stdout is ONE result event, status ERROR, the recorded error (no init, no turn)', evs.length === 1 && gateOf(evs[0]) && evs[0].event === 'result' && evs[0].result.status === 'ERROR' && evs[0].result.error === want.stdout.result.error, cutLinks(r.out).slice(0, 300));
+  ok('…its stdout is ONE result event, status ERROR, the recorded error (no init, no turn)', evs.length === 1 && gateOf(evs[0]) && evs[0].event === 'result' && evs[0].result.status === 'ERROR' && kept.stdout.result.error === want.stdout.result.error, cutLinks(r.out).slice(0, 300));
   // THE WRAPPER ON THE REAL agy: the shipped data/bin/agy-wrapper.js runs the real binary (inside the same sandbox)
   // and turns its refusal into the auth-required notice by name, ending the session — never a silent hang
   const W = path.join(REPO, 'data/bin/agy-wrapper.js');
@@ -130,7 +130,7 @@ async function probe(ver, plan) {
     c.stdout.on('data', (d) => { out += d; });
     c.stdin.write(JSON.stringify({ type: 'chat-input', text: 'hello', msgId: 'p1' }) + '\n');
     const to = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 30000);
-    c.on('exit', (code) => { clearTimeout(to); resolve({ code, out, ms: Date.now() - t0 }); });
+    atEnd(c, (code) => { clearTimeout(to); resolve({ code, out, ms: Date.now() - t0 }); });
   });
   const recs = wr.out.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const auth = recs.find((x) => x.kind === 'notice' && x.noticeKind === 'auth-required');

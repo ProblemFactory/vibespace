@@ -9,20 +9,23 @@
 //   THE PRINTED RECORD (recordOf, printedRecord): what `--record` prints, in the shape of the fixtures. A LINK KEEPS ITS PLACE AND
 //     LOSES ITS QUERY (cutLinks): the sign-in link carries a client id and a state. Then the text to print is read once more: a piece
 //     of the link that is still there means NOTHING is printed (linkLeft), said without the piece itself.
+//   NO PERSON AND NO MACHINE (hiddenOf): the places and names a start could print, each with its stand-in — the suite hands the same list
+//     to the record and to the comparison (startOf), so a record is compared as it was kept.
 
-const FILE_RE = /^antigravity-cli-(\d+(?:\.\d+)+)\.json$/;
+const VERSION = '\\d+\\.\\d+\\.\\d+[\\w.+-]*';   // three numbers and what a build may hang on them (1.7.0-rc.1): the file's name and the stated version read ONE form
+const FILE_RE = new RegExp(`^antigravity-cli-(${VERSION})\\.json$`);
 export const recordFile = (version) => `antigravity-cli-${version}.json`;
-/** two versions, part by part as numbers → below 0, 0 or above 0 */
+/** two versions, part by part as numbers; a build ahead of its release (1.7.0-rc.1) is older than the release → below 0, 0 or above 0 */
 export function byNumber(a, b) {
-  const [x, y] = [a, b].map((v) => String(v).split('.').map((n) => parseInt(n, 10) || 0));
-  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; }
-  return 0;
+  const [x, y] = [a, b].map((v) => { const [, core, rest] = /^([\d.]*)(.*)$/.exec(String(v)); return { parts: core.split('.').map((n) => parseInt(n, 10) || 0), rest }; });
+  for (let i = 0; i < Math.max(x.parts.length, y.parts.length); i++) { const d = (x.parts[i] || 0) - (y.parts[i] || 0); if (d) return d; }
+  return x.rest === y.rest ? 0 : !x.rest ? 1 : !y.rest ? -1 : x.rest.localeCompare(y.rest, 'en', { numeric: true });
 }
 /** the recorded versions among a folder's file names, oldest first */
 export const recordedIn = (names) => (names || []).map((n) => FILE_RE.exec(String(n))).filter(Boolean).map((m) => m[1]).sort(byNumber);
 /** the version number in what `--version` printed, or null */
 export function statedVersion(text) {
-  const m = /(?:^|\s)v?(\d+\.\d+\.\d+[\w.+-]*)(?=\s|$)/.exec(String(text || ''));
+  const m = new RegExp(`(?:^|\\s)v?(${VERSION})(?=\\s|$)`).exec(String(text || ''));
   return m ? m[1] : null;
 }
 /** which record judges `version`, among the folder's `names` → { act: 'run', against, own, line } or { act: 'red', why } */
@@ -71,28 +74,37 @@ export function linkLeft(text, raw = '') {
   return linkSecrets(raw).some((v) => text.includes(v)) ? 'a value the link carried' : null;
 }
 
-/** what one start printed, ready to be kept: links cut, each [text, stand-in] of `hide` replaced */
-const cleaner = (hide) => (text) => hide.reduce((s, [from, to]) => (from ? s.split(from).join(to) : s), cutLinks(text));
+const NOBODY = /^(?:root|user|localhost)$/i;   // a name that says no one
+/** what no record may name, each with its stand-in: the scratch home, the program's place, the person's own folders, then the machine's and
+ *  the person's names — a name of ANY length, where it stands as a word (a flag's own name is never touched) */
+export function hiddenOf({ scratch = '', program = '', homes = [], machine = '', user = '' }) {
+  const word = (name) => new RegExp(`(?<!(?:^|[\\s[(,|])--?[\\w-]*)(?<![A-Za-z0-9])${name.replace(/[^\w]/g, '\\$&')}(?![A-Za-z0-9])`, 'gm');
+  const names = [[machine, '<machine>'], [String(machine).split('.')[0], '<machine>'], [user, '<user>']].filter(([n]) => n && !NOBODY.test(n)).map(([n, to]) => [word(String(n)), to]);
+  const places = [[scratch, '<home>'], [program, '<agy>'], ...homes.map((h) => [h, '<their home>'])].filter(([p]) => p && p !== '/');
+  return places.sort(([a], [b]) => b.length - a.length).concat(names);   // the longest place first: a folder inside another keeps its own stand-in
+}
+/** what one start printed, ready to be kept: links cut, each [text or word, stand-in] of `hide` replaced */
+const cleaner = (hide) => (text) => hide.reduce((s, [from, to]) => s.split(from).join(to), cutLinks(text));
 const linesOf = (text) => String(text || '').split('\n').map((l) => l.trimEnd()).filter(Boolean);
-const deep = (v, clean) => (typeof v === 'string' ? clean(v) : Array.isArray(v) ? v.map((x) => deep(x, clean)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, clean)])) : v);
-/** one start of the program → { argv, ended, stderr: [lines], stdout } — stdout's JSON lines as values, one alone as itself */
-function startOf(run, clean) {
-  const out = linesOf(run.out).map((l) => { try { return deep(JSON.parse(l), clean); } catch { return clean(l); } });
+const deep = (v, clean) => (typeof v === 'string' ? clean(v) : Array.isArray(v) ? v.map((x) => deep(x, clean)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [clean(k), deep(x, clean)])) : v);
+/** one start of the program as a record keeps it → { argv, ended, stderr: [lines], stdout } — stdout's JSON lines as values, one alone as itself */
+export function startOf(run, hide = []) {
+  const clean = cleaner(hide), out = linesOf(run.out).map((l) => { try { return deep(JSON.parse(l), clean); } catch { return clean(l); } });
   return { argv: run.argv, ended: run.ended, stderr: linesOf(run.err).map(clean), stdout: out.length === 1 ? out[0] : out };
 }
-/** THE RECORD, in the fixtures' shape. `help` = the help text; `stream` / `slash` = { argv, ended, out, err }; `hide` = [text, stand-in] pairs */
+/** THE RECORD, in the fixtures' shape. `help` = the help text; `stream` / `slash` = { argv, ended, out, err }; `hide` = hiddenOf's pairs */
 export function recordOf({ version, measuredAt, help, stream, slash = null, hide = [] }) {
   const clean = cleaner(hide), listed = helpOf(clean(help));
   return {
     _comment: `The Antigravity CLI (agy) ${version} as it answered OFFLINE, printed by \`node scripts/test-agy-cli-probe.mjs --record\`: inside bwrap --unshare-net, a scratch HOME, no session bus, nothing signed in. provenance 'binary' = the program's own output. A link's query is cut (the sign-in link carries a client id and a state).`,
     cli: 'agy', version, measuredAt,
     help: { provenance: 'binary', flags: listed.flags, subcommands: listed.subcommands, text: String(clean(help)).split('\n').map((l) => l.trimEnd()) },
-    unauthenticated: { provenance: 'binary', streamPipe: { provenance: 'binary', stdin: 'a pipe (how the wrapper runs it)', ...startOf(stream, clean) } },
-    ...(slash ? { slashHelp: { provenance: 'binary', stdin: 'a closed pipe', ...startOf(slash, clean) } } : {}),
+    unauthenticated: { provenance: 'binary', streamPipe: { provenance: 'binary', stdin: 'a pipe (how the wrapper runs it)', ...startOf(stream, hide) } },
+    ...(slash ? { slashHelp: { provenance: 'binary', stdin: 'a closed pipe', ...startOf(slash, hide) } } : {}),
   };
 }
-/** the text to print, read once more against the raw output it came from → { text } or { text: null, refused } */
-export function printedRecord(record, raw = '') {
-  const text = `${JSON.stringify(record, null, 2)}\n`, left = linkLeft(text, raw);
+/** the text to print, read once more against the raw output it came from and the places it may not name → { text } or { text: null, refused } */
+export function printedRecord(record, raw = '', hide = []) {
+  const text = `${JSON.stringify(record, null, 2)}\n`, left = linkLeft(text, raw) || (hide.some(([from]) => typeof from === 'string' && text.includes(from)) ? 'a folder of this machine' : null);
   return left ? { text: null, refused: `NOT PRINTED: ${left} still stands in the record` } : { text, refused: null };
 }
