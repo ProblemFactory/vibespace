@@ -127,6 +127,7 @@ const PIPE_ROWS = [
   ['src/server/egress-proxy.js', 6, 'ur → res, req → up (up holds), t ↔ sock and up ↔ sock (every socket holds)'],
   ['src/server/loop-holds.js', 1, 'st → res: st holds its error'],
   ['src/server/path-mounts.js', 4, 'ur → res, req → up (up holds), socket → up → socket (both hold)'],
+  ['src/server/proxy-pass.js', 1, 'the proxy package\'s own answer stream → the storage step (B-9d93 half one, r11771 C4 (ii)): a step like the package\'s own, last before it pipes to the reply; the site\'s answer is heard by the package (lib/proxy.js), the step reads bytes and raises nothing, the reply is the server response'],
   ['src/webdav.js', 2, 'stream → res (stream holds), req → w (w holds)'],
 ];
 

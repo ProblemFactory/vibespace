@@ -130,6 +130,7 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
       // proxied page, its scripts too (unblocker lib/url-prefixer.js re_abs_url / re_rel_proto) — a literal would go through the pass
       const HTTP = 'ht' + 'tp:/' + '/';
       try { localStorage.setItem('a', '1'); out.ls = 'kept'; } catch (e) { out.ls = 'threw ' + e.name; }
+      try { out.hubMark = String(localStorage.getItem('hub-mark')); } catch (e) { out.hubMark = 'threw ' + e.name; }
       try { out.parentDoc = String(!!parent.document); } catch (e) { out.parentDoc = 'threw ' + e.name; }
       try { top.location.href = '/hijacked'; out.topNav = 'navigated'; } catch (e) { out.topNav = 'threw ' + e.name; }
       try { const w = window.open('about:blank'); out.popup = w ? 'opened' : 'blocked'; try { out.popupStorage = (w.localStorage.setItem('b', '1'), 'kept'); } catch (e) { out.popupStorage = 'threw ' + e.name; } } catch (e) { out.popup = 'threw ' + e.name; }
@@ -148,7 +149,7 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   const app = express(); app.use('/sealed/', P.door);
   const passNow = P.mint('chrome-view', '127.0.0.1');   // P1's follow: the browser below reaches the hub from this address
   const SP = site.address().port;
-  app.get('/top', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>document.cookie = 'vs_token=hubcookie; path=/'; window.__sealed = null; addEventListener('message', (e) => { if (e.data && e.data.sealed) window.__sealed = e.data.sealed; });</script><iframe id="f" sandbox="${PPM.SEALED_SANDBOX}" src="/sealed/${passNow}/http://site.test:${SP}/page"></iframe>`); });
+  app.get('/top', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>document.cookie = 'vs_token=hubcookie; path=/'; localStorage.setItem('hub-mark', 'the hub'); window.__sealed = null; addEventListener('message', (e) => { if (e.data && e.data.sealed) window.__sealed = e.data.sealed; });</script><iframe id="f" sandbox="${PPM.SEALED_SANDBOX}" src="/sealed/${passNow}/http://site.test:${SP}/page"></iframe>`); });
   const hubSrv = http.createServer(app); await new Promise((r) => hubSrv.listen(0, '127.0.0.1', r));
   await cmd('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before EVERY navigate
   await cmd('Page.navigate', { url: `http://127.0.0.1:${hubSrv.address().port}/top` });
@@ -157,7 +158,8 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   const topHere = await evalJs('location.pathname').catch(() => '?');
   const first = asked.find((x) => x.url === '/page');
   console.log('    MEASURED ②: ' + JSON.stringify({ sealed, topHere, siteGot: first }));
-  ok(!!sealed && /^threw /.test(sealed.ls), '② a sealed page\'s storage throws (the storage unit behind P1 answers it)', sealed);
+  const hubMark = await evalJs("localStorage.getItem('hub-mark')").catch((e) => 'err ' + e.message);
+  ok(!!sealed && sealed.ls === 'kept' && sealed.hubMark === 'null' && hubMark === 'the hub', '② a sealed page\'s storage answers from memory (r11771 C4 (ii)) and is NOT the hub\'s: a mark the hub\'s own page put in its localStorage stands there and is not seen in the sealed page', { ls: sealed && sealed.ls, seen: sealed && sealed.hubMark, hubMark });
   ok(!!sealed && /^threw /.test(sealed.parentDoc) && topHere === '/top', '② it cannot reach the hub\'s page (its parent is another origin) nor navigate the hub\'s tab (no top navigation)', { sealed, topHere });
   ok(!!sealed && (sealed.popup === 'blocked' || /^threw /.test(String(sealed.popupStorage))), '② its pop-up is sealed too (it inherits the sandbox: storage throws there)', sealed);
   ok(!!sealed && String(sealed.link).includes(`/sealed/${passNow}/http://site.test:${SP}/next`), '② its links stay under the same pass (C1)', sealed && sealed.link);
@@ -191,16 +193,75 @@ console.log('② a sealed page through src/server/proxy-pass.js, in a real brows
   const PU = unsealed.create({ Unblocker, lookup, dial: (ip) => (ip === PUB ? '127.0.0.1' : ip), hubAddrs: () => [] });
   const appU = express(); appU.use('/sealed/', PU.door);
   const passU = PU.mint('chrome-red', '127.0.0.1');
-  appU.get('/top', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>window.__sealed = null; addEventListener('message', (e) => { if (e.data && e.data.sealed) window.__sealed = e.data.sealed; });</script><iframe id="f" src="/sealed/${passU}/http://site.test:${SP}/page"></iframe>`); });
+  appU.get('/top', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>localStorage.setItem('hub-mark', 'the hub'); window.__sealed = null; addEventListener('message', (e) => { if (e.data && e.data.sealed) window.__sealed = e.data.sealed; });</script><iframe id="f" src="/sealed/${passU}/http://site.test:${SP}/page"></iframe>`); });
   const hubU = http.createServer(appU); await new Promise((r) => hubU.listen(0, '127.0.0.1', r));
   await cmd('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before EVERY navigate
   await cmd('Page.navigate', { url: `http://127.0.0.1:${hubU.address().port}/top` });
   let redSealed = null, redTop = '';
   for (let i = 0; i < 100 && !redSealed && redTop !== '/hijacked'; i++) { await sleep(100); redTop = await evalJs('location.pathname').catch(() => ''); if (redTop !== '/hijacked') { try { redSealed = await evalJs('window.__sealed'); } catch { /* loading */ } } }
   console.log('    MEASURED ② RED: ' + JSON.stringify({ redTop, redSealed }));
-  ok(redTop === '/hijacked' || (!!redSealed && redSealed.ls === 'kept' && redSealed.parentDoc === 'true'), 'RED CONTROL (no seal: the frame without its sandbox, the answer without the hub\'s, in a copy): the site\'s page moves the hub\'s tab, or keeps the hub\'s storage and reads its page', { redTop, redSealed });
+  ok(redTop === '/hijacked' || (!!redSealed && redSealed.hubMark === 'the hub' && redSealed.parentDoc === 'true'), 'RED CONTROL (no seal: the frame without its sandbox, the answer without the hub\'s, in a copy): the site\'s page moves the hub\'s tab, or reads the hub\'s own storage and its page', { redTop, redSealed });
   await closedIn(hubU, 3000, 'the unsealed hub (the red control)');
   await closedIn(hubSrv, 3000, 'the hub'); await closedIn(site, 3000, 'the site'); await closedIn(refSrv, 3000, 'the direct site');
+}
+
+// ③ THE STORAGE IN MEMORY (主开发 r11771 C4 (ii), formed again r15039): through the real module a sealed page's own script finds a store in
+//    memory — localStorage, sessionStorage and document.cookie answer, the indexed store still throws, its requests still carry no cookie;
+//    and a page that reloads itself until its cookie is kept STOPS (the hub withholds the script at RELOAD_MAX), where without that
+//    bound it goes on. Every wait ends on a fact (the page's own message, the site's count), each under a counted expiry
+console.log('③ the storage in memory, in a real browser');
+{
+  const REPO3 = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+  const express = require(path.join(REPO3, 'node_modules', 'express')), Unblocker = require(path.join(REPO3, 'node_modules', 'unblocker'));
+  const PPM = require(path.join(REPO3, 'src', 'server', 'proxy-pass.js')), SRC3 = fs.readFileSync(path.join(REPO3, 'src/server/proxy-pass.js'), 'utf8');
+  const MU3 = mutantCopies('seal-chrome-store', REPO3);
+  const PUB = '93.184.215.14', cookies = [], loops = {};
+  const site = http.createServer((req, res) => {
+    cookies.push(req.headers.cookie || '');
+    if (req.url === '/next') { res.writeHead(200, { 'access-control-allow-origin': '*' }); return res.end('ok'); }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    if (req.url.startsWith('/loop')) {   // a page that wants its cookie kept before it goes on; ENOUGH loads end it (the red never stops by itself)
+      const n = loops[req.url] = (loops[req.url] || 0) + 1;
+      return res.end(n > 20 ? '<!doctype html><title>enough</title>' : `<!doctype html><html><head><title>loop</title></head><body><script>try { if (!/seen=1/.test(document.cookie)) { document.cookie = 'seen=1'; location.reload(); } } catch (e) { parent.postMessage({ loop: 'stopped ' + e.name }, '*'); }</script></body></html>`);
+    }
+    return res.end(`<!doctype html><html><head><title>s</title></head><body><script>(async () => { const out = {};
+      try { localStorage.setItem('a', '1'); out.ls = 'kept ' + localStorage.getItem('a'); } catch (e) { out.ls = 'threw ' + e.name; }
+      try { sessionStorage.setItem('b', '2'); out.ss = 'kept ' + sessionStorage.getItem('b'); } catch (e) { out.ss = 'threw ' + e.name; }
+      try { document.cookie = 'c=2; path=/'; out.ck = String(document.cookie); } catch (e) { out.ck = 'threw ' + e.name; }
+      try { indexedDB.open('x'); out.idb = 'opened'; } catch (e) { out.idb = 'threw ' + e.name; }
+      out.next = await fetch('next').then((r) => r.text(), () => 'err');
+      parent.postMessage({ store: out }, '*'); })();</script></body></html>`);
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const lookup = (h, o, cb) => (h === 'store.test' ? (o && o.all ? cb(null, [{ address: PUB, family: 4 }]) : cb(null, PUB, 4)) : cb(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })));
+  const hubOf = async (Mod, view, page) => {
+    const P = Mod.create({ Unblocker, lookup, dial: (ip) => (ip === PUB ? '127.0.0.1' : ip), hubAddrs: () => [] }), app = express(); app.use('/sealed/', P.door);
+    const pp = P.mint(view, '127.0.0.1');
+    app.get('/top3', (req, res) => { res.type('html').send(`<!doctype html><title>hub</title><script>window.__store = null; window.__loop = null; addEventListener('message', (e) => { if (e.data && e.data.store) window.__store = e.data.store; if (e.data && e.data.loop) window.__loop = e.data.loop; });</script><iframe sandbox="${PPM.SEALED_SANDBOX}" src="/sealed/${pp}/http://store.test:${site.address().port}${page}"></iframe>`); });
+    const s = http.createServer(app); await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    await cmd('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });   // §47: before EVERY navigate
+    await cmd('Page.navigate', { url: `http://127.0.0.1:${s.address().port}/top3` });
+    return s;
+  };
+  const factOf = async (read, done, tries = 100) => { let v = null; for (let i = 0; i < tries; i++) { try { v = await read(); } catch { v = null; /* loading */ } if (done(v)) return v; await sleep(100); } return v; };
+  const h1 = await hubOf(PPM, 'chrome-store', '/page');
+  const store = await factOf(() => evalJs('window.__store'), (v) => !!v); await closedIn(h1, 3000, 'the store hub');
+  const seenCookies = cookies.slice();
+  const h2 = await hubOf(MU3.load('src/server/proxy-pass.js', anchored(SRC3, ', (data) => storagePrelude(data, () => storageHere(e, data.url))] });', '] });', 'the storage step'), 'chrome-nostore'), 'chrome-store-red', '/page');
+  const storeRed = await factOf(() => evalJs('window.__store'), (v) => !!v); await closedIn(h2, 3000, 'the hub without the step');
+  console.log('    MEASURED ③: ' + JSON.stringify({ store, storeRed, siteGot: seenCookies }));
+  ok(!!store && store.ls === 'kept 1' && store.ss === 'kept 2' && store.ck === 'c=2', '③ a sealed page\'s localStorage, sessionStorage and document.cookie answer from memory', store);
+  ok(!!store && /^threw /.test(store.idb), '③ the indexed store is not covered: it still throws (said in the kb)', store && store.idb);
+  ok(!!store && store.next === 'ok' && seenCookies.length >= 2 && seenCookies.every((c) => c === ''), '③ the page\'s requests still carry NO cookie — the one in memory reaches neither the hub nor the site', seenCookies);
+  ok(!!storeRed && /^threw /.test(storeRed.ls) && /^threw /.test(storeRed.ss) && /^threw /.test(storeRed.ck), 'RED CONTROL (the storage step out, in a copy): the same page\'s three calls throw', storeRed);
+  const h3 = await hubOf(PPM, 'chrome-loop', '/loop');
+  const stopped = await factOf(() => evalJs('window.__loop'), (v) => !!v); const asked3 = loops['/loop'] || 0; await closedIn(h3, 3000, 'the loop hub');
+  const h4 = await hubOf(MU3.load('src/server/proxy-pass.js', anchored(SRC3, '    return at.length <= RELOAD_MAX;\n', '    return true;\n', 'the reload bound'), 'chrome-noreload'), 'chrome-loop-red', '/loop-red');
+  const askedRed = await factOf(async () => loops['/loop-red'] || 0, (v) => v > 20); const stoppedRed = await evalJs('window.__loop').catch(() => null); await closedIn(h4, 3000, 'the hub without the reload bound');
+  console.log('    MEASURED ③ the reload: ' + JSON.stringify({ stopped, asked3, askedRed, stoppedRed }));
+  ok(/^stopped /.test(String(stopped)) && asked3 === PPM.RELOAD_MAX + 1, `③ a page that reloads itself until its cookie is kept stops: ${PPM.RELOAD_MAX} loads with the script, then one without it, whose cookie call throws as before`, { stopped, asked3 });
+  ok(askedRed > 20 && stoppedRed === null, 'RED CONTROL (no reload bound, in a copy): the same page goes on loading (the site ends it after 20)', { askedRed, stoppedRed });
+  await closedIn(site, 3000, 'the store site');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
