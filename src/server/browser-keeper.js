@@ -7768,12 +7768,14 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         rec.display = r.display && typeof r.display === 'object' ? r.display : null; // lane headless-fallback: the fact THAT machine probed at its launch
         sayDisplay(rec.display, `${profileId} on ${p.host}`);
         rec.browserChoice = remoteChoice ? BB.choiceView(remoteChoice) : { kind: 'default' };
+        // r15288 (3): the machine answered a browser that ran there already (nothing opened): how it was launched is what its record said, its driver runs with what the machine says
+        if (r.joined) { rec.driverIdle = Number.isInteger(r.idleMs) ? r.idleMs : null; if (prevRec) { rec.display = prevRec.display || null; rec.browserChoice = prevRec.browserChoice || rec.browserChoice; } }
         // lane browser-admin 2a: the build THAT browser runs, from its own /json/version through the forward (the fact)
         { const pr = await probeCdp(rec.cdpUrl, { timeoutMs: 2500 }); if (pr.ok && pr.browser) rec.cdpBrowser = pr.browser; }
         rec.state = 'ready';
         p.lastUsedAt = now(); p.lastBackend = p.provider;
         commit();
-        log.log?.(`[browser] ${profileId} started on ${p.host} (${why}): daemon pid ${rec.pid ?? '?'} there, cdp ${p.host}:${r.cdpPort} → 127.0.0.1:${fwd.localPort}`);
+        log.log?.(`[browser] ${profileId} ${r.joined ? 'joined where it runs' : 'started'} on ${p.host} (${why}): daemon pid ${rec.pid ?? '?'} there, cdp ${p.host}:${r.cdpPort} → 127.0.0.1:${fwd.localPort}`);
         return browserView(rec);
       }
       // the vendor's key names exist in THIS child's environment and nowhere
@@ -11940,15 +11942,16 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     r.retiring = orphanEph.map((p) => p.id);
     return r;
   }
-  /** r15261: A PAIRED MACHINE's BROWSER PROVEN THE RECORDED ONE WITHOUT ITS DRIVER. The machine's `status` (the driver's launch-free
-   *  word: it starts nothing) names the recorded driver process, number AND start time; the kept address is forwarded and the browser
-   *  itself states its address: the kept one whole, its browser id included (a port alone proves nothing — another browser may hold it).
-   *  → that forward (the caller's to keep), or null: any other answer, no start time on either side, no kept address, no reply in the
-   *  bound — the driver is asked, and the forward opened for the look is let go. */
+  /** r15261: A PAIRED MACHINE's BROWSER PROVEN THE RECORDED ONE WITHOUT ITS DRIVER, by its own id: the kept address is forwarded and the
+   *  browser itself states its address, the kept one whole. The id at its end is made anew by every Chrome that starts (a port alone
+   *  proves nothing — another browser may hold it). The driver's number and start time are NOT asked to agree: a release through 2.369.453
+   *  recorded the number it had read before its ask and the address it had after it, and a machine with no /proc tells no start time.
+   *  → that forward (the caller's to keep), or null: no kept address, any other answer, no reply in the bound, or another driver that
+   *  has no Chrome under it (`st` = the machine's `status`, which starts nothing) — the driver is asked, the look's forward let go. */
   async function keptForward(rec, st) {
     const kept = String(rec.remoteCdpUrl || ''), port = B.cdpPortOf(kept);
     if (!port || !/^ws:\/\/[^/]+\/devtools\/browser\/[^/?#]+$/.test(kept)) return null;
-    if (!Number.isInteger(st.pid) || st.pid !== rec.pid || st.starttime == null || st.starttime !== rec.starttime) return null;
+    if (st.pid !== rec.pid && st.daemon && st.daemon.chrome === false) return null;   // the browser that answers there would not be its own
     let fwd = null, same = false;
     try {
       fwd = await machineForward(rec.profileId, rec.hostId, port, { remoteUrl: kept });
@@ -11958,9 +11961,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (!same && fwd) { try { fwd.close(); } catch { /* none */ } }
     return same ? fwd : null;
   }
-  /** r15261: THE IDLE TIME THE RECORDED DRIVER RUNS WITH, as this hub knows it → a number, or null (none). `driverIdle` = what the last
-   *  adoption's ask named. A record without that word: started by this hub with 0 (the start above) — or adopted by an older release,
-   *  whose ask named none. Handed to the machine, which reads the driver's own first and needs this only where it cannot (no /proc). */
+  /** r15261: THE IDLE TIME THE RECORDED DRIVER RUNS WITH, as this hub knows it → a number, or null (none). `driverIdle` = what the last ask
+   *  of it named (an adoption's, a start's that joined it). A record without that word: started by this hub with 0 (the start above) — or
+   *  adopted by an older release, whose ask named none. Handed to the machine, which reads the driver's own first and needs this only where
+   *  it cannot (no /proc). */
   const driverIdleOf = (rec) => (rec.driverIdle !== undefined ? rec.driverIdle : rec.adoptedAt ? null : 0);
   /** P4 boot adoption of a record whose process is not here: re-forward the
    *  port and re-ask — an external browser must still answer /json/version, a
@@ -11990,7 +11994,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       let st = await machineCall(rec.hostId, 'status', { profileId: rec.profileId });
       if (stopped()) return;
       if (!st.active) return ended(`${rec.hostId} reports the browser daemon gone`);
-      let cdp = { url: rec.remoteCdpUrl, port: B.cdpPortOf(rec.remoteCdpUrl) }, idle = st.pid === rec.pid ? driverIdleOf(rec) : null;   // another number: somebody else's ask started that driver, nothing is known of it
+      let cdp = { url: rec.remoteCdpUrl, port: B.cdpPortOf(rec.remoteCdpUrl) }, idle = st.pid === rec.pid ? driverIdleOf(rec) : null;   // another number: an ask started that driver since, what it runs with is not known here
       let fwd = await keptForward(rec, st);
       if (stopped()) return letGo(fwd);
       const asked = !fwd;

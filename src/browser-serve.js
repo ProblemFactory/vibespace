@@ -146,6 +146,14 @@ function idleEnvOf(pid, hubs) {
   if (own) return typeof own[IDLE_ENV] === 'string' ? { [IDLE_ENV]: own[IDLE_ENV] } : {};
   return hubs === null ? {} : { [IDLE_ENV]: String(Math.max(0, Number(hubs) || 0)) };
 }
+/** The address of the browser that runs there, its driver asked under what it was started with (nothing is opened, nothing starts again)
+ *  → {ok, url, port, idleMs: what was named, null for none} or the refusal by name (`silent`: no answer in the bound). */
+async function addressOf(bs, { ns, dir }, pid, hubs) {
+  const idle = idleEnvOf(pid, hubs), said = idle[IDLE_ENV];
+  const cdp = await bs.runtime.cdpUrl(ns, { dir, extraEnv: { ...(viewEnvOf(bs, ns) || {}), ...idle } });
+  if (!cdp.ok) return { ok: false, code: 'no_cdp', error: `no CDP url for ${ns}: ${(cdp.raw && (cdp.raw.stderr || cdp.raw.error)) || 'the browser is not running'}`, ...(cdp.raw && cdp.raw.killed ? { silent: true } : {}) };
+  return { ok: true, url: cdp.url, port: B.cdpPortOf(cdp.url), idleMs: /^\d+$/.test(said || '') ? Number(said) : null };
+}
 function writeBuildView(bs, ns, executablePath) {
   const f = buildFileOf(bs, ns);
   if (!executablePath) { try { fs.unlinkSync(f); } catch { /* none */ } return; }
@@ -288,6 +296,17 @@ async function runBrowserServeOp(bs, action, params = {}) {
     // (planted, another user's, unwritable) does replace it: that folder is gone or not ours, and the sockets went with it
     if (bs.socket && bs.socket.needed) { const looked = await require('./socket-dir.js').lookSocketRoot(bs.socket, lookOptsOf(bs)); if (looked.refusedKind === 'unanswered') return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(looked, looked.refused) }; bs.socket = looked; }   // 主开发 r9635: the look at each start, off the main loop (gone: made again; no longer ours: refused by name, never kept)
     if (bs.socket && bs.socket.needed && !bs.socket.use) return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(bs.socket, bs.socket.refused) };   // B-ae3c: no root fits — by name, before anything is created here
+    // r15288 (3): A BROWSER THAT RUNS HERE IS JOINED AS IT STANDS. The hub's record may read «stopped» over one that runs (this machine was
+    // silent at a start of VibeSpace, or a start's answer came too late); `open` would put an empty page over the person's active tab, and
+    // the launch view of now need not be the one it was started with. So nothing is opened, judged or written, its address is read. «Runs» =
+    // its driver AND a Chrome under it: a driver alone (its window closed, a start that failed) is launched into as before. Where the
+    // process table does not name the driver (a Mac) its answer decides: an address ⇒ joined, a refusal ⇒ launched into, silence ⇒ refused
+    const on = await bs.runtime.info(ns, { dir }), held = on.active && on.pid ? await daemonFactsOf(on.pid) : null;
+    if (on.active && (!held || held.chrome)) {
+      const { silent, ...a } = await addressOf(bs, place, on.pid, p.idleMs);
+      if (a.ok) return { ok: true, active: true, joined: true, pid: on.pid, starttime: on.pid ? F.procStart(on.pid) : null, socketDir: on.socketDir, version: on.version, cdpUrl: a.url, cdpPort: a.port, idleMs: a.idleMs, dir };
+      if (held || silent) return { ...a, error: `its browser runs on this machine and did not state its address — nothing was opened (${a.error})` };
+    }
     try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (e) { return { ok: false, code: 'dir_unwritable', error: `cannot create the profile directory ${dir}: ${e.message}` }; }
     const headed = p.headed === true || p.headed === 'yes' ? true : (p.headed === false || p.headed === 'no' ? false : null);
     // lane headless-fallback: this machine's display, now — the launch runs with the plan and answers the fact
@@ -320,13 +339,7 @@ async function runBrowserServeOp(bs, action, params = {}) {
     const cdpUrl = cdp.ok ? cdp.url : null;
     return { ok: true, active: true, pid: info.pid, starttime: info.pid ? F.procStart(info.pid) : null, socketDir: info.socketDir, version: info.version, cdpUrl, cdpPort: cdpUrl ? B.cdpPortOf(cdpUrl) : null, dir, display: plan.fact };
   }
-  if (op === 'cdp-url') {
-    const run = await bs.runtime.info(ns, { dir });   // starts nothing
-    const idle = idleEnvOf(run.pid, p.idleMs), said = idle[IDLE_ENV];
-    const cdp = await bs.runtime.cdpUrl(ns, { dir, extraEnv: { ...(viewEnvOf(bs, ns) || {}), ...idle } });
-    if (!cdp.ok) return { ok: false, code: 'no_cdp', error: `no CDP url for ${ns}: ${(cdp.raw && (cdp.raw.stderr || cdp.raw.error)) || 'the browser is not running'}` };
-    return { ok: true, url: cdp.url, port: B.cdpPortOf(cdp.url), idleMs: /^\d+$/.test(said || '') ? Number(said) : null };
-  }
+  if (op === 'cdp-url') return addressOf(bs, place, (await bs.runtime.info(ns, { dir })).pid, p.idleMs);   // `info` starts nothing
   // lane remote-profile-start: REMOVE — the profile's OWN folder (placeOf composed it from the id; the hub never names a
   // path) and its two launch views; a running browser is refused (its folder is in use), a link / file there is LEFT and
   // said; a link is never followed (lstat) — nothing outside ~/.agent-browser/vs-bp-<id> is touched

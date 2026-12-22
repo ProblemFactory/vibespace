@@ -118,13 +118,13 @@ const S = require('../src/browser-serve.js');
   const H3 = path.join(ROOT, 'home-remote');
   fs.mkdirSync(path.join(H3, '.agent-browser', 'browsers', 'chrome-148.0.1.1'), { recursive: true });
   fs.writeFileSync(path.join(H3, '.agent-browser', 'browsers', 'chrome-148.0.1.1', 'chrome'), '#!/bin/sh\n', { mode: 0o755 });
-  const seen = [];
+  const seen = []; let up = false;   // up: a browser runs there (a start joins one that does, r15288)
   const rt = {
-    launch: async (ns, o) => { seen.push({ op: 'launch', env: { ...(o.extraEnv || {}) } }); return { ok: true }; },
+    launch: async (ns, o) => { seen.push({ op: 'launch', env: { ...(o.extraEnv || {}) } }); up = true; return { ok: true }; },
     // the daemon's pid is one that is GONE (as after a real close --all): this suite's own pid kept `stop` in its 8 s grace (lane fast-budget)
-    info: async () => ({ ok: true, active: true, pid: 2147483000, socketDir: '/tmp', version: '0.38.1' }),
+    info: async () => ({ ok: true, active: up, pid: up ? 2147483000 : null, socketDir: '/tmp', version: '0.38.1' }),
     cdpUrl: async (ns, o) => { seen.push({ op: 'cdp-url', env: { ...(o.extraEnv || {}) } }); return { ok: true, url: `ws://127.0.0.1:${DEAD_CDP}/devtools/browser/x` }; },
-    closeAll: async (ns, o) => { seen.push({ op: 'stop', env: { ...(o.extraEnv || {}) } }); return { ok: true }; },
+    closeAll: async (ns, o) => { seen.push({ op: 'stop', env: { ...(o.extraEnv || {}) } }); up = false; return { ok: true }; },
   };
   const bs = { facts: { probeVersion: async () => '0.38.1' }, runtime: rt, homeDir: H3, cmd: 'fake-cli', displayProbe: async () => ({ ok: true, x11: [], wayland: [], why: [] }) };
   const L = await S.runBrowserServeOp(bs, 'builds', {});

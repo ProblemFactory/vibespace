@@ -1628,7 +1628,7 @@ src/server/browser-keeper.js (主开发 r14990/r14991, the owner's E) — a name
 src/server/browser-keeper.js (主开发 r14958) — ONE holder reader holderOf (the live conversation by the lease's KEY): a resume's leases re-pointed at the reconcile, the stop rows name that holder; endHelper ends a helper at its Task's end; the door's no-holder words per cause ⇒ kb-file-structure.md
 src/server/browser-keeper.js (row B-a2fc's follow, r11816) — carryKept: a start's new record keeps the last identity; a lease count resets on a new reason or a census not reached; the second signal's ask reads busy or a new browser; a ladder that signalled nothing says so ⇒ kb-features
 src/server/browser-keeper.js (B-ae8c, lane lg-vault-file) — journal lines name a profile, a kept entry, a machine, a storage by id, never a label; the Rename… dialog shows the profile's ID, Session Properties the browser key (showInputDialog rows) ⇒ kb-features
-src/server/browser-keeper.js (r15261) — a start of the hub leaves a paired machine's browser as it is: keptForward proves it (driver number + start, the browser's own address whole) and asks its driver nothing; else `cdp-url` under the running driver's idle time ⇒ kb-bugfix «THE FIRST START»
+src/server/browser-keeper.js (r15261) — a start of the hub leaves a paired machine's browser as it is: keptForward proves it by its own id (the kept address, stated whole) and asks its driver nothing; else `cdp-url` under that driver's idle time ⇒ kb-bugfix «THE FIRST START»
 src/server/browser-clone-run.js — ORCH the copy of a stopped profile's folder: size walk + fs.promises.cp into <dir>.copying, renamed at the end; a failure leaves nothing (clone_failed) ⇒ kb-features.md
 src/browser-disk.js — PURE (imports keeper-limits + runaway-guard only) the profile disk sample's rules (lane browser-disk-sample): diskSampleStep (15 min/profile, start/stop debounced, never two profiles in one minute), parseDu/duVerdict (du -sk real blocks), growthOf, topDirs, diskNotice, diskFact
 src/server/browser-disk-run.js — ORCH the disk sample: minute clock, ONE du -sk child (60 s timeout + SIGKILL), diskVerdict → reportTransition/reportDelivery → ONE For-you notice per episode (top 3 subdirs, the remedy; resolved when it shrinks); paired machine = disk_not_measured. REPORT ONLY
@@ -7033,10 +7033,12 @@ running: it is somebody else's); `adoptRemote` at boot re-forwards and re-ASKS
 (status, then the browser itself / a fresh probe), recording `stopped` WITH the
 reason when the far side is gone. **r15261 — THE DRIVER IS THE LAST ONE ASKED:**
 `keptForward(rec, st)` proves a paired machine's browser the recorded one with no
-ask of its driver — `status` (a read, it starts nothing) names the recorded
-driver's number AND start time, and the browser, asked for `/json/version` over a
-forward to the kept address, states that address whole, its id included (a port
-alone proves nothing); only a browser not proven so costs a `cdp-url` ask, which
+ask of its driver — asked for `/json/version` over a forward to the kept address,
+the browser states that address whole, its id included, which every Chrome makes
+anew (a port alone proves nothing; the driver's number and start time are not asked
+to agree, r15288: an older release recorded the number before its ask, a machine
+with no /proc tells no start; the record takes `status`' number); only a browser
+not proven so costs a `cdp-url` ask, which
 names `idleMs`: `driverIdleOf(rec)` — what the last ask named (`rec.driverIdle`),
 a record without it: 0, started by this hub, or null (none), adopted by an older
 release; null for a driver under another number. The driver's number is read once
@@ -8581,6 +8583,8 @@ words are in zh + ja (the i18n check in the build); the routes it draws are
 driven by test-browser-backend ④.
 
 ### src/browser-serve.js
+
+**r15288 (3): a start JOINS a browser that runs.** `start` asks `session info` (starts nothing); a driver with a Chrome under it (`daemonFactsOf`) is asked its address (`addressOf`, the one road of `cdp-url` too: under the idle time that driver was started with) and answered `{joined: true, idleMs}` — nothing opened, no config planned, neither launch view written. A driver alone is launched into; one the process table does not name (a Mac) decides by its own answer: an address ⇒ joined, a refusal ⇒ launched into; silence, or a Chrome that does not state its address ⇒ `no_cdp` by name, nothing opened. A chosen build or window setting counts at the next Stop and start. ⇒ kb-bugfix «THE FIRST START»
 
 **B-ddf3 unit 3 (lane bl-vault, r4361): the planned copy of `~/.agent-browser/config.json` (`planLaunch`) is NOT the person's file: made again at every start and deleted when nothing changes, it is read «derived» by the rename census and left unsynced (the profile's own Preferences is the keeper's, synced).**
 **Lane daemon-orphan-end (2.369.237).** `status` also answers `daemon {pid, starttime, startedAt, chrome}`; `end-daemon {profileId, pid, starttime}` ends ONLY that profile's daemon, only with no Chrome under it (`not_that_daemon` / `not_a_daemon` / `has_browser` otherwise), its Xvfb with it.
