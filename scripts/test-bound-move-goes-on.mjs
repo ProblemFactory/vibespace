@@ -572,15 +572,18 @@ say('— ⑭ THE NEXT ACCOUNT MEETS ITS LIMIT TOO');
   ok(r.w.moves.length === 3 && r.to[2] !== 'Third', 'RED, a pool that forgets the accounts it left: the third limit moves it back to one of them, and it would go round', { to: r.to });
 }
 
-/** a module of the page as it is (`src` = its text): its imports stand in, but for the ones in `real`; the page's words, asks and notices are read */
+/** a module of the page as it is (`src` = its text): its imports stand in, but for the ones in `real`; one it opens only at a press (a dynamic import) is
+ *  left out of the bundle; the page's words, asks and notices are read. One build a text */
 const PAGE_SAYS = { t: 'export const t = (s, p = {}) => String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (k in p ? String(p[k]) : m));', fetchJson: 'export const fetchJson = (...a) => globalThis.__goeson.fetch(...a);', showToast: 'export const showToast = (m) => { globalThis.__goeson.toasts.push(String(m)); return null; };',
   api: 'export const api = (...a) => globalThis.__goeson.fetch(...a);', autoResumeCapsFor: 'export const autoResumeCapsFor = (b) => globalThis.__goeson.caps(b);' };
-async function pageModule(src, real = []) {
+const PAGES = new Map();
+const pageModule = (src, real = []) => { if (!PAGES.has(src)) PAGES.set(src, buildPage(src, real)); return PAGES.get(src); };
+async function buildPage(src, real) {
   const esbuild = createRequire(path.join(REPO, 'package.json'))('esbuild'), names = new Map(), stub = new Map();
   for (const m of src.matchAll(/^import\s*\{([^}]*)\}\s*from\s*'([^']+)';/gm)) if (!real.includes(m[2])) names.set(m[2], new Set([...(names.get(m[2]) || []), ...m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean)]));
   for (const [p, ns] of names) stub.set(p, [...ns].map((n) => PAGE_SAYS[n] || `export const ${n} = function () { return null; };`).join('\n'));
   const out = await esbuild.build({ stdin: { contents: src, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'page-module.js', loader: 'js' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'silent',
-    plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /^\.\.?\// }, (a) => (stub.has(a.path) ? { path: a.path, namespace: 'stub' } : null)); b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stub.get(a.path), loader: 'js' })); } }] });
+    plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /^\.\.?\// }, (a) => (a.kind === 'dynamic-import' ? { path: a.path, external: true } : stub.has(a.path) ? { path: a.path, namespace: 'stub' } : null)); b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stub.get(a.path), loader: 'js' })); } }] });
   const f = path.join(scratchDir('goeson-page' + (++seq)), 'module.mjs'); fs.writeFileSync(f, out.outputFiles[0].text);
   return import(pathToFileURL(f).href);
 }
@@ -595,7 +598,7 @@ say('— ⑮ THE PRESS IN FOR YOU, ON A PAGE WITH NO WINDOW OF IT');
     w.during = () => { P.app.sidebar._allSessions = []; };
     globalThis.__goeson = { toasts, fetch: async (url, o) => (o && o.method === 'POST' ? (await door(decodeURIComponent(String(url).split('/').pop()), JSON.parse(o.body))).body : null) };
     const took = await (await pageModule(src, ['../foryou-actions.js'])).inboxModel(P.app).runAction({ id: card.id, sessionKey: card.key, action: card.action }, 'once');
-    await until(() => P.creates.length > 0 || hub.runs.length > 0, 800);
+    await until(() => P.creates.length > 0 || hub.runs.length > 0, 200);   // asked for before the press answers: true at the first look, but in the red
     const frame = P.creates[0] || null, made = frame ? await H.create(frame) : null;
     console.log = journal;
     if (made && made.session) await named(w, made.session, c.cid); else await hub.landed();
