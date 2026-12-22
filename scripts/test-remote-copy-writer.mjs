@@ -13,8 +13,9 @@
 //   ③ law B: a whole write REFUSED (ECACHEWRITE), then a delta, then past the writer's real 1 s retry: the copy and its record
 //     agree. RED: the landing before r4006 (the bytes kept, nothing forgotten) — its owed old copy lands over the delta.
 //   ③b (line 888's follow, r4154 (1)) THE ONE PLACE LAW B IS NOT LITERAL: a write IN FLIGHT when the fetch's bound passes still renames,
-//     then goes (forgotten: unlinked) — a delta landed between is lost with it, the next poll fetches whole, no wrong bytes stay. RED:
-//     nothing forgotten — the late rename's bytes stay beside a record that names others.
+//     then goes (forgotten: unlinked) — a delta written at once in between is lost with it, the next poll fetches whole, no wrong bytes
+//     stay. RED: nothing forgotten — the late rename's bytes stay beside a record that names others. And as the product goes (r15482):
+//     such a record names a landing, so the next poll's delta owes its mark first, waits behind both and reads the file whole at once.
 //   ④ law D: a stop between a whole copy's landing and its record, then the remote past a small fetch cap: the next poll heals and
 //     grows the slot, never «too large». RED: the old exact record kept (_landCacheNotExact a no-op).
 //   ⑤ law E: a removed machine's owed copy, (a) queued and (b) in flight: no bytes in its folder after the removal. RED: the
@@ -29,10 +30,14 @@
 //   ⑦ the record only after its bytes, on both rungs: a copy whose write FAILS leaves no record. RED: the failure swallowed.
 //   ⑧ a ~9 MB copy (above PIECE_BYTES, 4 MB) handed by reference in pieces, verifyByRef on: byte-equal on disk (no red control).
 //   ⑨ B-574d (主开发 r15452): A DELTA (what an open conversation grew by) is written off the loop too: (a) no main-thread write under the
-//     data folder. RED: the release's delta. (b) law D for a delta: a stop in the middle of one, past the cap — the next poll heals and
-//     grows the slot, never «too large». REDs: no mark before the delta; the heal's stamp written at the call. (c) another file takes the
-//     copy's name while its delta is written: no landing, the whole file again. RED: the size asked before the write alone. (d) a record
-//     that names a landing the old copy outlived: the delta takes that name off first. RED: the landing still named — a splice.
+//     data folder. RED: the release's delta. (b) law D for a delta: a stop in the middle of one, past the cap — the record had lost its
+//     exact claim on the disk before the first byte, the next poll heals and grows the slot, never «too large»; the ssh rung alone too.
+//     REDs: no mark before the delta (each rung); the heal's stamp written at the call. (c) another file takes the copy's name while its
+//     delta is written (of another length, of the same), or the copy is cut short while the mark lands: no landing, the whole file again.
+//     REDs: the size asked before the write alone; the size without the file's number; the size not asked after the mark. (d) a record that
+//     names a landing the old copy outlived: the delta takes that name off first, also when the first rung resolved it and failed. REDs:
+//     the landing still named — a splice; the second rung asking the resolved record. (e) a delta of three steps: byte for byte, and
+//     marked under half the cap too. RED: no mark. (f) a short write: the rest at its own place. RED: the write believed whole.
 // (Its own suite, not a leg of test-codex-zst: that suite's time is its own — lane bl-loop-b, the unit's line.)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,7 +92,8 @@ console.log('① B-0248 unit 4: a remote transcript\'s WHOLE refetch is the stor
   };
   const { HostManager: HMW } = require(path.join(REPO, 'src/hosts.js'));
   const A = await wholeScene(HMW);
-  ok(A.late < STALL_MS && A.stalled === 0 && A.same && A.metaSize === big.length && !A.err, `① THE PLACED STALL (${STALL_MS} ms in every main-thread write under the data folder): a ${(big.length / 1048576).toFixed(1)} MB whole refetch, the loop's worst lateness ${A.late} ms < one stall, NO main-thread write stalled, the copy whole on disk and its record after it`, A);
+  // judged by the fact (no write of the main thread met the stall): the lateness is printed only — a loaded machine makes a loop late by itself (r15492)
+  ok(A.stalled === 0 && A.same && A.metaSize === big.length && !A.err, `① THE PLACED STALL (${STALL_MS} ms in every main-thread write under the data folder): a ${(big.length / 1048576).toFixed(1)} MB whole refetch, NO main-thread write stalled, the copy whole on disk and its record after it (the loop's worst lateness ${A.late} ms)`, A);
   const AX = await wholeScene(HMW, { release: true });
   ok(AX.late >= STALL_MS && AX.stalled > 0, `① RED control (the release's whole write: mkdir + temp + rename on the loop): the loop is held a stall's length or more (${AX.late} ms; ${AX.stalled} main-thread writes stalled: ${AX.fns.join(', ')}) (red)`, AX);
 }
@@ -195,55 +201,73 @@ console.log('③ r4006 law B: a whole write REFUSED (ECACHEWRITE) never lands la
       R.bytes = R2; R.mtimeS = 3001;
       S.failOn(base, true);
       const f2 = await fetchR(hm);
-      const t2 = performance.now();
-      S.failOn(base, false);
+      const t2 = performance.now(), wrote = (rowOf(W, copy) || { writes: 0 }).writes;   // the copy's landed writes so far (the RED's entry; none in the law's leg)
       R.bytes = R3; R.mtimeS = 3002;
       const f3 = await fetchR(hm);
       const b3 = readBytes(copy);
-      await sleep(Math.max(0, t2 + RETRY_WAIT_MS - performance.now()));
+      S.failOn(base, false);   // once the delta stands: a retry that came earlier (a machine under load) fails again and comes later
+      // r15492: THE RED IS JUDGED BY A FACT, the landing of the refused copy's retry (its row's writes), under a stated ceiling — at a fixed
+      // 1500 ms a loaded machine still had that write in flight, and the control read green. The law's leg has no landing to wait for:
+      // its fact is that the writer holds no row of either file, read past the retry's time
+      const late = red ? await until(() => { const r = rowOf(W, copy); return !!r && r.writes > wrote && !r.inflight; }, 30_000) : null;
+      if (!red) await sleep(Math.max(0, t2 + RETRY_WAIT_MS - performance.now()));
       const b = readBytes(copy), m = readMeta(meta);
-      return { f1: answerOf(f1, copy), f2: answerOf(f2, copy), said, f3: answerOf(f3, copy), afterDelta: b3 && b3.length, copySize: b && b.length, metaSize: m && m.size, sameAsR3: !!b && b.equals(R3), rows: rowsFor(W, [copy, meta]), sizes: { R1: R1.length, R2: R2.length, R3: R3.length } };
+      return { f1: answerOf(f1, copy), f2: answerOf(f2, copy), said, f3: answerOf(f3, copy), late, afterDelta: b3 && b3.length, copySize: b && b.length, metaSize: m && m.size, sameAsR3: !!b && b.equals(R3), rows: rowsFor(W, [copy, meta]), sizes: { R1: R1.length, R2: R2.length, R3: R3.length } };
     } finally { W.stop(); }
   };
   // ③b (line 888's follow, r4154 (1)): THE ONE PLACE LAW B IS NOT LITERAL — a write IN FLIGHT when the fetch's bound passes still renames,
   // then goes (forgotten: unlinked). Its scenes run beside ③'s (the suite's time).
-  // fetch 1 — WHOLE, R1 and its exact record; fetch 2 — the remote rotated (R2, WHOLE): its old record written without its exact claim,
-  // then the copy's write HELD on the stand-in thread past THE FETCH's BOUND, PLACED (a view of the writer whose durable() of the copy
-  // answers false after BOUND_MS, as CACHE_LAND_MS does at 120 s): ECACHEWRITE said, the entry forgotten while its write flies; fetch 3
-  // — the remote back at R1 and grown (R3): its DELTA goes into the old copy at once (no writer job), and its record waits on the writer's
-  // thread behind the held write AND its unlink (the hold is read per job: the unlink is held as long). So the late rename lands R2 over
-  // the delta, the unlink removes it, then the record of R3 lands: no copy, never R2's bytes under R3's record; fetch 4 fetches whole
-  const BOUND_MS = 100, HOLD_IN = 700;
-  const sceneLate = async ({ red = false } = {}) => {
+  // fetch 1 — WHOLE, R1 and its exact record; fetch 2 — the remote rotated (R2, WHOLE): its old record written without its exact claim
+  // and naming the landing, then the copy's write HELD on the stand-in thread past THE FETCH's BOUND, PLACED (a view of the writer whose
+  // durable() of the copy answers false once that write is in flight, as CACHE_LAND_MS does at 120 s): ECACHEWRITE said, the entry
+  // forgotten while its write flies; fetch 3 — the remote back at R1 and grown (R3), two roads. No order here is a clock's (r15492): the
+  // hold stands until the scene lifts it, by the fact each road needs
+  // · AS THE PRODUCT GOES (`marked`, r15482): the old copy outlived the landing its record names, so the delta owes its mark first — a
+  //   whole write on the writer's one thread, behind the held rename AND its unlink (the hold lifted once the mark is owed). The delta
+  //   then goes into a file no longer at the path; the path asked after it says so, and R3 is read WHOLE inside fetch 3
+  // · A DELTA WRITTEN AT ONCE under the write in flight (a stand-in mark that settles at once, for fetch 3 only — the scene this leg was
+  //   made for): it goes into the old copy (the hold lifted once its bytes are in), its record waits on the writer's thread behind that
+  //   write AND its unlink. So the late rename lands R2 over the delta, the unlink removes it, then the record of R3 lands: no copy,
+  //   never R2's bytes under R3's record; fetch 4 fetches whole
+  const sceneLate = async ({ red = false, marked = false } = {}) => {
     const { S, W } = standWriter();
     try {
       const R = remote(R1, 3000);
       const { hm, copy, meta, base } = lawScene(HMR, { R, writer: W, ssh: sshStand(R, () => false) });
       let bounded = false;
-      hm._writer = new Proxy(W, { get: (t, k) => (k === 'durable' ? (f, o) => (bounded && f === copy ? new Promise((r) => setTimeout(() => r(false), BOUND_MS)) : t.durable(f, o)) : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });
+      const flying = () => { const r = rowOf(W, copy); return !!r && r.inflight; };
+      hm._writer = new Proxy(W, { get: (t, k) => (k === 'durable' ? (f, o) => (bounded && f === copy ? until(flying, 30_000).then(() => false) : t.durable(f, o)) : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) });
       if (red) hm._letCacheGo = () => { };   // the RED: nothing forgotten — the late rename's bytes stay
-      const said = [], whole = hm._landCacheWhole;
-      hm._landCacheWhole = async function (...a) { try { return await whole.apply(this, a); } catch (e) { said.push(String(e && e.code)); throw e; } };
+      const said = Object.assign([], { wholes: 0 }), whole = hm._landCacheWhole;
+      hm._landCacheWhole = async function (...a) { said.wholes++; try { return await whole.apply(this, a); } catch (e) { said.push(String(e && e.code)); throw e; } };
       const f1 = await fetchR(hm);
       R.bytes = R2; R.mtimeS = 3001;
-      S.hold(base, HOLD_IN); bounded = true;
+      S.holdUntil(base); bounded = true;
       const f2 = await fetchR(hm);
+      const held = flying();   // past the fetch's bound its write still flies
       bounded = false;
       R.bytes = R3; R.mtimeS = 3002;
+      const mark = hm._landCacheNotExact, delta = hm._appendDeltaAt, wholes = said.wholes;
+      // fetch 3 only: the mark as the product writes it, the hold lifted once it is owed; or a mark that settles at once, the hold lifted
+      // once the delta's own write is over
+      if (marked) hm._landCacheNotExact = function (...a) { const p = mark.apply(this, a); S.unhold(base); return p; };
+      else { hm._landCacheNotExact = async () => null; hm._appendDeltaAt = async function (...a) { try { return await delta.apply(this, a); } finally { S.unhold(base); } }; }
       const f3 = await fetchR(hm);
-      const settled = await until(() => { const r = rowOf(W, copy); return !r || (!r.inflight && !r.dirty); }, 3 * HOLD_IN + 3000);
-      S.unhold(base);
+      hm._landCacheNotExact = mark; hm._appendDeltaAt = delta;
+      if (marked) { const b = readBytes(copy), m = readMeta(meta); return { f1: answerOf(f1, copy), f2: answerOf(f2, copy), held, said, f3: answerOf(f3, copy), wholeIn3: said.wholes - wholes, sameAsR3: !!b && b.equals(R3), metaSize: m && m.size, metaExact: !!m && m.sizeExact === true, landing: !!m && !!m.landing }; }
+      const settled = await until(() => { const r = rowOf(W, copy); return !r || (!r.inflight && !r.dirty); }, 30_000);
       const b3 = readBytes(copy), m3 = readMeta(meta);
       const f4 = await fetchR(hm);
       const b = readBytes(copy), m = readMeta(meta);
-      return { f1: answerOf(f1, copy), f2: answerOf(f2, copy), said, f3: answerOf(f3, copy), settled, afterLate: b3 && b3.length, afterLateIsR2: !!b3 && b3.equals(R2), recordAfterLate: m3 && m3.size, f4: answerOf(f4, copy), sameAsR3: !!b && b.equals(R3), metaSize: m && m.size, metaExact: !!m && m.sizeExact === true, sizes: { R1: R1.length, R2: R2.length, R3: R3.length } };
+      return { f1: answerOf(f1, copy), f2: answerOf(f2, copy), held, said, f3: answerOf(f3, copy), settled, afterLate: b3 && b3.length, afterLateIsR2: !!b3 && b3.equals(R2), recordAfterLate: m3 && m3.size, f4: answerOf(f4, copy), sameAsR3: !!b && b.equals(R3), metaSize: m && m.size, metaExact: !!m && m.sizeExact === true, sizes: { R1: R1.length, R2: R2.length, R3: R3.length } };
     } finally { W.stop(); }
   };
-  const [B, BX, G, GX] = await Promise.all([scene(), scene({ red: true }), sceneLate(), sceneLate({ red: true })]);
+  const [B, BX, G, GX, GM] = await Promise.all([scene(), scene({ red: true }), sceneLate(), sceneLate({ red: true }), sceneLate({ marked: true })]);
   ok(B.f1 === 'the copy' && B.said.includes('ECACHEWRITE') && B.f3 === 'the copy' && B.afterDelta === R3.length && B.copySize === B.metaSize && B.sameAsR3 && B.rows.length === 0, `③ LAW B: fetch 2's whole write refused (ECACHEWRITE), fetch 3's delta grew the old copy to ${R3.length} bytes with its record — and ${RETRY_WAIT_MS} ms on (past the writer's 1 s retry) the copy still holds what its record says (${B.copySize} = ${B.metaSize}), byte-equal to the remote; the writer holds no row of either`, B);
-  ok(BX.said.includes('ECACHEWRITE') && BX.afterDelta === R3.length && BX.copySize === R2.length && BX.copySize !== BX.metaSize, `③ RED control (the landing before r4006: the bytes kept, nothing forgotten): the refused copy's retry landed AFTER the delta — the copy ${BX.copySize} bytes, its record ${BX.metaSize} (red)`, BX);
-  ok(G.f1 === 'the copy' && G.said.includes('ECACHEWRITE') && G.settled && G.afterLate == null && G.recordAfterLate === R3.length && G.f4 === 'the copy' && G.sameAsR3 && G.metaSize === R3.length && G.metaExact, `③b THE WRITE IN FLIGHT PAST THE FETCH's BOUND: fetch 2 said ECACHEWRITE at the placed bound; its late rename landed and went (forgotten), the delta of fetch 3 with it — no copy beside the record of ${R3.length}, never R2's bytes; the next poll fetched whole (byte-equal, its record exact)`, G);
-  ok(GX.said.includes('ECACHEWRITE') && GX.afterLateIsR2 && GX.recordAfterLate === R3.length, `③b RED control (nothing forgotten): the late rename's ${GX.afterLate} bytes (R2) stayed beside a record of ${GX.recordAfterLate} (red)`, GX);
+  ok(BX.said.includes('ECACHEWRITE') && BX.late === true && BX.afterDelta === R3.length && BX.copySize === R2.length && BX.copySize !== BX.metaSize, `③ RED control (the landing before r4006: the bytes kept, nothing forgotten): the refused copy's retry landed AFTER the delta — the copy ${BX.copySize} bytes, its record ${BX.metaSize} (red)`, BX);
+  ok(G.f1 === 'the copy' && G.said.includes('ECACHEWRITE') && G.held && G.settled && G.afterLate == null && G.recordAfterLate === R3.length && G.f4 === 'the copy' && G.sameAsR3 && G.metaSize === R3.length && G.metaExact, `③b THE WRITE IN FLIGHT PAST THE FETCH's BOUND: fetch 2 said ECACHEWRITE at the placed bound; its late rename landed and went (forgotten), the delta of fetch 3 with it — no copy beside the record of ${R3.length}, never R2's bytes; the next poll fetched whole (byte-equal, its record exact)`, G);
+  ok(GX.said.includes('ECACHEWRITE') && GX.held && GX.settled && GX.afterLateIsR2 && GX.recordAfterLate === R3.length, `③b RED control (nothing forgotten): the late rename's ${GX.afterLate} bytes (R2) stayed beside a record of ${GX.recordAfterLate} (red)`, GX);
+  ok(GM.f1 === 'the copy' && GM.said.includes('ECACHEWRITE') && GM.held && GM.f3 === 'the copy' && GM.wholeIn3 === 1 && GM.sameAsR3 && GM.metaSize === R3.length && GM.metaExact && !GM.landing, `③b AS THE PRODUCT GOES (r15482): the record names the landing the old copy outlived, so fetch 3's delta owes its mark first and waits behind the held rename and its unlink — no file at the path when it is written, R3 read WHOLE inside fetch 3: byte-equal, its record exact at ${R3.length}, no landing named`, GM);
 }
 
 console.log('④ r4006 law D: a stop between a whole copy\'s landing and its record never leaves the slot «too large» for good above the fetch cap');
@@ -520,24 +544,30 @@ console.log('⑨ B-574d (主开发 r15452): A DELTA is written off the loop too 
   const atDelta = (copy, act) => { const P = fs.promises, open = P.open; P.open = async function (f, flags, ...a) { const fh = await open.call(P, f, flags, ...a); if (f === copy && flags === 'r+') act(fh); return fh; }; return () => { P.open = open; }; };
   // the release's own delta: opened, measured and written in one turn of the loop
   const releaseDelta = (file, offset, buf) => { const fd = fs.openSync(file, 'r+'); try { if (fs.fstatSync(fd).size !== offset) return false; fs.writeSync(fd, buf, 0, buf.length, offset); return true; } finally { fs.closeSync(fd); } };
-  const scene = async ({ HM = HMR, setup = () => { }, delta = null, opts = undefined, next = false }) => {
+  // `act` gets the handle, the copy's path and `x`: `x.before` = the record ON DISK as it reads it (before its first byte), `x.steps` =
+  // the lengths asked of the handle, `x.die()` = the ssh rung answers nothing more (a hub that ended there asks nothing either)
+  const recordAt = (copy) => { const m = readMeta(copy + '.meta'); return m && { size: m.size, exact: m.sizeExact === true, landing: !!m.landing }; };
+  // the handle's own lengths, step by step, and the record on the disk at the first
+  const watchSteps = (fh, copy, x) => { const w = fh.write; fh.write = async (buf, off, len, pos) => { if (!x.steps.length) x.before = recordAt(copy); x.steps.push(len); return w.call(fh, buf, off, len, pos); }; };
+  const scene = async ({ HM = HMR, transport = 'dial', grown = R2, setup = () => { }, delta = null, opts = undefined, next = false }) => {
     const W = SW.create({ log: quiet });
     try {
       const R = remote(R1, 9000), reads = [];
-      let sshUp = false, marks = 0;
-      const { hm, dataDir, copy, meta } = lawScene(HM, { R, writer: W, ssh: sshStand(R, () => sshUp) });
-      const plane = hm.deviceBounded; hm.deviceBounded = async () => { const d = await plane(), rr = d.fsReadRange; return { ...d, fsReadRange: async (p, off, len) => { reads.push([off, len]); return rr(p, off, len); } }; };
+      let sshUp = transport === 'ssh', dead = false, marks = 0;
+      const stand = sshStand(R, () => sshUp), x = { before: null, steps: [], die: () => { dead = transport === 'ssh'; } };
+      const { hm, dataDir, copy, meta } = lawScene(HM, { transport, R, writer: W, ssh: async (h, cmd) => { if (dead) throw new Error('the hub ended here'); return stand(h, cmd); } });
+      if (transport === 'dial') { const plane = hm.deviceBounded; hm.deviceBounded = async () => { const d = await plane(), rr = d.fsReadRange; return { ...d, fsReadRange: async (p, off, len) => { reads.push([off, len]); return rr(p, off, len); } }; }; }
       const f1 = await fetchR(hm), first = readMeta(meta);
       const mark = hm._landCacheNotExact; hm._landCacheNotExact = async function (...a) { marks++; return mark.apply(this, a); };
-      setup(hm);
-      R.bytes = R2; R.mtimeS = 9001; reads.length = 0;
+      setup(hm, copy);
+      R.bytes = grown; R.mtimeS = 9001; reads.length = 0;
       const writes = async (f) => { const S = STALL9.install({ under: dataDir, ms: 5 }); try { return [await f(), S.calls.filter((c) => c.kind === 'write').map((c) => c.fn)]; } finally { S.restore(); } };
-      const undo = delta ? atDelta(copy, (fh) => delta(fh, copy)) : () => { };
+      const undo = delta ? atDelta(copy, (fh) => delta(fh, copy, x)) : () => { };
       let f2, w2; try { [f2, w2] = await writes(() => fetchR(hm, opts)); } finally { undo(); }
       const b2 = readBytes(copy), m2 = readMeta(meta);
-      const out = { f1: answerOf(f1, copy), firstExact: !!first && first.sizeExact === true && first.size === R1.length, f2: answerOf(f2, copy), writes: w2, reads: reads.slice(), marks, size: b2 && b2.length, same: !!b2 && b2.equals(R2), record: m2 && m2.size, exact: !!m2 && m2.sizeExact === true };
+      const out = { f1: answerOf(f1, copy), firstExact: !!first && first.sizeExact === true && first.size === R1.length, f2: answerOf(f2, copy), writes: w2, reads: reads.slice(), marks, before: x.before, steps: x.steps, size: b2 && b2.length, same: !!b2 && b2.equals(grown), record: m2 && m2.size, exact: !!m2 && m2.sizeExact === true };
       if (!next) return out;
-      R.bytes = R3; R.mtimeS = 9002; sshUp = true;
+      R.bytes = R3; R.mtimeS = 9002; sshUp = true; dead = false;
       const [f3, w3] = await writes(() => fetchR(hm, opts));
       const b3 = readBytes(copy), m3 = readMeta(meta);
       return { ...out, f3: answerOf(f3, copy), tooLarge: !!f3.e && /too large/.test(String(f3.e.message)), writes3: w3, same3: !!b3 && b3.equals(R3), record3: m3 && m3.size, exact3: !!m3 && m3.sizeExact === true, healed: !!m3 && typeof m3.healedStampAt === 'number' };
@@ -549,53 +579,96 @@ console.log('⑨ B-574d (主开发 r15452): A DELTA is written off the loop too 
   const A9X = await scene({ setup: (hm) => { hm._appendDeltaAt = releaseDelta; } });
   ok(A9X.same && ['openSync', 'writeSync', 'closeSync'].every((f) => A9X.writes.includes(f)), `⑨ RED control (a) (the release's delta): the same copy, by ${A9X.writes.join(', ')} on the loop (red)`, A9X);
 
-  // (b) THE STOP: half of the delta on disk, nothing after it
-  const stopHalf = (fh) => { const w = fh.write; fh.write = async (buf, off, len, pos) => { await w.call(fh, buf, off, len >> 1, pos); throw Object.assign(new Error('stopped'), { code: 'ESTOP' }); }; };
+  // (b) THE STOP: half of the delta on disk, nothing after it — and the record as the disk held it BEFORE that half was written
+  const stopHalf = (fh, copy, x) => { const w = fh.write; fh.write = async (buf, off, len, pos) => { x.before = recordAt(copy); await w.call(fh, buf, off, len >> 1, pos); x.die(); throw Object.assign(new Error('stopped'), { code: 'ESTOP' }); }; };
   const HALF = R1.length + ((R2.length - R1.length) >> 1);
   const sizes9 = R2.length <= CAP && R3.length > CAP && R2.length > CAP / 2 && R3.length - HALF <= CAP;
   const B9 = await scene({ delta: stopHalf, opts: { maxBytes: CAP }, next: true });
   ok(sizes9 && B9.firstExact && B9.size === HALF && B9.record === R1.length && !B9.exact && B9.marks === 1, `⑨ (b) LAW D FOR A DELTA, at the stop: ${HALF} bytes on disk beside a record of ${R1.length} that no longer claims an exact size (the remote past half the cap)`, { sizes9, R1: R1.length, R2: R2.length, R3: R3.length, CAP, B9 });
+  ok(B9.before && B9.before.size === R1.length && !B9.before.exact, '⑨ (b) THE ORDER, read on the disk inside the write itself: the record had lost its exact claim before the delta\'s first byte', B9.before);
   ok(B9.f3 === 'the copy' && B9.same3 && B9.record3 === R3.length && B9.exact3 && B9.healed && B9.writes3.length === 0, '⑨ (b) …the next poll, the remote past the cap by then: the half is checked against the machine\'s own bytes, stamped, and the rest grows it — byte-equal, its record exact, NO main-thread write (the heal\'s stamp included)', B9);
   const B9X = await scene({ delta: stopHalf, opts: { maxBytes: CAP }, next: true, setup: (hm) => { hm._landCacheNotExact = async () => null; } });
-  ok(B9X.size === HALF && B9X.exact && B9X.tooLarge, `⑨ RED control (b) (no mark before the delta): the exact record of ${R1.length} stands beside ${HALF} bytes, and the same poll ends «${String(B9X.f3).slice(0, 60)}» (red)`, B9X);
-  const HSRC9 = fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8');
-  const OLDHEAL = mutantCopies('remote-copy-heal', REPO).load('src/hosts.js', anchored(HSRC9, '        await this._landCacheMeta(metaPath, JSON.stringify(meta), id);   // B-574d: through the store writer, answered once on disk (it was a write on the loop)\n', '        fs.writeFileSync(metaPath, JSON.stringify(meta));\n', 'heal-on-the-loop'), 'heal-on-the-loop').HostManager;
+  ok(B9X.size === HALF && B9X.exact && B9X.before && B9X.before.exact && B9X.tooLarge, `⑨ RED control (b) (no mark before the delta): the exact record of ${R1.length} stands beside ${HALF} bytes, and the same poll ends «${String(B9X.f3).slice(0, 60)}» (red)`, B9X);
+  const B9S = await scene({ transport: 'ssh', delta: stopHalf, opts: { maxBytes: CAP }, next: true });
+  ok(B9S.f1 === 'the copy' && B9S.f2 === 'the hub ended here' && B9S.marks === 1 && B9S.before && !B9S.before.exact && B9S.size === HALF && B9S.record === R1.length && !B9S.exact && B9S.f3 === 'the copy' && B9S.same3 && B9S.record3 === R3.length && B9S.exact3 && B9S.healed, '⑨ (b) THE SSH RUNG ALONE (its own delta, its own mark): the same stop, the same record on the disk before the first byte — and the next poll heals and grows the slot over ssh, byte-equal', B9S);
+  const B9SX = await scene({ transport: 'ssh', delta: stopHalf, opts: { maxBytes: CAP }, next: true, setup: (hm) => { const real = hm._appendDeltaAt; hm._appendDeltaAt = function (f, off, buf) { return real.call(this, f, off, buf); }; } });
+  ok(B9SX.marks === 0 && B9SX.size === HALF && B9SX.exact && B9SX.tooLarge, `⑨ RED control (b) (the ssh rung's delta without its own step before the bytes): the exact record stands, the same poll ends «${String(B9SX.f3).slice(0, 60)}» (red)`, B9SX);
+  // the red copies of src/hosts.js, one named edit each
+  const HSRC9 = fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8'), COPY9 = mutantCopies('remote-copy-heal', REPO);
+  const red9 = (name, from, to) => COPY9.load('src/hosts.js', anchored(HSRC9, from, to, name), name).HostManager;
+  const OLDHEAL = red9('heal-on-the-loop', '        await this._landCacheMeta(metaPath, JSON.stringify(meta), id);   // B-574d: through the store writer, answered once on disk (it was a write on the loop)\n', '        fs.writeFileSync(metaPath, JSON.stringify(meta));\n');
   const B9H = await scene({ HM: OLDHEAL, delta: stopHalf, opts: { maxBytes: CAP }, next: true });
   ok(B9H.same3 && B9H.writes3.includes('writeFileSync'), `⑨ RED control (b) (a copy whose heal stamps at the call): the same slot healed, by ${B9H.writes3.join(', ') || 'nothing'} on the loop (red)`, B9H);
 
   // (c) THE COPY MOVED UNDER THE WRITE: another file (one foreign record) takes the copy's name once the delta's bytes are written
   const FOREIGN = Buffer.concat([lawHead, turns(90, 1, 50)]);
-  const swap = (fh, copy) => { const w = fh.write; fh.write = async (buf, off, len, pos) => { const r = await w.call(fh, buf, off, len, pos); fs.writeFileSync(copy + '.other', FOREIGN); fs.renameSync(copy + '.other', copy); return r; }; };
+  const swapFor = (bytes) => (fh, copy) => { const w = fh.write; fh.write = async (buf, off, len, pos) => { const r = await w.call(fh, buf, off, len, pos); fs.writeFileSync(copy + '.other', bytes); fs.renameSync(copy + '.other', copy); return r; }; };
+  const swap = swapFor(FOREIGN);
   const C9 = await scene({ delta: swap });
   ok(C9.f2 === 'the copy' && C9.same && C9.record === R2.length && JSON.stringify(C9.reads) === JSON.stringify([DELTA, [0, R2.length]]), '⑨ (c) A COPY MOVED WHILE ITS DELTA WAS WRITTEN: the slot does not end where the delta ended — no landing, the whole file read again, byte-equal', C9);
   const C9X = await scene({ delta: swap, setup: (hm) => { const real = hm._appendDeltaAt; hm._appendDeltaAt = async function (...a) { await real.apply(this, a); return true; }; } });
   ok(C9X.size === FOREIGN.length && C9X.record === R2.length && !C9X.same, `⑨ RED control (c) (the size asked before the write alone, as when both were one turn): ${C9X.size} foreign bytes stand under a record of ${C9X.record} (red)`, C9X);
+  // …and by a file of the SAME length: the path's own number is asked in the same stat (r15482)
+  const TWIN = Buffer.from(R2); TWIN.fill('z', R1.length + 200, R1.length + 260);
+  const C9T = await scene({ delta: swapFor(TWIN) });
+  ok(C9T.f2 === 'the copy' && C9T.same && C9T.record === R2.length && JSON.stringify(C9T.reads) === JSON.stringify([DELTA, [0, R2.length]]), `⑨ (c) …BY A FILE OF THE SAME LENGTH (${TWIN.length} bytes): another file by its number — the whole file read again, byte-equal`, C9T);
+  const C9TX = await scene({ HM: red9('the-size-alone', ' && at.ino === held.ino', ''), delta: swapFor(TWIN) });
+  ok(C9TX.size === R2.length && C9TX.record === R2.length && C9TX.exact && !C9TX.same, `⑨ RED control (c) (a copy that asks the size alone): ${C9TX.size} bytes of another file stand under an exact record of ${C9TX.record} (red)`, C9TX);
+  // …and INSIDE THE MARK's WAIT: the copy is cut short while the record's mark lands (one more turn than before) — the size is asked again
+  const cutInMark = (hm, copy) => { const m = hm._landCacheNotExact; let cut = false; hm._landCacheNotExact = async function (...a) { const r = await m.apply(this, a); if (!cut) { cut = true; fs.truncateSync(copy, R1.length >> 1); } return r; }; };
+  const C9M = await scene({ delta: watchSteps, setup: cutInMark, opts: { maxBytes: CAP } });
+  ok(C9M.f2 === 'the copy' && C9M.steps.length === 0 && C9M.same && C9M.record === R2.length && JSON.stringify(C9M.reads) === JSON.stringify([DELTA, [0, R2.length]]), '⑨ (c) A COPY CUT SHORT WHILE THE MARK LANDED: the size is asked again after it, not one byte of the delta is written, the whole file read again, byte-equal', C9M);
+  const C9MX = await scene({ HM: red9('asked-once', 'if (before) { await before(); if (!(await atOffset())) return false; }', 'if (before) await before();'), delta: watchSteps, setup: cutInMark, opts: { maxBytes: CAP } });
+  ok(C9MX.steps.length === 1 && C9MX.size === R2.length && C9MX.exact && !C9MX.same, `⑨ RED control (c) (a copy that does not ask again): the delta is written past the cut's end — ${C9MX.size} bytes with a hole under an exact record (red)`, C9MX);
+
+  // (e) A DELTA OF MORE THAN ONE STEP (4 MB): byte for byte, as ⑧ for a whole copy — and marked whatever the copy's size (its write has
+  // turns of its own in the middle), though the copy is far under half the cap (64 MB)
+  const LONG = Buffer.concat([R1, turns(1, 4400, 2000)]), STEP = 4 * 1024 * 1024, long = LONG.length - R1.length;
+  const E9 = await scene({ grown: LONG, delta: watchSteps });
+  ok(long > 2 * STEP && E9.f2 === 'the copy' && JSON.stringify(E9.steps) === JSON.stringify([STEP, STEP, long - 2 * STEP]) && E9.same && E9.record === LONG.length && E9.exact && E9.reads.length === 1, `⑨ (e) A DELTA OF ${(long / 1048576).toFixed(1)} MB in ${E9.steps.length} steps: byte-equal, its record exact`, E9);
+  ok(E9.marks === 1 && E9.before && E9.before.size === R1.length && !E9.before.exact, '⑨ (e) …its record had lost its exact claim before the first step, under half the cap too', E9.before);
+  const E9X = await scene({ HM: red9('long-delta-unmarked', '(size > maxBytes / 2 || len > DELTA_STEP)', '(size > maxBytes / 2)'), grown: LONG, delta: watchSteps });
+  ok(E9X.marks === 0 && E9X.before && E9X.before.exact, `⑨ RED control (e) (a copy that asks the size alone): the first of ${E9X.steps.length} steps was written under an exact record of ${R1.length} (red)`, E9X.before);
+  // (f) A SHORT WRITE: the handle takes half of what it was asked — the rest is asked again at its own place
+  const shortOnce = (fh, copy, x) => { const w = fh.write; fh.write = async (buf, off, len, pos) => { x.steps.push(len); return w.call(fh, buf, off, x.steps.length === 1 ? len >> 1 : len, pos); }; };
+  const F9 = await scene({ delta: shortOnce });
+  ok(JSON.stringify(F9.steps) === JSON.stringify([DELTA[1], DELTA[1] - (DELTA[1] >> 1)]) && F9.same && F9.exact && JSON.stringify(F9.reads) === JSON.stringify([DELTA]), `⑨ (f) A SHORT WRITE (${DELTA[1] >> 1} of ${DELTA[1]} bytes): the rest is written behind it, byte-equal, nothing read twice`, F9);
+  const F9X = await scene({ HM: red9('short-write-believed', 'throw new Error(`short cache write at ${offset + off}`);\n        off += n;', 'throw new Error(`short cache write at ${offset + off}`);\n        off += Math.min(DELTA_STEP, buf.length - off);'), delta: shortOnce });
+  ok(F9X.steps.length === 1 && JSON.stringify(F9X.reads) === JSON.stringify([DELTA, [0, R2.length]]), `⑨ RED control (f) (a copy that believes the write whole): the copy ends short and the whole file is read again (red)`, F9X);
 
   // (d) A RECORD THAT NAMES A LANDING THE OLD COPY OUTLIVED (r11050: a whole landing of another file that stopped after its mark): the
   // old file is back at the path and has grown, and its delta is stopped in the middle; then the other file is at the path again
   const OTHER = Buffer.concat([lawHead, turns(50, 6, 1000)]);
-  const outlived = async ({ noMark = false } = {}) => {
+  // `rungs`: in the poll that is stopped the slab rung resolves that record and then FAILS at its read, so the ssh rung (its probe names the
+  // same file by its number) writes the delta — the record on the disk still names the landing, and that rung owes the mark (r15482)
+  const outlived = async ({ noMark = false, rungs = false, HM = HMR } = {}) => {
     const W = SW.create({ log: quiet });
     try {
-      const R = remote(R1, 9100); let ino = '5001';
-      const { hm, copy, meta } = lawScene(HMR, { R, writer: W, ssh: sshStand(R, () => false) });
-      const plane = hm.deviceBounded; hm.deviceBounded = async () => { const d = await plane(); return { ...d, fsStat: async () => { const s = await d.fsStat(); return { stat: { ...s.stat, ino } }; } }; };
+      const R = remote(R1, 9100); let ino = '5001', fail = false, up = false, dead = false, marks = 0;
+      const stand = sshStand(R, () => up), x = { before: null, steps: [], die: () => { dead = rungs; } };
+      const ssh = async (h, cmd) => { if (dead) throw new Error('the hub ended here'); const a = await stand(h, cmd); return up && cmd.includes("stat -c '%s %Y'") ? Buffer.concat([a, Buffer.from(`${ino} -1 ${R.mtimeS}\n`)]) : a; };
+      const { hm, copy, meta } = lawScene(HM, { R, writer: W, ssh });
+      const plane = hm.deviceBounded; hm.deviceBounded = async () => { const d = await plane(), rr = d.fsReadRange; return { ...d, fsStat: async () => { const s = await d.fsStat(); return { stat: { ...s.stat, ino } }; }, fsReadRange: async (...a) => { if (fail) throw new Error('the range was not read'); return rr(...a); } }; };
       const f1 = await fetchR(hm), first = readMeta(meta), st = fs.statSync(copy, { bigint: true });
       const { sizeExact, ...kept } = first;
       fs.writeFileSync(meta, JSON.stringify({ ...kept, landing: { ino: '5002', size: OTHER.length, copyIno: String(st.ino), copySize: Number(st.size), copyBorn: String(st.birthtimeNs) } }));
-      if (noMark) hm._landCacheNotExact = async () => null;
-      R.bytes = R2; R.mtimeS = 9101;
-      const undo = atDelta(copy, stopHalf); try { await fetchR(hm); } finally { undo(); }
-      const size = (readBytes(copy) || '').length, named = !!(readMeta(meta) || {}).landing;
-      R.bytes = Buffer.concat([OTHER, turns(56, 1, 100)]); R.mtimeS = 9102; ino = '5002';
+      const mark = hm._landCacheNotExact; hm._landCacheNotExact = async function (...a) { marks++; return noMark ? null : mark.apply(this, a); };
+      R.bytes = R2; R.mtimeS = 9101; fail = up = rungs;
+      const undo = atDelta(copy, (fh) => stopHalf(fh, copy, x)); let f2; try { f2 = await fetchR(hm); } finally { undo(); }
+      const size = (readBytes(copy) || '').length, named = !!(readMeta(meta) || {}).landing, marked = marks;
+      R.bytes = Buffer.concat([OTHER, turns(56, 1, 100)]); R.mtimeS = 9102; ino = '5002'; fail = up = dead = false;
       const f3 = await fetchR(hm), b = readBytes(copy);
-      return { f1: answerOf(f1, copy), ino: first && first.ino, exact: sizeExact === true, size, named, f3: answerOf(f3, copy), same: !!b && b.equals(R.bytes), length: b && b.length, want: R.bytes.length };
+      return { f1: answerOf(f1, copy), ino: first && first.ino, exact: sizeExact === true, f2: answerOf(f2, copy), marked, before: x.before, size, named, f3: answerOf(f3, copy), same: !!b && b.equals(R.bytes), length: b && b.length, want: R.bytes.length };
     } finally { W.stop(); }
   };
   const D9 = await outlived();
-  ok(D9.f1 === 'the copy' && D9.ino === '5001' && D9.exact && D9.size === HALF && !D9.named && D9.f3 === 'the copy' && D9.same, `⑨ (d) A LANDING THE OLD COPY OUTLIVED: its record names no landing any more once a delta grows the old copy — stopped at ${D9.size} bytes, the other file at the path is read WHOLE, byte-equal`, D9);
+  ok(D9.f1 === 'the copy' && D9.ino === '5001' && D9.exact && D9.before && !D9.before.landing && D9.size === HALF && !D9.named && D9.f3 === 'the copy' && D9.same, `⑨ (d) A LANDING THE OLD COPY OUTLIVED: its record names no landing any more before a delta grows the old copy — stopped at ${D9.size} bytes, the other file at the path is read WHOLE, byte-equal`, D9);
   const D9X = await outlived({ noMark: true });
   ok(D9X.size === HALF && D9X.named && D9X.length === D9X.want && !D9X.same, `⑨ RED control (d) (the landing still named): the grown copy is taken for the other file and that file's tail is written behind it — ${D9X.length} bytes, not the machine's (red)`, D9X);
+  const D9R = await outlived({ rungs: true });
+  ok(D9R.f2 === 'the hub ended here' && D9R.marked === 1 && D9R.before && !D9R.before.landing && D9R.size === HALF && !D9R.named && D9R.f3 === 'the copy' && D9R.same, `⑨ (d) ACROSS THE TWO RUNGS: the slab rung resolved the record and then failed — the ssh rung's delta still takes the landing's name off the disk first; stopped at ${D9R.size} bytes, the other file is read WHOLE, byte-equal`, D9R);
+  const D9RX = await outlived({ rungs: true, HM: red9('landing-by-the-rung', 'landingNamed = landingNamed || !!(meta && meta.landing);', 'landingNamed = !!(meta && meta.landing);') });
+  ok(D9RX.marked === 0 && D9RX.before && D9RX.before.landing && D9RX.size === HALF && D9RX.named && D9RX.length === D9RX.want && !D9RX.same, `⑨ RED control (d) (a copy whose second rung asks the record the first one resolved): no mark, the landing still named on the disk — ${D9RX.length} bytes, not the machine's (red)`, D9RX);
 }
 
 report();

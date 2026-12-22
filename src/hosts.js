@@ -3132,9 +3132,10 @@ class HostManager {
     // written in one turn of the hub. The one flight a slot (_fetchRemoteByFind) still makes this the slot's only append, and the
     // record is still written after it. `before`: the caller's own step (deltaMark), taken only once the bytes are really coming
     let fh = null, closeFailed = false;   // B-15ac follow (主开发 r831): a failed close is NO landing — false, so the caller reads the whole file again
+    let held = null;                                            // the file this handle holds, as its last stat told it: its size and its number
     try {
       try { fh = await fs.promises.open(cachePath, 'r+'); } catch { return false; }     // no prefix to grow — whole refetch
-      const atOffset = async () => (await fh.stat()).size === offset;        // asked again after `before`: the slot may move while it waits
+      const atOffset = async () => { held = await fh.stat({ bigint: true }); return Number(held.size) === offset; };   // asked again after `before`: the slot may move while it waits
       if (!(await atOffset())) return false;                    // the slot moved under the delta
       if (before) { await before(); if (!(await atOffset())) return false; }
       // …and write the WHOLE delta: a positional write may return short on a big
@@ -3147,8 +3148,9 @@ class HostManager {
       }
     } finally { fh = await FC.closeWrittenHandle(fh, `the hosts delta (${path.basename(cachePath)})`, (l) => { closeFailed = true; console.warn(`[hosts] ${l}`); }); }   // B-15ac: said, never swallowed
     if (closeFailed) return false;
-    // the write takes more than one turn now: the slot must END where this delta ends — a copy cut, grown or replaced meanwhile is a moved slot
-    try { return (await fs.promises.stat(cachePath)).size === offset + buf.length; } catch { return false; }
+    // the write takes more than one turn now: the slot must be THIS file still, ending where this delta ends — a copy cut, grown or replaced
+    // meanwhile (by one of the same length too: the number is asked in the same stat) is a moved slot
+    try { const at = await fs.promises.stat(cachePath, { bigint: true }); return Number(at.size) === offset + buf.length && at.ino === held.ino; } catch { return false; }
   }
   /** TERMINAL vs DEGRADABLE (B-7638 round 5). The data-plane rung's catch means
    *  "this transport did not work — try the other one", and that is right for
@@ -3511,12 +3513,14 @@ class HostManager {
     // LAW D FOR A DELTA (r4006's, B-574d): the append takes more than one turn now, so the hub can stop in the middle of one — a true
     // prefix of it then stands past the record. Two records would read that wrong at the next start, so the record is written first as
     // this fetch knows it, claiming no exact size and naming no landing: (1) an EXACT one, which past the cap reads those bytes as
-    // foreign, «too large» for good — asked from half the cap on (under it a whole refetch repairs the slot; it can grow past the cap
-    // while the hub is down); (2) one that names a LANDING the old copy outlived — the grown copy is no longer the one it wrote of
-    // (_resolveLanding S1), so its bytes would be read as the other file's. The next poll's heal, or its whole fetch, goes on from there
-    let landingNamed = false;   // the record this rung resolved named a landing
-    const resolveMeta = (copyNow) => { landingNamed = !!(meta && meta.landing); meta = this._resolveLanding(meta, copyNow); };
-    const deltaMark = (size) => (landingNamed || (size > maxBytes / 2 && exactMeta()) ? async () => { meta = (await this._landCacheNotExact(metaPath, { ...meta, sizeExact: true }, id)) || meta; } : null);
+    // foreign, «too large» for good — asked from half the cap on, and for a delta of more than one step whatever the size (its write has
+    // turns of its own in the middle, and one small write beside 4 MB costs nothing). A short one under half the cap is not marked: a
+    // whole refetch repairs the slot, unless the remote grew by half the cap or more while the hub was down; (2) one that names a LANDING
+    // the old copy outlived — the grown copy is no longer the one it wrote of (_resolveLanding S1), so its bytes would be read as the
+    // other file's. The next poll's heal, or its whole fetch, goes on from there
+    let landingNamed = false;   // the record ON DISK named a landing when this fetch read it: a rung resolves it in memory alone, so a later rung still owes the mark (r15482)
+    const resolveMeta = (copyNow) => { landingNamed = landingNamed || !!(meta && meta.landing); meta = this._resolveLanding(meta, copyNow); };
+    const deltaMark = (size, len) => (landingNamed || ((size > maxBytes / 2 || len > DELTA_STEP) && exactMeta()) ? async () => { meta = (await this._landCacheNotExact(metaPath, { ...meta, sizeExact: true }, id)) || meta; } : null);
     // GROW ONLY WHAT WE STAMPED (B-7638 round 5). `_appendDeltaAt` catches a
     // slot that moves DURING the remote read; the same movement one poll
     // EARLIER is invisible to it — the foreign bytes are already in the file,
@@ -3722,7 +3726,7 @@ class HostManager {
           // file is still fetchable, so fall through to the whole read below;
           // over it (where the delta is the only road) fail loudly rather than
           // splice — the corruption this whole batch exists to prevent.
-          if (await this._appendDeltaAt(cachePath, localSize, delta.data, deltaMark(size))) dropScanMemo();   // the bytes changed ⇒ so does the verdict about them
+          if (await this._appendDeltaAt(cachePath, localSize, delta.data, deltaMark(size, delta.data.length))) dropScanMemo();   // the bytes changed ⇒ so does the verdict about them
           else {
             // MOVEMENT OUTLIVES THIS RUNG (round 5). The verdict used to be a
             // plain Error thrown INSIDE the data-plane try, so the over-cap
@@ -3850,7 +3854,7 @@ class HostManager {
           // measured before the `tail` ran; if anything moved the cache since,
           // appending welds a DUPLICATE region on. The throw lands in the
           // fallback below — whole `cat` under the cap, a hard failure over it.
-          if (!(await this._appendDeltaAt(cachePath, localSizeSsh, delta, deltaMark(size)))) throw slotMovedError(`cache slot moved under the tail delta (offset ${localSizeSsh}) — refusing to splice`);
+          if (!(await this._appendDeltaAt(cachePath, localSizeSsh, delta, deltaMark(size, delta.length)))) throw slotMovedError(`cache slot moved under the tail delta (offset ${localSizeSsh}) — refusing to splice`);
           dropScanMemo();
           stampSize = localSizeSsh + delta.length;
         }

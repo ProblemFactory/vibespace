@@ -671,6 +671,17 @@ console.log('⑦ the cure — the readers\' SHOULDs');
   fs.writeFileSync(path.join(wd.dataDir, 'ssh', 'id_ed25519.pub'), 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIStandInKeyTwo vibespace\n');
   const kept = wd.hm.keyInfo().publicKey, made = (await wd.hm.generateKey()).publicKey, after = wd.hm.keyInfo().publicKey;
   ok(kept === k1 && /KeyTwo/.test(made) && /KeyTwo/.test(after), 'the key\'s facts are kept between calls, and generateKey reads the key fresh (a key placed meanwhile is never overwritten — ssh-keygen would ask)', { k1, kept, made, after });
+  // …and with no folder there yet (a hub that never made its key): generateKey makes it, its owner's alone, and the pair in it (the real ssh-keygen)
+  const makeKey = async (HM) => {
+    const w = await world({ HM }), dir = path.join(w.dataDir, 'ssh');
+    fs.rmSync(dir, { recursive: true, force: true });
+    const r = await w.hm.generateKey().then((v) => ({ v }), (e) => ({ e: String((e && e.message) || e).slice(0, 120) }));
+    const mode = (f) => { try { return (fs.statSync(f).mode & 0o777).toString(8); } catch { return null; } };
+    return { e: r.e || null, exists: !!(r.v && r.v.exists), pub: !!(r.v && /^ssh-ed25519 \S+ vibespace$/.test(r.v.publicKey || '')), dir: mode(dir), key: mode(path.join(dir, 'id_ed25519')) };
+  };
+  const mk = await makeKey(HostManager);
+  const mkX = await makeKey(compileAt('src/hosts.js', [["    await fs.promises.mkdir(this._sshDir, { recursive: true, mode: 0o700 });\n", '']]).HostManager);
+  ok(!mk.e && mk.exists && mk.pub && mk.dir === '700' && mk.key === '600' && !!mkX.e && !mkX.exists && mkX.dir === null, `generateKey where data/ssh is not there yet: the folder is made (${mk.dir}), the key in it (${mk.key}); CONTROL (RED): without the folder's making the press fails («${mkX.e}»)`, { mk, mkX });
   // (e) a removal from the group DURING the user's ask is refused at the stillGranted verdict (the ask stand-in does not settle itself)
   const askRemoval = async (Mgr) => {
     const w = await world({ Mgr, byGroup: true, ask: true });
