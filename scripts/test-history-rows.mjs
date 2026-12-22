@@ -1,0 +1,269 @@
+#!/usr/bin/env node
+// E8 cut (ii), the pure half of unit 13 (主开发 r15606; row B-54e3; lane lg-vault-file) — THE ROWS OF THE CARDS THAT LEFT
+// (src/history-rows.js): one row a card in typed columns, its place = the card's position; one walk over rows, owed cards and list; the cut
+// a rewind makes over them; the mark an older page gets back. In-process: made-up histories against the tree's own cut (src/rewind-cut.js)
+// over the untrimmed list, one real transcript through the real normalizer and the real older-page reader. No server, no browser, no
+// vendor call, no child of its own but `git ls-files`.
+//   §1 THE TWIN: the same cut asked of the whole list and of rows + owed cards + list, at several floors, over some thousand made-up
+//      cuts: the same cards taken back, the same numbers, the same marks. RED: four copies of the module, each less by one fact
+//   §2 WHAT A REWIND READS OF A CARD is what a row holds: read off the tree's own readers by a spy, never a list kept here; the plan
+//      (src/rewind-door.js) over rows says what it says over the cards, but for the words
+//   §3 THE MARK STAYS WITH THE ROW: an older page that ends before the rewind's own record draws the message unmarked; the row gives the
+//      mark back, whichever came first, the rewind or the leaving. RED: rows that lose the mark
+//   §4 a card owed stands in its row's place, and may go from it; the file's line at a position
+//   §5 what cannot be held is refused; staged rows are nobody's until they are shown; every id comes back as it was
+//   §6 75 000 ROWS: the longest turn of the loop, stated and held; the bytes a row costs. CONTROL: a step that stands still is over it
+//   §7 nothing of the product loads the file yet
+import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
+import fs from 'node:fs';
+import path from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { scratch, anchored } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+import { trackedFiles } from './tracked-files.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { ok, report } = checker();
+const J = (x) => JSON.stringify(x);
+const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const mod = (rel) => require(path.join(REPO, rel));
+const H = mod('src/history-rows.js');
+const RC = mod('src/rewind-cut.js'), RD = mod('src/rewind-door.js'), RO = mod('src/rewind-ops.js');
+const uuidOf = (n) => `ca4d0000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
+
+// ═══ §1 THE TWIN ═══
+console.log('— §1 a cut over rows, owed cards and list is the cut over the whole list');
+/** a generator with a seed: the same histories every run */
+function random(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/** a made-up history of `n` cards: several cards of one record, batches, notices, messages of somebody else, marks already there */
+function history(rnd, n) {
+  const pick = (l) => l[Math.floor(rnd() * l.length)], list = [];
+  let rec = 0, uuid = null;
+  for (let i = 0; i < n; i++) {
+    if (!uuid || rnd() < 0.7) uuid = rnd() < 0.08 ? `odd ${rec++}` : uuidOf(rec++);
+    const role = pick(['user', 'user', 'assistant', 'assistant', 'tool', 'system']), bare = rnd() < 0.08;
+    const c = { id: bare ? `x${i}` : `S:${role[0]}:${i}`, role, uuid: role === 'tool' || rnd() < 0.05 ? null : uuid, srcLine: rnd() < 0.6 ? i * 2 : null, content: [{ type: 'text', text: 'word ' + i }] };
+    if (role === 'system' && rnd() < 0.6) c.noticeKind = pick(['rewound', 'jump']);
+    if (role === 'user') Object.assign(c, pick([{}, {}, {}, { startsTurn: true }, { startsTurn: false }, { originKind: 'peer-message' }, { synthetic: true }, { midTurn: true }, { queueState: 'removed' }, { queueState: 'stopped' }]));
+    if (rnd() < 0.07) c.rewound = pick(['rollback', 'superseded']);
+    list.push(c);
+  }
+  for (let i = 0; i + 1 < n; i++) if (list[i].role === 'user' && list[i + 1].uuid && rnd() < 0.3) list[i].batchOf = list[i + 1].uuid;
+  return list;
+}
+const copyOf = (list) => list.map((m) => ({ ...m }));
+/** the same history with its first `floor` cards gone: rows, the cards owed among them, the list */
+function trimmed(M, list, floor, owes = () => false) {
+  const cards = copyOf(list), rows = new M.HistoryRows({ lead: 'S:' }), owed = new Map();
+  for (let i = 0; i < floor; i++) { const o = owes(i); if (!rows.stage(cards[i], cards[i].srcLine, { owed: o })) throw new Error('not held: ' + J(cards[i])); if (o) owed.set(cards[i].id, cards[i]); }
+  rows.commit();
+  return { rows, owed, cards, held: new M.Held(rows, cards.slice(floor), owed) };
+}
+const marksOf = (held) => { const out = []; held.walk((m) => { out.push(m.rewound || null); }); return out; };
+/** what one cut says and does over the whole list and over the trimmed one: → what differs, by name */
+function twin(M, list, cut, floor, owes) {
+  const T = copyOf(list), c = RC.cutOf(T, cut), at = new Map(T.map((m, i) => [m.id, i])), byId = new Map(T.map((m) => [m.id, m]));
+  const want = { placed: c.placed, already: c.already, taken: c.ids.length, prompts: c.ids.filter((id) => RC.isPersonPrompt(byId.get(id))).length, turns: c.ids.filter((id) => RC.startsATurn(byId.get(id))).length, first: c.ids.length ? at.get(c.ids[0]) : null };
+  const before = J(T.map((m) => m.rewound || null));
+  RO.applyRewound(T, c.ids, 'rollback');
+  const t = trimmed(M, list, floor, owes), asked = M.cutOver(t.held, cut), untouched = J(marksOf(t.held)) === before;
+  const did = M.cutOver(t.held, cut, { strike: 'rollback' }), of = (o) => ({ placed: o.placed, already: o.already, taken: o.taken, prompts: o.prompts, turns: o.turns, first: o.first ? o.first.at : null });
+  const out = [];
+  if (J(of(asked)) !== J(want)) out.push(`asked ${J(of(asked))}, the whole list says ${J(want)}`);
+  if (!untouched) out.push('a cut only asked left a mark');
+  if (J(did) !== J(asked)) out.push(`struck ${J(did)}, asked ${J(asked)}`);
+  if (J(marksOf(t.held)) !== J(T.map((m) => m.rewound || null))) out.push('the marks differ');
+  if (J(did.ids) !== J(c.ids.filter((id) => at.get(id) >= floor || t.owed.has(id)))) out.push('the cards named differ');
+  if ([...t.owed.values()].some((m) => (m.rewound || null) !== (T[at.get(m.id)].rewound || null))) out.push('an owed card wears another mark');
+  return out;
+}
+/** every history, at three floors, every anchor both roads, with and without a bound → { asked, wrong } */
+function twins(M, seeds) {
+  let asked = 0; const wrong = [], seen = { already: 0, batch: 0, unplaced: 0, taken: 0 };
+  for (let s = 1; s <= seeds; s++) {
+    const rnd = random(s), n = 14, list = history(rnd, n), uuids = [...new Set(list.map((m) => m.uuid).filter(Boolean))];
+    const cuts = [{ leafUuid: null }, { targetUuid: uuidOf(0xffff) }, { leafUuid: 'nobody' }, {}, { targetUuid: '' }, ...uuids.map((u) => ({ targetUuid: u })), ...uuids.map((u) => ({ leafUuid: u }))];
+    for (const floor of [0, 1 + Math.floor(rnd() * (n - 1)), n]) for (const cut0 of cuts) {
+      const cut = rnd() < 0.3 ? { ...cut0, untilId: list[Math.floor(rnd() * n)].id } : cut0, salt = Math.floor(rnd() * 5);
+      const w = twin(M, list, cut, floor, (i) => (i + salt) % 5 === 0), c = RC.cutOf(list, cut);
+      asked++; seen.already += c.already ? 1 : 0; seen.unplaced += c.placed ? 0 : 1; seen.taken += c.ids.length;
+      if (cut.targetUuid && c.ids.length && list[list.findIndex((m) => m.id === c.ids[0])].batchOf === cut.targetUuid) seen.batch++;
+      if (w.length) wrong.push({ s, floor, cut, w });
+    }
+  }
+  return { asked, wrong, seen };
+}
+{
+  const r = twins(H, 60);
+  ok(r.wrong.length === 0, `${r.asked} cuts over 60 made-up histories, at the start, inside and at the end of what left: the same cards taken back, the same numbers and marks as over the whole list`, r.wrong.slice(0, 2));
+  ok(r.asked > 2000 && r.seen.already > 50 && r.seen.batch > 20 && r.seen.unplaced > 100 && r.seen.taken > 5000, 'the histories hold every road: a cut made twice, a batch, an anchor nobody holds', r.seen);
+  const M = mutantCopies('history-rows', REPO), text = src('src/history-rows.js');
+  const REDS = [
+    ['a row that loses its mark', 'this.marks[i] = card.rewound ? markOf(card.rewound) : 0;', 'this.marks[i] = 0;'],
+    ['a row that forgets that no turn began with it', '    if (card.startsTurn === false) f |= NO_OPENER;\n', ''],
+    ['a row that forgets its batch', "    if (card.batchOf) { f |= BATCH; (side || (side = {})).batchOf = card.batchOf; }\n", ''],
+    ['an owed card left unmarked beside its row', '    if (changed && m && !m.rewound) m.rewound = REWOUND_KINDS[markOf(kind) - 1];\n', '    if (changed && m && !m.rewound && i >= this.rows.n) m.rewound = REWOUND_KINDS[markOf(kind) - 1];\n'],
+  ];
+  for (const [what, from, to] of REDS) {
+    const bad = twins(M.load('src/history-rows.js', anchored(text, from, to, what), what.replace(/\W+/g, '-')), 12);
+    ok(bad.wrong.length > 0, `CONTROL: ${what} is red against the whole list (${bad.wrong.length} of ${bad.asked} cuts)`, bad.seen);
+  }
+}
+
+// ═══ §2 WHAT A REWIND READS OF A CARD ═══
+console.log('— §2 what a rewind reads of a card is what its row holds');
+const GETTERS = Object.getOwnPropertyNames(H.Row.prototype).filter((k) => k !== 'constructor' && !k.startsWith('_'));
+{
+  const read = new Set(), spied = (list) => list.map((m) => new Proxy(m, { get(t, k) { if (typeof k === 'string') read.add(k); return t[k]; } }));
+  const caps = mod('src/backend-caps.js').capsOf('claude').checkpoints;
+  ok(!!caps && caps.granularity === 'message', 'the row of the harness whose cards may leave asks by the record\'s uuid', caps);
+  let plans = 0, points = 0; const off = [];
+  for (let s = 101; s <= 130; s++) {
+    const list = history(random(s), 16), T = spied(copyOf(list));
+    for (const u of new Set(list.map((m) => m.uuid).filter(Boolean))) { RC.cutOf(T, { targetUuid: u, untilId: 'none' }); RC.cutOf(T, { leafUuid: u }); RO.rewoundByRecord(T, { uuid: u, messageId: 'm-1' }); }
+    // the plan, over the cards and over rows + list: the same but for the words
+    const t = trimmed(H, list, 10, (i) => i % 4 === 0), mixed = [];
+    for (let i = 0; i < t.held.length; i++) { const m = t.held.at(i); mixed.push(t.held.cardAt(i) ? m : Object.fromEntries(GETTERS.map((k) => [k, m[k]]))); }
+    for (const [i, m] of list.entries()) {
+      const state = { live: true }, a = RD.rewindPlanOf(caps, T, m.id, state), b = RD.rewindPlanOf(caps, mixed, m.id, state);
+      plans++; points += a.ok ? 1 : 0;
+      const words = a.ok && t.held.cardAt(i) ? a.prefillText === b.prefillText && !!a.prefillText : !a.ok || b.prefillText === '';
+      if (J({ ...a, prefillText: null }) !== J({ ...b, prefillText: null }) || !words) off.push({ s, i, a, b });
+      RD.rewindPlanOf({ ...caps, granularity: 'turn' }, T, m.id, state);   // the other granularity: read by the spy alone
+    }
+    RO.applyRewound(T, list.map((m) => m.id));
+  }
+  ok(off.length === 0 && points > 30, `the plan of a press says the same over rows as over the cards (${plans} asked, ${points} of them a point), but for the words of a card that left: a row has none`, off.slice(0, 1));
+  const lacks = [...read].filter((k) => !GETTERS.includes(k)).sort();
+  ok(J(lacks) === J(['content', 'turnId']), `every field the tree's own readers of a rewind read of a card is a row's (${[...read].sort().join(', ')}) but two: its words, and the turn's id of a harness whose cards never leave`, lacks);
+  const points2 = RD.POINT_FIELDS.filter((k) => !GETTERS.includes(k));
+  ok(J(points2) === J(['turnId']), 'the fields a rewind\'s point is judged by (src/rewind-door.js POINT_FIELDS) are a row\'s, but the turn\'s id', points2);
+}
+
+// ═══ §3 THE MARK STAYS WITH THE ROW ═══
+console.log('— §3 a message taken back keeps its mark in its row, and an older page gets it back');
+const ROOT = scratch('history-rows');
+fs.mkdirSync(ROOT, { recursive: true });
+const CX = mod('src/adapters/codex.js');
+CX.readJsonlLineRangeAsync = async (fp, from, to) => CX.readJsonlLineRange(fp, from, to);   // the reader worker's own function, in this process (before the service takes its name)
+const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N = mod('src/normalizers.js');
+{
+  const SID = 'ca4d0000-0000-4000-8000-0000000a0002', at = (n) => new Date(Date.UTC(2026, 11, 9, 12) + n * 1000).toISOString();
+  const F = (n, rec) => ({ parentUuid: null, isSidechain: false, sessionId: SID, uuid: uuidOf(n), timestamp: at(n), ...rec });
+  const L = (n, rec) => ({ session_id: SID, uuid: uuidOf(n), timestamp: at(n), ...rec });
+  const user = (content) => ({ type: 'user', message: { role: 'user', content }, promptSource: 'sdk' });
+  const says = (mid, content) => ({ type: 'assistant', message: { id: mid, type: 'message', role: 'assistant', model: 'claude-opus-5-5', content } });
+  const REC = [user('what is in the shed?'), says('msg_a', [{ type: 'text', text: 'A lantern.' }]), user('take this back'), says('msg_b', [{ type: 'text', text: 'Taken.' }]),
+    says('msg_c', [{ type: 'tool_use', id: 'toolu_hr1', name: 'Bash', input: { command: 'ls shed' } }]), { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_hr1', content: 'lantern' }] } }];
+  const CUT = 2, fp = path.join(ROOT, 'taken-back.jsonl');
+  fs.writeFileSync(fp, [...REC.map((r, i) => F(i, r)), { type: 'last-prompt', rewound: true, cutUuid: uuidOf(CUT), sessionId: SID }, F(20, user('and the stove?'))].map(J).join('\n') + '\n');
+  const svc = TS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+  const page = async (to) => (await svc.gapSlabAt({ backend: 'claude', sessionId: SID, cwd: '/tmp' }, fp, 0, to, { prefix: 'S' })).messages;
+  const live = (rewind) => { const mm = N.createMessageManager('claude', 'S'); mm.onOp(() => {}); REC.forEach((r, i) => mm.processLive(L(i, r))); if (rewind) mm.processLive({ type: 'control_response', response: { subtype: 'success', request_id: 'vsr-1', response: { rewound: true, targetMessageUuid: uuidOf(CUT) } } }); return mm; };
+  const leave = (M, cards) => { const rows = new M.HistoryRows({ lead: 'S:' }); for (const c of cards) if (!rows.stage(c)) throw new Error('not held: ' + J(c)); rows.commit(); return rows; };
+  const wears = (cards) => cards.map((m) => m.rewound || null), WANT = [null, null, 'rollback', 'rollback', 'rollback'];
+  const whole = wears(await page(REC.length + 2)).slice(0, 5), short = await page(REC.length), bare = wears(short);
+  ok(J(whole) === J(WANT) && J(bare) === J([null, null, null, null, null]) && short[4].role === 'tool' && !short[4].uuid, 'the older page that holds the rewind\'s record draws the message, its answer and its call taken back; the page that ends before that record draws them as if they stood', { whole, bare });
+  const cards = live(true).messages.filter((m) => m.noticeKind !== 'rewound');
+  ok(J(wears(cards)) === J(WANT), 'live: the same three were taken back', wears(cards));
+  // the rewind first, then the leaving
+  const rows = leave(H, cards), done = H.strikePage(rows, short);
+  ok(J(wears(short)) === J(WANT) && J(done) === J(short.slice(2).map((m) => m.id)) && H.strikePage(rows, short).length === 0, 'the rows of cards already taken back give the page its marks, once: by the record\'s uuid, and a tool\'s call by its own id', { wears: wears(short), done });
+  // the leaving first, then the rewind
+  const later = leave(H, live(false).messages), held = new H.Held(later, []), page2 = await page(REC.length), none = H.strikePage(later, page2);
+  const c = H.cutOver(held, { targetUuid: uuidOf(CUT) }, { strike: 'rollback' });
+  H.strikePage(later, page2);
+  ok(none.length === 0 && c.taken === 3 && c.first.at === 2 && c.ids.length === 0 && J(wears(page2)) === J(WANT), 'a rewind that comes when the cards have left marks their rows, and the page reads it there', { c, wears: wears(page2) });
+  // a card whose id was renamed since it left; a card that has nothing to do with it
+  const renamed = [{ ...page2[2], id: 'S:u:another', rewound: null }, { ...page2[0], rewound: null }, { id: 'S:u:nobody', uuid: uuidOf(77), role: 'user' }];
+  ok(J(H.strikePage(later, renamed)) === J(['S:u:another']) && !renamed[1].rewound && !renamed[2].rewound, 'a card renamed since is known by its record\'s uuid; what still stands gets no mark', renamed.map((m) => [m.id, m.rewound]));
+  const M = mutantCopies('history-rows-mark', REPO), Lost = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), 'this.marks[i] = card.rewound ? markOf(card.rewound) : 0;', 'this.marks[i] = 0;', 'the mark not kept in the row'), 'no-mark');
+  const page3 = await page(REC.length);
+  Lost.strikePage(leave(Lost, cards), page3);
+  ok(J(wears(page3)) === J([null, null, null, null, null]), 'CONTROL: with rows that do not keep the mark the page that ends before the rewind\'s record says that the message stands', wears(page3));
+}
+
+// ═══ §4 A CARD OWED, AND THE LINE AT A POSITION ═══
+console.log('— §4 a card owed stands in its row\'s place; the file\'s line at a position');
+{
+  const list = Array.from({ length: 8 }, (_, i) => ({ id: `S:c${i}`, role: i % 2 ? 'assistant' : 'user', uuid: uuidOf(i), srcLine: [null, 3, null, null, 9, null, 14, null][i] })), names = (h) => { const out = []; h.walk((m) => { out.push(m.id); }); return out; };
+  const t = trimmed(H, list, 5, (i) => i === 2);
+  ok(J(names(t.held)) === J(list.map((m) => m.id)) && t.held.at(2) === t.cards[2] && t.held.cardAt(1) === null && t.held.at(1).role === 'assistant' && t.held.at(6) === t.cards[6] && t.held.at(8) === null, 'by position: rows, the owed card itself in its place, then the list', names(t.held));
+  const back = []; t.held.walk((m, i) => { back.push(i); }, { from: 1, to: 6, back: true });
+  ok(J(back) === J([5, 4, 3, 2, 1]) && t.held.walk((m) => m.role === 'user', { from: 1 }) === 2 && t.held.walk(() => false) === -1, 'the one walk goes both ways, inside its bounds, and stops where it is told', back);
+  ok(t.held.lineFrom(0) === 3 && t.held.lineFrom(2) === 9 && t.held.lineFrom(5) === 14 && t.held.lineFrom(7) === null, 'the line at a position is its own, or that of the next card that has one, across the floor; with none after it nothing says where it stands', [0, 2, 5, 7].map((i) => t.held.lineFrom(i)));
+  // the owed card enters the list again at its end: the whole list does the same with splice and push
+  const T = copyOf(list), moved = T.splice(2, 1)[0]; T.push(moved);
+  const card = t.held.cardAt(2);
+  ok(t.rows.drop(2) && t.owed.delete(card.id) && t.held.list.push(card) === 4 && J(names(t.held)) === J(T.map((m) => m.id)) && t.rows.n === 4 && t.held.find({ uuid: uuidOf(4) }) === 3 && t.held.lineFrom(2) === 9, 'a card owed that goes to the end leaves no hole: every position after it is one less, as in the whole list', names(t.held));
+  const u = trimmed(H, list, 5, (i) => i === 2);
+  u.cards[2].rewound = 'superseded';
+  ok(u.rows.settle(2, u.cards[2]) && u.owed.delete('S:c2') && u.held.cardAt(2) === null && u.held.at(2).rewound === 'superseded' && !u.rows.settle(2, u.cards[2]) && !u.rows.settle(1, u.cards[1]), 'a card owed no longer is its row, with the mark it had by then');
+}
+
+// ═══ §5 WHAT CANNOT BE HELD, WHAT IS NOT SHOWN YET ═══
+console.log('— §5 what cannot be held is refused; staged rows are nobody\'s; every id comes back as it was');
+{
+  const rows = new H.HistoryRows({ lead: 'S:' }), base = { role: 'user', uuid: uuidOf(1) };
+  const no = [null, {}, { ...base, id: '' }, { ...base, id: 7 }, { ...base, id: 'S:u:1', afloat: true }, { ...base, id: 'S:u:' + 'x'.repeat(H.ID_MAX) }, { ...base, id: 'S:u:\ud800' }].map((c) => rows.stage(c));
+  ok(no.every((x) => x === false) && rows.written === 0 && rows.used === 0, 'no id, an id too long or one that would not come back the same, a message nobody read yet: each is refused, nothing is written', no);
+  const ids = ['S:u:one', 'x12', 'S:', 'S:u:une lanterne — 灯', 's9'], uuids = [uuidOf(5), uuidOf(6).toUpperCase(), 'a record', null, '00000000-0000-0000-0000-000000000000'];
+  ids.forEach((id, i) => rows.stage({ id, role: 'assistant', uuid: uuids[i], ...(i === 2 ? { batchOf: uuidOf(5) } : {}) }, i * 7));
+  ok(rows.n === 0 && rows.findUuid(uuids[0]) === -1 && rows.findId('x12') === -1 && rows.drop(0) === false, 'staged rows are nobody\'s: not found, not counted, and no row goes while they wait');
+  rows.unstage();
+  ok(rows.written === 0 && rows.used === 0 && rows.side.size === 0, 'taken back, they leave nothing');
+  ids.forEach((id, i) => rows.stage({ id, role: 'assistant', uuid: uuids[i], ...(i === 2 ? { batchOf: uuidOf(5) } : {}) }, i * 7));
+  ok(rows.commit() === 5 && J(ids.map((_, i) => [rows.idOf(i), rows.uuidOf(i), rows.lines[i]])) === J(ids.map((id, i) => [id, uuids[i], i * 7])), 'every id, uuid and line comes back as it was: with the view\'s head and without, beyond ASCII, a uuid in capitals, a word that is no uuid', ids.map((_, i) => [rows.idOf(i), rows.uuidOf(i)]));
+  ok(ids.every((id, i) => rows.findId(id) === i) && uuids.every((u, i) => rows.findUuid(u) === (u ? i : -1)) && rows.findUuid(uuids[1].toLowerCase()) === -1, 'each is found by its id and by its record\'s uuid, exactly: never by a hash alone, never by another spelling');
+  ok(rows.drop(1) && rows.findId('S:u:une lanterne — 灯') === 2 && new H.Row(rows, 1).batchOf === uuidOf(5) && rows.uuidOf(1) === 'a record', 'a row that goes takes its own words with it and nobody else\'s');
+}
+
+// ═══ §6 75 000 ROWS ═══
+console.log('— §6 75 000 rows: the longest turn of the loop');
+{
+  const MANY = 75000, SLICE = 4096, TURN_MS = 25;
+  // a turn's HOLD = its wall time less the time this thread stood ready and was given no CPU (a busy machine's, never the code's)
+  let fd = -1; try { fd = fs.openSync('/proc/thread-self/schedstat', 'r'); } catch { /* no such file: the wall time alone */ }
+  const buf = Buffer.alloc(96), waited = () => { if (fd < 0) return 0; try { return Number(buf.toString('latin1', 0, fs.readSync(fd, buf, 0, 96, 0)).split(' ')[1]) / 1e6; } catch { return 0; } };
+  const hold = (fn) => { const w = waited(), t = performance.now(), out = fn(); return { ms: Math.max(0, performance.now() - t - (waited() - w)), out }; };
+  const cards = Array.from({ length: MANY }, (_, i) => { const role = i % 9 === 0 ? 'user' : i % 3 === 0 ? 'tool' : 'assistant'; return { id: role === 'user' ? `S:u:${uuidOf(i)}` : role === 'tool' ? `S:t:toolu_01${String(i).padStart(22, 'A')}` : `S:m:msg_01${String(i).padStart(22, 'B')}.0`, role, uuid: role === 'tool' ? null : uuidOf(i), startsTurn: role === 'user' }; });
+  const best = {}, note = (k, ms) => { best[k] = Math.min(k in best ? best[k] : Infinity, ms); };
+  let bytes = 0, right = true;
+  for (let round = 0; round < 3; round++) {   // the best of three: what the code costs, not what the machine was doing
+    const rows = new H.HistoryRows({ lead: 'S:' });
+    let slice = 0;
+    for (let a = 0; a < MANY; a += SLICE) slice = Math.max(slice, hold(() => { for (let i = a; i < Math.min(MANY, a + SLICE); i++) rows.stage(cards[i], i); }).ms);
+    note(`writing them, ${SLICE} a turn`, slice);
+    note('showing them', hold(() => rows.commit()).ms);
+    const held = new H.Held(rows, []), cut = { targetUuid: uuidOf(9) };
+    const asked = hold(() => H.cutOver(held, cut)), struck = hold(() => H.cutOver(held, cut, { strike: 'rollback' }));
+    note('asking for a cut of nearly all', asked.ms); note('making it', struck.ms);
+    const page = cards.slice(MANY - 200).map((m) => ({ ...m })), marked = hold(() => H.strikePage(rows, page));
+    note('marking a page of 200', marked.ms);
+    note('looking for a record nobody has', hold(() => held.find({ uuid: uuidOf(0xfffffff) })).ms); note('…and for a card', hold(() => held.find({ id: 'S:u:nobody' })).ms);
+    note('one row that goes', hold(() => rows.drop(10)).ms);
+    right = right && asked.out.taken === MANY - 9 && struck.out.taken === MANY - 9 && marked.out.length === 200 && rows.n === MANY - 1;
+    bytes = rows.bytes() / MANY;
+  }
+  if (fd >= 0) fs.closeSync(fd);
+  const longest = Object.entries(best).sort((a, b) => b[1] - a[1])[0];
+  ok(right, `${MANY} rows: all but nine are taken back, a page of 200 is marked whole, one row goes`);
+  ok(Object.values(best).every((ms) => ms <= TURN_MS), `the longest turn of the loop is ${longest[1].toFixed(1)} ms (${longest[0]}), held to ${TURN_MS}: ${Object.entries(best).map(([k, ms]) => `${k} ${ms.toFixed(1)}`).join(' · ')}`, best);
+  const still = hold(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60)).ms;
+  ok(still > TURN_MS, `CONTROL: a step that stands still for 60 ms is over it by the same measure (${still.toFixed(1)} ms)`);
+  ok(H.ROW_BYTES === 34 && bytes < 110, `a row costs ${bytes.toFixed(0)} bytes, its id and the room to grow in it (${H.ROW_BYTES} in columns)`, bytes);
+}
+
+// ═══ §7 NOTHING CALLS IT ═══
+console.log('— §7 nothing of the product loads it yet');
+{
+  const PRODUCT = trackedFiles(REPO, 'src', 'server.js', 'data/bin').filter((f) => /\.(m?js|cjs)$/.test(f) || /^data\/bin\/[^.]+$/.test(f));
+  const loads = (t) => t.split('\n').some((l) => /\b(?:require|import|from)\b/.test(l) && /\/history-rows(?:\.js)?['"`)]/.test(l));
+  const users = PRODUCT.filter((f) => f !== 'src/history-rows.js' && loads(src(f)));
+  ok(users.length === 0 && PRODUCT.length > 300 && loads("const H = require('./history-rows.js');") && loads("import H from '../src/history-rows.js'"), `no file of the product loads src/history-rows.js (${PRODUCT.length} files read; the two spellings of a load are caught by the same reading)`, users);
+}
+report();
