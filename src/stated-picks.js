@@ -137,20 +137,27 @@ function echoNames(typed, echo) { const w = word(typed && typed.word); return !!
 
 /** A RECORD THAT NAMES THE MODE A PERSON ASKED FOR (codex, an ACP wrapper: their answer carries no id of the ask) confirms that ask, once,
  *  within the bound a tracked ask has too (src/server/press-road.js pressMode, which notes both): an old one is over, a record that names it later is
- *  the wrapper's own word. Each press has its own note, in press order, and the wrapper works through them in that order: the oldest that asked
- *  for this mode is the one answered, and those before it are over (主开发 r15748). A REFUSAL that names the mode answers the same press; the note
- *  comes back, for the window that pressed (`by`). */
+ *  the wrapper's own word. Each press has its own note, in press order, and the agent works through them in that order: the oldest that asked
+ *  for this mode is the one answered, and those before it are over (主开发 r15748). */
 const MODE_ASK_MS = 120000;
-function answeredPress(s, mode, now = Date.now()) {
-  const asks = s && s._pendingModeReqs, notes = asks && mode ? [...asks].filter(([, a]) => a && a.untracked === true) : [];
-  const hit = notes.find(([, a]) => a.mode === mode && now - Number(a.ts) <= MODE_ASK_MS);
-  if (!hit) return null;
-  for (const [k] of notes) { asks.delete(k); if (k === hit[0]) break; }
-  return hit[1];
+const openPresses = (s, mode) => (s && s._pendingModeReqs && mode ? [...s._pendingModeReqs].filter(([, a]) => a && a.untracked === true) : []);
+const pressFor = (notes, mode, now) => notes.find(([, a]) => a.mode === mode && now - Number(a.ts) <= MODE_ASK_MS);
+function confirmsMode(s, mode, now = Date.now()) {
+  const notes = openPresses(s, mode), hit = pressFor(notes, mode, now);
+  if (!hit) return false;
+  for (const [k] of notes) { s._pendingModeReqs.delete(k); if (k === hit[0]) break; }
+  return true;
 }
-const confirmsMode = (s, mode, now) => !!answeredPress(s, mode, now);
+/** A REFUSAL THAT NAMES THE MODE (an ACP wrapper's notice, `modeRefused`) answers the oldest press of that mode and ends ITS NOTE ALONE: the wrapper
+ *  refuses a mode its agent does not offer at once, while an older press still waits for the agent; that one's yes is still to come (lane lg-providers).
+ *  → the note, whose `by` names the window that pressed; null when no press waits for it. */
+function refusedPress(s, mode, now = Date.now()) {
+  const hit = pressFor(openPresses(s, mode), mode, now);
+  if (hit) s._pendingModeReqs.delete(hit[0]);
+  return hit ? hit[1] : null;
+}
 
 /** SAID after a resume whose saved model the provider it runs on does not serve (src/ws-create.js pvModelHere): it started, and on what */
 const NOT_SERVED = '{name}: {provider} does not serve {picked}, the model picked for this conversation — it started on {model}. The pick is kept.';
 
-module.exports = { statedOf, birthPicks, lateChange, handChange, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, answeredPress, confirmsMode, MODE_ASK_MS, NOT_SERVED, SAVED };
+module.exports = { statedOf, birthPicks, lateChange, handChange, landingOf, picksInto, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, SAVED };

@@ -275,6 +275,14 @@ console.log('— ⑨ the permission mode —');
     v.bar.pick('build'); await sleep(5); await v.names('build'); v.bar.pick(m); await sleep(5); const noted = v.noted(); await v.refuses(m); await sleep(2);
     const x = { start, noted, badge: v.bar._statusPermMode, far: v.far._statusPermMode, toasts: v.toasts.join(), others: v.others.join(), left: v.noted(), kept: v.kept(), runs: v.s._permissionMode }; v.done(); return x;
   };
+  const overtaken = async (K) => {   // A waits for the agent; B, a mode it does not offer, is refused by the wrapper at once; then A's yes
+    const v = noId(K, 'opencode'); await sleep(2); v.bar.pick('build'); await sleep(5); v.bar.pick('plan'); await sleep(5); await v.refuses('plan');
+    const x = { between: v.bar._statusPermMode, toasts: v.toasts.join(), left: v.noted() }; await v.names('build');
+    Object.assign(x, { kept: v.kept(), runs: v.s._permissionMode, badge: v.bar._statusPermMode }); v.done(); return x;
+  };
+  const [o2, olderToo] = await Promise.all([overtaken(REAL), overtaken(copyOf('a-refusal-ends-the-older', { [ACP_STREAM]: [['.refusedPress(session, msg.modeRefused) : null;', '.refusedPress(session, msg.modeRefused) : null; if (press) for (const [k, a] of [...session._pendingModeReqs]) if (a.untracked && a.ts <= press.ts) session._pendingModeReqs.delete(k);']] }))]);
+  ok(o2.between === 'default' && o2.toasts === refusal('plan') && o2.left === 'build' && o2.kept === 'build' && o2.runs === 'build' && o2.badge === 'build', 'a refusal that comes before an older press\'s yes ends its own press alone: the yes makes the older one the pick, kept for the next start', o2);
+  ok(olderToo.badge === 'build' && olderToo.kept === '', 'RED (a refusal ends the older presses too): the older mode runs and is on the badge, and the next start is on the one before it', olderToo);
   const [f1, bypass, unread, unnamed, offers] = await Promise.all([refused(REAL, 'plan'), refused(REAL, 'bypassPermissions'), refused(copyOf('refusal-not-read', { [ACP_STREAM]: [["          if (msg.kind === 'notice') noteRefusedMode(msg);", '']] }), 'plan'),
     refused(copyOf('note-with-no-window', { [PRESS]: [['untracked: true, by: windowName(by) };', 'untracked: true };']] }), 'plan'), refused({ ...REAL, VIEW: anchored(VIEW, "mode === 'bypassPermissions' && !final", "mode === 'bypassPermissions'", 'any refusal of bypass') }, 'bypassPermissions')]);
   ok(f1.start === '' && f1.noted === 'plan' && f1.badge === 'build' && f1.far === 'build' && f1.toasts === refusal('plan') && f1.others === '' && f1.left === '' && f1.kept === 'build' && f1.runs === 'build', 'an ACP agent refuses a mode: the badge goes back to the mode in force, the window that pressed says it in the agent\'s words, the other one nothing; no press is left noted, nothing is kept; a refusal nobody pressed for is told to nobody', f1);

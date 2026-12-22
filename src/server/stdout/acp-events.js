@@ -69,11 +69,12 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
       let w = Promise.resolve(true); if (session.sockName) { try { w = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: m }, { durable: true })); } catch { } }
       w.then((ok) => broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: m || '', ...(ok === false ? { persisted: false, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' } : {}) }), () => { });
     };
-    // …AND A MODE THE AGENT REFUSED (主开发 r15891): the wrapper's notice names it (`modeRefused`) and is a card of the conversation. The press it answers is
-    // over: every window's badge goes back to the mode in force, and the window that pressed says it. `final`: a restart in that mode asks the same agent
-    // again. No press waits (the wrapper's own ask at its start, a replayed line): nobody is told twice. A wrapper from before has the card alone
+    // …AND A MODE THE AGENT REFUSED (主开发 r15891): the wrapper's notice names it (`modeRefused`) and is a card of the conversation. That press is over
+    // (no older one: src/stated-picks.js refusedPress): every window's badge goes back to the mode in force, and the window that pressed says it. `final`:
+    // a restart in that mode asks the same agent again. No press waits (the wrapper's own ask at its start, a replayed line): nobody is told twice. A
+    // wrapper from before has the card alone
     const noteRefusedMode = (msg) => {
-      const press = typeof msg.modeRefused === 'string' ? require('../../stated-picks.js').answeredPress(session, msg.modeRefused) : null;
+      const press = typeof msg.modeRefused === 'string' ? require('../../stated-picks.js').refusedPress(session, msg.modeRefused) : null;
       if (press) broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: false, final: true, mode: msg.modeRefused, by: press.by, error: String(msg.text || '').slice(0, 600) || null });
     };
     // ACP v1 harnesses (S8, docs/design-harness-plugins.md §2.3): the
