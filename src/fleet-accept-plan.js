@@ -17,9 +17,9 @@ const KIT_VERSION = 'k7-3';
 /** the steps, in the owner's order: one command each */
 const STEPS = Object.freeze(['read', 'stage', 'open', 'proofs', 'token-proofs', 'watch', 'close', 'report']);
 const AS_EXPECTED = 'as expected', AS_TREE = 'as the tree says', DIFFERS = 'differs';
-// 主开发 r8642 (1), A SKIP IS NOT A PASS: the verdicts that PASS. Every other one («not given», «not seen», «not answered», «not read»,
+// 主开发 r8642 (1), A SKIP IS NOT A PASS: the verdicts that PASS. Every other one («not given», «not seen», «not answered», «not read», «not proved»,
 // «differs») is named in the summary, and its step ends non-zero
-const READ_BY_PROOFS = 'read by the open\'s proofs', NOT_READ = 'not read';
+const READ_BY_PROOFS = 'read by the open\'s proofs', NOT_READ = 'not read', NOT_PROVED = 'not proved';
 const PASSING = Object.freeze([AS_EXPECTED, AS_TREE, 'equal', 'measured', READ_BY_PROOFS]);
 const passed = (verdict) => PASSING.includes(verdict) || /^informing \(/.test(String(verdict || ''));
 const WORDS_MAX = 400;
@@ -322,24 +322,27 @@ function ruleRow(step, d) {
 }
 /** THE SERVICE's WAY OUT AS A ROW (主开发 r15152): the open's own decision (`way`, O.wayOutPlan), so the kit says before the open what the open will do.
  *  At the read a closed way that the open can open is as expected; one it would refuse DIFFERS and is no STOP (a cluster may hold
- *  NetworkPolicy objects and enforce none), and a NEW report reads it again. After the open nothing may be left to write. The report is handed
+ *  NetworkPolicy objects and enforce none), and a NEW report reads it again. After the open nothing may be left to write. A way that leans on another hand's rule nobody
+ *  could prove (主开发 r15541 (a)) is NOT PROVED, before the open and after it, never as expected. The report is handed
  *  back: no address is in a row (`wordsOf`), and another hand's rules are counted, never named (`way.plain`). The service itself is read too: a list of a namespace that does not stand is empty, and would read as open */
 const WAY_OUT_ROW = 'the service\'s way out to the cluster\'s API', WAY_OUT_OPENED = `${WAY_OUT_ROW}, after the open`, WAY_OUT_GONE = `${WAY_OUT_ROW} taken away`;
 function wayOutRow(step, way, at) {
   const say = (verdict, words) => ruleSaid(step === 'read' ? WAY_OUT_ROW : WAY_OUT_OPENED, verdict, words), again = step === 'read' ? `; then ${NEW_REPORT}` : '', a = way.answers || {}, there = a.pod;
   if (!there || !there.ok) return O.notFound(there, O.SERVICE) ? say(DIFFERS, `not judged: the service does not stand in ${at}. Name its namespace with --service-namespace, or apply deploy/fleet-release/releaser.yaml first${again}`) : say(NOT_READ, `not judged, for the service in ${at} was not read: ${there ? wordsOf(reasonOf(there), 200) : 'not asked'}`);
-  if (way.unclear === 'rules' || (way.unclear && !answered(a[way.unclear]))) return say(NOT_READ, `not judged: ${way.why}`);   // the list of rules reads as in the row above, which comes from the same one
+  if (way.unclear === 'rules') return say(NOT_READ, `not judged: ${way.why}`);   // the list of rules reads as in the row above, which comes from the same one
+  if (way.proved === false) return say(NOT_PROVED, `${way.plain}. ${step === 'read' ? 'The open goes on, and its last word says so' : 'When a press lifts no hold, look there first'}`);   // also where nobody answered for the API's address: the decision stands on the rule that lets calls out
+  if (way.unclear && !answered(a[way.unclear])) return say(NOT_READ, `not judged: ${way.why}`);
   if (way.act === 'none' || way.act === 'kept') return say(AS_EXPECTED, way.plain);
   if (way.act === 'write') return step === 'read' ? say(AS_EXPECTED, `closed by a NetworkPolicy in ${at}, and the open opens it: ${O.EGRESS_NAME}, to the ${way.object.spec.egress.length} address(es) and port(s) where this cluster says its API stands, and to nothing else. «close» takes it away`)
     : say(DIFFERS, `still closed by a NetworkPolicy in ${at}: where the cluster enforces it the service does not reach the cluster's API, and a press lifts no hold`);
   return say(DIFFERS, step === 'read' ? `${way.why}. The open ends there and writes nothing${way.byHand.length ? '; its plan prints the rule: add it by hand' : ''}${again}` : way.why);
 }
-/** THE CLOSE's: gone is READ (O.wayOutFound); one another hand made is not the close's */
+/** THE CLOSE's: gone is READ (O.wayOutFound); one with no mark of an open is not the close's, and the row says how to take it away when an open made it all the same */
 function wayOutGoneRow(found, serviceNs) {
   const say = (verdict, words) => ruleSaid(WAY_OUT_GONE, verdict, words);
   if (found === 'not read') return say(NOT_READ, `the network rules of ${serviceNs} were not read; by hand, when an open made it: ${O.outByHand(serviceNs)}`);
   if (found === 'an open\'s') return say(DIFFERS, `STILL STANDING; by hand: ${O.outByHand(serviceNs)}`);
-  return say(AS_EXPECTED, found === 'absent' ? `no ${O.EGRESS_NAME} in ${serviceNs}` : `the ${O.EGRESS_NAME} in ${serviceNs} was made by another hand: left as it is`);
+  return say(AS_EXPECTED, found === 'absent' ? `no ${O.EGRESS_NAME} in ${serviceNs}` : `the ${O.EGRESS_NAME} in ${serviceNs} ${O.wayOutLeft(serviceNs)}`);
 }
 const NEW_REPORT = 'begin a new report with «read» («close» first, when the stage has run)';
 /** THE STAGE's OWN OBJECTS by name, each with the command that removes it by hand: what a stop, or a fault, says while they may stand and no
@@ -582,6 +585,6 @@ function summaryLines(text, own = null) {
     ...NOT_SHOWN, `what cannot be taken off the owner: ${NOT_OFF.join('; ')}`];
 }
 
-module.exports = { ROW_LONG: RULE_WORDS_MAX, KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, PASSING, passed, stands, ofRelease, notTestWhy, refused, answered, pairOf, pairRow, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingMade, testBindingGone, testBindingStands, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, reasonOf, WAY_OUT_ROW, WAY_OUT_OPENED, WAY_OUT_GONE, wayOutRow, wayOutGoneRow, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ownStands, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
+module.exports = { ROW_LONG: RULE_WORDS_MAX, KIT_VERSION, PRESETS_MOUNT, STEPS, AS_EXPECTED, AS_TREE, DIFFERS, NOT_READ, NOT_PROVED, PASSING, passed, stands, ofRelease, notTestWhy, refused, answered, pairOf, pairRow, readGateOf, EXPECTED_ROWS, ALL_PASSED, NAME_LABEL, testBindingName, testBindingOf, testBindingRow, testBindingMade, testBindingGone, testBindingStands, testBindingArgv, NETPOL, RUN_KEY, RUN_ID_RE, runLine, runIn, testRuleOf, markedRule, ruleStateOf, reasonOf, WAY_OUT_ROW, WAY_OUT_OPENED, WAY_OUT_GONE, wayOutRow, wayOutGoneRow, RULE_ROW, RULE_ADDED, RULE_GONE, removeByHand, ruleRow, ownStands, ruleAddPlan, ruleGonePlan, ruleAddedRow, ruleGoneRow, ruleArgv, NOT_YET, notYetRows, CANI_HEADER, wordsOf, headerOf, readFirstArgv, staleCopy, readFirstRows,
   proofRows, sameViewRows, asTokenArgv, tokenArgv, tokenKubeconfig, tokenConfigOf, PRESETS_READ_MAX, seenIdOf, presetsReadArgv, podFileWhy, pressAtOf, podTimesOf, openPodOf,
   measureRows, DIGEST_RE, digestOf, YES, RATES, NOT_OFF, NOT_SHOWN, holdersRow, refusalsOf, attentionOf, REPORT_HEAD, reportHead, sectionLines, countsIn, summaryLines };

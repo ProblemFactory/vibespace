@@ -148,7 +148,7 @@ module.exports = function fake(prog, argv) {
     }
     // ── 主开发 r15122: THE SERVICE's NETWORK RULES (`standing.netpols`, by namespace/name), listed whole, made by a CREATE (a name that
     // stands is refused), removed by name. `netRace`: another hand's object of that name comes just before the create; `netCreateLost`:
-    // the rule is made, its answer never comes; `netHold`: made, its answer held until the suite writes the file `go` (60 s at most); `failDelete: 'networkpolicy'`: the delete is not answered; `netKeep`: «deleted», and it stands; `netThen`: what stands from the first list on (主开发 r15163 (a): the rules change while the plan waits for its word); `netDrop`: made, and gone before it is read back
+    // the rule is made, its answer never comes; `netHold`: made, its answer held until the suite writes the file `go` (60 s at most); `failDelete: 'networkpolicy'`: the delete is not answered; `netKeep`: «deleted», and it stands; `netThen`: what stands from the first list on (主开发 r15163 (a): the rules change while the plan waits for its word); `netDrop`: made, and gone before it is read back; `netUnmark`: a webhook takes every mark off what is made; `netDelHold`: removed, its answer held as `netHold` holds the create's; `netStop`: «create» (made) or «delete» (not removed yet), and the terminal's own stop reaches the client there
     const NP = 'networkpolicies.networking.k8s.io', nets = sd.netpols || (sd.netpols = {});
     if (argv[0] === 'get' && argv[1] === NP && !argv[2].startsWith('-') && ![].concat(state.forbid || []).includes(NP)) {   // one, by its name
       if (!nets[key(argv[2])]) fail(`Error from server (NotFound): ${NP} "${argv[2]}" not found`);
@@ -176,9 +176,10 @@ module.exports = function fake(prog, argv) {
       if (it.kind !== 'NetworkPolicy') fail('the fake creates no ' + it.kind);
       if (state.netRace) { nets[k] = OTHERS(it); save(); }
       if (nets[k]) fail(`Error from server (AlreadyExists): error when creating "STDIN": ${NP} "${it.metadata.name}" already exists`);
-      nets[k] = it; save();
+      nets[k] = state.netUnmark ? { ...it, metadata: { ...it.metadata, annotations: {} } } : it; save();
       if (state.netHold) for (let i = 0; i < 600 && !fs.existsSync(path.join(root, 'go')); i++) sleep(0.1);
       if (state.netDrop) { delete nets[k]; save(); }
+      if (state.netStop === 'create') { process.kill(process.pid, 'SIGINT'); sleep(30); }   // itself
       loses(it.kind);
       if (state.netCreateLost) fail('Error from server (Timeout): the server was unable to return a response in the time allotted');
       return say(`networkpolicy.networking.k8s.io/${it.metadata.name}\n`);
@@ -186,7 +187,9 @@ module.exports = function fake(prog, argv) {
     if (argv[0] === 'delete' && argv[1] === NP) {
       if (state.failDelete === 'networkpolicy') fail('Unable to connect to the server: net/http: TLS handshake timeout');
       if (!nets[key(argv[2])]) { if (argv.includes('--ignore-not-found')) return say(''); fail(`Error from server (NotFound): ${NP} "${argv[2]}" not found`); }
+      if (state.netStop === 'delete') { process.kill(process.pid, 'SIGINT'); sleep(30); }   // itself
       if (!state.netKeep) { delete nets[key(argv[2])]; save(); }
+      if (state.netDelHold) for (let i = 0; i < 600 && !fs.existsSync(path.join(root, 'go')); i++) sleep(0.1);
       return say(`networkpolicy.networking.k8s.io "${argv[2]}" deleted\n`);
     }
     if (argv[0] === 'delete' && (argv[1] === 'role' || argv[1] === 'rolebinding')) {

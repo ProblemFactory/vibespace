@@ -53,15 +53,20 @@ async function main() {
   F.planGate(o, planLines);
   if (elsewhere) F.finish(1, 'NOTHING WRITTEN: the plan above has a refusal');
   if (!o.yes) F.finish(0, 'NOTHING WRITTEN: add --yes to run the WRITE acts above');
+  // EVERY END FROM HERE, one by a signal too, repeats that the binding was not read and carries what is left of the service's way out (the frame's `setAlso`)
+  let left = null;
+  const unbound = O.bindingUnread(bound) ? `The binding was not read: nothing told that ${P.shown(o.serviceNs)} is the service's namespace` : '';
+  F.setAlso(() => [unbound, left && `BUT the service's way out ${left}: ${O.outByHand(o.serviceNs)} — only when an open made it (its annotation ${O.OUT_MARK})`]);
+  const end = (code, words) => F.finish(left ? 1 : code, words);
   // THE SERVICE TO 0 first (no press is answered from here), read back from its Deployment
   await F.beforeWrite();
   const sc = run('kubectl', ['scale', 'deployment', O.SERVICE, '-n', o.serviceNs, '--replicas=0'], { act: 'scale the service to 0' });
   F.stoppedBy(sc);
   // a scale that failed: whether the service stands is READ, from its own Deployment alone, never taken from the scale's words (a client says «no objects passed to scale» of one that does not)
-  if (!sc.ok && readService(run, o.serviceNs).service !== false) F.finish(1, `STOPPED at the service's scale${sc.words ? ` — ${sc.words}` : ''}: nothing after it was run`);
+  if (!sc.ok && readService(run, o.serviceNs).service !== false) end(1, `STOPPED at the service's scale${sc.words ? ` — ${sc.words}` : ''}: nothing after it was run`);
   if (sc.ok) {
     const down = await waitUntilAsync(() => { const s = readService(run, o.serviceNs); return { done: s.serviceReplicas === 0, s }; }, { deadlineMs: 60000, everyMs: 3000 });
-    if (!down.ok) F.finish(1, 'STOPPED: the service did not read back at zero — nothing after it was run');
+    if (!down.ok) end(1, 'STOPPED: the service did not read back at zero — nothing after it was run');
   }
   F.out(`  ${sc.ok ? 'the service at zero' : 'the service not found — a pass'}`);
   const found = { service: sc.ok };   // what stood, for the last word: a close of another cluster finds nothing, one with a namespace mistyped finds half
@@ -71,7 +76,7 @@ async function main() {
     await F.beforeWrite();
     const d = run('kubectl', ['delete', kind, O.ROLE, '-n', o.namespace], { act: `delete the ${kind}` });
     F.stoppedBy(d);
-    if (!d.ok && !O.notFound(d, O.ROLE)) F.finish(1, `STOPPED at the ${kind} ${O.ROLE}${d.words ? ` — ${d.words}` : ''}: nothing after it was run`);
+    if (!d.ok && !O.notFound(d, O.ROLE)) end(1, `STOPPED at the ${kind} ${O.ROLE}${d.words ? ` — ${d.words}` : ''}: nothing after it was run`);
     F.out(`  ${kind} ${O.ROLE}: ${d.ok ? 'deleted' : 'not found — a pass'}`);
     found[kind] = d.ok;
   }
@@ -81,22 +86,21 @@ async function main() {
   const rulesNow = (act) => { const r = run('kubectl', O.wayOutReads(o.serviceNs).rules, { act }); F.stoppedBy(r); return r; };
   await tick();
   const stood = rulesNow('read the service\'s way out'), way = O.wayOutFound(stood), named = `NetworkPolicy ${O.EGRESS_NAME} in ${P.shown(o.serviceNs)}`;
-  let left = way === 'not read' ? 'was not read' : null, why = '';
+  let why = '';
+  if (way === 'not read') left = 'was not read';
   if (way === 'an open\'s') {
+    left = 'was found, and its removal was not read back';   // what a stop says from here until it was
     await F.beforeWrite();
     const d = run('kubectl', O.outDelArgv(o.serviceNs), { act: 'delete the service\'s way out' });
     F.stoppedBy(d);
     const after = O.wayOutFound(rulesNow('read the service\'s way out after its removal'));
-    found.wayOut = after !== 'an open\'s' && after !== 'not read' ? 'gone' : 'stood';
+    found.wayOut = after !== 'an open\'s' && after !== 'not read' ? 'gone' : 'stood'; left = null;
     if (found.wayOut === 'stood') { left = after === 'not read' ? 'was not read after its removal' : 'is STILL STANDING'; why = d.ok ? '' : ` (${A.answered(d) ? 'the cluster refused its removal' : 'nobody answered its removal'}: ${A.wordsOf(A.reasonOf(d), 200)})`; }
   }
-  F.out(`  the service's way out to the cluster's API: ${left ? `${named} ${left}${why}` : way === 'an open\'s' ? `${named} deleted (read back: gone)${O.wayOutEdited(stood) ? '; it had been changed since the open made it: what was added to it is gone too, a rule of your own needs a name of its own' : ''}` : way === 'absent' ? 'none stood — a pass' : `${named} was made by another hand: left as it is`}`);
-  // from here every last word carries what is left of it, a stop at the target too
-  const byHand = left ? ` BUT the service's way out ${left}: ${O.outByHand(o.serviceNs)} — only when an open made it (its annotation ${O.OUT_MARK})` : '';
-  const end = (code, words) => F.finish(left ? 1 : code, `${words}${left && !/[.?]$/.test(words) ? '.' : ''}${byHand}`);
+  F.out(`  the service's way out to the cluster's API: ${left ? `${named} ${left}${why}` : way === 'an open\'s' ? `${named} deleted (read back: gone)${O.wayOutEdited(stood) ? '; it had been changed since the open made it: what was added to it is gone too, a rule of your own needs a name of its own' : ''}` : way === 'absent' ? 'none stood — a pass' : `${named} ${O.wayOutLeft(o.serviceNs)}`}`);
+  await tick();   // a stop that came during that removal is a stop, never a clean close (主开发 r15541 (f))
   // --clear: THE TARGET's one field removed
   if (o.clear) {
-    await tick();
     const sr = run('kubectl', ['get', 'secret', o.presetsName, '-n', o.namespace, '-o', 'json'], { act: 'read the presets' }), none = O.notFound(sr, o.presetsName);
     const pw = none ? { ok: true, had: false } : O.presetsWith(json(sr), null);
     if (!pw.ok) end(1, `STOPPED before the target: ${pw.why}`);

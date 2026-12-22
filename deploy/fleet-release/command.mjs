@@ -7,17 +7,18 @@ import { tick, planDigest, lastWords } from './runner.mjs';
 import { P, readFleet, readStanding } from './facts.mjs';
 
 export function frame() {
-  let outGone = false, ending = false, inFlight = null, scratch = null, ctx = null;
+  let outGone = false, ending = false, inFlight = null, scratch = null, ctx = null, hint = null, also = () => [];
   const out = (...ls) => { for (const l of ls) { if (ending) lastWords(l + '\n', outGone); else (outGone ? process.stderr : process.stdout).write(l + '\n'); } };
   function closing(why) {
     if (why) out(why);
     if (!ctx) return;
     const fleet = readFleet(ctx.run, ctx.namespace), st = readStanding(ctx.run, { namespace: ctx.namespace, serviceNs: ctx.serviceNs, presetsName: ctx.presetsName });
     for (const l of P.closingBlock({ releases: fleet.facts.map((f) => ({ release: f.release, paused: f.paused, builtFor: f.builtFor, noDeployment: f.noDeployment, noUser: f.noUser })), ...st })) out(l);
+    if (hint && st.wayOut !== false) out(hint);
   }
   function finish(code, why) {
     ending = true;
-    try { closing(why); if (ctx) for (const n of ctx.run.notes) out(n); } finally { if (scratch) scratch.remove(); }
+    try { closing([why, ...also()].filter(Boolean).reduce((all, x) => (all ? `${all}${/[.?]$/.test(all) ? '' : '.'} ${x}` : x), '')); if (ctx) for (const n of ctx.run.notes) out(n); } finally { if (scratch) scratch.remove(); }
     process.exit(code);
   }
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => finish(130, `INTERRUPTED (${sig}) — the last act begun: ${inFlight || 'no act'}; the closing block is read again below`));
@@ -38,6 +39,10 @@ export function frame() {
       if (o.planSha && o.planSha !== d) finish(1, `NOTHING WRITTEN: the plan changed since it was read (its digest now ${d}, not ${o.planSha}) — read it again`);
     },
     setCtx: (c) => { ctx = c; },
+    /** one line more under the closing block's last one, the service's way out: none where that reads as absent */
+    setHint: (l) => { hint = l; },
+    /** what EVERY end from here on says after its own words, a stop's and a closed output's too: fn() → sentences, the empty ones left out */
+    setAlso: (fn) => { also = fn; },
     setScratch: (s) => { scratch = s; },
   };
 }

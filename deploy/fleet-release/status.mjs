@@ -52,6 +52,7 @@ const st = readStanding(run, { namespace: o.namespace, serviceNs: o.serviceNs })
 out(M.windowLine(win));
 out(`THE FENCE: its policy ${w(st.policy)} · its binding ${w(st.policyBinding)}`);
 out(`THE GRANT: the access rule ${w(st.role)} · its binding ${w(st.binding)} · the service ${P.serviceWords(st)}`);
+out(`THE WAY OUT: a NetworkPolicy ${O.EGRESS_NAME} in ${P.shown(o.serviceNs)}, whoever made it: ${w(st.wayOut)}`);   // 主开发 r15541 (e)
 // THE SERVICE's LOG (r7760 (1b)): one bounded read, judged against the service's own closed words; at 0 there is no running pod
 if (st.service === false) out('THE SERVICE\'s LOG: the service is absent — no log');
 else if (st.serviceReplicas === 0) out('THE SERVICE\'s LOG: the service is at 0 — no running pod, no log to read');

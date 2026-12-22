@@ -727,15 +727,41 @@ function takes(sel, labels, whole = false) {
 }
 /** THE SERVICE's OWN CALLS (主开发 r15152), from the same one list → { shut, unjudged, opens }. The service lifts a hold by a call to the
  *  cluster's API; the tree's default-deny closes calls out, and the tree cannot hold the rule that opens them (its addresses are the
- *  cluster's). `opens`: the rules that let the service's pods call an ADDRESS over TCP at a port that is no name lookup's (53, 5353): a rule
+ *  cluster's). `opens`: the rules (the objects) that let the service's pods call an ADDRESS over TCP at a port that is no name lookup's (53, 5353): a rule
  *  toward pods alone, for UDP, or at a port by its NAME (only a pod names its ports) leads to no API, and one that is being deleted will not
- *  stand. WHERE the address leads is not judged */
+ *  stand. It opens by labels the pods' template SHOWS: one that takes them only for a label the template does not have is counted in `unjudged`, for
+ *  the cluster may add that label. WHERE the address leads is not judged here (`reaches` below). A closing rule that is being deleted still counts as closing */
 function wayOutOf(items, labels, whole = false) {
   const said = items.map((x) => [x, isolates(x, labels, 'Egress', whole)]), some = (x) => Array.isArray(x) && x.length > 0;
   const lookup = (p) => p.endPort === undefined && (p.port === 53 || p.port === 5353), leaving = (x) => !!(x.metadata && x.metadata.deletionTimestamp);
   const toAddress = (e) => !some(e.to) || e.to.some((t) => !!t && !!t.ipBlock), onTcp = (e) => !some(e.ports) || e.ports.some((p) => !!p && (p.protocol === undefined || p.protocol === 'TCP') && typeof p.port !== 'string' && !lookup(p));
-  const beyond = (x) => some(x.spec.egress) && x.spec.egress.some((e) => !!e && toAddress(e) && onTcp(e));
-  return { shut: said.some(([, s]) => s === true), unjudged: said.filter(([, s]) => s === null).length, opens: said.filter(([x, s]) => s === true && beyond(x) && !leaving(x)).map(([x]) => (x.metadata && x.metadata.name) || '(no name)') };
+  const beyond = (x) => some(x.spec.egress) && x.spec.egress.some((e) => !!e && toAddress(e) && onTcp(e)), leads = (x) => beyond(x) && !leaving(x);
+  const opens = items.filter((x) => isolates(x, labels, 'Egress') === true && leads(x));
+  return { shut: said.some(([, s]) => s === true), unjudged: said.filter(([x, s]) => s === null || (s === true && leads(x) && !opens.includes(x))).length, opens };
+}
+/** an address as its bits, read as K4 reads one → { size, n } | null */
+function bitsOf(ip) {
+  const one = K4.hostCidr(ip), join = (xs, width) => xs.reduce((n, x) => (n << width) + x, 0n);
+  if (!one) return null;
+  if (one.endsWith('/32')) return { size: 32, n: join(ip.split('.').map((x) => BigInt(x)), 8n) };
+  const [head, tail] = ip.split('::').map((t) => (t ? t.split(':') : []).map((x) => BigInt(`0x${x}`)));
+  return { size: 128, n: join(tail ? [...head, ...Array(8 - head.length - tail.length).fill(0n), ...tail] : head, 16n) };
+}
+/** does an address block (`192.0.2.0/24`) hold an address → true | false | null (the block cannot be read). Its bits past the mask say nothing, as the platform reads it */
+function blockHolds(block, ip) {
+  const m = /^([^/]+)\/(\d{1,3})$/.exec(String(block)), base = m && bitsOf(m[1]), at = bitsOf(ip);
+  if (!base || !at || Number(m[2]) > base.size) return null;
+  const rest = BigInt(base.size - Number(m[2]));
+  return base.size === at.size && (base.n >> rest) === (at.n >> rest);
+}
+/** DOES A RULE LET A CALL OUT TO THIS ADDRESS AT THIS PORT, by what it says → true | false (主开发 r15541 (a)): one of its entries holds the address (no
+ *  address named is every one; a block it leaves out is not held; what cannot be read proves nothing) and the port over TCP by its NUMBER (none
+ *  named is every one; a range holds what lies in it; a name is a pod's) */
+function reaches(rule, { ip, port }) {
+  const some = (x) => Array.isArray(x) && x.length > 0;
+  const toIt = (e) => !some(e.to) || e.to.some((t) => !!t && !!t.ipBlock && blockHolds(t.ipBlock.cidr, ip) === true && [].concat(t.ipBlock.except || []).every((x) => blockHolds(x, ip) === false));
+  const atIt = (p) => !!p && (p.protocol === undefined || p.protocol === 'TCP') && (p.port === undefined || (typeof p.port === 'number' && (p.endPort === undefined ? p.port === port : p.port <= port && port <= p.endPort)));
+  return [].concat((rule.spec || {}).egress || []).some((e) => !!e && toIt(e) && (!some(e.ports) || e.ports.some(atIt)));
 }
 /** WHERE THE API STANDS → { ok, service: { ip, port }, endpoints: [{ ip, port }] } | { ok: false, why, unclear } (`unclear`: which read): the service's one TCP port and its one
  *  address (the one the platform hands a pod), and every address behind it of the same family, at the port of the same name. The words
@@ -765,53 +791,69 @@ function apiAddressOf({ service, slices }) {
 const byAnOpen = (rule) => typeof ((rule.metadata || {}).annotations || {})[OUT_MARK] === 'string';
 /** the labels the service's pods carry, from its Deployment's template → the whole of them | null (not read, or a template that names none) */
 const podLabelsIn = (a) => { const l = [bodyIn(a)].map((d) => (((d || {}).spec || {}).template || {}).metadata || {})[0].labels; return l && typeof l === 'object' && !Array.isArray(l) ? l : null; };
-/** THE OPEN's DECISION, from its reads (wayOutReads) → { act, words, plain, to, beside, why, unclear, refusal, byHand, object, answers }. act: «none» (nothing closes the calls, or
- *  another hand's rule lets them out and the open's own cannot be drawn beside it) · «kept» (an open's own, to the same addresses) · «write» · «refuse».
+/** THE OPEN's DECISION, from its reads (wayOutReads) → { act, words, plain, to, beside, proved, why, unclear, refusal, byHand, object, answers }. act: «none» (nothing closes the calls, or
+ *  the open leans on another hand's rule) · «kept» (an open's own, to the same addresses) · «write» · «refuse».
+ *  ANOTHER HAND's RULE IS LEANED ON ONLY WHERE IT IS PROVED (主开发 r15541 (a)): the rules other hands made, taken together as the platform takes them, let the service out to EVERY address read, each at its
+ *  port (`proved` true). Where the API's address is not clear nothing can prove it: the open goes on over a rule that lets calls out, `proved` is false, and the plan, the open's last word and the kit's row say so.
  *  `words`: what is so, no address among them; `plain`: the same for a report that is handed back, another hand's rules counted and never named; `to`: every address, for the plan alone; `unclear`: the read («rules», «pod», «service», «slices») that gave no clear answer
  *  though the decision leans on it; `refusal`: the plan's line, `why` alone for a line that prints no rule beside it; `answers`: the reads as they came */
 function wayOutPlan(answers, { serviceNs, id = null }) {
   const { rules, pod = null, service, slices } = answers, ns = S.shown(serviceNs), name = K4.EGRESS_NAME, items = itemsIn(rules), labels = podLabelsIn(pod);
-  const say = (act, words, extra = {}) => ({ act, words, plain: words, to: '', beside: '', why: null, unclear: null, refusal: null, byHand: [], object: null, answers, ...extra });
-  const refuse = (why, extra = {}) => say('refuse', '', { why, refusal: `the service's way out to the cluster's API: ${why}${extra.byHand ? '. Add the rule this plan prints by hand, then run the open again' : ''}`, ...extra });
+  const say = (act, words, extra = {}) => ({ act, words, plain: words, to: '', beside: '', proved: null, why: null, unclear: null, refusal: null, byHand: [], object: null, answers, ...extra });
+  const refuse = (why, { then = null, ...extra } = {}) => say('refuse', '', { why, refusal: `the service's way out to the cluster's API: ${why}${then || (extra.byHand ? '. Add the rule this plan prints by hand, then run the open again' : '')}`, ...extra });
   if (!items) return refuse(`the NetworkPolicy objects of ${ns} were not read, so nobody knows whether its calls are closed (your rights must list them)`, { unclear: 'rules' });
   if (items.length && pod && !pod.ok && !notFound(pod, SERVICE)) return refuse(`the labels of the service's pods in ${ns} were not read, so nobody knows which of the rules there are about them (your rights must read its Deployment)`, { unclear: 'pod' });
+  if (items.length && pod && pod.ok && !labels) return refuse(`the Deployment ${SERVICE} in ${ns} was read and shows no labels of its pods, so nobody knows which of the rules there are about them. Look at it first: kubectl get deployment ${SERVICE} -n ${ns} -o yaml`, { unclear: 'pod' });
   const live = items.find((x) => x.metadata.name === name) || null, theirs = !!live && !byAnOpen(live), out = wayOutOf(items, labels || POD_LABEL, !!labels), look = `kubectl get ${NETPOL} ${name} -n ${ns} -o yaml`;
   const judged = out.unjudged ? ' that this run can judge' : '', count = `${out.unjudged} rule(s) there select pods by labels it cannot judge: read them when a press lifts no hold`, more = out.unjudged ? `. ${count}` : '';
-  const lets = out.opens.filter((n) => n !== name).map((n) => S.shown(n)), others = lets.join(', ');   // another hand's rule may lead elsewhere: beside it the open still writes its own, and only where it cannot does it lean on that one
-  if (theirs && out.opens.includes(name)) return say('none', `${name} in ${ns} lets them out, and no open made it: it stays as it is, at the close too (where it leads is not read here)${more}`);
+  const at = apiAddressOf({ service, slices }), read = at.ok ? K4.egressOf(at, { serviceNs, podLabel: POD_LABEL }) : at, unsure = read.ok ? null : at.ok ? 'slices' : at.unclear, ends = read.ok ? [at.service, ...at.endpoints] : [];
+  const hands = out.opens.filter((x) => x !== live || theirs), titles = (xs) => xs.map((x) => S.shown(x.metadata.name || '(no name)')).join(', '), others = titles(hands.filter((x) => x !== live));   // beside another hand's rule under another name the open still writes its own
+  const missed = ends.filter((e) => !hands.some((r) => reaches(r, e))), proved = ends.length > 0 && !missed.length, to = ends.map((e) => `${e.ip} TCP ${e.port}`).join(', ');
+  // leaned on: the words by name for the plan, by count for the report
+  const leans = (words, extra) => say('none', words(titles(hands), 'lets'), { plain: words(`${hands.length} rule(s)`, 'let'), ...extra });
+  const unproved = () => leans((who, let_) => `${who} in ${ns} ${let_} them out, and whether that leads to the cluster's API is NOT PROVED. None is written beside it, for where the cluster's API stands is not clear: ${read.why}${more}`, { proved: false, why: read.why, unclear: unsure });
   if ((theirs || !live) && !out.shut) return say('none', `no NetworkPolicy in ${ns}${judged} turns them away: none is written${more}`);
-  // another rule's way out is no answer to these two: where it leads is not read, and the open cannot draw its own beside it until the owner has set them right
-  const closed = lets.length ? `it is closed but for what ${lets.length} other rule(s) there let out, and where to is not read here` : 'it is closed';
+  const closed = !hands.length ? 'it is closed' : `it is closed but for what ${hands.length} other rule(s) there let out, and ${!read.ok ? 'whether that leads to the cluster\'s API is not clear' : proved ? 'that leads to the cluster\'s API too' : 'that does not lead to every address where the cluster\'s API stands'}`;
   if (live && live.metadata.deletionTimestamp) return refuse(`${closed}, and ${name} in ${ns} is being taken away now: run the open again when it is gone. Look at it first: ${look}${more}`);
-  if (theirs) return refuse(`${closed}, and ${name} in ${ns}, which no open made, does not open it. The open makes its own under that name: give that one another name, then run the open again. Look at it first: ${look}${more}`);
-  // the rule chooses the service's pods by the tree's one label: where their template gives them another, no rule of the open's reaches them
+  // the rule chooses the service's pods by the tree's one label: where their template gives them another, no rule of the open's reaches them, and no rule of another hand's makes up for it
   const astray = !!labels && Object.entries(POD_LABEL).some(([k, v]) => labels[k] !== v), other = `the Deployment ${SERVICE} there gives its pods another label than ${Object.entries(POD_LABEL).map(([k, v]) => `${k}=${v}`).join(',')}, and the open's rule chooses them by that one. A Deployment's selector cannot be changed: while it is at zero, delete that one and make it again from your copy of deploy/fleet-release/releaser.yaml`;
-  const at = apiAddressOf({ service, slices }), drawn = astray ? { ok: false, why: other } : at.ok ? K4.egressOf(at, { serviceNs, podLabel: POD_LABEL }) : at, unclear = drawn.ok || astray ? null : at.ok ? 'slices' : at.unclear;
-  const to = drawn.ok ? [at.service, ...at.endpoints].map((e) => `${e.ip} TCP ${e.port}`).join(', ') : '', made = live && `${name} in ${ns}, made by ${live.metadata.annotations[OUT_MARK] === String(id) ? 'an open of this target' : 'an earlier open'},`;
-  if (live && !drawn.ok) return refuse(`${made} stands, and whether it still leads to the cluster's API is not clear: ${drawn.why}. Run the open again once that is settled${more}`, { unclear });
-  if (live) return sameSpec(live.spec, drawn.policy.spec) ? say('kept', `${made} leads to the addresses of the cluster's API as read now: it is kept${more}`, { to }) : refuse(`${made} is not the rule an open would make from the addresses of the cluster's API as read now (they moved, or somebody changed it): run close.mjs first, it takes it away${more}`);
-  if (astray) return refuse(`${closed}, and ${other}, then run the open again${more}`);
-  if (!drawn.ok && others) {
-    const tail = `and where to is not read here. None is written beside it, for where the cluster's API stands is not clear: ${drawn.why}${more}`;
-    return say('none', `${others} in ${ns} lets them out, ${tail}`, { plain: `${lets.length} rule(s) in ${ns} let them out, ${tail}`, why: drawn.why, unclear });
-  }
-  if (!drawn.ok) return refuse(`it is closed, and where to open it is not clear: ${drawn.why}${more}`, { unclear, byHand: byHandLines(serviceNs) });
+  const inWay = theirs && !proved && (read.ok || !hands.includes(live)) ? `. ${name} in ${ns}, which no open made, is in the open's way too (it makes its own under that name): give that one another name. Look at it first: ${look}` : '';
+  if (astray && (theirs || !live)) return refuse(`${closed}, and ${other}, then run the open again${inWay}${more}`);
+  if (theirs && proved) return leans((who) => `the way to every address where the cluster's API stands as read now is open by ${who} in ${ns}, which no open made: left as it stands, at the close too${more}`, { proved, to });
+  if (theirs && !hands.includes(live)) return refuse(`${closed}, and ${name} in ${ns}, which no open made, does not open it. The open makes its own under that name: give that one another name, then run the open again. Look at it first: ${look}${more}`);
+  if (theirs && !read.ok) return unproved();
+  const drawn = astray ? { ok: false, why: other } : read, made = live && !theirs && `${name} in ${ns}, made by ${live.metadata.annotations[OUT_MARK] === String(id) ? 'an open of this target' : 'an earlier open'},`;
+  if (made && !drawn.ok) return refuse(`${made} stands, and whether it still leads to the cluster's API is not clear: ${drawn.why}. Run the open again once that is settled${more}`, { unclear: astray ? null : unsure });
+  if (made) return sameSpec(live.spec, drawn.policy.spec) ? say('kept', `${made} leads to the addresses of the cluster's API as read now: it is kept${more}`, { to }) : refuse(`${made} is not the rule an open would make from the addresses of the cluster's API as read now (they moved, or somebody changed it): run close.mjs first, it takes it away${more}`);
+  if (theirs) return refuse(`${name} in ${ns}, which no open made, lets them out, but not to ${missed.length} of the ${ends.length} address(es) and port(s) where the cluster's API stands as read now: a press may lift no hold${more}`,
+    { then: `. Give that one another name (the open makes its own under this one), or add beside it the rule this plan prints by hand; then run the open again. Look at it first: ${look}`, byHand: byHandLines(serviceNs, read.policy, items) });
+  if (!drawn.ok && others) return unproved();
+  if (!drawn.ok) return refuse(`it is closed, and where to open it is not clear: ${drawn.why}${more}`, { unclear: unsure, byHand: byHandLines(serviceNs) });
   return say('write', '', { to, beside: [others && `${others} in ${ns} lets the service's calls out too, and stays as it is`, out.unjudged && count].filter(Boolean).join('. '), object: { ...drawn.policy, metadata: { ...drawn.policy.metadata, annotations: { [OUT_MARK]: String(id) } } } });
 }
 /** did a read the decision leans on fail (refused, or nobody's answer)? One that came and was not clear is none */
 const wayOutUnread = (way) => !!way.unclear && !((way.answers || {})[way.unclear] || {}).ok;
-/** the rule for the owner's hand: K4's own form, the addresses and ports left to fill in. The list is asked for whole (a table cuts it after three) */
-function byHandLines(serviceNs) {
+/** the two reads that name each address and port of the API whole (a table cuts the list after three) */
+const API_LOOKS = [`kubectl get service ${API.service} -n ${API.ns} -o yaml`, `kubectl get ${API.slices} -n ${API.ns} -l ${API.label}=${API.service} -o yaml`];
+/** THE OPEN's LAST WORD where the way it leans on was not proved (主开发 r15541 (a)): that it was not, why, and where to look; else nothing. No address, and no name of another hand's rule: the kit's report keeps it */
+const wayOutDoubt = (way, serviceNs) => (way.proved !== false ? '' : `. BUT the way to the cluster's API was NOT PROVED (${way.why}): when a press lifts no hold, look there first — what the rules let out: kubectl get ${NETPOL} -n ${S.shown(serviceNs)} -o yaml; where the API stands: ${API_LOOKS.join('; ')}`);
+/** the rule for the owner's hand: K4's own form, the addresses and ports left to fill in; with `whole` (the rule for the addresses read) that one, under the first name of its own that is free among `items`
+ *  (another hand's stands under the open's, and one made this way before the API moved may stand under the first) */
+function byHandLines(serviceNs, whole = null, items = []) {
+  const first = `${K4.EGRESS_NAME}-by-hand`, on = items.map((x) => x.metadata.name), free = (n) => { const called = n > 1 ? `${first}-${n}` : first; return on.includes(called) ? free(n + 1) : called; };
+  if (whole) return [`  by hand: kubectl create -f - with this object (each address and port where this cluster says its API stands, as read now; the close leaves it${on.includes(first) ? `; ${first} stands already and stays: look at it, and take it away by hand when nothing needs it` : ''}):`, `    ${JSON.stringify({ ...whole, metadata: { ...whole.metadata, name: free(1) } })}`];
   const { policy } = K4.egressOf({ service: { ip: '192.0.2.1', port: 443 }, endpoints: [{ ip: '192.0.2.1', port: 443 }] }, { serviceNs, podLabel: POD_LABEL });
   const entry = { to: [{ ipBlock: { cidr: '<an address>/<32, or 128 for an IPv6 one>' } }], ports: [{ protocol: 'TCP', port: '<its port>' }] };
   return ['  by hand: kubectl create -f - with this object, ONE entry for each address and port that the two reads name (a port is a number, no quotes about it):',
-    `    kubectl get service ${API.service} -n ${API.ns} -o yaml`, `    kubectl get ${API.slices} -n ${API.ns} -l ${API.label}=${API.service} -o yaml`,
+    ...API_LOOKS.map((l) => `    ${l}`),
     `    ${JSON.stringify({ ...policy, spec: { ...policy.spec, egress: [entry] } }).replace('"<its port>"', '<its port>')}`];
 }
+/** what no NetworkPolicy tells, in the plan too (主开发 r15541 (d)): under every way that is an address */
+const NODES_SAID = '        some network plug-ins apply no address rule toward the cluster\'s own nodes: when a press lifts no hold, look there too';
 /** the plan's lines, in the open's order: after the proofs, before the service starts (a refusal has its own line, at the plan's end, with the rule by hand under it) */
 const wayOutLines = (way, serviceNs) => (way.act === 'write' ? [`  WRITE let the service call the cluster's API: NetworkPolicy ${K4.EGRESS_NAME} in ${S.shown(serviceNs)} (a new object, made after the proofs; to ${way.to}, and to nothing else)`,
-  ...(way.beside ? [`        beside it: ${way.beside}`] : []), '        it stands until the close takes it away by that name; when the cluster\'s API moves to another address, close and open again']
-  : way.act === 'refuse' ? [] : [`  read  the service's own calls: ${way.words}${way.to ? ` (to ${way.to})` : ''}`]);
+  ...(way.beside ? [`        beside it: ${way.beside}`] : []), '        it stands until the close takes it away by that name; when the cluster\'s API moves to another address, close and open again', NODES_SAID]
+  : way.act === 'refuse' ? [] : [`  read  the service's own calls: ${way.words}${way.to ? ` (to ${way.to})` : ''}`, ...(way.to ? [NODES_SAID] : [])]);
 /** is the decision still the one the plan showed? (its act, every address, its words, what stands beside it, its refusal) */
 const sameWay = (a, b) => ['act', 'to', 'words', 'beside', 'refusal'].every((k) => a[k] === b[k]);
 /** WHAT STANDS AFTER THE WRITE, READ and never taken from the act's answer → «as made» · «other» · «absent» · «not read» */
@@ -833,12 +875,17 @@ function boundElsewhere(binding, serviceNs) {
 }
 /** …and was that binding not read at all (refused, nobody's answer, no object)? Then nothing tells that the namespace given is the service's, and the close says so */
 const bindingUnread = (binding) => !bodyIn(binding) && !notFound(binding, K4.ROLE);
-const outByHand = (serviceNs) => `kubectl delete ${NETPOL} ${K4.EGRESS_NAME} -n ${S.shown(serviceNs)}`;
+const outByHand = (serviceNs) => `kubectl delete ${NETPOL} ${K4.EGRESS_NAME} -n ${S.shown(serviceNs)}`, outLook = (serviceNs) => `look at it first: kubectl get ${NETPOL} ${K4.EGRESS_NAME} -n ${S.shown(serviceNs)} -o yaml`;
+/** what the open's create may have made, and reads back with no mark of an open (a webhook took it off): the close will leave it, so the closing block carries the one command
+ *  (主开发 r15541 (b)). `seen` false: a stop, or a read nobody answered, came before the mark was read, and the words say when that is so */
+const wayOutUnmarked = (serviceNs, seen = true) => `    ${outLook(serviceNs)} — ${seen ? 'it carries no mark of an open, so the close leaves it as it is; when this open made it' : `the close takes it away by the mark of an open (its annotation ${OUT_MARK}); when it carries none and this open made it`}, take it away by hand: ${outByHand(serviceNs)}`;
+/** a rule of that name with no mark, at the close and in the kit's row: nobody knows from it that no open made it, for a webhook may have taken the mark off */
+const wayOutLeft = (serviceNs) => `carries no mark of an open: left as it is. When an open made it all the same, ${outLook(serviceNs)}; then take it away by hand: ${outByHand(serviceNs)}`;
 
 module.exports = { ROLE: K4.ROLE, RECORD_KEY: K4.RECORD_KEY, RECORD_MAP, CODE_MAP, SERVICE, ACCOUNT, CODE_FILES, PRESETS_KEY, FLAG_PATH, CONTAINER, OUTSIDE, identityOf,
   rowsOf, recordObjects, codeObject, listText, patchAs, proofsOf, errText, answerOf, CANI_HEADER, headerOf, oneRuleOf, ruleKind, besideOf, proofVerdict, targetOf, presetsWith, targetIn,
   agreedOf, noFlag, flagReadArgv, recordChanged, recordMap, recordPausedIn, targetRawIn, inFlightOf, rekeyArgv, keyReadBack, recordEndIn, limitsBack, openPlanLines, closePlanLines, stood, closedWords,
   targetFrom, targetKept, DAYS_MAX, REASON_FILE_MAX, TARGET_FILE_MAX, serviceLogOf, logArgv, LOG_TAIL, LOG_BYTES, LOG_SHOWN, limitsOf, END_DAYS_MAX,
   USERS_NS, SERVICE_NS, PRESETS_NAME, POLICY, KIT_READS_FIRST,
-  NETPOL, POD_LABEL, OUT_MARK, EGRESS_NAME: K4.EGRESS_NAME, isolates, wayOutOf, wayOutReads, apiAddressOf, wayOutPlan, wayOutLines, sameWay, wayOutUnread, wayOutBack, wayOutFound, wayOutEdited, boundElsewhere, bindingUnread, outDelArgv, outByHand,
+  NETPOL, POD_LABEL, OUT_MARK, EGRESS_NAME: K4.EGRESS_NAME, isolates, wayOutOf, wayOutReads, apiAddressOf, wayOutPlan, wayOutLines, sameWay, wayOutUnread, wayOutBack, wayOutFound, wayOutEdited, boundElsewhere, bindingUnread, outDelArgv, outByHand, reaches, wayOutDoubt, wayOutUnmarked, wayOutLeft,
   testBindingName, OVERRIDE_SUFFIX, ruleAllows, HOLDER_GROUPS, HOLDER_ROADS, HOLDERS_NOT_SEEN, notFound, holderReads, holderAnswer, holdersOf, holdersCount, holdersUnread, holdersLines };

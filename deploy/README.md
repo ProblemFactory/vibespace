@@ -763,14 +763,22 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
   your cluster's: the open reads the service `kubernetes` in `default` and the addresses behind it, and its plan prints the write
   with every one of them. It is ONE new object, `releaser-egress`, to those addresses and ports and to nothing else, made after the
   proofs and before the service starts, and read back. The close takes it away. Where nothing closes the calls, none is written.
-  Another rule of yours stays as it is: the open's stands beside it, for where yours leads is not read. A `releaser-egress` you made
-  by hand is used as it stands, and never changed or removed; when it does not let the calls out, the open refuses: give it another name first. To
-  let the service call more, add a rule of another name: the close removes the open's whole, with whatever was added to it. Where
+  Another rule of yours stays as it is: the open's stands beside it. A `releaser-egress` you made by hand is never changed or
+  removed. It is used as it stands when it leads to every address read, each at its port by the number (what your other rules let
+  out counts with it). When it leads elsewhere, the open refuses by its name: give it another name, or add beside it the rule the
+  plan prints, `releaser-egress-by-hand` (`-2` and on when one of that name stands: the older one stays until you take it away).
+  When it lets nothing out, and your other rules do not lead to every address either, give it another name. To let the service call
+  more, add a rule of another name: the close removes the open's whole, with whatever was added to it. Where
   the API's addresses cannot be read clearly the open refuses, writes nothing, and prints the rule for you to add (none where an
-  earlier open's rule stands: it names that one); where another rule of yours lets the calls out it goes on without one. When your cluster's API moves to another address, close and open again:
-  an open that meets an earlier open's rule to the old addresses refuses and says so. It
-  reads `NetworkPolicy` objects, not a network plug-in's other kinds, and some plug-ins do not apply a rule by address to the
-  cluster's own nodes: if a press lifts no hold, look there.
+  earlier open's rule stands: it names that one). Where another rule of yours lets the calls out it goes on without one: then
+  nothing proves that the way leads to the API. The open's last word says NOT PROVED and names what to look at if a press lifts no
+  hold. When your cluster's API moves to another address, close and open again:
+  an open that meets an earlier open's rule to the old addresses refuses and says so. When the rule it made reads back without the
+  open's mark (a webhook took it off), the open stops: the close would leave that rule, so the last line under `WHAT STANDS NOW`
+  is the command that removes it, to look at it first. The close says the same of a rule of that name without the mark. The open
+  reads `NetworkPolicy` objects, not a network plug-in's other kinds, and a closing one that is being deleted still counts as
+  closing. Some plug-ins do not apply a rule by address to the cluster's own nodes, and the plan says so too: if a press lifts no
+  hold, look there.
 - `deploy/fleet-release/close.mjs [--clear] [--yes]` — the service to zero, the rule and its binding deleted by exact name,
   the service's way out when an open made it (one that still stands is said last, with the command that removes it, and the close ends 1),
   with `--clear` the target removed. Give it the `--service-namespace` of the open: with another one than the
@@ -794,7 +802,9 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
     road), but never in `fleet-users`.
   - THE SERVICE's WAY OUT: `read` says before the open what the open will do about it (above), and after the `open` step the kit
     reads again whether anything still closes the way. `read` ends 1 where the open would refuse: settle it, then begin a new
-    report, for nothing between `read` and `open` judges it again (`close` the old report first when its stage has run).
+    report, for nothing between `read` and `open` judges it again (`close` the old report first when its stage has run). A way
+    that leans on a rule of yours while the API's addresses cannot be read is «not proved» in both rows, so `read` and `open` end 1
+    and the steps after them still go: a press that lifts the hold in `watch` is its proof.
   - THE FENCE IN THE TEST NAMESPACE: the fence's binding in `admission.yaml` selects `fleet-users` only. So the kit's `stage`
     writes a SECOND binding of the same policy for the test namespace, `fleet-release-only-<namespace>`, selected by the
     namespace's own name label (`kubernetes.io/metadata.name`), which the cluster sets and nobody can take off. It is a line in
@@ -827,12 +837,14 @@ rule, the proofs, the service, the target), close and the by-hand verbs are the 
     «not read»: the server did not answer, or the fence's binding or a test workspace's Deployment could not be read. Then run it
     again. Asked before the stage, the fence's proofs are «not yet», which is no fault.
   - `token-proofs` repeats the proofs with a real ten-minute token of the service's account.
-  - YOUR OWN FIRST ACCEPTANCE ROWS are two, and neither is proven yet. `read`'s «the access rule's refusal»: your client sends a
+  - YOUR OWN FIRST ACCEPTANCE ROWS are three, and none is proven yet. `read`'s «the access rule's refusal»: your client sends a
     patch alone and reads nothing first, for the service may not read. Then `P1`, in `open` and in `proofs`: asked as the service,
     the cluster admits the lift of the waiting workspace's hold (a dry run: nothing is kept). Every proof that patches hands its
     object to `kubectl patch` on standard input for this (`P6` is a list of rights). We read it in the client's source and played
     it with a made-up cluster; no real client and no real server have done it together. An answer with «cannot get resource» means
-    that your client reads first. No right is missing: add none, and send the report back.
+    that your client reads first. No right is missing: add none, and send the report back. The third is the press in `watch` that
+    lifts the hold: only a real cluster shows that the service reaches its API through the rule the open made. We judge what the
+    rules say; whether your network plug-in applies them, toward the cluster's own nodes too, is yours to see.
   - A stop (Ctrl-C) during a step ends the command that runs through its closing block, and nothing more is begun. When what the
     step wrote may still stand, its last words say so: run `close` with the same report. Where that report is lost, they name each
     object with the command that removes it by hand.

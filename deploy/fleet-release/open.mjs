@@ -161,10 +161,13 @@ async function main() {
   if (!O.sameWay(way, still)) F.finish(1, `STOPPED before the service's way out: ${O.wayOutUnread(still) ? 'it could not be read again right before the write' : 'it is no longer what the plan showed'}${still.why ? ` — ${still.why}` : ''}. The service stays at 0, the target is not set: ${CLOSE_ALL}; then open again`);
   if (way.act === 'write') {
     await F.beforeWrite();
-    const made = run('kubectl', ['create', '-f', '-', '-o', 'name'], { input: JSON.stringify(way.object), act: 'let the service call the cluster\'s API' });
+    const made = run('kubectl', ['create', '-f', '-', '-o', 'name'], { input: JSON.stringify(way.object), act: 'let the service call the cluster\'s API' }), mayStand = made.ok || !A.answered(made);   // a create the cluster refused made nothing: what stands there is another hand's
+    // until what it made is read back with the open's mark, every end of this command says how to take away one that lost it
+    if (mayStand) F.setHint(O.wayOutUnmarked(o.serviceNs, false));
     F.stoppedBy(made);
     const back = run('kubectl', O.wayOutReads(o.serviceNs).rules, { act: 'read the service\'s way out back' }); F.stoppedBy(back);
-    const as = O.wayOutBack(back, way.object);
+    const as = O.wayOutBack(back, way.object), found = O.wayOutFound(back);
+    if (mayStand && found !== 'not read') F.setHint(found === 'another hand\'s' ? O.wayOutUnmarked(o.serviceNs) : null);
     if (as !== 'as made' && !made.ok) F.out(`    what came: ${A.wordsOf(A.reasonOf(made))}`);
     if (as !== 'as made') F.finish(1, `STOPPED at the service's way out (NetworkPolicy ${O.EGRESS_NAME}, read back: ${as})${made.ok ? '' : ` — ${A.answered(made) ? 'the cluster refused the write' : made.words || 'nobody answered the write'}`}: the service stays at 0, the target is not set. ${CLOSE_ALL}`);
     F.out(`  the service's way to the cluster's API is open (NetworkPolicy ${O.EGRESS_NAME}, read back as made: it leads there and nowhere else)`);
@@ -191,6 +194,6 @@ async function main() {
   if (!rp.ok) F.finish(1, `STOPPED at the target${/conflict|has been modified/i.test(rp.stderr) ? ' — the presets Secret changed since it was read: run close.mjs, then the open again (the open starts from a closed service)' : rp.words ? ` — ${rp.words}` : ''}`);
   const back = targetPresence(run, o.namespace, o.presetsName);
   if (back !== true) F.finish(1, `STOPPED: the target read back ${back === false ? 'absent' : 'not read'}`);
-  F.finish(0, `OPEN for ${P.shown(o.id, 40)}: ${rows.length} release(s) in the record, the proofs passed, the service up, the target set — every press starts its own rebuild`);
+  F.finish(0, `OPEN for ${P.shown(o.id, 40)}: ${rows.length} release(s) in the record, the proofs passed, the service up, the target set — every press starts its own rebuild${O.wayOutDoubt(still, o.serviceNs)}`);
 }
 main().catch((e) => { lastWords(`STOPPED: ${String(e && e.message).slice(0, 200)}\n`); process.exit(1); });   // the output's reader may be gone: the error stream takes it then
