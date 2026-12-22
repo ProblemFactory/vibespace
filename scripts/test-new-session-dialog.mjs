@@ -665,6 +665,20 @@ try {
     check('D4 closing it comes back to the New Session dialog (the menu asked again: still the line — nothing was entered)', gateOf(await waitFor(`!document.getElementById('account-models-dialog') && (${menu}).line !== null`, 6000)) && (verdictOf(await evalJs(dialogVisible))));
     await pickAcct('');
     check('D5 back to Default ⇒ claude\'s list again, the line gone', verdictOf(await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.ids.includes('opus') && m.selectShown && m.line === null; })()`, 8000)), await evalJs(menu));
+    // D6 (主开发 r15580's reader, lane bl-ci): straight from the third party's account to the machine's login — the third party's model is no choice there,
+    // whether its list put it in the field or a person picked it (it stood there, «not in this list», and Create would have sent it to that login)
+    await evalJs(`(() => { const c = document.getElementById('input-cwd'); c.value = ${JSON.stringify(CWD)}; c.dispatchEvent(new Event('input')); return true; })()`);   // a folder: the footer shows the run's chips, not the refusal
+    const foot6 = `(document.querySelector('#ns-foot-info [data-chip="model"]')?.textContent || '')`, seen6 = [];
+    for (const pick of [null, 'deepseek-chat']) {
+      await pickAcct('acct-lane-ds');
+      await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-ds' && m.value === 'deepseek-reasoner' && ${foot6} === 'deepseek-reasoner'; })()`, 8000);
+      if (pick) await evalJs(`(() => { const s = document.getElementById('input-model'); s.value = ${JSON.stringify(pick)}; s.dispatchEvent(new Event('change')); return true; })()`);
+      const there = await evalJs(`${foot6} + ' / ' + document.getElementById('input-model').value`);
+      await pickAcct('');
+      await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.ids.includes('opus') && ${foot6} === 'Default model'; })()`, 8000);
+      seen6.push({ there, ...(await evalJs(`(() => { const m = ${menu}, src = document.querySelector('#row-model .ns-models-src'); return { value: m.value, theirs: m.ids.filter((i) => /deepseek/.test(i)), foot: ${foot6}, line: src && !src.classList.contains('hidden') ? src.textContent : null }; })()`)) });
+    }
+    check('D6 from the DeepSeek account straight to Default: the field stands on Default, no DeepSeek model in it or picked — its own default or one a person picked — and the footer says the same', seen6.length === 2 && seen6[0].there === 'deepseek-reasoner / deepseek-reasoner' && / \/ deepseek-chat$/.test(seen6[1].there) && seen6.every((x) => x.value === '' && x.theirs.length === 0 && x.foot === 'Default model'), seen6);
     await evalJs(`app.hideDialogs(); true`);
   }
 

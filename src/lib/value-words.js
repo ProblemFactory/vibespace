@@ -115,19 +115,21 @@ export function modelLabelWords(m, t) {
 }
 
 /** THE DIVIDING LINE of a model menu (主开发 r15580) → [{head, rows}]: one group with no head, or — when the build in use stated rows of its own —
- *  «Default» and those rows, then every other row under ONE heading: whose list it is, by version, and that this program did not report these.
- *  Read off the rows alone, so each surface draws the same line. */
+ *  «Default», those rows in the program's order, and a model that same build only names (its own word too, and the row says so); then every
+ *  other row under ONE heading: whose list it is, by version, and that this program did not report these. The rows come in their list's own
+ *  order and are put above here alone, so each surface draws the same line. */
 export function menuGroups(models, t) {
-  const rows = (Array.isArray(models) ? models : []).filter(Boolean), s = (rows.find((m) => m.stated) || {}).stated;
-  const above = rows.filter((m) => m.stated || m.id === '' || m.id == null), below = rows.filter((m) => !above.includes(m));
-  if (!s || !below.length) return [{ head: '', rows }];
+  const rows = (Array.isArray(models) ? models : []).filter(Boolean), said = rows.filter((m) => m.stated).sort((a, b) => a.stated.n - b.stated.n), s = said.length ? said[0].stated : null;
+  if (!s) return [{ head: '', rows }];
+  const above = [...rows.filter((m) => m.id === '' || m.id == null), ...said, ...rows.filter((m) => m.named && m.named.cli === s.cli)], below = rows.filter((m) => !above.includes(m));
+  if (!below.length) return [{ head: '', rows: above }];
   const p = { harness: s.by, listed: s.listed || '', installed: s.cli || '?' };
   return [{ head: '', rows: above }, { head: s.listed ? t('VibeSpace’s list, from {harness} {listed} — {installed} did not report these', p) : t('VibeSpace’s list — {harness} {installed} did not report these', p), rows: below }];
 }
 
 /** The rows another machine's conversation is offered: what THIS machine's program stated of itself is not said of that one's, and a word only it
- *  knows is no row there (the server's remoteRows is the menus' own rule; this one is for a surface that holds this machine's list alone). */
-export const rowsElsewhere = (models) => (Array.isArray(models) ? models : []).filter((m) => m && !m.unlisted).map(({ stated, resolves, ...m }) => m);
+ *  states or names is no row there (the server's remoteRows is the menus' own rule; this one is for a surface that holds this machine's list alone). */
+export const rowsElsewhere = (models) => (Array.isArray(models) ? models : []).filter((m) => m && !m.unlisted && !m.named).map(({ stated, resolves, ...m }) => m);
 
 /** A served model list as a settings select's options: every row through modelLabelWords — the default row (id '') is the
  *  page's «Default», never the server's English label (the reader's round: the ⚙ default-model select read «Default»). A row under the

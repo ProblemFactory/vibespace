@@ -15765,7 +15765,7 @@ export default {
   "VibeSpace’s list — {harness} has not reported yet": "VibeSpace の一覧 — {harness} はまだ報告していません",
   "As listed by {harness} {listed} — the model list of the installed {installed} cannot be read": "{harness} {listed} による一覧 — インストール済みの {installed} のモデル一覧は読み取れません",
   "VibeSpace’s list — the model list of the installed {harness} {installed} cannot be read": "VibeSpace の一覧 — インストール済みの {harness} {installed} のモデル一覧は読み取れません",
-  "VibeSpace’s list, from {harness} {listed} — {installed} did not report these": "{harness} {listed} による VibeSpace の一覧 — {installed} はこれらを報告していません",
+  "VibeSpace’s list, from {harness} {listed} — {installed} did not report these": "{harness} {listed} から得た VibeSpace の一覧 — {installed} はこれらを報告していません",
   "VibeSpace’s list — {harness} {installed} did not report these": "VibeSpace の一覧 — {harness} {installed} はこれらを報告していません",
   "{name} — named by {harness} {cli}": "{name} — {harness} {cli} に名前があります",
   "{harness} could not list its models ({why}) — showing the last list it reported ({when})": "{harness} がモデルを一覧できませんでした（{why}）— 前回報告された一覧を表示中（{when}）",

@@ -132,8 +132,9 @@ process.stdin.on('data', (d) => {
   }
 });
 process.stdin.on('end', () => process.exit(0));
+// claude-sonnet-5-6 claude-sonnet-5-6 Sonnet 5.6
 // 2.1.274 (built 2026-12-01T00:00:00Z)
-`, { mode: 0o755 });   // ⑨: the two sentences (--version's and this one) and no catalog literal = a build with no source text (src/claude-level-signal.js)
+`, { mode: 0o755 });   // ⑨: the two sentences (--version's and this last one) and no catalog literal = a build with no source text (src/claude-level-signal.js); it NAMES one model beyond every list
 // ⑨ the hub's two records, as an earlier start left them: 2.1.270 stated its list, 2.1.274's own cannot be read, and its program answered 5 min ago
 const SAID9 = [['default', 'claude-opus-5-6', 'Default (recommended)', 'Opus 5.6 · For complex work and everyday tasks'], ['opus', 'claude-opus-5-6', 'Opus', 'Opus 5.6 · For complex work and everyday tasks'], ['fable', 'claude-fable-5-2', 'Fable', 'Fable 5.2 · For your toughest challenges'],
   ['sonnet', 'claude-sonnet-5-6', 'Sonnet', 'Sonnet 5.6 · Most efficient for simpler tasks'], ['haiku', 'claude-haiku-5-5', 'Haiku', 'Haiku 5.5 · Fastest for quick answers']];
@@ -442,7 +443,7 @@ try {
   await waitFor(`document.getElementById('dialog-overlay').classList.contains('hidden')`, 3000);
   console.log('⑨ the dividing line of Claude\'s model menu: what the program in use answered above, VibeSpace\'s own list below');
   {
-    const HEAD9 = 'VibeSpace’s list, from Claude Code 2.1.270 — 2.1.274 did not report these', WORDS9 = SAID9.slice(1).map(([v, id, , about]) => `${v} · ${about} · ${id}`), LINE9 = /^As reported by Claude Code 2\.1\.274 \d+min ago$/;
+    const HEAD9 = 'VibeSpace’s list, from Claude Code 2.1.270 — 2.1.274 did not report these', WORDS9 = [...SAID9.slice(1).map(([v, id, , about]) => `${v} · ${about} · ${id}`), 'Sonnet 5.6 — named by Claude Code 2.1.274'], IDS9 = [...SAID9.slice(1).map(([v]) => v), 'claude-sonnet-5-6'], LINE9 = /^As reported by Claude Code 2\.1\.274 \d+min ago$/;
     const DIR9 = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'agy-status-bar-chrome') : null, was9 = await evalJs(`document.documentElement.getAttribute('data-theme')`);
     // one picture a theme: the box named by a selector, a little air around it
     const both9 = async (name, sel) => { for (const th of ['dark', 'light']) {
@@ -460,7 +461,7 @@ try {
     const read9 = () => evalJs(`(() => { const d = document.querySelector('.chat-status-dropdown'); if (!d) return null; const xs = [...d.querySelectorAll('.chat-status-dropdown-item')].filter((i) => !i.classList.contains('chat-status-dropdown-lock')); const h = d.querySelector('.chat-status-models-head'); if (h) h.scrollIntoView({ block: 'nearest' }); const r = h && h.getBoundingClientRect(), b = d.getBoundingClientRect();
       return { rows: xs.map((i) => i.textContent.trim()), ids: xs.map((i) => i.dataset.model || ''), heads: d.querySelectorAll('.chat-status-models-head').length, over: d.scrollWidth - d.clientWidth, head: r && { x: r.left + r.width / 2, y: r.top + r.height / 2, inside: r.left >= b.left - 1 && r.right <= b.right + 1 }, active: xs.filter((i) => i.classList.contains('active')).map((i) => i.textContent.trim()) }; })()`);
     const c9 = await read9(), h9 = c9 ? c9.rows.indexOf(HEAD9) : -1;
-    check('a claude chat\'s model menu (a real press on its chip): whose report it is, the answered rows in the program\'s order and words, ONE heading, VibeSpace\'s own rows under it, Custom…', at9.on === true && !!c9 && c9.rows.some((x) => LINE9.test(x)) && c9.heads === 1 && JSON.stringify(c9.rows.slice(h9 - 4, h9)) === JSON.stringify(WORDS9) && JSON.stringify(c9.ids.slice(h9 - 4, h9)) === JSON.stringify(['opus', 'fable', 'sonnet', 'haiku']) && c9.rows.at(-1) === 'Custom…', { at9, c9 });
+    check('a claude chat\'s model menu (a real press on its chip): whose report it is, the answered rows in the program\'s order and words, the model it only names, ONE heading, VibeSpace\'s own rows under it, Custom…', at9.on === true && !!c9 && c9.rows.some((x) => LINE9.test(x)) && c9.heads === 1 && JSON.stringify(c9.rows.slice(h9 - 5, h9)) === JSON.stringify(WORDS9) && JSON.stringify(c9.ids.slice(h9 - 5, h9)) === JSON.stringify(IDS9) && c9.rows.at(-1) === 'Custom…', { at9, c9 });
     check('…nothing left it: the 1M words, the pinned ids and the earlier list\'s own models stand under the heading, each word once, «default» nowhere', !!c9 && ['fable[1m]', 'opus[1m]', 'claude-fable-5-2', 'claude-fable-5-2[1m]', 'claude-opus-5-5'].every((id) => c9.ids.indexOf(id) > h9) && c9.ids.filter(Boolean).length === new Set(c9.ids.filter(Boolean)).size && !c9.ids.includes('default'), c9 && c9.ids);
     check('…the heading wraps inside the menu, nothing sideways; the menu asked nobody: one GET, no opening', !!c9 && !!c9.head && c9.head.inside === true && c9.over <= 1 && await evalJs(`window.__cm.filter((c) => /available-models\\?session=/.test(c.url)).length === 1 && !window.__cm.some((c) => /cli-models/.test(c.url))`) === true, { c9: c9 && [c9.head, c9.over], cm: await evalJs('window.__cm.slice()') });
     await both9('claude-models-chat', '.chat-status-dropdown');
@@ -472,7 +473,7 @@ try {
     const field9 = async (want) => { await waitFor(`(() => { const s = document.getElementById('input-model'); return !!s && !!s.querySelector('optgroup') && s.value === ${JSON.stringify(want)}; })()`, 15000);
       return evalJs(`(() => { const s = document.getElementById('input-model'), src = document.querySelector('#row-model .ns-models-src'); return { top: [...s.children].map((c) => (c.tagName === 'OPTGROUP' ? ['GROUP', c.label] : [c.value, c.textContent])), under: [...s.querySelectorAll('optgroup option')].map((o) => o.value), value: s.value, picked: s.selectedOptions[0] && s.selectedOptions[0].textContent, line: src && !src.classList.contains('hidden') ? src.textContent : null }; })()`); };
     const n9 = await field9('');
-    check('the New Session field: Default, the answered rows, then ONE group under the same heading with every other row, then Custom… — under the same line; no «Refresh from …»', JSON.stringify(n9.top) === JSON.stringify([['', 'Default'], ...SAID9.slice(1).map(([v], i) => [v, WORDS9[i]]), ['GROUP', HEAD9], ['__custom__', 'Custom…']]) && JSON.stringify(n9.under) === JSON.stringify((c9 ? c9.ids.slice(h9 + 1) : []).filter(Boolean)) && LINE9.test(n9.line || ''), n9);
+    check('the New Session field: Default, the answered rows, then ONE group under the same heading with every other row, then Custom… — under the same line; no «Refresh from …»', JSON.stringify(n9.top) === JSON.stringify([['', 'Default'], ...IDS9.map((v, i) => [v, WORDS9[i]]), ['GROUP', HEAD9], ['__custom__', 'Custom…']]) && JSON.stringify(n9.under) === JSON.stringify((c9 ? c9.ids.slice(h9 + 1) : []).filter(Boolean)) && LINE9.test(n9.line || ''), n9);
     // the field as an open list, for its picture alone: a native popup is no part of a page's picture
     await evalJs(`(() => { const s = document.getElementById('input-model'); s.size = 16; s.style.height = 'auto'; s.scrollIntoView({ block: 'center' }); return true; })()`);
     await both9('claude-models-new-session', '#row-model');

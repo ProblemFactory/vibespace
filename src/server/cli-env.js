@@ -416,14 +416,15 @@ function noteHarnessModels(backend, models) {
 const CMCS = require('./cli-model-catalog.js');
 global.__vsCliBinary = (o) => CMCS.noteBinary(o); // oat-file-sync's --version tick tells it which binary the sessions spawn
 let claudeBaseIds = new Set(AVAILABLE_MODELS.claude.map((r) => r.id));
+let claudeBehind = [];   // rows from elsewhere that wait behind a base row no list has (CMC.rejoined)
 CMCS.onView((view) => {
   claudeCatalogView = view;
   // the recomputed base + every row that came from elsewhere (the /v1/models fetch, the passive ingest of served models):
   // a catalog read never drops them (acceptance r1, smaller 1)
-  const base = claudeRows(), prev = AVAILABLE_MODELS.claude || [];
-  const kept = prev.filter((r) => r && !claudeBaseIds.has(r.id) && !base.some((b) => b.id === r.id));
+  const base = claudeRows(), now = CMC.rejoined(base, { prev: AVAILABLE_MODELS.claude, was: claudeBaseIds, behind: claudeBehind });
+  claudeBehind = now.behind;
   claudeBaseIds = new Set(base.map((r) => r.id));
-  AVAILABLE_MODELS.claude = [...base, ...kept];
+  AVAILABLE_MODELS.claude = now.rows;
   // THE NOTIFY LAW (smaller 2): one dirty signal per recomputation — every client re-reads /api/available-models once
   try { broadcast?.({ type: 'available-models-dirty', backend: 'claude' }); } catch { }
 });
@@ -458,7 +459,9 @@ function refreshAvailableModels() {
               const ctx = m.max_input_tokens >= 1000000 ? '1M' : m.max_input_tokens >= 200000 ? '200k' : Math.round(m.max_input_tokens / 1000) + 'k';
               return { id: m.id, label: `${m.display_name || m.id} (${ctx})` };
             });
-            AVAILABLE_MODELS.claude = CMC.withKeyRows(claudeRows(), models);
+            const base = claudeRows();
+            claudeBehind = CMC.behindOf(base, models);
+            AVAILABLE_MODELS.claude = CMC.withKeyRows(base, models);
           } else if (res.statusCode !== 200) {
             console.warn(`[models] /v1/models failed: HTTP ${res.statusCode}`);
           }

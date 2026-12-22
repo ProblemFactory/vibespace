@@ -208,7 +208,7 @@ function limitChoices({ accounts = null } = {}) {
       // 主开发 r14962 (1): THE MODELS A KEY MAY BE LIMITED TO are the models the menus read (catalogRows: the one catalog function, asked
       // for no home) — the spawn row's own «default» kept first; a list NOT READ keeps the row's static options (nothing new on the page)
       const read = out === models ? catalogRows(id) : null;
-      const opts = read ? [...(row && Array.isArray(row.options) ? row.options.filter((o) => o && o.value === '') : []), ...read.map((r) => ({ value: r.id, label: r.label || r.id, named: r.named }))] : (row && Array.isArray(row.options) ? row.options : []);
+      const opts = read ? [...(row && Array.isArray(row.options) ? row.options.filter((o) => o && o.value === '') : []), ...read.map((r) => ({ value: r.id, label: r.label || r.id, named: r.named || (r.unlisted && r.stated ? { by: r.stated.by, cli: r.stated.cli } : undefined) }))] : (row && Array.isArray(row.options) ? row.options : []);
       // 主开发 r15076: only what the key's own rule takes — one refused id refuses the whole save. A model by the one rule for a model's name
       // (r15085: OpenCode's «provider/model» is one), a permission mode by its own
       const takes = out === models ? limitModelOk : limitIdOk;

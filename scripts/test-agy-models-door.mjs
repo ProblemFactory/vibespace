@@ -629,7 +629,8 @@ console.log('④ the words (one line, its door — en / zh / ja)');
     && typeof W.notInReport === 'function' && W.notInReport(t, 'Antigravity', 'gemini-9') === 'gemini-9 — not in Antigravity’s report');
   const appSrc = read('src/lib/app.js');
   ok('E (the New Session half, read; Chrome drives it in test-agy-status-bar-chrome ⑥): the field keeps the chosen model the report does not list — the pick once touched, else the saved default — with the shared words, under Default',
-    gateOf(/const touched = sel\.dataset\.touched === '1';/.test(appSrc)) && gateOf(/if \(holdsChoice\(ans\.report\)\) \{/.test(appSrc)) && gateOf(/o\.textContent = heldChoice\(ans\.report, ans\.models, chosen, \{ t, harness: ans\.report\.by \|\| be \}\) \|\| chosen;/.test(appSrc)) && gateOf(/modelSel\.dataset\.touched = '1';/.test(appSrc)) && verdictOf(/sel\.value = chosen && !touched \? chosen/.test(appSrc)));
+    gateOf(/const pick = fieldChoice\(\{ report: ans\.report, ids, open: ans\.open, defaultId: ans\.defaultId, prev, want: this\._getBackendSessionDefaults\(be\)\.model, touched: sel\.dataset\.touched === '1', same \}\);/.test(appSrc)) && gateOf(/o\.textContent = heldChoice\(ans\.report, ans\.models, pick\.value, \{ t, harness: ans\.report\.by \|\| be \}\) \|\| pick\.value;/.test(appSrc)) && gateOf(/modelSel\.dataset\.touched = '1';/.test(appSrc)) && verdictOf(/\n    sel\.value = pick\.value;/.test(appSrc))
+    && W.fieldChoice({ report: { source: 'reported' }, ids: ['', 'gemini-4'], open: true, want: 'gemini-9' }).add === true && W.fieldChoice({ report: { source: 'shipped' }, ids: ['', 'gemini-4'], open: true, want: 'gemini-9' }).value === '');
   const keys = [...read('src/lib/cli-models-words.js').matchAll(/\bt\('([^']+)'/g)].map((m) => m[1]);
   const has = (file, k) => read(file).includes('\n  ' + JSON.stringify(k) + ':');
   const missing = keys.filter((k) => !has('src/lib/i18n-zh.js', k) || !has('src/lib/i18n-ja.js', k));
@@ -670,9 +671,9 @@ console.log('⑦ the chat\'s model menu (the real bar, a fake DOM): no request f
   const mod = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-status-bar.js')).href);
   const rows = ROWS_155.slice(0, 4).map(([id, label]) => ({ id, label }));
   const menuOf = (report, models = rows) => ({ session: 'sid-g', backend: 'antigravity', account: null, provider: null, models: [{ id: '', label: 'Default' }, ...models], empty: false, open: true, defaultId: '', refreshable: false, report });
-  const openMenu = async (ans, status = { model: 'gemini-4-carbon-medium' }, sent = []) => {
+  const openMenu = async (ans, status = { model: 'gemini-4-carbon-medium' }, sent = [], opts = {}) => {
     answer = ans; reqs.length = 0;
-    const bar = new mod.ChatStatusBar({ send(m) { sent.push(m); } }, 'sid-g', { backend: 'antigravity', getToolMsg: () => null, openSubagentViewer() { }, openInTempEditor() { } });
+    const bar = new mod.ChatStatusBar({ send(m) { sent.push(m); } }, 'sid-g', { backend: 'antigravity', getToolMsg: () => null, openSubagentViewer() { }, openInTempEditor() { }, ...opts });
     bar.applyStatus(status);
     ROOTBOX = new El('div');
     bar._popupContainer = ROOTBOX;
@@ -699,8 +700,8 @@ console.log('⑦ the chat\'s model menu (the real bar, a fake DOM): no request f
   const held = e1.dd ? e1.dd.children.find((c) => /chat-status-models-held/.test(c.className)) : null;
   ok('E (the chat\'s half): the conversation\'s model that the report does not list is KEPT as a marked row, said «gemini-9-held-high — not in Antigravity’s report» — the New Session field\'s words', !!held && held.textContent === 'gemini-9-held-high — not in Antigravity’s report' && verdictOf(/\bactive\b/.test(held.className)), e1.items());
   // 主开发 r15580 — THE DIVIDING LINE as the menu draws it (one drawing for every harness; the rows and the words: test-claude-update-needs-nothing §Q)
-  const stated = (id, about, resolves) => ({ id, label: id, context: null, ...(resolves ? { resolves } : {}), stated: { by: 'Claude Code', cli: '2.1.954', listed: '2.1.900', about } });
-  const LINED = [stated('opus', 'Opus 5.6 · For complex work', 'claude-opus-5-6'), stated('quartz', 'made up'), { id: 'opus[1m]', label: 'opus long' }, { id: 'claude-fable-6', label: 'Fable 6' }];
+  const stated = (id, n, about, resolves) => ({ id, label: id, context: null, ...(resolves ? { resolves } : {}), stated: { by: 'Claude Code', cli: '2.1.954', listed: '2.1.900', n, about } });
+  const LINED = [{ id: 'opus[1m]', label: 'opus long' }, stated('opus', 0, 'Opus 5.6 · For complex work', 'claude-opus-5-6'), { id: 'claude-fable-6', label: 'Fable 6' }, { ...stated('quartz', 1, 'made up'), unlisted: true }];   // as the server hands them: the list's own order, the program's rows marked
   const answered = { source: 'answered', by: 'Claude Code', listed: '2.1.900', installed: '2.1.954', at: Date.now() - 5 * MIN }, sent = [], HEAD = 'VibeSpace’s list, from Claude Code 2.1.900 — 2.1.954 did not report these';
   const q1 = await openMenu(menuOf(answered, LINED), { model: 'claude-opus-5-6' }, sent), seen = q1.items();
   ok('the menu: whose report it is; the running model, meant by «opus» today, as itself with no mark; the stated rows; ONE heading; VibeSpace’s own rows; Custom… — and no request but its GET',
@@ -710,8 +711,20 @@ console.log('⑦ the chat\'s model menu (the real bar, a fake DOM): no request f
   ok('a press on the heading picks nothing and leaves the menu open', sent.length === 0 && q1.dd.isConnected === true && !('model' in node(q1, HEAD).dataset), sent);
   press(node(q1, 'opus · Opus 5.6 · For complex work · claude-opus-5-6'));
   ok('a press on a stated row sends the word itself — the alias, never the id it means today', sent.length === 1 && sent[0].type === 'set-model' && sent[0].model === 'opus' && q1.dd.isConnected === false, sent);
-  const q2 = await openMenu(menuOf({ source: 'kept', by: 'Claude Code', listed: '2.1.900', installed: '2.1.958' }, LINED.slice(2)), { model: 'my-own-model' });
+  const q2 = await openMenu(menuOf({ source: 'kept', by: 'Claude Code', listed: '2.1.900', installed: '2.1.958' }, [LINED[0], LINED[2]]), { model: 'my-own-model' });
   ok('with nothing stated there is no heading; a running model the earlier list lacks stays shown, chosen, with its mark', !q2.dd.children.some((c) => /chat-status-models-head/.test(c.className)) && q2.items()[1] === 'my-own-model — not in this list' && /\bactive\b/.test(q2.dd.children[1].className), q2.items());
+  // a stated word no list has, beside a listed row that spells the same model: the press sends the row's own id (r15580's reader: it sent the listed one)
+  const PV = { id: 'pv-x', kind: 'anthropic-subscription', label: 'Anthropic subscription', models: [{ id: 'quartz' }], offered: ['quartz[1m]'], modelsSource: 'listed', listedBy: 'harness-cache' }, sent4 = [];
+  const q4 = await openMenu({ ...menuOf(answered, [{ id: 'quartz', label: 'quartz' }, { ...stated('quartz[1m]', 0, 'long'), unlisted: true }]), provider: PV }, { model: 'claude-opus-5-6' }, sent4);
+  press(node(q4, 'quartz[1m] · long'));
+  ok('…a stated «quartz[1m]» beside a listed «quartz» goes out as it stands, its window word with it', sent4.length === 1 && sent4[0].model === 'quartz[1m]' && q4.items().some((x) => /^Anthropic subscription · Listed by /.test(x)), sent4);
+  // ANOTHER MACHINE: its name, never its id; no «Listed by …» over a list its program was not asked for; the running model kept with its mark
+  const q5 = await openMenu({ ...menuOf({ source: 'shipped', by: 'Claude Code', host: 'host-1a2b', asked: false }, [{ id: 'opus', label: 'opus' }]), provider: PV }, { model: 'my-own-model' }, [], { app: { hostName: (id) => (id === 'host-1a2b' ? 'box-2' : id) } });
+  ok('a chat on another machine: «On box-2: …» by the machine’s name, the provider’s name alone above it, the running model shown with its mark — and nothing asked', eq(q5.items().slice(0, 4), ['Anthropic subscription', 'On box-2: VibeSpace’s list — that machine’s Claude Code was not asked for its models', 'my-own-model — not in this list', 'opus']) && reqs.length === 1, { seen: q5.items(), reqs });
+  // a conversation that does not run: the menu reads the harness's whole list, which carries no report — the line and the two rules hold there too
+  const all6 = { antigravity: [{ id: '', label: 'Default' }, ...LINED, { id: 'claude-made-7', label: 'Made 7', named: { by: 'Claude Code', cli: '2.1.954' } }] };
+  const q6 = await openMenu(all6, { model: 'my-own-model' }), q7 = await openMenu(all6, { model: 'opus' }, [], { getWorkflowIds: () => ({ host: 'host-1a2b' }) });
+  ok('a stopped conversation’s menu: its model with its mark, the program’s rows above the heading; one of another machine: this machine’s program says nothing there', eq(q6.items(), ['my-own-model — not in this list', 'opus · Opus 5.6 · For complex work · claude-opus-5-6', 'quartz · made up', 'Made 7 — named by Claude Code 2.1.954', HEAD, 'opus long', 'Fable 6', 'Custom…']) && eq(q7.items(), ['opus long', 'opus', 'Fable 6', 'Custom…']), { q6: q6.items(), q7: q7.items() });
   // the selects (New Session, ⚙ Settings, a conversation's own properties) stand their options under the same heading
   const VW = await import(pathToFileURL(path.join(REPO, 'src/lib/value-words.js')).href), UT = await import(pathToFileURL(path.join(REPO, 'src/lib/utils.js')).href), box = new El('select'), en = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => p[n]);
   for (const o of VW.modelOptions([{ id: '', label: 'Default' }, ...LINED], en)) { const n = new El('option'); n.textContent = o.label; UT.optionHome(box, o).appendChild(n); }

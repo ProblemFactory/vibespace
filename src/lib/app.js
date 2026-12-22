@@ -32,7 +32,7 @@ import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
 import { stampAt as when, clockOf, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { themeWord, modelOptions } from './value-words.js'; // lane ui-language: a theme key in the reader's words (the walk's window-manager-9)
-import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, holdsChoice, heldChoice } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
+import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, fieldChoice, heldChoice } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
 import { agoText as agoWords, registerSettingFacts } from './user-todos-row.js'; // the client's relative-time helper («5min ago»), in the device's words
 import { installManageAgents } from './manage-agents.js';
 import { openAccountModelsDialog } from './account-models.js'; // q-053 §3 (lane models-at-session): a provider with no models — the door to its account's models
@@ -1909,16 +1909,15 @@ class App {
     modelSel.innerHTML = '';
     this._modelMenuSig = null; // the harness's seed list is drawn: the account's answer below draws over it
     delete modelSel.dataset.touched; // a new harness: nothing picked yet
+    delete modelSel.dataset.list;    // …and no account's list drawn yet
     if (applyDefaults) for (const el of [modelSel, permissionSel, effortSel]) { if (el?.dataset) delete el.dataset.stated; }   // 主开发 r15027: a form just opened — no row is the person's yet (dataset.stated = the value the person's own change left)
     const modelIds = [];
-    for (const m of cfg.models) {
+    for (const m of modelOptions(cfg.models.map((x) => (typeof x === 'string' ? { id: x, label: x } : x)), t)) {   // the answer's own words and line (主开发 r15580): it may be slow, or never come
       const opt = document.createElement('option');
-      const id = typeof m === 'string' ? m : m.id;
-      const label = typeof m === 'string' ? (m || t('Default')) : (m.label || m.id || t('Default'));
-      opt.value = id;
-      opt.textContent = label;
-      modelSel.appendChild(opt);
-      modelIds.push(id);
+      opt.value = m.value;
+      opt.textContent = m.label;
+      optionHome(modelSel, m).appendChild(opt);
+      modelIds.push(m.value);
     }
     // "Custom..." option for free-text model entry
     const customOpt = document.createElement('option');
@@ -2000,6 +1999,7 @@ class App {
       // an answer that changes no row never rebuilds the field (the person may be holding it open): its line only
       if (this._modelMenuSig && rowsSig(ans) === this._modelMenuSig) { this._paintModelReport(be, ans); return; }
       this._drawModelMenu(be, ans);
+      this._nsPaintFoot?.(); // the footer's model chip / its «no models» refusal: after the field stands on its model
     }, 0);
   }
 
@@ -2044,6 +2044,8 @@ class App {
     const customRow = document.getElementById('custom-model-row');
     if (!sel || !row) return;
     row.dataset.provider = ans.provider?.id || '';
+    const list = ans.open ? 'harness' : `provider ${ans.provider?.id || ''}`, same = !sel.dataset.list || sel.dataset.list === list;   // whose rows the field held till now
+    sel.dataset.list = list;
     row.title = ans.provider ? t('Models of {provider}', { provider: t(ans.provider.label) }) : '';
     let none = row.querySelector('.ns-models-none');
     if (ans.empty) {
@@ -2068,7 +2070,6 @@ class App {
       optionHome(sel, opt).appendChild(o);   // 主开发 r15580: VibeSpace's own list stands under one heading when the build in use stated rows of its own
       ids.push(opt.value);
     }
-    this._nsPaintFoot?.(); // the footer's model chip / its «no models» refusal
     if (ans.open) { // the harness judges its own spellings — Custom… stays; a closed provider offers exactly its rows
       const o = document.createElement('option');
       o.value = '__custom__';
@@ -2081,26 +2082,17 @@ class App {
       o.textContent = refreshLabel(t, ans.report.by || be);
       sel.appendChild(o);
     }
-    const want = this._getBackendSessionDefaults(be).model;
-    // round 2 law E — A REPORT NEVER DROPS A PERSON'S CHOICE: the model they chose (their pick, once they touched the field;
-    // untouched, the saved default) that the CLI's report does not list STAYS selected, said as not in the report — never a
-    // silent fall to «Default». Only a list this machine's CLI reported, answered, or stated in an earlier build (主开发 r15580); every
-    // other menu keeps its rule below.
-    const touched = sel.dataset.touched === '1';
-    let chosen = null;
-    if (holdsChoice(ans.report)) {
-      chosen = touched ? prev : (prev && prev !== '__custom__' && prev !== '__refresh__' ? prev : want);
-      if (chosen && chosen !== '__custom__' && chosen !== '__refresh__' && !ids.includes(chosen)) {
-        const o = document.createElement('option');
-        o.value = chosen;
-        o.textContent = heldChoice(ans.report, ans.models, chosen, { t, harness: ans.report.by || be }) || chosen;
-        sel.insertBefore(o, sel.firstChild ? sel.firstChild.nextSibling : null); // right under Default
-        ids.push(chosen);
-      } else if (!ids.includes(chosen)) chosen = null;
+    // round 2 law E — A REPORT NEVER DROPS A PERSON'S CHOICE (their pick, once they touched the field; untouched, the saved default): a
+    // model the list lacks STAYS selected and says so, never a silent fall to «Default» — but never another provider's (the rule: fieldChoice)
+    const pick = fieldChoice({ report: ans.report, ids, open: ans.open, defaultId: ans.defaultId, prev, want: this._getBackendSessionDefaults(be).model, touched: sel.dataset.touched === '1', same });
+    if (!pick.keep) delete sel.dataset.touched;   // what was picked was another list's
+    if (pick.add) {
+      const o = document.createElement('option');
+      o.value = pick.value;
+      o.textContent = heldChoice(ans.report, ans.models, pick.value, { t, harness: ans.report.by || be }) || pick.value;
+      sel.insertBefore(o, sel.firstChild ? sel.firstChild.nextSibling : null); // right under Default
     }
-    sel.value = chosen && !touched ? chosen
-      : ids.includes(prev) || (prev === '__custom__' && ans.open) ? prev
-      : ans.open ? (ids.includes(want) ? want : '') : (ans.defaultId && ids.includes(ans.defaultId) ? ans.defaultId : ids[0]);
+    sel.value = pick.value;
     sel.dataset.prev = sel.value;
     if (sel.value !== '__custom__') customRow?.classList.add('hidden');
     this._modelMenuSig = rowsSig(ans);

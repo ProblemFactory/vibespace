@@ -298,35 +298,48 @@ function answeredRows(rows) {
   return out;
 }
 
-/** THE DIVIDING LINE (主开发 r15580): the rows of today's list with what the build in use STATED of its models put first. `a` = {cli, listed, rows}:
- *  the rows its program answered, kept for these very bytes (answeredRows) | nothing. NOTHING LEAVES: a row that stands in both stands once,
- *  above, with the program's words (`stated`) and the id its alias means (`resolves` — a fact to show, never what a pick saves: `id` stays the
- *  alias); every other row stays below as it was. The answer's `default` gets no row: the menu's first row means «no model named», and a person's
- *  own setting may stand behind that one. `unlisted` = no list has it (so it is no listed row either — src/model-providers.js listedRows);
- *  `place` = where a listed one stood, for asListed */
-function statedFirst(rows, a) {
+/** WHAT THE BUILD IN USE STATED OF ITS MODELS, MARKED ON THE ROWS (主开发 r15580). `a` = {cli, listed, rows}: the rows its program answered, kept for
+ *  these very bytes (answeredRows) | nothing. THE LIST KEEPS ITS ROWS AND ITS ORDER — every reader that walks it (the provider's rows, a key's
+ *  limits, another machine's menu) reads what it read before; the dividing line is drawn where a menu is shown (src/lib/value-words.js menuGroups,
+ *  by `stated.n`, the answer's own order). A row the program stated carries its words (`stated`) and the id its alias means (`resolves` — a fact to
+ *  show, never what a pick saves: `id` stays the alias). A word no list has stands last, `unlisted`. The answer's `default` gets no row: the menu's
+ *  first row means «no model named», and a person's own setting may stand behind that one */
+function withStated(rows, a) {
   const said = (a && Array.isArray(a.rows) ? a.rows : []).filter((r) => r.value !== 'default');
   if (!said.length) return rows;
-  const ids = new Set(said.map((r) => r.value)), list = rows.filter((r) => r && !(r.named && ids.has(r.id)));   // stated is more than named
-  const above = said.map((r) => {
-    const place = list.findIndex((x) => x.id === r.value);
-    return { ...(place >= 0 ? { ...list[place], place } : { id: r.value, label: r.value, context: null, unlisted: true }), ...(r.id ? { resolves: r.id } : {}),
-      stated: { by: 'Claude Code', cli: a.cli || null, listed: a.listed || null, ...(r.name ? { name: r.name } : {}), ...(r.about ? { about: r.about } : {}) } };
+  const alone = (id) => ({ id, label: id, context: null, unlisted: true });
+  const marks = new Map(said.map((r, n) => [r.value, { ...(r.id ? { resolves: r.id } : {}),
+    stated: { by: 'Claude Code', cli: a.cli || null, listed: a.listed || null, n, ...(r.name ? { name: r.name } : {}), ...(r.about ? { about: r.about } : {}) } }]));
+  const out = rows.map((r) => {
+    const m = r && marks.get(r.id);
+    if (!m) return r;
+    marks.delete(r.id);
+    return { ...(r.named ? alone(r.id) : r), ...m };   // stated is more than named
   });
-  return [...list.filter((r) => r.id === ''), ...above, ...list.filter((r) => r.id !== '' && !ids.has(r.id))];
+  return [...out, ...[...marks].map(([id, m]) => ({ ...alone(id), ...m }))];
 }
+/** A row NO LIST has: one a build's bytes name, or one its program alone stated. It is offered, and it is no listed row of the provider's
+ *  (src/model-providers.js listedRows, by the same two marks) */
+const inNoList = (r) => !!(r && (r.named || r.unlisted));
 /** the rows with what a listing by key added (src/server/cli-env.js fetchModels): the key's own row for an id both have — but a row the program
- *  stated stays above, once */
+ *  stated keeps its words, once */
 function withKeyRows(rows, models) {
-  const known = rows.filter((k) => k.stated || !models.some((m) => m.id === k.id)), above = new Set(known.filter((k) => k.stated).map((k) => k.id));
-  return [...known, ...models.filter((m) => !above.has(m.id))];
+  const known = rows.filter((k) => k.stated || !models.some((m) => m.id === k.id)), said = new Set(known.filter((k) => k.stated).map((k) => k.id));
+  return [...known, ...models.filter((m) => !said.has(m.id))];
 }
-/** the list as it stands without the answer: every stated row back in its place, what no list has left out (another machine's menu: this hub's
- *  program said nothing of that one's) */
+/** the list again after a view changed: `base` = the rows it gives now, `prev` = the list that stood, `was` = the ids its base had, `behind` = the rows
+ *  from elsewhere (that listing, the models this hub served) that wait behind a base row of the same id. A catalog read never drops a row from
+ *  elsewhere; one whose id the base offers though NO LIST has it waits — the base's row says whose word it is, and a typed window word is not
+ *  lost to it — and stands again once the base has it no more. → {rows, behind} */
+const behindOf = (base, from) => from.filter((r) => base.some((b) => b.id === r.id && inNoList(b)));
+function rejoined(base, { prev = [], was = new Set(), behind = [] } = {}) {
+  const from = [...(Array.isArray(prev) ? prev : []).filter((r) => r && !was.has(r.id)), ...behind];
+  return { rows: [...base, ...from.filter((r) => !base.some((b) => b.id === r.id))], behind: behindOf(base, from) };
+}
+/** the list without the answer: no mark of it, and nothing only the program stated (another machine's menu: this hub's program said nothing of that
+ *  one's) */
 function asListed(rows) {
-  const list = (Array.isArray(rows) ? rows : []).filter((r) => r && !r.unlisted), out = list.filter((r) => !Number.isInteger(r.place));
-  for (const { place, resolves, stated, ...r } of list.filter((x) => Number.isInteger(x.place)).sort((x, y) => x.place - y.place)) out.splice(place, 0, r);
-  return out;
+  return (Array.isArray(rows) ? rows : []).filter((r) => r && !r.unlisted).map((r) => { if (!r.stated) return r; const { resolves, stated, ...own } = r; return own; });
 }
 
 /** THE PICKER's rows for the installed CLI (ruling R4/R5): the seed aliases (and the catalog's own alias names), each labelled
@@ -336,8 +349,8 @@ function asListed(rows) {
  *  `view.kept` (主开发 r15168) = the newest list an EARLIER build stated, standing because the build in use cannot be read: a full id keeps
  *  what that list said of it, an ALIAS stands by its name alone — which model it means, and its window, is the build in use's to say.
  *  `view.named` = what that build NAMES beyond every list (newerIds): a full id, its name, whose word it is — no window, no price.
- *  `view.stated` = what that build's program ANSWERED of its models: above the dividing line (statedFirst). */
-const menuRows = (view, seedAliases, seedKnown) => statedFirst(listRows(view, seedAliases, seedKnown), view && view.stated);
+ *  `view.stated` = what that build's program ANSWERED of its models: marked on the rows (withStated). */
+const menuRows = (view, seedAliases, seedKnown) => withStated(listRows(view, seedAliases, seedKnown), view && view.stated);
 function listRows(view, seedAliases, seedKnown) {
   const seedA = Array.isArray(seedAliases) ? seedAliases : [], seedK = Array.isArray(seedKnown) ? seedKnown : [];
   const named = (view && Array.isArray(view.named) ? view.named : []).filter((r) => ![...seedA, ...seedK].some((k) => k && k.id === r.id)).map((r) => ({ id: r.id, label: r.label, context: null, named: { by: 'Claude Code', cli: r.by || view.namedBy || null } }));
@@ -362,7 +375,7 @@ function listRows(view, seedAliases, seedKnown) {
     const to = byId.get(view.aliases[name]);
     if (to && to.oneM) push(aliasRow(name + '[1m]'));
   }
-  for (const r of named) push(r);
+  const after = rows.length;   // the named ones stand here, once the list's own rows are known: a word this list has is the list's
   const full = (m, id) => {
     push({ id, label: m.label, context: m.window || null });
     if (m.oneM && !/\[1m\]$/i.test(id)) push({ id: oneMForm(id), label: `${m.label} [1m]`, context: 1000000 });
@@ -374,6 +387,7 @@ function listRows(view, seedAliases, seedKnown) {
     else full(m, k.id);
   }
   for (const fam of Object.keys(view.latestPerFamily || {})) { const m = byId.get(view.latestPerFamily[fam]); if (m) full(m, m.id); }
+  rows.splice(after, 0, ...named.filter((r) => !seen.has(r.id)));
   const seedIds = new Set([...seedA, ...seedK].map((r) => r && r.id));
   return rows.map((r) => (r && seedIds.has(r.id) ? { ...r, seed: true } : r)); // `seed`: a row the shipped lists name (remoteRows keeps only those)
 }
@@ -425,5 +439,5 @@ const { LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, identityIn, createVersionLine
 module.exports = {
   READER_VERSION, ANCHOR, LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, LITERAL_MAX, RATE_MAX, KNOWN_CATALOG_IDS, START_TRIES, PARSE_BUDGET,
   NAMED_MIN, NAMED_MAX, ID_NEEDLE, ID_LOOK, idAt, numberOf, newerIds, ANSWERED_MAX, LEFT_MAX, ANSWER_READER, answeredModels, answeredRows,
-  parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, withKeyRows, asListed, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
+  parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, withKeyRows, behindOf, rejoined, asListed, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
 };

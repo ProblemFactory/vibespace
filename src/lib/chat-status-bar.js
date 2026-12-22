@@ -15,7 +15,7 @@ import { t, tc } from './i18n.js';
 import { modelFace, effortFace, permissionModeFace } from './strip-faces.js'; // PURE (lane mask-value-shape): a value's FACE on the strip — the value stays the protocol's
 import { stampAt as when, num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { permissionModeWords, permissionModeDanger } from './permission-mode-labels.js';
-import { modelLabelWords, menuGroups } from './value-words.js'; // lane ui-language pick 2: the effort / model chips and the model menu in words // lane ui-language: the lock chip and its menu in words, never the protocol value
+import { modelLabelWords, menuGroups, rowsElsewhere } from './value-words.js'; // lane ui-language pick 2: the effort / model chips and the model menu in words // lane ui-language: the lock chip and its menu in words, never the protocol value
 import { shortWorkflowName } from '../workflow-name.js';
 import { ROW_OF, DOORS, ONE_ROW_PX, SHORT_FORM_PX } from './strip-table.js'; // PURE (lane mask-value-shape, the strip's step two): the ONE table the bar draws from
 // THE PHONE (lane phone-chat-composer): its media list — a desk window's short composer is never the phone's
@@ -2456,14 +2456,25 @@ export class ChatStatusBar {
       // bills now). The head names the provider and where its rows come from; a pick is RE-RESOLVED against that provider
       // (an alias lands on its row's id; an id it does not serve is refused by name, never sent); none ⇒ ONE line + its door.
       let repaintLine = null; // the drawn menu's report line (lane agy-models-report): an unchanged answer repaints it alone
+      // round 2 law E, the chat's half: the conversation's model that the list does not have is KEPT, marked, said — the same words as the New
+      // Session field; pressing it changes nothing
+      const addHeld = (words) => {
+        if (!words) return;
+        const held = document.createElement('div');
+        held.className = 'chat-status-dropdown-item active chat-status-models-held';
+        held.textContent = words;
+        held.onclick = (ev) => { ev.stopPropagation(); dropdown.remove(); };
+        dropdown.appendChild(held);
+      };
       const providerItems = (data) => {
-        const p = data.provider;
+        const p = data.provider, rep = data.report;
         if (p) {
           const src = sourceOf(p);
           const head = document.createElement('div');
           head.className = 'chat-status-dropdown-item chat-status-dim chat-status-provider';
           head.dataset.provider = p.id;
-          head.textContent = `${t(p.label)} \u00b7 ${t(src.key, { ...src.params, harness: src.params.harness ? (getBackendMeta(src.params.harness)?.label || src.params.harness) : '' })}`;
+          // a machine whose program was not asked: whose list it is stands in the line below, never «Listed by …» here
+          head.textContent = rep && rep.host && rep.asked === false ? t(p.label) : `${t(p.label)} \u00b7 ${t(src.key, { ...src.params, harness: src.params.harness ? (getBackendMeta(src.params.harness)?.label || src.params.harness) : '' })}`;
           dropdown.appendChild(head);
         }
         if (data.empty) {
@@ -2475,11 +2486,10 @@ export class ChatStatusBar {
           return;
         }
         // lane agy-models-report: a CLI that reports its own models — ONE line says whose list this is (and a failure's door)
-        const rep = data.report;
         const by = rep ? (rep.by || data.backend) : '';
         let repLine = null;
         const paintLine = (r) => {
-          const line = reportLine(r, { t, ago: (ts) => agoWords(ts, t), harness: by, machine: r.host || '' });
+          const line = reportLine(r, { t, ago: (ts) => agoWords(ts, t), harness: by, machine: r.host ? this._app?.hostName?.(r.host) || r.host : '' });
           if (!line) return;
           if (!repLine) { repLine = document.createElement('div'); dropdown.appendChild(repLine); }
           repLine.className = 'chat-status-dropdown-item chat-status-dim chat-status-models-src' + (line.tone === 'warn' ? ' chat-status-models-src-warn' : '');
@@ -2494,16 +2504,7 @@ export class ChatStatusBar {
           si.onclick = (ev) => { ev.stopPropagation(); dropdown.remove(); window.dispatchEvent(new CustomEvent('vs-cli-models-sign-in', { detail: { backend: data.backend, account: rep.account } })); };
           dropdown.appendChild(si);
         }
-        // round 2 law E, the chat's half: the conversation's model that the report does not list is KEPT, marked, said — the same
-        // words as the New Session field; pressing it changes nothing
-        const heldWords = heldChoice(rep, data.models, this._statusModel, { t, harness: by });
-        if (heldWords) {
-          const held = document.createElement('div');
-          held.className = 'chat-status-dropdown-item active chat-status-models-held';
-          held.textContent = heldWords;
-          held.onclick = (ev) => { ev.stopPropagation(); dropdown.remove(); };
-          dropdown.appendChild(held);
-        }
+        addHeld(heldChoice(rep, data.models, this._statusModel, { t, harness: by }));
         addModelItems(data.models.filter(m => m.id), (want) => {
           const r = resolvePick(p, want);
           if (!r.ok) { showToast(t('{provider} does not serve the model “{model}”', { provider: t(p.label), model: want }), { type: 'error' }); return; }
@@ -2584,7 +2585,11 @@ export class ChatStatusBar {
           this._modelMenuDirty = onDirty;
           window.addEventListener('vs-available-models-dirty', onDirty);
         }
-        if (!Array.isArray(data?.models)) return addModelItems((data?.[backend] || []).filter(m => m.id));
+        if (!Array.isArray(data?.models)) {   // that whole list carries no report: the line's two rules, read off its rows (主开发 r15580)
+          const all = (data?.[backend] || []).filter(m => m.id), rows = this._getWorkflowIds()?.host ? rowsElsewhere(all) : all;
+          if (all.some((m) => m.stated)) addHeld(heldChoice({ source: 'kept' }, rows, this._statusModel, { t, harness: '' }));
+          return addModelItems(rows);
+        }
         drawRows(data);
         if (opensFor(data.report)) {
           fetch('/api/cli-models/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: this._sessionId || '' }) })

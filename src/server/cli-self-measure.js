@@ -549,7 +549,8 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   // bytes only: a hub back on an older build is never shown the newer one's list. This records and says it; the model menu is handed it (tellMenus)
   const ASK_STATES = Object.freeze(['read', 'not-read', 'cannot-run']), ASK_WHYS = Object.freeze(['refused', 'no-reply', 'no-models', 'no-valid-model']);
   let ask = null;   // {cli, sha, path, startedAt, root, child, timer, err}
-  const askedOk = (v, sha, r) => !!r && typeof r === 'object' && ASK_STATES.includes(r.state) && r.cli === v && r.sha256 === sha && (r.state !== 'read' || !!CMC.answeredRows(r.models)) && (r.file === undefined || (typeof r.file === 'string' && r.file.length <= 200));
+  const againOk = (g) => g === undefined || (!!g && typeof g === 'object' && ASK_STATES.includes(g.state) && g.state !== 'read' && Number(g.endedAt) > 0);
+  const askedOk = (v, sha, r) => !!r && typeof r === 'object' && ASK_STATES.includes(r.state) && r.cli === v && r.sha256 === sha && (r.state !== 'read' || !!CMC.answeredRows(r.models)) && (r.file === undefined || (typeof r.file === 'string' && r.file.length <= 200)) && againOk(r.again);
   /** the rows kept in the file → only those that name the build they stand under; a `read` one with no list is none */
   function askedKept(raw) {
     const out = {};
@@ -561,12 +562,13 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     return out;
   }
   /** THE MENUS ARE HANDED EVERY LIST KEPT (主开发 r15579: src/server/cli-model-catalog.js noteAnswers) — when the ledger is read, at a question's end
-   *  and at each tick (it says itself whether anything a menu shows changed). `file` = the file the answer stands for: the one in use, when its bytes
-   *  are these (a copy laid anew has another identity), else the one that was asked — so a start is right before the bytes were read again */
+   *  and at each tick (it says itself whether anything a menu shows changed). `file` = the file the answer stands for: the one that was asked, so a
+   *  start is right before the bytes were read again; a copy laid anew (the same bytes in use under another identity) is written into the record */
   function tellMenus() {
     const b = binNow(); let id = null; try { id = b ? accounts().cliBinary().identity || null : null; } catch { id = null; }
+    const mine = b && id && askedRecOf(b.v, b.sha); if (mine && mine.state === 'read' && mine.file !== id && id.length <= 200) keepAsked(b.v, b.sha, { ...mine, file: id });
     const out = [];
-    for (const [v, m] of Object.entries(ledger.models || {})) for (const [sha, r] of Object.entries(m)) if (r.state === 'read') out.push({ cli: v, file: b && b.v === v && b.sha === sha ? id : r.file || null, at: Number(r.endedAt) || null, rows: r.models });
+    for (const [v, m] of Object.entries(ledger.models || {})) for (const [sha, r] of Object.entries(m)) if (r.state === 'read') out.push({ cli: v, file: r.file || null, at: Number(r.endedAt) || null, rows: r.models });
     try { noteAnswers(out); } catch (e) { log(`[cli-self-measure] the model menu could not be told: ${(e && (e.code || e.name)) || 'error'}`); }
   }
   const askedRecOf = (v, sha) => { const m = ledger.models && ledger.models[v]; return (m && m[sha]) || null; };
@@ -587,7 +589,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     let t = null, id = null; try { t = noTextBuild(); id = accounts().cliBinary().identity; } catch { t = null; }
     if (!t || !t.stat || !(id === t.stat || String(id).startsWith(t.stat + ':'))) return null;
     const own = recOf(b.v, b.sha); if (own && own.state === 'aborted') return null;   // its sign-in check reached past the stand-in: never by itself here either (round 429)
-    const r = askedRecOf(b.v, b.sha);
+    const kept = askedRecOf(b.v, b.sha), r = kept && kept.again ? { reason: null, ...kept.again } : kept;   // the last time it was asked decides, not the answer that stands
     if (!r) return b;
     if (r.reason && r.reason.code === 'aborted') return null;   // it reached past the stand-in: never by itself again (the sign-in check's own law)
     const again = r.state === 'cannot-run' && (Number(r.endedAt) < lifeStart || now() - Number(r.endedAt) >= B.retry);
@@ -644,11 +646,15 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   function endAsk(me, rec) {
     if (ask !== me) return;
     ask = null; clearTimeout(me.timer);
-    keepAsked(me.cli, me.sha, { cli: me.cli, sha256: me.sha, ...(me.file ? { file: me.file } : {}), reader: CMC.ANSWER_READER, probe: PROBE.PROBE_VERSION, startedAt: me.startedAt, endedAt: now(), ...rec });
+    // AN ANSWER THAT STANDS IS NOT LOST TO A LATER QUESTION THAT GOT NONE (a newer reader asked once more; these are the same bytes): it stays, and
+    // how the later one ended stands in it (`again`) — askDue paces by that one
+    const when = { reader: CMC.ANSWER_READER, probe: PROBE.PROBE_VERSION, startedAt: me.startedAt, endedAt: now() }, had = rec.state === 'read' ? null : askedRecOf(me.cli, me.sha);
+    keepAsked(me.cli, me.sha, had && had.state === 'read' ? { ...had, again: { ...when, state: rec.state, reason: rec.reason } }
+      : { cli: me.cli, sha256: me.sha, ...(me.file ? { file: me.file } : {}), ...when, ...rec });
     tellMenus();
     const said = rec.state === 'read' ? `${rec.models.length} models` : `${rec.state} ${rec.reason.code}`;
     try { event(rec.state === 'read' ? 'cli-models-asked' : 'cli-models-ask-fail', `claude ${me.cli} · sha256 ${me.sha} · ${said}`); } catch { }
-    log(`[cli-self-measure] Claude Code ${me.cli}: asked for its models — ${said}${rec.state === 'read' ? '' : ' (no list of its own is kept)'}`);
+    log(`[cli-self-measure] Claude Code ${me.cli}: asked for its models — ${said}${rec.state === 'read' ? '' : had && had.state === 'read' ? ' (its earlier answer stands)' : ' (no list of its own is kept)'}`);
     endChild(me);
     askWaiting();
   }

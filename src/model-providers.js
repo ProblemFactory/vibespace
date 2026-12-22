@@ -285,12 +285,14 @@ function validateProvider(raw) {
 // "the harness's default" is the empty request, below) ──
 // A row NAMED by a build that states no list (`named`, src/claude-model-catalog.js newerIds; round 422) is no listed row: the menu offers
 // it, and a pick of it goes as it was made (resolveModel's open road) — as a row here it would answer a typed `<id>[1m]` by the bare id.
-// `unlisted` (主开发 r15580) = a row that build's program alone stated, in no list: the same
+// `unlisted` (主开发 r15580) = a row that build's program alone stated, in no list: the same. Both are the record's `offered` ids: one that IS a
+// row's id goes out whole, never as another row's spelling of the same model (a stated `haiku[1m]` beside the listed `haiku`)
+const inNoList = (m) => !!(m && (m.named || m.unlisted));
 function listedRows(catalog) {
   const out = [];
   const seen = new Set();
   for (const m of Array.isArray(catalog) ? catalog : []) {
-    if (m && (m.named || m.unlisted)) continue;
+    if (inNoList(m)) continue;
     const id = String((m && m.id) || '').trim();
     if (!id || seen.has(id) || id.length > ID_MAX || /\s/.test(id)) continue;
     seen.add(id);
@@ -303,7 +305,8 @@ function listedRows(catalog) {
 /** A `harness-cache` record with its rows filled from the harness's catalog (any other record is returned as is). */
 function withListed(p, catalog, at = null) {
   if (!p || p.modelsSource !== 'listed' || p.listedBy !== 'harness-cache') return p;
-  return { ...p, models: listedRows(catalog), fetchedAt: at || p.fetchedAt || null };
+  const offered = (Array.isArray(catalog) ? catalog : []).filter(inNoList).map((m) => m.id).filter((id) => namedModel(id) === id);
+  return { ...p, models: listedRows(catalog), ...(offered.length ? { offered } : {}), fetchedAt: at || p.fetchedAt || null };
 }
 
 // ── SERVES / RESOLVE (§2 rule 1 + rule 3; §3): a requested model → the id this provider runs, or null (not served) ──
@@ -329,8 +332,8 @@ function namedModel(x) {
   return t && t.length <= MODEL_NAME_MAX && MODEL_NAME.test(t) && !t.split('/').some(namesNothing) ? t : null;
 }
 /** '' = the provider's default (its defaultModel; a harness-listed one leaves it to the harness → ''); an exact row; an
- *  ALIAS — which lands on a row of the table or NOWHERE (a dangling alias is never passed on); the same model spelled
- *  differently; and for a harness-listed provider any id of its family (that catalog is a menu, not a fence: the CLI runs
+ *  id the menu offers beside the list (`offered`, as it stands); an ALIAS — which lands on a row of the table or NOWHERE (a
+ *  dangling alias is never passed on); the same model spelled differently; and for a harness-listed provider any id of its family (that catalog is a menu, not a fence: the CLI runs
  *  any id of its vendor). `none` serves nothing. */
 function resolveModel(p, model) {
   if (!p || p.modelsSource === 'none') return null;
@@ -344,6 +347,7 @@ function resolveModel(p, model) {
     return open ? '' : rows[0].id;
   }
   if (rows.some((r) => r.id === want)) return want;
+  if (open && Array.isArray(p.offered) && p.offered.includes(want)) return want;   // offered, in no list: as it stands
   if (p.aliases && Object.prototype.hasOwnProperty.call(p.aliases, want)) {
     const to = String(p.aliases[want]);
     return rows.some((r) => r.id === to) ? to : null;
