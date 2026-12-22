@@ -629,7 +629,7 @@ console.log('④ the words (one line, its door — en / zh / ja)');
     && typeof W.notInReport === 'function' && W.notInReport(t, 'Antigravity', 'gemini-9') === 'gemini-9 — not in Antigravity’s report');
   const appSrc = read('src/lib/app.js');
   ok('E (the New Session half, read; Chrome drives it in test-agy-status-bar-chrome ⑥): the field keeps the chosen model the report does not list — the pick once touched, else the saved default — with the shared words, under Default',
-    gateOf(/const touched = sel\.dataset\.touched === '1';/.test(appSrc)) && gateOf(/o\.textContent = notInReport\(t, ans\.report\.by \|\| be, chosen\);/.test(appSrc)) && gateOf(/modelSel\.dataset\.touched = '1';/.test(appSrc)) && verdictOf(/sel\.value = chosen && !touched \? chosen/.test(appSrc)));
+    gateOf(/const touched = sel\.dataset\.touched === '1';/.test(appSrc)) && gateOf(/if \(holdsChoice\(ans\.report\)\) \{/.test(appSrc)) && gateOf(/o\.textContent = heldChoice\(ans\.report, ans\.models, chosen, \{ t, harness: ans\.report\.by \|\| be \}\) \|\| chosen;/.test(appSrc)) && gateOf(/modelSel\.dataset\.touched = '1';/.test(appSrc)) && verdictOf(/sel\.value = chosen && !touched \? chosen/.test(appSrc)));
   const keys = [...read('src/lib/cli-models-words.js').matchAll(/\bt\('([^']+)'/g)].map((m) => m[1]);
   const has = (file, k) => read(file).includes('\n  ' + JSON.stringify(k) + ':');
   const missing = keys.filter((k) => !has('src/lib/i18n-zh.js', k) || !has('src/lib/i18n-ja.js', k));
@@ -642,7 +642,7 @@ console.log('⑦ the chat\'s model menu (the real bar, a fake DOM): no request f
 {
   class El {
     constructor(tag) { this.tagName = String(tag).toUpperCase(); this.attrs = new Map(); this.childNodes = []; this.parentNode = null; this._t = ''; this.style = {}; this.dataset = {}; this.onclick = null; }
-    get children() { return this.childNodes.filter((n) => n instanceof El); }
+    get children() { return this.childNodes.filter((n) => n instanceof El); } get lastElementChild() { return this.children.at(-1) || null; }
     setAttribute(k, v) { this.attrs.set(k, String(v)); } getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
     hasAttribute(k) { return this.attrs.has(k); } removeAttribute(k) { this.attrs.delete(k); }
     get className() { return this.getAttribute('class') || ''; } set className(v) { this.setAttribute('class', v); }
@@ -670,9 +670,9 @@ console.log('⑦ the chat\'s model menu (the real bar, a fake DOM): no request f
   const mod = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-status-bar.js')).href);
   const rows = ROWS_155.slice(0, 4).map(([id, label]) => ({ id, label }));
   const menuOf = (report, models = rows) => ({ session: 'sid-g', backend: 'antigravity', account: null, provider: null, models: [{ id: '', label: 'Default' }, ...models], empty: false, open: true, defaultId: '', refreshable: false, report });
-  const openMenu = async (ans, status = { model: 'gemini-4-carbon-medium' }) => {
+  const openMenu = async (ans, status = { model: 'gemini-4-carbon-medium' }, sent = []) => {
     answer = ans; reqs.length = 0;
-    const bar = new mod.ChatStatusBar({ send() { } }, 'sid-g', { backend: 'antigravity', getToolMsg: () => null, openSubagentViewer() { }, openInTempEditor() { } });
+    const bar = new mod.ChatStatusBar({ send(m) { sent.push(m); } }, 'sid-g', { backend: 'antigravity', getToolMsg: () => null, openSubagentViewer() { }, openInTempEditor() { } });
     bar.applyStatus(status);
     ROOTBOX = new El('div');
     bar._popupContainer = ROOTBOX;
@@ -698,6 +698,26 @@ console.log('⑦ the chat\'s model menu (the real bar, a fake DOM): no request f
   const e1 = await openMenu(menuOf(here), { model: 'gemini-9-held-high' });
   const held = e1.dd ? e1.dd.children.find((c) => /chat-status-models-held/.test(c.className)) : null;
   ok('E (the chat\'s half): the conversation\'s model that the report does not list is KEPT as a marked row, said «gemini-9-held-high — not in Antigravity’s report» — the New Session field\'s words', !!held && held.textContent === 'gemini-9-held-high — not in Antigravity’s report' && verdictOf(/\bactive\b/.test(held.className)), e1.items());
+  // 主开发 r15580 — THE DIVIDING LINE as the menu draws it (one drawing for every harness; the rows and the words: test-claude-update-needs-nothing §Q)
+  const stated = (id, about, resolves) => ({ id, label: id, context: null, ...(resolves ? { resolves } : {}), stated: { by: 'Claude Code', cli: '2.1.954', listed: '2.1.900', about } });
+  const LINED = [stated('opus', 'Opus 5.6 · For complex work', 'claude-opus-5-6'), stated('quartz', 'made up'), { id: 'opus[1m]', label: 'opus long' }, { id: 'claude-fable-6', label: 'Fable 6' }];
+  const answered = { source: 'answered', by: 'Claude Code', listed: '2.1.900', installed: '2.1.954', at: Date.now() - 5 * MIN }, sent = [], HEAD = 'VibeSpace’s list, from Claude Code 2.1.900 — 2.1.954 did not report these';
+  const q1 = await openMenu(menuOf(answered, LINED), { model: 'claude-opus-5-6' }, sent), seen = q1.items();
+  ok('the menu: whose report it is; the running model, meant by «opus» today, as itself with no mark; the stated rows; ONE heading; VibeSpace’s own rows; Custom… — and no request but its GET',
+    /^As reported by Claude Code 2\.1\.954 /.test(seen[0]) && eq(seen.slice(1, 8), ['claude-opus-5-6', 'opus · Opus 5.6 · For complex work · claude-opus-5-6', 'quartz · made up', HEAD, 'opus long', 'Fable 6', 'Custom…']) && reqs.length === 1, { seen, reqs });
+  const node = (m, text) => m.dd.children.find((c) => c.textContent === text), press = (n) => n.onclick({ stopPropagation() { }, preventDefault() { } });
+  press(node(q1, HEAD));
+  ok('a press on the heading picks nothing and leaves the menu open', sent.length === 0 && q1.dd.isConnected === true && !('model' in node(q1, HEAD).dataset), sent);
+  press(node(q1, 'opus · Opus 5.6 · For complex work · claude-opus-5-6'));
+  ok('a press on a stated row sends the word itself — the alias, never the id it means today', sent.length === 1 && sent[0].type === 'set-model' && sent[0].model === 'opus' && q1.dd.isConnected === false, sent);
+  const q2 = await openMenu(menuOf({ source: 'kept', by: 'Claude Code', listed: '2.1.900', installed: '2.1.958' }, LINED.slice(2)), { model: 'my-own-model' });
+  ok('with nothing stated there is no heading; a running model the earlier list lacks stays shown, chosen, with its mark', !q2.dd.children.some((c) => /chat-status-models-head/.test(c.className)) && q2.items()[1] === 'my-own-model — not in this list' && /\bactive\b/.test(q2.dd.children[1].className), q2.items());
+  // the selects (New Session, ⚙ Settings, a conversation's own properties) stand their options under the same heading
+  const VW = await import(pathToFileURL(path.join(REPO, 'src/lib/value-words.js')).href), UT = await import(pathToFileURL(path.join(REPO, 'src/lib/utils.js')).href), box = new El('select'), en = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => p[n]);
+  for (const o of VW.modelOptions([{ id: '', label: 'Default' }, ...LINED], en)) { const n = new El('option'); n.textContent = o.label; UT.optionHome(box, o).appendChild(n); }
+  ok('a select: «Default» and the stated rows in it, then ONE group under the heading with VibeSpace’s own rows', eq(box.children.map((c) => (c.tagName === 'OPTGROUP' ? [c.label, c.children.map((x) => x.textContent)] : c.textContent)), ['Default', 'opus · Opus 5.6 · For complex work · claude-opus-5-6', 'quartz · made up', [HEAD, ['opus long', 'Fable 6']]]), box.children.map((c) => c.tagName));
+  const HOMES = [['src/lib/app.js', 1], ['src/lib/settings-ui.js', 2], ['src/lib/session-card.js', 1]].map(([f, n]) => [f, n, (read(f).match(/optionHome\([a-z]+, opt\)\.appendChild\(o\);/g) || []).length]);
+  ok('…and all three draw through it', HOMES.every(([, n, got]) => n === got) && gateOf(/modelOptions\(s\.host \? rowsElsewhere\(opts\.models\) : opts\.models, tr\)/.test(read('src/lib/session-card.js'))), HOMES);
 }
 
 // ── ⑤ E2 + the callers' census ────────────────────────────────────────────────────────────────────────────────

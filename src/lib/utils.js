@@ -1509,6 +1509,16 @@ export function pressSays(btn, why, { line = null } = {}) {
     },
   };
 }
+/** Where one option of a select stands: under its group's heading (`opt.group`: made once, in the options' order) or in the select itself. */
+export function optionHome(select, opt) {
+  if (!opt || !opt.group) return select;
+  const last = select.lastElementChild;
+  if (last && last.tagName === 'OPTGROUP' && last.label === opt.group) return last;
+  const g = document.createElement('optgroup');
+  g.label = opt.group;
+  select.appendChild(g);
+  return g;
+}
 /**
  * Create a positioned popover, removing any existing one with the same class. Returns the popover element for the
  * caller to populate. When the one removed hung off the SAME anchor (the anchor pressed while its popover is open) the

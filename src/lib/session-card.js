@@ -1,10 +1,10 @@
 import { personChange, personPut } from './person-input.js'; // B-b589: a box that commits on change commits only what a person put there
-import { agoText, escHtml, copyText, createPopover, showConfirmDialog, showContextMenu, uiScale } from './utils.js';
+import { agoText, escHtml, copyText, createPopover, showConfirmDialog, showContextMenu, uiScale, optionHome } from './utils.js';
 import { t as tr, tc } from './i18n.js';
 import { markRescue, noteOwnRescue, endOwnRescue, rescueOutcomeWords } from './rescue-marks.js';   // 主开发 r10125 (iii): «Rescuing» on every page's card
 import { staleTip } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
 import { stampAt as when, clockOf, stampAt as whenAt } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { valueWord } from './value-words.js'; // lane ui-language: the board status's stored values in words (the walk's task-groups-19 / -23)
+import { valueWord, modelOptions, rowsElsewhere } from './value-words.js'; // lane ui-language: the board status's stored values in words (the walk's task-groups-19 / -23)
 import { registerCommand, registerMenuItem, menuItems } from './contributions.js';
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
 import { UI_ICONS } from './icons.js';
@@ -1010,7 +1010,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
           // the default row (no value) is the page's own «Default» — never the server's English label (the walk's sidebar-sessions-2)
           o.textContent = !(opt.value || opt.id) ? tr('Default') : (opt.label || opt.value);
           if (String(o.value) === String(isDefault ? defaultVal : curVal)) o.selected = true;
-          sel.appendChild(o);
+          optionHome(sel, opt).appendChild(o);
         }
         // Custom… for free-form input — NOT for the effort of a harness whose models carry their own (lane lg-providers, 主开发 r5749:
         // agy's slugs fix their level, a typed effort was a pair no verdict saw); claude's and codex's keep it (a paired machine's CLI
@@ -1050,7 +1050,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         return row;
       };
 
-      const modelRow = makeRow(tr('Model'), opts.models, 'model', true), effortRow = makeRow(tr('Effort'), opts.efforts, 'effort');
+      // the models in the menus' own words and under the same dividing line (主开发 r15580); a conversation of another machine is offered VibeSpace's list
+      const modelRow = makeRow(tr('Model'), modelOptions(s.host ? rowsElsewhere(opts.models) : opts.models, tr), 'model', true), effortRow = makeRow(tr('Effort'), opts.efforts, 'effort');
       // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): the effort row FOLLOWS THE MODEL chosen here — a model whose own
       // slug fixes its effort shows that level as a fact (no second control); one that takes none says so; otherwise only the model's
       // own levels are offered, and an effort the model does not take falls to the default (src/effort-verdict.js)

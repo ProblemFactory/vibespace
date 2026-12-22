@@ -298,16 +298,49 @@ function answeredRows(rows) {
   return out;
 }
 
+/** THE DIVIDING LINE (主开发 r15580): the rows of today's list with what the build in use STATED of its models put first. `a` = {cli, listed, rows}:
+ *  the rows its program answered, kept for these very bytes (answeredRows) | nothing. NOTHING LEAVES: a row that stands in both stands once,
+ *  above, with the program's words (`stated`) and the id its alias means (`resolves` — a fact to show, never what a pick saves: `id` stays the
+ *  alias); every other row stays below as it was. The answer's `default` gets no row: the menu's first row means «no model named», and a person's
+ *  own setting may stand behind that one. `unlisted` = no list has it (so it is no listed row either — src/model-providers.js listedRows);
+ *  `place` = where a listed one stood, for asListed */
+function statedFirst(rows, a) {
+  const said = (a && Array.isArray(a.rows) ? a.rows : []).filter((r) => r.value !== 'default');
+  if (!said.length) return rows;
+  const ids = new Set(said.map((r) => r.value)), list = rows.filter((r) => r && !(r.named && ids.has(r.id)));   // stated is more than named
+  const above = said.map((r) => {
+    const place = list.findIndex((x) => x.id === r.value);
+    return { ...(place >= 0 ? { ...list[place], place } : { id: r.value, label: r.value, context: null, unlisted: true }), ...(r.id ? { resolves: r.id } : {}),
+      stated: { by: 'Claude Code', cli: a.cli || null, listed: a.listed || null, ...(r.name ? { name: r.name } : {}), ...(r.about ? { about: r.about } : {}) } };
+  });
+  return [...list.filter((r) => r.id === ''), ...above, ...list.filter((r) => r.id !== '' && !ids.has(r.id))];
+}
+/** the rows with what a listing by key added (src/server/cli-env.js fetchModels): the key's own row for an id both have — but a row the program
+ *  stated stays above, once */
+function withKeyRows(rows, models) {
+  const known = rows.filter((k) => k.stated || !models.some((m) => m.id === k.id)), above = new Set(known.filter((k) => k.stated).map((k) => k.id));
+  return [...known, ...models.filter((m) => !above.has(m.id))];
+}
+/** the list as it stands without the answer: every stated row back in its place, what no list has left out (another machine's menu: this hub's
+ *  program said nothing of that one's) */
+function asListed(rows) {
+  const list = (Array.isArray(rows) ? rows : []).filter((r) => r && !r.unlisted), out = list.filter((r) => !Number.isInteger(r.place));
+  for (const { place, resolves, stated, ...r } of list.filter((x) => Number.isInteger(x.place)).sort((x, y) => x.place - y.place)) out.splice(place, 0, r);
+  return out;
+}
+
 /** THE PICKER's rows for the installed CLI (ruling R4/R5): the seed aliases (and the catalog's own alias names), each labelled
  *  by what it means ON THIS CLI («fable · Fable 5.2 · 1M»); then per family the catalog's latest id + every id the shipped
  *  list names, each with its [1m] form when the CLI says it has one; rows carry the catalog's window as `context`. Any other
  *  catalog id stays reachable by typing it (the harness-listed provider is open). `view` null ⇒ the shipped rows as they are.
  *  `view.kept` (主开发 r15168) = the newest list an EARLIER build stated, standing because the build in use cannot be read: a full id keeps
  *  what that list said of it, an ALIAS stands by its name alone — which model it means, and its window, is the build in use's to say.
- *  `view.named` = what that build NAMES beyond every list (newerIds): a full id, its name, whose word it is — no window, no price. */
-function menuRows(view, seedAliases, seedKnown) {
+ *  `view.named` = what that build NAMES beyond every list (newerIds): a full id, its name, whose word it is — no window, no price.
+ *  `view.stated` = what that build's program ANSWERED of its models: above the dividing line (statedFirst). */
+const menuRows = (view, seedAliases, seedKnown) => statedFirst(listRows(view, seedAliases, seedKnown), view && view.stated);
+function listRows(view, seedAliases, seedKnown) {
   const seedA = Array.isArray(seedAliases) ? seedAliases : [], seedK = Array.isArray(seedKnown) ? seedKnown : [];
-  const named = (view && Array.isArray(view.named) ? view.named : []).filter((r) => ![...seedA, ...seedK].some((k) => k && k.id === r.id)).map((r) => ({ id: r.id, label: r.label, context: null, named: { by: 'Claude Code', cli: view.namedBy || null } }));
+  const named = (view && Array.isArray(view.named) ? view.named : []).filter((r) => ![...seedA, ...seedK].some((k) => k && k.id === r.id)).map((r) => ({ id: r.id, label: r.label, context: null, named: { by: 'Claude Code', cli: r.by || view.namedBy || null } }));
   if (!view || !Array.isArray(view.models) || !view.models.length) return [...seedA, ...named, ...seedK];
   const byId = new Map(view.models.map((m) => [m.id, m]));
   const byCore = new Map();
@@ -358,7 +391,7 @@ function familiesOf(view) {
  *  nothing this hub's catalog alone knows, nor a model only THIS hub's build names (`named`, round 422: with no list ever read no row
  *  is marked `seed`). Reading that machine's own catalog is a later lane. */
 function remoteRows(rows) {
-  const list = (Array.isArray(rows) ? rows : []).filter((r) => r && !r.named);
+  const list = asListed(rows).filter((r) => !r.named);
   const anySeed = list.some((r) => r && r.seed);
   return list.filter((r) => r && (r.id === '' || r.seed || !anySeed)).map((r) => (r.id === '' ? { id: '', label: r.label } : /^claude-/.test(r.id) ? { id: r.id, label: r.label } : { id: r.id, label: r.id }));
 }
@@ -392,5 +425,5 @@ const { LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, identityIn, createVersionLine
 module.exports = {
   READER_VERSION, ANCHOR, LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, LITERAL_MAX, RATE_MAX, KNOWN_CATALOG_IDS, START_TRIES, PARSE_BUDGET,
   NAMED_MIN, NAMED_MAX, ID_NEEDLE, ID_LOOK, idAt, numberOf, newerIds, ANSWERED_MAX, LEFT_MAX, ANSWER_READER, answeredModels, answeredRows,
-  parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
+  parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, withKeyRows, asListed, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
 };

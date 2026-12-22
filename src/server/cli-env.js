@@ -458,8 +458,7 @@ function refreshAvailableModels() {
               const ctx = m.max_input_tokens >= 1000000 ? '1M' : m.max_input_tokens >= 200000 ? '200k' : Math.round(m.max_input_tokens / 1000) + 'k';
               return { id: m.id, label: `${m.display_name || m.id} (${ctx})` };
             });
-            const known = claudeRows().filter((k) => !models.some((m) => m.id === k.id));
-            AVAILABLE_MODELS.claude = [...known, ...models];
+            AVAILABLE_MODELS.claude = CMC.withKeyRows(claudeRows(), models);
           } else if (res.statusCode !== 200) {
             console.warn(`[models] /v1/models failed: HTTP ${res.statusCode}`);
           }

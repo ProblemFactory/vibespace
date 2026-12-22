@@ -2,7 +2,7 @@ import { personChange, PROSE } from './person-input.js'; // B-b589: a box that c
 import { SETTINGS_SCHEMA, SETTINGS_CATEGORIES, pluginSectionFor, harnessSectionFor, harnessFileRel, harnessCategory, channelVendorName, orderedCategories, settingsGroupOf, settingsGroups, clampToSchema, pluginCategoryOf } from './settings-schema.js';
 import { settingsViewModel, hiddenAdvancedText, whenClauses, clauseKind, SHOW_ADVANCED_KEY, bindNumberField, inForceOf, saveMarkWords, settingFocusOf, footWords, resetRefusedWords } from './settings-view.js';
 import { budgetLimits } from '../spend-authorizer.js';   // lane owner-press-attended: a Spending row says the number the server USES (the guard's own PURE reader) // PURE: what is drawn — tiers, `when`, search, modified (B-df40 part 2)
-import { showConfirmDialog, fetchJson, showToast, copyText, markTyped, markLandedOnSave, carryUnsaved, storeHeldWords } from './utils.js';
+import { showConfirmDialog, fetchJson, showToast, copyText, markTyped, markLandedOnSave, carryUnsaved, storeHeldWords, optionHome } from './utils.js';
 import { receiptLine, offLine, applyHead, refusalLine, recoveredLine } from './cli-config-chips.js';
 import { entryFactText } from './entry-label-words.js'; // 主开发 r4483: the entry label's fact line (what the next chat start passes)
 import { codexWindowWords } from './value-words.js'; // B-e670: the Codex window's fact line
@@ -1306,7 +1306,7 @@ class SettingsUI {
         for (const opt of schema.options) {
           const o = document.createElement('option');
           o.value = opt.value; o.textContent = opt.label;
-          select.appendChild(o);
+          optionHome(select, opt).appendChild(o);
         }
         select.appendChild(customOpt);
         const input = document.createElement('input');
@@ -1344,7 +1344,7 @@ class SettingsUI {
         o.value = opt.value;
         o.textContent = opt.label;
         if (String(value) === String(opt.value)) o.selected = true;
-        select.appendChild(o);
+        optionHome(select, opt).appendChild(o);
       }
       // 主开发 r14962: options READ from a CLI's own list (schema.optionsRead) — a STORED value that list does not name is kept and drawn
       // as itself, never shown as another option (the store is not rewritten unless the person picks)

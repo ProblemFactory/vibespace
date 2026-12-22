@@ -4,6 +4,7 @@
 // row's label — in the device's words (`t`); a moment said by the client's relative-time helper (`ago` = user-todos-row's
 // agoText). One spelling for the New Session model field and a chat's model menu — and ONE rule for both (opensFor,
 // notInReport, rowsSig). No DOM.
+import { sameModel } from '../model-providers.js'; // PURE: the same model in two spellings (a date, the [1m] mark)
 
 /** Why a listing failed, in words. */
 export function whyText(code, t) {
@@ -17,11 +18,22 @@ export function whyText(code, t) {
 
 /** May a menu ask the CLI for its models? — a report of THIS machine's CLI; another machine's is not read (one rule, both
  *  surfaces: the New Session field and a chat's menu send nothing for another machine). A KEPT list (主开发 r15168) has nobody to ask:
- *  the build in use does not state its models, and no CLI is started for a menu. */
-export const opensFor = (report) => !!(report && typeof report === 'object' && !report.host && report.source !== 'kept');
+ *  the build in use does not state its models, and no CLI is started for a menu — nor for one its program ANSWERED (r15580: asked once by the hub). */
+export const opensFor = (report) => !!(report && typeof report === 'object' && !report.host && report.source !== 'kept' && report.source !== 'answered');
 
 /** A model the person chose (a saved default, a pick, a conversation's model) that the report does not list — kept, and said. */
 export const notInReport = (t, harness, model) => t('{model} — not in {harness}’s report', { model, harness });
+/** May a menu say of a model that its list lacks it? — a list this machine's program reported, answered, or stated in an earlier build (every other
+ *  menu keeps its own rule). */
+export const holdsChoice = (report) => !!(report && typeof report === 'object' && !report.host && ['reported', 'answered', 'kept'].includes(report.source));
+/** A saved or running model NO ROW is → its words, or null (a row is it: nothing to add). 主开发 r15580: what a person chose never falls out of the menu.
+ *  A model some row means (`resolves`) or spells otherwise is shown as itself: nothing is missing from the list then. */
+export function heldChoice(report, models, model, { t, harness }) {
+  const rows = Array.isArray(models) ? models : [];
+  if (!model || !holdsChoice(report) || rows.some((m) => m && m.id === model)) return null;
+  if (report.source !== 'reported' && rows.some((m) => m && m.id && (sameModel(m.id, model) || sameModel(m.resolves || '', model)))) return model;
+  return report.source === 'kept' ? t('{model} — not in this list', { model }) : notInReport(t, harness, model);
+}
 
 /** → { text, tone: 'dim' | 'warn', door: 'sign-in' | null } | null (a harness that reports nothing: no line). */
 export function reportLine(report, { t, ago, harness, machine = '' }) {
@@ -29,6 +41,9 @@ export function reportLine(report, { t, ago, harness, machine = '' }) {
   // 主开发 r15168: the list of the build in use cannot be read — the newest list an earlier build stated stands, and says whose it is
   if (report.source === 'kept') return { text: report.listed ? t('As listed by {harness} {listed} — the model list of the installed {installed} cannot be read', { harness, listed: report.listed, installed: report.installed || '?' })
     : t('VibeSpace’s list — the model list of the installed {harness} {installed} cannot be read', { harness, installed: report.installed || '?' }), tone: 'dim', door: null };
+  // 主开发 r15580: the build in use stated no list and its program was asked — above the dividing line stands what it answered (value-words.js menuGroups)
+  if (report.source === 'answered') return { text: t('As reported by {harness} {when}', { harness: report.installed ? `${harness} ${report.installed}` : harness, when: ago(report.at) }), tone: 'dim', door: null };
+  if (report.host && report.asked === false) return { text: t('On {machine}: VibeSpace’s list — that machine’s {harness} was not asked for its models', { machine: machine || report.host, harness }), tone: 'dim', door: null };
   if (report.host) return { text: t('On {machine}: VibeSpace’s list — that machine’s {harness} is not read yet', { machine: machine || report.host, harness }), tone: 'dim', door: null };
   if (report.listing) return { text: t('Asking {harness} for its models…', { harness }), tone: 'dim', door: null };
   const le = report.lastError;
@@ -64,4 +79,4 @@ export function refusalText(r, t, harness = 'the CLI') {
 }
 /** A menu's rows as drawn — a redraw is skipped when the answer changed nothing (an open native menu is never rebuilt for nothing). A
  *  row's words say which program names it (value-words.js modelLabelWords), so that program is signed too (round 422). */
-export const rowsSig = (ans) => JSON.stringify([!!(ans && ans.open), !!(ans && ans.empty), ((ans && ans.models) || []).map((m) => [m.id, m.label || '', ...(m.named ? [m.named.cli || ''] : [])])]);
+export const rowsSig = (ans) => JSON.stringify([!!(ans && ans.open), !!(ans && ans.empty), ((ans && ans.models) || []).map((m) => [m.id, m.label || '', ...(m.named ? [m.named.cli || ''] : []), ...(m.stated ? [m.stated, m.resolves || ''] : [])])]);

@@ -90,14 +90,21 @@ export function hasWord(set, value) {
   return !!table && Object.prototype.hasOwnProperty.call(table, v);
 }
 
+const ABOUT_SHOWN = 100;   // of a program's sentence about a model, in a menu's row
 /** A model row's words: the default row (id '') is the page's own «Default» — never the server's English label; a
  *  «name (note)» label keeps its name (a model id / brand) and words its note. B-e670 (主开发 r11927): a row whose list states a
  *  max larger than the default (`window`, the codex rows) says the list's two facts and promises nothing — «272k default, max 872k»,
  *  never «up to» (the vendor's page names the larger window for two models only, and whether every plan is served it is not
  *  established ⇒ docs/kb-file-structure.md ### src/harness-settings.js). 主开发 r15168: a row no list states, NAMED by
- *  the build in use (`named`), says whose word it is. */
+ *  the build in use (`named`), says whose word it is. 主开发 r15580: a row the build in use STATED of itself (`stated`) says the word a pick saves,
+ *  the program's own words as they came, and the id that word means today — a fact beside it («opus · Opus 5.6 · For … · claude-opus-5-6»). */
 export function modelLabelWords(m, t) {
   if (!m) return '';
+  if (m.stated) {
+    const { name = '', about = '' } = m.stated, low = (s) => String(s).toLowerCase();
+    const said = [name && low(name) !== low(m.id) && !low(about).startsWith(low(name)) ? name : '', about.length > ABOUT_SHOWN ? about.slice(0, ABOUT_SHOWN - 1).trimEnd() + '…' : about];
+    return [m.id, ...said, m.resolves && m.resolves !== m.id ? m.resolves : ''].filter(Boolean).join(' · ');
+  }
   if (m.named && m.named.cli) return t('{name} — named by {harness} {cli}', { name: String(m.label || m.id), harness: m.named.by, cli: m.named.cli });
   if (m.id === '' || m.id == null) return t('Default');
   const label = String(m.label || m.id);
@@ -107,10 +114,26 @@ export function modelLabelWords(m, t) {
   return x && hasWord('model-note', x[2]) ? `${x[1]} (${valueWord('model-note', x[2], t)})` : label;
 }
 
+/** THE DIVIDING LINE of a model menu (主开发 r15580) → [{head, rows}]: one group with no head, or — when the build in use stated rows of its own —
+ *  «Default» and those rows, then every other row under ONE heading: whose list it is, by version, and that this program did not report these.
+ *  Read off the rows alone, so each surface draws the same line. */
+export function menuGroups(models, t) {
+  const rows = (Array.isArray(models) ? models : []).filter(Boolean), s = (rows.find((m) => m.stated) || {}).stated;
+  const above = rows.filter((m) => m.stated || m.id === '' || m.id == null), below = rows.filter((m) => !above.includes(m));
+  if (!s || !below.length) return [{ head: '', rows }];
+  const p = { harness: s.by, listed: s.listed || '', installed: s.cli || '?' };
+  return [{ head: '', rows: above }, { head: s.listed ? t('VibeSpace’s list, from {harness} {listed} — {installed} did not report these', p) : t('VibeSpace’s list — {harness} {installed} did not report these', p), rows: below }];
+}
+
+/** The rows another machine's conversation is offered: what THIS machine's program stated of itself is not said of that one's, and a word only it
+ *  knows is no row there (the server's remoteRows is the menus' own rule; this one is for a surface that holds this machine's list alone). */
+export const rowsElsewhere = (models) => (Array.isArray(models) ? models : []).filter((m) => m && !m.unlisted).map(({ stated, resolves, ...m }) => m);
+
 /** A served model list as a settings select's options: every row through modelLabelWords — the default row (id '') is the
- *  page's «Default», never the server's English label (the reader's round: the ⚙ default-model select read «Default»). */
+ *  page's «Default», never the server's English label (the reader's round: the ⚙ default-model select read «Default»). A row under the
+ *  dividing line carries its heading (`group`). */
 export function modelOptions(models, t) {
-  return (Array.isArray(models) ? models : []).filter(Boolean).map((m) => ({ value: m.id, label: modelLabelWords(m, t) || m.id }));
+  return menuGroups(models, t).flatMap((g) => g.rows.map((m) => ({ value: m.id, label: modelLabelWords(m, t) || m.id, ...(g.head ? { group: g.head } : {}) })));
 }
 
 /** B-e670: the line under the Codex «Context window size» setting — what the STORED value makes the next start ask for (the

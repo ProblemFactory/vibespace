@@ -13,6 +13,7 @@
 //      says of it, whose list the menu stands on and says so, the aliases without a claim, the lock not judged; §O a new model such a
 //      build only NAMES is offered by a proved join (its id twice, its family listed, its number above every list, its name there);
 //      §P what the program ANSWERS of its models (step three): the rows alone, by strict patterns — nothing else of its reply goes on;
+//      §Q its rows in the menus (r15580): above ONE dividing line, VibeSpace's own list as it was below it — nothing a person can pick leaves;
 //   §J a catalog value out of bounds is refused BY NAME, never clamped; §K the person's own prices win;
 //   (§L, the box's own installed claude read for real, is the HUB LEG's — a 340 MB read is heavy work)
 //   §M the census: every model-keyed site in src/ has a row in scripts/fixtures/cli-update-census.json, every row says
@@ -275,11 +276,11 @@ try {
     const closed = { id: 'pv-x', kind: 'openai-chat', label: 'X', modelsSource: 'configured', models: [{ id: 'x-1' }], defaultModel: 'x-1' };
     require(path.join(ROOT, 'src/routes/provider-models.js')).registerProviderModelRoutes(app, { accounts: { get: (id) => (id === 'pv-x' ? { id, backend: 'claude', type: 'provider', name: 'X' } : null) },
       providers: { forAccount: (a) => (a && a.id === 'pv-x' ? closed : sub(env.AVAILABLE_MODELS.claude)), get: () => closed }, activeSessions: new Map(), catalogOf: (b) => env.AVAILABLE_MODELS[b] || null, refresher: {},
-      keptOf: (b) => (Object.prototype.hasOwnProperty.call(CAT.keptLists, b) ? CAT.keptLists[b]() : null) });
+      keptOf: (b, host) => (Object.prototype.hasOwnProperty.call(CAT.keptLists, b) ? CAT.keptLists[b](host) : null) });
     const get = async (query) => { let out = null; const res = { status: () => res, set: () => res, json: (x) => { out = x; return res; } }; await routes['/api/available-models']({ query }, res, () => { }); return JSON.parse(JSON.stringify(out)); };
     const mine = await get({ backend: 'claude', account: '' }), far = await get({ backend: 'claude', account: '', host: 'h-1' }), third = await get({ backend: 'claude', account: 'pv-x' }), codex = await get({ backend: 'codex', account: '' });
     ok(mine.report && mine.report.source === 'kept' && mine.report.listed === '2.1.900' && mine.report.installed === '2.1.954' && gateOf(mine.models.some((m) => m.id === 'claude-fable-6')), 'GET /api/available-models: the kept list with its report', JSON.stringify(mine.report));
-    ok(far.report === undefined && third.report === undefined && codex.report === undefined, "…and none for another machine (its own program, not read), for a provider's own rows, or for another harness", JSON.stringify([far.report, third.report, codex.report]));
+    ok(JSON.stringify(far.report) === JSON.stringify({ source: 'shipped', by: 'Claude Code', host: 'h-1', asked: false }) && third.report === undefined && codex.report === undefined, "…another machine's menu says that its program was not asked (主开发 r15579 (4)), never this one's build; none for a provider's own rows, or for another harness", JSON.stringify([far.report, third.report, codex.report]));
     const W = await import(pathToFileURL(path.join(ROOT, 'src/lib/cli-models-words.js')).href);
     const zh = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-ja.js'), 'utf8');
     const dict = (src) => (k, p = {}) => { const m = src === null ? null : src.split('\n').find((l) => l.startsWith('  ' + JSON.stringify(k) + ': ')); const s = src === null ? k : m ? JSON.parse(m.slice(m.indexOf('": "') + 3).replace(/,$/, '')) : '(no words)'; return s.replace(/\{(\w+)\}/g, (_, x) => (p[x] !== undefined ? p[x] : `{${x}}`)); };
@@ -421,6 +422,108 @@ try {
     const wide = { ...Object.fromEntries(Array.from({ length: CMC.LEFT_MAX + 6 }, (_, i) => [`k${String(i).padStart(3, '0')}`, 1])), models: real.models };
     ok(CMC.LEFT_MAX > F.left.length && CMC.answeredModels(wide).left.length === CMC.LEFT_MAX, `at most ${CMC.LEFT_MAX} names are told, and the measured reply's stay under it`);
     red(as(' && !seen.has(m.value)', '', 'twice').models.filter((m) => m.value === 'default').length === 2, 'a value taken twice: two rows for one pick');
+  }
+
+  console.log('§Q THE DIVIDING LINE (主开发 r15579, r15580): what the program in use stated of its models stands above, VibeSpace\'s own list as it was below — nothing a person can pick leaves');
+  {
+    const SRC = fs.readFileSync(path.join(ROOT, 'src/server/cli-model-catalog.js'), 'utf8'), PURE = fs.readFileSync(path.join(ROOT, 'src/claude-model-catalog.js'), 'utf8');
+    const mQ = mutantCopies('stated-models', ROOT), store = (from, to, tag) => mQ.load('src/server/cli-model-catalog.js', anchored(SRC, from, to, tag), tag), pure = (from, to, tag) => mQ.load('src/claude-model-catalog.js', anchored(PURE, from, to, tag), tag);
+    // the recorded rows of 2.1.354 (what each alias means is made up: the record keeps no id), and one word no list has
+    const F = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/fixtures/claude-models-answer-2.1.354.json'), 'utf8')), MEANS = { default: 'claude-opus-5-6', opus: 'claude-opus-5-6', fable: 'claude-fable-5-2', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' };
+    const SAID = [...F.models.map((m) => ({ value: m.value, id: MEANS[m.value], name: m.displayName, about: m.description, efforts: m.supportedEffortLevels })), { value: 'quartz', name: 'Quartz', about: 'a made-up row no list has' }];
+    const built = (version) => writeNoText(path.join(dir, `claude-notext-${++nCli}`), { version, builtAt: '2026-12-21T03:19:29Z' });
+    const now0 = built('2.1.954'), next0 = built('2.1.958'), back0 = built('2.1.953'), AT = 1766400000000;
+    const fileOf = (f) => { const s = fs.statSync(f); return `${s.dev}:${s.ino}:${s.size}:${Math.round(s.mtimeMs)}:${Math.round(s.ctimeMs)}`; };   // the self check's identity: the ctime beside the stat's four
+    const mine = { cli: '2.1.954', file: fileOf(now0), at: AT, rows: SAID }, rowsOf = (view, C = CMC) => C.menuRows(view, env.CLAUDE_MODEL_ALIASES, env.CLAUDE_KNOWN_MODELS), idsOf = (rows) => rows.map((r) => r.id);
+    // one hub's life: a build that states its list → the build with no source text → its answer → an update → an older build → back → a readable one
+    const life = async (X, name) => {
+      let view = null, told = 0; const off = X.onView((v) => { view = v; told++; });
+      const use = (file, version) => X.noteBinary({ cmd: file, version, dataDir: path.join(dir, name), which: (c) => c, event: () => { }, log: () => { } }), shot = () => ({ view, rows: rowsOf(view), line: X.keptLists.claude(), judge: X.view() });
+      try {
+        X._reset(); await use(cli900, '2.1.900'); await use(now0, '2.1.954');
+        const today = shot(); told = 0;
+        const junk = X.noteAnswers([null, {}, { ...mine, rows: [{ value: '--no' }] }, { ...mine, cli: null }]), first = X.noteAnswers([mine]), again = X.noteAnswers([structuredClone(mine)]), o = { today, junk, first, again, told, now: shot() };
+        await use(next0, '2.1.958'); o.next = shot();
+        await use(back0, '2.1.953'); o.back = shot();
+        await use(now0, '2.1.954'); o.home = shot();
+        await use(cli900, '2.1.900'); o.read = shot();
+        return o;
+      } finally { off(); }
+    };
+    const L = await life(CAT, 'data-q'), today = L.today.rows, now = L.now.rows, at = (rows, id) => rows.find((r) => r.id === id), above = ['opus', 'fable', 'sonnet', 'haiku', 'quartz'];
+    // (1) the order, and nothing leaves
+    ok(idsOf(now).join() === ['', ...above, ...idsOf(today).filter((i) => i && !above.includes(i))].join() && now.filter((r) => r.stated).map((r) => r.id).join() === above.join(), '«Default», then the rows the program stated in its own order, then the list as it stood', idsOf(now).join());
+    ok(idsOf(today).length > 15 && idsOf(today).every((i) => idsOf(now).filter((x) => x === i).length === 1) && now.filter((r) => !r.stated).every((r) => JSON.stringify(r) === JSON.stringify(at(today, r.id))), 'every row a person could pick before stands there once, those below the line byte for byte as they were', idsOf(today).join());
+    const lost = pure("...above, ...list.filter((r) => r.id !== '' && !ids.has(r.id))];", '...above];', 'the-reply-alone').menuRows(L.now.view, env.CLAUDE_MODEL_ALIASES, env.CLAUDE_KNOWN_MODELS);
+    red(idsOf(today).some((i) => !idsOf(lost).includes(i)) && !idsOf(lost).includes('claude-fable-6'), 'the menu made of the program\'s rows alone: the pinned ids and the 1M rows leave', idsOf(lost).join());
+    const twice = pure(" && !ids.has(r.id))];", ')];', 'twice').menuRows(L.now.view, env.CLAUDE_MODEL_ALIASES, env.CLAUDE_KNOWN_MODELS);
+    red(idsOf(twice).filter((i) => i === 'opus').length === 2, 'a row that stands in both drawn twice', idsOf(twice).join());
+    // (2) AN ALIAS STAYS AN ALIAS (the owner's ruling): the word is what a pick saves, the id it means a fact beside it
+    ok(at(now, 'opus').resolves === 'claude-opus-5-6' && at(now, 'opus').context === null && JSON.stringify(at(now, 'opus').stated) === JSON.stringify({ by: 'Claude Code', cli: '2.1.954', listed: '2.1.900', name: 'Opus', about: 'Opus 5.6 · For complex work and everyday tasks' }) && !('resolves' in at(now, 'quartz')) && at(now, 'quartz').unlisted === true, 'each row: the word itself, the program\'s own words, whose they are, and — where it said so — the id the word means', JSON.stringify([at(now, 'opus'), at(now, 'quartz')]));
+    const asId = pure('...(r.id ? { resolves: r.id } : {}),', '...(r.id ? { id: r.id } : {}),', 'the-id-in-its-place').menuRows(L.now.view, env.CLAUDE_MODEL_ALIASES, env.CLAUDE_KNOWN_MODELS);
+    red(!idsOf(asId).includes('opus'), 'the id put in the alias\'s place: a pick of «opus» would save claude-opus-5-6', idsOf(asId).join());
+    const dflt = pure("(a && Array.isArray(a.rows) ? a.rows : []).filter((r) => r.value !== 'default');", '(a && Array.isArray(a.rows) ? a.rows : []);', 'default-row').menuRows(L.now.view, env.CLAUDE_MODEL_ALIASES, env.CLAUDE_KNOWN_MODELS);
+    ok(!idsOf(now).includes('default') && JSON.stringify(now[0]) === JSON.stringify(today[0]), 'the reply\'s «default» gets no row: the first row still means «no model named»');
+    red(idsOf(dflt).includes('default'), 'its value taken for a model: «default» would be saved as one');
+    // (3) the menus are told when what they show changed, and only then; what is no answer is nothing
+    ok(L.junk === false && L.first === true && L.again === false && L.told === 1, 'an answer is told to the menus once; the same one again, or one with no valid row, is told to nobody', JSON.stringify([L.junk, L.first, L.again, L.told]));
+    // (4) NO JUDGE READS IT
+    const LM = MP.withListed(sub([]), now), LT = MP.withListed(sub([]), today), typed = [...idsOf(today), ...idsOf(today).filter((i) => i && !i.endsWith('[1m]')).map((i) => `${i}[1m]`), 'my-own-model'], picked = (p) => typed.map((m) => MP.resolvePick(p, m).model).join();
+    ok([L.now, L.home].every((x) => x.judge === null) && picked(LM) === picked(LT), "the list the lock's 1M verdict reads stays «none», and every pick or typed word goes out as it did before the answer", picked(LM));
+    const MPS = fs.readFileSync(path.join(ROOT, 'src/model-providers.js'), 'utf8'), listedToo = mQ.load('src/model-providers.js', anchored(MPS, 'if (m && (m.named || m.unlisted)) continue;', 'if (m && m.named) continue;', 'stated-is-listed'), 'stated-is-listed');
+    const q1m = (X) => X.resolvePick(X.withListed(sub([]), now), 'quartz[1m]').model;
+    ok(q1m(MP) === 'quartz[1m]', 'a word only the program stated is no row of the provider\'s list: typed with its window word it goes out whole', q1m(MP));
+    red(q1m(listedToo) === 'quartz', 'taken for a listed one: the typed window word is lost', q1m(listedToo));
+    // (5) AN UPDATE: until the new build has answered, nothing it did not say is said of it — and still nothing leaves
+    ok(L.next.rows.every((r) => !r.stated && !r.resolves) && idsOf(now).every((i) => idsOf(L.next.rows).includes(i)) && JSON.stringify(at(L.next.rows, 'opus')) === JSON.stringify(at(today, 'opus')) && JSON.stringify(at(L.next.rows, 'quartz')) === JSON.stringify({ id: 'quartz', label: 'quartz', context: null, named: { by: 'Claude Code', cli: '2.1.954' } }) && L.next.line.source === 'kept' && L.next.line.installed === '2.1.958',
+      'an update: the last list that could be read stands, a word only the last program stated stays with that program\'s version, and the line says the new build\'s list cannot be read', JSON.stringify([at(L.next.rows, 'quartz'), L.next.line]));
+    const anyFile = await life(store("const sameFile = (file, stat) => typeof file === 'string' && !!stat && (file === stat || file.startsWith(stat + ':'));", 'const sameFile = () => true;', 'any-file'), 'data-q-file');
+    red(gateOf(at(anyFile.next.rows, 'opus').stated) && at(anyFile.next.rows, 'opus').stated.cli === '2.1.958', 'the file not compared: the last build\'s words are said to be the new one\'s', JSON.stringify(at(anyFile.next.rows, 'opus')));
+    const drops = await life(store('const before = stated ? null : earlierAnswer(cur);', 'const before = null;', 'update-drops'), 'data-q-drop');
+    red(!idsOf(drops.next.rows).includes('quartz'), 'nothing kept of it over the update: a model that could be picked yesterday is gone', idsOf(drops.next.rows).join());
+    ok(!idsOf(L.back.rows).includes('quartz') && L.back.rows.every((r) => !r.stated) && L.back.line.source === 'kept', 'back on an OLDER build: nothing of the newer one\'s answer is said there', idsOf(L.back.rows).join());
+    const newer = await life(store('.filter((a) => v(a.cli, cur.cli) <= 0)', '', 'any-order'), 'data-q-order');
+    red(idsOf(newer.back.rows).includes('quartz'), 'the order not asked: the older build is offered a word the newer one brought');
+    ok(JSON.stringify(L.home.rows) === JSON.stringify(now) && L.home.line.source === 'answered' && L.read.rows.every((r) => !r.stated && !r.named) && L.read.line === null, 'back on the answered build: its rows again, unasked; a build that states its own list: that list alone, no line');
+    // (6) ANOTHER MACHINE: VibeSpace's list as it was, and nothing of this machine's program
+    const V = await import(pathToFileURL(path.join(ROOT, 'src/lib/value-words.js')).href), W = await import(pathToFileURL(path.join(ROOT, 'src/lib/cli-models-words.js')).href);
+    const farRed = pure('const list = asListed(rows).filter((r) => !r.named);', 'const list = (Array.isArray(rows) ? rows : []).filter((r) => r && !r.named);', 'stated-goes-far').remoteRows(now);
+    ok(JSON.stringify(CMC.remoteRows(now)) === JSON.stringify(CMC.remoteRows(today)) && JSON.stringify(CMC.asListed(now)) === JSON.stringify(today), 'its rows are the ones it had, in their order', idsOf(CMC.remoteRows(now)).join());
+    red(JSON.stringify(farRed) !== JSON.stringify(CMC.remoteRows(today)), 'the answer not taken out first: this machine\'s program orders the other one\'s menu', idsOf(farRed).join());
+    ok(idsOf(V.rowsElsewhere(now)).every((i) => i !== 'quartz') && V.rowsElsewhere(now).every((r) => !r.stated && !r.resolves) && idsOf(V.rowsElsewhere(now)).length === today.length, 'a conversation\'s own properties on another machine: the same rows without the program\'s words', idsOf(V.rowsElsewhere(now)).join());
+    // (7) a listing by key beside it
+    const KEYED = [{ id: 'claude-fable-6', label: 'Fable 6 (1M)' }, { id: 'opus', label: 'x' }, { id: 'claude-made-up-9', label: 'Made Up 9 (200k)' }], keyed = CMC.withKeyRows(now, KEYED);
+    ok(JSON.stringify(keyed) === JSON.stringify([...now.filter((r) => r.id !== 'claude-fable-6'), KEYED[0], KEYED[2]]) && gateOf(/AVAILABLE_MODELS\.claude = CMC\.withKeyRows\(claudeRows\(\), models\);/.test(fs.readFileSync(path.join(ROOT, 'src/server/cli-env.js'), 'utf8'))), 'what a listing by key adds stands below the line, its own row for an id both have; a stated row stays above, once', idsOf(keyed).join());
+    // (8) THE WORDS, one wording for every menu, in three languages
+    const zh = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-ja.js'), 'utf8');
+    const dict = (src) => (k, p = {}) => { const m = src === null ? null : src.split('\n').find((l) => l.startsWith('  ' + JSON.stringify(k) + ': ')); const s = src === null ? k : m ? JSON.parse(m.slice(m.indexOf('": "') + 3).replace(/,$/, '')) : '(no words)'; return s.replace(/\{(\w+)\}/g, (_, x) => (p[x] !== undefined ? p[x] : `{${x}}`)); };
+    const en = dict(null), LANGS = [zh, ja].map(dict), word = (id) => V.modelLabelWords(at(now, id), en), long = 'x'.repeat(130);
+    ok(word('opus') === 'opus · Opus 5.6 · For complex work and everyday tasks · claude-opus-5-6' && word('quartz') === 'quartz · a made-up row no list has' && V.modelLabelWords({ id: 'sonnet[1m]', stated: { name: 'Sonnet (1M context)', about: long } }, en) === `sonnet[1m] · Sonnet (1M context) · ${'x'.repeat(99)}…`, 'a stated row: the word a pick saves, the program\'s words as they came (a name that repeats the word left out, a long text cut), the id it means', JSON.stringify([word('opus'), word('quartz')]));
+    const G = V.menuGroups(now, en), noList = now.map((r) => (r.stated ? { ...r, stated: { ...r.stated, listed: null } } : r)), headOf = (rows, t) => V.menuGroups(rows, t)[1].head;
+    ok(G.length === 2 && G[0].head === '' && idsOf(G[0].rows).join() === ['', ...above].join() && G[1].head === 'VibeSpace’s list, from Claude Code 2.1.900 — 2.1.954 did not report these' && LANGS.every((t) => headOf(now, t).includes('Claude Code 2.1.900') && headOf(now, t).includes('2.1.954') && headOf(now, t) !== G[1].head), 'the line is one heading: VibeSpace\'s list, of which version, and that this program did not report these', JSON.stringify([G[1].head, ...LANGS.map((t) => headOf(now, t))]));
+    ok(headOf(noList, en) === 'VibeSpace’s list — Claude Code 2.1.954 did not report these' && LANGS.every((t) => /VibeSpace .*Claude Code 2\.1\.954/.test(headOf(noList, t))), '…and where no build ever stated a list here, no version is claimed for it', JSON.stringify(LANGS.map((t) => headOf(noList, t))));
+    const opts = V.modelOptions(now, en), old = V.modelOptions(today, en);
+    ok(opts.every((o) => (o.group === G[1].head) === (o.value !== '' && !above.includes(o.value))) && idsOf(now).join() === opts.map((o) => o.value).join() && old.every((o) => !('group' in o)) && V.menuGroups(today, en).length === 1, 'a select\'s options carry the heading below the line alone; with no answer there is no line at all');
+    ok(W.rowsSig({ open: true, models: now }) !== W.rowsSig({ open: true, models: now.map((r) => (r.id === 'opus' ? { ...r, resolves: 'claude-opus-5-7' } : r)) }) && W.rowsSig({ open: true, models: today }) === JSON.stringify([true, false, today.map((r) => [r.id, r.label])]), 'an open menu is drawn again when a word means another model; with no answer it is signed as before');
+    // (9) THE ROUTE and its line; nobody is asked for it
+    CAT._reset(); CAT.boot({ dataDir: path.join(dir, 'data-q'), event: () => { }, log: () => { } }); await CAT.noteBinary({ cmd: now0, version: '2.1.954', dataDir: path.join(dir, 'data-q'), which: (c) => c, event: () => { }, log: () => { } }); CAT.noteAnswers([mine]);
+    const routes = {}, app = { get: (p, h) => { routes[p] = h; }, post: () => { } };
+    require(path.join(ROOT, 'src/routes/provider-models.js')).registerProviderModelRoutes(app, { accounts: { get: () => null }, providers: { forAccount: () => sub(env.AVAILABLE_MODELS.claude), get: () => null }, activeSessions: new Map(), catalogOf: (b) => env.AVAILABLE_MODELS[b] || null, refresher: {},
+      keptOf: (b, host) => (Object.prototype.hasOwnProperty.call(CAT.keptLists, b) ? CAT.keptLists[b](host) : null) });
+    const get = async (query) => { let out = null; const res = { status: () => res, set: () => res, json: (x) => { out = x; return res; } }; await routes['/api/available-models']({ query }, res, () => { }); return JSON.parse(JSON.stringify(out)); };
+    const here = await get({ backend: 'claude', account: '' }), far = await get({ backend: 'claude', account: '', host: 'h-1' });
+    ok(JSON.stringify(here.models) === JSON.stringify(now) && JSON.stringify(here.report) === JSON.stringify({ source: 'answered', by: 'Claude Code', listed: '2.1.900', installed: '2.1.954', at: AT }), 'GET /api/available-models: the rows with their line, and the report of who answered and when', JSON.stringify([here.report, idsOf(here.models)]));
+    ok(JSON.stringify(far.report) === JSON.stringify({ source: 'shipped', by: 'Claude Code', host: 'h-1', asked: false }) && JSON.stringify(far.models) === JSON.stringify(JSON.parse(JSON.stringify(CMC.remoteRows(today)))), '…another machine\'s menu: VibeSpace\'s list, and that its program was not asked', JSON.stringify([far.report, idsOf(far.models)]));
+    const lineOf = (t, rep) => W.reportLine(rep, { t, ago: () => '5min ago', harness: rep.by, machine: 'box-2' }), l1 = lineOf(en, here.report), l2 = lineOf(en, far.report);
+    ok(l1.text === 'As reported by Claude Code 2.1.954 5min ago' && l1.tone === 'dim' && l1.door === null && LANGS.every((t) => lineOf(t, here.report).text.includes('Claude Code 2.1.954') && lineOf(t, here.report).text !== l1.text), 'its line: the program and its version, and when it said so', JSON.stringify([l1.text, ...LANGS.map((t) => lineOf(t, here.report).text)]));
+    ok(l2.text === 'On box-2: VibeSpace’s list — that machine’s Claude Code was not asked for its models' && LANGS.every((t) => /box-2.*VibeSpace.*Claude Code/.test(lineOf(t, far.report).text)), 'the other machine\'s line says that it was not asked', JSON.stringify([l2.text, ...LANGS.map((t) => lineOf(t, far.report).text)]));
+    ok(W.opensFor(here.report) === false && W.opensFor(far.report) === false, 'no «Refresh from …» row and no opening for either: no program is started for a menu');
+    // (10) A SAVED OR RUNNING MODEL that no row is stays shown, with its mark — or as itself where a row means it
+    const held = (m, rep = here.report, rows = now, X = W) => X.heldChoice(rep, rows, m, { t: en, harness: 'Claude Code' });
+    ok(held('opus') === null && held('') === null && held('claude-opus-5-6') === 'claude-opus-5-6' && held('claude-opus-5-6[1m]') === 'claude-opus-5-6[1m]' && held('my-own-model') === 'my-own-model — not in Claude Code’s report', 'a model some row is: nothing added; one a row means today: itself, with no mark; any other: its mark', JSON.stringify(['opus', '', 'claude-opus-5-6', 'my-own-model'].map((m) => held(m))));
+    ok(held('my-own-model', L.next.line, L.next.rows) === 'my-own-model — not in this list' && held('my-own-model', far.report, far.models) === null && held('my-own-model', null) === null && LANGS.every((t) => W.heldChoice(L.next.line, L.next.rows, 'my-own-model', { t, harness: 'Claude Code' }).startsWith('my-own-model')), '…under a list an earlier build stated: «not in this list» (nobody reported it); a menu with no list of this machine\'s program keeps its own rule', held('my-own-model', L.next.line, L.next.rows));
+    CAT._reset(); CAT.boot({ dataDir: path.join(dir, 'data'), event: ev, log: () => { } }); await note(cli900, '2.1.900');
+    ok(!ids().includes('quartz') && env.AVAILABLE_MODELS.claude.every((r) => !r.stated), 'the readable build again: its own list');
   }
 
   console.log('§J a value out of bounds is refused BY NAME — never clamped');

@@ -518,19 +518,19 @@ console.log('§4b the models of a build with no source text: one question, once 
   const SHA = { a: 'a'.repeat(64), b: 'b'.repeat(64) }, SRC = read('src/server/cli-self-measure.js'), copies = mutantCopies('cli-self-measure-ask', REPO);
   const LEAD = 30e3;   // law C: the child's own deadline falls this long after the hub's timer
   const LIST = [{ value: 'fable', id: 'claude-fable-6', name: 'Fable 6', about: 'made up', efforts: ['low', 'high'] }, { value: 'claude-quill-1[1m]' }];
-  // the store's side as this road reads it; by default the fixture names the build (`named`), so the sign-in check has nothing to do
+  // the store's side as this road reads it; by default the fixture names the build (`named`), so the sign-in check has nothing to do; `told` = what the model menu was handed
   const asks = (tag, { Mod = ORCH, dir = path.join(tmp, 'ask-' + tag), ...extra } = {}) => {
     fs.mkdirSync(dir, { recursive: true });
-    const s = { v: '2.1.410', sha: SHA.a, stat: '1:2:3:4', noText: '1:2:3:4', named: true, on: true, clock: Date.now() }, forks = [], events = [], lines = [];
+    const s = { v: '2.1.410', sha: SHA.a, stat: '1:2:3:4', noText: '1:2:3:4', named: true, on: true, clock: Date.now() }, forks = [], events = [], lines = [], told = [];
     const a = { oatFileCaps: () => ({ known: true, cli: `${s.v} (Claude Code)`, ok: s.named, local: false }), cliBinary: () => ({ path: '/opt/claude', cmd: '/opt/claude', sha256: s.sha, identity: `${s.stat}:9` }),
       hasLongLivedTokens: () => true, cliUnmeasuredMembers: () => (s.named ? [] : [{ id: 'm1' }]), noteCliMeasured: () => { }, noteCkptMeasured: () => { }, setCliNoteHook: () => { }, setCkptAsk: (fn) => { a.ask = fn; }, oatFileSettled: async () => { }, recheckCli: async () => { } };
     const o = Mod.create({ accounts: () => a, dataDir: dir, scratchBases: () => [SCRATCH_BASE], forkFn: (file, args, opts) => { const c = new FakeChild(); forks.push({ file, args, opts, c }); return c; }, event: (n, d) => events.push([n, d]), log: (...x) => lines.push(x.join(' ')),
-      now: () => s.clock, statIdentity: async () => ({ identity: `${s.stat}:9` }), enabled: () => s.on, noTextBuild: () => (s.noText ? { cli: s.v, stat: s.noText } : null), ...extra });
+      now: () => s.clock, statIdentity: async () => ({ identity: `${s.stat}:9` }), enabled: () => s.on, noTextBuild: () => (s.noText ? { cli: s.v, stat: s.noText } : null), noteAnswers: (list) => { told.push(structuredClone(list)); }, ...extra });
     const kinds = () => forks.map((f) => { const v = (f.c.sent[0] && f.c.sent[0].variants) || []; return v.length === 1 && v[0] === P.MODELS_VARIANT ? 'models' : v[0] === P.RUN_ORDER[0] ? 'sign-in' : v[0] === 'ckpt-off' ? 'pair' : '?'; }).join();
     // the ONE async step is a fork (after the scratch sweep): what a start sets is read off state() at once
     const forked = (n) => until(() => forks.length >= n && forks.slice(0, n).every((f) => f.c.sent.length));
     const answer = (asked, { sha = s.sha, version = s.v, row = {}, rec = {} } = {}) => forks[forks.length - 1].c.emit('message', { type: 'record', record: { version, binary: { sha256: sha }, results: [{ variant: P.MODELS_VARIANT, asked, calls: ['/v1/made-up ×1'], ...row }], ...rec } });
-    return { s, a, o, dir, forks, events, lines, kinds, forked, answer, kept: () => ((ledgerOf(dir) || {}).models || {}) };
+    return { s, a, o, dir, forks, events, lines, told, kinds, forked, answer, kept: () => ((ledgerOf(dir) || {}).models || {}) };
   };
   const YES = { ok: true, models: LIST, refused: 1, left: ['account'], rowLeft: ['isDefault'] };
   // (1) one child, the one variant, the same fork; the answer kept beside the sign-in rows under the build it names
@@ -624,6 +624,32 @@ console.log('§4b the models of a build with no source text: one question, once 
   const old = path.join(tmp, 'ask-old'); fs.mkdirSync(old, { recursive: true }); { const l = ledgerOf(W.dir); l.models['2.1.410'][SHA.a].reader = 1; delete l.models['2.1.410'][SHA.a].models[0].id; fs.writeFileSync(path.join(old, 'cli-self-measure.json'), JSON.stringify(l)); }
   const L = asks('old', { dir: old }); await L.o.tick(); await L.forked(1);
   ok(L.kinds() === 'models', 'a row the first reader of the answer kept (no id in it) is asked once more', L.kinds()); L.o.stop();
+  // (9) THE MODEL MENU IS HANDED EVERY LIST KEPT (主开发 r15579; what a menu makes of it: test-claude-update-needs-nothing §Q): at the ledger's read, at a question's
+  // end, at each tick — with the build that said it and the very file it stands for
+  const menu = async (tag, { Mod = ORCH, dir, set = () => { } } = {}) => { const w = asks('menu-' + tag, { Mod, ...(dir ? { dir } : {}) }); set(w.s); await w.o.tick(); return w; }, lastOf = (w) => w.told[w.told.length - 1];
+  const M1 = await menu('one'); await M1.forked(1);
+  const silent = M1.told.length > 0 && M1.told.every((l) => l.length === 0); M1.s.clock += 5000; M1.answer(YES);
+  const HANDED = [{ cli: '2.1.410', file: '1:2:3:4:9', at: M1.s.clock, rows: LIST }];
+  ok(silent && JSON.stringify(lastOf(M1)) === JSON.stringify(HANDED) && M1.kept()['2.1.410'][SHA.a].file === '1:2:3:4:9', 'nothing before the answer; the answer the moment it is kept: its build, its file, when, its rows — the record keeps which file was asked', { t: lastOf(M1) }); M1.o.stop();
+  const Late = copies.load('src/server/cli-self-measure.js', anchored(SRC, "endedAt: now(), ...rec });\n    tellMenus();\n", 'endedAt: now(), ...rec });\n', 'told at the end'), 'menu-late');
+  const Ml = await menu('late', { Mod: Late }); await Ml.forked(1); Ml.answer(YES);
+  ok(lastOf(Ml).length === 0, 'RED (not told at the question\'s end): the menu waits for the next tick', lastOf(Ml)); Ml.o.stop();
+  // a restart, before the bytes in use were read again: the file that was asked; a copy laid anew (the same bytes, another file): the file in use; other bytes: the file that was asked, never the new one
+  const M2b = await menu('early', { dir: M1.dir, set: (s) => { s.sha = null; } }), M3 = await menu('copied', { dir: M1.dir, set: (s) => { s.stat = s.noText = '5:6:7:8'; } }), M4 = await menu('other', { dir: M1.dir, set: (s) => { s.stat = s.noText = '5:6:7:8'; s.sha = SHA.b; s.on = false; } });
+  const files = [M2b, M3, M4].map((w) => lastOf(w).map((x) => x.file).join());
+  ok(JSON.stringify(M2b.told[0]) === JSON.stringify(HANDED) && files.join(' ') === '1:2:3:4:9 5:6:7:8:9 1:2:3:4:9' && M3.forks.length === 0, 'after a restart it is handed over with the first read, for the file that was asked; for a copy of the same bytes, the file in use (and nothing is asked again); for other bytes nothing new is claimed', files);
+  const Asked = copies.load('src/server/cli-self-measure.js', anchored(SRC, 'file: b && b.v === v && b.sha === sha ? id : r.file || null,', 'file: r.file || null,', 'the file in use'), 'menu-copied');
+  const M3r = await menu('copied-red', { Mod: Asked, dir: M1.dir, set: (s) => { s.stat = s.noText = '5:6:7:8'; } });
+  ok(lastOf(M3r)[0].file === '1:2:3:4:9', 'RED (only the file that was asked): a copy of the very same program would show no answer, for good', lastOf(M3r)); for (const w of [M2b, M3, M4, M3r]) w.o.stop();
+  // the record of the version before this one names no file: it stands for the build in use alone; a file that is no short text is no record
+  const bare = async (tag, file, set) => { const dir = path.join(tmp, 'ask-bare-' + tag); fs.mkdirSync(dir, { recursive: true }); const l = ledgerOf(M1.dir), r = l.models['2.1.410'][SHA.a]; if (file === undefined) delete r.file; else r.file = file; fs.writeFileSync(path.join(dir, 'cli-self-measure.json'), JSON.stringify(l)); const w = await menu('bare-' + tag, { dir, set }); w.o.stop(); return lastOf(w); };
+  const b1 = await bare('in-use', undefined), b2 = await bare('early', undefined, (s) => { s.sha = null; }), b3 = await bare('odd', { x: 1 });
+  ok(b1[0].file === '1:2:3:4:9' && b2[0].file === null && b3.length === 0, 'an earlier record without a file: the file in use when its bytes are these, else none; a record whose file is no text is no record', { b1, b2, b3 });
+  // no list, no word: what was not read and what could not be asked are handed to nobody; a menu that cannot be told stops nothing here
+  const dumb = async (tag, asked) => { const w = await menu(tag); await w.forked(1); w.answer(asked); await w.o.tick(); w.o.stop(); return w.told.flat().length; };
+  ok(await dumb('nought', { ok: true, models: [] }) === 0 && await dumb('mute', { ok: false, why: 'no-answer' }) === 0, '«not read» and «could not» hand the menu nothing: it never shows them as «has none»');
+  const Th = asks('menu-throws', { noteAnswers: () => { throw Object.assign(new Error('x'), { code: 'EMENU' }); } }); await Th.o.tick(); await Th.forked(1); Th.answer(YES);
+  ok(Th.kept()['2.1.410'][SHA.a].state === 'read' && Th.lines.some((l) => l.endsWith('the model menu could not be told: EMENU')), 'a menu that cannot be told: the answer is kept all the same, the journal says it', Th.lines.slice(-3)); Th.o.stop();
   ok((SRC.match(/models: askedKept\(/g) || []).length === 2 && (SRC.match(/ckpt: \{\}, models: \{\} \}/g) || []).length === 2 && (SRC.match(/ledger = \{ schema: 1,/g) || []).length === 4, 'the ledger is built at four places and each carries the models\' rows (a hold\'s lift and a restart lose none)');
   delete global.__vsCliModelsAsked;
 }

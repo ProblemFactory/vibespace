@@ -29,6 +29,11 @@
 //     list; at 1280 and 390 px the line wraps inside the dialog, nothing sideways; a chat's model menu (a real press on
 //     its model chip) says the same line over the reported rows and offers the Refresh row. Round 2 law E: a SAVED default the
 //     report does not list stays selected under Default, said «… — not in Antigravity’s report».
+//   ⑨ THE DIVIDING LINE OF CLAUDE's MODEL MENU (主开发 r15580; run between ⑥ and ⑦): the stub claude's bytes carry no source text (the shape of 2.1.354),
+//     an earlier build's list and this build's own answer stand in the hub's two records, planted before it started ⇒ a chat's menu and the
+//     New Session field draw the answered rows first, then ONE heading and VibeSpace's own rows under it; a press on the heading picks nothing;
+//     a saved alias is chosen as the alias, a saved id an alias means as itself, one no row is with its mark. Nobody is asked. Its pictures, dark
+//     and light: the kit's shots folder ⇒ agy-status-bar-chrome/claude-models-{chat,new-session}-{dark,light}.png.
 //   ⑦ B-882d (主开发 r7697 / r7701): an Antigravity conversation STOPPED AFTER THE VENDOR's ERROR, en then zh — REAL: the fake agy's
 //     NOT_FOUND then its own exit 3 behind the real wrapper ⇒ ONE notice worded by the page (no promise of a start), the hub's kept record
 //     on disk, the stopped row and the window's bar sentence from it; PLANTS, said: the wake row (the row's `waiting` + start mark handed
@@ -50,6 +55,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { writeStandIn } from './claude-catalog-stand-in.mjs';   // ⑨: an earlier Claude Code whose bytes state a list
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): the start's own temp folder
@@ -126,7 +132,18 @@ process.stdin.on('data', (d) => {
   }
 });
 process.stdin.on('end', () => process.exit(0));
-`, { mode: 0o755 });
+// 2.1.274 (built 2026-12-01T00:00:00Z)
+`, { mode: 0o755 });   // ⑨: the two sentences (--version's and this one) and no catalog literal = a build with no source text (src/claude-level-signal.js)
+// ⑨ the hub's two records, as an earlier start left them: 2.1.270 stated its list, 2.1.274's own cannot be read, and its program answered 5 min ago
+const SAID9 = [['default', 'claude-opus-5-6', 'Default (recommended)', 'Opus 5.6 · For complex work and everyday tasks'], ['opus', 'claude-opus-5-6', 'Opus', 'Opus 5.6 · For complex work and everyday tasks'], ['fable', 'claude-fable-5-2', 'Fable', 'Fable 5.2 · For your toughest challenges'],
+  ['sonnet', 'claude-sonnet-5-6', 'Sonnet', 'Sonnet 5.6 · Most efficient for simpler tasks'], ['haiku', 'claude-haiku-5-5', 'Haiku', 'Haiku 5.5 · Fastest for quick answers']];
+{
+  const CAT = require(path.join(repo, 'src/server/cli-model-catalog.js')), D = path.join(wt, 'data'), early = writeStandIn(path.join(stubDir, 'claude-270'), { version: '2.1.270', builtAt: '2026-11-20T00:00:00Z', catalog: JSON.parse(fs.readFileSync(path.join(repo, 'scripts/fixtures/claude-model-catalog-2.1.321.json'), 'utf8')) });
+  for (const [cmd, version] of [[early, '2.1.270'], [claudePath, '2.1.274']]) await CAT.noteBinary({ cmd, version, dataDir: D, which: (c) => c, event: () => { }, log: () => { } });
+  await CAT._saveNow();
+  const bin = await require(path.join(repo, 'src/machine-probes.js')).cliBinaryIdentity(claudePath), sha = require('node:crypto').createHash('sha256').update(fs.readFileSync(claudePath)).digest('hex'), ago = Date.now() - 5 * 60000;
+  fs.writeFileSync(path.join(D, 'cli-self-measure.json'), JSON.stringify({ schema: 1, binaries: {}, ckpt: {}, models: { '2.1.274': { [sha]: { cli: '2.1.274', sha256: sha, file: bin.identity, reader: require(path.join(repo, 'src/claude-model-catalog.js')).ANSWER_READER, startedAt: ago, endedAt: ago, state: 'read', refused: 0, models: SAID9.map(([value, id, name, about]) => ({ value, id, name, about })) } } } }));
+}
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, CLAUDE_CMD: claudePath, ANTIGRAVITY_CMD: agyPath, AGY_STUB_TRANSCRIPT: '1', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
 // B-1279 slice 3 (主开发 r11149, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
@@ -423,6 +440,51 @@ try {
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   await evalJs(`app.hideDialogs(); true`); // the app's own close: the overlay goes with the dialog (a press must reach the chat)
   await waitFor(`document.getElementById('dialog-overlay').classList.contains('hidden')`, 3000);
+  console.log('⑨ the dividing line of Claude\'s model menu: what the program in use answered above, VibeSpace\'s own list below');
+  {
+    const HEAD9 = 'VibeSpace’s list, from Claude Code 2.1.270 — 2.1.274 did not report these', WORDS9 = SAID9.slice(1).map(([v, id, , about]) => `${v} · ${about} · ${id}`), LINE9 = /^As reported by Claude Code 2\.1\.274 \d+min ago$/;
+    const DIR9 = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'agy-status-bar-chrome') : null, was9 = await evalJs(`document.documentElement.getAttribute('data-theme')`);
+    // one picture a theme: the box named by a selector, a little air around it
+    const both9 = async (name, sel) => { for (const th of ['dark', 'light']) {
+      await evalJs(`document.documentElement.setAttribute('data-theme', '${th}'); true`); await sleep(150);
+      const b = await evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.max(0, r.left - 8), y: Math.max(0, r.top - 8), width: Math.min(r.width + 16, 1500), height: Math.min(r.height + 16, 900) }; })()`);
+      if (DIR9 && b && b.width) { fs.mkdirSync(DIR9, { recursive: true }); const s = await cdp('Page.captureScreenshot', { format: 'png', clip: { ...b, scale: 1 } }); fs.writeFileSync(path.join(DIR9, `${name}-${th}.png`), Buffer.from(s.data, 'base64')); } }
+      await evalJs(`document.documentElement.setAttribute('data-theme', ${JSON.stringify(was9 || 'dark')}); true`); };
+    await evalJs(`document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); window.__cl = ${JSON.stringify(clSid)}; if (!${viewOf('__cl')}) app.attachSession(${JSON.stringify(clSid)}, 'claude-facts', ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'claude' }); true`);
+    await waitFor(`(() => { const v = ${viewOf('__cl')}; return !!(v && v._statusBar && v._statusBar.element.querySelector('[data-chip="model"]')); })()`, 15000);
+    const at9 = await evalJs(`(() => { const v = ${viewOf('__cl')}; const c0 = v._statusBar.element.querySelector('[data-chip="model"]'); const c = c0.querySelector('.chat-status-model-label') || c0;
+      for (const [id, w] of app.wm.windows) if (w.element && w.element.contains(v._messageList)) { app.wm.focusWindow(id); break; }
+      c.scrollIntoView({ block: 'nearest' }); const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, at = document.elementFromPoint(x, y); window.__cm.length = 0; return { x, y, on: !!(r.width && at && c.contains(at)) }; })()`);
+    if (at9.on) await press(at9.x, at9.y);
+    await waitFor(`!!document.querySelector('.chat-status-dropdown .chat-status-models-head')`, 8000);
+    const read9 = () => evalJs(`(() => { const d = document.querySelector('.chat-status-dropdown'); if (!d) return null; const xs = [...d.querySelectorAll('.chat-status-dropdown-item')].filter((i) => !i.classList.contains('chat-status-dropdown-lock')); const h = d.querySelector('.chat-status-models-head'); if (h) h.scrollIntoView({ block: 'nearest' }); const r = h && h.getBoundingClientRect(), b = d.getBoundingClientRect();
+      return { rows: xs.map((i) => i.textContent.trim()), ids: xs.map((i) => i.dataset.model || ''), heads: d.querySelectorAll('.chat-status-models-head').length, over: d.scrollWidth - d.clientWidth, head: r && { x: r.left + r.width / 2, y: r.top + r.height / 2, inside: r.left >= b.left - 1 && r.right <= b.right + 1 }, active: xs.filter((i) => i.classList.contains('active')).map((i) => i.textContent.trim()) }; })()`);
+    const c9 = await read9(), h9 = c9 ? c9.rows.indexOf(HEAD9) : -1;
+    check('a claude chat\'s model menu (a real press on its chip): whose report it is, the answered rows in the program\'s order and words, ONE heading, VibeSpace\'s own rows under it, Custom…', at9.on === true && !!c9 && c9.rows.some((x) => LINE9.test(x)) && c9.heads === 1 && JSON.stringify(c9.rows.slice(h9 - 4, h9)) === JSON.stringify(WORDS9) && JSON.stringify(c9.ids.slice(h9 - 4, h9)) === JSON.stringify(['opus', 'fable', 'sonnet', 'haiku']) && c9.rows.at(-1) === 'Custom…', { at9, c9 });
+    check('…nothing left it: the 1M words, the pinned ids and the earlier list\'s own models stand under the heading, each word once, «default» nowhere', !!c9 && ['fable[1m]', 'opus[1m]', 'claude-fable-5-2', 'claude-fable-5-2[1m]', 'claude-opus-5-5'].every((id) => c9.ids.indexOf(id) > h9) && c9.ids.filter(Boolean).length === new Set(c9.ids.filter(Boolean)).size && !c9.ids.includes('default'), c9 && c9.ids);
+    check('…the heading wraps inside the menu, nothing sideways; the menu asked nobody: one GET, no opening', !!c9 && !!c9.head && c9.head.inside === true && c9.over <= 1 && await evalJs(`window.__cm.filter((c) => /available-models\\?session=/.test(c.url)).length === 1 && !window.__cm.some((c) => /cli-models/.test(c.url))`) === true, { c9: c9 && [c9.head, c9.over], cm: await evalJs('window.__cm.slice()') });
+    await both9('claude-models-chat', '.chat-status-dropdown');
+    const h2 = (await read9())?.head || null;
+    if (h2) await press(h2.x, h2.y);
+    const p9 = await read9();
+    check('a REAL press on the heading picks nothing: the menu stands open, the running model as it was', !!p9 && JSON.stringify(p9.rows) === JSON.stringify(c9.rows) && JSON.stringify(p9.active) === JSON.stringify(c9.active), p9 && p9.active);
+    await evalJs(`document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); app.showNewSessionDialog({ backend: 'claude' }); true`);
+    const field9 = async (want) => { await waitFor(`(() => { const s = document.getElementById('input-model'); return !!s && !!s.querySelector('optgroup') && s.value === ${JSON.stringify(want)}; })()`, 15000);
+      return evalJs(`(() => { const s = document.getElementById('input-model'), src = document.querySelector('#row-model .ns-models-src'); return { top: [...s.children].map((c) => (c.tagName === 'OPTGROUP' ? ['GROUP', c.label] : [c.value, c.textContent])), under: [...s.querySelectorAll('optgroup option')].map((o) => o.value), value: s.value, picked: s.selectedOptions[0] && s.selectedOptions[0].textContent, line: src && !src.classList.contains('hidden') ? src.textContent : null }; })()`); };
+    const n9 = await field9('');
+    check('the New Session field: Default, the answered rows, then ONE group under the same heading with every other row, then Custom… — under the same line; no «Refresh from …»', JSON.stringify(n9.top) === JSON.stringify([['', 'Default'], ...SAID9.slice(1).map(([v], i) => [v, WORDS9[i]]), ['GROUP', HEAD9], ['__custom__', 'Custom…']]) && JSON.stringify(n9.under) === JSON.stringify((c9 ? c9.ids.slice(h9 + 1) : []).filter(Boolean)) && LINE9.test(n9.line || ''), n9);
+    // the field as an open list, for its picture alone: a native popup is no part of a page's picture
+    await evalJs(`(() => { const s = document.getElementById('input-model'); s.size = 16; s.style.height = 'auto'; s.scrollIntoView({ block: 'center' }); return true; })()`);
+    await both9('claude-models-new-session', '#row-model');
+    await evalJs(`(() => { const s = document.getElementById('input-model'); s.size = 0; s.style.height = ''; return true; })()`);
+    for (const [saved, words, why] of [['opus', WORDS9[0], 'a saved ALIAS is chosen as the alias — the id it means today stands beside it, never in its place'], ['claude-opus-5-6', 'claude-opus-5-6', 'a saved id that an alias means today: shown as itself, chosen, no mark'], ['my-own-model', 'my-own-model — not in Claude Code’s report', 'a saved model no row is: shown, chosen, with its mark']]) {
+      await evalJs(`app.hideDialogs(); app.settings.set('claude.defaultModel', ${JSON.stringify(saved)}); app.showNewSessionDialog({ backend: 'claude' }); true`);
+      const s9 = await field9(saved);
+      check(`${why}: «${s9.picked}»`, s9.value === saved && s9.picked === words && await evalJs(`app.settings.get('claude.defaultModel')`) === saved, { value: s9.value, picked: s9.picked });
+    }
+    await evalJs(`app.hideDialogs(); app.settings.reset('claude.defaultModel'); true`);
+    await waitFor(`document.getElementById('dialog-overlay').classList.contains('hidden')`, 3000);
+  }
   // ⑦ B-882d (主开发 r7697 / r7701 (6)): AN ANTIGRAVITY CONVERSATION THAT STOPPED AFTER THE VENDOR's ERROR — en, then zh (a reload into the
   // other language, a conversation of its own). REAL: the notice (the fake agy's NOT_FOUND then its own exit 3, behind the real wrapper, on
   // this hub), the kept record on disk, the stopped row and the bar's sentence from it. PLANTS, said: the wake row (the row's `waiting` and

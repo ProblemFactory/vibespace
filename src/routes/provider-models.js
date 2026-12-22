@@ -97,7 +97,7 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
     const report = !provider && reports(backend)
       ? (host ? { source: own ? 'reported' : 'shipped', host: String(host), listedAt: null, lastError: null, listing: false, account: keyOf(account), by: modelsDoor.report(backend, 'machine').by }
         : { source: rep && rep.rows ? (rep.pool ? 'held-members' : 'reported') : 'shipped', listedAt: rep ? rep.listedAt : null, lastError: rep ? rep.lastError : null, listing: !!(rep && rep.listing), account: rep && rep.pool ? account.id : keyOf(account), by: rep.by, ...(rep && rep.pool ? { members: rep.members } : {}) })
-      : !host && m.open ? (keptOf(backend) || undefined) : undefined;   // 主开发 r15168: this menu is the harness's own list — says when it is an earlier build's
+      : m.open ? (keptOf(backend, host ? String(host) : null) || undefined) : undefined;   // 主开发 r15168: this menu is the harness's own list — says when it is an earlier build's, or what its program answered (r15580); another machine's: that it was not asked
     return {
       backend,
       account: account && account.id ? { id: account.id, name: account.name || account.id, type: account.type || 'api' } : null,

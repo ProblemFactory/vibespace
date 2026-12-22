@@ -15,7 +15,7 @@ import { t, tc } from './i18n.js';
 import { modelFace, effortFace, permissionModeFace } from './strip-faces.js'; // PURE (lane mask-value-shape): a value's FACE on the strip — the value stays the protocol's
 import { stampAt as when, num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { permissionModeWords, permissionModeDanger } from './permission-mode-labels.js';
-import { modelLabelWords } from './value-words.js'; // lane ui-language pick 2: the effort / model chips and the model menu in words // lane ui-language: the lock chip and its menu in words, never the protocol value
+import { modelLabelWords, menuGroups } from './value-words.js'; // lane ui-language pick 2: the effort / model chips and the model menu in words // lane ui-language: the lock chip and its menu in words, never the protocol value
 import { shortWorkflowName } from '../workflow-name.js';
 import { ROW_OF, DOORS, ONE_ROW_PX, SHORT_FORM_PX } from './strip-table.js'; // PURE (lane mask-value-shape, the strip's step two): the ONE table the bar draws from
 // THE PHONE (lane phone-chat-composer): its media list — a desk window's short composer is never the phone's
@@ -32,7 +32,7 @@ import { attachDictation, voiceField } from './voice-input.js'; // lane voice-ev
 import { enterSubmits } from './chat-enter-keys.js';
 import { MENU_EMPTY, resolvePick, sourceOf, namedModel } from '../model-providers.js'; // PURE (q-053 §3, lane models-at-session): the badge's list is THIS conversation's provider's
 import { openAccountModelsDialog } from './account-models.js';
-import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, notInReport } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
+import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, heldChoice } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
 import { agoText as agoWords } from './user-todos-row.js'; // the client's relative-time helper, in the device's words
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { columnShape } from './side-column.js'; // B-78db slice 1b: the bar in the system's side column — the conversation's search and menu come here
@@ -2425,13 +2425,22 @@ export class ChatStatusBar {
         this.render();
       };
       const addModelItems = (models, via = pick) => {
-        for (const m of models) {
-          const item = document.createElement('div');
-          item.className = 'chat-status-dropdown-item' + (m.id === this._statusModel ? ' active' : '');
-          item.textContent = modelLabelWords(m, t) || m.id;
-          item.dataset.model = m.id;
-          item.onclick = (ev) => { ev.stopPropagation(); dropdown.remove(); via(m.id); };
-          dropdown.appendChild(item);
+        for (const g of menuGroups(models, t)) {   // 主开发 r15580: what the build in use stated above, VibeSpace's own list under one heading
+          if (g.head) {
+            const head = document.createElement('div');
+            head.className = 'chat-status-dropdown-item chat-status-dim chat-status-models-head';
+            head.textContent = g.head;
+            head.onclick = (ev) => ev.stopPropagation();   // words, not a row: a press on them picks nothing and keeps the menu
+            dropdown.appendChild(head);
+          }
+          for (const m of g.rows) {
+            const item = document.createElement('div');
+            item.className = 'chat-status-dropdown-item' + (m.stated ? ' chat-status-model-stated' : '') + (m.id === this._statusModel ? ' active' : '');
+            item.textContent = modelLabelWords(m, t) || m.id;
+            item.dataset.model = m.id;
+            item.onclick = (ev) => { ev.stopPropagation(); dropdown.remove(); via(m.id); };
+            dropdown.appendChild(item);
+          }
         }
         const custom = document.createElement('div');
         custom.className = 'chat-status-dropdown-item chat-status-model-custom';
@@ -2487,10 +2496,11 @@ export class ChatStatusBar {
         }
         // round 2 law E, the chat's half: the conversation's model that the report does not list is KEPT, marked, said — the same
         // words as the New Session field; pressing it changes nothing
-        if (rep && rep.source === 'reported' && opensFor(rep) && this._statusModel && !data.models.some((m) => m.id === this._statusModel)) {
+        const heldWords = heldChoice(rep, data.models, this._statusModel, { t, harness: by });
+        if (heldWords) {
           const held = document.createElement('div');
           held.className = 'chat-status-dropdown-item active chat-status-models-held';
-          held.textContent = notInReport(t, by, this._statusModel);
+          held.textContent = heldWords;
           held.onclick = (ev) => { ev.stopPropagation(); dropdown.remove(); };
           dropdown.appendChild(held);
         }

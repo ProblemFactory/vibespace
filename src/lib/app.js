@@ -25,14 +25,14 @@ import { createReconnectQueue } from './reconnect-queue.js';
 import { Resizer } from './resizer.js';
 import { createHeldKeeper } from './jobs-held.js';   // B-360d unit 3: the held digest, kept once a page
 import { openOatDoor } from './oat-door.js';   // B-8703 (r4586): the identity check's door — PURE
-import { heldWordsOf, anchorFixedPopup, drawnAnchorRect, api, configureToasts, registerSettingLinks, createPopover, createModalShell, fetchJson, initStateSync, installLongPressContextMenu, frontTruncate, escHtml, showContextMenu, showToast, showConfirmDialog, showInputDialog, applyUiPrefs, uiScale, setInstanceUrl, markTyped, wasTyped, announceModal } from './utils.js';
+import { heldWordsOf, optionHome, anchorFixedPopup, drawnAnchorRect, api, configureToasts, registerSettingLinks, createPopover, createModalShell, fetchJson, initStateSync, installLongPressContextMenu, frontTruncate, escHtml, showContextMenu, showToast, showConfirmDialog, showInputDialog, applyUiPrefs, uiScale, setInstanceUrl, markTyped, wasTyped, announceModal } from './utils.js';
 import { lateFocus } from './late-focus.js'; // B-c87d: a go-to that lands after an await asks THE door (the keyboard stays where the person last put it)
 import { askTails, withTails, credentialDoorWords } from './account-tails.js'; // B-ba7d: the accounts list carries no key tail — the person's read lays it on
 import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
 import { stampAt as when, clockOf, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { themeWord, modelOptions, modelLabelWords } from './value-words.js'; // lane ui-language: a theme key in the reader's words (the walk's window-manager-9)
-import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, notInReport } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
+import { themeWord, modelOptions } from './value-words.js'; // lane ui-language: a theme key in the reader's words (the walk's window-manager-9)
+import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, holdsChoice, heldChoice } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
 import { agoText as agoWords, registerSettingFacts } from './user-todos-row.js'; // the client's relative-time helper («5min ago»), in the device's words
 import { installManageAgents } from './manage-agents.js';
 import { openAccountModelsDialog } from './account-models.js'; // q-053 §3 (lane models-at-session): a provider with no models — the door to its account's models
@@ -2061,12 +2061,12 @@ class App {
     const prev = sel.value;
     const ids = [];
     sel.innerHTML = '';
-    for (const m of ans.models) {
+    for (const opt of modelOptions(ans.models, t)) {   // B-e670 (主开发 r11927): the dialog's list through the one wording function, as the chat's menu and the settings select
       const o = document.createElement('option');
-      o.value = m.id;
-      o.textContent = modelLabelWords(m, t) || m.id;   // B-e670 (主开发 r11927): the dialog's list through the one wording function, as the chat's menu and the settings select
-      sel.appendChild(o);
-      ids.push(m.id);
+      o.value = opt.value;
+      o.textContent = opt.label;
+      optionHome(sel, opt).appendChild(o);   // 主开发 r15580: VibeSpace's own list stands under one heading when the build in use stated rows of its own
+      ids.push(opt.value);
     }
     this._nsPaintFoot?.(); // the footer's model chip / its «no models» refusal
     if (ans.open) { // the harness judges its own spellings — Custom… stays; a closed provider offers exactly its rows
@@ -2084,15 +2084,16 @@ class App {
     const want = this._getBackendSessionDefaults(be).model;
     // round 2 law E — A REPORT NEVER DROPS A PERSON'S CHOICE: the model they chose (their pick, once they touched the field;
     // untouched, the saved default) that the CLI's report does not list STAYS selected, said as not in the report — never a
-    // silent fall to «Default». Only a real report of this machine's CLI; every other menu keeps its rule below.
+    // silent fall to «Default». Only a list this machine's CLI reported, answered, or stated in an earlier build (主开发 r15580); every
+    // other menu keeps its rule below.
     const touched = sel.dataset.touched === '1';
     let chosen = null;
-    if (ans.report && ans.report.source === 'reported' && opensFor(ans.report)) {
+    if (holdsChoice(ans.report)) {
       chosen = touched ? prev : (prev && prev !== '__custom__' && prev !== '__refresh__' ? prev : want);
       if (chosen && chosen !== '__custom__' && chosen !== '__refresh__' && !ids.includes(chosen)) {
         const o = document.createElement('option');
         o.value = chosen;
-        o.textContent = notInReport(t, ans.report.by || be, chosen);
+        o.textContent = heldChoice(ans.report, ans.models, chosen, { t, harness: ans.report.by || be }) || chosen;
         sel.insertBefore(o, sel.firstChild ? sel.firstChild.nextSibling : null); // right under Default
         ids.push(chosen);
       } else if (!ids.includes(chosen)) chosen = null;

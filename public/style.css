@@ -6680,6 +6680,11 @@ button.am-cap { cursor: pointer; }
 #row-model .ns-models-signin { font: inherit; padding: 0; background: none; border: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .chat-status-models-src { font-size: 11px; white-space: normal; max-width: 300px; line-height: 1.35; border-bottom: 1px solid var(--border); }
 .chat-status-models-src-warn { color: var(--yellow); }
+/* 主开发 r15580: THE DIVIDING LINE of a chat's model menu — above it the rows the installed program stated (its own words; the id an alias
+   means), under it VibeSpace's own list, whose heading is words, never a row to press */
+.chat-status-dropdown-item.chat-status-models-head { font-size: 11px; max-width: 300px; line-height: 1.35; margin: 3px 0 0; border-top: 1px solid var(--border); cursor: default; }
+.chat-status-dropdown-item.chat-status-models-head:hover { background: none; }
+.chat-status-model-stated { max-width: 300px; line-height: 1.35; }
 .chat-status-models-signin-row, .chat-status-models-refresh { color: var(--accent); }
 @media (max-width: 600px) { #row-model .ns-models-signin { min-height: 36px; } }
 @media (max-width: 600px) {

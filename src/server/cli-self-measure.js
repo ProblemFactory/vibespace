@@ -119,7 +119,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   event = (n, d) => global.__vsEvent?.(n, d), now = () => Date.now(), forkFn = null, probePath = require.resolve('../claude-oat-probe.js'),
   statIdentity = (cmd) => require('../machine-probes.js').cliBinaryIdentity(cmd), platform = process.platform, job = {}, bounds = {},
   scratchBases = () => [process.env.XDG_RUNTIME_DIR, os.tmpdir(), '/tmp', '/var/tmp'].filter(Boolean), home = PROBE.REAL_HOME,
-  noTextBuild = () => require('./cli-model-catalog.js').noTextBuild() } = {}) {
+  noTextBuild = () => require('./cli-model-catalog.js').noTextBuild(), noteAnswers = (list) => require('./cli-model-catalog.js').noteAnswers(list) } = {}) {
   if (!dataDir) throw new Error('cli-self-measure: dataDir is required');
   const file = path.join(dataDir, 'cli-self-measure.json');
   const scratchRoot = path.join(dataDir, 'cli-self-measure'); // .393's run dirs (swept); a run lives under scratchBase() now
@@ -162,7 +162,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   const hold = HOLD.create({ file, valid: isLedger, code: 'cli_measure_unread', aside: (m) => file + '.corrupt-' + m,
     words: (h) => `this hub's record of the Claude Code builds it measured could not be read (${h && h.code}) — it is read again by itself; nothing is written over it meanwhile, and no build is placed on this hub's own measurement until it reads`,
     log: (l) => log(`[cli-self-measure] ${l}`),
-    onLift: (v) => { ledger = { schema: 1, binaries: merged(isLedger(v) ? v.binaries : {}), ckpt: ckptKept(isLedger(v) ? v.ckpt : {}), models: askedKept(isLedger(v) ? v.models : {}) }; read = true; readFail = null; readFailSaid = false; try { const a = accounts(); if (a) decide(a.oatFileCaps(), { attended: false }); } catch { } } });
+    onLift: (v) => { ledger = { schema: 1, binaries: merged(isLedger(v) ? v.binaries : {}), ckpt: ckptKept(isLedger(v) ? v.ckpt : {}), models: askedKept(isLedger(v) ? v.models : {}) }; read = true; readFail = null; readFailSaid = false; tellMenus(); try { const a = accounts(); if (a) decide(a.oatFileCaps(), { attended: false }); } catch { } } });
   function load() {
     if (read) return Promise.resolve(true);
     if (loading) return loading;
@@ -176,7 +176,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
       const a = SR.storeAnswer({ text: txt }, { valid: isLedger });
       if (a.state !== 'data') { readFail = { code: 'torn bytes', at: now() }; hold.start(a); return false; }   // held: kept aside, then empty (onLift)
       ledger = { schema: 1, binaries: merged(a.value.binaries), ckpt: ckptKept(a.value.ckpt), models: askedKept(a.value.models) };
-      read = true; readFail = null; readFailSaid = false; return true;
+      read = true; readFail = null; readFailSaid = false; tellMenus(); return true;
     }, (e) => {
       if (e && e.code === 'ENOENT') { ledger = { schema: 1, binaries: merged({}), ckpt: {}, models: {} }; read = true; readFail = null; readFailSaid = false; return true; }
       readFail = { code: (e && e.code) || String(e), at: now() };
@@ -546,10 +546,10 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   // field judged again here (the child's word is data) · `not-read` — it answered, and no list can be kept: NEVER an empty list · `cannot-run` — it could
   // not be asked, did not answer, or broke a fence (what a broken fence let through is no answer): asked again at the next hub start or after the retry
   // bound, as the sign-in check's own. A row an older reader kept (CMC.ANSWER_READER) is asked once more. EVERY ROW NAMES ITS BUILD and stands for those
-  // bytes only: a hub back on an older build is never shown the newer one's list. This records and says it; no menu reads it yet
+  // bytes only: a hub back on an older build is never shown the newer one's list. This records and says it; the model menu is handed it (tellMenus)
   const ASK_STATES = Object.freeze(['read', 'not-read', 'cannot-run']), ASK_WHYS = Object.freeze(['refused', 'no-reply', 'no-models', 'no-valid-model']);
   let ask = null;   // {cli, sha, path, startedAt, root, child, timer, err}
-  const askedOk = (v, sha, r) => !!r && typeof r === 'object' && ASK_STATES.includes(r.state) && r.cli === v && r.sha256 === sha && (r.state !== 'read' || !!CMC.answeredRows(r.models));
+  const askedOk = (v, sha, r) => !!r && typeof r === 'object' && ASK_STATES.includes(r.state) && r.cli === v && r.sha256 === sha && (r.state !== 'read' || !!CMC.answeredRows(r.models)) && (r.file === undefined || (typeof r.file === 'string' && r.file.length <= 200));
   /** the rows kept in the file → only those that name the build they stand under; a `read` one with no list is none */
   function askedKept(raw) {
     const out = {};
@@ -559,6 +559,15 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
       for (const [sha, r] of Object.entries(m)) if (/^[0-9a-f]{64}$/.test(sha) && askedOk(v, sha, r)) out[v] = { ...(out[v] || {}), [sha]: { ...r } };
     }
     return out;
+  }
+  /** THE MENUS ARE HANDED EVERY LIST KEPT (主开发 r15579: src/server/cli-model-catalog.js noteAnswers) — when the ledger is read, at a question's end
+   *  and at each tick (it says itself whether anything a menu shows changed). `file` = the file the answer stands for: the one in use, when its bytes
+   *  are these (a copy laid anew has another identity), else the one that was asked — so a start is right before the bytes were read again */
+  function tellMenus() {
+    const b = binNow(); let id = null; try { id = b ? accounts().cliBinary().identity || null : null; } catch { id = null; }
+    const out = [];
+    for (const [v, m] of Object.entries(ledger.models || {})) for (const [sha, r] of Object.entries(m)) if (r.state === 'read') out.push({ cli: v, file: b && b.v === v && b.sha === sha ? id : r.file || null, at: Number(r.endedAt) || null, rows: r.models });
+    try { noteAnswers(out); } catch (e) { log(`[cli-self-measure] the model menu could not be told: ${(e && (e.code || e.name)) || 'error'}`); }
   }
   const askedRecOf = (v, sha) => { const m = ledger.models && ledger.models[v]; return (m && m[sha]) || null; };
   function keepAsked(v, sha, rec) {
@@ -593,7 +602,8 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   function startAsk({ v, sha, path: binPath }) {
     const startedAt = now();
     const runName = `${RUN_PREFIX}${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-    const me = ask = { cli: v, sha, path: binPath, startedAt, root: null, child: null, timer: null, err: '' };
+    let file = null; try { file = accounts().cliBinary().identity || null; } catch { file = null; }   // the very file asked (askDue: the one the catalog read)
+    const me = ask = { cli: v, sha, path: binPath, file, startedAt, root: null, child: null, timer: null, err: '' };
     // the bound stands BEFORE the folder sweep: a folder that never answers cannot hold the sign-in check behind the question (round 429)
     me.timer = setTimeout(() => { if (ask === me) cannotAsk(me, 'timeout', `no answer after ${Math.round(B.models / 60e3)} min`); }, B.models); if (me.timer.unref) me.timer.unref();
     log(`[cli-self-measure] Claude Code ${v} (sha256 ${sha.slice(0, 12)}…) carries no source text: asking the program itself for its models, once (the loopback stand-in, a made-up sign-in, no turn)`);
@@ -634,7 +644,8 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
   function endAsk(me, rec) {
     if (ask !== me) return;
     ask = null; clearTimeout(me.timer);
-    keepAsked(me.cli, me.sha, { cli: me.cli, sha256: me.sha, reader: CMC.ANSWER_READER, probe: PROBE.PROBE_VERSION, startedAt: me.startedAt, endedAt: now(), ...rec });
+    keepAsked(me.cli, me.sha, { cli: me.cli, sha256: me.sha, ...(me.file ? { file: me.file } : {}), reader: CMC.ANSWER_READER, probe: PROBE.PROBE_VERSION, startedAt: me.startedAt, endedAt: now(), ...rec });
+    tellMenus();
     const said = rec.state === 'read' ? `${rec.models.length} models` : `${rec.state} ${rec.reason.code}`;
     try { event(rec.state === 'read' ? 'cli-models-asked' : 'cli-models-ask-fail', `claude ${me.cli} · sha256 ${me.sha} · ${said}`); } catch { }
     log(`[cli-self-measure] Claude Code ${me.cli}: asked for its models — ${said}${rec.state === 'read' ? '' : ' (no list of its own is kept)'}`);
@@ -676,6 +687,7 @@ function create({ accounts = () => null, dataDir, enabled = () => true, onMember
     ckptViewNow();   // B-437e U1: the store's view of the binary in use's checkpoint pair (no I/O: the ledger in memory)
     const d = decide(acc.oatFileCaps());
     askModels();   // after the sign-in check's own decision: a check it started is waited for
+    if (read) tellMenus();
     return d;
   }
   /** a person's «check again» (the For-you item's press): attended — runs once more whatever the pacing (ruling R6) */
