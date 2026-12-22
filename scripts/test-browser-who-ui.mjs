@@ -1557,15 +1557,20 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
     // hub's own re-read lands and the row agrees; sampled through the release, never «in use» (state-in-use) nor «running» (state-live) ═══
     await (async () => {
       console.log('— ⑬ the person\'s Stop with a conversation\'s lease standing: the row says stopped at once');
+      // A FRESH RUN of the browser first: the stand-in's cdp-url is a dead port (DEAD_CDP), so one that has run for a minute is judged
+      // «not answering» by the keeper and its row says THAT (state-unresponsive) — read 4 of 4 at 62f59f89d, where this leg pressed Stop on
+      // the browser ⑨ had started. Another pid is a new run of asks: the row is «in use» for the whole minute after this start
+      const s13 = await api('POST', `/api/browser/profiles/${WORK}/stop`, {});
       const a13 = await api('POST', '/api/browser/attach', { sessionId: SID.west, profile: 'work' });
-      const rowOf = async () => { const hk = (await api('GET', '/api/browser/housekeeping')).json; const r = hk && (hk.profiles || []).find((p) => p.id === WORK); return r ? { state: r.state, live: r.live, held: r.held } : null; };
+      const rowOf = async () => { const hk = (await api('GET', '/api/browser/housekeeping')).json; const r = hk && (hk.profiles || []).find((p) => p.id === WORK); return r ? { state: r.state, live: r.live, held: r.held, unanswering: !!r.unresponsive } : null; };
       const r0 = await rowOf();
-      if (!ok(!!r0 && r0.live === true && Number(r0.held) > 0 && r0.state === 'in-use', `⑬ the scene: «work» RUNS and a conversation's lease stands (the hub's row: ${JSON.stringify(r0)}) — else NOT FORMED`, { attach: a13.status, r0 })) return;
+      if (!ok(!!r0 && r0.live === true && Number(r0.held) > 0 && r0.state === 'in-use' && r0.unanswering === false, `⑬ the scene: «work» RUNS (started anew) and a conversation's lease stands (the hub's row: ${JSON.stringify(r0)}) — else NOT FORMED`, { stop: s13.status, attach: a13.status, r0 })) return;
       await p1.load('en', 1280, 800);
       ok(verdictOf(await p1.openPanel()), '⑬ the panel shows «work»');
       const word = () => p1.ev(`(() => { const s = document.querySelector('${ROW} .bprof-state'); return s ? { cls: s.className, l1: ((s.querySelector('.bprof-state-word') || {}).textContent || '').trim(), text: s.textContent.trim() } : null; })()`);
-      const w0 = await until(async () => { const w = await word(); return w && /\bstate-in-use\b/.test(w.cls) ? w : null; }, 8000, 80);
-      ok(!!w0, `⑬ before the press the row reads «${w0 ? w0.l1 : '?'}» (its browser runs, a conversation uses it)`, w0);
+      let seen = null; // the last word drawn: a row that never says «in use» is named by what it did say
+      const w0 = await until(async () => { const w = await word(); seen = w || seen; return w && /\bstate-in-use\b/.test(w.cls) ? w : null; }, 8000, 80);
+      ok(!!w0, `⑬ before the press the row reads «${w0 ? w0.l1 : seen ? seen.l1 : 'no row'}» (its browser runs, a conversation uses it)`, w0 || seen);
       await p1.ev(`(() => { const S = window.__who; S.hkWaiting = 0; S.hkLanded = 0; S.gateHK = new Promise((go) => { S.openHK = go; }); return true; })()`);
       await p1.click(`${ROW} .bprof-more`);
       await until(() => p1.ev(`!!document.querySelector('.context-menu .bprof-mi[data-act="stop"]')`), 4000, 50);
@@ -1581,9 +1586,9 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       const samples = []; const t13 = Date.now();
       while (Date.now() - t13 < 2500) { const w = await word(); if (w) samples.push(w.cls); if (Date.now() - t13 > 600 && (await p1.ev('window.__who.hkLanded || 0')) > 0 && samples.length > 10) break; await sleep(25); }
       const w2 = await word(), r2 = await rowOf();
-      const bad = samples.filter((c) => /\bstate-(in-use|live)\b/.test(c));
+      const bad = samples.filter((c) => !/\bstate-held\b/.test(c)); // every sample is the held word: «in use», «running», «not answering» or any other is a row that went back
       ok(!!w2 && /\bstate-held\b/.test(w2.cls) && !!r2 && r2.state === 'held' && r2.live === false && Number(r2.held) > 0 && bad.length === 0,
-        `⑬ …and after the re-read lands the row AGREES with the hub (${JSON.stringify(r2)}); through the release, ${samples.length} samples, never «in use» nor «running» (${bad.length})`, { w2, r2, bad: bad.slice(0, 3) });
+        `⑬ …and after the re-read lands the row AGREES with the hub (${JSON.stringify(r2)}); through the release, ${samples.length} samples, each «stopped · held» — never «in use» nor «running» (${bad.length} other)`, { w2, r2, bad: bad.slice(0, 3) });
     })();
 
     const errs = [...p1.errors, ...p2.errors, ...(p3 ? p3.errors : []), ...(p4 ? p4.errors : []), ...(p5 ? p5.errors : []), ...(p6 ? p6.errors : [])].filter((e) => !/ResizeObserver/.test(e));
