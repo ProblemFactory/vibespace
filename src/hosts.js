@@ -3065,7 +3065,8 @@ class HostManager {
     const fetchOf = (f, later = null) => this._fetchRemoteByFind(id, f.findExpr, path.join(id, f.cacheRel), { maxBytes: maxBytes || rf.maxBytes || 64 * 1024 * 1024, root: rf.root, later });
     const noteCopy = (fp) => { if (typeof fp === 'string' && fp && typeof h.store.noteFetched === 'function') { try { h.store.noteFetched(sessionId, fp); } catch { } } };   // B-a60e remainder: the copy just written is known to its finder at once
     const keptLater = async () => {
-      const dir = path.join(this.dataDir, 'remote-jsonl', id, path.dirname(rf.cacheRel)), f = rf.laterFile && rf.laterFile(await fs.promises.readdir(dir).catch(() => []), null);
+      if (!rf.laterFile) return null;   // a harness of one file: today's road, step for step
+      const dir = path.join(this.dataDir, 'remote-jsonl', id, path.dirname(rf.cacheRel)), f = rf.laterFile(await fs.promises.readdir(dir).catch(() => []), null);
       return f ? path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel) : null;
     };
     let r, flight = null, names = null;
@@ -3112,7 +3113,7 @@ class HostManager {
         copy = f.holds != null && whole ? kept : await fetchOf(f);
         noteCopy(copy);
       }
-    } catch (e) { this._warnDegradeOnce(id, `[hosts] ${id}: an earlier file of a conversation could not be fetched (${e && e.message || e}) — asked again at the next fetch`); }
+    } catch (e) { this._warnDegradeOnce(id, `[hosts] ${id}: an earlier file of a conversation could not be fetched (${(e && (e.code || e.name)) || 'error'}) — asked again at the next fetch`); }
   }
   /** APPEND A DELTA ONLY AT THE OFFSET IT WAS COMPUTED FROM (B-7638 round 4).
    *  Both rungs derive the append offset from a stat taken BEFORE the remote

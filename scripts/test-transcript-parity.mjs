@@ -89,6 +89,19 @@ const cxRecords = [
 ];
 fs.writeFileSync(path.join(cxDir, `rollout-2026-08-10T12-00-00-${TID}.jsonl`), cxRecords.map((r) => JSON.stringify(r)).join('\n') + '\n');
 
+// B-437e unit 1 (主开发 r15503, round 463): A CODEX CONVERSATION TAKEN BACK IN CODEX's OWN TERMINAL lies in two files — the first holds 20 turns
+// of 2 MiB, the last two taken back; the second goes on where the first was left, by its byte place. Longer than what is held at once,
+// so the gap family answers over both (the shape: scripts/fixtures/codex-taken-back-0.177.3.json, the real program's own)
+const TB = { id: '01a2e000-0000-7000-8000-000000000000', file: '01a2e100-0000-7000-8000-000000000000' };
+{
+  const line = (o, type, payload) => JSON.stringify({ timestamp: new Date(Date.UTC(2026, 7, 10, 13, 0, o)).toISOString(), ordinal: o, type, payload }) + '\n', pad = 'z'.repeat(2 * 1048576);
+  const asks = (o, n) => line(o, 'response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: `TB-U${n} 接着 go on` }] }), turn = (o, n) => asks(o, n) + line(o + 1, 'event_msg', { type: 'stand_in_padding', text: pad });
+  const meta = (o, base) => line(o, 'session_meta', { id: TB.id, cwd: CWD, ...(base ? { history_base: base } : {}) });
+  const stands = meta(0) + Array.from({ length: 18 }, (_, i) => turn(1 + 2 * i, i)).join('');
+  fs.writeFileSync(path.join(cxDir, `rollout-2026-08-10T13-00-00-${TB.id}.jsonl`), stands + turn(37, 18) + turn(39, 19));
+  fs.writeFileSync(path.join(cxDir, `rollout-2026-08-10T13-01-00-${TB.id}_${TB.file}.jsonl`), meta(37, { thread_id: TB.id, end_ordinal_exclusive: 37, end_byte_offset: Buffer.byteLength(stands) }) + asks(38, 20) + asks(39, 21));
+}
+
 // B-9a2e part 1 — WHAT VIBESPACE SENT, READ ON THE PAIRED MACHINE: VibeSpace's continue in a stopped codex conversation (X; X2 the
 // same records under another id, for the control), a codex native fork of it (Y, Y2: a Referenced fork — its read PREPENDS X's
 // records, so X's id is consulted too) and a claude one (C, C2). The rows are the hub's (installed below); the agent has none.
@@ -266,6 +279,19 @@ const cref = { backend: 'codex', sessionId: TID, cwd: CWD };
 await parity('codex page', svc.page(cref, {}), ['page', cref, {}]);
 const cg = await svc.gapInfo(cref);
 await parity('codex gapInfo', Promise.resolve({ gap: cg.gap, hasFile: !!cg.fp }), ['gapInfo', cref, {}]);
+
+// B-437e unit 1: over the files of a conversation taken back — the gap, a slab across the seam, the map, the search on disk
+{
+  const tbref = { backend: 'codex', sessionId: TB.id, cwd: CWD }, tb = await svc.gapInfo(tbref), at = tb.gap ? tb.gap.tailStartLine : 0;
+  ok(gateOf(tb.gap) && tb.gap.totalLines === 37 + 3 && at > 1 && at < 37 && tb.gap.parts.length === 2, `a Codex conversation taken back, two files longer than the held part together: ${tb.gap?.totalLines} lines in one count, held from line ${at}`);
+  await parity('taken back: gapInfo', Promise.resolve({ gap: tb.gap, hasFile: !!tb.fp }), ['gapInfo', tbref, {}]);
+  const { inproc: slab } = await parity('taken back: gapSlab across the two files', (async () => ({ messages: await svc.gapSlab(tbref, tb.fp, 33, 40) }))(), ['gapSlab', tbref, { fromLine: 33, toLine: 40 }]);
+  const { inproc: map } = await parity('taken back: fullTurnmap', (async () => ({ turns: await svc.fullTurnmap(tbref, tb.fp), ...(tb.gap || {}) }))(), ['fullTurnmap', tbref, {}]);
+  const { inproc: hits } = await parity('taken back: searchFull', svc.searchFull(tbref, tb.fp, '接着'), ['searchFull', tbref, { q: '接着' }]);
+  const turnsOf = (v) => [...new Set((JSON.stringify(v).match(/TB-U\d+/g) || []))].map((x) => Number(x.slice(4))).join();
+  ok(turnsOf(slab.messages) === '16,17,20,21' && map.turns.length === 20 && !/TB-U1[89]\b/.test(JSON.stringify(map.turns)) && hits.matches.length === 20 && hits.matches.at(-1).line === 39,
+    `…and it is the history as it stands: the slab holds turns ${turnsOf(slab.messages)}, the map ${map.turns.length} and the search ${hits.matches.length} of the 22 written — the two taken back in none`);
+}
 
 // searchFull op (2.293.0 — the last read the seek family needed to switch)
 await parity('searchFull', (async () => { const g2 = await svc.gapInfo(href); return svc.searchFull(href, g2.fp, '问题'); })(), ['searchFull', href, { q: '问题' }]);

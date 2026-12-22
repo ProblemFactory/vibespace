@@ -448,7 +448,8 @@ function assembleCodexThreads({ metas, mergedThreadIds }, { activeSessions, open
  *   · Two ids in the name and no base: its first turn was taken back. Nothing came before; nothing is missing.
  *   · A superseded id (the wrapper's chain) is merged whole: its PRESENT file and that conversation's own earlier files.
  *  BOUNDS: 8 forks up, and 64 files a take-back began. `partial.gap` — the walk ended before the beginning: 'missing' (a file it names
- *  is not on this machine, or the files name each other in a circle) or 'depth' (a bound cut it): the page SAYS so where the history
+ *  is not on this machine, or the files name each other in a circle), 'unread' (it is here, and nothing says how far the history goes in
+ *  it: neither an ordinal nor a byte place) or 'depth' (a bound cut it): the page SAYS so where the history
  *  starts (gapRecord); `partial.gapOwn`: it ended at one of this conversation's own files and its present one was begun by a take-back, so
  *  where the held part does not reach back to it the oldest page says it (codexEarlierFiles' `before`) and this read does not. ONE CONVERSATION's FILES SHARE ONE RESIDENT (B2,
  *  adapters/codex.js codexHeld): what each of them gives is decided where they are read, by their real bytes, never in this walk. A
@@ -478,7 +479,7 @@ async function resolveCodexForkAncestryAsync(threadId, wrapperChain = [], { part
 }
 /** B-437e unit 1 B2: THE EARLIER FILES OF ONE CONVERSATION — its own alone, never a fork's parent's (another conversation's lines) — for the
  *  roads that read by line: older pages, the turn map, the search on disk → { files: oldest first, each { fp, untilOrdinal, endOffset } up
- *  to where the history left it, before: why there are no more ('missing' | 'depth') where there should be, else null }; null: it has one
+ *  to where the history left it, before: why there are no more ('missing' | 'unread' | 'depth') where there should be, else null }; null: it has one
  *  file and nothing is missing (no name is asked, no disk read). */
 async function codexEarlierFiles(threadId, fp) {
   if (!fp || !codexTakenBack(fp)) return null;
@@ -490,7 +491,7 @@ async function codexEarlierFiles(threadId, fp) {
     if (seen.has(base.fileId)) { before = 'missing'; break; }
     seen.add(base.fileId);
     const got = await codexFileLookupAsync(base.fileId);
-    if (!got.fp || (base.untilOrdinal === null && base.endOffset === null)) { if (got.known) before = 'missing'; break; }
+    if (!got.fp || (base.untilOrdinal === null && base.endOffset === null)) { if (got.known) before = got.fp ? 'unread' : 'missing'; break; }
     if ((codexThreadIdOf(got.fp) || base.fileId) !== conv) break;   // a first file's copy (a paired machine's) bears its id alone
     if (files.length >= TAKEN_BACK_UP) { before = 'depth'; break; }
     files.unshift({ fp: got.fp, untilOrdinal: base.untilOrdinal, endOffset: base.endOffset });
@@ -508,7 +509,7 @@ function codexTakenBackSpans(threadId) {
   return (partial.steps || []).map((s) => ({ after: s.base ? codexRecordTime(s.base, s.cut) : 0, before: codexRecordTime(s.fp) })).filter((s) => Number.isFinite(s.after) && s.before > s.after);
 }
 /** The ancestry's one rule: a generator that asks for a path ({ id, file: by a file's own id, else a conversation's present one }) and is
- *  answered { fp, known } — the two roads above share it → { files: the entries oldest first, gap: null | 'missing' | 'depth', gapOwn, present,
+ *  answered { fp, known } — the two roads above share it → { files: the entries oldest first, gap: null | 'missing' | 'unread' | 'depth', gapOwn, present,
  *  steps: this conversation's own take-backs, the latest first: { fp: the file it went on in, base: the file it went back to | null, cut },
  *  later: the present file's name where it is not here (a paired machine's, not fetched: codexNotFetched) } */
 function* ancestryWalk(threadId, wrapperChain) {
@@ -530,7 +531,8 @@ function* ancestryWalk(threadId, wrapperChain) {
       if (seen.has(base.fileId)) { if (!within) ends('missing', own); return; }
       if (within && !m.historyBase) return;   // an older fork's parent is another conversation
       const got = yield { id: base.fileId, file: true };
-      if (!got.fp || got.fp === fp || (base.untilOrdinal === null && base.endOffset === null)) { if (got.known && !(within && m.forkedFromId)) ends('missing', own); return; }
+      const here = !!got.fp && got.fp !== fp;
+      if (!here || (base.untilOrdinal === null && base.endOffset === null)) { if (got.known && !(within && m.forkedFromId)) ends(here ? 'unread' : 'missing', own); return; }
       if (back) steps.push({ fp, base: got.fp, cut: base });
       const id = codexThreadIdOf(got.fp) || base.fileId;
       if (within && id !== conv) return;

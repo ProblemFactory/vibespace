@@ -851,20 +851,20 @@ const notHereRecord = (why, fp = null) => ({ type: 'system', subtype: 'vs_earlie
 /** B-437e unit 1 B2: the time of the last record this file holds before `cut`, or with no cut of its first record — ms; 0 where there is
  *  none, null where it could not be read or carries no time. It reads the file's end in growing slabs: a worker's road. */
 function codexRecordTime(fp, cut = null) {
-  let fd = null;
   const timeOf = (b) => { const m = /^\{"timestamp":"([^"\\]+)"/.exec(b.toString('latin1', 0, 200)); return (m && Date.parse(m[1])) || null; };
   try {
-    const plain = plainJsonlPath(fp), size = fs.statSync(plain).size;
-    fd = fs.openSync(plain, 'r');
-    const get = (at, len) => { const b = Buffer.alloc(len); return b.subarray(0, readExactSync(fd, b, 0, len, at)); };
-    if (!cut) return size ? timeOf(get(0, Math.min(200, size))) : 0;
-    const end = cutPlaceSync(fd, size, cut);
-    for (let len = 65536; end > 0; len *= 4) {
-      const at = Math.max(0, end - len), b = get(at, end - at), nl = b.subarray(0, -1).lastIndexOf(10);
-      if (nl !== -1 || at === 0) return timeOf(b.subarray(nl + 1));
-    }
-    return 0;
-  } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { } } }
+    const plain = plainJsonlPath(fp), size = fs.statSync(plain).size, fd = fs.openSync(plain, 'r');
+    try {
+      const get = (at, len) => { const b = Buffer.alloc(len); return b.subarray(0, readExactSync(fd, b, 0, len, at)); };
+      if (!cut) return size ? timeOf(get(0, Math.min(200, size))) : 0;
+      const end = cutPlaceSync(fd, size, cut);
+      for (let len = 65536; end > 0; len *= 4) {
+        const at = Math.max(0, end - len), b = get(at, end - at), nl = b.subarray(0, -1).lastIndexOf(10);
+        if (nl !== -1 || at === 0) return timeOf(b.subarray(nl + 1));
+      }
+      return 0;
+    } finally { fs.closeSync(fd); }
+  } catch { return null; }
 }
 function readJsonlBounded(fp, opts = {}) {
   const fp0 = fp;   // E8 (b): the bound is the transcript's own (its path), read before the zstd twin's

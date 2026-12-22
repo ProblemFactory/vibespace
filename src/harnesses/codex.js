@@ -18,10 +18,12 @@ function laterRemoteFile(id, names, copy) {
   const name = want.replace(/\.zst$/, '');
   return { findExpr: `-maxdepth 5 -type f \\( -name "${name}" -o -name "${name}.zst" \\)`, cacheRel: path.join('codex', name), holds: base ? base.endOffset : null };
 }
-const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, knownCodexRolloutPath, codexConversationFiles, noteCodexRollout, noteCodexNotFetched, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync } = require('../adapters/codex');
+const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, codexFileLookup, codexFileLookupAsync, knownCodexRolloutPath, codexConversationFiles, noteCodexRollout, noteCodexNotFetched, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync } = require('../adapters/codex');
 const { CodexMessageManager } = require('../codex-message-manager');
 const codexStore = require('../codex-session-store');
 const codexThreadRead = require('../codex-thread-read');
+/** the ids a conversation took over, as these files of it name them (the wrapper's `forked_from`), the first file's before the present one's */
+const chainOf = (...fps) => [...new Set(fps.filter(Boolean).flatMap((fp) => extractCodexThreadMeta(fp).forkedFrom || []))];
 const { sweepSharedLegs, fdScanShellFns, cliIdentityShellFns } = require('../writer-sweep');
 // WRITER SWEEP holder legs (store.writerSweep; the generic runner is
 // writer-sweep.js sweepWriters): an open `rollout-*-<threadId>.jsonl` (or
@@ -243,8 +245,9 @@ module.exports = {
     resumeIdOf: (meta) => (meta && typeof meta.backendSessionId === 'string' && meta.backendSessionId) || null, // THE RESUMABLE ID (boot-restore): the thread id
     createReader: (session, sessionId, opts) => new codexStore.CodexSessionMessages(session, sessionId, opts || {}),
     ringReader: true,                              // B-54e3 (主开发 r14378): its reader with { ringOnly: true } reads NO rollout — the output ring alone answers a window not on screen (stage B) and C3's release act lets a codex history go by it
-    forkChain: (id) => { const p = findCodexSessionJsonlPath(id); return p ? (extractCodexThreadMeta(p).forkedFrom || []) : []; },
-    forkChainAsync: async (id) => { const p = await findCodexSessionJsonlPathAsync(id); return p ? (extractCodexThreadMeta(p).forkedFrom || []) : []; },   // B-a60e remainder: the resume's road
+    // B-437e unit 1: a file a take-back began carries no such list (measured at 0.177.3: no file of the program does), so its FIRST file is asked too
+    forkChain: (id) => { const p = findCodexSessionJsonlPath(id); return chainOf(p && codexTakenBack(p) && codexFileLookup(id).fp, p); },
+    forkChainAsync: async (id) => { const p = await findCodexSessionJsonlPathAsync(id); return chainOf(p && codexTakenBack(p) && (await codexFileLookupAsync(id)).fp, p); },   // B-a60e remainder: the resume's road
     forkChainEnv: 'CODEX_WEBUI_FORKED_FROM',       // where codex-chat-wrapper reads the chain (src/resume-store.js forkChainEnv)
     // RESUME CONTINUITY (B-6b6d): what this CONVERSATION last ran at, for a
     // resume/fork carrying no explicit pick (src/resume-continuity.js states

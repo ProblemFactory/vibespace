@@ -18,18 +18,23 @@ import { scratch, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const Module = require('node:module');
-const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const CHECKOUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
 const HOME = scratch('codex-taken-back');
 fs.mkdirSync(HOME, { recursive: true });
 process.env.HOME = HOME;   // BEFORE the codex modules load: their sessions root is the scratch HOME's ~/.codex/sessions
+// THE PRODUCT IS READ FROM A COPY OF src/ IN THIS RUN's OWN FOLDER: a paired machine's copies lie in the data folder beside the running src/
+// (section 14 writes them), and a killed run left them in the checkout's own, which may be a live one
+const REPO = path.join(HOME, 'tree');
+fs.cpSync(path.join(CHECKOUT, 'src'), path.join(REPO, 'src'), { recursive: true });
+fs.mkdirSync(path.join(REPO, 'data')); fs.symlinkSync(path.join(CHECKOUT, 'data', 'bin'), path.join(REPO, 'data', 'bin')); fs.symlinkSync(path.join(CHECKOUT, 'node_modules'), path.join(REPO, 'node_modules')); fs.copyFileSync(path.join(CHECKOUT, 'package.json'), path.join(REPO, 'package.json'));
+const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 
 const C = require(path.join(REPO, 'src/adapters/codex.js'));
 const S = require(path.join(REPO, 'src/codex-session-store.js'));
 const F = require(path.join(REPO, 'src/discovery-facts.js'));
 const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
-const FIX = JSON.parse(read('scripts/fixtures/codex-taken-back-0.177.3.json')).files;
+const FIX = JSON.parse(fs.readFileSync(path.join(CHECKOUT, 'scripts/fixtures/codex-taken-back-0.177.3.json'), 'utf8')).files;
 const SESSIONS = path.join(HOME, '.codex', 'sessions'), DAY = path.join(SESSIONS, '2026', '12', '22'), NEXT = path.join(SESSIONS, '2026', '12', '23');
 const names = Object.keys(FIX).sort(), own = (n) => F.codexFileIdOf(n), conv = (n) => F.codexThreadIdOf(n);
 const nameOf = (tail) => names.find((n) => own(n).endsWith(tail));
@@ -101,6 +106,17 @@ console.log('— ③ which file is the conversation\'s now — and the one with 
   ok(gone.fp !== at(A4) && C.codexRolloutLookup(ONE).fp === at(A3), 'the present file gone from the disk: the one before it, once a walk has seen that');
   await lay([A3, A4]); const walked = await C.codexTranscriptIndex({});
   ok(walked.has(ONE) && walked.pathOf(ONE) === at(A4) && walked.fileOf(ONE) === null && walked.filesOf(ONE).length === 2, 'its first file archived: the conversation is still known (its channels and pictures are kept), though no file has that id for its own');
+  // its present file compressed and kept for a minute, then a walk that cannot list its folder: the earlier file is not taken back up
+  const aged = async (A) => {
+    await lay([A1, A3, [A4 + '.zst', NEXT, 'x']], { walk: false }); A._resetRolloutIndexForTests(); await A.refreshCodexRolloutIndex();
+    const first = A.codexRolloutLookup(ONE).fp, clock = Date.now, list = fs.promises.readdir, warn = console.warn;
+    Date.now = () => clock() + 61000; console.warn = () => { };
+    fs.promises.readdir = (d, ...a) => (String(d) === NEXT ? Promise.reject(Object.assign(new Error('a stand-in refusal'), { code: 'EIO' })) : list.call(fs.promises, d, ...a));
+    try { await A.refreshCodexRolloutIndex(); return [first, A.codexRolloutLookup(ONE).fp].map((f) => path.basename(f || '')).join(' '); }
+    finally { Date.now = clock; fs.promises.readdir = list; console.warn = warn; A._resetRolloutIndexForTests(); }
+  };
+  const stays = await aged(C), Back = copyOf(ADAPTER, ' && !codexLaterFile(k.fp, fp) && fs.existsSync(fp)) return keepCodexPath(threadId, fp);', ' && fs.existsSync(fp)) return keepCodexPath(threadId, fp);', 'any other file of it'), back = await aged(Back);
+  ok(stays === `${A4}.zst ${A4}.zst` && back === `${A4}.zst ${A3}`, 'a compressed present file a minute old, and a walk that could not list its folder: never back to an earlier file; RED (whatever that walk found): the turns taken back would be shown again', { stays, back });
   await lay([A1, A3]);
   const W = await C.transcriptWorkerCall('locate', { backend: 'codex', id: ONE });
   ok(W === true, 'a worker\'s own walk finds it too');
@@ -153,6 +169,11 @@ console.log('— ⑥ a file that is not here is said, where the history starts')
     const r = reader(ONE), got = r.raw();
     ok(r.notLoadedNotKnown && !got.some((x) => x.subtype), 'a store that cannot be listed: «not known yet», never «not found»', { mark: r.notLoadedNotKnown });
   } finally { fs.promises.readdir = real; }
+  // the file is here, and nothing says how far the history goes in it (no ordinal, no byte place): said as one that could not be read, never as not found
+  const NOWHERE = '01a29d59-0000-7000-8000-0000000000fe', unplaced = (id, base) => ({ timestamp: '2026-12-22T10:43:00.000Z', type: 'session_meta', payload: { id, cwd: '/srv/stand-in', history_base: { thread_id: base } } });
+  await lay([A1, A3, [`rollout-2026-12-22T19-43-00-${NOWHERE}.jsonl`, DAY, JSON.stringify(unplaced(NOWHERE, own(A3))) + '\n'], [A4, DAY, [JSON.stringify(unplaced(ONE, own(A3))), ...FIX[A4].slice(1)].join('\n') + '\n']]);
+  const fork = await hubRead(NOWHERE), later = await hubRead(ONE), pages = await S.codexEarlierFiles(ONE, at(A4));
+  ok(fork[0].why === 'unread' && said(fork) === '' && later[0].why === 'unread' && said(later) === '17 (17) 101 (101)' && pages.before === 'unread' && drawn(later)[0].content[0].params.why === 'unread', 'a base that names a file which is here and no place in it, of a fork and of a take-back: «could not be read», on the page and in the older pages', { fork: fork[0], later: later[0], pages });
   // the bound: 66 files, each a take-back of the one before
   const id = '01a2b000-0000-7000-8000-000000000000', files = [];
   for (let i = 0; i < 67; i++) {
@@ -162,6 +183,12 @@ console.log('— ⑥ a file that is not here is said, where the history starts')
   await lay(files);
   const partial = {}, far = S.resolveCodexForkAncestry(id, [], { partial });
   ok(far.length === 64 && partial.gap === 'depth' && drawn(syncRead(id))[0].content[0].params.why === 'depth', `a chain of ${files.length} files is read ${far.length} back and says that it stopped`, partial);
+  // each step reads one file's head: the loop turns between them
+  const turnsIn = async (fn) => { let n = 0, im = null; const tick = () => { n++; im = setImmediate(tick); }; im = setImmediate(tick); try { await fn(); } finally { clearImmediate(im); } return n; };
+  const YIELD = { walk: "    if (n % 4 === 0) await new Promise((res) => setImmediate(res));   // each step reads one file's head: a long chain never holds the loop\n", pages: '    if (files.length % 4 === 0) await new Promise((res) => setImmediate(res));\n' };
+  const chainRead = (Store) => turnsIn(() => Store.resolveCodexForkAncestryAsync(id)), pagesRead = (Store) => turnsIn(() => Store.codexEarlierFiles(id, at(files.at(-1)[0])));
+  const turns = [await chainRead(S), await pagesRead(S), await chainRead(copyOf(STORE, YIELD.walk, '', 'no turn between them')), await pagesRead(copyOf(STORE, YIELD.pages, '', 'no turn between them'))];
+  ok(turns[0] >= 12 && turns[1] >= 12 && turns[2] <= 1 && turns[3] <= 1, `the 64 files are asked for in ${turns[0]} turns of the loop, and in ${turns[1]} for the older pages; RED (no turn between them): ${turns[2]} and ${turns[3]}`, turns);
 }
 
 console.log('— ⑦ cut before tail: where an earlier file ends, whatever was written after');
@@ -196,6 +223,12 @@ console.log('— ⑦ cut before tail: where an earlier file ends, whatever was w
     await lay([A1, A3, A4]);
     const r = reader(ONE), got = await r.rawAsync();
     ok(said(got) === ONE_WHOLE && !r.notLoaded, `the readers refusing: the main process reads the same history in slices («${said(got)}»)`, { why: r.notLoadedWhy, notLoaded: r.notLoaded });
+    // two histories leave one file at two places, read in the same moment
+    const pair = async (Codex) => (await Promise.all([cut, {}].map((c) => Codex.readCodexRolloutSliced(at(A1), { cut: c })))).map(said).join(' | ');
+    const Joins = copyOf(ADAPTER, [["return _slicedTurn(c ? `rollout:${c.untilOrdinal}:${c.endOffset}:${c.max || ''}` : 'rollout', fp, async () => {", "return _slicedTurn('rollout', fp, async () => {"], ['module.exports = { codexTranscriptIndex,', 'module.exports = { noteFileRefusal, codexTranscriptIndex,']], null, 'one name for every cut');
+    Joins._setSlicedForTest({ afterMs: 0, storageRetryMs: 0 }); Joins.noteFileRefusal(at(A1), { why: 'a stand-in refusal' }, { history: true });   // the copy's own module: the readers refuse there too
+    const two = await pair(C), joined = await pair(Joins);
+    ok(two === '11 (11) | 11 (11) 12 (12) 13 (13)' && joined === '11 (11) | 11 (11)', `two cuts of one file asked at once are two reads: ${two}; RED (one name for both): the second is given the first one's, ${joined}`, { two, joined });
   } finally { C._setTranscriptPoolForTest(pool); C._setSlicedForTest(); console.warn = log; }
 }
 
@@ -227,6 +260,11 @@ console.log('— ⑨ what a Resume runs at: a file that holds no turn yet says i
   await lay([[A1, DAY, ran], [A3, DAY, textOf(A3).replace(/"model":"[^"]*"/g, '"model":"stand-in-turn"') + fresh({ model: 'stand-in-later', reasoning_effort: 'high' }).split('\n')[1] + '\n']]);
   const turned = await C.lastCodexTurnContextAsync(ONE);
   ok(turned.model === 'stand-in-turn' && turned.effort === null, 'once a turn has run there, that turn\'s own words, as ever', turned);
+  // the ids it took over stand in its FIRST file: no file of the program's own making carries that list (measured), one a take-back began neither
+  const HARNESS = 'src/harnesses/codex.js', OVER = '01a29d00-0000-7000-8000-000000000001', head1 = JSON.parse(FIX[A1][0]);
+  await lay([[A1, DAY, [JSON.stringify({ ...head1, payload: { ...head1.payload, forked_from: [OVER] } }), ...FIX[A1].slice(1)].join('\n') + '\n'], A3, A4]);
+  const { store } = require(path.join(REPO, HARNESS)), chains = [store.forkChain(ONE), await store.forkChainAsync(ONE)], { store: Late } = copyOf(HARNESS, 'return chainOf(p && codexTakenBack(p) && codexFileLookup(id).fp, p);', 'return chainOf(p);', 'the present file alone');
+  ok(chains.every((c) => c.join() === OVER) && Late.forkChain(ONE).length === 0, 'the conversations it took over are named by its first file, and a Resume hands them on after a take-back too; RED (the present file alone): none', chains);
   const Turns = copyOf(ADAPTER, "if (!turn && !set && l.indexOf('\"thread_settings_applied\"') >= 0) {", 'if (false) {', 'turns only');
   await lay([[A1, DAY, ran], [A3, DAY, fresh({ model: 'stand-in-new' })]]);
   Turns._resetRolloutIndexForTests(); await Turns.refreshCodexRolloutIndex();
@@ -256,10 +294,10 @@ console.log('— ⑩ a picture of any of its files, through the hub\'s own pictu
 }
 
 /** the hub's index of every conversation, over one of them: read() = the hub's list, then the index's own round; found(…n) → '1 0 …' */
-async function indexOf(sid) {
+async function indexOf(sid, over = {}) {
   const SI = require(path.join(REPO, 'src/server/search-index.js')), quiet = { log() { }, warn() { }, error() { } };
   const data = path.join(HOME, `index-${++indexes}`); fs.mkdirSync(data, { recursive: true });
-  const ix = SI.create({ dataDir: data, homeDir: HOME, log: quiet, exitHook: false, bootDelayMs: 1e9, listConversations: async () => [{ sid, backend: 'codex', cwd: '/srv/stand-in' }] });
+  const ix = SI.create({ dataDir: data, homeDir: HOME, log: quiet, exitHook: false, bootDelayMs: 1e9, listConversations: async () => [{ sid, backend: 'codex', cwd: '/srv/stand-in' }], ...over });
   ix.start(); await ix.call('status', {});
   return {
     read: async () => { S.listCodexThreads({ activeSessions: new Map() }); await ix.backfill(); },
@@ -277,6 +315,12 @@ console.log('— ⑪ the search over every conversation: a taken-back turn is fo
   const then = await one.found(11, 12, 13, 15, 16);
   ok(first === '1 1 1' && then === '1 0 0 1 1', `11 12 13, then back before 12 and on with 15 16: found ${then} of 11 12 13 15 16`, { first, then });
   await one.close();
+  const WORK = 'src/search-index-worker.js', kept = path.join(REPO, 'src', 'search-index-worker-red.js');
+  fs.writeFileSync(kept, anchored(read(WORK), ' else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans);', '', 'nothing dropped'));
+  const Keeps = await indexOf(ONE, { workerFile: kept });
+  await lay([A1]); await Keeps.read(); fs.writeFileSync(at(A3), textOf(A3)); await Keeps.read();
+  const still = await Keeps.found(11, 12, 13, 15, 16); await Keeps.close();
+  ok(still === '1 1 1 1 1', `RED (nothing is dropped from the index): the two taken back are still found, ${still}`, still);
   const two = await indexOf(TWO);
   await lay([B1]); await two.read();
   const both = await two.found(41, 42);
@@ -316,6 +360,13 @@ console.log('— ⑫ a long one: its files share one bound, and the older pages 
     const held = await hubRead(X), sync = syncRead(X), nums = said(held).split(' ').map(Number), bytes = held.reduce((n, r) => n + JSON.stringify(r).length, 0);
     const g = await svc.gapInfo(ref), total = 21 + 19 + 3;
     ok(nums.length < all.length && bytes < 33 * 1048576 && said(sync) === said(held) && !held.some((r) => r.subtype === 'vs_earlier_not_here'), `three files of ${Math.round([0, 1, 2].reduce((n, i) => n + byte(i, 99), 0) / 1048576)} MiB hold ${Math.round(bytes / 1048576)} MiB together, the latest: turns ${nums[0]} to ${nums.at(-1)}, the same on both roads`, { nums, bytes });
+    // the worker refuses to say how much each file gives: the places the history names and the sizes seen say the same
+    const asked = [...(await S.codexEarlierFiles(X, g.fp)).files, { fp: g.fp }].map((f) => ({ ...f, threadId: X })), pool = C.transcriptPool(), plan = async (Codex) => JSON.stringify((await Codex.codexHeldAsync(asked)).gives);
+    const byWorker = await plan(C), refusing = { call: () => Promise.reject(Object.assign(new Error('a stand-in refusal'), { status: 503, code: 'no-worker' })) };
+    C._setTranscriptPoolForTest(refusing); let bySize; try { bySize = await plan(C); } finally { C._setTranscriptPoolForTest(pool); }
+    const Loose = copyOf(ADAPTER, '  return codexHeld(files, (f) => (Number.isInteger(f.endOffset) ? f.endOffset : codexHeadSize(f.fp)));\n', '  return { gives: files.map(() => ({})), whole: true };\n', 'no bound without a worker'); Loose._setTranscriptPoolForTest(refusing);
+    const loose = await plan(Loose);
+    ok(/"max":\d+/.test(byWorker) && bySize === byWorker && !loose.includes('max'), `the worker refusing that question: the same shares by the sizes, ${bySize}; RED (every file whole): ${loose}`, { byWorker, bySize, loose });
     const older = await svc.gapSlabAt(ref, g.fp, 0, g.gap.tailStartLine, { totalLines: g.gap.totalLines }), below = textIn(older.messages);
     ok(g.gap.totalLines === total && [...below, ...nums].join() === all.join(), `the older pages give the rest: ${below[0]} to ${below.at(-1)}, then ${nums[0]} — no turn missing, none twice, none that was taken back`, { gap: g.gap, below, nums });
     ok(!Object.keys(g.gap).includes('parts') && !JSON.stringify(g.gap).includes(HOME) && g.gap.parts.length === 3, 'the answer names no file of this machine');
@@ -425,18 +476,18 @@ if (F.ZSTD_SUPPORTED) {
   const after = line(8, 'session_meta', { id: Y, cwd: '/srv/stand-in', forked_from_id: X, history_base: { thread_id: Y, end_ordinal_exclusive: 8, end_byte_offset: Buffer.byteLength(forked) } }) + turn(9, 503) + turn(10, 504);
   const y = [`rollout-2026-12-22T13-00-00-${Y}.jsonl`, `rollout-2026-12-22T13-00-08-${Y}_${y1}.jsonl`];
   await lay([[y[0], DAY, forked], [y[1], DAY, after]]);
-  const twice = async (Codex) => [shown(merged(Codex, Y)), whys(await pagesOf(Codex, y[1], Y))].join(' · ');
+  const twice = async (Codex) => { const pages = whys(await pagesOf(Codex, y[1], Y)); return [shown(merged(Codex, Y)), pages].join(' · '); };   // the older pages first: they wait for the walk that knows what is not here
   const big = await twice(Tight), little = await twice(Small);
   ok(little === '[missing] 501 502 503 504 · |' && big === '504 · missing|', `a fork of a conversation that is not here, taken back: said once, where its own first file begins — held: ${little}; too long to be held: ${big}`, { big, little });
   await lay([[y[0], DAY, forked], [y[1], DAY, after], A4]);
-  const partial = {}; S.resolveCodexForkAncestry(Y, [ONE], { partial });
+  const partial = {}; await S.resolveCodexForkAncestryAsync(Y, [ONE], { partial });
   ok(partial.gap === 'missing' && partial.gapOwn === false && (await S.codexEarlierFiles(Y, at(y[1]))).before === 'missing', 'and where a conversation it took over lacks a file too, the held part says that one: its oldest page speaks of its own files alone', partial);
 }
 
 console.log('— ⑭ on a paired machine: each of its files is fetched under its own name, and it reads as it does here');
 {
   const HOSTS = 'src/hosts.js', { HostManager } = require(path.join(REPO, HOSTS)), CX = require(path.join(REPO, 'src/harnesses/codex.js'));
-  const FAR = path.join(HOME, 'far'), farDay = path.join(FAR, '.codex', 'sessions', '2026', '12', '22'), COPIES = path.join(REPO, 'data', 'remote-jsonl');   // the copies' folder is the tree's own (the finder's root); each leg's under a host id of this run, removed at the end
+  const FAR = path.join(HOME, 'far'), farDay = path.join(FAR, '.codex', 'sessions', '2026', '12', '22'), COPIES = path.join(REPO, 'data', 'remote-jsonl');   // the copies' folder is the running tree's (the finder's root), here this run's own
   const sh = (cmd) => execFileSync('sh', ['-c', cmd], { env: { PATH: process.env.PATH, HOME: FAR }, cwd: FAR, maxBuffer: 64 * 1048576 });
   const farLay = (files) => { fs.rmSync(farDay, { recursive: true, force: true }); fs.mkdirSync(farDay, { recursive: true }); for (const f of files) { const [n, text] = Array.isArray(f) ? f : [f, textOf(f)]; fs.writeFileSync(path.join(farDay, n), text); } };
   const inWorker = () => new Promise((res, rej) => { const w = new Worker(`require('node:worker_threads').parentPort.postMessage(require(${JSON.stringify(path.join(REPO, ADAPTER))}).codexConversationFiles(${JSON.stringify(ONE)}))`, { eval: true }); w.once('message', (m) => { res(m); w.terminate(); }); w.once('error', rej); });
@@ -563,6 +614,14 @@ console.log('— ⑮ what it cost: the requests of all its files, each once, und
   const far = execFileSync(process.execPath, [path.join(REPO, 'data/bin/vibespace-usage-scan')], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME, VIBESPACE_USAGE_CURSOR: path.join(HOME, 'scan-cursor.json') } }).split('\n').filter(Boolean);
   ok(want.length === new Set(want).size && rows(hub.events).join() === want.join() && rows(far).join() === want.join(), `${want.length} requests in ${names.length} files, none twice: the hub's own walk and the one a paired machine without an agent runs`, { want, hub: rows(hub.events), far: rows(far) });
   ok(walk(require(path.join(REPO, WALK)), hub.cursors).events.length === 0, 'a second walk adds nothing');
+  // THE RISK TAKEN, PLANTED: a request is known by the conversation and its running total (the page's own key), so one after a take-back whose
+  // total is, to the token, a taken-back one's has that one's id. The ledger keeps one row of an id: it counts less there, never more
+  const until = JSON.parse(FIX[A3][0]).payload.history_base.end_ordinal_exclusive, gone = FIX[A1].map((l) => JSON.parse(l)).filter((r) => r.ordinal >= until && total(r) != null).at(-1);
+  let planted = false; const same = FIX[A3].map((l) => { const r = JSON.parse(l); if (!planted && total(r) != null) { planted = true; r.payload.info.total_token_usage.total_tokens = total(gone); } return JSON.stringify(r); }).join('\n') + '\n';
+  await lay([A1, [A3, DAY, same]]);
+  const ids = walk(require(path.join(REPO, WALK))).events.map((l) => JSON.parse(l)).filter((e) => e.be === 'codex').map((e) => e.rid);
+  ok(planted && ids.filter((id) => id === `cx:${ONE}:${total(gone)}`).length === 2 && new Set(ids).size === ids.length - 1, `the risk taken, planted: a request after the take-back that ends at the same running total (${total(gone)}) as a taken-back one bears its id, and is counted once`, ids);
+  await lay(names);
   const red = rows(walk(copyOf(WALK, '(?:_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\\.jsonl', '\\.jsonl', 'one id alone')).events);
   ok(red.length === want.length - 7 && red.every((r) => want.includes(r)), `RED (a name with two ids is nobody's): ${want.length - red.length} requests after a take-back are never counted`, red);
 }

@@ -42,13 +42,19 @@ try {
   // ① src/hosts.js _fetchRemoteByFindOnce: the transcript probe (judged as `_ssh` judges: any non-zero end is a rejection)
   console.log('① the transcript probe (src/hosts.js _fetchRemoteByFindOnce): a form\'s failure, and «nothing found», end 0 — never «host unreachable»');
   {
-    const H = src('src/hosts.js'), probeTpl = (t) => /const probe = (`[^`]*`);/.exec(t)[1];
+    const H = src('src/hosts.js'), probeOf = (t) => new Function('root', 'findExpr', 'later', `${/const pick = later [^\n]*\n *const probe = `[^`]*`;/.exec(t)[0]}\nreturn probe;`);   // the text as the product builds it: the first file alone, or (`later`) every name of a conversation of several files
     const TAKEN = anchored(H, /const probe = `f=\$\(find \$\{root\} \$\{findExpr\}[^`]*`;/, "const probe = `f=$(find ${root} ${findExpr} 2>/dev/null | sort | head -1); [ -n \"$f\" ] && { stat -c '%s %Y' \"$f\" 2>/dev/null || stat -f '%z %m' \"$f\"; } && echo \"$f\"`;", 'the probe as taken');   // stale-pins: kept — the RED restores the taken probe
-    const p = file('projects/x/abc.jsonl'), at = (t, name, bin) => run(evalTpl(probeTpl(t), ['root', 'findExpr'], ['"$HOME"/projects', `-name '${name}'`]), bin);
+    const p = file('projects/x/abc.jsonl'), at = (t, name, bin, later = null) => run(probeOf(t)('"$HOME"/projects', `-name '${name}'`, later), bin);
     const n = at(H, 'abc.jsonl', NOC), b = at(H, 'abc.jsonl', BSD), g = at(H, 'abc.jsonl', null), none = at(H, 'none.jsonl', NOC);
     ok(n.code === 0 && lines(n.out)[0] === `${BYTES.length} 0` && lines(n.out)[1] === p, `a stat without -c: the probe ends 0 with «${lines(n.out)[0]}» (the size by wc, the time unknown) and the path`, n);
     ok(b.code === 0 && lines(b.out)[0] === `${BYTES.length} ${mtimeOf(p)}` && g.code === 0 && lines(g.out)[0] === `${BYTES.length} ${mtimeOf(p)}`, `a BSD stat (-f with a format) and this machine's own: «size mtime» read from the form that answers`, { b, g });
     ok(none.code === 0 && none.out === '', 'NOTHING FOUND ends 0 with no answer (the road\'s «gone remotely»), never a rejection', none);
+    // B-437e unit 1 B3: a conversation of several files — the first one's facts as ever, then every name of it, one a line, in every stat form
+    const several = [file('projects/y/rollout-1-abcd.jsonl'), file('projects/y/rollout-2-abcd_ef01.jsonl', 'another\n')], every = [NOC, BSD, null].map((bin) => at(H, 'rollout-*abcd*.jsonl', bin, 'abcd_')), first = at(H, 'rollout-*abcd*.jsonl', null);
+    const want = (time) => [`${BYTES.length} ${time}`, several[0]].join(), facts = (r) => lines(r.out).filter((l) => l[0] !== '+').slice(0, 2).join(), names = (r) => lines(r.out).filter((l) => l[0] === '+').map((l) => l.slice(1)).join();
+    ok(every.every((r) => r.code === 0 && names(r) === several.join()) && facts(every[0]) === want(0) && [every[1], every[2]].every((r) => facts(r) === want(mtimeOf(several[0]))) && names(first) === '' && facts(first) === facts(every[2]), 'several files of one conversation: the first one\'s size, time and path as every form gives them, then both names; a conversation of one file is asked for the first name alone', { every, first });
+    const only = at(H, 'rollout-2-*.jsonl', NOC, 'abcd_'), nothing = at(H, 'none.jsonl', BSD, 'abcd_');
+    ok(only.code === 0 && names(only) === several[1] && facts(only) === '' && nothing.code === 0 && nothing.out === '', 'its first file gone from there: the other name alone, no facts; nothing found: no word, and no failure', { only, nothing });
     const tn = at(TAKEN, 'none.jsonl', NOC);
     ok(tn.code !== 0, `RED (the probe as taken): «nothing found» ended ${tn.code} — _ssh rejects it and the catch says «host unreachable»`, tn);
     if (PREMISE) { const tc = at(TAKEN, 'abc.jsonl', NOC); ok(tc.code !== 0, `RED (the probe as taken): a stat without -c ended ${tc.code} — read as «host unreachable» for a machine that answered`, tc); }
