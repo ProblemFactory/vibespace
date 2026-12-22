@@ -45,6 +45,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   let busy = false;                // ONE step at a time a hub
   const held = new Map();          // account → why: its run is held (a held account gives up the running place, r10363 (4))
   const heldWords = new Map();     // U3c unit C (C1): account → the hold's own words (the account's refusal, another party's text) — the page's line
+  const heldSince = new Map();     // 主开发 r15475: account → when its hold was met, on the clock that only rises (a hub's own hold is tried again an hour later)
   const retryUntil = new Map();    // C4: account → the instant its SELF hold is lifted (the state carries it too: a restart reads it back)
   const goneSet = new Set();       // C4: accounts whose run ended «account-gone» in this process (nothing written: no folder) — never taken again
   const done = new Set();          // accounts whose run has ended (its end line written)
@@ -59,7 +60,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   /** the step's ONE door to the state's write: refused (not landed) for an account dropped since the step began — the step ends there */
   const writeState = (a, st, o) => (droppedSince(a) ? Promise.resolve(false) : store.oldMailWrite(a, st, o));
   /** every mark this process keeps of an account's run, forgotten (a drop, or a step that outlived its account's drop) */
-  function forget(a) { held.delete(a); heldWords.delete(a); retryUntil.delete(a); goneSet.delete(a); done.delete(a); doneAnswer.delete(a); owners.delete(a); if (running === a) running = null; }
+  function forget(a) { held.delete(a); heldWords.delete(a); heldSince.delete(a); retryUntil.delete(a); goneSet.delete(a); done.delete(a); doneAnswer.delete(a); owners.delete(a); if (running === a) running = null; }
   const asks = [];                 // the hub's calls of this run in the last minute (its six), each at the instant it is KNOWN SENT BY — r11839 M4 below
   /** 主开发 r11839 M4 — SIX CALLS IN ANY MINUTE OF THE INSTANTS THEY LEAVE, FOR THE RUN's OWN DOORS (the ask, the live read, the read owed
    *  before an ask): a call is counted at the instant its door ANSWERED. The adapter may send a call seconds after the door was entered (its
@@ -74,7 +75,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
   const stamp = (t, k) => { for (let i = 0; i < k; i++) asks.push(t); };
   const restamp = (t0, k, t1) => { let left = k; for (let i = 0; i < asks.length && left > 0; i++) if (asks[i] === t0) { asks[i] = t1; left--; } stamp(t1, left); };   // a stamp the minute already let go is put back at the answer
   let made = 0;                    // r11390 (6): the calls THIS RUN made to the provider since its start (a person's opens not among them) — the engine's tick reads it to take at most one step that reaches the provider a tick
-  const hold = (account, why, words) => { held.set(account, why); heldWords.set(account, words ? String(words) : null); return { hold: why, ...(words ? { words } : {}) }; };
+  const hold = (account, why, words) => { held.set(account, why); heldSince.set(account, tick()); heldWords.set(account, words ? String(words) : null); return { hold: why, ...(words ? { words } : {}) }; };
   /** C4 (主开发 r11120; r10434 (iv)): A HOLD MET with the state as it stands. A SELF hold (a rate, an odd reply whose live read was refused,
    *  a refresh that failed, a pace that gave up) writes its count and the instant it is lifted INTO THE STATE (landed before anything more
    *  is asked; a restart reads both back, with the streak's first meeting), or — at a meeting of such holds, whichever they were, with no
@@ -87,13 +88,13 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     const rv = OMR.retryVerdict({ why, tries: prev, waitMs, now: now(), since });
     if (rv.none) return hold(account, why, words);
     const { retry: _r, ...rest } = st;
+    if (rv.retry) retryUntil.set(account, rv.retry.until);   // r15475: BEFORE the write — a state the storage refuses holds as the storage's, tried again an hour on (hubRetryDue), and never before the wait the vendor stated
     if (rv.end) {
       if (!(await writeState(account, { ...rest, ended: why }, { land: true }))) return hold(account, 'store-error');
       held.delete(account); heldWords.delete(account); retryUntil.delete(account); done.add(account); if (running === account) running = null;
       return { ended: why, tries: prev + 1 };   // r11975: the streak's real count of meetings (the sixth or later)
     }
     if (!(await writeState(account, { ...rest, retry: rv.retry }, { land: true }))) return hold(account, 'store-error');
-    retryUntil.set(account, rv.retry.until);
     return { ...hold(account, why, words), retry: rv.retry };
   }
   // r11290 Q2: THIS HUB's MARK may be handed as a door, read at the first owner check (a hub with no kernel process table lists its processes
@@ -291,7 +292,18 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
    *  lifts its hold: the next step judges again (the owner, the state) and may ask */
   function lift(account) { const a = String(account); held.delete(a); heldWords.delete(a); }
   /** C4: a SELF hold whose instant has come — the caller lifts it (the next step asks again, the state's count read back) */
-  function retryDue(account) { const a = String(account), u = retryUntil.get(a); return held.has(a) && u !== undefined && now() >= u; }
+  function retryDue(account) { const a = String(account), u = retryUntil.get(a); return held.has(a) && OMR.SELF_HOLDS.includes(held.get(a)) && u !== undefined && now() >= u; }   // r15475: a SELF hold's alone — the instant of one lifted before stays in the map, and lifted every later hold of another kind (the account's refusal, the store) at every tick
+  /** 主开发 r15475: a hold of the HUB's OWN that can pass (its disk, its storage) met an hour ago or more, and no wait the vendor stated still to
+   *  come (a rate met while the state could not be written; an instant further ahead than the longest wait there is, a day, was written before
+   *  the wall clock was set back and holds nothing) — the engine's tick looks at the disk itself, and lifts or renews; the storage's is
+   *  lifted, the next step being the try */
+  function hubRetryDue(account) {
+    const a = String(account), left = retryUntil.has(a) ? retryUntil.get(a) - now() : 0;
+    if (left > 0 && left <= OMR.RETRY_MAX_WAIT_MS) return false;
+    return held.has(a) && heldSince.has(a) && OMR.hubRetryDue(held.get(a), tick() - heldSince.get(a));
+  }
+  /** …looked at and still so: held on under the name it has now, an hour from this look (an account no longer held: nothing) */
+  function renew(account, why) { const a = String(account); if (held.has(a)) hold(a, why); }
   /** B6 (r11120): a PERSON's own read of the provider (an open while the run waits its turn) goes at once and is counted in the SAME minute:
    *  the engine tells the driver each such call, and the run's next ask waits for the room it took. → `landed()`: the caller calls it when
    *  that read ANSWERED — its calls move to that instant (r11839 M4: never a send later than the stamp) */
@@ -305,7 +317,7 @@ function createOldMailRuns({ files, self, verdictOf, now = () => Date.now(), mon
     forget(a);
     return store.oldMailDrop(a);
   }
-  return { step, lift, retryDue, drop, noteCall, close, callsMade: () => made, runningNow: () => running, heldOf: (a) => held.get(String(a)) || null,
+  return { step, lift, retryDue, hubRetryDue, renew, drop, noteCall, close, callsMade: () => made, runningNow: () => running, heldOf: (a) => held.get(String(a)) || null,
     holdOf: (a) => (held.has(String(a)) ? { why: held.get(String(a)), words: heldWords.get(String(a)) || null } : null), doneOf: (a) => done.has(String(a)), ownerOf: (a) => owners.get(String(a)), callsLastMinute: () => { const t = tick(); return asks.filter((x) => x > t - 60e3).length; } };
 }
 

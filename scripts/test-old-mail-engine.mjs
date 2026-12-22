@@ -967,7 +967,64 @@ console.log('㉑ r11839 M4: six calls in ANY minute of the instants they LEAVE �
   ok(red.vB.asked !== undefined && red.worst === 7, `RED (the calls stamped at the ask's START — 4a286acee): the next ask goes while the late call is still in the minute — ${red.worst} calls in one minute of send instants`, { vB: red.vB, worst: red.worst });
 }
 
-for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 19, label: '' })) ok(c.pass, c.name, c.detail);
+console.log('㉒ 主开发 r15475: a hold of the hub\'s own is due an hour after it was met; an earlier self hold\'s instant never lifts a later hold of another kind');
+{
+  // the engine's tick stood in: a hold whose time came is lifted, then one step (`mono` = the clock that only rises, `now` = the wall)
+  const legOf = async (mod, replies, { ticks, stepMs, wallBack = false, refuseState = false }) => {
+    const dir = tmp('hub-hold'), o = openStore(dir), clock = { t: 5e6 }, b = box(['kept', 'kept']);
+    const d = doors(b); let k = 0;
+    d.ask = async (id) => { b.asked[id] = (b.asked[id] || 0) + 1; const r = replies[Math.min(k++, replies.length - 1)]; if (r.ok) b.kept.add(id); return r; };
+    const files = Object.create(o.st);
+    if (refuseState) files.oldMailWrite = (a, st, opts) => (opts && opts.land ? Promise.resolve(false) : o.st.oldMailWrite(a, st, opts));   // the state's awaited writes do not land (leg ⑤'s form)
+    const R = runsOf(mod, { files, self: markA, verdictOf: verdicts(new Set([1001])), now: () => (wallBack ? 9e9 - clock.t : clock.t), mono: () => clock.t, firstAskAfterMs: 0 });
+    await startState(o.st);
+    const at = [], dues = [], t0 = clock.t;
+    for (let i = 0; i < ticks; i++) {
+      const due = R.retryDue(ACC) || R.hubRetryDue(ACC);
+      if (due) { dues.push(clock.t - t0); R.lift(ACC); }
+      const asks0 = total(b);
+      await R.step(ACC, d);
+      if (total(b) > asks0) at.push(clock.t - t0);
+      clock.t += stepMs;
+    }
+    const held = R.heldOf(ACC); shut(o);
+    return { at, dues, held, asks: total(b) };
+  };
+  const HOUR = 3600e3, TEN = 600e3;
+  // a disk with no room at the first two asks, then room: asked again at the hour and never between, on the clock that only rises
+  const low = [{ hold: 'disk-low' }, { hold: 'disk-low' }, { ok: true }];
+  const real = await legOf(E, low, { ticks: 13, stepMs: TEN, wallBack: true });
+  ok(J(real.at) === J([0, HOUR, 2 * HOUR]) && J(real.dues) === J([HOUR, 2 * HOUR]) && real.held === null,
+    `a disk nearly full is looked at again after an hour, and an hour after that — thirteen ticks ten minutes apart, the wall clock running BACK, ${real.asks} looks (${real.at.map((x) => x / 60e3).join(', ')} min); with room the run goes on by itself`, real);
+  const noHour = copy('    return held.has(a) && heldSince.has(a) && OMR.hubRetryDue(held.get(a), tick() - heldSince.get(a));\n', '    return false;\n', 'the hub\'s own hold never tried again (10d5caab2)', 'hub-hold-for-ever');
+  const redHour = await legOf(noHour, low, { ticks: 13, stepMs: TEN, wallBack: true });
+  ok(J(redHour.at) === J([0]) && redHour.held === 'disk-low', `RED (10d5caab2: the hold stands until the hub's next start): two hours on, the disk has room and the run still holds under «${redHour.held}», one look in all`, redHour);
+  // a minute's rate, then (its instant passed) the sign-in dead: a person's hold stands over every later tick
+  const mixed = [REPLY.rate, { status: 401 }];
+  const stands = await legOf(E, mixed, { ticks: 12, stepMs: TEN });
+  ok(stands.asks === 2 && stands.held === 'signin-dead' && stands.dues.length === 1, `a rate hold lifted at its instant, then the sign-in dead: held as the person's — ${stands.asks} asks over twelve ticks, nothing more asked of the provider`, stands);
+  const stale = copy("return held.has(a) && OMR.SELF_HOLDS.includes(held.get(a)) && u !== undefined && now() >= u; }", "return held.has(a) && u !== undefined && now() >= u; }", 'an instant read for any hold (10d5caab2)', 'stale-instant');
+  const redStale = await legOf(stale, mixed, { ticks: 12, stepMs: TEN });
+  ok(redStale.asks > 5 && redStale.dues.length > 5, `RED (10d5caab2: the passed instant read for ANY hold): the dead sign-in is asked again at every tick — ${redStale.asks} asks over the same twelve ticks`, redStale);
+  // the vendor states a wait of six hours while the state cannot be written: held as the storage's, and still never asked before those six hours
+  const stated = [{ ...REPLY.rate, retryAfterSec: 6 * 3600 }, { ok: true }];
+  const six = await legOf(E, stated, { ticks: 14, stepMs: HOUR / 2, refuseState: true });
+  ok(J(six.at) === J([0, 6 * HOUR]) && J(six.dues) === J([6 * HOUR]), `a rate's stated wait stands though its count could not be written: asked again at ${six.at.map((x) => x / HOUR).join(' and ')} h, not at the first hour`, six);
+  const early = copy('    if (left > 0 && left <= OMR.RETRY_MAX_WAIT_MS) return false;\n', '', 'the storage\'s hour alone', 'stated-wait-lost');
+  const redSix = await legOf(early, stated, { ticks: 14, stepMs: HOUR / 2, refuseState: true });
+  ok(J(redSix.at.slice(0, 2)) === J([0, HOUR]), `RED (the storage's hour alone): the provider that said six hours is asked again after ${redSix.at[1] / HOUR}`, redSix);
+  // looked at by the caller and still so: held on under the name it has now, an hour from that look; an account no longer held stays so
+  { const dir = tmp('renew'), o = openStore(dir), clock = { t: 5e6 }, b = box(['kept']), d = doors(b);
+    d.ask = async () => ({ hold: 'disk-low' });
+    const R = runsOf(E, { files: o.st, self: markA, verdictOf: verdicts(new Set([1001])), now: () => clock.t, mono: () => clock.t, firstAskAfterMs: 0 });
+    await startState(o.st); await R.step(ACC, d);
+    clock.t += HOUR; const due1 = R.hubRetryDue(ACC); R.renew(ACC, 'disk-unread');
+    const name = R.heldOf(ACC), due2 = R.hubRetryDue(ACC); clock.t += HOUR; const due3 = R.hubRetryDue(ACC);
+    R.lift(ACC); R.renew(ACC, 'disk-low'); const lifted = R.heldOf(ACC); shut(o);
+    ok(due1 && name === 'disk-unread' && !due2 && due3 && lifted === null, 'a hold renewed takes its new name and a new hour; one lifted is never brought back by a late look', { due1, name, due2, due3, lifted }); }
+}
+
+for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 22, label: '' })) ok(c.pass, c.name, c.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 report();

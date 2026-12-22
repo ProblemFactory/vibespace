@@ -825,6 +825,12 @@ console.log('⑭ U3c unit C: the hold classes, the retry verdict (C4), the state
   ok(['signin-dead', 'scope-narrowed', 'limit-set', 'state-unreadable', 'account-refused'].every((h) => P.has(h)) && ['rate-minute', 'rate-day', 'account-unanswered'].every((h) => S.has(h))
     && [...P].every((h) => !S.has(h)) && ['another-hub', 'owner-unreadable', 'store-error', 'vault-locked', 'disk-low'].every((h) => !P.has(h) && !S.has(h)) && [...P, ...S].every((h) => M.HOLDS.includes(h) || h === 'state-unreadable'),
     'the hold classes: a person\'s five (r10434 (iv)), the ones that lift by themselves (a rate, an odd reply whose live read was refused), the hub\'s own in neither', { P: [...P], S: [...S] });
+  // 主开发 r15475: A HOLD OF THE HUB's OWN THAT CAN PASS is tried again once an hour; every other hold is none of this rung's, each by name
+  { const HOUR = 3600e3, H = M.HUB_RETRY_HOLDS, others = M.HOLDS.filter((h) => !H.includes(h));
+    ok(J([...H].sort()) === J(['disk-low', 'disk-unread', 'store-error']) && J([...M.DISK_HOLDS].sort()) === J(['disk-low', 'disk-unread']) && H.every((h) => M.HOLDS.includes(h) && !P.has(h) && !S.has(h)) && M.HUB_RETRY_MS === HOUR
+      && H.every((h) => M.hubRetryDue(h, HOUR) === true && M.hubRetryDue(h, HOUR - 1) === false && M.hubRetryDue(h, undefined) === false && M.hubRetryDue(h, NaN) === false)
+      && others.length > 0 && [...others, 'state-unreadable', undefined].every((h) => M.hubRetryDue(h, 999 * HOUR) === false),
+      `r15475: the hub's own holds that can pass (${H.length}) are due an hour after they were met, never a millisecond before nor on a time not known; none of the other ${others.length} ever is (a person's, a self-lifting one's, another hub's)`, { H, others }); }
   const MIN = 60e3, t0 = 1e9;
   // r11970 (B): A STREAK WALKED BY ITS OWN CLOCK — each meeting at the instant the one before lifts; `classes` = the hold met at each
   // meeting (the last repeats), `lifts` = the instant the vendor answers again (the walk goes on there), `waitMs` = a stated wait
@@ -895,11 +901,16 @@ console.log('⑭ U3c unit C: the hold classes, the retry verdict (C4), the state
   const say = (v) => C.oldMailLineText(v, { vendor: 'Gmail' });   // the page hands the account's vendor (§83: the shared file spells none)
   ok(say({ line: 'hold', why: 'signin-dead' }) === 'Older mails wait: sign in to this account again to fetch their full text.'
     && say({ line: 'hold', why: 'scope-narrowed' }) === "Older mails wait: this account's access no longer covers reading mail."
-    && say({ line: 'hold', why: 'limit-set' }) === 'Older mails wait while a storage limit is set; remove it to keep their full text.'
     && say({ line: 'hold', why: 'state-unreadable' }) === 'Older mails are paused: their progress could not be read.'
     && say({ line: 'hold', why: 'account-refused', words: 'Mail service not enabled' }) === "Gmail refuses this account's older mail texts: “Mail service not enabled”."
     && say({ line: 'hold', why: 'rate-minute' }) === '' && say({ line: 'hold', why: 'another-hub' }) === '',
-    'C1: a person\'s hold, its own sentence (the refusal with the vendor\'s words); a hold that lifts by itself and the hub\'s own say nothing');
+    'C1: a person\'s hold, its own sentence (the refusal with the vendor\'s words); a hold that lifts by itself and another hub\'s say nothing');
+  ok(say({ line: 'wait', why: 'limit-set' }) === 'Older mails wait while a storage limit is set; remove it to keep their full text.'
+    && say({ line: 'wait', why: 'disk-low' }) === "Older mails wait: this server's disk is nearly full. They go on by themselves once there is room; it is checked every hour."
+    && say({ line: 'wait', why: 'disk-unread' }) === "Older mails wait: the free space of this server's disk could not be read. It is tried again every hour."
+    && say({ line: 'wait', why: 'store-error' }) === 'Older mails wait: this server could not read or write its storage. It is tried again every hour.'
+    && ['vault-locked', 'account-changed', 'another-hub', 'rate-minute', 'signin-dead'].every((w) => say({ line: 'wait', why: w }) === '') && M.HUB_RETRY_HOLDS.every((w) => say({ line: 'wait', why: w }) !== ''),
+    'r15475: a WAIT, its own sentence — the storage limit, the disk nearly full, the disk not read, the storage that failed; every hold tried again by the hour has its words (so «every hour» is true), and nothing else is said as a wait');
   ok(say({ line: 'end', kept: 1200, refused: 0 }) === 'The full text of 1,200 older mails was fetched.' && say({ line: 'end', kept: 1, refused: 3 }) === 'The full text of 1 older mail was fetched. Gmail refused 3 older mails; they keep the text they had.',
     'C2: the end lines, the refused one only where mails were refused');
   const stopLine = say({ line: 'end', kept: 40, refused: 2, stopped: 'rate' });
@@ -920,18 +931,23 @@ console.log('⑭b r11839 M2: the end line marked seen only where it was drawn vi
   ok(stepOf(C, { open: false, seenRead: true }) === D(true, false) && stepOf(C, { open: true, seenRead: true }) === D(true, true),
     'M2: an END line drawn into a FOLDED section is put on the page hidden and writes NO seen mark; drawn into an OPEN one (the first draw after the unfold, or the press itself) it is marked');
   ok(stepOf(C, { open: true, seenRead: true, seen: '3/0' }) === D(false, false) && stepOf(C, { open: false, shownHere: true, seenRead: true }) === D(true, false) && stepOf(C, { open: true, seenRead: false }) === D(true, false)
-    && stepOf(C, { open: true, seenRead: true }, { line: 'hold', why: 'limit-set' }) === D(true, false) && stepOf(C, { open: false, seenRead: true }, { line: 'working', perMin: 3, figure: null }) === D(true, false),
-    'M2: a line seen before draws nothing; one drawn visible in this tab stands for the tab\'s life; a list never read writes nothing whole over the hub\'s; a hold and the working line are never marked');
+    && stepOf(C, { open: true, seenRead: true }, { line: 'hold', why: 'signin-dead' }) === D(true, false) && stepOf(C, { open: true, seenRead: true }, { line: 'wait', why: 'limit-set' }) === D(true, false) && stepOf(C, { open: false, seenRead: true }, { line: 'working', perMin: 3, figure: null }) === D(true, false),
+    'M2: a line seen before draws nothing; one drawn visible in this tab stands for the tab\'s life; a list never read writes nothing whole over the hub\'s; a hold, a wait (r15475) and the working line are never marked');
   const foldedMarks = MUT.load(CREL, anchored(CSRC, "  if (!open) return { draw: true, mark: false };   // a folded section: hidden — never seen, nothing written\n", '', 'the mark at any draw (unit C as lined, 4a286acee)'), 'omr-seen-folded');
   ok(stepOf(foldedMarks, { open: false, seenRead: true }) === D(true, true), 'RED (the mark written at any draw — 4a286acee): a FOLDED section\'s hidden end line is marked seen, never shown again');
   const VREL = 'src/lib/channel-groups-view.js', VSRC = fs.readFileSync(path.join(REPO, VREL), 'utf8');
   const V = await import(pathToFileURL(path.join(REPO, VREL)).href);
   const needOf = (mod, v) => mod.oldMailNeedsYou(v);
-  ok(needOf(V, { line: 'hold', why: 'limit-set' }) === true && needOf(V, { line: 'hold', why: 'account-refused', words: 'x' }) === true && needOf(V, END) === false && needOf(V, { line: 'working', perMin: 3 }) === false && needOf(V, null) === false
+  ok(needOf(V, { line: 'hold', why: 'signin-dead' }) === true && needOf(V, { line: 'hold', why: 'account-refused', words: 'x' }) === true && needOf(V, END) === false && needOf(V, { line: 'working', perMin: 3 }) === false && needOf(V, null) === false
     && V.accountFoldDefault({ needN: 1, dot: 'ok' }) === false && V.accountFoldDefault({ needN: 0, dot: 'ok' }) === true,
     'M2: a hold a PERSON must lift counts as the account needing the person (its section opens at its first draw, its folded head counts it); the working line and an end line stay quiet');
   const VQ = await import(pathToFileURL(MUT.write(VREL, anchored(VSRC, "export function oldMailNeedsYou(v) { return !!v && typeof v === 'object' && v.line === 'hold'; }", 'export function oldMailNeedsYou(v) { return false; }', 'a hold drawn only into a hidden place (4a286acee)'), 'omr-hold-quiet')).href);
-  ok(needOf(VQ, { line: 'hold', why: 'limit-set' }) === false, 'RED (4a286acee — the hold not counted): a person\'s hold is drawn only into a folded section that nothing opens');
+  ok(needOf(VQ, { line: 'hold', why: 'signin-dead' }) === false, 'RED (4a286acee — the hold not counted): a person\'s hold is drawn only into a folded section that nothing opens');
+  // 主开发 r15475: A WAIT NEEDS NOBODY — a storage limit is the person's own choice, the disk and the storage are the hub's
+  const waits = ['limit-set', ...M.HUB_RETRY_HOLDS].map((why) => ({ line: 'wait', why }));
+  const VW = await import(pathToFileURL(MUT.write(VREL, anchored(VSRC, "typeof v === 'object' && v.line === 'hold'; }", "typeof v === 'object' && (v.line === 'hold' || v.line === 'wait'); }", 'a wait counted as the account needing the person (10d5caab2\'s limit line)'), 'omr-wait-needs')).href);
+  ok(waits.length === 4 && waits.every((v) => needOf(V, v) === false) && waits.every((v) => needOf(VW, v) === true),
+    'r15475: while older mails WAIT (a storage limit, the disk nearly full or not read, the storage) no account «needs attention» for it; RED (the wait counted): every such account\'s head says it needs the person — the false alarm');
   const PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
   ok(PANEL.split('if (oldMailNeedsYou(a.oldMail)) needN++;').length === 2 && PANEL.split('if (!nowFolded && a.oldMail && !accountsPartFolded && chanCaps.oldMailLineText(a.oldMail, { t })) oldMailLineShown(a.id, a.oldMail, true);').length === 2,
     'M2 wired in the panel: the hold counted into the section\'s need; the section\'s unfolding press marks the line it shows — only a line with words (r11970)');

@@ -10,12 +10,14 @@
 //   ① THE START (C5): each account given its state by the run's own road (the store's ledger), the first ask after its own live pass
 //   ② THE WORKING LINE (C3) on A's own page while the run works (its second conversation's read HELD by the suite's mark)  pictures 1 (en), 2 (zh)
 //   ③ B — the names that cannot be read: no line on its page, not one read of its conversations
-//   ④ A HOLD A PERSON MUST LIFT (r11839 M2): a storage limit set (the suite's own switch of the setting) — A's line says it, the hold is
-//      the ACCOUNT needing the person: its section opens by itself at the page's first draw, and folded its head counts it      pictures 3, 4
+//   ④ A HOLD A PERSON MUST LIFT (r11839 M2): the second conversation's read refused for its scope — A's line says it, the hold is the
+//      ACCOUNT needing the person: its section opens by itself at the page's first draw, and folded its head counts it          pictures 3, 4
+//   ④b A WAIT NEEDS NOBODY (主开发 r15475): a storage limit set (the suite's own switch of the setting) — A's section stays folded and its
+//      head says nothing of it; the press that unfolds it shows the line                                                       pictures 5, 6
 //   ⑤ THE END LINE (C2) WHILE A's SECTION IS FOLDED (r11839 M2): the limit removed, A's run ends — the folded section holds the line
 //      hidden and NO seen mark is written; the press that unfolds it shows «The full text of 3 older mails was fetched.» and marks it
-//                                                                                                                         pictures 5, 6
-//   ⑥ SEEN ONCE: the next page draws no end line                                                                          picture 7 (en)
+//                                                                                                                         pictures 7, 8
+//   ⑥ SEEN ONCE: the next page draws no end line                                                                          picture 9 (en)
 // Shots: the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder; <n>-<scene>-<lang>.png, run.log.
 // Requires google-chrome (SKIP without). Run: node scripts/test-old-mail-scene-chrome.mjs
 import { execSync } from 'node:child_process';
@@ -53,6 +55,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 process.on('exit', () => { try { fs.writeFileSync(path.join(SHOTS, 'run.log'), TRANSCRIPT.join('\n') + '\n'); } catch { } });
 const DONE = path.join(ROOT, 'seeded.json'), HOLD2 = path.join(ROOT, 'hold-second-read'), CALLS = path.join(ROOT, 'run-calls.ndjson'), PRELOAD = path.join(ROOT, 'old-mail-scene-preload.cjs');
 const LIMIT = path.join(ROOT, 'storage-limit-set');   // r11839 M2: while this file stands the hub reads a storage limit (64 MB) — the suite's own switch of the setting
+const NARROW = path.join(ROOT, 'second-read-refused');   // r15475: while this file stands the second conversation's read is refused for its scope — a hold a person must lift
 const STUB = path.join(ROOT, 'stub'); fs.mkdirSync(STUB, { recursive: true });
 fs.writeFileSync(path.join(STUB, 'mode.json'), JSON.stringify({ email: 'member.a@example.invalid', refresh: 'ok', expiresIn: 3600 }));
 // the hub's Google client by the env rung (no presets file written or named)
@@ -63,7 +66,7 @@ fs.writeFileSync(HOLD2, 'held by the suite until its working-line pictures\n');
 fs.writeFileSync(PRELOAD, `'use strict';
 const Module = require('module'), path = require('path'), fs = require('fs'), http = require('http');
 const WT = process.cwd(), ENG = path.join(WT, 'src/server/channels-engine.js');
-const DONE = ${JSON.stringify(DONE)}, HOLD2 = ${JSON.stringify(HOLD2)}, CALLS = ${JSON.stringify(CALLS)}, LIMIT = ${JSON.stringify(LIMIT)};
+const DONE = ${JSON.stringify(DONE)}, HOLD2 = ${JSON.stringify(HOLD2)}, CALLS = ${JSON.stringify(CALLS)}, LIMIT = ${JSON.stringify(LIMIT)}, NARROW = ${JSON.stringify(NARROW)};
 const sleep = (ms) => new Promise((z) => setTimeout(z, ms));
 const b64u = (s) => Buffer.from(s, 'utf-8').toString('base64url');
 const HTML = '<html><body><h2>Your parking is confirmed</h2><p>Booking <b>P-123</b>.</p></body></html>';
@@ -84,6 +87,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (cid) {
       if (cid === 'thr_old_0002') while (fs.existsSync(HOLD2)) await sleep(100);
       fs.appendFileSync(CALLS, JSON.stringify({ at: Date.now(), path: p, token: tok.slice(-6) }) + '\\n');
+      if (cid === 'thr_old_0002' && fs.existsSync(NARROW)) return new Response(JSON.stringify({ error: { code: 403, message: 'Request had insufficient authentication scopes.', errors: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] } }), { status: 403, headers: { 'content-type': 'application/json' } });
       return new Response(JSON.stringify({ id: cid, historyId: '900', messages: MAILS[cid] }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (p === '/labels') { fs.appendFileSync(CALLS, JSON.stringify({ at: Date.now(), path: p, token: tok.slice(-6) }) + '\\n'); return new Response(JSON.stringify({ labels: [{ id: 'Label_7', name: 'Receipts', type: 'user' }] }), { status: 200, headers: { 'content-type': 'application/json' } }); }
@@ -245,14 +249,16 @@ try {
   const bReads = callsOf().filter((c) => c.path === '/threads/thr_old_0101').length;
   ok(vb && vb.card === true && vb.line === null && bReads === 0, `B's page says nothing of the run (a scope it can only hold), and its old conversation was never read (${bReads})`, vb);
 
-  console.log('④ a hold a person must lift (r11839 M2): the storage limit set — the account needing the person, open by itself, counted when folded');
-  fs.writeFileSync(LIMIT, 'a storage limit, set by the suite\n');
-  fs.rmSync(HOLD2, { force: true });   // the held read lands at the put under the limit: the run holds by «limit-set»
-  const LIMIT_WORDS = 'Older mails wait while a storage limit is set; remove it to keep their full text.';
+  console.log('④ a hold a person must lift (r11839 M2): the second conversation\'s read refused for its scope — the account needing the person, open by itself, counted when folded');
+  fs.writeFileSync(NARROW, 'refused by the suite\n');
+  fs.rmSync(HOLD2, { force: true });   // the held read goes on and is refused: the run holds by «scope-narrowed»
+  const LIMIT_WORDS = 'Older mails wait while a storage limit is set; remove it to keep their full text.', SCOPE_WORDS = "Older mails wait: this account's access no longer covers reading mail.";
+  const noFolds = () => evaljs("fetch('/api/user-state', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channelsPanelFolds: {} }) }).then((r) => r.ok)");   // no fold choice left from the presses before: the page's own default decides
+  const peekUntil = async (words) => { let p = null; for (let i = 0; i < 60 && !(p && p.line && p.line.text === words); i++) { await load('en'); p = await cardPeek(A); if (!(p && p.line && p.line.text === words)) await sleep(1000); } return p; };
   ok(verdictOf(await load('en')), 'the page loaded the app (en)');
-  await evaljs("fetch('/api/user-state', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channelsPanelFolds: {} }) }).then((r) => r.ok)");   // no fold choice left from the presses above: the page's own default decides
-  let hp0 = null; for (let i = 0; i < 60 && !(hp0 && hp0.line && hp0.line.text === LIMIT_WORDS); i++) { await load('en'); hp0 = await cardPeek(A); if (!(hp0 && hp0.line && hp0.line.text === LIMIT_WORDS)) await sleep(1000); }
-  ok(!!(hp0 && hp0.line && hp0.line.text === LIMIT_WORDS), 'the hold stands on A\'s page (the storage limit read as set)', hp0);
+  await noFolds();
+  const hp0 = await peekUntil(SCOPE_WORDS);
+  ok(!!(hp0 && hp0.line && hp0.line.text === SCOPE_WORDS), 'the hold stands on A\'s page (its access no longer covers reading mail)', hp0);
   // the page decides a section's fold at its FIRST draw and holds it (a need that comes later raises the folded head, it never opens the
   // list under the person's hand): the page that first saw the hold may have drawn A before it came — a fresh page draws it with the hold
   ok(verdictOf(await load('en')), 'a fresh page: its first draw already holds the hold');
@@ -265,8 +271,25 @@ try {
   ok(hf && hf.folded === true && /^1 need attention$/.test(hf.need), `M2: folded by a press, A's head still says it — «${hf && hf.need}»`, hf);
   await shot('4-hold-folded-en');
 
+  console.log('④b a wait needs nobody (主开发 r15475): the storage limit set — A\'s section stays folded, its head says nothing of it; the press that unfolds it shows the line');
+  fs.rmSync(NARROW, { force: true });
+  fs.writeFileSync(LIMIT, 'a storage limit, set by the suite\n');   // the storage setting changed = the person's act: the hold is lifted, and under a limit the run waits
+  await noFolds();
+  const lp0 = await peekUntil(LIMIT_WORDS);
+  ok(!!(lp0 && lp0.line && lp0.line.text === LIMIT_WORDS && lp0.line.kind === 'wait'), 'the wait stands on A\'s page (the storage limit read as set)', lp0);
+  ok(verdictOf(await load('en')), 'a fresh page: its first draw already holds the wait');
+  const lp = await cardPeek(A);
+  ok(lp && lp.card === true && lp.folded === true && lp.need === '' && lp.line && lp.line.kind === 'wait' && lp.line.visible === false,
+    `r15475: with a storage limit set A's section stays FOLDED by itself and its head asks nothing of the person («${lp && lp.need}»)`, lp);
+  await shot('5-limit-folded-en');
+  await pressHead(A); await sleep(500);
+  const lo = await cardPeek(A);
+  ok(lo && lo.folded === false && lo.line && lo.line.visible === true && lo.line.text === LIMIT_WORDS, `r15475: the press that unfolds A shows the one line — «${lo && lo.line && lo.line.text}»`, lo);
+  await shot('6-limit-line-en');
+  await pressHead(A); await sleep(500);   // folded again: ⑤'s end line comes while the section is folded
+
   console.log('⑤ the end line while A\'s section is folded (r11839 M2): drawn hidden, never marked seen; the press that unfolds it shows it and marks it');
-  fs.rmSync(LIMIT, { force: true });   // the person's act: the limit removed — the hold lifted, the run goes on to its end
+  fs.rmSync(LIMIT, { force: true });   // the limit removed: the run goes on to its end
   let endDisk = null; for (let i = 0; i < 360 && !(endDisk && endDisk.written === true); i++) { endDisk = st(A); if (!(endDisk && endDisk.written === true)) await sleep(500); }
   ok(!!(endDisk && endDisk.written === true), 'A\'s run ended: its end written in its state', endDisk && { kept: endDisk.kept, written: endDisk.written });
   ok(verdictOf(await load('en')), 'the page loaded the app (en)');
@@ -275,24 +298,24 @@ try {
   const seenFolded = await seenOf(A), fe2 = await cardPeek(A);
   ok(fe && fe.folded === true && fe.line && fe.line.kind === 'end' && fe.line.visible === false && fe2.line && fe2.line.visible === false && seenFolded === null,
     `M2: the end line drawn into the FOLDED section is hidden there and NOT marked seen (${J(seenFolded)}) — it is still owed`, { fe, seenFolded });
-  await shot('5-end-folded-en');
+  await shot('7-end-folded-en');
   await pressHead(A); await sleep(500);
   const fo = await cardPeek(A);
   let seenOpen = null; for (let i = 0; i < 20 && !seenOpen; i++) { seenOpen = await seenOf(A); if (!seenOpen) await sleep(250); }
   ok(fo && fo.folded === false && fo.line && fo.line.visible === true && fo.line.text === 'The full text of 3 older mails was fetched.' && typeof seenOpen === 'string' && seenOpen.length > 0,
     `C2 + M2: the press that unfolds A shows «${fo && fo.line && fo.line.text}» — and marks it seen then (${seenOpen})`, { fo, seenOpen });
   if (fo && fo.line && fo.line.visible) await evaljs(`(() => { const l = document.querySelector('.rail-panel-channels .chan-sec[data-adapter=${JSON.stringify(A)}] [data-chan-old-mail]'); if (l) l.scrollIntoView({ block: 'center' }); return true; })()`);
-  await shot('6-end-en');
+  await shot('8-end-en');
   const aReads = callsOf().filter((c) => /^\/threads\/thr_old_000[123]$/.test(c.path)), by = (c) => aReads.filter((x) => x.path === `/threads/${c}`).length;
-  ok(by('thr_old_0001') === 1 && (by('thr_old_0002') === 1 || by('thr_old_0002') === 2) && by('thr_old_0003') === 1,
-    `one read a conversation — the second once, or twice where its read was in flight when the limit was set (it landed at the put under the limit, kept nothing, and was asked again once the person removed it): ${aReads.map((c) => c.path).join(', ')}`);
+  ok(by('thr_old_0001') === 1 && by('thr_old_0002') === 2 && by('thr_old_0003') === 1,
+    `one read a conversation, and the second's twice — refused for its scope, then asked again once the limit was removed; not one more while the hold or the limit stood: ${aReads.map((c) => c.path).join(', ')}`);
 
   console.log('⑥ seen once: the next page draws no end line');
   ok(verdictOf(await load('en')), 'the page loaded the app again (en)');
   await sleep(2000);
   const after = await cardLine(A);
   ok(after && after.card === true && after.line === null, 'C2: the end line stood until the page was seen once — the next page draws none', after);
-  await shot('7-seen-en');
+  await shot('9-seen-en');
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 try { ws.close(); } catch { }
 report();

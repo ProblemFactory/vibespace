@@ -271,9 +271,9 @@ export function accountFoldDefault({ needN = 0, dot = '' } = {}) {
   return !(Number(needN) > 0 || DOT_NEEDS_YOU.includes(dot));
 }
 /** U3c unit C's follow (主开发 r11839 M2): A HOLD OF THE OLDER MAILS' RUN THAT A PERSON MUST LIFT (the row's `oldMail` drawn as a 'hold'
- *  line: sign in again, the access, the storage limit, a progress that cannot be read, the account's refusal) is the ACCOUNT needing the
- *  person — counted with the rows that need them, so its section opens at its first draw and its folded head says it; the working line
- *  and an END line stay quiet (no unfold for them). */
+ *  line: sign in again, the access, a progress that cannot be read, the account's refusal) is the ACCOUNT needing the person — counted
+ *  with the rows that need them, so its section opens at its first draw and its folded head says it; the working line, an END line and
+ *  (主开发 r15475) a WAIT — a storage limit the person set, the hub's own disk or storage — stay quiet (no unfold for them). */
 export function oldMailNeedsYou(v) { return !!v && typeof v === 'object' && v.line === 'hold'; }
 /** The rows of an account a FILTER matches (the filter's own rule: title / source / last line, case-insensitive). */
 export function accountMatches(rows, q) {

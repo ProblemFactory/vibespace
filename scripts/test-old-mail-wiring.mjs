@@ -91,7 +91,7 @@ const oldRecordOf = (m) => { const r = gmail.toRecord('gmail', m.threadId, { ...
 
 /** ONE hub: the real engine over the fake Gmail, its account signed in, its conversation's old mails stored, the run's state written (C5's
  *  start stands in: one state), the pace's clock and the run's minute in the suite's hands */
-async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels = ['INBOX'], threadStatus = 200, log = quiet, own = true, omit = [], settings = {}, options = null, labelList = [], emptyConvs = 0, hooks = null, labelStatus = [] } = {}) {
+async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels = ['INBOX'], threadStatus = 200, log = quiet, own = true, omit = [], settings = {}, options = null, labelList = [], emptyConvs = 0, hooks = null, labelStatus = [], disk = null } = {}) {
   const calls = [], pace = { t: 0 }, mono = { t: 0 }, lsLeft = [...labelStatus];   // r11390 (3): the labels listing's statuses, one a call (then 200)
   const thread = msgs || [mail('m-old-1', T0 - 3 * 86400e3), mail('m-old-2', T0 - 2 * 86400e3)];
   const convs = [...new Set(thread.map((m) => m.threadId))];
@@ -115,7 +115,7 @@ async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels 
   const reg = CH.createChannelRegistry(); reg.register(gm.adapter);
   const e2 = eng.create({ dataDir: dir, env: {}, now: () => T0, broadcast: () => {}, integrations, fetch: fetchFn, log, registry: reg,
     paceClock: () => pace.t, sleep: (ms) => new Promise((z) => { pace.t += ms; setImmediate(z); }), serverSetting: (k) => settings[k],
-    diskRead: () => ({ free: 1e12, total: 2e12 }),   // the disk's floor read as roomy: a test machine's own disk never holds a leg
+    diskRead: () => (disk ? disk.now : { free: 1e12, total: 2e12 }),   // the disk's floor read as roomy: a test machine's own disk never holds a leg (r15475: a leg may hand a disk of its own; `now: null` = not read)
     oldMailDriver: true, oldMailOn: on, oldMailMono: () => mono.t, oldMailFirstAskMs: 0 });
   ENGINES.push(e2);
   const r = await e2.connect('gmail');
@@ -130,10 +130,26 @@ async function rig(tag, { on = true, eng = ENG, gm = gmail, msgs = null, labels 
   await e2.store.index.update(() => { for (const c of [...convs, ...empties]) { const en = e2.store.index.entry('gmail', c); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; } });
   for (const c of convs) await e2.store.appendRecords('gmail', c, thread.filter((m) => m.threadId === c).map(oldRecordOf));
   if (options) await e2.store.adapters.update((ad) => { const r0 = ad.adapters.find((x) => x.id === 'gmail'); r0.options = { ...(r0.options || {}), ...options }; });
-  if (own) await OMF.createOldMailFiles({ dir: path.join(dir, 'channels') }).oldMailWrite('gmail', OMR.stateNew(), { land: true });   // THE START stands in: one state
+  if (own) await OMF.createOldMailFiles({ dir: path.join(dir, 'channels') }).oldMailWrite('gmail', own === true ? OMR.stateNew() : own, { land: true });   // THE START stands in: one state (or the one a leg hands: a run of an earlier start)
   await e2.idle('gmail'); await e2.settleWakes();   // the passes the setup made due (the conversations named in the index) are over: the account's live work idle
   pace.t += 600e3;   // the pace's bucket stands full again before the run's turn (it goes LAST among the background roads)
   return { e2, calls, dir, pace, mono };
+}
+/** the SECOND account of a rig made over TWO_CONVS: its own sign-in, the inbox (its default scope), its own conversation of an old mail, its
+ *  run's state → its id */
+const TWO_CONVS = [mail('m-old-1', T0 - 3 * 86400e3), mail('m-old-3', T0 - 86400e3, { conv: CONV2 })];
+async function secondAccount(h, tag) {
+  const r = await h.e2.connect('gmail', { clientPreset: 'channels', newAccount: true }), id2 = r.adapter.id;
+  await get(`${r.flow.redirectUri}/?state=${new URL(r.flow.consentUrl).searchParams.get('state')}&code=auth-code-${tag}-2`);
+  const passed = () => { const r0 = h.e2.store.adapters.live().adapters.find((x) => x.id === id2); return !!(r0 && r0.lastPass); };
+  for (let i = 0; i < 2000 && !passed(); i++) await new Promise((z) => setTimeout(z, 5));
+  if (!passed()) throw new Error(`${tag}: the second account's first pass never landed within 2000 looks`);
+  await h.e2.idle(id2); await h.e2.settleWakes();
+  await h.e2.store.index.update(() => { const en = h.e2.store.index.entry(id2, CONV2); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; });
+  h.e2.store.appendRecords(id2, CONV2, [oldRecordOf(mail('m-old-3', T0 - 86400e3, { conv: CONV2 }))]);
+  await OMF.createOldMailFiles({ dir: path.join(h.dir, 'channels') }).oldMailWrite(id2, OMR.stateNew(), { land: true });
+  await h.e2.idle(id2); await h.e2.settleWakes(); h.pace.t += 600e3;
+  return id2;
 }
 const threadReads = (calls, from = 0) => calls.slice(from).filter((c) => c.host === 'gmail.googleapis.com' && c.path.startsWith('/threads/thr_'));
 const vendorCalls = (calls, from = 0) => calls.slice(from).filter((c) => c.host === 'gmail.googleapis.com');
@@ -332,18 +348,8 @@ console.log('⑫ N2 two accounts: the first holds on a name not found, the secon
   const driverWait = MK.write('src/server/old-mail-engine.js', anchored(DSRC, PREP_HOLD, "      if (pr && typeof pr.hold === 'string' && pr.hold) return { wait: pr.hold };\n", 'a scope hold a wait of the step (e26f95f01)'), 'prep-hold-a-wait');
   const ENG_holdWait = MK.load('src/server/channels-engine.js', anchored(ESRC, DRIVER_REQ, `require(${JSON.stringify(driverWait)})`, 'the engine on that driver'), 'scope-hold-a-wait-of-the-step');
   const placeLeg = async (eng, tag) => {
-    const h = await rig(tag, { eng, options: { scope: 'labels', labels: 'Nowhere' }, labelList: [{ id: 'Label_7', name: 'Receipts' }], msgs: [mail('m-old-1', T0 - 3 * 86400e3), mail('m-old-3', T0 - 86400e3, { conv: CONV2 })] });
-    // the SECOND account: its own sign-in, the inbox (its default scope), its own conversation of an old mail, its run's state
-    const r = await h.e2.connect('gmail', { clientPreset: 'channels', newAccount: true }), id2 = r.adapter.id;
-    await get(`${r.flow.redirectUri}/?state=${new URL(r.flow.consentUrl).searchParams.get('state')}&code=auth-code-${tag}-2`);
-    const passed = () => { const r0 = h.e2.store.adapters.live().adapters.find((x) => x.id === id2); return !!(r0 && r0.lastPass); };
-    for (let i = 0; i < 2000 && !passed(); i++) await new Promise((z) => setTimeout(z, 5));
-    if (!passed()) throw new Error(`${tag}: the second account's first pass never landed within 2000 looks`);
-    await h.e2.idle(id2); await h.e2.settleWakes();
-    await h.e2.store.index.update(() => { const en = h.e2.store.index.entry(id2, CONV2); en.title = 'Your parking is confirmed'; en.kind = 'thread'; en.lastAt = T0; en.listedAt = T0; });
-    await h.e2.store.appendRecords(id2, CONV2, [oldRecordOf(mail('m-old-3', T0 - 86400e3, { conv: CONV2 }))]);
-    await OMF.createOldMailFiles({ dir: path.join(h.dir, 'channels') }).oldMailWrite(id2, OMR.stateNew(), { land: true });
-    await h.e2.idle(id2); await h.e2.settleWakes(); h.pace.t += 600e3;
+    const h = await rig(tag, { eng, options: { scope: 'labels', labels: 'Nowhere' }, labelList: [{ id: 'Label_7', name: 'Receipts' }], msgs: TWO_CONVS });
+    const id2 = await secondAccount(h, tag);
     const settleBoth = async () => { await h.e2.idle(id2); };
     const out = [];
     for (let i = 0; i < 8; i++) { await settleBoth(); const v = await tick1(h); out.push(v); h.mono.t += 10e3; h.pace.t += 600e3; }
@@ -573,6 +579,135 @@ console.log('㉒ C1–C3 THE ACCOUNT\'s OWN PAGE through the real row: dark, not
     `C1 / C4: a sign-in dead — the row carries its ONE line (${J(heldRow.oldMail)}), nothing asked while it stands (${still}); a person's sign-in lifts it (${lifted} read)`);
 }
 
+console.log('㉒b 主开发 r15475: a WAIT is said and needs nobody — the storage limit (never on a finished account); the hub\'s own disk and storage, said on the page and tried again after an hour');
+{
+  const HOUR = 3600e3, ROOM = { free: 1e12, total: 2e12 }, LOW = { free: 1e9, total: 2e12 }, BUDGET = 'channels.attachmentBudgetMB';
+  const { oldMailNeedsYou } = await import(new URL('../src/lib/channel-groups-view.js', import.meta.url).href);
+  const { oldMailLineText } = require(path.join(REPO, 'src/channel-caps.js'));
+  const lineOf = (h, id = 'gmail') => { const a = (h.e2.digest({ scope: 'accounts' }).adapters || []).find((x) => x.id === id); return (a && a.oldMail) || null; };
+  const asksOf = (calls, from) => vendorCalls(calls, from).filter((c) => c.path === '/labels' || c.path.startsWith('/threads/thr_')).length;   // every call the run itself makes in these legs: a conversation's read, a labels listing
+  const is = (v, line, why) => !!v && v.line === line && v.why === why;
+  const red = (from, to, what, tag) => MK.load('src/server/channels-engine.js', anchored(ESRC, from, to, what), tag);
+  const SAID = "    else if (h && !limit && OldMailRun.HUB_RETRY_HOLDS.includes(h.why)) v = { line: 'wait', why: h.why };";
+
+  // (1) THE STORAGE LIMIT: a run that stands says it waits, quietly; the limit removed, it goes on; a finished account keeps its end line
+  // and an account with no run says nothing
+  const limitLeg = async (eng, tag) => {
+    const settings = { [BUDGET]: 64 };
+    const h = await rig(`${tag}-run`, { eng, settings });
+    const c0 = h.calls.length;
+    await ticks(h, 2);
+    const waits = lineOf(h), under = threadReads(h.calls, c0).length;
+    await h.e2.store.adapters.update((ad) => { const r0 = ad.adapters.find((x) => x.id === 'gmail'); r0.lastPass = { ...r0.lastPass, ok: false }; });   // the account's own pass failed: this tick waits for ANOTHER reason
+    await h.e2.oldMailTick();
+    const meanwhile = lineOf(h);
+    await h.e2.store.adapters.update((ad) => { const r0 = ad.adapters.find((x) => x.id === 'gmail'); r0.lastPass = { ...r0.lastPass, ok: true }; });
+    delete settings[BUDGET];
+    await ticks(h, 8);
+    const after = lineOf(h), finished = stateOf(h.dir);
+    close(h);
+    const lineUnder = async (what, own) => { const f = await rig(`${tag}-${what}`, { eng, settings: { [BUDGET]: 64 }, own }); await ticks(f, 2); const v = lineOf(f); close(f); return v; };
+    return { waits, under, meanwhile, after, written: !!(finished && finished.written), fin: await lineUnder('fin', finished || true), none: await lineUnder('none', false) };
+  };
+  const lim = await limitLeg(ENG, 'wait-limit');
+  ok(is(lim.waits, 'wait', 'limit-set') && oldMailNeedsYou(lim.waits) === false && /storage limit is set/.test(oldMailLineText(lim.waits, {})) && lim.under === 0 && is(lim.meanwhile, 'wait', 'limit-set'),
+    `a storage limit set: the run waits and its row says so (${J(lim.waits)}), the account needing NOBODY for it; nothing asked (${lim.under}); the line stays while the tick waits for something else (${J(lim.meanwhile)})`, lim);
+  ok(lim.after && lim.after.line === 'end' && lim.after.kept === 2 && lim.written && J(lim.fin) === J(lim.after) && lim.none === null,
+    `the limit removed, the run goes on to its end (${J(lim.after)}); a FINISHED account under a limit, after a restart, keeps its end line (${J(lim.fin)}); one with no run says nothing (${J(lim.none)})`, lim);
+  const limRed = await limitLeg(red(SAID, `    else if (limit) v = { line: 'hold', why: 'limit-set' };\n${SAID}`, 'the limit a person\'s hold, whatever the run\'s state (10d5caab2)', 'limit-a-hold'), 'wait-limit-red');
+  ok(oldMailNeedsYou(limRed.waits) && oldMailNeedsYou(limRed.fin) && oldMailNeedsYou(limRed.none), `RED (10d5caab2): while a limit is set EVERY mail account's section says it needs attention — the run waiting, the run finished (${J(limRed.fin)}), the account with none (${J(limRed.none)})`, limRed);
+  const flick = await limitLeg(red("limit = why !== 'account' && Number.isFinite(attachmentBudgetBytes());", "limit = why === 'limit-set';", 'the limit read from the tick\'s reason', 'limit-by-reason'), 'wait-limit-flick');
+  ok(is(flick.waits, 'wait', 'limit-set') && !is(flick.meanwhile, 'wait', 'limit-set'), `RED (the limit read from the tick's reason): the line goes while the account's own pass is the reason (${J(flick.meanwhile)}), and comes back`, flick);
+
+  // (2) THE HUB's OWN DISK: said on the page; looked at again an hour after it was met, before any call; with room the run goes on by itself
+  const LABELS = { options: { scope: 'labels', labels: 'Receipts' }, labels: ['Label_7'], labelList: [{ id: 'Label_7', name: 'Receipts' }] };   // a coverage by label names: a listing goes before the first read
+  const diskLeg = async (eng, tag, bad, more = {}) => {
+    const disk = { now: ROOM }, h = await rig(tag, { eng, disk, ...more });
+    disk.now = bad;
+    const c0 = h.calls.length, reads = () => asksOf(h.calls, c0), out = [];
+    const mark = () => out.push({ line: lineOf(h), reads: reads() });
+    await ticks(h, 2); mark();                             // met
+    h.mono.t += HOUR; await ticks(h, 2); mark();           // an hour on, the disk still so: looked at again, nothing asked
+    disk.now = ROOM; await ticks(h, 3); mark();            // room, inside the hour: still waiting
+    h.mono.t += HOUR; await ticks(h, 8); mark();           // the hour over
+    close(h);
+    return out;
+  };
+  const DUE = 'const due = recs.filter((r) => oldMail.hubRetryDue(r.id) && OldMailRun.DISK_HOLDS.includes(oldMail.heldOf(r.id)));';
+  const low = await diskLeg(ENG, 'wait-disk', LOW), unread = await diskLeg(ENG, 'wait-unread', null), byLabel = await diskLeg(ENG, 'wait-labels', LOW, LABELS);
+  const goesOn = (r, why) => r.slice(0, 3).every((x) => is(x.line, 'wait', why) && oldMailNeedsYou(x.line) === false && oldMailLineText(x.line, {}) !== '' && x.reads === 0) && r[3].reads >= 1 && r[3].line && r[3].line.line === 'end' && r[3].line.kept === 2;
+  ok(goesOn(low, 'disk-low'), `the disk nearly full: the row says it (${J(low[0].line)}), nothing asked of the provider while it is so — at the hour's look neither; with room again the run goes on by itself after the hour (${J(low[3])})`, low);
+  ok(goesOn(unread, 'disk-unread'), `the disk not read: said as that (${J(unread[0].line)}), never as full; read again, the run goes on by itself (${J(unread[3])})`, unread);
+  ok(goesOn(byLabel, 'disk-low'), `a coverage by label names, the disk nearly full: not even the labels are listed, at the first meeting and at the hour's look (${byLabel[1].reads} calls), and the line stays (${J(byLabel[1].line)})`, byLabel);
+  const LOOK = '    if (dh) return { hold: dh };\n    const sc = oldMailScopeNow(ad), key = oldMailScopeKey(sc);\n', ASK = "    if (Number.isFinite(attachmentBudgetBytes())) return { hold: 'limit-set' };   // (the disk's floor";
+  const lateLook = MK.load('src/server/channels-engine.js', anchored(anchored(ESRC, LOOK, '    const sc = oldMailScopeNow(ad), key = oldMailScopeKey(sc);\n', 'no look at the prepare door'), ASK, `    { const dh = await oldMailDiskHold(); if (dh) return { hold: dh }; }\n${ASK}`, 'the look in the ask (10d5caab2)'), 'disk-looked-at-in-the-ask');
+  const late = await diskLeg(lateLook, 'wait-labels-red', LOW, LABELS);
+  ok(late[0].reads >= 1 && is(late[0].line, 'wait', 'disk-low'), `RED (10d5caab2: the look in the ask, after the listing): a full disk still asks the provider for its labels (${late[0].reads})`, late);
+  const forEver = await diskLeg(red(DUE, 'const due = [];', 'the hub\'s own hold never tried again (10d5caab2)', 'hub-hold-for-ever'), 'wait-disk-red', LOW);
+  ok(forEver[3].reads === 0 && is(forEver[3].line, 'wait', 'disk-low'), `RED (10d5caab2: held until the hub's next start): the disk has room for an hour and the run still waits (${J(forEver[3])})`, forEver);
+  const silent = await diskLeg(red(SAID, '', 'the hub\'s own hold said nowhere (10d5caab2)', 'hub-hold-silent'), 'wait-disk-silent', LOW);
+  ok(silent[0].line === null && silent[1].line === null, 'RED (10d5caab2): the disk nearly full and the account\'s page says nothing', silent);
+  const asFull = await diskLeg(red("return dh ? (dh.why === 'unread' ? 'disk-unread' : 'disk-low') : null; }", "return dh ? 'disk-low' : null; }", 'a disk not read held as full (10d5caab2)', 'unread-as-full'), 'wait-unread-red', null);
+  ok(is(asFull[0].line, 'wait', 'disk-low'), 'RED (10d5caab2\'s one name for both): a disk that could not be read is said to be nearly full', asFull[0]);
+
+  // (2b) TWO ACCOUNTS: both held by the disk, each line stays at the hour's look; the cause gone, BOTH lines go at the first tick — the second's
+  // too, though the first account's ask ends that tick before its turn (the limit's line the same)
+  const twoLeg = async (eng, tag) => {
+    const disk = { now: ROOM }, settings = { [BUDGET]: 64 }, h = await rig(tag, { eng, disk, settings, msgs: TWO_CONVS }), id2 = await secondAccount(h, tag);
+    const c0 = h.calls.length, out = [];
+    const tick = async (n = 1) => { for (let i = 0; i < n; i++) { await h.e2.idle(id2); await tick1(h); h.mono.t += 10e3; h.pace.t += 600e3; } out.push({ first: lineOf(h), second: lineOf(h, id2), asks: asksOf(h.calls, c0) }); };
+    await tick();                                        // 0 the limit
+    delete settings[BUDGET]; disk.now = LOW; await tick();   // 1 the limit gone, the disk nearly full
+    h.mono.t += HOUR; await tick();                      // 2 the hour's look, still so
+    disk.now = ROOM; h.mono.t += HOUR; await tick();     // 3 room: the first account asks, the second is not reached
+    settings[BUDGET] = 64; h.mono.t += 60e3; await tick();   // 4 the limit again
+    delete settings[BUDGET]; h.mono.t += 60e3; await tick(); // 5 …and gone: again one tick, one ask or none
+    await tick(16);                                      // 6 both to their ends
+    close(h);
+    return out;
+  };
+  const two = await twoLeg(ENG, 'wait-two');
+  ok(is(two[0].first, 'wait', 'limit-set') && is(two[0].second, 'wait', 'limit-set') && [1, 2].every((i) => is(two[i].first, 'wait', 'disk-low') && is(two[i].second, 'wait', 'disk-low') && two[i].asks === 0),
+    `two accounts under one limit, then one full disk: each page says its wait, at the hour's look too, and nothing is asked (${two[2].asks})`, two);
+  ok(two[3].asks === 1 && !is(two[3].second, 'wait', 'disk-low') && is(two[4].second, 'wait', 'limit-set') && !is(two[5].second, 'wait', 'limit-set') && two[6].first.line === 'end' && two[6].second.line === 'end',
+    `the disk has room: the first account asks (${two[3].asks}) and the second's line goes in the SAME tick (${J(two[3].second)}), as the limit's does (${J(two[5].second)}); both runs come to their ends`, two);
+  const REDRAW = "for (const rec of recs) { const w = met.has(rec.id) ? null : oldMailViews.get(rec.id);";
+  const twoRed = await twoLeg(red(REDRAW, 'for (const rec of []) { const w = null;', 'an account the tick did not reach not drawn again', 'line-outlives-its-cause'), 'wait-two-red');
+  ok(is(twoRed[3].second, 'wait', 'disk-low'), `RED (an account the tick did not reach not drawn again): the disk has room and the first account asks, and the second's page still says the disk is nearly full`, twoRed[3]);
+
+  // (2c) A PERSON's ACT WHILE THE ASK IS OUT lifts the hold that ask meets: the facts are those from before the step
+  const actLeg = async (eng, tag) => {
+    const hooks = {}, h = await rig(tag, { eng, hooks, threadStatus: 401 });
+    let once = true;
+    hooks.onThread = async () => { if (once) { once = false; await h.e2.store.adapters.update((ad) => { ad.adapters.find((x) => x.id === 'gmail').lastAuthAt = T0 + 1; }); } };   // a sign-in lands while the read is out
+    const c0 = h.calls.length;
+    await ticks(h, 16);
+    const n = threadReads(h.calls, c0).length; close(h);
+    return n;
+  };
+  const act = await actLeg(ENG, 'act-in-flight'), actRed = await actLeg(red('oldMailPersonSig.set(rec.id, person0);', 'oldMailPersonSig.set(rec.id, oldMailPersonOf(rec));', 'the person\'s facts read after the step (10d5caab2)', 'act-in-flight-lost'), 'act-in-flight-red');
+  ok(act === 2 && actRed === 1, `a sign-in that lands while the ask is out lifts the «sign in again» that ask met: asked once more (${act}), then held; RED (the facts read after the step, 10d5caab2): held for good on a sign-in already made (${actRed})`);
+
+  // (3) THE STORAGE FAILED A WRITE: said; asked again once after the hour, never at the ticks between
+  const RETRY = "      if (oldMail.hubRetryDue(rec.id)) oldMail.lift(rec.id);\n";
+  const storeLeg = async (eng, tag) => { const h = await rig(tag, { eng });
+    const put0 = h.e2.store.attachmentPut; let refuse = true;
+    h.e2.store.attachmentPut = (...a) => (refuse ? Promise.reject(Object.assign(new Error('i/o error, write'), { code: 'EIO' })) : put0(...a));
+    const c0 = h.calls.length, reads = () => threadReads(h.calls, c0).length;
+    await ticks(h, 4);
+    const met = lineOf(h), r1 = reads();
+    refuse = false; await ticks(h, 4);
+    const r2 = reads();
+    h.mono.t += HOUR; await ticks(h, 8);
+    const after = lineOf(h), r3 = reads();
+    close(h);
+    return { met, r1, r2, r3, after }; };
+  const st = await storeLeg(ENG, 'wait-store'), stRed = await storeLeg(red(RETRY, '', 'the storage\'s hold never tried again (10d5caab2)', 'store-hold-for-ever'), 'wait-store-red');
+  ok(is(st.met, 'wait', 'store-error') && oldMailNeedsYou(st.met) === false && oldMailLineText(st.met, {}) !== '' && st.r1 === 1 && st.r2 === 1 && st.r3 >= 2 && st.after && st.after.line === 'end' && st.after.kept === 2,
+    `a kept text the storage refused: said (${J(st.met)}), one read and no more at the ticks between (${st.r2}); after the hour asked again and kept (${st.r3} reads, ${J(st.after)})`, st);
+  ok(stRed.r3 === 1 && is(stRed.after, 'wait', 'store-error'), `RED (10d5caab2: held until the hub's next start): the storage answers again and the run still waits (${stRed.r3} read)`, stRed);
+}
+
 console.log('㉓ r11839 (smalls): another hub\'s hold — ONE journal line a process, by the account\'s id, the page silent; an asked mail that ENDED still counts what else of its conversation landed');
 {
   const rowOf = (h) => (h.e2.digest({ scope: 'accounts' }).adapters || []).find((a) => a.id === 'gmail') || null;
@@ -790,6 +925,6 @@ console.log('㉘ r14858 (3): A MEASURE — the main thread\'s time for the walk 
   ok(rows.length === 3 && rows.every((x) => Number.isFinite(x.reduceMs) && Number.isFinite(x.stringifyMs) && x.bytes > 0), `the measure ran at the three sizes: ${J(rows)}`);
 }
 
-for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 13, label: '' })) ok(x.pass, x.name, x.detail);
+for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 22, label: '' })) ok(x.pass, x.name, x.detail);
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 report();

@@ -44,7 +44,7 @@ const ENDS = Object.freeze(['gone', 'plain-found', 'over', 'part-by-id', 'remove
 function hasEnd(end) { return end !== null && end !== undefined && end !== ''; }
 /** the HOLDS (M3): the run stops where it is and asks nothing; none counts against a mail */
 const HOLDS = Object.freeze(['vault-locked', 'signin-dead', 'scope-narrowed', 'refresh-failed', 'rate-minute', 'rate-day', 'account-changed',
-  'pace-abort', 'store-error', 'disk-low', 'limit-set', 'history-bounded', 'account-unanswered', 'account-refused', 'hub-not-found',
+  'pace-abort', 'store-error', 'disk-low', 'disk-unread', 'limit-set', 'history-bounded', 'account-unanswered', 'account-refused', 'hub-not-found',
   'scope-query', 'labels-not-found', 'labels-list-failed', 'scope-changed']);   // U3c unit B (r11290 / r11335): a scope the run can only hold, by its own name — lifted when the scope's words change
 /** r10584: THE STATE READ BACK FAILS CLOSED, EVERY FIELD — a value not of its own kind is read as ONE STEP FROM THE MAIL's END, never as
  *  «first met» and never as nought (a count that fails open asks a mail at every pass for ever): a strike count that is not a whole
@@ -290,14 +290,27 @@ function hubVerdict({ account = null, running = null, runningHeld = false, runni
 
 // ── U3c unit C (主开发 r11120 C1 / C3 / C4; r10434 (iv)): WHAT A HOLD ASKS OF A PERSON, ITS RETRIES, THE WORKING LINE's FIGURE ─────────
 /** r10434 (iv): A HOLD A PERSON MUST LIFT asks NOTHING while it stands — a person's act on that account (a sign-in, an edit, a
- *  Reconnect, the storage limit changed) starts the run again — and is the ONE line the account's own page says (C1). */
+ *  Reconnect, the storage limit changed) starts the run again — and is the ONE line the account's own page says (C1; the storage limit's
+ *  is a quiet WAIT, the person's own choice: r15475). */
 const PERSON_HOLDS = Object.freeze(['signin-dead', 'scope-narrowed', 'limit-set', 'state-unreadable', 'account-refused']);
 /** r10434 (iv): A HOLD THAT CAN LIFT BY ITSELF — a rate (the minute's, the day's), an odd reply whose live read was refused
  *  (account-unanswered), a token refresh that failed, a pace that gave up the call — says NOTHING while it waits (C1) and is tried again
  *  (C4). Every other hold (the hub's own: another hub, an owner that cannot be read, the store, the disk, the vault, a setting, the
- *  scope's, an unknown name) is neither: no retry here, and never an END written by the retries (an end is a write of the state — one the
- *  store refuses, or one that would end the run for the hub that owns it). */
+ *  scope's, an unknown name) is neither: not on this ladder (some are looked at again once an hour: HUB_RETRY_HOLDS), and never an END
+ *  written by the retries (an end is a write of the state — one the store refuses, or one that would end the run for the hub that owns it). */
 const SELF_HOLDS = Object.freeze(['rate-minute', 'rate-day', 'account-unanswered', 'refresh-failed', 'pace-abort']);
+/** 主开发 r15475: A HOLD OF THE HUB's OWN THAT CAN PASS — its disk nearly full, its disk not read, its storage failing a read or a write — is
+ *  TRIED AGAIN ONCE AN HOUR (HUB_RETRY_MS since it was met) and SAID on the account's own page in ONE quiet line (`wait`: never counted as
+ *  the account needing the person). Before, each stood in silence until the hub's next start: a disk with room again, and a run that waited
+ *  for a restart nobody knew it needed. No count and no end: the DISK is looked at, no call made (DISK_HOLDS); the storage's makes at most
+ *  one ask an hour. NOT among them, each with its reason: another hub's (the run is that hub's), an owner that cannot be read (its listing
+ *  is kept until the next start), a vendor's «not found» that names no mail (r10584), an account purged under its ask («account-changed»:
+ *  its removal drops the run), an unknown name. */
+const HUB_RETRY_HOLDS = Object.freeze(['disk-low', 'disk-unread', 'store-error']);
+const DISK_HOLDS = Object.freeze(['disk-low', 'disk-unread']);
+const HUB_RETRY_MS = 3600e3;
+/** is a hub's own hold, met `heldMs` ago, tried again now? (a time not known is never «long enough») */
+function hubRetryDue(why, heldMs) { return HUB_RETRY_HOLDS.includes(why) && typeof heldMs === 'number' && heldMs >= HUB_RETRY_MS; }
 /** C4: A STREAK — a try is one meeting of a hold that lifts by itself (the ask that met it, and its live read where it has one), WHICHEVER
  *  such hold it is (主开发 r11839 M1), with no progress between. 主开发 r11970 (B): A STREAK ENDS THE RUN for that account ONLY AT A MEETING
  *  THAT IS BOTH THE SIXTH OR LATER AND A DAY OR MORE AFTER THE STREAK's FIRST MEETING (RETRY_STREAK_MS) — a busy first sync, minute limits
@@ -499,6 +512,6 @@ function ownerVerdict(marks, { self = null, verdictOf = () => 'unknown' } = {}) 
 
 module.exports = { KEPT_BODY_PREFIX, keptBodyName, isKeptBodyName, keptBodyLanding,
   ENDS, HOLDS, RATE_MINUTE_REASONS, RATE_DAY_REASONS, SCOPE_REASONS, UNREACHED_TODAY, REFUSE_AT, STRIKE_GAP_MS, STREAK_AT, COST, HUB_ASKS_PER_MIN,
-  PERSON_HOLDS, SELF_HOLDS, RETRY_TRIES, RETRY_BASE_MS, RETRY_DAY_BASE_MS, RETRY_MAX_WAIT_MS, RETRY_STREAK_MS, RETRY_N_MAX, convsPerMin, retryVerdict, retryOf, stopClassOf, workingFigure,
+  PERSON_HOLDS, SELF_HOLDS, HUB_RETRY_HOLDS, DISK_HOLDS, HUB_RETRY_MS, hubRetryDue, RETRY_TRIES, RETRY_BASE_MS, RETRY_DAY_BASE_MS, RETRY_MAX_WAIT_MS, RETRY_STREAK_MS, RETRY_N_MAX, convsPerMin, retryVerdict, retryOf, stopClassOf, workingFigure,
   hasEnd, strikesOf, rowedOf, owedOf, classify, mayAsk, clampFuture, streakOf, afterOdd, placeOf, nextOf, endOf, orderVerdict, coverageOf, hubVerdict, factOf,
   STATE_V, STATE_FILE, OWNER_PREFIX, stateNew, stateRead, stepNext, stateAfter, stateClamped, stateEnd, ownerVerdict };

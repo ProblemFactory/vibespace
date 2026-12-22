@@ -1303,15 +1303,22 @@ function walkPressToast(r, { t = defaultT, row = {}, stamp, size, errorText = (x
  *  C1 — a hold a PERSON must lift, its own sentence (a hold that lifts by itself says nothing); the account's refusal carries the
  *  vendor's own words (another party's text: cleaned and bounded by the engine, set as text by the page). C2 — the end lines (the page
  *  shows them until the person has seen the page once). C3 — the working line: owed conversations at the run's pace (three a minute: the
- *  hub's six less the three calls an ask reserves), minutes under an hour, no figure where they could not be counted. */
+ *  hub's six less the three calls an ask reserves), minutes under an hour, no figure where they could not be counted. A WAIT (r15475): the
+ *  storage limit a person set, and the hub's own (its disk, its storage). */
 function oldMailLineText(v, { t = defaultT, vendor = '' } = {}) {   // `vendor` = the account's vendor as the page names it (§83: no vendor id spelled here)
   if (!v || typeof v !== 'object') return '';
   if (v.line === 'hold') {
     if (v.why === 'account-refused') return t("{vendor} refuses this account's older mail texts: “{words}”.", { words: String(v.words || ''), vendor });
     if (v.why === 'signin-dead') return t('Older mails wait: sign in to this account again to fetch their full text.');
     if (v.why === 'scope-narrowed') return t("Older mails wait: this account's access no longer covers reading mail.");
-    if (v.why === 'limit-set') return t('Older mails wait while a storage limit is set; remove it to keep their full text.');   // 主开发 r11656 (1): the run waits while a limit is SET (unit B's verdict): the words follow it
     if (v.why === 'state-unreadable') return t('Older mails are paused: their progress could not be read.');
+    return '';
+  }
+  if (v.line === 'wait') {   // 主开发 r15475: a wait the person need do nothing about — said, never counted as the account needing them (oldMailNeedsYou)
+    if (v.why === 'limit-set') return t('Older mails wait while a storage limit is set; remove it to keep their full text.');   // 主开发 r11656 (1): the run waits while a limit is SET (unit B's verdict): the words follow it
+    if (v.why === 'disk-low') return t("Older mails wait: this server's disk is nearly full. They go on by themselves once there is room; it is checked every hour.");
+    if (v.why === 'disk-unread') return t("Older mails wait: the free space of this server's disk could not be read. It is tried again every hour.");
+    if (v.why === 'store-error') return t('Older mails wait: this server could not read or write its storage. It is tried again every hour.');
     return '';
   }
   if (v.line === 'end') {
