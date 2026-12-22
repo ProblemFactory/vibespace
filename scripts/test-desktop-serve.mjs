@@ -101,6 +101,8 @@ import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { holdGroup, idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -129,6 +131,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
   if (many ? n === 0 : n !== 1) { const shown = re ? String(from) : JSON.stringify(String(from)).slice(0, 100); ok(false, `ANCHOR (${file}): ${shown} — found ${n} times, ${many ? 'at least one' : 'one'} meant: the copy is not the control it says`); }
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
+const { endHeld, endOwn, endLed } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name (B-a2fc, r15612)
 const root = scratch('dserve'); fs.mkdirSync(root, { recursive: true });
 // (verify r5 L3) the install lock's directory is named by the UID, never the environment: /run/user/<uid> when it is a
 // writable directory this user owns, else /tmp/vibespace-<uid>. $XDG_RUNTIME_DIR is set to a SCRATCH dir for the whole
@@ -780,10 +783,10 @@ console.log('§10 lane C2 — desktop-access: the picker rows (no connect ladder
   const launch = (Mod, argv, stateDir, mode = 'start', { env = process.env, killAfter = 0, polls = false } = {}) => {
     const l = Mod.installLauncherArgv(argv, { stateDir, mode }); let out = ''; const t = Date.now(); let killed = false;
     const pc = polls ? withPolls(env) : null; // `polls: true` ⇒ the result counts the polls this launcher sat out
-    const c = spawnR3(l[0], l.slice(1), { env: { ...(pc ? pc.env : env), LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'pipe'], detached: killAfter > 0 });
+    const c = spawnR3(l[0], l.slice(1), { env: { ...(pc ? pc.env : env), LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'pipe'], detached: killAfter > 0 }), cG = killAfter ? holdGroup(c) : null;   // its group by its record, in the spawn's own run
     const p = new Promise((resolve) => {
       c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
-      const k = killAfter ? setTimeout(() => { killed = true; try { process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch { } } }, killAfter) : null;
+      const k = killAfter ? setTimeout(() => { killed = true; endHeld(cG, 'a launcher past its bound'); }, killAfter) : null;
       c.on('close', (code) => { clearTimeout(k); resolve({ code, out, ms: Date.now() - t, killed, polls: pc ? pc.polls() : null }); });
     });
     p.child = c; p.outNow = () => out; return p;
@@ -957,7 +960,7 @@ console.log('§10 lane C2 — desktop-access: the picker rows (no connect ladder
     const p0 = launch(M, ['sh', '-c', 'exec sleep 30'], st);
     const pid = await until(() => runnerOf(st), 5000, 10);
     const K = lockOf(st); const held = !lockFree(K) && fd9Of(pid) === K;
-    process.kill(-pid, 'SIGKILL');
+    endLed(idOf(pid), 'the runner of the install', 'sid');   // no child of this suite: the launcher started it (setsid)
     const freed = !!(await until(() => lockFree(K), 1000, 5));
     await p0;
     return { held, freed };
@@ -1316,7 +1319,7 @@ console.log('\n§adopt-office (verify r1, B-04da ④) a restart never signals a 
     await new Promise((res) => setTimeout(res, 300));
     const r = ds.get(rec.id);
     const v = { state: r.state, lastError: r.lastError, appAlive: aliveA(app.pid), xAlive: aliveA(xs.pid), asks: asks.map((a) => a.argv[a.argv.length - 1]) };
-    for (const c of [xs, app, ...asks.map((a) => a.c)]) { try { process.kill(c.pid, 'SIGKILL'); } catch { } }
+    for (const c of [xs, app, ...asks.map((a) => a.c)]) endOwn(c, 'a stand-in of the record');
     return v;
   };
   const head = await run(DS, 'head');
@@ -1374,7 +1377,7 @@ console.log('\n§bdisp a browser\'s display-only session (lane one-browser-b1)')
   let e2 = null; try { await dsB.launchDisplay({ forBrowser: '../x', label: 'W' }); } catch (x) { e2 = x; }
   ok(gateOf(e2) && e2.code === 'bad-request', '§bdisp a forBrowser that is not a profile id is refused');
   // (§bdisp's keeper pin: MOVED to the fast scripts/test-desktop-serve-pins.mjs — lane text-legs, B-94d3: a leg that reads only source text runs in every lane's gate)
-  for (const c of spawned) { try { process.kill(c.pid, 'SIGKILL'); } catch { } }
+  for (const c of spawned) endOwn(c, 'the X part of a display session');
 }
 
 console.log('\n§tree the patched copies never touch the tree');

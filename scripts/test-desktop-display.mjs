@@ -21,7 +21,8 @@ import { markTimedOut } from './lib/timed-out.mjs'; // the flake census r2: a wa
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
-import { endChild, endId, idOf } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own X servers ended SIGTERM first, by identity
+import { endChild, endId, idOf, holdGroup } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own X servers ended SIGTERM first, by identity
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // r7304 / r7311 (lane bl-windows — the dead display sockets): every X server this suite starts ends SIGTERM first (it removes its own
@@ -54,6 +55,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
   if (many ? n === 0 : n !== 1) { const shown = re ? String(from) : JSON.stringify(String(from)).slice(0, 100); ok(false, `ANCHOR (${file}): ${shown} — found ${n} times, ${many ? 'at least one' : 'one'} meant: the copy is not the control it says`); }
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
+const { endHeld, endOwn } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name (B-a2fc, r15612)
 const skip = (why) => { skipped++; console.log(`  ⚠ SKIP: ${why}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** «NEVER A HANG» IS A SETTLE (the flake census r2, 主开发 r4456): the promise settles within a generous bound, whose expiry is a NAMED line
@@ -279,7 +281,7 @@ console.log('§4 r2 — spawns are awaited, a probe is not a guarantee, a socket
   // (d) the session census + marker + sample
   const marker = 'VIBESPACE_DESKTOP_APP=da-display-suite';
   const lead = spawn('sh', ['-c', 'sleep 30 & exec sleep 30'], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, VIBESPACE_DESKTOP_APP: 'da-display-suite' } });
-  lead.unref(); await sleep(200);
+  const leadG = holdGroup(lead); lead.unref(); await sleep(200);   // its group by its record, in the spawn's own run
   ident.resetProcTables();
   const members = D.sessionMembers(lead.pid);
   ok(ident.readSid(lead.pid) === lead.pid && members.length === 2 && verdictOf(members.includes(lead.pid)), `a detached leader is its own session (sid == pid) and the census holds it + the child it forked (${members.join(', ')})`);
@@ -292,7 +294,7 @@ console.log('§4 r2 — spawns are awaited, a probe is not a guarantee, a socket
   ok(D.sessionMembers(plain.pid).length === 0, 'a NON-detached child is not a session leader — its own pid names no session');
   plain.kill('SIGKILL');
   ok(D.sessionCensus([lead.pid, null, lead.pid]).length === 2, 'sessionCensus unions leaders, skips falsy, dedups');
-  for (const m of members) { try { process.kill(m, 'SIGKILL'); } catch {} }
+  endHeld(leadG, 'the detached leader and the child it forked');
   const noproc = path.join(dir, 'noproc'); fs.mkdirSync(noproc, { recursive: true });
   ident.resetProcTables();
   ok(ident.readSid(process.pid, { procRoot: noproc }) === null && ident.sessionMembers(process.pid, { procRoot: noproc }).length === 0, 'BOUNDARY: a root with no procfs answers null / [] = no evidence (no `ps` rung on purpose — desktop apps are a /proc-machine feature in v1)');
@@ -326,7 +328,7 @@ console.log('§4 r2 — spawns are awaited, a probe is not a guarantee, a socket
     ok(D.sessionMembers(late.pid).length === 0, 'CONTROL: a leader spawned after the memoised walk is not in the memo');
     D.refreshSessions();
     ok(D.sessionMembers(late.pid).length === 1 && D.sessionMembers(late.pid)[0] === late.pid, 'refreshSessions rebuilds the session table: now it is (the teardown pays this ONCE for all four parts)');
-    for (const c of [parent, a1, a2, b1, late]) { try { process.kill(c.pid, 'SIGKILL'); } catch {} }
+    for (const c of [parent, a1, a2, b1, late]) endOwn(c, 'a process of the census legs');
     ident.resetProcTables();
   }
   // (e) the bring-up table names every recipe the PURE table can ask for
@@ -397,10 +399,10 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
     const logFd = fs.openSync(path.join(adir, 'app.log'), 'a');
     const authFile = path.join(adir, 'Xauthority');
     const base = { PATH: process.env.PATH, HOME: process.env.HOME, WAYLAND_DISPLAY: 'wayland-0', XDG_SESSION_TYPE: 'wayland', VIBESPACE_DESKTOP_APP: 'da-display-xpra' };
-    const parts = [];
+    const parts = []; let xpraG = null;   // xpra leads a group and a session of its own: ended by the record made when the recipe hands it over
     const homeAuth = path.join(process.env.HOME || '', '.Xauthority');
     const homeAuthBefore = fs.existsSync(homeAuth) ? fs.statSync(homeAuth).mtimeMs : null;
-    const ctx = { bins, dir: adir, authFile, cookie: D.newCookie(), geometry: '1280x800', base, logFd, dpi: 144, freePort: () => D.freePort(), x11Env: (disp) => D.x11Env(base, { display: disp, authFile }), writeAuth: () => {}, onPart: (part, child, facts) => parts.push({ part, pid: child.pid, facts }), singleton: async () => null };
+    const ctx = { bins, dir: adir, authFile, cookie: D.newCookie(), geometry: '1280x800', base, logFd, dpi: 144, freePort: () => D.freePort(), x11Env: (disp) => D.x11Env(base, { display: disp, authFile }), writeAuth: () => {}, onPart: (part, child, facts) => { if (part === 'x') xpraG = holdGroup(child); parts.push({ part, pid: child.pid, facts }); }, singleton: async () => null };
     let refused = null;
     try { await D.RECIPES['xpra-seamless']({ ...ctx, bins: { xpra: bins.xpra, xauth: null } }); } catch (e) { refused = e; }
     ok(gateOf(refused) && refused.code === 'exec-not-found' && verdictOf(/xauth/.test(refused.message)), 'without xauth the recipe refuses BY NAME before anything spawns');
@@ -476,9 +478,9 @@ console.log('§5 THE XPRA RUNG (P8-2, 2026-09-21): the argv table, the HTTP list
       try { app.kill('SIGTERM'); } catch {}
     } finally {
       // the teardown a keeper would do: the leader's GROUP, then verify the whole session is gone
-      if (xpid) { try { process.kill(-xpid, 'SIGTERM'); } catch {} try { process.kill(xpid, 'SIGTERM'); } catch {} }
+      if (xpid) endHeld(xpraG, 'the xpra session', 'SIGTERM');
       await sleep(1500);
-      if (xpid) { for (const p of D.sessionCensus([xpid], { fresh: true })) { try { process.kill(p, 'SIGKILL'); } catch {} } }
+      if (xpid) endHeld(xpraG, 'what is left of the xpra session');   // its exit is in: the members its session held at that moment, each by its identity
       await sleep(300);
       ok(!xpid || D.sessionCensus([xpid], { fresh: true }).length === 0, 'after SIGTERM to the leader\'s group nothing of the xpra session is left (no orphan Xvfb)');
       try { fs.closeSync(logFd); } catch {}

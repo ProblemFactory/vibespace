@@ -63,6 +63,8 @@ import { freePorts, scratch, scratchHome, vncEnv, withoutVendorKeys, CSP_REPORTS
 // no lineage to the run). The exit's cleanup ends the roots first too (a crash's or a signal's road); every end it had stays.
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
+import { holdGroup, idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';
 import * as P from '../src/lib/xpra-proto.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
@@ -87,6 +89,7 @@ const home = scratchHome('deskxpra-srv-home', fs);
 let failed = 0, skipped = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) console.log(`  ✓ ${n}`); else { failed++; console.error(`  ✗ ${n}${e !== undefined ? '\n    ' + (typeof e === 'string' ? e : JSON.stringify(e)) : ''}`); } };
 const skip = (n, why) => { skipped++; console.log(`  ⚠ SKIP ${n}: ${why}`); };
+const { endHeld, endOwn, endKnown } = heldEnds((name, r) => check(name, false, r));   // an end that was not sent is a red of this suite, by name (B-a2fc, r15612)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 20000, step = 200) => { const t = Date.now() + ms; while (Date.now() < t) { let v = null; try { v = await fn(); } catch {} if (v) return v; await sleep(step); } return null; };
 
@@ -110,6 +113,8 @@ const bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: w
 bootServer();
 const recordedApps = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps); } catch { return []; } };
 const recordedPids = () => recordedApps().flatMap((a) => Object.values(a.pids || {})).filter(Boolean);
+/** the same processes as the keeper recorded them: each number with the start beside it */
+const recordedIds = () => recordedApps().flatMap((a) => Object.entries(a.pids || {}).filter(([, p]) => p).map(([part, p]) => ({ pid: p, starttime: (a.starts || {})[part] })));
 const appDir = (id) => path.join(wt, 'data', 'desktop-apps', id);
 // the same belt test-desktop-xpra-window carries: xpra rewrites its own environ, its Xvfb and the app keep the marker / XAUTHORITY path
 const markerHits = () => {
@@ -117,20 +122,22 @@ const markerHits = () => {
   const needles = [...ids.map((id) => `VIBESPACE_DESKTOP_APP=${id}`), ...ids.map((id) => `XAUTHORITY=${path.join(appDir(id), 'Xauthority')}`)];
   const hit = [];
   if (!needles.length) return hit;
-  for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid) continue; if (needles.some((n) => D.environHas(Number(d), n))) hit.push(Number(d)); }
+  for (const d of fs.readdirSync('/proc')) { if (!/^\d+$/.test(d) || Number(d) === process.pid) continue; const id = idOf(d); if (id && needles.some((n) => D.environHas(id.pid, n))) hit.push(id); }   // its start read BEFORE its environment
   return hit;
 };
-const xclipKids = [];
+const clipHolders = [];   // the groups of the clipboard's holders, by the records of their spawns (`xclip -i` forks: it outlives its shell)
 const sockets = [];
+let ended = false;
 const cleanup = () => {
+  if (ended) return; ended = true;
   endsOf([wt, home]);   // B-1279 (r12768, slice B1): the roots first — what the hub started, by identity
   for (const s of sockets) { try { s.close(); } catch {} }
-  for (const k of xclipKids) { try { process.kill(-k.pid, 'SIGKILL'); } catch {} try { k.kill('SIGKILL'); } catch {} }
-  try { srv?.kill('SIGKILL'); } catch {}
-  for (const p of recordedPids()) { try { process.kill(p, 'SIGKILL'); } catch {} }
+  for (const g of clipHolders.splice(0)) endHeld(g, 'a clipboard holder');
+  if (srv) endOwn(srv, 'the hub');
+  for (const id of recordedIds()) if (id.starttime != null || D.pidAlive(id.pid)) endKnown(id, 'a process of a recorded session');
   const swept = markerHits();
-  for (const p of swept) { try { process.kill(p, 'SIGKILL'); } catch {} }
-  if (swept.length) console.log(`  (exit sweep reaped ${swept.length} process(es) still carrying this run's marker: ${swept.join(', ')})`);
+  for (const id of swept) endKnown(id, "a process with this run's marker");
+  if (swept.length) console.log(`  (exit sweep reaped ${swept.length} process(es) still carrying this run's marker: ${swept.map((id) => id.pid).join(', ')})`);
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   try { fs.rmSync(home, { recursive: true, force: true }); } catch {}
 };
@@ -323,7 +330,7 @@ try {
       const xenv = xenvOf(A);
       const xsel = await until(() => { try { const s = execFileSync(XCLIP, ['-o', '-selection', 'clipboard'], { env: xenv, encoding: 'utf8', timeout: 4000 }); return s === 'from-the-suite' ? s : null; } catch { return null; } }, 10000, 400);
       check('browser → app: a clipboard-token through the relay is what `xclip -o -selection clipboard` reads on the app\'s display', xsel === 'from-the-suite', { got: xsel, requests: cl.events.filter((e) => e.type === 'clipboard-request').length });
-      const holder = spawn('sh', ['-c', `printf 'from-the-app' | ${XCLIP} -i -selection clipboard`], { env: xenv, stdio: 'ignore', detached: true }); xclipKids.push(holder);
+      const holder = spawn('sh', ['-c', `printf 'from-the-app' | ${XCLIP} -i -selection clipboard`], { env: xenv, stdio: 'ignore', detached: true }); clipHolders.push(holdGroup(holder));
       const tok = await cl.waitFor('clipboard-token', (p) => P.parseClipboardToken(p).text === 'from-the-app', 10000).catch(() => null);
       let text = tok ? P.parseClipboardToken(tok.p).text : null;
       if (!tok) { // a token without the data (a non-greedy server): ask for it
@@ -331,7 +338,7 @@ try {
         if (bare) { cl.send(['clipboard-request', 4242, 'CLIPBOARD', 'UTF8_STRING']); const c = await cl.waitFor('clipboard-contents', (p) => p[1] === 4242, 8000).catch(() => null); text = c ? P.bytesToString(c.p[6]) : null; }
       }
       check(`app → browser: \`xclip -i\` on the display arrives on the relay as a clipboard-token carrying the text (${tok ? 'greedy token' : text ? 'via clipboard-request' : 'nothing'})`, text === 'from-the-app', { text, tokens: cl.events.filter((e) => e.type === 'clipboard-token').map((e) => [P.bytesToString(e.p[1]), e.p.length]) });
-      for (const k of xclipKids.splice(0)) { try { process.kill(-k.pid, 'SIGKILL'); } catch {} }
+      for (const g of clipHolders.splice(0)) endHeld(g, 'a clipboard holder');
     }
     const rA = (await j('GET', `/api/desktop/apps/${A.id}`)).body;
     check('the clipboard-token counted as INPUT for the idle clock (lastInputAt moved past startedAt)', rA.lastInputAt > rA.startedAt, { lastInputAt: rA.lastInputAt, startedAt: rA.startedAt });
@@ -449,5 +456,6 @@ try {
   failed++; console.error('  ✗ threw:', e.stack || e.message);
   console.error('  server log tail:', srvLog.join('').split('\n').slice(-15).join('\n  '));
 }
+cleanup();   // before the count: an end that was not sent is counted
 console.log(failed ? `\n${failed} FAILED${skipped ? ` (${skipped} skipped)` : ''}` : `\ndesktop-xpra (server) test passed${skipped ? ` (${skipped} skipped)` : ''}`);
 process.exit(failed ? 1 : 0);

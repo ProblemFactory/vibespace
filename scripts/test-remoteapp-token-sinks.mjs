@@ -58,6 +58,7 @@ import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { holdGroup, endGroup, signalGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice three (主开发 r12433): a group only through its record
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const D = require(path.join(repo, 'src/desktop-display.js'));
@@ -190,7 +191,10 @@ const ended = (id, ms = 10000) => until(() => { const r = live(id); return r && 
 // waits for the reason, never for the state alone (a loaded runner read the record between the two)
 const endedWhy = (get, ms = 10000) => until(() => { const r = get(); return r && !['launching', 'ready'].includes(r.state) && r.rdp && r.rdp.ended ? r : null; }, ms);
 const PROGRAM = 'C:\\Windows\\System32\\notepad.exe';
-const cleanup = () => { try { srv.close(); machineSrv.close(); } catch { /* down */ } for (const r of keeper.machine.listApps()) { for (const pid of Object.values(r.pids || {})) if (pid) { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } } } };
+const { endLed } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name (B-a2fc, r15612)
+/** every part of every record of the keeper: each leads a session of its own, ended with what it leads by the number and the start the keeper recorded */
+const endParts = () => { for (const r of keeper.machine.listApps()) for (const [part, pid] of Object.entries(r.pids || {})) if (pid && (r.starts[part] != null || D.pidAlive(pid))) endLed({ pid, starttime: r.starts[part] }, `the ${part} of ${r.id}`, 'sid'); };
+const cleanup = () => { try { srv.close(); machineSrv.close(); } catch { /* down */ } endParts(); };
 process.on('exit', cleanup);
 
 let rec1 = null, fakePid = null;
@@ -664,5 +668,6 @@ await section('§R the fake\'s record — every line ONE JSON object, even when 
 });
 
 for (const r of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 7 })) ok(verdictOf(r.pass), 'tree: ' + r.name, r.pass ? undefined : r.detail);
+endParts();   // before the count: an end that was not sent is counted
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

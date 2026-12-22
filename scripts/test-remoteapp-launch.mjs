@@ -24,6 +24,7 @@ import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { endChild } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own viewer X server ended SIGTERM first
+import { heldEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const D = require(path.join(repo, 'src/desktop-display.js'));
@@ -76,7 +77,10 @@ const acc = A.create({ hosts, local: () => keeper.machine, install: false, log: 
 const env = () => ({ PATH: `${path.dirname(FAKE)}:${process.env.PATH}`, HOME: home, XDG_RUNTIME_DIR: run, VS_FAKE_RDP_RECORD: recFile, VS_FAKE_RDP_SERVER_FP: FP, VS_FAKE_RDP_PASSWORD_SHA256: sha(PW), WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY || 'wayland-0', XDG_SESSION_TYPE: 'wayland' });
 keeper = K.create({ dataDir: path.join(root, 'data'), env, broadcast: () => { }, access: () => acc, log: quiet, serverSetting: () => undefined });
 const pidsOf = (r) => [...new Set(Object.values((r && r.pids) || {}).filter(Boolean))];
-const cleanup = () => { try { machineSrv.close(); } catch { /* down */ } for (const r of keeper.machine.listApps()) for (const pid of pidsOf(r)) { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } } };
+const { endLed } = heldEnds((name, r) => ok(false, name, r));   // an end that was not sent is a red of this suite, by name (B-a2fc, r15612)
+/** every part of every record of the keeper: each leads a session of its own, ended with what it leads by the number and the start the keeper recorded */
+const endParts = () => { for (const r of keeper.machine.listApps()) for (const [part, pid] of Object.entries(r.pids || {})) if (pid && (r.starts[part] != null || alive(pid))) endLed({ pid, starttime: r.starts[part] }, `the ${part} of ${r.id}`, 'sid'); };
+const cleanup = () => { try { machineSrv.close(); } catch { /* down */ } endParts(); };
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
 
@@ -165,5 +169,6 @@ console.log('§5 the machine\'s side drops mid-session ⇒ the session ends on i
   ok(gateOf(a) && gateOf(await until(() => pidsOf(a).every((p) => !alive(p)))) && verdictOf(await until(() => acc.forwards().length === 0)), 'its display torn down and its forward closed', a ? undefined : 'not run: no session to tear down');
 }
 
+endParts();   // before the count: an end that was not sent is counted
 console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? `, ${skipped} skipped` : ''})` : `\nALL PASS (${pass}${skipped ? `, ${skipped} skipped` : ''})`);
 process.exit(fail ? 1 : 0);

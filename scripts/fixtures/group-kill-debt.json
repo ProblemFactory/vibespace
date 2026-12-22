@@ -3,14 +3,9 @@
 "scripts/test-ci-heavy-launch.mjs": 2,
 "scripts/test-cli-env.mjs": 1,
 "scripts/test-desktop-app-keeper.mjs": 2,
-"scripts/test-desktop-display.mjs": 1,
-"scripts/test-desktop-serve.mjs": 2,
-"scripts/test-desktop-xpra.mjs": 2,
 "scripts/test-hub-program-starts.mjs": 1,
 "scripts/test-job-logs-sweep-heavy.mjs": 1,
 "scripts/test-jobs-memory-scopes.mjs": 1,
-"scripts/test-remoteapp-launch.mjs": 1,
-"scripts/test-remoteapp-token-sinks.mjs": 1,
 "scripts/test-reset-credit-ui.mjs": 2,
 "scripts/test-starts-via-starter.mjs": 5
 }
