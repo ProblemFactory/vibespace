@@ -1697,6 +1697,8 @@ pre.chat-pre-wrapped { white-space: pre-wrap; word-break: break-all; }
   background: var(--bg-panel, var(--bg-dialog)); color: var(--text-dim); border: 1px solid var(--border);
   opacity: 0.8; white-space: nowrap;
 }
+/* no global .hidden in this project: without this line the pill stood over every chat, an empty box from the start, then its last numbers (2026-12-22) */
+.chat-pos-indicator.hidden { display: none; }
 /* Semantic scroll minimap — positioned within .chat-view, overlaying the message list */
 .chat-view { position: relative; }
 .chat-minimap {
@@ -1704,6 +1706,7 @@ pre.chat-pre-wrapped { white-space: pre-wrap; word-break: break-all; }
   z-index: 15; cursor: pointer; opacity: 0.4; transition: opacity var(--transition), width var(--transition);
   pointer-events: auto;
 }
+.chat-minimap.hidden { display: none; }
 .chat-minimap:hover { opacity: 0.8; width: 14px; }
 .chat-minimap-active { scrollbar-width: none; }
 .chat-minimap-active::-webkit-scrollbar { display: none; }

@@ -13,6 +13,8 @@
 //      _setupDrag) never asks past the last message
 //   §5 EVERY CARD DRAWN BY A FILE LINE carries the id by which an edit finds it (_renderGapMsg → _editGapCard); a card whose question is
 //      being answered is not drawn again under the person (_keepOpenAsk)
+//   §6 WHAT THE CHAT HIDES IS NOT DRAWN: each element built with the class «hidden» has its own line in public/chat.css; a map with too
+//      few turns goes whole (chat-minimap render)
 // REDS: each cure taken out of a copy by a string-exact edit, judged on the witness its own legs name.
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -424,6 +426,31 @@ await leg('§5 an answer half typed', async () => {
   const R = await seekWithout('typed', [['if (this._keepOpenAsk?.(old, next)) { n++; continue; }', '']]), r = await typed(R, RUNS);
   ok(r.stays === 'false,false', 'RED (drawn again under the person): a new element, the typed words gone with the old one', r);
   ok((read(SEEK_JS).match(/this\._keepOpenAsk\?\.\(old, (next|msg)\)/g) || []).length === 2, 'wiring: both roads that draw an older card again ask it (an edit, a page of the range read again)');
+});
+
+// ── §6 ──
+console.log('\n§6 what the chat hides is not drawn');
+const CSS = read('public/chat.css');
+/** the elements the chat and its map build with the class `hidden` that no line of the stylesheet hides (the project has no global one) */
+const unhidden = (css) => [VIEW_JS, MAP_JS].flatMap((f) => [...read(f).matchAll(/className = '([a-z-]+) hidden'/g)].map((m) => m[1])).filter((c) => !css.includes(`.${c}.hidden { display: none; }`));
+await leg('§6', async () => {
+  const n = [VIEW_JS, MAP_JS].reduce((s, f) => s + (read(f).match(/className = '[a-z-]+ hidden'/g) || []).length, 0);
+  ok(n >= 8 && unhidden(CSS).length === 0, `each of the ${n} elements they build hidden has its own line in the stylesheet`, unhidden(CSS));
+  const cut = (c) => anchored(CSS, `.${c}.hidden { display: none; }\n`, '', `${c}: its line in public/chat.css`);
+  ok(unhidden(cut('chat-pos-indicator')).join() === 'chat-pos-indicator' && unhidden(cut('chat-minimap')).join() === 'chat-minimap', 'RED (a line taken out): the position pill, the map, named');
+  /** a map that stood with five turns, then another history of two in the same view, then one message */
+  const again = (Map_) => {
+    const cls = (on = []) => { const s = new Set(on); return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c) }; };
+    const kids = [], turns = (k) => Array.from({ length: k }, (_, i) => ({ role: 'user', ts: T0 + i * 1000, startIdx: i }));
+    const m = Object.assign(Object.create(Map_.prototype), { _fullExtent: null, _turnMap: [], _total: 5, _markerByTurn: new Map(), _thumb: null, _minimap: { classList: cls(['hidden']), get children() { return kids; }, appendChild(e) { kids.push(e); e.remove = () => kids.splice(kids.indexOf(e), 1); } }, _tocBtn: { classList: cls(['hidden']) }, _messageList: { classList: cls() }, syncBounds() { } });
+    const now = () => [!m._minimap.classList.contains('hidden'), !m._tocBtn.classList.contains('hidden'), m._messageList.classList.contains('chat-minimap-active'), m._turnMap.length].join();
+    globalThis.document = { createElement: () => { const c = cls(); return { style: {}, className: '', classList: c }; } };
+    try { m.render(turns(5)); const five = now(); m.render(turns(2)); const two = now(); m.addTurn({ role: 'user', ts: T0 + 9000, startIdx: 2 }, 3); return { five, two, three: now(), marks: kids.length }; } finally { globalThis.document = doc0; }
+  };
+  const g = again(ChatMinimap);
+  ok(g.five === 'true,true,true,5' && g.two === 'false,false,false,2' && g.three === 'true,true,true,3' && g.marks === 3, 'a history of two messages in a view that showed five: the map, its list\'s button and its rows go, the list\'s own scroll bar is back; the third message draws the map of three', g);
+  const M = (await import(pathToFileURL(MU.write(MAP_JS, anchored(anchored(read(MAP_JS), "      this._messageList?.classList.remove('chat-minimap-active');\n", '', 'the scroll bar'), '      this._turnMap = turnMap || [];\n', '', 'the rows'), 'few', { esm: true })).href)).ChatMinimap, r = again(M);
+  ok(r.two === 'false,false,true,5' && r.three === 'true,true,true,6', 'RED (both taken out): no scroll bar at all, and the next message draws the five old rows again', r);
 });
 
 report();

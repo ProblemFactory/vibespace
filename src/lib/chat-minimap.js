@@ -179,7 +179,11 @@ export class ChatMinimap {
   render(turnMap) {
     if (this._fullExtent) return; // full-extent markers take over once a gap exists
     if (!turnMap?.length || turnMap.length < 3) {
+      // too few turns for a map: a strip that stood (another history in the same view) goes whole — its rows, its list's button, and the list's own scroll bar is back
       this._minimap.classList.add('hidden');
+      this._tocBtn?.classList.add('hidden');
+      this._messageList?.classList.remove('chat-minimap-active');
+      this._turnMap = turnMap || [];
       return;
     }
     this._turnMap = turnMap;

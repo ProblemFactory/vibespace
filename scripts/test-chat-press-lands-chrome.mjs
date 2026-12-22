@@ -17,6 +17,8 @@
 //       card; Allow is given from ANOTHER window (a second socket) ⇒ the card on this screen shows the call's outcome
 //   (d) AN ANSWER HALF TYPED ON THAT CARD: a question on it (the hub's own edit, handed to the view as its op is), words typed into its box,
 //       two more edits ⇒ the very same box, the words in it, still focused; the question over ⇒ the card is drawn again without it
+//   (e) WHAT IS HIDDEN IS NOT DRAWN: at the newest message the position pill is off and has no box; its red in the page itself (its line of
+//       the stylesheet taken out for one read)
 // THE REDS: three more bundles, each with ONE scene's cure taken out of a copy of src/ by a string-exact marker (asserted once in its file,
 // asserted again in the served bundle) — ctl-row (b), ctl-target (a) and (d), ctl-id (c) — and each must fail its own scene.
 // Every leg is judged by the DOM: a bounded wait on a named condition. --shots <dir> (or VS_UI_SHOTS_DIR): press-lands-live-turn.png,
@@ -361,6 +363,13 @@ try {
   const F = await openPage('fix');
   check(`the live conversation opened with its composer and its whole map, on this tree's own page (cures taken out: ${J(F.served)}); the older-pages road by id is off, as shipped (historyAt ${F.historyAt})`, F.up === true && J(F.served) === '[]' && F.historyAt === false, F);
   if (!F.up) throw new Error('the page did not come up: ' + F.why);
+  // (e) the position pill at the newest message: hidden = not drawn. `cut` = its line taken out of the page's own stylesheet for one read, then put back
+  const pill = (cut) => evalJs(`(() => { const p = window.__pl.view()._posIndicator, find = () => [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules].map((r, i) => ({ s, r, i })); } catch { return []; } }).find((x) => x.r.selectorText === '.chat-pos-indicator.hidden');
+    const at = find(), css = at && at.r.cssText; if (${cut} && at) at.s.deleteRule(at.i);
+    const out = { ruled: !!at, off: p.classList.contains('hidden'), drawn: p.getClientRects().length > 0, words: p.textContent };
+    if (${cut} && at) at.s.insertRule(css, at.i); return { ...out, back: !!find() }; })()`);
+  const e0 = await toTail() && await pill(false), e1 = await pill(true);
+  check(`(e) at the newest message the position pill is off and NOT drawn; RED (its line of the stylesheet taken out): a box stands over the chat (drawn ${e1.drawn}, words «${e1.words}»)`, !!e0 && e0.ruled && e0.off && !e0.drawn && e1.off && e1.drawn && e1.back, { e0, e1 });
   const b1 = await sceneRow();
   await shot('press-lands-live-turn.png');
   check(`(b) a message sent and answered with the page open has its row on the map — its card ${b1.row && b1.row.id ? 'known' : 'NOT known'}, its place in the hub's list ${b1.row && b1.row.place}, its file line ${b1.row && b1.row.line == null ? 'not known (the hub says none for a typed message with the switch off)' : b1.row && b1.row.line}; from a view far up (line ${b1.far.line} of the file, reached by an ordinary press) a press on that row puts the message ON THE SCREEN (${b1.ms} ms), and no ask carried an empty number (${b1.empty})`,
