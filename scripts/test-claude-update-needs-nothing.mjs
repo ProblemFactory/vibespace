@@ -10,7 +10,8 @@
 //   §H the maintainers hear first: one local event per new binary and per new id, said once (a restart says nothing);
 //   §I a binary whose catalog cannot be read keeps the newest list an earlier build stated (the shipped rows when none did) + one
 //      quiet line, never a broken menu; §N a build that carries NO SOURCE TEXT is a kind of its own (主开发 r15168): what each reader
-//      says of it, whose list the menu stands on and says so, the aliases without a claim, the lock not judged;
+//      says of it, whose list the menu stands on and says so, the aliases without a claim, the lock not judged; §O a new model such a
+//      build only NAMES is offered by a proved join (its id twice, its family listed, its number above every list, its name there);
 //   §J a catalog value out of bounds is refused BY NAME, never clamped; §K the person's own prices win;
 //   (§L, the box's own installed claude read for real, is the HUB LEG's — a 340 MB read is heavy work)
 //   §M the census: every model-keyed site in src/ has a row in scripts/fixtures/cli-update-census.json, every row says
@@ -214,8 +215,8 @@ try {
     const consts = await CAT.readBinary(noText({ ...N1, words: ['{VERSION:"2.1.954",X:"y",BUILD_TIME:"2026-12-21T03:19:29Z"}'] }), { version: N1.version });
     ok([one, other, consts].every((x) => x.reason.code === 'no-anchor' && x.level && x.level.declared === false), 'one sentence alone, two sentences of two versions, or a build that still holds its constants: `no-anchor`, as before', JSON.stringify([one, other, consts].map((x) => [x.reason, x.level])));
     const CSRC = fs.readFileSync(path.join(ROOT, 'src/server/cli-model-catalog.js'), 'utf8');
-    const KIND = "      if (line && anchorAt < 0 && levelAt < 0 && !plans.found() && pos >= size) { entry.level = null; entry.reason = { code: NO_TEXT, at: 0 }; return entry; }   // no verdict on the signal\n";
-    const NoKind = mutantCopies('notext-kind', ROOT).load('src/server/cli-model-catalog.js', anchored(CSRC, KIND, '', 'no-kind'), 'no-kind');
+    const KIND = "      if (line && anchorAt < 0 && levelAt < 0 && !plans.found() && pos >= size) {   // no verdict on the signal\n";
+    const NoKind = mutantCopies('notext-kind', ROOT).load('src/server/cli-model-catalog.js', anchored(CSRC, KIND, '      if (false) {\n', 'no-kind'), 'no-kind');
     const r1 = await NoKind.readBinary(file, { version: N1.version });
     red(r1.reason.code === 'no-anchor' && r1.level.declared === false && r1.level.whole === true, 'the kind not told apart: «no anchor» and the signal «not declared», read whole — a false verdict about this build', JSON.stringify([r1.reason, r1.level]));
 
@@ -285,6 +286,62 @@ try {
     ok(W.opensFor(mine.report) === false && gateOf(/\n    if \(opensFor\(ans\.report\)\) \{ \/\/ lane agy-models-report: the explicit row/.test(APP)) && gateOf(/\n        if \(opensFor\(rep\)\) \{ \/\/ the explicit row/.test(BAR)), 'nobody is asked for it: no «Refresh from …» row and no opening in either menu (no program is started for a menu)');
     await note(cli900, '2.1.900');
     ok(CAT.keptLists.claude() === null && row('fable').label === 'fable · Fable 6 · 1M', 'back on a build that states its list: its own rows, no line');
+  }
+
+  console.log('§O a model that build only NAMES (主开发 r15168, step two): offered by a proved join, no window, no price');
+  {
+    const N2 = { version: '2.1.955', builtAt: '2026-12-22T03:19:29Z' };
+    // as such a file holds them: strings glued together. TRUE: Opus 5.6 (twice, one glued), Sonnet 5.6 (one with a road's tail)
+    const TRUE = ['claude-opus-5-6claude-opus-4-8', 'us.anthropic.claude-opus-5-6-v1:0', 'Claude Opus 5.6 is', 'claude-sonnet-5-6', 'claude-sonnet-5-6', 'Sonnet 5.6Opus 4.1'];
+    // NEAR MISSES, each wrong in one thing: a family no list names · an id once · a number under a list's (Fable 6 is listed) · a name missing ·
+    // a dated id · an id glued to a digit (2.1.335 holds one such, «claude-haiku-3-55»)
+    const MISS = ['claude-quartz-7', 'claude-quartz-7', 'Quartz 7', 'claude-haiku-5-6', 'Haiku 5.6', 'claude-fable-5-9', 'claude-fable-5-9', 'Fable 5.9', 'claude-mythos-5-9', 'claude-mythos-5-9', 'Mythos 5.95',
+      'claude-opus-5-7-20261201', 'claude-opus-5-7-20261201', 'Opus 5.7', 'claude-opus-5-9001', 'claude-opus-5-9001', 'Opus 5.9'];
+    const bin = writeNoText(path.join(dir, `claude-notext-${++nCli}`), { ...N2, words: [...TRUE, ...MISS] });
+    const n = events.length;
+    const e = await note(bin, N2.version);
+    ok(JSON.stringify(e.named) === JSON.stringify([{ id: 'claude-opus-5-6', family: 'opus', label: 'Opus 5.6', ids: 2 }, { id: 'claude-sonnet-5-6', family: 'sonnet', label: 'Sonnet 5.6', ids: 2 }]), 'exactly the two the join proves; none of the six near misses', JSON.stringify(e.named));
+    const row = (id) => env.AVAILABLE_MODELS.claude.find((m) => m.id === id);
+    ok(JSON.stringify(row('claude-opus-5-6')) === JSON.stringify({ id: 'claude-opus-5-6', label: 'Opus 5.6', context: null, named: { by: 'Claude Code', cli: '2.1.955' } }) && !row('claude-opus-5-6[1m]') && gateOf(row('claude-fable-6')), 'offered beside the kept list, with no window claimed', JSON.stringify(row('claude-opus-5-6')));
+    const V = await import(pathToFileURL(path.join(ROOT, 'src/lib/value-words.js')).href), t = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, x) => p[x]);
+    const zh = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-ja.js'), 'utf8');
+    ok(V.modelLabelWords(row('claude-opus-5-6'), t) === 'Opus 5.6 — named by Claude Code 2.1.955' && [zh, ja].every((s) => s.includes('\n  "{name} — named by {harness} {cli}": "{name}')), 'its words in every menu say whose word it is: «Opus 5.6 — named by Claude Code 2.1.955» (en / zh / ja)', V.modelLabelWords(row('claude-opus-5-6'), t));
+    ok(!('opus-5-6' in uh.pricingView().tiers), 'no price is made up for it');
+    const said = events.slice(n).filter((x) => x.n === 'cli-unknown-model').map((x) => x.d);
+    ok(said.join(' | ') === 'claude-opus-5-6 · opus · named by Claude Code 2.1.955, in no list read | claude-sonnet-5-6 · sonnet · named by Claude Code 2.1.955, in no list read', 'the maintainers hear of each once', JSON.stringify(said));
+    CAT._reset(); CAT.boot({ dataDir: path.join(dir, 'data'), event: ev, log: () => { } });
+    ok(gateOf(row('claude-sonnet-5-6')) && events.slice(n).filter((x) => x.n === 'cli-unknown-model').length === said.length, 'after a restart both stand from the first answer, nothing said again');
+    // a hub that never read a list: the lists are the one this release read
+    CAT._reset(); await CAT.noteBinary({ cmd: bin, version: N2.version, dataDir: path.join(dir, 'data-first'), which: (c) => c, event: () => { }, log: () => { } });
+    ok(gateOf(row('claude-opus-5-6')) && gateOf(row('claude-fable-5-9')) && !row('claude-fable-6') && CAT.keptLists.claude().listed === null, "a hub whose first build this is: the list this release read stands for a read one (Fable 5.9 is above ITS Fable 5.2)", JSON.stringify(ids()));
+    // each condition holds the join: taken out, its own near miss walks in
+    const CS = fs.readFileSync(path.join(ROOT, 'src/claude-model-catalog.js'), 'utf8'), SS = fs.readFileSync(path.join(ROOT, 'src/server/cli-model-catalog.js'), 'utf8');
+    const lists = [...CMC.KNOWN_CATALOG_IDS, 'claude-fable-6'], counts = { 'claude-opus-5-6': 2, 'claude-haiku-5-6': 1, 'claude-fable-5-9': 2, 'claude-quartz-7': 2 };
+    const take = (M, c = counts) => M.newerIds(c, lists).map((r) => r.id).join();
+    const mO = mutantCopies('notext-named', ROOT), cut = (from, to, tag) => mO.load('src/claude-model-catalog.js', anchored(CS, from, to, tag), tag);
+    ok(take(CMC) === 'claude-opus-5-6', 'the rule alone, on counts', take(CMC));
+    red(take(cut('!(ids >= NAMED_MIN) || ', '', 'one-is-enough')) === 'claude-haiku-5-6,claude-opus-5-6', 'an id that stands once taken: a glued or a stray string becomes a model');
+    red(take(cut(" || !(v.n > t.n || (v.n === t.n && v.m > t.m))) continue;", ') continue;', 'any-number')) === 'claude-fable-5-9,claude-opus-5-6', 'any number taken: a retired model comes back as a new one');
+    red(take(cut("const v = numberOf(id), t = v ? top.get(v.family) : null;", "const v = numberOf(id), t = v ? top.get(v.family) || { n: 0, m: 0 } : null;", 'any-family')) === 'claude-opus-5-6,claude-quartz-7', 'any family taken: a word that merely looks like an id is offered');
+    red(cut('(?!\\d)(?!-\\d)/;', '/;', 'any-tail').idAt('claude-opus-5-9001') === 'claude-opus-5-90', 'the tail not looked at: an id glued to a number reads as another model');
+    const noName = mutantCopies('notext-noname', ROOT).load('src/server/cli-model-catalog.js', anchored(SS, '  return rows.filter((r) => names.has(r.label));', '  return rows;', 'name-not-asked'), 'name-not-asked');
+    const rn = await noName.readBinary(bin, { version: N2.version, lists });
+    red(rn.named.map((r) => r.id).join() === 'claude-mythos-5-9,claude-opus-5-6,claude-sonnet-5-6', 'the name not asked for: an id with no name in the file is offered', JSON.stringify(rn.named));
+    // an id ACROSS the 8 MiB chunk edge is counted, once
+    const edge = path.join(dir, `claude-notext-${++nCli}`), body = fs.readFileSync(writeNoText(edge, { ...N2, words: ['claude-opus-5-6', 'Opus 5.6'] }));
+    const CH = 8 << 20, big = Buffer.alloc(CH + 4096, 46); body.copy(big, 0); big.write('claude-opus-5-6', CH - 7, 'latin1'); fs.writeFileSync(edge, big);
+    const at = async (M) => (await M.readBinary(edge, { version: N2.version, lists })).named.map((r) => `${r.id} ${r.ids}`).join();
+    const noCarry = mutantCopies('notext-nocarry', ROOT).load('src/server/cli-model-catalog.js', anchored(SS, 'upTo = pos + bytesRead >= size ? view.length : view.length - CMC.ID_LOOK;', 'upTo = view.length;', 'no-carry'), 'no-carry');
+    const across = await at(CAT), lost = await at(noCarry);
+    ok(across === 'claude-opus-5-6 2', 'an id across the chunk edge is counted, once', across);
+    red(lost === '', 'no bytes carried over: the id across the edge is not seen, the model not offered', lost);
+    // a build read since that LISTS it: the list's own row, never «named by»
+    const L2 = structuredClone(NEW); L2.models.push({ ...structuredClone(L2.models.find((m) => m.id === 'claude-opus-5-5')), id: 'claude-opus-5-6', display_name: 'Opus 5.6', provider_ids: { first_party: 'claude-opus-5-6' } }); L2.latest_per_family.opus = 'claude-opus-5-6';
+    CAT._reset(); CAT.boot({ dataDir: path.join(dir, 'data'), event: ev, log: () => { } });
+    await note(fakeCli({ version: '2.1.956', builtAt: '2026-12-23T00:00:00Z', catalog: L2 }), '2.1.956'); await note(bin, N2.version);
+    ok(row('claude-opus-5-6').named === undefined && row('claude-opus-5-6').context === 1000000 && gateOf(row('claude-sonnet-5-6').named), 'a list read since states Opus 5.6: its own row, the window with it; Sonnet 5.6 stays named', JSON.stringify([row('claude-opus-5-6'), row('claude-sonnet-5-6')]));
+    await note(cli900, '2.1.900');
+    ok(!row('claude-sonnet-5-6') && !row('claude-opus-5-6'), 'back on a build that states its list: that list alone', ids().join());
   }
 
   console.log('§J a value out of bounds is refused BY NAME — never clamped');

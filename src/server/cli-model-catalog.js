@@ -62,7 +62,7 @@ const SAID_NAMES = ['cli-model-catalog-read', 'cli-unknown-model-price', 'cli-un
 function prune() {
   const l = st.ledger; if (!l) return;
   const keys = Object.keys(l.binaries), ids = new Set();
-  for (const e of Object.values(l.binaries)) for (const m of e.models || []) ids.add(m.id);
+  for (const e of Object.values(l.binaries)) for (const m of [...(e.models || []), ...(e.named || [])]) ids.add(m.id);
   const cur = l.current ? viewOf(l.binaries[l.current]) : null;
   const aliasLines = new Set(cur ? CMC.aliasGuard(cur).map((g) => aliasLine(g, cur)) : []);
   l.said = l.said.filter((k) => {
@@ -96,6 +96,8 @@ const isPlans = (p) => !!p && typeof p === 'object' && !Array.isArray(p) && Arra
   && !!p.orgTypes && typeof p.orgTypes === 'object' && !Array.isArray(p.orgTypes) && Object.keys(p.orgTypes).every((k) => p.types.includes(k) && isStr(p.orgTypes[k], 60))
   && p.anchor === (p.types.length > 0) && p.tiers.every((x) => !CPC.WITHHELD_TIERS.includes(x)) && p.withheld.every((x) => CPC.WITHHELD_TIERS.includes(x));
 const isLevel = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && typeof v.declared === 'boolean' && (v.at === null || (Number.isInteger(v.at) && v.at >= 0)) && (v.whole === undefined || typeof v.whole === 'boolean');
+// what a build with no source text names (step two): re-derived from the id, so a hand-edited ledger cannot put words in the menu
+const isNamed = (r) => { const v = r && typeof r === 'object' && !Array.isArray(r) ? CMC.numberOf(r.id) : null; return !!v && r.family === v.family && r.label === v.name && Number.isInteger(r.ids) && r.ids >= CMC.NAMED_MIN; };
 const isEntry = (e) => {
   if (!e || typeof e !== 'object' || Array.isArray(e) || (e.state !== 'read' && e.state !== 'unreadable') || !Array.isArray(e.models) || !Array.isArray(e.refused || [])) return false;
   if (!e.models.every(isModelRow)) return false;
@@ -103,6 +105,7 @@ const isEntry = (e) => {
   if (e.state === 'read' && (!e.models.length || !isIdMap(e.aliases || {}, ids) || !isIdMap(e.latestPerFamily || {}, ids))) return false;
   if (e.plans !== undefined && e.plans !== null && !isPlans(e.plans)) return false;
   if (e.level !== undefined && e.level !== null && !isLevel(e.level)) return false;
+  if (e.named !== undefined && e.named !== null && !(Array.isArray(e.named) && e.named.length <= CMC.NAMED_MAX && e.named.every(isNamed))) return false;
   return (e.refused || []).every((r) => !!r && typeof r === 'object' && !Array.isArray(r) && typeof r.code === 'string');
 };
 
@@ -196,10 +199,33 @@ function once(name, detail, tag) {
   return true;
 }
 
+/** WHAT A BUILD WITH NO SOURCE TEXT NAMES (主开发 r15168, step two; the rule = CMC.newerIds): one more pass over the same open file counts its
+ *  model ids; only when one stands above every list (`lists` = the ids read so far) a second looks for the names those spell. Each start
+ *  is judged once (a chunk's last ID_LOOK bytes wait for the next one); the loop is free between reads. → [{id, family, label, ids}] */
+const ID_LOOKS = 20000;   // starts judged per chunk (2.1.354 holds a few hundred in all)
+async function namedIn(fh, size, lists, gone) {
+  const each = async (needles, fn) => {
+    const buf = Buffer.alloc(CHUNK + CMC.ID_LOOK);
+    let pos = 0, carry = 0;
+    while (pos < size && !gone()) {
+      const { bytesRead } = await fh.read(buf, carry, CHUNK, pos);
+      if (!bytesRead) break;
+      const view = buf.subarray(0, carry + bytesRead), upTo = pos + bytesRead >= size ? view.length : view.length - CMC.ID_LOOK;
+      for (const s of needles) for (let j = view.indexOf(s, 0, 'latin1'), n = 0; j >= 0 && j < upTo && n < ID_LOOKS; j = view.indexOf(s, j + 1, 'latin1'), n++) fn(s, view.subarray(j, j + CMC.ID_LOOK).toString('latin1'));
+      carry = view.length - Math.max(0, upTo); view.copy(buf, 0, view.length - carry); pos += bytesRead;
+    }
+  };
+  const counts = Object.create(null);
+  await each([CMC.ID_NEEDLE], (s, text) => { const id = CMC.idAt(text); if (id) counts[id] = (counts[id] || 0) + 1; });
+  const rows = CMC.newerIds(counts, lists), names = new Set();
+  if (rows.length) await each(rows.map((r) => r.label), (s, text) => { if (!/^\.?\d/.test(text.slice(s.length))) names.add(s); });
+  return rows.filter((r) => names.has(r.label));
+}
+
 /** THE READ: the bytes of one binary → a ledger entry. Never runs it. Bounded (law D): opened O_NONBLOCK (a FIFO swapped in
  *  between the stat and the open answers at once), the open file must be the one the stat saw (dev + ino) and a regular
  *  file, and the whole read races READ_TIMEOUT_MS — past it the entry says `timeout` and a later tick tries again. */
-async function readBinary(file, { version = null, expect = null, timeoutMs = READ_TIMEOUT_MS, open = null } = {}) {
+async function readBinary(file, { version = null, expect = null, timeoutMs = READ_TIMEOUT_MS, open = null, lists = null } = {}) {
   const t0 = Date.now();
   const entry = { cli: version || null, builtAt: null, size: null, readAt: new Date().toISOString(), reader: CMC.READER_VERSION, state: 'unreadable', models: [], aliases: {}, latestPerFamily: {}, best: null, refused: [], plans: null, evidence: { road: 'strings' } };
   let timer = null, fh = null, abandoned = false;
@@ -242,7 +268,11 @@ async function readBinary(file, { version = null, expect = null, timeoutMs = REA
       if (ident) { entry.builtAt = ident.builtAt; entry.evidence.versionString = ident.version; entry.evidence.versionAgrees = !version || ident.version === version; if (!entry.cli) entry.cli = ident.version; }
       const line = ident || abandoned ? null : lines.result();   // no constants: who the build says it is
       if (line) { entry.builtAt = line.builtAt; entry.evidence.versionString = line.version; entry.evidence.versionAgrees = !version || line.version === version; if (!entry.cli) entry.cli = line.version; }
-      if (line && anchorAt < 0 && levelAt < 0 && !plans.found() && pos >= size) { entry.level = null; entry.reason = { code: NO_TEXT, at: 0 }; return entry; }   // no verdict on the signal
+      if (line && anchorAt < 0 && levelAt < 0 && !plans.found() && pos >= size) {   // no verdict on the signal
+        const named = Array.isArray(lists) ? await namedIn(fh, size, lists, () => abandoned) : null;
+        entry.level = null; entry.reason = { code: NO_TEXT, at: 0 }; if (named) entry.named = named;
+        return entry;
+      }
       if (anchorAt < 0) { entry.reason = { code: 'no-anchor', at: 0 }; return entry; }
       const from = Math.max(0, anchorAt - 4096);
       const win = Buffer.alloc(Math.min(CMC.LITERAL_MAX + 8192, size - from));
@@ -289,9 +319,14 @@ function keptKey(l) {
 function menuViewOf(l) {
   const own = l && l.current ? viewOf(l.binaries[l.current]) : null;
   if (own) return own;
-  const k = keptKey(l);
-  return k ? { ...viewOf(l.binaries[k]), kept: true } : null;
+  const k = keptKey(l), cur = l && l.current ? l.binaries[l.current] : null;
+  // what the build in use names beyond every list — judged again against the lists of NOW (a build read since may state it, or a newer one)
+  const named = cur && Array.isArray(cur.named) ? CMC.newerIds(Object.fromEntries(cur.named.map((r) => [r.id, r.ids])), listedIds(l)) : [];
+  if (!k && !named.length) return null;
+  return { ...(k ? viewOf(l.binaries[k]) : { models: [], aliases: {}, latestPerFamily: {} }), kept: true, ...(named.length ? { named, namedBy: cur.cli || null } : {}) };
 }
+/** every id a list read so far names: the lists in the ledger, and the one this release read (KNOWN_CATALOG_IDS) */
+const listedIds = (l) => [...CMC.KNOWN_CATALOG_IDS, ...Object.values((l && l.binaries) || {}).filter((e) => e.state === 'read').flatMap((e) => e.models.map((m) => m.id))];
 /** the line under a menu whose build in use cannot be read → {source: 'kept', by, listed, installed} (`listed` null: no build ever stated
  *  one here, the shipped rows stand) | null (its own list, or no build read yet) — the clients word it (src/lib/cli-models-words.js) */
 function keptList() {
@@ -363,7 +398,7 @@ function noteBinary({ cmd, version = null, dataDir = null, which = null, event =
     let e = l.binaries[key], kept = false;
     const known = !!(e && e.reader === CMC.READER_VERSION && !e.retry); // an I/O failure is tried again (law E); a verdict stays
     if (!known) {
-      e = await readBinary(real, { version, expect: { dev: s.dev, ino: s.ino }, timeoutMs, open });
+      e = await readBinary(real, { version, expect: { dev: s.dev, ino: s.ino }, timeoutMs, open, lists: listedIds(l) });
       if (st.ledger && st.ledger !== l && st.dataDir === dataDir) l = st.ledger;   // r3770: a held ledger's lift replaced it during the read — the read lands in the ledger in force
       const had = l.binaries[key];
       if (e && e.retry && had && had.reader === CMC.READER_VERSION && !had.retry) { e = had; kept = true; }   // r3947: a read that failed (an I/O moment) never replaces this build's good entry the lift brought back — its own prices stay in the price layer
@@ -383,6 +418,7 @@ function noteBinary({ cmd, version = null, dataDir = null, which = null, event =
           ? `Claude Code ${e.cli || version || '?'} carries no source text: its models, prices, plans and background signal cannot be read from this build — ${stands}`
           : `Claude Code ${e.cli || version || '?'}: its own model list could not be read here (${e.reason && e.reason.code}${e.reason && e.reason.at ? ' at +' + e.reason.at : ''}) — ${stands}`, key);
         toLogOrEvent('log', `[cli-model-catalog] claude ${e.cli || version || '?'}: its own model list could not be read (${e.reason && e.reason.code}) — ${stands}`);
+        for (const r of e.named || []) once('cli-unknown-model', `${r.id} · ${r.family} · named by Claude Code ${e.cli}, in no list read`, r.id);
       }
     }
     apply();

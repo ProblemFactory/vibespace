@@ -225,15 +225,45 @@ const oneMForm = (id) => id + '[1m]';
 const fmtWindow = (n) => (n >= 1000000 && n % 100000 === 0 ? `${n / 1000000}M` : n >= 1000 && n % 1000 === 0 ? `${n / 1000}k` : String(n));
 const { core } = require('./model-core.js');   // THE name rule (lowercased, no `claude-`, no `[1m]`) — the lock's verdict reads it too
 
+/** A MODEL A BUILD WITH NO SOURCE TEXT NAMES (主开发 r15168, step two). Such a build states no list, yet its strings hold every model id it can
+ *  send and every name it can print. A new model is taken from them only by a JOIN that is proved: an id `claude-<family>-<n>[-<m>]`
+ *  standing at least twice, of a family some list this project read names, its number ABOVE every one a list gives that family, AND the
+ *  name the id spells («Opus 5.6») standing in the same bytes. (The id spells the name on 24 of 24 rows of 2.1.321's catalogue; its newest of
+ *  each family is the highest number, 4 of 4. 2.1.354 gives exactly two, 2.1.335 none.) It says no window and no price — nothing does.
+ *  `numberOf(id)` → {family, n, m, name} | null; `idAt(text)` → the ONE id at the text's start | null (strings stand glued together in
+ *  such a file: what follows an id is any letter, never a digit, nor a dated tail). */
+const NAMED_MIN = 2, NAMED_MAX = 8, ID_NEEDLE = 'claude-', ID_LOOK = 48;
+const ID_HERE = /^claude-([a-z]{2,23})-(\d{1,2})(?:-(\d{1,2}))?(?!\d)(?!-\d)/;
+function idAt(text) { const m = ID_HERE.exec(text); return m ? m[0] : null; }
+function numberOf(id) {
+  const m = ID_HERE.exec(typeof id === 'string' ? id : '');
+  if (!m || m[0] !== id) return null;
+  return { family: m[1], n: Number(m[2]), m: m[3] === undefined ? 0 : Number(m[3]), name: `${m[1][0].toUpperCase()}${m[1].slice(1)} ${Number(m[2])}${m[3] === undefined ? '' : '.' + Number(m[3])}` };
+}
+/** `counts` = {id: how often it stands}, `lists` = every id the lists read so far name → [{id, family, label, ids}] — the name still owed */
+function newerIds(counts, lists) {
+  const top = new Map();
+  for (const id of Array.isArray(lists) ? lists : []) { const v = numberOf(id); if (!v) continue; const t = top.get(v.family); if (!t || v.n > t.n || (v.n === t.n && v.m > t.m)) top.set(v.family, v); }
+  const out = [];
+  for (const [id, ids] of Object.entries(counts || {})) {
+    const v = numberOf(id), t = v ? top.get(v.family) : null;
+    if (!t || !(ids >= NAMED_MIN) || !(v.n > t.n || (v.n === t.n && v.m > t.m))) continue;
+    out.push({ id, family: v.family, label: v.name, ids });
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id)).slice(0, NAMED_MAX);
+}
+
 /** THE PICKER's rows for the installed CLI (ruling R4/R5): the seed aliases (and the catalog's own alias names), each labelled
  *  by what it means ON THIS CLI («fable · Fable 5.2 · 1M»); then per family the catalog's latest id + every id the shipped
  *  list names, each with its [1m] form when the CLI says it has one; rows carry the catalog's window as `context`. Any other
  *  catalog id stays reachable by typing it (the harness-listed provider is open). `view` null ⇒ the shipped rows as they are.
  *  `view.kept` (主开发 r15168) = the newest list an EARLIER build stated, standing because the build in use cannot be read: a full id keeps
- *  what that list said of it, an ALIAS stands by its name alone — which model it means, and its window, is the build in use's to say. */
+ *  what that list said of it, an ALIAS stands by its name alone — which model it means, and its window, is the build in use's to say.
+ *  `view.named` = what that build NAMES beyond every list (newerIds): a full id, its name, whose word it is — no window, no price. */
 function menuRows(view, seedAliases, seedKnown) {
   const seedA = Array.isArray(seedAliases) ? seedAliases : [], seedK = Array.isArray(seedKnown) ? seedKnown : [];
-  if (!view || !Array.isArray(view.models) || !view.models.length) return [...seedA, ...seedK];
+  const named = (view && Array.isArray(view.named) ? view.named : []).filter((r) => ![...seedA, ...seedK].some((k) => k && k.id === r.id)).map((r) => ({ id: r.id, label: r.label, context: null, named: { by: 'Claude Code', cli: view.namedBy || null } }));
+  if (!view || !Array.isArray(view.models) || !view.models.length) return [...seedA, ...named, ...seedK];
   const byId = new Map(view.models.map((m) => [m.id, m]));
   const byCore = new Map();
   for (const m of view.models) { byCore.set(core(m.id), m); if (m.firstParty) byCore.set(core(m.firstParty), m); }
@@ -254,6 +284,7 @@ function menuRows(view, seedAliases, seedKnown) {
     const to = byId.get(view.aliases[name]);
     if (to && to.oneM) push(aliasRow(name + '[1m]'));
   }
+  for (const r of named) push(r);
   const full = (m, id) => {
     push({ id, label: m.label, context: m.window || null });
     if (m.oneM && !/\[1m\]$/i.test(id)) push({ id: oneMForm(id), label: `${m.label} [1m]`, context: 1000000 });
@@ -314,5 +345,6 @@ const { LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, identityIn, createVersionLine
 
 module.exports = {
   READER_VERSION, ANCHOR, LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, LITERAL_MAX, RATE_MAX, KNOWN_CATALOG_IDS, START_TRIES, PARSE_BUDGET,
+  NAMED_MIN, NAMED_MAX, ID_NEEDLE, ID_LOOK, idAt, numberOf, newerIds,
   parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
 };

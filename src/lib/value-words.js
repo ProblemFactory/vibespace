@@ -89,9 +89,11 @@ export function hasWord(set, value) {
  *  «name (note)» label keeps its name (a model id / brand) and words its note. B-e670 (主开发 r11927): a row whose list states a
  *  max larger than the default (`window`, the codex rows) says the list's two facts and promises nothing — «272k default, max 872k»,
  *  never «up to» (the vendor's page names the larger window for two models only, and whether every plan is served it is not
- *  established ⇒ docs/kb-file-structure.md ### src/harness-settings.js). */
+ *  established ⇒ docs/kb-file-structure.md ### src/harness-settings.js). 主开发 r15168: a row no list states, NAMED by
+ *  the build in use (`named`), says whose word it is. */
 export function modelLabelWords(m, t) {
   if (!m) return '';
+  if (m.named && m.named.cli) return t('{name} — named by {harness} {cli}', { name: String(m.label || m.id), harness: m.named.by, cli: m.named.cli });
   if (m.id === '' || m.id == null) return t('Default');
   const label = String(m.label || m.id);
   const x = /^(.*\S) \(([^()]+)\)$/.exec(label);
