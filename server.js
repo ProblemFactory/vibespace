@@ -752,6 +752,7 @@ process.on('uncaughtException', (e) => { if (e && e.code === 'EVSMOUNTSYNC') { c
   try { sessionStatus.flush(); } catch {}
   try { userTodos.flush(); } catch {}
   try { require('./src/server/writes-lost.js').installed()?.stop(); } catch {} // a lost write's warning still held after a failed write (lane cli-2-1-319-records r4)
+  // B-54e3 round 395 R5: NO kept head's hand on the crash road (a ring copy a session on a crashing heap) — the hole is the release's, said by the next life's identity
   console.error(e); try { w0.exitFlush({ debtMs: Date.now() - tDebt }); } catch {} process.exit(1); // lane hub-loop-stalls commit 2: every store the writer holds, ONCE — one line names what it wrote
 });
 process.on('unhandledRejection', (e) => { try { telemetry.record({ kind: 'server-error', name: (e && e.message) || 'unhandledRejection', stack: e && e.stack }); } catch {} console.error('unhandledRejection:', e); });
@@ -1819,6 +1820,7 @@ function shutdownNow() {
   try { jobsWiring.shutdown(); try { deliver.flush(); } catch { }; } catch {} // jobs store flush + engine lock release
   try { vnc.shutdown(); } catch {} try { desktopKeeper.shutdown(); desktopAccess.shutdown(); shutdownWindowLeases(); } catch {} // vnc: a THROWAWAY server stops the Xvnc it started (never an adopted one; src/vnc.js) — keeper: timers only — desktop apps SURVIVE a restart by design (adopted at boot); window leases persist, their input side is a handback by construction
   try { browserTrace?.shutdown(); } catch {} try { browserDialogs?.shutdown(); } catch {} try { browserStream?.shutdown(); } catch {} try { browserHandback?.shutdown(); } catch {} try { browserKeeper?.shutdown(); } catch {} // agent browser P5 trace + screencast writers, P2 live-view bridge, P3 handback timers, P1 keeper timers only — the profile browsers survive and are adopted next boot
+  try { require('./src/server/journal-head.js').handAtStop(); } catch {} // B-54e3 the restart seam (主开发 r14919; round 395 R5 R6): the ORDERED stop alone — each kept head's stream past AT queued AFTER the rank-0 pass, written by the last flush at rank 1 after the rank's other stores
   try { require('./src/store-writer.js').storeWriter().exitFlush({ debtMs: Date.now() - tDebt }); } catch {} process.exit(require('./src/server/hub-port.js').exitStatus()); /* the B2b cure 2: a bad start exits 2, a stop 0 */ // lane hub-loop-stalls commit 2: every store the writer holds, ONCE, what cannot be re-derived first — no bound of ours (r6: the manager's grace is the only one) — one journal line names what it wrote
 }
 process.on('SIGINT', () => {

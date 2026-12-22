@@ -148,8 +148,9 @@ const syncBoundMs = (graceMs) => Math.round(graceMs / 3);
 /** PURE: the order of the exit flush (the stop's and the crash road's alike) — what cannot be re-derived first
  *  (rank 0: a person's act, a binding, a decision), then the rest (rank 1); within a rank the SMALLER store first (the
  *  manager's grace spent on a 20 MB re-derivable index must not leave three metas, the cursors and the rates), then the
- *  oldest change. `rows` = [{rank, bytes, dirtySince}] */
-const exitOrder = (rows) => [...(rows || [])].sort((a, b) => (a.rank ?? 1) - (b.rank ?? 1) || (a.bytes || 0) - (b.bytes || 0) || a.dirtySince - b.dirtySince);
+ *  oldest change. A row marked `exitLast` (B-54e3 round 395 R6: a kept head's appends — an append store counts 0 bytes, so the
+ *  smaller-first order put it FIRST) goes after every other row of its rank. `rows` = [{rank, exitLast, bytes, dirtySince}] */
+const exitOrder = (rows) => [...(rows || [])].sort((a, b) => (a.rank ?? 1) - (b.rank ?? 1) || (a.exitLast ? 1 : 0) - (b.exitLast ? 1 : 0) || (a.bytes || 0) - (b.bytes || 0) || a.dirtySince - b.dirtySince);
 /** PURE: the exit flush's words — what reached the disk and what did not, by name («NOT written: session-meta.write —
  *  the write failed (1 attempt)»): nothing is left by a bound of ours (round 6, E1) — only a write that failed or bytes
  *  that could not be made. Said once, in the journal. `crash`: the crash road's words (never «the signal», never «the

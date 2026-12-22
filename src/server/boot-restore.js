@@ -1766,6 +1766,7 @@ const loadLeaves = (s, id) => {
 };
 const unadopt = (id, s) => {
   if (activeSessions.get(id) !== s) return;
+  try { require('./journal-head.js').endLife(s); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it (the stop walks live conversations alone)
   try { exitProxyRef.onSessionEnd?.(s, id); } catch { } // its exit pairs + waiting asks end with it (the exit path's rule)
   activeSessions.delete(id); restoredSidecars.delete(id); broadcastActiveSessions();
   loadLeaves(s, id);
@@ -2347,6 +2348,7 @@ function restoreSessionsBody() {
     // r6829 / r6937 (3): a socket whose look failed with another error than «not there» (an input-output error of a flaky mount) STAYS
     // LISTED — nothing ended, nothing removed — said ONCE here; what ends that listing is a person's Stop or the next start
     if (pre && pre.sockOk === null) { console.log(`  ⏳ ${sockFile}: its files were read, but its socket could not be looked at (${pre.sockErr}) — it STAYS LISTED, nothing of it removed, until a person stops it or VibeSpace starts again`); return; }
+    try { require('./journal-head.js').endLife(listed); } catch { }   // B-54e3 round 395 R7: the listing's kept head's life ends with it
     try { exitProxyRef.onSessionEnd?.(listed, sockFile); } catch { }   // the LISTING's id leaves the live map (the exit path's rule: THE ONE re-judge told first); the survivor comes back under its own id
     activeSessions.delete(sockFile);
     loadLeaves(listed, sockFile);   // r13238 (3): a load on the listing ends with it (the survivor's attach draws its own)

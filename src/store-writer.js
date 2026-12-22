@@ -469,7 +469,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
   }
   /** what a READ of `file` gave (its content's key; null: not known — the next change writes): the store's load, and its read again */
   function landedRead(file, key) { const s = store(file); s.landedKey = key == null ? null : String(key); }
-  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived } = {}) {
+  function dirty(file, { name, produce, debounceMs, mode, onWritten, rank, allowEmpty, makeDir, rotateAt, rotateTo, urgent = false, exclusive, ownOnly, keyOf, memory, noCopy, answers = false, dirMode, rederived, exitLast } = {}) {
     const s = store(file);
     // B-f276 1b (主开发 r809, THE MISSING LAW): `exclusive: true` — its store read the file MISSING: its whole writes are EXCLUSIVE creates
     // until one lands; `false` — its store holds the file (it took in the one that appeared): writes rename again. A file that APPEARED
@@ -505,6 +505,7 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (dirMode !== undefined) s.dirMode = dirMode == null ? null : Number(dirMode);   // B-574d FEATURE ONE (bl-jobs' unit 2): its folder made exactly this mode at each write
     if (Number.isFinite(rotateAt) && rotateAt > 0) s.rotateAt = rotateAt;   // B-48a4: an append store that is a RING — the thread moves the live file to `.1` past this size, before the append
     if (s.rotateAt) s.appends = true;   // a ring is an append store: the append lane's from its first write
+    if (exitLast !== undefined) s.exitLast = !!exitLast;   // B-54e3 round 395 R6: written after every other store of its rank at the exit (a kept head's appends: a copy of history, never ahead of a store)
     if (typeof rotateTo === 'string' && rotateTo && rotateTo !== file && path.dirname(rotateTo) === path.dirname(file)) s.rotateTo = rotateTo;   // B-574d family 2's follow (主开发 r11562 G7): the ring's rolled file under ITS OWN name (the release's), in the same folder and never the ring itself (r11619: a ring rolled onto itself never rolls) — else `.1`
     if (typeof onWritten === 'function') s.onWritten = onWritten;
     if (!s.dirty) { s.dirty = true; s.dirtySince = now(); }

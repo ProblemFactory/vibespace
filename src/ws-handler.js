@@ -892,6 +892,7 @@ function registerWsHandler(wss, ctx) {
         // lane queued-is-not-woke round 3: the kill road removes the session BEFORE its pty exits (session-stdout's teardown never
         // reaches the ladder) — the frames its wrapper held are handed back AT THE ACT (returned only on evidence newer than its last turn start)
         try { const qc = session.claudeSessionId || session.backendSessionId; if (qc) getDeliver()?.noteProcessGone?.(qc, 'the conversation was terminated'); } catch { }
+        try { require('./server/journal-head.js').endLife(session); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it
         try { getExitProxy()?.onSessionEnd?.(session, data.sessionId); } catch { } // verify-r2: its exit pairs are dropped with their connections, its waiting asks settled
         activeSessions.delete(data.sessionId);
         refreshWebuiPids();

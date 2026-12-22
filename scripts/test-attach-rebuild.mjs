@@ -1572,11 +1572,11 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             return headsGone(dir, sid);
           };
 
-          // (a) (r14502 (a)) THE SEAM ACROSS TWO HUB LIVES, other lines interleaved in the hub's ring: life one's ring holds records with acks, a
-          // dtach preamble and carriage returns among them; its trim keeps the RECORD lines alone, in the wrapper's bytes. Life two's ring is
-          // seeded from the wrapper's buffer (records alone), beginning before the head's end; its first trim appends only what lies past the
-          // seam — every record once. RED: the plain cut handed whole (life one's head then holds the acks, its end never meets the seeded ring,
-          // and the overlap is appended a second time)
+          // (a) (r14502 (a); the restart seam r14919) ACROSS TWO HUB LIVES, other lines interleaved in the hub's ring: life one's ring holds
+          // records with acks, a dtach preamble and carriage returns among them; its trim keeps the RECORD lines alone, in the wrapper's bytes.
+          // Life two's stream begins before the head's end; its identity finds the head's end in it (AT) and its first trim appends only what
+          // lies past AT — every record once. RED: the plain cut handed whole (life one's head then holds the acks and other output, and a
+          // record in other bytes than the wrapper's; round 395: the identity's own filter still meets the end, so nothing repeats)
           const twoLives = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-head-${tag}`, file = M.headFileOf(dir, sid);
             const s1 = { backend: 'opencode', mode: 'chat', buffer: '' };
@@ -1586,25 +1586,26 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const cut2 = [4, 5, 6, 7, 8].map((k) => R(k)).join('');
             M.keepCut(s2, sid, cut2, { buffersDir: dir, writer: syncWriter() }); await s2._headChain;
             const head = fs.readFileSync(file, 'utf8');
-            return { head, counts: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => countOf(head, k)), acks: head.includes('_stdin_ack'), joined: s2._headJoined === true };
+            return { head, counts: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => countOf(head, k)), acks: head.includes('_stdin_ack'), joined: s2._headIdent === true && s2._headAt === 0 };   // the identity answered; AT spent by the cut
           };
-          const HDplain = require(mcA('b54e3-head-plain', REPO).write('src/server/journal-head.js', anchA(hdSrc, '    const text = recordLinesOf(cutText);\n', '    const text = String(cutText || \'\');   // B-54e3 RED: the plain cut handed whole\n', 'b54e3-head-plain'), 'b54e3-head-plain'));
+          const HDplain = require(mcA('b54e3-head-plain', REPO).write('src/server/journal-head.js', anchA(hdSrc, '    const text = recordLinesOf(RING.wholeLines(cutText));', '    const text = String(cutText || \'\');   // B-54e3 RED: the plain cut handed whole\n', 'b54e3-head-plain'), 'b54e3-head-plain'));
           const L2 = await twoLives(HD, 'lives'), L2R = await twoLives(HDplain, 'lives-red');
-          ok(L2.counts.every((n) => n === 1) && !L2.acks && L2.joined && L2R.counts[3] === 2 && L2R.counts[4] === 2 && L2R.acks,
-            `B-54e3 THE KEPT HEAD (a) (主开发 r14502 (a)): across two hub lives with acks, a preamble and carriage returns among the records of the first ring — the head holds the RECORD lines alone and every record once (${JSON.stringify(L2.counts)}); RED (the plain cut handed whole): life one's acks stand in the head, its end does not meet the seeded ring, and the overlap is appended twice (${JSON.stringify(L2R.counts)})`, JSON.stringify({ L2: L2.counts, L2R: L2R.counts }));
+          ok(L2.counts.every((n) => n === 1) && !L2.acks && L2.joined && L2R.acks && L2R.counts[2] === 0,
+            `B-54e3 THE KEPT HEAD (a) (主开发 r14502 (a)): across two hub lives with acks, a preamble and carriage returns among the records of the first ring — the head holds the RECORD lines alone and every record once (${JSON.stringify(L2.counts)}); RED (the plain cut handed whole): life one's acks stand in the head, and its third record is not in the wrapper's bytes (${JSON.stringify(L2R.counts)})`, JSON.stringify({ L2: L2.counts, L2R: L2R.counts }));
 
-          // (b) A LATER TRIM OF A LIFE APPENDS PLAINLY — a true repeat (a record written again byte for byte, a repeated delta in one
-          // millisecond) at the start of a later cut stands. RED: the join at every trim — it takes the repeat for the seam and drops it
+          // (b) A LATER TRIM OF A LIFE APPENDS PAST AT ALONE — a true repeat (a record written again byte for byte, a repeated delta in one
+          // millisecond) at the start of a later cut stands. RED: the identity read again at every trim — it takes the repeat for the head's end
+          // and drops it (the restart seam's one fact is a life's, never a trim's)
           const repeat = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-head-${tag}`, file = M.headFileOf(dir, sid), s = { backend: 'opencode', mode: 'chat', buffer: '' };
             M.keepCut(s, sid, R(1) + R(2) + R(3), { buffersDir: dir, writer: syncWriter() }); await s._headChain;
             M.keepCut(s, sid, R(3) + R(4), { buffersDir: dir, writer: syncWriter() }); await s._headChain;   // its first line the head's last, byte for byte: a NEW record
             return { threes: countOf(fs.readFileSync(file, 'utf8'), 3), four: countOf(fs.readFileSync(file, 'utf8'), 4) };
           };
-          const HDjoin = require(mcA('b54e3-head-join', REPO).write('src/server/journal-head.js', anchA(hdSrc, '    const first = session._headJoined !== true;\n', '    const first = true;   // B-54e3 RED: the join at every trim\n', 'b54e3-head-join'), 'b54e3-head-join'));
+          const HDjoin = require(mcA('b54e3-head-join', REPO).write('src/server/journal-head.js', anchA(hdSrc, '    lifeOf(session, sid, opts);   // the life\'s identity, the chain\'s first step (once)\n', '    session._headIdent = false; session._headAt = undefined; lifeOf(session, sid, opts);   // B-54e3 RED: the identity at every trim\n', 'b54e3-head-join'), 'b54e3-head-join'));
           const RP = await repeat(HD, 'repeat'), RPR = await repeat(HDjoin, 'repeat-red');
           ok(RP.threes === 2 && RP.four === 1 && RPR.threes === 1 && RPR.four === 1,
-            `B-54e3 THE KEPT HEAD (b): a later trim of a hub life appends plainly — a true repeat stands (${JSON.stringify(RP)}); RED (the join at every trim): the repeat is taken for the seam and dropped (${JSON.stringify(RPR)})`, JSON.stringify({ RP, RPR }));
+            `B-54e3 THE KEPT HEAD (b): a later trim of a hub life appends past AT alone — a true repeat stands (${JSON.stringify(RP)}); RED (the identity at every trim): the repeat is taken for the head's end and dropped (${JSON.stringify(RPR)})`, JSON.stringify({ RP, RPR }));
 
           // (c) A FAILED APPEND (no space): the session's keep has failed for this hub life — said ONCE by its id however often it fails; its
           // store reads no ring for it (its hidden attach loads whole) and holds it «cards-only-here»; nothing more is queued
@@ -1653,8 +1654,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const landed = sr._headKeep ? await sr._headKeep.landed() : false;
             let mode = null; try { mode = fs.statSync(path.join(realDir, 'sess-head-real.head')).mode & 0o777; } catch { }
             const TSR = require(path.join(REPO, 'src/timed-sync.js'));
-            const Wd = { name: o.name === 'journal-head.write' && !!(TSR.STORES && TSR.STORES['journal-head.write']), ring: o.rotateAt === 32 * 1024 * 1024, mode: o.mode === 0o600, rank: o.rank === undefined && o.urgent !== true, real: landed === true && mode === 0o600 };
-            ok(Object.values(Wd).every(Boolean), `B-54e3 THE KEPT HEAD (e): the store writer is asked under its timed-sync row's name, an append ring of 32 MiB, the file 0600, rank 1 and never urgent; over the real store writer the file lands 0600 (${JSON.stringify({ ...Wd, modeRead: mode == null ? null : mode.toString(8) })})`, JSON.stringify(Wd));
+            const Wd = { name: o.name === 'journal-head.write' && !!(TSR.STORES && TSR.STORES['journal-head.write']), ring: o.rotateAt === 32 * 1024 * 1024, mode: o.mode === 0o600, rank: o.rank === undefined && o.urgent !== true, exitLast: o.exitLast === true, real: landed === true && mode === 0o600 };
+            ok(Object.values(Wd).every(Boolean), `B-54e3 THE KEPT HEAD (e): the store writer is asked under its timed-sync row's name, an append ring of 32 MiB, the file 0600, rank 1, never urgent and LAST of its rank at the exit (round 395 R6); over the real store writer the file lands 0600 (${JSON.stringify({ ...Wd, modeRead: mode == null ? null : mode.toString(8) })})`, JSON.stringify(Wd));
           }
 
           // (f) THE READ WAITS FOR THE WRITER's LANDING: a whole read asked while the cut's append is still on its way reads the head WITH it
@@ -1863,10 +1864,10 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             ok(CK.tool && CK.hub === '' && !CKR.tool && CKR.hub === '',
               `B-54e3 r15075 (c), the line's OWN key: a tool's record that carries an object with that key is kept, the hub's own lines are not (${JSON.stringify(CK)}); RED (the mark's text anywhere): the tool's record lost (${JSON.stringify(CKR)})`, JSON.stringify({ CK, CKR }));
 
-            // THE READER GETS THE RING's RAW TEXT PAST THE SEAM — a permission answer's echo and a preview whose record the wrapper has not
+            // THE READER GETS THE RING's RAW TEXT PAST THE SEAM (round 395 R3: from AT's place in it) — a permission answer's echo and a preview whose record the wrapper has not
             // written yet stand in the ring past the seam's place: the whole read hands them on, as a joined read does. RED: the ring's record
             // lines alone from the seam — both gone from the read
-            const HDrecsOnly = require(mcA('b54e3-r15075-c4', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'ring: snapshot.slice(rawPlaceOf(snapshot, n))', 'ring: recs.slice(n)', 'b54e3-r15075-c4'), 'b54e3-r15075-c4'));
+            const HDrecsOnly = require(mcA('b54e3-r15075-c4', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'ring: snapshot.slice(rawPlaceOf(snapshot, at))', 'ring: recordLinesOf(RING.wholeLines(snapshot)).slice(at)', 'b54e3-r15075-c4'), 'b54e3-r15075-c4'));
             const ECHO = JSON.stringify({ type: 'permission-response', requestId: 'p-9', approved: true }) + '\n';   // the hub's echo of an answer (src/server/permission-answer.js)
             const past = async (M, tag) => {
               const dir = dirOf(tag), sid = `sess-${tag}`;
@@ -1914,7 +1915,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               } finally { HD.keepCut = keepWas; }
             };
             const TD = await longArrives(require(path.join(REPO, 'src/server/stdout/acp-events.js')), 'torn'), TDR = await longArrives(require(mcA('b54e3-r15075-d', REPO).write('src/server/stdout/acp-events.js', TORN, 'b54e3-r15075-d')), 'torn-red');
-            ok(TD.shortOnce && TD.longWhole === 1 && TD.broken === 0 && TD.peak > 2000000 && TD.left <= 1200000 && TDR.shortOnce && TDR.longWhole === 0 && TDR.broken === 2,
+            ok(TD.shortOnce && TD.longWhole === 1 && TD.broken === 0 && TD.peak > 2000000 && TD.left <= 1200000 && TDR.shortOnce && TDR.longWhole === 0 && TDR.broken === 1,   // the restart seam's keepCut takes whole lines alone: the record's first half is handed nowhere, its second stands torn in the ring
               `B-54e3 r15075 (d): a record of ${longRec.length} characters arriving in chunks past the ring's bound stays whole — every record once, the ring cut at the record's end (${JSON.stringify(TD)}); RED (the train's two lines): torn between the head and the ring, whole in neither (${JSON.stringify(TDR)})`, JSON.stringify({ TD, TDR }));
           }
 
@@ -2119,7 +2120,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             M.keepCut(s, sid, R(3), { buffersDir: dir, writer: syncWriter() }); await s._headChain;
             return { three: fs.readFileSync(path.join(dir, `${sid}.head`), 'utf8').split('\n').filter((l) => l === R(3).trimEnd()).length };   // a WHOLE line
           };
-          const HDnoTorn = require(mcA('b54e3-s2', REPO).write('src/server/journal-head.js', anchA(hdSrc, "K.push((end.torn ? '\\n' : '') + text.slice(", 'K.push((\'\') + text.slice(', 'b54e3-s2'), 'b54e3-s2'));
+          const HDnoTorn = require(mcA('b54e3-s2', REPO).write('src/server/journal-head.js', anchA(hdSrc, "  K.push((session._headFresh ? '\\n' : '') + add); session._headFresh = false;", '  K.push(add);   // B-54e3 RED: no fresh line after a torn end', 'b54e3-s2'), 'b54e3-s2'));   // the restart seam: the torn end's fresh line is applyCut's
           const S2 = await torn(HD, 's2'), S2R = await torn(HDnoTorn, 's2-red');
           ok(S2.three === 1 && S2R.three === 0, `B-54e3 ROUND 354 S2: after a torn last line the next append starts on a fresh line — the record stands whole (${JSON.stringify(S2)}); RED: glued to the fragment (${JSON.stringify(S2R)})`, JSON.stringify({ S2, S2R }));
 
@@ -2174,11 +2175,12 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           ok(A1.kept <= HD.RING_BOUND && A1.count === 0 && A1.later && AB.kept <= HD.RING_BOUND && AB.later && ABR.kept > HD.RING_BOUND && AGR.count > 0 && AGR.kept <= HD.RING_BOUND,
             `B-54e3 ROUND 360 A: a whole read abandoned before its rebuild — the cuts kept for it stay within the ring's bound and its count comes back (${JSON.stringify(A1)}); the bound alone, the give-back pending (${JSON.stringify(AB)}); RED (no bound, the give-back kept): the list grows by every cut (${JSON.stringify(ABR)}); RED (no give-back, the bound kept): the count never comes back (${JSON.stringify(AGR)})`, JSON.stringify({ A1, AB, ABR, AGR }));
 
-          // B: THE READ's SEAM ON THE TRAILING PAGES — a head of several pages (a test-sized page) and a seeded ring that overlaps its last
-          // 500 000 characters: every record once. RED: the seam asked of the last page alone — the overlap drawn twice
+          // B: THE READ FROM AT (the restart seam r14919; was round 360 B's seam on the trailing pages) — a head of several pages (a test-sized
+          // page) and a seeded ring that overlaps its last 500 000 characters: the identity finds the head's end in the ring and the read
+          // joins the ring from AT — every record once, no page searched. RED: the ring joined whole (AT ignored at the read) — the overlap drawn twice
           const pageSrc = anchA(hdSrc, 'const PAGE = 1024 * 1024;', 'const PAGE = 65536;   // a test-sized page', 'b54e3-b');
           const HDpage = require(mcA('b54e3-b', REPO).write('src/server/journal-head.js', pageSrc, 'b54e3-b'));
-          const HDpageR = require(mcA('b54e3-br', REPO).write('src/server/journal-head.js', anchA(pageSrc, '      for (let i = whole.length - 1; i >= 0 && tail.length < Math.min(stream.length, END_MAX); i--) tail = whole[i] + tail;\n', '      tail = whole[whole.length - 1];   // B-54e3 RED: the last page alone\n', 'b54e3-br'), 'b54e3-br'));
+          const HDpageR = require(mcA('b54e3-br', REPO).write('src/server/journal-head.js', anchA(pageSrc, '      if (!at) return { parts, ring: snapshot, snapshot };\n', '      return { parts, ring: snapshot, snapshot };   // B-54e3 RED: the ring whole, AT ignored\n', 'b54e3-br'), 'b54e3-br'));
           const longSeam = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-b-${tag}`;
             const recsAll = Array.from({ length: 6000 }, (_, k) => R(k, `seam record ${k} ` + 'q'.repeat(150)));
@@ -2191,7 +2193,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           };
           const B2 = await longSeam(HDpage, 'b'), B2R = await longSeam(HDpageR, 'b-red');
           ok(B2.last && B2.firstOverlap && B2.after && !B2R.last,
-            `B-54e3 ROUND 360 B: a head of several pages and a seeded ring overlapping its last 500 000 characters — every record once, the seam asked of the trailing pages to the ring's length (${JSON.stringify(B2)}); RED (the last page alone): the overlap drawn twice (${JSON.stringify(B2R)})`, JSON.stringify({ B2, B2R }));
+            `B-54e3 THE RESTART SEAM (B): a head of several pages and a seeded ring overlapping its last 500 000 characters — every record once, the ring joined from AT (${JSON.stringify(B2)}); RED (the ring whole, AT ignored): the overlap drawn twice (${JSON.stringify(B2R)})`, JSON.stringify({ B2, B2R }));
 
           // s1: NO WAIT FOR A DISK INSIDE THE ONE LINE — a session's landing held open: another session's ring read answers meanwhile. RED: the
           // waits inside the line (the other read stands behind the stuck disk)
@@ -2220,6 +2222,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const slowHead = async (M, tag) => {
             const dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), s = { backend: 'opencode', mode: 'chat', buffer: R(2) };
             fs.writeFileSync(file, R(1));
+            M.noteLife(s, sid, { buffersDir: dir, log: () => { } }); await s._headChain;   // the restart seam: this life's identity answered first (as at its attach) — the open held below is the whole read's own
             let release = null, asked = false; const gate = new Promise((r) => { release = r; }), was = fs.promises.open;
             fs.promises.open = (f, ...a) => (f === file ? (asked = true, gate.then(() => was.call(fs.promises, f, ...a))) : was.call(fs.promises, f, ...a));
             let answered = null, got = null;
@@ -2265,18 +2268,19 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const S3m = await statusFirst(ACPM, 's3m'), S3mR = await statusFirst(ACPmemo, 's3m-red');
           ok(S3m.head && !S3mR.head, `B-54e3 ROUND 360 s3: a status ask first memoes nothing — the whole read after it reads the head (${JSON.stringify(S3m)}); RED (memoed): the ring alone (${JSON.stringify(S3mR)})`, JSON.stringify({ S3m, S3mR }));
 
-          // s4: AN OVERLAP AND A TORN LAST LINE — the seam is asked of the end's whole lines, then the fresh line: the line stands whole. RED:
-          // the seam over the torn fragment (the fragment matches as a prefix and the line is cut in two)
-          const HDfrag = require(mcA('b54e3-s4f', REPO).write('src/server/journal-head.js', anchA(hdSrc, 'RING.seamOverlap(wholeEnd(end.text), text)', 'RING.seamOverlap(end.text, text)', 'b54e3-s4f'), 'b54e3-s4f'));
+          // s4 (the restart seam; round 395 R2 — the coordinator's ruling (4) was too strict here): AN OVERLAP AND A TORN LAST LINE — the
+          // identity matches on the whole lines BEFORE the torn part (said by the session's id) and the next append starts on a fresh line:
+          // every record whole and ONCE. RED: the base's form (a torn end gives AT nought) — the overlap appended again
+          const HDfrag = require(mcA('b54e3-s4f', REPO).write('src/server/journal-head.js', anchA(hdSrc, '  if (end.torn) session._headFresh = true;   // R2: the next append starts on a fresh line\n', "  if (end.torn) { session._headFresh = true; say('its kept head ends on a torn line'); return; }   // B-54e3 RED: the base's form, AT nought at a torn end\n", 'b54e3-s4f'), 'b54e3-s4f'));
           const tornSeam = async (M, tag) => {
-            const dir = dirOf(tag), sid = `sess-s4f-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' };
+            const dir = dirOf(tag), sid = `sess-s4f-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: '' }, said = [];
             fs.writeFileSync(path.join(dir, `${sid}.head`), R(1) + R(2) + R(3).slice(0, 30));
-            M.keepCut(s, sid, R(2) + R(3) + R(4), { buffersDir: dir, writer: syncWriter() }); await s._headChain;
+            M.keepCut(s, sid, R(2) + R(3) + R(4), { buffersDir: dir, writer: syncWriter(), log: (l) => said.push(l) }); await s._headChain;
             const lines = fs.readFileSync(path.join(dir, `${sid}.head`), 'utf8').split('\n');
-            return { three: lines.filter((l) => l === R(3).trimEnd()).length, two: lines.filter((l) => l === R(2).trimEnd()).length };
+            return { three: lines.filter((l) => l === R(3).trimEnd()).length, two: lines.filter((l) => l === R(2).trimEnd()).length, four: lines.filter((l) => l === R(4).trimEnd()).length, said: said.some((l) => l.includes(sid) && /ends on a torn line/.test(l)) };
           };
           const T4 = await tornSeam(HD, 's4f'), T4R = await tornSeam(HDfrag, 's4f-red');
-          ok(T4.three === 1 && T4.two === 1 && T4R.three === 0, `B-54e3 ROUND 360 s4: an overlap and a torn last line — every record once, whole (${JSON.stringify(T4)}); RED (the seam over the fragment): the line cut in two (${JSON.stringify(T4R)})`, JSON.stringify({ T4, T4R }));
+          ok(T4.three === 1 && T4.two === 1 && T4.four === 1 && T4.said && T4R.two === 2 && T4R.three === 1, `B-54e3 THE RESTART SEAM s4 (round 395 R2): an overlap and a torn last line — matched on the whole lines before it (said), the next append on a fresh line: every record whole and once (${JSON.stringify(T4)}); RED (the base's form, AT nought at a torn end): the overlap appended again (${JSON.stringify(T4R)})`, JSON.stringify({ T4, T4R }));
 
           // s5: M1's TWINS — the first trim of a hub life mid-read, and a rotation mid-read (the writer moves the live file to .1 at the cut's
           // landing): every record once. RED: the re-check removed. M5 (a): a status ask and a loaded session read no head. RED: no loaded guard
@@ -2286,6 +2290,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             s.buffer = R(2) + R(3) + R(4) + R(5);   // the seeded ring overlaps its end
             let release = null; const gate = new Promise((r) => { release = r; });
             const W = { dirty(f, o) { const p = o.produce(); if (p && p.append) gate.then(() => { if (rotate) fs.renameSync(f, f + '.1'); fs.appendFileSync(f, p.append); o.onWritten(true, null); }); }, durable: () => gate.then(() => true), forget() { } };
+            M.noteLife(s, sid, { buffersDir: dir, writer: W }); await s._headChain;   // the attach: the life's identity answered before the read (else the trim comes while the read still waits for it, and no trim is mid-read)
             const reading = M.wholeText(s, sid, { buffersDir: dir });
             setImmediate(() => setImmediate(() => { M.keepCut(s, sid, R(2) + R(3), { buffersDir: dir, writer: W }); s.buffer = R(4) + R(5); }));   // the life's FIRST trim, mid-read
             setTimeout(() => release(), 300);
@@ -2322,7 +2327,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           {
             const dir = dirOf('m5d'), sid = 'sess-m5d', recsAll = Array.from({ length: 16000 }, (_, k) => R(k, `page record ${k} ` + 'p'.repeat(150)));
             fs.writeFileSync(path.join(dir, `${sid}.head`), recsAll.join(''));
-            const s = { backend: 'opencode', mode: 'chat', buffer: R(90000, 'the ring'), _headJoined: true };
+            const s = { backend: 'opencode', mode: 'chat', buffer: R(90000, 'the ring') };   // its head's end not in the ring: AT nought, the ring whole
             const got = await HD.wholeText(s, sid, { buffersDir: dir });
             const longest = Math.max(...got.parts.map((p) => p.length)), lineMax = Math.max(...recsAll.map((r) => r.length));
             const M5d = { pages: got.parts.length, longest, bound: 1024 * 1024 + lineMax, whole: got.parts.every((p) => p.endsWith('\n')), ringApart: got.ring.includes('the ring') && !got.parts.some((p) => p.includes('the ring')) };
@@ -2423,6 +2428,328 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const F5 = await flightBound(HDq, 'r371-5'), F5R = await flightBound(HDqR, 'r371-5-red');
           ok(F5.chars <= QB && F5.held === 3 && F5.first === '2' && F5R.chars > QB && F5R.first === '1',
             `B-54e3 ROUND 371 (5): the in-flight batch of a failed keep goes in front of the held cuts within their bound — the oldest goes (${JSON.stringify(F5)}); RED (unbounded): the held cuts pass their bound (${JSON.stringify(F5R)})`, JSON.stringify({ F5, F5R }));
+
+          // ── B-54e3 THE RESTART SEAM (主开发 r14919): AT, ONE fact a hub life; the stop's hand AFTER the rank-0 pass. Each hub life is a FRESH
+          // copy of the module (its own LIVES), its ring the wrapper's buffer as a restart seeds it; each leg with its red where one exists ──
+          const freshHD = (tag, src = hdSrc) => require(mcA('b54e3-rs-' + tag, REPO).write('src/server/journal-head.js', src, 'b54e3-rs-' + tag, { same: src === hdSrc }));   // `same`: a plain copy is asked for on purpose (a module of its own); a red that built nothing still throws
+          const recRange = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => R(a + i)).join('');
+          const lifeAt = async (M, dir, sid, buffer, { said = null, writer = null, wait = true } = {}) => {
+            const s = { backend: 'opencode', mode: 'chat', buffer };
+            M.noteLife(s, sid, { buffersDir: dir, writer: writer || syncWriter(), log: (l) => { if (said) said.push(l); } });
+            if (wait) await s._headChain;
+            return s;
+          };
+          const headOf = (dir, sid) => { const f = path.join(dir, `${sid}.head`); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; };
+          const sizeOf = (dir, sid) => headOf(dir, sid).length;
+
+          // RS1 THREE LIVES AND A FOURTH (a stop's hand; an idle life; a downtime in which the wrapper wrote 11-15 and its own ring let 1-5 go;
+          // a fourth life read whole, then its stop): every record once in the fourth life's whole read, the idle life adds 0 bytes. RS2: twenty
+          // idle restarts grow the head by 0 bytes. REDS: no hand at the stop (the kept head's form — the downtime lost 1-5: in neither part);
+          // AT ignored at the stop (every idle restart hands the ring again)
+          const NO_HAND = anchA(hdSrc, '  for (const [file, L] of LIVES) {\n', '  for (const [file, L] of []) {   // B-54e3 RED: no hand at the stop\n', 'b54e3-rs-nohand');
+          const NO_AT_STOP = anchA(hdSrc, '      const at = session._headAt || 0;\n      P.length = 0;', '      const at = 0;   // B-54e3 RED: AT ignored at the stop\n      P.length = 0;', 'b54e3-rs-noat');
+          const fourLives = async (src, tag, { idleRuns = 0 } = {}) => {
+            const dir = dirOf(tag), sid = `sess-rs1-${tag}`, sizes = [];
+            const stop = async (buffer, n) => { const M = freshHD(`${tag}-${n}`, src); await lifeAt(M, dir, sid, buffer); M.handAtStop({ log: () => { } }); sizes.push(sizeOf(dir, sid)); };
+            await stop(recRange(1, 10), 1);
+            await stop(recRange(1, 10), 2);
+            await stop(recRange(6, 15), 3);
+            const M4 = freshHD(`${tag}-4`, src), s4 = await lifeAt(M4, dir, sid, recRange(6, 18));
+            const whole = recs(await M4.wholeText(s4, sid, { buffersDir: dir }));
+            M4.handAtStop({ log: () => { } }); sizes.push(sizeOf(dir, sid));
+            for (let i = 0; i < idleRuns; i++) await stop(recRange(6, 18), `idle${i}`);
+            return { counts: Array.from({ length: 18 }, (_, i) => countOf(whole, i + 1)), idle: sizes[1] - sizes[0], grew: sizes[sizes.length - 1] - sizes[3] };
+          };
+          const RS1 = await fourLives(hdSrc, 'rs1', { idleRuns: 20 }), RS1R = await fourLives(NO_HAND, 'rs1-nohand'), RS2R = await fourLives(NO_AT_STOP, 'rs1-noat', { idleRuns: 3 });
+          ok(RS1.counts.every((n) => n === 1) && RS1.idle === 0 && RS1.grew === 0 && RS1R.counts.slice(0, 5).every((n) => n === 0) && RS2R.grew > 0,
+            `B-54e3 THE RESTART SEAM RS1/RS2: three lives and a fourth (a stop's hand, an idle life, a downtime, another stop) — every record once in the fourth life's whole read, the idle life adds 0 bytes, twenty idle restarts grow the head by 0 (${JSON.stringify(RS1)}); RED (no hand at the stop): the downtime's records 1-5 in neither part (${JSON.stringify(RS1R.counts)}); RED (AT ignored at the stop): each idle restart grows the head (${RS2R.grew})`, JSON.stringify({ RS1, RS1R, RS2R }));
+
+          // RS3 A CUT INSIDE A HANDED BLOCK: life one's stop handed 1-10; life two's ring (6-12) is trimmed of 6-9 — wholly inside the head:
+          // nothing appended, AT drops; its stop hands 11-12. RED: AT not used at a trim — the cut appended again
+          const NO_AT_TRIM = anchA(hdSrc, '  const at = session._headAt || 0;\n  if (at >= text.length)', '  const at = 0;   // B-54e3 RED: AT not used at a trim\n  if (at >= text.length)', 'b54e3-rs-notrim');
+          const insideCut = async (src, tag) => {
+            const dir = dirOf(tag), sid = `sess-rs3-${tag}`;
+            const M1 = freshHD(`${tag}-1`, src); await lifeAt(M1, dir, sid, recRange(1, 10)); M1.handAtStop({ log: () => { } });
+            const M2 = freshHD(`${tag}-2`, src), s = await lifeAt(M2, dir, sid, recRange(6, 12));
+            M2.keepCut(s, sid, recRange(6, 9), { buffersDir: dir, writer: syncWriter() }); s.buffer = recRange(10, 12); await s._headChain;
+            M2.handAtStop({ log: () => { } });
+            const head = headOf(dir, sid);
+            return { counts: Array.from({ length: 12 }, (_, i) => countOf(head, i + 1)) };
+          };
+          const RS3 = await insideCut(hdSrc, 'rs3'), RS3R = await insideCut(NO_AT_TRIM, 'rs3-red');
+          ok(RS3.counts.every((n) => n === 1) && RS3R.counts.slice(5, 9).some((n) => n > 1),
+            `B-54e3 THE RESTART SEAM RS3: a cut wholly inside the block a stop handed appends nothing, the next stop hands only what is new — every record once (${JSON.stringify(RS3.counts)}); RED (AT not used at a trim): the cut appended again (${JSON.stringify(RS3R.counts)})`, JSON.stringify({ RS3, RS3R }));
+
+          // RS4 A FIRST TRIM PENDING AT THE STOP: life two's identity not answered and its first cut waiting in the chain when the stop comes —
+          // the stop reads W synchronously, hands the waiting cut and the ring past AT: no cut in neither part, none out of order. RED: the
+          // waiting cuts ignored by the hand (the kept head's chain — a cut in neither part)
+          const NO_PEND = anchA(hdSrc, "      const pend = P.join(''), ring = recordLinesOf(RING.wholeLines(session.buffer)), stream = pend + ring;\n", "      const pend = '', ring = recordLinesOf(RING.wholeLines(session.buffer)), stream = pend + ring;   // B-54e3 RED: the waiting cuts ignored\n", 'b54e3-rs-nopend');
+          const pendingAtStop = async (src, tag) => {
+            const dir = dirOf(tag), sid = `sess-rs4-${tag}`;
+            const M1 = freshHD(`${tag}-1`, src); await lifeAt(M1, dir, sid, recRange(1, 10)); M1.handAtStop({ log: () => { } });
+            const M2 = freshHD(`${tag}-2`, src), s = await lifeAt(M2, dir, sid, recRange(6, 14), { wait: false });   // the identity's read not answered
+            M2.keepCut(s, sid, recRange(6, 9), { buffersDir: dir, writer: syncWriter() }); s.buffer = recRange(10, 14);
+            const r = M2.handAtStop({ log: () => { } }); await s._headChain;
+            const head = headOf(dir, sid), order = Array.from({ length: 14 }, (_, i) => head.indexOf(R(i + 1)));
+            return { counts: Array.from({ length: 14 }, (_, i) => countOf(head, i + 1)), ordered: order.every((p, i) => i === 0 || p > order[i - 1]), handed: r.handed };
+          };
+          const RS4 = await pendingAtStop(hdSrc, 'rs4'), RS4R = await pendingAtStop(NO_PEND, 'rs4-red');
+          ok(RS4.counts.every((n) => n === 1) && RS4.ordered && RS4.handed === 1 && RS4R.counts.some((n) => n !== 1),
+            `B-54e3 THE RESTART SEAM RS4: a first trim pending at the stop — read synchronously, the waiting cut and the ring past AT handed: every record once, in order (${JSON.stringify(RS4)}); RED (the waiting cuts ignored): not (${JSON.stringify(RS4R.counts)})`, JSON.stringify({ RS4, RS4R }));
+
+          // RS5 A KILL WITHOUT THE FLUSH: life one's hand never lands (the kill); the wrapper's ring then lets 6-7 go — life two finds the head's
+          // end not in its stream (said), hands 8-12: the hole is the release's (6-7 in neither part), nothing is repeated
+          {
+            const dir = dirOf('rs5'), sid = 'sess-rs5', said = [];
+            fs.writeFileSync(path.join(dir, `${sid}.head`), recRange(1, 5));
+            const drop = { dirty(file, o) { o.produce(); }, durable: async () => false, forget() { } };   // the kill: nothing lands
+            const M1 = freshHD('rs5-1'); await lifeAt(M1, dir, sid, recRange(1, 10), { writer: drop }); M1.handAtStop({ log: () => { } });
+            const M2 = freshHD('rs5-2'); await lifeAt(M2, dir, sid, recRange(8, 12), { said }); M2.handAtStop({ log: () => { } });
+            const head = headOf(dir, sid), counts = Array.from({ length: 12 }, (_, i) => countOf(head, i + 1));
+            ok([1, 2, 3, 4, 5, 8, 9, 10, 11, 12].every((k) => counts[k - 1] === 1) && counts[5] === 0 && counts[6] === 0 && said.some((l) => l.includes(sid) && /not in this life's stream/.test(l)),
+              `B-54e3 THE RESTART SEAM RS5: a kill without the flush — the next life finds the head's end not in its stream (said by the id), the hole is the release's (6-7 in neither part), nothing repeated (${JSON.stringify(counts)})`, JSON.stringify({ counts, said }));
+          }
+
+          // RS6 TWINS and RULING (4) by the pure rule (src/ring-read.js atOf): a repeated window takes the FIRST place (records may repeat,
+          // none dropped); never a match it did not make — a W that is not whole lines, an empty W, a last line found only inside a longer
+          // line, all 0; a stream that starts inside W counts
+          {
+            const A = (k) => `{"ts":"t${k}","type":"acp","kind":"update","n":${k}}\n`;
+            const w = A(1) + A(2), s = A(1) + A(2) + A(3) + A(1) + A(2) + A(4);
+            const twin = RINGM.atOf(s, w), inside = RINGM.atOf(A(2) + A(3), A(1) + A(2)), part = RINGM.atOf('x' + A(2) + A(3), A(1) + A(2));
+            ok(twin === (A(1) + A(2)).length && RINGM.atOf(s, w.slice(0, -1)) === 0 && RINGM.atOf(s, '') === 0 && part === 0 && inside === A(2).length,
+              `B-54e3 THE RESTART SEAM RS6 (twins, r14919 (4) by the pure rule): the first place of a repeated window (${twin}); a W that is not whole lines, an empty W, a last line found only inside a longer line — 0 (${part}); a stream that starts inside W (${inside})`, JSON.stringify({ twin, inside, part }));
+          }
+          // RULING (4) by the module: an empty head file and a head of bytes with no whole line — AT nought, each said by the session's id
+          {
+            const dir = dirOf('rs4b'), said = [];
+            fs.writeFileSync(path.join(dir, 'sess-empty.head'), ''); fs.writeFileSync(path.join(dir, 'sess-short.head'), R(1).slice(0, 40));
+            const M = freshHD('rs4b');
+            const e = await lifeAt(M, dir, 'sess-empty', recRange(1, 3), { said }), sh = await lifeAt(M, dir, 'sess-short', recRange(1, 3), { said });
+            ok(e._headAt === 0 && sh._headAt === 0 && said.some((l) => l.includes('sess-empty') && /is empty/.test(l)) && said.some((l) => l.includes('sess-short') && /(torn line|no whole line)/.test(l)),
+              'B-54e3 THE RESTART SEAM (r14919 (4)): an empty head and a head of bytes with no whole line — AT nought, each said by the session\'s id', JSON.stringify(said));
+          }
+
+          // RULING (1), round 395 R4: THE STOP's HAND HAS ONE BUDGET FOR ITS WHOLE WALK — six sessions (five whose identity never answered and
+          // one whose head ends torn), a clock that moves 100 ms at each look (the budget 250 ms from the walk's start at 100): the first two are
+          // handed, the other four hand nothing, said ONCE with their count — exactly. RED: no budget — every session handed
+          const NO_BUDGET = anchA(hdSrc, '      if (now() >= until) { skipped++; continue; }   // R4: the whole walk\'s one budget — memory work and reads alike\n', '', 'b54e3-rs-nobudget');
+          const budget = (src, tag) => {
+            const dir = dirOf(tag), said = [], M = freshHD(tag, src), ss = [];
+            for (let i = 0; i < 5; i++) { fs.writeFileSync(path.join(dir, `sess-b${i}.head`), recRange(1, 3)); ss.push({ backend: 'opencode', mode: 'chat', buffer: recRange(1, 6) }); M.noteLife(ss[i], `sess-b${i}`, { buffersDir: dir, writer: syncWriter(), log: () => { } }); }
+            fs.writeFileSync(path.join(dir, 'sess-torn.head'), recRange(1, 2) + R(3).slice(0, 20));
+            const st = { backend: 'opencode', mode: 'chat', buffer: recRange(1, 6) }; M.noteLife(st, 'sess-torn', { buffersDir: dir, writer: syncWriter(), log: () => { } });
+            let t = 0; const r = M.handAtStop({ budgetMs: 250, now: () => (t += 100), log: (l) => said.push(l) });
+            return { ...r, saidCount: said.filter((l) => /passed its budget \(250 ms\) — 4 session\(s\) hand nothing/.test(l)).length };
+          };
+          const BG = budget(hdSrc, 'rs-budget'), BGR = budget(NO_BUDGET, 'rs-budget-red');
+          ok(BG.handed === 2 && BG.skipped === 4 && BG.unread === 0 && BG.saidCount === 1 && BGR.skipped === 0 && BGR.handed === 6,
+            `B-54e3 THE RESTART SEAM (r14919 (1), round 395 R4): the stop's hand has ONE budget for its whole walk — 2 handed, 4 hand nothing, said once with their count (${JSON.stringify(BG)}); RED (no budget): every session handed (${JSON.stringify(BGR)})`, JSON.stringify({ BG, BGR }));
+
+          // RULING (2) BY LINE (server.js), round 395 R5: the hand on its own line AFTER the rank-0 pass and BEFORE the last flush on the
+          // ORDERED stop's road, and NONE on the crash road (a ring copy a session on a crashing heap: the hole is the release's); never an
+          // onExitBegin listener (the store writer's own rule forbids its dirty()); the head's writes at the writer's default rank 1
+          {
+            const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), hand = "require('./src/server/journal-head.js').handAtStop()";
+            const stopR0 = SRV.indexOf("SW0.exitFlush({ only: 'rank0' })"), stopHand = SRV.indexOf(hand, stopR0), stopLast = SRV.indexOf('exitFlush({ debtMs: Date.now() - tDebt })', stopR0);
+            const crashR0 = SRV.indexOf("w0.exitFlush({ only: 'rank0' })"), crashLast = SRV.indexOf('w0.exitFlush({ debtMs', crashR0);
+            const hands = SRV.split(hand).length - 1, crashHand = SRV.slice(crashR0, crashLast).includes(hand);
+            ok(stopR0 > 0 && stopHand > stopR0 && stopHand < stopLast && crashR0 > 0 && crashLast > crashR0 && !crashHand && hands === 1 && !/onExitBegin/.test(hdSrc) && !/rank:\s*0/.test(hdSrc),
+              'B-54e3 THE RESTART SEAM (r14919 (2), round 395 R5) by line: server.js hands each kept head AFTER the rank-0 pass and BEFORE the last flush on the ORDERED stop\'s road alone — none on the crash road, one hand in the file; no onExitBegin listener; no rank 0 asked of a head', JSON.stringify({ stopR0, stopHand, stopLast, crashR0, crashLast, crashHand, hands }));
+          }
+
+          // RULING (3): A NEW LIFE OF THE WRAPPER IS NOT THE OLD STREAM — a resume is a new create, a new hub session id, a new head: the old
+          // session's head is never read by the new one, so the replay (the history in the wrapper's own new records) is seen once — as the
+          // release's ring alone shows it. RED: a head keyed by the conversation — the old cards and their replay, each twice
+          const BY_CONV = anchA(hdSrc, 'return d && sid ? path.join(d, `${sid}.head`) : null;', 'return d && sid ? path.join(d, `conversation.head`) : null; /* B-54e3 RED: keyed by the conversation */', 'b54e3-rs-conv');
+          const RPL = (k) => JSON.stringify({ ts: `2026-12-21T09:00:${String(k % 60).padStart(2, '0')}.000Z`, type: 'acp', kind: 'update', sessionId: KID, replay: true, update: { sessionUpdate: 'agent_message_chunk', messageId: 'k-' + k, content: { type: 'text', text: `record ${k}` } } }) + '\n';
+          const resumed = async (src, tag) => {
+            const dir = dirOf(tag), M = freshHD(tag, src);
+            const oldS = { backend: 'opencode', mode: 'chat', buffer: '' }; M.keepCut(oldS, 'sess-old', recRange(1, 5), { buffersDir: dir, writer: syncWriter() }); await oldS._headChain;
+            const newS = await lifeAt(M, dir, 'sess-new', [1, 2, 3, 4, 5].map(RPL).join('') + R(6));
+            const t = recs(await M.wholeText(newS, 'sess-new', { buffersDir: dir }));
+            return { cards: [1, 2, 3, 4, 5, 6].map((k) => t.split(`"text":"record ${k}"`).length - 1) };
+          };
+          const RZ = await resumed(hdSrc, 'rs-resume'), RZR = await resumed(BY_CONV, 'rs-resume-red');
+          ok(RZ.cards.every((n) => n === 1) && RZR.cards.slice(0, 5).every((n) => n === 2),
+            `B-54e3 THE RESTART SEAM (r14919 (3)): a resume is a new hub session and a new head — the replay seen once, as the release shows it (${JSON.stringify(RZ.cards)}); RED (a head keyed by the conversation): each card twice (${JSON.stringify(RZR.cards)})`, JSON.stringify({ RZ, RZR }));
+
+          // ── ROUND 395 (主开发 r14934): THE THREE MUSTS AND R1-R7, each with its red ──
+          const CR = require(path.join(REPO, 'src/chat-ring.js'));
+          const PREVIEW = (k) => JSON.stringify({ ts: `2026-12-21T09:30:${String(k % 60).padStart(2, '0')}.000Z`, type: 'acp', kind: 'user', msgId: 'm-' + k, content: `asked ${k}`, peer: null, _fromWebui: true }) + '\n';   // the hub's own preview of a send (src/adapters/acp.js _buildUserPreview's shape)
+          const counts = (text, n) => Array.from({ length: n }, (_, i) => countOf(text, i + 1));
+
+          // M1 A SEND LEAVES AT TRUE (主开发 r15075) — life one's stop handed 1-10; life two's ring is seeded with 1-10 (AT at its end); the agent
+          // says 11-14; a person's send goes through THE CHAT RING's trim (src/chat-ring.js trimRing), which only appends to a ring whose store
+          // keeps heads; the agent says 15-16; a whole read, then the ring's one bound and the stop — every record once in the read and in the
+          // head. RED: the ring not marked (the train's road): 1-12 leave it, handed to nobody and AT unmoved — the read drops the newest
+          // records, the head never holds 11-12
+          const chatCut = async (kept, tag) => {
+            const dir = dirOf(tag), sid = `sess-m1-${tag}`;
+            const M1 = freshHD(`${tag}-1`); await lifeAt(M1, dir, sid, recRange(1, 10)); M1.handAtStop({ log: () => { } });
+            const M2 = freshHD(`${tag}-2`), s = await lifeAt(M2, dir, sid, recRange(1, 10));
+            s._ringHeadKept = kept;   // acp-events' attach line (主开发 r15075; its wiring: the r15075 legs above and test-chat-ring)
+            s.buffer += recRange(11, 14);
+            const keep = (recRange(13, 14) + PREVIEW(20)).length + 1;   // the trim keeps from the line after its keep's first character: 13, 14 and the send's preview
+            s.buffer = CR.trimRing(s.buffer + PREVIEW(20), s, sid, { max: keep, keep });
+            await s._headChain;
+            s.buffer += recRange(15, 16);
+            const whole = recs(await M2.wholeText(s, sid, { buffersDir: dir }));
+            M2.keepCut(s, sid, s.buffer.slice(0, s.buffer.indexOf(R(15))), { buffersDir: dir, writer: syncWriter() }); s.buffer = recRange(15, 16); await s._headChain;   // the family's own trim
+            M2.handAtStop({ log: () => { } });
+            return { read: counts(whole, 16), head: counts(headOf(dir, sid), 16) };
+          };
+          const M1C = await chatCut(true, 'm1'), M1R = await chatCut(false, 'm1-red');
+          ok(M1C.read.every((n) => n === 1) && M1C.head.every((n) => n === 1) && M1R.read.slice(12).every((n) => n === 0) && M1R.head.slice(10, 12).every((n) => n === 0),
+            `B-54e3 ROUND 395 M1 (主开发 r15075): after a restart a send leaves AT true — the ring it appends to is not cut there, and the ring's one bound moves AT: every record once in the read (${JSON.stringify(M1C.read)}) and in the head (${JSON.stringify(M1C.head)}); RED (the send cuts the ring, its cut handed to nobody): the read drops the newest records (${JSON.stringify(M1R.read)}), the head never holds 11-12 (${JSON.stringify(M1R.head)})`, JSON.stringify({ M1C, M1R }));
+
+          // M2 THE IDENTITY IN THE RING LINE, its places bounded — (i) while the hub's one ring line is held, a life's identity waits (AT not set)
+          // and is set once the line is let go. RED: the base's form (a plain continuation) sets AT under the held line. (ii) the pure rule: more
+          // than MAX_CANDIDATES places that fail the compare — AT nought, «passed», said by the session's id; within the bound the match; RED:
+          // no bound — every place compared
+          const NO_LINE = anchA(hdSrc, '  const decide = (end) => RING.inLine(async () => { if (session._headAt === undefined) setIdentity(session, sid, end, log); });', '  const decide = async (end) => { if (session._headAt === undefined) setIdentity(session, sid, end, log); };   // B-54e3 RED: the identity outside the ring line', 'b54e3-m2-red');
+          const heldLine = async (src, tag, waitMs) => {
+            const dir = dirOf(tag), sid = `sess-m2-${tag}`, file = path.join(dir, `${sid}.head`), M = freshHD(tag, src);
+            fs.writeFileSync(file, recRange(1, 3));
+            let release = null; const held = RINGM.inLine(() => new Promise((r) => { release = r; }));
+            for (let i = 0; i < 1000 && !release; i++) await RINGM.turn();   // the holder is IN the line
+            const s = await lifeAt(M, dir, sid, recRange(1, 5), { wait: false });
+            await M.headEnd(file); for (let i = 0; i < 10; i++) await RINGM.turn();   // a read of the same end, asked after the life's own
+            const t0 = Date.now(); while (s._headAt === undefined && Date.now() - t0 < waitMs) await new Promise((r) => setTimeout(r, 5));
+            const whileHeld = s._headAt === undefined ? 'waiting' : s._headAt;
+            if (release) release(); await held; await s._headChain;
+            return { whileHeld, after: s._headAt, entered: !!release };
+          };
+          const M2L = await heldLine(hdSrc, 'm2', 0), M2LR = await heldLine(NO_LINE, 'm2-red', 2000);
+          const AF = (k, x = '') => `{"ts":"t${k}","type":"acp","kind":"update","n":${k}${x}}\n`;
+          const wB = AF(0, ',"x":1') + AF(1), manyB = Array.from({ length: 70 }, () => AF(9) + AF(1)).join(''), fewB = Array.from({ length: 10 }, () => AF(9) + AF(1)).join('') + wB;
+          const pMany = RINGM.atFind(manyB, wB), pFew = RINGM.atFind(fewB, wB), pAll = RINGM.atFind(manyB, wB, { max: Infinity });
+          const saidB = [], dirB = dirOf('m2b'); fs.writeFileSync(path.join(dirB, 'sess-m2b.head'), wB);
+          const sB = await lifeAt(freshHD('m2b'), dirB, 'sess-m2b', manyB, { said: saidB });
+          ok(M2L.entered && M2L.whileHeld === 'waiting' && M2L.after === recRange(1, 3).length && M2LR.entered && M2LR.whileHeld === recRange(1, 3).length
+            && pMany.at === 0 && pMany.passed === true && pFew.at === fewB.length && pFew.passed === false && pAll.passed === false && sB._headAt === 0 && saidB.some((l) => l.includes('sess-m2b') && /passed their bound/.test(l)),
+            `B-54e3 ROUND 395 M2: the identity runs in the ring line — it waits while the line is held and is set after (${JSON.stringify(M2L)}); RED (a plain continuation): set under the held line (${JSON.stringify(M2LR)}); its places bounded — 70 failing places: AT nought, «passed», said by the id (${JSON.stringify(pMany)}); 10 then the match: found (${JSON.stringify(pFew)}); RED (no bound): every place compared (${JSON.stringify(pAll)})`, JSON.stringify({ M2L, M2LR, pMany, pFew, pAll, saidB }));
+
+          // M3 THE HUB's OWN LINE NEVER IN THE HEAD — life one's ring holds the hub's preview of a send among the records (its stop hands the
+          // ring); life two's ring is the wrapper's (the same records, no preview): the identity finds the head's end, every card once. Round
+          // 397: the same with AN AGENT's SENT LINE (src/server/user-input.js adds `origin` AFTER the mark — the line no longer ends with it).
+          // REDS: the filter keeps the hub's line (the base's) — AT nought, every card twice; the mark known by the line's END alone (this
+          // follow's first form) — the agent's line kept, every card twice
+          const NO_HUBLINE = anchA(hdSrc, 'const isRecordLine = (t) => RECORD_LINE.test(t) && !isHubLine(t);', 'const isRecordLine = (t) => RECORD_LINE.test(t);   // B-54e3 RED: the hub\'s own line kept', 'b54e3-m3-red');
+          const END_ONLY = anchA(hdSrc, 'const isRecordLine = (t) => RECORD_LINE.test(t) && !isHubLine(t);', 'const isRecordLine = (t) => RECORD_LINE.test(t) && !t.endsWith(\',"_fromWebui":true}\');   // B-54e3 RED: the mark by the line\'s end alone', 'b54e3-m3-end');
+          const SENT_BY_AGENT = (k) => JSON.stringify({ ts: `2026-12-21T09:31:${String(k % 60).padStart(2, '0')}.000Z`, type: 'acp', kind: 'user', msgId: 'm-' + k, content: `dispatched ${k}`, peer: null, _fromWebui: true, origin: { kind: 'dispatch', name: 'coordinator' } }) + '\n';
+          const hubLine = async (src, tag, line = PREVIEW) => {
+            const dir = dirOf(tag), sid = `sess-m3-${tag}`;
+            const M1 = freshHD(`${tag}-1`, src); await lifeAt(M1, dir, sid, recRange(1, 6) + line(7) + recRange(7, 9)); M1.handAtStop({ log: () => { } });
+            const M2 = freshHD(`${tag}-2`, src), s = await lifeAt(M2, dir, sid, recRange(1, 9));
+            const whole = recs(await M2.wholeText(s, sid, { buffersDir: dir }));
+            return { counts: counts(whole, 9), preview: headOf(dir, sid).includes('_fromWebui'), at: s._headAt };
+          };
+          const M3H = await hubLine(hdSrc, 'm3'), M3R = await hubLine(NO_HUBLINE, 'm3-red');
+          const M3A = await hubLine(hdSrc, 'm3-agent', SENT_BY_AGENT), M3AR = await hubLine(END_ONLY, 'm3-agent-red', SENT_BY_AGENT);
+          ok(M3H.counts.every((n) => n === 1) && !M3H.preview && M3H.at === recRange(1, 9).length && M3R.preview && M3R.at === 0 && M3R.counts.every((n) => n === 2)
+            && M3A.counts.every((n) => n === 1) && !M3A.preview && M3A.at === recRange(1, 9).length && M3AR.preview && M3AR.at === 0 && M3AR.counts.every((n) => n === 2),
+            `B-54e3 ROUND 395 M3 (round 397): the hub's own line never enters the head — a person's preview (${JSON.stringify(M3H)}) and an agent's sent line with its origin after the mark (${JSON.stringify(M3A)}): every card once; RED (the hub's line kept): every card twice (${JSON.stringify(M3R)}); RED (the mark by the line's end alone): the agent's line kept, every card twice (${JSON.stringify(M3AR)})`, JSON.stringify({ M3H, M3R, M3A, M3AR }));
+
+          // ROUND 397: A CUT THE DOOR COULD NOT TAKE IS SAID BY THE SESSION's ID (never a silent lost cut) — the error by its code, else its
+          // NAME, never its message (r14954, the journal's law). RED: the silent catch
+          {
+            const SILENT = anchA(hdSrc, "  } catch (e) { try { (opts.log || WARN)(`[journal-head] ${sid}: a cut of its ring could not be handed", '  } catch (e) { return; try { (opts.log || WARN)(`[journal-head] ${sid}: a cut of its ring could not be handed', 'b54e3-r397-silent');
+            const lost = (M, err) => { const said = [], bad = { get _headEnded() { throw err; } }; M.keepCut(bad, 'sess-lost-cut', R(1), { buffersDir: dirOf('r397-cut'), log: (l) => said.push(l) }); return said; };
+            const coded = () => Object.assign(new Error('a session that cannot be read'), { code: 'EBAD' }), uncoded = () => new TypeError('words of the moment');
+            const LS = lost(freshHD('r397'), coded()), LN = lost(freshHD('r397'), uncoded()), LSR = lost(freshHD('r397-red', SILENT), coded());
+            ok(LS.length === 1 && LS[0].includes('sess-lost-cut') && /\(EBAD\)/.test(LS[0]) && !LS[0].includes('cannot be read')
+              && LN.length === 1 && /\(TypeError\)/.test(LN[0]) && !LN[0].includes('words of the moment') && LSR.length === 0,
+              `B-54e3 ROUND 397: a cut the head's door could not take is said once by the session's id — by the error's code (${JSON.stringify(LS)}), else its name, never its message (${JSON.stringify(LN)}); RED (the silent catch): nothing said (${JSON.stringify(LSR)})`, JSON.stringify({ LS, LN, LSR }));
+          }
+
+          // R1 THE HEAD's END READ BACK UNTIL IT HOLDS A WHOLE LINE — life one's last record is 20 KiB (a tool's long output); life two's ring is
+          // seeded with the same records: the identity reads back past W_MAX, finds the end, every card once. RED: the read bound to W_MAX (this
+          // unit's first form) — no whole line, AT nought, every card twice
+          const BIG = R(10, 'L'.repeat(20 * 1024));
+          const NO_BACK = anchA(hdSrc, 'async function headEnd(file, max = W_MAX, sid = null, { upTo = END_MAX } = {}) {', 'async function headEnd(file, max = W_MAX, sid = null, { upTo = W_MAX } = {}) {   // B-54e3 RED: no read back past W', 'b54e3-r1-red');
+          const longLast = async (src, tag) => {
+            const dir = dirOf(tag), sid = `sess-r1-${tag}`;
+            const M1 = freshHD(`${tag}-1`, src); await lifeAt(M1, dir, sid, recRange(1, 9) + BIG); M1.handAtStop({ log: () => { } });
+            const M2 = freshHD(`${tag}-2`, src), s = await lifeAt(M2, dir, sid, recRange(1, 9) + BIG);
+            const whole = recs(await M2.wholeText(s, sid, { buffersDir: dir }));
+            return { counts: counts(whole, 9), big: whole.split(BIG).length - 1, at: s._headAt > 0 };
+          };
+          const R1L = await longLast(hdSrc, 'r1'), R1R = await longLast(NO_BACK, 'r1-red');
+          ok(R1L.counts.every((n) => n === 1) && R1L.big === 1 && R1L.at && R1R.counts.every((n) => n === 2) && R1R.big === 2,
+            `B-54e3 ROUND 395 R1: a last record of 20 KiB — the identity reads the head's end back until it holds a whole line, every card once (${JSON.stringify(R1L)}); RED (bound to W_MAX): AT nought, every card twice (${JSON.stringify(R1R)})`, JSON.stringify({ R1L, R1R }));
+
+          // R2 A TORN LAST LINE IS NO REASON TO REPEAT THE RING — the head ends torn (a kill during an append); the next life's whole read joins the
+          // head and the ring from the place after the head's last WHOLE line: every card once. RED: the base's form (AT nought) — 1-5 twice
+          const tornRead = async (M, tag) => {
+            const dir = dirOf(tag), sid = `sess-r2-${tag}`;
+            fs.writeFileSync(path.join(dir, `${sid}.head`), recRange(1, 5) + R(6).slice(0, 30));
+            const s = await lifeAt(M, dir, sid, recRange(1, 8));
+            return { counts: counts(recs(await M.wholeText(s, sid, { buffersDir: dir })), 8), fresh: s._headFresh === true };
+          };
+          const R2T = await tornRead(freshHD('r2'), 'r2'), R2R = await tornRead(HDfrag, 'r2-red');
+          ok(R2T.counts.every((n) => n === 1) && R2T.fresh && R2R.counts.slice(0, 5).every((n) => n === 2),
+            `B-54e3 ROUND 395 R2: a torn last line — matched on the whole lines before it, every card once, the next append on a fresh line (${JSON.stringify(R2T)}); RED (the base's form, AT nought): 1-5 twice (${JSON.stringify(R2R)})`, JSON.stringify({ R2T, R2R }));
+
+          // R2, THE LIFE AFTER THE TORN ONE — a fragment longer than a record's first keys: life two appends 6-7 on a fresh line, which ends the
+          // fragment's own line; life three's identity leaves it out of W (it does not parse) and finds the head's end, every card once. RED: a W
+          // that takes the fragment for a record — no match, AT nought, 1-7 twice
+          const FRAG_KEPT = anchA(hdSrc, ".split('\\n')) if (l && parses(l)) w += l + '\\n';", ".split('\\n')) if (l) w += l + '\\n';   // B-54e3 RED: the fragment taken for a record", 'b54e3-r2-frag');
+          const thirdLife = async (src, tag) => {
+            const dir = dirOf(tag), sid = `sess-r2t-${tag}`, frag = R(6).slice(0, 80);
+            fs.writeFileSync(path.join(dir, `${sid}.head`), recRange(1, 5) + frag);
+            const M2 = freshHD(`${tag}-2`, src); await lifeAt(M2, dir, sid, recRange(1, 7)); M2.handAtStop({ log: () => { } });
+            const stands = headOf(dir, sid).split('\n').includes(frag);
+            const M3 = freshHD(`${tag}-3`, src), s = await lifeAt(M3, dir, sid, recRange(1, 8));
+            return { counts: counts(recs(await M3.wholeText(s, sid, { buffersDir: dir })), 8), at: s._headAt, stands };
+          };
+          const R2L = await thirdLife(hdSrc, 'r2-third'), R2LR = await thirdLife(FRAG_KEPT, 'r2-third-red');
+          ok(R2L.stands && R2L.counts.every((n) => n === 1) && R2L.at === recRange(1, 7).length && R2LR.stands && R2LR.at === 0 && R2LR.counts.slice(0, 7).every((n) => n === 2),
+            `B-54e3 ROUND 395 R2, the life after: the fragment of a torn append stands as a line of its own and is no record of the head's end — every card once (${JSON.stringify(R2L)}); RED (the fragment taken for a record): no match, 1-7 twice (${JSON.stringify(R2LR)})`, JSON.stringify({ R2L, R2LR }));
+
+          // THE STOP's SHORT READ — the head's last record is longer than W_MAX and the life's identity has not answered when the stop comes: the
+          // stop's one read holds no whole record and the file goes on before it, so nothing is handed (said by the id; 11 is the release's
+          // hole). RED: that end taken for a head with no whole line — the whole ring appended a second time
+          const SHORT_BLIND = anchA(hdSrc, "        if (end && ((end.failed && !end.exists) || end.more)) {", "        if (end && (end.failed && !end.exists)) {   // B-54e3 RED: an end not known taken for none\n", 'b54e3-stop-short');
+          const shortStop = async (src, tag) => {
+            const dir = dirOf(tag), sid = `sess-ss-${tag}`, said = [], big = R(10, 'L'.repeat(20 * 1024));
+            fs.writeFileSync(path.join(dir, `${sid}.head`), recRange(1, 9) + big);
+            const M = freshHD(tag, src); await lifeAt(M, dir, sid, recRange(1, 9) + big + R(11), { wait: false });
+            const r = M.handAtStop({ log: (l) => said.push(l) }), head = headOf(dir, sid);
+            return { ...r, counts: counts(head, 9), big: head.split(big).length - 1, said: said.some((l) => l.includes(sid) && /holds no whole record in its last 16384 bytes/.test(l)) };
+          };
+          const SS = await shortStop(hdSrc, 'stop-short'), SSR = await shortStop(SHORT_BLIND, 'stop-short-red');
+          ok(SS.handed === 0 && SS.unread === 1 && SS.said && SS.big === 1 && SS.counts.every((n) => n === 1) && SSR.handed === 1 && SSR.big === 2 && SSR.counts.every((n) => n === 2),
+            `B-54e3 THE STOP's SHORT READ: a last record longer than the stop's window hands nothing, said by the id — the head as it was (${JSON.stringify(SS)}); RED (an end not known taken for none): the whole ring appended again (${JSON.stringify(SSR)})`, JSON.stringify({ SS, SSR }));
+          // R6 THE EXIT's ORDER, BY LINE AND BY A LEG — an append store counts 0 bytes, so the smaller-first order put a kept head's append FIRST
+          // of rank 1; its row asks `exitLast` and goes after every other store of its rank. RED: the release's order — the head first of rank 1
+          {
+            const SP = require(path.join(REPO, 'src/store-pace.js')), spSrc = fs.readFileSync(path.join(REPO, 'src/store-pace.js'), 'utf8'), swSrc = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8');
+            const rows = [{ name: 'head', rank: 1, exitLast: true, bytes: 0, dirtySince: 1 }, { name: 'layouts', rank: 1, bytes: 5e6, dirtySince: 9 }, { name: 'todos', rank: 1, bytes: 10, dirtySince: 5 }, { name: 'meta', rank: 0, bytes: 900, dirtySince: 7 }];
+            const SPR = require(mcA('b54e3-r6-red', REPO).write('src/store-pace.js', anchA(spSrc, ' || (a.exitLast ? 1 : 0) - (b.exitLast ? 1 : 0)', '', 'b54e3-r6-red'), 'b54e3-r6-red'));
+            const ord = SP.exitOrder(rows).map((x) => x.name).join(','), ordR = SPR.exitOrder(rows).map((x) => x.name).join(',');
+            const byLine = swSrc.includes('if (exitLast !== undefined) s.exitLast = !!exitLast;') && /exitLast: true/.test(hdSrc.split('const opts = {')[1].split('\n')[0]);
+            ok(ord === 'meta,todos,layouts,head' && ordR === 'meta,head,todos,layouts' && byLine,
+              `B-54e3 ROUND 395 R6: the exit's order — rank 0, then the rank-1 stores smaller first, the kept head's append LAST (${ord}); by line: the head's row asks exitLast and the writer keeps it (${byLine}); RED (the release's order): the head's append first of rank 1 (${ordR})`, JSON.stringify({ ord, ordR, byLine }));
+          }
+
+          // R7 A SESSION's LIFE ENDS AT ITS END — endLife takes it out of the lives' map: the stop hands nothing for it. RED: an endLife that does
+          // nothing — the stop hands its ring. THE END ROADS' CENSUS: every line that drops a session from the hub's live sessions
+          // (activeSessions.delete) in the files that do it has endLife within the three lines before it; its control: one end line cut is named
+          const NO_END = anchA(hdSrc, 'function endLife(session) { try { if (!session) return; for (const [f, L] of LIVES) if (L.session === session) LIVES.delete(f); } catch { } }', 'function endLife(session) { }   // B-54e3 RED: the life never ends', 'b54e3-r7-red');
+          const endedLife = async (src, tag) => {
+            const dir = dirOf(tag), sid = `sess-r7-${tag}`, M = freshHD(tag, src);
+            const s = await lifeAt(M, dir, sid, recRange(1, 3));
+            M.endLife(s);
+            return { handed: M.handAtStop({ log: () => { } }).handed, head: sizeOf(dir, sid) };
+          };
+          const E7 = await endedLife(hdSrc, 'r7'), E7R = await endedLife(NO_END, 'r7-red');
+          const endRoads = (files) => { const out = []; for (const [f, src] of files) { const L = src.split('\n'); L.forEach((l, i) => { if (/\bactiveSessions\.delete\(/.test(l) && !L.slice(Math.max(0, i - 3), i).some((x) => x.includes("journal-head.js').endLife("))) out.push(`${f}:${i + 1}`); }); } return out; };
+          const ROAD_FILES = ['server.js', 'src/server/session-stdout.js', 'src/ws-handler.js', 'src/server/boot-restore.js'].map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]);
+          const missing = endRoads(ROAD_FILES), sites = ROAD_FILES.reduce((n, [, t]) => n + (t.match(/\bactiveSessions\.delete\(/g) || []).length, 0);
+          const cutOne = endRoads(ROAD_FILES.map(([f, t]) => [f, f === 'src/ws-handler.js' ? t.replace("try { require('./server/journal-head.js').endLife(session); } catch { }", '') : t]));
+          ok(E7.handed === 0 && E7.head === 0 && E7R.handed === 1 && missing.length === 0 && sites === 5 && cutOne.length === 1 && /ws-handler/.test(cutOne[0] || ''),
+            `B-54e3 ROUND 395 R7: a session's life ends at its end — the stop hands nothing for it (${JSON.stringify(E7)}); RED (endLife does nothing): its ring handed (${JSON.stringify(E7R)}); every one of the ${sites} lines that drop a live session has its end line (${JSON.stringify(missing)}); CONTROL (one end line cut): named (${JSON.stringify(cutOne)})`, JSON.stringify({ E7, E7R, missing, sites, cutOne }));
         }
       }
       // the ONE SEAM: off (0) lets nothing go; a hub within its budget lets nothing go

@@ -54,25 +54,34 @@ function tailSince(seen, now) {
   return null;
 }
 
-/** THE SEAM OF A KEPT HEAD (B-54e3 the kept head, 主开发 r14502): how much of `cut` (whole record lines) the end of `head` (the kept head's
- *  last lines, its position 0 a line start) already holds — the LONGEST suffix of the head that equals a prefix of the cut: the cut's first
- *  line found at a line start of the head, each such place in order checked byte for byte, at most MAX_CANDIDATES places. A restart seeds
- *  the ring from the wrapper's buffer, which can begin before the head's end; the first trim of a hub life leaves this much out.
- *  → the characters of `cut` the head already holds (0: none) */
-function seamOverlap(head, cut) {
-  const h = String(head || ''), c = String(cut || '');
-  const e = c.indexOf('\n');
-  if (!h || e < 0) return 0;
-  const first = c.slice(0, e + 1);
+/** THE IDENTITY OF A KEPT HEAD's END (B-54e3 the restart seam, 主开发 r14919): where in `stream` (a hub life's record lines from its
+ *  start — the cuts still waiting, then the ring's whole lines) the head's end `w` (the head's last WHOLE lines) ends: the FIRST place
+ *  where w's last line ends at a line end of the stream, with w's bytes before it compared as far as both reach (a stream that starts
+ *  inside w counts). Each such place in order is checked byte for byte; twins (lines stamped to the millisecond) take the FIRST place,
+ *  so a repeated window can repeat records, never drop one. NEVER A MATCH IT DID NOT MAKE (r14919 (4)): a `w` that is not whole lines
+ *  (no line end, or its end not one) answers 0, and a part of a line is never matched (a place counts only at a line start).
+ *  BOUNDED (round 395 M2, as tailSince is): at most `max` places (MAX_CANDIDATES) are compared; past them AT is nought and `passed` says so.
+ *  → { at, passed } — AT, the characters of `stream` the head already holds (0: none — the stream is wholly newer, w is not whole lines,
+ *  or the places checked passed their bound) */
+function atFind(stream, w, { max = MAX_CANDIDATES } = {}) {
+  const s = String(stream || ''), h = String(w || '');
+  if (!h.endsWith('\n')) return { at: 0, passed: false };
+  const lastStart = h.lastIndexOf('\n', h.length - 2) + 1;
+  const last = h.slice(lastStart);
+  if (last.length < 2) return { at: 0, passed: false };   // an empty last line is no record
+  const before = h.slice(0, lastStart);
   let checked = 0;
-  for (let p = h.indexOf(first); p >= 0 && checked < MAX_CANDIDATES; p = h.indexOf(first, p + 1)) {
-    if (p > 0 && h.charCodeAt(p - 1) !== 10) continue;
+  for (let p = s.indexOf(last); p >= 0; p = s.indexOf(last, p + 1)) {
+    if (p > 0 && s.charCodeAt(p - 1) !== 10) continue;   // a line start only
+    if (checked >= max) return { at: 0, passed: true };
     checked++;
-    const rest = h.length - p;
-    if (rest <= c.length && c.startsWith(p === 0 ? h : h.slice(p))) return rest;
+    const reach = Math.min(before.length, p);
+    if (s.slice(p - reach, p) === before.slice(before.length - reach)) return { at: p + last.length, passed: false };
   }
-  return 0;
+  return { at: 0, passed: false };
 }
+/** → AT alone (atFind's) */
+const atOf = (stream, w, opts) => atFind(stream, w, opts).at;
 
 const TAIL_ROUNDS = 8;   // joins (or whole re-reads) at most; a stream that writes faster than a join yields is read again at the next ask
 /** ONE ring-only read, its tail joined: `ringOf()` → the ring text now; `read(text)` → (a promise of) the records of those whole lines,
@@ -91,4 +100,4 @@ async function readWithTail(ringOf, read, join, { rounds = TAIL_ROUNDS } = {}) {
   return out;
 }
 
-module.exports = { inLine, turn, tailSince, wholeLines, lineOf, readWithTail, seamOverlap, MAX_CANDIDATES, TAIL_ROUNDS };
+module.exports = { inLine, turn, tailSince, wholeLines, lineOf, readWithTail, atOf, atFind, MAX_CANDIDATES, TAIL_ROUNDS };   // the restart seam (主开发 r14919): atOf replaced the kept head's suffix seam (seamOverlap) — one fact a life, never a guess at each trim; atFind bounded as tailSince (round 395 M2)

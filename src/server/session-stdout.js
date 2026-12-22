@@ -419,6 +419,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: 'process_gone', ...(unsent ? { unsent } : {}) });
     try { require('./helper-asks').forget(session); } catch { }
     try { require('./main-asks').forget(session); } catch { }
+    try { require('./journal-head.js').endLife(session); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it
     try { exitProxyRef.onSessionEnd?.(session, id); } catch { }
     activeSessions.delete(id);
     try { const keep = ladderParts().keepGoneStopped; if (typeof keep === 'function') keep({ id, session }); else console.warn(`[session] ${id}: its stopped record is not kept (the restore's part is not provided)`); } catch (e) { console.warn(`[session] ${id}: its stopped record is not kept (${e.message})`); }
@@ -554,6 +555,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...(byItself ? { ended: byItself } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
     try { require('./helper-asks').forget(session); } catch { } // lane S1 verify r1: a dead parent's helper asks wait for nobody — timers cleared, For-you items resolved
     try { require('./main-asks').forget(session); } catch { } // lane parked-ask-inbox: a dead conversation's own asks wait for nobody
+    try { require('./journal-head.js').endLife(session); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it
     try { exitProxyRef.onSessionEnd?.(session, id); } catch { } // verify-r2: its exit pairs are dropped with their connections, its waiting asks settled
     activeSessions.delete(id);
     // B-0bd4 U2: the may-run record is the session's own meta (read before its removal; what the hub holds when it is unread), kept
