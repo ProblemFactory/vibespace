@@ -801,6 +801,26 @@ function knownOnDisk(dir, fp) {
   if (!listedMetaDirs.has(dir)) { listedMetaDirs.add(dir); try { for (const f of fs.readdirSync(dir)) if (f.endsWith('.json')) knownMeta.add(path.join(dir, f)); } catch { } }
   return knownMeta.has(fp);
 }
+/** THE RECORD KEPT IN MEMORY (B-54e3, the hub that stood still with its disk; 主开发 r15710): a record the disk is KNOWN to have is kept here
+ *  as its text, so this door asks the disk for one record at most once in a hub's life. Every «read, change one field, write» (a prompt's
+ *  marks, a task list, a rename, a mode) read the whole file on the hub's loop, each a hold of the whole hub while the storage stalled.
+ *  THE TEXT, never the object: each reader parses its own, so none can change another's. SET by a read that answered whole and by a write
+ *  that landed; DROPPED at the record's delete, and at a `sync` write (its caller renames the file next). NEVER KEPT: a record that is
+ *  missing, torn or unread (each is asked again, as before), one deleted in this run. IT IS TRUE because these files have ONE writer,
+ *  this door — whoever else touches the folder in a running hub (boot-restore) renames a record it just wrote `sync`, or touches the
+ *  `.stopped` / `.orphan` / kept copies; the home rename rewrites them before this module is made (scripts/test-session-record-kept.mjs
+ *  names every one). A record edited by hand under a running hub is not seen until the next start, and the next write goes over it */
+const keptMeta = new Map();       // file → the record's text, as the disk has it
+function keepMeta(fp, text) {
+  if (typeof text !== 'string' || text[0] !== '{' || _metaTombstones.has(path.basename(fp, '.json'))) return;
+  keptMeta.set(fp, text); knownMeta.add(fp);   // (what the disk has is on the disk: a restored record's first update lists no folder)
+}
+/** what the kept records weigh, for the memory census (server.js `caches`): one text a conversation, no ceiling of its own — it leaves
+ *  with its record */
+function keptMetaCensus() {
+  let chars = 0; for (const t of keptMeta.values()) chars += t.length;
+  return require('../cache-bounds.js').cacheRow('conversation records', { bytes: chars, count: keptMeta.size, unit: 'records', basis: 'their characters' });
+}
 const storeWriter = () => require('../store-writer.js').storeWriter();
 /** B-574d (lane bl-jobs, slice «session-and-job-records»; the family's ruling (b)): THE EXIT TOMB's record is made ONCE at a
  *  conversation's END — by every real teardown (a person's close or kill, an agent's end, a crash); at worst a MASS STOP, N tombs in
@@ -909,6 +929,7 @@ function metaBytes(fp, o) {
   const keys = Object.keys(owed).join(', '), sock = path.basename(fp, '.json');
   let base = null;
   if (t !== undefined) { try { base = JSON.parse(t); } catch { base = null; } }
+  else if (keptMeta.has(fp)) base = JSON.parse(keptMeta.get(fp));   // r15710: the record is in memory — the owed change needs no read, at a stop or before it
   else if (o && o.sync) {   // the stop's flush (sync by nature) — r3749: never on a record whose last read off the loop never answered (a storage that may hang the exit)
     if (stalledMeta.has(fp)) { console.warn(`[session] ${sock}: the stop's flush does not read its record (its last read off the loop gave no answer in its bound) — the owed change (${keys}) is NOT written`); tellOwed(sock, fp, { atStop: true }); return plain(); }   // r3920 (2): the pages connected are told before the exit
     try { base = JSON.parse(fs.readFileSync(fp, 'utf-8')); } catch (e) { console.warn(`[session] ${sock}: the stop's flush could not read its record (${(e && (e.code || e.name)) || 'error'}) — the owed change (${keys}) is NOT written`); tellOwed(sock, fp, { atStop: true }); return plain(); }
@@ -924,6 +945,7 @@ function metaBytes(fp, o) {
 }
 function metaWritten(fp, ok) {
   const t = writingMeta.get(fp); writingMeta.delete(fp); if (ok && pendingMeta.get(fp) === t) pendingMeta.delete(fp);
+  if (ok) keepMeta(fp, t);   // r15710: it landed — what the disk has now, kept
   const ow = writingOwed.get(fp); writingOwed.delete(fp);
   if (ok && ow && owedPatch.get(fp) === ow) { owedPatch.delete(fp); doneOwing(fp); }
 }
@@ -962,6 +984,13 @@ function patchMetaOnce(sockName, fp, patch, tries, owner, tok = null) {
   const mine = (m) => { if (!owner || !m || !m.webuiSessionId || m.webuiSessionId === owner || !(activeSessions && typeof activeSessions.has === 'function' && activeSessions.has(m.webuiSessionId))) return true; console.error(`[session] META COLLISION on ${sockName}: owned by ${m.webuiSessionId}, patched for ${owner} — not written`); try { global.__vsMetric?.('session-meta-collision', 1); } catch { } return false; };
   const owed = pendingMeta.get(fp);
   if (owed !== undefined) { let m = null; try { m = JSON.parse(owed); } catch { m = null; } return m && typeof m === 'object' && mine(m) ? writeSessionMeta(sockName, { ...m, ...patch }, { prev: m, flagOnly }) : Promise.resolve(false); }
+  const kept = keptMeta.get(fp);
+  if (kept !== undefined) {   // r15710: the record is in memory — patched there, no read a stalled storage could leave unanswered
+    const m = JSON.parse(kept);
+    if (Object.keys(m).length && mine(m)) return writeSessionMeta(sockName, { ...m, ...patch }, { prev: m, flagOnly });
+    if (tok) tok.never = true;   // (r3749: nobody's or another's — never lands by trying again)
+    return Promise.resolve(false);
+  }
   const seq0 = metaSeq.get(fp) || 0;
   return fs.promises.readFile(fp, 'utf-8').then((t) => { stalledMeta.delete(fp); try { return JSON.parse(t); } catch { return null; } }, (e) => { stalledMeta.delete(fp); if (tok && e && e.code === 'ENOENT') tok.never = true; return null; }).then((m) => {   // (r3920: a MISSING record never lands by trying again — no tries, never «its storage did not answer»)   // (r3749: a read that answers, even with an error, ends the stall)
     if (tok && tok.dead) return false;
@@ -988,6 +1017,7 @@ async function readSessionMetaOff(sockName) {
     const seq = metaSeq.get(fp) || 0;
     const owed = owedMeta(sockName);
     if (owed !== undefined) return { m: owed, seq };
+    if (keptMeta.has(fp)) return { m: JSON.parse(keptMeta.get(fp)), seq };   // r15710
     let read;
     try { read = { text: await fs.promises.readFile(fp, 'utf-8') }; } catch (error) { read = { error }; }
     if ((metaSeq.get(fp) || 0) === seq && !pendingMeta.has(fp)) return { m: metaVerdict(sockName, fp, read), seq };
@@ -998,6 +1028,7 @@ function readSessionMeta(sockName) {
   const fp = path.join(META_DIR, sockName + '.json');
   const owed = owedMeta(sockName);
   if (owed !== undefined) return owed;
+  if (keptMeta.has(fp)) return JSON.parse(keptMeta.get(fp));   // r15710: the disk is asked for one record at most once in a hub's life
   // r3137: THE VERDICT AT THE ONE READ (its own sync read, as before: no second read) — data · «not there» (ENOENT: the empty record,
   // a new conversation's first write) · UNREAD (a failed read, torn bytes: held, re-read off the loop)
   let read;
@@ -1009,7 +1040,7 @@ function metaVerdict(sockName, fp, read) {
   stalledMeta.delete(fp);   // r3749: the record's synchronous read answered — its storage does not hang the stop's read
   const a = require('../store-read.js').storeAnswer(read, { valid: metaValid });
   // r3199 (the must): a lift on THIS read hands its caller the record WITH the changes that waited (the caller's own write builds on it)
-  if (a.state === 'data') return SMV.isMarked(sockName) ? liftMeta(sockName, a.value) : a.value;
+  if (a.state === 'data') { if (!SMV.isMarked(sockName)) { keepMeta(fp, read.text); return a.value; } return liftMeta(sockName, a.value, read.text); }
   if (a.state === 'missing' && !SMV.isMarked(sockName)) return {};
   // r3199: a torn record whose copy is kept and whose file is now gone (the person removed it) is «not there» again
   if (a.state === 'missing' && (SMV.factsOf(sockName) || {}).torn && (SMV.factsOf(sockName) || {}).copy) return liftMeta(sockName, liveExtrasOf(sockName));   // r3245 (2): what the live conversation knows, as a whole restatement does
@@ -1028,14 +1059,14 @@ function holdMeta(sockName, fp, a, read = null) {
       log: (m) => console.warn('[session] ' + m),
       // r3141: TORN BYTES are copied aside once, and the record STAYS UNREAD (never lifted as an empty record: its account, resume id and
       // folder are in the copy only) until a WHOLE record from the live conversation restates it, or a read answers
-      onLift: (value, facts) => { if (value === null && facts && facts.setAside) { const f = SMV.factsOf(sockName); if (f) f.copy = facts.setAside; return; } liftMeta(sockName, value); } });
+      onLift: (value, facts) => { if (value === null && facts && facts.setAside) { const f = SMV.factsOf(sockName); if (f) f.copy = facts.setAside; return; } liftMeta(sockName, value, value ? JSON.stringify(value) : undefined); } });
     metaHolds.set(sockName, h);
   }
   try { h.start(a); } catch (e) { console.warn(`[session] ${sockName}: its record's hold did not start (${e.message}) — it stays unread`); }
 }
 /** r3137: the record READ again (a sync read that answered, or its helper's lift: `value` null = lifted empty after torn bytes kept
  *  aside) — the changes that waited are saved ONCE, merged over it */
-function liftMeta(sockName, value) {
+function liftMeta(sockName, value, text = undefined) {   // text: the bytes the record was read as (r15710: kept from here on; none when no whole read answered)
   if (!SMV.isMarked(sockName)) return value || {};
   SMV.clear(sockName);
   const h = metaHolds.get(sockName);
@@ -1044,6 +1075,7 @@ function liftMeta(sockName, value) {
   waitingMeta.delete(fp);
   // r3199: a removal asked while the record could not be read (a person's delete, a teardown) is done NOW, at its read
   if (metaDeleteOwed.delete(sockName)) { deleteSessionMetaNow(sockName); return {}; }
+  keepMeta(fp, text);
   if (value && value.webuiSessionId) SMV.liftedId(sockName, value.webuiSessionId);   // (a conversation left un-adopted at its start: its id kept by the sweeps this run)
   const merged = { ...(value || {}), ...(w || {}) };
   if (w && Object.keys(w).length) writeSessionMeta(sockName, { ...merged }, { durable: true, prev: value || {} });   // (the record as read, the changes that waited on it; its owner check reads nothing again)
@@ -1166,7 +1198,7 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
     const t0 = performance.now(), viaWriter = bulk || t0 - firstSyncedAt < firstSyncWindow;   // r6682: the hub's own burst rule (a client's bulk only adds)
     if (!viaWriter) firstSyncedAt = t0;   // r6732: the window closes BEFORE the sync runs — a sync that throws (EIO, a full disk) still sends the next 5 s by the bulk road, on purpose: a disk that just failed is not asked again on the loop
     timedSync('session-meta.write', () => FC.renameSynced(tmp, fp, text, { sync: !viaWriter, where: 'a conversation\'s first record (session-meta)', say: (l) => console.warn('[session] ' + l) }));
-    knownMeta.add(fp); pendingMeta.delete(fp);
+    knownMeta.add(fp); pendingMeta.delete(fp); keepMeta(fp, text);
     if (viaWriter) { pendingMeta.set(fp, text); storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: 0, produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) }); }   // the bulk's synced copy, enqueued on the store writer at once (off the loop)
   } else if (sync) {
     // round 3 (law 3): a caller that renames / reads the file right after (boot-restore's retireDeadSocket) — this version
@@ -1177,7 +1209,7 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
       produce: (o) => metaBytes(fp, o), onWritten: (ok) => metaWritten(fp, ok) });   // r3302: the owed keys ride it
     const r = storeWriter().flushSync([fp]);
     if (r.left.length) console.warn(`[session] ${sockName}: its meta could not be written before its rename (${r.left[0].why}) — kept in memory, retried`);
-    knownMeta.add(fp);
+    knownMeta.add(fp); keptMeta.delete(fp);   // r15710: its caller renames the file next — the record is no longer here to answer
   } else {
     pendingMeta.set(fp, text);
     storeWriter().dirty(fp, { name: 'session-meta.write', debounceMs: META_DEBOUNCE_MS, ...(durable ? { rank: 0 } : {}),
@@ -1212,7 +1244,7 @@ function deleteSessionMetaNow(sockName) {
   _metaTombstones.set(sockName, Date.now());
   if (_metaTombstones.size > 4096) _metaTombstones.delete(_metaTombstones.keys().next().value);
   const fp = path.join(META_DIR, sockName + '.json');
-  pendingMeta.delete(fp); knownMeta.delete(fp); metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1 /* r10208: bumped, never reset to 0: a record read in hand before a delete never matches again */); owedPatch.delete(fp); doneOwing(fp); stalledMeta.delete(fp);   // (the patch's counter, owed keys, own tries, word and stall fact go with the file)
+  pendingMeta.delete(fp); keptMeta.delete(fp); knownMeta.delete(fp); metaSeq.set(fp, (metaSeq.get(fp) || 0) + 1 /* r10208: bumped, never reset to 0: a record read in hand before a delete never matches again */); owedPatch.delete(fp); doneOwing(fp); stalledMeta.delete(fp);   // (the patch's counter, owed keys, own tries, word and stall fact go with the file)
   try { storeWriter().forget(fp); } catch {}   // its pending write dropped; one in flight lands BEFORE the unlink, never after
   try { fs.unlinkSync(fp); } catch {}
 }
@@ -1488,7 +1520,7 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
 
 // On startup, reconnect to existing dtach sockets
   return { setupSessionPty, attachToDtach, readSessionMeta, readSessionMetaOff, owedMeta, metaSeqOf, writeSessionMeta, patchSessionMeta,
-    deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones,
+    deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,
     reattachLocalPty, ptyQuietSince, writeSessionInput,
     attachConnected: (p) => connectedPtys.has(p) }; // r6587 (3): the attach's own CONNECTED fact, read (a suite waits on it, never a span); the ONE healer + the ONE liveness reader (ws-handler's input detector shares both) + the ONE typed-input write (B-c20d)

@@ -51,7 +51,10 @@ const copyOf = (s) => ((SMV && typeof SMV.rows === 'function' ? SMV.rows() : [])
 const waitFact = async (pred, what, ms = 15000, step = 25) => { const end = Date.now() + ms; let v = await pred(); while (!v && Date.now() < end) { await sleep(step); v = await pred(); } if (!v) console.log(`  · HARNESS: ${what} did not come within ${ms} ms`); return v; };
 const copied = async (s) => { await waitFact(() => fs.readdirSync(META_DIR).some((n) => n.startsWith(s + '.json.corrupt-')) && copyOf(s), `${s}: its torn bytes copied`); return !!copyOf(s); };
 const RECORD = (n) => ({ webuiSessionId: 'sess-made-up-' + n, name: 'a made-up conversation ' + n, cwd: '/made/up/folder-' + n, accountId: 'acct-made-up', groups: ['g-made-up'], lockedModel: 'made-up-model', claudeSessionId: 'cid-made-up-' + n });
-const born = (n) => { const sock = 'vs-smheld-sock-' + n; SS.writeSessionMeta(sock, RECORD(n)); land(sock); return sock; };
+// A RECORD THE HUB FINDS AT ITS START (B-54e3, 主开发 r15710): the hub keeps a record it wrote or read in memory and asks the disk no
+// more, so a read of one can only fail on a record this hub has not read yet — the hub BEFORE this one wrote it
+const BEFORE = require(path.join(REPO, 'src/server/session-stdout.js')).create({ rootDir: TMP, BUFFERS_DIR, META_DIR, activeSessions: new Map(), engine: {}, getHosts: () => null });
+const born = (n) => { const sock = 'vs-smheld-sock-' + n; BEFORE.writeSessionMeta(sock, RECORD(n)); land(sock); return sock; };
 const readAgain = async (sock) => (typeof HOLD.readAgainOf === 'function' ? !!(await waitFact(() => HOLD.readAgainOf(sock + '.json'), `${sock}: the held record read again`)) : false);
 
 console.log('① THE VERDICT at the one read');

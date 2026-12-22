@@ -55,8 +55,9 @@ const storeOf = (SSmod = require(path.join(REPO, SSP)), clock = null) => {
 };
 const fileOf = (st, sock) => path.join(st.META, sock + '.json');
 const onDisk = (st, sock) => { try { SW.flushSync([fileOf(st, sock)], { budgetMs: 2000 }); } catch { } try { return JSON.parse(fs.readFileSync(fileOf(st, sock), 'utf8')); } catch { return null; } };
-// a record on disk and nothing owed of it (its write landed: the next synchronous read would go to the disk)
-const seed = async (st, sock, id, extra = {}) => { st.SS.writeSessionMeta(sock, { webuiSessionId: id, name: 'seed', backend: 'claude', mode: 'chat', cwd: st.d, createdAt: 1, ...extra }); for (let t = 0; t < 1000; t += 10) { const m = onDisk(st, sock); if (st.SS.owedMeta(sock) === undefined) return m; await sleep(10); } return null; };
+// a record as the LAST hub left it: on the disk, and this hub has not read it yet — the one record a patch still reads (since 主开发 r15710 the
+// door keeps the text of each record it wrote or read in memory: a scene that seeded through it would have no read to hold)
+const seed = async (st, sock, id, extra = {}) => { fs.writeFileSync(fileOf(st, sock), JSON.stringify({ webuiSessionId: id, name: 'seed', backend: 'claude', mode: 'chat', cwd: st.d, createdAt: 1, bufferOwner: 'server', ...extra })); return onDisk(st, sock); };
 // the record once `pred` holds of it, else NULL (the bound ran out: a timed-out mark, never the last read as an answer)
 const landed = async (st, sock, pred, ms = 2000) => { for (let t = 0; t < ms; t += 20) { const m = onDisk(st, sock); if (m && pred(m)) return m; await sleep(20); } return null; };
 // every synchronous read of a record under the store's folder while `fn` runs (the turn's end runs synchronously)

@@ -416,7 +416,7 @@ try {
     // a HELD read: the record's bytes taken when the read is ASKED, handed back only when the leg lets them go (a write lands meanwhile)
     const crossed = async (mod, tag) => {
       const { so, META } = ssOf(mod, tag);
-      so.writeSessionMeta('cw-11-1', { webuiSessionId: 'sess-11-1', name: 'before' });
+      fs.writeFileSync(path.join(META, 'cw-11-1.json'), JSON.stringify({ webuiSessionId: 'sess-11-1', name: 'before' }));   // left by the hub before (B-54e3, 主开发 r15710: a record THIS hub wrote is answered from memory — no read to cross)
       const real = fs.promises.readFile; let release; const gate = new Promise((r) => { release = r; });
       fs.promises.readFile = async function (f, ...a) { const t = fs.readFileSync(f, ...a); await gate; return t; };
       try {
