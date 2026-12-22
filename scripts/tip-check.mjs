@@ -14,7 +14,13 @@
 //      lines over the tree, in a read-only world; no suite runs, no rule is written twice; what a line says is what the gate would say
 //   B  THE PINS: every text and every regular expression a suite holds that the diff takes out of the file it names — gone, or standing
 //      another number of times where the suite counts it (a split's length, a match's length, an anchor that must stand once)
+//   S  THE SECRETS: the push guard's own reading (scripts/secret-scan.mjs, scanRange) of every commit of the range and of what is not
+//      committed yet: a shape in the first commit is published with it, whatever the tip holds (r15432)
 //   C  NOT READ, by name: a check whose reading needs what the read-only world refuses, and what this script never reads
+// A suite names a product file itself, or by a constant it imports from a module of scripts/ (ROAD of lib/bridge-world.mjs): that one step is
+// followed (r15460: an anchor of test-answer-road stood twice, and nobody asked that suite).
+// RUN FIRST is a hint and no part of the verdict: the fast suites with no row here that search the source for a word this diff brings into a
+// file or takes out of one (r15432: a list of files a changed one has to stand in).
 // It starts nothing but git's questions and writes nothing. A find is a hint, the gate stays the judge.
 // Exit 0: clean, and everything it can read of this diff was read; 1: finds; 2: no reading at all; 3: no find, but a part was NOT READ — the
 // last line says how much and names the first ones (r15312: a cut reading once ended with the word CLEAN, and seven reds stood behind it).
@@ -24,6 +30,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { readOnlyWorld, UNSAID } from './lib/suite-slice.mjs';
+import { scanRange, scanText, allowRulesFrom, ALLOW_FILE, FIXTURE_RULE } from './secret-scan.mjs';
 
 const acorn = createRequire(import.meta.url)('acorn');
 const HERE = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
@@ -149,6 +156,7 @@ export const TABLES = Object.freeze([
   ['test-foryou-actions-census', SRC, ['ACTION_IDENTITY = the rows']],
   ['test-still-press', SCRIPTS, ['no heavy suite presses by coordinates']],
   ['test-start-scrub-debt', SCRIPTS, ['no NEW start outside the one scrub']],
+  ['test-x-display-leftovers', SCRIPTS, ['files that start a display server ends it SIGTERM first']],
   ['test-browser-cli-tmpdir', SCRIPTS, ['every file that runs the CLI names a TMPDIR']],
   ['test-suite-files-parse', SCRIPTS, ['EVERY ONE PARSES', 'the unanchored control edits never rise', "the second list's edits (a text HANDED", 'the anchor helpers that do not fail by name never rise'], 'each'],
   ['test-ci-gate-pass', SCRIPTS, ['returns its last read as an answer'], 'each'],
@@ -238,7 +246,7 @@ export const quoted = (pattern) => {
   }
   return best;
 };
-const RE_MS = 60, QUOTED = 10, COMMON = 3;
+const RE_MS = 60, QUOTED = 10, COMMON = 3, RARE = 40;
 const sandbox = vm.createContext({});
 const COUNTER = new vm.Script('ps.map(({ p, f }) => { const r = new RegExp(p, f); return ts.map((t) => { r.lastIndex = 0; let n = 0, m; while (n < 200 && (m = r.exec(t))) { n++; if (!m[0].length) r.lastIndex++; } return n; }); })');
 const flagsOf = (f) => [...new Set([...f.replace(/[yd]/g, ''), 'g'])].join('');
@@ -248,7 +256,36 @@ export function reCounts(res, texts) {
   return ask(res, RE_MS * 4) || res.map((r) => { const g = ask([r], RE_MS) || ask([r], RE_MS * 25); return g ? g[0] : null; });
 }
 const meant = ({ op, n, plus }, c) => { const v = c + plus; return op[0] === '=' ? v === n : op[0] === '!' ? v !== n : op === '>=' ? v >= n : op === '<=' ? v <= n : op === '>' ? v > n : v < n; };
-export function stalePins({ world, base, changed, scripts, budgetMs = 120000 }) {
+const spelled = (f) => path.basename(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** ONE STEP through a module of scripts/: which scripts name a changed product file by a constant they import — `export const ROAD =
+ *  'src/server/input-road.js'` in the module, `import { ROAD }` in the suite. script → the files. A function or a table that holds the name
+ *  is no name of the file (a harness that boots server.js, the gate's own list). */
+export function byOneStep({ textOf, changed, scripts }) {
+  const files = changed.filter((f) => CODE.test(f) || /^public\//.test(f)), out = new Map(); if (!files.length) return out;
+  const any = new RegExp(`['"\`/](?:${files.map(spelled).join('|')})['"\`]`), mods = [], read = (s) => { try { return textOf(s); } catch { return ''; } };
+  for (const m of scripts) {
+    if (/\/test-[^/]*$/.test(m)) continue;
+    const src = read(m); if (!any.test(src) || !/^export\b/m.test(src)) continue;
+    let ast; try { ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true, allowAwaitOutsideFunction: true }); } catch { continue; }
+    const held = new Map(), given = new Map();
+    for (const st of ast.body) {
+      const d = st.type === 'ExportNamedDeclaration' ? st.declaration : st;
+      if (d && d.type === 'VariableDeclaration') for (const v of d.declarations) {
+        if (v.id.type !== 'Identifier' || !v.init || !/^(?:Literal|TemplateLiteral|BinaryExpression|CallExpression|NewExpression|MemberExpression)$/.test(v.init.type)) continue;
+        const said = src.slice(v.init.start, v.init.end), on = said.length <= 200 ? files.filter((f) => new RegExp(`['"\`/]${spelled(f)}['"\`]`).test(said)) : [];
+        if (on.length) { held.set(v.id.name, on); if (d !== st) given.set(v.id.name, on); }
+      }
+      if (st.type === 'ExportNamedDeclaration' && !st.source) for (const x of st.specifiers) if (held.has(x.local.name)) given.set(x.exported.name, held.get(x.local.name));
+    }
+    if (given.size) mods.push({ from: new RegExp(`import\\s*(\\{[^}]*\\}|\\*\\s*as\\s+\\w+)\\s*from\\s*['"][^'"]*/${spelled(m)}['"]`, 'g'), base: path.basename(m), given });
+  }
+  if (mods.length) for (const s of scripts) {
+    const src = read(s);
+    for (const { from, base, given } of mods) if (src.includes(base)) for (const m of src.matchAll(from)) for (const [n, on] of given) if (m[1][0] === '*' || new RegExp(`[{,\\s]${n}(?=[\\s,}])`).test(m[1])) out.set(s, new Set([...(out.get(s) || []), ...on]));
+  }
+  return out;
+}
+export function stalePins({ world, base, changed, scripts, budgetMs = 120000, step = byOneStep({ textOf: (s) => world.textOf(path.join(world.root, s)), changed, scripts }) }) {
   const c0 = process.cpuUsage(), spent = () => { const c = process.cpuUsage(c0); return (c.user + c.system) / 1000; };
   const finds = [], slow = new Set(), files = [], left = []; let read = 0;
   const APART = '\n\u0000\n';
@@ -256,7 +293,7 @@ export function stalePins({ world, base, changed, scripts, budgetMs = 120000 }) 
     const w = world.git(['show', `${base}:${f}`], { encoding: 'utf8' }); if (w.status !== 0) continue;   // a new file: nothing pinned it
     let now = ''; try { now = world.textOf(path.join(world.root, f)); } catch { /* taken away: every pin on it is stale */ }
     const diff = world.git(['diff', '-U0', '--no-color', '--no-ext-diff', base, '--', f], { encoding: 'utf8' }).stdout, side = (ctx) => { const g = regionsOf(w.stdout, now, diff, ctx); return [g.map((x) => x[0]).join(APART), g.map((x) => x[1]).join(APART)]; };
-    files.push({ f, named: new RegExp(`['"\`/]${path.basename(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`), was: w.stdout, now, near: side(3), far: side(40) });
+    files.push({ f, named: new RegExp(`['"\`/]${spelled(f)}['"\`]`), was: w.stdout, now, near: side(3), far: side(40) });
   }
   // which of a list's pins a file's change can have moved: by the lines around its hunks first, then over the whole file
   const moved = (list, x, s) => {
@@ -277,11 +314,11 @@ export function stalePins({ world, base, changed, scripts, budgetMs = 120000 }) 
     return commons.get(kept).some((x) => x !== f && p.src.includes(path.basename(x)));
   };
   // the scripts that name a changed file, the small ones first: a cut leaves the few long ones, by name
-  const names = (src) => files.filter((x) => x.named.test(src) || (/^src\/server\/channels-/.test(x.f) && src.includes('engineSource'))), some = files.length ? new RegExp(`['"\`/](?:${files.map((x) => path.basename(x.f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})['"\`]|engineSource`) : null, asked = [];
-  if (some) for (const s of scripts) { let src; try { src = world.textOf(path.join(world.root, s)); } catch { continue; } if (some.test(src) && names(src).some((x) => x.f !== s)) asked.push([s, src.length]); }
+  const names = (src, s) => files.filter((x) => x.f !== s && (x.named.test(src) || step.get(s)?.has(x.f) || (/^src\/server\/channels-/.test(x.f) && src.includes('engineSource')))), some = files.length ? new RegExp(`['"\`/](?:${files.map((x) => spelled(x.f)).join('|')})['"\`]|engineSource`) : null, asked = [];
+  if (some) for (const s of scripts) { let src; try { src = world.textOf(path.join(world.root, s)); } catch { continue; } if ((step.has(s) || some.test(src)) && names(src, s).length) asked.push([s, src.length]); }
   for (const [s] of asked.sort((a, b) => a[1] - b[1])) {
     if (spent() >= budgetMs) { left.push(s); continue; }
-    const src = world.textOf(path.join(world.root, s)), on = names(src).filter((x) => x.f !== s);
+    const src = world.textOf(path.join(world.root, s)), on = names(src, s);
     read++;
     // the suite's texts and patterns by its TOKENS first; its parse (how each is used) only when one of them moved
     const quick = tokensOf(src); if (!quick || !on.some((x) => moved(quick, x, s).length)) continue;
@@ -313,6 +350,35 @@ function tokensOf(src) {
   return out;
 }
 
+// ── S: the secrets, and the hint ────────────────────────────────────────────────────────────────────────────────────────────────────
+/** What the push guard says of the range, and of what is not committed yet: { finds, error }. An error is no reading, never clean. */
+export function secretsOf({ root, from, at, loose }) {
+  try {
+    const allow = allowRulesFrom([path.join(root, ALLOW_FILE)].filter((f) => fs.existsSync(f)));   // the hook's own: the file of the checkout it runs in
+    const finds = [...(from === at ? [] : scanRange(`${from}..${at}`, { cwd: root, allow }).findings), ...scanText(loose(), '<not committed>', { allow })];
+    return { finds, error: null };
+  } catch (e) { return { finds: [], error: String(e.message).split('\n')[0] }; }
+}
+const SCANS = /ls-files|readdirSync\(|walkSrc|srcFiles|listFiles|trackedFiles|\bwalk\(/, ASKED = /\.(?:includes|split|indexOf|startsWith)\(\s*(['"])((?:(?!\1)[^\\\n]|\\.){5,80})\1/g, A_PATTERN = /[=(,:[]\s*\/((?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\]){6,200})\/[gimsuy]*/g, SHAPED = /[a-z][A-Z]|_|\w\.\w|\w\(|-\w+-/;
+/** The fast suites with no row of the table that search the source for a word this diff brings into a changed file or takes out of one: a list
+ *  the word's file has to stand in is moved with it. A word many files hold is a way of writing. A hint: [{ suite, word, file }], one a suite. */
+export function runFirst({ world, base, changed, tables = TABLES }) {
+  const text = (f) => { try { return world.textOf(path.join(world.root, f)); } catch { return ''; } }, files = changed.filter((f) => CODE.test(f)); if (!files.length) return [];
+  const sides = files.map((f) => { const w = world.git(['show', `${base}:${f}`], { encoding: 'utf8' }), was = w.status === 0 ? w.stdout : '', now = text(f); return { f, was, now, lines: w.status === 0 ? regionsOf(was, now, world.git(['diff', '-U0', '--no-color', '--no-ext-diff', base, '--', f], { encoding: 'utf8' }).stdout, 0).flat().join('\n') : now }; });
+  const rowed = new Set(tables.map(([s]) => s)), out = [], wide = new Map(); let src = null;
+  const rare = (w) => { src ||= world.git(['ls-files', '-z', '--', 'src'], { encoding: 'utf8' }).stdout.split('\0').filter((f) => /\.[mc]?js$/.test(f)).map(text); if (!wide.has(w)) wide.set(w, src.reduce((n, t) => n + (t.includes(w) ? 1 : 0), 0) <= RARE); return wide.get(w); };
+  for (const [, suite] of text('scripts/ci.mjs').matchAll(/\{ name: '(test-[\w-]+)', tier: 'fast'/g)) {
+    const t = rowed.has(suite) ? '' : text(`scripts/${suite}.mjs`); if (!SCANS.test(t) || !t.includes('src')) continue;
+    const words = [...[...t.matchAll(ASKED)].map((m) => m[2]), ...[...t.matchAll(A_PATTERN)].map((m) => quoted(m[1]))];
+    for (const word of new Set(words)) {
+      if (word.length < 6 || !SHAPED.test(word) || !/[A-Za-z_]{4}/.test(word) || A_FILE.test(word)) continue;
+      const on = sides.find((x) => x.lines.includes(word) && x.was.includes(word) !== x.now.includes(word));   // the changed lines first: a word they do not hold did not come or go
+      if (on && rare(word)) { out.push({ suite, word, file: on.f }); break; }
+    }
+  }
+  return out;
+}
+
 // ── A: the tables, and the page ─────────────────────────────────────────────────────────────────────────────────────────────────────
 /** The rows a diff can move: by their own scope, or because the suite, or a script or fixture it names, is itself in the diff. */
 export function rowsFor(changed, textOf, tables = TABLES) {
@@ -328,8 +394,9 @@ export async function tipCheck({ root, base, tables = TABLES, whole = false, mos
   const from = ask(['rev-parse', '--verify', `${base}^{commit}`]).trim(), at = ask(['rev-parse', 'HEAD']).trim();
   const changed = lines(ask(['diff', '--name-only', '-z', '--no-renames', from])), scripts = lines(ask(['ls-files', '-z', '--', 'scripts'])).filter((f) => /\.mjs$/.test(f));
   const unheld = lines(ask(['ls-files', '-z', '--others', '--exclude-standard', '--', 'src', 'scripts', 'docs', 'data/bin']));
-  const out = { from, at, changed, unheld, most, tables: [], pins: stalePins({ world, base: from, changed, scripts, budgetMs: pinsMost * 1000 }), rows: [], ms: {} };   // the pins first: what they find no table says
-  out.ms.pins = Date.now() - t0;
+  const secrets = secretsOf({ root, from, at, loose: () => ask(['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', 'HEAD']) }), step = byOneStep({ textOf: (s) => world.textOf(path.join(root, s)), changed, scripts });
+  const out = { from, at, changed, unheld, most, secrets, tables: [], pins: stalePins({ world, base: from, changed, scripts, budgetMs: pinsMost * 1000, step }), rows: [], ms: {} };   // the pins first: what they find no table says
+  out.ms.pins = Date.now() - t0; out.first = runFirst({ world, base: from, changed, tables }); out.ms.first = Date.now() - t0 - out.ms.pins;
   const rows = rowsFor(changed, (f) => world.textOf(path.join(root, f)), tables);
   // each row's checks are first asked twice in a small world — the changed files alone, as they were and as they are: when all they came
   // to hold there is the same, the diff moved nothing they read; else (or when they do not stand there) the whole tree is read
@@ -337,7 +404,7 @@ export async function tipCheck({ root, base, tables = TABLES, whole = false, mos
   const told = async (w, rel, words, but) => { try { return await w.told(rel, words); } finally { w.forget(but); } };   // a view's trees are let go before the next is read, the suite's own kept while its rows last
   const namers = () => {
     const names = changed.filter((f) => CODE.test(f) || /^public\//.test(f)).map((f) => path.basename(f)), engine = changed.some((f) => /^src\/server\/channels-/.test(f));
-    const on = names.length ? scripts.filter((s) => { let t = ''; try { t = world.textOf(path.join(root, s)); } catch { return false; } return names.some((n) => t.includes(n)) || (engine && t.includes('engineSource')); }) : [];
+    const on = names.length ? scripts.filter((s) => { let t = ''; try { t = world.textOf(path.join(root, s)); } catch { return false; } return step.has(s) || names.some((n) => t.includes(n)) || (engine && t.includes('engineSource')); }) : [];
     return readOnlyWorld(root, { view: { only: [...new Set([...changed, ...on])] } });
   };
   // an anchor on a file the build makes (git holds it neither here nor at the base) is judged in the gate, over the tip's own build: a lane's
@@ -378,21 +445,23 @@ const clip = (s, n) => { const t = String(s).replace(/\s+/g, ' '); return t.leng
 export function unreadOf(r) {
   const checks = r.tables.filter((x) => !x.said && x.why !== UNSAID && x.why !== NO_SUITE), P = r.pins, few = (a) => `${a.slice(0, 4).join(', ')}${a.length > 4 ? ', …' : ''}`, short = (f) => path.basename(f, '.mjs');
   const parts = [[P.left, (a) => `the pins of ${a.length} script(s), cut at the time bound (${few(a.map(short))})`], [checks, (a) => `${a.length} check(s) (${few(a.map((x) => `${x.suite} «${clip(x.words, 40)}»`))})`],
-    [P.slow, (a) => `${a.length} pattern(s) without an end in ${RE_MS * 25} ms (${few(a.map((x) => x.replace(/^scripts\//, '')))})`], [r.unheld, (a) => `${a.length} file(s) git does not hold yet (${few(a)})`]].filter(([a]) => a.length);
+    [r.secrets.error ? [r.secrets.error] : [], (a) => `the secret scan of the range (${clip(a[0], 160)})`], [P.slow, (a) => `${a.length} pattern(s) without an end in ${RE_MS * 25} ms (${few(a.map((x) => x.replace(/^scripts\//, '')))})`], [r.unheld, (a) => `${a.length} file(s) git does not hold yet (${few(a)})`]].filter(([a]) => a.length);
   return { n: parts.reduce((k, [a]) => k + a.length, 0), said: parts.map(([a, say]) => say(a)).join('; ') };
 }
 const redOf = (r) => r.tables.filter((x) => x.said === '✗');
 /** 1: finds. 3: no find, but a part was not read (never «clean»). 0: clean, and read whole. */
-export const exitOf = (r) => (redOf(r).length || r.pins.finds.length ? 1 : unreadOf(r).n ? 3 : 0);
+export const exitOf = (r) => (redOf(r).length || r.pins.finds.length || r.secrets.finds.length ? 1 : unreadOf(r).n ? 3 : 0);
 export function pageOf(r, { most = 40 } = {}) {
-  const red = redOf(r), green = r.tables.filter((x) => x.said === '✓'), same = r.tables.filter((x) => x.said === '='), unread = r.tables.filter((x) => !x.said), P = r.pins, L = [], not = unreadOf(r);
-  L.push(`tip-check ${r.at.slice(0, 9)} against ${r.from.slice(0, 9)}: ${r.changed.length} changed files · ${red.length + P.finds.length ? `${red.length} table(s) and ${P.finds.length} pin(s) stale` : not.n ? 'no find, but NOT READ WHOLE (the last line)' : 'CLEAN'} · ${(r.ms.all / 1000).toFixed(1)} s`);
+  const red = redOf(r), green = r.tables.filter((x) => x.said === '✓'), same = r.tables.filter((x) => x.said === '='), unread = r.tables.filter((x) => !x.said), P = r.pins, L = [], not = unreadOf(r), S = r.secrets.finds;
+  L.push(`tip-check ${r.at.slice(0, 9)} against ${r.from.slice(0, 9)}: ${r.changed.length} changed files · ${red.length + P.finds.length + S.length ? `${red.length} table(s) and ${P.finds.length} pin(s) stale${S.length ? `, ${S.length} secret-shaped text(s)` : ''}` : not.n ? 'no find, but NOT READ WHOLE (the last line)' : 'CLEAN'} · ${(r.ms.all / 1000).toFixed(1)} s`);
   L.push(`never read here, so no gate: ${NEVER}`);
   if (red.length) L.push('A · THE TABLES (the suite\'s own line):', ...red.flatMap((x) => [x.line, ...(x.more || [])].slice(0, 12).map((l) => `  ${x.suite} ${clip(l, 520)}`)));
   if (P.finds.length) L.push('B · THE PINS (a text or a pattern a suite holds of a changed file):', ...P.finds.slice(0, most).map((x) => `  ${x.suite}:${x.line} holds ${clip(x.what, 150)} — ${x.file}: ${x.was} → ${x.now}${x.now ? (typeof x.use === 'object' ? ` (it counts them: ${x.use.op} ${x.use.n - x.use.plus})` : ' (it must stand once)') : ''}`), ...(P.finds.length > most ? [`  … and ${P.finds.length - most} more`] : []));
+  if (S.length) L.push(`S · THE SECRETS (what the push guard refuses; the first commit that holds one is where it is taken out; ${FIXTURE_RULE}):`, ...S.slice(0, most).map((x) => `  ${x.rule} ${x.file}:${x.line}${x.commit ? ` (commit ${x.commit.slice(0, 9)})` : ''} ${x.d} → ${x.snippet}`), ...(S.length > most ? [`  … and ${S.length - most} more`] : []));
   const absent = unread.filter((x) => x.why === UNSAID || x.why === NO_SUITE), dumb = unread.filter((x) => !absent.includes(x));
   if (dumb.length) L.push('C · CHECKS WITHOUT A READING:', ...dumb.map((x) => `  ${x.suite} «${clip(x.words, 60)}»: ${clip(x.why, 200)}`));
   if (absent.length) L.push(clip(`not in that tree (it is older than this table): ${absent.map((x) => `${x.suite} «${x.words}»`).join(', ')}`, 400));
+  if (r.first.length) L.push(`RUN FIRST (a hint, no verdict): ${r.first.slice(0, 8).map((x) => `${x.suite} («${clip(x.word, 40)}», ${x.file})`).join(', ')}${r.first.length > 8 ? `, and ${r.first.length - 8} more` : ''} — each searches the source for a word this diff brings into that file or takes out of it`);
   L.push(`read: the pins of ${P.read} scripts on ${P.files} changed files, ${green.length + red.length + same.length} checks of ${new Set(r.tables.filter((x) => x.said).map((x) => x.suite)).size} suites (${same.length} hold the same over the changed files as at the base, ${green.length + red.length} read over the whole tree)${not.n ? '' : ' · no gate: what the second line names is not read here, nor what only two units together break (a table, a count or a name both of them touch: that shows where they are joined)'}`);
   if (not.n) L.push(`NOT READ: ${not.n} — ${not.said}${P.left.length || unread.some((x) => x.why === LATE) ? ` — a longer bound reads them: --most=${Math.max(900, r.most * 3)}` : ''}`);
   return L.join('\n');

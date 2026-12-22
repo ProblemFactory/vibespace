@@ -13,6 +13,13 @@
 //   ⑥ every row of TABLES names a check that stands in its suite in this tree
 //   ⑦ A CUT READING IS NOT CLEAN (r15312): at the time bound the page never says CLEAN, its LAST line says NOT READ with the count and the
 //     first names, and the exit is 3 — 1 stays a find's, cut or not; the small scripts' pins are read before the long ones'
+//   ⑧ A NAME ONE MODULE AWAY (r15460): a suite that takes its file's name and its copy helper from a module of scripts/lib/ is asked, its
+//     anchor in a table that now stands twice is named by the real census (test-anchor-census), its quoted line gone by the pins; a file only a
+//     function of that module names is not taken for the suite's
+//   ⑨ THE SECRETS (r15432): a refused shape in the first commit of a range is named with that commit when the tip holds it no more, one not
+//     committed yet too; the page never prints it; a scan that cannot read is NOT READ, never clean
+//   ⑩ a new start of a display server with no row is named (the real test-x-display-leftovers, over its own files)
+//   ⑪ RUN FIRST is a hint: the page stays CLEAN and the exit 0; a suite with a row of the table is judged, not hinted at
 // Run: node scripts/test-tip-check.mjs
 import { scratchDir } from './scratch.mjs';
 import fs from 'node:fs';
@@ -21,14 +28,14 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { gitEnvFrom } from './git-env.mjs';
-import { tipCheck, pageOf, exitOf, stalePins, NEVER, TABLES } from './tip-check.mjs';
+import { tipCheck, pageOf, exitOf, stalePins, secretsOf, NEVER, TABLES } from './tip-check.mjs';
 import { readOnlyWorld } from './lib/suite-slice.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
 const ROOT = fs.realpathSync(scratchDir('tip-check'));
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
-const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: ROOT, env: gitEnvFrom(process.env), encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${a[0]}: ${r.stderr}`); return r.stdout.trim(); };
+const gitIn = (cwd) => (...a) => { const r = spawnSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd, env: gitEnvFrom(process.env), encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${a[0]}: ${r.stderr}`); return r.stdout.trim(); }, git = gitIn(ROOT);
 const put = (rel, text) => { const f = path.join(ROOT, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 
 // ── the scratch repository ──
@@ -164,5 +171,55 @@ ok(pageOf(still.small).split('\n')[1].endsWith(NEVER) && last(still.small).inclu
   const P = stalePins({ world, base: BASE, changed: ['src/b.js'], scripts: ['scripts/test-fx-long.mjs', 'scripts/test-fx-pins.mjs'] }); git('checkout', '-q', '--', '.'); fs.rmSync(path.join(ROOT, 'scripts/test-fx-long.mjs'));
   ok(P.read === 2 && order.slice(-2).join() === 'test-fx-pins.mjs,test-fx-long.mjs' && P.left.length === 0, `⑦ the small script's pins are read before the long one's: ${order.slice(-2).join(', then ')}`, order);
 }
+
+// ── the additions of r15432 / r15460, each over a small repository of its own that holds the REAL suite the row names ──
+const here = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), rowsOf = (...s) => TABLES.filter(([x]) => s.includes(x)), reds = (r) => r.tables.filter((x) => x.said === '✗').map((x) => x.line);
+const made = (name, files) => {
+  const dir = path.join(ROOT, name), g = gitIn(dir), write = (edits) => { for (const [rel, text] of Object.entries(edits)) { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); } };
+  write(files); g('init', '-q'); g('add', '-A'); g('commit', '-qm', 'base'); const base = g('rev-parse', 'HEAD');
+  const read = (tables) => tipCheck({ root: dir, base, tables });
+  return { dir, g, base, write, read, with: async (edits, tables = []) => { write(edits); g('add', '-A'); const r = await read(tables); g('reset', '-q', '--hard'); return r; } };
+};
+
+console.log('⑧ a file named one module away');
+const WAS = 'activeSessions.get(sessionId) === session', ROADS = `const silent = () => ${WAS};\nmodule.exports = { silent };\n`;
+const step = made('step', {
+  'src/road.js': ROADS, 'src/z.js': "const z = 'held one module away';\nmodule.exports = z;\n", 'src/c.js': 'module.exports = 1;\n',
+  'scripts/lib/fx-names.mjs': "import fs from 'node:fs';\nimport { anchored } from '../scratch.mjs';\nexport const ROAD = 'src/road.js', ZED = 'src/z.js';\nexport const boot = () => 'src/c.js';\nconst read = (rel) => fs.readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8');\nexport function copyOf(tag, edit) {\n  const put = (rel) => (edit[rel] || []).reduce((t, [from, to]) => anchored(t, from, to, tag), read(rel));\n  put(ROAD);\n}\n",
+  'scripts/test-fx-road.mjs': `import { ROAD, copyOf } from './lib/fx-names.mjs';\nexport const copy = copyOf('by-its-id', { [ROAD]: [['${WAS}', 'activeSessions.has(sessionId)']] });\n`,
+  'scripts/test-fx-step.mjs': "import fs from 'node:fs';\nimport { ZED } from './lib/fx-names.mjs';\nif (!fs.readFileSync(new URL('../' + ZED, import.meta.url), 'utf8').includes(\"const z = 'held one module away';\")) process.exitCode = 1;\n",
+  'scripts/test-fx-boot.mjs': "import { boot } from './lib/fx-names.mjs';\nif (boot() === 'module.exports = 1;') process.exitCode = 1;\n",
+  'scripts/test-fx-words.mjs': "import fs from 'node:fs';\nconst said = fs.readdirSync('src').filter((f) => fs.readFileSync('src/' + f, 'utf8').includes('_turnLive'));\nif (said.length) process.exitCode = 1;\n",
+  'scripts/ci.mjs': "  { name: 'test-fx-words', tier: 'fast', why: 'in-process' },\n", 'scripts/fixtures/anchor-census-held.json': '{ "held": [] }\n',
+  ...Object.fromEntries(['scripts/test-anchor-census.mjs', 'scripts/anchor-census.mjs', 'scripts/channels-engine-src.mjs', 'scripts/lib/check.mjs'].map((f) => [f, here(f)])),
+});
+const CENSUSED = rowsOf('test-anchor-census'), onceMore = await step.with({ 'src/road.js': `${ROADS}const heard = () => ${WAS};\n` }, CENSUSED), beside = await step.with({ 'src/road.js': `${ROADS}// another line\n` }, CENSUSED);
+ok(exitOf(onceMore) === 1 && reds(onceMore).length === 1 && reds(onceMore)[0].startsWith('✗ ANCHOR (src/road.js) at scripts/test-fx-road.mjs:2 (an edit table') && reds(onceMore)[0].includes('found 2 times, once meant') && exitOf(beside) === 0 && !reds(beside).length,
+  `⑧ a line with the words of an anchor that a suite holds in a table, the file's name and the copy helper imported from scripts/lib/: the census is asked for that suite and names its row — ${reds(onceMore).join(' | ')}; a line without them: exit ${exitOf(beside)}`, { reds: reds(onceMore), page: pageOf(onceMore), beside: pageOf(beside) });
+const away = await step.with({ 'src/z.js': "const z = 'moved';\nmodule.exports = z;\n" }), byBoot = await step.with({ 'src/c.js': 'module.exports = 2;\n' }), pinned = (r) => r.pins.finds.map((p) => `${p.suite}:${p.line} ${p.was}→${p.now}`).join();
+ok(pinned(away) === 'scripts/test-fx-step.mjs:3 1→0' && exitOf(away) === 1 && pinned(byBoot) === '' && exitOf(byBoot) === 0, `⑧ a quoted line gone from a file the suite names through that module is a stale pin: ${pinned(away)}; a file only a FUNCTION of the module names (a harness that boots it) is no name of the suite's (${pinned(byBoot) || 'none'})`, { away: away.pins, byBoot: byBoot.pins });
+
+console.log('⑨ the secrets of the range');
+{
+  const SHAPE = ['xo', 'xb-', '1234567890-', '123456789012-', 'aB3'.repeat(8)].join(''), told = (r) => r.secrets.finds.map((x) => `${x.rule} ${x.file}:${x.line} ${x.commit ? (x.commit === first ? 'the first commit' : x.commit) : 'not committed'}`).join();
+  let first = null; const loose = await step.with({ 'src/c.js': `module.exports = 1; // ${SHAPE}\n` }), looseSaid = told(loose);
+  step.write({ 'src/c.js': `module.exports = 1; // ${SHAPE}\n` }); step.g('commit', '-qam', 'one'); first = step.g('rev-parse', 'HEAD'); step.write({ 'src/c.js': 'module.exports = 1; // taken out\n' }); step.g('commit', '-qam', 'two');
+  const gone = await step.read([]), page = pageOf(gone); step.g('reset', '-q', '--hard', step.base);
+  ok(told(gone) === 'slack-token src/c.js:1 the first commit' && exitOf(gone) === 1 && page.includes('S · THE SECRETS') && page.includes(`src/c.js:1 (commit ${first.slice(0, 9)})`) && !/CLEAN/.test(page) && !page.includes(SHAPE), `⑨ a refused shape in the first commit of the range, which its tip holds no more, is a find with that commit's name (exit ${exitOf(gone)}), and the page does not print it: ${told(gone)}`, page);
+  ok(looseSaid === 'slack-token src/c.js:1 not committed' && exitOf(loose) === 1 && !pageOf(loose).includes(SHAPE), `⑨ … and one that is not committed yet: ${looseSaid}`, looseSaid);
+  const blind = { ...byBoot, secrets: secretsOf({ root: step.dir, from: 'f'.repeat(40), at: step.base, loose: () => '' }) }, end = pageOf(blind).split('\n').at(-1);
+  ok(!byBoot.secrets.error && !byBoot.secrets.finds.length && exitOf(byBoot) === 0 && exitOf(blind) === 3 && !/CLEAN/.test(pageOf(blind)) && /^NOT READ: 1 — the secret scan of the range \(the range's base f+ is not a commit/.test(end), `⑨ a scan that cannot read is NOT READ (exit ${exitOf(blind)}), never clean: ${end.slice(0, 120)}`, pageOf(blind));
+}
+
+console.log('⑩ a display server started with no row');
+{
+  const SUITE = 'scripts/test-x-display-leftovers.mjs', rows = [...here(SUITE).matchAll(/^ {6}'(scripts\/[\w-]+\.mjs)':/gm)].map((m) => m[1]), shown = made('shown', Object.fromEntries([SUITE, ...rows].map((f) => [f, here(f)]))), XROW = rowsOf('test-x-display-leftovers');
+  const bare = await shown.with({ 'scripts/measure-planted.mjs': `import { ${'spawn'} } from 'node:child_process';\nexport const x = ${'spawn'}('${'X' + 'vfb'}', [':9']);\n` }, XROW), same = await shown.with({ [rows[0]]: `${here(rows[0])}// one more line\n` }, XROW);
+  ok(rows.length >= 13 && exitOf(bare) === 1 && reds(bare).length === 1 && reds(bare)[0].includes('"unrowed":["scripts/measure-planted.mjs"]') && exitOf(same) === 0, `⑩ a script that starts a display server and has no row in the list of test-x-display-leftovers is named (${(reds(bare)[0] || '').replace(/"stale".*/, '…')}); a file with its row, changed elsewhere: exit ${exitOf(same)}`, { bare: pageOf(bare), same: pageOf(same) });
+}
+
+console.log('⑪ run first, a hint');
+const hinted = await step.with({ 'src/c.js': 'module.exports = 1; // _turnLive\n' }), rowed = await step.with({ 'src/c.js': 'module.exports = 1; // _turnLive\n' }, [['test-fx-words', /^src\//, ['?no such words']]]), hint = pageOf(hinted).split('\n').find((l) => l.startsWith('RUN FIRST')) || '';
+ok(exitOf(hinted) === 0 && /· CLEAN ·/.test(pageOf(hinted)) && hint.startsWith('RUN FIRST (a hint, no verdict): test-fx-words («_turnLive», src/c.js)') && !/RUN FIRST/.test(pageOf(byBoot)) && rowed.first.length === 0, `⑪ a word a fast suite searches the source for comes into a changed file: the page names the suite, stays CLEAN, exit ${exitOf(hinted)} — «${hint.slice(0, 90)}»; no such word, or the suite has a row of the table: no hint`, { page: pageOf(hinted), rowed: rowed.first });
 
 report();
