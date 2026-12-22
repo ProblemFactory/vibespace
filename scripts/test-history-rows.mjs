@@ -226,9 +226,9 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
   ok(J(wears(day2)) === J(ALL.map((k, i) => (OURS.includes(i) ? null : k))), 'CONTROL: read by ids and uuids alone, the page says of those two that they stand', wears(day2));
 
   // the edges, by hand: → what a page of `cards` wears over `rows` ([id, uuid, mark, more])
-  const card = ([id, uuid, rewound, more]) => ({ id, role: 'user', uuid, rewound, ...more }), bareCard = ([id, uuid, , more]) => ({ id, role: 'user', uuid, ...(more && more.noticeKind ? more : {}) });
+  const card = ([id, uuid, rewound, more]) => ({ id, role: 'user', uuid, rewound, ...more }), bareCard = ([id, uuid, , more]) => ({ id, role: 'user', uuid, ...(more && more.noticeKind ? more : {}), ...(more && more.itself ? { rewound: more.itself } : {}) });   // `itself`: marked by the page's own records
   const over = (Mod, list, cards) => { const h = only(Mod, leave(Mod, list.map(card))), pg = cards.map(bareCard), out = Mod.strikePage(h, pg); return [wears(pg), out.unsure]; };
-  const U = uuidOf, R = 'rollback', S = null, a = ['S:a', U(1), S], aR = ['S:a', U(1), R], b = ['S:b', U(2), S], bR = ['S:b', U(2), R], ours = ['S:s1', S, S], oursR = ['S:s2', S, R], p = ['S:p', U(8)], q = ['S:q', U(9)], NOTE = ['S:n', S, S, { role: 'system', noticeKind: 'rewound' }];
+  const U = uuidOf, R = 'rollback', S = null, a = ['S:a', U(1), S], aR = ['S:a', U(1), R], b = ['S:b', U(2), S], bR = ['S:b', U(2), R], itself = (c, kind = R) => [c[0], c[1], S, { itself: kind }], ours = ['S:s1', S, S], oursR = ['S:s2', S, R], p = ['S:p', U(8)], q = ['S:q', U(9)], NOTE = ['S:n', S, S, { role: 'system', noticeKind: 'rewound' }];
   const EDGES = {
     'the rows between: before the cut': [[a, ours, bR], [a, p, bR], [[S, S, R], []]],
     'the rows between: behind the last one kept': [[a, oursR, bR], [a, p, bR], [[S, R, R], []]],
@@ -250,12 +250,22 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
     'a message replaced says nothing of the next': [[['S:a', U(1), 'superseded'], b], [a, p], [['superseded', S], ['S:p']]],
     'between the press and the answer': [[a, bR, ours, NOTE, ['S:c', U(4), S]], [a, b, NOTE, p, ['S:c', U(4)]], [[S, R, S, S, S], []]],
     'between the press and the answer, the page ends with it': [[a, bR, ours, NOTE, ['S:c', U(4), S]], [a, b, NOTE, p], [[S, R, S, S], ['S:p']]],
+    'a cut that ends on the page, its notice not drawn': [[aR, NOTE, bR], [itself(a), p, b], [[R, S, R], ['S:p']]],
+    'such a cut, up to the next one that speaks': [[aR, NOTE, b, ours, ['S:c', U(4), R]], [itself(a), p, b, q, ['S:c', U(4)]], [[R, S, S, S, R], ['S:p']]],
+    'such a cut, the page ends behind it': [[aR, NOTE, bR], [itself(a), itself(q), p], [[R, R, S], ['S:p']]],
+    'a cut that ends on the page, its notice drawn': [[aR, NOTE, b], [itself(a), NOTE, p, b], [[R, S, S, S], []]],
+    'a message the page knows as replaced ends no cut': [[['S:a', U(1), 'superseded'], b], [itself(a, 'superseded'), p, b], [['superseded', S, S], []]],
     'two cards of one record': [[a, ['S:b', U(1), R]], [a, ['S:b', U(1)]], [[S, R], []]],
     'the same id over another record': [[aR, ours, b], [['S:a', U(7)], b], [[S, S], []]],
     'a record stamped late, under its other id': [[a, ['S:h:x', U(5), R]], [a, ['S:u:x', U(5)]], [[S, R], []]],
   };
   const off = (Mod) => Object.entries(EDGES).map(([k, [list, cards, want]]) => ({ k, got: over(Mod, list, cards), want })).filter((x) => J(x.got) !== J(x.want));
   ok(off(H).length === 0, `${Object.keys(EDGES).length} edges by hand: ${Object.keys(EDGES).join(' · ')}`, off(H));
+
+  // the same page asked twice: what could not be said the first time is not said the second, from the marks the first time put
+  const twice = (Mod) => { const h = only(Mod, leave(Mod, [aR, ['S:c', U(4), S]].map(card))), pg = [a, p, ['S:c', U(4)]].map(bareCard), x = Mod.strikePage(h, pg), y = Mod.strikePage(h, pg); return [x.marked, x.unsure, y.marked, y.unsure]; };
+  const Border = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), 'run.length && !(L && L.unseen) && (', 'run.length && (', 'an end nobody saw, believed as a notice'), 'unseen-as-a-notice');
+  ok(J(twice(H)) === J([['S:a'], ['S:p'], [], ['S:p']]) && J(twice(Border)) === J([['S:a'], ['S:p'], [], []]), 'a page asked twice says the same twice; CONTROL: an end nobody saw, believed as a drawn notice is, calls the unsure one standing', { real: twice(H), border: twice(Border) });
 
   // A MADE-UP DAY, twice: the file's records in their order, and the same day as a hub drew it (its own messages at another place, cards the file has not,
   // a batch's earlier members, a replaced message). Every cut is the tree's own `cutOf`, over the file, over the hub's cards, over the page
@@ -316,6 +326,7 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
     ['a rewind\'s notice that is no border', "cut: m.noticeKind === 'rewound' };", 'cut: false };'],
     ['a replaced message that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf;", 'alone = (c) => !!c.batchOf;'],
     ['a batch\'s earlier member that speaks for its neighbours', "alone = (c) => c.rewound === 'superseded' || !!c.batchOf;", "alone = (c) => c.rewound === 'superseded';"],
+    ['a cut that ends on the page, unsaid', "else if (back && !m.rewound) { page.push({ m: null, at: -1, cut: true, unseen: true }); back = false; }", ''],
     ['the next card\'s mark believed whichever it is', 'if (after === null) says.add(null);', 'if (after !== undefined) says.add(after);'],
   ];
   for (const [what, from, to] of RULES) {

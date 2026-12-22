@@ -285,6 +285,8 @@ const bucketOf = (a, d) => (a ^ Math.imul(d, 0x9e3779b1)) | 0;   // by a uuid's 
  *    3. the nearest card before it was taken back: so was this one; the nearest card after it stands: so does this one;
  *    4. else the cut begins between the two, and the rows there say on which side.
  *  Whatever speaks has to say the same, the rows between always asked (a cut with no turn in it leaves no notice): else it is unsure.
+ *  A cut that found no turn on the page draws no notice there (a page that begins behind the message taken back): behind the last card the
+ *  page itself took back it is unsure up to the next one that speaks.
  *  At the page's edge the rows go on: the next row is the neighbour there. A message that was replaced ('superseded') went alone, and a
  *  batch's earlier member goes with a later record: neither says anything of what stands beside it.
  *  → { marked, unsure }: the ids marked; and those of which nothing here can say whether they were taken back (the caller reads the page on
@@ -293,9 +295,12 @@ function strikePage(held, cards) {
   const { rows } = held, n = rows.n, out = { marked: [], unsure: [] }, struck = (m) => !!m && !!m.rewound;
   if (!rows.struck && !(held.owed && [...held.owed.values()].some(struck)) && !held.list.some(struck)) return out;
   const page = [], byId = new Map(), byUuid = new Map(), hashes = new Set(), used = new Set();
+  let back = false;   // the page itself took the card before back
   for (const m of cards) {
     if (!m || !isText(m.id)) continue;
     const e = { m, at: -1, cut: m.noticeKind === 'rewound' };
+    if (e.cut || m.rewound === 'rollback') back = !e.cut;
+    else if (back && !m.rewound) { page.push({ m: null, at: -1, cut: true, unseen: true }); back = false; }   // the cut ended here, unsaid
     page.push(e);
     if (e.cut) continue;
     byId.set(m.id, e); hashes.add(hashOf(rows._own(m.id)));
@@ -332,7 +337,7 @@ function strikePage(held, cards) {
   for (let k = 0, z = 0; k < page.length; k = ++z) {   // page[k … z) = the cards between two that speak
     while (z < page.length && !speaks(page[z])) z++;
     const run = page.slice(k, z).filter((e) => e.at < 0), L = page[k - 1], R = page[z], says = new Set();
-    if (run.length && ((L && !L.cut) || (R && !R.cut))) {
+    if (run.length && !(L && L.unseen) && ((L && !L.cut) || (R && !R.cut))) {
       const lo = L && !L.cut ? L.at : beyond(R.at, -1), hi = R && !R.cut ? R.at : beyond(L.at, 1), before = told(L, lo), after = told(R, hi);
       if (before) says.add(before);
       if (after === null) says.add(null);

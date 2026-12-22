@@ -2407,6 +2407,7 @@ export const WALKS = Object.freeze({
   'test-harness-contract': ['data/bin/', 'src/'],
   'test-harness-settings': ['src/'],
   'test-helper-ask': ['scripts/', 'src/'],
+  'test-history-rows': ['data/bin/', 'src/'],
   'test-home-verdict': ['scripts/', 'src/'],
   'test-hub-port': ['scripts/'],
   'test-hub-sync-holds': ['src/'],
