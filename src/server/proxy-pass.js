@@ -456,26 +456,30 @@ function noMarkResponse(data) {
   subresourceResponse(data);
   data.headers['content-security-policy'] = NO_MARK_SEAL;
 }
-/** THE STORAGE IN MEMORY (row B-9d93 half one, the unit behind P1 — 主开发 r11771 C4 (ii), formed again r15039). A sealed page's storage and
- *  cookie calls THROW (measured: test-proxy-seal-chrome ①) and a page's script often stops at the first one. A small script put FIRST in
- *  a sealed HTML document gives it a store IN MEMORY: localStorage and sessionStorage (the published pages' own prelude, ONE
+/** THE STORAGE IN MEMORY (row B-9d93 half one, the unit behind P1 — 主开发 r11771 C4 (ii), formed again r15039 / r15061). A sealed page's
+ *  storage and cookie calls THROW (measured: test-proxy-seal-chrome ①) and a page's script often stops at the first one. A small script
+ *  put FIRST in a sealed HTML document gives it a store IN MEMORY: localStorage and sessionStorage (the published pages' own prelude, ONE
  *  implementation — src/server/published-pages.js COMPAT_PRELUDE, its randomUUID belt with it) and document.cookie (its writes kept by
- *  name; an expiry in the past or a Max-Age of 0 removes one). Each only where the browser's own throws; gone at a reload; nothing of it
- *  reaches the hub or the site (the page's requests still carry no cookie); the indexed store is NOT covered (it still throws). */
-const COOKIE_PRELUDE = "<script>(function(){var ok=false;try{document.cookie;ok=true}catch(e){}if(ok)return;var m=Object.create(null);try{Object.defineProperty(document,'cookie',{configurable:true,get:function(){return Object.keys(m).map(function(k){return k+'='+m[k]}).join('; ')},set:function(v){var p=String(v).split(';'),kv=p[0],i=kv.indexOf('=');if(i<1)return;var k=kv.slice(0,i).trim(),gone=p.slice(1).some(function(a){a=a.trim();var n=a.slice(0,8).toLowerCase();if(n==='max-age=')return Number(a.slice(8))<=0;if(n==='expires='){var t=Date.parse(a.slice(8));return !isNaN(t)&&t<=Date.now()}return false});if(gone)delete m[k];else m[k]=kv.slice(i+1).trim()}})}catch(e){}})();</script>";
+ *  name; a Max-Age of 0 or less, else a past expiry, removes one, read as a browser reads them: a word that is no date or no number says
+ *  nothing). Each only where the browser's own throws; gone with the document; nothing of it reaches the hub or the site (the page's
+ *  requests still carry no cookie); the indexed store is NOT covered (it still throws). A PAGE THAT RELOADS ITSELF until its store keeps
+ *  a mark finds it empty each time and may reload while its view is open: accepted (r15061 (3)), as in a browser with storage blocked. */
+const COOKIE_PRELUDE = "<script>(function(){var ok=false;try{document.cookie;ok=true}catch(e){}if(ok)return;var m=Object.create(null);try{Object.defineProperty(document,'cookie',{configurable:true,get:function(){return Object.keys(m).map(function(k){return k+'='+m[k]}).join('; ')},set:function(v){var p=String(v).split(';'),kv=p[0],i=kv.indexOf('=');if(i<1)return;var k=kv.slice(0,i).trim(),age=null,end=null;p.slice(1).forEach(function(a){a=a.trim();var n=a.slice(0,8).toLowerCase(),w=a.slice(8).trim();if(n==='max-age='&&/^-?[0-9]+$/.test(w))age=Number(w);if(n==='expires='&&/jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i.test(w)){var t=Date.parse(w);if(!isNaN(t))end=t}});if(age!==null?age<=0:end!==null&&end<=Date.now())delete m[k];else m[k]=kv.slice(i+1).trim()}})}catch(e){}})();</script>";
 const STORAGE_PRELUDE = () => require('./published-pages.js').COMPAT_PRELUDE + COOKIE_PRELUDE;
-const STORAGE_HOLD_MAX = 16 * 1024;   // the most of an answer's start held back while the place is not yet known (and the one piece that passes it)
+const STORAGE_HOLD_MAX = 16 * 1024;   // the most of an answer's start that is read, and held back, while the place is not yet known
 /** the first tags that say «this is a document» where no doctype does; an answer that begins as anything else (JSON, words, a fragment) is left alone */
 const DOCUMENT_TAGS = Object.freeze(new Set(['html', 'head', 'title', 'meta', 'base', 'link', 'style', 'script', 'noscript', 'body', 'frameset']));
 /** WHERE A SCRIPT GOES FIRST IN AN HTML DOCUMENT, read from its start piece by piece in ONE linear walk (never a search over the whole
- *  text: a tag that never closes is read once, and no more than `max` is held). Only what may stand before a document's content is
+ *  text: a tag that never closes is read once, and no more than `max` is read at all). Only what may stand before a document's content is
  *  walked — a byte-order mark, white space, comments, the doctype, <html …>, <head …> — so a <head> inside a comment, a <header> and a
- *  later <head> are never taken, and what is held back shows nothing in any browser. → undefined (more is needed) · the offset: after
- *  its <head …>, else its <html …>, else its doctype, else its very start (a first tag of DOCUMENT_TAGS) · -1 (not a document: left
- *  alone). The text is one character a byte (latin1), so an offset is a byte's. */
+ *  later <head> are never taken, and what is held back shows nothing in any browser. Comments and tags end where a browser ends them
+ *  (a comment at --> and at --!>; a > inside a value only where the value is quoted): read otherwise, the place could fall inside the
+ *  page's own script. → undefined (more is needed) · the offset: after its <head …>, else its <html …>, else its doctype, else its very
+ *  start (a first tag of DOCUMENT_TAGS) · -1 (not a document: left alone). One character a byte (latin1), so an offset is a byte's. */
 const HTML_BOM = '\xEF\xBB\xBF', HTML_SPACE = ' \t\n\f\r';
+const IN_NAME = 1, AFTER_NAME = 2, BEFORE_VALUE = 3, IN_VALUE = 4;   // where a tag's walk stands (0: before a name)
 function documentStart(max = STORAGE_HOLD_MAX) {
-  let text = '', i = 0, start = 0, begun = false, at = -1, seek = 0, quote = '', eq = false;
+  let text = '', i = 0, start = 0, begun = false, at = -1, seek = 0, quote = '', st = 0;
   const wait = () => (text.length >= max ? at : undefined);
   return function read(more) {
     text += more;
@@ -486,9 +490,11 @@ function documentStart(max = STORAGE_HOLD_MAX) {
       if (text[i] !== '<') return at;   // words: the content begins here (or this was never a document)
       const word = text.slice(i, i + 16).toLowerCase();
       if (word.length < 16 && ('<!--'.startsWith(word) || '<!doctype'.startsWith(word) || /^<[a-z]*$/.test(word))) return wait();   // the word itself is cut
-      if (word.startsWith('<!--')) {
-        const e = text.indexOf('-->', Math.max(seek, i + 2)); if (e < 0) { seek = Math.max(i + 2, text.length - 2); return wait(); }
-        i = e + 3; seek = 0; continue;
+      if (word.startsWith('<!--')) {   // it ends at --> (<!--> and <!---> too) or at --!>, but never by its own opening (<!--!> goes on)
+        const end = /--!?>/g; end.lastIndex = Math.max(seek, i + 2);
+        let m = end.exec(text); if (m && m[0] === '--!>' && m.index < i + 4) m = end.exec(text);
+        if (!m) { seek = Math.max(i + 2, text.length - 3); return wait(); }
+        i = m.index + m[0].length; seek = 0; continue;
       }
       if (word[1] === '!' || word[1] === '?') {   // the doctype, or what a browser reads as a comment: each ends at its first >
         const e = text.indexOf('>', Math.max(seek, i)); if (e < 0) { seek = text.length; return wait(); }
@@ -497,29 +503,39 @@ function documentStart(max = STORAGE_HOLD_MAX) {
       const m = /^<([a-z]+)[\s/>]/.exec(word), name = m ? m[1] : '';
       if (at < 0 && DOCUMENT_TAGS.has(name)) at = start;
       if (name !== 'html' && name !== 'head') return at;
-      let j = Math.max(seek, i + 5);   // its end: the first > outside a quoted value
+      let j = Math.max(seek, i + 5);   // the tag's own end, as a browser's tokenizer walks its attributes
       for (; j < text.length; j++) {
-        const c = text[j];
-        if (quote) { if (c === quote) quote = ''; } else if (c === '>') break;
-        else if (c === '=') eq = true; else if (eq && (c === '"' || c === "'")) { quote = c; eq = false; } else if (!HTML_SPACE.includes(c)) eq = false;
+        const c = text[j], space = HTML_SPACE.includes(c);
+        if (quote) { if (c === quote) { quote = ''; st = 0; } continue; }
+        if (c === '>') break;
+        if (st === BEFORE_VALUE) { if (c === '"' || c === "'") quote = c; else if (!space) st = IN_VALUE; } else if (st === IN_VALUE) { if (space) st = 0; }
+        else if (space) { if (st === IN_NAME) st = AFTER_NAME; } else if (c === '/') st = 0; else st = c === '=' && st ? BEFORE_VALUE : IN_NAME;
       }
       if (j >= text.length) { seek = j; return wait(); }
-      i = at = j + 1; seek = 0; eq = false;
+      i = at = j + 1; seek = 0; st = 0;
       if (name === 'head') return at;
     }
   };
 }
+/** is this request a browser's for a DOCUMENT it will show (a tab's, a frame's)? By its own mark where it sends one; over plain http to a
+ *  non-loopback hub it sends none, and there an Accept naming both text/html and application/xhtml+xml is a navigation's (a page's own
+ *  fetch for text/html names it alone). An image or a script tag answered with HTML shows nothing of it */
+const DOCUMENT_DESTS = Object.freeze(new Set(['document', 'iframe', 'frame', 'embed', 'object']));
+function documentAsked(req) {
+  const h = (req && req.headers) || {}, dest = h['sec-fetch-dest'], accept = String(h.accept || '');
+  return dest != null ? DOCUMENT_DESTS.has(String(dest).toLowerCase()) : /text\/html/i.test(accept) && /application\/xhtml\+xml/i.test(accept);
+}
 /** the package's response step, the LAST on the sealed instance: the script ONCE into an answer that is a document — asked as one
- *  (requestKind «load»: a script's own fetch gets the site's text as it is) and said to be text/html (never XHTML: the script's text is
- *  not well-formed XML). Every other byte goes on as it came. `allowed` (asked only then) may withhold it: storageHere, below */
-function storagePrelude(data, allowed = () => true) {
-  if (String(data.contentType || '').toLowerCase() !== 'text/html' || requestKind(data.clientRequest || {}) !== 'load' || !allowed()) return;
+ *  (documentAsked), said to be text/html (never XHTML: the script's text is not well-formed XML), shown and not saved (a download keeps
+ *  the site's bytes) and beginning as one (documentStart). Every other byte goes on as it came */
+function storagePrelude(data) {
+  if (String(data.contentType || '').toLowerCase() !== 'text/html' || !documentAsked(data.clientRequest) || /^\s*attachment/i.test(String((data.headers || {})['content-disposition'] || ''))) return;
   const read = documentStart(); let held = [], placed = false;
   data.stream = data.stream.pipe(new Transform({
     transform(chunk, enc, next) {
       if (placed) return next(null, chunk);
       held.push(chunk);
-      const at = read(chunk.toString('latin1'));
+      const at = read(chunk.toString('latin1', 0, STORAGE_HOLD_MAX));   // a piece past the bound is read only up to it: the walk answers then
       if (at === undefined) return next();
       placed = true; const all = Buffer.concat(held); held = [];
       if (at < 0) return next(null, all);
@@ -528,10 +544,6 @@ function storagePrelude(data, allowed = () => true) {
     flush(next) { if (!placed && held.length) this.push(Buffer.concat(held)); held = []; next(); },   // it ended inside its own start: nothing in it to run
   }));
 }
-/** A PAGE THAT RELOADS ITSELF UNTIL ITS STORE KEEPS A MARK would reload without end (the store is empty again each time; before this
- *  script it stopped at the throw). The same address answered as a document more than RELOAD_MAX times within RELOAD_MS under one pass
- *  gets no script: its first storage call throws, and it stops, as before. */
-const RELOAD_MAX = 6, RELOAD_MS = 10000, RELOAD_ADDRESSES = 64;
 /** the package's cookie-copy step (lib/cookies.js: a __proxy_cookies_to query) runs BEFORE the hub's request step and answers a redirect
  *  ITSELF, its Set-Cookie made from the request's cookie header: a road that sends no cookie on hands the package none */
 const UNSENT = Object.freeze(['cookie', 'authorization', 'proxy-authorization']);
@@ -630,15 +642,8 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   /** a live pass's entry, or null — reading it never keeps it */
   function live(p) { sweep(); return PASS_RE.test(String(p || '')) ? passes.get(String(p)) || null : null; }
   function instOf(p, e) {
-    if (!e.inst) e.inst = new Unblocker({ prefix: `${PREFIX}${p}/`, ...agents, requestMiddleware: [sealedRequest], responseMiddleware: [(data) => lawAnswer(e, data), sealedResponse, (data) => storagePrelude(data, () => storageHere(e, data.url))] });   // r12535 M1: the site's preflight answer read first · r11771 C4 (ii): the storage in memory, last
+    if (!e.inst) e.inst = new Unblocker({ prefix: `${PREFIX}${p}/`, ...agents, requestMiddleware: [sealedRequest], responseMiddleware: [(data) => lawAnswer(e, data), sealedResponse, storagePrelude] });   // r12535 M1: the site's preflight answer read first · r11771 C4 (ii): the storage in memory, last
     return e.inst;
-  }
-  /** may this document carry the storage script — not while its address (its query apart) reloads itself (RELOAD_MAX, above) */
-  function storageHere(e, url) {
-    const key = String(url || '').split(/[?#]/, 1)[0], t = mono(); e.docs = e.docs || new Map();
-    const at = (e.docs.get(key) || []).filter((x) => t - x < RELOAD_MS); at.push(t);
-    e.docs.delete(key); e.docs.set(key, at.slice(-(RELOAD_MAX + 1))); while (e.docs.size > RELOAD_ADDRESSES) e.docs.delete(e.docs.keys().next().value);
-    return at.length <= RELOAD_MAX;
   }
   /** THE DOOR (HTTP), mounted at /sealed/ */
   function door(req, res, next) {
@@ -743,4 +748,4 @@ function create({ Unblocker = require('unblocker'), lookup = dns.lookup, dial = 
   return { mint, keep, live, door, upgrade, ownRoad, failure, registerRoutes, agents, size: () => (sweep(), passes.size), learned: () => [...learnedNames.keys()] };
 }
 
-module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS, NO_MARK_SEAL, DOCUMENT_ACCEPT, noMarkSubresource, COOKIE_PRELUDE, STORAGE_PRELUDE, STORAGE_HOLD_MAX, DOCUMENT_TAGS, documentStart, storagePrelude, RELOAD_MAX, RELOAD_MS, RELOAD_ADDRESSES };
+module.exports = { create, BROWSER_HEADERS, BROWSER_PREFIXES, PREFLIGHT_MS, PREFLIGHT_CAP_S, PREFLIGHT_KEEP_MAX, SAFE_METHODS, LAW_REFUSED_WORDS, LEARNED_DROP_LINE, lawKey, HUB_NAMED, namesOf, LEARNED_MAX, LAW_NAMES_MAX, requestKind, LOOKUP_MS, AGENT_KEYS, agentOptionsOf, boundedLookup, ROAD_WORDS, SUBRESOURCE_DESTS, ownPageSubresource, subresourceRequest, subresourceResponse, UNSENT, handNoCookie, clientAddr, endSocketPlainly, ledgerRouteOf, SOCKET_ANSWER_MS, codeOnly, quietErrors, ENV_PROXY_WORDS, envProxyOn, FORWARD_HEADERS, IDENTITY_PREFIXES, IDENTITY_HEADERS, FAILURE_KINDS, FAILURE_SAY_WINDOW_MS, failureKind, failureReply, framesOf, failureSayer, PUBLIC_WORDS, OWN_MEMO_MS, SCHEME_WORDS, PASSED_HEADERS, HANDSHAKE_HEADERS, sealedHandshake, packageScheme, schemeRefused, judgeTarget, isOwnAddress, isOwnName, ownAddresses, publicOnlyAgent, sealedRequest, sealedResponse, sealHeaders, PREFIX, PASS_RE, KEEP_EVERY_MS, DIES_AFTER_MS, MAX_LIVE, SEALED_SANDBOX, SEAL, GONE_WORDS, NO_MARK_SEAL, DOCUMENT_ACCEPT, noMarkSubresource, COOKIE_PRELUDE, STORAGE_PRELUDE, STORAGE_HOLD_MAX, DOCUMENT_TAGS, DOCUMENT_DESTS, documentAsked, documentStart, storagePrelude };

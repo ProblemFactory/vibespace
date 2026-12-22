@@ -443,10 +443,10 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   await new Promise((r) => S5.close(r)); await new Promise((r) => site.close(r));
 }
 
-// 4d. B-9d93 HALF ONE, THE STORAGE IN MEMORY (主开发 r11771 C4 (ii), formed again r15039): one small script FIRST in a sealed HTML document
-// gives its page an in-memory localStorage, sessionStorage and document.cookie. (a) WHERE it goes, the real walk on every shape, whole
-// and cut at every byte; (b) through the real door: once, every other byte as without the step (a copy with the step out is the measure);
-// (c) what is held back is bounded; (d) a page that reloads itself loses the script and stops as before; (e) the cookie script itself.
+// 4d. B-9d93 HALF ONE, THE STORAGE IN MEMORY (主开发 r11771 C4 (ii), formed again r15039 / r15061): one small script FIRST in a sealed HTML
+// document gives its page an in-memory localStorage, sessionStorage and document.cookie. (a) WHERE it goes, the real walk on every shape,
+// whole and cut at every byte; (b) through the real door: once, only into a document asked as one, every other byte as without the step (a
+// copy with the step out is the measure); (c) what is held back is bounded; (d) the cookie script itself.
 {
   const PPS = require(path.join(REPO, 'src/server/proxy-pass.js'));
   const SRC = fs.readFileSync(path.join(REPO, 'src/server/proxy-pass.js'), 'utf8');
@@ -462,6 +462,8 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
     noDoctype: '<html>|<body><a href="/x">other</a></body></html>',   // the shape the suites' stand-in sites send
     noTags: '|<title>t</title><p>x', scriptFirst: '|<script>localStorage.a</script>',
     comment: '\xEF\xBB\xBF<!-- a <head> in words, a > too -->\n<?xml version="1.0"?><!doctype html><!--> <html data-a = \'x>y\' data-b=z"q><head\n>|<meta charset="utf-8">',
+    bangEnd: '<!doctype html>|<!--x--!><script>var s="--><head>";</script>', bangOpen: '<!doctype html>|<!--!><head>--><title>t</title>',   // a comment ends at --!> too, never by its own opening
+    eqFirst: '<!doctype html><html><head =">|<script>var s=">";</script>', unquoted: '<!doctype html><html a=b=">|<title>">t</title>',   // a quote opens a value only where a value begins
     bom: '\xEF\xBB\xBF|<body>x', json: '{"a":"<head>"}', words: 'not a page <head>', part: '<div>a part</div><head>', partHeader: '<header>a part</header>', nothing: '', space: ' \n ',
   };
   const placeOf = (s) => { const n = s.indexOf('|'); return { text: s.replace('|', ''), at: n }; };
@@ -469,17 +471,21 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   const cutOf = (Mod, text) => { const rd = Mod.documentStart(); for (const c of text) { const r = rd(c); if (r !== undefined) return r; } return -1; };
   const misplaced = (Mod) => Object.entries(SHAPES).filter(([, s]) => { const { text, at } = placeOf(s); return wholeOf(Mod, text) !== at || cutOf(Mod, text) !== at; }).map(([k]) => k);
   ok(`B-9d93 storage (a): the script's place in ${Object.keys(SHAPES).length} shapes, whole and cut at every byte — after the real <head>, else <html>, else the doctype, else a document's first tag; a <header>, a <head> in a comment and a > inside a quoted value never taken; JSON, words and a part of a page left alone`, misplaced(PPS).length === 0, JSON.stringify(misplaced(PPS).map((k) => [k, placeOf(SHAPES[k]).at, wholeOf(PPS, placeOf(SHAPES[k]).text), cutOf(PPS, placeOf(SHAPES[k]).text)])));
-  const loose = copy('  let text = \'\', i = 0, start = 0, begun = false, at = -1, seek = 0, quote = \'\', eq = false;\n', '  let all = \'\'; return function old(more) { all += more; const m = /<head[^>]*>/i.exec(all); return m ? m.index + m[0].length : undefined; };\n  let text = \'\', i = 0, start = 0, begun = false, at = -1, seek = 0, quote = \'\', eq = false;\n', 'a search for <head', 'store-loose');
+  const loose = copy('  let text = \'\', i = 0, start = 0, begun = false, at = -1, seek = 0, quote = \'\', st = 0;\n', '  let all = \'\'; return function old(more) { all += more; const m = /<head[^>]*>/i.exec(all); return m ? m.index + m[0].length : undefined; };\n  let text = \'\', i = 0, start = 0, begun = false, at = -1, seek = 0, quote = \'\', st = 0;\n', 'a search for <head', 'store-loose');
   const looseMissed = misplaced(loose);
   ok('RED CONTROL (a search for the first <head instead of the walk, in a copy): a <header>, a <head> in a comment, JSON and a page with no <head> are all misplaced', ['headerTag', 'comment', 'json', 'noDoctype'].every((k) => looseMissed.includes(k)), JSON.stringify(looseMissed));
   const noCheck = copy('if (at < 0 && DOCUMENT_TAGS.has(name)) at = start;', 'if (at < 0) at = start;', 'the document check', 'store-nocheck');
   ok('RED CONTROL (the document check out, in a copy): a part of a page sent as text/html gets a script', misplaced(noCheck).includes('part'), JSON.stringify(misplaced(noCheck)));
+  const oneEnd = copy('const end = /--!?>/g;', 'const end = /-->/g;', 'a comment\'s second end', 'store-oneend'), anyQuote = copy("else st = c === '=' && st ? BEFORE_VALUE : IN_NAME;", "else st = c === '=' ? BEFORE_VALUE : IN_NAME;", 'where a value begins', 'store-anyquote');
+  ok('RED CONTROLS (a comment read as ending at --> only; a quote after any = opening a value; each in a copy): the script lands INSIDE the page\'s own script', misplaced(oneEnd).includes('bangEnd') && misplaced(anyQuote).includes('eqFirst'), JSON.stringify([misplaced(oneEnd), misplaced(anyQuote)]));
   // (b) through the door
+  const DOC = 'text/html,application/xhtml+xml';   // what a browser's navigation names in its Accept (over plain http its only mark)
   const pages = { '/doc': placeOf(SHAPES.head).text, '/header': placeOf(SHAPES.headerTag).text, '/bare': placeOf(SHAPES.noDoctype).text, '/json': SHAPES.json, '/part': SHAPES.part, '/accent': '<!doctype html><html><head><title>é — 中文 — 🙂</title></head><body>é</body></html>' };
   const typeOf = (u) => (u === '/plain' ? 'text/plain' : u === '/xhtml' ? 'application/xhtml+xml' : 'text/html; charset=utf-8');
   pages['/plain'] = pages['/doc']; pages['/xhtml'] = '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>x</body></html>';
+  pages['/download'] = pages['/doc']; pages['/fragment'] = '<style>.a{}</style><div>a part</div>';   // a fragment that begins as a document may
   const st = http.createServer((q, r) => {
-    const u = q.url.split('?')[0]; r.writeHead(200, { 'content-type': typeOf(u) }); r.end(pages[u] || '');
+    const u = q.url.split('?')[0]; r.writeHead(200, { 'content-type': typeOf(u), ...(u === '/download' ? { 'content-disposition': 'attachment; filename="p.html"' } : {}) }); r.end(pages[u] || '');
   });
   await new Promise((r) => st.listen(0, '127.0.0.1', r));
   const lk = (h, o, cb) => (h === 'store.test' ? (o && o.all ? cb(null, [{ address: PUBS, family: 4 }]) : cb(null, PUBS, 4)) : cb(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })));
@@ -487,26 +493,37 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
     const Pi = Mod.create({ Unblocker, lookup: lk, dial: (ip) => (ip === PUBS ? '127.0.0.1' : ip), hubAddrs: () => [], ...extra });
     const ap = express(); ap.use('/sealed/', Pi.door); const s = http.createServer(ap); await new Promise((r) => s.listen(0, '127.0.0.1', r));
     const pp = Pi.mint('view-store', '127.0.0.1');
-    const ask = (u, headers = { accept: 'text/html' }) => timed(new Promise((resolve, rej) => { http.get({ host: '127.0.0.1', port: s.address().port, path: `/sealed/${pp}/http://store.test:${st.address().port}${u}`, headers }, (r) => { const b = []; r.on('data', (d) => b.push(d)); r.on('end', () => resolve({ text: Buffer.concat(b).toString('utf8').split(pp).join('PASS'), head: r.headers })); }).on('error', rej); }), 6000).catch((e) => ({ text: 'ERR ' + e.message, head: {} }));
+    const ask = (u, headers = { accept: DOC }) => timed(new Promise((resolve, rej) => { http.get({ host: '127.0.0.1', port: s.address().port, path: `/sealed/${pp}/http://store.test:${st.address().port}${u}`, headers }, (r) => { const b = []; r.on('data', (d) => b.push(d)); r.on('end', () => resolve({ text: Buffer.concat(b).toString('utf8').split(pp).join('PASS'), status: r.statusCode })); }).on('error', rej); }), 6000).catch((e) => ({ text: 'ERR ' + e.message, status: 0 }));
     return { ask, end: () => closedIn(s) };
   };
-  const STEP = ', (data) => storagePrelude(data, () => storageHere(e, data.url))] });', noStep = copy(STEP, '] });', 'the storage step', 'store-none');
+  const noStep = copy(', sealedResponse, storagePrelude] });', ', sealedResponse] });', 'the storage step', 'store-none');
   const real = await roadOf(PPS), bare = await roadOf(noStep);
   const got4 = {}; for (const u of Object.keys(pages)) got4[u] = { with: (await real.ask(u)).text, without: (await bare.ask(u)).text };
   const once = (u, before) => { const g = got4[u]; return g.with.split(PRE).length === 2 && g.with.startsWith(before + PRE) && g.with.replace(PRE, '') === g.without; };
   ok('B-9d93 storage (b): through the door a sealed document carries the script ONCE — right after its <head> (before the package\'s own script), its doctype still first; with a <header> only, after its doctype; with no doctype and no <head>, after its <html> — and every other byte is as without the step', once('/doc', '<!doctype html><html><head>') && once('/header', '<!doctype html>') && once('/bare', '<html>') && once('/accent', '<!doctype html><html><head>') && got4['/accent'].with.includes('é — 中文 — 🙂'), JSON.stringify(Object.fromEntries(['/doc', '/header', '/bare', '/accent'].map((u) => [u, got4[u].with.replace(PRE, '«PRE»').slice(0, 120)]))));
-  ok('B-9d93 storage (b): XHTML, text/plain, JSON and a part of a page sent as text/html pass byte for byte', ['/xhtml', '/plain', '/json', '/part'].every((u) => got4[u].with === got4[u].without && got4[u].with.length > 0), JSON.stringify(['/xhtml', '/plain', '/json', '/part'].filter((u) => got4[u].with !== got4[u].without)));
+  const LEFT = ['/xhtml', '/plain', '/json', '/part', '/download'], touched = (u, t) => t !== got4[u].without;
+  ok('B-9d93 storage (b): XHTML, text/plain, JSON, a part of a page sent as text/html and a page the browser is told to save pass byte for byte', LEFT.every((u) => !touched(u, got4[u].with) && got4[u].with.length > 0), JSON.stringify(LEFT.filter((u) => touched(u, got4[u].with))));
   ok('RED CONTROL (the pass\'s package without the storage step, in a copy): a sealed document gets no script', !got4['/doc'].without.includes(PRE) && got4['/doc'].without.includes('<title>t</title>'), got4['/doc'].without.slice(0, 120));
-  const fetched = [(await real.ask('/doc', { accept: '*/*', 'sec-fetch-dest': 'empty', 'sec-fetch-mode': 'cors', 'sec-fetch-site': 'same-origin' })).text, (await real.ask('/doc', { accept: '*/*' })).text], framed = (await real.ask('/doc', { accept: '*/*', 'sec-fetch-dest': 'iframe', 'sec-fetch-mode': 'navigate', 'sec-fetch-site': 'same-origin' })).text;
-  ok('B-9d93 storage (b): a page\'s own fetch of a document gets the site\'s text with no script; a frame\'s load of it carries the script', fetched.every((t) => t === got4['/doc'].without) && framed.includes(PRE), JSON.stringify(fetched.map((t) => t.includes(PRE))));
+  const marks = (dest, mode, accept = '*/*') => ({ accept, 'sec-fetch-dest': dest, 'sec-fetch-mode': mode, 'sec-fetch-site': 'same-origin' });
+  const OWN = { fetch: marks('empty', 'cors'), 'fetch naming every document type': marks('empty', 'cors', DOC), image: marks('image', 'no-cors', DOC), script: marks('script', 'no-cors'), 'unmarked fetch': { accept: '*/*' }, 'unmarked fetch for text/html': { accept: 'text/html, */*; q=0.01' } };
+  const ownOf = async (w) => { const hit = []; for (const [k, h] of Object.entries(OWN)) for (const u of ['/doc', '/fragment']) if (touched(u, (await w.ask(u, h)).text)) hit.push(k + ' ' + u); return hit; };
+  const ownHit = await ownOf(real), shown = []; for (const d of PPS.DOCUMENT_DESTS) shown.push((await real.ask('/doc', marks(d, 'navigate'))).text.includes(PRE));
+  ok(`B-9d93 storage (b): what a page asks for itself — a fetch, an image, a script, marked or not, a document or a fragment — is the site's text with no script; a document's own load carries it, by its mark (${[...PPS.DOCUMENT_DESTS].join(', ')}) or, where the browser sends none, by the Accept only a navigation names`, ownHit.length === 0 && shown.length === 5 && shown.every((x) => x === true) && got4['/fragment'].with.includes(PRE), JSON.stringify({ ownHit, shown }));
+  const redRoad = async (from, name, tag, read) => { const w = await roadOf(copy(from, '', name, tag)); const v = await read(w); await w.end(); return v; };
+  const noType = await redRoad("String(data.contentType || '').toLowerCase() !== 'text/html' || ", 'the type check', 'store-notype', async (w) => [touched('/xhtml', (await w.ask('/xhtml')).text), touched('/plain', (await w.ask('/plain')).text)]);
+  const noAsked = await redRoad('!documentAsked(data.clientRequest) || ', 'the document check of the ask', 'store-noasked', ownOf);
+  const noSave = await redRoad(" || /^\\s*attachment/i.test(String((data.headers || {})['content-disposition'] || ''))", 'the download check', 'store-nosave', async (w) => touched('/download', (await w.ask('/download')).text));
+  ok('RED CONTROLS (each check out, in a copy): XHTML and plain text get the script; a page\'s own fetches, its image and its script get it; a saved page gets it', noType.every((x) => x === true) && noAsked.length === 2 * Object.keys(OWN).length && noSave === true, JSON.stringify({ noType, noAsked, noSave }));
+  let goneClock = 1000; const goneRoad = await roadOf(PPS, { now: () => goneClock }), alive = await goneRoad.ask('/doc'); goneClock += PPS.DIES_AFTER_MS + 1; const gone = await goneRoad.ask('/doc'); await goneRoad.end();
+  ok('B-9d93 storage (b): a pass that is gone answers the hub\'s own words (410) with no script in them', alive.status === 200 && alive.text.includes(PRE) && gone.status === 410 && gone.text.length > 0 && !gone.text.includes('<script'), JSON.stringify([alive.status, gone.status, gone.text.slice(0, 80)]));
   // (c) THE BOUND: a start that never ends, piece by piece through the step itself (no package before it: its own search is another unit's)
   const { PassThrough } = require('stream');
   const feed = async (Mod, pieces) => {
-    const data = { contentType: 'text/html', clientRequest: { method: 'GET', headers: { accept: 'text/html' } }, stream: new PassThrough() }, src = data.stream;
+    const data = { contentType: 'text/html', headers: {}, clientRequest: { method: 'GET', headers: { accept: DOC } }, stream: new PassThrough() }, src = data.stream;
     Mod.storagePrelude(data); const out = []; let sent = 0, had = 0, most = 0; data.stream.on('data', (d) => { out.push(d); had += d.length; });
     const done = new Promise((r) => data.stream.on('end', r));
     for (const p of pieces) { src.write(p); sent += p.length; await new Promise((r) => setImmediate(r)); most = Math.max(most, sent - had); }
-    src.end(); await done; return { text: Buffer.concat(out).toString('latin1'), most };
+    src.end(); await timed(done, 6000).catch(() => { out.push(Buffer.from(' «never ended»')); }); return { text: Buffer.concat(out).toString('latin1'), most };
   };
   const CUT = ['<!doctype html><html><hea', 'd lang="x"><title>s</title></head><body>z', '</body></html>'];   // the pieces by construction (over a socket two writes may arrive as one)
   const cut = await feed(PPS, CUT), noCarry = await feed(copy('      if (at === undefined) return next();\n', '      if (at === undefined) { placed = true; const all = Buffer.concat(held); held = []; return next(null, all); }\n', 'the piece held back', 'store-nocarry'), CUT);
@@ -519,21 +536,21 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   ok(`B-9d93 storage (c): a start that never ends (a <head, a comment, a quoted value, white space; 128 KB in 4 KB pieces) — what is held stays under its bound (${PPS.STORAGE_HOLD_MAX} bytes and the piece that passes it), every byte goes on, and after a doctype the script stands right behind it`, Object.values(fed).every((x) => x.most <= LIM && x.text.replace(PRE, '') === x.v) && ['comment', 'quote'].every((k) => fed[k].text.startsWith('<!doctype html>' + PRE)) && !fed.space.text.includes(PRE), JSON.stringify(Object.fromEntries(Object.entries(fed).map(([k, x]) => [k, x.most]))));
   const unbound = await feed(copy('const wait = () => (text.length >= max ? at : undefined);', 'const wait = () => undefined;', 'the bound', 'store-unbound'), never.comment);
   ok('RED CONTROL (no bound, in a copy): the whole never-ending comment is held', unbound.most > LIM, String(unbound.most));
-  // (d) A PAGE THAT RELOADS ITSELF, on the module's own clock
-  const reloads = async (Mod) => { let t = 1000; const w = await roadOf(Mod, { mono: () => t }), had = async (u) => (await w.ask(u)).text.includes(PRE); const fast = []; for (let i = 0; i < PPS.RELOAD_MAX + 3; i++) { fast.push(await had(`/doc?n=${i}`)); t += 200; } const other = await had('/bare'); t += PPS.RELOAD_MS; const later = await had('/doc'); await w.end(); return { fast, other, later }; };
-  const rl = await reloads(PPS);
-  ok(`B-9d93 storage (d): the same address (its query apart) answered as a document more than ${PPS.RELOAD_MAX} times within ${PPS.RELOAD_MS / 1000} s loses the script — the page stops at its first storage call, as before; another address keeps it, and so does this one once the window has passed`, rl.fast.slice(0, PPS.RELOAD_MAX).every((x) => x === true) && rl.fast.slice(PPS.RELOAD_MAX).every((x) => x === false) && rl.other && rl.later, JSON.stringify(rl));
-  const rlRed = await reloads(copy('    return at.length <= RELOAD_MAX;\n', '    return true;\n', 'the reload bound', 'store-noreload'));
-  ok('RED CONTROL (no reload bound, in a copy): every reload gets the script again — the page would reload without end', rlRed.fast.every((x) => x === true), JSON.stringify(rlRed.fast));
-  // (e) THE COOKIE SCRIPT itself, where the browser's own throws and where it does not
-  const vm = require('vm'), js = PPS.COOKIE_PRELUDE.replace(/^<script>|<\/script>$/g, '');
-  const shut = { get cookie() { throw new Error('SecurityError'); }, set cookie(v) { throw new Error('SecurityError'); } };
-  vm.runInNewContext(js, { document: shut, Object, String, Number, Date, isNaN });
-  shut.cookie = 'a=1; path=/; secure'; shut.cookie = 'b=x=y'; shut.cookie = '__proto__=p'; const three = shut.cookie;
-  shut.cookie = 'a=2'; shut.cookie = 'b=; Max-Age=0'; shut.cookie = '__proto__=; expires=Thu, 01 Jan 1970 00:00:00 GMT'; shut.cookie = 'nameless';
-  const open = { cookie: 'own=1' }; vm.runInNewContext(js, { document: open, Object, String, Number, Date, isNaN });
-  ok('B-9d93 storage (e): the cookie script keeps each write by its name (any name), a second write replaces, Max-Age=0 or a past expiry removes; where the browser\'s own answers it changes nothing', three === 'a=1; b=x=y; __proto__=p' && shut.cookie === 'a=2' && open.cookie === 'own=1' && Object.keys(Object.getOwnPropertyDescriptor(open, 'cookie')).includes('value'), JSON.stringify({ three, end: shut.cookie, open: open.cookie }));
-  ok('B-9d93 storage (e): the script is the published pages\' own prelude (ONE implementation) and the cookie one; it asks nothing of anyone', PRE === require(path.join(REPO, 'src/server/published-pages.js')).COMPAT_PRELUDE + PPS.COOKIE_PRELUDE && !/fetch\(|XMLHttpRequest|sendBeacon|https?:|postMessage/.test(PRE), String(PRE.length));
+  // (d) THE COOKIE SCRIPT itself, where the browser's own throws and where it does not
+  const vm = require('vm'), PAST = 'expires=Thu, 01 Jan 1970 00:00:00 GMT', LATER = 'expires=Fri, 01 Jan 2100 00:00:00 GMT';
+  const runCookie = (Mod, document) => { vm.runInNewContext(Mod.COOKIE_PRELUDE.replace(/^<script>|<\/script>$/g, ''), { document, Object, String, Number, Date, isNaN }); return document; };
+  const shutDoc = () => ({ get cookie() { throw new Error('SecurityError'); }, set cookie(v) { throw new Error('SecurityError'); } });
+  const cookieWalk = (Mod) => {
+    const d = runCookie(Mod, shutDoc()), put = (...w) => { for (const v of w) d.cookie = v; return d.cookie; };
+    return { three: put('a=1; path=/; secure', 'b=x=y', '__proto__=p'), gone: put('a=2', 'b=; Max-Age=0', '__proto__=; ' + PAST, 'nameless'), kept: put('z=1; expires=0', 'e=1; Max-Age=', 'w=1; Max-Age=soon', `m=1; Max-Age=100; ${PAST}`, 'n=1', `n=2; Max-Age=-1; ${LATER}`) };
+  };
+  const WALK = JSON.stringify({ three: 'a=1; b=x=y; __proto__=p', gone: 'a=2', kept: 'a=2; z=1; e=1; w=1; m=1' }), walked = JSON.stringify(cookieWalk(PPS));
+  const own = (Mod) => { const d = runCookie(Mod, { cookie: 'own=1' }); return d.cookie === 'own=1' && 'value' in Object.getOwnPropertyDescriptor(d, 'cookie'); };
+  ok('B-9d93 storage (d): the cookie script keeps each write by its name (any name), a second write replaces, a Max-Age of 0 or less or a past expiry removes, Max-Age before the expiry; an expiry that names no month and a Max-Age that is no number say nothing, as in a browser', walked === WALK, walked);
+  ok('B-9d93 storage (d): where the browser\'s own cookie answers, the script changes nothing', own(PPS) === true, '');
+  const noDelete = copy('if(age!==null?age<=0:end!==null&&end<=Date.now())delete m[k];else ', '', 'a cookie\'s end', 'store-nodelete'), noOwn = copy('var ok=false;try{document.cookie;ok=true}catch(e){}if(ok)return;var m', 'var m', 'the browser\'s own first', 'store-noown');
+  ok('RED CONTROLS (each in a copy): with no end a removed cookie stays; without its first question the script covers a cookie that works', cookieWalk(noDelete).gone !== 'a=2' && own(noOwn) === false, JSON.stringify([cookieWalk(noDelete).gone, own(noOwn)]));
+  ok('B-9d93 storage (d): the script is the published pages\' own prelude (ONE implementation) and the cookie one; it asks nothing of anyone', PRE === require(path.join(REPO, 'src/server/published-pages.js')).COMPAT_PRELUDE + PPS.COOKIE_PRELUDE && !/fetch\(|XMLHttpRequest|sendBeacon|https?:|postMessage/.test(PRE), String(PRE.length));
   await real.end(); await bare.end(); await closedIn(st);
 }
 
