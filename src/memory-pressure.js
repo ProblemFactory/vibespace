@@ -38,6 +38,7 @@ const SEEN_MAX = 12;               // … and the twelve largest at most
 const GONE_SHOWN = 3;              // the item's rows: programs gone, and the groups as the episode began
 const ENDED_GROUPS = 3;
 const GONE_KEPT = 50;
+const FACTS_ROWS_MAX = 12000;      // user-todos drops an item's facts past 24 000 characters whole, `memoryKept` with them: long names cost rows here
 const KEEPER_MARK = '--vibespace-keeper=';
 const NOTICE_KIND = 'browser-own-chrome';
 const GONE_NOTICE_KIND = 'memory-program-gone';
@@ -249,14 +250,18 @@ function endedJoin(prev, step, gone) {
 }
 const FIGURES = ['pct', 'used', 'limit', 'at', 'n', 'from', 'to', 'goneN'];
 /** WHAT AN ITEM THAT STAYS CARRIES FOR A LATER START (its `facts`: `memoryKept` = it stays; a clear drops them with its words): the
- *  figures and the largest rows, so a further rise can be told in it word for word … */
+ *  figures and the largest rows, so a further rise can be told in it beside them (its lines of process groups are not carried) … */
 function keptFacts({ pct, used, limit, at, ended }) {
   const { n, from, to, goneN, gone } = ended, row = ({ pid, start, size, program, at: seenAt, kind, id, owner, who }) => ({ pid, start, size, program, at: seenAt, kind, id, owner, who: { text: who.text, key: who.key, params: who.params } });
-  return { memoryKept: true, pct, used, limit, at, n, from, to, goneN, gone: gone.slice(0, SEEN_MAX).map(row) };
+  const rows = gone.slice(0, SEEN_MAX).map(row);
+  while (rows.length && JSON.stringify(rows).length > FACTS_ROWS_MAX) rows.pop();
+  return { memoryKept: true, pct, used, limit, at, n, from, to, goneN, gone: rows };
 }
-/** … and the record they make — null when a figure does not read: nothing is made up */
+/** … and the record they make — null when a figure, an instant or a row does not read: nothing is made up */
 function keptRecord(facts) {
-  if (!facts || !facts.memoryKept || !FIGURES.every((k) => Number.isFinite(facts[k])) || !Array.isArray(facts.gone) || !facts.gone.every((g) => g && g.who && g.who.key && Number.isFinite(g.at))) return null;
+  const word = (v) => typeof v === 'string' && v !== '', instant = (v) => Number.isFinite(v) && Math.abs(v) < 8e15;
+  const reads = (g) => !!(g && g.who && word(g.who.key) && word(g.who.text) && word(g.program) && word(g.owner) && Number.isFinite(g.size) && instant(g.at));
+  if (!facts || !facts.memoryKept || !FIGURES.every((k) => Number.isFinite(facts[k])) || ![facts.at, facts.from, facts.to].every(instant) || !Array.isArray(facts.gone) || !facts.gone.every(reads)) return null;
   const { pct, used, limit, at, n, from, to, goneN, gone } = facts;
   return { pct, used, limit, at, ended: { n, from, to, goneN, gone } };
 }
@@ -276,8 +281,8 @@ function endedItem({ ended, pct, used, limit, at, groups = null, notRead = null 
   const { from, to } = spanOf(ended), n = ended.n, gone = ended.gone || [];
   const inst = (ms) => ({ at: ms }), say = (w) => ({ key: w.key, params: w.params });
   const span = { from: inst(from), to: inst(to) }, between = `between ${utc(from)} and ${utc(to)}`, count = n === 1 ? 'at least one program' : `at least ${n} programs`;
-  // the headline names a program only when every one that is gone has ONE known owner
-  const one = gone.length && gone[0].kind !== 'unknown' && gone.every((g) => g.owner === gone[0].owner) ? gone[0] : null;
+  // the headline names a program only when every one that is gone has ONE known owner — and every one is at hand (a kept record holds the largest alone)
+  const one = gone.length && gone.length >= (Number(ended.goneN) || 0) && gone[0].kind !== 'unknown' && gone.every((g) => g.owner === gone[0].owner) ? gone[0] : null;
   const head = one
     ? { text: `The system ended ${count} to free memory, ${between} — seen earlier, now gone: ${one.program} (${one.who.text})`, key: n === 1 ? i18nKey('The system ended at least one program to free memory, between {from} and {to} — seen earlier, now gone: {program} ({who})') : i18nKey('The system ended at least {n} programs to free memory, between {from} and {to} — seen earlier, now gone: {program} ({who})'), params: { n, ...span, program: one.program, who: say(one.who) } }
     : { text: `The system ended ${count} to free memory, ${between}`, key: n === 1 ? i18nKey('The system ended at least one program to free memory, between {from} and {to}') : i18nKey('The system ended at least {n} programs to free memory, between {from} and {to}'), params: { n, ...span } };

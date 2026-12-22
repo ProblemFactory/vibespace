@@ -205,7 +205,7 @@ const world = ({ held = false } = {}) => {
   const clock = { t: T0 }, dataDir = mk('vs-mp-store-'), f = path.join(dataDir, 'user-todos.json');
   if (held) fs.mkdirSync(f);
   const store = new UserTodoManager({ dataDir, expirySweepMs: 0, now: () => clock.t, unreadRetry: { firstMs: 60_000, maxMs: 60_000 } });
-  return { clock, store, read: async () => { fs.rmdirSync(f); fs.writeFileSync(f, JSON.stringify({ items: [] })); return store.readAgain(); },
+  return { clock, store, read: async (items = []) => { fs.rmdirSync(f); fs.writeFileSync(f, JSON.stringify({ items })); return store.readAgain(); },
     waits: () => store._readWaiters.filter((w) => w.step === 'the memory notice').length };   // this notice's own waits (the watch door waits there too)
 };
 /** ONE START OF THE WATCH over a planted /proc + /sys, a planted `ps` (the starter's seam) and the real For-you store: `run(S)` drives it */
@@ -393,10 +393,10 @@ const clearedThenFell = async (Watch) => {
   }
   return out;
 };
-await leg('an item whose words its person CLEARED is resolved when memory falls under 80 %, whatever it said — and the rise after it stays', clearedThenFell,
-  (o) => o['nothing ended'] === 'open > done' && o.ended === 'open > done' && o['ended, then a rise'] === 'open,open > done,open' && o['no episode'] === 'open > done',
+await leg('an item whose words its person CLEARED is resolved when memory falls under 80 %, whatever it said, or as the next is filed — and the rise after it stays', clearedThenFell,
+  (o) => o['nothing ended'] === 'open > done' && o.ended === 'open > done' && o['ended, then a rise'] === 'done,open > done,open' && o['no episode'] === 'open > done',
   [
-    ['asked by its record alone: «cleared» is not «open», nobody ends it', { watch: [['if (!high) endLoose();', '']] }, (o) => Object.values(o).every((x) => !/done/.test(x))],
+    ['asked by its record alone: «cleared» is not «open», nobody ends it', { watch: [['if (!high) endLoose();', '']] }, (o) => ['nothing ended', 'ended', 'no episode'].every((k) => o[k] === 'open > open')],
     ["an earlier start's alone", { watch: [['if (!i.clearedAt && (!first || stays(i))) continue;', 'if (!first || stays(i)) continue;']] }, (o) => Object.values(o).every((x) => !/done/.test(x))],
   ]);
 await leg('an item that resolved itself and that its person opened again by hand is left to its person',
@@ -409,11 +409,15 @@ await leg('FIVE items that stay are open: a further rise is told in the last of 
 await leg("an earlier start's items: one that cannot be resolved keeps no other from it",
   async (Watch) => { const on = world(); for (const n of [1, 2]) on.store.add(W.INBOX_KEY, { itemKey: `episode:${n}`, origin: 'server', kind: 'notice', by: 'agent', text: `Memory is 9${n}% full` }); const real = on.store.setStatus.bind(on.store); let asked = 0; on.store.setStatus = (...a) => { if (!asked++) throw new Error('planted'); return real(...a); }; return scene(Watch, async (S) => { await S.sample(70); return { done: S.items().filter((i) => i.status === 'done').length, asked }; }, { on }); },
   (o) => o.asked === 2 && o.done === 1, [['the first refusal ends the round', { watch: [["was not resolved — ${e && e.message}`); }", "was not resolved — ${e && e.message}`); break; }"]] }, (o) => o.asked === 1 && o.done === 0]]);
+await leg("an earlier start's item in a list that could not be read at first is still looked for once it is",
+  async (Watch) => { const was = world().store, on = world({ held: true }); was.add(W.INBOX_KEY, { itemKey: 'episode:1', origin: 'server', kind: 'notice', by: 'agent', text: 'Memory is 91% full' }); return scene(Watch, async (S) => { await S.sample(70); await on.read(was._state.items); const read = statusesOf(S); await S.sample(70); return { read, after: statusesOf(S) }; }, { on }); },
+  (o) => o.read === 'open' && o.after === 'done', [['one look, read or not', { watch: [['if (!mine) return;', 'if (!mine) { earlier = false; return; }']] }, (o) => o.after === 'open']]);
 /** two starts over ONE store: the first leaves a kept item and an open one that says nothing was ended; the second files its own */
 const twoStarts = async (Watch) => {
   const on = world();
   await scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.kills(5); await S.sample(96); await S.sample(70); await S.sample(95); await S.opened(2); }, { on });
-  return scene(Watch, async (S) => { const kept = S.items()[0].text; S.build(); await S.sample(70); const after = S.items().map((i) => i.status).join(); await S.sample(95); await S.opened(); return { after, n: S.items().length, same: S.items()[0].text === kept && kept === NAMED, open: S.items().map((i) => i.status).join() }; }, { on });
+  const words = (i) => JSON.stringify([i.text, i.detail, i.i18n, i.facts]);
+  return scene(Watch, async (S) => { const kept = words(S.items()[0]); S.build(); await S.sample(70); const after = S.items().map((i) => i.status).join(); await S.sample(95); await S.opened(); return { after, n: S.items().length, same: words(S.items()[0]) === kept && S.items()[0].text === NAMED, open: S.items().map((i) => i.status).join() }; }, { on });
 };
 await leg("a restart: an earlier start's item that says programs were ended stays word for word, its other open one is resolved, a new episode is a new item", twoStarts,
   (o) => o.after === 'open,done' && o.n === 3 && o.same && o.open === 'open,done,open',
@@ -435,14 +439,24 @@ await leg("FIVE items that stay were left by an earlier start: this start's rise
   ]);
 await leg("an earlier start's item that says nothing was ended is over as this start files its first, memory still high",
   async (Watch) => { const on = world(); await scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); }, { on }); return scene(Watch, async (S) => { S.build(); await S.sample(85); const before = statusesOf(S); S.end(101); S.kills(5); await S.sample(85); return { before, after: statusesOf(S), text: S.said(S.items()[1]).text }; }, { on }); },
-  (o) => o.before === 'open' && o.after === 'done,open' && namesIt(o), [['looked for at a fall alone', { watch: [['if (earlier) endLoose();', '']] }, (o) => o.after === 'open,open']]);
-{ // what an item that stays carries for a later start, through the store's own bounds
-  const many = { pct: 92, used: 92 * G, limit: 100 * G, at: T0, ended: { n: 14, from: T0, to: T0 + 1000, goneN: 14, gone: Array.from({ length: 14 }, (_, i) => ({ pid: PIDS + i, start: '1', size: (20 - i) * G, program: 'node', at: T0, kind: 'session', id: 's-a', owner: 'session:s-a', who: MP.whoOf({ kind: 'session', name: 'Build' }), tellKey: 'claude:c-1' })) } };
-  const st = world().store; st.add(W.INBOX_KEY, { itemKey: 'k', origin: 'server', kind: 'notice', by: 'agent', text: 'x', facts: MP.keptFacts(many) });
-  const facts = st._state.items[0].facts, back = MP.keptRecord(facts), a = back && MP.endedItem(back), b = MP.endedItem(many);
-  ok(back && !facts.cut && back.ended.gone.length === 12 && back.ended.goneN === 14 && a.text === b.text && a.detail === b.detail && JSON.stringify(a.i18n) === JSON.stringify(b.i18n) && !/c-1/.test(JSON.stringify(facts)), `an item's facts, kept by the store whole, make the same words again — ${JSON.stringify({ cut: facts.cut, n: back && back.ended.gone.length, text: a && a.text })}`);
-  ok(MP.keptRecord({ memoryKept: true }) === null && MP.keptRecord({ ...facts, n: 'x' }) === null && MP.keptRecord({ ...facts, gone: [{}] }) === null && MP.keptRecord(null) === null, 'facts that do not read make no record: nothing is made up');
-}
+  (o) => o.before === 'open' && o.after === 'done,open' && namesIt(o), [['looked for at a fall alone', { watch: [['    endLoose();   // a filing', '    // a filing']] }, (o) => o.after === 'open,open']]);
+// WHAT AN ITEM THAT STAYS CARRIES FOR A LATER START, through the store's own bounds: fourteen programs of two conversations, the twelve largest one's
+const factsKept = (M, name) => {
+  const many = { pct: 92, used: 92 * G, limit: 100 * G, at: T0, ended: { n: 14, from: T0, to: T0 + 1000, goneN: 14, gone: Array.from({ length: 14 }, (_, i) => ({ pid: PIDS + i, start: '1', size: (20 - i) * G, program: 'node', at: T0, kind: 'session', id: i < 12 ? 's-a' : 's-b', owner: i < 12 ? 'session:s-a' : 'session:s-b', who: MP.whoOf({ kind: 'session', name: i < 12 ? name : 'Test' }), tellKey: 'claude:c-1' })) } };
+  const st = world().store; st.add(W.INBOX_KEY, { itemKey: 'k', origin: 'server', kind: 'notice', by: 'agent', text: 'x', facts: M.keptFacts(many) });
+  const facts = st._state.items[0].facts, back = M.keptRecord(facts), words = (r) => { const { text, detail, i18n } = M.endedItem(r); return JSON.stringify([text, detail, i18n]); };
+  return { facts, stays: !!facts.memoryKept, cut: facts.cut || null, rows: back ? back.ended.gone.length : null, text: back ? M.endedItem(back).text : null, same: !!back && words(back) === words(many) };
+};
+const redPure = (tag, a, b) => require(COPY.write(PURE, editAnchor(src, a, b, PURE), tag));
+const f12 = factsKept(MP, 'Build'), longNames = factsKept(MP, 'N'.repeat(1500));
+ok(f12.stays && !f12.cut && f12.rows === 12 && f12.same && !/now gone/.test(f12.text) && !/c-1/.test(JSON.stringify(f12.facts)), `an item's facts, kept by the store whole, make the same words again; two conversations' programs are gone and twelve rows are at hand, all one's: the headline still names nobody — ${JSON.stringify({ ...f12, facts: undefined })}`);
+const cutNamed = factsKept(redPure('named', 'gone.length >= (Number(ended.goneN) || 0) && ', ''), 'Build');
+ok(!cutNamed.same && /now gone: node \(the conversation Build\)$/.test(cutNamed.text), `RED (the rows at hand are taken for all that are gone): the headline names one of two — ${cutNamed.text}`);
+ok(longNames.stays && !longNames.cut && longNames.rows === 3, `names of any length cost rows, never the mark that the item stays — ${JSON.stringify({ stays: longNames.stays, cut: longNames.cut, rows: longNames.rows })}`);
+const dropped = factsKept(redPure('long', 'while (rows.length && JSON.stringify(rows).length > FACTS_ROWS_MAX) rows.pop();', ''), 'N'.repeat(1500));
+ok(!dropped.stays && dropped.facts.dropped === 'too-large', 'RED (every row whatever its length): the store drops the facts whole, and the next start would end the item');
+const row0 = f12.facts.gone[0], noRecord = [null, { memoryKept: true }, { ...f12.facts, n: 'x' }, { ...f12.facts, to: 9e15 }, { ...f12.facts, gone: [{}] }, { ...f12.facts, gone: [{ ...row0, size: undefined }] }, { ...f12.facts, gone: [{ ...row0, at: 9e15 }] }, { ...f12.facts, gone: [{ ...row0, owner: '' }] }];
+ok(MP.keptRecord({ ...f12.facts, gone: [row0] }) !== null && noRecord.every((x) => MP.keptRecord(x) === null), `facts that do not read make no record: nothing is made up — ${noRecord.map((x) => MP.keptRecord(x) === null).join()}`);
 const looks = (Watch) => scene(Watch, async (S) => { S.build(); await S.sample(70); await S.sample(70); const low = S.ps; await S.sample(85); await S.sample(85); const high = S.ps - low; await S.sample(95); const opening = S.ps - low - high; await S.opened(); S.kills(null); const was = S.ps; await S.sample(85); return { low, high, opening, noCount: S.ps - was }; });
 await leg('THE COST: no look at the process table under 80 % or while the count is not read, one a sample at 80 % and more, and the one an opening item reads is shared', looks,
   (o) => o.low === 0 && o.high === 2 && o.opening === 1 && o.noCount === 0,
@@ -506,6 +520,13 @@ await leg('… and so is the one that started its own Chrome (the older note bes
 await leg('two rises in one item: each conversation is told in its own rise alone',
   (Watch) => scene(Watch, async (S) => { S.build(); S.start(200, null, 0.2, 'node'); S.start(201, 200, 30, 'cargo'); await S.sample(85); S.end(101); S.kills(5); await S.sample(85); S.end(201); S.kills(6); await S.sample(85); return { n: S.items().length, to: S.notes.map((x) => x.to).join() }; }, { sessions: [['s-a', 'Build', 100], ['s-b', 'Test', 200]] }),
   (o) => o.n === 1 && o.to === 's-a,s-b', [['every conversation of the item is told again', { watch: [['new Set(gone.map(', 'new Set(ended.gone.map(']] }, (o) => o.to.split(',').length === 3]]);
+await leg("two rises of ONE conversation in one item: its second note names THIS rise's program first, then the ones before it (the first note may not be read yet)",
+  (Watch) => scene(Watch, async (S) => { S.build(); S.start(102, 100, 30, 'cargo'); S.start(103, 100, 20, 'webpack'); await S.sample(85); for (const n of [101, 102, 103]) S.end(n); S.kills(7); await S.sample(85); S.start(104, 100, 5, 'tsc'); await S.sample(85); S.end(104); S.kills(8); await S.sample(85); return { n: S.items().length, notes: S.notes.length, second: (S.notes[1] || {}).text || '' }; }),
+  (o) => o.n === 1 && o.notes === 2 && / at least 4 programs .* are gone now: tsc \(pid 5000104, 5\.0 GB [^)]*\), next-server \([^)]*\), cargo \([^)]*\) and 1 more\./.test(o.second),
+  [
+    ['the largest first: what went now is «1 more»', { watch: [['gone: [...mine, ...before] })', 'gone: [...mine, ...before].sort((a, b) => b.size - a.size) })']] }, (o) => o.notes === 2 && !/tsc/.test(o.second)],
+    ["this rise's alone: an unread first note is lost with its programs", { watch: [['gone: [...mine, ...before] })', 'gone: mine })']] }, (o) => / is gone now: tsc /.test(o.second) && !/next-server/.test(o.second)],
+  ]);
 /** the large program was the conversation's own agent: the conversation ended with it (`key` = where its notes waited then) */
 const ownAgent = (Watch, key) => scene(Watch, async (S) => { S.build(); await S.sample(95); await S.opened(); S.end(101); S.end(100); S.live.delete('s-a'); S.kills(5); await S.sample(96); return S.notes.map((x) => x.to).join(); }, { sessions: [['s-a', 'Build', 100, key]] });
 await leg('the conversation ended with its program: the note waits under its own key until it comes back — with no such key nobody is told',

@@ -200,17 +200,18 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
   /** THE ONE FILING: a record's item under its own key — filed, or filed again in place (a rise while open() still reads files at once).
    *  B-0bb2: while For you's list is not read, once at its read (one wait a record), unless it is over by then and nothing was ended */
   function file(ep) {
-    const { ended, pct, used, limit, back, at } = ep;
-    const it = ended ? MP.endedItem({ ...ep.read, ended, pct, used, limit, at }) : MP.pressureItem({ ...ep.read, pct, used, limit, back });
-    const todos = store();
+    const { ended, pct, used, limit, back, at } = ep, todos = store();
     if (!todos) return;
     if (heldUnread(todos)) {
       if (!ep.waits) { ep.waits = true; todos.whenRead(() => { ep.waits = false; if (!ep.over || ep.ended) file(ep); }, 'the memory notice'); }
       return;
     }
-    if (earlier) endLoose();   // this start files its first: what an earlier one left open is over
-    try { const r = todos.add(INBOX_KEY, { itemKey: ep.key, origin: 'server', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Memory', text: it.text, detail: it.detail, i18n: it.i18n, facts: ended ? MP.keptFacts(ep) : null }); ep.id = (r && (r.id || (r.item && r.item.id))) || null; }
-    catch (e) { log.warn?.(`[sysinfo] memory pressure: the For-you item was not filed — ${e && e.message}`); }
+    endLoose();   // a filing comes after what is over: an earlier start's, and cleared ones (For you holds twenty open of one producer)
+    try {
+      const it = ended ? MP.endedItem({ ...ep.read, ended, pct, used, limit, at }) : MP.pressureItem({ ...ep.read, pct, used, limit, back });
+      const r = todos.add(INBOX_KEY, { itemKey: ep.key, origin: 'server', kind: 'notice', urgency: 'high', by: 'agent', sessionName: 'Memory', text: it.text, detail: it.detail, i18n: it.i18n, facts: ended ? MP.keptFacts(ep) : null });
+      ep.id = (r && (r.id || (r.item && r.item.id))) || null;
+    } catch (e) { log.warn?.(`[sysinfo] memory pressure: the For-you item was not filed — ${e && e.message}`); }
   }
   /** its episode is over and nothing was ended: the item resolves itself. One that says programs were ended stays, its person's to close */
   function settle(ep) {
@@ -234,9 +235,9 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     episode = null;
     if (ep) { ep.over = true; settle(ep); }
   }
-  /** B-0bb2: AN OPEN ITEM NO RECORD ANSWERS FOR is over once memory stands under 80 %: one whose words its person CLEARED (whichever: of an
-   *  episode, of none, of a rise long past), and what an earlier start left open that does not stay (once — also as this start files its
-   *  first). One its person opened again by hand is left to its person */
+  /** B-0bb2: AN OPEN ITEM NO RECORD ANSWERS FOR is over once memory stands under 80 %, and at each filing: one whose words its person CLEARED
+   *  (whichever: of an episode, of none, of a rise long past), and — once — what an earlier start left open that does not stay. One that
+   *  has its words and that its person opened again by hand is left to its person */
   function endLoose() {
     const todos = store(), mine = openOnes(), first = earlier;
     if (!mine) return;   // no store, or its list not read yet: looked for at a later sample
@@ -282,14 +283,14 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     seen = c.read ? rows : both;   // a count that did not come home says nothing of what went meanwhile: the next rise may be its own
     if (c.rose) { await rise(c, both, here); seen = rows.filter((row) => stands(row) !== false); }   // what this rise said is no part of the next
   }
-  /** the newest of these items as a record (this start filed none of them): by its facts alone */
+  /** the newest of these items as a record, made of its own facts alone (null: they do not read) */
   function recordOf(items) {
     const i = [...items].sort((a, b) => b.createdAt - a.createdAt)[0], was = MP.keptRecord(i.facts);
     return was && { key: i.itemKey, id: i.id, ...was, back: 0, read: null, over: true };
   }
   /** WHICH RECORD A RISE IS SAID IN: the open episode's — with none open the last one that says programs were ended, half an hour long, or
    *  one of its own (null). With KEPT_OPEN_MAX such items open, the last of them takes it. A record whose item its person ended or cleared
-   *  is OVER: the rise is said alone, in an item of its own */
+   *  is OVER: the rise is said without it, in an item of its own or in the last of those five */
   function recordFor(at) {
     const open = (openOnes() || []).filter(stays), full = open.length >= KEPT_OPEN_MAX;
     const last = kept && writable(kept) ? kept : full ? recordOf(open) : null;
@@ -342,9 +343,13 @@ function create({ activeSessions, BUFFERS_DIR, getUserTodos, getSessionStatus, s
     try { if (st.pushNotice(key, { kind, text, at: Date.now() }, { replaceKind: true })) return true; throw new Error('its status file is not read yet'); }
     catch (e) { log.warn?.(`[sysinfo] ${id}: a note (${kind}) was not queued — ${e && e.message}`); return false; }
   }
-  /** B-0bb2: the conversations whose own large programs went in THIS rise — each told once, of every one the item lists as its own */
+  /** B-0bb2: the conversations whose own large programs went in THIS rise — each told once: of these first, then of its others in the item
+   *  (one note of the kind stands, and the one before it may not be read yet) */
   function tellGone(gone, ended) {
-    for (const id of new Set(gone.map((r) => r.id).filter(Boolean))) tellSession(id, MP.GONE_NOTICE_KIND, MP.goneNotice({ ...ended, gone: ended.gone.filter((r) => r.id === id) }), gone.find((r) => r.id === id)?.tellKey);
+    for (const id of new Set(gone.map((r) => r.id).filter(Boolean))) {
+      const mine = gone.filter((r) => r.id === id), before = ended.gone.filter((r) => r.id === id && !mine.some((x) => x.pid === r.pid && x.start === r.start));
+      tellSession(id, MP.GONE_NOTICE_KIND, MP.goneNotice({ ...ended, gone: [...mine, ...before] }), mine[0]?.tellKey);
+    }
   }
   async function tell(g) {
     const id = g.id;
