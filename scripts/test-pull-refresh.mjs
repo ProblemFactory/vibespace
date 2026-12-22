@@ -95,7 +95,7 @@ const realChain = (async () => {
   const said = [];
   const hit = await DM.releaseStale(mpS, { log: (l) => said.push(String(l)) });
   await until(() => st.exitCode !== null || st.signalCode !== null);
-  r.stale = fuses(mpS) === 1 && JSON.stringify(hit) === JSON.stringify([st.pid]) && st.signalCode === 'SIGKILL' && said.some((l) => l.startsWith(`pull mount ${mpS}: ended its stale daemon ${st.pid} (start `));
+  r.stale = fuses(mpS) === 1 && JSON.stringify(hit) === JSON.stringify([st.pid]) && st.signalCode === 'SIGKILL' && said.some((l) => l.startsWith(`pull mount: ended its stale daemon ${st.pid} (start `)) && !said.some((l) => l.includes(mpS));   // r15183: a journal line names the mount by its record's id (the caller's logger), never by its folder
   r.staleWhy = JSON.stringify({ fuses: fuses(mpS), hit, pid: st.pid, sig: st.signalCode, said });
   return r;
 })().catch((e) => ({ upWhy: String(e && e.stack || e) }));
@@ -746,6 +746,8 @@ gateOf(/if \(!preCleaned\) await releaseStale\(mountpoint, \{ log, held: heldChi
         check('CONTROL (the dial-in does not wait): the heal releases / mounts a record while its boot release still runs (red)', verdictOf(bw.raced), JSON.stringify(bw));
       }
       const MM3 = require('../src/machine-mounts.js').MachineMounts;
+      { const said = []; MM3.prototype._logOf.call({ log: (l) => said.push(l) }, { id: 'mm-said1', hostId: 'h1', mountpoint: '/srv/mnt-said1', remotePath: '/srv/said1' })('pull mount: ended its stale daemon 7 (start 8)');
+        check('r15183: a line of the mount\'s own module reaches the journal under its record\'s id — no folder of either machine in it', said.length === 1 && said[0] === 'mm-said1: pull mount: ended its stale daemon 7 (start 8)', JSON.stringify(said)); }
       const br = await boot(MM3, { removeE: true, readd: true, hangE: true });
       check('B: cure 2 (as if a must) — a pull the person REMOVED while its heal waited for the boot release is never mounted (no rclone, no live entry for a gone record)', !br.mountedE && !br.liveE && verdictOf(br.waited), JSON.stringify(br));
       check('B: cure 3 (the cure-2 read #3, #6) — the same folder added again meanwhile (a NEW record) waits for the boot\'s step on that folder, then mounts; the removed record\'s hung step leaves no words', !br.racedF && gateOf(br.liveF) && gateOf(br.fAfter) && !br.wordsE, JSON.stringify(br));

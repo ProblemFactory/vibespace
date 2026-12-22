@@ -99,7 +99,7 @@ async function mountDaemonsOf(mountpoint, { procRoot = '/proc', say = null } = {
     const st = await statOf(procRoot, pid);
     if (!st) continue;
     if (st.state === 'D') {
-      if (/rclone/.test(st.comm)) sayAsleep(say, 'walk', mountpoint, pid, st.start, `pull mount ${mountpoint}: rclone process ${pid} is asleep in the kernel — not read, not signalled (it may be a stale daemon of this folder); tried again at the next release`);
+      if (/rclone/.test(st.comm)) sayAsleep(say, 'walk', mountpoint, pid, st.start, `pull mount: rclone process ${pid} is asleep in the kernel — not read, not signalled (it may be a stale daemon of this folder); tried again at the next release`);
       continue;
     }
     let argv; try { argv = (await fs.promises.readFile(`${procRoot}/${pid}/cmdline`, 'utf8')).split('\0'); } catch { continue; }
@@ -124,13 +124,13 @@ async function killMountDaemons(mountpoint, { procRoot = '/proc', kill = null, s
     if (!st) continue;
     if (st.state === 'D') {   // asleep in the kernel now: never read further (a SIGKILL would wait for it anyway) — said once,
       // and named the stale daemon only while it IS the process the walk found (its start time)
-      if (st.start === id.starttime) sayAsleep(say, 'recheck', mountpoint, id.pid, st.start, `pull mount ${mountpoint}: its stale daemon ${id.pid} is asleep in the kernel — left; tried again at the next release`);
+      if (st.start === id.starttime) sayAsleep(say, 'recheck', mountpoint, id.pid, st.start, `pull mount: its stale daemon ${id.pid} is asleep in the kernel — left; tried again at the next release`);
       continue;
     }
     let argv; try { argv = (await fs.promises.readFile(`${procRoot}/${id.pid}/cmdline`, 'utf8')).split('\0'); } catch { continue; }
     if (!isMountDaemonOf(argv, mountpoint)) continue;
     const r = PI.signalIdentity(id, 'SIGKILL', { procRoot, what: 'the stale daemon of a pull mount point', ...(kill ? { kill } : {}), ...(say ? { say } : {}) });
-    if (r.ok) { hit.push(id.pid); if (say) say(`pull mount ${mountpoint}: ended its stale daemon ${id.pid} (start ${id.starttime})`); }
+    if (r.ok) { hit.push(id.pid); if (say) say(`pull mount: ended its stale daemon ${id.pid} (start ${id.starttime})`); }
   }
   return hit;
 }
@@ -182,8 +182,8 @@ function lazyUnmount(mountpoint, { say = null, ms = UNMOUNT_MS, held = null } = 
   const fuse3 = () => ask('fusermount3');
   const fuse2 = () => ask('fusermount');
   return fuse3().then((a) => (a === 'missing' ? fuse2() : a)).then((b) => {
-    if (b === 'missing' && !unmountMissingSaid) { unmountMissingSaid = true; try { (say || ((l) => console.warn(l)))(`pull mount ${mountpoint}: neither fusermount3 nor fusermount is on PATH — a pull mount point cannot be released (install fuse3)`); } catch { } }
-    if (b === 'hung') { try { (say || ((l) => console.warn(l)))(`pull mount ${mountpoint}: could not release the folder — its unmount did not answer in ${Math.round(ms / 1000)} s (ended; tried again at the next check)`); } catch { } }
+    if (b === 'missing' && !unmountMissingSaid) { unmountMissingSaid = true; try { (say || ((l) => console.warn(l)))(`pull mount: neither fusermount3 nor fusermount is on PATH — a pull mount point cannot be released (install fuse3)`); } catch { } }
+    if (b === 'hung') { try { (say || ((l) => console.warn(l)))(`pull mount: could not release the folder — its unmount did not answer in ${Math.round(ms / 1000)} s (ended; tried again at the next check)`); } catch { } }
     return b;
   });
 }
@@ -281,13 +281,13 @@ function heldRefresher({ mountpoint, statRemote, invalidate, procRoot = '/proc',
     for (const [abs, h] of held) {
       if (!abs.endsWith('-wal') || !(h.size > h.cap)) continue;
       outgrown.add(abs.slice(0, -4));
-      if (!h.warned) { h.warned = true; log(`pull refresh: ${abs} outgrew what its open SQLite connection can read — that reader sees new rows after it reconnects`); }
+      if (!h.warned) { h.warned = true; log(`pull refresh: a held -wal file outgrew what its open SQLite connection can read — that reader sees new rows after it reconnects`); }
     }
     for (const [abs, moved] of cand) if (!outgrown.has(abs.replace(/-(wal|shm)$/, ''))) { stale.push(abs); if (moved) changed++; }
     if (asked && !answered) {
-      if (++silent === HELD_QUIET_PASSES) log(`pull refresh: the device has not answered ${silent} passes — ${held.size} held file(s) under ${mountpoint} may read stale; checking once a minute`);
+      if (++silent === HELD_QUIET_PASSES) log(`pull refresh: the device has not answered ${silent} passes — ${held.size} held file(s) may read stale; checking once a minute`);
     } else if (answered) {
-      if (silent >= HELD_QUIET_PASSES) log(`pull refresh: the device answers again — ${mountpoint} refreshes every ${tickMs / 1000} s`);
+      if (silent >= HELD_QUIET_PASSES) log(`pull refresh: the device answers again — the mount refreshes every ${tickMs / 1000} s`);
       silent = 0;
     }
     if (stale.length && !stopped) {
@@ -324,7 +324,7 @@ function heldRefresher({ mountpoint, statRemote, invalidate, procRoot = '/proc',
  *  mountpoint   local dir to mount at
  *  rcloneBin    path to the rclone binary
  *  vfsCacheDir  optional per-mount vfs cache dir
- *  log          logger
+ *  log          logger — its lines name no folder (B-ae8c, 主开发 r15183): the caller's logger says which mount, by its record's id
  * @returns {Promise<{ mountpoint, devicePort, bridgePort, teardown }>}
  */
 async function deviceFolderMount({ device, remotePath, mountpoint, rcloneBin, vfsCacheDir, log = () => {}, onGone = null, preCleaned = false, canRelease = null, heldChild = null }) {   // heldChild: the caller's witness of a child whose end may never be heard (B-323e)
@@ -420,7 +420,7 @@ async function deviceFolderMount({ device, remotePath, mountpoint, rcloneBin, vf
     if (tornDown || !refresher) return; // not up yet: the wait below answers it
     tornDown = true;
     refresher.stop();
-    log(`pull refresh stopped: rclone for ${mountpoint} exited (${sig || code}) — the mount is gone until it is healed (unmounted, lazy)`);
+    log(`pull refresh stopped: its rclone exited (${sig || code}) — the mount is gone until it is healed (unmounted, lazy)`);
     released = releaseOwn();
     try { bridge.close(); } catch { }
     Promise.resolve().then(() => device.unserveFolder(devicePort)).catch(() => { });
@@ -437,7 +437,7 @@ async function deviceFolderMount({ device, remotePath, mountpoint, rcloneBin, vf
     try { await device.unserveFolder(devicePort); } catch {}
     throw Object.assign(require('./mount-error-words.js').refusal(rcGone ? 'webdav_mount_exited' : 'webdav_mount_not_up', { detail: stderr.slice(-300) || (rcGone ? 'no message' : 'timeout') }), { released: releasedF });   // B-af94: worded by code
   }
-  log(`device folder ${remotePath} mounted at ${mountpoint} (device:${devicePort} ↔ bridge:${bridgePort})`);
+  log(`the device's folder is mounted (device:${devicePort} ↔ bridge:${bridgePort})`);
   refresher = heldRefresher({
     mountpoint: realMp, log,
     // the DEVICE's stat through our own bridge (Depth-0 PROPFIND): uncached,

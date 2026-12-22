@@ -54,6 +54,8 @@ const noAnswer = (r) => !r || !!r.unknown || !!r.timedOut;
 // running after the hub said «failed», and the next reconnect pass could stack a second one beside it)
 const SUDO_TERM_GRACE_MS = 2000;
 const failWords = (r) => String((r && (r.error || (r.overflow ? 'its output passed its bound' : r.code != null ? `exit ${r.code}` : ''))) || 'not started').split('\n')[0];
+/** B-ae8c (主开发 r15183): the REASON alone of a listing's words («ls: cannot access '<the folder>': Permission denied») — never the folder */
+const lsReason = (stderr) => (/(?:^|: )([^:\x27\x22]+)$/.exec(String(stderr || '').trim()) || [])[1] || 'no reason given';
 const CANT_TELL_MS = 60000;   // B-e783 r8: a connect waits at most this long on «can't tell» (a sleeper it cannot read may be ANY rclone: a pull mount's, another instance's) — then it connects, said
 const hasProcMemo = new Map();   // no /proc (a hub on macOS): «can't tell» — the walks' callers keep their old answer; asked once per root
 const hasProc = (opts) => { const k = (opts && opts.procRoot) || ''; if (!hasProcMemo.has(k)) hasProcMemo.set(k, PI.hasProc(opts)); return hasProcMemo.get(k); };
@@ -1612,7 +1614,7 @@ class MountManager {
     this._holdForget(id);   // r9865 (its read): and its holds' entries
     this._rates?.delete(id);   // 主开发 r9302 (4): its daemon's kept rate («paced») leaves with it
     this._state.mounts = this._state.mounts.filter(x => x.id !== id);
-    setTimeout(() => this._cleanupEmptyMountpoint(mpRemoved), 1500);
+    setTimeout(() => this._cleanupEmptyMountpoint(mpRemoved, id), 1500);
     this._errors.delete(id); this._errorCodes?.delete(id);   // B-af94: the code goes with its record
     this._cursorOwed?.delete(id);   // item six: a removal owed for its old cursor goes with the record (its folder goes; a removal on the thread answers absent)
     this._reconnects?.delete(id);
@@ -1703,7 +1705,7 @@ class MountManager {
     if (patch.customPath !== undefined) {
       const cpNew = String(patch.customPath || '').trim();
       if (cpNew && !path.isAbsolute(cpNew)) throw new Error('Custom path must be absolute');
-      if (cpNew && cpNew !== (m.customPath || '')) await this._ensureMountpointDir(cpNew);
+      if (cpNew && cpNew !== (m.customPath || '')) await this._ensureMountpointDir(cpNew, { id: m.id });
     }
     if (this.isMounted(m)) await this.unmount(id);
     if (patch.name) m.name = String(patch.name).slice(0, 60);
@@ -1715,7 +1717,7 @@ class MountManager {
       m.customPath = cp || null;
       // Mountpoint moved → the old (already unmounted above) directory is a
       // leftover husk; sweep it if empty.
-      if (this.pathOf(m) !== oldMp) setTimeout(() => this._cleanupEmptyMountpoint(oldMp), 1500);
+      if (this.pathOf(m) !== oldMp) setTimeout(() => this._cleanupEmptyMountpoint(oldMp, m.id), 1500);
     }
     // Env-provisioned storage: the CONNECTION is deployment-owned (endpoint/
     // bucket/keys come from env and a change re-imports) — name, mountpoint
@@ -1945,7 +1947,7 @@ class MountManager {
     }
     const mp = this.pathOf(m);
     let dest = null;
-    try { dest = await this._ensureMountpointDir(mp, { quarantine: true }); }
+    try { dest = await this._ensureMountpointDir(mp, { quarantine: true, id }); }
     catch (e) { this._strandedRefused(m, e); this._errors.set(id, this._sayE(id, e)); this._notify(); throw e; } // mount()'s finally clears _connecting
     if (dest) this._noteStranded(m, dest);
     await this._rcloneFlagsReady();   // B-323e: the help text through THE STARTER first — the argv's flag checks below then read the cache
@@ -2018,7 +2020,7 @@ class MountManager {
     let rcQueue = null; // the outgoing daemon's LIVE dirty witness (rc vfs/queue) — asked before it is killed
     if (await this._daemonAlive(mp, { witness: false })) {
       rcQueue = (await this._rcStats(m)).queue || { error: 'no answer' };
-      console.warn(`[mounts] stale daemon still on ${mp} at mount time — killing it`);
+      console.warn(`[mounts] mount ${m.id}: a stale daemon still on its mount point at mount time — killing it`);
       await this._killMountDaemon(mp);
       await new Promise((r) => setTimeout(r, 300));
     }
@@ -2189,7 +2191,7 @@ class MountManager {
     // "not empty": something wrote into the bare directory while it started —
     // isolate the strays (the connect-time stranded move) and retry ONCE
     if (r === 'died' && /is not empty/i.test(tail) && !opts.retried) {
-      console.warn(`[mounts] rclone refused the non-empty mount point ${mp} — isolating the strays, retrying once`);
+      console.warn(`[mounts] mount ${id}: rclone refused its non-empty mount point — isolating the strays, retrying once`);
       return this._mountInner(id, { retried: true });
     }
     const T = this._startingT || MountManager.STARTING;
@@ -2197,7 +2199,7 @@ class MountManager {
     if (r !== 'died') {
       coded = r === 'hung' ? ['start_hung', { s: Math.round(T.hungMs / 1000) }] : ['start_ceiling', { min: Math.round(T.ceilingMs / 60e3) }];
       msg = MW.wordsFor(coded[0], coded[1]);
-      console.warn(`[mounts] ${r} daemon on ${mp} (never mounted) — killed`);
+      console.warn(`[mounts] mount ${id}: its ${r} daemon (never mounted) — killed`);
       await this._killMountDaemon(mp);
       this._noteReconnectBackoff(id);
       this._saidKilled(m);   // B-5ce7 (merged B-f230): the STARTING state too — a daemon stopped while it was coming up is said
@@ -3302,14 +3304,14 @@ class MountManager {
   /** A KERNEL mount's unmount (no fuse daemon to stop) — the cephfs row's `unmount` hook. */
   _kernelUnmount(m, mp, finish) {
     return new Promise((resolve) => {
-      viaStarter('sudo', ['-n', 'umount', '-l', mp], { timeoutMs: 10000, termFirst: SUDO_TERM_GRACE_MS, envAdd: { PATH: process.env.PATH || '' } }).then(() => { let v = false; try { v = finish(!this.isMounted(m)); } catch (e) { console.warn(`[mounts] unmount of ${mp}: its finish threw (${(e && e.message) || e})`); } resolve(v); });   // B-323e: bounded as the trio is (a child that never ends no longer holds the press)
+      viaStarter('sudo', ['-n', 'umount', '-l', mp], { timeoutMs: 10000, termFirst: SUDO_TERM_GRACE_MS, envAdd: { PATH: process.env.PATH || '' } }).then(() => { let v = false; try { v = finish(!this.isMounted(m)); } catch (e) { console.warn(`[mounts] unmount ${m.id}: its finish threw (${(e && (e.code || e.name)) || 'error'})`); } resolve(v); });   // B-323e: bounded as the trio is (a child that never ends no longer holds the press)
     });
   }
 
   async _mountCephfs(id) {
     const m = this._get(id);
     const mp = this.pathOf(m);
-    const dest = await this._ensureMountpointDir(mp, { quarantine: true }).catch((e) => { this._strandedRefused(m, e); this._errors.set(id, this._sayE(id, e)); this._notify(); throw e; }); // sudo -n fallback covers root-owned parents
+    const dest = await this._ensureMountpointDir(mp, { quarantine: true, id }).catch((e) => { this._strandedRefused(m, e); this._errors.set(id, this._sayE(id, e)); this._notify(); throw e; }); // sudo -n fallback covers root-owned parents
     if (dest) this._noteStranded(m, dest);   // B-5ce7 (B-f230, r1 #19): a CephFS mount's stranded files reach For-you too
     await this._ensureModprobeShim(); // 3.5.0-class images lack kmod — see above
     // `sudo mount -t ceph <mons>:<path> <mp> -o name=<user>,secret=<key>,mds_namespace=<fs>`
@@ -3746,17 +3748,18 @@ class MountManager {
    *  (`fusermount -uz` / `umount -l`) detach asynchronously — the old
    *  one-shot rmdir at 1.5s raced the kernel, hit EBUSY, and the swallowed
    *  error left the husk forever. Child-process rmdir only (§2.108.3: never
-   *  node fs on an ex-mountpoint). */
-  _cleanupEmptyMountpoint(mp, attempt = 0) {
+   *  node fs on an ex-mountpoint). THE JOURNAL (B-ae8c, 主开发 r15183): a removal is said by the storage's id (its folder is made of
+   *  the name a person gave it); a folder LEFT keeps its whole path (r11931: the person who removes it needs all of it). */
+  _cleanupEmptyMountpoint(mp, id, attempt = 0) {
     if (!mp || !path.isAbsolute(mp)) return;
     if (this._state.mounts.some((x) => this.pathOf(x) === mp && this.isMounted(x))) return;
     execFile('rmdir', [mp], { timeout: 5000 }, (err, _o, stderr) => {
-      if (!err) { console.log(`[mounts] removed leftover mountpoint dir ${mp}`); return; }
+      if (!err) { console.log(`[mounts] mount ${id}: removed its leftover mountpoint dir`); return; }
       const se = String(stderr || err.message || '');
       if (/no such file/i.test(se)) return;            // already gone
       if (/not empty/i.test(se)) return;               // real content — never recursive
       const delays = [3500, 10000, 30000, 60000];      // EBUSY etc: the unmount is still detaching
-      if (attempt < delays.length) setTimeout(() => this._cleanupEmptyMountpoint(mp, attempt + 1), delays[attempt]).unref();
+      if (attempt < delays.length) setTimeout(() => this._cleanupEmptyMountpoint(mp, id, attempt + 1), delays[attempt]).unref();
       else console.warn(`[mounts] leftover mountpoint dir not removable after retries: ${mp} (${se.trim().slice(0, 80)})`);
     });
   }
@@ -3767,7 +3770,7 @@ class MountManager {
    *  passwordless sudo just work, everything else falls through to the honest
    *  error). Ownership is normalized to the service user so the unprivileged
    *  fuse daemon can use the dir. */
-  async _ensureMountpointDir(mp, { quarantine = false } = {}) {
+  async _ensureMountpointDir(mp, { quarantine = false, id = null } = {}) {   // id: the storage's, for the journal (B-ae8c)
     // B-323e (its mount half): by THE STARTER (a connect, and the sweep's reconnect of a mount that stays down); NO ANSWER from it is no
     // verdict — never «no permission» — said by its own code (mp_unanswered), and the reconnect asks again by itself
     const S = require('./server/child-starter').childStarter();
@@ -3809,7 +3812,7 @@ class MountManager {
     // answers ENOTCONN at once — it goes on as before (the reconnect's clearing pair, the stale-daemon belt); a listing with no answer
     // is «could not be checked», any other ANSWERED failure (EIO, ESTALE, EACCES…) «could not be read» (B-323e: never «empty» on a guess)
     const ls = await ask('ls', ['-A', mp]);
-    if (!ls.ok && !ls.overflow && !/Transport endpoint is not connected/i.test(ls.stderr)) { console.warn(`[mounts] the mount point ${mp} could not be listed: ${ls.stderr.trim().slice(0, 200)}`); throw MW.refusal('mp_unreadable', { mp }); }
+    if (!ls.ok && !ls.overflow && !/Transport endpoint is not connected/i.test(ls.stderr)) { console.warn(`[mounts] mount ${id}: its mount point could not be listed: ${lsReason(ls.stderr)}`); throw MW.refusal('mp_unreadable', { mp }); }
     const names = ls.ok || ls.overflow ? ls.stdout.split('\n').filter(Boolean) : [];   // r1284 (1): more names than the listing holds = NOT empty (the release mounted over them)
     if (ls.overflow && !names.length) names.push('…');
     const many = ls.overflow ? '+' : '';
@@ -3835,7 +3838,7 @@ class MountManager {
     if (!mv.ok) mv = await moved(await run('sudo', ['-n', 'mv', mp, dest]), { sudo: true });
     if (!mv.ok) throw MW.refusal('mp_not_empty', { mp, names: `${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}` });
     const text = `${mp} held ${names.length}${many} item${names.length === 1 && !many ? '' : 's'} written while the storage was disconnected (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}) — moved to ${dest}. Nothing was deleted; merge them into the storage yourself.`;
-    console.warn(`[mounts] stranded content quarantined: ${text}`);
+    console.warn(`[mounts] mount ${id}: stranded content quarantined: ${names.length}${many} item(s) written while it was disconnected moved from ${mp} to ${dest}`);   // both folders whole (r11931: the person merges them back); the files' own names stay in the notice
     global.__vsEvent?.('mount-stranded-quarantine');
     this.broadcast({ type: 'server-notice', key: `mount-stranded:${dest}`, text, level: 2 });
     // the re-make AFTER the notice (its re-read's S1): the files are already moved, so its failure — no answer included — names where
@@ -3891,7 +3894,7 @@ class MountManager {
       // Lazy unmounts detach asynchronously — give the kernel a beat before
       // the empty-dir sweep. Internal teardowns keep the dir (auto-remount
       // re-creates it anyway, but skipping avoids churn).
-      if (ok && !opts.internal) setTimeout(() => this._cleanupEmptyMountpoint(mp), 1500);
+      if (ok && !opts.internal) setTimeout(() => this._cleanupEmptyMountpoint(mp, id), 1500);
       if (ok && !opts.internal) this.unblockPath(mp);   // r9718 M3: the person's Disconnect took the mount down — the sweep's block ends with it (a park keeps its own)
       this._notify();
       return ok;
@@ -3925,7 +3928,7 @@ class MountManager {
         try {
           for (let i = 0; i < 8 && (await this._daemonAlive(mp, { witness: false })); i++) await new Promise((r) => setTimeout(r, 500));
           if (await this._daemonAlive(mp, { witness: false })) {
-            console.warn(`[mounts] daemon survived lazy unmount of ${mp} — killing it`);
+            console.warn(`[mounts] unmount ${id}: its daemon survived the lazy unmount — killing it`);
             await this._killMountDaemon(mp);
             await new Promise((r) => setTimeout(r, 300));
           }

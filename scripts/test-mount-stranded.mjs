@@ -51,7 +51,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-stranded-'));
   const edit = await P._ensureMountpointDir.call(fake, mp);
   ok(edit === null && gateOf(fs.existsSync(path.join(mp, 'keep.txt'))) && notices.length === 0, 'without {quarantine:true} (mount-point EDIT path) nothing is moved — only connect quarantines');
   const src = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
-  ok((src.match(/_ensureMountpointDir\(mp, \{ quarantine: true \}\)/g) || []).length === 2, 'BOTH connect paths (rclone _mountInner + cephfs) quarantine — a kernel mount would silently SHADOW leftovers');
+  ok((src.match(/_ensureMountpointDir\(mp, \{ quarantine: true, id \}\)/g) || []).length === 2, 'BOTH connect paths (rclone _mountInner + cephfs) quarantine — a kernel mount would silently SHADOW leftovers');
   ok(!/rm -rf|rmSync\([^)]*recursive: true[^)]*\)[^\n]*stranded/.test(src), 'no recursive delete anywhere near the quarantine (never-delete stance)');
 }
 

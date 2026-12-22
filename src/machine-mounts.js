@@ -383,7 +383,7 @@ class MachineMounts {
       // B-574d S-mounts: a person's act awaits its landing in _landed (below — a removal's ONE bound is taken there, r5225); THE BOOT's
       // saves (before the listen) still land at once
       if (boot) W.flushSync([this._file], { waitedBy: `machine-mounts.json: ${why}` });
-    } catch (e) { this.log(`machine-mounts.json: its write could not be asked (${(e && e.code) || (e && e.message) || 'an error'})`); }
+    } catch (e) { this.log(`machine-mounts.json: its write could not be asked (${(e && (e.code || e.name)) || 'an error'})`); }
   }
   /** B-574d S-mounts (lane nl-mounts, 主开发 r12116 / r12117): a person's act on a paired machine's storage AWAITS machine-mounts.json's
    *  landing — the hub's loop is never held for it (the release's flushSync was the census's serving row). THE BOUND is today's (R1):
@@ -769,6 +769,9 @@ class MachineMounts {
     return MW.refusal('push_may_remain', { mountpoint: String(rec.mountpoint || rec.davAddr || rec.folder || '') });
   }
 
+  /** B-ae8c (主开发 r15183): the log handed to a pull's chain — src/device-mount.js holds no record, so its lines name no folder and begin
+   *  with this mount's id */
+  _logOf(rec) { return (line) => this.log(`${rec.id}: ${line}`); }
   /** (主开发 r12394, the table) a push that fails BEFORE its record releases the device's listener of its OWN tunnel port (best-effort: a
    *  machine not reached keeps it until its link ends — no connection through it reaches anything: its door is closed) */
   async _releaseTunnel(hostId, port) { if (!port) return; try { const dm = await this.hosts.deviceBounded(hostId); await dm.reverseUnforward(port); } catch { } }
@@ -829,15 +832,16 @@ class MachineMounts {
   /** 主开发 r12696 M-R: THE PUSH's ACT under its key — mountPush asks the key first; a re-mount holds the key ITSELF from before its undo
    *  (one act of that key: no press slips between the undo and the push) and asks the act alone */
   async _pushAct(hostId, opts, key, folderAbs, kind = 'act') {
-    console.log(`[machine-mounts] push mount request → ${hostId} folder=${opts.folder || '~'} mode=${opts.mode || 'ro'}`);
+    // B-ae8c (主开发 r15183): THE JOURNAL NAMES A MOUNT BY ITS RECORD's ID, never by a folder a person chose; a failure by its code
+    console.log(`[machine-mounts] push mount request → ${hostId}: ${opts.folder && opts.folder !== '~' ? 'a folder' : 'the home folder'}, mode=${opts.mode || 'ro'}`);
     const t0 = Date.now(), act = { recordId: null, answered: false };   // r12418 (a): its record once made; its press answered at the deadline
     try {
       const r = await this._withDeadline(this._lateTold(act, 'push', hostId, folderAbs, this._actHold(key, this._inFlight(hostId, this._mountPushInner(hostId, opts, act)), kind)), MachineMounts.PRESS_DEADLINE_MS, 'push mount', () => { act.answered = true; });   // (r12394 M2 (ii)) the machine's removal waits for it; (r12412 (d)) one act a machine, folder and direction
-      console.log(`[machine-mounts] push mount OK in ${Date.now() - t0}ms → ${r.mountpoint} (${r.method}, ${r.via})`);
+      console.log(`[machine-mounts] push mount ${r.id} OK in ${Date.now() - t0}ms → ${hostId} (${r.method}, ${r.via})`);
       return r;
     } catch (e) {
       if (e && e.code === 'push_goes_on') { console.log(`[machine-mounts] push mount still running after ${Date.now() - t0}ms — the press is answered, the act goes on`); throw e; }   // r12412 (d): no failure yet
-      console.warn(`[machine-mounts] push mount FAILED after ${Date.now() - t0}ms: ${e.message}`);
+      console.warn(`[machine-mounts] push mount FAILED after ${Date.now() - t0}ms → ${hostId}: ${(e && (e.code || e.name)) || 'error'}`);
       global.__vsEvent?.('machine-mount-push-failed', { detail: require('./account-pool-auto.js').journalTextOf(String(e && e.message), 160) });
       throw e;
     }
@@ -981,7 +985,7 @@ class MachineMounts {
       const errs = [];
       for (const rung of rungs) {
         try { await rung.run(); method = rung.method; break; }
-        catch (e) { errs.push(`[${rung.method}] ${String(e.message || e)}`); console.warn(`[machine-mounts] push rung ${rung.method} failed on ${hostId}: ${String(e.message || e).slice(0, 200)}`); }
+        catch (e) { errs.push(`[${rung.method}] ${String(e.message || e)}`); console.warn(`[machine-mounts] push rung ${rung.method} failed on ${hostId}: ${(e && (e.code || e.name)) || 'error'}`); }
       }
       if (!method) throw (errs.length ? new Error(errs.join('\n')) : MW.refusal('no_mount_method'));   // B-af94: the rungs' list is the tools' own text
     }
@@ -1092,16 +1096,16 @@ class MachineMounts {
     const key = MachineMounts.actKey('pull', hostId, String(opts.remotePath || '').replace(/(.)\/+$/, '$1'));   // the remote folder as asked (a '~' spelling and its absolute one: two keys until the act reads the home — named)
     if (this._actKindOf(key) === 'remount') throw MW.refusal('pull_remount_running');   // r12770 (e): a re-mount of this folder runs — told so, never «a mount»
     if (this._actRunning(key)) throw MW.refusal('pull_running');   // 主开发 r12412 (d): a second press while the first still runs — told so by name, nothing started
-    console.log(`[machine-mounts] pull mount request → ${hostId} path=${opts.remotePath || '~'}`);
+    console.log(`[machine-mounts] pull mount request → ${hostId}: ${opts.remotePath && opts.remotePath !== '~' ? 'a folder' : 'its home folder'}`);
     const t0 = Date.now(), act = { recordId: null, answered: false };   // r12418 (a): its record once made or found; its press answered at the deadline
     try {
       const r = await this._withDeadline(this._lateTold(act, 'pull', hostId, String(opts.remotePath || ''), this._actHold(key, this._inFlight(hostId, this._mountPullInner(hostId, opts, act)))), MachineMounts.PRESS_DEADLINE_MS, 'pull mount', () => { act.answered = true; });   // (r12394 M2 (ii)) the machine's removal waits for it; (r12412 (d)) one act a machine, folder and direction
-      console.log(`[machine-mounts] pull mount OK in ${Date.now() - t0}ms → ${r.mountpoint}`);
+      console.log(`[machine-mounts] pull mount ${r.id} OK in ${Date.now() - t0}ms → ${hostId}`);
       return r;
     } catch (e) {
-      if (e && (e.code === 'mount_removed' || e.code === 'mount_point_in_use' || e.code === 'mount_point_nested' || e.code === 'mount_point_releasing' || e.code === 'mount_point_unchecked' || e.code === 'mount_point_add_unchecked')) { console.log(`[machine-mounts] pull mount request ended after ${Date.now() - t0}ms: ${e.message}`); throw e; }   // the person's own removal, a folder refused by name: no failure event
+      if (e && (e.code === 'mount_removed' || e.code === 'mount_point_in_use' || e.code === 'mount_point_nested' || e.code === 'mount_point_releasing' || e.code === 'mount_point_unchecked' || e.code === 'mount_point_add_unchecked')) { console.log(`[machine-mounts] pull mount request ended after ${Date.now() - t0}ms → ${hostId}: ${e.code}`); throw e; }   // the person's own removal, a folder refused by name: no failure event
       if (e && e.code === 'pull_goes_on') { console.log(`[machine-mounts] pull mount still being added after ${Date.now() - t0}ms — the press is answered, the act goes on`); throw e; }   // r12412 (d): no failure yet
-      console.warn(`[machine-mounts] pull mount FAILED after ${Date.now() - t0}ms: ${e.message}`);
+      console.warn(`[machine-mounts] pull mount FAILED after ${Date.now() - t0}ms → ${hostId}: ${(e && (e.code || e.name)) || 'error'}`);
       global.__vsEvent?.('machine-mount-pull-failed', { detail: require('./account-pool-auto.js').journalTextOf(String(e && e.message), 160) });
       throw e;
     }
@@ -1226,7 +1230,7 @@ class MachineMounts {
       // B-fcc7 (adversarial r1 #2): release what the LAST chain left FIRST, before the machine is asked anything — a heal that
       // fails (an ssh machine unreachable: _online() is always true for ssh; a folder server refused) never leaves the old FUSE
       // entry for the next try five minutes on
-      await DM.releaseStale(rec.mountpoint, { log: this.log, held: heldChild });   // B-323e: a stuck unmount child's end, asked of /proc
+      await DM.releaseStale(rec.mountpoint, { log: this._logOf(rec), held: heldChild });   // B-323e: a stuck unmount child's end, asked of /proc
       if (this._pullErrors && this._pullErrors.delete(rec.id)) this._notify();   // cure 2: the folder IS released now — its words go, whatever the mount does next
       const device = await this.hosts.deviceBounded(rec.hostId, 10000); // ssh: daemon over --stdio; dial: the dialed-in link
       // normalize a stored trailing slash so an EXISTING record (minted before
@@ -1236,7 +1240,7 @@ class MachineMounts {
       let entry = null;
       const h = await DM.deviceFolderMount({
         device, remotePath, mountpoint: rec.mountpoint,
-        rcloneBin: this.rcloneBin(), log: this.log, preCleaned: true, heldChild,   // B-323e: the witness of a child whose end may never be heard
+        rcloneBin: this.rcloneBin(), log: this._logOf(rec), preCleaned: true, heldChild,   // B-323e: the witness of a child whose end may never be heard
         canRelease: () => !this._otherHolds(rec),   // B-844b: a pull removed and added again on this folder — the new record's mount stays
         // B-fcc7: its rclone exited — the mount point is already released (lazy unmount); the row says so at once, the
         // sweep's pending branch remounts while the machine is linked (only THIS chain's entry: a newer one is left alone).
@@ -1260,7 +1264,7 @@ class MachineMounts {
       for (const f of pullLiveListeners) { try { f(rec.mountpoint); } catch { } }   // B-fcc7 (read 6): who skipped the folder while it was away writes now
       if (this._pullErrors && this._pullErrors.delete(rec.id)) this._notify();
       this._pullFailedAt?.delete(rec.id);   // r6/r7: landed — no failed try pending
-      this.log(`pull mount up: ${rec.hostId}:${rec.remotePath} → ${rec.mountpoint}`);
+      this.log(`pull mount ${rec.id} up: a folder of ${rec.hostId}`);
     } catch (e) {
       // the cure (the readers' 1): a release that HUNG is SAID where the row is read (list().error), once, and the record
       // leaves the mounting set (the finally) so the next check may try again — never a silent forever-«mounting»
@@ -1506,7 +1510,7 @@ class MachineMounts {
     let changed = false;
     for (const [id, h] of next) {
       const was = this._held.get(id);
-      if (!was || was.words !== h.words) { changed = true; const rec = pulls.find((m) => m.id === id); this.log(`pull mount ${rec && rec.mountpoint}: held — ${h.words}`); }
+      if (!was || was.words !== h.words) { changed = true; this.log(`pull mount ${id}: held — ${h.code}, by pull mount ${h.otherId}`); }
       (this._pullErrors = this._pullErrors || new Map()).set(id, h.words);
       (this._pullErrorCodes = this._pullErrorCodes || new Map()).set(id, { words: h.words, code: h.code, params: h.params });
     }
@@ -1539,7 +1543,7 @@ class MachineMounts {
           await this._up(rec);
         };
         heal().then(() => this._notify())
-          .catch((e) => this.log(`pull mount heal failed (${rec.mountpoint}): ${e.message}`));
+          .catch((e) => this.log(`pull mount ${rec.id}: its heal failed — ${(e && (e.code || e.name)) || 'error'}`));
       } else if (rec.tunnelPort) {
         const lp = this.localPort();
         if (!lp) continue;
@@ -1554,7 +1558,7 @@ class MachineMounts {
             // a single failed re-own must not strand the tunnel (review finding)
             this._pushTunnelOwned.delete(rec.id);
             this._pushRetryAt.delete(rec.id);
-            this.log(`push tunnel re-own failed (:${rec.tunnelPort}): ${e.message}`);
+            this.log(`push tunnel re-own failed (:${rec.tunnelPort}) on ${rec.hostId}: ${(e && (e.code || e.name)) || 'error'}`);
           });
       }
     }
@@ -1736,7 +1740,7 @@ class MachineMounts {
       const at = this._probingAt && this._probingAt.get(rec.id);
       if (at && Date.now() - at > PROBE_STUCK_MS && !(this._probeSaid = this._probeSaid || new Set()).has(rec.id)) {
         this._probeSaid.add(rec.id); this._bare.delete(rec.id);
-        this.log(`pull mount ${rec.mountpoint}: its folder's check (ls -A) has not ended in ${Math.round(PROBE_STUCK_MS / 1000)} s — the folder is not judged until it ends`);
+        this.log(`pull mount ${rec.id}: its folder's check (ls -A) has not ended in ${Math.round(PROBE_STUCK_MS / 1000)} s — the folder is not judged until it ends`);
       }
       return this._bare.get(rec.id) || null;
     }
@@ -1768,7 +1772,7 @@ class MachineMounts {
       const live = this._live.get(rec.id);
       if (!live) continue;
       this._live.delete(rec.id); n++;
-      this.log(`pull mount ${rec.mountpoint}: its machine went offline — unmounted until it is back`);
+      this.log(`pull mount ${rec.id}: its machine went offline — unmounted until it is back`);
       let td; try { td = Promise.resolve(live.teardown()).catch(() => { }); } catch { td = Promise.resolve(); }   // its sync part starts the lazy unmount (released())
       // B-fcc7 (read 5): probed once its LAZY UNMOUNT ended — never after the whole teardown, whose unserveFolder rides the dead link
       Promise.resolve((typeof live.released === 'function' && live.released()) || td).catch(() => { }).then(() => this._probeBare(rec)).catch(() => { });
@@ -1838,7 +1842,7 @@ class MachineMounts {
     let prev = Promise.resolve();
     for (const rec of offline) {
       const key = this._markKey(rec);   // B-844b: the REAL path
-      const p = prev.then(() => DM.releaseStale(rec.mountpoint, { log: this.log, held: heldChild })).then(() => { if (!this._held.has(rec.id) && this._pullErrors && this._pullErrors.delete(rec.id)) this._notify(); }).catch((e) => {   // read 2: a held record's words stay
+      const p = prev.then(() => DM.releaseStale(rec.mountpoint, { log: this._logOf(rec), held: heldChild })).then(() => { if (!this._held.has(rec.id) && this._pullErrors && this._pullErrors.delete(rec.id)) this._notify(); }).catch((e) => {   // read 2: a held record's words stay
         if (e && e.code === 'unmount_hung' && !this._held.has(rec.id) && this._state.mounts.some((m) => m.id === rec.id)) { this._sayCode(rec.id, e); (this._pullErrors = this._pullErrors || new Map()).set(rec.id, e.message); this._notify(); }
       });
       this._releasing.set(key, p);
@@ -1897,7 +1901,7 @@ class MachineMounts {
     // lift: unknown to the sweep) are revoked now, by their owner (the un-pairing asked revokeHeldFor first: the token store reads)
     if (this._state.tornAt) {
       const referenced = new Set(this._state.mounts.filter((m) => m.dir === 'push').map((m) => m.tokenId));
-      for (const t of this.mountTokens?.list?.() || []) if (t.kind === 'reverse-mount' && t.owner === hostId && !referenced.has(t.id)) { try { this.mountTokens.revoke(t.id); } catch (e) { this.log(`a token of the removed machine ${hostId} was not revoked: ${(e && e.message) || e}`); } }
+      for (const t of this.mountTokens?.list?.() || []) if (t.kind === 'reverse-mount' && t.owner === hostId && !referenced.has(t.id)) { try { this.mountTokens.revoke(t.id); } catch (e) { this.log(`a token of the removed machine ${hostId} was not revoked: ${(e && (e.code || e.name)) || 'error'}`); } }
     }
     return sides;
   }
@@ -1942,7 +1946,7 @@ class MachineMounts {
       } catch { mounted = null; }
       if (mounted === null && !win) continue; // probe itself failed — no verdict
       const was = this._pushDown.has(rec.id);
-      if (win) { /* a Windows row: no verdict */ } else if (!mounted && !was) { this._pushDown.add(rec.id); this.log(`push mount ${rec.mountpoint} is GONE on the machine (umounted there?)`); this._notify(); }
+      if (win) { /* a Windows row: no verdict */ } else if (!mounted && !was) { this._pushDown.add(rec.id); this.log(`push mount ${rec.id} is GONE on ${rec.hostId} (umounted there?)`); this._notify(); }
       else if (mounted && was) { this._pushDown.delete(rec.id); this._notify(); }
       // Tunnel liveness (review finding): the mount-table probe above is
       // structurally blind to a dead reverse-forward — the machine-side
@@ -1974,7 +1978,7 @@ class MachineMounts {
                 this._pushRetryAt.delete(rec.id);
                 this.log(`push tunnel re-owned (:${rec.tunnelPort}) on ${rec.hostId}`);
               }
-            } catch (e) { this.log(`push tunnel re-own failed (:${rec.tunnelPort}): ${e.message}`); }
+            } catch (e) { this.log(`push tunnel re-own failed (:${rec.tunnelPort}) on ${rec.hostId}: ${(e && (e.code || e.name)) || 'error'}`); }
           }
         }
       }
@@ -1987,7 +1991,7 @@ class MachineMounts {
       if (lr.ok === null) continue;   // ls could not start: no verdict (the old read threw out of the sweep — never a teardown)
       const responsive = lr.ok;
       if (!responsive) {
-        this.log(`pull mount ${rec.mountpoint} hung — remounting`);
+        this.log(`pull mount ${rec.id} hung — remounting`);
         try { await h.teardown(); } catch {}
         this._live.delete(id);
         this._up(rec).then(() => this._notify()).catch(() => {});

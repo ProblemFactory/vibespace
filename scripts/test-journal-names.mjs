@@ -60,6 +60,8 @@
 // entry of its file; every other address line is a row of the table, its cut its lane's.
 // AND r15041 / r15051, A PERSON'S OWN SENTENCE: the closed list gains a request body's note, text, message or prompt (SENTENCE_RE), its
 // SIZE no hit; and a SEAM OF ONE FILE may be an arrow bound once (the pool engine's sayNobody, whose calls no rule read).
+// AND r15183, A MOUNT'S FOLDER: the closed list gains a mount's folder on either machine (a record's mountpoint, remotePath, customPath, a
+// push's opts.folder — MOUNT_FOLDER_RE) and the short name mp printed WHOLE; a line naming a folder LEFT on disk is KEPT (FOLDER_KEPT).
 // AND 主开发 r13006, THE FIRST CUT OF AN ERROR'S MESSAGE: the runtime's own words for text it could not parse quote that text (a store
 // file's or a reply's own words, a person's among them) and no door masks words. THE LAW: an error reaches the journal by its code, else
 // its own name, never its message. A journal line printing a .message from a catch whose try block parses JSON (JSON.parse read as code)
@@ -200,6 +202,16 @@ const ADDRESS_RE = /\b(?:lanTarget|targetHost|typedHost|remoteHost)\b|\btarget\.
  *  printed beside a size is still the sentence. Its bound: a body taken apart first (const { note } = req.body), a body under another
  *  name, a size after another call (x.trim().length, read as the sentence). */
 const SENTENCE_RE = /(?<!\bbyteLength\(\s*(?:String\(\s*)?(?:[\w$]+\??\.)?)\bbody\??\.(?:note|text|message|prompt)\b(?!(?:\s*(?:\|\||\?\?)\s*"")?\s*\)*\s*\??\.length\b)/;
+/** 主开发 r15183 (B-ae8c, lane bl-storage): A MOUNT'S FOLDER — where a storage or a machine's folder is mounted, and the folder it shows: a
+ *  person picks it, or it is made of the name a person gave. Read by the words the records keep it under (mountpoint, remotePath,
+ *  customPath) and a push's opts.folder; never an object key or a call. ITS SHORT NAME mp is read only as a WHOLE printed value or bare
+ *  argument (MOUNT_SHORT_RE, no entry of FIELDS): other files bind mp to other things (the pool engine's pressed member), and a mount's
+ *  words made from it (mount-health-watch's placeWords(mp)) name no folder. Its bounds: a folder computed where it is printed
+ *  (this.pathOf(m)), one under another name (dest, abs, a text built first, e.params.mp), a line said through a chosen writer
+ *  ((say || …)(…)) or an argument of a named one (sayAsleep(say, …)). */
+const MOUNT_FIELD = 'a mount\'s folder';
+const MOUNT_FOLDER_RE = /\.(?:mountpoint|remotePath|customPath)\b|(?<![\w$.])(?:mountpoint|remotePath|customPath)(?![\w$])(?!\(|\s*:)|\bopts\.folder\b/;
+const MOUNT_SHORT_RE = /^mp$/;
 const FIELDS = Object.freeze([
   ['conversation name/title', /\b(?:session|sess|s|entry|conv|conversation|target)\.(?:name|title)\b|\bsessionName\b/],
   ['machine name', /\b(?:h|host|hostRec|remote|peer|machine|hostEntry)\.(?:name|label)\b|\bhostName\b/],
@@ -214,6 +226,7 @@ const FIELDS = Object.freeze([
   ['an id built from an address', /\b(?:emailKey|keyOfEmail|loginName|lookupName|fileOfEmail|emailFile)\b/],
   [ADDRESS_FIELD, ADDRESS_RE],
   ['a person\'s own sentence', SENTENCE_RE],
+  [MOUNT_FIELD, MOUNT_FOLDER_RE],
 ]);
 const NAME_PART = '(?:name|label|title|display|displayName|nick|nickname)';
 const NAME_SHAPED = /^(?:who|name|label|title|display|displayName|nick|nickname)$/;   // a BARE name-shaped value (who too)
@@ -482,6 +495,12 @@ const ADDRESS_KEPT = Object.freeze({
   'src/server/instance-url.js': Object.freeze({ 'state.url': Object.freeze({ lines: 1, why: "the instance's own published address, the hub's own, in its own journal on that machine (主开发 r12938)" }) }),
   'src/usage-hold-road.js': Object.freeze({ host: Object.freeze({ lines: 2, why: "the hold's machine by its registry id (a field called host)" }) }),
 });
+/** 主开发 r15183 by r11931 (B-ae8c, lane bl-storage): A FOLDER KEPT IN A LINE — the same law as an address kept: the hit goes when every
+ *  part carrying the folder is an entry of its file, met exactly as many times as it admits. ONE row: a second only by a ruling. */
+const FOLDER_KEPT = Object.freeze({
+  'src/mounts.js': Object.freeze({ mp: Object.freeze({ lines: 2, why: "a leftover mount folder the hub could not remove after its retries, and the folder whose stranded files were moved beside it: each stays on the disk, and the person who removes or merges it needs its whole path (主开发 r11931); the two copying doors mask a path under a home" }) }),
+});
+const folderMet = new Map();   // «file part» → how many times a kept folder was met (filled by judgeText)
 /** 主开发 r12933 / r12938: AN ORIGIN THAT IS A KIND (where a thing came from: a closed set of words the code itself assigns) is no
  *  address — a READ of the census, declared with its set and PROVED: the literals assigned to an origin in its files (and, for a
  *  parameter, the literal every call of its function hands) are exactly its words — a word more or gone, or a call handing a name, is
@@ -822,7 +841,7 @@ function judgeText(text, opts = {}) {   // the reader's switch (READ) holds for 
   const before = READ; READ = opts.read || READ_ALL;
   try { return judgeWith(text, opts); } finally { READ = before; }
 }
-function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, codeMembers = CODE_NAME_MEMBERS, notSeams = NOT_A_SEAM, declHere = DECLARED_HERE, fileSeams = FILE_SEAMS, kept = ADDRESS_KEPT, kinds = KIND_PARTS } = {}) {   // the two options are the r12017 RED controls' readers alone
+function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNames = CODE_NAME_HELPERS, codeCalls = CODE_NAME_CALLS, codeMembers = CODE_NAME_MEMBERS, notSeams = NOT_A_SEAM, declHere = DECLARED_HERE, fileSeams = FILE_SEAMS, kept = ADDRESS_KEPT, kinds = KIND_PARTS, keptFolders = FOLDER_KEPT } = {}) {   // the two options are the r12017 RED controls' readers alone
   const L = String(text).split('\n'), out = { hits: {}, unseen: {}, at: [], blind: [] }, add = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const starts = [0];
   for (const l of L.slice(0, -1)) starts.push(starts[starts.length - 1] + l.length + 1);
@@ -1035,21 +1054,29 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
       const hits = FIELDS.filter(([, rx]) => rx.test(vals)).map(([f]) => f);
       if (HELP_G) for (const hm of vals.matchAll(HELP_G)) for (const f of helpers.get(hm[1])) if (!hits.includes(f)) hits.push(f);   // RULE 1
       if (KEYS) for (const km of vals.matchAll(KEYS)) for (const f of keys.get(km[1])) if (!hits.includes(f)) hits.push(f);           // its extension
+      // r15183 A MOUNT'S FOLDER under its short name: a whole printed value or a bare argument, never a word inside one
+      if (!hits.includes(MOUNT_FIELD) && parts.concat(bareArgs).some((x) => MOUNT_SHORT_RE.test(x.trim()))) hits.push(MOUNT_FIELD);
       // r12938 THE ADDRESS CLASS — read BEFORE the name word and the blind shapes, so a line it admits reads as before: each part (and
       // bare argument) whose OWN printed code (a template inside it is its own part) or followed value carries an address is a carrier;
-      // the hit goes when every carrier is an entry of its file — a kept part, a kind's part, a code-name call — within what it admits
-      if (file && hits.includes(ADDRESS_FIELD)) {
-        const carries = (x) => ADDRESS_RE.test(x) || (HELP_G !== null && [...x.matchAll(HELP_G)].some((hm) => helpers.get(hm[1]).includes(ADDRESS_FIELD)))
-          || (KEYS !== null && [...x.matchAll(KEYS)].some((km) => keys.get(km[1]).includes(ADDRESS_FIELD)));
+      // the hit goes when every carrier is an entry of its file — a kept part, a kind's part, a code-name call — within what it admits.
+      // r15183: a mount's folder by the same loop, its one table the folders kept
+      for (const [FIELD, holds, tables] of [
+        [ADDRESS_FIELD, (x) => ADDRESS_RE.test(x), [[kept[file] || {}, addressMet, (v) => v.lines], [kinds[file] || {}, addressMet, (v) => v], [codeCalls[file] || {}, codeCallMet, (v) => v.calls]]],
+        [MOUNT_FIELD, (x, whole) => MOUNT_FOLDER_RE.test(x) || MOUNT_SHORT_RE.test(whole), [[keptFolders[file] || {}, folderMet, (v) => v.lines]]],
+      ]) {
+        if (!file || !hits.includes(FIELD)) continue;
+        const carries = (x, whole) => holds(x, whole) || (HELP_G !== null && [...x.matchAll(HELP_G)].some((hm) => helpers.get(hm[1]).includes(FIELD)))
+          || (KEYS !== null && [...x.matchAll(KEYS)].some((km) => keys.get(km[1]).includes(FIELD)));
         const carriers = [];
         for (const rp of new Set(rawParts.concat(bareArgs.filter((a) => !rawParts.includes(a))))) {
           let own = READ.parts ? ownCode(rp) : rp;
           if (READ.test) own = printedOf(own);
+          const whole = own.trim();
           if (followed.has(rp.trim())) own += ' ' + followed.get(rp.trim());
-          if (carries(own)) carriers.push(rp.replace(/\s+/g, ''));
+          if (carries(own, whole)) carriers.push(rp.replace(/\s+/g, ''));
         }
         const admitOf = (k) => {
-          for (const [t, met, n] of [[kept[file] || {}, addressMet, (v) => v.lines], [kinds[file] || {}, addressMet, (v) => v], [codeCalls[file] || {}, codeCallMet, (v) => v.calls]]) {
+          for (const [t, met, n] of tables) {
             const kk = Object.keys(t).find((x) => x.replace(/\s+/g, '') === k);
             if (kk !== undefined) return { met, at: `${file} ${kk}`, n: n(t[kk]) || 0 };
           }
@@ -1058,7 +1085,7 @@ function judgeWith(text, { literals = LITERAL, each = true, file = null, codeNam
         const adm = carriers.map(admitOf);
         if (carriers.length && adm.every((a) => a !== null && (a.met.get(a.at) || 0) < a.n)) {
           for (const a of new Map(adm.map((x) => [x.at, x])).values()) a.met.set(a.at, (a.met.get(a.at) || 0) + 1);
-          hits.splice(hits.indexOf(ADDRESS_FIELD), 1);
+          hits.splice(hits.indexOf(FIELD), 1);
         }
       }
       // RULE 3: a name word — a hit of its own field on a line no other field holds (a line already a hit is counted once, r11577 (2b): its
@@ -1236,6 +1263,9 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   // 主开发 r12938: THE ADDRESS CLASS'S TABLES, each entry met exactly as many times as it admits; each kind proved by its code's literals
   const keptOff = Object.entries(ADDRESS_KEPT).flatMap(([f, ps]) => Object.entries(ps).filter(([k, e]) => (addressMet.get(`${f} ${k}`) || 0) !== e.lines).map(([k, e]) => `${f} ${k}: admits ${e.lines}, met ${addressMet.get(`${f} ${k}`) || 0}`));
   ok(Object.keys(ADDRESS_KEPT).length > 0 && keptOff.length === 0, `THE ADDRESSES KEPT (r12938), ${Object.values(ADDRESS_KEPT).reduce((a, ps) => a + Object.keys(ps).length, 0)} counted, each met by the class exactly as many times as it admits: ${Object.entries(ADDRESS_KEPT).map(([f, ps]) => Object.entries(ps).map(([k, e]) => `${f} ${k} (${e.lines}) — ${e.why}`).join('; ')).join('; ')}`, keptOff);
+  // 主开发 r15183: THE FOLDER KEPT — one row, met exactly as many times as it admits
+  const folderOff = Object.entries(FOLDER_KEPT).flatMap(([f, ps]) => Object.entries(ps).filter(([k, e]) => (folderMet.get(`${f} ${k}`) || 0) !== e.lines).map(([k, e]) => `${f} ${k}: admits ${e.lines}, met ${folderMet.get(`${f} ${k}`) || 0}`));
+  ok(Object.values(FOLDER_KEPT).reduce((a, ps) => a + Object.keys(ps).length, 0) === 1 && folderOff.length === 0, `A FOLDER KEPT IN A LINE (r15183 by r11931), one row (a second only by a ruling), met by the census exactly as many times as it admits: ${Object.entries(FOLDER_KEPT).map(([f, ps]) => Object.entries(ps).map(([k, e]) => `${f} ${k} (${e.lines}) — ${e.why}`).join('; ')).join('; ')}`, folderOff);
   const readRepo = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { return null; } };
   const kindOff = Object.entries(KIND_PARTS).flatMap(([f, ps]) => Object.entries(ps).filter(([k, n]) => (addressMet.get(`${f} ${k}`) || 0) !== n).map(([k, n]) => `${f} ${k}: admits ${n}, met ${addressMet.get(`${f} ${k}`) || 0}`));
   const proofs = Object.entries(ORIGIN_KINDS).map(([name, k]) => { const pr = kindProof(k, { read: readRepo, files: census.list }), want = [...k.words].sort(); return { name, proved: JSON.stringify(pr.found) === JSON.stringify(want) && pr.bad.length === 0, found: pr.found, want, bad: pr.bad }; });
@@ -1251,7 +1281,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'conversation name/title': '${s.title}', 'machine name': '${h.name}', 'profile label': '${profile.label}', 'storage (account) name': '${account.name}',
     'a name looked up by id': '${nameOf(key)}', 'a person address': '${user.email}', 'Task Group title': '${group.title}',
     'channel conversation title': '${thread.title}', 'mount name': '${mount.name}', 'a folder a person chose': '${cwd}', 'an id built from an address': '${emailKey}',
-    [ADDRESS_FIELD]: '${rec.publicUrl}', 'a person\'s own sentence': '${req.body.note}',
+    [ADDRESS_FIELD]: '${rec.publicUrl}', 'a person\'s own sentence': '${req.body.note}', [MOUNT_FIELD]: '${rec.mountpoint}',   // stale-pins: kept — a planted spelling
   };
   const wrong = Object.entries(planted).filter(([field, v]) => !(one(`console.log(${W}[x] ${v}${W});\n`).hits[field] === 1));
   ok(wrong.length === 0 && Object.keys(planted).length === FIELDS.length, `PLANTED: each of the ${FIELDS.length} fields of the closed list, planted once, is counted in its field`, wrong);
@@ -1493,6 +1523,59 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
     'each of the nine anchors found once in its product file': offAnchors.length === 0,
   };
   const r15041Bad = Object.entries(r15041).filter(([, v]) => !v).map(([k]) => k).concat(offAnchors);
+  // B-ae8c (主开发 r15183, lane bl-storage): A MOUNT'S FOLDER — each spelling, what is none, the folder kept, and the release's own lines
+  // put back in copies of the three product files, each counted where it stood
+  const mnt = (v) => one(`function f(req) {\n  console.log(${W}[x] ${v}${W});\n}\n`).hits[MOUNT_FIELD] || 0;
+  const FK = (f) => ({ [f]: { mp: { lines: 1, why: 'planted' } } }), LEFT = `console.warn(${W}[x] a folder left: \${mp} (\${code})${W});\n`;
+  const keptIn = (f, text, table = FK(f)) => judgeText(text, { file: f, keptFolders: table });
+  const keptClean = keptIn('k1.js', LEFT), keptTwice = keptIn('k2.js', LEFT + LEFT), keptUnnamed = keptIn('k3.js', LEFT, FK('k1.js'));
+  const keptBeside = keptIn('k4.js', `console.warn(${W}[x] a folder left: \${mp} of \${rec.remotePath}${W});\n`), keptHop = keptIn('k5.js', `const where = rec.mountpoint;\nconsole.warn(${W}[x] \${where}: a folder left: \${mp}${W});\n`);
+  const anchors0 = offAnchors.length;
+  const machineWas = back('src/machine-mounts.js', [
+    ["${opts.folder && opts.folder !== '~' ? 'a folder' : 'the home folder'}, mode=", "folder=${opts.folder || '~'} mode="],   // stale-pins: kept — the release's line, put back as the red
+    ['push mount ${r.id} OK in ${Date.now() - t0}ms → ${hostId} (', 'push mount OK in ${Date.now() - t0}ms → ${r.mountpoint} ('],   // stale-pins: kept — the release's line, put back as the red
+    ["${opts.remotePath && opts.remotePath !== '~' ? 'a folder' : 'its home folder'}`", "path=${opts.remotePath || '~'}`"],   // stale-pins: kept — the release's line, put back as the red
+    ['pull mount ${r.id} OK in ${Date.now() - t0}ms → ${hostId}`', 'pull mount OK in ${Date.now() - t0}ms → ${r.mountpoint}`'],   // stale-pins: kept — the release's line, put back as the red
+    ['pull mount ${rec.id} up: a folder of ${rec.hostId}`', 'pull mount up: ${rec.hostId}:${rec.remotePath} → ${rec.mountpoint}`'],   // stale-pins: kept — the release's line, put back as the red
+    ['pull mount ${id}: held — ${h.code}, by pull mount ${h.otherId}`', 'pull mount ${rec && rec.mountpoint}: held — ${h.words}`'],   // stale-pins: kept — the release's line, put back as the red
+    ["pull mount ${rec.id}: its heal failed — ${(e && (e.code || e.name)) || 'error'}`", 'pull mount heal failed (${rec.mountpoint}): ${e.message}`'],   // stale-pins: kept — the release's line, put back as the red
+    ["pull mount ${rec.id}: its folder's check (ls -A)", "pull mount ${rec.mountpoint}: its folder's check (ls -A)"],   // stale-pins: kept — the release's line, put back as the red
+    ['pull mount ${rec.id}: its machine went offline', 'pull mount ${rec.mountpoint}: its machine went offline'],   // stale-pins: kept — the release's line, put back as the red
+    ['push mount ${rec.id} is GONE on ${rec.hostId} (', 'push mount ${rec.mountpoint} is GONE on the machine ('],   // stale-pins: kept — the release's line, put back as the red
+    ['pull mount ${rec.id} hung — remounting', 'pull mount ${rec.mountpoint} hung — remounting'],   // stale-pins: kept — the release's line, put back as the red
+  ]);
+  const deviceWas = back('src/device-mount.js', [
+    ['pull mount: ended its stale daemon ${id.pid}', 'pull mount ${mountpoint}: ended its stale daemon ${id.pid}'],   // stale-pins: kept — the release's line, put back as the red
+    ['held file(s) may read stale', 'held file(s) under ${mountpoint} may read stale'],   // stale-pins: kept — the release's line, put back as the red
+    ['answers again — the mount refreshes every', 'answers again — ${mountpoint} refreshes every'],   // stale-pins: kept — the release's line, put back as the red
+    ['pull refresh stopped: its rclone exited (', 'pull refresh stopped: rclone for ${mountpoint} exited ('],   // stale-pins: kept — the release's line, put back as the red
+    ["`the device's folder is mounted (device:", '`device folder ${remotePath} mounted at ${mountpoint} (device:'],   // stale-pins: kept — the release's line, put back as the red
+  ]);
+  folderMet.delete('src/mounts.js mp');   // the census met it: the copy is read afresh, its first two lines of the short name admitted
+  const mountsWas = back('src/mounts.js', [
+    ['mount ${m.id}: a stale daemon still on its mount point at mount time', 'stale daemon still on ${mp} at mount time'],   // stale-pins: kept — the release's line, put back as the red
+    ['mount ${id}: rclone refused its non-empty mount point — isolating', 'rclone refused the non-empty mount point ${mp} — isolating'],   // stale-pins: kept — the release's line, put back as the red
+    ['mount ${id}: its ${r} daemon (never mounted) — killed', '${r} daemon on ${mp} (never mounted) — killed'],   // stale-pins: kept — the release's line, put back as the red
+    ["unmount ${m.id}: its finish threw (${(e && (e.code || e.name)) || 'error'})", 'unmount of ${mp}: its finish threw (${(e && e.message) || e})'],   // stale-pins: kept — the release's line, put back as the red
+    ['mount ${id}: removed its leftover mountpoint dir', 'removed leftover mountpoint dir ${mp}'],   // stale-pins: kept — the release's line, put back as the red
+    ['mount ${id}: its mount point could not be listed: ${lsReason(ls.stderr)}', 'the mount point ${mp} could not be listed: ${ls.stderr.trim().slice(0, 200)}'],   // stale-pins: kept — the release's line, put back as the red
+    ['unmount ${id}: its daemon survived the lazy unmount', 'daemon survived lazy unmount of ${mp}'],   // stale-pins: kept — the release's line, put back as the red
+  ]);
+  const r15183 = {
+    'a mount\'s folder by each word its record keeps it under, whole, behind ?., with a fallback, a push\'s opts.folder, the short name mp, joined by +, handed bare and followed one hop is a hit': [
+      '${rec.mountpoint}', '${m?.remotePath || \'~\'}', '${m.customPath}', '${mountpoint}', '${rec && rec.mountpoint}', '${opts.folder || \'~\'}', '${mp}',   // stale-pins: kept — a planted spelling
+    ].every((v) => mnt(v) === 1) && ['console.log(\'[x] \' + rec.mountpoint);', 'console.log(\'[x] \' + mp);', 'console.log(\'[x]\', mp);', `const where = rec.mountpoint; console.log(${W}[x] \${where}${W});`].every((b) => sentBare(b).hits[MOUNT_FIELD] === 1),
+    'a test of it, an object key, a call of that name, words made from mp and an id are none': [
+      '${opts.folder && opts.folder !== \'~\' ? \'a folder\' : \'the home folder\'}', '${rec.mountpoint ? \'a folder\' : \'none\'}', '${words({ mountpoint: 1 })}', '${mountpoint(rec)}', '${placeWords(mp)}', '${rec.id}',
+    ].every((v) => mnt(v) === 0),
+    'a folder KEPT reads clean in its file, met once; RED: a second line of it, a file the table does not name, a second folder on its line, a name followed to a folder beside it': same(keptClean, EMPTY) && folderMet.get('k1.js mp') === 1 && keptTwice.hits[MOUNT_FIELD] === 1 && keptUnnamed.hits[MOUNT_FIELD] === 1 && keptBeside.hits[MOUNT_FIELD] === 1 && keptHop.hits[MOUNT_FIELD] === 1 && !folderMet.get('k3.js mp') && !folderMet.get('k4.js mp') && !folderMet.get('k5.js mp'),
+    'RED: machine-mounts\' eleven lines as the release printed them': machineWas.hits[MOUNT_FIELD] === 11,
+    'RED: device-mount\'s five lines a log call prints, as the release printed them (its asleep and unmount lines go through a named or chosen writer: the field\'s bound)': deviceWas.hits[MOUNT_FIELD] === 5,
+    'RED: mounts\' seven lines as the release printed them, beside the two the table keeps (it admits two lines of the short name, never nine)': mountsWas.hits[MOUNT_FIELD] === 7 && folderMet.get('src/mounts.js mp') === 2,
+    'each of the twenty-three anchors found once in its product file': offAnchors.length === anchors0,
+  };
+  const r15183Bad = Object.entries(r15183).filter(([, v]) => !v).map(([k]) => k).concat(offAnchors.slice(anchors0));
+  const r15183Met = [machineWas, deviceWas, mountsWas].map((j) => `${j.hits[MOUNT_FIELD] || 0} at ${j.at.filter((x) => x.startsWith(MOUNT_FIELD)).map((x) => x.split(':').pop()).join(', ')}`);
   // 主开发 r14803 (2) / r14812 (C): AN ERROR BY ITS MESSAGE — each form counted, each with its RED copy of the reader without it; what
   // is never counted; once a line; the ceilings: a rise RED, a fall not laid down GREEN, a file with no row RED, the sum above the pin RED
   const EL = (src, offRead) => judgeText(src, offRead ? { read: { ...READ_ALL, [offRead]: false } } : {}).errLines.size;
@@ -1646,6 +1729,7 @@ function tableFindings(census, table, ratchet = JOURNAL_NAMES_RATCHET, lanes = L
   ok(r14762Bad.length === 0, `PLANTED (r14762): ${Object.keys(r14762).join('; ')}`, r14762Bad);
   ok(r14758Bad.length === 0, `PLANTED (r14758 (a)): ${Object.keys(r14758).join('; ')}`, r14758Bad);
   ok(r15041Bad.length === 0, `PLANTED (r15041 / r15051): ${Object.keys(r15041).join('; ')}`, r15041Bad);
+  ok(r15183Bad.length === 0, `PLANTED (r15183): ${Object.keys(r15183).join('; ')}`, { bad: r15183Bad, met: r15183Met });
   ok(r14812Bad.length === 0, `PLANTED (r14803 (2) / r14812): ${Object.keys(r14812).join('; ')}`, r14812Bad);
   ok(r12027Bad.length === 0, `PLANTED (r12027): ${Object.keys(r12027).join('; ')}`, r12027Bad);
   ok(r12017Bad.length === 0, `PLANTED (r12017): ${Object.keys(r12017).join('; ')}`, r12017Bad);
