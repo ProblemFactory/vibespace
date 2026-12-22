@@ -183,7 +183,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     a.n += gone.length; a.seq = (Number(a.seq) || 0) + gone.length;
     if (!a.anon) {
       a.oldestTs = Math.min(Number(a.oldestTs) || oldest, oldest);
-      for (const e of gone) { const nm = String((e && (e.fromName || e.source)) || 'unknown').slice(0, 80); if (!a.from.includes(nm) && a.from.length < 3) a.from.push(nm); }
+      for (const e of gone) { const nm = String((e && (e.fromName || e.source)) || 'unknown').slice(0, 300); if (!a.from.includes(nm) && a.from.length < 3) a.from.push(nm); }   // whole (a clear finds a job's name by the name itself, redactStash); the line cuts each at 80
     }
     a.cap = STASH_CAP;   // the line names the cap from here — never a number typed twice
     d.agent = a;
@@ -752,6 +752,15 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         if (typeof r.fromName === 'string') e.fromName = r.fromName;
         n++; touched.add(cid);
       }
+    }
+    // …AND THE NAMES OF WHAT THE CAP DROPPED (`__dropped`, in the same file; the conversation's next injection tells them): the matcher is asked
+    // about each as an entry of that sender with no text of its own
+    for (const [cid, d] of Object.entries(dropped)) {
+      const a = d && d.agent;
+      if (!a || !Array.isArray(a.from)) continue;
+      let hit = false;
+      const from = a.from.map((nm) => { let r = null; try { r = match({ source: 'agent', kind: 'notification', fromName: nm, text: '' }); } catch { r = null; } if (!r || typeof r.fromName !== 'string') return nm; hit = true; return r.fromName; });
+      if (hit) { a.from = [...new Set(from)]; n++; touched.add(cid); }
     }
     // THE PARK IS A COPY TOO (notify-retry verify r1, found by the record-clear census and reproduced): a cleared job's
     // words sat in its parked entry and the retry posted them after the clear. The same matcher judges the park's
