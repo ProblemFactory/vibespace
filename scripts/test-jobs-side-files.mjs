@@ -553,6 +553,7 @@ const TipRm = cut("    if (unknown && !orphan && !stop) return { error:", "    i
     const j = jm.jobs.get(w.id), run = j.runs[j.runs.length - 1];
     const heldAtBoot = !!(jm._stampHolds && jm._stampHolds.size);
     if (heldAtBoot) await until(() => !jm._stampHolds.size, 'the torn record\'s hold lifted', 3000);
+    await lateSettled(run);   // row B-1ec1 slice C, the leg its unit missed (主开发 r15403 (4)): the red copy's lift judges after the run's records answered, so «ended» is read after that, never beside it
     const copies = fs.readdirSync(path.dirname(w.pidF)).filter((f) => f.startsWith('pid.json.corrupt-')).length;
     const after = { state: j.state, ended: !!run.endedAt, starts: starts.length, said: logs.filter((l) => l.includes('its process record is torn')).length };
     // r5305's shoulds (lane bl-proposals): the words say the time limit's road in one clause, and the run keeps a LASTING mark its row draws
