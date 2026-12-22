@@ -327,7 +327,9 @@ function create({
     return { ok: true, member: hits[0].member };
   }
 
-  function view(g) {
+  /** `taken` (B-0ec4) = the records whose take-back this reader draws; null = the whole index, for the engine's own readers (`get`) */
+  function view(g, taken = []) {
+    const tb = G.takenBackOf(g, taken || Object.keys(g.takenBack || {}));
     return {
       // verify r1 F3 (lane peer-census): the name leaves the store through the belt — a group named before the line
       // rule (or by any writer that skipped cleanName) is judged on its way out, like every member name (displayName)
@@ -340,7 +342,7 @@ function create({
       // lane pair-group-fate: a pair closed because its other member ended; B-eba8: the awaits' states (read's clause, the window's line)
       closed: g.closed ? { member: g.closed.member, why: g.closed.why, at: g.closed.at } : null,
       awaits: g.awaits && typeof g.awaits === 'object' ? JSON.parse(JSON.stringify(g.awaits)) : {},
-      ...(g.takenBack && Object.keys(g.takenBack).length ? { takenBack: JSON.parse(JSON.stringify(g.takenBack)) } : {}),   // B-0ec4: whose copy was taken back — deliveryOf's own fact, the window's line and the CLI's clause
+      ...(tb ? { takenBack: tb } : {}),   // B-0ec4: whose copy was taken back — deliveryOf's own fact, the window's line and the CLI's clause
     };
   }
   /** THE OWNER'S READ MARK (the panel's unread count, g3): the groups file's
@@ -418,10 +420,14 @@ function create({
   const pendingChanged = () => { try { onPending(); } catch (e) { log.warn && log.warn('[groups] pending hook failed:', e && e.message); } };
   // the .197 integration (redact × group-report-card): ONE options shape carries both lanes' third parameters — the
   // cleared-record facts ("Clear content…") and the pending-strip flag (the roster call passes { pending: false })
-  function announce(changed, messages, cleared = null, { pending = true } = {}) {
+  // B-0ec4: `taken` = the records this step took back. A changed group's row names those and the newest TAKEN_DRAWN taken back (a page whose
+  // socket was down for one hears it with the next event); a page keeps what it was told, and its own read names the rest (`read`)
+  const TAKEN_DRAWN = 50;   // the messages a window draws at a time
+  const takenDrawn = (gid, taken) => { const g = getGroup(gid); return g && g.takenBack ? G.takenBackOf(g, new Set([...Object.keys(g.takenBack).slice(-TAKEN_DRAWN), ...taken])) : null; };
+  function announce(changed, messages, cleared = null, { pending = true, taken = [] } = {}) {
     try {
       const groups = list();
-      for (const g of groups) rosterSig.set(g.id, sigOfView(g));
+      for (const g of groups) { rosterSig.set(g.id, sigOfView(g)); const tb = changed.includes(g.id) ? takenDrawn(g.id, taken) : null; if (tb) g.takenBack = tb; }
       // `cleared` (2026-09-28): the records a clear replaced, AS CLEARED — a window patches its row in place
       broadcast({ type: 'channel-groups-updated', changed, groups, ...(messages && messages.length ? { messages } : {}), ...(cleared && cleared.length ? { cleared } : {}) });
     }
@@ -600,7 +606,7 @@ function create({
     });
     forgetCounts(gid, [member]);
     try { dispatchLedger.takenBack(t.recs.map((r) => r.id)); } catch { }
-    announce([gid]);
+    announce([gid], null, null, { taken: t.recs.map((r) => r.id) });
   }
   async function markRestashed(gid, member, upTo) {
     let moved = false;
@@ -1697,7 +1703,7 @@ function create({
     try {
     const records = readFolded(rg.group.id, opts);
     if (by !== G.OWNER) noteReadByItself(rg.group, by, records);
-    return { ok: true, group: view(rg.group), records: records.map((r) => G.recordFor(rg.group, by, r)) };   // B-0ec4: a member reads who took a message back from it and when, never its words
+    return { ok: true, group: view(rg.group, records.map((r) => r.vendorId)), records: records.map((r) => G.recordFor(rg.group, by, r)) };   // B-0ec4: a member reads who took a message back from it and when, never its words
     } catch (e) { sayUnreadable(rg.group.id, e); return { ok: false, code: 'page-unreadable', error: 'this group\'s messages could not be read just now — nothing was read; try again' }; }
   }
 
@@ -1827,12 +1833,12 @@ function create({
       step = null; unkept = false;
       // A WRITE THE STORAGE REFUSED IS NOT A TAKE-BACK THAT FAILED: the marks stand in memory and are written when the storage can (the
       // store's own law), so the frames are asked back too and the answer says `notOnDisk`. A closure that never ran took nothing back
-      try { await store.groups.update((gr) => { step = judgeTake(gr.groups[gid], { by, want, records, last: turn >= 4 }); }); }
+      try { await store.groups.update((gr) => { step = judgeTake(gr.groups[gid], { by, want, records, last: turn >= 4 }); return step.marked && step.marked.length ? undefined : store.groups.unchanged; }); }   // refused, too late, or a frame's (its own answer marks it): nothing to write
       catch (e) { if (!step) throw e; unkept = !step.refusal && !step.again; }
       if (!step.again) break;   // a message landed while the log was read: read again, so a frame is judged over every record it holds
     }
     if (step.refusal) return step.refusal;
-    if (step.marked.length) announce([gid]);
+    if (step.marked.length) announce([gid], null, null, { taken: step.messages.map((m) => m.id) });
     await Promise.all(step.frames.map(async (f) => {
       let r = null;
       try { r = deliver && typeof deliver.takeQueued === 'function' ? await deliver.takeQueued(f.member, { gid, upTo: f.upTo }, { by, at: step.at, recs: f.recs }) : null; }
@@ -1843,7 +1849,7 @@ function create({
         else Object.assign(row, { state: 'too-late', why: (r && r.no) || 'not-now' });
       }
     }));
-    if (step.frames.length) { try { await store.groups.update(() => { }); } catch { unkept = true; } }   // the frames' own marks were handed to this door first: once this lands, theirs did
+    if (step.frames.length) { try { await store.groups.update(() => store.groups.unchanged); } catch { unkept = true; } }   // the frames' own marks were handed to this door first: what this waits for is theirs
     const taken = step.messages.filter((m) => m.of.some((x) => x.state !== 'too-late'));
     if (taken.length) { try { store.audit({ kind: 'take-back', groupId: gid, recordIds: taken.map((m) => m.id), by, at: step.at, taken: taken.reduce((n, m) => n + m.of.filter((x) => x.state === 'taken-back').length, 0), asked: taken.reduce((n, m) => n + m.of.filter((x) => x.state === 'asked').length, 0) }); } catch { } }
     const g = getGroup(gid) || g0;
@@ -2100,9 +2106,17 @@ function create({
    *  words (the report writes each record's text whitespace-collapsed, possibly cut — the first 40 code
    *  points of the collapsed text are the witness) becomes the sentence; null when nothing matched. */
   function redactHeldReport(e, gid, recs) {
+    if (e && typeof e.cardText === 'string' && typeof e.text !== 'string') return cardHolds(e, gid, recs) ? { cardText: null } : null;
     if (!e || typeof e.text !== 'string' || !e.text.includes(`(${gid})`)) return null;
     const text = RC.redactWitnessLines(e.text, recs.map((r) => RC.clearWitness(r && r.text)));
     return text === null ? null : { text };
+  }
+  /** B-0ec4 — A WAKE OWED TO A STOPPED MEMBER HOLDS NO REPORT, ONLY A CARD (so does a delivery that rides it): the words of the message that asked
+   *  for it, or of the several its report carried. Its deliveries name the group; the card holds a cleared record's words when it was made
+   *  for that record or repeats its first words (a word or two: as a word of its own). In doubt it goes: the message itself is in the log */
+  function cardHolds(e, gid, recs) {
+    const metas = (Array.isArray(e.metas) ? e.metas : [e.meta]).filter((m) => m && m.gid === gid), card = ` ${e.cardText.replace(/\s+/g, ' ').trim()} `;
+    return metas.length > 0 && recs.some((r) => { const w = RC.clearWitness(r && r.text); return !!r && (metas.some((m) => Number(m.at) === Number(r.at)) || (!!w && card.includes(w.length >= 4 ? w : ` ${w} `))); });
   }
   /** B-b291: WHAT THE SEARCH INDEX MAY NOT HOLD — per group whose cleared index is not empty (`gid`: that group only):
    *  the cleared records' card keys and their witnesses (the ladder judge's, cached with it). Words leave this engine
@@ -2197,7 +2211,7 @@ function create({
   function reportsForTurn(cid, { budget = TURN_BUDGET, preview = false, aside = false, fresh = false } = {}) {
     if (groupsPaused()) return { text: '', marks: [], cards: [] };   // B-f276 A3 (r566 #6): nothing while paused — the reports wait, no marker moves; the first turn after the lift carries them once
     if (preview) return previewFor(cid, budget, fresh);
-    const out = composeReports(cid, budget, aside, readLog);
+    const out = composeReports(cid, budget, aside);
     for (const mk of out.marks) if (mk.words) mk.from = noteOnItsWay(mk.groupId, cid, mk.upTo, now()).from;   // B-0ec4: handed to a turn from here — the marker follows its confirm
     return out;
   }
@@ -2223,25 +2237,16 @@ function create({
    *  NOTHING (no marks are handed out — a preview is never committable), plus `pending` = every group message
    *  waiting for this member's next turn (not only the ones that would fit). Memoised against the facts it reads —
    *  per group: its `lastAt`, the member's marker, its notify mode (the log is append-only: a new record moves
-   *  `lastAt`) — so the session list's broadcast reads no log twice. A log that did not read is no such fact: `unread` names its group, and that log is
-   *  asked again after UNREAD_AGAIN_MS — ONCE for every strip together (a mount may hold the loop before it fails), and the other logs only
-   *  when it reads again. Who asks `fresh` (a hand-over that must know whether anything waits) has it read now. */
-  const UNREAD_AGAIN_MS = 5000;
-  const missedLogs = new Map();   // gid → {at, error}: a strip's read that failed, at its end
-  const readForStrip = (gid) => {
-    const x = missedLogs.get(gid);
-    if (x && Math.abs(now() - x.at) < UNREAD_AGAIN_MS) throw x.error;
-    missedLogs.delete(gid);
-    try { return readLog(gid); } catch (error) { missedLogs.set(gid, { at: now(), error }); if (missedLogs.size > 1024) missedLogs.delete(missedLogs.keys().next().value); throw error; }
-  };
-  const stillUnread = (gid) => { try { readForStrip(gid); return false; } catch { return true; } };
+   *  `lastAt`) — so the session list's broadcast reads no log twice. A log that did not read is asked again when its group changes, never on
+   *  the strip's tick (a mount may hold the loop before it fails); `unread` names its group, and who asks `fresh` (B-0ec4: a hand-over that
+   *  must know whether anything waits) has it read now. */
   const previewMemo = new Map();   // cid → {sig, value}
   function pendingSig(cid) {
     const parts = [];
     for (const g of Object.values(all())) { const m = G.memberOf(g, cid); if (m) parts.push(`${g.id}:${Number(g.lastAt) || 0}:${memberSince(m)}:${m.notify}:${m.notify === 'mention' ? reachSig(g, cid) : ''}`); }   // the awaited rows too (r8, U1): an awaited reply's stamp moves no lastAt
     return parts.join('|');
   }
-  function pendingOf(cid, readLog, unread) {
+  function pendingOf(cid, unread) {
     const out = [];
     for (const g of Object.values(all())) {
       const m = G.memberOf(g, cid);
@@ -2263,16 +2268,15 @@ function create({
   function previewFor(cid, budget, fresh = false) {
     const sig = pendingSig(cid) + '#' + (Number(budget) || 0);
     const hit = previewMemo.get(cid);
-    if (hit && hit.sig === sig && (!hit.value.unread || (!fresh && hit.value.unread.every(stillUnread)))) return hit.value;
-    if (fresh) for (const g of Object.values(all())) if (G.memberOf(g, cid)) missedLogs.delete(g.id);
-    const r = composeReports(cid, budget, false, readForStrip);
-    const unread = [], pending = pendingOf(cid, readForStrip, unread), value = { text: r.text, marks: [], cards: r.cards, pending, ...(unread.length ? { unread } : {}), preview: true };   // `unread`: the groups whose log could not be read — how many wait is not known
+    if (hit && hit.sig === sig && !(fresh && hit.value.unread)) return hit.value;
+    const r = composeReports(cid, budget);
+    const unread = [], pending = pendingOf(cid, unread), value = { text: r.text, marks: [], cards: r.cards, pending, ...(unread.length ? { unread } : {}), preview: true };   // `unread`: the groups whose log could not be read — how many wait is not known
     previewMemo.delete(cid);
     previewMemo.set(cid, { sig, value });
     if (previewMemo.size > 1000) previewMemo.delete(previewMemo.keys().next().value);
     return value;
   }
-  function composeReports(cid, budget, aside, readLog) {   // the log's reader is the caller's: a turn's report reads it, a strip may share a failed read
+  function composeReports(cid, budget, aside = false) {
     const cands = [];
     for (const g of Object.values(all())) {
       const m = G.memberOf(g, cid);
@@ -2460,7 +2464,7 @@ function create({
     pausedState: () => (groupsPaused() ? { code: 'store-blocked', error: groupsPausedWords(), held: store.heldOf(GROUP_FAMILIES) } : null),
     onConversationEnded, onConversationRevived, sweepEnded, endedOf, endedRefusal,
     readWaiting, waitingReads: () => waitReads,   // lane queued-is-not-woke laws 2 + 3, shape C: the reading (src/server/wait-watch.js)
-    list, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
+    list, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
     rename: renameGroup, archive: archiveGroup, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake, read, takeBack, clearMessages, clearedCopies, clearedCopiesAsync,

@@ -413,7 +413,7 @@ console.log('⑥b B-2566\'s remainder (r1277 (7)): a wake to a member whose MACH
 console.log('⑥c line 547\'s small (主开发 r2853): A WAKE NOBODY TYPED THAT HAS NOTHING NEW STARTS NO TURN');
 {
   const SHSRC = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8');
-  const SH_EMPTY = mutantCopies('dwl-bare-empty', REPO).load('src/server/stash-handover.js', anchored(SHSRC, 'bare && groupsWaitingFor(cid) !== 0) prep = ', 'bare) prep = ', 'the empty claim as before'), 'bare-empty');
+  const SH_EMPTY = mutantCopies('dwl-bare-empty', REPO).load('src/server/stash-handover.js', anchored(anchored(SHSRC, 'bare && groupsWaitingFor(cid) !== 0) prep = ', 'bare) prep = ', 'the empty claim as before'), 'if (prep.bare && groupsWaitingFor(cid) === 0) {', 'if (false) {', 'nor asked at the last door (B-0ec4)'), 'bare-empty');
   const Q = { info() { }, warn() { }, log() { } };
   const groupsOf = (R, A, B) => {
     const roster = [{ cid: A, name: 'alpha', groups: ['tg1'], reachability: null }, { cid: B, name: 'beta', groups: ['tg1'], reachability: null }];

@@ -4765,9 +4765,11 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   let gr = grLoad.value;
   let grChain = Promise.resolve();
   // channel-store-off-loop (commit 1): a group verb and a report's marker are acts — DURABLE, the promise means on disk
+  // B-0ec4: a closure that changed nothing answers `groups.unchanged` — nothing is written for it; what was owed before it is still waited for
+  const GROUPS_UNCHANGED = Symbol('unchanged');
   function groupsUpdate(fn) {
     if (grLoad.blocked) return Promise.reject(blockedError(grLoad.blocked));
-    const run = grChain.then(() => fn(gr)).then((r) => { owe(groupsFile, { name: 'channels-groups.write', produce: jsonOf(() => gr), act: true }); return r; });
+    const run = grChain.then(() => fn(gr)).then((r) => { if (r !== GROUPS_UNCHANGED) owe(groupsFile, { name: 'channels-groups.write', produce: jsonOf(() => gr), act: true }); return r; });
     grChain = run.then(() => {}, () => {});
     return run.then((r) => landed(groupsFile).then(() => r));
   }
@@ -5576,7 +5578,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       // B-f276 (主开发 r459): the set-aside copies of adapters.json beside it (names), null until listed (unknown)
       asideCopies: () => (asideListed ? asideNames.slice() : null) },
     outbox: { update: outboxUpdate, snapshot: outboxSnapshot, nextId: outboxNextId, live: () => ob },
-    groups: { update: groupsUpdate, snapshot: groupsSnapshot, live: () => gr },
+    groups: { update: groupsUpdate, unchanged: GROUPS_UNCHANGED, snapshot: groupsSnapshot, live: () => gr },
     groupFamilies: Object.freeze([...GROUP_FILES]),   // B-f276 1c: the agent groups' families BY NAME — the store owns the names (record-clear)
     aliases: { update: aliasesUpdate, live: () => al, blocked: () => alLoad.blocked || null },
     pace: { live: () => pc, set: paceSet, flush: paceFlush },

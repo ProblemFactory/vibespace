@@ -92,7 +92,7 @@ import { showReauthAccountDialog, accountEnableDoor } from './channel-account-di
 import * as chanCaps from '../channel-caps.js';
 // g3 (design §22): the composer's mode by conversation kind, the @-autocomplete,
 // the wake preview, and the group dialogs + words.
-import { composerMode, isGroupConv, mentionQuery, mentionCandidates, insertMention, wakePreview, pickedSpans, atProblem, groupBodyRuns, memberName, learnNames, deliveryOf, awaitState, OWNER, GROUP_ADAPTER_ID } from './channel-groups-view.js';
+import { composerMode, isGroupConv, mentionQuery, mentionCandidates, insertMention, wakePreview, pickedSpans, atProblem, groupBodyRuns, memberName, learnNames, deliveryOf, awaitState, takenBackJoin, OWNER, GROUP_ADAPTER_ID } from './channel-groups-view.js';
 import { showGroupDetail, showGroupMembersDialog, renameGroup, archiveGroup } from './channel-group-dialogs.js';
 import { groupErrorText, wakeEchoText, deliveryLineText, awaitLineText } from './channel-words.js';
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a group message's menu + the cleared sentence
@@ -1932,6 +1932,8 @@ function groupSysText(rec, nameOf) {
 
 function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   let group = null;
+  const takenBack = {};   // B-0ec4: the messages taken back that this window was told of — a page names its own, an event the newest (never the whole index)
+  const withTaken = (g) => ({ ...g, takenBack: takenBackJoin(takenBack, g.takenBack) });   // …on every row this window keeps
   let oldest = null;
   const seen = new Set();   // vendorIds already drawn — a broadcast's record may be one we appended from the send answer
   // B-ff04 ③: a member is shown by NAME through the ladder (memberName) — a member who left by the last name the log
@@ -2120,6 +2122,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     const r = await fetchJson(`/api/channel-groups/${encodeURIComponent(groupId)}/messages?${q}`);
     if (!r || r.error) return { error: r || {} };
     if (r.group && groupGen === g0) group = r.group;
+    if (r.group && group) group = withTaken({ ...group, takenBack: r.group.takenBack });
     const recs = r.records || [];
     if (recs.length) oldest = Number(recs[0].at) || 0;
     return { n: place(recs, { prepend }) };
@@ -2363,8 +2366,8 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   // the send answer may have drawn one already). No full re-render per event.
   const onBroadcast = (msg) => {
     if (msg.type !== 'channel-groups-updated') return;
-    const g = Array.isArray(msg.groups) ? msg.groups.find((x) => x.id === groupId) : null;
-    if (g) groupGen++;
+    let g = Array.isArray(msg.groups) ? msg.groups.find((x) => x.id === groupId) : null;
+    if (g) { groupGen++; g = withTaken(g); }
     // A CLEAR IS KEPT EVEN BEFORE THE FIRST PAGE (lane-redact verify r6, reproduced in chrome by the client census's stale
     // answers): a window opened (or replayed) while a clear landed returned here on `!group` and dropped the clear, and its
     // first page — read before the clear — drew the original words for good. The cleared records are remembered first

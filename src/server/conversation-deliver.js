@@ -17,6 +17,7 @@
 // connectors later feed the same ladder with their own source tags.
 const fs = require('fs');
 const path = require('path');
+const { CLEARED_TEXT } = require('../record-clear.js');
 const SR = require('../store-read.js');   // B-f276's remainder (lane bl-windows): the park's file under THE STORE READ
 const HOLD = require('../store-read-hold.js');   // …and its hold: msg-stash.json under the law
 const { capsOf, notificationDelivery } = require('../backend-caps.js');
@@ -758,12 +759,38 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // entries; a notification keeps the ladder's head on the sentence (the post is a frame, not a drain row); the
     // card text (a summary of the words) is dropped — the landing card draws the sentence
     let parked = 0;
+    // B-0ec4: A WAKE'S OTHER HOLDERS OF WORDS — the deliveries that ride it (`riders`: each one's name and card; one of them may take the wake
+    // over, words and all) and the jobs its deliveries name (`metas`: a job's name, and what it said — a parked notice is handed to the next
+    // prompt from there, never from its text). Asked of the entry itself and of each rider, by the same matcher
+    const cleared = new Set((scope && Array.isArray(scope.jobIds) ? scope.jobIds : []).map(String));
+    const clearRiders = (e) => {
+      let any = false;
+      for (const m of [...metasOf(e), e.meta]) {
+        if (!m || !cleared.has(String(m.jobId))) continue;
+        if (m.jobName) { m.jobName = null; any = true; }
+        if (m.ev && m.ev.what && m.ev.what !== CLEARED_TEXT) { m.ev.what = CLEARED_TEXT; any = true; }
+        if (m === e.meta && isEnded(e) && e.held.reason) { e.held.reason = ''; any = true; }   // why that job asked: its own words
+      }
+      for (const d of Array.isArray(e.riders) ? e.riders : []) {
+        let r = null;
+        try { r = match(d); } catch { r = null; }
+        if (r && typeof r === 'object') { d.cardText = null; if (typeof r.fromName === 'string') d.fromName = r.fromName; any = true; }
+        if (clearRiders(d)) any = true;
+      }
+      return any;
+    };
     for (const [cid, q] of Object.entries(retry)) {
       for (const e of q) {
+        const more = clearRiders(e);
         let r = null;
         try { r = match(e); } catch { r = null; }
-        if (!r || typeof r !== 'object') continue;
-        if (typeof r.text === 'string') { e.text = e.kind === 'notification' ? vibespaceNoticeText(r.text) : r.text; e.cardText = null; }
+        if (!r || typeof r !== 'object') { if (more) { n++; parked++; touched.add(cid); } continue; }
+        if (typeof r.text === 'string') { if (typeof e.text === 'string') e.text = e.kind === 'notification' ? vibespaceNoticeText(r.text) : r.text; e.cardText = null; }   // B-0ec4: a wake that holds no text gets none (its next card would pass for a report's)
+        if (r.cardText === null) {   // a wake that holds a card alone (B-0ec4): none of its words is on any wire, but the card of a hand-over that is being posted is drawn at its end
+          e.cardText = null; n++; parked++; touched.add(cid);
+          if (e.posting) log(`[deliver] ${cid}: ${e.id} was cleared while its hand-over was being posted — the card of that turn may still show the words before the clear`);
+          continue;
+        }
         if (typeof r.fromName === 'string') e.fromName = r.fromName;
         // THE WORDS ARE ON THE WIRE (verify r2, reproduced): an entry whose frame is in flight carried the words before the
         // clear — the clear cannot recall them (the CLI's transcript holds the frame). SAID here, and the landing card is
@@ -776,12 +803,21 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // that left the park for the jobs store is still WRITTEN into msg-retry.json until its taker's store lands (`handing`) — the same
     // matcher rewrites it, so a kill before that landing never brings the cleared words back from the file at the next boot
     for (const e of handing) {
+      const more = clearRiders(e);
       let r = null;
       try { r = match(e); } catch { r = null; }
-      if (!r || typeof r !== 'object') continue;
-      if (typeof r.text === 'string') { e.text = e.kind === 'notification' ? vibespaceNoticeText(r.text) : r.text; e.cardText = null; }
+      if (!r || typeof r !== 'object') { if (more) { n++; parked++; } continue; }
+      if (typeof r.text === 'string') { if (typeof e.text === 'string') e.text = e.kind === 'notification' ? vibespaceNoticeText(r.text) : r.text; e.cardText = null; }
+      if (r.cardText === null) e.cardText = null;
       if (typeof r.fromName === 'string') e.fromName = r.fromName;
       n++; parked++;
+    }
+    // …and a start past the line's bound (B-0ec4): in no file, but its frame draws its card
+    for (const cid of [...lateStarts.keys()]) for (const e of lateOf(cid)) {
+      const more = clearRiders(e);
+      let r = null;
+      try { r = match(e); } catch { r = null; }
+      if (r && typeof r === 'object') { e.cardText = null; if (typeof r.fromName === 'string') e.fromName = r.fromName; n++; } else if (more) n++;
     }
     // B-574d SET TWO (主开发 r15056, point 8): both files are HANDED — the loop never waits; the clear's own answer waits for them (clearLanding)
     if (parked && handRetry()) owesClear(retryFile);
@@ -1228,7 +1264,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         const settled = endedSettledHeld.get(cid);
         const keep = [];
         for (const e of q) {
-          if (isEnded(e)) for (const s of lateStarts.get(cid) || []) onStart(s, withRiders(e), false);   // B-0ec4: a start past the line's bound hands over for this one too (it holds the claim: one in the line may be turned away by it)
+          if (isEnded(e)) for (const s of lateOf(cid)) onStart(s, withRiders(e), false);   // B-0ec4: a start past the line's bound hands over for this one too (it holds the claim: one in the line may be turned away by it)
           if (isEnded(e) && live && live.withdrawn) { takeOverStart(live, withRiders(e)); log(`[deliver] ${cid}: the held file's wake owed to the ended conversation (${e.id}) takes over ${live.id}, the resume of a message taken back`); continue; }   // …and so does the one in the line whose own message was taken back
           if (isEnded(e) && (live || settled === 'delivered' || settled === 'running')) {
             if (live) { const f = withRiders(e); for (const x of f.senders || []) if (!live.senders.includes(x)) live.senders.push(x); live.reasons = { ...reasonsOf(f), ...reasonsOf(live) }; live.producers = mergeProducers(live, f); live.metas = [...metasOf(f), ...metasOf(live)].slice(-ENDED_METAS); live.deliveries = (Number(live.deliveries) || 1) + (Number(f.deliveries) || 1); }
@@ -1729,7 +1765,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  `withdrawn`, until its start has answered (it hands nothing over): the first delivery that asks meanwhile takes it over, on disk before
    *  it is told so (the mark may have landed: a boot drops a wake that carries it). A wake that comes back from a held file asks in the same
    *  way (its file is written once, at the lift's end). Riders leave with the wake alone — an answer that keeps it owed keeps them. */
-  const startsOf = (cid) => [...(retry[cid] || []).filter((x) => isEnded(x) && x.inflight && !x.posting), ...(lateStarts.get(cid) || [])];   // in the resume line, and past its bound
+  const startsOf = (cid) => [...(retry[cid] || []).filter((x) => isEnded(x) && x.inflight && !x.posting), ...lateOf(cid)];   // in the resume line, and past its bound
   const onStart = (e, d, now = true) => { if (e.withdrawn) { takeOverStart(e, d); if (now) writeRetryNow(); } else { e.riders = [...(Array.isArray(e.riders) ? e.riders : []), d].slice(-ENDED_METAS); handRetry(); } };
   function takeOverStart(e, d) {
     delete e.withdrawn; delete e.riders; delete e.reasons;
@@ -1744,6 +1780,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const withRiders = (e) => { const rs = Array.isArray(e.riders) ? e.riders : []; return rs.length ? { ...e, reasons: Object.assign({}, ...rs.map(reasonsOf), reasonsOf(e)), metas: [...metasOf(e), ...rs.flatMap(metasOf)], producers: rs.reduce((a, r) => mergeProducers({ producers: a }, r), mergeProducers(e, {})), senders: [...new Set([...sendersOf(e), ...rs.flatMap(sendersOf)])], deliveries: rs.reduce((n, r) => n + (Number(r.deliveries) || 1), Number(e.deliveries) || 1) } : e; };
   const sendersOf = (x) => (Array.isArray(x.senders) ? x.senders : x.sender ? [x.sender] : []);   // a park entry, or one delivery's own facts
   const lateStarts = new Map();   // cid → [entry] — owed wakes that left the park at the line's own bound while their start may still answer (noteLateWake, or forgetLateStart when it answers with no hand-over)
+  /** …while it may: ONE WHOSE END NEVER COMES IS OVER after LATE_START_MS (the park's own hour), or with its conversation
+   *  (noteConversationEnded) — from then on nobody rides it, no take-back is judged over it, and its answer makes no wake owed again */
+  const LATE_START_MS = RETRY_MAX_MS;
+  const lateOf = (cid) => { const all = lateStarts.get(cid) || [], l = all.filter((x) => Math.abs(clock.now() - x.lateAt) < LATE_START_MS); if (l.length < all.length) { if (l.length) lateStarts.set(cid, l); else lateStarts.delete(cid); } return l; };
+  const noteLate = (cid, e) => { for (const c of [...lateStarts.keys()]) lateOf(c); e.lateAt = clock.now(); lateStarts.set(cid, [...lateOf(cid), e].slice(-5)); };
   const notLate = (cid, e) => { const l = (lateStarts.get(cid) || []).filter((x) => x !== e); if (l.length) lateStarts.set(cid, l); else lateStarts.delete(cid); };
   /** every delivery's own facts an owed wake carries — each producer finds ITS deliveries in the answer (`wake`) whichever
    *  producer asked first (a job's result and a peer's wake ride one wake); the newest ENDED_METAS are kept */
@@ -1826,7 +1867,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const done = p.then((r) => r || { outcome: 'failed', why: 'the line gave no answer' }, (err) => ({ outcome: 'failed', why: (err && err.message) || String(err) }))
       .then((r) => {
         delete e.inflight;
-        if (r && r.code === 'start_bound') lateStarts.set(cid, [...(lateStarts.get(cid) || []), e].slice(-5));   // B-0ec4: its start may still answer — a take-back finds it here, and so does a delivery that asks meanwhile
+        if (r && r.code === 'start_bound') noteLate(cid, e);   // B-0ec4: its start may still answer — a take-back finds it here, and so does a delivery that asks meanwhile
         if (e.withdrawn) { removeRetry(e); handRetry(); stashChanged(cid); return; }   // B-0ec4: its message was taken back while it stood in the line, and nobody took the start over
         if (r && r.code === 'taken-back') { e.nextAt = clock.now(); handRetry(); scheduleRetry(); return; }   // …somebody did, after the start had answered «taken back»: asked again, for them (a session it resumed is handed the frame: `resumedAs`)
         // LOOK AGAIN (主开发 12:46Z): the wake joined a resume already in the line (a key's) — its answer was no delivery's; the
@@ -1868,9 +1909,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  `e` = the owed entry the park handed to the line (its producers and metas). → true when said. */
   function noteLateWake(cid, e, r = {}) {
     if (!cid || !e || !r) return false;
-    notLate(cid, e);
+    const known = lateOf(cid).includes(e);
+    notLate(cid, e); delete e.lateAt;
     if (e.withdrawn && r.outcome !== 'delivered') { log(`[deliver] ${cid}: the late start of ${e.id} handed nothing over — its sender had taken the message back`); return true; }   // B-0ec4
-    if (r.code === 'taken-back') {   // …and somebody took it over between that answer and this word: owed again, for them, and its next attempt hands the frame to the session it resumed
+    if (known && r.code === 'taken-back') {   // …and somebody took it over between that answer and this word: owed again, for them, and its next attempt hands the frame to the session it resumed
       if (r.sessionId) markResumed(e, r);
       e.nextAt = clock.now(); retryQueue(cid).push(e); writeRetryNow(); scheduleRetry();
       return true;
@@ -1931,7 +1973,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       emitRetry('withdrawn', cid, e, { ended });
       log(`[deliver] ${cid}: the wake it was owed (${e.id}, ${ended ? 'a resume' : 'held for the pace'}) ends — its sender took the message back`);
     }
-    for (const e of lateStarts.get(cid) || []) {
+    for (const e of lateOf(cid)) {
       const asked = withRiders(e);
       if (e.withdrawn || !mergeProducers(asked, {}).includes(producer)) continue;
       let v = null;
@@ -3459,7 +3501,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records
     // fresh: the wrapper's own dated listing (round 4) — the only queue listing that can prove a frame did not run
     noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
-    onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, noteConversationEnded: (cid, why) => queued.dropConversation(cid, why), onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),
+    onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),
     noteHandedBack: (cid, text, reason) => queued.noteHandedBack(cid, text, reason, heldBackStash(cid)), onCarried: (fn) => queued.onCarried(fn), onHandedBack: (fn) => queued.onHandedBack(fn),
     // B-0ec4: a frame its sender takes back (queued-wakes takeBack), what the wrapper answered to a queue edit, and the parked wakes of a message taken back
     takeQueued: (cid, mark, how) => { checkHolder(cid); return queued.takeBack(cid, mark, how); }, onQueuedTaken: (fn) => queued.onTaken(fn), queuedTakenLanded: (id) => queued.takenLanded(id), noteQueueOp: (cid, r) => queued.noteQueueOp(cid, r), withdrawOwed,

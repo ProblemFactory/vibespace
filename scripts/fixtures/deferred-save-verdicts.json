@@ -1357,7 +1357,7 @@
  {
   "key": "msg-stash · src/server/conversation-deliver.js · create > takeStashed · handStash()",
   "verdict": "none",
-  "why": "the entry's own mark takes a kept copy out again at the next start"
+  "why": "its mark drops a kept copy"
  },
  {
   "key": "msg-stash · src/server/conversation-deliver.js · create > stashSlot · handStash()",

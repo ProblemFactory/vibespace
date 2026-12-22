@@ -1401,7 +1401,7 @@ console.log('§4b wiring pins');
 {
   const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf-8');
   const ar = read('src/agent-routes.js');
-  ok(gateOf(/if \(ge && myCid\) \{[\s\S]{0,400}ge\.reportsForTurn\(myCid, \{ budget: room, aside: !turnIsUserInitiated\(s\) \}\)/.test(ar)) && !/&& turnIsUserInitiated\(s\)/.test(ar), 'PIN: prompt-context asks reportsForTurn on EVERY turn — turnIsUserInitiated(s) only picks the aside words, it gates nothing (lane stash-any-turn)');
+  ok(gateOf(/if \(ge && myCid\) \{[\s\S]{0,600}ge\.reportsForTurn\(myCid, \{ budget: room, aside: !turnIsUserInitiated\(s\) \}\)/.test(ar)) && !/&& turnIsUserInitiated\(s\)/.test(ar), 'PIN: prompt-context asks reportsForTurn on EVERY turn — turnIsUserInitiated(s) only picks the aside words, it gates nothing (lane stash-any-turn)');
   ok(verdictOf(/ge\.commitReports\(myCid, rep\.marks\)/.test(ar)), 'PIN: …and commits the markers it handed out');
   ok(gateOf(/getGroups = \(\) => null/.test(ar)) && verdictOf(/getGroups: \(\) => channelsWiring\.groups/.test(read('server.js'))), 'PIN: server.js hands the agent routes the groups engine');
   ok(verdictOf(/const groups = createGroups\(\{ store: channels\.store, dataDir, deliver,/.test(read('src/server/channels-wiring.js'))), 'PIN: the wiring builds the engine over the channels store + its data dir (the sink belt, lane agent-output-sinks) + THE ladder');

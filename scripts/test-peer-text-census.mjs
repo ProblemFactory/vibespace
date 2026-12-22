@@ -1842,12 +1842,13 @@ console.log('§6 the shared-store census (words another principal wrote into a s
     "'Background Work · ' + CLEARED_TEXT": 'ours (a cleared job)',
     '`Machines · ${machine}`': "a client card; the machine's name the user gave",
     '`${displayName(g, rec.author.id)} · ${g.name}`': 'both through cleanName (groups-engine — verify r2 F2)',
-    'newest ? nameOfWake(newest.gid, r) : null': "groups-engine wakeLessTaken's rest (B-0ec4): a parked wake that lost a message its sender took back names the newest it still owes — nameOfWake = the row above, both through cleanName",
+    'newest ? nameOfWake(newest.gid, r) : null': "groups-engine withdrawWakes' rest (B-0ec4): a parked wake that lost a message its sender took back names the newest it still owes — nameOfWake = the row above, both through cleanName",
     'from': 'groups-engine / group-card: displayName (cleanName) — a card',
     'group.from': "group-card cardOfReport (B-9fd6): a recorded report's sender read back through groupOf (oneLine, NAME_MAX) — a card's head, never a ladder",
     'c.fromName': "groups-engine's own cards (from `from`); normalizers' card read",
     'e.fromName || null': "the drain's card from the STORED entry — its producer belted it, a legacy entry is re-judged at the drain (the renderMsgStash row)",
     'opts.fromName || null': "the ladder relaying its caller's",
+    'd.fromName || null': "conversation-deliver takeOverStart (B-0ec4): the name of the delivery that takes a resume over whose own message was taken back — belted by its producer as at parkEndedWake, rewritten by the clear like the entry's own (redactStash)",
     // lane queued-is-not-woke (law 1 round 2): a queued frame keeps the name the ladder relayed at its write (opts.fromName, judged
     // by its caller) and hands it back with the words when the hub returns the frame to the stash
     'fromName || null': "queued-wakes noteWritten: the ladder's relayed opts.fromName, persisted with the entry", 'e.fromName': "queued-wakes' hand-back: the STORED entry's name (relayed at the write) to the hub's stash call", 'g.fromName': "queued-wakes' given-up record taken back out of its wrapper's queue (B-0a33 (1)): the STORED entry's name, copied into the record at the give-up, to the hub's stash call",

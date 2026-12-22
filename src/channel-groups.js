@@ -98,6 +98,18 @@ function takenBackFrom(group, member, rec) {
   const of = t && t.of && typeof t.of === 'object' && Object.prototype.hasOwnProperty.call(t.of, member) ? t.of[member] : null;
   return of ? { at: Number.isFinite(of.at) ? of.at : null, by: t.by || null, maybe: of.maybe === true } : null;
 }
+/** THE PART OF THE INDEX SOMEBODY DRAWS: the entries of `ids` (a page's own records, the ones just taken back); null when none was. The whole
+ *  index is never sent: it only grows, and a page draws the messages it shows. */
+function takenBackOf(group, ids) {
+  const t = group && group.takenBack && typeof group.takenBack === 'object' ? group.takenBack : {}, out = {};
+  for (const id of ids || []) if (Object.prototype.hasOwnProperty.call(t, id)) out[id] = JSON.parse(JSON.stringify(t[id]));
+  return Object.keys(out).length ? out : null;
+}
+/** …and what a page was told so far, with one more part of it (an entry never leaves; it can only name more members) → `known` */
+function takenBackJoin(known, part) {
+  for (const [id, e] of Object.entries(part || {})) known[id] = { ...e, of: { ...((known[id] || {}).of || {}), ...((e && e.of) || {}) } };
+  return known;
+}
 /** who wrote a record somebody said (a record with no kind is an old message); null for the group's own lines (created, invited, renamed …) */
 const spokenBy = (r) => (r && r.author && ((r.raw && r.raw.kind) || 'message') === 'message' ? r.author.id || null : null);
 /** B-0ec4 — WHAT A MEMBER READ BY ITS OWN `read` BEFORE IT WAS HANDED TO IT: a page shows every record between its first and its last, so
@@ -1158,7 +1170,7 @@ module.exports = {
   NOTIFY_MODES, DEFAULT_NOTIFY, DELIVERY_STATES, QUEUED_MAX, queuedFor, OWNER, GROUP_ADAPTER_ID, ERROR_CODES, NAME_MAX, CONTEXT_MAX, MEMBER_MAX, REPORT_BUDGET, LINE_MAX,
   WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, validateGroup, makeGroup,
-  TAKEN_MAX, TAKE_BACK_NO, SAW_MAX, spokenBy, sawRecord, sawAdd, frameMeets, readBeside, takenBackFrom, takeBackVerdict, frameOthers, takenBackText, recordFor,   // B-0ec4: a message its sender took back
+  TAKEN_MAX, TAKE_BACK_NO, SAW_MAX, spokenBy, sawRecord, sawAdd, frameMeets, readBeside, takenBackFrom, takenBackOf, takenBackJoin, takeBackVerdict, frameOthers, takenBackText, recordFor,   // B-0ec4: a message its sender took back
   addMember, removeMember, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
   emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund,
 };
