@@ -627,6 +627,7 @@ const HOLDERS = [
   // verify r3 on the merged tree: a clear racing a hand-over in flight (the record written after the delivery judges its own
   // entries), a spent record's frame naming a job as a whole token (the ladder form), the agent caller's ONE fork predicate
   ['…a clear that lands while a hand-over is in flight: the record written after the delivery judges its entries', 'src/server/stash-handover.js', 'if (readsCleared(rec.msg, rec.jobs)) {'],
+  ['…a clear made BEFORE the frame left (its claim still waited for, or its conversation still starting): the frame is made anew from the entries as they stand', 'src/server/stash-handover.js', 'if (unsaved || !prep || !wordsMoved(prep)) return unsaved;'],
   ['…a spent record\'s frame names a job as a whole token (the ladder form: `(jb-…):`, `poll jb-….`)', 'src/server/stash-handover.js', 'if (namesJob(rec.text, id)) { hit = true; break; }'],
   ['the agent verbs\' caller asks the ONE fork predicate and owns records under its addressable id', 'src/agent-routes.js', 'conversationId: addressableId(s), pendingFork: liveForkPending(s) };'],
   // verify r4: a frame the wrapper hands BACK after the clear (a queued notification / wake dropped by Stop or removed from

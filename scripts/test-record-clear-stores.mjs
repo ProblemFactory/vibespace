@@ -1349,7 +1349,9 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
     const SH_SRC = fs.readFileSync(path.join(ROOT, SH_REL), 'utf8');
     const { renderMsgStash } = require(path.join(ROOT, 'src/agent-routes.js'));
     const { renderNotifStash } = require(path.join(ROOT, 'src/job-model.js'));
-    const race = async (tag, { shMod = SH } = {}) => {
+    // `when`: the clear lands while the POST is on its way ('post'), while the hand-over's CLAIM is waited for ('claim'), or between a resumed
+    // conversation's claim and its hand-over, its whole start ('resume')
+    const race = async (tag, { shMod = SH, when = 'post' } = {}) => {
       const dir = path.join(DATA, 'handover-race-' + tag); fs.mkdirSync(dir, { recursive: true });
       const ladder = DELIVER.create({ dataDir: dir, peerMsg: null, getHosts: () => null, getConvIndex: () => null, serverSetting: () => undefined, activeSessions: new Map(), emitPeerCard: () => {}, log: () => {} });
       let release; const gate = new Promise((r) => { release = r; });
@@ -1367,19 +1369,23 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
       jmx.jobs.set(JOBR, jobRec(JOBR, { name: `ledger ${MARK}` }));
       jmx.pendingNotifs.set(ME_CID, [{ jobId: JOBR, jobName: `ledger ${MARK}`, text: `announced: ${MARK} totals`, ts: JT - 5e3, urgency: 'low' }]);
       ladder.stashFor(ME_CID, { source: 'agent', kind: 'notification', fromName: `Background Work · ledger ${MARK}`, text: `[VibeSpace Background Work] task "ledger ${MARK}" (${JOBR}): announced: ${MARK} again.` });
-      const p = view.handOver('cw-me');
-      await new Promise((r) => setTimeout(r, 15));   // the post is in flight
+      let landed, asks = 0; const claimed = new Promise((r) => { landed = r; }), onDisk = ladder.whenStashOnDisk;
+      if (when === 'claim') ladder.whenStashOnDisk = async (o) => { asks++; await claimed; return onDisk.call(ladder, o); };
+      if (when !== 'post') release();
+      const claim = when === 'resume' ? view.claimForWake(ME_CID) : null, p = claim ? null : view.handOver('cw-me');
+      if (when === 'post') for (let i = 0; i < 1000 && sent === null; i++) await new Promise((r) => setTimeout(r, 5));   // the post IS in flight: its frame handed to the ladder, once the claim is on disk — never a guess of the disk's time
+      const early = sent !== null;
       const out = jmx.clearJobs([JOBR], { by: 'owner', at: JT });
-      release(); const r = await p;
+      landed(); release(); const r = await (claim ? view.handOverWake(ME_CID, claim, { reason: 'job-notification' }) : p);
       const disk = memOnDisk(dir);
       const rec = JSON.parse(disk)[r.id];
       // the wrapper hands the frame back (its `ok:false` echo of the headed text): what comes back?
       const { vibespaceNoticeText } = require(path.join(ROOT, 'src/notification-senders.js'));
       const k = ladder.restoreFrame(ME_CID, vibespaceNoticeText(sent), { kind: 'notification' });
-      return { out, r, disk, rec, said, sent, k, back: ladder.stashEntries(ME_CID), jobsBack: jmx.pendingNotifs.get(ME_CID) || [] };
+      return { early, asks, out, r, disk, rec, said, sent, k, back: ladder.stashEntries(ME_CID), jobsBack: jmx.pendingNotifs.get(ME_CID) || [] };
     };
     const rr = await race('real');
-    ok(rr.out.cleared.length === 1 && gateOf(rr.r.ok) && rr.r.delivered === 2 && verdictOf(has(rr.sent)), 'setup: the clear landed while the hand-over awaited its post (the frame on its way carried the words); the post then delivered both entries', { out: rr.out, r: rr.r });
+    ok(rr.out.cleared.length === 1 && gateOf(rr.early && rr.r.ok) && rr.r.delivered === 2 && verdictOf(has(rr.sent)), 'setup: the clear landed while the hand-over awaited its post (the frame on its way carried the words); the post then delivered both entries', { early: rr.early, out: rr.out, r: rr.r });
     ok(!has(rr.disk) && !('text' in rr.rec) && gateOf(/^[0-9a-f]{64}$/.test(rr.rec.textSha)) && rr.rec.msg[0].text === CT && rr.rec.jobs[0].text === CT,
       'the record written after the delivery holds NO word: the frame is its digest only, the originals read the sentence', { rec: rr.rec, words: rr.disk.slice(0, 200) });
     ok(verdictOf(rr.said.some((l) => /on its way when a clear reached its entries/.test(l))), 'the log says the hand-over was cleared mid-flight and why the frame is a digest', rr.said);
@@ -1390,7 +1396,23 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
       ok(SH_SRC.split(NEW_RACE).length === 2, 'the mid-flight judge is present once (the control swaps exactly it)');
       const PRE_SH = MUT.load(SH_REL, SH_SRC.replace(NEW_RACE, 'if (false) {'), 'handover-race-unjudged');
       const c3 = await race('ctl', { shMod: PRE_SH });
-      ok(c3.out.cleared.length === 1 && gateOf(has(c3.disk)) && typeof c3.rec.text === 'string' && verdictOf(has(c3.rec.text)), 'NEGATIVE CONTROL: without the judge the record keeps the pre-clear frame with the words on disk', c3.disk.slice(0, 200));
+      ok(c3.out.cleared.length === 1 && gateOf(c3.early && has(c3.disk)) && typeof c3.rec.text === 'string' && verdictOf(has(c3.rec.text)), 'NEGATIVE CONTROL: without the judge the record keeps the pre-clear frame with the words on disk', c3.disk.slice(0, 200));
+    }
+    // (f3b+) NOTHING HAD LEFT YET (B-574d, 主开发 r15177's law at the hand-over's own wait): the clear lands while the claim is still waited for, or
+    // while an ended conversation is being started for its hand-over — the frame, rendered when the claim was taken, went out with the words
+    // after the person had read «cleared». It is made anew before it leaves; the journal says that, never «on its way»
+    {
+      const MOVED = 'if (unsaved || !prep || !wordsMoved(prep)) return unsaved;';
+      ok(SH_SRC.split(MOVED).length === 2, 'the claim\'s words are read again once (the control removes exactly it)');
+      const PRE_MV = MUT.load(SH_REL, SH_SRC.replace(MOVED, 'if (unsaved || !prep || true) return unsaved;'), 'handover-clear-before-post');
+      for (const [when, words] of [['claim', 'while the hand-over\'s claim was waited for'], ['resume', 'while an ended conversation was started for its hand-over']]) {
+        const w = await race(`before-${when}`, { when }), saidOf = (rx) => w.said.filter((l) => rx.test(l)).length;
+        ok(gateOf(!w.early && w.out.cleared.length === 1) && w.r.ok && w.r.delivered === 2 && (when !== 'claim' || w.asks === 2) && verdictOf(!has(w.sent) && w.sent.split(CT).length > 2),
+          `a clear ${words}: the frame that leaves says the sentence for both entries and none of the words`, { r: w.r, asks: w.asks, sent: w.sent });
+        ok(!has(w.disk) && verdictOf(saidOf(/before its frame left/) === 1 && saidOf(/on its way when a clear reached/) === 0), '…its record holds no word, and the journal says the frame was made anew, never that the words went', w.said);
+        const x = await race(`before-${when}-ctl`, { when, shMod: PRE_MV });
+        ok(gateOf(x.out.cleared.length === 1 && x.r.ok) && verdictOf(has(x.sent)), `NEGATIVE CONTROL: not read again, the words leave after a clear made ${words}`, String(x.sent).slice(0, 200));
+      }
     }
     // (f3c) A SPENT RECORD WHOSE FRAME CARRIED THE LADDER FORM (verify r3 on the merged tree, reproduced): the frame judge
     // looked for ` <jobId> ` — the jobs-store line form (renderNotifStash) — but a job notification a codex wrapper handed

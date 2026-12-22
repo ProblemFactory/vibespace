@@ -789,8 +789,11 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const parkClaim = shownParked.length && typeof d.claimRetry === 'function' ? d.claimRetry(cid, shownParked, id, { handed: true }) : null;   // the park's timer skips a claimed entry; handed: the post waits for its landing off the loop (claimLanded)
     if (parkClaim) releases.push(parkClaim);
     if (jobsText && jm && typeof jm.claimNotifs === 'function') releases.push(jm.claimNotifs(cid, jobs, id));
-    return { ok: true, d, jm, text, n, held, why, pm, shownStashed, shownParked, parkClaim, jobs, jobsText, releases };
+    return { ok: true, d, jm, text, n, held, why, pm, shownStashed, shownParked, parkClaim, jobs, jobsText, releases, words: wordsOf({ shownStashed, shownParked, jobs }) };
   }
+  /** the words and the sender names of what a claim holds, AS THEY STAND in their stores (a clear rewrites these very entries in place) */
+  function wordsOf({ shownStashed, shownParked, jobs }) { return JSON.stringify([...shownStashed, ...shownParked.map((v) => v._retry || v)].map((e) => [e.text, e.fromName]).concat(jobs.map((n) => [n.text, n.jobName]))); }
+  const wordsMoved = (prep) => typeof prep.words === 'string' && wordsOf(prep) !== prep.words;
   /** The ladder answered `r` for `frame`: a refusal answers by name (the stash exactly as it was); a delivery drains exactly
    *  what went out and remembers the frame. The CALLER spells its own ladder call — the reason literal on that very line (the
    *  spend census pairs a site with the literal it reads there) — and releases the claims in its `finally`. */
@@ -826,7 +829,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // cleared mid-flight: the record keeps the frame's DIGEST only (the echo is still recognised — `sameFrame`).
       if (readsCleared(rec.msg, rec.jobs)) {
         rec.textSha = frameSha(rec.text); delete rec.text;
-        log.log?.(`[stash] ${cid}: hand-over ${id} was on its way when a clear reached its entries — the frame is remembered by its digest only (the words it carried reached the agent as a turn)`);
+        if (wordsMoved(prep)) log.log?.(`[stash] ${cid}: hand-over ${id} was on its way when a clear reached its entries — the frame is remembered by its digest only (the words it carried reached the agent as a turn)`);
       }
       forget();
       persistDelivered();
@@ -883,8 +886,22 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  B-574d SET TWO (主开发 r15056, point 5): A PARKED ENTRY'S CLAIM IS THE OTHER LAW (r9100's) — the park posts by itself, so a crash after the
    *  post and before that claim is on disk posts the entry again at the next start, BILLED. Not landed inside the same bound: NOTHING IS
    *  POSTED, everything keeps waiting (the releases run in the caller's `finally`), and the press is told (`claim_not_saved`). The park held
-   *  unread posts: its entries are in memory only. Both waits run beside each other, one bound. → null: post | the refusal */
+   *  unread posts: its entries are in memory only. Both waits run beside each other, one bound. → null: post | the refusal
+   *  A CLEAR MADE BEFORE THE FRAME LEFT REACHES IT (B-574d, r15177's law at this wait): what a claim holds was rendered when it was taken — a
+   *  resumed conversation's before its whole start — and the frame went with the words of then, after the person had read «cleared». The claim is
+   *  given back and taken again in one turn of the loop (`prep` rewritten in place: its holders' releases follow), and waited for again */
   async function claimLanded(cid, id, prep) {
+    for (;;) {
+      const unsaved = await claimOnDisk(cid, id, prep);
+      if (unsaved || !prep || !wordsMoved(prep)) return unsaved;
+      for (const rel of prep.releases) { try { rel(); } catch { } }
+      const next = prepareHandOver(cid, id);
+      if (!next.ok) return { ...next, id };
+      Object.assign(prep, next);
+      log.log?.(`[stash] ${cid}: a clear reached the entries of hand-over ${id} before its frame left — the frame is made anew with what they say now`);
+    }
+  }
+  async function claimOnDisk(cid, id, prep) {
     const d = prep && prep.d, late = `is not on disk within ${Math.round(claimLandMs / 100) / 10} s`, some = (k) => `${k} entr${k === 1 ? 'y' : 'ies'}`;
     if (!prep || !d) return null;
     const park = prep.parkClaim && typeof prep.parkClaim.onDisk === 'function' ? Promise.resolve(prep.parkClaim.onDisk({ timeoutMs: claimLandMs })).then((v) => v === true, () => false) : true;
@@ -901,19 +918,19 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   async function handOverNow(s, cid, id, { auto = false, pressed = null } = {}) {
     const prep = prepareHandOver(cid, id);
     if (!prep.ok) return prep;
-    const { text, n } = prep;
-    // R3 (lane notify-retry): the AUTO hand-over runs at a turn end for what that prompt's context could not carry —
-    // its own declared reason, spelled literally beside the user's (the spend census reads the literal)
-    const frame = auto === 'reachable'   // B-6721: the conversation can take them now — everything the stash holds (a hand-over carries all)
-      ? `VibeSpace delivers the ${n} notice(s) that were waiting for this conversation (hand-over ${id}):\n\n${text}`
-      : auto
-      ? `VibeSpace delivers the ${n} notice(s) that did not fit your previous prompt's context (hand-over ${id}):\n\n${text}`
-      : `The user handed over the ${n} notice(s) that were waiting for your next turn (hand-over ${id}):\n\n${text}`;
     // r2: the ATTENDED reason only on the door's press (write-origin isPress) — a hand-over nobody pressed is the gated twin
     const { d } = prep;
     try {
       const unsaved = await claimLanded(cid, id, prep);   // U3b: off the loop, bounded — inside the try: a throw past it still releases the claims
       if (unsaved) return unsaved;   // B-574d SET TWO: a parked entry's claim not on disk — nothing is posted
+      const { text, n } = prep;   // read AFTER the wait: a clear meanwhile made them anew (claimLanded)
+      // R3 (lane notify-retry): the AUTO hand-over runs at a turn end for what that prompt's context could not carry —
+      // its own declared reason, spelled literally beside the user's (the spend census reads the literal)
+      const frame = auto === 'reachable'   // B-6721: the conversation can take them now — everything the stash holds (a hand-over carries all)
+        ? `VibeSpace delivers the ${n} notice(s) that were waiting for this conversation (hand-over ${id}):\n\n${text}`
+        : auto
+        ? `VibeSpace delivers the ${n} notice(s) that did not fit your previous prompt's context (hand-over ${id}):\n\n${text}`
+        : `The user handed over the ${n} notice(s) that were waiting for your next turn (hand-over ${id}):\n\n${text}`;
       let r = null;
       const cardText = S.handoverCardText(n, text, { why: prep.why });   // 2026-09-28: the card carries the notices behind an expander (handoverFacts), not the count alone; R4: its head says why they waited
       try {
@@ -972,7 +989,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const cur0 = inflight.get(cid);
     if (cur0 && cur0.id === id) cur0.p = new Promise((res) => { doneP = res; });   // a graceful stop (settle) waits for this hand-over
     // a BARE claim (nothing stashed: a peer's wake whose words are in the group log) says why it was resumed; the group
-    // messages themselves come in this turn's own report
+    // messages themselves come in this turn's own report. Made AFTER both waits: a clear since a claim made `prep` anew (claimLanded)
     const frameOf = () => (prep.bare
       ? `This conversation had been ended. VibeSpace resumed it (hand-over ${id}): ${agentText(String(lead || 'a message was sent to it with a wake'), { kind: 'line', max: 300 })} — the messages waiting for it are in this turn's group report.${tail ? '\n\n' + tail : ''}`   // the lead names a peer and a group: belted
       : `This conversation had been ended. VibeSpace resumed it to hand you the ${prep.n} notice(s) that were waiting (hand-over ${id}):\n\n${prep.text}${tail ? '\n\n' + tail : ''}`);
