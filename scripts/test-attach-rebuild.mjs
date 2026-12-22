@@ -1570,7 +1570,9 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const syncWriter = (log = []) => ({ dirty(file, o) { const p = o.produce(); if (p && p.append) { fs.appendFileSync(file, p.append, { mode: o.mode }); o.onWritten(true, null); } log.push(o); }, durable: async () => true, forget(f) { log.push({ forgot: f }); } });
           const countOf = (text, k) => text.split(R(k)).length - 1;
           const dirOf = (tag) => { const d = path.join(scratchDir, `heads-${tag}`); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); return d; };
-          const headsGone = (dir, sid, steps) => untilMs(() => ['.head', '.head.1'].every((x) => !fs.existsSync(path.join(dir, sid + x))), steps);   // the removals run off the loop: waited by the clock, never by turns
+          const headsGone = (dir, sid, steps = 3000) => untilMs(() => ['.head', '.head.1'].every((x) => !fs.existsSync(path.join(dir, sid + x))), steps);   // the removals run off the loop: waited by the clock, never by turns — 15 s and more for a leg whose names go (a slow runner), few steps handed by a red copy whose file stands
+          // did `p` answer within `ms`? A leg whose read answers waits long (a slow runner: the clock is no part of its claim); a red copy, whose read stands behind the held disk, waits little
+          const answersIn = async (p, ms) => { let t = null; try { return await Promise.race([p.then(() => true), new Promise((r) => { t = setTimeout(() => r(false), ms); })]); } finally { clearTimeout(t); } };
           // THE END DOOR, ITS OWN REMOVAL ENDED (the hosted red at ea9c9e622: there the door's removal ended AFTER a red copy's append and took its
           // file, so the red did not form): both names planted, the door, both gone — what is written after this only the module under test can
           // remove. The door ends the keep of the module IT requires, the real one; a red copy keeps its own list, so its keep is ended here by
@@ -2217,7 +2219,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             '    try { if (session && session._headKeep) landed = (await session._headKeep.landed()) !== false; } catch { landed = false; }\n', '', 'b54e3-s1w3'),
             '    const got = await RING.inLine(async () => {\n', '    const got = await RING.inLine(async () => {\n      try { if (session && session._headChain) await session._headChain; } catch { } try { if (session && session._headKeep) await session._headKeep.landed(); } catch { }   // B-54e3 RED: the waits inside the line\n', 'b54e3-s1w2');
           const HDinLine = require(mcA('b54e3-s1w', REPO).write('src/server/journal-head.js', s1Src, 'b54e3-s1w'));
-          const stuck = async (M, tag) => {
+          const stuck = async (M, tag, bound = 10000) => {
             const dir = dirOf(tag), sid = `sess-s1w-${tag}`, s = { backend: 'opencode', mode: 'chat', buffer: R(2) };
             let release = null, asked = false; const gate = new Promise((r) => { release = r; });
             const W = { dirty(file, o) { const p = o.produce(); if (p && p.append) gate.then(() => { fs.appendFileSync(file, p.append); o.onWritten(true, null); }); }, durable: () => { asked = true; return gate.then(() => true); }, forget() { } };
@@ -2225,17 +2227,17 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             const reading = M.wholeText(s, sid, { buffersDir: dir });
             await untilMs(() => asked, 1000);   // the read stands at the landing (the RED reads the head's pages before the line it waits in, r15075 (b))
             const other = new ACPM.AcpSessionMessages({ backend: 'antigravity', mode: 'chat', buffer: R(5) }, 'other-ring', { ringOnly: true });
-            const answered = await Promise.race([other.rawAsync().then(() => true), new Promise((r) => setTimeout(() => r(false), 400))]);
+            const answered = await answersIn(other.rawAsync(), bound);
             release(); await reading;
             return { asked, answered };
           };
-          const W1 = await stuck(HD, 's1w'), W1R = await stuck(HDinLine, 's1w-red');
+          const W1 = await stuck(HD, 's1w'), W1R = await stuck(HDinLine, 's1w-red', 400);
           ok(W1.asked && W1.answered && W1R.asked && !W1R.answered, `B-54e3 ROUND 360 s1: a session's landing held open — another session's ring read answers meanwhile (${JSON.stringify(W1)}); RED (the waits inside the one line): it stands behind the stuck disk (${JSON.stringify(W1R)})`, JSON.stringify({ W1, W1R }));
           // r15075 (b): …nor THE HEAD's OWN READ — its file held at the open (a slow data disk): another session's ring read answers meanwhile,
           // and the whole read is whole once the disk answers. RED: the pages read inside the line (the place they had)
           const HDpagesIn = require(mcA('b54e3-r15075-b', REPO).write('src/server/journal-head.js', anchA(anchA(hdSrc, '    const pages = await readHead(session, sid, { buffersDir });\n', '', 'b54e3-r15075-b1'),
             '      // THE CHECK\'s TURN — no await since the count was read again\n', '      const pages = await readHead(session, sid, { buffersDir });   // B-54e3 RED: the pages read inside the line\n', 'b54e3-r15075-b2'), 'b54e3-r15075-b'));
-          const slowHead = async (M, tag) => {
+          const slowHead = async (M, tag, bound = 10000) => {
             const dir = dirOf(tag), sid = `sess-${tag}`, file = path.join(dir, `${sid}.head`), s = { backend: 'opencode', mode: 'chat', buffer: R(2) };
             fs.writeFileSync(file, R(1));
             M.noteLife(s, sid, { buffersDir: dir, log: () => { } }); await s._headChain;   // the restart seam: this life's identity answered first (as at its attach) — the open held below is the whole read's own
@@ -2246,12 +2248,12 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
               const reading = M.wholeText(s, sid, { buffersDir: dir });
               await untilMs(() => asked, 1000);   // the head's read stands at the disk
               const other = new ACPM.AcpSessionMessages({ backend: 'antigravity', mode: 'chat', buffer: R(5) }, 'other-ring-b', { ringOnly: true });
-              answered = await Promise.race([other.rawAsync().then(() => true), new Promise((r) => setTimeout(() => r(false), 400))]);
+              answered = await answersIn(other.rawAsync(), bound);
               release(); got = await reading;
             } finally { release(); fs.promises.open = was; }
             return { asked, answered, whole: recs(got) === R(1) + R(2) };
           };
-          const WB = await slowHead(HD, 'slow-head'), WBR = await slowHead(HDpagesIn, 'slow-head-red');
+          const WB = await slowHead(HD, 'slow-head'), WBR = await slowHead(HDpagesIn, 'slow-head-red', 400);
           ok(WB.asked && WB.answered && WB.whole && WBR.asked && !WBR.answered && WBR.whole, `B-54e3 r15075 (b): the head's own read held at the disk — another session's ring read answers meanwhile, the whole read whole after it (${JSON.stringify(WB)}); RED (the pages read inside the one line): it stands behind that disk (${JSON.stringify(WBR)})`, JSON.stringify({ WB, WBR }));
 
           // s2: A KEEP THAT FAILS WHILE A BATCH IS IN FLIGHT — that batch lands on disk and is not held too: every record once. RED: the queue

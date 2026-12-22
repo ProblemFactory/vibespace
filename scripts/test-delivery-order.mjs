@@ -518,7 +518,7 @@ const same = (dir, was) => raw(dir, JOBS) === was.jobs && raw(dir, NOTES) === wa
 /** THE WINDOW before the engine reads, by LOOP TURNS, never by a margin: the park's first timer and the memory's put-back are due at 0 ms, and
  *  each step they start is due in a later turn — thirty turns run them all, however slow the machine (a fixed wait was 250 ms, nineteen times) */
 const windowTurns = async () => { for (let i = 0; i < 30; i++) await sleep(1); };
-const END_MS = 3000, RED_MS = 100;   // the end each leg waits for; a red copy's never comes (what it shows stands before the engine read), so it waits little
+const END_MS = 15000, RED_MS = 100;   // the end each leg waits for, a ceiling (a leg goes on the moment it comes; 3 s can end first on a slow runner); a red copy's never comes (what it shows stands before the engine read), so it waits little
 const RELEASE_W = (n) => copyOf(JWP, [[GATE_A, `(${MARK(n).replace(/; $/, '')}, () => {}) : () => {};`], [LATE_A, '']], 'the release\'s wiring: an engine that does not know it has read nothing');
 
 console.log('J1 a job notice was being posted when the last server was killed — the next start\'s park and engine: the records and the waiting notices stay, and the notice joins them');

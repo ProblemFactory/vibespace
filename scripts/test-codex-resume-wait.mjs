@@ -1108,7 +1108,7 @@ console.log('— ⑫ THE THREAD\'S OWN FOLDER AT A RESUME (主开发 r14865 / r1
   let wedge, during, rec;
   try { wedge = await CW.dirAt(A, { label: LABEL, bound: 150, warn: (m) => warned.push(m) }); rec = CW.probeWedged(); during = await CW.missingAt(GONE); }
   finally { process.env.PATH = OLD_PATH; }
-  await sleep(800);   // the planted child ends: the line is free again
+  for (let i = 0; i < 500 && CW.probeWedged(); i++) await sleep(20);   // the planted child ends: the line is free again — waited for by the line's own word, 10 s at most (a fixed 800 ms can end first on a slow runner)
   const after = await CW.dirAt(A, { label: LABEL });
   ok(jo.verdict === 'kept-not-read' && jo.cwd === B && jh.verdict === 'moved' && jh.cwd === A
     && (asRoot || shut.state === 'not-read') && wedge.state === 'not-read' && during === false && rec && rec.cwd === LABEL && !String(rec.cwd).includes(base12)

@@ -464,7 +464,7 @@ try {
     const shq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
     const cfgOf = (...words) => ({ cmd: 'sh', args: ['-lc', buildRemoteExec({ cwd: '/srv/work/app', shq, parts: ['codex', ...words.map(shq)] })] });
     const NEW = cfgOf('--ask-for-approval', 'on-request'), RESUMED = cfgOf('resume', '--ask-for-approval', 'on-request', A), FORK = cfgOf('fork', '--ask-for-approval', 'on-request', '15077000-0000-4000-8000-0000000000f0');
-    const until = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await new Promise((r) => setTimeout(r, 2)); } return !!f(); };
+    const until = async (f, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await new Promise((r) => setTimeout(r, 2)); } return !!f(); };
     // THE STAND-IN DEVICE: each link a pair of in-memory ends (a dropped one is dialled anew); it opens the command it is handed, holds ONE
     // program under a conversation's id (its thread null until its first prompt), ends its programs with the link, and answers codex-own-thread
     const device = () => {

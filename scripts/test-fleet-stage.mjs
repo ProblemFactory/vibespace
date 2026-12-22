@@ -637,7 +637,7 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
     ch.stdout.on('data', () => {}); ch.stderr.on('data', () => {});
     const done = new Promise((res) => ch.on('close', (c) => res(c))), until = Date.now() + 60000, asked = () => acts(W2).some((a) => a.argv[1] === RB_);
     while (!asked() && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
-    const formed = asked(); ch.kill('SIGTERM');
+    const formed = asked(); ch.kill('SIGTERM'); fs.writeFileSync(path.join(W2.fake, 'stop-sent'), '');   // the list answers only now: the stop is always sent DURING the read, however slow the machine
     return { formed, code: await done, section: /^## read — /m.test(reportOf(W2)) };
   };
   const late = { rbacAnswer: { clusterrolebindings: 'late' } }, alone = await stopKit(kitWorld(late)), noTurn = await stopKit(kitWorld(late, ['deploy/fleet-release/accept.mjs', '  await tick();   // a stop that came during a read ends the step here: no section, no verdict on lists nobody finished reading\n', '']));

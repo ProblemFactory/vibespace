@@ -162,12 +162,12 @@ module.exports = function fake(prog, argv) {
     if (argv[0] === 'get' && argv[1] === 'secret' && sd.secrets[key(argv[2])]) { const x = sd.secrets[key(argv[2])]; return say(JSON.stringify({ apiVersion: 'v1', kind: 'Secret', metadata: { name: argv[2], namespace: ns, resourceVersion: String(x.rv), labels: { made: 'up' } }, type: 'Opaque', data: x.data })); }
     // ── B-079b step two, unit 1: THE ACCESS-RULE OBJECTS, listed whole: the platform's own (below), what a leg plants (`state.rbac`, a list
     // a kind, each item with its namespace) and what the open wrote. `rbacTurns`: every other read of a list comes in the other order;
-    // `rbacAnswer`: one kind's answer is no JSON, cut short, late, never comes, or the program is stopped at it (Ctrl-C). A kind named in `forbid` is refused below, as every read
+    // `rbacAnswer`: one kind's answer is no JSON, cut short, late (it comes once the leg wrote `stop-sent` beside this file, 30 s at most), never comes, or the program is stopped at it (Ctrl-C). A kind named in `forbid` is refused below, as every read
     const AR = /^(clusterroles|clusterrolebindings|roles|rolebindings)\.rbac\.authorization\.k8s\.io$/.exec(argv[0] === 'get' ? argv[1] || '' : '');
     if (AR && ![].concat(state.forbid || []).includes(argv[1])) {
       const kind = AR[1], how = (state.rbacAnswer || {})[kind], held = kind === 'roles' ? sd.roles : kind === 'rolebindings' ? sd.bindings : {};
       if (how === 'never') sleep(30);
-      if (how === 'late') sleep(3);
+      if (how === 'late') for (let i = 0; i < 600 && !fs.existsSync(path.join(root, 'stop-sent')); i++) sleep(0.05);
       if (how === 'stopped') { process.kill(process.pid, 'SIGINT'); sleep(30); }   // itself, as the terminal's own stop reaches it
       if (how === 'not json') return say('not a list\n');
       const items = [...(PLATFORM[kind] || []), ...((state.rbac || {})[kind] || []), ...Object.values(held)].filter((x) => /^cluster/.test(kind) || x.metadata.namespace === ns);
