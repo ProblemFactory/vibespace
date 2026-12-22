@@ -75,7 +75,7 @@ try {
   const fsWas = w.g._cacheFs; w.g._cacheFs = (d) => (d === w.g.dataDir || d.startsWith(w.g.dataDir + '/') ? 'network' : 'local');
   const said1 = (i) => { const r = w.g.list().find((x) => x.id === i); return `${r.cache.why},${(r.cacheLeft || []).length}`; };
   const u = w.g.add({ type: 'webdav', name: 'before the update', url: 'https://d/', user: 'u', pass: 'one' }); put(w.dir(u), 'VS{aaaaa}', '', 'waits.txt', META_DIRTY); await w.connect(u); const u1 = said1(u);
-  const s = w.s3('taken up'); put(w.dir(s), CARRY.folderName(w.g._rcloneFor(w.g._get(s)).env, []), 'shelf', 'waits.txt', META_DIRTY); await w.connect(s); const s1 = said1(s);
+  const s = w.s3('taken up'); put(w.dir(s), w.nameOf(s), 'shelf', 'waits.txt', META_DIRTY); await w.connect(s); const s1 = said1(s);
   w.g._get(s).bucket = 'other'; w.sign(s, 'S2'); await w.connect(s); const s2 = said1(s); w.g._cacheFs = fsWas;
   ok(u1 === 'null,1' && s1 === 'dirty,0' && s2 === 'null,1', '⑦ the first connect after the update: files this start takes up are «still uploading», files of a folder nothing proves are «not uploaded», never both; and so when the storage is another one since', JSON.stringify([u1, s1, s2]));
 
@@ -105,7 +105,7 @@ try {
   ok(!k5[0].includes('VS{torn1}') && k5[1] === 'VS{name1},VS{torn1}' && k5[2] === 'VS{bare1},VS{torn1}', '⑦ RED ×3 (a record not read, bytes with no record, a name that is no UTF-8 not asked about): that folder goes with the bytes in it', JSON.stringify(k5));
   const k6 = await asideRun(redOf('    await this._cacheAway?.get(m.id);', '', 'aside')), k7 = await goneRun(redOf('if (clean.length && this._mountGen?.get(m.id) === gen && this.isMounted(m) && !this._connecting?.has(m.id)) {', 'if (clean.length) {', 'gone'));
   ok(k6.asked && k6.early && !k7.stands, '⑦ RED ×2 (a start does not wait; the look does not ask whether the mount still stands): a program starts while folders move; a folder goes with no mount up', JSON.stringify([k6, k7]));
-  const R4 = redOf('{ fresh: !m.cacheDir }', '{ fresh: true }', 'fresh'), r4 = R4.s3('gone'); await R4.connect(r4); fs.renameSync(R4.dir(r4), R4.dir(r4) + '.away');
+  const R4 = redOf("'count', this._cacheDirOf(m), { fresh: !m.cacheDir }", "'count', this._cacheDirOf(m), { fresh: true }", 'fresh'), r4 = R4.s3('gone'); await R4.connect(r4); fs.renameSync(R4.dir(r4), R4.dir(r4) + '.away');
   const r4a = JSON.stringify(await R4.g.notUploaded(r4));
   ok(r4a === '{"files":0,"sure":true}', '⑦ RED (a cache folder that is not there is always «none»): the question says that nothing waits', r4a);
 } finally {

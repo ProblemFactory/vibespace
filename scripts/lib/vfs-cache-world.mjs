@@ -46,17 +46,20 @@ const mk = (MM, dataNet = true, tag = 'm', homeFs = 'local') => {
 const CARRY = require(path.join(REPO, 'src/vfs-cache-carry.js'));
 
 const CS = require(path.join(REPO, 'src/server/child-starter.js')), realStarter = CS.childStarter();
+const S3_FLAG = '--s3-use-accept-encoding-gzip=false', S3_SWITCH = '--s3-sign-accept-encoding=false';   // what the product hands an S3 storage: the flag both programs know, the switch the newer one alone knows (`knows`)
 /** a real manager whose connect runs whole but for the program, the mount table and the mount point: `starts` = what the program found where it
- *  opens its folder; `asks` = the cache child's acts, in order; `answer(act, ask)` = the child's answer in place of its own */
+ *  opens its folder; `asks` = the cache child's acts, in order; `answer(act, ask)` = the child's answer in place of its own; `nameOf` = the folder
+ *  a start of today's record opens, without the S3 switch or with it, signed by V4 or by V2 */
 const world = (MM, tag) => {
   const g = mk(MM, false, 'carry-' + tag), up = new Set(), starts = [], asks = [];
-  Object.assign(g, { _adoptable: async () => 0, _ensureMountpointDir: async () => null, _rcloneFlagsReady: async () => true, _rcloneHasFlag: (f) => w.knows && f === 's3-sign-accept-encoding', _rcloneSupportsAcceptEncodingFlag: () => false, _rcloneVersion: async () => null, _daemonAlive: async () => false,
+  Object.assign(g, { _adoptable: async () => 0, _ensureMountpointDir: async () => null, _rcloneFlagsReady: async () => true, _rcloneHasFlag: (f) => f === 'use-accept-encoding-gzip' || (w.knows && f === 's3-sign-accept-encoding'), _rcloneSupportsAcceptEncodingFlag: () => true, _rcloneVersion: async () => null, _daemonAlive: async () => false,
     _rcloneProbeRun: async () => ({ started: true, code: 0, stdout: '', stderr: '' }), _rcSocketReady: () => null, rcloneBin: () => 'rclone', _seedDaemonId: () => { }, _afterMounted: async () => true, isMounted: (m) => up.has(m.id) });
   g._watchStart = async (m, mp) => { if (w.down) return false; up.add(m.id); return g._startSettled(m, mp, 'mounted'); };   // down: the program starts and its mount never comes up
   const w = { g, starts, asks, answer: null, child: null, down: false, knows: false, gone: (id) => { up.delete(id); g._bumpGen(id); }, look: (id) => { const l = g._cacheLooks && g._cacheLooks.get(id); return l && l.run; } };
   w.s3 = (name, more = {}) => g.add({ type: 's3', name, endpoint: 'https://s3.example', bucket: 'shelf', accessKey: 'A1', secretKey: 'one', ...more });
   w.sign = (id, key) => { const m = g._get(id); m.accessKey = key; m.secretKeyEnc = g._enc('secret of ' + key); };
   w.dir = (id) => g._cacheDirOf(g._get(id));
+  w.nameOf = (id, { bare = false, v2 = false } = {}) => CARRY.folderName({ ...g._rcloneFor(g._get(id)).env, ...(v2 ? { RCLONE_CONFIG_VS_V2_AUTH: 'true' } : {}) }, bare ? [S3_FLAG, S3_SWITCH] : [S3_FLAG]);
   w.connect = async (id, { opens = null } = {}) => {
     const from = starts.length, m = g._get(id); up.delete(id); asks.length = 0;
     CS.setChildStarter({ run: (cmd, args, o) => {
@@ -79,4 +82,4 @@ const put = (dir, folder, root, name, meta, body = 'mine') => { for (const [t, t
 /** the folders' names are not read (no answer in time), every other act is the child's own */
 const deaf = (act, ask) => (act === 'names' ? { started: true, timedOut: true } : ask());
 
-export { REPO, require, pass, fail, ok, editAnchor, sleep, until, META_DIRTY, META_CLEAN, D, LOCAL_ROOT, MountManager, CARRY, CS, realStarter, mk, world, put, deaf, folderAsRead, foldersIn, heldIn };
+export { REPO, require, pass, fail, ok, editAnchor, sleep, until, META_DIRTY, META_CLEAN, D, LOCAL_ROOT, S3_SWITCH, MountManager, CARRY, CS, realStarter, mk, world, put, deaf, folderAsRead, foldersIn, heldIn };

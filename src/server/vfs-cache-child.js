@@ -5,14 +5,14 @@
  * be a network one. argv: <act> <the mount's cache dir>; the act's own words, one JSON, on stdin (the names of thousands of folders pass no
  * argument's bound). ONE JSON line on stdout. A folder that could not be read is an answer with
  * `error` and no names: never «empty». It throws when it is not its own process. The rules are src/vfs-cache-carry.js.
- *   names  → the program's folders that stand there
+ *   names  {fresh}: the program's folders that stand there; a cache dir that is not there is «none» only where the storage never had one of its
+ *            own (`fresh`: its very first start asks before anything made it), else not read
  *   carry  {from, to}: the two renames, the records first. A record with no bytes beside it only drops a record; bytes with no record are
  *            DELETED by the program's next start, so that half must never be the one met. Asked again it does what is left of it; a rename that
  *            fails takes the other back
  *   look   {name, before, sure?, root}: which folder the program made; every other folder's records counted (waiting, clean, not read), and what
  *            waits in its own folder outside the part of the storage it serves (a mount whose folder on the storage was changed)
- *   count  {fresh}: what waits in every folder, this start's own among them → {waits, unread, bare}; a cache dir that is not there is an answer
- *            («none») only where the storage never had one of its own (`fresh`)
+ *   count  {fresh}: what waits in every folder, this start's own among them → {waits, unread, bare}; `fresh` as above
  *   away   {names}: folders moved aside under `removed` by a rename (the bytes first), out of every start's reach; `clear` deletes what lies there
  */
 if (require.main !== module) throw new Error('src/server/vfs-cache-child.js runs only as its own process (src/mounts.js starts it through the starter)');
@@ -27,8 +27,11 @@ const codeOf = (e) => String((e && e.code) || 'EIO');
 const stands = (p) => { try { fs.lstatSync(p); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
 const listed = (p) => { try { return fs.readdirSync(p, { withFileTypes: true }); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } };
 
-function namesIn(dir) {
-  if (!stands(dir)) throw Object.assign(new Error('no cache dir'), { code: 'ENOENT-dir' });   // the hub made it before this ask: a disk not there yet, never an empty cache
+function namesIn(dir, fresh = false) {
+  if (!stands(dir)) {
+    if (fresh) return [];
+    throw Object.assign(new Error('no cache dir'), { code: 'ENOENT-dir' });   // the hub made it before: a disk not there yet, never an empty cache
+  }
   return [...new Set([RECORDS, BYTES].flatMap((t) => listed(path.join(dir, t)).filter((e) => e.isDirectory() && FOLDER.test(e.name)).map((e) => e.name)))].sort();
 }
 
@@ -91,8 +94,7 @@ function look(dir, { name, before = null, sure, root = '' }) {
 
 function count(dir, fresh) {
   const n = { waits: 0, unread: 0, bare: 0 };
-  if (fresh && !stands(dir)) return n;
-  for (const name of namesIn(dir)) { const f = read(dir, name); for (const k of Object.keys(n)) n[k] += f[k]; }
+  for (const name of namesIn(dir, fresh)) { const f = read(dir, name); for (const k of Object.keys(n)) n[k] += f[k]; }
   return n;
 }
 
@@ -114,7 +116,7 @@ process.stdin.setEncoding('utf8').on('data', (d) => { asked += d; }).on('end', (
   try {
     const o = JSON.parse(asked || '{}');
     if (!path.isAbsolute(String(dir || ''))) throw Object.assign(new Error('no dir'), { code: 'no-dir' });
-    if (act === 'names') said = { names: namesIn(dir) };
+    if (act === 'names') said = { names: namesIn(dir, o.fresh === true) };
     else if (act === 'carry') said = FOLDER.test(o.from) && FOLDER.test(o.to) && o.from !== o.to ? carry(dir, o.from, o.to) : { ok: false, error: 'names', half: false };
     else if (act === 'look') said = look(dir, o);
     else if (act === 'count') said = count(dir, o.fresh === true);

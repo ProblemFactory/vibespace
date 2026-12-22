@@ -3,12 +3,13 @@
 // program names its folder inside a storage's cache by a cut of its settings, the sign-in among them, and takes up what waits only from the folder of
 // its own name. PURE rules (src/vfs-cache-carry.js), then the REAL connect over the REAL child (src/server/vfs-cache-child.js) and a stand-in program
 // that makes its folder as the vendor's text reads (scripts/lib/vfs-cache-world.mjs): a renewed sign-in carries what waits; a folder not read, two
-// folders or an unproven name carry nothing; an interrupted carry is finished before anything starts; the S3 switch of a newer program is given only
-// where the folders were read. Its other half, what is left behind, is test-vfs-cache-left. Each rule with its red copy
+// folders or an unproven name carry nothing; an interrupted carry is finished before anything starts; the S3 switch of a newer program is given where
+// the start leaves nothing behind by it, at a brand-new storage's first start too, and is taken back where the folder was in fact not renamed. Its other
+// half, what is left behind, is test-vfs-cache-left. Each rule with its red copy
 import fs from 'node:fs';
 import path from 'node:path';
 import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, require, pass, fail, ok, editAnchor, sleep, META_DIRTY, META_CLEAN, D, MountManager, CARRY, CS, realStarter, world, put, deaf, folderAsRead, foldersIn, heldIn } from './lib/vfs-cache-world.mjs';
+import { REPO, require, pass, fail, ok, editAnchor, sleep, META_DIRTY, META_CLEAN, D, S3_SWITCH, MountManager, CARRY, CS, realStarter, world, put, deaf, folderAsRead, foldersIn, heldIn } from './lib/vfs-cache-world.mjs';
 
 try {
   const V = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [`RCLONE_CONFIG_VS_${k}`, v]));
@@ -32,6 +33,10 @@ try {
   ok(made('a', null, ['a', 'b']) === '{"name":"a","sure":true}' && made('a', ['a', 'b'], ['a', 'b']) === '{"name":"a","sure":true}' && made('a', ['b'], ['a', 'b', 'c']) === '{"name":"c","sure":false}' && made('a', ['b'], ['b', 'c']) === '{"name":"c","sure":false}'
     && made('a', ['b'], ['b']) === '{"name":null,"sure":false}' && made('a', null, ['c']) === '{"name":"c","sure":false}' && made('a', null, ['b', 'c']) === '{"name":null,"sure":false}', '⑦ PURE: the folder the program made — proven only when the one worked out stands and no other appeared beside it; else the only one it can be, else not known');
 
+  const may = (name, sure, now, names) => CARRY.handOn({ last: { name, ok: sure }, now, names });
+  ok(may('a', true, 'a', null) === 'yes' && may('a', true, 'b', ['a', 'c']) === 'yes' && may('a', true, 'b', null) === 'unread' && may('a', true, 'b', ['a', 'b']) === 'both' && may('a', false, 'b', ['a']) === 'unknown' && may(null, false, 'b', ['c']) === 'unknown'
+    && may('a', true, 'b', []) === 'none' && may('a', false, 'b', ['b', 'c']) === 'none' && may(null, false, 'b', ['b']) === 'none', '⑦ PURE: may a start open another folder than the last one did — one word for the rename and for a new switch: yes, nothing stands of it, or why it keeps its name (not read is never «none»)');
+
   // a renewed sign-in
   const w = world(MountManager, 'now'), id = w.s3('renewed'), dir = w.dir(id), landed = [];
   const c1 = await w.connect(id); put(dir, c1.start.name, 'shelf', 'waits.txt', META_DIRTY);
@@ -50,7 +55,7 @@ try {
   const n2 = await w.connect(n); w.answer = null;
   ok(n2.starts === 1 && n2.start.stood.join() === n1.start.name && n2.asks.join() === 'names,look' && n2.left.length === 1 && n2.left[0].files === 1, '⑦ the folder not read: never «empty» — nothing is renamed, the start goes on, the row says what is left', JSON.stringify(n2));
   const t = w.s3('two'), td = w.dir(t), t1 = await w.connect(t); put(td, t1.start.name, 'shelf', 'waits.txt', META_DIRTY); w.sign(t, 'T2');
-  const T2 = CARRY.folderName(w.g._rcloneFor(w.g._get(t)).env, []); put(td, T2, 'shelf', 'waits.txt', META_DIRTY, 'the other one');
+  const T2 = w.nameOf(t); put(td, T2, 'shelf', 'waits.txt', META_DIRTY, 'the other one');
   const t2 = await w.connect(t);
   ok(t2.start.name === T2 && t2.start.waits.body === 'the other one' && heldIn(td, t1.start.name, 'shelf', 'waits.txt').body === 'mine' && t2.left.length === 1, '⑦ a folder of the new name stands already: no merge — both stay as they were, the last start\'s is said', JSON.stringify(t2));
   const o = w.s3('odd'), od = w.dir(o), o1 = await w.connect(o, { opens: 'VS{other}' }); put(od, 'VS{other}', 'shelf', 'waits.txt', META_DIRTY); put(od, 'VS{clean}', 'shelf', 'old.txt', META_CLEAN); w.sign(o, 'O2');
@@ -59,7 +64,7 @@ try {
 
   // a carry that does not finish
   const h = w.s3('halves'), hd = w.dir(h), h1 = await w.connect(h); put(hd, h1.start.name, 'shelf', 'waits.txt', META_DIRTY); w.sign(h, 'H2');
-  const H2 = CARRY.folderName(w.g._rcloneFor(w.g._get(h)).env, []), half = () => { if (fs.existsSync(path.join(hd, 'vfsMeta', h1.start.name))) fs.renameSync(path.join(hd, 'vfsMeta', h1.start.name), path.join(hd, 'vfsMeta', H2)); };
+  const H2 = w.nameOf(h), half = () => { if (fs.existsSync(path.join(hd, 'vfsMeta', h1.start.name))) fs.renameSync(path.join(hd, 'vfsMeta', h1.start.name), path.join(hd, 'vfsMeta', H2)); };
   w.answer = (act, ask) => { if (act !== 'carry') return ask(); half(); return { started: true, unknown: true }; };
   const h2 = await w.connect(h); w.answer = null;
   ok(h2.r === false && h2.starts === 0 && h2.asks.join() === 'names,carry,carry' && h2.note.to === H2 && w.g._get(h).desired === 'mounted' && h2.error === require(path.join(REPO, 'src/mount-error-words.js')).wordsFor('cache_carry_unfinished'), '⑦ a carry with no answer, asked twice: nothing is started over two halves, the row says so, and it stays wanted', JSON.stringify(h2));
@@ -112,19 +117,50 @@ try {
   w.knows = false; const k5 = await w.connect(k);
   ok(k5.start.name === k1.start.name && k5.start.stood.join() === k1.start.name && k5.start.waits.dirty === true && !k5.note.bare, '⑦ …a program that does not know it again (the older one put back): the folder is carried back', JSON.stringify(k5));
   }
+  // the switch behind a proxy that rewrites the header (V4 without it is refused, V2 serves permanent keys): a first start, and a folder not renamed (r15350)
+  {
+  const lines = [], ears = ['log', 'warn'].map((k) => [k, console[k]]); for (const [k, real] of ears) console[k] = (...a) => { lines.push(a.join(' ')); real(...a); };
+  const told = (i) => lines.filter((x) => x.includes(`vfs cache ${i}:`) && /this start signs its requests as the last one did/.test(x)).length;
+  const version = w.g._rcloneVersion, probe = w.g._rcloneProbeRun; w.g._rcloneVersion = async () => 'v9';
+  w.g._rcloneProbeRun = async (args, env) => ({ started: true, stdout: '', ...(args.includes(S3_SWITCH) || env.RCLONE_CONFIG_VS_V2_AUTH === 'true' ? { code: 0, stderr: '' } : { code: 1, stderr: 'SignatureDoesNotMatch' }) });
+  w.knows = true;
+  const a = w.s3('brand new', { sessionToken: 'made-up' }), none = !fs.existsSync(w.dir(a)), a1 = await w.connect(a);
+  ok(none && a1.starts === 1 && a1.error === null && a1.start.name === w.nameOf(a, { bare: true }) && a1.note.bare === true && a1.note.sure === true && told(a) === 0, '⑦ a brand-new S3 storage, temporary keys: its cache folder does not stand yet, the real child answers «none», and the very first start carries the switch', JSON.stringify(a1));
+  w.knows = false; const c = w.s3('cleared'), cc1 = await w.connect(c); fs.rmSync(w.dir(c), { recursive: true }); w.knows = true;
+  const cc2 = await w.connect(c), cc3 = await w.connect(c);
+  ok(cc2.start.name === cc1.start.name && !cc2.note.bare && told(c) === 1 && cc3.start.name === w.nameOf(c, { bare: true, v2: true }) && cc3.start.stood.join() === cc3.start.name && cc3.note.bare === true, '⑦ a cache folder the record remembers and that is gone is «not read», never «none»: signed as the last start was, said once; the next start has the switch', JSON.stringify([cc2, cc3]));
+  w.knows = false; const r = w.g.add({ type: 'rclone', name: 'root', rcloneType: 's3', params: { provider: 'Other', endpoint: 'https://s3.example' } }), rt1 = await w.connect(r); put(w.dir(r), rt1.start.name, '', 'waits.txt', META_DIRTY); w.knows = true;
+  const rt2 = await w.connect(r);
+  ok(rt1.note.of === null && rt2.start.name === rt1.start.name && rt2.start.waits.dirty === true && rt2.start.waits.body === 'mine' && rt2.left === null && !rt2.note.bare && told(r) === 1, '⑦ a storage at its account\'s root (whose it is is not known, so nothing is ever renamed there): no switch while its folder stands — the same folder, what waits is found', JSON.stringify([rt1.note, rt2]));
+  let asked = 0; const late = (act, ask) => (act === 'names' && ++asked === 2 ? { started: true, timedOut: true } : ask()), held = [];
+  for (const [what, spoil, asks] of [['the second read not answered', () => { asked = 0; w.answer = late; }, 'names,names,look'], ['the storage list not on the disk', () => { w.g._landing = async () => false; }, 'names,names,look'], ['the rename refused', (d) => fs.chmodSync(path.join(d, 'vfs'), 0o500), 'names,names,carry,look']]) {
+    w.knows = false; const i = w.s3(what), s1 = await w.connect(i); put(w.dir(i), s1.start.name, 'shelf', 'waits.txt', META_DIRTY); w.knows = true; spoil(w.dir(i));
+    const s2 = await w.connect(i); w.answer = null; w.g._landing = landing; held.push(i);
+    ok(s2.starts === 1 && s2.start.name === s1.start.name && s2.start.waits.dirty === true && s2.start.waits.body === 'mine' && s2.left === null && !s2.note.bare && !s2.note.to && s2.asks.join() === asks && told(i) === 1, `⑦ the switch is new and ${what}: the start is made again as the last one was — its question, its argv, its note; what waits is found, said in one line`, JSON.stringify([s1.start, s2, told(i)]));
+  }
+  const s3 = await w.connect(held[0]);
+  ok(s3.start.name === w.nameOf(held[0], { bare: true, v2: true }) && s3.start.stood.join() === s3.start.name && s3.start.waits.dirty === true && s3.note.bare === true, '⑦ …the next start, read and renamed: the switch is given and what waits is in the folder it opens', JSON.stringify(s3));
+  Object.assign(w.g, { _rcloneVersion: version, _rcloneProbeRun: probe }); for (const [k, real] of ears) console[k] = real;
+  }
 
   // RED copies
   const src = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8'), MR = mutantCopies('vfs-cache-carry', REPO), redOf = (from, to, tag) => world(MR.load('src/mounts.js', editAnchor(src, from, to, 'src/mounts.js'), tag).MountManager, tag);
-  const R1 = redOf('ok: !!note.sure && !!note.of && note.of === now.of }', 'ok: true }', 'whose'), r1 = R1.s3('moved'), r1a = await R1.connect(r1); put(R1.dir(r1), r1a.start.name, 'shelf', 'waits.txt', META_DIRTY); R1.g._get(r1).bucket = 'other'; R1.sign(r1, 'B2');
+  const R1 = redOf('ok: !!by.sure && !!by.of && by.of === of }', 'ok: true }', 'whose'), r1 = R1.s3('moved'), r1a = await R1.connect(r1); put(R1.dir(r1), r1a.start.name, 'shelf', 'waits.txt', META_DIRTY); R1.g._get(r1).bucket = 'other'; R1.sign(r1, 'B2');
   const r1b = await R1.connect(r1);
   ok(!r1b.start.stood.includes(r1a.start.name) && r1b.start.stood.includes(r1b.start.name), '⑦ RED (whose storage it is not asked): another bucket\'s waiting files are handed to this one', JSON.stringify(r1b.start));
   const R2 = redOf('    if (!whole) { m.desired', '    if (false) { m.desired', 'halves'), r2 = R2.s3('halves'), r2a = await R2.connect(r2), rd = R2.dir(r2); put(rd, r2a.start.name, 'shelf', 'waits.txt', META_DIRTY); R2.sign(r2, 'H2');
-  R2.answer = (act, ask) => { if (act !== 'carry') return ask(); const a = path.join(rd, 'vfsMeta', r2a.start.name); if (fs.existsSync(a)) fs.renameSync(a, path.join(rd, 'vfsMeta', CARRY.folderName(R2.g._rcloneFor(R2.g._get(r2)).env, []))); return { started: true, unknown: true }; };
+  R2.answer = (act, ask) => { if (act !== 'carry') return ask(); const a = path.join(rd, 'vfsMeta', r2a.start.name); if (fs.existsSync(a)) fs.renameSync(a, path.join(rd, 'vfsMeta', R2.nameOf(r2))); return { started: true, unknown: true }; };
   const r2b = await R2.connect(r2);
   ok(r2b.starts === 1 && r2b.start.waits.dirty === true && r2b.start.waits.body === null, '⑦ RED (a start over two halves): the program meets a record with no bytes beside it', JSON.stringify(r2b.start));
-  const RS = redOf('    if (names && (!names.length || ', '    if (!names || (!names.length || ', 'unasked'), rs = RS.s3('switch'), rsA = await RS.connect(rs); put(RS.dir(rs), rsA.start.name, 'shelf', 'waits.txt', META_DIRTY); RS.knows = true; RS.answer = deaf;
-  const rsB = await RS.connect(rs);
-  ok(rsB.start.name !== rsA.start.name && rsB.start.waits.dirty === null && rsB.start.stood.join() === rsA.start.name, '⑦ RED (folders not read are taken for empty): the switch moves the start to a new folder and what waits stays behind', JSON.stringify(rsB.start));
+  const WORD = "    if (v === 'yes' || v === 'none') return true;\n", BACK = "    if (kept && first) { m.cacheNote = note; this._save(); return 'again'; }\n";
+  const strands = (x, y) => y.start.name !== x.start.name && y.start.waits.dirty === null && y.start.stood.join() === x.start.name;
+  const RS = world(MR.load('src/mounts.js', editAnchor(editAnchor(src, WORD, '    return true;\n', 'src/mounts.js'), BACK, '', 'src/mounts.js'), 'unasked').MountManager, 'unasked'), rs = RS.s3('switch'), rsA = await RS.connect(rs); put(RS.dir(rs), rsA.start.name, 'shelf', 'waits.txt', META_DIRTY);
+  const ro = RS.g.add({ type: 'rclone', name: 'root', rcloneType: 's3', params: { provider: 'Other', endpoint: 'https://s3.example' } }), roA = await RS.connect(ro); put(RS.dir(ro), roA.start.name, '', 'waits.txt', META_DIRTY); RS.knows = true;
+  const roB = await RS.connect(ro); RS.answer = deaf; const rsB = await RS.connect(rs);
+  ok(strands(rsA, rsB) && strands(roA, roB), '⑦ RED (the switch given unasked: folders not read, a storage at its account\'s root): the start moves to a new folder and what waits stays behind', JSON.stringify([rsB.start, roB.start]));
+  const RB = redOf(BACK, '', 'unkept'), rb = RB.s3('switch'), rbA = await RB.connect(rb); put(RB.dir(rb), rbA.start.name, 'shelf', 'waits.txt', META_DIRTY); RB.knows = true; let nth = 0; RB.answer = (act, ask) => (act === 'names' && ++nth === 2 ? { started: true, timedOut: true } : ask());
+  const rbB = await RB.connect(rb);
+  ok(strands(rbA, rbB), '⑦ RED (the switch not taken back where the second read had no answer): the same', JSON.stringify(rbB.start));
 } finally {
   CS.setChildStarter(realStarter); await sleep(200);
   fs.rmSync(D, { recursive: true, force: true });

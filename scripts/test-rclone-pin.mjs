@@ -424,6 +424,15 @@ mmN._installRcloneWork = async () => ({ version: PIN.VERSION, path: path.join(NO
 mmN.maybeUpgradePinnedRclone();
 await until(() => mmN._pinNote === null);
 ok(progs().every((p) => p === null), '§5 a later install that lands clears the line');
+{
+  // 主开发 r15350: the hub's own copy that gives no version when asked is kept — and the journal says so, where the hub was silent
+  const dir = path.join(ROOT, 'hub-mute'), said = [], warn = console.warn; let installs = 0;
+  fs.mkdirSync(path.join(dir, 'bin'), { recursive: true }); fs.writeFileSync(path.join(dir, 'bin', 'rclone'), '#!/bin/sh\nexit 3\n', { mode: 0o755 });
+  const mm = new MM({ dataDir: dir, broadcast: () => { } }); mm.installRclone = async () => { installs++; return { version: PIN.VERSION }; };
+  console.warn = (l) => { said.push(String(l)); };
+  try { mm.maybeUpgradePinnedRclone(); await until(() => said.some((l) => /data\/bin\/rclone/.test(l))); } finally { console.warn = warn; }
+  ok(installs === 0 && said.filter((l) => /data\/bin\/rclone did not say its version \(it failed: 3\) — it is kept/.test(l)).length === 1, `§5 r15350: a copy of the hub's own that gives no version is kept, and the journal says so once — ${JSON.stringify(said)}`);
+}
 // 主开发 r10398 (1): THE LINE IS TRUE AFTER A PERSON's OWN PRESS — the self-heal fails, the page's «Install rclone» (its route calls
 // installRclone) lands: the line is gone; a press that fails says its reason on the same line. RED (a copy whose install does not
 // clear the line): the rows go on saying the pin could not be installed after the press landed

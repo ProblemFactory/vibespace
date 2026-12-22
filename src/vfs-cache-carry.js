@@ -69,6 +69,19 @@ function madeBy({ name, before = null, names }) {
   return { name: can.length === 1 ? can[0] : null, sure: false };
 }
 
+/** MAY THIS START OPEN ANOTHER FOLDER THAN THE LAST ONE DID (主开发 r15350 (2))? One verdict for the rename and for a new switch, so that a start never
+ *  has the one without the other. `last` {name, ok}: the last start's folder, and whether it may be handed on (its name proven, the same storage);
+ *  `now`: the name this start opens; `names`: what stands, null = not read. → 'yes' (it is the same one, or it takes this start's name) · 'none'
+ *  (the last start's does not stand: nothing is left behind by it) · or why the last start's folder keeps its name: 'unread' (never «none»),
+ *  'both' (a folder of the new name stands beside it: never merged), 'unknown' */
+function handOn({ last, now, names }) {
+  if (last.name && last.name === now) return 'yes';
+  if (!names) return 'unread';
+  if (!last.name) return names.some((n) => n !== now) ? 'unknown' : 'none';
+  if (!names.includes(last.name)) return 'none';
+  return !last.ok ? 'unknown' : names.includes(now) ? 'both' : 'yes';
+}
+
 /** THE NOTE's folder of the last start that MOUNTED: {name, of, sure}. A start whose mount came up and whose folder was not looked at yet is the
  *  last one, not proven; one that never came up changes nothing. */
 const lastOf = (note) => (!note ? { name: null, of: null, sure: false } : note.next && note.next.up ? { name: note.next.name, of: note.next.of, sure: false } : { name: note.name || null, of: note.of || null, sure: !!note.sure });
@@ -77,4 +90,4 @@ const lastOf = (note) => (!note ? { name: null, of: null, sure: false } : note.n
  *  `mounted` (the default) = the last start that came up; else the last one given, come up or not. */
 const bareOf = (note, { mounted = true } = {}) => !!(note && (note.next && (note.next.up || !mounted) ? note.next : note).bare);
 
-module.exports = { FOLDER, settingsOf, folderName, whoseOf, newSalt, madeBy, lastOf, bareOf };
+module.exports = { FOLDER, settingsOf, folderName, whoseOf, newSalt, madeBy, handOn, lastOf, bareOf };

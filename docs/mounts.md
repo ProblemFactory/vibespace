@@ -114,7 +114,9 @@ If the S3 endpoint sits behind a CDN/proxy that rewrites the `Accept-Encoding` h
 
 The first time it starts after an update, VibeSpace fetches the new version, checks it against the vendor's published checksum, asks it its version, and only then puts it in the old one's place. A machine that cannot fetch it, or on which it does not run, keeps the version it has and works as before. A paired machine that already has VibeSpace's own 1.69.3 copy keeps that copy.
 
-That flag is one more setting of the storage, and rclone keeps the files still waiting to be uploaded in a folder named after its settings. So VibeSpace hands that folder on when it gives the flag for the first time. When the folder cannot be read at that moment, the storage is connected without the flag, as before, and the next connection tries again.
+That flag is one more setting of the storage, and rclone keeps the files still waiting to be uploaded in a folder named after its settings. So VibeSpace hands that folder on when it gives the flag for the first time. When the folder cannot be read or renamed at that moment, the storage is connected without the flag, as before, and the next connection tries again. For temporary keys behind such a proxy, a connection without the flag is refused, as it was before the update: the storage's row says so, and connecting it again is the way on. A custom rclone storage of the S3 kind that opens a whole account, with no bucket in its path, connects without the flag as long as a folder of an earlier connection stands: VibeSpace cannot tell for certain whose files wait there.
+
+**Going back to an older VibeSpace.** An older version does not open the new folder. Files that still wait in it are not uploaded while the older version runs, and it does not say so. They are taken up again when the newer version runs. Let the uploads finish before going back.
 
 Not measured: any other version, a real CDN (the test's own proxy rewrites every request; a real one may leave some alone), a large upload in parts, and V2 with temporary keys.
 
