@@ -156,6 +156,7 @@ console.log('L. a record that cannot land: nothing is delivered, the arm stands'
     let first = null;
     try { first = hush(() => w.ar.tick(resets + AR.GRACE_MS + 1)); await w.ar.whenSettled(); } finally { SAND.failOn('auto-resume.json', false); }   // r11645: its record's answer, then the storage well
     const sentWhileRefused = w.sent.length, armedWhileRefused = hush(() => w.ar.statusFor('s1')).armed === true;
+    W.flushSync([fileOf(d)]);   // r14362: the disk answering — what is owed lands by the synchronous road, which sets the writer's 1 s failure backoff aside (a landing waits it out: a clock this leg does not judge)
     const second = hush(() => w.ar.tick(resets + AR.GRACE_MS + 2000));
     await w.ar.whenSettled();
     return { first, sentWhileRefused, armedWhileRefused, second, sent: w.sent.length, armOnDisk: armOnDisk(d), auth: auth.length, released: rel.length, releasedOnce: rel.length === 1 && rel[0] === auth[0] };
@@ -194,15 +195,23 @@ console.log('D. a delivery that fails: the arm and the breaker are put back');
 console.log('D2. F2 (主开发 r4551): the put-back is ON DISK, or said');
 {
   const putRun = async (Mod) => {
-    const d = dirOf('d2'), logs = [], sessions = new Map([['s1', sess()]]);
+    const d = dirOf('d2'), logs = [], sessions = new Map([['s1', sess()]]), W = mkW();
     let tries = 0;
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
-      sendToSession: () => (++tries > 1), notify: () => { }, broadcast: () => { }, storeWriter: mkW(), log: (l) => logs.push(String(l)) }));
+      sendToSession: () => (++tries > 1), notify: () => { }, broadcast: () => { }, storeWriter: W, log: (l) => logs.push(String(l)) }));
     const resets = Date.now() + 60000;
     hush(() => ar.armIfEnabled('s1', sessions.get('s1'), resets, '5h limit'));
-    SAND.hold('auto-resume.json', 300);   // every write waits 300 ms on the thread: a queued put-back is NOT on disk when the call returns
+    W.flushSync([fileOf(d)]); await setupLanded(W, fileOf(d));   // r14362 (r6087's order): the arm on disk first — the tick's record is the file's next write
+    SAND.clearApplied('auto-resume.json'); SAND.holdSeq('auto-resume.json', [0, 'until']);   // PLACED (r14362): the record written at once, the put-back's write held until the leg lifts it — a queued put-back is NOT on disk when the call returns (never a 300 ms clock on every write)
     let first = null, armOnDiskAtSettle = null;
-    try { first = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); await ar.whenSettled(); armOnDiskAtSettle = armOnDisk(d); } finally { SAND.unhold('auto-resume.json'); }   // r11645 law 4: read when its firing mark comes down
+    try {
+      first = hush(() => ar.tick(resets + AR.GRACE_MS + 1));
+      // the red's settle comes with its put-back only queued (its write, whenever it starts, held on the thread); the law's settle waits
+      // for its put-back, whose write the leg lifts once it is held (the thread's witness, its second hold applied)
+      let settled = false; ar.whenSettled().then(() => { settled = true; });
+      if (await settledOr(ar, () => applied('hold') >= 2, 'D2', 'the put-back\'s write held on the thread') && !settled) { SAND.unhold('auto-resume.json'); await ar.whenSettled(); }
+      armOnDiskAtSettle = armOnDisk(d);   // r11645 law 4: read when its firing mark comes down
+    } finally { SAND.unhold('auto-resume.json'); }
     return { first, armOnDiskAtSettle, said: logs.filter((l) => /had the wait put back in memory only/.test(l)).length };
   };
   const d2 = await putRun(AR);
@@ -285,6 +294,7 @@ console.log('M3. the per-tick refusal ends at the next tick\'s start — a fact 
   SAND.failOn('auto-resume.json', true);   // PLACED: the write fails at once (no stall)
   let first = null; try { first = hush(() => ar.tick(resets + AR.GRACE_MS + 1)); await ar.whenSettled(); } finally { SAND.failOn('auto-resume.json', false); }   // r11645: its record's answer (failed), then the storage well
   const f1 = flushes;
+  f0([fileOf(d)]);   // r14362: the writer answers again — what is owed lands by the synchronous road, which sets its 1 s failure backoff aside (the next tick's landing then writes at once, never after that clock)
   // the writer answers again — but no tick has started: a continue asked outside the tick (a pool move's fireNow) is still refused at once
   hush(() => ar.armIfEnabled('p2', sessions.get('p2'), Date.now() + 3600e3, '5h limit'));
   const moved = hush(() => ar.fireNow('p2', 'a pool move')), f2 = flushes;
@@ -500,7 +510,7 @@ console.log('G. 主开发 r11708 (the must): A CONVERSATION THAT IS GONE GETS NO
     SAND.failOn('auto-resume.json', true); SAND.unhold('auto-resume.json');   // PLACED: then that write fails
     await ar.whenSettled();
     SAND.failOn('auto-resume.json', false);
-    await W.durable(F, { timeoutMs: 10000 });   // the store's state owed now, landed
+    W.flushSync([F]);   // the store's state owed now, landed — r14362: by the synchronous road, which sets the writer's 1 s failure backoff aside (a durable() waits it out)
     let disk = null; try { disk = JSON.parse(fs.readFileSync(F, 'utf8')); } catch { disk = null; }
     const back = !!disk && (!!(disk.armed || {}).g1 || !!(disk.fires || {}).g1);
     return { n, sent: sent.length, back, memory: ar._armed.has('g1') || ar._fires.has('g1'), read: plantRead('G'), failed: applied('fail') };
@@ -645,18 +655,22 @@ console.log('T. r6130 restated (主开发 r11652): ONE TICK SPENDS AT MOST ONE B
   const tx = await tickRun(MUT.load('src/server/auto-resume.js', TSRC, 'no-tick-bound'));
   redIf(tx.read > 0, `the copy's site of the removed bound read ${tx.read} time(s)`, tx.sentBetween >= 1, 'RED CONTROL (the record\'s landing without the tick\'s bound): the continues go out after their tick, when the storage answers — outside any tick\'s bound', tx);
   // TA (r6226 M1, restated by 主开发 r11652): THE BOUND IS OF TIME A TICK's LANDINGS ARE OUT, NOT OF THE CLOCK — an asynchronous gate
-  // answers 0.9 s after the tick's start (past its 0.6 s bound — a grace of 1.8 s), storage free: its record LANDS, ONE delivery, the gate
-  // asked ONCE over the ticks after (the clock form refused it and asked the gate — a vendor read — again every tick)
+  // answers TA_GATE_MS after the tick's start, past its bound — storage free: its record LANDS, ONE delivery, the gate asked ONCE over the
+  // ticks after (the clock form refused it and asked the gate — a vendor read — again every tick). r14362: the tick's bound PLACED at
+  // TA_BOUND_MS through the writer's flushDeadline, each landing waiting for its own end (M2's form, r8102 — no slow machine crosses a
+  // landing bound, r14121); it was a real 0.6 s bound (a grace of 1.8 s) and a gate of 0.9 s, asked at every tick of the red's run
+  const TA_BOUND_MS = 100, TA_GATE_MS = 250;
   const asyncRun = async (Mod) => {
-    const d = dirOf(Mod === AR ? 'ta' : 'tax'), W = mkW({ graceMs: 1800 }), sent = []; let gates = 0;
+    const d = dirOf(Mod === AR ? 'ta' : 'tax'), W = mkW({ graceMs: LANDS_GRACE_MS }), sent = []; let gates = 0;
     const sessions = new Map([['g1', sess()]]);
     const ar = hush(() => Mod.create({ dataDir: d, activeSessions: sessions, serverSetting: (k) => (k === 'claude.autoResumeOnLimit' ? true : undefined),
       sendToSession: (id) => { sent.push(id); return true; }, notify: () => { }, broadcast: () => { }, storeWriter: W,
-      beforeFire: () => { gates++; return new Promise((r) => setTimeout(() => r(true), 900)); } }));
+      beforeFire: () => { gates++; return new Promise((r) => setTimeout(() => r(true), TA_GATE_MS)); } }));
     const resets = Date.now() + 60000;
     hush(() => ar.armIfEnabled('g1', sessions.get('g1'), resets, '5h limit'));
     W.flushSync([fileOf(d)]);
     await waitFor(() => !W.laneHeld(fileOf(d)) && !W.stats().some((x) => x.file === fileOf(d) && x.inflight), 10000, 'the setup write to land');
+    const d0 = W.durable; W.flushDeadline = (b = TA_BOUND_MS) => b; W.durable = (f, o = {}) => d0(f, { ...o, timeoutMs: 60000 });   // PLACED (r14362): the tick's bound; each landing waits for its own end
     for (let k = 1; k <= 3; k++) { hush(() => ar.tick(resets + AR.GRACE_MS + k)); await waitFor(() => !sessions.get('g1')._arFiring, 8000, 'the gate to answer and its continue to settle'); }
     return { gates, sent: sent.slice() };
   };
