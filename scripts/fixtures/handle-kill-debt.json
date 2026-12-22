@@ -5,11 +5,8 @@
 "scripts/test-browser-pin.mjs": 1,
 "scripts/test-browser-share-model.mjs": 1,
 "scripts/test-desktop-display.mjs": 1,
-"scripts/test-dial-health.mjs": 1,
 "scripts/test-job-logs-sweep-heavy.mjs": 5,
 "scripts/test-jobs-memory-scopes.mjs": 1,
-"scripts/test-opencode-s9.mjs": 5,
 "scripts/test-scratch-reaper.mjs": 1,
-"scripts/test-writer-sweep.mjs": 1,
 "scripts/test-x-display-leftovers.mjs": 3
 }

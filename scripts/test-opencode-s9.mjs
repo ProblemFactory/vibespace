@@ -30,6 +30,8 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { startMockServe, createMockState, QUESTION_PART, emit } from './dev/mock-opencode-serve.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
+import { idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r15612): a stand-in ends by its handle, a serve by the birth its record carries, never by a number
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 // A SUITE ENDS WHAT IT STARTS (主开发 r1108 — the integrator's watcher found a «vibespace-device» of this suite alive after it ended): the
 // scratch hub starts its own device agent, detached into its own session by design (src/agentd/client.js — «a server restart never
@@ -63,6 +65,12 @@ const skipNames = [];   // a skip is not a green (主开发 r1083 should): COUNT
 const skip = (name, why) => { skipNames.push(name); console.log(`  ⊘ SKIP ${name} — ${why}`); };
 // r4151: a negative control whose copy could not be built is a FAILED line — never a skip that leaves the suite green
 const unbuilt = (name, why) => ok(name, false, `its copy of the product could not be built — ${why}`);
+const { endOwn, endKnown } = heldEnds((name, r) => ok(name, false, r));
+/** The serve a data folder's record names, ended by the birth its spawn tick wrote (no record: none to end). */
+const endRecordedServe = (dataDir) => {
+  let r = null; try { r = JSON.parse(fs.readFileSync(path.join(dataDir, 'opencode-serve.json'), 'utf8')); } catch { return; }
+  if (r && r.pid) endKnown(PIs9.identityFromToken(r.pid, r.start, r.bootId), 'the serve of the record');
+};
 /** A SATURATED machine (this repo's box runs many agents) hits EMFILE/ENOSPC on
  *  inotify and then: fs.watch cannot attach, and OpenCode cannot boot the
  *  instance a pty needs. That is the ENVIRONMENT failing, not the mechanism —
@@ -1362,7 +1370,7 @@ async function r8Run(mod, { disable = true, enable = true } = {}) {
     record: (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'opencode-serve.json'), 'utf8')).port; } catch { return null; } })(),
   };
   mod.uninstall();
-  try { process.kill(RECORDED_PID, 'SIGKILL'); } catch { }
+  endOwn(kid, 'the recorded stand-in serve');
   for (const m of mocks) { try { await m.close(); } catch { } }
   for (const d of [dir, ocHome]) fs.rmSync(d, { recursive: true, force: true });
   return out;
@@ -1570,7 +1578,7 @@ async function r9Run(mod, { window: win, disable = true, enable = true, autostar
     parked: !!lst.parked, lastError: lst.lastError || null,
   };
   mod.uninstall();
-  if (kid) { try { process.kill(kid.pid, 'SIGKILL'); } catch { } }
+  if (kid) endOwn(kid, 'the recorded stand-in serve');
   for (const m of mocks) { try { await m.close(); } catch { } }
   for (const d of [dir, ocHome]) fs.rmSync(d, { recursive: true, force: true });
   return out;
@@ -1757,7 +1765,7 @@ const readRec = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir
   const realVerdict = classifyRecordedPid(rec, { pid: kid.pid, argv: realArgv, uid: readProcUid(kid.pid), selfUid: process.getuid(), selfPid: process.pid });
   ok('the REAL reader over a REAL /proc feeds the same verdict (the table is not a fiction about procfs)',
     gateOf(Array.isArray(realArgv)) && gateOf(realArgv.includes('serve')) && realVerdict.verdict === 'ours', { realArgv, realVerdict });
-  try { process.kill(kid.pid, 'SIGKILL'); } catch { }
+  endOwn(kid, 'the recorded stand-in serve');
 }
 
 /** ONE harness for every arm, through the REAL wiring (install() +
@@ -1797,7 +1805,10 @@ async function r10Run(mod, { socket = 'hung', recorded = 'ours', autostart = tru
     dataDir: dir, command: '/usr/bin/opencode', guardSampleMs: 0,
     log: { warn: (m) => warns.push(String(m)), error: (m) => warns.push(String(m)), log() { } },
     autostart: () => autostart, readProc: () => ({ cpuTicks: 0, rssBytes: 1024 }),
-    killPid: (pid, sig) => { kills.push([pid, sig]); process.kill(pid, sig); },
+    killPid: (pid, sig) => {   // really sent, by the handle of the stand-in it names; a number of no stand-in of this run gets nothing
+      kills.push([pid, sig]); const own = kids.find((k) => k.pid === pid);
+      if (!own || !own.kill(sig)) throw Object.assign(new Error(`no stand-in of this run answers to ${pid}`), { code: 'ESRCH' });
+    },
     ...(readCmdline ? { readCmdline } : {}),
     ...(readUid ? { readUid } : {}),
     makeLane: (deps) => events.createLiveLane({ ...deps, env: { HOME: ocHome }, fetchImpl: async () => { throw new Error('no serve'); }, onExternal: () => { } }),
@@ -1834,7 +1845,7 @@ async function r10Run(mod, { socket = 'hung', recorded = 'ours', autostart = tru
     liveServes: (recorded === 'dead' ? 0 : (alivePid(recPid) ? 1 : 0)) + spawns,
   };
   mod.uninstall();
-  for (const k of kids) { try { process.kill(k.pid, 'SIGKILL'); } catch { } }
+  for (const k of kids) endOwn(k, 'a stand-in of the recorded serve');
   for (const m of mocks) { try { await m.close(); } catch { } }
   for (const d of [dir, ocHome]) fs.rmSync(d, { recursive: true, force: true });
   return out;
@@ -1951,7 +1962,7 @@ async function r10Run(mod, { socket = 'hung', recorded = 'ours', autostart = tru
     const reopened = await loc.client({ budgetMs: 2500 });
     const end = loc.state();
     loc.stop();
-    try { process.kill(kid.pid, 'SIGKILL'); } catch { }
+    endOwn(kid, 'the recorded stand-in serve');
     for (const m of mocks) { try { await m.close(); } catch { } }
     fs.rmSync(dir, { recursive: true, force: true });
     return { blockedKind: blocked.parkedKind, crashedKind: crashed.parkedKind, reopened: !!reopened, endParked: !!end.parked, endKind: end.parkedKind };
@@ -2086,7 +2097,7 @@ ok('(the controls themselves) a PRE-FIX copy can be built for each of the two ro
       { proc: procArgv(kSpacey.pid), ps: (serve.readPsIdentity(kSpacey.pid) || {}).argv });
     ok('a pid that is not there reads back as NO evidence from the ps rung (never an existence verdict — that stays `kill -0`)',
       serve.readPsIdentity(Number(fs.readFileSync('/proc/sys/kernel/pid_max', 'utf8').trim()) + 1) === null);
-    for (const k of kids) { try { process.kill(k.pid, 'SIGKILL'); } catch { } }
+    for (const k of kids) endOwn(k, 'a stand-in of the recorded serve');
     await p1.close();
   }
 }
@@ -2189,7 +2200,7 @@ console.log('\n— A REAL BOOT WITH THE SERVICE OFF (nothing of ours runs or wat
   let srv = null;
   const cleanup = () => {
     try { srv?.kill('SIGKILL'); } catch { }
-    try { const r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'opencode-serve.json'), 'utf8')); if (r.pid) process.kill(r.pid, 'SIGKILL'); } catch { }
+    endRecordedServe(path.join(wt, 'data'));
     endRootsAndSay([wt, ocHome]);   // the hub's device agent (and anything else it started) — before its folders go
     try { execFileSync('git', ['worktree', 'remove', '--force', wt], { cwd: REPO, stdio: 'ignore' }); } catch { }
     for (const d of [wt, ocHome]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
@@ -2469,9 +2480,9 @@ console.log('\n— REAL BINARY: THE PENDING-ASK LIST IS PER SERVE PROCESS —');
       // frame: the map is now warm AND stamped for the RUNNING serve
       facts._live.questions.set('que_real1', { id: 'que_real1', sessionID: 'ses_real', questions: [{ question: 'Red or blue?', header: 'Color', options: [{ label: 'Red' }, { label: 'Blue' }] }], tool: { messageID: 'msg_r', callID: 'call_r' }, at: Date.now() });
       ok('…and a pending ask on the RUNNING serve is warm, so a card would be joined to it', facts.state().pendingQuestions === 1 && (await facts.pendingQuestions({ sessionId: 'ses_real' })).length === 1, facts.state().pendingQuestions);
-      const pid1 = facts.locator.state().pid, port1 = facts.locator.state().port;
+      const pid1 = facts.locator.state().pid, port1 = facts.locator.state().port, id1 = idOf(pid1);
       // THE RESTART: the keeper's own respawn path, on a real child
-      try { process.kill(pid1, 'SIGTERM'); } catch { }
+      endKnown(id1, 'the running serve', 'SIGTERM');
       let st2 = facts.locator.state();
       for (let i = 0; i < 200 && !(st2.ready && st2.pid && st2.pid !== pid1); i++) { await sleep(150); await facts.locator.client({ budgetMs: 1500 }).catch(() => { }); st2 = facts.locator.state(); }
       if (!(st2.ready && st2.pid !== pid1)) skip('…and the REAL replacement serve knows nothing of it', `the keeper did not bring a replacement up here: ${st2.lastError || 'no state'}`);
@@ -2512,7 +2523,7 @@ console.log('\n— IN A REAL BROWSER (the surfaces a user actually touches) —'
     const cleanup = () => {
       try { chrome?.kill('SIGKILL'); } catch { }
       try { srv?.kill('SIGKILL'); } catch { }
-      try { const r = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'opencode-serve.json'), 'utf8')); if (r.pid) process.kill(r.pid, 'SIGKILL'); } catch { }
+      endRecordedServe(path.join(wt, 'data'));
       endRootsAndSay([wt, udd, ocHome]);   // the hub's device agent (and anything else it started) — before its folders go
       try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch { }
       for (const d of [wt, udd, ocHome]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }

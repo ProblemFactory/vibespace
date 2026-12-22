@@ -18,6 +18,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { idOf } from './lib/ends-by-identity.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r15612): a fixture ends by its handle or its identity, never by a number
 // HOLDER MODE (r2): the suite file itself, run as a transcript holder. §6 copies
 // this file into a `.claude/worktrees/<wt>/scripts/` checkout and runs THE COPY
 // both ways the CLI ever runs a suite — by absolute path (the argv shape that
@@ -1731,7 +1733,8 @@ if (fs.existsSync('/proc/self')) {
   const { signalVerdictScript } = require('../src/server/sysinfo-wiring.js');
   const bbPath = ['/usr/bin/busybox', '/bin/busybox'].find((p) => fs.existsSync(p));
   const sdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-sigv-'));
-  const spids = [];
+  const spids = [], sids = [];   // the numbers the legs ask about, and the identities the end is sent by
+  const { endOwn, endLed } = heldEnds((name, r) => ok(false, name, r));
   // TWO fixture shapes, because the two verdicts differ only in what the
   // process does with the signal: one IGNORES SIGTERM (must read OK-ALIVE),
   // one accepts it (must read OK-GONE). The bug is invisible against the
@@ -1763,7 +1766,7 @@ if (fs.existsSync('/proc/self')) {
       spawnSync('/bin/true'); // yield without needing the (blocked) event loop
     }
     if (!(Number.isInteger(n) && n > 1)) throw new Error(`orphan fixture ${tag} never published a pid`);
-    spids.push(n);
+    spids.push(n); sids.push(idOf(n));
     return n;
   };
   const sIgnore = orphan('trap "" TERM; sleep 60', 'i');    // survives a TERM
@@ -1782,7 +1785,7 @@ if (fs.existsSync('/proc/self')) {
   {
     const z = spawn('/bin/sh', ['-c', 'exec sleep 60'], { stdio: 'ignore', cwd: os.tmpdir() });
     await new Promise((r) => setTimeout(r, 250));
-    try { process.kill(z.pid, 'SIGKILL'); } catch { }
+    endOwn(z, 'the sleep of the zombie edge');
     const t0 = Date.now();
     while (pState(z.pid) !== 'Z' && Date.now() - t0 < 3000) spawnSync('/bin/true'); // block the loop so node cannot reap
     const zZombie = pState(z.pid) === 'Z';
@@ -2250,7 +2253,7 @@ if (fs.existsSync('/proc/self')) {
     { builtStray });
   ok(scanPsP('pre-r6 signal script', preR6Sig(4242, 'TERM'), anyFile).stray.length === 1,
     'NEGATIVE CONTROL: that same built-text scanner FIRES on the verbatim pre-r6 signal script — leg (k) is a measurement, not an empty loop');
-  for (const p of spids) { try { process.kill(p, 'SIGKILL'); } catch { } }
+  for (const id of sids) endLed(id, 'a signal-verdict fixture', 'sid');   // each leads a session (setsid); the two that trap a TERM hold a `sleep` beside them
   fs.rmSync(sdir, { recursive: true, force: true });
 } else { console.log('  · SKIP the signal-verdict legs: /proc absent'); }
 function a2key(a) { return a.file + '\u0000' + a.needle; }

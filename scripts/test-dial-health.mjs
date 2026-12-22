@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r15612): this suite's own children end by their handles, an unsent end is red
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const DH = require('../src/dial-health.js');
@@ -99,7 +100,8 @@ const rowsOf = (M) => ({ mac: M.dialHealthRow(rowHost('darwin'), { connected: tr
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   let gone = false; for (let i = 0; i < 40 && !gone; i++) { gone = !alive(stale.pid); if (!gone) await new Promise((r) => setTimeout(r, 50)); }
   ok(JSON.stringify(listed) === JSON.stringify(['device@192.0.2.10', 'device@old.example.invalid']) && gateOf(gone) && verdictOf(alive(live.pid)), 'ROW-7: bash runs the copied recipe in a scratch HOME — the listing names the two others (not the live one, not agentd/ nor disabled-launchagents/); the kill line with <x> = 192.0.2.10 stops THAT agent; the live agent keeps running', { listed, staleGone: gone, liveAlive: alive(live.pid) });
-  for (const c of [stale, live]) { try { process.kill(c.pid, 'SIGKILL'); } catch { } }
+  const { endOwn } = heldEnds((name, r) => ok(false, name, r));
+  endOwn(stale, 'the stand-in agent the recipe stopped'); endOwn(live, 'the live stand-in agent');   // the first one's exit is in: no end is owed, no red
 }
 
 console.log('— the words: every key the line / item uses, in zh and ja —');

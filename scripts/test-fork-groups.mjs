@@ -74,6 +74,8 @@ import { fixtureSid, scratch, scratchHome } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
+import { holdGroup } from './lib/ends-by-identity.mjs';   // B-a2fc (主开发 r15612): a GROUP is ended by the record taken at its spawn, never by a number
+import { heldEnds } from './lib/held-ends.mjs';
 // THIS PROCESS IS RE-HOMED before any fixture exists (test-fixture-isolation
 // (c): a suite that mints fixtureSid() isolates its own process): HOME and
 // os.homedir point at a scratch home, cleaned on exit AND on signals, and the
@@ -453,8 +455,9 @@ function driveArm(lc, lateAt) {
 // REAL PROCESSES over the real /proc (the witness end to end): a "wrapper"
 // that records its own pid in a sidecar and spawns a "CLI" that writes its
 // lock after a delay — plain, or behind a non-exec shell shim (depth 2).
-const kids = [];
-const killKids = () => { for (const k of kids) { try { process.kill(-k.pid, 'SIGKILL'); } catch {} } };
+const { endHeld } = heldEnds((name, r) => ok(false, name, JSON.stringify(r)));
+const kids = [];   // the groups' records
+const killKids = () => { for (const g of kids.splice(0)) endHeld(g, 'a stand-in wrapper'); };
 process.on('exit', killKids);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(fn, ms = 6000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await sleep(40); } return false; }
@@ -489,7 +492,7 @@ setTimeout(() => {}, 60000);\n`);
   const tree = (name, sid, delay, shim, child = false, nestSid = null) => {
     const sidecar = path.join(dir, `${name}.json`);
     const k = spawn(process.execPath, [wrapJs, sidecar, shim ? '1' : '0', cliJs, lockDir, sid, CWD, String(delay), ...(child || nestSid ? [child ? path.join(dir, `${name}.tree.json`) : ''] : []), ...(nestSid ? [nestSid] : [])], { stdio: 'ignore', detached: true });
-    kids.push(k);
+    kids.push(holdGroup(k));   // in the spawn's own run
     return sidecar;
   };
   return { lockDir, tree, dir };

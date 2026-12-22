@@ -41,10 +41,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r15612): the runner's group is ended member by member, each by its number AND its start
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const M = require(path.join(REPO, 'src/install-slot.js'));
 const { ok, report } = checker();
+const { endLed } = heldEnds((name, r) => ok(false, name, r));
 const has = (b) => spawnSync('sh', ['-c', `command -v ${b}`], { encoding: 'utf8' }).status === 0;
 const lacks = [process.platform !== 'linux' && 'Linux', !fs.existsSync('/proc/self/stat') && '/proc', !has('setsid') && 'setsid', !has('flock') && 'flock'].filter(Boolean);
 if (lacks.length) { console.log(`SKIPPED (1 skipped, 0 passed — a skip is never green): test-install-follow needs Linux /proc, setsid and flock; this machine lacks ${lacks.join(', ')}`); process.exit(2); }
@@ -92,7 +94,9 @@ const killedLeg = async () => {
   const up = await until(() => runnerLive(st) && /line-1/.test(c.outNow()), 5000), id = recordedOf(st);
   const before = await until(() => c.ended(), 500);   // a bounded wait for an answer that must NOT come before the kill
   const f = id && statOf(id.pid), ours = !!(f && f.start === id.start && f.pgrp === id.pid);   // the runner by pid + starttime from THIS suite's scratch pidfile, leading its own group (setsid)
-  if (ours) { try { process.kill(-Number(id.pid), 'SIGKILL'); } catch { } }   // the runner and the install it runs, as a stop ends them
+  // the runner and the install it runs, as a stop ends them. The launcher started it (setsid), this suite holds no handle of it: its
+  // group ends member by member, the runner FIRST (one left alive would record its install's exit)
+  if (ours) endLed({ pid: Number(id.pid), starttime: Number(id.start) }, 'the runner');
   const r = await Promise.race([c, sleep(8000).then(() => ({ code: 'timeout', out: c.outNow() }))]);
   if (r.code === 'timeout') { try { c.child.kill('SIGKILL'); } catch { } }
   return { up: !!(up && id), before, ours, code: r.code, said: count(r.out, 'without recording its exit'), lines: count(r.out, 'line-1'), recorded: exitRecorded(st) };

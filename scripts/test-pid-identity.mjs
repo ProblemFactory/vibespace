@@ -19,6 +19,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { noProcessPid } from './lib/no-process.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 主开发 r9478 (a), B-1279 (test-start-scrub-debt): every PLANTED start below is built at run time from these pieces, so this
@@ -562,6 +563,33 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
   ok(s17.ok === false && s17.why === 'kept-gone' && s18.ok === false && s18.why === 'kept-none' && sent.length === n17 && s17.signalled.length === 0,
     `C8 (r12476 (1)): on the snapshot road NOTHING sent is never ok — every kept member gone answers «${s17.why}», a snapshot that kept none «${s18.why}»`);
 
+  // 主开发 r15612 (row B-a2fc): AN END THAT WAS NOT SENT IS A RED OF THE SUITE (scripts/lib/held-ends.mjs). Each helper above says in its
+  // ANSWER what it did not signal; heldEnds reads that answer once for every suite. Stand-ins and numbers no process can hold: nothing
+  // here is signalled. The control is the same module with its ONE line of saying cut: the same ends then leave no word
+  {
+    const { heldEnds } = await import('./lib/held-ends.mjs'), src = fs.readFileSync(path.join(REPO, 'scripts', 'lib', 'held-ends.mjs'), 'utf8');
+    const SAY = 'red(`END NOT SENT: ${signal} to ${whom} — ${r.why}`, r); return r;', LIB = "from './ends-by-identity.mjs'";
+    const mute = path.join(tmp, 'held-ends-mute.mjs');
+    fs.writeFileSync(mute, editAnchor(editAnchor(src, SAY, 'return r;', 'scripts/lib/held-ends.mjs'), LIB, `from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')).href)}`, 'scripts/lib/held-ends.mjs'));
+    row(PR, 7701800); const gm = E.holdGroup(fake(7701800), O); row(PR, 7701800, { start: 9999 });   // a record whose leader's line has moved
+    const kid = (o = {}) => ({ pid: noProcessPid(1), exitCode: null, signalCode: null, asked: [], kill(sg) { this.asked.push(sg); return this.takes !== false; }, ...o });
+    const run = (make) => {
+      const reds = [], h = make((name, r) => { reds.push([name, r && r.why]); }), k1 = kid(), k2 = kid({ takes: false }), k3 = kid({ exitCode: 0 });
+      const unsent = [h.endHeld(null, 'a hub never held'), h.endHeld(gm, 'a hub whose number moved'), h.endOwn(null, 'a child never started'), h.endOwn(k2, 'a child that took no signal', 'SIGTERM'), h.endKnown({ pid: noProcessPid(2) }, 'a process with no start')];
+      const n = reds.length, over = [h.endOwn(k1, 'a child of this run'), h.endOwn(k3, 'a child whose exit is in'), h.endKnown({ pid: noProcessPid(3), starttime: 1 }, 'a process that is gone')];
+      return { reds, n, late: reds.length - n, unsent: unsent.filter((r) => r.ok).length, asked: [k1.asked, k2.asked, k3.asked], over: over.map((r) => r.why || 'sent') };
+    };
+    const real = run(heldEnds), ctl = run((await import(pathToFileURL(mute).href)).heldEnds);
+    const want = [['a hub never held', 'SIGKILL', 'no-record'], ['a hub whose number moved', 'SIGKILL', 'leader-moved'], ['a child never started', 'SIGKILL', 'no handle'], ['a child that took no signal', 'SIGTERM', 'gone'], ['a process with no start', 'SIGKILL', 'unknown-identity']];
+    ok(real.n === want.length && real.unsent === 0 && verdictOf(want.every(([what, sg, why], i) => real.reds[i][0].startsWith(`END NOT SENT: ${sg} to `) && real.reds[i][0].includes(what) && real.reds[i][0].endsWith(` — ${why}`) && real.reds[i][1] === why)),
+      `r15612: an end that was not sent is a red of the suite, with the signal, whom it was for and why (${real.reds.map(([n]) => n.replace('END NOT SENT: ', '')).join(' · ')})`);
+    ok(real.late === 0 && JSON.stringify(real.asked) === JSON.stringify([['SIGKILL'], ['SIGTERM'], []]) && JSON.stringify(real.over) === JSON.stringify(['sent', 'gone', 'gone']),
+      `…and an end that was sent, a child whose exit is in and a process that is gone are no red; the one whose exit is in gets no signal (${JSON.stringify(real.over)})`);
+    ok(ctl.reds.length === 0 && ctl.unsent === 0, `CONTROL: the module with its one line of saying cut leaves the same ${want.length} unsent ends without a word (${ctl.reds.length} said) — RED`);
+    let refused = ''; try { heldEnds(); } catch (e) { refused = e.message; }
+    ok(refused.startsWith("heldEnds(red): the suite's own check is a undefined"), 'a suite that hands no check is refused at once: an unsent end would have nowhere to be said');
+  }
+
   // THE TWO REAL LEGS (C8): a detached leader held by its handle; its two children known only through the snapshot; «gone» counts a zombie.
   // 主开发 r12298 (3): every session read is ONE bounded scan (membersOf): a read that was CUT (a crowded machine) proves nothing — the
   // leg says CUT by name and never takes it as a leak, nor as gone; a scene that did not form is said NOT FORMED, never a red
@@ -608,6 +636,20 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
       else ok(gateOf(C.g) && rC.by === 'the handle' && JSON.stringify(sentC) === JSON.stringify([[-C.c.pid, 'SIGTERM']]) && verdictOf(goneC), `REAL (r12450, r12476 (4)): signalGroup sent EXACTLY ONE signal, SIGTERM to the group, and nothing else (${JSON.stringify(sentC)}); a TERM ends the detached leader and its two sleeps, and its session is empty after it`);
     }
   } finally { if (C.g) E.endGroup(C.g, 'SIGKILL', { say }); else { try { C.c.kill('SIGKILL'); } catch { /* gone */ } } }
+  // REAL (r15612): a leader this process knows by its number and start alone (as a fixture's record names it) and what it leads: endLed
+  // ends the leader, then each member by its own identity; asked again once they are gone it lists nothing and signals nothing
+  const D = realLeader();
+  try {
+    if (!(await until(() => look(D.c.pid).n >= 3, 3000))) console.log(`  - SKIP — NOT FORMED: REAL leg D: the shell and its two sleeps were not all seen in its session within 3 s (${JSON.stringify(look(D.c.pid))}): nothing judged`);
+    else {
+      const idD = E.idOf(D.c.pid), redsD = [], { endLed } = (await import('./lib/held-ends.mjs')).heldEnds((name) => redsD.push(name));
+      const rD = endLed(idD, 'a leader known by its record', 'sid');
+      await Promise.race([D.gone, new Promise((r) => setTimeout(r, 3000))]);
+      const goneD = await until(() => { const l = look(D.c.pid); return l.n === 0 && !l.cut; }, 3000), lastD = look(D.c.pid), againD = endLed(idD, 'the same leader', 'sid');
+      if (!goneD && lastD.cut) console.log(`  · REAL leg D: CUT — the session's read was a cut scan (a crowded machine): it proves nothing either way (${JSON.stringify(lastD)})`);
+      else ok(rD.ok === true && rD.target === D.c.pid && redsD.length === 0 && againD.why === 'gone' && verdictOf(goneD), `REAL (r15612): a leader known by its number and start ends with the two it leads, each by its own identity; its session is empty after it; asked again: ${againD.why}, no red`);
+    }
+  } finally { if (D.g) E.endGroup(D.g, 'SIGKILL', { say }); else { try { D.c.kill('SIGKILL'); } catch { /* gone */ } } }
   // r12366 (5): a REAL leg with NO record: a shell that leads no session of its own (not spawned detached) gets no record, said; it is
   // ended by its own handle and is gone
   {
