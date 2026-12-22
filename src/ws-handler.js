@@ -275,7 +275,7 @@ async function warmTaskStateFor(session) {
   try {
     const wts = harnessOf(session.backend || 'claude').store?.warmTaskState;
     if (!wts) return;
-    await Promise.race([Promise.resolve().then(() => wts(session.claudeSessionId || session.backendSessionId, session.cwd, { bulk: BULK.isBulk(session) })).catch(() => { }), new Promise((r) => { t = setTimeout(r, ATTACH_TASK_WARM_MS); })]);   // r935: a bulk resume's first attach warms in the bulk line
+    await Promise.race([Promise.resolve().then(() => wts(session.claudeSessionId || session.backendSessionId, session.cwd, { bulk: BULK.isBulk(session), standing: session._historyLoaded === true })).catch(() => { }), new Promise((r) => { t = setTimeout(r, ATTACH_TASK_WARM_MS); })]);   // r935: a bulk resume's first attach warms in the bulk line
   } catch { } finally { if (t) clearTimeout(t); }
 }
 
@@ -2273,6 +2273,9 @@ function registerWsHandler(wss, ctx) {
                   ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` }));
                   break;
                 }
+                // B-54e3 unit 7 (主开发 r15241): DRAWN ⇒ ITS PARSED TAIL GOES (in a turn of its own: this answer is built from `sm`, which holds
+                // what it read); a reconnect and the services read the facts kept in its place
+                if (session._historyLoaded) { try { harnessOf(session.backend || 'claude').store?.letTailGo?.(SSH.getHistorySessionId(session)); } catch { } }
               }
               // P1 (lane resume-all-paced L3 cure, 主开发 23:16Z): A RE-ATTACH IS AN ATTACH — read in the pending window above (B-299b's
               // rule); an attach that kept that reader awaits nothing here (from the join to the send stays synchronous — a failed

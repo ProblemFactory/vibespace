@@ -1101,6 +1101,7 @@
 - (2026-12-22) A LOOK NOBODY WAITED ON MARKED A CONVERSATION'S FILE AS DEAD (B-54e3 unit 4, 主开发 r15241): the turn's end look at a stalled file ended the worker others read through; the next opener was refused. 不变量 = a background look says so and blames nobody (kb-bugfix-invariants)
 - (2026-12-22) THE LIVE VIEW STOOD ON A DRIVER THAT NO LONGER SERVED (主开发 r15380, r15416): an empty closed tab on show, no step recorded. 不变量 = a port asked once is asked again on a FACT, by a read that starts nothing; no act is sent to a tab before its picture was shown (kb-bugfix-invariants)
 - (2026-12-21) AN ACP AGENT'S PERMISSION ASK SAID WHILE VIBESPACE RESTARTED DREW NO CARD, and the agent waited for ever (B-54e3, 主开发 r15182): its wrapper wrote its file by a timer. 不变量 = what a wrapper says is on disk before it is said; one ask, one card
+- (2026-12-22) EVERY OPEN CONVERSATION'S TRANSCRIPT STOOD PARSED IN THE HUB BESIDE ITS CARDS (B-54e3 unit 7, 主开发 r15241): only for its status. 不变量 = once drawn, the parsed tail goes by name; a status reads the facts kept in its place, a reader of records never does (kb-bugfix-invariants)
 
 ## A STOP THE PROGRAM NEVER HEARD ENDED THE PROGRAM (row B-54e3's follow, 主开发 r15374, lane bl-jobs)
 - **WHAT WAS THERE (read in the code, in the release).** A Stop was written bare into the bridge, then `postInterrupt` armed the second step at once: two seconds later, if the wrapper's side file still said `streaming`, SIGINT to the program, which ends the whole process in today's versions. On a bridge that forwards nothing the first step never arrived, so the turn of course still streamed: the person pressed Stop and lost the program, its background work with it. The turn was marked «stopped by the person» either way (its wall arms no continue). With no bridge at all (the re-attach ladder running) the press did nothing and nothing said so. A permission mode was written bare too: the badge kept a mode the program never had.
@@ -1119,6 +1120,16 @@
 - 不变量 = (1) an answer is on record when it WENT, never when it was pressed; (2) one request id goes to a program once; (3) an answer that waited is judged again before it goes; (4) what the hub does by itself for a person stops at that person's press, not at the program's reply. What marks a card for an answer (the takeover's «browser paused») follows the same rule: when it went, not when it was given.
 - STILL BARE then: Stop and the mode (the essay above, r15374), the model, the automatic continue, effort, answer style, goal.
 - Gate: test-answer-road (fast), test-ask-no-card ⑦ ⑮, test-bypass-auto-allow §4, test-dead-bridge §5 (heavy).
+
+## EVERY OPEN CONVERSATION'S TRANSCRIPT STOOD PARSED IN THE HUB BESIDE ITS CARDS (主开发 r15241, lane hub-loop-stalls, row B-54e3 unit 7 — found by reading, for the history window's judge)
+
+THE FAULT: a conversation was held twice. Its cards, and the parsed tail of its transcript they were made from (up to 32 MiB of it): the reconnect of a window and the two reads of its Properties parsed or scanned that tail again for a few facts (the model, the last usage, the permissions still open, the steps and background tasks, the messages never delivered), and a conversation that a window shows, or whose turn runs, is held past the ten idle minutes that let a tail go.
+
+THE CURE: once a window drew the conversation, src/session-store.js `letTailGo` lets its tail go by name and keeps a thin twin of it (src/tail-facts.js: a record for a record, only the fields the status readers look at), read by the same reader. The transcript worker reads what the file gained since and hands back its thin twin. A reader of whole records forgets the facts and parses the file; an open View History window keeps the tail.
+
+THE GATE: test-tail-facts — the answers of the thin records against the whole ones at every length of a made-up conversation and of a second one with the stream's own records and the hub's marks, each field left out its red (24); through the real attach and the real service a load, ten re-attaches and ten refreshes of Properties are one read of the tail, with an undelivered message still standing; the heap before and after.
+
+不变量 = what a loaded conversation still asks of its transcript is kept as FACTS that follow the file, never as the records themselves; a new question of a status reader is a new field of the thin record.
 
 ## THE OLDEST CARDS OF A LONG TURN NEVER LEARNED THEIR LINE (主开发 r15264 (2), lane hub-loop-stalls, row B-54e3 — found by a reading of lane lg-vault-file's history-window unit)
 

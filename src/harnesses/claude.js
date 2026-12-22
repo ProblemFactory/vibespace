@@ -340,7 +340,8 @@ module.exports = {
     noteUnanswered: store.noteHostUnanswered,      // 主开发 r7942: hosts.fetchTranscript's failure (a cause) or its answer (null) — the load says «not loaded»
     hostUnanswered: store.hostUnansweredOf,        // …and the gap family reads it when its own fetch was throttled
     forgetUnanswered: store.forgetHostUnanswered,  // r8097 (3): a removed machine's notes go with it (src/hosts.js remove)
-    warmTaskState: store.warmSessionJsonlAsync,    // B-299b A2: before EVERY taskState answer (the attach's payload) — the task-tool scan rides this warm
+    warmTaskState: store.warmSessionJsonlAsync,    // B-299b A2: before EVERY taskState answer (the attach's payload) — the task-tool scan rides this warm; `standing: true` (a loaded conversation): its kept facts, never its tail again (B-54e3 unit 7)
+    letTailGo: store.letTailGo,                    // B-54e3 unit 7 (主开发 r15241): a window drew the conversation — its parsed tail goes, the facts a status asks stay
     ringKeepsQueue: true,                          // B-54e3 (主开发 r14394 M2): its output ring carries the last OWED queue record through every trim (src/chat-ring.js) — a rebuild from it redraws the queue's rows, so C3 needs no «queued» hold for it
     ringReader: true,                              // STAGE B (r7043): its reader with { ringOnly: true } reads NO transcript — the output ring alone answers a window not on screen (status, asks, the queue, the live tasks)
     taskStateFromTranscript: true,                 // its task state is READ FROM ITS TRANSCRIPT: a conversation on another machine is asked of that machine (transcript-service taskState) — a harness whose state lives elsewhere (codex's wrapper side file) leaves it unset

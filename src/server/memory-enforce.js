@@ -28,11 +28,19 @@ function heldOf(activeSessions, { on = historyRelease.isOn() } = {}) {
   return out;
 }
 
+/** B-54e3 unit 7 (主开发 r15241): the conversation ids whose history a live session holds LOADED — the ones whose facts stand in place of
+ *  their transcript tails (src/session-store.js `_facts`: the tick drops every other's) */
+function loadedOf(activeSessions) {
+  const out = new Set();
+  try { for (const s of activeSessions.values()) if (s && s._historyLoaded === true) for (const id of [s.claudeSessionId, s.backendSessionId]) if (id) out.add(String(id)); } catch { return null; /* a map being changed: nothing dropped this tick */ }
+  return out;
+}
+
 let wiredFor = null;
 /** ONE TICK: wire the held set once (the live sessions' map is the hub's, for its whole run), then the two idle trims.
  *  → { tails: {evicted, freedBytes, ms, entries, handoffsExpired}, lines: … | null } (B-80cb r2195: the handed tails past their time go here) */
 function tick({ activeSessions = null, usageEstimator = null, now = Date.now() } = {}) {
-  if (activeSessions && wiredFor !== activeSessions) { wiredFor = activeSessions; ss.setJsonlHeld(() => heldOf(activeSessions)); }
+  if (activeSessions && wiredFor !== activeSessions) { wiredFor = activeSessions; ss.setJsonlHeld(() => heldOf(activeSessions)); ss.setFactsStanding(() => loadedOf(activeSessions)); }
   const tails = ss.jsonlCacheTrim(now);
   let lines = null;
   try { lines = usageEstimator && typeof usageEstimator.lineCacheTrim === 'function' ? usageEstimator.lineCacheTrim(now) : null; } catch { lines = null; }
@@ -40,4 +48,4 @@ function tick({ activeSessions = null, usageEstimator = null, now = Date.now() }
   return { tails, lines };
 }
 
-module.exports = { tick, heldOf };
+module.exports = { tick, heldOf, loadedOf };

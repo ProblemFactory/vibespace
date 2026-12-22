@@ -1576,6 +1576,12 @@ async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRe
 async function readJsonlTailAsync(fp, { dropSubagent = false } = {}) {
   return poolRead('jsonlTail', { fp, dropSubagent, ...tailWord(fp) });   // E8 (b): the bound rides the op
 }
+/** B-54e3 unit 7 (主开发 r15241): what a transcript gained since a loaded conversation's kept facts (src/session-store.js `_facts`; `prev` =
+ *  that entry's facts of the file, `starts` = its lines' offsets) — the file's stat, the check that it only grew, the appended lines and
+ *  their parse, all in the worker, today's bound → { mode: 'hit' } | { mode: 'append', drop, kept, facts, messages, starts, thinBytes, bytes }
+ *  (`messages`: the new records' thin twins) | null: these facts cannot be followed (rewritten, cut, replaced) — the tail is read again.
+ *  Not one of HISTORY_OPS: like a task scan, its answer says nothing of whether a whole tail can be read */
+async function tailFactsAsync(fp, prev, starts) { return poolRead('tailFacts', { fp, prev, starts: Float64Array.from(starts) }); }
 /** 主开发 r2344 (1) / r2506 / r2715: THE STORAGE RETRY'S PROBE — one small read of the file (its first bytes: the worker's `probe`,
  *  fileIsZst's open + 4 bytes + close) under a SHORT bound on the general pool. THE LAW, from the worker's side: NO CALL OTHER THAN
  *  THE PROBE IS EVER IN A WORKER WHOSE BOUND IS THE PROBE's — none before it (idleOnly: sent only to a worker idle at the send; none
@@ -2827,7 +2833,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _keptForTest: () => ({ KEPT_OUT, KEPT_HELD, KEPT_AT, KEEP_GAP_MS }), _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
-  jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall, transcriptReadsInPlace, codexRolloutPlaces, noteCodexPlace,
+  jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, tailFactsAsync, probeTranscriptAsync, transcriptWorkerCall, transcriptReadsInPlace, codexRolloutPlaces, noteCodexPlace,
   plainJsonlPath, fileIsZst, ZST_MAX_PLAIN, deriveCodexSessionName, CODEX_ROLLOUT_RE, lastCodexTurnContextAsync, codexThreadOwnFolderAsync,
   CODEX_SESSIONS_DIR,
   CodexAdapter,

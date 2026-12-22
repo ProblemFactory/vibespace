@@ -71,7 +71,7 @@ console.log('A) the claude reader\'s door: a re-attach reads its transcript off 
   ok(typeof sm.rawAsync === 'function' && r.v.took === true && r.v.rows > 0 && r.n === 0,
     `a claude reader taken through readOffLoop, then read (activePendingPermissions, raw): ${r.v.rows} records, ${r.n} open(s) of its transcript on this thread`, r);
   let SSx = null, why = null;
-  try { SSx = mutantCopies('transcript-door-none', REPO).load(SS_REL, anchored(SS_SRC, '  async rawAsync({ wanted = null, bulk = false, prefix = null, seen = false, today = false } = {}) {', '  async rawAsyncGone({ wanted = null, bulk = false, prefix = null, seen = false, today = false } = {}) {', 'the claude reader has no door'), 'nodoor'); } catch (e) { why = e.message; }
+  try { SSx = mutantCopies('transcript-door-none', REPO).load(SS_REL, anchored(SS_SRC, '  async rawAsync({ wanted = null, bulk = false, prefix = null, seen = false, today = false, statusOnly = false } = {}) {', '  async rawAsyncGone({ wanted = null, bulk = false, prefix = null, seen = false, today = false, statusOnly = false } = {}) {', 'the claude reader has no door'), 'nodoor'); } catch (e) { why = e.message; }
   let x = null;
   if (SSx) {
     SSx.jsonlCacheClear();
@@ -267,7 +267,7 @@ console.log('F) the warm\'s read is never thrown away (主开发 r1524): a tail 
   });
   const lv = await leaver(SS);
   ok(lv.left === null && lv.leftParsed === false && lv.stay > 0 && lv.opens === 0, `a reader whose caller LEFT during the warm takes no parse; the other reader of the same warm reads its ${lv.stay} records with ${lv.opens} open(s) on this thread`, lv);
-  const noAfter = ssCopy('no-after-wanted', "    if (typeof wanted === 'function' && !wanted()) return null;\n    this._ensureParsed();", '    this._ensureParsed();', '«still wanted» not asked after the warm');
+  const noAfter = ssCopy('no-after-wanted', "    if (typeof wanted === 'function' && !wanted()) return null;\n    this._whole();", '    this._whole();', '«still wanted» not asked after the warm');
   const lvx = noAfter.M ? await leaver(noAfter.M) : null;
   ok(!!lvx && lvx.leftParsed === true, `RED CONTROL (the door not asking «still wanted» after the warm): the reader whose caller left parsed all the same (${lvx ? lvx.leftParsed : '?'})`, lvx || noAfter.why);
   // F4 (r2195 (a)): THE DOOR CARRIES THE BULK WORD — a bulk resume's first attach read through the door warms in the BULK line (its own

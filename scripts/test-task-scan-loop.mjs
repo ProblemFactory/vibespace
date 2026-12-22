@@ -348,7 +348,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
       return { nTask, nStatus, ans, ran: ran(cmd) };
     };
     const tsSrc = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
-    const WARM_NOW = "const warm = harnessOf(r.backend || 'claude').store?.warmTaskState; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, bulk: bulkOf(r) });";   // B-cd4b r1035: the conversation's bulk mark rides it
+    const WARM_NOW = "const warm = harnessOf(r.backend || 'claude').store?.warmTaskState; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, bulk: bulkOf(r), standing: loadedNow(r) });";   // B-cd4b r1035: the conversation's bulk mark rides it; B-54e3 unit 7: and whether its history is loaded
     // RED: cadb07780's road planted back — the task-state and status roads call the harness's TRANSCRIPT warm
     const RelTS = mutantCopies('a2-transcript-warm', REPO).load('src/transcript-service.js', editAnchor(tsSrc, WARM_NOW, () => WARM_NOW.replace('warmTaskState', 'warmTranscript'), "src/transcript-service.js"), 'transcript-warm');
     const green = await scene({ createTranscriptService }, standIn('codex-green'));
@@ -1262,8 +1262,8 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
   }
   console.log('⑦b the position index is counted (the cure, small): the transcript tails\' census row carries the indexes their merges keep');
   {
-    const ssrcB = fs.readFileSync(path.join(REPO, 'src/session-store.js'), 'utf8'), ROW = 'liveRow.bytes = liveB + ix.bytes + ts.bytes + hb;';   // B-80cb cure: + the handed-off tails (hb)   // B-360d (A) r1374: the live row counts the indexes (the single row is gone)
-    const RelC = mutantCopies('a5-census', REPO).load('src/session-store.js', editAnchor(ssrcB, ROW, () => 'liveRow.bytes = liveB + ts.bytes + hb;', "src/session-store.js"), 'uncounted');   // RED: cadb07780's count (the tails without their indexes), planted in the live row
+    const ssrcB = fs.readFileSync(path.join(REPO, 'src/session-store.js'), 'utf8'), ROW = 'liveRow.bytes = liveB + ix.bytes + ts.bytes + hb + fb;';   // B-80cb cure: + the handed-off tails (hb)   // B-54e3 unit 7: + the loaded conversations' facts (fb)   // B-360d (A) r1374: the live row counts the indexes (the single row is gone)
+    const RelC = mutantCopies('a5-census', REPO).load('src/session-store.js', editAnchor(ssrcB, ROW, () => 'liveRow.bytes = liveB + ts.bytes + hb + fb;', "src/session-store.js"), 'uncounted');   // RED: cadb07780's count (the tails without their indexes), planted in the live row
     const NC = 400;
     const sceneC = async (M, k) => {
       const sidC = `cccccccc-0000-4000-8000-0000000c${String(k).padStart(4, '0')}`, fC = path.join(projDir, sidC + '.jsonl');

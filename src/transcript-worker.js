@@ -312,6 +312,24 @@ function runOp(op, payload = {}) {
       // as the sync reader — zero duplication.
       return { result: _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, tail: payload.tail, tailIno: payload.tailIno }) };   // E8 (b): the bound the hub handed
     }
+    case 'tailFacts': {
+      // B-54e3 unit 7 (主开发 r15241): a loaded conversation's status asks what its transcript gained. THE SAME reader as every other tail
+      // (readJsonlTail, its append rule), over stand-ins for the records the hub holds (their facts stay there; their number, their lines'
+      // offsets and what the span says of its file cross); what it read is made thin HERE (src/tail-facts.js), so no whole record reaches
+      // the hub's heap. MORE GAINED THAN ONE ANSWER MAY CARRY (APPEND_MAX, asked of a stat before a byte is read) ⇒ null: the tail is read
+      // by the warm, whose answer crosses in pages
+      const TF = require('./tail-facts.js'), stat = require('fs').statSync(payload.fp);
+      if (stat.size - payload.prev.spanEnd > TF.APPEND_MAX) return { result: null };
+      const n = payload.starts.length, prev = { ...payload.prev, starts: Array.from(payload.starts), messages: new Array(n + (payload.prev.partial ? 1 : 0)).fill(null) };
+      const r = _codex().readJsonlTail(payload.fp, prev, { dropSubagent: true, tail: null, appendOnly: true, stat });   // tail null: today's bound, whatever a first load was decided to take
+      if (!r) return { result: null };
+      if (r.mode === 'hit') return { result: { mode: 'hit' } };
+      const { messages, starts, ...facts } = r.entry;
+      let kept = 0;
+      while (kept < messages.length && messages[kept] === null) kept++;   // a parsed record is never null: the stand-ins that stayed
+      const t = TF.thin(messages.slice(kept), { partial: facts.partial === 1 });
+      return { result: { mode: r.mode, drop: n - kept, kept, facts, messages: t.list, starts: starts.slice(kept), thinBytes: t.bytes, bytes: r.bytes } };
+    }
     case 'codexThreadMetas': {
       // S3 discovery hot path: the ~/.codex/sessions walk + per-rollout head
       // reads (dir-mtime + file-mtime cached) — the facts half of

@@ -638,9 +638,9 @@ function setJsonlHeld(fn) { _jsonlHeldFn = typeof fn === 'function' ? fn : () =>
 /** a history window `windowId` of socket `ws` is open on the conversation whose tail the cache keeps under `key` */
 function noteJsonlView(ws, key, windowId = key) { if (!ws || !key) return; let m = _jsonlViews.get(ws); if (!m) { m = new Map(); _jsonlViews.set(ws, m); } const w = String(windowId), k = String(key), h = m.get(w); if (h && h.key === k) h.n++; else m.set(w, { key: k, n: 1 }); }
 /** the window is gone (the page's `view-close`): its hold with it */
-function dropJsonlView(ws, windowId) { const m = _jsonlViews.get(ws); if (!m) return; const w = String(windowId), h = m.get(w); if (h && --h.n > 0) return; m.delete(w); if (!m.size) _jsonlViews.delete(ws); }
+function dropJsonlView(ws, windowId) { const m = _jsonlViews.get(ws); if (!m) return; const w = String(windowId), h = m.get(w); if (h && --h.n > 0) return; m.delete(w); if (!m.size) _jsonlViews.delete(ws); if (h) viewGone(h.key); }
 /** the socket is gone: every window it held */
-function dropJsonlViews(ws) { _jsonlViews.delete(ws); }
+function dropJsonlViews(ws) { const m = _jsonlViews.get(ws); _jsonlViews.delete(ws); if (m) for (const h of m.values()) viewGone(h.key); }
 /** the conversation ids held now: the live sessions' (from the wiring) + every history window an open socket holds */
 function _jsonlHeldNow() { let h = null; try { h = _jsonlHeldFn(); } catch { h = null; } const out = new Set(h || []); for (const m of _jsonlViews.values()) for (const v of m.values()) out.add(v.key); return out; }
 // A grown file the ASYNC warm folds in inline (on the loop) instead of handing
@@ -695,6 +695,7 @@ function jsonlCacheTrim(now = Date.now()) {
   _jsonlResident = r.bytes; _jsonlLive = r.live;
   let handoffsExpired = 0;   // r2195 (b): a handed tail nobody came for (a window closed between its warm and its parse) goes at its time — never held until four newer ones push it out
   for (const [hid, h] of [..._warmHandoff]) if (now - h.at > WARM_HANDOFF_MS) { _warmHandoff.delete(hid); _handoffStats.expiredAtSweep++; handoffsExpired++; }
+  factsTrim(now);   // B-54e3 unit 7: the facts of a conversation that ended or was released go too
   return { evicted: r.evicted, freedBytes: Math.max(0, before - r.bytes), ms: performance.now() - t0, entries: _jsonlCache.size, handoffsExpired };
 }
 /** (a suite's) a parsed tail of `bytes` put as if last read at `usedAt` — the trim's and the rows' legs over this very map */
@@ -715,8 +716,9 @@ function jsonlCacheCensus(now = Date.now()) {
   const idleRow = cacheRow('transcript tails (idle)', { bytes: idleB, count: idleN, unit: 'entries', ceiling: JSONL_CACHE_MAX_BYTES, enforced: { by: ['src/session-store.js#_jsonlCachePut', 'src/session-store.js#jsonlCacheTrim'], when: 'at every put, and at the memory census tick (a minute): idle tails go oldest-first past the floor' }, basis: `tails not read for ${JSONL_CACHE_IDLE_MS / 60e3} min and not held (no window open on them, no turn running)` });
   const liveRow = cacheRow('transcript tails (live)', { bytes: liveB, count: liveN, unit: 'entries', ceiling: JSONL_LIVE_MAX_BYTES, enforced: { by: ['src/session-store.js#_jsonlCachePut'], when: 'at every put: past the ceiling a newcomer is served and not kept, then the oldest-touched go' }, basis: `tails read in the last ${JSONL_CACHE_IDLE_MS / 60e3} min or held (a window open, a turn running)` });
   // the position indexes ride the live row (they live beside their tails' arrays); OVER stays judged on the tails alone
-  liveRow.bytes = liveB + ix.bytes + ts.bytes + hb;   // the position indexes and the kept task-state answers live beside their tails' arrays: the live row counts them
-  liveRow.basis += ` + their position indexes (${ix.keys} keys, ${ix.ords} ordinals ≈ ${Math.round(ix.bytes / 1048576)} MB) + the kept task-state answers (${ts.answers}, ${ts.rows} entries ≈ ${Math.round(ts.bytes / 1024)} KB at ${TASK_ROW_BYTES} B an entry; an answer whose tail was evicted while a reader still holds its records lives with that reader, uncounted)${_warmHandoff.size ? ` + ${_warmHandoff.size} warmed tail(s) past the live set held for their reader's parse (${Math.round(hb / 1048576)} MB)` : ''}`;
+  let fb = 0; for (const f of _facts.values()) fb += f.bytes;   // B-54e3 unit 7: what stands in place of the loaded conversations' tails
+  liveRow.bytes = liveB + ix.bytes + ts.bytes + hb + fb;   // the position indexes and the kept task-state answers live beside their tails' arrays: the live row counts them
+  liveRow.basis += ` + their position indexes (${ix.keys} keys, ${ix.ords} ordinals ≈ ${Math.round(ix.bytes / 1048576)} MB) + the kept task-state answers (${ts.answers}, ${ts.rows} entries ≈ ${Math.round(ts.bytes / 1024)} KB at ${TASK_ROW_BYTES} B an entry; an answer whose tail was evicted while a reader still holds its records lives with that reader, uncounted)${_warmHandoff.size ? ` + ${_warmHandoff.size} warmed tail(s) past the live set held for their reader's parse (${Math.round(hb / 1048576)} MB)` : ''}${_facts.size ? ` + the facts kept of ${_facts.size} loaded conversation(s), their tails let go (≈ ${Math.round(fb / 1048576)} MB, at most ${Math.round(FACTS_MAX_BYTES / 1048576)})` : ''}`;
   return [idleRow, liveRow];
 }
 function _stampJsonlParse(bytes, ms) {
@@ -724,7 +726,7 @@ function _stampJsonlParse(bytes, ms) {
   global.__vsMetric?.('srv-jsonl-parse-ms', Math.round(ms * 10) / 10);
 }
 /** Test hook: forget every cached parse (the cold-read control). */
-function jsonlCacheClear() { _jsonlCache.clear(); _warmHandoff.clear(); _jsonlResident = 0; }
+function jsonlCacheClear() { _jsonlCache.clear(); _warmHandoff.clear(); _facts.clear(); _jsonlResident = 0; }
 
 // Async warm (2.235.0): populate _jsonlCache OFF the main thread via the
 // transcript worker, so the sync parseSessionJsonl below (many sync callers)
@@ -893,6 +895,7 @@ const lookAt = async (id, cwd) => {
   return null;
 };
 function warmSessionJsonlAsync(claudeSessionId, cwd, opts = null) {
+  if (opts && opts.standing === true) return standingAsync(claudeSessionId, cwd, { bulk: opts.bulk === true }).then((e) => !!e);   // B-54e3 unit 7: a loaded conversation's status — its kept facts, never its tail again
   const bulk = !!(opts && opts.bulk === true), today = !bulk && !!(opts && opts.today === true);
   const prefix = !bulk && opts && typeof opts.prefix === 'string' && opts.prefix ? opts.prefix : null;
   if ((!prefix && !today) || !C().smallFirstLoadOn()) return warmSessionJsonlJoined(claudeSessionId, cwd, opts);
@@ -1133,6 +1136,130 @@ function parseSessionJsonlAt(claudeSessionId, cwd, host = '') {
  *  array and its span starts at the file's first byte (a transcript past the tail bound is read from its tail: not whole) */
 function spanFromStart(entry, jsonl) { return !!entry && Array.isArray(jsonl) && entry.messages === jsonl && entry.spanStart === 0; }
 
+// ── B-54e3 unit 7 (主开发 r15241; the judge's musts 4, 15, 16): THE TAIL GOES AFTER THE LOAD, ITS FACTS STAY ──
+// A loaded conversation's cards are its normalizer's; its parsed tail stayed in the cache above only so that a reconnect and two service
+// reads (Properties' status and its steps) could scan it again. Now, once a window drew it, the tail is LET GO BY NAME and its thin twin
+// kept (src/tail-facts.js: a record for a record, the fields those readers look at): the same shape of entry, read by the same reader.
+//   · WHO READS THE FACTS: a reader of a conversation whose history is loaded, asked for its status alone (SessionMessages.rawAsync
+//     `today` / `statusOnly`, and the task-state warm's `standing`). A reader of whole records (raw, tail, slice, search) never does.
+//   · HOW THEY FOLLOW THE FILE: the transcript worker reads what was appended (codex.js tailFactsAsync) and hands back its thin twin — no
+//     find, no stat and no read of the transcript on the hub's loop. Facts that cannot follow (the file rewritten, cut or replaced; more
+//     gained than one answer may carry; none kept) ⇒ the tail is read once by the warm above, with every guard it has, and goes again.
+//   · WHAT KEEPS A TAIL: a View History window open on it, a warm of it in flight, the reader's pool refusing its file or every file
+//     (nobody could follow it), a conversation asked for LET_GO_ROUNDS times over while it goes (its next attach or status lets it go).
+//   · THE BOUND: FACTS_MAX_BYTES of estimated heap, the longest unasked out first (its next ask reads the tail once more); the census
+//     tick drops those of conversations that ended or were released, and the merge's memos of facts not asked for 10 minutes.
+const TAIL_FACTS = require('./tail-facts.js');
+const FACTS_MAX_BYTES = 128 * 1024 * 1024, THIN_SLICE_MS = 8, LET_GO_ROUNDS = 8;
+const _facts = new Map();       // conversation id → { entry (readJsonlTail's shape, `thin`), bytes, usedAt }
+const _factsAsk = new Map();    // conversation id → the ask in flight (a second one joins it)
+const _going = new Map();       // conversation id → its tail being let go
+const _factsStats = { letGo: 0, hits: 0, appends: 0, wholeReads: 0, pushedOut: 0 };
+let _standsFn = () => null;     // → a Set of the ids whose history a live session holds loaded (server/memory-enforce.js wires it), or null
+function setFactsStanding(fn) { _standsFn = typeof fn === 'function' ? fn : () => null; }
+const factsStats = () => ({ ..._factsStats, holding: _facts.size, bytes: [..._facts.values()].reduce((a, f) => a + f.bytes, 0) });
+const standingNow = () => { try { return _standsFn() || null; } catch { return null; } };
+const wholeOf = (id) => _jsonlCache.get(id) || _handoffGet(id);
+const viewedNow = (id) => { for (const m of _jsonlViews.values()) for (const v of m.values()) if (v.key === id) return true; return false; };
+const warmsOf = (id) => [..._warmOfSession].filter(([k]) => k.startsWith(id + '\u0000')).map(([, w]) => w.p);
+const refusedNow = (id) => { const fp = knownPathOf(id); return C().poolRefusing() || !!(fp && (C().fileRefused(fp) || C().fileStorageHung(fp))); };   // the parse's own question (parseSessionJsonlAt)
+/** the journal is told once a conversation that its transcript could not be read (its raw code; a page says the cause itself) → its first time */
+const untoldYet = (id) => { if (_unreadableSaid.has(id)) return false; _unreadableSaid.add(id); while (_unreadableSaid.size > FP_OF_MAX) _unreadableSaid.delete(_unreadableSaid.values().next().value); return true; };
+/** a View History window closed: the tail it held goes, if its conversation is loaded (another window on it keeps it: letTailGo looks) */
+function viewGone(key) { const on = standingNow(); if (on && on.has(key)) letTailGo(key); }
+function factsPut(id, entry, bytes) {
+  _facts.delete(id); _facts.set(id, { entry, bytes, usedAt: Date.now() });
+  let sum = 0; for (const f of _facts.values()) sum += f.bytes;
+  for (const [k, f] of _facts) { if (sum <= FACTS_MAX_BYTES || k === id) break; _facts.delete(k); sum -= f.bytes; _factsStats.pushedOut++; }
+}
+function factsTrim(now) {
+  const on = standingNow();
+  for (const [id, f] of _facts) {
+    if (on && !on.has(id)) { _facts.delete(id); continue; }
+    if (now - f.usedAt > JSONL_CACHE_IDLE_MS) { _mergeMemo.delete(f.entry.messages); _jsonlPosMemo.delete(f.entry.messages); f.entry._posFrom = null; }   // the merge's memo holds an output ring's text of its own
+  }
+}
+/** THE TAIL OF A LOADED CONVERSATION GOES, its facts kept — in a turn of its own, a few milliseconds at a time → true once it is gone */
+function letTailGo(claudeSessionId) {
+  const id = String(claudeSessionId || '');
+  if (!id) return Promise.resolve(false);
+  if (_going.has(id)) return _going.get(id);
+  const turn = () => new Promise((r) => { setImmediate(r); });
+  const p = (async () => {
+    for (let round = 0; round < LET_GO_ROUNDS; round++) {
+      await turn();
+      const warming = warmsOf(id);   // its reader parses in the turn the warm ends in: never between the two
+      if (warming.length) { await Promise.all(warming.map((w) => w.catch(() => false))); continue; }
+      const whole = wholeOf(id);
+      if (!whole || !Array.isArray(whole.messages) || !Array.isArray(whole.starts) || viewedNow(id) || refusedNow(id)) return false;
+      const twin = TAIL_FACTS.thinner(whole.messages, { partial: whole.partial === 1 });
+      for (let t = performance.now(); !twin.step(16);) if (performance.now() - t >= THIN_SLICE_MS) { await turn(); t = performance.now(); }
+      if (wholeOf(id) !== whole || warmsOf(id).length || viewedNow(id)) continue;   // it moved on, or somebody came for it meanwhile: asked again
+      const { _posFrom, ...facts } = whole, entry = { ...facts, messages: twin.list, thin: true };   // `tail` with them: facts of a first load's small bound follow nothing (a status is read under today's, r12356 — the worker's append refuses another bound), they answer only where the file cannot be read
+      const pos = _jsonlPosMemo.get(whole.messages);
+      if (pos) { _jsonlPosMemo.delete(whole.messages); _jsonlPosMemo.set(entry.messages, pos); }   // the merge's index names records by their place: it is the twin's as it stands
+      factsPut(id, entry, twin.bytes);
+      if (_jsonlCache.delete(id)) _jsonlResident = Math.max(0, _jsonlResident - _jsonlBytes(whole));
+      _warmHandoff.delete(id);
+      _factsStats.letGo++;
+      return true;
+    }
+    return false;
+  })().catch((e) => { if (untoldYet(id)) console.warn(`[session-store] the tail of ${id}, loaded in a window, stays: ${(e && (e.code || e.message)) || e}`); return false; }).finally(() => _going.delete(id));
+  _going.set(id, p);
+  return p;
+}
+/** WHAT A LOADED CONVERSATION's STATUS IS READ FROM → its facts as the file stands now; the whole tail where one is here or had to be
+ *  read; the facts as they stood where the file could not be read now; null = no facts, and its one warm brought nothing: the reader
+ *  parses at once (no transcript yet, or a refusal with a tail still here: the parse's own rules), never a second warm */
+function standingAsync(claudeSessionId, cwd, { bulk = false } = {}) {
+  const id = String(claudeSessionId || '');
+  if (!id) return Promise.resolve(null);
+  let p = _factsAsk.get(id);
+  if (!p) { p = standingOnce(id, cwd, bulk).catch(() => null).finally(() => { if (_factsAsk.get(id) === p) _factsAsk.delete(id); }); _factsAsk.set(id, p); }
+  return p;
+}
+async function standingOnce(id, cwd, bulk) {
+  if (_going.has(id)) await _going.get(id);
+  const f = _facts.get(id);
+  if (f && !wholeOf(id)) { const e = await factsNow(id, cwd, f); if (e !== undefined) return e; }
+  const ok = await warmSessionJsonlAsync(id, cwd, bulk ? { bulk: true } : { today: true }), whole = wholeOf(id);
+  if (ok && whole) { _factsStats.wholeReads++; letTailGo(id); return whole; }
+  return whole ? null : (_facts.get(id) || {}).entry || null;   // refused: a tail still here answers by the parse's own rule (tagged behind its file)
+}
+/** the kept facts brought up to the file as it stands → the entry · undefined: they cannot follow it (no file at the places known: they go,
+ *  and the warm's find looks in every folder) */
+async function factsNow(id, cwd, f) {
+  const { messages, starts, _posFrom, thin, ...prev } = f.entry;
+  for (const fp of placesOf(id, cwd)) {
+    if (C().fileStorageHung(fp)) return undefined;   // the warm's own road: its retry's gaps, its probe
+    const t0 = performance.now();
+    let r;
+    try { r = await C().tailFactsAsync(fp, prev, starts); }
+    catch (e) {
+      if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) continue;
+      if (!(e && e.code === NOT_LOADED) && untoldYet(id)) console.warn(`[session-store] the transcript of ${id}, loaded in a window, could not be followed: ${(e && (e.code || e.message)) || e}`);   // its file refuses a read, or the read itself broke: the pool's refusals say themselves
+      return undefined;
+    }
+    if (!r || (r.mode !== 'hit' && r.mode !== 'append')) return undefined;
+    let entry = f.entry;
+    if (r.mode === 'append') {
+      const to = r.drop + r.kept;
+      entry = { ...r.facts, thin: true, messages: messages.slice(r.drop, to).concat(r.messages), starts: starts.slice(r.drop, to).concat(r.starts) };
+      carryPosFrom(entry, f.entry);
+      _stampJsonlParse(r.bytes, performance.now() - t0);
+      if (_facts.get(id) === f) factsPut(id, entry, Math.round(f.bytes * (r.kept / Math.max(1, starts.length))) + r.thinBytes);
+      _factsStats.appends++;
+    } else { f.usedAt = Date.now(); if (_facts.get(id) === f) { _facts.delete(id); _facts.set(id, f); } _factsStats.hits++; }
+    knowFp(id, fp);
+    await Promise.all([warmTaskEvents(id, fp, { ino: entry.ino, size: entry.size }), HANDED.warm([id]).catch(() => null)]);   // as the warm: its steps and its handed messages beside it
+    noteReadable(id);   // as a warm that read: a page told «not loaded» is told it can read now
+    return entry;
+  }
+  if (_facts.get(id) === f) _facts.delete(id);
+  return undefined;
+}
+
 // Session metadata cache (cwd + first user message)
 const _sessionMetaCache = new Map();
 // B-891e: the memo's cap is at least the last walk's transcript count (+ room) — a fixed 8 192 under the owner's 12 543 evicted
@@ -1279,10 +1406,12 @@ function copyTaskState(st) {
   for (const [k, v] of Object.entries(st.tasks)) tasks[k] = v && typeof v === 'object' ? { ...v } : v;
   return { tasks, todos: st.todos.map((t) => (t && typeof t === 'object' ? { ...t } : t)) };
 }
+/** the entries held now: the cached tails, and the loaded conversations' facts (B-54e3 unit 7) */
+const entriesHeld = () => [..._jsonlCache.values(), ...[..._facts.values()].map((f) => f.entry)];
 /** The kept answers' memory: those of the cached tails' merged records (the merge memo of each entry's array). */
 function taskStateCensus() {
   let answers = 0, rows = 0;
-  for (const e of _jsonlCache.values()) {
+  for (const e of entriesHeld()) {
     const m = e && e.messages && _mergeMemo.get(e.messages);
     const k = m && m.all && _taskStateMemo.get(m.all);
     if (!k) continue;
@@ -1485,7 +1614,7 @@ const POS_KEY_BYTES = 128, POS_ORD_BYTES = 8;
 function jsonlPosCensus() {
   let keys = 0, ords = 0;
   const seen = new Set();
-  for (const e of _jsonlCache.values()) {
+  for (const e of entriesHeld()) {
     for (const a of [e && e.messages, e && e._posFrom]) {
       const p = a && _jsonlPosMemo.get(a);
       if (!p || seen.has(p)) continue;
@@ -1504,7 +1633,8 @@ function carryPosFrom(entry, prev) {
 function jsonlPosOf(jsonl, key = null, from = undefined) {
   let pos = _jsonlPosMemo.get(jsonl);
   if (pos) return pos;
-  const entry = from === undefined && key != null ? _jsonlCache.get(key) : null;
+  const cached = from === undefined && key != null ? _jsonlCache.get(key) : null, kept = from === undefined && key != null ? _facts.get(key) : null;
+  const entry = kept && kept.entry.messages === jsonl ? kept.entry : cached;   // B-54e3 unit 7: a loaded conversation's facts carry their predecessor too
   const own = !!entry && entry.messages === jsonl;
   const prev = from !== undefined ? from : (own ? entry._posFrom || null : null);   // `from`: a leg's own predecessor
   const prevPos = prev ? _jsonlPosMemo.get(prev) : null;
@@ -1695,7 +1825,7 @@ class SessionMessages {
   _seamCut(jsonl, historySessionId) {
     this._residentStart = null;
     const cached = historySessionId ? _jsonlCache.get(historySessionId) : null;   // the tail entry the rebuild converted: the cache's, else its handoff
-    const entry = cached || (historySessionId ? _handoffGet(historySessionId) : null);
+    const entry = this._takenEntry || cached || (historySessionId ? _handoffGet(historySessionId) : null);   // B-54e3 unit 7: or the entry this reader was handed
     if (!entry || entry.messages !== jsonl || !Array.isArray(entry.starts) || !Number.isFinite(entry.spanStart)) return;
     const cut = entry.spanStart > 0 ? SEAM.leadCut(jsonl) : { k: 0, runCut: null, held: false };   // r7092 (a): a tail from byte 0 skips nothing; r8097: THE ONE RULE (the unstamped ceiling keeps it on the file)
     const k = cut.k;
@@ -1736,7 +1866,7 @@ class SessionMessages {
     this._display = this._all.filter(isDisplayMessage);
   }
 
-  get total() { this._ensureParsed(); return this._display.length; }
+  get total() { this._whole(); return this._display.length; }
   get pendingPermissions() { this._ensureParsed(); return this._pendingPerms; }
 
   get isStreaming() {
@@ -1745,10 +1875,14 @@ class SessionMessages {
     return false;
   }
 
-  tail(n = 50) { this._ensureParsed(); return this._display.slice(-n); }
-  slice(offset, limit) { this._ensureParsed(); return this._display.slice(offset, offset + limit); }
-  all() { this._ensureParsed(); return this._display; }
-  raw() { this._ensureParsed(); if (this._residentStart) _residentStarts.set(this._all, this._residentStart); return this._all; }   // E1: the stamp rides the array the rebuild converts
+  /** B-54e3 unit 7: A READER OF WHOLE RECORDS NEVER READS A CONVERSATION's KEPT FACTS — one that answered its status from them (rawAsync,
+   *  below) forgets them here and parses the transcript. The status readers (chatStatus, activePendingPermissions, taskState) take what it holds */
+  _whole() { this._letFactsGo(); this._ensureParsed(); }
+  _letFactsGo() { if (!this._thin) return; this._thin = false; this._all = null; this._display = null; this._residentStart = null; this._taskState = undefined; }
+  tail(n = 50) { this._whole(); return this._display.slice(-n); }
+  slice(offset, limit) { this._whole(); return this._display.slice(offset, offset + limit); }
+  all() { this._whole(); return this._display; }
+  raw() { this._whole(); if (this._residentStart) _residentStarts.set(this._all, this._residentStart); return this._all; }   // E1: the stamp rides the array the rebuild converts
   /** the records reach back to the transcript's first byte (B-437e files tier: the rebuild says it to the normalizer) */
   get fromStart() { this._ensureParsed(); return this._fromStart === true; }
   /** B-80cb: THE DOOR every reader takes (readOffLoop, src/attach-read.js — as codex's reader has one): the transcript's tail parsed
@@ -1758,13 +1892,25 @@ class SessionMessages {
    *  it starts — and is asked AGAIN after the warm (r2195: a caller that left meanwhile takes no parse). `bulk` (r2195 (a)): the
    *  first attach of a paced «Resume all»'s conversation — carried to the warm, so this door's own warm never counts as a person's
    *  (it would lift a waiting bulk warm into the person's line). → the records (null when dropped) */
-  async rawAsync({ wanted = null, bulk = false, prefix = null, seen = false, today = false } = {}) {
-    if (this._all) return this._all;
+  async rawAsync({ wanted = null, bulk = false, prefix = null, seen = false, today = false, statusOnly = false } = {}) {
+    // B-54e3 unit 7 (主开发 r15241): asked for a status alone (a re-attach's `today`, a service's `statusOnly`) of a conversation whose history
+    // is loaded — its cards are its normalizer's — this reader reads the conversation's kept facts, never its tail again
+    const standing = (today || statusOnly) && !this._ringOnly && !!this._session && this._session._historyLoaded === true;
+    if (this._all && (!this._thin || standing)) return this._all;
+    this._letFactsGo();
     if (typeof wanted === 'function' && !wanted()) return null;
     const id = this._ringOnly ? null : getHistorySessionId(this._session);   // STAGE B: a ring-only reader warms no transcript
+    if (id && standing) {
+      const e = await standingAsync(id, this._session.cwd, { bulk: bulk === true });
+      if (this._all) return this._all;   // a second ask of this same reader, answered while this one waited
+      if (typeof wanted === 'function' && !wanted()) return null;   // its caller left while it waited
+      this._takenEntry = e; try { this._ensureParsed(); } finally { this._takenEntry = null; }   // nothing to take (null): the parse's own rules, in the turn its one warm ended — never a second warm
+      this._thin = !!e && e.thin === true;
+      return this._all;
+    }
     if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd, bulk === true ? { bulk: true } : today ? { today: true } : prefix ? { prefix, seen: seen === true } : null); } catch { } }   // E8 (b) root: the opener's prefix (and whether it is shown) rides the warm
     if (typeof wanted === 'function' && !wanted()) return null;
-    this._ensureParsed();
+    this._whole();   // whole records: a status asked of this same reader while this one waited may have answered from the facts
     return this._all;
   }
   /** E8 (b), THE ROOT's LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): was this reader's resident read under the small first load */
@@ -1820,7 +1966,7 @@ class SessionMessages {
   }
 
   search(query) {
-    this._ensureParsed();
+    this._whole();
     const q = query.toLowerCase();
     const matches = [];
     for (let i = 0; i < this._display.length; i++) {
@@ -2448,6 +2594,7 @@ function dedupWebuiSockets(entries) {
 }
 
 module.exports = { knownPathOf, placesOf, notePlace: knowFp, residentStartOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, stuckSaid,
+  letTailGo, setFactsStanding, factsStats, _tailFacts: { of: (id) => (_facts.get(String(id)) || {}).entry || null, FACTS_MAX_BYTES },   // B-54e3 unit 7
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,
   extractSessionMeta,

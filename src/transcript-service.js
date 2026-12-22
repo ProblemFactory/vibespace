@@ -760,8 +760,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  whole sessions store with a synchronous listing to find a rollout and may start a codex app-server for a thread this
    *  machine does not hold, at every Properties refetch. A harness with none warms nothing. Never throws. */
   async function taskWarmOf(r) {
-    try { const warm = harnessOf(r.backend || 'claude').store?.warmTaskState; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, bulk: bulkOf(r) }); } catch { }
+    try { const warm = harnessOf(r.backend || 'claude').store?.warmTaskState; if (warm) await warm(r.sessionId, r.cwd, { remote: !!r.host, bulk: bulkOf(r), standing: loadedNow(r) }); } catch { }
   }
+  /** B-54e3 unit 7 (主开发 r15241): a live conversation whose history is loaded — its status and its steps are read from the facts kept in
+   *  place of its transcript's tail (src/session-store.js `_facts`), at every Properties refetch */
+  const loadedNow = (r) => { const s = liveSession(r); return !!(s && s._historyLoaded === true); };
   /** B-cd4b unit 2's follow (主开发 r1035): WHO IS BULK IS DECIDED BY THE CONVERSATION, not by the road that asks — the first history
    *  read of a conversation a paced «Resume all» created (its live session's `_bulkRead`, set by ws-create) is bulk on EVERY road
    *  that warms: the socket's first attach (ws-handler), this service's view and task warm, and codex's raw read — until a door
@@ -920,9 +923,13 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (viaDev) return viaDev;
     const hostFetchError = fromTranscript ? await refreshRemote(r) : null;   // B-5cf8: the machine that failed is SAID (with its reason), never read as «no steps»
     const lastCopy = !hostFetchError && fromTranscript && r.host && hosts?.linkState?.(r.host) === 'offline' ? 'the machine does not answer' : null;   // …and so is one whose LAST COPY hosts served (an ssh failure with a cache)
-    await taskWarmOf(r); // B-299b A2: GET /api/session-todos (a Properties window re-asks at every broadcast) — the scan off the loop
     const live = liveSession(r);
     const sm = await sideFileOf(createSessionMessages(sessionShape(r, live), liveIdOf(live)));   // B-952b: the live session's id — its wrapper's side file holds codex's plan, read off the loop
+    // B-54e3 unit 7: THE TRANSCRIPT's WARM IS THE LAST WAIT before taskState() reads — of a conversation whose history is loaded, its kept
+    // facts (its own reader's ask); of any other, its warm. A wait between the two is a turn in which the warmed tail may be let go (its
+    // history released, a window of it closed), and the read would then parse it whole on this loop
+    if (fromTranscript && loadedNow(r) && typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r), statusOnly: true });
+    else await taskWarmOf(r); // B-299b A2: GET /api/session-todos (a Properties window re-asks at every broadcast) — the scan off the loop
     if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
     const st = sm.taskState() || {};
     return hostFetchError || lastCopy ? { ...st, hostFetchError: hostFetchError || lastCopy, ...(lastCopy ? { hostOffline: true } : {}) } : st;   // hostOffline: the page words it in the reader's language

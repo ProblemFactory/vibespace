@@ -451,7 +451,7 @@ try {
       return { n: sends.length, unlisted, wrong };
     };
     const ss = sendsCensus(wsS), ssPlanted = sendsCensus(wsS + "\n      ws.send(JSON.stringify({ type: 'attached', sessionId: planted }));");
-    ok(!ss.unlisted.length && !ss.wrong.length && ss.n === 6 && ssPlanted.unlisted.length === 1 && /const bulkRead = BULK\.isBulk\(session\);/.test(wsS) && /\{ bulk: BULK\.isBulk\(session\) \}/.test(wsS),
+    ok(!ss.unlisted.length && !ss.wrong.length && ss.n === 6 && ssPlanted.unlisted.length === 1 && /const bulkRead = BULK\.isBulk\(session\);/.test(wsS) && /\{ bulk: BULK\.isBulk\(session\), standing: session\._historyLoaded === true \}/.test(wsS),   // B-54e3 unit 7: …and whether its history is loaded
       `THE SOCKET: its ${ss.n} history replies classified — a chat attach, a terminal's attach and View History consume right after their send, while the socket is open (a hang-up keeps the mark); the subagents' three are no door (${ss.wrong.join(', ') || 'each as pinned'}); CONTROL a planted reply named (${ssPlanted.unlisted.join()}); its first attach and task warm read through isBulk`, { ss, ssPlanted });
     const rsSrc = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
     ok((rsSrc.match(/gone: \(\) => !!\(req\.socket && req\.socket\.destroyed\)/g) || []).length === 2 && /try \{ page = await transcripts\.searchPage\(ref, fp, String\(req\.query\.search\), /.test(rsSrc) && !/transcripts\.searchFull(?:Stream)?\(/.test(rsSrc),   // stale-pins: kept (a negative pin: the retired whole-file calls stay ABSENT from the routes)

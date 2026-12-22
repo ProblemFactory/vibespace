@@ -1,0 +1,546 @@
+#!/usr/bin/env node
+// test-tail-facts.mjs — FAST (in-process + the real transcript pool's workers): ROW B-54e3, UNIT 7 (主开发 r15241; the judge's page, musts 4,
+// 15 and 16). THE PARSED TAIL OF A CONVERSATION GOES ONCE A WINDOW DREW IT, WHAT A STATUS ASKS OF IT STAYS. A loaded conversation's cards
+// are its normalizer's; its transcript's tail stood parsed in the hub (up to 32 MiB of JSON, about twice that in the heap) only so that a
+// reconnect and two service reads could scan it again. THE LAW: the facts kept in its place (src/tail-facts.js, a thin record for each
+// record) give the SAME answers, follow the file from the transcript worker, and nobody who wants whole records ever reads them.
+//   §1 the same answers at EVERY length of a made-up conversation: the status, the open permissions, the steps and background tasks, the
+//      handed messages drawn and where — whole records against thin ones, with a line half written, with a tail that began inside a message
+//   §2 …and joined as the hub joins them (kept facts + what the worker read), cut at every record; a last line taken back
+//   §3 RED: each field left out of the thin record, one at a time, is an answer that differs — in the made-up conversation, or in a second
+//      one with the records a transcript of today's CLI does not hold (its stream's own kinds, the hub's marks)
+//   §4 the hub's own roads (the real attach, the real service, the real pool): a load, ten re-attaches and ten refreshes of Properties are
+//      ONE read of the tail, no file call on this thread; with the conversation growing only what it gained is read; an undelivered message
+//      still stands. RED: a store that does not ask its facts; one whose tail stays
+//   §5 what the facts are never read for (whole records), what keeps a tail (a history window open on it, a reader that refuses its file),
+//      and what they cannot follow: a file rewritten, a file gone, more gained than one answer carries, a reader's pool that refuses
+//   §6 the heap before and after, a workflow's script never held by its name, the census row, and the facts of a conversation that ended
+import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
+import fs from 'node:fs';
+import path from 'node:path';
+import v8 from 'node:v8';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { anchored } from './scratch.mjs';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { ok, report } = checker();
+const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const J = (x) => JSON.stringify(x);
+
+// every call this thread makes to a conversation's folder is counted (armed), laid before any product module takes a function out of `fs`
+const trap = { on: false, hits: [] };
+for (const [host, at] of [[fs, ''], [fs.promises, 'promises.']]) for (const name of Object.keys(host)) {
+  if (typeof host[name] !== 'function' || !/^[a-z]/.test(name)) continue;
+  const real = host[name];
+  host[name] = Object.assign(function (...a) { if (trap.on && typeof a[0] === 'string' && a[0].includes(`${path.sep}.claude${path.sep}projects`)) trap.hits.push(`${at}${name}`); return real.apply(this, a); }, real);
+}
+const counted = async (fn) => { trap.hits = []; trap.on = true; try { const out = await fn(); return { out, hits: trap.hits.slice() }; } finally { trap.on = false; } };
+
+const HOME = require('node:os').homedir();
+const CX = require(path.join(REPO, 'src/adapters/codex.js'));
+const SS = require(path.join(REPO, 'src/session-store.js'));
+const TF = require(path.join(REPO, 'src/tail-facts.js'));
+const TSM = require(path.join(REPO, 'src/transcript-service.js'));
+const WSH = require(path.join(REPO, 'src/ws-handler.js'));
+const HANDED = require(path.join(REPO, 'src/handed-records.js'));
+const ENF = require(path.join(REPO, 'src/server/memory-enforce.js'));
+const H = require(path.join(REPO, 'src/harnesses/claude.js'));
+const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
+const MC = mutantCopies('tail-facts', REPO);
+const TFSRC = read('src/tail-facts.js'), SSRC = read('src/session-store.js');
+
+const pool = CX.transcriptPool(), realCall = pool.call.bind(pool);
+let asked = [], standIn = null;   // the ops sent to the pool; (op, payload) → an answer in the worker's place, or undefined
+pool.call = (op, payload, opts) => {
+  asked.push(op === 'boundedParsedPage' && payload && !payload.token ? 'tail' : op === 'jsonlTail' || op === 'boundedParsed' ? 'tail' : op);   // 'tail': a read of the whole tail (its later pages come from the worker's memory)
+  const s = standIn ? standIn(op, payload, opts) : undefined;
+  return s !== undefined ? s : realCall(op, payload, opts);
+};
+const tails = () => asked.filter((x) => x === 'tail').length;
+let parsed = 0;   // the transcript bytes parsed, wherever it was done (the store's own measure)
+const metricWas = global.__vsMetric;
+global.__vsMetric = (k, v) => { if (k === 'srv-jsonl-parse-bytes') parsed += v; };
+const until = async (fn, ms = 8000) => { for (const t0 = performance.now(); performance.now() - t0 < ms;) { if (fn()) return true; await new Promise((r) => setTimeout(r, 5)); } return !!fn(); };
+
+const CWD = path.join(HOME, 'work', 'shed'), BUF = path.join(HOME, 'buffers');
+const PROJ = path.dirname(SS.placesOf('x', CWD)[0]);
+fs.mkdirSync(PROJ, { recursive: true }); fs.mkdirSync(path.join(BUF, HANDED.DIRNAME), { recursive: true });
+const sidOf = (n) => `15241007-0000-4000-9000-${String(n).padStart(12, '0')}`;
+const fileOf = (sid) => path.join(PROJ, `${sid}.jsonl`);
+const linesOf = (recs) => recs.map((r) => J(r)).join('\n') + '\n';
+
+// ── the made-up conversation: every kind of record a status reader looks at, in the shapes the CLI writes them ──
+const T0 = Date.UTC(2026, 11, 22, 1, 0, 0), at = (k) => new Date(T0 + k * 1000).toISOString();
+const usage = (n) => ({ input_tokens: n, cache_read_input_tokens: 10 * n, cache_creation_input_tokens: 1, output_tokens: 7 });
+const PAD = 'the words of an answer nobody asks a status for '.repeat(40);
+const HANDS = { byUuid: 'hand-uuid-0001', merged: 'hand-uuid-0002', queued: 'hand-uuid-0003', lost: 'hand-uuid-0004' };
+function conversation() {
+  const out = [];
+  let k = 0, m = 0;
+  const push = (r) => { out.push({ uuid: `u-${String(++k).padStart(4, '0')}`, timestamp: at(k), ...r }); };
+  const says = (content, x = {}) => push({ type: 'assistant', message: { id: `msg_${x.same ? m : ++m}`, role: 'assistant', model: x.model || 'claude-one', content, ...(x.usage ? { usage: x.usage } : {}) } });
+  const calls = (id, name, input, x) => says([{ type: 'tool_use', id, name, input }], x);
+  const gets = (id, content, x = {}) => push({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content }] }, toolUseResult: { text: PAD }, ...x });
+  const typed = (content, x = {}) => push({ type: 'user', message: { role: 'user', content }, ...x });
+  const note = (id, status, summary) => `<task-notification>\n<task-id>t</task-id>\n<tool-use-id>${id}</tool-use-id>\n<status>${status}</status>\n<summary>${summary}</summary>\n</task-notification>\n${PAD}`;
+  typed('the first question');
+  says([{ type: 'thinking', thinking: PAD }], { usage: usage(100) });
+  says([{ type: 'text', text: PAD }], { same: true, usage: usage(100) });
+  calls('ag-1', 'Agent', { description: 'read the shed ' + 'x'.repeat(200), prompt: PAD }, { same: true, usage: usage(101) });
+  gets('ag-1', `Async agent launched successfully.\nagentId: ab12cd (internal)\n${PAD}`);
+  calls('sh-1', 'Bash', { command: 'sleep 600', run_in_background: true });
+  gets('sh-1', `Command running in background with ID: shell-9. Output is being written to a file.\n${PAD}`);
+  calls('sh-2', 'Bash', { command: 'ls', description: 'list the shed' });
+  gets('sh-2', PAD);
+  calls('wf-1', 'Workflow', { script: `export const meta = { name: 'nightly-sweep', description: 'x' }\n${PAD}` });
+  gets('wf-1', `Workflow launched in background.\nRun ID: wf_ab-1\n${PAD}`);
+  calls('wf-2', 'Workflow', { scriptPath: '/srv/flows/second.js' });
+  gets('wf-2', [{ type: 'text', text: `Workflow launched in background.\nSummary: second: sweeps every shelf of the shed, twice over\nRun ID: wf_ab-2` }, { type: 'text', text: PAD }]);
+  calls('rd-1', 'Read', { file_path: '/srv/notes' }, { usage: usage(140) });
+  gets('rd-1', `Async agent launched\nagentId: zz99\nRun ID: wf_zz-9\nTask #7 created\n${PAD}`);   // another tool's answer that quotes a launch: none
+  push({ type: 'queue-operation', operation: 'enqueue', content: note('ag-1', 'completed', `${'s'.repeat(199)} a summary cut at a space, then more`) });
+  push({ type: 'attachment', attachment: { type: 'queued_command', source_uuid: HANDS.queued, prompt: note('sh-1', 'Failed', 'the shell ended') } });
+  typed(note('wf-1', 'completed', 'swept'));
+  calls('td-1', 'TodoWrite', { todos: [{ content: 'old step', status: 'pending', activeForm: 'stepping' }] });
+  gets('td-1', 'Todos have been modified successfully.');
+  calls('tc-1', 'TaskCreate', { subject: 'paint the door', description: PAD, activeForm: 'painting' });
+  gets('tc-1', `Task #1 created successfully: paint the door`);
+  calls('tc-2', 'TaskCreate', { subject: 'oil the hinge', description: PAD });
+  gets('tc-2', [{ type: 'text', text: 'Task #2 created successfully: oil the hinge' }]);
+  calls('tu-1', 'TaskUpdate', { taskId: '1', status: 'in_progress', description: PAD });
+  gets('tu-1', 'Updated task #1 status');
+  typed('two sends, one turn', { mergedSendUuids: ['other', HANDS.merged] });
+  push({ type: 'assistant', message: { id: 'synth', role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text: 'a refusal' }], usage: usage(0) } });
+  says([{ type: 'fallback', from: { model: 'claude-one' }, to: { model: 'claude-two' } }, { type: 'text', text: PAD }], { model: 'claude-two', usage: usage(20000) });
+  typed('sent while the agent was working', { uuid: HANDS.byUuid });
+  const from = out.length;
+  calls('ag-2', 'Agent', { description: 'a helper that answers in place', prompt: PAD }, { model: 'claude-two' });
+  gets('ag-2', PAD);
+  calls('ag-3', 'Agent', { description: 'still out', prompt: PAD }, { model: 'claude-two' });
+  gets('ag-3', [{ type: 'text', text: `Async agent launched successfully.\nagentId: ff01` }]);
+  const said = out.slice(from);
+  calls('tu-2', 'TaskUpdate', { taskId: '2', status: 'deleted' }, { model: 'claude-two' });
+  gets('tu-2', 'Updated task #2 status');
+  calls('wf-3', 'Workflow', { scriptPath: '/srv/flows/third.js' }, { model: 'claude-two' });
+  gets('wf-3', `Workflow launched in background.\nRun ID: wf_ab-3\nSummary: third: goes on where Run ID: wf_ab-2 stopped`);   // its own id first, another run's quoted below it
+  out.push(...said.map((r) => ({ ...r })));   // a resume writes again what was said: two calls and their answers, under their very uuids
+  push({ type: 'system', subtype: 'task_started', tool_use_id: 'st-1', task_id: 'live-1', task_type: 'local_agent', description: 'a task told by the stream' });
+  push({ type: 'system', subtype: 'task_progress', tool_use_id: 'st-1', last_tool_name: 'Read', description: 'a task told by the stream, further' });
+  says([{ type: 'text', text: 'the end' }], { model: 'claude-two', usage: usage(21000) });
+  calls('td-2', 'TodoWrite', { todos: [{ content: 'new step', status: 'in_progress', activeForm: 'stepping on' }, { content: 'last', status: 'pending' }] }, { model: 'claude-two' });
+  gets('td-2', 'Todos have been modified successfully.');
+  typed('thanks');
+  return out;
+}
+const CONV = conversation(), LONG = CONV.length;
+// …and one with records no transcript of today's CLI holds, were they there: its stream's own kinds, the hub's marks, a source named beside
+// another type; its steps are the task list's alone (a TodoWrite anywhere above hides that list from the walk)
+const ODD = [...CONV.slice(0, 15),
+  { type: 'system', subtype: 'init', uuid: 'o-1', timestamp: at(200), model: 'claude-nine[1m]', slash_commands: ['q'], permissionMode: 'plan', session_id: 'x' },
+  { type: 'control_response', response: { subtype: 'success', request_id: 'rq-5', response: {} } },
+  { type: 'result', subtype: 'success', uuid: 'o-2', total_cost_usd: 0.5, usage: usage(9), modelUsage: { 'claude-nine[1m]': { contextWindow: 1000000 } }, session_id: 'x' },
+  { type: 'system', subtype: 'commands_changed', uuid: 'o-3', commands: [{ name: 'z' }] },
+  { type: 'user', uuid: 'o-4', timestamp: at(205), msgId: 'h-lost', _fromWebui: true, message: { role: 'user', content: 'the words of the lost one' } },
+  { type: 'progress', uuid: 'o-5', timestamp: at(206), attachment: { type: 'queued_command', source_uuid: HANDS.queued, prompt: PAD } },
+  ...CONV.slice(20).filter((r) => !J(r).includes('"td-'))];
+const LISTS = { CONV, ODD };
+// the output ring beside it: an init, an ask answered, an ask withdrawn, an ask still open, a turn's result, a notice of the CLI's
+const line = (r) => J(r) + '\n';
+const RINGS = {
+  none: '',
+  asks: line({ type: 'system', subtype: 'init', model: 'claude-one[1m]', slash_commands: ['a', 'b'], permissionMode: 'default', session_id: 'x' })
+    + line({ ...CONV[3] })
+    + line({ type: 'control_request', request_id: 'rq-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', tool_use_id: 'sh-1', input: {} } })
+    + line({ type: 'control_request', request_id: 'rq-2', request: { subtype: 'can_use_tool', tool_name: 'Bash', tool_use_id: 'sh-9', input: {} } })
+    + line({ type: 'control_response', response: { subtype: 'success', request_id: 'rq-2', response: {} } })
+    + line({ type: 'control_request', request_id: 'rq-3', request: { subtype: 'can_use_tool', tool_name: 'Bash', tool_use_id: 'sh-8', input: {} } })
+    + line({ type: 'control_cancel_request', request_id: 'rq-3' })
+    + line({ ...CONV[13], uuid: 'the-streams-own-0001' })   // as the stream has it: another uuid, the same message
+    + line({ type: 'control_request', request_id: 'rq-4', request: { subtype: 'can_use_tool', tool_name: 'Read', tool_use_id: 'rd-1', input: {} } })
+    + line({ type: 'control_request', request_id: 'rq-5', request: { subtype: 'can_use_tool', tool_name: 'Edit', tool_use_id: 'ed-1', input: { file_path: '/srv/x' } } }),
+  turn: line({ ...CONV[1] }) + line({ type: 'system', subtype: 'commands_changed', commands: [{ name: 'c' }, { name: 'd' }] })
+    + line({ type: 'result', subtype: 'success', total_cost_usd: 0.25, usage: usage(5), modelUsage: { 'claude-one[1m]': { contextWindow: 1000000 } }, session_id: 'x' })
+    + line({ ...CONV[27] }) + line({ type: 'user', message: { role: 'user', content: 'typed here' }, _fromWebui: true, msgId: 'mine-1', timestamp: at(500) }),
+};
+const handOf = (msgId, cliUuid, k) => ({ msgId, state: 'undelivered', at: T0 + k * 1000 + 500, copy: J({ type: 'user', message: { role: 'user', content: `handed: ${msgId}` }, msgId, cliUuid, webui_copy: true, timestamp: new Date(T0 + k * 1000 + 500).toISOString() }) });
+const handsOf = (sid) => fs.writeFileSync(path.join(BUF, HANDED.DIRNAME, `${sid}.json`), J({ frames: [handOf('h-uuid', HANDS.byUuid, 6), handOf('h-merged', HANDS.merged, 9), handOf('h-queued', HANDS.queued, 12), handOf('h-lost', HANDS.lost, 14)] }));
+
+/** one reader over these very records, as the product's rebuild hands it a kept entry */
+const CID = sidOf(1);
+const sessionOf = (sid, buffer = '', x = {}) => ({ backend: 'claude', mode: 'chat', claudeSessionId: sid, backendSessionId: sid, cwd: CWD, buffer, clients: new Map(), ...x });
+const readerOver = (messages, buffer = '', { spanStart = 0 } = {}) => {
+  const sm = new SS.SessionMessages(sessionOf(CID, buffer), 'sess-tf', { buffersDir: BUF, permissionModes: ['default'] });
+  sm._takenEntry = { messages, starts: messages.map((_, i) => spanStart + i * 100), spanStart, spanEnd: spanStart + messages.length * 100, ino: 1, dev: 1 };
+  try { sm._ensureParsed(); } finally { sm._takenEntry = null; }
+  return sm;
+};
+const answers = (sm) => ({ status: sm.chatStatus(), asks: sm.activePendingPermissions(), state: sm.taskState(), drawn: sm._all.map((m, i) => (m && (m.undelivered || m.unconfirmed) ? `${i}:${m.msgId}` : null)).filter(Boolean), records: sm._all.length, start: sm._residentStart });
+const same = (a, b) => J(a) === J(b);
+
+try {
+  handsOf(CID);
+  await HANDED.warm([CID], { dir: BUF });
+
+  console.log('§1 the same answers from the thin records as from the whole, at every length of the conversation');
+  {
+    const full = answers(readerOver(CONV.slice(), RINGS.asks)), T = full.state.tasks, turn = answers(readerOver(CONV.slice(), RINGS.turn));
+    ok(Object.keys(T).length === 7 && T['ag-1'].status === 'completed' && T['ag-1'].summary.length === 200 && T['ag-1'].description.length === 120 && T['sh-1'].status === 'failed' && T['wf-1'].description === 'nightly-sweep' && T['wf-2'].status === 'running'
+      && T['wf-2'].summary.startsWith('second: sweeps') && T['ag-3'].status === 'running' && T['st-1'].lastTool === 'Read' && T['wf-3'].id === 'wf_ab-3' && !T['rd-1'] && !T['ag-2'],
+      `the made-up conversation holds what the readers look for: ${Object.keys(T).length} background tasks (two agents, a shell, three workflows, one told by the stream; ${Object.values(T).filter((t) => t.status === 'running').length} still running, one failed)`, T);
+    ok(full.state.todos.length === 2 && full.state.todos[0].content === 'new step' && full.status.model === 'claude-two' && full.status.lastAsked === 'claude-one' && full.status.lastUsage.input_tokens === 21000 && turn.status.contextWindow === 1000000 && turn.status.total_cost_usd > 0
+      && J(turn.status.slashCommands) === J(['c', 'd']) && J(Object.keys(full.asks)) === J(['ed-1']) && J(full.drawn.map((x) => x.split(':')[1])) === J(['h-lost']),
+      'the steps as last written, the model served and the one asked, the last usage, the window, the cost, the commands as last pushed; of five asks one is open; of four handed messages the one the CLI never recorded is drawn', { status: full.status, asks: Object.keys(full.asks), drawn: full.drawn });
+    const early = answers(readerOver(CONV.slice(0, 16), RINGS.none));
+    ok(early.drawn.length === 4, `…and before the CLI recorded them all four are drawn (${early.drawn.join(' ')})`);
+    let read = 0; const differ = [];
+    for (const [name, recs] of Object.entries(LISTS)) for (const [ring, buffer] of Object.entries(RINGS)) for (let n = 0; n <= recs.length; n++) {
+      const whole = recs.slice(0, n), a = answers(readerOver(whole, buffer));
+      const b = answers(readerOver(TF.thin(whole).list, buffer)), c = answers(readerOver(TF.thin(whole, { partial: n > 0 }).list, buffer));
+      read++;
+      if (!same(a, b)) differ.push(`${name} ${ring} ${n}`);
+      if (!same(a, c)) differ.push(`${name} ${ring} ${n}, its last line half written`);
+    }
+    ok(differ.length === 0 && read === 3 * (LONG + ODD.length + 2), `${read} lengths and rings (0 to ${LONG} records and 0 to ${ODD.length} of the second list, three rings): every answer the same, a last line not finished yet included`, differ.slice(0, 12));
+    const odd = answers(readerOver(ODD.slice(), RINGS.asks));
+    ok(odd.status.model === 'claude-nine[1m]' && J(odd.status.slashCommands) === J(['z']) && Object.keys(odd.asks).length === 0 && odd.drawn.length === 0 && odd.state.todos.length === 1 && odd.state.todos[0].content === 'paint the door',
+      'the second list says what it was written for: a model and its commands told by the stream, the ask answered in it, every handed message known, the steps of the task list', { status: odd.status, asks: Object.keys(odd.asks), drawn: odd.drawn, todos: odd.state.todos });
+    const strange = JSON.parse('[null,5,"x",[1],{},{"type":"user","message":null},{"type":"assistant","message":{"content":[null,5,{"type":"tool_use"}]}}]'), odds = TF.thin(strange);
+    ok(odds.list.length === strange.length && new Set(odds.list).size === strange.length && odds.list.every((x) => x && typeof x === 'object' && !Array.isArray(x)), 'a line that is no record (a null, a number, a word, a list) has an empty record in its place: the count stands');
+    const cutIn = []; let skipped = 0;
+    for (let d = 1; d < LONG; d++) {
+      const whole = CONV.slice(d), a = answers(readerOver(whole, RINGS.asks, { spanStart: 5000 })), b = answers(readerOver(TF.thin(whole).list, RINGS.asks, { spanStart: 5000 }));
+      if (a.start && a.start.skipped) skipped++;
+      if (!same(a, b)) cutIn.push(d);
+    }
+    ok(cutIn.length === 0 && skipped > 0, `a tail that begins at any record of it: the same answers and the same first record (${skipped} of the cuts fall inside a message, whose records are left to the older page)`, cutIn);
+    const thin = TF.thin(CONV);
+    ok(thin.list.length === LONG && new Set(thin.list).size === LONG && thin.bytes > 0 && J(thin.list).length * 4 < J(CONV).length && !J(thin.list).includes(PAD.slice(0, 60)),
+      `one thin record a record, each an object of its own (the merge's index knows them by identity): ${J(thin.list).length} characters of JSON for ${J(CONV).length}, no word of an answer among them`);
+    const slow = TF.thinner(CONV); let turns = 0; while (!slow.step(5)) turns++;
+    ok(J(slow.list) === J(thin.list) && slow.bytes === thin.bytes && turns >= Math.floor(LONG / 5) - 1, `made five at a time (${turns + 1} portions) it is the same list`);
+  }
+
+  console.log('§2 the kept facts and what the worker read since, joined at every record');
+  {
+    const bad = [], back = [];
+    const whole = J(answers(readerOver(CONV.slice(), RINGS.asks)));
+    for (let k = 0; k <= LONG; k++) {
+      const joined = TF.thin(CONV.slice(0, k)).list.concat(TF.thin(CONV.slice(k)).list);
+      if (J(answers(readerOver(joined, RINGS.asks))) !== whole) bad.push(k);
+      if (!k) continue;
+      const half = TF.thin(CONV.slice(0, k), { partial: true }).list.slice(0, k - 1);   // the line half written is read again: its record goes
+      if (J(answers(readerOver(half.concat(TF.thin(CONV.slice(k - 1)).list), RINGS.asks))) !== whole) bad.push(`${k} (its last line read again)`);
+      if (!same(answers(readerOver(half, RINGS.asks)), answers(readerOver(CONV.slice(0, k - 1), RINGS.asks)))) back.push(k);
+    }
+    ok(bad.length === 0, `${2 * LONG + 1} joins: the answers of the whole (a call above the join and its answer below it among them)`, bad);
+    ok(back.length === 0, `a last line that turned out to be no record: the answers of the records before it, at every length`, back);
+    const slid = []; for (let d = 1; d < LONG; d++) if (!same(answers(readerOver(TF.thin(CONV).list.slice(d), RINGS.asks)), answers(readerOver(CONV.slice(d), RINGS.asks)))) slid.push(d);
+    ok(slid.length === 0, `the head of a long tail let go as the file grows: the answers of what is left, at every record`, slid);
+  }
+
+  console.log('§3 RED: a field left out of the thin record is an answer that differs');
+  {
+    const LEFT_OUT = [
+      ['the uuids of sends the CLI merged', '    if (Array.isArray(m.mergedSendUuids)) t.mergedSendUuids = W(m.mergedSendUuids);\n', ''],
+      ['the uuid of a queued message', "      if (typeof m.attachment.source_uuid === 'string') a.source_uuid = S(m.attachment.source_uuid);\n", ''],
+      ['the block that names the model asked', "      if (b.type === 'fallback') { out.push(W(b)); continue; }\n", ''],
+      ['the text of an answer that launches or makes', '        if (ack) t.content = S(ack);\n        else if', '        if (ack) { /* left out */ }\n        else if'],
+      ['the notice queued beside the turn', "    if (type === 'queue-operation') { const c = notificationOf(m.content); if (c) t.content = S(c); }\n", ''],
+      ['the last usage', '        if (i === keep.usage || i >= end) { if (g.usage) w.usage = W(g.usage); }\n', ''],
+      ['the model that served', '(i === keep.usage || i === keep.model || i >= end) && g.model !== undefined', 'false'],
+      ['the task a stream record tells', "      if (m.tool_use_id) { t.tool_use_id = m.tool_use_id;", '      if (false) { t.tool_use_id = m.tool_use_id;'],
+      ['the calls a message answers', "        w.content = typeof g.content === 'string' ? S(notificationOf(g.content)) : Array.isArray(g.content) ? answersOf(g.content) : g.content == null ? g.content : NONE;", "        w.content = typeof g.content === 'string' ? S(notificationOf(g.content)) : g.content == null ? g.content : NONE;"],
+      ['the newest finished record beside a half line', 'const n = records.length, end = partial ? n - 1 : n;', 'const n = records.length, end = n;'],
+      ['a record\'s uuid', "    if (m.uuid) t.uuid = typeof m.uuid === 'string' ? S(m.uuid) : m.uuid;\n", ''],
+      ['a record\'s time', "    if (m.timestamp != null) t.timestamp = typeof m.timestamp === 'string' ? S(m.timestamp) : m.timestamp;\n", ''],
+      ['a message\'s id', "      if (g.id) w.id = typeof g.id === 'string' ? S(g.id) : g.id;\n", ''],
+      ['the hub\'s own marks', "    for (const k of ['msgId', '_fromWebui', 'webui_copy']) if (m[k] !== undefined) t[k] = m[k];", ''],
+      ['a source named beside another type', "    if (m.attachment && typeof m.attachment === 'object') {", "    if (type === 'attachment' && m.attachment && typeof m.attachment === 'object') {"],
+      ['the stream\'s results and answers', "    if (type === 'result' || type === 'control_request' || type === 'control_response' || type === 'control_cancel_request') return W(m);\n", ''],
+      ['the stream\'s first frame and its commands', "    if (type === 'system' && (m.subtype === 'init' || m.subtype === 'commands_changed')) return W(m);\n", ''],
+      ['what a helper was sent for', "return { description: cut(String(p.description || ''), 120) };", "return { description: '' };"],
+      ['what a shell runs', "return { description: cut(String(p.description || p.command || ''), 120) };", "return { description: '' };"],
+      ['a workflow\'s name in its own script', "return { name: flat(cut(String(workflowNameFromAck(p, '') || ''), ACK_MAX)) };", "return { name: '' };"],
+      ['a new step\'s words', "name === 'TaskCreate' ? ['subject', 'activeForm'] :", "name === 'TaskCreate' ? [] :"],
+      ['a step\'s move', "['taskId', 'status', 'subject', 'activeForm']", "['taskId']"],
+      ['the newest list of steps', 'i === keep.todos || i >= end', 'false'],
+      ['the order of an answer\'s lines', 'parts.sort((a, b) => a.at - b.at).map', 'parts.map'],
+    ];
+    const wholeSays = new Map();   // the whole records' answers, asked once a list, ring and length
+    const says = (name, ring, k) => { const key = `${name} ${ring} ${k}`; if (!wholeSays.has(key)) wholeSays.set(key, J(answers(readerOver(LISTS[name].slice(0, k), RINGS[ring])))); return wholeSays.get(key); };
+    /** the first length at which the thin records of the module copy `M` answer otherwise (its last line half written, then taken back) */
+    const firstOther = (M) => {
+      for (const name of Object.keys(LISTS)) for (const ring of Object.keys(RINGS)) for (let k = 1; k <= LISTS[name].length; k++) {
+        const list = M.thin(LISTS[name].slice(0, k), { partial: true }).list;
+        if (J(answers(readerOver(list, RINGS[ring]))) !== says(name, ring, k) || J(answers(readerOver(list.slice(0, k - 1), RINGS[ring]))) !== says(name, ring, k - 1)) return `${k} record(s) of ${name === 'CONV' ? 'the conversation' : 'the second list'}, the ring «${ring}»`;
+      }
+      return null;
+    };
+    ok(firstOther(TF) === null, 'CONTROL: nothing left out, no length answers otherwise');
+    LEFT_OUT.forEach(([what, from, to], x) => {
+      const first = firstOther(MC.load('src/tail-facts.js', anchored(TFSRC, from, to, what), `left-out-${x}`));
+      ok(first !== null, `RED (${what}): an answer differs, first at ${first}`);
+    });
+  }
+
+  console.log('§4 a load, ten re-attaches and ten refreshes of Properties: one read of the tail');
+  const storeWas = { t: H.store.warmTranscript, s: H.store.warmTaskState, g: H.store.letTailGo };
+  /** one hub over the store module `S` and the service module `T`: the real attach handler and the real service on one map of sessions, one
+   *  page's socket at a time. `atWait.side`: what happens while a reader's side file is awaited */
+  const hub = (S = SS, { T = TSM } = {}) => {
+    H.store.warmTranscript = S.warmSessionJsonlAsync; H.store.warmTaskState = S.warmSessionJsonlAsync; H.store.letTailGo = S.letTailGo;
+    const atWait = { side: null };
+    const sessions = new Map(), createSessionMessages = (s, id, o = {}) => { const sm = new S.SessionMessages(s, id, { buffersDir: BUF, permissionModes: ['default'], ...o }); if (atWait.side) sm.loadWrapperMeta = atWait.side; return sm; };
+    S.setFactsStanding(() => ENF.loadedOf(sessions));
+    const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, BUFFERS_DIR: BUF, SOCKETS_DIR: BUF, fs, path, os: require('node:os'), telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
+      broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+    const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
+    WSH.registerWsHandler(wss, ctx);
+    const svc = T.createTranscriptService({ activeSessions: sessions, createSessionMessages, hosts: null });
+    const born = (sid, x = {}) => { const s = sessionOf(sid, RINGS.asks, { _normalizer: createMessageManager('claude', sid), _historyLoaded: false, _normEpoch: 1788550000000, ...x }); sessions.set(sid, s); return s; };
+    const attach = async (sid) => {
+      const h = {}, frames = [], sock = { readyState: 1, bufferedAmount: 0, send: (t) => frames.push(JSON.parse(t)), on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } };
+      wss.clients.add(sock); on.connection(sock);
+      await h.message(J({ type: 'attach', sessionId: sid }));
+      await until(() => frames.some((f) => f.type === 'attached' && f.sessionId === sid));
+      return frames.find((f) => f.type === 'attached' && f.sessionId === sid) || null;
+    };
+    const properties = async (sid) => { const ref = { backend: 'claude', sessionId: sid, cwd: CWD }; return { ...(await svc.status(ref)), todos: await svc.taskState(ref) }; };
+    return { sessions, svc, born, attach, properties, S, atWait };
+  };
+  /** what a reader of the file as it stands answers, whole, in a store of its own */
+  const FRESH = MC.load('src/session-store.js', SSRC, 'a-store-of-its-own', { same: true });
+  const truth = async (sid, buffer = RINGS.asks) => {
+    FRESH.jsonlCacheClear(); await FRESH.warmSessionJsonlAsync(sid, CWD);
+    const sm = new FRESH.SessionMessages(sessionOf(sid, buffer), sid, { buffersDir: BUF, permissionModes: ['default'] }); sm.raw();
+    return { chatStatus: sm.chatStatus(), taskState: sm.taskState(), asks: sm.activePendingPermissions(), drawn: answers(sm).drawn };
+  };
+  const word = (f) => (f ? J({ m: f.chatStatus && f.chatStatus.model, u: f.chatStatus && f.chatStatus.lastUsage, cw: f.chatStatus && f.chatStatus.contextWindow, sc: f.chatStatus && f.chatStatus.slashCommands, st: f.taskState }) : 'none');
+  const readyWith = async (sid, recs = CONV) => { fs.writeFileSync(fileOf(sid), linesOf(recs)); handsOf(sid); await HANDED.warm([sid], { dir: BUF }); };
+  const round = async (HB, sid, { grow = null } = {}) => {
+    const r = { load: 0, after: 0, wrong: [], hits: [], undelivered: 0, parsed: 0, grown: 0 };
+    asked = []; parsed = 0;
+    HB.born(sid);
+    const first = await HB.attach(sid);
+    r.loaded = HB.sessions.get(sid)._historyLoaded === true && !!first && Array.isArray(first.messages) && first.messages.length > 0;
+    r.gone = await until(() => !HB.S.jsonlHas(sid), 3000);
+    r.load = tails(); r.loadParsed = parsed; r.size = fs.statSync(fileOf(sid)).size;
+    asked = []; parsed = 0;
+    for (let k = 0; k < 10; k++) {
+      if (grow) { const more = linesOf(grow(k)); fs.appendFileSync(fileOf(sid), more); r.grown += Buffer.byteLength(more); }
+      const got = await counted(async () => ({ frame: await HB.attach(sid), props: await HB.properties(sid) }));
+      r.hits.push(...got.hits);
+      r.asks = (r.asks || 0) + asked.length; r.after += tails(); r.parsed += parsed; asked = []; parsed = 0;
+      const t = await truth(sid); asked = []; parsed = 0;
+      const { frame, props } = got.out;
+      if (word(frame) !== word(t) || J(frame && frame.pendingPermissions) !== J(t.asks)) r.wrong.push(`attach ${k}`);
+      if (word(props) !== word(t) || J(props.todos) !== J(t.taskState)) r.wrong.push(`Properties ${k}`);
+      if (frame && frame.messages.some((m) => m && m.queueState === 'undelivered')) r.undelivered++;
+      r.last = { frame, props, t };
+    }
+    return r;
+  };
+  try {
+    const A = hub(), a = sidOf(2);
+    await readyWith(a);
+    const r = await round(A, a);
+    ok(r.loaded && r.gone && r.load === 1 && r.after === 0 && r.parsed === 0 && r.loadParsed === r.size,
+      `the load reads the tail once (${r.loadParsed} of its ${r.size} bytes); ten re-attaches and ten refreshes read none of it (${r.after} reads, ${r.parsed} bytes parsed; ${r.asks} questions to the worker)`, { load: r.load, after: r.after, loaded: r.loaded, gone: r.gone, parsed: r.parsed });
+    ok(r.wrong.length === 0, 'every one of them answers what a reader of the whole file answers: the status, the open ask, the steps and tasks', { wrong: r.wrong, frame: word(r.last.frame), truth: word(r.last.t) });
+    ok(r.hits.length === 0, 'no call to the conversation\'s folder on this thread in any of them', r.hits.slice(0, 8));
+    ok(r.undelivered === 10 && r.last.t.drawn.length === 1, `the message that was never delivered stands in every re-attached window (${r.undelivered} of 10)`, r.last.t.drawn);
+    ok(!SS.jsonlHas(a) && !!SS._tailFacts.of(a) && SS._tailFacts.of(a).messages.length === LONG && SS.factsStats().holding === 1, `the tail is gone from the hub, ${LONG} thin records stand in its place`, SS.factsStats());
+
+    const b = sidOf(3), more = (k) => [
+      { type: 'user', uuid: `g-${k}-1`, timestamp: at(1000 + 10 * k), message: { role: 'user', content: `more ${k}` } },
+      { type: 'assistant', uuid: `g-${k}-2`, timestamp: at(1001 + 10 * k), message: { id: `msg_g${k}`, role: 'assistant', model: k % 2 ? 'claude-two' : 'claude-three', content: [{ type: 'tool_use', id: `gb-${k}`, name: 'Bash', input: { command: `sleep ${k}`, run_in_background: true } }], usage: usage(22000 + k) } },
+      { type: 'user', uuid: `g-${k}-3`, timestamp: at(1002 + 10 * k), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `gb-${k}`, content: `Command running in background with ID: grown-${k}. ${PAD}` }] } },
+      ...(k ? [{ type: 'user', uuid: `g-${k}-4`, timestamp: at(1003 + 10 * k), message: { role: 'user', content: `<task-notification>\n<tool-use-id>gb-${k - 1}</tool-use-id>\n<status>completed</status>\n<summary>shell ${k - 1} ended</summary>\n</task-notification>` } }] : []),
+    ];
+    await readyWith(b);
+    const g = await round(A, b, { grow: more });
+    ok(g.load === 1 && g.after === 0 && g.parsed === g.grown && g.wrong.length === 0 && g.hits.length === 0,
+      `the conversation grows before each of ten rounds: what it gained is parsed once (${g.parsed} of ${g.grown} bytes), by the worker, the tail never again; every answer follows`, { load: g.load, after: g.after, parsed: g.parsed, grown: g.grown, wrong: g.wrong, hits: g.hits.slice(0, 6), frame: word(g.last.frame), truth: word(g.last.t) });
+    const grownTasks = g.last.frame.taskState.tasks;
+    ok(grownTasks['gb-9'] && grownTasks['gb-9'].status === 'running' && grownTasks['gb-8'].status === 'completed' && g.last.frame.chatStatus.lastUsage.input_tokens === 22009, 'a task launched in one append and ended in the next is told so, the last usage is the last append\'s', { nine: grownTasks['gb-9'], eight: grownTasks['gb-8'] });
+
+    // a line half written, finished later: read again, never twice
+    const c = sidOf(4), tailLine = J(more(3)[1]);
+    await readyWith(c); A.born(c); await A.attach(c); await until(() => !SS.jsonlHas(c), 3000);
+    asked = [];
+    fs.appendFileSync(fileOf(c), tailLine.slice(0, 90)); const halfWay = await A.properties(c);
+    fs.appendFileSync(fileOf(c), tailLine.slice(90)); const unended = await A.properties(c);
+    fs.appendFileSync(fileOf(c), '\n' + J(more(3)[2]) + '\n'); const ended = await A.properties(c), tc = await truth(c);
+    ok(halfWay.chatStatus.model === 'claude-two' && unended.chatStatus.model === 'claude-two' && unended.chatStatus.lastUsage.input_tokens === 22003 && word(ended) === word(tc) && ended.taskState.tasks['gb-3'].status === 'running' && SS._tailFacts.of(c).messages.length === LONG + 2,
+      'a line half written, then whole without its end, then ended: read again each time, one record of it kept', { half: word(halfWay), unended: word(unended), ended: word(ended), truth: word(tc) });
+
+    const NOFACTS = MC.load('src/session-store.js', anchored(SSRC, '  if (f && !wholeOf(id)) { const e = await factsNow(id, cwd, f); if (e !== undefined) return e; }\n', '', 'the facts kept and never asked'), 'facts-not-asked');
+    const d = sidOf(5); await readyWith(d);
+    const n = await round(hub(NOFACTS), d);
+    ok(n.load === 1 && n.after >= 10, `RED (the tail let go, its facts never asked): the ten rounds read the tail ${n.after} times more`, { load: n.load, after: n.after });
+    const STAYS = MC.load('src/session-store.js', anchored(SSRC, '      if (_jsonlCache.delete(id)) _jsonlResident = Math.max(0, _jsonlResident - _jsonlBytes(whole));\n', '', 'the tail that stays'), 'tail-stays');
+    const e = sidOf(6); await readyWith(e);
+    const HS = hub(STAYS); HS.born(e); await HS.attach(e);
+    await STAYS.letTailGo(e);
+    ok(STAYS.jsonlHas(e) === true, 'RED (the entry never deleted): the tail of the drawn conversation still stands in the hub');
+    const NOLET = hub({ ...SS, SessionMessages: SS.SessionMessages, letTailGo: () => false }), f = sidOf(7);
+    await readyWith(f); NOLET.born(f); await NOLET.attach(f); await new Promise((res) => setTimeout(res, 50));
+    ok(SS.jsonlHas(f) === true && !SS._tailFacts.of(f), 'CONTROL: it is the attach that lets it go (its word taken out, the tail of a drawn conversation stays)');
+    SS.jsonlCacheClear();
+
+    // the history released while the steps' answer waits for the reader's side file: the transcript is warmed AFTER that wait, not opened here
+    const released = async (T, sid) => {
+      const HB = hub(SS, { T });
+      await readyWith(sid); HB.born(sid); await HB.attach(sid); const gone = await until(() => !SS.jsonlHas(sid), 3000);
+      HB.atWait.side = async () => { HB.sessions.get(sid)._historyLoaded = false; await new Promise((res) => setTimeout(res, 20)); return null; };
+      const got = await counted(() => HB.svc.taskState({ backend: 'claude', sessionId: sid, cwd: CWD }));
+      const opened = got.hits.filter((h) => h === 'openSync' || h === 'readFileSync').length; SS.jsonlCacheClear();
+      return { gone, opened, tasks: Object.keys((got.out && got.out.tasks) || {}).length };
+    };
+    const TSRC = read('src/transcript-service.js');
+    const EARLIER = MC.load('src/transcript-service.js', anchored(anchored(TSRC, '    const live = liveSession(r);\n    const sm = await sideFileOf(', '    await taskWarmOf(r);\n    const live = liveSession(r);\n    const sm = await sideFileOf(', 'the warm before the side file'),
+      '    else await taskWarmOf(r); // B-299b A2: GET', '    // B-299b A2: GET', 'no warm after it'), 'warm-before-the-wait');
+    const after = await released(TSM, sidOf(8)), before = await released(EARLIER, sidOf(9));
+    ok(after.gone && after.opened === 0 && after.tasks === 7, 'a history released while its steps are asked: the transcript is warmed after the last wait, never opened on this thread', after);
+    ok(before.gone && before.opened > 0 && before.tasks === 7, `RED (warmed before that wait): the transcript is opened and parsed on this thread (${before.opened})`, before);
+  } finally { H.store.warmTranscript = storeWas.t; H.store.warmTaskState = storeWas.s; H.store.letTailGo = storeWas.g; }
+
+  console.log('§5 who never reads the facts, what keeps a tail, and what the facts cannot follow');
+  {
+    const A = hub(), a = sidOf(20);
+    await readyWith(a); A.born(a); await A.attach(a); await until(() => !SS.jsonlHas(a), 3000);
+    const sm = new SS.SessionMessages(A.sessions.get(a), a, { buffersDir: BUF, permissionModes: [] });
+    asked = [];
+    const thin = await sm.rawAsync({ statusOnly: true }), status = J(sm.chatStatus()), thinUser = thin.some((m) => m && m.message && J(m.message).includes(PAD.slice(0, 40)));
+    const none = tails();
+    const whole = await sm.rawAsync(), text = whole.some((m) => m && m.message && J(m.message).includes(PAD.slice(0, 40)));
+    ok(!thinUser && none === 0 && text && whole.length === thin.length && J(sm.chatStatus()) === status && sm.search('first question').length === 1, 'one reader asked for a status, then for the records: the records are whole ones, read from the file, the status the same');
+    const readerOf = () => new SS.SessionMessages(A.sessions.get(a), a, { buffersDir: BUF, permissionModes: [] });
+    const wentAgain = await SS.letTailGo(a), sm2 = readerOf(), first2 = J(await sm2.rawAsync({ statusOnly: true }));
+    ok(wentAgain && !first2.includes(PAD.slice(0, 40)) && J(sm2.raw()).includes(PAD.slice(0, 40)) && sm2.tail(1).length === 1, '…and one that asks them with no word before (raw, tail) parses the file too, never the facts');
+    // one reader asked both ways at once, its status answered while the records are still read
+    await SS.letTailGo(a);
+    const both = readerOf(); let thinMeanwhile = false;
+    standIn = (op, payload, opts) => (['boundedParsedPage', 'jsonlTail', 'boundedParsed'].includes(op) ? until(() => both._thin === true, 3000).then((x) => { thinMeanwhile = thinMeanwhile || x; standIn = null; return realCall(op, payload, opts); }) : undefined);
+    let recs2, quick; try { [recs2, quick] = await Promise.all([both.rawAsync(), both.rawAsync({ statusOnly: true })]); } finally { standIn = null; }
+    ok(thinMeanwhile && !J(quick).includes(PAD.slice(0, 40)) && J(recs2).includes(PAD.slice(0, 40)) && both._thin === false, 'one reader asked for its records and for its status at once: the status from the facts, the records from the file');
+    const LEAKS = MC.load('src/session-store.js', anchored(SSRC, '  _letFactsGo() { if (!this._thin) return;', '  _letFactsGo() { return;', 'whole records from the facts'), 'facts-leak');
+    LEAKS.setFactsStanding(() => ENF.loadedOf(A.sessions)); await LEAKS.warmSessionJsonlAsync(a, CWD); await LEAKS.letTailGo(a);
+    const smx = new LEAKS.SessionMessages(A.sessions.get(a), a, { buffersDir: BUF, permissionModes: [] }); await smx.rawAsync({ statusOnly: true });
+    ok(!J(smx.raw()).includes(PAD.slice(0, 40)), 'RED (a reader that keeps what it answered a status from): its records are the thin ones');
+    const stopped = new SS.SessionMessages(sessionOf(a), a, { buffersDir: BUF, permissionModes: [] });
+    ok(J(await stopped.rawAsync({ statusOnly: true })).includes(PAD.slice(0, 40)), 'a conversation whose history no window loaded: its status is read from the whole records, as before');
+
+    const ws = { readyState: 1 }, b = sidOf(21);
+    await readyWith(b); A.born(b);
+    SS.noteJsonlView(ws, b, 'view-1'); SS.noteJsonlView(ws, b, 'view-2');
+    await A.attach(b); const kept = await SS.letTailGo(b);
+    ok(kept === false && SS.jsonlHas(b), 'a history window open on the conversation keeps its tail');
+    SS.dropJsonlView(ws, 'view-1'); await SS.letTailGo(b);
+    ok(SS.jsonlHas(b), '…one of two closed: it stays');
+    SS.dropJsonlView(ws, 'view-2');
+    ok(await until(() => !SS.jsonlHas(b), 3000) && !!SS._tailFacts.of(b), '…the last one closed: it goes, its facts stay');
+
+    // rewritten in its place (a rewind's new file), then gone, then refused
+    asked = [];
+    fs.rmSync(fileOf(b)); fs.writeFileSync(fileOf(b), linesOf(CONV.slice(0, 30)));
+    const p1 = await A.properties(b), once = tails(), t1 = await truth(b), after1 = SS.factsStats();
+    ok(once === 1 && word(p1) === word(t1) && J(p1.chatStatus.lastUsage) !== J((await truth(a)).chatStatus.lastUsage) && await until(() => !SS.jsonlHas(b), 3000) && SS._tailFacts.of(b).messages.length === 30, 'a file written anew under the conversation: the facts do not follow it, the tail is read once more and let go again', { once, got: word(p1), truth: word(t1), after1 });
+    asked = []; const p2 = await A.properties(b);
+    ok(word(p2) === word(t1) && tails() === 0, '…and the next refresh reads its facts again');
+    const refuses = () => Promise.reject(Object.assign(new Error('its worker ended'), { status: 503, code: 'worker_exit' }));   // every op: a pool that lost its workers
+    standIn = refuses;
+    let p3; try { fs.appendFileSync(fileOf(b), linesOf(CONV.slice(30))); p3 = await A.properties(b); } finally { standIn = null; }
+    ok(word(p3) === word(p2) && !SS.jsonlHas(b), 'the reader\'s pool refuses: the status as it stood, nothing of the file parsed here', { got: word(p3), was: word(p2) });
+    await until(() => !CX.poolRefusing(), 3000);
+    const p4 = await A.properties(b), t4 = await truth(b);
+    ok(word(p4) === word(t4) && word(p4) !== word(p3), '…and once it answers again the status is the file\'s', { got: word(p4), truth: word(t4) });
+    fs.rmSync(fileOf(b));
+    const p5 = await A.properties(b);
+    ok(!SS._tailFacts.of(b) && J((p5.chatStatus || {}).lastUsage || null) !== J(t4.chatStatus.lastUsage), 'the file gone: its facts go with it, the status says no more than the output ring holds', { status: p5.chatStatus });
+
+    // a reader that refuses this very file: nobody could follow it, its tail stays
+    const g = sidOf(22), refusedWas = CX.fileRefused; let stays;
+    await readyWith(g); A.born(g); await SS.warmSessionJsonlAsync(g, CWD);
+    CX.fileRefused = (fp) => fp === fileOf(g) || refusedWas(fp);
+    try { stays = await SS.letTailGo(g); } finally { CX.fileRefused = refusedWas; }
+    ok(stays === false && SS.jsonlHas(g) && await SS.letTailGo(g) === true && !SS.jsonlHas(g), 'a file the reader refuses keeps its tail; once it is read again the tail goes');
+
+    // more gained than one answer of the worker carries: the tail is read once, in the warm's pages
+    asked = [];
+    fs.appendFileSync(fileOf(g), linesOf([{ type: 'user', uuid: 'long-1', timestamp: at(2000), message: { role: 'user', content: 'x'.repeat(TF.APPEND_MAX) } }, { type: 'assistant', uuid: 'long-2', timestamp: at(2001), message: { id: 'msg_long', role: 'assistant', model: 'claude-two', content: [{ type: 'text', text: 'read' }], usage: usage(30000) } }]));
+    A.sessions.get(g)._historyLoaded = true;
+    const pg = await A.properties(g), ng = tails(), tg = await truth(g);
+    ok(ng === 1 && word(pg) === word(tg) && pg.chatStatus.lastUsage.input_tokens === 30000 && await until(() => !SS.jsonlHas(g), 3000) && SS._tailFacts.of(g).messages.length === LONG + 2, `more than ${TF.APPEND_MAX / 1048576} MiB gained at once: the tail is read once more, its facts kept again`, { ng, got: word(pg), truth: word(tg) });
+
+    // a file that refuses a read is told in the journal, once a conversation; a page that waits is told once it is read again
+    const said = [], warnWas = console.warn, told = [], off = SS.onHistoryReadable((x) => told.push(x));
+    console.warn = (...x) => { said.push(x.join(' ')); };
+    standIn = (op) => (op === 'tailFacts' ? Promise.reject(Object.assign(new Error('EACCES: permission denied, open'), { code: 'EACCES' })) : undefined);
+    let q1; try { q1 = await A.properties(g); await until(() => !SS.jsonlHas(g), 3000); await A.properties(g); } finally { standIn = null; console.warn = warnWas; }
+    ok(said.filter((x) => x.includes(g) && x.includes('EACCES')).length === 1 && word(q1) === word(tg), 'a transcript that cannot be followed is told in the journal with its raw code, once a conversation; its tail answers', said.slice(0, 4));
+    await until(() => !SS.jsonlHas(g), 3000); SS.noteAwaiting(g); asked = []; told.length = 0;
+    await A.properties(g); off();
+    ok(told.includes(g) && tails() === 0, 'a page that waits for this conversation is told once its facts could be read');
+
+    // no transcript yet: as many looks for one as a conversation no window loaded
+    const looks = async (n, loaded) => (await counted(() => new SS.SessionMessages(sessionOf(sidOf(n), '', { _historyLoaded: loaded }), sidOf(n), { buffersDir: BUF, permissionModes: [] }).rawAsync({ statusOnly: true }))).hits;
+    await looks(23, false);
+    const plain = await looks(24, false), loadedNone = await looks(25, true);
+    ok(plain.length > 0 && J(plain) === J(loadedNone), `no transcript yet: a loaded conversation's status looks for one ${loadedNone.length} time(s) on this thread, as any other's`, { plain, loadedNone });
+
+    // read under a first load's small bound: its facts follow nothing, and answer only while the file cannot be read
+    const z = sidOf(26); await readyWith(z); A.born(z, { _historyLoaded: true });
+    let zWent, zKept;
+    CX.wireFirstLoad({ serverSetting: (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined) });
+    try { CX.noteFirstLoad(fileOf(z), { ino: fs.statSync(fileOf(z)).ino, small: true }); await SS.warmSessionJsonlAsync(z, CWD); zWent = await SS.letTailGo(z); zKept = SS._tailFacts.of(z); } finally { CX.wireFirstLoad({}); }
+    const tz = await truth(z); let z1;
+    standIn = refuses; try { z1 = await A.properties(z); } finally { standIn = null; }
+    await until(() => !CX.poolRefusing(), 3000); asked = [];
+    const z2 = await A.properties(z), nz = tails();
+    ok(zWent && zKept.tail === CX.SMALL_TAIL_BYTES && word(z1) === word(tz) && nz === 1 && word(z2) === word(tz) && await until(() => !SS.jsonlHas(z), 3000) && SS._tailFacts.of(z).tail === undefined,
+      'a tail read under a first load\'s small bound goes too: its facts answer while the reader refuses, and are read anew under the full bound at the first ask it answers', { zWent, tail: zKept && zKept.tail, nz, z1: word(z1), z2: word(z2), truth: word(tz) });
+    H.store.warmTranscript = storeWas.t; H.store.warmTaskState = storeWas.s; H.store.letTailGo = storeWas.g;
+  }
+
+  console.log('§6 the heap before and after, and who keeps facts');
+  {
+    SS.jsonlCacheClear(); SS.setFactsStanding(null);
+    v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc');
+    const heap = () => { gc(); gc(); return process.memoryUsage().heapUsed; };
+    const big = sidOf(40), recs = [];
+    for (let k = 0; k < 40; k++) for (const x of CONV) recs.push({ ...x, uuid: `${x.uuid}-${k}`, ...(x.message && x.message.id ? { message: { ...x.message, id: `${x.message.id}-${k}` } } : {}) });
+    const rows = recs.length; fs.writeFileSync(fileOf(big), linesOf(recs)); recs.length = 0;
+    const size = fs.statSync(fileOf(big)).size, h0 = heap();
+    await SS.warmSessionJsonlAsync(big, CWD); const h1 = heap(), live1 = SS.jsonlCacheCensus()[1].bytes;
+    const went = await SS.letTailGo(big), h2 = heap(), live2 = SS.jsonlCacheCensus()[1].bytes, facts = SS.factsStats();
+    const mb = (n) => (n / 1048576).toFixed(2);
+    ok(went === true && h1 - h0 > size && (h2 - h0) < (h1 - h0) / 2, `a transcript of ${mb(size)} MB (${rows} records): the heap holds ${mb(h1 - h0)} MB of it with its tail, ${mb(h2 - h0)} MB with its facts`, { h0, h1, h2 });
+    ok(live2 < live1 / 2 && live2 >= facts.bytes && facts.bytes > (h2 - h0) / 4 && facts.bytes < (h2 - h0) * 4, `the census says it: ${mb(live1)} MB, then ${mb(live2)} MB; the facts' own estimate ${mb(facts.bytes)} MB`, { live1, live2, facts });
+    // a workflow told by its script: the name found in it is a slice of it, so the twin keeps a copy of the name
+    const heldBy = (M) => {
+      const g0 = heap();
+      let recs1 = JSON.parse(J([{ type: 'assistant', uuid: 'w-1', message: { id: 'msg_w', role: 'assistant', model: 'claude-one', content: [{ type: 'tool_use', id: 'wf-big', name: 'Workflow', input: { script: `export const meta = { name: 'a-sweep-with-a-long-name' }\n${'y'.repeat(8 * 1048576)}` } }] } }]));
+      const list = M.thin(recs1).list; recs1 = null; /b(.)d/.exec('a bid');   // the engine holds the subject of its last match: another one
+      const held = heap() - g0;
+      return { held, name: list[0].message.content[0].input.name };
+    };
+    const copied = heldBy(TF), sliced = heldBy(MC.load('src/tail-facts.js', anchored(TFSRC, 'return { name: flat(cut(', 'return { name: (cut(', 'the name as it was found'), 'name-as-found'));
+    ok(copied.name === 'a-sweep-with-a-long-name' && copied.held < 4 * 1048576, `a run named in its own 8 MB script: its name is kept, ${mb(copied.held)} MB of the heap with it`, copied);
+    ok(sliced.name === copied.name && sliced.held > 4 * 1048576, `RED (the name as it was found): ${mb(sliced.held)} MB stay behind those ${sliced.name.length} characters`, sliced);
+    SS.setFactsStanding(() => new Set([big])); SS.jsonlCacheTrim(Date.now());
+    const stands = !!SS._tailFacts.of(big);
+    SS.setFactsStanding(() => new Set()); SS.jsonlCacheTrim(Date.now());
+    ok(stands && !SS._tailFacts.of(big), 'at the census tick the facts of a loaded conversation stand, those of one that ended or was released go');
+    const loaded = ENF.loadedOf(new Map([['x', { _historyLoaded: true, claudeSessionId: 'c1', backendSessionId: 'b1' }], ['y', { _historyLoaded: false, claudeSessionId: 'c2' }], ['z', null]]));
+    ok(J([...loaded].sort()) === J(['b1', 'c1']), 'the ids that stand: a loaded conversation\'s, under both of its names');
+    ok(SS._tailFacts.FACTS_MAX_BYTES === 128 * 1024 * 1024, 'their bound: 128 MiB for all of them');
+  }
+} catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || String(e)); }
+finally { trap.on = false; global.__vsMetric = metricWas; pool.close(); }
+report();
