@@ -521,7 +521,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   // the index's size) — a 21.7 MB index's rename held the owner's main loop 1.3 s median, 58 times in six hours
   const W = () => writer || require('./store-writer.js').storeWriter();
   // B-f37d C1b (lane bl-scratch, 主开发 r7298): EACH ACCOUNT's COLD ARCHIVE (data/channels/<account>/cold/, src/channel-cold-store.js) —
-  // DARK: made here, never started (its start() is C2's, after the port): it reads nothing and makes no thread until then
+  // made here, never started here (a person's act does: kb-file-structure «WHO STARTS THE COLD STORE»): it reads nothing and makes no thread until then
   const cold = require('./channel-cold-store.js').createColdStore({ dir, writer: W, now, log, segOf: safeSeg });
   /** lane channel-threads: ONE hook every log writer calls AFTER its bytes are durable — `(adapterId, convId,
    *  {kind:'append'|'prepend'|'trim'|'side', fresh?, msgs?})` — so the engine's derived caches (the thread index,
@@ -5816,7 +5816,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   return {
     rootClosed,   // the root closed to other accounts: resolves true once it is (or already was), false when the filesystem refused (said once)
     dir, indexFile, adaptersFile, auditFile, archiveDir, outboxFile, groupsFile, aliasesFile, logPath, purgeAccount, purgeBegin, purgeNotBegun, pendingList, joinedOf, purgeRunning,
-    cold,   // B-f37d C1b: each account's cold archive (src/channel-cold-store.js) — dark: nothing starts it before C2
+    cold,   // B-f37d C1b: each account's cold archive (src/channel-cold-store.js) — made here, started only by a person's act
     files, moveOldAttachments, oldAttachmentsMoved, filesMovedLedger,   // B-5ab4 step 3 part B unit 1: the kept files (src/channel-files.js) and the old cache's one move
     // `blocked()` = the refusal sentence while a family's file could not be set aside (null = writable)
     index: {

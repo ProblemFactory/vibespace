@@ -214,7 +214,7 @@ const agentFacts = (list) => Facts.mapFactStrings(list, { name: (v) => peerName(
 const { threadsOf: threadsRow, reactionsOf: reactionsRow, revisionsOf: revisionsRow, METHOD_GATES } = require('../channels/index.js');   // + lane message-facts: `factsOf` is declared by its gate
 const { searchRowOf } = require('../channels/index.js');   // design 010: the vendor's own search row (never a vendor name here)
 const OldMailRun = require('../old-mail-run.js');   // r9873 U2 (PURE): the older mails' run — the landing's form in one place (r10010 (1))
-const OldMailEngine = require('./old-mail-engine.js');   // U3c unit B (主开发 r11120): the older mails' run's ONE driver a process, wired dark below
+const OldMailEngine = require('./old-mail-engine.js');   // U3c unit B (主开发 r11120): the older mails' run's ONE driver a process, wired below
 const ProcIdentity = require('../proc-identity.js');   // U3c unit B (B5): this hub's own mark and the owner's verdict, off the loop
 const OldMailFiles = require('../old-mail-files.js');   // r9873 U3b: the older mails' run's files (its state, its owner's generations), through the store's one writer
 const SR = require('../channel-search.js');   // design 010 (PURE): the merge, the refusal table, the snippet bound
@@ -8498,10 +8498,10 @@ function create(deps = {}) {
     return records.map((r, i) => (r && Array.isArray(r.attachments) && r.attachments.some((a, j) => found.has(`${i}/${j}`)) ? { ...r, attachments: r.attachments.map((a, j) => (found.has(`${i}/${j}`) ? { ...a, keptState: found.get(`${i}/${j}`) } : a)) } : r));
   }
 
-  // ══ U3c unit B (主开发 r11120, lane lg-providers): THE OLDER MAILS' RUN, WIRED — DARK ═══════════════════════════════════════════════
+  // ══ U3c unit B (主开发 r11120, lane lg-providers): THE OLDER MAILS' RUN, WIRED ═══════════════════════════════════════════════
   // ONE driver a process (src/server/old-mail-engine.js: a second is refused by name — a second engine in one process says so once and
   // makes none), made at start() where the channels' wiring asks the real roads (autoReal) or a suite's seam (oldMailDriver), closed at
-  // stop(). THE SWITCH (`oldMailOn`) is OFF unless the wiring passes it — 主开发's word: off, the driver is made and NOTHING asks. Its
+  // stop(). THE SWITCH (`oldMailOn`): the hub's wiring passes it (r14829); a world that does not makes the driver and NOTHING asks. Its
   // doors: THE PAGE (the account's conversations by their ids, sorted once a run — an order that stands across restarts; each one's
   // records read from the newest back in pages off the loop, then its owed mails oldest first — owed = the adapter's keptTextMaybe and no
   // part kept WITH its fact); THE ASK (the adapter's ONE read of that mail's conversation, charged to the background class: every owed

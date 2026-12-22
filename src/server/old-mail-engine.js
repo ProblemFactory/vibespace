@@ -8,7 +8,7 @@
  * the adapter's conversation read and the landing; a kept answer only with the part landed WITH its fact), and THE STATE's WRITE — an
  * exception (a strike, an end, a row's restore, a clamp) ON DISK BEFORE the next ask is chosen; a write that did not land asks nothing more
  * («store-error», held). A stop between an ask and its write repeats that ONE ask, never two. Every judgement is PURE in
- * src/old-mail-run.js; every file through src/old-mail-files.js's doors (oldMail*: the hub's one store writer, async reads). Dark until U3c wires it.
+ * src/old-mail-run.js; every file through src/old-mail-files.js's doors (oldMail*: the hub's one store writer, async reads). Asks only while its switch is on (`oldMailOn`, the hub's wiring).
  */
 const OMR = require('../old-mail-run.js');
 
