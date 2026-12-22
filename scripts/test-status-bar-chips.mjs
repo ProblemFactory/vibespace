@@ -41,6 +41,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { scratch } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 // B-6c55: the bar's pick closure calls contextOf (its module import) — every sandbox below that runs that closure hands it in
 const LOCKCTX_T = (await import('node:module')).createRequire(import.meta.url)('../src/lock-context.js');
 
@@ -1641,16 +1642,8 @@ console.log('— ⑫ the doors, pressed: the context door and «⚙ 对话设置
     bar.dispose(); host.remove();
     return out;
   };
-  const barCopy = async (tag, from, to) => {
-    const dir = scratch(tag); fs.mkdirSync(dir, { recursive: true });
-    try {
-      const src = read('src/lib/chat-status-bar.js'), n = src.split(from).length - 1;
-      if (n !== 1) return { missed: n };
-      const red = src.replace(from, () => to).replace(/from '\.\//g, `from '${pathToFileURL(path.join(repo, 'src/lib')).href}/`).replace(/from '\.\.\//g, `from '${pathToFileURL(path.join(repo, 'src')).href}/`);
-      const f = path.join(dir, 'chat-status-bar.red.js'); fs.writeFileSync(f, red);
-      return await import(pathToFileURL(f).href);
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  };
+  const barText = read('src/lib/chat-status-bar.js'), ctxCopies = mutantCopies('sbctx', repo);
+  const barCopy = async (tag, red) => (await import(pathToFileURL(ctxCopies.write('src/lib/chat-status-bar.js', red, tag, { esm: true })).href)).ChatStatusBar;
   try {
     const J = JSON.stringify, AC = 'claude.autocompact', CW = 'codex.contextWindow', LAB = { [AC]: 'Auto-compact window size', [CW]: 'Context window size (Codex)' };
     const seen = (K) => [['claude', {}, AC, 'CLI default'], ['claude', { [AC]: '400k' }, AC, '400k'], ['claude', { [AC]: '1m' }, AC, '1M'], ['claude', { [AC]: '300000' }, AC, '300000'], ['codex', {}, CW, "The program's own size"], ['codex', { [CW]: '872k' }, CW, '872k']]
@@ -1659,12 +1652,12 @@ console.log('— ⑫ the doors, pressed: the context door and «⚙ 对话设置
     ok(seen(ChatStatusBar).length === 0, '⑫b the context door\'s panel ends with the window\'s setting — Claude\'s compact window, Codex\'s context window — each with the setting\'s own value, said as the setting\'s; a press closes the panel and opens Settings on that row', J(seen(ChatStatusBar)));
     ok(bare(ChatStatusBar).length === 0, '⑫b a harness whose table names no such row (OpenCode, Antigravity) has the panel and no such row', J(bare(ChatStatusBar)));
     ok((() => { const r = ctxSetting(ChatStatusBar, 'claude', {}, false); return !r.threw && r.panel >= 1 && r.key === null; })(), '⑫b a page that cannot open Settings draws no dead row');
-    const byId = await barCopy('sbctx-id', "chipSettingOf(this._backend, 'context',", "chipSettingOf('claude', 'context',");
-    ok(!byId.missed && bare(byId.ChatStatusBar).length === 2 && seen(byId.ChatStatusBar).length === 2, '⑫b RED: a copy that asks one harness\'s table for all draws Claude\'s row on OpenCode and Antigravity, and on Codex', J(byId.missed));
-    const claims = await barCopy('sbctx-claim', "t('Setting: {value}', { value: setting.words }) + ' ›'", "setting.words + ' ›'");
-    ok(!claims.missed && seen(claims.ChatStatusBar).length === 6, '⑫b RED: a copy that says the bare value, as if this conversation ran with it, is named for every row', J(claims.missed));
-    const shut = await barCopy('sbctx-shut', 'this._app.openSettingAt(setting.key); };', '};');
-    ok(!shut.missed && seen(shut.ChatStatusBar).length === 6, '⑫b RED: a copy whose press opens nothing is named for every row', J(shut.missed));
+    const byId = await barCopy('one-table', editAnchor(barText, "chipSettingOf(this._backend, 'context',", "chipSettingOf('claude', 'context',", 'src/lib/chat-status-bar.js'));
+    ok(bare(byId).length === 2 && seen(byId).length === 2, '⑫b RED: a copy that asks one harness\'s table for all draws Claude\'s row on OpenCode and Antigravity, and on Codex', J([bare(byId), seen(byId)]));
+    const claims = await barCopy('bare-value', editAnchor(barText, "t('Setting: {value}', { value: setting.words }) + ' ›'", "setting.words + ' ›'", 'src/lib/chat-status-bar.js'));
+    ok(seen(claims).length === 6, '⑫b RED: a copy that says the bare value, as if this conversation ran with it, is named for every row', J(seen(claims)));
+    const shut = await barCopy('dead-press', editAnchor(barText, 'this._app.openSettingAt(setting.key); };', '};', 'src/lib/chat-status-bar.js'));
+    ok(seen(shut).length === 6, '⑫b RED: a copy whose press opens nothing is named for every row', J(seen(shut)));
   } catch (e) { ok(false, '⑫b the setting\'s door leg ran to its end', String(e && e.stack || e).slice(0, 500)); }
   // ⑬ THE SMALL ONES, read over the same stand-in (the cure's adversarial read: the outbox «always», 产出 at zero in a view-only
   // window, a tool that did not start said by what it IS)

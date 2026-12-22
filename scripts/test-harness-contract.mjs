@@ -428,7 +428,7 @@ console.log('— settings tables');
     // no flag in them, the wall folded, and each one worded in Chinese and Japanese (the panel's two sentences too)
     const w = require(path.join(REPO, 'src/harness-settings-words.js')).HARNESS_SETTINGS_WORDS.claude.rows.autocompact, F = {};
     const keys = [w.label, w.description, ...w.details, 'Setting: {value}', 'The setting\'s value: it counts at a conversation\'s next start or Restart. A press opens the setting.'];
-    for (const l of ['en', 'zh', 'ja']) { const d = l === 'en' ? {} : (await import(pathToFileURL(path.join(REPO, `src/lib/i18n-${l}.js`)).href)).default; F[l] = keys.map((k) => (Object.prototype.hasOwnProperty.call(d, k) ? d[k] : k)); }
+    for (const l of ['en', 'zh', 'ja']) { const dict = l === 'en' ? {} : (await import(pathToFileURL(path.join(REPO, `src/lib/i18n-${l}.js`)).href)).default; F[l] = keys.map((k) => (Object.prototype.hasOwnProperty.call(dict, k) ? dict[k] : k)); }
     const SAID = { en: [/next start or Restart/, /[Ss]ince 2\.1\.334\b.*about 400K.*about 367K/, /1M.*nearly full.*costs more/], zh: [/下次启动或重启时生效/, /2\.1\.334 起.*约 400K.*约 367K/, /1M.*快满.*花费更高/], ja: [/次の開始または再起動から適用/, /2\.1\.334 以降.*約 400K.*約 367K/, /1M.*ほぼいっぱい.*費用が高く/] };
     const wordsHold = (G) => ['en', 'zh', 'ja'].every((l) => SAID[l].every((re) => G[l].some((s) => re.test(s))) && !G[l].some((s) => /--[a-z]/.test(s))) && G.en.every((s, i) => s !== G.zh[i] && s !== G.ja[i]) && w.description.length <= 240;
     ok(wordsHold(F), 'the row\'s words in three languages: since which version, about 400K and 367K, what 1M costs, when a change counts; no flag among them', J(F));
