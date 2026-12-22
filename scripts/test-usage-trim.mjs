@@ -404,7 +404,7 @@ try {
     const again = big._absorbStepped(), stepsAgain = big._evCache.absorbed; await again;
     ok(leftAfter == null && stepsAgain && stepsAgain.length >= 3 && big._evCache.events.length + big._evCache.cold.n === nBig + 24500, `an absorb that found nothing ends with no promise left on the cache (${leftAfter}); the next append is taken in ${stepsAgain && stepsAgain.length} steps`);
     const srcA = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf8');
-    ok(/if \(appendedNow\) await this\._absorbStepped\(\);/.test(srcA) && /if \(appended\) this\._absorbStepped\(\);/.test(srcA), 'the scan awaits it before it settles; a host batch asks for it');
+    ok(/if \(appendedNow\) await this\._absorbStepped\(\);/.test(srcA) && /if \(sum\.appended\) this\._absorbStepped\(\);/.test(srcA), 'the scan awaits it before it settles; a host batch asks for it');
   }
   console.log('§3t the equal-instant tie (the chain\'s cure, small — last: its rows draw nothing the legs before use)');
   { // a coldable row that comes while the stage is open, at the SAME ms as a row this trim MOVES, waits hot and moves at the next
