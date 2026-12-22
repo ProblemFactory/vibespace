@@ -839,6 +839,28 @@ console.log('\n§8 lanes, the serial table, the impact scope, the full-tier cloc
     const r = bootsWith(OLD.suiteInputs, COMMENTED);
     ok(CISRC.split(RULE).length === 2 && r.walked && r.boots, `RED «the rule reads the whole text»: the same comment-only helper boots the product (${JSON.stringify(r)})`);
   }
+  // THE WALK'S QUEUE IS NEVER MOVED (主开发 r15648 / r15657, lane bl-tests-a). GUARDS: the walk's cost grows with what it walks and has no step — past
+  // 16384 places an array cannot be cut at its head any more, so each take by shift() moves the whole of it, once for every name a suite reaches (a tree
+  // that passed the line by one row took test-egress-census from 15 to 326 s on the hosted machine). No clock: a stub tree whose queue passes the line,
+  // and the longest array any shift() moved while it was walked. RED: the walk with the take it had (a mutant copy); the answer is the same, order and all.
+  {
+    const LINE = 16384, lq = mktmp('long-queue'), helpers = Array.from({ length: 140 }, (_, k) => `scripts/lib/fx-${k}.mjs`), named = helpers.map((f) => `'${f}';\n`).join('');
+    fs.mkdirSync(path.join(lq, 'scripts', 'lib'), { recursive: true });
+    for (const f of ['scripts/test-long-queue.mjs', ...helpers]) fs.writeFileSync(path.join(lq, f), named);
+    const walked = (walk) => {
+      const { shift, push } = Array.prototype; let moved = 0, longest = 0, r;
+      Array.prototype.shift = function () { if (this.length > moved) moved = this.length; return shift.call(this); };
+      Array.prototype.push = function (...x) { const n = push.apply(this, x); if (n > longest) longest = n; return n; };
+      try { r = walk({ name: 'test-long-queue' }, { root: lq }); } finally { Array.prototype.shift = shift; Array.prototype.push = push; }
+      return { moved, longest, files: r.files.size, answer: JSON.stringify([[...r.files], [...r.prefixes], [...r.via]]) };
+    };
+    const { anchored } = await import('./scratch.mjs'), said = ({ moved, longest, files }) => JSON.stringify({ moved, longest, files });
+    const TAKEN = 'for (let at = 0; at < queue.length; at++) {\n    const rel = queue[at];', src = anchored(fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), TAKEN, 'while (queue.length) {\n    const rel = queue.shift();', 'shifted');
+    const SHIFTED = await import(pathToFileURL(mutantCopies('ci-long-queue', REPO).write('scripts/ci.mjs', src, 'shifted', { esm: true })).href);
+    const g = walked(suiteInputs), s = walked(SHIFTED.suiteInputs);
+    ok(g.files === helpers.length + 1 && g.longest > LINE && g.moved < LINE, `a walk whose queue passes ${LINE} places is read with no take that moves it (${said(g)})`);
+    ok(s.moved > LINE && s.answer === g.answer, `RED «the queue is shifted»: the same walk moves an array past the line at each take (${said(s)}), and its answer is the same, order and all`);
+  }
   // changedFiles over real history: a..b is the diff, a lone sha is its unpublished range.
   const repo = makeRepo('range');
   const A = commit(repo, 'src/one.js', '1\n', 'A');

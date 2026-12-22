@@ -5448,8 +5448,10 @@ export function suiteInputs(s, { root = repo, memo = null, leaves = null } = {})
   const queue = [];
   const enq = (rel, how) => { if (!via.has(rel)) via.set(rel, how); queue.push(rel); };
   enq(`scripts/${s.name}.mjs`, 'suite');
-  while (queue.length) {
-    const rel = queue.shift();
+  // READ BY ITS INDEX, NEVER SHIFTED (主开发 r15648 / r15657): it holds a name as often as it is named, and past 16384 places an array's store is a
+  // large object of V8, which cannot be cut at its head — each shift() then moves the whole of it (test-ci-gate-tiers §8 holds this walk to it).
+  for (let at = 0; at < queue.length; at++) {
+    const rel = queue[at];
     if (seen.has(rel)) continue;
     seen.add(rel); files.add(rel);
     if (leaves && leaves.has(rel)) continue; // a composition root, named, not walked (the suite's OWN closure — reachContext)
