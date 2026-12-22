@@ -256,8 +256,8 @@ try {
     const g = mk(MM, false, 'carry-' + tag), up = new Set(), starts = [], asks = [];
     Object.assign(g, { _adoptable: async () => 0, _ensureMountpointDir: async () => null, _rcloneFlagsReady: async () => true, _rcloneHasFlag: () => false, _rcloneSupportsAcceptEncodingFlag: () => false, _rcloneVersion: async () => null, _daemonAlive: async () => false,
       _rcloneProbeRun: async () => ({ started: true, code: 0, stdout: '', stderr: '' }), _rcSocketReady: () => null, rcloneBin: () => 'rclone', _seedDaemonId: () => { }, _afterMounted: async () => true, isMounted: (m) => up.has(m.id) });
-    g._watchStart = async (m, mp) => { up.add(m.id); return g._startSettled(m, mp, 'mounted'); };
-    const w = { g, starts, asks, answer: null, look: (id) => { const l = g._cacheLooks && g._cacheLooks.get(id); return l && l.run; } };
+    g._watchStart = async (m, mp) => { if (w.down) return false; up.add(m.id); return g._startSettled(m, mp, 'mounted'); };   // down: the program starts and its mount never comes up
+    const w = { g, starts, asks, answer: null, down: false, look: (id) => { const l = g._cacheLooks && g._cacheLooks.get(id); return l && l.run; } };
     w.s3 = (name, more = {}) => g.add({ type: 's3', name, endpoint: 'https://s3.example', bucket: 'shelf', accessKey: 'A1', secretKey: 'one', ...more });
     w.sign = (id, key) => { const m = g._get(id); m.accessKey = key; m.secretKeyEnc = g._enc('secret of ' + key); };
     w.dir = (id) => g._cacheDirOf(g._get(id));
@@ -344,6 +344,10 @@ try {
     w.g._rcloneProbeRun = async (args, env) => (env.RCLONE_CONFIG_VS_V2_AUTH ? { started: true, code: 1, stderr: 'SignatureDoesNotMatch' } : { started: true, code: 0, stderr: '' });
     const v2 = await w.connect(v);
     ok(vm.v2Auth === false && v2.start.name !== v1.start.name && v2.start.stood.join() === v2.start.name && v2.start.waits.dirty === true, '⑦ no note yet, the older signature form given up at this start: the folder of the name today\'s record gave it before is carried', JSON.stringify(v2));
+    const y = w.s3('ran out'), ym = w.g._get(y), y1 = await w.connect(y); put(w.dir(y), y1.start.name, 'shelf', 'waits.txt', META_DIRTY); delete ym.cacheNote; w.down = true;
+    const y2 = await w.connect(y); w.down = false; w.sign(y, 'Y2');
+    const y3 = await w.connect(y);
+    ok(y2.start.name === y1.start.name && !y2.note.next.up && y3.start.name !== y1.start.name && y3.start.stood.join() === y3.start.name && y3.start.waits.dirty === true && y3.start.waits.body === 'mine', '⑦ no note yet, the first start never comes up (its sign-in had run out), then a renewed one: the older folder is still known, and carried', JSON.stringify([y2.note, y3.start]));
     const x = w.g.add({ type: 'webdav', name: 'dav', url: 'https://d/', user: 'u', pass: 'one' }), xd = w.dir(x); put(xd, 'VS{aaaaa}', '', 'waits.txt', META_DIRTY);
     const x1 = await w.connect(x);
     ok(x1.start.stood.join() === 'VS{aaaaa}' && JSON.stringify(x1.left) === JSON.stringify([{ folder: path.join(xd, 'vfs', 'VS{aaaaa}'), files: 1 }]), '⑦ no note yet, a WebDAV storage with a pass-phrase: its old folder\'s name proves nothing — said, not carried', JSON.stringify(x1));

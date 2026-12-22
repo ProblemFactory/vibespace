@@ -3786,6 +3786,7 @@ class MountManager {
       Object.assign(note, stood ? CARRY.madeBy({ name: next.name, before: next.before, names: stood }) : { name: next.name, sure: false }, { of: next.of });
     }
     const last = m.cacheNote ? { name: note.name, ok: !!note.sure && !!note.of && note.of === now.of } : { name: was, ok: true };
+    if (!m.cacheNote && was) Object.assign(note, { name: was, of: now.of, sure: true });   // kept with the first note: a first start that never comes up (its sign-in had run out), then a renewed one, still knows it
     if (last.ok && last.name && now.name && last.name !== now.name) {
       stood = stood || await this._cacheNames(dir);
       if (!stood) say('the folder of its last start was not read — nothing is renamed, the start goes on');
