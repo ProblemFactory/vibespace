@@ -78,6 +78,8 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (!claim.ok && claim.code === 'nothing_waiting' && Number(claim.kept) > 0) return { ok: false, outcome: 'held', code: 'kept', why: `${Number(claim.kept)} entr${Number(claim.kept) === 1 ? 'y waits' : 'ies wait'} for it whose reach cannot be judged now — it is resumed once they can be` };
     // round wozyl97qk MUST 1 (the belt): the stash HELD (its file could not be read) — the wake stays owed and goes at the lift, never «failed»
     if (!claim.ok && claim.code === 'msg_stash_unread') return { ok: false, outcome: 'held', code: 'held', why: String(claim.error || 'the messages waiting for conversations could not be read now').slice(0, 200) };
+    // ANOTHER ANSWER HOLDS THE WORDS IT IS OWED FOR (src/turn-carry.js): nobody is resumed now, and the wake stays owed — the park sets it aside and asks again a minute later (that claim ends by itself: a confirm, the next answer, its bound)
+    if (!claim.ok && claim.claimed) return { ok: false, outcome: 'held', code: 'claimed', why: String(claim.error || 'an answer already on its way holds what waits for it').slice(0, 200) };
     if (!claim.ok) return claim.code === 'nothing_waiting' ? { ok: false, outcome: 'refused', code: 'nothing_waiting', why: 'nothing is waiting for it any more' } : { ok: false, outcome: 'failed', code: claim.code, why: claim.error };
     return null;
   }
@@ -236,13 +238,18 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       return { ok: false, outcome: 'not-posted', code: 'stamp-not-landed', why: 'the posting mark did not land on disk', sessionId: r.sessionId, rule: rule || null, grantBy, jobs };
     }
     const ho = await sh.handOverWake(cid, claim, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}) });
-    if (ho && ho.ok) {
-      // RULE 3: the wake is SEEN — the window's line and the System panel's row read this fact (no For-you item per wake)
+    // RULE 3: the wake is SEEN — the window's line and the System panel's row read this fact (no For-you item per wake)
+    const seen = () => {
       const line = D.resumedLine(namesOf(entry), now(), { by: grantBy, afterError: rule === 'after-error-once' });   // B-882d
       try { if (line && typeof seams.noteResumed === 'function') seams.noteResumed(r.sessionId, { ...line, rule, jobs: jobs || [] }); } catch (e) { log(`[delivery-wake] ${cid}: the resumed line could not be set — ${(e && e.message) || e}`); }
+    };
+    if (ho && ho.ok) {
+      seen();
       return { ok: true, outcome: 'delivered', sessionId: r.sessionId, delivered: ho.delivered || 0, rule: rule || null };
     }
+    if (ho && (ho.code === 'nothing_waiting' || ho.claimed)) seen();   // nothing is handed over, and it runs all the same: its window says what it was resumed for
     if (ho && ho.code === 'nothing_waiting') return { ok: true, outcome: 'running', code: 'nothing_waiting', sessionId: r.sessionId, why: 'nothing waits for it any more — nothing was handed over' };   // B-0ec4: the last door asked again
+    if (ho && ho.claimed) return { ok: true, outcome: 'running', code: 'claimed', sessionId: r.sessionId, why: 'an answer of its own already carries what waited — nothing was handed over' };   // the same door, the words told by the resumed session's own answer: no second frame
     // the hand-over refused or failed AFTER the resume: the now-live conversation says why (the words wait for its next turn)
     // B-95fc follow-up (主开发 r491): the paired machine could not READ its conversations' registry — said by name, not as a closed inbox
     if (ho && ho.code === 'registry_unread') {

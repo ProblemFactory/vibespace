@@ -1450,7 +1450,10 @@ and restored at boot.
   stash-only lane: no button). The success body is `{ok, id, delivered, held,
   lane, steered, remaining}` (`id` = `ho-…`, the same id the delivered frame
   names); every refusal that started a hand-over carries `id`; `in_flight`
-  carries the running one's `{id, since}`. The claim is on disk (`ho` on the
+  carries the running one's `{id, since}` — or `{claimed: n}` with no id, where
+  all that waits (n) is in an answer already on its way to the agent (src/turn-carry.js:
+  told, not confirmed yet): nothing is posted, it waits again if nobody confirms that
+  answer. The claim is on disk (`ho` on the
   entries of `data/msg-stash.json` / `job-notifications.json`), the server's
   shutdown waits for a hand-over in flight, and a stamp left by a killed
   process is released at the next boot.

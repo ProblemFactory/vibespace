@@ -2496,9 +2496,9 @@ class JobManager {
   _wakeAnswered(cid, jobId, extra = {}) {
     const wj = this.jobs.get(jobId) || null;
     if (!wj) return;
-    const delivered = extra.outcome === 'delivered';
-    const i18n = DW.journalWords(delivered ? 'resuming' : 'refused', { why: extra.why || extra.outcome || '' });
-    this._notifyLogPush(wj, { lane: 'wake', ok: delivered, to: cid, outcome: extra.outcome || null, reason: delivered ? 'resumed its ended owner to deliver this' : `its owner is ended and was not resumed: ${extra.why || extra.outcome || 'unknown'}`, i18n: { key: i18n.key, params: i18n.params }, ...(extra.until ? { until: extra.until } : {}), ...(extra.sessionId ? { sessionId: extra.sessionId } : {}) });
+    const delivered = extra.outcome === 'delivered', resumed = delivered || (extra.outcome === 'running' && extra.code === 'claimed');   // resumed for it, and an answer of its own carries the words: never «was not resumed»
+    const i18n = DW.journalWords(resumed ? 'resuming' : 'refused', { why: extra.why || extra.outcome || '' });
+    this._notifyLogPush(wj, { lane: 'wake', ok: resumed, to: cid, outcome: extra.outcome || null, reason: resumed ? 'resumed its ended owner to deliver this' : `its owner is ended and was not resumed: ${extra.why || extra.outcome || 'unknown'}`, i18n: { key: i18n.key, params: i18n.params }, ...(extra.until ? { until: extra.until } : {}), ...(extra.sessionId ? { sessionId: extra.sessionId } : {}) });
     if (delivered) wj.lastNotify = { ts: now(), lane: 'wake', ok: true, to: cid };
     this._dirty = true;
     try { this.d.broadcast('jobs-updated', { id: wj.id }); } catch { }
@@ -3249,10 +3249,10 @@ class JobManager {
    *  never one the spend ceiling, the owner's switch or a next-turn hold keeps, never an alive agent's refusal (the retry
    *  park's bound is spent: `not-reachable`) and never a copy that may have landed. The stash view (src/server/stash-handover.js)
    *  hands them over once the conversation is running and idle; while it is away For you says they wait. */
-  wakeOwed(cid) {
+  wakeOwed(cid, { claimed = false } = {}) {   // `claimed`: the same notices, those an answer or a hand-over holds now
     if (!cid || !this.pendingNotifs.get(cid)) return [];
     // the queue read as it is (never peekNotifs: its held-view judge can stash, and this is asked from the stash hooks)
-    return (this.pendingNotifs.get(cid) || []).filter((n) => n && !n.ho && n.held && WAKE_OWED_KINDS.includes(n.held.kind) && !n.held.maybeDelivered && !this._waitsForRecords(n) && !this._waitsForLanding(n));
+    return (this.pendingNotifs.get(cid) || []).filter((n) => n && !!n.ho === claimed && n.held && WAKE_OWED_KINDS.includes(n.held.kind) && !n.held.maybeDelivered && !this._waitsForRecords(n) && !this._waitsForLanding(n));
   }
   /** B-6721: For you was told for this conversation (now, or at For you's read — the wiring's deferred filing): its close asks the store */
   noteWakeSaid(cid) { if (cid) (this._wakeSaid || (this._wakeSaid = new Set())).add(cid); }
