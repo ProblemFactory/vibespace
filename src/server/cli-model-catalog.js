@@ -46,7 +46,12 @@ const PLAN_SCAN_MAX = 64 << 20;
 const LEVEL_SCAN_MAX = 64 << 20;
 // law E: what a read's refusal MEANS. A content verdict (the bytes are what they are) is stored for good; anything else is
 // an I/O moment (EACCES before a chmod, a swapped file, a timeout) and is tried again at a later tick — the key does not change.
-const CONTENT_CODES = new Set(['no-anchor', 'no-literal', 'not-a-literal', 'forbidden-key', 'too-deep', 'string-long', 'array-long', 'literal-long',
+// NO SOURCE TEXT (主开发 r15168): the file read WHOLE, no catalog, no declaration, no plan map and no identity constants, and the build says who
+// it is by its two version lines (CMC.createVersionLines) — a verdict about the bytes; what every reader says of it is «cannot be read
+// from this build». An entry reader 3 wrote of such a build says `no-anchor` with no version string: read the same way until it is read again.
+const NO_TEXT = 'no-source-text', TEXT_READER = 4, LEVEL_READER = 3;   // the reader that named the kind / the first that read the level signal
+const noTextOf = (e) => !!e && e.state === 'unreadable' && !!e.reason && (e.reason.code === NO_TEXT || (e.reader < TEXT_READER && e.reason.code === 'no-anchor' && !(e.evidence && e.evidence.versionString)));
+const CONTENT_CODES = new Set([NO_TEXT, 'no-anchor', 'no-literal', 'not-a-literal', 'forbidden-key', 'too-deep', 'string-long', 'array-long', 'literal-long',
   'expected-colon', 'expected-comma', 'bad-key', 'bad-number', 'bad-escape', 'unterminated-string', 'newline-in-string', 'parse-budget', 'no-valid-model']);
 
 const st = { dataDir: null, ledger: null, key: null, reading: null, subs: [], event: null, log: null, saveSaid: false, pricesBy: new Map(), hold: null };
@@ -164,7 +169,8 @@ function saveLedger() {
   try {
     const b = st.ledger.binaries;
     const keys = Object.keys(b).sort((x, y) => String((b[y] && b[y].readAt) || '').localeCompare(String((b[x] && b[x].readAt) || '')));
-    for (const k of keys.slice(KEEP)) if (k !== st.ledger.current) delete b[k];
+    const stands = keptKey(st.ledger);   // the list the menu stands on while the build in use cannot be read never leaves either (主开发 r15168)
+    for (const k of keys.slice(KEEP)) if (k !== st.ledger.current && k !== stands) delete b[k];
     // (no sweep of temps here: the store writer's thread removes the ones another process left — `<file>.tmp-<pid>[-w]`, an older
     // build's too — at its first write of the file, and never its own write in flight; 主开发 r4764: a sweep here could unlink it)
     prune();
@@ -207,7 +213,7 @@ async function readBinary(file, { version = null, expect = null, timeoutMs = REA
       const size = fst.size; entry.size = size;
       const buf = Buffer.alloc(CHUNK + OVERLAP);
       let pos = 0, carry = 0, anchorAt = -1, ident = null, partsAt = -1, levelAt = -1;
-      const plans = CPC.createPlanScanner();
+      const plans = CPC.createPlanScanner(), lines = CMC.createVersionLines();
       const planOpen = () => !plans.found() && (partsAt < 0 || pos - partsAt < PLAN_SCAN_MAX);
       const levelOpen = () => levelAt < 0 && (partsAt < 0 || pos - partsAt < LEVEL_SCAN_MAX);
       while (pos < size && (anchorAt < 0 || !ident || planOpen() || levelOpen()) && !abandoned) {
@@ -225,6 +231,7 @@ async function readBinary(file, { version = null, expect = null, timeoutMs = REA
         if (!ident) {
           const b = view.indexOf('BUILD_TIME:"', 0, 'latin1');
           if (b >= 0) ident = CMC.identityIn(view.subarray(Math.max(0, b - 800), b + 48).toString('latin1'));
+          if (!ident) lines.feed(view);
         }
         carry = Math.min(OVERLAP, view.length); view.copy(buf, 0, view.length - carry); pos += bytesRead;
         if (partsAt < 0 && anchorAt >= 0 && ident) partsAt = pos;
@@ -233,6 +240,9 @@ async function readBinary(file, { version = null, expect = null, timeoutMs = REA
       // `whole`: the scan reached the file's end. Not found in bytes that were not all read (the window's bound) is NOT «does not declare»
       if (!abandoned) entry.level = { declared: levelAt >= 0, at: levelAt >= 0 ? levelAt : null, whole: pos >= size };
       if (ident) { entry.builtAt = ident.builtAt; entry.evidence.versionString = ident.version; entry.evidence.versionAgrees = !version || ident.version === version; if (!entry.cli) entry.cli = ident.version; }
+      const line = ident || abandoned ? null : lines.result();   // no constants: who the build says it is
+      if (line) { entry.builtAt = line.builtAt; entry.evidence.versionString = line.version; entry.evidence.versionAgrees = !version || line.version === version; if (!entry.cli) entry.cli = line.version; }
+      if (line && anchorAt < 0 && levelAt < 0 && !plans.found() && pos >= size) { entry.level = null; entry.reason = { code: NO_TEXT, at: 0 }; return entry; }   // no verdict on the signal
       if (anchorAt < 0) { entry.reason = { code: 'no-anchor', at: 0 }; return entry; }
       const from = Math.max(0, anchorAt - 4096);
       const win = Buffer.alloc(Math.min(CMC.LITERAL_MAX + 8192, size - from));
@@ -266,6 +276,30 @@ async function readBinary(file, { version = null, expect = null, timeoutMs = REA
 function viewOf(e) {
   return e && e.state === 'read' ? { cli: e.cli, builtAt: e.builtAt, models: e.models, aliases: e.aliases, latestPerFamily: e.latestPerFamily, best: e.best } : null;
 }
+/** THE LIST THE MENU STANDS ON (主开发 r15168): the build in use's own; when it cannot be read, the newest list a build this hub read DID
+ *  state (by its build time), marked `kept` — never the shipped rows while a newer statement is held. The JUDGES (view(): the lock's 1M
+ *  verdict) never take the kept one: what an earlier build gives a model says nothing of the build in use. */
+function keptKey(l) {
+  const cur = l && l.current ? l.binaries[l.current] : null;
+  if (!cur || cur.state === 'read') return null;
+  let best = null;
+  for (const [k, e] of Object.entries(l.binaries)) if (e.state === 'read' && (best === null || String(e.builtAt || '').localeCompare(String(l.binaries[best].builtAt || '')) > 0)) best = k;
+  return best;
+}
+function menuViewOf(l) {
+  const own = l && l.current ? viewOf(l.binaries[l.current]) : null;
+  if (own) return own;
+  const k = keptKey(l);
+  return k ? { ...viewOf(l.binaries[k]), kept: true } : null;
+}
+/** the line under a menu whose build in use cannot be read → {source: 'kept', by, listed, installed} (`listed` null: no build ever stated
+ *  one here, the shipped rows stand) | null (its own list, or no build read yet) — the clients word it (src/lib/cli-models-words.js) */
+function keptList() {
+  const l = st.ledger, cur = l && l.current ? l.binaries[l.current] : null;
+  if (!cur || cur.state === 'read') return null;
+  const k = keptKey(l);
+  return { source: 'kept', by: 'Claude Code', listed: k ? l.binaries[k].cli || null : null, installed: cur.cli || null };
+}
 const usd = (r) => (r ? `$${r.input}/$${r.output}, cache hit $${r.cacheRead}` : '?');
 /** B2 (acceptance r2): a price disagreement is said ONCE when it comes to exist — at the read, at boot (an instance built
  *  after it), at the person's save: usage-history hands every recomputation's list here (onPriceDisagreements). */
@@ -288,11 +322,11 @@ function listen() { try { require('../usage-history.js').onPriceDisagreements((l
 function apply({ save = true } = {}) {
   const l = st.ledger;
   const cur = l && l.current ? l.binaries[l.current] : null;
-  const view = viewOf(cur);
-  try { require('../model-family.js').setCatalogFamilies(CMC.familiesOf(view)); } catch { }
+  const view = viewOf(cur), menu = menuViewOf(l);
+  try { require('../model-family.js').setCatalogFamilies(CMC.familiesOf(menu)); } catch { }   // a family stays with its id, whichever build stated it
   let dis = [];
   try { dis = require('../usage-history.js').setCatalogPricing(CMC.priceLayerOf(Object.values((l && l.binaries) || {}))) || []; } catch (e) { toLogOrEvent('log', `[cli-model-catalog] price layer failed: ${(e && e.message) || e}`); }
-  for (const fn of st.subs) { try { fn(view); } catch { } }
+  for (const fn of st.subs) { try { fn(menu); } catch { } }
   if (l) {
     // the price lines are said by the usage-history listener (each table's recomputation, above) — not again here
     if (view) for (const g of CMC.aliasGuard(view)) once('cli-unknown-model-alias', aliasLine(g, view));
@@ -344,8 +378,11 @@ function noteBinary({ cmd, version = null, dataDir = null, which = null, event =
         for (const r of e.refused.slice(0, 20)) once('cli-unknown-model-catalog', `Claude Code ${e.cli}: ${r.id || '(catalog)'} ${r.field} refused (${r.code})`, `${key}|${r.id}|${r.field}`);
         toLogOrEvent('log', `[cli-model-catalog] claude ${e.cli}: read its own model list (${e.models.length} models, ${e.evidence.bytes} B in ${e.evidence.ms} ms)${unseen.length ? ' — new: ' + unseen.map((m) => m.id).join(', ') : ''}`);
       } else {
-        once('cli-unknown-model-catalog', `Claude Code ${e.cli || version || '?'}: its own model list could not be read here (${e.reason && e.reason.code}${e.reason && e.reason.at ? ' at +' + e.reason.at : ''}) — VibeSpace uses its built-in list`, key);
-        toLogOrEvent('log', `[cli-model-catalog] claude ${e.cli || version || '?'}: its own model list could not be read (${e.reason && e.reason.code}) — the built-in list stays`);
+        const kept = keptList(), stands = kept && kept.listed ? `the list of ${kept.listed} stands` : 'VibeSpace uses its built-in list';
+        once('cli-unknown-model-catalog', e.reason && e.reason.code === NO_TEXT
+          ? `Claude Code ${e.cli || version || '?'} carries no source text: its models, prices, plans and background signal cannot be read from this build — ${stands}`
+          : `Claude Code ${e.cli || version || '?'}: its own model list could not be read here (${e.reason && e.reason.code}${e.reason && e.reason.at ? ' at +' + e.reason.at : ''}) — ${stands}`, key);
+        toLogOrEvent('log', `[cli-model-catalog] claude ${e.cli || version || '?'}: its own model list could not be read (${e.reason && e.reason.code}) — ${stands}`);
       }
     }
     apply();
@@ -369,28 +406,33 @@ function boot({ dataDir, event = null, log = null } = {}) {
   return view();
 }
 
-/** a reader of the CURRENT binary's view (the picker); called at once with what is known, then on every change */
+/** a reader of THE MENU's view (the picker: menuViewOf — the build in use's list, else the kept one); called at once with what is known,
+ *  then on every change */
 function onView(fn) {
   if (typeof fn !== 'function') return () => { };
   st.subs.push(fn);
   const l = st.ledger;
-  if (l && l.current) { try { fn(viewOf(l.binaries[l.current])); } catch { } }
+  if (l && l.current) { try { fn(menuViewOf(l)); } catch { } }
   return () => { st.subs = st.subs.filter((f) => f !== fn); };
 }
+/** the build IN USE's own list, for the readers that judge by it — null when it cannot be read (never the kept one) */
 function view() { const l = st.ledger; return l && l.current ? viewOf(l.binaries[l.current]) : null; }
 /** majordomo piece 2b: does the build `version` DECLARE the background level signal, as this reader found in its binary? →
  *  true | false (the whole file read, not found) | 'partial' (not found in the bytes read — the window's bound came first: «could
- *  not look», never «does not declare») | null (no binary of that build read by this reader yet). IN MEMORY: the ledger the boot
+ *  not look», never «does not declare») | 'no-text' (a build with no source text: it cannot be read from it) | null (no binary of that
+ *  build read by this reader yet). IN MEMORY: the ledger the boot
  *  loaded and the ticks keep — no file is read here (src/server/conversation-facts.js asks it per row). */
 function levelSignalOf(version) {
   const l = st.ledger;
   if (typeof version !== 'string' || !version) return null;
   let out = null;
   for (const e of Object.values((l && l.binaries) || {})) {   // B-24e2: no ledger of our own still reads what a machine reported
-    if (!e || e.reader !== CMC.READER_VERSION || e.retry || !isLevel(e.level)) continue;
+    if (!e || !(e.reader >= LEVEL_READER && e.reader <= CMC.READER_VERSION) || e.retry) continue;   // what reader 3 read of the signal still stands: a conversation outlives the build it was started on
     if (((e.evidence && e.evidence.versionString) || e.cli) !== version) continue;
+    if (noTextOf(e)) { if (out === null) out = 'no-text'; continue; }
+    if (!isLevel(e.level)) continue;
     if (e.level.declared) return true;
-    if (e.level.whole === true) out = false; else if (out === null) out = 'partial';
+    if (e.level.whole === true) out = false; else if (out === null || out === 'no-text') out = 'partial';
   }
   if (out === false) return out;
   const r = LEVEL_REPORTED.levelOf(version);   // B-24e2: a PAIRED machine's read of its own binary, by version (after ours)
@@ -417,4 +459,4 @@ function _saveNow() { saveLedger(); return _landed(); }
 /** (suites) the ledger's last save ON DISK: the writer's own answer, never a fixed wait */
 function _writer(w) { st.writer = w || null; }   // (suites) a stand-in writer: it records the file, the bytes, the name
 function _landed() { return st.dataDir ? Promise.resolve(writer().durable(path.join(st.dataDir, LEDGER))) : Promise.resolve(true); }
-module.exports = { boot, noteBinary, readBinary, onView, view, plans, levelSignalOf, status, apply, LEDGER, READ_TIMEOUT_MS, PLAN_SCAN_MAX, LEVEL_SCAN_MAX, _reset, _load, _saveNow, _landed, _writer };
+module.exports = { boot, noteBinary, readBinary, onView, view, keptLists: { claude: keptList }, plans, levelSignalOf, status, apply, LEDGER, READ_TIMEOUT_MS, PLAN_SCAN_MAX, LEVEL_SCAN_MAX, _reset, _load, _saveNow, _landed, _writer };

@@ -14,7 +14,9 @@ const MP = require('./model-providers.js');
 // — a binary read by 1 is read once more
 // 3 (lane level-signal-2b, majordomo piece 2b): the same read also says whether the build DECLARES the background level signal in
 // its own record union (levelSignalAt) — a binary read by 2 is read once more
-const READER_VERSION = 3;
+// 4 (lane bl-ci, 主开发 r15168): a build that carries NO SOURCE TEXT is a kind of its own (`no-source-text`), never «no-anchor» with the
+// signal «not declared» — a binary read by 3 is read once more
+const READER_VERSION = 4;
 const ANCHOR = 'schema_version:1,pricing_tiers:{';
 const LITERAL_MAX = 512 * 1024;
 const BACK_MAX = 4096;          // how far before the anchor the literal's `{` may sit (the `"//"` comment is ~250 B)
@@ -226,7 +228,9 @@ const { core } = require('./model-core.js');   // THE name rule (lowercased, no 
 /** THE PICKER's rows for the installed CLI (ruling R4/R5): the seed aliases (and the catalog's own alias names), each labelled
  *  by what it means ON THIS CLI («fable · Fable 5.2 · 1M»); then per family the catalog's latest id + every id the shipped
  *  list names, each with its [1m] form when the CLI says it has one; rows carry the catalog's window as `context`. Any other
- *  catalog id stays reachable by typing it (the harness-listed provider is open). `view` null ⇒ the shipped rows as they are. */
+ *  catalog id stays reachable by typing it (the harness-listed provider is open). `view` null ⇒ the shipped rows as they are.
+ *  `view.kept` (主开发 r15168) = the newest list an EARLIER build stated, standing because the build in use cannot be read: a full id keeps
+ *  what that list said of it, an ALIAS stands by its name alone — which model it means, and its window, is the build in use's to say. */
 function menuRows(view, seedAliases, seedKnown) {
   const seedA = Array.isArray(seedAliases) ? seedAliases : [], seedK = Array.isArray(seedKnown) ? seedKnown : [];
   if (!view || !Array.isArray(view.models) || !view.models.length) return [...seedA, ...seedK];
@@ -235,6 +239,7 @@ function menuRows(view, seedAliases, seedKnown) {
   for (const m of view.models) { byCore.set(core(m.id), m); if (m.firstParty) byCore.set(core(m.firstParty), m); }
   const sizeOf = (m, oneM) => (oneM ? 1000000 : m.window);
   const aliasRow = (name) => {
+    if (view.kept) return { id: name, label: `${name} (latest)`, context: null };
     const bare = name.replace(/\[1m\]$/i, ''), oneM = bare !== name;
     const to = view.aliases && view.aliases[bare] ? byId.get(view.aliases[bare]) : null;
     if (!to) return null;
@@ -305,9 +310,9 @@ function priceLayerOf(entries) {
 
 // THE BACKGROUND LEVEL SIGNAL and the build's identity live in src/claude-level-signal.js (B-24e2: the device agent bundles that
 // PURE module alone, not the whole catalog); re-exported here unchanged
-const { LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, identityIn } = require('./claude-level-signal.js');
+const { LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, identityIn, createVersionLines } = require('./claude-level-signal.js');
 
 module.exports = {
   READER_VERSION, ANCHOR, LEVEL_SIGNAL, LEVEL_NEEDLE, levelSignalAt, LITERAL_MAX, RATE_MAX, KNOWN_CATALOG_IDS, START_TRIES, PARSE_BUDGET,
-  parseLiteral, catalogIn, identityIn, priceRowOf, validateCatalog, menuRows, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
+  parseLiteral, catalogIn, identityIn, createVersionLines, priceRowOf, validateCatalog, menuRows, familiesOf, remoteRows, aliasGuard, priceLayerOf, fmtWindow, core,
 };

@@ -19,7 +19,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';   // a red control's edit fails BY NAME when its anchor moves (RULES: a new red control is anchored)
-import { writeStandIn } from './claude-catalog-stand-in.mjs';
+import { writeStandIn, writeNoText } from './claude-catalog-stand-in.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -56,8 +56,8 @@ console.log('B · the catalog\'s ONE read of the binary carries the fact (src/se
 {
   const yes = await CAT.readBinary(cli('2.1.990', DECL), {});
   const no = await CAT.readBinary(cli('2.1.991', MENTION), {});
-  ok(yes.state === 'read' && yes.models.length > 0 && !!yes.level && yes.level.declared === true && Number.isInteger(yes.level.at) && CMC.READER_VERSION === 3,
-    'a build that declares it: the same read keeps its models AND level {declared: true, at} (the reader\'s version moved to 3)', yes.level);
+  ok(yes.state === 'read' && yes.models.length > 0 && !!yes.level && yes.level.declared === true && Number.isInteger(yes.level.at) && CMC.READER_VERSION === 4,
+    'a build that declares it: the same read keeps its models AND level {declared: true, at} (the reader\'s version is 4 since 主开发 r15168: a build with no source text)', yes.level);
   ok(no.state === 'read' && !!no.level && no.level.declared === false && no.level.at === null, 'a build that only names it: declared false — a verdict about the bytes', no.level);
   // the window: past the catalog's parts the scan goes on at most LEVEL_SCAN_MAX (as the plan values do) — a declaration beyond it is not read
   const far = cli('2.1.992'); const fd = fs.openSync(far, 'r+'); const tail = 80 << 20; fs.ftruncateSync(fd, tail); fs.writeSync(fd, DECL, tail); fs.closeSync(fd);
@@ -99,6 +99,25 @@ console.log('B · the catalog\'s ONE read of the binary carries the fact (src/se
   mB.boot({ dataDir: d3b, event: () => { }, log: () => { } });
   await mB.noteBinary({ cmd: f990, version: '2.1.990', dataDir: d3b, which: (c) => c, event: () => { }, log: () => { } });
   ok(mB.levelSignalOf('2.1.990') === null, 'RED: with the early return as it was, a boot over an older reader\'s entry never reads the binary in use again — its level stays unknown until the CLI updates');
+  // 主开发 r15168: A BUILD WITH NO SOURCE TEXT — nothing found there is «cannot be read from this build», never «does not declare»; and what
+  // reader 3 read of the builds conversations still run on stands (the new reader reads the binary in use alone)
+  const dN = path.join(dir, 'dataN'), bare = writeNoText(path.join(dir, 'claude-notext'), { version: '2.1.996', builtAt: '2026-12-21T03:19:29Z' });
+  await CAT.noteBinary({ cmd: bare, version: '2.1.996', dataDir: dN, which: (c) => c, event: () => { }, log: () => { } });
+  ok(CAT.levelSignalOf('2.1.996') === 'no-text', 'levelSignalOf says «no-text» for a build that carries no source text (its bytes name the signal as a bare word)', CAT.levelSignalOf('2.1.996'));
+  const old3 = (cli, more) => ({ ...led.binaries[k], cli, reader: 3, ...more });
+  const plant3 = (at) => { const d = path.join(dir, at); fs.mkdirSync(d); fs.writeFileSync(path.join(d, CAT.LEDGER), JSON.stringify({ ...led, binaries: { [k]: led.binaries[k],
+    was: old3('2.1.997', { evidence: { versionString: '2.1.997' } }), bare: old3('2.1.998', { state: 'unreadable', models: [], aliases: {}, latestPerFamily: {}, reason: { code: 'no-anchor', at: 0 }, evidence: { road: 'strings' }, level: { declared: false, at: null, whole: true } }) } })); return d; };
+  CAT._reset(); CAT.boot({ dataDir: plant3('data5'), event: () => { }, log: () => { } });
+  const by3 = [CAT.levelSignalOf('2.1.997'), CAT.levelSignalOf('2.1.998')];
+  ok(by3[0] === true && by3[1] === 'no-text', 'an entry reader 3 wrote: a build it read as declaring still declares; one it read whole that named no build in its constants reads «no-text», never its «not declared»', by3);
+  CAT._reset();
+  const ONLY = '    if (!e || !(e.reader >= LEVEL_READER && e.reader <= CMC.READER_VERSION) || e.retry) continue;', KINDN = "    if (noTextOf(e)) { if (out === null) out = 'no-text'; continue; }\n";
+  const mN = mutantCopies('level-signal-n', REPO), nowOnly = mN.load('src/server/cli-model-catalog.js', anchored(src, ONLY, '    if (!e || e.reader !== CMC.READER_VERSION || e.retry) continue;', 'this-reader-only'), 'this-reader-only');
+  const noKind = mN.load('src/server/cli-model-catalog.js', anchored(src, KINDN, '', 'kind-not-told'), 'kind-not-told');
+  nowOnly.boot({ dataDir: plant3('data6'), event: () => { }, log: () => { } }); const rA = nowOnly.levelSignalOf('2.1.997'); nowOnly._reset();
+  noKind.boot({ dataDir: plant3('data7'), event: () => { }, log: () => { } }); const rB = noKind.levelSignalOf('2.1.998'); noKind._reset();
+  ok(rA === null, 'RED: this reader\'s own entries alone — a conversation still running on an earlier build loses its known background at the hub\'s update', rA);
+  ok(rB === false, 'RED: the kind not told apart — «does not declare», a verdict about bytes that hold no source text', rB);
   const fn = src.slice(src.indexOf('function levelSignalOf('), src.indexOf('function status('));
   ok(fn.length > 100 && !/\bfs\.|require\(/.test(fn), 'levelSignalOf reads no file (the in-memory ledger only)');
 }
@@ -115,6 +134,8 @@ console.log('C · the hub\'s judgment: the span is the FLOOR (src/conversation-f
   ok(t(st(ABOVE), () => false).background === null && /does not declare the background signal/.test(t(st(ABOVE), () => false).backgroundWhy), 'a build whose binary does not declare it: unknown, said');
   ok(t(st(ABOVE), () => 'partial').background === null && /not found in the bytes read/.test(t(st(ABOVE), () => 'partial').backgroundWhy) && !/does not declare/.test(t(st(ABOVE), () => 'partial').backgroundWhy),
     '«could not look» is not «does not declare»: a binary read only in part reads unknown, «not found in the bytes read»');
+  ok(t(st(ABOVE), () => 'no-text').background === null && t(st(ABOVE), () => 'no-text').backgroundWhy === `its CLI ${ABOVE}: the background signal cannot be read from this build (its program file carries no source text) — whether it has it is unknown`,
+    '主开发 r15168: a build with no source text reads UNKNOWN (the safe side: nothing is ended on it), «cannot be read from this build»', t(st(ABOVE), () => 'no-text').backgroundWhy);
   ok(t(st('2.1.200'), () => true).background === null && /2\.1\.200 is not measured for background tasks/.test(t(st('2.1.200'), () => true).backgroundWhy) && t(st('2.1.280'), () => true).background === null,
     'MUST (主开发 14:26Z) BELOW THE FLOOR STAYS UNKNOWN: an older build whose binary declares the signal is never asked — nothing ever measured it');
   ok(t(st(ABOVE), () => null).background === null && /above the measured span .* has not been read for the background signal yet/.test(t(st(ABOVE), () => null).backgroundWhy)

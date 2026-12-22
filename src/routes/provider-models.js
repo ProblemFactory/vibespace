@@ -15,7 +15,9 @@
  *       — a harness that REPORTS its models per account (the descriptor's `modelsReport`, antigravity's `agy models`; lane
  *         agy-models-report) answers `models` = what the CLI reported for THAT account (the key «machine» = the machine's own
  *         login), else the shipped rows, plus `report` { source: 'reported' | 'shipped', listedAt, lastError, listing,
- *         account, host, by }. A GET NEVER LISTS — not an attach, a page load or reload, the re-read after the door's own
+ *         account, host, by }. A harness whose program states its own list (claude) and whose program IN USE cannot be read answers
+ *         the newest list an earlier build stated and `report` { source: 'kept', by, listed, installed } (主开发 r15168; `listed` null =
+ *         no build ever stated one here, the shipped rows stand; never for another machine). A GET NEVER LISTS — not an attach, a page load or reload, the re-read after the door's own
  *         dirty push, a second client: it answers what is known, at once, and never waits on the vendor.
  *   POST /api/cli-models/open {backend, account} | {session}
  *       → THE OPENING (ruling E1): sent ONLY by the two OPEN handlers (the New Session model field opened, a chat's model menu
@@ -38,7 +40,7 @@ const STATUS = Object.freeze({ human_only: 403, cross_site: 403, unknown: 404, '
 // the record as a menu shows it: its rows and words — never where its key lives
 const brief = (p) => (p ? { id: p.id, kind: p.kind, label: p.label, preset: p.preset, models: p.models, defaultModel: p.defaultModel, aliases: p.aliases, modelsSource: p.modelsSource, listedBy: p.listedBy, fetchedAt: p.fetchedAt } : null);
 
-function registerProviderModelRoutes(app, { accounts, providers, activeSessions, catalogOf = () => null, refreshModels = () => { }, refresher, modelsDoor = null, modelsMint = null, homes = null }) {
+function registerProviderModelRoutes(app, { accounts, providers, activeSessions, catalogOf = () => null, refreshModels = () => { }, refresher, modelsDoor = null, modelsMint = null, homes = null, keptOf = () => null }) {
   // the door's key for an account: a named one's id; none (or the machine's own login) = «machine»
   const keyOf = (account) => (account && account.id && account.type !== 'provider' && account.type !== 'pooled' ? account.id : 'machine');
   const reports = (backend) => !!(modelsDoor && modelsDoor.declares(backend));
@@ -95,7 +97,7 @@ function registerProviderModelRoutes(app, { accounts, providers, activeSessions,
     const report = !provider && reports(backend)
       ? (host ? { source: own ? 'reported' : 'shipped', host: String(host), listedAt: null, lastError: null, listing: false, account: keyOf(account), by: modelsDoor.report(backend, 'machine').by }
         : { source: rep && rep.rows ? (rep.pool ? 'held-members' : 'reported') : 'shipped', listedAt: rep ? rep.listedAt : null, lastError: rep ? rep.lastError : null, listing: !!(rep && rep.listing), account: rep && rep.pool ? account.id : keyOf(account), by: rep.by, ...(rep && rep.pool ? { members: rep.members } : {}) })
-      : undefined;
+      : !host && m.open ? (keptOf(backend) || undefined) : undefined;   // 主开发 r15168: this menu is the harness's own list — says when it is an earlier build's
     return {
       backend,
       account: account && account.id ? { id: account.id, name: account.name || account.id, type: account.type || 'api' } : null,

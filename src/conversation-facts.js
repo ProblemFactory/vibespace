@@ -302,7 +302,9 @@ function trackedFacts(st, { keeps = null, turn = null, levelDeclared = null } = 
     if (d === true) out.background = [];
     else {
       out.background = null;
-      out.backgroundWhy = d === false ? `its CLI ${st.cli} does not declare the background signal in its own record union`
+      const noText = d === 'no-text' ? 'its program file' : d && d.pending === 'no-text' ? `its program file on «${String(d.machine || 'its machine').slice(0, 80)}»` : null;   // 主开发 r15168: nothing found in a build with no source text is «cannot be read», never «does not declare»
+      out.backgroundWhy = noText ? `its CLI ${st.cli}: the background signal cannot be read from this build (${noText} carries no source text) — whether it has it is unknown`
+        : d === false ? `its CLI ${st.cli} does not declare the background signal in its own record union`
         : d === 'partial' ? `its CLI ${st.cli}: the background signal was not found in the bytes read (the read stops 64 MiB past the model catalog) — whether it has it is unknown`
         : `its CLI version ${st.cli} is above the measured span (${LEVEL_MEASURED_FROM}–${LEVEL_MEASURED_TO}) and its binary has not been read for the background signal yet${levelPending(d)}`;
     }

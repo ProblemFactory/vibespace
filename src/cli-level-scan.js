@@ -8,7 +8,7 @@
  * The device agent bundles this module (src/machine-probes.js cliFacts, behind `probe-cli`) and reads its own binary, ONCE per
  * binary identity.
  *
- *   scanLevel(file, {timeoutMs, open}) → Promise<{declared, whole, version, builtAt, size, at, ms} | {error, retry: true}>
+ *   scanLevel(file, {timeoutMs, open}) → Promise<{declared, whole, version, builtAt, size, at, ms, noText?} | {error, retry: true}>
  *
  * It streams the WHOLE file in CHUNK reads with an OVERLAP (the loop is free between reads), judging each occurrence of
  * CMC.LEVEL_NEEDLE by CMC.levelSignalAt — a mention in a description or a comparison is not a declaration — and reads the
@@ -16,7 +16,9 @@
  * identity names no version: read on — round wwf11hqbh (1)). `whole` = every byte
  * was read: `declared: false` is a verdict about the whole file only then; a read cut by its bound answers `whole: false`
  * (unknown, never «does not declare»). An I/O failure (EACCES, a swapped file) is `{error, retry: true}`; the bound is that with `cut:
- * true`. `maxStepMs` = the longest single step on the loop (one chunk's search) — the device agent serves conversations on it.
+ * true`. `noText: true` (主开发 r15168) = every byte was read, no declaration, no identity constants, and the build says who it is by its
+ * two version lines (CMC.createVersionLines): it carries NO SOURCE TEXT, so `declared: false` is no verdict about it — the asker says
+ * «cannot be read from this build». `maxStepMs` = the longest single step on the loop (one chunk's search) — the device agent serves conversations on it.
  */
 const fs = require('fs');
 const CMC = require('./claude-level-signal.js');   // PURE: the declaration's judge and the build's identity (not the whole catalog)
@@ -35,6 +37,7 @@ async function scanLevel(file, { timeoutMs = SCAN_TIMEOUT_MS, open = null, now =
       const identity = `${st.dev}:${st.ino}:${st.size}:${Math.round(st.mtimeMs)}`;   // the opened handle's own (the file the bytes come from)
       const size = st.size, buf = Buffer.alloc(CHUNK + OVERLAP);
       let pos = 0, carry = 0, at = -1, ident = null, maxStepMs = 0;
+      const lines = CMC.createVersionLines();   // who a build with no source text says it is
       while (pos < size && (at < 0 || !ident) && !abandoned) {   // round wwf11hqbh (1): read on until the build's identity is found too
         const { bytesRead } = await fh.read(buf, carry, CHUNK, pos);
         if (!bytesRead) break;
@@ -45,11 +48,13 @@ async function scanLevel(file, { timeoutMs = SCAN_TIMEOUT_MS, open = null, now =
           if (k >= 0) at = base + from + k;
         }
         if (!ident) { const b = view.indexOf('BUILD_TIME:"', 0, 'latin1'); if (b >= 0) ident = CMC.identityIn(view.subarray(Math.max(0, b - 800), b + 48).toString('latin1')); }
+        if (!ident) lines.feed(view);
         carry = Math.min(OVERLAP, view.length); view.copy(buf, 0, view.length - carry); pos += bytesRead;
         maxStepMs = Math.max(maxStepMs, now() - s0);
       }
       if (abandoned) return { error: 'timeout', retry: true, cut: true };
-      return { declared: at >= 0, whole: at >= 0 || pos >= size, at: at >= 0 ? at : null, version: (ident && ident.version) || null, builtAt: (ident && ident.builtAt) || null, size, maxStepMs, identity };
+      const line = ident ? null : lines.result(), who = ident || line;
+      return { declared: at >= 0, whole: at >= 0 || pos >= size, at: at >= 0 ? at : null, version: (who && who.version) || null, builtAt: (who && who.builtAt) || null, size, maxStepMs, identity, ...(line && at < 0 && pos >= size ? { noText: true } : {}) };
     } catch (e) {
       return { error: (e && e.code) || 'read-failed', retry: true };
     } finally {

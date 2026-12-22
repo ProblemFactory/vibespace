@@ -8,7 +8,9 @@
 //   §D it lands in its family's quota lane (a NEW family gets its own);
 //   §F no model-side sentence tells the person to wait for a release;
 //   §H the maintainers hear first: one local event per new binary and per new id, said once (a restart says nothing);
-//   §I a binary whose catalog cannot be read keeps the shipped rows + one quiet line, never a broken menu;
+//   §I a binary whose catalog cannot be read keeps the newest list an earlier build stated (the shipped rows when none did) + one
+//      quiet line, never a broken menu; §N a build that carries NO SOURCE TEXT is a kind of its own (主开发 r15168): what each reader
+//      says of it, whose list the menu stands on and says so, the aliases without a claim, the lock not judged;
 //   §J a catalog value out of bounds is refused BY NAME, never clamped; §K the person's own prices win;
 //   (§L, the box's own installed claude read for real, is the HUB LEG's — a 340 MB read is heavy work)
 //   §M the census: every model-keyed site in src/ has a row in scripts/fixtures/cli-update-census.json, every row says
@@ -21,10 +23,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
-import { lit, writeStandIn, neverSeen } from './claude-catalog-stand-in.mjs';
+import { lit, writeStandIn, writeNoText, neverSeen } from './claude-catalog-stand-in.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { trackedFiles } from './tracked-files.mjs';
 import { gitEnvFrom } from './git-env.mjs';
@@ -181,18 +183,108 @@ try {
     ok(events.length === n, 'the same binary again, and again after a restart (the ledger kept): nothing said twice', String(events.length - n));
   }
 
-  console.log('§I a binary whose catalog cannot be read: the shipped rows + ONE quiet line');
+  console.log('§I a binary whose catalog cannot be read: the newest list an earlier build stated + ONE quiet line');
   {
     const n = events.length;
     const broken = fakeCli({ version: '2.1.901', builtAt: '2026-12-02T00:00:00Z', body: lit(NEW).replace('models:[', 'models:[Ye(),') });
     const e = await note(broken, '2.1.901');
     ok(e.state === 'unreadable' && e.reason.code === 'not-a-literal', 'refused by name: not-a-literal', JSON.stringify(e.reason));
-    ok(ids().join() === SEED.map((r) => r.id).join(), 'the picker is exactly the shipped rows — never empty, never broken');
+    ok(gateOf(ids().includes('claude-fable-6')) && verdictOf(ids().includes('claude-quill-1[1m]')) && SEED.every((r) => ids().includes(r.id)) && CAT.view() === null, "the picker stands on 2.1.900's list (主开发 r15168: until then the shipped rows alone, the new models gone) — never empty, never broken; no reader that JUDGES by the build in use is handed it", ids().join());
     const said = events.slice(n);
-    ok(said.length === 1 && said[0].n === 'cli-unknown-model-catalog' && verdictOf(/Claude Code 2\.1\.901: its own model list could not be read here \(not-a-literal at \+\d+\) — VibeSpace uses its built-in list/.test(said[0].d)), 'ONE quiet Diagnostics line, no For-you item', JSON.stringify(said));
+    ok(said.length === 1 && said[0].n === 'cli-unknown-model-catalog' && verdictOf(/Claude Code 2\.1\.901: its own model list could not be read here \(not-a-literal at \+\d+\) — the list of 2\.1\.900 stands/.test(said[0].d)), 'ONE quiet Diagnostics line, no For-you item', JSON.stringify(said));
     ok(uh._tier('claude-fable-6') === 'fable-6', "an unreadable binary takes no price away: a conversation 2.1.900 served stays priced (the union of every catalog read)");
     await note(cli900, '2.1.900');
     ok(verdictOf(ids().includes('claude-fable-6')), 'back on the readable binary, its rows return at once (no re-read: the ledger)');
+  }
+
+  console.log('§N a build that carries NO SOURCE TEXT (主开发 r15168: 2.1.354 is the first)');
+  {
+    const N1 = { version: '2.1.954', builtAt: '2026-12-21T03:19:29Z' };
+    const noText = (o) => writeNoText(path.join(dir, `claude-notext-${++nCli}`), o);
+    const file = noText(N1);
+    // (1) THE KIND: read whole, nothing found, and it says who it is ⇒ a verdict about the bytes, with no verdict on the signal
+    const e = await CAT.readBinary(file, { version: N1.version });
+    ok(e.state === 'unreadable' && e.reason.code === 'no-source-text' && e.retry !== true && e.level === null && e.cli === N1.version && e.builtAt === N1.builtAt && e.evidence.versionString === N1.version && e.evidence.versionAgrees === true && e.plans.anchor === false,
+      'a kind of its own: `no-source-text` (never `no-anchor`), kept for good, its version and build time from its two sentences, no verdict on the background signal', JSON.stringify({ r: e.reason, l: e.level, c: e.cli, b: e.builtAt, v: e.evidence }));
+    const own = await CAT.readBinary(file, {});
+    ok(own.cli === N1.version, '…its version from the sentence when nobody told it', String(own.cli));
+    // THE NEAR MISSES: one sentence alone, or two versions, is nobody; the constants say who it is but no catalog ⇒ the old kind, its signal judged
+    const one = await CAT.readBinary(noText({ ...N1, lines: [`${N1.version} (Claude Code)`] }), { version: N1.version });
+    const other = await CAT.readBinary(noText({ ...N1, lines: ['2.1.954 (Claude Code)', '1.3.9 (built 2026-12-21T03:19:29Z)'] }), { version: N1.version });
+    const consts = await CAT.readBinary(noText({ ...N1, words: ['{VERSION:"2.1.954",X:"y",BUILD_TIME:"2026-12-21T03:19:29Z"}'] }), { version: N1.version });
+    ok([one, other, consts].every((x) => x.reason.code === 'no-anchor' && x.level && x.level.declared === false), 'one sentence alone, two sentences of two versions, or a build that still holds its constants: `no-anchor`, as before', JSON.stringify([one, other, consts].map((x) => [x.reason, x.level])));
+    const CSRC = fs.readFileSync(path.join(ROOT, 'src/server/cli-model-catalog.js'), 'utf8');
+    const KIND = "      if (line && anchorAt < 0 && levelAt < 0 && !plans.found() && pos >= size) { entry.level = null; entry.reason = { code: NO_TEXT, at: 0 }; return entry; }   // no verdict on the signal\n";
+    const NoKind = mutantCopies('notext-kind', ROOT).load('src/server/cli-model-catalog.js', anchored(CSRC, KIND, '', 'no-kind'), 'no-kind');
+    const r1 = await NoKind.readBinary(file, { version: N1.version });
+    red(r1.reason.code === 'no-anchor' && r1.level.declared === false && r1.level.whole === true, 'the kind not told apart: «no anchor» and the signal «not declared», read whole — a false verdict about this build', JSON.stringify([r1.reason, r1.level]));
+
+    // (2) THE MENU stands on the newest list a build DID state, says whose, and an alias claims nothing
+    const n = events.length;
+    await note(file, N1.version);
+    const row = (id) => env.AVAILABLE_MODELS.claude.find((m) => m.id === id);
+    const kept = CAT.keptLists.claude();
+    ok(gateOf(row('claude-fable-6')) && row('claude-fable-6').label === 'Fable 6' && row('claude-fable-6').context === 1000000 && gateOf(row('claude-quill-1[1m]')) && JSON.stringify(kept) === JSON.stringify({ source: 'kept', by: 'Claude Code', listed: '2.1.900', installed: '2.1.954' }),
+      "the picker keeps 2.1.900's rows (the newest list a build this hub read stated) and says whose list it is", JSON.stringify([kept, ids()]));
+    const alias = env.AVAILABLE_MODELS.claude.filter((m) => m.id && !/^claude-/.test(m.id));
+    ok(alias.length >= 9 && gateOf(row('quill')) && alias.every((m) => m.label === `${m.id} (latest)` && m.context === null && m.resolves === undefined), 'every alias stands by its name alone: no model, no window (which model it means is the build in use\'s to say)', JSON.stringify(alias));
+    const told = CMC.menuRows({ ...CAT._load(path.join(dir, 'data')).binaries[Object.keys(CAT._load(path.join(dir, 'data')).binaries).find((k) => k.startsWith('2.1.900|'))] }, env.CLAUDE_MODEL_ALIASES, env.CLAUDE_KNOWN_MODELS);
+    red(/Fable 6 · 1M/.test(told.find((m) => m.id === 'fable').label), "the kept list taken for the build's own: «fable · Fable 6 · 1M» said of a build that never stated it");
+    const said = events.slice(n).filter((x) => x.n === 'cli-unknown-model-catalog');
+    ok(said.length === 1 && said[0].d === 'Claude Code 2.1.954 carries no source text: its models, prices, plans and background signal cannot be read from this build — the list of 2.1.900 stands', 'said ONCE, with what cannot be read by name and whose list stands', JSON.stringify(said));
+    ok(uh._tier('claude-fable-6') === 'fable-6' && FAM.familyOfModel('claude-quill-1') === 'quill', 'a price and a family once stated stay with their model');
+    // (3) THE JUDGES never take the kept list
+    const LCX = require(path.join(ROOT, 'src/lock-context.js'));
+    const judged = LCX.commandOf('claude-haiku-4-5', '1m', CAT.view());
+    ok(CAT.view() === null && LCX.longContextOf(CAT.view(), 'claude-haiku-4-5') === null && judged.refused === false && judged.model === 'claude-haiku-4-5[1m]', "the lock's 1M verdict: nothing is judged, the person's 1M ask is sent as asked", JSON.stringify(judged));
+    const byOld = LCX.commandOf('claude-haiku-4-5', '1m', { ...CMC.validateCatalog(NEW) });
+    red(byOld.refused === true, "judged by the earlier build's list: the ask is cut to the standard window for a build that never said so", JSON.stringify(byOld));
+    // (4) over a restart, and past the ledger's bound of 20: the list it stands on never leaves
+    CAT._reset(); CAT.boot({ dataDir: path.join(dir, 'data'), event: ev, log: () => { } });
+    ok(gateOf(ids().includes('claude-fable-6')) && CAT.keptLists.claude().listed === '2.1.900' && events.slice(n).length === said.length, 'after a restart the same list stands from the first answer, nothing said again');
+    const crowd = async (Mod, name) => {
+      const d = path.join(dir, name); fs.mkdirSync(d, { recursive: true });
+      const at = (k) => new Date(Date.parse('2026-12-01T00:00:00Z') + k * 60000).toISOString();
+      const good = { cli: '2.1.900', builtAt: '2026-12-01T00:00:00Z', state: 'read', reader: CMC.READER_VERSION, readAt: at(0), models: CMC.validateCatalog(NEW).models, aliases: {}, latestPerFamily: {}, best: null, refused: [], plans: null, level: null, evidence: {} };
+      const bad = (k) => ({ ...good, cli: `2.1.${960 + k}`, builtAt: at(k), readAt: at(k), state: 'unreadable', models: [], reason: { code: 'no-source-text', at: 0 } });
+      const binaries = { good }; for (let k = 1; k <= 25; k++) binaries[`k${k}`] = bad(k);
+      fs.writeFileSync(path.join(d, CAT.LEDGER), JSON.stringify({ schema: 1, reader: CMC.READER_VERSION, current: 'k25', binaries, said: [] }));
+      Mod._reset(); Mod.boot({ dataDir: d, event: () => { }, log: () => { } }); await Mod._saveNow();
+      const out = { n: Object.keys(JSON.parse(fs.readFileSync(path.join(d, CAT.LEDGER), 'utf8')).binaries).length, listed: Mod.keptLists.claude().listed };
+      Mod._reset(); return out;
+    };
+    const c1 = await crowd(CAT, 'crowd-a');
+    const Drops = mutantCopies('notext-drops', ROOT).load('src/server/cli-model-catalog.js', anchored(CSRC, 'if (k !== st.ledger.current && k !== stands) delete b[k];', 'if (k !== st.ledger.current) delete b[k];', 'kept-list-dropped'), 'kept-list-dropped');
+    const c2 = await crowd(Drops, 'crowd-b');
+    ok(c1.listed === '2.1.900' && c1.n === 21, '25 builds with no list after it: the ledger keeps its 20 and the one the menu stands on', JSON.stringify(c1));
+    red(c2.listed === null, 'the bound of 20 alone: the only list a build ever stated leaves, the menu falls to the shipped rows', JSON.stringify(c2));
+    // (5) no build ever stated a list here: the shipped rows, and the line says so
+    CAT._reset(); await CAT.noteBinary({ cmd: file, version: N1.version, dataDir: path.join(dir, 'data-none'), which: (c) => c, event: () => { }, log: () => { } });
+    ok(ids().filter((i) => SEED.some((r) => r.id === i)).join() === SEED.map((r) => r.id).join() && !ids().includes('claude-fable-6') && CAT.keptLists.claude().listed === null, 'with no earlier list in the ledger: exactly the shipped rows', JSON.stringify([ids(), CAT.keptLists.claude()]));
+    // (6) THE ANSWER a menu gets, and its line in three languages; no door to ask a CLI by
+    CAT._reset(); CAT.boot({ dataDir: path.join(dir, 'data'), event: ev, log: () => { } });
+    const routes = {};
+    const app = { get: (p, h) => { routes[p] = h; }, post: () => { } };
+    const closed = { id: 'pv-x', kind: 'openai-chat', label: 'X', modelsSource: 'configured', models: [{ id: 'x-1' }], defaultModel: 'x-1' };
+    require(path.join(ROOT, 'src/routes/provider-models.js')).registerProviderModelRoutes(app, { accounts: { get: (id) => (id === 'pv-x' ? { id, backend: 'claude', type: 'provider', name: 'X' } : null) },
+      providers: { forAccount: (a) => (a && a.id === 'pv-x' ? closed : sub(env.AVAILABLE_MODELS.claude)), get: () => closed }, activeSessions: new Map(), catalogOf: (b) => env.AVAILABLE_MODELS[b] || null, refresher: {},
+      keptOf: (b) => (Object.prototype.hasOwnProperty.call(CAT.keptLists, b) ? CAT.keptLists[b]() : null) });
+    const get = async (query) => { let out = null; const res = { status: () => res, set: () => res, json: (x) => { out = x; return res; } }; await routes['/api/available-models']({ query }, res, () => { }); return JSON.parse(JSON.stringify(out)); };
+    const mine = await get({ backend: 'claude', account: '' }), far = await get({ backend: 'claude', account: '', host: 'h-1' }), third = await get({ backend: 'claude', account: 'pv-x' }), codex = await get({ backend: 'codex', account: '' });
+    ok(mine.report && mine.report.source === 'kept' && mine.report.listed === '2.1.900' && mine.report.installed === '2.1.954' && gateOf(mine.models.some((m) => m.id === 'claude-fable-6')), 'GET /api/available-models: the kept list with its report', JSON.stringify(mine.report));
+    ok(far.report === undefined && third.report === undefined && codex.report === undefined, "…and none for another machine (its own program, not read), for a provider's own rows, or for another harness", JSON.stringify([far.report, third.report, codex.report]));
+    const W = await import(pathToFileURL(path.join(ROOT, 'src/lib/cli-models-words.js')).href);
+    const zh = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(ROOT, 'src/lib/i18n-ja.js'), 'utf8');
+    const dict = (src) => (k, p = {}) => { const m = src === null ? null : src.split('\n').find((l) => l.startsWith('  ' + JSON.stringify(k) + ': ')); const s = src === null ? k : m ? JSON.parse(m.slice(m.indexOf('": "') + 3).replace(/,$/, '')) : '(no words)'; return s.replace(/\{(\w+)\}/g, (_, x) => (p[x] !== undefined ? p[x] : `{${x}}`)); };
+    const lineOf = (t, rep) => W.reportLine(rep, { t, ago: () => '', harness: rep.by });
+    const en1 = lineOf(dict(null), mine.report), zh1 = lineOf(dict(zh), mine.report), ja1 = lineOf(dict(ja), mine.report), none = { ...mine.report, listed: null };
+    ok(en1.text === 'As listed by Claude Code 2.1.900 — the model list of the installed 2.1.954 cannot be read' && en1.tone === 'dim' && en1.door === null && [zh1, ja1].every((x) => x.text.includes('Claude Code 2.1.900') && x.text.includes('2.1.954') && x.text !== en1.text),
+      'the line under both menus, in three languages: whose list it is, and that the installed one cannot be read', JSON.stringify([en1, zh1, ja1]));
+    ok(lineOf(dict(null), none).text === 'VibeSpace’s list — the model list of the installed Claude Code 2.1.954 cannot be read' && [zh, ja].every((s) => /VibeSpace .*Claude Code 2\.1\.954/.test(lineOf(dict(s), none).text)), '…and with no earlier list: VibeSpace’s own, said as that', JSON.stringify([zh, ja].map((s) => lineOf(dict(s), none))));
+    const APP = fs.readFileSync(path.join(ROOT, 'src/lib/app.js'), 'utf8'), BAR = fs.readFileSync(path.join(ROOT, 'src/lib/chat-status-bar.js'), 'utf8');
+    ok(W.opensFor(mine.report) === false && gateOf(/\n    if \(opensFor\(ans\.report\)\) \{ \/\/ lane agy-models-report: the explicit row/.test(APP)) && gateOf(/\n        if \(opensFor\(rep\)\) \{ \/\/ the explicit row/.test(BAR)), 'nobody is asked for it: no «Refresh from …» row and no opening in either menu (no program is started for a menu)');
+    await note(cli900, '2.1.900');
+    ok(CAT.keptLists.claude() === null && row('fable').label === 'fable · Fable 6 · 1M', 'back on a build that states its list: its own rows, no line');
   }
 
   console.log('§J a value out of bounds is refused BY NAME — never clamped');

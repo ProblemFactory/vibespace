@@ -2071,7 +2071,7 @@ class App {
       o.textContent = t('Custom…');
       sel.appendChild(o);
     }
-    if (ans.report && !ans.report.host) { // lane agy-models-report: the explicit row — ask the CLI now (the onchange keeps the pick)
+    if (opensFor(ans.report)) { // lane agy-models-report: the explicit row — ask the CLI now (the onchange keeps the pick)
       const o = document.createElement('option');
       o.value = '__refresh__';
       o.textContent = refreshLabel(t, ans.report.by || be);

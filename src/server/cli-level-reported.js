@@ -12,7 +12,7 @@
  *   note(version, level, by)      → true when kept: only a WHOLE read's verdict ({declared:true} or {declared:false, whole:true})
  *   want(version, hostId, ask)    — a facts read of a paired conversation above the span whose build is unread: ONE ask per (machine,
  *                                   version) in flight, on the schedule ASK_STEPS_MS while the machine answers «reading»; every end is
- *                                   SAID once by name (read / cut — with when it is read again / still reading / an older agent / failed)
+ *                                   SAID once by name (read / no source text / cut — with when it is read again / still reading / an older agent / failed)
  *   asking(version, hostId)       → true while an ask is in flight (the facts' words: «it is being read on its machine now»)
  *
  * LAWS (主开发 12:22Z): a CUT read ends the ask at once by name (the machine remembers it, an hour); an ask whose LINK drops ends and
@@ -79,7 +79,7 @@ function note(version, level, by = null) {
 const keyOf = (version, hostId) => `${hostId}|${version}`;
 function asking(version, hostId) { return st.asks.has(keyOf(version, hostId)); }
 /** the last END of an ask for (machine, version), while its pause lasts — the words a refused end says (round wwf11hqbh (5)):
- *  → {kind: 'old' | 'cut' | 'gone' | 'offline' | 'reading' | 'failed', retryAt?, read?} | null */
+ *  → {kind: 'old' | 'no-text' | 'cut' | 'gone' | 'offline' | 'reading' | 'failed', retryAt?, read?} | null */
 function endOf(version, hostId) { const k = keyOf(version, hostId), e = st.ends.get(k); return e && (st.paused.get(k) || 0) > st.clock.now() ? { ...e } : null; }
 function sayOnce(k, line) { if (st.said.has(k)) return; st.said.add(k); if (st.said.size > 200) st.said.delete(st.said.values().next().value); st.log(line); }
 /** an ask's END: said ONCE by name per (machine, version, kind), and a pause before (machine, version) is asked again */
@@ -107,6 +107,8 @@ function want(version, hostId, ask, { nameOf = () => null } = {}) {
         const kept = note(version, lv, { host: hostId, name: name() });
         return end(k, 'read', `[cli-level] ${who()}: its Claude Code ${version} ${lv.declared ? 'DECLARES' : 'does not declare'} the background signal (read on that machine${kept ? '' : ' — not kept: the read was not whole'})`, 0);
       }
+      // 主开发 r15168: that build carries no source text — nothing is kept by version (another machine's program of it may state the signal)
+      if (lv.state === 'no-text' && lv.version === version) return end(k, 'no-text', `[cli-level] ${who()}: its Claude Code ${version} carries no source text — the background signal cannot be read from this build, its background stays unknown`, PAUSE_MS.old);
       // NEVER A VERDICT UNDER A VERSION THE MACHINE DID NOT READ FOR THAT CONVERSATION (round wwf11hqbh, the must): a read that names
       // another build (an older agent reads its PATH's program), or none, or the build's own file gone — ended BY NAME, the hour's pause
       if (lv.unnamed === true) return end(k, 'unnamed', `[cli-level] ${who()}: the file read for its Claude Code ${version} names no build — its background stays unknown`, PAUSE_MS.old);   // (2)

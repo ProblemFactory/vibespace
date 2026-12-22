@@ -25,6 +25,18 @@ export function writeStandIn(file, { version, builtAt, catalog = null, body = nu
   return file;
 }
 
+/** A BUILD WITH NO SOURCE TEXT (主开发 r15168; the shape 2.1.354's bytes have, as the read of that build printed them): the compiled program
+ *  keeps its strings as bare words — the catalog's keys, the ids and the names, the signal's name — and none of its source: no
+ *  `VERSION:"`, no catalog literal, no record union. Who it is stands twice, as a sentence: `x.y.z (Claude Code)` and
+ *  `x.y.z (built …Z)`. `words` = more bare words; `lines` = the two sentences replaced (a near miss). */
+export function writeNoText(file, { version, builtAt, words = [], lines = null }) {
+  const bare = ['pricing_tiers', 'latest_per_family', 'alias_migration', 'display_name', 'background_tasks_changed', 'background_tasks_changed', 'BUILD_TIME', 'default_claude_max_5x', 'claude_max',
+    ...(lines || [`${version} (Claude Code)`, `${version} (built ${builtAt})`]), ...words];
+  fs.writeFileSync(file, Buffer.concat([Buffer.from('#!/bin/sh\nexec cat >/dev/null\n\0', 'latin1'), Buffer.from('// @bun @bytecode\0' + bare.join('\0') + '\0', 'latin1')]));
+  fs.chmodSync(file, 0o755);
+  return file;
+}
+
 export function neverSeen(base) {
   const c = structuredClone(base);
   c.pricing_tiers.tier_6_30 = { input: 6, output: 30, cache_write_5m: 7.5, cache_write_1h: 12, cache_read: 0.6, web_search: 0.01 };

@@ -16,8 +16,9 @@ export function whyText(code, t) {
 }
 
 /** May a menu ask the CLI for its models? — a report of THIS machine's CLI; another machine's is not read (one rule, both
- *  surfaces: the New Session field and a chat's menu send nothing for another machine). */
-export const opensFor = (report) => !!(report && typeof report === 'object' && !report.host);
+ *  surfaces: the New Session field and a chat's menu send nothing for another machine). A KEPT list (主开发 r15168) has nobody to ask:
+ *  the build in use does not state its models, and no CLI is started for a menu. */
+export const opensFor = (report) => !!(report && typeof report === 'object' && !report.host && report.source !== 'kept');
 
 /** A model the person chose (a saved default, a pick, a conversation's model) that the report does not list — kept, and said. */
 export const notInReport = (t, harness, model) => t('{model} — not in {harness}’s report', { model, harness });
@@ -25,6 +26,9 @@ export const notInReport = (t, harness, model) => t('{model} — not in {harness
 /** → { text, tone: 'dim' | 'warn', door: 'sign-in' | null } | null (a harness that reports nothing: no line). */
 export function reportLine(report, { t, ago, harness, machine = '' }) {
   if (!report || typeof report !== 'object') return null;
+  // 主开发 r15168: the list of the build in use cannot be read — the newest list an earlier build stated stands, and says whose it is
+  if (report.source === 'kept') return { text: report.listed ? t('As listed by {harness} {listed} — the model list of the installed {installed} cannot be read', { harness, listed: report.listed, installed: report.installed || '?' })
+    : t('VibeSpace’s list — the model list of the installed {harness} {installed} cannot be read', { harness, installed: report.installed || '?' }), tone: 'dim', door: null };
   if (report.host) return { text: t('On {machine}: VibeSpace’s list — that machine’s {harness} is not read yet', { machine: machine || report.host, harness }), tone: 'dim', door: null };
   if (report.listing) return { text: t('Asking {harness} for its models…', { harness }), tone: 'dim', door: null };
   const le = report.lastError;

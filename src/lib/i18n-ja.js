@@ -15685,6 +15685,8 @@ export default {
   // lane agy-models-report: a model menu whose CLI reports its own models (src/lib/cli-models-words.js)
   "As reported by {harness} {when}": "{harness} の報告（{when}）",
   "VibeSpace’s list — {harness} has not reported yet": "VibeSpace の一覧 — {harness} はまだ報告していません",
+  "As listed by {harness} {listed} — the model list of the installed {installed} cannot be read": "{harness} {listed} による一覧 — インストール済みの {installed} のモデル一覧は読み取れません",
+  "VibeSpace’s list — the model list of the installed {harness} {installed} cannot be read": "VibeSpace の一覧 — インストール済みの {harness} {installed} のモデル一覧は読み取れません",
   "{harness} could not list its models ({why}) — showing the last list it reported ({when})": "{harness} がモデルを一覧できませんでした（{why}）— 前回報告された一覧を表示中（{when}）",
   "{harness} could not list its models ({why}) — showing VibeSpace’s list": "{harness} がモデルを一覧できませんでした（{why}）— VibeSpace の一覧を表示中",
   "Asking {harness} for its models…": "{harness} にモデルを問い合わせ中…",

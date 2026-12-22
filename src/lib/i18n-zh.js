@@ -15686,6 +15686,8 @@ export default {
   // lane agy-models-report: a model menu whose CLI reports its own models (src/lib/cli-models-words.js)
   "As reported by {harness} {when}": "由 {harness} 汇报（{when}）",
   "VibeSpace’s list — {harness} has not reported yet": "VibeSpace 内置列表——{harness} 尚未汇报",
+  "As listed by {harness} {listed} — the model list of the installed {installed} cannot be read": "{harness} {listed} 给出的列表——已安装的 {installed} 的模型列表无法读取",
+  "VibeSpace’s list — the model list of the installed {harness} {installed} cannot be read": "VibeSpace 内置列表——已安装的 {harness} {installed} 的模型列表无法读取",
   "{harness} could not list its models ({why}) — showing the last list it reported ({when})": "{harness} 无法列出模型（{why}）——显示它上次汇报的列表（{when}）",
   "{harness} could not list its models ({why}) — showing VibeSpace’s list": "{harness} 无法列出模型（{why}）——显示 VibeSpace 内置列表",
   "Asking {harness} for its models…": "正在向 {harness} 询问模型…",

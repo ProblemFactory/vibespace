@@ -56,6 +56,8 @@ const aliveAs = (child, id) => child.exitCode === null && child.signalCode === n
 const endedWords = (child) => `the planted program ended before the ask: exit ${child.exitCode != null ? child.exitCode : child.signalCode}`;
 const filler = (n) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] = 97 + (i * 7919 % 26); return b; };
 function plant(name, parts) { const f = path.join(ROOT, name); fs.writeFileSync(f, Buffer.concat(parts.map((p) => (Buffer.isBuffer(p) ? p : Buffer.from(p, 'latin1'))))); fs.chmodSync(f, 0o755); return f; }
+// a build with NO SOURCE TEXT (主开发 r15168): bare words, and who it is in two sentences — no constants, no record union
+const BARE = (v, lines = [`${v} (Claude Code)`, `${v} (built 2026-12-21T03:19:29Z)`]) => '\0' + ['background_tasks_changed', 'BUILD_TIME', ...lines, 'background_tasks_changed'].join('\0') + '\0';
 
 console.log('① the shared scan');
 {
@@ -111,6 +113,16 @@ console.log('② the machine: one scan per binary, one at a time, a cut read rem
   release({ declared: true, whole: true, version: '2.1.403', size: 1000, maxStepMs: 1 }); await MP._levelInFlight();
   const a3 = await MP.cliLevel(F, { scan: gated });
   ok(a3.state === 'read' && a3.declared === true && a3.version === '2.1.403' && n === 1, 'once read, the machine answers from its memory: read, declared, its build — no second scan', a3);
+  // 主开发 r15168: A BUILD WITH NO SOURCE TEXT is a state of its own — the machine never says «does not declare» of bytes that hold no source
+  const N = plant('claude-notext', [filler(9 << 20), BARE('2.1.470')]);
+  const sn = await LS.scanLevel(N), s1 = await LS.scanLevel(plant('claude-notext-one', [filler(1000), BARE('2.1.471', ['2.1.471 (Claude Code)'])]));
+  ok(sn.noText === true && sn.whole === true && sn.declared === false && sn.version === '2.1.470' && sn.builtAt === '2026-12-21T03:19:29Z' && s1.noText === undefined && s1.version === null, 'the scan says «no source text» of a build read WHOLE that names itself by its two sentences alone — one sentence alone names nobody, as before', { sn, s1 });
+  const askN = async (mod) => { mod._levelReset(); await mod.cliLevel(N, { version: '2.1.470' }); await mod._levelInFlight(); const a = await mod.cliLevel(N, { version: '2.1.470' }), b = await mod.cliLevel(N, { version: '2.1.469' }); mod._levelReset(); return { a, b }; };
+  const an = await askN(MP);
+  ok(an.a.state === 'no-text' && an.a.version === '2.1.470' && an.a.declared === undefined && an.b.state === 'gone' && an.b.read === '2.1.470', 'asked for that build the machine answers «no-text», with no verdict in it; asked for another one, «gone» as before', an);
+  const NTL = "    _levelMemo.set(key, r && !r.error && r.whole === true && r.noText === true ? { state: 'no-text', whole: true, version: r.version || null, size: r.size, maxStepMs: r.maxStepMs, ms: r.ms }\n      : r && !r.error && r.whole === true ?";
+  const rn = await askN(mutantCopies('level-notext-untold', REPO).load('src/machine-probes.js', anchored(fs.readFileSync(path.join(REPO, 'src/machine-probes.js'), 'utf8'), NTL, '    _levelMemo.set(key, r && !r.error && r.whole === true ?', 'notext-untold'), 'notext-untold'));
+  ok(rn.a.state === 'read' && rn.a.declared === false && rn.a.whole === true, '② RED CONTROL: the state not told apart — «read whole, not declared», which every hub keeps by version as «does not declare»', rn.a);
   // A CUT READ IS REMEMBERED
   const runCut = async (mod) => {
     mod._levelReset();
@@ -340,6 +352,16 @@ console.log('④ the hub\'s ask: its schedule, a cut, a dropped link, an older a
   const C2 = await run(R, [{ state: 'cut', at: 1_800_000_000_000, retryAt: 1_800_003_600_000, why: 'timeout' }]);
   ok(C2.asks.length === 1 && !R.asking('2.1.420', 'h-9') && C2.logs.some((l) => /«box-c»: its Claude Code 2\.1\.420 could not be read whole .*read again after 2027-/.test(l)),
     'a CUT read ends the ask AT ONCE by name — the machine\'s name and when it is read again', C2.logs);
+  // 主开发 r15168: that build carries no source text there — the ask ends by name and NOTHING is kept by version; an OLDER HUB (this file without
+  // its line for the state) keeps nothing either: its generic end, never a verdict
+  const NT = { state: 'no-text', version: '2.1.420', whole: true };
+  const N1 = await run(R, [NT]);
+  ok(N1.asks.length === 1 && !R.asking('2.1.420', 'h-9') && R.levelOf('2.1.420') === null && R.endOf('2.1.420', 'h-9').kind === 'no-text' && N1.logs.some((l) => /«box-c»: its Claude Code 2\.1\.420 carries no source text — the background signal cannot be read from this build/.test(l)),
+    'a machine whose build carries no source text: said by name, no verdict kept, not asked again at once', { logs: N1.logs, end: R.endOf('2.1.420', 'h-9') });
+  const ROLD = fs.readFileSync(path.join(REPO, 'src/server/cli-level-reported.js'), 'utf8'), LN = ROLD.split('\n').find((l) => l.startsWith("      if (lv.state === 'no-text' && "));
+  const OLDHUB = mutantCopies('level-old-hub', REPO).load('src/server/cli-level-reported.js', anchored(ROLD, LN + '\n', '', 'old-hub'), 'old-hub');
+  const N2 = await run(OLDHUB, [NT]);
+  ok(OLDHUB.levelOf('2.1.420') === null && OLDHUB.endOf('2.1.420', 'h-9').kind === 'gone' && N2.asks.length === 1, 'an OLDER hub beside this agent: the state it does not know ends its ask with no verdict kept (unknown, the safe side)', { end: OLDHUB.endOf('2.1.420', 'h-9'), logs: N2.logs });
   // THE LINK DROPS MID-ASK
   const drop = async (mod) => {
     const D = await run(mod, [new Error('link closed')]);
@@ -429,6 +451,8 @@ console.log('⑤ the facts read is the trigger');
   const wNone = await wordsOf({ state: 'none' }), wUnnamed = await wordsOf({ state: 'gone', version: V2, read: null, unnamed: true });
   ok(/no Claude Code program was found on «box-d» for it/.test(wNone) && /the file read on «box-d» names no build/.test(wUnnamed) && !/older/.test(wNone) && !/no longer on/.test(wUnnamed),
     '…and says what happened: NO program there (never «the agent is older»), a file read that names NO build (never «that build is no longer there»)', { wNone, wUnnamed });
+  const wNoText = await wordsOf({ state: 'no-text', version: V2, whole: true });
+  ok(wNoText === `its CLI ${V2}: the background signal cannot be read from this build (its program file on «box-d» carries no source text) — whether it has it is unknown`, '…and of a build with no source text: it cannot be read from it, on that machine — never «does not declare», never «not read yet»', wNoText);
   // THE MUST (round wiqep65pr): the door is judged BEFORE any ask — in EVERY read of that state
   const door = async (lib, linkNow) => {
     R._reset(); asked.length = 0; link = linkNow;

@@ -116,6 +116,7 @@ function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   const catalogOfHome = (h, home) => { const L = home ? homeLists(h) : null; const own = L ? L.listFor(home) : null; if (own) return own; const m = getModels(); return m && Array.isArray(m[h]) ? m[h] : null; };
   require('./conversation-ops.js').provide({ catalogOf: catalogOfHome });
   require('../routes/provider-models.js').registerProviderModelRoutes(app, { accounts, providers, activeSessions, catalogOf: catalogOfHome, refreshModels, refresher, modelsDoor, modelsMint,
+    keptOf: (b) => { const L = require('./cli-model-catalog.js').keptLists; return Object.prototype.hasOwnProperty.call(L, b) ? L[b]() : null; },   // 主开发 r15168: a program whose list cannot be read — whose list stands in its place
     homes: { handles: (b) => !!homeLists(b), hostReady: async (b, host) => { const L = homeLists(b); if (L && typeof L.hostReady === 'function') await L.hostReady(host); }, hostList: (b, host) => { const L = homeLists(b); return L && typeof L.hostListFor === 'function' ? L.hostListFor(host) : null; }, ready: async (b, key) => { const all = b ? [homeLists(b)] : (() => { try { return require('../harnesses').list().map((h) => h && h.modelHomes).filter(Boolean); } catch { return []; } })(); await Promise.all(all.filter(Boolean).map((L) => L.ready(b ? key : null, { dataDir: path.join(rootDir, 'data') }))); refreshModels(); } } });
 // A SUCCESSFUL LOGIN is the one moment the login-expiry watch's picture is
 // stale by construction: the deadline it warned about no longer exists. Its

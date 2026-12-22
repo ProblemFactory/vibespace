@@ -394,7 +394,8 @@ function noteModelSeen(id) {
 // THE INSTALLED CLAUDE CODE'S OWN CATALOG FIRST (lane cli-update-needs-nothing): src/server/cli-model-catalog.js reads the
 // binary the sessions spawn (never runs it) and hands its view here — per family the catalog's latest id + every id the list
 // above names, each with its [1m] form, labelled and sized by the CLI; the aliases labelled by what they mean on THIS CLI.
-// The two hand lists are the SEED: a binary whose catalog cannot be read keeps them as they are.
+// The two hand lists are the SEED. A binary whose catalog cannot be read: the newest list an earlier build stated stands, its alias
+// rows without a claim (`view.kept`, 主开发 r15168); no build ever stated one ⇒ the two lists as they are.
 const CMC = require('../claude-model-catalog.js');
 let claudeCatalogView = null;
 const claudeRows = () => CMC.menuRows(claudeCatalogView, CLAUDE_MODEL_ALIASES, CLAUDE_KNOWN_MODELS);
