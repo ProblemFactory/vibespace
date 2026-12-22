@@ -131,7 +131,7 @@ ok(!jm.markAck(jm.jobs.get(fx.ids.running), 'user-opened') && !jm.markAck(jm.job
 const seenRun = await call('POST', '/api/jobs/:id/:act', { params: { id: fx.ids.running, act: 'seen' } });
 ok(seenRun.status === 200 && seenRun.body.changed === false, '/seen on a running job is a harmless no-op');
 // 主开发 r15192 (2): A REMOVAL REFUSED OVER A STOP THAT WAITS names the wait to the page, as docs/kb-api.md says (the engine's answer stands in here: its own is
-// test-job-no-procfs-round's); a refusal with no wait names none
+// test-job-no-procfs-door's); a refusal with no wait names none
 {
   const rmOf = async (ans) => { jm.rm = () => ans; try { return await call('POST', '/api/jobs/:id/:act', { params: { id: fx.ids.running, act: 'rm' }, body: { stop: true } }); } finally { delete jm.rm; } };
   const w1 = await rmOf({ error: 'made-up: the stop waits', code: 'not_judged', waits: 'listing' }), w2 = await rmOf({ error: 'made-up: another refusal', code: 'not_judged' });
