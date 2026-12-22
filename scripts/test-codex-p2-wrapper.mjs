@@ -787,6 +787,16 @@ process.stdin.on('data', (d) => {
   ok(verdictOf(await waitFor(() => I.meta()?.activeTurnId === 'turn-1')), 'inherited-queue stub: a turn is running');
   I.send({ type: 'queue-resync' });
   ok(verdictOf(await waitFor(() => I.lastQueue().length === 4)), `inherited-queue stub: the four inherited rows are listed (${JSON.stringify(I.lastQueue().map((r) => [r.msgId, r.kind]))})`);
+  // 主开发 r15156: an agent's row with no note is not the person's: not of kind 'user', no text to edit, an edit refused. RED: a copy that reads the note alone
+  const readOf = async (X) => { X.send({ type: 'queue-op', op: 'edit', id: 'q-peer', text: 'words put in its mouth' }); const answered = await waitFor(() => X.ops().some((r) => r.op === 'edit')); return { answered, rows: X.lastQueue().map((r) => [r.kind, typeof r.text]), edit: X.ops().find((r) => r.op === 'edit')?.reason || 'done', asked: X.rpc().filter((m) => m.method === 'thread/queue/update').length }; };
+  const kdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-rowkind-')), NOTE_ONLY = path.join(kdir, 'note', 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(NOTE_ONLY), { recursive: true });
+  fs.writeFileSync(NOTE_ONLY, anchored(fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8'), "AGENT_ROW_CID.test(cid) ? 'system' : 'user'", "'user'", 'a row with no note is the person\'s'));
+  const K = spawnStub('putback-inherit-red', STUB_PUTBACK_INHERIT, { wrapper: NOTE_ONLY });
+  const kFormed = [await waitFor(() => K.meta()?.threadId === 'th-inh')]; K.send({ type: 'chat-input', text: 'go', msgId: 'i0' }); kFormed.push(await waitFor(() => K.meta()?.activeTurnId === 'turn-1'));
+  K.send({ type: 'queue-resync' }); kFormed.push(await waitFor(() => K.lastQueue().length === 4));
+  const readNow = await readOf(I), readRed = await readOf(K); await K.stop(); fs.rmSync(kdir, { recursive: true, force: true });
+  ok(gateOf(readNow.answered) && verdictOf(JSON.stringify(readNow.rows) === JSON.stringify([['system', 'undefined'], ['system', 'undefined'], ['system', 'undefined'], ['user', 'string']]) && readNow.edit === 'not-editable' && readNow.asked === 0), 'an inherited agent\'s row is not listed as the person\'s, carries no text to edit, and an edit of it is refused before anything is asked; the person\'s own row stays editable', JSON.stringify(readNow));
+  ok(gateOf(kFormed.every(Boolean) && readRed.answered) && readRed.rows.every((r) => r[0] === 'user' && r[1] === 'string') && readRed.edit !== 'not-editable' && readRed.asked === 1, 'RED (the note alone, in a copy): all four read as the person\'s, and the agent\'s words are rewritten', JSON.stringify(readRed));
   I.send({ type: 'interrupt' });
   ok(verdictOf(await waitFor(() => I.ops().filter((r) => r.op === 'remove' && r.reason === 'stopped').length === 4 && I.lastQueue().length === 0)), `inherited-queue stub: Stop deletes all four (${JSON.stringify(I.ops())})`);
   const dropsI = I.msgs().filter((m) => m.type === 'queue_dropped');
@@ -798,10 +808,12 @@ process.stdin.on('data', (d) => {
 // 主开发 r15148 (seen once on the hosted runner: a message Stop really dropped, reported with an empty id): A LIST ASKED BEFORE A MESSAGE'S ADD,
 // ANSWERED AFTER THE MESSAGE WAS NOTED. It cannot hold the row, and the wrapper took that for «it has left the queue» and dropped its note.
 // FORMED BY ORDER, never by time: the app-server holds each list it is asked while the queue has one row, or two, until the next add
-// comes, and answers it (without the new row) before that add. Then a Stop drops all three. RED: the wrapper's old rule, in a copy.
+// comes, and answers it (without the new row) before that add. A FOURTH row, an agent's, then leaves the queue once a list has shown it, and
+// stands there again once a list has shown it gone: its note must be over by then. Then a Stop drops all four. RED: the wrapper's old rule,
+// and a rule that drops no note, each in a copy.
 const STUB_LATE_LIST = `
 const fs = require('fs');
-let b = ''; let turns = 0; let queue = []; let qseq = 0; let activeTurn = null; let held = null; let stopping = false;
+let b = ''; let turns = 0; let queue = []; let qseq = 0; let activeTurn = null; let held = null; let stopping = false; let trip = 0; let away = null;
 const send = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => {
@@ -822,6 +834,7 @@ process.stdin.on('data', (d) => {
     if (m.method === 'thread/queue/list') {
       const answer = { id: m.id, result: { data: queue.slice(), nextCursor: null } };
       if (!stopping && (queue.length === 1 || queue.length === 2)) held = answer; else send(answer);
+      if (qseq === 4 && trip < 2) { if (++trip === 1) away = queue.pop(); else queue.push(away); send({ method: 'thread/queue/changed', params: { threadId: 'th-late' } }); }
       continue;
     }
     if (m.method === 'thread/queue/delete') { stopping = true; queue = queue.filter((q) => q.id !== m.params.queuedSubmissionId); send({ id: m.id, result: { deleted: true } }); send({ method: 'thread/queue/changed', params: { threadId: 'th-late' } }); continue; }
@@ -832,8 +845,9 @@ process.stdin.on('data', (d) => {
 `;
 {
   const NOW = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8'), ldir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cxp2-latelist-'));
-  const OLD_RULE = path.join(ldir, 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(OLD_RULE), { recursive: true });
-  fs.writeFileSync(OLD_RULE, anchored(NOW, 'if (!live.has(cid) && k.over !== null && k.over <= asked) queueMeta.delete(cid);', 'if (!live.has(cid)) queueMeta.delete(cid);', 'the old rule: a row no list holds has left'));
+  const RULE = 'if (!live.has(cid) && k.over !== null && k.over <= asked) queueMeta.delete(cid);';
+  const copyAt = (name, text) => { const f = path.join(ldir, name, 'bin', 'codex-chat-wrapper.js'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
+  const OLD_RULE = copyAt('old', anchored(NOW, RULE, 'if (!live.has(cid)) queueMeta.delete(cid);', 'the old rule: a row no list holds has left')), KEEPS = copyAt('keeps', anchored(NOW, RULE, ';', 'no list drops a note'));
   const lateList = async (tag, opts) => {
     const X = spawnStub(tag, STUB_LATE_LIST, opts);
     const addsSeen = () => X.rpc().filter((m) => m.method === 'thread/queue/add').length, listAsked = () => { const r = X.rpc(), at = r.map((m) => m.method).lastIndexOf('thread/queue/add'); return r.slice(at + 1).some((m) => m.method === 'thread/queue/list'); };
@@ -842,15 +856,18 @@ process.stdin.on('data', (d) => {
     X.send({ type: 'chat-input', text: 'the second', msgId: 'l2' }); formed.push(await waitFor(() => addsSeen() === 2 && listAsked()));   // the held one answered without it; the next one held: two rows
     X.send({ type: 'peer-message', text: 'words of an agent', fromName: 'session D' }); formed.push(await waitFor(() => X.lastQueue().length === 3));
     const strip = X.lastQueue().map((it) => [it.kind, it.from, it.preview.includes('words of an agent')]);
-    X.send({ type: 'interrupt' }); formed.push(await waitFor(() => X.ops().filter((r) => r.op === 'remove' && r.reason === 'stopped').length === 3 && X.lastQueue().length === 0));
-    const got = { formed: formed.every(Boolean), ids: X.ops().filter((r) => r.op === 'remove').map((r) => r.msg_id), strip, handedBack: X.msgs().filter((m) => m.type === 'peer_message_result' && m.ok === false).map((m) => [m.text, m.fromName, m.reason]), box: X.msgs().filter((m) => m.type === 'queue_dropped').flatMap((m) => m.items.map((it) => it.msgId)) };
+    X.send({ type: 'peer-message', text: 'more words', fromName: 'session E' }); formed.push(await waitFor(() => X.queues().map((q) => q.items.length).join().endsWith('4,3,4')));   // shown, gone, there again
+    const back = X.lastQueue().map((it) => [it.kind, it.from]).at(-1);
+    X.send({ type: 'interrupt' }); formed.push(await waitFor(() => X.ops().filter((r) => r.op === 'remove' && r.reason === 'stopped').length === 4 && X.lastQueue().length === 0));
+    const got = { formed: formed.every(Boolean), back, ids: X.ops().filter((r) => r.op === 'remove').map((r) => r.msg_id), strip, handedBack: X.msgs().filter((m) => m.type === 'peer_message_result' && m.ok === false).map((m) => [m.text, m.fromName, m.reason]), box: X.msgs().filter((m) => m.type === 'queue_dropped').flatMap((m) => m.items.map((it) => it.msgId)) };
     await X.stop(); return got;
   };
-  const [now, old] = await Promise.all([lateList('late-list'), lateList('late-list-red', { wrapper: OLD_RULE })]);
-  ok(gateOf(now.formed) && verdictOf(JSON.stringify(now.ids) === JSON.stringify(['l1', 'l2', ''])), `a list asked before a message's add and answered after it was noted: Stop still names each of the person's bubbles (an agent's has none) (${JSON.stringify(now.ids)})`, JSON.stringify(now));
+  const [now, old, keeps] = await Promise.all([lateList('late-list'), lateList('late-list-red', { wrapper: OLD_RULE }), lateList('late-list-keeps', { wrapper: KEEPS })]);
+  ok(gateOf(now.formed) && verdictOf(JSON.stringify(now.ids) === JSON.stringify(['l1', 'l2', '', ''])), `a list asked before a message's add and answered after it was noted: Stop still names each of the person's bubbles (an agent's has none) (${JSON.stringify(now.ids)})`, JSON.stringify(now));
   ok(verdictOf(JSON.stringify(now.strip.at(-1)) === JSON.stringify(['peer', 'session D', true]) && JSON.stringify(now.handedBack) === JSON.stringify([['words of an agent', 'session D', 'dropped by Stop before it was delivered']])), '…the agent\'s row is shown as an agent\'s, and its message, once reported queued, is handed back when Stop drops it', JSON.stringify(now));
   ok(JSON.stringify(now.box) === JSON.stringify(['l1', 'l2']) && JSON.stringify(old.box) === JSON.stringify(['l1', 'l2']), '…the person\'s two come back into the box, the agent\'s never', JSON.stringify([now.box, old.box]));
-  ok(gateOf(old.formed) && JSON.stringify(old.ids) === JSON.stringify(['l1', '', '']) && old.handedBack.length === 0 && old.strip.at(-1)[0] === 'user', `RED (the old rule, in a copy): the second message's removal names no bubble, the agent's row reads as the person's and its message is handed back to nobody (${JSON.stringify(old.ids)})`, JSON.stringify(old));
+  ok(gateOf(old.formed) && JSON.stringify(old.ids) === JSON.stringify(['l1', '', '', '']) && old.handedBack.length === 0 && JSON.stringify(old.strip.at(-1).slice(0, 2)) === JSON.stringify(['system', null]), `RED (the old rule, in a copy): the second message's removal names no bubble, the agent's row has lost its sender and its message is handed back to nobody (${JSON.stringify(old.ids)})`, JSON.stringify(old));
+  ok(verdictOf(JSON.stringify(now.back) === JSON.stringify(['system', null])) && gateOf(keeps.formed) && JSON.stringify(keeps.back) === JSON.stringify(['peer', 'session E']) && keeps.handedBack.length === 2, 'a note goes once a list asked after its row\'s add shows the row gone; RED (no list drops a note, in a copy): the row that comes back still wears the note', JSON.stringify([now.back, keeps.back, keeps.handedBack]));
   fs.rmSync(ldir, { recursive: true, force: true });
 }
 

@@ -2073,6 +2073,9 @@ function noteQueued(clientUserMessageId, info) {
 function queueAddOver(cid) { const k = queueMeta.get(String(cid)); if (k) k.over = ++queueAddsOver; }
 /** a row THIS wrapper holds no note of (one it inherited): an agent's or a notification's by the id its writer gave it, never the person's */
 const AGENT_ROW_CID = /^(peer|notif|jump)-\d+-\d+$/;
+/** What a listed row IS: as its note says. An agent's row with no note is 'system': never the person's (no edit, no steer), and not 'peer'
+ *  either — the hub binds a frame it waits for to a 'peer' row (src/server/queued-wakes.js bindNew), and this one is not a frame of ours. */
+const rowKind = (known, cid) => (known ? known.kind : AGENT_ROW_CID.test(cid) ? 'system' : 'user');
 
 /** <=120 chars of what this queued submission will actually send. */
 function queuePreview(input) {
@@ -2193,7 +2196,7 @@ function queueItemsFrom(data) {
   return asArray(data).map((q) => {
     const cid = asString(q?.clientUserMessageId);
     const known = queueMeta.get(cid) || null;
-    const full = queuedFullText(q?.input);
+    const full = queuedFullText(q?.input), kind = rowKind(known, cid);
     return {
       id: asString(q?.id),
       // An item WE queued joins its bubble through the webui msgId we minted.
@@ -2204,12 +2207,12 @@ function queueItemsFrom(data) {
       // row and the bubble's chip still join.
       msgId: known ? (known.msgId || '') : cid,
       preview: queuePreview(q?.input),
-      ...((known?.kind || 'user') === 'user' && full && full.length <= QUEUE_EDIT_MAX_CHARS ? { text: full } : {}),
+      ...(kind === 'user' && full && full.length <= QUEUE_EDIT_MAX_CHARS ? { text: full } : {}),
       ts: known?.ts || null,
       // 'user' = typed here; 'peer' = an agent-to-agent / job message riding
       // the SAME lane (peerDelivery 'rpc-queue'). Hiding peers would make the
       // strip lie about what runs next, so they are listed and labelled.
-      kind: known?.kind || 'user',
+      kind,
       from: known?.from || null,
     };
   }).filter((it) => it.id);
@@ -3358,7 +3361,7 @@ async function handleQueueOp(msg) {
     // A PEER entry is another agent's words (jobs / vibespace-msg ride this
     // same lane). Rewriting them would put text in someone else's mouth —
     // the client hides the control too, and this is the gate that MEANS it.
-    if (known?.kind === 'peer') {
+    if (rowKind(known, cid) !== 'user') {
       emitTaskEvent('queue_op_result', { op, id, ok: false, reason: 'not-editable', detail: 'it was sent by another agent — you can remove it, but not rewrite it', msg_id: known?.msgId || '' });
       return;
     }

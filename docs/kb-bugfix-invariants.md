@@ -1127,13 +1127,15 @@ THE CURE: the folder is adopted only from the thread's own records, `session_met
 ## A QUEUED MESSAGE LOST ITS NOTE TO A LIST THAT WAS ASKED BEFORE IT (主开发 r15148, lane card-door-in-chat, 2026-12-22; Codex conversations — seen once on the hosted runner as a red of test-codex-p2-wrapper, green at its next run)
 
 WHAT IT WAS. data/bin/codex-chat-wrapper.js keeps a note of each message it queues behind a running turn (`queueMeta`: the person's or an agent's, its bubble, its sender, its words), written BEFORE the add is asked. After each complete list of the queue it dropped every note whose row the list did not hold. A list asked just before a message's add and answered just after the message was noted cannot hold it, so the note of a message that was still queued was dropped. Two messages sent quickly behind a running turn are enough. What a person met then:
-- A Stop that really dropped the message said so with an empty id: its bubble kept «queued» (its words did come back into the box).
-- An agent's message, told to its sender as queued, showed as the person's, and a Stop that dropped it handed it back to nobody: it was lost.
+- The person's message: a Remove that really took it out, and each per-item result of a Stop, named no bubble (an empty id). At a Stop the bubble was right all the same: the record of what goes back into the box carries the row's own id.
+- An agent's message, told to its sender as queued, showed as the person's, to steer and to edit, and a Stop or a Remove that dropped it handed it back to nobody: it was lost.
 - An agent's jump message in that state would have gone into the PERSON's box: the rule for a row with no note knew the ids of a peer and of a notification, not a jump's. An inherited jump row (the wrapper replaced while it was queued) met the same.
 
-THE CURE. A note carries the number its add got when it was OVER (answered, or failed: `queueAddOver`); `refreshQueue` keeps how many were over when it ASKED its list, and that list drops only the notes at or below. `AGENT_ROW_CID` holds the three id forms once.
+THE CURE. A note carries the number its add got when it was OVER (answered, or failed: `queueAddOver`); `refreshQueue` keeps how many were over when it ASKED its list, and that list drops only the notes at or below. `AGENT_ROW_CID` holds the three id forms once. An agent's row with no note (`rowKind`) is listed as 'system': not the person's, so no steer and no edit, the wrapper's own edit gate included; and not 'peer', because the hub binds a frame it waits for to a 'peer' row. The wrapper hands an inherited one back to nobody: the hub took its words back when the wrapper that queued it ended.
 
-Gate: scripts/test-codex-p2-wrapper.mjs (heavy): the order is formed by the app-server's stand-in, which holds a list until the next add comes, never by time; RED = the old rule in a copy of the wrapper. The inherited-queue leg has a jump row.
+LIMITS, both named and left. A row that moves from a later page of one list to an earlier one while that list is read is on neither page, and loses its note as before. An agent's message whose add times out (30 s) and lands later is handed back at the timeout, and again by a Stop that drops it.
+
+Gate: scripts/test-codex-p2-wrapper.mjs (heavy): the order is formed by the app-server's stand-in, which holds a list until the next add comes, never by time; RED = the old rule, and a rule that drops no note, each in a copy of the wrapper. The inherited-queue leg has a jump row and reads each row's kind and the edit gate. scripts/test-queue-putback.mjs (fast) pins the constant's three forms against every id form the wrapper gives.
 
 ## A CODEX CONVERSATION WHOSE HISTORY LOADS PAST TWO MINUTES COULD NEVER BE RESUMED (r12881 / r12883, lane lg-providers — a hotfix-class unit on .444)
 
