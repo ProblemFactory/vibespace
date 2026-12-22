@@ -245,22 +245,28 @@ async function refusedScene(tag, { script = undefined } = {}) {
   return { w, ran, formed };
 }
 const unformedOf = (s) => Object.entries(s.formed || {}).filter(([, v]) => !v).map(([n]) => n);
-async function refusedStopScene(tag, { script = undefined } = {}) {   // r14102: the jump's interrupt refused, then the person's own Stop of that turn
+async function refusedStopScene(tag, { script = undefined, then = { type: 'interrupt' } } = {}) {   // r14102: the jump's interrupt refused, then the person's own Stop of that turn — or `then`
   const w = start(tag, { script, env: { STAND_IN_REFUSE_ONCE: 'turn/interrupt' } });
   await w.up();
   const ran = await w.running('HOLD-S the turn the person stops after a refused jump');
   w.send(frame('now'));
   await until(() => !!back(w) && !!lostLine(w), 6000);
-  w.send({ type: 'interrupt' });
+  w.send(then);
   await until(() => w.events('turn_aborted').length >= 1, 6000);
   return { w, ran };
 }
 section('M1 — the interrupt refused after «stopped» was said: the act ends by ONE road — the row deleted first, ONE hand-back, ONE more line; it never runs as well', async (ok) => {
-  const [P0, PR] = await Promise.all([refusedStopScene('refused-stop'), refusedStopScene('refused-stop-red', { script: mut('    if (!(await interruptTurn(meant))) { jumpStops.delete(meant); if (', '    if (!(await interruptTurn(meant))) { if (', 'refused-kept') })]);
-  const pa = P0.w.events('turn_aborted')[0], pr = PR.w.events('turn_aborted')[0];
+  // r15440: the refusal's own line is held where it ALONE decides — no Stop after it (a Stop forgets the mark too): the person's /compact ends
+  // the turn. READ, NOT MEASURED (r15453: for the offline Codex measure to confirm): Codex 0.177.3's source — codex-rs/core/src/session/handlers.rs
+  // `compact` aborts the running turn as Replaced, session/review.rs the same, and codex-rs/app-server/src/bespoke_event_handling.rs
+  // `handle_turn_interrupted` gives every abort the status Interrupted. The stand-in plays it.
+  const COMPACT = person('/compact', 'm-compact');
+  const [P0, C0, CR] = await Promise.all([refusedStopScene('refused-stop'), refusedStopScene('refused-compact', { then: COMPACT }), refusedStopScene('refused-compact-red', { then: COMPACT, script: mut('    if (!(await interruptTurn(meant))) { jumpStops.delete(meant); if (', '    if (!(await interruptTurn(meant))) { if (', 'refused-kept') })]);
+  const [pa, ca, cr] = [P0, C0, CR].map((s) => s.w.events('turn_aborted')[0]);
   ok(P0.ran && !!pa && !pa.jump && methods(P0.w, 'turn/interrupt').length === 2, 'r14102: the jump\'s interrupt REFUSED stopped nothing — so the person\'s own later Stop of that same turn is drawn as the person\'s (its end names no jump)', pa);
-  ok(!!pr && !!pr.jump, 'RED CONTROL (the refused turn left in the kept set, in a copy): the person\'s own Stop is drawn as the jump\'s', pr);
-  await P0.w.end(); await PR.w.end();
+  ok(C0.ran && !!ca && !ca.jump && methods(C0.w, 'turn/interrupt').length === 1 && methods(C0.w, 'thread/compact/start').length === 1, 'r15440: refused, then the person compacts while that turn runs — Codex ends it itself, as interrupted (0.177.3\'s source, session/handlers.rs compact; played by the stand-in), no Stop sent: its end names no jump', ca);
+  ok(!!cr && !!cr.jump && methods(CR.w, 'turn/interrupt').length === 1, 'RED CONTROL (the refused turn left in the kept set, in a copy): the end Codex gave it is drawn as the jump\'s', cr);
+  await P0.w.end(); await C0.w.end(); await CR.w.end();
   const [F0, FR] = await Promise.all([refusedScene('refused'), refusedScene('refused-red', { script: mut("    if (!(await interruptTurn(meant))) { jumpStops.delete(meant); if (jumpAct && jumpAct.entry === entry && !jumpAct.ended) await jumpEnd(entry, meant, 'the running turn refused the interrupt', 'bound'); }   // r14102: a refused interrupt stopped nothing — a later Stop of that turn is the person's own", '    await interruptTurn(meant);', 'refusal-unread') })]);
   // r14723 (round 375): THE FACT, NOT AN ORDER — the product's hand-back EXISTS (it is given only where the delete answered that it took the
   // row). The wrapper writes the turn's end at once from its read loop and the hand-back after the delete's await chain, so the two records'
@@ -537,7 +543,8 @@ section('STILL RUNNING (r14302 / r14303) — a turn stopped with a command still
 // the REAL Codex normalizer over this run's own records draws ONE «Interrupted»; the jump's notice and its «did not run» line stay.
 // RED in a copy with the release's line (the mark kept): the end is the jump's, no «Interrupted».
 // THE KEPT CASE (r14967 P2): the sweep cannot take the jump's row back (every thread/queue/delete refused) — the jump's act still
-// stands for that turn, so its mark stays and the end is the jump's (no «Interrupted»); RED in a copy without the condition.
+// stands for that turn, so the act itself marks its end (jumpMeantEnded) and it is the jump's (no «Interrupted»); RED in a copy that
+// does not read the act there.
 async function crossScene(tag, { script = undefined, kept = false } = {}) {
   const w = start(tag, { script, env: { STAND_IN_INTERRUPT_END_AT: '2', CODEX_WEBUI_JUMP_STOP_MS: '60000', ...(kept ? { STAND_IN_REFUSE: 'thread/queue/delete' } : {}) } });
   await w.up();
@@ -553,9 +560,9 @@ async function crossScene(tag, { script = undefined, kept = false } = {}) {
   return { w, ran, formed };
 }
 section('STOP CROSSES A «now» (r14953) — the person\'s Stop of a turn a jump marked: that turn\'s end is the person\'s — ONE «Interrupted»; the jump\'s notice and its «did not run» line stay', async (ok) => {
-  const CROSS_LINE = '      if (stopTurnId && !(jumpAct && jumpAct.turnId === stopTurnId)) jumpStops.delete(stopTurnId);\n';
+  const CROSS_LINE = '      if (stopTurnId) jumpStops.delete(stopTurnId);\n';
   const [X0, XR, K0, KR] = await Promise.all([crossScene('cross'), crossScene('cross-red', { script: mut(CROSS_LINE, '', 'stop-keeps-jump-mark') }),
-    crossScene('cross-kept', { kept: true }), crossScene('cross-kept-red', { kept: true, script: mut(CROSS_LINE, '      if (stopTurnId) jumpStops.delete(stopTurnId);\n', 'stop-takes-kept-mark') })]);
+    crossScene('cross-kept', { kept: true }), crossScene('cross-kept-red', { kept: true, script: mut('[jumpMeantEnded(jumpDone), jumpStops.delete(jumpDone)].some(Boolean)', '[jumpMeantEnded(jumpDone), jumpStops.delete(jumpDone)][1]', 'act-unread-at-the-end') })]);
   const { CodexMessageManager } = require(path.join(REPO, 'src/codex-message-manager.js'));
   const drawn = (w) => { const mm = new CodexMessageManager('cx-cross-' + Math.random().toString(36).slice(2)); for (const r of w.recs.slice()) { try { mm.processLive(r); } catch { } } return { cancels: mm.messages.filter((m) => m.status === 'interrupted').length, jumps: mm.messages.filter((m) => m.noticeKind === 'jump').length }; };
   const unformed = (s) => Object.entries(s.formed).filter(([, v]) => !v).map(([k]) => k);
@@ -573,11 +580,11 @@ section('STOP CROSSES A «now» (r14953) — the person\'s Stop of a turn a jump
   // r14967 P2: THE KEPT CASE — the jump's act still stands for the turn (its row could not be taken back): the mark stays
   if (unformed(K0).length) ok(false, `STOP CROSSES A «now», KEPT — NOT FORMED: ${unformed(K0).join(', ')}`, K0.formed);
   else { const ab = K0.w.events('turn_aborted')[0], d = drawn(K0.w);
-    ok(K0.ran && !!ab.jump && d.cancels === 0 && !(lostLine(K0.w) && lostLine(K0.w).jump.lost === 'stop'), 'the KEPT case: the sweep could not take the jump\'s row back, so the jump\'s act still stands for that turn — its mark stays and the end is the jump\'s (no «Interrupted», no «did not run» line)', { ab, d }); }
+    ok(K0.ran && !!ab.jump && d.cancels === 0 && !(lostLine(K0.w) && lostLine(K0.w).jump.lost === 'stop'), 'the KEPT case: the sweep could not take the jump\'s row back, so the jump\'s act still stands when that turn ends — the end is the jump\'s (no «Interrupted», no «did not run» line)', { ab, d }); }
   await K0.w.end();
   if (unformed(KR).length) ok(false, `STOP CROSSES A «now», KEPT RED — NOT FORMED: ${unformed(KR).join(', ')}`, KR.formed);
   else { const ab = KR.w.events('turn_aborted')[0], d = drawn(KR.w);
-    ok(!ab.jump && d.cancels === 1, 'RED CONTROL (the condition gone, in a copy): the mark leaves a turn the jump\'s act still stands for — its end drawn «Interrupted» though the jump\'s row stays to run', { ab, d }); }
+    ok(!ab.jump && d.cancels === 1, 'RED CONTROL (the act not read at the end, in a copy): a turn the jump\'s act still stands for — its end drawn «Interrupted» though the jump\'s row stays to run', { ab, d }); }
   await KR.w.end();
 });
 

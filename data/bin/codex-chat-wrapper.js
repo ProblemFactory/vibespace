@@ -3801,16 +3801,16 @@ async function handleInput(msg) {
       // is logged VERBATIM and the turn is interrupted anyway.
       // r14953 (item 2), the jumpStops line below: A PERSON's STOP that names a turn a jump marked takes that turn's end as the PERSON's —
       // the jump's mark leaves before the interrupt, so its end is drawn «Interrupted» (src/codex-message-manager.js draws none for a
-      // jump-marked end). Only where no jump act still stands for it: the sweep handed the jump's row back (jumpLeft → actOff), so its
-      // notice and its «did not run» line stay, both true; a row the sweep could not take back keeps its act, and that end stays the
-      // jump's. (Said here, above the sweep: two suites hold the interrupt within 600 characters of it.)
+      // jump-marked end). Where the sweep handed the jump's row back (jumpLeft → actOff), its notice and its «did not run» line stay, both
+      // true. A row it could not take back keeps its act: a turn that ends while the act stands is the jump's by the act itself
+      // (jumpMeantEnded). (Said here, above the sweep: two suites hold the interrupt within 600 characters of it.)
       try { await clearQueueForStop(); } catch (e) { log(`interrupt: the queue sweep threw: ${e.message} — interrupting anyway`); }
       // The turn to interrupt is the one running AFTER the sweep (an item the
       // app-server drained mid-sweep opened its own turn, and Stop means that
       // one stops too), captured ONCE so the coalescing key and the RPC name
       // the same turn.
       const stopTurnId = meta.activeTurnId;
-      if (stopTurnId && !(jumpAct && jumpAct.turnId === stopTurnId)) jumpStops.delete(stopTurnId);
+      if (stopTurnId) jumpStops.delete(stopTurnId);
       if (stopTurnId) await interruptTurn(stopTurnId);
       // Re-read once more: the interrupt itself is a queue-mutating event on
       // the server side, and an unreadable/undeletable item must still be shown.
