@@ -337,7 +337,7 @@ say('— ⑦ A PAGE\'S RESTART HANDS THE KEY BACK');
 {
   const byPage = async ({ msgOf = (m) => m, row = {}, inst = install } = {}) => {
     const g = await moved({ restart: false }), w = g.w, journal = console.log, H = creator(w.sessions, undefined, { accounts: w.am });
-    const P = pageIn(inst, wsDoor(w.sessions), [rowOf(g.c, row)], { cfg: { autoResume: true } });
+    const P = pageIn(inst, wsDoor(w.sessions), [rowOf(g.c, typeof row === 'function' ? row(w) : row)], { cfg: { autoResume: true } });
     const took = P.app._poolBoundRestart(msgOf(g.msg));
     if (took) await until(() => P.creates.length > 0);
     const frame = P.creates[0] || null, made = frame ? await H.create(frame) : null;
@@ -355,6 +355,13 @@ say('— ⑦ A PAGE\'S RESTART HANDS THE KEY BACK');
   ok(n.took === true && !!n.frame && n.frame.resumeId === n.c.cid && n.frame.accountId === n.w.LAND && !!n.frame.restartOf && n.frame.restartOf.goOn === n.key && !!n.made && !!n.made.session && n.made.session._goOnKey === n.key, 'only its stopped row is on the page: found by the conversation, started with the key', { took: n.took, restartOf: n.frame && n.frame.restartOf, errs: n.made && n.made.errs });
   const byRun = await byPage({ row: STOPPED, inst: await loadLifecycle(anchored(LIFE, "(goesOn && (rows.find((s) => !s.webuiId && (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === backendSessionId) || row))", 'null', 'found by its run alone'), PARTS) });
   ok(byRun.took === false && byRun.frame === null, 'RED, a page that looks for the run alone: nothing starts, so nothing goes on', { took: byRun.took });
+  // the list was read while its files travelled: its row still names the account it LEFT, and this harness keeps a conversation in one account's store
+  const bound = (src) => loadLifecycle(anchored(src, "accountBound, landedAway } from './agent-meta.js';", "landedAway } from './agent-meta.js';\nconst accountBound = () => true;", 'a harness whose conversation lives in one account'), PARTS);
+  const old = (w) => ({ ...STOPPED, accountId: w.LEFT }), on = await byPage({ row: old, inst: await bound(LIFE) });
+  ok(on.took === true && !!on.frame && on.frame.accountId === on.w.LAND && !!on.made && !!on.made.session, 'the page\'s list still names the account it left: started on the one the move landed it on', { frame: on.frame && on.frame.accountId === on.w.LAND, errs: on.made && on.made.errs });
+  const left = await byPage({ row: old, inst: await bound(anchored(LIFE, '(landed || !(accountBound(backend) && !hostId))', '!(accountBound(backend) && !hostId)', 'the row first, always')) });
+  ok(!!left.frame && left.frame.accountId === left.w.LEFT, 'RED, a page that takes the row first even here: it asks for the account the conversation left, which the hub refuses', { frame: left.frame && left.frame.accountId === left.w.LEFT, errs: left.made && left.made.errs });
+  ok(LIFE.split('landed: true, winBounds, excludeWebuiId: ').length === 3, 'both roads that hold a mover\'s answer say so: the pool\'s move, and «Switch billing»');
   // the key is a resume's alone: a fork is another conversation. Agy forks none (refused by name), so the create is asked with a harness that does
   const agy = await creator(new Map(), undefined, { accounts: g.w.am }).create({ ...f, fork: true });
   ok(!agy.session && /cannot be forked here/.test(agy.errs.join(' ')), 'a fork of an agy conversation starts nothing at all', { errs: agy.errs });

@@ -102,7 +102,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const winBounds = win && this.wm.windows.get(win.id) === win ? this._snapshotWinBounds(win) : undefined;
     const to = String(toName || restartOn);
     const said = Array.isArray(parts) && parts.length ? parts.map((x) => t(x.key, x.params || {})).join(' ') : t('The move did not happen.');
-    this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: String(restartOn), winBounds, excludeWebuiId: webuiId, openAt: this._openStartNow(), ...(moved && goesOn ? { goOn: String(goesOn) } : {}),
+    this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: String(restartOn), landed: true, winBounds, excludeWebuiId: webuiId, openAt: this._openStartNow(), ...(moved && goesOn ? { goOn: String(goesOn) } : {}),
       onCreateResult: (started) => {
         if (!moved) showToast(started ? `${said} ${t('It runs again there.')}` : `${said} ${t('It did not start again — resume it there.')}`, { type: 'error' });
         else if (started && goesOn) showToast(t('Moved to {to}.', { to }));   // round 425: the conversation itself shows the rest
@@ -1479,7 +1479,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       message: t('VibeSpace has not finished checking whether this conversation is running in another terminal. Resuming it now could start a second agent on the same conversation.'),
       confirmText: t('Resume anyway') });
   },
-  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, modelKept = false, bulk = false, unknownOk = false, openAt = null, goOn = null } = {}) {
+  resumeSession(sessionId, cwd, sessionName, { mode, model, effort, permission, accountId, worktree, syncId, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, hostId, keeperSid, winBounds, excludeWebuiId, onCreateResult, onCreateEnd, initialMessage, stay = false, fromWin = null, unattended = false, statesAccount = false, landed = false, modelKept = false, bulk = false, unknownOk = false, openAt = null, goOn = null } = {}) {
     const shown = this.wm.activeWindowId; // the window the person is in, before anything here moves the focus (r4 N3)
     this._closeSidebarOnMobile();
     const targetBackendId = backendSessionId || sessionId;
@@ -1617,7 +1617,9 @@ export function installSessionLifecycle(App, ctx = {}) {
       // session's own; the agy index's account root — the store that holds it): never the harness's default by accident
       // r11158: an ACCOUNT-BOUND conversation resumes on the account that HOLDS it whatever pick a door passes (the card's two Resume
       // buttons pass the saved pick): the row first, the pick only where the row names none — ONE order for every door (resumeAccountOf)
-      accountId: accountId !== undefined && !(accountBound(backend) && !hostId) ? accountId : resumeAccountOf(accountId !== undefined ? accountId : savedCfg.account, this.sidebar?._allSessions, backend, targetBackendId, { bound: accountBound(backend) && !hostId }),
+      // …but where a move has just LANDED it (`landed`): the mover's answer names the account, and a list read while its files travelled still names
+      // the one it left, which the hub refuses (r15289 (g))
+      accountId: accountId !== undefined && (landed || !(accountBound(backend) && !hostId)) ? accountId : resumeAccountOf(accountId !== undefined ? accountId : savedCfg.account, this.sidebar?._allSessions, backend, targetBackendId, { bound: accountBound(backend) && !hostId }),
       modelLock: savedCfg.modelLock,  // #6 lock v2: a locked conversation stays locked across resume (re-pin re-arms)
       lockModel: savedCfg.lockModel,
       lockContext: savedCfg.lockContext,   // B-6c55: the person's 1M ask beside the lock target — the resume commands both
@@ -1900,7 +1902,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           const on = String(r.restartOn);   // moved: the account pressed (its label); not moved: where it stands (the answer's own words name it)
           const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || live?.name || spec.name || win?.title || t('Session');
           const winBounds = win && this.wm.windows.get(win.id) === win ? this._snapshotWinBounds(win) : undefined;
-          this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: on, winBounds, excludeWebuiId: live.webuiId, openAt: at,
+          this.resumeSession(backendSessionId, live?.cwd || spec.cwd || '', name, { mode: live?.webuiMode || 'chat', backend, backendSessionId, accountId: on, landed: true, winBounds, excludeWebuiId: live.webuiId, openAt: at,
             onCreateResult: (started) => {
               if (started) showToast(r.ok ? said : `${said} ${t('It runs again there.')}`, r.ok ? {} : { type: 'error' });
               else showToast(r.ok ? t('It is on {name} now, but it did not start again — resume it there.', { name: label }) : `${said} ${t('It did not start again — resume it there.')}`, { type: 'error' });
