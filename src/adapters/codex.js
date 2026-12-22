@@ -22,6 +22,7 @@ const { turnPreviewOf } = require('../assistant-note.js'); // PURE (B-40f8): THE
 const { userRecordOf, applyPeerOrigin } = require('../message-manager.js'); // lane minimap-person-rows r2 (LAW A′): THE message a claude user record makes — the scan never keeps a ladder of its own
 const { userItemOf } = require('../codex-message-manager.js'); // …and THE message a codex user item makes
 const { capsOf, toolAllowlistArgs } = require('../backend-caps');   // responseStyle enum — the ONE list, never a second copy here; the 「可用工具」 pick's PURE rule
+const { codexWindowTokens } = require('../harness-settings.js');   // B-e670: THE one reader of codex.contextWindow's stored string (a number of tokens, or null)
 
 const CODEX_SESSIONS_DIR = path.join(os.homedir(), '.codex', 'sessions');
 const CODEX_REMOTE_ROOT = path.join(__dirname, '..', '..', 'data', 'remote-jsonl');   // the remote-jsonl cache (hosts.fetchCodexJsonl)
@@ -2521,11 +2522,16 @@ class CodexAdapter extends BackendAdapter {
     const resolvedPermission = withCodexToolPick(resolveCodexPermissionMode(permissionMode, {
       sandboxSupported: this.config.codexSandboxSupported !== false,
     }), toolAllowlistArgs({ backend: 'codex', pick: options.tools }));
+    // B-e670 (主开发 r15151): the row codex.contextWindow — off by default, and a value that is unset, unread or refused passes
+    // NOTHING. The number is a BARE TOML integer (pushCodexConfigOverride quotes: a string is not this key's type), and it stands
+    // BEFORE the person's own extra arguments: codex applies its -c overrides in order, so a window typed there wins.
+    const windowTokens = codexWindowTokens(options.settings && options.settings.contextWindow);
+    const windowArgs = windowTokens === null ? [] : ['-c', `model_context_window=${windowTokens}`];
 
     if (mode === 'chat') {
       return {
         cmd: this.config.codexCmd || 'codex',
-        args: ['app-server', ...extraArgs],
+        args: ['app-server', ...windowArgs, ...extraArgs],
         wrapper: this.config.chatWrapper,
         cwd: cwd || os.homedir(),
         mode,
@@ -2563,6 +2569,7 @@ class CodexAdapter extends BackendAdapter {
     // vibespace-* tools on PATH POST to loopback, which codex's sandbox
     // blocks by default. Filesystem policy stays workspace-write.
     if (resolvedPermission.sandbox === 'workspace-write') commonArgs.push('-c', 'sandbox_workspace_write.network_access=true'); // bare TOML boolean — the quoted form is a string
+    commonArgs.push(...windowArgs);
     if (extraArgs.length) commonArgs.push(...extraArgs);
 
     const args = resumeId

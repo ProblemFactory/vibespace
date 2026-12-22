@@ -338,6 +338,18 @@ const HARNESS_SETTINGS = {
       apply: { kind: 'spawn', via: 'effort' },
     },
     {
+      key: "contextWindow",
+      type: "enum", default: "", combobox: true,
+      options: [
+        { value: "" },
+        { value: "500k" },
+        { value: "872k" },
+      ],
+      tier: 'advanced',
+      fact: 'codex-window',
+      apply: { kind: 'spawn' },
+    },
+    {
       key: "defaultExtraArgs",
       type: "text", default: "",
       tier: 'advanced',
@@ -536,6 +548,22 @@ function coerce(row, raw) {
 // absent key: the settings store keeps the row's value even when it equals the default, so a person who picks «Automatically»
 // has a stored 'on', which no Claude row overrides. (These words sit here, not in the row: esbuild keeps a comment inside an
 // object literal, and the device bundle carries this file — scripts/test-architecture.mjs §107 caps its size.)
+// THE CONVERSATION WINDOW ASKED OF CODEX, codex.contextWindow (row B-e670; the owner's word of 2026-12-22, 主开发 r15151). Codex
+// starts a conversation with each model's DEFAULT window; its own config key model_context_window asks for another one, and the
+// program caps the number at the model's stated maximum (codex-rs model_info.rs with_config_overrides, tag rust-v0.177.3). The
+// stored value is one string: '' (the default: NOTHING is passed), one of the two choices, or a typed number of tokens. This
+// rule is the ONE reader of it: the Codex adapter puts the number in the start's arguments, the Settings window says the same
+// verdict under the row (fact 'codex-window'). A typed value outside 100k … 1000k is refused, never bent: «872» (meant as
+// 872k) would be asked for as eight hundred tokens. ⇒ docs/kb-file-structure.md ### src/harness-settings.js
+const CODEX_WINDOW_K = Object.freeze({ min: 100, max: 1000 });   // thousands of tokens
+/** the number of tokens a stored codex.contextWindow asks for («600k» or «600000»), else null: nothing is passed */
+function codexWindowTokens(value) {
+  const m = /^(\d{1,7})(k?)$/i.exec(String(value === null || value === undefined ? '' : value).trim());
+  if (!m) return null;
+  const n = Number(m[1]) * (m[2] ? 1000 : 1);
+  return n >= CODEX_WINDOW_K.min * 1000 && n <= CODEX_WINDOW_K.max * 1000 ? n : null;
+}
+
 /** THE VALUE OF A ROW NOBODY SET (lane usage-predict, 主开发's U2): a row that declares `unsetFollows: { setting, when,
  *  value }` reads `value` while it holds no value of its own and `read(setting)` answers `when` (an unreadable followed
  *  setting reads `value` too — fail closed); otherwise undefined, and the row's default answers as before. */
@@ -739,4 +767,5 @@ function buildConfigPlan(specs) {
 module.exports = {
   HARNESS_SETTINGS, BUILTIN_PREFIXES, APPLY_KINDS, ROW_TYPES, FILE_FORMATS, SPAWN_MODES, ON_UNINSTALL, MAX_ROWS, GENERIC_LEGACY_KEYS,
   settingPath, rowOf, rowsOfKind, coerce, unsetValue, readRow, refusedValue, isOff, checkRel, checkTable, buildConfigPlan,
+  CODEX_WINDOW_K, codexWindowTokens,
 };

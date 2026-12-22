@@ -5,6 +5,7 @@ import { budgetLimits } from '../spend-authorizer.js';   // lane owner-press-att
 import { showConfirmDialog, fetchJson, showToast, copyText, markTyped, markLandedOnSave, carryUnsaved, storeHeldWords } from './utils.js';
 import { receiptLine, offLine, applyHead, refusalLine, recoveredLine } from './cli-config-chips.js';
 import { entryFactText } from './entry-label-words.js'; // 主开发 r4483: the entry label's fact line (what the next chat start passes)
+import { codexWindowWords } from './value-words.js'; // B-e670: the Codex window's fact line
 import { machineDisplayText } from './browser-display-words.js'; // lane headless-fallback: the display fact beside the headed preference
 import { kernelDoors, kernelDownloadWords, kernelPollStep, kernelSaidStep } from './browser-build-model.js'; // B-0bc7: the engine row's «Download kernel» doors and their answer in words
 import { engineFactText, engineFactDoor, fillEngineSelect } from './browser-build-model.js'; // lane engine-plugin: the default engine's fact line (where it came from, the engines here); lane engine-spi-egress: its options
@@ -554,6 +555,7 @@ class SettingsUI {
     if (schema.fact === 'browser-engine') this._renderEngineFact(info, row, path); // lane engine-plugin: where the default engine comes from + the engines here
     if (schema.fact === 'attention-today') this._renderAttentionToday(info);
     if (schema.fact === 'entry-label') this._renderEntryLabelFact(info, row, path);   // 主开发 r4483: what the stored value makes the next chat start pass
+    if (schema.fact === 'codex-window') this._renderCodexWindowFact(info, row, path);   // B-e670: what the stored window makes the next Codex start ask for
     if (schema.fact === 'kept-files') this._renderKeptFiles(info);   // lane chat-attachments-persist: what the dropped files take, and the orphans' Remove door
     if (schema.fact === 'data-folder') this._renderDataFolderFact(info);   // B-8797 (lane hub-loop-stalls, r5195): where VibeSpace's own records live — WORDS, no press
     if (path === DECISION_BUDGET_PATH) this._renderDecisionToday(info);   // the cap's row says what today cost against it
@@ -971,6 +973,16 @@ class SettingsUI {
     const line = document.createElement('div');
     line.className = 'settings-row-fact settings-entry-label-fact';
     const paint = () => { line.textContent = entryFactText(this.settings.get(path)); };
+    paint();
+    info.appendChild(line);
+    if (row) row.addEventListener('change', () => setTimeout(paint, 0));
+  }
+  /** B-e670: the Codex window's fact line — what the STORED value makes the next start ask for (nothing, a number of tokens, or a
+   *  typed text that is not used and why), drawn again after every change of the row. */
+  _renderCodexWindowFact(info, row, path) {
+    const line = document.createElement('div');
+    line.className = 'settings-row-fact settings-codex-window-fact';
+    const paint = () => { line.textContent = codexWindowWords(this.settings.get(path), t); };
     paint();
     info.appendChild(line);
     if (row) row.addEventListener('change', () => setTimeout(paint, 0));

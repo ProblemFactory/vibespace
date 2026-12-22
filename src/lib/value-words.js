@@ -10,6 +10,7 @@
 // test-ui-language ⑥ holds every set whose values the tree lists (session-status STATES / URGENCIES, backend-caps
 // response styles, job-model GLYPH, themes BUILTIN_THEMES …) fully worded, and reds a code-named field drawn raw.
 import { STATE_WORDS as JOB_STATE_WORDS } from '../job-model.js';
+import { codexWindowTokens, CODEX_WINDOW_K } from '../harness-settings.js';   // PURE (CJS): the one rule of codex.contextWindow
 
 const i18nKey = (s) => s;
 
@@ -87,7 +88,8 @@ export function hasWord(set, value) {
 /** A model row's words: the default row (id '') is the page's own «Default» — never the server's English label; a
  *  «name (note)» label keeps its name (a model id / brand) and words its note. B-e670 (主开发 r11927): a row whose list states a
  *  max larger than the default (`window`, the codex rows) says the list's two facts and promises nothing — «272k default, max 872k»,
- *  never «up to» (whether the vendor's service serves past the default is not established). */
+ *  never «up to» (the vendor's page names the larger window for two models only, and whether every plan is served it is not
+ *  established ⇒ docs/kb-file-structure.md ### src/harness-settings.js). */
 export function modelLabelWords(m, t) {
   if (!m) return '';
   if (m.id === '' || m.id == null) return t('Default');
@@ -102,6 +104,16 @@ export function modelLabelWords(m, t) {
  *  page's «Default», never the server's English label (the reader's round: the ⚙ default-model select read «Default»). */
 export function modelOptions(models, t) {
   return (Array.isArray(models) ? models : []).filter(Boolean).map((m) => ({ value: m.id, label: modelLabelWords(m, t) || m.id }));
+}
+
+/** B-e670: the line under the Codex «Context window size» setting — what the STORED value makes the next start ask for (the
+ *  adapter's own rule, src/harness-settings.js codexWindowTokens): nothing, a number of tokens, or a typed text that is not used. */
+export function codexWindowWords(value, t) {
+  const v = String(value == null ? '' : value).trim(), num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+  if (!v) return t('No size is asked for: Codex decides each model\'s window.');
+  const n = codexWindowTokens(v);
+  if (n !== null) return t('The next start or resume asks Codex for a window of {n} tokens.', { n: num(n) });
+  return t('«{text}» is not used: type a number from {min} to {max}, such as 600k. Until then Codex decides each model\'s window.', { text: v.length > 40 ? v.slice(0, 39) + '…' : v, min: num(CODEX_WINDOW_K.min * 1000), max: num(CODEX_WINDOW_K.max * 1000) });
 }
 
 /** The push declaration's options, in the order a person reads them: [[value, words]…] (both the account dialog and the
