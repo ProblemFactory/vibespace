@@ -386,6 +386,12 @@ console.log('\n§4 the pre-push hook, end to end');
     // A folder literal stands for EVERY .md under the folder, even where its suite reads only named files out of it
     // (test-fleet-stage copies eleven named scripts out of deploy/fleet-release): stricter is the safe side for a push
     // gate, and it stays so (主开发 r7940).
+    // A LITERAL NAMES A PATH OF THE TREE BY ITS OWN SPELLING, OR IT IS NO GATE INPUT (主开发 r15639, lane bl-ci). A made-up model id of the
+    // shape «vendor/..», plain data in two suites of the train after 2.369.454, joined to the repository's ROOT — a folder that exists —, so
+    // every doc at and under the root counted as read by them. Two rules, one before the join and one after it: a «.», a «..» or an empty part
+    // («//») — path.join folds each away — names nothing here (`namesItself`; an absolute path never matched WHOLE), and what is derived is
+    // held to the COMMIT (`holdToCommit`): a folder a build or a run left on the disk is no input of a push. A spelling left out that does join
+    // to something inside the tree is PRINTED with its suite (`bent`), never judged: plain data and a real read look alike here.
     // THE COMMENT STRIP (主开发 r7919 / r7940, lane bl-ci): LINE comments first, then BLOCK comments. With block comments
     // first, a «/*» inside a line comment's prose (a glob: test-fleet-release-rights' header names «deploy/fleet-release/
     // *.yaml») opened a «comment» to the next «*/», 31 lines on, and the suite's folder literal went unseen from 2.369.429
@@ -414,16 +420,34 @@ console.log('\n§4 the pre-push hook, end to end');
     const stripComments = (src, lineFirst = true) => (lineFirst
       ? src.split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '$1')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '').split('\n')
       : src.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '$1')));
-    const docLiterals = (src, root = REPO, { lineFirst = true } = {}) => {
-      const out = [];
+    /** A path spelled as git spells it: no «.», no «..», no empty part (one closing slash is a folder's). */
+    const namesItself = (p) => !p.replace(/\/$/, '').split('/').some((part) => part === '' || part === '.' || part === '..');
+    /** …and a spelling that is not, yet joins to something INSIDE the tree (never its root, never a folder above it). */
+    const crooked = (p) => !namesItself(p) && !/^\.{0,2}(?:\/|$)/.test(path.posix.normalize(p));
+    /** Of the paths derived, those the root's HEAD holds — a file or a folder (one git child, asked for these paths alone; -t: a folder is named
+     *  even where a path under it is asked too). git that cannot answer throws: never «none». */
+    const inCommit = (root, paths) => {
+      const bare = (p) => p.replace(/\/$/, ''), said = new Set(paths.length ? git(root, ['ls-tree', '-t', '-z', '--name-only', 'HEAD', '--', ...paths.map(bare)]).split('\0') : []);
+      return new Set(paths.filter((p) => said.has(bare(p))));
+    };
+    /** Hold derived maps to that commit, each alike: a path it does not hold leaves every map. → what left the first, sorted. */
+    const holdToCommit = (root, ...maps) => {
+      const held = inCommit(root, [...new Set(maps.flatMap((m) => [...m.keys()]))]), left = [...maps[0].keys()].filter((p) => !held.has(p)).sort();
+      for (const m of maps) for (const p of [...m.keys()]) if (!held.has(p)) m.delete(p);
+      return left;
+    };
+    /** `bent` (an array): where a crooked spelling goes, with what it would have derived. */
+    const docLiterals = (src, root = REPO, { lineFirst = true, named = namesItself, bent = null } = {}) => {
+      const derives = [];
       const code = stripComments(src, lineFirst);
       for (const line of code) {
         for (const m of line.matchAll(LIT)) {
           const w = WHOLE.exec(m[2]);
           if (!w) continue;
+          const reads = READ_CTX.test(line), out = named(w[1]) ? derives : bent && crooked(w[1]) ? bent : null;
+          if (!out) continue;
           const abs = path.join(root, w[1]);
           if (!fs.existsSync(abs)) continue;
-          const reads = READ_CTX.test(line);
           if (w[1].startsWith('docs/') || !w[1].includes('/')) { out.push({ p: w[1], line, reads }); continue; }
           // outside docs/ (r3c): a .md by its path, a directory by the .md files it holds; anything else is code already
           if (/^node_modules\//.test(w[1])) continue;
@@ -432,7 +456,7 @@ console.log('\n§4 the pre-push hook, end to end');
           else if (st.isDirectory()) for (const p of mdUnder(root, w[1].replace(/\/+$/, ''))) out.push({ p, line, reads });
         }
       }
-      return out;
+      return derives;
     };
     // THIS suite is the one file that TALKS about doc paths without reading
     // them — its own controls below hand `docs/sessions.md` and friends
@@ -455,14 +479,17 @@ console.log('\n§4 the pre-push hook, end to end');
     const buildScripts = [...new Set([...String(buildCmd).matchAll(/scripts\/([A-Za-z0-9._-]+)\.mjs/g)].map((m) => m[1]))];
     ok(buildScripts.length >= 4 && buildScripts.includes('test-architecture'),
       `\`npm run build\`'s own chained scripts are in the scan set (${buildScripts.length}: ${buildScripts.join(', ')}) — the fast tier is build + suites`);
+    const bentOnes = new Set();
     const oldOrder = new Map();   // r7940: the same scan with the old strip order (block comments first) — the count that moved
     for (const name of [...SUITES.map((s) => s.name), ...buildScripts]) {
       if (name === SELF) continue;
       let src; try { src = fs.readFileSync(path.join(REPO, 'scripts', name + '.mjs'), 'utf-8'); } catch { continue; }
-      for (const h of docLiterals(src)) {
+      const bent = [];
+      for (const h of docLiterals(src, REPO, { bent })) {
         if (!h.p.includes('/') && !h.reads) continue;
         noteInput(h.p, name);
       }
+      for (const h of bent) bentOnes.add(`${h.p} ← ${name}`);
       for (const h of docLiterals(src, REPO, { lineFirst: false })) if (h.p.includes('/') || h.reads) { if (!oldOrder.has(h.p)) oldOrder.set(h.p, new Set()); oldOrder.get(h.p).add(name); }
     }
     // …plus the agent manuals, which are RUNTIME PRODUCT DATA: src/agent-routes.js
@@ -474,6 +501,10 @@ console.log('\n§4 the pre-push hook, end to end');
     ok(manuals.length >= 5 && manuals.includes('docs/agent/msg-manual.md'),
       `AGENT_DOC_TOPICS read off src/agent-cli-registry.js (${manuals.length} manuals — the read is non-vacuous)`);
 
+    // …and each is held to the commit, in both orders alike: a push is judged by what git names, never by what lies on this disk
+    const left = holdToCommit(REPO, gateInputs, oldOrder);
+    if (left.length) console.log(`     on this disk alone, in no commit, so no gate input (${left.length}): ${left.join(' ')}`);
+    if (bentOnes.size) console.log(`     left out by its spelling (a «.», a «..» or an empty part), though it joins to something in the tree — a doc read so is spelled plainly (${bentOnes.size}): ${[...bentOnes].sort().join(' · ')}`);
     const derived = [...gateInputs.keys()].sort();
     console.log(`     derived gate inputs (${derived.length}): ${derived.join(' ')}`);
     // THE COUNT BEFORE AND AFTER (主开发 r7940): the old strip order's derivation beside the new one's, at this tree — a hole of the
@@ -536,7 +567,7 @@ console.log('\n§4 the pre-push hook, end to end');
         `a doc read through its DIRECTORY is a gate input too: test-doc-wheel reads scripts/fixtures/doc-wheel — ${wheel.length} fixtures derived${wheel.length < 30 ? ' (the directory read is NOT expanded to its docs)' : wheelDocs.length ? ', STILL DOCS: ' + wheelDocs.join(', ') : ', every one CODE to the shipped hook'}`);
       // …and the rule is no list of directories: a README planted where no rule has ever looked, read by a scratch
       // suite, is derived by its path — and the shipped hook calls it documentation until it is attributed.
-      const plant = mktmp('plant');
+      const plant = makeRepo('plant');
       // (spelled by its whole path even here: a bare 'README.md' on a path.join line is the ROOT README to the rule, and
       // this suite's own scan above would say it reads one)
       fs.mkdirSync(path.join(plant, 'zz-planted/notes'), { recursive: true });
@@ -554,6 +585,33 @@ console.log('\n§4 the pre-push hook, end to end');
       const byLine = docLiterals(globSrc, plant).map((h) => h.p), byBlock = docLiterals(globSrc, plant, { lineFirst: false }).map((h) => h.p);
       ok(byLine.join() === 'zz-planted/folder/proofs.md' && byBlock.length === 0,
         `a prose glob in a line comment before a folder literal (a planted suite): line comments first derive the folder's doc (${byLine.join() || 'NOTHING'}); RED at the old order (block comments first): ${byBlock.length ? 'derived ' + byBlock.join() : 'nothing derived — the glob\'s slash and star opened a comment that ate the literal'}`);
+      // 主开发 r15639: A LITERAL THAT NAMES NO PATH BY ITS OWN SPELLING derives nothing, and its honest twin beside it still does. The planted suite
+      // holds a made-up model id that joins to the root, three spellings with a dot part, one with an empty part, an absolute path — and one
+      // plain folder. What the join alone derives is compared whole: a spelling the reader no longer sees at all would empty its half of the leg.
+      commit(plant, 'zz-root.md', '# at the root\n', 'the planted docs: one at the root');
+      git(plant, ['add', '-A']); git(plant, ['commit', '-q', '-m', 'the planted docs above']);
+      const FOLDER = "const DIR = path.join(REPO, 'zz-planted/folder');", ODD = ['anthropic/..', 'zz-planted/./notes', 'zz-planted/folder/../notes/README.md', 'docs/../zz-planted/notes', 'zz-planted//notes', '/zz-planted/notes'];
+      const JOINED = ['anthropic/../zz-planted/folder/proofs.md', 'anthropic/../zz-planted/notes/README.md', 'anthropic/../zz-root.md', 'zz-planted/./notes/README.md',
+        'zz-planted/folder/../notes/README.md', 'docs/../zz-planted/notes', 'zz-planted//notes/README.md', 'zz-planted/folder/proofs.md'].sort();
+      const oddSrc = [`const IDS = [${ODD.map((s) => `'${s}'`).join(', ')}];`, FOLDER].join('\n');
+      const odd = docLiterals(oddSrc, plant).map((h) => h.p), joined = docLiterals(oddSrc, plant, { named: () => true }).map((h) => h.p).sort();
+      ok(odd.join() === 'zz-planted/folder/proofs.md' && docLiterals(FOLDER, plant).map((h) => h.p).join() === odd.join(),
+        `a literal with a dot part or an empty one, or an absolute path, names no path of the tree (${ODD.join(' · ')}): the planted suite derives its one honest folder alone — ${odd.join(', ') || 'NOTHING'}`);
+      ok(joined.join() === JOINED.join(),
+        `NEG: joined as it stands, the made-up model id is the ROOT and every doc under it a gate input (${joined.length} derived: ${joined.join(', ')})`);
+      // …what such a spelling joins to INSIDE the tree is said by name, read on its own line or later by its constant; the root and what is above it never
+      const bentOf = (src) => { const bent = [], got = docLiterals(src, plant, { bent }); return `${got.map((h) => h.p).join()}|${bent.map((h) => h.p).join()}`; };
+      const byPath = bentOf("const RD = fs.readFileSync(path.join(REPO, 'zz-planted/folder/../notes/README.md'), 'utf8');"), byConst = bentOf("const F = 'zz-planted//notes/README.md';\nconst RD = read(F);");
+      const outside = ['anthropic/..', 'anthropic/../', 'zz-planted/../..'].map((s) => bentOf(`const M = fs.existsSync(path.join(REPO, '${s}'));`));
+      ok(byPath === '|zz-planted/folder/../notes/README.md' && byConst === '|zz-planted//notes/README.md' && outside.every((x) => x === '|'),
+        `a doc named by a crooked spelling derives nothing and is said by name (${byPath}; by its constant ${byConst}); one that joins to the root or above it is not (${outside.join(' ')})`);
+      // …and a folder on this disk that no commit holds (a build's, a run's) is no input of a push; its committed twin is
+      fs.mkdirSync(path.join(plant, 'zz-built/out'), { recursive: true });
+      fs.writeFileSync(path.join(plant, 'zz-built/out/notes.md'), '# left by a build\n');
+      const disk = docLiterals(["const OUT = path.join(REPO, 'zz-built/out');", FOLDER].join('\n'), plant).map((h) => h.p);
+      const now = new Map([...disk, 'zz-planted/folder'].map((p) => [p, new Set(['a planted suite'])])), old = new Map(now), gone = holdToCommit(plant, now, old);
+      ok(disk.join() === 'zz-built/out/notes.md,zz-planted/folder/proofs.md' && gone.join() === 'zz-built/out/notes.md' && [now, old].every((m) => [...m.keys()].join() === 'zz-planted/folder/proofs.md,zz-planted/folder'),
+        `a folder no commit holds is on this disk (${disk.join(', ')}) and no gate input, in either order (left out: ${gone.join(', ') || 'NOTHING'}; held: ${[...now.keys()].join(', ')} / ${[...old.keys()].join(', ')})`);
       // NEGATIVE CONTROL — the pre-round-5 classifier, verbatim: every one of
       // those gate inputs was documentation to it, which is the defect.
       const preFix = 'is_code_path() {\n  case "$1" in\n    docs/*|*.md) return 1 ;;\n  esac\n  return 0\n}\n';
