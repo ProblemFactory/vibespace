@@ -320,7 +320,7 @@ if (built) {
   ok(gateOf(pc.removeFrames.length) && pc.removeFrames[0].id === 'tr-0000000000a1', 'control (c): the copy takes the oldest session\'s agent frames before the fit frames (④ would be red)');
   // (d) a recorder that leaves the superseded after frame on disk
   const rsrc = read('src/server/browser-trace.js');
-  const d = editAnchor(rsrc, "drop: oldAfter && oldAfter !== keepFile ? oldAfter : null", "drop: null", "src/server/browser-trace.js");
+  const d = editAnchor(rsrc, "if (outOf && !laneStopped) {", "if (false) {", "src/server/browser-trace.js");
   ok(d !== rsrc, 'control (d) patched: the superseded after frame is not unlinked');
   const Rd = M.load('src/server/browser-trace.js', d, 'keep-superseded');
   const wd = world('wd');
