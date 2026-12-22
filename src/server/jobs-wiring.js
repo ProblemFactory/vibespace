@@ -68,7 +68,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   const heldAway = new Map();   // B-2566 follow-up (2): ONE deferred away-failure filing a (owner, job, copy) while For you is held
   try { forYouKey = userTodos && typeof userTodos.filerKey === 'function' ? userTodos.filerKey('jobs') : null; } catch (e) { log('[jobs] the For-you store handed this wiring no key of its filer —', e.message); }
   // B-574d (lane lg-store-writes): the engine reads its files 1.5 s after the hub listens (initAfterListen), the delivery's park runs at once —
-  // its job notices wait for the engine's start (their retries and their lines in the job's log are booked on its records), whatever it answers
+  // its job notices wait for the engine's first read (their retries and their lines in the job's log are booked on its records), whatever it answers
   const parkReads = deliver && typeof deliver.holdRetryProducer === 'function' ? deliver.holdRetryProducer('jobs') : () => {};
   const jm = new JobManager({
     dataDir,

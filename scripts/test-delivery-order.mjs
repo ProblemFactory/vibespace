@@ -50,7 +50,9 @@
 //      wiring (the other notices lost); the merge without the put-back's own rule (twice when the file held it already)
 //   J3 stopped in the window: neither file touched, another's lock left, a create refused by name. RED: the stop that removes a lock it never took
 //   J4 a due notice for a live conversation waits for the engine, then is posted once. RED: the park tried before it (a waiting copy, no post)
-//   J5 the lock unreadable: the same hold until its lift. RED: a read-only engine whose landing waits for nothing (the copy let go too early)
+//   J2 …and one a hand-over claimed before the read, its twin in the file: taken out when delivered, not told again. RED: the merge that keeps the file's twin
+//   J5 the lock unreadable: the same hold until its lift, the park's notice posted once then. RED: a read-only engine whose landing waits for
+//      nothing (the copy let go too early); the park released by a start that has read nothing (a waiting copy, no post)
 // SAID, NOT A LEG: a copy the list already DRAINED inside the park's window comes back once at every start while the park's write keeps
 // failing (r10072, named in the kb); an original a turn's own injection took from memory before a kill comes a second time (a duplicate, said)
 // Run: node scripts/test-delivery-order.mjs
@@ -545,10 +547,26 @@ console.log('J2 a hand-over\'s job notices are put back at the start, before the
   redIf((PLANTS.get('J2') || 0) > 0, `the release's wiring ran ${PLANTS.get('J2') || 0} time(s)`, !j2x.same && j2x.other === 0, `J2 RED CONTROL (the release's wiring): the other conversation's notices left: ${j2x.other} of 2`, j2x);
   const j2t = await run(JW, 'j2t', { twin: true });
   ok(j2t.same && j2t.back === 1 && j2t.notes === 3 && !j2t.owed, `J2 the put-back had landed already (the file holds it): there ONCE (${j2t.back}), ${j2t.notes} on disk`, j2t);
-  const ONCE_A = '        if (merge && this._putBack) for (let i = mine.length - 1;';
+  const ONCE_A = '        if (merge && this._putBack) for (let i = list.length - 1; i >= 0; i--) if (mine.some((n) => this._putBack.has(n) && n.jobId === list[i].jobId && n.ts === list[i].ts)) list.splice(i, 1);';
   PLANTS.clear();
-  const j2tx = await run(wiringOver([[ONCE_A, '        ' + MARK('J2T') + 'if (false) for (let i = mine.length - 1;']], 'the merge without the put-back\'s own rule'), 'j2tx', { twin: true });
+  const j2tx = await run(wiringOver([[ONCE_A, '        ' + MARK('J2T')]], 'the merge without the put-back\'s own rule'), 'j2tx', { twin: true });
   redIf((PLANTS.get('J2T') || 0) > 0, `the merge ran ${PLANTS.get('J2T') || 0} time(s)`, j2tx.back === 2, `J2 RED CONTROL (the merge without that rule): the same notice waits ${j2tx.back} times`, j2tx);
+  // …claimed by a hand-over BEFORE the read (its post still on the way), its twin in the file: what it then delivers is taken out by the object it claimed
+  const claimed = async (W, tag) => {
+    const dir = dirOf(tag), C = cidOf(33), n = plantOwed(dir, C); plantJobs(dir, { [C]: [n] });
+    const r = hubRig(dir, { W });
+    await sleep(WINDOW_MS);
+    const mine = r.jm.peekNotifs(C), release = r.jm.claimNotifs(C, mine, 'ho-x-2');
+    r.starts();
+    const took = r.jm.drainNotifs(C, new Set(mine)).length; release(); flushed();
+    const o = { claimed: mine.length, took, waits: r.jm.peekNotifs(C).length, notes: count(dir, NOTES) };
+    r.end(); return o;
+  };
+  const j2c = await claimed(JW, 'j2c');
+  ok(j2c.claimed === 1 && j2c.took === 1 && j2c.waits === 0 && j2c.notes === 2, `J2 claimed by a hand-over before the read, its twin in the file: taken out once delivered (${j2c.took}), ${j2c.waits} left waiting, ${j2c.notes} on disk (the other conversation's)`, j2c);
+  PLANTS.clear();
+  const j2cx = await claimed(wiringOver([[ONCE_A, '        ' + MARK('J2C') + 'if (merge && this._putBack) for (let i = mine.length - 1; i >= 0; i--) if (this._putBack.has(mine[i]) && list.some((n) => n.jobId === mine[i].jobId && n.ts === mine[i].ts)) mine.splice(i, 1);']], 'the merge that keeps the file\'s twin'), 'j2cx');
+  redIf((PLANTS.get('J2C') || 0) > 0, `the merge ran ${PLANTS.get('J2C') || 0} time(s)`, j2cx.claimed === 1 && j2cx.took === 0 && j2cx.waits === 1, `J2 RED CONTROL (the merge that keeps the file's twin): the hand-over takes out ${j2cx.took} and the notice it delivered waits again (${j2cx.waits})`, j2cx);
 }
 
 console.log('J3 the server is stopped before the engine read — nothing written over either file, its lock file left; the engine\'s own doors refuse by name meanwhile');
@@ -594,25 +612,29 @@ console.log('J4 a job notice due again at the start, its conversation live — i
 
 console.log('J5 the engine\'s lock cannot be read at the start — the hold of a start not read yet stands until it is: nothing written, the memory keeps its copy');
 {
-  const run = async (W, tag) => {
-    const dir = dirOf(tag), C = cidOf(33), was = plantJobs(dir); plantOwed(dir, C); fs.mkdirSync(path.join(dir, LOCK));   // a read of it answers EISDIR
-    const r = hubRig(dir, { W });
+  const run = async (W, tag, endMs = END_MS) => {
+    const dir = dirOf(tag), C = cidOf(33), P = cidOf(31), was = plantJobs(dir); plantOwed(dir, C); plantParked(dir, P); fs.mkdirSync(path.join(dir, LOCK));   // a read of it answers EISDIR
+    const r = hubRig(dir, { W, live: [P] });
     await sleep(WINDOW_MS); r.starts(); await sleep(WINDOW_MS); flushed();
     let gone5 = false;   // a frame handed back WHILE the lock is held: its notice put back, the step that lets the memory's copy go asked for
     r.jm.restoreNotifs(C, [noteRow('jb-kept2', T0 + 9, 'a made-up second put-back')]); r.jm.afterNotifsLanded(() => { gone5 = true; }); await sleep(50); flushed(); await sleep(50);
-    const o = { lockHeld: !!r.jm.lockHeldWords(), same: same(dir, was), owed: memoOwes(dir), letGo: gone5 };
+    const o = { lockHeld: !!r.jm.lockHeldWords(), same: same(dir, was), owed: memoOwes(dir), letGo: gone5, posts: r.posts.length, park: count(dir, PARK), taken: (r.jm.pendingNotifs.get(P) || []).length };
     fs.rmdirSync(path.join(dir, LOCK));
     for (let k = 0; k < 5 && r.jm._lockHold; k++) await r.jm._lockHold.again();   // its own read again, asked now
-    await until(() => !memoOwes(dir) && gone5 && count(dir, NOTES) === 4, END_MS); quiet(r.jm); flushed();
-    Object.assign(o, { heldAfter: !!r.jm.lockHeldWords(), notes: count(dir, NOTES), jobs: count(dir, JOBS), owedAfter: memoOwes(dir), letGoAfter: gone5, back: r.jm.peekNotifs(C).length });
+    await until(() => !memoOwes(dir) && gone5 && count(dir, NOTES) === 4 && r.posts.length > 0 && count(dir, PARK) === 0, endMs); quiet(r.jm); flushed();
+    Object.assign(o, { heldAfter: !!r.jm.lockHeldWords(), notes: count(dir, NOTES), jobs: count(dir, JOBS), owedAfter: memoOwes(dir), letGoAfter: gone5, back: r.jm.peekNotifs(C).length, postsAfter: r.posts.filter((p) => p.cid === P).length, parkAfter: count(dir, PARK) });
     r.end(); return o;
   };
   const j5 = await run(JW, 'j5');
   ok(j5.lockHeld && j5.same && j5.owed && !j5.letGo, `J5 WHILE THE LOCK IS HELD: both files untouched, the memory still owes its copy (${j5.owed}); a put-back made meanwhile lets no copy go (${!j5.letGo})`, j5);
+  ok(j5.posts === 0 && j5.park === 1 && j5.taken === 0 && j5.postsAfter === 1 && j5.parkAfter === 0, `J5 the park's notice for a live conversation waits for the lift too (${j5.posts} posts, ${j5.park} in the park, ${j5.taken} taken), then is posted once (${j5.postsAfter})`, j5);
   ok(!j5.heldAfter && j5.jobs === 3 && j5.notes === 4 && j5.back === 2 && !j5.owedAfter && j5.letGoAfter, `J5 AT ITS LIFT: ${j5.jobs} records, ${j5.notes} notices on disk, the two put-backs once each (${j5.back}), their copies let go`, j5);
   PLANTS.clear();
   const j5x = await run(wiringOver([['return !!u && (!this.readOnly || u.early === true); }', MARK('J5') + 'return !!u && !this.readOnly; }']], 'a read-only engine waits for nothing'), 'j5x');
   redIf((PLANTS.get('J5') || 0) > 0, `the ask ran ${PLANTS.get('J5') || 0} time(s)`, j5x.lockHeld && j5x.letGo && j5x.same, `J5 RED CONTROL (the release's rule, a read-only engine's landing waits for nothing): the copy is let go (${j5x.letGo}) while the file does not hold the put-back`, j5x);
+  PLANTS.clear();
+  const j5p = await run(wiringOver([['      if (!(this._unread && this._unread.store && this._unread.store.early)) try { this.d.onInit?.(); }', '      ' + MARK('J5P') + 'try { this.d.onInit?.(); }']], 'the park released by a start that has read nothing'), 'j5p', RED_MS);
+  redIf((PLANTS.get('J5P') || 0) > 0, `the start's end ran ${PLANTS.get('J5P') || 0} time(s)`, j5p.lockHeld && j5p.taken === 1 && j5p.postsAfter === 0, `J5 RED CONTROL (the park released by a start that has read nothing): its notice is taken as a waiting copy (${j5p.taken}) and posted ${j5p.postsAfter} times`, j5p);
 }
 
 report();

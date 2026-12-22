@@ -482,7 +482,13 @@ class JobManager {
       this.initError = e.message;
       this.d.log('[jobs] ENGINE INIT FAILED (subsystem down until next boot):', e.message);
       this._forYou(null, M.forYouCopy(null, 'engine-failed', { error: e.message }));
-    } finally { this._flushAfterRead(); try { this.d.onInit?.(); } catch (e) { this.d.log('[jobs] the start\'s own step failed:', e && e.message); } }   // B-574d: the park's job notices wait for this (jobs-wiring), whatever the start's answer
+    } finally {
+      this._flushAfterRead();
+      // B-574d: the park's job notices wait for this (jobs-wiring) — said once this engine is PAST ITS FIRST READ, whatever that read answered.
+      // A lock not read or not on disk yet has read nothing: its lift starts this engine again and says it then. A start that failed before
+      // its read says nothing: those notices stay in the park's own file for the next start
+      if (!(this._unread && this._unread.store && this._unread.store.early)) try { this.d.onInit?.(); } catch (e) { this.d.log('[jobs] the start\'s own step failed:', e && e.message); }
+    }
   }
   shutdown() { for (const t of this._urlTimers || []) clearTimeout(t); this._urlTimers = new Set(); /* B-74f5 r3: the URL checks end with the engine */ this._archiveDisarmed = true; /* B-0248 step 3: an ended engine's archive steps do nothing (the next one reads the files) */ if (this._notifsUnread && this.pendingNotifs.size) this.d.log(`[jobs] job-notifications.json is still held at the engine's end — ${[...this.pendingNotifs.values()].reduce((k, l) => k + l.length, 0)} notice(s) that arrived meanwhile are NOT written (the file is kept as it is)`);   // its read r1 (M2): said
     for (const t of this._timers || []) clearInterval(t); this._timers = [];   // 主开发 r12979 (b): its six boot timers end with the engine — a shutdown that is not the process's end never sweeps a dead engine
@@ -1074,8 +1080,10 @@ class JobManager {
         for (const n of list) if (n && n.ho) { ids.add(n.ho); delete n.ho; }
         if (ids.size) { this.releasedAtBoot.push({ cid, ids: [...ids], n: list.length }); const ho = [...ids].filter((x) => x !== 'carry'), both = ids.has('carry') && ho.length > 0; this.d.log(`[jobs] ${cid}: ${[ids.has('carry') ? 'an unconfirmed answer\'s claim (carry)' : '', ho.length ? `a hand-over (${ho.join(', ')})` : ''].filter(Boolean).join(' and ')} ${both ? 'were' : 'was'} in flight when the previous server stopped — ${both ? 'their' : 'its'} job results wait again`); }   // lane report-mark-on-ack: a carry claim is an unconfirmed answer's, named apart from a hand-over
         const mine = merge ? (this.pendingNotifs.get(cid) || []).filter((n) => !list.includes(n)) : [];
+        // B-574d: a copy PUT BACK before the read whose first put-back had landed is in the file already — kept once (restoreNotifs' own rule:
+        // the job and the instant), and the one kept is MEMORY's: a hand-over that claimed it meanwhile takes out what it delivered by object
+        if (merge && this._putBack) for (let i = list.length - 1; i >= 0; i--) if (mine.some((n) => this._putBack.has(n) && n.jobId === list[i].jobId && n.ts === list[i].ts)) list.splice(i, 1);
         if (merge) { const onDisk = new Set(list.map((n) => n && n.rt).filter(Boolean)); for (let i = mine.length - 1; i >= 0; i--) if (mine[i] && mine[i].rt && onDisk.has(mine[i].rt)) mine.splice(i, 1); }   // B-54b7 (iv): memory's copy of a park entry the file already holds leaves the merge (its park step still runs at the lift)
-        if (merge && this._putBack) for (let i = mine.length - 1; i >= 0; i--) if (this._putBack.has(mine[i]) && list.some((n) => n && n.jobId === mine[i].jobId && n.ts === mine[i].ts)) mine.splice(i, 1);   // B-574d: a copy PUT BACK before the read whose first put-back had landed is in the file already — kept once (restoreNotifs' own rule: the job and the instant)
         if (!list.length && !mine.length) continue;
         this.pendingNotifs.set(cid, mine.length ? [...list, ...mine].sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0)) : list);   // a read again: what waited here joins the file's (no cap — the file's are the oldest, as a restore's)
       }
