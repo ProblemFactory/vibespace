@@ -29,7 +29,7 @@ const path = require('path');
 const B = require('./browser-profiles.js');
 const F = require('./browser-facts.js');
 const BB = require('./browser-builds.js'); // lane browser-admin 2a: this machine's Chrome builds + the ONE verdict
-const { REAL_BINARY } = require('./browser-verbs.js'); // lane remote-profile-start: the CLI's name, spelled once (the steps are the USER's)
+const { REAL_BINARY, WEBMCP_UNKNOWN, webmcpPairsFor } = require('./browser-verbs.js'); // lane remote-profile-start: the CLI's name, spelled once (the steps are the USER's); row B-4112: the WebMCP rule, the hub's own
 const { writeDurable } = require('./agentd/durable-file.js');   // row B-456e: the owner's record takes its name only after ONE sync (the device's one door)
 
 /** The closed op set — a caller cannot invent one (unknown ops on an old
@@ -94,8 +94,9 @@ function planEnvOf(bs, ns) {
 }
 async function planLaunch(bs, ns, headed, mode = 'auto') {
   const D = require('./browser-display.js');
-  let user = {};
-  try { const v = JSON.parse(fs.readFileSync(path.join(bs.homeDir, '.agent-browser', 'config.json'), 'utf8')); if (v && typeof v === 'object' && !Array.isArray(v)) user = v; } catch { /* the CLI's own default */ }
+  let user = {}, unread = null;   // no file = the CLI's own default; a file that does not read, or is not an object, names nobody knows what
+  try { const v = JSON.parse(fs.readFileSync(path.join(bs.homeDir, '.agent-browser', 'config.json'), 'utf8')); if (v && typeof v === 'object' && !Array.isArray(v)) user = v; else unread = WEBMCP_UNKNOWN; } catch (e) { if (!e || e.code !== 'ENOENT') unread = WEBMCP_UNKNOWN; }
+  const webmcp = webmcpPairsFor({ configs: [user], named: unread });   // row B-4112: what a browser STARTED now gets — from this one read
   let display;
   try { display = await bs.displayProbe(); } catch (e) { display = D.displayVerdict({ env: {}, runtimeDir: null, entries: [] }); display.why = [`the display probe failed: ${e && e.message}`]; }
   // lane hooks-create H5: the hub sends the window preference AS STORED; an unset one is resolved against THIS machine's
@@ -107,16 +108,16 @@ async function planLaunch(bs, ns, headed, mode = 'auto') {
   const plan = D.launchPlan({ wanted, display, mode }); // `mode` = the hub's browser.noDisplayMode (an older hub sends none ⇒ auto)
   const fact = D.displayFact({ display, plan, wanted, at: Date.now(), mode, byDefault });
   const f = planFileOf(bs, ns);
-  if (!plan.changed) { try { fs.unlinkSync(f); } catch { /* none */ } return { fact, env: { ...fact.env }, headed }; }
+  if (!plan.changed) { try { fs.unlinkSync(f); } catch { /* none */ } return { fact, env: { ...fact.env }, headed, webmcp }; }
   try {
     fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
     const tmp = f + '.' + process.pid + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(D.applyPlan(user, plan), null, 2), { mode: 0o600 });
     fs.renameSync(tmp, f);
-  } catch (e) { fact.why = [...(fact.why || []), `the planned config could not be written (${e && e.message})`]; return { fact, env: { ...fact.env }, headed: plan.headed }; }
+  } catch (e) { fact.why = [...(fact.why || []), `the planned config could not be written (${e && e.message})`]; return { fact, env: { ...fact.env }, headed: plan.headed, webmcp }; }
   // the planned file carries `headed` itself — the launch names no HEADED of its own, so its view equals every later op's
   // (a hidden-window launch also clears a named display in its own env — fact.env — so the CLI starts its Xvfb)
-  return { fact, env: { ...fact.env, AGENT_BROWSER_CONFIG: f }, headed: null };
+  return { fact, env: { ...fact.env, AGENT_BROWSER_CONFIG: f }, headed: null, webmcp };
 }
 
 /**
@@ -131,7 +132,7 @@ const buildFileOf = (bs, ns) => path.join(bs.homeDir, '.vibespace', 'browser-ser
 function buildEnvOf(bs, ns) {
   try { const v = JSON.parse(fs.readFileSync(buildFileOf(bs, ns), 'utf8')); return v && typeof v.executablePath === 'string' && v.executablePath.startsWith('/') ? { AGENT_BROWSER_EXECUTABLE_PATH: v.executablePath } : null; } catch { return null; }
 }
-const viewEnvOf = (bs, ns) => { const a = planEnvOf(bs, ns), b = buildEnvOf(bs, ns); return a || b ? { ...(a || {}), ...(b || {}) } : null; };
+const viewEnvOf = (bs, ns) => { const v = { ...planEnvOf(bs, ns), ...buildEnvOf(bs, ns), ...webmcpEnvOf(bs, ns) }; return Object.keys(v).length ? v : null; };
 /**
  * r15261 — THE IDLE TIME OF THE RUNNING DRIVER, named on an ask of it. The driver compares six options (src/browser-verbs.js
  * DRIVER_FINGERPRINT) and starts ITSELF again, its Chrome closed, when an ask's idle time is not the one it was started with, «none»
@@ -155,13 +156,34 @@ async function addressOf(bs, { ns, dir }, pid, hubs) {
   if (!cdp.ok) return { ok: false, code: 'no_cdp', error: `no CDP url for ${ns}: ${(cdp.raw && (cdp.raw.stderr || cdp.raw.error)) || 'the browser is not running'}`, ...(cdp.raw && cdp.raw.killed ? { silent: true } : {}) };
   return { ok: true, url: cdp.url, port: B.cdpPortOf(cdp.url), idleMs: /^\d+$/.test(said || '') ? Number(said) : null };
 }
-function writeBuildView(bs, ns, executablePath) {
-  const f = buildFileOf(bs, ns);
-  if (!executablePath) { try { fs.unlinkSync(f); } catch { /* none */ } return; }
+/** One small view file beside the planned config (0600), named by its own `fileOf`; `value` null: taken away. */
+function writeView(fileOf, bs, ns, value) {
+  const f = fileOf(bs, ns);
+  if (!value) { try { fs.unlinkSync(f); } catch { /* none */ } return; }
   fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
   const tmp = f + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify({ executablePath }), { mode: 0o600 });
+  fs.writeFileSync(tmp, JSON.stringify(value), { mode: 0o600 });
   fs.renameSync(tmp, f);
+}
+
+/**
+ * ROW B-4112, THE MACHINE'S HALF (主开发 r15181) — THE DRIVER'S WebMCP TESTING INTERFACE IS OFF HERE TOO, by the hub's own rule
+ * (src/browser-verbs.js webmcpPairsFor, PURE: its text says what it reads and what the pair removes), over THIS machine's own
+ * ~/.agent-browser/config.json: a config that names the feature, or does not read, gets no pair. THE LAUNCH DECIDES, ONCE: the driver
+ * counts the switch in a browser's launch identity, so a pair laid on a browser that was started without it closes that browser and
+ * starts it again (src/server/browser-keeper.js, the vendor's lines there). So only a start where NO browser runs follows the config, and
+ * `<ns>.webmcp.json` (0600) then names THE PROCESS the pair was laid on, {pid, starttime}: a later address ask and the Stop carry it while
+ * that very process stands. NOT «its existence IS the view», as the build's is: an agent older than this row, on the same home or after a
+ * roll-back, starts browsers with no pair and never touches this file. A browser that runs at the agent's update keeps its view until it
+ * is started again; so does one whose config names the feature since. THE LIMITS: a driver's process that outlives its browser (the person
+ * closed the window) keeps the environment it was spawned with, and the next browser starts in it — what the config says since counts after
+ * a Stop; a machine that keeps no process starts (a Mac, Windows) gets no file, its later calls carry nothing, and a driver's process that
+ * stands there counts as a browser; an older agent that starts the SAME driver process's browser again is not seen.
+ */
+const webmcpFileOf = (bs, ns) => path.join(bs.homeDir, '.vibespace', 'browser-serve', ns + '.webmcp.json');
+function webmcpEnvOf(bs, ns) {
+  let s = null; try { s = JSON.parse(fs.readFileSync(webmcpFileOf(bs, ns), 'utf8')); } catch { return {}; }
+  return s && F.pidAlive(s.pid) && F.sameProcess(s.pid, s.starttime) ? webmcpPairsFor() : {};
 }
 
 /** The profile's namespace + the directory THIS machine owns for it. */
@@ -579,9 +601,17 @@ async function runOp(bs, action, params, own) {
     const pick = buildPick(bs, p.browser);
     if (pick.no) return { ...pick.no, display: plan.fact };
     const buildEnv = pick.executablePath ? { AGENT_BROWSER_EXECUTABLE_PATH: pick.executablePath } : {};
+    // row B-4112: a start that comes here launches. Where nothing runs it follows the config; where a driver stands that no table names
+    // and that gave no address, or nobody could say, what the file proves is carried and nothing is written
+    const fresh = !at.no && !at.runs;
+    const pair = fresh ? plan.webmcp : webmcpEnvOf(bs, ns);
     { const no = own.note(had); if (no) return { ...no, display: plan.fact }; }   // B-456e: whose it is, written last before anything runs on it
-    try { writeBuildView(bs, ns, buildEnv.AGENT_BROWSER_EXECUTABLE_PATH || null); } catch (e) { return { ok: false, code: 'launch_failed', error: `the launch view could not be written (${e && e.message})`, display: plan.fact }; }
-    const r = await bs.runtime.launch(ns, { dir, idleMs: Number(p.idleMs) || 0, headed: plan.headed, extraEnv: { ...plan.env, ...buildEnv } });
+    try {
+      writeView(buildFileOf, bs, ns, pick.executablePath ? { executablePath: pick.executablePath } : null);
+      // the file of the launch before goes first: the driver's process it names may outlive its browser, and would lay the pair on this one
+      if (fresh) { writeView(webmcpFileOf, bs, ns, null); if (!Object.keys(pair).length && Object.keys(webmcpEnvOf(bs, ns)).length) throw new Error('an older one could not be removed'); }
+    } catch (e) { return { ok: false, code: 'launch_failed', error: `the launch view could not be written (${e && e.message})`, display: plan.fact }; }
+    const r = await bs.runtime.launch(ns, { dir, idleMs: Number(p.idleMs) || 0, headed: plan.headed, extraEnv: { ...plan.env, ...buildEnv, ...pair } });
     // lane remote-profile-start: the CLI's OWN verdict that it found no Chrome (never guessed from a list) ⇒ by name, with the step. Two sentences
     // of the pinned 0.38.2: a LAUNCH says «Chrome not found. Checked: …» (cli/src/native/cdp/chrome.rs `launch_chrome`), `doctor` the other
     if (!r.ok && /Chrome not found\. Checked|No Chrome binary found/i.test([r.stderr, r.error, r.stdout].filter(Boolean).join('\n'))) { const step = stepFor('browser_missing', bs.platform || process.platform); return { ok: false, code: 'browser_missing', error: 'no browser can start on this machine: there is no Chrome here for it to run — the user installs one once on this machine (the Agent browser panel names the one command)', step, display: plan.fact }; }
@@ -595,9 +625,11 @@ async function runOp(bs, action, params, own) {
     if (!r.ok) return { ok: false, code: 'launch_failed', error: `the browser did not start: ${B.maskSignIns((r.stderr || r.error || r.stdout || '').trim()).slice(0, 300)}`, said: B.driverFailText(r).text, display: plan.fact };
     const info = await bs.runtime.info(ns, { dir });
     if (!info.active) return { ok: false, code: 'launch_failed', error: 'the daemon did not report itself active after open', display: plan.fact };
+    const born = fresh && info.pid && Object.keys(pair).length ? F.procStart(info.pid) : null;
+    if (born != null) { try { writeView(webmcpFileOf, bs, ns, { pid: info.pid, starttime: born }); } catch (e) { ownerSay(bs, `${ns}: what it was launched with could not be written (${(e && e.code) || 'error'}) — its later calls name no WebMCP switch`); } }
     // …and this op's own cdp-url asks under the LAUNCH's view (the planned file, its idle, its HEADED) — another idle time, or a
     // HEADED of another value, closes the browser and opens a new one (measured by the keeper's lane H; this op asked with none before)
-    const view = { ...(viewEnvOf(bs, ns) || {}), AGENT_BROWSER_IDLE_TIMEOUT_MS: String(Math.max(0, Number(p.idleMs) || 0)), ...(plan.headed === true ? { AGENT_BROWSER_HEADED: '1' } : plan.headed === false ? { AGENT_BROWSER_HEADED: '0' } : {}) };
+    const view = { ...(viewEnvOf(bs, ns) || {}), ...pair, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(Math.max(0, Number(p.idleMs) || 0)), ...(plan.headed === true ? { AGENT_BROWSER_HEADED: '1' } : plan.headed === false ? { AGENT_BROWSER_HEADED: '0' } : {}) };
     const cdp = await bs.runtime.cdpUrl(ns, { dir, extraEnv: view });
     const cdpUrl = cdp.ok ? cdp.url : null;
     { const no = own.refused('the address of the browser that runs there is not given'); if (no) return no; }   // B-456e: never the other's browser handed out here
@@ -606,7 +638,7 @@ async function runOp(bs, action, params, own) {
   if (op === 'stop' || op === 'cdp-url') { const no = await own.meets(); if (no) return no; }   // B-456e: a browser nobody proves is not closed and not handed out
   if (op === 'cdp-url') return addressOf(bs, place, (await bs.runtime.info(ns, { dir })).pid, p.idleMs);   // `info` starts nothing
   // lane remote-profile-start: REMOVE — the profile's OWN folder (placeOf composed it from the id; the hub never names a
-  // path) and its two launch views; a running browser is refused (its folder is in use), a link / file there is LEFT and
+  // path) and its launch views; a running browser is refused (its folder is in use), a link / file there is LEFT and
   // said; a link is never followed (lstat) — nothing outside ~/.agent-browser/vs-bp-<id> is touched
   if (op === 'remove') {
     const st = await bs.runtime.info(ns, { dir });
@@ -622,7 +654,7 @@ async function runOp(bs, action, params, own) {
     // removal holds the profile's turn ALONE), but an agent on another state folder of this home has turns of its own, and its press can come between two
     let some = false;
     if (lst) { try { for (const f of [...(await fs.promises.readdir(dir)).filter((n) => n !== OWNER_FILE).map((n) => path.join(dir, n)), dir]) { const no = own.refused(some ? 'part of its folder was deleted before that' : undefined); if (no) return no; await fs.promises.rm(f, { recursive: true, force: true, maxRetries: 2 }); some = true; } } catch (e) { return { ok: false, code: 'remove_failed', error: `could not delete ${dir}: ${e && e.message}`, dir }; } }
-    let views = 0; for (const f of [planFileOf(bs, ns), buildFileOf(bs, ns)]) { try { fs.unlinkSync(f); views++; } catch { /* none */ } }
+    let views = 0; for (const f of [planFileOf(bs, ns), buildFileOf(bs, ns), webmcpFileOf(bs, ns)]) { try { fs.unlinkSync(f); views++; } catch { /* none */ } }
     return { ok: true, removed: !!lst, dir, views };
   }
   // stop: the CLI's own `close --all` first (it owns the daemon and chromium);
@@ -688,4 +720,4 @@ async function endByIdentity(pid, starttime) {
 }
 function dirExists(d) { try { return fs.statSync(d).isDirectory(); } catch { return false; } }
 
-module.exports = { machineSocketRoot, BROWSER_SERVE_OPS, install, runBrowserServeOp, placeOf, OWNED_OPS, OWNER_FILE, OWNER_NAME_MAX, ownerOf, ownerNameOf, ownerRefusal, ownerView, STOP_GRACE_MS, stopFactsOf, planFileOf, buildFileOf, machineReady, stepFor, STEP_COMMANDS, NO_TOOL };
+module.exports = { machineSocketRoot, BROWSER_SERVE_OPS, install, runBrowserServeOp, placeOf, OWNED_OPS, OWNER_FILE, OWNER_NAME_MAX, ownerOf, ownerNameOf, ownerRefusal, ownerView, STOP_GRACE_MS, stopFactsOf, planFileOf, buildFileOf, webmcpFileOf, machineReady, stepFor, STEP_COMMANDS, NO_TOOL };

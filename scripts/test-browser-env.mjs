@@ -578,7 +578,7 @@ console.log('— r14847: a failure by its code, never its message — the journa
   for (const r of copiesCensus(M21.files, M21.dir, REPO, { label: 'r14847 CONTROL: ' })) ok(verdictOf(r.pass), r.name, r.detail);
 }
 // ═══ ⑥ row B-4112 (主开发 r14729 / r14732): the driver's WebMCP testing interface OFF BY DEFAULT ════════════════════════════
-// The ONE rule (src/server/browser-keeper.js webmcpPairsFor) over stand-ins only: what a real page sees is read by
+// The ONE rule (src/browser-verbs.js webmcpPairsFor, the keeper's too) over stand-ins only: what a real page sees is read by
 // test-browser-propose-chrome's page leg on a box row (a kit row cannot hand the driver)
 // 主开发 r15036: THE LAUNCH DECIDES, ONCE — the driver counts the switch in a browser's launch identity, so a browser running at the
 // hub's update keeps its view (no stamp ⇒ no pair) until its next launch; the legs ⑤ to ⑩ (the heavy twin's) run two hub lives over one store
@@ -586,6 +586,10 @@ console.log('— ⑥ row B-4112: the WebMCP pair — the ONE rule (PURE), decide
 {
   const PAIR = { AGENT_BROWSER_NO_WEBMCP: '1' };
   ok(JSON.stringify(K.webmcpPairsFor({})) === JSON.stringify(PAIR) && K.WEBMCP_KEY === 'AGENT_BROWSER_NO_WEBMCP', 'B-4112 ① PURE: nothing names the feature ⇒ the pair (the driver\'s own off switch, help-0.38.2 255–256)', K.webmcpPairsFor({}));
+  // unit 3 (主开发 r15181): ONE RULE FOR EVERY MACHINE THAT LAUNCHES — the keeper holds the shared module's own functions, never a twin
+  { const V = require('../src/browser-verbs.js'); ok(['webmcpPairsFor', 'webmcpNamedBy', 'webmcpMerge'].every((n) => typeof V[n] === 'function' && K[n] === V[n]) && K.WEBMCP_KEY === V.WEBMCP_KEY, 'B-4112 ① ONE RULE: the keeper\'s three functions of it ARE src/browser-verbs.js\'s own (the module the device\'s bundle holds) — a copy with the same words would not be');
+    const serve = fs.readFileSync(new URL('../src/browser-serve.js', import.meta.url), 'utf8'), WORD = /AGENT_BROWSER_NO_WEBMCP/;   // the machine's half (its own legs: test-remote-profile-start ②d)
+    ok(!WORD.test(serve) && /webmcpPairsFor \} = require\('\.\/browser-verbs\.js'\)/.test(serve) && WORD.test('  AGENT_BROWSER_NO_WEBMCP: 1'), 'B-4112 ① ONE RULE: what a paired machine runs takes the same function and spells the switch nowhere itself (control: the word planted is seen)'); }
   const theirs = [
     [{ configs: [{ noWebmcp: false }] }, 'a key of the person\'s config whose name holds it'],
     [{ configs: [{ launch: { WebMCP: true } }] }, 'a nested key, another case'],

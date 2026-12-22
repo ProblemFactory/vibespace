@@ -1201,6 +1201,47 @@ function withSigninOff(args) {
   const sep = args.includes('\n') ? '\n' : ',';
   return [...quietArgListOf(args), SIGNIN_OFF_ARG].join(sep);
 }
+/** row B-4112 (主开发 r14729 / r14732; unit 3, r15181): THE DRIVER'S WebMCP TESTING INTERFACE, OFF BY DEFAULT — THE ONE RULE, PURE, for every
+ *  machine that LAUNCHES a browser; it stands here because the device's bundle holds this module too: one rule, never a twin. The driver
+ *  (0.38.2) switches on «default experimental WebMCP support for locally launched Chrome» and names its own off switch,
+ *  AGENT_BROWSER_NO_WEBMCP (scripts/fixtures/browser-verbs/help-0.38.2.txt 255–256); nothing of ours uses WebMCP (its flag and its verb
+ *  stay refused to agents, above). THE RULE: the pair, UNLESS the person's own config or an engine's own switches name the feature — the
+ *  driver ranks its environment over a config file (help-0.38.2 282–287), so a pair of ours would beat their value; there nothing is set
+ *  and theirs stands (the automation flag's rule). WHAT IT READS, over the objects its caller holds: every KEY, at any depth (to 8), of a
+ *  config, and every SWITCH — each token of a config's `args` and of a launch's own — a key or a token whose text holds «webmcp», in any
+ *  case. A VALUE elsewhere (an address, a path) is not read; the word in a switch's own value DOES withhold the pair — the safe
+ *  direction. The driver's own config key is `noWebmcp` (its published agent-browser.schema.json at v0.38.2, 119) — a KEY the rule reads.
+ *  WHAT THE PAIR REMOVES (box row 3690, placed from the published source, 主开发 r14891): the driver's two TESTING switches (agent-browser
+ *  0.38.2 cli/src/native/cdp/chrome.rs 439–442, «--enable-features» WebMCPTesting and DevToolsWebMCPSupport) and with them the testing
+ *  interface's page name, navigator.modelContextTesting. NOT Chrome's page-facing WebMCP feature (WebMCPEvent; on a secure page
+ *  document.modelContext and ModelContext), which a Chrome for Testing build switches on by its own field-trial testing config — never
+ *  switched off here (a decision about a person's browser; kb-features «The WebMCP testing interface off by default» says what a page
+ *  sees, by build). WHO GETS IT, AND WHEN, IS THE LAUNCHER'S: a call that ADDS the pair to a browser launched without it closes that
+ *  browser and starts it again (src/server/browser-keeper.js, the hub's; src/browser-serve.js, a paired machine's — the launch decides, once). */
+const WEBMCP_KEY = 'AGENT_BROWSER_NO_WEBMCP';
+const WEBMCP_PAIR = Object.freeze({ [WEBMCP_KEY]: '1' });
+const namesWebmcp = (x) => /webmcp/i.test(String(x));
+/** PURE → `{ keys, switches }`: where a person's own config or a launch's switches name the feature (empty lists: nowhere). */
+function webmcpNamedBy({ configs = [], args = '' } = {}) {
+  const keys = [];
+  const walk = (v, depth) => { if (!v || typeof v !== 'object' || depth > 8) return; for (const [k, x] of Object.entries(v)) { if (namesWebmcp(k)) keys.push(k); walk(x, depth + 1); } };
+  const list = (Array.isArray(configs) ? configs : [configs]).filter((c) => c && typeof c === 'object' && !Array.isArray(c));
+  for (const c of list) walk(c, 0);
+  const cfgArgs = list.flatMap((c) => (Array.isArray(c.args) ? c.args : [c.args]));
+  const switches = [args, ...cfgArgs].filter((x) => typeof x === 'string').flatMap((x) => x.split(/[\s,]+/)).filter((x) => x && namesWebmcp(x));
+  return { keys, switches };
+}
+const WEBMCP_NONE = Object.freeze({ keys: Object.freeze([]), switches: Object.freeze([]) });
+/** row B-4112 (round 379): a verdict NOT KNOWN (the person's config not readable, or not yet read and its one seed failed) — the rule
+ *  WITHHOLDS the pair there (the safe side: a pair of ours would beat a value of theirs), never sets it. */
+const WEBMCP_UNKNOWN = Object.freeze({ keys: Object.freeze([]), switches: Object.freeze([]), unknown: true });
+const webmcpMerge = (...vs) => ({ keys: vs.flatMap((v) => (v && v.keys) || []), switches: vs.flatMap((v) => (v && v.switches) || []), ...(vs.some((v) => v && v.unknown) ? { unknown: true } : {}) });
+const webmcpArgsText = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').join(' ') : typeof a === 'string' ? a : '');
+/** PURE → the env pairs a driver call gets: WEBMCP_PAIR's, or none where the person's own config or a launch's switches name the feature. */
+function webmcpPairsFor({ configs = [], args = '', named = null } = {}) {
+  const n = webmcpMerge(webmcpNamedBy({ configs, args }), named);
+  return n.unknown || n.keys.length || n.switches.length ? {} : { ...WEBMCP_PAIR };   // round 379: unknown ⇒ withheld
+}
 const RAW_ARG_RE = /^--(?:remote-debugging-[a-z-]+|remote-allow-origins|user-data-dir|profile-directory|vibespace-keeper|vibespace-hub)(?:=|$)/;
 /** lane engine-spi-egress r2: names only the KEEPER sets on an engine launch (never an engine's): the display platform (the
  *  keeper's display plan pins it — an engine naming wayland must not undo the hidden window's x11) and every proxy switch (the
@@ -1680,6 +1721,7 @@ module.exports = {
   HUB_MARK, // row B-456e U3: the hub's switch beside it (only the launch tail writes it)
   QUIET_LOG_ARGS, quietLogVerdict, withQuietLogging, // lane browser-stderr-pipe's quiet switches (B-1789 cure: PURE here, for THE LAUNCH TAIL)
   SIGNIN_OFF_ARG, signinOffVerdict, withSigninOff, // r13289: the sign-in switch (PURE here, for THE LAUNCH TAIL and the attach road)
+  WEBMCP_KEY, WEBMCP_PAIR, WEBMCP_NONE, WEBMCP_UNKNOWN, webmcpNamedBy, webmcpMerge, webmcpArgsText, webmcpPairsFor, // row B-4112: the WebMCP testing interface's rule (PURE here: whoever launches, the hub or a paired machine)
   // r4
   AGENT_BROWSER_CLI, TABLE_VERSION, versionDrift, NAV_VERBS, localSchemeOf, stateFileVerdict, parseBatchStdin,
   CLI_PACKAGE, CLI_PIN_RECORD, CHROME_BUILDS_RECORD, cliChoiceOf, cliInstallDirName, cliNativeName, cliInstallVerdict, cliPinVerdict, // lane browser-admin 2b: the pinned browser CLI

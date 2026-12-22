@@ -126,7 +126,7 @@ const S = require('../src/browser-serve.js');
     cdpUrl: async (ns, o) => { seen.push({ op: 'cdp-url', env: { ...(o.extraEnv || {}) } }); return { ok: true, url: `ws://127.0.0.1:${DEAD_CDP}/devtools/browser/x` }; },
     closeAll: async (ns, o) => { seen.push({ op: 'stop', env: { ...(o.extraEnv || {}) } }); up = false; return { ok: true }; },
   };
-  const bs = { facts: { probeVersion: async () => '0.38.1' }, runtime: rt, homeDir: H3, cmd: 'fake-cli', displayProbe: async () => ({ ok: true, x11: [], wayland: [], why: [] }) };
+  const bs = { facts: { probeVersion: async () => '0.38.1' }, runtime: rt, homeDir: H3, cmd: 'fake-cli', daemonRows: async () => [], displayProbe: async () => ({ ok: true, x11: [], wayland: [], why: [] }) };   // `daemonRows`: a start asks whether a browser runs (row B-4112) — never this machine's own process table
   const L = await S.runBrowserServeOp(bs, 'builds', {});
   ok(gateOf(L.ok) && gateOf(L.listing.ok) && L.listing.builds.length === 1 && L.listing.builds[0].version === '148.0.1.1' && !('path' in L.listing.builds[0]), 'the `builds` op lists THAT machine\'s builds (plain JSON — no path crosses the wire; the machine resolves a build by version itself)', L);
   const PID = 'bp-0000c0de';

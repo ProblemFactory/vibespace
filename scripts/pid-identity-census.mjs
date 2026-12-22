@@ -163,6 +163,7 @@ export const RECORDS = [
   ['agentd session meta childPid', AG, 'startTime: born.token', 'birth token (l<ticks> | u<lstart, C locale, UTC: B-0bd4 U1> | w<FILETIME>: B-0bd4 U0, the Windows birth); an unread one said (birth: unread), never signalled'],
   ['agentd own pid file state/agentd.pid (+ state/agentd.birth)', AG, "JSON.stringify({ pid: process.pid, start: born.token, boot: PI.bootToken()", 'B-0bd4 U1 (r6740): the agent\'s own birth beside its bare pid file — whoever ends an agent by its pid proves it by this record'],
   ['browser-profiles.json browsers{} (keeper)', 'src/server/browser-keeper.js', 'starttime', 'pid+starttime'],
+  ['a paired machine\'s <ns>.webmcp.json (the process a launch\'s WebMCP pair was laid on)', 'src/browser-serve.js', '{ pid: info.pid, starttime: born }', 'never signalled (asked only whether that very process stands): pid+starttime; not written where no start can be read'],
   ['desktop serve record pids/starts', 'src/desktop-serve.js', 'rec.starts[part]', 'pid+starttime'],
   ['vnc own', 'src/vnc.js', 'own.start', 'pid+start'],
   ['xpra install slot', 'src/install-slot.js', '<pid> <starttime> <lock>', 'pid+starttime (shell)'],

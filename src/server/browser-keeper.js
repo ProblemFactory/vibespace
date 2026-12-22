@@ -82,55 +82,27 @@ const TQ = require('../browser-takeover-request.js'); // lane browser-takeover-q
 const INT = require('../browser-interrupt.js'); // the owner's ruling (2026-09-27): a takeover interrupts, tells, and the handback reminds
 const VERBS = require('../browser-verbs.js'); // takeover r3: the ONE config rule (sanctionedConfig)
 
-// row B-4112 (主开发 r14729 / r14732): THE DRIVER'S WebMCP TESTING INTERFACE, OFF BY DEFAULT — the ONE rule, hub-only (this module is
-// outside the device's signed bundle; a paired machine's own browser-serve calls follow with the next signed agent). The driver (0.38.2)
-// switches on «default experimental WebMCP support for locally launched Chrome» and names its own off switch, AGENT_BROWSER_NO_WEBMCP
-// (scripts/fixtures/browser-verbs/help-0.38.2.txt 255–256); nothing of ours uses WebMCP (its flag and its verb stay refused to agents,
-// src/browser-verbs.js). THE LAUNCH DECIDES, ONCE (主开发 r15036): the driver counts the switch in a browser's LAUNCH IDENTITY
+// row B-4112 (主开发 r14729 / r14732): THE DRIVER'S WebMCP TESTING INTERFACE, OFF BY DEFAULT — the ONE rule is src/browser-verbs.js
+// webmcpPairsFor (PURE; the device's bundle holds that module too — unit 3): its text says what it reads and what the pair removes. HERE
+// is who gets the pair, and when. THE LAUNCH DECIDES, ONCE (主开发 r15036): the driver counts the switch in a browser's LAUNCH IDENTITY
 // (agent-browser 0.38.2 cli/src/native/actions.rs 324 `opts.webmcp.hash(&mut h)`; 5060–5096, a changed hash closes the browser and starts
 // it again — its tabs and typed text gone), so a browser running at the update keeps its view until its next launch, as its siblings do
-// (automationFlagFor, quietLogFor, signinOffFor). Each road that LAUNCHES decides by the rule below and stamps the record
+// (automationFlagFor, quietLogFor, signinOffFor). Each road that LAUNCHES decides by the rule and stamps the record
 // (`rec.webmcpOff`, webmcpLaunch) before Chrome starts; every driver call the keeper makes (`add` in the runtime's wrapper) and
 // /resolve's answer for the agent's own commands (src/routes/browser.js envBasis) carry the pair for a STAMPED browser and nothing for
 // any other — no stamp is NO pair, never «unknown». THE STAMP GOES WITH THE RECORDED PROCESS: an adoption keeps it only for a daemon
 // proven that process, by its number and start (startEphemeral, bootReown, failedOpen), and a record marked gone loses it — a call without the pair restarts nothing (a
-// daemon spawned with it holds it in its own environment, actions.rs 5011–5018), one with it may. THE RULE at the launch: the pair,
-// UNLESS the person's own config or an engine's own switches name the feature — the driver ranks its environment over a config file
-// (help-0.38.2 282–287), so a pair of ours would beat their value; there nothing is set and theirs stands (the automation flag's rule),
-// and a word of theirs written later counts where the browser's config is composed next: a named profile's next launch, a conversation's
-// or a helper's next spawn (the spawn file is all the driver reads there). WHAT THE RULE READS: the verdict KEPT BESIDE the launch's
-// config path, in memory, by whoever composed it (webmcpNamedAt
-// below — the keeper's machineConfigFile, browser-env's spawn file and a helper's copy), over the objects that composer already held:
-// every KEY, at any depth (to 8), of the composed config, of the person's own user config (~/.agent-browser/config.json, as the keeper's
-// existing read of it holds it — that read is made at each composition) and of a project config where browser-env layers one; and every
-// launch SWITCH — each token of a config's `args`, of the launch's AGENT_BROWSER_ARGS, of a session's own pairs' and of an engine's
-// arguments (the record's engineView, or the launch's own list on a named profile's roads) — a key or a token whose text holds «webmcp», in any case. A CALL and an ANSWER read the record's
-// stamp and no file (round 378). A VALUE elsewhere (an address, a path) is not read; the word in a switch's own value (a path, an address)
-// DOES withhold the pair — the safe direction. The driver's own config key is `noWebmcp` (its published agent-browser.schema.json at
-// v0.38.2, 119) — a KEY the rule reads. The ATTACH road (the keeper starts Chrome itself; the driver connects by --cdp) never carried the
-// driver's testing switches; its stamp keeps its sessions' view the same through its life. WHAT THE PAIR REMOVES (box row 3690, placed from the
-// published source, 主开发 r14891): the driver's two TESTING switches (agent-browser 0.38.2 cli/src/native/cdp/chrome.rs 439–442,
-// «--enable-features» WebMCPTesting and DevToolsWebMCPSupport) and with them the testing interface's page name,
-// navigator.modelContextTesting. NOT Chrome's page-facing WebMCP feature (WebMCPEvent; on a secure page document.modelContext and
-// ModelContext), which a Chrome for Testing build switches on by its own field-trial testing config — never switched off here (a
-// decision about a person's browser; kb-features «The WebMCP testing interface off by default» says what a page sees, by build).
-const WEBMCP_KEY = 'AGENT_BROWSER_NO_WEBMCP';
-const WEBMCP_PAIR = Object.freeze({ [WEBMCP_KEY]: '1' });
-const namesWebmcp = (x) => /webmcp/i.test(String(x));
-/** PURE → `{ keys, switches }`: where a person's own config or a launch's switches name the feature (empty lists: nowhere). */
-function webmcpNamedBy({ configs = [], args = '' } = {}) {
-  const keys = [];
-  const walk = (v, depth) => { if (!v || typeof v !== 'object' || depth > 8) return; for (const [k, x] of Object.entries(v)) { if (namesWebmcp(k)) keys.push(k); walk(x, depth + 1); } };
-  const list = (Array.isArray(configs) ? configs : [configs]).filter((c) => c && typeof c === 'object' && !Array.isArray(c));
-  for (const c of list) walk(c, 0);
-  const cfgArgs = list.flatMap((c) => (Array.isArray(c.args) ? c.args : [c.args]));
-  const switches = [args, ...cfgArgs].filter((x) => typeof x === 'string').flatMap((x) => x.split(/[\s,]+/)).filter((x) => x && namesWebmcp(x));
-  return { keys, switches };
-}
-const WEBMCP_NONE = Object.freeze({ keys: Object.freeze([]), switches: Object.freeze([]) });
-/** row B-4112 (round 379): a verdict NOT KNOWN (the person's config not readable, or not yet read and its one seed failed) — the rule
- *  WITHHOLDS the pair there (the safe side: a pair of ours would beat a value of theirs), never sets it. */
-const WEBMCP_UNKNOWN = Object.freeze({ keys: Object.freeze([]), switches: Object.freeze([]), unknown: true });
+// daemon spawned with it holds it in its own environment, actions.rs 5011–5018), one with it may. A word of the person's written later
+// counts where the browser's config is composed next: a named profile's next launch, a conversation's or a helper's next spawn (the spawn
+// file is all the driver reads there). WHAT THE RULE IS HANDED: the verdict KEPT BESIDE the launch's config path, in memory, by whoever
+// composed it (webmcpNamedAt below — the keeper's machineConfigFile, browser-env's spawn file and a helper's copy), over the objects that
+// composer already held: the composed config, the person's own user config (~/.agent-browser/config.json, as the keeper's existing read
+// of it holds it — that read is made at each composition) and a project config where browser-env layers one; and every launch SWITCH — a
+// config's `args`, the launch's AGENT_BROWSER_ARGS, a session's own pairs' and an engine's arguments (the record's engineView, or the
+// launch's own list on a named profile's roads). A CALL and an ANSWER read the record's stamp and no file (round 378). The ATTACH road
+// (the keeper starts Chrome itself; the driver connects by --cdp) never carried the driver's testing switches; its stamp keeps its
+// sessions' view the same through its life.
+const { WEBMCP_KEY, WEBMCP_PAIR, WEBMCP_NONE, WEBMCP_UNKNOWN, webmcpNamedBy, webmcpMerge, webmcpArgsText, webmcpPairsFor } = VERBS;
 /** row B-4112 (round 378): THE VERDICT KEPT BESIDE A COMPOSED CONFIG'S PATH, in memory — set by whoever composed the file, from the
  *  objects it held; the rule reads it here and never the file. Bounded (the oldest entries go first): a path dropped from it, like a
  *  path nobody kept, falls to the person's own verdict (seeded once a hub life; unknown ⇒ the pair withheld — round 379). */
@@ -140,13 +112,6 @@ function keepWebmcpAt(file, verdict) {
   webmcpNamedAt.delete(file); webmcpNamedAt.set(file, verdict || WEBMCP_NONE);
   while (webmcpNamedAt.size > 4096) webmcpNamedAt.delete(webmcpNamedAt.keys().next().value);
   return file;
-}
-const webmcpMerge = (...vs) => ({ keys: vs.flatMap((v) => (v && v.keys) || []), switches: vs.flatMap((v) => (v && v.switches) || []), ...(vs.some((v) => v && v.unknown) ? { unknown: true } : {}) });
-const webmcpArgsText = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').join(' ') : typeof a === 'string' ? a : '');
-/** PURE → the env pairs a driver call gets: WEBMCP_PAIR's, or none where the person's own config or a launch's switches name the feature. */
-function webmcpPairsFor({ configs = [], args = '', named = null } = {}) {
-  const n = webmcpMerge(webmcpNamedBy({ configs, args }), named);
-  return n.unknown || n.keys.length || n.switches.length ? {} : { ...WEBMCP_PAIR };   // round 379: unknown ⇒ withheld
 }
 const GR = require('../browser-gone-record.js'); // B-346d's recorder (r1228): THE one journal record at «daemon gone» (PURE)
 const SL = require('./signal-ledger.js'); // B-346d's recorder (c): the hub's own signals, one small ledger a pid
