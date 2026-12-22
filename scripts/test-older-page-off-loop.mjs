@@ -4,7 +4,7 @@
 // reader scrolled up, the hub asked the disk itself (existsSync of the place, on a miss a listing of every project folder), and every
 // window of every person stood still. THE LAW: the place comes from memory (the store's `placesOf`), the file's facts and its first line
 // from the transcript worker, a miss is searched by the worker — never by a folder listing here.
-// HOW: every function of `fs` and `fs.promises` is wrapped BEFORE the product loads; while a page is asked (armed) each call this thread
+// HOW: every function of `fs` and `fs.promises`, and every synchronous one of `child_process`, is wrapped BEFORE the product loads; while a page is asked (armed) each call this thread
 // makes to anything but the code itself is counted AND THROWS. The route is the product's own (src/routes/sessions.js), the pool too.
 //   §1 a page by id, a page by line, a range and the gap facts are answered, no file call here (RED: the release's gap road)
 //   §2 the file moved to another folder: found by the worker, remembered — the next page searches nothing (RED: the listing here)
@@ -12,7 +12,8 @@
 //   §4 a search REFUSED is a cause by name, never «no gap» (RED: the route that says «no gap»); one that ran out its bound is the
 //      storage's and no other is sent for a minute; a place that is there and cannot be read is «unreadable»
 //   §5 codex: the kept rollout, its .zst twin's order, the search — the same law; a conversation taken back in Codex's own terminal (B-437e)
-//      is several files: the later one from memory, the ones before it by the worker (RED: their heads read here; the first file for ever)
+//      is several files: the later one from memory, the ones before it by the worker (RED: their heads read here; the first file for ever),
+//      asked for once a page; refused, no road reads the later file alone; run out of its bound, no one file is blamed; a picture of it
 //   §6 a device agent (no worker) keeps its own locator
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -49,6 +50,9 @@ for (const [host, at] of [[fs, ''], [fs.promises, 'promises.']]) for (const name
   host[name].native = function (...a) { caught(`${at}${name}.native`, a[0]); return real.native.apply(this, a); };
   wrapped.push(`${at}${name}.native`);
 }
+// …and over a program run IN PLACE: a `find` waited for holds the loop as a listing here does
+const CP = require('node:child_process');
+for (const name of ['execSync', 'execFileSync', 'spawnSync']) { const real = CP[name]; CP[name] = function (...a) { caught(name, [a[0], ...(Array.isArray(a[1]) ? a[1] : [])].join(' ')); return real.apply(this, a); }; wrapped.push(name); }
 /** one ask with the trap armed → { out, hits } — `hits`: the file calls this thread made (each threw; `quiet` counts alone, for a RED that
  *  must go on to its later calls) */
 const armed = async (fn, { quiet = false } = {}) => {
@@ -110,9 +114,10 @@ const LISTS = MC.load('src/transcript-service.js', anchored(TSRC,
   "    if (typeof S.placesOf !== 'function' || CX.transcriptReadsInPlace()) return localTranscriptPathAsync(r);\n", '    return localTranscriptPathAsync(r);\n', 'the search on this thread'), 'search-here');
 
 try {
-  ok(['existsSync', 'statSync', 'readdirSync', 'openSync', 'readSync', 'stat', 'open', 'realpath.native', 'realpathSync.native', 'promises.stat', 'promises.open', 'promises.readdir', 'promises.readFile'].every((n) => wrapped.includes(n)),
-    `the trap lies over ${wrapped.length} functions of fs and fs.promises, the finder's and the readers' among them`);
+  ok(['existsSync', 'statSync', 'readdirSync', 'openSync', 'readSync', 'stat', 'open', 'realpath.native', 'realpathSync.native', 'promises.stat', 'promises.open', 'promises.readdir', 'promises.readFile', 'execSync', 'execFileSync', 'spawnSync'].every((n) => wrapped.includes(n)),
+    `the trap lies over ${wrapped.length} functions of fs, fs.promises and child_process, the finder's and the readers' among them`);
   { const t = await armed(async () => fs.existsSync(CWD)); ok(t.hits.length === 1 && t.out.threw === 'ETRAPPED', `…and a call to a conversation's folder is counted and throws (${t.hits.join()})`); }
+  { const t = await armed(async () => CP.execFileSync('find', [CWD])); ok(t.hits.join() === `execFileSync find ${CWD}` && t.out.threw === 'ETRAPPED', 'a program run in place and waited for is counted the same', t); }
 
   // every module the roads load late is loaded before the trap is armed (a warm conversation of its own)
   const warm = put(SS.transcriptPathOf(sidOf(1), CWD), convOf(6)), warmRecs = fs.readFileSync(warm, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -256,7 +261,7 @@ try {
     ok(alone.fp === first && alone.gap.totalLines === 7 && both.hits.length === 0 && both.out.fp === then && both.out.n === 8 && both.out.cards === 'turn 1, reply 1, turn 2, reply 2, turn 4, reply 4' && both.out.map === '1,3,6' && names === 3 && searches() === 0,
       `taken back before its third turn: the page, the range and the turn map are read over both files (${both.out.cards}; ${both.out.n} lines, the turns on ${both.out.map}), the later one from memory, the one before it said by the worker (${names} asks, ${searches()} searches) — no file call here (${both.hits.length})`, { alone, both, names });
     const over = (Svc) => Svc.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
-    const heads = MC.load('src/transcript-service.js', anchored(TSRC, "    return require('./adapters/codex.js').transcriptWorkerCall('earlierFiles', { backend: r.backend || 'claude', id: r.sessionId, fp, known: st.knownFiles(r.sessionId) }, (e) => { throw e; });\n", '    return st.earlierFiles(r.sessionId, fp);\n', 'the heads read on this thread'), 'heads-here');
+    const heads = MC.load('src/transcript-service.js', anchored(TSRC, "    p = require('./adapters/codex.js').transcriptWorkerCall('earlierFiles', { backend: r.backend || 'claude', id: r.sessionId, fp, known: st.knownFiles(r.sessionId) }, (e) => { throw e; })\n", '    p = st.earlierFiles(r.sessionId, fp)\n', 'the heads read on this thread'), 'heads-here');
     const red = await armed(() => over(heads).gapInfo(back, { always: true }), { quiet: true });
     ok(red.hits[0] === `statSync ${then}` && red.out.gap.totalLines === 8, `RED (which files come before is asked on this thread): ${red.hits.length} file calls here, «${String(red.hits[0]).replaceAll(HOME, '~')}» first`, red);
     const Kept = MC.load('src/adapters/codex.js', anchored(read('src/adapters/codex.js'), '  const latest = (fps) => fps.filter(Boolean).sort((a, b) => (codexLaterFile(a, b) ? -1 : codexLaterFile(b, a) ? 1 : 0));\n', '  const latest = (fps) => fps.filter(Boolean);\n', 'the kept place first'), 'kept-first');
@@ -279,8 +284,37 @@ try {
       `a file before it that no walk would find, named by the hub's memory: ${handed.out.gap.totalLines} lines over both, no file call here (${handed.hits.length}); RED (nothing handed): the later file's ${bare.gap.totalLines} lines alone, under another mark`, { handed, bare });
     // the worker that says which files come before it refuses: that is said, never the later file's lines alone as the whole conversation
     standIn = (op) => (op === 'earlierFiles' ? Promise.reject(Object.assign(new Error('no worker'), { status: 503, code: 'no-worker' })) : undefined);
-    const unsaid = await armed(() => svc.gapInfo(back, { always: true })); standIn = null;
-    ok(unsaid.hits.length === 0 && unsaid.out.gap === null && (unsaid.out.refused || {}).code === 'transcript_reader_restarting', `the files before it could not be asked for: «${(unsaid.out.refused || {}).code}», no page of the later file alone`, unsaid);
+    const alike = async (own) => ({ gap: await own.gapInfo(back, { always: true }), slab: await own.gapSlabAt(back, then, 0, 3, { totalLines: 3 }).then((x) => said(x.messages), (e) => e.code), map: await own.fullTurnmap(back, then).then((ts) => ts.map((x) => x.line).join(), (e) => e.code) });
+    const swallowed = over(MC.load('src/transcript-service.js', anchored(TSRC, 'known: st.knownFiles(r.sessionId) }, (e) => { throw e; })', 'known: st.knownFiles(r.sessionId) }, () => null)', 'its refusal swallowed'), 'swallowed'));
+    const unsaid = await armed(() => alike(svc)), lone = await alike(swallowed); standIn = null;
+    ok(unsaid.hits.length === 0 && unsaid.out.gap.gap === null && (unsaid.out.gap.refused || {}).code === 'transcript_reader_restarting' && unsaid.out.slab === 'transcript_reader_restarting' && unsaid.out.map === 'transcript_reader_restarting' && lone.slab === 'turn 4, reply 4' && lone.map === '1',
+      `the files before it could not be asked for: «${(unsaid.out.gap.refused || {}).code}» to the gap's facts, to a range («${unsaid.out.slab}») and to the turn map («${unsaid.out.map}»); RED (swallowed): the later file alone, its ${lone.slab} under the first lines, its turn on line ${lone.map}`, { unsaid, lone });
+    // ONE WALK A QUESTION: two asks at once are one, and the gap's facts hand what they read to the lines of the same page
+    const TWO = (own) => async () => { asked = []; await Promise.all([own.gapInfo(back, { always: true }), own.gapInfo(back, { always: true })]); const n = asked.filter((x) => x === 'earlierFiles').length; asked = []; const g = await own.gapInfo(back, { always: true }); await own.gapSlabAt(back, g.fp, 0, 8, { totalLines: 8, parts: g.gap.parts }); await own.fullTurnmap(back, g.fp, g.gap); return `${n} ${asked.filter((x) => x === 'earlierFiles').length}`; };
+    const apart = over(MC.load('src/transcript-service.js', [['    if (p) return p;\n', ''], ['const parts = known === undefined ? await linePartsOf(ref, fp) : known;', 'const parts = await linePartsOf(ref, fp);'], ['const parts = gap ? partsIn(gap) : await linePartsOf(ref, fp);', 'const parts = await linePartsOf(ref, fp);']].reduce((text, [a, b]) => anchored(text, a, b, 'each for itself'), TSRC), 'each-asks'));
+    const once = await armed(TWO(svc)), each = await armed(TWO(apart));
+    ok(once.hits.length === 0 && once.out === '1 1' && each.out === '2 3', `two asks at once are one, and a page's facts, its lines and its turn map are one (${once.out}); RED (each asks for itself): ${each.out}`, { once, each });
+    // an ask that ran out its bound read several files and may have walked every folder: the file it was handed is not taken for one that does not
+    // answer (its other reads go on), and that conversation's is not sent again for a minute. RED: noted as a read of one file is; sent every time
+    const { SafeFs } = require(path.join(REPO, 'src/safe-fs.js')), Blames = MC.load('src/safe-fs.js', anchored(read('src/safe-fs.js'), ", 'earlierFiles']);", ']);', 'noted as a read of one file is'), 'blames-one').SafeFs;
+    const runsOut = async (Safe, T, conv, fp) => {
+      const own = over(T); asked = [];
+      standIn = (op, p) => (op === 'earlierFiles' ? (Safe.prototype._noteHung.call(pool, p, op, 20000), Promise.reject(Object.assign(new Error('late'), { status: 503, safeFsTimeout: true, deadline: true }))) : undefined);
+      try {
+        const x = await armed(() => own.gapInfo(conv, { always: true })), y = await own.gapInfo(conv, { always: true }), r1 = x.out.refused || {}, r2 = y.refused || {};
+        return { calls: x.hits.length, storage: r1.storageHung === true && r2.storageHung === true, same: !!r1.retryAt && r1.retryAt === r2.retryAt, sent: asked.filter((n) => n === 'earlierFiles').length, blamed: !!pool._hungOf({ fp }, 'jsonlTail', 0) };
+      } finally { standIn = null; pool._hung.delete(fp); }
+    };
+    const late = await runsOut(SafeFs, TSM, back, then), blamed = await runsOut(Blames, TSM, named, later);
+    const every = await runsOut(SafeFs, MC.load('src/transcript-service.js', anchored(TSRC, '    if (earlierHeld.has(fp)) throw earlierHeld.get(fp).e;\n', '', 'not held'), 'not-held'), back, then);
+    ok(late.calls === 0 && late.storage && late.same && late.sent === 1 && !late.blamed && !CX.fileStorageHung(then) && blamed.blamed && every.sent === 2,
+      `an ask that ran out its bound: the storage's, sent once (${late.sent}), and the conversation's present file is not held for it (${late.blamed}); RED: its other reads refused (${blamed.blamed}), sent every time (${every.sent})`, { late, blamed, every });
+    // a picture of it: the hub's memory names the later file, and the picture's own thread opens both. RED (its place found here)
+    fs.appendFileSync(then, J(rec(8, 'response_item', { type: 'function_call_output', call_id: 'call_pic', output: [{ type: 'input_image', image_url: 'data:image/png;base64,T0xE' }] })) + '\n');
+    const located = over(MC.load('src/transcript-service.js', anchored(TSRC, "now = st && typeof st.presentFile === 'function' ? st.presentFile(r.sessionId) : null;", 'now = st.locate(r.sessionId);', 'its place found on this thread'), 'picture-here')), pic = (own) => own.picture(back, { key: 'call_pic', n: 0 });
+    await svc.picture(back, { key: 'call_none', n: 0 }); await located.picture(back, { key: 'call_none', n: 0 });   // each reader's thread is up before the trap is armed
+    const shown = await armed(() => pic(svc)), here = await armed(() => pic(located), { quiet: true });
+    ok(shown.hits.length === 0 && shown.out.ok === true && shown.out.fp === then && here.hits.length > 0, `a picture in its later file: given, no file call here (${shown.hits.length}); RED (its place found on this thread): «${String(here.hits[0]).replaceAll(HOME, '~')}»`, { shown, here: here.hits });
   }
 
   console.log('§6 A DEVICE AGENT (no worker ships with it) keeps its own locator');

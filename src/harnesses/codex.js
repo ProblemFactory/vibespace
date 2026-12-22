@@ -6,20 +6,20 @@ const { cliConfigFile } = require('../harness-config');       // SHARED: the des
 const { CodexAdapter } = require('../adapters/codex');
 const { codexTakenBack, codexFileIdOf, codexLaterFile } = require('../discovery-facts');
 /** B-437e unit 1 B3: WHICH FILE OF A PAIRED MACHINE's CONVERSATION IS FETCHED NEXT, picked here from the names it listed (never by its sort):
- *  with no copy in hand the present file — null: it was never taken back; else the file `copy` goes on from, `holds` = how much of it the
- *  history takes (Codex writes to no earlier file again: a copy that has that much is whole). null: its first file, which every fetch asks
+ *  with no `base` the present file — null: it was never taken back; else the file that `base` names (the history_base in the head of the copy
+ *  in hand), `holds` = how much of it the history takes (Codex writes to no earlier file again: a copy that has that much is whole). null: its first file, which every fetch asks
  *  for itself, or one that machine does not list. A name is taken only in Codex's own closed form: it goes into a command and a path. */
 const LATER_NAME = /^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-([0-9a-f-]{36})_[0-9a-f-]{36}\.jsonl(?:\.zst)?$/;
-function laterRemoteFile(id, names, copy) {
-  const files = names.map((p) => p.slice(p.lastIndexOf('/') + 1)).filter((n) => (LATER_NAME.exec(n) || [])[1] === id);
-  if (!files.length) return null;   // never taken back, by that machine's own list: no copy's head is read for it
-  const base = copy ? extractCodexThreadMeta(copy).historyBase : null;
-  const want = copy ? base && files.find((n) => codexFileIdOf(n) === base.fileId) : files.reduce((a, n) => (!a || codexLaterFile(n, a) ? n : a), null);
+const laterNames = (id, names) => names.map((p) => p.slice(p.lastIndexOf('/') + 1)).filter((n) => (LATER_NAME.exec(n) || [])[1] === id);
+function laterRemoteFile(id, names, base = null) {
+  const files = laterNames(id, names);
+  const want = base ? files.find((n) => codexFileIdOf(n) === base.fileId) : files.reduce((a, n) => (!a || codexLaterFile(n, a) ? n : a), null);
   if (!want) return null;
   const name = want.replace(/\.zst$/, '');
   return { findExpr: `-maxdepth 5 -type f \\( -name "${name}" -o -name "${name}.zst" \\)`, cacheRel: path.join('codex', name), holds: base ? base.endOffset : null };
 }
-const { findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, codexFileLookup, codexFileLookupAsync, knownCodexRolloutPath, codexConversationFiles, knownCodexFiles, noteCodexRollout, codexRolloutPlaces, noteCodexPlace, noteCodexNotFetched, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync } = require('../adapters/codex');
+const COPY_BASES = new Map();   // a copy's path → what its head names (null: nothing before it). A head is written once, so each copy's is asked for once, not at every fetch
+const { keepBounded, findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookupAsync, codexFileLookup, codexFileLookupAsync, knownCodexRolloutPath, codexConversationFiles, knownCodexFiles, noteCodexRollout, codexRolloutPlaces, noteCodexPlace, noteCodexNotFetched, extractCodexThreadMeta, lastCodexTurnContextAsync, codexThreadOwnFolderAsync, transcriptWorkerCall } = require('../adapters/codex');
 const { CodexMessageManager } = require('../codex-message-manager');
 const codexStore = require('../codex-session-store');
 const codexThreadRead = require('../codex-thread-read');
@@ -203,7 +203,8 @@ module.exports = {
     locateAsync: (id) => findCodexSessionJsonlPathAsync(id),   // B-a60e remainder: the same, AWAITED in the rollout index (an asynchronous caller's road)
     // B-437e unit 1 B2: A CONVERSATION TAKEN BACK IN CODEX's OWN TERMINAL HAS SEVERAL FILES — the three words its readers ask beside `locate`:
     presentFile: (id) => { const fp = knownCodexRolloutPath(id); return fp && codexTakenBack(fp) ? fp : null; },   // the later file this hub knows of (no disk read), else null: handed to a worker that walked before it was there
-    filesOf: (id) => codexConversationFiles(id),   // every file of it, the latest first; [] = it has one
+    filesOf: (id) => codexConversationFiles(id),   // its files, the latest first, one place a file (a copy of its first file in another day's folder is not named); [] = it has one
+    goesOnFrom: (fp) => codexStore.codexGoesOnFrom(fp),   // { base }: the file that `fp` goes on from, as its head names it (null: none; `unread`: the head cannot be read here); reads the head: the transcript worker's
     earlierFiles: (id, fp, known) => codexStore.codexEarlierFiles(id, fp, known),   // the files before `fp`, each to where the history left it, oldest first; null = none (the older pages, the turn map, the search on disk). It reads their heads: a hub asks it in the transcript worker (its op of this name)
     knownFiles: (id) => knownCodexFiles(id),   // …with every file of it the hub's memory names, so that worker need not walk for them (no file call)
     wentBack: (fp) => codexTakenBack(fp),          // this file began at a take-back: turns the one before it holds may be out of the conversation
@@ -286,7 +287,17 @@ module.exports = {
       root: '"$HOME"/.codex/sessions',
       findExpr: `-maxdepth 5 -type f \\( -name ${JSON.stringify('rollout-*' + id + '.jsonl')} -o -name ${JSON.stringify('rollout-*' + id + '.jsonl.zst')} -o -name ${JSON.stringify('rollout-*' + id + '_*.jsonl')} -o -name ${JSON.stringify('rollout-*' + id + '_*.jsonl.zst')} \\)`,
       cacheRel: path.join('codex', id + '.jsonl'), maxBytes: 64 * 1024 * 1024,   // its first file's copy; one a take-back began gets its own beside it
-      later: id + '_', laterFile: (names, copy) => laterRemoteFile(id, names, copy),   // B-437e unit 1 B3: what marks a later file's name, and which of them is fetched next
+      later: id + '_', laterFile: (names) => laterRemoteFile(id, names),   // B-437e unit 1 B3: what marks a later file's name, and which of them is the present one
+      fileBefore: async (names, copy) => {   // …and the one `copy` goes on from: its head says it, and the transcript worker reads that head (r15241: never the hub's loop)
+        if (!laterNames(id, names).length) return null;   // never taken back, by that machine's own list: no copy's head is asked for
+        if (!COPY_BASES.has(copy)) {
+          const { base, unread } = await transcriptWorkerCall('goesOnFrom', { backend: 'codex', fp: copy }, (e) => { throw e; });
+          if (unread) return null;
+          keepBounded(COPY_BASES, copy, base);
+        }
+        const base = COPY_BASES.get(copy);
+        return base && laterRemoteFile(id, names, base);
+      },
     }),
   },
   quota: require('./codex-quota.js'),    // QuotaSignalSource (S4)

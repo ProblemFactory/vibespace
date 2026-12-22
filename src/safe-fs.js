@@ -93,7 +93,7 @@ const mountRowsOf = (text) => {
 };
 // an op whose deadline end can come from SIZE on a healthy storage (a long copy, a big tree removed, a deep walk) proves no dead path:
 // never noted (it still asks the memory before it runs)
-const SIZE_OPS = new Set(['copy', 'move', 'remove', 'unlink', 'contextFiles', 'folderCensus', 'landStage', 'removeStage']);   // B-e0df round 3 (fresh read 3, M2): a landing's merge and its stage's removal end by SIZE too
+const SIZE_OPS = new Set(['copy', 'move', 'remove', 'unlink', 'contextFiles', 'folderCensus', 'landStage', 'removeStage', 'earlierFiles']);   // B-437e: `earlierFiles` reads the heads of several files and may walk every folder for one of them: run out, which of them hung is not known and none is blamed (the present file's own next read says whether it is that one) · B-e0df round 3 (fresh read 3, M2): a landing's merge and its stage's removal end by SIZE too
 // an exact entry refuses the same op again — a stat with entryCount (Properties) is its own op, never a plain stat
 const opKeyOf = (op, payload) => (op === 'stat' && payload && payload.entryCount ? 'stat+entryCount' : String(op || ''));
 /** an exact entry's ops → whether it refuses this call: the same op within its own bound; a listing within the largest listing's bound */

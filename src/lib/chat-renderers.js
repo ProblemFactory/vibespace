@@ -161,13 +161,14 @@ function bypassLineWords(p) {
   return { text, title: t('VibeSpace answered this permission prompt because the conversation runs in bypass mode. Asked: {reason}', { reason: p.reason || p.reasonType || '—' }) };
 }
 
-/** 2.1.296 `file_attachments_missing` (lane record-oracle-2-1-296): how many of a message's attached files did not reach Claude, in
- *  our words; the CLI's reason codes (too_large, not_found, …) ride the hover. */
 /** B-437e unit 1 B1: a Codex history that begins after its beginning (src/codex-session-store.js gapRecord) */
 function earlierNotHereWords(p) {
   if (p.why === 'unread') return t('A part of this conversation is missing here: the file that holds it could not be read.');
   return p.why === 'depth' ? t('This conversation begins earlier: it was rewound or forked too many times to read it all here.') : t('This conversation begins earlier: the file that holds that part was not found.');
 }
+
+/** 2.1.296 `file_attachments_missing` (lane record-oracle-2-1-296): how many of a message's attached files did not reach Claude, in
+ *  our words; the CLI's reason codes (too_large, not_found, …) ride the hover. */
 function attachmentsMissingWords(p) {
   const codes = Array.isArray(p.codes) ? p.codes.map(String).join(', ') : '';
   return { text: t('{missing} of {sent} attached files did not reach Claude', { missing: Number(p.missing), sent: p.sent == null ? '?' : Number(p.sent) }), title: t('Harness message · {level}', { level: 'notice' }) + (codes ? ' · ' + codes : '') };

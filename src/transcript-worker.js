@@ -378,6 +378,7 @@ function runOp(op, payload = {}) {
       if (payload.path === true) return { result: { fp: h.store.locate(payload.id, payload.cwd || '') || null } };   // r15241 (B-54e3 unit 3): the place itself, asked by an older page whose memory names none that stands (src/transcript-service.js searchPlace)
       return { result: h.store.locate(payload.id, payload.cwd || '') ? true : h.store.locateIsProof === true ? false : null };
     }
+    case 'goesOnFrom': return { result: require('./harnesses').get(payload.backend).store.goesOnFrom(payload.fp) };   // the rule of `earlierFiles` (below) for ONE file, a paired machine's copy (its fetch, src/hosts.js _fetchFilesBefore)
     case 'earlierFiles': {
       // B-437e unit 1 B2 under r15241: THE FILES BEFORE A TAKEN-BACK CONVERSATION's PRESENT ONE (the descriptor's `earlierFiles`), their heads
       // read here, never on the hub's loop (src/transcript-service.js earlierOf). Its first call is the present file's stat, as every

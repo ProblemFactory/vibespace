@@ -3043,7 +3043,7 @@ class HostManager {
    *  runs the shared fetch-and-cache core. Unknown backends throw in get().
    *  B-437e unit 1 B3: A CONVERSATION OF SEVERAL FILES (a Codex one taken back). Its find hands back every name of it; the first file goes
    *  to today's slot, as before; WHICH of the others is the present one, and which that one goes on from, is the harness's word on this
-   *  hub (`laterFile`), each in a slot of its own name. The present file is this fetch's answer. An earlier one is asked for until its
+   *  hub (`laterFile`, `fileBefore`), each in a slot of its own name. The present file is this fetch's answer. An earlier one is asked for until its
    *  copy holds what the history takes of it (where Codex wrote no byte place, at every fetch: a find and a stat); one that could not be
    *  read is asked again at the next fetch, and the page says what is not here. A machine that did not answer named nothing: the latest
    *  copy kept here is the answer, its first file's or not. */
@@ -3104,7 +3104,7 @@ class HostManager {
     const seen = new Set([copy]);
     try {
       for (let n = 0; copy && n < 64; n++) {
-        const f = rf.laterFile(names, copy);
+        const f = await rf.fileBefore(names, copy);
         const kept = f && path.join(this.dataDir, 'remote-jsonl', id, f.cacheRel);
         if (!f || seen.has(kept)) return;
         seen.add(kept);

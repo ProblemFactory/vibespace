@@ -8,7 +8,7 @@ const {
   parseCodexSessionJsonl,
   transcriptWorkerCall,
 } = require('./adapters/codex');
-const { CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, codexLaterFile } = require('./discovery-facts');   // B-f64b: the open-rollout walk runs in the transcript worker only (codexOpenThreads)
+const { CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile } = require('./discovery-facts');   // B-f64b: the open-rollout walk runs in the transcript worker only (codexOpenThreads)
 
 function getCodexHistorySessionId(session) {
   return session?.backendSessionId || session?.claudeSessionId || null;
@@ -484,18 +484,21 @@ async function resolveCodexForkAncestryAsync(threadId, wrapperChain = [], { part
  *  with `known`, the paths its own memory has; one that stands is taken, and only for another is the finder asked.
  *  A HEAD THAT WAS NOT READ IS NEVER «NOTHING BEFORE IT» (it gives no thread id): a read that failed refuses the ask by name, as a file
  *  that could not be read (it stood: never «not there»), and one that can never be read here is said in the page, 'unread'. */
-const NEVER_READ_HERE = new Set(['EZSTBIG', 'EZSTUNSUPPORTED', 'EZSTHEAD']);   // compressed, and not to be unpacked here
+const NEVER_READ_HERE = new Set(['EZSTBIG', 'EZSTUNSUPPORTED', 'EZSTHEAD']);   // compressed, and not to be unpacked here (the last: nor yet, where it is still being written)
+/** what one file goes on from, by its head → { base } (null: nothing before it) | { base: null, unread: true } (its first record cannot be read here: compressed, longer than the part read, or not written whole); a read that failed throws */
+function codexGoesOnFrom(fp) {
+  const m = extractCodexThreadMeta(fp);
+  if (m.threadId) return { base: m.historyBase };
+  if (m.failed && !NEVER_READ_HERE.has(m.failed.code)) throw Object.assign(new Error(`the head of a file of the conversation could not be read (${m.failed.code || 'no code'})`), { code: 'transcript-unreadable' });
+  return { base: null, unread: true };
+}
 async function codexEarlierFiles(threadId, fp, known = []) {
   if (!fp || !codexTakenBack(fp)) return null;
   const files = [], seen = new Set([codexFileIdOf(fp)]), conv = codexThreadIdOf(fp);
   let before = null;
   for (let at = fp; ;) {
-    const m = extractCodexThreadMeta(at), base = m.historyBase;
-    if (!m.threadId) {
-      if (m.failed && !NEVER_READ_HERE.has(m.failed.code)) throw Object.assign(new Error(`the head of a file of the conversation could not be read (${m.failed.code || 'no code'})`), { code: 'transcript-unreadable' });
-      if (codexTakenBack(at)) before = 'unread';   // a first file's name says that it is the first
-      break;
-    }
+    const { base, unread } = codexGoesOnFrom(at);
+    if (unread && codexTakenBack(at)) before = 'unread';   // a first file's name says that it is the first
     if (!base) break;
     if (seen.has(base.fileId)) { before = 'missing'; break; }
     seen.add(base.fileId);
@@ -534,8 +537,8 @@ function* ancestryWalk(threadId, wrapperChain) {
     while (fp) {
       seen.add(codexFileIdOf(fp) || fp);
       const m = extractCodexThreadMeta(fp);
-      if (!m.threadId && codexTakenBack(fp)) { if (!within) ends('unread', !forks && codexTakenBack(present)); return; }   // its head was not read: said, and no step — what was taken back there is not known (never «all before it»)
-      const base = m.historyBase || (m.forkedFromId && Number.isInteger(m.forkedFromOrdinal) ? { fileId: m.forkedFromId, untilOrdinal: m.forkedFromOrdinal, endOffset: null } : null);
+      if (!m.threadId && codexTakenBack(fp)) { ends('unread', !within && !forks && codexTakenBack(present)); return; }   // its head was not read: said, and no step — what was taken back there is not known (never «all before it»)
+      const base = m.historyBase || (m.forkedFromId && Number.isInteger(m.forkedFromOrdinal) ? { fileId: isCodexId(m.forkedFromId) ? m.forkedFromId : null, untilOrdinal: m.forkedFromOrdinal, endOffset: null } : null);
       const back = !within && !forks && codexTakenBack(fp), own = !within && !forks && !!m.historyBase && codexTakenBack(present);   // own: where the walk over its earlier files alone (codexEarlierFiles) ends too
       if (!base) { if (back) steps.push({ fp, base: null, cut: null }); return; }
       if (seen.has(base.fileId)) { if (!within) ends('missing', own); return; }
@@ -1544,7 +1547,7 @@ module.exports = {
   retractionIdOf,
   USER_RETRACTION_EVENT,
   parseCodexSessionJsonl,
-  resolveCodexForkAncestry, resolveCodexForkAncestryAsync, codexEarlierFiles, codexTakenBackSpans, codexHistoryFiles, withHoles, withGap, gapSaid, lastTimeOf,
+  resolveCodexForkAncestry, resolveCodexForkAncestryAsync, codexEarlierFiles, codexGoesOnFrom, codexTakenBackSpans, codexHistoryFiles, withHoles, withGap, gapSaid, lastTimeOf,
   cutRecordsAtOrdinal,
   tagRecordThread,
   recordThreadOf,

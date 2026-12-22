@@ -17,7 +17,7 @@ const { isMainThread } = require('worker_threads');   // B-a60e: the finder walk
 const SOCK = require('../sock-path.js');   // B-3767 unit 2: THE folder verdict (ensureSocketDir) for the zst cache
 // S3: the codex naming rule + zstd rollout readers live in discovery-facts
 // (the tiny module the daemon bundle and every discovery collector share)
-const { deriveCodexSessionName, classifyCodexThread, deriveCodexAgentName, ZSTD_SUPPORTED, isZstPath, isZstBuffer, zstdDecompressFrames, readHeadText, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, codexLaterFile } = require('../discovery-facts');
+const { deriveCodexSessionName, classifyCodexThread, deriveCodexAgentName, ZSTD_SUPPORTED, isZstPath, isZstBuffer, zstdDecompressFrames, readHeadText, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile } = require('../discovery-facts');
 const { turnPreviewOf } = require('../assistant-note.js'); // PURE (B-40f8): THE preview of a user turn — the huge-session minimap too
 const { userRecordOf, applyPeerOrigin } = require('../message-manager.js'); // lane minimap-person-rows r2 (LAW A′): THE message a claude user record makes — the scan never keeps a ladder of its own
 const { userItemOf } = require('../codex-message-manager.js'); // …and THE message a codex user item makes
@@ -298,7 +298,7 @@ async function codexThreadOwnFolderAsync(threadId, { fsp = fs.promises } = {}) {
  *  → { ok, has(id) → boolean, pathOf(id) → path|null, fileOf(id) → path|null, dirs, entries, rollouts } */
 async function codexTranscriptIndex({ boundMs = 10000, fsp = fs.promises, sessionsDir = CODEX_SESSIONS_DIR, remoteRoot = CODEX_REMOTE_ROOT, onDone = null } = {}) {
   const keys = new Set(), stems = [], fps = [], cached = new Set();
-  const takenBack = new Map();   // a conversation → its latest file a take-back began: { name, k: that file's own id }
+  const takenBack = new Map(), laterOf = new Map();   // a conversation → its latest file a take-back began: { name, k: that file's own id } · every such file of it, in the walk's order
   const copyNow = new Map(), copyOwn = new Map();   // B3, a paired machine's copies: a conversation → the latest one a take-back began · that file's own id → it
   const firstOf = new Map(), hostsSeen = [], hostDirs = [];   // key → { plain, zst } (the first of each in the walk's order) · [{ dir, names }] in listing order
   const st = { ok: true, dirs: 0, entries: 0, rollouts: 0 };   // ok: no listing failed
@@ -315,7 +315,7 @@ async function codexTranscriptIndex({ boundMs = 10000, fsp = fs.promises, sessio
     if (stem == null) return;
     st.rollouts++; const k = stem.slice(-36), fp = path.join(dir, name); keys.add(k); stems.push(stem); fps.push(fp);
     const f = firstOf.get(k) || {}; if (plain ? !f.plain : !f.zst) { f[plain ? 'plain' : 'zst'] = fp; firstOf.set(k, f); }
-    if (codexTakenBack(name)) { const c = codexThreadIdOf(name), was = takenBack.get(c); if (!was || codexLaterFile(name, was.name)) takenBack.set(c, { name, k }); }
+    if (codexTakenBack(name)) { const c = codexThreadIdOf(name), was = takenBack.get(c); if (!was || codexLaterFile(name, was.name)) takenBack.set(c, { name, k }); if (!laterOf.has(c)) laterOf.set(c, []); laterOf.get(c).push(fp); }
   };
   const has = (id) => {
     const k = String(id || ''); if (!k) return false;   // a name the walk READ is a fact even when it failed later
@@ -323,7 +323,7 @@ async function codexTranscriptIndex({ boundMs = 10000, fsp = fs.promises, sessio
     return cached.has(k + '.jsonl') || cached.has(k + '.jsonl.zst');
   };
   const pathOf = (id) => { const k = String(id || ''), t = takenBack.get(k); return t ? fileOf(t.k) : ownOf(k) || copyNow.get(k) || fileOf(k); };
-  const filesOf = (id) => [...fps, ...copyOwn.values()].filter((f) => codexThreadIdOf(f) === String(id || ''));   // every file of one conversation, in the walk's order
+  const filesOf = (id) => { const k = String(id || ''), first = firstOf.get(k) || {}; return [first.plain, first.zst, ...(laterOf.get(k) || []), ...[...copyOwn.values()].filter((f) => codexThreadIdOf(f) === k)].filter(Boolean); };   // every file of one conversation, by its id: no pass over every name the walk read (an older page asks it on the hub's loop)
   const ownOf = (id) => {   // this machine's own
     const k = String(id || ''); if (!k) return null;
     if (k.length === 36) { const f = firstOf.get(k); if (f) return f.plain || f.zst; }
@@ -1200,7 +1200,7 @@ function _transcriptPoolGet() {
         // never the whole read's 60. Run out in its own file ⇒ the file is the storage's (its retry, its gaps), the facts answer as they stood.
         // NOT SHORTER: the clock starts at the send, and a reconnect sends one for each conversation it shows to these two workers at once. One
         // that runs out behind another call (as `locate`'s can) ends that call's worker, the pool remembers THAT call's file, and this ask falls to the warm
-        timeouts: { tailFacts: 20000, default: 60000, convert: 60000, search: 30000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000, earlierFiles: 20000 },
+        timeouts: { tailFacts: 20000, default: 60000, convert: 60000, search: 30000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000, earlierFiles: 20000, goesOnFrom: 20000 },
       });
       if (_poolFails) console.log(`[transcript-worker] the pool is up (try ${_poolFails + 1})`);
     } catch (e) {
@@ -2337,7 +2337,7 @@ function piecedGapInfo(fp, { files = [], before = null }, opts) {
   let start = from + (own ? own.tailStartLine : 0);
   if (!own || own.whole) for (const p of parts.slice().reverse()) { if (p.held === null) break; start = p.held; if (p.held > p.from) break; }
   const said = [...parts, ...(own ? [{ fp, from, lines: null, holes }] : [])].map((p) => ({ fp: p.fp, from: p.from, lines: p.lines, ...(p.holes.length && !whole ? { holes: p.holes } : {}) })), totalLines = from + (own ? own.totalLines : 0);
-  const { dev, ino } = own ? own.fid : fs.statSync(fp), fid = { dev, ino: `${ino}+${from}` };   // THE MARK IS OF ALL ITS FILES: a file before it that comes, or that cannot be read any more, is another count of lines, so another mark («file-moved») — never one line number for two lines
+  const { dev, ino } = own ? own.fid : fs.statSync(fp), fid = { dev, ino: `${ino}+${from}` };   // THE MARK IS OF ALL ITS FILES: a file before it that comes or goes, or that can no longer be unpacked here, is another count of lines, so another mark («file-moved») — never one line number for two lines
   if (own && !own.whole) return { ...own, headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, fid, parts: said };
   if (start === 0 && !opts.always) return null;
   return { headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, ceiling: 'current', ...(start === 0 ? { whole: true } : {}), fid, parts: said };
@@ -2739,7 +2739,7 @@ function extractCodexThreadMeta(filePath) {
             forkedFromOrdinal = ord(p.forked_from_ordinal_exclusive);
             const hb = p.history_base && typeof p.history_base === 'object' ? p.history_base : null;
             if (forkedFromOrdinal === null && hb && p.forked_from_id && hb.thread_id === p.forked_from_id) forkedFromOrdinal = ord(hb.end_ordinal_exclusive);
-            if (!historyBase && hb && typeof hb.thread_id === 'string' && hb.thread_id) historyBase = { fileId: hb.thread_id, untilOrdinal: ord(hb.end_ordinal_exclusive), endOffset: ord(hb.end_byte_offset) };
+            if (!historyBase && hb && typeof hb.thread_id === 'string' && hb.thread_id) historyBase = { fileId: isCodexId(hb.thread_id) ? hb.thread_id : null, untilOrdinal: ord(hb.end_ordinal_exclusive), endOffset: ord(hb.end_byte_offset) };   // no id in its form: a file is named and none is looked for («not here», never «nothing before it»)
           }
           if (ownHistoryStartOrdinal === null) ownHistoryStartOrdinal = ord(p.subagent_history_start_ordinal);
           if (!historyMode && typeof p.history_mode === 'string') historyMode = p.history_mode;
@@ -3113,7 +3113,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   CODEX_NONE_FRESH_MS, CODEX_ASK_BOUND_MS,
   normalizeCodexSource,
   parseCodexSessionJsonl,
-  extractCodexThreadMeta,
+  extractCodexThreadMeta, keepBounded,
   readJsonlBounded, cutPlaceSync, codexShares, codexHeld, codexHeldAsync, codexBytesOf, codexRecordTime, notHereRecord,
   readJsonlTail, jsonlTailLower, JSONL_TAIL_BYTES,
   SMALL_TAIL_BYTES, SMALL_WHOLE_BYTES, wireFirstLoad, firstLoadTailOf, spanBoundOk, smallFirstLoadOn, noteFirstLoad, firstLoadWasLate,   // E8 (b): the first load's bound, ONE reading; the root: the warm's decision

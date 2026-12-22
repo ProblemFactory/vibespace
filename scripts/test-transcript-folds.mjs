@@ -648,7 +648,7 @@ console.log('F16 the cure round (r7410)');
 
   // (7) THE DEVICE ROAD KEEPS «unjudged» through its text reply (the agent sends it beside the list; the service puts it back on the list)
   const AG = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
-  const agentLine = AG.includes("{ const t = g.fp ? await svc.fullTurnmap(ref, g.fp) : []; result = { turns: t, ...(t && t.unjudged ? { unjudged: t.unjudged } : {}), ...(g.gap || {}) }; }");
+  const agentLine = AG.includes("{ const t = g.fp ? await svc.fullTurnmap(ref, g.fp, g.gap) : []; result = { turns: t, ...(t && t.unjudged ? { unjudged: t.unjudged } : {}), ...(g.gap || {}) }; }");
   const devTurns = async (TSmod) => {
     const list = [{ line: 3, ts: 1 }]; list.unjudged = { code: FOLDS.UNJUDGED, lines: [9] };
     const reply = JSON.parse(JSON.stringify({ turns: list, ...(list.unjudged ? { unjudged: list.unjudged } : {}) }));   // the agent's result as the wire carries it (text)
