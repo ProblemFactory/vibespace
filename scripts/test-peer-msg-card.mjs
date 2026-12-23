@@ -220,6 +220,45 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
   check('the open reasoning stream still closes at task_complete with a card injected after it', gateOf(th) && th.status === 'complete', th?.status);
 }
 
+// ── 14b. AN ANSWER's TEXT CLOSES AT THE NEXT RECORD, WHATEVER CARD WAS LAID BEHIND IT (B-4fba, lane lg-vault-file) ──
+// VibeSpace lays cards between two records: another session's message, a notice of its own, a group's message. They are of a person's role and
+// begin no turn. The claude normalizer walked up from the end of the list to close an open text and stopped at such a card, so an answer
+// followed at once by one stayed «streaming» for good: the page never drew its pictures, and a fold that held it said it was running.
+{
+  const NZ = require('../src/normalizers.js'), NR = require('../src/notice-ring.js'), T0 = Date.UTC(2026, 11, 23, 9), J = JSON.stringify;
+  const stamp = (n) => new Date(T0 + n * 60000).toISOString(), agent = (n, block) => ({ type: 'assistant', uuid: `b4fba000-0000-4000-8000-00000000000${n}`, timestamp: stamp(n), message: { id: `msg_pic${n}`, role: 'assistant', model: 'claude-opus-5', content: [block] } });
+  const ask = { type: 'user', uuid: 'b4fba000-0000-4000-8000-000000000001', promptSource: 'sdk', timestamp: stamp(1), message: { role: 'user', content: [{ type: 'text', text: 'show me the page' }] } };
+  const answer = agent(2, { type: 'text', text: 'Here it is: ![the page](shots/page.png)' }), tool = agent(4, { type: 'tool_use', id: 'toolu_pic', name: 'Read', input: { file_path: '/w/a' } }), more = agent(4, { type: 'text', text: 'And the second one.' });
+  const NOTICE = { fromName: 'VibeSpace', text: 'the build ended', kind: 'notification', ownNotice: true };
+  const LAID = {
+    'another session\'s message': (mm) => mm.injectPeerCard({ fromName: 'scout-7', text: 'found it', kind: 'peer' }),
+    'a notice': (mm) => mm.injectPeerCard(NOTICE),
+    'a group\'s message': (mm) => NZ.placeGroupCard(mm, { fromName: 'scout-7', text: 'found it', group: { id: 'g-1a2b3c4d', name: 'Lane crew', from: 'scout-7', via: 'wake', at: Date.now() } }, { emit: true }),
+    'two of them': (mm) => mm.injectPeerCard(NOTICE) && mm.injectPeerCard({ fromName: 'scout-7', text: 'found it', kind: 'peer' }),
+  };
+  const NEXT = { 'a tool\'s call': tool, 'more text': more, 'the turn\'s end': { ...RESULT, origin: undefined, uuid: 'b4fba000-0000-4000-8000-000000000009' } };
+  const closes = async (M) => {
+    const bad = [];
+    for (const [card, lay] of Object.entries(LAID)) for (const [then, rec] of Object.entries(NEXT)) {
+      const mm = new M('pic'), ops = []; mm.convertHistory([ask]); mm.onOp((op) => ops.push(op)); mm.processLive(answer);
+      const text = mm.messages.at(-1), laid = lay(mm), was = text.status; mm.processLive(rec);
+      const said = ops.filter((o) => o.op === 'edit' && o.id === text.id && o.fields.status === 'complete').length;
+      if (!laid || was !== 'streaming' || text.status !== 'complete' || said !== 1) bad.push(`${card}, then ${then}: ${was} → ${text.status}, said ${said} times`);
+    }
+    // in a history made anew, a notice laid by its time between the two records
+    const table = NZ.NORMALIZERS, was = table.claude; table.claude = M;
+    try {
+      const s = { claudeSessionId: 'c-pic', backend: 'claude', mode: 'chat', _normalizer: createMessageManager('claude', 'pic'), _noticeCards: NR.addNotice(null, { card: { ...NOTICE }, at: T0 + 3 * 60000, msg: null }).ring };
+      await rebuildHistory(s, 'pic', [ask, answer, tool]);
+      const seen = s._normalizer.messages.map((m) => (m.originKind === 'peer-message' ? 'notice' : m.role === 'assistant' ? m.status : m.role));
+      if (J(seen) !== J(['user', 'complete', 'notice', 'tool'])) bad.push(`a history made anew: ${seen.join(', ')}`);
+    } finally { table.claude = was; }
+    return bad;
+  };
+  const bad = await closes(MessageManager);
+  check(`an answer's text closes at the next record, once, whatever card was laid behind it: ${Object.keys(LAID).length} kinds, each before ${Object.keys(NEXT).length} kinds of record, and a history made anew (${bad.length} open)`, bad.length === 0, bad.join(' | '));
+}
+
 // ── 15. REBUILD parity from a rollout fixture: the wrapper copy (marker) and codex's rollout copy (text only) of one peer message, merged in BOTH timestamp orders — idle path (rollout first: codex writes at turn/start, the wrapper records after) and queued path (wrapper first: rollout copy appears when the queued turn runs) ──
 {
   const turnCtx = { timestamp: T(0), type: 'turn_context', payload: { turn_id: 't1', cwd: '/w', approval_policy: 'on-request', model: 'gpt-5' } };
