@@ -76,10 +76,10 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
       const jm = getJobs && getJobs();
       const job = jm && jm.ready !== false && typeof jm.jobByToken === 'function' ? jm.jobByToken(token) : null;
       if (!job) { const h = (jm && typeof jm.tokenHeldAnswer === 'function' ? jm.tokenHeldAnswer(token) : null); if (h) { res.status(h.status).json({ error: h.error, code: h.code }); return null; } res.status(401).json({ error: 'unknown job token', code: 'unauthorized' }); return null; }   // B-f276 (r3230's table): jobs.json held ⇒ the hold by name
-      const cid = (job.owner && job.owner.conversation && job.owner.conversation.id) || null;
-      let sid = null, s = null;
-      if (cid) for (const [id, x] of activeSessions) if (x && addressableId(x) === cid) { sid = id; s = x; break; }
-      return { sessionId: sid, session: s, conversationId: cid, host: job.hostId || null };
+      let sid = null, s = null; const now = require('../server/groups-hold.js').ownerNow(job), lost = require('../server/groups-hold.js').ownerUnread(job);   // row B-34bd: whose live session the job is lent, and whose designs are its own, by what its conversation is called now
+      if (lost) { res.status(lost.status).json({ error: lost.error, code: lost.code }); return null; }
+      if (now) for (const [id, x] of activeSessions) if (x && addressableId(x) === now) { sid = id; s = x; break; }
+      return { sessionId: sid, session: s, conversationId: now, host: job.hostId || null };
     }
     if (!token.startsWith('vsst_')) { res.status(401).json({ error: 'missing session token', code: 'unauthorized' }); return null; }
     for (const [id, s] of activeSessions) if (s && sameToken(token, s.agentToken)) return { sessionId: id, session: s, conversationId: addressableId(s), host: s.host || null };
@@ -264,9 +264,9 @@ function registerDesignRoutes(app, { design, activeSessions, getJobs = () => nul
   });
   app.get('/api/agent/designs', (req, res) => {
     const a = agentCaller(req, res); if (!a) return;
-    if (!a.sessionId && !a.conversationId) return res.json({ designs: [] });   // a caller with no scope sees nothing (no all-designs oracle)
+    if (!a.sessionId && !a.conversationId) return res.json({ designs: [] });   // a caller with no scope sees nothing (no all-designs oracle); neither does a scope that is absent widen the other: a job whose conversation is not running asked the list for everything
     if (design.heldWords && design.heldWords()) return res.status(503).json({ error: design.heldWords(), code: 'designs_unread', unread: design.heldWords(), designs: [] });   // r3193 MUST (3): never «no designs in this conversation yet» from a held list
-    const rows = [...design.list(a.sessionId ? { sessionId: a.sessionId } : {}), ...(a.conversationId ? design.list({ conversationId: a.conversationId }) : [])];
+    const rows = [...(a.sessionId ? design.list({ sessionId: a.sessionId }) : []), ...(a.conversationId ? design.list({ conversationId: a.conversationId }) : [])];
     const seen = new Set();
     res.json({ designs: rows.filter((d) => (seen.has(d.id) ? false : seen.add(d.id))).map((d) => ({ ...design.agentRow(d), page: design.pageOf(d.host, d.dir) })), ...(design.pagesHeldWords && design.pagesHeldWords() ? { pagesUnread: 'pages_unread' } : {}) });   // r3139 MUST 2: a design shown with no page is UNREAD while the list is held — the mark the home's has
   });

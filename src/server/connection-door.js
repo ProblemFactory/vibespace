@@ -26,7 +26,7 @@ const CM = require('../connection-model.js');
 const SS = require('../secret-shapes.js');
 const R = require('../window-reach.js');
 const PRINCIPAL = require('../browser-job-principal.js');
-const { addressableId, liveForkPending } = require('../claude-lock-capture.js');
+const { addressableId, liveForkPending, waitingForkOf } = require('../claude-lock-capture.js');
 const { sameToken } = require('../pairing-token.js');
 
 const DOOR = 'connection';
@@ -74,7 +74,8 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
       return no('session_token_required', 'unknown job token');
     }
     if (!PRINCIPAL.isRunningJob(job)) return no('job_not_running', 'this job is not running');
-    const cid = PRINCIPAL.ownerConversationOf(job);
+    const cid = require('./groups-hold.js').ownerNow(job), unread = require('./groups-hold.js').ownerUnread(job);   // row B-34bd: what the job's conversation is called now, or why that is not known
+    if (unread) return { ok: false, code: unread.code, error: unread.error, httpStatus: unread.status };
     if (!cid) return no('job_no_owner', 'this job belongs to no conversation');
     for (const [id, s] of activeSessions) if (addressableId(s) === cid) return { s, id, job: { id: String(job.id) } };
     return no('owner_not_running', 'this job\'s conversation is not running on this VibeSpace');
@@ -87,7 +88,7 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
       try { const gs = groupsOf(s, id) || []; groupIds = gs.map((g) => String(g && typeof g === 'object' ? g.id : g)); if (gs.unread) groupsUnreadable = true; } catch { groupsUnreadable = true; }
     }
     if (!groupsUnreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(String); } catch { groupsUnreadable = true; } }
-    return { conversationKeys: keys.map(GM.keyFromSessionKey).filter(Boolean), groupIds, inheritedGroupIds, groupsUnreadable, forkPending: !!liveForkPending(s) };
+    return { conversationKeys: keys.map(GM.keyFromSessionKey).filter(Boolean), groupIds, inheritedGroupIds, groupsUnreadable, forkPending: !!liveForkPending(s), forkOf: waitingForkOf(s) };   // row B-34bd: + a waiting fork's source, for a list that leaves that one out
   }
   /** THE VERDICT (r10733 law 1: at every call, failing closed) → { ok, row } | a refusal */
   function judge(connectionId, c) {

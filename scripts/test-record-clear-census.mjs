@@ -104,7 +104,7 @@ const STORE_FILES = [
   { token: 'task-groups.json', owners: ['src/task-groups.js'], inPlace: ['src/server/migrations.js', 'src/server/home-rename.js', 'src/server/grants-migration.js'] },   // migrations: dormant plan archival; src/server/home-rename.js (B-8033, out of server.js): the home-rename rewrite of paths; grants-migration: 2026-10-grants-unify READS a group's outside visibility (writes only data/grants.json)
   { token: 'user-todos.json', owners: ['src/user-todos.js'], inPlace: ['src/server/migrations.js'] },                 // migrations: a presence check
   { token: 'session-status.json', owners: ['src/session-status.js'], inPlace: [] },
-  { token: "'jobs.json'", owners: ['src/jobs.js'], inPlace: [] },
+  { token: "'jobs.json'", owners: ['src/jobs.js'], inPlace: ['src/server/migrations.js'] },   // row B-34bd: the one-shot repair of the member lists READS each job's owner once (its id, when it was made, the groups its start named, the job's name for the one notice), never a record's words
   { token: 'jobs-archive.json', owners: ['src/jobs.js'], inPlace: [] },
   { token: 'job-notifications.json', owners: ['src/jobs.js'], inPlace: [] },
   { token: 'job-notifications-read', owners: ['src/jobs.js'], inPlace: ['src/timed-sync.js'] },   // 主开发 r9287 (B-574d unit 1 (f), lane bl-jobs): the store writer's timing row 'jobs-spill.write' names the folder as its LABEL (the slow-write words) — it reads and writes nothing there; the spill's one writer is jobs.js's own store

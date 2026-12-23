@@ -410,7 +410,10 @@ for (const [tag, [, , leg, what]] of Object.entries(PATCHES)) {
   // no declaration before the call, a literal holding a spread (`{ ...facts }`), or any other expression in the facts' place
   // is UNSEEN — a red, never a pass; a default parameter (`facts = {}`) is a definition.
   // → { facts } (text holding a cwd) · { unseen } · null (no cwd handed: a key-only ask, a definition)
-  const litOf = (x, via) => (/\.\.\./.test(x) ? { unseen: `${via || 'a literal'} holds a spread` } : /\bcwd\b/.test(x) ? { facts: x, via } : null);
+  // ONE spread is read (row B-34bd): `...groupName`, the name a resumed conversation has already (src/ws-create.js: its declaration holds a session key or nothing,
+  // never a folder or a machine); what stands beside it is judged as before
+  const NAME_ALONE = /const groupName = data\.resume && data\.resumeId && !data\.fork \? \{ sessionKey: `\$\{backend\}:\$\{data\.resumeId\}` \} : \{\};/.test(fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'));
+  const litOf = (x0, via) => { const x = NAME_ALONE ? x0.replace(/^(\{?\s*)\.\.\.groupName, /, '$1') : x0; return /\.\.\./.test(x) ? { unseen: `${via || 'a literal'} holds a spread` } : /\bcwd\b/.test(x) ? { facts: x, via } : null; };
   const factsOf = (t, name, a, at = t.length) => {
     const x = argsOf(a)[name === 'stampGroupCap' || name === 'grantMemberIds' ? 1 : 0] || '';
     if (x.startsWith('{')) return litOf(x);

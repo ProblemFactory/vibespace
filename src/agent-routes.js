@@ -2034,9 +2034,9 @@ function msgCaller(req, res) {
     if (!cid) { res.status(409).json({ error: 'this job has no owner conversation to speak for — run vibespace-msg from a conversation', code: 'job-token' }); return null; }
     // the owner's LIVE session (if any) lends its Task Groups to reach; a job
     // whose owner is not running still posts into groups it already has
-    let s = null, id = null;
+    let s = null, id = null; const now = require('./server/groups-hold.js').ownerNow(job);   // row B-34bd: what that conversation is called now (its message groups name it by `cid` still)
     // verify r4: a PENDING FORK carrying the owner's id is never the session lent (its groups are the fork's)
-    for (const [tid, t] of activeSessions) if ((t.claudeSessionId || t.backendSessionId) === cid && !liveForkPending(t)) { s = t; id = tid; break; }
+    if (now) for (const [tid, t] of activeSessions) if ((t.claudeSessionId || t.backendSessionId) === now && !liveForkPending(t)) { s = t; id = tid; break; }
     return { job, cid, s, id, myGroups: s ? _myGroupIds(s, id) : [] };
   }
   const hit = agentSession(req, res);
@@ -3070,7 +3070,9 @@ const pageAuth = (req, res) => {
     const jm = getJobs && getJobs();
     const job = jm && jm.ready ? jm.jobByToken(token) : null;
     if (!job) { const h = (jm && typeof jm.tokenHeldAnswer === 'function' ? jm.tokenHeldAnswer(token) : null); if (h) { res.status(h.status).json({ error: h.error, code: h.code }); return null; } res.status(401).json({ error: 'unknown job token' }); return null; }   // B-f276 (r3230's table)
-    return { sessionId: null, conversationId: (job.owner && job.owner.conversation && job.owner.conversation.id) || null, hostId: job.hostId || null, jobId: job.id }; // the job's OWNER conversation (jobs.js shape) — review-caught
+    const lost = require('./server/groups-hold.js').ownerUnread(job); if (lost) { res.status(lost.status).json({ error: lost.error, code: lost.code }); return null; }
+    const cid = require('./server/groups-hold.js').ownerNow(job);
+    return { sessionId: null, conversationId: cid, hostId: job.hostId || null, jobId: job.id, renamed: cid !== require('./browser-job-principal.js').ownerConversationOf(job) }; // the job's OWNER conversation (jobs.js shape) — review-caught; row B-34bd: by what it is called now, whose pages it may list, take down or open
   }
   const hit = agentSession(req, res);
   if (!hit) return null;
@@ -3121,7 +3123,7 @@ const ownPage = (a, ref) => {
   const m = /(?:^|\/p\/)(pg[a-z0-9]{10})(?=$|[/?#])/.exec(r);
   const key = `${a.hostId || 'local'}:${r}`;
   const page = m ? mine.find((p) => p.id === m[1]) : mine.find((p) => p.srcKey === key);
-  if (!page) return { code: 404, error: `no page ${JSON.stringify(r.slice(0, 300))} among the pages this conversation published — \`vibespace-page list\` shows them` };
+  if (!page) return { code: 404, error: `no page ${JSON.stringify(r.slice(0, 300))} among the pages this conversation published — \`vibespace-page list\` shows them${a.renamed ? '. A page published before this job\'s conversation got another id is not among them: publish the same file again, and it is' : ''}` };
   return { publishedPages, page };
 };
 app.post('/api/agent/pages/unpublish', (req, res) => {
@@ -3177,7 +3179,7 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
     mayRead: b.mayRead, // B-3992: `--may-read <job>,<job>` / `siblings` — the jobs the new job may READ (the engine resolves them against this conversation's own)
     owner: {
       conversation: a.caller.conversationId ? { id: a.caller.conversationId } : null,
-      sessionId: a.sessionId, sessionCreatedAt: a.session.createdAt || 0,
+      sessionId: a.sessionId, sessionCreatedAt: a.session.createdAt || 0, madeAt: Date.now(),   // row B-34bd: which conversation this id names (task-membership ownerSince)
       createdBy: 'agent', groupsSnapshot: [...a.caller.groups],
       // G9's follow (主开发 r12393): the owner's folder and machine at the job's making — the live road's own inputs — so a stopped or
       // removed owner's job is judged in the groups that hold its folder (src/server/mounts-plugins-wiring.js stoppedOwnerTasks)

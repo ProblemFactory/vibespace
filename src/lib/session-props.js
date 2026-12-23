@@ -328,7 +328,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   // whole moved at every carried fact the window never draws (a working conversation's steps, several a turn: `todo`) and drew the
   // window whole each time. The census (scripts/test-record-clear.mjs) holds this list to those reads, both ways: a field read with no
   // place here is red, and so is one here that no read carries
-  const SIG_FIELDS = ['agentKind', 'agentNickname', 'agentRole', 'auth', 'autoAllowed', 'backend', 'backendSessionId', 'browserCap', 'browserFact', 'browserKey', 'claudeSessionId', 'cpuNice', 'cwd', 'effort', 'effortOrigin', 'fileCheckpoints', 'host', 'hostName', 'mode', 'modelOrigin', 'name', 'outputStyle', 'pid', 'poolPin', 'sessionId', 'spawnModel', 'startedAt', 'status', 'webuiId', 'webuiMode', 'webuiName', 'worktree', 'worktreePath'];
+  const SIG_FIELDS = ['agentKind', 'agentNickname', 'agentRole', 'auth', 'autoAllowed', 'backend', 'backendSessionId', 'browserCap', 'browserFact', 'browserKey', 'claudeSessionId', 'cpuNice', 'cwd', 'early', 'effort', 'effortOrigin', 'fileCheckpoints', 'host', 'hostName', 'mode', 'modelOrigin', 'name', 'outputStyle', 'pid', 'poolPin', 'sessionId', 'spawnModel', 'startedAt', 'status', 'webuiId', 'webuiMode', 'webuiName', 'worktree', 'worktreePath'];
   let lastViewSig = null;
   const viewSig = () => {
     const s = findSession();

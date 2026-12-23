@@ -34,7 +34,32 @@ function memberNames(activeSessions, sessionStatusKey) {
   };
 }
 
-/** → { tasks, taskFanout } — `exitProxy`, `channelsWiring`, `sessionStatus`, `mounts` are getters (server.js defines them later) */
+/** row B-34bd, THE ONE WORD ON A CONVERSATION THAT HAS NO ID OF ITS OWN YET (task-membership earlyFact), asked by BOTH lists of the live conversations: the one
+ *  every page is sent (server.js activeSessionsPayload) and GET /api/active, which a page reads as it puts its windows back (主开发 r16098 (2): without it
+ *  there a stopped source's window took its waiting fork, and what was typed as a reply to the source began a turn in the fork). `page` false: the caller
+ *  is no person's page (a credential): it is told that a fork waits, never the groups a start named. → earlyFact's answer, undefined where there is none */
+function earlyIn(tasks) {
+  const { liveForkPending } = require('../claude-lock-capture.js'), { earlyFact } = require('../task-membership.js');
+  return (s, id, { page = true } = {}) => { const e = earlyFact(s, liveForkPending(s), (g) => tasks.outOfStart(g, `webui:${id}`)); return !e ? undefined : page ? e : e.fork ? { fork: true } : undefined; };
+}
+
+/** row B-34bd: a session of another machine is back under a new live name (boot-restore onReadopted): what was done to it before it had an id of its own follows
+ *  it, once the groups are read */
+const readoptedIn = (tasks) => (was, id) => { tasks.whenWhole(() => { tasks.rekeyConversation(`webui:${was}`, `webui:${id}`).tell(); }); };
+
+/** row B-34bd: A JOB'S OWNER as the doors ask it (groups-hold ownerNow) → the bare id its conversation has now, or null. While the store is held unread what an old id
+ *  became is not known (it reads EMPTY then, and the old id would be lent as it is): sure is the very live session the job was made in, by its name here and its
+ *  beginning, while it still carries that id; any other job's owner is not known, and the doors say so (ownerUnread) */
+function ownerIn(tasks, activeSessions) {
+  const { addressableId } = require('../claude-lock-capture.js');
+  return (cid, owner) => {
+    if (!tasks.isHeldUnread()) return tasks.ownerIdNow(cid, owner);
+    const s = owner && owner.sessionId && owner.sessionCreatedAt ? activeSessions.get(owner.sessionId) : null;
+    return s && Number(s.createdAt) === Number(owner.sessionCreatedAt) && addressableId(s) === cid ? cid : null;
+  };
+}
+
+/** → { tasks, taskFanout, earlyOf } — `exitProxy`, `channelsWiring`, `sessionStatus`, `mounts` are getters (server.js defines them later) */
 function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRouter, serverSetting, sessionStatusKey, dataDir, exitProxy, channelsWiring, sessionStatus, mounts, userTodos = () => null, hosts = () => null }) {
   // ── Task Groups (岗位; task system — docs/design-task-system.md + refactor) ──
   // data/task-groups.json is AUTHORITATIVE for everything the board renders (the
@@ -70,6 +95,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
     },
     hostRealOf: (hostId, cwd) => { const h = hosts(); if (h && !h.onRealCwdsMoved) h.onRealCwdsMoved = (pairs, hostId) => tasks.hostRealMoved(pairs, hostId); return h && typeof h.realCwdOf === 'function' ? h.realCwdOf(hostId, cwd) : null; },   // B-16d7: another machine's own real folder (its discovery's R fact); a moved one re-judges its groups
   });
+  require('./groups-hold.js').setOwnerNow(ownerIn(tasks, activeSessions));   // row B-34bd: whose live session a job is lent
   require('./groups-hold.js').setHeld(() => tasks.isHeldUnread());   // THE STORE HELD UNREAD (lane bl-windows): the hub's fact the roster doors hand their verdicts
   const taskFanout = require('./task-fanout.js').create({ list: () => tasks.list(), send: (json) => wss.clients.forEach((c) => { if (c.readyState === WS_OPEN) { try { c.send(json); } catch {} } }) }); // lane task-group-fanout: the ONE tasks-updated broadcaster ({epoch, base, seq} — a client off `base` re-fetches)
   // B-fcc7 (read 6): a TASK.md skipped while a machine's pull folder was away (isPathShadowed) is written once the pull is up again —
@@ -82,7 +108,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   require('../copied-from.js').onIdChange((ev) => followIdChange(ev, { activeSessions, grants: grants || require('./grants-store.js').store(), tasks,
     sessionStatus: live(sessionStatus), userTodos: live(userTodos),
     keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
-  return { tasks, taskFanout };
+  return { tasks, taskFanout, earlyOf: earlyIn(tasks), readopted: readoptedIn(tasks) };
 }
 
 /** each conversation a group change took off a kept browser hears it at its next message (layer ②, zero billed turns) — the PATCH's own
@@ -117,15 +143,15 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   // r11427 (2): a store HELD at the change keeps the old key now and MOVES AT ITS OWN LIFT, once (the Task Groups' onLift, the To-do
   // list's whenRead), said in one more journal line then; the grants moved already, so the groups follow them at the lift
   const atLift = (what, wait, move) => { try { wait(() => { try { log(`${head}: once ${what} read again, moved ${move()}`); } catch (e2) { log(`${head}: ${what} read again and did not move (${codeOf(e2)})`); } }); return true; } catch { return false; } };
-  let from = null, to = null;
+  let from = null, to = null; const at = Date.now();   // row B-34bd: when the id changed, also for a store that hears of it at its lift
   if (v.go && (tasks || sessionStatus || userTodos)) { try { from = keyOf(e.session, e.oldId); to = keyOf(e.session, e.newId); } catch (err) { notMoved.push(`the keyed stores (${codeOf(err)})`); } }
   if (v.go) {
     let g = null;
     if (tasks && from && to) {
-      try { g = tasks.rekeyConversation(from, to); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; n.left = g.left || 0; }
+      try { g = tasks.rekeyConversation(from, to, { at }); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; n.left = g.left || 0; }
       catch (err) {
         const later = err && err.code === 'TASK_GROUPS_UNREAD' && typeof tasks.onLift === 'function'
-          && atLift('the Task Groups', (fn) => { const off = tasks.onLift(() => { off(); fn(); }); }, () => { const r = tasks.rekeyConversation(from, to); r.tell(); return `${r.memberships} group memberships${leftWords(r.left)}, ${r.backlog} backlog rows, ${r.log} log lines`; });
+          && atLift('the Task Groups', (fn) => { const off = tasks.onLift(Object.assign(() => { off(); fn(); }, { first: true })); }, () => { const r = tasks.rekeyConversation(from, to, { at }); return `${r.memberships} group memberships${leftWords(r.left)}, ${r.backlog} backlog rows, ${r.log} log lines`; });
         notMoved.push(`Task Groups (${codeOf(err)}${later ? ', moves when it reads' : ''})`);
       }
     }
@@ -234,7 +260,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   // name, so by the name alone «Remove» on the fork took the source out. Without it (a stopped row, an agent) the name decides; the store reads
   // any spelling of it. `fork`: that row was a fork still showing its source's name — once its session is gone nothing here can name it, and the
   // name would mean the source: refused (`row_ended`), nothing written. `start` (a live session's id): the page's own late add of a conversation it started in the group — it lands where
-  // nobody took it out since that start was asked, and is no failure where somebody did (`takenOut`).
+  // no person took it out, and no agent since that start was asked, and is no failure where somebody did (`takenOut`).
   const { memberNameOf } = require('../claude-lock-capture.js'), { startAskedAt } = require('../task-membership.js');
   const memberPress = (req) => {
     const b = req.body || {}, bearer = !!require('../write-origin.js').pressBearer(req.headers), live = (id) => (typeof id === 'string' && id && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(id) : null) || null;
@@ -424,4 +450,4 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
   return { syncRemoteGroupCtx, ctxGroupsOf, scheduleCtxSync, remoteCtxBaseFor };
 }
 
-module.exports = { tellBrowserEnded, followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange, memberNames };
+module.exports = { tellBrowserEnded, followGroupDeletes, GROUP_DELETE_SIGNALS, createStore, mountRoutes, ctxSync, followIdChange, memberNames, earlyIn, ownerIn, readoptedIn };

@@ -889,7 +889,7 @@ console.log('§2c the addressing-read census (r7): every raw "which session carr
   // 'harmless' = it does not name/bill/grant/record on the parent (display, a shared read, a user-explicit
   // stale-id fallback, or the real-usage odometer which keys the pool MEMBER by webuiId, not by the cid).
   const TABLE = [
-    { file: 'src/agent-routes.js', needle: '=== cid && !liveForkPending(t)', verdict: 'predicate', why: '_msgEndpoints finder — a pending fork is excluded by !liveForkPending on the same line (r4)' },
+    { file: 'src/agent-routes.js', needle: '=== now && !liveForkPending(t)', verdict: 'predicate', why: '_msgEndpoints finder — a pending fork is excluded by !liveForkPending on the same line (r4)' },
     { file: 'src/server/jobs-wiring.js', needle: '=== ownerCid', verdict: 'harmless', why: 'display name only; ownerCid is the job\'s OWN owner conversation, recorded fork-aware at create via jobsCaller (r5)' },
     { file: 'src/server/jobs-wiring.js', needle: '=== cid) { sessName = s.name', verdict: 'harmless', why: 'display name only (B-dfb4; B-6721: the «notices wait» item, the same read): the dropped-notifications notice is FILED under claude:<cid> — the conversation whose stash overflowed; the live session found here only names it in For you' },
     { file: 'src/server/mounts-plugins-wiring.js', needle: 'if (s && cid && (s.backendSessionId || s.claudeSessionId) === cid) return true', verdict: 'harmless', why: 'lane vault-run-door liveOf — a READ: is the conversation that asked a run card still running (an Allow for an ended one runs nothing); a pending fork sharing the cid only keeps that answer alive — it names, bills, grants and records nothing' },

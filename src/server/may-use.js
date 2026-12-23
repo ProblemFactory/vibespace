@@ -25,6 +25,7 @@
  * create({...}) → { factsOf(key, {webuiId}), viewFor(key, {webuiId}), mount(app) }; GET /api/may-use?key=<sessionKey>[&webuiId=]
  */
 const M = require('../may-use-model.js');
+const { waitingForkOf } = require('../claude-lock-capture.js');   // row B-34bd: a waiting fork's source, for a list that leaves that one out
 const VJ = require('../vault-job.js');
 const BUDGET_MS = 50;
 /** B-5b8a (主开发 r7479): CAN THIS CONVERSATION MEET THE SIGN-IN NOTICE AT ALL — its backend's harness declares the notice's hook
@@ -92,7 +93,7 @@ function create({
     // that cannot be read is unreadable too, never «no parents»
     let inheritedGroupIds = [];
     if (!groupsUnreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groups.map((g) => g.id)) || []).map(str); } catch (e) { groupsUnreadable = true; log(`[may-use] ${key}: the Task Groups' parents could not be read (${e && e.message}) — group grants said «unknown»`); } }
-    return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, browserKey: bk, conversationKeys, sessionKeys, groups, groupIds: groups.map((g) => g.id), inheritedGroupIds, groupsUnreadable,
+    return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, forkOf: live ? waitingForkOf(s) : null, browserKey: bk, conversationKeys, sessionKeys, groups, groupIds: groups.map((g) => g.id), inheritedGroupIds, groupsUnreadable,
       remote: !!(s.hostId || s.host), host: str(s.hostId || s.host) || null, noAgent: !!noAgentOf(backend), backend,
       // B-5b8a: the «SSH keys» row is drawn where the notice applies — a harness carrying its hook, on this hub's own machine; B-1bdf
       // unit 2a (主开发 r9179): on a PAIRED machine ONLY from that machine's own register receipt (s._noticeThere, kept by the dial / ssh
@@ -105,7 +106,7 @@ function create({
   function answersOf(f) {
     const answers = [], parts = {};
     let accounts = [];
-    const doorFacts = { cid: f.cid, conversationKeys: f.conversationKeys, sessionKeys: f.sessionKeys, groupIds: f.groupIds, inheritedGroupIds: Array.isArray(f.inheritedGroupIds) ? f.inheritedGroupIds : [], groupsUnreadable: f.groupsUnreadable };
+    const doorFacts = { cid: f.cid, conversationKeys: f.conversationKeys, sessionKeys: f.sessionKeys, groupIds: f.groupIds, inheritedGroupIds: Array.isArray(f.inheritedGroupIds) ? f.inheritedGroupIds : [], groupsUnreadable: f.groupsUnreadable, ...(f.forkOf ? { forkOf: f.forkOf } : {}) };
     const part = (which, door, fn) => {
       const t0 = process.hrtime.bigint();
       try { const r = fn(); if (Array.isArray(r)) answers.push(...r); }

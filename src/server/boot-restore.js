@@ -2809,7 +2809,7 @@ async function readoptOrphanKeeperSessions() {
     session._normalizer.onOp((op) => broadcastToSession(session, id, { type: 'msg', sessionId: id, ...op }));
     activeSessions.set(id, session); oweRestoredPin(session);
     require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
-    try { onReadopted?.(orphanIdOf(f, meta), id); } catch (e) { console.warn(`[tasks] what was done to ${id} in its Task Groups before the restart did not follow it — ${(e && e.message) || e}`); }   // row B-34bd: a list may hold it by its session's old name
+    try { onReadopted?.(orphanIdOf(f, meta), id); } catch (e) { console.warn(`[tasks] what was done to ${id} in its Task Groups before the restart did not follow it (${String((e && (e.code || e.name)) || 'error').slice(0, 40)})`); }   // row B-34bd: a list may hold it by its session's old name
     closeRoad(orphanIdOf(f, meta));   // r10918: re-adopted — live again, under its NEW id (a remover keyed by the old one never meets it again)
     session._webuiId = id; // per-session pool link key (plan C) — the id the session is registered under
     session._spawnModel = meta.spawnModel || null; session._pickedModel = meta.pickedModel || null; session._pickedModelAt = meta.pickedModelAt || 0; Object.assign(session, require('./model-ask.js').hydratedFacts(meta)); session._servedViaFallback = restoredFallback(meta); // plan C model ladder survives restarts — and so does the classifier reroute (r3 §7)

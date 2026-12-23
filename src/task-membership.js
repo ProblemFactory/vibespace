@@ -151,7 +151,7 @@ function memberNames(list, nameOf) {
 // from group» took it off the list alone: a conversation started there, or found by its folder, was counted in by every reader (the
 // context it is sent, who may write to it, every grant of the group, its jobs) while the person's board showed it out. So a group
 // keeps WHO WAS TAKEN OUT, `left`: [{ k: its session key, by, at, was?: its names before an id change }].
-//   by = 'person'   a person's press. Only a person puts the conversation back (a start of it into the group that came LATER is one).
+//   by = 'person'   a person's press. Only a person puts the conversation back, by adding it; a later start of it does not (leftWithout).
 //        'agent'    a conversation the person named «Group manager». An agent's own add, or a person's, puts it back.
 //        'archive'  the conversation was set aside. It is out of the list and of the group it was started in; its folder still finds it.
 //        'update'   nobody pressed since the update that began to keep this list: the board had shown the conversation out of the group it was
@@ -175,6 +175,52 @@ function leftMarks(raw) {
   }
   return out;
 }
+// WHAT A CONVERSATION IS CALLED NOW (主开发 r16098 (1)). A resume that copies a conversation gives it a new id, and a job made before that keeps the old one for
+// good: it is asked about by it. Whoever was taken out FIRST and changed its id THEN has a mark that carries both (`was`); the other way round nothing named
+// the old id, for a listed member has no mark, and the job kept the group's rights. So the store keeps what each such id became, and when:
+//   later = { a name: [[the name of the conversation that went on from it, the time of the change]] }   (the earliest first, bounded; `webui:<id>` is nobody's name)
+// A JOB'S OWNER goes by the name its conversation has now (laterName, task-groups ownerNames). The old id stays in the list of conversations and may be opened
+// again, as a conversation of its own: a press on the one that went on is not about that one, so no mark takes its name, and a job it makes is its own. The two
+// are told apart by TIME (ownerSince): a job keeps when it was made (`owner.madeAt`; one of an earlier version when its owner's session began), and a job made
+// after the change is one of the old id opened again. A schedule's runs carry the schedule's own.
+const LATER_MAX = 2000;
+const laterOf = (map, k) => (map && Array.isArray(map[k]) ? map[k].filter((e) => Array.isArray(e) && leftKey(e[0]) && Number.isFinite(e[1])) : []);
+const ownerSince = (owner) => Number(owner && owner.madeAt) || Number(owner && owner.sessionCreatedAt) || 0;
+/** the conversation called `from` is called `to` since `at`; `map` is written → was that news (told twice is none, unless it had come back to `from` meanwhile) */
+function laterMove(map, from, to, at) {
+  if (from === to || ![from, to].every((k) => leftKey(k) && !k.startsWith('webui:')) || !Number.isFinite(at)) return false;
+  const had = laterOf(map, from), last = had[had.length - 1];
+  if (last && last[0] === to && laterName(map, to, last[1]) !== from) return false;
+  map[from] = [...had, [to, at]].sort((a, b) => a[1] - b[1]); return true;
+}
+/** the bound: the changes of longest ago go → how many */
+function laterBound(map) {
+  const all = Object.keys(map).flatMap((k) => laterOf(map, k).map((e) => [k, e])), over = Math.max(0, all.length - LATER_MAX);
+  for (const [k, e] of all.sort((a, b) => a[1][1] - b[1][1]).slice(0, over)) { map[k] = map[k].filter((x) => x !== e); if (!map[k].length) delete map[k]; }
+  return over;
+}
+/** what the conversation that `key` named in a session begun at `since` is called now: the first change after that, then the first after THAT one (0: from the first on) */
+function laterName(map, key, since = 0) {
+  const met = new Set(); let now = key, t = Number.isFinite(since) ? since : 0;
+  for (;;) { const e = laterOf(map, now).find((x) => x[1] >= t && !met.has(x)); if (!e) return now; met.add(e); [now, t] = e; }
+}
+/** …and the ids that changed before this was kept: every record says which ones its conversation was copied from (`was`), and when its session began (`at`): the change
+ *  came after that, and before any later session of the old id. An old id that a session begun BEFORE it still has is an original that lives on beside its
+ *  copy; one that a list still holds, where the new one is not and was not started, is a member by itself (`groups` = [{ id, sessions }]) → { map: a new one, moved } */
+function laterSeed(map, records, groups = []) {
+  const out = { ...(map || {}) }, own = new Map(), lists = groups.map((g) => ({ id: g.id, ids: new Set((Array.isArray(g.sessions) ? g.sessions : []).map(conversationOf)) })); let moved = false;
+  for (const r of records) if (r && r.key) { const c = conversationOf(r.key), at = r.at || 0; if (!own.has(c) || at < own.get(c)) own.set(c, at); }
+  for (const r of records) if (r && r.key && !r.borrowed) {
+    const program = r.key.slice(0, r.key.indexOf(':') + 1), now = conversationOf(r.key), at = r.at || 0;
+    for (const w of r.was || []) {
+      const k = w.startsWith(program) ? w : program + w, c = conversationOf(k);
+      if ((own.has(c) && own.get(c) <= at) || laterOf(out, k).some((e) => e[0] === r.key) || lists.some((g) => g.ids.has(c) && !g.ids.has(now) && !(r.groups || []).includes(g.id))) continue;
+      if (laterMove(out, k, r.key, at)) moved = true;
+    }
+  }
+  laterBound(out);
+  return { map: out, moved };
+}
 /** `keys` leave: a mark each, the stronger stands, the later time of one strength; then the bound — the oldest archive marks go
  *  first, then the oldest of an agent, a person's last → { left, moved, dropped: [mark] } (dropped: the caller says it) */
 function leftWith(raw, keys, { by = 'person', at = 0 } = {}) {
@@ -194,13 +240,14 @@ function leftWith(raw, keys, { by = 'person', at = 0 } = {}) {
 }
 /** `keys` come back: the marks this act may lift go → { left, moved, held: [mark] } — held = the marks it may not lift: the caller
  *  refuses by name and adds nothing. by = 'person' lifts every mark; 'agent' (an agent's own add, an automation's) none of a person's;
- *  'start' (the person's start of the conversation in the group, landing once it has an id) and 'agent-start' (an automation's) lift
- *  only what is OLDER than that start (`since`): whoever took it out after it was started meant this run; 'unarchive' an archive's alone. */
+ *  'start' (a start of the conversation in the group, a person's or an automation's, landing once it has an id) none of a person's either, and of an
+ *  agent's only what is OLDER than that start (`since`): a conversation that has a person's mark was there before its start, so that start is a RESUME,
+ *  and a page that has not heard of the removal yet still names the group (主开发 r16098 (g)): adding it there again is an act of its own; 'unarchive' an archive's alone. */
 function leftWithout(raw, keys, { by = 'person', since = null } = {}) {
   const left = [], held = [], names = new Set(Array.isArray(keys) ? keys : []), ids = new Set([...names].map(conversationOf).filter(Boolean)); let moved = false;
   const asked = (k) => names.has(k) || ids.has(conversationOf(k));   // by the conversation, as sameConversation reads two names
   const older = (m) => Number.isFinite(since) && m.at < since;
-  const may = (m) => (by === 'person' ? true : by === 'agent' ? m.by !== 'person' : by === 'start' ? older(m) : by === 'agent-start' ? older(m) && m.by !== 'person' : by === 'unarchive' ? m.by === 'archive' : false);
+  const may = (m) => (by === 'person' ? true : by === 'agent' ? m.by !== 'person' : by === 'start' ? older(m) && m.by !== 'person' : by === 'unarchive' ? m.by === 'archive' : false);
   for (const m of leftMarks(raw)) {
     if (!leftNamesOf(m).some(asked)) { left.push(m); continue; }
     if (!may(m)) { held.push(m); left.push(m); continue; }
@@ -279,6 +326,7 @@ function bareNamer(groups, records) {
   const by = new Map(), add = (k) => { const id = conversationOf(k); if (leftKey(k) && !k.startsWith('webui:') && !id.startsWith('sess-') && !by.has(id)) by.set(id, k); };
   for (const r of Array.isArray(records) ? records : []) if (r && r.key) add(r.key);
   for (const t of Array.isArray(groups) ? groups : []) if (t && typeof t === 'object') for (const k of [...(Array.isArray(t.sessions) ? t.sessions : []), ...leftIndex(t.left).keys()]) if (typeof k === 'string' && k.includes(':')) add(k);
+  for (const r of Array.isArray(records) ? records : []) if (r && r.key && !r.borrowed) for (const w of r.was || []) add(w.includes(':') ? w : r.key.slice(0, r.key.indexOf(':') + 1) + w);   // an id it had before: the same program's
   return (id) => by.get(id) || claudeName(id);
 }
 /** A list took every entry as its writer spelled it. After the repair it says what the BOARD showed before it, and nobody the board showed as out comes in:
@@ -289,12 +337,12 @@ function bareNamer(groups, records) {
  *    what nobody can name stays as it was written; two spellings of one conversation become one
  *  …and whoever was STARTED in the group, has an id, and is not on its list was shown out, while every reader on the hub counted it in: out of its start
  *  from now on (a mark `update`). ONE EXCEPTION: the list still holds it by an EARLIER id, one its own record says it was copied from (`was`: a resume gave it a
- *  new id before the lists followed one). Nobody took that one out: it is listed by the id it has, beside the old entry. Nor is a job's owner out
- *  whose id is such an earlier one of a member: a job keeps the id its owner had. `owed` = the ids of the running ones whose start's own add is still to come
+ *  new id before the lists followed one). Nobody took that one out: it is listed by the id it has, beside the old entry. And a job's owner is
+ *  judged, and marked, by the name its conversation has now (`later`): a job keeps the id its owner had. `owed` = the ids of the running ones whose start's own add is still to come
  *  (an id that landed while the records were read): that add decides, no mark is written before it.
- *  `records` = [{ id: 'sess-…' | null, key: '<program>:<its own id>' | null, bare: a conversation's id alone (a job's owner), borrowed: a fork that still has
- *  its source's id, was: [earlier id], groups: [id] }] → { sessions, left, dropped, moved, named, gone: [entry], unnamed: [entry], out: [name], followed: [name] } */
-function repairedMembers({ id = '', sessions = null, left = null } = {}, { records = [], nameOf = () => null, at = 0, owed = null } = {}) {
+ *  `records` = [{ id: 'sess-…' | null, key: '<program>:<its own id>' | null, at: when its session began, bare: a conversation's id alone (a job's owner; `at` its session's), borrowed: a fork that still has
+ *  its source's id, was: [earlier id], groups: [id] }]; `later` = laterSeed's map → { sessions, left, dropped, moved, named, gone: [entry], unnamed: [entry], out: [name], followed: [name] } */
+function repairedMembers({ id = '', sessions = null, left = null } = {}, { records = [], nameOf = () => null, at = 0, owed = null, later = null } = {}) {
   const byId = new Map(); for (const r of records) if (r && r.id) byId.set(r.id, r);
   const marked = leftIndex(left), out = [], gone = [], unnamed = []; let named = 0;
   for (const k of Array.isArray(sessions) ? sessions : []) {
@@ -312,8 +360,8 @@ function repairedMembers({ id = '', sessions = null, left = null } = {}, { recor
   const shownOut = new Set(), followed = new Set(), ids = new Set(out.map(conversationOf)), markedIds = new Set([...marked.keys()].map(conversationOf));
   const startedHere = (r, bare) => r && !r.borrowed && !!r.bare === bare && (r.key || r.bare) && Array.isArray(r.groups) && r.groups.includes(id), waits = (c) => !!(owed && owed.has(c));
   for (const r of records) if (startedHere(r, false)) { const c = conversationOf(r.key); if (!ids.has(c) && !markedIds.has(c) && !waits(c)) ((r.was || []).some((w) => ids.has(w)) ? followed : shownOut).add(r.key); }
-  const older = new Set(); for (const r of records) if (r && r.key && !r.borrowed && (ids.has(conversationOf(r.key)) || followed.has(r.key))) for (const w of r.was || []) older.add(w);
-  for (const r of records) if (startedHere(r, true)) { const key = nameOf(r.bare) || `claude:${r.bare}`, c = conversationOf(key); if (!ids.has(c) && !markedIds.has(c) && !waits(c) && !older.has(c)) shownOut.add(key); }
+  const here = new Set([...ids, ...[...followed].map(conversationOf), ...markedIds]);
+  for (const r of records) if (startedHere(r, true)) { const key = laterName(later, nameOf(r.bare) || `claude:${r.bare}`, r.at), c = conversationOf(key); if (!here.has(c) && !waits(c)) shownOut.add(key); }
   for (const k of followed) { out.push(k); shownOut.delete(k); }
   const m = leftWith(left, [...shownOut], { by: 'update', at });
   return { sessions: out, left: m.left, dropped: m.dropped, marks: m.moved, moved: m.moved || named > 0 || gone.length > 0 || out.length !== (Array.isArray(sessions) ? sessions.length : 0), named, gone, unnamed, out: [...shownOut], followed: [...followed] };
@@ -356,5 +404,5 @@ const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
 module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
-  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
+  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSeed, ownerSince, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
   conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };

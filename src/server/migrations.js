@@ -67,6 +67,16 @@ const { normalizeCustomThemes } = require('../custom-theme-normalize.js');
 // that names the plugin its records move to (scripts/test-architecture.mjs §105 ENGINE_ID_ROWS) and the old CloakBrowser facts it
 // reads (§106): the provider id, the two retired settings rows, the licence row, where VibeSpace's own download unpacked.
 const CLOAK_PLUGIN_ID = 'vibespace.cloak-browser';
+// 2026-12-task-group-member-names (row B-34bd, 主开发 r16098 (c)): the ONE For-you notice of the jobs whose maker the repair counts out, by its key; how many are
+// named; how long a start's bind waits for the records' read (within)
+const JOBS_OUT_ITEM = '2026-12-task-group-member-names', JOBS_OUT_SHOWN = 8, RECORDS_BOUND_MS = 120000;
+const JOBS_OUT_WORDS = Object.freeze({
+  text: i18nKey('Background jobs that lost their Task Group\'s access with this update: {n}'),
+  why: i18nKey('Each was made by a conversation that was started in the group and that the group\'s list does not show: it was taken out, or it went on under another id. Such a job can no longer use the group\'s browser profiles and machines.'),
+  job: i18nKey('{job} — {group}'),
+  more: i18nKey('…and {n} more'),
+  back: i18nKey('To give it back, add that conversation to the group again. Where it went on under another id, have a conversation of the group make the job anew.'),
+});
 // round 3: the boot step the browser keeper's boot waits for — 2026-11-cloak-to-plugin when it runs STEPPED (its hash streams); null
 // = nothing to wait for. Read through beforeBrowserBoot() (src/server/mounts-plugins-wiring.js bootBrowserKeeper).
 let browserBootGate = null;
@@ -142,7 +152,9 @@ const CLOAK_PLUGIN_WORDS = Object.freeze({
 function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = null, channels = null, userTodos = null, desktopKeeper = null, browserKeeper = null, hosts = null, accounts = null, plugins = null, integrations = null, grants = null, note = null, tasks = null, usageHistory = null, settings = null,
   // 2026-11-cloak-to-plugin's measured build (CLOAK_OLD.measured): a SEAM for the suites only — a suite cannot ship the 200 MB
   // Chromium whose SHA-256 the base install stamped, so it hands the facts of the small file it plants
-  cloakMeasured = CLOAK_OLD.measured }) {
+  cloakMeasured = CLOAK_OLD.measured,
+  // the clock of the one bound below (`within`): a SEAM for the suites only
+  timers = { setTimeout, clearTimeout } }) {
   const dataDir = path.join(rootDir, 'data');
   const archiveDir = path.join(dataDir, 'archive');
 
@@ -1188,18 +1200,20 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
         if (!live && !(doc && doc.tasks)) return { groups: 0, via: 'file' };   // no store = nothing to do
         const aside = (gone) => membersAside(path.join(archiveDir, 'task-group-member-names.json'), gone);
         if (live && typeof tm.repairStarts === 'function') tm.repairStarts();
-        return sessionNames().then(async ({ records, torn }) => {
+        return within(sessionNames(), RECORDS_BOUND_MS, 'the reading of the session records').then(async ({ records, torn, jobs }) => {
           let n;
           if (live) n = await tm.repairMemberNames({ records, aside });
           else {
-            const all = Object.values(doc.tasks).filter((t) => t && typeof t === 'object'), nameOf = M.bareNamer(all, records), at = Date.now(), plan = all.map((t) => [t, M.repairedMembers(t, { records, nameOf, at })]);
+            const all = Object.values(doc.tasks).filter((t) => t && typeof t === 'object'), nameOf = M.bareNamer(all, records), at = Date.now(), later = M.laterSeed(doc.later, records, all), plan = all.map((t) => [t, M.repairedMembers(t, { records, nameOf, at, later: later.map })]);
             const gone = Object.fromEntries(plan.filter(([, r]) => r.gone.length).map(([t, r]) => [t.id, r.gone]));
             if (Object.keys(gone).length) aside(gone);
             for (const [t, r] of plan) if (r.moved) { t.sessions = r.sessions; if (r.left.length) t.left = r.left; else delete t.left; }
             n = M.repairCounts(plan.map(([, r]) => r));
-            if (n.groups) replaceSynced(f + '.tmp', f, JSON.stringify(doc, null, 2));
+            if (later.moved) doc.later = later.map;
+            if (n.groups || later.moved) replaceSynced(f + '.tmp', f, JSON.stringify(doc, null, 2));
           }
-          const rep = { ...n, records: records.length, ...(torn ? { torn } : {}), via: live ? 'store' : 'file' };
+          const jobsOut = live ? await sayJobsOut(tm, jobs) : 0;   // the file alone: no list a person reads
+          const rep = { ...n, records: records.length, ...(torn ? { torn } : {}), ...(jobsOut ? { jobsOut } : {}), via: live ? 'store' : 'file' };
           console.log('[migrate] task-group-member-names:', JSON.stringify(rep));
           return rep;
         }).finally(() => { if (live && typeof tm.repairEnds === 'function') tm.repairEnds(); });
@@ -1233,15 +1247,40 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
         if (!m || typeof m !== 'object' || Array.isArray(m)) { torn++; return; }
         const sock = file.replace(/\.json(?:\.orphan)?$/, ''), own = m.backendSessionId || m.claudeSessionId || null, borrowed = !!own && restoredForkPending(m);
         const id = (typeof m.webuiSessionId === 'string' && m.webuiSessionId) || (sock.startsWith('cw-') ? 'sess-' + sock.slice(3) : sock);
-        if (!records.has(id)) records.set(id, { id, key: own && !borrowed ? `${m.backend || 'claude'}:${own}` : null, borrowed, was: Array.isArray(m.copiedFrom) ? m.copiedFrom.filter((x) => typeof x === 'string' && x) : [], groups: spawnGroupIds(m) });   // the running one's record stands before its orphan
+        if (!records.has(id)) records.set(id, { id, key: own && !borrowed ? `${m.backend || 'claude'}:${own}` : null, at: Number(m.createdAt) || 0, borrowed, was: Array.isArray(m.copiedFrom) ? m.copiedFrom.filter((x) => typeof x === 'string' && x) : [], groups: spawnGroupIds(m) });   // the running one's record stands before its orphan
       });
     }
     const jobs = MR.jsonOf(await MR.readTextOff(path.join(dataDir, 'jobs.json'), 'data/jobs.json'), 'data/jobs.json'), owners = [];
     for (const j of Array.isArray(jobs) ? jobs : []) {
       const o = j && j.owner, bare = o && o.conversation && typeof o.conversation.id === 'string' ? o.conversation.id : '';
-      if (bare && Array.isArray(o.initialGroupIds) && o.initialGroupIds.length) owners.push({ id: null, key: null, bare, borrowed: false, was: [], groups: spawnGroupIds({ taskIds: o.initialGroupIds }) });
+      if (bare && Array.isArray(o.initialGroupIds) && o.initialGroupIds.length) owners.push({ id: null, key: null, bare, at: require('../task-membership.js').ownerSince(o), borrowed: false, was: [], groups: spawnGroupIds({ taskIds: o.initialGroupIds }) });
     }
-    return { records: [...records.values(), ...owners], torn };
+    return { records: [...records.values(), ...owners], torn, jobs: Array.isArray(jobs) ? jobs : [] };
+  }
+  /** row B-34bd (主开发 r16098 (i)): EVERY START'S BIND WAITS WHILE THE REPAIR READS ITS RECORDS (task-groups repairStarts), and a disk that never answers
+   *  would hold it for the hub's life. `p`, or after `ms` a refusal by name: the waiting ones go on (the runner tries again at the next start), and a read that comes
+   *  home later moves nothing, so what was bound meanwhile is never judged by records of before it */
+  function within(p, ms, what) {
+    let t = null;
+    return Promise.race([p, new Promise((_, no) => { t = timers.setTimeout(() => no(Object.assign(new Error(`${what} did not end within ${Math.round(ms / 1000)} s`), { code: MR.CODE })), ms); })]).finally(() => timers.clearTimeout(t));
+  }
+  /** row B-34bd (主开发 r16098 (c)): THE JOBS THE REPAIR TOOK THEIR GROUP'S ACCESS FROM ARE TOLD ONCE, where a person reads. Whoever made such a job was started in the
+   *  group and its list does not show that conversation: the hub cannot tell one a person took out from one whose id moved before ids were kept, so both are out. Told
+   *  from what STANDS (task-groups jobsLeftOut), so a run that ended before this step tells it at the next; an item there already, open or closed, is never filed again.
+   *  Nothing marked, nothing said. A list of For you that is not read yet refuses by name: the runner comes back at its read. → how many jobs */
+  async function sayJobsOut(tm, jobs) {
+    if (typeof tm.jobsLeftOut !== 'function') return 0;
+    const JM = require('../job-model.js'), again = (j) => (j.state === 'down' && j.desiredUp === true) || (j.kind === 'task' && j.state === 'interrupted' && ((j.runs || []).slice(-1)[0] || {}).cause === 'update_window');   // …which the start runs again (jobs.js _bootReplayOne)
+    const { jobs: out, unread } = await tm.jobsLeftOut(jobs.filter((j) => !!j && !j.cronParent && (JM.OWNED_LIVE.has(j.state) || again(j)))), n = out.length;
+    if (unread) console.log(`[migrate] task-group-member-names: ${unread} job(s) of a group with a folder that was not read yet could not be judged, and are not named`);
+    if (!n) return 0;
+    const store = liveTodos(); if (!store || typeof store.add !== 'function') return n;
+    if (typeof store.idsWhere === 'function' && (store.idsWhere((i) => i.sessionKey === 'task-groups' && i.itemKey === JOBS_OUT_ITEM) || []).length) return n;
+    const head = { key: JOBS_OUT_WORDS.text, params: { n } }, rest = out.length - JOBS_OUT_SHOWN;
+    const lines = [{ key: JOBS_OUT_WORDS.why }, ...out.slice(0, JOBS_OUT_SHOWN).map((x) => ({ key: JOBS_OUT_WORDS.job, params: { job: x.name, group: x.groups.join(', ') } })), ...(rest > 0 ? [{ key: JOBS_OUT_WORDS.more, params: { n: rest } }] : []), { key: JOBS_OUT_WORDS.back }];
+    store.add('task-groups', { origin: 'server', kind: 'notice', urgency: 'normal', by: 'system', sessionName: 'Task Groups', itemKey: JOBS_OUT_ITEM, text: jsFill(head), detail: lines.map(jsFill).join('\n'), i18n: { text: head, detail: lines, source: { key: i18nKey('Task Groups') } } });
+    if (typeof store.persisted === 'function' && !(await store.persisted())) throw Object.assign(new Error('user-todos.json: the notice of the jobs that lost their group\'s access is in memory and not on disk yet — the next start looks again'), { code: 'EVSNOTONDISK' });
+    return n;
   }
   /** MG1 (r2944) on the train (r3615): THE LIVE LIST STARTED OVER A FILE IT NEVER READ. The accounts list's own hold (heldThrows)
    *  covers a read that failed and torn bytes; it does not cover a start whose read answered «not there» while the file IS there by

@@ -334,7 +334,7 @@ console.log('⑥ B-06de: a Task Group folder row matches conversations of ITS OW
   const { anchored } = await import('./scratch.mjs');
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const COPIES = mutantCopies('tg-b06de', ROOT);
-  let rel = anchored(read('src/task-groups.js'), '      g.folders = this.memberFoldersOf(g.t);', '      g.folders = this.foldersOf(g.t);', 'the index rows');
+  let rel = anchored(read('src/task-groups.js'), '      g.paths = this.memberFoldersOf(g.t);', '      g.paths = this.foldersOf(g.t);', 'the index rows');
   rel = anchored(rel, 'dirs: () => this.memberFoldersOf(t) }', 'dirs: () => this.foldersOf(t) }', 'the walk rows');
   // row B-34bd: the machine check stands once now, in THE ONE QUESTION both ask (task-membership isMemberOf)
   const anyHost = COPIES.write('src/task-membership.js', anchored(read('src/task-membership.js'), 'g.dirs().some((f) => folderOnHost(f, hostId) && ', 'g.dirs().some((f) => ', 'the machine check'), 'any-host');

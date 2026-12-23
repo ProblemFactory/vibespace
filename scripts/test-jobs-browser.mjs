@@ -290,6 +290,14 @@ let BORN;
   // accept-fixes-jobs F5 (the acceptance of 2.369.202): BEFORE its first page verb, a job's status names the profile that verb lands on
   { const rs = await fetch(base + '/api/agent/browser/status', { headers: { Authorization: 'Bearer jbt_aaaa' } }); const j = await rs.json();
     ok(rs.status === 200 && gateOf(j.job) && gateOf(j.job.lands) && j.job.lands.profileId === pBank.id && gateOf(j.job.pin) && j.job.pin.profileId === pBank.id && j.job.lease === null && j.job.label === 'job daily reconcile', 'F5: a job\'s status BEFORE any page verb names the profile its next verb lands on (Bank — the owner\'s pin), the owner\'s pin and "no window yet" — it answered its bare handle\'s empty set ("no profile attached / pin: none")', j.job || j); }
+  // row B-34bd: its conversation went on under another id, and the old one is opened again as a conversation of its own that runs with the browser that id is bound to
+  // (and the other way round: the old one stopped, the one that went on runs with it): the job is lent none, never another conversation's. Where nobody runs with it, it has it still
+  { const GH = require('../src/server/groups-hold.js'), MB = mutantCopies('jobs-browser-bound', REPO), BRS = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'), NOW = 'conv-userW-1-now', keep = [...sessions];
+    const seen = async (route) => { const app2 = express(); app2.use(route.router); route.setup(RCTX); const s2 = await new Promise((r) => { const s = app2.listen(0, '127.0.0.1', () => r(s)); });
+      const at = async (now, running) => { GH.setOwnerNow(() => now); sessions.clear(); for (const id of running) sessions.set('w-' + id, { ...owner, claudeSessionId: id }); const rs = await fetch(`http://127.0.0.1:${s2.address().port}/api/agent/browser/status`, { headers: { Authorization: 'Bearer jbt_aaaa' } }), j = await rs.json(); return `${rs.status} ${j.code ? `${j.code}${/^another conversation is using the browser/.test(j.error) ? ' in use' : ''}` : (j.job && j.job.pin && j.job.pin.profileId === pBank.id ? 'bank' : 'another answer')}`; };
+      try { return [await at(NOW, ['conv-userW-1']), await at('conv-userW-1', [NOW]), await at(NOW, []), await at(NOW, [NOW])].join(' | '); } finally { GH.setOwnerNow(null); sessions.clear(); for (const [kk, v] of keep) sessions.set(kk, v); s2.close(); } };
+    const isNow = await seen(R), red = await seen(MB.load('src/routes/browser.js', anchored(BRS, '  if (inUse) return { refusal:', '  if (false) return { refusal:', 'a browser another one runs with'), 'a-browser-another-one-runs-with'));
+    ok(isNow === '409 no_browser_key in use | 409 no_browser_key in use | 200 bank | 200 bank' && red === '200 bank | 200 bank | 200 bank | 200 bank', 'row B-34bd: a stopped owner\'s bound browser is lent to its job only while no other conversation runs with it (RED, the binding taken as it is: the job browses in another conversation\'s browser)', { isNow, red }); }
   const r1 = await call('/api/agent/browser/resolve', 'jbt_aaaa', { argv: ['open', 'https://bank.test'] });
   const H = handleOf('jb-0000aaaa');
   ok(r1.status === 200 && gateOf(r1.j) && gateOf(r1.j.ok) && r1.j.job === true && r1.j.kind === 'attachment', 'a jbt_ resolve is ADMITTED (200, kind attachment, job:true) — it was 401 "missing session token" before', r1);
@@ -840,7 +848,7 @@ for (const c of CONTROLS) {
   ok(live.length === 1 && live[0] === 'T-g9a' && t.ids.length === 1 && t.ids[0] === 'T-g9a' && t.grant === 'admitted' && t.leaveOut === 'excepted',
     'G9: a job whose owner is STOPPED is judged in its owner\'s Task Group (found by the key the live road builds, under its harness\'s prefix) — a grant to that group ADMITS it; «everyone except that group» keeps it out', { live, ...t });
   const MG = mutantCopies('jobs-browser-g9', REPO), WSRC = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
-  const NOW_LINE = "const stoppedOwnerGroupIds = (tasks, cid, where = null) => { const at = where || {}, keys = ownerKeysOf(cid); if (!keys.length) return []; const ids = grantMemberIds(tasks, { sessionKey: keys[0], alsoKeys: keys.slice(1), cwd: at.cwd, hostId: at.hostId, initialGroupIds: at.initialGroupIds }), out = [...ids]; if (ids.unread) Object.defineProperty(out, 'unread', { value: true, enumerable: false }); return out; };";
+  const NOW_LINE = "const stoppedOwnerGroupIds = (tasks, cid, where = null, since = 0) => { const at = where || {}, spelled = ownerKeysOf(cid); if (!spelled.length) return []; const keys = typeof tasks.ownerNames === 'function' ? tasks.ownerNames(spelled, since) : spelled, ids = grantMemberIds(tasks, { sessionKey: keys[0], alsoKeys: keys.slice(1), cwd: at.cwd, hostId: at.hostId, initialGroupIds: at.initialGroupIds }), out = [...ids]; if (ids.unread) Object.defineProperty(out, 'unread', { value: true, enumerable: false }); return out; };";
   const r = judge(MG.load('src/server/mounts-plugins-wiring.js', anchored(WSRC, NOW_LINE, 'const stoppedOwnerGroupIds = (tasks, cid) => tasks.groupIdsForGrant({ sessionKey: cid });', 'G9: today\'s lines (the bare id asked)'), 'g9-bare'));   // stale-pins: kept — today's lookup, compiled back in as the red control
   ok(r.ids.length === 0 && r.grant === 'not_granted' && r.leaveOut === 'admitted',
     'G9 RED CONTROL (today\'s lines: the stopped road asks the bare id): the job is in no group — the group\'s grant REFUSES it and the leave-out ADMITS it (fails open)', r);
@@ -908,7 +916,7 @@ for (const c of CONTROLS) {
   ok(rd.ids.includes('T-fold') && !rd.ids.includes('T-row') && rd.grant === 'not_granted' && rd.leaveOut === 'admitted',
     'UNIT B RED (the record asked first — be9385ddc\'s order, over the REAL kept rows): the moved conversation\'s job is judged in its OLD folder\'s group — the group it is in now refuses it, its leave-out ADMITS it', rd);
   // RED: THE KEY-ONLY ROAD (record 4072): no folder asked at all
-  const NEW = "  const ids = stoppedOwnerGroupIds(tasks, cid, known || (init.length ? { initialGroupIds: init } : null));";
+  const NEW = "  const ids = stoppedOwnerGroupIds(tasks, cid, known || (init.length ? { initialGroupIds: init } : null), require('../task-membership.js').ownerSince(owner));";
   const R2 = MG2.load('src/server/mounts-plugins-wiring.js', anchored(WS, NEW, '  const ids = stoppedOwnerGroupIds(tasks, cid, null);', 'G9 follow: the key-only road'), 'g9f-key-only');   // stale-pins: kept — the key-only road (record 4072), compiled back in as the red control
   const ra = verdicts(await ask(R2, CID, recOwner, []), 'T-fold');
   ok(ra.ids.length === 0 && ra.grant === 'not_granted' && ra.leaveOut === 'admitted',
@@ -920,6 +928,12 @@ for (const c of CONTROLS) {
   await listed([]); let wRec = null, wHere = null; try { wRec = MPW.stoppedOwnerWhere(CID, { ...recOwner, hostId: MACH }); wHere = MPW.stoppedOwnerWhere(CID, recOwner); } finally { RS._noteSweepFacts(null); }
   await listed([row(CID, MOVED)]); let wShared = null; try { wShared = MPW.stoppedOwnerWhere(CID, { ...recOwner, hostId: MACH }); } finally { RS._noteSweepFacts(null); }   // r12505 M2: a hub row (no machine) beside a record that names one
   await listed([row(CID, '', MACH)]); let wEmpty = null; try { wEmpty = MPW.stoppedOwnerWhere(CID, recOwner); } finally { RS._noteSweepFacts(null); }   // r12518 A3: a row naming a machine, its folder EMPTY, beside a hub record with a folder
+  // row B-34bd: its conversation went on under another id since: the row of the name it has now is read; where the list has none, the job's own record — never the row of the id
+  // the job keeps, which is another conversation's, opened again, or a stale one
+  { const GH = require(path.join(REPO, 'src/server/groups-hold.js')), CNOW = '0c9a1e7e-0000-4000-8000-0000000009b4', at = (now) => { GH.setOwnerNow(now ? () => now : null); try { return (MPW.stoppedOwnerWhere(CID, recOwner) || {}).cwd; } finally { GH.setOwnerNow(null); } };
+    let folders = null, alone = null; await listed([row(CID, FOLD), row(CNOW, MOVED)]); try { folders = [at(CNOW), at(null)]; } finally { RS._noteSweepFacts(null); }
+    await listed([row(CID, FOLD)]); try { alone = at(CNOW); } finally { RS._noteSweepFacts(null); }
+    ok(folders[0] === MOVED && folders[1] === FOLD && alone === SUB, 'row B-34bd: a stopped owner whose id changed is judged in the folder its conversation has under its present name (RED, asked by the kept id: in the folder of the old one), and where the list has no such row by the job\'s own record, never in the old one\'s', { folders, alone }); }
   const RB = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
   ok(!!wRow && wRow.hostId === MACH && wRow.cwd === MOVED && !!wRec && wRec.hostId === MACH && !!wHere && wHere.hostId === null && !!wShared && wShared.hostId === MACH && wShared.cwd === MOVED && !!wEmpty && wEmpty.hostId === MACH && wEmpty.cwd === SUB
     && fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8').includes("      ownerWhereOf: (cid, owner = null) => stoppedOwnerWhere(cid, owner),"),
@@ -967,7 +981,7 @@ for (const c of CONTROLS) {
   // THE WIRE (the census option): the wiring's line, the route's call with job.owner, the cause said AFTER the lineage, a throw read unreadable
   const WIRE = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   ok(WIRE.split('tasksForConversation: (cid, owner = null) => { const tasks = getTasks ? getTasks() : null; return tasks ? stoppedOwnerTasks(tasks, cid, owner) : []; },').length === 2 && !/keptRowOf|keptSessions/.test(WIRE)
-    && RB.split('(ctx.tasksForConversation(cid, job.owner || null) || [])').length === 2 && RB.split('    if (raw.partial) partial = true;').length === 2
+    && RB.split('(ctx.tasksForConversation(kept, job.owner || null) || [])').length === 2 && RB.split('    if (raw.partial) partial = true;').length === 2
     && RB.split("inheritedTaskIds = (ctx.lineageOf(taskIds) || []).map(String); } catch { groupsUnreadable = true; } }\n  if ((keptUnread || partial) && !groupsUnreadable) groupsUnreadable = keptUnread ? (keptUnread === 'paused' ? 'conversation_list_paused' : 'conversation_list_unread') : 'job_folder_unknown';").length === 2
     && RB.split("    if (raw.keptUnread) keptUnread = raw.keptPaused ? 'paused' : true;").length === 2 && RB.includes('groupsUnreadable: unreadMark(f && f.groupsUnreadable),') && RB.includes('groupsUnreadable: unreadMark(f.groupsUnreadable) };')
     && RB.split('} catch (e) { taskIds = []; groupsUnreadable = true; }').length >= 2,

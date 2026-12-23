@@ -4741,6 +4741,7 @@ const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declare
   waitsNothing: i18nKey('Pool "{pool}": conversation "{title}" is not restarted for now — no account of the pool is placed for it, so nothing was ended and nothing was counted. The pool asks again on its next pass.'),   // r6742 (3): the wait's own words (no guard is asked on that branch)
   waitsEnd: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: its program could not be ended now. The pool asks again on its next pass.'),
   waitsTerminal: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits for a page that has it open (it runs in a terminal window). The pool asks again on its next pass.'),
+  waitsFork: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} waits: its fork “{fork}” still waits for its first message. Send the fork one, or end it; the pool asks again on its next pass.'),   // row B-34bd (主开发 r16098 (d))
   notFinished: i18nKey('Pool "{pool}": conversation "{title}" could not be restarted on {target}. It was not resumed by itself — resume it from its window.'),
 });
 // each refusal code of the ceiling → its own wait words (never an English reason inside another language's sentence)
@@ -4750,13 +4751,13 @@ const RESTART_WAIT_OF = Object.freeze({ 'hour-cap': 'waitsHour', 'day-cap': 'wai
 // only by the process the restart started, with its notice then: feedOwedCrossLine); nothing goes to For you.
 const _restartSaid = new Map();   // server id → { kind, ep } the wait said this episode (cleared when a restart goes out or the session is gone)
 let _restartEp = 0;
-function restartLine(poolId, t, s, kind) {
+function restartLine(poolId, t, s, kind, more = null) {
   try {
     const key = restartLineKeys()[kind]; if (!key) return;
     const was = _restartSaid.get(t.serverId);
-    if (kind.startsWith('waits')) { if (was && was.kind === kind) return; _restartSaid.set(t.serverId, { kind, ep: ++_restartEp }); }
+    if (kind.startsWith('waits')) { if (was && was.kind === kind && (kind !== 'waitsFork' || holdsStill(was.fork, s, t.serverId))) return; _restartSaid.set(t.serverId, { kind, ep: ++_restartEp, ...(kind === 'waitsFork' ? { fork: (forkOnIt(s, t.serverId) || {})._webuiId } : {}) }); }
     else _restartSaid.delete(t.serverId);
-    const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), target: nameOf(t.to || linkMemberOf(s)) || '?', from: nameOf(heldPoolMemberFor(s, poolId)) || '?' };
+    const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), target: nameOf(t.to || linkMemberOf(s)) || '?', from: nameOf(heldPoolMemberFor(s, poolId)) || '?', ...(more || {}) };
     const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m, x) => (params[x] !== undefined ? String(params[x]) : m));
     const text = fill(key), notice = { key: `pool-restart-${poolId}-${t.serverId}-${kind}-${_restartEp}`, level: kind === 'restarted' ? 1 : 2, i18n: { key, params } };
     if (kind === 'restarted') { if (t.backendSessionId && !_crossLinesOwed.has(String(t.backendSessionId))) _crossLinesOwed.set(String(t.backendSessionId), { text, i18n: { key, params }, at: Date.now(), fromSid: t.serverId, notice, poolId }); return; }
@@ -4765,9 +4766,9 @@ function restartLine(poolId, t, s, kind) {
     serverNotice(notice.key, text, { level: notice.level, i18n: notice.i18n });
   } catch { }
 }
-function restartWait(poolId, t, s, kind, why) {
+function restartWait(poolId, t, s, kind, why, more = null) {
   console.log(`[pool] restart ${poolId}/${t.serverId}: waits (${why}) — nothing ended; asked again on the next pass`);
-  restartLine(poolId, t, s, kind);
+  restartLine(poolId, t, s, kind, more);
 }
 /** B-ca30 unit 1 (主开发 r9377 (3), r9382, r9431): A PERSON IS TOLD WHEN A TERMINAL CONVERSATION KEEPS PAYING. At a TERMINAL conversation's
  *  wait (the hub's road restarts no terminal window), when the member it STAYS on is billing paid overage, a For-you notice under the
@@ -4785,10 +4786,18 @@ const terminalPayingWords = () => [   // lazy: create()'s i18nKey marker is decl
   i18nKey('Pool "{pool}": conversation "{title}" stays on {member}, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it'),
   i18nKey('Open it to move it: once its terminal window is open in a page (Go to this session, on this item), the pool moves it at its next pass, within half a minute; if it must wait, its window says why. Or press Move now… here to see where first. Until then it bills paid overage on {member}. It closes when it moves, ends, leaves its pool, {member} stops billing overage, or these words stop holding.'),
   i18nKey('It stays on {member} until you move it: no pass of its pool moves it while it runs. Press Move now… here to see where first, or open it (Go to this session, on this item), end it and resume it: its account chip\'s choice applies then. Until then it bills paid overage on {member}. It closes when it moves, ends, leaves its pool, {member} stops billing overage, or these words stop holding.'),
-];   // [the item's line, its detail for kind 'pass', its detail for kind 'person']
+  // row B-34bd (主开发 r16098 (d)): kind 'fork' — a CHAT conversation the pool cannot move while a fork of it waits for its first message (nothing of it is started beside
+  // that fork): the same notice while it pays, with the act that opens the way
+  i18nKey('Pool "{pool}": conversation "{title}" stays on {member}, which is billing paid overage — its fork “{fork}” still waits for its first message, so the pool cannot move it'),
+  i18nKey('Send the fork its first message, or end it: the pool then moves this conversation at its next pass, within half a minute. Until then it bills paid overage on {member}. It closes when it moves, ends, leaves its pool, {member} stops billing overage, or this fork waits no more; another that waits is then named in its place.'),
+];   // [the item's line, its detail for kind 'pass', its detail for kind 'person', the line and the detail for kind 'fork']
 const terminalItemKeyOf = (s, sid) => { const bsid = s && !require('../claude-lock-capture.js').liveForkPending(s) && (s.backendSessionId || s.claudeSessionId); return bsid ? `${(s && s.backend) || 'claude'}:${bsid}` : `webui:${sid}`; };   // the key holdTodo files under (one key a conversation)
 const memberPaysOverage = (id) => { try { const p = overageInUseIds([{ id }]); return !!(p && p.has(id)); } catch { return false; } };   // the ranking's own reader (the walk's paying set): no read of its own
 const terminalKindOf = (poolId, sid) => { try { const a = accounts.get(poolId); return a && a.type === 'pooled' && a.auto && hasOwnPoolLink(poolId, sid) ? 'pass' : 'person'; } catch { return 'person'; } };
+const forkOnIt = (s, sid) => (s ? require('../claude-lock-capture.js').forkWaitingOn(activeSessions, s.claudeSessionId || s.backendSessionId, sid) : null);
+/** …is the fork with this live id still one of those that hold it: a second one may wait behind the one that was named */
+const holdsStill = (forkSid, s, sid) => { const f = forkSid && activeSessions.get(forkSid); return !!f && !!s && require('../claude-lock-capture.js').forkWaitingOn([[forkSid, f]], s.claudeSessionId || s.backendSessionId, sid) === f; };
+const payingKindOf = (poolId, sid, s) => (s && s.mode === 'chat' ? (forkOnIt(s, sid) ? 'fork' : 'none') : terminalKindOf(poolId, sid));   // row B-34bd: a chat conversation is told only while its fork holds it
 const _terminalPayingWarned = new Set();   // `${key}|${itemKey}` a failed filing was said under (once an episode)
 // B-ca30 unit 2 (主开发 r9429, the owner question ut-32d3af0606): THE OWNER CHOSE A (2026-12-17, «你自己按的都不算», 主开发 r13565 /
 // r13566). The press on the terminal notice hands its door's press down (pressTerminalMove → sendColdRestart), whose ONE site takes the
@@ -4800,17 +4809,17 @@ function terminalPayingItem(poolId, t, s) {
   try {
     const member = servedMemberOf(s && s._webuiId === t.serverId ? s : { ...s, _webuiId: t.serverId });
     if (!member || !memberPaysOverage(member)) return null;
-    _terminalWanted.set(t.serverId, { poolId, to: t.to || null, cross: typeof t.go === 'function' || t.cross === true, at: Date.now() });   // B-ca30 unit 2: what the press judges again (r9719 (b): a carried cross wish too)
+    if (s.mode !== 'chat') _terminalWanted.set(t.serverId, { poolId, to: t.to || null, cross: typeof t.go === 'function' || t.cross === true, at: Date.now() });   // B-ca30 unit 2: what the press judges again (r9719 (b): a carried cross wish too)
     const todos = getUserTodos(); if (!todos || typeof todos.add !== 'function' || typeof todos.itemsWithKeyPrefix !== 'function') return null;
     if (typeof todos.isHeldUnread === 'function' && todos.isHeldUnread()) return null;   // a held list answers from nothing: no episode can be read, none filed (the wait's own words stand)
-    const key = terminalItemKeyOf(s, t.serverId), kind = terminalKindOf(poolId, t.serverId);
+    const key = terminalItemKeyOf(s, t.serverId), kind = payingKindOf(poolId, t.serverId, s), fork = kind === 'fork' ? forkOnIt(s, t.serverId) : null;
     const itemKey = `${TERMINAL_PAYING_KEY}:${poolId}:${member}:${kind}`;
     if (todos.itemsWithKeyPrefix(itemKey).some((i) => i.sessionKey === key && i.itemKey === itemKey && terminalEpisodeOpen(i))) return null;   // ONCE AN EPISODE: told, or the person's ✕ / ✓ / Clear stands
-    const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), member: nameOf(member) };
+    const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), member: nameOf(member), ...(fork ? { fork: fork.name || '?' } : {}) };
     const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m0, k) => (params[k] !== undefined ? String(params[k]) : m0));
-    const [lineKey, passKey, personKey] = terminalPayingWords(), detailKey = kind === 'pass' ? passKey : personKey;
+    const [winKey, passKey, personKey, forkKey, forkWay] = terminalPayingWords(), lineKey = fork ? forkKey : winKey, detailKey = fork ? forkWay : kind === 'pass' ? passKey : personKey;
     try {
-      return todos.add(key, { origin: 'pool', kind: 'action', urgency: 'normal', sessionName: params.title, itemKey, action: { type: 'pool-terminal-move', poolId, member, kind },   // B-ca30 unit 2: its press (Move now); the episode by its stored fields (r9539 (5))
+      return todos.add(key, { origin: 'pool', kind: 'action', urgency: 'normal', sessionName: params.title, itemKey, ...(fork ? { facts: { poolId, member, kind, fork: String(fork._webuiId || '') } } : { action: { type: 'pool-terminal-move', poolId, member, kind } }),   // B-ca30 unit 2: its press (Move now); the episode by its stored fields (r9539 (5))
         text: fill(lineKey), detail: fill(detailKey), i18n: { text: { key: lineKey, params }, detail: [{ key: detailKey, params }] } });   // detail: an array of lines (the store refuses anything else)
     } catch (e) {
       if (!_terminalPayingWarned.has(`${key}|${itemKey}`)) { _terminalPayingWarned.add(`${key}|${itemKey}`); console.warn(`[pool] ${key}: the For-you item of a terminal conversation that keeps paying could not be filed — ${e.message} (said once an episode)`); }
@@ -4831,7 +4840,7 @@ function terminalWarnHolds(mark) {
     for (const [sid, s] of activeSessions) {
       if (terminalItemKeyOf(s, sid) !== key) continue;
       const member = servedMemberOf(s._webuiId === sid ? s : { ...s, _webuiId: sid });
-      return !!member && memberPaysOverage(member) && itemKey === `${TERMINAL_PAYING_KEY}:${s._accountId}:${member}:${terminalKindOf(s._accountId, sid)}`;
+      return !!member && memberPaysOverage(member) && itemKey === `${TERMINAL_PAYING_KEY}:${s._accountId}:${member}:${payingKindOf(s._accountId, sid, s)}`;
     }
   } catch { }
   return false;
@@ -4844,7 +4853,8 @@ function closeTerminalPayingItems() {
   for (const k of _terminalWanted.keys()) if (!activeSessions.has(k)) _terminalWanted.delete(k);   // B-ca30 unit 2: bounded the same way
   let closed = 0;
   for (const i of items) {
-    const a = i.action && typeof i.action === 'object' ? i.action : {};
+    if (i.clearedAt && terminalWarnHolds(`${i.sessionKey}|${i.itemKey}`)) continue;   // «Clear content…» takes the fields the end is judged by and is final for the episode: the key says whether it stands
+    const a = i.action && typeof i.action === 'object' ? i.action : i.facts && typeof i.facts === 'object' ? i.facts : {};   // row B-34bd: kind 'fork' has no press, its fields are its facts
     const poolId = typeof a.poolId === 'string' ? a.poolId : null, member = typeof a.member === 'string' ? a.member : null, kind = typeof a.kind === 'string' ? a.kind : null;   // r9539 (5): its stored fields, never a split of its key
     let sid = null, s = null; for (const [k, s2] of activeSessions) if (terminalItemKeyOf(s2, k) === i.sessionKey) { sid = k; s = s2; break; }
     const pool = poolId ? accounts.get(poolId) : null;
@@ -4853,7 +4863,8 @@ function closeTerminalPayingItems() {
       : (!pool || pool.type !== 'pooled' || s._accountId !== poolId) ? 'it left its pool, or the pool is gone'
       : servedMemberOf(s._webuiId === sid ? s : { ...s, _webuiId: sid }) !== member ? 'it moved'
       : !memberPaysOverage(member) ? `${nameOf(member)} stopped billing overage`
-      : terminalKindOf(poolId, sid) !== kind ? 'its words no longer hold (the pool no longer places it by itself, or it lost its own link)'
+      : payingKindOf(poolId, sid, s) !== kind ? 'its words no longer hold (the pool no longer places it by itself, it lost its own link, or no fork of it waits any more)'
+      : kind === 'fork' && !holdsStill(a.fork, s, sid) ? 'the fork it names waits no more, another one does'
       : null;
     if (!why) continue;
     try {
@@ -4958,9 +4969,9 @@ function sendColdRestart(poolId, affected, now = Date.now(), { pressed = null, t
     if (!t.backendSessionId) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: no conversation id to resume it by — nothing asked`); continue; }
     const landsOn = t.to || linkMemberOf(s);   // WHERE IT LANDS: the move's own target (a fallback provider's member too), else its link's member now
     // row B-34bd: A FORK THAT WAITS FOR ITS FIRST MESSAGE shows its source's id: it has none to be resumed by, and its source is not started
-    // beside it (resume-fork-waits). Asked before the page's road and the hub's part: nothing asked, ended or counted (no line of its own is said: 'waitsFork' has none)
+    // beside it (resume-fork-waits). Asked before the page's road and the hub's part: nothing asked, ended or counted
     { const FK = require('../claude-lock-capture.js'); if (FK.liveForkPending(s)) { out.waits.push({ serverId: t.serverId, why: 'no-id' }); console.log(`[pool] restart ${poolId}/${t.serverId}: a fork that waits for its first message has no conversation id of its own yet — nothing asked`); continue; }
-      const f = FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId); if (f) { out.waits.push({ serverId: t.serverId, why: 'fork-waits', fork: f.name || '' }); restartWait(poolId, t, s, 'waitsFork', 'fork-waits'); if (landsOn && !openPageOf(s) && !isPress(pressed) && hubRoadWhyNot(restartRoadNow(), s, t.host) === 'terminal') terminalPayingItem(poolId, t, s); continue; } }   // …and a terminal one no page has open is told For you while it pays, as below
+      const f = FK.forkWaitingOn(activeSessions, t.backendSessionId, t.serverId); if (f) { out.waits.push({ serverId: t.serverId, why: 'fork-waits', fork: f.name || '' }); restartWait(poolId, t, s, 'waitsFork', 'fork-waits', { fork: f.name || '?' }); if (landsOn && !isPress(pressed) && (s.mode === 'chat' || (!openPageOf(s) && hubRoadWhyNot(restartRoadNow(), s, t.host) === 'terminal'))) terminalPayingItem(poolId, t, s); continue; } }   // …and a terminal one no page has open is told For you while it pays, as below; a chat one too (主开发 r16098 (d)), page or no page: that page could not restart it either
     // r6742 (1) — WHEN NOTHING LANDS, NOTHING IS ASKED, NOTHING IS ENDED, NOTHING IS COUNTED: a wait by name BEFORE the guard, on both roads
     // (the hub's road reads its member again at its place: hubStart). A process still HELD on a member that exists (its stamp) while its
     // link is gone would answer the guard through that held member — the guard could allow, and the restart would end the person's live
@@ -5019,7 +5030,8 @@ async function hubStart(poolId, t, road, identity) {
   if (!s) { waited('gone'); return { ok: false, why: 'it ended (or a page restarted it) before its place came' }; }
   if (t.backendSessionId && [...activeSessions].some(([id, x]) => id !== t.serverId && x && require('../claude-lock-capture.js').addressableId(x) === t.backendSessionId)) { waited('a page restarted it'); return { ok: false, why: 'a page restarted it before its place came' }; }   // the conversation's ONE addressing reader
   // row B-34bd: a fork of it that waits for its first message came while this place waited (sendColdRestart asks the same): nothing is ended
-  if (require('../claude-lock-capture.js').forkWaitingOn(activeSessions, t.backendSessionId, t.serverId)) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsFork', 'fork-waits'); waited('fork-waits'); return { ok: false, why: 'a fork of it waits for its first message' }; }
+  const waitsOn = require('../claude-lock-capture.js').forkWaitingOn(activeSessions, t.backendSessionId, t.serverId);
+  if (waitsOn) { try { s._heldRestartAskedAt = 0; } catch { } restartWait(poolId, t, s, 'waitsFork', 'fork-waits', { fork: waitsOn.name || '?' }); waited('fork-waits'); return { ok: false, why: 'a fork of it waits for its first message' }; }
   if (t.backendSessionId && require('../claude-lock-capture.js').addressableId(s) !== t.backendSessionId) { waited('its window holds another conversation'); return { ok: false, why: 'its window now holds another conversation (a clear or a fork)' }; }   // (r5961 (a)) never the person's CURRENT conversation
   const landsNow = (t.to && (typeof t.go === 'function' || t.model)) ? t.to : (linkMemberOf(s) || t.to);   // a move that hands a go (r6083 (e)) or a model keeps its own target; else the pool's choice of THIS moment
   // (r5961 (c)) it LANDS where it is judged and charged: a member the pool no longer lists (nor its fallback) is caught here — nothing done

@@ -242,12 +242,12 @@ const rowOfGrant = (g) => ({ door: 'exit', resource: '-', to: [...(g.mode === 'e
  *  mapped — `ctx.conversationKeys` when the caller already has them), its live groups, the two fault flags. */
 function factsOf(ctx = {}) {
   const keys = Array.isArray(ctx.conversationKeys) ? ctx.conversationKeys : (Array.isArray(ctx.sessionKeys) ? ctx.sessionKeys : []).map(GM.keyFromSessionKey).filter(Boolean);
-  return { conversationKeys: keys, groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable, forkPending: !!ctx.forkPending };   // lane lg-group-parents U3a: + the lineage
+  return { conversationKeys: keys, groupIds: Array.isArray(ctx.groupIds) ? ctx.groupIds : [], inheritedGroupIds: Array.isArray(ctx.inheritedGroupIds) ? ctx.inheritedGroupIds : [], groupsUnreadable: !!ctx.unreadable, forkPending: !!ctx.forkPending, forkOf: ctx.forkOf || null };   // lane lg-group-parents U3a: + the lineage
 }
 
 // ── the verdict ─────────────────────────────────────────────────────────────
 /**
- * May THIS caller use `grant` on a machine with `access`? `ctx` = `{sessionKeys, groupIds, unreadable, forkPending}`
+ * May THIS caller use `grant` on a machine with `access`? `ctx` = `{sessionKeys, groupIds, unreadable, forkPending, forkOf}`
  * (the window-reach ctx shape; the caller reads membership live, at the verb).
  * → `{ok: true, via: 'everyone'|'session'|'group', row}` | `{ok: false, code, grant}` —
  *   nobody ⇒ not_granted; everyone ⇒ ok; only ⇒ a session row hit wins over a group row; no hit + a group row

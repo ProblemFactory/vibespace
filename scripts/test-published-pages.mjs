@@ -236,7 +236,7 @@ ok('a fresh instance reloads the persisted store', pages2.list().length === 1 &&
   const ar = read2('src/agent-routes.js');
   okc(ar.includes("'/api/agent/pages/publish'") && ar.includes("express.raw({ type: () => true, limit: '25mb' })"), 'agent publish route takes the raw HTML body (remote hosts upload content)');
   okc(ar.includes("token.startsWith('jbt_')") && ar.includes('const pageAuth'), 'agent publish accepts session (vsst_) and job (jbt_) tokens');
-  okc(ar.includes('job.owner && job.owner.conversation && job.owner.conversation.id'), 'job tokens attribute to the job\'s OWNER conversation (the jobs.js field shape — review-caught)');
+  okc(ar.includes("const cid = require('./server/groups-hold.js').ownerNow(job);\n    return { sessionId: null, conversationId: cid, hostId: job.hostId || null, jobId: job.id,"), 'job tokens attribute to the job\'s OWNER conversation (the jobs.js field shape — review-caught), by what it is called now (row B-34bd; run in test-group-left ⑨)');
   okc(ar.includes("if (!a.sessionId && !a.conversationId) return res.json({ pages: [] })"), 'a scope-less caller lists nothing (no all-pages oracle — review-caught)');
   okc(ar.includes("(q.public === undefined || q.public === '') ? undefined"), 'republish without an explicit public flag keeps the user\'s visibility choice (review-caught)');
   const cli = read2('data/bin/vibespace-page');

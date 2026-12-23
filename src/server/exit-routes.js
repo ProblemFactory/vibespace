@@ -72,7 +72,8 @@ function exitCallerOr401(req, res) {
     if (h) { res.status(h.status).json({ error: h.error, code: h.code }); return null; }
     res.status(401).json({ error: 'unknown job token', code: 'session_token_required' }); return null;
   }
-  const cid = PRINCIPAL.ownerConversationOf(job);
+  const cid = require('./groups-hold.js').ownerNow(job), unread = require('./groups-hold.js').ownerUnread(job);   // row B-34bd: what the job's conversation is called now, or why that is not known
+  if (unread) { res.status(unread.status).json({ error: unread.error, code: unread.code }); return null; }
   let id = null, s = null;
   if (cid) for (const [tid, t] of activeSessions) if (addressableId(t) === cid) { s = t; id = tid; break; }
   const hostName = (hid) => { try { const r = hid ? hosts.get(hid) : null; return r ? (r.name || r.id) : String(hid || ''); } catch { return String(hid || ''); } };

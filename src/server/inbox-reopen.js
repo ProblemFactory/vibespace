@@ -120,7 +120,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     if (err && err.code === 'resume-already-live' && err.existingId && activeSessions.has(err.existingId)) {
       return { ok: true, sessionId: err.existingId, already: true, conversation: spec.conversation };
     }
-    const why = err ? String(err.message || err.code || 'the create was refused') : 'the conversation did not start (no answer from the create)';
+    const why = err ? String(err.unnamed || err.message || err.code || 'the create was refused') : 'the conversation did not start (no answer from the create)';
     log(`[inbox-reopen] ${key}: the resume failed — ${why.slice(0, 300)}`);
     return { ok: false, why, ...(err && err.i18n && err.i18n.key ? { i18n: err.i18n } : {}) };   // B-a5a4 follow-up r2: a sentence with a name keeps its key + params
   }

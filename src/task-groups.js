@@ -99,7 +99,7 @@ const os = require('os');
 const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
-const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
 // lane cli-call-timeouts: one TASK.md mirror write's bound (each op through SafeFs / fs.promises) and the retry after a miss
 const MIRROR_BOUND_MS = 10000;
@@ -686,6 +686,7 @@ class TaskGroupManager {
       if (this._unreadT) { clearTimeout(this._unreadT); this._unreadT = null; }
       console.log(`[tasks] ${was.file} read again after ${tries} tr${tries === 1 ? 'y' : 'ies'}: ${Object.keys(this._state.tasks || {}).length} Task Group(s) — the hold is lifted`);
       if (said && this._unreadNotice && typeof this._unreadNotice.lift === 'function') { try { this._unreadNotice.lift(said.handle); } catch { } }
+      for (const fn of [...(this._liftHooks || [])]) if (fn.first) { try { fn(); } catch { /* a listener's own */ } }   // row B-34bd: the id changes of the hold are in the record before any listener judges by it (an open exit was closed for good by a name its conversation no longer had)
       this._notify(); // the late load: every listener told (the re-judge of reach, the board, the roster)
       for (const fn of [...(this._liftHooks || [])]) { try { fn(); } catch { /* a listener's own */ } }   // B-f276 unit B: the family's one notice hears the lift
       return true;
@@ -2493,7 +2494,7 @@ class TaskGroupManager {
         if (!t || typeof t !== 'object') return null;
         if (t.archived) continue;
         if (!(t.createdAt == null || Number.isFinite(t.createdAt))) return null;
-        const g = { key, t, id: t.id, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), left: leftIndex(t.left), rows: this._ctxRows(t).length > 0, resKey: null, resEntry: null, folders: [], dirs: () => g.folders, fsig: '' };
+        const g = { key, t, id: t.id, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), left: leftIndex(t.left), rows: this._ctxRows(t).length > 0, resKey: null, resEntry: null, paths: [], dirs: () => g.paths, fsig: '' };
         groups.push(g);
       }
       groups.sort((a, b) => (a.t.createdAt || 0) - (b.t.createdAt || 0));
@@ -2505,10 +2506,10 @@ class TaskGroupManager {
       if (!g.rows) continue;   // no rows ⇒ no folders (the walk's _res answers [] there, uncached)
       const e = g.resKey !== null && this._mresCache ? this._mresCache.get(g.resKey) : undefined;
       if (e !== undefined && e === g.resEntry && e.gen === this._mfacts.gen() && now - e.at < 4000) continue;
-      g.folders = this.memberFoldersOf(g.t);   // B-06de: machine-scoped rows
+      g.paths = this.memberFoldersOf(g.t);   // B-06de: machine-scoped rows
       g.resKey = this._resKey(this._ctxRows(g.t));
       g.resEntry = this._mresCache ? this._mresCache.get(g.resKey) : undefined;
-      const fsig = JSON.stringify(g.folders);
+      const fsig = JSON.stringify(g.paths);
       if (fsig !== g.fsig) { if (g.fsig) (this._movedIds || (this._movedIds = new Set())).add(g.t.id); g.fsig = fsig; moved = true; }
     }
     if (moved && ix.results.size) ix.results.clear();
@@ -2782,7 +2783,8 @@ class TaskGroupManager {
 
   // lane task-group-fanout: a write names the groups it touched (`ids`; null = every group) — the hub's ONE broadcaster
   // (src/server/task-fanout.js) sends those groups' DELTA, never the store (1.57 MB to every client per Activity line before)
-  /** B-f276 unit B (主开发 r3212): a listener told at EVERY lift of a held store (the family's one notice) → its off */
+  /** B-f276 unit B (主开发 r3212): a listener told at EVERY lift of a held store (the family's one notice) → its off. One that carries `first` changes the record itself:
+   *  it runs before the lift is told, takes itself off, and tells nobody (the lift's own telling covers it) */
   onLift(fn) { if (typeof fn !== 'function') return () => { }; (this._liftHooks ||= new Set()).add(fn); return () => this._liftHooks.delete(fn); }
   _notify(ids = null) { this._rev = (this._rev || 0) + 1; this._primeMemberRows(); try { this._onChange({ ids: ids == null ? null : [].concat(ids) }); } catch { } }
   /** B-55dc PRIMING: a store edit (a Context row added or changed) STARTS the off-loop reads membership will need, so a
@@ -3340,7 +3342,7 @@ class TaskGroupManager {
   // Granular tag add/remove — atomic server-side so two clients binding
   // different sessions never clobber each other's sessions array.
   // row B-34bd: `by` says whose act it is — 'person' (the default), 'agent', and a START's own add, which lands once the conversation has
-  // an id: 'start' / 'agent-start' with `since`, the time of that start (task-membership leftWithout). An add that may not undo who
+  // an id: 'start' with `since`, the time of that start (task-membership leftWithout). An add that may not undo who
   // took the conversation out is REFUSED BY NAME (code taken_out), nothing written.
   bind(id, sessionKey, { by = 'person', since = null } = {}) {
     this._refuseUnread('adding a conversation to a Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
@@ -3414,12 +3416,12 @@ class TaskGroupManager {
 
   /** the repair reads its records off the loop: between its start and its end nothing moves a `webui:<id>` entry to the id its session got since (the
    *  repair says which of those showed nobody). Whoever has to wait asks whenWhole: run now, or once the store reads again and the repair has ended */
-  repairStarts() { this._repairOwes = this._repairOwes || []; }
-  repairEnds() { const owed = this._repairOwes || []; this._repairOwes = null; for (const fn of owed) this.whenWhole(fn); }
+  repairStarts() { this._repairOwes = this._repairOwes || []; this._repairMoved = this._repairMoved || []; }
+  repairEnds() { const owed = this._repairOwes || []; this._repairOwes = null; this._repairMoved = null; for (const fn of owed) this.whenWhole(fn); }
   whenWhole(fn) {
     if (this._unread) { const off = this.onLift(() => { off(); this.whenWhole(fn); }); return false; }
     if (this._repairOwes) { this._repairOwes.push(fn); return false; }
-    try { fn(); } catch (e) { console.warn(`[tasks] what waited for the Task Groups' lists failed — ${(e && e.message) || e}`); }
+    try { fn(); } catch (err) { console.warn(`[tasks] what waited for the Task Groups' lists failed (${(err && err.code) || 'an error'})`); }
     return true;
   }
   isRepairing() { return !!this._repairOwes; }
@@ -3429,19 +3431,53 @@ class TaskGroupManager {
    *  next start does it again, and says the same */
   async repairMemberNames({ records = [], aside = null } = {}) {
     this._refuseUnread("the member lists' repair"); // THE STORE HELD UNREAD: refused BY NAME before anything moves
+    // an id that changed while the records were read: its record says the old one, the lists the new
+    for (const [from, to] of this._repairMoved || []) records = records.map((r) => (r && r.key === from && !r.borrowed ? { ...r, key: to, was: [...(r.was || []), conversationOf(from)] } : r));
     const all = Object.values(this._state.tasks).filter((t) => t && typeof t === 'object'), nameOf = bareNamer(all, records), at = Date.now(), owed = this._startsOwed();
-    const plan = all.map((t) => [t, repairedMembers(t, { records, nameOf, at, owed })]), gone = {};
+    const later = laterSeed(this._state.later, records, all), plan = all.map((t) => [t, repairedMembers(t, { records, nameOf, at, owed, later: later.map })]), gone = {};
     for (const [t, r] of plan) if (r.gone.length) gone[t.id] = r.gone;
     if (Object.keys(gone).length && typeof aside === 'function') aside(gone);
     const ids = [];
     for (const [t, r] of plan) if (r.moved) { t.sessions = r.sessions; this._setLeft(t, { left: r.left, moved: r.marks, dropped: r.dropped }); ids.push(t.id); }
-    if (ids.length) {
-      this._save(); this._notify(ids);
+    if (later.moved) this._state.later = later.map;
+    this.repairEnds();   // the lists say it now: a start's bind waits for the records' read, never for the disk below
+    if (ids.length || later.moved) {
+      this._save(); if (ids.length) this._notify(ids);
       if (!(await this.persisted())) throw Object.assign(new Error('task-groups.json: the repaired member lists are in memory and not on disk yet — not recorded, the repair runs again at the next boot'), { code: 'EVSNOTONDISK' });
     }
     return repairCounts(plan.map(([, r]) => r));
   }
 
+  /** row B-34bd (主开发 r16098 (c)): of `jobs` (data/jobs.json's records) those whose owner is out of a group it was started in by the repair's own mark (`update`:
+   *  nobody pressed it) and in it by nothing else (its folder) → { jobs: [{ id, name, groups: [title] }], unread: how many could not be judged, a folder of
+   *  such a group being still unread }. Read from what stands: asked again it says the same */
+  async jobsLeftOut(jobs) {
+    const out = [], marked = new Map(), nameOf = this._nameOf(); let unread = 0;
+    for (const t of Object.values(this._state.tasks)) if (t && !t.archived) { const l = [...leftIndex(t.left)].filter(([, by]) => by === 'update').map(([k]) => conversationOf(k)); if (l.length) marked.set(t.id, new Set(l)); }
+    for (const j of marked.size && Array.isArray(jobs) ? jobs : []) {
+      const o = (j && j.owner) || {}, id = (o.conversation && o.conversation.id) || '', into = Array.isArray(o.initialGroupIds) ? o.initialGroupIds : [];
+      if (!id || !into.some((g) => marked.has(g))) continue;
+      const names = this.ownerNames([nameOf(id), ...Object.keys(this._state.later || {}).filter((k) => conversationOf(k) === id)], ownerSince(o)), from = into.filter((g) => marked.has(g) && names.some((k) => marked.get(g).has(conversationOf(k)))); if (!from.length) continue;
+      const gs = await this.groupsForSessionDecided({ sessionKey: names[0], alsoKeys: names.slice(1), cwd: o.cwd || '', hostId: o.hostId || null, initialGroupIds: into }) || [], is = new Set(gs.map((g) => g.id)), groups = from.filter((g) => !is.has(g));
+      if (groups.length && gs.unread) unread++; else if (groups.length) out.push({ id: j.id, name: String(j.name || j.id).slice(0, 80), groups: groups.map((g) => String(this._state.tasks[g].title || g).slice(0, 80)) });
+    }
+    return { jobs: out, unread };
+  }
+
+  /** row B-34bd (主开发 r16098 (1)): A JOB'S OWNER, asked about while it is stopped (mounts-plugins-wiring stoppedOwnerGroupIds): the job keeps the id its owner had,
+   *  and its conversation may be called by another since (task-membership `later`). `keys` = the spellings of the id the job holds, `since` = when its owner's
+   *  session began (the job keeps that too; not known: 0) → the name that conversation has now, or `keys` where its id never changed */
+  ownerNames(keys, since = 0) { const now = keys.map((k) => laterName(this._state.later, k, since)), moved = now.filter((k, i) => k !== keys[i]); return moved.length ? [...new Set(moved)] : keys; }
+  /** …and that name as a bare id, for the doors that look for the owner's LIVE session (groups-hold ownerNow): the old id opened again is not it */
+  ownerIdNow(cid, owner = null) { const keys = Object.keys(this._state.later || {}).filter((k) => conversationOf(k) === cid); return keys.length ? conversationOf(this.ownerNames(keys, ownerSince(owner))[0]) : cid; }
+  /** …an id change is kept there → was it news (a `webui:<id>` is no such name) */
+  _laterMoved(from, to, at = Date.now()) {
+    if (this._repairMoved && !from.startsWith('webui:')) this._repairMoved.push([from, to]);
+    const map = this._state.later || {}; if (!laterMove(map, from, to, at)) return false;
+    this._state.later = map;
+    const lost = laterBound(map); if (lost) console.warn(`[tasks] ${lost} of the conversations' id changes of longest ago are not kept in mind any more (at most ${LATER_MAX})`);
+    return true;
+  }
   /** the marks as an act left them (`r`: task-membership leftWith / leftWithout / leftRekey), stored only when there is one. A mark that fell to
    *  the bound is said: that conversation is counted in again where it was started, or by its folder. An archived one's is not: it is no news */
   _setLeft(t, r) {
@@ -3512,12 +3548,12 @@ class TaskGroupManager {
    *  row B-34bd: WHO WAS TAKEN OUT MOVES WITH THE MEMBERS (the mark names the new key and keeps the old among its names: a job made before the
    *  change asks by that one). Where the new key is marked itself, that stands: an id change puts nobody back.
    *  → { memberships, backlog, log, left, ids: [group id], tell() } (counts) */
-  rekeyConversation(fromKey, toKey) {
+  rekeyConversation(fromKey, toKey, { at = Date.now() } = {}) {
     this._refuseUnread('moving a conversation to its new id');
     const out = { memberships: 0, backlog: 0, log: 0, left: 0, ids: [], tell: () => { } };
     const f = String(fromKey || ''), to = String(toKey || '');
     if (!f || !to || f === to) return out;
-    const swap = (list) => (list.includes(to) ? list.filter((k) => k !== f) : list.map((k) => (k === f ? to : k)));
+    const swap = (list) => (list.includes(to) ? list.filter((k) => k !== f) : list.map((k) => (k === f ? to : k))), kept = this._laterMoved(f, to, at);
     for (const t of Object.values(this._state.tasks)) {
       let touched = false;
       if (Array.isArray(t.sessions) && t.sessions.includes(f)) {
@@ -3540,7 +3576,8 @@ class TaskGroupManager {
       for (const p of Array.isArray(t.progress) ? t.progress : []) if (p && p.session === f) { p.session = to; out.log++; touched = true; }
       if (touched) { t.updatedAt = Date.now(); out.ids.push(t.id); }
     }
-    if (out.ids.length) { this._save(); const ids = out.ids.slice(); out.tell = () => this._notify(ids); }
+    if (out.ids.length || kept) this._save();
+    if (out.ids.length) { const ids = out.ids.slice(); out.tell = () => this._notify(ids); }
     return out;
   }
 

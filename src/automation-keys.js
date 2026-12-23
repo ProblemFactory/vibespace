@@ -429,7 +429,7 @@ function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach
   // (B-3190: no grant row is a reach of its own — the `grants` a caller passes are not read)
   // lane lg-group-parents U3d: + the target's lineage (the ONE reader's — conversation-ops hands it)
   const facts = { conversationKeys: cid ? [cid] : [`webui:${wid}`], groupIds: (Array.isArray(t.groups) ? t.groups : []).filter(Boolean).map(String), inheritedGroupIds: Array.isArray(t.inherited) ? t.inherited.filter(Boolean).map(String) : t.inherited, groupsUnreadable: t.groupsUnreadable === true };   // the U3d read (2, 3): a lineage that could not be read is unreadable
-  if (str(t.forkOf)) facts.conversationKeys.push(str(t.forkOf));   // row B-34bd: a fork that waits for its first message is out where its source is left out (a reach names no conversation it lets in, so this admits nobody)
+  if (str(t.forkOf)) facts.forkOf = str(t.forkOf);   // row B-34bd: a fork that waits for its first message is out where its source is left out (grant-model)
   if (t.groupsUnreadable === true) facts.groupsUnreadable = true;   // THE STORE HELD UNREAD (lane bl-windows): the hub hands it (a fact of the target) — a reach «…, except G» never admits a target whose groups are unknown
   const r = reachOf(reach) || 'opened';   // an unknown reach reads as the narrowest
   // the reach this use rides (`reachRows`, the riding grants' rows — useVerdict's), else the summary mapped

@@ -378,6 +378,11 @@ function forkWaitingOn(sessions, cid, but = null) {
   return null;
 }
 
+/** …and the conversation this waiting fork was made from (the id it shows), null for any other: what a grant's «left out» is judged by at three
+ *  doors that ask for a live conversation (grant-model `forkOf`: an automation key's reach, a machine's exit, a connection; a window's, a browser
+ *  profile's and a vault entry's own «all but» go by the conversation's name alone) */
+const waitingForkOf = (session) => (liveForkPending(session) ? session.backendSessionId || session.claudeSessionId || null : null);
+
 /** THE NAME A LIVE CONVERSATION HAS IN A TASK GROUP'S LIST (row B-34bd): `<program>:<its own id>` (`keyOf`: server.js sessionStatusKey), or
  *  `webui:<id>` while it has none — a fork that still carries its source's id has none: a press on it is a press on the fork. */
 const memberNameOf = (session, id, keyOf) => (liveForkPending(session) ? `webui:${id}` : keyOf(session, id));
@@ -396,6 +401,6 @@ function ownsItsId(meta) {
 
 module.exports = {
   lockCaptureWanted, claimedLockIds, pickClaudeLock, wrapperDepthOf, readClaudeLocks, wrapperPidOf,
-  lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, forkWaitingOn, memberNameOf, ownsItsId,
+  lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, forkWaitingOn, waitingForkOf, memberNameOf, ownsItsId,
   forkSourceOf, restoredForkSource,
 };

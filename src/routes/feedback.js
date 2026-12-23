@@ -69,10 +69,10 @@ function registerFeedbackRoutes(app, { store, activeSessions, getJobs = () => nu
       const jm = getJobs && getJobs();
       const job = jm && jm.ready !== false && typeof jm.jobByToken === 'function' ? jm.jobByToken(token) : null;
       if (!job) { const h = (jm && typeof jm.tokenHeldAnswer === 'function' ? jm.tokenHeldAnswer(token) : null); if (h) { res.status(h.status).json({ error: h.error, code: h.code }); return null; } res.status(401).json({ error: 'unknown job token', code: 'unauthorized' }); return null; }   // B-f276 (r3230's table): jobs.json held ⇒ the hold by name
-      const cid = (job.owner && job.owner.conversation && job.owner.conversation.id) || null;
-      let sid = null, s = null;
-      if (cid) for (const [id, x] of activeSessions) if (x && addressableId(x) === cid) { sid = id; s = x; break; }
-      const key = cid || `job:${job.id}`;
+      let sid = null, s = null; const now = require('../server/groups-hold.js').ownerNow(job), lost = require('../server/groups-hold.js').ownerUnread(job);   // row B-34bd: whose live session the job is lent, and whose reports are its own, by what its conversation is called now
+      if (lost) { res.status(lost.status).json({ error: lost.error, code: lost.code }); return null; }
+      if (now) for (const [id, x] of activeSessions) if (x && addressableId(x) === now) { sid = id; s = x; break; }
+      const key = now || `job:${job.id}`;
       return { read: groupReadFor(s, sid), ids: [key, sid], facts: { session: { id: key, name: nameOf(s) || `job ${require('../job-model.js').labelVia(jm)(job) || job.id}` }, group: groupFor(s, sid), harness: s ? (s.backend || 'claude') : null, instance: instance() } };
     }
     if (!token.startsWith('vsst_')) { res.status(401).json({ error: 'missing session token — vibespace-feedback runs inside a VibeSpace session', code: 'unauthorized' }); return null; }

@@ -74,7 +74,7 @@ function disabledRows(src, file) {
 // THE FROZEN LEDGER of computed `disabled:` menu rows (2026-11-13, pick 2): still drawn the old way (greyed, a tooltip) — each
 // moves onto caption / off with ITS OWN why and lowers its row (the ledger only shrinks)
 const MENU_LEDGER = { 'src/lib/browser-live-window.js': 3, 'src/lib/contributions.js': 1, 'src/lib/desktop-app-launcher.js': 1, 'src/lib/desktop-app-window.js': 1, 'src/lib/file-explorer.js': 1,
-  'src/lib/machine-desktop.js': 1, 'src/lib/manage-agents.js': 1, 'src/lib/plugins-ui.js': 3, 'src/lib/session-card.js': 1, 'src/lib/sidebar-render.js': 1, 'src/lib/taskbar.js': 1 };
+  'src/lib/machine-desktop.js': 1, 'src/lib/manage-agents.js': 1, 'src/lib/plugins-ui.js': 3, 'src/lib/sidebar-render.js': 1 };   // row B-34bd: the two menus of a session's groups grey no row: one that a folder brings in can be left too
 console.log('① A MENU ROW WORKS, OR IT IS A CAPTION, OR IT SAYS WHY');
 const litRows = [], compPer = {};
 for (const f of LIB) { let r = { lit: [], comp: [] }; try { r = disabledRows(read(f), f); } catch {} litRows.push(...r.lit); if (r.comp.length) compPer[f] = r.comp.length; }
@@ -115,8 +115,8 @@ const STATE_LEDGER = {
   'src/lib/inbox-window.js': 1, /* r10911: the window's chips and send are free while a reply is in flight (a press in flight says it works) */ 'src/lib/integrations-window.js': 1, 'src/lib/learn-card.js': 1, 'src/lib/machine-desktop-handover.js': 1,
   'src/lib/machine-desktop.js': 6, 'src/lib/manage-agents.js': 2, 'src/lib/mounts-dialog.js': 4, 'src/lib/plugins-ui.js': 1,
   'src/lib/principal-picker.js': 3, 'src/lib/refresh-live.js': 1, 'src/lib/reset-credit-dialog.js': 1, 'src/lib/session-card.js': 2,
-  'src/lib/session-props.js': 1, 'src/lib/settings-ui.js': 2, 'src/lib/sidebar-mounts.js': 5, 'src/lib/sidebar-rail.js': 1,
-  'src/lib/sidebar-workbench.js': 1, 'src/lib/stash-strip.js': 2, 'src/lib/task-detail.js': 4, 'src/lib/task-log.js': 2,
+  'src/lib/settings-ui.js': 2, 'src/lib/sidebar-mounts.js': 5, 'src/lib/sidebar-rail.js': 1,
+  'src/lib/sidebar-workbench.js': 1, 'src/lib/stash-strip.js': 2, 'src/lib/task-detail.js': 3, /* row B-34bd: «remove» works on a session a folder brings in */ 'src/lib/task-log.js': 2,
   'src/lib/terminal.js': 2, 'src/lib/user-todos-panel.js': 3, 'src/lib/utils.js': 2,
   'src/lib/voice-teach-ui.js': 6, 'src/lib/window-share.js': 1, 'src/lib/workflow-detail.js': 1
 };

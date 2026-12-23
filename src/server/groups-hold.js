@@ -19,4 +19,19 @@ const fact = () => (held() ? { groupsUnreadable: true } : {});
  *  the store's own signal (task-groups-wiring onChange); a throwing fn is contained. */
 function onStoreChange(fn) { if (typeof fn === 'function') changeFns.push(fn); return () => { const i = changeFns.indexOf(fn); if (i >= 0) changeFns.splice(i, 1); }; }
 function noteChange() { for (const fn of changeFns.slice()) { try { fn(); } catch { } } }
-module.exports = { setHeld, held, fact, onStoreChange, noteChange };
+/** row B-34bd (主开发 r16098 (1)): WHICH CONVERSATION A JOB'S OWNER IS NOW. A job keeps the bare id its owner had when it was made; a resume may have given that
+ *  conversation another one since, and the old id may be opened again as a conversation of its own, whose groups are not the job's. Every door that lends a
+ *  job its owner's LIVE session asks this one (task-groups ownerIdNow; one setter: task-groups-wiring); a hub with no store wired says the id the job keeps. An
+ *  answer that throws names nobody (fail closed) */
+let ownerFn = null;
+function setOwnerNow(fn) { ownerFn = typeof fn === 'function' ? fn : null; }
+function ownerNow(job) {
+  const cid = require('../browser-job-principal.js').ownerConversationOf(job);
+  if (!cid || !ownerFn) return cid;
+  try { return ownerFn(cid, job.owner) || null; } catch { return null; }
+}
+/** …and while that store is held unread a job's owner may not be known (task-groups-wiring ownerIn says which one is): the ONE refusal of a door that needs it,
+ *  by the hold's name; null where it is known, or the job has none */
+const OWNER_UNREAD = 'which conversation this job belongs to is not known just now: VibeSpace\'s Task Group list could not be read. It is read again every few minutes — run the same command again then';
+const ownerUnread = (job) => (held() && require('../browser-job-principal.js').ownerConversationOf(job) && !ownerNow(job) ? { status: 503, code: 'unavailable', error: OWNER_UNREAD } : null);
+module.exports = { setHeld, held, fact, onStoreChange, noteChange, setOwnerNow, ownerNow, ownerUnread };

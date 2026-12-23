@@ -1637,6 +1637,10 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/memory-pressure-watch.js", "{ groups, tmpfs, roots, notRead, facts }", 1, "other"],   // B-0bb2: what open() read, kept on the item's record (process groups)
           ["src/server/migrations.js", "{ archived: archived.length, groups: 0 }", 1, "other"],
           ["src/server/migrations.js", "{ archived: archived.length, groups: Object.keys(g", 1, "other"],
+          ["src/server/migrations.js", "{ groups: 0, via: 'file' }", 1, "other"],   // row B-34bd: the member lists' repair, its counts
+          ["src/server/migrations.js", "{ id, key: own && !borrowed ? `${m.backend || 'cla", 1, "other"],   // …the session records and the jobs' owners as the repair reads them: from the files themselves, read or refused whole
+          ["src/server/migrations.js", "{ id: null, key: null, bare, at: require('../task-", 1, "other"],
+          ["src/server/migrations.js", "{ taskIds: o.initialGroupIds }", 1, "other"],
           ["src/server/migrations.js", "{ groups: 0, rows: 0, folders: 0, notes: 0, merged", 1, "other"],
           ["src/server/mounts-plugins-wiring.js", "{ sessions, groups }", 1, "answer"],
           ["src/server/mounts-plugins-wiring.js", "{ conversationId: cid, sessionKey, name, groups, i", 1, "roster"],   // lane lg-group-parents (restack 415): endedKeyOf carries the record's lineage

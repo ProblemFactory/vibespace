@@ -38,7 +38,7 @@ const fs = require('fs');
 const path = require('path');
 const { unexpectedExitVerdict, RESPAWN_ONCE_MS } = require('../exit-facts.js');
 const { readPpid, readChildPids } = require('../cli-identity.js');
-const { addressableId } = require('../claude-lock-capture.js');
+const { addressableId, forkWaitingOn, liveForkPending, memberNameOf } = require('../claude-lock-capture.js');
 
 const WS_OPEN = 1;
 const RESPAWNED_MAX = 500; // conversation ids remembered for the once-rule (oldest fall off)
@@ -65,17 +65,18 @@ const TEXTS = Object.freeze({
   again: i18nKey('"{name}" exited unexpectedly again at {time} and was not restarted (it restarts by itself once); resume it if you need it'),
   failed: i18nKey('"{name}" exited unexpectedly at {time}; restarting it did not work — resume it if you need it'),
   'no-window': i18nKey('"{name}" exited unexpectedly at {time}; no VibeSpace window was open to restart it — resume it if you need it'),
+  'fork-waits': i18nKey('"{name}" exited unexpectedly at {time} and was not restarted: its fork "{fork}" still waits for its first message — send the fork one, or end it, then resume "{name}"'),   // row B-34bd (主开发 r16098 (d))
   'no-conversation': i18nKey('"{name}" exited unexpectedly at {time}, before it had a conversation to resume'),
 });
 // the items a resume answers — `no-conversation` had nothing to resume, so it stays
-const HEALS = Object.freeze(['failed', 'no-window', 'again', 'respawned']);
+const HEALS = Object.freeze(['failed', 'no-window', 'again', 'respawned', 'fork-waits']);
 const HEAL_KEYS = new Set(HEALS.map((o) => TEXTS[o]));
 const fill = (s, p) => s.replace(/\{(\w+)\}/g, (m, k) => (p[k] != null ? String(p[k]) : m));
 
-function file(entry, outcome) {
+function file(entry, outcome, more = null) {
   const { userTodos, log } = deps || {};
   if (!userTodos || !entry.key) return null;
-  const params = { name: entry.name, time: hhmm(entry.exitedAt) };
+  const params = { name: entry.name, time: hhmm(entry.exitedAt), ...(more || {}) };
   const text = fill(TEXTS[outcome], params);
   try {
     const item = userTodos.add(entry.key, {
@@ -89,6 +90,9 @@ function file(entry, outcome) {
   } catch (e) { log?.warn?.(`[unexpected-exit] ${entry.deadId}: For-you item not filed — ${e && e.message}`); return null; }
 }
 
+/** row B-34bd (主开发 r16098 (d)): a fork of it waits for its first message: the hub starts nothing of this conversation beside it, so no page is asked for a restart
+ *  that would be refused, and the item names that fork → the item's params, or null */
+function heldByFork(entry) { const f = forkWaitingOn(deps.activeSessions, entry.cid, entry.deadId); return f ? { fork: f.name || String(entry.cid).slice(0, 8) } : null; }
 /** A live session other than the dead one carries the conversation again. */
 function liveCarrier(entry) {
   for (const [sid, s] of deps.activeSessions || []) {
@@ -114,9 +118,10 @@ function tick() {
     if (liveCarrier(entry)) { pending.delete(cid); file(entry, 'respawned'); continue; }
     if (listHeld && !entry.askedAt) { if (!entry.heldSaid) { entry.heldSaid = true; deps.log?.log?.(`[unexpected-exit] ${entry.deadId} "${entry.name}": its resume waits — the accounts list could not be read; asked once it reads`); } entry.waitFrom = t; continue; }
     if (entry.askedAt) {
-      if (t - entry.askedAt >= deps.landMs) { pending.delete(cid); file(entry, 'failed'); }
+      if (t - entry.askedAt >= deps.landMs) { pending.delete(cid); const held = heldByFork(entry); file(entry, held ? 'fork-waits' : 'failed', held); }
       continue;
     }
+    { const held = heldByFork(entry); if (held) { pending.delete(cid); respawnedAt.delete(cid); file(entry, 'fork-waits', held); continue; } }   // no page was asked: its one restart is not spent
     const ws = pickClient(entry);
     if (ws) {
       try {
@@ -188,12 +193,12 @@ function markAskedByPid(pid, by, { refreshOnly = false } = {}) {
 function onExit(session, id, facts, { midTurn = false } = {}) {
   if (!deps || !session) return null;
   const t = deps.now();
-  const cid = session.claudeSessionId || session.backendSessionId || null;
+  const cid = liveForkPending(session) ? null : session.claudeSessionId || session.backendSessionId || null;   // row B-34bd: a fork that waits for its first message shows its SOURCE's id: a page was asked to restart that one
   const v = unexpectedExitVerdict({ mode: session.mode, backend: session.backend || 'claude', midTurn, facts, remote: !!session.host, conversationId: cid,
     respawnedAt: cid ? respawnedAt.get(cid) : null, askedBy: facts && facts.askedBy, now: t });
   if (!v.unexpected) return v;
   let key = null;
-  try { key = deps.sessionKeyFor ? deps.sessionKeyFor(session, id) : null; } catch { }
+  try { key = deps.sessionKeyFor ? memberNameOf(session, id, deps.sessionKeyFor) : null; } catch { }   // a waiting fork's item is its own (`webui:<id>`), never its source's
   const name = session.name || session.webuiName || cid || id;
   const entry = { cid, deadId: id, exitedAt: t, key, name, askedAt: 0,
     record: `code=${facts && facts.code != null ? facts.code : '-'}${(facts && facts.suffix) || ''}`,

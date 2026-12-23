@@ -358,6 +358,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // this id until then, and the sweep before a start ends whoever holds the id. Refused, with the one act that opens the way
             if (waits && !existing) {
               ws.send(JSON.stringify({ type: 'error', code: 'resume-fork-waits', reqId: data.reqId, resumeId: data.resumeId,
+                unnamed: 'a fork of this conversation still waits for its first message — it is sent one, or ended, before this conversation is resumed',   // what a credential's road hands on (conversation-ops, inbox-reopen): it may not reach that fork, so its name is a person's to read
                 i18n: { key: i18nKey('“{name}” was forked from this conversation and still waits for its first message — send it one, or end it, then resume this conversation.'), params: { name: waits.name || String(data.resumeId).slice(0, 8) } },
                 message: `“${waits.name || String(data.resumeId).slice(0, 8)}” was forked from this conversation and still waits for its first message — send it one, or end it, then resume this conversation.` }));
               break;

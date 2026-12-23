@@ -46,7 +46,7 @@ const crypto = require('crypto');
 const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
-const { liveForkPending } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
+const { liveForkPending, waitingForkOf } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
 const { runValuesOf, savedByHub } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
@@ -307,7 +307,7 @@ function opsOver(getDeps) {
     const late = new Promise((res) => { timer = setTimeout(() => res(answer || { type: 'error', code: 'open_timeout', message: `no answer from the create path in ${OPEN_TIMEOUT_MS / 1000} s` }), OPEN_TIMEOUT_MS); });
     const m = await Promise.race([answered, ran, late]);
     clearTimeout(timer);
-    if (m.type !== 'created') return refusal(m.code || 'create_failed', String(m.message || 'the conversation could not be opened'));
+    if (m.type !== 'created') return refusal(m.code || 'create_failed', String(m.unnamed || m.message || 'the conversation could not be opened'));   // `unnamed` (row B-34bd): a refusal that names another conversation, without that name
     const st = conversationStatus({ webuiId: m.sessionId });
     return { ok: true, sessionId: m.sessionId, name: m.name || null, cwd: m.cwd || null, mode: m.mode || null, billing: m.billing || null, claudeSessionId: st.ok ? st.claudeSessionId : null, sessionKey: st.ok ? st.sessionKey : null, pending: st.ok ? st.pending : true };
   };
@@ -369,13 +369,14 @@ function opsOver(getDeps) {
    *  routes keep their mapping. `note` = the caller's activity line (the manager agent's, an automation's).
    *  row B-34bd: the store is told WHOSE act it is (task-membership leftWithout): a person's, or an agent's (an automation's key is one),
    *  which puts back nobody a person took out. `start` (a number: that start's time, or null when nobody knows it) = the add a START in the
-   *  group owes, landing late: it puts back nobody who was taken out after that start. Held ⇒ the store throws `taken_out`, nothing written. */
+   *  group owes, landing late: it puts back nobody a person took out, and nobody who was taken out after that start. Held ⇒ the store throws
+   *  `taken_out`, nothing written. */
   function bindConversation(target, taskId, by, { note = null, noteSession = null, start } = {}) {
     const tasks = D().tasks;
     if (!tasks || typeof tasks.bind !== 'function') { const e = new Error('the task store is not wired yet'); e.code = 'not_ready'; throw e; }
     const key = bindKeyOf(target);
     const own = !by || by.kind === 'human';
-    const task = tasks.bind(taskId, key, start === undefined ? { by: own ? 'person' : 'agent' } : { by: own ? 'start' : 'agent-start', since: start });
+    const task = tasks.bind(taskId, key, start === undefined ? { by: own ? 'person' : 'agent' } : { by: 'start', since: start });
     if (note) { try { tasks.addProgress(taskId, { note, session: noteSession }); } catch { } }
     return task;
   }
@@ -451,7 +452,7 @@ function opsOver(getDeps) {
    *  number bound.
    *  row B-34bd: WHO WAS TAKEN OUT IS HEARD HERE FIRST, before any add of this pass: what was done to a conversation while it had no id
    *  of its own (kept under `webui:<id>`) moves to its id, and a terminal whose machine opened a new program carries on the marks of the
-   *  thread it ran before (B-7e2d). A person's press since the start holds against the start's own add: that is no failure. */
+   *  thread it ran before (B-7e2d). A person's press holds against a start's own add: that is no failure. */
   function settleBirthGroups() {
     // THE session list's other listeners ride this call (server.js broadcastActiveSessions — its ONE notify point): the proposal
     // card's sweep (lane login-request-card, provide({ onSessionList }) from mounts-plugins-wiring — no line of its own in server.js)
@@ -462,7 +463,7 @@ function opsOver(getDeps) {
     if (D().tasks.unreadState?.()) return 0;   // THE STORE HELD UNREAD (lane bl-windows): the birth binds WAIT (kept on the sessions) for the lift — never consumed and lost
     if (D().tasks.isRepairing?.()) { if (!settleOwed) { settleOwed = true; D().tasks.whenWhole(() => { settleOwed = false; settleBirthGroups(); }); } return 0; }   // row B-34bd: the lists' one-shot repair reads its records: asked again at its end
     let n = 0;
-    try { settleTakenOut(active); } catch (e) { console.warn(`[tasks] who was taken out of a Task Group before it had an id did not follow yet — ${e.message}`); }
+    try { settleTakenOut(active); } catch (err) { console.warn(`[tasks] who was taken out of a Task Group before it had an id did not follow yet (${(err && err.code) || 'an error'})`); }
     for (const [id, s] of active.entries()) {
       if (!s || !s._birthBind) continue;
       const v = birthBindVerdict(s, { forkPending: require('../claude-lock-capture.js').liveForkPending(s) });   // 主开发 r15201: a Codex fork keeps the raw flag for life — its adoption is read, never the flag
@@ -727,7 +728,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // restack 416 (r311 (b)): the ancestors of no group are none — groups with NO reader wired are unknown (a forgotten wiring fails closed)
   const lineageOfIds = (ids) => { if (Array.isArray(ids) && !ids.length) return []; if (typeof lineageOf !== 'function') return null; try { const l = lineageOf(ids); return Array.isArray(l) ? l : null; } catch { return null; } };
   // row B-34bd: a waiting fork has no id, so an exception that names its SOURCE is judged by `forkOf`: what the owner left out does not come in by a fork of it
-  const forkOf = (id) => { const s = id ? activeSessions.get(id) : null; return s && liveForkPending(s) ? { forkOf: s.backendSessionId || s.claudeSessionId } : {}; };
+  const forkOf = (id) => { const of = waitingForkOf(id ? activeSessions.get(id) : null); return of ? { forkOf: of } : {}; };
   const targetOf = (base, inh) => ({ ...base, ...forkOf(base.webuiId), inherited: Array.isArray(inh) ? inh : [], ...(Array.isArray(inh) ? {} : { groupsUnreadable: true }) });
   /** The target, if the key reaches it → [s, id] | a named refusal. Its `noticeName` is the target's name for the owner's notice
    *  ONLY (B-119d): src/server/automation-engine.js reads it for that notice and never answers it, audits it or broadcasts it. */
