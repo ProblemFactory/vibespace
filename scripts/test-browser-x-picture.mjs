@@ -1095,6 +1095,17 @@ console.log('— ⑩ B-8b15: the measured scenes on the real driver — covered 
     await LQ(`window.app.wm.focusWindow?.(w.id); w.element.style.left = '20px'; w.element.style.top = '10px'; w.element.style.width = '1400px'; w.element.style.height = '900px'; if (w.onResize) w.onResize(); const b = L.el().querySelector('.browser-live-side-btn[data-pane="trace"]'); if (b) b.click(); return !!b;`);
     // r8201 (7): «beside a press that landed» judged on the CLICK's own row (a click step, neither covered nor failed) — never on an open or a snapshot
     const seen = await until(async () => { const r = await LQ(`const rows = [...L.el().querySelectorAll('.browser-live-trace-row')]; return { covered: rows.filter((x) => x.classList.contains('covered')).map((x) => x.textContent.slice(0, 160)), landed: rows.filter((x) => /click @e\\d+/.test(x.textContent) && !x.classList.contains('covered') && !x.classList.contains('failed')).map((x) => x.textContent.slice(0, 160)) };`); return r && r.covered.length && r.landed.length ? r : null; }, 20000, 250);
+    // …and the pane beside those rows has drawn its own picture before it is taken: the browser's window painted over its whole canvas, not in one colour (what no draw has reached is
+    // clear there; a twentieth at each edge is left out, for the window's round corners), or, where the view shows the page's frames, one of them decoded (主开发 r16720: a pane that stayed
+    // empty beside the right rows was red nowhere)
+    const pane = await until(() => LQ(`const x = L.x(), im = L.img();
+      if (!x.mounted) return x.source && x.source.source !== 'x' && L.state().frames >= 1 && im.complete && im.naturalWidth > 0 ? { source: x.source.source, w: im.naturalWidth, h: im.naturalHeight } : null;
+      const v = L.xView(), m = v && v.windows().find((y) => y.wid === x.wid), c = m && w.element.querySelector('.xpra-win[data-wid="' + x.wid + '"] canvas');
+      if (!c || m.w < 100 || m.h < 100 || c.width < m.w || c.height < m.h) return null;
+      const d = c.getContext('2d').getImageData(0, 0, m.w, m.h).data, colours = new Set();
+      for (let py = Math.ceil(m.h / 20); py < m.h * 19 / 20; py += 5) for (let px = Math.ceil(m.w / 20); px < m.w * 19 / 20; px += 5) { const i = (py * m.w + px) * 4; if (d[i + 3] === 0) return null; colours.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); }
+      return colours.size > 1 ? { source: 'x', w: m.w, h: m.h, colours: colours.size } : null;`), 45000, 250);
+    ok(!!pane, `⑩ the steps window (${lang}): the live pane beside the steps has drawn its picture${pane ? ` (${pane.source === 'x' ? "the browser's own window" : "the page's frames"}, ${pane.w}×${pane.h})` : ''}, before the picture of both is taken`, pane ? '' : JSON.stringify(await LQ('return { x: L.x(), frames: L.state().frames, windows: L.xView() ? L.xView().windows() : null };')));
     const box = await LQ('const r = w.element.getBoundingClientRect(); return { x: Math.max(0, Math.round(r.left)), y: Math.max(0, Math.round(r.top)), width: Math.round(r.width), height: Math.round(r.height) };');
     if (SHOTS10 && box) { const shot = await V.call('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } }); if (shot.result) { const f = path.join(SHOTS10, `${lang}-b8b15-a-covered-step-beside-a-landed-press.png`); fs.writeFileSync(f, Buffer.from(shot.result.data, 'base64')); console.log(`  · ⑩ picture written: ${f} (the live view's window alone, ${box.width}×${box.height})`); } }
     const want = lang === 'zh' ? /被对话框挡住——未点击/ : /Covered by a dialog — not pressed/;
