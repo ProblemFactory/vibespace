@@ -177,7 +177,7 @@
   },
   {
    "file": "src/hosts.js",
-   "at": "readRemote: async (off, len) => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +\"$2\" \"$f\" | head -c \"$3\"`, [remotePath, String(off + 1), String(len)]), { timeoutMs: 120000, maxBuffer:",
+   "at": "const rangeSsh = async (off, len) => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +\"$2\" \"$f\" | head -c \"$3\"`, [remotePath, String(off + 1), String(len)]), { timeoutMs: 120000, maxBu",
    "n": 1,
    "cls": "built"
   },

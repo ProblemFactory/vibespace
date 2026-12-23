@@ -384,7 +384,7 @@ console.log('\n── ③ (主开发 r949 MUST 2) A HANG IS TOLD BY THE RUN\'S O
     if (!(await until(() => [...c().r1.values()].every((e) => !e.p) && !c().r2.p, FACT_MS))) harness(`${id}'s second runs to end`);   // every run the second ask started ended too (its bound): nothing left running
     return { first: first.threw || (first.partial ? 'partial' : 'listed'), runs: n1 - n0, hung: [...c().hung.keys()], miss: c().r2.miss, again: again.threw || (again.verdict ? again.verdict.kind : 'none'), newRuns: runsOf(id) - n1 };
   };
-  const NEW_REJECT = "          return reject(Object.assign(new Error((stderr?.toString() || err.message || '').trim().slice(0, 300)), { killed: !!err.killed, signal: err.signal || null }));";
+  const NEW_REJECT = "          return reject(Object.assign(new Error((stderr?.toString() || err.message || '').trim().slice(0, 300)), { killed: !!err.killed, signal: err.signal || null, sshEnd: Number.isInteger(err.code) ? err.code : null }));";
   const NEW_HANG = '    const isHang = (e) => !!(e && (e.hang === true || e.killed === true));';
   const WORDS = mutantCopies('dir-slice-remote-words', REPO).load('src/hosts.js', anchored(anchored(HSRC, NEW_REJECT, "          return reject(new Error((stderr?.toString() || err.message || '').trim().slice(0, 300)));", 'B-99b9 the rejection\'s facts dropped'),   // stale-pins: kept (the red control plants today's rejection shape in a copy)
     NEW_HANG, "    const isHang = (e) => !!(e && (e.killed || e.code === 'ETIMEDOUT' || /time(d)? ?out|timeout/i.test(String(e.message || ''))));", 'B-99b9 the old words test'), 'words').HostManager;   // stale-pins: kept (…and today's words test)

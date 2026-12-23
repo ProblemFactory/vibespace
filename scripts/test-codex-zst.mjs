@@ -61,7 +61,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
 }
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 // where a delta of a copy of `n` bytes is read from: its own last bytes are read over again (src/hosts.js _sameAtSeam)
-const SEAM = Number(/^const SEAM_BYTES = (\d+);/m.exec(read('src/hosts.js'))[1]), seamFrom = (n) => n - Math.min(SEAM, n);
+const SEAM = Number(/^const SEAM_BYTES = (\d+);/m.exec(read('src/hosts.js'))[1]), seamFrom = (n) => n - Math.min(SEAM, n), seamAsk = (n) => JSON.stringify([seamFrom(n), n - seamFrom(n)]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // isolated HOME so adapters/codex's CODEX_SESSIONS_DIR (read at require time) is ours
@@ -607,7 +607,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     let capErr = null;
     let c = null;
     try { c = await hm.fetchTranscript('hz', 'codex', sl.tid, { maxBytes: Buffer.byteLength(base) - 1 }); } catch (e) { capErr = String(e && e.message || e); }
-    ok(!capErr && fs.readFileSync(c, 'utf8') === grown && reads.length === 1 && reads[0][1] === seamFrom(Buffer.byteLength(base)), `a slot already past maxBytes keeps syncing deltas instead of hard-failing (${capErr || JSON.stringify(reads)})`);
+    ok(!capErr && fs.readFileSync(c, 'utf8') === grown && reads.length === 2 && reads.every((r) => r[1] === seamFrom(Buffer.byteLength(base))), `a slot already past maxBytes keeps syncing deltas (its seam alone first, row B-1309) instead of hard-failing (${capErr || JSON.stringify(reads)})`);
     ok(metaOf(c).remotePath === sl.remotePath && metaOf(c).compressed === false, '…and gains provenance on the way through');
   }
 
@@ -754,7 +754,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     reads.length = 0;
     const c8b = await hm.fetchTranscript('hz', 'codex', sl.tid, { maxBytes: big.length - 1 });
     const m8b = metaOf(c8b);
-    ok(gateOfGuard(fs.readFileSync(c8b).equals(grown8)) && reads.length === 1 && reads[0][1] === seamFrom(big.length), 'the adopted over-cap slot grows by an append-only delta', reads);
+    ok(gateOfGuard(fs.readFileSync(c8b).equals(grown8)) && reads.length === 2 && reads.every((r) => r[1] === seamFrom(big.length)), 'the adopted over-cap slot grows by an append-only delta, its seam read alone first', reads);
     ok(m8b.adopted === true && m8b.slab === true && m8b.size === grown8.length, 'a DELTA carries the prior meta forward — `adopted` (these bytes were VERIFIED, never fetched) and the lane marker survive the growth', m8b);
     // …and a WHOLE refetch legitimately drops it: every byte is now ours
     remote.data = big; remote.mtime = 13002;                               // the remote rotated smaller ⇒ no prefix ⇒ whole
@@ -799,7 +799,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
     let growErr = null, c9b = null;
     try { c9b = await sshHm.fetchTranscript('hssh', 'codex', sl.tid, { maxBytes: CAP }); } catch (e) { growErr = String(e && e.message || e); }
     ok(!growErr && gateOfGuard(c9b) && verdictOf(fs.readFileSync(c9b).equals(grown)), 'an over-cap ssh slot GROWS instead of hard-failing "too large" on its next byte (forever, since nothing else can move)', growErr);
-    ok(cats.length === 0 && tails.length === 1 && tails[0] === seamFrom(body.length) + 1, `…by an append-only tail delta off the cached prefix, never a whole cat (${JSON.stringify({ cats: cats.length, tails })})`);
+    ok(cats.length === 0 && tails.length === 2 && tails.every((n) => n === seamFrom(body.length) + 1), `…by an append-only tail delta off the cached prefix (its seam asked alone first), never a whole cat (${JSON.stringify({ cats: cats.length, tails })})`);
     const m9b = JSON.parse(fs.readFileSync(sl.cache + '.meta', 'utf8'));
     ok(m9b.size === grown.length && m9b.mtime === 15000 && m9b.v >= 2, '…and the meta follows the growth (schema marker carried by every writer)', m9b);
     ok(m9b.adopted === true, 'ROUND 3: the ssh delta keeps the adoption marker too — this rung\'s meta writer spreads the prior meta instead of rebuilding it (the twin of the slab-rung leg above)', m9b);
@@ -1305,7 +1305,7 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         await withWarns(async () => { try { gotN = await hmJ.fetchTranscript('hg2', 'codex', slN.tid, { maxBytes: prefix.length - 1 }); } catch (e) { errN = String(e && e.message || e); } });
         const spliced = fs.readFileSync(slN.cache);
         const metaN = JSON.parse(metaTextOf(slN));
-        ok(!errN && gateOfGuard(gotN) && logN.tails.length === 1 && spliced.length === grown.length && !spliced.equals(grown) && metaN.size === grown.length,
+        ok(!errN && gateOfGuard(gotN) && logN.tails.length === 2 /* the seam alone (row B-1309, not compared here), then the delta */ && spliced.length === grown.length && !spliced.equals(grown) && metaN.size === grown.length,
           `REPRO: with both legs removed the ssh rung splices off the MOVED offset — right size, wrong bytes, stamped COMPLETE (${JSON.stringify({ errN, tails: logN.tails, len: spliced.length, want: grown.length, meta: metaN.size })})`);
         ok(gateOfGuard(spliced.subarray(prefix.length, prefix.length + FOREIGN.length).equals(FOREIGN)) && !spliced.subarray(prefix.length).equals(grown.subarray(prefix.length)),
           `REPRO: the remote's bytes [${prefix.length},${prefix.length + FOREIGN.length}) are gone — the foreign write sits in their place`);
@@ -1528,8 +1528,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         try { got = await hm1.fetchTranscript('hh1', 'codex', sl.tid, { maxBytes: CAP }); } catch (e) { err = String(e && e.message || e); }
         ok(gateOfGuard(got) && !err && verdictOf(fs.readFileSync(sl.cache).equals(grown)),
           `the over-cap slot loads again: the gap is verified against the remote and the delta lands on it (${err})`);
-        ok(log.probes.length === 1 && log.probes[0][0] === body.length && log.probes[0][1] === over.length && log.cats.length === 0 && log.tails.length === 1 && log.tails[0] === seamFrom(held.length) + 1,
-          `…by ONE bounded probe of exactly [stamp, file) and then the ordinary tail delta — never a whole cat (${JSON.stringify(log)})`);
+        ok(log.probes.length === 2 && log.probes[0][0] === body.length && log.probes[0][1] === over.length && JSON.stringify(log.probes[1]) === seamAsk(held.length) && log.cats.length === 0 && log.tails.length === 1 && log.tails[0] === seamFrom(held.length) + 1,
+          `…by ONE bounded probe of exactly [stamp, file), the seam alone (row B-1309) and then the ordinary tail delta — never a whole cat (${JSON.stringify(log)})`);
         const m1 = metaAt(sl);
         ok(m1.size === grown.length && m1.sizeExact === true && typeof m1.healedStampAt === 'number',
           '…and the heal is RECORDED: the marker every writer now stamps, plus the fact that this slot was healed', m1);
@@ -1538,8 +1538,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         rem.bytes = Buffer.concat([grown, Buffer.from(ticks(7, 2))]); rem.mtime = 40002;
         const probesAfter = log.probes.length;
         const c2 = await hm1.fetchTranscript('hh1', 'codex', sl.tid, { maxBytes: CAP });
-        ok(gateOfGuard(fs.readFileSync(c2).equals(rem.bytes)) && log.probes.length === probesAfter && log.tails.length === 2 && log.cats.length === 0,
-          `the heal is paid ONCE per slot: the next poll rides the delta with no probe at all (${JSON.stringify(log)})`);
+        ok(gateOfGuard(fs.readFileSync(c2).equals(rem.bytes)) && log.probes.length === probesAfter + 1 && JSON.stringify(log.probes[probesAfter]) === seamAsk(grown.length) && log.tails.length === 2 && log.cats.length === 0,
+          `the heal is paid ONCE per slot: the next poll asks the seam and rides the delta, with no gap probe at all (${JSON.stringify(log)})`);
       }
 
 
@@ -1572,8 +1572,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         deltaDies = false;
         const probesBefore = log.probes.length;
         const c = await hm8.fetchTranscript('hha', 'codex', sl.tid, { maxBytes: CAP });
-        ok(gateOfGuard(fs.readFileSync(c).equals(grown)) && log.probes.length === probesBefore && log.cats.length === 0,
-          `…so the retry rides the delta with no second probe (${JSON.stringify(log)})`);
+        ok(gateOfGuard(fs.readFileSync(c).equals(grown)) && log.probes.length === probesBefore + 1 && JSON.stringify(log.probes[probesBefore]) === seamAsk(held.length) && log.cats.length === 0,
+          `…so the retry asks the seam and rides the delta with no second gap probe (${JSON.stringify(log)})`);
       }
       // (I2) THE SLAB RUNG TWIN — the same heal, through the data plane's own
       // read-range (twin guards must not drift: the ssh rung is where the shape
@@ -1589,8 +1589,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         const reads2 = [];
         const hm2 = dialHm('hh2', { path: sl.remotePath, bytes: grown, mtime: 41001 }, reads2, null);
         const c = await hm2.fetchTranscript('hh2', 'codex', sl.tid, { maxBytes: CAP });
-        ok(gateOfGuard(fs.readFileSync(c).equals(grown)) && reads2.length === 2 && reads2[0][0] === body.length && reads2[0][1] === over.length && reads2[1][0] === seamFrom(held.length),
-          `slab rung: the gap probe then the delta, both bounded, no whole re-pull (${JSON.stringify(reads2)})`);
+        ok(gateOfGuard(fs.readFileSync(c).equals(grown)) && reads2.length === 3 && reads2[0][0] === body.length && reads2[0][1] === over.length && JSON.stringify(reads2[1]) === seamAsk(held.length) && reads2[2][0] === seamFrom(held.length),
+          `slab rung: the gap probe, the seam alone, then the delta, all bounded, no whole re-pull (${JSON.stringify(reads2)})`);
         ok(metaAt(sl).size === grown.length && metaAt(sl).sizeExact === true, '…with the same re-stamp (one heal, two rungs, one implementation)', metaAt(sl));
       }
 
@@ -1662,8 +1662,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
         // …and it is NOT remembered: the very next poll asks again and heals
         probeDies = false;
         const c = await hm7.fetchTranscript('hh9', 'codex', sl.tid, { maxBytes: CAP });
-        ok(gateOfGuard(fs.readFileSync(c).equals(grown)) && log.probes.length === 1 && metaAt(sl).sizeExact === true,
-          'NEGATIVE CONTROL: an unanswered question is not a refusal — the next poll probes again and the slot heals', { probes: log.probes, tails: log.tails });
+        ok(gateOfGuard(fs.readFileSync(c).equals(grown)) && log.probes.length === 2 && log.probes[0][0] === body.length && log.probes[1][0] === seamFrom(held.length) && metaAt(sl).sizeExact === true,
+          'NEGATIVE CONTROL: an unanswered question is not a refusal — the next poll probes again, the slot heals and its seam is asked', { probes: log.probes, tails: log.tails });
       }
       // (J2) …and the free evidence comes FIRST: a splice marker buried deeper
       // than the 4 KB tail window is caught by the local whole-file scan, with
@@ -1957,8 +1957,8 @@ console.log('— ⑥ ONE remote cache slot, MANY remote files (codex .jsonl ⇄ 
           '…memoizing nothing and stamping nothing — the next poll must be free to answer differently', [...(r.hmx._healRefusedAt || new Map()).keys()]);
         fs.writeFileSync(f.sl.cache, f.held);                                    // same recovery as the repro's
         const out2 = await fetchErr(r.hmx, 'ho1', f);
-        ok(gateOfGuard(out2.path) && gateOfGuard(fs.readFileSync(out2.path).equals(f.grown)) && metaAt(f.sl).sizeExact === true && r.log.probes.length === 2,
-          'NEGATIVE CONTROL: the very next poll heals the slot the race refused — the transient costs one poll, not ten minutes', { err: out2.err, probes: r.log.probes });
+        ok(gateOfGuard(out2.path) && gateOfGuard(fs.readFileSync(out2.path).equals(f.grown)) && metaAt(f.sl).sizeExact === true && r.log.probes.length === 3 && r.log.probes[1][0] === f.body.length && r.log.probes[2][0] === seamFrom(f.held.length),
+          'NEGATIVE CONTROL: the very next poll heals the slot the race refused (the gap asked again, then the seam) — the transient costs one poll, not ten minutes', { err: out2.err, probes: r.log.probes });
       }
     }
   }
@@ -2328,8 +2328,8 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
       sshAsks = 0;
       const e = await at(hm, 'hd7', sid, CAP);
       const asked = sshAsks;
-      ok(e.code === 'ECOPYREPLACED' && asked === 0 && /was replaced, and the new one is too large to fetch whole/.test(e.words || '') && !/^remote transcript too large/.test(e.words || '') && fs.readFileSync(cache).equals(A) && SS.hostUnansweredOf(sid, 'hd7') === 'replaced',
-        `LEG ⑨g (the slab rung): the refusal is TERMINAL by its own code — the ssh rung never asked after it — and says the file was replaced and is too large to fetch whole (never a plain «too large»); the copy stands as it was; the fetch noted «${SS.hostUnansweredOf(sid, 'hd7')}» for that machine`, e);
+      ok(e.code === 'ECOPYREPLACED' && asked === 0 && /was replaced or rewritten, and it is too large to fetch whole/.test(e.words || '') && !/^remote transcript too large/.test(e.words || '') && fs.readFileSync(cache).equals(A) && SS.hostUnansweredOf(sid, 'hd7') === 'replaced',
+        `LEG ⑨g (the slab rung): the refusal is TERMINAL by its own code — the ssh rung never asked after it — and says the file was replaced or rewritten and is too large to fetch whole (never a plain «too large»); the copy stands as it was; the fetch noted «${SS.hostUnansweredOf(sid, 'hd7')}» for that machine`, e);
       const l = load(SS, sid, 'hd7');
       ok(l.n > 0 && l.notLoaded === 'transcript_reader_restarting' && l.cause === 'replaced', `LEG ⑨g: the window's load DRAWS the copy (${l.n} records) TAGGED «replaced» — the page says so where it draws from it, and asks again by itself`, l);
       const sidR = sid7(), pR = path.join(proj, sidR + '.jsonl');
@@ -2364,8 +2364,8 @@ console.log('— ⑨ THE COPY IS A COPY OF ONE FILE, NOT OF ONE PATH (主开发 
       ok(none.n === 0 && none.cause === 'unreadable', 'LEG ⑨g: with no copy here to draw, the cause is said as «unreadable», never as a copy shown', none);
       SS.noteHostUnanswered(sid, null, 'hd7');
       const U = { readerCause: 'replaced' };
-      const LINE = "The file of this conversation on its machine was replaced, and the new one is too large to fetch whole — what shows here is this hub's last copy, as it stood before, and it no longer matches that file. Trying again at 12:00:00.";
-      const ASK = "The file of this conversation on its machine was replaced, and the new one is too large to fetch whole — this is this hub's last copy, as it stood before.";
+      const LINE = "The file of this conversation on its machine was replaced or rewritten, and it is too large to fetch whole — what shows here is this hub's last copy, as it stood before, and it no longer matches that file. Trying again at 12:00:00.";
+      const ASK = "The file of this conversation on its machine was replaced or rewritten, and it is too large to fetch whole — this is this hub's last copy, as it stood before.";
       ok(RW.readerKindOf(U) === 'replaced' && RW.readerLineWords(U, '12:00:00') === LINE && RW.readerAskWords(U, null) === ASK, `LEG ⑨g: the page's line and its ask say it — «${RW.readerLineWords(U, '12:00:00')}»`);
       const RWR = await import(pathToFileURL(M8.write('src/lib/reader-words.js', editAnchor(read('src/lib/reader-words.js'), " || info.readerCause === 'replaced') return info.readerCause;", ') return info.readerCause;', 'src/lib/reader-words.js'), 'no-replaced-kind')).href);
       ok(verdictOf(RWR.readerLineWords(U, '12:00:00') !== LINE && !/replaced/.test(RWR.readerLineWords(U, '12:00:00'))), `RED ⑨g (the cause not known to the page's table): «${RWR.readerLineWords(U, '12:00:00')}»`);
