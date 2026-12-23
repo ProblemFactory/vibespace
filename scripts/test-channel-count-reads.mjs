@@ -150,6 +150,26 @@ console.log('③ the count itself');
     LEAST, '(Number(newest.at) || 0) : 0, newest && Number(en.readAt) === stood ? 0 : Number(en.readAt) || 0, selfAtOf(heard, self));', 'a mark told by the instant having changed'), 'mark-by-instant');
   const all10 = Promise.all([under(ENG, 'mark-walk', WALK), under(INSTANT, 'mark-walk-red', WALK), under(ENG, 'mark-same', SAME), under(INSTANT, 'mark-same-red', SAME),
     under(ENG, 'mark-press', PRESS), under(ALWAYS, 'mark-press-red', PRESS), under(ENG, 'mark-own', OWN), under(NOT_OWN, 'mark-own-red', OWN), under(ENG, 'mark-settle', settle()), under(NOT_HEARD, 'mark-settle-red', settle())]);
+  // a mark that was told ends with that read: the next plain press of the row hears of none, and stands at the newest message again
+  const once = async (E, tag) => {
+    const w = await world(E, tag, ONE); await firstIn(w, 12);
+    const h = gate(w.file[ROOM].log, { at: 'close', only: true }), p = look(w.eng.markRead(A, ROOM)), held = await until(() => h.holds());
+    await w.eng.markRead(A, ROOM, T0 + 50 * MIN); h.go(); await until(() => p.ended); const told = (w.row(ROOM).readAt - T0) / MIN;
+    await w.eng.markRead(A, ROOM); const out = { held, told, next: (w.row(ROOM).readAt - T0) / MIN }; await w.end(); return out;
+  };
+  const LASTS = M.load(ENG_REL, anchored(anchored(ENG_SRC, 'l.mark = at; };', 'l.mark = at; countEars.told = at; };', 'a mark kept'), '() => heard.mark || 0);', '() => heard.mark || countEars.told || 0);', 'a mark kept past the read it was told to'), 'mark-lasts');
+  const all12 = Promise.all([once(ENG, 'mark-once'), once(LASTS, 'mark-once-red')]);
+  // a conversation with nothing in its log, and another press under the read of it: there is no message to stand at, the mark that stands holds
+  const empty = async (E, tag) => {
+    const BARE = 'bare', w = await world(E, tag, ONE), st = w.eng.store, real = st.readTailSettled, at = () => (st.index.live()[`${A}/${BARE}`].readAt - T0) / MIN;
+    await st.index.update(() => { Object.assign(st.index.entry(A, BARE), { title: BARE, kind: 'group', lastAt: T0, unread: 0, readAt: T0 + 10 * MIN }); });
+    let go, n = 0; const wait = new Promise((r) => { go = r; });
+    st.readTailSettled = async (a, c, o) => { const r = await real.call(st, a, c, o); if (c === BARE && ++n === 1) await wait; return r; };
+    const p = look(w.eng.markRead(A, BARE)), held = await until(() => n === 1), second = await w.eng.markRead(A, BARE, T0 + 50 * MIN), under = at();
+    const early = p.ended; go(); await until(() => p.ended); const after = at(); await w.eng.markRead(A, BARE);
+    const out = { held, second, under, early, marked: p.value, after, alone: at() }; await w.end(); return out;
+  };
+  const all13 = Promise.all([empty(ENG, 'mark-bare'), empty(engineWith('mark-bare-falls', LEAST, '(Number(newest.at) || 0) : 0, selfAtOf(heard, self));'), 'mark-bare-red')]);
   // the whole story: a conversation found by the listing, its first message brought, a plain press, and one from between that message and the link brought
   const born = async (E, tag) => {
     const NEW = 'born', w = await world(E, tag, ONE, { verbs: () => ({ listConversations: async () => ({ conversations: [{ id: NEW, vendorId: NEW, title: NEW, kind: 'group', participants: [], lastAt: T0 + 12 * MIN }], cursor: null, complete: true }) }) });
@@ -320,6 +340,11 @@ console.log('③ the count itself');
   ok(whole(owr) && owr.at === 12 && owr.then === 1, 'RED, it is not looked for in what came meanwhile: the mark stands before it', owr);
   ok(whole(st) && st.at === 25 && st.then === 0, 'an own message the account finds in the log when its own id is known again, while the mark reads: the row is read up to it', st);
   ok(whole(str) && str.at === 12 && str.then === 1, 'RED, not told to the mark whose read is out: the mark stands before it', str);
+  const [on, onr] = await all12, [em, emr] = await all13;
+  ok(on.held && on.told === 50 && on.next === 12, 'a mark told to a press ends with its read: the next plain press stands at the newest message again', on);
+  ok(onr.held && onr.told === 50 && onr.next === 50, 'RED, kept past that read: the next press stands where that mark was', onr);
+  ok(em.held && em.second === true && em.under === 50 && !em.early && em.marked === true && em.after === 50 && em.alone === 50, 'nothing in the log and another press under the read: its mark holds, and a press alone moves nothing', em);
+  ok(emr.held && emr.under === 50 && emr.after < 0, 'RED, no message taken for the instant nothing: the row is unread from its beginning', emr);
   ok(bn.listed && bn.first && bn.marked === true && bn.at === 12 && bn.later && bn.unread === 1, 'a conversation found by the listing, pressed read, then a message brought that is newer than what stood and older than the link: it is unread', bn);
   ok(bnr.listed && bnr.first && bnr.marked === true && bnr.at === 40 && bnr.later && bnr.unread === 0, 'RED, never back: the mark stays at the link, and that message is in no count', bnr);
   const [o, t] = await all2;

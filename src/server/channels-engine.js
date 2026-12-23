@@ -11993,7 +11993,9 @@ function create(deps = {}) {
         found = true;
         const heard = meanwhile();
         // the newest record's own instant, also where the mark stood later (a row is born read up to an instant that may be later than all it holds: what
-        // comes from between the two and is brought after this press is unread) — never back behind the last mark another press wrote while this one read, nor an own message sent meanwhile
+        // comes from between the two and is brought after this press is unread) — never back behind the last mark another press wrote while this one read, nor an own message sent meanwhile.
+        // THE LIMIT (主开发 r16761): what is told is a floor, it holds this mark later and never earlier. A mark up to an EARLIER instant written under a plain
+        // press is lost, and one up to an instant that began first and answers last goes over a later plain one. No door of the product sends an instant: a caller of the API may
         const stamp = upTo !== null ? upTo : Math.max(newest ? (Number(newest.at) || 0) : (Number(en.readAt) || 0), marked(), selfAtOf(heard, self));
         const unread = countOf(en.key, upTo === null ? heard : [...records, ...heard], stamp, self);   // a plain mark: all that was read is read; what came meanwhile is not
         changed = en.readAt !== stamp || en.unread !== unread;
