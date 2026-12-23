@@ -36,6 +36,7 @@ export function openDoc(app, { host = '', path = '', from = '', syncId, intoChai
   const winInfo = app.wm.createWindow({ title: (h ? app.hostName(h) + ': ' : '') + name, type: 'doc', syncId, openSpec, intoChain, quiet, width: 900, height: 680 });
   winInfo._filePath = p; winInfo._fileName = name; winInfo._docHost = h;
   if (h) winInfo._onHostRenamed = (r) => { if (r.hostId === h) app.wm.setTitle(winInfo.id, r.to + ': ' + name); };   // the machine rename's follow (主开发 r11541 G5)
+  if (h) { const said = app.hostName(h); Promise.resolve(app._ensureHostNames?.()).then(() => { const to = app.hostName(h); if (to !== said) winInfo._onHostRenamed({ hostId: h, to }); }).catch(() => { }); }   // a name this page had not read, or read before it changed
   const root = document.createElement('div'); root.className = 'doc-window'; root.textContent = t('Loading…');
   winInfo.content.appendChild(root);
   const signal = winInfo._listenerCtl.signal;

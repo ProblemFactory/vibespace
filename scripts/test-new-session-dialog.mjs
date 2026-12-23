@@ -732,7 +732,49 @@ try {
     // …AND ONE LINE UNDER THE FIELD SAYS SO (主开发 r16017): which model that list does not have, and which stands in its place — until a person picks
     const aside6 = [await evalJs(line6)];
     aside6.push(await evalJs(`(() => { const s = document.getElementById('input-model'); s.value = 'opus'; s.dispatchEvent(new Event('change')); const l = ${line6}; delete s.dataset.touched; return l; })()`));   // (the pick is forgotten again: what follows starts as before)
-    check('D6 …and the line under the field names both: the saved one this account\'s list does not have, and the one chosen; a pick by hand takes the line away', aside6[0] === 'fable is not in this account’s list — own-large is chosen' && aside6[1] === '', aside6);
+    const says6 = (m) => `${m} is not in this account’s list — own-large is chosen`;
+    check('D6 …and the line under the field names both: the saved one this account\'s list does not have, and the one chosen; a pick by hand takes the line away', aside6[0] === says6('fable') && aside6[1] === '', aside6);
+    // …the same of a person's pick: a row picked at the login, a model typed there under «Custom…» — and one typed that this account's list has stands in the field
+    const login6 = (v) => waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.value === ${JSON.stringify(v)}; })()`, 8000), own6is = (v, l) => waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-own' && m.value === ${JSON.stringify(v)} && ${line6} === ${JSON.stringify(l)}; })()`, 8000);
+    const hand6 = [];
+    for (const [typed, model, value, line] of [[false, 'sonnet', 'own-large', says6('sonnet')], [true, 'typed-by-hand', 'own-large', says6('typed-by-hand')], [true, 'opus', 'opus', '']]) {
+      await pickAcct(''); await login6('fable');
+      const stood = await evalJs(`(() => { const s = document.getElementById('input-model'), c = document.getElementById('input-model-custom'); s.value = ${JSON.stringify(typed ? '__custom__' : model)}; s.dispatchEvent(new Event('change')); if (${typed}) { c.value = ${JSON.stringify(model)}; c.dispatchEvent(new Event('input')); } return s.value; })()`);
+      await pickAcct('acct-lane-own');
+      hand6.push({ model, stood, as: !!(await own6is(value, line)), ...(await evalJs(`(() => ({ value: document.getElementById('input-model').value, line: ${line6} }))()`)) });
+    }
+    check('D6 …a model picked or typed by hand is named the same way, never dropped without a word; a typed one this account\'s list has stands in the field, nothing said', hand6.every((x) => x.as) && hand6[0].stood === 'sonnet' && hand6[1].stood === '__custom__', hand6);
+    // …the line is said of the account picked NOW: gone the moment another is picked (its list is still on its way, the old rows stand), back with the account it is about
+    await evalJs(`document.getElementById('input-model-custom').value = ''; delete document.getElementById('input-model').dataset.touched; true`);   // (the typed «opus» is a pick this login's list has too: forgotten)
+    await pickAcct(''); await login6('fable'); await pickAcct('acct-lane-own'); const stands6 = !!(await own6is('own-large', says6('fable')));
+    await evalJs(`(() => { const real = window.fetch; window.__land6 = null; window.fetch = function (u, o) { if (!/\\/api\\/available-models\\?.*account=(&|$)/.test(String(u))) return real.call(window, u, o); window.fetch = real; return new Promise((r) => { window.__land6 = () => r(real.call(window, u, o)); }); }; return true; })()`);
+    await pickAcct(''); const asked6 = !!(await waitFor('!!window.__land6', 6000)), away6 = await evalJs(`(() => ({ value: document.getElementById('input-model').value, line: ${line6} }))()`);
+    await pickAcct('acct-lane-own'); const home6 = !!(await own6is('own-large', says6('fable'))); await evalJs('window.__land6(); true');
+    check('D6 …said of the account picked now: while another one\'s list is on its way the rows of before stand and the line is gone; back at the account it is about, it is back', stands6 && asked6 && away6.value === 'own-large' && away6.line === '' && home6, { stands6, asked6, away6, home6, at: await evalJs(line6) });
+    // …an account with no models at all: the line goes with the list it was about
+    await pickAcct('acct-lane-empty');
+    const bare6 = !!(await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-empty' && m.line !== null; })()`, 8000)), bareLine6 = await evalJs(line6);
+    check('D6 …and an account with no models: no line about another account\'s list under it', bare6 && bareLine6 === '', { bare6, bareLine6 });
+    // …a name the provider itself puts on one of its rows is that row: it stands in the field, and nothing is said
+    await evalJs(`app.settings.set('claude.defaultModel', 'fast'); true`);
+    await pickAcct(''); const word6 = !!(await login6('fast')); await pickAcct('acct-lane-ds');
+    const fast6 = !!(await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-ds' && m.value === 'deepseek-chat' && ${line6} === ''; })()`, 8000));
+    check('D6 …a saved word that is the provider\'s own name for one of its models: that model stands in the field, no line', word6 && fast6, { word6, fast6, at: await evalJs(menu), line: await evalJs(line6) });
+    // …the same word typed by hand, another default saved; and the line names what is chosen in the field's own words, over a drawing of the very same list too (a pick it did not take is still the pick)
+    await evalJs(`app.settings.set('claude.defaultModel', 'fable'); true`);
+    await pickAcct(''); const typed6 = !!(await login6('fable'));
+    await evalJs(`(() => { const s = document.getElementById('input-model'), c = document.getElementById('input-model-custom'); s.value = '__custom__'; s.dispatchEvent(new Event('change')); c.value = 'fast'; c.dispatchEvent(new Event('input')); return true; })()`);
+    await pickAcct('acct-lane-ds');
+    const there6 = !!(await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-ds' && m.value === 'deepseek-chat' && ${line6} === ''; })()`, 8000)), at6h = await evalJs(`(() => ({ value: document.getElementById('input-model').value, line: ${line6} }))()`);
+    check('D6 …that word typed under «Custom…»: the same model stands in the field, no line', typed6 && there6, { typed6, there6, at6h });
+    await evalJs(`document.getElementById('input-model-custom').value = ''; delete document.getElementById('input-model').dataset.touched; true`);
+    await pickAcct(''); await login6('fable');
+    await evalJs(`(() => { const s = document.getElementById('input-model'); s.value = 'sonnet'; s.dispatchEvent(new Event('change')); return true; })()`);
+    await pickAcct('acct-lane-twin');
+    const TWIN6 = 'sonnet is not in this account’s list — DeepSeek Chat is chosen', twin1 = !!(await waitFor(`(${menu}).provider === 'pv-lane-twin' && ${line6} === ${JSON.stringify(TWIN6)}`, 8000)), was6 = await evalJs(line6);
+    await evalJs('app._modelMenuSig = null; app._refreshModelMenu(); true');
+    const drawn6 = !!(await waitFor('app._modelMenuSig !== null', 8000)), twin2 = await evalJs(line6);
+    check('D6 …the line names the chosen model as the field shows it, and stays about the person\'s pick when the same list is drawn again', twin1 && drawn6 && twin2 === TWIN6, { was6, drawn6, twin2 });
     await evalJs(`app.settings.reset('claude.defaultModel'); true`);
     await pickAcct('');
     await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.value === ''; })()`, 8000);

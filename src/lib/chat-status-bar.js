@@ -2466,8 +2466,8 @@ export class ChatStatusBar {
         held.onclick = (ev) => { ev.stopPropagation(); dropdown.remove(); };
         dropdown.appendChild(held);
       };
-      // THE LINE of whose list this is, one per drawing of the rows; another machine is said by its NAME, which this page may not have read yet: read
-      // now, and the line said again
+      // THE LINE of whose list this is, one per drawing of the rows; another machine is said by its NAME, which this page may not have read yet, or
+      // read before it changed: asked for (names that are fresh are answered at once), and the line said again
       const linePainter = (by) => {
         let repLine = null, last = null;
         const paint = (r) => {
@@ -2482,7 +2482,7 @@ export class ChatStatusBar {
         repaintLine = (r) => { if (dropdown.isConnected) paint(r); };
         return (r) => {
           const line = paint(r);
-          if (line && r.host && this._app?.hostName?.(r.host) === r.host) this._app._ensureHostNames?.()?.then?.(() => { if (dropdown.isConnected && repLine && repLine.isConnected) paint(last); }).catch?.(() => { });
+          if (line && r.host) this._app?._ensureHostNames?.()?.then?.(() => { if (dropdown.isConnected && repLine && repLine.isConnected) paint(last); }).catch?.(() => { });
           return line;
         };
       };

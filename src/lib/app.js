@@ -32,7 +32,7 @@ import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
 import { stampAt as when, clockOf, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { themeWord, modelOptions, rowsElsewhere } from './value-words.js'; // lane ui-language: a theme key in the reader's words (the walk's window-manager-9)
-import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, fieldChoice, asideLine, heldChoice, modelListOf, wholeReport } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
+import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, fieldChoice, rowNamed, asideModel, asideLine, heldChoice, modelListOf, wholeReport } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
 import { agoText as agoWords, registerSettingFacts } from './user-todos-row.js'; // the client's relative-time helper («5min ago»), in the device's words
 import { installManageAgents } from './manage-agents.js';
 import { openAccountModelsDialog } from './account-models.js'; // q-053 §3 (lane models-at-session): a provider with no models — the door to its account's models
@@ -2010,6 +2010,7 @@ class App {
       const be = document.getElementById('input-backend')?.value || 'claude';
       if (!dlg || dlg.classList.contains('hidden') || terminalOnly(be)) return;
       const { id, hostId, key } = this._modelAskOf(be), ask = this._modelAsk = { key, failed: false };
+      if (this._modelAside) this._paintModelReport(be, this._modelMenuAns); // «not in this account's list» is said of the account picked now, once its own list is here
       this._nsPaintFoot?.(); // «still being read» where another provider's rows stand
       const ans = await fetchJson(`/api/available-models?backend=${encodeURIComponent(be)}&account=${encodeURIComponent(id)}${hostId ? `&host=${encodeURIComponent(hostId)}` : ''}`, { signal: AbortSignal.timeout?.(15000) }); // an ask that hangs ends as «no answer», so that the next press asks again
       if (ask !== this._modelAsk) return; // a newer ask
@@ -2064,7 +2065,8 @@ class App {
     if (!row) return;
     let el = row.querySelector('.ns-models-src');
     const hostSel = document.getElementById('input-host');
-    const line = reportLine(ans && ans.report, { t, ago: (ts) => agoWords(ts, t), harness: (ans && ans.report && ans.report.by) || be, machine: hostSel && hostSel.value ? (hostSel.selectedOptions?.[0]?.textContent || hostSel.value) : '' }) || (this._modelAside ? { text: this._modelAside, tone: 'dim', door: null } : null);
+    const line = reportLine(ans && ans.report, { t, ago: (ts) => agoWords(ts, t), harness: (ans && ans.report && ans.report.by) || be, machine: hostSel && hostSel.value ? (hostSel.selectedOptions?.[0]?.textContent || hostSel.value) : '' })
+      || (this._modelAside && this._modelDrawnFor === this._modelAskOf(be).key ? { text: asideLine(t, this._modelAside, document.getElementById('input-model')?.selectedOptions?.[0]?.textContent || ''), tone: 'dim', door: null } : null);
     if (!line) { el?.classList.add('hidden'); return; }
     if (!el) { el = document.createElement('small'); el.className = 'ns-models-src'; row.appendChild(el); }
     el.classList.remove('hidden');
@@ -2117,7 +2119,8 @@ class App {
     }
     none?.classList.add('hidden');
     sel.classList.remove('hidden');
-    const prev = sel.value;
+    const prev = rowNamed(ans, sel.value === '__custom__' && !ans.open ? (document.getElementById('input-model-custom')?.value || '').trim() : sel.value);   // a model typed by hand is that model to a provider's own list
+    const want = rowNamed(ans, this._getBackendSessionDefaults(be).model), touched = sel.dataset.touched === '1';
     const ids = [];
     sel.innerHTML = '';
     for (const opt of modelOptions(ans.models, t)) {   // B-e670 (主开发 r11927): the dialog's list through the one wording function, as the chat's menu and the settings select
@@ -2141,8 +2144,8 @@ class App {
     }
     // round 2 law E — A REPORT NEVER DROPS A PERSON'S CHOICE (their pick, once they touched the field; untouched, the saved default): a
     // model the list lacks STAYS selected and says so, never a silent fall to «Default» — but never another provider's (the rule: fieldChoice)
-    const pick = fieldChoice({ report: ans.report, ids, open: ans.open, defaultId: ans.defaultId, prev, want: this._getBackendSessionDefaults(be).model, touched: sel.dataset.touched === '1', same });
-    this._modelAside = asideLine(t, { open: ans.open, ids, wanted: (sel.dataset.touched === '1' && prev) || this._getBackendSessionDefaults(be).model, value: pick.value });
+    const pick = fieldChoice({ report: ans.report, ids, open: ans.open, defaultId: ans.defaultId, prev, want, touched, same });
+    this._modelAside = asideModel({ open: ans.open, ids, wanted: (touched && prev) || (same && rowNamed(ans, this._modelAside)) || want });   // `same`: this very list drawn anew, what it did not take is still so
     if (!pick.keep) delete sel.dataset.touched;   // what was picked was another list's, or is no row any more
     if (pick.add) this._addHeldModel(sel, ans.report, ans.models, pick.value, be);
     sel.value = pick.value;

@@ -4,7 +4,7 @@
 // row's label — in the device's words (`t`); a moment said by the client's relative-time helper (`ago` = user-todos-row's
 // agoText). One spelling for the New Session model field and a chat's model menu — and ONE rule for both (opensFor,
 // notInReport, rowsSig). No DOM.
-import { sameModel } from '../model-providers.js'; // PURE: the same model in two spellings (a date, the [1m] mark)
+import { sameModel, resolvePick } from '../model-providers.js'; // PURE: the same model in two spellings (a date, the [1m] mark); a name as a provider's own rows have it
 
 /** Why a listing failed, in words. */
 export function whyText(code, t) {
@@ -54,10 +54,20 @@ export function fieldChoice({ report = null, ids = [], open = false, defaultId =
   return { value: want && ids.includes(want) ? want : open ? '' : (defaultId && ids.includes(defaultId) ? defaultId : ids[0]), add: false, keep: false };   // what stood there is gone: a pick of it is no pick of this one
 }
 
-/** WHAT A CLOSED LIST DID NOT TAKE (主开发 r16017) → the line under the New Session field, or '': the model that would have stood there (`wanted`: a person's
- *  pick, else the saved default) is no row of this account's provider, and `value` stands in its place. A list of the harness's own holds such a model
- *  itself (fieldChoice), so it has nothing to say. */
-export const asideLine = (t, { open = false, ids = [], wanted = '', value = '' }) => (open || !wanted || /^__/.test(wanted) || ids.includes(wanted) ? '' : t('{model} is not in this account’s list — {chosen} is chosen', { model: wanted, chosen: value }));
+/** A MODEL AS THIS LIST HAS IT: a provider may serve it under a name of its own (an alias, another spelling) — the row a start with that name would
+ *  run (resolvePick); a name it does not know, and a list of the harness's own: as it is. */
+export function rowNamed(ans, model) {
+  if (!model || !ans || ans.open) return model;
+  const r = resolvePick(ans.provider, model);
+  return r.ok ? r.model : model;
+}
+
+/** WHAT A CLOSED LIST DID NOT TAKE (主开发 r16017) → the model that would have stood in the New Session field (`wanted`: a person's pick, else the saved
+ *  default) and is no row of this account's provider, or ''. A list of the harness's own holds such a model itself (fieldChoice), so it has nothing to
+ *  say; the word `default` names no model. */
+export const asideModel = ({ open = false, ids = [], wanted = '' }) => (open || !wanted || wanted === 'default' || ids.includes(wanted) ? '' : wanted);
+/** …and the line under the field that says so; `chosen` = what stands in its place, in the field's own words. */
+export const asideLine = (t, model, chosen) => t('{model} is not in this account’s list — {chosen} is chosen', { model, chosen });
 
 /** THE REPORT OF A SURFACE THAT HOLDS A HARNESS'S WHOLE LIST, not one menu's answer (⚙ default model, a conversation's own properties, a stopped
  *  conversation's menu) — by the same line as every menu (主开发 r15579 (3), (4)). `reports` = what that whole answer says of each harness whose program
