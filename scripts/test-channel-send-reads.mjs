@@ -29,7 +29,7 @@ import { pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import {
   REPO, require, ENG, ENG_SRC, ST_SRC, ENG_REL, read, CH, M, A, ROOM, NOW, sleep, until, seam, gate, land, counted, msg, talk, byLine, AGP, AG, world, look, overStore, engineWith,
-} from './channel-files-world.mjs';   // the one world of this suite and test-channel-loop-files
+} from './channel-files-world.mjs';   // the one world of this suite, test-channel-loop-files and test-channel-count-reads
 
 const { ok, report } = checker();
 const P = require(path.join(REPO, 'src/channel-policy.js')), LC = require(path.join(REPO, 'src/server/loop-counts.js'));
