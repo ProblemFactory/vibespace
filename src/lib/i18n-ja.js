@@ -6142,6 +6142,8 @@ export default {
   "Replies and threads are still loading": "返信とスレッドを読み込んでいます",
   "The replies and threads of this conversation could not be read just now — open it again to try once more": "この会話の返信とスレッドを今は読み込めませんでした — 会話を開き直すと再試行します",
   "where this message stands (in the chat or in a thread) could not be read": "このメッセージの位置（チャット内かスレッド内か）を読み込めませんでした",
+  "The saved messages of this conversation could not be read just now — try again in a moment": "この会話の保存済みメッセージを今は読み込めません — しばらくしてからもう一度お試しください",
+  "its message could not be read just now": "元のメッセージを今は読み込めません",
   "The saved messages of this conversation could not be read just now, so its threads cannot be told — try again in a moment": "この会話の保存済みメッセージを今は読み込めないため、スレッドを判別できません — しばらくしてからもう一度お試しください",
   "The messages of this conversation could not be read just now — open it again to try once more": "この会話のメッセージを今は読み込めませんでした — もう一度開くと再試行します",
   "The messages of this conversation could not be read just now — press Retry to read them again": "この会話のメッセージを今は読み込めませんでした — 「再試行」を押すともう一度読み込みます",

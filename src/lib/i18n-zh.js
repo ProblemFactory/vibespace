@@ -6143,6 +6143,8 @@ export default {
   "Replies and threads are still loading": "回复和话题还在加载",
   "The replies and threads of this conversation could not be read just now — open it again to try once more": "这个会话的回复和话题暂时无法读取 —— 重新打开会话即可重试",
   "where this message stands (in the chat or in a thread) could not be read": "无法读取这条消息的位置（在聊天里还是在话题里）",
+  "The saved messages of this conversation could not be read just now — try again in a moment": "这个会话已保存的消息暂时无法读取 —— 请稍后重试",
+  "its message could not be read just now": "它所在的消息暂时无法读取",
   "The saved messages of this conversation could not be read just now, so its threads cannot be told — try again in a moment": "这个会话已保存的消息暂时无法读取，因此无法确定话题 —— 请稍后重试",
   "The messages of this conversation could not be read just now — open it again to try once more": "这个会话的消息暂时无法读取 —— 重新打开它即可重试",
   "The messages of this conversation could not be read just now — press Retry to read them again": "这个会话的消息暂时无法读取 —— 按「重试」再读一次",

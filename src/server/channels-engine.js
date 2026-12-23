@@ -6412,10 +6412,13 @@ function create(deps = {}) {
       const v = validateSide(ev.side);
       if (!v.ok) { log.warn(`[channels] ${rec.id}: a pushed side record was refused ${v.code} (key length ${String((ev.side && ev.side.key) || '').length})`); return { ok: true, persisted: false, refused: v.code }; }
       const located = ev.convId != null && ev.convId !== '' ? { convId: String(ev.convId), why: null } : await convOfMessage(rec, v.side.msg);
+      if (located.unread) throw notTaken(rec, located.unread);
       // a conversation the event NAMES still holds only messages it stored: an unknown message's side line would be
       // a line about nothing (folded onto nothing, compacted onto nothing — a storm of them is unbounded growth)
       if (located.convId && ev.convId != null && msgConv.get(`${rec.id}\u0000${v.side.msg}`) !== located.convId) {
-        if (await findStored(rec.id, located.convId, v.side.msg)) noteMsgConv(rec.id, located.convId, v.side.msg);
+        const there = await findStored(rec.id, located.convId, v.side.msg);
+        if (!there.record && there.unread) throw notTaken(rec, there.unread);
+        if (there.record) noteMsgConv(rec.id, located.convId, v.side.msg);
         else located.convId = null, located.why = 'not-in-conversation';
       }
       const sideConv = located.convId;
@@ -8298,21 +8301,30 @@ function create(deps = {}) {
     const r = msg ? shownOutside.get(`${adapterId}\0${convId}\0${String(msg)}`) : null;
     return r && r.attachments.some((a) => String(a.id) === String(attId)) ? r : null;
   }
-  /** row B-5ab4 chain follow (主开发 r6748 (4)): THE AWAITING LOOKUP of one stored record by id — the store's findRecordAsync (any depth,
-   *  2 MiB windows off the loop) — every caller gated before it (test-record-clear-census: a helper row) */
-  const findStored = (adapterId, convId, vid) => store.findRecordAsync(adapterId, convId, String(vid));
+  /** row B-5ab4 chain follow (主开发 r6748 (4)): THE AWAITING LOOKUP of one stored record by id (any depth, 2 MiB windows off the loop) — every
+   *  caller gated before it (test-record-clear-census: a helper row). IN THREE ANSWERS (B-54e3, 主开发 r16351): { record } · { record: null } =
+   *  the whole log was read and holds none · { record: null, unread } = it could not be read: said as that (`logUnread`), never as «not there».
+   *  (A record found whose PLACE could not be read comes with `unread` beside it: who asks for the message has it.) */
+  const findStored = (adapterId, convId, vid) => store.lookUpRecord(adapterId, convId, String(vid));
+  const logUnread = (why, nothing) => ({ ...savedUnread(why, nothing), read: true });   // `read`: asked by one who reads, who had nothing to send
+  /** A pushed reaction whose message could not be looked for (主开发 r16351): not acknowledged, so its service sends the event again; acknowledged and dropped it was gone. */
+  const notTaken = (rec, why) => Object.assign(new Error(`the saved messages of ${rec.id} could not be read (${why}) — a reaction pushed for one is not taken`), { code: logUnread(why).code });
   /** The two not-founds an attachment road can end on, each naming where it looked. */
   const NOT_IN_EITHER = 'that message is not in the saved copy, and no read --around showed it in this conversation — find it first: vibespace-channels search "words" --full, then vibespace-channels read <conv> --around <msg id>';
   const VENDOR_HAS_NONE = 'that message is not in the saved copy, and the vendor has no such message (or no such file on it) any more — nothing fetched';
+  /** → { record, unread }: `unread` where the message it names could not be looked for and is not found another way */
   async function ownerRecordOf(adapterId, convId, attId, msg) {
+    let unread = null;
     const has = (r) => r && Array.isArray(r.attachments) && r.attachments.some((a) => a && String(a.id) === String(attId));
     if (msg) {
       const byMsg = await findStored(adapterId, convId, String(msg));
-      if (byMsg && has(byMsg)) return byMsg;
+      if (byMsg.record && has(byMsg.record)) return { record: byMsg.record, unread: null };
+      if (!byMsg.record) unread = byMsg.unread;   // found, its place alone not read: it is there, and it carries no such file
     }
     const recs = store.readTail(adapterId, convId, { limit: 5000 });
     // B-5f20: the archive FIRST, then a message a vendor read showed in this conversation (`shown: true` — source 'vendor')
-    return recs.find((r) => (!msg || String(r.vendorId) === String(msg)) && has(r)) || shownCarrier(adapterId, convId, attId, msg);
+    const record = recs.find((r) => (!msg || String(r.vendorId) === String(msg)) && has(r)) || shownCarrier(adapterId, convId, attId, msg);
+    return { record, unread: record ? null : unread };
   }
   /**
    * A MESSAGE'S FORMATTED BODY, KEPT AT INGEST (lane channel-rich, D2): an
@@ -8351,8 +8363,9 @@ function create(deps = {}) {
     const { en, rec } = convFor(adapterId, convId);
     const stored = msg ? await findStored(adapterId, convId, String(msg)) : null;
     if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();   // the reach again, after the lookup's await
-    const inStore = !!(stored && Array.isArray(stored.attachments) && stored.attachments.some((a) => a && String(a.id) === String(attId)));
-    const carrier = inStore ? stored : shownCarrier(adapterId, convId, attId, msg);   // B-5f20: or the message a vendor read showed
+    const inStore = !!(stored && stored.record && Array.isArray(stored.record.attachments) && stored.record.attachments.some((a) => a && String(a.id) === String(attId)));
+    if (!inStore && stored && !stored.record && stored.unread && !shownCarrier(adapterId, convId, attId, msg)) return logUnread(stored.unread, 'the file is kept');   // who sent it cannot be told: the next ask is served from here
+    const carrier = inStore ? stored.record : shownCarrier(adapterId, convId, attId, msg);   // B-5f20: or the message a vendor read showed
     const seen = carrier ? viewsOf(rec, [carrier]).map(agentCopy)[0] : null;
     const who = seen && seen.author ? seen.author.name || seen.author.id : null;
     const meta = r.meta || {};
@@ -8380,8 +8393,9 @@ function create(deps = {}) {
     // cached file of this conversation by an id no message it names carries — both the same not-found as no attachment
     if (agent) {
       // B-5f20: the archive FIRST; a message the saved copy does not hold, once a vendor read SHOWED it here (never body)
-      const carrier = (msg ? await findStored(adapterId, convId, String(msg)) : null) || shownCarrier(adapterId, convId, attId, msg);
+      const found = msg ? await findStored(adapterId, convId, String(msg)) : { record: null }, carrier = found.record || shownCarrier(adapterId, convId, attId, msg);
       if (!(ctx && ctx.kind === 'agent' && stillSees(ctx, adapterId, convId))) return ACL.notFound();   // r7024: the reach again after the carrier lookup's await — a revoke inside it answers the uniform not-found
+      if (!carrier && found.unread) return logUnread(found.unread, 'nothing was fetched');
       if (!carrier) return { ok: false, code: 'not-found', error: NOT_IN_EITHER };
       let part = carrier && Array.isArray(carrier.attachments) ? carrier.attachments.find((a) => a && String(a.id) === String(attId)) : null;
       if (!part && KEPT_INLINE_RE.test(String(attId))) {   // B-dbe2 r9003: an OLD record's derived picture — a row only while its body is kept
@@ -8401,7 +8415,8 @@ function create(deps = {}) {
     // (store.files, src/channel-files.js) is served FIRST — found by the record the vendor's message names (its own time: the month
     // level; its part: the display name), never by a vendor's text in a path; what is fetched lands through the streamed door
     const specOf = (r0) => { const part = r0 && Array.isArray(r0.attachments) ? r0.attachments.find((a) => a && String(a.id) === String(attId)) : null; return part && store.files ? { account: adapterId, kind: rec.kind, convTitle: conversationName(adapterId, convId), conv: convId, msg: String(r0.vendorId), msgAt: r0.at, att: String(attId), name: peerName(part.name, 256) || null, mime: part.mime || null, stated: Number.isFinite(Number(part.bytes)) && part.bytes != null ? Number(part.bytes) : null, author: r0.author && r0.author.name } : null; };
-    const keptSpec = scope ? specOf((await findStored(adapterId, convId, scope)) || shownCarrier(adapterId, convId, attId, msg)) : null;   // the form on 2.369.430 (the chain follow's law, 主开发 r6748 (4)): the kept file's record found at ANY depth — a bounded synchronous miss lost an old message's kept copy   // the saved copy, else what a vendor read SHOWED (B-5f20)
+    const named = scope ? await findStored(adapterId, convId, scope) : { record: null }, namedRec = named.record || shownCarrier(adapterId, convId, attId, msg);
+    const keptSpec = scope ? specOf(namedRec) : null;   // the form on 2.369.430 (the chain follow's law, 主开发 r6748 (4)): the kept file's record found at ANY depth — a bounded synchronous miss lost an old message's kept copy   // the saved copy, else what a vendor read SHOWED (B-5f20)
     const kept = keptSpec ? await store.files.get(keptSpec) : null;
     if (kept && kept.file) noteOpened(kept.file);
     if (kept && kept.file) return answer({ ok: true, file: kept.file, meta: { id: String(attId), msg: scope, name: kept.record.name, mime: kept.record.mime, bytes: kept.record.kept && kept.record.kept.bytes, at: kept.record.at }, cached: true, kept: true });
@@ -8469,6 +8484,7 @@ function create(deps = {}) {
     if (OldMailRun.isKeptBodyName(String(attId)) && (() => { const e0 = adapterFor(rec); return !!(e0 && e0.adapter && typeof e0.adapter.keptTextMaybe === 'function'); })()) return { ok: false, code: 'not-found', error: 'that mail\'s full text is not kept on this hub' };
     if (v.act === 'refuse') return { ok: false, code: v.code, error: remembered.error, retryAfterSec: remembered.retryAfterSec ? Math.max(1, Math.ceil((remembered.until - t) / 1000)) : undefined, remembered: true };
     if (retry) attRefused.delete(k);
+    if (scope && !namedRec && named.unread) return answer(logUnread(named.unread, 'nothing was fetched'));   // B-54e3: whether a file of it is kept here is not known either: the service is not asked for one
     // B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): a picture carried inside a mail's formatted part is decoded from the KEPT body (the
     // local road above: no vendor unit). With no kept body a STORED row goes the vendor road below (one message read, as before); a
     // DERIVED one (an old record's) is not found — never a fetch because an agent asked
@@ -8478,10 +8494,11 @@ function create(deps = {}) {
       // (a new record's, stored or shown) whose kept body is missing or cannot be read goes the road the base took: one message read, on
       // this ask for this one file. A DERIVED row (an old record's) exists only while its body is kept: not kept is not found, a body that
       // cannot be read is said as that — never «carries no such picture»
-      const stored0 = scope ? await findStored(adapterId, convId, scope) : null;
+      const s0 = scope ? await findStored(adapterId, convId, scope) : { record: null }, stored0 = s0.record;
       const kf = stored0 ? await keptBodyFile(adapterId, convId, stored0) : null;
       if (agent && !agentStillSees()) return ACL.notFound();   // the reach again after those awaits
       const carrier0 = stored0 || shownCarrier(adapterId, convId, attId, msg);
+      if (!carrier0 && s0.unread) return logUnread(s0.unread, 'nothing was fetched');
       const storedRow = !!(carrier0 && Array.isArray(carrier0.attachments) && carrier0.attachments.some((a) => a && String(a.id) === String(attId)));
       const e0 = adapterFor(rec);
       let unread = !!(kf && kf.unread), lasting = !!(kf && kf.unread && kf.lasting);
@@ -8511,7 +8528,8 @@ function create(deps = {}) {
     let openUnread = false;
     if (boundAsked == null && by === 'owner' && seamOpenHold) { const h0 = await seamOpenHold(); if (h0 && h0.why === 'unread') { openUnread = true; bound = ATTACHMENT_MAX_BYTES; } }
     const roomUse = room || (by === 'owner' && seamOpenHold && !openUnread ? async () => { openHeld = await seamOpenHold(); return !openHeld; } : null);   // r7808 (2): an open with the disk NOT read takes the release's road — its bound, no room asked
-    const owner = await ownerRecordOf(adapterId, convId, attId, msg);
+    const { record: owner, unread: ownerUnread } = await ownerRecordOf(adapterId, convId, attId, msg);
+    if (ownerUnread) return answer(logUnread(ownerUnread, 'nothing was fetched'));
     const e = adapterFor(rec);
     const c = registry.capsOf(rec.kind);
     // lane channel-rich: a body the adapter still HOLDS from its ingest (zero vendor units) — written, then served
@@ -8533,7 +8551,11 @@ function create(deps = {}) {
       case 'join': return attInflight.get(k);
       case 'fetch': break;
       default:
-        if (v.code === 'not-found') return { ok: false, code: 'not-found', error: msg && !(await findStored(adapterId, convId, String(msg))) ? NOT_IN_EITHER : 'no message in this conversation carries that attachment' };
+        if (v.code === 'not-found') {
+          const there = msg ? await findStored(adapterId, convId, String(msg)) : { record: null };
+          if (!there.record && there.unread) return answer(logUnread(there.unread, 'nothing was fetched'));
+          return { ok: false, code: 'not-found', error: msg && !there.record ? NOT_IN_EITHER : 'no message in this conversation carries that attachment' };
+        }
         if (v.code === 'not-supported') return { ok: false, code: 'not-supported', error: `${rec.label || rec.id} can list attachments but not fetch them` };
         if (v.code === 'disabled') return { ok: false, code: 'disabled', account: rec.id, error: `${rec.label || rec.id} is disabled` };   // B-7aef: the account's id — the page's «Enable this account» door
         if (v.code === 'backoff') {
@@ -9107,11 +9129,6 @@ function create(deps = {}) {
   // (any message of that thread) is a side hit, served free. Only the owner's route asks: ingest never backfills, an
   // agent's read prints what is stored.
   const factsFlights = new Map();   // `${adapterId}/${convId}` → the ONE thread read in flight
-  async function storedOf(adapterId, convId, vid) {
-    const hit = await findStored(adapterId, convId, vid);   // the chain follow (r6748 (4)): the awaiting lookup — a stored message is findable at any depth
-    if (hit) return hit;
-    return store.readTail(adapterId, convId, { limit: 5000 }).find((r) => String(r.vendorId) === vid) || null;
-  }
   async function messageFacts(adapterId, convId, msg) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec || !known(adapterId, convId)) return { ok: false, code: 'not-found', error: 'No such conversation' };
@@ -9119,7 +9136,8 @@ function create(deps = {}) {
     if (!vid || vid.length > 512 || /[\u0000-\u001f\u007f]/.test(vid)) return { ok: false, code: 'bad-request', error: 'msg is required (a message id of this conversation, at most 512 characters)' };
     const c = registry.capsOf(rec.kind);
     if (!(Array.isArray(c.facts) && c.facts.length)) return { ok: false, code: 'not-supported', error: `${rec.label || rec.id} declares no message facts` };
-    const owner = await storedOf(adapterId, convId, vid);
+    const { record: owner, unread } = await findStored(adapterId, convId, vid);   // the chain follow (r6748 (4)): awaited — a stored message is findable at any depth
+    if (!owner && unread) return logUnread(unread, 'nothing was asked');
     if (!owner) return { ok: false, code: 'not-found', error: 'no message of this conversation has that id' };
     const fxOf = () => store.readSide(adapterId, convId, { msgs: new Set([vid]) }).filter((x) => x && x.k === 'fx');
     const fx0 = fxOf();
@@ -11117,7 +11135,7 @@ function create(deps = {}) {
     if (calls.length >= LOCATE_PER_MIN) { locateMinute.set(rec.id, calls); return { convId: null, why: 'locate-budget' }; }
     calls.push(t); locateMinute.set(rec.id, calls);
     let c = null;
-    try { c = await store.locateMessage(rec.id, messageId); } catch { c = null; }
+    try { c = await store.locateMessage(rec.id, messageId); } catch (err) { return { convId: null, why: 'unread', unread: (err && err.code) || 'error' }; }   // B-54e3: a log could not be read — no miss, so none is remembered
     if (c) { noteMsgConv(rec.id, c, messageId); msgMiss.delete(k); return { convId: c, why: null }; }
     if (msgMiss.has(k)) msgMiss.delete(k);
     msgMiss.set(k, t);
@@ -13777,7 +13795,7 @@ function create(deps = {}) {
     keptRecordsFor,   // B-dbe2 r9003: the agent's read derives an old mail's text from its kept body
     laneOf, EMPTY_SCAN, pass, effectiveConvCaps, rejudgeConvCaps, rawFactsOf, ownRecordOf, viewOf, agentCopy, humanNameOf, accountsBrief, conversationName,
     presetsOf, clientFieldDecls, customClientView, vendorNameOf, adapterView, notify, disarmPush, syncPushLanes, kick, known, budgetRefusal,
-    dropLive, outlived, reactionsPerMin, places, markPlaces, readWithin, vocabularyOf, reactionsFor, withView, pageFacts, offerNow, NOT_A_THREAD, threadRead, threadRefresh,
+    dropLive, outlived, reactionsPerMin, places, markPlaces, readWithin, logUnread, vocabularyOf, reactionsFor, withView, pageFacts, offerNow, NOT_A_THREAD, threadRead, threadRefresh,
     rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, recallMessage, vendorSearch, aroundFor, refreshConvCaps, retractUnsaved,
     retractFailure, track, wakeTimers, clearWakeTimer, coalesceSeconds, billedWake, pathBudgetVerdict, collectWindowMs,
     flushScope, flushPending,   // lane wake-approve-card r6: a held digest the owner releases is delivered through the same flush (channels-access decideHeld)

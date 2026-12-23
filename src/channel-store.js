@@ -2850,9 +2850,9 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       const size = fs.fstatSync(fd).size;
       let end = size;
       let carry = Buffer.alloc(0);
-      // row B-5ab4 unit 2a (主开发 r6567): its callers cannot await (ownerRecordOf, agentAttachmentAnswer, the engine's carrier
-      // predicates) — BOUNDED to the newest FIND_SYNC_BYTES of the log (a message older than that answers null here; the awaiting
-      // `findRecordAsync` reaches any stored message)
+      // row B-5ab4 unit 2a (主开发 r6567): its callers cannot await (the engine's «is it held» looks and a vendor
+      // search's hits) — BOUNDED to the newest FIND_SYNC_BYTES of the log (a message older than that answers null here; the awaiting
+      // `lookUpRecord` reaches any stored message)
       while (end > 0 && size - end < FIND_SYNC_BYTES) {
         const start = Math.max(0, end - TAIL_BYTES);
         const buf = Buffer.allocUnsafe(end - start);
@@ -3849,7 +3849,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /**
    * WHICH CONVERSATION HOLDS A MESSAGE (lane channel-threads: Lark's reaction event names the message, never the
    * chat — vendor fact L10). Reads the account's logs off the event loop with a byte cap, like `search`; parses
-   * only a line whose bytes name the id. → convId | null.
+   * only a line whose bytes name the id. → convId | null; throws, by its code, where one of the logs could not be read and
+   * none of the others holds it (B-54e3: «not read» is never «none»; a log gone meanwhile holds nothing).
    */
   async function locateMessage(adapterId, vendorId, { maxBytes = 64 * 1024 * 1024 } = {}) {
     const id = String(vendorId || '');
@@ -3857,14 +3858,15 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const needle = `"vendorId":${JSON.stringify(id)}`;
     const dirA = path.join(msgsDir, safeSeg(adapterId));
     let names = [];
-    try { names = await fs.promises.readdir(dirA); } catch { return null; }
-    let scanned = 0;
+    let scanned = 0, unread = null;
+    const missed = (e) => { if (!(e && e.code === 'ENOENT') && !unread) unread = (e && e.code) || 'error'; };
+    try { names = await fs.promises.readdir(dirA); } catch (e) { missed(e); }
     for (const n of names) {
       if (!n.endsWith('.ndjson')) continue;
       const fp = path.join(dirA, n);
-      let st; try { st = await fs.promises.stat(fp); } catch { continue; }
+      let st; try { st = await fs.promises.stat(fp); } catch (e) { missed(e); continue; }
       if (scanned + st.size > maxBytes) break;
-      let text; try { text = await fs.promises.readFile(fp, 'utf-8'); } catch { continue; }
+      let text; try { text = await fs.promises.readFile(fp, 'utf-8'); } catch (e) { missed(e); continue; }
       scanned += st.size;
       const at = text.indexOf(needle);
       if (at < 0) continue;
@@ -3872,6 +3874,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       let le = text.indexOf('\n', at); if (le < 0) le = text.length;
       try { const r = JSON.parse(text.slice(ls, le)); if (r && String(r.vendorId) === id && r.convId) return String(r.convId); } catch { }
     }
+    if (unread) throw Object.assign(new Error(`a log of ${adapterId} could not be read (${unread})`), { code: unread });
     return null;
   }
   /** B-5ab4 step 3A U1's cure (主开发 r7111 (3)): the oldest stored record of a conversation read OFF THE LOOP — the walk asks it at every

@@ -168,10 +168,9 @@ const CHANNELS_GATES = {
   readAroundFor: 'ACL.canSee(',                         // design 010: the agent's --around — reach before the instant's look-up
   ownerRecordOf: { callers: ['attachment'] },           // a helper: every call site sits inside a gated function (attachment: known( before the call)
   // row B-5ab4 chain follow (主开发 r6748 (4)): THE AWAITING LOOKUP by id — a helper; each of its call sites sits inside a gated reader
-  findStored: { callers: ['onPushEvent', 'ownerRecordOf', 'agentAttachmentAnswer', 'attachment', 'storedOf'] },   // a reaction, a taking back and an adapter's own look ask storedRecord (its own gate: an index row)
+  findStored: { callers: ['onPushEvent', 'ownerRecordOf', 'agentAttachmentAnswer', 'attachment', 'messageFacts'] },   // a reaction, a taking back and an adapter's own look ask storedRecord (its own gate: an index row)
   attachment: 'known(',                                 // reads through ownerRecordOf (and, for an agent, the named message's record) after it
   agentAttachmentAnswer: 'stillSees(',                  // lane channel-attach-read: the agent's attachment answer — reach re-asked before the named message is read
-  storedOf: { callers: ['messageFacts'] },              // lane message-facts: a helper — its one call site sits inside messageFacts, after known(
   messageFacts: 'known(',                               // lane message-facts (B-f066): the owner's Details on a message stored before its facts
   search: 'adapterRecords().adapters.find',
   markRead: 'known(',

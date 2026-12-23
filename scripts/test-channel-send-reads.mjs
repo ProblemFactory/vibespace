@@ -17,9 +17,12 @@
 //      send's check, a reaction, a recall, the people a message names; and the SECOND read of an approved reaction or recall. Nothing is handed
 //      to the service, and the card still waits, with nothing of the refused press kept. The red is cut in the STORE: its release form, which
 //      answers a failed read as a message that is not there. A send held again while a release runs still goes. RED: its timer lost in that run.
+//      AND WHO READS IS TOLD THE SAME (r16351): an agent's read around a message, a file of it (a person's, an agent's), its details, a reaction the
+//      service pushes: that one is not acknowledged, so it comes again, and is kept then. RED each: «not there», and the reaction gone.
 //   ⑤ THE WORDS STAY IN THE BOX, refused before the row stood or after it. RED the box emptied.
 // In process: made-up messages; no vendor is asked; no clock is judged.
 import { anchored } from './scratch.mjs';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
@@ -42,7 +45,9 @@ const CHAN = 'chan', HEAD = 'headed';
 const slackTalk = (c) => talk(c).map((r, i) => (i === 1 ? { ...r, threadKey: `${c}-m1` } : i === 2 ? { ...r, threadKey: `${c}-m1`, root: `${c}-m1`, replyTo: `${c}-m1` } : i === 6 ? { ...r, threadKey: `${c}-m5`, root: `${c}-m5`, replyTo: `${c}-m5` } : r));
 /** a plain message that a later one names as its thread's root */
 const headed = (c) => talk(c).map((r, i) => (i === 6 ? { ...r, threadKey: `${c}-late`, root: `${c}-m5`, replyTo: `${c}-m5` } : r));
-const MADE = { [ROOM]: ['room', [[ROOM, talk(ROOM), byLine(ROOM)]]], [CHAN]: ['chan', [[CHAN, slackTalk(CHAN), byLine(CHAN)]]], [HEAD]: ['headed', [[HEAD, headed(HEAD), byLine(HEAD)]]] };
+/** the same talk, a file at one message */
+const FILED = 'filed', filed = (c) => talk(c).map((r, i) => (i === 2 ? { ...r, attachments: [{ id: 'part-1', name: 'notes.txt', bytes: 4, mime: 'text/plain' }] } : r));
+const MADE = { [FILED]: ['filed', [[FILED, filed(FILED), byLine(FILED)]]], [ROOM]: ['room', [[ROOM, talk(ROOM), byLine(ROOM)]]], [CHAN]: ['chan', [[CHAN, slackTalk(CHAN), byLine(CHAN)]]], [HEAD]: ['headed', [[HEAD, headed(HEAD), byLine(HEAD)]]] };
 
 const proposals = (w) => Object.values(w.eng.store.outbox.snapshot().proposals || {});
 const said = (p) => (p ? { placement: p.placement, key: p.threadKey == null ? null : p.threadKey, rule: p.placementDefaulted || null, quote: !!(p.replyQuote && p.replyQuote.text) } : null);
@@ -277,6 +282,50 @@ console.log('④ «could not be read» is not «not there»');
     ok(r[i].code !== UNREAD && (i === 5 ? r[i].ok && r[i].sent === 1 : !r[i].ok), i === 5 ? 'RED, the store\'s release form: it goes out as if nobody were known here' : `RED, the store's release form: «${r[i].code}»`, r[i]);
   });
 
+  // …and those that only read: nobody is told that a message which is there is not, and the service is asked nothing for it
+  const FACTS = { caps: { facts: ['to'], factsOf: true, attachments: 'fetch' }, verbs: (x) => ({ factsOf: async () => { x.sent.push('facts'); return { facts: {} }; }, fetchAttachment: async () => { x.sent.push('file'); return null; } }) };
+  const READS = [
+    ['an agent\'s read around a message', (w) => w.eng.readAroundFor(AG, A, ROOM, `${ROOM}-m2`)],
+    ['a file of a message, for a person', (w) => w.eng.attachment(A, ROOM, 'part-1', { msg: `${ROOM}-m2` })],
+    ['a file of a message, for an agent', (w) => w.eng.attachment(A, ROOM, 'part-1', { msg: `${ROOM}-m2`, by: 'agent', principal: AG })],
+    ['the details of a message', (w) => w.eng.messageFacts(A, ROOM, `${ROOM}-m2`)],
+  ];
+  const [rg, rr] = await Promise.all([ENG, NOT_THERE].map((E, k) => Promise.all(READS.map(([, ask], i) => asked(E, `read-${k ? 'red-' : ''}${i}`, FACTS, ask, seen)))));
+  ok(rg.every((x) => x.code === UNREAD && x.why === 'EIO' && x.sent === 0), `${READS.map(([what]) => what).join(', ')}: each told by name that the saved messages could not be read`, rg);
+  ok(rr.every((x) => x.code === 'not-found'), 'RED, the store\'s release form: each told that the message is not there', rr);
+
+  // a message whose PLACE alone cannot be read is found: its file is asked for as ever
+  const placeless = async (E, tag) => {
+    const w = await world(E, tag, MADE[FILED], FACTS), h = gate(w.file[FILED].side, { held: false, code: 'EIO' });
+    const r = await w.eng.attachment(A, FILED, 'part-1', { msg: `${FILED}-m2` }), out = { code: r.code || null, asked: w.sent.length };
+    h.go(); await w.end(); return out;
+  };
+  const [pl, plr] = await Promise.all([placeless(ENG, 'placeless'), placeless(engineWith('placeless-is-gone', 'return { record: byMsg.record, unread: null };', 'return byMsg;'), 'placeless-red')]);
+  ok(pl.code !== UNREAD && pl.asked >= 1, 'a file of a message whose place alone cannot be read: the message is there, and the service is asked for the file', pl);
+  ok(plr.code === UNREAD && plr.asked === 0, 'RED, that taken for a message not read: refused for as long as the side log is', plr);
+
+  // a reaction the service pushes for a message that stands in the log
+  const pushed = async (E, tag) => {
+    const w = await world(E, tag, MADE[ROOM], LARK), ev = { kind: 'side', eventId: 'rx-1', convId: ROOM, side: { k: 'rx', msg: `${ROOM}-m2`, at: NOW - 1000, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u-z', name: '' }, src: 'event' } };
+    const go = () => w.onEvent(ev).then((r) => (r.persisted ? 'kept' : r.dropped || r.refused || 'not kept'), (e) => e.code), h = cut(w, ROOM), out = { first: await go() };
+    h.go(); out.again = await go(); await w.end(); return out;
+  };
+  const [pu, pur] = await Promise.all([pushed(ENG, 'pushed'), pushed(NOT_THERE, 'pushed-red')]);
+  ok(pu.first === UNREAD && pu.again === 'kept', 'a reaction pushed while the log cannot be read is not acknowledged; sent again, it is kept', pu);
+  ok(pur.first === 'message-unknown' && pur.again !== 'kept', 'RED: it is acknowledged and dropped, and the same one sent again is a copy', pur);
+
+  // …and one whose event names no conversation (Lark's way): every log of the account is gone through for it. The log cannot be read: a folder stands in its place
+  const unnamed = async (E, tag) => {
+    const w = await world(E, tag, MADE[ROOM], LARK), log = w.file[ROOM].log, ev = (id) => ({ kind: 'side', eventId: id, side: { k: 'rx', msg: `${ROOM}-m2`, at: NOW - 1000, form: 'delta', op: 'add', key: 'THUMBSUP', actor: { id: 'u-z', name: '' }, src: 'event' } });
+    const go = (id) => w.onEvent(ev(id)).then((r) => (r.persisted ? 'kept' : r.why || r.refused || 'not kept'), (e) => e.code);
+    fs.renameSync(log, `${log}.aside`); fs.mkdirSync(log); const out = { first: await go('rx-2') };
+    fs.rmdirSync(log); fs.renameSync(`${log}.aside`, log); out.again = await go('rx-2'); out.next = await go('rx-3'); await w.end(); return out;
+  };
+  const SKIPS = overStore(anchored(ST_SRC, "    if (unread) throw Object.assign(new Error(`a log of ${adapterId} could not be read (${unread})`), { code: unread });\n", '', 'a log not read is passed over'), 'log-passed-over');
+  const [un, unr] = await Promise.all([unnamed(ENG, 'unnamed'), unnamed(SKIPS, 'unnamed-red')]);
+  ok(un.first === UNREAD && un.again === 'kept' && un.next === 'not kept', 'a reaction whose event names no conversation, a log of the account not to be read: not acknowledged; sent again, it is kept, once', un);
+  ok(unr.first === 'missed' && unr.again !== 'kept' && unr.next === 'remembered', 'RED, that log passed over: acknowledged as a message nobody stored, and remembered so', unr);
+
   // Approve: the card waits; the disk well again, the same press sends it
   const approve = async (E, tag) => {
     const w = await world(E, tag, MADE[ROOM], LARK); await seen(w);
@@ -352,6 +401,8 @@ console.log('④ «could not be read» is not «not there»');
   const says = (state) => routeErrorText({ code: UNREAD, retryAfterSec: 5, error: 'the hub\'s words', ...(state ? { proposal: { state } } : {}) });
   ok(lo.shown === 'unknown' && /still unknown/.test(says(lo.shown)) && !/nothing was sent/.test(says(lo.shown)) && /nothing was sent/.test(says('awaiting-approval')) && /nothing was sent/.test(says(null)), 'the page says of that check that the outcome is still unknown, never that nothing was sent', { shown: lo.shown, says: says(lo.shown) });
   ok(lor.checks === 1 && lor.bare, 'RED: the service is asked without it', lor);
+  const readSays = routeErrorText({ code: UNREAD, read: true, error: 'the hub\'s words' });
+  ok(/could not be read just now/.test(readSays) && !/sent/.test(readSays), 'and to one who only reads it says nothing of a send', readSays);
 }
 
 {

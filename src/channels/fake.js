@@ -867,7 +867,7 @@ function makeFakeAdapter({ kind, receive, sendAs = ['user'], now = () => Date.no
               if (had >= 0) who.splice(had, 1); else who.push({ actor, rid: `frx-${digest(`${c.meta.id}|${msg}|${key}|${actor}|${clock()}`)}` });
               if (who.length) keys.set(key, who); else keys.delete(key);
               const at = clock();
-              onEvent({ kind: 'side', eventId: `fake-rx:${c.meta.id}:${msg}:${key}:${actor}:${op}:${at}`, convId: c.meta.id, messageId: msg, side: { k: 'rx', msg, at, form: 'delta', op, key, actor: { id: actor, name: '' }, src: 'event' }, at });
+              Promise.resolve(onEvent({ kind: 'side', eventId: `fake-rx:${c.meta.id}:${msg}:${key}:${actor}:${op}:${at}`, convId: c.meta.id, messageId: msg, side: { k: 'rx', msg, at, form: 'delta', op, key, actor: { id: actor, name: '' }, src: 'event' }, at })).catch(() => {});   // refused (the saved messages could not be read): nobody sends a made-up one again
             }
           }, 5000);
           if (t.unref) t.unref();

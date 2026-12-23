@@ -3,7 +3,7 @@
 // synchronous findRecord is bounded to a log's newest 64 MiB (unit 2a), and a log can pass that even at the release's bounds (a record
 // may hold 64 Ki characters of text, its blocks, 8 KiB of raw); so every caller whose miss is a loss a person meets — a picture that
 // «does not exist», a reply's parent not found, a reaction or a recall refused, a message's details not found — AWAITS the store's
-// findRecordAsync (a send's road: its lookUpRecord, the same walk with «could not be read» as an answer of its own). FAST, a source census over the engine and its family (no hub, no vendor): each moved caller awaits the awaiting
+// lookUpRecord, whose answer for a log that could not be read is its own (findRecordAsync, the same walk that hands on the record alone: no caller of the product left). FAST, a source census over the engine and its family (no hub, no vendor): each moved caller awaits the awaiting
 // lookup and reads no synchronous one; the synchronous lookups LEFT are named, each with why its miss is not such a loss; a planted
 // revert of one caller is red by name.
 // Run: node scripts/test-channel-old-lookups.mjs
@@ -25,8 +25,8 @@ const bodyOf = (text, name) => {
 const SYNC = /\bstore\.findRecord\s*\(/;
 // THE MOVED CALLERS: file → function → the awaited lookup it must hold
 const MOVED = {
-  'src/server/channels-engine.js': { onPushEvent: /await findStored\(/, ownerRecordOf: /await findStored\(/, agentAttachmentAnswer: /await findStored\(/, attachment: /await findStored\(/, storedOf: /await findStored\(/, react: /await savedMessage\(/, unreact: /await savedMessage\(/, recallMessage: /await savedMessage\(/, adapterFor: /findRecord: async \(convId, vendorId\) => \{ const r = await savedMessage\(/ },
-  'src/server/channels-access.js': { readAroundFor: /await store\.findRecordAsync\(/ },
+  'src/server/channels-engine.js': { onPushEvent: /await findStored\(/, ownerRecordOf: /await findStored\(/, agentAttachmentAnswer: /await findStored\(/, attachment: /await findStored\(/, messageFacts: /await findStored\(/, react: /await savedMessage\(/, unreact: /await savedMessage\(/, recallMessage: /await savedMessage\(/, adapterFor: /findRecord: async \(convId, vendorId\) => \{ const r = await savedMessage\(/ },
+  'src/server/channels-access.js': { readAroundFor: /await store\.lookUpRecord\(/ },
   'src/server/channels-outbound.js': { storedRecord: /await road\(\(\) => store\.lookUpRecord\(/, replyTargetFor: /await storedRecord\(/, replyRecheck: /await storedRecord\(/, topicOfAnswered: /await storedRecord\(/, propose: /await replyTargetFor\(/, proposeReaction: /await storedRecord\(/, proposeRecall: /await storedRecord\(/ },
 };
 // THE SYNCHRONOUS LOOKUPS LEFT, each with why a miss past the bound is not a loss a person meets
@@ -36,7 +36,6 @@ const LEFT = {
     storedHit: "a vendor search hit's «already stored?»: past the bound it shows once, as the vendor's addition (the local search, the same 64 MiB budget, did not show it either)",
     vendorSearch: "the `storedAt` hint the adapter calls synchronously per item: past the bound it costs that hit one metadata read, nothing lost (awaiting would walk the log once per hit)",
   },
-  'src/server/channels-access.js': { readAroundFor: 'the fallback for a store with no awaiting form only' },
 };
 function census(texts) {
   const missing = [], stale = [], unnamed = [];

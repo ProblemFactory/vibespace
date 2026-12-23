@@ -50,7 +50,7 @@
  */
 
 /** Codes a WAIT fixes: the picture exists, this minute / this back-off does not allow fetching it. */
-const TRANSIENT = Object.freeze(['vendor-budget', 'backoff', 'rate-limited', 'transport', 'refresh-queue-full', 'stopped']);
+const TRANSIENT = Object.freeze(['vendor-budget', 'backoff', 'rate-limited', 'transport', 'refresh-queue-full', 'stopped', 'saved-messages-unread']);
 /** How many times a thumbnail retries ITSELF before it becomes the chip (the person's Retry is always there). */
 const AUTO_RETRIES = 2;
 /** The longest a thumbnail waits between its own retries (a budget minute resets inside it). */

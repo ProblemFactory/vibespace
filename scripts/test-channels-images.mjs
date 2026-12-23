@@ -487,14 +487,14 @@ async function chargeLeg(engineMod, name) {
     clock += 61e3;
     const R = await agentRig(name, { engineMod });
     await R.eng.setAccess('pics', ROOM, [{ principal: AL, authority: 'draft' }]);
-    const real = R.eng.store.findRecordAsync; let release = null, entered = 0;
-    R.eng.store.findRecordAsync = async (...a) => { if (++entered === 1) await new Promise((r) => { release = r; }); return real.apply(R.eng.store, a); };   // only the FIRST lookup (the carrier's) is held: a later one (the red's road goes on) passes
+    const real = R.eng.store.lookUpRecord; let release = null, entered = 0;
+    R.eng.store.lookUpRecord = async (...a) => { if (++entered === 1) await new Promise((r) => { release = r; }); return real.apply(R.eng.store, a); };   // only the FIRST lookup (the carrier's) is held: a later one (the red's road goes on) passes
     const p = R.agentGet('pic-3');
     const held = await waitUntil(() => entered >= 1 && !!release, 5000, 'the carrier lookup is held');
     await R.eng.setAccess('pics', ROOM, []);
     if (release) release();
     const r = await p;
-    R.eng.store.findRecordAsync = real;
+    R.eng.store.lookUpRecord = real;
     const out = { held: !!held, status: r.status, uniform: uniform(r), calls: R.calls('pic-3') };
     R.close();
     return out;

@@ -43,7 +43,7 @@ function create(engineCtx) {
   const {
     agentTitle, agentId, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY, RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos,
     store, adapterRecords, adapterFor, tiers, agentShareRefusal, isWatched, laneOf, effectiveConvCaps, rawFactsOf, viewOf, agentCopy, humanNameOf,
-    vendorNameOf, notify, known, withView, pageFacts, NOT_A_THREAD, threadRead, vendorSearch, aroundFor, wakeTimers, clearWakeTimer, coalesceSeconds, ownRecordOf,
+    vendorNameOf, notify, known, withView, pageFacts, logUnread, NOT_A_THREAD, threadRead, vendorSearch, aroundFor, wakeTimers, clearWakeTimer, coalesceSeconds, ownRecordOf,
     pathBudgetVerdict,
     flushScope, flushPending,   // lane wake-approve-card r6: a held digest the owner releases goes out through the same flush
     judgedRoadFor,   // lane judged-watch-state: a judged rule's road, as its doors word it (the watch answer, --show, watches)
@@ -1102,9 +1102,10 @@ function create(engineCtx) {
     if (!en || !rec || rec.enabled === false) return ACL.notFound();
     if (!ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();
     const vid = String(msg || '').slice(0, 512);
-    const own = typeof store.findRecordAsync === 'function' ? await store.findRecordAsync(adapterId, convId, vid) : store.findRecord(adapterId, convId, vid);   // the chain follow (r6748 (4)): a stored message at any depth
+    const { record: own, unread } = await store.lookUpRecord(adapterId, convId, vid);   // the chain follow (r6748 (4)): a stored message at any depth
     if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();   // the reach again, after the lookup's await
     const at = own ? Number(own.at) : agentHitAt.get(`${ctx.id}\0${adapterId}\0${convId}\0${vid}`);
+    if (!(Number(at) > 0) && unread) return logUnread(unread, 'nothing was read around it');   // B-54e3: a failed read is not «not there»
     if (!(Number(at) > 0)) return { ok: false, code: 'not-found', error: 'that message is not one you were shown — find it first: vibespace-channels search "words" --full' };
     const e = adapterFor(rec);
     const share = agentShareRefusal(rec, e);

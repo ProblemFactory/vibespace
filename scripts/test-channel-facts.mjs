@@ -354,7 +354,7 @@ console.log('§8 the engine + the route');
     gate = null;
     ok(calls === 1 && verdictOf(res.every((x) => x.ok && x.facts.length === 2)), 'V5: 20 Details clicks on one old thread = ONE vendor call (single-flight per thread)', J({ calls, codes: res.map((x) => x.code) }));
     // THE LIST RIDES THE FLIGHT (主开发 r7833): only an answer that rode the vendor flight carries `all`; an ask whose stored-message
-    // lookup (store.findRecordAsync, on the thread pool) lands after the flight wrote its side lines answers from them (cached) with no
+    // lookup (store.lookUpRecord, on the thread pool) lands after the flight wrote its side lines answers from them (cached) with no
     // list. The twenty lookups finish in any order, so the list is judged on the answers that rode the flight — never on the first
     const k8 = answerRoads(res);
     ok(k8.rode >= 1 && k8.rode + k8.fromSide === res.length, `PREMISE: at least one of the twenty answers rode the flight (${k8.rode} rode it, ${k8.fromSide} answered from its side lines)`, J(k8));
@@ -401,15 +401,15 @@ console.log('§8 the engine + the route');
       const C2 = 'fake-poll-ops';
       const vids2 = eng2.store.readTail('mf', C2, { limit: 50 }).map((r) => r.vendorId);
       answer = () => ({ facts: Object.fromEntries(vids2.map((v) => [v, [{ k: 'subject', v: 'Re: the plan' }]])) });
-      const real = eng2.store.findRecordAsync;
+      const real = eng2.store.lookUpRecord;
       let release = null, held = 0;
       const hold = new Promise((z) => { release = z; });
-      eng2.store.findRecordAsync = (...a) => { if (held++ === 0) return hold.then(() => real(...a)); return real(...a); };
+      eng2.store.lookUpRecord = (...a) => { if (held++ === 0) return hold.then(() => real(...a)); return real(...a); };
       const asks = Array.from({ length: 20 }, () => eng2.messageFacts('mf', C2, vids2[1]));
       const rest = await Promise.all(asks.slice(1));   // every other answer is in: the flight rode and wrote its side lines
       release();
       const planted = [await asks[0], ...rest];
-      eng2.store.findRecordAsync = real;
+      eng2.store.lookUpRecord = real;
       const k2 = answerRoads(planted);
       ok(planted[0].ok === true && planted[0].cached === true && k2.rode >= 1, `PREMISE: the planted order formed — the first answer came from the flight's side lines (cached), ${k2.rode} rode the flight, ${k2.fromSide} answered from its side lines`, J(k2));
       ok(listOfFirst(planted, vids2) === false, 'RED CONTROL: the leg\'s first form (the first answer\'s list) reads RED on that order — the leg would go red with no fault of the product', J({ first: planted[0].cached, all: !!planted[0].all }));
