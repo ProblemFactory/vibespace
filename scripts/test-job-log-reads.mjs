@@ -456,6 +456,7 @@ console.log('⑨ R2 + R3 — «not read» in the run history and the archived li
   const src = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf-8');
   ok(verdictOf(/this\._lastLinesOwed\(\);/.test(src) && /lastLineNot = 'its last line was not read before the job was archived'/.test(src)), 'R3: the sweep asks the owed lines each pass, and a job archived before its line was read keeps «not read» in the archive');
   const arch = mkJob('jb-9a9a0002', { state: 'done', desiredUp: false }); arch.runs[0].endedAt = T0 - 3 * 86400e3; arch.runs[0].exit = 0; arch.runs[0].cause = 'ok'; J.jobs.set(arch.id, arch);
+  await waitFact(() => !!J._turned, 2000); await (J.archiveRead() || null);   // the archive's own first read, as the pass awaits it (主开发 r15636, r16173: one not read yet refuses every sweep)
   await J.archiveReady({ now: T0 + 3 * 86400e3 });   // row B-1ec1 slice A (主开发 r14247): the archive's records read as the pass reads them
   J.archiveSweep({ now: T0 + 3 * 86400e3 });
   const rec = J.archivedById ? (J._archivePending || J.archive || []).find((r) => r && r.id === arch.id) : null;

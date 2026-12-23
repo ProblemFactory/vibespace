@@ -575,7 +575,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     await firstRead(J); await (J.archiveReady({ now: T0 + 25 * H }) || null);   // row B-1ec1 slice A (主开发 r14284 C): the archive's records read as the pass reads them
     let ans = null; J.archiveSweep({ now: T0 + 25 * H, answer: (x) => { ans = x; } });
     g.land(AF);                                                   // the archive lands — jobs.json's save not yet
-    const atArchive = { asked: asked.length, dropped: ans ? ans.dropped : null };
+    const atArchive = { asked: asked.length, dropped: ans ? ans.dropped : null, sweep: ans };   // the sweep's whole answer: a refused one («archive-unread») asks nobody and looks like a control that caught nothing (主开发 r16173)
     g.land(JF);                                                   // jobs.json's save lands
     const atStore = { asked: asked.flat().length };
     try { J.shutdown(); } catch { }
@@ -603,7 +603,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
     const list = (f) => { try { const v = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8')); return Array.isArray(v) ? v : (v && v.jobs) || []; } catch { return null; } };
     const A = list('jobs-archive.json'), S = list('jobs.json');
     try { w.stop(); } catch { }
-    return { handed: ids.length, inArch: A ? ids.filter((id) => A.some((r) => r.id === id)).length : null, inStore: S ? ids.filter((id) => S.some((r) => r.id === id)).length : null };
+    return { sweep: h, handed: ids.length, inArch: A ? ids.filter((id) => A.some((r) => r.id === id)).length : null, inStore: S ? ids.filter((id) => S.some((r) => r.id === id)).length : null };
   };
   const SP = await stopScene({ JobManager }, 'stop');
   ok(SP.handed > 0 && SP.inArch === SP.handed && SP.inStore === 0, `the hub's stop with an archive handed and not landed: the exit lands it whole, its records released inside it and jobs.json saved after — each of the ${SP.handed} in ONE file`, SP);
