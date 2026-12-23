@@ -597,7 +597,7 @@ function registerWsHandler(wss, ctx) {
     let machineGone = false;   // B-fb3d: a held terminal's machine is in the list no more
     let askSettle = null;   // …and the settle of the promise this press makes at its ask, for the answer below that finds no conversation
     let unsure = false;   // row B-ce17 (d): …and whether that its program is gone was not confirmed: the answers below say so, beside «not found» and beside «ended»
-    let askedAgain = null;   // …the machine asked a second time below, where the first ask got no answer: a promise → whether it confirmed the end (round 690)
+    let askedAgain = null;   // …the machine asked a second time below, where the first ask itself failed (the link lost, its agent not reached): a promise → whether it confirmed the end (round 690)
     {
       const pre = activeSessions.get(data.sessionId);
       let h0 = null;
@@ -986,16 +986,14 @@ function registerWsHandler(wss, ctx) {
       // teardown, a kill meanwhile joins it. A removal REFUSED (the disk says no, not «later») is told to the person (tellLeft)
       tellLeft(going, !!session.socketPath && !standing.length);
       // round 690: the answer to that second ask, where it comes within the same two seconds, is the one that is told: a doubt the machine has settled is told to nobody
+      const wordBy = Date.now() + END_BOUNDS.goneMs, inTime = async (p) => { let late = null; try { return await Promise.race([p, new Promise((r) => { late = setTimeout(r, Math.max(0, wordBy - Date.now()), false); })]); } finally { clearTimeout(late); } };   // ONE bound for both waits
       if (unsure && askedAgain) {
         if (session._endState !== 'ending') markEnding();
-        let late = null; const sure = await Promise.race([askedAgain, new Promise((r) => { late = setTimeout(r, END_BOUNDS.goneMs, false); })]); clearTimeout(late);
-        if (sure) doubt = {};
+        if (await inTime(askedAgain)) doubt = {};
       }
       if (going.some((g) => g && typeof g.then === 'function')) {
         if (session._endState !== 'ending') markEnding();   // by the word: a held terminal's promise is older than its word
-        let late = null;
-        const gone = await Promise.race([Promise.all(going).then(() => true), new Promise((r) => { late = setTimeout(r, END_BOUNDS.goneMs, false); })]);
-        clearTimeout(late);
+        const gone = await inTime(Promise.all(going).then(() => true));
         if (!gone) console.warn(`[session] ${data.sessionId}: its socket's file and its record are not gone after ${END_BOUNDS.goneMs / 1000} s (the storage is slow) — its end is told now, the removal goes on off the loop`);
       }
       // Tell every attached client the session ended (windows flip to the

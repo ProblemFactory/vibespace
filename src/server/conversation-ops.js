@@ -939,11 +939,13 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       // ended, and not archived: said by name, and the same call finishes it (the road of an ended conversation: a hub that ends here leaves no other state) — by the
       // `sessionKey` this answer gives: a window's id, or a bare id of another CLI's, names nothing once the conversation is ended
       const notYet = (code, why, extra = {}) => ({ ok: false, code, why: `the conversation is ended${listed ? '' : ', but not archived'} (${again}): ${why}${tail}`, ended: true, sessionKey: f.sessionKey, ...extra, ...doubt, noticeName: label });
+      const LIST_UNREAD = 'the conversation list could not be read — ask again once it is read';
       let resolved = [];
+      try {   // whatever breaks from here on, the caller hears that the conversation is ended, and the error's code alone (round 690)
       if (f.s) {   // what was filed while it was ended too, and the list as it reads now: an ask is dismissed only where the archive can follow
         try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return notYet('todos-unread', 'the For you list could not be read'); throw e; }
         listed = inList();
-        if (listed === null) return notYet('store_unread', 'the conversation list could not be read — ask again once it is read');
+        if (listed === null) return notYet('store_unread', LIST_UNREAD);
       }
       if (open.length && !args.resolveAsks && !listed) return notYet('asks_open', `${asksWords(idsOf(open))}, filed while it was ended — the owner answers them, or pass resolveAsks`, { asks: idsOf(open) });
       let left = idsOf(open);
@@ -953,13 +955,14 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         if (left.length && !listed) return notYet('asks_not_dismissed', `${asksWords(left)} could not be dismissed${failed}${left.some((id) => owners.includes(id)) ? " — a decision closes by the owner's own answer alone" : ''}; ask again once ${left.length === 1 ? 'it is' : 'they are'} closed`, { asks: left });
       }
       const a = archive(f.sessionKey);   // the sidebar's own store write (persistence router archiveSession)
-      if (!a || !a.ok) return notYet((a && a.code) || 'failed', (a && a.why) || 'the archived list could not be written');
+      if (!a || !a.ok) return notYet((a && a.code) || 'failed', a && a.code === 'store_unread' ? LIST_UNREAD : 'the archived list could not be written');   // by its code: the store's own words are an error's
       // B-0248 (c): the archived list is the store writer's — «archived» (or «already archived») is told once it is ON DISK: a caller
       // told so never asks again; one told not-durable asks again and hears already_archived once the list landed
       if (a.landed && !(await a.landed)) return { ok: false, code: 'not-durable', why: `the conversation is ended, and the archived list could not be written to disk yet — it is kept and written again; ${again}: it answers once the list is on disk${tail}`, ended: true, sessionKey: f.sessionKey, ...doubt, noticeName: label };
       const stand = left.length ? { asks: left } : {};   // asks that stay open beside a conversation archived before this call
       if (a.already && !ended) return { ok: false, code: 'already_archived', why: `that conversation is already in the archived list${left.length ? `, with ${asksWords(left)}` : ''}`, ...stand, noticeName: label };
       return { ok: true, target: f.conversationId, sessionKey: f.sessionKey, ended, archived: true, already: !!a.already, resolvedAsks: resolved, ...stand, ...doubt };
+      } catch (e) { return notYet('failed', `it broke on the way (${(e && e.code) || 'an error'})`); }
     },
     // lane conversation-facts (majordomo piece 2): ONE snapshot of what the key reaches. The builder (src/server/conversation-facts.js)
     // knows nothing of reach; each row is judged HERE by the one rule every verb asks (opener / grant / self), the caller marked

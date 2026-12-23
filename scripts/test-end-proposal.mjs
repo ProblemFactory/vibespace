@@ -678,18 +678,19 @@ console.log('④b THE BOUND DOOR — piece 7\'s REAL jobs engine (scratch): its 
       // TWO PROPOSERS' CARDS NAME ONE CONVERSATION, pressed at the same time: one press at a time at it, so neither takes the other's tick for the state it found.
       // `ticks`: the first card's, the second's · the first end is answered once the second card is pressed · → the job's grant, the ends asked by then and in all
       const [P1, P2] = ['claude:p0p0', 'claude:q0q0'], till = async (f, ms) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await new Promise((r) => setTimeout(r, 2)); };
+      let atOnce = 0;   // how long the red copy below took to ask for both ends: one that waits its turn is given four times that, never less than 40 ms, so a slow machine proves the wait too
       const twoCards = async (name, ticks, answers, mutate = null) => {
         const J = mk(`two ${name}`); let go = null; const gate = new Promise((r) => { go = r; });
         const tw = world({ owners: { [J.id]: 'claude:aaaa' }, setWakeGrants: wiringDoor, onEnd: async (t, by) => { if (by.proposedBy.key === P1) await gate; }, endResult: (t, by) => { const a = answers[by.proposedBy.key === P1 ? 0 : 1]; if (a.ok) tw.rows.delete('claude:aaaa'); if (a.anew) tw.rows.set('claude:aaaa', raw('claude:aaaa', { id: 'sess-new1' })); return a; } }, mutate);
         tw.rows.set('claude:aaaa', raw('claude:aaaa')); await tw.store.propose({ targets: 'claude:aaaa', why: 'idle' }, { caller: CALLER, reach }); await tw.store.propose({ targets: 'claude:aaaa', why: 'idle too' }, { caller: { conversationId: 'q0q0', sessionKey: P2, name: 'Manager two' }, reach });
         const cardOf = (key) => openProps(tw).find((i) => tw.todos.get(i).sessionKey === key), [c1, c2] = [cardOf(P1), cardOf(P2)], go1 = (id, grant) => press(tw, id, { terminate: ['claude:aaaa'], wakeTicks: grant === null ? [] : [{ id: J.id, grant }] });
-        const p1 = go1(c1, ticks[0]); await till(() => tw.ended.length === 1, 20000); const p2 = go1(c2, ticks[1]); await till(() => tw.ended.length === 2, mutate === ATONCE ? 20000 : 40);
+        const p1 = go1(c1, ticks[0]); await till(() => tw.ended.length === 1, 20000); const t2 = performance.now(), p2 = go1(c2, ticks[1]); await till(() => tw.ended.length === 2, mutate === ATONCE ? 20000 : Math.max(40, 4 * atOnce)); if (mutate === ATONCE) atOnce = Math.max(atOnce, performance.now() - t2);
         const by = tw.ended.length; go(); const [r1, r2] = [await p1, await p2]; tw.stop();
         return [J[G] === true, by, tw.ended.length, r1.failed.length, r2.failed.length, r2.terminated.length, r2.ended.length, r2.granted.length];
       };
       const DONE_END = { ok: true }, BOTH = [REFUSED_END, REFUSED_END], ATONCE = (s0) => anchored(s0, 'const turn = pick.has(d.key) ? await turnAt(d.key) : null; try {', 'const turn = null; try {', 'both-at-once');
-      const tws = [await twoCards('yes yes', [true, true], BOTH), await twoCards('yes no', [true, false], BOTH), await twoCards('second done', [true, true], [REFUSED_END, DONE_END]), await twoCards('first done', [true, true], [DONE_END, REFUSED_END])];
       const twx = [await twoCards('yes yes red', [true, true], BOTH, ATONCE), await twoCards('yes no red', [true, false], BOTH, ATONCE)];
+      const tws = [await twoCards('yes yes', [true, true], BOTH), await twoCards('yes no', [true, false], BOTH), await twoCards('second done', [true, true], [REFUSED_END, DONE_END]), await twoCards('first done', [true, true], [DONE_END, REFUSED_END])];
       ok(JSON.stringify(tws) === JSON.stringify([[false, 1, 2, 1, 1, 0, 0, 0], [false, 1, 2, 1, 1, 0, 0, 0], [true, 1, 2, 1, 0, 1, 0, 1], [true, 1, 1, 0, 0, 0, 1, 1]]),
         'TWO CARDS NAME ONE CONVERSATION: the second press waits for the first one\'s end and its ticks. Both refused: the job\'s grant stands as before, whatever each ticked; the second one done: its tick holds; the first one done: the second hears «already ended» and nothing is asked again', tws);
       ok(JSON.stringify(twx.map((x) => x.slice(0, 5))) === JSON.stringify([[true, 2, 2, 1, 1], [true, 2, 2, 1, 1]]), 'RED CONTROL (both at once, in a copy): both ends are refused and the grant stays, over a conversation nobody ended', twx);
@@ -739,14 +740,17 @@ console.log('④b THE BOUND DOOR — piece 7\'s REAL jobs engine (scratch): its 
       ok(ldI === '[[0,1,0,0,false],[0,0,1,0,true],[0,1,0,0,false],[1,0,0,1,true],[1,0,0,1,true],[1,0,0,1,true]]', 'RED CONTROL (the window not compared, in a copy): at that last look too the run somebody has just started is ended', ldI);
       // WHICH WINDOW IT RUNS IN CANNOT BE TOLD: the list names one that memory knows nothing of, at every look. A name of its own, at each press of that card, and
       // while its ticks were landing (`late`): nothing is ended, the ticks go back → [failed, changed, ends asked, the card stays, the job's grant, five lists asked: its own, two a look again]
-      const lostRow = async (tag, { late = false, presses = 2 } = {}, mutate = null) => { const J = mk(`lost ${tag}`), out = []; let lost = !late; const xw = world({ memory: true, lost: () => lost, owners: { [J.id]: 'claude:bbbb' }, setWakeGrants: async (c, by) => { const a = await wiringDoor(c, by); if (late) lost = true; return a; } }, mutate);
+      const lostRow = async (tag, { late = false, presses = 2 } = {}, mutate = null) => { const J = mk(`lost ${tag}`), out = []; let lost = !late; const xw = world({ memory: true, lost: () => lost && xw.listFacts.lists < 40, owners: { [J.id]: 'claude:bbbb' }, setWakeGrants: async (c, by) => { const a = await wiringDoor(c, by); if (late) lost = true; return a; } }, mutate);
         xw.rows.set('claude:bbbb', raw('claude:bbbb')); await xw.store.propose({ targets: 'claude:bbbb', why: 'idle' }, { caller: CALLER, reach });
         for (let i = 0; i < presses; i++) { const n0 = xw.listFacts.lists, r = await press(xw, openProps(xw)[0], { terminate: ['claude:bbbb'], wakeTicks: [{ id: J.id, grant: true }] }); out.push([r.failed.map((x) => x.failed).join(), r.changed.length, xw.ended.length, r.open, J[G] === true, xw.listFacts.lists - n0 === 5]); if (!r.open) break; } xw.stop(); return { out, told: xw.deliver.stashed.at(-1).text }; };
+      const loE = await lostRow('looks on', { presses: 1 }, (s0) => anchored(s0, 'if (n === 2) return { ...r, unplaced: true };', '', 'no-bound'));
       const lo = await lostRow('twice'), loL = await lostRow('late', { late: true, presses: 1 }), loR = await lostRow('red', {}, (s0) => anchored(s0, 'if (n === 2) return { ...r, unplaced: true };', "if (n === 2) return { ...r, busy: [{ code: 'facts_unknown' }] };", 'a-reason-drawn'));   // stale-pins: kept — the RED
       ok(JSON.stringify([lo.out, loL.out]) === JSON.stringify([[0, 1].map(() => ['not_placed', 0, 0, true, false, true]), [['not_placed', 0, 0, true, false, true]]]) && /the end failed: Conv bbbb \(claude:bbbb; not_placed: which window it runs in could not be told just now, so nothing was ended\)/.test(lo.told), 'WHICH WINDOW IT RUNS IN CANNOT BE TOLD: nothing is ended for it, at the second press of its card as at the first, and its ticks are not kept; the proposer reads why', { lo, loL });
+      ok(loE.out[0][5] === false && loE.out[0][2] === 1, 'RED CONTROL (no bound to the looks, in a copy): it asks for the list on and on, until this leg lets the row be found', loE.out);
       ok(loR.out.length === 2 && loR.out[0][2] === 0 && loR.out[1][2] === 1, 'RED CONTROL (a reason the card then draws, in a copy): the second press finds it drawn already and asks for the end of a window that may hold another conversation', loR.out);
       // an end that THROWS is a failed one: said on its row, its ticks back, and the other rows of the press go on
-      const broke = await backRun('broke', { grant: true, during: () => { throw new Error('made up'); } });
+      const breaks = { grant: true, during: () => { throw new Error('made up'); } }, broke = await backRun('broke', breaks), brokeR = await backRun('broke red', breaks, (s0) => anchored(s0, "broke: ${(e && e.code) || 'an error'}`)", 'broke: ${e.message}`)', 'its-message'));
+      ok(brokeR.loud === true && brokeR.failed === 'failed', 'RED CONTROL (the error\'s message, in a copy): the journal has it', brokeR);
       ok(broke.same && broke.failed === 'failed' && broke.open && !broke.notBack.length && !broke.loud && /the end failed: Conv aaaa \(claude:aaaa; failed: the end broke; terminate it again\)/.test(broke.told), 'AN END THAT THROWS is said as a failed one, its card stays open and its ticks go back; the journal has its code, never its message', broke);
       // a give-back that does not land is SAID: to the person (the press\'s answer), to the proposer, in the journal
       const stuck = () => { st.landing = false; }, nb = await backRun('stuck', { grant: true, during: stuck }), nbR = await backRun('stuck red', { grant: true, during: stuck }, OLD);
@@ -1349,13 +1353,26 @@ console.log('⑥ THE CARD (user-todos-row proposalCardHtml — the tray, the min
       return { save, keep, n: ticks.length, mounted: place.dataset.mounted, head: texts('wake-grant-head').join(''), owners: texts('wake-grant-owner') };
     } finally { document.createElement = realMake; }
   };
-  const P = await press(await buildActions('actions.mjs'));
+  const ACT = await buildActions('actions.mjs'), P = await press(ACT);
   ok(P.save.drawn === 'sig-1' && P.owners.join('|') === 'wakes «Worker»|wakes «Manager»' && /billed to that conversation/.test(P.head),
     'THE WAKE CARD NAMES WHO WILL BE WOKEN AND SAYS IT COSTS (must 1, law 7): each row its conversation, the head that every resume is a billed turn — and the press carries its drawing', P);
   ok(P.mounted === '1' && P.n === 2 && JSON.stringify(P.save.grant) === '["job-1","job-2"]' && P.keep.grant === null && P.save.terminate.length === 0,
     'ONE PRESS APPROVES on the page: the proposed jobs are drawn ticked through piece 7\'s helper, «Allow the ticked ones» sends them; «Keep all as they are» sends no grant (nothing written)', P);
-  const R = await press(await buildActions('actions-red.mjs', (src) => src.replace('.map((r) => ({ ...r, grant: true }))', '.map((r) => ({ ...r, grant: r.grant === true }))')));
+  const REDACT = await buildActions('actions-red.mjs', (src) => anchored(src.replace('.map((r) => ({ ...r, grant: true }))', '.map((r) => ({ ...r, grant: r.grant === true }))'), 'pressWords(r)', 'pressWords({ ...r, notBack: [] })', 'not-back-unsaid')), R = await press(REDACT);   // (one copy, two reds: the second is read by the toast below)
   ok(JSON.stringify(R.save.grant) === '[]', 'RED CONTROL: a card drawing the STORED grant (the Terminate door\'s form) would send no job — the one press would approve nothing', R.save);
+  // THE TOAST OF THE OTHER PRESS («Terminate selected»), read where the page keeps what it showed: an end that failed, and beside it the job whose wake choice could not be put back (row B-ce17)
+  class ToastEl extends MiniEl { setAttribute() { } addEventListener() { } remove() { } }
+  const toastOf = async (A, answer) => {
+    const was = [document.createElement, globalThis.localStorage, globalThis.fetch], kept = new Map(); let sent = null;
+    document.createElement = (tag) => new ToastEl(tag); globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); }, removeItem() { } };
+    globalThis.fetch = async (url, o) => { if (o) sent = [url, JSON.parse(o.body)]; return { json: async () => (o ? answer : {}) }; };
+    try { const closed = await A.inboxModel({ ws: { onGlobal() { } } }).runAction({ id: 'ut-1', action: { type: 'end-proposal', kind: 'end' } }, null, { drawn: 'sig-1', terminate: ['claude:aaaa'], wakeTicks: [{ id: 'job-1', grant: true }] });
+      return { closed, sent, said: JSON.parse(kept.get('vibespace.toastHistory') || '[]').map((x) => x.m) }; } finally { [document.createElement, globalThis.localStorage, globalThis.fetch] = was; }
+  };
+  const HALF = { ok: true, open: true, told: true, terminated: [], failed: [{ key: 'claude:aaaa', failed: 'not-confirmed' }], notBack: [{ id: 'job-1', name: 'nightly', grant: true, why: 'not_now' }] };
+  const TAIL = '. The agent will read it at its next turn.', tq = await toastOf(ACT, HALF), tqR = await toastOf(REDACT, HALF);
+  ok(tq.closed === false && JSON.stringify(tq.sent) === '["/api/end-proposals/ut-1/answer",{"drawn":"sig-1","terminate":["claude:aaaa"],"wakeTicks":[{"id":"job-1","grant":true}]}]' && JSON.stringify(tq.said) === JSON.stringify([`1 could not be terminated · ${Object.fromEntries(EP.PRESS_WORDS).notBack.replace('{n}', '1')}${TAIL}`]) && JSON.stringify(tqR.said) === JSON.stringify([`1 could not be terminated${TAIL}`]),
+    'THE PRESSER READS ON THE PAGE that a job kept the wake choice of a press that ended nothing, and where to look; RED (not among the words, in a copy): the end that failed alone', { tq, red: tqR.said });
 
 }
 
