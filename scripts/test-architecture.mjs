@@ -6132,6 +6132,7 @@ await section(async () => {
   };
   const SCRATCH_KEEP = { 'test-ci-gate-reaper.mjs': "§9d's fixture TEXT proves the opt-out; the suite itself keeps nothing",
     'test-device-secret-quota.mjs': "B-a2fc (主开发 r11469 (c)): its root is kept ONLY when its armed end saw a device agent still standing — the agent's own birth record stays for the gate's reaper",
+    'test-window-dialog.mjs': "B-a2fc (主开发 r16581): its root is kept ONLY when a process still names it, or a mount still stands in it, five seconds after the run's own bus is over — a removal never walks into a mount",
     'test-sealed-orders.mjs': "B-a2fc (主开发 r11469 (c)): its root is kept ONLY when its armed end saw a device agent still standing — the agents' own birth records stay for the gate's reaper",
     'test-restore-liveness.mjs': "B-a2fc slice C (主开发 r11642): its root is kept ONLY when a daemon root's agents were not seen gone by its end — their birth records stay for the gate's reaper",
     'test-picture-path-nagle.mjs': "B-a2fc slice C (主开发 r11642): a scratch home is kept ONLY when its agents were not seen gone by its end — their birth records stay for the gate's reaper" }; // lane fast-tier-ratchet: §9d moved with the gate's split

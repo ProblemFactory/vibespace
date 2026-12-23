@@ -19,7 +19,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { scratch, keepScratch, removeOwnTree, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -64,13 +64,21 @@ const naming = () => procIds((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'u
 if (!process.env.VS_WDLG_BUS) {
   fs.mkdirSync(path.join(S, 'run'), { recursive: true }); fs.chmodSync(path.join(S, 'run'), 0o700); fs.mkdirSync(path.join(S, 'home'), { recursive: true });
   const r = spawnSync(bin('dbus-run-session'), ['--', process.execPath, new URL(import.meta.url).pathname], { stdio: 'inherit', env: { ...process.env, HOME: path.join(S, 'home'), XDG_RUNTIME_DIR: path.join(S, 'run'), VS_WDLG_BUS: runMark(), VS_WDLG_DIR: S, GIO_USE_VFS: 'local', GVFS_DISABLE_FUSE: '1' } }); // no gvfsd (a file chooser activates it): its FUSE mount outlived the bus (measured)
-  // the bus's activated helpers and the xpra client write into run/ while they wind down: remove, wait, remove again
-  for (let i = 0; i < 3; i++) { try { fs.rmSync(S, { recursive: true, force: true }); } catch { } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700); }
-  // the bus is over, and with it its document portal, whose mount helper (fusermount3, root's) the suite's own sweep may not signal: read again here
-  let left = naming(); for (let i = 0; i < 50 && left.length; i++) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); left = naming(); }
-  if (left.length) console.log(`  ✗ ${left.length} process(es) whose arguments name this run's folder still stand after its bus ended: ${left.map((id) => `${id.pid} (${endId(id).ok ? 'ended here' : 'not ours to end'})`).join(', ')}`);
-  try { fs.rmSync(S, { recursive: true, force: true }); } catch { }   // the helper's mount point goes with it
-  process.exit(r.status == null || left.length ? 1 : r.status);
+  // over only when nothing names the folder any more and no mount stands in it: the bus's activated helpers and the xpra client write into run/ while they
+  // wind down, and the document portal's mount helper (fusermount3, root's), which the suite's own sweep may not signal, ends with the bus. A portal that
+  // was killed can leave its mount dead behind it: the machine's list of mounts is read, never the folder. Until then nothing is removed (主开发 r16581)
+  const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms), root = fs.realpathSync(S) + '/';
+  const mountsIn = () => fs.readFileSync('/proc/self/mountinfo', 'utf8').split('\n').map((l) => l.split(' ')[4] || '').filter((m) => m.startsWith(root));
+  let left = naming(), mounts = mountsIn(); for (let i = 0; i < 50 && (left.length || mounts.length); i++) { nap(100); left = naming(); mounts = mountsIn(); }
+  if (left.length || mounts.length) {
+    keepScratch(S);
+    if (left.length) console.log(`  ✗ ${left.length} process(es) whose arguments name this run's folder still stand after its bus ended: ${left.map((id) => `${id.pid} (${endId(id).ok ? 'ended here' : 'not ours to end'})`).join(', ')}`);
+    if (mounts.length) console.log(`  ✗ ${mounts.length} mount(s) of this run still stand after its bus ended: ${mounts.join(', ')}`);
+    console.log(`  · ${S} is left as it stands`);
+    process.exit(1);
+  }
+  for (let i = 0; i < 3; i++) { removeOwnTree(S); nap(700); }   // remove, wait, remove again; what is refused the scratch folder's own end says
+  process.exit(r.status == null ? 1 : r.status);
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = (b, a, env, timeout = 10000) => new Promise((res) => execFile(b, a, { env, timeout, encoding: 'utf8' }, (err, stdout, stderr) => res({ err, out: String(stdout || ''), errOut: String(stderr || '') })));
