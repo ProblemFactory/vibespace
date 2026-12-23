@@ -292,7 +292,7 @@ function heldWriter({ why = null } = {}) {
 {
   const w = await first(); w.force(); await w.answered();
   const disk = JSON.parse(fs.readFileSync(path.join(w.dd, 'jobs.json'), 'utf8'))[0].runs[0].killRec;
-  ok(!!disk && disk.went === true && disk.by === 'force' && JSON.stringify(disk.left) === JSON.stringify([[w.U, row(w.U).start, 'unread']]) && !/made-up/.test(JSON.stringify(disk)), 'WHAT IT HOLDS once the kill answered: whose it was, that it went, what it left by number and start — no process by its name', disk);
+  ok(!!disk && disk.went === true && disk.by === 'force' && JSON.stringify(disk.left) === JSON.stringify([[w.U, row(w.U).start, 'unread']]) && !/made-up-[uab]|"node"/.test(JSON.stringify(disk)), 'WHAT IT HOLDS once the kill answered: whose it was, that it went, what it left by number and start — no process by its name', disk);
   await w.judged();
   const during = !!w.rec();
   w.lastWord(); await until(() => !w.rec());

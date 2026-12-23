@@ -257,7 +257,7 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   // on the run's end words (never «stopped»), and in the press's reply. RED: a copy whose judge reads an unread shape as «no hub»
   // its mark walk answers marks but NO shapes (the walk's child reads none here either): a member outside the group that the act's tree
   // read missed (a listing cut under load) meets that walk unjudged too — held, never killed blind
-  const NEVER = { shapeWalk: { runImpl: () => new Promise(() => { }) }, markWalk: { runImpl: (c, a, o) => inProcessWalker(PI)(c, a.filter((x) => !/^--shapes|^--stop=/.test(String(x))), o) }, killActMs: 400 };
+  const NEVER = { killRecordMs: 0, shapeWalk: { runImpl: () => new Promise(() => { }) }, markWalk: { runImpl: (c, a, o) => inProcessWalker(PI)(c, a.filter((x) => !/^--shapes|^--stop=/.test(String(x))), o) }, killActMs: 400 };
   const R_BLIND6 = MJ.load('src/jobs.js', anchored(anchored(anchored(JS6, '    let safe = judge(true);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by, asked); startNow.clear(); safe = judge(true); }\n',
     '    let safe = judge(false);\n    if (safe.unknown.size) { await this._askShapes([...safe.unknown], by, asked); startNow.clear(); safe = judge(false); }   /* RED: an unread shape read as «no hub» */\n', 'B-6eab: killed blind'),
     'hubs = this._hubTest(w0, { unknownAs: true }), hubsU', 'hubs = this._hubTest(w0, { unknownAs: false }), hubsU', 'B-6eab: killed blind (its mark walk too)'),
@@ -269,7 +269,7 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   // millisecond) — so an ask left a millisecond of its bound by the earlier one's wait (the timers' clock and Date.now() part by a hair)
   // finds no time, as on a machine (the 12-13 QUIET reading's UTC red: the stand-in answered at once inside that hair)
   const C_ACT_MS = 600;   // the act's bound handed to the engine (killActMs) — and the leg's one more wait after the press's answer
-  const PRIOR = (held) => { let first = true; return { shapeWalk: { runImpl: (c, a, o) => { if (first) { first = false; return new Promise((res) => { held.res = res; }); } return new Promise((res) => setTimeout(res, 200)).then(() => inProcessWalker(PI)(c, a, o)); } }, killActMs: C_ACT_MS }; };
+  const PRIOR = (held) => { let first = true; return { killRecordMs: 0, shapeWalk: { runImpl: (c, a, o) => { if (first) { first = false; return new Promise((res) => { held.res = res; }); } return new Promise((res) => setTimeout(res, 200)).then(() => inProcessWalker(PI)(c, a, o)); } }, killActMs: C_ACT_MS }; };
   const R_UNBOUND = MJ.load('src/jobs.js', anchored(JS6, '    const p = this._within(prior, Math.max(0, by - now())).then(go, go);\n', '    const p = prior.then(go, go);   /* RED: the wait for an earlier ask not bounded */\n', 'B-6eab: the earlier ask\'s wait unbounded'), 'b6eab-unbound');
   const cScene = async (Mod, tag) => {
     const heldAsk = {}, deps = PRIOR(heldAsk);

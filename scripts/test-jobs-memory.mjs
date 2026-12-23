@@ -1982,7 +1982,7 @@ leg('§3 IN-PROCESS ㉚ THE LADDER IS DRIVEN EVERY TICK — a timed-out task who
   // reach (a minute each) and the leg moves the run's instants (its SIGTERM's, its scope kill's) a step back: a step passes only
   // when the leg says (a 25 ms wedge step with ticks «inside» it: the box outran it under one core at 25 % — 3 of 8 red)
   const STEP = 60000, WEDGE = 60000;
-  const E = engine(dir, { cgroupRoot: root, wedgeMs: WEDGE }); // WEDGE_MS 3 s
+  const E = engine(dir, { cgroupRoot: root, wedgeMs: WEDGE, killRecordMs: 0 }); // WEDGE_MS 3 s; its kill in the pass's own turn (B-dc30: else it waits for its record's landing — test-job-kill-restart)
   const job = deadJob(dir, 'jb-ladder01', { scope: S, extra: { timeoutMs: 1000 } }); E.jobs.set(job.id, job); // started 60 s ago: past its time limit
   const kills = [];
   let wedged = true; // its wrapper: alive and wedged (it never writes its end) until its group is killed
