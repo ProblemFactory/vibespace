@@ -235,6 +235,8 @@ else await (async () => {
   /** a surface that a press or a call has opened: drawn, and at rest there */
   const onShow = async (sel, what) => { await came(`${what}, open`, `[...document.querySelectorAll(${JSON.stringify(sel)})].some((e) => e.getClientRects().length > 0)`, 5000); await atRest(`${what} open`); };
   const MORE = ['.mnav-more-menu', 'the ⋯ menu'], PLUS = ['.context-menu.mobile-sheet', 'the «+» sheet'];
+  /** every window closed (`reset`: every files window, the drawer too), and the page at rest without them */
+  const cleared = async (only = '') => { await came(only ? `no ${only} window left` : 'no window left', only ? `![...app.wm.windows.values()].some((w) => w.type === '${only}') && !app.sidebar?.isOpen` : 'app.wm.windows.size === 0', 5000); await atRest('that closed'); };
 
   /** The scene on the page: THREE desktops, the second active and named «工作» (the chip's badge «2» — its PLACE, r3), the ring at
    *  `ring`, one files window titled `title`. */
@@ -321,9 +323,9 @@ else await (async () => {
      *  says Files tapped — the explorer on show is the road's end */
     const roads = async (tag) => {
       const out = [];
-      await reset(); await sleep(250); await settle();
+      await reset(); await cleared('files'); await settle();
       for (const d of await evalJs(DOORS_NOW)) {
-        await reset(); await sleep(250); await settle();
+        await reset(); await cleared('files'); await settle();
         await tap(d); await sleep(250); await settle();
         if (d === '#mobile-nav-new' && tag) await shot(`${tag}-plus-tap1.png`);
         let taps = 1, reached = await evalJs(IS_FILES), says = [];
@@ -332,7 +334,7 @@ else await (async () => {
         if (d === '#mobile-nav-new' && tag && reached) { await came('the files window of the + menu with its list', `(${IS_FILES}) && app.wm.windows.get(app.wm.activeWindowId).element.querySelectorAll('.file-item').length > 0`, 6000); await sleep(300); await shot(`${tag}-plus-tap2.png`); }
         out.push({ door: d.replace('#mobile-nav-', ''), says, dialog, reached, taps });
       }
-      await reset(); await sleep(250);
+      await reset(); await cleared('files');
       return out;
     };
     const roadSay = (rs) => rs.map((r) => `${r.door} → ${r.reached ? `Files in ${r.taps}` : r.dialog ? 'the New Session dialog' : r.says.length ? 'Files said, not reached' : 'nothing says Files'}`).join(' · ');
@@ -345,10 +347,10 @@ else await (async () => {
     // the sheet on a long press only) put back on the page: no road from any door — RED by name ──
     console.log('⑪ «+» is the create menu — a tap, with nothing waiting (r6 L1)');
     await device(360, 740); await drawnAt(); await settle();
-    await evalJs(`(() => { for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id); return true; })()`); await sleep(500);
+    await evalJs(`(() => { for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id); return true; })()`); await cleared();
     await evalJs(`(app.openBrowser(), true)`);
     const opened = await waitFor(`app.wm.windows.get(app.wm.activeWindowId)?.type === 'browser'`, 8000);
-    await reset(); await sleep(400); await settle();
+    await reset(); await cleared('files'); await settle();
     const scene = await evalJs(`(() => ({ vc: document.documentElement.dataset.vc, badges: document.querySelectorAll('#mobile-nav-todos .ut-count, #mobile-nav-todos .mnav-one').length, page: !!app.phoneHome?.show?.(),
       filesIcon: !!document.getElementById('mobile-nav-files')?.getClientRects().length, windows: [...app.wm.windows.values()].map((w) => w.type).join(',') }))()`);
     ok(gateOf(opened) && scene.vc === 'compact' && scene.badges === 0 && !scene.page, `⑪ the scene: 360 px compact, a web view open (${scene.windows}), the attention list EMPTY — no badge, no For-you page to show (so no 文件 card)`, scene);
@@ -366,12 +368,12 @@ else await (async () => {
     const ns = await waitFor(NEW_SESSION, 5000);
     await shot('after-en-360-empty-new-session-2taps.png');
     ok(verdictOf(ns), `⑪ L1 New session is ${lead ? 'TWO taps away: «+», then its first row' : 'ONE tap away: «+» itself'} — the New Session dialog${lead ? ' (the tap\'s old act, one row in)' : ''}`);
-    await reset(); await sleep(250); await settle();
+    await reset(); await cleared('files'); await settle();
     await tap('#mobile-nav-new'); await onShow(...PLUS); const t1 = await evalJs(`!!document.querySelector('.context-menu.mobile-sheet')`);
     await tap('#mobile-nav-new'); await sleep(150); const t2 = await evalJs(`!!document.querySelector('.context-menu.mobile-sheet')`);
     await longPress('#mobile-nav-new'); await onShow(...PLUS); const t3 = await evalJs(`document.querySelectorAll('.context-menu.mobile-sheet').length === 1 && !${NEW_SESSION}`);
     ok(gateOf(t1) && !t2 && verdictOf(t3), `⑪ L1 a second tap on «+» closes its sheet (open: ${t1} → ${t2}); a long press opens the same sheet, once, no dialog (${t3})`, { t1, t2, t3 });
-    await reset(); await sleep(250);
+    await reset(); await cleared('files');
     await evalJs(`(() => { const b = document.getElementById('mobile-nav-new'); window.__pttTap = b.onclick; b.onclick = () => app.showNewSessionDialog(); return true; })()`);
     const r5 = await roads('before-en-360-empty');
     await evalJs(`(() => { document.getElementById('mobile-nav-new').onclick = window.__pttTap; return true; })()`);
@@ -398,11 +400,11 @@ else await (async () => {
     const regRun = async (trayTop, tag) => {
       const out = [];
       for (const [name, sel, open, w] of REG) {
-        await reset(); await sleep(200); await settle(); await open(); await onShow(sel, name); await settle();
+        await reset(); await cleared('files'); await settle(); await open(); await onShow(sel, name); await settle();
         out.push([name, await evalJs(GEO(sel)), w ?? trayTop]);
         if (tag && name.startsWith('the Settings')) await shot(`${tag}.png`);
       }
-      await reset(); await sleep(200);
+      await reset(); await cleared('files');
       return out;
     };
     const regSay = (rs) => rs.map(([n, g, w]) => `${n.split(' (')[0]} at ${g ? g.top : '—'} (its own top ${w}), its bottom ${g ? g.bottom : '—'} ≤ ${g ? g.vh : '?'}`).join('; ');
@@ -1052,7 +1054,7 @@ else await (async () => {
   // ── ④ THE + ROAD ──
   console.log('④ the + road (LAW 3)');
   await device(360, 780); await drawnAt(); await settle();
-  await evalJs(`(() => { for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id); return true; })()`); await sleep(500);
+  await evalJs(`(() => { for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id); return true; })()`); await cleared();
   ok(verdictOf(await evalJs(`!document.getElementById('mobile-nav-files') || document.getElementById('mobile-nav-files').getClientRects().length === 0`)), 'the compact bar draws no #mobile-nav-files');
   // the sheet's 文件 row by its word (r3: with an explorer open a hint line rides under it)
   const FILES_ROW = `([...document.querySelectorAll('.context-menu.mobile-sheet .context-menu-item')].find((el) => [...el.querySelectorAll('span')].some((s) => !s.children.length && s.textContent.trim() === 'Files')))`;
@@ -1087,7 +1089,7 @@ else await (async () => {
   for (const d of [deep, longLeaf, notes]) { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'a.txt'), 'a\n'); }
   console.log(`    the folder: ${deep} (${deep.length} characters)`);
   const explorerAt = async (dir, { close = true } = {}) => {
-    if (close) { await evalJs(`(() => { for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id); return true; })()`); await sleep(400); }
+    if (close) { await evalJs(`(() => { for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id); return true; })()`); await cleared(); }
     await evalJs(`(() => !!app.openFileExplorer(${JSON.stringify(dir)}))()`);
     await came(`the files window at its folder (${path.basename(dir)}) with its list`, `[...app.wm.windows.values()].some((w) => w.type === 'files' && w._explorer?.currentPath === ${JSON.stringify(dir)} && w.element.querySelectorAll('.file-item').length > 0)`, 10000); await sleep(300);
     return evalJs(`[...app.wm.windows.values()].find((w) => w.type === 'files' && w._explorer?.currentPath === ${JSON.stringify(dir)})?.id || null`);
