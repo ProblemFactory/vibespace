@@ -146,7 +146,8 @@ s.listen({ port: P, host: '127.0.0.1', exclusive: true }, () => console.error('N
   const press = async (Cls, port, tag, { waitMs = 500, urlWaitMs = 6000, during = null } = {}) => {
     const keep = { p: Cls.AUTH_PORT, w: Cls.AUTH_PORT_WAIT_MS, u: Cls.AUTH_URL_WAIT_MS };
     Cls.AUTH_PORT = port; Cls.AUTH_PORT_WAIT_MS = waitMs; Cls.AUTH_URL_WAIT_MS = urlWaitMs;
-    const mm = new Cls({ dataDir: path.join(ROOT, 'data-' + tag) }), S = standin(port, tag);
+    const dataDir = path.join(ROOT, 'data-' + tag); fs.mkdirSync(dataDir, { recursive: true });
+    const mm = new Cls({ dataDir }), S = standin(port, tag);
     mm.rcloneBin = () => S.bin; mm._killOrphanAuthorize = async () => [];
     let r = null, err = null, back = null;
     try {
