@@ -1588,7 +1588,7 @@ console.log('⑪ B-1e09: the PURE lists — every command of the pinned rclone i
   ok(r6.flags.logFile === 'ok', 'RED (--log-file let through, in a copy): the debug log would hold the sign-in in a file no filter reads', r6.flags);
   const r8 = red("  const own = /^(?:global|override)\\.(.*)$/is.exec(key);", '  const own = null;', 'rclone-global-setting');
   ok(r8.roads.global === 'ok' && r8.roads.inside === 'ok', 'RED (the settings of rclone\'s own flags let through, in a copy): --dump comes back inside the remote\'s word', r8.roads);
-  const r9 = red('    if (!value.includes(\',\')) continue;', '    continue;', 'rclone-nested-remote');
+  const r9 = red('    if (!/[,:]/.test(value)) continue;', '    continue;', 'rclone-nested-remote');
   ok(r9.roads.insideTwo === 'ok' && r9.roads.global === 'global.dump', 'RED (a remote inside a remote not read, in a copy): the same setting one level down passes', r9.roads);
   const r10 = red('  return [...out].map(([w, sure]) => ({ w, sure }));', '  return [{ w: list, sure: true }];', 'rclone-list-split');
   ok(r10.lists.unionOne === p.lists.unionOne && ['unionTwo', 'unionQuoted', 'combineTwo'].every((k) => r10.lists[k] === 'ok ok') && r10.lists.combineOne === 'ok ssh' && r10.lists.combineDash === 'ok global.dump' && r10.lists.inUnion === 'ok' && r10.lists.inCombine === 'ok', 'RED (the split of a list removed, in a copy): every entry passes but a lone one without a name, and the one after a word\'s first «=» (read as an option\'s value), as a flag and inside the remote\'s word', r10.lists);

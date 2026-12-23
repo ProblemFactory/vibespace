@@ -234,7 +234,8 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => { process.exit
   ok(d.accessCard.status === 'ran' && d.accessCard.ended === 'access-ended' && d.accessCard.withheld && !d.accessCard.leaked, 'r14146 R5: an approved command whose access is taken away while it runs is ended, and its output is WITHHELD from the card the conversation reads', d.accessCard);
   ok(d.ends.lock.status === 'ran' && d.ends.lock.outcome === 'Ran · ended by the vault\'s lock' && d.ends.exit.status === 'ran' && d.ends.exit.ended === 'hub-exit', 'R4: a lock during an approved run reads «Ran · ended by the vault\'s lock»; the exit road ends one and leaves no card running', d.ends);
   // r16166: A VARIABLE OF THE KIND (RCLONE_S3_ENDPOINT) counts ABOVE what the hub hands rclone for this one storage (kb-file-structure «src/channel-api.js»:
-  // the order), and AWS's library has its own: none reaches the child, whether the hub's own environment holds it or a call's body names it
+  // the order), and AWS's library has its own. The hub's own are kept out by the mounts' builder (test-mount-providers ⑦; a stand-in of it here): THE RUN adds none
+  // to what that builder hands it, whether the hub's environment holds one or a call's body names it
   const ELSEWHERE = { RCLONE_S3_ENDPOINT: 'http://elsewhere.invalid', RCLONE_HTTP_PROXY: 'http://elsewhere.invalid', AWS_ENDPOINT_URL: 'http://elsewhere.invalid' };
   const named = async (MM = MountManager) => {
     const w = await world({}, ORCH, MM), was = Object.keys(ELSEWHERE).map((k) => [k, process.env[k]]);
@@ -244,7 +245,7 @@ const ms = Number(flag('--standin-sleep')) || 0; setTimeout(() => { process.exit
     finally { for (const [k, v] of was) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
   };
   const nm = await named();
-  ok(nm.ok && JSON.stringify(nm.names) === JSON.stringify(['RCLONE_CONFIG', 'RCLONE_CONFIG_VS_ACCESS_KEY_ID', 'RCLONE_CONFIG_VS_SECRET_ACCESS_KEY', 'RCLONE_CONFIG_VS_TYPE']), 'r16166: of rclone\'s and AWS\'s variables the child holds this storage\'s own and the sealed config, and no other: one in the hub\'s environment and one a call names both stay out', nm);
+  ok(nm.ok && JSON.stringify(nm.names) === JSON.stringify(['RCLONE_CONFIG', 'RCLONE_CONFIG_VS_ACCESS_KEY_ID', 'RCLONE_CONFIG_VS_SECRET_ACCESS_KEY', 'RCLONE_CONFIG_VS_TYPE']), 'r16166: THE RUN ADDS NONE: of rclone\'s and AWS\'s variables the child holds the storage\'s own, as the mounts\' builder handed them, and the sealed config; one in the hub\'s environment and one a call names both stay out', nm);
   // R3: AN APPROVE MET BY A LOCKED VAULT is refused before the mark — the card stays pending; A RUNNING COMMAND CARD MET AT A START ends in true words
   {
     const w = await world();
@@ -471,6 +472,9 @@ console.log('⑪c B-1e09: the real-binary section — only on the box\'s named o
     let providers = null; try { providers = JSON.parse(run(['config', 'providers'])); } catch { }
     const all = flagsOfHelp(run(['help', 'flags'])), said = Array.isArray(providers) && all && all.global.length ? unread(providers, all.global) : null;
     ok(!!said && said.settings.length === 0 && said.flags.length === 0, `r16166: every setting of the ${Object.keys(SETTINGS).length} kinds and every flag that is no kind's, as the pinned program lists them (${providers ? providers.length : 0} kinds, ${all ? all.global.length : 0} flags), was read: is one new? read it in the vendor's source, then write it in scripts/lib/rclone-settings.mjs and its answer in test-channel-api-address`, said || { providers: !!providers, flags: all });
+    // …and the kinds that stand on another remote (a setting named remote or upstreams): their paths are read by a rule of their own
+    const onOther = (providers || []).filter((p) => (p.Options || []).some((o) => /^(?:remotes?|upstreams)$/.test(o.Name))).map((p) => p.Name).sort();
+    ok(JSON.stringify(onOther) === JSON.stringify([...F.RCLONE_STANDS_ON, 'combine'].sort()), 'r16166: the kinds that stand on another remote are the ones the rule knows (and a combine, which opens its parts as they are written): is one new? read in the vendor\'s source how it joins its path, then write it in RCLONE_STANDS_ON', onOther);
     if (said && said.gone.length) console.log(`  · read once, and no longer in the program: ${said.gone.join(' ')}`);
     // …and a command's own flags (`help flags` does not list them): the rule by the end of a name would refuse one that ends so
     const own = {}, mute = [];

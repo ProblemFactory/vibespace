@@ -21,6 +21,7 @@
  *  · the API log's tail: one credential's lines only, the last n (`logTail`, lane channel-api-log-blank).
  */
 const crypto = require('crypto');
+const { posix } = require('path');
 const ACL = require('./channel-acl.js');
 
 const METHODS = Object.freeze(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
@@ -547,7 +548,7 @@ const RCLONE_SETTING_REFUSED = Object.freeze({ bearer_token_command: RCLONE_RUNS
 const RCLONE_PLACE_ENDS = Object.freeze(['url', 'host', 'hostname', 'port', 'endpoint', 'server', 'proxy', 'address', 'addr', 'namenode', 'socket']);
 const RCLONE_PLACE_END = new RegExp(`(?:^|[-_])(?:${RCLONE_PLACE_ENDS.join('|')})$`, 'i');
 const RCLONE_OWN_REMOTE = 'a storage of your own is written in the command as a remote of its own, like :webdav,url="https://…":';
-const RCLONE_ELSEWHERE = `it would send this storage's saved sign-in to another address (${RCLONE_OWN_REMOTE})`;
+const RCLONE_ELSEWHERE = `it can send this storage's saved sign-in to another address (${RCLONE_OWN_REMOTE})`;
 /** settings that move the place and do not end so → why (written in a remote's own word, or as an option of `backend`) */
 const RCLONE_PLACE_SETTING = Object.freeze({
   type: `it would hand this storage's saved sign-in to another kind of storage, which has an address of its own (${RCLONE_OWN_REMOTE})`,
@@ -579,7 +580,7 @@ function rcloneFlagPlace(name, value) {
 function rcloneSettingPlace(key) {
   const k = key.toLowerCase();
   if (Object.hasOwn(RCLONE_PLACE_SETTING, k)) return RCLONE_PLACE_SETTING[k];
-  if (Object.hasOwn(RCLONE_AS_A_FLAG, k)) return `for some kinds of storage it names another address, and the kind is not read here: write it as a flag (${RCLONE_AS_A_FLAG[k]}), where it is judged as one`;
+  if (Object.hasOwn(RCLONE_AS_A_FLAG, k)) return `the kind of storage is not read here, and such a name can be another address in one of them: write it as a flag (${RCLONE_AS_A_FLAG[k]}), where it is judged as one`;
   return RCLONE_PLACE_END.test(k) ? RCLONE_ELSEWHERE : null;
 }
 /** r14146 R2 (b): the commands whose stdout IS their result — a run of one is ENDED at the output's cut (the answer says what to do);
@@ -595,9 +596,10 @@ const flagNameOf = (a) => { const i = a.indexOf('='); return i > 0 ? a.slice(0, 
 /** `--name-transform [file,|dir,|all,]command=<program>`: a program for every name (rclone takes the word in any case) */
 const RCLONE_TRANSFORM_RUNS = /(?:^|,)\s*command\s*(?:=|$)/i;
 /** THE SETTINGS WRITTEN IN A REMOTE'S OWN WORD, as rclone reads one (fs/fspath Parse): `name,key=value,key="value":path`, a quote inside doubled.
- *  → [[key, value]]; none for a local path (no colon in it), a plain `name:path` or a web address (a `/` or a `:` before the first comma). */
-function remoteSettingsOf(word) {
-  if (!word.includes(':')) return [];
+ *  → { settings: [[key, value]], path: what stands behind the closing colon, or null }; no settings for a local path (no colon in it), a plain
+ *  `name:path` or a web address (a `/` or a `:` before the first comma). */
+function readRemote(word) {
+  if (!word.includes(':')) return { settings: [], path: null };
   const out = [], n = word.length;
   let i = word[0] === ':' ? 1 : 0;
   while (i < n && !':,/\\'.includes(word[i])) i++;
@@ -613,8 +615,20 @@ function remoteSettingsOf(word) {
     out.push([key, value]);
     i = j;
   }
-  return out;
+  return { settings: out, path: word[i] === ':' ? word.slice(i + 1) : null };
 }
+// ── r16166's round: A REMOTE THAT STANDS ON ANOTHER ONE ──
+// READ at v1.76.1: these kinds JOIN their own path to the remote they stand on, and what comes out is PARSED AGAIN as a remote (fs/fspath JoinRootPath, which cleans
+// a local path too: `.`, `a/..` and a doubled slash go). `:alias,remote=.:VS,url=…:` so opens «VS,url=…:», which stands in no word of the command. A remote needs a
+// colon behind its settings: with none in such a path (refused) and the inner remote read in its cleaned form too, every colon rclone can parse stands in a word
+// that was read here. (combine opens its parts as they are written; compress hands its path on to a kind that may join.)
+const RCLONE_STANDS_ON = Object.freeze(['alias', 'archive', 'cache', 'chunker', 'compress', 'crypt', 'hasher', 'union']);
+const RCLONE_STANDS_ON_WORD = new RegExp(`^:(?:${RCLONE_STANDS_ON.join('|')})[,:]`, 'i'), RCLONE_STANDS_ON_FLAG = new RegExp(`^--(?:${RCLONE_STANDS_ON.join('|')})-(?:remote|upstreams)$`);
+const RCLONE_PATH_COLON = 'rclone joins it to the remote behind it and reads the two again, and what stands before a colon could then be a remote with settings of its own: write the whole remote in the setting (remote="VS:folder", or upstreams="…"), and pick a file whose name holds a colon with --include';
+/** an inner remote as it is written, and as rclone's join cleans it */
+const cleanedToo = (w) => (w.includes('/') && posix.normalize(w) !== w ? [w, posix.normalize(w)] : [w]);
+/** a name rclone can read a remote by (its own characters, no colon first): what the hub handed answers to such a name */
+const RCLONE_NAMED = /^[\w\p{L}\p{N}.+@ -]+,/u;
 /** the flags whose value is a LIST of remotes (a union's, a combine's); every other flag that takes a remote takes one */
 const RCLONE_LIST_FLAGS = Object.freeze(['--union-upstreams', '--combine-upstreams']);
 /** a word, and what stands after its first `=` (`name=remote`, `key=value`): the second is a remote of its own where the word is an entry or an option.
@@ -655,16 +669,18 @@ function rcloneSettingRefusal(key, value = '', paced = []) {
 /** The refusal of ONE word read as a remote (a path, or the value of a flag that takes one), or null. A setting's value may be a remote itself
  *  (`:alias,remote="…":`) or a list of them (a union's, a combine's): each remote in it is read too. THE PLACE (r16166) is judged for every name that
  *  does not begin with a colon: nothing is compared, so no spelling of the storage's name walks round it; a name that does is the caller's own remote,
- *  which is handed nothing of the storage. `sure` false = a reading rclone does not make (`remotesInList`): no place is judged in it. */
+ *  which is handed nothing of the storage. `sure` false = a reading rclone does not make (`remotesInList`): no place and no path is judged in it.
+ *  → { setting, why } | { path: true, why } | null */
 function rcloneRemoteRefusal(word, paced = [], deep = 0, sure = true) {
-  const supplied = sure && word[0] !== ':', entry = word[0] !== ':' || /^:combine,/i.test(word);
-  for (const [key, value] of remoteSettingsOf(word)) {
+  const { settings, path: rest } = readRemote(word), supplied = sure && RCLONE_NAMED.test(word), entry = word[0] !== ':' || /^:combine,/i.test(word);
+  for (const [key, value] of settings) {
     const why = rcloneSettingRefusal(key, value, paced) || (supplied ? rcloneSettingPlace(key) : null);
     if (why) return { setting: key, why };
-    if (!value.includes(',')) continue;
+    if (!/[,:]/.test(value)) continue;
     if (deep >= 4) return { setting: key, why: 'remotes written inside one another this deep are not read here' };
-    for (const x of remotesInList(value, entry)) { const r = rcloneRemoteRefusal(x.w, paced, deep + 1, sure && x.sure); if (r) return r; }
+    for (const x of remotesInList(value, entry)) for (const w of sure && x.sure ? cleanedToo(x.w) : [x.w]) { const r = rcloneRemoteRefusal(w, paced, deep + 1, sure && x.sure); if (r) return r; }
   }
+  if (sure && rest !== null && rest.includes(':') && RCLONE_STANDS_ON_WORD.test(word)) return { path: true, why: RCLONE_PATH_COLON };
   return null;
 }
 /** a name of the command's own, said back only when it is a plain word (one can hold a line break or a sentence) */
@@ -745,9 +761,11 @@ function validateRclone(cred, args, { paced = [] } = {}) {
     if (whyNot) return refuse('api_rclone_refused', `${plainName(option) ? `the option ${option}` : 'an option'} is not taken here: ${whyNot}`, plainName(option) ? { setting: option } : {});
     // a flag's value, joined, or a word of its own, each also after its first `=` (an option's value); the word after a list's flag is that list
     // whatever it starts with (a combine's name may be a dash)
+    const inner = RCLONE_STANDS_ON_FLAG.test(flag || '') || RCLONE_STANDS_ON_FLAG.test(prev);   // --alias-remote and the like: an inner remote, cleaned by rclone's join
     for (const { w, sure } of [...(RCLONE_LIST_FLAGS.includes(flag) ? remotesInList(own, flag === '--combine-upstreams') : withAfterEquals(own, !!option && own[0] !== ':')), ...(listed ? remotesInList(a, prev === '--combine-upstreams') : [])]) {
-      const r = rcloneRemoteRefusal(w, paced, 0, sure);
+      const r = rcloneRemoteRefusal(w, paced, 0, sure) || (inner && sure ? rcloneRemoteRefusal(posix.normalize(w), paced) : null);
       if (!r) continue;
+      if (r.path) return refuse('api_rclone_refused', `a colon in the path of a remote that stands on another one is not taken here: ${r.why}`);
       // not every flag takes a remote: a flag's value is said as what it is, and a name only when it is a plain word
       const key = plainName(r.setting), named = key ? `the setting ${key}` : 'a setting', of = flag && !listed ? `value of ${plainName(flag) || 'a flag'}` : prev[0] === '-' && !prev.includes('=') ? `word after ${plainName(prev) || 'a flag'}` : w !== own ? 'part of a word after its «=»' : null;
       return refuse('api_rclone_refused', of ? `the ${of}, read as a remote, carries ${named}, which is not taken here: ${r.why}` : `${named} written in a remote's name is not taken here: ${r.why}`, key ? { setting: key } : {});
@@ -780,14 +798,14 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
     cutNote: `${RCLONE_RESULT_ON_STDOUT.join(', ')} print their result on stdout: such a run is ENDED at the output's cut (a file's bytes come by a copy to a local path; a listing by a narrower path or depth); every other command goes on past it`,   // r14146 R2 (b)
     logNote: 'the log of a run comes back as its stderr, filtered (-v and -vv are fine); --log-file, --syslog and --log-systemd are refused',   // r14146 R6
     flagsRefused: { ...RCLONE_FLAG_REFUSED, '--rc…': RCLONE_FLAG_REFUSED['--rc'], '--metrics…': RCLONE_FLAG_REFUSED['--metrics'], '--dump…': RCLONE_FLAG_REFUSED['--dump'], '--name-transform command=…': RCLONE_RUNS_A_STEP, ...RCLONE_PLACE_FLAG, [`a flag that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE },
-    flagsKept: { ...RCLONE_PLACE_KEPT, '--s3-region, --onedrive-region': 'the vendor\'s own address of that region (letters, digits and dashes)' },
+    flagsKept: { ...RCLONE_PLACE_KEPT, '--<kind>-region, but zoho\'s': 'the vendor\'s own address of that region (letters, digits and dashes)' },
     settingsRefused: { 'global.… / override.…': rcloneSettingRefusal('global.x'), ...RCLONE_SETTING_REFUSED, ...RCLONE_PLACE_SETTING, ...Object.fromEntries(Object.keys(RCLONE_AS_A_FLAG).map((k) => [k, rcloneSettingPlace(k)])), [`one that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE },   // in a remote's own name (`name,key=value:path`), and as an option of `backend`
     pacedFlags: paced.length ? { flags: paced.map(flagNameOf), why: 'this storage\'s own pace is set by VibeSpace: your copy of these flags is refused' } : null,
     listings: 'ls, lsl and tree recurse by default: with no depth given (--max-depth, --level for tree, -R) they get a depth of one, and the answer says so',
     bounds: { runMs: bound.totalMs, stdoutBytes: bound.outMax, runsAtOnce: oneAtATime ? 1 : 3, out: 'no --out on this road: stdout comes back as text; a file\'s bytes come by a copy to a local path' },
     limits: [
       'A granted agent can do on this storage whatever its saved sign-in can do; the tier decides what runs without asking, it does not narrow the sign-in. A command can also name another remote written in the command itself: that is the agent\'s own reach, not the storage\'s.',
-      'This storage\'s saved sign-in goes to this storage\'s own address: a flag, a setting in a remote\'s name or an option of backend that names another place is refused by name (a url, a host, a port, an endpoint, a server, a proxy, an address, a socket, and the few that do so under another name). That stops a mistake and a careless command, no more. The names are read from the source of box, drive, dropbox, onedrive, s3, sftp, smb and webdav; another kind of storage can have one that is not known here. --no-check-certificate is taken: with it, whoever stands in between can read what is sent.',
+      'This storage\'s saved sign-in goes to this storage\'s own address: a flag, a setting in a remote\'s name or an option of backend that names another place is refused by name (a url, a host, a port, an endpoint, a server, a proxy, an address, a socket, and the few that do so under another name). That stops a mistake and a careless command, no more. The names are read from the source of box, drive, dropbox, onedrive, s3, sftp, smb and webdav; another kind of storage can have one that is not known here. --no-check-certificate and --ca-cert are taken: with them, whoever stands in between can read what is sent. A remote that stands on another one (alias, crypt, union and the like) takes no colon in its path: its whole inner remote stands in its setting.',
       'The settings that start a program are known from the source of box, drive, dropbox, onedrive, s3, sftp, smb and webdav; another kind of storage can have one of its own, which is not refused. S3 with env_auth or a profile reads the AWS files of the user VibeSpace runs as, and such a file can name a program too.',
       'Agents run as the same user as VibeSpace: one set on it can read the saved sign-in from a running rclone, as it already can from the mounted folder\'s own rclone. VibeSpace keeps the sign-in out of answers, cards and logs: that stops mistakes.',
       'The output is filtered for the saved values; a part of one, or a sign-in renewed during the run, can pass. On a storage set up as a custom rclone remote EVERY saved setting of 8 bytes or more is filtered, the plain ones too (VibeSpace cannot tell which one is the secret): a listing that prints one shows a placeholder.',
@@ -801,8 +819,8 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
 
 module.exports = {
   RCLONE_VERSION, RCLONE_READ, RCLONE_CHANGE, RCLONE_SENSITIVE, RCLONE_REFUSED, RCLONE_COMMANDS, RCLONE_FLAG_REFUSED, RCLONE_RESULT_ON_STDOUT, RCLONE_DEEP_LISTINGS, RCLONE_DEPTH_FLAGS,   // B-1e09
-  RCLONE_PLACE_ENDS, RCLONE_PLACE_FLAG, RCLONE_PLACE_SETTING, RCLONE_PLACE_KEPT, RCLONE_AS_A_FLAG, rcloneFlagPlace, rcloneSettingPlace, RCLONE_SETTING_REFUSED,   // r15567 / r16166
-  rcloneFlagRefusal, rcloneRemoteRefusal, remoteSettingsOf, rcloneClassOf, validateRclone, rcloneArgv, rcloneDocs, commandLine, parseCommandLine, quoteWord, joinRemote,   // B-1e09
+  RCLONE_PLACE_ENDS, RCLONE_PLACE_FLAG, RCLONE_PLACE_SETTING, RCLONE_PLACE_KEPT, RCLONE_AS_A_FLAG, RCLONE_STANDS_ON, rcloneFlagPlace, rcloneSettingPlace, RCLONE_SETTING_REFUSED,   // r15567 / r16166
+  rcloneFlagRefusal, rcloneRemoteRefusal, readRemote, rcloneClassOf, validateRclone, rcloneArgv, rcloneDocs, commandLine, parseCommandLine, quoteWord, joinRemote,   // B-1e09
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
   HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, POST_READS_SAY, readsSay, listJudged, REDIRECT_WHY,
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
