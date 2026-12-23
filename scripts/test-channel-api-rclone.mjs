@@ -13,6 +13,8 @@
 //      A request to a cloud is made IMPOSSIBLE, not only unexpected (主开发 r14386): the code is returned only on the local consent
 //      address (a redirect elsewhere = the premise false: the child ended, a red by name), and the child's proxy names all point at a
 //      dead loopback address (the loopback itself is never proxied by its runtime).
+//      THE ONE LEG THAT MEETS THE PROGRAM'S REAL SIGN-IN NUMBER (row B-4893, 主开发 r16059): a connection as ours are stands on it, and the
+//      real program opens there all the same. Its other legs, on numbers of their own, are in test-signin-port.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -539,6 +541,11 @@ console.log('⑪d B-e23d: the storage sign-in\'s client in the authorize child\'
       const env = { PATH: '/usr/bin:/bin', HOME: home, RCLONE_CONFIG: MountManager.DIRECT_SEAL, ...MountManager.authorizeClientEnv('drive', ID, SEC), RCLONE_DRIVE_AUTH_URL: base + '/auth', RCLONE_DRIVE_TOKEN_URL: base + '/token', http_proxy: deadProxy, HTTP_PROXY: deadProxy, https_proxy: deadProxy, HTTPS_PROXY: deadProxy };
       let goVersion = ''; try { goVersion = (String(require('child_process').execFileSync(bin, ['version'], { env, cwd: home, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] })).match(/go version:?\s*(go[\w.]+)/i) || [])[1] || ''; } catch { }
       console.log(`  · the pinned binary's runtime: ${goVersion || 'its go version not read'} (the proxy rule above is that runtime's)`);
+      // B-4893: a connection of this leg stands ON the program's own number while it starts, bound before it connects as each loopback dial of the
+      // hub is (src/loopback-share.js): the number stays open to the program, and the connection goes on. A number someone else has: said below
+      const net = require('net'), LS = require(path.join(REPO, 'src/loopback-share.js')), PORT = MountManager.AUTH_PORT;
+      const echo = net.createServer((s) => { s.on('error', () => { }); s.on('data', (d) => s.write(d)); }); await new Promise((r) => echo.listen(0, '127.0.0.1', r));
+      const ours = await new Promise((r) => { const c = net.connect({ host: '127.0.0.1', port: echo.address().port, localAddress: '127.0.0.1', localPort: PORT }); c.once('connect', () => { c.on('error', () => { }); r(c); }); c.once('error', () => r(null)); });
       const child = spawn(bin, ['authorize', 'drive', '--auth-no-open-browser'], { env, cwd: home, stdio: ['ignore', 'pipe', 'pipe'] });
       let out = ''; child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
       let ended = false; const closed = new Promise((r) => child.on('close', (code) => { ended = true; r(code); }));
@@ -557,12 +564,20 @@ console.log('⑪d B-e23d: the storage sign-in\'s client in the authorize child\'
       }
       const code = await Promise.race([closed, nap(20000).then(() => 'still running')]);
       if (code === 'still running') child.kill('SIGKILL');
+      const alive = !!ours && await new Promise((r) => { const t = setTimeout(() => r(false), 4000); ours.once('data', (d) => { clearTimeout(t); r(String(d) === 'still here'); }); ours.write('still here'); });
+      if (ours) ours.resetAndDestroy();   // a reset: nothing of it stays on the number
+      await new Promise((r) => { echo.close(r); });
+      const who = held ? (await LS.openFor(PORT, { waitMs: 0 })).who : null;   // read from the system's table of connections, no process opened
+      const holder = !who ? 'nobody at the look after it' : who.listening ? 'another program that listens there' : who.connections.length ? 'a connection of another process' : 'a connection that has just ended';
       await new Promise((r) => srv.close(r));
       const handed = seen.find((s) => s.grant === 'authorization_code' && s.code === 'e23d-code') || null;
       const tok = (out.match(/--->\s*(\{[\s\S]*?\})\s*<---/) || [])[1] || '';
       if (premiseFalse) ok(false, 'THE PREMISE IS FALSE: the consent address rclone redirected to is not the local server\'s — the binary did not read RCLONE_DRIVE_AUTH_URL from its environment; NO code was returned, the child was ended by its handle, nothing was asked of a cloud', { elsewhere });
-      if (held) ok(false, 'NOT MEASURED: rclone could not bind its sign-in port — another program holds it (a person\'s own sign-in?); the leg touched nothing of it: run the row again', mask(out).slice(-300));
+      if (held && ours) ok(false, `B-4893: a connection bound as the hub's are stood on the number and rclone could not open there — who has it now: ${holder}`, mask(out).slice(-300));
+      else if (held) ok(false, `NOT MEASURED: rclone could not bind its sign-in port — who has it: ${holder}; the leg touched nothing of it: run the row again`, mask(out).slice(-300));
       else {
+        if (!ours) ok(false, 'B-4893 NOT MEASURED: the number was taken when this leg\'s connection asked for it, and free when rclone did: run the row again');
+        else ok(!!local && new URL(local).port === String(PORT) && alive, `B-4893, the real program at its real number (${PORT}): a connection bound as the hub's are stands on it, rclone opens there and answers, and the connection goes on`, { opened: !!local, alive });
         ok(words.length === 4 && words[0] === bin && JSON.stringify(words.slice(1)) === JSON.stringify(['authorize', 'drive', '--auth-no-open-browser']) && !words.some((w) => w.includes(SEC) || w.includes(ID)),
           'the authorize child\'s words (its /proc cmdline, what any process listing shows) hold neither the client id nor the secret', mask(words.join(' ')));
         ok(!!local && consentOk, 'THE MEASURE (1): the consent address rclone builds names the client id it read from its ENVIRONMENT (no client word given)', { local: !!local, consentOk, out: mask(out).slice(-400) });
