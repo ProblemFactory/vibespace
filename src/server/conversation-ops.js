@@ -916,7 +916,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const again = `archive it again as ${f.sessionKey}`;   // …the name every refusal over an ended conversation gives
       const asksWords = (ids) => `${ids.length} open For-you ask${ids.length === 1 ? '' : 's'} of that conversation (${ids.join(', ')})`;
       let open; try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: e.message, noticeName: label }; throw e; }   // B-44f3: For you held unread — its asks are unknown, never «none»
-      if (open.length && !args.resolveAsks && (f.s || !listed)) return { ok: false, code: 'asks_open', why: `${asksWords(idsOf(open))} — the owner answers them, or pass resolveAsks`, asks: idsOf(open), ...(f.s ? {} : { ended: true, sessionKey: f.sessionKey }), noticeName: label };
+      if (open.length && !args.resolveAsks && (f.s || !listed)) return { ok: false, code: 'asks_open', why: `${asksWords(idsOf(open))} — the owner answers them, or pass resolveAsks${f.s ? '' : `; then ${again}`}`, asks: idsOf(open), ...(f.s ? {} : { ended: true, sessionKey: f.sessionKey }), noticeName: label };
       const discountAsks = !!args.resolveAsks;   // the archive's recipe: the asks it resolves are no reason to refuse
       if (f.s) { const gate = endGate({ s: f.s, id: f.id, by: v.by }, args, label, { discountAsks, propose: Array.isArray(ctx.scopes) ? ctx.scopes.includes('conversations.propose') : null }); if (gate) return gate; }   // the ONE end gate (lane end-obeys-verdict: must 1)
       const cutA = !!(f.s && args.force && endGate({ s: f.s, id: f.id, by: v.by }, { ...args, force: false }, label, { discountAsks }));

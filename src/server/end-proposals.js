@@ -157,6 +157,16 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     finally { inFlight.delete(id); done(); }
   }
 
+  /** ONE PRESS AT A TIME AT A CONVERSATION (row B-ce17): two proposers' cards may name the same one. The second press waits until the first one's end is
+   *  answered and its ticks are settled, then judges that row anew: else each would take the other's ticks for the state it found. → { waited, over } */
+  const atRow = new Map();   // conversation key → the last press at it
+  async function turnAt(key) {
+    const before = atRow.get(key) || null; let done = null; const mine = new Promise((r) => { done = r; });
+    atRow.set(key, mine);
+    if (before) await before;
+    return { waited: !!before, over: () => { if (atRow.get(key) === mine) atRow.delete(key); done(); } };
+  }
+
   /** THE TICKS GO BACK over an end that did not happen (row B-ce17 (a)): each job's grant as it STOOD BEFORE this press, by whoever had set it,
    *  through the one door — never the opposite of the tick: one the job already had changed nothing, and nothing of it is taken away. A grant
    *  somebody set since stays theirs. → those that could NOT be put back [{ id, name, grant: what this press left standing, why }], said to the person and the proposer */
@@ -174,14 +184,16 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     const card = it.card || {};
     const rows = Array.isArray(card.rows) ? card.rows.filter((d) => d && d.key) : [];
     const pick = new Set((Array.isArray(terminate) ? terminate : []).map(String));
-    const snap = await listFacts.list();
-    const now = Array.isArray(snap && snap.conversations) ? snap.conversations : [];
+    const listNow = async () => { const snap = await listFacts.list(); return Array.isArray(snap && snap.conversations) ? snap.conversations : []; };
+    const now = await listNow();
     const ticks = Array.isArray(wakeTicks) ? wakeTicks : [];
     const proposer = (it.action && it.action.proposer) || it.sessionKey;
     const out = { terminated: [], kept: [], changed: [], failed: [], ended: [], granted: [], withdrawn: [], notBack: [], keptRows: [] };
     const still = [];
     for (const d of rows) {
-      const nowRow = now.find((r) => r && r.key && r.key === d.key) || null;
+      const turn = pick.has(d.key) ? await turnAt(d.key) : null; try {   // (its `finally` stands at this row's end)
+      let seen = now; if (turn && turn.waited) { try { seen = await listNow(); } catch { } }   // …not readable just now: the end itself says «not found» of one that went
+      const nowRow = seen.find((r) => r && r.key && r.key === d.key) || null;
       if (!pick.has(d.key)) { if (nowRow && nowRow.state !== 'ended') { out.kept.push(d); out.keptRows.push(endMark(d)); } else out.ended.push(d); continue; }
       const pv = EP.pressVerdict(d, nowRow);
       if (pv.verdict === 'ended' || pv.verdict === 'gone') { out.ended.push(d); continue; }
@@ -190,7 +202,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       // B-f276 (主开发 r5074 (2)): the jobs engine HELD — whose ticks these are cannot be read: the press is NOT done for this row, the hold named
       { const h = typeof jobOwnerOf === 'function' && ticks.length ? ticks.map((x) => x && typeof x.id === 'string' ? jobOwnerOf(x.id) : null).find((o) => o && o.held) : null;
         if (h) { out.failed.push({ ...d, failed: 'jobs_unread', why: String(h.held) }); still.push({ ...EP.drawnRow(nowRow), failed: 'jobs_unread' }); continue; } }
-      const mine = ticks.filter((x) => x && typeof x.id === 'string' && typeof jobOwnerOf === 'function' && ownId(jobOwnerOf(x.id)) === idOf(d.key)).map((x) => ({ id: x.id, grant: x.grant === true, tick: true }));
+      const mine = ticks.filter((x) => x && typeof x.id === 'string' && typeof jobOwnerOf === 'function' && ownId(jobOwnerOf(x.id)) === idOf(d.key)).map((x) => ({ id: x.id, grant: x.grant === true }));
       let stored = null;   // what each of those ticks changed, and what stood before it (the one door's rows)
       if (mine.length) {
         if (typeof storeWakeTicks !== 'function') { out.failed.push({ ...d, failed: 'jobs_not_wired' }); still.push({ ...EP.drawnRow(nowRow), failed: 'jobs_not_wired' }); continue; }
@@ -208,6 +220,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       }
       (went ? out.ended : out.terminated).push({ ...d, ...(r && r.unconfirmed ? { why: String(r.why) } : {}) });
       for (const x of mine) (x.grant ? out.granted : out.withdrawn).push({ id: x.id, name: x.id });
+      } finally { if (turn) turn.over(); }
     }
     let open = still.length > 0;
     if (open) { try { userTodos.setCard(it.id, { ...card, rows: still }); } catch { } }

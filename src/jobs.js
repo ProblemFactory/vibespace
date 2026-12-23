@@ -8644,7 +8644,7 @@ class JobManager {
         const back = c.back || null, on = back ? !!back.before && back.before.on === true : c.grant === true;
         const saidWas = this._grantSaid.get(job) || 0;
         if (back && (!back.before || saidWas !== back.said)) { rows.push({ id: job.id, ok: true, changed: false, moved: true, [G]: job[G] === true, wakeGrantBy: job.wakeGrantBy || null }); continue; }   // somebody spoke of it since: theirs stands
-        if (!back && !(c.tick && (job[G] === true) === on)) this._grantSaid.set(job, ++this._grantSeq);   // a word that changes nothing counts too; not so a proposal's `tick`, which holds only if its own end is done (two cards may name one conversation: a refused end is refused to both)
+        if (!back) this._grantSaid.set(job, ++this._grantSeq);   // a word that changes nothing counts too
         if ((job[G] === true) === on) { rows.push({ id: job.id, ok: true, changed: false, [G]: on, wakeGrantBy: job.wakeGrantBy || null }); continue; }   // (no act waits on it and the writer is not behind: the value is the last verdict's)
         const before = { on: job[G] === true, by: job.wakeGrantBy || null };
         if (back) { restore(job, back.before); this._touch(job, { what: `${on ? 'may wake' : 'does not wake'} its conversation after that conversation is ended on purpose, as before: the end this was changed for did not happen` }); }
