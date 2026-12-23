@@ -179,7 +179,7 @@ Then restart the server the way it runs:
 - the `./run.sh` loop: `node scripts/hub-stop.mjs` stops this folder's own server and no other process, and the loop starts it again on the new code
 - a plain `npm start`: stop it (Ctrl-C) and run `npm start` again
 - a launcher of your own that starts the server again when it ends (a system-wide unit, a process manager): restart it there. Give the server `VIBESPACE_SUPERVISED=1` in its environment, and **⚙ → Update VibeSpace…** restarts it too
-- the plain Docker image: it holds no git checkout, so nothing updates inside it, and **⚙ → Update VibeSpace…** changes nothing there. Pull on the host, build the image again and start the container from it (`docker compose up -d --build`), which ends the conversations running in the container
+- the plain Docker image: it holds no git checkout, so nothing updates inside it: **⚙ → Update VibeSpace…** changes nothing there and says so. Pull on the host, build the image again and start the container from it (`docker compose up -d --build`), which ends the conversations running in the container
 
 ## How It Works
 

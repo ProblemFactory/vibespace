@@ -17,6 +17,7 @@
 //   ⑥b the page's own update (the real POST /api/self-update): the server is stopped only where its own start says that something
 //     starts it again; where nothing says so the update lands, the server gets no signal, and the log says it runs the version before
 //   ⑥c a run that brought nothing new and stopped nothing says «already up to date», never «it still runs the version before»
+//   ⑥d no git folder (the plain Docker image, a copy of the files): the whole script says so and what to do, before its first change
 //   ⑦ what the page reads: the words of every ending that stopped nothing, and never «restarting» beside them
 // Run: node scripts/test-hub-own-stop.mjs
 import fs from 'node:fs';
@@ -296,6 +297,28 @@ await section('⑥c a run that brought nothing new', async () => {
   restartOut.push(own.u.out); leftOut.push(moved.u.out);
   ok(own.g.ended === true && own.u.out.includes('✓ Updated and restarted.'), '⑥c this folder\'s own server under a supervisor is restarted all the same (the update pressed again)', own);
   ok(untouched(moved.g) && LEFT.test(moved.u.out) && !moved.u.out.includes(SAME) && moved.u.out.includes('This run was not told that anything starts the server again') && moved.u.out.includes('VIBESPACE_SUPERVISED=1'), '⑥c CONTROL: the commit moved, the same server: it still runs the version before; the words say what the run was told, and how a launcher is named to it', moved);
+});
+
+await section('⑥d no git folder: the plain Docker image, a copy of the files', async () => {
+  // the WHOLE shipped script in a folder of its own; git and npm are stand-ins that write down each ask and refuse it
+  const whole = async (name, text, checkout) => {
+    const w = world(name), asks = path.join(w, 'asks.log');
+    fs.writeFileSync(path.join(w, 'scripts', 'update.sh'), text); fs.writeFileSync(path.join(w, 'package.json'), '{}'); fs.rmdirSync(path.join(w, 'data'));
+    for (const p of ['git', 'npm']) fs.writeFileSync(path.join(w, 'stub', p), `#!/bin/sh\necho "${p} $*" >> "${asks}"\nexit 1\n`, { mode: 0o755 });
+    if (checkout) fs.writeFileSync(path.join(w, '.git'), 'gitdir: elsewhere\n');   // a linked checkout: a file, no folder
+    const c = spawn(BASH, [path.join(w, 'scripts', 'update.sh')], { cwd: w, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: `${path.join(w, 'stub')}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: w, LANG: 'C.UTF-8' } });
+    let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+    const rc = await new Promise((r) => c.once('close', r));
+    return { rc, out, asks: fs.existsSync(asks) ? fs.readFileSync(asks, 'utf8').trim().split('\n') : [], wrote: fs.existsSync(path.join(w, 'data')), at: w };
+  };
+  const from = UPDATE.indexOf('if [ ! -e .git ]; then\n'), to = UPDATE.indexOf('\nfi\n', from) + 4, SAID = '✗ Nothing was updated: there is no git folder here';
+  const [none, linked, silent] = await Promise.all([whole('no-git', UPDATE, false), whole('linked', UPDATE, true), whole('silent', UPDATE.slice(0, from) + UPDATE.slice(to), false)]);
+  ok(none.rc === 1 && none.out.includes(`${SAID} (${none.at}/.git)`) && none.out.includes('build the image again') && none.out.includes('That ends the conversations running in the container.'), '⑥d the update ends with exit 1, says that there is no git folder here, and what to do in its place', none);
+  ok(none.asks.length === 0 && !none.wrote, '⑥d …before its first change: git and npm are never asked, and nothing is written', none);
+  ok(!linked.out.includes(SAID) && linked.asks.includes('git rev-parse HEAD') && linked.wrote, '⑥d a linked checkout (its .git is a file) goes on to git\'s own questions', linked);
+  ok(from > 0 && to > from && silent.rc === 1 && silent.out === '' && silent.asks.some((l) => l.startsWith('git config --global')), '⑥d CONTROL (the shipped script without those lines, as released): the same folder ends with exit 1 and NOT ONE WORD, after its first ask of git ⇒ RED', silent);
+  const page = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8');
+  ok(/logEl\.textContent = st\.log\.replace\(/.test(page) && /if \(exitM && exitM\[1\] !== '0'\) \{\s*done = true; setPhase\(t\('Update failed \(exit \{code\}\) — see the log below'/.test(page), '⑥d the page shows them: an update that failed points at the log, which holds the script\'s own lines');
 });
 
 await section('⑦ what the page reads of it', async () => {

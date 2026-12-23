@@ -6,6 +6,17 @@
 # (⚙ → "Update VibeSpace…" runs exactly this script in a shell terminal.)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# B-55ac (主开发 r16219): NO GIT FOLDER, NOTHING TO PULL INTO — the plain Docker image is built without it (.dockerignore), and so is a
+# plain copy of the files. The look at the files' owners below ended there with exit 1 and no word, so the page could only say that
+# the update had failed. Said here, before the first change; the page shows these lines (src/lib/app.js: the log, on a failure).
+# `-e`: in a linked checkout it is a file
+if [ ! -e .git ]; then
+  echo "✗ Nothing was updated: there is no git folder here ($(pwd)/.git), so an update has nothing to pull into."
+  echo "  The plain Docker image is built without one. On the machine that runs the container: pull there, build the image again and"
+  echo "  start the container from it (docker compose up -d --build). That ends the conversations running in the container."
+  echo "  A copy of the files made without git is updated the way it was made."
+  exit 1
+fi
 # Personalized-user images (3.5.0+) run the container as root and drop to the
 # instance user via runuser; the admin's `kubectl exec` update path therefore
 # runs git as ROOT against a uid-1000-owned repo → "dubious ownership" aborts
