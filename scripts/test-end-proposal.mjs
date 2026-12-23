@@ -678,13 +678,13 @@ console.log('④b THE BOUND DOOR — piece 7\'s REAL jobs engine (scratch): its 
       // TWO PROPOSERS' CARDS NAME ONE CONVERSATION, pressed at the same time: one press at a time at it, so neither takes the other's tick for the state it found.
       // `ticks`: the first card's, the second's · the first end is answered once the second card is pressed · → the job's grant, the ends asked by then and in all
       const [P1, P2] = ['claude:p0p0', 'claude:q0q0'], till = async (f, ms) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await new Promise((r) => setTimeout(r, 2)); };
-      let atOnce = 0;   // how long the red copy below took to ask for both ends: one that waits its turn is given four times that, never less than 40 ms, so a slow machine proves the wait too
+      let atOnce = 0;   // how long the red copy below took to ask for both ends: one that waits its turn is given four times that, 40 ms at least and 2 s at most, so a slow machine proves the wait too
       const twoCards = async (name, ticks, answers, mutate = null) => {
         const J = mk(`two ${name}`); let go = null; const gate = new Promise((r) => { go = r; });
         const tw = world({ owners: { [J.id]: 'claude:aaaa' }, setWakeGrants: wiringDoor, onEnd: async (t, by) => { if (by.proposedBy.key === P1) await gate; }, endResult: (t, by) => { const a = answers[by.proposedBy.key === P1 ? 0 : 1]; if (a.ok) tw.rows.delete('claude:aaaa'); if (a.anew) tw.rows.set('claude:aaaa', raw('claude:aaaa', { id: 'sess-new1' })); return a; } }, mutate);
         tw.rows.set('claude:aaaa', raw('claude:aaaa')); await tw.store.propose({ targets: 'claude:aaaa', why: 'idle' }, { caller: CALLER, reach }); await tw.store.propose({ targets: 'claude:aaaa', why: 'idle too' }, { caller: { conversationId: 'q0q0', sessionKey: P2, name: 'Manager two' }, reach });
         const cardOf = (key) => openProps(tw).find((i) => tw.todos.get(i).sessionKey === key), [c1, c2] = [cardOf(P1), cardOf(P2)], go1 = (id, grant) => press(tw, id, { terminate: ['claude:aaaa'], wakeTicks: grant === null ? [] : [{ id: J.id, grant }] });
-        const p1 = go1(c1, ticks[0]); await till(() => tw.ended.length === 1, 20000); const t2 = performance.now(), p2 = go1(c2, ticks[1]); await till(() => tw.ended.length === 2, mutate === ATONCE ? 20000 : Math.max(40, 4 * atOnce)); if (mutate === ATONCE) atOnce = Math.max(atOnce, performance.now() - t2);
+        const p1 = go1(c1, ticks[0]); await till(() => tw.ended.length === 1, 20000); const t2 = performance.now(), p2 = go1(c2, ticks[1]); await till(() => tw.ended.length === 2, mutate === ATONCE ? 20000 : Math.min(2000, Math.max(40, 4 * atOnce))); if (mutate === ATONCE) atOnce = Math.max(atOnce, performance.now() - t2);
         const by = tw.ended.length; go(); const [r1, r2] = [await p1, await p2]; tw.stop();
         return [J[G] === true, by, tw.ended.length, r1.failed.length, r2.failed.length, r2.terminated.length, r2.ended.length, r2.granted.length];
       };

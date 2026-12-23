@@ -986,11 +986,8 @@ function registerWsHandler(wss, ctx) {
       // teardown, a kill meanwhile joins it. A removal REFUSED (the disk says no, not «later») is told to the person (tellLeft)
       tellLeft(going, !!session.socketPath && !standing.length);
       // round 690: the answer to that second ask, where it comes within the same two seconds, is the one that is told: a doubt the machine has settled is told to nobody
-      const wordBy = Date.now() + END_BOUNDS.goneMs, inTime = async (p) => { let late = null; try { return await Promise.race([p, new Promise((r) => { late = setTimeout(r, Math.max(0, wordBy - Date.now()), false); })]); } finally { clearTimeout(late); } };   // ONE bound for both waits
-      if (unsure && askedAgain) {
-        if (session._endState !== 'ending') markEnding();
-        if (await inTime(askedAgain)) doubt = {};
-      }
+      const wordBy = Date.now() + END_BOUNDS.goneMs, inTime = async (p) => { let late = null; try { return await Promise.race([p, new Promise((r) => { late = setTimeout(r, Math.max(0, wordBy - Date.now()), false); })]); } catch { return false; } finally { clearTimeout(late); } };   // ONE bound for both waits; a wait that breaks ends no end
+      if (unsure && askedAgain) { if (session._endState !== 'ending') markEnding(); if (await inTime(askedAgain)) doubt = {}; }
       if (going.some((g) => g && typeof g.then === 'function')) {
         if (session._endState !== 'ending') markEnding();   // by the word: a held terminal's promise is older than its word
         const gone = await inTime(Promise.all(going).then(() => true));
