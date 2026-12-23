@@ -31,6 +31,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 const require = createRequire(import.meta.url);
 const { SessionStatusManager, NOTICE_KINDS } = require('../src/session-status.js');
 const { TaskGroupManager } = require('../src/task-groups.js');
@@ -49,10 +50,9 @@ const ROOT = scratch('profile-blindness');
 fs.rmSync(ROOT, { recursive: true, force: true });
 fs.mkdirSync(ROOT, { recursive: true });
 const SHORT = scratch('pb'); fs.mkdirSync(SHORT, { recursive: true });
-const spawned = new Set();
-function cleanup() { for (const pid of spawned) { try { process.kill(pid, 'SIGKILL'); } catch { } } for (const d of [ROOT, SHORT]) fs.rmSync(d, { recursive: true, force: true }); }
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+const BORN = suiteBirths(ROOT, (c, n, d) => ok(c, n, d && JSON.stringify(d)));   // the stand-in writes the birth of what it starts there; the section's end reads them all
+function cleanup() { for (const d of [ROOT, SHORT]) fs.rmSync(d, { recursive: true, force: true }); }
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal): what still runs is ended by its birth first, then the folder goes
 const mkStatus = (name) => { const d = path.join(ROOT, name); fs.mkdirSync(d, { recursive: true }); return new SessionStatusManager({ dataDir: d, onChange: () => { } }); };
 
 // ═══ ① the queue ═════════════════════════════════════════════════════════
@@ -165,6 +165,7 @@ console.log('— ④ end to end: the UI pin re-points the running session, queue
   // a launch-free fake: the keeper's start needs `open` + `session info`; the daemon is a sleep
   fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+${BORN.src}
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default'; const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -173,9 +174,9 @@ const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const [a, b] = process.argv.slice(2).filter((x) => x !== '--pin-tab');
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, socketDir: path.join(st, ns, 'run'), version: '0.38.0' } }); process.exit(0); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid }; writeState(s); fs.appendFileSync(path.join(st, 'pids'), c.pid + '\\n'); } out({ success: true, data: {} }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + ns); s = { pid: c.pid }; writeState(s); } out({ success: true, data: {} }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:1/x' } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 out({ success: false, error: 'fake: unknown ' + a }); process.exit(1);
 `, { mode: 0o755 });
   const PATH_ENV = `${BIN}:${path.dirname(process.execPath)}:${process.env.PATH || '/usr/bin:/bin'}`;
@@ -207,7 +208,6 @@ out({ success: false, error: 'fake: unknown ' + a }); process.exit(1);
   const pers = k.createProfile({ label: 'Personal' }, { owner: { kind: 'instance', id: null } });
   await k.attach({ profileId: work.id, browserKey: KEY, sessionId: 'sess-9' });
   await k.attach({ profileId: pers.id, browserKey: KEY, sessionId: 'sess-9' });
-  try { for (const l of fs.readFileSync(path.join(AB, 'pids'), 'utf8').trim().split('\n')) spawned.add(Number(l)); } catch { }
   ok(verdictOf(k.resolveFor({ browserKey: KEY, handle: 'work' }).ok), 'the agent has issued a command (told: two attachments, no default)');
   const p0 = prompt(); // the FIRST prompt delivers the intro context; the second is the per-turn reminder — neither may carry a browser notice yet
   ok(be.resolvedProfileDir(KEY) === be.scratchDirFor(KEY) && !/browser profile changed/.test(p0) && !/browser profile changed/.test(prompt()), 'before the pin: the config names only the conversation\'s own kept directory (lane browser-resume §3.9) and no prompt carries a browser notice');
@@ -232,6 +232,7 @@ out({ success: false, error: 'fake: unknown ' + a }); process.exit(1);
   srv.close();
   await sleep(50);
 }
+BORN.sceneEnd('④ end to end', { last: true });
 
 console.log('— ⑤ the chip says WHOSE browser it is (design-browser-faces direction B; the heavy half drives it in chrome)');
 {

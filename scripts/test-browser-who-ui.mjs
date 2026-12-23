@@ -81,6 +81,7 @@ import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProc
 import { verdictOf as linkedVerdict } from './lib/check.mjs';   // the linked legs' conditions read as one verdict each (a value that is no boolean never throws)
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
@@ -106,6 +107,7 @@ const PLINK = require('../src/peer-link.js');                       // ⑪: the 
 
 const ROOT = scratch('who-ui');
 fs.mkdirSync(ROOT, { recursive: true });
+const BORN = suiteBirths(ROOT, ok);   // the stand-in writes the birth of what it starts there; the end of the suite reads them all
 // the pictures' root: a person's VIBESPACE_WHO_SHOTS first, else the kit's VS_UI_SHOTS_DIR (one folder for every chrome suite: this
 // suite's own name under it), else the temp folder
 const SHOTS_ROOT = process.env.VIBESPACE_WHO_SHOTS ? path.resolve(process.env.VIBESPACE_WHO_SHOTS)
@@ -123,8 +125,7 @@ function cleanup() {
   for (const r of [ROOT, HOME_DIR]) if (r) { try { endRootedProcesses(r); } catch { } }
   for (const r of [ROOT, HOME_DIR]) if (r) { try { fs.rmSync(r, { recursive: true, force: true }); } catch { } }
 }
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the stand-in's own ended by their births first, then the ends above as they were
 
 // ── in the page: the roster's extra rows ride every active-sessions frame; every fetch is recorded; the panel's copy can be HELD ──
 function PAGE_WRAPPERS() {
@@ -278,6 +279,7 @@ process.stdin.on('data', () => {}); process.stdin.on('end', () => process.exit(0
   fs.mkdirSync(FAKE_BIN, { recursive: true }); fs.mkdirSync(FAKE_ST, { recursive: true });
   fs.writeFileSync(path.join(FAKE_BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+${BORN.src}
 const st = ${J(FAKE_ST)}; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default'; const sess = process.env.AGENT_BROWSER_SESSION || ns;
 const f = path.join(st, ns + '__' + sess + '.json');
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -286,11 +288,11 @@ const out = (o) => { process.stdout.write(JSON.stringify(o) + '\\n'); };
 const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab' && x !== '--json');
 const [a, b] = argv;
 fs.appendFileSync(path.join(st, 'calls.log'), JSON.stringify({ ns, sess, argv }) + '\\n');
-const daemon = () => { let s = read(); if (s && alive(s.pid)) return s; const c = spawn('sleep', ['900'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid }; fs.writeFileSync(f, JSON.stringify(s)); return s; };
+const daemon = () => { let s = read(); if (s && alive(s.pid)) return s; const c = spawn('sleep', ['900'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + sess); s = { pid: c.pid }; fs.writeFileSync(f, JSON.stringify(s)); return s; };
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'close') { const s = read(); if (s && alive(s.pid)) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { daemon(); out({ success: true, data: { enabled: true, connected: true, port: 21999, screencasting: false } }); process.exit(0); }
 if (['open', 'snapshot', 'get', 'click'].includes(a)) { daemon(); out({ success: true, data: { ok: true } }); process.exit(0); }
 out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.exit(1);
@@ -1601,6 +1603,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   }
 })();
 
+BORN.sceneEnd('the dialogs over the real hubs', { last: true });   // the hubs and their Chrome too: this suite's own children
 cleanup();
 console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`);
 process.exit(fail ? 1 : 0);

@@ -60,6 +60,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { buildClientBundle, buildClientBundleApi } from './client-bundle.mjs';   // 主开发 r1291: a suite's changed client is built as the product builds its own
 import { loadPage } from './cdp-page-load.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 import { idOf, endId } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const VNC_ENV = await vncEnv(); // never the machine-global :7/5901 (test-architecture §57)
@@ -84,6 +85,7 @@ const URL0 = 'https://www.larksuite.com/en_sg/';
 
 const ROOT = scratch('drj');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+const BORN = suiteBirths(ROOT, ok);   // the stand-in writes the birth of what it starts there; the end of the suite reads them all
 const MUT = mutantCopies('drj', repo);
 const procs = new Set(); const worktrees = new Set(); let fakeHome = null, wt = null, srv = null;
 const treeOf = (pid) => { const out = [], seen = new Set(), q = [Number(pid)]; while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); let ts = []; try { ts = fs.readdirSync(`/proc/${x}/task`); } catch { } for (const t of ts) { let kids = []; try { kids = fs.readFileSync(`/proc/${x}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { } for (const c of kids) if (!seen.has(c)) { out.push(c); q.push(c); } } } return out; };
@@ -112,8 +114,7 @@ function cleanup() {
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
   if (fakeHome) { try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { } }
 }
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the stand-in's own ended by their births first, then the ends above as they were
 
 /** The fake upstream stream server (the real 0.32.0 shapes), frames at 2 fps — the live view's picture. */
 async function fakeUpstream({ fps = 2 } = {}) {
@@ -171,6 +172,7 @@ else await (async () => {
   fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\necho "$CLAUDE_WEBUI_SESSION_ID $$" >> '${path.join(ROOT, 'fake-claude.pids')}'\nexec sleep 1800\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+${BORN.src}
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default';
 const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
@@ -182,11 +184,11 @@ const [a, b] = argv;
 let ports = {}; try { ports = JSON.parse(fs.readFileSync(path.join(st, 'ports.json'), 'utf8')); } catch {}
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['1800'], { detached: true, stdio: 'ignore', cwd: st }); c.unref(); s = { pid: c.pid }; writeState(s); } out({ success: true, data: { url: b, title: 'Lark' } }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['1800'], { detached: true, stdio: 'ignore', cwd: st }); c.unref(); born(c.pid, 'the browser of ' + ns); s = { pid: c.pid }; writeState(s); } out({ success: true, data: { url: b, title: 'Lark' } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { const port = ports[ns] || ports['*'] || null; if (!port) { out({ success: false, data: null, error: 'fake: no stream for ' + ns }); process.exit(1); } out({ success: true, data: { connected: true, enabled: true, port, screencasting: false } }); process.exit(0); }
 if (a === 'stream' && b === 'enable') { out({ success: false, data: null, error: 'Streaming is already enabled for this session' }); process.exit(1); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1, failed: [], sessions: [] } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1, failed: [], sessions: [] } }); process.exit(0); }
 if (a === 'set' && b === 'viewport') { out({ success: true, data: {} }); process.exit(0); }
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `, { mode: 0o755 });
@@ -653,6 +655,7 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     try { cdpWs.close(); } catch { }
   }
 })();
+BORN.sceneEnd('the drags over a real hub');
 
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed, ${skipped} skipped)`);
 process.exit(fail ? 1 : 0);

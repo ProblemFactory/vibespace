@@ -26,6 +26,7 @@ import http from 'node:http';
 import { createRequire } from 'node:module';
 import { scratch, freePort, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const { ok, report } = checker();
@@ -37,11 +38,8 @@ const TT = require('../src/browser-tabs.js');
 const ROOT = scratch('fronttab');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
 const servers = [];
-const pidFiles = [];
-process.on('exit', () => {
-  for (const s of servers) { try { s.close(); } catch { /* closed */ } }
-  for (const f of pidFiles) { try { for (const l of fs.readFileSync(f, 'utf8').split('\n').filter(Boolean)) { try { process.kill(Number(l), 'SIGKILL'); } catch { /* gone */ } } } catch { /* none */ } }
-});
+const BORN = suiteBirths(ROOT, ok);   // each world's stand-in writes the birth of what it starts there; a section's end reads them all
+BORN.arm(() => { for (const s of servers) { try { s.close(); } catch { /* closed */ } } });   // on every road out what still runs is ended by its birth
 /** A copy of a src/ module with every relative require made absolute (a patched copy for a RED control). */
 const absReq = (src, dir) => src.replace(/require\((['"])(\.\.?\/[^'"]+)\1\)/g, (m, q, rel) => 'require(' + JSON.stringify(path.resolve(dir, rel)) + ')');
 
@@ -128,10 +126,10 @@ const F2 = (n) => n.toString(16).toUpperCase().padStart(4, '0') + 'F'.repeat(28)
 async function world(Kmod, tag, { browse = true, opts = {} } = {}) {
   const D0 = path.join(ROOT, tag), BIN = path.join(D0, 'bin'), AB = path.join(D0, 'ab'), HOME = path.join(D0, 'home'), DATA = path.join(D0, 'data'), XDG = path.join(D0, 'x');
   for (const d of [BIN, AB, path.join(HOME, '.agent-browser'), DATA, XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-  pidFiles.push(path.join(AB, 'pids'));
   // the stand-in agent-browser: test-browser-tabs' (ONE shared Chrome's tabs per namespace — the measured 0.38.1 shapes)
   fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+${BORN.src}
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default'; const sess = process.env.AGENT_BROWSER_SESSION || ns;
 const f = path.join(st, ns + '.json');
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -148,12 +146,12 @@ let s = read();
 const live = !!(s && alive(s.pid));
 if (a === 'session' && b === 'info') { out({ success: true, data: { active: live, namespace: ns, pid: live ? s.pid : null, session: sess, socketDir: path.join(st, 'run') } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { if (!live) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { if (live) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'close' && b === '--all') { if (live) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'close') { out({ success: true, data: { closed: 1 } }); process.exit(0); }
 const newTab = (url, label, opener) => { s.n = (s.n || 0) + 1; const t = { tabId: 't' + s.n, targetId: (s.n.toString(16).toUpperCase().padStart(4, '0') + 'F'.repeat(28)), url: url || 'about:blank', title: 'Page ' + String(url || 'blank').replace(/^https?:\\/\\//, ''), label: label || null, opener: opener || null }; s.tabs.push(t); return t; };
 if (!live) {
   if (process.env.AGENT_BROWSER_CDP) { out({ success: false, error: 'fake: nothing at that CDP url' }); process.exit(1); }
-  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); fs.appendFileSync(path.join(st, 'pids'), c.pid + '\\n');
+  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + ns);
   s = { pid: c.pid, n: 0, tabs: [], sessions: {} };
 }
 // a session's FIRST command binds a new tab of its own (measured: never an existing one)
@@ -689,6 +687,7 @@ async function keeperCreateLeg(X, KTid, tbId) {
   P.k.shutdown();
 }
 W.k.shutdown();
+BORN.sceneEnd('② the real keeper over its stand-in');
 
 // ═══ ③ THE REAL BRIDGE over a stand-in upstream ═══════════════════════════════════════════
 console.log('— ③ the real bridge: tab-owners carries the front; the viewed tab going behind (and back) asks again');
@@ -1100,4 +1099,5 @@ const row = (p, judge) => rows.push([p, judge]);
   for (const [p, judge] of rows) judge(await p);
 }
 
+BORN.sceneEnd('⑧ the doors and the places', { last: true });
 report();

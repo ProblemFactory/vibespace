@@ -50,6 +50,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, relayBroadcastJs, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
@@ -75,6 +76,7 @@ const FIX = JSON.parse(fs.readFileSync(path.join(repo, 'scripts/fixtures/browser
 const FRAME = FIX.server_to_client.frame;
 const ROOT = scratch('browser-resume-ui');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+const BORN = suiteBirths(ROOT, (c, n, d) => ok(c, n, d && JSON.stringify(d)));   // the stand-in writes the birth of what it starts there; the end of the suite reads them all
 const procs = new Set(); const worktrees = new Set(); let fakeHome = null;
 // B-1279 / B-442c (主开发 r12761, slice K3): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of
 // what it started holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs
@@ -85,13 +87,11 @@ const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return en
 function cleanup() {
   endsOf([ROOT, fakeHome]);   // first: the roots' own (the worktree, the fake binaries, the fake browser's state and Chrome's profile lie under ROOT)
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
-  try { for (const pid of fs.readFileSync(path.join(ROOT, 'ab-state', 'pids'), 'utf8').split('\n').filter(Boolean)) { try { process.kill(Number(pid), 'SIGKILL'); } catch { } } } catch { }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
   if (fakeHome) { try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { } }
 }
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the stand-in's own ended by their births first, then the ends above as they were
 const done = () => { console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`); process.exit(fail ? 1 : 0); };
 
 /** The fake agent-browser: a daemon is a real `sleep`; the tabs live in <state>/<ns>.json (0.38.1's shapes: `open` and
@@ -99,6 +99,7 @@ const done = () => { console.log(fail ? `\n${fail} FAILED (${pass} passed${skipp
  *  command is logged (cmds.log); `stream status` names ports.json[ns]. */
 const FAKE_AB = () => `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+${BORN.src}
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default';
 const f = path.join(st, ns + '.json');
 const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -112,7 +113,7 @@ const [a, b] = argv;
 fs.appendFileSync(path.join(st, 'cmds.log'), JSON.stringify({ ns, argv }) + '\\n');
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.1' : null } }); process.exit(0); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, n: 1, tabs: [{ tabId: 't1', targetId: tid(), url: 'about:blank', title: '', active: true }] }; fs.appendFileSync(path.join(st, 'pids'), c.pid + '\\n'); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + ns); s = { pid: c.pid, n: 1, tabs: [{ tabId: 't1', targetId: tid(), url: 'about:blank', title: '', active: true }] }; }
   const act = s.tabs.find((t) => t.active) || s.tabs[0]; act.url = b; act.title = 'Page ' + String(b).replace(/^https?:\\/\\//, ''); write(s); out({ success: true, data: { targetId: act.targetId, url: b } }); process.exit(0); }
 if (a === 'tab' && b && !['new', 'list', 'close'].includes(b) && fs.existsSync(path.join(st, 'hold-switch'))) { const w = new Int32Array(new SharedArrayBuffer(4)); while (fs.existsSync(path.join(st, 'hold-switch'))) Atomics.wait(w, 0, 0, 20); } // lane heavy3-flake-races: a switch waits while the suite holds it
 if (a === 'tab') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); }
@@ -127,7 +128,7 @@ if (a === 'get' && b === 'cdp-url') { out({ success: true, data: { cdpUrl: 'ws:/
 if (a === 'stream' && b === 'status') { const port = readJ('ports.json')[ns] || null; if (!port) { out({ success: false, data: null, error: 'fake: no stream for ' + ns }); process.exit(1); } out({ success: true, data: { connected: true, enabled: true, port, screencasting: false } }); process.exit(0); }
 if (a === 'stream' && b === 'enable') { out({ success: false, data: null, error: 'Streaming is already enabled for this session' }); process.exit(1); }
 if (a === 'set' && b === 'viewport') { out({ success: true, data: {} }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1, failed: [], sessions: [] } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1, failed: [], sessions: [] } }); process.exit(0); }
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `;
 
@@ -912,6 +913,7 @@ else await (async () => {
     }
     try { srv.kill('SIGTERM'); } catch { }
     await sleep(500);
+    BORN.sceneEnd('the page over a real hub');
   }
 })().catch((e) => ok(false, 'the suite threw', e && (e.stack || e.message)));
 done();

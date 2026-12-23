@@ -40,6 +40,7 @@ import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHR
 const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 import { waitPageTarget } from './cdp-page-target.mjs';   // THE ONE PAGE-TARGET WAITER: a miss always waits, the browser's exit ends the wait at once
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10864, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10864, lane lg-vault-file): the starts' own temp folder
 // B-1279 slice (主开发 r10864, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
@@ -58,6 +59,7 @@ const until = async (pred, ms, every = 100) => { const t0 = Date.now(); while (D
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const ROOT = scratch('pb-chip');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+const BORN = suiteBirths(ROOT, (c, n, d) => ok(c, n, d && JSON.stringify(d)));   // the stand-in writes the birth of what it starts there; the end of the suite reads them all
 const fakeHome = scratchHome('pb-chip-home', fs);
 const procs = new Set(); const worktrees = new Set();
 function cleanup() {
@@ -67,8 +69,7 @@ function cleanup() {
   fs.rmSync(ROOT, { recursive: true, force: true });
   fs.rmSync(fakeHome, { recursive: true, force: true });
 }
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal: 130): the stand-in's own ended by their births first, then the ends above as they were
 const done = () => { console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`); process.exit(fail ? 1 : 0); };
 
 console.log('— §3.8 layer ③: the status-bar Browser chip (heavy, a MUTATION on a real server)');
@@ -88,6 +89,7 @@ const initLine = JSON.stringify({ type: 'system', subtype: 'init', session_id: S
 fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh\nprintf '%s' "$VIBESPACE_SESSION_TOKEN" > '${TOKEN_FILE}'\ncase " $* " in *" --output-format "*) sleep 1; printf '%s\\n%s\\n' '${hookLine}' '${initLine}';; esac\nexec sleep 600\n`, { mode: 0o755 });
 fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+${BORN.src}
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default';
 const f = path.join(st, ns + '.json');
 const writeState = (s) => { const t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(s)); fs.renameSync(t, f); };   // the fake's state by a temp file of its own process and a rename: no verb's read meets a torn file when two of its processes run at once (lane bl-loop-b, 主开发 r5152)
@@ -98,9 +100,9 @@ const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab');
 const [a, b] = argv;
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid }; writeState(s); fs.appendFileSync(path.join(st, 'pids'), c.pid + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + ns); s = { pid: c.pid }; writeState(s); } out({ success: true, data: { url: b } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1, failed: [], sessions: [] } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1, failed: [], sessions: [] } }); process.exit(0); }
 if (a === 'set' && b === 'viewport') { out({ success: true, data: {} }); process.exit(0); } // lane S4: the live view sizes the page to its pane (\`set viewport W H\`) — the fake answers it; its frames keep their size (the view letterboxes, as before)
 out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.slice(2).join(' ') }); process.exit(1);
 `, { mode: 0o755 });
@@ -135,7 +137,6 @@ const work = (await j('POST', '/api/browser/profiles', { label: 'Work' })).json.
 const pers = (await j('POST', '/api/browser/profiles', { label: 'Personal' })).json.profile;
 let r = await j('POST', '/api/browser/attach', { sessionId, profile: 'Work' }); ok(r.status === 200, 'attached Work', JSON.stringify(r.json).slice(0, 200));
 r = await j('POST', '/api/browser/attach', { sessionId, profile: 'Personal' }); ok(r.status === 200 && r.json.attachments.length === 2, 'attached Personal (two attachments)');
-try { for (const l of fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n')) { const pid = Number(l); if (pid) procs.add({ kill: () => process.kill(pid, 'SIGKILL') }); } } catch { }
 r = await j('POST', '/api/browser/pin', { sessionId, profile: 'Work' }); ok(r.status === 200 && r.json.pin.profileId === work.id, 'the USER pinned Work');
 const row0 = (await j('GET', `/api/browser/session/${sessionId}`)).json;
 ok(gateOf(row0) && row0.defaultProfile === work.id, 'the set\'s default is Work');
@@ -277,4 +278,5 @@ await j('POST', `/api/browser/profiles/${work.id}/stop`); await j('POST', `/api/
   ok(hubPid != null && first.includes(hubPid) && again.length === 0, `B-1279: what the hub started is ended by identity while the hub lives — the shared end over its roots named ${first.length} (the hub ${hubPid} ${first.includes(hubPid) ? 'among them' : 'NOT among them'}), and a second end finds ${again.length} standing${again.length ? ' (' + JSON.stringify({ first, again }) + ')' : ''}`, JSON.stringify({ first, again }));
 }
 srv.kill('SIGKILL');
+BORN.sceneEnd('the chip over a real hub', { last: true });
 done();

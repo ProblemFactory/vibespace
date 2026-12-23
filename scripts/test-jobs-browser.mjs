@@ -14,6 +14,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { deadPort, anchored } from './scratch.mjs';
 import { withUse } from './grant-fixtures.mjs';   // lane grants-unify: a hand-built record's list mirrored from its pre-unify owner
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -152,16 +153,19 @@ for (const [name, p, taskIds, want] of ADMIT) {
 // ── ④ THE REAL-ENGINE LEG: a jbt_ token through the REAL routes + keeper over the fake target model ──
 // (the harness — fake agent-browser 0.38.1 on PATH + the window/target model — is test-browser-windows ④'s, copied)
 console.log('— ④ the real routes + keeper: a job gets its own lease + window in the owner\'s profile, is refused where the owner is, and is released at its end');
+let BORN;
 {
   const { scratch } = await import('./scratch.mjs');
   const ROOT = scratch('jbrw-leg'); fs.mkdirSync(ROOT, { recursive: true });
-  const cleanups = []; process.on('exit', () => { for (const c of cleanups) { try { c(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });
+  BORN = suiteBirths(ROOT, ok);   // the stand-in writes the birth of what it starts there; the suite's end reads them all (this section's keeper lives until then)
+  const cleanups = []; BORN.arm(() => { for (const c of cleanups) { try { c(); } catch { } } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } });   // on every road out: by the births first
   const K = require('../src/server/browser-keeper.js'); const F = require('../src/browser-facts.js'); const B = require('../src/browser-profiles.js'); const TBS = require('../src/browser-tabs.js');
   const O = path.join(ROOT, 'opener'); const BIN = path.join(O, 'bin'), AB = path.join(O, 'ab'), HOME = path.join(O, 'home'), XDG = path.join(O, 'x');
   for (const d of [BIN, AB, path.join(HOME, '.agent-browser'), XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   const { spawn } = require('child_process');
   fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
   const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+  ${BORN.src}
   const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default'; const sess = process.env.AGENT_BROWSER_SESSION || ns;
   const f = path.join(st, ns + '.json');
   const read = () => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -178,12 +182,12 @@ console.log('— ④ the real routes + keeper: a job gets its own lease + window
   const live = !!(s && alive(s.pid));
   if (a === 'session' && b === 'info') { out({ success: true, data: { active: live, namespace: ns, pid: live ? s.pid : null, session: sess, socketDir: path.join(st, 'run') } }); process.exit(0); }
   if (a === 'get' && b === 'cdp-url') { if (!live) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
-  if (a === 'close' && b === '--all') { if (live) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+  if (a === 'close' && b === '--all') { if (live) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } out({ success: true, data: { closed: 1 } }); process.exit(0); }
   if (a === 'close') { out({ success: true, data: { closed: 1 } }); process.exit(0); }
   const newTab = (url, label, opener) => { s.n = (s.n || 0) + 1; const t = { tabId: 't' + s.n, targetId: (s.n.toString(16).toUpperCase().padStart(4, '0') + 'F'.repeat(28)), url: url || 'about:blank', title: 'Page ' + String(url || 'blank').replace(/^https?:\\/\\//, ''), label: label || null, opener: opener || null }; s.tabs.push(t); return t; };
   if (!live) {
     if (process.env.AGENT_BROWSER_CDP) { out({ success: false, error: 'fake: nothing at that CDP url' }); process.exit(1); }
-    const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); fs.appendFileSync(path.join(st, 'pids'), c.pid + '\\n');
+    const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + ns);
     s = { pid: c.pid, n: 0, tabs: [], sessions: {} };
   }
   // a session's FIRST command binds a new tab of its own (measured: never an existing one)
@@ -206,7 +210,6 @@ console.log('— ④ the real routes + keeper: a job gets its own lease + window
   done({ success: true, data: { ok: true } });
   `, { mode: 0o755 });
   
-  cleanups.push(() => { try { for (const l of fs.readFileSync(path.join(AB, 'pids'), 'utf8').split('\n')) { const p = Number(l); if (p > 1) try { process.kill(p, 'SIGKILL'); } catch { } } } catch { } });
   const env = { PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME, FAKE_AB_STATE: AB, XDG_RUNTIME_DIR: XDG };
   const KA = 'bk-00000a01', KB = 'bk-00000b02';
   const live = new Set([KA, KB]);
@@ -979,6 +982,7 @@ for (const c of CONTROLS) {
 }
 
 for (const row of copiesCensus(M.files, M.dir, REPO, { minCopies: 3 })) ok(verdictOf(row.pass), row.name, row.detail);
+BORN.sceneEnd('④ the real routes and the keeper', { last: true });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

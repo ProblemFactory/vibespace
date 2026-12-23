@@ -36,6 +36,7 @@ import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { storeOf } from './grant-fixtures.mjs';   // lane grants-unify: "Who can use it" is a row of the ONE grants store
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 // the fake's cdp-url: a port the suite HOLDS for its whole run (主开发 r2181 — the be45592b9 crash, box zone: a port deadPort() frees for an
 // instant only; a parallel suite's fake kernel took it, the keeper's background create answered «T00000005» and its bind met this
 // fake's unknown verb): a listener that ends every connection at once, so the create fails here and nothing else can answer on it (§81: listen(0))
@@ -78,13 +79,12 @@ const stripComments = (src) => { let r = STRIPPED.get(src); if (r === undefined)
 
 const ROOT = scratch('browser-idcensus');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+const BORN = suiteBirths(ROOT, ok);   // the stand-in writes the birth of what it starts there; the end of the suite reads them all
 const XDG = scratch('browser-idcensus-x'); fs.mkdirSync(XDG, { recursive: true, mode: 0o700 });
 function cleanup() {
-  try { for (const n of ['launches.log', 'connects.log']) for (const l of fs.readFileSync(path.join(ROOT, 'ab', n), 'utf8').trim().split('\n').filter(Boolean)) { try { process.kill(JSON.parse(l).pid, 'SIGKILL'); } catch { } } } catch { /* none */ }
   for (const d of [ROOT, XDG]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* next run */ } }
 }
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
+BORN.arm(cleanup);   // every road out (an exit, a throw, a signal): what still runs is ended by its birth first, then the folder goes
 const M = mutantCopies('browser-idcensus', REPO);
 
 // ═══ ① THE ADMISSION CENSUS ════════════════════════════════════════════════
@@ -382,6 +382,7 @@ for (const d of [BIN, AB, path.join(HOME, '.agent-browser'), DATA]) fs.mkdirSync
 // the fake agent-browser (0.38.1's measured shape — test-browser-share-model's, verbatim)
 fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}
 const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+${BORN.src}
 const st = process.env.FAKE_AB_STATE; const ns = process.env.AGENT_BROWSER_NAMESPACE || 'default'; const sess = process.env.AGENT_BROWSER_SESSION || ns;
 let cfgProf = null; try { const c = JSON.parse(fs.readFileSync(process.env.AGENT_BROWSER_CONFIG, 'utf8')); if (c && typeof c.profile === 'string') cfgProf = c.profile; } catch { }
 const prof = process.env.AGENT_BROWSER_PROFILE || cfgProf, cdp = process.env.AGENT_BROWSER_CDP || null;
@@ -397,10 +398,10 @@ const [a, b] = argv;
 const view = process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || '';
 const daemon = (by) => {
   let s = read(); if (s && alive(s.pid)) return s;
-  if (cdp) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, cdp, view }; writeState(s); log('connects.log', { ns, sess, cdp, by, pid: c.pid }); return s; }
+  if (cdp) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the driver of ' + sess + ' on a lent browser'); s = { pid: c.pid, cdp, view }; writeState(s); log('connects.log', { ns, sess, cdp, by, pid: c.pid }); return s; }
   const lock = prof ? path.join(prof, 'SingletonLock.fake') : null;
   if (lock) { let h = null; try { h = Number(fs.readFileSync(lock, 'utf8')); } catch { } if (h && alive(h)) { return { refused: 'Chrome exited early (exit code: 21) ... Failed to create ' + prof + '/SingletonLock: File exists (17)' }; } }
-  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, profile: prof, view }; writeState(s);
+  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); born(c.pid, 'the browser of ' + sess); s = { pid: c.pid, profile: prof, view }; writeState(s);
   if (lock) fs.writeFileSync(lock, String(c.pid));
   log('launches.log', { ns, sess, by, profile: prof, pid: c.pid });
   return s;
@@ -408,7 +409,7 @@ const daemon = (by) => {
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess, socketDir: path.join(st, ns, 'run') } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s0 = read(); if (!(s0 && alive(s0.pid))) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
-if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); } catch { } } try { fs.unlinkSync(f); } catch { } if (s && s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } out({ success: true, data: { closed: 1 } }); process.exit(0); }
+if (a === 'close' && b === '--all') { const s = read(); if (s && alive(s.pid)) signalBorn(s.pid, 'SIGKILL'); try { fs.unlinkSync(f); } catch { } if (s && s.profile) { try { fs.unlinkSync(path.join(s.profile, 'SingletonLock.fake')); } catch { } } out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'close' && b !== '--all') { out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'tab' && (b === 'close' || b === 'new')) { out({ success: true, data: { closed: 1 } }); process.exit(0); }
 if (a === 'tab' && b && b !== 'list') { out({ success: true, data: { tabId: b } }); process.exit(0); } // the keeper's bind of a tab by its id (r2181): known, so that road cannot throw here
@@ -926,5 +927,6 @@ for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 16 })) ok(verdic
 try { for (const p of k.list().profiles) await k.stop(p.id).catch(() => { }); } catch { /* none */ }
 try { k.shutdown(); } catch { /* none */ }
 srv.close();
+BORN.sceneEnd('④ – ⑦ the real keeper, the routes and the CLI', { last: true });
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
