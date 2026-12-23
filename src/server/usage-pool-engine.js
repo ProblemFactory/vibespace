@@ -7118,20 +7118,33 @@ function applyResetCreditTriesRead(read, { aside = 'sync' } = {}) {
   // does not name) is written AT ONCE — an attempt that went out is on disk, never in memory only until some later change (a restart
   // would lose it and its floor)
   for (const k of own) if (!fileKeys.has(k)) kept++;
+  oneRecordAnAttempt();
   if (n) console.log(`[reset-credit] ${n} attempt record${n === 1 ? '' : 's'} restored from the last run${charged ? ` (${charged} open at the stop, charged now)` : ''}`);
   if (charged || kept) persistResetCreditTries();
   return n;
 }
 loadResetCreditTries();
+/** ONE ATTEMPT IS ONE RECORD (r15968 (f)): a press on the twin of a sign-in carries the other record's attempt as its prior, so the file
+ *  names that attempt twice. Read back as two, a reading that settled the one left the other holding the account: joined by the key */
+function oneRecordAnAttempt() {
+  const one = new Map(), leads = (a, b) => { let x = a; for (let i = 0; x && i < 64; i++, x = x.prior) if (x === b) return true; return false; };
+  for (const t of _resetCreditTries.values()) if (t.idempotencyKey) one.set(t.idempotencyKey, t);
+  for (const t of _resetCreditTries.values()) for (let x = t, i = 0; x.prior && i < 64; x = x.prior, i++) {
+    const k = x.prior.idempotencyKey, same = k ? one.get(k) : null;
+    if (k && !same) one.set(k, x.prior); else if (same && same !== x.prior && !leads(same, x)) x.prior = same;
+  }
+}
 /** The newest attempt on this identity (its identity GROUP — one login under
  *  two account records is one credit store). */
 function resetCreditTryFor(key) {
   if (!key) return null;
+  return resetCreditTriesOf(key)[0] || null;
+}
+/** …and the newest attempt of EACH account record of the group, the newest first (r15968 (f)): what a new press carries as its prior */
+function resetCreditTriesOf(key) {
   const ids = new Set([key]);
   try { for (const id of usageIdentityAccountIds(key) || []) ids.add(id); } catch { }
-  let best = null;
-  for (const id of ids) { const t = _resetCreditTries.get(id); if (t && (!best || t.at > best.at)) best = t; }
-  return best;
+  return [...ids].map((id) => _resetCreditTries.get(id)).filter(Boolean).sort((a, b) => b.at - a.at);
 }
 /** What the identity's newest attempt blocks now — `in_flight` (written, not yet sent) or
  *  `cooldown` (THE floor: a consume that went out) — the PURE rule (lane reset-path). */
@@ -7810,7 +7823,10 @@ function writeResetCredit(session, { resetsAtSec = 0, lane = null, origin = 'aut
   session._resetCreditOrigin = origin === 'user' ? 'user' : 'auto';
   session._resetCreditKey = key || null;
   try { session.pty.write(JSON.stringify({ type: 'codex-reset-credit', idempotencyKey: idemKey, ...(rf ? { readFirst: true } : {}) }) + '\n'); }
-  catch (e) { takeBackResetCreditGo(opened); throw e; }   // (r15736) the verb was never handed on: no go was given, and the silence that follows is true
+  catch (e) {   // (r15736) the verb was never handed on: no go was given…
+    if (opened) opened.reportsSent = true;   // …and the silence that follows is TRUE, from a carrier that cannot say when it sends too (r15968 (a)): never «may have gone out»
+    takeBackResetCreditGo(opened); throw e;
+  }
   return { ok: true, identity: av && av.identity, idempotencyKey: idemKey, readFirst: rf };
 }
 /** THE GO, ON DISK BEFORE IT IS GIVEN (2026-12-22, 主开发 r15736 — money): from this instant the attempt's carrier may consume at any
@@ -7845,7 +7861,7 @@ function openResetCreditTry({ key, sid = null, via = 'session', origin = 'auto',
     // press minted a second key over a consume that may have landed. No count = null, never a fabricated 0
     // verify r3 (reproduced, money): the prior is the newest UNSETTLED attempt in the chain, wherever it sits — a free
     // record in front of it (a helper that never started) used to hide it, and the next press consumed with no read
-    creditsAt: creditsAt != null && creditsAt !== '' && Number.isFinite(Number(creditsAt)) ? Number(creditsAt) : null, reportsSent: reportsSent !== false, window: window && Number(window.resetsAtSec) > 0 ? { resetsAtSec: Number(window.resetsAtSec), periodSec: Number(window.periodSec) || null } : null, goAt: goes ? now : 0, settled: null, readFirst: via === 'helper' || readFirst === true, prior: resetCredit.priorForPress(prev, clockOpts(now)) };
+    creditsAt: creditsAt != null && creditsAt !== '' && Number.isFinite(Number(creditsAt)) ? Number(creditsAt) : null, reportsSent: reportsSent !== false, window: window && Number(window.resetsAtSec) > 0 ? { resetsAtSec: Number(window.resetsAtSec), periodSec: Number(window.periodSec) || null } : null, goAt: goes ? now : 0, settled: null, readFirst: via === 'helper' || readFirst === true, prior: resetCredit.priorForPress(resetCreditTriesOf(key), clockOpts(now)) }; // (r15968 (f)) of every record of the sign-in, never this one's alone
   // NOBODY SAID IT WENT OUT by the end of the wait and its last listen ⇒ it did not (a wrapper that never took the
   // verb, a dead process): nothing armed, the hold given back, a person told, the followers walk
   _resetCreditTries.set(key, t);
@@ -7862,7 +7878,8 @@ function openResetCreditTry({ key, sid = null, via = 'session', origin = 'auto',
   try { clearTimeout(prev && prev.ackTimer); } catch { }
   // …and the replaced attempt's own spend hold: with its timer ended nobody else gives it back (one that rides on as `prior` keeps it:
   // it may have gone out)
-  if (prev && prev.hold && !prev.charged && t.prior !== prev) { try { spendGuard.release({ hold: prev.hold }); } catch { } prev.hold = null; }
+  let rides = false; for (let x = t.prior; x; x = x.prior) if (x === prev) rides = true;
+  if (prev && prev.hold && !prev.charged && !rides) { try { spendGuard.release({ hold: prev.hold }); } catch { } prev.hold = null; }
   armResetCreditWait(t);
   if (_resetCreditTries.size > 256) _resetCreditTries.delete(_resetCreditTries.keys().next().value);
   return t;
@@ -7965,11 +7982,12 @@ function onResetCreditUnknown(t) {
     : `[reset-credit] ${t.sid || 'helper'}: no word about the reset-credit request on ${journalWordOf(t.key)} in the ${RESET_CREDIT_ACK_MS / 1000} s after its save landed, from a wrapper that cannot report a send (it predates resetCreditKey) — the request MAY have gone out: charged, the ten-minute wait armed, and the account's next reading settles it`);
   settleResetCreditTry(t, 'unknown', { failed: true });
   const leader = t.sid ? activeSessions.get(t.sid) : null;
-  if (t.origin === 'user') {
-    if (told) serverNotice(`codex-reset-unknown-${t.sid || 'helper'}-${Date.now()}`, `Reset credit on ${nameOf(t.key)} — the conversation was told to send the request and said nothing more; it may have been spent. The next reading of this account settles it.`, { i18n: { key: i18nKey('Reset credit on {account} — the conversation was told to send the request and said nothing more; it may have been spent. The next reading of this account settles it.'), params: { account: nameOf(t.key) } } });
-    else serverNotice(`codex-reset-unknown-${t.sid || 'helper'}-${Date.now()}`, `Reset credit on ${nameOf(t.key)} — no answer came back within ${RESET_CREDIT_ACK_MS / 1000} s and the conversation's codex wrapper cannot say whether it sent the request; it may have been spent. The next reading of this account settles it (⟳ in the usage menu, or the account's next turn) — no second credit is minted before that.`, { i18n: { key: i18nKey('Reset credit on {account} — no answer came back within {secs} s and the conversation’s codex wrapper cannot say whether it sent the request; it may have been spent. The next reading of this account settles it (⟳ in the usage menu, or the account’s next turn) — no second credit is minted before that.'), params: { account: nameOf(t.key), secs: RESET_CREDIT_ACK_MS / 1000 } } });
-    if (leader) leader._resetCreditOrigin = null;
-  } else if (leader) walkLadderAfterCredit(leader, { resetsAtSec: t.resetsAtSec, lane: t.lane, key: t.key });
+  // SAID WHOEVER PRESSED (r15968 (c)): the automatic rung's silence was in the journal alone — a credit may have been spent with nobody at
+  // the page. And WHEN a new press can go (r15968 (d)): ten minutes after the request at the earliest, and then only after a reading
+  if (told) serverNotice(`codex-reset-unknown-${t.sid || 'helper'}-${Date.now()}`, `Reset credit on ${nameOf(t.key)} — the conversation was told to send the request and said nothing more; it may have been spent. A new press can go at ${OF.when(t.sentAt + RESET_CREDIT_FLOOR_MS)} at the earliest, and only after a reading of this account has settled it (⟳ in the usage menu, or the account's next turn).`, { i18n: { key: i18nKey('Reset credit on {account} — the conversation was told to send the request and said nothing more; it may have been spent. A new press can go at {time} at the earliest, and only after a reading of this account has settled it (⟳ in the usage menu, or the account’s next turn).'), params: { account: nameOf(t.key), time: OF.when(t.sentAt + RESET_CREDIT_FLOOR_MS) } } });
+  else serverNotice(`codex-reset-unknown-${t.sid || 'helper'}-${Date.now()}`, `Reset credit on ${nameOf(t.key)} — no answer came back within ${RESET_CREDIT_ACK_MS / 1000} s and the conversation's codex wrapper cannot say whether it sent the request; it may have been spent. The next reading of this account settles it (⟳ in the usage menu, or the account's next turn) — no second credit is minted before that.`, { i18n: { key: i18nKey('Reset credit on {account} — no answer came back within {secs} s and the conversation’s codex wrapper cannot say whether it sent the request; it may have been spent. The next reading of this account settles it (⟳ in the usage menu, or the account’s next turn) — no second credit is minted before that.'), params: { account: nameOf(t.key), secs: RESET_CREDIT_ACK_MS / 1000 } } });
+  if (t.origin === 'user') { if (leader) leader._resetCreditOrigin = null; }
+  else if (leader) walkLadderAfterCredit(leader, { resetsAtSec: t.resetsAtSec, lane: t.lane, key: t.key });
 }
 /** The wall's window as a READING states it (verify r1): the bucket with the attempt's period, else null. */
 function readingWindowFor(snap, window) {
@@ -8306,8 +8324,10 @@ function resetCreditSkipNotice(t) {
   if (untold) return { text: `Reset credit not used yet on ${acct} — the request sent at ${sentWhen(untold)} cannot be judged (${untold.settled.why}); nothing was spent this time. Open it again: the count shown is the account's now, and a new press spends one.`, i18n: { key: i18nKey('Reset credit not used yet on {account} — the request sent at {time} cannot be judged ({why}); nothing was spent this time. Open it again: the count shown is the account’s now, and a new press spends one.'), params: { account: acct, time: sentWhen(untold), why: untold.settled.why } } };
   if (moved) return { text: `Reset credit not used on ${acct} — the limit this dialog showed has moved since it opened (the account's window resets at ${movedAt || '?'} now); nothing was spent. Open it again to see the account now.`, i18n: { key: i18nKey('Reset credit not used on {account} — the limit this dialog showed has moved since it opened (the account’s window resets at {time} now); nothing was spent. Open it again to see the account now.'), params: { account: acct, time: movedAt || '?' } } };
   if (t.skipWhy === 'no-credits') return { text: `Reset credit not used on ${acct} — the account has no reset credits available.`, i18n: { key: i18nKey('Reset credit not used on {account} — the account has no reset credits available.'), params: { account: acct } } };
-  // (r15736) the go's own save did not land: no go was given, nothing left — the sentence a press whose save did not land has
-  if (t.skipWhy === 'go-unwritten') return { text: `Reset credit not used on ${acct}: the reset-credit attempt could not be written to disk — nothing was sent and no credit was used. Try again in a moment; if it stays, check that VibeSpace's data folder can be written.`, i18n: { key: i18nKey('The reset-credit attempt could not be written to disk — nothing was sent and no credit was used. Try again in a moment; if it stays, check that VibeSpace’s data folder can be written.'), params: {} } };
+  // (r15736) the go's own save did not land: no go was given, nothing left — the sentence a press whose save did not land has, with its account
+  if (t.skipWhy === 'go-unwritten') return { text: `Reset credit not used on ${acct} — the reset-credit attempt could not be written to disk; nothing was sent and no credit was used. Try again in a moment; if it stays, check that VibeSpace's data folder can be written.`, i18n: { key: i18nKey('Reset credit not used on {account} — the reset-credit attempt could not be written to disk; nothing was sent and no credit was used. Try again in a moment; if it stays, check that VibeSpace’s data folder can be written.'), params: { account: acct } } };
+  // (r15968) the wrapper's own bound: its read before the consume ended too late after the press for a request nobody waits for any more
+  if (t.skipWhy === 'read-late') return { text: `Reset credit not used on ${acct} — the conversation's codex wrapper took over a minute to read the account, so it sent nothing. Use it again from the Agents list.`, i18n: { key: i18nKey('Reset credit not used on {account} — the conversation’s codex wrapper took over a minute to read the account, so it sent nothing. Use it again from the Agents list.'), params: { account: acct } } };
   if (t.skipWhy === 'no-verdict') return { text: `Reset credit not used on ${acct} — the conversation's codex wrapper read the account but got no verdict in time; nothing was spent. Use it again from the Agents list.`, i18n: { key: i18nKey('Reset credit not used on {account} — the conversation’s codex wrapper read the account but got no verdict in time; nothing was spent. Use it again from the Agents list.'), params: { account: acct } } };
   return { text: `Reset credit not used on ${acct} — the account's reading could not tell whether the earlier request landed, so nothing was spent. Try again after the account's next turn or ⟳.`, i18n: { key: i18nKey('Reset credit not used on {account} — the account’s reading could not tell whether the earlier request landed, so nothing was spent. Try again after the account’s next turn or ⟳.'), params: { account: acct } } };
 }
@@ -8366,7 +8386,7 @@ const RESET_CATCHUP_TYPES = new Set(['rate_limits_updated', 'reset_credit_sent',
 function catchUpResetCreditFromBuffer(session, id) {
   if (!session || !id || session.host) return null;
   const open = new Set();
-  for (const t of _resetCreditTries.values()) for (let x = t; x; x = x.prior) if (x && x.sid === id && typeof x.idempotencyKey === 'string' && x.idempotencyKey && (!x.outcome || x.outcome === 'unknown') && (!x.settled || x.sentGuessed)) open.add(x.idempotencyKey);   // (r15736) …or settled while its send is only a guess: a «sent» after that reading takes the verdict back
+  for (const t of _resetCreditTries.values()) for (let x = t; x; x = x.prior) if (x && x.sid === id && typeof x.idempotencyKey === 'string' && x.idempotencyKey && (!x.outcome || x.outcome === 'unknown' || (x.outcome === 'reset' && x.sentGuessed)) && (!x.settled || (x.sentGuessed && Date.now() - (Number(x.sentAt) || Number(x.at) || 0) < RESET_CREDIT_TRIES_KEEP_MS))) open.add(x.idempotencyKey);   // (r15736) …or settled while its send is only a guess: a «sent» after that reading takes the verdict back — for a day after its go (r15968 (e)), never at every attach for good
   if (!open.size) return null;
   const f = path.join(rootDir, 'data', 'session-buffers', id + '.buf');
   let text = '';
@@ -8407,9 +8427,10 @@ function catchUpResetCreditFromBuffer(session, id) {
  *  through the settle like every reading) — or pushed its failure (`snap` null, `readError`). The open attempt is judged by
  *  the ONE table (preConsumeVerdict → judgeReadFirst) and the wrapper is answered `codex-reset-credit-go {go}`: true ⇒ it
  *  consumes; false ⇒ it never does (the attempt ends `skipped` here: the hold given back, the person told). A failed read
- *  is only SAID — the wrapper already goes on to its consume, as the helper does (a failed read never blocks a press).
+ *  is only SAID — the wrapper already goes on to its consume, as the helper does (a failed read never blocks a press), but only within a
+ *  minute of taking the verb (its own clock, r15968): later than that it sends nothing and says `skipped`, why `read-late`.
  *  THE GO IS ON DISK BEFORE IT IS WRITTEN (r15736): a save that does not land ⇒ no go, nothing spent, said; for a failed read
- *  the instant is noted all the same (nobody asks this engine — whatever the table says, that wrapper consumes). */
+ *  the instant is noted all the same (nobody asks this engine — whatever the table says, that wrapper consumes, or says it did not). */
 function answerReadBeforePress(session, idemKey, snap, readError = null) {
   const t = resetCreditTryByAnswer({ idempotencyKey: idemKey }, null, null);
   const sid = (session && session._webuiId) || '?';
@@ -8424,7 +8445,7 @@ function answerReadBeforePress(session, idemKey, snap, readError = null) {
   if (snap && snap.resetCredits && Number.isFinite(Number(snap.resetCredits.availableCount))) t.creditsAt = Number(snap.resetCredits.availableCount); // the count AT THE SEND = the read's count
   const v = snap ? resetCredit.preConsumeVerdict(t, { readOk: true, freshWindow: Number(t.resetsAtSec) > 0 ? readingWindowFor(snap, t.window) : null, freshCount: snap.resetCredits ? snap.resetCredits.availableCount : null, ...clockOpts() }) : { go: true, why: 'read-failed' };
   const go = judgeReadFirst(t, v, { readError: snap ? null : (readError || 'the read before the consume failed') });
-  if (!snap) { if (!stampResetCreditGo(t)) t.goAt = Date.now(); return; }   // it does not wait for a verdict: it goes on to its consume, said above
+  if (!snap) { if (!stampResetCreditGo(t)) t.goAt = Date.now(); return; }   // it does not wait for a verdict: it goes on to its consume (or says `read-late`), said above
   const free = go && stampResetCreditGo(t);
   if (!free) {
     if (go) t.skipWhy = 'go-unwritten';
@@ -8672,7 +8693,7 @@ function onResetCreditSentRecord(session, payload, now = Date.now()) { // `now` 
  * "timed out" = sent and unanswered (the floor stays armed: it may still land); any other answered
  * error = nothing spent. Only `reset` and an unanswered sent consume keep the ten-minute floor.
  */
-function handleResetCreditResult(session, payload) {
+function handleResetCreditResult(session, payload, now = Date.now()) { // `now` = the record's own instant when read back from the wrapper's file
   const ans = resetCredit.creditAnswerOf(payload);
   const out0 = payload.outcome || payload.result?.outcome || null;
   // codex-cli >= 0.159 (its own schema): `alreadyRedeemed` = "the same idempotency key already
@@ -8736,6 +8757,12 @@ function handleResetCreditResult(session, payload) {
   // WENT OUT, OR NEVER DID (lane reset-path): an answer proves the send (the 2.369.199 wrapper
   // reports it only here) — the charge and the floor; a refusal before the send gives the spend
   // hold back and arms nothing
+  // (r15968 (b)) A READING HAD JUDGED THE GUESS, and only now the carrier says the request went out and nobody answered: that reading says
+  // nothing of it. Left standing it read as settled, and the account was free ten minutes later with no reading after the request
+  if (tryRec && ans.sent && tryRec.sentGuessed && tryRec.settled && resetCredit.UNSETTLED_OUTCOMES.includes(out) && now >= (Number(tryRec.settled.at) || 0)) {
+    console.log(`[reset-credit] ${sid}: the request on ${journalWordOf(tKey)} went out and got no answer, said after the reading that had settled its silence (${tryRec.settled.how}) — that verdict is taken back: the account's next reading settles it`);
+    tryRec.settled = null; persistResetCreditTries();
+  }
   if (tryRec && ans.sent) noteResetCreditSent(tryRec, Date.now(), { proof: 'answer' });
   if (tryRec && !ans.sent && !tryRec.charged && tryRec.hold) { try { spendGuard.release({ hold: tryRec.hold }); } catch { } tryRec.hold = null; }
   if (staleWrapper && session) session._resetCreditStale = true;
@@ -8973,7 +9000,7 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
     // above — the verdict forks it by warmth) → ② pool switch → ③ auto-resume wait.
     // the request WENT OUT (lane reset-path): the floor + the charge start here, never at the write
     if (payload.type === 'reset_credit_sent') { onResetCreditSentRecord(session, payload, now); return; }
-    if (payload.type === 'reset_credit_result') { handleResetCreditResult(session, payload); return; }
+    if (payload.type === 'reset_credit_result') { handleResetCreditResult(session, payload, now); return; }
     if (payload.type === 'rate_limits_updated' && payload.rateLimits) {
       // the harness normalized the snapshot (window-by-length, exhaustion
       // markers, the on-demand resetCredits count) — sig.snapshot is it
@@ -9041,7 +9068,7 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
       // an on-demand rateLimits/read that FAILED ({error, onDemand}) — settle
       // any rpc-rate-limits probe waiting on this session, honestly
       settleLive(session, { ok: false, reason: String(payload.error || 'no rateLimits in reply') });
-      // verify r8 T0: the read BEFORE a consume failed — the wrapper goes on to its consume on the count shown; SAID here
+      // verify r8 T0: the read BEFORE a consume failed — the wrapper goes on to its consume on the count shown (within its own minute, r15968); SAID here
       if (payload.beforeReset === true && typeof payload.idempotencyKey === 'string' && payload.idempotencyKey) { try { answerReadBeforePress(session, payload.idempotencyKey, null, String(payload.error || 'no rateLimits in the read before the consume')); } catch { } }
       // …and a hold waiting on THIS session's post-reset re-read hears that it
       // FAILED (r4) — not merely that it is late: the pool keeps the account on

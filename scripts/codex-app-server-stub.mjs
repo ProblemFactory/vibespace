@@ -9,7 +9,7 @@
 // under) · STUB_MODE answer | drop-first (the first consume of a key unanswered) | hang-consume (no consume is
 // ever answered) | nothing (consume ⇒ nothingToReset) | exit-on-consume (verify r2: the app-server DIES the moment
 // the consume arrives — sent, never answered) | hang-read (verify r4: no rateLimits/read is ever answered — a helper
-// parked in its read-first) | fail-read (every read answers an error) | new-word (consume ⇒ an outcome word no
+// parked in its read-first) | fail-read (every read answers an error; STUB_READ_FAIL_MS = that much later, r15968) | new-word (consume ⇒ an outcome word no
 // measured table lists) | no-word (consume ⇒ a result with no outcome at all) · STUB_READ_USED (the rateLimits/read's
 // usedPercent, 100) · STUB_READ_COUNT (the read's stored credit count, 1; `none` = no count carried — verify r8).
 // The app-server's own lifetime rule: stdin closed ⇒ exit (a stub that outlives its client is an orphan).
@@ -47,7 +47,7 @@ process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >
   if (m.method === 'initialize') r = { userAgent: 'stub/' + T.codexVersion };
   else if (/^thread\\/(start|resume|fork)$/.test(m.method)) r = { thread: { id: p.threadId || 'th-stub-1', name: null }, model: 'gpt-stub', reasoningEffort: 'medium' };
   else if (m.method === 'account/rateLimits/read' && MODE === 'hang-read') continue; // verify r4: the read is never answered
-  else if (m.method === 'account/rateLimits/read' && MODE === 'fail-read') { out({ id: m.id, error: { code: -32000, message: 'rate limit read failed (stub)' } }); continue; }
+  else if (m.method === 'account/rateLimits/read' && MODE === 'fail-read') { setTimeout(() => out({ id: m.id, error: { code: -32000, message: 'rate limit read failed (stub)' } }), Number(process.env.STUB_READ_FAIL_MS) || 0); continue; }
   else if (m.method === 'account/rateLimits/read') r = { rateLimits: { primary: { usedPercent: READ_USED, windowDurationMins: 10080, resetsAt: Number(process.env.STUB_READ_RESETS_AT) || Math.floor(Date.now() / 1000) + 86400 }, secondary: null }, rateLimitResetCredits: process.env.STUB_READ_COUNT === 'none' ? null : { availableCount: Number(process.env.STUB_READ_COUNT || 1), credits: null } }; // STUB_READ_RESETS_AT (verify r5): the window the read states; STUB_READ_COUNT=none (verify r8): a read carrying no count
   else if (m.method === 'account/rateLimitResetCredit/consume') {
     const k = p.idempotencyKey;

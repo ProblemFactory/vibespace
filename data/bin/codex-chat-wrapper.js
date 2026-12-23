@@ -605,6 +605,12 @@ const RESET_CREDIT_CONSUME_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPAC
 // the wait for the server's verdict on the read taken BEFORE a consume (verify r8 T0): no verdict in time ⇒ NO consume
 // (`reset_credit_result {skipped, why:'no-verdict'}`) — a press nobody judged never spends; a suite shortens it
 const RESET_CREDIT_GO_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPACE_CODEX_RESET_GO_TIMEOUT_MS) || 25000);
+// THE MINUTE OF A PRESS THAT READS FIRST (2026-12-23, 主开发 r15968 — money): a read fails within 20 s and a verdict is waited for 25 s, so
+// a wrapper that comes to its consume later than this STOOD on the way (its process, its own record file's disk). By then the server may
+// have said «never sent, nothing was spent» and the person pressed again: a read that failed asks nobody, and sent now it is a SECOND
+// credit. So it sends nothing and says so (`skipped`, why `read-late`). This process's own clock, both of its hands (a machine that slept
+// moves one of them); a suite shortens it
+const RESET_CREDIT_LATE_MS = Math.max(50, Number(process.env.VIBESPACE_CODEX_RESET_LATE_MS) || 60000);
 const resetCreditGoWaiters = new Map(); // idempotencyKey → resolve({go, why})
 // timeoutMs null (r12881 law 1): NO DEADLINE OF OURS — the ask is answered by the app-server, or ended by its exit / a person's cancel
 // r14869: THE THREAD ASKS — the reply's thread id is taken AT THE REPLY's OWN LINE (takeChildLine's reply branch, takeThreadAtReply),
@@ -4214,7 +4220,9 @@ async function handleInput(msg) {
     // `codex-reset-credit-go`. go:false ⇒ nothing is sent, said back as `skipped`; no verdict within the wait ⇒ the same
     // (a press nobody judged never spends). A read that FAILS is pushed as its error and the consume still goes out on
     // the count the dialog showed — a failed read never blocks a person's press (the server says it happened).
+    // …both within a minute of the verb: later than that nothing is sent (RESET_CREDIT_LATE_MS, r15968).
     if (msg.readFirst === true) {
+      const tookAt = Date.now(), tookTick = performance.now();
       let rl0 = null, rc0 = null, readErr = null;
       try {
         const r0 = await request('account/rateLimits/read', {}, 20000);
@@ -4235,6 +4243,13 @@ async function handleInput(msg) {
           emitTaskEvent('reset_credit_result', { skipped: true, why: verdict.why || 'skipped', idempotencyKey, attempts: 0, sent: false, ...(verdict.why === 'no-verdict' ? { error: `no verdict on the read before the consume within ${RESET_CREDIT_GO_TIMEOUT_MS}ms — nothing sent` } : {}) });
           return;
         }
+      }
+      // THE LAST LOOK BEFORE THE CONSUME (r15968): nothing below waits, so the request leaves within the minute or not at all
+      const lateMs = Math.round(Math.max(Date.now() - tookAt, performance.now() - tookTick));
+      if (lateMs > RESET_CREDIT_LATE_MS) {
+        log(`reset credit NOT consumed: ${lateMs} ms after the verb was taken up (key ${idempotencyKey.slice(0, 8)}…) — the server may have given it up`);
+        emitTaskEvent('reset_credit_result', { skipped: true, why: 'read-late', idempotencyKey, attempts: 0, sent: false, error: `the read before the consume ended ${lateMs}ms after the verb was taken up (the bound is ${RESET_CREDIT_LATE_MS}ms) — nothing sent` });
+        return;
       }
     }
     let attempts = 0;

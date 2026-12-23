@@ -441,6 +441,7 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
       { type: 'answer', payload: { outcome: 'cooldownActive', idempotencyKey: kk, attempts: 1 }, now },
       { type: 'answer', payload: { error: 'upstream 502', idempotencyKey: kk, attempts: 1 }, now },
       { type: 'answer', payload: { outcome: 'reset', idempotencyKey: 'gone-' + kk, attempts: 2 }, now }, // verify r4: a LATE answer for an attempt no record holds
+      { type: 'answer', payload: { skipped: true, why: 'read-late', idempotencyKey: kk, attempts: 0, sent: false }, now }, // r15968: a wrapper's own «I sent nothing»
       { type: 'ack-expired', now }, { type: 'floor-expired', now },
       { type: 'reading', r: { fetchedAt: now, creditsLeft: c0 !== null ? c0 - 1 : 2 }, now },
       { type: 'reading', r: { fetchedAt: now, creditsLeft: c0 !== null ? c0 : 3 }, now },
@@ -448,6 +449,7 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
       { type: 'reading', r: { fetchedAt: now, resetsAtSec: Rr || R0, periodSec: 604800 }, now },
       { type: 'reading', r: { fetchedAt: now, windowStartSec: Math.floor(now / 1000) }, now },
       { type: 'reading', r: { fetchedAt: (u ? (num(u.sentAt) || num(u.at)) : now) - 1, creditsLeft: 1 }, now }, // a LAGGING reading (older than the send)
+      { type: 'reading', beforeReset: true, idemKey: kk, r: { fetchedAt: t && num(t.goAt) ? Math.min(now, t.goAt - 1) : now, creditsLeft: c0 !== null ? c0 : 3 }, now }, // r15968: the read before the consume, pushed (again): never stamped after its go
       { type: 'clock', ms: FLOOR + 1000, now }, { type: 'clock', ms: 8 * 86400e3, now }, { type: 'clock', ms: ACK + 1000, now },
       { type: 'boot', now }, { type: 'torn', now }, { type: 'pool-move', now }, { type: 'clear', now },
     ].filter((ev) => !(gated && ev.type === 'answer' && saysSent(ev.payload)));
@@ -477,14 +479,19 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
     for (const [k, x] of A) {
       const b = B.get(k);
       if (b && b.charged && !x.charged) viol.push(['I2 a charge undone', k, trail]);
-      if (b && b.settled && !x.settled && x.outcome !== 'reset' && !(ev.type === 'sent' && b.sentGuessed)) viol.push(['I4 a settle undone', k, trail]);
+      if (b && b.settled && !x.settled && x.outcome !== 'reset' && !((ev.type === 'sent' || ev.type === 'answer' || fx.reopened) && b.sentGuessed)) viol.push(['I4 a settle undone', k, trail]);
+      if (b && ev.type === 'answer' && ev.payload.idempotencyKey === k) {
+        if (b.sentGuessed && b.settled && x.settled && M.creditAnswerOf(ev.payload).sent && M.UNSETTLED_OUTCOMES.includes(x.outcome)) viol.push(['I4 a verdict on a guess kept over a later «it went out, nobody answered»', k, trail]);
+        if (ev.payload.skipped && num(b.sentAt) > 0 && !b.sentGuessed && x.outcome !== b.outcome) viol.push(['I4 «nothing sent» taken over a send on file', k, trail]);
+      }
       if (b && b.settled && x.settled && b.settled.how !== x.settled.how) viol.push(['I4 a settle re-judged', k, trail]);
       if (num(x.sentAt) > 0 && !x.charged) viol.push(['I5 went out, not charged', k, trail]);
       if (M.phaseOf(M.persistedView(x), { ...o0, now: nowA }) !== M.phaseOf(x, { ...o0, now: nowA })) viol.push(['I6 the file is not the state', k, trail]);
     }
     // I3 at a SESSION press (its verb goes out at once) and at every FIRST SEND (the helper read first): no attempt in the
     // chain may have gone out unanswered and unlapsed, none may be open
-    // (I4's one exception, r15736: a verdict about a GUESSED send is taken back by the carrier's own «sent» — the request left after that reading)
+    // (I4's one exception, r15736, r15968: a verdict about a GUESSED send is taken back by the carrier's own later word — «sent», «sent and nobody
+    // answered», «nothing sent», or its read before the consume pushed again with no go on file)
     const liveBefore = (x) => isOpen(x, nowB) || ((mayHaveGoneOut(x, nowB) || gone.has(x.idempotencyKey)) && !answered(x, gone) && !lapsedByClock(x, nowB));
     if (fx.minted && ev.via !== 'helper') for (let x = before; x; x = x.prior) if (liveBefore(x)) viol.push(['I3 minted over an attempt that may have gone out (or is open)', x.idempotencyKey, trail]);
     if (fx.minted) for (let x = before; x; x = x.prior) if (isOpen(x, nowB)) viol.push(['I3 minted over an OPEN attempt', x.idempotencyKey, trail]); // a helper press too (its read-first settles an UNSETTLED prior, never one still on its way)
@@ -535,7 +542,7 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
 };
 {
   const L = LIFECYCLE(RC);
-  ok(`§9 the quotient closes: ${L.states} canonical states × every event = ${L.cells} cells, ${L.walked} seeded steps`, L.states >= 40 && L.cells >= 1000 && L.walked >= 5000 && L.cells >= L.states * 27 && L.cells <= L.states * 31, JSON.stringify([L.states, L.cells, L.walked]));
+  ok(`§9 the quotient closes: ${L.states} canonical states × every event = ${L.cells} cells, ${L.walked} seeded steps`, L.states >= 40 && L.cells >= 1000 && L.walked >= 5000 && L.cells >= L.states * 29 && L.cells <= L.states * 33, JSON.stringify([L.states, L.cells, L.walked]));
   ok('§9 every phase of the closed set is reached (none · open · sent · landed · unspent · not-sent · unanswered · unsettled · lapsed · settled)', gateOf(RC.ATTEMPT_PHASES.every((p) => L.phases.has(p))) && verdictOf([...L.phases].every((p) => RC.ATTEMPT_PHASES.includes(p))), [...L.phases].join(','));
   ok('§9 the invariants hold on every cell and every seeded step (I1 one charge per attempt · I2 never undone · I3 never a send over an attempt that may have gone out · I4 one settle · I5 went out ⇒ charged · I6 the file is the state · I7 the chain is bounded)', L.viol.length === 0, L.viol.slice(0, 5).map((v) => JSON.stringify(v)).join(' | '));
   ok('§9 the chain stays short through the walk (a superseded lapsed prior is dropped at the send; the carried tail is capped at MAX_PRIOR_TAIL)', L.maxChain <= 6, String(L.maxChain));
@@ -596,9 +603,11 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
     ['a press that ignores the block', [["      if (b.code && !(helper && b.code === 'unsettled')) { fx.refused = b.code; break; }\n", '']], /^I3/],
     ['an open attempt freed by the clock alone (the rule before 2026-12-22: a stand past the ack window, a second key — with two helpers two resets)', [["  if (!t.outcome && !sentAt && (t.landing === true || t.reportsSent !== false)) return { code: 'in_flight', until: Math.max(at + ackMs, now + 1000), armedAt: 0 };\n", '']], /^I3 minted over an OPEN attempt/],
     ['a send that ignores a live prior (the helper consuming without its read-first)', [["      for (let x = t.prior; x; x = x.prior) if (isUnsettled(x, o) && now < lapseAtOf(x)) { fx.refused = 'unsettled-prior'; break; }\n      if (fx.refused) break;\n", '']], /^I3/],
-    ['a press that carries the whole tail uncut (the chain grows)', [['  h.prior = tail;\n  return h;', '  return h;'], ['const MAX_PRIOR_TAIL = 8;', 'const MAX_PRIOR_TAIL = 0;']], /^I7/],
+    ['a press that carries the whole tail uncut (the chain grows)', [['  for (const x of open.filter((y) => now < lapseAtOf(y)).slice(0, MAX_PRIOR_TAIL)) { last.prior = x; last = x; }\n  last.prior = null;\n  return h;', '  return h;'], ['const MAX_PRIOR_TAIL = 8;', 'const MAX_PRIOR_TAIL = 0;']], /^I7/],
     ['a boot that charges the open record twice (once per boot)', [["      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = !x.sentAt; x.sentAt = x.sentAt || goneFrom(x); x.outcome = 'unknown'; x.outcomeAt = now; charge(x); x.revivedAt = now; }", "      for (let x = t; x; x = x.prior) { x.hold = false; if (!x.outcome) { x.sentGuessed = !x.sentAt; x.sentAt = x.sentAt || goneFrom(x); x.outcome = 'unknown'; x.outcomeAt = now; charge(x); x.revivedAt = now; } if (x.outcome === 'unknown') { x.charged = false; charge(x); }"]], /^I1|^I2/],
     ['silence after the go read as «never sent» (the rule before r15736)', [['      if (t.reportsSent === false || t.goAt) { t.sentAt = goneFrom(t);', '      if (t.reportsSent === false) { t.sentAt = goneFrom(t);']], /^I3 minted over an attempt/],
+    ['a reading\'s verdict on a guess kept over a late «nobody answered» (the rule before r15968)', [["        if (x.settled && UNSETTLED_OUTCOMES.includes(ans.outcome) && now >= (num(x.settled.at) || 0)) x.settled = null;\n", '']], /^I4 a verdict on a guess/],
+    ['a wrapper\'s «nothing sent» taken over a send on file', [["      if (ans.outcome === 'skipped' && (x.outcome || x.sentAt) && ", '      if (false && ']], /^I4 «nothing sent»/],
   ];
   for (const [what, edits, re] of CTL9) {
     const m = patched9(what.replace(/\W+/g, '-'), edits);
@@ -609,8 +618,8 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
   }
   // verify r10 ② (reproduced on the real engine, money): WHICH half the boot guesses. A press OPEN at the boot has its SEND guessed
   // (`sentGuessed`) and its wrapper's later `beforeReset` push re-opens it; a press SENT before the boot keeps its send as a fact and
-  // the same push re-opens NOTHING — the reading settles it. Pinned on the table directly: the seeded walk above never emits a
-  // `beforeReset` reading, so a drift of this predicate is invisible to it (a walk-control on it reads "all green")
+  // the same push re-opens NOTHING — the reading settles it. Pinned on the table directly: the seeded walk above emits such a
+  // `beforeReset` reading (r15968), but its oracle reads the guess from the record: a drift of this predicate is invisible to it
   { const NOW = 1_800_000_000_000, R = 1_800_000_000 + 3600, o10 = { now: NOW, floorMs: RC.RESET_CREDIT_FLOOR_MS, ackMs: RC.RESET_CREDIT_ACK_MS };
     const run = (M, sentFirst) => { let t = null; const ev = (e) => { const r = M.attemptStep(t, e, o10); t = r.t; return r.effects; };
       ev({ type: 'press', key: 'k', origin: 'user', readFirst: true, creditsAt: 3, resetsAtSec: R, window: { resetsAtSec: R, periodSec: 604800 }, now: NOW });
@@ -642,15 +651,15 @@ const LIFECYCLE = (M, { seedRuns = 40 } = {}) => {
   fs.rmSync(dir9, { recursive: true, force: true });
   // WIRING: the engine's handlers are the table's events (the step is pinned to the code that runs)
   const eng9 = fs.readFileSync(path.join(REPO, 'src/server/usage-pool-engine.js'), 'utf8');
-  ok('§9 WIRING: press = openResetCreditTry (prior = priorForPress) · sent = noteResetCreditSent (charge + supersede) · ack-expired = onResetCreditNotSent / onResetCreditUnknown · reading = settleResetCreditByReading (settleByReading with the clock) · boot = loadResetCreditTries (unknown + charged + supersede)',
-    gateOf(/prior: resetCredit\.priorForPress\(prev, clockOpts\(now\)\) \}/.test(eng9)) && gateOf(/function noteResetCreditSent\(t, now = Date\.now\(\), \{ proof = 'record' \} = \{\}\) \{[\s\S]{0,1800}t\.prior = resetCredit\.supersede\(t\.prior, now, clockOpts\(now\)\);/.test(eng9)) // (verify r10: the guessed-send rule + its essay sit between the head and the supersede; `proof` = record | answer)
+  ok('§9 WIRING: press = openResetCreditTry (prior = priorForPress over every record of the sign-in) · sent = noteResetCreditSent (charge + supersede) · ack-expired = onResetCreditNotSent / onResetCreditUnknown · reading = settleResetCreditByReading (settleByReading with the clock) · boot = loadResetCreditTries (unknown + charged + supersede)',
+    gateOf(/prior: resetCredit\.priorForPress\(resetCreditTriesOf\(key\), clockOpts\(now\)\) \}/.test(eng9)) && gateOf(/function noteResetCreditSent\(t, now = Date\.now\(\), \{ proof = 'record' \} = \{\}\) \{[\s\S]{0,1800}t\.prior = resetCredit\.supersede\(t\.prior, now, clockOpts\(now\)\);/.test(eng9)) // (verify r10: the guessed-send rule + its essay sit between the head and the supersede; `proof` = record | answer)
     && gateOf(/if \(!t\.reportsSent \|\| t\.goAt\) return onResetCreditUnknown\(t\);/.test(eng9)) && gateOf(/const r = resetCredit\.settleByReading\(x, \{[^\n]*\}, co\);/.test(eng9))
     && gateOf(/if \(Number\(t\.sentAt\) > 0\) t\.prior = resetCredit\.supersede\(t\.prior, Number\(t\.sentAt\), clockOpts\(Number\(t\.sentAt\)\)\);/.test(eng9)) && verdictOf(/t\.outcome = 'unknown'; t\.outcomeAt = Date\.now\(\); t\.settled = null;/.test(eng9)));
   // 2026-12-22 (主开发 r15593, money): the wait is armed in ONE place, AFTER the save has landed (a press, a revived press), and only it ends in «never sent»
   ok('§9 WIRING (r15593, r15672): both roads mark the save as out, save, then arm the wait from the instant it landed; one place arms it, a carrier that says is listened to once more before the stamp; the spend hold is taken anew at the landing, and an attempt REPLACED before it went out gives its own back',
     gateOf(/\n  t\.landing = true;[^\n]*\n  if \(!persistResetCreditTries\(\)\) \{[\s\S]{0,1200}?\n  armResetCreditWait\(t\);/.test(eng9)) && gateOf(/\n  t\.landing = true;\n  persistResetCreditTries\(\);\n  armResetCreditWait\(t\);/.test(eng9))
     && gateOf(/function armResetCreditWait\(t\) \{\n  t\.landing = false; t\.at = Date\.now\(\);\n/.test(eng9)) && gateOf(/arm\(t\.reportsSent \? \(\) => \{ if \(!t\.outcome && !t\.sentAt\) arm\(over, RESET_CREDIT_LISTEN_MS\); \} : over, RESET_CREDIT_ACK_MS\);/.test(eng9))
-    && gateOf(/\n  if \(t\.hold && !t\.charged\) \{ try \{ spendGuard\.renewHolds\(\[t\.hold\]\); \} catch \{ \} \}\n/.test(eng9)) && gateOf(/\n  if \(prev && prev\.hold && !prev\.charged && t\.prior !== prev\) \{ try \{ spendGuard\.release\(\{ hold: prev\.hold \}\); \} catch \{ \} prev\.hold = null; \}\n/.test(eng9))
+    && gateOf(/\n  if \(t\.hold && !t\.charged\) \{ try \{ spendGuard\.renewHolds\(\[t\.hold\]\); \} catch \{ \} \}\n/.test(eng9)) && gateOf(/\n  let rides = false; for \(let x = t\.prior; x; x = x\.prior\) if \(x === prev\) rides = true;\n  if \(prev && prev\.hold && !prev\.charged && !rides\) \{ try \{ spendGuard\.release\(\{ hold: prev\.hold \}\); \} catch \{ \} prev\.hold = null; \}\n/.test(eng9))
     && (eng9.match(/armResetCreditWait\(t\);/g) || []).length === 2 && verdictOf((eng9.match(/onResetCreditNotSent\(t\)/g) || []).length === 2));
   // 2026-12-22 (主开发 r15736, money): the go's instant is on disk BEFORE the carrier can act on it, at every place a carrier is set free
   { const fnOf = (name) => { const a = eng9.indexOf(`\nfunction ${name}(`); return a < 0 ? '' : eng9.slice(a, eng9.indexOf('\n}\n', a) + 3); };
@@ -742,6 +751,7 @@ console.log('\n§10 THE READ BEFORE A PRESS (verify r8 T0 — the owner\'s yes o
     ok('§10 WIRING: readBeforePress() is TRUE (the owner\'s yes), the helper\'s read-first and the wrapper\'s (answerReadBeforePress) both judge through resetCredit.preConsumeVerdict → judgeReadFirst, and only a USER origin asks the wrapper to read first', gateOf(/function readBeforePress\(\) \{ return true; \}/.test(eng)) && (helperBody.match(/resetCredit\.preConsumeVerdict\(/g) || []).length === 2 && (sessionBody.match(/resetCredit\.preConsumeVerdict\(/g) || []).length === 1 && gateOf(/judgeReadFirst\(t, resetCredit\.preConsumeVerdict\(/.test(helperBody)) && gateOf(/const go = judgeReadFirst\(t, v,/.test(sessionBody)) && gateOf(/const rf = readFirst === true && origin === 'user' && readBeforePress\(\) && wrapperReadsFirst\(session\);/.test(eng)) && !/function resetCreditRung\([\s\S]{0,6000}readFirst: true/.test(eng));
     const wrapper = fs.readFileSync(path.join(REPO, 'data/bin/codex-chat-wrapper.js'), 'utf8');
     ok('§10 WIRING: the wrapper advertises resetCreditReadFirst, reads before the consume only on the verb\'s readFirst, pushes it `beforeReset` with the key, waits for codex-reset-credit-go and never consumes on go:false or no verdict', gateOf(/resetCreditReadFirst: true/.test(wrapper)) && gateOf(/if \(msg\.readFirst === true\) \{/.test(wrapper)) && gateOf(/beforeReset: true, idempotencyKey \}\)/.test(wrapper)) && gateOf(/msg\.type === 'codex-reset-credit-go'/.test(wrapper)) && gateOf(/if \(!verdict\.go\) \{[\s\S]{0,600}emitTaskEvent\('reset_credit_result', \{ skipped: true/.test(wrapper)) && verdictOf(/why: 'no-verdict'/.test(wrapper)));
+    ok('§10 WIRING (r15968, money): the wrapper takes both of its clocks where it takes the verb; between the last wait and the consume stands the minute (60 s), for a failed read and for a go alike: later than that nothing is sent, said as `read-late`', gateOf(/const RESET_CREDIT_LATE_MS = Math\.max\(50, Number\(process\.env\.VIBESPACE_CODEX_RESET_LATE_MS\) \|\| 60000\);/.test(wrapper)) && gateOf(/if \(msg\.readFirst === true\) \{\s*const tookAt = Date\.now\(\), tookTick = performance\.now\(\);/.test(wrapper)) && gateOf(/const lateMs = Math\.round\(Math\.max\(Date\.now\(\) - tookAt, performance\.now\(\) - tookTick\)\);\s*if \(lateMs > RESET_CREDIT_LATE_MS\) \{[\s\S]{0,300}?emitTaskEvent\('reset_credit_result', \{ skipped: true, why: 'read-late', idempotencyKey, attempts: 0, sent: false, error: `(?:[^`]*)` \}\);\s*return;\s*\}\s*\}\s*let attempts = 0;/.test(wrapper)));
   }
 }
 

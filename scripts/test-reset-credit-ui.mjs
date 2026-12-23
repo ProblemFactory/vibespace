@@ -379,7 +379,7 @@ console.log('\n§3 the route over the real engine');
     { const t0 = Date.now(); while (!(whg.tries() || {}).outcome && Date.now() - t0 < 20000) await new Promise((r) => setTimeout(r, 20)); }
     const phg = whg.call('GET', whg.A).body, pg2 = whg.quietly(() => whg.call('POST', whg.A, { body: { sessionId: 'cx1' } })), tg = whg.tries() || {};
     ok('reset-path (r15736): silence AFTER the go ⇒ «it may have gone out»: charged once, no hold open, the ten-minute wait from the GO, a second press refused 429 with no second verb', whg.goes.length === 1 && whg.goes[0].go === true && tg.outcome === 'unknown' && tg.sentAt === tg.goAt && whg.charged() === 1 && whg.holdsOpen() === 0 && phg.code === 'cooldown' && pg2.code === 429 && pg2.body.code === 'cooldown' && whg.verbs() === 1, JSON.stringify([tg.outcome, tg.sentAt, tg.goAt, whg.charged(), whg.holdsOpen(), phg.code, pg2.code, whg.verbs()]));
-    ok('reset-path (r15736): …and the person is told it may have been spent, never «nothing was spent»', verdictOf(whg.notices.some((n) => /^Reset credit on Cx Alpha — the conversation was told to send the request and said nothing more; it may have been spent\. The next reading of this account settles it\.$/.test(n)) && !whg.notices.some((n) => /never sent the request/.test(n))), JSON.stringify(whg.notices));
+    ok('reset-path (r15736): …and the person is told it may have been spent, never «nothing was spent»', verdictOf(whg.notices.some((n) => /^Reset credit on Cx Alpha — the conversation was told to send the request and said nothing more; it may have been spent\. A new press can go at .+ at the earliest, and only after a reading of this account has settled it \(⟳ in the usage menu, or the account's next turn\)\.$/.test(n)) && !whg.notices.some((n) => /never sent the request/.test(n))), JSON.stringify(whg.notices));
     // (4) the shape of the owner's report: a wrapper older than the key — codex refused the keyless consume locally
     const ws = world({ sends: false });
     ws.quietly(() => ws.call('POST', ws.A, { body: { sessionId: 'cx1' } }));
@@ -951,7 +951,7 @@ console.log('\n§3 the route over the real engine');
       const engWas = copyOf('was', bindPure(noListen(noStamp(esrcW)), pureWas));   // the rule as it was, whole
       const engNoStamp = copyOf('nostamp', noStamp(esrcW)), engNoListen = copyOf('nolisten', noListen(esrcW));
       const engNoLanding = copyOf('nolanding', bindPure(esrcW, MUTRC.write(PURE_F, editAnchor(editAnchor(read(PURE_F), LANDING_LINE, '', PURE_F), '(t.landing === true || t.reportsSent !== false)', '(t.reportsSent !== false)', PURE_F), 'stand-pure-nolanding')));
-      const HOLD_BELT = "  if (prev && prev.hold && !prev.charged && t.prior !== prev) { try { spendGuard.release({ hold: prev.hold }); } catch { } prev.hold = null; }\n";
+      const HOLD_BELT = "  if (prev && prev.hold && !prev.charged && !rides) { try { spendGuard.release({ hold: prev.hold }); } catch { } prev.hold = null; }\n";
       const freed = bindPure(noStamp(esrcW), pureWas);   // a table that frees an unsent attempt by the clock: the one road on which one is REPLACED
       const engFreed = copyOf('freed', freed), engFreedNoBelt = copyOf('freed-nobelt', editAnchor(freed, HOLD_BELT, '', ENG_F));
       const pressS = (w) => w.quietly(() => w.call('POST', w.A, { body: { sessionId: 'cx1' } }));
@@ -1072,7 +1072,7 @@ console.log('\n§3 the route over the real engine');
       ok('chain: press 3 carries press 1 as its prior (through the free record), READS FIRST, learns press 1 had landed (2 → 1) and consumes NOTHING', r3.code === 200 && gateOf(t3) && t3.prior === t1 && gateOf(L.includes('account/rateLimits/read')) && !L.includes('account/rateLimitResetCredit/consume') && gateOf(t1.settled) && t1.settled.how === 'landed' && verdictOf(w.notices.some((n) => /had already landed \(the stored credit count fell 2 → 1\)/.test(n))), JSON.stringify([r3.code, t3 && t3.prior === t1, L, t1.settled, w.notices.slice(-1)]));
       // CONTROL: an engine whose prior is only the immediate record (the pre-r3 rule) consumes on press 3 with no read
       const esrcD = read('src/server/usage-pool-engine.js');
-      const fromD = "settled: null, readFirst: via === 'helper' || readFirst === true, prior: resetCredit.priorForPress(prev, clockOpts(now)) };";
+      const fromD = "settled: null, readFirst: via === 'helper' || readFirst === true, prior: resetCredit.priorForPress(resetCreditTriesOf(key), clockOpts(now)) };";
       ok('chain CONTROL: the patch hits the product source', verdictOf(esrcD.includes(fromD)));
       const preD = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrcD, fromD, "settled: null, readFirst: via === 'helper' || readFirst === true, prior: prev && resetCredit.isUnsettled(prev, clockOpts(now)) ? prev : null };", "src/server/usage-pool-engine.js"), 'prevonly'));
       const rpcC = stubEnv('chain-ctl'); process.env.STUB_MODE = 'hang-consume';
@@ -1998,6 +1998,17 @@ console.log('\n§4b the session path reads first on the REAL wrapper (stub app-s
     const f6 = MUTRC.write(WRAPPER, wsrc.replace(fromRF, '    if (false) {'), 'r8-wrapper-noreadfirst');
     const c6 = await runWrapper('control', { wrapperFile: f6, drive: async (c) => { c.send({ type: 'codex-reset-credit', idempotencyKey: 'k-rf-0006', readFirst: true }); await c.until(() => c.events('reset_credit_result').length > 0); } });
     ok('§4b CONTROL: the patched wrapper consumes at once on readFirst:true — no beforeReset push, only the boot read before the consume (leg ① would be RED on it)', !c6.events('rate_limits_updated').some((e) => e.beforeReset === true) && readsBeforeConsume(c6) === 1, JSON.stringify(c6.rpc().map((r) => [r.id, r.method]))); }
+  // ⑦ THE MINUTE (r15968, money): a wrapper that comes to its consume too late after the verb sends NOTHING — a read that fails late (it asks
+  // nobody, and the hub may have told the person «never sent» by then), and a go that comes late; ③ is the read that fails in time and sends
+  { const consumes = (c) => c.rpc().filter((r) => r.method === 'account/rateLimitResetCredit/consume').length;
+    const lateFail = (tag, wrapperFile) => runWrapper(tag, { ...(wrapperFile ? { wrapperFile } : {}), mode: 'fail-read', env: { VIBESPACE_CODEX_RESET_LATE_MS: '400', STUB_READ_FAIL_MS: '900' }, drive: async (c) => { c.send({ type: 'codex-reset-credit', idempotencyKey: 'k-rf-0007', readFirst: true }); await c.until(() => c.events('reset_credit_result').length > 0); await sleep(300); } });
+    const g = await lateFail('latefail'), res = g.events('reset_credit_result')[0] || {};
+    ok('§4b ⑦ (r15968) a read before the consume that FAILS LATE: its failure is pushed, NO consume goes out, and the wrapper says so — skipped, read-late, sent:false, nobody told of a send', gateOf(g.booted) && g.events('rate_limits_updated').some((e) => e.beforeReset === true && typeof e.error === 'string' && e.idempotencyKey === 'k-rf-0007') && consumes(g) === 0 && res.skipped === true && res.why === 'read-late' && res.sent === false && res.idempotencyKey === 'k-rf-0007' && g.events('reset_credit_sent').length === 0 && g.events('reset_credit_result').length === 1, JSON.stringify([res, g.rpc().map((r) => r.method)]));
+    const v = await runWrapper('latego', { env: { VIBESPACE_CODEX_RESET_LATE_MS: '400' }, drive: async (c) => { c.send({ type: 'codex-reset-credit', idempotencyKey: 'k-rf-0008', readFirst: true }); await c.until(() => c.events('rate_limits_updated').some((e) => e.beforeReset === true)); await sleep(700); c.send({ type: 'codex-reset-credit-go', idempotencyKey: 'k-rf-0008', go: true }); await c.until(() => c.events('reset_credit_result').length > 0); await sleep(300); } });
+    ok('§4b ⑦ …and a go that comes that late sends nothing either', consumes(v) === 0 && (v.events('reset_credit_result')[0] || {}).why === 'read-late', JSON.stringify([v.events('reset_credit_result'), v.rpc().map((r) => r.method)]));
+    const wsrc = read(WRAPPER), fromL = '      if (lateMs > RESET_CREDIT_LATE_MS) {'; ok('§4b ⑦ CONTROL: the patch hits the wrapper source', verdictOf(wsrc.includes(fromL)));
+    const x = await lateFail('latefail-ctl', MUTRC.write(WRAPPER, wsrc.replace(fromL, '      if (false) {'), 'r15968-wrapper-nominute'));
+    ok('§4b ⑦ RED CONTROL (no minute, as before): the late failed read SENDS — a second credit beside the press the person made again', consumes(x) === 1 && x.events('reset_credit_sent').length === 1, JSON.stringify([x.events('reset_credit_result'), x.rpc().map((r) => r.method)])); }
   // no stub outlives its wrapper
   { const live = () => fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).filter((d) => { try { return fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').includes(WSTUB); } catch { return false; } });
     const t0 = Date.now(); while (live().length && Date.now() - t0 < 3000) await sleep(50);

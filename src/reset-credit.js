@@ -482,14 +482,18 @@ function unsettledInChain(t, opts = {}) { for (let x = t && typeof t === 'object
 // every helper press over an unsettled chain adds one live entry per crash; ONE reading judges them all, so the eight
 // newest are enough (older ones are charged already — their settle would only word a notice)
 const MAX_PRIOR_TAIL = 8;
+// …and of EVERY RECORD OF ONE SIGN-IN (2026-12-23, r15968 (f) — money): `prev` may be the list of the newest attempts of each account
+// record that shares the login — a press on the twin over the other's unsettled attempt opened with no prior, so the read before it
+// settled nothing of the earlier request and a second one went to the same vendor account. The newest first, whoever's record it was
 function priorForPress(prev, opts = {}) {
-  const h = unsettledInChain(prev, opts);
+  const now = num(opts.now) ?? Date.now(), heads = Array.isArray(prev) ? prev : [prev], seen = new Set(), open = [];
+  for (const head of heads) for (let x = head && typeof head === 'object' ? head : null; x && !seen.has(x); x = x.prior) { seen.add(x); if (isUnsettled(x, opts)) open.push(x); }
+  if (heads.length > 1) open.sort((a, b) => (num(b.at) || 0) - (num(a.at) || 0));
+  const h = open.shift();
   if (!h) return null;
-  const now = num(opts.now) ?? Date.now();
-  let tail = null, last = null, n = 0;
-  for (let x = h.prior; x && n < MAX_PRIOR_TAIL; x = x.prior) { if (!isUnsettled(x, opts) || now >= lapseAtOf(x)) continue; if (!tail) tail = x; else last.prior = x; last = x; n++; }
-  if (last) last.prior = null;
-  h.prior = tail;
+  let last = h;
+  for (const x of open.filter((y) => now < lapseAtOf(y)).slice(0, MAX_PRIOR_TAIL)) { last.prior = x; last = x; }
+  last.prior = null;
   return h;
 }
 // THE CLOCK CLASS (verify r2; the auto-resume rule, src/auto-resume-signal.js RESET_GRACE_SEC): a stated reset is
@@ -824,7 +828,12 @@ function attemptStep(t0, ev, opts = {}) {
       let x = t;
       if (k && e.keyed !== false) { x = null; for (let y = t; y; y = y.prior) if (y.idempotencyKey === k) { x = y; break; } if (!x) { fx.late = true; fx.settle = ans.outcome === 'reset' ? 'late-reset' : null; break; } }
       if (ans.sent && !x.sentAt) { x.sentAt = now; charge(x); x.prior = supersede(x.prior, now, o); }
-      if (ans.sent && x.sentGuessed) x.sentGuessed = false; // verify r10: an answer that proves a send ends the boot's guess — the earliest-known instant stays (only a `sent` record carries the instant)
+      if (ans.sent && x.sentGuessed) { // verify r10: an answer that proves a send ends the boot's guess — the earliest-known instant stays (only a `sent` record carries the instant)
+        x.sentGuessed = false;
+        // (r15968 (b)) …and a reading that had judged the GUESS, taken before this word, judged nothing: with no real answer the attempt is unsettled again
+        if (x.settled && UNSETTLED_OUTCOMES.includes(ans.outcome) && now >= (num(x.settled.at) || 0)) x.settled = null;
+      }
+      if (ans.outcome === 'skipped' && (x.outcome || x.sentAt) && !(x.outcome === 'unknown' && x.sentGuessed && x.readFirst === true)) break; // (r15968) «nothing sent» over a send on file, or over an attempt that ended, changes nothing (the engine: said in the journal alone)
       if (!ans.sent) release(x);
       if (!ans.sent && ans.outcome === 'skipped' && x.outcome === 'unknown' && x.sentGuessed) { x.sentAt = 0; x.sentGuessed = false; x.settled = null; } // verify r9 ②: the wrapper's word (nothing sent) over a boot's guess (r15736: or over the silence's after a go) — verify r10: only while the SEND is the guess (a sent record's `skipped` is nobody's)
       if (ans.outcome === 'reset') { x.outcome = 'reset'; x.outcomeAt = now; x.settled = null; fx.settle = 'reset'; break; }
