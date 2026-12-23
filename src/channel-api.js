@@ -554,6 +554,7 @@ const RCLONE_FORM = Object.freeze({
   colon: 'its destination holds a colon, so it can be another remote: a download goes to a local path without one',
   backup: 'its --backup-dir holds a colon, so it can be another remote: give it a local path without one',
 });
+const RCLONE_TREE_WHY = `${RCLONE_RESULT_WHY}. A filter's value that begins like -o is written joined (--exclude=-old)`;
 const RCLONE_FILE_FLAG = Object.freeze({ ...Object.fromEntries(RCLONE_REPORT_FLAGS.map((f) => [f, RCLONE_REPORT_WHY])), '--output-file': RCLONE_RESULT_WHY, '--output': RCLONE_RESULT_WHY });
 const RCLONE_TREE_OUT = /^-[a-eg-np-zA-Z]*o/;   // every short switch of tree but -o, and every one of rclone's own but -f (a filter), takes no value
 /** the settings of a storage that a remote's own word, or an option of `backend`, may not carry: each does what its flag above does */
@@ -763,7 +764,7 @@ function rcloneFlagRefusal(a, paced = []) {
 /** The refusal of ONE word of a command that reads, for the file it would write here, or null (`next`: the word after it) */
 function rcloneFileRefusal(cmd, a, next) {
   if (typeof a !== 'string' || a[0] !== '-') return null;
-  if (cmd === 'tree' && RCLONE_TREE_OUT.test(a)) return { flag: '-o', why: RCLONE_RESULT_WHY };
+  if (cmd === 'tree' && RCLONE_TREE_OUT.test(a)) return { flag: '-o', why: RCLONE_TREE_WHY };
   const name = flagNameOf(a);
   if (!Object.hasOwn(RCLONE_FILE_FLAG, name)) return null;
   return RCLONE_REPORT_FLAGS.includes(name) && (a === name ? next : a.slice(name.length + 1)) === '-' ? null : { flag: name, why: RCLONE_FILE_FLAG[name] };
@@ -773,10 +774,15 @@ const backupsOf = (args) => [...new Set(args.flatMap((a, i) => (a === '--backup-
 /** Is this path PLAINLY on the storage — its remote's exact name, then a colon (r14130 M1: the remote also answers to its name in any
  *  case, with settings written in the command, or through a wrapper written in the command; none of those is «plainly») */
 const onStorage = (p, remoteName) => typeof p === 'string' && !!remoteName && p.startsWith(`${remoteName}:`);
+const RCLONE_PLACE_VALUE = Object.freeze(['--backup-dir', '--compare-dest', '--copy-dest']);   // flags whose value is a place, and no path of the command
 /** A copy or copyto that is a change: the words of it that made one FROM the storage no download, or null (a copy into the storage, or within it, is a change by what it does) */
 function copyForm(args, remoteName) {
-  const [src, dst] = args.slice(1), last = args.slice(1).filter((a) => a[0] !== '-').pop();
-  if ([src, dst].some((a) => typeof a === 'string' && a[0] === '-')) return args.some((a) => onStorage(a, remoteName)) && !onStorage(last, remoteName) ? RCLONE_FORM.order : null;
+  const [src, dst] = args.slice(1);
+  if ([src, dst].some((a) => typeof a === 'string' && a[0] === '-')) {
+    // which words are its paths is not told by the words alone (a flag's value stands like one): the word after a long flag is a path only where it looks like one
+    const paths = args.slice(1).filter((a, i) => a[0] !== '-' && !RCLONE_PLACE_VALUE.includes(args[i]) && (!/^--[^=]+$/.test(args[i]) || a.includes('/') || onStorage(a, remoteName)));
+    return paths.length > 1 && onStorage(paths[0], remoteName) && !onStorage(paths[1], remoteName) ? RCLONE_FORM.order : null;
+  }
   if (typeof dst !== 'string' || !onStorage(src, remoteName) || onStorage(dst, remoteName)) return null;
   return dst.includes(':') ? RCLONE_FORM.colon : RCLONE_FORM.backup;
 }

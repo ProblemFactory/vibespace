@@ -128,9 +128,10 @@ const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
   ok(lax.every((x) => x === true), 'RED (those two not asked for, in a copy): the download passes with nothing known of what must be kept out', lax);
   const mute = await neverOf(placeCopy('      if (performance.now() >= st.until) st.busy = true;\n', '', 'busy-unsaid'));
   ok(mute.ok === false && !BUSY.test(mute.why) && /leads nowhere/.test(mute.why), 'RED (a busy pool not told apart, in a copy): the agent reads that the place itself is at fault', mute);
-  // the place itself is told and what it is held against is not: never said to lie elsewhere (a download to the temp folder was, once no worker was there for the last looks)
-  const halfOf = (Mod) => { let full = false; return judgeOf(Mod, { safeFs: () => (full ? null : { call: async (op, p, o) => { try { return await counted.call(op, p, o); } finally { full = p.path === DATA; } } }) })({ ...ask, target: at('tmp/a.pdf') }); };
-  const half = await halfOf(PLACE), halfR = await halfOf(placeCopy(' else unseen.push(name);', '', 'half-unsaid'));
+  // the place itself is told and what it is held against is not: never said to lie elsewhere (in this order of looks a download to the temp folder would be; 8395e7391 looked in another order and said «could not be told now» there)
+  const halfOf = (Mod) => { let full = false; return (target) => judgeOf(Mod, { safeFs: () => (full ? null : { call: async (op, p, o) => { try { return await counted.call(op, p, o); } finally { full = p.path === DATA; } } }) })({ ...ask, target }); };
+  const half = await halfOf(PLACE)(at('tmp/a.pdf')), settled = await halfOf(PLACE)('.git/a'), halfR = await halfOf(placeCopy(' else unseen.push(name);', '', 'half-unsaid'))(at('tmp/a.pdf'));
+  ok([never, none, half].every((r) => r.busy === true) && [late, shut, settled].every((r) => r.ok === false && r.busy === false), '«busy» is said of a judgement only where nothing but the missing worker speaks against the place', { never: never.busy, none: none.busy, half: half.busy, late: late.busy, shut: shut.busy, settled });
   ok(half.ok === false && BUSY.test(half.why) && !/would land at/.test(half.why) && half.lands === `${TMP}/a.pdf`, 'no worker for the last looks alone: the words say so and to try again, not that the temp folder\'s own file lies elsewhere', half);
   ok(halfR.ok === false && halfR.why.startsWith(`«${TMP}/a.pdf» would land at ${TMP}/a.pdf; `), 'RED (what was not seen not kept, in a copy): the refusal names the temp folder as allowed and refuses a file in it', halfR.why);
   const away = await judgeOf(PLACE, noDownloads)({ ...ask, target: at('elsewhere/a.pdf') }), git = await judgeOf(PLACE, noDownloads)({ ...ask, target: '.git/a' }), homeless = await judgeOf(PLACE, { homedir: () => at('home/proj/dead') })(ask);
@@ -196,6 +197,21 @@ const doorOf = async (Orch, o) => {
   ok(inside.code === 'ran' && aside.code === 'api_tier_read' && aside.ran === 0 && aside.error.includes(`would land at ${HOME}/old; `) && cb.length === 1 && cb[0] === `lands at ${PROJ}/reports; the files it replaces go to ${HOME}/old`, 'its --backup-dir inside the project runs under Read; beside the project it is refused by its real path, and the card names both places', { inside: inside.code, aside, card: cb });
   ok(asideR.code === 'ran', 'RED (its --backup-dir not handed to the judge, in a copy): under Read the replaced files are moved out of the project', asideR);
 
+  // no worker free is no word about the place: nobody is asked about it, and the same call a moment later runs as the read it is
+  const busyOf = async (Orch) => {
+    const out = {};
+    for (const tier of ['read', 'write-ask', 'write-auto', 'write-all']) {
+      let none = true; const w6 = await world(Orch, { place: (a) => judgeOf(PLACE, none ? { safeFs: () => null } : {})(a) });
+      await w6.grant(tier); const a = await call(w6, IN); none = false; const b = await call(w6, IN);
+      out[tier] = `${a.code || 'ran'} ${b.code || 'ran'} ${w6.cards().length}`; if (tier === 'write-ask') out.says = a.error;
+    }
+    return out;
+  };
+  const busyD = await busyOf(ORCH), busyR = await busyOf(orchCopy("if (unlooked && (!vd.ok || vd.action === 'propose')) {", 'if (false) {', 'busy-card'));
+  ok(busyD.read === 'place_busy ran 0' && busyD['write-ask'] === 'place_busy ran 0' && busyD['write-auto'] === 'ran ran 0' && busyD['write-all'] === 'ran ran 0' && /try again in a moment; .* — nothing ran$/.test(busyD.says), 'with no file worker free the call is refused to be tried again and leaves no card, and the second try runs; where a change runs without asking it runs at once', busyD);
+  ok(busyR['write-ask'] === 'api_pending ran 1', 'RED (the busy word not read, in a copy): the second try runs and a card for the same download stays behind', busyR);
+  ok(/place_busy: 503/.test(text('src/agent-routes.js')), 'the route answers it as a 503, a refusal to be tried again');
+
   // the budget is asked before the look
   const spentOf = async (Orch) => { const w1 = await world(Orch); await w1.grant('read', { perDay: 1 }); const a = await call(w1, IN); looks.length = 0; const b = await call(w1, IN); return { first: a.code || 'ran', second: b.code || 'ran', looks: looks.length }; };
   const spent = await spentOf(ORCH), spentR = await spentOf(orchCopy('if (!spent.ok) {', 'if (false) {', 'budget-late'));
@@ -225,10 +241,15 @@ const doorOf = async (Orch, o) => {
   const recordOf = (dir) => path.join(dir, 'channels', 'api-proposals.json');
   const wd = await world(ORCH); await wd.grant('write-ask'); await call(wd, AWAY);
   const cardD = wd.cards()[0], record = fs.readFileSync(recordOf(wd.dataDir), 'utf8');
-  const pressOf = async (txt) => { const dir = fs.mkdtempSync(at('d-')); fs.mkdirSync(path.dirname(recordOf(dir)), { recursive: true }); fs.writeFileSync(recordOf(dir), txt); const w4 = await world(ORCH, { dataDir: dir }); await w4.grant('write-ask'); const next = w4.runs(), r = await w4.api.approve(cardD.id, { digest: cardD.digest }); const started = r.ok === true ? await next : false; return { code: r.code || 'ok', started, ran: w4.ran.length }; };
+  const pressOf = async (txt, card = cardD) => { const dir = fs.mkdtempSync(at('d-')); fs.mkdirSync(path.dirname(recordOf(dir)), { recursive: true }); fs.writeFileSync(recordOf(dir), txt); const w4 = await world(ORCH, { dataDir: dir }); await w4.grant('write-ask'); const next = w4.runs(), r = await w4.api.approve(card.id, { digest: card.digest }); const started = r.ok === true ? await next : false; return { code: r.code || 'ok', started, ran: w4.ran.length }; };
   const word = JSON.stringify(`${OUT}/report.pdf`), altered = record.replace(`"x-rclone-lands":${word}`, `"x-rclone-lands":${JSON.stringify(`${PROJ}/report.pdf`)}`);
   const bent = await pressOf(altered), same = await pressOf(record);
+  // …and its second half: only the folder the replaced files go to altered
+  const wo = await world(ORCH); await wo.grant('write-ask'); await call(wo, OLD('../old'));
+  const cardO = wo.cards()[0], recordO = fs.readFileSync(recordOf(wo.dataDir), 'utf8'), landsO = (d) => `"x-rclone-lands":${JSON.stringify(`${PROJ}/reports; the files it replaces go to ${d}/old`)}`, alteredO = recordO.replace(landsO(HOME), landsO(PROJ));
+  const bentO = await pressOf(alteredO, cardO), sameO = await pressOf(recordO, cardO);
   ok(altered !== record && bent.code === 'api_frozen_mismatch' && bent.ran === 0 && same.code === 'ok' && same.started === true, 'the card\'s place is part of what is approved: altered in the record, Approve runs nothing (CONTROL: the same record unaltered runs)', { bent, same });
+  ok(alteredO !== recordO && bentO.code === 'api_frozen_mismatch' && bentO.ran === 0 && sameO.code === 'ok' && sameO.started === true, 'the same where only the folder of the replaced files is altered', { bentO, sameO });
 
   // what is no download is judged as before, and costs no look
   const w = await world(ORCH);
@@ -272,6 +293,7 @@ console.log('③ the flags by which a command that reads writes a file of this m
   const wrongOf = (Mod) => { const says = saysOf(Mod); return ROWS.flatMap(([cmd, f]) => [[f, './x.txt'], [`${f}=./x.txt`], [f]].map((w) => [cmd, w, says(cmd, ...w)])).filter(([, w, got]) => got !== `api_rclone_refused ${w[0].split('=')[0]}`).map(([cmd, w, got]) => `${cmd} ${w.join(' ')}: ${got}`); };
   const bad = wrongOf(F), says = saysOf(F);
   ok(ROWS.length === 37 && JSON.stringify([...F.RCLONE_REPORT_FLAGS].sort()) === JSON.stringify(REPORTS) && bad.length === 0, 'each is refused by name on the commands that take it, joined and as the next word: they would create or empty the file they name', bad);
+  ok(/written joined \(--exclude=-old\)$/.test(F.validateRclone(RC, ['tree', 'VS:bucket', '--exclude', '-old']).error) && says('tree', '--exclude=-old') === 'read', 'a filter\'s value that begins like it is refused with the way to write it, and taken so');
   ok(['-o./x', '-ao', '-ashort', '-Do=x'].every((w) => says('tree', w, './x') === 'api_rclone_refused -o') && says('tree', '-a', '-D') === 'read' && says('tree', '-f', '- *.old') === 'read' && says('tree', '-fo') === 'read', 'tree\'s short form in every way it is written, at the end of a cluster of switches too; its other switches, and a filter that begins with o, pass', ['-o./x', '-ao', '-ashort', '-Do=x', '-fo'].map((w) => says('tree', w, './x')));
   ok(REPORTS.every((f) => says('copy', f, '-') === 'read' && says('copy', `${f}=-`) === 'read') && says('hashsum', '--output-file', '-') === 'api_rclone_refused --output-file' && says('tree', '--output=-') === 'api_rclone_refused --output', '«-» is stdout for a report and is taken; for the two of a result it is a file of that name, and refused', REPORTS.map((f) => says('copy', f, '-')));
   const up = F.validateRclone(RC, ['copy', './a', 'VS:bucket/a', '--combined', './x.txt']), why = F.validateRclone(RC, ['hashsum', 'MD5', 'VS:bucket', '--output-file', 'x']).error, whyR = F.validateRclone(RC, ['check', 'VS:bucket', './a', '--combined', 'x']).error, docs = F.rcloneDocs(RC);
@@ -288,9 +310,10 @@ console.log('③ the flags by which a command that reads writes a file of this m
   // a copy FROM the storage that is a change by its words: the answer says which words, before anybody is asked for a wider access
   const formOf = (Mod) => (...args) => { const c = Mod.rcloneClassOf('copy', ['copy', ...args], 'VS'); return `${c.cls} ${/flags after/.test(c.form) ? 'order' : /^its destination/.test(c.form) ? 'colon' : /^its --backup-dir/.test(c.form) ? 'backup' : 'none'}`; }, form = formOf(F);
   const FORMS = [[['VS:a', './a'], 'read none'], [['VS:a', './a', '--backup-dir', 'VS:old'], 'write backup'], [['VS:a', './a:b'], 'write colon'], [['-P', 'VS:a', './a'], 'write order'], [['--transfers', '4', 'VS:a', './a'], 'write order'], [['VS:a', '-P', './a'], 'write order'],
-    [['./a', 'VS:a'], 'write none'], [['-P', './a', 'VS:a'], 'write none'], [['VS:a', 'VS:b'], 'write none'], [['./a', 'VS:a', '--backup-dir', 'VS:old'], 'write none'], [['VS:a'], 'write none']];
+    [['--backup-dir', './old', 'VS:a', './a'], 'write order'], [['--progress', 'VS:a', 'a.txt'], 'write order'],
+    [['./a', 'VS:a'], 'write none'], [['-P', './a', 'VS:a'], 'write none'], [['-P', './a', 'VS:b', '--transfers', '4'], 'write none'], [['--progress', 'a.txt', 'VS:b', '--transfers', '4'], 'write none'], [['--backup-dir', 'VS:old', './a', 'VS:b'], 'write none'], [['VS:a', 'VS:b'], 'write none'], [['./a', 'VS:a', '--backup-dir', 'VS:old'], 'write none'], [['VS:a'], 'write none']];
   const off = FORMS.filter(([w, want]) => form(...w) !== want).map(([w]) => `${w.join(' ')}: ${form(...w)}`);
-  ok(off.length === 0, 'flags before the paths, a colon in the destination, a colon in the --backup-dir: each named; a copy into the storage, or within it, is a change by what it does and says nothing', off);
+  ok(off.length === 0, 'flags before the paths, a colon in the destination, a colon in the --backup-dir: each named; a copy into the storage, or within it, in any order of its words, is a change by what it does and says nothing', off);
   const saysForm = async (Orch) => { const w5 = await world(Orch); await w5.grant('read'); const r = await call(w5, ['copy', '-P', 'VS:bucket/r.pdf', './r.pdf']); return { code: r.code, told: / — this copy is a change by its words: write the paths right after the command and the flags after them/.test(r.error || '') }; };
   const toldF = await saysForm(ORCH), muteF = await saysForm(orchCopy("landsSay = v.form ?", 'landsSay = false ?', 'form-unsaid'));
   ok(toldF.code === 'api_tier_read' && toldF.told === true, 'under Read the refusal carries those words to the agent', toldF);

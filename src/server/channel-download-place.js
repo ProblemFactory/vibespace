@@ -74,7 +74,8 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
   }
   /** `target` = the download's destination as the command says it · `cwd` = the run's folder · `folder` = the conversation's own, by the
    *  hub's record · `file` = the destination names a file (copyto) · `backups` = the values of its --backup-dir. → `{ ok: true, path }`
-   *  (a read) | `{ ok: false, path (null = not known), lands, why }` (a change; `lands` = every place, for the card; `why` = words an agent and its user read). */
+   *  (a read) | `{ ok: false, path (null = not known), lands, why, busy }` (a change; `lands` = every place, for the card; `why` = words an agent and its
+   *  user read; `busy` = nothing speaks against the places but that no file worker was free: asked again in a moment it can be a read). */
   async function judge({ target, cwd, folder = null, file = false, backups = [] } = {}) {
     const home = homedir(), st = { until: performance.now() + judgeMs, busy: false }, from = await realOf(cwd, st);
     const placeOf = async (word, asFile) => {
@@ -104,14 +105,15 @@ function create({ safeFs = () => null, dataDir = null, homedir = () => os.homedi
     const where = (p) => (p.beside && p.beside !== p.real ? `${p.real} or ${p.beside}` : p.real || 'a place that could not be told when it was asked');
     // the place is told, but not what it was to be held against, and nothing seen so far settles it: that is not «it lies elsewhere»
     const open = (p) => found(p) && !holds(p) && unseen.length > 0 && (!known(p) || reads(p, [p.lexical, p.real, p.beside].filter(Boolean)));
+    const waits = (p) => (found(p) ? open(p) && st.busy : p.busy);
     const said = (p) => {
       const word = p === first ? `«${shown(p.asked)}»` : `the --backup-dir «${shown(p.asked)}» (the files it replaces go there)`;
-      if (found(p) ? open(p) && st.busy : p.busy) return `where ${word} would land was not looked at in full: VibeSpace's file workers were all busy, or not up yet. That is no word about the place: try again in a moment`;
+      if (waits(p)) return `where ${word} would land was not looked at in full: VibeSpace's file workers were all busy, or not up yet. That is no word about the place: try again in a moment`;
       if (!found(p)) return `where ${word} would land could not be told now (a folder on the way does not answer, cannot be read or is a file, or a link leads nowhere)`;
       if (holds(p)) return `${word} is ${shown(p.real)}, which holds a whole home folder or VibeSpace's own data, and a folder of the storage could replace the settings in it: name ${p === first ? 'the file (copyto … ./report.pdf) or ' : ''}a folder of its own`;
       return `${word} would land at ${shown(p.real)}${p.beside && p.beside !== p.real ? ` or ${shown(p.beside)}` : ''}${open(p) ? `, and ${unseen.join(' and ')} could not be looked at now, so it is not known whether a read may write there` : ''}`;
     };
-    return { ok: false, path: first.real, lands: [where(first), ...seconds.map((p) => `the files it replaces go to ${where(p)}`)].join('; '), why: `${bad.map(said).join('; ')}; ${rule}` };
+    return { ok: false, path: first.real, lands: [where(first), ...seconds.map((p) => `the files it replaces go to ${where(p)}`)].join('; '), why: `${bad.map(said).join('; ')}; ${rule}`, busy: bad.every(waits) };
   }
   return { judge };
 }
