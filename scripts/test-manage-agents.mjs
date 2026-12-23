@@ -95,7 +95,7 @@ const ATL = await import(path.join(REPO, 'src/lib/account-tails.js'));   // B-ba
 const APP = read('src/lib/app.js');
 const RA = /\n  refreshAccounts\(\) \{\n([\s\S]*?)\n  \}\n/.exec(APP);
 const PRE_LINE = "      if (d) this._accounts = { accounts: d.accounts || [], defaultAccountId: d.defaultAccountId || null, defaultCodexAccountId: d.defaultCodexAccountId || null, subscription: d.subscription || {}, cliKey: d.cliKey || {} };";
-const refreshFrom = (body) => new Function('fetchJson', 'accountDefaultsOf', 'accountRowsOf', 'askTails', 'withTails', `return function refreshAccounts() {\n${body}\n}`)(fetchJson, AM.accountDefaultsOf, AM.accountRowsOf, ATL.askTails, ATL.withTails);   // accountRowsOf: lane lg-providers U5 (the providers' rows beside the accounts)
+const refreshFrom = (body) => new Function('fetchJson', 'accountDefaultsOf', 'accountRowsOf', 'askTails', 'withTails', 'olderList', `return function refreshAccounts() {\n${body}\n}`)(fetchJson, AM.accountDefaultsOf, AM.accountRowsOf, ATL.askTails, ATL.withTails, ATL.olderList);   // accountRowsOf: lane lg-providers U5 (the providers' rows beside the accounts)
 const PUSH = /if \(msg\.type === 'accounts-updated' && Array\.isArray\(msg\.accounts\)\) \{\n\s*(this\._accounts = [^\n]*)\n/.exec(APP);
 
 /** ② ③ ④ as rows, over a roster module and a refreshAccounts body. */
@@ -203,8 +203,8 @@ console.log('⑤b the accounts\' own read');
   const LIST = (gen, ...ids) => ({ accounts: ids.map((id) => ({ id, type: 'api', name: id })), tailsGen: gen });
   const page = (body, push = PUSHED ? PUSHED[1] : '') => {
     const lists = [], tails = [], timers = [], asks = [], drawn = []; let last = {};   // `last`: the ends the page read last, as account-tails.js keeps them (a refused ask leaves none)
-    const app = new Function('fetchJson', 'accountDefaultsOf', 'accountRowsOf', 'askTails', 'withTails', 'setTimeout', 'clearTimeout', 'AbortSignal', `return { refreshAccounts() {\n${body}\n}, _accountsUnread() {\n${UNREAD ? UNREAD[1] : ''}\n}, push(msg) {\n${push}\n} };`)(
-      (u, o) => { asks.push(o?.signal?.ms || 0); return new Promise((r) => lists.push(r)); }, AM.accountDefaultsOf, AM.accountRowsOf, () => new Promise((r) => tails.push(r)), (d, tl) => ATL.withTails(d, tl || last),
+    const app = new Function('fetchJson', 'accountDefaultsOf', 'accountRowsOf', 'askTails', 'withTails', 'olderList', 'setTimeout', 'clearTimeout', 'AbortSignal', `return { refreshAccounts() {\n${body}\n}, _accountsUnread() {\n${UNREAD ? UNREAD[1] : ''}\n}, push(msg) {\n${push}\n} };`)(
+      (u, o) => { asks.push(o?.signal?.ms || 0); return new Promise((r) => lists.push(r)); }, AM.accountDefaultsOf, AM.accountRowsOf, () => new Promise((r) => tails.push(r)), (d, tl) => ATL.withTails(d, tl || last), ATL.olderList,
       (f, ms) => timers.push({ f, ms, on: true }), (id) => { if (timers[id - 1]) timers[id - 1].on = false; }, { timeout: (ms) => ({ ms }) });
     const turn = () => new Promise((r) => setImmediate(r));
     const now = () => [String(app._accounts?.answered), (app._accounts?.accounts || []).map((a) => a.id + (a.tail ? ' …' + a.tail : '')).join('+')].join(' ');
@@ -239,6 +239,13 @@ console.log('⑤b the accounts\' own read');
   ok('RED (every read speaks): the older one\'s time says «not read» while the newer is on its way', all.older === 'false ', all);
   const empties = await red('if (!d0 || d0.error || !Array.isArray(d0.accounts)) return none();', 'if (!d0) return none();', 'an error taken for a list');
   ok('RED (an error taken for a list): the list read before is emptied', empties.error === 'true ', empties);
+  // a list the hub made BEFORE a push, landing after it (that answer is packed off the hub's loop, a push leaves at once): the push's rows stand, with the ends its own
+  // ask brings; only what no push carries is laid on. Its word counts up within one start of the hub, so ten is after nine; the same word, or another start's, is laid
+  const overtaken = async (body, made = 'h:9', pushed = 'h:10') => { const p = page(body), rows = (out, ...ids) => ({ ...LIST(out, ...ids), cliKey: { present: out === made } }), out = {};
+    p.app.refreshAccounts(); await p.list(0, rows('h:8', 'a')); await p.tails(0, {}); p.app.refreshAccounts(); p.app.push(rows(pushed, 'a', 'b')); await p.list(1, rows(made, 'a')); out.lands = p.now(); out.key = !!p.app._accounts.cliKey?.present; await p.tails(1, { b: 'Wm3k' }); out.ends = p.now(); return out; };
+  const over = await overtaken(BODY), overR = await overtaken(anchored(BODY, 'if (olderList(d0.tailsGen, this._accounts?.gen)) {', 'if (false) {', 'the list laid whatever its word says')), equal = await overtaken(BODY, 'h:10'), start = await overtaken(BODY, 'k:2');
+  ok('a list made before a push and landing after it moves no row: the push\'s stand, their ends laid on, and the CLI\'s own key is taken from it; RED the release\'s: the older rows are back', over.lands === 'true a+b' && over.key === true && over.ends === 'true a+b …Wm3k' && overR.lands === 'true a', { over, overR });
+  ok('…a list under the same word, or from another start of the hub, is laid as ever', equal.lands === 'true a' && start.lands === 'true a', { equal, start });
   // the ask behind the list ends by its own bound: every later ask waits for the one on its way
   const bound = async (file) => {
     const T = await import(file), was = AbortSignal.timeout, time = new AbortController(), turn = () => new Promise((r) => setImmediate(r)); let ms = 0, end = 'hangs';

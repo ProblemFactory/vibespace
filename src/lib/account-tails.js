@@ -29,6 +29,13 @@ export function askTails(gen) {
   return inflight;
 }
 
+/** is an accounts answer OLDER than the list that stands? The word is «one start of the hub : a number that only counts up» (src/accounts.js tailsGen):
+ *  the same start and a lower number. Another start's word, or none, says nothing about the order */
+export function olderList(gen, stands) {
+  const [a, b] = [gen, stands].map((w) => /^(.+):(\d+)$/.exec(String(w ?? '')));
+  return !!a && !!b && a[1] === b[1] && Number(a[2]) < Number(b[2]);
+}
+
 /** the person's last read of one account's or provider's tail (null when unknown) — a usage row's tip and the conversation badges read it */
 export function tailOf(id) { const v = last ? ((last.accounts || {})[id] ?? (last.providers || {})[id]) : null; return typeof v === 'string' ? v : null; }
 

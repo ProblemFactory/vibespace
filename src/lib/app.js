@@ -27,7 +27,7 @@ import { createHeldKeeper } from './jobs-held.js';   // B-360d unit 3: the held 
 import { openOatDoor } from './oat-door.js';   // B-8703 (r4586): the identity check's door — PURE
 import { heldWordsOf, optionHome, anchorFixedPopup, drawnAnchorRect, api, configureToasts, registerSettingLinks, createPopover, createModalShell, fetchJson, initStateSync, installLongPressContextMenu, frontTruncate, escHtml, showContextMenu, showToast, showConfirmDialog, showInputDialog, applyUiPrefs, uiScale, setInstanceUrl, markTyped, wasTyped, announceModal } from './utils.js';
 import { lateFocus } from './late-focus.js'; // B-c87d: a go-to that lands after an await asks THE door (the keyboard stays where the person last put it)
-import { askTails, withTails, credentialDoorWords } from './account-tails.js'; // B-ba7d: the accounts list carries no key tail — the person's read lays it on
+import { askTails, withTails, olderList, credentialDoorWords } from './account-tails.js'; // B-ba7d: the accounts list carries no key tail — the person's read lays it on
 import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
 import { stampAt as when, clockOf, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
@@ -414,7 +414,7 @@ class App {
       }
       if (msg.type === 'setting-holds' && Array.isArray(msg.holds)) this._setSettingHolds(msg.holds);   // lane setting-doors pick 2: a press, an «End now», a return
       if (msg.type === 'accounts-updated' && Array.isArray(msg.accounts)) {
-        this._accounts = { ...(this._accounts || {}), accounts: accountRowsOf(withTails(msg)), ...accountDefaultsOf(msg), keptSignIns: Array.isArray(msg.keptSignIns) ? msg.keptSignIns : [], homeStorage: msg.homeStorage || {}, providersUnread: !!(msg.providersUnread || msg.providersDamaged), held: msg.held || null, answered: true };   // r3129 (2): the push's `held` — the lift ends the banner on every open page, and a page that never fetched during the hold learns it
+        this._accounts = { ...(this._accounts || {}), accounts: accountRowsOf(withTails(msg)), ...accountDefaultsOf(msg), keptSignIns: Array.isArray(msg.keptSignIns) ? msg.keptSignIns : [], homeStorage: msg.homeStorage || {}, gen: msg.tailsGen || null, providersUnread: !!(msg.providersUnread || msg.providersDamaged), held: msg.held || null, answered: true };   // r3129 (2): the push's `held` — the lift ends the banner on every open page, and a page that never fetched during the hold learns it
         // B-ba7d: the push carries no key tail — the person's last read is laid on, and asked again (coalesced: one ask in flight) — a
         // key added, a key replaced, a provider re-keyed: the next draw reads the new tail, never the old one. ONE ask a tails
         // generation: the push carries its word; the roster's refresh below takes this read (B-ee0a smalls)
@@ -2895,7 +2895,7 @@ class App {
     const late = setTimeout(none, 15000);
     if (this._accounts?.answered === false) this._accounts = { ...this._accounts, answered: null };   // asked again
     const lay = (d) => {
-      if (d) this._accounts = { accounts: accountRowsOf(d), ...accountDefaultsOf(d), subscription: d.subscription || {}, keptSignIns: Array.isArray(d.keptSignIns) ? d.keptSignIns : [], homeStorage: d.homeStorage || {}, providersUnread: !!(d.providersUnread || d.providersDamaged), cliKey: d.cliKey || {}, held: d.held || null, answered: true };   // answered: the list was asked and said (B-8703 r4586: its door's «gone» waits for it) // every harness's default field (agent-meta); `held`: the B-f276 family (r2947)
+      if (d) this._accounts = { accounts: accountRowsOf(d), ...accountDefaultsOf(d), subscription: d.subscription || {}, keptSignIns: Array.isArray(d.keptSignIns) ? d.keptSignIns : [], homeStorage: d.homeStorage || {}, gen: d.tailsGen || null, providersUnread: !!(d.providersUnread || d.providersDamaged), cliKey: d.cliKey || {}, held: d.held || null, answered: true };   // answered: the list was asked and said (B-8703 r4586: its door's «gone» waits for it) // every harness's default field (agent-meta); `held`: the B-f276 family (r2947)
       this._nsFollowAccounts?.();
       return this._accounts;
     };
@@ -2903,6 +2903,9 @@ class App {
       if (d0?.hostNames) this._hostNamesKnown = d0.hostNames; // id→name for chips (2.244.1)
       if (!d0 || d0.error || !Array.isArray(d0.accounts)) return none();   // r11214 P1: an answer with an error and no list is no answer (oat-door's «answered», r4586)
       clearTimeout(late);
+      // …unless a push overtook it: the hub packs this answer off its loop, a push leaves at once. Made before the list that stands, it lays only what no push
+      // carries — its rows would put a sign-in just made back to «signed out», until the next push
+      if (olderList(d0.tailsGen, this._accounts?.gen)) { Object.assign(this._accounts, { subscription: d0.subscription || {}, cliKey: withTails(d0).cliKey || {} }); this._nsFollowAccounts?.(); return this._accounts; }
       // THE LIST IS THE ANSWER: it stands at once with the tails read last. B-ba7d: it carries no key tail — the person's own read (POST /api/accounts/tails) is
       // laid on behind it (B-ee0a: the list's word decides whether the last read holds), unless a push or a newer read, which asks for itself, came between
       const laid = lay(withTails(d0));
