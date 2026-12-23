@@ -1907,7 +1907,10 @@ if (fs.existsSync('/proc/self')) {
   // (r7 verify: the alternation also has to name the OTHER spellings a kill
   // takes — `kill -s TERM`, numeric `kill -15`, bare `kill "$pid"` and node's
   // `handle.kill()` — or six real terminators stay outside the swept set.)
-  const KILL_MARKERS = /kill\s+-(?:TERM|KILL|HUP|INT|QUIT|STOP|CONT|USR1|USR2|9|0)\b|kill\s+-s\s|kill\s+-\d+\b|kill\s+[\"'$]|\.kill\s*\(|\bSIG(?:TERM|KILL|HUP|INT|QUIT|STOP|CONT)\b|\bpkill\b|process\.kill\s*\(|\bkillRemotePid\b|\bsignalProc\b|\bvs_alive\b/;
+  // (B-55ac: and the two calls that end a process by its number AND start —
+  // proc-identity's signalIdentity, page-end's endShown: src/port-forward.js
+  // ends through the second alone, and had left the swept set by it.)
+  const KILL_MARKERS = /kill\s+-(?:TERM|KILL|HUP|INT|QUIT|STOP|CONT|USR1|USR2|9|0)\b|kill\s+-s\s|kill\s+-\d+\b|kill\s+[\"'$]|\.kill\s*\(|\bSIG(?:TERM|KILL|HUP|INT|QUIT|STOP|CONT)\b|\bpkill\b|process\.kill\s*\(|\bkillRemotePid\b|\bsignalProc\b|\bvs_alive\b|\bsignalIdentity\b|\bendShown\b/;
   const SWEEP_ROOTS = ['src', 'data/bin', 'scripts'];
   const CODE_EXT = /\.(?:js|mjs|cjs|sh)$/;
   const PS_P_ALLOWED = [
