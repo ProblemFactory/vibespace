@@ -191,7 +191,9 @@ else await (async () => {
   const came = async (what, expr, ms) => { const yes = await waitFor(expr, ms); if (!yes) ok(false, `the scene did not come: ${what}, in ${ms / 1000} s`); return yes; };
   await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47: a returning user — no first-run wizard
+  let asked = null;   // the screen the page was given last
   const device = async (w, h, { mouse = false } = {}) => {
+    asked = { w, h, mouse };
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: mouse ? 1 : 2, mobile: !mouse, screenOrientation: w > h ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } });
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: !mouse, maxTouchPoints: mouse ? 1 : 5 });
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: mouse ? 'hover' : 'none' }, { name: 'pointer', value: mouse ? 'fine' : 'coarse' }] });
@@ -223,6 +225,13 @@ else await (async () => {
     const was = read(); if (moves() || (${!anyHold} && app._mobileNav?._held)) return false;
     for (let i = 0; i < 4; i++) { await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); if (read() !== was) return false; }
     return !moves(); })()`, 5000);
+  /** the page drawn at the screen it was given: its size and its pointer read as asked, its class switched (it waits 120 ms for the last of a turn's
+   *  resizes), and at rest there */
+  const drawnAt = async (o) => {
+    const { w, h, mouse } = asked, at = `${w} × ${h}${mouse ? ', a mouse' : ''}`; await settle();   // the page hears of its new size a turn behind it
+    await came(`the page at ${at}`, `innerWidth === ${w} && innerHeight === ${h} && matchMedia('(pointer: coarse)').matches === ${!mouse} && !app._viewportSwitch.pending()`, 5000);
+    await atRest(`at ${at}`, o);
+  };
 
   /** The scene on the page: THREE desktops, the second active and named «工作» (the chip's badge «2» — its PLACE, r3), the ring at
    *  `ring`, one files window titled `title`. */
@@ -332,7 +341,7 @@ else await (async () => {
     // first row, accented); a second tap closes the sheet; a long press opens the same one. CONTROL: r5's tap (the New Session dialog;
     // the sheet on a long press only) put back on the page: no road from any door — RED by name ──
     console.log('⑪ «+» is the create menu — a tap, with nothing waiting (r6 L1)');
-    await device(360, 740); await sleep(300); await settle();
+    await device(360, 740); await drawnAt(); await settle();
     await evalJs(`(() => { for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id); return true; })()`); await sleep(500);
     await evalJs(`(app.openBrowser(), true)`);
     const opened = await waitFor(`app.wm.windows.get(app.wm.activeWindowId)?.type === 'browser'`, 8000);
@@ -398,17 +407,17 @@ else await (async () => {
     const VAR = `document.documentElement.style.getPropertyValue('--phone-sheet-top')`;
     await vaultR6(true); await atRest('the lock drawn'); await settle();
     const locked = await evalJs(VAR);
-    await device(951, 585); await sleep(800); await settle();
+    await device(951, 585); await drawnAt(); await settle();
     const rot = await evalJs(`({ v: ${VAR}, vc: document.documentElement.dataset.vc, dir: getComputedStyle(document.getElementById('mobile-nav')).flexDirection, bottom: Math.round(document.getElementById('mobile-nav').getBoundingClientRect().bottom), vh: innerHeight })`);
     ok(parseFloat(locked) > 48 && rot.vc === 'regular' && rot.dir === 'column' && rot.v === '',
       `⑫ L2 a rotation from the compact class (locked: the variable ${locked}) to a Duo's landscape (951×585 — the regular class, its bar a column to ${rot.bottom} of ${rot.vh}): the variable leaves <html> (now «${rot.v}»)`, { locked, rot });
     await vaultR6(false); await atRest('the lock gone'); await settle();
     const land = await regRun(8, 'after-en-951-regular-settings');
     ok(gateOf(regOk(land)) && (await evalJs(VAR)) === '', `⑫ L2 the Duo's landscape (the regular class): ${regSay(land)}`, land);
-    await device(669, 867); await sleep(800); await settle();
+    await device(669, 867); await drawnAt(); await settle();
     const port = await regRun(52, null);
     ok(gateOf(regOk(port)) && (await evalJs(VAR)) === '' && (await evalJs(`document.documentElement.dataset.vc`)) === 'regular', `⑫ L2 the Duo's portrait (669×867, the regular class): ${regSay(port)}`, port);
-    await device(951, 585); await sleep(800); await settle();
+    await device(951, 585); await drawnAt(); await settle();
     const dropped = await evalJs(`(() => { const nav = app._mobileNav; nav._publishUnder = function () {
         if (this._held) { this._heldMissed = true; return; }
         const el = document.getElementById('mobile-nav'), root = document.documentElement, z = parseFloat(getComputedStyle(root).getPropertyValue('--ui-scale')) || 1;
@@ -422,7 +431,7 @@ else await (async () => {
     const off = ctl.filter(([, g]) => !!g && g.top >= g.vh);
     ok(verdictOf(['the Settings popover', 'the Usage popup', 'the mini inbox'].every((k) => off.some(([n]) => n.startsWith(k)))),
       `⑫ L2 CONTROL — _publishUnder with the compact term dropped (the regular class's column writes ${dropped} = the screen + 4): ${off.map(([n, g]) => `${n.split(' (')[0]} at ${g.top} ≥ the screen's ${g.vh}`).join('; ') || 'none off the screen'} — off the screen, RED by name`, ctl);
-    await device(360, 740); await sleep(600); await settle(); await reset();
+    await device(360, 740); await drawnAt(); await settle(); await reset();
     // ── ⑪b «+» NAMES ITS MENU in every language (r7 W1 — the r6 acceptance: «+» was still titled «New session» while a tap opens the
     // create menu — a mouse's tooltip and a screen reader named the one act the tap no longer does): its DRAWN title and aria-label
     // in zh / ja / en are the menu's words (data-i18n-attr through the dictionaries), aria-haspopup «menu» ──
@@ -449,7 +458,7 @@ else await (async () => {
     await dress({ title: OWNER });
     console.log(`① the owner's bar (${lang})`);
     for (const vw of [360, 320]) {
-      await device(vw, 780); await sleep(400); await settle();
+      await device(vw, 780); await drawnAt(); await settle();
       const b = await bar();
       judgeBar(b, `${lang} ${vw} px`, { wantFolded: ['desktops', 'usage', 'gear'], titleFloorPx: vw === 320 ? 94 : null });
       ok(b.badges.length === 1 && b.badges[0].n === '31' && b.badges[0].seg === 'urgent', `${lang} ${vw} px: the one badge is the honest count 31 in the urgent colour (${b.badges[0]?.n} ${b.badges[0]?.seg} ${b.badges[0]?.bg})`, b.badges);
@@ -486,7 +495,7 @@ else await (async () => {
     if (lang === 'zh') {
       // a For-you change re-decides the bar through the product's own road (the owner's status route → the hub's broadcast → the
       // chip's repaint → the bar's watcher): the urgent ask resolved ⇒ ONE badge, 30, the high colour; reopened ⇒ 31, urgent again
-      await device(360, 780); await sleep(300); await settle();
+      await device(360, 780); await drawnAt(); await settle();
       const post = (id, status) => evalJs(`fetch('/api/user-todos/' + encodeURIComponent(${JSON.stringify(id)}), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify({ status }))} }).then((r) => r.status)`);
       const urgentId = await evalJs(`fetch('/api/user-todos').then((r) => r.json()).then((d) => ((d.todos || d).open || []).find((i) => i.urgency === 'urgent')?.id || null)`);
       await post(urgentId, 'done');
@@ -510,7 +519,7 @@ else await (async () => {
   const clear = () => evalJs(`document.querySelectorAll('.global-settings-popover, .context-menu').forEach((x) => x.remove()); true`);
   for (const mouse of [false, true]) {
     const how = mouse ? 'a mouse' : 'a finger';
-    await device(360, 780, { mouse }); await sleep(600); await settle(); await clear();
+    await device(360, 780, { mouse }); await drawnAt(); await settle(); await clear();
     const b = await bar();
     if (!ok(b.vc === 'compact' && gateOf(b.folded.includes('gear')) && verdictOf(b.ctl.some((c) => c.id === 'overflow')), `${how}: the compact bar at 360 px with ⚙ in the ⋯ (${b.vc}; folded ${b.folded})`, say(b))) continue;
     const seq = [];
@@ -532,7 +541,7 @@ else await (async () => {
 
   // ── ⑦ THE SLACK IS THE TITLE'S (r2): titles 0…0.5 px over the room ⚙ leaves ⇒ ⚙ folds, the title whole ──
   console.log('⑦ the slack is the title\'s');
-  await device(360, 780); await sleep(500); await settle();
+  await device(360, 780); await drawnAt(); await settle();
   await dress({ title: 'Notes' });
   {
     // 主开发's ruling (2026-11-13 09:33Z): ONE number on the compact class, always — its chip (49.9 px) is narrower than the five
@@ -542,7 +551,7 @@ else await (async () => {
     const b360 = await bar();
     ok(!b360.folded.length && gateOf(b360.title.whole) && b360.badges.length === 1, `the owner's bar with a short title at 360: NOTHING folds, the title whole — one number (主开发 09:33Z; it was «desktops + ring in the ⋯» with five) (${say(b360)})`, say(b360));
     let edge = null;
-    for (let vw = 359; vw >= 300 && !edge; vw--) { await device(vw, 780); await sleep(120); await settle(); const bb = await bar(); if (bb.folded.join() === 'desktops,usage') edge = vw; }
+    for (let vw = 359; vw >= 300 && !edge; vw--) { await device(vw, 780); await drawnAt(); await settle(); const bb = await bar(); if (bb.folded.join() === 'desktops,usage') edge = vw; }
     const b0 = await bar();
     ok(!!edge && b0.folded.join() === 'desktops,usage' && !b0.folded.includes('gear') && b0.badges.length === 1, `…its edge now lies at ${edge} px: ⚙ stands, desktops + ring in the ⋯ (${say(b0)})`, say(b0));
     const band = await evalJs(`(() => {
@@ -583,7 +592,7 @@ else await (async () => {
   // broadcasts. `on` false = an unlock from another client.
   const vault = (on) => evalJs(`fetch('/api/vault/state').then((r) => r.json()).then((st) => { const msg = { ...st, type: 'vault-state', state: '${on ? 'locked' : 'unlocked'}' };
     ${relayBroadcastJs(`msg`, "app.ws.globalHandlers")} return !!document.getElementById('mobile-nav-vault') === ${on ? 'true' : 'false'}; })`);
-  await device(600, 900); await sleep(500); await settle();
+  await device(600, 900); await drawnAt(); await settle();
   await dress({ title: '游戏' });
   ok(gateOf(await vault(true)) && verdictOf(await evalJs(`!!document.querySelector('#mobile-nav-gear.vault-locked > .vault-gear-mark')`)), '⑧ the lock\'s broadcast (the road another client\'s lock takes) draws the real lock chip beside For you and ⚙\'s red mark');
   await atRest('the lock drawn'); await settle();
@@ -600,7 +609,7 @@ else await (async () => {
     // desktops door alone in a ⋯, which ⑧'s give-back refuses: NOTHING folds at 600 (the pin encoded the five-number chip)
     ok(!b.folded.length && verdictOf(b.title.whole), `…the owner's title: NOTHING folds at 600, the title whole — one number (主开发 09:33Z; it was «TWO in the ⋯» with five) (${say(b)})`, say(b));
   }
-  await device(360, 780); await sleep(500); await settle();
+  await device(360, 780); await drawnAt(); await settle();
   {
     const b = await bar();
     judgeBar(b, '360 px, the vault locked', { wantFolded: ['desktops', 'usage', 'vault', 'gear'] });
@@ -628,7 +637,7 @@ else await (async () => {
     const icons = [...document.querySelectorAll('.mnav-more-menu .context-menu-item .mnav-more-icon')];
     return { navTop: f(nav.top), more: at(document.getElementById('mobile-nav-overflow')), gear: at(document.getElementById('mobile-nav-gear')), row: at(document.querySelector('.mnav-more-menu .context-menu-item[data-key="gear"] .mnav-more-icon')),
       labels: [...document.querySelectorAll('.mnav-more-menu .context-menu-item .mnav-more-label')].map((l) => f(l.getBoundingClientRect().left)), glyphs: icons.map((i) => f(i.firstElementChild ? i.firstElementChild.getBoundingClientRect().width : 0)), col: icons[0] ? f(icons[0].getBoundingClientRect().width) : 0 }; })()`;
-  await device(360, 780); await sleep(300); await settle(); await clear();
+  await device(360, 780); await drawnAt(); await settle(); await clear();
   {
     const red = await evalJs(RED), b = await bar(), l0 = await evalJs(LOUD);
     ok(gateOf(b.folded.includes('gear')) && gateOf(l0.gear.locked) && gateOf(l0.more.shown) && gateOf(l0.more.cls) && l0.more.color === red && gateOf(l0.more.mark?.svg) && l0.more.mark.w > 0 && l0.more.mark.color === red && l0.more.title === 'More — Vault locked',
@@ -702,7 +711,7 @@ else await (async () => {
     // a locked ⚙ press opens the unlock dialog first (lane vault-locked-loud) — the popover itself, opened by its own function
     ['the Settings popover', '.global-settings-popover', async () => { await evalJs(`(app._showGlobalSettings(document.getElementById('mobile-nav-gear')), true)`); await sleep(300); }],
   ];
-  await device(360, 780); await sleep(300); await dress({ title: OWNER }); await shut();
+  await device(360, 780); await drawnAt(); await dress({ title: OWNER }); await shut();
   await vault(true); await atRest('the lock drawn'); await settle();
   for (const [name, sel, open] of SURFACES) {
     await shut(); await settle();
@@ -766,7 +775,7 @@ else await (async () => {
     }
     await shutAll(); await vault(false); await atRest('the lock gone'); await settle();
   };
-  await device(360, 780); await sleep(300); await dress({ title: OWNER }); await shutAll();
+  await device(360, 780); await drawnAt(); await dress({ title: OWNER }); await shutAll();
   await roomRun('en');
   {
     // K1 — the Usage popup through the ⋯ row (its chip FOLDED): its inline room from the bar that holds the chip, never a zero rect
@@ -828,7 +837,7 @@ else await (async () => {
 
   // ── ⑩ A PRESS ENDS ON ITS ROW (r3 F2): the ⋯ PATCHED by key, its rows held still under a press ──
   console.log('⑩ a press ends on the row it began on');
-  await device(360, 780); await sleep(300); await dress({ title: OWNER }); await clear();
+  await device(360, 780); await drawnAt(); await dress({ title: OWNER }); await clear();
   // what a row's press RAN: ⚙'s door recorded (not opened), a chip's own click (the lock's unlock) by its id
   await evalJs(`(() => { window.__ran = []; window.__ranOn = true; app.__pgs = app._pressGlobalSettings; app._pressGlobalSettings = () => { window.__ran.push('settings'); };
     document.addEventListener('click', (e) => { const c = window.__ranOn && e.target && e.target.closest && e.target.closest('#mobile-nav > *'); if (c && c.id !== 'mobile-nav-overflow') window.__ran.push(c.id.replace('mobile-nav-', '')); }, true); return true; })()`);
@@ -848,7 +857,7 @@ else await (async () => {
   const closeAll = () => evalJs(`(() => { document.querySelector('#vault-unlock-dialog .vault-later')?.click(); document.querySelectorAll('.global-settings-popover, .context-menu').forEach((x) => x.remove()); document.querySelector('.usage-popup')?.classList.add('hidden'); return true; })()`); // the unlock dialog by its own 「稍后」
   for (const mouse of [false, true]) {
     const how = mouse ? 'a mouse' : 'a finger';
-    await device(360, 780, { mouse }); await sleep(500); await settle(); await closeAll();
+    await device(360, 780, { mouse }); await drawnAt(); await settle(); await closeAll();
     // a row INSERTED above: [desktops, usage, gear] — another client's lock lands mid-press
     await press('#mobile-nav-overflow', mouse); await sleep(200);
     const k0 = await evalJs(KEYS), p0 = await rowAt('gear');
@@ -867,7 +876,7 @@ else await (async () => {
     await closeAll(); await sleep(200); await settle();
   }
   // THE MENU IS PATCHED, NOT REBUILT: six fold changes with it open — the same node, the staying rows the same nodes, listeners flat
-  await device(360, 780); await sleep(500); await settle(); await closeAll();
+  await device(360, 780); await drawnAt(); await settle(); await closeAll();
   await tap('#mobile-nav-overflow'); await sleep(250);
   const keys0 = await evalJs(`(() => { window.__m0 = document.querySelector('.mnav-more-menu'); window.__r0 = Object.fromEntries([...window.__m0.children].map((e) => [e.dataset.key, e])); return Object.keys(window.__r0).join(','); })()`);
   const listeners = async (expr, depth) => { const o = (await cdp('Runtime.evaluate', { expression: expr })).result?.result; if (!o?.objectId) return -1; const r = await cdp('DOMDebugger.getEventListeners', { objectId: o.objectId, depth }); return r.result?.listeners ? r.result.listeners.length : -1; };
@@ -911,7 +920,7 @@ else await (async () => {
   const MENU_AT = `(() => { const m = document.querySelector('.mnav-more-menu'), nav = document.getElementById('mobile-nav').getBoundingClientRect(); return { keys: ${KEYS}, top: m ? Math.round(m.getBoundingClientRect().top) : null, navBottom: Math.round(nav.bottom), held: !!app._mobileNav._held }; })()`;
   /** a MOUSE pressed on «Settings», dragged off the menu and released there; then another client's lock */
   const dragOff = async () => {
-    await device(360, 780, { mouse: true }); await sleep(500); await settle(); await closeAll();
+    await device(360, 780, { mouse: true }); await drawnAt(); await settle(); await closeAll();
     await press('#mobile-nav-overflow', true); await sleep(250);
     const k = await evalJs(KEYS), p = await rowAt('gear'); await evalJs('window.__ran = []; true');
     await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
@@ -937,7 +946,7 @@ else await (async () => {
   }
   {
     // a finger's press CANCELLED (touchcancel) mid-change: the rows catch up at the cancel, the menu follows, nothing runs
-    await device(360, 780); await sleep(500); await settle(); await closeAll();
+    await device(360, 780); await drawnAt(); await settle(); await closeAll();
     await tap('#mobile-nav-overflow'); await sleep(250);
     const k = await evalJs(KEYS), p = await rowAt('gear'); await evalJs('window.__ran = []; true');
     await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); await sleep(40);
@@ -952,7 +961,7 @@ else await (async () => {
   {
     // a press on the ⋯ ITSELF while another client renames the title (440 px: the fold empties — ⚙ would slide under the finger)
     const onMore = async () => {
-      await device(440, 900); await sleep(400); await dress({ title: OWNER }); await closeAll();
+      await device(440, 900); await drawnAt(); await dress({ title: OWNER }); await closeAll();
       const b = await bar(), p = await centre('#mobile-nav-overflow');
       await evalJs(`(() => { window.__ran = []; window.__opened = 0; const nav = app._mobileNav, P = Object.getPrototypeOf(nav); nav._openMore = function () { window.__opened++; return P._openMore.call(this); }; return true; })()`);
       await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); await sleep(40);
@@ -979,7 +988,7 @@ else await (async () => {
 
   // ── ③ THE SHAPES (en) ──
   console.log('③ the shapes');
-  await device(430, 900); await sleep(300);
+  await device(430, 900); await drawnAt();
   await dress({ title: '游戏' });
   {
     const b = await bar(); console.log(`    430 px, a 2-character title: ${say(b)}`);
@@ -989,7 +998,7 @@ else await (async () => {
     ok(verdictOf(b.title.whole), `…the whole title shows (${b.title.w} ≥ ${b.title.fullW}, exactly)`, say(b));
     await shot('after-en-430-two-chars.png');
   }
-  await device(360, 780); await sleep(400); await settle();
+  await device(360, 780); await drawnAt(); await settle();
   {
     const b = await bar();
     judgeBar(b, '360 px, a 2-character title', { wantOne: false });
@@ -1002,15 +1011,15 @@ else await (async () => {
   // ── ⑤ THE TIERS ──
   console.log('⑤ the tiers');
   await dress({ title: OWNER });
-  await device(780, 360); await sleep(600); await settle();
+  await device(780, 360); await drawnAt(); await settle();
   {
     const b = await bar(); console.log(`    landscape: ${say(b)}`);
     ok(b.vc === 'regular' && !b.folded.length && !b.ctl.some((c) => c.id === 'overflow') && b.badges.length === 5 && verdictOf(b.badges.every((x) => !x.c.includes('mnav-one'))), `a rotation to landscape (the regular class): no fold, no ⋯, the five badges (${b.vc}; ${ids(b)}; ${b.badges.map((x) => x.n).join('/')})`, say(b));
     await shot('after-en-landscape.png');
   }
-  await device(360, 780); await sleep(600); await settle();
+  await device(360, 780); await drawnAt(); await settle();
   { const b = await bar(); judgeBar(b, 'back to portrait', { wantFolded: ['desktops', 'usage', 'gear'] }); }
-  await device(700, 1000); await sleep(600); await settle();
+  await device(700, 1000); await drawnAt(); await settle();
   {
     // 主开发 09:45Z, ruling 4's order (B): THE NAME'S READABLE MINIMUM WINS. In the tablet's 348 px column the five numbers
     // become ONE only when the name would fall under its readable minimum (the ladder's «badges» step, after «win»); with room
@@ -1039,7 +1048,7 @@ else await (async () => {
   }
   // ── ④ THE + ROAD ──
   console.log('④ the + road (LAW 3)');
-  await device(360, 780); await sleep(600); await settle();
+  await device(360, 780); await drawnAt(); await settle();
   await evalJs(`(() => { for (const id of [...app.wm.windows.keys()]) app.wm.requestClose(id); return true; })()`); await sleep(500);
   ok(verdictOf(await evalJs(`!document.getElementById('mobile-nav-files') || document.getElementById('mobile-nav-files').getClientRects().length === 0`)), 'the compact bar draws no #mobile-nav-files');
   // the sheet's 文件 row by its word (r3: with an explorer open a hint line rides under it)
@@ -1095,7 +1104,7 @@ else await (async () => {
     await device(360, 780); await load(lang); await explorerAt(deep);
     await evalJs(`app.phoneHome?.show?.(); true`); await sleep(300);
     for (const vw of [360, 320]) {
-      await device(vw, 780); await sleep(300); await settle(); await clear();
+      await device(vw, 780); await drawnAt(); await settle(); await clear();
       await longPress('#mobile-nav-new');
       const g = await evalJs(HINTGEO);
       ok(!!g && g.text === WORDS[lang]('vibespace') && g.node === 'vibespace' && gateOf(tailIn(g, 9)) && gateOf(headIn(g)) && !g.cut && verdictOf(g.said.every((x) => x.whole)),
@@ -1111,7 +1120,7 @@ else await (async () => {
     }
     if (lang !== 'zh') {
       // a name too long for any line: its START goes («…»), its end — the part a person knows — stays; the sentence's words whole
-      await device(360, 780); await sleep(300); await explorerAt(longLeaf);
+      await device(360, 780); await drawnAt(); await explorerAt(longLeaf);
       await evalJs(`app.phoneHome?.show?.(); true`); await sleep(300); await clear();
       await longPress('#mobile-nav-new');
       const g = await evalJs(HINTGEO), leaf = path.basename(longLeaf);
@@ -1133,7 +1142,7 @@ else await (async () => {
     await device(360, 780); await load(lang);
     for (const [what, dir] of [['Arabic', rtlAr], ['Hebrew', rtlHe]]) {
       await explorerAt(dir); await evalJs(`app.phoneHome?.show?.(); true`); await sleep(300);
-      await device(vw, 780); await sleep(300); await settle(); await clear();
+      await device(vw, 780); await drawnAt(); await settle(); await clear();
       await longPress('#mobile-nav-new');
       const g = await evalJs(HINTGEO), leaf = path.basename(dir);
       ok(!!g && g.node === leaf && gateOf(g.cut) && gateOf(tailIn(g, 12)) && !firstIn(g) && verdictOf(g.said.every((x) => x.whole)), `K3 ${lang} ${vw} px, a ${leaf.length}-character ${what} folder: cut where it BEGINS in reading order — its first character outside the box, its last 12 inside (${inside(g)}/${leaf.length} inside), the sentence's words whole`, g && { ...g, chars: g.chars.length });
@@ -1145,7 +1154,7 @@ else await (async () => {
         ok(!!g4 && gateOf(firstIn(g4)) && !tailIn(g4, 12), `K3 CONTROL — r4's box on the same row: the Arabic name's FIRST character inside, its last outside (${inside(g4)}/${leaf.length} inside — its END cut) — RED`, g4 && { ...g4, chars: g4.chars.length });
         await shot('before-ja-320-plus-files-rtl-r4.png');
       }
-      await clear(); await device(360, 780); await sleep(200);
+      await clear(); await device(360, 780); await drawnAt();
     }
   }
   // WHICH explorer it names (en, 360): two open ⇒ the one shown LAST; the only one on another desktop / minimized / a tab group's guest
