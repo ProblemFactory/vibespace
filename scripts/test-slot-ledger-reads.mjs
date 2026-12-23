@@ -129,6 +129,15 @@ const owedScene = (mod) => placed(async (P) => {
   R._cache = null;
   return { both, queued, after: R.all().map((r) => r.to).join(), owed: R._st.q.pending().length };
 });
+/** A LEDGER WITH NO FILE YET (B-54e3): read, then its first moves land: what the landing asks of the file on the loop */
+const firstScene = (mod) => placed(async (P) => {
+  seamed(mod);
+  const D = dir('first'), F = fileOf(D), W = new mod.SlotTransitions({ dataDir: D }), R = new mod.SlotTransitions({ dataDir: D });
+  const none = R.all().length; let reads = 0; const rf = fs.readFileSync;
+  fs.readFileSync = function (f, ...x) { if (String(f) === F) reads++; return rf.call(this, f, ...x); };
+  try { W.record(row('s1', null, 'a', 1000)); P.step(F); W.record(row('s1', 'a', 'b', 2000)); P.step(F); } finally { fs.readFileSync = rf; }
+  return { none, reads, lines: R._st.lines, owed: R._st.q.pending().length, eqFile: same(R.all(), fresh(D)) };
+});
 /** THE HELD LEDGER READS ITSELF AGAIN off the loop while one line stands on disk with its answer on its way and another is only queued */
 const heldScene = (mod) => placed(async (P) => {
   seamed(mod, { rungs: [5] });
@@ -173,6 +182,9 @@ const tornScene = (mod) => {
   ok(!judgeOwed(twice) && twice.both === 'a,b,b', 'RED — the copy that reads a queued line from the file as well holds the move twice', twice);
   ok(!judgeOwed(missed) && missed.queued === 'a,b', 'RED — the copy whose whole read knows no queue misses the newest move', missed);
 
+  const first = await firstScene(copyOf()), firstRed = await firstScene(copyOf(anchored(SRC, '    if (bytes < 0 && !failed) lines = 0;', '', 'no file: its lines not known'), 'lines-not-known'));
+  ok(first.none === 0 && first.reads === 0 && first.lines === 2 && first.owed === 0 && first.eqFile, 'a ledger read before it had a file: its first two moves land and the loop reads the file not once; its line count is known', first);
+  ok(firstRed.reads === 1 && firstRed.lines === 2, 'RED — its lines left unknown: the first landing reads the file whole on the loop', firstRed);
   const again = await heldScene(copyOf());
   const againRed = await heldScene(copyOf(anchored(anchored(SRC, 'if (!line || queued.has(line)) continue; lines++;', 'if (!line) continue; lines++;', 'the read again knows no queue (its file)'), '      for (const line of owed) rowIn(line, rows);\n      rows.sort', '      rows.sort', 'the read again knows no queue'), 'again-no-queue'));
   ok(again.held === 'ELEDGERHELD' && again.got === 'a,b,c', 'a ledger held by a failed read reads itself again off the loop with the queued lines in it, each once', again);

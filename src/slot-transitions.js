@@ -226,6 +226,7 @@ class SlotTransitions {
       }
     } catch (e) { if (e && e.code === MR.CODE) throw e; MR.absentOr(e, this.archiveDir); if (!failed && e && e.code !== 'ENOENT') failed = { file: 'archive', code: e.code || 'EREAD' }; }
     eat(this.file, true);
+    if (bytes < 0 && !failed) lines = 0;   // B-54e3: no file yet, so no line in it — left «not known», the landing of the first move read the file whole on the loop to count them
     if (failed) { this._hold(failed); throw heldError(st.held); }
     for (const line of owed) rowIn(line, rows);
     rows.sort((a, b) => a.at - b.at);
