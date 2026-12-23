@@ -5,6 +5,7 @@
 // result — the same result column (src/transcript-folds.js), run in the agent's own process — as the hub's slab draws it. Its laws, each
 // with its leg and its red:
 //   §1 THE WORD: the agent names 'gap-results'; the hub asks results only of an agent that names it (an older agent is asked as today)
+//   §1b THE PAGE READ DOWNWARD (主开发 r16099): the agent hears the same words the hub's own read hears, and cuts and names its page alike
 //   §2 ONE WAIT: the page's own wait handed down to the agent, inside the transcript op's stall bound (30 s, less the way back)
 //   §3 CAUSES BY NAME: a refusal of the machine's read comes back as its cause; «device unreachable» only where the machine was not reached
 //   §4 THE MACHINE's MEMORY: the column in the agent's folds, under the device's 32 MiB, paged by the device's page; measured bytes
@@ -58,7 +59,7 @@ const serviceOf = (T, hosts = null) => T.createTranscriptService({ activeSession
 // ── the scenes (made-up ids keep the minted shapes) ──
 const T0 = Date.UTC(2026, 11, 9, 9), iso = (k) => new Date(T0 + k * 1000).toISOString();
 const U = (n) => `e5e50000-0000-4000-8000-${(0x300000 + n).toString(16).padStart(12, '0')}`;
-const SIDS = { a: 'e5e50000-0000-4000-8000-0000000c0001', big: 'e5e50000-0000-4000-8000-0000000c0002', red: 'e5e50000-0000-4000-8000-0000000c0003', redg: 'e5e50000-0000-4000-8000-0000000c0004', other: 'e5e50000-0000-4000-8000-0000000c00aa', six: 'e5e50000-0000-4000-8000-0000000c0006', gone: 'e5e50000-0000-4000-8000-0000000c00ff', m1: 'e5e50000-0000-4000-8000-0000000c0011', m2: 'e5e50000-0000-4000-8000-0000000c0012', five: 'e5e50000-0000-4000-8000-0000000c0005' };
+const SIDS = { a: 'e5e50000-0000-4000-8000-0000000c0001', down: 'e5e50000-0000-4000-8000-0000000c0021', big: 'e5e50000-0000-4000-8000-0000000c0002', red: 'e5e50000-0000-4000-8000-0000000c0003', redg: 'e5e50000-0000-4000-8000-0000000c0004', other: 'e5e50000-0000-4000-8000-0000000c00aa', six: 'e5e50000-0000-4000-8000-0000000c0006', gone: 'e5e50000-0000-4000-8000-0000000c00ff', m1: 'e5e50000-0000-4000-8000-0000000c0011', m2: 'e5e50000-0000-4000-8000-0000000c0012', five: 'e5e50000-0000-4000-8000-0000000c0005' };
 const HOST = 'h-slabdev';
 const refOf = (sid, host = HOST) => ({ backend: 'claude', sessionId: sid, cwd: CWD, ...(host ? { host } : {}) });
 function maker(sid) {
@@ -66,12 +67,13 @@ function maker(sid) {
   let n = 0, m = 0, prev = null;
   const put = (o, name) => { if (name) mark[name] = recs.length; recs.push(o); if (o.uuid) prev = o.uuid; return recs.length - 1; };
   const base = () => ({ parentUuid: prev, isSidechain: false, uuid: U(++n), timestamp: iso(n), sessionId: sid });
-  const said = (block, name) => put({ ...base(), type: 'assistant', message: { id: `msg_e5${String(++m).padStart(10, '0')}`, type: 'message', role: 'assistant', model: 'claude-sonnet-4-5', content: [block] } }, name);
+  const said = (block, name, mid = `msg_e5${String(++m).padStart(10, '0')}`) => put({ ...base(), type: 'assistant', message: { id: mid, type: 'message', role: 'assistant', model: 'claude-sonnet-4-5', content: [block] } }, name);
   return {
     recs, mark,
     person: (t, name) => put({ ...base(), type: 'user', message: { role: 'user', content: t } }, name),
     text: (t, name) => said({ type: 'text', text: t }, name),
     call: (id, cmd, name) => said({ type: 'tool_use', id, name: 'Bash', input: { command: cmd } }, name),
+    part: (mid, block, name) => said(block, name, mid),   // one of several records of ONE message
     result: (id, t, name) => put({ ...base(), type: 'user', message: { role: 'user', content: [{ tool_use_id: id, type: 'tool_result', content: t }] } }, name),
   };
 }
@@ -132,6 +134,30 @@ await leg('§1', async () => {
   ok(TS_SRC.includes('      if (capParams && caps.includes(capParams.cap)) { params = { ...(params || {}), ...capParams.params }; named = true; }') && TS_SRC.includes("results ? { cap: 'gap-results', params: { results: 1, waitMs: deviceWaitOf(rangeWaitMs) }, late: 'range-not-ready' } : null);")
     && /capabilities: \[[^\]]*'gap-results'/.test(AG_SRC) && AG_SRC.includes("else if (m === 'gapSlab') result = await svc.gapSlabHere(ref, msg.params || {});"),
     'THE CAPABILITY GATE: the hub adds `results` to its slab ask only where the agent\'s hello-ack names gap-results; the agent answers its slab by the shared module (gapSlabHere)');
+});
+
+console.log('§1b THE PAGE READ DOWNWARD ON A MACHINE (主开发 r16099): the agent hears the same words as the hub\'s own read');
+await leg('§1b', async () => {
+  // lines: 0 p · 1 text · 2 p · 3 thinking, 4 call, [5 its result], 6 thinking, 7 text of ONE message · 8 p · 9 text
+  const c = maker(SIDS.down), M = 'msg_e5down000001', CALL = 'toolu_01E5d00000000000000001';
+  c.person('first ask', 'p1'); c.text('a first answer'); c.person('second ask', 'p2');
+  c.part(M, { type: 'thinking', thinking: 'first the folder' }, 'begins'); c.part(M, { type: 'tool_use', id: CALL, name: 'Bash', input: { command: 'pwd' } }); c.result(CALL, '/home/e5');
+  c.part(M, { type: 'thinking', thinking: 'now the answer' }); c.part(M, { type: 'text', text: 'the folder is /home/e5' }, 'inside');
+  c.person('third ask', 'p3'); c.text('a last answer');
+  const fp = writeScene(SIDS.down, c.recs), total = c.recs.length, ref = refOf(SIDS.down), own = serviceOf(TSM), asks = { 'the message begins here': [c.mark.begins, total, true], 'goes on inside it': [c.mark.inside, total, true], 'a jump set down inside it': [c.mark.inside, total, false], 'asked to end inside it': [0, c.mark.inside, false] };
+  const view = (r) => ({ from: r.fromLine, to: r.toLine, cards: (r.messages || []).map((x) => ({ id: x.id, role: x.role, content: x.content })) }), ids = (v) => v.cards.map((x) => x.id);
+  const read = async (S, r, file, [from, to, follows]) => view(await S.gapSlabAt(r, file, from, to, { prefix: 'gap', snapEnd: true, follows, totalLines: total }));
+  const mc = machine(null), H = hubOver(TSM, mc), g = await H.gapInfo(ref), near = {}, there = {};
+  for (const [name, x] of Object.entries(asks)) { near[name] = await read(own, refOf(SIDS.down, null), fp, x); there[name] = await read(H, ref, g.fp, x); }
+  const sent = mc.seen.filter((x) => x.m === 'gapSlab').map((x) => x.p), begins = near['the message begins here'], inside = near['goes on inside it'], jump = near['a jump set down inside it'], ends = near['asked to end inside it'];
+  ok(begins.from === c.mark.begins && ids(begins).includes(`gap:m:${M}`) && inside.from === c.mark.inside && ids(inside)[0] === `gap:m:${M}@L${c.mark.inside}` && jump.from === c.mark.p3 && ends.to === c.mark.inside - 1,
+    'the scene stands on the hub\'s own read: a message that begins the page stays under its own ids, the rest of one is kept under the exit\'s id, a jump leaves it to the page above, a page asked to end inside it ends before it', { begins: ids(begins), inside: ids(inside), jump, ends: ends.to });
+  ok(J(there) === J(near), 'the machine\'s agent, asked with the downward page\'s three words, answers the same lines, the same ids and the same cards as the hub\'s own read of that file', Object.fromEntries(Object.keys(asks).map((k) => [k, { there: [there[k].from, there[k].to, ...ids(there[k])], near: [near[k].from, near[k].to, ...ids(near[k])] }])));
+  ok(sent.length === 4 && sent.every((p) => p.snap === 1 && p.snapEnd === 1 && p.totalLines === total) && sent.map((p) => p.follows ?? 0).join() === '1,1,0,0', 'each ask carried the words to the machine: the end cut at a message, the file\'s length, and «goes on from the page above» only where the page said it', sent);
+  // the agent's own answer in this process: as it stands, and one that does not hear the word
+  const agent = async (T) => view(await serviceOf(T).gapSlabHere(refOf(SIDS.down, null), sent[1]));
+  const hears = await agent(TSM), deaf = await agent(loadAt(TS_PATH, anchored(TS_SRC, 'follows: !!p.follows, ', '', 'an agent that does not hear the word')));
+  ok(J(hears) === J(inside) && deaf.from === c.mark.p3 && !ids(deaf).some((id) => id.includes(M)), 'RED CONTROL — an agent that does not hear the word skips the rest of the message: it stands on no page', { hears: ids(hears), deaf: [deaf.from, ...ids(deaf)] });
 });
 
 console.log('§2 ONE WAIT (r10681 law 2): the page\'s wait handed down, inside the transcript op\'s stall bound');
@@ -235,7 +261,8 @@ await leg('§3c', async () => {
   ok(lost === 'transcript-op-link-lost' && hubLost === 'device-unreachable', `a link lost after the ack ends the op at once by its code (${lost}), and the page reads «device unreachable» (${hubLost})`);
   ok(lostRed === 'still waiting', `RED CONTROL — no end on a lost link (this tip): the op still waits for the stall's thirty seconds (${lostRed})`);
   // R3: THE SENT-ROWS ROAD — the first answer names an id it was not handed (one with rows here, of this machine), the hub asks again:
-  // the second ask is handed what is LEFT of the page's wait (the first took a placed 120 ms)
+  // the second ask is handed what is LEFT of the page's wait (the first took a placed 120 ms; the product reads its own clock, on which a timer of
+  // 120 ms may stand as 119: that one millisecond is allowed, 主开发 r16099)
   const SPm = require(path.join(REPO, 'src/sent-provenance.js'));
   const handle = (await hubOver(TSM, machine(null)).gapInfo(refOf(SIDS.a))).fp;
   const secondAsk = async (T) => {
@@ -252,7 +279,7 @@ await leg('§3c', async () => {
     return waits;
   };
   const w = await secondAsk(TSM), wr = await secondAsk(loadAt(TS_PATH, anchored(TS_SRC, "      const left = named && Number(params && params.waitMs) > 0 ? { waitMs: Math.max(1, Number(params.waitMs) - (Date.now() - t0)) } : {};\n", "      const left = {};\n", 'the whole wait again (this tip)')));
-  ok(w.length === 2 && w[0] === 5000 && w[1] > 0 && w[1] <= 5000 - 120, `on the sent-rows road the second ask is handed what is LEFT of the page's wait (${w.join(' then ')} ms; the first answer took 120)`, w);
+  ok(w.length === 2 && w[0] === 5000 && w[1] > 0 && w[1] <= 5000 - 119, `on the sent-rows road the second ask is handed what is LEFT of the page's wait (${w.join(' then ')} ms; the first answer took 120)`, w);
   ok(wr.length === 2 && wr[1] === 5000, `RED CONTROL — the whole wait again on the second ask (this tip): two handed waits back to back (${wr.join(' then ')} ms)`, wr);
 });
 

@@ -234,6 +234,18 @@ console.log('§3 parity: the resident + every older slab = the whole conversion'
   ok(deaf.line === 8 && near.line === 7 && near.ids[0] === 'S:m:msg_woven' && all.includes(near.ids[0]), 'RED (the page\'s word not read): the rest of the message is on no page; RED (the nearest record asked, whatever it is): a jump keeps it under the id of the message\'s first part, which the older page then drops', JSON.stringify({ deaf, near }));
   const said = [[read('src/lib/chat-view-seek.js'), '&startLine=${this._gapCursorDown}&count=2000&whole=1${this._gapSidQ()}${this._atQ()}&follows=1'], [read('src/routes/sessions.js'), "follows: req.query.follows === '1'"], [TS, '...(follows ? { follows: 1 } : {})'], [TS, 'follows: !!p.follows']].map(([s, x]) => s.split(x).length - 1);
   ok(said.every((x) => x === 1), 'the word goes from the page that reads on downward, by the route, to the hub\'s own read and to a paired machine\'s', said.join());
+  // NOT KNOWN (主开发 r16099): no part of any message in the 1,024 lines above the page, a helper's long work lies there. The answer is «yes», whether the
+  // message went on there or begins here: read on downward it stays under the exit's ids, after a jump the older page brings it. Neither ask loses a card
+  const helper = Array.from({ length: 1030 }, (_, i) => userRec(i, { isSidechain: true, message: { role: 'user', content: `a helper's line ${i}` } })), [f0, f1, f2] = message('msg_far', 3, { tools: false }), at = 2 + helper.length;
+  const tailRows = () => [userRec('behind'), ...message('msg_behind', 2, { tools: false })], far = [userRec('far'), f0, ...helper, f1, f2, ...tailRows()], fresh = [userRec('old'), ...message('msg_old', 1), ...helper, ...message('msg_fresh', 2, { tools: false }), ...tailRows()];
+  const unknown = async (S, list) => {
+    const file = writeT(list), whole = idsOf(convert('S', fileRecs(file).filter((r) => !r.isSidechain))), behind = idsOf(convert('S', list.slice(at + 2))), ask = (a, b, o) => S.gapSlabAt(REF, file, a, b, { prefix: 'S', totalLines: list.length, ...o });
+    const on = await ask(at, list.length, { snapEnd: true, follows: true }), jump = await ask(at, list.length, { snapEnd: true }), older = await ask(0, jump.fromLine), onIds = idsOf(on.messages), both = [...idsOf(older.messages), ...idsOf(jump.messages)];
+    return { on: on.fromLine, kept: onIds.length === behind.length + idsOf(convert('S', list.slice(at, at + 2))).length && JSON.stringify(onIds.slice(-behind.length)) === JSON.stringify(behind) && onIds.slice(0, -behind.length).every((id) => id.includes(`@L${at}`)), jump: jump.fromLine, joined: JSON.stringify(both) === JSON.stringify(whole), twice: both.length - new Set(both).size };
+  };
+  const u1 = await unknown(svc, far), u2 = await unknown(svc, fresh), guessed = await unknown(copyOf('      if (!from) return false;\n    }\n    return true;\n', '      if (!from) return false;\n    }\n    return false;\n', 'not-known-is-no'), far);
+  ok([u1, u2].every((u) => u.on === at && u.kept && u.jump === at + 2 && u.joined && u.twice === 0), 'no part of a message within the second look: the page that reads on keeps every card of it under the exit\'s ids, and a jump\'s page with the older one above it holds the whole conversion\'s cards, none missing, none twice', JSON.stringify({ u1, u2 }));
+  ok(!guessed.kept && guessed.jump === at && !guessed.joined && guessed.twice > 0, 'RED (not known read as «it begins here»): a message that had begun above the look stands under the id of its first part, which the older page wears too', JSON.stringify(guessed));
 }
 
 console.log('§4 one id form');
