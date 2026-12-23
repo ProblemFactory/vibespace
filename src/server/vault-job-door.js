@@ -253,7 +253,7 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
         // B-0b6d: a user name (the plan's `kept`, its kind read again HERE) is never masked ⇒ no floor; a plan whose `kept` no longer
         // matches the entry's kind starts nothing (the spec already told the wrapper which values it masks)
         const now = entryOf({ store: 'secrets', field: 'secret', entry: r.entry }), keptNow = !!(now && now.kept === true);
-        if (!VJ.storedBy(r.until, now && now.at)) return refusal('use_not_granted', r.name);   // stored anew since the verdict, under an id the job's conversation has no more
+        if (!VJ.storedBy(r.until, now && now.at)) return { ...refusal('use_not_granted', r.name), words: VJ.WORDS.stored_later };   // stored anew since the verdict, under an id the job's conversation has no more
         if ((r.kept === true) !== keptNow) return refusal('entry_kind_changed', r.name);   // either way: the spec already told the wrapper
         if (!keptNow && got.value.length < VR.MIN_MASK_BYTES) return refusal('entry_too_short_to_mask', r.name);
       }

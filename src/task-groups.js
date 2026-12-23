@@ -3613,11 +3613,11 @@ class TaskGroupManager {
   /** …and that name as a bare id, for the doors that look for the owner's LIVE session (groups-hold ownerNow): the old id opened again is not it */
   ownerIdNow(cid, owner = null) { const keys = [], end = `:${cid}`, map = this._state.later || {}; for (const k in map) if ((k === cid || k.endsWith(end)) && conversationOf(k) === cid) keys.push(k); return this._ownerId(cid, keys, ownerSince(owner)); }
   _ownerId(cid, keys, since) { return keys && keys.length ? conversationOf(this.ownerNames(keys, since)[0]) : cid; }
-  /** …the same of a whole list ([{ id, at }] → [{ id: what it is called now, at: since when, by: the changes it went through, [[id, until when the one before it lasted]] }], in that order; `at` as asked, and no `by`, where it has its name still): what
+  /** …the same of a whole list ([{ id, at }] → [{ id: what it is called now, at: since when, by: the changes it went through, [[id, when the one before it ended: where no record says when, the EARLIEST it can have been]] }], in that order; `at` as asked, and no `by`, where it has its name still): what
    *  is kept in mind is gone through once, not once an ask */
   ownersNow(list) {
     const map = this._state.later || {}, by = new Map(); for (const k in map) { const c = conversationOf(k), had = by.get(c); if (had) had.push(k); else by.set(c, [k]); }
-    return list.map(({ id, at }) => { const since = Number(at) || 0, to = (by.get(id) || []).map((k) => [k, ...laterSince(map, k, since)]).find(([k, name]) => name !== k); return to ? { id: conversationOf(to[1]), at: to[2], by: to[3].map(([k, t, until]) => [conversationOf(k), until || t]) } : { id, at: since }; });
+    return list.map(({ id, at }) => { const since = Number(at) || 0, to = (by.get(id) || []).map((k) => [k, ...laterSince(map, k, since)]).find(([k, name]) => name !== k); return to ? { id: conversationOf(to[1]), at: to[2], by: to[3].map(([k, t]) => [conversationOf(k), t]) } : { id, at: since }; });
   }
   ownerIdsNow(list) { return this.ownersNow(list).map((o) => o.id); }
   /** …an id change is kept there → was it news (a `webui:<id>` is no such name) */

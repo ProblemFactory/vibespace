@@ -74,6 +74,7 @@ const WORDS = Object.freeze({
   vault_bad_ref: 'a --vault reference is vault://secrets/secret:<id>/secret or vault://agent:<conversation>/<name> — `vibespace-vault list` prints the ones this conversation may use',
   entry_not_for_jobs: 'a Background Work job may use a key stored for agents (vault://secrets/secret:…) or one its own conversation stored (vault://agent:…) — never a sign-in, a pairing, a channel or a store key',
   use_not_granted: 'that entry belongs to another conversation — a job uses its own conversation\'s entries, or a key stored for agents',
+  stored_later: 'that entry stands under an id this job\'s conversation had before, and nothing shows that it was stored while the conversation still had it, so it may be another conversation\'s — store the value again from this conversation, and make the job with the reference that gives',   // said for use_not_granted (r16643)
   entry_unknown: 'the vault holds no such entry (deleted?) — `vibespace-vault list` names what exists',
   entry_unreadable: 'the vault could not open that entry — the job was not started',
   entry_too_short_to_mask: VR.WORDS.entry_too_short_to_mask,
@@ -186,7 +187,7 @@ function verdictOf(job, { state, entryOf = () => null, rowsFor = () => [] } = {}
     if (!f.ok) return { ...f, key: r.name };
     const e = entryOf(f.ref);
     if (!e) return refuse('entry_unknown', { key: r.name });
-    if (!storedBy(f.until, e.at)) return refuse('use_not_granted', { key: r.name });
+    if (!storedBy(f.until, e.at)) return refuse('use_not_granted', { key: r.name, words: WORDS.stored_later });
     const by = f.family === 'own' && e.prov !== 'minted' ? 'own' : approvedBy(rowsFor(f.ref.id), { keys, jobIds }) ? 'grant' : null;
     if (!by) { missing.push(r.name); continue; }
     out.push(Object.freeze({ name: r.name, ref: f.ref.ref, id: f.ref.id, entry: f.ref.entry, by, ...(e.kept === true ? { kept: true } : {}), ...(f.until !== undefined ? { until: f.until } : {}) }));   // B-0b6d: a user name (entryOf's `kept`, its kind's) rides the plan

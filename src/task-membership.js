@@ -198,8 +198,8 @@ function ownerIds(owner) {
   const o = owner || {};
   return [o.conversation && o.conversation.id, ...(Array.isArray(o.was) ? o.was : []).slice().reverse()].filter((x, i, l) => typeof x === 'string' && x !== '' && l.indexOf(x) === i);
 }
-/** until when that conversation was called `id` (its owner's record beside `was`: `wasAt`); Infinity: it is called so now; 0: its record does not say. What is stored under an
- *  earlier id AFTER that is not its own: the old id was opened again, as a conversation of its own */
+/** until when that conversation was called `id` (its owner's record beside `was`: `wasAt`; a change the update learned from the records: the earliest it can have been); Infinity:
+ *  it is called so now; 0: its record does not say. What is stored under an earlier id AFTER that is not shown to be its own: the old id was opened again, as a conversation of its own */
 function ownerUntil(owner, id) {
   const o = owner || {}; if (o.conversation && o.conversation.id === id) return Infinity;
   const i = Array.isArray(o.was) ? o.was.indexOf(id) : -1; return i >= 0 && Array.isArray(o.wasAt) ? Number(o.wasAt[i]) || 0 : 0;
@@ -246,13 +246,13 @@ function noticeNames(cid, notice, job, parent = null) {
     return ids.size === 1 ? its[0] : ids.has(byTime.id) || !ids.has(cid) ? byTime : its.find((x) => x.id === cid);
   } };
 }
-/** the conversation called `from` is called `to` since `at` (`until`: it was `from` until some time before THIS, where the time itself is not known: laterSeed); `map` is written → was
+/** the conversation called `from` is called `to` since `at` (`until`: where that time is not known, the latest it can have been: laterSeed); `map` is written → was
  *  that news (told twice is none, unless it had come back to `from` meanwhile) */
 function laterMove(map, from, to, at, until = 0) {
   if (from === to || ![from, to].every((k) => leftKey(k) && !k.startsWith('webui:')) || !Number.isFinite(at)) return false;
   const had = laterOf(map, from), last = had[had.length - 1];
   if (last && last[0] === to && laterName(map, to, last[1]) !== from) return false;
-  map[from] = [...had, until > at ? [to, at, until] : [to, at]].sort((a, b) => a[1] - b[1]); return true;
+  map[from] = [...had, until ? [to, at, Math.max(at, until)] : [to, at]].sort((a, b) => a[1] - b[1]); return true;
 }
 /** the bound: the changes of longest ago go → how many */
 function laterBound(map) {
@@ -262,7 +262,7 @@ function laterBound(map) {
 }
 /** what the conversation that `key` named in a session begun at `since` is called now: the first change after that, then the first after THAT one (0: from the first on) */
 const laterName = (map, key, since = 0) => laterSince(map, key, since)[0];
-/** …and since when → [name, time, the changes it went through: [[name, time, until when the name before it lasted at the latest: laterSeed's alone]], the last one's among them] (`since` and none where it has its name still) */
+/** …and since when → [name, time, the changes it went through: [[name, time, the latest it can have been: laterSeed's alone]], the last one's among them] (`since` and none where it has its name still) */
 function laterSince(map, key, since = 0) {
   const met = new Set(); let now = key, t = Number.isFinite(since) ? since : 0;
   for (;;) { const e = laterOf(map, now).find((x) => x[1] >= t && !met.has(x)); if (!e) return [now, t, [...met]]; met.add(e); [now, t] = e; }
@@ -270,7 +270,9 @@ function laterSince(map, key, since = 0) {
 /** …and the ids that changed before this was kept: every record says which ones its conversation was copied from (`was`), and when its session began (`at`): the change
  *  came after that, and before any later session of the old id. An old id that a session begun BEFORE it still has is an original that lives on beside its
  *  copy; one that a list still holds, where the new one is not and was not started, is a member by itself (`groups` = [{ id, sessions }]). WHEN the id changed no record says:
- *  not before its session began, and by `learned` (now), or by the first later session of the old id: that is kept beside it → { map: a new one, moved } */
+ *  not before its session began, and by `learned` (now), or by the first later session of the old id: that is kept beside it, and says how long nobody knows whose
+ *  the old id was. No door takes it for the end of that name: the old id opened again, or an original that ran on beside its copy, and ended before this leaves no
+ *  record (its file goes with its session), so what was kept under the old id by then is not shown to be the copy's (主开发 r16643) → { map: a new one, moved } */
 function laterSeed(map, records, groups = [], learned = 0) {
   const out = { ...(map || {}) }, own = new Map(), lists = groups.map((g) => ({ id: g.id, ids: new Set((Array.isArray(g.sessions) ? g.sessions : []).map(conversationOf)) })); let moved = false;
   for (const r of records) if (r && r.key) { const c = conversationOf(r.key), at = r.at || 0; if (!own.has(c) || at < own.get(c)) own.set(c, at); }
