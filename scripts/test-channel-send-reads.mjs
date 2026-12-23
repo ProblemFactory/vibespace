@@ -347,19 +347,19 @@ console.log('④ «could not be read» is not «not there»');
 console.log('⑤ the words stay in the box');
 {
   // the REAL handler of the window's Send, over a box that is no element
-  const WIN = read('src/lib/channel-window.js'), OPEN = '      sendBtn.onclick = async () => {\n', at = WIN.indexOf(OPEN), end = WIN.indexOf('\n      };\n', at);
+  const WIN = read('src/lib/channel-window.js'), OPEN = '      sendBtn.onclick = async () => {\n', bodyOf = (src) => { const at = src.indexOf(OPEN), end = src.indexOf('\n      };\n', at); return at > 0 && end > at ? src.slice(at + OPEN.length, end) : ''; };   // of the text it is handed: an edited copy ends elsewhere
   const KEPT = "        if (st === 'failed') { showToast(t('The channel refused the send: {error}', { error: (r2.proposal && r2.proposal.reason) || '' }), { type: 'error' }); return; }\n";
   const press = async (src, answer) => {
     const S = { ta: { value: 'made-up words', _autosize: { fit() {} } }, cf: null, sendBtn: {}, quoteTarget: { vid: 'q1' }, heldDraft: 'made-up words', toasts: [], comp: { querySelector: () => null, prepend() {} }, allBox: null, adapterId: A, convId: ROOM, direct: true, wakes: false, P,
       t: (s) => s, fetchJson: async () => answer, routeErrorText: (r) => String((r && r.error) || ''), drawQuote() {}, reasonLabel: String, composeReceiptText: () => '', composeMissed: () => [] };
     S.showToast = (s) => S.toasts.push(String(s));
     const scope = new Proxy(S, { has: () => true, get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : globalThis[k]), set: (o, k, v) => { o[k] = v; return true; } });
-    await new Function('scope', `with (scope) { return (async () => {${src.slice(at + OPEN.length, end)}\n})(); }`)(scope);
+    await new Function('scope', `with (scope) { return (async () => {${bodyOf(src)}\n})(); }`)(scope);
     return { words: S.ta.value, quote: !!S.quoteTarget, toasts: S.toasts.length };
   };
   const ANSWERS = { refused: { error: 'could not be read', code: UNREAD }, failed: { proposal: { state: 'failed', reason: 'refused' } }, sent: { proposal: { state: 'sent' } } };
   const g = Object.fromEntries(await Promise.all(Object.entries(ANSWERS).map(async ([k, x]) => [k, await press(WIN, x)])));
-  ok(at > 0 && end > at && g.sent.words === '' && !g.sent.quote, 'CONTROL: a reply that went empties the box', g.sent);
+  ok(!!bodyOf(WIN) && g.sent.words === '' && !g.sent.quote, 'CONTROL: a reply that went empties the box', g.sent);
   ok(g.refused.words === 'made-up words' && g.refused.quote && g.refused.toasts === 1 && g.failed.words === 'made-up words' && g.failed.quote && g.failed.toasts === 1, 'refused with nothing made, or refused after its row stood: the words and the quote stay, and the reason is said', g);
   const red = await press(anchored(WIN, KEPT, '', 'the box emptied'), ANSWERS.failed);
   ok(red.words === '', 'RED, as released: a reply that failed after its row stood takes the words with it', red);
