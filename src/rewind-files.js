@@ -52,7 +52,7 @@
 // src/rewind-cut.js (PURE: what starts a turn).
 
 const DOOR = require('./rewind-door.js');
-const { startsATurn } = require('./rewind-cut.js');
+const { startsATurn, isSummary } = require('./rewind-cut.js');
 
 const CHOICES = Object.freeze(['conversation', 'files', 'both']);
 const CONVERSATION_ONLY = Object.freeze(['conversation']);
@@ -247,7 +247,7 @@ const isAbsPath = (p) => typeof p === 'string' && (p.startsWith('/') || /^[A-Za-
  *  helper: a tool that starts a helper (HELPER_TOOLS) has a call or a result anywhere in them (r1247), before: [path the agent
  *  edited BEFORE the target, whatever the edit's status (r1247)], byPath: {path: {at: the newest successful result's
  *  `resultAt`, count: the edits after the target that may have written (a success, or a call with no result yet), turnsAfter:
- *  the turn starts between the target and the newest, refused: an edit of it after the target was refused (the file changed
+ *  the turn starts between the target and the newest (a compaction's summary starts none), refused: an edit of it after the target was refused (the file changed
  *  under the agent)}}} */
 // r1307: + `cli` (the conversation's program: `tableRead` only for one the table was read for), `unknownTool` (the first name
 // the table does not know), a typed command not proven built in sets `helper`; every path in its lexical form (normPath)
@@ -282,7 +282,7 @@ function editsFromMessages(messages, { targetId, whole = false, cli = null, skil
       for (const b of blocks(m)) { const p = editOf(b); if (p) before.add(p); }
       continue;
     }
-    if (startsATurn(m)) { turn++; continue; }
+    if (startsATurn(m)) { if (!isSummary(m)) turn++; continue; }   // a compaction's summary is no turn, as for the plan and the cut (主开发 r16838)
     for (const b of blocks(m)) {
       const p = editOf(b);
       if (!p) continue;

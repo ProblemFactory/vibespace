@@ -29,7 +29,7 @@
  * LAW 4, THE CARD KINDS: `kindOf` classes every card's key — FILE-BACKED (m:, u:, t:, a frame-stamped h:) or HUB-ONLY (s<seq>, an h:
  * with no record uuid, the fixed ids of the hub's own makers) — and test-card-lines holds every minting site to a row.
  */
-const { cutOf, isPersonPrompt } = require('../rewind-cut.js');
+const { cutOf, isPersonPrompt, isSummary } = require('../rewind-cut.js');
 const HOMES = require('../card-homes.js');
 const { placeId } = require('../history-seam.js');
 const { rewoundByRecord } = require('../rewind-ops.js');
@@ -837,7 +837,7 @@ function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', go
   if (!mm) return { messages: cards, ...(wentAway(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
   if (!Array.isArray(cards) || !mm.constructor.CARD_UUID) return { messages: cards };
   const due = require('../normalizers.js').drawDues(mm, duesAt(mm, end, (pos) => pos <= to && (pos > from || (pos === 0 && from === 0))), backend);
-  const pairs = [...HOMES.layIn(cards, due, { presses: mm._rewindPresses || [], person: isPersonPrompt }), ...(to > end ? HOMES.layHeld(cards, mm.messages, { head: from <= end }) : [])];
+  const pairs = [...HOMES.layIn(cards, due, { presses: mm._rewindPresses || [], person: isPersonPrompt, summary: isSummary }), ...(to > end ? HOMES.layHeld(cards, mm.messages, { head: from <= end }) : [])];
   return { messages: HOMES.putIn(cards, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };
 }
 /** THE SEARCH reads them too (`page`: one page of its answer, changed in place): a hit under the last line above the card, so that the jump to it

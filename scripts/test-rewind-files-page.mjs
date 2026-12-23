@@ -250,15 +250,21 @@ const dryAnswer = (q, over = {}) => q.match({ type: 'rewind-result', sessionId: 
     && !/Files on disk are not rolled back/.test(fc[1].message) && fc[1].extra.innerText.includes(t('changed since the agent\'s last edit')),
     '② THE FILES FACT ON: the files dry run beside tier one\'s; the files confirm — its radio group of the server\'s choices, ITS default checked, each file\'s state', { two, radios: radios.map((r) => [r.value, r.checked]) });
   // a reader who is not at the end: the files confirm names the newest message that goes, as the conversation's own does
-  const namedBy = async (View, pinned) => {
+  const namedBy = async (View, pinned, more = {}, last = {}) => {
     s = fresh(View, { files: true }); view = s.v; said.length = 0; Object.assign(s.v, { _yes: false, _pinned: pinned, _windowEnd: 3, _total: 3 });
     s.v._rewindFromMessage(person); await tick(); const q = s.reqs.find((x) => x.msg.type === 'rewind-files');
-    dryAnswer(tierOne(s.reqs), { newest: { yours: true, text: 'two' } }); q.match({ type: 'rewind-files-result', sessionId: 'sess-1', reqId: q.msg.reqId, ...FILES() }); await tick(); await tick();
+    dryAnswer(tierOne(s.reqs), { newest: { yours: true, text: 'two', ...last }, ...more }); q.match({ type: 'rewind-files-result', sessionId: 'sess-1', reqId: q.msg.reqId, ...FILES() }); await tick(); await tick();
     const x = said.find((y) => y[0] === 'confirm'); return x && x[1].extra ? [].concat(x[1].message).slice(1).join() || '-' : 'no files confirm';
   };
   const named = [await namedBy(V, false), await namedBy(V, true), await namedBy(liftView(anchored(VSRC, 'message: this._confirmText(body, said), extra: box', 'message: body, extra: box', 'page: the files confirm says the number alone')), false)];
   ok(named[0] === t('The newest of your messages that is taken back: “{text}”', { text: 'two' }) && named[1] === '-', '② THE FILES CONFIRM names the newest message that goes to a reader who is not at the end, and to nobody else', named);
   ok(verdictOf(named[2] === '-'), 'RED ② (the files confirm without it): the number of turns alone', named);
+  // …and at the end too where the end does not show it (`behind`), and that messages which stand above the pressed one go with it (`above`)
+  const OVERS = t('Some messages that stand above it here were written after it: they are taken back too.'), Mute = liftView(anchored(VSRC, 'message: this._confirmText(body, said), extra: box', 'message: this._confirmText(body, { newest: said.newest && { ...said.newest, behind: false } }), extra: box', 'page: the files confirm says neither'));
+  const more = [await namedBy(V, true, {}, { behind: true }), await namedBy(V, true, { above: true }), await namedBy(V, false, { above: true })];
+  ok(more.join(' | ') === [named[0], OVERS, `${OVERS},${named[0]}`].join(' | '), '② THE FILES CONFIRM says at the end too what the end does not show: a newest message drawn further up, and messages above the pressed one that go with it', more);
+  const unsaid = [await namedBy(Mute, true, {}, { behind: true }), await namedBy(Mute, true, { above: true }), await namedBy(Mute, false, {})];
+  ok(verdictOf(unsaid.join(' | ') === `- | - | ${named[0]}`), 'RED ② (the files confirm hands on neither): the number of turns alone at the end', unsaid);
   // the files ask unanswered within its bound: today's confirm (the conversation step never held past it)
   s = fresh(V, { files: true }); view = s.v; said.length = 0; s.v._yes = false;
   s.v._rewindFromMessage(person); await tick();

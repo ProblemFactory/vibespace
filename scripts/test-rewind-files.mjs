@@ -129,6 +129,11 @@ const J = Object.fromEntries(F.changedAfterOf(['/w/a.js', '/w/m.js', '/w/n.ipynb
 console.log(`    (judged: ${JSON.stringify(J)})`);
 ok(J['/w/a.js'] === 'same' && J['/w/n.ipynb'] === 'same' && J['/w/m.js'] === 'changed' && J['/w/r.js'] === 'unknown:refused-edit' && J['/w/old.js'] === 'unknown:edited-before' && J['/w/s.js'] === 'unknown:edited-before' && J['/w/t.js'] === 'unknown:several-turns' && J['/w/gone.txt'] === 'unknown:no-edit-known',
   '④ «same» ONLY for one edit in the target\'s own turn, never refused, of a file not edited before the target, its time at that edit; a write past it = changed; a refused edit, an edit before the target (its backup may be the target\'s — a REFUSED one too, r1247), a later turn: could not be checked');
+// a compaction's summary between the message and the edit is no turn (主开发 r16838), by its record's mark and by its words; the same words that a person typed are one
+const SUMMARY_WORDS = 'This session is being continued from a previous conversation that ran out of context.';
+const behindOf = (Mod, more) => { const l = [person('p1', 'u-1'), { ...person('c1', 'u-c'), ...more }, tool('k1', 'Edit', { file_path: '/w/a.js' }, 10)], [x] = Mod.changedAfterOf(['/w/a.js'], { mtimes: { '/w/a.js': at(10) }, edits: Mod.editsFromMessages(l, { targetId: 'p1', whole: true, cli: F.READ_CLI }) }); return x.why ? `${x.state}:${x.why}` : x.state; };
+const SUMMED = [{ summary: true }, { synthetic: true, content: [{ type: 'text', text: SUMMARY_WORDS }] }, { content: [{ type: 'text', text: SUMMARY_WORDS }] }, { summary: true, typed: true }].map((m) => behindOf(F, m));
+ok(SUMMED.join() === 'same,same,unknown:several-turns,unknown:several-turns', '④ an edit behind a compaction\'s summary is still in the turn of the message: judged by its time; behind the same words that a person typed it is in a later turn: could not be checked', SUMMED);
 ok(J['/w/e.js'] === 'unknown:several-edits' && J['/w/d.js'] === 'unknown:several-edits',
   '④ THE LAW (r1232 MUST 1): edit, a read, edit in ONE turn — a person\'s save may sit between — and edit, edit with nothing between: could not be checked, never «same» (the newest edit\'s time would hide the save)');
 // r1247: A HELPER WORKED HERE — a call or a result of a tool that starts a helper, ANYWHERE in the records
@@ -246,6 +251,8 @@ const noCount = load("    if (e.count !== 1) return { path, state: 'unknown', wh
 ok(judge1(noCount, '/w/e.js') === 'same' && judge1(noCount, '/w/d.js') === 'same', 'RED CONTROL (no one-edit rule): edit-read-edit and edit-edit read «same» — a person\'s save between them lost');
 const noBefore = load("    if (Array.isArray(edits.before) && edits.before.includes(key)) return { path, state: 'unknown', why: 'edited-before' };\n", '', 'no-before-rule');
 ok(judge1(noBefore, '/w/old.js') === 'same', 'RED CONTROL (no edited-before rule): a file the agent edited before the target (its backup may be the target\'s message) reads «same»');
+const everySummary = load('{ if (!isSummary(m)) turn++; continue; }', '{ turn++; continue; }', 'a-summary-is-a-turn');   // stale-pins: kept — the red copy's own text
+ok(behindOf(everySummary, { summary: true }) === 'unknown:several-turns', 'RED ④ (a compaction\'s summary counted as a turn): the one edit behind it could not be checked', behindOf(everySummary, { summary: true }));
 const noTurn = load("    if (e.turnsAfter > 0) return { path, state: 'unknown', why: 'several-turns' };\n", '', 'no-turn-rule');
 ok(judge1(noTurn, '/w/t.js') === 'same', 'RED CONTROL (no turn rule): an edit in a later turn reads «same»');
 const noRefused = load("    if (e.refused) return { path, state: 'unknown', why: 'refused-edit' };\n", '', 'no-refused-rule');

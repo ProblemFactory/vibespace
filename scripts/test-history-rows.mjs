@@ -138,6 +138,18 @@ function twins(M, seeds) {
   }
 }
 
+{ // BY HAND (round 688), for the two copies could make one mistake and still agree: THE BOUND IS A PLACE, what stood when the request went out, while the cut goes in the order things were said.
+  // Drawn: a question and its answer, then a question and an answer from above the list's begin, then a message sent after the press on the older question
+  const card = (k, role, more) => ({ id: `S:${role[0]}:${k}`, role, uuid: uuidOf(0x900 + k), content: [{ type: 'text', text: 'word' }], ...more });
+  const drawn = [card(0, 'user', { ts: 500 }), card(1, 'assistant', { ts: 600 }), card(2, 'user', { ts: 100, saidAbove: true }), card(3, 'assistant', { ts: 200, saidAbove: true }), card(4, 'user', { ts: 700 })];
+  const cut = { targetUuid: drawn[2].uuid, untilId: drawn[3].id }, WANT = ['S:u:2', 'S:a:3', 'S:u:0', 'S:a:1'], list = (M) => M.cutOf(copyOf(drawn), cut).ids, rows = (M) => M.cutOver(trimmed(M, drawn, 0).held, cut).ids;
+  ok(J(list(RC)) === J(WANT) && J(rows(H)) === J(WANT), 'a rewind to a message from above: what stood at the request goes, the newer talk above it too, and the message sent after it stands, in the list and in the rows', [list(RC), rows(H)]);
+  const M = mutantCopies('history-rows-bound', REPO);
+  const byList = M.load('src/rewind-cut.js', anchored(src('src/rewind-cut.js'), 'stand.findIndex((m) => m && m.id === untilId) : -1, stood = u >= 0 ? new Set(stand.slice(0, u + 1)) : null;', 'list.findIndex((m) => m && m.id === untilId) : -1, stood = u >= 0 ? new Set(list.slice(0, u + 1)) : null;', 'the bound in the said order'), 'bound-said');
+  const byRows = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), 'if (u < 0 || order[k] <= u) {', 'if (u < 0 || k <= order.indexOf(u)) {', 'the rows\' bound in the said order'), 'rows-bound-said');
+  ok(J(list(byList)) === J(WANT.slice(0, 2)) && J(rows(byRows)) === J(WANT.slice(0, 2)), 'CONTROL: the bound read in the order things were said, the same mistake in both: the newer talk is left standing', [list(byList), rows(byRows)]);
+}
+
 // ═══ §2 WHAT A REWIND READS OF A CARD ═══
 console.log('— §2 what a rewind reads of a card is what its row holds');
 const GETTERS = Object.getOwnPropertyNames(H.Row.prototype).filter((k) => k !== 'constructor' && !k.startsWith('_'));

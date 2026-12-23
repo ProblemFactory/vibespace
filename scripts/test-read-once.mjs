@@ -277,9 +277,9 @@ try {
   /** many short records, a turn whose end only the ring holds, and the many written again behind it */
   const many = Array.from({ length: 2100 }, (_, i) => note(`note ${i}`)), turn = [typed('how large is it'), said('msg_l1', 'large.', { used: 900 })], LONG = file(near('G'), many, turn, () => again(many));
   const longCopy = (By, thin = false) => {
-    const init = { type: 'system', subtype: 'init', session_id: 'x', model: 'claude-one', slash_commands: ['lamp', 'bell'], tools: [] }, end = { ...done(1), modelUsage: { 'claude-one': { contextWindow: 1000000 } } };
+    const init = { type: 'system', subtype: 'init', session_id: 'x', model: 'claude-one', slash_commands: ['lamp', 'bell'], tools: [], permissionMode: 'plan' }, end = { ...done(1), modelUsage: { 'claude-one': { contextWindow: 1000000 } } };
     const s = readerOf(LONG, { by: By, thin, buffer: [init, ...turn, end].map(line).join('') }).chatStatus();
-    return { window: s.contextWindow, commands: s.slashCommands };
+    return { window: s.contextWindow, commands: s.slashCommands, mode: s.permissionMode };
   };
   // figures that grow with the conversation, a model changed on the way, the steps written twice, a helper that ended
   const steps = (mid, id, word) => call(mid, id, 'TodoWrite', { todos: [{ content: word, status: 'in_progress', activeForm: word }] }, { used: 40 });
@@ -332,7 +332,7 @@ try {
     ok(J(figures) === J([[7, 7, 500, 500], [300, 300, 500, 500]]), 'the newest answer written again with another figure: that one; with none: its first; a newer answer goes before both, from whole records and from the kept facts alike', figures);
     // WHAT THE OUTPUT RING ALONE HOLDS (a turn's end: the model's window; a start's commands) stands behind its turn; a long copy after it does not push it out of the status's bound
     const deep = longCopy(SS), deepKept = longCopy(SS, true);
-    ok(J(deep) === J({ window: 1000000, commands: ['lamp', 'bell'] }) && J(deepKept) === J(deep), 'two thousand and more records written again behind the turn: the window\'s size and the commands the ring holds are still read', { deep, deepKept });
+    ok(J(deep) === J({ window: 1000000, commands: ['lamp', 'bell'], mode: 'plan' }) && J(deepKept) === J(deep), 'two thousand and more records written again behind the turn: the window\'s size, the commands and the mode the ring holds are still read', { deep, deepKept });
   }
 
   console.log('§5 the output ring beside it');
@@ -599,7 +599,7 @@ try {
     const always = store('time-always', [], [['return again || w.time.above ? w.at : w.last;', 'return w.at;']]);
     ok(facts(readerOf(back, { by: always })).used === 300, 'RED (the newest by its time in a file never written again): after a clock set back the figure is an old answer\'s', facts(readerOf(back, { by: always })));
     const lines = store('bound-of-lines', [['if (this._again) all.forEach((m, i) =>', 'if (false) all.forEach((m, i) =>']]);
-    ok(longCopy(lines).window === 0, 'RED (the status\'s bound counts a record at both its places): the window\'s size is not known behind a long copy', longCopy(lines));
+    ok(longCopy(lines).window === 0 && longCopy(lines).mode === null, 'RED (the status\'s bound counts a record at both its places): the window\'s size and the mode are not known behind a long copy', longCopy(lines));
     /** the kept facts' module, its rule changed */
     const kept = (tag, [a, b]) => { const at = MUT.write('src/read-once.js', anchored(read('src/read-once.js'), a, b, `${tag}: src/read-once.js`), `${tag}-rule`, { esm: false }); return MUT.load('src/tail-facts.js', anchored(read('src/tail-facts.js'), "require('./read-once.js')", `require(${J(at)})`, `${tag}: src/tail-facts.js`), tag); };
     const few = kept('newest-alone', ['mayBe: (name, k) => held[name].some((h) => h.i === k),', 'mayBe: (name, k) => at[name] === k || last[name] === k,']), late = kept('no-time-oldest', ["own = timeOf(rec) || UNSAID;", "own = timeOf(rec) || '';"]);

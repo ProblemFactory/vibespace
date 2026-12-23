@@ -398,6 +398,19 @@ try {
       const low = await ROADS.older(w, 4, 7, false), mark = (l) => l.filter((m) => kindOf(m)).map((m) => m.rewound || null);
       ok(J(mark(low.messages || [])) === J(['rollback', 'rollback', 'rollback']), `a page inside what was taken back, ${said2}: a card between two such messages wears the mark`, mark(low.messages || []));
     }
+    // A COMPACTION's SUMMARY STANDS UNMARKED IN WHAT WAS TAKEN BACK (src/rewind-cut.js isSummary): it says nothing of the card laid right behind it
+    const SUM = [{ type: 'system', subtype: 'compact_boundary', uuid: uid(), ...stampOf(when(5)), content: 'Conversation compacted', isMeta: false, level: 'info', compactMetadata: { trigger: 'auto', preTokens: 1000 } },
+      { ...typed(when(6), 'This session is being continued from a previous conversation that ran out of context.'), isCompactSummary: true, isVisibleInTranscriptOnly: true }];
+    const summed = [...base.slice(0, 5), ...SUM, base[7], row, ...recs.slice(9)], beside = (s) => { for (const m of [3, 4, 6]) KINDS['a group\'s message'](s, when(m) + 10000, `said behind minute ${m}`); };
+    const v = await world(summed, { from: 14, stores: beside }), V = await world(summed, { stores: beside, live: false }), worn = (l) => (l || []).filter((m) => m.peerGroup).map((m) => m.rewound || null), GONE = [null, 'rollback', 'rollback'];
+    ok(J(worn(V.list())) === J(GONE) && V.list().some((m) => m.summary === true && !m.rewound), 'a premise: the whole load takes back the two messages beside a compaction\'s summary and leaves the summary standing', worn(V.list()));
+    for (const on of SETTINGS) {
+      const p = (await upward(v, 14, on)).flatMap((r) => r.messages || []), g = sigs(v, p), want = sigs(V, segment(V, 0, 14)), under = await ROADS.older(v, 5, 8, on);
+      ok(J(g) === J(want) && J(worn(p)) === J(GONE), `a card beside a compaction's summary inside a cut wears the mark on an older page, as the whole load has it (${on ? 'the range\'s cards' : 'the old slab'})`, { got: worn(p), more: g.filter((x) => !want.includes(x)).slice(0, 3), missing: want.filter((x) => !g.includes(x)).slice(0, 3) });
+      ok(J(worn(under.messages)) === J(['rollback']), `…and right behind the summary a page begins with (${on ? 'the range\'s cards' : 'the old slab'})`, worn(under.messages));
+    }
+    const speaking = doorWith('summary-speaks', { lines: [[', person: isPersonPrompt, summary: isSummary }', ', person: isPersonPrompt }']] }), told = worn((await ROADS.older(v, 0, 14, true, { door: speaking })).messages);   // stale-pins: kept — the red copy's own text
+    ok(J(told) === J([null, 'rollback', null]), 'RED (a summary taken for a neighbour that stands): the one right behind it wears no mark (the one above it has the boundary\'s own card between them)', told);
     // WHICH PRESS IS A NOTICE's where none of what it took back stands on the page: by its place among the presses of the time around it
     const notice = (n) => ({ id: `n${n}`, role: 'system', noticeKind: 'rewound', srcLine: n, content: [{ type: 'system_info', text: '' }] }), at = (n) => ({ id: `r${n}`, role: 'user', srcLine: n, ts: when(n) });
     const lay = (cards, came, presses) => HOMES.layIn(cards, [{ card: { id: 'x' }, pos: 9, at: when(came), came: when(came) }], { presses: presses.map((n) => ({ at: when(n), target: `t${n}` })) }).map(([i, c]) => [i, c.rewound || null]);
