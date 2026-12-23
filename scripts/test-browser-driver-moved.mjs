@@ -757,8 +757,8 @@ const PAIRS = ['AGENT_BROWSER_SESSION=vs-' + KA], KPAIRS = ['AGENT_BROWSER_SESSI
   k.shutdown();
 }
 /** THE DRIVER IS SILENT and the view asks: with the real keeper and the stand-in CLI — `started` = a driver begun beside the one that stands */
-async function silentDriver(mod, tag) {
-  const O = await oldDriver(), N = await newDriver({ late: 'new' }), c = cli(info({ runtime: null }), N.port), k = keeperOver(require('../' + KEEPER), tag, { runtime: c.rt, daemonTable: async () => [] });   // the process table, read, holds no driver (never the machine's own): what the silent number is, the opening's road asks there first (row B-5a6d)
+async function silentDriver(mod, tag, keep = require('../' + KEEPER)) {
+  const O = await oldDriver(), N = await newDriver({ late: 'new' }), c = cli(info({ runtime: null }), N.port), k = keeperOver(keep, tag, { runtime: c.rt });
   let opened = false;
   const w = await world({ mod, env: PAIRS, set: { attachments: [], handles: [], children: [] }, keeper: { streamPortFor: (t) => (opened ? k.streamPortFor(t) : ((opened = true), { ok: true, port: O.port })), servingPortFor: (t) => k.servingPortFor(t) } });
   const v1 = await w.view(); await until(() => v1.got.some(isPic('old')));
@@ -770,8 +770,11 @@ async function silentDriver(mod, tag) {
 {
   const s = await silentDriver(BR, 'silent');
   ok(s.calls.join() === 'session info' && s.started === 0 && s.stays && s.said === 1, 'the session\'s driver is SILENT: one read, no second call, nothing started, the view stays on the stream it has; the journal names it once', s);
-  const red = await silentDriver(M.load(BRIDGE, anchored(bsrc, 'keeper.servingPortFor(relay.target)', 'keeper.streamPortFor(relay.target)', 'r15416 RED (b): asked by the opening\'s road'), 'opening-asks'), 'silent-red');
-  ok(red.started > 0, 'RED (asked by the road a view OPENS by): a command goes to the silent session, and a driver is started beside the one that stands', red);
+  // the road a view OPENS by has a guard of its own since row B-5a6d (a number and no driver's own answer is no browser): asked by it, nothing is started either, and the silence goes unsaid; without that guard the command goes out
+  const opening = M.load(BRIDGE, anchored(bsrc, 'keeper.servingPortFor(relay.target)', 'keeper.streamPortFor(relay.target)', 'r15416 RED (b): asked by the opening\'s road'), 'opening-asks'), red = await silentDriver(opening, 'silent-red');
+  ok(red.started === 0 && red.said === 0, 'RED (asked by the road a view OPENS by): the driver that stands and is silent is called no browser, and no line names it', red);
+  const both = await silentDriver(opening, 'silent-red-two', M.load(KEEPER, anchored(read(KEEPER), "if (!info || !info.active || info.silent) return { ok: false, port: null, code: 'no-browser', state: 'not-started',", "if (!info || !info.active) return { ok: false, port: null, code: 'no-browser', state: 'not-started',", 'the opening takes a silent number for a driver'), 'opening-takes-silent'));
+  ok(both.started > 0, 'RED (…and that road takes the number for a driver, as it did): a command goes to the silent session, and a driver is started beside the one that stands', both);
 }
 
 // ═══ ⑪ THE PAGE THE AGENT ASKED ABOUT, IN THE PRESENT DRIVER's BROWSER ═════════
