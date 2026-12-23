@@ -880,6 +880,28 @@ console.log('⑰ 主开发 r7659 — the floor at the fire on the steady clock; 
   ok('(r7659 (5)) an install coming from a build without the door\'s record: the first turn\'s end three minutes after a reading ARMS the owed read (the floor from the cache\'s own time) — never a read inside that reading\'s floor', cd.armed && cd.runs === 1, JSON.stringify(cd));
   const cdr = await coldScene(mutant(F, "    if (!cold.has(key)) {", "    if (cold.set(key, 0)) { } else if (!cold.has(key)) {"));
   ok('CONTROL ⑰ (r7659 (5)): without the fallback the first turn\'s end reads at once, inside that reading\'s floor', cdr.runs === 2, JSON.stringify(cdr));
+  // (B-54e3 U1b, round 553 (a)) THE WIRED ROAD: in the hub that time is the SHOWN reading's (`shownOf`: memory, never the disk), and its «nothing» is two
+  // things — no reading, or not read just now. Accounts with no record of the door; every ask of the door is counted by its second (a stand-in door that
+  // writes no record). «Not read now» waits the whole floor from the first turn's end that found it so: whatever time the file holds, it is not later than that
+  const wired = async (mod = ATR) => {
+    const one = async (word, says, ends, steady = false) => {   // `steady`: the door's own clock knows the runs it made, as the real one does
+      const X = mkAcct('Wired ' + word), s = sess(X), at0 = clock.t, asked = [];
+      const stand = { read: async () => { asked.push((clock.t - at0) / 1000); return { ok: false, code: 'stand-in' }; }, sinceLastRunMs: () => (steady && asked.length ? clock.t - at0 - asked[asked.length - 1] * 1000 : Infinity), stoppedWhy: () => null };
+      const road = mkRoad({ door: stand, shownOf: (k, o) => { const v = says((clock.t - at0) / 1000); return v === 'unread' ? (o && o.orUnread ? W.UNREAD_READING : null) : v === null ? null : { fetchedAt: at0 + v * 1000 }; } }, mod);
+      for (let i = 0; i < ends; i++) await turn(road, s, 60e3);   // turns of a minute, one after another
+      const due = road.owedAt(X.id); if (due) await pass_(due - clock.t);
+      road.stop(); return asked.join();
+    };
+    return { unread: await one('unread', () => 'unread', 1), told: await one('told', (t) => (t <= 60 ? 'unread' : -120), 2), none: await one('none', (t) => (t <= 60 ? null : 90), 2), older: await one('older', () => -600, 1), recent: await one('recent', () => 30, 1), busy: await one('busy', () => 'unread', 10, true), gone: await one('gone', (t) => (t <= 60 ? 'unread' : null), 2) };
+  };
+  const FL = FLOOR / 1000, MG = MARGIN / 1000, wd = await wired(), expected = { unread: String(60 + FL + MG), told: String(-120 + FL + MG), none: `60,${90 + FL + MG}`, older: '60', recent: String(30 + FL + MG), busy: `${60 + FL},${60 + 2 * FL + MG}`, gone: String(60 + FL + MG) };
+  ok('(round 553) the wired road, the door\'s asks by their second: a reading not read now is waited for a whole floor from the first turn\'s end that found it so, and an account in steady use (a turn a minute, ten of them) is read at that floor\'s end; told by the next turn\'s end, its own time counts; a next end that finds no reading leaves the floor begun standing; no reading at all, or an older one, is asked for at once', JSON.stringify(wd) === JSON.stringify(expected), JSON.stringify({ wd, expected }));
+  const wdn = await wired(mutant(F, "      if (r === usageWrite.UNREAD_READING) return { at: null, untold: true };\n", '')), wdk = await wired(mutant(F, "      if (!(at > 0)) return { at: 0 };\n", ''));
+  ok('CONTROL ⑰ (round 553): «not read now» taken for «never read» asks the vendor at the turn\'s end; a nothing that is KEPT asks again at the next one, inside the floor of the reading made meanwhile', wdn.unread === '60' && wdk.none === '60,120' && wdk.unread === expected.unread, JSON.stringify({ wdn, wdk }));
+  const wdm = await wired(mutant(F, 'if (!untoldAt.has(key)) untoldAt.set(key, now());', 'untoldAt.set(key, now());'));
+  const wdg = await wired(mutant(F, '} else if (l.at > 0) untoldAt.delete(key);', '} else untoldAt.delete(key);'));
+  ok('CONTROL ⑰ (round 553): a floor dropped by any answer that is not «not read now» asks the vendor at the next turn\'s end that finds no reading', wdg.gone === '120' && wdg.told === expected.told, JSON.stringify(wdg));
+  ok('CONTROL ⑰ (round 553): a floor counted anew from each turn\'s end is never reached while the turns go on: the ten minutes bring no read, only their last end\'s owed one', wdm.busy === String(600 + FL + MG) && wdm.unread === expected.unread, JSON.stringify(wdm));
 }
 
 console.log('⑯ A MOVE YIELDS THE READ (B-4373 slice 1a, 主开发 r10992 Q3 / r11128 M4): while a move off or onto an account RUNS, no usage read of it runs — the road\'s and the door\'s own default fences, against a real judge holding a move');

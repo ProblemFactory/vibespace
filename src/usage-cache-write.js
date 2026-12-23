@@ -673,7 +673,15 @@ function readReading(file, key, { via = null } = {}) {
   const k = key != null ? String(key) : null;
   const failed = (e) => { if (e && e.code === 'ENOENT') return k != null && _missingHeld.has(k) ? UNREAD_READING : null; if (k != null) markUnread(k, e instanceof SyntaxError ? 'torn bytes' : ((e && e.code) || 'unreadable')); return UNREAD_READING; };
   let v;
-  try { v = readCacheJson(file, { via }); } catch (e) { return failed(e); }
+  try { v = readCacheJson(file, { via }); } catch (e) {
+    // (B-54e3 U1b, round 553) TORN OR GONE while readings wait for it is no storage refusal: the writer keeps torn bytes aside and starts a
+    // file again, so the waiting readings are written at this read too. Nothing else comes back for them: the usage answer passes over
+    // an account whose readings wait
+    if (k == null || !_owed.has(k) || _replaying.has(k) || !(e instanceof SyntaxError || (e && e.code === 'ENOENT'))) return failed(e);
+    replayOwed(k);
+    if (_owed.has(k)) { failed(e); return UNREAD_READING; }   // refused again: still unknown, never «no reading»
+    try { v = readCacheJson(file, { via }); } catch (e2) { return failed(e2); }
+  }
   if (k != null && _owed.has(k)) {
     // r3200 (the round's should): the file READS AGAIN while readings wait for it — they are written NOW, at this read, in order
     // (an idle account has no writer that would replay them): the door then answers the file they leave
@@ -786,6 +794,8 @@ function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
   return { ok: true, state: 'pass', setAside: path.basename(aside) };
 }
 /** r3136: { code, at } while the account's reading file did not answer (a reader asks it: unknown, never «no reading»), else null */
+/** How many readings of the account WAIT to be written — of the list itself: the mark above is bounded and may be gone while they wait */
+function readingsWait(key) { return (_owed.get(String(key)) || []).length; }
 function readingUnread(key) { const u = _unread.get(String(key)); return u ? { ...u, owed: (_owed.get(String(key)) || []).length } : null; }
 
 function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null }) {
@@ -1073,7 +1083,7 @@ module.exports = {
   cacheFileFor, isCacheFileName, fileKeyWordOf, readCacheObject, readCacheJson, listCacheDir,
   backendOfCacheObject, liftCacheObject, limitsOfCache,
   writeCacheObject, writeReading, writeSidecar, readSidecar, refusalWords,
-  readingUnread, readReading, shownReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
+  readingUnread, readingsWait, readReading, shownReading, UNREAD_READING, restartUnknowns, onUnreadLifted, onUnreadMarked, setAsideReading, unreadKeys, onStartedAgain, cacheFileName, // r3136: unknown, never «no reading»; after torn bytes, each fact until stated
   carryUnmeasuredLimits, retireUnnamedScopes, markPlanAbsent, windowChangeOf, onWindowChange, PASSIVE_WITNESSES, onReading, onVendorReset, noteVendorResets, noteDirectWrite, onLanesRead, lanesReadAt,
   onWritten, noteWritten,
   DERIVED_KEYS,

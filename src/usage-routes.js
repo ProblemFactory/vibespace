@@ -1726,13 +1726,17 @@ function summarizeCodexRateLimits() {
   // path, which merges per limitId (B-9213), so a rung that knows about one
   // limit updates one limit either way.
   // B-54e3 H2: a file that is as new already, as the folder's kept reply has it (this process's own writes in it), is not asked of the disk (`seededAt`)
+  // B-54e3 U1b: what stands is the folder's kept reply, asked anew just before this answer.
+  // Round 553: an account whose readings WAIT is passed over below — a copy of the stored one would take a place behind them. One not
+  // read with nothing waiting is written once: the writer keeps torn bytes aside and starts the file again, or holds this one reading.
   // WRITE-THROUGH (P1): freshest-wins persistence, same anti-poison rule as
   // the claude device read-back — never let an older snapshot overwrite a
   // newer file (fetchedAt-guarded by `keep` above, which already merged disk).
   for (const [key, snap] of Object.entries(byAccount)) {
     if (!/^(cxs-[\w-]+|__global_codex__)$/.test(key)) continue;
     if ((seededAt[key] || 0) >= (Number(snap.fetchedAt) || 0)) continue;
-    const cur = shownOf(key);   // B-54e3 U1b: the folder's kept reply (asked anew just before this answer) — only «is mine newer»; the write reads its own base
+    const cur = shownOf(key, { orUnread: true });   // B-54e3 U1b: only «is mine newer»; the write reads its own base
+    if (usageWrite.readingsWait(key)) continue;
     if (cur && (Number(cur.fetchedAt) || 0) >= (Number(snap.fetchedAt) || 0)) continue;
     usageWrite.writeCacheObject({
       cacheDir: USAGE_CACHE_DIR, key, obj: snap, set: setOf[key] || null,
@@ -1778,7 +1782,9 @@ app.post('/api/accounts/:id/reset-claim', (req, res) => {
   // GATED ON THE HARNESS ROW (r2, MUST 6): a claim is for the lanes that go through the pool's ONE reading door — Claude's
   // typed limits (src/backend-caps.js oauthUsage). Another harness's readings (Codex, Antigravity) are refused BY NAME.
   if (!isGlobal && !oauthUsageAccount(acct)) return res.status(409).json({ error: `a reset claim is for Claude accounts' limits — ${acct.backend || 'this'} account readings do not take one`, code: 'no_claim_door', backend: acct.backend || null });
-  const raw = isGlobal ? _rateLimitCache : (_accountUsage[key] || shownOf(key));   // B-54e3 U1b: the same reply _accountUsage was filled from
+  let raw = isGlobal ? _rateLimitCache : (_accountUsage[key] || shownOf(key, { orUnread: true }));   // B-54e3 U1b: the same reply _accountUsage was filled from
+  if (raw === usageWrite.UNREAD_READING) raw = usageWrite.shownReading(usageFolder.kept(usageWrite.cacheFileName(key)), null);   // its newer readings wait to be written: the file's own, as the reply holds it
+  if (raw === usageWrite.UNREAD_READING) return res.status(409).json({ error: 'this account\'s usage reading cannot be read right now — nothing was marked; try again in a moment', code: 'reading-not-read' });   // never «it has no reading yet»
   const lanes = req.body && req.body.lanes === 'all' ? 'all' : (Array.isArray(req.body && req.body.lanes) ? req.body.lanes.slice(0, 16).map(String) : []);
   const r = resetClaims.claim(key, lanes, raw);
   if (!r.ok && r.code === 'reset_claims_unread') return res.status(503).json({ error: r.error, code: r.code });   // r3003 (b): the claims could not be read — refused by name

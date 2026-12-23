@@ -1306,7 +1306,7 @@ require('./conversation-move.js').configure({ dataDir: path.join(rootDir, 'data'
 // (src/server/usage-pool-engine.js resumeCutMoves: the note owed, the line owed, the restart by the page's road when one holds it)
 { const t = setTimeout(() => { try { const J = require('./conversation-move.js').shared(); if (J) J.recover().catch((e) => console.warn('[conversation-move] the boot\'s recovery:', e && e.message)).then(() => (engine && typeof engine.resumeCutMoves === 'function' ? engine.resumeCutMoves() : null)).catch((e) => console.warn('[pool] the start\'s cut moves:', e && e.message)); } catch { } }, 5000); if (t && t.unref) t.unref(); }
 // B-54e3 U1b: what these two roads only TELL or compare of an account's reading comes from the folder's kept reply, never the disk
-const shownOf = typeof engine.shownUsageCache === 'function' ? (key) => engine.shownUsageCache(key) : null;
+const shownOf = typeof engine.shownUsageCache === 'function' ? (key, o) => engine.shownUsageCache(key, o) : null;
 require('./stream-wall.js').configure({ harnessOf: (id) => { try { return require('../harnesses').get(id); } catch { return null; } }, shownOf,
   cacheDir: path.join(rootDir, 'data', 'usage-cache'), door: usageDoor,
   // the wrapper's own sidecar (server.js BUFFERS_DIR/<webui id>.json): its agy `init.model` — the wall's model for a wrapper

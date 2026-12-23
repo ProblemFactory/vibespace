@@ -65,23 +65,37 @@ function createAfterTurnRead({ harnessOf, door, cacheDir, accounts = null, usage
    *  once read, so a turn's end reads NO file once warm (主开发 r7628 (4)) → ms | null (the record could not be read: «not read» — r7628 (5)).
    *  主开发 r7659 (5): an account with NO record yet (an install coming from a build without the door's record) falls back to its usage
    *  cache's own time, read ONCE an account in this life — so the first turn's end after an update never reads inside a read made
-   *  minutes before it; the first run of the door then writes the record, and the record rules. */
-  const cold = new Map();   // account → its usage cache's fetchedAt, read once while it has no door record
-  const shown = (key) => (typeof shownOf === 'function' ? shownOf(key) : usageWrite.readCacheObject(cacheDir, key));   // B-54e3 U1b: from the folder's kept reply (the hub writes these readings itself) — never the disk at a turn's end
-  const lastRunOf = (key) => {
-    if (typeof doorReads.unreadOf === 'function' && doorReads.unreadOf(cacheDir, key, { nowMs: now() })) return null;
+   *  minutes before it; the first run of the door then writes the record, and the record rules. Only a time that was TOLD is kept (round
+   *  553): an account with no reading is asked again, and a reading not read just now is «not told» — never kept as «never read». */
+  const cold = new Map();   // account → its usage cache's fetchedAt, once told, while it has no door record
+  const untoldAt = new Map();   // account → the first turn's end its reading's time was not told at, until it is told
+  // (a turn's end that finds no reading tells no time either: a floor already begun stands, so a file away for a moment never brings the read forward)
+  const untoldSince = (key) => { const l = lastRun(key); if (l.untold) { if (!untoldAt.has(key)) untoldAt.set(key, now()); } else if (l.at > 0) untoldAt.delete(key); return untoldAt.get(key) || 0; };
+  const shown = (key) => (typeof shownOf === 'function' ? shownOf(key, { orUnread: true }) : usageWrite.readCacheObject(cacheDir, key));   // B-54e3 U1b: from the folder's kept reply (the hub writes these readings itself) — never the disk at a turn's end
+  const lastRun = (key) => {   // → { at: ms | null, untold: no record, and the account's reading is not read just now }
+    if (typeof doorReads.unreadOf === 'function' && doorReads.unreadOf(cacheDir, key, { nowMs: now() })) return { at: null };
     const d = doorReads.readDoorReads(cacheDir, key, { nowMs: now() });
-    if (d) return Number(d.lastAt) || 0;
-    if (!cold.has(key)) { let at = 0; try { at = Number((shown(key) || {}).fetchedAt) || 0; } catch { at = 0; } cold.set(key, at); }
-    return cold.get(key);
+    if (d) return { at: Number(d.lastAt) || 0 };
+    if (!cold.has(key)) {
+      let r; try { r = shown(key); } catch { r = usageWrite.UNREAD_READING; }
+      if (r === usageWrite.UNREAD_READING) return { at: null, untold: true };
+      const at = Number((r || {}).fetchedAt) || 0;
+      if (!(at > 0)) return { at: 0 };
+      cold.set(key, at);
+    }
+    return { at: cold.get(key) };
   };
+  const lastRunOf = (key) => lastRun(key).at;
   /** THE FLOOR's END for the account: five minutes after its last run of the door (any caller, its own record) and, in this life, on the
    *  steady clock. An unread record judges nothing here: the door refuses the read by name (r7628 (5)) */
-  const floorEndOf = (key) => {
+  const ruledEndOf = (key) => {
     const last = lastRunOf(key) || 0;
     const steady = door && typeof door.sinceLastRunMs === 'function' ? door.sinceLastRunMs(key) : Infinity;
     return Math.max(last + floorMs, steady < floorMs ? now() + (floorMs - steady) : -Infinity);
   };
+  /** …and a reading whose time is not told was made at the latest at the FIRST end that found it so (round 553): the whole floor from there,
+   *  so no read is ever asked earlier than the file would have allowed; from each new end, an account in steady use would never be read */
+  const floorEndOf = (key) => Math.max(untoldSince(key) + floorMs, ruledEndOf(key));
   /** the account gone, or its kept sign-in facts saying signed out ⇒ 'removed' | 'signed out'; else '' */
   const goneWhy = (key) => {
     if (!accounts || typeof accounts.get !== 'function') return '';

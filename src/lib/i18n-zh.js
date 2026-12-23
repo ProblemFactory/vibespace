@@ -16145,6 +16145,7 @@ export default {
   "{n} accounts’ subscriptions are inactive — each comes back once it answers again": "{n} 个账号的订阅未生效——各自恢复响应后就会回来",
   "{n} accounts were refused by Anthropic — asked again after 10 minutes": "{n} 个账号被 Anthropic 拒绝——10 分钟后会再问",
   "{name} has no reading yet — nothing to mark as reset": "{name} 还没有读数——没有可标记为已重置的内容",
+  "{name}: its usage reading cannot be read right now — nothing was marked. Try again in a moment.": "{name}：现在读不到它的用量读数，没有做任何标记。请稍后再试。",
   "{name} holds another account’s long-lived token — re-mint it": "{name} 持有的是别的账号的长期 token——请重新生成",
   "{name} is left out of this pool’s decisions": "{name} 未参与这个池的决策",
   "{name} needs a re-login": "{name} 需要重新登录",

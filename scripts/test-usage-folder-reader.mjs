@@ -132,7 +132,7 @@ async function untilHeld(h, read, boundMs = 10000) {
   const size = eng.usageIdentityGroups().size;
   const sweep = await counted(w.cacheDir, () => quiet(() => eng.sweepUsageAnchors()));
   ok(!!(boot.lists === 1 && groups.lists === 0 && groups.jsonReads === 0 && sweep.lists === 0 && sweep.jsonReads === 0 && size === 5), `① the boot's first fill is the one pass (${boot.lists} list, ${boot.jsonReads} reads); then the groups (${size}) and a sweep list nothing and read no reading file on the loop`, { boot: boot.lists, groups: groups.calls, sweep: sweep.calls });
-  const RelE = M.load('src/server/usage-pool-engine.js', every(E_SRC, '{ via: usageFolder.via }', '{ via: RR }', 3, 'the groups')   /* + B-54e3 U1b: the names the established windows are made over (readingNamesNow) */, 'release-engine');
+  const RelE = M.load('src/server/usage-pool-engine.js', every(anchored(E_SRC, 'usageFolder.reply() ? usageFolder.names() : ', '', 'the names the established windows are made over (readingNamesNow, B-54e3 U1b)'), '{ via: usageFolder.via }', '{ via: RR }', 2, 'the groups'), 'release-engine');
   const w2 = world(); const e2 = await quiet(() => engineOf(RelE, w2));
   const rel = await counted(w2.cacheDir, () => e2.usageIdentityGroups());
   ok(!!(rel.lists === 1 && rel.jsonReads >= 5), `CONTROL (the release's groups: the engine's run-reads): a list and a read of every reading file at each ask (${rel.lists} list, ${rel.jsonReads} reads) — red`, rel.calls);

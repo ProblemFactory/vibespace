@@ -1137,20 +1137,24 @@ function usageReadingLabelOf(key) {
  *  most one refresh (30 s) behind another process's write, the hub's own writes in it at once. For a list, a card's word, a page. NEVER for a switch, a
  *  spend, a hold or a base to write over: those ask the file (readRawReading, poolReadCache). An account it finds UNREAD is asked anew
  *  OFF THE LOOP, once a reply of the folder: that read marks it, lifts its mark or writes its waiting readings, as a surface's own read did.
- *  → the reading, or null (none, or not read now) */
+ *  A look that reads the file whole hands the folder what it read, so the account is shown again at once, not at the next refresh.
+ *  → the reading, or null (none, or not read now; `orUnread`: the second as UNREAD_READING, for a caller to whom «not now» is not «none») */
 const _askedAnew = new WeakMap(), _noReply = {};   // a reply of the folder → the accounts looked at anew since it
 let shownOut = Promise.resolve();                  // every such look has ended (a leg waits for it)
-function shownUsageCache(id) {
-  const r = usageWrite.shownReading(usageFolder.kept(usageWrite.cacheFileName(id)), id);
+function shownUsageCache(id, { orUnread = false } = {}) {
+  const name = usageWrite.cacheFileName(id), file = path.join(USAGE_CACHE_DIR, name);
+  const r = usageWrite.shownReading(usageFolder.kept(name), id);
   if (r !== usageWrite.UNREAD_READING) return r;
   const since = usageFolder.reply() || _noReply;
   if (!_askedAnew.has(since)) _askedAnew.set(since, new Set());
   if (!_askedAnew.get(since).has(id)) {
     _askedAnew.get(since).add(id);
-    const look = shownReads.ahead(() => { readRawReading(id); }, { texts: [path.join(USAGE_CACHE_DIR, usageWrite.cacheFileName(id))] }).catch(() => { });
+    const look = shownReads.ahead(() => {
+      if (readRawReading(id) !== usageWrite.UNREAD_READING && usageFolder.reply() && usageFolder.kept(name).unread) usageFolder.noteWritten(name, RR.readText(file));   // (no file any more: it throws, and the next refresh says so; before the folder's first reply only the hub's own writes are kept)
+    }, { texts: [file] }).catch(() => { });
     shownOut = Promise.all([shownOut, look]).then(() => { });
   }
-  return null;
+  return orUnread ? usageWrite.UNREAD_READING : null;
 }
 function readRawUsageCache(id) {
   const r = readRawReading(id);
@@ -1923,8 +1927,9 @@ windowStamp.onStampWritten((dir, key, w) => {
     if (_ownWin && _ownWinKeys.has(key)) { if (w && typeof w === 'object' && (w.sevenDay || w.fiveHour || (w.scoped && Object.keys(w.scoped).length))) _ownWin[key] = w; else delete _ownWin[key]; }
   } catch { }
 });
-/** B-54e3 U1b: the readings folder's names from its kept reply (the hub's own new file is in it at once) — no reply yet: the disk, as before */
-const readingNamesNow = () => usageWrite.listCacheDir(USAGE_CACHE_DIR, usageFolder.reply() ? { via: usageFolder.via } : {});
+/** B-54e3 U1b: the readings folder's names from its kept reply (the hub's own new file is in it at once; a file it could not read keeps its
+ *  name, so its account keeps its window) — no reply yet: the disk, as before */
+const readingNamesNow = () => (usageFolder.reply() ? usageFolder.names() : usageWrite.listCacheDir(USAGE_CACHE_DIR));
 function establishedWindows() {
   const now = Date.now();
   if (_ownWin && now - _ownWinAt < OWN_WINDOW_TTL_MS) return _ownWin;

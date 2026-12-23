@@ -1119,31 +1119,129 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
   fs.writeFileSync(fileOf(B), '{torn'); await folder.fresh();
   const five = await overLoop(w.root, async () => { for (let i = 0; i < 5; i++) at(B); await E._shownReadsSettled(); });
   ok(at(B) === null && five.under(READINGS).length === 0 && five.off === 1 && !!UW.readingUnread(B), `a file that does not parse: shown as no reading, looked at once off the loop however often it is shown (${five.under(READINGS).length} on / ${five.off} off), and the account is marked unread`, five.rows);
+  ok(E.shownUsageCache(B, { orUnread: true }) === UW.UNREAD_READING && E.shownUsageCache('sub-nobody', { orUnread: true }) === null, '…and a caller that must tell «not read now» from «none» is told (`orUnread`)');
   put(B, t2); await quietly(() => folder.fresh());
   const stillHeld = at(B); await quietly(() => E._shownReadsSettled());
   ok(stillHeld === null && !UW.readingUnread(B) && at(B) === t2, 'the file reads again: a marked account stays unshown until its file was looked at anew, then its mark is lifted and it is shown');
+  { // round 553 (b): a file the folder's reply could not read, readable again: the look that reads it hands the folder what it read — shown at once, no refresh waited for
+    const back = async (v, { answered = true } = {}) => {
+      const id = v.ids[2], f = path.join(v.cacheDir, id + '.json'), fw = UF.forDir(v.cacheDir), t3 = Date.now() - 3000, now = () => { const r = v.eng.shownUsageCache(id); return r && r.fetchedAt; };
+      fs.rmSync(f); fs.mkdirSync(f); await quietly(() => fw.fresh()); fs.rmdirSync(f); fs.writeFileSync(f, JSON.stringify({ fetchedAt: t3, source: 'on-demand' }));
+      const reply = fw.reply(), asks = fw.reply; if (!answered) fw.reply = () => null;   // as a folder that never answered: only the hub's own writes are kept then
+      try { const first = now(); await quietly(() => v.eng._shownReadsSettled()); return { first, then: now() === t3, sameReply: asks() === reply }; } finally { fw.reply = asks; }
+    };
+    const early = world({ S: 1, M: 3, mods: { AccountManager, engMod: require(copyOf('src/server/usage-pool-engine.js', ENG_SRC, ' && usageFolder.reply() && usageFolder.kept(name).unread)', ' && usageFolder.kept(name).unread)', 'look-before-the-folder')) } }); await turn();
+    const b3 = await back(w, { answered: false }), b4 = await back(early, { answered: false });
+    ok(b3.first === null && b3.then === false && b4.then === true, 'while the folder has never answered, a look hands on nothing (what is kept then is the hub\'s own writes alone); RED CONTROL: a copy without that condition lays the file\'s text among them', { b3, b4 });
+    const b1 = await back(w), keepsIt = world({ S: 1, M: 3, mods: { AccountManager, engMod: require(copyOf('src/server/usage-pool-engine.js', ENG_SRC, ' && usageFolder.kept(name).unread) usageFolder.noteWritten(name, RR.readText(file));', ') { }', 'look-kept-to-itself')) } }); await turn();
+    const b2 = await back(keepsIt);
+    ok(b1.first === null && b1.then === true && b1.sameReply && b2.first === null && b2.then === false && b2.sameReply, 'a file that could not be read and reads again is shown as soon as it was looked at anew; RED CONTROL: a copy whose look keeps what it read to itself shows nothing until the next refresh', { b1, b2 });
+  }
   { // the folder's own four answers
     const d = path.join(tmpdir('vs-kept-'), 'usage-cache'); fs.mkdirSync(path.join(d, 'dir.json'), { recursive: true }); fs.writeFileSync(path.join(d, 'a.json'), '{"fetchedAt":1}');
     const r = quiet(() => UF.create(d, { log() { } })), none = quiet(() => UF.create(path.join(d, 'a.json'), { log() { } }));   // `none`: a folder that never listed
     ok(r.kept('a.json').text === '{"fetchedAt":1}' && r.kept('b.json').none === true && r.kept('dir.json').unread === 'EISDIR' && none.kept('a.json').unread === 'ENOTDIR', 'the folder\'s reply on one file: its text · not there · could not be read · the folder never answered', [r.kept('b.json'), r.kept('dir.json'), none.kept('a.json')]);
+    { // round 553 (h): a folder that has never answered — the hub's own write is shown all the same (the file holds it), until the first reply says what is there
+      const early = async (F) => {
+        const d2 = path.join(tmpdir('vs-kept-'), 'usage-cache'); fs.mkdirSync(d2); fs.writeFileSync(path.join(d2, 'e.json'), '{"fetchedAt":3}');
+        let shut = true; const fsp = { readdir: async (p) => { if (shut) throw Object.assign(new Error('the storage does not answer'), { code: 'EIO' }); return fs.promises.readdir(p); }, readFile: (...a) => fs.promises.readFile(...a) };
+        const x = F.create(d2, { fsp, fillSync: false, log() { } }), at0 = x.kept('e.json'); x.noteWritten('e.json', '{"fetchedAt":2}'); const mine = x.kept('e.json'); await x.refresh(); const still = x.kept('e.json'); shut = false; await x.refresh();
+        return [at0.unread, mine.text, still.text, x.kept('e.json').text, x.kept('f.json').none];
+      };
+      const e1 = await early(UF), UFS = fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), e2 = await early(require(copyOf('src/usage-cache-folder.js', UFS, ' else early.set(name, text);', '', 'no-early-writes')));
+      ok(e1.join('|') === 'not-replying|{"fetchedAt":2}|{"fetchedAt":2}|{"fetchedAt":3}|true' && e2[1] === undefined, 'a folder that has not answered yet: the hub\'s own write is shown, through a refresh that fails, until the first reply; RED CONTROL: a copy that drops it shows nothing (a wall\'s word would call its window unknown)', { e1, e2 });
+    }
     const U = UW.UNREAD_READING;
     ok(UW.shownReading(r.kept('b.json'), 'leg-b') === null && UW.shownReading(r.kept('dir.json'), 'leg-dir') === U && UW.shownReading(none.kept('a.json'), 'leg-a') === U && !UW.readingUnread('leg-dir'), '…told apart: no reading is null, a file or a folder that does not answer is UNREAD, and nobody is marked by showing');
   }
-  const eager = copyOf('src/server/usage-pool-engine.js', ENG_SRC, '  const r = usageWrite.shownReading(usageFolder.kept(usageWrite.cacheFileName(id)), id);\n', '  const r = readRawReading(id);\n', 'shows-the-file');
+  { // AN ACCOUNT WHOSE READINGS WAIT to be written is not read now, whatever the reply holds — and whatever became of its mark (the marks are bounded: another 256 accounts' push the oldest out)
+    const WSRC = fs.readFileSync(path.join(REPO, 'src/usage-cache-write.js'), 'utf8'), waits = (M) => quiet(() => {
+      const d = path.join(tmpdir('vs-owed-'), 'usage-cache'), k = 'sub-waits1', f = path.join(d, k + '.json'); fs.mkdirSync(f, { recursive: true });
+      const r = M.writeCacheObject({ cacheDir: d, key: k, obj: { fetchedAt: Date.now(), source: 'on-demand', fiveHour: { utilization: 0.4, resetsAt: Math.floor(Date.now() / 1000) + 3600 } }, source: 'on-demand' }), marked = !!M.readingUnread(k);
+      for (let i = 0; i < 257; i++) M.readReading(f, 'sub-other' + i);
+      return { refused: r.unread === true, marked, mark: !!M.readingUnread(k), shown: M.shownReading({ text: '{"fetchedAt":1}' }, k) === M.UNREAD_READING };
+    });
+    const o1 = waits(require(MU.write('src/usage-cache-write.js', WSRC, 'waits', { same: true }))), o2 = waits(require(copyOf('src/usage-cache-write.js', WSRC, 'if (k != null && (_unread.has(k) || _owed.has(k))) return UNREAD_READING;', 'if (k != null && _unread.has(k)) return UNREAD_READING;', 'waits-unsaid')));
+    ok(o1.refused && o1.marked && !o1.mark && o1.shown === true && o2.mark === false && o2.shown === false, 'an account whose reading waits is not shown as read, its mark there or not; RED CONTROL: a copy that asks the mark alone shows the older one', { o1, o2 });
+  }
+  { // …AND ITS FILE, TORN OR GONE BY THE TIME IT IS READ, is started again with them: the read that finds it so writes them (nothing else would: the usage answer passes that account over)
+    const WSRC = fs.readFileSync(path.join(REPO, 'src/usage-cache-write.js'), 'utf8'), left = (M) => quiet(() => ['torn', 'gone', 'shut'].map((how) => {
+      const d = path.join(tmpdir('vs-owed-'), 'usage-cache'), k = 'sub-left-' + how, f = path.join(d, k + '.json'), t = Date.now(); fs.mkdirSync(f, { recursive: true });
+      M.writeCacheObject({ cacheDir: d, key: k, obj: { fetchedAt: t, source: 'on-demand', fiveHour: { utilization: 0.4, resetsAt: Math.floor(t / 1000) + 3600 } }, source: 'on-demand' });
+      if (how !== 'shut') fs.rmdirSync(f); if (how === 'torn') fs.writeFileSync(f, '{torn');
+      const r = M.readReading(f, k), said = r === M.UNREAD_READING ? 'not read' : r === null ? 'none' : r.fetchedAt === t ? 'written' : 'other';
+      return `${how}: ${said}, ${M.readingsWait(k)} waiting${M.readingUnread(k) ? ', marked' : ''}`;
+    }).join(' · '));
+    const l1 = left(require(MU.write('src/usage-cache-write.js', WSRC, 'left', { same: true }))), l2 = left(require(copyOf('src/usage-cache-write.js', WSRC, "!(e instanceof SyntaxError || (e && e.code === 'ENOENT'))) return failed(e);", 'true) return failed(e);', 'left-waiting')));
+    ok(l1 === 'torn: written, 0 waiting · gone: written, 0 waiting · shut: not read, 1 waiting, marked', `a reading waits and its file is torn, or gone: the next read writes it and answers it; one that still cannot be read keeps it waiting (${l1})`, l1);
+    ok(l2 === 'torn: not read, 1 waiting, marked · gone: none, 1 waiting, marked · shut: not read, 1 waiting, marked', `RED CONTROL: a copy that goes back at every failed read leaves both waiting, and says of the second that there is no reading (${l2})`, l2);
+  }
+  { // THE USAGE ANSWER AND THE CLAIM over an account not read now (round 553 (d) and (e)), through the REAL routes
+    const RT = 'src/usage-routes.js', RTS = fs.readFileSync(path.join(REPO, RT), 'utf8');
+    const answers = async (routesMod) => {
+      const x = world({ S: 1, M: 2 }), X = x.eng, fx = UF.forDir(x.cacheDir), routes = {}, SI = globalThis.setInterval, now0 = Date.now, mv = fs.renameSync, fileIn = (k) => path.join(x.cacheDir, k + '.json'), T = Date.now(), live = new Map();
+      const five = (u, t) => ({ fetchedAt: t, source: 'on-demand', fiveHour: { utilization: u, resetsAt: Math.floor(T / 1000) + 3600 } }), write = (k, u, t, backend) => quiet(() => UW.writeCacheObject({ cacheDir: x.cacheDir, key: k, obj: five(u, t), source: 'on-demand', backend }));
+      const app = { get: (p, ...h) => { routes['GET ' + p] = h[h.length - 1]; }, post: (p, ...h) => { routes['POST ' + p] = h[h.length - 1]; }, put() { }, delete() { }, use() { }, locals: {} };
+      const own = { codexGlobalStatus: () => ({ loggedIn: false, email: null }), subscriptionStatus: () => ({ loggedIn: false, email: null }), subCredsPath: () => path.join(x.root, 'none', '.credentials.json'), usageToken: () => null };   // never the machine's own logins
+      const accounts = new Proxy(x.am, { get: (t, k) => (k in own ? own[k] : (typeof t[k] === 'function' ? t[k].bind(t) : t[k])) });
+      globalThis.setInterval = () => ({ unref() { }, ref() { } });   // no pass of its own: each is asked here
+      try { await quietly(() => routesMod.setupUsage({ app, accounts, hosts: { list: () => [] }, usageHistory: null, activeSessions: live, serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }), shownUsageCache: X.shownUsageCache, USAGE_CACHE_FILE: path.join(x.dataDir, 'usage-cache.json'), USAGE_CACHE_DIR: x.cacheDir, CODEX_SESSIONS_DIR: path.join(x.root, 'codex'), META_DIR: path.join(x.dataDir, 'session-meta'), AVAILABLE_MODELS: { claude: [] }, BUFFERS_DIR: path.join(x.dataDir, 'buffers'), probeUsageForAccountKey: null, CLAUDE_CMD: '/bin/false' })); } finally { globalThis.setInterval = SI; }
+      const call = (name, req = {}) => quietly(() => new Promise((res) => { const a = { code: 200 }, r = { status(c) { a.code = c; return r; }, set() { return r; }, setHeader() { }, json(b) { a.body = b; res(a); return r; } }; routes[name]({ headers: {}, params: {}, query: {}, body: {}, ...req }, r); }));
+      const claim = async (id) => { const a = await call('POST /api/accounts/:id/reset-claim', { params: { id }, body: { lanes: 'all' } }); return a.body.ok ? 'marked' : `${a.code} ${a.body.code}`; };
+      // a Codex account whose file does not parse and has nothing waiting, its live conversation's side file holding a reading
+      const cxTorn = 'cxs-' + 'ba9876543210', side = path.join(x.dataDir, 'buffers', 'leg-codex.json'); fs.mkdirSync(path.dirname(side), { recursive: true });
+      fs.writeFileSync(side, JSON.stringify({ rateLimits: { limitId: 'codex', primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: Math.floor(T / 1000) + 3600 } }, rateLimitsFetchedAt: T })); fs.writeFileSync(fileIn(cxTorn), '{torn');
+      live.set('leg-codex', { backend: 'codex', mode: 'chat', _accountId: cxTorn, createdAt: T - 1000 }); await require(path.join(REPO, 'src/server/side-facts.js')).loadSideFile(side);
+      const [none, torn, waits] = ['none', 'torn', 'waits'].map((n) => x.am.createSubscription({ name: 'Late ' + n }).id);
+      fs.writeFileSync(fileIn(torn), '{torn'); await quietly(() => fx.fresh());
+      write(waits, 0.5, T); fs.rmSync(fileIn(waits)); fs.mkdirSync(fileIn(waits)); write(waits, 0.6, T + 1);   // a reading the reply holds, and a newer one that waits
+      const claims = [await claim(none), await claim(torn), await claim(waits)];
+      // the write-through: an account whose file reads and cannot be written, one reading of it waiting — three answers, half a minute apart
+      const cx = 'cxs-' + '0123456789ab'; write(cx, 0.4, T, 'codex'); const text = fs.readFileSync(fileIn(cx), 'utf8'); fs.rmSync(fileIn(cx)); fs.mkdirSync(fileIn(cx)); write(cx, 0.6, T + 1, 'codex'); fs.rmdirSync(fileIn(cx)); fs.writeFileSync(fileIn(cx), text);
+      const owed = [], count = () => (UW.readingUnread(cx) || { owed: 0 }).owed; owed.push(count());
+      fs.renameSync = function (a, b) { if (path.resolve(String(b)) === fileIn(cx)) throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); return mv.apply(this, arguments); };
+      try { for (let i = 1; i <= 3; i++) { Date.now = () => now0() + i * 31000; await call('GET /api/usage'); await quietly(() => X._shownReadsSettled()); owed.push(count()); } } finally { fs.renameSync = mv; Date.now = now0; }
+      await quietly(() => fx.fresh()); X.shownUsageCache(cx); await quietly(() => X._shownReadsSettled()); const end = X.shownUsageCache(cx);
+      const mended = (() => { try { return JSON.parse(fs.readFileSync(fileIn(cxTorn), 'utf8')).fetchedAt === T; } catch { return false; } })();
+      return { claims, owed, landed: count() === 0 && !!end && end.fetchedAt === T + 1, mended };
+    };
+    const red = (from, to, tag) => answers(require(copyOf(RT, RTS, from, to, tag)));
+    const a1 = await answers(require(path.join(REPO, RT)));
+    ok(a1.claims.join() === '409 no-reading,409 reading-not-read,marked', 'a claim on an account with no reading, on one not read just now, and on one whose newer reading waits: told apart by name, and the third is judged by the reading its file held', a1.claims);
+    ok(a1.owed.join() === '1,1,1,1' && a1.landed, `an account whose file cannot be written, one reading of it waiting: three usage answers later ${a1.owed[3]} waits (no copy of the stored one is laid behind it), and it is written once the file takes writes`, a1);
+    const OWED = '    if (usageWrite.readingsWait(key)) continue;', r4 = await red(OWED, '    if (cur === usageWrite.UNREAD_READING) continue;', 'torn-stays');
+    ok(a1.mended && !r4.mended && r4.owed.join() === '1,1,1,1', 'a Codex reading file that does not parse, nothing waiting for it: the usage answer writes the live conversation\'s reading, which starts the file again; RED CONTROL: a copy that passes over every account not read leaves it torn', { mended: a1.mended, red: r4 });
+    const r1 = await red(OWED, '', 'writes-through'), r2 = await red('  if (raw === usageWrite.UNREAD_READING) raw = usageWrite.shownReading(usageFolder.kept(usageWrite.cacheFileName(key)), null);', '', 'claim-waits'), r3 = await red("  if (raw === usageWrite.UNREAD_READING) return res.status(409)", "  if (raw === 'never') return res.status(409)", 'claim-unsaid');
+    ok(r1.owed.join() === '1,2,3,4', `RED CONTROL: a copy that writes through all the same lays the stored reading behind the waiting one at each answer (${r1.owed.join(' → ')}; at eight the oldest goes)`, r1.owed);
+    ok(r2.claims[2] === '409 reading-not-read' && r3.claims[1] === '409 no-reading', 'RED CONTROL: a copy that does not look at what the reply holds refuses the third; one without the refusal by name tells the second it has no reading yet', { r2: r2.claims, r3: r3.claims });
+  }
+  const eager = copyOf('src/server/usage-pool-engine.js', ENG_SRC, '  const r = usageWrite.shownReading(usageFolder.kept(name), id);\n', '  const r = readRawReading(id);\n', 'shows-the-file');
   const wr = world({ S: 4, M: 3, mods: { AccountManager, engMod: require(eager) } }); await turn();
   const red = await overLoop(wr.root, async () => show(wr.eng, wr));
   ok(red.under(READINGS).length > 0, `RED CONTROL: a copy that shows the file asks it on the loop (${red.under(READINGS).length} asks)`);
   const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), AR = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
+  const SRVC = SRV.split('\n').map((l) => l.replace(/\s\/\/\s.*$/, '')).join('\n');   // (the literal's line ends in a comment that says the name too)
+  ok(gateOf(/\n  engine: \{[^\n]*\bshownUsageCache\b/.test(SRVC)) && !/\n  engine: \{[^\n]*\bshownUsageCache\b/.test(SRVC.replace(/(\n  engine: \{[^\n]*)\bshownUsageCache, /, '$1')) && AR.includes("const shownOf = typeof engine.shownUsageCache === 'function' ? (key, o) => engine.shownUsageCache(key, o) : null;"), 'the engine\'s own entry of the shown reading is in the literal the account routes read it from: without that name both after-the-fact usage reads fall back to the disk on the loop, and nothing else says so');
   ok(gateOf(/setupSessions\(\{[^\n]*cacheFactsOf: shownCacheFactsOf,/.test(SRV)) && gateOf(/setupUsage\(\{[^\n]*\bshownUsageCache\b/.test(SRV)) && gateOf(/readCacheFor: \(k\) => shownUsageCache\(k\)/.test(SRV)) && AR.split('return null; } }, shownOf,').length === 3,
     'the hub hands these readers to the session list, the usage answer, the bulk resume\'s cost and the two after-the-fact usage reads');
   // WHO ASKS IT: it is for showing. A switch, a spend, a hold and the base of a write ask the file — so a new asker is named here with what it shows
   const ASKERS = [
-    ['src/server/usage-pool-engine.js', /\bshownUsageCache\((?!id\) \{)/, 3, 'a wall\'s word (is the window unknown), its room line, the on-demand Codex answer'],
+    ['src/server/usage-pool-engine.js', /\bshownUsageCache\((?!id, \{ orUnread = false)/, 3, 'a wall\'s word (is the window unknown), its room line, the on-demand Codex answer'],
     ['src/server/usage-pool-engine.js', /read: shownUsageCache\b/, 1, 'the session list\'s cache facts'],
     ['src/usage-routes.js', /\bshownOf\(/, 3, 'is this reading newer, the claim\'s fallback answer, the on-demand rows'],
     ['src/server/stream-wall.js', /\bshown\(/, 2, 'has a read been made since this wall, its room line'],
     ['src/server/after-turn-read.js', /\bshown\(/, 1, 'when an account with no door record was last read: the floor\'s base'],
     ['server.js', /\bshownUsageCache\(/, 1, 'the bulk resume\'s cost, as its dialog shows it']];
+  // …AND NO FILE BUT THESE NAMES IT AT ALL: the tree is walked (src and server.js, comments aside), every mention counted
+  // (the door, what it is made of — `shownReading` over the folder's `kept` — and, in the files it is handed to, the name it has there)
+  const NAMED = { 'server.js': 6, 'src/server/usage-pool-engine.js': 11, 'src/server/account-usage-routes.js': 5, 'src/usage-routes.js': 9, 'src/usage-cache-write.js': 2, 'src/server/stream-wall.js': 3, 'src/server/after-turn-read.js': 3 };
+  const HANDED = new Set(['src/server/account-usage-routes.js', 'src/usage-routes.js', 'src/server/stream-wall.js', 'src/server/after-turn-read.js']);   // `shownOf` here; other files use that word for other things
+  const mentions = (t, f) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).map((l) => l.replace(/\s\/\/\s.*$/, '')).join('\n').match(HANDED.has(f) ? /\b(?:shownUsageCache|shownCacheFactsOf|shownReading|shownOf)\b|\busageFolder\.kept\(/g : /\b(?:shownUsageCache|shownCacheFactsOf|shownReading)\b|\busageFolder\.kept\(/g) || [];
+  const jsUnder = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? jsUnder(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []));
+  const tree = {}; for (const f of [path.join(REPO, 'server.js'), ...jsUnder(path.join(REPO, 'src'))]) { const r = path.relative(REPO, f), n = mentions(fs.readFileSync(f, 'utf8'), r).length; if (n) tree[r] = n; }   // walked once
+  const naming = (more = {}) => Object.entries({ ...tree, ...Object.fromEntries(Object.entries(more).map(([r, t]) => [r, mentions(fs.readFileSync(path.join(REPO, r), 'utf8') + t, r).length])) }).sort().join(' ');
+  const want = Object.entries(NAMED).sort().join(' '), seen = naming(), more = [['src/server/spend-guard.js', 'engine.shownUsageCache(key)'], ['src/server/spend-guard.js', 'usageWrite.shownReading(folder.kept(n), key)'], ['src/server/usage-pool-engine.js', 'usageFolder.kept(n).text'], ['src/server/account-usage-routes.js', '{ shownOf }']].map(([f, t]) => naming({ [f]: `\nconst r = ${t};\n` }));
+  ok(seen === want && more.every((m) => m !== want), 'no other file of the tree names a shown reading, and none of these names it once more than is written here; RED CONTROLS: the spend guard asking the door or making a reading of the reply itself, the engine asking the reply past its door, the hub handing it to a third road are each seen', { seen, want });
   const askers = ASKERS.map(([f, re, n]) => [f, n, fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && re.test(l)).length]);
   ok(askers.every(([, n, got]) => n === got), `every asker of a shown reading is named with what it shows (${ASKERS.length} rows): a switch, a spend, a hold and a write\'s base ask the file`, askers.filter(([, n, got]) => n !== got));
 }
@@ -1165,7 +1263,30 @@ console.log('㉖ AN ACCOUNT\'S TWO WINDOW FILES ARE READ ONCE AND THEN HELD — 
     fs.writeFileSync(path.join(w.cacheDir, RL.windowSidecarName(B)), stampOf(wk + 2 * 86400));   // by hand, behind the hub's back
     const held = WS.readWindowStamp(w.cacheDir, B).sevenDay, onDisk = WS.readWindowStamp(w.cacheDir, B, { fresh: true }).sevenDay, after = WS.readWindowStamp(w.cacheDir, B).sevenDay;
     ok(held === wk && onDisk === wk + 2 * 86400 && after === onDisk, 'a judgement of the file (`fresh`) reads the disk, and what it found is what every later ask answers');
+    { // round 553 (c): the machine login's own reading, there and not readable at the last refresh — the guard still knows its window (a name outside the roster has no other door to it)
+      const UF = require(path.join(REPO, 'src/usage-cache-folder.js')), hush = async (fn) => { const o = console.log, wa = console.warn; console.log = console.warn = () => { }; try { return await fn(); } finally { console.log = o; console.warn = wa; } };
+      const known = async (mods) => { const v = world({ S: 1, M: 2, ...(mods ? { mods } : {}) }), fv = UF.forDir(v.cacheDir), g = path.join(v.cacheDir, '__global__.json'), has = () => { ahead += 6000; return !!v.eng.establishedWindows().__global__; };
+        fs.writeFileSync(g, '{"fetchedAt":1}'); fs.writeFileSync(path.join(v.cacheDir, RL.windowSidecarName('__global__')), stampOf(wk)); await hush(() => fv.fresh()); const out = [has()];
+        fs.rmSync(g); fs.mkdirSync(g); await hush(() => fv.fresh()); out.push(has()); fs.rmdirSync(g); await hush(() => fv.fresh()); out.push(has()); return out.join(); };
+      const k1 = await known(), k2 = await known({ AccountManager, engMod: require(copyOf('src/server/usage-pool-engine.js', ENG_SRC, 'usageFolder.names() :', 'usageFolder.via.readdir(USAGE_CACHE_DIR) :', 'names-only-read')) });
+      ok(k1 === 'true,true,false' && k2 === 'true,false,false', 'a reading the folder could not read keeps its name, and its account its window; a file that is gone does not; RED CONTROL: a copy that takes the names from what was read loses the window meanwhile', { k1, k2 });
+    }
   } finally { Date.now = realNow; }
+  { // THE IDENTITY REPAIR JUDGES THE FILE AND SAYS WHAT IT WROTE: the witness held in memory is right, the file (changed behind the hub's back) is not
+    const RPF = 'src/reading-repair.js', RPS = fs.readFileSync(path.join(REPO, RPF), 'utf8'), H = 3600e3;
+    const repaired = (M) => {
+      const dataDir = path.join(tmpdir('vs-side-rep-'), 'data'), cache = path.join(dataDir, 'usage-cache'), k = 'sub-sideleg1', t = Date.now(), mine = Math.floor(t / 1000) + 3 * 86400, other = Math.floor(t / 1000) + 6 * 86400 + 16 * 3600, g = path.join(cache, RL.apiWindowSidecarName(k));
+      for (const q of ['usage-cache', 'usage-anchors', 'archive']) fs.mkdirSync(path.join(dataDir, q), { recursive: true });
+      fs.writeFileSync(path.join(dataDir, 'usage-anchors', 'anchors-org_side.ndjson'), [40, 36, 30, 24, 18].map((h, i) => JSON.stringify({ ts: t - h * H, fetchedAt: t - h * H, source: i ? 'rate-limit-event' : 'on-demand', accountId: k, identityKey: 'org_side', buckets: { fiveHour: { u: 0.3, resetsAt: Math.floor((t - h * H) / 1000) + 7200 }, sevenDay: { u: 0.1 + 0.02 * i, resetsAt: mine }, scopedWeekly: [] }, prevFetchedAt: null, elapsedSec: null, costSince: null })).join('\n') + '\n');
+      fs.writeFileSync(path.join(cache, k + '.json'), JSON.stringify({ fetchedAt: t - H, source: 'on-demand', sevenDay: { utilization: 0.18, resetsAt: mine }, scopedWeekly: [] }));
+      const lay = (v) => fs.writeFileSync(g, JSON.stringify({ sevenDay: v, scoped: {}, at: t, ring: [] })); lay(mine); UW.readSidecar(g); lay(other);
+      const rep = quiet(() => M.repairSidecarsByApiPhase({ dataDir, accounts: [{ id: k, name: 'Side', type: 'subscription', backend: 'claude' }], id: 'leg' })), row = rep.identities.find((x) => x.key === k) || {};
+      return [row.apiwin, JSON.parse(fs.readFileSync(g, 'utf8')).sevenDay === mine, UW.readSidecar(g).sevenDay === mine].join();
+    };
+    const p1 = repaired(require(path.join(REPO, RPF))), p2 = repaired(require(copyOf(RPF, RPS, ' _usageWrite.noteWritten(apiwinPath, witness);', '', 'repair-unsaid'))), p3 = repaired(require(copyOf(RPF, RPS, '_usageWrite.readSidecar(f, { fresh: true })', '_usageWrite.readSidecar(f)', 'repair-from-memory')));
+    ok(p1 === 'restamped,true,true', 'the identity repair reads the witness of the disk, writes the right one, and what the hub holds is that one', p1);
+    ok(p2 === 'restamped,true,false' && p3 === 'kept,false,true', 'RED CONTROL: a repair that does not say its write leaves the hub on the witness from before it; one that judges what is held leaves the wrong file as it is', { p2, p3 });
+  }
   const legs = (M) => {
     const d = tmpdir('vs-side-'), f = path.join(d, '.window-x'), g = path.join(d, '.apiwin-y'), s = path.join(d, '.slot-z'), J = (v) => JSON.stringify(v), out = {};
     const code = (p) => { try { return M.readSidecar(p); } catch (e) { return e.code || e.name; } }, val = (p) => { const x = code(p); return x && typeof x === 'object' ? x.v : x; };

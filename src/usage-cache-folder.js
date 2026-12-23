@@ -55,6 +55,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   const PLACE = dataWords(DIR.replace(/\/+$/, '').split('/').pop() || 'usage-cache');
   const fileWord = (n) => (FILE_WORD_RE.test(String(n)) ? String(n) : 'a reading file');
   let reply = null;                     // the last GOOD reply: { at, texts: Map(name → text) }
+  const early = new Map();              // the hub's own writes while no reply has ever come: what the file holds, shown until the first one
   let inflight = null, startedAt = 0, own = null;   // the refresh in flight, when it started, the hub's writes during it
   let next = null;                      // the refresh asked after the one in flight (fresh): shared by every asker
   let failed = null, heldSince = null;  // the last refresh that failed; since when the folder has not given a reply
@@ -66,7 +67,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   const jsonOnly = (names) => names.filter((n) => typeof n === 'string' && n.endsWith('.json'));
 
   function land(texts, at) {
-    reply = { at, texts }; failed = null; heldSince = null;
+    reply = { at, texts }; failed = null; heldSince = null; early.clear();
     if (said) { said = false; log(`[usage-folder] ${PLACE}: the folder answers again`); }
     endMarks(at);
     for (const fn of listeners) { try { fn(reply); } catch (e) { log(`[usage-folder] a reader of the reply threw: ${((e && (e.code || e.name)) || 'error')}`); } }
@@ -136,7 +137,7 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   function stop() { if (timer) { clearInterval(timer); timer = null; } }
   function noteWritten(name, text, { replace = false } = {}) {
     if (typeof name !== 'string' || !name.endsWith('.json') || typeof text !== 'string') return;
-    if (reply) reply.texts.set(name, text);
+    if (reply) reply.texts.set(name, text); else early.set(name, text);
     if (own) { const was = own.get(name); own.set(name, { text, replace: !!replace || !!(was && was.replace) }); }   // r2120 (1): a repair's replace stands over a read in flight; a reading keeps the later one — r2249: once a replace is noted in this read, a later own write for that name stands OUTRIGHT (the file holds its text)
   }
   function state() {
@@ -155,13 +156,16 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   };
   /** ONE reading file as the kept reply has it, for what a surface SHOWS (B-54e3 U1b, usage-cache-write.js shownReading) — never the disk:
    *  { text } · { none: true } the folder answered and the file is not in it · { unread: code } the file could not be read, or the
-   *  folder has not answered yet: never told as «no reading» */
+   *  folder has not answered yet (the hub's own write is shown even then): never told as «no reading» */
   function kept(name) {
-    if (!reply) return { unread: failed ? failed.code : 'not-replying' };
+    if (!reply) return early.has(name) ? { text: early.get(name) } : { unread: failed ? failed.code : 'not-replying' };
     if (reply.texts.has(name)) return { text: reply.texts.get(name) };
     return skipped.has(name) ? { unread: skipped.get(name) } : { none: true };
   }
-  const api = { dir: DIR, via, kept, refresh, fresh, tick, start, stop, state, noteWritten, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
+  /** the reading files the folder's last reply NAMED, one it could not read among them (its text is not here; the file is): for who asks which
+   *  accounts have a file at all */
+  const names = () => (reply ? [...new Set([...reply.texts.keys(), ...skipped.keys()])] : []);
+  const api = { dir: DIR, via, kept, names, refresh, fresh, tick, start, stop, state, noteWritten, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
   if (fillSync) {
     // THE BOOT'S ONE SYNCHRONOUS PASS (the boot read this folder synchronously before: the ingestion at setupUsage)
     try {

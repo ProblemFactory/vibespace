@@ -188,7 +188,7 @@ export function installUsageMeter(App, ctx = {}) {
     const words = claimConfirmWords({ t, name, lane, capName });
     if (!(await showConfirmDialog({ title: words.title, message: words.message, confirmText: words.confirmText }))) return;   // ONE options object (the approval census §1b)
     const r = await fetchJson('/api/accounts/' + encodeURIComponent(key) + '/reset-claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lanes }) });
-    if (!r || !r.ok) { showToast(r?.code === 'no-reading' ? t('{name} has no reading yet — nothing to mark as reset', { name }) : r?.code === 'too-low' ? t('That limit is under 5 % — its next reading could show no reset, so it cannot be marked as reset') : (r?.error || t('Could not mark it as reset')), { type: 'error' }); return; }   // r5: «too low» in every language
+    if (!r || !r.ok) { showToast(r?.code === 'no-reading' ? t('{name} has no reading yet — nothing to mark as reset', { name }) : r?.code === 'reading-not-read' ? t('{name}: its usage reading cannot be read right now — nothing was marked. Try again in a moment.', { name }) : r?.code === 'too-low' ? t('That limit is under 5 % — its next reading could show no reset, so it cannot be marked as reset') : (r?.error || t('Could not mark it as reset')), { type: 'error' }); return; }   // r5: «too low» in every language
     // 主开发 r6988: a step that throws while the answer is worded never stops the read the dialog promised — it is said, then the read is asked
     try {
       const what = lane ? laneWords(lane, { t, capName }) : t('every limit of {name}', { name });

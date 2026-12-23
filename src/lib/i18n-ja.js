@@ -16144,6 +16144,7 @@ export default {
   "{n} accounts’ subscriptions are inactive — each comes back once it answers again": "{n} 個のアカウントのサブスクリプションが無効です — それぞれ応答が戻れば復帰します",
   "{n} accounts were refused by Anthropic — asked again after 10 minutes": "{n} 個のアカウントが Anthropic に拒否されました — 10 分後にもう一度確認します",
   "{name} has no reading yet — nothing to mark as reset": "{name} にはまだ読み取りがありません — リセット済みにできるものがありません",
+  "{name}: its usage reading cannot be read right now — nothing was marked. Try again in a moment.": "{name}：現在、使用量の読み取り値を取得できないため、何もマークしていません。少し待ってからもう一度お試しください。",
   "{name} holds another account’s long-lived token — re-mint it": "{name} は別のアカウントの長期トークンを持っています — 作り直してください",
   "{name} is left out of this pool’s decisions": "{name} はこのプールの判断から外されています",
   "{name} needs a re-login": "{name} は再ログインが必要です",
