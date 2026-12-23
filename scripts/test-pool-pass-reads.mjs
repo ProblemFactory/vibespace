@@ -1120,9 +1120,16 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
   const five = await overLoop(w.root, async () => { for (let i = 0; i < 5; i++) at(B); await E._shownReadsSettled(); });
   ok(at(B) === null && five.under(READINGS).length === 0 && five.off === 1 && !!UW.readingUnread(B), `a file that does not parse: shown as no reading, looked at once off the loop however often it is shown (${five.under(READINGS).length} on / ${five.off} off), and the account is marked unread`, five.rows);
   ok(E.shownUsageCache(B, { orUnread: true }) === UW.UNREAD_READING && E.shownUsageCache('sub-nobody', { orUnread: true }) === null, '…and a caller that must tell «not read now» from «none» is told (`orUnread`)');
+  // the file reads again. UNSHOWN UNTIL IT WAS LOOKED AT ANEW, and either look counts: the folder's own refresh where it began after the mark (its `endMarks`), else the account's own
+  put(B, t2); const nobody = at(B), marked = UW.readingUnread(B).at;
+  while (Date.now() <= marked) await turn();   // the refresh begins after the mark, whatever the machine's pace: in one and the same millisecond it ends none
+  await quietly(() => folder.fresh());
+  ok(nobody === null && !UW.readingUnread(B) && at(B) === t2, 'the file reads again: a marked account stays unshown until its file was looked at anew; the folder\'s next refresh reads it whole, its mark is lifted and it is shown at once', { nobody, unread: UW.readingUnread(B), at: at(B) });
+  fs.writeFileSync(fileOf(B), '{torn'); await quietly(() => folder.fresh());
+  const real = Date.now; Date.now = () => real() + 60e3; try { at(B); await quietly(() => E._shownReadsSettled()); } finally { Date.now = real; }   // marked AFTER the next refresh began
   put(B, t2); await quietly(() => folder.fresh());
-  const stillHeld = at(B); await quietly(() => E._shownReadsSettled());
-  ok(stillHeld === null && !UW.readingUnread(B) && at(B) === t2, 'the file reads again: a marked account stays unshown until its file was looked at anew, then its mark is lifted and it is shown');
+  let held; const own = await overLoop(w.root, async () => { held = at(B); await E._shownReadsSettled(); });
+  ok(held === null && own.off === 1 && !UW.readingUnread(B) && at(B) === t2, '…a mark younger than the refresh is not ended by it: the account stays unshown until its own look, off the loop, and is shown after it', { held, off: own.off, unread: UW.readingUnread(B), at: at(B) });
   { // round 553 (b): a file the folder's reply could not read, readable again: the look that reads it hands the folder what it read — shown at once, no refresh waited for
     const back = async (v, { answered = true } = {}) => {
       const id = v.ids[2], f = path.join(v.cacheDir, id + '.json'), fw = UF.forDir(v.cacheDir), t3 = Date.now() - 3000, now = () => { const r = v.eng.shownUsageCache(id); return r && r.fetchedAt; };
