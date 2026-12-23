@@ -322,7 +322,7 @@ ok(verdictOf(FAST_RUN.test(ciYml)), '…and ci.yml\'s fast job runs scripts/ci.m
 const runLine = (ciYml.match(FAST_RUN) || [''])[0];
 ok(!!runLine && !FAST_RUN.test(ciYml.replace(runLine, runLine.replace('scripts/ci.mjs', 'scripts/other.mjs'))) && !FAST_RUN.test(ciYml.replace(runLine, runLine.replace('scripts/ci.mjs', 'scripts/ci.mjs --only=test-a'))),
   'CONTROL: a fast job line that runs another script — or the tier cut to a named list — is red');
-ok(gateOf(/\n {4}if \(!runSecretScan\(\{ cwd: runRoot, sha \}\)\.ok\)/.test(fastGate)) && fastGate.indexOf('if (cut) fast = cut.parts[') > 0 && fastGate.indexOf('if (cut) fast = cut.parts[') < fastGate.indexOf('runSecretScan('),
+ok(gateOf(/\n {4}const scanned = runSecretScan\(\{ cwd: runRoot, sha \}\);\n[^\n]*\n {4}if \(!scanned\.ok\) \{[^\n]* return 1; \}\n/.test(fastGate)) && fastGate.indexOf('if (cut) fast = cut.parts[') > 0 && fastGate.indexOf('if (cut) fast = cut.parts[') < fastGate.indexOf('runSecretScan('),
   '…and EVERY part runs the scan: fastGate calls it unconditionally, after the part\'s cut is made and before its lanes');
 { const C = await import(pathToFileURL(path.join(REPO, 'scripts', 'ci.mjs')).href), fp = C.workflowFastPartsAt(ciYml);
   const sourceOf = (n) => { try { return fs.readFileSync(path.join(REPO, 'scripts', n + '.mjs'), 'utf8'); } catch { return ''; } };

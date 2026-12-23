@@ -50,7 +50,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { tableTiersOf, launchPath, launchEnvOf, judgeMirrorRun, heavyVerdict, ghApiJson, workflowShardsAt, workflowFastPartsAt, workflowHeavyNodesAt, heavyNodesFor, repoSlugOf, hostedHeavyNamesAt, heavyBlocker, checkHeavy, pruneMarkers, markerShapeWhy, existingVerdictOf, heavyAlreadyGreen, hostPlan, SUITES, MIRROR_WORKFLOW, settleHeavyMarker, SELF_SKIP_TITLE, SELF_SKIP_TAG, selfSkipBody, selfSkippedInNotes, heavyTableOf, passedCountOf, wholeSkipOf, heavyVerdictSaid, PLACED_TITLE, FIRST_TRY_TITLE, firstTryAnnotation, heavyRedAnnotation, firstTryInNotes, redsInNotes, SUITE_JOB_RE, hostedReading, hostedReadingSaid, fastClosing, BROWSER_TITLE, IMAGE_TITLE, machineInNotes } from './ci.mjs';
+import { tableTiersOf, launchPath, launchEnvOf, judgeMirrorRun, heavyVerdict, ghApiJson, workflowShardsAt, workflowFastPartsAt, workflowHeavyNodesAt, heavyNodesFor, repoSlugOf, hostedHeavyNamesAt, heavyBlocker, checkHeavy, pruneMarkers, markerShapeWhy, existingVerdictOf, heavyAlreadyGreen, hostPlan, SUITES, MIRROR_WORKFLOW, settleHeavyMarker, SELF_SKIP_TITLE, SELF_SKIP_TAG, selfSkipBody, selfSkippedInNotes, heavyTableOf, passedCountOf, wholeSkipOf, heavyVerdictSaid, PLACED_TITLE, FIRST_TRY_TITLE, firstTryAnnotation, heavyRedAnnotation, stoppedAnnotation, stoppedInNotes, firstTryInNotes, redsInNotes, SUITE_JOB_RE, hostedReading, hostedReadingSaid, fastClosing, BROWSER_TITLE, IMAGE_TITLE, machineInNotes } from './ci.mjs';
 import { REPO, ok, git, writeMarker, report, GIT_ENV } from './ci-gate-kit.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import './scratch.mjs';   // its re-home at import, as before (the B-737b release reader's `anchored` moved to the heavy twin)
@@ -1145,6 +1145,22 @@ console.log('§R THE RUN\'S READING (主开发 r5670 (2) / r5672) — EVERY job 
   const ctl = colours ? read(S423, colours) : null;
   ok(!!ctl && / suites red on a first try only 0$/.test(ctl.said.lines[0]) && asked(ctl).length === 0,
     `CONTROL: a reading by the jobs' colours (a copy that asks only the red jobs) says «${ctl ? (ctl.said.lines[0].match(/suites red on a first try only .*$/) || [''])[0] : 'the cut line is gone'}» of the same run — the legs above are red without the change`);
+  // r16435 (lane bl-jobs): A SUITE STOPPED FROM OUTSIDE HAS NO VERDICT — its job is red (the gate's exit 4) with no red of a suite, or with
+  // one beside it: the reading names both, each as what it is; a job's last run that holds one is not wholly read (3), an earlier one's is only said
+  const stopOf = (name, xs) => kept(stoppedAnnotation(name.replace(/ node \d+$/, ''), xs)), red1 = { conclusion: 'failure' }, SAID = '[ci]   STOPPED, no verdict';
+  const SW = { over: { 'fast 1/2': red1, [hN(4)]: red1 }, words: { 'fast 1/2': [say('fast 1/2'), stopOf('fast 1/2', ['test-st']), exit1], [hN(4)]: [say(hN(4)), redsOf(hN(4), ['test-rh']), stopOf(hN(4), ['test-sa', 'test-sb']), exit1] } };
+  const st = read(SW), st2 = read({ run: { run_attempt: 2 }, jobs: two, notes: { ...notesOf(one, { [hN(3)]: [say(hN(3)), stopOf(hN(3), ['test-sc']), exit1] }), 9900: [say(hN(3))] }, attempts: { 1: one } });
+  ok(st.said.code === 3 && / jobs red 2 · suites red on every try 1 · suites red on a first try only 0$/.test(st.said.lines[0]) && st.said.lines[2] === `[ci]   suites red on every try (1): test-rh (${hN(4)})`
+    && st.said.lines.includes(`${SAID} (3): test-st (fast 1/2), test-sa (${hN(4)}), test-sb (${hN(4)})`) && !st.said.lines.some((l) => /NOT READ/.test(l)),
+    'a job whose suite was stopped from outside: the suite named with no verdict, never among the reds, never «red with no line of the gate»; a red beside a stop keeps its own name', st.said.lines.join('\n'));
+  ok(st2.said.code === 0 && / suites red on every try 0 · suites red on a first try only 0$/.test(st2.said.lines[0]) && st2.said.lines.includes(`${SAID} (1): test-sc (${hN(3)} at attempt 1)`),
+    'a stop at an earlier attempt, the job run again green: said with its attempt, no red of the suite, and the run is wholly read', st2.said.lines.join('\n'));
+  ok(stoppedAnnotation('fast 1/2', []) === '' && stoppedInNotes([exit1], 'fast 1/2') === null && stoppedInNotes([stopOf('fast 1/2', ['test-st'])], 'fast 2/2') === null && stoppedInNotes([stopOf('fast 1/2', ['test-st'])], 'fast 1/2 node 24').names.join() === 'test-st'
+    && /2 «stopped» lines/.test(stoppedInNotes([stopOf('fast 1/2', ['a']), stopOf('fast 1/2', ['b'])], 'fast 1/2').err) && /an unreadable/.test(stoppedInNotes([{ ...stopOf('fast 1/2', ['a']), message: '2 stopped, no verdict: a' }], 'fast 1/2').err),
+    'the line read back by its job alone (a node axis job by its part): none ⇒ none, two or a count not its names ⇒ unreadable, never a guess');
+  const CUTS = '    const st = stoppedInNotes(notes, row.name);', stopBlind = CIX.includes(CUTS) ? await import(pathToFileURL(MR.write('scripts/ci.mjs', CIX.replace(CUTS, '    const st = null;'), 'stop-blind', { esm: true })).href) : null, sb = stopBlind ? read(SW, stopBlind) : null;
+  ok(!!sb && sb.said.lines.some((l) => /NOT READ \(1\): fast 1\/2 — red with no line of the gate/.test(l)) && !sb.said.lines.some((l) => l.startsWith(SAID)),
+    'CONTROL: a reading that does not know the line calls the stopped job «red with no line of the gate» and drops the stop beside a red', sb ? sb.said.lines.join('\n') : 'the cut line is gone');
   // 主开发 r13125 / r13138 (lane bl-ci): THE BROWSER AND THE RUNNER IMAGE each heavy shard names — its two notices (ci.yml's step «Name the
   // browser and the runner image») — carried by the reading from the words it already asks (no new request); a job that printed none says
   // «not printed»; two of one title «2 notes», never one picked; its RED: a copy that does not read them names no browser

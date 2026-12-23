@@ -195,14 +195,15 @@
 // processes' cwds are stat'd through /proc, inside the reaper's lock).
 // Exit codes: 0 green · 1 red · 2 refused (dirty tree / bad --only) · 3 the
 // tier did not run (never got the machine lock) · 4 ABORTED (superseded, the
-// lock taken, or terminated from outside — it stopped mid-tier). 0 and 1 are
+// lock taken, or terminated from outside — it stopped mid-tier; the FAST tier:
+// no red, and a suite of it was stopped from outside — r16435). 0 and 1 are
 // the only VERDICTS; 2/3/4 all mean "no verdict was written", and none of them
 // may ever be 0, because the Actions heavy job's only signal is the exit code.
 // Mirrored in .github/workflows/ci.yml (fast as a matrix of --fast-part parts, B-7353; heavy as a matrix of
 // --shard slices plus one aggregate `heavy` status — see SHARDS).
 // Gate for this file: scripts/test-ci-gate.mjs.
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1682,7 +1683,7 @@ export const SUITES = [
   { name: 'test-stale-pins', tier: 'fast', why: 'in-process · 0.8 s (read 772 / 739 ms, the box zone / UTC, in its first gate 76207d4ff-20261202120923-both, 12 lanes; lane bl-ci, 主开发 r7353 / r7630: the stale-pin scan in the tree, scripts/stale-pins.mjs — git only, over a scratch repository the suite builds itself)' },
   { name: 'test-ci-gate-reaper', tier: 'fast', why: 'LAW architecture · 3.4 s (B-a2fc slice B, 主开发 r11581 F6, lane bl-tests-a 2026-12-13: §9e, the reaper\'s reading of the agents\' birth records, in; read ALONE on test machine 1 at c0c8e11dd — 3285 ms box zone, 3445 ms UTC, run c0c8e11dd-20261213035503-both (the kit lane\'s QUIET timing run, load 2.48 at its start), stated at the larger zone; the cap by that arithmetic, +1700 ms) (was 1.7 s: restated 2026-11-16 on 2.369.404, lane cli-update-needs-nothing: five runs 1647–1799 ms at load 6.4–6.6, median 1720 — was 1.5 s; B2 r2\'s §9b\' legs load a copy of ci.mjs) — the gate\'s own gate, part 5/11: §9 the scratch-orphan reaper, §9b the singleton Desktop\'s X server, §9c a scratch root off the arguments, §9d the directory sweep, §10 the launcher once for real (a stub repository)' },
   { name: 'test-ci-gate-hang', tier: 'fast', why: 'LAW architecture · 5.2 s — the gate\'s own gate, part 6/11: §11 a hang leaves a report (five planted suites under a 3 s budget, at once)' },
-  { name: 'test-ci-gate-watchdog', tier: 'fast', why: 'LAW architecture · 4.1 s — the gate\'s own gate, part 7/11: §12 a suite\'s own clock fires before the gate\'s and names its leg (two planted suites under a 4 s row, at once)' },
+  { name: 'test-ci-gate-watchdog', tier: 'fast', why: 'LAW architecture · 4.1 s — the gate\'s own gate, part 7/11: §12 a suite\'s own clock fires before the gate\'s and names its leg (two planted suites under a 4 s row, at once), §13 a suite stopped from outside (about thirty short children)' },
   { name: 'test-ci-gate-hook-env', tier: 'fast', why: 'LAW architecture · 4.4 s (B-e381 r6 + its follow, 主开发 r1121: ALONE on the test machine, both zones, the median of four — 5646 / 4373 ms box, 4219 / 4355 ms UTC, runs 17734fe0d-20261121101521-box, -102104-box, -101907-UTC, -102154-UTC: the tip\'s suite but for two folder-pick checks (no hook run) and the hook\'s `type -P`; r6 alone 3.0 s, the follow adds the root\'s and the bound\'s eight hook runs) — the gate\'s own gate, part 8/11 (B-e381 r6, 主开发 r1063: the unit\'s own legs, split from test-ci-gate-push §4 and test-ci-gate-tiers §8i): §A the real pre-push hook (the kit\'s rig) runs its tiers in its own env — every refusal it adds driven (no node, a root that is a link / writable by others / not one\'s own / unwritable, a folder holding more, a manager\'s shim, a folder made before npm, a tier path without timeout), each cut in a copy of the hook; §B the push\'s own ALL GREEN line counts a by-name skip (r1037)' },
   { name: 'test-ci-gate-scripts', tier: 'fast', over: 'B-7e49 (主开发 r9443, its honest row as an over by word; it STAYS, r15026): it reads 10307 / 10514 ms ALONE (box / UTC) after the census\'s two units (records 4585 and 4598), 12202 / 11983 ms at the release 2.369.453 — it is struck at the first pair under nine seconds; at 10069 ms the wall-clock census\'s own walk of every fast suite (8764 ms over 1112, 683 of them parsed: parse 2751, the product\'s span fields 3169, the flow 2565 ms — probe b36a81a3e-20261206195213-box), spread (the costliest suite 310 ms); no cut spares the law\'s leg and it grows with the tier — no payer. THE MEASURE (r9443): when its alone reading passes 15 s, ten lines for a faster census go to 主开发; not before', why: 'LAW architecture · 10514 ms (restated 2026-12-22, lane bl-tests-a, 主开发 r15026: the kit\'s quiet window, alone, one try, machine 1, both zones, 10307 / 10514 ms, the larger kept, run 9d48e71e9-20261222011445-both) — before: 10069 ms (restated 2026-12-06 by lane bl-ci, B-7e49 主开发 r9443: ALONE on the first machine, the box zone, run f94f7b99d-20261206042958-box; its over by word) — before: 8.2 s (restated 2026-11-27, lane bl-ci, row B-54a9, 主开发 r4734\'s fallback form / r5336: ALONE on the test machine, machine 1, both zones, 8 108 / 8 155 ms, run 0a946d8a0-20261127160228-both (the kit\'s timing run, r2502); the four-together first form read 9 730 / 11 142 ms for the ninth part and 3 373 / 3 396 ms for test-ci-gate, run a4b589fdc-20261126231004-both — the UTC zone over the bound, so this form) — the gate\'s own gate, part 9/11: §2e no fast suite asserts a wall-clock bound on its own run (scripts/wall-clock-census.mjs over the fast tier), on its own parse of the fast suites, moved from test-ci-gate keeping its number (its three lines that read THE ONE PASS gone, the pass\'s guard leg left with the pass)' },
   { name: 'test-ci-gate-pass', tier: 'fast', why: 'LAW architecture · 4.3 s (NEW, 主开发 r10415 / r10428, lane bl-ci, 2026-12-09: 4345 / 4118 ms ALONE on machine 1, both zones, run 5a444be46-20261209034704-both, ALL PASS (36) — THE ONE PASS 4249 / 4022 ms over 1992 scripts by its own print; by that reading, 2.13 ms a script beside 96 ms of the rest, the part passes 10 s at its 4644th script) — the gate\'s own gate, part 10/11: THE ONE PASS, every script under scripts/ read once and parsed at most once, and its three readers word for word, moved from test-ci-gate: §2k one page-target waiter, §2m one page load, §2p a wait that runs out says so; the pass prints its own header (§2kmp)' },
@@ -2710,6 +2711,19 @@ export const OUTSIDE_SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
  *  phases, so a whole poll phase (where libuv hands over the queued signal) runs between them. */
 export const loopTurn = () => new Promise((res) => setImmediate(() => setImmediate(res)));
 export const killedFromOutside = (r) => !!(r && r.signal && OUTSIDE_SIGNALS.includes(r.signal) && !(r.error && r.error.code === 'ETIMEDOUT'));
+// …AND THE SUITE THAT LEFT BY ITS OWN STOP HANDLER (主开发 r16425 / r16435, lane bl-jobs, 2026-12-23). 372 suites arm a listener on those
+// signals and leave with a code of their own — 1 as often as not — so the death above never happens and the stop read as a red. The
+// suite's own process says it (scripts/suite-stop.cjs, loaded by the sampler's preload): one line on its stderr, «<mark> <word> <signal>»,
+// the word minted here for that ONE start. `said` = the signal of that line; it counts only beside an exit that is not nought, and
+// never beside our own budget's end (a hung suite IS a red).
+export const SUITE_STOP_ENV = 'VIBESPACE_SUITE_STOP_WORD', SUITE_STOP_MARK = '[ci-stopped]';   // the module's own spellings (test-ci-gate-watchdog §13 holds them equal)
+/** One start's word → { word, env } (env = the variable's value: the word and the pid whose CHILD may take it). */
+export const suiteStopWord = (pid = process.pid) => { const word = randomBytes(12).toString('hex'); return { word, env: `${word}.${pid}` }; };
+/** The signal a child said it left on, or '' — a WHOLE line of its stderr with this start's word; no word (the preload did not ride) ⇒ ''. */
+export const stopSaidOf = (stderr, word) => (word && OUTSIDE_SIGNALS.find((sig) => String(stderr || '').split('\n').includes(`${SUITE_STOP_MARK} ${word} ${sig}`))) || '';
+/** STOPPED FROM OUTSIDE, by either road: it died of the signal, or it said it left on it and left with a code that is not nought (a crash after
+ *  the line — any other signal — is a fact about the code under test, as above). */
+export const stoppedFromOutside = (r) => killedFromOutside(r) || !!(r && OUTSIDE_SIGNALS.includes(r.said) && Number.isInteger(r.status) && r.status !== 0 && !(r.error && r.error.code === 'ETIMEDOUT'));
 
 // A SUITE THE GATED COMMIT DOES NOT CONTAIN IS AN ABSENCE, NOT A RED (round
 // 6). Both tiers take the suite TABLE from the ci.mjs that is RUNNING and the
@@ -3575,6 +3589,7 @@ export const fastOnlyGreen = ({ ran, secs, sha, isolate, gapTail = '', skippedLe
   '\nONLY GREEN — the named fast set of ' + ran.length + ' suite(s) passed in ' + secs + 's ' + (isolate ? `for ${shortSha(sha)} (isolated worktree at the commit being pushed)` : '(this working tree)')
   + (gapTail ? ' — BUT ' + gapTail : '') + skipCount(skippedLegs) + ' — NOT the fast tier: ' + ran.join(', ');
 const fastOnlyRed = (reds, skippedLegs = [], gap = '') => `\n✗ ${reds.join(', ')}${gap ? ` — apart from these reds, ${gap}` : ''} — the NAMED fast set is RED (not the fast tier), do not push${skipCount(skippedLegs)}${placedCount(skippedLegs)}\n`;
+const fastAborted = (only) => (only ? 'THE NAMED FAST SET ABORTED (not the fast tier) — NO VERDICT' : 'FAST TIER ABORTED — NO VERDICT');   // r16435: a stop's closing, each in its own kind
 /** PURE (U1a): a named set that ran SHORT — a named suite absent at the gated commit, or skipped by name — is no green and no «no verdict»:
  *  its own red line names what did not run (r5501: it never runs a subset silently). */
 export const fastOnlyShort = ({ short, named, sha, gap = '' }) =>
@@ -3729,6 +3744,8 @@ export const FIRST_TRY_TITLE = 'ci-first-try-red';
 const ghEscOf = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');   // a workflow command's message (GitHub's rule)
 export const firstTryAnnotation = (job, flaky) => { const xs = [...new Set((flaky || []).filter(Boolean))]; return xs.length ? `::warning title=${FIRST_TRY_TITLE}::${ghEscOf(`${job} (${xs.length}): ${xs.join(', ')}`)}` : `::notice title=${FIRST_TRY_TITLE}::${job} (0):`; };
 export const heavyRedAnnotation = (job, failed) => (failed && failed.length ? `::error title=${job}::${ghEscOf(`${failed.length} red: ${failed.join(', ')}`)}` : '');
+/** r16435: the suites of a hosted job that a stop ended (from outside, or this runner's own as its run was stopped) — on the run page beside its reds, never among them; stoppedInNotes reads it back. */
+export const stoppedAnnotation = (job, names) => (names && names.length ? `::error title=${job} stopped::${ghEscOf(`${names.length} stopped, no verdict: ${names.join(', ')}`)}` : '');
 /** PURE: a job's annotations → { placed: [{ name, n }] } | { err } — at most ONE note of THIS job (its part's name first); none = none placed,
  *  unless `required` (the commit's table holds entries: its runner printed one, «(0):» too — none is a copy the writer cannot verify). */
 export function placedInNotes(notes, jobName, { required = false } = {}) {
@@ -3779,8 +3796,10 @@ export const placedDeltaSaid = (range, d, n) => `[ci] placed reds over ${range}:
 /** THE FAST TIER'S CLOSING (B-d24c (3)'s follow-up) — PURE: the lines a run that ended prints and its exit code. Every red is
  *  named (with --keep-going: the count of what ran, then the red line); on the hosted runner (GITHUB_ACTIONS) ONE `::error`
  *  annotation names every red on the run page; and ANY red is exit 1 — a keep-going part that ran to its end is never a green.
- *  → { out: [['log' | 'err', line]], code: 1 | null } (null: no red — the caller goes on to its other checks) */
-export function fastClosing({ only = null, reds, flaky = [], skippedLegs = [], keepGoing = false, ran = 0, hangDir = '', part = null, env = process.env, gap = '' } = {}) {
+ *  `stopped` (r16435): the suites stopped from outside stand on a line of their own, never among the reds; beside a red the code is 1,
+ *  with no red it is 4 (ABORTED, as the heavy tier's) — a tier with one is never green.
+ *  → { out: [['log' | 'err', line]], code: 1 | 4 | null } (null: no red, no stop — the caller goes on to its other checks) */
+export function fastClosing({ only = null, reds, stopped = [], flaky = [], skippedLegs = [], keepGoing = false, ran = 0, hangDir = '', part = null, env = process.env, gap = '' } = {}) {
   if (!Array.isArray(reds)) throw new TypeError('fastClosing: reds is not a list — a closing never reads a missing fact as «no red»');   // (the verdict's own fact has no default: the run crashes, exit 1)
   const out = [];
   if (keepGoing && reds.length) out.push(['err', `\n[ci] --keep-going: ${reds.length} red of ${ran} suites that ran — ${reds.join(', ')} (each one's whole output: ${hangDir})`]);
@@ -3791,8 +3810,11 @@ export function fastClosing({ only = null, reds, flaky = [], skippedLegs = [], k
   // a workflow command's message escapes %, CR and LF (GitHub's rule); suite names hold none, the escape keeps it so
   const ghEsc = (t) => String(t).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   if (reds.length && env && env.GITHUB_ACTIONS) out.push(['log', `::error title=fast${part ? ` ${part.i}/${part.n}` : ''}::${ghEsc(`${reds.length} red: ${reds.join(', ')}`)}`]);
+  if (stopped.length) out.push(['err', `\n[ci] STOPPED FROM OUTSIDE, no verdict: ${stopped.join(', ')} — a signal this runner did not send ended ${stopped.length > 1 ? 'them' : 'it'}; no red of the suite, no green (the whole output: ${hangDir})`]);
+  if (stopped.length && env && env.GITHUB_ACTIONS) out.push(['log', stoppedAnnotation(`fast${part ? ` ${part.i}/${part.n}` : ''}`, stopped)]);
   if (reds.length && only) { out.push(['err', fastOnlyRed(reds, skippedLegs, gap)]); return { out, code: 1 }; }   // U1a: the named set's red is of its own kind
   if (reds.length) { out.push(['err', `\n✗ ${reds.join(', ')}${gap ? ` — apart from these reds, ${gap}` : ''} — release gate is RED, do not push${skipCount(skippedLegs)}${placedCount(skippedLegs)}\n`]); return { out, code: 1 }; }   // gap: an isolated run's rows not run (fastGapWords) // (B-4829: the verdict line carries the skip count)
+  if (stopped.length) { out.push(['err', `\n${fastAborted(only)}: ${stopped.length} of its suites ${stopped.length > 1 ? 'were' : 'was'} stopped from outside (${stopped.join(', ')}); no red among the rest of the ${ran} that ran. Do not push on it: run it again${gap ? ` — ${gap}` : ''}${skipCount(skippedLegs)}${placedCount(skippedLegs)}\n`]); return { out, code: 4 }; }
   return { out, code: null };
 }
 /** PURE: why a red fast suite is NOT retried, or '' (retry it). A suite that died of a signal this runner did not send
@@ -3809,7 +3831,7 @@ export function fastRetryRefusal(s, r, { noRetry = FAST_NO_RETRY } = {}) {
     if (r.egress.some((x) => x.host === EGRESS_LOST)) return 'its egress reader lost a host line (B-9dd0) — what the first try dialed is not known, and a second try is not the first';
     return 'it opened sockets past the loopback (B-9dd0) — a green second try proves nothing about the first';
   }
-  if (r && r.killedFromOutside) return 'it died of a signal this runner did not send — the run is being torn down, not a flake';
+  if (r && r.killedFromOutside) return 'it died of, or left on, a signal this runner did not send — the run is being torn down, not a flake';
   if (r && (r.hangReport || (r.error && r.error.code === 'ETIMEDOUT'))) return 'it hung — to its budget or to its own watchdog — and a second hang would cost the gate as much again (its hang report names the threads)';
   // …and a red that ran most of its budget (batch 24's reader: a hang by another road, a suite ending itself near its clock) — a second
   // try would cost the push gate as much again. (Not «✗ TIMEOUT» in the tail: the watchdog census reds every self-kill of 60 s and more,
@@ -4109,7 +4131,7 @@ export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', 
     const hangFile = hang && hang.dir ? hangReportName(shortSha(sha), s.name, hang.attempt) : '';
     const hr = hangFile ? { dir: hang.dir, file: path.join(hang.dir, hangFile), ...hangReportArgv({ dir: hang.dir, filename: hangFile, flags: hang.flags, note: hang.note === undefined ? true : hang.note }) } : { argv: [], armed: false };   // + the exit note beside the report (lane nl-mounts, 主开发 r7426)
     let child;
-    let egressOn = false, egressFile = '';   // B-9dd0: made inside the guard below — a folder that cannot be made is this row's red, never the runner's crash
+    let egressOn = false, egressFile = '', stopWord = '';   // B-9dd0: made inside the guard below — a folder that cannot be made is this row's red, never the runner's crash
     try {
       // B-9dd0's remainder (主开发 r1134): every row is read, the heavy tier too (its own process and, through the reader, its node children)
       egressOn = !!egress && egressArgv().length > 0; egressFile = egressOn ? egressFileFor(s.name, lane) : '';
@@ -4121,6 +4143,7 @@ export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', 
       // unread ON PURPOSE = an EMPTY value, never an absent one: the reader in a suite that runs this one (test-ci-gate's plants)
       // leaves a child whose env names another file, or none on purpose, to that runner (egress-sampler.cjs carry())
       env.VIBESPACE_SUITE_EGRESS_FILE = egressOn ? egressFile : '';
+      if (egressOn) { const w = suiteStopWord(); stopWord = w.word; env[SUITE_STOP_ENV] = w.env; } else delete env[SUITE_STOP_ENV];   // r16435: a fresh word per start — its preload rides with the reader
       const unruled = HANDED_JUDGE.unruledNames(env, STARTED_ENV);   // the env this suite IS handed, judged (r1139)
       if (unruled.length) {
         resolve({ ok: false, ms: 0, killedFromOutside: false, lines: [`\n✗ ${s.name} REFUSED (0ms) ${tag} — the runner hands it ${unruled.join(', ')}: no row and no named NOT in src/home-verdict.js (a re-homed suite would drop ${unruled.length > 1 ? 'them' : 'it'} in silence) — give each a row or a named NOT with its reason`] });
@@ -4172,7 +4195,8 @@ export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', 
         resolve({ ok: true, ms, load, selfSkip, ...((opened.unread || []).length ? { unread: opened.unread } : {}), ...(sk ? { skips: sk, full: stdout + (stderr ? '\n── stderr ──\n' + stderr : '') } : {}), lines: [`  ✓ ${s.name} (${ms}ms) ${tag} ${ld} — ${(last || 'ok').slice(0, 80)}${skipTail(sk)}${egressUnreadTail(opened)}`, ...greenNoticesOf(stdout, { hosted })] });
         return;
       }
-      const r = { status, signal, error };
+      const said = stopSaidOf(stderr, stopWord), r = { status, signal, error, said }, stopped = stoppedFromOutside(r);   // r16435: it died of one of the three signals, or said it left on one (child.killed: this runner's own kill sent it — another red, a deadline, its own end)
+      if (said) [stderr, both] = [stderr, both].map((x) => x.split(`${SUITE_STOP_MARK} ${stopWord} ${said}`).join(`${SUITE_STOP_MARK} ${said}`));   // the word is spent: the kept output reads without it
       // the hang report rides INSIDE the ✗ line's entry, and so do its ✗ lines (failLegs): lines[1] / lines[2] stay the stdout tail / stderr the rerun ledger reads
       const hl = asked ? readHangReport(asked, { root, envExcluded: hr.envExcluded }) : null, digest = hl && hl.lines.length ? '\n' + hl.lines.join('\n') : '';
       // the suite's OWN watchdog wrote the report before this clock ran (its digest is in the stdout tail): the row names the file
@@ -4181,8 +4205,8 @@ export function runSuiteAsync(s, { root = repo, absentIsSkip = false, sha = '', 
       // EVERY egress row — a lost line, a reader that did not load — as a green's (fastRetryRefusal's two arms read them since); U2 L1:
       // how it ended — its exit status, its signal, its error code, the last line of each stream (placedVerdict asks them)
       resolve({ ok: false, ms, load, ...(egressRows.length ? { egress: egressRows } : {}), ...((opened.unread || []).length ? { unread: opened.unread } : {}),
-        exit: { status, signal: signal || null, error: error ? String(error.code || error.message || error) : null, lastOut: lastLineOf(stdout), lastErr: lastLineOf(stderr), lastAny: lastOwnLineOf(both) }, killedFromOutside: killedFromOutside(r), hangReport: hl || own ? hr.file : undefined, full: (digest ? digest.slice(1) + '\n' : '') + stdout + (stderr ? '\n── stderr ──\n' + stderr : ''), lines: [
-        `\n✗ ${s.name} FAILED (${ms}ms${error ? ', ' + error.code : ''}${signal ? ', ' + signal : ''}) ${tag} ${ld}${egressNote}${egressUnreadTail(opened)}${hl ? hl.head : own ? ` — hang report (the suite's own watchdog): ${own}` : ''}${digest}${failLegs(stdout, stderr)}`,
+        exit: { status, signal: signal || null, error: error ? String(error.code || error.message || error) : null, lastOut: lastLineOf(stdout), lastErr: lastLineOf(stderr), lastAny: lastOwnLineOf(both) }, killedFromOutside: stopped, hangReport: hl || own ? hr.file : undefined, full: (digest ? digest.slice(1) + '\n' : '') + stdout + (stderr ? '\n── stderr ──\n' + stderr : ''), lines: [
+        `\n${stopped ? '⊘' : '✗'} ${s.name} ${stopped ? (child.killed ? 'STOPPED BY THIS RUNNER — no verdict' : 'STOPPED FROM OUTSIDE — no verdict') : 'FAILED'} (${ms}ms${error ? ', ' + error.code : ''}${signal || said ? ', ' + (signal || said) : ''}) ${tag} ${ld}${egressNote}${egressUnreadTail(opened)}${hl ? hl.head : own ? ` — hang report (the suite's own watchdog): ${own}` : ''}${digest}${failLegs(stdout, stderr)}`,
         stdout.split('\n').slice(-40).join('\n'),
         stderr || ''] });
     };
@@ -4203,10 +4227,20 @@ function runSecretScan({ cwd = repo, sha = '', log = console.log } = {}) {
   const r = spawnSync(process.execPath, [script, '--tree', '--quiet'], { cwd, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000, encoding: 'utf-8', env: GIT_ENV });
   const ms = Date.now() - t;
   if (r.status === 0) { log(`  ✓ secret-scan --tree (${ms}ms)`); return { ok: true, ms }; }
-  log(`\n✗ secret-scan --tree RED (${ms}ms${r.signal ? ', ' + r.signal : ''})`);
+  const cut = killedFromOutside(r);   // r16435: ended by a signal, it judged nothing
+  log(`\n${cut ? '⊘ secret-scan --tree STOPPED — no verdict' : '✗ secret-scan --tree RED'} (${ms}ms${r.signal ? ', ' + r.signal : ''})`);
   log((r.stderr || '') + (r.stdout || ''));
-  return { ok: false, ms };
+  return { ok: false, ms, killedFromOutside: cut };
 }
+/** A STEP BEFORE THE SUITES (the build, the secret scan) THAT A SIGNAL FROM OUTSIDE ENDED (r16425 / r16435) → true, said in words of its own:
+ *  no red of the commit. One whole turn of the loop first — a stop of the whole group is only QUEUED behind the synchronous step, and
+ *  the run's own handler answers it (exit 143). A step that ENDED red is false: its red line stands. */
+export const stepStopped = async (what, r, { only = null, gap = '', log = console.error } = {}) => {
+  await loopTurn();
+  if (!(r && r.killedFromOutside)) return false;
+  log(`\n${fastAborted(only)}: ${what} was stopped from outside; no suite ran. Do not push on it: run it again${gap ? ` — ${gap}` : ''}\n`);
+  return true;
+};
 
 // THE BUILD STAMP (lane ci-heavy-queue, 2026-11-10). Every heavy claim ran `npm run build` (~80 s inside the machine lock) even on a
 // tree already built at that commit — no flag skipped it. Now a GREEN build leaves a stamp in the tree's own git dir (outside the work
@@ -4371,10 +4405,11 @@ function buildEnd(r, { cwd, log, reuse, before, t, npmDir, stamp = true }) {
   }
   try { const p = buildStampPathOf(cwd); if (p) fs.unlinkSync(p); } catch { }
   log(`  (npm's own logs of this build: ${npmDir}/logs)`);
-  log(`\n✗ npm run build FAILED (${ms}ms${r.signal ? ', ' + r.signal : ''})`);
+  const cut = killedFromOutside(r);   // r16435: ended by a signal, it judged nothing
+  log(`\n${cut ? '⊘ npm run build STOPPED — no verdict' : '✗ npm run build FAILED'} (${ms}ms${r.signal ? ', ' + r.signal : ''})`);
   log((r.stdout || '').split('\n').slice(-40).join('\n'));
   log(r.stderr || '');
-  return { ok: false, ms, killedFromOutside: killedFromOutside(r) };
+  return { ok: false, ms, killedFromOutside: cut };
 }
 
 // ── LANES (2026-09-15, owner: "heavy gate太占用时间了吧 不能优化一下") ──────
@@ -6702,11 +6737,20 @@ export function outOfTimeInNotes(notes, jobName) {
   const mine = notes.filter((x) => x && x.annotation_level === 'failure' && x.title === 'ci-heavy-out-of-time' && String(x.message || '').trim().startsWith(`${base} `));
   return mine.length ? String(mine[0].message).trim().slice(base.length + 1) : null;
 }
+/** PURE (r16435): a job's annotations → { names } | { err } | null — the suites its gate says a stop ended (stoppedAnnotation's one line);
+ *  null when it says none. They have NO verdict: neither red nor green of that job. */
+export function stoppedInNotes(notes, jobName) {
+  if (!Array.isArray(notes)) return null;
+  const mine = notes.filter((x) => x && x.annotation_level === 'failure' && x.title === `${jobBaseOf(jobName)} stopped`);
+  if (!mine.length) return null;
+  const m = mine.length === 1 ? /^(\d+) stopped, no verdict: (.+)$/.exec(String(mine[0].message || '').trim()) : null, names = m ? namesOfList(m[2]) : [];
+  return m && names.length === Number(m[1]) ? { names } : { err: mine.length > 1 ? `${mine.length} «stopped» lines of the gate` : 'an unreadable «stopped» line of the gate' };
+}
 /** A job that runs suites (the fast parts, the heavy shards, each node major) — the jobs that say their ledger. */
 export const SUITE_JOB_RE = /^fast(?: \d+\/\d+)?(?: node \d+)?$|^heavy \d+\/\d+(?: node \d+)?$/;
 const RED_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure', 'action_required']);
 /** THE RUN's READING → { ok, runId, attempt, sha, jobs: [{ name, conclusion, red, skipped, suite, attempt, reds, firstTry, placed, notRead,
- *  earlier: [{ attempt, conclusion, reds, firstTry, placed, notRead }] }] } | { ok: false, why }. `reds` / `firstTry` are null where the
+ *  stopped, earlier: [{ attempt, conclusion, reds, firstTry, placed, stopped, notRead }] }] } | { ok: false, why }. `reds` / `firstTry` are null where the
  *  job's words could not be read (`notRead` says why); `earlier` are the job's RED runs at attempts before the one it ran at. gh only. */
 export function hostedReading({ runId, repoRoot = repo, ghJson = ghApiJson } = {}) {
   const no = (why) => ({ ok: false, why });
@@ -6747,8 +6791,10 @@ export function hostedReading({ runId, repoRoot = repo, ghJson = ghApiJson } = {
     const ft = firstTryInNotes(notes, row.name);
     if (ft.err) row.notRead.push(ft.err); else row.firstTry = ft.names;
     row.outOfTime = outOfTimeInNotes(notes, row.name);   // the shard law's deadline: what this job read, and what it did not
+    const st = stoppedInNotes(notes, row.name);   // r16435: the suites a stop ended — no verdict of theirs in this run of the job
+    if (st && st.err) row.notRead.push(st.err); else row.stopped = st ? st.names : [];
     if (!row.red) row.reds = [];
-    else { const rd = redsInNotes(notes, row.name); if (rd.err && !row.outOfTime) row.notRead.push(rd.err); else row.reds = rd.err ? [] : rd.names; }   // OUT OF TIME with no named red: read, its reds none
+    else { const rd = redsInNotes(notes, row.name); if (rd.err && !row.outOfTime && !(row.stopped || []).length) row.notRead.push(rd.err); else row.reds = rd.err ? [] : rd.names; }   // OUT OF TIME, or a stop, with no named red: read, its reds none
     const pl = placedInNotes(notes, row.name);
     if (!pl.err) row.placed = pl.placed;
     row.machine = machineInNotes(notes);   // r13138: the browser and the runner image it named (its own two notices)
@@ -6815,6 +6861,9 @@ export function hostedReadingSaid(rd) {
   if (placed.size) lines.push(`[ci]   passed with placed lines (${placed.size}): ${list(placed)}`);
   const outOfTime = ran.filter((x) => x.outOfTime);   // the shard law's deadline: suites with NO READING — the run's reading is not whole
   if (outOfTime.length) lines.push(`[ci]   OUT OF TIME (${outOfTime.length}): ${outOfTime.map((x) => `${x.name} — ${x.outOfTime}`).join(' · ')}`);
+  const stoppedAt = new Map();   // r16435: a suite that a stop ended has no verdict of that job run — said by name, and a job whose LAST run holds one is not wholly read
+  for (const x of ran) { for (const n of x.stopped || []) add(stoppedAt, n, x.name); for (const e of x.earlier || []) for (const n of e.stopped || []) add(stoppedAt, n, `${x.name} at attempt ${e.attempt}`); }
+  if (stoppedAt.size) lines.push(`[ci]   STOPPED, no verdict (${stoppedAt.size}): ${list(stoppedAt)}`);
   if (notRead.length) lines.push(`[ci]   NOT READ (${notRead.length}): ${notRead.join(' · ')}`);
   const rerun = ran.filter((x) => x.earlier && x.earlier.length);
   if (rerun.length) lines.push(`[ci]   re-run after a red attempt (${rerun.length}): ${rerun.map((x) => `${x.name} (${x.earlier.map((e) => `attempt ${e.attempt}: ${e.conclusion}`).join(', ')})`).join(', ')} — their red runs' words are read above`);
@@ -6829,7 +6878,7 @@ export function hostedReadingSaid(rd) {
     for (const e of x.earlier || []) if (e.machine) add(machines, keyOf(e.machine), `${x.name} at attempt ${e.attempt}`);
   }
   if (machines.size) lines.push(`[ci]   the browser · the runner image, by each suite job's own notices (${machines.size}): ${list(machines)}`);
-  return { lines, code: notRead.length || outOfTime.length ? 3 : 0 };
+  return { lines, code: notRead.length || outOfTime.length || ran.some((x) => (x.stopped || []).length) ? 3 : 0 };
 }
 
 // Keep the last N results (with their logs). A red older than that stops
@@ -7166,10 +7215,13 @@ function falseRowsVerb() {
  * line goes to `ledger` (rerunRecord) and the log says it; green again = FLAKY (counted, not red), red again = red.
  * PLACED (U2): `placed(s, r)` is asked of a red's FIRST try (placedVerdict) — every ✗ line placed: not red, not retried, its record
  * (`placed: true`) rides `skippedLegs` as a kind of its own (skipCount / skippedLegsSaid leave it out; placedCount / placedLegsSaid say it).
- * → { reds, flaky, absent, skipped, timings, parMs, serMs, stoppedBy }
+ * STOPPED FROM OUTSIDE (主开发 r16425 / r16435): a row whose suite was stopped by a signal this runner did not send (`killedFromOutside`:
+ * stoppedFromOutside) is no red and no green — `stopped` names it, its output kept, not retried; the tier goes on, so a real red beside
+ * it is still found. A stop of a RETRY leaves the row red by its first try, no ledger line.
+ * → { reds, flaky, absent, skipped, stopped, timings, parMs, serMs, stoppedBy }
  */
 export async function runFastLanes(plan, { placed = null, lanes = 1, keepGoing = false, run, after = async () => {}, skip = () => '', inflight = new Set(), failDir = null, ledger = null, sha = '', log = console.log, refusal = fastRetryRefusal } = {}) {
-  const reds = [], flaky = [], absent = [], skipped = [], timings = [], skippedLegs = [];
+  const reds = [], flaky = [], absent = [], skipped = [], stopped = [], timings = [], skippedLegs = [];
   let stoppedBy = null; // fail-fast only: the red that stopped the tier
   // B-4829: a green that skipped a leg is named (its count, its first reason) and its whole output kept beside the reds'
   const noteSkips = (s, r, attempt) => { if (r.skips) skippedLegs.push({ name: s.name, n: r.skips.n, first: r.skips.first, file: failDir ? writeSkipLog(failDir, sha, s, r, attempt, { log }) : null }); };
@@ -7189,6 +7241,7 @@ export async function runFastLanes(plan, { placed = null, lanes = 1, keepGoing =
       if (r.absent) { absent.push(s.name); continue; }
       if (r.ok) { timings.push({ name: s.name, ms: r.ms, lane: String(lane) }); noteSkips(s, r, 1); continue; }
       if (failDir) writeFailLog(failDir, sha, s, r, 1); // its whole output — ci.yml's fast job uploads it (test-ci-gate §2i)
+      if (r.killedFromOutside) { stopped.push(s.name); log(`  · ${s.name} was stopped from outside — no verdict: no red of the suite, and not retried`); continue; }   // r16435
       const pl = placed ? placed(s, r) : null;   // U2: EVERY ✗ line placed, the run its own counted red (L1–L3) — PLACED by name, NOT retried; asked on the FIRST try only
       if (pl) {
         for (const l of placedSaid(s.name, pl)) log(l);
@@ -7210,9 +7263,12 @@ export async function runFastLanes(plan, { placed = null, lanes = 1, keepGoing =
         // …and the row is still NAMED red (batch 24's reader): its first try was red and its retry judged nothing — never dropped
         if (cut2) { reds.push(s.name); log(`  · ${s.name}: red on its first try; its retry was stopped — ${cut2} is red`); break; }
         if (failDir) writeFailLog(failDir, sha, s, again, 2);
+        if (again.killedFromOutside) log(`  · ${s.name}: red on its first try; its retry was stopped from outside — red by its first, no ledger line`);
+        else {
         if (ledger) { try { rerunOfRun(ledger, rerunRecord({ sha, suite: s.name, lane, first: r, again, held: heldNow })); } catch (e) { log(`  · rerun ledger not written: ${e && e.message}`); } }
         log(rerunSaid('ci', s.name, r, again, ledger || '(no ledger)', heldNow));
         if (again.ok) { flaky.push(s.name); timings.push({ name: s.name, ms: again.ms, lane: String(lane) }); noteSkips(s, again, 2); continue; }
+        }
         }
       }
       reds.push(s.name);
@@ -7229,7 +7285,7 @@ export async function runFastLanes(plan, { placed = null, lanes = 1, keepGoing =
   await Promise.all(Array.from({ length: Math.max(1, Math.min(lanes, parallelQ.length)) }, (_, i) => laneWorker(parallelQ, i + 1)));
   const parMs = Date.now() - tPar, tSer = Date.now();
   if (!stoppedBy && plan.serial.length) await laneWorker([...plan.serial], 'S');
-  return { reds, flaky, absent, skipped, skippedLegs, timings, parMs, serMs: Date.now() - tSer, stoppedBy };
+  return { reds, flaky, absent, skipped, stopped, skippedLegs, timings, parMs, serMs: Date.now() - tSer, stoppedBy };
 }
 
 /**
@@ -7276,8 +7332,12 @@ async function fastGate({ sha: wantSha, isolate, keepGoing = false, part = null,
     if (only) console.log(fastOnlyOpening({ names: fast.map((s) => s.name), tierSize: tier.length, isolate, sha, gapHead: gapW.head }));
     else console.log(`release gate — FAST tier${part ? ` PART ${part.i}/${part.n} (${fast.length} of its ${tier.length} suites; ${fastCutWords(cut)})` : ''}: build + ${fast.length} suites (heavy tier: ${SUITES.filter((s) => s.tier === 'heavy').length} suites, runs after the push)${isolate ? ` — ISOLATED worktree at ${shortSha(sha)}` : ''}${gapW.head ? ` · ${gapW.head}` : ''}`);
     if (gapW.list) console.log(gapW.list);
-    if (!runBuild({ cwd: runRoot }).ok) { console.error(`\n✗ build FAILED — release gate is RED, do not push${gapW.tail ? ` — ${gapW.tail}` : ''}\n`); return 1; }
-    if (!runSecretScan({ cwd: runRoot, sha }).ok) { console.error(`\n✗ secret-scan RED — release gate is RED, do not push (GitHub push protection refuses these shapes: build token shapes at runtime by concatenation)${gapW.tail ? ` — ${gapW.tail}` : ''}\n`); return 1; }
+    const built = runBuild({ cwd: runRoot });
+    if (!built.ok && await stepStopped('the build', built, { only, gap: gapW.tail })) return 4;
+    if (!built.ok) { console.error(`\n✗ build FAILED — release gate is RED, do not push${gapW.tail ? ` — ${gapW.tail}` : ''}\n`); return 1; }
+    const scanned = runSecretScan({ cwd: runRoot, sha });
+    if (!scanned.ok && await stepStopped('the secret scan', scanned, { only, gap: gapW.tail })) return 4;
+    if (!scanned.ok) { console.error(`\n✗ secret-scan RED — release gate is RED, do not push (GitHub push protection refuses these shapes: build token shapes at runtime by concatenation)${gapW.tail ? ` — ${gapW.tail}` : ''}\n`); return 1; }
     console.log(`[ci] ${lanes} parallel lane(s) over ${plan.parallel.length} suites (longest first), then 1 serial lane over ${plan.serial.length}: ${plan.serial.map((s) => s.name).join(', ')}`);
     if (keepGoing) console.log('[ci] --keep-going: every suite runs and every red is listed by name (B-6e71) — nothing is stopped by a red');
     { const said = placedTableSaid(placedTable); if (said) console.log(said); }   // U2 L3: what the table holds, what is honoured, what is REFUSED by name
@@ -7285,7 +7345,7 @@ async function fastGate({ sha: wantSha, isolate, keepGoing = false, part = null,
     const hangDir = fastFailDir(); // the fast tier's fail-log dir: a timed-out suite's hang report (ci-hang-report) + a red suite's whole output (ci-mirror-hygiene)
     const pruned = pruneFailLogs(hangDir); // B-c327: the newest FAIL_LOGS_KEEP commits' logs stay, nothing else of ours
     if (pruned.length) console.log(`[ci] fail logs: ${pruned.length} file(s) of commits older than the newest ${FAIL_LOGS_KEEP} removed from ${hangDir}`);
-    const { reds, flaky, absent, skipped: skippedByName, skippedLegs, timings, parMs, serMs } = await runFastLanes(plan, {
+    const { reds, stopped, flaky, absent, skipped: skippedByName, skippedLegs, timings, parMs, serMs } = await runFastLanes(plan, {
       placed: (s, r) => placedVerdict(s, r, placedTable.honoured),   // U2 L3: only the entries its census passes
       lanes, keepGoing, inflight, failDir: hangDir, sha, ledger: path.join(repo, ...FAST_RERUNS.split('/')),
       // VS_NO_REAL_CLI=1 (r6, §ban-safety): the real-turn row is not started at all — SKIPPED by name (the wire leg skips inside its suite).
@@ -7303,9 +7363,10 @@ async function fastGate({ sha: wantSha, isolate, keepGoing = false, part = null,
       },
     });
     dirPace.boundary("the fast tier's end"); // B-9ec9: whatever the pace left since its last sweep
-    const closing = fastClosing({ only, reds, flaky, skippedLegs, keepGoing, ran: fast.length - absent.length - skippedByName.length, hangDir, part, env: process.env, gap: gapW.tail });
+    const closing = fastClosing({ only, reds, stopped, flaky, skippedLegs, keepGoing, ran: fast.length - absent.length - skippedByName.length, hangDir, part, env: process.env, gap: gapW.tail });
     for (const [w, l] of closing.out) (w === 'err' ? console.error : console.log)(l);
     if (closing.code === 1) return 1;
+    if (closing.code === 4) return 4;   // r16435: a suite stopped from outside, no red — no verdict, no green marker
     // NOTHING RAN IS NOT A PASS. An old tag or a commit that predates the gate
     // contains none of these suites (measured: v2.30.0 ⇒ 73 of 73 absent), and
     // "ALL GREEN" for a run of zero suites is the vacuous green the `--only`
@@ -7480,7 +7541,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
   // absence unambiguous. The launcher writes it BEFORE spawning (with pid 0,
   // rewritten once the pid exists) so the reverse race cannot happen either.
   let signalled = '', deadlineStopAt = 0;   // deadlineStopAt: the job's deadline stopped the children (r9742 (10)) — that SIGTERM is ours, never an outside kill
-  const noteChildResult = (r) => { if (r && r.killedFromOutside && !signalled && !deadlineStopAt) signalled = 'this run was terminated from outside (a child died on a signal we did not send)'; return r; };
+  const noteChildResult = (r) => { if (r && r.killedFromOutside && !signalled && !deadlineStopAt) signalled = 'this run was terminated from outside (a child died, or left, on a signal we did not send)'; return r; };
   const abandoned = () => {
     if (signalled) return signalled;
     if (pidFile && !fs.existsSync(pidFile)) return 'superseded by a newer push (our pid file was removed)';
@@ -7612,6 +7673,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     readingWrite(`the build ${build.ok ? 'done' : 'not done'}`);   // r14884 (5): a cut after this line and before any «started» was held between the build and the lanes
     const failed = [], flaky = [], timings = [], absent = [], selfSkipped = [], skippedLegs = []; // skippedLegs: B-4829, the greens that skipped a leg (selfSkipped: B-479e, the ones that ran nothing)
     let laneN = 0, serialNames = [];
+    const stoppedHere = [], untried = [];   // r16435, said by name in the closing: the suites a signal ended while they ran (no verdict of them) · the ones that ended RED by themselves as the run was already over — their first try alone
     const dirPace = dirSweepPacer();
     // The build is the first thing a supersede kill lands on, so ask before
     // believing its failure — and before spending the rest of the tier.
@@ -7688,6 +7750,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
           // supersession kills instead of queueing (round 2 ①a). Retry-once
           // exists for a flaky FIXTURE (another checkout squatting :3987), and
           // its answer here is discarded anyway: this run writes no verdict.
+          if (abandoned()) (r.killedFromOutside ? stoppedHere : untried).push(s.name);   // r16435: the lane breaks right below — its name is kept
           abandonedWhy = abandoned();
           if (abandonedWhy) { console.log(`\n[ci:heavy] stopping: ${abandonedWhy}`); break; }
           // RETRY ONCE. This tier's verdict BLOCKS the next push, and many of
@@ -7710,6 +7773,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
           const first = r;
           const heldNow = first.held ? await heldBefore(first.held) : null;   // r7531: what its first try left unjudged, read again (bounded)
           for (const l of heldSaid(s.name, heldNow)) console.log(l);
+          if (heldNow && heldNow.waitedMs && abandoned()) untried.push(s.name);   // …and here
           if (heldNow && heldNow.waitedMs) { abandonedWhy = abandoned(); if (abandonedWhy) { console.log(`\n[ci:heavy] stopping: ${abandonedWhy}`); break; } }   // the wait is a window: asked again
           if (outOfTime.at || !deadlineSays(dl, Date.now(), Math.max(r.ms, shardTimeOf(s, runnerTimes) || 0)).again) {   // the stop passed during the wait above: no second try
             console.log(`  ✗ ${s.name}: no room for its second try (the job's deadline came before it could start)`);
@@ -7727,6 +7791,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
           const stoppedAgain = outOfTime.atStop.has(s.name);   // its second try RUNNING at the stop: red by its first, whatever the second's exit
           if (again.ok && !stoppedAgain) { flaky.push(s.name); r = again; tried = 2; } else { failed.push(s.name); }
           if (stoppedAgain) { outOfTime.noRoom.push(s.name); console.log(`  ✗ ${s.name}: its second try was stopped at the job's deadline — red by its first, no rerun ledger line`); }
+          else if (again.killedFromOutside) console.log(`  · ${s.name}: red on its first try; its second was stopped from outside — no rerun ledger line`);   // r16435: a stop is never written as «red again»
           else {
             // THE RERUN LEDGER (q-038 ④): one rerun, ONE line per rerun in <markers>/reruns.jsonl — the suite, both
             // outcomes, both loads, the first run's last lines — so a flake is counted across runs, never laundered
@@ -7785,6 +7850,8 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
       if (process.env.GITHUB_ACTIONS) console.log(`::notice title=${SELF_SKIP_TITLE}::${shard ? `heavy ${shard.i}/${shard.n}` : 'heavy'} ${selfSkipBody(selfSkipped)}`);   // the job's own name first: the writer matches it
       { const a = placedAnnotation(shard ? `heavy ${shard.i}/${shard.n}` : 'heavy', placedLegs, { always: placedTable.entries.length > 0 }); if (a && process.env.GITHUB_ACTIONS) console.log(a); }   // U2 L4: the hosted job says its placed lines
       if (process.env.GITHUB_ACTIONS && build.ok) { const job = shard ? `heavy ${shard.i}/${shard.n}` : 'heavy'; console.log(firstTryAnnotation(job, flaky)); const e = heavyRedAnnotation(job, failed); if (e) console.log(e); }   // r5670 (2): the shard's first-try reds (its FLAKY list, «(0):» too) and its reds, from its own ledger — a BUILD red says neither: no suite ran, the reading says NOT READ
+    } else if ((stoppedHere.length || failed.length || untried.length) && process.env.GITHUB_ACTIONS) {   // r16435: an aborted shard says what it had found, and what the stop ended
+      for (const a of [firstTryAnnotation(jobName, [...flaky, ...untried]), heavyRedAnnotation(jobName, failed), stoppedAnnotation(jobName, stoppedHere)]) if (a) console.log(a);
     }
     for (const tm of dlTimers) clearTimeout(tm);
     if (outOfTime.at) { const read = new Set([...timings.map((x) => x.name), ...outOfTime.stopped, ...absent]); outOfTime.notReached = heavy.map((x) => x.name).filter((x) => !read.has(x)); }   // every suite with no reading and not stopped
@@ -7841,7 +7908,7 @@ async function heavyGate({ sha: wantSha, isolate, dir, only, dirtyOk, lock, lock
     // next reader a sentence they can quote out of context; that is the exact
     // dishonesty this round is about, one word smaller.
     const verdict = abandonedWhy
-      ? `HEAVY TIER ABORTED for ${shortSha(sha)} after ${Math.round(rec.ms / 1000)}s (${timings.length} of ${heavy.length} suites ran)`
+      ? `HEAVY TIER ABORTED for ${shortSha(sha)} after ${Math.round(rec.ms / 1000)}s (${timings.length} of ${heavy.length} suites ran)${stoppedHere.length ? ` — stopped, no verdict: ${stoppedHere.join(', ')}` : ''}${failed.length ? ` — red before the stop: ${failed.join(', ')}` : ''}${untried.length ? ` — red on a first try, not tried again: ${untried.join(', ')}` : ''}`   // r16435: the stop takes no red's name away
       : outOfTimeSaid
         ? `HEAVY TIER OUT OF TIME for ${shortSha(sha)} after ${Math.round(rec.ms / 1000)}s — ${outOfTimeSaid}${failed.length ? ` — failed: ${failed.join(', ')}` : ''}`
       : failed.length

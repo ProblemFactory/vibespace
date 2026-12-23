@@ -104,6 +104,17 @@ console.log('\n§4 the pre-push hook, end to end');
   try { fs.unlinkSync(path.join(repo, 'FAST_RED')); } catch { }
   ok(rRed.status === 1 && /GATE RED — push blocked/.test(rRed.out) && fastOf(rRed).length === 1 && fastOf(rRed)[0].keepGoing === true,
     'B-6e71: a red under --keep-going still BLOCKS the push (exit 1, «GATE RED — push blocked») — the mode lists reds, it never passes one', { status: rRed.status });
+  // r16435: THE TIER'S 4 IS NO RED — a suite of it was stopped from outside: the push is still blocked, in the stop's own words
+  fs.writeFileSync(path.join(repo, 'FAST_RED'), 'stopped\n');
+  const rStop = runHook(A);
+  try { fs.unlinkSync(path.join(repo, 'FAST_RED')); } catch { }
+  ok(rStop.status === 1 && /NO VERDICT — the fast tier was stopped from outside; push blocked/.test(rStop.out) && !/GATE RED/.test(rStop.out) && !rStop.calls.some((c) => c.mode === 'heavy-launch'),
+    'r16435: a fast tier that ended 4 (a suite stopped from outside) BLOCKS the push and never calls it a red about the tree', { status: rStop.status });
+  const fnText = (/\n {2}fast_not_green\(\) \{\n[\s\S]*?\n {2}\}\n/.exec(hookSrc) || [''])[0];
+  const told = spawnSync('bash', ['-c', `${fnText}\nfor c in 4 129 130 143 1 2 3; do printf '%s ' "$c" >&2; fast_not_green "$c"; done`], { encoding: 'utf-8', env: GIT_ENV });
+  ok(told.stderr.split('\n').filter(Boolean).map((l) => `${l.split(' ')[0]}${/NO VERDICT/.test(l) ? ' stop' : /GATE RED/.test(l) ? ' red' : ' ?'}`).join(', ') === '4 stop, 129 stop, 130 stop, 143 stop, 1 red, 2 red, 3 red',
+    `r16435: …and so does a tier that was itself stopped (129, 130, 143); every other code is a red, as it was (${told.stderr.split('\n').filter(Boolean).length} codes asked)`);
+  const endsOf = (src) => fastCallsOf(src).filter((l) => !/ \|\| \{ fast_not_green \$\?; exit 1; \}$/.test(l));
   // the STATIC census: every line of the hook that CALLS scripts/ci.mjs (anywhere on a non-comment line — `if node …`, `x=$(node …)`
   // too) without a heavy verb is a FAST call and carries the flag (`$kg`) in its command, before its `||` — a fourth call added
   // tomorrow without it is red by name; the control drops the flag from one call
@@ -111,6 +122,8 @@ console.log('\n§4 the pre-push hook, end to end');
   const bare = (src) => fastCallsOf(src).filter((l) => !/ \$kg\b/.test(l.split('||')[0]));
   ok(fastCallsOf(hookSrc).length === 3 && bare(hookSrc).length === 0 && /\n {2}if grep -qF "'keep-going'" scripts\/ci\.mjs 2>\/dev\/null; then kg="--keep-going"\n/.test(hookSrc),
     `B-6e71 census: the hook's fast calls are ${fastCallsOf(hookSrc).length}, each carries the flag ($kg — set when this checkout's ci.mjs knows it)`, bare(hookSrc));
+  const oldEnd = hookSrc.replace('|| { fast_not_green $?; exit 1; }', '|| { echo "[ci] GATE RED — push blocked" >&2; exit 1; }');
+  ok(endsOf(hookSrc).length === 0 && oldEnd !== hookSrc && endsOf(oldEnd).length === 1, 'r16435 census: each fast call ends at the one door that tells a stop from a red (fast_not_green, then exit 1) — CONTROL: a call ending in «GATE RED» of its own is named');
   const dropped = hookSrc.replace('node scripts/ci.mjs --isolate $kg --sha="$sha"', 'node scripts/ci.mjs --isolate --sha="$sha"');
   ok(dropped !== hookSrc && bare(dropped).length === 1 && /--isolate --sha=/.test(bare(dropped)[0]),
     'B-6e71 census CONTROL: the hook with the flag dropped from its isolated call is refused, naming that line');

@@ -432,6 +432,15 @@ if [ "$skip_fast" = "0" ]; then
   kg=""
   if grep -qF "'keep-going'" scripts/ci.mjs 2>/dev/null; then kg="--keep-going"
   else echo "[ci] this checkout's scripts/ci.mjs has no --keep-going (an older tree) — its fast tier stops at the first red" >&2; fi
+  # A STOP IS NO RED (r16435): 4 = a suite of the tier was stopped by a signal its runner did not send and nothing else was red;
+  # 129 / 130 / 143 = the tier itself was (SIGHUP, SIGINT, SIGTERM). No verdict: the push stays blocked (nobody said green), in the
+  # stop's words, never a red about the tree. A red is 1.
+  fast_not_green() {
+    case "$1" in
+      4|129|130|143) echo "[ci] NO VERDICT — the fast tier was stopped from outside; push blocked, push again" >&2 ;;
+      *) echo "[ci] GATE RED — push blocked" >&2 ;;
+    esac
+  }
   # `fast_subjects` is the guard: it is what makes this ONE run instead of one
   # per pushed sha. (test-ci-gate's negative control sets it back to
   # "$distinct" — that is the round-5 hook, verbatim in behaviour.)
@@ -441,10 +450,10 @@ if [ "$skip_fast" = "0" ]; then
     ref="$(ref_for_sha "$sha")"
     if [ "$sha" = "$head_sha" ]; then
       echo "[ci] release gate — fast tier (VIBESPACE_SKIP_CI=1 to bypass in an emergency)…" >&2
-      "${tier_env[@]}" node scripts/ci.mjs $kg || { echo "[ci] GATE RED — push blocked" >&2; exit 1; }
+      "${tier_env[@]}" node scripts/ci.mjs $kg || { fast_not_green $?; exit 1; }
     else
       echo "[ci] $ref tips at $(echo "$sha" | cut -c1-8), which is NOT the commit you have checked out — the fast tier runs in an ISOLATED worktree at that commit (a verdict about the tree you have is not a verdict about the tree you are publishing)…" >&2
-      "${tier_env[@]}" node scripts/ci.mjs --isolate $kg --sha="$sha" || { echo "[ci] GATE RED — push blocked" >&2; exit 1; }
+      "${tier_env[@]}" node scripts/ci.mjs --isolate $kg --sha="$sha" || { fast_not_green $?; exit 1; }
     fi
     ran_fast=1
   done
@@ -464,7 +473,7 @@ if [ "$skip_fast" = "0" ]; then
   # about a list we do not have.
   if [ "$ran_fast" = "0" ]; then
     echo "[ci] release gate — fast tier (VIBESPACE_SKIP_CI=1 to bypass in an emergency)…" >&2
-    "${tier_env[@]}" node scripts/ci.mjs $kg || { echo "[ci] GATE RED — push blocked" >&2; exit 1; }
+    "${tier_env[@]}" node scripts/ci.mjs $kg || { fast_not_green $?; exit 1; }
   fi
 fi
 

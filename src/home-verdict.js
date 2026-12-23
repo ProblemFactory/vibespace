@@ -215,6 +215,7 @@ const ENV_NOT = Object.freeze([
   ...['PWD'].map(N("the caller's shell's folder, not the suite's", "the caller's shell")),
   // the tier runner's OWN knobs and the kit's switch (主开发 r1083 cure 1): how the runner runs, never what a suite is handed for itself
   ...['VIBESPACE_CI_LANES', 'VIBESPACE_CI_LANE_ROOT', 'VIBESPACE_CI_REMOTE_RUN'].map(N("the tier runner's own (how many lanes, where they live, a remote run's word): a suite is handed what each means for it (its HOME, its budget), never the runner's knob", "the runner's own")),
+  ...['VIBESPACE_SUITE_STOP_WORD'].map(N("the tier runner's word for ONE start of a suite (scripts/suite-stop.cjs): the preload takes it out before the suite's first line — no child, no re-homed suite is handed it", "the runner's own", () => "the suites' preload (scripts/suite-stop.cjs)")),
   ...['VIBESPACE_SKIP_AGENT_HOOKS'].map(N("the kit's switch for the hubs it starts itself: a suite that needs it sets it for its own child, by name", "the kit's switch")),
   ...['NODE_OPTIONS'].map(N('free text that can preload code from anywhere — not a shape', 'free text')),
   ...['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'NVM_DIR', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'CODEX_API_KEY'].map(N("the person's agent CLIs: their folders, their sign-ins", "the person's agent CLIs", (n) => (['ANTHROPIC_AUTH_TOKEN', 'CODEX_API_KEY'].includes(n) ? 'the agent CLIs' : null))),

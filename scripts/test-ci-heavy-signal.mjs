@@ -19,10 +19,11 @@
 //   ③④ THE BUILD'S OWN START: SIGTERM in the stall — the cure (r7553: the build an async child in `inflight`) ENDS THE BUILD and the
 //       checkout goes inside the bound, no suite after; ③b RED CONTROL (the build in spawnSync, today's form — the .429 proof's red
 //       of test-ci-heavy-launch (1b)): the stand-in's whole build is waited; ④ RED CONTROL (the sync build and the post-build loop
-//       turn cut): a lane starts the suite and the signal kills it («✗ test-eml FAILED»).
+//       turn cut): a lane starts the suite and the signal kills it («⊘ test-eml STOPPED …»; «✗ test-eml FAILED» before r16435).
 //   ⑤ THE CHECKOUT IS GONE ON THE THREE EXIT ROADS (r1427): a signal before the build (①), during it, after it — gone, unregistered,
 //       the lock released, no verdict.
 //   ⑥ the wiring: one loopTurn before each question, nothing else of heavyGate's order moved.
+//   ⑧ a red found before the stop keeps its name in the closing (r16435), beside the suite the stop ended.
 // Real processes: each scene a real `ci.mjs --heavy --isolate` over its own stub repository, lock and markers; all side by side.
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -68,6 +69,7 @@ const NO_POST = planted(anchored(anchored(SRC, ASYNC_CALL[0], ASYNC_CALL[1], 'sy
 
 // ── a stub repository: the module, its siblings, a build and a suite that say when they run ──
 const STUB_SLICE = 'test-eml';   // a name the table puts in the HEAVY tier (ci-gate-kit's stub)
+const RED_SLICE = 'test-mux';    // …and a second one, for the scene ⑧: a red before the stop
 // THE STUB HOLDS ci.mjs's WHOLE STATIC CLOSURE (the coordinator's r1668): the module's siblings are READ off the tree, never a hand
 // list. The hand list this suite had (3a6176298) lacked src/temp-sweepers.js, which scratch.mjs requires since r1213 (cced038ce). On
 // the root every stub's ci.mjs then died at import, before any stall, and no scene formed. Every relative `from` / `import '…'` /
@@ -97,7 +99,7 @@ function closureOf(over = {}) {
 }
 const CLOSURE = closureOf();
 const SIBLINGS = CLOSURE.files.filter((f) => f !== 'scripts/ci.mjs');
-function stub(tag, ciText) {
+function stub(tag, ciText, { redFirst = false } = {}) {
   const dir = mktmp('sig-' + tag), root = path.join(dir, 'repo');
   fs.mkdirSync(path.join(root, 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(root, 'scripts', 'ci.mjs'), ciText);
@@ -105,18 +107,19 @@ function stub(tag, ciText) {
   const built = path.join(dir, 'built'), suite = path.join(dir, 'suite');
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'x', version: '0.0.0', private: true, scripts: { build: `node -e "require('fs').appendFileSync('${built}','b');setTimeout(()=>{},3000)"` } }) + '\n');
   fs.writeFileSync(path.join(root, 'scripts', STUB_SLICE + '.mjs'), `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(suite)}, 's');\nsetTimeout(() => console.log('ALL PASS (1)'), 3000);\n`);
+  if (redFirst) fs.writeFileSync(path.join(root, 'scripts', RED_SLICE + '.mjs'), "console.log('  ✗ planted');\nconsole.log('1 FAILED (0 passed)');\nprocess.exit(1);\n");
   git(root, ['init', '-q', '-b', 'main']);
   git(root, ['config', 'user.email', 'gate@test.local']);
   git(root, ['config', 'user.name', 'gate test']);
   git(root, ['config', 'commit.gpgsign', 'false']);
   git(root, ['add', '-A']);
   git(root, ['commit', '-q', '-m', 'stub gate']);
-  return { dir, root, sha: git(root, ['rev-parse', 'HEAD']), built, suite, lock: path.join(dir, 'lock'), markers: path.join(dir, 'm'), out: path.join(dir, 'out.log') };
+  return { dir, root, only: redFirst ? `${RED_SLICE},${STUB_SLICE}` : STUB_SLICE, sha: git(root, ['rev-parse', 'HEAD']), built, suite, lock: path.join(dir, 'lock'), markers: path.join(dir, 'm'), out: path.join(dir, 'out.log') };
 }
 const wtOf = (st) => (spawnSync('git', ['-C', st.root, 'worktree', 'list', '--porcelain'], { encoding: 'utf8', env: GIT_ENV }).stdout || '').split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9)).find((p) => path.resolve(p) !== path.resolve(st.root)) || null;
 function launch(st, env = {}) {
   const fd = fs.openSync(st.out, 'a');
-  const c = spawn(process.execPath, [path.join(st.root, 'scripts', 'ci.mjs'), '--heavy', '--sha=' + st.sha, '--isolate', '--markers=' + st.markers, '--only=' + STUB_SLICE, '--lock=' + st.lock],
+  const c = spawn(process.execPath, [path.join(st.root, 'scripts', 'ci.mjs'), '--heavy', '--sha=' + st.sha, '--isolate', '--markers=' + st.markers, '--only=' + st.only, '--lock=' + st.lock],
     { cwd: st.root, env: { ...GIT_ENV, ...env }, detached: true, stdio: ['ignore', fd, fd] });
   fs.closeSync(fd);
   kids.push(c); recs.set(c, holdGroup(c));
@@ -153,9 +156,9 @@ async function stalled(ciText, tag, env) {
   return { tag, inStall, wt: !!wt, builtBefore, ...(await settle(st, k, wt, 8000)) };
 }
 /** ⑤ the exit roads with no stall: a signal while the build runs, and while the suite runs */
-async function road(tag, when) {
-  const st = stub(tag, CURE);
-  const k = launch(st);
+async function road(tag, when, { redFirst = false } = {}) {
+  const st = stub(tag, CURE, { redFirst });
+  const k = launch(st, redFirst ? { VIBESPACE_CI_LANES: '1' } : {});   // ⑧: one lane, in the order given — the red has ended before the second suite starts
   const reached = await until(() => fs.existsSync(when === 'build' ? st.built : st.suite), 20000);
   console.log(`  · ${tag}: the ${when} is running — ${reached ? 'REACHED' : 'NOT reached'}`);
   const wt = wtOf(st);
@@ -184,10 +187,10 @@ console.log('⓪ the stub repository: ci.mjs and its whole static closure');
 }
 
 console.log('the scenes, side by side (each stall or step said when reached):');
-const [preCure, preCtl, startCure, startCtl, startSync, during, after] = await Promise.all([
+const [preCure, preCtl, startCure, startCtl, startSync, during, after, redThenStop] = await Promise.all([
   stalled(CURE, 'pre-cure', 'VS_SIG_STALL_PRE'), stalled(NO_PRE, 'pre-no-turn', 'VS_SIG_STALL_PRE'),
   stalled(CURE, 'start-cure', 'VS_SIG_STALL_BUILD'), stalled(NO_POST, 'start-no-turn', 'VS_SIG_STALL_BUILD'), stalled(SYNC_BUILD, 'start-sync-build', 'VS_SIG_STALL_BUILD'),
-  road('during-build', 'build'), road('after-build', 'suite'),
+  road('during-build', 'build'), road('after-build', 'suite'), road('red-then-stop', 'suite', { redFirst: true }),
 ]);
 const brief = (r) => ({ ...r, out: r.out.split('\n').filter((l) => /stopping|✗|FAILED|build|VERDICT|ABORT/.test(l)).slice(0, 8) });
 // A SCENE THAT DID NOT FORM IS RED BY NAME (r1668): its stub's own first error line is said, and the legs that judge it say NOT JUDGED
@@ -203,22 +206,31 @@ judged(preCure, madeStall(preCure), !preCure.built && preCure.goneMs !== null &&
 judged(preCtl, madeStall(preCtl), preCtl.built && (preCtl.goneMs === null || preCtl.goneMs >= BOUND),
   `② RED CONTROL (the loop turn before the pre-build question cut AND the build in spawnSync, as released on 11-21): the build RUNS after the signal and the checkout outlives ${BOUND} ms (${preCtl.goneMs === null ? 'not gone in 8 s' : preCtl.goneMs + ' ms'}) — the leg's red, made at will`, brief(preCtl));
 
+const SUITE_ROW = new RegExp(`(?:✗ ${STUB_SLICE} FAILED|⊘ ${STUB_SLICE} STOPPED|✓ ${STUB_SLICE} )`);   // a lane STARTED the suite: whatever became of it, its row stands
 console.log('③④ the build\'s own start');
 ok(madeStall(startCure), `${startCure.tag}: the scene was made — the gate stalled at the build's own start (before its child is born), was SIGTERMed there${madeStall(startCure) ? '' : notMade(startCure)}`, brief(startCure));
 for (const s of [startCtl, startSync]) ok(madeStall(s, true), `${s.tag}: the scene was made — the gate stalled inside runBuild before its spawnSync, was SIGTERMed there, and the build (spawned after the signal) ran${madeStall(s, true) ? '' : notMade(s)}`, brief(s));
 // r7553 (the .429 proof's first-try red of test-ci-heavy-launch (1b)): the build is an ASYNC child in the run's `inflight` — the queued
 // signal's handler runs at the wait's first turn and ends it: the checkout and the lock go inside the bound, though the stand-in build holds 3 s
-judged(startCure, madeStall(startCure), !startCure.suiteRan && !/✗ test-eml FAILED/.test(startCure.out) && startCure.goneMs !== null && startCure.goneMs < BOUND && startCure.unregistered && startCure.lockGone && startCure.verdict.length === 0,
+judged(startCure, madeStall(startCure), !startCure.suiteRan && !SUITE_ROW.test(startCure.out) && startCure.goneMs !== null && startCure.goneMs < BOUND && startCure.unregistered && startCure.lockGone && startCure.verdict.length === 0,
   `③ THE CURE: a SIGTERM at the build's own start (its child not yet born) ends the build itself — the checkout gone in ${startCure.goneMs} ms (< ${BOUND}; the stand-in holds 3 s), unregistered, the lock released, NO lane starts a suite, no verdict`, brief(startCure));
 judged(startSync, madeStall(startSync, true), startSync.built && (startSync.goneMs === null || startSync.goneMs >= BOUND) && !startSync.suiteRan,
   `③b RED CONTROL (the build in spawnSync, today's form): the same signal waits the stand-in's whole build — the checkout outlives ${BOUND} ms (${startSync.goneMs === null ? 'not gone in 8 s' : startSync.goneMs + ' ms'}): the .429 proof's red, made at will`, brief(startSync));
-judged(startCtl, madeStall(startCtl, true), /✗ test-eml FAILED/.test(startCtl.out) || startCtl.suiteRan,
-  '④ RED CONTROL (the build in spawnSync AND the loop turn before the post-build question cut, as released on 11-21): a lane STARTS the suite after the build and the signal kills it — «✗ test-eml FAILED»', brief(startCtl));
+judged(startCtl, madeStall(startCtl, true), SUITE_ROW.test(startCtl.out) || startCtl.suiteRan,
+  '④ RED CONTROL (the build in spawnSync AND the loop turn before the post-build question cut, as released on 11-21): a lane STARTS the suite after the build and the signal kills it — its row stands in the log', brief(startCtl));
 
 console.log('⑤ the checkout is gone on the three exit roads');
 for (const s of [during, after]) judged(s, s.reached && s.wt, s.goneMs !== null && s.goneMs < BOUND + 3000 && s.unregistered && s.lockGone && s.verdict.length === 0,
   `${s.tag}: a SIGTERM while the ${s.tag === 'during-build' ? 'build' : 'suite'} runs — the checkout gone in ${s.goneMs} ms, unregistered, the lock released, no verdict`, brief(s));
 ok(!!preCure.goneMs, '…and before the build: ① above');
+
+// r16435 (lane bl-jobs): the slow tier ABORTS at a stop — and says what the stop ended and which reds it had already found
+console.log('⑧ a stop takes no red\'s name away');
+const abortLine = (s) => (s.out.split('\n').find((l) => l.startsWith('HEAVY TIER ABORTED')) || '').trim();
+judged(redThenStop, redThenStop.reached && redThenStop.wt, abortLine(redThenStop).includes(` — stopped, no verdict: ${STUB_SLICE} — red before the stop: ${RED_SLICE}`) && redThenStop.verdict.length === 0 && redThenStop.unregistered && !new RegExp(`✗ ${STUB_SLICE} FAILED`).test(redThenStop.out),
+  `⑧ a suite red on both its tries, then a SIGTERM while the next one runs: ABORTED, no verdict, the stopped suite and the red each named — «${abortLine(redThenStop).slice(0, 220)}»`, brief(redThenStop));
+judged(after, after.reached && after.wt, abortLine(after).includes(` — stopped, no verdict: ${STUB_SLICE}`) && !/red before the stop/.test(abortLine(after)) && !/stopped, no verdict:|red before the stop/.test(abortLine(during)) && abortLine(during) !== '',
+  '⑧ …with no red before it none is said, and a stop during the build names no suite', { after: abortLine(after), during: abortLine(during) });
 
 console.log('⑦ the build\'s async road on its own (r7553)');
 {

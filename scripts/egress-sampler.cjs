@@ -310,4 +310,6 @@ install();
 installChildren();
 sayUnreadAtExit();
 sayUncaught();
+// a stop from outside is said by the suite's own process too — scripts/suite-stop.cjs, a duty and a file of its own (r16425); a tree without it says nothing
+if (SUITE_PROCESS) { try { require('./suite-stop.cjs').arm(); } catch { /* the runner reads the exit as it did before */ } }
 module.exports = { install, installChildren, carry, childVerdict, withoutReader, binKind, NODE_BIN, LOOPBACK, LOCAL, target, verdict, answered, LOST_MARK, CENSUS_ROW, SUITE_NAME };

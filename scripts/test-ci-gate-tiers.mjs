@@ -1144,9 +1144,18 @@ console.log('\n§8e the fast tier lists every red with --keep-going (B-6e71)');
   const wiredClosing = (x) => {
     const a = x.indexOf('} = await runFastLanes(plan, {'), b = x.indexOf('const closing = fastClosing(', a);
     return a > 0 && b > a && !/\breturn\b/.test(x.slice(a, b))
-      && /\n\s*const closing = fastClosing\(\{ only, reds, flaky, skippedLegs, keepGoing, ran: fast\.length - absent\.length - skippedByName\.length, hangDir, part, env: process\.env, gap: gapW\.tail \}\);\n\s*for \(const \[w, l\] of closing\.out\) \(w === 'err' \? console\.error : console\.log\)\(l\);\n\s*if \(closing\.code === 1\) return 1;\n/.test(x)
+      && /\n\s*const closing = fastClosing\(\{ only, reds, stopped, flaky, skippedLegs, keepGoing, ran: fast\.length - absent\.length - skippedByName\.length, hangDir, part, env: process\.env, gap: gapW\.tail \}\);\n\s*for \(const \[w, l\] of closing\.out\) \(w === 'err' \? console\.error : console\.log\)\(l\);\n\s*if \(closing\.code === 1\) return 1;\n\s*if \(closing\.code === 4\) return 4;/.test(x) && /\n\s*const \{ reds, stopped, flaky, [^\n]*\} = await runFastLanes\(plan, \{\n/.test(x)
+      // r16435: the build and the secret scan are asked for a stop from outside BEFORE their red line — its 4 is returned
+      && /\n\s*const built = runBuild\(\{ cwd: runRoot \}\);\n\s*if \(!built\.ok && await stepStopped\('the build', built, \{ only, gap: gapW\.tail \}\)\) return 4;\n\s*if \(!built\.ok\) \{ [^\n]*build FAILED/.test(x)
+      && /\n\s*const scanned = runSecretScan\(\{ cwd: runRoot, sha \}\);\n\s*if \(!scanned\.ok && await stepStopped\('the secret scan', scanned, \{ only, gap: gapW\.tail \}\)\) return 4;\n\s*if \(!scanned\.ok\) \{ [^\n]*secret-scan RED/.test(x)
+      && (x.match(/\n {2}const cut = killedFromOutside\(r\);[^\n]*\n {2}log\(`\\n\$\{cut \? '⊘ [^\n]* STOPPED — no verdict' : '✗ [^\n]*\n/g) || []).length === 2 && (x.match(/return \{ ok: false, ms, killedFromOutside: cut \};/g) || []).length === 2
       && /\n {2}fastGate\(\{ sha: str\('sha'\), isolate: !!arg\('isolate'\), keepGoing: !!arg\('keep-going'\), part \}\)\n\s*\.then\(\(code\) => exitFlushed\(code\), /.test(x);
   };
+  const heavyNames = (x) => /\n\s*if \(abandoned\(\)\) \(r\.killedFromOutside \? stoppedHere : untried\)\.push\(s\.name\);[^\n]*\n\s*abandonedWhy = abandoned\(\);\n\s*if \(abandonedWhy\) \{ [^\n]* break; \}\n/.test(x) && /\n\s*if \(heldNow && heldNow\.waitedMs && abandoned\(\)\) untried\.push\(s\.name\);[^\n]*\n\s*if \(heldNow && heldNow\.waitedMs\) \{ abandonedWhy = abandoned\(\);/.test(x)
+    && x.includes('} else if ((stoppedHere.length || failed.length || untried.length) && process.env.GITHUB_ACTIONS) {') && x.includes('for (const a of [firstTryAnnotation(jobName, [...flaky, ...untried]), heavyRedAnnotation(jobName, failed), stoppedAnnotation(jobName, stoppedHere)]) if (a) console.log(a);')
+    && x.includes("${untried.length ? ` — red on a first try, not tried again: ${untried.join(', ')}` : ''}");
+  ok(heavyNames(src) && !heavyNames(src.replace('if (abandoned()) (r.killedFromOutside ? stoppedHere : untried).push(s.name);', '')) && !heavyNames(src.replace('(stoppedHere.length || failed.length || untried.length)', '(stoppedHere.length)')),
+    'r16435 WIRING, the slow tier: where a stop breaks a lane, a suite the signal ended and a suite that ended red by itself each keep their name, in the closing and in the hosted job\'s lines — CONTROL: a break that names nothing, and a shard silent when only a red stood, are refused');
   ok(wiredClosing(src), 'WIRING: fastGate hands every fact to fastClosing (env, part and an isolated run\'s gap included), nothing returns between the lanes\' end and it, its 1 is returned, and main() exits with fastGate\'s code');
   // CONTROLS of the wiring pin — each mutant's anchor fails BY NAME when it is not in the source, and each mutant is refused
   const wiringMutants = [
@@ -1155,7 +1164,11 @@ console.log('\n§8e the fast tier lists every red with --keep-going (B-6e71)');
     ['the annotation\'s env dropped', 'hangDir, part, env: process.env, gap: gapW.tail });', 'hangDir, part, env: {}, gap: gapW.tail });'],
     ['the part dropped', 'hangDir, part, env: process.env, gap: gapW.tail });', 'hangDir, part: null, env: process.env, gap: gapW.tail });'],
     ['the isolated run\'s gap dropped from the RED line (主开发 r3758 hold 2)', 'hangDir, part, env: process.env, gap: gapW.tail });', 'hangDir, part, env: process.env });'],
-    ['the skipped legs dropped (B-4829 meets the closing here)', 'fastClosing({ only, reds, flaky, skippedLegs, keepGoing,', 'fastClosing({ only, reds, flaky, keepGoing,'],   // U1a: the call carries the named set first
+    ['the skipped legs dropped (B-4829 meets the closing here)', 'fastClosing({ only, reds, stopped, flaky, skippedLegs, keepGoing,', 'fastClosing({ only, reds, stopped, flaky, keepGoing,'],   // U1a: the call carries the named set first
+    ['the stopped suites dropped (r16435: a stop would end as a green)', 'fastClosing({ only, reds, stopped, flaky, skippedLegs, keepGoing,', 'fastClosing({ only, reds, flaky, skippedLegs, keepGoing,'],
+    ['a stop\'s 4 read as a pass (r16435)', 'if (closing.code === 4) return 4;', 'if (closing.code === 4) return 0;'],
+    ['a stopped build told as a red (r16435)', "    if (!built.ok && await stepStopped('the build', built, { only, gap: gapW.tail })) return 4;\n", ''],
+    ['a stopped secret scan told as a red (r16435)', "await stepStopped('the secret scan', scanned,", "await stepStopped('the secret scan', null,"],
     ['main() swallowing a part\'s 1', "part })\n    .then((code) => exitFlushed(code), ", "part })\n    .then((code) => exitFlushed(part ? 0 : code), "],
   ];
   for (const [what, from, to] of wiringMutants) {
@@ -1170,9 +1183,10 @@ console.log('\n§8e the fast tier lists every red with --keep-going (B-6e71)');
     const g = x.slice(x.indexOf('async function fastGate('), x.indexOf('function writeGreenMarker('));
     const calls = (t) => (t.match(/(?<!function )\bwriteGreenMarker\(/g) || []).length;   // a CALL — never the definition's own name (U2 L4: it takes the run's records)
     const ret = g.indexOf('if (closing.code === 1) return 1;'), at = g.search(/(?<!function )\bwriteGreenMarker\(/);
-    return ret > 0 && at > ret && calls(x) === 1 && calls(g) === 1 && (x.match(/'ci-green'/g) || []).length === 1;   // and the file is written by ONE literal
+    const ret4 = g.indexOf('if (closing.code === 4) return 4;');   // r16435: nor does a run with a suite stopped from outside
+    return ret > 0 && at > ret && ret4 > ret && at > ret4 && calls(x) === 1 && calls(g) === 1 && (x.match(/'ci-green'/g) || []).length === 1;   // and the file is written by ONE literal
   };
-  ok(markerAfterRed(src), 'B-6e71: the green marker is written at ONE place, inside fastGate, after `if (closing.code === 1) return 1;` — a run with a red never reaches it');
+  ok(markerAfterRed(src), 'B-6e71: the green marker is written at ONE place, inside fastGate, after `if (closing.code === 1) return 1;` and the stop\'s `return 4` — a run with a red, or with a suite stopped from outside, never reaches it');
   const earlyMark = src.replace('    const closing = fastClosing(', '    writeGreenMarker();\n    const closing = fastClosing(');
   ok(earlyMark !== src && !markerAfterRed(earlyMark), 'B-6e71 CONTROL: a copy that writes the marker before the closing is refused by the pin');
   // the annotation's message escapes %, CR and LF (GitHub's workflow-command rule); control: the unescaped line is not what it prints
@@ -1989,7 +2003,7 @@ console.log('\n§8k the named fast set (--fast-only): refused by name before any
   const KEPT = ['const cut = part ? fastPartPlan(tier, part.n, { sourceOf, root: runRoot }) : null;', 'if (cut) fast = cut.parts[part.i - 1];', 'if (!absent.length && !isolate && !part) {', 'else writeGreenMarker(skippedLegs);',
     "closingSay(skippedLegs, console.log)(`\\nALL GREEN — fast gate${part ? ` part ${part.i}/${part.n}` : ''} passed in", 'hangDir, part, env: process.env, gap: gapW.tail });',
     "console.log(`release gate — FAST tier${part ? ` PART ${part.i}/${part.n}", "    for (const [w, l] of closing.out) (w === 'err' ? console.error : console.log)(l);",
-    "if (!runBuild({ cwd: runRoot }).ok) { console.error(`\\n✗ build FAILED — release gate is RED, do not push", 'if (absent.length === fast.length) {'];
+    'const built = runBuild({ cwd: runRoot });', "if (!built.ok) { console.error(`\\n✗ build FAILED — release gate is RED, do not push", 'if (absent.length === fast.length) {'];
   const changed = KEPT.filter((x) => !gate.includes(x)), branch = onlyAt > 0 ? gate.slice(onlyAt, readingsAt) : '';
   const shortAt = gate.indexOf('if (only && (absent.length || skippedByName.length)) {'), tierNoVerdictAt = gate.indexOf('if (absent.length === fast.length) {');
   ok(shortAt > 0 && shortAt < tierNoVerdictAt && /fastOnlyShort\([^\n]*\);\n\s*return 1;/.test(gate.slice(shortAt, tierNoVerdictAt)) && gate.includes('const lanes = only ? 1 : fastLaneCount();'),

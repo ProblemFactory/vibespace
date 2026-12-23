@@ -116,7 +116,8 @@ if (argv.includes('--check-heavy')) {
 const li = argv.indexOf('--heavy-launch');
 if (li >= 0) { note({ mode: 'heavy-launch', sha: argv[li + 1], range: (argv.find((a) => a.startsWith('--range=')) || '').slice(8), path: process.env.PATH, keys: Object.keys(process.env).sort() }); process.exit(0); }
 note({ mode: 'fast', isolate: argv.includes('--isolate'), keepGoing: argv.includes('--keep-going'), sha: (argv.find((a) => a.startsWith('--sha=')) || '').slice(6) || null, path: process.env.PATH, keys: Object.keys(process.env).sort() });
-process.exit(fs.existsSync(path.join(repo, 'FAST_RED')) ? 1 : 0);
+const RED = path.join(repo, 'FAST_RED');   // «stopped» in it: the tier's 4 (a suite stopped from outside — r16435), any other text its 1
+process.exit(fs.existsSync(RED) ? (/^stopped/.test(fs.readFileSync(RED, 'utf8')) ? 4 : 1) : 0);
 `);
   fs.copyFileSync(path.join(REPO, 'scripts', 'git-hooks', 'pre-push'), path.join(repo, 'pre-push'));
   fs.chmodSync(path.join(repo, 'pre-push'), 0o755);
