@@ -729,6 +729,10 @@ try {
     await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-lane-own' && m.value === 'own-large'; })()`, 8000);
     const not6 = await evalJs(menu);
     check('D6 …from the login, whose field stands on another saved default, to that account, which does not list it: its own default, never a word of another list', on6 && not6.provider === 'pv-lane-own' && not6.value === 'own-large' && JSON.stringify(not6.ids) === JSON.stringify(['opus', 'own-large']), { on6, not6 });
+    // …AND ONE LINE UNDER THE FIELD SAYS SO (主开发 r16017): which model that list does not have, and which stands in its place — until a person picks
+    const aside6 = [await evalJs(line6)];
+    aside6.push(await evalJs(`(() => { const s = document.getElementById('input-model'); s.value = 'opus'; s.dispatchEvent(new Event('change')); const l = ${line6}; delete s.dataset.touched; return l; })()`));   // (the pick is forgotten again: what follows starts as before)
+    check('D6 …and the line under the field names both: the saved one this account\'s list does not have, and the one chosen; a pick by hand takes the line away', aside6[0] === 'fable is not in this account’s list — own-large is chosen' && aside6[1] === '', aside6);
     await evalJs(`app.settings.reset('claude.defaultModel'); true`);
     await pickAcct('');
     await waitFor(`(() => { const m = ${menu}; return m.provider === 'pv-anthropic-subscription' && m.value === ''; })()`, 8000);

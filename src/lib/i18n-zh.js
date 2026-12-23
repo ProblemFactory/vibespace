@@ -12979,6 +12979,7 @@ export default {
   "Only a person on this page can refresh the list": "只有在此页面上的人才能刷新列表", // lane models-at-session
   "This account’s provider has no models — set them up first": "此账号的提供方没有模型 — 请先设置", // lane models-at-session
   "This account’s models could not be read — Create asks for them again": "未能读取此账号的模型 — 「创建」会先重新读取",
+  "{model} is not in this account’s list — {chosen} is chosen": "此账号的列表中没有 {model} — 已选 {chosen}",
   "This account’s models are still being read": "正在读取此账号的模型",
   "The agent or the machine was changed while the folder was being prepared — press Create again": "准备文件夹期间更换了 agent 或机器 — 请再按一次「创建」",
   "Nothing was started — the form was closed while its folder was being prepared": "没有开始对话 — 准备文件夹期间表单被关闭了",

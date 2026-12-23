@@ -335,8 +335,11 @@ function withKeyRows(rows, models) {
   return [...withAlso(stand, models), ...models.filter((m) => !ids.has(m.id)).map((m) => ({ ...m, ...seedOf(m.id) }))];
 }
 /** the rows with the models this hub SERVED (src/usage-routes.js ingestPassiveModels, every pass of its clock): one no row has stands after the rest;
- *  one that has a row here which another machine is not offered is remembered on it, like a listing's (the same rows again after a second pass) */
-const withServed = (rows, served) => { const ids = new Set(rows.map((r) => r && r.id)); return [...withAlso(rows, served), ...served.filter((r) => !ids.has(r.id))]; };
+ *  one that has a row here which another machine is not offered is remembered on it, like a listing's (nothing new: the very list that stood) */
+function withServed(rows, served) {
+  const ids = new Set(rows.map((r) => r && r.id)), told = withAlso(rows, served), more = served.filter((r) => !ids.has(r.id));
+  return more.length || told.some((r, i) => r !== rows[i]) ? [...told, ...more] : rows;
+}
 /** the list again after a view changed: `base` = the rows it gives now, `prev` = the list that stood, `was` = the ids its base had, `behind` = the rows
  *  from elsewhere (that listing, the models this hub served) that wait behind a base row of the same id. A catalog read never drops a row from
  *  elsewhere: one whose id the base has too waits — the base's row says whose word it is, and a typed window word is not lost to it — and

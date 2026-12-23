@@ -12978,6 +12978,7 @@ export default {
   "Only a person on this page can refresh the list": "一覧を更新できるのは、このページを開いている人だけです", // lane models-at-session
   "This account’s provider has no models — set them up first": "このアカウントの提供元にはモデルがありません — 先に設定してください", // lane models-at-session
   "This account’s models could not be read — Create asks for them again": "このアカウントのモデルを読み取れませんでした — 「作成」はまず読み直します",
+  "{model} is not in this account’s list — {chosen} is chosen": "{model} はこのアカウントの一覧にありません — {chosen} が選ばれています",
   "This account’s models are still being read": "このアカウントのモデルを読み取り中です",
   "The agent or the machine was changed while the folder was being prepared — press Create again": "フォルダーの準備中にエージェントまたはマシンが変更されました — もう一度「作成」を押してください",
   "Nothing was started — the form was closed while its folder was being prepared": "会話は開始されていません — フォルダーの準備中にフォームが閉じられました",

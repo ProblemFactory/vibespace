@@ -54,6 +54,11 @@ export function fieldChoice({ report = null, ids = [], open = false, defaultId =
   return { value: want && ids.includes(want) ? want : open ? '' : (defaultId && ids.includes(defaultId) ? defaultId : ids[0]), add: false, keep: false };   // what stood there is gone: a pick of it is no pick of this one
 }
 
+/** WHAT A CLOSED LIST DID NOT TAKE (主开发 r16017) → the line under the New Session field, or '': the model that would have stood there (`wanted`: a person's
+ *  pick, else the saved default) is no row of this account's provider, and `value` stands in its place. A list of the harness's own holds such a model
+ *  itself (fieldChoice), so it has nothing to say. */
+export const asideLine = (t, { open = false, ids = [], wanted = '', value = '' }) => (open || !wanted || /^__/.test(wanted) || ids.includes(wanted) ? '' : t('{model} is not in this account’s list — {chosen} is chosen', { model: wanted, chosen: value }));
+
 /** THE REPORT OF A SURFACE THAT HOLDS A HARNESS'S WHOLE LIST, not one menu's answer (⚙ default model, a conversation's own properties, a stopped
  *  conversation's menu) — by the same line as every menu (主开发 r15579 (3), (4)). `reports` = what that whole answer says of each harness whose program
  *  states its own list (server.js; none from an older hub): for this machine whose list stands in place of an unreadable one, for another

@@ -32,7 +32,7 @@ import { t, tc, resolveLang } from './i18n.js';
 import { noticeWords, takeOwnNotice } from './notice-words.js'; // a notice in this device's words; this page's own press said by its reply alone (B-2083 unit B, r5539)
 import { stampAt as when, clockOf, durationMark } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { themeWord, modelOptions, rowsElsewhere } from './value-words.js'; // lane ui-language: a theme key in the reader's words (the walk's window-manager-9)
-import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, fieldChoice, heldChoice, modelListOf, wholeReport } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
+import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, fieldChoice, asideLine, heldChoice, modelListOf, wholeReport } from './cli-models-words.js'; // PURE (lane agy-models-report): a CLI that reports its own models — the menu's line, its door, the explicit row
 import { agoText as agoWords, registerSettingFacts } from './user-todos-row.js'; // the client's relative-time helper («5min ago»), in the device's words
 import { installManageAgents } from './manage-agents.js';
 import { openAccountModelsDialog } from './account-models.js'; // q-053 §3 (lane models-at-session): a provider with no models — the door to its account's models
@@ -1923,6 +1923,7 @@ class App {
     modelSel.innerHTML = '';
     this._modelMenuSig = null; // the harness's seed list is drawn: the account's answer below draws over it
     this._modelDrawnFor = '';
+    this._modelAside = '';
     delete modelSel.dataset.touched; // a new harness: nothing picked yet
     delete modelSel.dataset.list;    // …and no account's list drawn yet: the line and the «no models» of the one before go with it
     for (const el of document.querySelectorAll('#row-model .ns-models-src, #row-model .ns-models-none')) el.classList.add('hidden');
@@ -1957,6 +1958,7 @@ class App {
       modelSel.dataset.prev = modelSel.value;
       modelSel.dataset.touched = '1'; // the person's own pick: a report's redraw keeps it (round 2 law E)
       modelSel.dataset.stated = modelSel.value;
+      if (this._modelAside) { this._modelAside = ''; this._paintModelReport(backend, this._modelMenuAns); }   // what the list did not take is settled by it
       const isCustom = modelSel.value === '__custom__';
       customModelRow.classList.toggle('hidden', !isCustom);
       if (isCustom && customModelInput) customModelInput.focus();
@@ -2062,7 +2064,7 @@ class App {
     if (!row) return;
     let el = row.querySelector('.ns-models-src');
     const hostSel = document.getElementById('input-host');
-    const line = reportLine(ans && ans.report, { t, ago: (ts) => agoWords(ts, t), harness: (ans && ans.report && ans.report.by) || be, machine: hostSel && hostSel.value ? (hostSel.selectedOptions?.[0]?.textContent || hostSel.value) : '' });
+    const line = reportLine(ans && ans.report, { t, ago: (ts) => agoWords(ts, t), harness: (ans && ans.report && ans.report.by) || be, machine: hostSel && hostSel.value ? (hostSel.selectedOptions?.[0]?.textContent || hostSel.value) : '' }) || (this._modelAside ? { text: this._modelAside, tone: 'dim', door: null } : null);
     if (!line) { el?.classList.add('hidden'); return; }
     if (!el) { el = document.createElement('small'); el.className = 'ns-models-src'; row.appendChild(el); }
     el.classList.remove('hidden');
@@ -2109,6 +2111,7 @@ class App {
       none.classList.remove('hidden');
       none.onclick = (e) => { e.preventDefault(); openAccountModelsDialog({ accountId: ans.account?.id || '', name: ans.account?.name || '', onClose: () => this._refreshModelMenu() }); };
       this._modelMenuSig = null;   // no list stands here: the one before is drawn anew when its account is picked again
+      this._modelAside = '';
       this._paintModelReport(be, ans);
       return;
     }
@@ -2139,6 +2142,7 @@ class App {
     // round 2 law E — A REPORT NEVER DROPS A PERSON'S CHOICE (their pick, once they touched the field; untouched, the saved default): a
     // model the list lacks STAYS selected and says so, never a silent fall to «Default» — but never another provider's (the rule: fieldChoice)
     const pick = fieldChoice({ report: ans.report, ids, open: ans.open, defaultId: ans.defaultId, prev, want: this._getBackendSessionDefaults(be).model, touched: sel.dataset.touched === '1', same });
+    this._modelAside = asideLine(t, { open: ans.open, ids, wanted: (sel.dataset.touched === '1' && prev) || this._getBackendSessionDefaults(be).model, value: pick.value });
     if (!pick.keep) delete sel.dataset.touched;   // what was picked was another list's, or is no row any more
     if (pick.add) this._addHeldModel(sel, ans.report, ans.models, pick.value, be);
     sel.value = pick.value;
@@ -2886,23 +2890,24 @@ class App {
   _hostRenamed(r) {
     if (!r || !r.hostId || typeof r.to !== 'string') return;
     if (this._hostNames) this._hostNames[r.hostId] = r.to;
+    if (this._hostNamesAsk) this._hostNamesNew = { ...this._hostNamesNew, [r.hostId]: r.to };   // the names on their way here may hold the one of before
     for (const w of this.wm?.windows?.values?.() || []) { if (w && typeof w._onHostRenamed === 'function') { try { w._onHostRenamed(r); } catch (e) { console.warn('[rename] a window was not retitled:', e && e.message); } } }
   }
   async _ensureHostNames() {
-    if (this._hostNamesAsk) return this._hostNamesAsk;   // asked and not here yet: its answer, never the empty map it fills
+    if (this._hostNamesAsk) return this._hostNamesAsk;   // asked and not here yet: its answer
     if (this._hostNames && !this._hostNamesOld) return this._hostNames;
-    const names = this._hostNames = {};   // this read's own table: news of the machines on its way here empties the cache, never this answer
-    this._hostNamesOld = false;
+    this._hostNamesOld = false;   // (news that comes while they are read says it again: the next reader asks once more)
+    this._hostNamesNew = null;
     this._hostNamesAsk = (async () => {
-      let read = false;
-      try { const d = await fetchJson('/api/hosts'); for (const h of d?.hosts || []) names[h.id] = h.name; read = Array.isArray(d?.hosts); } catch {}
+      let names = null;
+      try { const d = await fetchJson('/api/hosts'); if (Array.isArray(d?.hosts) && !d.unread) names = Object.fromEntries(d.hosts.map((h) => [h.id, h.name])); } catch {}
       this._hostNamesAsk = null;
-      if (read && this._hostNames !== names) { this._hostNames = names; this._hostNamesOld = true; }   // the news came: what was read is what hostName says, and the next reader asks again
-      if (!read) this._hostNames = null;   // no answer: the next reader asks again; this one gets a table with no name in it
-      return names;
+      if (names) this._hostNames = { ...names, ...this._hostNamesNew };
+      else this._hostNamesOld = true;   // no answer, or the hub could not read its list: the names of before stand, and the next reader asks again
+      return this._hostNames || {};
     })();
-    // keep it fresh when hosts change
-    if (!this._hostNamesWired) { this._hostNamesWired = true; this.ws.onGlobal((m) => { if (m.type === 'hosts-updated' || m.type === 'user-state-updated') this._hostNames = null; }); }
+    // keep it fresh when hosts change: the names of before are said until the new ones are read
+    if (!this._hostNamesWired) { this._hostNamesWired = true; this.ws.onGlobal((m) => { if (m.type === 'hosts-updated' || m.type === 'user-state-updated') this._hostNamesOld = true; }); }
     return this._hostNamesAsk;
   }
 
