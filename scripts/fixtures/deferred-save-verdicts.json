@@ -39,6 +39,11 @@
   "why": "whose kill it is, joined"
  },
  {
+  "key": "jobs · src/jobs.js · JobManager._softNoted · _save()",
+  "verdict": "none",
+  "why": "whose stop went, already sent"
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager._killKept · _save()",
   "verdict": "none",
   "why": "a kill's answer, already given"

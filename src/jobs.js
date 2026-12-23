@@ -3887,6 +3887,23 @@ class JobManager {
     const by = job._untilHit ? 'until' : !why ? 'force' : first ? first.by : job._stopRequested || !job._timedOut ? 'stop' : 'limit', w = first ? first.why : why || KILL_OWNER;
     if (k.by !== by || k.why !== w) { k.by = by; k.why = w; this._dirty = true; }
   }
+  /** B-dc30's twin (主开发 r16818, r16820): A PLAIN STOP, a time limit's or a marker's, whose SIGTERM WENT is known to the next start too: whose it is
+   *  (`run.softBy`: stop · limit · until, in jobs.json) from its signal to its run's end — its flags live in this process alone, and a hub that
+   *  restarted inside the grace called that end «failed», or «the machine restarted — start it again» */
+  _softNoted(job, run) {
+    const by = job._untilHit ? 'until' : job._stopRequested || !job._timedOut ? 'stop' : 'limit';
+    if (run && !run.endedAt && run.softBy !== by) { run.softBy = by; this._save({ storeOnly: true }); }
+  }
+  /** …at its run's end, in a life that has no flag of it: that stop's where the end record says a stop ended it (`stopBy`: the engine's; `signal`,
+   *  whose sender nobody knows, only where one of ours is on record), or where no end record was left. An end of its own stays its own.
+   *  → its flag set as the hub that sent it had it, and what the owner hears of a stop | '' */
+  _softJudged(job, run, exit) {
+    const by = run.softBy; delete run.softBy;
+    if (job._stopRequested || job._timedOut || job._untilHit) return '';
+    if (!(exit.stop ? by || ['engine', 'intent', 'intent-late'].includes(exit.stopBy) : by && exit.code == null && !exit.signal)) return '';
+    if (by === 'limit') job._timedOut = true; else if (by === 'until') job._untilHit = true; else job._stopRequested = true;
+    return job._stopRequested ? `stopped: ${by ? 'its owner stopped it' : 'VibeSpace had sent it a stop'} (VibeSpace restarted meanwhile)` : '';
+  }
   _killNoted(job, run, stamp, go) {
     const had = this._killMine(run);
     let over = () => { }, gone = false, waited = false, bound = null;
@@ -4023,7 +4040,7 @@ class JobManager {
     this._killDrop(run);
     const stood = k.stood === true, went = k.went === true, end = exit && (exit.code != null || exit.signal) ? exit : null;
     const starved = !!(exit && exit.memory && M.MEMORY_CAUSES.includes(exit.memory.cause)), ended = !!end && (!!end.stop || (!starved && (end.signal === 'SIGKILL' || end.code === 137)));
-    if (stood && (job._stopRequested || (!went && (!ended || job._timedOut || job._untilHit || !['force', 'stop'].includes(k.by))))) return null;
+    if (stood && (job._stopRequested || (!went && (!ended || job._timedOut || job._untilHit || ['limit', 'until'].includes(run.softBy) || !['force', 'stop'].includes(k.by))))) return null;
     if (!(went || !end || ended)) return null;
     const by = ['force', 'limit', 'until'].includes(k.by) ? k.by : 'stop', f = this._killFound(job, run, k, { again: stood, reaps: !(exit && (exit.scopeEmpty === true || (exit.left && exit.left.kept))) });
     const who = by === 'force' ? 'its owner forced its stop' : k.by !== 'stop' ? 'VibeSpace was ending it' : went ? 'its owner stopped it, and it was killed at the end of its grace' : 'its owner stopped it';
@@ -4041,6 +4058,7 @@ class JobManager {
     if (!k || this.readOnly || k.stood) return;
     const went = k.went === true, own = k.by !== 'limit' && k.by !== 'until';
     if (!went && !own) { delete run.killRec; this._save(); return; }
+    delete run.softBy;   // it stood: a stop's signal noted from here on is a later one
     const f = this._killFound(job, run, k, { stands: true }), why = typeof k.why === 'string' && k.why ? k.why : 'its kill was asked';
     const what = `not stopped whole: ${why} — ${went ? `its kill went, and its wrapper still stood when VibeSpace restarted${own ? ': stop it again if it stays' : ''}` : 'VibeSpace restarted before its kill was known to have gone, and it still runs: stop it again'}`;
     run.killRec = Object.assign(k, { stood: true, said: '' }, f.unread ? {} : { left: [...f.here.map((m) => [m.pid, m.starttime, m.why]), ...k.left.filter((e) => !(Array.isArray(e) && Number.isInteger(e[0]) && e[0] > 1 && Number(e[1]) > 0))] });
@@ -4731,7 +4749,7 @@ class JobManager {
   /** …the signal WENT (`soft`: a SIGTERM — else a forced stop's kill): the fact is over, said once where it had been owed */
   _termWent(job, run, soft = true) {
     if (!run) return;
-    run._termSent = true; if (!soft) run._killSent = true; delete run._termNone;   // one that went: no soft signal of this run is owed again, and after a kill nothing is (r15508 (b))
+    run._termSent = true; if (soft) this._softNoted(job, run); else run._killSent = true; delete run._termNone;   // one that went: no soft signal of this run is owed again, and after a kill nothing is (r15508 (b))
     const o = run._termOwed; if (!o || (soft && o.cause === 'force')) return;   // a soft signal pays no forced stop's debt
     delete run._termOwed;
     const what = `${o.cause === 'limit' ? 'its time limit' : o.cause === 'until' ? 'its until-marker' : o.cause === 'force' ? 'the forced stop' : 'the stop'}, owed until now: the ${soft ? 'stop' : 'kill'} signal was sent (it was looked at ${o.tries} time${o.tries === 1 ? '' : 's'} before)`;
@@ -7011,7 +7029,7 @@ class JobManager {
     const kw = ends ? this._killWas(run) : null, ranOn = kw && kw.stood === true && kw.went !== true ? (kw.by === 'force' ? 'it had been stopped by force before that' : kw.by === 'stop' ? 'it had been stopped before that' : 'its kill had been asked before that') : '';
     // …and a stop of THIS life, pressed on a run the start had set aside (its process not read) before its lift: the one judge knows its flags and words
     const km = ends ? this._killMine(run) : null;
-    if (ends && (km || job._stopRequested) && !(v.cause === 'oom' && !(km && km.went === true)) && !this._hubMainOf(run, null)) { this._finalizeRun(job, run, { code: null, endedAt: now() }, 'boot'); return; }
+    if (ends && (km || job._stopRequested || (run.softBy && !kw && job.kind === 'task')) && !(v.cause === 'oom' && !(km && km.went === true)) && !this._hubMainOf(run, null)) { this._finalizeRun(job, run, { code: null, endedAt: now() }, 'boot'); return; }
     if (kw && !ranOn && !(v.cause === 'oom' && kw.went !== true)) {
       if (job.kind === 'task') { this._finalizeRun(job, run, { code: null, endedAt: (kw.went === true && !kw.stood && Number(kw.wentAt)) || now() }, 'boot'); return; }
       const j = this._killJudged(job, run, null); v = { cause: 'interrupted' }; if (j) { run.forced = M.clip(j.words, 400); this._killSays(job, run.forced); }
@@ -7020,7 +7038,7 @@ class JobManager {
       run.endedAt = (v.cause === 'oom' && v.at) || now(); run.exit = null; run.cause = v.cause;
       if (v.why) run.memoryJudge = { why: v.why, jobAnonMb: v.jobAnonMb, anonMb: v.anonMb, fileMb: v.fileMb, usedMb: v.usedMb, limitMb: v.limitMb, ...(v.oomKills !== undefined ? { oomKills: v.oomKills } : {}) };
       if (!run.memoryBound) { const b = this._ctlJson(job, run, 'bound.json'); if (b) this._adoptBound(run, b); }
-      this._killOver(run);   // B-dc30: a kill of this life, its run ended by the memory or the hub's own: its record goes with it
+      this._killOver(run); delete run.softBy;   // B-dc30: a kill of this life, its run ended by the memory or the hub's own: its record goes with it
     }
     // r1263 MUST 1: THE NEXT HUB'S BOOT reads the KEPT fact — a run whose main was the hub (its wrapper killed: no exit record) ended
     // with that hub; a SERVICE is not replayed (a second hub beside this one), nothing is counted toward a park
@@ -7539,6 +7557,7 @@ class JobManager {
     const first = !kj && !job._stopRequested ? (this._killMine(run) || {}).first : null;   // its owner's kill went in an earlier life: its end, whatever this one sent after it — and its owner hears that end
     if (first) job._stopRequested = true;
     if (kj) { if (kj.by === 'limit') job._timedOut = true; else if (kj.by === 'until') job._untilHit = true; else job._stopRequested = true; job._forced = { run: run.startedAt, words: kj.words }; }
+    const softEnd = this._softJudged(job, run, exit);   // …and a stop of an earlier life that needed no kill
     this._killOver(run);
     // B-cac2: a start asked while this run's stop ran (or a restart) is taken HERE — after the release above (a browser the run held is
     // let go first; test-jobs-browser pins that order), before every road out below
@@ -7640,7 +7659,7 @@ class JobManager {
         // owner auto-notify honors the same quiet-success law: routine scheduled
         // success never messages anyone; agent-stopped ('interrupted') skips too
         // — the owner just did it and a message would echo their own action.
-        const late = (kj && kj.tell) || (first && `stopped: its owner ${first.by === 'force' ? 'forced its stop' : 'stopped it'} before VibeSpace restarted, and it has ended now`);
+        const late = (kj && kj.tell) || (first && `stopped: its owner ${first.by === 'force' ? 'forced its stop' : 'stopped it'} before VibeSpace restarted, and it has ended now`) || softEnd;
         if (!tellOwner && late && job.state === 'interrupted') this._notifyOwner(job, { what: late, noWake: true });   // B-dc30: a start's word — the press's own answer was lost with the hub
         if (tellOwner) this._notifyOwner(job, { what: evText, wake: 'result', ...(forYouEnd ? { personTold: true } : {}) });   // B-2566: a --notify-user end was said by name
       });
@@ -8699,7 +8718,7 @@ class JobManager {
     // round 10: A STOP STEP IS IDEMPOTENT — pressed again while its SIGTERM's grace runs, it delivers nothing and says so (round 9
     // and before signalled the whole group again on every press: a cleanup cut off by its second SIGTERM, code 143)
     if (!force && job._termAt && this._runLive(job, run)) {
-      this._touch(job); this._save();
+      this._softNoted(job, run); this._touch(job); this._save();
       return { ok: true, hadProc: true, already: `already stopping (${Math.max(0, Math.ceil((job._termAt + this._killStepMs() - now()) / 1000))} s left)` };
     }
     const scope = run && !run.endedAt ? this._runScope(job, run) : null; // round 4: the cgroup rung's group is its scope
