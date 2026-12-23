@@ -1174,6 +1174,7 @@
 - (2026-12-22) AN AGENT THAT LEFT KEPT ITS TERMINALS OPEN (B-fb3d, 主开发 r15737). 不变量 = it ends them in its own exit, once its successor started; what a killed one left, the next way back ends by pid and birth, once that agent is proven gone (kb-bugfix-invariants: «A PAIRED TERMINAL…», 不变量 8)
 - (2026-12-22) A PAIRED TERMINAL ENDED WITH ITS LINK AND ITS START LINE RAN AGAIN (B-fb3d, 主开发 r15048). 不变量 = dtach on the machine holds the program; the start line runs once, a way back only attaches; a lost link is waited, never counted; an end not confirmed is owed (kb-bugfix-invariants)
 - (2026-12-23) AN ANSWER'S PICTURES NEVER APPEARED WHEN A NOTICE CAME RIGHT BEHIND ITS TEXT (B-4fba). 不变量 = what is open is known by name, never looked for by walking up to a card of some role: a card laid between two records begins no turn (kb-bugfix-invariants)
+- (2026-12-23) A START OPENED ITS PAGES IN A BROWSER VIBESPACE DID NOT START, AND A STOP THEN ENDED IT (row B-5a6d, 主开发 r16284). 不变量 = whose driver answers is known BEFORE anything is opened in it: its launch file, or the recorded identity; else it is refused by name and left (kb-bugfix-invariants)
 
 ## A SUITE STOPPED FROM OUTSIDE READ AS A RED OF THE SUITE (主开发 r16425 unit two / r16435, lane bl-jobs)
 
@@ -12347,6 +12348,35 @@ INVARIANTS:
   earlier driver takes the older record's mark too: a second failure kept the EARLIER moment of a driver that was gone. (d) A Stop pressed on a shared
   profile while its start is failing ends what that start leaves, as the Stop of a record not live did. (e) A hub start whose machine says that
   another VibeSpace uses the profile takes the mark away, by its answer or by its refusal.
+- **A start opened into a stranger's driver (row B-5a6d, 主开发 r16284, lane bl-design, 2026-12-23):** the driver joins whatever answers in its session's folder, and
+  that folder is named by the profile's id. One that a person started under that name, or that a COPY of this data folder started for the same profile, answered a
+  start of ours: the open put its pages into that browser, the record then named that driver as its own, and a Stop ended it. Found by the reading of round 552,
+  reported by nobody. THE LAW: whose driver answers is known before anything is opened in it. `start()` (a named profile, on the hub's own machine) looks for the
+  session's socket after the lock was read (one look; no file there, the common start, asks nothing more), asks the driver that answers, and judges it by its number
+  and start (`whoseDriver`; a session says «active» by the number in a file, so one whose driver was cut off can name any process of the machine by now: where the driver
+  itself gave no answer, `silent`, nothing stands there and the start goes on): this life's own launch; else the launch file it runs with, of THIS data folder (`configHere`, true alone); else, where that file names no
+  other folder, the identity the record before it kept (never one marked as another's). The file goes before the identity: a record copied with the folder names the
+  original's driver. What nothing proves is refused by name (`driver_not_ours`, 409, with `holderPid` and `why`: elsewhere | unproven, and `opened` where it had sent that browser to an empty page) before anything is opened; it is
+  left, and the record fails with NO pid. The age proves nothing here: VibeSpace's own older driver, whose record is no longer live, is older than the open too, and is
+  joined as before by its file. A SECOND LOOK after the open: a driver older than this open, and not the one judged before, came there meanwhile; the open went
+  into it (nothing can take that back), the start is refused and the record never names it. A FAILED START ends no driver whose table row runs with a
+  launch file that is not this data folder's (its folder is read there, inside the failure's bound; not read is no proof), though it stands in the folder and is younger
+  than the open (a copy's start in the same second). A NUMBER IS NO DRIVER, at the ends too: a Stop's sweep, the look for what a failed start left, and a failed start
+  itself ended whatever process had the number in the session's file, were it born after the record's open: a driver was cut off, its number went to somebody's program, and
+  the Stop ended that. Where the driver gave no answer for itself, only a driver of the process table with that very number and start is ended (one of ours that hangs has its
+  row); a table that was read and has none says that nothing stands there, one not read keeps it named and left. WHAT A PERSON SEES: the row and the message name the
+  process, why, and the one act (end it on the machine, then start again), in three languages; the row alone names the other data folder: an agent is told
+  that it is another VibeSpace's, never where that one lies. Where the open had gone there, every one of these says so: that browser was sent to an empty page. A launch file that names no VibeSpace folder (a person's own) is said as not proven, never as another VibeSpace's. The row names a process that stands or none: once it is gone it says so (`strangerNow`, read at each view). A file not read is no proof and
+  is not remembered as one: the next start reads it again. NAMED LIMITS: a conversation's own temporary browser adopts what answers under its own pairs, by design; a
+  paired machine's start is ruled by that machine's owner question (row B-456e); the socket folder of a Chrome that VibeSpace opens itself
+  is named by the profile too, and that road is not judged; a stranger that came up after this start's open and answers it is taken for this start's own, for its age says
+  so (two VibeSpaces over copies of one folder, the same profile, the same moment), and so is one whose file was not read where the open's own moment was not; a stranger that
+  stands there and gives NO word to the first question is opened into: the driver's own client ends it and starts another where its options differ (one started by hand
+  names another idle time), or writes a new session file over a silent one's, and the driver that answers then is younger than the open: nothing is said; every sweep of
+  the folder (a Stop's, live or not, and the look before a start for what a FAILED start left) ends a driver there by the folder and the moment, as before, unless it runs with another folder's file: one
+  started by hand there meanwhile carries none; where a machine reads
+  no process starts (macOS) nothing can be told apart and nothing is asked; an own driver that carries no launch file, and that no record names, is refused: a person
+  ends it once. Suite: scripts/test-browser-driver-proof.mjs, each law with its red copy.
 - **A browser's own children (a named limit, 主开发 r11198):** nothing of VibeSpace ends a browser's child (a renderer, the zygote, the GPU process): the keeper ends the browser's main by its pid and start, and every reader skips `--type=` processes on purpose; a child ends by the browser's own design when its channel to the main closes, and one stopped or stuck in the kernel at that moment outlives it, reparented to init, and is seen only as memory — no record, socket or held end's tree read names it.
 - **The row says what is true (law 3):** after the driver's own sentence (record 3281), one clause per case and kind — ended; not answered
   (named: the next Stop or start ends it once it answers; a conversation's own: it ends by itself when idle, or that conversation's next start takes

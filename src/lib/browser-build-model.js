@@ -469,11 +469,11 @@ export function buildRefusalWords(r, t, { label: doorLabel = '' } = {}) {   // r
  *  src/browser-human.js humanRefusalText, handed in: this file imports nothing), then the restart routes' own codes, then a build /
  *  engine refusal (an engine plugin's own error quoted — B-a470). '' = a code whose server sentence carries what only the server
  *  knows (a launch failure: what failed and why): the door says that sentence after its own lead. */
-export const RESTART_HUMAN_CODES = Object.freeze(['browsing_yourself', 'profile_locked', 'browser_unstable', 'backend_unavailable', 'not_ours']);
+export const RESTART_HUMAN_CODES = Object.freeze(['browsing_yourself', 'profile_locked', 'driver_not_ours', 'browser_unstable', 'backend_unavailable', 'not_ours']);
 export function restartRefusalWords(r, { label = '', machine = '', human = null, step = null } = {}, t) {   // `step`: the one command where no browser can run on its machine (src/lib/browser-new-profile-model.js machineStepWords: this file imports nothing)
   const code = String((r && r.code) || '');
   if (!code) return '';
-  const facts = { label: String(label || ''), act: 'restart', ...(Number.isInteger(r.holderPid) ? { pid: r.holderPid } : {}), ...(r.endable === true ? { endable: true } : {}), ...(r.mine === true ? { mine: true } : {}) };
+  const facts = { label: String(label || ''), act: 'restart', ...(Number.isInteger(r.holderPid) ? { pid: r.holderPid } : {}), ...(r.endable === true ? { endable: true } : {}), ...(r.mine === true ? { mine: true } : {}), ...(code === 'driver_not_ours' ? { why: r.why, opened: r.opened === true } : {}) };
   const own = typeof human === 'function' && RESTART_HUMAN_CODES.includes(code) ? human(code, facts, t) : '';
   if (own) return own;
   // the restart routes' own refusals (src/routes/browser.js — the profile's and the session's Restart)

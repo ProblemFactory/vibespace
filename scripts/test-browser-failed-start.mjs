@@ -118,6 +118,8 @@ const mk = (Kmod, tag, extra = {}) => {
   return Kmod.create({ ...extra, dataDir: D, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: ST }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => true,
     getTelemetry: () => ({ record: () => { } }), liveKeys: () => new Set([KEY]), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log, now: () => Date.now(), tickMs: extra.tickMs || 3600e3, install: false });
 };
+/** row B-5a6d: an older driver of VibeSpace's OWN, started outside its opens: the launch file it runs with is of this keeper's data folder (one without it is not proven, and a start refuses: test-browser-driver-proof) */
+const olderOwn = (tag) => { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore', env: { ...process.env, AGENT_BROWSER_CONFIG: path.join(ROOT, 'data-' + tag, 'browser-env', 'earlier.json') } }); c.unref(); hold(c.pid); return c; };
 const start = async (kk, id) => { try { return { st: await kk.start(id), thrown: null }; } catch (e) { return { st: null, thrown: { code: (e && e.code) || null, message: String((e && e.message) || e) } }; } };
 const fresh = () => { for (const n of ['open', 'info', 'slow-ms', 'daemon', 'opened', 'version']) setMode(n, null); for (const n of fs.readdirSync(ST)) if (n.endsWith('.json')) { try { fs.unlinkSync(path.join(ST, n)); } catch { } } };
 const recOf = (kk, id) => (kk._reg().browsers || {})[id] || null;
@@ -219,7 +221,7 @@ const before = async (Kmod, tag, { gone = false } = {}) => {   // gone: its red 
   // the older daemon: started by the stand-in's own open (it succeeds), its record then forgotten by a second keeper over the same name
   setMode('open', 'ok');
   const n0 = launches().length;
-  const c0 = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c0.unref(); hold(c0.pid);
+  const c0 = olderOwn(tag);
   const sess = `vs-${p.id}`, runDir = `${HOME}/.agent-browser/namespaces/${sess}/run`;
   fs.mkdirSync(runDir, { recursive: true }); fs.writeFileSync(`${runDir}/${sess}.sock`, '');
   fs.writeFileSync(path.join(ST, `${sess}.${sess}.json`), JSON.stringify({ pid: c0.pid }));
@@ -240,7 +242,7 @@ ok(noStart.aliveAfter === false, 'RED (a copy without the start check) — the o
 // ── LAW 1: the proof's window is closed by the start's own lock ──
 console.log('— LAW 1: a second start pressed during the cleanup never has its daemon ended');
 const law1 = async (Kmod, tag) => {
-  fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'slow'); setMode('slow-ms', 900);
+  fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'slow'); setMode('slow-ms', 1200);   // well under the ask's own bound of two seconds (the stand-in starts and answers in it, on a loaded machine too), and long enough for the red's second start to open meanwhile (row B-5a6d: it asks one question more before it opens)
   const kk = mk(Kmod, tag); await kk._facts.probeVersion();
   const p = kk.createProfile({ label: 'Lock ' + tag }, { owner: { kind: 'instance', id: null } });
   const n0 = launches().length, c0 = callsNow().length;
@@ -366,7 +368,7 @@ const pairLeg = async (Kmod, tag) => {
   fresh();
   const kk = mk(Kmod, tag); await kk._facts.probeVersion();
   const p = kk.createProfile({ label: 'Pair ' + tag }, { owner: { kind: 'instance', id: null } });
-  const c0 = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c0.unref(); hold(c0.pid);
+  const c0 = olderOwn(tag);
   const sess = `vs-${p.id}`, runDir = `${HOME}/.agent-browser/namespaces/${sess}/run`;
   fs.mkdirSync(runDir, { recursive: true }); fs.writeFileSync(`${runDir}/${sess}.sock`, '');
   fs.writeFileSync(path.join(ST, `${sess}.${sess}.json`), JSON.stringify({ pid: c0.pid }));
@@ -413,7 +415,7 @@ const clockLeg = async (Kmod, tag, { gone = false } = {}) => {   // gone: its re
   fresh();
   const kk = mk(Kmod, tag, { uptimeRead: async () => '1.00 1.00\n' }); await kk._facts.probeVersion();
   const p = kk.createProfile({ label: 'Clock ' + tag }, { owner: { kind: 'instance', id: null } });
-  const c0 = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c0.unref(); hold(c0.pid);
+  const c0 = olderOwn(tag);
   const sess = `vs-${p.id}`, runDir = `${HOME}/.agent-browser/namespaces/${sess}/run`;
   fs.mkdirSync(runDir, { recursive: true }); fs.writeFileSync(`${runDir}/${sess}.sock`, '');
   fs.writeFileSync(path.join(ST, `${sess}.${sess}.json`), JSON.stringify({ pid: c0.pid }));
@@ -614,7 +616,7 @@ ok(slRed.marked && slRed.over === true && slRed.r2 === 'profile_locked' && slRed
 const meanwhile = async (Kmod, tag, { says = false } = {}) => {   // says: the second open says yes, and its driver then does not say it runs (one ask more, the start's own)
   fresh(); setMode('open', 'fail-after-daemon');
   let table = [], asks = 0, during = null, three = () => null; const rt0 = BF.createBrowserRuntime({ env: { PATH: PATH_ENV, HOME, FAKE_AB_STATE: ST } });
-  const kk = mk(Kmod, tag, { daemonTable: async () => table, runtime: Object.assign(Object.create(rt0), { cdpUrl: async () => ({ ok: false, url: null }), info: async () => { asks++; if (asks < (says ? 4 : 3)) return NO_WORD; during = three(); return { ok: true, active: false, pid: null, socketDir: null, raw: { code: 0, killed: false } }; } }) }); await kk._facts.probeVersion();   // no word to the first failure's ask and to the look; by the second failure's nothing runs
+  const kk = mk(Kmod, tag, { daemonTable: async () => table, runtime: Object.assign(Object.create(rt0), { cdpUrl: async () => ({ ok: false, url: null }), info: async () => { asks++; if (asks < (says ? 5 : 4)) return NO_WORD; during = three(); return { ok: true, active: false, pid: null, socketDir: null, raw: { code: 0, killed: false } }; } }) }); await kk._facts.probeVersion();   // no word to the first failure's ask, to the look, and to the question before the second open (row B-5a6d); by the second failure's nothing runs
   const p = kk.createProfile({ label: 'Meanwhile ' + tag }, { owner: { kind: 'instance', id: null } });
   three = () => { const r = recOf(kk, p.id) || {}; return { folder: r.socketDir || null, moment: r.starttime == null ? null : String(r.starttime), mark: !!r.openUnresolved }; };
   const n0 = launches().length, r1 = await start(kk, p.id), first = launches().slice(n0)[0] || null; if (first) { hold(first.pid); table = [driverRow(first, `vs-${p.id}`, tag)]; }
@@ -625,13 +627,13 @@ const meanwhile = async (Kmod, tag, { says = false } = {}) => {   // says: the s
 const NOTHING = JSON.stringify({ folder: null, moment: null, mark: false }), whole = (t) => !!t && !!t.folder && t.moment !== null && t.mark === true;
 const MW = await meanwhile(K, 'mw'), mwRed = await meanwhile(copyOf('gone-too-early', [["        const lr = lockRefusalAfterLaunch(p, prevRec);\n        await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN,", "        const lr = lockRefusalAfterLaunch(p, prevRec); forgetOpen(rec); rec.socketDir = null; rec.starttime = null;   /* RED: before its end is known */\n        await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN,", 'what is carried, while the open is judged']]), 'rmw');
 const mwStay = await meanwhile(copyOf('stays-after-nothing', [['    if (!eph && rec.openUnresolved) { forgetOpen(rec); rec.socketDir = null; rec.starttime = null; }', '    /* RED: what is carried is never taken away */', 'what is carried, when nothing is left']]), 'rms');
-ok(MW.r1 === 'launch_failed' && MW.r2 === 'launch_failed' && MW.asks === 3 && whole(MW.kept) && JSON.stringify(MW.during) === JSON.stringify(MW.kept), 'r15352: while a second failure is being judged, the record still holds the folder, the moment and the mark of the first', MW);
+ok(MW.r1 === 'launch_failed' && MW.r2 === 'launch_failed' && MW.asks === 4 && whole(MW.kept) && JSON.stringify(MW.during) === JSON.stringify(MW.kept), 'r15352: while a second failure is being judged, the record still holds the folder, the moment and the mark of the first', MW);
 ok(JSON.stringify(MW.after) === NOTHING && MW.row === null, '…and once nothing of that driver runs it holds none of the three, and its row promises nothing', MW);
 const MS = await meanwhile(K, 'ms', { says: true }), msRed = await meanwhile(copyOf('gone-with-a-yes', [['      if (info.active || !rec.openUnresolved) { forgetOpen(rec);', '      { forgetOpen(rec);   /* RED: the open said yes, and that is taken for a browser that runs */', 'what is carried, when the driver does not say it runs']]), 'rmy2', { says: true });
-ok(MS.r1 === 'launch_failed' && MS.r2 === 'launch_failed' && MS.asks === 4 && whole(MS.kept) && JSON.stringify(MS.during) === JSON.stringify(MS.kept) && JSON.stringify(MS.after) === NOTHING && MS.row === null, 'r15352: …the same where the second open says yes and its driver then does not say it runs: all three stay while that is judged, and none once nothing of it runs', MS);
-ok(msRed.asks === 4 && whole(msRed.kept) && JSON.stringify(msRed.during) === NOTHING, 'RED (the yes is taken for a browser that runs): a hub that ended there would have kept nothing', msRed);
-ok(mwRed.asks === 3 && whole(mwRed.kept) && JSON.stringify(mwRed.during) === NOTHING, 'RED (they go before that end is known): a hub that ended there would have kept nothing', mwRed);
-ok(mwStay.asks === 3 && whole(mwStay.kept) && whole(mwStay.after) && mwStay.row !== null, 'RED (they are never taken away): the row still promises that the next Stop ends what is gone', mwStay);
+ok(MS.r1 === 'launch_failed' && MS.r2 === 'launch_failed' && MS.asks === 5 && whole(MS.kept) && JSON.stringify(MS.during) === JSON.stringify(MS.kept) && JSON.stringify(MS.after) === NOTHING && MS.row === null, 'r15352: …the same where the second open says yes and its driver then does not say it runs: all three stay while that is judged, and none once nothing of it runs', MS);
+ok(msRed.asks === 5 && whole(msRed.kept) && JSON.stringify(msRed.during) === NOTHING, 'RED (the yes is taken for a browser that runs): a hub that ended there would have kept nothing', msRed);
+ok(mwRed.asks === 4 && whole(mwRed.kept) && JSON.stringify(mwRed.during) === NOTHING, 'RED (they go before that end is known): a hub that ended there would have kept nothing', mwRed);
+ok(mwStay.asks === 4 && whole(mwStay.kept) && whole(mwStay.after) && mwStay.row !== null, 'RED (they are never taken away): the row still promises that the next Stop ends what is gone', mwStay);
 // …and on the road where VibeSpace opens Chrome itself, on a display of its own: the first start's display did not come up, so the driver opened it
 // and failed, silent; the second one's Chrome is gone at its birth. The record keeps the folder, the moment and the mark together: a folder with no
 // moment would let the Stop prove whatever answers there, a session older than that open included
@@ -667,10 +669,10 @@ const besideIt = (sess, talk = 'vs-bk-0000feed') => {   // a conversation's sess
 const hubEnds = async (Kmod, tag, { ends = false } = {}) => {   // ends: its red reads the older session's END, by the wait
   fresh(); setMode('open', 'fail-after-daemon');
   let table = [], asks = 0, go = null; const cut = new Promise((r) => { go = r; }), rt0 = BF.createBrowserRuntime({ env: { PATH: PATH_ENV, HOME, FAKE_AB_STATE: ST } });
-  const kk = mk(Kmod, tag, { daemonTable: async () => table, runtime: Object.assign(Object.create(rt0), { info: async () => { asks++; if (asks >= 3) await cut; return NO_WORD; } }) }); await kk._facts.probeVersion();   // the second failure's ask is still out when the hub ends
+  const kk = mk(Kmod, tag, { daemonTable: async () => table, runtime: Object.assign(Object.create(rt0), { info: async () => { asks++; if (asks >= 4) await cut; return NO_WORD; } }) }); await kk._facts.probeVersion();   // the second failure's ask is still out when the hub ends (the third is the question before its open, row B-5a6d)
   const p = kk.createProfile({ label: 'Cut ' + tag }, { owner: { kind: 'instance', id: null } }), sess = `vs-${p.id}`, talk = besideIt(sess); await sleep(50);   // that session is older than the first open, by more than a tick of the start clock
   const n0 = launches().length, r1 = await start(kk, p.id), first = launches().slice(n0)[0] || null; if (first) { hold(first.pid); table = [driverRow(first, sess, tag)]; talk.answers(first.runDir); }
-  const going = start(kk, p.id), formed = await until(() => asks === 3), other = kk.createProfile({ label: 'Another ' + tag }, { owner: { kind: 'instance', id: null } });
+  const going = start(kk, p.id), formed = await until(() => asks === 4), other = kk.createProfile({ label: 'Another ' + tag }, { owner: { kind: 'instance', id: null } });
   try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { /* read below */ }   // on the disk in this turn: no clock runs beside the second failure's ask
   const written = (registryOf(tag).profiles || []).some((x) => x && x.id === other.id), d = (registryOf(tag).browsers || {})[p.id] || {};
   const k2 = mk(Kmod, tag, { daemonTable: async () => table }); k2.list();   // the next life, over the same data folder: its registry read here, in the turn that read the file

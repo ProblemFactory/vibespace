@@ -746,6 +746,12 @@ vibespace-browser blocked --url <u> [--why <code>] [--evidence <text>] [--tier 2
   version is removed from the machine, every command on that browser is refused
   by name and nothing runs: tell the user to restart it (Stop in ⚙ → Tools →
   Agent browser…); your next command starts it on the current CLI.
+* **Another browser driver may answer under the profile's name.** A start answers
+  `driver_not_ours … (pid N)`: a driver that VibeSpace cannot prove it started, or
+  one of another VibeSpace folder, is running there. It was left running: it is not
+  yours to end. Nothing was opened in it, or the answer says that the start had sent
+  that browser to an empty page. Tell the user (the profile's row in the Browser panel says which
+  process it is); once it is gone, run the command again.
 * **The user may have the profile open themselves.** A start answers
   `profile_locked … is open in a browser VibeSpace did not start (pid N) — it
   may be your own browser — close it first`: that is the USER's browser on

@@ -265,6 +265,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   // lane H verify r2 M1: a profile directory another browser holds (a lock the keeper cannot prove its own orphan's)
   // r4/r5: a profile's browser closed and not started again (a failed / unidentified relaunch), or its heal budget spent
   profile_locked: 409, browser_closed: 409, browser_unstable: 409,
+  driver_not_ours: 409,   // row B-5a6d: a driver not proven VibeSpace's own answers in this profile's session: left as it is (holderPid: the process; `why`: elsewhere = another VibeSpace folder's | unproven; `opened`: the start had sent its browser to an empty page before that was found)
   // lane browser-unresponsive: a browser judged hung (its DevTools endpoint did not answer for a minute while it lives), and an
   // agent's restart of a browser that is answering (only a hung one is the agent's to restart)
   browser_unresponsive: 503, browser_answering: 409,
@@ -329,7 +330,7 @@ function fail(res, e) {
     ...(e?.scope ? { scope: e.scope } : {}), ...(Number.isFinite(e?.others) ? { others: e.others } : {}), ...(Number.isFinite(e?.capOwn) ? { own: e.capOwn, cap: e.capOf } : {}),
     ...(e?.action ? { action: e.action } : {}), ...(Array.isArray(e?.waysOut) && e.waysOut.length ? { waysOut: e.waysOut } : {}), ...(e?.needsConfirm ? { needsConfirm: true } : {}), ...(e?.provider ? { provider: e.provider } : {}), ...(e?.integrationId ? { integrationId: e.integrationId } : {}),
     // lane H verify r2: a thrown `browser_paused` (an agent's detach while the user drives) carries when, like a resolve's; `profile_locked` names the holder pid
-    ...(Number.isInteger(e?.takenAt) && e.takenAt > 0 ? { takenAt: e.takenAt, lastUserInputAt: e.lastUserInputAt || 0 } : {}), ...(Number.isInteger(e?.holderPid) ? { holderPid: e.holderPid } : {}),
+    ...(Number.isInteger(e?.takenAt) && e.takenAt > 0 ? { takenAt: e.takenAt, lastUserInputAt: e.lastUserInputAt || 0 } : {}), ...(Number.isInteger(e?.holderPid) ? { holderPid: e.holderPid } : {}), ...(e?.opened === true ? { opened: true } : {}),
     ...(!agentRoad && typeof e?.host === 'string' && e.host ? { host: e.host, ...(typeof e.hubState === 'string' ? { hubState: e.hubState } : {}) } : {}),   // 主开发 r15909 (b): the paired machine that refused, and which state of this VibeSpace kept it from naming itself — the page's words by the code
     ...(!agentRoad && e?.closed === true ? { closed: true } : {}),   // row B-456e U2: a press closed the browser that ran there, and then failed
     ...(!agentRoad && e?.owner && typeof e.owner === 'object' && e.owner.shown ? { owner: e.owner } : {}),   // row B-456e U2: the facts of now, for the press asked again (the owner's cookie door)

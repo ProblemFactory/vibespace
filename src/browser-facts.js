@@ -745,7 +745,8 @@ function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, 
     async info(ns, { dir = null, extraEnv = null, cli = null, attach = null } = {}) {
       const r = await run(['session', 'info', '--json'], streamEnvOf(ns, { dir, extraEnv }), { cli, attach });
       const d = r.json && r.json.data && typeof r.json.data === 'object' ? r.json.data : null;
-      return { ok: r.ok && !!d, active: !!(d && d.active), pid: d && Number.isInteger(d.pid) ? d.pid : null, socketDir: d && d.socketDir ? String(d.socketDir) : null, version: d && d.version ? String(d.version) : null, raw: r };
+      return { ok: r.ok && !!d, active: !!(d && d.active), pid: d && Number.isInteger(d.pid) ? d.pid : null, socketDir: d && d.socketDir ? String(d.socketDir) : null, version: d && d.version ? String(d.version) : null, raw: r,
+        ...(d && Object.prototype.hasOwnProperty.call(d, 'runtime') && !d.runtime ? { silent: true } : {}) };   // row B-5a6d: its session says «active» by the number in a file, and the driver itself did not answer (servingPort's own reading)
     },
     /** P4 second half (§7.5): `extraEnv` = the VENDOR'S OWN key names for a
      *  key-bearing provider — they exist in THIS child's environment and in no
