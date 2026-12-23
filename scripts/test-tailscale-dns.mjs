@@ -29,7 +29,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
+import { heldEnds, armEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
@@ -98,7 +98,7 @@ console.log('① PURE src/tailscale-dns.js — the verdict, the reader, the look
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-tsdns-'));
 const BORN = path.join(tmp, 'log', 'births');   // every fake tailscaled writes its own birth there (B-a2fc)
 const { endKnown, endRest } = heldEnds((n, e) => ok(n, false, e));
-process.on('exit', () => {
+armEnds(() => {
   for (const b of birthsIn(BORN)) endKnown(b, 'a fake tailscaled');
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }
 });
@@ -108,7 +108,7 @@ const LOG = path.join(tmp, 'log'), FAKEBIN = path.join(tmp, 'fakebin');
 const TSDIR = path.join(process.env.HOME, '.vibespace', 'plugins', 'tailscale');
 for (const d of [LOG, FAKEBIN, path.join(TSDIR, 'bin')]) fs.mkdirSync(d, { recursive: true });
 const exe = (f, body) => { fs.writeFileSync(f, body); fs.chmodSync(f, 0o755); };
-exe(path.join(TSDIR, 'bin', 'tailscaled'), `#!/bin/sh\n${shBirth(`"${BORN}"`)}\necho "$*" >> "${LOG}/daemon.log"\nenv > "${LOG}/daemon-env.$$"\nwhile :; do sleep 1; done\n`); // lane spawn-env-debts: + the env it was born with
+exe(path.join(TSDIR, 'bin', 'tailscaled'), `#!/bin/sh\n${shBirth(`"${BORN}"`)}\necho "$*" >> "${LOG}/daemon.log"\nenv > "${LOG}/daemon-env.$$"\nn=0; while [ "$n" -lt 600 ]; do sleep 1; n=$((n+1)); done\n`); // lane spawn-env-debts: + the env it was born with. It ends by itself after ten minutes, whatever became of the suite (r16241)
 exe(path.join(TSDIR, 'bin', 'tailscale'), `#!/bin/sh
 echo "$*" >> "${LOG}/cli.log"
 for a in "$@"; do

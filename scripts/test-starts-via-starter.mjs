@@ -1037,7 +1037,12 @@ WD.section('⑪b');
       roads.push({ road, term, timedOut: !!(r && r.timedOut), signal: r && r.signal, ended, stillRuns, harness, tries });
     }
   }
-  for (const b of born11.flatMap((f) => birthsIn(`${f}.births`))) endKnown(b, 'a relayed child');   // what still runs of every try, by the birth the child wrote
+  // what still runs of every try, by the birth the child wrote; a living child whose number a try holds and whose birth is not in yet is waited
+  // for (the birth is its own first act), and one that never wrote it is said: nobody else would name it (r16241)
+  const unborn11 = () => born11.filter((f) => { const k = pidsOf(f).kid; return alive(k) && !birthsIn(`${f}.births`).some((b) => b.pid === k); });
+  for (const t0 = Date.now(); unborn11().length && Date.now() - t0 < 3000;) await new Promise((res) => setTimeout(res, 15));
+  for (const b of born11.flatMap((f) => birthsIn(`${f}.births`))) endKnown(b, 'a relayed child');
+  const nameless11 = unborn11(); if (nameless11.length) ok(false, 'a relayed child lives on with no birth written: not signalled', nameless11.map((f) => pidsOf(f)));
   for (const x of roads) if (/DID NOT FORM/.test(x.harness || '')) ok(false, x.harness, x);   // 主开发 r6219: the scene's own red, one line by its own name
   // THE RED's ROAD (r6254), FORMED AT WILL: the stand-in held before its write — the starter STARTS it and ends it at its bound
   // (timed out, SIGTERM), and no pids were written: the gate's reading, with the starter's road shown to start it

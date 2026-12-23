@@ -839,8 +839,9 @@ console.log('⑮ the provider test: a FAKE CLI, empty homes, a third party only,
   const goneWithin = async (pid, ms) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await new Promise((r) => setTimeout(r, 50))) if (!aliveNow(pid)) return true; return !aliveNow(pid); };
   fresh(); try { fs.rmSync(REPORT + '.linger'); } catch { }
   const lg = await mk(PTR, { drainMs: 200 }).runProviderTest(pLinger.id, 'claude', { by: 'human' });
-  const gpid = (birthsIn(REPORT + '.linger')[0] || { pid: 0 }).pid;
+  const born1 = birthsIn(REPORT + '.linger')[0] || null, gpid = born1 ? born1.pid : 0;
   ok(gateOf(lg.ok) && lg.verdict === 'ok' && gpid > 0 && verdictOf(await goneWithin(gpid, 2000)), 'a CLI that exits leaving a CHILD of its own holding the pipes: the run settles at the drain and the child is ended (the group, on proof a member of ours lives — cli-models-door\'s law) — nothing outlives the scratch folder', { gpid, verdict: lg.verdict });
+  if (born1) endKnown(born1, 'the fake CLI\'s lingering child');   // where that leg is red the child still lives: ended by the birth it wrote (one that is over: no signal, no red)
 
   // MUST 5 — the person's door
   const tapp = express(); tapp.use(express.json());

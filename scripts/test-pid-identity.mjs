@@ -670,9 +670,38 @@ console.log('— r12296: the group end (holdGroup / endGroup) and the GROUP clas
       const rest = await h.endRest(held), out = await until(() => [shB, kidC].every(over), 3000), again = await h.endRest(held);
       okD(rest.ok === true && rest.held === 2 && rest.stood.length === 2 && rest.stood[0].startsWith('the shell stand-in, pid ') && rest.left.length === 0 && verdictOf(out) && again.ok === true && again.stood.length === 0 && redsB.length === 0, 'REAL (r16009): endRest ends what still ran — one by the birth it wrote, one by its handle — says each by name, and reads both gone; asked again, nothing ran', { rest, again, redsB });
       fs.writeFileSync(fB, `${bareB.pid} -\n${bareB.pid} 1`);   // the second line has no end: it is not whole yet
+      const fO = path.join(tmp, 'births-odd'), P = noProcessPid(4);   // r16241: the odd lines, no process under any of them
+      fs.writeFileSync(fO, `1 5\n0 5\n-7 5\nnot a birth\n\n${P} 0\n${P} 12 34\n${P}\n${P} 12`);
+      const odd = HE.birthsIn(fO).map((b) => [b.pid === P, b.starttime]);
+      okD(JSON.stringify(odd) === JSON.stringify([[true, null], [true, 12], [true, null]]), 'birthsIn over odd lines (r16241): the numbers one, nought and below, words and an empty line are no birth; a start of nought, or none, is no start (never signalled); of three words the first two are read; a line with no end is not read', { odd });
       const bare = HE.birthsIn(fB), r1 = h.endKnown(bare[0], 'a stand-in born with no start'), r2 = await h.endRest([[bare[0], 'a stand-in born with no start']], { ms: 300 });
       okD(bare.length === 1 && bare[0].starttime === null && r1.ok === false && redsB.length === 1 && redsB[0].startsWith('END NOT SENT: SIGKILL to a stand-in born with no start') && r2.ok === false && r2.left.length === 1 && r2.left[0].includes('born with no start: not signalled') && !over(bareB) && kernel(bareB) !== '', 'REAL (r16009): a birth with no start is never signalled (the process lives on), and both its end and the scene\'s close are red by name; a line without its end is not read', { bare, r1, r2, redsB });
     } finally { for (const c of kids) E.endChild(c); }
+  }
+  // REAL (主开发 r16241): THE TWO ROADS OUT OF A SUITE, each a small program of its own. An end not sent while it leaves sets the exit code (its count
+  // is printed by then); a stop from outside runs the same end (armEnds). RED: the module with that line cut; an exit listener alone
+  {
+    const HEF = path.join(REPO, 'scripts', 'lib', 'held-ends.mjs'), HE = await import('./lib/held-ends.mjs'), hrefOf = (f) => pathToFileURL(f).href, unsentR = [], { endKnown } = HE.heldEnds((name) => unsentR.push(name));
+    const cutF = path.join(tmp, 'held-ends-code-cut.mjs'), leaveF = path.join(tmp, 'leaves.mjs'), stopF = path.join(tmp, 'stopped.mjs');
+    fs.writeFileSync(cutF, editAnchor(editAnchor(fs.readFileSync(HEF, 'utf8'), 'if (leaving && !process.exitCode) process.exitCode = 1; ', '', 'scripts/lib/held-ends.mjs'), "from './ends-by-identity.mjs'", `from ${JSON.stringify(hrefOf(path.join(REPO, 'scripts', 'lib', 'ends-by-identity.mjs')))}`, 'scripts/lib/held-ends.mjs'));
+    fs.writeFileSync(leaveF, "const { heldEnds } = await import(process.argv[2]);\nconst { endKnown } = heldEnds((n) => console.log('RED ' + n));\nprocess.on('exit', () => endKnown({ pid: Number(process.argv[3]) }, 'a process with no start'));\nconsole.log('ALL PASS (1)');\nprocess.exit(0);\n");
+    fs.writeFileSync(stopF, "import { spawn } from 'node:child_process';\nconst { heldEnds, armEnds, shBirth } = await import(process.argv[2]);\nconst { endOwn } = heldEnds((n) => console.log('RED ' + n));\nconst c = spawn('sh', ['-c', shBirth('\"$1\"') + '; exec sleep 60', 'sh', process.argv[3]], { stdio: 'ignore' }), end = () => endOwn(c, 'its sleep');\nif (process.argv[4] === 'armed') armEnds(end); else process.on('exit', end);\nconsole.log('UP');\nsetInterval(() => { }, 1000);\n");
+    const kids = [], run = (...args) => { const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'inherit'] }), r = { c, out: '' }; kids.push(c); c.stdout.on('data', (d) => { r.out += d; }); r.done = new Promise((res) => { c.on('close', (code, signal) => res({ code, signal, out: r.out })); c.on('error', (e) => res({ error: e.message })); }); return r; };
+    const stopped = async (how) => {
+      const f = path.join(tmp, `stopped-${how}.births`), r = run(stopF, hrefOf(HEF), f, how);
+      const up = await until(() => HE.birthsIn(f).length === 1 && r.out.includes('UP'), 8000), [b] = HE.birthsIn(f);
+      r.c.kill('SIGTERM'); const end = await r.done, overNow = () => E.PI.judge(b).verdict !== 'same';
+      return { up, code: end.code, signal: end.signal, over: !!b && (how === 'armed' ? await until(overNow, 3000) : overNow()), b };
+    };
+    let left = null;
+    try {
+      const [whole, cut, armed, bareS] = await Promise.all([run(leaveF, hrefOf(HEF), String(noProcessPid(5))).done, run(leaveF, hrefOf(cutF), String(noProcessPid(5))).done, stopped('armed'), stopped('listener')]);
+      left = bareS.b;
+      const said = (r) => /^ALL PASS \(1\)\nRED END NOT SENT: SIGKILL to a process with no start/.test(r.out || '');
+      ok(said(whole) && whole.code === 1 && said(cut) && cut.code === 0, `REAL (r16241): an end not sent on the exit road, after the count and a process.exit(0), is said AND the run ends with code ${whole.code} — RED (that line cut): the same words, code ${cut.code}`);
+      ok(armed.up && armed.code === 130 && armed.over && bareS.up && bareS.signal === 'SIGTERM' && !bareS.over, `REAL (r16241): a suite stopped from outside (SIGTERM) runs its end: code ${armed.code}, its sleep over — RED (an exit listener alone, which a signal never runs): ended by ${bareS.signal}, its sleep lives on`);
+    } finally { for (const c of kids) E.endChild(c); if (left) endKnown(left, 'the sleep the red left'); }
+    ok(unsentR.length === 0, 'the sleep the red left is ended by the birth it wrote');
   }
   // r12366 (5): a REAL leg with NO record: a shell that leads no session of its own (not spawned detached) gets no record, said; it is
   // ended by its own handle and is gone

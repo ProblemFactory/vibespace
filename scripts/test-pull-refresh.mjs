@@ -12,11 +12,11 @@ import path from 'node:path';
 import net from 'node:net';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
+import { heldEnds, armEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
 const { heldRefresher, pullMountArgs, isMountDaemonOf, mountDaemonsOf, killMountDaemons } = require('../src/device-mount.js');
 let failed = 0, passed = 0;
 const check = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`check: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { passed++; console.log(`  ✓ ${n}`); } else { failed++; console.error(`  ✗ ${n}${e ? '\n    ' + e : ''}`); } };
-const { endKnown, endRest } = heldEnds((n, e) => check(n, false, JSON.stringify(e)));
+const { endOwn, endKnown, endRest } = heldEnds((n, e) => check(n, false, JSON.stringify(e)));
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -74,6 +74,7 @@ const releaseSrc = (rel) => {
 const fuses = (mpX) => fs.readFileSync(fuseLog, 'utf8').split('\n').filter((l) => l === `-uz ${mpX}`).length;
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const kids = [];   // ChildProcess handles this suite spawned itself
+armEnds(() => { for (const c of kids) endOwn(c, 'a child'); for (const b of birthsIn(BORN)) endKnown(b, 'a fake rclone'); });   // a stop from outside: the close below never runs (B-a2fc)
 const bornOf = async (mpX) => { let b = null; await until(() => { b = birthsIn(mpX + '.pid').pop() || null; return !!b; }); return b; };
 const pidFile = async (mpX) => ((await bornOf(mpX)) || { pid: 0 }).pid;
 const realChain = (async () => {

@@ -27,7 +27,7 @@ import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';
-import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
+import { heldEnds, armEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
 import { PI } from './lib/ends-by-identity.mjs';
 
 const require = createRequire(import.meta.url);
@@ -115,6 +115,7 @@ console.log('\n── ① THE TWO ASKS on the field\'s own road: one hung source
   // B-a2fc: a planted stall is known by the birth it wrote, pid AND start: a number another process carries now reads as over, and is never signalled
   const alive = (b) => PI.judge(b).verdict === 'same', planted = () => birthsIn(PL);
   const { endKnown } = heldEnds((name, answer) => ok(name, false, answer)), endPlanted = () => { for (const b of planted().filter(alive)) endKnown(b, 'a planted stall'); };
+  armEnds(endPlanted);   // a stop from outside: a stall ignores TERM and sleeps 300 s
   const stuck = async () => { await sleep(20); return planted().filter(alive).length; };
   const until = async (cond, ms) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await sleep(20); return cond(); };   // the condition, not a clock
   const listed = (a, dir, kid) => !!(a && a.listing && a.listing.dirs[dir] && (a.listing.dirs[dir].kids || []).includes(kid));

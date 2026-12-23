@@ -322,8 +322,8 @@ for (const r of copiesCensus(MJ.files, MJ.dir, ROOT, { minCopies: 0, label: 'B-d
 // fact does not; the wait on the fact reads it gone once it runs (SIGCONT, 300 ms later). A spared process (asleep, nothing pending) is
 // read at once: the wait costs a survivor nothing
 {
-  const pidOf = () => Number(String(spawnSync('sh', ['-c', 'sleep 341 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout || '').trim());
-  const vp = pidOf(), sp = pidOf(), vid = PI.identityOf(vp), sid = PI.identityOf(sp); mine.push(vid, sid);
+  const slept = () => PI.identityOf(Number(String(spawnSync('sh', ['-c', 'sleep 341 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout || '').trim())) || { pid: 0 };   // number AND start, read right after its start (B-a2fc)
+  const vid = slept(), sid = slept(), vp = vid.pid, sp = sid.pid; mine.push(vid, sid);
   await until(() => PI.stateOf(sp) === 'S' && PI.stateOf(vp) === 'S', 3000);
   endKnown(vid, 'the sleep whose kill is placed', 'SIGSTOP'); await until(() => PI.stateOf(vp) === 'T', 3000);
   endKnown(vid, 'the sleep whose kill is placed', 'SIGTERM');

@@ -26,7 +26,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO, ok, report } from './ci-gate-kit.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
-import { heldEnds } from './lib/held-ends.mjs';
+import { heldEnds, armEnds } from './lib/held-ends.mjs';
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), `vs-ciqueue-${process.pid}-`));   // EVERY scratch path of this run lives here (§8)
 let seq = 0;
@@ -52,6 +52,7 @@ h.release(); say('released');
 `);
 const kids = [];   // the handles of the waiters: every signal of this suite goes by one, never by a number (B-a2fc)
 const { endOwn, endRest } = heldEnds((n, e) => ok(false, n, e));
+armEnds(() => { for (const c of kids) endOwn(c, 'a waiter'); });   // a stop from outside takes the stopped (SIGSTOP) one too: nothing else would wake it
 /** a waiter: { pid, name } — it logs waiting / wait … / got <ticket> / released / timedout into `log`; it holds until `hold` exists ('-' = not at all) */
 const waiter = (ciUrl, lock, name, log, { hold = '-', waitMs = 20000, poll = 3000, headPoll = 200, staleMs = 15000, gate = '' } = {}) => {   // gate: the waiter queues only once that file exists (r6145)
   const c = spawn(process.execPath, [CHILD, ciUrl, lock, name, log, hold, String(waitMs), String(poll), String(headPoll), String(staleMs), TAG], { stdio: 'ignore', ...(gate ? { env: { ...process.env, VS_QUEUE_GATE: gate } } : {}) });

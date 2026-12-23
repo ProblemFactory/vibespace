@@ -54,14 +54,14 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { procIds } from './lib/ends-by-identity.mjs';
-import { heldEnds } from './lib/held-ends.mjs';
+import { PI } from './lib/ends-by-identity.mjs';
+import { heldEnds, armEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 let pass = 0, fail = 0;
 const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } return !!c; };
-const { endKnown } = heldEnds((n, r) => ok(n, false, JSON.stringify(r)));   // B-a2fc: an end that was not sent is a red by name
+const { endKnown, endRest } = heldEnds((n, r) => ok(n, false, JSON.stringify(r)));   // B-a2fc: an end that was not sent is a red by name
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -98,7 +98,10 @@ const REGSH = mkShell('reg-shell', [`echo x >> '${F('asks.log')}'`, ...BANNER,
   `[ -f '${F('prefix')}' ] && PATH="$(cat '${F('prefix')}'):$PATH" && export PATH`,
   RUN_C()].join('\n'));
 const ENVSH = mkShell('env-shell', [`env > '${F('env.txt')}'`, ...BANNER, RUN_C()].join('\n'));
-const SLEEPY = mkShell('sleepy-shell', `echo $$ > '${F('sleepy.pid')}'; sleep 60 & echo $! > '${F('sleepy-child.pid')}'; wait`);
+// the two number files are ONE try's, written first and removed before the next (what a leg reads of its own try); the BIRTHS, pid and start, each
+// written by the process that stays, go into one file no try removes, after the numbers: nothing is added before the evidence of the 40 ms bound
+const SLEEPS = F('sleepy.births');
+const SLEEPY = mkShell('sleepy-shell', `echo $$ > '${F('sleepy.pid')}'; sh -c '${shBirth('"$1"')}; exec sleep 60' sh '${SLEEPS}' & echo $! > '${F('sleepy-child.pid')}'; ${shBirth(`'${SLEEPS}'`)}; wait`);
 const EXIT3 = mkShell('exit3-shell', 'echo "an rc that gives up"; exit 3');
 const FN = mkShell('fn-shell', RUN_C('vsfn_cli() { :; }; '));
 // a login shell with no POSIX `command` builtin (tcsh / csh / xonsh): `command` answers an error on stderr, nothing on stdout
@@ -152,15 +155,12 @@ const diedWithin = async (pid, t0, bound = DEATH_MS) => {
     await new Promise((r) => setTimeout(r, 10));
   }
 };
-// a try's leftovers BY ITS OWN GROUP (the read: a try whose child pid was never written left its `sleep 60` to outlive the suite): every
-// process whose process group is that try's sleepy shell — its pid read from the file the try's own shell just wrote — AND whose command
-// line is the sleepy rc's (its script, or `sleep 60`): /proc evidence, never a name alone
-const cmdOf = (pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
-const pgrpOf = (pid) => { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[2]); };
-/** each found process goes by its number AND its start, read before that evidence and again after it (procIds), and at the signal (B-a2fc) */
-const reapGroup = (pg) => { if (pg > 1) for (const id of procIds((d) => pgrpOf(d) === pg && (cmdOf(d).includes(SLEEPY) || cmdOf(d).startsWith('sleep\u000060')))) endKnown(id, 'a process of the slow shell\'s group'); };
-/** the sleepy shell's pids, killed by this suite only when /proc says they are still OUR scratch processes */
-const reapSleepy = () => { const own = new Set(['sleepy.pid', 'sleepy-child.pid'].map(readPid).filter((n) => n > 1)); if (own.size) for (const id of procIds((d) => own.has(d) && (cmdOf(d).includes('sleepy-shell') || cmdOf(d).includes('sleep\u000060')))) endKnown(id, 'the slow shell or its child'); };
+// WHAT A TRY OF THE SLOW SHELL LEFT goes by the births the shell and its child wrote of themselves, pid AND start (B-a2fc, 主开发 r16241), read from
+// the one file no try removes: a try whose child number was never written is in it too, and a number another process carries now is over by its
+// start, never signalled. No listing of the machine's processes, no command line judged
+const reapSleepy = (file = SLEEPS) => { for (const b of birthsIn(file)) endKnown(b, 'the slow shell or its child'); };
+armEnds(() => reapSleepy());
+let formedIn = 'not read';   // said on the last line, the one line of a green run the gate keeps: did the slow shell form inside the first bound (40 ms) or the second
 process.env.SHELL = REGSH; // the REAL default road (loginShellOf → process.env.SHELL) asks a scratch shell, never this machine's own
 
 /** A registry over the REAL resolver, counting lookups, on a fake clock. */
@@ -559,9 +559,9 @@ async function rungLegs(mod, { groups = ['noisy', 'kinds', 'env', 'sleepy'], bou
         const a = await Promise.race([mod.askShell(NAME, { shell: SLEEPY, timeoutMs: bound }), guard.p]);
         guard.stop();
         clearInterval(tick);
-        r = { a, ticks, at: Date.now() };   // the bound's answer: the product killed both just before it resolved
+        r = { a, ticks, bound, at: Date.now() };   // the bound's answer: the product killed both just before it resolved
         if (a.kind === 'GUARD' || (readPid('sleepy.pid') > 1 && readPid('sleepy-child.pid') > 1)) break;
-        reapGroup(readPid('sleepy.pid'));   // a try that wrote no child pid is retried: what it started goes first (its group, just written)
+        reapSleepy();   // a try that wrote no child pid is retried: what it started goes first, by the births written so far (one written later: the next reap, and the suite's close)
       }
       const { a, ticks, at } = r;
       leg(`an rc that never returns (sleep 60): unanswered:timeout — ended by the bound, not the guard; the hub's loop ran meanwhile (${ticks} ticks)`, a.kind === 'unanswered' && a.why === 'timeout' && ticks >= 1, JSON.stringify(a));
@@ -574,10 +574,12 @@ async function rungLegs(mod, { groups = ['noisy', 'kinds', 'env', 'sleepy'], bou
       const dead = dS !== null && dC !== null;
       const said = (pid, d) => (a.kind === 'GUARD' ? `${pid > 1 ? pid : '(no pid written)'} not waited for (the guard answered, not the bound)` : !(pid > 1) ? 'no pid written' : `${pid} ${d === null ? (() => { const f = taskFacts(pid); return `ALIVE at the bound: not gone and no SIGKILL pending at its last look, +${(LOOKS.get(pid) || { lastMs: '?' }).lastMs} ms after the bound answered (read after the wait: state ${f.state}, process group ${f.pgrp}, session ${f.session}${f.pgrp > 1 && sp > 1 && f.pgrp !== sp ? ` — NOT the probe's own group ${sp}: the product's group kill cannot reach it` : ''}) — THE PRODUCT'S KILL at the bound (the starter answered ${a.kind}:${a.why}): SIGKILL to the shell ${sp} by its own handle and to its group −${sp} (child-starter-proc.js, the session's group); the child's group at its first look: ${(() => { const m = /pg (\d+)/.exec((LOOKS.get(pid) || { first: [''] }).first[0] || ''); return m ? m[1] + (Number(m[1]) === sp ? ' (IN the signalled group)' : ' (NOT in the signalled group)') : 'not read'; })()} — ITS LOOKS: ${looksOf(pid)}`; })() : KILLED_NOT_RUN.has(pid) ? `killed ${d} ms after the bound answered (SIGKILL delivered, pending: the kernel had not run it yet — state ${taskFacts(pid).state})` : `died ${d} ms after the bound answered`}`);
       leg('…the shell (its pid) AND its rc\'s leftover child (its own session) are dead — or KILLED, the product\'s SIGKILL delivered and pending (a loaded kernel had not run them yet)', sp > 1 && sc > 1 && dead, `shell ${said(sp, dS)} · child ${said(sc, dC)}`);
-      if (printDeaths) console.log(`    [the rc that never returns] the shell died ${dS === null ? 'NOT' : dS + ' ms'} and its leftover child ${dC === null ? 'NOT' : dC + ' ms'} after the bound answered (waited up to ${deathMs} ms)`);
-      if (!dead) {   // nobody's kill ended them (a mutant, the guard): reaped here — after the shell had a bounded moment to write its pids
-        for (const t0r = Date.now(); Date.now() - t0r < 1000 && !(readPid('sleepy.pid') > 1 && readPid('sleepy-child.pid') > 1);) await new Promise((res) => setTimeout(res, 20));
-        reapSleepy(); reapGroup(readPid('sleepy.pid'));
+      if (printDeaths) formedIn = `${sp > 1 && sc > 1 ? '' : 'NOT '}written within its ${r.bound} ms bound`;
+      if (printDeaths) console.log(`    [the rc that never returns] the shell died ${dS === null ? 'NOT' : dS + ' ms'} and its leftover child ${dC === null ? 'NOT' : dC + ' ms'} after the bound answered (both numbers ${formedIn}; waited up to ${deathMs} ms)`);
+      if (!dead) {   // nobody's kill ended them (a mutant, the guard): reaped here — after both had a bounded moment to write their births
+        const bornOrOver = (n) => { const p = readPid(n); return p > 1 && (!alive(p) || birthsIn(SLEEPS).some((b) => b.pid === p)); };
+        for (const t0r = Date.now(); Date.now() - t0r < 1000 && !(bornOrOver('sleepy.pid') && bornOrOver('sleepy-child.pid'));) await new Promise((res) => setTimeout(res, 20));
+        reapSleepy();
       }
       if (controls) {
         // r6907 (a) RED CONTROL, PLACED (the bound on time, its answer delivered late): the product's own answer is HELD until the
@@ -591,7 +593,7 @@ async function rungLegs(mod, { groups = ['noisy', 'kinds', 'env', 'sleepy'], bou
         own.stop();
         const cp = readPid('sleepy.pid'), cc = readPid('sleepy-child.pid');
         await Promise.all([diedWithin(cp, Date.now(), deathMs), diedWithin(cc, Date.now(), deathMs)]);
-        reapSleepy(); reapGroup(cp);
+        reapSleepy();
         leg('RED CONTROL (r6907 (a), placed: the bound on time, its answer HELD past the release\'s guard): the release\'s reading says GUARD; this one waits for the answer and says unanswered:timeout', rel.kind === 'GUARD' && mine.kind === 'unanswered' && mine.why === 'timeout', JSON.stringify({ release: rel, cure: mine }));
       }
     },
@@ -679,6 +681,19 @@ async function registryLegs(mod, { slow = true } = {}) {
 
 console.log('⑤ the login-shell rung over scratch shells');
 for (const r of await rungLegs(CLI, { printDeaths: true, controls: true })) ok(r.name, verdictOf(r.pass), r.detail);
+{ // THE REAP GOES BY THE BIRTH (B-a2fc, 主开发 r16241): two sleeps of 60 s this suite holds, each in a planted file under its own number with a start
+  // that is one off — a number that came round to another process. The reap leaves its sleep alone; RED, the reading it had (the number from the
+  // file, the start read at the look): the other is ended. That one's end is waited for, so a signal sent to the first would have landed too
+  const two = [0, 1].map(() => spawn('sleep', ['60'], { stdio: 'ignore' })), ids = two.map((c) => PI.identityOf(c.pid)), over = (c) => c.exitCode !== null || c.signalCode !== null;
+  try {
+    const files = ids.map((b, i) => { const f = F(`planted-${i}.births`); fs.writeFileSync(f, `${b.pid} ${Number(b.starttime) + 1}\n`); return f; });
+    reapSleepy(files[0]);
+    for (const b of birthsIn(files[1])) endKnown(PI.identityOf(b.pid), 'the second sleep, by its number alone');
+    for (const t0 = Date.now(); !over(two[1]) && Date.now() - t0 < DEATH_MS;) await new Promise((r) => setTimeout(r, 10));
+    ok('the reap of the slow shell goes by number AND start: a live sleep 60 whose number a line holds with a start one off lives on after it — RED (the start read at the look, as it was): the other sleep is ended',
+      !over(two[0]) && PI.judge(ids[0]).verdict === 'same' && two[1].signalCode === 'SIGKILL', JSON.stringify({ first: PI.judge(ids[0]).verdict, second: two[1].signalCode }));
+  } finally { for (const c of two) if (!over(c)) c.kill('SIGKILL'); }
+}
 let LSmod = null; try { LSmod = require(path.join(REPO, 'src/login-shell.js')); } catch (e) { ok('THE LADDER is spelled once: src/login-shell.js loads (the dial road\'s S0 and the local ask read it)', false, e.message.split('\n')[0]); }
 if (LSmod && typeof CLI.loginShellOf === 'function') {
   const LS = LSmod;
@@ -1247,5 +1262,6 @@ console.log('\n§T the heavy twin holds ⑬ and its red control');
   else ok('RED CONTROL — a twin without the control\'s row is no longer the moved ⑬: §T goes red', !holds(planted));
 }
 
-console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed)' : 'ALL PASS (' + pass + ')'}`);
+{ const rest = await endRest(birthsIn(SLEEPS).map((b) => [b, 'the slow shell or its child'])); ok('no slow shell of this suite, nor its child, runs on past it: each by the birth it wrote', rest.held > 0 && rest.ok, JSON.stringify(rest)); }
+console.log(`\n${fail ? fail + ' FAILED (' + pass + ' passed)' : 'ALL PASS (' + pass + ')'} · the slow shell's two numbers: ${formedIn}`);
 process.exit(fail ? 1 : 0);

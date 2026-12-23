@@ -471,6 +471,7 @@ console.log('⑥ FRP — the relay token sealed; frpc.toml names an env var; LOC
   // the fake frpc: records its argv, the token env and its config file, then lives (the plugin's pid check reads `frpc`)
   const recF = path.join(d, 'frpc-saw.json');
   const BORN = suiteBirths(d, ok);   // each fake writes its own number and start (B-a2fc)
+  BORN.arm();   // …and is ended on every other road out: a throw before the section's end, a stop from outside
   fs.writeFileSync(path.join(pdir, 'bin', 'frpc'), `#!${process.execPath}\n${BORN.src} born(process.pid, 'a fake frpc');\nconst fs=require('fs');const a=process.argv.slice(2);const c=a[a.indexOf('-c')+1];fs.writeFileSync(${JSON.stringify(recF)},JSON.stringify({argv:process.argv,env:process.env.VIBESPACE_FRP_AUTH_TOKEN||null,conf:fs.readFileSync(c,'utf8')}));setTimeout(()=>{},15000);\n`, { mode: 0o755 });
   let state = { plugins: { frp: { enabled: true } } };
   const pjson = path.join(d, 'plugins.json');

@@ -22,7 +22,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { heldEnds } from './lib/held-ends.mjs';
+import { heldEnds, armEnds } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const MOCK = path.join(REPO, 'scripts/dev/mock-opencode-serve.mjs');
@@ -38,7 +38,7 @@ const { AcpMessageManager } = require(path.join(REPO, 'src/acp-message-manager.j
 const { capsOf, BACKEND_CAPS, setVerifiedCap } = require(path.join(REPO, 'src/backend-caps.js'));
 const children = new Set();   // the HANDLES of what this suite spawned (B-a2fc): never a number kept past its exit
 const { endOwn, endRest } = heldEnds((n, e) => ok(n, false, e));
-process.on('exit', () => { for (const c of children) endOwn(c, 'a stand-in serve'); });
+armEnds(() => { for (const c of children) endOwn(c, 'a stand-in serve'); });
 const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 console.log('— ① client over the mock serve');

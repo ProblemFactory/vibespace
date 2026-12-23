@@ -237,12 +237,13 @@ async function insideScene(actPath, tag) {   // r2271: the drop is the hub's BOO
     'const after = look();',
     // a DAEMON it double-forks on its own env (sh puts it in the background and ends: re-parented, never the hub's child) — does the
     // job's mark find it? (a service's stop of that job ends what its mark finds: src/jobs.js, the kept clear) — then ended at once
-    "const sh = cp.spawnSync('/bin/sh', ['-c', 'sleep 300 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8', timeout: 8000 }), dpid = Number(String(sh.stdout || '').trim()) || 0;",
+    // its number AND start are read right after its start, before the walk (B-a2fc)
     `const PI = require(${JSON.stringify(path.join(ROOT, 'src/proc-identity.js'))});`,
+    "const sh = cp.spawnSync('/bin/sh', ['-c', 'sleep 300 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8', timeout: 8000 }), dpid = Number(String(sh.stdout || '').trim()) || 0, did = dpid > 1 ? PI.identityOf(dpid) : null;",
     "const marked = dpid > 1 && before.id ? PI.membersOf({ mark: 'VIBESPACE_JOB_ID=' + before.id }) : [];",
     'const daemon = { pid: dpid, byMark: marked.some((x) => Number(x.pid) === dpid) };',
-    // ended at once by its number AND start (read here, where it was just born), its answer handed back
-    "const did = dpid > 1 ? PI.identityOf(dpid) : null; daemon.ended = !!did && PI.signalIdentity(did, 'SIGKILL').ok === true;",
+    // ended by that number AND start, its answer handed back
+    "daemon.ended = !!did && PI.signalIdentity(did, 'SIGKILL').ok === true;",
     `fs.writeFileSync(${JSON.stringify(rec)}, JSON.stringify({ before, after, daemon }));`,
   ].join('\n');
   const { JobManager } = require(path.join(ROOT, 'src/jobs.js'));

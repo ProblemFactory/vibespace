@@ -39,7 +39,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { WALK_FORM } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
-import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
+import { heldEnds, armEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -65,7 +65,7 @@ let PIDS = null, BORN = null; // every hanging fake appends its pid (what was as
 const { endOwn, endKnown, endRest } = heldEnds((n, e) => ok(false, n, e));
 /** all this suite holds: its children by their handles, the fakes and the session wrappers by number AND start (B-a2fc) */
 const heldNow = () => [...kids.map((k) => [k, 'a stand-in']), ...(BORN ? birthsIn(BORN) : []).map((b) => [b, 'a hanging fake']), ...SESS.filter(([p]) => p).map(([p, st]) => [PIt.identityFromToken(p, st), 'a session wrapper'])];
-process.on('exit', () => { for (const [x, what] of heldNow()) (typeof x.kill === 'function' ? endOwn : endKnown)(x, what); });
+armEnds(() => { for (const [x, what] of heldNow()) (typeof x.kill === 'function' ? endOwn : endKnown)(x, what); });
 const ROOT = scratch('boot-probes');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(path.join(ROOT, 'bin'), { recursive: true });
 PIDS = path.join(ROOT, 'pids'); BORN = path.join(ROOT, 'births');

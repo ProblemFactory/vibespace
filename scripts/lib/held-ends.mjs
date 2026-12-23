@@ -16,7 +16,9 @@
 // Each returns the answer it read (endLed: the leader's). SIGKILL where no signal is named.
 //   · await endRest([[held, what], …]) — a scene's or a suite's END (r16009): each a child's handle or an identity; what still runs is said by
 //                                       name, ended and read again → { ok, held, stood, left }, for one row of the suite's own check. LEFT
-//                                       is what runs on, and what was born with no start (never signalled)
+//                                       is what runs on OR could not be proved over: a birth with no start is never signalled, and never read as over
+//   · an end not sent while the process is already LEAVING (its exit listeners run) sets the exit code too (r16241): the suite's count is printed by then
+// armEnds(end) — the suite's synchronous end on EVERY road out: the last line, a throw, a stop from outside (SIGTERM, SIGINT, SIGHUP: 130)
 // A SHELL STAND-IN WRITES ITS OWN BIRTH (B-a2fc, r16009): a number alone, written to a file, may be another process's by the time it is read.
 //   `${shBirth('"$F"')}; exec sleep 60`   sh text: «<pid> <start>» appended to that file, before the exec that keeps both
 //   (a NODE stand-in: scripts/lib/suite-births.mjs, `born(process.pid, what)`)
@@ -33,13 +35,22 @@ export function birthsIn(file) {
   return t.split('\n').slice(0, -1).map((l) => l.split(' ')).filter(([p]) => Number(p) > 1).map(([p, s]) => ({ pid: Number(p), starttime: Number(s) > 0 ? Number(s) : null }));   // what follows the last line end is not whole yet
 }
 
+/** An exit listener alone never runs when a signal ends the process, and the runner stops a suite by one: here a signal exits, and the exit
+ *  runs `end` (B-a2fc, 主开发 r16241). `end` is synchronous; scratch.mjs removes its folders after every other exit listener */
+export function armEnds(end) {
+  process.on('exit', end);
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => process.exit(130));
+}
+let leaving = false;
+process.prependListener('exit', () => { leaving = true; });
+
 /** a child this process holds (its handle), or an identity (a birth): is it over, by what each can prove */
 const isChild = (x) => typeof x.kill === 'function';
 const overOf = (x) => (isChild(x) ? !Number.isInteger(x.pid) || x.exitCode !== null || x.signalCode !== null : ['gone', 'pid-recycled', 'zombie'].includes(PI.judge(x).verdict));
 
 export function heldEnds(red) {
   if (typeof red !== 'function') throw new TypeError(`heldEnds(red): the suite's own check is a ${typeof red}, not a function (name, answer) — an unsent end would have nowhere to be said`);
-  const unsent = (signal, whom, r) => { red(`END NOT SENT: ${signal} to ${whom} — ${r.why}`, r); return r; };
+  const unsent = (signal, whom, r) => { if (leaving && !process.exitCode) process.exitCode = 1; red(`END NOT SENT: ${signal} to ${whom} — ${r.why}`, r); return r; };
   const endKnown = (id, what, signal = 'SIGKILL') => { const r = endId(id, signal); return r.ok || r.why === 'gone' || r.why === 'pid-recycled' ? r : unsent(signal, `${what} (${id && id.pid})`, r); };
   return {
     endHeld(rec, what, signal = 'SIGKILL') { const r = endGroup(rec, signal); return r.ok ? r : unsent(signal, `the group of ${what}`, r); },
