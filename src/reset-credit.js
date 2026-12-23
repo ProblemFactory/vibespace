@@ -413,9 +413,12 @@ function notSentOf(t, { now = Date.now(), keepMs = 24 * 3600e3 } = {}) {
   const at = num(t.pressedAt) || num(t.at);
   return at && now - at < keepMs ? { atSec: Math.floor(at / 1000) } : null;
 }
+/** …in a line. «You can press again» only where nothing blocks: beside a refusal, or an older request still unsettled, it said the opposite of
+ *  the line under it (round 563) */
 function notSentLine(pv, { fmtTime = isoMinute } = {}) {
-  const at = pv && !pv.code && pv.notSent && typeof pv.notSent === 'object' ? num(pv.notSent.atSec) : null;
-  return at ? { key: i18nKey('The last press, at {time}, was never sent — it used no credit. You can press again.'), params: { time: fmtTime(at) } } : null;
+  const at = pv && pv.notSent && typeof pv.notSent === 'object' ? num(pv.notSent.atSec) : null;
+  if (!at) return null;
+  return { key: pv.code || pv.unsettled ? i18nKey('The last press, at {time}, was never sent — it used no credit.') : i18nKey('The last press, at {time}, was never sent — it used no credit. You can press again.'), params: { time: fmtTime(at) } };
 }
 
 // ── WHEN AN ATTEMPT ARMS THE TEN-MINUTE FLOOR (lane reset-path, 2026-10-01) ────
@@ -873,7 +876,7 @@ function attemptStep(t0, ev, opts = {}) {
       // key) proves nothing went out — the record is RE-OPENED (the press instant = now: the in_flight window covers the go's
       // flight), the boot's charge stands, and this reading then judges it like any press (the engine: reopenRevivedReadFirst)
       // verify r10 ② (reproduced): only while the SEND is the boot's guess (`sentGuessed`) — a record SENT before the restart is never re-opened by a replayed push
-      // (r15736) …nor one whose GO is on file: the read was answered in the last life, the request may have followed it
+      // (r15736) …nor one whose GO is on file: the read was answered in the last life, the request may have followed it; and only the NEWEST (round 563)
       if (t && e.beforeReset === true && t.outcome === 'unknown' && t.revivedAt && t.sentGuessed === true && t.readFirst === true && !t.goAt && (!e.idemKey || e.idemKey === t.idempotencyKey)) { t.pressedAt = t.pressedAt || t.at; t.at = now; t.reopenedAt = now; t.outcome = null; t.outcomeAt = 0; t.sentAt = 0; t.settled = null; fx.reopened = true; }
       for (let x = t; x; x = x.prior) {
         // verify r5 (the read-first seam): a helper press still OPEN (read first, not yet sent) takes the reading's count as

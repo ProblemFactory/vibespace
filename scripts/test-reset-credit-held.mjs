@@ -33,7 +33,8 @@
 //   «nobody answered», the wrapper's file for a day (㉔); a failed read's go not saved, a verb not handed over, the read pushed again (㉕–㉕c); ㉗ two
 //   account records that share one sign-in: one credit store, one chain of attempts
 //   THE WRAPPER ASKS AFTER A FAILED READ TOO (2026-12-23, 主开发 r15989): its yes and the silence after it (⑲), a closed attempt (㉓), a yes not saved (㉕);
-//   ㉕c the yes is given once; ㉘ the verb unread, «never sent», a second press: one yes; ㉙ the hub away: nothing sent, told to the next page and in the dialog
+//   ㉕c the yes is given once; ㉘ the verb unread, «never sent», a second press: one yes; ㉙ the hub away: nothing sent, told to the next page and in the dialog;
+//   ㉚ (round 563) a restart between two presses: the first wrapper wakes after the second press went out, by either account record: one yes
 // In-process: the real engine over a scratch data/, a stub conversation whose wrapper takes the verb (nothing reaches a vendor).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -818,7 +819,7 @@ const x20l = await poolRun(MUT.load(ENG, anchored(ESRC, " || (tryRec.outcome ===
 ok(l20.walkedAgain === 0 && x20l.walkedAgain > 0, 'an answer that comes after the silence («nothing to reset») does not walk the conversations down their ladder a second time — RED CONTROL: the silence\'s walk not known, it does', { real: l20, red: x20l });
 const k20 = await poolRun(engMod, { keyed: false });
 ok(p20.told === 1 && k20.silent[0] === 'unknown' && k20.told === 1, '…and the person is TOLD, with nobody at the page (r15968 (c)): once, whichever the wrapper — one that says when it sends and fell silent after its go, one that cannot say', { told: p20.told, older: k20 });
-const x20c = { now: await poolRun(MUT.load(ENG, anchored(ESRC, '  if (told) serverNotice(`codex-reset-unknown-', "  if (t.origin !== 'user') { } else if (told) serverNotice(`codex-reset-unknown-", 'the automatic one in the journal alone'), 'rct-20-journal')) };
+const x20c = { now: await poolRun(MUT.load(ENG, anchored(ESRC, '  tellPress(`codex-reset-unknown-', "  if (t.origin === 'user') tellPress(`codex-reset-unknown-", 'the automatic one in the journal alone'), 'rct-20-journal')) };
 ok(x20c.now.silent[0] === 'unknown' && x20c.now.told === 0, 'RED CONTROL (the automatic one in the journal alone, as before): a credit may have been spent and nobody is told — red', x20c.now);
 
 console.log('㉑ (r15736 (3)) A RESTART in between, read on the file as the last life left it');
@@ -1065,7 +1066,9 @@ const wakeRun = async (engine) => {
     out.first = w.eng._resetCreditTries.get(w.A).outcome; out.free = await look(w); out.second = said14(await w.call('POST', PRESS));
     const [k1, k2] = keysOf(w), t = w.eng._resetCreditTries.get(w.A); H.go(1000);
     D.ask(k1); let n = w.notices.length; D.answer(k1, nothingSent('closed')); out.one = [goesOf(w).join(), w.notices.length - n, t.idempotencyKey === k2 && t.outcome === null && !t.sentAt].join('|');
-    D.ask(k2); out.yes = goesOf(w).join(); out.early = sentSaid(); sentWord(w, k2); out.left = sentSaid();
+    const lines = (p) => { const l = console.log, got = []; console.log = (x) => got.push(String(x)); try { w.eng.recordCodexQuotaSignal(w.session, p); } finally { console.log = l; } return got.filter((x) => /failed \(stand-in: no answer\) — the consume goes out on the count the dialog showed/.test(x)).length; };   // the journal's own line for it
+    out.journal = [lines({ type: 'rate_limits_updated', onDemand: true, error: 'stand-in: no answer', beforeReset: true, idempotencyKey: k2, asks: true })]; out.yes = goesOf(w).join(); out.early = sentSaid();
+    out.journal.push(lines({ type: 'reset_credit_sent', idempotencyKey: k2, attempt: 1 })); out.left = sentSaid();
     n = w.notices.length; D.answer(k2, { outcome: 'nothingToReset', attempts: 1 }); out.end = [t.outcome, w.notices.length - n].join(); out.charges = charges(w);
     return out;
   } finally { H.off(); }
@@ -1073,21 +1076,21 @@ const wakeRun = async (engine) => {
 const w28 = await wakeRun(engMod);
 console.log(`    facts: ${JSON.stringify(w28)}`);
 ok(w28.first === 'not-sent' && w28.free === 'free' && w28.second[0] === 200 && w28.one === 'false|0|true' && w28.yes === 'false,true' && w28.charges === 1, 'the first key, closed long ago, is told NO and says nothing to anybody; the second press, open, is told yes — one request, charged once', w28);
-ok(w28.early === 0 && w28.left === 1, '«it was sent on the count the dialog showed» is said when the request LEFT, never at the yes', w28);
+ok(w28.early === 0 && w28.left === 1 && w28.journal.join() === '0,1', '«it was sent on the count the dialog showed» is said when the request LEFT, never at the yes — to the person and in the journal (round 563)', w28);
 ok(w28.end === 'nothingToReset,1', '…and the answer to the second press is told to the person who made it', w28);
 const x28s = await wakeRun(MUT.load(ENG, anchored(ESRC, ', say: !asks });', ', say: true });', 'said at the yes'), 'rct-28-early'));
-ok(x28s.early === 1, 'RED CONTROL (said at the yes): «it was sent» while nothing has left — red', x28s);
+ok(x28s.early === 1 && x28s.journal.join() === '1,0', 'RED CONTROL (said at the yes): «it was sent» while nothing has left — red', x28s);
 
 console.log('㉙ (r15989 (b)) THE HUB IS AWAY when the wrapper asks: nothing is sent, and the person is told when both are back');
 /** the press, then the hub is gone; the wrapper's read fails at 20 s. `within` = the next hub is there before its 25 s are over: its ask comes live. Else its file holds the ask and
  *  «no verdict», read back at the attach, before any page is open */
-const awayRun = async (engine, { within = false } = {}) => {
+const awayRun = async (engine, { within = false, read = false } = {}) => {
   const w = world({ engine, session: true }), H = inHand(), D = door(w), out = {}, page = { open: false, wss: Object.assign(new EventEmitter(), { clients: new Set() }) };
   try {
     D.read(); H.go(1000); const pressed = Date.now(); await w.call('POST', PRESS); const key = keysOf(w)[0];
     H.go(within ? 20_000 : 60_000); const v = world({ engine, root: w.root, session: true, page }), t = v.eng._resetCreditTries.get(v.A);
     out.back = t.outcome;
-    if (within) { door(v, v.session, D.R).ask(key); out.goes = goesOf(v).join(); out.open = t.outcome === null; return out; }
+    if (within) { const E = door(v, v.session, D.R); if (read) { E.read(); out.judged = t.settled && t.settled.how; H.go(1000); } E.ask(key); out.goes = goesOf(v).join(); out.open = t.outcome === null; return out; }   // `read` = a reading had settled the guess before the ask
     const rec = (ms, payload) => JSON.stringify({ timestamp: new Date(pressed + ms).toISOString(), type: 'event_msg', payload }) + '\n';
     fs.writeFileSync(path.join(v.root, 'data', 'session-buffers', 'cx1.buf'), rec(20_000, { type: 'rate_limits_updated', onDemand: true, error: 'stand-in: no answer', beforeReset: true, idempotencyKey: key, asks: true }) + rec(45_000, { type: 'reset_credit_result', idempotencyKey: key, ...nothingSent('no-verdict') }));
     quiet(() => v.eng.catchUpResetCreditFromBuffer(v.session, 'cx1')); out.goes = goesOf(v).join(); out.outcome = t.outcome; out.nobody = v.notices.length;
@@ -1098,14 +1101,75 @@ const awayRun = async (engine, { within = false } = {}) => {
     return out;
   } finally { H.off(); }
 };
-const h29 = { away: await awayRun(engMod), within: await awayRun(engMod, { within: true }) };
+const h29 = { away: await awayRun(engMod), within: await awayRun(engMod, { within: true }), judged: await awayRun(engMod, { within: true, read: true }) };
 console.log(`    facts: ${JSON.stringify(h29)}`);
 ok(h29.away.goes === '' && h29.away.outcome === 'skipped' && h29.away.free === 'free' && h29.away.nobody === 0 && h29.away.told === 1, 'the wrapper waited its 25 s alone: no yes is written to nobody, the account is free — and the notice, which met no open page at the start, is told to the first page that connects, once', h29.away);
 ok(h29.away.dialog === true && h29.away.kept && h29.away.next[0] === 200 && h29.away.gone, '…the dialog says it too, with the hour of that press, also after one more start; the next press takes the line away', h29.away);
 ok(h29.within.back === 'unknown' && h29.within.open && h29.within.goes === 'true', 'a hub that is back inside those 25 s hears the ask itself: the press the start had guessed «may have gone out» is open again and gets its yes', h29.within);
-const x29t = await awayRun(MUT.load(ENG, anchored(ESRC, "  wss.once('connection', () => tellPress(key, text, i18n));\n", '', 'told once, to whoever is there'), 'rct-29-nobody'));
+ok(h29.judged.judged === 'not-landed' && h29.judged.open && h29.judged.goes === 'true', '…also when a reading had settled that guess a second before: a reading alone, with no newer press, refuses nothing', h29.judged);
+const KEPT = "  _pressWords.push({ key, text, i18n });\n";
+const x29t = await awayRun(MUT.load(ENG, anchored(ESRC, KEPT, '', 'told once, to whoever is there'), 'rct-29-nobody'));
 ok(x29t.told === 0, 'RED CONTROL (told once, to whoever is there): nobody was, and the person never hears — red', x29t);
 const x29r = await awayRun(MUT.load(ENG, anchored(ESRC, '  try { if (asks) reopenRevivedReadFirst(session, payload.idempotencyKey); answerReadBeforePress(', '  try { answerReadBeforePress(', 'the guess stands'), 'rct-29-guess'), { within: true });
 ok(x29r.goes === '' && !x29r.open, 'RED CONTROL (the start\'s guess stands over the ask): the wrapper is not answered though the hub is there — red', x29r);
+// round 563: «it may have been spent» waits for a page as well — three presses with nobody there, one listener, a bound
+const wordsRun = async (engine) => {
+  const page = { open: false, wss: Object.assign(new EventEmitter(), { clients: new Set() }) }, w = world({ engine, session: true, page }), H = inHand(), D = door(w), out = {}, hours = [];
+  try {
+    for (let i = 0; i < 3; i++) {
+      D.read(); H.go(1000); await w.call('POST', PRESS); const t = w.eng._resetCreditTries.get(w.A); H.go(1000); D.push(t.idempotencyKey); silence(H);
+      hours.push(OF.when(t.goAt + RC.RESET_CREDIT_FLOOR_MS)); H.go(RC.RESET_CREDIT_FLOOR_MS);
+    }
+    out.nobody = w.notices.length; out.hours = new Set(hours).size; out.listeners = page.wss.listenerCount('connection');
+    page.open = true; page.wss.emit('connection'); page.wss.emit('connection');
+    out.told = w.notices.filter((n) => MAYBE.test(n)).map((n) => hours.findIndex((h) => n.includes(`can go at ${h} at the earliest`))).join(); out.left = page.wss.listenerCount('connection');
+    return out;
+  } finally { H.off(); }
+};
+const p29 = await wordsRun(engMod);
+console.log(`    facts: ${JSON.stringify(p29)}`);
+ok(p29.nobody === 0 && p29.hours === 3 && p29.told === '0,1,2' && p29.left === 0, '«it may have been spent» of three presses that met no open page is told to the first page that connects: each once, in their order, with its own hour', p29);
+ok(p29.listeners === 1, '…behind ONE listener, however many wait', p29);
+const x29u = await wordsRun(MUT.load(ENG, anchored(ESRC, "  tellPress(`codex-reset-unknown-${t.sid || 'helper'}-${Date.now()}`, word.text, word.i18n);", "  serverNotice(`codex-reset-unknown-${t.sid || 'helper'}-${Date.now()}`, word.text, { i18n: word.i18n });", 'told to whoever is there'), 'rct-29-unknown'));
+ok(x29u.told === '', 'RED CONTROL («it may have been spent» told to whoever is there): nobody was, and the person never hears why the account waits — red', x29u);
+const x29l = await wordsRun(MUT.load(ENG, anchored(ESRC, '  if (_pressWordsWait) return;\n', '', 'a listener a notice'), 'rct-29-listeners'));
+ok(x29l.listeners === 3, 'RED CONTROL (a listener a notice, as before): three wait where one is enough — red', x29l);
+const x29b = await wordsRun(MUT.load(ENG, anchored(ESRC, 'PRESS_WORDS_KEPT = 20;', 'PRESS_WORDS_KEPT = 2;', 'a bound of two'), 'rct-29-bound'));
+ok(x29b.told === '1,2', 'the bound holds: with room for two, the newest two are told', x29b);
+
+console.log('㉚ (round 563, money) A RESTART BETWEEN TWO PRESSES: the first wrapper wakes after the second press went out — ONE yes');
+/** The first press lies unread in cx1's wrapper; the hub restarts inside the wait («may have gone out», no go on file). Then the account is free for a second press, two ways: its limit
+ *  passes with no reading and the next limit is met (the read before the second press settles the old guess, and it stays BEHIND the second on file), or — `twin` — a reading settles it and the
+ *  second press is made under the OTHER account record of the same sign-in (it stays the newest of its own record). The second goes out through cx2; then cx1 wakes, its read fails, it asks */
+const newerRun = async (engine, { twin = false } = {}) => {
+  const R = Math.floor(Date.now() / 1000) + (twin ? 3 * 86400 : 660), R2 = twin ? R : R + 7 * 86400, opts = { engine, session: true, ...(twin ? { twin: R } : {}) }, w = world(opts), H = inHand(), out = {};
+  try {
+    door(w, w.session, R).read(); H.go(1000); await w.call('POST', PRESS); const [k1] = keysOf(w);
+    H.go(20_000); const v = world({ ...opts, root: w.root }), t = v.eng._resetCreditTries.get(v.A), bd = path.join(v.root, 'data', 'session-buffers'); out.back = [t.outcome, t.goAt || 0].join();
+    fs.copyFileSync(path.join(bd, 'cx1.json'), path.join(bd, 'cx2.json'));
+    const s2 = { ...v.session, _webuiId: 'cx2', backendSessionId: 'thread-2', name: 'cx-conv-2', ...(twin ? { _accountId: v.T } : {}) }; v.sessions.set('cx2', s2);
+    const D1 = door(v, v.session, R2), D2 = door(v, s2, R2);
+    if (twin) { H.go(RC.RESET_CREDIT_FLOOR_MS); D1.read(); } else { H.go(13 * 60_000); D2.wall(R2); }
+    out.settled = t.settled ? t.settled.how : null; out.free = await look(v); H.go(1000);
+    out.second = said14(await v.call('POST', { sessionId: 'cx2' }, twin ? v.T : v.A)); const k2 = keysOf(v)[0], t2 = v.eng._resetCreditTries.get(twin ? v.T : v.A);
+    H.go(1000); D2.push(k2); quiet(() => v.eng.recordCodexQuotaSignal(s2, { type: 'reset_credit_sent', idempotencyKey: k2, attempt: 1 }));
+    out.judged = t.settled ? t.settled.how : null; out.kept = k1 !== k2 && t2 !== t && (twin ? !t2.prior && v.eng._resetCreditTries.get(v.A) === t : t2.prior === t);
+    H.go(1000); D1.ask(k1); out.goes = goesOf(v).join(); D1.answer(k1, nothingSent('no-verdict')); out.end = [t.outcome, t2.outcome, t2.sentAt > 0].join();
+    return out;
+  } finally { H.off(); }
+};
+const n30 = { behind: await newerRun(engMod), twin: await newerRun(engMod, { twin: true }) };
+console.log(`    facts: ${JSON.stringify(n30)}`);
+ok(n30.behind.back === 'unknown,0' && n30.behind.settled === null && n30.behind.free === 'free' && n30.behind.second[0] === 200 && n30.behind.judged === 'expired' && n30.behind.kept, 'the scene stands: revived with no go on file, its limit past with no reading, the second press goes, and the first stays on file behind it', n30.behind);
+ok(n30.behind.goes === 'true', 'the first wrapper wakes and asks: it gets NO yes — one yes in all, the second press\'s', n30.behind);
+ok(n30.twin.back === 'unknown,0' && n30.twin.settled === 'not-landed' && n30.twin.free === 'free' && n30.twin.second[0] === 200 && n30.twin.kept && n30.twin.goes === 'true', '…and the same where the second press was made under the other account record of the sign-in, which carries nothing of the first', n30.twin);
+ok(n30.behind.end === 'skipped,,true' && n30.twin.end === 'skipped,,true', '…its own «no verdict» ends the first press; the second stays sent, waiting for its answer', n30);
+const NEWER = '  if (resetCreditTryFor(t.key) !== t) { console.log(`[reset-credit] ${sid}: a read before the consume for the press revived';
+const engNewer = MUT.load(ENG, anchored(ESRC, NEWER, NEWER.replace('resetCreditTryFor(t.key) !== t', 'false'), 'a newer press not asked for'), 'rct-30-newer');
+const x30 = { behind: await newerRun(engNewer), twin: await newerRun(engNewer, { twin: true }) };
+ok(x30.behind.kept && x30.behind.goes === 'true,true' && x30.twin.kept && x30.twin.goes === 'true,true', 'RED CONTROL (a newer press not asked for, as before): TWO YES for one limit, both ways — red', x30);
+const engRecord = MUT.load(ENG, anchored(ESRC, NEWER, NEWER.replace('resetCreditTryFor(t.key)', '_resetCreditTries.get(t.key)'), 'asked of the account record alone'), 'rct-30-record');
+const x30r = { behind: await newerRun(engRecord), twin: await newerRun(engRecord, { twin: true }) };
+ok(x30r.behind.goes === 'true' && x30r.twin.goes === 'true,true', 'RED CONTROL (asked of the account record alone, not of the sign-in): two yes again under the second record — red', x30r);
 
 report();

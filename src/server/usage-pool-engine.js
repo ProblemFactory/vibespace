@@ -7986,8 +7986,9 @@ function onResetCreditUnknown(t) {
   const leader = t.sid ? activeSessions.get(t.sid) : null;
   // SAID WHOEVER PRESSED (r15968 (c)): the automatic rung's silence was in the journal alone — a credit may have been spent with nobody at
   // the page. And WHEN a new press can go (r15968 (d)): ten minutes after the request at the earliest, and then only after a reading
-  if (told) serverNotice(`codex-reset-unknown-${t.sid || 'helper'}-${Date.now()}`, `Reset credit on ${nameOf(t.key)} — the conversation was told to send the request and said nothing more; it may have been spent. A new press can go at ${OF.when(t.sentAt + RESET_CREDIT_FLOOR_MS)} at the earliest, and only after a reading of this account has settled it (⟳ in the usage menu, or the account's next turn).`, { i18n: { key: i18nKey('Reset credit on {account} — the conversation was told to send the request and said nothing more; it may have been spent. A new press can go at {time} at the earliest, and only after a reading of this account has settled it (⟳ in the usage menu, or the account’s next turn).'), params: { account: nameOf(t.key), time: OF.when(t.sentAt + RESET_CREDIT_FLOOR_MS) } } });
-  else serverNotice(`codex-reset-unknown-${t.sid || 'helper'}-${Date.now()}`, `Reset credit on ${nameOf(t.key)} — no answer came back within ${RESET_CREDIT_ACK_MS / 1000} s and the conversation's codex wrapper cannot say whether it sent the request; it may have been spent. The next reading of this account settles it (⟳ in the usage menu, or the account's next turn) — no second credit is minted before that.`, { i18n: { key: i18nKey('Reset credit on {account} — no answer came back within {secs} s and the conversation’s codex wrapper cannot say whether it sent the request; it may have been spent. The next reading of this account settles it (⟳ in the usage menu, or the account’s next turn) — no second credit is minted before that.'), params: { account: nameOf(t.key), secs: RESET_CREDIT_ACK_MS / 1000 } } });
+  const word = told ? { text: `Reset credit on ${nameOf(t.key)} — the conversation was told to send the request and said nothing more; it may have been spent. A new press can go at ${OF.when(t.sentAt + RESET_CREDIT_FLOOR_MS)} at the earliest, and only after a reading of this account has settled it (⟳ in the usage menu, or the account's next turn).`, i18n: { key: i18nKey('Reset credit on {account} — the conversation was told to send the request and said nothing more; it may have been spent. A new press can go at {time} at the earliest, and only after a reading of this account has settled it (⟳ in the usage menu, or the account’s next turn).'), params: { account: nameOf(t.key), time: OF.when(t.sentAt + RESET_CREDIT_FLOOR_MS) } } }
+    : { text: `Reset credit on ${nameOf(t.key)} — no answer came back within ${RESET_CREDIT_ACK_MS / 1000} s and the conversation's codex wrapper cannot say whether it sent the request; it may have been spent. The next reading of this account settles it (⟳ in the usage menu, or the account's next turn) — no second credit is minted before that.`, i18n: { key: i18nKey('Reset credit on {account} — no answer came back within {secs} s and the conversation’s codex wrapper cannot say whether it sent the request; it may have been spent. The next reading of this account settles it (⟳ in the usage menu, or the account’s next turn) — no second credit is minted before that.'), params: { account: nameOf(t.key), secs: RESET_CREDIT_ACK_MS / 1000 } } };
+  tellPress(`codex-reset-unknown-${t.sid || 'helper'}-${Date.now()}`, word.text, word.i18n);   // (round 563) …and to the next page that connects, when none is open now
   if (t.origin === 'user') { if (leader) leader._resetCreditOrigin = null; }
   else if (leader) walkLadderAfterCredit(leader, { resetsAtSec: t.resetsAtSec, lane: t.lane, key: t.key });
 }
@@ -8293,28 +8294,35 @@ function writeResetCreditViaHelper(key, { resetsAtSec = 0, now = Date.now() } = 
   return { ok: true, identity: av && av.identity, idempotencyKey: idemKey };
 }
 /** THE VERDICT OF A READ BEFORE A PRESS, APPLIED (verify r8 T0; both carriers): `v` = preConsumeVerdict's row. A refusal
- *  marks the attempt (`skipWhy`, `skipWindow`) and answers false; a failed read lets the consume through and SAYS so (journal
- *  + a notice to the person — a failed read never blocks a human's press); else true. → boolean (go) */
+ *  marks the attempt (`skipWhy`, `skipWindow`) and answers false; a failed read lets the consume through and SAYS so (tellReadFailed —
+ *  a failed read never blocks a human's press); else true. → boolean (go) */
 function judgeReadFirst(t, v, { readError = null, say = true } = {}) {
   if (!v || typeof v !== 'object') return false;
   if (v.go && v.why === 'read-failed') {
     t.readFailed = readError || 'the read before the consume failed';
-    console.log(`[reset-credit] ${t.sid || 'helper'}: the read before the consume on ${journalWordOf(t.key)} failed (${String(t.readFailed).slice(0, 120)}) — the consume goes out on the count the dialog showed (a failed read never blocks a person's press; ut-cdaa01aff0)`);
     if (say) tellReadFailed(t); else t.readFailOwed = true;   // (r15989) a wrapper that asks sends only after the yes: said when the request left (noteResetCreditSent)
     return true;
   }
   if (!v.go) { t.skipWhy = v.why || 'skipped'; t.skipWindow = v.window || null; return false; }
   return true;
 }
-/** …and the person's own sentence for it: at once where nobody waits for this hub (the helper's next step, an older wrapper), else with the send */
+/** …the journal's line and the person's own sentence for it: at once where nobody waits for this hub (the helper's next step, an older wrapper), else with the send */
 function tellReadFailed(t) {
+  console.log(`[reset-credit] ${t.sid || 'helper'}: the read before the consume on ${journalWordOf(t.key)} failed (${String(t.readFailed).slice(0, 120)}) — the consume goes out on the count the dialog showed (a failed read never blocks a person's press; ut-cdaa01aff0)`);
   if (t.origin === 'user') serverNotice(`codex-reset-readfail-${t.sid || 'helper'}-${Date.now()}`, `Reset credit on ${nameOf(t.key)} — the account could not be read before the request (${String(t.readFailed).slice(0, 120)}); it was sent on the count the dialog showed.`, { i18n: { key: i18nKey('Reset credit on {account} — the account could not be read before the request ({error}); it was sent on the count the dialog showed.'), params: { account: nameOf(t.key), error: String(t.readFailed).slice(0, 120) } } });
 }
 /** A PRESS'S WORD REACHES A PERSON (r15989 (b)): a start reads the conversations' files before the first page is back, and «nothing was sent»
- *  went to nobody. Nobody there ⇒ said again to the next page that connects; the dialog says it too (`notSent`, on the attempt's own record) */
+ *  went to nobody. Nobody there ⇒ kept (the last twenty) and said again to the next page that connects: one list behind ONE listener; the dialog
+ *  says «never sent» too (`notSent`, on the attempt's own record) */
+const _pressWords = [], PRESS_WORDS_KEPT = 20;
+let _pressWordsWait = false;
 function tellPress(key, text, i18n) {
   if (serverNotice(key, text, { i18n }) !== 0 || !wss || typeof wss.once !== 'function') return;
-  wss.once('connection', () => tellPress(key, text, i18n));
+  _pressWords.push({ key, text, i18n });
+  if (_pressWords.length > PRESS_WORDS_KEPT) _pressWords.shift();
+  if (_pressWordsWait) return;
+  _pressWordsWait = true;
+  wss.once('connection', () => { _pressWordsWait = false; for (const p of _pressWords.splice(0)) tellPress(p.key, p.text, p.i18n); });
 }
 /** THE WORDS of a press that read first and did not consume (verify r8 T0: ONE spelling for the helper's `skipped` and the
  *  wrapper's) — by what the read proved: a prior LANDED (the window moved because of it) · the wall EXPIRED by itself · a
@@ -8367,6 +8375,10 @@ function reopenRevivedReadFirst(session, idemKey) {
   // wrapper's file read back, its send inside the file's one-second debounce) it proves nothing — re-opened, a second go went to nobody
   // and the silence after it freed a key that may have been spent
   if (t.goAt) { console.log(`[reset-credit] ${sid}: the read before the consume for the press revived unknown at the restart (key ${String(idemKey).slice(0, 8)}…) was answered with a go before the stop — the request may have followed it: not re-opened, no second go`); return null; }
+  // (round 563 — money) A NEWER PRESS OF THIS SIGN-IN STANDS: the old one is over. Its limit had passed, or a reading had settled the guess about it,
+  // and the account was free for the newer one; the old record stays on file behind it, or beside it under a second account record of the same
+  // login. Re-opened for a wrapper that woke late it got a yes too: two requests for one limit. A reading alone, with no newer press, refuses nothing
+  if (resetCreditTryFor(t.key) !== t) { console.log(`[reset-credit] ${sid}: a read before the consume for the press revived unknown at the restart (key ${String(idemKey).slice(0, 8)}…) came after a newer press on this sign-in — not re-opened, no go`); return null; }
   const now = Date.now();
   t.pressedAt = t.pressedAt || t.at; t.at = now; t.reopenedAt = now;
   t.outcome = null; t.outcomeAt = 0; t.sentAt = 0; t.settled = null;
@@ -8394,7 +8406,8 @@ function reopenRevivedReadFirst(session, idemKey) {
  *  window that remains: a record emitted inside the file's 1-s debounce right before the attach is in neither the file
  *  nor the live stream — the orphan path (the floor, then a reading settles it) covers it. A re-attach (a bridge heal)
  *  reads the file again: every keyed record is idempotent on its record (a repeated `skipped` / `reset` / `sent` changes
- *  nothing; a repeated push writes a go the wrapper's one waiter ignores by name). → {fed, dropped} | null */
+ *  nothing; a repeated push is told no, «answered», and nothing at all where a restart revived the press with its go on
+ *  file). → {fed, dropped} | null */
 const RESET_CATCHUP_TAIL_BYTES = 512 * 1024;
 const RESET_CATCHUP_TYPES = new Set(['rate_limits_updated', 'reset_credit_sent', 'reset_credit_result']);
 function catchUpResetCreditFromBuffer(session, id) {
@@ -8456,8 +8469,8 @@ function answerReadBeforePress(session, idemKey, snap, readError = null, asks = 
   const sid = (session && session._webuiId) || '?';
   const given = !!t && (Number(t.goAt) > 0 || !!t.sentAt), other = !!(t && t.sid && session && t.sid !== session._webuiId);
   if (!t || t.sentAt || t.outcome || given || other) {
-    // …said to whoever asks — but for the press a restart revived with its go on file: the last life may not have handed that go over, and
-    // the wrapper's own «no verdict» then frees the account, where «answered» would hold it (reopenRevivedReadFirst names the case)
+    // …said to whoever asks — but for a press a restart revived and nothing re-opened: its go is on file (the last life may not have handed it
+    // over), or a newer press stands (round 563). The wrapper's own «no verdict» then ends it, where «answered» would hold it (reopenRevivedReadFirst)
     const told = asks && !(t && !other && t.revivedAt && t.outcome === 'unknown');
     const why = given || other ? 'answered' : 'closed';
     console.log(`[reset-credit] ${sid}: a read before the consume for an attempt that is ${!t ? 'not tracked' : other ? `another conversation's (${t.sid})` : t.sentAt ? 'sent already' : t.outcome ? 'already ' + t.outcome : 'told to go already'} (key ${String(idemKey).slice(0, 8)}…) — ${told ? `told not to consume (${why})` : 'no verdict written'}`);
