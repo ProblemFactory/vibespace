@@ -4021,7 +4021,7 @@ export default {
   "Not started: the conversation’s record could not be saved within {s} s because the disk is slow. Nothing is running — start it again in a moment.": "未启动：磁盘太慢，{s} 秒内没能保存这个对话的记录。没有任何东西在运行 —— 稍后再启动。",
   "Not started: the conversation’s record could not be saved ({why}). Nothing is running.": "未启动：没能保存这个对话的记录（{why}）。没有任何东西在运行。",
   "Saving the conversation’s record before starting. The disk is slow: this can take up to {s} s.": "启动前正在保存这个对话的记录。磁盘较慢：最多可能需要 {s} 秒。",
-  "An earlier Terminate of this conversation still waits for {name} to answer — this can take up to {s} s.": "这个对话之前的终止请求还在等 {name} 回应 — 最多可能需要 {s} 秒。",
+  "An earlier Terminate still waits for {name} to answer. This conversation starts after it — this can take up to {s} s.": "之前的一个终止请求还在等 {name} 回应，等它有结果再启动这个对话 — 最多可能需要 {s} 秒。",
   "Creating the session is taking unusually long — it may still be in progress; reloading the tab abandons it": "创建会话耗时异常——它可能仍在进行中；刷新此标签页会放弃它",
   "Custom OAuth client id (optional)": "自定义 OAuth client id(可选)",
   "Dial-out removed — \"{name}\" is a plain ssh machine again": "已移除拨出连接——“{name}”恢复为普通 ssh 机器",

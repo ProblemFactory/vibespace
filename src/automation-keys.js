@@ -264,8 +264,9 @@ const CODES = Object.freeze({
   write_failed: 503,
   // lane conversations-archive-verb: the target's turn is running (`force` ends it anyway) · the target has open For-you asks
   // (the answer lists their ids; `resolveAsks` closes them, after the end and before the archive) · the target is already in the sidebar's archived list ·
-  // row B-ce17: it is ended and not archived, for an ask that could not be dismissed (a decision closes by the owner's own answer alone)
-  subject_busy: 409, asks_open: 409, already_archived: 409, asks_not_dismissed: 409,
+  // row B-ce17: it is ended and not archived, for an ask that could not be dismissed (a decision closes by the owner's own answer alone) · it was started
+  // again while its archive was under way (that run stands, nothing is archived)
+  subject_busy: 409, asks_open: 409, already_archived: 409, asks_not_dismissed: 409, started_again: 409,
   // 主开发 r16687 (d): the end was refused — its machine holds no record of that process's start · could not prove it is this conversation's · did
   // not confirm the end or could not be asked, and that it is owed could not be written here: the conversation stands
   no_birth: 409, not_read: 409, not_confirmed: 409,

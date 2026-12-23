@@ -4021,7 +4021,7 @@ export default {
   "Not started: the conversation’s record could not be saved within {s} s because the disk is slow. Nothing is running — start it again in a moment.": "開始していません：ディスクが遅く、{s} 秒以内にこの会話の記録を保存できませんでした。何も動いていません。少し待ってからもう一度開始してください。",
   "Not started: the conversation’s record could not be saved ({why}). Nothing is running.": "開始していません：この会話の記録を保存できませんでした（{why}）。何も動いていません。",
   "Saving the conversation’s record before starting. The disk is slow: this can take up to {s} s.": "開始する前に、この会話の記録を保存しています。ディスクが遅いため、最大 {s} 秒かかることがあります。",
-  "An earlier Terminate of this conversation still waits for {name} to answer — this can take up to {s} s.": "この会話に対する先ほどの終了操作が {name} の応答を待っています — 最大 {s} 秒かかることがあります。",
+  "An earlier Terminate still waits for {name} to answer. This conversation starts after it — this can take up to {s} s.": "先ほどの終了操作が {name} の応答を待っています。この会話はその後に開始します — 最大 {s} 秒かかることがあります。",
   "Creating the session is taking unusually long — it may still be in progress; reloading the tab abandons it": "セッションの作成に時間がかかっています——まだ進行中の可能性があります。タブを再読み込みすると中断されます",
   "Custom OAuth client id (optional)": "カスタム OAuth client id(任意)",
   "Dial-out removed — \"{name}\" is a plain ssh machine again": "発信接続を削除しました——「{name}」は通常の ssh マシンに戻りました",

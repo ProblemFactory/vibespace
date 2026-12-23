@@ -257,6 +257,11 @@ console.log('③ THE STORE — one card per proposer (a second proposal ADDS); a
   ok(JSON.stringify(g1) === JSON.stringify([[0, 'claude:aaaa', 0, false, 'job-a:true', 1, false, true, false], [0, 'claude:aaaa', 0, false, 'job-a:true', 1, false, false, true]]),
     'A CONVERSATION THAT ENDED BY ITSELF as its end was asked is said as already ended, never as terminated; where its machine did not confirm that its program is gone, the proposer reads that too', g1);
   ok(JSON.stringify(gx) === JSON.stringify([0, 1].map(() => [1, '', 0, false, 'job-a:true', 1, true, false, false])), 'RED CONTROL (that answer not read, in a copy): «terminated» of a conversation this press did not end, whose program may still run', gx);
+  // …and one this press ended, its machine not confirming that its program is gone: terminated, with that word
+  const sure = async (ops) => { const door = ops.forDeps({ activeSessions: new Map([['sess-aaaa', { backend: 'claude', backendSessionId: 'aaaa' }]]), endSession: async (d, o) => { o.reply({ type: 'killed', sessionId: d.sessionId, resolvedId: d.sessionId, ok: true, unconfirmed: true }); } });
+    const { w, r } = await ticked({ endResult: (target, by) => door.endConversation(target, by) }), said = w.deliver.stashed.at(-1).text; w.stop(); return [r.terminated.length, r.failed.length, r.open, r.granted.length, /— terminated: Conv aaaa \(claude:aaaa; it is ended here, but its machine did not confirm that its program is gone/.test(said)]; };
+  const h1 = await sure(require(path.join(REPO, OPS))), hx = await sure(loadMutated(OPS, (src) => anchored(src, "if (!refused && a && a.type === 'killed' && a.ok && a.unconfirmed) return", "if (false) return", OPS)));
+  ok(JSON.stringify([h1, hx]) === '[[1,0,false,1,true],[1,0,false,1,false]]', 'ENDED BY THIS PRESS, its program not confirmed gone: counted as terminated, and the proposer reads that doubt; RED (not handed on, in a copy): a plain «terminated»', { h1, hx });
 }
 {
   const w = world();
@@ -628,7 +633,7 @@ console.log('④b THE BOUND DOOR — piece 7\'s REAL jobs engine (scratch): its 
         if (J2) engine._grantActs.set(J2.id, { act: {}, on: true });
         const r = await press(bw, openProps(bw)[0], { terminate: ['claude:aaaa'], wakeTicks: [{ id: J1.id, grant }, ...(J2 ? [{ id: J2.id, grant: true }] : [])] });
         st.landing = true; if (J2) engine._grantActs.delete(J2.id);
-        const out = { same: JSON.stringify([J1[G] === true, J1.wakeGrantBy || null]) === before, now: tell(J1), notBack: (r.notBack || []).map((x) => [x.id === J1.id, x.grant, /not saved|not now|nothing was changed/i.test(x.why)]), failed: r.failed.map((x) => x.failed).join(), ended: bw.ended.length, open: r.open, told: bw.deliver.stashed.at(-1).text, journal: bw.said.filter((m) => m.includes(J1.id)).length };
+        const out = { same: JSON.stringify([J1[G] === true, J1.wakeGrantBy || null]) === before, now: tell(J1), notBack: (r.notBack || []).map((x) => [x.id === J1.id, x.grant, /^the storage did not take it in time \(if it takes it late, the panel shows what holds\)$/.test(x.why)]), failed: r.failed.map((x) => x.failed).join(), ended: bw.ended.length, open: r.open, told: bw.deliver.stashed.at(-1).text, journal: bw.said.filter((m) => m.includes(J1.id)).length };
         bw.stop(); return out;
       };
       const OLD = (s0) => anchored(s0, BACK_A2, "        if (mine.length) { try { await storeWakeTicks(mine.map((x) => ({ id: x.id, grant: !x.grant })), personBy(by)); } catch { } }   /* MUTANT: the opposite of the tick */\n", 'the-opposite');
@@ -641,13 +646,25 @@ console.log('④b THE BOUND DOOR — piece 7\'s REAL jobs engine (scratch): its 
         'RED CONTROL (the opposite of the tick given back, in a copy): a grant a key had given is taken away; one NOBODY gave is made; a key\'s becomes the person\'s', fourR.map((x) => x.now));
       // somebody else sets it while the end is asked: theirs stands
       const OTHER = { kind: 'key', by: 'automation:k2', name: 'another key' }, meanwhile = async (J1, eng) => { await eng.changeWakeGrants([{ job: J1, grant: false }], { by: OTHER }); await eng.changeWakeGrants([{ job: J1, grant: true }], { by: OTHER }); };
-      const JBACK = loadMutated('src/jobs.js', (s0) => anchored(s0, "if (back && ((job[G] === true) !== (back.wrote.on === true) || !sameSetter(job.wakeGrantBy, back.wrote.by))) {", 'if (false) {', 'back-over-another'));
+      const JBACK = loadMutated('src/jobs.js', (s0) => anchored(s0, 'if (back && (!back.before || saidWas !== back.said)) {', 'if (false) {', 'back-over-another'));
       const jb = new JBACK.JobManager({ dataDir: fs.mkdtempSync(path.join(scratch, 'jobs-back-')), broadcast() { }, log() { }, notifyUser() { return { ok: true }; }, deliverToConversation: async () => ({ ok: true }), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true });
       hush(() => jb.init()); for (const t of jb._timers || []) clearInterval(t);
       standIn(jb);
       const mv = await backRun('moved', { grant: true, during: meanwhile }), mvR = await backRun('moved red', { grant: true, during: meanwhile }, null, jb);
       ok(mv.now.on && mv.now.by === 'another key' && !mv.notBack.length && !mvR.now.on, '…and one somebody else set while the end was asked stays theirs; RED (not looked at, in a copy of the engine): it is taken away', { mv: mv.now, red: mvR.now });
       try { jb.shutdown(); } catch { }
+      // …and one who only asked for what this press had just written has chosen it too: a key's own «no» over the press's withdrawal, a key's «yes» over its tick
+      const sayNo = async (J1, eng) => { await eng.changeWakeGrants([{ job: J1, grant: false }], { by: OTHER }); }, sayYes = async (J1, eng) => { await eng.changeWakeGrants([{ job: J1, grant: true }], { by: OTHER }); };
+      const JSAME = loadMutated('src/jobs.js', (s0) => anchored(anchored(s0, "        if (!back) this._grantSaid.set(job, ++this._grantSeq);   // a word that changes nothing counts too\n", '', 'same-value-unheard'), "        const after = { on, by: job.wakeGrantBy || null };\n", "        if (!back) this._grantSaid.set(job, ++this._grantSeq);\n        const after = { on, by: job.wakeGrantBy || null };\n", 'only-a-change-heard'));
+      const js = new JSAME.JobManager({ dataDir: fs.mkdtempSync(path.join(scratch, 'jobs-same-')), broadcast() { }, log() { }, notifyUser() { return { ok: true }; }, deliverToConversation: async () => ({ ok: true }), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true });
+      hush(() => js.init()); for (const t of js._timers || []) clearInterval(t);
+      standIn(js);
+      const same = []; for (const eng of [jm, js]) { const no = await backRun('same no', { had: true, grant: false, during: sayNo }, null, eng), yes = await backRun('same yes', { grant: true, during: sayYes }, null, eng); same.push([no.now.on, yes.now.on, no.notBack.length + yes.notBack.length]); }
+      ok(JSON.stringify(same) === '[[false,true,0],[true,false,0]]', '…also where that word changed nothing: a «no» stays no (no wake nobody wants), a «yes» stays yes; RED (only a change counts, in a copy of the engine): the grant comes back against the newest «no», and goes against the newest «yes»', same);
+      try { js.shutdown(); } catch { }
+      // an end that THROWS is a failed one: said on its row, its ticks back, and the other rows of the press go on
+      const broke = await backRun('broke', { grant: true, during: () => { throw new Error('made up'); } });
+      ok(broke.same && broke.failed === 'failed' && broke.open && !broke.notBack.length && /the end failed: Conv aaaa \(claude:aaaa; failed: the end broke; terminate it again\)/.test(broke.told), 'AN END THAT THROWS is said as a failed one, its card stays open and its ticks go back', broke);
       // a give-back that does not land is SAID: to the person (the press\'s answer), to the proposer, in the journal
       const stuck = () => { st.landing = false; }, nb = await backRun('stuck', { grant: true, during: stuck }), nbR = await backRun('stuck red', { grant: true, during: stuck }, OLD);
       ok(JSON.stringify(nb.notBack) === '[[true,true,true]]' && nb.now.on && nb.journal === 1 && /not ended, and what the person ticked for its jobs could not be put back: \S+ \(\S+; it may wake it after an end; /.test(nb.told) && nbR.now.on && !nbR.notBack.length && nbR.journal === 0 && !/put back/.test(nbR.told),

@@ -113,11 +113,12 @@ function answerText({ terminated = [], kept = [], changed = [], failed = [], end
   const list = (a) => a.map((r) => `${r.name || r.key} (${r.key})`).join(', ');
   const jobs = (a) => a.map((r) => `${r.name || r.id} (${r.id})`).join(', ');
   const parts = [];
-  if (terminated.length) parts.push(`terminated: ${list(terminated)}`);
+  const doubted = (a) => a.map((r) => `${r.name || r.key} (${r.key}${r.why ? `; ${r.why}` : ''})`).join(', ');   // row B-ce17 (d): `why` = that its program is gone was not confirmed
+  if (terminated.length) parts.push(`terminated: ${doubted(terminated)}`);
   if (kept.length) parts.push(`kept: ${list(kept)}`);
   if (changed.length) parts.push(`not ended — something started in it after the card was drawn: ${list(changed)}`);
   if (failed.length) parts.push(`not ended — the end failed: ${failed.map((r) => `${r.name || r.key} (${r.key}; ${r.failed || 'failed'}${r.why ? `: ${r.why}` : ''})`).join(', ')}`);   // B-f276 (r5074 (2)): a held engine's own words
-  if (ended.length) parts.push(`already ended: ${ended.map((r) => `${r.name || r.key} (${r.key}${r.why ? `; ${r.why}` : ''})`).join(', ')}`);   // row B-ce17 (d): `why` = that its program is gone was not confirmed
+  if (ended.length) parts.push(`already ended: ${doubted(ended)}`);
   if (granted.length) parts.push(`its jobs that may now wake it after the end: ${jobs(granted)}`);
   if (withdrawn.length) parts.push(`its jobs that may no longer wake it: ${jobs(withdrawn)}`);
   if (notBack.length) parts.push(`not ended, and what the person ticked for its jobs could not be put back: ${notBack.map((r) => `${r.name || r.id} (${r.id}; it ${r.grant ? 'may' : 'may not'} wake it after an end; ${r.why || 'failed'})`).join(', ')}`);   // row B-ce17 (a)

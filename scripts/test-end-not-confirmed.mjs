@@ -8,8 +8,8 @@
 //      RED: without the wait the new window takes the program, and the late end ends it there; or a second program is started beside it
 //   ② NO ORDER IS WRITTEN FOR A PROGRAM A NEW WINDOW HOLDS, and once that window goes nothing is asked of it (RED: the order of the earlier end ends it)
 //   ③ a refusal that comes while its terminal is still going: told by its name, the row goes a moment later, and nobody waits for good
-//   ④ «not found» says with it that the program is not confirmed gone: to an automation key and to the press of a For-you proposal
-//   ⑤ a chat this machine's own agent holds: an end that is not confirmed is said to the person, once
+//   ④ «not found», and «ended» where the row stood, say with it that the program is not confirmed gone: to an automation key and to the press of a proposal
+//   ⑤ a chat this machine's own agent holds: an end that is not confirmed, or refused at the second ask, is said to the person, once
 import './scratch.mjs';   // FIRST (§113): the re-home before any of this suite's code
 import { REPO, activeSessions, cleared, conv, copies, doorOf, hub, quietly, require, sleep, until } from './lib/conversation-end-hub.mjs';
 import fs from 'node:fs';
@@ -85,7 +85,7 @@ const GONE = [[false, 'not-found', false], [false, 'not-found', false]], UNSURE 
 const leaves = async ({ out, r, X, m, files }) => { const before = m.asked.length; out.owedUnder = files(); activeSessions.delete(r.id); await X.settle(FAR.id); out.after = m.asked.slice(before).join(); out.aliveAfter = m.alive.size > 0; };
 
 const [ended, paid, still, silent, refused, bound, noid, rEnded, rNoid, rOwed] = await Promise.all([
-  scene('ended', { answers: ['ENDED'] }), scene('paid', { answers: [null, 'ENDED'] }), scene('still', { answers: [`ALIVE ${LEFT}`, `ALIVE ${LEFT}`] }), scene('silent', { answers: [null, null] }), scene('refused', { answers: [`NOBIRTH ${RUNS}`], then: leaves }),
+  scene('ended', { answers: ['ENDED'] }), scene('paid', { answers: [null, 'ENDED'], then: leaves }), scene('still', { answers: [`ALIVE ${LEFT}`, `ALIVE ${LEFT}`] }), scene('silent', { answers: [null, null] }), scene('refused', { answers: [`NOBIRTH ${RUNS}`], then: leaves }),
   scene('bound', { answers: ['ENDED'], endMs: 60, late: true }), scene('noid', { answers: ['ENDED'], as: 'NOID' }),
   scene('red-ended', { answers: ['ENDED'], lib: NOWAIT }), scene('red-noid', { answers: ['ENDED'], as: 'NOID', lib: NOWAIT, late: true }), scene('red-owed', { answers: [null, 'ENDED'], lib: NOWAIT, late: true, then: leaves }),
 ]);
@@ -103,13 +103,13 @@ ok(rNoid.formed && rNoid.early && rNoid.started && rNoid.asked === 'stop,find', 
 {
   const h = hub('two', 0), m = machineOf({ answers: [] }), X = DH.create({ rootDir: h.root, hosts: m.hosts, bridge: {}, activeSessions, locksOf: () => '', retryMs: 1e6, log() { } }), over = []; m.alive.set('h-two', RUNS);
   const out = () => { X.ending('h-two', () => new Promise((res) => { over.push(res); })); }; out();
-  const r = await X.find(FAR.id, 'conv-1', { onWait: () => { out(); over[0](); } }); over[1](); await sleep(0); const after = await X.find(FAR.id, 'conv-1', {});
+  const r = await X.find(FAR.id, 'conv-1', { onWait: (ms) => { if (ms) { out(); over[0](); } } }); over[1](); await sleep(0); const after = await X.find(FAR.id, 'conv-1', {});
   ok(J(r) === J({ mayWrite: RUNS }) && J(after) === '{"sid":"h-two"}' && m.asked.join() === 'find,find,find', '① the end is over and another one is out by then: not waited for a second time; the program is named and nothing is started (both over: it is met)', { r, after, asked: m.asked });
 }
 
 console.log('\n— ② no order for a program a new window holds');
-ok(refused.owedUnder === 0 && refused.after === '' && refused.aliveAfter === true, '② the program the Resume met again: nothing is owed for it while that window holds it, and when the window goes by itself nothing is asked of it', { owed: refused.owedUnder, asked: refused.after, alive: refused.aliveAfter });
-ok(rOwed.formed && rOwed.met && rOwed.owedUnder === 1 && rOwed.after === 'stop' && rOwed.aliveAfter === false, '② RED (without the wait): the earlier end\'s order is written for a program the new window holds, and ends it when that window goes', { owed: rOwed.owedUnder, asked: rOwed.after, alive: rOwed.aliveAfter });
+ok(formed(paid) && !paid.met && paid.owedUnder === 0 && paid.after === '' && refused.met && refused.owedUnder === 0 && refused.after === '' && refused.aliveAfter === true, '② the order of an end that got no answer is paid before the new window is there, and that window holds another program; a program the Resume met again has no order. When either window goes, nothing is asked of that machine', [paid, refused].map((o) => ({ met: o.met, owed: o.owedUnder, asked: o.after, alive: o.aliveAfter })));
+ok(rOwed.formed && rOwed.met && rOwed.owedUnder === 1 && rOwed.after === 'stop' && rOwed.aliveAfter === false, '② RED (the same answers, without the wait): the earlier end\'s order is written for a program the new window holds, and ends it when that window goes', { owed: rOwed.owedUnder, asked: rOwed.after, alive: rOwed.aliveAfter });
 
 console.log('\n— ③ a refusal that comes while its terminal is still going');
 {
@@ -126,30 +126,35 @@ console.log('\n— ③ a refusal that comes while its terminal is still going');
 console.log('\n— ④ «not found» with its true words');
 {
   const KEY = { kind: 'automation', key: 'k-made-up' }, PRESS = { kind: 'human', proposedBy: { key: 'claude:p0p0', name: 'Manager' } }, ANSWERS = [{ ok: true }, { ok: false, why: 'unprovable' }, { ok: null, why: 'no-answer' }];
-  /** a chat on another machine goes by itself while its agent is asked; each `answer` is what that agent then says → [its code, said as not confirmed, the words say so] */
-  const told = async (tag, by, ws) => { const out = []; for (const [i, answer] of ANSWERS.entries()) {
-    const h = hub(`${tag}-${i}`, 0), d = doorOf(h, ws, { far: { answer } }), c = conv(h, { far: true }), back = quietly(h); d.far.gate = async () => { await sleep(5); activeSessions.delete(c.id); };
+  /** a chat on another machine goes by itself (`goes` false: its row stands) while its agent is asked; each `answer` is what that agent then says → [its code, said as not confirmed, the words say so] */
+  const told = async (tag, by, ws, { cases = ANSWERS, goes = true } = {}) => { const out = []; for (const [i, answer] of cases.entries()) {
+    const h = hub(`${tag}-${i}`, 0), d = doorOf(h, ws, { far: { answer } }), c = conv(h, { far: true }), back = quietly(h); d.far.gate = async () => { await sleep(5); if (goes) activeSessions.delete(c.id); };
     try { const r = await d.ops.endConversation({ webuiId: c.id, sessionId: c.id }, by); out.push([(r && r.code) || null, !!r && r.unconfirmed === true, /may still run/.test((r && r.why) || '')]); } finally { activeSessions.delete(c.id); back(); }
   } return out; };
   const TRUE = [['not_found', false, false], ['not_found', true, true], ['not_found', true, true]], ops = (edit, tag) => wsCopy([["const ConversationOps = require('./server/conversation-ops.js');", `const ConversationOps = require(${J(opsCopy([edit], tag))});`]], `${tag}-ws`);
   const k = await told('key', KEY), p = await told('press', PRESS), px = await told('press-red', PRESS, ops(['endRefusedOf(a, eid) || endGoneOf(a, eid);', 'endRefusedOf(a, eid);'], 'gone-unread'));   // stale-pins: kept — the RED
-  const wx = await told('doubt-red', KEY, wsCopy([['{ unsure = true; if (asker) ', '{ if (asker) '], ["'not-read', ...(rowGone() ? { unconfirmed: true } : {}) };", "'not-read' };"]], 'doubt-unsaid'));
+  const wx = await told('doubt-red', KEY, wsCopy([['{ unsure = true; if (rowGone() && asker) ', '{ if (rowGone() && asker) '], ["'not-read', ...(rowGone() ? { unconfirmed: true } : {}) };", "'not-read' };"]], 'doubt-unsaid'));
   ok(J(k) === J(TRUE) && J(p) === J(TRUE), '④ a conversation that ended by itself as its end was asked: an automation key, and the press of a For-you proposal, hear «not found», with it that its program is not confirmed gone where its machine refused or gave no answer', { k, p });
   ok(J(px.map((x) => x[0])) === '[null,null,null]', '④ RED (not read for the press): it hears nothing, which its card counts as ended', px);
   ok(J(wx) === J(TRUE.map(() => ['not_found', false, false])), '④ RED (the doubt not handed on): «it had ended», and that its program may still run is told to nobody', wx);
+  // its row stands, so this press ends it: «ended», and beside it that its machine did not confirm that the program is gone
+  const STANDS = { cases: [{ ok: true }, { ok: null, why: 'no-answer' }], goes: false }, DONE = [[null, false, false], [null, true, true]], ks = await told('key-stands', KEY, undefined, STANDS), ps = await told('press-stands', PRESS, undefined, STANDS);
+  const sx = await told('stands-red', KEY, wsCopy([['resolvedId: data.sessionId, ok: true, ...doubt }); } catch {}', 'resolvedId: data.sessionId, ok: true }); } catch {}']], 'stands-unsaid'), STANDS);   // stale-pins: kept — the RED
+  ok(J(ks) === J(DONE) && J(ps) === J(DONE), '④ …and one whose row stood is ended by it, said with the same doubt where its machine gave no answer', { ks, ps });
+  ok(J(sx) === J(DONE.map(() => [null, false, false])), '④ RED (the doubt not handed on there): a plain «ended» of a program that may still run', sx);
 }
 
 console.log('\n— ⑤ a chat this machine\'s own agent holds');
 {
-  const NO = { ok: null, why: 'no-answer' }, CASES = [['gone, no answer', NO, true, 3000], ['gone, the link lost', 'throws', true, 3000], ['its row stands, no answer', NO, false, 3000], ['its row stands, the link lost', 'throws', false, 3000], ['an older agent, which never answers a stop', { ok: null }, false, 60], ['ended', { ok: true }, false, 60]];   // …and how long that word is waited for
-  const chats = async (tag, ws) => { const out = []; for (const [i, [, answer, goes, ms]] of CASES.entries()) {
-    const h = hub(`${tag}-${i}`, 0), d = doorOf(h, ws, { far: { answer: answer === 'throws' ? null : answer } }), c = conv(h, { pipe: true }), back = quietly(h);
-    d.far.gate = async () => { await sleep(5); if (goes) activeSessions.delete(c.id); if (answer === 'throws') throw new Error('the link is lost'); };
-    try { for (let j = 0; j < 2; j++) d.press(c.id, { press: 'abcd1234' }); await until(() => d.all(c.id, 'killed').length > 1, 5000); await until(() => saidOf(h).length > 0, ws ? 60 : ms); await sleep(20); out.push([d.all(c.id, 'killed').map((x) => x.m.ok).join(), saidOf(h).join()]); } finally { activeSessions.delete(c.id); back(); }
+  const NO = { ok: null, why: 'no-answer' }, NEVER = { ok: false, why: 'unprovable' }, CASES = [['gone, no answer', NO, true, 3000], ['gone, the link lost', 'throws', true, 3000], ['its row stands, no answer', NO, false, 3000], ['its row stands, the link lost', 'throws', false, 3000], ['an older agent, which never answers a stop', { ok: null }, false, 60], ['ended', { ok: true }, false, 60], ['its row stands, the link lost, then refused (no birth on its record)', 'throws', false, 3000, NEVER]];   // …and how long that word is waited for; the answer to a second ask
+  const chats = async (tag, ws) => { const out = []; for (const [i, [, answer, goes, ms, second = null]] of CASES.entries()) {
+    const h = hub(`${tag}-${i}`, 0), d = doorOf(h, ws, { far: { answer: answer === 'throws' ? second : answer } }), c = conv(h, { pipe: true }), back = quietly(h);
+    d.far.gate = async () => { await sleep(5); if (goes) activeSessions.delete(c.id); if (answer === 'throws' && !(second && d.far.asks > 1)) throw new Error('the link is lost'); };
+    try { for (let j = 0; j < 2; j++) d.press(c.id, { press: 'abcd1234' }); await until(() => d.all(c.id, 'killed').length > 1, 5000); await until(() => saidOf(h).length > 0, ws ? 60 : ms); await sleep(20); out.push([d.all(c.id, 'killed').map((x) => x.m.ok).join(), saidOf(h).map((k) => k.split(':').slice(0, 2).join(':')).join()]); } finally { activeSessions.delete(c.id); back(); }
   } return out; };
-  const ONCE = 'kill-unconfirmed:local', TOLD = [['false,false', ONCE], ['false,false', ONCE], ['true,true', ONCE], ['true,true', ONCE], ['true,true', ''], ['true,true', '']];
-  const c1 = await chats('own'), cx = await chats('own-red', wsCopy([["if (PI.killAnswerOutcome(a) === 'unconfirmed') notifyKillUnconfirmed('this machine'", "if (false) notifyKillUnconfirmed('this machine'"], ['if (asker) notifyKillUnconfirmed(where, ', 'if (asker && pre.host) notifyKillUnconfirmed(where, ']], 'own-unsaid'));
-  ok(J(c1) === J(TOLD), '⑤ no answer, or the link lost, with its row there or gone meanwhile: the person hears once that the end is not confirmed; of an older agent, or one that ended it, nothing', CASES.map(([what], i) => [what, ...c1[i]]));
+  const ONCE = 'kill-unconfirmed:local', TOLD = [['false,false', ONCE], ['false,false', ONCE], ['true,true', ONCE], ['true,true', ONCE], ['true,true', ''], ['true,true', ''], ['true,true', 'kill-no-birth:local']];
+  const c1 = await chats('own'), cx = await chats('own-red', wsCopy([["else if (o !== 'stopped') notifyKillUnconfirmed('this machine'", "else if (false) notifyKillUnconfirmed('this machine'"], ["if (o === 'no-birth') notifyKillNoBirth(", 'if (false) notifyKillNoBirth('], ['if (rowGone() && asker) notifyKillUnconfirmed(where, ', 'if (rowGone() && asker && pre.host) notifyKillUnconfirmed(where, ']], 'own-unsaid'));
+  ok(J(c1) === J(TOLD), '⑤ no answer, or the link lost, with its row there or gone meanwhile: the person hears once that the end is not confirmed; of an older agent, or one that ended it, nothing; refused at the second ask, that it was refused', CASES.map(([what], i) => [what, ...c1[i]]));
   ok(J(cx) === J(TOLD.map(([a]) => [a, ''])), '⑤ RED (this machine left out, as it was): nobody hears it', cx);
 }
 cleared();

@@ -49,7 +49,7 @@ const SLOW_RETRY_MS = 6 * 60 * 60 * 1000;
 const KEEP_GONE_MS = 30 * 24 * 60 * 60 * 1000;   // how long, from the day it was owed, an end is kept whose machine this hub no longer has (主开发 r15188)
 const LEAVE_MS = 15000, LEAVE_AT_ONCE = 6;   // a machine's removal waits this long in all for the ends it asks for, so many at a time (one stop takes up to 7 s there, and what a gone agent left beside it 3 to 5 s more)
 const ROADS_MS = 45000;   // how long a Resume waits for this start to say which windows it brings back: past the roads' own bound (boot-restore.js, 30 s)
-const END_MS = 30000;   // how long a Resume waits for an end that is out for the program it found (`ending`): past that ask's own bound (8 s to connect, 20 s to answer) and the write of what it owes
+const END_MS = 30000;   // how long a Resume waits for an end that is out for the program it found (`ending`): past that ask's own bound (8 s to connect, 20 s to answer) and the write of what it owes. (An end by an automation key on a machine whose Hub automation asks the person first may be out for longer: that Resume starts nothing, and is pressed again)
 const UPKEEP = BY_LEFT;   // no person asked: a machine whose Hub automation asks first shows the person this very end (src/hub-act-policy.js), and it waits
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
 const NO_SHELL_KEY = i18nKey('this needs a POSIX shell ({shell}), and this Windows machine has none — not available on Windows machines without one yet');   // src/agentd/client.js noShellError's own sentence
@@ -460,7 +460,7 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
    * very account is met again), and a program of THIS hub that no window holds and whose conversation nobody can tell — it may be this one;
    * such a one of another hub is left. One a live window holds is neither ended nor started beside.
    * A HOLDER WHOSE END IS STILL OUT (`ending`; its window went by itself meanwhile) is waited for, then all of it is asked again: ended ⇒ a start;
-   * owed ⇒ as every one owed, above; refused by the machine ⇒ met again. `onWait(ms)`: told as that wait begins, with its bound. Over the bound, or
+   * owed ⇒ as every one owed, above; refused by the machine ⇒ met again. `onWait(ms)`: told as that wait begins, with its bound, and with 0 as it is over. Over the bound, or
    * another one out by then: it may write, and nothing is started. No order is written for a holder a new window holds.
    */
   async function find(hostId, conversationId, { by = 'system:spawn', backend = 'claude', account = null, waited = false, onWait = null, settled = false } = {}) {
@@ -485,8 +485,9 @@ function create({ rootDir, hosts, activeSessions, bridge = null, terminalOnly = 
       if (outOf.length) {
         if (settled) return mayWrite(outOf[0]);
         log(`${outOf.join(', ')}: its end was asked for and is not answered yet: the Resume of ${String(conversationId).slice(0, 8)} waits for it`);
-        try { onWait?.(endMs); } catch { }
-        let t = null; const late = await Promise.race([Promise.all(outOf.map((sid) => asking.get(sid))).then(() => false), new Promise((res) => { t = setTimeout(() => res(true), endMs); t.unref?.(); })]); clearTimeout(t);
+        let t = null; const outs = outOf.map((sid) => asking.get(sid)); try { onWait?.(endMs); } catch { }
+        const late = await Promise.race([Promise.all(outs).then(() => false), new Promise((res) => { t = setTimeout(() => res(true), endMs); t.unref?.(); })]); clearTimeout(t);
+        try { onWait?.(0); } catch { }
         return late ? mayWrite(outOf[0]) : await again({ settled: true });
       }
       const way = await onTheWay();
