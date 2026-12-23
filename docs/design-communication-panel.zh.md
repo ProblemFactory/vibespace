@@ -3539,14 +3539,14 @@ owner 看 2.369.185 (聚合 IM) 时的两句话, 原文:
 
 ### 23.2 "要紧"的规则
 
-一个会话出现在第一屏 (注意力列表), 当且仅当下列任一成立 (PURE `src/lib/channel-focus.js` `statusTag` ≠ null):
+一个会话出现在第一屏 (注意力列表), 当且仅当下列任一成立 (PURE `src/lib/channel-focus.js` `listingTag` ≠ null — 即 `statusTag` (画出来的行戴的 tag) 去掉「一部分」, 见 23.5):
 
 | 事实 | 来源 (rowView 的 `outbox` / `assignment` / `touch`) | 时间窗 |
 |---|---|---|
 | agent 的草稿等你批准, 或一次发送结果未知 | outbox.awaiting / outbox.unknown | — |
 | **单独**交给了 agent / Task Group (会话粒度 —— 它自己的指派) | assignment, `source: 'conversation'` | — |
 | 按规则或整个账号交出去, **且**这次交接已经作用到它: 一次唤醒**真的送达**了 agent (`touch.wake.ok === true`, lane ≠ `none`), 或它的唤醒被暂存 (琥珀) | assignment `source: 'pattern' / 'account'` + `touch.wake` / 暂存 | 送达: 24 h, 边界不含; 暂存: 7 天 |
-| 有 agent 读过它 | `agentReads` (agent 路由的 readFor 盖章: 谁、何时、读到哪一条) | 24 h, 边界**不含** |
+| 有 agent 读过它 | `agentReads` (每个把会话内容交给 agent 的入口都盖章: 谁、何时、读到哪一条; 见 23.5) | 24 h, 边界**不含** |
 | 一次唤醒被暂存 | pending > 0 (**摘要**通知在自己的窗口还开着时攒下的命中不算 —— 那就是摘要本身; R3 × R4 接缝, 2.369.191: PURE `heldPending` 读 `touch.pendingFor` + 行上 R4 的 `watchers`, 窗口边界不含)、最后一次唤醒 lane `none` 未送达、或最后一次拒绝晚于最后一次唤醒 (**暂存到下一轮不算**) | 7 天 (唤醒台账自己的窗) |
 | 你在里面回复过 | `selfAt` = vendor 标成你的消息 (`isSelf`) 或你自己从这里发出的 | 24 h, 边界不含 |
 
@@ -3568,7 +3568,7 @@ owner 看 2.369.185 (聚合 IM) 时的两句话, 原文:
 | held | last wake held | 上次唤醒被暂存 | 前回の起動は保留 | 没送到 |
 | replied | replied 3h ago | 你3小时前回复过 | 3時間前に返信済み | 事实 |
 
-`read` 与 `new-since-read` 是**同一个事实**按"读之后有没有新消息" (`lastAt > upTo`) 拆开, 永不竞争。assigned 高于 held, 所以被暂存的唤醒骑在 "→ Agent" 上 (琥珀) 而不是被它藏掉。tag 在第 2 行 (所有宽度下都在标题**下面**) 占来源 chip 的位置 (来源进 tooltip); agent 名字是单独一段 (`.chan-tag-who`, i18n 普查的数据路径), 空间不够时它让, 词永远完整 —— 宽度预算在词里: 第 2 行的 75 %、给名字留 ≥ 18 px, en/zh/ja × 本机字体与 DejaVu Sans 实测 (test-channels-e2e ⑰)。
+`read` 与 `new-since-read` 是**同一个事实**按"读之后有没有新消息" (`lastAt > upTo`) 拆开, 永不竞争。只拿到**一部分**内容的 agent (23.5) 用同样的字, `part: true`, 排在所有 tag 之后, tooltip 说"拿到了这个会话里的消息"。只有一部分时**从不让会话上榜**: 它只是已经因为别的理由上榜的那一行上的 tag (一次搜索可以给出两百个会话里的消息)。assigned 高于 held, 所以被暂存的唤醒骑在 "→ Agent" 上 (琥珀) 而不是被它藏掉。tag 在第 2 行 (所有宽度下都在标题**下面**) 占来源 chip 的位置 (来源进 tooltip); agent 名字是单独一段 (`.chan-tag-who`, i18n 普查的数据路径), 空间不够时它让, 词永远完整 —— 宽度预算在词里: 第 2 行的 75 %、给名字留 ≥ 18 px, en/zh/ja × 本机字体与 DejaVu Sans 实测 (test-channels-e2e ⑰)。
 
 ### 23.4 表头、全部、搜索
 
@@ -3576,7 +3576,7 @@ owner 看 2.369.185 (聚合 IM) 时的两句话, 原文:
 
 ### 23.5 服务器补的事实 (都走 rowView 的 `touch`, 没碰过的行 `touch: null`)
 
-- `agentReads` (≤ 5 个主体, 最新在前) 由 **agent 路由的 readFor** 在 reach 检查**之后**盖 (隐藏的读 = 统一 not-found, 不留痕), 同一主体同一尾巴 60 s 内不重盖 (agent 的读循环不是广播循环), 走索引唯一的门 (去抖落盘), 一次 partial 广播只带这一行。
+- `agentReads` (≤ 5 个主体, 最新在前; 最近一次读最新一页的那行不会被「一部分」挤掉) 由**每个把会话内容交给 agent 的入口**盖 (2026-12-22 起; 之前只有读最新一页才盖): 最新一页、更早的一页、一个话题、某条消息前后、搜索 (这一页结果里有命中的会话, 别的不盖)、附件、真的送达的唤醒或摘要 (摘要只盖正文里出现的会话, 只被数到的不盖)、通知留到下一轮的话被 agent 取走时。读最新一页才移动「读到哪」(`upTo`); 其余都算**一部分**: 它的 tag 排在最后, 不遮住任何东西。都在 reach 检查**之后**盖 (隐藏的读 = 统一 not-found, 不留痕), 同一主体同一尾巴 60 s 内不重盖 (agent 的读循环不是广播循环), 走索引唯一的门 (去抖落盘), 一次 partial 广播只带这一行。
 - 唤醒台账条目多带 `name` (唤醒到了谁)。
 - `pendingFor` (2.369.191, R3 × R4 接缝) = 按主体分的待发命中 `[{p, n, oldest}]` (`p` = 通知者的 `kind:id`, `null` = 旧的无标记命中; 带标记的省略也计入); `pending` 仍是总数。
 - `selfAt`: 摄入 / 推送时从 `isSelf` 记录盖; outbox 里你自己起草并已发出的提案也算 (vendor 回显之前); 启动后对最近两天活跃、从没盖过的行, 从日志尾巴推导一次 (`healSelfAt`, 一轮事件循环一个会话, 盖 0 的不再读)。

@@ -7252,6 +7252,7 @@ export default {
   "Handed to {agent} with the whole account": "整个账号已交给 {agent}",
   "Handed to {agent} by a rule that matches it": "按匹配它的规则交给了 {agent}",
   "{agent} read this conversation {ago}": "{agent} {ago}读过这个会话",
+  "{agent} was given messages of this conversation {ago}": "{agent} {ago}拿到了这个会话里的消息",
   "New messages arrived after {agent} read this conversation ({ago})": "{agent} 读过这个会话之后（{ago}）又有新消息",
   "A wake for this conversation is held — its messages wait for the agent's next turn": "这个会话的一次唤醒被暂存 —— 消息等 agent 的下一轮再送达",
   "You wrote in this conversation {ago}": "你{ago}在这个会话里发过消息",

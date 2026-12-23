@@ -588,7 +588,7 @@ export function statusTagParts(tag, { now = Date.now(), t = tDevice } = {}) {
       const grain = tag.grain === 'account' ? t('Handed to {agent} with the whole account', { agent: who }) : tag.grain === 'pattern' ? t('Handed to {agent} by a rule that matches it', { agent: who }) : t('Handed to {agent}', { agent: who });
       return { ...around(t('→ {agent}', { agent: WHO }), who), tone: tag.held ? 'warn' : 'neutral', icon: tag.held ? 'alert' : null, title: tag.held ? `${grain} · ${t('last wake held')}` : grain };
     }
-    case 'read': return { ...around(t('{agent} read {ago}', { agent: WHO, ago: agoText(tag.at) }), who), tone: 'neutral', icon: null, title: t('{agent} read this conversation {ago}', { agent: who, ago: agoText(tag.at) }) };
+    case 'read': return { ...around(t('{agent} read {ago}', { agent: WHO, ago: agoText(tag.at) }), who), tone: 'neutral', icon: null, title: tag.part ? t('{agent} was given messages of this conversation {ago}', { agent: who, ago: agoText(tag.at) }) : t('{agent} read this conversation {ago}', { agent: who, ago: agoText(tag.at) }) };   // B-574d's read mark: a search hit, a thread, an attachment, a watch
     case 'new-since-read': return { ...around(t('New since {agent}', { agent: WHO }), who), tone: 'attn', icon: null, title: t('New messages arrived after {agent} read this conversation ({ago})', { agent: who, ago: agoText(tag.at) }) };
     case 'held': return { ...around(t('last wake held'), ''), tone: 'warn', icon: 'alert', title: t('A wake for this conversation is held — its messages wait for the agent\'s next turn') };
     // lane lark-search-poll (owner decision 1): a single chat with unread messages — "单聊 · N 条新消息" (the tag's WIDTH

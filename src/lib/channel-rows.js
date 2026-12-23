@@ -3,7 +3,7 @@
 // (GET /api/channels: the attention rows, each account's newest, the counts) and every other row by key from ONE
 // paged route (GET /api/channels/rows); this store is what the panel draws from.
 //
-// PURE — DOM-free, fetch-free, word-free; imports only the shared PURE rule (src/channel-focus.js: statusTag, the
+// PURE — DOM-free, fetch-free, word-free; imports only the shared PURE rule (src/channel-focus.js: listingTag, the
 // page order, the filter's rule) so the store, the panel and the server cannot disagree. The panel fetches; the
 // store decides.
 //
@@ -20,12 +20,12 @@
 //                                 answers the stale lists' names (the panel re-reads the one on screen, ≤ 200 rows)
 //   applyPage(store, name, page)  appends keyed rows (or replaces, a re-read), moves the cursor
 //   applyBroadcast(store, d, now) a PARTIAL broadcast's rule for a row the client never loaded: TAKEN when it now
-//                                 wears a tag, or when it sorts INSIDE the loaded range of a list it belongs to (a new
+//                                 wears a tag that lists it, or when it sorts INSIDE the loaded range of a list it belongs to (a new
 //                                 message moves a chat to the top of All and of its account); otherwise dropped — it
 //                                 arrives by paging, and the counts (kept facts on every broadcast) include it. A held
 //                                 row that lost its tag and belongs to no list leaves; a row of an account that is gone
 //                                 leaves (the old mergeDigest rule).
-import { statusTag, pageOrder, pageCursor, afterCursor, textMatches, PAGE_ROWS, PAGE_MAX } from '../channel-focus.js';
+import { listingTag, pageOrder, pageCursor, afterCursor, textMatches, PAGE_ROWS, PAGE_MAX } from '../channel-focus.js';
 
 /** All's "Show more" reads this many; an account's "Show more" reads PAGE_ACCOUNT (design 008 §2). */
 export const PAGE_ALL = PAGE_ROWS;
@@ -73,7 +73,7 @@ function belongs(l, r, adapters) {
 /** Does row `r` sit on the ATTENTION list (a listed row of an account the first screen lists, wearing a tag)? */
 function attends(r, adapters, now) {
   const a = adapters.get(r.adapterId);
-  return !!(a && !a.builtin && !r.unlisted && statusTag(r, now));
+  return !!(a && !a.builtin && !r.unlisted && listingTag(r, now));
 }
 const metaOf = (d) => { const { conversations, heads, ...meta } = d || {}; return meta; };
 const totalOf = (store, l) => {

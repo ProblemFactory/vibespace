@@ -4400,14 +4400,14 @@ The record → on-demand fetch → cache → our own route chain existed since 2
 
 ### 23.2 The "matters" rule
 
-A conversation is on the first screen (the attention list) exactly when one of these holds (PURE `src/lib/channel-focus.js`: `statusTag` ≠ null):
+A conversation is on the first screen (the attention list) exactly when one of these holds (PURE `src/lib/channel-focus.js`: `listingTag` ≠ null — `statusTag`, the tag a drawn row wears, without a part: 23.5):
 
 | Fact | Source (rowView's `outbox` / `assignment` / `touch`) | Window |
 |---|---|---|
 | an agent's draft awaits your approval, or a send's outcome is unknown | outbox.awaiting / outbox.unknown | — |
 | handed to an agent / a Task Group ON ITS OWN (the conversation grain — its own assignment) | the assignment, `source: 'conversation'` | — |
 | handed over by a rule or with its whole account, AND that hand-over acted on it: a wake was DELIVERED to the agent (`touch.wake.ok === true`, a lane other than `none`), or its wake is held (amber) | the assignment `source: 'pattern' / 'account'` + `touch.wake` / held | delivered: 24 h, edge exclusive; held: 7 days |
-| an agent read it | `agentReads` (stamped by the agent route's readFor: who, when, up to which record) | 24 h, edge EXCLUSIVE |
+| an agent read it | `agentReads` (stamped by every door that hands an agent its content: who, when, up to which record; 23.5) | 24 h, edge EXCLUSIVE |
 | a wake for it is held | any of: hits pending (except a DIGEST watcher's hits inside its open window — they are the digest, not held: the R3 × R4 seam, 2.369.191, PURE `heldPending` over `touch.pendingFor` + the row's R4 `watchers`, the window's edge exclusive); the last wake went nowhere (lane `none`); the last refusal is newer than the last wake. A wake stashed for the agent's next turn is NOT held | 7 days (the wake ledger's own) |
 | you replied in it | `selfAt` = a record the vendor marks as yours (`isSelf`), or your own send from here | 24 h, edge exclusive |
 
@@ -4430,6 +4430,7 @@ Non-archived agent groups are always listed (your explicit act, D1). The order i
 | replied | replied 3h ago | 你3小时前回复过 | 3時間前に返信済み | a fact |
 
 - `read` and `new-since-read` are ONE fact, split by whether anything arrived after the read (`lastAt > upTo`), so they never compete.
+- An agent that was handed only a PART (23.5) gives the same words, `part: true`, after every other tag; its tooltip says «was given messages of this conversation». A part alone never LISTS a conversation: it is a tag on a row that is listed for its own reason (one search can hand messages of two hundred conversations).
 - `assigned` ranks above `held`, so a held wake shows on the "→ Agent" tag (amber) instead of being hidden by it.
 - The tag sits on line 2, under the title at every width, in the source chip's slot; the source moves to the tooltip.
 - The agent's name is its own part (`.chan-tag-who`, a data path for the i18n census). When space is tight the name yields and the words stay whole.
@@ -4445,7 +4446,7 @@ Non-archived agent groups are always listed (your explicit act, D1). The order i
 
 ### 23.5 The server's new facts (all on rowView's `touch`; an untouched row carries `touch: null`)
 
-- `agentReads` (≤ 5 principals, newest first) is stamped by the **agent route's readFor**, AFTER the reach check: a hidden read is the uniform not-found and leaves no trace. The same principal re-reading the same tail within 60 s is not re-stamped (an agent's read loop is not a broadcast loop). The stamp goes through the index's one door (debounced flush) and one partial broadcast of that row.
+- `agentReads` (≤ 5 principals, newest first; the newest page read is never pushed out by parts) is stamped by **every door that hands an agent a conversation's content** (since 2026-12-22; before, only a read of the newest page): the newest page, an older page, a thread, the messages around one, a search (the conversations with a hit in the page it handed), an attachment, a wake or a digest that was delivered (a digest marks the conversations that stand in its text, not the ones it only counted), a watch's words when the agent takes them. A read of the newest page moves the line (`upTo`); anything else is a PART: its tag stands last and hides nothing. AFTER the reach check: a hidden read is the uniform not-found and leaves no trace. The same principal re-reading the same tail within 60 s is not re-stamped (an agent's read loop is not a broadcast loop). The stamp goes through the index's one door (debounced flush) and one partial broadcast of that row.
 - A wake ledger entry now carries `name` (whom it reached).
 - `pendingFor` (2.369.191, the R3 × R4 seam) = the pending hits per principal `[{p, n, oldest}]` (`p` = the watcher's `kind:id`, `null` = a legacy untagged hit; tagged elisions counted); `pending` stays the total.
 - `selfAt` is stamped from `isSelf` records at ingest and push. A sent proposal you drafted counts too, before the vendor echoes it. After boot it is derived once from the log tail for rows active in the last two days and never stamped (`healSelfAt`: one conversation per event-loop turn; a row stamped 0 is never re-read).

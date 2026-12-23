@@ -4,7 +4,7 @@
 // first read now carries the attention rows + each account's newest + the counts, every other row arrives by key
 // from GET /api/channels/rows, and the panel draws from a PURE keyed store (src/lib/channel-rows.js).
 //   ① THE PROPERTY — over a generated index holding every tag kind at every window edge (inside, exactly on the
-//      exclusive edge, past it), `candidateOf` ⊇ `statusTag(rowView) ≠ null`, row for row (a miss would hide a row
+//      exclusive edge, past it), `candidateOf` ⊇ `listingTag(rowView) ≠ null`, row for row (a miss would hide a row
 //      that matters from the first screen). CONTROL: a candidate test without the held-wake clause loses a row — red.
 //   ② the first read's attention list = `focusRows` over the whole list, key for key; the heads are each account's
 //      newest listed rows; the counts = the whole list's numbers (unlisted rows excluded, the built-in watcher out of All).
@@ -51,7 +51,7 @@ const H = 3600e3, DAY = 24 * H, WEEK = 7 * DAY;
 let clock = T;
 
 // ═══ ① + ② over a real engine ═══════════════════════════════════════════════
-console.log('① the property: candidateOf ⊇ statusTag(rowView) ≠ null, row for row');
+console.log('① the property: candidateOf ⊇ listingTag(rowView) ≠ null, row for row');
 const eng = ENG.create({ dataDir: path.join(ROOT, 'eng'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now: () => clock, log: quiet });
 const ix = eng.store.index;
 const A = 'fake-poll', B = 'fake-push';   // B's whole account is handed to an agent (its rows wear a tag only when a wake acted — D4)
@@ -67,6 +67,9 @@ for (const [e, d] of edges(DAY)) {
   add(A, `direct-${e}`, { kind: 'dm', unread: 2, lastAt: T - d }, e === 'in');
   add(B, `woken-${e}`, { stats: { wakes: [{ at: T - d, ok: true, lane: 'live', n: 1 }] } }, e === 'in');
   add(A, `at-you-${e}`, { atYouAts: [T - d] }, e === 'in');   // lane attention-rule-at-you: an unread @ of me (the kept instant), at the window's edge
+  // B-574d's read mark (主开发 r15673 (3)): an agent handed a PART lists nothing, whenever; handed one after it read the page, the row is listed by that read's own time
+  add(A, `handed-${e}`, { agentReads: [{ id: 'cid-r', name: 'Reader', at: T - d, upTo: 0, lineAt: 0 }] }, false);
+  add(A, `handed-since-${e}`, { agentReads: [{ id: 'cid-r', name: 'Reader', at: T - H, upTo: T - d, lineAt: T - d }] }, e === 'in');
 }
 add(A, 'at-you-read', { atYouAts: [T - 2 * H], readAt: T - H }, false);   // lane attention-rule-at-you: read past it ⇒ no tag
 for (const [e, d] of edges(WEEK)) {
@@ -118,7 +121,7 @@ const obOf = (key) => {   // the viewCtx's outbox count for one key (the same th
 const property = (cand) => {
   const misses = [], tags = {};
   for (const [a, id] of rows) {
-    const key = `${a}/${id}`, v = byKey.get(key), tag = FO.statusTag(v, clock);
+    const key = `${a}/${id}`, v = byKey.get(key), tag = FO.listingTag(v, clock);
     tags[id] = tag ? tag.code : null;
     if (tag && !cand(liveIx[key], obOf(key), clock)) misses.push(id);
   }
@@ -134,9 +137,9 @@ ok(verdictOf(['awaiting', 'unknown', 'assigned', 'read', 'held', 'direct', 'repl
 {
   const waits = rows.filter(([a, id]) => FO.attentionRowOf(byKey.get(`${a}/${id}`), clock));
   const lost = waits.filter(([a, id]) => !P.tags[id] || !FO.candidateOf(liveIx[`${a}/${id}`], obOf(`${a}/${id}`), clock)).map(([, id]) => id);
-  ok(waits.length >= 3 && lost.length === 0, `THE PROPERTY HOLDS FOR 「需要我」: every row the attention list places in a band (${waits.length}) wears a tag AND passes candidateOf — attentionRowOf ⊆ statusTag ⊆ candidateOf`, lost);
+  ok(waits.length >= 3 && lost.length === 0, `THE PROPERTY HOLDS FOR 「需要我」: every row the attention list places in a band (${waits.length}) wears a tag that lists it AND passes candidateOf — attentionRowOf ⊆ listingTag ⊆ candidateOf`, lost);
 }
-ok(P.misses.length === 0, `THE PROPERTY: candidateOf names every row statusTag tags (${Object.values(P.tags).filter(Boolean).length} tagged, ${rows.filter(([a, id]) => FO.candidateOf(liveIx[`${a}/${id}`], obOf(`${a}/${id}`), clock)).length} candidates of ${rows.length})`, P.misses);
+ok(P.misses.length === 0, `THE PROPERTY: candidateOf names every row listingTag lists (${Object.values(P.tags).filter(Boolean).length} tagged, ${rows.filter(([a, id]) => FO.candidateOf(liveIx[`${a}/${id}`], obOf(`${a}/${id}`), clock)).length} candidates of ${rows.length})`, P.misses);
 {
   const MUT = mutantCopies('chan-rows', REPO);
   const src = fs.readFileSync(path.join(REPO, 'src/channel-focus.js'), 'utf8');
@@ -152,7 +155,7 @@ console.log('② the first read: the attention list, the heads, the counts');
   const first = eng.digest();
   const glr = V.groupListRows({ groups: [], conversations: whole.conversations, adapters: whole.adapters });
   const focus = V.focusRows(glr.rows, clock).map((r) => r.key).sort();
-  const att = first.conversations.filter((c) => !c.unlisted && FO.statusTag(c, clock)).map((c) => c.key).sort();
+  const att = first.conversations.filter((c) => !c.unlisted && FO.listingTag(c, clock)).map((c) => c.key).sort();
   ok(first.scope === 'first' && JSON.stringify(att) === JSON.stringify(focus) && first.attention.total === focus.length && first.attention.cut === 0, `the first read's attention list = focusRows over the whole list, key for key (${focus.length} rows)`, { att: att.length, focus: focus.length });
   const newest = (a) => whole.conversations.filter((c) => c.adapterId === a && !c.unlisted).sort(FO.pageOrder).slice(0, FO.HEAD_ROWS).map((c) => c.key);
   ok(verdictOf([A, B].every((a) => JSON.stringify(first.heads[a]) === JSON.stringify(newest(a)))), `each account's head = its newest ${FO.HEAD_ROWS} listed rows, newest first`);
@@ -167,7 +170,7 @@ console.log('② the first read: the attention list, the heads, the counts');
   ok(JSON.stringify(Object.keys(eng.digest({ scope: 'totals' })).sort()) === JSON.stringify(['at', 'awaitingTotal', 'needsMe', 'paused', 'scope', 'signin', 'unreadTotal']) /* B-f276 1b: + paused (word 8 — the rail badge never reads «nothing needs you» while paused) */ && !('conversations' in eng.digest({ scope: 'accounts' })), 'the slivers: ?scope=totals is the numbers (+ signin — the dead sign-ins, lane channel-reauth-visible; + needsMe, the rail badge since lane attention-predicate-shared), ?scope=accounts carries no row');
   // the focus view of rows(): the attention rows past a cut, paged in the same order
   const fp = eng.rows({ view: 'focus', limit: 5 });
-  ok(gateOf(fp.ok) && fp.total === focus.length && gateOf(fp.rows.every((r) => FO.statusTag(r, clock))) && JSON.stringify(fp.rows.map((r) => r.key)) === JSON.stringify(first.conversations.filter((c) => !c.unlisted && FO.statusTag(c, clock)).sort(FO.pageOrder).slice(0, 5).map((c) => c.key)), `rows({view:'focus'}) pages the attention list in the first read's order (${fp.total})`);
+  ok(gateOf(fp.ok) && fp.total === focus.length && gateOf(fp.rows.every((r) => FO.listingTag(r, clock))) && JSON.stringify(fp.rows.map((r) => r.key)) === JSON.stringify(first.conversations.filter((c) => !c.unlisted && FO.listingTag(c, clock)).sort(FO.pageOrder).slice(0, 5).map((c) => c.key)), `rows({view:'focus'}) pages the attention list in the first read's order (${fp.total})`);
 }
 try { eng.stop && eng.stop(); } catch {}
 

@@ -69,7 +69,7 @@ import * as R from '../integration-registry.js';
 // a3 i18n: a route failure is worded by its CODE here, never by the engine's sentence.
 import { routeErrorText, groupErrorText, statusTagParts, viewSwitchText } from './channel-words.js';
 // g3 (design §22): the IM-first list's arithmetic and the group dialogs.
-import { groupListRows, foldsFrom, GROUP_ADAPTER_ID, firstScreen, statusTag, filterRows, internalBlock, isInternal } from './channel-groups-view.js';
+import { groupListRows, foldsFrom, GROUP_ADAPTER_ID, firstScreen, statusTag, listingTag, filterRows, internalBlock, isInternal } from './channel-groups-view.js';
 import { accountFold, accountFoldDefault, accountFoldKey, accountMatches, foldsToWrite, needsYou, oldMailNeedsYou } from './channel-groups-view.js';   // lane channels-fold-default
 // design 008 (B-3cf8): the rows this panel HOLDS — the first read + every page read, keyed (PURE)
 import { createRowStore, applyFirst, applyPage, applyBroadcast, listRows, focusRowsOf, ensureList, pageQueryOf, accountList, cardCount, archiveNotReady, archiveNoteState } from './channel-rows.js';
@@ -2208,7 +2208,7 @@ export function renderChannelsPanel(app, c) {
     return box;
   }
   function groupRow(r, now = Date.now()) {
-    const st = r.kind === 'conv' ? (statusTag(r, now, attnPolicy()) || statusTag(r, now)) : null;   // lane attention-policy: the tag that listed it, else its fact
+    const st = r.kind === 'conv' ? (listingTag(r, now, attnPolicy()) || statusTag(r, now)) : null;   // lane attention-policy: the tag that listed it, else its fact (a part listed nothing: B-574d)
     const tag = statusTagParts(st, { now });
     const sig = JSON.stringify(['g', r.kind, r.id, r.adapterId, r.title, r.lastAt, r.unread, r.archived, r.pair, r.memberCount, r.sourceLabel, r.lastText, r.lastRaw, r.conv && r.conv.atYouText, !!(r.group && r.group.lastCleared), r.conv ? r.conv.kind : '', rowTime(r.lastAt), st && st.code, tag, r.account, isInternal(r)]);   // r.group.lastCleared: the last line drawn as the cleared sentence ("Clear content…", the merge onto master's signature census)
     return memoRow('g:' + r.key, sig, r, (cur) => groupRowBuild(r, now, cur, st, tag));

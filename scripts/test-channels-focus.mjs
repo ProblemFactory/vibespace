@@ -34,7 +34,9 @@
 //     engine that stamps BEFORE the reach check
 //   ⑥ WIRING PINS: the panel draws firstScreen + statusTag + statusTagParts,
 //     the tag through channel-chrome's el() (no innerHTML), the header switch
-//     and the filter; the agent route's readFor is the stamp's only door
+//     and the filter; the read's stamp has one definition and ten doors (B-574d's read mark — each door, with its red copy, is
+//     test-channel-read-mark's; HERE the tag it becomes: an agent's read of the newest page where it always stood, a PART it was handed
+//     last of all tags, ①, ④, ⑤)
 //   ⑦ THE R3 × R4 SEAM (2.369.191, backlog B-adb7 (a)): a DIGEST watcher's
 //     hits wait on the conversation until its window closes — while the window
 //     is open the row is neither "held" nor listed for it; closed with the hits
@@ -152,11 +154,20 @@ const FIXTURE = [
   [row('group-unread', { kind: 'group', unread: 3, lastAt: NOW - H }), null],
   [row('direct-but-held', { kind: 'dm', unread: 1, lastAt: NOW - H, touch: { pending: 1 } }), 'held'],
   [row('direct-over-replied', { kind: 'dm', unread: 1, lastAt: NOW - H, touch: { selfAt: NOW - 2 * H } }), 'direct'],
+  // B-574d's read mark (主开发 r15483 (3)): an agent was handed a PART (a search hit, a thread, an attachment, a watch's message) — said when
+  // nothing else is: every other tag the row can wear stands above it, and an agent's read of the newest page is that read, whatever came after
+  [row('handed', { touch: { handed: { id: 'cid-d', name: 'Delta', at: NOW - H } } }), 'read', 'lists nothing'],   // 主开发 r15673 (3): the tag of a row drawn for its own reason, no reason to list one
+  [row('handed-edge-out', { touch: { handed: { id: 'cid-d', name: 'Delta', at: NOW - D } } }), null],
+  [row('handed-and-new-since', { lastAt: NOW - 60e3, touch: { read: { id: 'cid-g', name: 'Gamma', at: NOW - H, upTo: NOW - 2 * H }, handed: { id: 'cid-d', name: 'Delta', at: NOW - 60e3 } } }), 'new-since-read'],
+  [row('handed-but-direct', { kind: 'dm', unread: 3, lastAt: NOW - H, touch: { handed: { id: 'cid-d', name: 'Delta', at: NOW - H } } }), 'direct'],
+  [row('handed-but-replied', { touch: { selfAt: NOW - 3 * H, handed: { id: 'cid-d', name: 'Delta', at: NOW - H } } }), 'replied'],
+  [row('handed-but-held', { touch: { pending: 1, handed: { id: 'cid-d', name: 'Delta', at: NOW - H } } }), 'held'],
 ];
 {
-  for (const [r, want] of FIXTURE) {
+  for (const [r, want, off] of FIXTURE) {
     const got = Fo.statusTag({ kind: 'conv', conv: r }, NOW);
-    ok((got ? got.code : null) === want, `statusTag ${r.id} → ${want || 'none (not on the first screen)'}`, JSON.stringify(got));
+    ok((got ? got.code : null) === want, `statusTag ${r.id} → ${want || 'none (not on the first screen)'}${off ? ` (${off})` : ''}`, JSON.stringify(got));
+    ok(JSON.stringify(Fo.listingTag({ kind: 'conv', conv: r }, NOW)) === JSON.stringify(off ? null : got), `…listingTag: ${off ? 'null' : 'the same'}`);
   }
   // lane channel-self-unread (userW inc-muxekkry-clfb): THE PURE RULE every counter asks
   const own = { at: 200, author: { id: 'ou_o', isSelf: true } }, peer = (at) => ({ at, author: { id: 'ou_w', isSelf: false } });
@@ -196,12 +207,35 @@ const FIXTURE = [
   ok(woke('account').grain === 'account' && woke('pattern').grain === 'pattern' && woke('account').held === false, 'a woken scope-grain row\'s tag knows the grain it came from (the tooltip says "with the whole account" / "by a rule")');
   ok(Fo.statusTag(row('x', { assignment: principal('Ops desk', 'account'), touch: { pending: 1 } }), NOW).held === true, '…and a held one is the amber "→ Ops desk", as for a conversation of its own');
   ok(Fo.statusTag(row('x', { assignment: principal('Ops desk', 'account'), touch: { wake: { at: NOW - H, ok: true, lane: 'message' }, read: { name: 'Gamma', at: NOW - 2 * H, upTo: NOW } } }), NOW).code === 'assigned' && Fo.statusTag(row('x', { assignment: principal('Ops desk', 'account'), touch: { wake: { at: NOW - 25 * H, ok: true, lane: 'message' }, read: { name: 'Gamma', at: NOW - 2 * H, upTo: NOW } } }), NOW).code === 'read', 'an account-grain row an agent read wears "→ Ops desk" while its delivered wake is inside the day, then falls through to the read tag');
+  // B-574d's read mark: THE PART (`touch.handed`) — the tag says so, hides nothing, and claims nothing for the judge
+  {
+    const handed = { id: 'cid-d', name: 'Delta', at: NOW - H }, part = Fo.statusTag(row('h', { touch: { handed } }), NOW), whole = Fo.statusTag(row('r', { touch: { read: { ...handed, upTo: NOW } } }), NOW);
+    ok(part.part === true && part.name === 'Delta' && part.at === NOW - H && !('part' in whole), 'a part\'s tag says it is one (its title says «was given messages», below); the read of the newest page is a read, as before', JSON.stringify({ part, whole }));
+    const J1 = { p: 0.82, clauses: ['asks_me'], source: 'judge', rubricV: 1, lastAt: NOW - 5 * 60e3, threshold: 0.7 };
+    ok(Fo.statusTag(row('j', { judged: J1, touch: { handed } }), NOW).code === 'judged' && Fo.statusTag(row('j2', { judged: J1, touch: { read: { ...handed, upTo: NOW } } }), NOW).code === 'read', 'a verdict of the judge («needs you») stands above a part — a search never takes it off the row');
+    const bare = { kind: 'group', id: 'jc', key: 'im/jc', lastAt: NOW - 60e3, unread: 0 };
+    ok(Fo.judgeCandidate({ ...bare, touch: { handed } }, NOW) === true && Fo.judgeCandidate({ ...bare, touch: { read: { ...handed, upTo: NOW } } }, NOW) === false, 'a row a part of which an agent was handed is still judged; one an agent read is not, as before');
+    const two = Fo.readsOf([{ id: 'a', name: 'A', at: 50, upTo: 7, lineAt: 20 }, { id: 'b', name: 'B', at: 40, upTo: 9 }, { id: 'c', name: 'C', at: 30, upTo: 0, lineAt: 0 }, null, { id: 'd', at: 0, upTo: 3 }]);
+    ok(JSON.stringify(two) === JSON.stringify({ read: { id: 'b', name: 'B', at: 40, upTo: 9 }, handed: { id: 'a', name: 'A', at: 50 } }) && JSON.stringify(Fo.readsOf(null)) === JSON.stringify({ read: null, handed: null }), 'readsOf: the newest READ of the newest page (a row with no `lineAt` is one; a part keeps the time of its own), and the newest part — two facts', JSON.stringify(two));
+    // 主开发 r15673 (3): A PART ALONE NEVER LISTS A CONVERSATION — one search with hits in two hundred rooms would list two hundred for a day
+    const rooms = Array.from({ length: 200 }, (_, i) => row(`p${i}`, { touch: { handed } })), own = row('own', { touch: { selfAt: NOW - H, handed } });
+    const fsP = Fo.firstScreen([...rooms, own].map((conv) => ({ kind: 'conv', key: conv.key, conv })), { now: NOW });
+    ok(fsP.focus === 1 && fsP.all === 201 && fsP.shown.length === 1 && fsP.shown[0].key === 'lark/own' && Fo.attentionRowOf(rooms[0], NOW) === null, 'two hundred conversations one search found: none is on the first screen, the one the owner wrote in stays', JSON.stringify({ focus: fsP.focus, shown: fsP.shown.map((r) => r.key) }));
+    const entry = (agentReads) => ({ key: 'im/e', lastAt: NOW, agentReads });
+    ok(Fo.candidateOf(entry([{ id: 'a', at: NOW - H, upTo: 0, lineAt: 0 }]), null, NOW) === false && Fo.candidateOf(entry([{ id: 'a', at: NOW, upTo: 5, lineAt: NOW - D }]), null, NOW) === false && Fo.candidateOf(entry([{ id: 'a', at: NOW, upTo: 5, lineAt: NOW - H }]), null, NOW) === true && Fo.candidateOf(entry([{ id: 'a', at: NOW - H, upTo: 5 }]), null, NOW) === true, 'candidateOf reads the time of the page\'s read, not of the part: a part alone builds no row of the first read');
+    // 主开发 r15673 (1): THE NEWEST FIVE — a part does not push out the read of the page
+    const page = { id: 'w', name: 'Worker', at: NOW - H, upTo: 7 }, parts = [1, 2, 3, 4, 5].map((n) => ({ id: `s${n}`, name: `S${n}`, at: NOW - H + n * 1000, upTo: 0, lineAt: 0 }));
+    const kept = Fo.keptReads([page, ...parts], 5), ids = (l) => l.map((r) => r.id).join();
+    ok(ids(kept) === 's5,s4,s3,s2,w' && Fo.readsOf(kept).read.name === 'Worker' && ids(Fo.keptReads(parts, 5)) === 's5,s4,s3,s2,s1' && ids(Fo.keptReads([page, parts[0]], 5)) === 's1,w', 'keptReads: the newest five, the newest read of the page always among them (it takes the last place); no such read, or room for all: the newest first', ids(kept));
+    const later = { id: 'v', name: 'V', at: NOW, upTo: 9, lineAt: NOW - 2 * H };
+    ok(ids(Fo.keptReads([page, ...parts, later], 5)) === 'v,s5,s4,s3,w' && ids(Fo.keptReads([{ ...page, at: NOW - 3 * H }, ...parts, later], 5)) === 'v,s5,s4,s3,s2', '…the NEWEST read of the page, by the page\'s own time: an older one goes when a newer is kept', ids(Fo.keptReads([page, ...parts, later], 5)));
+  }
   // the list: groups always, archived never; the conversations that wear a tag
   const groups = [{ id: 'g-00000001', name: 'lane', lastAt: NOW - 10 * D, members: [{ member: 'a' }, { member: 'b' }] }, { id: 'g-00000002', name: 'old', lastAt: NOW - 20 * D, archivedAt: NOW - 19 * D, members: [] }];
   const { rows } = V.groupListRows({ groups, conversations: FIXTURE.map(([r]) => r), adapters: ADAPTERS });
   const focus = Fo.focusRows(rows, NOW);
-  const want = new Set(['groups/g-00000001', ...FIXTURE.filter(([, w]) => w).map(([r]) => r.key)]);
-  ok(focus.length === want.size && verdictOf(focus.every((r) => want.has(r.key))), `focusRows = every non-archived agent group + every conversation wearing a tag (${focus.length} of ${rows.length})`, JSON.stringify(focus.map((r) => r.key)));
+  const want = new Set(['groups/g-00000001', ...FIXTURE.filter(([, w, off]) => w && !off).map(([r]) => r.key)]);
+  ok(focus.length === want.size && verdictOf(focus.every((r) => want.has(r.key))), `focusRows = every non-archived agent group + every conversation wearing a tag that lists it (${focus.length} of ${rows.length})`, JSON.stringify(focus.map((r) => r.key)));
   ok(focus.map((r) => r.key).join() === rows.filter((r) => want.has(r.key)).map((r) => r.key).join(), '…in the SAME activity order as the full list (the IM order)');
   const fs1 = Fo.firstScreen(rows, { view: 'focus', now: NOW });
   ok(fs1.focus === want.size && fs1.all === rows.length && fs1.shown.length === want.size && fs1.view === 'focus', 'firstScreen: the default view is the attention list; the header counts are the two WHOLE lists');
@@ -419,6 +453,7 @@ const tFor = (lang) => (str, params) => { let x = (dicts[lang] && dicts[lang][st
     [{ code: 'assigned', name: 'Ops desk', held: false }, { en: '→ Ops desk', zh: '→ Ops desk', ja: '→ Ops desk' }, 'neutral', 'Ops desk'],
     [{ code: 'assigned', name: 'Ops desk', held: true }, { en: '→ Ops desk', zh: '→ Ops desk', ja: '→ Ops desk' }, 'warn', 'Ops desk'],
     [{ code: 'read', name: 'Gamma', at: NOW - 5 * 60e3 }, { en: 'Gamma read 5m ago', zh: 'Gamma 5分钟前读过', ja: 'Gamma 5分前に既読' }, 'neutral', 'Gamma'],
+    [{ code: 'read', name: 'Gamma', at: NOW - 5 * 60e3, part: true }, { en: 'Gamma read 5m ago', zh: 'Gamma 5分钟前读过', ja: 'Gamma 5分前に既読' }, 'neutral', 'Gamma'],   // B-574d's read mark: its title is its own (below)
     [{ code: 'new-since-read', name: 'Gamma', at: NOW - H }, { en: 'New since Gamma', zh: 'Gamma 读后有新', ja: 'Gamma 既読後に新着' }, 'attn', 'Gamma'],
     [{ code: 'held', n: 3 }, { en: 'last wake held', zh: '上次唤醒被暂存', ja: '前回の起動は保留' }, 'warn', ''],
     [{ code: 'replied', at: NOW - 3 * H }, { en: 'replied 3h ago', zh: '你3小时前回复过', ja: '3時間前に返信済み' }, 'neutral', ''],
@@ -441,6 +476,11 @@ const tFor = (lang) => (str, params) => { let x = (dicts[lang] && dicts[lang][st
       const p = Wd.statusTagParts(tag, { now: NOW, t: tFor(lang) });
       ok(p.before + p.who + p.after === '→ Ops desk' && p.title === G[g][lang] && p.tone === 'neutral', `${lang} a woken ${g}-grain row: "→ Ops desk", its tooltip "${p.title}"`, JSON.stringify(p));
     }
+  }
+  {   // B-574d's read mark (主开发 r15483 (3)): the title of a part says what the agent was given — never that it read the conversation
+    const title = (lang, part) => Wd.statusTagParts({ code: 'read', name: 'Gamma', at: NOW - 5 * 60e3, ...(part ? { part: true } : {}) }, { now: NOW, t: tFor(lang) }).title;
+    const WANT = { en: ['Gamma was given messages of this conversation 5m ago', 'Gamma read this conversation 5m ago'], zh: ['Gamma 5分钟前拿到了这个会话里的消息', 'Gamma 5分钟前读过这个会话'], ja: ['Gamma に5分前、この会話のメッセージが渡されました', 'Gamma が5分前にこの会話を読みました'] };
+    for (const lang of ['en', 'zh', 'ja']) ok(title(lang, true) === WANT[lang][0] && title(lang, false) === WANT[lang][1], `${lang} a part's title: "${title(lang, true)}"; a read's: "${title(lang, false)}"`);
   }
   ok(Wd.statusTagParts(null) === null && Wd.statusTagParts({ code: 'nonsense' }) === null, 'no tag ⇒ no words (a code the words do not know is never guessed)');
   // r-verify (2026-09-26): NEVER A RAW ID — a reader / a principal that arrived without a display name is
@@ -490,20 +530,29 @@ console.log('⑤ negative controls (patched copies in this run\'s scratch dir)')
   ok(Fo.firstScreen(SPEC.rows, { now: SPEC.clock }).focus === 9 && grainless.firstScreen(SPEC.rows, { now: SPEC.clock }).focus === 50, `CONTROL: …and on ②'s real rows the first screen is the whole account again — 50, not 9 (the owner's 824 threads)`);
   const windowless = await load('wake-window-dropped', "w.lane !== 'none' && within(w.at, now, FOCUS_WINDOW_MS)", "w.lane !== 'none'");
   ok(gateOf(reds(windowless).includes('account-woke-25h')) && gateOf(reds(windowless).includes('pattern-woke-25h')) && windowless.firstScreen(SPEC.rows, { now: SPEC.clock + 25 * H }).focus === 6, 'CONTROL: a delivered wake with NO window keeps a woken scope row for ever — the 25 h rows redden, ②\'s day-later list stays 6, not 4');
-  const keepAll = await load('keep-all', "return (rows || []).filter((r) => r && (r.kind === 'group' && r.group ? !r.archived : !!statusTag(r, now, policy)));", 'return (rows || []).slice();');
+  const keepAll = await load('keep-all', "return (rows || []).filter((r) => r && (r.kind === 'group' && r.group ? !r.archived : !!listingTag(r, now, policy)));", 'return (rows || []).slice();');
   const { rows } = V.groupListRows({ groups: [], conversations: FIXTURE.map(([r]) => r), adapters: ADAPTERS });
   ok(keepAll.focusRows(rows, NOW).length === FIXTURE.length && Fo.focusRows(rows, NOW).length < FIXTURE.length, 'CONTROL: a focus list that keeps every row is the old first screen — the membership table reddens on it');
+  // B-574d's read mark: a part ranked where a read of the newest page stands, and a part that keeps the judge away
+  const partFirst = await load('part-is-a-read', '  const rd = touch && touch.read;\n', '  const rd = touch && (touch.read || touch.handed);\n');
+  ok(['handed-but-direct', 'handed-but-replied', 'handed-but-held'].every((id) => reds(partFirst).includes(id)) === true, `CONTROL: a part ranked as a read takes «DM, 3 new», «replied» and «held» off their rows — one search would do it to every conversation in its page (${reds(partFirst).join(', ')})`);
+  const partJudged = await load('part-stops-the-judge', '  return !listingTag({ ...c, judged: null }, now, policy);', '  return !statusTag({ ...c, judged: null }, now, policy);');
+  ok(partJudged.judgeCandidate({ kind: 'group', id: 'jc', key: 'im/jc', lastAt: NOW - 60e3, unread: 0, touch: { handed: { id: 'cid-d', name: 'Delta', at: NOW - H } } }, NOW) === false, 'CONTROL: a part that counts as a tag for the judge — the row it was cut from is never judged');
+  const partLists = await load('part-lists', '  return tag && tag.part === true ? null : tag;', '  return tag;');
+  ok(partLists.focusRows(rows, NOW).some((r) => r.key === 'lark/handed') && !Fo.focusRows(rows, NOW).some((r) => r.key === 'lark/handed'), 'CONTROL: a list that takes a part for a reason — the conversation one search touched stands on the first screen');
+  const plainFive = await load('plain-five', '  if (page && !kept.includes(page)) kept[kept.length - 1] = page;\n', '');
+  ok(plainFive.readsOf(plainFive.keptReads([{ id: 'w', name: 'Worker', at: 1, upTo: 7 }, ...[2, 3, 4, 5, 6].map((at) => ({ id: `s${at}`, at, upTo: 0, lineAt: 0 }))], 5)).read === null, 'CONTROL: the plain newest five — five searches and the read of the page is gone');
   // an engine that stamps BEFORE the reach check
   const STAMP_AT = "    if (!ACL.canSee(reachFor(ctx, rec, en).level)) return ACL.notFound();\n    const n = Math.min(200, Math.max(1, Number(limit) || 50));\n    let records = store.readTail(adapterId, convId, { limit: n });";
   ok(verdictOf(ENGINE_SRC.includes(STAMP_AT)), 'CONTROL setup: readFor\'s reach check is spelled once');
-  const early = MUT.load('src/server/channels-engine.js', ENGINE_SRC.replace(STAMP_AT, "    stampAgentRead(en.key, ctx, 0);\n" + STAMP_AT), 'stamp-first');
+  const early = MUT.load('src/server/channels-engine.js', ENGINE_SRC.replace(STAMP_AT, "    stampAgentRead([en.key], ctx, 0);\n" + STAMP_AT), 'stamp-first');
   const W = makeWorld(1);
   const { eng } = await engine('ctl-stamp', W, { engineMod: early });
   eng.readFor(agent('cid-stranger', 'Stranger'), 'im', 'c00', {});
   await drainIndex(eng);
   ok(verdictOf((eng.store.index.peek('im/c00').agentReads || []).some((r) => r.id === 'cid-stranger')), 'CONTROL: an engine that stamps before the reach check leaves a HIDDEN reader\'s trace — the hidden-read leg reddens on it');
   eng.stop();
-  for (const x of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 6 })) ok(verdictOf(x.pass), 'tree: ' + x.name + (x.pass ? '' : ' — ' + x.detail));
+  for (const x of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 10 })) ok(verdictOf(x.pass), 'tree: ' + x.name + (x.pass ? '' : ' — ' + x.detail));
 }
 
 // ═══ ⑥ wiring pins ════════════════════════════════════════════════════════
@@ -511,10 +560,10 @@ console.log('⑥ wiring pins');
 {
   const P = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf-8');
   const A = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf-8');
-  ok(gateOf(/const fs = firstScreen\(rows, \{ view: VIEW, q, now, policy: attnPolicy\(\) \}\);/.test(P)) && gateOf(/const st = r\.kind === 'conv' \? \(statusTag\(r, now, attnPolicy\(\)\) \|\| statusTag\(r, now\)\) : null;/.test(P)) && verdictOf(/const tag = statusTagParts\(st, \{ now \}\);/.test(P)), 'PIN: the first screen is firstScreen(view, filter); each row asks statusTag and words it with statusTagParts');
+  ok(gateOf(/const fs = firstScreen\(rows, \{ view: VIEW, q, now, policy: attnPolicy\(\) \}\);/.test(P)) && gateOf(/const st = r\.kind === 'conv' \? \(listingTag\(r, now, attnPolicy\(\)\) \|\| statusTag\(r, now\)\) : null;/.test(P)) && verdictOf(/const tag = statusTagParts\(st, \{ now \}\);/.test(P)), 'PIN: the first screen is firstScreen(view, filter); each row wears the tag that listed it, else its fact, worded by statusTagParts');
   ok(gateOf(/chanEl\('span', `chan-grow-tag chan-tag-\$\{tag\.tone\}`\)/.test(P)) && verdictOf(/chanEl\('span', 'chan-tag-who', tag\.who\)/.test(P)), 'PIN: the tag is built with channel-chrome\'s el() — the name in its own `.chan-tag-who` (a data path), no innerHTML');
   ok(gateOf(/let VIEW = 'focus';/.test(P)) && gateOf(/segFocus\.dataset\.view = 'focus'/.test(P)) && gateOf(/segAll\.dataset\.view = 'all'/.test(P)) && gateOf(/input\.dataset\.channelFilter = '1';/.test(P)) && verdictOf(/const \{ row: find, input: findInput \} = filterBox\(\(\) => \{ draw\(\); queueSearch\(\); \}\);/.test(P)), 'PIN: the default view is the attention list; the header is the two-way switch; the filter box (design 008: the attention rows filter at once, the server answers for All 250 ms after the last keystroke)');
-  ok((ENGINE_SRC.match(/stampAgentRead\(/g) || []).length === 2 && gateOf(/stampAgentRead\(en\.key, ctx, upTo\);/.test(ENGINE_SRC)) && verdictOf(/eng\.readFor\(channelPrincipal\(s, id\)/.test(A)), 'PIN: the stamp has ONE door — readFor, the agent route\'s read — and one definition');
+  ok((ENGINE_SRC.match(/stampAgentRead\(/g) || []).length === 11 && gateOf(/if \(stamp\) stampAgentRead\(\[en\.key\], ctx, upTo\);/.test(ENGINE_SRC)) && (ENGINE_SRC.match(/stampAgentRead\([^;]*, upTo\)/g) || []).length === 1 && gateOf(/if \(typeof r\.handed === 'function'\) r\.handed\(\);/.test(A)) && verdictOf(/eng\.readFor\(channelPrincipal\(s, id\)/.test(A)), 'PIN: one definition of the read\'s stamp and ten calls, one a door (each with its red copy: test-channel-read-mark); only the newest page hands it a line (`upTo`)');
   ok(gateOf(/touch: touchView\(en, lw, ob\),/.test(ENGINE_SRC)) && verdictOf(/name: target\.name \? String\(target\.name\)\.slice\(0, 80\) : null,/.test(ENGINE_SRC)), 'PIN: the row carries `touch`; the wake names its target');
   ok(!/\b(lark|gmail|fake-poll)\b/.test(FOCUS_SRC.replace(/^\s*\/\/.*$/gm, '')), 'channel-focus.js names no adapter id (a fact, never a kind)');
 }
@@ -578,7 +627,7 @@ console.log('⑦ the R3 × R4 seam (2.369.191): a DIGEST watcher\'s open window 
   const blind = await loadSeam('no-watchers', '  const held = heldOf(touch, now, c.watchers);', '  const held = heldOf(touch, now);');
   const br = seamReds(blind);
   ok(gateOf(br.includes('digest-open')) && gateOf(br.includes('digest-open-59m')) && !br.includes('wake-pending'), `CONTROL: a statusTag that does not hand heldOf the row's watchers cannot tell a digest from a stuck wake — the open-window rows redden (${br.join(', ')})`);
-  ok(gateOf(/touch: touchView\(en, lw, ob\),/.test(ENGINE_SRC)) && gateOf(/return \{ read, wake, pending, pendingFor, refusalAt, selfAt \};/.test(ENGINE_SRC)) && verdictOf(/x = slot\(h\.for \|\| null\)/.test(ENGINE_SRC)), 'PIN: touchView groups the pending hits by the watcher they wait for (`for`) and sends pendingFor');
+  ok(gateOf(/touch: touchView\(en, lw, ob\),/.test(ENGINE_SRC)) && gateOf(/return \{ read, \.\.\.\(handed \? \{ handed \} : \{\}\), wake, pending, pendingFor, refusalAt, selfAt \};/.test(ENGINE_SRC)) && verdictOf(/x = slot\(h\.for \|\| null\)/.test(ENGINE_SRC)), 'PIN: touchView groups the pending hits by the watcher they wait for (`for`) and sends pendingFor');
 }
 
 // ── design 012 (Slack S1): AN APP'S DM IS NEVER "SOMEBODY WROTE TO YOU" — the row's `app` (the other side is a bot or

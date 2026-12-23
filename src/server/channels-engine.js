@@ -3845,7 +3845,7 @@ function create(deps = {}) {
       if (!rec || en.unlistedAt || !listedAccount(rec)) { attnKept.rows.delete(k); continue; }
       let v = have.get(k);
       if (!v) { if (!ctx) ctx = viewCtx(t, { walk: true }); v = rowView(rec, en, ctx); }
-      if (v && FO.statusTag(v, t)) attnKept.rows.set(k, FO.attentionRowOf(v, t, pol.rules)); else attnKept.rows.delete(k);
+      if (v && FO.listingTag(v, t)) attnKept.rows.set(k, FO.attentionRowOf(v, t, pol.rules)); else attnKept.rows.delete(k);
     }
     return pol;
   }
@@ -3864,7 +3864,7 @@ function create(deps = {}) {
           const en = liveIx[k], rec = en && byId.get(en.adapterId);
           if (!rec || en.unlistedAt || !listedAccount(rec) || !FO.candidateOf(en, ctx.outbox.get(en.key), t, attention.judgedFor(en, rec))) continue;
           const v = rowView(rec, en, ctx);
-          if (FO.statusTag(v, t)) views.push(v);
+          if (FO.listingTag(v, t)) views.push(v);
         }
         attnFromFirst(views, t);
       }
@@ -3881,7 +3881,7 @@ function create(deps = {}) {
   /**
    * THE FIRST READ (design 008 §2): ONE pass over the live index — each account's listed rows gathered for its
    * newest FO.HEAD_ROWS, and the cheap `FO.candidateOf` test (the raw facts a tag is made of; it may over-include,
-   * never miss). Only candidates and heads get a `rowView`; then the REAL predicate (`FO.statusTag`, the panel's own)
+   * never miss). Only candidates and heads get a `rowView`; then the REAL predicate (`FO.listingTag`, the panel's own)
    * decides. The attention list is what the first screen lists — a listed row of an account that is not the built-in
    * watcher — at most FO.ATTENTION_MAX, drawn newest first; past it the LEAST urgent (FO.TAG_ORDER), then the oldest,
    * are cut (`attention.cut`, counted).
@@ -4024,7 +4024,7 @@ function create(deps = {}) {
     const views = new Map();
     const viewOf = (en) => { let v = views.get(en.key); if (!v) { v = rowView(byId.get(en.adapterId), en, ctx); views.set(en.key, v); } return v; };
     const tagged = [];
-    for (const en of cands) { const v = viewOf(en); const tag = FO.statusTag(v, t); if (tag) tagged.push({ v, rank: FO.TAG_ORDER.indexOf(tag.code), p: tag.p || 0 }); }
+    for (const en of cands) { const v = viewOf(en); const tag = FO.listingTag(v, t); if (tag) tagged.push({ v, rank: FO.TAG_ORDER.indexOf(tag.code), p: tag.p || 0 }); }
     if (attn) attnFromFirst(tagged.map((x) => x.v), t);   // lane attention-predicate-shared: the Channels badge's kept rows, re-derived by the read it does anyway
     // verify r1 (C): 300 newer "replied" rows used to push an old draft awaiting approval off the first screen — the cut
     // keeps statusTag's own order of urgency first, then the newest
@@ -4146,7 +4146,7 @@ function create(deps = {}) {
       const rec = byId.get(en.adapterId);
       if (!rec || en.unlistedAt || (only ? en.adapterId !== only : !listedAccount(rec))) return false;
       if (s && !matches(rec, en)) return false;
-      return view !== 'focus' || (FO.candidateOf(en, ctx.outbox.get(en.key), t, attention.judgedFor(en, byId.get(en.adapterId))) && !!FO.statusTag(viewOf(en), t));
+      return view !== 'focus' || (FO.candidateOf(en, ctx.outbox.get(en.key), t, attention.judgedFor(en, byId.get(en.adapterId))) && !!FO.listingTag(viewOf(en), t));
     };
     const page = FO.selectPage(only ? store.index.rowsOf(only) : Object.values(liveIx), { before, limit: n, keep });   // B-dfa4 cut 1: one account's card reads its own rows (keep() still tests the account)
     return { ok: true, rows: page.items.map(viewOf), next: page.next, total: page.total };
@@ -5247,7 +5247,7 @@ function create(deps = {}) {
     };
   }
   /** WHAT TOUCHED THIS CONVERSATION (R3 §23) — structure, never words: the
-   *  newest AGENT read (`agentReads`, stamped by the agent route's `readFor`),
+   *  newest AGENT read (`agentReads`, stamped by every door that hands an agent its content — channels-access `stampAgentRead`),
    *  the last wake (whom, how, delivered or held), the pending hits, the last
    *  refusal, the owner's own newest message (a record `isSelf` or a sent
    *  proposal of the owner's). `null` when nothing did.
@@ -5287,10 +5287,29 @@ function create(deps = {}) {
     if (stamped.length) notify(stamped);
     return stamped;
   }
+  /** B-574d's read mark (主开发 r15483 (3)) — A WATCH'S DELIVERY HANDS CONTENT TOO. Who it reached, as a reader: its conversation, the name
+   *  its live session carries (never its raw id for a name). */
+  function readerOf(cid, name = null) {
+    let live = null;
+    try { live = (liveSessions() || []).find((x) => x && x.cid === String(cid)) || null; } catch { live = null; }
+    const n = (live && live.name) || name;
+    return { id: String(cid), kind: 'agent', name: n && n !== String(cid) ? n : null };
+  }
+  /** …the words a watch left for the agent's next turn, or a refused wake's block, were TAKEN out of the stash into a turn: the conversations
+   *  whose messages stand in them (`about.shows`, places in `about.keys` — channels-outbound `stashAbout`) are read now, never when they were
+   *  filed (an evicted or withheld one was not read). A recall note, a reaction line, a judged-skip line and a block that only counts older
+   *  messages show none: no `shows`, no mark. */
+  function noteHandedStash(ev, cid, entries) {
+    if (ev !== 'drained' || stopped) return;
+    const keys = [];
+    for (const e of entries || []) {
+      const ab = e && e.source === 'channel' ? e.about : null;
+      if (ab && Array.isArray(ab.shows) && Array.isArray(ab.keys)) for (const i of ab.shows) if (typeof ab.keys[i] === 'string' && ab.keys[i].includes('/')) keys.push(ab.keys[i]);
+    }
+    if (keys.length) stampAgentRead(keys, readerOf(cid));
+  }
   function touchView(en, lw, ob) {
-    const reads = Array.isArray(en.agentReads) ? en.agentReads : [];
-    let read = null;
-    for (const r of reads) if (r && Number(r.at) > 0 && (!read || Number(r.at) > read.at)) read = { id: r.id || null, name: r.name || null, at: Number(r.at), upTo: Number(r.upTo) || 0 };
+    const { read, handed } = FO.readsOf(en.agentReads);
     const wake = lw ? { at: Number(lw.at) || 0, ok: !wakeHeld(lw), lane: lw.lane || null, n: Number(lw.n) || 0, name: lw.name || null } : null;
     const list = Array.isArray(en.pending) ? en.pending : [];
     const per = new Map();
@@ -5302,8 +5321,8 @@ function create(deps = {}) {
     const pending = pendingFor.reduce((n, x) => n + x.n, 0);
     const refusalAt = en.stats && en.stats.lastRefusal ? (Number(en.stats.lastRefusal.at) || 0) : 0;
     const selfAt = Math.max(Number(en.selfAt) || 0, Number(ob && ob.ownSentAt) || 0);
-    if (!read && !wake && !pending && !refusalAt && !selfAt) return null;
-    return { read, wake, pending, pendingFor, refusalAt, selfAt };
+    if (!read && !handed && !wake && !pending && !refusalAt && !selfAt) return null;
+    return { read, ...(handed ? { handed } : {}), wake, pending, pendingFor, refusalAt, selfAt };
   }
   /** THE COMPATIBILITY SUMMARY a row reads (`assignment`): the first
    *  WATCHER in effect (else the first access row) — which grain it came from
@@ -8213,6 +8232,7 @@ function create(deps = {}) {
     return {
       ok: true, file: r.file, cached: !!r.cached, source: inStore ? 'archive' : 'vendor',
       mime: meta.mime ? agentText(meta.mime, { kind: 'line', max: 128 }) : null, from: who ? agentText(who, { kind: 'line', max: 200 }) : null, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId) },
+      handed: () => stampAgentRead([`${adapterId}/${convId}`], ctx),   // r15483 (3): the read mark — the ROUTE calls it once the file stands open (a file gone meanwhile is a refusal: no mark)
     };
   }
   async function attachment(adapterId, convId, attId, { msg = null, retry = false, by = 'owner', principal: ctx = null, bound: boundAsked = null, room = null, gate = null } = {}) {
@@ -12777,7 +12797,7 @@ function create(deps = {}) {
     const text = F.renderWakeBlock({ adapterLabel: label, title, convId, hits: fresh, elided: carriedNow ? carriedNow.elided : 0, inherited, others: othersFor(wakeEffOf(en), pk), factLine: wakeFactLineOf(rec) });
     let st = null;
     const fromName = `Channels · ${label}`;
-    try { st = deliver.stashFor(target.cid, { source: 'channel', kind: 'notification', fromName, text, about: stashAbout({ keys: [`${rec.id}/${convId}`], cid: target.cid }) }); }
+    try { st = deliver.stashFor(target.cid, { source: 'channel', kind: 'notification', fromName, text, about: stashAbout({ keys: [`${rec.id}/${convId}`], handed: fresh.length ? [`${rec.id}/${convId}`] : [], cid: target.cid }) }); }
     catch (err) { log.warn(`[channels] ${rec.id}/${convId}: the next-turn notification for ${pk} could not be stashed: ${(err && err.message) || err}`); if (!fromPending) await keepPending(rec, convId, fresh.filter((h) => !parked || !parked.hits.includes(h)), 0, pk, 'next-turn'); await parkFlying(); return { ok: false, held: true, why: 'stash-failed' }; }
     if (batch && batch.got) { const g0 = batch.got.get(target.cid) || new Set(); for (const h of fresh) if (h.record && h.record.id) g0.add(h.record.id); batch.got.set(target.cid, g0); }
     markHanded(rec.id, convId, pk, fresh, now()); markHandedTo(rec.id, convId, target.cid, fresh, now());   // B-43bc — L1: the mark (both names), written at the wake site
@@ -13023,7 +13043,9 @@ function create(deps = {}) {
       const label = rec.label || rec.id;
       const scopeLabel = source === 'account' ? 'the whole account' : `the conversations matching a rule (${F.patternSummary(holder.pattern)})`;
       const oldest = held.some((h) => !h.carried.oldest) ? null : Math.min(...held.map((h) => h.carried.oldest));
-      const text = F.renderScopeDigestBlock({ adapterLabel: label, scopeLabel, groups, windowMinutes: startedAt ? Math.max(1, Math.round((t - startedAt) / 60e3)) : w.digestMinutes, others, since: heldSpanOf(oldest, startedAt) });   // r6: the TRUE span (a boot window has no start: was «the last 60 min» for hits months old)
+      const shown = [];   // B-574d (主开发 r15673): the ids of the conversations whose section stands in the text — past the block's bound it only counts them
+      const text = F.renderScopeDigestBlock({ adapterLabel: label, scopeLabel, groups, windowMinutes: startedAt ? Math.max(1, Math.round((t - startedAt) / 60e3)) : w.digestMinutes, others, since: heldSpanOf(oldest, startedAt) }, { shown });   // r6: the TRUE span (a boot window has no start: was «the last 60 min» for hits months old)
+      const shownKeys = held.filter((h) => shown.includes(h.id)).map((h) => h.key);   // handed = these: the mark's, now or when a refused block is taken
       const n = groups.reduce((x, g) => x + g.hits.length + (g.elided || 0), 0);
       const fromName = `Channels · ${label}`;
       const cardText = `${groups.length} conversation${groups.length === 1 ? '' : 's'}: ${n} message${n === 1 ? '' : 's'} — digest`;
@@ -13048,7 +13070,7 @@ function create(deps = {}) {
       const targetGone = !ok && still.watched && still.targetGone;   // r3: the member died — the hits stay pending for the group's next digest
       if (!ok && !stillWatched) log.log(`[channels] scope digest ${sKey}: ${pk} lost its notification while the digest was in flight — the refused block is not stashed`);
       if (targetGone) log.log(`[channels] scope digest ${sKey}: ${target.cid} left group ${pk} while the digest was in flight — ${n} hit(s) held for the group's next digest`);
-      if (!ok && stillWatched && !targetGone && deliver && typeof deliver.stashFor === 'function') { try { const st = deliver.stashFor(target.cid, { source: 'channel', kind: 'notification', fromName, text, about: stashAbout({ keys: held.map((h) => h.key), cid: target.cid, wake: true }) }); stashed = true; stashSt = st; stashKept = !(st && st.stored === false); if (st && st.stored === false) log.warn(`[channels] ${target.cid}: ${st.why}`); } catch (err) { log.warn(`[channels] stash failed: ${(err && err.message) || err}`); } }
+      if (!ok && stillWatched && !targetGone && deliver && typeof deliver.stashFor === 'function') { try { const st = deliver.stashFor(target.cid, { source: 'channel', kind: 'notification', fromName, text, about: stashAbout({ keys: held.map((h) => h.key), handed: shownKeys, cid: target.cid, wake: true }) }); stashed = true; stashSt = st; stashKept = !(st && st.stored === false); if (st && st.stored === false) log.warn(`[channels] ${target.cid}: ${st.why}`); } catch (err) { log.warn(`[channels] stash failed: ${(err && err.message) || err}`); } }
       const words = ok ? { why: null, refused: null } : refusalWords(still, r, 'digest');
       const wk = { ...wk0, ok, lane: ok ? (r.lane || 'message') : (stashed ? 'stash' : 'none'), why: words.why, refused: words.refused };
       // B-43bc — L1: the mark (both names), written at the wake site (B-1ca5: over its takes). B-1ca5 follow-up (主开发 r362): marked
@@ -13071,6 +13093,7 @@ function create(deps = {}) {
           if (ok || stashKept) clearForReceiver(e2, target.cid, h.carried.hits, pk);   // B-1ca5 round w8ghfur9h: the same receiver's rows on other roads, in the same write (must 3: durable only)
         }
       }, { durable: true }); } catch (err) { log.warn(`[channels] scope digest ${sKey}: the ledger could not take the outcome — the reservation stays counted: ${(err && err.message) || err}`); }
+      if (ok) stampAgentRead(shownKeys, readerOf(target.cid, target.name));   // r15483 (3): each conversation this digest SHOWED (r15673) — one it only counted was handed to nobody
       log.log(`[channels] scope digest ${sKey} → ${target.cid || target.via}: ${groups.length} conversation(s), ${n} hit(s) — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? 'stashed for the next turn' : 'held'}: ${refusalCodeOf(r)}`}`);   // B-ae8c (r11967): the refusal by its code
       notify(held.map((h) => h.key));
       if (stashed && !stashKept && await doorAtLanding(stashSt, `scope digest ${sKey}`, () => { for (const h of held) { const e2 = store.index.entry(rec.id, h.id, { create: false }); if (!e2) continue; healP2(e2); noteDoor(e2, h.carried.hits, target.cid, t, pk); clearKept(e2, take, h.id); clearForReceiver(e2, target.cid, h.carried.hits, pk); } })) notify(held.map((h) => h.key));
@@ -13493,7 +13516,7 @@ function create(deps = {}) {
     if (!ok && stillWatched && !targetGone && deliver && typeof deliver.stashFor === 'function') {
       // The ladder's own durable stash: drained into the agent's next
       // context injection (renderMsgStash), so a refusal loses nothing.
-      try { const st = deliver.stashFor(target.cid, { source: 'channel', kind: 'notification', fromName, text, about: stashAbout({ keys: [`${rec.id}/${convId}`], cid: target.cid, wake: true }) }); stashed = true; stashSt = st; stashKept = !(st && st.stored === false); if (st && st.stored === false) log.warn(`[channels] ${target.cid}: ${st.why}`); } catch (err) { log.warn(`[channels] stash failed: ${(err && err.message) || err}`); }
+      try { const st = deliver.stashFor(target.cid, { source: 'channel', kind: 'notification', fromName, text, about: stashAbout({ keys: [`${rec.id}/${convId}`], handed: hits.length ? [`${rec.id}/${convId}`] : [], cid: target.cid, wake: true }) }); stashed = true; stashSt = st; stashKept = !(st && st.stored === false); if (st && st.stored === false) log.warn(`[channels] ${target.cid}: ${st.why}`); } catch (err) { log.warn(`[channels] stash failed: ${(err && err.message) || err}`); }
     }
     if ((ok || stashed) && batch && batch.got) { const g0 = batch.got.get(target.cid) || new Set(); for (const h of hits) if (h.record && h.record.id) g0.add(h.record.id); batch.got.set(target.cid, g0); }
     if (ok || stashed) { markHanded(rec.id, convId, pk, hits, t); markHandedTo(rec.id, convId, target.cid, hits, t); tookIt(take); }   // B-43bc — L1: the mark (the watcher's name and the receiver's), written at the wake site (B-1ca5: over its takes)
@@ -13523,6 +13546,7 @@ function create(deps = {}) {
       }
       if (target.via === 'group' && target.cursor !== null) rotationsOf(ix)[w.principal.id] = target.cursor;
     }, { durable: true }); } catch (err) { log.warn(`[channels] ${rec.id}/${convId}: the ledger could not take the wake's outcome — the reservation stays counted: ${(err && err.message) || err}`); }
+    if (ok && hits.length) stampAgentRead([`${rec.id}/${convId}`], readerOf(target.cid, target.name));   // r15483 (3): the messages reached it (a stashed block is marked when it is taken; one that only counts older ones hands none)
     log.log(`[channels] wake ${rec.id}/${convId} → ${target.cid || target.via}: ${n} hit(s) (${whyKindsText(whys)})${coalesced && coalesced.n > 1 ? `, ${coalesced.n} coalesced in ${Math.round(coalesced.seconds)} s` : ''}${digest ? ', digest' : ''} — ${ok ? `delivered via ${r.lane || 'message'}` : `${stashed ? 'stashed for the next turn' : 'held'}: ${refusalCodeOf(r)}`}`);   // B-ae8c (r11967): the matched rules by their kind, the refusal by its code
     notify([convId]);
     if (stashed && !stashKept && await doorAtLanding(stashSt, `${rec.id}/${convId}`, () => { const e2 = store.index.entry(rec.id, convId, { create: false }); if (!e2) return; healP2(e2); noteDoor(e2, hits, target.cid, t, pk); clearKept(e2, take, convId); clearForReceiver(e2, target.cid, hits, pk); })) notify([convId]);
@@ -13577,7 +13601,7 @@ function create(deps = {}) {
     accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets, wakeEffOf,
     storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
     stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest, directoryLists,
-    setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
+    setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
     setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   } = Object.assign(engineCtx, ChannelsAccess.create(engineCtx));
@@ -13601,7 +13625,7 @@ function create(deps = {}) {
   const EXPIRY_SWEEP_MS = 60e3;
   let lastExpirySweep = 0;
   let offStash = deliver && typeof deliver.onStash === 'function'
-    ? deliver.onStash((ev, cid, entries, extra) => { noteReceiptStash(ev, cid, entries, extra).catch((err) => log.warn(`[channels] receipt fate update failed: ${(err && err.message) || err}`)); })
+    ? deliver.onStash((ev, cid, entries, extra) => { noteReceiptStash(ev, cid, entries, extra).catch((err) => log.warn(`[channels] receipt fate update failed: ${(err && err.message) || err}`)); try { noteHandedStash(ev, cid, entries); } catch (err) { log.warn(`[channels] a watch's words were taken, their read was not marked: ${(err && (err.code || err.name)) || 'error'}`); } })
     : null;
   // lane paced-wake-retry (D6): a decider's wake the pace held and the park could not send — the card and the owner hear it
   let offRetryFell = deliver && typeof deliver.onRetry === 'function'
@@ -14200,13 +14224,13 @@ function create(deps = {}) {
     loadOlder: ['refused', 'async', 'vendor e.adapter.older + the store’s prependRecords channels-engine.js:5034; known index.has, :4715 answers not-found while held today'],
     oldMailTick: ['allow', 'async', 'U3c unit B (主开发 r11120): ONE tick of the older mails run — a suite door to the step the timer takes (the switch off: nothing; the index held: nothing); it answers what each account step said'],
     keptStates: ['allow', 'async', 'B-5ab4 unit 1: the attachments of a page with the finds of their kept files — the kept records only (fs.promises), never a vendor or a held file; it answers the records it was handed'],
-    attachment: ['refused', 'async', 'cache miss falls back to vendor e.adapter.fetchAttachment + the store’s attachmentPut channels-engine.js:5241'],
+    attachment: ['refused', 'async', 'cache miss falls back to vendor e.adapter.fetchAttachment + the store’s attachmentPut channels-engine.js:5241; an agent’s answer carries the read mark (index write) its route calls'],
     search: ['refused', 'async', 'refused while paused (no allow row): local the store’s search, no vendor channels-engine.js:7025; NOTE store readdirs every log on disk channel-store.js:1753: held ⇒ hits from the logs with null title'],
     stopSearches: ['allow', 'sync', 'B-5ab4 step 4 (lane lg-providers): marks the search slices of one requester stopped — no store read, no vendor call'],
     searchCursorOpen: ['allow', 'sync', 'B-5ab4 step 4 (r10121 (3)): the opener of a sealed search cursor, for suites only — decrypts a string in memory, no store read, no vendor call; no route reaches it'],
     searchVendor: ['refused', 'async', 'vendorSearch has NO index gate channels-engine.js:7236: a real vendor search runs while held today'],
     aroundOwner: ['refused', 'async', 'aroundFor calls e.adapter.around, only a rec check channels-engine.js:7254, 7267: a vendor call while held today'],
-    readAroundFor: ['refused', 'async', 'convFor peek then a vendor around read channels-access.js:756, 774'],
+    readAroundFor: ['refused', 'async', 'convFor peek then a vendor around read channels-access.js:756, 774; the read mark (index write)'],
     forgetSearchMemo: ['refused', 'sync', 'refused while paused (no allow row): drops the search memo memory + the store’s searchMemoDrop, no index channels-engine.js:7120'],
     conversationName: ['allow', 'sync', 'a card’s name: null while the index is held (the card says the id) — a name, never a verdict'],
     accountsBrief: ['refused', 'sync', 'refused while paused (no allow row): adapters.json records only channels-engine.js:3743'],
@@ -14223,7 +14247,7 @@ function create(deps = {}) {
     accessForStats: ['allow', 'sync', 'what accessFor read, counted (calls, rows, the grains read) — reads no family'],
     migrateGrants: ['refused', 'sync', 'migration: already throws on blocked channels-access.js:2865-2866; a paused object would be RECORDED as success migrations.js:571-575 resolves rep.write undefined'],
     compose: ['refused', 'async', 'vendor composeCaps channels-outbound.js:980 + outbox create :1002 + direct sendNow :1020; def channels-outbound.js:966'],
-    searchFor: ['refused', 'async', 'walks an index read channels-access.js:657; with full:true asks the vendor vendorSearch channels-access.js:732; held ⇒ the agent reads «nothing»'],
+    searchFor: ['refused', 'async', 'walks an index read channels-access.js:657; with full:true asks the vendor vendorSearch channels-access.js:732; the read mark of the hits’ conversations (index write); held ⇒ the agent reads «nothing»'],
     setAccountPolicy: ['refused', 'async', 'refused while paused (no allow row): adapters.json policy + audit + notify channels-auth.js:1474-1484; own refusals are {ok:false,code,error}'],
     effectiveForAccount: ['refused', 'sync', 'refused while paused (no allow row): accountGrainOf reads an index read accountAssignments channels-access.js:219, 624'],
     dueListOf: ['refused', 'sync', 'refused while paused (no allow row): dueList over the due index / an index read channels-engine.js:9571, 1223; null on no account'],
@@ -14383,7 +14407,7 @@ function create(deps = {}) {
     carryParked: ['paused', 'sync', 'agent-routes.js:2177 turn hook answer ignored: reads live, starts billedWake stashes channels-engine.js:8542; no-op answer 0'],
     listFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (walks an index read channels-access.js:1822; held ⇒ an empty list)'],
     readFor: ['refused', 'sync', 'agent route agent-routes.js:2245; writes the index on its road stampAgentRead channels-access.js:1942 → index.update :1975; held ⇒ a false «not found»'],
-    readForAsync: ['refused', 'async', 'row B-5ab4 unit one: the agent route agent-routes.js read — a page of the stored log OFF THE LOOP (store.readPageAsync); stamps only a read of the tail (readReply → stampAgentRead); held ⇒ a false «not found»'],
+    readForAsync: ['refused', 'async', 'row B-5ab4 unit one: the agent route agent-routes.js read — a page of the stored log OFF THE LOOP (store.readPageAsync); marks what it handed (readReply → stampAgentRead: the tail moves the line, an older page is a part); held ⇒ a false «not found»'],
     statusFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (outbox proposals + stillSees / convFor peeks channels-access.js:2022; held ⇒'],
     proposalsListFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (ownProposals + agentProposalView, read-only channels-access.js:2053)'],
     proposeRecall: ['refused', 'async', 'convFor peek; outbox create channels-outbound.js:906 + pointerSync :921; def :883'],
@@ -14433,7 +14457,7 @@ function create(deps = {}) {
     migrateThreads: ['refused', 'sync', 'migration: index.live scan + index.update + adapters stamp channels-engine.js:6945; held ⇒ stamps adapters, reset 0, RECORDED done migrations.js:590 — must THROW to retry'],
     setReactionPolicy: ['refused', 'async', 'refused while paused (no allow row): adapters.json only an accounts write channels-engine.js:6955'],
     proposeReaction: ['refused', 'async', 'convFor index peek; outbox create channels-outbound.js:847; direct ⇒ sendNow :863; def :807'],
-    readThreadFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (convFor peek + threadRead, a local fold, no vendor channels-access.js:1992)'],
+    readThreadFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (convFor peek + threadRead, a local fold, no vendor channels-access.js:1992; the read mark, an index write)'],
     agentThreadRefresh: ['refused', 'async', 'the agents thread walk = threadRefresh {by:agent} channels-engine.js:6195'],
     withView: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (render helper over caller records: side log + index.live walked stamps chann'],
     reactionsFor: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (side-log fold + namesOf index authors; empty Map on no account channels-engi'],

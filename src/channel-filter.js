@@ -1979,8 +1979,11 @@ function othersLine(others) {
  * budget; what does not fit is COUNTED, never silently dropped.
  * `groups` = `[{title, convId, hits:[{record, why}], elided?, via?}]` (`via` — lane wake-approve-card r15: the road a
  * conversation is watched through when it differs from the block's scope, said under its heading).
+ * `shown` (B-574d's read mark, 主开发 r15673): the caller's own list, filled with the `convId` of every conversation whose section STANDS IN
+ * THE TEXT — by id, never by place: a group with no hits is left out, and the ones past the budget are only a count. The read mark goes to
+ * those alone: a conversation the block merely counted was not handed to anybody.
  */
-function renderScopeDigestBlock({ adapterLabel = 'channel', scopeLabel = '', groups = [], windowMinutes = DEFAULT_DIGEST_MINUTES, elidedConversations = 0, others = null, since = null } = {}, { perConversation = 3, maxChars = 200, budget = BLOCK_MAX_BYTES } = {}) {
+function renderScopeDigestBlock({ adapterLabel = 'channel', scopeLabel = '', groups = [], windowMinutes = DEFAULT_DIGEST_MINUTES, elidedConversations = 0, others = null, since = null } = {}, { perConversation = 3, maxChars = 200, budget = BLOCK_MAX_BYTES, shown: showed = null } = {}) {
   const list = (Array.isArray(groups) ? groups : []).filter((g) => g && Array.isArray(g.hits) && g.hits.length);
   const msgs = list.reduce((n, g) => n + g.hits.length + (Number(g.elided) || 0), 0);
   const convs = list.length + (Number(elidedConversations) || 0);
@@ -2007,6 +2010,7 @@ function renderScopeDigestBlock({ adapterLabel = 'channel', scopeLabel = '', gro
     if (bytes(next + closing) > budget) break;
     out = next;
     shown++;
+    if (Array.isArray(showed)) showed.push(g.convId);
   }
   const rest = list.length - shown + (Number(elidedConversations) || 0);
   if (rest > 0) out += `\n(${rest} more conversations elided — vibespace-channels list)`;

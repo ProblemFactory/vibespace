@@ -7745,7 +7745,7 @@ The P4 Gmail send path is two-phase — `drafts.create` in the thread (the durab
   - The LRU ledger is coalesced.
 - **FIX (first screen).**
   - PURE src/lib/channel-focus.js `statusTag` / `focusRows` / `firstScreen`: a conversation matters when awaiting / unknown / assigned on its own (a rule / account grain only once a wake was DELIVERED in 24 h or is held — D4, 2026-09-27) / read by an agent in 24 h / held / replied by the owner in 24 h, with ONE tag by that priority.
-  - The engine publishes the facts on `rowView.touch`: `agentReads` stamped by readFor after the reach check (60 s per tail, 5 principals, one partial broadcast), `wk.name`, `selfAt` (isSelf / the owner's sent proposal / the one-shot `healSelfAt`).
+  - The engine publishes the facts on `rowView.touch`: `agentReads` stamped by readFor after the reach check (60 s per tail, 5 principals, one partial broadcast; since B-574d's read mark every door that hands content stamps ⇒ kb-file-structure «THE READ MARK»), `wk.name`, `selfAt` (isSelf / the owner's sent proposal / the one-shot `healSelfAt`).
   - The panel: "{n} need attention | All {n}", the filter, "{n} more in All", the message search across accounts.
 - **Gates.**
   - Fast: test-channels-images (61), test-channels-focus (116), test-channels-lark-shape ⑨ (94), test-vendor-whitelist §7 (91: the ORDER as a census of the source, six ungated copies red), test-channels-groups-ui (62).

@@ -30,7 +30,8 @@
 //     Content-Length, never rendered, who-sent-it-where in one header; a cache hit FREE; a fetch in flight JOINED
 //     (one call, the owner's charge); a vendor fetch charged to the AGENTS' share and refused past it by name with
 //     the wait (the owner is not); an account grant reaches; a revoke landing inside the fetch = the uniform
-//     not-found. Each rule's patched copy turns its leg red (reach, share, attribution, the re-asked reach)
+//     not-found; the bytes handed = the conversation's read mark, once the file stands open and never before (B-574d's read mark).
+//     Each rule's patched copy turns its leg red (reach, share, attribution, the re-asked reach, the mark)
 //   ④ NEGATIVE CONTROLS (scripts/mutant-copy.mjs — scratch copies, never src/):
 //     an engine without the single-flight join, an engine that never
 //     remembers a refusal, a store that writes the ledger on every hit, a
@@ -311,7 +312,7 @@ async function agentRig(name, opts = {}) {
     ['w-A', { agentToken: 'vsst_A', claudeSessionId: 'agent-A', name: 'Alpha', cwd: '/tmp', _toolsIntroSeen: true, _mgrIntroSeen: true }],
     ['w-B', { agentToken: 'vsst_B', claudeSessionId: 'agent-B', name: 'Beta', cwd: '/tmp', _toolsIntroSeen: true, _mgrIntroSeen: true }],
   ]);
-  ARmod.setupAgentRoutes({
+  (opts.routesMod || ARmod).setupAgentRoutes({
     app: R.app, activeSessions: sessions,
     tasks: { groupsForSession: () => [], _persistRescueLine: () => '', backlogNudgeFor: () => '' },
     sessionStatus: { consumeNotices: () => [], get: () => null, rekey() {} }, SessionStatusManager: { renderNotices: () => '' },
@@ -379,6 +380,32 @@ const uniform = (r) => r.status === 404 && r.json && r.json.code === 'not-found'
   ok(gateOf(uniform(disA)) && disO.status === 200, `A DISABLED ACCOUNT: the agent gets the uniform not-found (read's rule) while the owner's window is still served the cached picture (rule 1 of the order — stated, not changed): ${disA.status} / ${disO.status}`);
   await R.eng.setEnabled('pics', true);
   R.close();
+}
+/** B-574d's read mark (主开发 r15483 (3)): AN ATTACHMENT HANDED TO AN AGENT MARKS THE CONVERSATION — the route says so once the file stands
+ *  open: a refused ask, and a file that left the cache between the engine's answer and the route's open, leave none. */
+async function markLeg(routesMod, name) {
+  clock += 61e3;
+  const R = await agentRig(name, { routesMod });
+  const marks = async () => { await R.eng.store.index.update(() => {}); return (R.eng.store.index.peek('pics/room').agentReads || []).map((r) => `${r.name || r.id}${r.lineAt === undefined ? ' read' : ' was handed a part'}`).join(', '); };
+  const hidden = await R.agentGet('pic-5'), m0 = await marks();
+  await R.eng.setAccess('pics', ROOM, [{ principal: AL, authority: 'draft' }]);
+  const a0 = R.eng.attachment;
+  R.eng.attachment = async (...a) => { const r = await a0(...a); return r && r.ok ? { ...r, file: `${r.file}.left` } : r; };   // the file left the cache after the engine named it
+  const left = await R.agentGet('pic-5'), m1 = await marks();
+  R.eng.attachment = a0;
+  const got = await R.agentGet('pic-5'), m2 = await marks();
+  R.close();
+  return { hidden: hidden.status, m0, left: left.status, code: left.json && left.json.code, m1, got: got.status, m2 };
+}
+{
+  const ARSRC = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf-8');
+  const OPEN = "    try { fh = await require('fs').promises.open(r.file, 'r'); } catch {", HANDED = "    if (typeof r.handed === 'function') r.handed();";
+  const g = await markLeg(ARmod, 'agent-mark');
+  ok(g.hidden === 404 && g.m0 === '' && g.left !== 200 && g.code === 'gone' && g.m1 === '' && g.got === 200 && g.m2 === 'Alpha was handed a part', `THE READ MARK: a refused ask (${g.hidden}) and a file gone before the route opened it (${g.left}) mark nothing; the bytes handed (${g.got}) — «${g.m2}»`, JSON.stringify(g));
+  const quietR = await markLeg(MUT.load('src/agent-routes.js', editAnchor(ARSRC, HANDED, '    ', 'src/agent-routes.js'), 'route-no-mark'), 'agent-mark-none');
+  ok(quietR.got === 200 && quietR.m2 === '', 'CONTROL: a route that never says the bytes went out — the picture is served and no mark stands: the leg above is red on it', JSON.stringify(quietR));
+  const earlyR = await markLeg(MUT.load('src/agent-routes.js', editAnchor(ARSRC, OPEN, `${HANDED}\n${OPEN}`, 'src/agent-routes.js'), 'route-mark-early'), 'agent-mark-early');
+  ok(earlyR.left !== 200 && earlyR.m1 === 'Alpha was handed a part', 'CONTROL: a route that marks before its file is open — «read» stands for an ask that got no byte: the leg above is red on it', JSON.stringify(earlyR));
 }
 /** The agents' share at its boundary (budget 8/min ⇒ share 2): the third vendor fetch is refused by name with the
  *  wait and NO call; the owner is not held by it. Returns the third answer's status (the control runs it on a copy). */
@@ -657,7 +684,7 @@ console.log('④ negative controls (patched copies in this run\'s scratch dir)')
   const st = await deepLeg(noFind, 'ctl-deep');
   ok(st === 404, `CONTROL: an engine that only scans the newest 5000 records cannot find the picture (${st}) — the deep leg reddens on it`);
   ok((await deepLeg(ENG, 'deep-again')) === 200, '…while the product finds it (the same leg, the real engine)');
-  for (const x of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 11 })) ok(verdictOf(x.pass), 'tree: ' + x.name + (x.pass ? '' : ' — ' + x.detail));
+  for (const x of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 13 })) ok(verdictOf(x.pass), 'tree: ' + x.name + (x.pass ? '' : ' — ' + x.detail));
 }
 
 // ═══ ⑤ wiring pins ════════════════════════════════════════════════════════

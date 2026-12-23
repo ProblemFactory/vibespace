@@ -26,7 +26,9 @@
 //              owner's 824-thread mailbox) to an agent must not put all of it
 //              back on the first screen. Otherwise such a row falls through to
 //              read / held / replied like any other.
-//   read       an agent read it (the agent route's `readFor`) in the last 24 h
+//   read       an agent read its newest page in the last 24 h (`touch.read`), or was handed a part of it — a search hit, an
+//              older page, a thread, an attachment, a watch's message (`touch.handed`; that tag stands last, `part: true`, and
+//              ALONE IT LISTS NOTHING: a row drawn for its own reason wears it — `listingTag`, 主开发 r15673 (3))
 //   held       a wake for it is held (hits pending, or the last wake / the
 //              last refusal was not delivered) — within the wake ledger's 7 days.
 //              A DIGEST watcher's hits wait on the conversation BY DESIGN until
@@ -45,7 +47,7 @@
 // ONE TAG PER ROW, first match wins (§23.3):
 //   awaiting › unknown › at-you (@ of me · N) › assigned (→ Agent X; amber when its wake is held)
 //   › read (Agent X read N min ago) | new-since-read (new since Agent X read)
-//   › held › judged › direct › replied
+//   › held › judged › direct › replied › read of a part (Agent X read N min ago, `part: true`)
 // `read` and `new-since-read` are the SAME fact split by whether anything
 // arrived after the read (`lastAt > upTo`), so they never compete.
 //
@@ -269,14 +271,56 @@ function statusTag(row, now = Date.now(), policy = null) {
   // design 012 (Slack S1): an APP's DM (a bot, an integration) is never "somebody wrote to you"
   if (c.kind === 'dm' && !c.app && num(c.unread) > 0 && within(c.lastAt, now, FOCUS_WINDOW_MS) && on('direct')) return { code: 'direct', n: num(c.unread) };
   if (touch && within(touch.selfAt, now, FOCUS_WINDOW_MS) && on('replied')) return { code: 'replied', at: num(touch.selfAt) };
+  // B-574d's read mark (主开发 r15483 (3)): an agent was handed only a PART of it (a search hit, a thread, an attachment, a watch's message) —
+  // said when nothing else is: one search marks every conversation with a hit in its page, and none of them loses its own tag to it
+  const hd = touch && touch.handed;
+  if (hd && within(hd.at, now, FOCUS_WINDOW_MS) && on('read')) return { code: 'read', name: hd.name || '', kind: hd.kind || 'agent', at: num(hd.at), part: true };
   return null;
 }
 
+/** B-574d's read mark (主开发 r15483 (3)): `agentReads`' rows (`{id, kind, name, at, upTo, lineAt?}`, one an agent — channels-access
+ *  `stampAgentRead`) as the two facts a row's `touch` carries. When did this agent read the newest page: a row with no `lineAt` IS that
+ *  read; a row a PART was handed to says it there (0 = never). */
+function tailReadAt(r) { return !r ? 0 : r.lineAt === undefined ? num(r.at) : num(r.lineAt); }
+/** → `{read, handed}`: the newest read of the newest page (`{id, name, at, upTo}`), and the newest handing of a part (`{id, name, at}`),
+ *  null each when there is none — two facts, so a search never takes the place of an agent's read of the conversation. */
+function readsOf(rows) {
+  let read = null, handed = null;
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!r || !(num(r.at) > 0)) continue;
+    const at = tailReadAt(r), who = { id: r.id || null, name: r.name || null };
+    if (at > 0 && (!read || at > read.at)) read = { ...who, at, upTo: num(r.upTo) };
+    if (r.lineAt !== undefined && (!handed || num(r.at) > handed.at)) handed = { ...who, at: num(r.at) };
+  }
+  return { read, handed };
+}
+
+/** The rows of `agentReads` that are KEPT, newest first, at most `max` (主开发 r15673 (1)): a part must not push out a read of the page. The
+ *  newest read of the newest page is what the row is listed by and what «new since» counts from: when the cut would lose it to later
+ *  searches, it takes the last kept place. */
+function keptReads(rows, max) {
+  const all = (Array.isArray(rows) ? rows : []).filter(Boolean).sort((a, b) => num(b.at) - num(a.at));
+  const kept = all.slice(0, max);
+  let page = null;
+  for (const r of all) if (tailReadAt(r) > 0 && (!page || tailReadAt(r) > tailReadAt(page))) page = r;
+  if (page && !kept.includes(page)) kept[kept.length - 1] = page;
+  return kept;
+}
+
+/** THE TAG THAT LISTS A ROW (主开发 r15673 (3)), or null: `statusTag`, except that A PART ALONE NEVER LISTS A CONVERSATION. One search with hits
+ *  in two hundred conversations would put two hundred rows on the attention list for a day and raise its count. A part is a tag on a row
+ *  that is drawn for its own reason (All, an account's section); it is no reason to list one. Every question of the list asks this one —
+ *  its rows, its count, the judge's candidates; `statusTag` stays what a drawn row wears. */
+function listingTag(row, now = Date.now(), policy = null) {
+  const tag = statusTag(row, now, policy);
+  return tag && tag.part === true ? null : tag;
+}
+
 /** THE ATTENTION LIST: every non-archived agent group + every conversation
- *  row that wears a tag. The order is the input's (`groupListRows` sorts by
+ *  row that wears a tag that lists it (`listingTag`). The order is the input's (`groupListRows` sorts by
  *  activity) — the IM order the owner reads, the same in both views. */
 function focusRows(rows, now = Date.now(), policy = null) {
-  return (rows || []).filter((r) => r && (r.kind === 'group' && r.group ? !r.archived : !!statusTag(r, now, policy)));
+  return (rows || []).filter((r) => r && (r.kind === 'group' && r.group ? !r.archived : !!listingTag(r, now, policy)));
 }
 
 /** The filter box: a case-insensitive substring over what the row SHOWS
@@ -320,7 +364,7 @@ const QUERY_MAX = 100;       // characters of a server-side filter
  * COULD THIS INDEX ENTRY WEAR A TAG? The first read builds a `rowView` only for the rows this answers yes for (and
  * each account's newest), then `statusTag` decides — so it may OVER-include, NEVER miss: a quiet conversation handed
  * to an agent, buried at position 49 000 by `lastAt`, must still be on the first screen (test-channel-rows' property:
- * candidateOf ⊇ statusTag(rowView) ≠ null, row for row, at every window edge). It reads the RAW facts rowView /
+ * candidateOf ⊇ listingTag(rowView) ≠ null, row for row, at every window edge). It reads the RAW facts rowView /
  * touchView derive the tag's inputs from — `en` the live index entry, `ob` the viewCtx's outbox count for its key
  * (`{awaiting, unknown, ownSentAt}`) — one clause per tag:
  */
@@ -349,8 +393,8 @@ function candidateOf(en, ob, now = Date.now(), judged = null) {
   // held — the last refusal, newer than the last wake
   const refusalAt = en.stats && en.stats.lastRefusal ? num(en.stats.lastRefusal.at) : 0;
   if (within(refusalAt, now, HELD_WINDOW_MS) && (!lw || refusalAt > num(lw.at))) return true;
-  // read / new-since-read — ANY agent read inside the window (touchView keeps the newest)
-  for (const r of Array.isArray(en.agentReads) ? en.agentReads : []) if (r && within(r.at, now, FOCUS_WINDOW_MS)) return true;
+  // read / new-since-read — ANY agent read of the newest page inside the window (touchView keeps the newest); a part alone lists no row
+  for (const r of Array.isArray(en.agentReads) ? en.agentReads : []) if (r && within(tailReadAt(r), now, FOCUS_WINDOW_MS)) return true;
   // direct — a single chat with unread messages, the newest inside the window
   if (en.kind === 'dm' && !en.app && num(en.unread) > 0 && within(en.lastAt, now, FOCUS_WINDOW_MS)) return true;
   // replied — the owner's own message (a record of theirs, or a send from here)
@@ -359,7 +403,7 @@ function candidateOf(en, ob, now = Date.now(), judged = null) {
 
 /**
  * lane decision-attention: MAY THE JUDGE SEE THIS ROW? A first-screen conversation row (a rowView) that NO fact tag
- * claims (`statusTag` null when its own verdict is left out — a fact is free and stronger), whose newest message is
+ * claims (`listingTag` null when its own verdict is left out — a fact is free and stronger), whose newest message is
  * inside the 24 h window and is not the owner's own (`touch.selfAt`), not VibeSpace's own talk. The scan sends
  * nothing else — the candidate-set census (test-decision-attention) pins it: a fact-tagged row is never sent.
  * `policy` (lane attention-policy): a fact whose rule is switched off claims nothing — "只用判断模型" judges every row.
@@ -369,7 +413,7 @@ function judgeCandidate(v, now = Date.now(), policy = null) {
   const c = v.conv || v;
   if (!within(c.lastAt, now, FOCUS_WINDOW_MS)) return false;
   if (c.touch && num(c.touch.selfAt) >= num(c.lastAt)) return false;
-  return !statusTag({ ...c, judged: null }, now, policy);
+  return !listingTag({ ...c, judged: null }, now, policy);   // r15483 (3): a part handed to an agent claims nothing — the row is judged as before
 }
 
 // lane attention-predicate-shared (design q-044 decision 7 — the owner accepted it 2026-10-19): THE FIRST SCREEN SPLITS IN TWO —
@@ -404,7 +448,7 @@ function attentionRowOf(row, now = Date.now(), policy = null) {
   const group = row.kind === 'group' && !!row.group;
   if (group && row.archived) return null;
   const c = group ? row : row.conv || row;
-  if (!group && !statusTag(row, now, policy)) return null;   // candidacy: the 8 rules (an agent group: the owner's act, D1)
+  if (!group && !listingTag(row, now, policy)) return null;   // candidacy: the 8 rules (an agent group: the owner's act, D1)
   const on = (code) => ruleOn(policy, code);
   const ob = (!group && c.outbox) || {};
   const awaiting = on('awaiting') && num(ob.awaiting) > 0;
@@ -620,7 +664,7 @@ module.exports = {
   LIST_LAST_MAX, listRowModel,
   FOCUS_WINDOW_MS, HELD_WINDOW_MS, TAG_ORDER, heldPending,
   ATTENTION_RULES, ATTENTION_PRESETS, attentionPolicy, ruleOn, presetOf, presetSwitches,   // lane attention-policy
-  heldOf, statusTag, focusRows, filterRows, firstScreen,
+  heldOf, statusTag, listingTag, focusRows, filterRows, firstScreen, tailReadAt, readsOf, keptReads,   // + listingTag and the last three: B-574d's read mark
   ATTENTION_MAX, HEAD_ROWS, PAGE_ROWS, PAGE_MAX, QUERY_MAX, candidateOf, judgedTag, judgeCandidate,   // + judgedTag / judgeCandidate: lane decision-attention
   pageOrder, pageCursor, afterCursor, selectPage, mergePage, queryOf, textMatches,   // + mergePage: B-f37d C1a
   isInternal, needsOwner, internalBlock,

@@ -408,7 +408,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // read it as drained. `held` = the queue's length after the drop.
   function emitStash(ev, cid, entries, extra = {}) {
     // `unwritten` (verify r5) is for EVERY entry — a listener that names the disk failure to the user hears it once per stash
-    const withRef = ev === 'unwritten' ? (entries || []).filter(Boolean) : (entries || []).filter((e) => e && e.ref);
+    // B-574d's read mark (主开发 r15483 (3)): an entry that says where its words came from (`about`) is told when it is DRAINED too — a
+    // watch's messages reached their agent (the channels engine marks the conversation read)
+    const withRef = ev === 'unwritten' ? (entries || []).filter(Boolean) : (entries || []).filter((e) => e && (e.ref || (ev === 'drained' && e.about)));
     if (!withRef.length) return;
     for (const fn of stashListeners) { try { fn(ev, cid, withRef, extra); } catch (e) { log('[deliver] a stash listener threw:', e && e.message); } }
   }

@@ -2535,6 +2535,7 @@ app.get('/api/agent/channels/attachment', async (req, res) => {
     try { fh = await require('fs').promises.open(r.file, 'r'); } catch { return attAnswer(res, { ok: false, code: 'gone', error: 'the attachment left the cache while it was served — fetch it again' }); }
     const size = (await fh.stat()).size;
     touchChannel(id, [{ op: 'read', adapterId: key.adapterId, convId: key.convId, title: r.conversation && r.conversation.title, count: 1 }]);
+    if (typeof r.handed === 'function') r.handed();   // r15483 (3): the bytes go out now — the conversation's read mark
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Cache-Control', 'no-store');

@@ -293,15 +293,21 @@ function create(engineCtx) {
   const msgAclAccount = (adapterId) => { const rec = adapterRecords().adapters.find((r) => r.id === adapterId) || null; try { return !!(rec && registry.get(rec.kind).reach === 'msg-acl'); } catch { return false; } };
   // `wake` (lane owner-press-attended r2): the entry IS a refused wake's block — the one a hand-over may answer the
   // conversation's «last wake held» with (a recall note or a judged-skip line about the same key is not)
+  // `handed` (主开发 r15483 (3) / r15673): the conversations of `keys` whose MESSAGES stand in the entry's text — taken, it marks those read and no
+  // other (a digest counts the ones past its bound; a block may say only «N older elided»). The gate judges `keys` whole. Filed as `shows`, PLACES in
+  // `keys`, never a second list of ids: `about` has a byte bound, and one past it withholds the words themselves. The keys are cut at
+  // STASH_ABOUT_KEYS_MAX and the shown ones are looked for inside that cut: one past it carries no mark. Absent: no mark
   // `groups` read here while Task Groups are held (or handed with `groupsUnreadable`: a drafter's list recorded then) carry the
   // mark — the gate judges them UNKNOWN, never «in no group» (the follow-owed read's MUST)
-  const stashAbout = ({ keys = [], account = null, cid = null, groups = null, inherited = null, groupsUnreadable = false, wake = false } = {}) => {
+  const stashAbout = ({ keys = [], account = null, cid = null, groups = null, inherited = null, groupsUnreadable = false, wake = false, handed = null } = {}) => {
     let g = groups;
     const unread = groupsUnreadable === true || (!Array.isArray(g) && require('./groups-hold.js').held());
     if (!Array.isArray(g)) g = cid ? groupsOfSession(String(cid)) : [];
     let ih = inherited;   // lane lg-group-parents U3c: the recipient's lineage when it was filed (beside its groups)
     if (!Array.isArray(ih)) ih = cid && typeof inheritedOfSession === 'function' ? inheritedOfSession(String(cid)) : [];
-    return { ...(unread ? { groupsUnreadable: true } : {}), keys: [...new Set((keys || []).filter(Boolean).map(String))].slice(0, STASH_ABOUT_KEYS_MAX), ...(account ? { account: String(account) } : {}), groups: g.map(String).slice(0, 50), ...(ih.length ? { inherited: ih.map(String).slice(0, 50) } : {}), ...(wake === true ? { wake: true } : {}) };
+    const named = [...new Set((keys || []).filter(Boolean).map(String))].slice(0, STASH_ABOUT_KEYS_MAX);
+    const places = [...new Set((handed || []).map((k) => named.indexOf(String(k))))].filter((i) => i >= 0);
+    return { ...(unread ? { groupsUnreadable: true } : {}), keys: named, ...(account ? { account: String(account) } : {}), groups: g.map(String).slice(0, 50), ...(ih.length ? { inherited: ih.map(String).slice(0, 50) } : {}), ...(wake === true ? { wake: true } : {}), ...(places.length ? { shows: places } : {}) };
   };
   // `memo` = ONE read of one queue (the ladder hands a fresh Map per pass): the live session is looked up once, and a
   // (groups, key) verdict is asked once — a 30-entry stash read is one roster lookup + one reach per distinct key

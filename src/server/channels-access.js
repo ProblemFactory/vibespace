@@ -17,6 +17,7 @@ const F = require('../channel-filter.js');
 const WS = require('../channel-watch-spec.js');   // lane agent-watch-parity: the agent's watch = the Notify dialog's grammar, judged by the same validators
 const P = require('../channel-policy.js');
 const ACL = require('../channel-acl.js');
+const { tailReadAt, keptReads } = require('../channel-focus.js');   // B-574d's read mark
 const { toAgentText: agentText } = require('../peer-text.js');
 const { searchRowOf } = require('../channels/index.js');
 const SR = require('../channel-search.js');
@@ -935,6 +936,8 @@ function create(engineCtx) {
       }
     }
     results.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+    // r15483 (3): each conversation whose message is in this page, and no other (an older thread found by its title handed none)
+    stampAgentRead(results.map((x) => hotOf.get(x)).filter(Boolean).map(([a, c]) => `${a}/${c}`), ctx);
     const fullOffered = adapterRecords().adapters.some((r) => r.enabled !== false && (!adapterId || r.id === adapterId) && searchRowOf(registry.capsOf(r.kind)));
     const saidKind = SR.searchSaidKind({ hitsSeen: results.length, hiddenMatch: hidden.match, capped: hidden.capped && !hidden.match, accounts, more: !!(sliced && nextOut) });   // r10021 M2: never «nothing matches» while more remains   // lane search-no-group-log: a KEY, never the caller's query
     // step 4: the place to go on from (sealed), what this slice read; r10121 at the scan's END (no next, not cut at the hits' bound): the
@@ -1066,6 +1069,7 @@ function create(engineCtx) {
     const r = await vendorSearch(rec, query, { by: 'agent', ctx, shows: (cid) => visible.has(String(cid)), scope, covers: visible.size >= total });
     if (!r.ok) return { ok: false, code: r.code === 'search-floor' ? 'refresh-floor' : r.code === 'search-minute' ? 'vendor-budget' : r.code, error: r.error, ...(r.retryAfterSec ? { retryAfterSec: r.retryAfterSec } : {}) };
     const results = [];
+    const handedOf = new Set();   // r15483 (3): the conversations a hit of this page belongs to
     // lane channels-search-says-hidden: did the vendor match in a STORED conversation the caller may not read — one it
     // answered, one the merge dropped as already stored (`storedIn`), one the adapter dropped unread by the `shows` hint
     // (`unshown`)? EXISTENCE only; a hit in a conversation never stored here is no conversation any door shares
@@ -1077,9 +1081,11 @@ function create(engineCtx) {
       const k = `${ctx.id}\0${rec.id}\0${h.convId}\0${h.vendorId}`;
       agentHitAt.delete(k); agentHitAt.set(k, h.at);
       if (agentHitAt.size > 2000) agentHitAt.delete(agentHitAt.keys().next().value);
+      handedOf.add(`${rec.id}/${h.convId}`);
       results.push({ key: agentId(`${rec.id}/${h.convId}`), adapterId: rec.id, adapter: rec.label || rec.id, convId: agentId(h.convId), title: visible.get(h.convId), at: h.at || null, author: null, text: agentText(h.snippet || '', { kind: 'block', max: 400 }), vendorId: agentId(h.vendorId || null), source: 'vendor' });
       if (results.length >= limit) break;
     }
+    stampAgentRead(handedOf, ctx);
     const adds = searchRowOf(registry.capsOf(rec.kind)).adds;
     const saidKind = SR.searchSaidKind({ hitsSeen: results.length, hiddenMatch: hid, adds, saved });   // lane search-no-group-log: a KEY, never the caller's query
     // B-f37d C4d (主开发 r9231 (6)): --full asks the account's OWN search and shows the threads it holds; an OLDER thread (in the archive) is
@@ -1114,6 +1120,7 @@ function create(engineCtx) {
     if (!r.ok) return r.code === 'not-found' ? ACL.notFound() : { ok: false, code: r.code, error: r.error, ...(r.retryAfterSec ? { retryAfterSec: r.retryAfterSec } : {}) };
     if (!stillSees(ctx, adapterId, convId)) return ACL.notFound();
     const dv = draftsOf(r.records);   // lane gmail-draft-not-a-message: the vendor's drafts too — after the messages, the binned ones counted
+    if (dv.messages.length || dv.drafts.length) stampAgentRead([en.key], ctx);   // r15483 (3): the messages around one handed = a part of the conversation read
     return { ok: true, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null }, ...(dv.trashed ? { draftsTrashed: dv.trashed } : {}), records: withView(rec, [...dv.messages, ...dv.drafts], { convId, agent: true }), note: '(the messages around it on the vendor — not saved here)' };
   }
 
@@ -2854,7 +2861,9 @@ function create(engineCtx) {
     records = [...dv.messages, ...dv.drafts];
     // R3 (§23): the first screen lists a conversation an agent just read — stamped AFTER the reach check
     // (a hidden read never stamps: the same uniform not-found, no trace), off the answer's path
-    if (stamp) stampAgentRead(en.key, ctx, upTo);
+    // B-574d's read mark (主开发 r15483 (3)): the newest page moves the reader's line; a page of older messages is a PART (the line stays)
+    if (stamp) stampAgentRead([en.key], ctx, upTo);
+    else if (records.length) stampAgentRead([en.key], ctx);
     // §25: an agent reads `text` — the render tree is for the eye only (never a second copy of the body in its context)
     // lane channel-threads (§5.1 / §6.4): the agent's copy — no tree, the place as words, reactions WITHOUT `by`
     // lane webhook-l3-cli-pair: a webhook path's callers ride the read (who a reply can go to — never a key)
@@ -2870,33 +2879,54 @@ function create(engineCtx) {
   }
   /**
    * STAMP AN AGENT'S READ (R3 §23 — the owner: "某个agent刚刚读取了的"): `en.
-   * agentReads` = one row per principal `{id, kind, name, at, upTo}` (the
-   * newest AGENT_READS_MAX principals), persisted through the index's ONE
-   * door (the debounced flush) and said in a PARTIAL broadcast of this one
-   * row. A re-read of the same tail by the same principal inside
-   * AGENT_READ_RESTAMP_MS is not news: no write, no broadcast (an agent's
-   * read loop is not a broadcast loop). Fire-and-forget: the answer never
-   * waits for it, a failed write is logged.
+   * agentReads` = one row per principal `{id, kind, name, at, upTo, lineAt?}`
+   * (the newest AGENT_READS_MAX principals, the newest read of the page among them: `keptReads`), persisted through the index's ONE
+   * door (the debounced flush) and said in ONE PARTIAL broadcast of the rows it
+   * moved. Fire-and-forget: the answer never waits for it, a failed write is logged.
+   *
+   * EVERY DOOR THAT HANDS A CONVERSATION'S CONTENT TO AN AGENT CALLS IT (主开发 r15483 (3)), once the content is handed, never on a
+   * refusal: the newest page and an older one (readReply), around a message, a thread, a search (each conversation with a message
+   * in the page it handed, no other), an attachment (its route, at the open file: `handed`), a watch's delivery (channels-engine).
+   * `upTo` = the newest record of the TAIL the agent read, and only the newest page moves that line. Null = a PART: the row keeps the
+   * line and `lineAt`, when it was read (0 = this agent never read the tail; a row with no `lineAt` IS a read of the tail) — `touchView`
+   * says the two apart. The same read again inside AGENT_READ_RESTAMP_MS is not news: no write, no broadcast (a read loop is no
+   * broadcast loop).
    */
   const AGENT_READS_MAX = 5;
   const AGENT_READ_RESTAMP_MS = 60e3;
-  function stampAgentRead(key, ctx, upTo) {
+  /** `ctx`'s next row on `en`, or null when it is not news */
+  function agentReadRow(en, ctx, upTo, t) {
+    const mine = (Array.isArray(en.agentReads) ? en.agentReads : []).find((r) => r && r.id === String(ctx.id)) || null;
+    const at = Number(mine && mine.at) || 0, lineAt = mine ? tailReadAt(mine) : 0;
+    const row = { id: String(ctx.id), kind: ctx.kind || 'agent', name: ctx.name ? String(ctx.name).slice(0, 80) : null, at: t };
+    if (upTo === null) return mine && t - at < AGENT_READ_RESTAMP_MS ? null : { ...row, upTo: Number(mine && mine.upTo) || 0, lineAt };
+    const line = Number(upTo) || 0;
+    return mine && Number(mine.upTo) === line && t - lineAt < AGENT_READ_RESTAMP_MS ? null : { ...row, upTo: line };
+  }
+  /** the mark never fails its caller: said in one line, by its code */
+  const unmarkedRead = (n, err) => log.warn(`[channels] an agent's read of ${n} conversation(s) was not marked: ${(err && (err.code || err.name)) || 'error'}`);
+  function stampAgentRead(keys, ctx, upTo = null) {
     if (!ctx || !ctx.id) return;
-    const t = now();
-    const cur = store.index.peek(key);
-    const mine = cur && Array.isArray(cur.agentReads) ? cur.agentReads.find((r) => r && r.id === ctx.id) : null;
-    if (mine && Number(mine.upTo) === Number(upTo) && t - (Number(mine.at) || 0) < AGENT_READ_RESTAMP_MS) return;
-    let wrote = false;
-    Promise.resolve(store.index.update(() => {
-      const i = key.indexOf('/');
-      const en = store.index.entry(key.slice(0, i), key.slice(i + 1), { create: false });
-      if (!en) return;
-      const rows = (Array.isArray(en.agentReads) ? en.agentReads : []).filter((r) => r && r.id !== ctx.id);
-      rows.unshift({ id: String(ctx.id), kind: ctx.kind || 'agent', name: ctx.name ? String(ctx.name).slice(0, 80) : null, at: t, upTo: Number(upTo) || 0 });
-      rows.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
-      en.agentReads = rows.slice(0, AGENT_READS_MAX);
-      wrote = true;
-    })).then(() => { if (wrote && !engineCtx.stopped) notify([key]); }).catch((err) => log.warn(`[channels] ${key}: the agent read was not stamped: ${(err && err.message) || err}`));
+    let n = 0;
+    try {   // BY CONSTRUCTION (主开发 r15673 (4)): a wake has gone and is billed, a page is handed — the first step stands inside its own guard, as the write does
+      const t = now(), named = [...new Set(keys)];
+      n = named.length;
+      const due = named.filter((k) => { const en = store.index.peek(k); return !!en && !!agentReadRow(en, ctx, upTo, t); });
+      if (!due.length) return;
+      n = due.length;
+      const wrote = [];
+      Promise.resolve(store.index.update(() => {
+        for (const key of due) {
+          const i = key.indexOf('/');
+          const en = store.index.entry(key.slice(0, i), key.slice(i + 1), { create: false });
+          const row = en ? agentReadRow(en, ctx, upTo, t) : null;   // judged again in the write's own turn: another read of it may have landed
+          if (!row) continue;
+          en.agentReads = keptReads([row, ...(Array.isArray(en.agentReads) ? en.agentReads : []).filter((r) => r && r.id !== row.id)], AGENT_READS_MAX);
+          wrote.push(key);
+        }
+      // the broadcast keeps its own guard (channels-engine notify), so this catch is the write's: what it says was not marked, was not
+      })).then(() => { if (wrote.length && !engineCtx.stopped) notify(wrote); }).catch((err) => unmarkedRead(n, err));
+    } catch (err) { unmarkedRead(n, err); }
   }
   /**
    * THE AGENT'S THREAD READ (spec §5.1, `GET /api/agent/channels/read?conv=&thread=<msg>`): reach first (the uniform
@@ -2912,6 +2942,7 @@ function create(engineCtx) {
     if (!r || !r.ok) return r && r.code === 'not-supported' ? r : ACL.notFound();
     const th = r.thread || {};
     const recs = r.records || [];
+    if (recs.length) stampAgentRead([en.key], ctx);   // r15483 (3): a thread's messages handed = a part of the conversation read
     return {
       ok: true,
       conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null },   // verify r2 F4: the thread READ's title (printed by `read --thread`) through the belt — r1 F2 took the thread REFRESH's; r3 F6: the key + id
@@ -4341,7 +4372,7 @@ function create(engineCtx) {
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, accountFactsOf, fanTargets,
     wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
     convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest,
-    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
+    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, stampAgentRead, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
     removePattern, setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   };

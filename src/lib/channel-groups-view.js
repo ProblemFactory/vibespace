@@ -48,7 +48,7 @@ export { deliveryOf, DELIVERY_STATES, awaitState, takenBackJoin };
 import { accountBadges, INTERNAL_BADGE } from './channel-avatar.js';
 
 export { GROUP_ADAPTER_ID, NOTIFY_MODES, DEFAULT_NOTIFY, OWNER };
-export { focusRows, statusTag, filterRows, firstScreen, heldOf, heldPending, FOCUS_WINDOW_MS, HELD_WINDOW_MS, TAG_ORDER, isInternal, needsOwner, internalBlock } from './channel-focus.js';
+export { focusRows, statusTag, filterRows, firstScreen, listingTag, heldOf, heldPending, FOCUS_WINDOW_MS, HELD_WINDOW_MS, TAG_ORDER, isInternal, needsOwner, internalBlock } from './channel-focus.js';
 import { statusTag as tagOf, textMatches } from './channel-focus.js';   // lane channels-fold-default: the account fold reads the same tags and the filter's rule
 
 /** Is this (adapterId, convId) pair an agent GROUP rather than a channel

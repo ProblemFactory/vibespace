@@ -7251,6 +7251,7 @@ export default {
   "Handed to {agent} with the whole account": "アカウントごと {agent} に任せています",
   "Handed to {agent} by a rule that matches it": "一致するルールで {agent} に任せています",
   "{agent} read this conversation {ago}": "{agent} が{ago}にこの会話を読みました",
+  "{agent} was given messages of this conversation {ago}": "{agent} に{ago}、この会話のメッセージが渡されました",
   "New messages arrived after {agent} read this conversation ({ago})": "{agent} がこの会話を読んだ後（{ago}）に新着があります",
   "A wake for this conversation is held — its messages wait for the agent's next turn": "この会話の起動は保留中 —— メッセージはエージェントの次のターンで届きます",
   "You wrote in this conversation {ago}": "{ago}にこの会話で発言しました",

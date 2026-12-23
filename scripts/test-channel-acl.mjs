@@ -579,7 +579,7 @@ const MU = mutantU('chan-acl-u5', REPO);
     pg = await eng.readForAsync(AG, A, C, { limit: 200, before: pg.nextBefore });
   }
   // follow r6617 R6: «read up to» read RIGHT AFTER the walk, before any other read — the TAIL page's newest time; the older pages
-  // never stamp (the index's updates land in order on its chain: one more update waits behind the stamps)
+  // never move it (B-574d's read mark: they are a PART handed, beside the line; the index's updates land in order on its chain: one more waits behind them)
   const stampOf = () => ((eng.store.index.peek(KEY) || {}).agentReads || []).find((r) => r.id === 'agent-1');
   await eng.store.index.update(() => { });
   const st0 = stampOf(), tailMax = tailPage.reduce((m, r) => Math.max(m, Number(r.at) || 0), 0);
@@ -587,7 +587,7 @@ const MU = mutantU('chan-acl-u5', REPO);
   await eng.store.index.update(() => { });
   const st1 = stampOf();
   ok(!!st0 && Number(st0.upTo) === tailMax && tailMax > 0 && !!st1 && Number(st1.upTo) === tailMax && oldestPageMax !== tailMax,
-    '§U «read up to» right after the walk is the TAIL page\'s newest time, and one more older page leaves it there — a page of older records never stamps', JSON.stringify({ st0: st0 && st0.upTo, st1: st1 && st1.upTo, tailMax, oldestPageMax }));
+    '§U «read up to» right after the walk is the TAIL page\'s newest time, and one more older page leaves it there — a page of older records never moves the line', JSON.stringify({ st0: st0 && st0.upTo, st1: st1 && st1.upTo, tailMax, oldestPageMax }));
   const dup = seen.length - new Set(seen).size, missing = stored.filter((v) => !seen.includes(v));
   ok(stored.length >= 1000 && pages.length >= 6 && gateOf(pages.every((p) => p.n <= 200)) && dup === 0 && missing.length === 0 && seen.length === stored.length && pages[pages.length - 1].older === 0 && !pages[pages.length - 1].next
     && pages[0].older === stored.length - pages[0].n,
