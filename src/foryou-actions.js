@@ -623,8 +623,10 @@ const tsOf = (r) => Number(r && r.ts) || 0;
  *  → the index of the record that filed it (placementOf over what was read + the records around it); −1 = NO RECORD, a fact
  *  only when the conversation's first record is read and lies after the filing (filed before what its record holds); null =
  *  unknown (a page failed, more than `pages` pages, or nothing read lies past the filing) — never claimed «no record».
+ *  `fromFirst()` = is the first record of this LIST the conversation's own (主开发 r16782 / r16806)? A conversation longer than its loaded part
+ *  has a list that begins in the middle of its file: asked only where −1 would be answered, and anything but true there is «unknown».
  *  `onHit(row)` is told the record the index names (r3: the landing lands on a hit inside its window by the record's id). */
-async function filingIndex(item, readPage, { start = 0, end = null, total = null, rows = null, after = [], page = 200, pages = 60, onHit = null } = {}) {
+async function filingIndex(item, readPage, { start = 0, end = null, total = null, rows = null, after = [], page = 200, pages = 60, onHit = null, fromFirst = async () => false } = {}) {
   const at = tsOf(item && { ts: item.createdAt });
   if (!at || typeof readPage !== 'function') return null;
   const win = Array.isArray(rows) ? rows.filter((r) => r && r.id != null) : Array.isArray(after) ? after.slice(0, 40) : [];
@@ -663,10 +665,10 @@ async function filingIndex(item, readPage, { start = 0, end = null, total = null
     const seg = [...rs, ...next]; // contiguous: the page, then the records that follow it
     const k = hit(seg, from, true);
     if (k != null) return k;
-    return from === 0 && past(seg) ? -1 : null;
+    return from === 0 && past(seg) && await fromFirst() === true ? -1 : null;
   }
   if (top > 0) return null;
-  return past(win) ? -1 : null; // the window starts at the first record and lies after the filing
+  return past(win) && await fromFirst() === true ? -1 : null; // the window starts at the first record and lies after the filing
 }
 
 /** The default formatter (the suite and the hub pass none): English with `{param}` filled — the client passes its `t`. */

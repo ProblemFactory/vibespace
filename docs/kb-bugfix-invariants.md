@@ -1210,6 +1210,7 @@
 - (2026-12-24) A PROGRAM THAT DID NOT READ HELD EVERY CONVERSATION OF ITS MACHINE (row B-4f35, 主开发 r16925; formed by a measure on the agent's bundle). 不变量 = the agent's loop waits for no program; what was not taken is not given back, and the person gets the words again ⇒ «DID NOT READ»
 - (2026-12-24) WHAT STOOD IN THE BOX WHEN A PROGRAM ENDED WAS GONE AFTER A RESUME (row B-cf46, 主开发 r17167; by reading, formed by a scene): a box is kept by its RUN's id. 不变量 = a conversation's draft is moved, once, from its last ended chat into its next run ⇒ «GOES ON WITH ITS CONVERSATION»
 - (2026-12-23) ONE NAME IN TWO WAS NEVER COUNTED (row B-54e3; history.rangeCards on): a mask made a hash signed, its column kept it unsigned; a message's second card took the first one's name, and the older page drew one of them. 不变量 = what a table keeps is what it is asked by ⇒ «ONE NAME IN TWO»
+- (2026-12-23) A FOR-YOU ITEM ASKED LONG AGO SAID «ASKED BEFORE THIS CONVERSATION'S RECORD WAS KEPT» of a record that stands in the file (主开发 r16782 / r16806). 不变量 = said only where the list begins at the file's first line; a window's edge moves by what came (kb-bugfix-invariants)
 
 ## A LEG COUNTED A SOCKET'S CUTS AS ONE CONVERSATION'S (2026-12-24, a release candidate's hosted proof; test-reconnect-storm (j), tests only)
 
@@ -13018,6 +13019,14 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - SEEN IN ITS PICTURES AND CURED WITH IT: an empty box at the top centre of every chat — the position pill, put away by a class no line of the stylesheet hides (the overlay's and the minimap label's defect a third time). 不变量: an element hidden by «hidden» has its own line in the stylesheet; a test asks the BOX (`getClientRects`), never the class (test-chat-paging's own read asked the class and called the pill hidden).
 - 不变量, two more: a Retry makes the person's whole press again and is never silent; an element a person is typing in is never replaced by an edit of its card.
 - Gate: scripts/test-chat-press-lands.mjs (fast, a red a cure); scripts/test-chat-press-lands-chrome.mjs (heavy).
+
+## A FOR-YOU ITEM ASKED LONG AGO WAS SAID TO HAVE NO RECORD (主开发 r16782 / r16806, lane lg-vault-file, 2026-12-23)
+- WHAT A PERSON SAW (read in the page's code while unit 12 of E8 was laid out, not reported by anyone): in a conversation longer than its loaded part (about 34 MB), a tap on an old For-you item went to the end and said «Asked before this conversation's record was kept — there is no card for it in the chat», though the ask stands in the conversation and a scroll up reaches it.
+- WHY: the landing reads the hub's list upward, and the list of such a conversation begins in the middle of its file. «The first record read lies after the filing» was taken for «the conversation's first record».
+- THE CURE: the sentence is said only where the hub says, at that press, that its list begins at the file's first line (chat-view-seek `_listFromFirst`) and the list is the file's (no history kept back, none «not loaded», no card that says an earlier part is not here) ⇒ kb-file-structure «A PRESS LANDS RIGHT».
+- BESIDE IT: a page up, a page down and a jump by position set the window's edge to what they had asked for, not to what came. No road of the hub is known to give a shorter page inside its list today; where one came, the cards it left out were drawn nowhere, the next page was laid over the gap, and nobody was told.
+- 不变量: a sentence about the whole conversation is said only of a list that begins with it, and that is asked, never remembered; a window's bounds are what came, never what was asked for, and a page that came short is said.
+- Gate: scripts/test-chat-press-lands.mjs §8 (fast, a red a cure).
 
 ## AN UPLOAD's LINE SAID «SENT» TWICE (主开发 r15592, lane bl-tests-chrome, 2026-12-22 — found by the release's own run of the browser suite)
 - WHAT A PERSON SAW: several small files sent at once in the Files window go in ONE request. From the last byte until the hub's answer the line read «8 of 8 files sent · 12.0 MB / 12.0 MB · sent, being written…» (the same in Chinese and Japanese).

@@ -1118,16 +1118,20 @@ export class NeedsCards {
   /** THE LANDING's read: the history outside the loaded window, toward the filing — up or down — through the view's own page
    *  read (the road its paging takes) → the server index of the record that filed `item`, -1 = none (the conversation's
    *  first record is after it), null = unknown (PURE filingIndex); `onHit(row)` = the record it names (r3: a hit inside the
-   *  window lands there by its id). */
+   *  window lands there by its id). The first record of the hub's LIST is the conversation's own only where the hub says so at
+   *  this press (chat-view-seek _listFromFirst), and no card of it says that an earlier part is not here (r16806). */
   _anchorIndex(item, onHit = null) {
-    const view = this.view;
+    const view = this.view, cutOff = (msgs) => (msgs || []).some((m) => m?.content?.[0]?.say === 'earlier-not-here');
     if (typeof view._fetchMessages !== 'function') return Promise.resolve(null);
+    let cut = cutOff(view._messages);
+    const fromFirst = async () => !cut && await view._listFromFirst?.();
     const readPage = async (offset, limit) => {
       const msgs = await view._fetchMessages(offset, limit);
+      cut = cut || cutOff(msgs);
       if (view._disposed) throw new Error('the view is gone');
       return (msgs || []).map(leanRecord);
     };
     const start = view._windowStart || 0;
-    return filingIndex(item, readPage, { start, end: Number.isFinite(view._windowEnd) ? view._windowEnd : null, total: Number.isFinite(view._total) ? view._total : null, rows: this._records(), onHit });
+    return filingIndex(item, readPage, { start, end: Number.isFinite(view._windowEnd) ? view._windowEnd : null, total: Number.isFinite(view._total) ? view._total : null, rows: this._records(), onHit, fromFirst });
   }
 }

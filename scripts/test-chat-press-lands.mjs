@@ -20,6 +20,9 @@
 //      few turns goes whole (chat-minimap render)
 //   §7 WHAT CAME WHILE THE PAGE WAS OUT OF TOUCH (chat-view _reattachCatchUp, B-437e): a page that did not draw it whole and in order
 //      keeps a mark (`_missed`), and a rewind pressed on it is refused; the mark goes when the window is drawn anew
+//   §8 THE LIST HAS TWO EDGES (主开发 r16782 / r16806): a window's edge moves by what came, never by what was asked (_extendTop, _extendBottom,
+//      jumpToIndex), and a page up or down that came short is said; a For-you item's landing (chat-needs-card land) says «asked before the record was kept»
+//      only where the hub says at that press that its list begins at the file's first line (_listFromFirst)
 // REDS: each cure taken out of a copy by a string-exact edit, judged on the witness its own legs name.
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -34,7 +37,7 @@ const leg = async (name, fn) => { try { await fn(); } catch (e) { ok(false, `${n
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const J = (x) => JSON.stringify(x);
 if (typeof globalThis.requestAnimationFrame !== 'function') globalThis.requestAnimationFrame = (f) => setTimeout(f, 0);   // a search jump waits two frames before it looks for its card
-const VIEW_JS = 'src/lib/chat-view.js', SEEK_JS = 'src/lib/chat-view-seek.js', MAP_JS = 'src/lib/chat-minimap.js';
+const VIEW_JS = 'src/lib/chat-view.js', SEEK_JS = 'src/lib/chat-view-seek.js', MAP_JS = 'src/lib/chat-minimap.js', NEEDS_JS = 'src/lib/chat-needs-card.js';
 const { ChatView } = await import(pathToFileURL(path.join(REPO, VIEW_JS)).href);
 const { ChatMinimap } = await import(pathToFileURL(path.join(REPO, MAP_JS)).href);
 const MU = mutantCopies('press-lands', REPO);
@@ -917,6 +920,88 @@ await leg('§7', async () => {
   const countOf = async (CV, came, said) => { const v = Object.assign(Object.create(CV.prototype), { _total: 10, _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'x', cwd: '/w' }) }), f0 = globalThis.fetch; globalThis.fetch = async () => { v._total += came; return { ok: true, json: async () => ({ messages: [], total: said }) }; }; try { await v._fetchMessagePage(5, 5); } finally { globalThis.fetch = f0; } return v._total; };
   const counts = [await countOf(ChatView, 1, 10), await countOf(ChatView, 0, 7), await countOf(ChatView, 0, 12)].join(), Older = await viewWithout('oldtotal', [['this._total = this._total > totalAsked ? Math.max(this._total, data.total) : data.total;', 'this._total = data.total;']]), redCount = await countOf(Older, 1, 10);
   ok(counts === '11,7,12' && redCount === 10, `a message counted while a page was on its way stays counted, the hub's own count is taken otherwise (${counts}); RED (the page's older count): ${redCount}, and the window passes for the end`, [counts, redCount]);
+});
+
+// ── §8 ──
+console.log('\n§8 the two edges of the hub\'s list');
+await leg('§8 a window\'s edge moves by what came', async () => {
+  /** a window of the cards from `at[0]` to `at[1]` of a hub's 300, paged once each way by a hub that answers at most `most` a page, the last ones of what was asked where it goes up and the first where it goes down: the edges, what was drawn, how many rows
+   *  with a Retry, how many asks */
+  const paged = async (Of, way, most, at = [100, 150], { pane = way === 'up' ? 5000 : 300, opts = {}, over = {} } = {}) => {
+    const drawn = [], asks = [], tall = { childElementCount: 0, children: [], scrollTop: 0, scrollHeight: 5000, clientHeight: pane, querySelector: () => null, insertBefore() { } };
+    const { v, seen } = viewOf(Of, { _messageList: tall, _windowStart: at[0], _windowEnd: at[1], _total: 300, async _fetchMessages(from, n) { asks.push(`${from}+${n}`); const all = Array.from({ length: n }, (_, i) => ({ id: from + i })); return way === 'up' ? all.slice(Math.max(0, n - most)) : all.slice(0, most); },
+      _onCreateMessage(m) { drawn.push(m.id); }, _renderDetached(m) { drawn.push(m.id); return {}; }, _withViewportAnchor(f) { f(); return true; }, _historyAtOn() { return false; },
+      _reserveFreshHeights() { }, _updateRuns() { }, _trimTop() { }, _trimBottom() { }, _applyWheelCarry() { }, _dropWheelCarry() { }, _liftLoadLock() { }, ...over });
+    const doc = globalThis.document; globalThis.document = { createDocumentFragment: () => ({ appendChild() { } }) };
+    try { await (way === 'up' ? v._extendTop(50, opts) : v._extendBottom()); } finally { globalThis.document = doc; }
+    return { v, seen, asks, drawn: drawn.sort((a, b) => a - b), at };
+  };
+  const page = async (Of, way, most, where, o) => {
+    const { v, seen, asks, drawn, at } = await paged(Of, way, most, where, o);
+    const [lo, hi] = way === 'up' ? [v._windowStart, at[0]] : [at[1], v._windowEnd];
+    return `${v._windowStart}-${v._windowEnd} ${drawn.length === hi - lo && drawn.every((id, i) => id === lo + i) ? 'whole' : 'a hole'} ${seen.rows.filter((r) => typeof r.retry === 'function').map((r) => r.text).join('|') || 'silent'} ${asks.join()}`;
+  };
+  const DOWN = 'Couldn\'t load more messages', UP = 'Couldn\'t load earlier messages';
+  const down = [await page(ChatView, 'down', 50), await page(ChatView, 'down', 30), await page(ChatView, 'down', 0), await page(ChatView, 'down', 50, [200, 270])], up = [await page(ChatView, 'up', 200, [40, 90]), await page(ChatView, 'up', 30), await page(ChatView, 'up', 0)];
+  ok(down[0] === '100-200 whole silent 150+50' && down[1] === `100-180 whole ${DOWN} 150+50` && down[2] === `100-150 whole ${DOWN} 150+50` && down[3] === '200-300 whole silent 270+30', 'a page down of 50, of 30 (less than was asked), of none, and the list\'s last 30: the window ends with what came, and what is short inside the list is said, with its Retry', down);
+  ok(up[0] === '0-90 whole silent 0+40' && up[1] === `70-150 whole ${UP} 50+50` && up[2] === `100-150 whole ${UP} 50+50`, 'the same page up: the window begins with what came, no further page is laid over the gap, and it is said', up);
+  const E = await viewWithout('askedend', [['const end = Math.min(this._total, from + msgs.length);', 'const end = asked;']]), S = await viewWithout('askedstart', [['const newStart = top - msgs.length;', 'const newStart = askedFrom;']]);
+  const red = [await page(E, 'down', 30), await page(E, 'down', 0), await page(S, 'up', 30), await page(S, 'up', 0)];
+  ok(red[0] === '100-200 a hole silent 150+50' && red[1] === '100-200 a hole silent 150+50' && /^0-150 a hole silent /.test(red[2]) && / a hole silent /.test(red[3]), 'RED (the edge by what was asked): cards drawn nowhere and never asked for, and nobody is told', red);
+  const mute = [await page(await viewWithout('mutedown', [["if (end < asked && end < this._total) {", 'if (false) {']]), 'down', 0), await page(await viewWithout('muteup', [['if (newStart > askedFrom) {', 'if (false) {']]), 'up', 0)];
+  ok(mute.every((x) => / silent /.test(x)), 'RED (a short page not said): the page that brought nothing ends in silence', mute);
+  // a pane that is far from full asks on while pages come whole; behind a short one it asks nothing more
+  const full = { pane: 5000 }, on = await page(ChatView, 'down', 200, [100, 150], full), stop = await page(ChatView, 'down', 30, [100, 150], full), goes = await page(await viewWithout('goesdown', [['retry: () => this._extendBottom(count) }); break; }', 'retry: () => this._extendBottom(count) }); }']]), 'down', 30, [100, 150], full);
+  ok(on === '100-300 whole silent 150+50,200+100' && stop === `100-180 whole ${DOWN} 150+50` && goes.split(' ').pop().split(',').length > 1, 'a pane that is not full yet pages on by itself, and stops at the page that came short; RED: it asks on below the gap', { on, stop, goes });
+  // the Retry of a page that came short, or not at all, is the ask that failed: of a view that pages by its cards' names, the one ask the hub sent back to the places of its list
+  const pressed = async (Of, over) => { const x = await paged(Of, 'up', 30, [100, 150], { opts: { index: true }, over: { _historyAtOn: () => true, ...over } }), calls = []; x.v._extendTop = (n, o) => { calls.push(J([n, o])); }; x.seen.rows[0].retry(); return calls.join(); };
+  const gone = { async _fetchMessages() { throw new Error('gone'); } }, same = [await pressed(ChatView), await pressed(ChatView, gone)], bare = await viewWithout('bareretry', [['retry: () => this._extendTop(count, { index }) }); break; }', 'retry: () => this._extendTop(count) }); break; }'], ['retry: () => this._extendTop(count, { index }),', 'retry: () => this._extendTop(count),']]), other = [await pressed(bare), await pressed(bare, gone)];   // stale-pins: kept — the red copy's own text
+  ok(same.every((x) => x === '[50,{"index":true}]') && other.every((x) => x === '[50,null]'), 'its Retry asks by the same road; RED: by the other one, whose loader may take the press for a scroll of its own and do nothing', { same, other });
+  // a card that comes live while cards below the window are missing: counted at the ↓, not drawn under the gap
+  const comes = async (Of) => { const { v } = await paged(Of, 'down', 30, [100, 150], { over: { _pinned: false, _newMsgCount: 0, _applyInitHealth() { }, _turnSeqNote() { }, _mapLiveTurn() { } } }); v._total = 200; if (v._windowEnd > 200) v._windowEnd = 200; delete v._onCreateMessage; try { v._onCreateMessage({ id: 'live', role: 'assistant', content: [] }); } catch { } return `${v._renderedMsgIds.has('live') ? 'drawn' : 'counted'} ${v._newMsgCount} ${v._windowEnd}/${v._total}`; };
+  const later = await comes(ChatView), under = await comes(E);
+  ok(later === 'counted 1 180/201' && /^drawn 0 /.test(under), 'a card that comes live then is counted, with the way down to it; RED (the edge by what was asked): the window passes for the end, and the card is drawn under twenty that stand nowhere', { later, under });
+  // the count the answer says is the last word: a list that is shorter now than it was counted ends there, and nothing is said of more
+  const fewer = async () => { const x = viewOf(ChatView, { _messageList: { childElementCount: 0, children: [], scrollTop: 0, scrollHeight: 5000, clientHeight: 300 }, _windowStart: 100, _windowEnd: 150, _total: 300, async _fetchMessages() { this._total = 160; return Array.from({ length: 10 }, (_, i) => ({ id: 150 + i })); }, _onCreateMessage() { }, _reserveFreshHeights() { }, _updateRuns() { }, _trimTop() { }, _applyWheelCarry() { }, _dropWheelCarry() { }, _liftLoadLock() { } }); await x.v._extendBottom(); return `${x.v._windowEnd} ${x.seen.rows.length}`; };
+  ok(await fewer() === '160 0', 'a list shorter than it was counted: the window ends at its end, and that is no short page', await fewer());
+  const jump = async (Of) => { const x = wholeRoad(Of, 300), all = x.v._fetchMessages; x.v._fetchMessages = async (from, n) => all.call(x.v, from, Math.min(n, 30)); const r = await x.v.jumpToIndex(200); return `${r} ${x.v._windowStart}-${x.v._windowEnd} ${x.list.cards.length}`; };
+  const j = await jump(ChatView), rj = await jump(await viewWithout('jumpend', [['const end = start + msgs.length;', 'const end = asked;']]));
+  ok(j === 'true 180-210 30' && rj === 'true 180-230 30', 'a jump by position whose page is shorter than asked: the window ends with it; RED: twenty cards below it are never asked for', { j, rj });
+});
+/** the page's needs cards with their toasts kept (`landSaid`), and with cures taken out */
+const landSaid = globalThis.__landSaid = [];
+const needsWithout = async (tag, edits = []) => { let src = anchored(read(NEEDS_JS), "import { escHtml, showToast } from './utils.js';", "import { escHtml } from './utils.js'; const showToast = (text) => { globalThis.__landSaid.push(text); };", 'the toast'); for (const [from, to] of edits) src = anchored(src, from, to, `${tag}: the cure in ${NEEDS_JS}`); return (await import(pathToFileURL(MU.write(NEEDS_JS, src, tag, { esm: true })).href)).NeedsCards; };
+const KEPT = /^Asked before this conversation's record was kept/;
+await leg('§8 «no record» is said only of the file\'s first line', async () => {
+  const LIST = Array.from({ length: 250 }, (_, i) => ({ id: `s:u:${i}`, ts: T0 + i * 1000, role: 'assistant', content: [{ type: 'text', text: 'x' }] })), item = { id: 'ut-ask0000040', status: 'open', kind: 'action', urgency: 'normal', sessionKey: 'claude:y', origin: 'agent', by: 'agent', text: 'Ship it?', createdAt: T0 - 3 * 3600e3 };
+  const ofPart = [{ id: 's:h:cut', ts: T0 - 1000, role: 'system', content: [{ type: 'text', text: 'x', say: 'earlier-not-here' }] }, ...LIST.slice(1)];
+  /** the landing of an item filed before the list's first card; `gap` = the hub's word on where that list begins (undefined: it could not say), `start` = where the drawn window begins */
+  const end = async (NC, gap, { Of = ChatView, list = LIST, start = 200, over = {} } = {}) => {
+    landSaid.length = 0; let asks = 0;
+    const x = viewOf(Of, { _gapMinimapActive: false, _total: 250, _windowStart: start, _windowEnd: 250, _messages: list.slice(start), _pinned: true, _lastNavAt: 0, app: { _inboxModel: { todos: { open: [item], resolved: [] } } }, _noteTailPress() { }, _scrollToBottom() { },
+      async _fetchMessages(o, n) { return list.slice(o, o + n); }, async _gapFetch(url) { if (/[?&]info=1&/.test(url)) asks++; return gap === undefined ? { ok: false, data: null, code: 'storage' } : { ok: true, data: { gap } }; }, ...over });
+    const nc = Object.assign(new NC(x.v), { keys: () => ['claude:y'], render() { }, _cardOf: () => null, _onScreen: () => false, _dockMark() { return true; } });
+    const r = await nc.land(item.id);
+    return `${r} ${landSaid.map((s) => (KEPT.test(s) ? 'kept' : s)).join('|') || 'silent'} ${asks}`;
+  };
+  const NC = await needsWithout('said'), kept = { over: { _historyNotShown: true } }, unread = { over: { _historyNotLoadedEl: { isConnected: true } } };
+  /** the conversation redrawn while the hub is asked (its history read again): the answer is of a list that is gone */
+  const crossed = { over: { _historyAt: true, async _gapFetch() { this._gapRedraws = (this._gapRedraws || 0) + 1; return { ok: true, data: { gap: null } }; } } };
+  const told = [await end(NC, null), await end(NC, { tailStartLine: 0 }), await end(NC, null, { start: 0 })], dark = [await end(NC, { tailStartLine: 6000 }), await end(NC, { tailStartLine: 6000 }, { start: 0 }), await end(NC, undefined)], away = [await end(NC, null, kept), await end(NC, null, unread), await end(NC, null, { list: ofPart }), await end(NC, null, { list: ofPart, start: 0 })];
+  ok(told.every((x) => x === 'end kept 1'), 'the hub says there is no older part, or one that begins at line 0: «asked before the record was kept»', told);
+  ok(dark.every((x) => x === 'end silent 1'), 'its list begins further down the file, or it could not say: not known, and the sentence is not said', dark);
+  ok(await end(NC, null, crossed) === 'end silent 0', 'the conversation drawn again while the hub was asked: the answer is of the list before it, and the sentence is not said', await end(NC, null, crossed));
+  ok(away.every((x) => x === 'end silent 0'), 'a history kept back or not loaded (the list is the program\'s own output till then), a conversation whose earlier part is not here, in the window or on the page read: the same, and the hub is not asked', away);
+  const red = {
+    released: await end(await needsWithout('released', [['const fromFirst = async () => !cut && await view._listFromFirst?.();', 'const fromFirst = async () => true;']]), { tailStartLine: 6000 }),
+    failed: await end(NC, undefined, { Of: await seekWithout('failed', [['gap = this._askStill(rec) && r.ok && r.data ? r.data.gap : undefined;', 'gap = r.data ? r.data.gap : null;']]) }),
+    crossed: await end(NC, null, { ...crossed, Of: await seekWithout('crossed', [['gap = this._askStill(rec) && r.ok && r.data ?', 'gap = r.ok && r.data ?']]) }),
+    kept: await end(NC, null, { ...kept, Of: await seekWithout('kept', [[' || this._historyNotShown || this._historyNotLoadedEl?.isConnected) return false;', ' || this._historyNotLoadedEl?.isConnected) return false;']]) }),
+    unread: await end(NC, null, { ...unread, Of: await seekWithout('unread', [[' || this._historyNotLoadedEl?.isConnected) return false;', ') return false;']]) }),
+    window: await end(await needsWithout('cutwindow', [['let cut = cutOff(view._messages);', 'let cut = false;']]), null, { list: ofPart, start: 0 }),
+    page: await end(await needsWithout('cutpage', [['cut = cut || cutOff(msgs);', '']]), null, { list: ofPart }),
+  };
+  ok(Object.values(red).every((x) => /^end kept /.test(x)), 'RED (as released; a failed ask, an answer crossed by a redraw, a history kept back, one not loaded, a missing part in the window, on the page): the false sentence', red);
 });
 
 report();

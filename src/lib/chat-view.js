@@ -4118,12 +4118,12 @@ class ChatView {
       // needs more, and a window that is short only BELOW the viewport does not.
       let slab = count, passes = 0;
       for (;;) {
-      const newStart = Math.max(0, this._windowStart - slab);
-      const fetchCount = this._windowStart - newStart;
+      const top = this._windowStart, askedFrom = Math.max(0, top - slab);
       const gen = this._windowGen;
       // A failed fetch (server restart mid-scroll) must NOT leave _loading stuck
       // true forever — that permanently blocks all pagination. The finally resets it.
-      const msgs = await this._fetchMessages(newStart, fetchCount);
+      const msgs = await this._fetchMessages(askedFrom, top - askedFrom);
+      const newStart = top - msgs.length;   // THE WINDOW's EDGE MOVES BY WHAT CAME, never to where it was asked (主开发 r16806; the end: _extendBottom, jumpToIndex): a shorter answer left a hole nobody was told of
       if (this._windowMoved(gen, 'top', newStart)) break;
 
       const scrollHeightBefore = this._messageList.scrollHeight;
@@ -4206,6 +4206,7 @@ class ChatView {
       this._scheduleAxSync('extendTop');
       if (this._search?.hasHighlight) this._search.applyHighlightLayer();
       passes++;
+      if (newStart > askedFrom) { this._showHistoryStatus(t('Couldn\'t load earlier messages'), { kind: 'error', retry: () => this._extendTop(count, { index }) }); break; }   // less came than stands above: said, and no further page is laid over the gap
       const short = above < this._messageList.clientHeight;
       if (!short || this._pinned || this._windowStart <= 0 || passes >= FOLD_GROW_PASSES || !msgs.length) { if (passes > 1) this._trace('extendTop:grown', { passes, ws: this._windowStart, st: above, sh: this._messageList.scrollHeight, ch: this._messageList.clientHeight }); break; }
       slab = Math.min(200, slab * 2);
@@ -4216,7 +4217,7 @@ class ChatView {
       // rejection just vanished into the console and scroll-up "did nothing".
       this._showHistoryStatus(t('Couldn\'t load earlier messages'), {
         kind: 'error',
-        retry: () => this._extendTop(count),
+        retry: () => this._extendTop(count, { index }),   // the ask that failed, by the same road
       });
       try { track('event', 'chat-extend-top-failed', String(e?.message || e).slice(0, 120)); } catch {}
     } finally {
@@ -5179,10 +5180,11 @@ class ChatView {
       // so a downward gesture through folded history lands once too.
       let slab = count, passes = 0;
       for (;;) {
-      const end = Math.min(this._total, this._windowEnd + slab);
+      const from = this._windowEnd, asked = Math.min(this._total, from + slab);
       const gen = this._windowGen;
       // finally resets _loading even if the fetch rejects — else pagination locks.
-      const msgs = await this._fetchMessages(this._windowEnd, end - this._windowEnd);
+      const msgs = await this._fetchMessages(from, asked - from);
+      const end = Math.min(this._total, from + msgs.length);   // what came, as the page up; never past the count the answer said
       if (this._windowMoved(gen, 'bottom', end)) break;
 
       const list = this._messageList;
@@ -5211,6 +5213,7 @@ class ChatView {
       // Newly rendered messages need the search highlight re-applied
       if (this._search?.hasHighlight) this._search.applyHighlightLayer();
       passes++;
+      if (end < asked && end < this._total) { this._showHistoryStatus(t('Couldn\'t load more messages'), { kind: 'error', retry: () => this._extendBottom(count) }); break; }   // …said, as the page up
       const short = below < list.clientHeight;
       if (!short || this._windowEnd >= this._total || passes >= FOLD_GROW_PASSES || !msgs.length) { if (passes > 1) this._trace('extendBottom:grown', { passes, we: this._windowEnd, below, sh: list.scrollHeight, ch: list.clientHeight }); break; }
       slab = Math.min(200, slab * 2);
@@ -5693,13 +5696,13 @@ class ChatView {
     if (!(targetIdx >= 0)) return miss(0);
     const windowSize = 50;
     const start = Math.max(0, targetIdx - 20);
-    const end = Math.min(this._total, start + windowSize);
+    const asked = Math.min(this._total, start + windowSize);
     // Fetch BEFORE clearing the DOM, and abort the jump on failure — a throw
     // past this point would leave the view wiped with nothing rendered.
     let msgs;
     const endLoad = this._beginHistoryLoad(t('Loading messages…'));
     const movesAsked = this._residentGen;   // r12651 b2: the view's resident moves this jump asked under — a move since (its redraw) leaves its answer unused
-    try { msgs = await this._fetchMessages(start, end - start); }
+    try { msgs = await this._fetchMessages(start, asked - start); }
     catch (e) {
       if (stale && stale()) return false;
       if (e?.code === 'resident-moved') return false;   // E8 (b): the view is drawn again from the read that stands (_residentMoved)
@@ -5711,6 +5714,7 @@ class ChatView {
     if (stale && stale()) { this._trace('jumpToIndex:stale', { idx: targetIdx }); return false; } // a newer press / the reader's own move came first
     if (movesAsked !== this._residentGen) { this._trace('jumpToIndex:moved', { idx: targetIdx }); return false; }   // r12651 b2: the view's resident moved since this ask (an answer of the old read never replaces the slab of the new)
     const at = id != null ? msgs.findIndex((m) => m && m.id === id) : targetIdx - start;   // r15242 (a): the target, looked for before anything is cleared
+    const end = start + msgs.length;   // what came, as the pages up and down (_extendTop, _extendBottom)
     if (!(at >= 0 && at < msgs.length)) return miss(msgs.length);
 
     // Clear and rebuild DOM

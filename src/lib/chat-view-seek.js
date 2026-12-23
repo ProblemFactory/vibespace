@@ -1110,6 +1110,16 @@ export function installChatSeek(ChatView) {
       this._setPinned?.(!!this._atLiveTail?.(list.scrollTop, list.scrollHeight, list.clientHeight), 'jumpTime');
     },
 
+    /** DOES THE HUB's LIST BEGIN AT ITS FILE's FIRST LINE (主开发 r16806)? Asked of the hub at the press, never remembered: the file grows, and the hub reads it again from a later line. true = it says there is no older part; false = there is
+     *  one, or it is not known: the ask failed, a conversation that names no file yet, a history that is not in the list (kept back, not loaded, not found: the page's own line says which) */
+    async _listFromFirst() {
+      const base = this._gapQueryBase();
+      if (!base || this._historyNotShown || this._historyNotLoadedEl?.isConnected) return false;
+      const rec = this._askRecord('info');   // its own record (r10016 (a)): crossed by a redraw, a jump or a newer ask of the start, the answer is not known
+      const r = await this._gapFetch(`/api/session-history-gap?${base}&info=1&press=1${this._gapSidQ()}${this._atQ()}`), gap = this._askStill(rec) && r.ok && r.data ? r.data.gap : undefined;
+      return gap === null || gap?.tailStartLine === 0;
+    },
+
     /** r15242 (b): THE LINE OF A TURN WHOSE ROW HAS NONE, and whose place holds it no longer (the hub read the conversation again since): the
      *  map asked again — its rows are the file's, each with its line — and the row of that time. ASKED OVER THE MAP THAT STANDS (主开发 r15270
      *  (4)): nothing is emptied for it, so an ask that fails leaves the map and its file as they were, whatever crosses it. `over()` = a
