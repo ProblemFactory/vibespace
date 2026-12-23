@@ -1132,7 +1132,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     Object.assign(relay.bg, { noAnswer: null, checkedAt: 0, shotOf: null });
     Object.assign(relay, { last: {}, lastRaw: {}, lastFrame: null, lastFrameOf: null, lastOwners: null, picture: null, viewport: null, firstFrameAt: 0, fitCheck: null,
       activeTab: '', activeUrl: '', activeTarget: null, lastUrl: '', navAt: 0, lastUpFrameAt: 0, since: now(), upAt: now(), cmdAt: 0, thawAskedFor: null, cmds: new Map() });
-    if (relay.anchor && !relay.personTab) relay.anchor = S.takeoverAnchor(null, now());
+    if (relay.anchor && !relay.personTab) relay.anchor = S.takeoverAnchor(relay.following ? relay.following.want : null, now()); // (a move that is out: the tab it goes to, for no record is judged against the anchor before it ends)
     if (!relay.following && !(relay.toTab && relay.toTab.out)) relay.followTo = null; // a follow that ended on the old stream holds no picture of the new one (row B-b134: a person's move that is out goes on: its verb runs in the driver that serves the session, and the new stream names its tab)
     d.gone = null; d.far = null; d.mute = null; d.unnamed = false; if (d.muteTimer) { clearTimeout(d.muteTimer); d.muteTimer = null; }
     const m = { tabs: false, url: false, frame: null, timer: null };

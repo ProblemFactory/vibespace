@@ -228,17 +228,25 @@ part('② a takeover: its holder stays the holder; a takeover is itself a fact')
   w.end(); O.close(); N.close();
 }
 {
-  // A FOLLOW IN FLIGHT: the hub's own move of the session (row B-1202) was out as the view moved, and fails after it
+  // A FOLLOW IN FLIGHT: the hub's own move of the session (row B-1202) was out as the view moved, and fails after it; then the browser goes to a third tab by itself
+  const inFlight = async (mod) => {
   const O = await oldDriver(), N = await newDriver({ late: 'new' }); let answer = null;
-  const w = await world({ opts: { driverListMs: 20 }, keeper: { agentTabFollow: () => new Promise((r) => { answer = r; }) } }); w.serve = O.port;
+  const w = await world({ mod, opts: { driverListMs: 20 }, keeper: { agentTabFollow: () => new Promise((r) => { answer = r; }) } }); w.serve = O.port;
   const v1 = await w.view(); await until(() => v1.got.some(isPic('old')));
   v1.send({ type: 'takeover' }); await until(() => v1.got.some((m) => m.type === 'mode-ack'));
   w.past(); w.serve = N.port; w.br.noteAgentTab({ sessionId: 'sess-a', browserKey: KA, profileId: P1, targetId: NEW_TAB });
   await until(() => !!answer); await until(() => v1.got.some(isPic('new')));
   const r = w.relay(), under = r.following; answer({ ok: false, code: 'stand-in' }); await until(() => !r.following);
   v1.send(click(1)); await until(() => v1.receipts().length > 0 && N.acts.length > 0);
-  ok(under && r.port === N.port && r.anchor && r.anchor.target === NEW_TAB && r.followTo === null && v1.receipts()[0].ok === true && N.acts.length === 1, 'a follow in flight across the move, failed after it: the old driver\'s tab is not put back under the takeover, the new picture is not held, the click lands', { under, anchor: r.anchor, rec: v1.receipts() });
-  w.end(); O.close(); N.close();
+  const out = { under, moved: r.port === N.port, anchor: r.anchor, followTo: r.followTo, first: v1.receipts()[0], landed: N.acts.length };
+  w.past(); N.say(tabsRec([NEW_TAB, NEW_URL, false], [THIRD, 'https://third.example/', true])); await until(() => r.activeTarget === THIRD);
+  v1.send(click(2)); await until(() => v1.receipts().length > 1); Object.assign(out, { third: v1.receipts()[1], acts: N.acts.length });
+  w.end(); O.close(); N.close(); return out;
+  };
+  const g = await inFlight(BR), red = await inFlight(M.load(BRIDGE, anchored(bsrc, 'S.takeoverAnchor(relay.following ? relay.following.want : null, now()); // (a move', 'S.takeoverAnchor(null, now()); // (a move', 'RED: the swap forgets the tab the move goes to'), 'anchor-forgotten'));
+  ok(g.under && g.moved && g.anchor && g.anchor.target === NEW_TAB && g.followTo === null && g.first.ok === true && g.landed === 1, 'a follow in flight across the move, failed after it: the old driver\'s tab is not put back under the takeover, the new picture is not held, the click lands', g);
+  ok(g.third.ok === false && g.third.code === 'tab_switched' && g.acts === 1, '…and when the browser then goes to a third tab by itself, a click there is refused by its name: the takeover holds the tab the person was shown', { third: g.third, acts: g.acts });
+  ok(red.moved && red.anchor && red.anchor.target === null && red.third.ok === true && red.acts === 2, 'RED (the swap forgets the tab the move goes to): the click lands on a tab nobody took over', red);
 }
 
 // ═══ ③ AN ACT IN FLIGHT, AND NOTHING DRIVEN UNSEEN ════════════════════════════
@@ -814,7 +822,7 @@ function meetings() {
   ok(bareRed.refused.length === 1 && bareRed.asked.length === 0, 'RED (no picture owed after a move given up): the window keeps the replaced driver\'s picture', bareRed);
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 16 })) ok(r.pass === true, r.name, r.detail);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 17 })) ok(r.pass === true, r.name, r.detail);
 ok(ranOut.length === 0, 'no wait of this suite ran out at its whole bound (4 s): a condition that never comes true is named here, by its own words', ranOut);
 console.log('  a part\'s time, ms: ' + parts.map(([n, t0], i) => `${n} ${(parts[i + 1] ? parts[i + 1][1] : Date.now()) - t0}`).join(' · '));
 for (const c of closers) { try { c(); } catch { /* closed */ } }
