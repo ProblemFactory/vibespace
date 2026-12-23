@@ -1004,7 +1004,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       { field: 'permissionModes', ...(missing ? { missing } : {}) });
     const word = (v) => { const m = typeof v === 'string' ? v.trim().slice(0, 80) : ''; return m && builtIn && m === builtInAlso ? builtIn : m; };
     const pick = word(saved), ran = word(ranIn) || openedIn;
-    if (pick) return L.permissionModes.includes(pick) || (pick === openedIn && L.permissionModes.includes(A.HARNESS_DEFAULT)) ? { ok: true, mode: pick } : no(`a person picked the permission mode ${pick} for its next start`, pick);
+    if (pick) return L.permissionModes.includes(pick) || (pick === openedIn && L.permissionModes.includes(A.HARNESS_DEFAULT)) ? { ok: true, mode: pick } : no(`the permission mode ${pick} was picked for it, by a person or by the opening that named it`, pick);
     // (still as opened: the start names the opening's own word all the same, for OpenCode would bring it back in the mode of its last MESSAGE, which may be another)
     if (ran) return L.permissionModes.includes(ran) || (openedIn && L.permissionModes.includes(A.HARNESS_DEFAULT)) ? { ok: true, mode: ran } : openedIn ? no('it runs in its harness\'s own permission mode', A.HARNESS_DEFAULT) : no(`it ran in the permission mode ${ran}`, ran);
     if (typeof openFacts.permissionDefault !== 'function') return no('the permission mode it ran in is not known');
@@ -1181,7 +1181,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // + the GRANT'S REACH this use rides (lane key-instance-scope: the widest of the caller's always-grants, else the once-grant's — useVerdict)
     const reach = (target) => A.reachVerdict({ keyId: key.id, caller: caller.conversationId, target, opened: openedAtStamp, reach: verdict.reach, reachRows: verdict.reachRows, nameOf: groupNameOf });
     const opener = { keyId: key.id, asker: caller && caller.conversationId ? String(caller.conversationId) : null }, opened = (webuiId) => noteOpened({ ...opener, webuiId: String(webuiId) });   // an open says its live session the moment it stands: a restart while it waits for the id leaves the row
-    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, reopenMode: (facts) => reopenRuns(keyById(key.id) || key, facts) }); }   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
+    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, modeNamed: v0.args.permission != null, reopenMode: (facts) => reopenRuns(keyById(key.id) || key, facts) }); }   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
     catch (e) { return done({ ...named('failed', String((e && e.message) || e).slice(0, 200)), args: v0.args }, key.id, asked ? { ask: asked } : {}); }
     // THE OPENER'S ROW: a successful open is remembered by the key that made it (the webui id now, the conversation id when known)
     // (the id is the session key's: `claudeSessionId` is one agent's field alone, and a Codex conversation's row stood without an id; the verb tells none but the one this opening began).

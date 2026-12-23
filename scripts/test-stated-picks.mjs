@@ -21,6 +21,7 @@ import { checker } from './lib/check.mjs';
 import { REPO, J, tick, loadLifecycle } from './layout-dup-world.mjs';
 import { quiet, until } from './live-run-world.mjs';
 import { require, say, cry, read, M, W, CWD, flag, startOf, SP_REL, SPSRC, OPS_REL, OPS, CL_REL, CX_REL, AC_REL, WC_REL, WH_REL, IR_REL, SPEC, FORM, PAGESRC, INST, PICK, NAME, same, CID, PREL, LIFT, store, world, REAL_RULE, ruleWith, back, both, RELEASE } from './stated-picks-world.mjs';
+import { keysWorld } from './automation-keys-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 const { ok, report } = checker({ log: say, err: cry });
@@ -36,7 +37,7 @@ say('— ① STATED ⇒ SAVED ⇒ COMMANDED, the alias as itself, through both r
   const auto = async (o) => { const w = world(o), c = await w.open({ type: 'create', ...SPEC.wireOf({ backend: 'claude', mode: 'chat', cwd: CWD, name: NAME, model: PICK.model, effort: PICK.effort, permissionMode: PICK.permission }), reqId: 'auto-1' }); return { saved: w.saved(c.key), out: await w.resumed(c) }; };
   const a = await auto();
   ok(same(a.saved, PICK) && both(a.out, back()), 'a conversation an AUTOMATION opened (the defect as seen): the same', a);
-  const HINT = "  if (s.permissionMode !== undefined) hint.permission = 'chosen';", mute = M.load('src/conversation-spec.js', anchored(read('src/conversation-spec.js'), HINT, '', 'the open says no permission'), 'spec-mute');
+  const HINT = "  if (s.permissionMode !== undefined && modeNamed) hint.permission = 'chosen';", mute = M.load('src/conversation-spec.js', anchored(read('src/conversation-spec.js'), HINT, '', 'the open says no permission'), 'spec-mute');
   ok(!('permission' in ((mute.wireOf({ permissionMode: 'plan', model: 'opus' }) || {}).spawnOriginHint || {})) && SPEC.wireOf({ permissionMode: 'plan' }).spawnOriginHint.permission === 'chosen', 'RED, a frame that does not say its permission was stated: the hub could not tell it from a filled default');
 }
 
@@ -58,6 +59,23 @@ say('— ② A DEFAULT IS NEVER SAVED: not stated ⇒ not commanded; «Default»
   ok(same(o1.saved, {}) && same(o2.saved, { model: 'opus' }), 'a page from before this rule (it names no untouched rows): only a value that is not the instance\'s own default', { o1: o1.saved, o2: o2.saved });
   const silent = await (async () => { const w = world(), c = await w.open({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, reqId: 'q1' }); return { started: startOf(c.run), saved: w.saved(c.key), name: w.nameOf(c.key) }; })();
   ok(same(silent.saved, {}) && silent.name === null, 'a create that states nothing: nothing saved, no name either («Session N» is nobody\'s word)', silent);
+  // 主开发 r16851: AN AUTOMATION'S OPEN THAT NAMES NO MODE starts, by name, in the one its key's limits judged (here its folder's own): nobody picked it, so nothing is kept, and it comes back as the instance is set THEN
+  const KEYS = keysWorld({ dir: scratchDir('spicks-keys'), now: Date.UTC(2026, 11, 23, 9, 0) }), HOMEK = scratchDir('spicks-keys-home'), ENGK = require(path.join(REPO, 'src/server/automation-engine.js')), RULES = require(path.join(REPO, 'src/server/permission-rules.js'));
+  fs.mkdirSync(path.join(HOMEK, '.claude')); fs.writeFileSync(path.join(HOMEK, '.claude', 'settings.json'), J({ permissions: { defaultMode: 'acceptEdits' } }));
+  const keyed = async (args = {}, O = OPS) => {
+    const w = world(), k = await KEYS.mkWorld(`k${++keyed.n}`), run = { errs: [] };
+    const ops = O.forDeps({ activeSessions: w.active, WS_OPEN: 1, getSessionKey: (s) => `${s.backend}:${s.backendSessionId || s.claudeSessionId}`, spendGuard: { authorize: () => ({ ok: true, hold: 'h' }), note() { }, release() { } }, handleCreate: async (...a) => { run.sp = await w.H.handle(...a); } });
+    const e = ENGK.create({ dataDir: k.dir, vault: k.vault, userTodos: k.userTodos, now: k.now, log() { }, verbs: O.automationVerbs({ activeSessions: w.active, ops, waitMs: 0 }), openFacts: { permissionDefault: (cwd, backend) => RULES.resolveDefaultMode({ backend, cwd, home: HOMEK, managed: path.join(HOMEK, 'none') }) } });
+    const key = e.mint({ name: 'a key', scopes: ['conversations.open'], limits: { cwdRoots: [CWD], accounts: 'any', permissionModes: ['acceptEdits'], models: 'any', modes: ['chat'] } }); e.grant(key.key.id, ['session:conv-1'], { reach: 'instance' });
+    const r = await quiet(() => e.use({ caller: KEYS.caller(), verb: 'conversations.open', args: { cwd: CWD, name: NAME, ...args }, want: key.key.id })); if (!r.ok) return { none: `${r.code} ${r.why}` };
+    run.id = r.result.sessionId; run.session = w.active.get(run.id); const cid = CID(), c = { run, cid, key: `claude:${cid}`, cli: w.cli(run) }; await c.cli.feed(w.init(cid, { permissionMode: 'acceptEdits' }));
+    const was = INST.permission; INST.permission = 'plan'; try { const out = await w.resumed(c); return { began: startOf(run).permission, saved: w.saved(c.key), name: w.nameOf(c.key), back: [out.page.permission, out.hub.permission] }; } finally { INST.permission = was; }
+  };
+  keyed.n = 0;
+  const k0 = await keyed(), k1 = await keyed({ permission: 'acceptEdits' }), kr = await keyed({}, M.load(OPS_REL, anchored(read(OPS_REL), '{ birthBy, modeNamed });', '{ birthBy });', 'nobody says that no mode was named'), 'mode-not-named'));
+  ok(same(k0, { began: 'acceptEdits', saved: {}, name: NAME, back: ['plan', 'plan'] }), 'an automation opened it and named no mode: it starts in the one its key\'s limits judged, nothing is kept, and it comes back as the instance is set by then', k0);
+  ok(same(k1, { began: 'acceptEdits', saved: { permission: 'acceptEdits' }, name: NAME, back: ['acceptEdits', 'acceptEdits'] }), '…and the same mode NAMED at the open is the conversation\'s own', k1);
+  ok(same(kr.saved, { permission: 'acceptEdits' }) && same(kr.back, ['acceptEdits', 'acceptEdits']), 'RED, a hub that does not say the open named none: a default is kept as a pick, and the instance\'s new setting never reaches it', kr);
   // r15159: the permission row set to «Default» by hand (an empty value) is stated: saved as the harness's ask-first mode
   const dflt = async (o = {}, touched = ['model', 'effort', 'permission']) => { const w = world(o), c = await w.open(await w.pageCreate(w.form({ ...PICK, permission: '' }, touched))); return { saved: w.saved(c.key).permission, out: await w.resumed(c) }; };
   const d1 = await dflt(), d2 = await dflt({}, ['model', 'effort']);

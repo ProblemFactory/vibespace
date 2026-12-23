@@ -285,7 +285,7 @@ function opsOver(getDeps) {
    *  handler's very first refusal carries no reqId); the sink leaves the new session's clients the moment it answers, so
    *  nothing the session prints is ever queued for it. Defined as an arrow (`= async (`) so the spend census counts its
    *  ONE call site (below, under the authorizer), never its definition. */
-  const createHeadless = async (spec, by, birthBy = null, { unattended = false } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
+  const createHeadless = async (spec, by, birthBy = null, { unattended = false, modeNamed = true } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
     const reqId = 'auto-' + crypto.randomBytes(6).toString('hex');
     let answer = null, settle = null;
     const answered = new Promise((res) => { settle = res; });
@@ -307,7 +307,7 @@ function opsOver(getDeps) {
       },
       on() { }, once() { }, off() { }, removeListener() { }, close() { }, terminate() { }, ping() { },
     };
-    const frame = { type: 'create', ...SPEC.wireOf(spec), cols: 120, rows: 30, reqId, ...(unattended ? { unattended: true } : {}) };   // B-4373 unit B: a create nobody pressed (ws-create refuses it into a pool whose every account is at its limit) — set AFTER the spec's own fields, so no spec unsets it
+    const frame = { type: 'create', ...SPEC.wireOf(spec, { modeNamed }), cols: 120, rows: 30, reqId, ...(unattended ? { unattended: true } : {}) };   // B-4373 unit B: a create nobody pressed (ws-create refuses it into a pool whose every account is at its limit) — set AFTER the spec's own fields, so no spec unsets it
     let timer = null;
     const ran = Promise.resolve()
       .then(() => D().handleCreate(sink, frame, new Set()))
@@ -335,7 +335,7 @@ function opsOver(getDeps) {
   }
   /** OPEN A CONVERSATION. A ws caller: its own create, byte-identical. No ws: only an automation (a person opens from a
    *  window), its spec judged, the spend guard asked before anything spawns. */
-  async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null } = {}) {
+  async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null, modeNamed = true } = {}) {
     if (ws) return D().handleCreate(ws, spec, attachedSessions);
     const b = SPEC.byVerdict(by);
     if (!b.ok) return b;
@@ -352,7 +352,7 @@ function opsOver(getDeps) {
     const g = await require('./spend-guard.js').askAtLandings(askSpend);
     if (!g || !g.ok) return refusal('spend_refused', agentSpendWords(g) || 'the spend guard refused', { bucket: (g && g.why) || 'unknown', retryAfter: (g && g.retryAfter) || 0 });
     let r;
-    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true }); }   // B-4373 unit C (r7362): an automation key's open — NOBODY PRESSED, named here at its caller
+    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true, modeNamed }); }   // B-4373 unit C (r7362): an automation key's open — NOBODY PRESSED, named here at its caller
     catch (e) { try { spendGuard.release({ hold: g.hold }); } catch { } throw e; }
     const settled = (opened) => { try { if (opened) spendGuard.note({ reason: OPEN_REASON, identity, hold: g.hold }); else spendGuard.release({ hold: g.hold }); } catch { } };
     // B-574d (主开发 r16329): NOT ANSWERED IN TIME IS NOT «NOT OPENED» — the create is still out, and what it opens is a turn: its place in the
@@ -966,7 +966,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     return { ok: true, s, id, by: (v && v.by) || null };   // lane end-obeys-verdict: how the key reached it (`opener` = it opened it)
   }
   return {
-    'conversations.open': async (args, { caller, keyId, opened = null }) => {
+    'conversations.open': async (args, { caller, keyId, opened = null, modeNamed = true }) => {
       const spec = { cwd: args.cwd };
       for (const [from, to] of [['backend', 'backend'], ['mode', 'mode'], ['name', 'name'], ['model', 'model'], ['effort', 'effort'], ['permission', 'permissionMode'], ['task', 'taskId'], ['pool', 'accountId']]) if (args[from] != null) spec[to] = args[from];
       // --task: the Task Group is one the CALLER belongs to — conversations.bind's own rule (lane open-task-binds: the open now
@@ -974,7 +974,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (spec.taskId) { const held = O().tasksUnread ? O().tasksUnread('opening a conversation in a Task Group') : null; if (held) return { ok: false, code: 'TASK_GROUPS_UNREAD', why: held }; }   // THE STORE HELD UNREAD (lane bl-windows): by its name, never «not in that Task Group»
       if (spec.taskId && !livingOf(caller.groups).includes(spec.taskId)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };   // B-3190 follow-up r2: its own cause on the For-you card (no grant cures it)
       const birthBy = spec.taskId ? { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId, session: caller.sessionKey || null } : null;
-      const r = await O().openConversation(spec, byOf(caller, keyId), { birthBy });
+      const r = await O().openConversation(spec, byOf(caller, keyId), { birthBy, modeNamed });
       if (!r || !r.ok) return r;
       if (typeof opened === 'function') opened(r.sessionId);   // its opener's row, before the wait for its id
       let st = O().conversationStatus({ webuiId: r.sessionId });

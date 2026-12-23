@@ -183,8 +183,9 @@ function spendIdentityOf(by) {
 /** The create frame's fields for a JUDGED spec (the frame the owner's dialog would send for the same choices). The name
  *  rides `sessionName` — the field src/ws-create.js reads and the New session dialog sends (B-dbba, lane
  *  automation-open-permission-resolve: as `name` it was ignored, and the worker opened as «Session N» until a separate
- *  rename); the conversation then carries it from its create (session.name, nameExplicit, the `created` answer). */
-function wireOf(spec) {
+ *  rename); the conversation then carries it from its create (session.name, nameExplicit, the `created` answer).
+ *  `modeNamed` false (主开发 r16851): the opening named no permission mode, and the one in the spec is what its key's limits judged: it is sent by name, never as chosen, so it is nobody's pick */
+function wireOf(spec, { modeNamed = true } = {}) {
   const s = spec || {};
   const w = { backend: s.backend, mode: s.mode, cwd: s.cwd };
   if (s.name !== undefined) w.sessionName = s.name;
@@ -192,7 +193,7 @@ function wireOf(spec) {
   const hint = {};
   if (s.model !== undefined) hint.model = 'chosen';
   if (s.effort !== undefined) hint.effort = 'chosen';
-  if (s.permissionMode !== undefined) hint.permission = 'chosen';   // 主开发 r15027 (src/stated-picks.js): a stated permission is the conversation's own, as its model and its effort
+  if (s.permissionMode !== undefined && modeNamed) hint.permission = 'chosen';   // 主开发 r15027 (src/stated-picks.js): a stated permission is the conversation's own, as its model and its effort
   if (s.accountId !== undefined) hint.account = 'chosen';   // row B-8604: the account, or the pool, an automation names is the conversation's too
   if (Object.keys(hint).length) w.spawnOriginHint = { ...hint, untouched: [] };   // …and a spec has no form: nothing in it is a prefill
   return w;
