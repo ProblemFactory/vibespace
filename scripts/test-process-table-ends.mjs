@@ -15,10 +15,10 @@
 // Every stand-in is this suite's own child, ended by its handle; what still runs at the end is said by name.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratch, anchored } from './scratch.mjs';
+import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { heldEnds } from './lib/held-ends.mjs';
@@ -31,7 +31,7 @@ const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!fs.existsSync('/proc/self/stat')) { console.log('  · SKIP the whole suite: no /proc here (its stand-ins are read by it)'); report(); }
 
-const ROOT = scratch('process-table-ends');
+const ROOT = scratchDir('process-table-ends');
 const PI = require('../src/proc-identity.js');
 const SI = require('../src/sysinfo.js');
 const WIRING = 'src/server/sysinfo-wiring.js';
@@ -61,6 +61,9 @@ const untouched = async (c, was) => { await sleep(400); return !over(c) && pause
 
 // ── the paired machine: a device that runs `sh -c <script>`, and an ssh one; both are this machine's own shells ──
 const runHere = (argv, script, env = {}) => String(spawnSync(argv[0], [...argv.slice(1), '-c', script], { encoding: 'utf8', timeout: 20000, maxBuffer: 64 * 1024 * 1024, env: { PATH: process.env.PATH, ...env } }).stdout || '');
+/** …with this suite's own loop free meanwhile: a stand-in that ends is taken off the machine's table by its parent, this suite. The verdict by
+ *  `ps` alone (a Mac) reads a start and no state, so one still waiting for that is «alive» to it */
+const runFree = (argv, script) => new Promise((r) => execFile(argv[0], [...argv.slice(1), '-c', script], { encoding: 'utf8', timeout: 20000, env: { PATH: process.env.PATH } }, (e, out) => r(String(out || ''))));
 const sent = [];
 let agent = null;   // what the paired device's own agent answers to a listing (null: it cannot be reached — the ssh road is taken)
 const link = { async runCmd(cmd, args) { sent.push(['device', args[1]]); return { stdout: runHere([cmd], args[1]) }; }, async procList() { return agent(); } };
@@ -144,7 +147,7 @@ await section('§ 3 the script itself', async () => {
   const lstartOf = (c) => 'u' + String(spawnSync('ps', ['-p', String(c.pid), '-o', 'lstart='], { encoding: 'utf8', env: { PATH: process.env.PATH, LC_ALL: 'C', LANG: 'C', TZ: 'UTC0' } }).stdout).trim().replace(/\s+/g, ' ');
   const mac = SIGNALS.map((sig) => runHere(['sh'], noProc(script(B, sig, 'uTue Dec 15 23:01:05 2020'))).trim());
   ok(PI.shownStart(lstartOf(B)) === lstartOf(B) && mac.every((o) => o === 'VS_MOVED') && await untouched(B, false), 'no process folder there (a Mac): another start ⇒ VS_MOVED for each of the six, B untouched', { mac, lstart: lstartOf(B) });
-  const M1 = await stand('one for the Mac road'), macRight = runHere(['sh'], noProc(script(M1, 'TERM', lstartOf(M1)))).trim();
+  const M1 = await stand('one for the Mac road'), macRight = (await runFree(['sh'], noProc(script(M1, 'TERM', lstartOf(M1))))).trim();
   ok(macRight === 'OK-GONE' && await took(M1, 'TERM'), '…and the right pair ends it there too', macRight);
   if (bb) {
     const blind = SIGNALS.map((sig) => runHere([bb, 'sh'], noProc(script(B, sig, lstartOf(B))), { PATH: path.join(ROOT, 'no-programs') }).trim());
