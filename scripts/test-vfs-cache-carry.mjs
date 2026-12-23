@@ -6,6 +6,7 @@
 // folders or an unproven name carry nothing; an interrupted carry is finished before anything starts; the S3 switch of a newer program is given where
 // the start leaves nothing behind by it, at a brand-new storage's first start too, and is taken back where the folder was in fact not renamed. Its other
 // half, what is left behind, is test-vfs-cache-left. Each rule with its red copy
+import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
 import path from 'node:path';
 import { mutantCopies } from './mutant-copy.mjs';

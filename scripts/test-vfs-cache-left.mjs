@@ -4,6 +4,7 @@
 // folders of earlier starts still hold files not uploaded, the three fullest by name; a clean old folder goes after the mount, never one with a record
 // that does not read, bytes with no record or a name that is no UTF-8; a look not read changes nothing; «Remove…» counts what goes with the storage.
 // Its other half, what is handed on, is test-vfs-cache-carry. Each rule with its red copy
+import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
 import path from 'node:path';
 import { mutantCopies } from './mutant-copy.mjs';
