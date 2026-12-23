@@ -1433,8 +1433,8 @@ class JobManager {
    *  or held: a read that did not answer inside the line's bound). Every road that would judge «not in the archive» asks this first:
    *  unknown keeps (a view, the owner lookup, the Ports' «is its job gone»), a writer refuses by name, the job-logs clean removes nothing */
   archiveUnknown() { return !this.archive && !!this._turned; }
-  /** 主开发 r16091: THE ARCHIVE CANNOT BE ANSWERED FROM — not read yet, or HELD (a read that failed, a write still owed: `this.archive` is then
-   *  an empty list that stands for nothing). A door asks this before it says «none», «no such job» or a count: «not known» is never «none» */
+  /** 主开发 r16091: THE ARCHIVE CANNOT BE ANSWERED FROM — not read yet, or HELD (after a read that failed `this.archive` is an empty list that
+   *  stands for nothing; under an owed write it is null). A door asks this before it says «none», «no such job» or a count: «not known» is never «none» */
   archiveHeld() { return this.archiveUnknown() || !!(this._unread && this._unread.archive); }
   /** the hold's code as its words say it: «not read yet» (and the line's own codes) worded by recWaitWords, any other code as it is */
   _archiveCode() { const u = this._unread.archive, code = u ? u.code : 'not read yet'; if (u && u.owed) return 'its last write has not landed yet'; return REC_UNANSWERED.has(code) ? recWaitWords(code) : String(code || 'unknown'); }   // 主开发 r14731 (b): an owed write's hold worded, never the raw code to a person

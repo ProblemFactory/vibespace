@@ -3233,14 +3233,16 @@ app.post('/api/agent/jobs', answersEveryThrow(async function jobsCreateRoute(req
 // row B-1ec1 slice C (主开发 r14702): THE ARCHIVE NOT READ YET — a read-through awaits its first read inside the line's bound (archiveRead),
 // then answers what it holds; still not read: the archive hold's own words, never an empty list and never «none of them»
 const archiveFirstA = (jm, go, res) => { const run = () => { try { go(); } catch (e) { if (res && !res.headersSent) res.status(500).json({ error: `the archived jobs could not be read: ${(e && e.message) || e}` }); } }; const w = typeof jm.archiveRead === 'function' ? jm.archiveRead() : null; return w ? void w.then(run, run) : run(); };   // 主开发 r14721 point 6: an answer that throws is answered 500, never left unanswered
-const archiveNotKnownA = (jm) => typeof jm.archiveHeld === 'function' && jm.archiveHeld();   // 主开发 r16091: not read yet, or held after a read that FAILED — neither is «none»
+// 主开发 r16091: not read yet, or held after a read that FAILED — neither is «none». A job token WITHOUT a grant reads itself alone, whatever the archive
+// holds: its answer never hangs on it (its recipe stays true, and it is told it at once)
+const archiveNotKnownA = (a) => typeof a.jm.archiveHeld === 'function' && a.jm.archiveHeld() && !(a.selfJob && !jobModel.mayReadOf(a.selfJob));
 const archiveHeldA = (res, jm) => res.status(503).json({ error: jm.unreadWords(undefined, 'archive'), code: 'records-unread' });
 app.get('/api/agent/jobs', (req, res) => {
   const a = jobAuth(req, res); if (!a) return;
   // ?archived=1 → the caller's VISIBLE archived one-shots (triage §13 rule 5;
   // `vibespace-job list --archived`) — same snapshot shape + archived:true
   if (req.query.archived) return archiveFirstA(a.jm, () => {
-    if (archiveNotKnownA(a.jm)) return archiveHeldA(res, a.jm);
+    if (archiveNotKnownA(a)) return archiveHeldA(res, a.jm);
     const arch = a.selfJob ? jobModel.jobsReadableBy(a.jm.archivedList(), a.selfJob).slice(1) : jobModel.visibleJobs(a.jm.archivedList(), a.caller);   // B-3992: a job token's archived = what its grant reads
     return res.json({ success: true, archived: true, jobs: arch.map((r) => { const mine = a.selfJob ? false : jobModel.isOwner(r, a.caller); return jobWhen({ ...tokenView(a, r, jobModel.agentJobView(a.jm.snapshotArchived(r, { author: mine }), { mine })), ...grantMark(a, r, mine), mySubscription: null }); }) });   // verify r5 F1 (lane peer-census): another lineage's record through the belt
   }, res);
@@ -3284,7 +3286,7 @@ app.get('/api/agent/jobs/:ref', async (req, res) => {
     const arc = a.selfJob ? jobModel.jobReadableRef(a.jm.archivedList(), a.selfJob, ref) : findVisibleIn(a.jm.archivedList(), a.caller, ref);   // B-3992: a granted job's archive answers its reader too
     if (arc && a.selfJob) { const v = jobModel.jobTokenVerdict(a.selfJob, arc, tokenVerb, ref); if (!v.ok) return res.status(v.status).json({ error: v.error, code: v.code }); }
     if (arc) { const mine = a.selfJob ? false : jobModel.isOwner(arc, a.caller); const lt0 = tailN ? await a.jm.logTailOf(arc, { tail: tailN, left: () => gone }) : null; if (lt0 && lt0.left) return; const { rec: now, logRead: lt } = a.jm.archivedAfterRead(arc, lt0); return res.json({ success: true, job: jobWhen({ ...tokenView(a, now, jobModel.agentJobView(a.jm.snapshotArchived(now, { tail: tailN, author: mine, logRead: lt }), { mine })), ...grantMark(a, now, mine), mySubscription: null }) }); }   // r11226 S4: built from what stands after the read   // verify r5 F1: through the belt
-    if (archiveNotKnownA(a.jm)) return archiveHeldA(res, a.jm);   // row B-1ec1 slice C: an archive not read is never «none of them», nor a token's recipe (主开发 r16091: asked before it, as the acts below do)
+    if (archiveNotKnownA(a)) return archiveHeldA(res, a.jm);   // row B-1ec1 slice C: an archive not read is never «none of them», nor a token's recipe (主开发 r16091: asked before it, as the acts below do)
     if (a.selfJob) { const v = jobModel.jobTokenVerdict(a.selfJob, null, tokenVerb, ref); return res.status(v.status).json({ error: v.error, code: v.code }); }   // B-3992: inside a job, by name — the recipe, never «visible to this session»
     return res.status(404).json({ error: NOT_VISIBLE(ref) });
   }
@@ -3316,7 +3318,7 @@ app.post('/api/agent/jobs/:ref/:act', function jobsAct(req, res, _next, waited =
   if (!waited && !(a.selfJob ? jobModel.jobReadableRef([...a.jm.jobs.values()], a.selfJob, ref) : findVisible(a.jm, a.caller, ref))) { const w = typeof a.jm.archiveRead === 'function' ? a.jm.archiveRead() : null; if (w) { const again = () => { try { jobsAct(req, res, null, true); } catch (e) { if (!res.headersSent) res.status(500).json({ error: `the job could not be read: ${(e && e.message) || e}` }); } }; return void w.then(again, again); } }
   // round item 8: a job token's granted ARCHIVED job is found too — so a control verb on it says «archived, read only», never «none of them»
   const job = a.selfJob ? jobModel.jobReadableRef([...a.jm.jobs.values()], a.selfJob, ref) || jobModel.jobReadableRef(a.jm.archivedList(), a.selfJob, ref) : findVisible(a.jm, a.caller, ref);
-  if (!job && archiveNotKnownA(a.jm)) return archiveHeldA(res, a.jm);   // row B-1ec1 slice C: an archive not read is never «none of them», nor a token's recipe
+  if (!job && archiveNotKnownA(a)) return archiveHeldA(res, a.jm);   // row B-1ec1 slice C: an archive not read is never «none of them», nor a token's recipe
   // B-3992: A JOB TOKEN IS JUDGED PER VERB BY THE JOB'S OWN VERDICT — progress / ask / withdraw / announce on itself; a job its grant
   // reads is READ ONLY (stop, start, restart, rm … refused by name); any other ref: the recipe, the same words whether it exists or not.
   // `write`: every act here is an act — a read verb's name POSTed on itself meets the self words of before (round item 9)

@@ -387,8 +387,10 @@ const T2 = { cronWatch: tok(cronWatch) };
   try {
     const held = await askArchived(call), notRead = (r) => r.code === 503 && r.body.code === 'records-unread' && /could not be read \(EIO\); VibeSpace reads it again every few minutes/.test(String(r.body.error));
     ok(notRead(held.list) && notRead(held.show) && notRead(held.act), 'after a read of the archive that FAILED: list --archived, a poll and an act by an archived id answer 503 with the hold\'s own sentence — never «none»', held);
-    ok(notRead(held.granted), '…and a job token\'s poll of an archived job says the same — never «is none of them»', held.granted);
-    const ONLY_UNREAD = mount(MJ.load('src/agent-routes.js', anchored(read('src/agent-routes.js'), "const archiveNotKnownA = (jm) => typeof jm.archiveHeld === 'function' && jm.archiveHeld();", "const archiveNotKnownA = (jm) => typeof jm.archiveUnknown === 'function' && jm.archiveUnknown(); /* MUTANT: a failed read told as «none» */", 'the agent routes\' «not known»'), 'failed-read-as-none'));
+    ok(notRead(held.granted), '…and the poll of a job token that was given jobs says the same — never «is none of them»', held.granted);
+    const own = { poll: await call('GET /api/agent/jobs/:ref', { token: T.loner, params: { ref: 'jb-0ld0a001' } }), act: await call('POST /api/agent/jobs/:ref/:act', { token: T.loner, params: { ref: 'jb-0ld0a001', act: 'stop' } }) };
+    ok(own.poll.code === 404 && own.poll.body.code === 'job-reads-itself' && own.act.code === 404 && own.act.body.code === 'job-reads-itself', '…a job token WITHOUT a grant reads itself alone whatever the archive holds: its recipe at once, never «ask again in some minutes»', own);
+    const ONLY_UNREAD = mount(MJ.load('src/agent-routes.js', anchored(read('src/agent-routes.js'), "typeof a.jm.archiveHeld === 'function' && a.jm.archiveHeld() &&", "typeof a.jm.archiveUnknown === 'function' && a.jm.archiveUnknown() /* MUTANT: a failed read told as «none» */ &&", 'the agent routes\' «not known»'), 'failed-read-as-none'));
     const red = await askArchived(ONLY_UNREAD);
     ok(red.list.code === 200 && same(listIds(red.list), []) && red.show.code === 404 && red.granted.code === 404 && red.granted.body.code === 'job-reads-itself' && red.act.code === 404, 'RED (routes that know only «not read yet», a copy): an empty list, «no job», «none of them» — the law above bites', red);
   } finally { jm._unread.archive = wasHeld; jm.archive = wasArchive; }

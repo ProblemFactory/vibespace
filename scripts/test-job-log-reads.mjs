@@ -1615,8 +1615,8 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
     const X = routesWorld(Mod, tag, { archiveFs: never(() => true), bound: 150 });   // the archive's read never answers
     try {
       X.W.initAfterListen();
-      await waitFact(() => !!(X.W.jm._unread.archive && X.W.jm._unread.archive.first), 3000);
-      return await askedAll(X.call);
+      const began = await waitFact(() => !!(X.W.jm._unread.archive && X.W.jm._unread.archive.first), 3000);   // false: the engine had not started inside the bound (the detail says it)
+      return { began, ...await askedAll(X.call) };
     } finally { X.close(); }
   };
   const FIRST_WORDS = /could not be read \(this machine's data folder has not answered\)\. No record is lost: nothing is written over it\.$/;
@@ -1634,11 +1634,11 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
     const A = layer(() => true), X = routesWorld(MOD, 'count-' + tag, { archiveFs: A, bound: 60000, WM }), jm = X.W.jm;
     try {
       X.W.initAfterListen();
-      await waitFact(() => !!jm._turned && !!jm._archiveAskP && A.reads === 1, 3000);
+      const began = await waitFact(() => !!jm._turned && !!jm._archiveAskP && A.reads === 1, 3000);
       const live = await X.call('GET /api/jobs'), out = !jm.archive && !!jm._archiveAskP && !jm._unread.archive, n0 = X.said.length;   // answered with the read still out
       A.open(); await waitFact(() => !!jm.archive && !jm._archiveAskP, 3000);
       const told = X.said.slice(n0).filter((m) => m && m.type === 'jobs-updated');
-      return { live, out, told, after: await X.call('GET /api/jobs'), reads: A.reads };
+      return { began, live, out, told, after: await X.call('GET /api/jobs'), reads: A.reads };
     } finally { A.open(); X.close(); }
   };
   const c5 = await sceneCount('real', null), c5R = await sceneCount('red', COUNT_IN_MEMORY);
@@ -1656,8 +1656,8 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
     const X = routesWorld(Mod, 'failed-' + tag, { archiveFs: { readFile: async () => { throw Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }); } }, bound: 3000, retry: { firstMs: 3600e3, maxMs: 3600e3 } }), jm = X.W.jm;
     try {
       X.W.initAfterListen();
-      await waitFact(() => !!jm._unread.archive && !jm._unread.archive.first && !jm._archiveAskP, 3000);
-      const held = await askedAll(X.call);
+      const began = await waitFact(() => !!jm._unread.archive && !jm._unread.archive.first && !jm._archiveAskP, 3000);
+      const held = { began, ...await askedAll(X.call) };
       await jm._unreadRetry('archive');   // the read again, off its timer: the real file answers
       return { held, after: await X.call('GET /api/jobs'), byId: await X.call('GET /api/jobs/:id', { params: { id: RID } }) };
     } finally { X.close(); }

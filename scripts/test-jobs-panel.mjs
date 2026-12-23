@@ -204,15 +204,16 @@ try {
   // 主开发 r16091: A COUNT THE HUB DOES NOT KNOW (null: its archive not read yet, or held after a read that failed) — the page's own fetch hands the
   // panel the hub's answer with the count (and, for the second scene, the jobs) this leg says, from the page's first moment
   const railHanded = async (count, noJobs) => {
-    const { identifier } = await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const f = window.fetch; window.fetch = async function (u, ...a) { const r = await f.call(this, u, ...a); if (String(u) !== '/api/jobs' || r.status !== 200) return r; const b = await r.json(); b.archivedCount = ${JSON.stringify(count)}; if (${!!noJobs}) b.jobs = []; return new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } }); }; })()` });
+    const { identifier } = await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const f = window.fetch; window.fetch = async function (u, ...a) { const r = await f.call(this, u, ...a); if (String(u) !== '/api/jobs' || r.status !== 200) return r; if (${count === 'no answer'}) throw new TypeError('no answer (made up)'); const b = await r.json(); b.archivedCount = ${JSON.stringify(count)}; if (${!!noJobs}) b.jobs = []; return new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } }); }; })()` });
     try { await openPage(); } finally { await p.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
     await p.evalJs('app.openJobs(); true');
-    return until(() => p.evalJs(`(() => { const r = document.querySelector('.rail-panel-jobs .jobs-rail-list'); if (!r || !r.children.length) return null; const a = r.querySelector('.jobs-archived-toggle .jobs-group-name'); return { archived: a ? a.textContent : null, groups: r.querySelectorAll('.jobs-group:not(.jobs-archived-toggle)').length, none: [...r.querySelectorAll('.jobs-empty')].some((e) => /No background jobs yet/.test(e.textContent)) }; })()`), 15000, 250);
+    return until(() => p.evalJs(`(() => { const r = document.querySelector('.rail-panel-jobs .jobs-rail-list'); if (!r || !r.children.length) return null; const a = r.querySelector('.jobs-archived-toggle .jobs-group-name'); return { archived: a ? a.textContent : null, groups: r.querySelectorAll('.jobs-group:not(.jobs-archived-toggle)').length, none: [...r.querySelectorAll('.jobs-empty')].some((e) => /No background jobs yet/.test(e.textContent)), said: [...r.querySelectorAll('.jobs-empty')].map((e) => e.textContent) }; })()`), 15000, 250);
   };
-  const unkn = await railHanded(null, false), unknNone = await railHanded(null, true), nought = await railHanded(0, true);
+  const unkn = await railHanded(null, false), unknNone = await railHanded(null, true), nought = await railHanded(0, true), noughtJobs = await railHanded(0, false), silent = await railHanded('no answer', false);
   check('r16091: a count NOT KNOWN — the Archived row stands under the jobs, without a figure', gateOf(unkn) && unkn.archived === 'Archived' && unkn.groups === layout.groups.length, unkn);
   check('…and with no live job the panel does not say «No background jobs yet»: the Archived row is what it draws', gateOf(unknNone) && unknNone.archived === 'Archived' && unknNone.groups === 0 && unknNone.none === false, unknNone);
-  check('CONTROL: handed a known 0 (what a page that took «not known» for nought would draw) the same page says «No background jobs yet», no Archived row — the two above bite', gateOf(nought) && nought.none === true && nought.archived === null, nought);
+  check('CONTROL: handed a known 0 (what a page that took «not known» for nought would draw) the same page draws no Archived row under the jobs, and says «No background jobs yet» without them — the two above bite', gateOf(noughtJobs) && noughtJobs.archived === null && noughtJobs.groups === layout.groups.length && gateOf(nought) && nought.none === true && nought.archived === null, { noughtJobs, nought });
+  check('r16091: NO ANSWER AT ALL is said as itself («VibeSpace did not answer») — never as «No background jobs yet»', gateOf(silent) && silent.none === false && silent.archived === null && silent.said.length === 1 && silent.said[0] === 'VibeSpace did not answer', silent);
 
   // ── 375×667: the window fallback (no rail on mobile) ──
   await p.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 2, mobile: true });
@@ -224,6 +225,25 @@ try {
   check('375×667: the persisted fold still holds; the attention groups are expanded', gateOf(win) && win.groups.find((g) => g.key === victim)?.expanded === 'false' && verdictOf(win.groups.filter((g) => g.attn && g.key !== victim).every((g) => g.expanded === 'true')));
   check('375×667: the failed rows show their last line; the archive is unfetched until clicked', gateOf(win) && gateOf(win.lastLines.some((l) => /failed to render/.test(l))) && gateOf(win.archived) && win.archived.expanded === 'false' && (await archiveFetches()) === 0, win && { lastLines: win.lastLines.length, archived: win.archived });
   check('375×667: no group row overflows the viewport width', verdictOf(await p.evalJs(`[...document.querySelectorAll('.jobs-win .jobs-group')].every((b) => b.getBoundingClientRect().right <= innerWidth + 1)`)));
+  // 主开发 r16091 (a reader's find): ONE JOB'S ANSWER WHILE ITS ARCHIVE IS HELD (the hub's own 503, handed by the page's fetch) — the open card and the
+  // Job input window (on a phone the For you tray opens it by the job's id) say the hold, never «Job not found» and never an empty card;
+  // the next update asks again. The hub still knows the job: what the window says then is the hub's own answer
+  const heldId = archived[0].id, otherId = archived[1].id, HOLD = 'The archived jobs cannot be read right now — jobs-archive.json';
+  await p.evalJs(`(() => { window.__vsHeld = true; const f = window.fetch; window.fetch = async function (u, ...a) { if (window.__vsHeld && String(u).split('?')[0] === '/api/jobs/' + ${JSON.stringify(heldId)}) return new Response(JSON.stringify({ error: 'held (made up)', code: 'records-unread', why: 'EIO', file: 'jobs-archive.json' }), { status: 503, headers: { 'Content-Type': 'application/json' } }); return f.call(this, u, ...a); }; return true; })()`);
+  await p.evalJs(`document.querySelector('.jobs-win .jobs-archived-toggle').click(); true`);
+  const cardSel = `document.querySelector('.jobs-win .jobs-archived-list .jobs-card[data-job=' + ${JSON.stringify(JSON.stringify(heldId))} + ']')`;
+  await until(() => p.evalJs(`!!${cardSel}`), 10000, 200);
+  await p.evalJs(`${cardSel}.click(); true`);
+  const cardSays = await until(() => p.evalJs(`${cardSel}?.querySelector('.jobs-detail .jobs-empty')?.textContent || null`), 10000, 200);
+  check('r16091: an archived job\'s open card says the hold, never an empty card', gateOf(cardSays) && cardSays.startsWith(HOLD), cardSays);
+  await p.evalJs(`app.openJobInteract(${JSON.stringify(heldId)}, { forceWindow: true }); true`);
+  const jobWin = `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.action === 'openJobInteract')?.content.textContent || null`;
+  const winHeld = await until(() => p.evalJs(jobWin), 10000, 200);
+  check('r16091: the Job input window of an archived job says the hold — never «Job not found»', gateOf(winHeld) && winHeld.startsWith(HOLD), winHeld);
+  await p.evalJs(`window.__vsHeld = false; true`);
+  const rmOther = await (await fetch(`http://127.0.0.1:${PORT}/api/jobs/${otherId}/rm`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();   // an update that names ANOTHER job
+  const winAfter = await until(async () => { const x = await p.evalJs(jobWin); return x && !x.startsWith(HOLD) ? x : null; }, 15000, 200);
+  check('…and the next update asks again: the window says what the hub knows of the job', rmOther.success === true && winAfter === 'Nothing to answer — the job continues.', { rmOther, winAfter });
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.stack || e.message);
 } finally {

@@ -32,7 +32,16 @@ const KIND_ICON = {
 // B-f276 cure r1: the list's error in the person's words — while jobs.json cannot be read the panel says why, never an empty list
 // row B-1ec1 slice C (主开发 r14721 point 5, r14731 (b) (c)): the archive's FIRST read held, or an owed write's (`first`: no For-you item, no
 // timer of its own) says the sentence without what is not true of it — and keeps what is: the file's name, «No record is lost»
-const listErrorText = (r) => (r && r.code === 'records-unread' ? (r.first ? t('The job records cannot be read right now — {file} in VibeSpace\'s data folder could not be read ({why}). No record is lost: nothing is written over it.', { why: r.why || '', file: r.file || 'jobs-archive.json' }) : t('The job records cannot be read right now ({why}). VibeSpace reads them again every few minutes; For you says what to check.', { why: r.why || '' })) : r.error);
+const listErrorText = (r) => (!r ? t('VibeSpace did not answer') : r.code === 'records-unread' ? (r.first ? t('The job records cannot be read right now — {file} in VibeSpace\'s data folder could not be read ({why}). No record is lost: nothing is written over it.', { why: r.why || '', file: r.file || 'jobs-archive.json' }) : r.file ? t('The archived jobs cannot be read right now — {file} in VibeSpace\'s data folder could not be read ({why}). VibeSpace reads it again every few minutes; For you says what to check.', { why: r.why || '', file: r.file }) : t('The job records cannot be read right now ({why}). VibeSpace reads them again every few minutes; For you says what to check.', { why: r.why || '' })) : r.error);
+// 主开发 r16091: an answer that is NOT what was asked for — a refusal, a hold, or none at all (fetchJson's null) — is said as what it is, never drawn as «none»
+const answered = (r) => !!r && !r.error;
+function sayRed(box, text) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.style.color = 'var(--red)'; e.textContent = text; box.appendChild(e); }
+/** ONE job's answer that holds no job, said in the box — unless it is the hub's own «no such job» → was it «not known» */
+function saidJobNotKnown(box, a) {
+  if (a && (!a.error || a.error === 'no such job')) return false;
+  sayRed(box, listErrorText(a));
+  return true;
+}
 
 // expanded-card state survives the jobs-updated full re-render (2.357.0
 // sidebar unification — the rail panel is THE surface now, so it must not
@@ -222,7 +231,7 @@ function actionButtons(app, j, refresh, { compact } = {}) {
  *  family (renderTaskSection); Services and Cron keep their flat rows. */
 /** 主开发 r16091: how many archived one-shots the hub says — a number, or null: NOT KNOWN (its archive not read yet, or held). null is never
  *  taken for nought: the Archived row stands without a figure, and the list is not called empty */
-const archivedOf = (r) => (r && r.archivedCount === null ? null : r?.archivedCount || 0);
+const archivedOf = (r) => (r.archivedCount === null ? null : r.archivedCount || 0);
 
 function renderList(app, root, jobs, { compact, refresh, archivedCount = 0 }) {
   const sections = [['service', t('Services'), KIND_ICON.service], ['task', t('Tasks'), KIND_ICON.task], ['cron', t('Cron'), KIND_ICON.cron]];
@@ -322,8 +331,8 @@ function renderArchivedRow(app, root, n, { compact, refresh }) {
   root.appendChild(box);
   fetchJson('/api/jobs?archived=1').then((r) => {
     if (!box.isConnected) return;
-    if (r?.error) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.style.color = 'var(--red)'; e.textContent = listErrorText(r); return box.appendChild(e); }   // row B-1ec1 slice C: a held archive in the person's words
-    const rows = r?.jobs || [];
+    if (!answered(r)) return sayRed(box, listErrorText(r));   // row B-1ec1 slice C: a held archive in the person's words
+    const rows = r.jobs || [];
     for (const j of rows) renderCard(app, box, j, { compact, refresh, archived: true });
     if (!rows.length) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.textContent = t('none'); box.appendChild(e); }
   });
@@ -460,7 +469,7 @@ async function expandDetail(app, el, j, refresh) {
   d.onclick = (e) => e.stopPropagation();
   el.appendChild(d);
   const r = await fetchJson(`/api/jobs/${j.id}?tail=60`);
-  const job = r?.job; if (!job) return;
+  const job = r?.job; if (!job) { saidJobNotKnown(d, r); return; }   // r16091: a held archive says so in the open card
   // pending interaction answers INLINE (2.357.0 — no more hunting for a
   // separate window); a jobs-updated broadcast rebuilds the panel, so a
   // one-shot form render here is always fresh
@@ -676,8 +685,8 @@ export function openJobsWindow(app, opts = {}) {
     const [r] = await Promise.all([fetchJson('/api/jobs'), loadFolds(app)]);
     if (seq !== renderSeq) return;
     root.textContent = '';
-    if (r?.error) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.style.color = 'var(--red)'; e.textContent = listErrorText(r); root.appendChild(e); return; }
-    const jobs = r?.jobs || [];
+    if (!answered(r)) return sayRed(root, listErrorText(r));
+    const jobs = r.jobs || [];
     const counts = badgeCounts(jobs);
     summary.textContent = summaryText(counts, r?.held);
     summary.title = r?.held && r.held.total ? heldText(r.held, { t }) : '';
@@ -721,8 +730,8 @@ openJobsWindow.renderRail = (app, c) => {
     const [r] = await Promise.all([fetchJson('/api/jobs'), loadFolds(app)]);
     if (!c.isConnected) return;
     root.textContent = '';
-    if (r?.error) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.style.color = 'var(--red)'; e.textContent = listErrorText(r); root.appendChild(e); return; }
-    const jobs = r?.jobs || [];
+    if (!answered(r)) return sayRed(root, listErrorText(r));
+    const jobs = r.jobs || [];
     const counts = badgeCounts(jobs);
     summary.textContent = summaryText(counts, r?.held);
     summary.title = r?.held && r.held.total ? heldText(r.held, { t }) : '';
@@ -811,13 +820,15 @@ export function openInteractWindow(app, jobId, opts = {}) {
   root.style.cssText = 'height:100%;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px';
   winInfo.content.appendChild(root);
   let renderSeq = 0; // the LATEST render paints (a fetch answered before a clear must not land after the one answered after it)
+  let notKnown = false; // r16091: the window says «cannot be read» / «did not answer» — any jobs-updated (the archive's landing, a hold's lift) asks again
   async function render() {
     const seq = ++renderSeq;
     const r = await fetchJson(`/api/jobs/${jobId}`);
     if (seq !== renderSeq) return;
     root.textContent = '';
     const job = r?.job;
-    if (!job) { app.wm.setTitle(winInfo.id, t('Job input')); root.textContent = t('Job not found'); return; }
+    notKnown = !job && saidJobNotKnown(root, r);
+    if (!job) { app.wm.setTitle(winInfo.id, t('Job input')); if (!notKnown) root.textContent = t('Job not found'); return; }
     // `winInfo.setTitle?.(…)` was a permanent no-op (the literal has no such
     // member); the MANAGER owns titles — found while fixing the same shape in
     // channel-window.js (channels r3).
@@ -831,7 +842,7 @@ export function openInteractWindow(app, jobId, opts = {}) {
   // THE CLEAR IS NEWS HERE (lane-redact verify r5, reproduced in chrome): "Clear content…" broadcasts `jobs-updated
   // {cleared: [ids]}` — no `id` — and a window listening to its own id only kept the job's name in its title (the window,
   // the taskbar, data/layouts.json, an incident's snapshot) and the ask it had dropped (title + markdown) on every device
-  const off = app.ws.onGlobal((msg) => { if (msg.type === 'jobs-updated' && (msg.id === jobId || (Array.isArray(msg.cleared) && msg.cleared.includes(jobId)))) render(); });
+  const off = app.ws.onGlobal((msg) => { if (msg.type === 'jobs-updated' && (msg.id === jobId || (Array.isArray(msg.cleared) && msg.cleared.includes(jobId)))) render(); else if (notKnown && msg.type === 'jobs-updated') render(); });
   winInfo._listenerCtl?.signal.addEventListener('abort', () => { try { off?.(); } catch { } });
   render();
   return winInfo;
