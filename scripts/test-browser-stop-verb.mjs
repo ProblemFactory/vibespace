@@ -1010,7 +1010,7 @@ console.log('— 主开发 r14990 / r14991 / r15006 / r15012 (E): a named browse
     // one from then on (null = done). A paired machine's stop in flight is waited for by the one that joins it, so the press is read after `free`
     const pressed = async (Km, tag, why = 'user', says = ['host_unavailable']) => { let free, n = 0; const out = new Promise((r) => { free = r; }), P = paired(Km, tag, async () => { const c = says[Math.min(n++, says.length - 1)]; await out; if (c) no(c); return { ok: true }; });
       await P.W.k.tick(); const formed = await until(() => P.count('stop') === 1, 30000), press = P.W.k.stop(P.id, { why }).then((v) => v.state, (e) => e.code); let early = false; press.then(() => { early = true; }); for (let i = 0; i < 9; i++) await turn();
-      const joined = P.count('stop') === 1, before = early; free(); const told = await press, settled = await P.over(), got = { formed: formed && joined, told, before, settled, stops: P.count('stop'), state: recOf(P.W, P.id).state, why: P.why(), by: recOf(P.W, P.id).stoppedBy || null };
+      const joined = P.count('stop') === 1, before = early; free(); const told = await press, settled = await P.over(), got = { formed: formed && joined, told, before, settled, stops: P.count('stop'), looks: P.count('status'), state: recOf(P.W, P.id).state, why: P.why(), by: recOf(P.W, P.id).stoppedBy || null };
       if (got.state === 'stopped') { P.unused(); got.later = await P.look(); }   // …opened again, unused again, its machine silent again: nobody pressed anything this time
       P.W.k.shutdown(); return got; };
     const GONE = { ok: true, active: false, pid: null, socketDir: 'its-folder' }, RUNS = { ok: true, active: true, pid: 7, socketDir: 'its-folder', daemon: { pid: 7, chrome: true } }, ALONE = { ...RUNS, daemon: { pid: 7, chrome: false } }, MUTE_CLI = { ...GONE, socketDir: null }, ELSEWHERE = { ...GONE, socketDir: 'another-folder' };
@@ -1123,8 +1123,8 @@ console.log('— 主开发 r14990 / r14991 / r15006 / r15012 (E): a named browse
     if (![MW, MW0, JW, JW0].every((x) => x.formed)) ok(false, 'NOT FORMED: the rule\'s ask never went out, or the press went out beside it (red by name)', { MW, MW0, JW, JW0 });
     else {
       ok(MW.before === true && MW.told === 'ready' && MW.stops === 1 && MW0.before === false, 'r15909 the manager\'s stop beside an ask that is out is answered at once, before that ask ends — RED: it waits for the machine', { MW, MW0 });
-      ok(JW.before === false && JW.told === 'stopped' && JW.stops === 1 && JW.state === 'stopped' && JW.by === 'idle' && says(JW.why, 25, 24), 'r15909 a person\'s Stop that joined the rule\'s ask, and the machine carried that ask out: the press is told «stopped», nothing more is asked, and the row says the rule\'s own sentence, which is what ended it', JW);
-      ok(JW0.stops === 2, 'RED (the joined stop asked again whatever the first one\'s end): the machine is asked to stop a browser that is stopped', JW0);
+      ok(JW.before === false && JW.told === 'stopped' && JW.stops === 1 && JW.looks === 0 && JW.state === 'stopped' && JW.by === 'idle' && says(JW.why, 25, 24), 'r15909 a person\'s Stop that joined the rule\'s ask, and the machine carried that ask out: the press is told «stopped», nothing more is asked, and the row says the rule\'s own sentence, which is what ended it', JW);
+      ok(JW0.told === 'stopped' && JW0.looks === 1, 'RED (the joined stop asked again whatever the first one\'s end): the machine is asked once more, about a browser that is stopped (whose it is, before a stop: this one\'s agent does not say)', JW0);
     }
     if (![J1, J2, J0].every((x) => x.formed)) ok(false, 'NOT FORMED: the rule\'s ask never went out, or the person\'s Stop did not join it (red by name)', { J1, J2, J0 });
     else {
