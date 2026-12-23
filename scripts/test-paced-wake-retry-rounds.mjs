@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { pacedRig } from './lib/paced-wake-rig.mjs';
-import { closingLog } from './lib/park-landing.mjs';   // r10947: a landing NOT FORMED is counted in the closing line
+import { closingLog, stampsHanded } from './lib/park-landing.mjs';   // r10947: a landing NOT FORMED is counted in the closing line
 import { checker, verdictOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -116,7 +116,7 @@ await leg(120, async () => { // P21: the single fall
   await R1.at(5100); await R1.say(g, A, '@beta two');
   R1.answers.push(() => new Promise(() => { }));
   c.timers.sort((x, y) => x.at - y.at); c.now = T0 + 30100; const t = c.timers.shift(); if (t) t.fn();
-  await sleep(5);
+  await sleep(5); await stampsHanded(R1.deliver, path.join(R1.dataDir, 'msg-retry.json'));   // B-574d (主开发 r15177): the mark is waited for off the loop, as test-paced-wake-retry (p) does
   c.timers.length = 0;
   const R2 = rig('p21-2', { shared: c, dir: R1.dataDir });
   await R2.advanceTo(T0 + 200000);
