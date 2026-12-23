@@ -2638,7 +2638,7 @@ app.post('/api/agent/channels/reply', async (req, res) => {
 });
 // lane channel-threads (spec §9): the reaction + thread verbs' OWN status table (chanAnswer's is the refresh
 // census's — test-channels-agent-cli derives the CLI's refused set from it and it stays unchanged)
-const RX_AGENT_STATUS = { 'not-found': 404, 'thread-not-loaded': 404, 'react-not-available': 409, 'already-reacted': 409, 'reaction-not-mine': 409, 'topic-forbidden': 409, 'placement-not-offered': 409, 'not-a-thread': 409, 'bad-member': 409, 'account-changed': 409, 'bad-emoji': 400, 'bad-proposal': 400, 'bad-request': 400, 'thread-floor': 429, 'vendor-budget': 429, 'backoff': 429, 'not-supported': 501, 'stopped': 503, 'places-unread': 503, 'saved-messages-unread': 503 };
+const RX_AGENT_STATUS = { 'not-found': 404, 'thread-not-loaded': 404, 'react-not-available': 409, 'already-reacted': 409, 'reaction-not-mine': 409, 'topic-forbidden': 409, 'placement-not-offered': 409, 'not-a-thread': 409, 'bad-member': 409, 'account-changed': 409, 'bad-emoji': 400, 'bad-proposal': 400, 'bad-request': 400, 'thread-floor': 429, 'vendor-budget': 429, 'backoff': 429, 'not-supported': 501, 'stopped': 503, 'disk-full': 503, 'places-unread': 503, 'saved-messages-unread': 503 };
 const rxAnswer = (res, r) => {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';

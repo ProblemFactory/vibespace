@@ -1808,7 +1808,7 @@ function create(engineCtx) {
    *  alone and leave what lies between for good: it waits for them. Where they do not stand yet the thread is OWED its walk before that wait, as a
    *  widened place is — late, not to be read, or the hub stopped in that wait: the timer makes it; a whole walk pays it. A conversation the owner paused
    *  is walked once the pause ends, and one that is off the list is owed nothing (`markPlaces`). A hub that stops while the index of places that DO stand
-   *  is laid again loses that one walk. */
+   *  is laid again loses that one walk; so does a refusal of it, by the vendor or by the disk, as before. */
   async function walkReplied(p) {
     const owe = () => markPlaces(p.adapterId, p.convId, [p]), { ix } = await places.placesFor(p.adapterId, p.convId, { by: 'walk', standing: true });
     if (!ix) await owe();

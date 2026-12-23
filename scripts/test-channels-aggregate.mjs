@@ -754,7 +754,7 @@ function exitCensus(src) {
   const selfDelete = ENGINE_SRC.replace("    dropLive(rec.id, 'removed');\n    paceCarry.delete(rec.id);", "    { const e = live.get(rec.id); if (e) { disarmPush(e, 'removed'); live.delete(rec.id); } }");
   const cs = exitCensus(selfDelete);
   ok(selfDelete !== ENGINE_SRC && gateOf(cs.some((x) => /live\.delete\( has 2 sites/.test(x))) && verdictOf(cs.some((x) => /removeRecord\(\) does not take the exit/.test(x))), 'CONTROL (text): a removeRecord that deletes the entry itself is RED twice (a second live.delete site, the verb without its exit)');
-  const noGuard = ENGINE_SRC.replace("      if (outlived(rec, e)) { if (stored) countOwed(rec, convId); return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }\n", '');
+  const noGuard = ENGINE_SRC.replace("      if (outlived(rec, e)) { if (freshRecs.length && !removedUnder(rec)) { cut = { ended: true }; complete = false; break; } return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }\n", '');
   ok(noGuard !== ENGINE_SRC && verdictOf(exitCensus(noGuard).some((x) => /ingest\(\) has no outlived/.test(x))), 'CONTROL (text): an ingest that writes whatever came back is RED');
   const strayDrop = ENGINE_SRC.replace("  async function setLabel(adapterId, label) {\n", "  async function setLabel(adapterId, label) {\n    dropLive(adapterId, 'renamed');\n");
   ok(strayDrop !== ENGINE_SRC && verdictOf(exitCensus(strayDrop).some((x) => /dropLive\( call outside every listed verb/.test(x))), 'CONTROL (text): a new verb that drops without being listed is RED (the list is the census)');
@@ -840,7 +840,7 @@ async function underQueue(ENGmod, label, event, { n = 12, atMs = 150, delay = nu
   ea.stop();
   // CONTROL (driven): the r3 ingest writes the page that came back after the remove
   const Mw = mutantCopies('chan-agg-outlive', REPO);
-  const cww = closedWorld(Mw, 'pre-r4-write', { engine: [["      if (outlived(rec, e)) { if (stored) countOwed(rec, convId); return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }\n", '']] });
+  const cww = closedWorld(Mw, 'pre-r4-write', { engine: [["      if (outlived(rec, e)) { if (freshRecs.length && !removedUnder(rec)) { cut = { ended: true }; complete = false; break; } return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }\n", '']] });
   ok(verdictOf(cww.setup), 'CONTROL setup: the r3 build\'s ingest (no outlived guard) is reconstructed', cww.missing);
   const Wc = makeWorld(Date.now(), { n: 3, hot: 0, warm: 0 }); Wc.sends = []; Wc.delay = { history: 600 };
   const kc = pacedOutsideModule('px', Wc);

@@ -9,7 +9,8 @@
 //      index holds is told from the root's own record. RED: the index trusted without it.
 //   ② AN INDEX THAT NEVER GETS READY holds no reply, a person's or an agent's. RED the index waited for. The walk that brings the reply back into
 //      its thread is owed from before its wait: a hub that stops in it loses nothing; the index landing in time pays it, else the timer does,
-//      an account switched off while the timer's walk waited, or a vault locked under it, owes it still. RED it is dropped in silence; each forgets it.
+//      an account switched off while the timer's walk waited, a vault locked under it, or a disk that refused what it brought, owes it still, the
+//      pass failed by it and a full one said by its name. RED it is dropped in silence; each forgets it.
 //   ③ A READ THAT NEVER COMES BACK: refused at the bound by its name, nothing created; who asks again is told at once, with no second read; the
 //      late read sends nothing; then the next reply goes. ONE bound for all the reads of a reply. RED: no bound (it goes out late); a bound a read.
 //   ④ «COULD NOT BE READ» IS NOT «NOT THERE», for each that asks: a reply, a mail's newest message, Approve, a send let go after a wait, a lost
@@ -23,7 +24,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import {
-  REPO, require, ENG, ENG_SRC, ST_SRC, ENG_REL, read, CH, M, A, ROOM, NOW, sleep, until, gate, counted, msg, talk, byLine, AGP, AG, world, look, overStore, engineWith,
+  REPO, require, ENG, ENG_SRC, ST_SRC, ENG_REL, read, CH, M, A, ROOM, NOW, sleep, until, gate, land, counted, msg, talk, byLine, AGP, AG, world, look, overStore, engineWith,
 } from './channel-files-world.mjs';   // the one world of this suite and test-channel-loop-files
 
 const { ok, report } = checker();
@@ -193,6 +194,21 @@ console.log('② an index that never gets ready');
   const [lo, lor] = await Promise.all([locked(ENG, 'owes-locked'), locked(engineWith('lock-forgets', "'disabled', 'vault-locked'].includes(code)", "'disabled'].includes(code)"), 'owes-locked-red')]);
   ok(lo.asked === 1 && lo.owed, 'the vault locked under the timer\'s walk: the thread is owed its walk still', lo);
   ok(lor.asked === 1 && !lor.owed, 'RED, that name not known there: the mark is gone', lor);
+  // this computer's disk refuses the reply that the timer's walk brought (full, or in error): the pass fails by it, as in a conversation's own fetch
+  const disk = async (E, tag, code) => {
+    let asked = 0, w = null, l = null; const threadHistory = async () => {
+      asked++; l = land(w.file[ROOM].log, { code });
+      return { records: [msg(ROOM, 'brought', 30, 'brook', 'one more', { threadKey: `${ROOM}-top`, root: `${ROOM}-m1`, replyTo: `${ROOM}-m1` })], anchor: 'a1', reachedAnchor: true, complete: true };
+    };
+    w = await world(E, tag, MADE[ROOM], { ...LARK, verbs: () => ({ threadHistory }) }); const mark = () => !!(w.row(ROOM).threadOwed || {})[`${ROOM}-top`];
+    await w.eng.store.index.update(() => { w.eng.store.index.entry(A, ROOM).threadOwed = { [`${ROOM}-top`]: NOW }; });
+    const r = await w.eng.pass(A); if (l) l.go();
+    const out = { asked, ok: !!(r && r.ok), why: (r && r.why) || null, owed: mark() }; await w.end(); return out;
+  };
+  const TAKEN = engineWith('disk-forgets', '    if (r && r.errno) throw ', '    if (false) throw ');
+  const [di, dir] = await Promise.all([[ENG, 'owes-disk'], [TAKEN, 'owes-disk-red']].map(([E, tag]) => Promise.all(['ENOSPC', 'EIO'].map((code) => disk(E, `${tag}-${code}`, code)))));
+  ok(di.every((x) => x.asked === 1 && !x.ok && x.owed) && di[0].why === 'disk-full', 'the disk refused what the timer\'s walk brought: the pass fails, a full disk by its name, and the thread is owed its walk still', di);
+  ok(dir.every((x) => x.asked === 1 && x.ok && !x.owed), 'RED, taken for an answer of the service: the pass ends well, the mark is gone, and nobody hears of the disk', dir);
 }
 
 console.log('③ a read that never comes back');

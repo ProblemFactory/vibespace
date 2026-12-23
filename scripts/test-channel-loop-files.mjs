@@ -27,6 +27,8 @@
 //   ⑦ THE CENSUS (r16209 A): no awaited function of the store reaches the synchronous read of the places; what still reads one of the two files on the
 //      loop is a CLOSED LIST, each with its occasion and what bounds it. Controls planted.
 //   ⑧ A SIDE LOG THAT MOVES UNDER ITS READ is read again; one that cannot be read widens nothing, trims nothing and hands no message on. RED each.
+//   ⑨ A FETCH OR A THREAD'S WALK THAT DOES NOT COME TO ITS END (the next page refused, the account switched off, the row refused by the index): what it
+//      stored wakes its watcher once, and not again as a copy. RED the release's: nobody was ever told.
 // In process: made-up messages, a scripted service; no vendor is asked; no clock is judged.
 import { anchored } from './scratch.mjs';
 import fs from 'node:fs';
@@ -41,6 +43,21 @@ const PL = require(path.join(REPO, PL_REL)), CALL = require(path.join(REPO, 'src
 
 const THREE = ['three', [SLOW, SLOW2, WELL].map((c) => [c, talk(c), byLine(c)])];
 const ONE = ['one', [[ROOM, talk(ROOM), byLine(ROOM)]]];
+/** the index refuses its one write whose text says `re`; every other is written */
+function refuseOnce(w, re) {
+  const ix = w.eng.store.index, real = ix.update, o = { no: 0, back: () => { ix.update = real; } };
+  ix.update = (fn, ...more) => (o.no || !re.test(String(fn)) ? real.call(ix, fn, ...more) : (o.no++, Promise.reject(Object.assign(new Error('made up'), { code: 'EMADEUP' }))));
+  return o;
+}
+/** an agent is woken for what `rule` takes, and nothing has woken it yet → was it all granted? */
+async function watch(w, rule) {
+  const fr = await w.eng.setFilter(A, ROOM, { rules: [rule] }), scope = { kind: 'conversation', convId: ROOM };
+  const ac = await w.eng.setAccess(A, scope, [{ principal: AGP, authority: 'draft' }]);
+  await w.push(ROOM, msg(ROOM, 'warm', 19, 'ada', 'nothing to it'));   // the ids a writer judges by are kept — and no watcher yet, whose rule would have asked the index
+  const wt = await w.eng.setWatchers(A, scope, [{ principal: AGP, notify: 'wake', mode: 'filtered', filterId: fr.filter && fr.filter.id, dailyWakeCap: 100 }]);
+  await w.eng.settleWakes(); w.woke.length = 0;
+  return !!(fr.ok && ac.ok && wt.ok);
+}
 
 console.log('① nothing stands in memory: a page, an agent\'s read, a reply');
 {
@@ -229,14 +246,15 @@ console.log('③ the count itself');
 
   // in the log, and no batch brings it: (a) its fetch is refused at the next page, or the account is switched off there, (b) its write is told
   // as failed and the vendor sends it again
-  const refused = async (E, tag, { off = false } = {}) => {
-    let ask = 0, w = null; const history = async () => {
+  const refused = async (E, tag, { off = false, write = false } = {}) => {
+    let ask = 0, w = null, l = null; const history = async () => {
       if (++ask === 1) return { records: [msg(ROOM, 'page-one', 32, 'cass', 'on the first page')], anchor: 'a1', reachedAnchor: false, complete: true };
+      if (write) { l = land(w.file[ROOM].log, { code: 'EIO' }); return { records: [msg(ROOM, 'page-two', 33, 'cass', 'on the second')], anchor: 'a2', reachedAnchor: true, complete: true }; }
       if (!off) throw new CH.ChannelError('transport', 'made up', { retryable: true });
       await w.eng.setEnabled(A, false); return { records: [], anchor: 'a2', reachedAnchor: true, complete: true };
     };
-    w = await world(E, tag, ONE, { verbs: () => ({ history }) }); const r = await w.eng.refresh(A, ROOM);
-    const counted = await until(() => w.row(ROOM).unread === UNREAD + 1, tries(tag));
+    w = await world(E, tag, ONE, { verbs: () => ({ history }) }); const r = await w.eng.refresh(A, ROOM); if (l) l.go();
+    const counted = await until(() => w.row(ROOM).unread === UNREAD + (write ? 2 : 1), tries(tag));
     const out = { ask, told: r.ok, counted, unread: w.row(ROOM).unread }; await w.end(); return out;
   };
   const failed = async (E, tag) => {
@@ -281,11 +299,6 @@ console.log('③ the count itself');
     const out = { before, held, codes: codes.join(), found, marked: p.value, unread: w.row(ROOM).unread }; await w.end(); return out;
   };
   // (g) the index refuses the row a batch is counted into
-  const refuseOnce = (w, re) => {   // the one write of the index whose text says `re`; every other is written
-    const ix = w.eng.store.index, real = ix.update, o = { no: 0, back: () => { ix.update = real; } };
-    ix.update = (fn, ...more) => (o.no || !re.test(String(fn)) ? real.call(ix, fn, ...more) : (o.no++, Promise.reject(Object.assign(new Error('made up'), { code: 'EMADEUP' }))));
-    return o;
-  };
   const unwritten = async (E, tag) => {
     const w = await world(E, tag, ONE), before = await firstIn(w, 30), o = refuseOnce(w, /\btake\(\);/);
     await w.push(ROOM, msg(ROOM, 'second', 31, 'ada', 'the second')); const refused = await until(() => o.no === 1, 400);
@@ -307,37 +320,40 @@ console.log('③ the count itself');
   const NONE = ['const COUNTED_IDS = 20000, logCounted', 'const COUNTED_IDS = 0, logCounted'];
   const OWED = 'const countOwed = (rec, convId) => { owedCounts.add(`${rec.id}/${convId}`); if (!stopped) track(recount(rec, convId)); };', FORGOT = engineWith('nothing-owed', OWED, 'const countOwed = () => { };');
   const [rf, rr, fa, fr, un, ur, lg, lr] = await Promise.all([
-    refused(ENG, 'count-refused'), refused(FORGOT, 'count-refused-red'), failed(ENG, 'count-failed'), failed(FORGOT, 'count-failed-red'),
+    refused(ENG, 'count-refused'), refused(engineWith('cut-not-counted', 'if (stored) countOwed(rec, convId); if (!freshRecs.length || removedUnder(rec)) throw err; cut = { err }; complete = false; }', 'throw err; }'), 'count-refused-red'), failed(ENG, 'count-failed'), failed(FORGOT, 'count-failed-red'),
     unread(ENG, 'count-unread'), unread(engineWith('not-owed-again', 'if (store.index.has(key)) owedCounts.add(key); if (!err', 'if (!err'), 'count-unread-red'),
     letGo(engineWith('ids-of-one', ...NONE), 'count-let-go'), letGo(M.load(ENG_REL, anchored(anchored(ENG_SRC, ...NONE, 'the ids of one'), 'logCounted.delete(k); owedCounts.add(k); }', 'logCounted.delete(k); }', 'let go and not owed'), 'let-go-red'), 'count-let-go-red'),
   ]);
   const [off, offr, cr, crr, ol, olr, olt, uw, uwr] = await Promise.all([
-    refused(ENG, 'count-off', { off: true }), refused(engineWith('off-not-owed', '{ if (stored) countOwed(rec, convId); return { appended', '{ return { appended'), 'count-off-red', { off: true }),
+    refused(ENG, 'count-off', { off: true }), refused(engineWith('off-not-counted', 'if (freshRecs.length && !removedUnder(rec)) { cut = { ended: true }; complete = false; break; } ', ''), 'count-off-red', { off: true }),
     crowd(ENG, 'count-crowd'), crowd(engineWith('each-its-own', 'if (recounting.has(key)) { recounting.set(key, true); return; }', ''), 'count-crowd-red'),
     older(ENG, 'count-older'), older(engineWith('own-read-alone', 'for (const l of ears) if (l !== heard) l.push(...t.records);', ''), 'count-older-red'),
     older(engineWith('heard-twice', '!seen.has(String(r.vendorId)) && seen.add(String(r.vendorId))', '!seen.has(String(r.vendorId))'), 'count-older-twice'),
     unwritten(ENG, 'count-unwritten'), unwritten(engineWith('refused-not-owed', '.catch(orOwed(rec, batch.keys()))', ''), 'count-unwritten-red'),
   ]);
   const [sf, sfr, sw, swr, sp, spr] = await Promise.all([
-    stores(ENG, 'count-fetch-row', { road: 'fetch' }), stores(engineWith('fetch-row-not-owed', '.catch(orOwed(rec, freshRecs.length ? [convId] : []))', ''), 'count-fetch-row-red', { road: 'fetch' }),
-    stores(ENG, 'count-walk-row', { road: 'walk' }), stores(engineWith('walk-row-not-owed', '.catch(orOwed(rec, landed.fresh.length ? [convId] : []))', ''), 'count-walk-row-red', { road: 'walk' }),
-    stores(ENG, 'count-walk-page', { road: 'walk', refused: true }), stores(FORGOT, 'count-walk-page-red', { road: 'walk', refused: true }),
+    stores(ENG, 'count-fetch-row', { road: 'fetch' }), stores(engineWith('fetch-row-not-owed', 'return orOwed(rec, freshRecs.length ? [convId] : [])((cut && cut.err) || err);', 'throw err;'), 'count-fetch-row-red', { road: 'fetch' }),
+    stores(ENG, 'count-walk-row', { road: 'walk' }), stores(engineWith('walk-row-not-owed', 'return orOwed(rec, landed.fresh.length ? [convId] : [])(err);', 'throw err;'), 'count-walk-row-red', { road: 'walk' }),
+    stores(ENG, 'count-walk-page', { road: 'walk', refused: true }), stores(engineWith('walk-cut-not-counted', 'if (stored) countOwed(rec, convId); if (!fresh.length || removedUnder(rec)) throw err; cut = err; }', 'throw err; }'), 'count-walk-page-red', { road: 'walk', refused: true }),
   ]);
+  const [wt, wtr] = await Promise.all([refused(ENG, 'count-page-write', { write: true }), refused(engineWith('page-write-not-owed', 'if (stored) countOwed(rec, convId); if (!freshRecs.length', 'if (!freshRecs.length'), 'count-page-write-red', { write: true })]);
+  ok(wt.ask === 2 && !wt.told && wt.counted, 'a fetch whose second page is told as not written, its bytes in the log: both messages are counted', wt);
+  ok(wtr.ask === 2 && wtr.unread === UNREAD + 1, 'RED, nothing owed: the second one is in no count', wtr);
   ok(sf.before && sf.no === 1 && sf.counted && sw.before && sw.no === 1 && sw.counted, 'a fetch and a thread\'s walk whose row the index refused: what each stored is counted with the next message', { sf, sw });
   ok(sfr.no === 1 && sfr.unread === UNREAD + 2 && swr.no === 1 && swr.unread === UNREAD + 2, 'RED, not owed: it is in no count', { sfr, swr });
   ok(sp.before && sp.ask === 2 && sp.code === 'transport' && sp.counted, 'a thread\'s walk refused at its second page: the message of its first is counted', sp);
-  ok(spr.ask === 2 && spr.unread === UNREAD + 1, 'RED, nothing owed: it stands in the log and in no count', spr);
+  ok(spr.ask === 2 && spr.unread === UNREAD + 1, 'RED, thrown as it came: it stands in the log and in no count', spr);
   ok(uw.before && uw.refused && uw.heard && uw.counted, 'a batch whose row the index refused: counted with the next message', uw);
   ok(uwr.refused && uwr.heard && uwr.unread === UNREAD + 2, 'RED, not owed: it is in no count', uwr);
   ok(off.ask === 2 && !off.told && off.counted, 'an account switched off while its second page is asked for: the message of the first is counted', off);
-  ok(offr.ask === 2 && offr.unread === UNREAD, 'RED, nothing owed there: it stands in the log and in no count', offr);
+  ok(offr.ask === 2 && offr.unread === UNREAD, 'RED, left where it ended: it stands in the log and in no count', offr);
   ok(cr.before && cr.told === 20 && cr.counted && cr.reads === 2, `twenty writes told as failed while one count is read: ${cr.reads} reads of the log for them all, and each is counted`, cr);
   ok(crr.told === 20 && crr.reads === 20, `RED, each its own: ${crr.reads} reads at once`, crr);
   ok(ol.before && ol.held && ol.codes === 'EIO,EIO' && ol.found === UNREAD + 3 && ol.marked === true && ol.unread === 4, 'a mark-read that read before two such messages and answers after them: they are unread, once each', ol);
   ok(olr.held && olr.unread === 2, 'RED, what the other read found not told to it: they are in no count', olr);
   ok(olt.held && olt.unread === 5, 'RED, told of it twice: the first of them is counted twice', olt);
   ok(rf.ask === 2 && !rf.told && rf.counted, 'a fetch refused at its second page: the message of its first is counted', rf);
-  ok(rr.ask === 2 && !rr.told && rr.unread === UNREAD, 'RED, nothing owed: it stands in the log and in no count', rr);
+  ok(rr.ask === 2 && !rr.told && rr.unread === UNREAD, 'RED, thrown as it came: it stands in the log and in no count', rr);
   ok(fa.before && fa.code === 'EIO' && fa.again === 1 && fa.counted && fa.unread === UNREAD + 2, 'a write told as failed with its bytes in the log: the message is counted, once, and the copy sent again adds nothing', fa);
   ok(fr.before && fr.code === 'EIO' && fr.again === 1 && fr.unread === UNREAD + 1, 'RED, nothing owed: its copy is a duplicate, and it is in no count', fr);
   ok(un.zero && un.both, 'a count that could not be read is made with the next message', un);
@@ -526,12 +542,7 @@ console.log('⑥ a watcher\'s place rule');
 {
   const run = async (E, tag, rule, rec) => {
     const w = await world(E, tag, ONE, { limits: { waitMs: 50, pageMs: 50 }, settings: { 'channels.pushCoalesceSeconds': 0 } });
-    const fr = await w.eng.setFilter(A, ROOM, { rules: [rule] }), scope = { kind: 'conversation', convId: ROOM };
-    const ac = await w.eng.setAccess(A, scope, [{ principal: AGP, authority: 'draft' }]);
-    await w.push(ROOM, msg(ROOM, 'warm', 19, 'ada', 'nothing to it'));   // the ids a writer judges by are kept — and no watcher yet, whose rule would have asked the index
-    const wt = await w.eng.setWatchers(A, scope, [{ principal: AGP, notify: 'wake', mode: 'filtered', filterId: fr.filter && fr.filter.id, dailyWakeCap: 100 }]);
-    const out = { set: !!(fr.ok && ac.ok && wt.ok) };
-    await w.eng.settleWakes(); w.woke.length = 0;
+    const out = { set: await watch(w, rule) };
     const h = gate(w.file[ROOM].log);
     await w.push(ROOM, rec); await w.eng.settleWakes();
     out.asked = seam.opens.get(w.file[ROOM].log) || 0; out.woke = w.woke.length; out.why = w.woke.some((x) => x.text.includes(F.WHY_UNPLACED));
@@ -637,5 +648,35 @@ console.log('⑧ a side log that moves under its read, or cannot be read');
   ok(b.widen === 'EIO' && b.wide && b.many === 'ECHANGED' && b.removed === 0 && b.same, 'a side log that cannot be read: the widening says so and writes no line, the messages asked for by id are not handed on, the trim leaves both files as they are', b);
   ok(b.after > 0, 'CONTROL: read again, the same trim cuts the log', b);
   ok(r.widen === null && !r.wide && r.many === null && r.removed > 0 && !r.same, 'RED, a failed read taken for «no places»: a line is written, the messages come without them, and the trim cuts', r);
+}
+console.log('⑨ a fetch or a thread\'s walk that does not come to its end');
+{
+  // two pages, the second refused, or the account switched off while it is asked for; or one page, whose row the index refuses. The first one's
+  // message stands in the log. Then the whole of it again, where that message is a copy
+  const cut = async (E, tag, road, how) => {
+    let asks = 0, w = null; const rec = msg(ROOM, 'cut', 25, 'brook', 'a word about the outage', road === 'walk' ? { threadKey: `${ROOM}-top`, root: `${ROOM}-m1`, replyTo: `${ROOM}-m1` } : {});
+    const page = async () => {
+      if (++asks !== 2 || how === 'row') return { records: [rec], anchor: 'a1', reachedAnchor: asks > 1 || how === 'row', complete: true };
+      if (how === 'refused') throw new CH.ChannelError('transport', 'made up', { retryable: true });
+      await w.eng.setEnabled(A, false); return { records: [], anchor: 'a2', reachedAnchor: true, complete: true };
+    };
+    w = await world(E, tag, ONE, { settings: { 'channels.pushCoalesceSeconds': 0 }, verbs: () => (road === 'walk' ? { threadHistory: page } : { history: page }) });
+    const go = () => (road === 'walk' ? w.eng.threadRefresh(A, ROOM, `${ROOM}-m1`) : w.eng.refresh(A, ROOM)).then((r) => !!r.ok, () => false);
+    const out = { set: await watch(w, { kind: 'keyword', value: 'outage' }) }, o = how === 'row' ? refuseOnce(w, road === 'walk' ? /threadWalks/ : /freshRecs\.length/) : null;
+    out.first = await go(); if (o) { o.back(); out.no = o.no; }
+    await w.eng.settleWakes(); out.woke = w.woke.length; out.place = w.row(ROOM).anchor || null;
+    if (how === 'off') await w.eng.setEnabled(A, true);
+    w.now = NOW + 10 * MIN; out.then = await go(); await w.eng.settleWakes(); out.asks = asks; out.after = w.woke.length;
+    await w.end(); return out;
+  };
+  const CASES = [['fetch', 'refused', 3], ['fetch', 'off', 3], ['fetch', 'row', 2], ['walk', 'refused', 3], ['walk', 'off', 3], ['walk', 'row', 2]], says = (l) => l.map((x, i) => `${CASES[i].slice(0, 2).join(' ')} ${x.woke}/${x.after}`).join(', ');
+  const SILENT = M.load(ENG_REL, [
+    ['if (!freshRecs.length || removedUnder(rec)) throw err; cut = { err }; complete = false; }', 'throw err; }'], ['if (freshRecs.length && !removedUnder(rec)) { cut = { ended: true }; complete = false; break; } ', ''],
+    ['if (!fresh.length || removedUnder(rec)) throw err; cut = err; }', 'throw err; }'], ['tell(); return orOwed(rec, freshRecs.length', 'return orOwed(rec, freshRecs.length'], ['tell(); return orOwed(rec, landed.fresh.length', 'return orOwed(rec, landed.fresh.length'],
+  ].reduce((src, [was, is]) => anchored(src, was, is, 'what a cut fetch brought, told'), ENG_SRC), 'cut-in-silence');
+  const [g, r] = await Promise.all([[ENG, 'cut'], [SILENT, 'cut-silent']].map(([E, tag]) => Promise.all(CASES.map(([road, how]) => cut(E, `${tag}-${road}-${how}`, road, how)))));
+  ok(g.every((x, i) => x.set && !x.first && x.then && x.asks >= CASES[i][2] && (CASES[i][1] !== 'row' || x.no === 1)) && g.every((x) => x.woke === 1 && x.after === 1), `what it stored wakes its watcher, and the same message again as a copy does not: ${says(g)}`, g);
+  ok(g.every((x) => x.place === null), 'its place in the conversation stays where it was: the next one asks from there', g);
+  ok(r.every((x, i) => x.set && !x.first && x.then && x.asks >= CASES[i][2] && x.woke === 0 && x.after === 0), `RED, thrown as it came: nobody is ever told of it: ${says(r)}`, r);
 }
 report();

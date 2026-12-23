@@ -592,7 +592,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   };
   // lane channel-threads: a thread walk (the only door by which an agent loads a thread): the per-thread floor,
   // the agents' share of the budget and the vendor back-off refuse BY NAME (exit 4, like a refresh)
-  const THREAD_REFUSED = ['thread-floor', 'vendor-budget', 'backoff', 'account-changed', 'stopped', 'not-supported', 'places-unread'];
+  const THREAD_REFUSED = ['thread-floor', 'vendor-budget', 'backoff', 'account-changed', 'stopped', 'not-supported', 'places-unread', 'disk-full'];
   if (verb === 'refresh' && flag('--thread')) {
     const conv = word(1);
     const i = conv ? conv.indexOf('/') : -1;

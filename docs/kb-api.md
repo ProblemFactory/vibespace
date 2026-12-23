@@ -923,7 +923,7 @@ question about another machine is the failure the rule exists to stop.
   conversation's saved messages could not be read just now — this route, its `/refresh` and its `/older`, before any vendor call) ·
   `POST …/thread/:msg/refresh` → `{ok, appended, walked:true, key}` — the thread WALK (drain rule 20a: one flight,
   `thread-floor` 429 + Retry-After, `vendor-budget` / `backoff` 429, `not-supported` 501 where replies ride the
-  listing, `disabled`, 409 `not-a-thread` for a quote — refused before any vendor call) · `POST …/thread/:msg/older {before, beforeId, limit}` — the rule-19 shape over the thread
+  listing, `disabled`, 409 `not-a-thread` for a quote — refused before any vendor call; `disk-full` 503 after it, where what it brought found no room) · `POST …/thread/:msg/older {before, beforeId, limit}` — the rule-19 shape over the thread
   (`older-floor` = `refused` on an `ok` answer — never the thread's start); verify r3: past the local start the walk
   goes from the newest PAST what is held (depth = held + a page), `fetched` = what it brought; `vendorHasNoOlder`
   (+ `source:'memory'` when remembered — 0 calls) at the thread's start, `olderBeyondReach` when the adapter's own

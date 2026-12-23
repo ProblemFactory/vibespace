@@ -6487,14 +6487,15 @@ console.log('\n㉓ lane lark-threads: a thread born after its root was stored');
       out.counted = enL(eng, 'oc_u').unread - unread; out.woke = woke.filter((t) => String(t).includes('om_ulate')).length; eng.stop(); return out;
     };
     const cut = (from, to, what) => { const f = patchPath('src/server', 'channels-engine'); writeCopy(f, anchored(esrc, from, to, what)); return require(f); };
-    const PLACE = "[r.rootPatch], { src: 'byid' }).catch((err) => placeUnwritten(key, err));", OWED = '}).catch(orOwed(rec, fresh.length ? [convId] : []));', TOLD = '[r.record]); } catch (err) { countOwed(rec, convId); throw err; }';
+    const PLACE = "[r.rootPatch], { src: 'byid' }).catch((err) => placeUnwritten(key, err));", OWED = 'return orOwed(rec, fresh.length ? [convId] : [])(err); });', TOLD = '[r.record]); } catch (err) { countOwed(rec, convId); throw err; }';
     const p = await run(ENG, 'place', 200, 'place'), pr = await run(cut(PLACE, "[r.rootPatch], { src: 'byid' });", 'the place thrown'), 'place-red', 210, 'place');
-    const x = await run(ENG, 'row', 220, 'row'), xr = await run(cut(OWED, '});', 'the row not owed'), 'row-red', 230, 'row');
+    const x = await run(ENG, 'row', 220, 'row'), xr = await run(cut(OWED, 'throw err; });', 'the row not owed'), 'row-red', 230, 'row'), xs = await run(cut(`tell(); ${OWED}`, OWED, 'the row refused in silence'), 'row-silent-red', 260, 'row');
     const w = await run(ENG, 'write', 240, 'write'), wr = await run(cut(TOLD, '[r.record]); } catch (err) { throw err; }', 'the write not owed'), 'write-red', 250, 'write');
     ok(p.set && p.refused === 1 && p.ok === true && p.asked === 1 && p.there && p.counted === 1 && p.woke === 1, '(G″) the root of a reply read by its id cannot be given its place: the reply is in the log, counted once, and wakes its watcher once', JSON.stringify(p));
     ok(pr.refused === 1 && pr.ok === false && pr.there && pr.counted === 0 && pr.woke === 0, '(G″) CONTROL: that failure thrown — the reply stands in the log, in no count, and wakes nobody (RED under the fix)', JSON.stringify(pr));
-    ok(x.refused === 1 && x.there && x.counted === 2, '(G″) the index refuses the row of such a reply: it is counted with the next message', JSON.stringify(x));
+    ok(x.refused === 1 && x.there && x.counted === 2 && x.woke === 1, '(G″) the index refuses the row of such a reply: it is counted with the next message, and its watcher is woken for it once', JSON.stringify(x));
     ok(xr.refused === 1 && xr.there && xr.counted === 1, '(G″) CONTROL: not owed — it is in no count (RED under the fix)', JSON.stringify(xr));
+    ok(xs.refused === 1 && xs.there && xs.woke === 0, '(G″) CONTROL: refused in silence — the next pass meets a copy, and nobody is ever told (RED under the fix)', JSON.stringify(xs));
     ok(w.refused === 1 && w.there && w.counted === 1, '(G″) its write told as failed with its bytes in the log: it is counted', JSON.stringify(w));
     ok(wr.refused === 1 && wr.there && wr.counted === 0, '(G″) CONTROL: not owed — it is in no count (RED under the fix)', JSON.stringify(wr));
 

@@ -986,7 +986,7 @@ const RX_STATUS = Object.freeze({
   'react-not-available': 409, 'already-reacted': 409, 'reaction-cap': 409, 'not-reactable': 409, 'reaction-not-mine': 409,
   'reactions-scope-not-granted': 409, 'topic-forbidden': 409, 'account-changed': 409, disabled: 409, 'not-a-thread': 409,
   'thread-floor': 429, 'reactions-floor': 429, 'older-floor': 429, 'vendor-budget': 429, backoff: 429, 'rate-limited': 429,
-  'not-supported': 501, stopped: 503, 'places-unread': 503,
+  'not-supported': 501, stopped: 503, 'places-unread': 503, 'disk-full': 503,
 });
 function answerRx(res, r) {
   if (r && r.ok) return res.json(r);

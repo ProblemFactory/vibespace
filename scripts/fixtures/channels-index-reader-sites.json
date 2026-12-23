@@ -164,10 +164,6 @@
     "n": 1,
     "kind": "paused-road"
    },
-   "flight": {
-    "n": 1,
-    "kind": "paused-road"
-   },
    "flushPending": {
     "n": 2,
     "kind": "paused-road"
@@ -193,7 +189,7 @@
     "kind": "paused-road"
    },
    "ingest": {
-    "n": 5,
+    "n": 3,
     "kind": "paused-road"
    },
    "joinPlan": {
@@ -237,7 +233,7 @@
     "kind": "paused-road"
    },
    "landById": {
-    "n": 2,
+    "n": 1,
     "kind": "paused-road"
    },
    "lastPollOf": {
@@ -339,6 +335,10 @@
    },
    "recount": {
     "n": 2,
+    "kind": "paused-road"
+   },
+   "refused": {
+    "n": 1,
     "kind": "paused-road"
    },
    "releaseStaleReservations": {
@@ -479,6 +479,10 @@
    },
    "tap": {
     "n": 1,
+    "kind": "paused-road"
+   },
+   "tell": {
+    "n": 4,
     "kind": "paused-road"
    },
    "threadFeedFetch": {

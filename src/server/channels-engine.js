@@ -2648,6 +2648,7 @@ function create(deps = {}) {
     if (r && r.ok) return { ok: true, appended: r.appended || 0, hints: [...e.dueNow] };
     const code = (r && r.code) || 'vendor-error';
     if (['auth-expired', 'transport', 'rate-limited'].includes(code)) throw new ChannelError(code, (r && r.error) || code, { retryable: code !== 'auth-expired' });
+    if (r && r.errno) throw Object.assign(new Error(r.error), { code: r.errno });   // B-54e3: this computer's own fault (a full disk, a log that does not open) fails the pass, as in a conversation's own fetch; the thread stays owed
     if (!['thread-floor', 'backoff', 'vendor-budget', 'refresh-floor', 'places-unread', 'disabled', 'vault-locked'].includes(code)) {   // the last two: switched off, or the vault locked, while it waited for its places (B-54e3) — owed still when that is over
       await store.index.update(() => {
         const en = store.index.entry(rec.id, convId, { create: false });
@@ -2726,7 +2727,8 @@ function create(deps = {}) {
     if (removedUnder(rec, w)) return;
     const separate = threadsRow(registry.capsOf(rec.kind)).listing === 'separate';
     const fresh = Array.isArray(w.fresh) ? w.fresh : [];
-    const en0 = store.index.peek(key) || {};
+    const en0 = store.index.peek(key) || {}, newsLine = Math.max(Number(rec.linkedAt) || 0, Number(en0.newsSince) || 0), news = fresh.filter((x) => Number(x.at) > newsLine);
+    const tell = () => { if (news.length) track(onFresh(rec, convId, news, { lane: laneFor(rec, {}), origin: 'feed-by-id' })); };
     await store.index.update(() => {
       const en = store.index.entry(rec.id, convId, { create: false });
       if (!en) return;
@@ -2738,12 +2740,10 @@ function create(deps = {}) {
         const newest = fresh.reduce((m, x) => (Number(x.at) > m && !FO.systemRead(x) ? Number(x.at) : m), 0);   // lane lark-system-records: a notice never moves the row
         if (newest && (!en.lastAt || newest > en.lastAt)) en.lastAt = newest;
       }
-    }).catch(orOwed(rec, fresh.length ? [convId] : []));
+    }).catch((err) => { tell(); return orOwed(rec, fresh.length ? [convId] : [])(err); });   // B-54e3: a row the index refused is news all the same — the next pass meets a copy
     if (fresh.length) {
       olderChanged(e, convId);
-      const newsLine = Math.max(Number(rec.linkedAt) || 0, Number(en0.newsSince) || 0);
-      const news = fresh.filter((x) => Number(x.at) > newsLine);
-      if (news.length) track(onFresh(rec, convId, news, { lane: laneFor(rec, {}), origin: 'feed-by-id' }));
+      tell();
       notify([key], { full: false });
     }
   }
@@ -3460,6 +3460,10 @@ function create(deps = {}) {
     const freshRecs = [];   // P2: exactly what became durable on this pass — the filter's input
     const hints = new Set();
     let stored = false;   // a page was handed to the log: what ends this fetch from here on leaves the row's count owed
+    // B-54e3: WHAT ENDED THE FETCH AFTER A PAGE OF IT BROUGHT SOMETHING NEW — { err } a refusal at the next page, { ended } the entry's own end
+    // under a call. Those messages stand in the log and every later fetch meets them as copies: this act alone counts them, names their row and
+    // hands them to the funnel, as a fetch that came to its end does. Its place, its stamp and its error stay a cut fetch's
+    let cut = null;
 
     try { for (;;) {
       const opts = { anchor, limit: pageSize };
@@ -3468,7 +3472,7 @@ function create(deps = {}) {
       const r = await vendor(rec, e, () => e.adapter.history(convId, opts));
       // verify r4: the entry ended under this fetch (a remove / disable / disconnect / rebuild, or the engine stopped) —
       // the page is DROPPED, never written: a remove() mid-fetch used to resurrect the removed account's index row + log
-      if (outlived(rec, e)) { if (stored) countOwed(rec, convId); return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }
+      if (outlived(rec, e)) { if (freshRecs.length && !removedUnder(rec)) { cut = { ended: true }; complete = false; break; } return { appended, duplicates, anchorMoved: false, complete: false, why: 'account-changed' }; }
       if (Array.isArray(r.changed)) for (const id of r.changed.slice(0, DUE_HINTS_MAX)) if (id && String(id) !== String(convId)) hints.add(String(id));
       // 1. the LOG first — durable before anything claims progress
       stored = true;
@@ -3487,7 +3491,7 @@ function create(deps = {}) {
       if (outlived(rec, e)) { complete = false; break; }   // B-574d: ended while the page was written — it stands in the log: counted below, no further page asked
       if (++pages >= MAX_PAGES || !r.records.length) { complete = false; break; }
       if (!affordable(rec, e)) { complete = false; break; }
-    } } catch (err) { if (stored) countOwed(rec, convId); throw err; }
+    } } catch (err) { if (stored) countOwed(rec, convId); if (!freshRecs.length || removedUnder(rec)) throw err; cut = { err }; complete = false; }   // the count too: a page told as not written may stand in part
     // The adapter's HINTS: conversations the vendor says changed become due
     // now; one we have never discovered asks for a discovery soon.
     // B-f37d C3: a hinted conversation over the account's archive is promoted and made due AFTER this pass (no await added here)
@@ -3511,6 +3515,17 @@ function create(deps = {}) {
       if (judged) { const p = pushRow(rec); p.samples = caps.pushSamplesAdd(p.samples, { at: now(), n: judged, p: missed }); p.missRate = caps.pushMissRate(p.samples, now()).rate; }
     }
 
+    // P2: THE FUNNEL (§6.1) — after the records are durable, the SAME
+    // matcher, the SAME wake decision, whatever lane fetched them. A poll or
+    // scan pass is already a batch, so its hits are one wake with no window.
+    // A FIRST ingest's backlog (records from before the account was linked)
+    // is NOT news: it never wakes anybody.
+    // lane lark-search-poll (§3.4): a FEED-BORN conversation's first walk reads its news line (`newsSince` — the causing
+    // message is news, the older page read; a catch-up birth's backlog wakes nobody); every other row as before
+    const newsLine = Math.max(Number(rec.linkedAt) || 0, Number(before.newsSince) || 0);
+    const news = firstWalk ? freshRecs.filter((r) => Number(r.at) > newsLine) : freshRecs;
+    const tell = () => { if (news.length) track(onFresh(rec, convId, news, { lane, origin })); };
+
     // 2. the index SECOND, inside ONE serialized update that describes this
     //    batch — and the cursor advances only when the pass was complete.
     let anchorMoved = false, trimNow = false, readAt = 0, rowGone = false;
@@ -3518,6 +3533,7 @@ function create(deps = {}) {
       // B-f37d A3 (the read's MUST 3): a ROSTER-LISTED account's rows are born by its listing alone (admitListed) — a walk in flight
       // when the roster removed its bare row never makes it again (it would stand with no listedAt: no departure, no walk ever
       // unlists it); every other account's ingest creates on first touch, as ever (discovery is where a conversation is born)
+      if (cut && !store.index.has(key)) { rowGone = true; return; }   // B-54e3: nor does a cut fetch make one
       const en = store.index.entry(rec.id, convId, rosterListed(rec) ? { create: false } : {});
       if (!en) { rowGone = true; return; }
       if (firstWalk && !(Number(en.readAt) > 0)) en.readAt = Number(rec.linkedAt) || 0;   // a first walk: the backlog before the link is read
@@ -3545,6 +3561,7 @@ function create(deps = {}) {
       // names for the row; `lastPushAt` is stamped by the push path alone.
       // design 011 lane 2: the instants are STAMPS (the store's side file) — a pass that brought nothing leaves the row's
       // bytes as they were, and the index is not written
+      if (cut) { readAt = Number(en.readAt) || 0; return; }   // B-54e3: a cut fetch moves no clock, lifts no refusal and trims nothing
       store.stamps.set(en.key, { [lane.via === 'scan' ? 'lastScanAt' : 'lastPollAt']: now(), ...(complete ? { walkStartedAt } : {}) });
       if (en.lane.lastError) delete en.lane.lastError;
       // lane lark-search-poll: a COMPLETE walk that started after the feed saw the message clears its owed mark (in the
@@ -3555,21 +3572,17 @@ function create(deps = {}) {
       if (appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS) && (typeof store.rewriteTake !== 'function' || store.rewriteTake())) { en.trimmedAt = now(); trimNow = true; }
       if ('tracked' in en) delete en.tracked;
       readAt = Number(en.readAt) || 0;
-    }).catch(orOwed(rec, freshRecs.length ? [convId] : []));
-    if (rowGone) return { appended, duplicates, anchorMoved: false, complete, judged, missed, readAt: 0, why: 'the row left the index during its walk' };
+    }).catch((err) => { tell(); return orOwed(rec, freshRecs.length ? [convId] : [])((cut && cut.err) || err); });   // B-54e3: a row the index refused is news all the same — the next fetch meets a copy
+    if (rowGone) { if (cut && cut.err) throw cut.err; return { appended, duplicates, anchorMoved: false, complete, judged, missed, readAt: 0, why: 'the row left the index during its walk' }; }
     if (judged) await checkDemotion(rec);
-    // P2: THE FUNNEL (§6.1) — after the records are durable, the SAME
-    // matcher, the SAME wake decision, whatever lane fetched them. A poll or
-    // scan pass is already a batch, so its hits are one wake with no window.
-    // A FIRST ingest's backlog (records from before the account was linked)
-    // is NOT news: it never wakes anybody.
-    // lane lark-search-poll (§3.4): a FEED-BORN conversation's first walk reads its news line (`newsSince` — the causing
-    // message is news, the older page read; a catch-up birth's backlog wakes nobody); every other row as before
-    const newsLine = Math.max(Number(rec.linkedAt) || 0, Number(before.newsSince) || 0);
-    const news = firstWalk ? freshRecs.filter((r) => Number(r.at) > newsLine) : freshRecs;
-    if (news.length) track(onFresh(rec, convId, news, { lane, origin }));
+    tell();   // P2: the funnel
     // the change feed's COVERAGE MEASUREMENT: what this fetch appended, judged against what the feed saw (§2.8)
     if (freshRecs.length) { try { feedSample(rec, e, freshRecs); } catch (err) { log.warn(`[channels] ${rec.id}: the change feed's measurement failed: ${(err && err.message) || err}`); } }
+    if (cut) {   // B-54e3: what it stored is told; from here a cut fetch asks the vendor nothing and ends as it was ended
+      if (!stopped) notify([key]);
+      if (cut.err) throw cut.err;
+      return { appended, duplicates, anchorMoved: false, complete: false, judged, missed, readAt, why: 'account-changed' };
+    }
     // 3. the flush is COALESCED by the store (dirty + debounce + interval +
     //    SIGINT/SIGTERM), never once per change.
     // RETENTION runs where the growth happens — after a pass that actually
@@ -10207,7 +10220,7 @@ function create(deps = {}) {
     const prevBy = e.chargeBy; e.chargeBy = by === 'agent' ? 'agent' : by === 'timer' ? 'timer' : 'owner';
     const walkStartedAt = now();   // the as-of instant — the walked stamp and the owed mark read it
     const flight = (async () => {
-      let appended = 0, pages = 0, walkAnchor = anchor, foreign = 0, complete = false, cutWritten = !!cut0, bounded = false, stored = false;
+      let appended = 0, pages = 0, walkAnchor = anchor, foreign = 0, complete = false, cutWritten = !!cut0, bounded = false, stored = false, cut = null;   // B-54e3: `cut` = what refused the walk after a page of it brought something new
       const fresh = [];
       const stopAt = cut0 || anchor;
       try {
@@ -10228,7 +10241,7 @@ function create(deps = {}) {
           ours.placeSrc = 'walk';   // verify r1 F6: a side line this walk's repeated root writes names its source (it said `history`)
           stored = true;
           const w = await store.appendRecords(adapterId, convId, ours);
-          if (removedUnder(rec, w)) throw new ChannelError('transport', 'the account was removed while the thread was written — nothing was kept', { retryable: true, detail: { accountChanged: true } });
+          if (removedUnder(rec, w)) { fresh.length = 0; throw new ChannelError('transport', 'the account was removed while the thread was written — nothing was kept', { retryable: true, detail: { accountChanged: true } }); }
           autoAfter(adapterId, convId, w);   // B-5ab4 unit 2: the fresh records' files queued to be fetched by themselves (answers at once)
           appended += w.appended;
           if (Array.isArray(w.fresh)) fresh.push(...w.fresh);
@@ -10238,46 +10251,17 @@ function create(deps = {}) {
           if (++pages >= MAX_PAGES || !(r.records || []).length || !affordable(rec, e)) break;
         }
         e.th.set(fk, Drain.threadApply(thMemOf(e, fk), 'landed', now()));
-      } catch (err) { e.th.set(fk, Drain.threadApply(thMemOf(e, fk), 'failed', now())); if (stored) countOwed(rec, convId); throw err; }
+      } catch (err) { e.th.set(fk, Drain.threadApply(thMemOf(e, fk), 'failed', now())); if (stored) countOwed(rec, convId); if (!fresh.length || removedUnder(rec)) throw err; cut = err; }   // those messages stand in the log, and every later walk meets them as copies: counted and told below, by this act alone; the walk ends refused
       finally { e.chargeBy = prevBy; }
       if (foreign) log.warn(`[channels] ${adapterId}/${convId}: the thread walk of ${key} answered ${foreign} message(s) of another conversation — dropped`);
-      return { appended, fresh, foreign, complete: complete && !older, bounded, reachedStart: older && complete && !bounded };
+      return { appended, fresh, foreign, complete: complete && !older, bounded, reachedStart: older && complete && !bounded, cut };
     })();
     thFlights.set(fk, flight);
+    const refused = (err) => ({ ok: false, code: err instanceof ChannelError ? err.code : diskFullOf(err) ? 'disk-full' : 'vendor-error', error: String((err && err.message) || err), ...(err && /^E[A-Z]/.test(String(err.code)) ? { errno: err.code } : {}) });   // `errno`: this computer's own fault, never an answer of the vendor
     let landed;
     try { landed = await flight; }
-    catch (err) { return { ok: false, code: err instanceof ChannelError ? err.code : 'vendor-error', error: String((err && err.message) || err) }; }
+    catch (err) { return refused(err); }
     finally { if (thFlights.get(fk) === flight) thFlights.delete(fk); boundLiveMem(e); }
-    // the walked stamp (bounded) + the index's derived half for what landed; ONE broadcast
-    await store.index.update(() => {
-      const en = store.index.entry(adapterId, convId, { create: false });
-      if (!en) return;
-      // lane lark-search-poll: the walked stamp is the walk's START (its as-of instant); a COMPLETE walk that started after
-      // the feed saw the reply clears the thread's owed mark
-      const tw = { ...(en.threadWalks && typeof en.threadWalks === 'object' ? en.threadWalks : {}), [key]: walkStartedAt };
-      if (landed.complete && en.threadOwed && typeof en.threadOwed === 'object' && en.threadOwed[key] !== undefined && Feed.owedSatisfied(en.threadOwed[key], walkStartedAt, { skewMs: 0 })) { const m = { ...en.threadOwed }; delete m[key]; if (Object.keys(m).length) en.threadOwed = m; else delete en.threadOwed; if (en.threadReach && en.threadReach[key] !== undefined) { const r = { ...en.threadReach }; delete r[key]; if (Object.keys(r).length) en.threadReach = r; else delete en.threadReach; } }
-      const ks = Object.keys(tw).sort((a, b) => tw[b] - tw[a]);
-      en.threadWalks = Object.fromEntries(ks.slice(0, THREAD_WALKS_KEPT).map((x) => [x, tw[x]]));
-      // a COMPLETE walk clears its cut stop (verify r3) — an incomplete one keeps it for the next walk
-      if (landed.complete && en.threadCuts && typeof en.threadCuts === 'object' && en.threadCuts[key]) { const tc = { ...en.threadCuts }; delete tc[key]; if (Object.keys(tc).length) en.threadCuts = tc; else delete en.threadCuts; }
-      if (landed.fresh.length) {
-        countFresh(rec, convId, en, landed.fresh);   // lane channel-self-unread
-        en.authors = mergeAuthors(en.authors, landed.fresh);
-        en.authors = Av.stampSelf(en.authors, selfIdOf(rec));   // lane channels-list-polish: the account's id, at index time
-        const newest = landed.fresh.reduce((m, r) => (Number(r.at) > m && !FO.systemRead(r) ? Number(r.at) : m), 0);   // lane lark-system-records
-        if (newest && (!en.lastAt || newest > en.lastAt)) en.lastAt = newest;
-      }
-    }).catch(orOwed(rec, landed.fresh.length ? [convId] : []));
-    if (landed.appended) olderChanged(e, convId);
-    if (landed.fresh.length) { try { feedSample(rec, e, landed.fresh); } catch (err) { log.warn(`[channels] ${rec.id}: the change feed's measurement failed: ${(err && err.message) || err}`); } }
-    // A THREAD REPLY IS A MESSAGE: what the walk found goes through the SAME funnel as a pass (onFresh — the
-    // watcher rules, the ONE billed-wake door). A reply first seen by a walk while push claims content is a MISS.
-    const lane = laneFor(rec, {});
-    if (landed.fresh.length && lane.via === 'push' && lane.carryContent) {
-      const since = Number((rec.push && rec.push.contentSince) || 0);
-      const judged = landed.fresh.filter((r) => Number(r.at) >= since).length;
-      if (judged) { const p = pushRow(rec); p.samples = caps.pushSamplesAdd(p.samples, { at: now(), n: judged, p: judged }); p.missRate = caps.pushMissRate(p.samples, now()).rate; await checkDemotion(rec); }
-    }
     // verify r1 (lane lark-search-poll): THE BACKLOG OF A THREAD IS NEVER NEWS. A walk the change feed NAMED (by the timer)
     // on a thread the log never walked reads its newest page — weeks of replies after `linkedAt`; every one of them used to
     // be news: one new reply in an old thread ⇒ 41 "new" replies, and a two-week-old reply matching a watcher's filter
@@ -10292,9 +10276,40 @@ function create(deps = {}) {
     const feedLine = by === 'timer' && !anchor && !cut0 && owedAt0 > 0 && fdecl0 ? Math.min(owedAt0 - (Number(fdecl0.maxWindowSec) || 3600) * 1000, reach0 > 0 ? reach0 : Infinity) - Feed.RANGE_SLACK_MS : 0;
     const newsLine = Math.max(Number(rec.linkedAt) || 0, Number(en0.newsSince) || 0, feedLine);
     const news = landed.fresh.filter((r) => Number(r.at) > newsLine);
-    if (news.length) track(onFresh(rec, convId, news, { lane, origin: 'thread-walk' }));
+    const lane = laneFor(rec, {}), tell = () => { if (news.length) track(onFresh(rec, convId, news, { lane, origin: 'thread-walk' })); };
+    // the walked stamp (bounded) + the index's derived half for what landed; ONE broadcast
+    await store.index.update(() => {
+      const en = store.index.entry(adapterId, convId, { create: false });
+      if (!en) return;
+      // lane lark-search-poll: the walked stamp is the walk's START (its as-of instant); a COMPLETE walk that started after
+      // the feed saw the reply clears the thread's owed mark
+      const tw = { ...(en.threadWalks && typeof en.threadWalks === 'object' ? en.threadWalks : {}), [key]: walkStartedAt };
+      if (landed.complete && en.threadOwed && typeof en.threadOwed === 'object' && en.threadOwed[key] !== undefined && Feed.owedSatisfied(en.threadOwed[key], walkStartedAt, { skewMs: 0 })) { const m = { ...en.threadOwed }; delete m[key]; if (Object.keys(m).length) en.threadOwed = m; else delete en.threadOwed; if (en.threadReach && en.threadReach[key] !== undefined) { const r = { ...en.threadReach }; delete r[key]; if (Object.keys(r).length) en.threadReach = r; else delete en.threadReach; } }
+      const ks = Object.keys(tw).sort((a, b) => tw[b] - tw[a]);
+      if (!landed.cut) en.threadWalks = Object.fromEntries(ks.slice(0, THREAD_WALKS_KEPT).map((x) => [x, tw[x]]));
+      // a COMPLETE walk clears its cut stop (verify r3) — an incomplete one keeps it for the next walk
+      if (landed.complete && en.threadCuts && typeof en.threadCuts === 'object' && en.threadCuts[key]) { const tc = { ...en.threadCuts }; delete tc[key]; if (Object.keys(tc).length) en.threadCuts = tc; else delete en.threadCuts; }
+      if (landed.fresh.length) {
+        countFresh(rec, convId, en, landed.fresh);   // lane channel-self-unread
+        en.authors = mergeAuthors(en.authors, landed.fresh);
+        en.authors = Av.stampSelf(en.authors, selfIdOf(rec));   // lane channels-list-polish: the account's id, at index time
+        const newest = landed.fresh.reduce((m, r) => (Number(r.at) > m && !FO.systemRead(r) ? Number(r.at) : m), 0);   // lane lark-system-records
+        if (newest && (!en.lastAt || newest > en.lastAt)) en.lastAt = newest;
+      }
+    }).catch((err) => { tell(); return orOwed(rec, landed.fresh.length ? [convId] : [])(err); });   // a row the index refused is news all the same
+    if (landed.appended) olderChanged(e, convId);
+    if (landed.fresh.length) { try { feedSample(rec, e, landed.fresh); } catch (err) { log.warn(`[channels] ${rec.id}: the change feed's measurement failed: ${(err && err.message) || err}`); } }
+    // A THREAD REPLY IS A MESSAGE: what the walk found goes through the SAME funnel as a pass (onFresh — the
+    // watcher rules, the ONE billed-wake door). A reply first seen by a walk while push claims content is a MISS.
+    if (landed.fresh.length && lane.via === 'push' && lane.carryContent) {
+      const since = Number((rec.push && rec.push.contentSince) || 0);
+      const judged = landed.fresh.filter((r) => Number(r.at) >= since).length;
+      if (judged) { const p = pushRow(rec); p.samples = caps.pushSamplesAdd(p.samples, { at: now(), n: judged, p: judged }); p.missRate = caps.pushMissRate(p.samples, now()).rate; await checkDemotion(rec); }
+    }
+    tell();
     notify([`${adapterId}/${convId}`]);
     notifyThreads(adapterId, convId, [key]);
+    if (landed.cut) return refused(landed.cut);
     return { ok: true, appended: landed.appended, walked: true, key, ...(landed.foreign ? { foreign: landed.foreign } : {}), ...(landed.bounded ? { bounded: true } : {}), ...(landed.reachedStart ? { reachedStart: true } : {}) };
   }
   /** THE AGENT'S THREAD WALK (spec §5.1, `refresh <conv> --thread <msg>`): reach first (the uniform not-found), the
