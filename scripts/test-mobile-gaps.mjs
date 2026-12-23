@@ -317,6 +317,9 @@ const connectPage = async (wsUrl) => {
     return r.result.value;
   };
   const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await evalJs(expr)) return true; await sleep(200); } return evalJs(expr); };
+  /** 主开发 r16649: a wait whose answer is READ. What has not come by its bound is a red by its name; of one that came nothing is said, so the count is the same. The bound is long,
+   *  for a wait ends when its fact comes */
+  const came = async (what, expr, ms = 20000) => { const yes = await waitFor(expr, ms); if (!yes) check(`the scene did not come: ${what}, in ${ms / 1000} s`, false); return yes; };
   // A REAL user input (layout.js marks the client user-dirty on a capture
   // pointerdown — a client that never had one never SENDS a layout save, the
   // 2.90.1 anti-echo gate): a mouse click on the inert toolbar title span.
@@ -422,7 +425,7 @@ try {
 
   // ── THE FIRST SCREEN (lane phone-first-screen, design q-044 decision 5): the phone opens on the attention list ──
   console.log('first screen: the attention page (lane phone-first-screen)');
-  await waitFor(`!document.getElementById('phone-home').classList.contains('hidden')`, 8000);
+  await came('the attention page', `!document.getElementById('phone-home').classList.contains('hidden')`);
   const fs0 = await evalJs(`(() => { const h = document.getElementById('phone-home'); const r = h.getBoundingClientRect(); const nb = document.getElementById('mobile-nav').getBoundingClientRect(); const hit = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
     return { shown: !h.classList.contains('hidden') && getComputedStyle(h).display !== 'none', top: Math.round(r.top), navBottom: Math.round(nb.bottom), bottom: Math.round(r.bottom), w: Math.round(r.width), rows: [...h.querySelectorAll('.ut-bands .ut-item')].map((x) => x.dataset.id), onPage: !!hit && h.contains(hit), sb: app.sidebar.isOpen, title: document.getElementById('mobile-nav-title').textContent, close: getComputedStyle(document.getElementById('mobile-nav-close')).display }; })()`);
   check(`the phone opens on the attention page: under the nav (top ${fs0.top} = the nav's bottom ${fs0.navBottom}), the whole window area (${fs0.w}×${fs0.bottom - fs0.top}), the seeded ask its row, the sidebar shut`, gateOf(fs0.shown) && fs0.top === fs0.navBottom && fs0.bottom === VH && fs0.w === VW && fs0.rows.join() === 'ut-mobilegap01' && gateOf(fs0.onPage) && !fs0.sb, fs0);
@@ -453,7 +456,7 @@ try {
     const onTop = (el) => { const r = el.getBoundingClientRect(); if (!r.width || !r.height || r.bottom <= 0 || r.top >= innerHeight) return false; const h = document.elementFromPoint(Math.min(innerWidth - 1, r.left + r.width / 2), Math.min(innerHeight - 1, r.top + r.height / 2)); return !!h && (h === el || el.contains(h)); };
     return [...document.querySelectorAll('section')].filter((c) => !skip.some((s) => c.closest(s)) && /^Files$/.test(c.firstElementChild?.textContent.trim() || '')).map((c) => c.querySelector('button')).filter((b) => b && onTop(b)).map((b) => String(b.className));
   })()`);
-  await waitFor(`!!document.querySelector('#phone-home .ph-files-chip[data-kind="home"]')`, 8000);
+  await came('the home chip of the page\'s Files card', `!!document.querySelector('#phone-home .ph-files-chip[data-kind="home"]')`);
   const doorsNow = await filesDoors([]), cardNow = await cardDoors([]), doorsBase = (await filesDoors(['#mobile-nav-files', '.ph-files'])).concat(await cardDoors(['.ph-files']));
   check(`the compact bar draws no folder icon (LAW 3 — no «Files» button on the bar: ${doorsNow.join(', ') || 'none'})`, !doorsNow.includes('#mobile-nav-files') && verdictOf(await evalJs(`document.getElementById('mobile-nav-files').getClientRects().length === 0`)), doorsNow);
   check(`the cold first screen holds a door that says Files — the page's 文件 card, its first chip on top (${cardNow.join(', ')}) — CONTROL (the base's screen, without the lane's two doors): none (${doorsBase.length})`, cardNow.length > 0 && gateOf(/\bhome\b/.test(cardNow[0])) && doorsBase.length === 0, { cardNow, doorsBase });
@@ -478,7 +481,7 @@ try {
   await tap('.window.window-active .file-phone-back');
   const backHome = await waitFor(`!document.getElementById('phone-home').classList.contains('hidden') && document.getElementById('mobile-nav-title').textContent === 'For you'`, 5000);
   check('‹ in the explorer returns to the phone\'s home (the For-you page while it has rows — the back gesture\'s rule)', verdictOf(backHome));
-  await waitFor(`document.querySelectorAll('#phone-home .ph-files-chip').length >= 3`, 8000);
+  await came('three chips on the page\'s Files card', `document.querySelectorAll('#phone-home .ph-files-chip').length >= 3`);
   const card = await evalJs(`(() => { const p = document.getElementById('phone-home'); const c = p.querySelector(':scope > .ph-files'); if (!c) return null; const list = p.querySelector(':scope > .ut-inbox').getBoundingClientRect(); const r = c.getBoundingClientRect();
     return { top: Math.round(r.top), listBottom: Math.round(list.bottom), after: c.previousElementSibling?.classList.contains('ut-inbox'), head: c.querySelector('.ph-files-head').textContent.trim(), chips: [...c.querySelectorAll('.ph-files-chip')].map((b) => { const q = b.getBoundingClientRect(); return { kind: b.dataset.kind, path: b.dataset.path, text: b.textContent, h: Math.round(q.height), r: Math.round(q.right) }; }) }; })()`);
   check(`the For-you page carries a 文件 card AFTER its list (card top ${card?.top} ≥ list bottom ${card?.listBottom}) headed «${card?.head}», home first, every chip ≥ 36 px and inside the screen (${card?.chips.map((x) => x.kind + ':' + x.text).join(' · ')})`,
@@ -487,7 +490,7 @@ try {
   const chipPath = card?.chips.find((x) => x.kind === 'files')?.path;
   check(`one tap on a chip opens the explorer THERE (${chipPath})`, verdictOf(await waitFor(`(() => { const w = app.wm.windows.get(app.wm.activeWindowId); return w?.type === 'files' && w._explorer?.currentPath === ${JSON.stringify(chipPath)} && document.getElementById('phone-home').classList.contains('hidden'); })()`, 8000)));
   for (const id of await evalJs(`[...app.wm.windows.keys()]`)) await evalJs(`app.wm.requestClose(${JSON.stringify(id)}); true`);
-  await waitFor('app.wm.windows.size === 0', 5000);
+  await came('no window open', 'app.wm.windows.size === 0');
   await evalJs('app.phoneHome.show(); true'); await sleep(200); // where the legs below start (the page, no window)
 
   // ── #8 touch targets: the nav bar ──
@@ -548,7 +551,7 @@ try {
 
   // ── #6 explorer phone layout ──
   console.log('#6 explorer phone layout');
-  await waitFor(`document.querySelectorAll('.file-explorer .file-item').length >= 2`);
+  await came('the explorer\'s list with two rows', `document.querySelectorAll('.file-explorer .file-item').length >= 2`);
   const fe = await evalJs(`(() => {
     const ex = document.querySelector('.file-explorer'); const list = ex.querySelector('.file-list'); const bk = ex.querySelector('.file-bookmark-panel');
     const cols = [...ex.querySelectorAll('.file-sort-header .file-sort-col')].map((c) => ({ txt: c.textContent.trim(), r: Math.round(c.getBoundingClientRect().right) }));
@@ -635,7 +638,7 @@ try {
   const EXP = `app.wm.windows.get(app.wm.activeWindowId)._explorer`;
   const home2 = await evalJs('app._localHome');
   await evalJs(`(async () => { await ${EXP}.navigate(${JSON.stringify(home2 + '/work')}); return true; })()`);
-  await waitFor(`document.querySelectorAll('.file-explorer .file-item').length >= 1`);
+  await came('the list of ~/work', `document.querySelectorAll('.file-explorer .file-item').length >= 1`);
   const fp = await evalJs(`(() => { const ex = document.querySelector('.file-explorer'); const rows = [...ex.querySelectorAll('.file-item')].map((r) => Math.round(r.getBoundingClientRect().height)); const inp = ex.querySelector('.file-path-input'); const back = ex.querySelector('.file-toolbar > .file-phone-back'); const b = back.getBoundingClientRect();
     return { rows, font: getComputedStyle(inp).fontSize, backFirst: ex.querySelector('.file-toolbar').firstElementChild === back, back: [Math.round(b.width), Math.round(b.height)] }; })()`);
   check(`the file rows are ≥ 44 px (${fp.rows.join('/')}), the path bar is 16 px (no focus zoom on iOS), ‹ is the toolbar's first button (${fp.back.join('×')})`, fp.rows.length >= 1 && gateOf(fp.rows.every((h) => h >= 44)) && fp.font === '16px' && gateOf(fp.backFirst) && fp.back[0] >= 36 && fp.back[1] >= 36, fp);
@@ -1230,7 +1233,7 @@ try {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     await evalJs('sessionStorage.clear(); true'); // a COLD open (lane foryou-honest: a RELOAD of a tab with a window on show keeps that window)
     await reloadPhone();
-    await waitFor(`!document.getElementById('phone-home').classList.contains('hidden') && document.querySelectorAll('#phone-home .ut-bands .ut-item').length > 0`, 15000);
+    await came(`the attention page with a row, ${w}×${h}`, `!document.getElementById('phone-home').classList.contains('hidden') && document.querySelectorAll('#phone-home .ut-bands .ut-item').length > 0`);
     await sleep(500);
     const m = await evalJs(MEASURE_PAGE);
     check(`${w}×${h}: the first screen = ${m.rows.length} rows [${m.rows.map((r) => r.band + ':' + r.h).join(' ')} px] + every band / fold head (${m.heads.map((x) => (x.fold ? 'fold ' : '') + x.band + '@' + x.top).join(' ')}) + the notices' line, all inside the viewport at scrollTop 0 (last bottom ${m.last} ≤ ${h})`,
@@ -1317,18 +1320,18 @@ if (process.env.VS_UI_SHOTS_DIR) {
       for (let i = 0; i < 150; i++) { try { if (await evalJs('!window.__picOld && !!window.app')) break; } catch { } await sleep(200); }
       await phone.waitApp(); await sleep(1200);
       await evalJs(`(() => { document.getElementById('phone-home')?.classList.add('hidden'); const w = [...app.wm.windows.values()].find((x) => x.type === 'files'); if (w) app.wm.focusWindow(w.id); else app.openFileExplorer(${JSON.stringify(LOOK)}); return true; })()`);
-      await waitFor(`app.wm.windows.get(app.wm.activeWindowId)?.type === 'files'`, 8000);
+      await came(`the files window on show (${lang})`, `app.wm.windows.get(app.wm.activeWindowId)?.type === 'files'`);
       if (lang !== 'ja') {
         // nothing copied: a row's menu holds no Paste
         await evalJs(`(app._fileClipboard = null, true)`); await goTo(phone, LOOK);
-        await waitFor(`document.querySelectorAll('.file-explorer .file-item').length >= 20`, 8000);
+        await came(`the list of the folder to copy from (${lang})`, `document.querySelectorAll('.file-explorer .file-item').length >= 20`);
         await longPress(fileRow); const none = await menuWords(phone);
         say(`phone-nothing-copied-${lang}.png`, (await snap(phone, `phone-nothing-copied-${lang}.png`)) && none.length > 0 && !(await evalJs(`!!${EXW}.pasteOffer()`)), `menu: ${none.join(' · ').slice(0, 90)}`);
         await menuAway(phone);
       }
       // a Copy, then the folder «drop» (its list fills the phone): a row's own menu offers the paste door right after Cut
       await copyOne(phone, pick); await goTo(phone, DROP);
-      await waitFor(`document.querySelectorAll('.file-explorer .file-item').length >= 14`, 8000);
+      await came(`the list of the folder to paste into (${lang})`, `document.querySelectorAll('.file-explorer .file-item').length >= 14`);
       const want = await evalJs(`${EXW}.pasteOffer()?.label || null`);
       if (lang !== 'ja') {
         const rows0 = await evalJs(`document.querySelectorAll('.file-explorer .file-item').length`);

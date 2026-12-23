@@ -162,6 +162,9 @@ const evalJs = async (expr) => {
   return r.result.value;
 };
 const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { } await sleep(150); } try { return !!(await evalJs(expr)); } catch { return false; } };
+/** 主开发 r16649: a wait whose answer is READ. What has not come by its bound is a red by its name; of one that came nothing is said, so the count is the same. The bound is long,
+ *  for a wait ends when its fact comes */
+const came = async (what, expr, ms = 20000) => { const yes = await waitFor(expr, ms); if (!yes) check(`the scene did not come: ${what}, in ${ms / 1000} s`, false); return yes; };
 const tapAt = async (x, y) => {
   await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(60);
   await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(300);
@@ -209,10 +212,10 @@ const runTree = async (label, srv) => {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
     await cdp('Page.navigate', { url: srv.origin + '/' });
     await evalJs('new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 30000) return rej(new Error("no app after 30s")); setTimeout(w, 200); })(); })');
-    await waitFor(`!document.getElementById('loading-screen')`, 20000);
+    await came(`${V} the page behind its loading screen`, `!document.getElementById('loading-screen')`);
     await sleep(900);
     await evalJs(`(() => { const s = document.createElement('script'); s.src = '/wrap-probe.js'; document.head.appendChild(s); return true; })()`);
-    await waitFor(`!!window.__wrapProbe && !!(app.sidebar?._allSessions || []).find((s) => s.webuiId === ${JSON.stringify(sid)} && s.status === 'live')`, 15000);
+    await came(`${V} the probe and the live conversation in the list`, `!!window.__wrapProbe && !!(app.sidebar?._allSessions || []).find((s) => s.webuiId === ${JSON.stringify(sid)} && s.status === 'live')`);
     await evalJs(`app.attachSession(${JSON.stringify(sid)}, 'payments', ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'claude' }); true`);
     const opened = await waitFor(`(() => { const i = document.querySelector('.chat-view .chat-input'); return !!i && i.getClientRects().length > 0 && !!document.querySelector('.chat-view .chat-status-model'); })()`, 20000);
     check(`${V} the running conversation's chat window shows (composer + the model chip)`, verdictOf(opened));
@@ -220,7 +223,7 @@ const runTree = async (label, srv) => {
 
     // ⑤ THE MODEL PICKER (P2-17)
     await tap('.chat-view .chat-status-model .chat-status-model-label');   // the model's own label (lane mask-value-shape: the model door also holds the thinking level)
-    await waitFor(`!!document.querySelector('.chat-status-dropdown')`, 5000); await sleep(400);
+    await came(`${V} the model picker`, `!!document.querySelector('.chat-status-dropdown')`); await sleep(400);
     const dd = await evalJs(`(() => { ${RECT} const d = document.querySelector('.chat-status-dropdown'); if (!d) return null; const r = R(d), nav = document.getElementById('mobile-nav'), nb = nav && nav.getClientRects().length ? R(nav).b : 0;
       return { r: [r.l, r.t, r.r, r.b].map(Math.round), nav: Math.round(nb), inView: r.t >= nb - 0.5 && r.b <= innerHeight + 0.5 && r.l >= -0.5 && r.r <= innerWidth + 0.5, scrolls: d.scrollHeight > d.clientHeight + 4, sh: d.scrollHeight, ch: d.clientHeight, rows: d.querySelectorAll('.chat-status-dropdown-item').length }; })()`);
     await shot(`${tag}-picker`);
@@ -256,8 +259,8 @@ const runTree = async (label, srv) => {
     const before = await evalJs(`document.querySelectorAll('.chat-view .chat-msg-user').length`);
     await evalJs(`(() => { const ta = document.querySelector('.chat-view .chat-input'); ta.focus(); ta.value = 'a${w}\\nb\\nc'; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     await tap('.chat-view .chat-send-btn');
-    await waitFor(`[...document.querySelectorAll('.chat-view .chat-msg-user')].some((m) => m.textContent.includes('a${w}'))`, 10000);
-    await waitFor(`document.querySelectorAll('.chat-view .chat-msg-assistant').length > 0`, 8000); await sleep(400);
+    await came(`${V} the sent words in their bubble`, `[...document.querySelectorAll('.chat-view .chat-msg-user')].some((m) => m.textContent.includes('a${w}'))`);
+    await came(`${V} the agent's answer`, `document.querySelectorAll('.chat-view .chat-msg-assistant').length > 0`); await sleep(400);
     const bub = await evalJs(`(() => { const m = [...document.querySelectorAll('.chat-view .chat-msg-user')].filter((x) => x.textContent.includes('a${w}')).pop(); if (!m) return null; const tx = m.querySelector('.chat-text');
       const ag = [...document.querySelectorAll('.chat-view .chat-msg-assistant .chat-text')].pop();
       const boxes = (el) => { if (!el) return null; const rg = document.createRange(); rg.selectNodeContents(el); return new Set([...rg.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size; };
@@ -277,7 +280,7 @@ const runTree = async (label, srv) => {
     // ① THE NEW SESSION REFUSAL (P1-5) — and ② a toast with the sheet open (the static #dialog-overlay)
     await clearToasts();
     await evalJs(`app.showNewSessionDialog(); true`);
-    await waitFor(`/Cannot create yet/.test(document.getElementById('ns-foot-info')?.textContent || '')`, 8000); await sleep(400);
+    await came(`${V} the refusal under the New Session sheet`, `/Cannot create yet/.test(document.getElementById('ns-foot-info')?.textContent || '')`); await sleep(400);
     const ref = await evalJs(`(() => { ${RECT} const el = document.querySelector('#ns-foot-info .ns-refuse'), box = document.getElementById('ns-foot-info'); if (!el) return null; const b = R(box);
       const rg = document.createRange(); rg.selectNodeContents(el); const out = [...rg.getClientRects()].filter((q) => q.width > 0 && (q.left < Math.max(0, b.l) - 0.5 || q.right > Math.min(innerWidth, b.r) + 0.5 || q.top < -0.5 || q.bottom > innerHeight + 0.5)).length;
       const tn = el.firstChild, last = document.createRange(); last.setStart(tn, tn.length - 1); last.setEnd(tn, tn.length); const lr = last.getBoundingClientRect(), hit = document.elementFromPoint(lr.left + lr.width / 2, lr.top + lr.height / 2);
@@ -293,7 +296,7 @@ const runTree = async (label, srv) => {
     await clearToasts();
     await evalJs(`(() => { const f = document.getElementById('input-cwd'); f.value = ${JSON.stringify(CWD)}; f.dispatchEvent(new Event('input')); return true; })()`);
     await sleep(500); await tap('#input-session-name');
-    await waitFor(`document.querySelectorAll('#ns-foot-info [data-chip]').length >= 3`, 8000); await sleep(400);
+    await came(`${V} three chips under the New Session sheet`, `document.querySelectorAll('#ns-foot-info [data-chip]').length >= 3`); await sleep(400);
     const chips = await evalJs(`(() => { ${RECT} const box = document.getElementById('ns-foot-info'), b = R(box); const cs = [...box.querySelectorAll('.ns-chip')];
       const bad = cs.filter((c) => { const r = R(c), h = document.elementFromPoint((r.l + r.r) / 2, (r.t + r.b) / 2); return r.l < Math.max(0, b.l) - 0.5 || r.r > Math.min(innerWidth, b.r) + 0.5 || r.b > innerHeight + 0.5 || c.scrollWidth > c.clientWidth + 1 || !h || !c.contains(h); }).map((c) => c.dataset.chip);
       return { n: cs.length, bad, sideways: box.scrollWidth > box.clientWidth + 1 }; })()`);

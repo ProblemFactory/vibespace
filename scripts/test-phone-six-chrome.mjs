@@ -168,6 +168,9 @@ const evalJs = async (expr) => {
   return r.result.value;
 };
 const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { } await sleep(150); } try { return await evalJs(expr); } catch { return false; } };
+/** 主开发 r16649: a wait whose answer is READ. What has not come by its bound is a red by its name; of one that came nothing is said, so the count is the same. The bound is long,
+ *  for a wait ends when its fact comes */
+const came = async (what, expr, ms = 20000) => { const yes = await waitFor(expr, ms); if (!yes) check(`the scene did not come: ${what}, in ${ms / 1000} s`, false); return yes; };
 const shot = async (name, clip = null) => { try { const r = await cdp('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { ...clip, scale: 1 } } : {}) }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); } catch { } };
 const realClick = realClicker({ evalJs, cdp });
 const stillPress = stillPresser({ evalJs, cdp }); // THE still door (B-8b8c, test-still-press ⑤): a finger's press only on a target that holds still
@@ -188,12 +191,12 @@ const desktopPage = async () => {
 };
 const load = async () => {
   await loadPage(cdp, ORIGIN + '/', { bootMs: 60000 });   // B-1217 (13): the wait is tied to THIS navigation's document; a timeout is a named red (scripts/cdp-page-load.mjs)
-  await waitFor(`!document.getElementById('loading-screen')`, 30000); await sleep(1000);
+  await came('the page behind its loading screen', `!document.getElementById('loading-screen')`, 30000); await sleep(1000);
 };
 /** The phone's window area on show (the For-you page put away when it covers it). */
 const windowArea = async () => { if (await evalJs('!!app.phoneHome?.shown?.()')) { await evalJs('app.phoneHome.hide(); true'); await sleep(400); } };
 /** Settle a rotation: the class switch (120 ms) and the views' re-measure. */
-const settled = async (vc) => { await waitFor(`document.documentElement.dataset.vc === ${JSON.stringify(vc)}`, 6000); await sleep(1200); };
+const settled = async (vc) => { await came(`the screen class «${vc}»`, `document.documentElement.dataset.vc === ${JSON.stringify(vc)}`); await sleep(1200); };
 const browserBack = async (wait = 900) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, modifiers: 1, key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37, nativeVirtualKeyCode: 37 }); await sleep(wait); };
 
 // ── the conversations, then the arrangement a DESKTOP makes ──
@@ -210,7 +213,7 @@ const sessions = await (async () => {
 })();
 const attach = async (i) => {
   await evalJs(`(() => { app.attachSession(${JSON.stringify(sessions[i])}, 'p6 ' + ${i}, ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'claude' }); return 1; })()`);
-  await waitFor(`[...app.wm.windows.values()].some((w) => app.sessions.get(w.id)?.sessionId === ${JSON.stringify(sessions[i])} && w.element.querySelector('.chat-message-list > .chat-msg-assistant'))`, 30000);
+  await came(`the window of conversation ${i} with an answer in it`, `[...app.wm.windows.values()].some((w) => app.sessions.get(w.id)?.sessionId === ${JSON.stringify(sessions[i])} && w.element.querySelector('.chat-message-list > .chat-msg-assistant'))`, 30000);
 };
 const winOf = (i) => `[...app.wm.windows.values()].find((w) => app.sessions.get(w.id)?.sessionId === ${JSON.stringify(sessions[i])})`;
 let A = null, B = null, C = null, D = null, FILES = null, DESK = {};
@@ -236,7 +239,7 @@ try {
   if (leg(1)) {
     console.log('① every focusable field at 16 px on a touch screen (390 × 844)');
     await phone(390, 844); await load(); await windowArea();
-    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await waitFor(`!!document.querySelector('.window.window-active .chat-input')`, 10000);
+    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await came('the composer of the conversation on show', `!!document.querySelector('.window.window-active .chat-input')`);
     const FIELDS = (tag) => `(() => { const out = [];
       for (const e of document.querySelectorAll('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
         if (e.dataset.p6seen) continue; e.dataset.p6seen = ${JSON.stringify(tag)};
@@ -301,14 +304,14 @@ try {
     check(`① every focusable field renders ≥ 16 px on a touch screen (iOS zooms to a smaller one and never zooms back) — ${under.length} under`, under.length === 0, under.map((s) => `${s.surface}: ${s.f} ${s.px}px`).slice(0, 30));
     // ①b the keyboard folds over a zoomed page: the send button comes back
     await load(); await windowArea();
-    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await waitFor(`!!document.querySelector('.window.window-active .chat-send-btn')`, 10000); await sleep(600);
+    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await came('the send button of the conversation on show', `!!document.querySelector('.window.window-active .chat-send-btn')`); await sleep(600);
     const VV = `(() => { const vv = visualViewport, b = document.querySelector('.window.window-active .chat-send-btn').getBoundingClientRect(); return { scale: +vv.scale.toFixed(2), vv: [Math.round(vv.offsetLeft), Math.round(vv.offsetTop), Math.round(vv.width), Math.round(vv.height)], send: [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)], inside: b.left >= vv.offsetLeft - 1 && b.top >= vv.offsetTop - 1 && b.right <= vv.offsetLeft + vv.width + 1 && b.bottom <= vv.offsetTop + vv.height + 1 }; })()`;
     await evalJs(`document.querySelector('.window.window-active .chat-input').focus(); true`); await sleep(300);
     await cdp('Emulation.setPageScaleFactor', { pageScaleFactor: 1.6 }); await sleep(700);
     const z = await evalJs(VV);
     await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 500, deviceScaleFactor: 3, mobile: true, screenWidth: 390, screenHeight: 844, screenOrientation: { type: 'portraitPrimary', angle: 0 } }); await sleep(900);
     await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true, screenWidth: 390, screenHeight: 844, screenOrientation: { type: 'portraitPrimary', angle: 0 } });
-    await waitFor(`(${VV}).inside`, 3000);
+    await came('the send button inside the visual viewport again', `(${VV}).inside`);
     const k = await evalJs(VV);
     await cdp('Emulation.setPageScaleFactor', { pageScaleFactor: 1 }); await sleep(400);
     check('①b the page zoomed ×1.6 put the send button off the visual viewport (the setup)', z.scale > 1.5 && !z.inside, z);
@@ -329,18 +332,18 @@ try {
     const openDesktops = async () => {
       if (await evalJs(`(() => { const d = document.getElementById('mobile-nav-desktops'); return !!d && getComputedStyle(d).display !== 'none' && d.getBoundingClientRect().width > 0; })()`)) return realClick('#mobile-nav-desktops');
       if (!(await realClick('#mobile-nav-overflow'))) return false;
-      await waitFor(`!!document.querySelector('.context-menu-item[data-key="desktops"]')`, 4000);
+      await came('the Desktops row of the ⋯ menu', `!!document.querySelector('.context-menu-item[data-key="desktops"]')`);
       return realClick('.context-menu-item[data-key="desktops"]');
     };
     for (const [w, h] of [[669, 867], [390, 844]]) {
       await phone(w, h); await load(); await windowArea();
       for (const [to, label] of [[DESK.b, 'Desk B'], [DESK.c, 'Desk C'], [DESK.one, 'Desktop 1']]) {
         const opened = await openDesktops();
-        await waitFor(`!!document.querySelector('.mdesk-menu .context-menu-item')`, 5000);
+        await came('the list of desktops', `!!document.querySelector('.mdesk-menu .context-menu-item')`);
         await evalJs(`(() => { [...document.querySelectorAll('.mdesk-menu .context-menu-item')].forEach((r, i) => { r.dataset.p6row = (r.querySelector('.mdesk-name')?.textContent || '').trim(); }); return true; })()`);
         await evalJs(SAMPLER);
         const pressed = await realClick(`.mdesk-menu .context-menu-item[data-p6row="${label}"]`);
-        await waitFor(`app.desktopManager.activeDesktopId === ${JSON.stringify(to)}`, 6000); await sleep(2500);
+        await came(`«${label}» as the desktop on show`, `app.desktopManager.activeDesktopId === ${JSON.stringify(to)}`); await sleep(2500);
         const tt = await evalJs('window.__tt');
         const shownId = await evalJs(SHOWN);
         const first = tt.find((s) => s.desk === to) || null;
@@ -365,12 +368,12 @@ try {
     console.log('③ the For-you numbers yield to the name in the regular portrait bar (669 × 867 beside the list); the landscape column keeps five');
     const NUMS = `(() => { const b = document.getElementById('mobile-nav-todos'), t = document.getElementById('mobile-nav-title'); const nums = [...b.querySelectorAll('*')].filter((e) => !e.children.length && /\\d/.test(e.textContent) && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0).map((e) => ({ n: e.textContent.trim(), cls: String(e.className), seg: e.dataset.seg || null })); return { vc: document.documentElement.dataset.vc, yield: document.getElementById('mobile-nav').dataset.yield || '', nums, name: t.textContent, nameW: Math.round(t.getBoundingClientRect().width), whole: t.scrollWidth <= t.clientWidth + 1 }; })()`;
     await phone(390, 844); await load(); await settled('compact'); await sleep(800); // the first screen: the For-you page — a short bar title, room to spare
-    await waitFor(`/\\d/.test(document.getElementById('mobile-nav-todos').textContent)`, 20000); await sleep(800);
+    await came('a number on the For-you button', `/\\d/.test(document.getElementById('mobile-nav-todos').textContent)`); await sleep(800);
     const K3 = await evalJs(NUMS);
     await shot('tray-nav-390.png', { x: 0, y: 0, width: 390, height: 48 });
     check(`③ 390 × 844 (compact, room in the bar): the For-you button carries exactly ONE number — the honest count (3), urgent (主开发's ruling; it drew ${K3.nums.length}: ${K3.nums.map((x) => x.n).join(' · ')})`, K3.vc === 'compact' && K3.nums.length === 1 && K3.nums[0].n === '3' && K3.nums[0].seg === 'urgent', K3);
     await phone(669, 867); await load(); await settled('regular'); await windowArea();
-    await waitFor(`/\\d/.test(document.getElementById('mobile-nav-todos').textContent)`, 20000); await sleep(800);
+    await came('a number on the For-you button beside the list', `/\\d/.test(document.getElementById('mobile-nav-todos').textContent)`); await sleep(800);
     const N = await evalJs(NUMS);
     await shot('tray-nav-669.png', { x: 0, y: 0, width: 669, height: 48 });
     check(`③ 669 × 867 beside the list: the For-you numbers yield to the name — ONE number (the honest count, 3, urgent), the name ${N.nameW} px${N.whole ? ', whole' : ''} («${N.name}», ladder step «${N.yield}»)`, N.vc === 'regular' && ['badges', 'gear'].includes(N.yield) && N.nums.length === 1 && N.nums[0].n === '3' && N.nums[0].seg === 'urgent' && (N.whole || N.nameW >= 100), N); // drawn WHOLE, or ≥ 100 px (claim 2: «Session 1» is whole at 79 px)
@@ -560,7 +563,7 @@ try {
       const ps = [...document.querySelectorAll('.window.phone-pane')].filter(vis).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
       return { on: document.documentElement.classList.contains('vs-split'), drawn: [...document.querySelectorAll('.window')].filter(vis).length, panes: ps.map((p) => { const r = p.getBoundingClientRect(), ta = p.querySelector('.chat-input'), x = p.querySelector('.phone-pane-close'), head = p.querySelector(':scope > .window-titlebar > .window-title');
         return { id: p.dataset.winId || p.id, side: p.dataset.pane, l: Math.round(r.left), w: Math.round(r.width), active: p.classList.contains('window-active'), fs: ta ? parseFloat(getComputedStyle(ta).fontSize) : 0, rows: [...p.querySelectorAll('.chat-message-list > .chat-msg')].filter(vis).length, head: head ? getComputedStyle(head, '::before').content.replace(/^"|"$/g, '') : '', xh: x && vis(x) ? Math.round(x.getBoundingClientRect().height) : 0 }; }) }; })()`;
-    const openSwitcher = async () => { await evalJs(`document.querySelector('.mobile-win-switcher') || app._mobileNav._showWindowSwitcher(); true`); await waitFor(`!!document.querySelector('.mobile-win-row')`, 4000); await sleep(300); };
+    const openSwitcher = async () => { await evalJs(`document.querySelector('.mobile-win-switcher') || app._mobileNav._showWindowSwitcher(); true`); await came('the window switcher with a row', `!!document.querySelector('.mobile-win-row')`); await sleep(300); };
     await phone(390, 844); await load(); await windowArea();
     await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await sleep(800);
     await openSwitcher();
@@ -639,7 +642,7 @@ try {
     await openSwitcher();
     const d844 = await evalJs(DOOR);
     const pressed = await realClick('.mobile-win-row .mobile-win-split:not(.refused)');
-    await waitFor(`document.querySelectorAll('.window.phone-pane .chat-message-list > .chat-msg-assistant').length >= 2`, 8000); await sleep(1500);
+    await came('both panes with an answer in them', `document.querySelectorAll('.window.phone-pane .chat-message-list > .chat-msg-assistant').length >= 2`); await sleep(1500);
     const s1 = await evalJs(SPL);
     await shot('split-844.png');
     const two = s1.on && s1.panes.length === 2 && s1.drawn === 2;
@@ -675,7 +678,7 @@ try {
     await phone(844, 390); await settled('regular'); await sleep(600);
     const r2 = await evalJs(SPL);
     check('⑥ turned back to landscape: the split is restored', r2.on && r2.panes.length === 2 && r2.drawn === 2, r2);
-    await load(); await settled('regular'); await waitFor(`document.querySelectorAll('.window.phone-pane').length === 2`, 12000); await sleep(800);
+    await load(); await settled('regular'); await came('both panes again after a reload', `document.querySelectorAll('.window.phone-pane').length === 2`); await sleep(800);
     const r3 = await evalJs(SPL);
     check('⑥ a reload restores it (this tab\'s own — sessionStorage)', r3.on && r3.panes.length === 2, r3);
     // r2250 (5): the ✕ pressed AFTER its pane's window took a new id IN PLACE — the REAL wm.rekeyWindow in this page, as B-1d87's
@@ -704,16 +707,16 @@ try {
       const drawn = [...document.querySelectorAll('.window')].filter(vis);
       return { on: document.documentElement.classList.contains('vs-split'), listShown: !document.documentElement.classList.contains('vs-list-hidden') && document.getElementById('sidebar').getBoundingClientRect().width > 0, drawn: drawn.map(idOf), shown: app.wm.activeWindowId,
         panes: ps.map((p) => ({ id: idOf(p), side: p.dataset.pane, w: Math.round(p.getBoundingClientRect().width), active: p.classList.contains('window-active') })), pairs: JSON.parse(sessionStorage.getItem('vibespace.phoneSplit') || '{}'), switcher: !!document.querySelector('.mobile-win-switcher') }; })()`;
-    const openSwitcher = async () => { await evalJs(`document.querySelector('.mobile-win-switcher') || app._mobileNav._showWindowSwitcher(); true`); await waitFor(`!!document.querySelector('.mobile-win-row')`, 4000); await sleep(300); };
+    const openSwitcher = async () => { await evalJs(`document.querySelector('.mobile-win-switcher') || app._mobileNav._showWindowSwitcher(); true`); await came('the window switcher with a row', `!!document.querySelector('.mobile-win-row')`); await sleep(300); };
     const ROWS = `[...document.querySelectorAll('.mobile-win-row')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim().slice(0, 40))`;
     await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await sleep(900);
     await openSwitcher();
     const opened = await realClick('.mobile-win-row .mobile-win-split:not(.refused)');
-    await waitFor(`document.querySelectorAll('.window.phone-pane').length === 2`, 8000); await sleep(1200);
+    await came('two panes side by side', `document.querySelectorAll('.window.phone-pane').length === 2`); await sleep(1200);
     const b0 = await evalJs(SPL);
     // ⑦b ☰ shows the list column: the panes may use what is left — under the bound, the split collapses (the pair kept)
     const listOn = await realClick('#list-column-toggle');
-    await waitFor(`!document.documentElement.classList.contains('vs-list-hidden')`, 4000); await sleep(1500);
+    await came('the list column on show', `!document.documentElement.classList.contains('vs-list-hidden')`); await sleep(1500);
     const b1 = await evalJs(SPL);
     await shot('r2-split-list-shown.png');
     await openSwitcher(); const rows1 = await evalJs(ROWS); await evalJs(`document.querySelector('.mobile-win-switcher')?.remove(); true`);
@@ -722,7 +725,7 @@ try {
     check('⑦b 844 × 390, the split standing, ☰ shows the list column: the split collapses to the pane on show (one window drawn, the pair kept), the other pane\'s window in the switcher (round 1: two panes squeezed to 230 px)',
       opened && b0.on && b0.panes.length === 2 && b1.listShown && !b1.on && b1.drawn.length === 1 && b1.drawn[0] === b1.shown && Object.values(b1.pairs).some((p) => p.length === 2) && rows1.some((r) => otherName && r.includes(otherName.slice(0, 12))), { opened, b0, b1, rows1, otherName });
     const listOff = await realClick('#list-column-toggle');
-    await waitFor(`document.documentElement.classList.contains('vs-list-hidden')`, 4000); await sleep(1500);
+    await came('the list column hidden again', `document.documentElement.classList.contains('vs-list-hidden')`); await sleep(1500);
     const b2 = await evalJs(SPL);
     check('⑦b …☰ again hides the column: the split returns (two panes, each ≥ 350 px)', listOn && listOff && b2.on && b2.panes.length === 2 && b2.panes.every((p) => p.w >= 350), b2);
     // ⑦c one tap = one act: the first tap on the pane NOT on show only makes it the one on show; the switcher opens from
@@ -744,7 +747,7 @@ try {
     await openSwitcher();
     const minRow = await evalJs(`(() => { const r = document.querySelector('.mobile-win-row.mobile-win-minimized .mobile-win-split'); if (r) r.dataset.p7 = 'min'; return r ? { words: r.textContent, refused: r.classList.contains('refused') } : null; })()`);
     const d0 = await realClick('.mobile-win-split[data-p7="min"]');
-    await waitFor(`document.querySelectorAll('.window.phone-pane').length === 2`, 8000); await sleep(1200);
+    await came('two panes side by side, one from a minimized window', `document.querySelectorAll('.window.phone-pane').length === 2`); await sleep(1200);
     const d1 = await evalJs(SPL), minNow = await evalJs(`!!app.wm.windows.get(${JSON.stringify(C)})?.isMinimized`);
     await shot('r2-split-minimized.png');
     check('⑦d «Split» on a minimized window\'s row restores it and the two stand side by side (round 1: a silent no-op that kept a dead pair)', !!minRow && d0 && d1.on && d1.panes.length === 2 && d1.panes.some((p) => p.id === C) && !minNow, { minRow, d1, minNow });
@@ -765,8 +768,8 @@ try {
       const btns = [...nav.children].filter((k) => k !== e && getComputedStyle(k).display !== 'none' && k.getBoundingClientRect().width > 0 && k.tagName === 'BUTTON').map((k) => (k.id || k.className) + ':' + Math.round(k.getBoundingClientRect().width));
       const ncs = getComputedStyle(nav), sp = document.getElementById('mobile-nav-state');
       return { pad: ncs.paddingLeft + '/' + ncs.paddingRight + ' gap ' + ncs.columnGap, state: sp ? Math.round(sp.getBoundingClientRect().width) : null, navW: Math.round(nav.getBoundingClientRect().width), text: e.textContent, attr: e.title, w: Math.round(r.width), em, textW: Math.round(textW), full, last: full.split(/[\\\\/]+/).filter(Boolean).pop() || full, yield: nav.dataset.yield || '', listShown: !document.documentElement.classList.contains('vs-list-hidden'), col: Math.round(document.getElementById('workspace').getBoundingClientRect().width), btns }; })()`;
-    await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(DESK.b)}); true`); await waitFor(`app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.b)} && app.wm.windows.has(${JSON.stringify(FILES)})`, 8000);
-    await evalJs(`app.wm.revealWindow(${JSON.stringify(FILES)}); true`); await waitFor(`app.wm.activeWindowId === ${JSON.stringify(FILES)}`, 4000);
+    await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(DESK.b)}); true`); await came('Desk B with its files window', `app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.b)} && app.wm.windows.has(${JSON.stringify(FILES)})`);
+    await evalJs(`app.wm.revealWindow(${JSON.stringify(FILES)}); true`); await came('the files window on show', `app.wm.activeWindowId === ${JSON.stringify(FILES)}`);
     // the files window holds a row as a conversation's menu does (a stand-in Download row — a viewer's own): its ⋯ stands, the
     // room the fold below is measured in (主开发 2026-11-18 23:09Z: ⋯ stands only when it holds a row; a files window's OWN
     // menu holds none in this class — the check after the fold)
@@ -787,7 +790,7 @@ try {
     const BAR = `({ gear: getComputedStyle(document.getElementById('mobile-nav-gear')).display, desks: getComputedStyle(document.getElementById('mobile-nav-desktops')).display, more: getComputedStyle(document.getElementById('mobile-nav-more')).display })`;
     const g0 = await evalJs(BAR);
     const m0 = await realClick('#mobile-nav-more');
-    await waitFor(`!!document.querySelector('.taskbar-context-menu .taskbar-context-menu-item')`, 3000);
+    await came('the ⋯ menu with a row', `!!document.querySelector('.taskbar-context-menu .taskbar-context-menu-item')`);
     const mRows = await evalJs(`[...document.querySelectorAll('.taskbar-context-menu .taskbar-context-menu-item')].map((x) => x.textContent.trim())`);
     const gRow = await evalJs(`(() => { const r = [...document.querySelectorAll('.taskbar-context-menu .taskbar-context-menu-item')].find((x) => x.textContent.trim() === 'Global settings'); if (r) r.dataset.p7 = 'gear'; return !!r; })()`);
     const g1 = gRow ? await realClick('.taskbar-context-menu .taskbar-context-menu-item[data-p7="gear"]') : false;
@@ -805,11 +808,11 @@ try {
     // beside the list column — yield '', ⚙ on the bar): the same window shows the home folder
     const HN = path.basename(fakeHome);
     await evalJs(`app.wm.windows.get(${JSON.stringify(FILES)})?._explorer?.navigate(${JSON.stringify(fakeHome)}); true`);
-    await waitFor(`document.getElementById('mobile-nav-title')?.textContent === ${JSON.stringify(HN)}`, 6000); await sleep(1200);
+    await came('the home folder\'s name on the bar', `document.getElementById('mobile-nav-title')?.textContent === ${JSON.stringify(HN)}`); await sleep(1200);
     const e2 = await evalJs(HEAD), g2 = await evalJs(BAR);
     check(`⑦e …a short name («${HN}») needs no room: nothing yields — ⚙ and the Desktops door stay on the bar (⋯, holding no row, is not on it)`, e2.text === HN && e2.yield === '' && g2.gear !== 'none' && g2.desks !== 'none' && g2.more === 'none', { e2, g2 });
-    await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(DESK.one)}); true`); await waitFor(`app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.one)} && app.wm.windows.has(${JSON.stringify(A)})`, 8000);
-    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await waitFor(`app.wm.activeWindowId === ${JSON.stringify(A)}`, 4000); await sleep(2500);
+    await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(DESK.one)}); true`); await came('Desktop 1 with its conversation', `app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.one)} && app.wm.windows.has(${JSON.stringify(A)})`);
+    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await came('the conversation on show', `app.wm.activeWindowId === ${JSON.stringify(A)}`); await sleep(2500);
     const e1 = await evalJs(HEAD);
     await shot('r2-title-669-chat.png', { x: 0, y: 0, width: 669, height: 48 });
     const mn1 = await minW(e1.text);
@@ -833,8 +836,8 @@ try {
     check(`⑦f 669, a long name: the state is its DOT alone (${s1 && s1.w} px), «${s1 && s1.word}» its accessible name and its title — never a cut word`, !!(s1 && s1.form === 'dot' && s1.label === s1.word && s1.title === s1.word && s1.w <= 10), s1);
     await AT(short0);
     await phone(1000, 1300); await load(); await windowArea(); await settled('regular');
-    await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(DESK.one)}); true`); await waitFor(`app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.one)} && app.wm.windows.has(${JSON.stringify(A)})`, 8000);
-    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await waitFor(`app.wm.activeWindowId === ${JSON.stringify(A)} && !!(document.getElementById('mobile-nav-state')?.textContent || '').trim()`, 6000); await sleep(800);
+    await evalJs(`app._mobileNav.switchDesktop(${JSON.stringify(DESK.one)}); true`); await came('Desktop 1 with its conversation', `app.desktopManager.activeDesktopId === ${JSON.stringify(DESK.one)} && app.wm.windows.has(${JSON.stringify(A)})`);
+    await evalJs(`app.wm.revealWindow(${JSON.stringify(A)}); true`); await came('the conversation on show with its state word', `app.wm.activeWindowId === ${JSON.stringify(A)} && !!(document.getElementById('mobile-nav-state')?.textContent || '').trim()`); await sleep(800);
     const s2 = await AT(short0);
     await shot('r1344-state-1000-short.png', { x: 0, y: 0, width: 1000, height: 48 });
     check(`⑦f 1000, a short name («${short0}»): the word WHOLE (${s2 && s2.room} px of room for its ${s2 && s2.need}), no dot`, !!(s2 && s2.word && !s2.form && !s2.label && s2.need > 0 && s2.room + 0.01 >= s2.need), s2);
