@@ -94,10 +94,12 @@ console.log('— ① the words');
   const KEY = 'VibeSpace is not connected to this conversation right now, so nothing was sent. Try again in a moment.', NOT = t(KEY);
   const road = [W.filesOutcomeWords({ ok: false, reason: 'not-connected' }), W.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason: 'not-connected', sent: false } }, outcome: { failed: 'files', maybePartial: false } })];
   ok(road.every((x) => x === NOT) && fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8').includes(`r === 'not-connected' ? t('${KEY}')`), '① NO CONNECTION at the press, or none any more once the copies were made: the sentence of the conversation\'s own press, word for word', road);
-  const went = (reason) => W.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason, sent: false } }, outcome: { failed: 'files', maybePartial: false } }), after = ['turn-running', 'queued', 'compacting', 'stopped'].map(went);
-  ok(after[0] === t('The conversation went on before the files were put back, so nothing was put back. Try again when the agent is done.') && after[1] === after[0] && after[2] === after[0]
+  const went = (reason) => W.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason, sent: false } }, outcome: { failed: 'files', maybePartial: false } }), after = ['turn-running', 'queued', 'compacting', 'stopped', 'changed-since'].map(went);
+  ok(after[0] === t('The conversation went on before the files were put back, so nothing was put back. Try again when the agent is done.') && after[1] === after[0] && after[2] === after[0] && after[4] === after[0]
     && after[3] === t('The conversation ended before the files were put back, so nothing was put back.') && W.pressRefusalWords('stopped') === null,
     '① THE CONVERSATION WENT ON, or ended, while the copies were made: said as it is; before the copies those two are the conversation\'s own refusals', after);
+  const W2 = await wordsWith(" 'changed-since': on,", '', 'a turn that ended meanwhile without its words'), w2 = W2.filesOutcomeWords({ ok: true, results: { files: { ok: false, reason: 'changed-since', sent: false } }, outcome: { failed: 'files', maybePartial: false } });
+  ok(w2 === W.pressRefusalWords('changed-since') && w2 !== after[0], 'RED (a turn that began AND ended while the copies were made, without its words): the page says that the files changed', w2);
   ok(ok1 === t('Files put back or removed: {n}.', { n: 2 }) && /may have been put back/.test(part) && none === t('Nothing was put back.') && /changed since this was opened/.test(moved) && /may have been put back/.test(afterKeep),
     '① THE OUTCOME of the files step, on its own: put back or removed (a count), some may have been put back, nothing put back, a refusal by name; a press that failed AFTER its keep says what is known (r2245 (7))', { ok1, part, none, moved, afterKeep });
   const fmt = (ms) => `D${ms}`;
@@ -126,6 +128,8 @@ console.log('— ① the words');
   ok(ord.map((x) => x.press).join() === 'b,d,c,a', '① THE STRIP\'s ORDER (r2245 (3)): the lines whose copy still stands first, then the newest first', ord.map((x) => x.press));
   const plan = W.putBackPlanWords(K.PUT_BACK_ACTS.map((act) => ({ path: `/w/${act}.js`, act, why: act === 'refused' ? 'kept-changed' : null })));
   const refused = W.putBackOutcomeWords({ ok: false, reason: 'pending' });
+  const longW = W.putBackOutcomeWords({ ok: false, reason: 'pending-long' });
+  ok(longW === t('The last rewind has had no answer for over a minute — wait for it, or terminate this conversation and resume it, then put the files back.'), '① THE PUT-BACK behind a rewind that has had no answer for over a minute: the act that works is named', longW);
   ok(plan.length === K.PUT_BACK_ACTS.length && plan.every((p) => !/not known/.test(p)) && /already being put back/.test(refused) && W.putBackOutcomeWords({ ok: true, rows: [{ done: true }, { done: false, act: 'overwrite' }] }) === t('Put back as they were: {n} file(s); {m} not put back — the kept copy still holds them.', { n: 1, m: 1 }),
     '① THE PUT-BACK: each act named before it acts; a second client\'s press of one put-back said in a person\'s words (pending); what was not put back counted', { plan, refused });
   const lostW = W.putBackOutcomeWords({ ok: true, rows: [{ done: true, act: 'overwrite' }, { done: false, act: 'overwrite', why: 'kept-changed' }, { done: false, act: 'overwrite', why: 'EACCES' }] });
@@ -293,7 +297,7 @@ const dryAnswer = (q, over = {}) => q.match({ type: 'rewind-result', sessionId: 
   const half = async (V1) => { const x = await pressThrough(V1); said.length = 0;
     x.press.match({ type: 'rewind-files-result', sessionId: 'sess-1', reqId: x.press.msg.reqId, ok: true, steps: ['files', 'conversation'], results: { files: { ok: true }, kept: { press: 'kp-mwq6g800-0000aaaa', files: 2 }, conversation: { ok: false, reason: 'not-connected', cls: 'busy' } }, outcome: { done: ['files'], failed: 'conversation' } });
     return { said: said.map((q) => q[0]), free: x.s.v._rewindInFlight === false }; };
-  const h1 = await half(V), HALF = [t('Files put back or removed: {n}.', { n: 2 }), t('The conversation was not rewound: VibeSpace is not connected to it right now. Try again in a moment.')];
+  const h1 = await half(V), HALF = [t('Files put back or removed: {n}.', { n: 2 }), t('The conversation was not rewound: VibeSpace is not connected to it right now. The files are back as they were before, but the agent still remembers the later messages. Try again in a moment.')];
   ok(JSON.stringify(h1.said) === JSON.stringify(HALF) && h1.free, '② «BOTH», THE FILES BACK AND THE CONVERSATION OUT OF REACH: each step said as it is, never «nothing was sent» under files that were put back', h1);
   const h2 = await half(liftView(anchored(VSRC, "if (conv && conv.reason === 'not-connected') showToast(", 'if (conv && false) showToast(', 'page: the half done press in the other words')));
   ok(h2.said[1] === 'refusal', 'RED (the conversation press\'s own words there): the page says that nothing was sent', h2);

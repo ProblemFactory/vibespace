@@ -2628,7 +2628,7 @@ class ChatView {
         if (!conv || conv.ok === false) {
           unbind(); settle();
           // the files WERE put back: «nothing was sent» would unsay it
-          if (conv && conv.reason === 'not-connected') showToast(t('The conversation was not rewound: VibeSpace is not connected to it right now. Try again in a moment.'), { type: 'error' });
+          if (conv && conv.reason === 'not-connected') showToast(t('The conversation was not rewound: VibeSpace is not connected to it right now. The files are back as they were before, but the agent still remembers the later messages. Try again in a moment.'), { type: 'error' });
           else if (conv) this._sayRewindRefusal(conv.reason, conv.cls);
           return true;
         }
@@ -3079,7 +3079,7 @@ class ChatView {
       : r === 'queued' || r === 'commands_queued' ? t('Messages are waiting in the queue — send or remove them first, then rewind.')
       : r === 'compacting' ? t('The conversation is being compacted — rewind when it is done.')
         : r === 'no-target-id' ? t('The agent does not know this message by an id yet — it gets one after VibeSpace restarts or this conversation is resumed; then try again.')
-          : r === 'pending-long' ? t('The last rewind has had no answer for over a minute — wait for it, or stop the conversation to rewind again.')
+          : r === 'pending-long' ? t('The last rewind has had no answer for over a minute — wait for it, or terminate this conversation and resume it, then rewind.')
           : r === 'pending' ? t('A rewind is already on its way — wait for its answer.')
             : r === 'not-the-person' ? t('Only you can rewind a conversation, from its own window.')
               : r === 'changed-since' ? t('The conversation changed while you decided — nothing was taken back. Look again, then rewind.')

@@ -44,7 +44,7 @@ const REWIND_REFUSALS = Object.freeze({
   'compacting': 'busy',        // a compaction rewrites the history while it runs
   'not-connected': 'busy',     // the hub's bridge to the program carries nothing right now (src/server/press-road.js closedNow): nothing is written into it
   'pending': 'busy',           // a rewind of this conversation is out and not answered yet — one at a time
-  'pending-long': 'busy',      // …for over a minute (a local CLI never expires it): wait, or stop the conversation to rewind again
+  'pending-long': 'busy',      // …for over a minute (a local CLI never expires it): wait, or terminate the conversation and resume it to rewind again
   'rebuilding': 'busy',        // the server is rebuilding this conversation's history — its array is not whole yet
   'page-behind': 'moved',      // the page that pressed has not seen the conversation's newest message
   'not-the-person': 'cannot',  // only the person's own press (a conversation, a job or an automation key never rewinds)

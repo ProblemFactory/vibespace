@@ -1021,7 +1021,7 @@ say('— §9 the page\'s door');
   const WORDS = {
     'not-offered': /cannot be rewound/, 'not-a-point': /cannot be rewound/, 'already-rewound': /cannot be rewound/, 'no-target-id': /does not know this message by an id/,
     'target-not-found': /changed meanwhile/, stopped: /Resume this conversation first/, 'turn-running': /Stop the current answer first/, queued: /waiting in the queue/,
-    compacting: /being compacted/, pending: /already on its way/, 'pending-long': /no answer for over a minute — wait for it, or stop the conversation to rewind again\.$/, rebuilding: /still loading/, 'page-behind': /not shown the newest messages/,
+    compacting: /being compacted/, pending: /already on its way/, 'pending-long': /no answer for over a minute — wait for it, or terminate this conversation and resume it, then rewind\.$/, rebuilding: /still loading/, 'page-behind': /not shown the newest messages/,
     commands_queued: /waiting in the queue/, prompt_pending: /Answer what the agent is asking/, turn_running: /Stop the current answer first/,
     target_not_found: /changed meanwhile/, stale_target: /changed meanwhile/, unseen_later_turn: /changed meanwhile/, state_changed: /changed meanwhile/,
     poll_tool_result_target: /cannot be rewound/, target_splits_tool_call: /cannot be rewound/, delivered_poll_events_in_range: /cannot be rewound/,

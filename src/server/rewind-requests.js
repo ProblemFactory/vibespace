@@ -67,8 +67,9 @@ function setFilesOut(session, mark) { if (!session) return; if (mark) FILES_OUT.
 // same wrapper (a jump that ends the old one): there the mark ends by its own bound
 function filesOutOf(session) { return (session && FILES_OUT.get(session)) || null; }
 function rewindOut(session, now = Date.now()) { return filesOutOf(session) || conversationOut(session, now); }
-/** why another rewind waits for the one that is out, by name: past its minute the words name the way out → null: none is out */
-function outWhy(session, now = Date.now()) { const o = rewindOut(session, now); return !o ? null : now - outAt(session, o) >= REWIND_LIFE_MS ? 'pending-long' : 'pending'; }
+/** why another rewind waits for the one that is out, by name: past its minute the words name the way out → null: none is out. Files being put back
+ *  (`put`) are this hub's own work, each step of it bounded, and its end takes the mark: it is waited for, never «terminate this conversation» */
+function outWhy(session, now = Date.now()) { const o = rewindOut(session, now); return !o ? null : !o.put && now - outAt(session, o) >= REWIND_LIFE_MS ? 'pending-long' : 'pending'; }
 
 /** WHEN THE REQUEST WENT OUT, by the hub's clock: the press's own mark when it is this request; else the wrapper's stamp,
  *  never later than when the hub read it (`seenAt`). */
@@ -119,7 +120,7 @@ function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRu
   if (session._rebuildPromise) return no('rebuilding');  // the history is being rebuilt: the array is not whole yet
   const off = rewindOffOf(session);
   if (off !== null) return no(off || 'kind-unsaid');
-  const out0 = outWhy(session, now);                    // one rewind at a time — past the minute the words name the Stop door
+  const out0 = outWhy(session, now);                    // one rewind at a time — past the minute the words name the way out: terminate it and resume it
   if (out0) return no(out0);
   const closed = rewindClosed(session);                 // no bridge that forwards it: said now, at the confirm and at the press — never written into one and never kept for the next
   if (closed) return no(closed);

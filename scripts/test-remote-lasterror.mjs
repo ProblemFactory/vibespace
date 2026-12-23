@@ -8,6 +8,11 @@
 // transport prints the keeper's _remote_mayrun sentinel and ends as the keeper's attach does (4); the wrapper never attaches again
 // (the transport ran ONCE), records no exit code of the CLI, keeps the state in its final meta and ends (0). RED: a copy of each
 // wrapper without its may-run end reconnects (the transport runs again).
+// THE LINK'S WORDS (row B-437e, the files press): the hub refuses a rewind while the wrapper says «reconnecting» (src/server/input-road.js
+// linkDown). Its ground, on both wrappers for real: a transport that fails is tried again without an end and the word is said anew at every try;
+// one that attaches says «connected» at its own word on stderr, for an idle program sends no byte, and from then on «reconnecting» is said again
+// each minute while a try hangs (the hub goes by the word's age); what a dead transport still had in its pipe says nothing.
+// RED: a copy without the attach's word, one that says the word once, and one that believes the dead transport.
 import { anchored } from './scratch.mjs';
 import { spawn } from 'child_process';
 import fs from 'fs';
@@ -91,6 +96,60 @@ if (!xw.formed) check('NOT FORMED: the codex wrapper ended (code ' + xw.code + '
 else check('codex wrapper: the same — ends (0) after ONE transport run, remote.state may-run in its final meta, no exit code', xw.code === 0 && xw.runs === 1 && mark(xw.meta), JSON.stringify({ code: xw.code, runs: xw.runs, remote: xw.meta.remote, childExitCode: xw.meta.childExitCode }));
 check('RED: a chat wrapper without its may-run end reconnects (the transport runs again) — the legs above are not blind', cwR.runs >= 2, JSON.stringify({ code: cwR.code, runs: cwR.runs, state: cwR.meta.remote?.state }));
 check('RED: a codex wrapper that does not read the sentinel reconnects too', xwR.runs >= 2, JSON.stringify({ code: xwR.code, runs: xwR.runs, state: xwR.meta.remote?.state }));
+
+// ── THE LINK'S WORDS: [«connected@transport», «reconnecting attempts», …] until `end` of them stand, or the word `end` does (or the bound); each transport leaves a line in `runs`, so «connected» says which one stood
+const BYTES = JSON.stringify({ type: 'stand-in' });
+const linkWords = async (file, tag, transport, end) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-linkword-')), runs = path.join(d, 'runs'), words = [];
+  const done = () => (typeof end === 'string' ? words.at(-1) === end : words.length >= end);
+  const nth = () => { try { return fs.readFileSync(runs, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+  const w = spawn(process.execPath, [file, path.join(d, 'w.buf'), path.join(d, 'w.json'), 'sh', '-c', `echo x >> '${runs}'; ${transport(runs)}`],
+    { env: { ...process.env, VIBESPACE_REMOTE_SID: 'sess-link-' + tag }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const gone = new Promise((r) => w.on('exit', r)); w.stderr.on('data', () => { });
+  await new Promise((r) => {
+    let rest = ''; const t = setTimeout(r, 20000);
+    w.stdout.on('data', (x) => {
+      const lines = (rest + x).split('\n'); rest = lines.pop();
+      for (const l of lines) { let j = null; try { j = JSON.parse(l); } catch { } const p = j && j.type === 'event_msg' ? j.payload : j; if (p && p.type === '_remote_state' && !done()) words.push(p.attempts ? `${p.state} ${p.attempts}` : `${p.state}@${nth()}`); }
+      if (done()) { clearTimeout(t); r(); }   // no transport runs now: the last word is «reconnecting», or a dead one's
+    });
+  });
+  w.kill('SIGKILL'); await gone; fs.rmSync(d, { recursive: true, force: true });
+  return words.join(', ');
+};
+// what each road's own attach writes on stderr, read from its source
+const said = (file, re, head) => { const m = re.exec(fs.readFileSync(path.join(REPO, file), 'utf8')); if (!m) throw new Error(`${file}: its «attached» line is gone`); return `${head} ${m[1].replace(/\$\{[^}]*\}/g, '1')}`; };
+const AGENT = said('src/agentd/attach-cli.js', /log\(`(attached sid=[^`]*)`\)/, '[agentd-attach]'), KEEPER = said('data/bin/vibespace-remote-keeper', /log\('(attached offset=)' \+ offset\)/, '[keeper]');
+const fails = () => 'exit 255';
+// the first transport says a byte and dies, and what it still had in its pipe comes after its end; the next ones attach, say so, and carry no byte
+const idle = (line) => (runs) => `if [ "$(wc -l < '${runs}')" -eq 1 ]; then printf '%s\\n' '${BYTES}'; sleep 1; (sleep 0.4; printf '%s\\n' '${BYTES}') & exit 255; fi; echo '${line}' >&2; sleep 3; exit 255`;
+// the first one attaches and says so (or says a byte alone) and dies; the next one hangs for four seconds and dies too
+const hangs = (first) => (line) => (runs) => `if [ "$(wc -l < '${runs}')" -eq 1 ]; then ${first(line)}; sleep 1; exit 255; fi; sleep 4; exit 255`;
+const saysIt = (line) => `echo '${line}' >&2`, aByte = () => `printf '%s\\n' '${BYTES}'`;
+const CW = 'data/bin/chat-wrapper.js', XW = 'data/bin/codex-chat-wrapper.js';
+const deafTo = (rel, src, from) => M.write(rel, anchored(src, from, '', `${rel} without the attach's word`), 'no-attach-word');
+const [cwTries, xwTries, cwIdle, xwIdle, cwDeaf, xwDeaf, cwLate] = await Promise.all([linkWords(CW, 'cw-t', fails, 3), linkWords(XW, 'xw-t', fails, 3), linkWords(CW, 'cw-i', idle(AGENT), 4), linkWords(XW, 'xw-i', idle(KEEPER), 4),
+  linkWords(deafTo(CW, cwSrc, '    if (OFFSET_MODE && ATTACH_STANDS.test(chunk)) { attachSaid = true; lastChildError = null; linkStands(me); }   // what the last try said is over\n'), 'cw-d', idle(AGENT), 3),
+  linkWords(deafTo(XW, xwSrc, '    if (REMOTE_SID && ATTACH_STANDS.test(chunk)) { attachSaid = true; linkStands(me); }\n'), 'xw-d', idle(KEEPER), 3),
+  linkWords(M.write(CW, anchored(cwSrc, '  if (from !== child || childDead) return false;\n', '', 'chat-wrapper that believes a dead transport'), 'late-bytes'), 'cw-l', idle(AGENT), 3)]);
+// …the word said again, at a minute of a second or two: both wrappers, each over its own road's line
+const pair = (tag, { ms = 1000, max = 15, also = null }, transport, end) => Promise.all([[CW, cwSrc, AGENT], [XW, xwSrc, KEEPER]].map(([w, src, line]) => linkWords(
+  M.write(w, anchored(also ? anchored(src, also, '', `${w}: ${tag}`) : src, 'const LINK_AGAIN_MS = 60000, LINK_AGAIN_MAX = 15;', `const LINK_AGAIN_MS = ${ms}, LINK_AGAIN_MAX = ${max};`, `${w} with a short minute`), tag), `${tag}-${w === CW ? 'c' : 'x'}`, transport(line), end)));
+const AGAIN = "  if (again > 0) linkAgain = setTimeout(() => { if (attachSaid && meta.remote?.state === 'reconnecting' && !shuttingDown) sayLinkDown(again - 1); }, LINK_AGAIN_MS);\n", GUARD = "meta.remote?.state === 'reconnecting' && ", LAST = 'reconnecting 2';
+const [again, bounded, once, silent, stands, unguarded] = await Promise.all([pair('link-again', {}, hangs(saysIt), LAST), pair('link-bounded', { max: 2 }, hangs(saysIt), LAST), pair('link-once', { also: AGAIN }, hangs(saysIt), LAST),
+  pair('link-silent', {}, hangs(aByte), LAST), pair('link-stands', { ms: 2000 }, idle, 4), pair('link-unguarded', { ms: 2000, also: GUARD }, idle, 4)]);
+const EACH = 'reconnecting 1, reconnecting 2, reconnecting 3', STANDS = 'connected@1, reconnecting 1, connected@2, reconnecting 2', ONCE = 'connected@1, reconnecting 1, reconnecting 2';
+check('a transport that fails every time: both wrappers try again and say the word anew at each try', cwTries === EACH && xwTries === EACH, JSON.stringify({ cwTries, xwTries }));
+check('attached again with no byte: «connected» at the attach\'s own word (the agent\'s, the keeper\'s), and the count of tries goes on until a byte comes', cwIdle === STANDS && xwIdle === STANDS, JSON.stringify({ cwIdle, xwIdle }));
+check('RED: without the attach\'s word an idle program\'s link is never said to stand again', [cwDeaf, xwDeaf].every((x) => x === 'connected@1, reconnecting 1, reconnecting 2'), JSON.stringify({ cwDeaf, xwDeaf }));
+const all = (got, want) => got.every((x) => (want instanceof RegExp ? want.test(x) : x === want));
+check('a try that hangs: the word is said again and again meanwhile, so that it stays young', all(again, /^connected@1(?:, reconnecting 1){4,}, reconnecting 2$/), JSON.stringify(again));
+check('…a bounded number of times in one try: a transport that comes back without its line (an older keeper) leaves the word to its age', all(bounded, 'connected@1, reconnecting 1, reconnecting 1, reconnecting 1, reconnecting 2'), JSON.stringify(bounded));
+check('RED: said once at the try alone', all(once, ONCE), JSON.stringify(once));
+check('…and a wrapper no transport of which ever said that it attached says it once too: with them «connected» may never come', all(silent, ONCE), JSON.stringify(silent));
+check('attached again, nothing is said any more until the link drops', all(stands, STANDS), JSON.stringify(stands));
+check('RED: the state not asked before the word is said again: a link that stands is said to be down', all(unguarded, 'connected@1, reconnecting 1, connected@2, reconnecting 1'), JSON.stringify(unguarded));
+check('RED: bytes that come after the transport\'s end are taken for a link that stands', cwLate === 'connected@1, reconnecting 1, connected@1', cwLate);
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);

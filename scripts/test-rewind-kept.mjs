@@ -172,6 +172,21 @@ const CA = require(path.join(REPO, 'src/server/chat-attachments.js'));
   const busy = await KD.putBack({ session: { mode: 'chat', _isStreaming: true, _turnState: 'running' }, conv: 'conv-1', press: r4.press, by: HUMAN, expect: plan2.rows, ...KA(root) });
   const outS = { mode: 'chat' }; RQ.setFilesOut(outS, { id: 'x', at: Date.now(), files: true });
   const out = await KD.putBack({ session: outS, conv: 'conv-1', press: r4.press, by: HUMAN, expect: plan2.rows, ...KA(root) }); RQ.setFilesOut(outS, null);
+  // one that stays without an answer past its minute: the name whose words say the way out, at the plan and at the press, as the two other doors name it
+  const oldOut = async (door) => { const s = { mode: 'chat' }; RQ.setFilesOut(s, { id: 'x', at: Date.now() - require(path.join(REPO, 'src/rewind-door.js')).REWIND_LIFE_MS - 1000, files: true }); const a = { session: s, conv: 'conv-1', press: r4.press, by: HUMAN, ...KA(root) };
+    const said = [(await door.putBack({ ...a, dryRun: true })).reason, (await door.putBack({ ...a, expect: plan2.rows })).reason].join(); RQ.setFilesOut(s, null); return said; };
+  const longOut = await oldOut(KD), plainOut = await oldOut(M.load('src/server/rewind-kept-door.js', anchored(DSRC, 'RQ.outWhy(session, Date.now()); if (out)', "RQ.outWhy(session, Date.now()) && 'pending'; if (out)", 'kept: a wait past its minute not named'), 'age-not-named'));
+  ok(longOut === 'pending-long,pending-long' && plainOut === 'pending,pending', '② a rewind past its minute refuses the put-back by the name whose words say the way out; RED (its age not named): «already being put back»', { longOut, plainOut });
+  // files being put back for longer than that are this hub's own work: waited for by the plain name, never «terminate this conversation»
+  const putLong = async (door, hex8) => {
+    const session = { mode: 'chat' }, LIFE = require(path.join(REPO, 'src/rewind-door.js')).REWIND_LIFE_MS; let said = null;
+    const slow = (op, p) => { const mark = RQ.filesOutOf(session); if (mark && !said) { mark.at -= LIFE + 1000; said = RQ.outWhy(session); } return call(op, p); };   // over a minute old at the first thing it does
+    fs.writeFileSync(a, 'changed before a slow put-back\n');
+    const act = { session, conv: 'conv-1', press: r4.press, by: HUMAN, now: T0 + 4500, hex8, dataRoot: root, call: slow }, plan = await door.putBack({ ...act, dryRun: true });
+    const did = await door.putBack({ ...act, expect: plan.rows }); return `${said} ${did.ok} ${RQ.filesOutOf(session)}`;
+  };
+  const putNow = await putLong(KD, '0000c4c4'), putAsked = await putLong(M.load('src/server/rewind-kept-door.js', anchored(DSRC, ', files: true, put: true };', ', files: true };', 'kept: a put-back read as a rewind that waits'), 'put-back-unnamed'), '0000c5c5');
+  ok(putNow === 'pending true null' && putAsked === 'pending-long true null', '② a put-back that takes over a minute: another press waits («already being put back»); RED (not named as one): it would be told to terminate the conversation while its files are written', { putNow, putAsked });
   let seen = null; const watchS = { mode: 'chat' };
   const spy = (op, payload) => { if (op === 'putOne') seen = RQ.filesOutOf(watchS); return call(op, payload); };
   fs.writeFileSync(a, 'changed again\n');
@@ -618,7 +633,7 @@ console.log('— red controls');
   await sweepAll.putBack({ session: { mode: 'chat' }, conv: 'c-r5', press: rp9, by: HUMAN, expect: rpl.rows, now: T0 + 2, hex8: '0000d6d6', dataRoot: rr, call: mid2 }).catch(() => null);
   ok(!!mk && mk.ok && mk.swept.includes(rp9), 'RED CONTROL (a press being put back swept): another conversation\'s keep in the middle of the put-back removes the press it is putting back');
   // r1859's follow, its reds
-  const twoAtOnce = M.load('src/server/rewind-kept-door.js', anchored(DSRC, "  if ((session && RQ.rewindOut(session, Date.now())) || PUTTING.has(press)) return { ok: false, reason: 'pending', cls: 'cannot' };\n", '', 'kept: one put-back of a press at a time'), 'two-at-once');
+  const twoAtOnce = M.load('src/server/rewind-kept-door.js', anchored(DSRC, "  const late = RQ.outWhy(session, Date.now()) || (PUTTING.has(press) ? 'pending' : null); if (late) return { ok: false, reason: late, cls: 'cannot' };\n", '', 'kept: one put-back of a press at a time'), 'two-at-once');
   const tr = hubAt('two'), tw = hubAt('twow'), ta = path.join(tw, 't.txt'); fs.writeFileSync(ta, 't as kept\n');
   const tk = await twoAtOnce.keepFor({ session: { mode: 'chat' }, conv: 'c-two', files: [ta], by: HUMAN, now: T0, hex8: '0000d7d7', ...KA(tr) });
   fs.writeFileSync(ta, 't after\n');

@@ -281,11 +281,24 @@ console.log('— ⑬ a rewind: now or not at all, and once —');
   const between = await refused((x) => { x.s.pty = null; x.s._ladder = { tries: 1 }; }), behind = await refused((x) => { x.s._bridgeHeldInputs = { pty: x.s.pty, replaying: true, lines: ['x'] }; }), over = await refused((x) => { x.s.pty = null; x.s._ladder = { stopped: 'the process is gone' }; }), ended = await refused((x) => { x.s.pty = null; x.s._endState = 'not-proven-gone'; });
   for (const x of [between, behind, over, ended]) x.x.done();
   // another machine's conversation whose link is down by the wrapper's own word: it would hold the line and send it at the reconnect, whenever that is
-  const link = await refused((x) => { x.s._remoteState = { state: 'reconnecting', attempts: 2, at: 1 }; }), road = { activeSessions: new Map(), ptyQuietSince: () => false };
-  const asked = [REAL, copyOf('link-unread', { [ROAD]: [["  if (session._remoteState) return 'not-connected';\n", '']] })].map((K) => K.IR.closedNow(link.x.s, road)); link.x.s._remoteState = null;
+  const BOUND = REAL.IR.LINK_WORD_MS, word = (state, age) => (x) => { x.s._remoteState = { state, attempts: 2, at: Date.now() - age }; };
+  const link = await refused(word('reconnecting', 0)), road = { activeSessions: new Map(), ptyQuietSince: () => false };
+  const asked = [REAL, copyOf('link-unread', { [ROAD]: [["  if (linkDown(session)) return 'not-connected';\n", '']] })].map((K) => K.IR.closedNow(link.x.s, road)); link.x.s._remoteState = null;
   const back2 = [ask(link.x), link.x.prog.lines.join()].join(); link.x.done();
   ok(link.got === between.got && back2 === `ok,${LINE}`, 'the link to its machine is down: «not connected», nothing written for the wrapper to send later; once it stands the next press goes', { got: link.got, back2 });
   ok(asked[0] === 'not-connected' && asked[1] === null, 'RED (the link\'s state not read): the press is written, held by the wrapper, and cuts at the reconnect', asked);
+  // attached again with no byte after it (an idle program sends none): a wrapper that began before this says nothing of it, and the «connected» of a newer one can be lost (said while this hub starts). The word is said anew at every failed try, so an old one means that the last try stands
+  const late = await refused(word('reconnecting', BOUND + 1000)), lateLines = late.x.prog.lines.join(), byAny = copyOf('link-any-age', { [ROAD]: [['if (linkDown(session)) return', 'if (session._remoteState) return']] }).IR.closedNow(late.x.s, road); late.x.done();
+  const near = await refused(word('reconnecting', BOUND - 20000)), others = []; near.x.done();
+  for (const w of ['may-run', 'record-unread']) { const o = await refused(word(w, BOUND * 10)); others.push(o.got); o.x.done(); }
+  ok(late.got === 'ok,ok,1,true' && lateLines === LINE, 'the link stands again and the program has said nothing since: past the bound the press goes, its line once', { got: late.got, lateLines });
+  ok(byAny === 'not-connected', 'RED (the word taken at any age): an idle conversation whose link dropped once refuses every rewind until its program speaks', byAny);
+  ok(near.got === link.got && others.every((g) => g === link.got), '…within the bound it is refused, and every other word stands at any age (a wrapper\'s last one, a record a restart could not read)', { near: near.got, others });
+  // the ground of the bound: a wrapper that says the word again while a try hangs says it several times within it; for the others the longest wait between two tries, and behind it the time of one try: ssh gives up a silent link, or a machine's own link waits for its agent's update
+  const WRAPPERS = ['data/bin/chat-wrapper.js', 'data/bin/codex-chat-wrapper.js'], again = WRAPPERS.map((f) => Number((/const LINK_AGAIN_MS = (\d+),/.exec(read(f)) || [])[1])), waits = WRAPPERS.map((f) => JSON.parse((/const delay = (\[[\d, ]+\])\[Math\.min\(\d, reconnectAttempts - 1\)\];/.exec(read(f)) || [0, '[]'])[1]));
+  const DEVICE = read('src/agentd/client.js'), push = Number((/helloCeilingMs: (\d+),/.exec(DEVICE) || [])[1]), unit = /_unitCureMs = \{ read: (\d+), cure: (\d+), wait: (\d+) \}/.exec(DEVICE), hello = push + Number(unit[1]) + Number(unit[2]) + 2 * Number(unit[3]);
+  ok(again.every((ms) => ms > 0 && 3 * ms < BOUND), 'both chat wrappers say the word again at least three times within the bound', { again, BOUND });
+  ok(waits.every((w) => w.length > 1 && Math.max(...w) + hello + 60000 < BOUND) && hello > 120000, 'the bound covers the longest wait of both chat wrappers, a hello with its update behind it, and the dial after that', { waits, hello, BOUND });
   ok(between.got === 'not-connected,not-connected,0,false' && behind.got === between.got && over.got === 'stopped,stopped,0,false' && ended.got === over.got, 'between two tries of the re-attach, and while typed lines still go through a bridge just opened: «not connected»; a re-attach given up, an ended conversation: «stopped»', [between.got, behind.got, over.got, ended.got]);
 }
 giveConsoleBack();

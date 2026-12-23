@@ -4690,6 +4690,36 @@ function takeChildLine(buf) {
 }
 // ── THE LINE READER: END
 
+/** THE LINK STANDS: said to the hub (its chip clears; a rewind may be written again, src/server/input-road.js linkDown) and kept in the meta. At the
+ *  transport's first byte, and already when it says on stderr that its attach stands (src/agentd/attach-cli.js, the keeper): a program that is idle
+ *  sends no byte. Only for the transport that runs: what a dead one still had in its pipe says nothing of the next → is it that one? The count of
+ *  tries ends at a byte alone, so a link that attaches and drops again keeps its longer waits.
+ *  WHILE IT DOES NOT STAND that is said at every try, and again each minute (`sayLinkDown`): one try can hang for long (behind the update of that
+ *  machine's agent, a far shell that does not answer), and the hub goes by the age of the word. Said again, so that no single word decides: one that
+ *  is said into a bridge that is gone nobody reads. Only once a transport of this wrapper has said that it attached: before that it cannot know that
+ *  the link stands. And LINK_AGAIN_MAX times in one try, no more: a keeper of an older VibeSpace put back there says nothing, and then the age of the
+ *  word has to decide again. */
+const ATTACH_STANDS = /^\[(?:agentd-attach|keeper)\] attached\b/m;
+const LINK_AGAIN_MS = 60000, LINK_AGAIN_MAX = 15;
+let attachSaid = false, linkAgain = null;
+function linkStands(from) {
+  if (from !== child || childExit) return false;
+  if (meta.remote?.state !== 'connected') {
+    meta.remote = { state: 'connected', at: Date.now() };
+    scheduleMeta();
+    record('event_msg', { type: '_remote_state', state: 'connected' });
+  }
+  return true;
+}
+
+function sayLinkDown(again = LINK_AGAIN_MAX) {
+  meta.remote = { state: 'reconnecting', attempts: reconnectAttempts, at: Date.now() };
+  scheduleMeta();
+  record('event_msg', { type: '_remote_state', state: 'reconnecting', attempts: reconnectAttempts });
+  clearTimeout(linkAgain);
+  if (again > 0) linkAgain = setTimeout(() => { if (attachSaid && meta.remote?.state === 'reconnecting' && !shuttingDown) sayLinkDown(again - 1); }, LINK_AGAIN_MS);
+}
+
 function startChild() {
   reconnectTimer = null;
   // Remote reconnect: substitute the consumed-bytes offset so the keeper
@@ -4725,12 +4755,7 @@ function startChild() {
   child.stdout.on('data', (chunk) => {
     if (REMOTE_SID) {
       remoteOffset += chunk.length;
-      if (meta.remote?.state !== 'connected') {
-        reconnectAttempts = 0;
-        meta.remote = { state: 'connected', at: Date.now() };
-        scheduleMeta();
-        record('event_msg', { type: '_remote_state', state: 'connected' });
-      }
+      if (linkStands(me)) reconnectAttempts = 0;
     }
     takeChildBytes(chunk);
   });
@@ -4738,6 +4763,7 @@ function startChild() {
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (chunk) => {
     const text = chunk.trim();
+    if (REMOTE_SID && ATTACH_STANDS.test(chunk)) { attachSaid = true; linkStands(me); }
     if (text) log(`[stderr] ${text}`);
   });
 
@@ -4780,9 +4806,7 @@ function scheduleReconnect() {
   reconnectAttempts++;
   const delay = [1000, 2000, 5000, 10000, 30000][Math.min(4, reconnectAttempts - 1)];
   log(`reconnect #${reconnectAttempts} in ${delay}ms (offset=${remoteOffset})`);
-  meta.remote = { state: 'reconnecting', attempts: reconnectAttempts, at: Date.now() };
-  scheduleMeta();
-  record('event_msg', { type: '_remote_state', state: 'reconnecting', attempts: reconnectAttempts });
+  sayLinkDown();
   reconnectTimer = setTimeout(startChild, delay);
 }
 

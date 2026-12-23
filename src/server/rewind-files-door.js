@@ -218,12 +218,13 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
   let held = false;
   const release = () => { if (filesOutOf(session) === mark) setFilesOut(session, null); };
   try {
+    const turn = Number(session._turnOpenedAt) || 0;   // read BEFORE the judge: a turn that begins and ends while it runs wrote files the judge may not have seen
     const j = await judgeOf(session, f, { hosts, stat, dryMs });
     if (j.ok === false) return { ok: false, reason: j.reason, cls: j.cls };
     const closed = rewindClosed(session);   // the judge took its seconds: a link that went meanwhile refuses here, by its own name, before a copy is made
     if (closed) return { ok: false, reason: closed, cls: REWIND_REFUSALS[closed] || 'cannot' };
     const verdict = () => F.filesVerdict(f.row, f.msg, { ...rewindStateOf(session), fileCheckpoints: session._fileCheckpoints === true }, choice, j.dry);
-    const v = verdict(), turn = Number(session._turnOpenedAt) || 0;
+    const v = verdict();
     if (!v.ok) return v;
     if (conversationOut(session, Date.now())) return { ok: false, reason: 'pending', cls: REWIND_REFUSALS.pending };   // one out while the dry run ran
     const now2 = { files: j.dry.files, judged: j.judged, plus: j.dry.plus, minus: j.dry.minus };
@@ -235,6 +236,7 @@ async function pressFiles({ session, msgId, by, choice, drawn = null, lastSeenUu
       if (!c2.ok) return { ...c2, step: 'conversation' };
       if (moved(c2)) return { ok: false, reason: 'changed-since', cls: REWIND_REFUSALS['changed-since'] || F.FILES_REFUSALS['changed-since'], step: 'conversation' };
     }
+    if ((Number(session._turnOpenedAt) || 0) !== turn) return { ok: false, reason: 'changed-since', cls: REWIND_REFUSALS['changed-since'], step: 'conversation' };   // for «files» alone nothing above asks the conversation
     mark.at = Date.now();   // the person's fence counts from here for the copies (the dry run and the stats came before), and once more from the line itself
     const results = {};
     // THE LAW (r1247 (2)): every listed file KEPT and read back before anything is put back — else nothing is sent

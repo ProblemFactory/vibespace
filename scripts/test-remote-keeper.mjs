@@ -74,6 +74,7 @@ console.log('— reattach with offset: no replay, input still works —');
 const a2 = attach(offset1);
 await sleep(1200);
 check('no replayed bytes at the exact offset', a2.out.length === 0, JSON.stringify(a2.out.toString()));
+check('…and its attach says on stderr that it stands, for a program that is idle sends no byte (the wrapper\'s «connected»)', verdictOf(/^\[keeper\] attached offset=\d+$/m.test(a2.errText)), JSON.stringify(a2.errText));
 a2.stdin.write('again\n');
 await sleep(800);
 check('post-reconnect input echoes', a2.out.toString() === 'echo:again\n', JSON.stringify(a2.out.toString()));

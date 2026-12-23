@@ -253,7 +253,7 @@ export class ChatStatusBar {
 
   /** Remote transport state (2.125.0): the ssh pipe to the host-side keeper
       is reconnecting — the REMOTE session itself is fine, nothing is lost.
-      Amber chip while reconnecting; cleared the moment bytes flow again. */
+      Amber chip while reconnecting; cleared when the link stands again (its attach's own word, or the program's next byte). */
   setRemoteState(rs) {
     const key = rs && rs.state === 'reconnecting' ? `r${rs.attempts || 0}` : (rs && rs.state === 'unprotected' ? 'u' : '');
     if (key === this._remoteKey) return;

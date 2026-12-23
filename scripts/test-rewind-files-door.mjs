@@ -490,6 +490,11 @@ console.log('— ⑦ the road: now or not at all, and once');
   const before = await run(D, { when: 'before' }), judging = await run(D, { when: 'judging' }), keeping = await run(D, { when: 'keeping' });
   ok(confirm.ok && confirm.said === NOT && JSON.stringify(confirm.choices) === '["conversation"]' && c0.written.length === 0 && line(before) === `${NOT}||0|true` && before.r.cls === 'busy',
     '⑦ no bridge that forwards: the confirm asks nothing and says why, the press is refused by name; nothing written, no copy made, the mark free', { confirm, before: line(before) });
+  // a turn that begins AND ends while the files are judged: for the choice «files» alone nothing else asks the conversation
+  const ranThen = (c) => { c.session._turnOpenedAt = 7; }, went = await run(D, { when: 'judging', what: ranThen });
+  const readLate = await run(M.load(DOOR_AT, anchored(anchored(SRC, 'const turn = Number(session._turnOpenedAt) || 0;   // read BEFORE', 'let turn = 0;   // read BEFORE', 'the turn unread before the judge'), '    const v = verdict();\n', '    const v = verdict(); turn = Number(session._turnOpenedAt) || 0;\n', 'the turn read after the judge'), 'turn-after-the-judge'), { when: 'judging', what: ranThen });
+  ok(line(went) === 'changed-since|dry|0|true' && went.r.step === 'conversation', '⑦ a turn began and ended while the files were judged: the conversation changed, no copy made, nothing put back', { line: line(went), step: went.r.step });
+  ok(line(readLate) === 'files:ok|dry,press|1|true', 'RED (the turn read after the judge): the files are put back as they were judged before that turn', line(readLate));
   const tries = await run(D, { when: 'judging', what: (c) => { c.session.pty = null; c.session._ladder = { tries: 1 }; } });
   ok([judging, tries].every((x) => line(x) === `${NOT}|dry|0|true` && x.r.cls === 'busy'), '⑦ the link went while the files were judged, or its bridge is between two tries: refused by that name before a copy is made', [line(judging), line(tries)]);
   ok(line(keeping) === `files:${NOT}|dry|1|true` && keeping.r.results.files.sent === false && keeping.r.outcome.maybePartial === false && keeping.r.outcome.failed === 'files',

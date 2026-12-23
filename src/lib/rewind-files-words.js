@@ -129,7 +129,7 @@ export const pressRefusalWords = (reason) => PRESS_REFUSALS()[reason] || null;
 /** …and the conversation's own reasons once the copies stand: the line was not written, nothing was put back */
 const AFTER_KEEP = () => {
   const on = t('The conversation went on before the files were put back, so nothing was put back. Try again when the agent is done.');
-  return { 'turn-running': on, queued: on, compacting: on, stopped: t('The conversation ended before the files were put back, so nothing was put back.') };
+  return { 'turn-running': on, queued: on, compacting: on, 'changed-since': on, stopped: t('The conversation ended before the files were put back, so nothing was put back.') };
 };
 
 /** THE PRESS's OUTCOME for its files step → one sentence (the conversation step's answer is said as tier one says it) */
@@ -199,6 +199,7 @@ export function putBackPlanWords(rows) {
 }
 const PUT_REFUSALS = () => ({
   pending: t('These files are already being put back (another window pressed it) — wait for its answer.'),
+  'pending-long': t('The last rewind has had no answer for over a minute — wait for it, or terminate this conversation and resume it, then put the files back.'),
   'turn-running': t('A turn is running — put the files back once it ends.'),
   'changed-since': t('The files changed since this was opened — nothing was put back. Press again to see them as they are now.'),
   'not-kept': t('The kept copy is gone — there is nothing to put back.'),

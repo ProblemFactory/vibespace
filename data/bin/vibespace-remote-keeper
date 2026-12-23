@@ -351,6 +351,7 @@ function attach(offset) {
     return;
   }
   const sock = net.connect(P.sock);
+  sock.on('connect', () => log('attached offset=' + offset));   // the wrapper's «the link stands» (data/bin/chat-wrapper.js linkStands): an idle program sends no byte
   sock.on('error', () => finish(5));
   sock.on('close', () => setTimeout(() => finish(3), 400)); // daemon exiting — drain tail
   process.stdin.on('data', (d) => { try { sock.write(d); } catch { } });

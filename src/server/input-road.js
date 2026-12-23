@@ -93,13 +93,24 @@ function unreachable(session, road) {
  *  as this hub can know. */
 const replaying = (session, pty) => { const held = session._bridgeHeldInputs; return !!(held && held.pty === pty && held.replaying); };   // typed lines still to go through this bridge: half a second after a heal (session-stdout replayHeldInputs)
 const connected = (session, { ptyQuietSince }) => !!session.pty && !session._ladder && (!session.socketPath || !ptyQuietSince(session, Number(session._ptyOpenedAt) || 0));
+/** Is the link to its machine down, by the wrapper's own word (`_remoteState`)? Both chat wrappers (data/bin/chat-wrapper.js,
+ *  data/bin/codex-chat-wrapper.js `scheduleReconnect`) try without end and say «reconnecting» anew at every failed try; one whose transport says when
+ *  its attach stands says it again each minute while a try hangs (a quarter of an hour), and «connected» at the attach. THAT ONE WORD CAN BE LOST: said
+ *  into a bridge that is gone, a Claude conversation's also while this hub starts. A wrapper that started before this, or over a transport that says nothing, says it only with the
+ *  program's next byte, and an idle program sends none. So «reconnecting» counts while it is YOUNG, and an old one means that the link stands. Five
+ *  minutes, for the ones that say nothing while they try: 30 s is the longest wait between two tries; then the usual longest try: over ssh its
+ *  connect and the time in which ssh gives up a silent link (15 s, five times), over a device's own link all that device's hello waits for, the push
+ *  of an update among it (src/agentd/client.js: 14 s and 120 s, and the dial after it). Every other word stands until it is taken back (`may-run`,
+ *  which is a wrapper's last one, and what a restart could not read). */
+const LINK_WORD_MS = 300000;
+const linkDown = (session, now = Date.now()) => { const r = session._remoteState; return !!r && (r.state !== 'reconnecting' || !(now - Number(r.at) >= LINK_WORD_MS)); };
 /** May a line that is written NOW OR NOT AT ALL be written (a rewind, row B-437e)? null: yes. 'stopped': nothing will take it. 'not-connected': no
  *  bridge that spoke stands this moment, or typed lines given before it still go through one. Nothing waits for the next one here: a rewind is
  *  judged by the conversation the person saw at the press, and a waiting one would cut another. So too while the wrapper says that its link to
- *  another machine is down (`_remoteState`): it reads the line, says so, and sends it at the reconnect, whenever that is. */
+ *  another machine is down (`linkDown`): it reads the line, says so, and holds it for the reconnect, whenever that is. */
 function closedNow(session, road) {
   if (unreachable(session, road)) return 'stopped';
-  if (session._remoteState) return 'not-connected';
+  if (linkDown(session)) return 'not-connected';
   return connected(session, road) && !replaying(session, session.pty) ? null : 'not-connected';
 }
 
@@ -286,4 +297,4 @@ function giveUp(session, why) {
   for (const a of l) tell(a.lost, why);
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, sendPress, dropPress, acked, heard, giveUp };
