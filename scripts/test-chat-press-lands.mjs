@@ -366,6 +366,7 @@ await leg('§3 a page the hub could not check for messages taken back later', as
 const ROAD = { _withViewportAnchor(fn) { fn(); return true; }, _gapReaderCard: () => null, _reserveFreshHeights() { }, _applyWheelCarry() { }, _finishSeek() { }, _keepZone: () => ({ top: 1, bottom: -1 }), _cardPositions: (els) => els.map(() => ({ top: 0, bottom: 0 })) };
 const lineCard = (n) => ({ id: `s:u:L${n}`, uuid: `uuid-${n}`, role: 'user', srcLine: n, ts: T0 - 9000000 + n * 1000, content: [] });
 const callOf = (k, x = {}) => ({ id: `s:t:toolu_${k}`, role: 'tool', ts: T0, status: 'pending', toolCallId: `toolu_${k}`, content: [{ type: 'tool_use', toolCallId: `toolu_${k}` }], ...x });
+const MAPS = 'the-file';   // the file the view's map was drawn from (viewOf): a jump carries it, and a page that names another one is refused as moved (src/lib/chat-view-seek.js _atJudge)
 const pageWith = (fromLine, toLine, messages, x = {}) => ({ ok: true, data: { fromLine, toLine, totalLines: 9000, messages, ...x } });
 const names = (list) => list.cards.map((c) => c.dataset.line ?? (c.dataset.rangeNote ? 'said' : String(c.dataset.gapId).slice(-1))).join(' ');
 const withDoc = async (fn) => { const doc = globalThis.document; globalThis.document = { createElement: () => new Card() }; try { return await fn(); } finally { globalThis.document = doc; } };
@@ -441,7 +442,7 @@ await leg('§3 a stretch the file holds twice', async () => withDoc(async () => 
   // …and lines compare within ONE file alone: every card of a page says the file its line counts in, so the pages of one file keep its places apart; a card drawn from another
   // file (a history that moved while it was open: the road goes on by a record's id in the present one) goes by the name, so what was carried over is not drawn again
   const within = async (Of, before = null) => {
-    const x = await teleport(Of, (url) => (/endLine=/.test(url) ? pageWith(3420, 4020, [say(3500)], { file: 'f:one' }) : /follows=1/.test(url) ? pageWith(4620, 5220, [say(4700)], { file: 'f:one' }) : pageWith(4020, 4620, [lineCard(4300), say(4304), lineCard(4320)], { file: 'f:one' })), ROAD);
+    const x = await teleport(Of, (url) => (/endLine=/.test(url) ? pageWith(3420, 4020, [say(3500)], { file: MAPS }) : /follows=1/.test(url) ? pageWith(4620, 5220, [say(4700)], { file: MAPS }) : pageWith(4020, 4620, [lineCard(4300), say(4304), lineCard(4320)], { file: MAPS })), ROAD);
     if (before) for (const c of x.list.cards) c._lineFile = before; else await x.v._loadLaterGap();
     await x.v._loadEarlierGap(x.v._seekSentinel, null, { auto: false });
     return { said: at(x.list).filter((c) => c.includes('msg_A')).join(', '), files: [...new Set(x.list.cards.map((c) => String(c._lineFile)))].join() };
@@ -450,7 +451,7 @@ await leg('§3 a stretch the file holds twice', async () => withDoc(async () => 
   const NOFILE = { jump: ['if (el) { el._lineFile = data.file || null; els.push(el); }', 'if (el) els.push(el);'], down: ['if (el) { el._lineFile = data.file || null; this._messageList.appendChild(el);', 'if (el) { this._messageList.appendChild(el);'] }, unsaid = {};
   for (const [road, edit] of Object.entries(NOFILE)) unsaid[road] = (await within(await seekWithout(`file-unsaid-${road}`, [edit]))).said;
   const any = await within(await seekWithout('any-file', [['el.dataset.line && (el._lineFile || null) === (file || null) ? ', 'el.dataset.line ? ']]), 'f:before');
-  ok(one.said === THREE && one.files === 'f:one' && other.said === '4304 s:m:msg_A', 'pages that say which file their lines count in: a message stands at its three places of one file; one that is drawn from another file already is not drawn again', { one, other });
+  ok(one.said === THREE && one.files === MAPS && other.said === '4304 s:m:msg_A', 'pages that say which file their lines count in: a message stands at its three places of one file; one that is drawn from another file already is not drawn again', { one, other });
   ok(unsaid.jump !== THREE && unsaid.down !== THREE && any.said === '3500 s:m:msg_A@L3500, 4304 s:m:msg_A', 'REDS (a jump\'s cards, or a page down\'s, that say no file: a place is lost or two cards share a name; a line of another file read as this one\'s: the message is drawn once more)', { unsaid, any });
 }));
 // finds of the readers of that cure: a page that comes after its end of the pane was dropped, and a jump into the middle of one very long message
@@ -746,13 +747,13 @@ await leg('§5 an answer half typed', async () => {
 await leg('§5 a card drawn again in place', async () => {
   // a sent file's link, a tool's state: the card's element is made anew by the view's one swap (_swapMessageEl), which knows an older card's page too
   const again = async (Of) => {
-    const x = await teleport(Of, pageWith(4020, 4620, [lineCard(4316), CALL], { file: 'f:one' })), old = x.list.cards.find((c) => c._rawMsg && c._rawMsg.toolCallId === 'toolu_1'), el = new Card({ toolId: 'toolu_1' }, { raw: old._rawMsg });
+    const x = await teleport(Of, pageWith(4020, 4620, [lineCard(4316), CALL], { file: MAPS })), old = x.list.cards.find((c) => c._rawMsg && c._rawMsg.toolCallId === 'toolu_1'), el = new Card({ toolId: 'toolu_1' }, { raw: old._rawMsg });
     Object.assign(x.v, { _runExpanded: new Set(), _runStickyOpen: new Set() }); old.classList.contains = (c) => c === 'chat-gap-msg' && old.gap; x.v._swapMessageEl(old, el); const stands = el.list === x.list;
     const said = (c) => ({ line: c.dataset.line, file: c._lineFile, gap: c.dataset.gapId, card: c.dataset.cardId, mark: !!c._gapMark && c._gapMark === old._gapMark, uuid: c._gapUuid, older: c.gap }), n = x.v._editGapCard(CALL.id, { status: 'complete' });
     return { was: said(old), now: said(el), stands, n };
   };
   const g = await again(ChatView), R = await viewWithout('swap-forgets', [["if (oldEl._lineFile) newEl._lineFile = oldEl._lineFile;", ''], ['newEl.dataset.gapId = oldEl.dataset.gapId; newEl.dataset.cardId = oldEl.dataset.cardId || oldEl.dataset.gapId; newEl._gapMark = oldEl._gapMark; newEl._gapUuid = oldEl._gapUuid;', '']]), r = await again(R);
-  ok(g.was.file === 'f:one' && g.was.gap === CALL.id && J(g.now) === J(g.was) && g.stands && g.n === 1, 'an older card made anew in place keeps its line, the file it counts in, the names it is found by and the mark of its copy, and the next edit finds it', g);
+  ok(g.was.file === MAPS && g.was.gap === CALL.id && J(g.now) === J(g.was) && g.stands && g.n === 1, 'an older card made anew in place keeps its line, the file it counts in, the names it is found by and the mark of its copy, and the next edit finds it', g);
   ok(r.now.file === undefined && r.now.gap === undefined && r.n === 0, 'RED (as before): it has a line of no known file and no name, and an edit of the call finds no card', r);
 });
 
