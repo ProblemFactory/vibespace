@@ -1780,8 +1780,10 @@ function create({ keeper, dataDir, env, activeSessions, roadOf = null, log = con
         held();
         const dw = e ? null : (subjectWin(px) || dialogWindow(px, lease)); // B-dbb4 M3: a chosen window's text goes to ITS X window
         const r = await injecting((signal) => wt.injectType({ bins: px.bins, xenv: px.xenv, text, replace: !!body.replace, focus: subjectWin(px) ? centreOf(subjectWin(px)) : mainFocus(px, lease), window: dw ? dw.id : null, signal, python }));
-        fromHelper(r, { verb: 'type', by: 'inject', chars: text.length, ...(e ? { node: nodeLine(e), focusedBy: 'tree' } : dw ? { focusedBy: subjectWin(px) ? 'subject' : 'window' } : {}), ...(kb ? { keyboardIn: kb.handle } : {}), ...line, backend: px.backends.injection.backend });
-        return { ok: true, handle: rec.id, did: { verb: 'type', by: 'inject', ...(e ? { ref: e.ref } : {}), chars: text.length, replaced: !!body.replace }, ...(kb ? { note: kb.note, keyboard: { handle: kb.handle, title: kb.title } } : {}) };
+        const keys = r.did && r.did.keys;   // B-7baf: a text the keyboard map does not hold whole: by which road its characters went (a machine that cannot bind first says so in the note)
+        fromHelper(r, { verb: 'type', by: 'inject', chars: text.length, ...(e ? { node: nodeLine(e), focusedBy: 'tree' } : dw ? { focusedBy: subjectWin(px) ? 'subject' : 'window' } : {}), ...(kb ? { keyboardIn: kb.handle } : {}), ...(keys ? { keys } : {}), ...line, backend: px.backends.injection.backend });
+        const note = [kb && kb.note, r.note].filter(Boolean).join(' · ');
+        return { ok: true, handle: rec.id, did: { verb: 'type', by: 'inject', ...(e ? { ref: e.ref } : {}), chars: text.length, replaced: !!body.replace, ...(keys ? { keys } : {}) }, ...(note ? { note } : {}), ...(kb ? { keyboard: { handle: kb.handle, title: kb.title } } : {}) };
       };
       if (!body.ref && (pixelShare || sub != null)) return injected(null, { mode: rr ? rr.mode : null }); // B-dbb4 M2: a chosen window is typed into by its keys, under any share — never the app's focused field
       let e = null;

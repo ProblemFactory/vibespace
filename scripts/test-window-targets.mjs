@@ -103,7 +103,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { heldEnds, shBirth, birthsIn } from './lib/held-ends.mjs';   // 主开发 r14719 / r16009, row B-a2fc: an END through the handle, or by the number AND the start
@@ -123,6 +123,7 @@ const WT = require('../src/window-targets.js');
 // lane owner-press-attended r2: a wake-now request is ATTENDED — only the PRESS a person's door minted makes one
 const PRESS = require('../src/write-origin.js').pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });
 const D = require('../src/desktop-display.js');
+const TYP = require('../src/window-typist.js');   // B-7baf: the keys a typed text borrows
 const ENGINE = require('../src/server/window-targets-engine.js');
 const ROUTES = require('../src/routes/window-targets.js');
 const RE = require('../src/window-reach.js');
@@ -690,8 +691,11 @@ else {
           const KEYMAP_PY = 'import ctypes as c,ctypes.util as u,json\nx=c.CDLL(u.find_library("X11") or "libX11.so.6")\nx.XOpenDisplay.restype=c.c_void_p\nx.XGetKeyboardMapping.argtypes=[c.c_void_p,c.c_ubyte,c.c_int,c.POINTER(c.c_int)]\nx.XGetKeyboardMapping.restype=c.POINTER(c.c_ulong)\nd=x.XOpenDisplay(None)\nn=c.c_int(0)\nm=x.XGetKeyboardMapping(d,8,248,c.byref(n))\nw=n.value\nprint(json.dumps({str(8+i):[int(m[i*w+j]) for j in range(w)] for i in range(248) if any(m[i*w+j] for j in range(w))}))';
           const keymap = async () => { const k = await run('python3', ['-c', KEYMAP_PY], xenv); try { return JSON.parse(k.stdout); } catch { return null; } };
           const five = 'ab中文éz', TRIES = 3;
-          const map0 = await keymap();
-          ok(gateOf(map0) && app.pid === pid && Object.keys(map0).length > 200, `B-7baf: the scene — the fixture is this suite's own child (pid ${pid}), and a third program reads the display's keyboard map (${map0 ? Object.keys(map0).length : 0} keys named)`);
+          const lent = TYP.SPARE_KEYCODES.map(String);
+          /** the map once nothing is lent any more (the legs above typed too, and their keys stand a hold of 3 s) */
+          const atRest = async () => { let m = null; for (let i = 0; i < 50; i++) { m = await keymap(); if (m && !lent.some((k) => k in m)) break; await sleep(200); } return m; };
+          const map0 = await atRest();
+          ok(gateOf(map0) && app.pid === pid && Object.keys(map0).length > 200 && !lent.some((k) => k in map0), `B-7baf: the scene — the fixture is this suite's own child (pid ${pid}), and a third program reads the display's keyboard map (${map0 ? Object.keys(map0).length : 0} keys named, none lent)`);
           const stills = [];
           for (let i = 0; i < TRIES; i++) stills.push(await typeLate(asAgent(WT), five, 'still'));
           ok(stills.every((t) => t.stopped === 'T' && t.r.ok) && verdictOf(stills.every((t) => t.whole)), `B-7baf: a window that STANDS STILL while an agent types into it gets every character once it goes on, ${TRIES} of ${TRIES} (${stills.map((t) => t.echo).join(' · ')})`, stills.map((t) => ({ stopped: t.stopped, r: t.r })));
@@ -705,6 +709,53 @@ else {
           // the X rule for a key that names ONE alphabetic keysym: its first level is the LOWER case
           const caps = await typeLate(asAgent(WT), 'ÉŽЖz', null);
           ok(gateOf(caps.r.ok) && verdictOf(caps.whole), `B-7baf: capitals off the map land as CAPITALS (${caps.echo})`, caps.r);
+          // RED CONTROL: a copy that binds nothing first IS the release's road — every time a character is gone, every time it answers ok
+          const cutBind = anchored(fs.readFileSync(path.join(repo, 'src/window-targets.js'), 'utf8'), '  const job = await typist.open({ text: s, xenv, python, secret });\n', "  const job = { ok: false, why: 'cut' };\n", 'test-window-targets §3 the binding cut');
+          const WTcut = MUTW.load('src/window-targets.js', cutBind, 'b7baf-nobind');
+          await atRest();   // a character still lent would be found on the map, and land
+          const lost = [];
+          for (let i = 0; i < TRIES; i++) lost.push(await typeLate(asAgent(WTcut), five, 'still'));
+          ok(lost.every((t) => t.stopped === 'T' && t.r.ok && t.r.did.keys === 'one-by-one' && !!t.r.note) && verdictOf(lost.every((t) => !t.whole)), `B-7baf RED CONTROL: with the binding cut the same window loses or swaps a character ${TRIES} times of ${TRIES} and each typing still says ok (${lost.map((t) => t.echo).join(' · ')})`, lost.map((t) => t.r));
+          console.log(`  B-7baf, measured: xdotool's own way types the capitals ÉŽЖz into a running window as ${(await typeLate(asAgent(WTcut), 'ÉŽЖz', null)).echo}`);
+          // BOTH TYPING AT ONCE (r16076 (2)(e)): somebody composes text in a viewer while the agent types. The viewer's side is a third
+          // program on this display: it binds ONE empty key (what a VNC server does for a composed character), or replaces the whole map
+          // (what xpra does with a viewer's keyboard table) — each once the agent's keys are seen lent, inside a typing of 500 ms a key
+          const SETKEY_PY = 'import ctypes as c,ctypes.util as u,sys\nx=c.CDLL(u.find_library("X11") or "libX11.so.6")\nx.XOpenDisplay.restype=c.c_void_p\nx.XChangeKeyboardMapping.argtypes=[c.c_void_p,c.c_int,c.c_int,c.POINTER(c.c_ulong),c.c_int]\nx.XSync.argtypes=[c.c_void_p,c.c_int]\nd=x.XOpenDisplay(None)\nfor a in sys.argv[1:]:\n    k,s=[int(v) for v in a.split("=")]\n    x.XChangeKeyboardMapping(d,k,2 if s else 1,(c.c_ulong*2)(s,s),1)\nx.XSync(d,0)';
+          const setKeys = (pairs) => run('python3', ['-c', SETKEY_PY, ...pairs], xenv);
+          const VIEWERS = `8=${0x1000000 + 0x4e8c}`;   // 二, on the first empty key of the map
+          const meanwhile = (pairs) => async (text) => {
+            const typing = WT.injectType({ bins: { xdotool: probe.injection.bin }, xenv: bareX, text, focus: centre, delay: 500 });
+            for (let i = 0; i < 40; i++) { const m = await keymap(); if (m && lent.some((k) => k in m)) break; await sleep(50); }
+            await setKeys(pairs);
+            return typing;
+          };
+          const viewersKey = (m) => !!m && JSON.stringify(m[8] || null).startsWith(`[${0x1000000 + 0x4e8c}`);
+          await atRest();
+          const beside = await typeLate(meanwhile([VIEWERS]), five, null), mapB = await (async () => { let m = null; for (let i = 0; i < 40; i++) { m = await keymap(); if (m && !lent.some((k) => k !== '8' && k in m)) break; await sleep(200); } return m; })();
+          ok(gateOf(beside.r.ok) && viewersKey(mapB) && verdictOf(beside.whole), `B-7baf: a viewer binds its own character while the agent types: the agent's text is whole (${beside.echo}), and the viewer's key still stands after the agent's went`, { r: beside.r, key8: mapB && mapB[8] });
+          await setKeys(['8=0']);
+          const over = await typeLate(meanwhile([...lent.map((k) => `${k}=0`), VIEWERS]), five, null), mapO = await keymap();
+          ok(!over.r.ok && over.r.partial === true && gateOf(/keyboard map was changed while the text was typed/.test(over.r.why)) && viewersKey(mapO), `B-7baf: a viewer's table replaces the whole map while the agent types: refused by name as partial, never ok (the window reads ${over.echo}), the viewer's key untouched`, { r: over.r, key8: mapO && mapO[8] });
+          await setKeys(['8=0']);
+          // THE HELPER ON A REAL DISPLAY: killed outright, the next one gives back what it left (it is written on the root window); the hub
+          // gone (its stdin closed), it gives back by itself. The rest of its laws: scripts/test-window-typist.mjs
+          await atRest();
+          const helper = () => {
+            const c = spawn('python3', [TYP.HELPER_PATH, JSON.stringify({ pool: TYP.SPARE_KEYCODES, gap: 150, hold: 500, holdSecret: 300, guard: 20000 })], { env: xenv, stdio: ['pipe', 'pipe', 'inherit'] });
+            const got = []; let buf = '';
+            c.stdout.on('data', (b) => { buf += b; const l = buf.split('\n'); buf = l.pop(); got.push(...l.map((t) => JSON.parse(t))); });
+            c.stdin.on('error', () => { /* it ended first: its close answers */ });
+            const gone = new Promise((r) => { c.on('close', r); c.on('error', r); });
+            return { c, got, gone, ask: async (q, n) => { c.stdin.write(JSON.stringify(q) + '\n'); for (let i = 0; i < 160 && got.length < n; i++) await sleep(50); return got[n - 1] || null; } };
+          };
+          const lentNow = async () => { const m = await keymap(); return m ? lent.filter((k) => k in m).length : -1; };
+          const h1 = helper(), a1 = await h1.ask({ text: '中é', secret: true }, 2), n1 = await lentNow();
+          endOwn(h1.c); await h1.gone; const n2 = await lentNow();
+          const h2 = helper(), a2 = await h2.ask({ sweep: true }, 2); await h2.gone; const n3 = await lentNow();
+          const h3 = helper(), a3 = await h3.ask({ text: '中é', secret: true }, 2), n4 = await lentNow();
+          h3.c.stdin.end(); await h3.gone; const n5 = await lentNow();
+          ok(gateOf(a1 && a1.ok) && n1 === 2 && n2 === 2 && gateOf(a2 && a2.bye) && verdictOf(n3 === 0), `B-7baf: a helper killed outright leaves its ${n2} keys lent, and the next one gives them back (${n3} left)`, { a1, a2, n: [n1, n2, n3] });
+          ok(gateOf(a3 && a3.ok) && n4 === 2 && verdictOf(n5 === 0), `B-7baf: a helper whose hub is gone gives its keys back by itself (${n4} lent, ${n5} left)`, { a3, n: [n4, n5] });
           const mapAfter = async (ms) => { const t0 = Date.now(); let m = null; do { m = await keymap(); if (JSON.stringify(m) === JSON.stringify(map0)) break; await sleep(200); } while (Date.now() - t0 < ms); return m; };
           const map1 = await mapAfter(8000);
           ok(gateOf(map1) && verdictOf(JSON.stringify(map1) === JSON.stringify(map0)), 'B-7baf: after them all the display\'s keyboard map is what it was: no key left bound', map1 && Object.keys(map1).filter((k) => JSON.stringify(map1[k]) !== JSON.stringify(map0[k])));

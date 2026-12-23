@@ -668,6 +668,9 @@ const SHARED = new Set(['src/agentd/durable-file.js' /* B-93e7: THE device's one
   // minting / input-backend probe ladder / the acts — node builtins + desktop-display; the
   // traversal itself is a bounded SUBPROCESS (src/window-targets-helper.py), never in-process
   'src/window-targets.js',
+  // B-7baf: the keys a typed text borrows on one display — node builtins only; the map is read and changed by a bounded
+  // SUBPROCESS (src/window-typist-helper.py), never in-process
+  'src/window-typist.js',
   // THE SHARED CLI-CONFIG APPLIER (design-harness-settings §6): fs/path/os only — the CAS JSON
   // writer, the comment-preserving TOML setter, applyConfigPlan/readConfigPlan, the receipt codec.
   // Its FILE TEXT is embedded into the shipped remote helper, so it may never reach up into ORCH.

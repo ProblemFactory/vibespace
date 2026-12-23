@@ -54,6 +54,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const display = require('./desktop-display');
+const typist = require('./window-typist');   // B-7baf: the keys a text borrows
 
 const HELPER_FILE = 'window-targets-helper.py';
 const HELPER_PATH = path.join(__dirname, HELPER_FILE);
@@ -624,6 +625,34 @@ function firstNonAscii(text) {
   return null;
 }
 const typeTimeoutMs = (n) => 5000 + 2 * TYPE_DELAY_MS * Math.max(0, Number(n) || 0);
+/**
+ * B-7baf (主开发 r16076): ONE text → key presses, whatever the display's keyboard map lacks. A plain ASCII text is ONE xdotool
+ * run, as before. Any other text is typed AFTER the characters the map lacks were bound to empty keys (src/window-typist.js:
+ * xdotool's own way binds and blanks one key per character within 3 ms, and a window that is later loses it). `run(part, first)`
+ * = one xdotool run over a part of the text. → `{r, keys, why?, broke?, end}`: `r` = the last run's result · `keys` = null
+ * (plain) | 'bound-first' | 'one-by-one' (this machine cannot bind first, `why` says what it lacks: xdotool's own way) ·
+ * `at` = the characters typed by the runs that ended well ·
+ * `broke` = the text did not land as typed though every run ended well (the map was replaced meanwhile, or the helper died) ·
+ * `end()` gives the borrowed keys back: owed on EVERY path, and after a killed run only once the release pass is over (it
+ * finds a held key by its character).
+ */
+async function typeOut({ s, xenv, python, secret = false, signal = null, run }) {
+  if (!firstNonAscii(s)) return { r: await run(s, true), at: 0, keys: null, end: async () => {} };
+  const job = await typist.open({ text: s, xenv, python, secret });
+  if (!job.ok) return { r: await run(s, true), at: 0, keys: 'one-by-one', why: job.why, end: async () => {} };
+  const chars = [...s], out = { r: null, at: 0, keys: 'bound-first', end: job.end };
+  for (let b = job; ;) {
+    if (signal && signal.aborted) { out.r = { err: new Error('cancelled'), cancelled: true, killed: true }; return out; }   // between two batches nothing runs that could be killed
+    out.r = await run(chars.slice(out.at, b.upto).join(''), out.at === 0);
+    if (out.r.err) return out;
+    out.at = b.upto;
+    if (out.at >= chars.length) break;
+    b = await job.next();
+    if (!b.ok) { out.broke = true; return out; }
+  }
+  out.broke = !(await job.end()).ok;
+  return out;
+}
 /** B-f18a ③: the stderr lines a refusal may quote — xdotool's own messages, measured 2026-10-03 on xdotool 3 (no display,
  *  a C locale under a multi-byte text). Anything else is withheld and counted: a tracing wrapper (`set -x`) or a binary
  *  posing as xdotool on PATH can print its argv — the typed text — back, and the refusal is not where the text goes. */
@@ -657,12 +686,16 @@ async function injectType({ bins, xenv, text, replace = false, focus = null, win
   const wide = firstNonAscii(s);
   const loc = wide ? await display.utf8LocaleEnv(xenv, { bins }) : { ok: true, env: xenv };
   if (!loc.ok) return refuse('no_utf8_locale', `the text holds ${JSON.stringify(wide.ch)} (U+${wide.cp.toString(16).toUpperCase().padStart(4, '0')}, character ${wide.n}), and xdotool can type a non-ASCII character only through a UTF-8 locale — none loads on this machine (tried ${loc.tried.join(', ')}: ${loc.why}); nothing was typed`);
-  const r = await runInject(bins.xdotool, [...move, ...focusArgs(window), ...(replace ? ['key', '--clearmodifiers', 'ctrl+a'] : []), 'type', '--clearmodifiers', '--delay', String(d), '--', s], { env: loc.env, timeout: tmo, signal });
-  if (r.killed) return afterKill(r, { what: `typing ${s.length} character(s)`, timeout: tmo, bins, xenv, keysyms: keysymsOfText(s, { replace }), python });
+  const lead = [...move, ...focusArgs(window), ...(replace ? ['key', '--clearmodifiers', 'ctrl+a'] : [])];
+  const t = await typeOut({ s, xenv, python, signal, run: (part, first) => runInject(bins.xdotool, [...(first ? lead : []), 'type', '--clearmodifiers', '--delay', String(d), '--', part], { env: loc.env, timeout: tmo, signal }) });
+  const r = t.r;
+  if (r.killed) { const k = await afterKill(r, { what: `typing ${s.length} character(s)`, timeout: tmo, bins, xenv, keysyms: keysymsOfText(s, { replace }), python }); await t.end(); return k; }
+  await t.end();
   // a type xdotool gave up on AFTER it started may have typed what came before the failure (`partial`); its own message
   // is the why — never the command line, which holds the text (the audit records a length, never the text)
-  if (r.err) return refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ` to start: ${String(r.err.code || r.err.message).split('\n')[0]}` : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)} — what it typed before the failure may already be in the window`}`, r.spawnFailed ? {} : { partial: true });
-  return { ok: true, did: { verb: 'type', by: 'inject', chars: s.length, backend: 'xtest' } };
+  if (r.err) return refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ` to start: ${String(r.err.code || r.err.message).split('\n')[0]}` : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)} — what it typed before the failure may already be in the window`}`, r.spawnFailed && !t.at ? {} : { partial: true });
+  if (t.broke) return refuse('inject_failed', 'the display\'s keyboard map was changed while the text was typed (a viewer opened, or somebody composed text there) — part of it may be missing or wrong in the window: read the field, and clear it before you type it again', { partial: true });
+  return { ok: true, did: { verb: 'type', by: 'inject', chars: s.length, backend: 'xtest', ...(t.keys ? { keys: t.keys } : {}) }, ...(t.keys === 'one-by-one' ? { note: `characters this keyboard map lacks were typed one key at a time (${t.why}): a slow window can lose one of them — read the field back` } : {}) };
 }
 /** B-47aa U1 (主开发 r6159 (A), (B), (D)) — A VAULT VALUE TYPED AS KEYS into whatever holds the focus on OUR display: the person's
  *  own press on the window's fill panel. The text goes to xdotool on ITS STDIN (`type --file -`), never in its argument list
@@ -682,14 +715,18 @@ async function injectTypeStdin({ bins, xenv, text, focus = null, window = null, 
   const wide = firstNonAscii(s);
   const loc = wide ? await display.utf8LocaleEnv(xenv, { bins }) : { ok: true, env: xenv };
   if (!loc.ok) return refuse('no_utf8_locale', 'the value holds a character xdotool can type only through a UTF-8 locale, and none loads on this machine — nothing was typed');
-  const r = await runInject(bins.xdotool, [...move, ...focusArgs(window), 'type', '--clearmodifiers', '--delay', String(d), '--file', '-'], { env: loc.env, timeout: tmo, signal, stdinText: s });
+  const t = await typeOut({ s, xenv, python, secret: true, signal, run: (part, first) => runInject(bins.xdotool, [...(first ? [...move, ...focusArgs(window)] : []), 'type', '--clearmodifiers', '--delay', String(d), '--file', '-'], { env: loc.env, timeout: tmo, signal, stdinText: part }) });
+  const r = t.r;
   if (r.killed) {
     await afterKill(r, { what: 'typing a value', timeout: tmo, bins, xenv, keysyms: keysymsOfText(s, { replace: false }), python, argvModsOnly: true });   // the release pass SETTLES before the answer
+    await t.end();   // B-7baf: the borrowed keys go back only once nothing is held (a held key is found by its character)
     // r6256 (3): a killed typing's answer carries NOTHING derived from the value — not its bound (it grows with the length), not
     // the release's count (the value's own keys), not afterKill's words: one fixed refusal, the same however long the value
     return { ...refuse('inject_failed', r.cancelled ? 'the typing was cancelled part-way — whatever it had pressed was released' : 'the typing was stopped part-way — whatever it had pressed was released'), partial: true, ...(r.cancelled ? { cancelled: true } : {}) };
   }
-  if (r.err) return { ...refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ' to start' : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)}`}`), partial: !r.spawnFailed };
+  await t.end();
+  if (t.broke) return { ...refuse('inject_failed', 'the typing was stopped part-way — whatever it had pressed was released'), partial: true };   // the same words: never which characters the value holds
+  if (r.err) return { ...refuse('inject_failed', `xdotool type failed${r.spawnFailed ? ' to start' : ` (exit ${r.err.code}): ${xdoStderr(r.stderr).slice(0, 200)}`}`), partial: !r.spawnFailed || t.at > 0 };
   return { ok: true, did: { verb: 'type', by: 'inject', backend: 'xtest', road: 'stdin' } };
 }
 /** The display's size as X states it (`xdotool getdisplaygeometry`) — `{ok, w, h}`; a point beyond it cannot be clicked. */

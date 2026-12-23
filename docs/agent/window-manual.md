@@ -153,7 +153,7 @@ vibespace-window text <handle> @e7 [--max-bytes N]   one node's whole text (boun
 vibespace-window screenshot <handle> [--out <file.png>]
 vibespace-window click <handle> @e7 [--action <name>]
 vibespace-window click <handle> --at <x>,<y> [--button 1|2|3]
-vibespace-window type <handle> "text" [@e7] [--replace]
+vibespace-window type <handle> "text" [@e7] [--replace]       as keys: ok = sent, not read back
 vibespace-window key <handle> <chord>          ctrl+s, alt+F4, Return, Tab, …
 vibespace-window scroll <handle> up|down|left|right [--by N] [--at <x>,<y>]
                                                the mouse wheel: N notches (1–20, default 3) at a pixel of
@@ -358,6 +358,18 @@ text (Chinese, accented letters) typed as keys needs a UTF-8 locale on the
 machine; where none exists the type is refused **`no_utf8_locale`** — it names
 the first such character and **nothing was typed**: type the ASCII part, or
 use `type @ref` on a field with a text interface (the tree takes any text).
+
+Text typed as keys is **sent, not read back**: `ok` says every key was pressed
+on the display, not that the window took it. Read the field afterwards (a
+snapshot, or a screenshot in pixel mode) before you go on, above all when the text
+holds characters that are not on a US keyboard (Chinese, accents, typographic
+quotes). Those are put on spare keys of the display before the typing starts, so
+a window that is a moment late still gets them. Two answers name what can go
+wrong: a **note** that they «were typed one key at a time» (this machine cannot
+prepare them first: a slow window can lose one), and **`inject_failed`** with
+«the display's keyboard map was changed while the text was typed» (somebody
+opened a viewer or composed text there): part of it may be missing or wrong —
+read the field, and clear it before you type it again.
 
 ### `key` and `click --at` — injection, and the honest rule
 
