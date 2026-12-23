@@ -171,6 +171,8 @@ const markOf = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { retur
 const NO_END_ROAD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '  endChildThen(() => process.exit(1));\n', '  process.exit(1);\n', 'the boot catch without its end road'), 'no-end-road');
 // …and one that tells this window's own permission once the resume landed, whosever run it is (B-a69b)
 const NO_MODE_GUARD = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, '  if (!asItRuns) meta.permissionMode = permissionMode;', '  meta.permissionMode = permissionMode;', 'the mode of a run gone back into'), 'no-mode-guard');
+// …and one that takes the window's own mode for that run's
+const AS_OURS = MK.write('data/bin/codex-chat-wrapper.js', anchored(WSRC, 'let currentPermission = asItRuns ? NOT_READ : ', 'let currentPermission = ', 'a run nobody read under this window\'s own mode'), 'as-ours');
 const legs = await Promise.all([
   // ② a resume answered after the (shortened) start deadline still lands; the loading record says the file's bytes
   (async () => {
@@ -261,7 +263,7 @@ const legs = await Promise.all([
   // ⑬ B-a69b: back into a run that stands (the adapter's own marks), a message sent; the same after a person set a mode; CONTROL: a resume of our own; RED: the
   // first again, over the copy. What the window is TOLD is read from the records after the landed resume, and from the side file written after them (the one the
   // start writes already holds the thread, and no mode yet)
-  ...[[true, null], [true, 'yolo'], [false, null], [true, null, NO_MODE_GUARD]].map(([asItRuns, mode, wrapper]) => (async () => {
+  ...[[true, null], [true, 'yolo'], [false, null], [true, null, NO_MODE_GUARD], [true, null, AS_OURS]].map(([asItRuns, mode, wrapper]) => (async () => {
     const own = new (require(path.join(REPO, 'src/adapters/codex.js')).CodexAdapter)({ codexCmd: 'codex' }).buildSessionArgs({ mode: 'chat', cwd: TMP, resumeId: 'th-old', permissionMode: 'read-only', model: 'gpt-x', effort: 'high', outputStyle: 'friendly', sessionName: 'A name', asItRuns }).env;
     const r = runWrapper({ ...(wrapper ? { wrapper } : {}), env: { ...own, CODEX_WEBUI_CWD: TMP, CX_RESUME: 'hold', CX_HOLD_MS: '0' } }), asked = (m) => (r.rpc().find((x) => x.method === m) || {}).params || null;
     const told = () => { const all = r.records(), at = all.findIndex((x) => x.type === 'event_msg' && x.payload && x.payload.type === '_resume_loading' && x.payload.state === 'loaded'); return at < 0 ? [] : all.slice(at).filter((x) => x.type === 'session_meta' || x.type === 'wrapper_meta').map((x) => `${x.type} ${x.payload.permissionMode || '-'}`); };
@@ -273,7 +275,7 @@ const legs = await Promise.all([
       told: [...new Set(told())].join(', '), side: laid() > was ? String(JSON.parse(fs.readFileSync(side, 'utf8')).permissionMode) : 'never written after it' }; r.stop(); await r.exit; return out;
   })()),
 ]);
-const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked, termRung, noEndRoad, asRuns, asRunsSet, asOurs, asRunsRed] = legs;
+const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady, exclOn, exclListed, exclOld, exclNone, v0999, v0200, v100, vTwo, vGarbage, vTagged, vTaggedThenLater, forked, termRung, noEndRoad, asRuns, asRunsSet, asOurs, asRunsRed, asRunsOurs] = legs;
 {
   const loading = late.loads.find((l) => l.state === 'loading'), landed = late.loads.find((l) => l.state === 'loaded');
   // a value of ours in a request: what the run would be made to run with from then on
@@ -281,18 +283,21 @@ const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady
   ok(asRuns.mark === '1' && !!asRuns.resume && !!asRuns.turn && names(asRuns.resume) === '' && names(asRuns.turn) === '' && asRuns.resume.model === undefined && asRuns.own === '' && asRuns.told === 'session_meta -, wrapper_meta -' && asRuns.side === '',
     '⑬ B-a69b, BACK INTO A RUN THAT STANDS: neither the resume nor a turn carries an approval, a sandbox, a name, a style, a model or an effort of this window\'s, and no permission is told as the run\'s own, by no record after the landed resume and not in the side file (a read-only run is not widened by the next message)', asRuns);
   ok(asRunsRed.told === 'session_meta default, wrapper_meta default' && asRunsRed.side === 'default', '⑬ RED (the mode set from the resume\'s reply whosever run it is, a copy): the window was told a permission of its own as that run\'s, at every attach', asRunsRed);
+  ok(names(asRunsOurs.resume) === 'approvalPolicy sandbox' && names(asRunsOurs.turn) === 'approvalPolicy sandboxPolicy', '⑬ RED (this window\'s mode taken for that run\'s, a copy): the resume and the turn put it on that run', asRunsOurs);
   ok(names(asRunsSet.resume) === '' && names(asRunsSet.turn) === 'approvalPolicy sandboxPolicy' && asRunsSet.turn.approvalPolicy === 'never' && asRunsSet.turn.sandboxPolicy.type === 'dangerFullAccess' && asRunsSet.told === 'session_meta -, wrapper_meta -, wrapper_meta yolo' && asRunsSet.side === 'yolo',
     '⑬ …until a person sets a permission in that window: it goes with the next turn, and is told', asRunsSet);
   ok(asOurs.mark === '' && names(asOurs.resume) === 'approvalPolicy sandbox config personality' && names(asOurs.turn) === 'approvalPolicy sandboxPolicy personality effort' && asOurs.resume.model === 'gpt-x' && asOurs.told === 'session_meta read-only, wrapper_meta read-only' && asOurs.side === 'read-only',
     '⑬ CONTROL: a resume of our own carries them all, as at the release', asOurs);
   // …and the restart a «Run now» that ends the turn makes: its new app-server resumes the thread by the same rule (the wrapper's own function, up to that ask)
-  const GO0 = WSRC.indexOf('async function jumpRestartGo(r) {'), GO = WSRC.slice(GO0, WSRC.indexOf('\n}\n', GO0) + 2), GUARDED = '...(asItRuns ? {} : { approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox })';
-  const resumesBy = async (text, asItRuns) => {
-    let sent = null; const own = { asItRuns, shuttingDown: false, lineParts: [], lineLen: 0, lineOver: false, startChild() { }, persistMeta() { }, clientInfo: {}, notify() { }, baseCwd: '/p', currentPermission: { approvalPolicy: 'never', sandbox: 'danger-full-access' }, meta: { threadId: 'th-old' }, personality: '', model: '',
+  const GO0 = WSRC.indexOf('async function jumpRestartGo(r) {'), GO = WSRC.slice(GO0, WSRC.indexOf('\n}\n', GO0) + 2), lineOf = (head) => { const at = WSRC.indexOf(head); return WSRC.slice(at, WSRC.indexOf('\n', at)); }, FIRST = lineOf('let currentPermission = ');
+  // what the window begins with, by the wrapper's own line, over a mode of its own that writes everywhere
+  const begunWith = (line, asItRuns) => new Function('asItRuns', 'withToolsPick', 'resolvePermissionMode', 'permissionMode', `${lineOf('const NOT_READ = ')}\n${line}\nreturn currentPermission;`)(asItRuns, (p) => p, () => ({ approvalPolicy: 'never', sandbox: 'danger-full-access' }), '');
+  const resumesBy = async (currentPermission) => {
+    let sent = null; const own = { shuttingDown: false, lineParts: [], lineLen: 0, lineOver: false, startChild() { }, persistMeta() { }, clientInfo: {}, notify() { }, baseCwd: '/p', currentPermission, jumpRestartHold: null, threadPolicy: null, threadStyle: '', meta: { threadId: 'th-old' }, personality: '', model: '',
       asksExcludeTurns: () => false, restartWatch: false, restartTurnCount: 0, restartTurnIds: [], restartCid: '', JUMP_RESTART_BOUND_MS: 1, request: async (m, p) => { if (m === 'thread/resume') { sent = p; throw new Error('seen'); } return {}; } };
-    await new Function('own', `with (own) { return ${text}; }`)(own)({ old: null, entry: null }).catch(() => { }); return sent && Object.keys(sent).join(' ');
+    await new Function('own', `with (own) { return ${GO}; }`)(own)({ old: null, entry: null }).catch(() => { }); return sent && Object.keys(JSON.parse(JSON.stringify(sent))).join(' ');   // as it goes out: JSON leaves out what is not said
   };
-  const again = [await resumesBy(GO, true), await resumesBy(GO, false), await resumesBy(anchored(GO, GUARDED, 'approvalPolicy: currentPermission.approvalPolicy, sandbox: currentPermission.sandbox', 'the restart asks nothing'), true)];
+  const again = [await resumesBy(begunWith(FIRST, true)), await resumesBy(begunWith(FIRST, false)), await resumesBy(begunWith(anchored(FIRST, 'asItRuns ? NOT_READ : ', '', 'the restart asks nothing'), true))];
   ok(again.join(' | ') === 'cwd threadId | cwd approvalPolicy sandbox threadId | cwd approvalPolicy sandbox threadId', '⑬ …and a restart of the app-server inside such a window resumes the thread with no approval and no sandbox of its own; in a window of ours with both, as before. RED (a copy): with both', again);
   ok(!!landed && landed.ms >= 1100 && late.failed.length === 0, `② NO DEADLINE OF OURS: a resume answered after 1.2 s lands although the start's deadline is 0.3 s here (landed after ${landed && landed.ms} ms, no error line)`, late);
   const sized = late.loads.filter((l) => l.state === 'loading');

@@ -175,7 +175,7 @@ console.log('§2 THE STOP WORDING — the bookkeeping calls, then at most one sh
   const ar = read('src/agent-routes.js');
   ok('the stop-check route answers through the ONE function (claude\'s Stop hook and codex\'s wrapper both read its `reason`)', gateOf(/res\.json\(\{ block: true, reason: stopNudgeReason\(T, extra\) \}\);/.test(ar)) && (ar.match(/VibeSpace bookkeeping before you stop/g) || []).length === 1);
   ok('the hook forwards `reason` verbatim (no second wording in the shipped hook)', gateOf(/decision: 'block', reason: d\.reason/.test(read('data/bin/vibespace-hook.mjs'))) && !read('data/bin/vibespace-hook.mjs').includes(RS.NOTE_MARKER));
-  ok('codex wraps the same reason in <vibespace-reminder> — which §1 classifies as the status note', verdictOf(/beginTurn\('<vibespace-reminder>' \+ d\.reason \+ '<\/vibespace-reminder>', \[\], ''\)/.test(read('data/bin/codex-chat-wrapper.js'))));
+  ok('codex wraps the same reason in <vibespace-reminder> — which §1 classifies as the status note', verdictOf(/beginTurn\('<vibespace-reminder>' \+ d\.reason \+ '<\/vibespace-reminder>', \[\], ''[,)]/.test(read('data/bin/codex-chat-wrapper.js'))));
   ok('the status manual tells the agent the same (answer with the calls, never restate)', verdictOf(/do not restate your\s+answer/.test(read('docs/agent/status-manual.md'))));
 }
 

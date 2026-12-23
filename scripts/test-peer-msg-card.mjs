@@ -333,7 +333,7 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
   // so; on the queued path nothing is committed yet and ours claims first, and
   // a STEERED notification's commit twin only lands at the next turn boundary.
   check('…and each path declares whether the app-server had already committed the message (idle=true after turn/start, queued=false)',
-    gateOf(/recordPeerMessage\(true, await startPeerTurn\(text\)\);/.test(w)) && verdictOf(/clientUserMessageId: cid,\n\s*\}, 30000\);\n\s*recordPeerMessage\(false, cid\);/.test(w)));
+    gateOf(/recordPeerMessage\(true, await startPeerTurn\(text, as\)\);/.test(w)) && verdictOf(/clientUserMessageId: cid,\n\s*\}, 30000\);\n\s*recordPeerMessage\(false, cid\);/.test(w)));
   // ROUND 3: the QUEUED copy also carries the submission id the app-server
   // already minted for it (`webui_queue_id`, the second-class identity an
   // inherited bubble uses — it joins the strip row and does NOT suppress the
@@ -343,7 +343,7 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
   // start carries one too (B-437e unit 3a): the program's item names it, and so
   // the turn the message went into is known, wherever the program put it.
   check('…and the QUEUED peer copy carries the app-server cid as its identity, the idle one the id its turn was started under',
-    gateOf(/\.\.\.\(queueCid \? \{ webui_queue_id: queueCid \} : \{\}\),/.test(w)) && gateOf(/recordPeerMessage\(false, cid\);/.test(w)) && verdictOf(/async function startPeerTurn\(text\) \{\n\s*const cid = `peer-\$\{process\.pid\}-\$\{nextId\+\+\}`;\n\s*noteRecordedUserCid\(cid\);\n\s*await startTurn\(text, \[\], cid\);\n\s*return cid;/.test(w)));
+    gateOf(/\.\.\.\(queueCid \? \{ webui_queue_id: queueCid \} : \{\}\),/.test(w)) && gateOf(/recordPeerMessage\(false, cid\);/.test(w)) && verdictOf(/async function startPeerTurn\(text, as\) \{\n\s*const cid = `peer-\$\{process\.pid\}-\$\{nextId\+\+\}`;\n\s*noteRecordedUserCid\(cid\);\n\s*await startTurn\(text, \[\], cid, as\);\n\s*return cid;/.test(w)));
   {
     const users = new CodexMessageManager('cx-r3').convertHistory([
       { timestamp: T(1), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: BW_FRAME }], webui_peer: { name: 'beta', body: 'done' }, webui_queue_id: 'peer-1' } },
