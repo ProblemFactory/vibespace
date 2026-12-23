@@ -496,6 +496,15 @@ console.log('⑪ red controls (mutant copies)');
   const rb = await Db.call('GET', '/api/agent/exit', null, Db.w.J.tokens.j4);
   ok(!(rb.status === 409 && rb.j.code === 'owner_not_running'), 'CONTROL (b): without the pending-fork rule D\'s job is lent the fork — the ⑨ fork leg goes red', rb);
   await Db.close();
+  // row B-34bd: the job's conversation went on under another id, and the old one is opened again beside it: the door lends the one that went on, and the manager runs for it;
+  // while the Task Groups cannot be read nobody knows which one it is, and the door says so
+  { const GH = require(path.join(REPO, 'src/server/groups-hold.js')), A2 = { mode: 'only', who: [{ kind: 'session', id: 'claude:A2' }] };
+    const wentOn = async (routes) => { const X = await doorLegs(routes), t1 = X.w.J.tokens.j1, list = async () => { const r = await X.call('GET', '/api/agent/exit', null, t1); return `${r.status} ${r.j.code || (r.j.exits || []).length}`; };
+      X.w.sessions.get('wa').claudeSessionId = 'A2'; X.w.sessions.set('wa2', { name: 'the old id, opened again', backend: 'claude', claudeSessionId: 'A', cwd: PROJ_A, agentToken: 'vsst_A2' }); await X.w.grant({ use: A2, run: A2 });
+      try { GH.setOwnerNow((cid) => (cid === 'A' ? 'A2' : cid)); const l = await list(), r = await X.call('POST', '/api/agent/exit/run', { machine: 'Macbook', cmd: 'id' }, t1); GH.setOwnerNow(() => null); GH.setHeld(() => true); return [l, r.status === 200 ? 'ran' : 'refused', await list()].join(' | '); } finally { GH.setHeld(null); GH.setOwnerNow(null); await X.close(); } };
+    const isNow = await wentOn(ROUTES), byId = await wentOn(M.write('src/server/exit-routes.js', anchored(routesSrc, "const cid = require('./groups-hold.js').ownerNow(job),", 'const cid = PRINCIPAL.ownerConversationOf(job),', 'the-kept-id'), 'thekeptid')), silent = await wentOn(M.write('src/server/exit-routes.js', anchored(routesSrc, '  if (unread) { res.status(unread.status).json({ error: unread.error, code: unread.code }); return null; }\n', '', 'says-nothing'), 'saysnothing'));
+    ok(isNow === '200 1 | ran | 503 unavailable', 'row B-34bd: a job whose conversation\'s id changed lists and uses the machine by the name that one has now, also where its old id runs again; while that is not known the door says so (503)', isNow);
+    ok(byId === '200 0 | refused | 503 unavailable' && silent === '200 1 | ran | 409 job_no_owner', 'CONTROL (row B-34bd): a door that goes by the id the job keeps lends it the old id opened again, which may nothing; one that says nothing tells the job that it belongs to no conversation', { byId, silent }); }
   const proxySrc = fs.readFileSync(path.join(REPO, 'src/exit-proxy.js'), 'utf8');
   // (c) the job's liveness cut
   const noLive = anchored(proxySrc, '  _jobLive(jobId) { try {', '  _jobLive(jobId) { return true; try {', 'no-live');   // the engine\'s «over» never heard

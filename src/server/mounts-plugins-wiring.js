@@ -90,6 +90,17 @@ const stoppedOwnerTasks = (tasks, cid, owner = null) => {
   if (where && where.keptPaused) Object.defineProperty(ids, 'keptPaused', { value: true, enumerable: false });   // r12518 A1: …because discovery is paused — said so
   return ids;
 };
+/** A BROWSER KEY → THE KEYS ITS CONVERSATION ANSWERS TO (lane grants-unify; the browser keeper's reader): the live session carrying it, else the conversation its binding
+ *  holds. Row B-34bd (主开发 r16197 (e)): THAT ONE BY WHAT IT IS CALLED NOW. A key keeps the id its conversation had when it was bound, and the rows of the list follow an id
+ *  change: judged by the old id, the browser a stopped conversation left open was let go. The time of the binding tells it from the old id opened again (groups-hold ownerNow).
+ *  While the Task Groups are held unread that name is not known: the kept id is asked, and `unread` says that a «no» by it is no answer. → { keys, live, unread? } */
+const conversationKeysIn = (activeSessions, bindings) => (bk) => {
+  for (const [id, x] of activeSessions) if (x && x._browserKey === bk) { const cid = require('../claude-lock-capture.js').addressableId(x); return { keys: cid ? [String(cid), `webui:${id}`] : [`webui:${id}`], live: true }; }
+  let b = null; try { b = bindings ? bindings.bindingOf(bk) : null; } catch { b = null; }
+  if (!b) return { keys: [], live: false };
+  const now = require('./groups-hold.js').ownerNow({ owner: { conversation: { id: b.conversationId }, madeAt: b.at } });
+  return { keys: [now || b.conversationId], live: false, ...(now ? {} : { unread: true }) };
+};
 const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: the no-vault credential doors' ONE person check (the mount config door too)
 
 /** 主开发 r9806 / r9809 (B-1279): THE HUB's ONE BROWSER SOCKET BASE. Where a driver socket root would pass the driver's 103 bytes the
@@ -1656,11 +1667,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // lane grants-unify: "Who can use it" names a conversation by its CONVERSATION id in the ONE grants store — a browser
       // key → the keys its conversation answers to (the live session carrying it: its own id, a pending fork's webui key;
       // stopped: the id its binding holds), and a conversation → its browser key (the panel speaks keys)
-      conversationKeysForKey: (bk) => {
-        for (const [id, x] of activeSessions) if (x && x._browserKey === bk) { const cid = require('../claude-lock-capture.js').addressableId(x); return { keys: cid ? [String(cid), `webui:${id}`] : [`webui:${id}`], live: true }; }
-        let cid = ''; try { cid = grantBindings ? grantBindings.conversationOf(bk) || '' : ''; } catch { cid = ''; }
-        return { keys: cid ? [cid] : [], live: false };
-      },
+      conversationKeysForKey: conversationKeysIn(activeSessions, grantBindings),
       browserKeyForConversation: (cid) => {
         for (const [id, x] of activeSessions) { if (!x || !x._browserKey) continue; const own = require('../claude-lock-capture.js').addressableId(x); if ((own && String(own) === cid) || `webui:${id}` === cid) return x._browserKey; }
         try { return grantBindings ? grantBindings.lookup(cid) || null : null; } catch { return null; }
@@ -2151,4 +2158,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds, stoppedOwnerTasks, stoppedOwnerWhere, rcloneConfImport };
+module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, stoppedOwnerGroupIds, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, rcloneConfImport };

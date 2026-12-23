@@ -309,6 +309,10 @@ console.log('⑥ lane lg-group-parents: a child group uses what its parents are 
     ok(verdictOf(M2.admits([row([PONLY])], child).ok), 'CONTROL (d): a model that ignores «仅本组» admits the child — ⑥ «仅本组» would be red');
     const M3 = MZ.load('src/grant-model.js', editAnchor(src, EXC, '', "src/grant-model.js"), 'except-own-only');
     ok(verdictOf(M3.admits([row([{ kind: 'everyone' }], [P])], child).ok), 'CONTROL (e): an exception judged over own groups only lets the child escape «everyone except the parent» — ⑥ rule ③ would be red');
+    // row B-34bd: a waiting fork is judged by its SOURCE too, so facts kept for one source are never handed back for another
+    const forked = (m) => { const open = [row([{ kind: 'everyone' }], [{ kind: 'conversation', key: 'src-2' }])], f = { conversationKey: 'webui:f', forkPending: true, forkOf: 'src-1' }, kept = m.prepareFacts(f); return J([m.prepareFacts({ ...f }, kept) === kept, m.admits(open, kept).ok, m.admits(open, m.prepareFacts({ ...f, forkOf: 'src-2' }, kept)).ok]); };
+    const M6 = MZ.load('src/grant-model.js', anchored(src, ' && o.fo === f.forkOf', '', 'the-source-unread'), 'the-source-unread');
+    ok(forked(GM) === '[true,true,false]' && forked(M6) === '[true,true,true]', 'the kept facts of a waiting fork are answered again for the same source alone: with another one, which the row leaves out, it is left out (CONTROL: a sameness test without the source hands back the old facts, and it is admitted)', { now: forked(GM), red: forked(M6) });
     // the chain's cure (the U1fu read's should): the rule-④ guard — a model that lets the group-visibility door read the lineage
     // admits a child through its parent's visibility row (the leg «rule ④ holds IN THE MODEL» would be red)
     const G4 = "  const toInherited = row.door === 'group-visibility' ? null : F.inherited;";

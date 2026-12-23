@@ -500,11 +500,13 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
     for (const [sid, v] of Object.entries(readAll().byConversation)) if (v && KEY_RE.test(String(v.key || '')) && !out.has(String(v.key))) out.set(String(v.key), sid);
     return out;
   }
-  function conversationOf(key) {
+  function conversationOf(key) { const b = bindingOf(key); return b ? b.conversationId : ''; }
+  /** …and when it was bound (row B-34bd: that tells the conversation that went on under another id from the old id opened again) → { conversationId, at } | null */
+  function bindingOf(key) {
     const k = String(key || '');
-    if (!KEY_RE.test(k)) return '';
-    for (const [sid, v] of Object.entries(readAll().byConversation)) if (v && v.key === k) return sid;
-    return '';
+    if (!KEY_RE.test(k)) return null;
+    for (const [sid, v] of Object.entries(readAll().byConversation)) if (v && v.key === k) return { conversationId: sid, at: Number(v.at) || 0 };
+    return null;
   }
 
   /** r3054 (1): every bound key for a road that ENDS by «no binding names it» (the kept store's sweep) — a THROW when the file is
@@ -565,7 +567,7 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
   /** How many (session, conversation) implicit-fork announcements were journalled (r7). */
   function implicitForks() { return announced.size; }
 
-  return { record, lookup, conversationOf, conversationsByKey, keys, boundKeys, state, refusals, implicitForks, noteUnbound, conversationIdOf, bindableIdOf, keyDecidedFor, file, dir, MAX_BINDINGS,
+  return { record, lookup, conversationOf, bindingOf, conversationsByKey, keys, boundKeys, state, refusals, implicitForks, noteUnbound, conversationIdOf, bindableIdOf, keyDecidedFor, file, dir, MAX_BINDINGS,
     restoreFromNotes, heldFacts, recoveredFacts, landed: () => landedNow(file), judged: () => { const J = JUDGES.get(file); return J && J.done ? J.done : Promise.resolve(null); }, _hold: () => (HELD.get(file) || {}).hold || null, _rebuild: () => { const H = HELD.get(file); return H ? rebuildBindings(file, H, null) : Promise.resolve(false); } };   // r3585
 }
 

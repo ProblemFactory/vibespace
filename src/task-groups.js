@@ -3415,13 +3415,14 @@ class TaskGroupManager {
   _named(list) { return memberNames(list, this._nameOf()).list.filter(Boolean); }
 
   /** the repair reads its records off the loop: between its start and its end nothing moves a `webui:<id>` entry to the id its session got since (the
-   *  repair says which of those showed nobody). Whoever has to wait asks whenWhole: run now, or once the store reads again and the repair has ended */
+   *  repair says which of those showed nobody). Whoever has to wait asks whenWhole: run now, or once the store reads again and the repair has ended.
+   *  `first`: at a lift it runs among the id changes, before any listener is told (readAgain); `fn(true)` = that telling is still to come, it tells nobody itself */
   repairStarts() { this._repairOwes = this._repairOwes || []; this._repairMoved = this._repairMoved || []; }
   repairEnds() { const owed = this._repairOwes || []; this._repairOwes = null; this._repairMoved = null; for (const fn of owed) this.whenWhole(fn); }
-  whenWhole(fn) {
-    if (this._unread) { const off = this.onLift(() => { off(); this.whenWhole(fn); }); return false; }
+  whenWhole(fn, { first = false, untold = false } = {}) {
+    if (this._unread) { const off = this.onLift(Object.assign(() => { off(); this.whenWhole(fn, { first, untold: first }); }, { first })); return false; }
     if (this._repairOwes) { this._repairOwes.push(fn); return false; }
-    try { fn(); } catch (err) { console.warn(`[tasks] what waited for the Task Groups' lists failed (${(err && err.code) || 'an error'})`); }
+    try { fn(untold); } catch (err) { console.warn(`[tasks] what waited for the Task Groups' lists failed (${(err && err.code) || 'an error'})`); }
     return true;
   }
   isRepairing() { return !!this._repairOwes; }
@@ -3449,7 +3450,7 @@ class TaskGroupManager {
   }
 
   /** row B-34bd (主开发 r16098 (c)): of `jobs` (data/jobs.json's records) those whose owner is out of a group it was started in by the repair's own mark (`update`:
-   *  nobody pressed it) and in it by nothing else (its folder) → { jobs: [{ id, name, groups: [title] }], unread: how many could not be judged, a folder of
+   *  nobody pressed it) and in it by nothing else (its folder) → { jobs: [{ job: its record, groups: [title] }], unread: how many could not be judged, a folder of
    *  such a group being still unread }. Read from what stands: asked again it says the same */
   async jobsLeftOut(jobs) {
     const out = [], marked = new Map(), nameOf = this._nameOf(); let unread = 0;
@@ -3459,7 +3460,7 @@ class TaskGroupManager {
       if (!id || !into.some((g) => marked.has(g))) continue;
       const names = this.ownerNames([nameOf(id), ...Object.keys(this._state.later || {}).filter((k) => conversationOf(k) === id)], ownerSince(o)), from = into.filter((g) => marked.has(g) && names.some((k) => marked.get(g).has(conversationOf(k)))); if (!from.length) continue;
       const gs = await this.groupsForSessionDecided({ sessionKey: names[0], alsoKeys: names.slice(1), cwd: o.cwd || '', hostId: o.hostId || null, initialGroupIds: into }) || [], is = new Set(gs.map((g) => g.id)), groups = from.filter((g) => !is.has(g));
-      if (groups.length && gs.unread) unread++; else if (groups.length) out.push({ id: j.id, name: String(j.name || j.id).slice(0, 80), groups: groups.map((g) => String(this._state.tasks[g].title || g).slice(0, 80)) });
+      if (groups.length && gs.unread) unread++; else if (groups.length) out.push({ job: j, groups: groups.map((g) => String(this._state.tasks[g].title || g).slice(0, 80)) });
     }
     return { jobs: out, unread };
   }

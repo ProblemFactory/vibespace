@@ -2032,6 +2032,7 @@ function msgCaller(req, res) {
     if (!job) { const h = (jm && typeof jm.tokenHeldAnswer === 'function' ? jm.tokenHeldAnswer(token) : null); if (h) { res.status(h.status).json({ error: h.error, code: h.code }); return null; } res.status(401).json({ error: 'unknown job token', code: 'auth' }); return null; }   // B-f276 (r3230's table): jobs.json held ⇒ the hold by name
     const cid = (job.owner && job.owner.conversation && job.owner.conversation.id) || null;
     if (!cid) { res.status(409).json({ error: 'this job has no owner conversation to speak for — run vibespace-msg from a conversation', code: 'job-token' }); return null; }
+    const lost = require('./server/groups-hold.js').ownerUnread(job); if (lost) { res.status(lost.status).json({ error: lost.error, code: lost.code }); return null; }   // row B-34bd: whose groups it speaks by is not known just now: said, as the other doors say it, never «no groups»
     // the owner's LIVE session (if any) lends its Task Groups to reach; a job
     // whose owner is not running still posts into groups it already has
     let s = null, id = null; const now = require('./server/groups-hold.js').ownerNow(job);   // row B-34bd: what that conversation is called now (its message groups name it by `cid` still)

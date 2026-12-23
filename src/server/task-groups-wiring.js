@@ -44,8 +44,8 @@ function earlyIn(tasks) {
 }
 
 /** row B-34bd: a session of another machine is back under a new live name (boot-restore onReadopted): what was done to it before it had an id of its own follows
- *  it, once the groups are read */
-const readoptedIn = (tasks) => (was, id) => { tasks.whenWhole(() => { tasks.rekeyConversation(`webui:${was}`, `webui:${id}`).tell(); }); };
+ *  it, once the groups are read: at the lift of a hold among the id changes, first, so that no listener judges it by its new name before its membership has it */
+const readoptedIn = (tasks) => (was, id) => { tasks.whenWhole((untold) => { const r = tasks.rekeyConversation(`webui:${was}`, `webui:${id}`); if (!untold) r.tell(); }, { first: true }); };
 
 /** row B-34bd: A JOB'S OWNER as the doors ask it (groups-hold ownerNow) → the bare id its conversation has now, or null. While the store is held unread what an old id
  *  became is not known (it reads EMPTY then, and the old id would be lent as it is): sure is the very live session the job was made in, by its name here and its

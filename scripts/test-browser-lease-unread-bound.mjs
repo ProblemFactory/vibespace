@@ -613,11 +613,11 @@ try {
     ok(BSRC.includes('relay.viewers.size, [...relay.viewers.values()].filter((v) => !credentialView(v)).length') && BSRC.includes("send(viewer.ws, { type: 'page-note', paused: 'groups_unread_bound' })") && src('src/lib/browser-live-window.js').includes("case 'page-note': pageNote(m.permission || null, m.paused || null)"),
       'the bridge hands the keeper the PERSON\'s own viewers apart (no bearer, no agent sign-in), and tells a person\'s viewer joining a paused lease why its picture may stay dark (the bar\'s one-line note)');
     // (5) the conversation's keys read THROWS once — the tick's re-judge marks and keeps the lease, never ends it
-    const v5 = async (Kmod, tag) => {
+    const v5 = async (Kmod, tag, says = false) => {   // `says`: the read answers by another name and says that it is not known (row B-34bd), instead of a throw
       let throwKeys = false;
       const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
       const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => ({ PATH: '/nonexistent', HOME }), log: quiet, now, tickMs: 3600e3, install: false, taskIdsForKey,
-        conversationKeysForKey: (bk) => { if (throwKeys) throw new Error('the keys read threw'); return { keys: bk === KEY_X ? ['conv-a64x'] : [] }; } });
+        conversationKeysForKey: (bk) => { if (throwKeys && says) return { keys: ['conv-a64x-before'], live: false, unread: true }; if (throwKeys) throw new Error('the keys read threw'); return { keys: bk === KEY_X ? ['conv-a64x'] : [] }; } });
       k.createProfile({ label: 'Mixed browser' }, { id: 'bp-0000a644' }); const p = k.profile('bp-0000a644'); p.grantUse = rowAsRead(`${tag}-x`, p.id, [{ kind: 'group', id: G }, { kind: 'conversation', key: 'conv-a64x' }]);
       k._reg().leases.push({ profileId: p.id, browserKey: KEY_X, sessionId: null, targetId: null, since: clock, input: 'agent', viewers: 0, carrierLostAt: null });
       member(KEY_X, [G_OTHER]);   // readable, in no group of the row: the conversation key is what admits it
@@ -630,6 +630,9 @@ try {
     ok(r5.stands && r5.marked === 1, '(5) the conversation\'s keys read THROWS on a tick: the lease a conversation key admits STANDS, marked (not read), never ended', r5);
     const r5r = await v5(MC.load('src/server/browser-keeper.js', anchored(KSRC, '} catch { return { keys: own, unread: true }; } };', '} catch { return { keys: own, unread: false }; } };', 'the own key as the answer'), 'r8-keys'), 'keys-throw-red');
     ok(!r5r.stands, 'RED (a keys read that throws answers the own key alone): the tick ENDS a lease its conversation key admits — (5) reads it', r5r);
+    // row B-34bd (主开发 r16197 (e)): …and a reader that SAYS the name is not known (a stopped conversation's, while the Task Groups are held) is no «no» either
+    const r6 = await v5(K, 'keys-say', true), r6r = await v5(MC.load('src/server/browser-keeper.js', anchored(KSRC, 'unread: r.unread === true }; } catch', 'unread: false }; } catch', 'the name taken as known'), 'r8-keys-said'), 'keys-say-red', true);
+    ok(r6.stands && r6.marked === 1 && !r6r.stands, '(5) a conversation\'s keys answered as NOT KNOWN on a tick: the lease stands, marked; RED (the word unread): the tick ends it by a name the row does not have', { r6, r6r });
   }
 
   console.log('⑨ r9250 (2): THE CENSUS of every agent browser route — through a seam, or acting on no lease (printed)');

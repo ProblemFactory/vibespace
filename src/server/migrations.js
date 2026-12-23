@@ -149,7 +149,7 @@ const CLOAK_PLUGIN_WORDS = Object.freeze({
 // `tasks` (lane task-group-context) is the LIVE TaskGroupManager (or a getter): it holds data/task-groups.json in memory
 // and saves it whole, so the Context-table migration goes THROUGH it (`migrateContextRows`), the file only when there is
 // none (a suite).
-function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = null, channels = null, userTodos = null, desktopKeeper = null, browserKeeper = null, hosts = null, accounts = null, plugins = null, integrations = null, grants = null, note = null, tasks = null, usageHistory = null, settings = null,
+function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = null, channels = null, userTodos = null, desktopKeeper = null, browserKeeper = null, hosts = null, accounts = null, plugins = null, integrations = null, grants = null, note = null, tasks = null, jobsEngine = null, usageHistory = null, settings = null,
   // 2026-11-cloak-to-plugin's measured build (CLOAK_OLD.measured): a SEAM for the suites only — a suite cannot ship the 200 MB
   // Chromium whose SHA-256 the base install stamped, so it hands the facts of the small file it plants
   cloakMeasured = CLOAK_OLD.measured,
@@ -1276,8 +1276,8 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     if (!n) return 0;
     const store = liveTodos(); if (!store || typeof store.add !== 'function') return n;
     if (typeof store.idsWhere === 'function' && (store.idsWhere((i) => i.sessionKey === 'task-groups' && i.itemKey === JOBS_OUT_ITEM) || []).length) return n;
-    const head = { key: JOBS_OUT_WORDS.text, params: { n } }, rest = out.length - JOBS_OUT_SHOWN;
-    const lines = [{ key: JOBS_OUT_WORDS.why }, ...out.slice(0, JOBS_OUT_SHOWN).map((x) => ({ key: JOBS_OUT_WORDS.job, params: { job: x.name, group: x.groups.join(', ') } })), ...(rest > 0 ? [{ key: JOBS_OUT_WORDS.more, params: { n: rest } }] : []), { key: JOBS_OUT_WORDS.back }];
+    const head = { key: JOBS_OUT_WORDS.text, params: { n } }, rest = out.length - JOBS_OUT_SHOWN, called = JM.labelVia(typeof jobsEngine === 'function' ? jobsEngine() : null);   // a job's name as a person reads it: the engine's ONE accessor (belted), never the record's own; no engine: its id
+    const lines = [{ key: JOBS_OUT_WORDS.why }, ...out.slice(0, JOBS_OUT_SHOWN).map((x) => ({ key: JOBS_OUT_WORDS.job, params: { job: String(called(x.job) || x.job.id).slice(0, 80), group: x.groups.join(', ') } })), ...(rest > 0 ? [{ key: JOBS_OUT_WORDS.more, params: { n: rest } }] : []), { key: JOBS_OUT_WORDS.back }];
     store.add('task-groups', { origin: 'server', kind: 'notice', urgency: 'normal', by: 'system', sessionName: 'Task Groups', itemKey: JOBS_OUT_ITEM, text: jsFill(head), detail: lines.map(jsFill).join('\n'), i18n: { text: head, detail: lines, source: { key: i18nKey('Task Groups') } } });
     if (typeof store.persisted === 'function' && !(await store.persisted())) throw Object.assign(new Error('user-todos.json: the notice of the jobs that lost their group\'s access is in memory and not on disk yet — the next start looks again'), { code: 'EVSNOTONDISK' });
     return n;
