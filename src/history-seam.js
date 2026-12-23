@@ -17,24 +17,22 @@ function runKeyOf(rec) {
 }
 
 /** THE MESSAGE THE RECORDS BEGIN IN, or may: `n` = the records up to its LAST part among them. It goes on over records that are no part of any
- *  message (a call's result, a hook's, a notice), up to a part of another one; records of that kind before its first part are inside it too,
- *  unless a person's words are among them, which begin a turn (n 0; words sent while the agent works are an attachment, inside the turn). A line
- *  of another agent (`payload`) has no message to look for. `open` = no part of another message was met: it may go on past the records read.
- *  `whole` = open, and no person's words behind its last part: the records are that message alone, as far as it is written (the named exit:
- *  nothing is skipped, or a part still to come would be numbered as its first; the caller says it). */
+ *  message (a call's result, a hook's, a notice, a person's words: each was seen between two parts of one, 主开发 r16150), up to a part of another
+ *  one; records of that kind before its first part are inside it too. A line of another agent (`payload`) has no message to look for.
+ *  `open` = no part of another message was met: it may go on past the records read. `whole` = open, with a part among them: the records are that
+ *  message alone, as far as it is written (the named exit: nothing is skipped, or a part still to come would be numbered as its first; the
+ *  caller says it). */
 function leadingRun(records) {
   const list = Array.isArray(records) ? records : [];
   let n = 0, key = null, i = 0;
   for (; i < list.length; i++) {
     const k = runKeyOf(list[i]);
-    if (k ? key && k !== key : !key && (list[i]?.payload || isAsked(list[i]))) break;
+    if (k ? key && k !== key : !key && list[i]?.payload) break;
     if (k) { key = k; n = i + 1; }
   }
   const open = i === list.length;
-  return { n, key, whole: n > 0 && open && !list.slice(n).some(isAsked), open };
+  return { n, key, whole: n > 0 && open, open };
 }
-/** a person's words (a user record that answers no call; the CLI's own are marked `isMeta`) */
-const isAsked = (rec) => rec?.type === 'user' && !rec.isMeta && !toolResultIdsOf(rec).length;
 
 /** How many TRAILING records share the last record's run key (the downward read's end may cut a run that goes on below it). */
 function trailingRun(records) {

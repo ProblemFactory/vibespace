@@ -284,9 +284,10 @@ console.log('§2 the comparison judges what a person sees');
 
 console.log('§3 the witnesses — one range a class; E1\'s slab is RED on each (the red control), equal from line 0 with nothing far (the green)');
 const WITNESSES = [
-  { cls: 'a far result', S: A, from: A.mark.p2, to: A.mark.farResult, red: (d) => d.some((x) => x.kind === 'field' && x.field === 'status' && x.id === `${PREFIX}:t:toolu_e4a00000fa` && x.range === 'pending') },
+  // E1's slab leaves the message it begins in, or before, to the page above (a person's words do not end the look, r16150): a witness begins above another one
+  { cls: 'a far result', S: A, from: A.mark.r1, to: A.mark.farResult, red: (d) => d.some((x) => x.kind === 'field' && x.field === 'status' && x.id === `${PREFIX}:t:toolu_e4a00000fa` && x.range === 'pending') },
   { cls: 'a run longer than a range (E1\'s exit)', S: A, from: A.mark.longMid, to: A.mark.longMid + 8, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes('m:msg_e4a0000005')) },
-  { cls: 'a message id that recurs', S: A, from: A.mark.p4, to: A.L.length, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes('m:msg_e4a0000001')) },
+  { cls: 'a message id that recurs', S: A, from: A.mark.p3, to: A.L.length, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes('m:msg_e4a0000001')) },
   { cls: 'a key-less record (its id the hash of its bytes)', S: A, from: A.mark.keyless, to: A.mark.p2 + 1, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes(':h:')) },
   { cls: 'the 12-card look', S: B, from: B.mark.r1, to: B.mark.peer1, red: (d) => d.some((x) => x.kind === 'extra' && x.id === `${PREFIX}:u:${JSON.parse(B.L[B.mark.dedup]).uuid}`) },
   { cls: 'a peer\'s message id twice', S: B, from: B.mark.peer2 - 1, to: B.L.length, red: (d) => d.some((x) => x.kind === 'extra' && x.id === `${PREFIX}:u:${JSON.parse(B.L[B.mark.peer2]).uuid}`) },

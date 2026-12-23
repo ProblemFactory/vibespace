@@ -285,8 +285,8 @@ await leg('§4', async () => {
 
 console.log('§5 STILL RUNNING, THEN APPENDED (r10571 (d)): a call no line answers stays «running…»; a result appended later reaches the drawn card');
 await leg('§5', async () => {
-  const c = sceneA(), fp = write('e-running', c.recs), L0 = linesOf(fp);
-  const slab = await svc.gapSlabAt(ref, fp, c.mark.p2, L0.length, { prefix: PREFIX, results: true });
+  const c = sceneA(), fp = write('e-running', c.recs), L0 = linesOf(fp), from = c.mark.p2 - 3;   // the call before: a page leaves the message it begins in, or before, to the page above (a person's words do not end that look, r16150)
+  const slab = await svc.gapSlabAt(ref, fp, from, L0.length, { prefix: PREFIX, results: true });
   const run = cardOf(slab.messages, RUN), col = C.transcriptFolds(fp, 'claude', { kind: 'resultLines', ids: [RUN], from: 0 });
   ok(!!run && run.status === 'pending' && J(toolView(run)) === J(toolView(cardOf(wholeOf(fp), RUN))) && J(col.open) === J([RUN]),
     `a call no line of the file answers (the column scanned to the end: open ${J(col.open)}) is drawn «running…», as the whole conversion draws it`);
@@ -327,7 +327,7 @@ await leg('§5', async () => {
     `the drawn card is completed IN PLACE — as the whole conversion of the grown file draws it (${g.now._rawMsg.status}: «${g.now._rawMsg.content[0].output}»), its place, its mark and its opened part kept; another call's card untouched`, { now: toolView(g.now._rawMsg), whole: toolView(wrun) });
   const r2 = page(anchored(editText, 'if (msgIdx < 0) { this._editGapCard?.(id, fields); return; }', 'if (msgIdx < 0) return;', 'the release\'s edit'));
   ok(r2.now === r2.mine && r2.now._rawMsg.status === 'pending', `RED CONTROL — the release's page: an edit for a card outside the window's array is dropped; the drawn card stays «running…» (${r2.now._rawMsg.status})`);
-  const after = await svc.gapSlabAt(ref, fp, c.mark.p2, L0.length, { prefix: PREFIX, results: true });
+  const after = await svc.gapSlabAt(ref, fp, from, L0.length, { prefix: PREFIX, results: true });
   ok(J(toolView(cardOf(after.messages, RUN))) === J(toolView(wrun)), `the same page asked again draws it with its result (the column extended by the appended line: ${cardOf(after.messages, RUN) && cardOf(after.messages, RUN).status})`);
 });
 

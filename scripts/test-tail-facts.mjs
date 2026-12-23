@@ -191,16 +191,6 @@ const readerOver = (messages, buffer = '', { spanStart = 0 } = {}) => {
 };
 const answers = (sm) => ({ status: sm.chatStatus(), asks: sm.activePendingPermissions(), state: sm.taskState(), drawn: sm._all.map((m, i) => (m && (m.undelivered || m.unconfirmed) ? `${i}:${m.msgId}` : null)).filter(Boolean), records: sm._all.length, start: sm._residentStart });
 const same = (a, b) => J(a) === J(b);
-/** the tail beginning at every record of the conversation but its first: where the thin records of `thin` answer otherwise than the whole ones, and how many of the cuts skip records */
-const cutsOf = (thin) => {
-  const differ = []; let skipped = 0;
-  for (let d = 1; d < LONG; d++) {
-    const whole = CONV.slice(d), a = answers(readerOver(whole, RINGS.asks, { spanStart: 5000 })), b = answers(readerOver(thin(whole).list, RINGS.asks, { spanStart: 5000 }));
-    if (a.start && a.start.skipped) skipped++;
-    if (!same(a, b)) differ.push(d);
-  }
-  return { differ, skipped };
-};
 
 try {
   handsOf(CID);
@@ -231,7 +221,12 @@ try {
       'the second list says what it was written for: a model and its commands told by the stream, the ask answered in it, every handed message known, the steps of the task list', { status: odd.status, asks: Object.keys(odd.asks), drawn: odd.drawn, todos: odd.state.todos });
     const strange = JSON.parse('[null,5,"x",[1],{},{"type":"user","message":null},{"type":"assistant","message":{"content":[null,5,{"type":"tool_use"}]}}]'), odds = TF.thin(strange);
     ok(odds.list.length === strange.length && new Set(odds.list).size === strange.length && odds.list.every((x) => x && typeof x === 'object' && !Array.isArray(x)), 'a line that is no record (a null, a number, a word, a list) has an empty record in its place: the count stands');
-    const { differ: cutIn, skipped } = cutsOf(TF.thin);
+    const cutIn = []; let skipped = 0;
+    for (let d = 1; d < LONG; d++) {
+      const whole = CONV.slice(d), a = answers(readerOver(whole, RINGS.asks, { spanStart: 5000 })), b = answers(readerOver(TF.thin(whole).list, RINGS.asks, { spanStart: 5000 }));
+      if (a.start && a.start.skipped) skipped++;
+      if (!same(a, b)) cutIn.push(d);
+    }
     ok(cutIn.length === 0 && skipped > 0, `a tail that begins at any record of it: the same answers and the same first record (${skipped} of the cuts fall inside a message, whose records are left to the older page)`, cutIn);
     const thin = TF.thin(CONV);
     ok(thin.list.length === LONG && new Set(thin.list).size === LONG && thin.bytes > 0 && J(thin.list).length * 4 < J(CONV).length && !J(thin.list).includes(PAD.slice(0, 60)),
@@ -308,9 +303,6 @@ try {
       const first = firstOther(MC.load('src/tail-facts.js', anchored(TFSRC, from, to, what), `left-out-${x}`));
       ok(first !== null, `RED (${what}): an answer differs, first at ${first}`);
     });
-    // …and the one field only a tail that begins inside a message asks: from the answer of its call, and from the note after it
-    const mark = anchored(TFSRC, '    if (m.isMeta) t.isMeta = true;', '', 'the mark on the CLI\'s own words'), unmarked = cutsOf(MC.load('src/tail-facts.js', mark, 'left-out-mark').thin).differ;
-    ok(J(unmarked) === J([LONG - 4, LONG - 3]), `RED (the mark on the CLI's own words): a tail that begins between two parts of a message has another first record (${unmarked.length} of the cuts)`, unmarked);
   }
 
   console.log('§4 a load, ten re-attaches and ten refreshes of Properties: one read of the tail');

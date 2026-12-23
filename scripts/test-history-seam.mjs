@@ -10,8 +10,9 @@
 //   §3 PARITY: the resident + every older slab = the whole conversion, by id and in order, with a message cut at the tail's bound AND at
 //      slab bounds (red: no run snap — an id drawn twice / out of order); a downward read ends at a run start, and the next one, read from
 //      there, begins with that very message: pages read downward = the whole conversion (red: the message on neither of the two)
-//   §3b A CALL's RESULT BETWEEN TWO PARTS OF ONE MESSAGE (主开发 r16095): every line of four files the first of a page read upward, of the loaded
-//      part and of a page read downward = the whole conversion (red: a message is the records that touch; its name told to one page alone)
+//   §3b A CALL's RESULT BETWEEN TWO PARTS OF ONE MESSAGE (主开发 r16095), OR A PERSON's WORDS (r16150): every line of six files the first of a page read upward, of
+//      the loaded part and of a page read downward = the whole conversion (red: a message is the records that touch; a person's words end the look;
+//      its name told to one page alone)
 //   §4 ONE ID FORM: a slab mints the conversation's own ids (red: the release's `gap:`)
 //   §5 THE PLACEHOLDER: a prompt the hub keyed by hash live (its stdout copy carried the placeholder uuid) is never re-read by a slab
 //      (red: the release's ceiling offers its file twin — the prompt twice)
@@ -256,11 +257,15 @@ console.log('§3b a call\'s result between two parts of one message (主开发 r
   const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
   const file = (tag, mid, tail = true) => [userRec(`${tag} before`), ...message(`msg_${tag}_a`, 2, { tools: false }), userRec(tag), ...mid, ...(tail ? [userRec(`${tag} after`), ...message(`msg_${tag}_z`, 2, { tools: false })] : [])];
   const [p0, c0, t0, r0] = message('msg_mid', 3), [q0, d0, q1, d1, u0, s0, s1] = message('msg_two', 5), [v0, e0, v1, e1, w0, o0, o1] = message('msg_par', 5), [x0, f0, x1, f1, , m0] = message('msg_open', 5);
+  const [a0, b0, a1, b1] = message('msg_said', 3), [g0, h0, g1, h1, i0, j0, j1] = message('msg_talk', 5);
   const FILES = [
     ['part, call, result, part', file('mid', [p0, c0, r0, t0])],
     ['two results between three parts', file('two', [q0, d0, s0, q1, d1, s1, u0])],
     ['two results in a row', file('par', [v0, e0, e1, o0, o1, v1, w0])],
     ['its last call not answered', file('open', [x0, f0, m0, x1, f1], false)],
+    // a person's words between two parts of one message (seen: 主开发 r16150): they do not say that the message is over
+    ['a person\'s words before the last part', file('said', [a0, b0, b1, userRec('typed meanwhile'), a1])],
+    ['a person\'s words twice, a result behind each', file('talk', [g0, h0, userRec('one more'), j0, g1, userRec('and another'), h1, j1, i0])],
   ];
   /** what a card says: a call by its own id, anything else by its words */
   const says = (m) => (m.role === 'tool' ? String(m.id).replace(/^[^:]*:/, '') : `${m.role} ${(m.content || []).map((b) => String(b.text || '').slice(0, 28)).join('|')}`);
@@ -302,36 +307,44 @@ console.log('§3b a call\'s result between two parts of one message (主开发 r
     return { out, bare };
   };
   // RED: the rule as it was, a message is the records that touch
-  const TOUCH = MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), ': !key && (list[i]?.payload || isAsked(list[i]))) break;', ': true) break;', 'a message is the records that touch'), 'touching');
-  const touching = require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), "require('./history-seam.js')", `require(${JSON.stringify(TOUCH)})`, 'the pages\' rule'), 'touching-pages')).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+  const TOUCH = MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), ': !key && list[i]?.payload) break;', ': true) break;', 'a message is the records that touch'), 'touching');
+  const pagesBy = (rule, tag) => require(MB.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), "require('./history-seam.js')", `require(${JSON.stringify(rule)})`, 'the pages\' rule'), tag)).createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+  const touching = pagesBy(TOUCH, 'touching-pages');
+  // RED: the look ended by a person's words, before the message's first part or behind its last (this rule's own form before r16150)
+  const ENDED = MB.write('src/history-seam.js', anchored(anchored(read('src/history-seam.js'), ': !key && list[i]?.payload) break;', ': !key && (list[i]?.payload || asks(list[i]))) break;', 'a person\'s words before it'), 'whole: n > 0 && open', 'whole: n > 0 && open && !list.slice(n).some(asks)', 'a person\'s words behind it')
+    + "\nfunction asks(rec) { return rec?.type === 'user' && !rec.isMeta && !toolResultIdsOf(rec).length; }\n", 'ended-by-words');
+  const byWords = pagesBy(ENDED, 'ended-by-words-pages'), SAID = /^a person's words/;
   // RED: the rule's first form, «that message alone» asked of its parts only, so a load that ended with a call's result handed the whole message up
-  const ALONE = require(MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), 'whole: n > 0 && open && !list.slice(n).some(isAsked)', 'whole: n > 0 && n === list.length', 'the exit only where the last record is a part'), 'parts-only'));   // stale-pins: kept — the red copy's own text
-  const was = {}, ended = {}; let told = [];
+  const ALONE = require(MB.write('src/history-seam.js', anchored(read('src/history-seam.js'), 'whole: n > 0 && open', 'whole: n > 0 && n === list.length', 'the exit only where the last record is a part'), 'parts-only'));   // stale-pins: kept — the red copy's own text
+  const was = {}, ended = {}, cutShort = {}; let told = [];
   for (const [name, recs] of FILES) {
     const fp = writeT(recs), n = recs.length, w = convert('S', fileRecs(fp)), whole = w.map(says), it = { fp, n, whole };
-    ok(new Set(whole).size === whole.length && new Set(idsOf(w)).size === whole.length && w.some((m) => /:m:msg_(mid|two|par|open)\.1$/.test(m.id)), `a premise (${name}): the whole file draws every part by its own words, the later part with a number`, idsOf(w).join(' '));
+    ok(new Set(whole).size === whole.length && new Set(idsOf(w)).size === whole.length && w.some((m) => /:m:msg_(mid|two|par|open|said|talk)\.1$/.test(m.id)), `a premise (${name}): the whole file draws every part by its own words, the later part with a number`, idsOf(w).join(' '));
     const { up, load, down } = await misses(it);
     ok(up.length === 0, `${name}: read upward from any line, every card once, in its order, each under a name of its own (${up.length} of ${2 * (n - 1)} not)`, JSON.stringify(up.slice(0, 3)));
     ok(load.length === 0, `${name}: a loaded part that begins at any line, with the pages above it (${load.length} of ${3 * (n - 1)} not)`, JSON.stringify(load.slice(0, 3)));
     ok(down.length === 0, `${name}: a jump to any line, read on downward from any other, then upward (${down.length} of ${n * (n - 1) / 2} not)`, JSON.stringify(down.slice(0, 3)));
     was[name] = await misses(it, touching, require(TOUCH));
+    if (SAID.test(name)) cutShort[name] = await misses(it, byWords, require(ENDED));
     if (name === 'its last call not answered') told = (await misses(it, svc, SEAM, (k) => k === 0)).load;
     const late = await lateParts(it); ended[name] = (await lateParts(it, ALONE)).out;
     ok(late.out.length === 0 && late.bare < n, `${name}: loaded while the message was still being written, its later parts drawn as they came, with the pages above (${late.out.length} not; ${late.bare} loads with no part of any message left out, the limit)`, JSON.stringify(late.out.slice(0, 3)));
   }
   const cells = Object.entries(was).map(([name, v]) => `${name}: ${v.up.length}, ${v.load.length}, ${v.down.length}`).join(' · ');
   ok(Object.values(was).every((v) => [v.up, v.load, v.down].every((x) => x.length && x.some(([, , j]) => j.lost.length))), `RED (a message is the records that touch): in each file a card is lost read upward, above a loaded part and downward (${cells})`, cells);
+  const shorts = Object.values(cutShort).map((v) => [v.up, v.load, v.down]);
+  ok(shorts.length === 2 && shorts.every((v) => v.every((x) => x.some(([, , j]) => j.lost.length))), `RED (a person's words end the look): in both files that hold them between two parts a card is lost read upward, above a loaded part and downward (${shorts.map((v) => v.map((x) => x.length).join(', ')).join(' · ')})`, JSON.stringify(shorts).slice(0, 600));
   ok(told.some(([, , j]) => j.lost.length) && read('src/routes/sessions.js').split('const cutKey = toLine > gap.tailStartLine ? null :').length === 2 && read('src/transcript-service.js').split('cutKey: toLine <= ceilLine ? cutKey : null').length === 2,
     'RED (the held message\'s name told to the first page above alone): the page above that one mints its first part under the name the loaded part wears, and it is lost; both roads tell it to every page above', JSON.stringify(told));
   ok(Object.values(ended).every((x) => x.some(([, , , j]) => j.lost.length)), `RED (a load whose last record is a call's result hands the message up): the part that comes next is numbered as the message's first, and the first is lost (${Object.values(ended).map((x) => x.length).join(', ')})`, JSON.stringify(ended).slice(0, 600));
   // what the rule says of the records themselves
   const helper = { type: 'user', isMeta: true, message: { role: 'user', content: 'a note of the CLI\'s own' } }, hook = { type: 'attachment', attachment: { type: 'hook' } }, line = { type: 'response_item', payload: { type: 'message' } };
   const cut = (records, o) => JSON.stringify(SEAM.leadCut(records, o));
-  ok(cut([r0, helper, hook, t0, userRec('next')]) === '{"k":4,"runCut":null,"held":false}' && cut([hook, userRec('next'), p0, t0, ...message('msg_other', 1)]) === '{"k":0,"runCut":null,"held":false}' && cut([line, t0, ...message('msg_other', 1)]) === '{"k":0,"runCut":null,"held":false}',
-    'records of no message before a message\'s first part go with it; a person\'s words before it begin a turn, and another agent\'s line has no message to look for: nothing is cut');
+  ok(cut([r0, helper, hook, t0, userRec('next'), ...message('msg_other', 1)]) === '{"k":4,"runCut":null,"held":false}' && cut([hook, userRec('next'), p0, t0, ...message('msg_other', 1)]) === '{"k":4,"runCut":null,"held":false}' && cut([line, t0, ...message('msg_other', 1)]) === '{"k":0,"runCut":null,"held":false}',
+    'records of no message before a message\'s first part go with it, a person\'s words too; another agent\'s line has no message to look for: nothing is cut');
   ok(cut([p0, c0, r0], { complete: false }) === '{"undecided":true}' && cut([hook, hook], { complete: false }) === '{"undecided":true}' && cut([hook, hook]) === '{"k":0,"runCut":null,"held":false}' && cut([x0, f1, x1, ...message('msg_other', 1)], { complete: false }) === '{"undecided":true}' && JSON.parse(cut([x0, f1, x1, ...message('msg_other', 1)])).held === true
-    && cut([r0, t0, hook]) === '{"k":0,"runCut":"m:msg_mid","held":false}',
-    'no part of another message met, and more of the file to read: not decided yet; a call no record answers holds its message in the loaded part; one message alone, whatever of no message stands behind it, stays there too');
+    && [hook, userRec('next')].every((x) => cut([r0, t0, x]) === '{"k":0,"runCut":"m:msg_mid","held":false}'),
+    'no part of another message met, and more of the file to read: not decided yet; a call no record answers holds its message in the loaded part; one message alone, whatever of no message stands behind it, a person\'s words too, stays there');
 }
 
 console.log('§4 one id form');
@@ -591,10 +604,9 @@ console.log('§12 主开发 r8097: THE ONE CUT RULE on the file — a reader wit
   const lines = (fp) => fs.readFileSync(fp, 'utf8').split('\n');
   const readable = (fp) => lines(fp).map((l) => l.trim()).filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((r) => !(r.parent_tool_use_id || r.isSidechain));
   const writeRaw = (rows) => { const fp = path.join(ROOT, `t${++fN}.jsonl`); fs.writeFileSync(fp, rows.join('\n') + '\n'); return fp; };
-  /** pad with short system lines until the small tail begins INSIDE a run (its first record continues the line above's run) */
-  /** pad with short system lines until the small tail's leading records of one message are CUT by the rule (k > 0) */
+  /** pad with short system lines until the small tail begins at a message's part, its leading records CUT by the rule (k > 0): each of them draws a card */
   const insideRun = (fp) => { for (let k = 0; k < 800; k++) { const e = SMALL.readJsonlTail(fp, null, { dropSubagent: true }).entry;
-      if (e.spanStart > 0 && SEAM.leadCut(e.messages).k > 0) return fp;
+      if (e.spanStart > 0 && SEAM.runKeyOf(e.messages[0]) && SEAM.leadCut(e.messages).k > 0) return fp;
       append(fp, [{ type: 'system', subtype: 'informational', uuid: uid(), timestamp: ts(), content: 'x'.repeat(37) }]); } return null; };
   const shapeB = () => { const rows = []; for (let i = 0; i < 70; i++) { const n = 2 + (i % 6), mid = `msg_b${i}`, tus = [];
       rows.push(JSON.stringify(userRec(i)));
@@ -610,7 +622,7 @@ console.log('§12 主开发 r8097: THE ONE CUT RULE on the file — a reader wit
   const shapeC = (answered) => { const rows = conversation(60, 4, answered ? 'ca' : 'co').map((r) => JSON.stringify(r));   // past the head + tail bound
     for (let k = 0; k < 4; k++) rows.push(JSON.stringify({ type: 'assistant', uuid: uid(), timestamp: ts(), message: { id: answered ? 'msg_asked' : 'msg_ask', role: 'assistant', model: 'claude-x', content: [k < 3 ? { type: 'thinking', thinking: `weighing ${k} ${PAD(300)}` } : { type: 'tool_use', id: answered ? 'toolu_asked' : 'toolu_ask', name: 'AskUserQuestion', input: { question: 'which one?' } }] } }));
     if (answered) rows.push(JSON.stringify(resultRec('toolu_asked')));
-    rows.push(JSON.stringify(userRec(answered ? 'go on' : 'typed while it waits')));   // a person's words behind it: alone in the tail, the exit keeps the message, whatever it asks
+    rows.push(...message('msg_later', 1).map((r) => JSON.stringify(r)));   // a later message behind it: alone in the tail, the exit keeps the message, whatever it asks
     const fp = writeRaw(rows);
     for (let k = 0; k < 1500; k++) { const e = SMALL.readJsonlTail(fp, null, { dropSubagent: true }).entry; const m0 = e.messages[0];
       if (e.spanStart > 0 && SEAM.runKeyOf(m0) === (answered ? 'm:msg_asked' : 'm:msg_ask') && !(m0.message.content[0].type === 'tool_use')) return fp;   // the tail begins inside the ask's run, the call still ahead
@@ -647,9 +659,9 @@ console.log('§12 主开发 r8097: THE ONE CUT RULE on the file — a reader wit
     const RC = residentOf(Cfp, 'seam-12-held'), RA = residentOf(CA, 'seam-12-asked');
     const askIn = RC.records.some((r) => SEAM.toolUseIdsOf(r).includes('toolu_ask'));
     const rel = SEAM.leadingRun(RC.entry.messages), relMoves = RC.entry.messages.slice(0, rel.whole ? 0 : rel.n).some((r) => SEAM.toolUseIdsOf(r).includes('toolu_ask'));
-    const alone = SEAM.leadCut(RC.entry.messages.filter((r) => r.type !== 'user'));
+    const alone = SEAM.leadCut(RC.entry.messages.filter((r) => SEAM.runKeyOf(r) !== 'm:msg_later'));
     ok(RC.stamp.skipped === 0 && RC.stamp.held === true && RC.stamp.runCut === 'm:msg_ask' && askIn && RA.stamp.skipped > 0 && !RA.stamp.held && JSON.stringify(alone) === '{"k":0,"runCut":"m:msg_ask","held":false}',
-      `§12 hold (d): an OPEN ask at the tail's top stays in the resident (nothing cut, its run named «${RC.stamp.runCut}» for the slab below); the same run ANSWERED is cut (${RA.stamp.skipped} records handed on); with nothing said behind it, the exit keeps it`, JSON.stringify({ held: RC.stamp, asked: RA.stamp, alone }));
+      `§12 hold (d): an OPEN ask at the tail's top stays in the resident (nothing cut, its run named «${RC.stamp.runCut}» for the slab below); the same run ANSWERED is cut (${RA.stamp.skipped} records handed on); with no later message behind it, the exit keeps it`, JSON.stringify({ held: RC.stamp, asked: RA.stamp, alone }));
     ok(relMoves, 'RED (the rule at d1c14f8f1: the leading run alone): the open ask would have been handed to the slab — out of the window a person answers it in');
   }
 }
