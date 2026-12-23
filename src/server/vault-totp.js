@@ -31,6 +31,7 @@ const T = require('../totp.js');
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r3002 (c): vault-grants.json under the store-read law
 const VI = require('../vault-inventory.js');
+const SB = require('./stored-by.js');   // row B-f2ad: whose a seed an agent added is, by what its conversation is called now
 
 const GRANTS_FILE = 'vault-grants.json';
 const GRANTS_MAX = 500;
@@ -53,8 +54,9 @@ const runOfToken = (token) => (token ? crypto.createHash('sha256').update(String
  * @param {string} o.dataDir
  * @param {object} o.vault  src/server/vault-engine.js (state, secretGet / secretPut / secretDrop / secretNames, audit)
  */
-function create({ dataDir, vault, now = () => Date.now(), hmac = hmacNode, randomBytes = crypto.randomBytes, log = () => {} } = {}) {
+function create({ dataDir, vault, now = () => Date.now(), hmac = hmacNode, randomBytes = crypto.randomBytes, log = () => {}, namesNow = null } = {}) {
   if (!dataDir || !vault) throw new TypeError('vault-totp: dataDir and vault are required');
+  const stored = SB.create({ namesNow });
   const FILE = path.join(dataDir, GRANTS_FILE);
   // r3002 (c) — THE GRANTS UNDER THE STORE-READ LAW (src/store-read-hold.js). The release held a READ that failed (`bad`) but read
   // bytes of another SHAPE as empty — valid JSON with no grants array (a later layout), or rows its reader rejects (a later subject
@@ -79,7 +81,10 @@ function create({ dataDir, vault, now = () => Date.now(), hmac = hmacNode, rando
   const lockedCode = () => (vaultState() === 'not_set_up' ? 'vault_not_set_up' : 'vault_locked');
   const names = () => (typeof vault.secretNames === 'function' ? vault.secretNames() : []).filter((s) => T.nameOfEntry(s.name));
   const has = (entry) => names().some((s) => s.name === entry);
-  const ownerOf = (entry) => { const s = names().find((x) => x.name === entry); return (s && typeof s.owner === 'string' && s.owner) || null; };   // lane vault-agent-own
+  const rowOf = (entry) => names().find((x) => x.name === entry) || null;
+  const ownerOf = (entry) => { const s = rowOf(entry); return (s && typeof s.owner === 'string' && s.owner) || null; };   // lane vault-agent-own
+  /** row B-f2ad: whose a seed is by what its conversation is called now (`caller` = { ids, convs }; src/server/stored-by.js): 'own' | 'unread' | 'unshown' | '' */
+  const whoseOf = (entry, caller) => { const s = rowOf(entry); return stored.reader([s], caller)(s); };
   const whoOf = (who) => String(who || 'sign-in-off').slice(0, 40);
 
   // ── the grants ──
@@ -178,7 +183,7 @@ function create({ dataDir, vault, now = () => Date.now(), hmac = hmacNode, rando
     if (has(entry)) { p.value.seed = null; return named('exists', 'a two-step code of that name is in the vault already — pick another name (the user deletes one in the Vault window)'); }
     if (heldNow()) { p.value.seed = null; return named('vault_grants_unread', hold.words()); }   // r3275 (1): an agent's add, the same
     if (!dropGrantsOf(entry)) { p.value.seed = null; return named('failed', `${GRANTS_FILE} could not be read or written — nothing is stored`); }   // a stale grant never covers a new seed
-    const put = vault.secretPut(entry, JSON.stringify(p.value), { kind: 'agent-typed', actor: actor ? clip(actor, 128) : null, owner: clip(owner, 128) });
+    const put = vault.secretPut(entry, JSON.stringify(p.value), { kind: 'agent-typed', actor: actor ? clip(actor, 128) : null, owner: clip(owner, 128), ownedAt: now() });
     p.value.seed = null;
     if (!put || !put.ok) return named(/vault_locked/.test(String(put && put.code)) ? 'vault_locked' : 'failed', put && put.code);
     vault.audit('vault-totp-add', { who: clip(actor || 'an agent', 40), ip, by: 'agent', entry, source: p.value.source });
@@ -287,9 +292,10 @@ function create({ dataDir, vault, now = () => Date.now(), hmac = hmacNode, rando
     const subject = caller && caller.conversationId ? `session:${clip(caller.conversationId, 200)}` : 'unknown';
     const done = (r, via = null) => { vault.audit('vault-totp-use', { by: 'agent', subject, entry: entry || clip(name, 130), ip, ok: !!r.ok, ...(r.ok ? { via } : { code: r.code }) }); return r; };
     if (!entry) return done(named('not_granted'));
-    const { grants, bad } = readGrants();
-    if (bad) { const own = T.useVerdict({ grants: [], entry, caller, vaultState: vaultState(), owner: ownerOf(entry) }); if (!own.ok && own.code === 'not_granted') return done(named(hold.held() ? 'vault_grants_unread' : 'failed', hold.words() || `${GRANTS_FILE} could not be read`)); }   // r3104 (a) + r3275 (2): the OWNER road (an agent's own seed) needs no grant and is answered as the release did; a road that needs a grant meets the hold's words — never «not granted»
-    const v = T.useVerdict({ grants, entry, caller, vaultState: vaultState(), owner: ownerOf(entry) });   // owner: lane vault-agent-own (a seed it added itself)
+    const { grants, bad } = readGrants(), conv = caller ? (caller.conv !== undefined ? caller.conv : caller.conversationId) : null;
+    const whose = whoseOf(entry, { ids: [caller && caller.scope, conv], convs: [conv] });   // row B-f2ad: a seed it added under an id it had before
+    if (bad) { const own = T.useVerdict({ grants: [], entry, caller, vaultState: vaultState(), owner: ownerOf(entry), whose }); if (!own.ok && ['not_granted', 'owner_unread', 'owner_not_shown'].includes(own.code)) return done(named(hold.held() ? 'vault_grants_unread' : 'failed', hold.words() || `${GRANTS_FILE} could not be read`)); }   // r3104 (a) + r3275 (2): the OWNER road (an agent's own seed) needs no grant and is answered as the release did; a road that needs a grant meets the hold's words — never «not granted»
+    const v = T.useVerdict({ grants, entry, caller, vaultState: vaultState(), owner: ownerOf(entry), whose });   // owner: lane vault-agent-own (a seed it added itself)
     if (!v.ok) return done(v);
     const t = now(), k = subject;
     const mine = (usePace.get(k) || []).filter((x) => t - x < VI.REVEAL_PACE_MS && t >= x);
@@ -306,14 +312,15 @@ function create({ dataDir, vault, now = () => Date.now(), hmac = hmacNode, rando
   /** lane browser-login (D3 — the owner, 2026-10-25: the login grant COVERS its paired two-step code): the CODE of `name` for a
    *  web login the browser-login door already admitted — the hub fills it through the kernel (the agent sees no code); ONE
    *  `vault-totp-use` line (via browser-login), paced like a conversation's own answers; never the seed. */
-  function codeForLogin(name, { conv = null, ip = null, owners = null } = {}) {
+  function codeForLogin(name, { conv = null, ip = null, owners = null, convs = [] } = {}) {
     const entry = T.entryOf(String(name == null ? '' : name));
     const subject = conv ? `session:${clip(conv, 200)}` : 'unknown';
     const done = (r) => { vault.audit('vault-totp-use', { by: 'agent', subject, entry: entry || clip(name, 130), ip, ok: !!r.ok, ...(r.ok ? { via: 'browser-login' } : { code: r.code }) }); return r; };
     if (!entry) return done(named('not_found'));
     // lane vault-agent-own (the review): a login filled on its OWN road (no grant — the caller stored it) carries the caller's ids:
     // its paired code answers only when the caller owns that entry too; the login grant's D3 cover is for a GRANTED login
-    if (Array.isArray(owners)) { const ow = ownerOf(entry); if (!ow || !owners.includes(ow)) return done(named('not_granted')); }
+    // (row B-f2ad: `convs` = what the caller's conversation is called now: a seed it added under an id it had before is its own)
+    if (Array.isArray(owners)) { const w = whoseOf(entry, { ids: owners, convs }); if (w !== 'own') return done(named(SB.REFUSED[w] || 'not_granted')); }
     const t = now(), k = subject;
     const mine = (usePace.get(k) || []).filter((x) => t - x < VI.REVEAL_PACE_MS && t >= x);
     const p = VI.codePaceVerdict(mine, t, T.USE_PACE_MAX);

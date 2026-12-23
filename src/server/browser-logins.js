@@ -37,6 +37,7 @@ function writeJsonAtomic(file, obj, say) {
 }
 const SR = require('../store-read.js');   // B-f276 (lane hub-loop-stalls, r4719): browser-login-reminders.json under the store-read law…
 const HOLD = require('../store-read-hold.js');   // …and its hold: a ledger that could not be read is HELD, never «nobody reminded yet»
+const SB = require('./stored-by.js');   // row B-f2ad: whose a login an agent stored is, by what its conversation is called now
 
 const CARDS_MAX = 4;
 const CARD_MS = 10 * 60e3;
@@ -47,6 +48,7 @@ const str = (v) => (v === undefined || v === null ? '' : String(v));
 
 function create({ vault, dataDir = null, grants = null, totpCode = null, forYou = null, now = () => Date.now(), randomBytes = crypto.randomBytes, log = () => {}, cardMs = CARD_MS, groupNameOf = null } = {}) {   // row B-96a4: groupNameOf = tasks.lineageNameOf (an archived group that leaves the caller out is named)
   if (!vault) throw new TypeError('browser-logins: a vault is required');
+  const stored = SB.create({ namesNow });
   const store = () => { const g = typeof grants === 'function' ? grants() : grants; return g || require('./grants-store.js').store(); };
   const cards = new Map();        // id -> {id, name, origin, username, password, existing, shown, at, item, timer} (human takeover save-login card)
   const pendingCards = new Map(); // id -> {id, name, rev, kind, shown, items: Set<string>, profileId} (sealed pending Confirm/Discard card; zero secrets)
@@ -67,7 +69,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     return Math.max(1, floor + 1);
   }
 
-  /** The vault's web-login NAMES → [{name, origin, user, at, source, actor, owner, pending, rev}] (no entry is opened). */
+  /** The vault's web-login NAMES → [{name, origin, user, at, source, actor, owner, ownedAt, pending, rev}] (no entry is opened). */
   function names() {
     let list = [];
     try { list = typeof vault.secretNames === 'function' ? vault.secretNames() || [] : []; } catch { list = []; }
@@ -83,6 +85,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
         source: BL.SOURCES.includes(s.kind) ? s.kind : 'owner',
         actor: s.actor || null,
         owner: s.owner || null,
+        ...(s.owner && Number(s.ownedAt) > 0 ? { ownedAt: Number(s.ownedAt) } : {}),   // row B-f2ad: since when it is that conversation's (a changed password seals it anew)
         pending: s.pending === 'register' || s.pending === 'change' ? s.pending : null,
         rev: Number.isInteger(s.rev) && s.rev >= 1 ? s.rev : 1,
       });
@@ -129,7 +132,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   }
   const heldPair = (h, origin, user) => named('login_exists', `${BL.userOf(user)} on ${origin} is already a site of the login ${h.name} — change its password at that login's row in the Vault window (or remove the site there first); nothing was saved`, { other: h.name });
 
-  /** THE ONE WRITER of a web-login entry (`vault.secretPut`). */
+  /** THE ONE WRITER of a web-login entry (`vault.secretPut`). Row B-f2ad: the word of who stored it stays while the value changes, and so does when. */
   function writeEntry(name, rec, { actor = undefined, owner = undefined } = {}) {
     if (!BL.isEntryName(name)) return named('bad-name', 'not a web-login entry');
     const norm = BL.recordOf(rec);
@@ -143,6 +146,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       kind: norm.source,
       actor: effActor ? str(effActor).slice(0, 128) : null,
       owner: effOwner ? str(effOwner).slice(0, 128) : null,
+      ownedAt: !effOwner ? null : owner !== undefined ? now() : stored.keptSince(prevMeta),
       pending: norm.pending ? norm.pending.kind : null,
       rev: norm.rev,
     });
@@ -387,6 +391,8 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       return named('vault_locked', BL.LOCKED);
     }
     const allEntries = namesWithSites();   // one login, several sites: each login with the sites it keeps
+    // row B-f2ad: an agent's login stands under the id its conversation had when it stored it. What the caller's is called now (none: a fork that waits for its first message) — the Task Groups' list says the rest
+    const callerIs = { ids: [...(owners || [])], convs: conv && ((facts && facts.conversationKeys) || []).map(String).includes(str(conv)) ? [str(conv)] : [] }, whose = stored.reader(allEntries, callerIs);
     if (skipOrigin && !tabOrigin && typeof parsed.origin === 'string' && parsed.origin.startsWith('https://')) {
       const specBody = str(rawSpec).trim().replace(/^new:/i, '');
       if (!BL.hasExplicitScheme(specBody)) {
@@ -394,16 +400,16 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
         if (BL.secureOrigin(httpLocal)) {
           const hasHttps = allEntries.some((e) => e.origin === parsed.origin || (Array.isArray(e.origins) && e.origins.includes(parsed.origin)));
           const localHost = BL.hostOf(httpLocal);
-          const ownSetLocal = owners instanceof Set ? owners : new Set(Array.isArray(owners) ? owners.filter(Boolean) : []);
-          const isAdmittedLocal = (e) => {
-            if (!e) return false;
-            if (e.owner && ownSetLocal.has(e.owner)) return true;
+          const localIs = (e) => {   // 'may' · 'unshown': it may be its own, and nothing shows it · '' (one not known just now too: the site its refusal names would tell that one stands there)
+            const w = e.owner ? whose(e) : '';
+            if (w === 'own') return 'may';
             // the login's FOUR rows on the local site it would be filled on (one login, several sites) — never the first site's three
             const there = e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal)) ? httpLocal : e.origin;
             const rs = BL.loginResources(e, there).flatMap((r) => rowsOf(r) || []);
-            return GM.admits(rs, facts).ok;
+            return GM.admits(rs, facts).ok ? 'may' : w === 'unshown' ? w : '';
           };
-          const httpMatches = allEntries.filter((e) => (e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal)) || (localHost && BL.hostOf(e.origin) === localHost && String(e.origin || '').startsWith('http://'))) && isAdmittedLocal(e));
+          const onLocal = allEntries.filter((e) => e && (e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal)) || (localHost && httpLocal === `http://${localHost}` && BL.hostOf(e.origin) === localHost && String(e.origin || '').startsWith('http://')))).map((e) => [e, localIs(e)]), those = (w) => onLocal.filter((x) => x[1] === w).map((x) => x[0]);
+          const httpMatches = those('may').length ? those('may') : those('unshown');   // one it may use comes first; else the refusal says what is not shown, of that site
           if (!parsed.isNew && !hasHttps && httpMatches.length > 0) {
             // the local site itself when a login holds it (its first site or an added one — one login, several sites), else the match's own
             const targetLocal = httpMatches.some((e) => e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal))) ? httpLocal : httpMatches[0].origin;
@@ -429,14 +435,15 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       grantRows: rowsOf,
       facts,
       owners,
+      whose,
       vaultState: vs,
     });
     if (!v.ok) {
       if (v.code === 'vault_locked') blocked(actor, parsed.origin || tabOrigin || '');
-      if (v.code === 'login_not_granted') {
+      if (v.code === 'login_not_granted' || v.code === 'owner_not_shown') {
         const siteOrigin = v.origin || parsed.origin;
         if (siteOrigin) {
-          use(`${BL.PREFIX}${siteOrigin}`, { conv, actor, outcome: 'not_granted', purpose: purposeOf(parsed.field, siteOrigin, profileId) });
+          use(`${BL.PREFIX}${siteOrigin}`, { conv, actor, outcome: (v.code === 'owner_not_shown' && v.code) || 'not_granted', purpose: purposeOf(parsed.field, siteOrigin, profileId) });
         }
       }
       return v;
@@ -521,8 +528,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
         batchWrite((afterCommit) => {
           const w = writeEntry(v.name, mc.record, {
             actor: actor || (v.entry && v.entry.actor) || conv,
-            owner: (v.entry && v.entry.owner) || null,
-          });
+          });   // (whose it is, and since when, stays as it stands)
           if (!w.ok) throw Object.assign(new Error(w.error || w.code), { code: w.code });
           afterCommit(() => {
             const itemId = filePendingCard({ name: v.name, rec: mc.record, profileId, conversation: actor || '', reminder: false });
@@ -564,19 +570,19 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       if (!o.rec.totpName || typeof totpCode !== 'function') {
         return named('login_no_otp', `no two-step code is paired with ${v.user} on ${v.origin} — ask the owner to pair one in the Vault window or provide the code via vibespace-ask`);
       }
-      const ownSet = owners instanceof Set ? owners : new Set(Array.isArray(owners) ? owners.filter(Boolean) : []);
-      const isOwn = !!(v.entry && v.entry.owner && ownSet.has(v.entry.owner));
+      // stored under an id the caller has, or admitted as its own alone: then the paired code is its own too, or stays shut. A login a person GRANTED it covers its code (D3); one it stored under an id it had before goes by such a grant too, as it did (row B-f2ad)
+      const own = v.own === true || !!(v.entry && v.entry.owner && callerIs.ids.includes(v.entry.owner));
+      const noCode = (w) => BL.ownerRefusal(w, v.origin, v.user, str(o.rec.totpName)) || named('login_no_otp', `the paired two-step code (${o.rec.totpName}) could not be opened — ask the owner in the Vault window`);
       if (checkOnly) {
         let tl = [];
         try { tl = vault.secretNames() || []; } catch { tl = []; }
         const totpEntry = tl.find((s) => s && s.name === `totp:${str(o.rec.totpName)}`);
-        if (!totpEntry || (isOwn && (!totpEntry.owner || !ownSet.has(totpEntry.owner)))) {
-          return named('login_no_otp', `the paired two-step code (${o.rec.totpName}) could not be opened — ask the owner in the Vault window`);
-        }
+        const w = !own ? 'own' : stored.reader([totpEntry], callerIs)(totpEntry || null);
+        if (!totpEntry || w !== 'own') return noCode(w);
         return { ok: true, checkOnly: true, name: v.name, origin: v.origin, user: v.user, field: 'otp', slot: 'otp', generated: false, pending: o.rec.pending ? o.rec.pending.kind : null };
       }
       let c = null;
-      try { c = totpCode(o.rec.totpName, { conv, ...(isOwn ? { owners: [...ownSet] } : {}) }); } catch { c = null; }
+      try { c = totpCode(o.rec.totpName, { conv, ...(own ? { owners: callerIs.ids, convs: callerIs.convs } : {}) }); } catch { c = null; }
       if (!c || !c.ok || !c.code) {
         if (c && (c.code === 'paced' || c.code === 'code_paced')) {
           const retryInMs = Math.max(1, Number(c.retryInMs) || 1000);
@@ -589,7 +595,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
             error: c.error || c.why || `too many two-step codes requested in the last minute — wait ${secondsLeft} seconds, then try again`,
           };
         }
-        return named('login_no_otp', `the paired two-step code (${o.rec.totpName}) could not be opened — ask the owner in the Vault window`);
+        return noCode(c && (c.code === SB.REFUSED.unread ? 'unread' : c.code === SB.REFUSED.unshown ? 'unshown' : ''));
       }
       const otpStr = String(c.code);
       return {
@@ -969,7 +975,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     return { ok: true, name, totpName: want || null, changed: true };
   }
 
-  function addAgent({ origin, username, password, totpName = null } = {}, { owner = null, actor = null } = {}) {
+  function addAgent({ origin, username, password, totpName = null } = {}, { owner = null, actor = null, ids = [owner], conv = owner } = {}) {   // `ids`: every id the caller has; `conv`: what its conversation is called now (null: a waiting fork)
     const o = BL.originOf(origin);
     if (!o) return named('login_bad_origin', 'a website address (https://host[:port])');
     if (!BL.secureOrigin(o)) return named('login_bad_origin', 'a login is kept for an https site (plain http on this machine\'s localhost only)');
@@ -983,7 +989,10 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       let tl = [];
       try { tl = vault.secretNames() || []; } catch { tl = []; }
       const t = tl.find((s) => s && s.name === `totp:${str(totpName)}`);
-      if (!t || !t.owner || t.owner !== str(owner)) {
+      const w = stored.reader([t], { ids, convs: [conv] })(t || null);
+      if (SB.REFUSED[w]) return named(SB.REFUSED[w], w === 'unread' ? 'whether that two-step entry is one this conversation added is not known just now: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation. It is read again within a few minutes — run the same command again then; nothing was saved'
+        : `VibeSpace cannot tell that this conversation added the two-step entry ${str(totpName).slice(0, 120)}: it stands under an id the conversation may have had before, and what is kept of its earlier ids does not show whose it is. Nothing was saved — add the login without --totp and ask the user to let this conversation read that code (Vault ▸ Two-step codes ▸ Use for…): vibespace-vault totp ${str(totpName).slice(0, 120)} then answers it`);
+      if (!t || w !== 'own') {
         return named('bad_totp', `pair only a two-step entry this conversation added itself (vibespace-vault totp add ${str(totpName).slice(0, 120)}) — another one stays the user's`);
       }
     }
@@ -1069,7 +1078,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     // marked absent — never dropped); the owner too. `there` = the name the login already signs in under on that site (null: not one
     // of its sites yet) — the card says it, and the answer refuses a different typed name by name
     const roster = rosterOf(subjects), named2 = (list) => GM.namesNow(list, roster);
-    const owner = (metaOf(name) || {}).owner;
+    const owner = stored.calledNow(metaOf(name));   // row B-f2ad: by the id its conversation has now, so a name is found for it
     const ownerName = owner ? (named2([{ kind: 'conversation', key: str(owner) }])[0] || {}).name || null : null;
     return { ok: true, name, ...w, user: str(user).trim() || o.rec.username, there: BL.userOnSite(o.rec, w.site),
       widens: { login: named2(principalsAt(`${p.origin}#${p.user}`)), anyAccount: named2(principalsAt(`${w.site}#*`)), anySite: named2(principalsAt('*')),
@@ -1136,14 +1145,15 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     if (!v.ok) return v;
     const km = metaOf(keepName), xm = metaOf(otherName);
     const dropsTotp = k.rec.totpName && x.rec.totpName && x.rec.totpName !== k.rec.totpName ? x.rec.totpName : null;
-    const ownerLoses = xm && xm.owner && xm.owner !== (km && km.owner) ? xm.owner : null;
+    const kOwner = stored.calledNow(km), xOwner = stored.calledNow(xm);   // row B-f2ad: one conversation that stored both, under two ids it had, loses nothing
+    const ownerLoses = xOwner && xOwner !== kOwner && xm.owner !== (km && km.owner) ? xOwner : null;   // (one word on both: whoever has that id by now fills either)
     const kp = BL.parseName(keepName);
     // (主开发 10:54Z, as if a must) the other login's password is NOT kept — said before the press and in the answer, with which of
     // the two was set later: DATES only, no byte compared or shown (a person who keeps the older login loses the newer password)
     const kAt = Number(k.rec.current && k.rec.current.setAt) || 0, xAt = Number(x.rec.current && x.rec.current.setAt) || 0;
     const otherPassword = { kept: false, setAt: xAt || null, keptSetAt: kAt || null, later: kAt && xAt ? (xAt > kAt ? 'other' : xAt < kAt ? 'kept' : 'same') : null };
     return { ok: true, v, k, x, joined: v.joined.map((s) => ({ origin: s.origin, user: s.user })), ...(dropsTotp ? { dropsTotp } : {}), ...(ownerLoses ? { ownerLoses } : {}), otherPassword,
-      widens: { login: principalsAt(`${kp.origin}#${kp.user}`), ...(km && km.owner ? { owner: km.owner } : {}) } };   // its owner fills with no grant at all
+      widens: { login: principalsAt(`${kp.origin}#${kp.user}`), ...(kOwner ? { owner: kOwner } : {}) } };   // its owner fills with no grant at all
   }
   function mergeWordsFor(keepName, otherName) {
     const m = mergePlan(keepName, otherName);
@@ -1248,12 +1258,13 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
    *  and user: the one account, «any account on this site», «any site» — rows ADD) — as may-use-model answer rows: the site
    *  and the user name, never a value (`names()` opens no entry). */
   function mayUseFor(facts = {}) {
-    const keys = new Set((facts.conversationKeys || []).map(String));
-    const out = [];
-    for (const e of names()) {
+    const keys = (facts.conversationKeys || []).map(String), out = [], all = names();
+    // (row B-f2ad: one it stored under an id it had before is its own; what only MAY be its own is not listed as such: the fill refuses it)
+    const whose = stored.reader(all, { ids: keys.map((k) => k.replace(/^webui:/, '')), convs: keys.filter((k) => !/^webui:/.test(k)) });
+    for (const e of all) {
       if (e.pending) continue;   // a login waiting for its owner's card is nobody's to fill yet
       const base = { door: BL.DOOR, resource: e.name, name: `${BL.hostOf(e.origin) || e.origin} · ${e.user}`, detail: { origin: e.origin, user: e.user } };
-      if (e.owner && keys.has(String(e.owner))) { out.push({ ...base, ok: true, via: 'own' }); continue; }
+      if (e.owner && whose(e) === 'own') { out.push({ ...base, ok: true, via: 'own' }); continue; }
       const v = GM.admits(BL.grantResources(e.origin, e.user).flatMap((r) => rowsOf(r) || []), facts);
       if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: String(v.entry.id) } : {}) });
       else if (v.code === 'excepted') out.push({ ...base, ok: false, code: 'excepted', ...(v.entry ? { except: GM.bareOf(v.entry) } : {}) });

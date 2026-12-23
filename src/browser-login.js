@@ -48,6 +48,7 @@ const REFUSALS = Object.freeze([
   'login_phishing',
   'login_ambiguous',
   'login_not_granted',
+  'owner_unread', 'owner_not_shown',   // row B-f2ad: whether the login is this conversation's own is not known just now; nothing shows that it is
   'vault_locked',
   'login_no_entry',
   'login_exists',
@@ -749,6 +750,16 @@ function grantWords(code, origin, isNew = false, targetUser = '', cause = null, 
     : `this conversation may not use a saved login on ${origin} — the owner grants it in the Vault window: Web logins → the login's «Use for…» for that account, or the header's «Any account on a site…» / «Any site…»`;
 }
 
+/** row B-f2ad: a login an agent stored stands under the id its conversation had then, and that conversation may have another one now. `w` = what the hub knows of it (src/server/stored-by.js):
+ *  'unread' | 'unshown' → the refusal by its own name; anything else: null. The first is said of a site or an account nothing stands for too, and names no account (no oracle). `code`: the name of a login's two-step code, where it is that */
+function ownerRefusal(w, origin, user = '', code = '') {
+  if (w === 'unread') return no('owner_unread', `whether ${code ? 'the two-step code of a login' : 'a saved login'} on ${origin} is this conversation's own is not known just now: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation. It is read again within a few minutes — run the same command again then; nothing was filled`, { origin });
+  if (w !== 'unshown') return null;
+  const why = 'it stands under an id the conversation may have had before, and what is kept of its earlier ids does not show whose it is. Nothing was filled — ask the user to let this conversation';
+  if (code) return no('owner_not_shown', `VibeSpace cannot tell that this conversation added ${code}, the two-step code paired with the login${user ? ` for ${user}` : ''} on ${origin}: ${why} read that code (Vault ▸ Two-step codes ▸ Use for…): vibespace-vault totp ${code} then answers it`, { origin });
+  return no('owner_not_shown', `VibeSpace cannot tell that this conversation stored the login${user ? ` for ${user}` : ''} on ${origin}: ${why} use it (the Vault window: Web logins → the login's «Use for…»)`, { origin });
+}
+
 /** Pure security verdict for `fill --vault` (gate order M1: vault lock -> entry & grant -> browser origin -> frame/element). */
 function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows = [], facts = {}, owners = null, vaultState = 'unlocked', skipOrigin = false, nameOf = null } = {}) {
   const cause = facts && typeof facts.groupsUnreadable === 'string' && facts.groupsUnreadable ? facts.groupsUnreadable : null;   // r12505 M1: a job's cause, said by grantWords
@@ -756,7 +767,11 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
   if (vaultState !== 'unlocked') return no('vault_locked', LOCKED);
 
   const ownSet = owners instanceof Set ? owners : new Set(Array.isArray(owners) ? owners.filter(Boolean) : []);
-  const isOwn = (e) => !!(e && e.owner && ownSet.has(e.owner));
+  // whose a login is (row B-f2ad): by an id the caller has, or by `whose(row | null: none stands)`, what the hub knows of one it had before
+  const whoseIs = (e) => (e && e.owner && ownSet.has(e.owner) ? 'own' : typeof whose === 'function' ? whose(e || null) : '');
+  const isOwn = (e) => whoseIs(e) === 'own';
+  /** …the refusal of one it may not use, where nothing but that is the cause: a login the owner left it out of, a Task Group list or a permission row nobody could read say so themselves */
+  const notShown = (e, user, code) => (['excepted', 'groups_unreadable', 'unknown_shape'].includes(code) ? null : ownerRefusal(whoseIs(e), spec.origin, user));
   // a chosen login asks ITS four rows (the grant follows the login — one login, several sites); no login yet: the site's own three
   const checkGrantFor = (targetU, login = null) => {
     const resources = login ? loginResources(login, spec.origin) : grantResources(spec.origin, targetU);
@@ -821,7 +836,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
         );
       }
       const admitted = [];
-      let firstDeny = null;
+      const denied = [];
       for (const m of onSite) {
         if (isOwn(m)) {
           admitted.push(m);
@@ -829,7 +844,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
         }
         const gm = checkGrantFor(userOnSite(m, spec.origin), m);
         if (gm.ok) admitted.push(m);
-        else if (!firstDeny) firstDeny = gm;
+        else denied.push([m, gm.code]);
       }
       if (!admitted.length) {
         const denyCode = (firstDeny && firstDeny.code) || 'no_grant';
@@ -870,6 +885,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
     user: targetUser,
     field: spec.field,
     generate: !!spec.generate,
+    ...(chosen && isOwn(chosen) && !checkGrantFor(targetUser, chosen).ok ? { own: true } : {}),   // it is admitted as the caller's own alone, by no grant (the login's two-step code goes by that: src/server/browser-logins.js)
   };
 }
 
@@ -1215,7 +1231,7 @@ module.exports = {
   recordOf, textOf, publicOf, resolveSlotValue, scrubSecretsOf, mintEntryGen,
   newRecord, mintChangeRecord, confirmPendingRecord, discardPendingRecord, ownerUpdatedRecord, previousSwappedRecord, totpBoundRecord,
   shouldRemindPending, pendingRemindKey,
-  generatePassword, parseVaultFillSpec, fillVerdict,
+  generatePassword, parseVaultFillSpec, fillVerdict, ownerRefusal,
   liveFillAllowsVerb, liveFillVerdict, FRAME_FILL_ALLOW_VERBS, // B-5f2e: the frame lock's leaving verbs (a pure table in test-browser-login)
   postLiftOutcomeVerdict,
   loginText, noticeWords,

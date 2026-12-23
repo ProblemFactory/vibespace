@@ -157,6 +157,7 @@ const SR = require('../store-read.js');   // PURE (B-f276): what ONE read of a s
 const DOOR = require('../mount-door.js');   // B-afc4: a blocked storage path is answered by name, never read (a cwd, a tool, a template)
 const PI = require('../proc-identity.js');   // a run folder's hub: its identity, never a bare pid (the boot sweep)
 const VUG = require('../vault-use-grant.js');   // lane vault-use-grants: PURE — a standing approval's verdict and the card's words
+const SB = require('./stored-by.js');   // row B-f2ad: the one ask of the ids conversations have had, for all that an agent stores
 const PW = require('../vault-paste.js');   // lane vault-entry-description: PURE — an entry's words toward an agent (agentEntryWords: the belt)
 const GM = require('../grant-model.js');   // lane vault-standing-request: PURE — a command token's one spelling (commandListOf / commandKeyOf)
 const DM = require('../decision-model.js');   // lane vault-use-grants (R4): PURE — the policy's spelling, its question, the threshold
@@ -1090,13 +1091,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const id = VR.agentScopeOf(r);
       if (!id || out.has(r.entry)) continue;
       const own = VR.ownsAgentEntry(r, caller); out.set(r.entry, own ? 'own' : '');
-      if (!own && conv && namesNow) { const row = rowFor(r); ask.push([r.entry, { id, at: sealedAt(row), kept: true }, !!row]); }
+      if (!own && conv && namesNow) { const row = rowFor(r); ask.push([r.entry, { id, at: sealedAt(row), kept: true, stands: !!row }]); }
     }
-    if (ask.length) {
-      let now = null; try { now = namesNow(ask.map(([, q]) => q)); } catch { now = null; }
-      const known = Array.isArray(now) && now.length === ask.length;
-      ask.forEach(([entry, , stands], i) => { const n = known ? now[i] : null; out.set(entry, !n || !n.id ? 'unread' : !stands ? '' : n.maybe ? (n.lost || n.maybe.includes(conv) ? 'unshown' : '') : n.id === conv ? 'own' : ''); });
-    }
+    SB.whoseNow(namesNow, [conv], ask.map(([, q]) => q)).forEach((whose, i) => out.set(ask[i][0], whose));   // the ask itself: src/server/stored-by.js, one for all that an agent stores (row B-f2ad)
     return (ref) => (VR.agentScopeOf(ref) && out.get(ref.entry)) || '';
   }
   /** …for a conversation that is not asking: whose the entry is by all its `keys` (GM.conversationKeysOf: its id, and `webui:` its session, whose name an entry it stored before it had an id carries) */

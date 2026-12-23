@@ -360,6 +360,7 @@ const browserLogins = require('./browser-logins.js').create({ vault, grants: () 
   groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; },
   forYou: { add: (profileId, item) => { if (!userTodos) return null; const r = userTodos.add('browser', { origin: 'browser', by: 'agent', sessionName: 'Agent browser', ...item }); return r && (r.id || (typeof r === 'string' ? r : null)); },
     resolve: (id) => { if (userTodos && userTodos.get(id)?.status === 'open') userTodos.setStatus(id, 'done', 'browser'); } },
+  namesNow: (list) => openedNamesNow.owners(list),   // row B-f2ad: whose a login or a seed an agent stored is by now (the run door's own list)
   log: (m) => console.log(m) });
 // lane vault-paste-request (the owner 2026-10-23: 「应该允许你给我弹一个保险库输入框让我直接 paste 进去」): an agent ASKS for a secret, the
 // owner PASTES it into its For-you item's masked box (or refuses); the value goes to the one writer of its place (a registry

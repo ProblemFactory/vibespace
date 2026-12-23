@@ -841,8 +841,8 @@ if (ok(typeof LF?.fillVaultElement === 'function', 'r22 browser-login-fill.js ex
 
         // Mutant 23 (r25): record `web-login:<origin>#<user>` on `login_not_granted` -> `usesOf(conv)` leaks `#<user>` back to ungranted caller!
         const m23LgSrc = editAnchor(lgSrc,
-          'use(`${BL.PREFIX}${siteOrigin}`, { conv, actor, outcome: \'not_granted\', purpose: purposeOf(parsed.field, siteOrigin, profileId) });',
-          'use(`${BL.PREFIX}${siteOrigin}#${parsed.user || (allEntries[0] && allEntries[0].user) || \'leaked\'}`, { conv, actor, outcome: \'not_granted\', purpose: purposeOf(parsed.field, siteOrigin, profileId) });'
+          'use(`${BL.PREFIX}${siteOrigin}`, { conv, actor, outcome: (v.code === \'owner_not_shown\' && v.code) || \'not_granted\', purpose: purposeOf(parsed.field, siteOrigin, profileId) });',
+          'use(`${BL.PREFIX}${siteOrigin}#${parsed.user || (allEntries[0] && allEntries[0].user) || \'leaked\'}`, { conv, actor, outcome: (v.code === \'owner_not_shown\' && v.code) || \'not_granted\', purpose: purposeOf(parsed.field, siteOrigin, profileId) });'
         , "src/server/browser-logins.js");
         const LG_M23 = m23LgSrc !== lgSrc ? MUT.load('src/server/browser-logins.js', m23LgSrc, 'r25-refused-fill-uses-leaks-user') : null;
         if (LG_M23) {
@@ -2126,8 +2126,8 @@ if (ok(typeof LF?.fillVaultElement === 'function', 'r22 browser-login-fill.js ex
 
         // MUTANT 28 RED: restore r25's eager `totpCode(...)` before `if (checkOnly)` -> 4 calls per fill, and fill #6 hits 429 (`code_paced` / `login_no_otp`)!
         const m28LgSrc = editAnchor(lgSrc,
-          "      if (checkOnly) {\n        let tl = [];\n        try { tl = vault.secretNames() || []; } catch { tl = []; }\n        const totpEntry = tl.find((s) => s && s.name === `totp:${str(o.rec.totpName)}`);\n        if (!totpEntry || (isOwn && (!totpEntry.owner || !ownSet.has(totpEntry.owner)))) {\n          return named('login_no_otp', `the paired two-step code (${o.rec.totpName}) could not be opened — ask the owner in the Vault window`);\n        }\n        return { ok: true, checkOnly: true, name: v.name, origin: v.origin, user: v.user, field: 'otp', slot: 'otp', generated: false, pending: o.rec.pending ? o.rec.pending.kind : null };\n      }\n      let c = null;\n      try { c = totpCode(o.rec.totpName, { conv, ...(isOwn ? { owners: [...ownSet] } : {}) }); } catch { c = null; }",
-          "      let c = null;\n      try { c = totpCode(o.rec.totpName, { conv, ...(isOwn ? { owners: [...ownSet] } : {}) }); } catch { c = null; }\n      if (checkOnly && c && c.ok && c.code) {\n        return { ok: true, checkOnly: true, name: v.name, origin: v.origin, user: v.user, field: 'otp', slot: 'otp', generated: false, pending: o.rec.pending ? o.rec.pending.kind : null };\n      }"
+          "      if (checkOnly) {\n        let tl = [];\n        try { tl = vault.secretNames() || []; } catch { tl = []; }\n        const totpEntry = tl.find((s) => s && s.name === `totp:${str(o.rec.totpName)}`);\n        const w = !own ? 'own' : stored.reader([totpEntry], callerIs)(totpEntry || null);\n        if (!totpEntry || w !== 'own') return noCode(w);\n        return { ok: true, checkOnly: true, name: v.name, origin: v.origin, user: v.user, field: 'otp', slot: 'otp', generated: false, pending: o.rec.pending ? o.rec.pending.kind : null };\n      }\n      let c = null;\n      try { c = totpCode(o.rec.totpName, { conv, ...(own ? { owners: callerIs.ids, convs: callerIs.convs } : {}) }); } catch { c = null; }",
+          "      let c = null;\n      try { c = totpCode(o.rec.totpName, { conv, ...(own ? { owners: callerIs.ids, convs: callerIs.convs } : {}) }); } catch { c = null; }\n      if (checkOnly && c && c.ok && c.code) {\n        return { ok: true, checkOnly: true, name: v.name, origin: v.origin, user: v.user, field: 'otp', slot: 'otp', generated: false, pending: o.rec.pending ? o.rec.pending.kind : null };\n      }"
         , "src/server/browser-logins.js");
         const LM_M28 = m28LgSrc !== lgSrc ? MUT.load('src/server/browser-logins.js', m28LgSrc, 'r26-m2-eager-totp-on-precheck') : null;
         if (LM_M28) {

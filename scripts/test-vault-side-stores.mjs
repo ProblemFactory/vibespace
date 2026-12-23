@@ -517,7 +517,7 @@ async function main() {
     // r3275 (5): a red for the code's OWN held check — a copy without it answers «not granted» while held
     const M = mutantCopies('vault-side-stores-c-use', REPO);
     const SRC = fs.readFileSync(path.join(REPO, 'src/server/vault-totp.js'), 'utf8');
-    const noHeld = anchored(SRC, "if (!own.ok && own.code === 'not_granted') return done(named(hold.held() ? 'vault_grants_unread' : 'failed', hold.words() || `${GRANTS_FILE} could not be read`)); }", '}', 'use-no-held');
+    const noHeld = anchored(SRC, "if (!own.ok && ['not_granted', 'owner_unread', 'owner_not_shown'].includes(own.code)) return done(named(hold.held() ? 'vault_grants_unread' : 'failed', hold.words() || `${GRANTS_FILE} could not be read`)); }", '}', 'use-no-held');
     const w = await totpWorld(M.load('src/server/vault-totp.js', noHeld, 'use-no-held'));
     const pr = placeRefusal(w.FILE);
     let u = null;

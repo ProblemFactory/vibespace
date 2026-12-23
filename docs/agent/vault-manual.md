@@ -385,12 +385,12 @@ never need the value again:
 
 - **totp add `<name>`** — the `otpauth://` link or the base32 seed, from a **0600 file** (`--from-file`) or **stdin**
   (`--stdin`), never the command line. It becomes the two-step entry `totp:<name>`, yours: `vibespace-vault totp <name>`
-  answers its CURRENT code to this conversation with no grant (another conversation needs the user's 用于…). You never read
-  the seed back. A name already in the vault is refused (`exists` — pick another).
+  answers its CURRENT code to this conversation with no grant (another conversation needs the user's 用于…), also after a
+  resume as a copy gave it another id. You never read the seed back. A name already in the vault is refused (`exists` — pick another).
 - **login add `<origin>` --user `<name>`** — a website login you were given: its password from a 0600 file or stdin,
   optionally `--totp <name>` (a two-step entry YOU added with `totp add` — another is refused `bad_totp`). It becomes a web-login entry, yours: `vibespace-browser
   fill <@ref> --vault <origin>#<name>/password` types it on your tab (Hub types — VibeSpace never returns the password or the code) with no
-  grant; another conversation needs the user's 用于…. A login already kept for that account is never written over
+  grant, also after your conversation got another id; another conversation needs the user's 用于…. A login already kept for that account is never written over
   (`login_exists`).
 
 Both answer the entry's name — never the value. The copy in this transcript is not protected: tell the user to rotate a
@@ -406,8 +406,8 @@ password you were handed in the chat when they can.
 | `human_only` | a person's door (unlock, set up, change, show a value, open for runs, answer a card) | the page |
 | `entry_not_runnable` | the entry is closed for runs (never one of your own) | the Vault window row's «Usable by agent runs» — or your `request` in For you |
 | `use_not_granted` | this conversation may not use it (another conversation's own entry the user has not shared with you for this host, or a grant that ended) | your `request` in For you — for another conversation's entry, only the user's share opens it (its row's «Who may use it…») |
-| `owner_unread` (503) | which conversation stored this value cannot be told just now (VibeSpace is reading its Task Group list again); nothing ran | — (the same command again in a few minutes) |
-| `owner_not_shown` (409) | the value stands under an id this conversation may have had before, and nothing shows that this conversation stored it (its id changed before VibeSpace kept such changes, or too long ago); nothing ran | store it again (`put`; a new `mint` is another value, to be changed at the service too) — or the user shares it with this conversation (its row's «Who may use it…») |
+| `owner_unread` (503) | which conversation stored this value, two-step code or login cannot be told just now (VibeSpace is reading its Task Group list again); nothing ran, nothing was filled or saved | — (the same command again in a few minutes) |
+| `owner_not_shown` (409) | the value, two-step code or login stands under an id this conversation may have had before, and nothing shows that this conversation stored it (its id changed before VibeSpace kept such changes, or too long ago); nothing ran, nothing was filled or saved | a value: store it again (`put`; a new `mint` is another value, to be changed at the service too), or the user shares it with this conversation (its row's «Who may use it…») — a login: the user's «Use for…» on its row (Web logins) — a two-step code, also one that `login add --totp` or a fill of `/otp` was refused for: the user's «Use for…» on the CODE's own row (Two-step codes); then `vibespace-vault totp <name>` answers it, and a login is saved without `--totp` |
 | `run_not_admitted` (+ `why`) | a run that names an entry shared with you: each entry is judged by its own rule and the one named is not admitted (a value you minted for another host, or a run whose destination cannot be read; an entry with no standing approval for you — an approval of your request or a pasted one is not read in such a run) — such a run never draws a card | run that entry on its own (it draws its own card), or without the shared entry |
 | `entry_has_its_own_door` | a sign-in / pairing / channel token, a passkey, a key | the door the answer names (Channels panel, Accounts…) |
 | `entry_unknown` | no such entry (any more) | — (`vibespace-vault list`) |

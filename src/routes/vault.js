@@ -65,6 +65,7 @@ const STATUS = Object.freeze({
   name_required: 400, name_too_long: 400, note_too_long: 400, bad_kind: 400, hidden_chars: 400, entry_unknown_id: 404,
   kind_not_here: 409,   // row B-0b6d: the turn of an entry that is not a plain stored value
   login_exists: 409, login_bad_origin: 400, login_bad_user: 400, bad_totp: 400,   // lane vault-agent-own: `vibespace-vault login add`
+  owner_unread: 503, owner_not_shown: 409,   // row B-f2ad: whether a seed is one the conversation added is not known just now · not shown
   login_no_door: 409, login_totp_unknown: 400, login_site_required: 400, login_one_site: 400, login_words: 400, login_password_lines: 400,   // lane login-request-card: a website login asked for (src/server/vault-paste-door.js)
   login_no_entry: 404, login_not_pending: 409, login_pending_exists: 409, card_changed: 409, // lane vault-login r22/r23: human-only Confirm / Discard of pending web-login slots
   login_site_exists: 409, login_sites_full: 409, login_site_first: 400, login_site_absent: 404, login_merge_same: 400, login_merge_clash: 409,   // lane login-request-card: one login, several sites (the person's add / remove, the merge)
@@ -108,6 +109,8 @@ const WORDS = Object.freeze({
   bad_name: 'a name is 1–120 letters, digits, ".", "_" or "-"',
   bad_args: 'name a running conversation or a task group',
   not_granted: 'this conversation may not use that two-step code — the owner grants it in the Vault window (用于…); never ask for the seed',
+  owner_unread: 'whether that two-step code is one this conversation added is not known just now: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation. It is read again within a few minutes — run the same command again then',   // row B-f2ad
+  owner_not_shown: 'VibeSpace cannot tell that this conversation added that two-step code: it stands under an id the conversation may have had before, and what is kept of its earlier ids does not show whose it is. Ask the user to grant it in the Vault window (用于…); never ask for the seed',
   not_running: 'that conversation is not running — a code is granted to a running conversation',
   entry_has_its_own_door: 'that stored value is never used by an agent\'s run — it has its own door',
   entry_unknown: 'that stored value is not there any more',
@@ -397,7 +400,7 @@ function registerVaultRoutes(app, { vault, activeSessions = new Map(), getJobs =
       if (!caller) return answer(res, { ok: false, code: 'unauthorized' });
       if (req.query && req.query.loginPassword !== undefined) return answer(res, { ok: false, code: 'value_in_argv' });
       const b = bodyL(req);
-      const r = logins.addAgent({ origin: b.origin, username: b.username, password: typeof pw === 'string' ? pw : '', totpName: b.totpName || null }, { owner: caller.conv || caller.scope || null, actor: caller.name || null });
+      const r = logins.addAgent({ origin: b.origin, username: b.username, password: typeof pw === 'string' ? pw : '', totpName: b.totpName || null }, { owner: caller.conv || caller.scope || null, actor: caller.name || null, ids: [caller.conv, caller.scope], conv: caller.conv || null });
       return r.ok ? res.json({ ok: true, name: r.name, origin: r.origin, user: r.user }) : res.status(STATUS[r.code] || 400).json({ ok: false, code: r.code, error: r.error || WORDS[r.code] || r.code });
     });
   }

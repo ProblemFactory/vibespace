@@ -3644,11 +3644,12 @@ class TaskGroupManager {
   _ownerId(cid, keys, since) { return keys && keys.length ? conversationOf(this.ownerNames(keys, since)[0]) : cid; }
   /** …the same of a whole list ([{ id, at }] → [{ id: what it is called now, at: since when, by: the changes it went through, [[id, when the one before it ended: where no record says when, the EARLIEST it can have been]] }], in that order; `at` as asked, and no `by`, where it has its name still): what
    *  is kept in mind is gone through once, not once an ask. `kept: true` (row B-c902): something kept under `id` at that time is asked about, by a door that opens it: where the changes do not
-   *  SHOW whose it is, the answer is { id, at, maybe: [the ids it may be], lost? } (task-membership laterDoubt), its `id` as asked */
+   *  SHOW whose it is, the answer is { id, at, maybe: [the ids it may be], lost? } (task-membership laterDoubt), its `id` as asked. `upTo: true` with it (row B-f2ad): kept at `at` or at any time
+   *  before, which nobody wrote down (laterDoubtBy) */
   ownersNow(list) {
     const map = this._state.later || {}, by = new Map(); for (const k in map) { const c = conversationOf(k), had = by.get(c); if (had) had.push(k); else by.set(c, [k]); }
-    const doubt = (id, since) => { const all = (by.get(id) || [id]).map((k) => laterDoubt(map, k, since)).filter(Boolean); return all.length ? { id, at: since, maybe: [...new Set(all.flatMap((x) => x.maybe).map(conversationOf))], ...(all.some((x) => x.lost) ? { lost: true } : {}) } : null; };
-    return list.map(({ id, at, kept }) => { const since = Number(at) || 0, open = kept === true ? doubt(id, since) : null; if (open) return open; const to = (by.get(id) || []).map((k) => [k, ...laterSince(map, k, since)]).find(([k, name]) => name !== k); return to ? { id: conversationOf(to[1]), at: to[2], by: to[3].map(([k, t]) => [conversationOf(k), t]) } : { id, at: since }; });
+    const doubt = (id, since, upTo) => { const all = (by.get(id) || [id]).map((k) => (upTo ? laterDoubtBy : laterDoubt)(map, k, since)).filter(Boolean); return all.length ? { id, at: since, maybe: [...new Set(all.flatMap((x) => x.maybe).map(conversationOf))], ...(all.some((x) => x.lost) ? { lost: true } : {}) } : null; };
+    return list.map(({ id, at, kept, upTo }) => { const since = Number(at) || 0, open = kept === true ? doubt(id, since, upTo === true) : null; if (open) return open; const to = (by.get(id) || []).map((k) => [k, ...laterSince(map, k, since)]).find(([k, name]) => name !== k); return to ? { id: conversationOf(to[1]), at: to[2], by: to[3].map(([k, t]) => [conversationOf(k), t]) } : { id, at: since }; });
   }
   ownerIdsNow(list) { return this.ownersNow(list).map((o) => o.id); }
   /** …an id change is kept there → was it news (a `webui:<id>` is no such name) */

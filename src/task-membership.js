@@ -322,6 +322,12 @@ function laterDoubt(map, key, since = 0) {
   }
   return learned || lost ? { maybe: [...maybe], lost } : null;
 }
+/** …and of what was kept under `key` at a time nobody wrote down, `by` the latest it can have been (row B-f2ad: a login last sealed then): every change of that name heard before `by` may
+ *  have come before it was kept, or after: it went along with that one or with the next, and which of them is not shown. Null: no such change, so it is as if kept at `by` */
+function laterDoubtBy(map, key, by) {
+  const heard = laterOf(map, key).filter((x) => !x[2] && x[1] < by), all = [0, ...heard.map((x) => x[1] + 1)].map((at) => laterDoubt(map, key, at) || (heard.length ? { maybe: [laterName(map, key, at)], lost: false } : null)).filter(Boolean);
+  return all.length ? { maybe: [...new Set(all.flatMap((x) => x.maybe))], lost: all.some((x) => x.lost) } : null;
+}
 /** does the list lead from `key` to `to`, by any of the changes it names, one after the other? (laterName follows the first of them alone) */
 function laterReaches(map, key, to) {
   const met = new Set(), todo = [[key, 0]];
@@ -532,5 +538,5 @@ const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
 module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, birthBindKept, birthBindWithout, startAnswer, begunNotKept, startBack, startFact, startGroupsOf, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
-  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterDoubt, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
+  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterDoubt, laterDoubtBy, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
   conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };

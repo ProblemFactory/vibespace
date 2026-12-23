@@ -1188,6 +1188,7 @@
 - (2026-12-23) AN OLDER CONVERSATION JOINED THE GROUP ITS WINDOW WAS OPENED IN (row B-16eb, 主开发 r16470): brought back before the hub read the window's first id, it was added. 不变量 = a start gives its groups what it began; «not known» is asked again (after that read: B-0848) ⇒ «JOINED THE GROUP»
 - (2026-12-23) A USAGE WALK TOLD TO STOP READ EVERY FILE BEHIND THE ONE IT STOOD IN (主开发 r16843; by reading). 不变量 = a `finally` that yields holds ONE step, and the walk is ended by `return()` asked again behind it, never by `next()` ⇒ «THE HUB STOOD STILL WITH ITS DISK, THE USAGE WALK»
 - (2026-12-23) A START BEFORE THE HOME WAS MOUNTED TOOK EVERY STOPPED CONVERSATION'S RECORD (row B-85cb, 主开发 r16668; by reading). 不变量 = a «no» that deletes counts only where the folder it was looked for in was READ and holds something; else kept, and asked again ⇒ «BEFORE THE HOME WAS MOUNTED»
+- (2026-12-23) …AND ITS TWO-STEP SEED AND ITS WEBSITE LOGIN (row B-f2ad): their maker is a word beside the value, compared with the ids of now. 不变量 = a rule about whose a thing is has ONE ask, and every door that opens such a thing calls it ⇒ «A SEED AND A LOGIN WERE LOST TO A COPY»
 
 ## A START BEFORE THE HOME WAS MOUNTED TOOK EVERY STOPPED CONVERSATION'S RECORD (row B-85cb, 主开发 r16662 / r16668, lane bl-tests-a)
 
@@ -13388,6 +13389,16 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: where a time is a range, a right goes by the end of it that gives less; what is missing from the records is not evidence that nothing was there.
 - 不变量: a row a person can save says what it opens: an approval that admits nothing any more is drawn as one, so that a share is an act and never a leftover.
 - GATE: test-vault-own-after-copy; the essay: kb-file-structure «Whose».
+
+## A SEED AND A LOGIN WERE LOST TO A COPY (row B-f2ad, 主开发 r16729, lane bl-design, 2026-12-23 — named as the row before was built)
+- WHAT WAS TRUE. An agent adds a two-step seed (`totp add`) or a website login (`login add`) and uses it with no grant. Who added it is a word beside the sealed value. A resume as a copy gave the conversation another id: its own seed answered `not_granted`, its own login was not filled, its own seed could not be paired with a new login, and adding either again was refused, for the name was taken.
+- THE CURE. The ask that the row before had built inside the run's door is a file of its own (src/server/stored-by.js), and three doors call it. The word is not rewritten when an id changes: it stays what it was, with the time it was written beside it, and the list says who that is now.
+- THE TIME WAS THE TRAP. A login's next password seals the entry anew. Dated by its sealing alone, a login stored before the change of an id and given a new password after it would belong to whoever has the old id now. So the time of the storing is kept beside the word, and every writer carries both.
+- AND ONCE MORE, in the unit's own first tip (a reader's find): an entry from before that has only its last sealing, and that was taken for the time of its storing, «which can only refuse». It can open: stored, the id changed, sealed anew, the old id opened again and copied once more, and the login was the THIRD conversation's. A last sealing says «not later than», and is asked so: before or after a change, both can be, and nobody is shown.
+- 不变量: a time that is only a bound is asked as a bound; taken for the moment itself it does not only refuse, it names somebody else.
+- 不变量: a word that says whose a thing is goes with the time it was written, and whoever writes the thing again without storing it carries both.
+- 不变量: a new refusal that says «not known now» is said of what does not exist too, else it tells a stranger that it does.
+- GATE: test-vault-seed-login-own; the essay: kb-file-structure «Whose».
 
 ## A CONVERSATION THAT OPENED ANOTHER LOST IT (主开发 r16113, lane bl-design, 2026-12-23 — found by reading for the ready-made team)
 
