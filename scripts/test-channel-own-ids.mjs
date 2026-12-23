@@ -90,7 +90,7 @@ async function hub(engine, tag, { big = BIG, chats = CHATS, vault = true } = {})
   const handed = new Map(), create = eng.registry.create;
   eng.registry.create = (kind, rec, deps) => { const adapter = create(kind, rec, deps); handed.set(rec.id, { tokens: deps.tokens, adapter }); return adapter; };
   const convs = [[L, 'oc_big', big], [S, 'C0ROOM', SLACK_MSGS], ...Array.from({ length: chats }, (_, i) => [L, `oc_${i}`, CHAT_MSGS])];
-  for (const [a, c, n] of convs) eng.store.appendRecords(a, c, messagesOf(a, c, n));
+  for (const [a, c, n] of convs) await eng.store.appendRecords(a, c, messagesOf(a, c, n));   // the append answers once it stands on the disk (record 4764)
   await eng.store.index.update(() => { for (const [a, c] of convs) Object.assign(eng.store.index.entry(a, c), { title: `Chat ${c}`, kind: 'group', lastAt: clk.t - 5 * 86400e3, unread: 0, readAt: clk.t, convCaps: { read: 'yes', sendAs: [], why: null, at: clk.t } }); });
   const h = { dir, v, eng, handed, account,
     rec: (id) => eng.adapterRecords().adapters.find((r) => r.id === id),
