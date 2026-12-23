@@ -979,10 +979,20 @@ async function legHeldWithdraw(doorSrc = null) {
 // the REAL road of a delete: the Vault window's 删除 of a free entry (src/server/vault-paste-door.js dropEntry) over the real job door
 const PASTE_PATH = path.join(REPO, 'src/server/vault-paste-door.js'), PASTE_SRC = fs.readFileSync(PASTE_PATH, 'utf8');
 const pasteOf = (src) => { if (!src) return R('src/server/vault-paste-door.js'); const m = new Module(PASTE_PATH, null); m.filename = PASTE_PATH; m.paths = Module._nodeModulePaths(path.dirname(PASTE_PATH)); m._compile(src, PASTE_PATH); return m.exports; };
+// B-7e49 (主开发 r16697): WHERE A DELETE'S WORK ENDS — the job door handed to the paste door keeps the answer of each ask made there: the leg
+// reads the job once every ask of its delete is answered (a stop is such an ask: its answer comes behind the try to take it). A copy that asks
+// for no stop is read at that same point — it waited out three seconds for a stop nobody had asked for. `stops` = how many stops were asked so
+// far (主开发 r16727): a leg reads it as its delete answers, before any wait, so a delete that told the door late is told by its count
+const countedDoor = (door) => {
+  const out = [];
+  let stops = 0;
+  const keep = (r) => { out.push(r); return r; };
+  return { door: { ...door, dropRow: (...a) => keep(door.dropRow(...a)), entryGone: (...a) => { stops++; return keep(door.entryGone(...a)); } }, stops: () => stops, answered: () => Promise.all(out) };
+};
 async function legPasteDelete(pasteSrc = null) {
   const rows = [], row = (c, n, e) => rows.push([c, n, e]);
   const W = await world('pdel');
-  const paste = pasteOf(pasteSrc).create({ vault: W.vault, userTodos: W.todos, vaultJob: W.door, log: () => { } });
+  const asks = countedDoor(W.door), paste = pasteOf(pasteSrc).create({ vault: W.vault, userTodos: W.todos, vaultJob: asks.door, log: () => { } });
   const S = SENT('pdel');
   const add = paste.addEntry({ label: 'Bot token', kind: 'api-key', value: S, by: 'user' });
   const job = W.jm.jobs.get(W.create({ kind: 'service', restart: 'never', name: 'pdel', vault: [`TOK=${add.ref}`] }).job.id);
@@ -991,7 +1001,8 @@ async function legPasteDelete(pasteSrc = null) {
   W.door.answer(a.askId, { answer: 'allow', reauthed: true, by: 'user', person: true });
   const up = await W.untilMs(() => W.got().length >= 1 && job.state === 'up', 4000);
   const del = paste.dropEntry(String(add.entry || '').replace(/^secret:/, ''), { by: 'user' });
-  await W.untilMs(() => job.desiredUp === false || !['up', 'starting'].includes(job.state), 3000);   // row B-1ec1 slice B (主开发 r14455 / r14484): the delete's stop is taken at its records' answer — the paste door does not wait for it
+  rows.stops = asks.stops();   // read as the delete answers: nothing waited yet
+  await asks.answered();   // row B-1ec1 slice B (主开发 r14455 / r14484): the delete's stop is taken at its records' answer — the paste door does not wait for it, the leg does
   await stopLanded(W, job);
   rows.desired = job.desiredUp; rows.acted = !!(add.ok && up.ok && del.ok);   // a control reads its intent only over a delete that HAPPENED on a running job
   row(add.ok && up.ok && (W.got()[0] || {}).v === S && del.ok && W.grants.rowsFor('vault-job', a.entry).length === 0 && job.desiredUp === false && !['up', 'starting'].includes(job.state) && W.told.some((x) => /deleted its vault entry «Bot token»/.test(x.text)),
@@ -1007,10 +1018,11 @@ async function legAgentDelete(pasteSrc = null) {
   const W = await world(tag);
   W.vault.agentMint('agent:conv-a/tok', { length: 32 });
   const { job, a, ok: up } = await approvedService(W, tag);
-  const paste = pasteOf(pasteSrc).create({ vault: W.vault, userTodos: W.todos, vaultJob: W.door, log: () => { } });
+  const asks = countedDoor(W.door), paste = pasteOf(pasteSrc).create({ vault: W.vault, userTodos: W.todos, vaultJob: asks.door, log: () => { } });
   const t0 = W.told.length;
   const del = paste.dropAgentEntry('agent:conv-a/tok', { by: 'user', who: 'the test' });
-  await W.untilMs(() => job.desiredUp === false || !['up', 'starting'].includes(job.state), 3000);   // row B-1ec1 slice B (主开发 r14455 / r14484): the delete's stop is taken at its records' answer — the paste door does not wait for it
+  rows.stops = asks.stops();   // read as the delete answers: nothing waited yet
+  await asks.answered();   // row B-1ec1 slice B (主开发 r14455 / r14484): the delete's stop is taken at its records' answer — the paste door does not wait for it, the leg does
   const stopped = await stopLanded(W, job);
   rows.desired = job.desiredUp; rows.acted = !!(up && del.ok);   // a control reads its intent only over a delete that HAPPENED on a running job
   if (pasteSrc) { W.release(); W.end(); return rows; }
@@ -1844,6 +1856,9 @@ ok(!!MUT_REVOKE && revokeMut.desired === true, 'CONTROL — a ✕ that leaves th
 ok(!!MUT_GONE && goneMut.desired === true, 'CONTROL — a deleted entry that leaves its job running (the stop removed): still meant to run — RED on the copy', MUT_GONE ? goneMut.desired : 'the copy could not be built (its anchor is missing)');
 ok(!!MUT_PASTE && pdelMut.acted === true && pdelMut.desired === true, 'CONTROL — the Vault window\'s delete that never tells the job door (vault-paste-door\'s entryGone call removed): the job runs on — RED on the copy', MUT_PASTE ? { acted: pdelMut.acted, desired: pdelMut.desired } : 'the copy could not be built (its anchor is missing)');
 ok(!!MUT_AGENT_DEL && adelMut.acted === true && adelMut.desired === true, 'CONTROL — the agent entry\'s delete that never tells the job door (dropAgentEntry\'s entryGone call removed): the job runs on — RED on the copy', MUT_AGENT_DEL ? { acted: adelMut.acted, desired: adelMut.desired } : 'the copy could not be built (its anchor is missing)');
+// 主开发 r16727: THE TWO COPIES ARE RED BY THE COUNT TOO, never by a wait that ran out — the stops asked of the job door, read as the delete answers
+ok(pdel.stops === 1 && pdelMut.stops === 0, 'THE COUNT, no wait: as the Vault window\'s delete answers, the job door has been asked for its one stop — the copy has asked for none (a delete that told the door late counts none here)', { real: pdel.stops, copy: pdelMut.stops });
+ok(adel.stops === 1 && adelMut.stops === 0, 'THE COUNT, no wait: as the agent entry\'s delete answers, the job door has been asked for its one stop — the copy has asked for none (a delete that told the door late counts none here)', { real: adel.stops, copy: adelMut.stops });
 ok(!!MUT_LOCK && lockMut.desired === false, 'CONTROL — a lock that stops the jobs (a lock hook planted): the service is stopped (desiredUp false) — RED on the copy', MUT_LOCK ? lockMut.desired : 'the copy could not be built (its anchor is missing)');
 print('⑩c THE SECOND READ\'S CURES — a schedule\'s revoke stops its running run, rm files nothing again, an archived job leaves the row, an allow prunes', [...cronRevoke, ...rmNoRefile, ...archivePrune]);
 print('⑩d FOR YOU HELD UNREAD (B-44f3) — the job waits, the answer is refused by name, the card is filed at the read', held);
