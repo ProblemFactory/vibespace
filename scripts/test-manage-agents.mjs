@@ -15,7 +15,9 @@
 //   ③ the codex twin (its roster reads defaultCodexAccountId by name — it was never broken; pinned so it stays so);
 //   ④ the accounts-updated push keeps the field too (the other cache writer);
 //   ⑤ NEGATIVE CONTROLS: the pre-fix refreshAccounts body ⇒ the antigravity ★ leg RED (codex stays green); a roster
-//      copy reading the CLAUDE field (defaultAccountId) ⇒ RED.
+//      copy reading the CLAUDE field (defaultAccountId) ⇒ RED;
+//   ⑤b the accounts' own read (lane bl-ci): the list alone is the answer, the ends of the stored values are asked behind it, only the
+//      newest read says «could not be read», an answer with an error empties nothing — app.js's own bodies, each with its RED.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -75,6 +77,7 @@ globalThis.fetch = async (url, opts = {}) => {
     const b = (() => { try { return JSON.parse(opts.body || '{}'); } catch { return {}; } })();
     if (!b.hostId) globalThis.__tailsAsks = (globalThis.__tailsAsks || 0) + 1;   // the accounts' read asked (B-ee0a smalls: one a push)
     if (globalThis.__tailsRefused) return answer({ ok: false, code: 'human_only' }, 403);
+    if (globalThis.__tailsHang) return new Promise((_, no) => { opts.signal?.addEventListener('abort', () => no(opts.signal.reason)); });   // no answer: only the page's own bound ends it
     if (b.hostId) return answer({ ok: true, tails: { hostCliKey: globalThis.__hostTail ?? null } });
     const tails = am.keyTails();   // read FIRST: the CLI key just read may move the word (as the route does)
     return answer({ ok: true, tails, gen: am.tailsGen() });
@@ -189,6 +192,65 @@ console.log('⑤ negative controls');
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 1 })) ok(r.name, verdictOf(r.pass), r.detail);
 }
 
+// ── THE ACCOUNTS' OWN READ (lane bl-ci): app.js's refreshAccounts and _accountsUnread as they are, over answers and timers the leg hands out one by one.
+// The LIST is the answer — the ends of the stored values are asked behind it, and an ask of theirs that hangs holds nothing; only the newest read says
+// «could not be read»; an answer that carries an error leaves the list read before. RED: the same body with one of them undone
+console.log('⑤b the accounts\' own read');
+{
+  const UNREAD = /\n  _accountsUnread\(\) \{\n([\s\S]*?)\n  \}\n/.exec(APP);
+  const PUSHED = /\n( {8}this\._accounts = \{ \.\.\.\(this\._accounts \|\| \{\}\), accounts: accountRowsOf\(withTails\(msg\)\)[\s\S]*?\n {8}askTails\(msg\.tailsGen\)[^\n]*)\n/.exec(APP);
+  ok('app.js\'s _accountsUnread body and its push of the accounts are found', !!UNREAD && !!PUSHED);
+  const LIST = (gen, ...ids) => ({ accounts: ids.map((id) => ({ id, type: 'api', name: id })), tailsGen: gen });
+  const page = (body, push = PUSHED ? PUSHED[1] : '') => {
+    const lists = [], tails = [], timers = []; let last = {};   // `last`: the ends the page read last, as account-tails.js keeps them (a refused ask leaves none)
+    const app = new Function('fetchJson', 'accountDefaultsOf', 'accountRowsOf', 'askTails', 'withTails', 'setTimeout', 'clearTimeout', `return { refreshAccounts() {\n${body}\n}, _accountsUnread() {\n${UNREAD ? UNREAD[1] : ''}\n}, push(msg) {\n${push}\n} };`)(
+      () => new Promise((r) => lists.push(r)), AM.accountDefaultsOf, AM.accountRowsOf, () => new Promise((r) => tails.push(r)), (d, tl) => ATL.withTails(d, tl || last),
+      (f, ms) => timers.push({ f, ms, on: true }), (id) => { if (timers[id - 1]) timers[id - 1].on = false; });
+    const turn = () => new Promise((r) => setImmediate(r));
+    return { app, timers, list: async (i, d) => { lists[i](d); await turn(); }, tails: async (i, d) => { last = { accounts: d }; tails[i](last); await turn(); }, due: (i) => { const x = timers[i]; if (x && x.on) { x.on = false; x.f(); } },
+      now: () => [String(app._accounts?.answered), (app._accounts?.accounts || []).map((a) => a.id + (a.tail ? ' …' + a.tail : '')).join('+')].join(' ') };
+  };
+  const reads = async (body) => {
+    const out = {};
+    { const p = page(body); p.app.refreshAccounts(); await p.list(0, LIST('g1', 'a')); out.hang = p.now(); p.due(0); out.hangLate = p.now(); await p.tails(0, { a: 'Wm3k' }); out.tails = p.now(); }
+    { const p = page(body); p.app.refreshAccounts(); p.app.refreshAccounts(); p.due(0); out.older = p.now(); await p.list(0, null); out.olderFails = p.now(); p.due(1); out.newest = p.now(); await p.list(1, LIST('g1', 'a')); out.lands = p.now(); out.bound = p.timers.map((x) => x.ms).join(); }
+    { const p = page(body); p.app.refreshAccounts(); await p.list(0, LIST('g1', 'a', 'b')); await p.tails(0, {}); p.app.refreshAccounts(); await p.list(1, { error: 'the suite: not now' }); out.error = p.now(); p.app.refreshAccounts(); await p.list(2, { hostNames: {} }); out.noList = p.now(); }
+    { const p = page(body); p.app.refreshAccounts(); await p.list(0, { error: 'the suite: not now' }); out.firstError = p.now(); }
+    { const p = page(body); p.app.refreshAccounts(); await p.list(0, LIST('g1', 'a')); p.app._accounts = { ...p.app._accounts, accounts: [{ id: 'pushed' }] }; await p.tails(0, { a: 'Wm3k' }); out.pushed = p.now(); }
+    return out;
+  };
+  // a key replaced elsewhere: its push asks for the ends, a read of the list lands meanwhile (with one account more), and the asks are refused — the old end goes, the newer list stays
+  const rekeyed = async (push) => { const p = page(BODY, push), out = {}; p.app.refreshAccounts(); await p.list(0, LIST('g1', 'a')); await p.tails(0, { a: 'Wm3k' }); p.app.push(LIST('g2', 'a')); out.push = p.now(); await p.tails(1, {}); out.refused = p.now();
+    p.app.push(LIST('g3', 'a')); p.app.refreshAccounts(); await p.list(1, LIST('g3', 'a', 'b')); await p.tails(2, {}); await p.tails(3, {}); out.newer = p.now(); return out; };
+  const BODY = RA ? RA[1] : '', is = await reads(BODY);
+  ok('the list stands as soon as it answers, while the ask behind it hangs — nothing is «not read» then, at its time either; the ends are laid on when they come', is.hang === 'true a' && is.hangLate === 'true a' && is.tails === 'true a …Wm3k', is);
+  ok('two reads on their way: the older one\'s time, or its failure, says nothing; the newest one\'s time does (15 s each); a list that lands after all is taken', is.older === 'undefined ' && is.olderFails === 'undefined ' && is.newest === 'false ' && is.lands === 'true a' && is.bound === '15000,15000', is);
+  ok('an answer that carries an error, or no list, leaves the list read before; with none read before the accounts are «not read»', is.error === 'true a+b' && is.noList === 'true a+b' && is.firstError === 'false ', is);
+  ok('a push that came while the ends were asked stands (it asks for its own)', is.pushed === 'true pushed', is);
+  const key = await rekeyed(), keyR = await rekeyed(anchored(PUSHED ? PUSHED[1] : '', 'if (this._accounts === laid) this._accounts = { ...laid, accounts: withTails({ accounts: rows }).accounts };', 'if (this._accounts && Array.isArray(this._accounts.accounts)) this._accounts = { ...this._accounts, accounts: withTails({ accounts: this._accounts.accounts }).accounts };', 'the push that lays on whatever stands'));
+  ok('a push lays the ends read last at once and its own answer behind it: refused, the end goes; a list read since stands. RED the release\'s line keeps the end of the key replaced', key.push === 'true a …Wm3k' && key.refused === 'true a' && key.newer === 'true a+b' && keyR.refused === 'true a …Wm3k', { key, keyR });
+  const red = async (from, to, what) => reads(anchored(BODY, from, to, what));
+  const waits = await red("      const laid = lay(withTails(d0));\n      return askTails(d0.tailsGen).then((tl) => (this._accounts === laid ? lay(withTails(d0, tl)) : this._accounts));", "      return askTails(d0.tailsGen).then((tl) => lay(withTails(d0, tl)));", 'the list that waits for the ask behind it');
+  ok('RED (the list laid only once the second ask answered): one that hangs, and the page has no accounts', waits.hang === 'undefined ' && waits.pushed === 'true a …Wm3k', waits);
+  const all = await red('if (n === this._acctAsk) ', '', 'every read that speaks');
+  ok('RED (every read speaks): the older one\'s time says «not read» while the newer is on its way', all.older === 'false ', all);
+  const empties = await red('if (!d0 || d0.error || !Array.isArray(d0.accounts)) return none();', 'if (!d0) return none();', 'an error taken for a list');
+  ok('RED (an error taken for a list): the list read before is emptied', empties.error === 'true ', empties);
+  // the ask behind the list ends by its own bound: every later ask waits for the one on its way
+  const bound = async (file) => {
+    const T = await import(file), was = AbortSignal.timeout, time = new AbortController(), turn = () => new Promise((r) => setImmediate(r)); let ms = 0, end = 'hangs';
+    AbortSignal.timeout = (n) => { ms = n; return time.signal; }; globalThis.__tailsHang = true;
+    T.askTails('g1').then(() => { end = 'ended'; }); await turn(); const early = end; time.abort(); await turn(); await turn();
+    AbortSignal.timeout = was; globalThis.__tailsHang = false;
+    return { early, end, ms };
+  };
+  const ends = await bound(pathToFileURL(path.join(REPO, 'src/lib/account-tails.js')).href + '?bound');
+  const BM = mutantCopies('manage-agents-tails-bound', REPO);
+  const hangs = await bound(pathToFileURL(BM.write('src/lib/account-tails.js', anchored(read('src/lib/account-tails.js'), ", signal: AbortSignal.timeout?.(15000) }", ' }', 'the ask without a bound'), 'no-bound')).href);
+  ok('the ask behind the list ends after 15 s as one that got no answer; RED without its bound it hangs, and every later one with it', ends.early === 'hangs' && ends.end === 'ended' && ends.ms === 15000 && hangs.end === 'hangs', { ends, hangs });
+  for (const r of copiesCensus(BM.files, BM.dir, REPO, { minCopies: 1 })) ok(r.name, verdictOf(r.pass), r.detail);
+}
+
 // ── THE PROVIDER REMOVE CONFIRM, DRIVEN WITH A STAND-IN APP (lane lg-providers, B-d578; the coordinator's 21:50Z: the Vault
 // window's Remove sentence, the sidebar's rename winning over the raw name and the «and N more» join were pinned by source
 // text only). The REAL provider-roster.js over a stand-in sidebar: namedLiveRows (the names the sidebar shows) → the ONE words
@@ -254,8 +316,8 @@ console.log('⑤ negative controls');
   ok('a re-keyed provider\'s row in the merged cache takes the NEW tail at the next re-lay (never the first lay\'s)', merged.accounts[0].tail === '9b1f', merged.accounts);
   ok('the accounts-updated push (no tail) gets the person\'s last read laid on by the page — the cache keeps showing it', row(pushLaid).tail === want && !JSON.stringify(am.list()).includes(want), row(pushLaid).tail);
   const AP = read('src/lib/app.js'), MAs = read('src/lib/manage-agents.js');
-  ok('the page wiring: the app\'s refresh asks the list and the person\'s read together and lays them; its push handler lays the last read and asks again at every push (a re-keyed provider\'s new tail, never the old); the roster\'s own read goes through the same',
-    gateOf(AP.includes("return fetchJson('/api/accounts').then((d0) => askTails(d0 && d0.tailsGen).then((tl) => [d0, tl])).then(([d0, tl]) => {")) && gateOf(AP.includes('const d = withTails(d0, tl);')) && gateOf(AP.includes('accounts: accountRowsOf(withTails(msg))')) && gateOf(AP.includes('        askTails(msg.tailsGen).then(() => { if (this._accounts && Array.isArray(this._accounts.accounts)) this._accounts = { ...this._accounts, accounts: withTails({ accounts: this._accounts.accounts }).accounts };'))
+  ok('the page wiring: the app\'s refresh lays the list with the tails read last, and the person\'s read behind it; its push handler lays the last read and asks again at every push (a re-keyed provider\'s new tail, never the old); the roster\'s own read goes through the same',
+    gateOf(AP.includes('const laid = lay(withTails(d0));')) && gateOf(AP.includes('return askTails(d0.tailsGen).then((tl) => (this._accounts === laid ? lay(withTails(d0, tl)) : this._accounts));')) && gateOf(AP.includes('accounts: accountRowsOf(withTails(msg))')) && gateOf(AP.includes('        askTails(msg.tailsGen).then(() => { if (this._accounts === laid) this._accounts = { ...laid, accounts: withTails({ accounts: rows }).accounts };'))
     && verdictOf(MAs.includes('    try { acct = await accountsWithTails(); } catch {}')));
   const SC2 = read('src/lib/session-card.js'), CV = read('src/lib/chat-view.js'), SPp = read('src/lib/session-props.js'), WN = read('src/lib/window.js');
   ok('the conversation badges carry no key tail (the live payload reaches every client): the page reads the person\'s read by the badge\'s account id — the card, the chat header, Session Properties, the window chip',
@@ -293,7 +355,7 @@ console.log('⑤ negative controls');
   const r1 = await oneGen(await import(pathToFileURL(path.join(REPO, 'src/lib/account-tails.js')).href + '?onegen'));   // a fresh page
   const APP2 = read('src/lib/app.js');
   ok('ONE tails ask a generation: two at once are one, the roster\'s refresh takes the read, the CLI\'s own key seen different asks again (never a wrong tail), a refused read is asked again, no word asks; the app\'s push and refresh pass the list\'s word',
-    r1.first === 1 && r1.reused === 1 && r1.afterCli === 2 && r1.afterRefusal === 4 && r1.noWord === 5 && r1.inflightOther === 7 && gateOf(APP2.includes('        askTails(msg.tailsGen).then(')) && gateOf(APP2.includes('askTails(d0 && d0.tailsGen)'))
+    r1.first === 1 && r1.reused === 1 && r1.afterCli === 2 && r1.afterRefusal === 4 && r1.noWord === 5 && r1.inflightOther === 7 && gateOf(APP2.includes('        askTails(msg.tailsGen).then(')) && gateOf(APP2.includes('askTails(d0.tailsGen)'))
     && verdictOf(APP2.includes("try { this.refreshAccounts?.(); } catch { }   // B-ee0a (its delta read): an accounts push missed while away")), r1);
   // the credential doors' refusals in the page's words — the reveal, the export and the import dialogs ask ONE function
   const CW = await import(pathToFileURL(path.join(REPO, 'src/lib/account-tails.js')).href + '?words');

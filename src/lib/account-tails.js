@@ -22,7 +22,7 @@ export function askTails(gen) {
   if (inflight) return inflight.then(() => (gen == null || same() ? last : askTails(gen)));   // an ask begun under another word: once more
   // a refused or failed read under a word the last read was NOT taken under lays NOTHING (the tails may have changed — never a wrong one)
   const failed = () => { if (gen != null && String(gen) !== readGen) { last = { accounts: {}, cliKey: null, providers: {} }; readGen = null; } return last; };
-  inflight = fetchJson('/api/accounts/tails', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+  inflight = fetchJson('/api/accounts/tails', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout?.(15000) })   // bounded: every later ask waits for this one
     .then((r) => { if (r && r.ok && r.tails && typeof r.tails === 'object') { last = { accounts: { ...(r.tails.accounts || {}) }, cliKey: typeof r.tails.cliKey === 'string' ? r.tails.cliKey : null, providers: { ...(r.tails.providers || {}) } }; readGen = r.gen != null ? String(r.gen) : null; return last; } return failed(); })
     .catch(() => failed())
     .finally(() => { inflight = null; });

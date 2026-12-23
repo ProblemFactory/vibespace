@@ -442,14 +442,15 @@ export function installNewSessionForm(App) {
     const shell = terminalOnly(be);
     const sel = $('input-backend'); const modelSel = $('input-model');
     const model = modelSel?.value === '__custom__' ? ($('input-model-custom')?.value.trim() || '') : (modelSel?.value || '');
-    const acctRow = $('row-account'); const acct = $('input-account');
+    const acctRow = $('row-account'); const acct = $('input-account'), acctOpt = acct && acct.value ? acct.selectedOptions[0] : null;
+    const [acctName, ...acctWhy] = (acctOpt?.textContent || '').split(' — ');   // an account that stands though it cannot be used says why: its name is cut, never the reason
     const hostSel = $('input-host');
     const row = toolAllowlistFor(be);
     const chips = footerChips({
       backend: be, backendLabel: sel?.selectedOptions[0]?.textContent || be, shell, model, effortRow: !$('row-effort')?.classList.contains('hidden'), effort: $('input-effort')?.value || '',
       permission: $('input-permission')?.value || '', tools: shell ? '' : toolChipText(row, this._nsToolPick()), tui: !shell && !!$('input-tui')?.checked,
       hostRow: true, hostName: hostSel && hostSel.value ? (hostSel.selectedOptions[0]?.textContent || '').replace(/\s*\(.*$/, '') : '',
-      accountRow: !!acctRow && acctRow.style.display !== 'none', account: acct && acct.value ? (acct.selectedOptions[0]?.textContent || '').slice(0, 32) : '',
+      accountRow: !!acctRow && acctRow.style.display !== 'none', account: acctOpt?.disabled && acctWhy.length ? [acctName.slice(0, 32), ...acctWhy].join(' — ') : (acctOpt?.textContent || '').slice(0, 32),
       argsRow: !shell, args: $('input-extra-args')?.value.trim() || '', worktreeRow: !shell && worktreeCapsFor(be).supported, worktree: !!$('input-worktree')?.checked,
     }, this._ns.folded || []);
     box.innerHTML = chips.map((c) => `<button type="button" class="ns-chip${c.cls ? ' ' + c.cls : ''}${c.folded ? ' folded' : ''}" data-chip="${c.row}" title="${escHtml(t('Change this'))}">${escHtml(c.word ? t(c.text) : c.text)}</button>`).join('');

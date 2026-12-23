@@ -13063,6 +13063,11 @@ export default {
   "The agent or the machine was changed while the folder was being prepared — press Create again": "フォルダーの準備中にエージェントまたはマシンが変更されました — もう一度「作成」を押してください",
   "Nothing was started — the form was closed while its folder was being prepared": "会話は開始されていません — フォルダーの準備中にフォームが閉じられました",
   "This account’s models are still being read — press Create again in a moment": "このアカウントのモデルを読み取り中です — 少し待ってからもう一度「作成」を押してください",
+  "account removed": "アカウントは削除されました",
+  "Your accounts are still being read": "アカウントの一覧を読み取り中です",
+  "Your accounts could not be read — Create asks for them again": "アカウントの一覧を読み取れませんでした — 「作成」はまず読み直します",
+  "Your accounts are still being read — press Create again in a moment": "アカウントの一覧を読み取り中です — 少し待ってからもう一度「作成」を押してください",
+  "Your accounts could not be read — reading them again; press Create again in a moment": "アカウントの一覧を読み取れませんでした — 読み直しています。少し待ってからもう一度「作成」を押してください",
   "This account’s models could not be read — reading them again; press Create again in a moment": "このアカウントのモデルを読み取れませんでした — 読み直しています。少し待ってからもう一度「作成」を押してください",
   "Models of {provider}": "{provider} のモデル", // lane models-at-session
   "{provider} does not serve the model “{model}”": "{provider} はモデル「{model}」を提供していません", // lane models-at-session

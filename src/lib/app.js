@@ -414,11 +414,12 @@ class App {
       }
       if (msg.type === 'setting-holds' && Array.isArray(msg.holds)) this._setSettingHolds(msg.holds);   // lane setting-doors pick 2: a press, an «End now», a return
       if (msg.type === 'accounts-updated' && Array.isArray(msg.accounts)) {
-        this._accounts = { ...(this._accounts || {}), accounts: accountRowsOf(withTails(msg)), ...accountDefaultsOf(msg), keptSignIns: Array.isArray(msg.keptSignIns) ? msg.keptSignIns : [], homeStorage: msg.homeStorage || {}, held: msg.held || null, answered: true };   // r3129 (2): the push's `held` — the lift ends the banner on every open page, and a page that never fetched during the hold learns it
+        this._accounts = { ...(this._accounts || {}), accounts: accountRowsOf(withTails(msg)), ...accountDefaultsOf(msg), keptSignIns: Array.isArray(msg.keptSignIns) ? msg.keptSignIns : [], homeStorage: msg.homeStorage || {}, providersUnread: !!(msg.providersUnread || msg.providersDamaged), held: msg.held || null, answered: true };   // r3129 (2): the push's `held` — the lift ends the banner on every open page, and a page that never fetched during the hold learns it
         // B-ba7d: the push carries no key tail — the person's last read is laid on, and asked again (coalesced: one ask in flight) — a
         // key added, a key replaced, a provider re-keyed: the next draw reads the new tail, never the old one. ONE ask a tails
         // generation: the push carries its word; the roster's refresh below takes this read (B-ee0a smalls)
-        askTails(msg.tailsGen).then(() => { if (this._accounts && Array.isArray(this._accounts.accounts)) this._accounts = { ...this._accounts, accounts: withTails({ accounts: this._accounts.accounts }).accounts }; try { this._agentsRefreshHook?.(); } catch {} try { this._usageNow?.(); } catch {} });   // B-ee0a: the usage tips redraw with the read too // every harness's default field (agent-meta) + the providers' rows (lane lg-providers U5)
+        const laid = this._accounts, rows = accountRowsOf(msg);   // laid anew from the push's own rows, and only while they stand: a read or a push that came since lays its own (an end no longer known is no end)
+        askTails(msg.tailsGen).then(() => { if (this._accounts === laid) this._accounts = { ...laid, accounts: withTails({ accounts: rows }).accounts }; try { this._agentsRefreshHook?.(); } catch {} try { this._usageNow?.(); } catch {} });   // B-ee0a: the usage tips redraw with the read too // every harness's default field (agent-meta) + the providers' rows (lane lg-providers U5)
         // Live-re-render an OPEN Manage Agents surface — without this the
         // roster only updated on the next manual reopen, so adding an account
         // (esp. one never logged in) left the page unchanged (inc-msl890ua).
@@ -1793,7 +1794,9 @@ class App {
         if (!ok) return void over();
         // a folder made on another machine takes its time: a form closed meanwhile starts nothing, and one turned to another harness or machine is not
         // the one this press was for — the folder and the machine were read then. The other rows (account, model, effort, name, …) are read below, now: what the
-        // field shows when the start leaves is what goes, a change made while the folder was being prepared with it — so only these two are compared
+        // field shows when the start leaves is what goes, a change the person made while the folder was being prepared with it — so only these two are compared.
+        // The form never changes an account picked by itself meanwhile: it stands through every push of the accounts (updateAcctRow `same`), signed out or
+        // removed too, and the hub answers for it by name. «Default» is whatever account the hub holds as the default when the start arrives, as in the release
         if (over()) return;
         if (formNow() !== pressed) { showToast(t('The agent or the machine was changed while the folder was being prepared — press Create again'), { type: 'error' }); return; }
       }
@@ -1821,9 +1824,11 @@ class App {
         this.hideDialogs();
         return;
       }
-      // the rows in the model field are another provider's: this account's list is not here yet, or got no answer — asked (again) by this press
+      // the rows in the model field are another provider's: this account's list is not here yet, or got no answer — asked (again) by this press; or the page
+      // does not know its accounts yet, and «Default» is picked
       const rowsOf = this._modelsState();
-      if (rowsOf !== 'ok') { this._askModelsNow(); showToast(rowsOf === 'unread' ? t('This account’s models could not be read — reading them again; press Create again in a moment') : t('This account’s models are still being read — press Create again in a moment'), { type: 'error' }); return; }
+      if (rowsOf !== 'ok') { this._askModelsNow(); showToast(rowsOf === 'accounts-unread' ? t('Your accounts could not be read — reading them again; press Create again in a moment') : rowsOf === 'accounts-reading' ? t('Your accounts are still being read — press Create again in a moment')
+        : rowsOf === 'unread' ? t('This account’s models could not be read — reading them again; press Create again in a moment') : t('This account’s models are still being read — press Create again in a moment'), { type: 'error' }); return; }
       // q-053 §3: the account's provider serves no model — the row says so with its door; Create says it too, never spawns
       if (document.querySelector('#row-model .ns-models-none:not(.hidden)')) { showToast(t('This account’s provider has no models — set them up first'), { type: 'error' }); return; }
       const channels = this._nsChannelTicks?.() || [];
@@ -2052,7 +2057,8 @@ class App {
     return { id, hostId, picked, key: JSON.stringify([be, id, hostId]) };
   }
 
-  /** May Create send the model the field holds? (new-session-model modelsState: 'ok' | 'reading' | 'unread') — read off the form as it stands. */
+  /** May Create send the model the field holds? (new-session-model modelsState) — read off the form as it stands. Accounts that a press asked for again and
+   *  that could not be read once more (`_acctPressed`) hold no press: it goes as in the release, and the hub starts on ITS default or says why not. */
   _modelsState() {
     const be = document.getElementById('input-backend')?.value || 'claude';
     if (terminalOnly(be)) return 'ok';
@@ -2060,25 +2066,26 @@ class App {
     const acc = this._accounts || {}, row = (acc.accounts || []).find((a) => a.id === id);   // `providerId`: the hub's word that this login is a third party's
     return modelsState({ ofThis: this._modelDrawnFor === key, ofProvider: String(document.getElementById('input-model')?.dataset.list || '').startsWith('provider '),
       own: !id || (!!row?.type && row.type !== 'provider' && !row.providerId), gone: !!ask?.gone, failed: !!ask?.failed,
-      accounts: picked || !backendFeatureCaps(be).accounts || acc.answered === true ? 'ok' : acc.answered === false ? 'unread' : 'reading' });
+      accounts: picked || !backendFeatureCaps(be).accounts || acc.answered === true ? 'ok' : acc.answered !== false ? 'reading' : this._acctPressed ? 'ok' : 'unread' });
   }
 
   /** Create pressed without this account's list: an ask on its way is left alone, one that got no answer or was for another choice is asked anew — the
    *  accounts' own read too (its landing moves the form on: _nsFollowAccounts). */
   _askModelsNow() {
-    if (this._accounts?.answered === false) this.refreshAccounts();
+    if (this._accounts?.answered === false) { this._acctPressed = true; this.refreshAccounts(); this._nsPaintFoot?.(); }
     const ask = this._modelAsk, { key } = this._modelAskOf(document.getElementById('input-backend')?.value || 'claude');
     if (!ask || ask.key !== key || ask.failed) this._refreshModelMenu();
   }
 
   /** The page's accounts landed or changed — its own read, an act on another page, a machine's answer about them, a kept form shown again — with the form
-   *  open: its account row, the models of whom «Default» names now, and its footer follow. A pick the new list no longer has, and a list the hub holds unread,
-   *  redraw no row: the pick stands and the hub answers for it by name, never «Default» in its place without a word. */
+   *  open: its account row, the models of whom «Default» names now, and its footer follow. THE PICK NEVER MOVES HERE (updateAcctRow `same`): one signed out,
+   *  removed or refused by its machine stands, and the hub answers for it by name — a press already under way, or made as the row is redrawn, would start on
+   *  another login. A list the hub holds unread redraws no row. */
   _nsFollowAccounts() {
     const dlg = document.getElementById('dialog-new-session'), sel = document.getElementById('input-account'), acc = this._accounts || {};
     if (!dlg || !sel || dlg.classList.contains('hidden')) return;
     const was = sel._drawn;
-    if (acc.answered === true && !acc.held && (['', 'subscription'].includes(sel.value) || acc.accounts.some((a) => a.id === sel.value))) this._updateAcctRow?.();
+    if (acc.answered === true && !acc.held) this._updateAcctRow?.();
     if (sel._drawn !== was) this._nsRender?.();   // the row came, went or says something else: the fold and the chips too
     if (this._modelAsk?.key !== this._modelAskOf(document.getElementById('input-backend')?.value || 'claude').key) this._refreshModelMenu(); else this._nsPaintFoot?.();
   }
@@ -2356,16 +2363,23 @@ class App {
         .sort((a, b) => (((a.pooled || a.type === 'pooled') ? 0 : a.type === 'subscription' ? 1 : 2)
           - ((b.pooled || b.type === 'pooled') ? 0 : b.type === 'subscription' ? 1 : 2))
           || String(a.name || '').localeCompare(String(b.name || '')));
-      const onHost = !!document.getElementById('input-host')?.value;
-      const show = backendFeatureCaps(be).accounts && list.length > 0;
+      const hostId = document.getElementById('input-host')?.value || '', onHost = !!hostId;
+      // THE SAME CHOICES AS WHEN THE ROW WAS LAST DRAWN (harness, machine, this opening): only the accounts changed, under the person's hand ⇒ what is picked
+      // stays picked. Falling to Default here started the next press, or the one under way, on another login. A harness, a machine or an opening of its own
+      // picks anew (below)
+      const drawnFor = be + ' @ ' + hostId, same = acctSel._drawnFor === drawnFor, prev = acctSel.value;
+      const own = acctSel._be === be;   // …and the harness is the one of the pick: only then is a pick that falls named
+      acctSel._drawnFor = drawnFor; acctSel._be = be;
+      const fell = (name) => showToast(t('“{name}” isn’t available for this session — the account reset to Default', { name }), { type: 'error' });
+      const names = acctSel._names = { ...acctSel._names, ...Object.fromEntries(all.map((a) => [a.id, a.name])) };   // a removed account is named too
+      const removed = same && !!prev && prev !== 'subscription' && !list.some((a) => a.id === prev);
+      const show = backendFeatureCaps(be).accounts && (list.length > 0 || removed);
       acctRow.style.display = show ? '' : 'none';
-      if (!show) { acctSel.value = ''; acctSel._drawn = ''; return; }
+      if (!show) { if (!same) { acctSel.value = ''; if (own && prev && prev !== 'subscription') fell(names[prev] || prev); } acctSel._drawn = ''; return; }
       const bill = billingRow(be); // the declared billing row: words + fields, never an id
       const defId = this._accounts?.[bill.defaultIdField];
       const globalLabel = t(bill.globalLogin);
       const defName = defId ? (list.find(a => a.id === defId)?.name || t('API key')) : globalLabel;
-      const prev = acctSel.value;
-      const hostId = document.getElementById('input-host')?.value || '';
       const hostRec = hostId ? (this._nsHosts || this.sidebar?._hostsData?.hosts || []).find(h => h.id === hostId) : null;
       const hostName = hostRec?.name || hostId;
       const cliLoginLabel = !onHost ? t(bill.pickLogin)
@@ -2387,7 +2401,7 @@ class App {
       const emailOf = (a) => String(this._accountUsage?.[a.id]?.orgEmail || a.email || (String(a.name || '').includes('@') ? a.name : '')).trim().toLowerCase();
       const hostHeld = (a) => !!a.hostLogins?.[hostId] || (this._hostSubsKnown?.[hostId] || []).includes(a.id);
       // SERVER verdicts (B-f531): warm the probe now; the row rebuilds when
-      // the answer lands (_warmHostAccountCache calls _updateAcctRow). While
+      // the answer lands (_warmHostAccountCache calls _nsFollowAccounts). While
       // present, verdicts override the legacy cache-derived linked/held.
       if (onHost && hostId) this._warmHostAccountCache?.(hostId);
       const vOf = (a) => (onHost ? this._hostVerdicts?.[hostId]?.[a.id] : null) || null;
@@ -2429,6 +2443,7 @@ class App {
             else if (bill.longLivedToken && a.oat) opts.push(oatExpiredBy(a)   // B-8703 follow: the server's last day
               ? [a.id, a.name + ' — ' + t('long-lived token expired'), true]
               : [a.id, a.name + ' ' + t('· long-lived token')]);
+            else if (same && a.id === prev) opts.push([a.id, a.loggedIn || unread ? a.name : a.name + ' — ' + t('signed out'), true]);   // offered no more, yet picked: it stands, and says why
             continue;
           }
           const v = vOf(a);
@@ -2453,7 +2468,8 @@ class App {
           }
         } else opts.push([a.id, a.tail ? t('{name} — API key …{tail}', { name: a.name, tail: a.tail }) : a.name]);   // B-ba7d: no tail known yet (the person's read not answered) ⇒ the name alone
       }
-      const drawn = JSON.stringify(opts); if (acctSel._drawn === drawn) return;   // the same rows: the person may be holding the field open
+      if (removed) opts.push([prev, (names[prev] || prev) + (this._accounts?.providersUnread && prev.startsWith('pv-') ? '' : ' — ' + t('account removed')), true]);   // picked, and removed elsewhere (a provider whose own list the hub cannot read: not said)
+      const drawn = JSON.stringify(opts); if (same && acctSel._drawn === drawn) return;   // the same rows: the person may be holding the field open
       acctSel._drawn = drawn; acctSel.innerHTML = '';
       for (const [v, label, disabled] of opts) {
         const o = document.createElement('option');
@@ -2461,7 +2477,7 @@ class App {
         if (disabled) o.disabled = true;
         acctSel.appendChild(o);
       }
-      const keep = [...acctSel.options].find(o => o.value === prev && !o.disabled);
+      const keep = [...acctSel.options].find(o => o.value === prev && (same || !o.disabled));
       // An UNCONFIRMED disable must not silently drop the user's pick: the row
       // is rebuilt when late verdicts land, so resetting here would leave the
       // dialog on Default while the (now enabled) account looks unselected —
@@ -2472,15 +2488,14 @@ class App {
       else {
         acctSel.value = '';
         // Reset for a CONFIRMED reason — say it (the option is still listed but
-        // disabled, or this harness's account is offered no more: signed out while
-        // the form was open; a backend switch drops it entirely and needs no alarm).
+        // disabled, or this harness's account is offered no more: signed out or
+        // removed since; a backend switch drops it entirely and needs no alarm).
         const lost = all.find(a => a.id === prev);
-        if (prevOpt?.disabled || list.includes(lost)) {
-          showToast(t('“{name}” isn’t available for this session — the account reset to Default', { name: lost?.name || prev }), { type: 'error' });
-        }
+        if (prevOpt?.disabled || list.includes(lost) || (own && prev && !lost)) fell(lost?.name || names[prev] || prev);
       }
     };
     this._updateAcctRow = updateAcctRow; // freshest closure wins
+    if (acctSel) acctSel._drawnFor = '';   // this opening draws its row for itself
     if (!this._acctListenersWired) {
       // Wire ONCE (this method runs on every dialog open) — call through the
       // stored freshest updater. (A backend pick is wired once at setup: applyBackend.)
@@ -2498,7 +2513,9 @@ class App {
     this.applyBackend(b, { why: 'open' }); // THIS open's backend: the session options, the account row, the profile row, the model menu
     // Host dropdown (remote sessions run over ssh + remote dtach; terminal only until P3)
     if (hostSel) {
+      const opening = this._nsOpening = (this._nsOpening || 0) + 1;
       fetchJson('/api/hosts').then(d => {
+        if (opening !== this._nsOpening) return;   // an opening begun since asks for its own: this one's machine, landing late, moved that form to it and its account to Default
         const was = hostSel.value;
         this._nsHosts = d?.hosts || []; // account row reads name/transport from here
         hostSel.innerHTML = `<option value="">${t('Local')}</option>`;
@@ -2840,7 +2857,8 @@ class App {
 
   openSessionProps(sessionRef, opts) { return openSessionPropsFn(this, sessionRef, opts); }
 
-  /** The accounts were asked for and not answered, or not within 15 s: said as such (New Session: «could not be read», and Create asks again) — a list read before stands. */
+  /** The accounts were asked for and not answered, not within 15 s, or answered with an error: said as such (New Session: «could not be read», and Create asks
+   *  again) — a list read before stands. */
   _accountsUnread() {
     if (this._accounts?.answered === true) return;
     this._accounts = { ...this._accounts, answered: false };
@@ -2851,17 +2869,23 @@ class App {
   // login state + importable CLI key; the accounts-updated broadcast keeps the
   // list fresh between refreshes.
   refreshAccounts() {
-    const none = () => this._accountsUnread?.(), late = setTimeout(none, 15000);
+    const n = this._acctAsk = (this._acctAsk || 0) + 1, none = () => { clearTimeout(late); if (n === this._acctAsk) this._accountsUnread?.(); return this._accounts; };   // only the newest read says so
+    const late = setTimeout(none, 15000);
     if (this._accounts?.answered === false) this._accounts = { ...this._accounts, answered: null };   // asked again
-    return fetchJson('/api/accounts').then((d0) => askTails(d0 && d0.tailsGen).then((tl) => [d0, tl])).then(([d0, tl]) => {   // B-ee0a: the list's word decides whether the last read holds
-      clearTimeout(late);
-      const d = withTails(d0, tl);   // B-ba7d: the list carries no key tail; the person's own read (POST /api/accounts/tails) lays it on
-      if (d) this._accounts = { accounts: accountRowsOf(d), ...accountDefaultsOf(d), subscription: d.subscription || {}, keptSignIns: Array.isArray(d.keptSignIns) ? d.keptSignIns : [], homeStorage: d.homeStorage || {}, cliKey: d.cliKey || {}, held: d.held || null, answered: true };   // answered: the list was asked and said (B-8703 r4586: its door's «gone» waits for it) // every harness's default field (agent-meta); `held`: the B-f276 family (r2947)
-      if (d && (d.error || !Array.isArray(d.accounts))) this._accounts = { ...this._accounts, answered: false };   // r11214 P1: an answer with an error and no list is no answer (oat-door's «answered», r4586)
-      if (!d) none(); else this._nsFollowAccounts?.();
-      if (d?.hostNames) this._hostNamesKnown = d.hostNames; // id→name for chips (2.244.1)
+    const lay = (d) => {
+      if (d) this._accounts = { accounts: accountRowsOf(d), ...accountDefaultsOf(d), subscription: d.subscription || {}, keptSignIns: Array.isArray(d.keptSignIns) ? d.keptSignIns : [], homeStorage: d.homeStorage || {}, providersUnread: !!(d.providersUnread || d.providersDamaged), cliKey: d.cliKey || {}, held: d.held || null, answered: true };   // answered: the list was asked and said (B-8703 r4586: its door's «gone» waits for it) // every harness's default field (agent-meta); `held`: the B-f276 family (r2947)
+      this._nsFollowAccounts?.();
       return this._accounts;
-    }).catch(() => { clearTimeout(late); none(); return this._accounts; });
+    };
+    return fetchJson('/api/accounts').then((d0) => {
+      if (d0?.hostNames) this._hostNamesKnown = d0.hostNames; // id→name for chips (2.244.1)
+      if (!d0 || d0.error || !Array.isArray(d0.accounts)) return none();   // r11214 P1: an answer with an error and no list is no answer (oat-door's «answered», r4586)
+      clearTimeout(late);
+      // THE LIST IS THE ANSWER: it stands at once with the tails read last. B-ba7d: it carries no key tail — the person's own read (POST /api/accounts/tails) is
+      // laid on behind it (B-ee0a: the list's word decides whether the last read holds), unless a push or a newer read, which asks for itself, came between
+      const laid = lay(withTails(d0));
+      return askTails(d0.tailsGen).then((tl) => (this._accounts === laid ? lay(withTails(d0, tl)) : this._accounts));
+    }).catch(none);
   }
 
   openWorkflowDetail(runId, opts) { return openWorkflowDetailFn(this, runId, opts); }

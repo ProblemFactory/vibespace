@@ -77,6 +77,8 @@ export function createRefusal({ cwd = null, modelsNone = false, models = 'ok', n
   const st = cwd && cwd.status;
   if (st === 'empty') return { row: 'cwd', key: 'Choose a folder first' };
   if (st === 'unresolved' || st === 'searching' || st === 'pending' || st === 'unanswered' || st === 'unreachable') return { row: 'cwd', text: String(cwd.text || ''), key: cwd.text ? null : 'The working directory is not chosen yet' };   // (B-ckpt61: «unanswered» — the machine did not answer — says the line's words too)
+  if (models === 'accounts-unread' && !noAgent) return { row: 'account', key: 'Your accounts could not be read — Create asks for them again' };
+  if (models === 'accounts-reading' && !noAgent) return { row: 'account', key: 'Your accounts are still being read' };
   if (models === 'unread' && !noAgent) return { row: 'model', key: 'This account’s models could not be read — Create asks for them again' };
   if (models !== 'ok' && !noAgent) return { row: 'model', key: 'This account’s models are still being read' };   // before «no models»: that line is the account before's then
   if (modelsNone && !noAgent) return { row: 'model', key: 'This account’s provider has no models — set them up first' };
@@ -87,10 +89,11 @@ export function createRefusal({ cwd = null, modelsNone = false, models = 'ok', n
  *  none came: Create then sent one provider's model to another's login. `ofThis` = the rows were drawn for this very account and machine;
  *  `ofProvider` = they are a third party's list; `own` = the account signs in to the harness's own service (an account the page does not know: no); `gone` = the hub answered that
  *  it holds no such account (removed elsewhere with the form open): the press goes, the hub refuses it by name; `failed` = this account's ask got no answer;
- *  `accounts` = 'reading' | 'unread' where nothing is picked and the page has no accounts list yet: «Default» may name anybody's login, so no rows are its own. → 'ok' (these rows, or a list of the harness's own on its own service, as before: a slow or failing menu stops no such start) |
+ *  `accounts` = 'reading' | 'unread' where nothing is picked and the page has no accounts list yet: «Default» may name anybody's login, so no rows are its own (→ 'accounts-reading' |
+ *  'accounts-unread': it is the accounts that were not read, and the words say that). → 'ok' (these rows, or a list of the harness's own on its own service, as before: a slow or failing menu stops no such start) |
  *  'reading' | 'unread': Create says so and starts nothing (createRefusal `models`). Nothing waits: what stands in the form is what is sent. */
 export function modelsState({ ofThis = false, ofProvider = false, own = true, gone = false, failed = false, accounts = 'ok' } = {}) {
-  if (accounts !== 'ok') return accounts;
+  if (accounts !== 'ok') return 'accounts-' + accounts;
   if (ofThis || gone || (own && !ofProvider)) return 'ok';
   return failed ? 'unread' : 'reading';
 }
