@@ -13337,6 +13337,10 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - 不变量: an approval is of the value that stood there as it was given; a name that comes to mean another's thing takes no approval along.
 - 不变量: a time that decides whose a thing is moves only when somebody else stores it, never when the owner seals it anew.
 - «NOT KNOWN NOW» IS NOT «NOT YOURS»: while the list of changes cannot be read, the refusal says so by its own code and asks for the same command again.
+- ROUND 654 (主开发 r16643) FOUND THE SAME THING ONE STEP FURTHER, cured in it: a change learned from the records at the update counted «up to the latest time it can have come», and the records name only the sessions that still stand. An old id opened again and ended before the update, or an original that ran on beside its copy and ended, left no trace: the copy was given all that they had stored, for good. Now nothing under an id opens by a change nobody heard (`owner_not_shown`: store it again, or the user shares it); the same where the list's bound took an id's first change; and a background job's value goes by the earliest time of such a change.
+- ITS CURE'S OWN READERS found two more ways to another's value, cured in it: a dialog that moves the end of every member wrote an old card's approval as the owner's own scope, which is a share on an agent's entry; and an id whose ONLY change fell to the bound had nobody to say so. 不变量: what is missing is said where nothing is left to say it.
+- 不变量: where a time is a range, a right goes by the end of it that gives less; what is missing from the records is not evidence that nothing was there.
+- 不变量: a row a person can save says what it opens: an approval that admits nothing any more is drawn as one, so that a share is an act and never a leftover.
 - GATE: test-vault-own-after-copy; the essay: kb-file-structure «Whose».
 
 ## A CONVERSATION THAT OPENED ANOTHER LOST IT (主开发 r16113, lane bl-design, 2026-12-23 — found by reading for the ready-made team)

@@ -86,22 +86,22 @@ export function saveScopesOf({ was = null, hosts = [], cmds = [], endId = 'keep'
   const endMs = (ENDS.find(([id]) => id === endId) || [])[1];
   const endFor = (s0) => (endId === 'keep' ? (s0 ? (Number(s0.until) > 0 ? Number(s0.until) : null) : keepNew) : endMs ? endFrom + endMs : null);
   const cmdKey = (c) => JSON.stringify([c.program, preOf(c), c.arg == null ? null : c.arg, c.sha || null, c.psha || null]);
-  const scopes = [], fresh = [];
+  const scopes = [], fresh = [], idle = [];   // idle: they open nothing here (row B-c902), and a Save leaves them so
   for (const host of hosts) {
     const s0 = wasSc.find((s) => s.kind === 'host' && s.host === host), until = endFor(s0), tool = (s0 && s0.tool) || (was && was.toolFor && was.toolFor[host]) || null;
-    if (!s0) fresh.push(scopes.length);
+    if (!s0) fresh.push(scopes.length); else if (s0.idle) idle.push(scopes.length);
     scopes.push({ host, ...(until ? { until } : {}), ...(tool ? { tool } : {}) });
   }
   for (const c of cmds) {
     const s0 = wasSc.find((s) => s.kind === 'command' && cmdKey(s.command) === cmdKey(c)), until = endFor(s0);
-    if (!s0) fresh.push(scopes.length);
+    if (!s0) fresh.push(scopes.length); else if (s0.idle) idle.push(scopes.length);
     scopes.push({ command: { program: c.program, pre: preOf(c), arg: c.arg == null ? null : c.arg, sha: c.sha || null, psha: c.psha || null }, ...(until ? { until } : {}) });   // lane vault-standing-request: a command scope keeps its own end too
   }
   // r7: a WINDOW scope is the card's — the dialog never makes or moves one (the hub refuses it `window_card_only`). r8: nor
   // sends one — the hub keeps the member's LIVE window as it is; the preview names it «(kept)»
-  const kept = wasSc.filter((s) => s.kind === 'window' && !ended(s)).map((s) => ({ kind: 'window', until: Number(s.until) }));
+  const kept = wasSc.filter((s) => s.kind === 'window' && !ended(s)).map((s) => ({ kind: 'window', until: Number(s.until), ...(s.idle ? { idle: true } : {}) }));
   const empty = !scopes.length && !kept.length, pruned = empty && wasSc.some((s) => s.kind === 'window');   // r9 (MINOR C)
-  return { scopes, fresh, kept, pruned, refused: empty && !pruned };
+  return { scopes, fresh, idle, kept, pruned, refused: empty && !pruned };
 }
 // r10 (主开发's acceptance of r9, MAJOR): THE ROW THE SAVE WRITES against the row the dialog opened on — PURE (the suite reads
 // them). A principal's key is the hub's own spelling (GM.principalKey: the hub's refusals name a member by it).
@@ -206,7 +206,7 @@ export function useExtras(row, { app = null, refresh = () => {} } = {}) {
         const sc = scopesOfM(m);
         const words = el('span', 'vw-use-words');
         words.append(document.createTextNode(`${nameOf(m, app)} · `));
-        sc.forEach((s, k) => { if (k) words.append(document.createTextNode(', ')); const win = s.kind === 'window', liveW = win && !s.expired; const w = el('span', `vw-use-scope${s.expired ? ' vw-use-scope-ended' : ''}${liveW ? ' vw-use-scope-window' : ''}`, win ? windowWords(s) : `${scopeWord(s, u.entryHosts)} · ${leftWord(s)}`); w.title = liveW ? t('A 1-hour approval from a run card: this conversation uses it in any run without asking, each use shows a notice — then it asks again. ✕ takes it back now.') : s.expired ? t('ended {when}', { when: win ? clockOf(s.until) : dateOf(s.until, { words: true }) }) : Number(s.until) > 0 ? t('until {when}', { when: dateOf(s.until, { words: true }) }) : t('no end'); words.append(w); if (liveW) words.append(windowX(r, m, refresh)); });   // r4: EACH scope with its own end; r7: a window «any destination · until HH:MM · N min»; r8: an ENDED window is drawn as the others (its «ended» title, no warning accent), a live one has its OWN ✕
+        sc.forEach((s, k) => { if (k) words.append(document.createTextNode(', ')); const win = s.kind === 'window', liveW = win && !s.expired && !s.idle; const w = el('span', `vw-use-scope${s.expired || s.idle ? ' vw-use-scope-ended' : ''}${liveW ? ' vw-use-scope-window' : ''}`, s.idle ? `${scopeWord(s, u.entryHosts)} · ${t('opens nothing here')}` : win ? windowWords(s) : `${scopeWord(s, u.entryHosts)} · ${leftWord(s)}`); w.title = s.idle ? t('Allowed for a value of its own that stood here before. This value is not shown to be its own, so this opens nothing. To share this one, take it back (✕) and add the conversation again.') : liveW ? t('A 1-hour approval from a run card: this conversation uses it in any run without asking, each use shows a notice — then it asks again. ✕ takes it back now.') : s.expired ? t('ended {when}', { when: win ? clockOf(s.until) : dateOf(s.until, { words: true }) }) : Number(s.until) > 0 ? t('until {when}', { when: dateOf(s.until, { words: true }) }) : t('no end'); words.append(w); if (liveW) words.append(windowX(r, m, refresh)); });   // r4: EACH scope with its own end; r7: a window «any destination · until HH:MM · N min»; r8: an ENDED window is drawn as the others (its «ended» title, no warning accent), a live one has its OWN ✕; row B-c902: `idle` = allowed on a card for a value before this one, which was its own: it opens nothing now, and a Save of it does not share
         const bits = [];
         if (m.uses) bits.push(t('used {n}×', { n: m.uses }));
         if (pausedM) bits.push(t('paused by you'));
@@ -390,7 +390,7 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
     const exNow = picker.except({ held });
     const pick = pickToRow(picker.knownRows(), picker.selected(), exNow, { held: exNow, only: typeof picker.onlyKeys === 'function' ? picker.onlyKeys() : null, onlyWas });   // the chain's cure (C): + «仅本组»
     const had = new Map((snap ? snap.to : members).map((m) => [keyOfM(m), m]));   // r11: by the principal; the row as it landed
-    const to = [], fresh = [], kept = [], gone = [];
+    const to = [], fresh = [], idle = [], kept = [], gone = [];
     for (const p of pick.to) {
       const was = had.get(pkOf(p));
       const h = hosts.length ? hosts : was ? (was.hosts || []) : [];
@@ -401,10 +401,10 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
       // remains names the member.
       if (plan.refused) return { error: t('Name the hosts {name} may use it for — a host name or address each (never «any host»)', { name: nameOf({ ...p, ...(was && was.name && !p.name ? { name: was.name } : {}) }, app) }) };
       to.push({ ...p, ...(was && was.name && !p.name ? { name: was.name } : {}), scopes: plan.scopes });
-      fresh.push(plan.fresh); kept.push(plan.kept); gone.push(!!plan.pruned);
+      fresh.push(plan.fresh); idle.push(plan.idle); kept.push(plan.kept); gone.push(!!plan.pruned);
     }
     const removed = exceptRemovedOf(snap ? snap.except : u.except || [], pick.except);   // r10: every exception this Save takes away — said, and named to the hub
-    return { to, fresh, kept, gone, pick, removed, changed: !snap || rowChanged(snap, { to, except: pick.except }, { undecided: undecidedNow }) };
+    return { to, fresh, idle, kept, gone, pick, removed, changed: !snap || rowChanged(snap, { to, except: pick.except }, { undecided: undecidedNow }) };
   };
   // r13 (the readers of B-f212): the owner's own inputs — a change the hub made (a row answered without `use`, a 1-hour window
   // that ended meanwhile) is no reason to count the ends anew
@@ -431,10 +431,10 @@ export function showUseGrantDialog(row, { app = null, refresh = () => {} } = {})
       if (plan.gone[k]) line.append(el('span', 'vw-use-scope', t('the 1-hour approval ended — Save removes it')));   // r9 (MINOR C)
       [...m.scopes, ...plan.kept[k]].forEach((s, i) => {
         if (i) line.append(document.createTextNode(', '));
-        if (s.kind === 'window') { line.append(el('span', 'vw-use-scope vw-use-scope-window', `${windowWords({ until: s.until, expired: false })} ${t('(kept)')}`)); return; }   // r7: the card's window, kept as it is (r8: the hub keeps it — the Save never sends it)
+        if (s.kind === 'window') { line.append(el('span', 'vw-use-scope vw-use-scope-window', `${windowWords({ until: s.until, expired: false })} ${t('(kept)')}${s.idle ? ` · ${t('opens nothing here')}` : ''}`)); return; }   // r7: the card's window, kept as it is (r8: the hub keeps it — the Save never sends it)
         const sc = s.command ? { kind: 'command', command: s.command } : { kind: 'host', host: s.host, tool: s.tool };
         const isNew = plan.fresh[k].includes(i);
-        line.append(el('span', `vw-use-scope${isNew ? ' vw-use-scope-new' : ''}`, `${scopeWord(sc, entryHosts)} · ${leftWord({ until: s.until, expired: Number(s.until) > 0 && Number(s.until) <= Date.now() })}${isNew ? ' ' + t('(new)') : ''}`));
+        line.append(el('span', `vw-use-scope${isNew ? ' vw-use-scope-new' : ''}`, `${scopeWord(sc, entryHosts)} · ${leftWord({ until: s.until, expired: Number(s.until) > 0 && Number(s.until) <= Date.now() })}${isNew ? ' ' + t('(new)') : plan.idle[k].includes(i) ? ` · ${t('opens nothing here')}` : ''}`));
       });
       preview.append(line);
     });

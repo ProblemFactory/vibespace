@@ -224,7 +224,7 @@ const STATUS = Object.freeze({
   file_needs_file: 400,   // lane lg-vault-file: a FILE entry used other than as a file
   file_too_large_for_a_run: 413,   // 主开发 r4378: the files a run names are past what a run can carry (THE FILE FIGURE)
   file_missing: 500, file_damaged: 500, file_unreadable: 500, file_moved: 409,   // lane lg-vault-file cure: a sealed file that cannot be opened, said by name (was «entry_unknown»)
-  job_no_use: 403, owner_unread: 503, device_road_later: 403, cwd_refused: 403, template_refused: 403, tool_not_found: 404, unauthorized: 401,
+  job_no_use: 403, owner_unread: 503, owner_not_shown: 409, device_road_later: 403, cwd_refused: 403, template_refused: 403, tool_not_found: 404, unauthorized: 401,
   ask_pending: 409, ask_denied: 403, ask_expired: 403, ask_unfiled: 503, ask_changed: 409, ask_redrawn: 409, restore_failed: 500, caller_gone: 410, too_many_runs: 429,   // r4: + ask_redrawn (the card drawn again at the press) · restore_failed (a partial write not put back — by name)
   spawn_failed: 500, run_unanswered: 500, store_held: 503, failed: 500, storage_blocked: 503, request_too_large: 400, run_path_unsafe: 500, git_not_on_seal: 500,
   request_pending: 409, request_quiet: 429, purpose_required: 400, purpose_too_long: 400, too_many_requests: 429,   // lane vault-manual-and-lock
@@ -248,6 +248,7 @@ const MORE_WORDS = Object.freeze({
   hidden_chars: 'the command holds characters that show differently than they run (control or direction marks) — refused',
   card_too_long: `the card that shows this run to the user would be cut (over ${DETAIL_MAX} characters) — a shorter command or template`,
   owner_unread: 'which conversation stored this value is not known just now: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation. It is read again within a few minutes — run the same command again then; nothing ran',   // row B-c902
+  owner_not_shown: 'VibeSpace cannot tell that this conversation stored this value: it stands under an id the conversation may have had before, and what is kept of its earlier ids does not show whose the value is. Store the value again (`vibespace-vault put`) and use the new reference, or ask the user to share this one with this conversation («Who may use it…» on its row); nothing ran',   // …主开发 r16643: a change learned at an update, or fallen to the bound
   unauthorized: 'only a conversation\'s own session token runs a command with a stored secret',
   storage_blocked: storageWords(''),
   request_too_large: `the run's words are over ${ARGS_MAX} characters or its folder over ${CWD_MAX} — refused before anything is read`,
@@ -278,6 +279,7 @@ const MORE_WORDS = Object.freeze({
   tool_required: 'a wildcard host (like *.example.com) is scoped to the tool that uses it — name that tool with --tool',   // r2 (MAJOR 1): the owner's Save rule (vault-use-grants tool_required), asked before the card
 });
 const OWN_UNREAD_WORDS = 'what you stored before this conversation had its present id may be missing from this list: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation — list again in a few minutes';   // row B-c902
+const OWN_NOT_SHOWN_WORDS = 'something stored under an id this conversation may have had before is not in this list: nothing shows that this conversation stored it. Store it again to use it here, or ask the user to share it with this conversation';
 const named = (code, extra = {}) => (MORE_WORDS[code] ? { ok: false, code, words: MORE_WORDS[code], ...extra } : VR.refusalOf(code, extra));
 const NO_ALWAYS = Object.freeze({
   shell: 'a shell\'s whole script is its shape',
@@ -1080,31 +1082,44 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  where it stands under an id the caller has (PURE ownsAgentEntry), or where the conversation that was called so WHEN THE VALUE WAS SEALED is the caller by now: the Task Groups' list of the
    *  changes says it, the one rule a job's value goes by too (src/vault-job.js storedBy). What was stored under the old id after the change is of that id opened again, a conversation
    *  of its own: never the caller's. A pending fork (`conv` null: it borrows its parent's id) is nobody yet. All of `refs` in ONE ask → (ref) => 'own' | '' (another's, or no agent's entry) |
-   *  'unread' (that list cannot be asked just now). `rowFor` = the row a reference has, for the time its value was sealed (one that does not say, or is gone: the first change counts) */
+   *  'unread' (that list cannot be asked just now: said of a name nothing stands under too, for whether something does is told to nobody) | 'unshown' (it may be the caller's, and the list does not
+   *  show it: 主开发 r16643, a guess opens nothing). `rowFor` = the row a reference has, for the time its value was sealed (one that does not say: the first change counts, a fallback and no evidence) */
   function whoseOf(caller, refs, rowFor = rowOf) {
     const conv = caller ? (caller.conv !== undefined ? caller.conv : caller.conversationId) : null, out = new Map(), ask = [];
     for (const r of refs) {
       const id = VR.agentScopeOf(r);
       if (!id || out.has(r.entry)) continue;
       const own = VR.ownsAgentEntry(r, caller); out.set(r.entry, own ? 'own' : '');
-      if (!own && conv && namesNow) ask.push([r.entry, { id, at: sealedAt(rowFor(r)), kept: true }]);
+      if (!own && conv && namesNow) { const row = rowFor(r); ask.push([r.entry, { id, at: sealedAt(row), kept: true }, !!row]); }
     }
     if (ask.length) {
       let now = null; try { now = namesNow(ask.map(([, q]) => q)); } catch { now = null; }
       const known = Array.isArray(now) && now.length === ask.length;
-      ask.forEach(([entry], i) => out.set(entry, !known || !now[i] || !now[i].id ? 'unread' : now[i].id === conv ? 'own' : ''));
+      ask.forEach(([entry, , stands], i) => { const n = known ? now[i] : null; out.set(entry, !n || !n.id ? 'unread' : !stands ? '' : n.maybe ? (n.lost || n.maybe.includes(conv) ? 'unshown' : '') : n.id === conv ? 'own' : ''); });
     }
     return (ref) => (VR.agentScopeOf(ref) && out.get(ref.entry)) || '';
+  }
+  /** …for a conversation that is not asking: whose the entry is by all its `keys` (GM.conversationKeysOf: its id, and `webui:` its session, whose name an entry it stored before it had an id carries) */
+  function whoseFor(keys, ref, rowFor = rowOf) {
+    const all = (keys || []).map((k) => whoseOf(/^webui:/.test(k) ? { scope: k.slice(6), conv: null } : { conversationId: k, conv: k }, [ref], rowFor)(ref));
+    return ['own', 'unread', 'unshown'].find((x) => all.includes(x)) || '';
   }
   /** THE STANDING MEMBERS this caller holds (its run's, its list's, its requests' one ask): on an agent's entry that is not its own, what the owner shared alone (src/vault-use-grant.js sharedScope) */
   function heldOf(caller) {
     const uf = useFacts(caller) || {};
     return useGrants.heldBy({ ...uf, conversationKeys: [...new Set([caller.conversationId, ...(uf.conversationKeys || [])].filter(Boolean).map(String))] }, { shared: (id) => { const r = VI.parseRef(id); return !!(r && VR.agentScopeOf(r)) && whoseOf(caller, [r])(r) !== 'own'; } });
   }
+  /** …and «what it may use» of its Session Properties, by the same rule (`facts.conversationKeys`: the conversation's own spellings) */
+  function mayUseFor(facts = {}) {
+    const its = (r) => whoseFor(facts.conversationKeys, r) === 'own';
+    return useGrants ? useGrants.mayUseFor(facts, { shared: (id) => { const r = VI.parseRef(id); return !!(r && VR.agentScopeOf(r)) && !its(r); } }) : [];
+  }
   /** …since when what stands there is the conversation's that stored it: a file the owner decrypts or replaces for it is sealed anew, and stays its own (the engine's `ownedAt`) */
   const sealedAt = (row) => Number(row && (row.ownedAt || row.createdAt)) || 0;
-  /** …the refusal of one that is not the caller's: another conversation's, or not known just now (never said as another's) */
-  const notOwnCode = (whose) => (whose === 'unread' ? 'owner_unread' : 'use_not_granted');
+  /** …the refusal of one that is not the caller's: another conversation's, or not known just now, or not shown (neither said as another's) */
+  const notOwnCode = (whose) => (whose === 'unread' ? 'owner_unread' : whose === 'unshown' ? 'owner_not_shown' : 'use_not_granted');
+  /** …for the vault's other doors, of one entry: its refusal (where none stands there too: the same as of another's); null: it is the caller's own, or no agent's entry */
+  function whyNotOwn(caller, ref) { const r = VR.parseRef(String(ref || '')), whose = VR.agentScopeOf(r) ? whoseOf(caller, [r])(r) : 'own'; return whose === 'own' ? null : notOwnCode(whose); }
   /** lane lg-vault-file (B-0830): a reference's FILE facts (the owner's keyfile:, an agent's put --file) | null — no DEK read. */
   const fileFactsOf = (ref) => (ref && ref.store === 'secrets' && typeof vault.fileOf === 'function' ? vault.fileOf(ref.entry) : null);
   /** The first reference of a FILE entry this run would use other than as a file (an env value, stdin, a template's
@@ -1172,6 +1187,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const r = ref && VR.refFor(ref.store, ref.entry, ref.field), counts = typeof vault.useCounts === 'function' ? vault.useCounts() : {};
       const p = useGrants.publicFor(row.id, r ? counts[r.ref] : null);
       if (!p) return null;
+      // row B-c902 (主开发 r16643 (C2)): WHAT ADMITS NOTHING IS NOT DRAWN AS HELD. A card's or a request's scope of a conversation the entry is not is said of a value of its own that stood here before; a Save keeps its writer, whatever end it gives it (vault-use-grants setRow), so it opens nothing either
+      const idle = (m) => m.kind === 'conversation' && (m.scopes || []).some((s) => !VUG.sharedScope(s)) && ['', 'unshown'].includes(whoseFor((useFacts({ conversationId: m.key }) || {}).conversationKeys || [m.key], ref, () => row));
+      p.to = (p.to || []).map((m) => (idle(m) ? { ...m, scopes: m.scopes.map((s) => (VUG.sharedScope(s) ? s : { ...s, idle: true })) } : m));
       return { ...p, own: true, entryHosts: [], used: counts.unread ? { unread: true } : r && counts[r.ref] ? { uses: counts[r.ref].uses, convs: counts[r.ref].convs } : { uses: 0, convs: 0 }, ref: r ? r.ref : null, policy: null, judge: 'off', approved: null };
     } catch { return null; }
   }
@@ -1393,7 +1411,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     try { for (const raw of (sec && sec.vaultRows()) || []) { const row = VI.rowOf('secrets', raw), ref = row && VI.parseRef(row.id); if (ref && VR.agentScopeOf(ref)) agents.set(ref.entry, { row, ref }); } } catch { agents.clear(); /* a source that fails lists nothing of its own */ }
     const whose = whoseOf(caller, [...agents.values()].map((x) => x.ref), (r) => agents.get(r.entry).row), owns = (ref) => whose(ref) === 'own';   // row B-c902: asked once, for all of them
     for (const { row, ref } of agents.values()) if (owns(ref)) ids.add(row.id);
-    const ownUnread = [...agents.values()].some((x) => whose(x.ref) === 'unread');
+    const ownUnread = [...agents.values()].some((x) => whose(x.ref) === 'unread'), ownNotShown = [...agents.values()].some((x) => whose(x.ref) === 'unshown');
     for (const id of [...ids].sort()) {
       const ref = VI.parseRef(id), row = ref && rowOf(ref);
       if (!row || !classOf(ref, row).runnable) continue;
@@ -1419,7 +1437,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     }
     let standingUnread = null; try { standingUnread = useGrants && typeof useGrants.marksUnread === 'function' ? useGrants.marksUnread() : null; } catch { standingUnread = null; }   // r3104 (a): the standing approvals' marks held — said, never «none held»
     const undecidedNow = undecidedOf(caller);   // r3205 (2): an UNDECIDED row naming this conversation — said, never «none held»
-    return { ok: true, entries: out.filter((x) => x.ref), ...(ownUnread ? { ownUnread: OWN_UNREAD_WORDS } : {}), ...(standingUnread ? { standingUnread } : {}), ...(undecidedNow.length ? { standingUndecided: { entries: undecidedNow, words: UNDECIDED_WORDS } } : {}) };
+    return { ok: true, entries: out.filter((x) => x.ref), ...(ownUnread ? { ownUnread: OWN_UNREAD_WORDS } : {}), ...(ownNotShown ? { ownNotShown: OWN_NOT_SHOWN_WORDS } : {}), ...(standingUnread ? { standingUnread } : {}), ...(undecidedNow.length ? { standingUndecided: { entries: undecidedNow, words: UNDECIDED_WORDS } } : {}) };
   }
 
   // ── THE CARD (exit-proxy's ask: one per conversation × shape, 60 s, the item and the ask ONE state) ──
@@ -2991,7 +3009,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // L3 (int331) + round 14: a once-grant is spent only when a child RAN — restore it when nothing ran (entry_unknown / too-short
       // / spawn_failed), but NEVER across a lock (the epoch moved, or the vault is no longer unlocked): a lock ends every grant
       // (vault_locked is not in BURNED; onLocked cleared them), so restoreOnce must not bring a spent once-grant back after one.
-      const BURNED = new Set(['use_not_granted', 'owner_unread', 'entry_unknown', 'entry_too_short_to_mask', 'spawn_failed', 'run_path_unsafe', 'git_not_on_seal', 'tool_not_sealed',
+      const BURNED = new Set(['use_not_granted', 'owner_unread', 'owner_not_shown', 'entry_unknown', 'entry_too_short_to_mask', 'spawn_failed', 'run_path_unsafe', 'git_not_on_seal', 'tool_not_sealed',
         'file_missing', 'file_damaged', 'file_unreadable', 'file_moved', 'caller_gone', 'file_needs_file', 'file_too_large_for_a_run']);   // lane lg-vault-file cure (round 2): a sealed file that could not be read, or a caller gone while its file was read — nothing ran: the once-grant comes back
       // round 3 (the cure's second read, BLOCKER): `caller_gone` is burned only when NOTHING RAN — a child that ran and was stopped
       // because its caller left answers it `killed` (as a lock's does), and its once-grant ENDS as used: an agent that kills its own
@@ -3279,7 +3297,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   // bounded — the boot law < 250 ms), never on the event loop at the first spawn (r11 fixup 1; r13's lazy memo did it at spawn #1).
   try { const t = Date.now(); const sealed = sealedPathOf(agentEnv()); sealedDirs = sealed.split(':').filter(Boolean); gitOnSeal = probeGit(sealedDirs); bootSealMs = Date.now() - t; log(`vault-run-door: sealed PATH computed at boot in ${bootSealMs} ms (git on seal: ${gitOnSeal})`); } catch (e) { log(`vault-run-door: boot seal failed (${(e && e.message) || e})`); }
 
-  return { _storeHeld: () => (storeHeld ? { ...storeHeld } : null), scrubLive: () => scrubLive.size, scrubThreads: () => scrubMade - scrubExited, lastScrubStats: () => lastScrub, _startScrub: startScrub, run, answer, takeBack, saveRow, setRunnable, resumeGrant, forgetEntry, useRowDropped, rowFacts, runnableFor, reconcile, sweep, closeAll, onLocked, request, answerRequest, usesFor, grantPasted, useGrants, setPolicy, revokeApprovals, noteGrantStale, _bootSeal: () => ({ ms: bootSealMs, gitOnSeal }),
+  return { _storeHeld: () => (storeHeld ? { ...storeHeld } : null), scrubLive: () => scrubLive.size, scrubThreads: () => scrubMade - scrubExited, lastScrubStats: () => lastScrub, _startScrub: startScrub, run, answer, takeBack, saveRow, setRunnable, resumeGrant, forgetEntry, useRowDropped, rowFacts, runnableFor, whyNotOwn, mayUseFor, reconcile, sweep, closeAll, onLocked, request, answerRequest, usesFor, grantPasted, useGrants, setPolicy, revokeApprovals, noteGrantStale, _bootSeal: () => ({ ms: bootSealMs, gitOnSeal }),
     listRequests: () => [...requests.values()].map((q) => ({ askId: q.askId, who: q.who, ref: q.ref, askedAt: q.askedAt })), _grants: grants, _requests: requests, _reqQuiet: reqQuiet, _ended: endedGrants, _endsHold: endsHold, _toolsHold: toolsHold, _driftNote: (toolPath, st, sha, toolName = 'gh') => driftNote(toolPath, st, sha, {}, toolName),
     listAsks: () => [...asks.values()].map((q) => ({ askId: q.askId, who: q.who, always: q.always, askedAt: q.askedAt, expiresAt: q.askedAt + VR.ASK_TTL_MS })), running: () => runs.size, ACTION_TYPE, _asks: asks, _seen: seen, _lateAsks: lateAsks, _lateOnce: lateOnce, _hostPasses: hostPasses };
 }

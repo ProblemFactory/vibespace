@@ -530,7 +530,7 @@ async function main() {
   if (cmd === 'list') {
     const d = await call('GET', '/api/agent/vault/runnable');
     if (d && d.standingUnread) console.log(`standing approvals: ${d.standingUnread}`);   // r3104 (a): the marks held — a run asks its card meanwhile
-    if (d && d.ownUnread) console.log(`your own entries: ${d.ownUnread}`);   // row B-c902
+    for (const w of [d && d.ownUnread, d && d.ownNotShown]) if (w) console.log(`your own entries: ${w}`);   // row B-c902
     if (d && d.standingUndecided) console.log(`standing approvals waiting for the user: ${(d.standingUndecided.entries || []).join(', ')} — ${d.standingUndecided.words}`);   // r3205 (2)
     if (!d.entries || !d.entries.length) { console.log('no stored secret is open for your runs — ask the user for one with its purpose: vibespace-vault request <vault://…> --for "<why>" (they open it in ⚙ System ▸ Vault…, or grant it to you from For you)'); return; }
     // B-0830 U3a follow (主开发 r5987 (b)): a key file's or a certificate's PUBLIC facts, under each entry that carries them (only an entry you may use)

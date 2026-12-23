@@ -2156,7 +2156,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       lineageOf: (ids) => { const tasks = getTasks ? getTasks() : null; if (!tasks) throw new Error('the Task Group store is not ready'); return tasks.grantGroupsOf(ids).inherited; }, noAgentOf: (b) => !!require('../backend-caps.js').capsOf(b).terminalOnly,   // lane lg-group-parents: + the ONE lineage reader
       browserKeyOf: (cid) => { bindingsMemo = bindingsMemo || require('./browser-bindings.js').create({ dataDir: path.join(rootDir, 'data'), log: console }); return bindingsMemo.lookup(String(cid)) || ''; },
       grants: () => require('./grants-store.js').store(),
-      doors: { channels: () => later().channels, browser: () => browserKeeper, logins: browserLogins, vaultUse: vaultUseGrants, automation, exits: () => later().exitProxy, windows: () => later().windows, jobs: () => (getJobs ? getJobs() : null) },
+      doors: { channels: () => later().channels, browser: () => browserKeeper, logins: browserLogins, vaultUse: vaultRun, automation, exits: () => later().exitProxy, windows: () => later().windows, jobs: () => (getJobs ? getJobs() : null) },
       log: (m) => console.log(m),
     });
     mayUse.mount(app, { personVerdict: require('../routes/vault.js').personVerdict });

@@ -101,7 +101,7 @@ const OUTCOME_ROWS = Object.freeze({
   env_refused: [C, 'the request'], argv_refused: [C, 'the request'],
   tool_prints_secrets: [C, 'the tool'], tool_wraps_another: [C, 'the tool'], tool_has_its_own_door: [C, 'the tool'], tool_not_found: [C, 'the tool'], tool_required: [C, 'the tool'],
   entry_has_its_own_door: [C, 'the entry'], entry_unknown: [C, 'the entry'], entry_not_runnable: [C, 'the entry'], entry_too_short_to_mask: [C, 'the entry'],
-  grant_expired: [C, 'the grant'], use_not_granted: [C, 'the grant'], run_not_admitted: [C, 'the grant'],
+  grant_expired: [C, 'the grant'], use_not_granted: [C, 'the grant'], owner_not_shown: [C, 'not shown to be its own (row B-c902)'], run_not_admitted: [C, 'the grant'],
   file_needs_file: [C, 'the request'], file_too_large_for_a_run: [C, 'the request'], job_no_use: [C, 'the request'], cwd_refused: [C, 'the request'],
   unauthorized: [C, 'the caller'], ask_denied: [C, 'the owner said no'],
   two_hosts: [C, 'the command'], bad_host: [C, 'the command'], url_userinfo: [C, 'the command'], command_has_hosts: [C, 'the command'],

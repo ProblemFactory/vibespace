@@ -254,27 +254,42 @@ function laterMove(map, from, to, at, until = 0) {
   if (last && last[0] === to && laterName(map, to, last[1]) !== from) return false;
   map[from] = [...had, until ? [to, at, Math.max(at, until)] : [to, at]].sort((a, b) => a[1] - b[1]); return true;
 }
-/** the bound: the changes of longest ago go → how many */
+/** the bound: the changes of longest ago go → how many. The list keeps UNTIL WHEN one may be missing from it (the latest time a change that went can have come), under a name no
+ *  conversation has: laterDoubt reads it, for every id (one that keeps none of its changes can say nothing itself) */
+const LATER_GONE = '(gone)', laterGone = (map) => Number(map && map[LATER_GONE]) || 0;
 function laterBound(map) {
   const all = Object.keys(map).flatMap((k) => laterOf(map, k).map((e) => [k, e])), over = Math.max(0, all.length - LATER_MAX);
-  for (const [k, e] of all.sort((a, b) => a[1][1] - b[1][1]).slice(0, over)) { map[k] = map[k].filter((x) => x !== e); if (!map[k].length) delete map[k]; }
+  for (const [k, e] of all.sort((a, b) => a[1][1] - b[1][1]).slice(0, over)) { map[k] = map[k].filter((x) => x !== e); if (!map[k].length) delete map[k]; map[LATER_GONE] = Math.max(laterGone(map), e[2] || e[1]); }
   return over;
 }
 /** what the conversation that `key` named in a session begun at `since` is called now: the first change after that, then the first after THAT one (0: from the first on) */
 const laterName = (map, key, since = 0) => laterSince(map, key, since)[0];
-/** …and since when → [name, time, the changes it went through: [[name, time, until when the name before it lasted at the latest: laterSeed's alone]], the last one's among them] (`since` and none where it has its name still).
- *  `kept`: asked of something kept under `key` AT `since` (row B-c902: a vault value, by the time it was sealed) — until its name ended at the latest that is still the one conversation's (as
- *  ownerUntil says of a job's owner), and never past the next change of that id: by then it was another conversation's */
-function laterSince(map, key, since = 0, kept = false) {
+/** …and since when → [name, time, the changes it went through: [[name, time, the latest it can have been: laterSeed's alone]], the last one's among them] (`since` and none where it has its name still) */
+function laterSince(map, key, since = 0) {
   const met = new Set(); let now = key, t = Number.isFinite(since) ? since : 0;
-  for (;;) { const l = laterOf(map, now), ends = (x, i) => (kept && !met.size ? Math.min(x[2] || x[1], (l[i + 1] || [])[1] || Infinity) : x[1]), e = l.find((x, i) => ends(x, i) >= t && !met.has(x)); if (!e) return [now, t, [...met]]; met.add(e); [now, t] = e; }
+  for (;;) { const e = laterOf(map, now).find((x) => x[1] >= t && !met.has(x)); if (!e) return [now, t, [...met]]; met.add(e); [now, t] = e; }
+}
+/** …and is that SHOWN, for a door that opens something kept under `key` at `since` (row B-c902: a vault value, by the time it was sealed)? null: every change on the way was heard as it
+ *  came. Else → { maybe: [the names it may be], lost }: a change learned from the records says neither when the id changed nor that the conversation went over at all (laterSeed: its original
+ *  may have run on, or been opened again, and ended without a record), so for all that was kept by the latest time it can have come nobody is sure; and of what was
+ *  kept by the time up to which a change may be missing (laterBound) nobody knows who it may be, whatever id it stands under (`lost`) */
+function laterDoubt(map, key, since = 0) {
+  const maybe = new Set(), met = new Set(), from = Number.isFinite(since) ? since : 0, todo = [[key, from]], lost = from <= laterGone(map) && laterGone(map) > 0; let learned = false;
+  while (todo.length) {
+    const [now, t] = todo.pop(), l = laterOf(map, now), heard = l.find((x) => !x[2] && x[1] >= t && !met.has(x)), next = [...l.filter((x) => x[2] >= t && !met.has(x)), ...(heard ? [heard] : [])];
+    if (next.some((x) => x[2])) learned = true;
+    if (!next.length) maybe.add(now);
+    for (const x of next) { met.add(x); todo.push([x[0], x[1]]); }
+  }
+  return learned || lost ? { maybe: [...maybe], lost } : null;
 }
 /** …and the ids that changed before this was kept: every record says which ones its conversation was copied from (`was`), and when its session began (`at`): the change
  *  came after that, and before any later session of the old id. An old id that a session begun BEFORE it still has is an original that lives on beside its
  *  copy; one that a list still holds, where the new one is not and was not started, is a member by itself (`groups` = [{ id, sessions }]). WHEN the id changed no record says:
  *  not before its session began, and by `learned` (now), or by the first later session of the old id: that is kept beside it, and says how long nobody knows whose
  *  the old id was. No door takes it for the end of that name: the old id opened again, or an original that ran on beside its copy, and ended before this leaves no
- *  record (its file goes with its session), so what was kept under the old id by then is not shown to be the copy's (主开发 r16643) → { map: a new one, moved } */
+ *  record (its file goes with its session), so what was kept under the old id by then is not shown to be the copy's (主开发 r16643). An id that the list already leads to this
+ *  conversation, by whatever steps, learns nothing (this may run again: a start whose repair failed) → { map: a new one, moved } */
 function laterSeed(map, records, groups = [], learned = 0) {
   const out = { ...(map || {}) }, own = new Map(), lists = groups.map((g) => ({ id: g.id, ids: new Set((Array.isArray(g.sessions) ? g.sessions : []).map(conversationOf)) })); let moved = false;
   for (const r of records) if (r && r.key) { const c = conversationOf(r.key), at = r.at || 0; if (!own.has(c) || at < own.get(c)) own.set(c, at); }
@@ -282,7 +297,7 @@ function laterSeed(map, records, groups = [], learned = 0) {
     const program = r.key.slice(0, r.key.indexOf(':') + 1), now = conversationOf(r.key), at = r.at || 0;
     for (const w of r.was || []) {
       const k = w.startsWith(program) ? w : program + w, c = conversationOf(k);
-      if ((own.has(c) && own.get(c) <= at) || laterOf(out, k).some((e) => e[0] === r.key) || lists.some((g) => g.ids.has(c) && !g.ids.has(now) && !(r.groups || []).includes(g.id))) continue;
+      if ((own.has(c) && own.get(c) <= at) || laterOf(out, k).some((e) => e[0] === r.key) || laterName(out, k) === r.key || lists.some((g) => g.ids.has(c) && !g.ids.has(now) && !(r.groups || []).includes(g.id))) continue;
       if (laterMove(out, k, r.key, at, own.get(c) || learned)) moved = true;
     }
   }
@@ -472,5 +487,5 @@ const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
 module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, birthBindVerdict, birthBindOwed, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
-  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
+  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, laterMove, laterBound, laterName, laterSince, laterDoubt, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
   conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };

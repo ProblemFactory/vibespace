@@ -93,12 +93,13 @@ const MORE_WORDS = Object.freeze({
   // B-0830 U3b: an agent asks the owner to decrypt a key
   use_not_granted: 'that key is not one this conversation may use now — vibespace-vault list names the ones it may (ask for one first: vibespace-vault request <vault://…> --for "<why>"); nothing was asked',
   owner_unread: 'which conversation stored that entry is not known just now: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation. It is read again within a few minutes — run the same command again then; nothing was asked',   // row B-c902
+  owner_not_shown: 'VibeSpace cannot tell that this conversation stored that entry: it stands under an id the conversation may have had before, and what is kept of its earlier ids does not show whose it is. Store it again (`vibespace-vault put`) and use the new reference, or ask the user to share this one with this conversation («Who may use it…» on its row); nothing was asked',
   decrypt_asked: 'the user is already asked to decrypt that key (another conversation asked) — once it is decrypted a run with it needs no passphrase; nothing was asked',
   decrypt_no_door: 'this server cannot decrypt a key here — nothing changed',
 });
 const STATUS = Object.freeze({
   unauthorized: 401, job_no_use: 403, 'todos-unread': 503, request_quiet: 429, too_many_requests: 429, unfiled: 503, ask_unknown: 404, ask_settled: 409, login_update_open: 409,
-  use_not_granted: 403, owner_unread: 503, not_a_file: 409, decrypt_asked: 409, decrypt_no_door: 409, not_encrypted: 409, decrypt_unsupported: 400, decrypt_no_tool: 501, decrypt_no_memory_place: 501, decrypt_reference: 400,   // B-0830 U3b
+  use_not_granted: 403, owner_unread: 503, owner_not_shown: 409, not_a_file: 409, decrypt_asked: 409, decrypt_no_door: 409, not_encrypted: 409, decrypt_unsupported: 400, decrypt_no_tool: 501, decrypt_no_memory_place: 501, decrypt_reference: 400,   // B-0830 U3b
   bad_answer: 400, vault_use_marks_unread: 503, vault_grants_unread: 503, vault_locked: 423, vault_not_set_up: 409, invalid_value: 400, store_failed: 500, value_required: 400, value_too_long: 400, entry_unknown_id: 404,
   entry_unknown: 404, words_not_here: 400, words_same: 409, words_pending: 409,   // lane vault-entry-description
   totp_no_door: 409, file_in_flight: 409, totp_bad_name: 400, totp_words: 400, totp_host: 400, exists: 409, bad_uri: 400, hotp_unsupported: 400, bad_seed: 400, seed_too_short: 400, bad_digits: 400, bad_period: 400, bad_algorithm: 400, bad_text: 400, bad_name: 400, name_required: 400, bad_way: 400,   // lane totp-request-card (the two-step add door's own codes)
@@ -285,9 +286,9 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     const st = vault.state();
     if (st !== 'unlocked') return named(st === 'locked' ? 'vault_locked' : 'vault_not_set_up');
     const dec = (r) => { try { return decodeURIComponent(String(r || '')); } catch { return String(r || ''); } };
-    let mine = false, unread = false;
-    try { const l = vaultRun && typeof vaultRun.runnableFor === 'function' ? vaultRun.runnableFor({ conversationId: caller.conversationId, scope: caller.scope, sessionKey: caller.sessionKey, name: caller.name, ...(caller.conv !== undefined ? { conv: caller.conv } : {}) }) : null; mine = !!(l && Array.isArray(l.entries) && l.entries.some((e) => e && !e.paused && dec(e.ref) === dec(v.target.ref))); unread = !!(l && l.ownUnread); } catch { mine = false; }   // r6252 (2): «may use NOW» — a paused grant is the closed entry's one answer
-    if (!mine) return named(unread && String(v.target.entry).startsWith('agent:') ? 'owner_unread' : 'use_not_granted');   // row B-c902: not known now is never «not yours»
+    let mine = false, held = false, why = null;
+    try { const l = vaultRun && typeof vaultRun.runnableFor === 'function' ? vaultRun.runnableFor({ conversationId: caller.conversationId, scope: caller.scope, sessionKey: caller.sessionKey, name: caller.name, ...(caller.conv !== undefined ? { conv: caller.conv } : {}) }) : null; const its = ((l && Array.isArray(l.entries) && l.entries) || []).filter((e) => e && dec(e.ref) === dec(v.target.ref)); held = its.length > 0; mine = its.some((e) => !e.paused); why = !held && typeof vaultRun.whyNotOwn === 'function' ? vaultRun.whyNotOwn(caller, v.target.ref) : null; } catch { mine = false; }   // r6252 (2): «may use NOW» — a paused grant is the closed entry's one answer
+    if (!mine) return named(why || 'use_not_granted');   // row B-c902: not known now, or not shown, is never «not yours»
     const f = typeof vault.fileOf === 'function' ? vault.fileOf(v.target.entry) : null;
     if (!f) return { ok: false, code: 'not_a_file', words: VF.WORDS.not_a_file };   // an entry this conversation may use that is no file (the page's should — truer than «not one you may use»)
     if (!f.encrypted) return { ok: false, code: 'not_encrypted', words: VF.WORDS.not_encrypted };
@@ -739,7 +740,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
    * `entry` / `ref` = the entry and its canonical reference, `seen` = it is in the caller's own list (the route asks the run
    * door). Nothing is written: ONE For-you card, old → new. → { ok: true, proposalId, already? } | a refusal.
    */
-  function propose({ caller = {}, entry, ref, seen = false, unread = false, name, note } = {}) {
+  function propose({ caller = {}, entry, ref, seen = false, why = null, name, note } = {}) {
     if (caller.job) return named('job_no_use');
     if (!caller.conversationId) return named('unauthorized');
     if ((name === undefined || name === null) && (note === undefined || note === null)) return named('describe_required');
@@ -748,7 +749,7 @@ function create({ vault, integrations = null, userTodos = null, deliver = null, 
     if (!v.ok) return v;
     const st = vault.state();
     if (st !== 'unlocked') return named(st === 'locked' ? 'vault_locked' : 'vault_not_set_up');
-    if (!seen || !entry) return named(unread && entry ? 'owner_unread' : 'entry_unknown');   // row B-c902: `unread` = an agent's entry, and the list says that some of the caller's own may be missing
+    if (!seen || !entry) return named(entry && (why === 'owner_unread' || why === 'owner_not_shown') ? why : 'entry_unknown');   // row B-c902: `why` = the run door's word for an agent's entry that is not the caller's (whyNotOwn): one that is another's is unknown here, as before
     const from = wordsNow(String(entry));
     if (!from) return named('words_not_here');
     const to = {};

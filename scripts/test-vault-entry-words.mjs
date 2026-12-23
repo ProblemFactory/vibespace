@@ -60,7 +60,7 @@ const LOGS = [], FRAMES = [], STASH = [], ANSWERS = [];
 const VALUE = ['words', 'suite', 'value', crypto.randomBytes(6).toString('hex')].join('-');
 const TOKEN_SHAPE = ['sk', 'proj', crypto.randomBytes(20).toString('hex')].join('-');   // built at run time (the secret scan)
 
-function makeWorld(name, dataDir = path.join(ROOT, name), routes = require(path.join(REPO, 'src/routes/vault.js'))) {   // B-bc3b: `routes` = a patched copy for a RED control
+function makeWorld(name, dataDir = path.join(ROOT, name), routes = require(path.join(REPO, 'src/routes/vault.js')), namesNow = null) {   // B-bc3b: `routes` = a patched copy for a RED control; row B-c902: `namesNow` = what the Task Groups say of the ids' changes
   fs.mkdirSync(dataDir, { recursive: true });
   const auth = new Auth(dataDir, {});
   auth.setPassword('signin-' + name);
@@ -71,7 +71,7 @@ function makeWorld(name, dataDir = path.join(ROOT, name), routes = require(path.
   const sources = { secrets: () => VC.secretSource({ vault }), integrations: () => ({ vaultRows: () => integrations.vaultRows(), vaultReveal: (e, f) => integrations.vaultReveal(e, f) }) };
   const grants = require(path.join(REPO, 'src/server/grants-store.js')).create({ dataDir });   // r3: the standing request's road (useGrants)
   const useGrants = require(path.join(REPO, 'src/server/vault-use-grants.js')).create({ grants: () => grants, vault, dataDir, log: (m) => LOGS.push(String(m)) });
-  const vaultRun = RUN.create({ dataDir, vault, sources, userTodos, log: (m) => LOGS.push(String(m)), liveOf: () => true, useGrants, useFacts: (caller) => ({ conversationKeys: [caller.conversationId], groupIds: [] }) });
+  const vaultRun = RUN.create({ dataDir, vault, sources, userTodos, log: (m) => LOGS.push(String(m)), liveOf: () => true, useGrants, namesNow, useFacts: (caller) => ({ conversationKeys: [caller.conversationId], groupIds: [] }) });
   const paste = require(path.join(REPO, 'src/server/vault-paste-door.js')).create({ vault, integrations, userTodos, deliver, vaultRun, log: (m) => LOGS.push(String(m)) });
   const T1 = 'vsst_' + crypto.randomBytes(16).toString('hex'), T2 = 'vsst_' + crypto.randomBytes(16).toString('hex');
   const activeSessions = new Map([
@@ -199,6 +199,28 @@ let PID;
       } finally { Sr.srv.close(); }
     }
     ok(!!noGuard && gateOf(red) && gateOf(red.set) && gateOf(red.heldR) && red.status === 200 && red.filed === 1, 'RED — the words route without its foreign-agent guard: T2\'s proposal for the entry shared with it is FILED (200, one card) — the guard is what refuses it', red);
+  }
+  // row B-c902: what this conversation stored under the id it had before is its own to word. Where nobody can say so just now, or nothing shows it, the answer has that name,
+  // here and in the CLI's list, never «no such entry»; another conversation's stays one it cannot name
+  {
+    let say = null; const NOW = { heard: (l) => l.map((o) => ({ id: o.id === 'cid-words-1' ? 'cid-words-2' : o.id })), held: () => null, 'not shown': (l) => l.map((o) => (o.kept && o.id === 'cid-words-1' ? { id: o.id, maybe: ['cid-words-2'] } : { id: o.id })), "another's": (l) => l.map((o) => ({ id: o.id })) };
+    const rows = async (name, routes) => {
+      const Wn = makeWorld(name, undefined, routes, (l) => NOW[say](l)); if (!(await Wn.vault.setup(PW)).ok) return null;
+      const Sn = await serve(Wn), out = {};
+      try {
+        const m = await Sn.agent(Wn.T1, '/api/agent/vault/mint', { name: 'own-token', note: 'Stored before the copy.' });
+        for (say of ["another's", 'held', 'not shown', 'heard']) {
+          const x = await Sn.agent(Wn.T2, '/api/agent/vault/words', { entry: m.json.ref, note: 'the same conversation says what it is for' }), l = await Sn.cli(Wn.T2, ['list']);
+          out[say] = `${x.status} ${x.json.code || 'filed'}; ${(/^your own entries: (.*)$/m.exec(l.out) || ['', 'nothing said'])[1]}${l.out.includes(m.json.ref) ? '; listed' : ''}`;
+        }
+        return { out, filed: open(Wn, P.WORDS_TYPE).length };
+      } finally { Sn.srv.close(); }
+    };
+    const g = await rows('own-names', undefined), o = (g && g.out) || {};
+    ok(o["another's"] === '404 entry_unknown; nothing said' && gateOf(/^503 owner_unread; .*may be missing from this list.*[^d]$/.test(o.held)) && gateOf(/^409 owner_not_shown; .*Store it again to use it here/.test(o['not shown'])) && !/; listed$/.test(o['not shown']) && o.heard === '200 filed; nothing said; listed' && g.filed === 1,
+      'row B-c902: the words of what it stored under an earlier id: filed; the list of the changes held ⇒ 503 owner_unread; nothing shows it ⇒ 409 owner_not_shown, the CLI\'s list says each in its own line; another\'s ⇒ 404', g);
+    const Mn = mutantCopies('vault-words-own', REPO), r = await rows('own-names-red', Mn.load('src/routes/vault.js', anchored(fs.readFileSync(path.join(REPO, 'src/routes/vault.js'), 'utf8'), 'why: agents && !seen && !caller.job ? run.whyNotOwn(caller, pr.ref) : null', 'why: null', 'the route hands no reason'), 'own-no-why')), ro = (r && r.out) || {};
+    ok(gateOf(/^404 entry_unknown; /.test(ro.held)) && gateOf(/^404 entry_unknown; /.test(ro['not shown'])) && gateOf(/^200 filed/.test(ro.heard)), 'RED, the route hands the reason to nobody: the conversation\'s own entry is called one that is not there', r);
   }
   const ghost = await S.agent(W.T1, '/api/agent/vault/words', { entry: 'vault://secrets/secret:0000000000/secret', note: 'x' });
   ok(ghost.status === 404 && ghost.json.code === 'entry_unknown', 'an entry that is not there ⇒ 404 entry_unknown', ghost.json);

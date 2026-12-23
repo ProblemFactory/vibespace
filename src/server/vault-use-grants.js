@@ -49,6 +49,7 @@ const path = require('path');
 const GM = require('../grant-model.js');
 const U = require('../vault-use-grant.js');
 const GS = require('./grants-store.js');
+const VI = require('../vault-inventory.js'), VR = require('../vault-run.js');   // row B-c902: is it an agent's entry
 
 function writeJsonAtomic(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -328,11 +329,14 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (unnamedX) return named('except_unnamed', { principal: unnamedX });
     // lane vault-standing-request r4: the Save in the per-scope shape — a scope this Save ADDS or whose end / tool it CHANGES is
     // the owner's («你设置的», now); a scope it keeps as it was keeps its writer and time (a page's own `source` is never read)
+    // row B-c902: ON AN AGENT'S ENTRY what a card or a request allowed keeps its writer with another end too. The owner's own scope is a SHARE there (src/vault-use-grant.js sharedScope: it opens the
+    // entry to a conversation that did not store it), and a dialog that moves every member's end shares nothing: a share is the member taken back and added again
+    const agents = !!VR.agentScopeOf(VI.parseRef(String(id)));
     const wasV = verifiedRow(was);
     const before = new Map((((wasV && GM.publicRow(wasV).to) || [])).map((e) => [GM.principalKey(e), new Map(U.scopesOf(e).map((s) => [`${s.kind}\n${s.key}`, s]))]));
     const rowTo = v.row.to.map((e) => {
       const o = before.get(GM.principalKey(e)) || new Map();
-      const sc = U.scopesOf(e).map((s) => { const p = o.get(`${s.kind}\n${s.key}`); return p && p.until === s.until && (p.tool || null) === (s.tool || null) ? { ...s, source: p.source, at: p.at } : { ...s, source: 'owner', at: now() }; });
+      const sc = U.scopesOf(e).map((s) => { const p = o.get(`${s.kind}\n${s.key}`); return p && ((p.until === s.until && (p.tool || null) === (s.tool || null)) || (agents && !U.sharedScope(p))) ? { ...s, source: p.source, at: p.at } : { ...s, source: 'owner', at: now() }; });
       return U.scopedMember(e, sc);
     });
     if ((undecided.has(String(id)) || widens(was, { to: rowTo, except: v.row.except })) && !reauthed) return named('reveal_needs_password');   // r3130 (d): a Save that DECIDES an undecided row vouches anew for members whose mark is lost — the second word, as the window says
@@ -536,14 +540,15 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
    *  door's verdict (`U.useVerdict` over the verified row, the destination not known: the hosts are the member's own words) —
    *  plus the entries a 「除了」 takes it out of, as may-use-model answer rows: the entry's NAME and its member's hosts / until,
    *  never a value. A LOCKED vault cannot verify its members (publicFor's rule) ⇒ ONE answer that says so. */
-  function mayUseFor(facts = {}) {
+  function mayUseFor(facts = {}, { shared = null } = {}) {   // `shared(id)`: as heldBy's
     if (!unlocked()) return [{ door: U.DOOR, resource: '*', name: '', ok: false, code: 'vault_locked' }];
     loadGen(); if (marksHeld()) return [{ door: U.DOOR, resource: '*', name: '', ok: false, code: 'vault_use_marks_unread' }];   // r3104 (a): a lookup through the list while held says so — never «nothing held»
     const bare = (k) => { const m = /^(group|conversation):(.+)$/.exec(String(k || '')); return m ? (m[1] === 'group' ? { kind: 'group', id: m[2] } : { kind: 'conversation', key: m[2] }) : null; };
     const nameOf = (id) => { const m = /^[^:]+:([^#]*)(?:#(.*))?$/.exec(String(id)); return m ? (m[2] && m[2] !== 'value' ? `${m[1]} · ${m[2]}` : m[1]) : String(id); };
     const out = [];
     for (const row of store().rowsOfDoor(U.DOOR)) {
-      const v = U.useVerdict([verifiedRow(row)], facts, { destinationKnown: false, now: now() });
+      const judge = (more) => U.useVerdict([verifiedRow(row)], facts, { destinationKnown: false, now: now(), ...more });
+      let v = judge({}); if (shared && U.holds(v) && shared(String(row.resource))) v = judge({ shared: true });
       const base = { door: U.DOOR, resource: String(row.resource), name: nameOf(row.resource) };
       if (undecided.has(String(row.resource))) { let rv = null; try { rv = U.useVerdict([row], facts, { destinationKnown: false, now: now() }); } catch { rv = null; } if (rv && U.holds(rv)) out.push({ ...base, ok: false, code: 'marks_undecided' }); else if (rv && rv.code === 'excepted') { const p = bare(rv.except); out.push({ ...base, ok: false, code: 'excepted', ...(p ? { except: p } : {}) }); } continue; }   // r3275 (6): an undecided row's 除了 still says «left out»   // r3205 (2): an UNDECIDED row that names this caller as stored is listed as unknown — never skipped as «nothing held» (it fails closed: a run asks its card)
       if (U.holds(v)) {
