@@ -271,4 +271,9 @@ function errorBody(e) {
   return k ? { error, code: k.code, params: k.params } : { error };
 }
 
-module.exports = { WORDS, PARTS, COMPOSED, LIVE, CODE_RE, known, wordsFor, codeOfWords, refusal, errorBody, fill };
+/** 主开发 r16266: does a storage's ROW offer «Re-authorize …»? Its provider's `client.driveReauth` cell (src/mount-providers/: true, or the one rclone backend of a
+ *  raw record that it covers) against the record. ONE test for the page's button (src/lib/sidebar-mounts.js) and for the hub (src/mounts.js), whose sentence
+ *  must not name a button that is not on the row */
+const offersReauth = (cell, m) => !!cell && (cell === true || (!!m && m.rcloneType === cell.rcloneType));
+
+module.exports = { WORDS, PARTS, COMPOSED, LIVE, CODE_RE, known, wordsFor, codeOfWords, refusal, errorBody, fill, offersReauth };

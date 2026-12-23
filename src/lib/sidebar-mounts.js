@@ -952,6 +952,7 @@ export function installSidebarMounts(Sidebar) {
         kl.textContent = keyFileWords(m.keyFile.code, m.keyFile.file);
         row.appendChild(kl);
       }
+      if (!m.errorParams?.said) this._saidOpen?.delete(m.id);   // r16266: an opened «Details» is this fault's own; the next fault draws its fold shut
       if (m.error) {
         const err = document.createElement('div');
         err.className = 'mounts-errline';
@@ -1074,7 +1075,7 @@ export function installSidebarMounts(Sidebar) {
       });
     },
 
-    _isDriveBacked(m) { const d = this._providerRow(m?.type).driveReauth; return !!d && (d === true || m.rcloneType === d.rcloneType); },
+    _isDriveBacked(m) { return MW.offersReauth(this._providerRow(m?.type).driveReauth, m); },   // r16266: the hub asks the same test before its sentence names the button
 
     // Product + sign-in-provider names for the re-auth surfaces — the flow is
     // shared across every OAuth-backed type, so the wording must follow the

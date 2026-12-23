@@ -118,9 +118,17 @@ const CLIENT_REFUSED = /\b(?:deleted_client|invalid_client)\b/;
 // 主开发 r16005 (lane bl-storage): A SIGN-IN THAT IS OVER, in the program's own words at a start — its token no longer renewed (lib/oauthutil, both
 // versions), or refused by the vendor's service. Never a bare 401 or «expired»: a path or a certificate can hold those
 const SIGN_IN_OVER = /couldn't fetch token: invalid_grant\b|: (?:InvalidAuthenticationToken|unauthenticated): /;
-// …the last of a start's lines that says so ('' = none), as a person reads it under the row's sentence (r16059): without the program's hint, a command for a
-// settings file of its own that nobody here has
-const signInOverLine = (lines) => (lines.filter((l) => SIGN_IN_OVER.test(providerWords(l))).pop() || '').replace(/ - try refreshing with "rclone config reconnect [^"\n]*"/g, '').trim().slice(0, 1000);
+// …the last of a start's lines that says so ('' = none; none either where a LATER line of that start names another failure: the program had gone on past the
+// refusal, r16266), as a person reads it under the row's sentence: the text that was judged, so with the names in it cut, each address cut to its host (a drive's
+// id stands in its path), without the program's hint (r16059: a command for a settings file of its own that nobody here has), and masked as the sign-in's tail
+// is. The refusal's own words are kept out of the masker, which reads «token: …» as a value
+const signInOverLine = (lines) => {
+  const said = lines.map((l) => providerWords(l)), at = said.findLastIndex((l) => SIGN_IN_OVER.test(l));
+  if (at < 0 || said.slice(at + 1).some((l) => /\b(?:ERROR|CRITICAL)\s*:/.test(l))) return '';
+  const line = said[at].replace(/ - try refreshing with "rclone config reconnect [^"\n]*"/g, '').replace(/(https?:\/\/[^/\s"]+)\/[^\s"]*/g, '$1/…').trim();
+  const w = SIGN_IN_OVER.exec(line), from = w ? w.index : 0, to = w ? from + w[0].length : 0;
+  return (redactSecrets(line.slice(0, from)).text + line.slice(from, to) + redactSecrets(line.slice(to)).text).slice(0, 1000);
+};
 const READ_DENIED = new RegExp(String.raw`${STATUS_AT('40[13]')}|Unauthorized|unauthenticated|invalid_grant|InvalidAuthenticationToken|AccessDenied|Forbidden`, 'i');
 // r10551 (the rate refusal unit's short round): THE ROW's VERDICT AFTER THE FRESH CHECKS IS ONE PURE TABLE — from (the mountpoint lists ·
 // what the row shows: none, the sign-in words, «downloads are rejected», the busy words · the access answer · the read answer · an
@@ -207,6 +215,8 @@ const clientRefused = (x, m, said) => {
   (x._clientNo ??= new Set()).add(m.id);
   return true;
 };
+/** r16266: does this storage's ROW offer Re-authorize — the page's own test (src/mount-error-words.js offersReauth) on what the row carries (a child's: its parent's) */
+const offersReauth = (x, m) => MW.offersReauth(rowFor(x, m).client?.driveReauth, m.parentId ? x._connOf(m) : m);
 /** B-b8a3's follow (主开发 r15060): HOW AN S3 STORAGE's REQUESTS ARE SIGNED — THE ONE PLACE every road that runs the program on such a
  *  storage asks (its mount, the question at its start, the access check, the read check, the root probe, the agents' direct door): a
  *  road that forgot one of the two cells failed behind a proxy that rewrites a signed header while the mount beside it worked.
@@ -2301,9 +2311,10 @@ class MountManager {
     if (r === 'died' && clientRefused(this, m, providerWords(tail))) { coded = ['google_client_refused', {}]; msg = MW.wordsFor(coded[0], coded[1]); }   // r15278: never the program's «maybe token expired?» (its own log keeps it)
     // r16005 / r16059: A REFUSED SIGN-IN, where this start's own lines name it (read before the kill): the program ends on it, its last lines saying so (box
     // row 3819, R1), or stands still behind it for ever, no port, no mount (R3), where the line may stand further up. The row says the one thing the
-    // person can do; the program's line stays under it (`said`)
+    // person can do; the program's line stays under it (`said`). A storage whose row has no Re-authorize keeps the words it had (r16266): no sentence names a button
+    // that is not there
     const said = coded ? '' : signInOverLine(r === 'died' ? last : this.tailMountLog(id, 20, { current: true }));
-    const over = said && this._oauthBacked(m) ? ['start_sign_in_over', { said }] : null;
+    const over = said && offersReauth(this, m) ? ['start_sign_in_over', { said }] : null;
     if (r === 'died' && over) { coded = over; msg = MW.wordsFor(coded[0], coded[1]); }
     if (r !== 'died') {
       coded = over || (r === 'hung' ? ['start_hung', { s: Math.round(T.hungMs / 1000) }] : ['start_ceiling', { min: Math.round(T.ceilingMs / 60e3) }]);
@@ -2311,9 +2322,13 @@ class MountManager {
       console.warn(`[mounts] mount ${id}: its ${r} daemon (never mounted) — killed`);
       await this._killMountDaemon(mp);
       this._noteReconnectBackoff(id);
-      this._saidKilled(m);   // B-5ce7 (merged B-f230): the STARTING state too — a daemon stopped while it was coming up is said
     }
     this._errors.set(id, coded ? this._sayCoded(id, msg, coded[0], coded[1]) : msg);
+    // r16266: the notice of a stopped storage says «… it reconnects by itself», so it stands only where the sweep does start it again (`_authRefused`, the sweep's own
+    // test of the row's words). Where nobody does (a sign-in that is over, a client refused), none is filed, and one that an earlier plain stop left open is
+    // closed: For you itself is asked, since a restart of the hub loses the memory of having said it
+    if (this._authRefused(m)) { this._killedSaid?.delete(id); try { this.onAnswered?.(m); } catch { } }
+    else if (r !== 'died') this._saidKilled(m);   // B-5ce7 (merged B-f230): the STARTING state too — a daemon stopped while it was coming up is said
     this.unblockPath(mp);
     this._notify();
     return false;
@@ -4875,7 +4890,11 @@ class MountManager {
       }
     };
     if (this._kindOf(holder) === 'credential') { for (const c of this._childrenOf(holder.id)) await bounce(c); }
-    else await bounce(holder);
+    else {
+      await bounce(holder);
+      // r16266: a folder under a connected storage reads the sign-in that storage keeps; one whose own row waits for it is started by nobody else, one that works is left alone
+      for (const c of this._childrenOf(holder.id)) if (this._authRefused(c)) await bounce(c);
+    }
     return holder.id;
   }
 

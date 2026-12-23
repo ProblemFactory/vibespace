@@ -26,7 +26,7 @@ const SINCE = i18nKey('Its listing has hung {k} times in a row since {since}.');
 const EVIDENCE = i18nKey('What the mount said of itself while it hung is kept on this machine in {path}.');
 // the merged B-f230 (the mount's STARTING state too): what the person must KNOW, said once and kept until it is over —
 //   KILLED: the mount's own process stopped answering and was stopped to keep VibeSpace responsive (it reconnects by itself;
-//           the notice resolves itself at the mount's next answer, a park, an Unmount, the record removed);
+//           the notice resolves itself at the mount's next answer, a park, an Unmount, the record removed, a later start nobody repeats by itself: r16266);
 //   STRANDED: files written into the bare mount point while the storage was down were moved aside (never deleted) — the
 //           person's to look at; dismissed by the person.
 const KILLED = i18nKey('Storage {name} stopped answering and was disconnected to keep VibeSpace responsive — it reconnects by itself');

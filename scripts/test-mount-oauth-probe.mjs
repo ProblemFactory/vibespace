@@ -211,7 +211,7 @@ const limitedScene = async (proto) => {
 
   // THE WORDS A PERSON READS: a start that died (the daemon's last lines), and the shared drives' list that failed (its first 300 characters)
   const CAUSE = "CRITICAL: Failed to create file system for \"VS:\": drive: failed when making oauth client: failed to refresh the sign-in";
-  const died = async (proto, lines) => { const errors = new Map(); await proto._startSettled.call({ tailMountLog: (id, n) => lines.slice(-n), _errors: errors, unblockPath: () => { }, _notify: () => { } }, { id: 'gd' }, '/mp', 'died'); return errors.get('gd'); };
+  const died = async (proto, lines) => { const errors = new Map(); await proto._startSettled.call({ tailMountLog: (id, n) => lines.slice(-n), _errors: errors, _authRefused: proto._authRefused, unblockPath: () => { }, _notify: () => { } }, { id: 'gd' }, '/mp', 'died'); return errors.get('gd'); };
   const RUNS = "      execFile(this.rcloneBin(), ['backend', 'drives', 'VS:'], { env, timeout: 30000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {\n";
   const HANDED = "      ((says, then) => then(new Error('exit 1'), '', says))(this.saysHere, (err, stdout, stderr) => {\n";   // the program's answer handed in, so no program is started
   const MC6 = mutantCopies('mount-oauth-note', REPO);
@@ -471,7 +471,7 @@ const limitedScene = async (proto) => {
 
   // A START that ends on it: the row says the sentence under its code, never the program's «maybe token expired?»; another failure stays the program's own words
   const start = async (proto, tail) => {
-    const self = { _errors: new Map(), _state: { mounts: [] }, tailMountLog: () => [tail], _startingT: { hungMs: 1, ceilingMs: 1 }, _sayCoded: proto._sayCoded, unblockPath: () => { }, _notify: () => { } };
+    const self = { _errors: new Map(), _state: { mounts: [] }, tailMountLog: () => [tail], _startingT: { hungMs: 1, ceilingMs: 1 }, _sayCoded: proto._sayCoded, _authRefused: proto._authRefused, unblockPath: () => { }, _notify: () => { } };
     const r = await calm(() => proto._startSettled.call(self, GD, '/mp', 'died'));
     return { up: r.v, row: self._errors.get(GD.id), code: proto._errorCodeOf.call(self, GD.id).errorCode || '' };
   };
@@ -502,26 +502,56 @@ const limitedScene = async (proto) => {
   const WORDS = require(path.join(REPO, 'src/mount-error-words.js')).WORDS, OVER = WORDS.start_sign_in_over, HUNG = require(path.join(REPO, 'src/mount-error-words.js')).wordsFor('start_hung', { s: 60 });
   const logs = scratchDir('mount-start-over'), MARK = MountManager.LOG_MARK, OD = { id: 'od9', type: 'onedrive' };
   const LAST = '2026/12/22 17:00:19 ERROR : OneDrive root \'\': Could not get first deltaLink: Get "…": couldn\'t fetch token: invalid_grant: maybe token expired? - try refreshing with "rclone config reconnect VS:"\n';   // row 3819's own line
-  const ended = async (proto, m, r, log) => {
+  // For you as the hub wires it (src/server/mounts-plugins-wiring.js): the real producer over the real store. A case begins with nothing open of its storage, unless it goes on
+  // from the one before (`on`); each is a manager of its own, so without the memory of what an earlier one said: a hub started anew
+  const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js')), MFY = require(path.join(REPO, 'src/server/mount-for-you.js'));
+  const todos = new UserTodoManager({ dataDir: scratchDir('mount-start-for-you'), onChange: () => { }, expirySweepMs: 0 }), fy = MFY.create({ getUserTodos: () => todos });
+  const ended = async (proto, m, r, log, { on = false } = {}) => {
     fs.writeFileSync(path.join(logs, `${m.id}.log`), log);
+    if (!on) fy.removed(m);
     const n = { kills: 0, said: 0 };
-    const self = { _logDir: logs, _errors: new Map(), _state: { mounts: [] }, _startingT: { hungMs: 60e3, ceilingMs: 15 * 60e3 }, tailMountLog: proto.tailMountLog, _oauthBacked: proto._oauthBacked, _sayCoded: proto._sayCoded, unblockPath: () => { }, _notify: () => { }, _killMountDaemon: async () => { n.kills++; }, _noteReconnectBackoff: () => { }, _saidKilled: () => { n.said++; } };
+    const self = { _logDir: logs, _errors: new Map(), _state: { mounts: [OD] }, _startingT: { hungMs: 60e3, ceilingMs: 15 * 60e3 }, tailMountLog: proto.tailMountLog, _connOf: proto._connOf, _get: (id) => (id === OD.id ? OD : null), _sayCoded: proto._sayCoded, unblockPath: () => { }, _notify: () => { }, _killMountDaemon: async () => { n.kills++; }, _noteReconnectBackoff: () => { },
+      _saidKilled: proto._saidKilled, _authRefused: proto._authRefused, onKilled: (x) => { n.said++; fy.killed(x); }, onAnswered: (x) => { fy.answered(x); } };
     const up = (await calm(() => proto._startSettled.call(self, m, '/mp', r))).v;
-    const c = proto._errorCodeOf.call(self, m.id); return { up, row: self._errors.get(m.id), code: c.errorCode || '', under: (c.errorParams && c.errorParams.said) || '', ...n };
+    const c = proto._errorCodeOf.call(self, m.id); return { up, row: self._errors.get(m.id), code: c.errorCode || '', under: (c.errorParams && c.errorParams.said) || '', ...n, left: todos.forSession([MFY.ITEM_KEY]).filter((i) => i.facts && i.facts.mountId === m.id).map((i) => i.text) };
   };
   const at = (text) => `${MARK} 2026-12-22T17:00:00Z ===\n${text}`;
   const H1 = await ended(P, OD, 'hung', at(LAST)), H2 = await ended(P, OD, 'ceiling', at(LAST + '2026/12/22 17:00:20 NOTICE: vfs cache: cleaned\n')), H3 = await ended(P, OD, 'hung', at('2026/12/22 17:00:19 ERROR : OneDrive root \'\': Could not get first deltaLink: unauthenticated: Unauthenticated\n'));
-  ok(`a start the hub ended, its log naming the refused sign-in: the row says so under its code (${H1.code}), at both bounds, the program ended and its stop told as before — ${H1.row}`,
-    [H1, H2, H3].every((h) => h.up === false && h.row === OVER && h.code === 'start_sign_in_over' && h.kills === 1 && h.said === 1), JSON.stringify([H1, H2, H3]));
+  ok(`a start the hub ended, its log naming the refused sign-in: the row says so under its code (${H1.code}), at both bounds, the program ended, and For you holds no notice that it reconnects by itself (r16266) — ${H1.row}`,
+    [H1, H2, H3].every((h) => h.up === false && h.row === OVER && h.code === 'start_sign_in_over' && h.kills === 1 && h.said === 0 && h.left.length === 0), JSON.stringify([H1, H2, H3]));
   const HINT = ' - try refreshing with "rclone config reconnect VS:"', ENDS = '2026/12/22 17:00:13 CRITICAL: Failed to create file system for "VS:": failed to get root: Get "https://graph.microsoft.com/v1.0/drives/standin0000000001/root": couldn\'t fetch token: invalid_grant: maybe token expired?' + HINT + '\n';   // row 3819's own line, R1
   const D1 = await ended(P, OD, 'died', at(ENDS)), D2 = await ended(P, { id: 'gd9', type: 'drive' }, 'died', at('2026/12/22 17:00:12 NOTICE: a line of another kind\n' + DEAD));
   ok(`a start that ENDED BY ITSELF on that refusal says the same under the same code, nothing left to end (${D1.code}) — ${D1.row}`, [D1, D2].every((d) => d.up === false && d.row === OVER && d.code === 'start_sign_in_over' && d.kills === 0 && d.said === 0), JSON.stringify([D1, D2]));
-  ok(`under it, for all of them, the program's own line whole but for the hint nobody here can follow — ${D1.under}`, D1.under === ENDS.replace(HINT, '').trim() && H1.under === LAST.replace(HINT, '').trim() && H2.under === H1.under && D2.under === DEAD.replace(HINT, '').trim() && /: unauthenticated: Unauthenticated$/.test(H3.under) && ![D1, D2, H1, H2, H3].some((x) => /rclone config/.test(x.under)));
+  const TOLD = "couldn't fetch token: invalid_grant: maybe token expired?", SHOWN = `2026/12/22 17:00:13 CRITICAL: «name»: failed to get root: Get "https://graph.microsoft.com/…": ${TOLD}`;
+  ok(`under it, for all of them, the program's own line with the names in it cut and without the hint nobody here can follow — ${D1.under}`, D1.under === SHOWN && H1.under === `2026/12/22 17:00:19 ERROR : «name»: Could not get first deltaLink: Get "…": ${TOLD}` && H2.under === H1.under
+    && D2.under === `2026/12/22 05:00:00 CRITICAL: «name»: couldn't find root directory ID: Get "…": ${TOLD}` && H3.under === "2026/12/22 17:00:19 ERROR : «name»: Could not get first deltaLink: unauthenticated: Unauthenticated", JSON.stringify([D1, D2, H1, H2, H3].map((x) => x.under)));
+  // r16266 (a): a folder's name, a drive's id and a secret's shape never ride under the row; the refusal's own words stay (the masker alone would take them for a value)
+  const KEY = 'k7'.repeat(12), PLACE = 'Holiday plans', LOUD = `2026/12/22 17:00:13 CRITICAL: Failed to create file system for "VS:${PLACE}": failed to get root: Get "https://graph.microsoft.com/v1.0/drives/standin0000000001/root?access_token=${KEY}": Bearer ${KEY}: ${TOLD}${HINT}\n`;
+  const L1 = await ended(P, OD, 'died', at(LOUD)), hidden = [PLACE, 'standin0000000001', KEY];
+  ok(`a folder's name, a drive's id, a secret's shape are cut from it, the refusal's own words kept — ${L1.under}`, L1.row === OVER && L1.under.endsWith(TOLD) && L1.under.includes('https://graph.microsoft.com/…') && !hidden.some((x) => L1.under.includes(x)) && hidden.every((x) => LOUD.includes(x)));
   const OTHER = '2026/12/22 17:00:14 CRITICAL: Fatal error: failed to mount FUSE fs: fusermount: exit status 1', E1 = await ended(P, OD, 'died', at(`${ENDS}2026/12/22 17:00:14 NOTICE: one more line\n${OTHER}\n`)), E2 = await ended(P, { id: 'wd9', type: 'webdav' }, 'died', at(ENDS));
   ok('a start that ended on something else says that, whatever its log held before, and a storage with no sign-in page keeps the program\'s own words, nothing drawn under either', E1.row.endsWith(OTHER) && E1.code === '' && E1.under === '' && E2.row === ENDS.trim() && E2.code === '' && E2.under === '', JSON.stringify([E1, E2]));
+  const E3 = await ended(P, OD, 'died', at(`${ENDS}${OTHER}\n`));   // r16266 (c), at this end too: the refusal, and in the line after it the failure it ended on
+  ok('…also where the refusal stands in the line right before', E3.row === `${ENDS.trim()} ${OTHER}` && E3.code === '' && E3.under === '', JSON.stringify(E3));
   const K = [await ended(P, OD, 'hung', at('2026/12/22 17:00:19 NOTICE: still reading the cache\n')), await ended(P, OD, 'hung', `${LAST}${at('2026/12/22 17:01:19 NOTICE: started again\n')}`), await ended(P, { id: 'wd9', type: 'webdav' }, 'hung', at(LAST)),
     await ended(P, OD, 'hung', at('2026/12/22 17:00:19 ERROR : couldn\'t fetch token: invalid_grant: a file: Failed to copy: connection reset\n')), await ended(P, OD, 'hung', at('2026/12/22 17:00:19 ERROR : OneDrive root \'\': Get "…": couldn\'t fetch token: connection refused\n'))];
   ok('anything else keeps the words it had: a log that names no refusal, a refusal of an EARLIER start, a storage with no sign-in page, a file so named, a token that could not be fetched for the network\'s sake', K.every((k) => k.row === HUNG && k.code === 'start_hung' && k.under === ''), JSON.stringify(K.map((k) => k.row)));
+  const SAYS_BACK = / — it reconnects by itself$/;
+  ok(`…and For you says of each that it reconnects by itself, as before: it is tried again (the control) — ${K[0].left[0]}`, K.every((k) => k.said === 1 && k.left.length === 1 && SAYS_BACK.test(k.left[0])) && await tried(P, K[0].row) === 1, JSON.stringify(K.map((k) => k.left)));
+  // r16266 (c): the refusal, then another failure in the same start: the program had gone on past it. A line of its housekeeping (H2), or the refusal said again, changes nothing
+  const PAST = '2026/12/22 17:00:41 ERROR : OneDrive root \'\': Failed to read the folder: 429 Too Many Requests\n', C1 = await ended(P, OD, 'hung', at(LAST + PAST)), C2 = await ended(P, OD, 'ceiling', at(LAST + PAST + LAST));
+  ok('a start whose later line names another failure had gone on past the refusal: the old words, tried again; refused once more after that, the sign-in\'s', C1.row === HUNG && C1.under === '' && C1.said === 1 && C2.row === OVER && C2.said === 0, JSON.stringify([C1, C2]));
+  // r16266 (b): the sentence names a button, so only a storage whose row draws it says so: ONE test, asked by the page and by the hub
+  const RP = { id: 'rp9', type: 'rclone', rcloneType: 'premiumizeme' }, RDR = { id: 'rd9', type: 'rclone', rcloneType: 'drive' }, CH = { id: 'ch9', parentId: 'od9' };
+  const B1 = await ended(P, RP, 'hung', at(LAST)), B2 = await ended(P, RP, 'died', at(ENDS)), B3 = await ended(P, RDR, 'hung', at(LAST)), B4 = await ended(P, CH, 'died', at(ENDS));
+  ok('a custom record that signs in through a page but whose row has no Re-authorize keeps its old words at both ends; one over Drive, and a folder under a connected storage, say the sentence', P._oauthBacked.call({}, RP) === true && B1.row === HUNG && B1.said === 1 && B2.row === ENDS.trim() && B2.code === '' && B3.row === OVER && B4.row === OVER, JSON.stringify([B1, B2, B3, B4]));
+  ok('…one test for the button and for the sentence', /_isDriveBacked\(m\) \{ return MW\.offersReauth\(this\._providerRow\(m\?\.type\)\.driveReauth, m\); \}/.test(read('src/lib/sidebar-mounts.js')) && /const offersReauth = \(x, m\) => MW\.offersReauth\(rowFor\(x, m\)\.client\?\.driveReauth, m\.parentId \? x\._connOf\(m\) : m\);/.test(src));
+  // r16266, THE MUST: a notice that an earlier plain stop left open is closed by the start that is judged so, whoever filed it (a hub started anew does not remember)
+  const STILL = at('2026/12/22 17:00:19 NOTICE: still reading the cache\n');
+  const earlier = async (proto, m, r, log) => { const a = await ended(proto, m, 'hung', STILL), b = await ended(proto, m, r, log, { on: true }); return { before: a.left.length, after: b.left.length, code: b.code }; };
+  const NB = [await earlier(P, OD, 'hung', at(LAST)), await earlier(P, OD, 'died', at(ENDS)), await earlier(P, GD, 'died', at(DELETED)), await earlier(P, OD, 'died', at(`${ENDS}${OTHER}\n`)), await earlier(P, RP, 'died', at(ENDS))];
+  const NK = [await earlier(P, OD, 'hung', STILL), await earlier(P, OD, 'died', at(`${OTHER}\n`))];   // both are started again by the sweep
+  ok('the notice an earlier plain stop left open is closed by a later start that nobody repeats by itself: over for its sign-in at both ends, for its client, or with its raw words on the row; a second plain stop, and an end the sweep tries again, leave the one', NB.every((x) => x.before === 1 && x.after === 0) && NB.map((x) => x.code).join() === 'start_sign_in_over,start_sign_in_over,google_client_refused,,' && NK.every((x) => x.before === 1 && x.after === 1) && NK.map((x) => x.code).join() === 'start_hung,', JSON.stringify([NB, NK]));
   ok('it waits for the person: no reconnect by itself, a parked storage\'s tries end on it, and the row draws its Re-authorize button (the page\'s own rule)', await tried(P, OVER) === 0 && stops(P, OVER) === true && !!rule && new RegExp(rule[1], 'i').test(OVER) && await tried(P, HUNG) === 1);
   // THE PAGE's own fold, run from its text over a stand-in of the elements it makes; that the row draws it right under the sentence, and in a browser: test-mount-park-chrome ⑥d
   const page = read('src/lib/sidebar-mounts.js'), cut = page.slice(page.indexOf('export function detailsFold('), page.indexOf('\n}\n', page.indexOf('export function detailsFold(')) + 2).replace('export ', '');
@@ -529,9 +559,16 @@ const limitedScene = async (proto) => {
   const fold = new Function('document', 'tr', `${cut}; return detailsFold;`)({ createElement: el }, (s) => s)(D1.under);
   ok('the page folds that line under the sentence, as the machines\' failure lines are (one door for both), and draws nothing where none came', fold.tag === 'details' && fold.className === 'mounts-errline-details' && fold.kids.map((k) => `${k.tag}:${k.textContent}`).join('|') === `summary:Details|pre:${D1.under}`
     && /row\.appendChild\(err\);\n[^\n]*\n\s*const said = m\.errorParams && m\.errorParams\.said,[^\n]*\n\s*if \(said\) \{ const fold = detailsFold\(said\);[^\n]*row\.appendChild\(fold\); \}/.test(page) && (page.match(/detailsFold\(/g) || []).length === 3);
-  const NOWHY = require(MCG.write('src/mounts.js', anchored(src, 'const over = said && this._oauthBacked(m) ?', 'const over = false ?', 'why it did not come up'), 'no-start-why')).MountManager;
+  const NOWHY = require(MCG.write('src/mounts.js', anchored(src, 'const over = said && offersReauth(this, m) ?', 'const over = false ?', 'why it did not come up'), 'no-start-why')).MountManager;
   const RW = await ended(NOWHY.prototype, OD, 'hung', at(LAST)), RD = await ended(NOWHY.prototype, OD, 'died', at(ENDS));
   ok(`RED (a copy that does not read why): the row says only that it made no progress, and it is tried again (${RW.row}); one that ended shows the raw line with its hint`, RW.row === HUNG && await tried(NOWHY.prototype, RW.row) === 1 && RD.row.includes(HINT) && RD.code === '');
+  const OLDSAY = require(MCG.write('src/mounts.js', anchored(src, 'if (this._authRefused(m)) { this._killedSaid?.delete(id);', 'if (false) { this._killedSaid?.delete(id);', 'who starts it again'), 'old-notice')).MountManager;
+  const RN = await ended(OLDSAY.prototype, OD, 'hung', at(LAST)), RL = await earlier(OLDSAY.prototype, OD, 'died', at(ENDS));
+  ok(`RED (a copy without the guard): the row says to sign in again and For you says the opposite — ${RN.left[0]}; an earlier one stays open beside it (${RL.after})`, RN.row === OVER && RN.left.length === 1 && SAYS_BACK.test(RN.left[0]) && RL.before === 1 && RL.after === 1 && RL.code === 'start_sign_in_over');
+  const ANYWHERE = require(MCG.write('src/mounts.js', anchored(src, 'if (at < 0 || said.slice(at + 1).some(', 'if (at < 0 || [].some(', 'the later line'), 'old-refusal')).MountManager;
+  const RA2 = await ended(ANYWHERE.prototype, OD, 'hung', at(LAST + PAST));
+  ok(`RED (a copy that does not read the later lines): a refusal the program had gone on past asks for a new sign-in — ${RA2.row}`, RA2.row === OVER);
+  todos.stop();
 }
 
 // ── 2b. the 2.368.8 refinement: listing fine ≠ reads fine ──
@@ -628,6 +665,12 @@ const limitedScene = async (proto) => {
       rec().clientPreset === 'acme' && !rec().clientId && !rec().clientSecretEnc);
     await mm.applyDriveToken(credId, tok('plain'));
     ok('D2 server: a plain re-authorize (no client) leaves the client alone', rec().clientPreset === 'acme' && mm._dec(rec().tokenEnc) === tok('plain'));
+    // r16266: a storage that is itself mounted, two folders under it: the one whose row waits for the sign-in starts with it, the one that works is left alone
+    const ownId = mm.add({ type: 'drive', name: 'dr-own', token: tok('own') }), waitsId = mm.addChild(ownId, { name: 'dr-own-waits', driveFolder: 'A' }), wellId = mm.addChild(ownId, { name: 'dr-own-well', driveFolder: 'B' });
+    for (const id of [ownId, waitsId, wellId]) mm._get(id).desired = 'mounted';
+    mm._errors.set(waitsId, require(path.join(REPO, 'src/mount-error-words.js')).WORDS.start_sign_in_over); bounces.length = 0;
+    await mm.applyDriveToken(waitsId, tok('own2'));
+    ok('a new sign-in given on a folder\'s row goes to its storage, and starts both again; a folder beside it that works is not touched', mm._dec(mm._get(ownId).tokenEnc) === tok('own2') && bounces.join() === [ownId, waitsId].flatMap((id) => ['unmount:' + id, 'mount:' + id]).join(), bounces.join());
     let e1 = null; try { await mm.applyDriveToken(credId, tok('x'), { clientId: 'cid-3' }); } catch (e) { e1 = e; }
     ok('D2 server: a custom client without its secret is refused by name, the record untouched',
       gateOf(/secret/i.test(e1?.message || '')) && rec().clientPreset === 'acme' && mm._dec(rec().tokenEnc) === tok('plain'));

@@ -22,7 +22,7 @@
 //      language, drawn like «limited», each offering the control its words name first (Disconnect) WITH the bare folder's caution; the
 //      teardown's own words (its cause and minutes, M7) on a row not connected, which offers the second control (Connect)
 //   ⑥d a START THAT ENDED ON A REFUSED SIGN-IN (主开发 r16059): the one sentence in the reader's language, its Re-authorize button, and under it
-//      «Details» with the program's own line, drawn whole inside the row when opened, still open after the list is drawn again (the same PLANT's form)
+//      «Details» with the program's own line, drawn whole inside the row when opened, still open after the list is drawn again, shut for a fault anew (r16266; the same PLANT's form)
 // NOT FORMED HERE: ⑤ the row after the mount is back — the sweep's alive verdict on a MOUNTED storage, and no mount of any kind runs on
 // the kit; test-mount-park-tries (c) and (M3) prove it on the real manager.
 // Run: node scripts/test-mount-park-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
@@ -123,14 +123,14 @@ const WORDS = {
   en: { job: 'which is not connected right now', parked: 'trying again by itself at', foryou: 'tries again by itself at', door: 'is reconnecting by itself', head: 'Couldn’t connect:', limited: 'slowing down or refusing its requests', show: 'Show in Remote' },
   zh: { job: '而它现在没有连接', parked: '自动重试', foryou: '自动重试', door: '正在自动重新连接', head: '连接失败:', limited: '放慢或拒绝它的请求', show: '' },
 };
-// ⑥d: what the hub sends for a start that ended on a refused sign-in — its sentence, and the program's own line (box row 3819's, R1, the hint cut)
-const OVER_ROW = { words: require(path.join(repo, 'src/mount-error-words.js')).WORDS.start_sign_in_over, said: '2026/12/22 17:00:13 CRITICAL: Failed to create file system for "VS:": failed to get root: Get "https://graph.microsoft.com/v1.0/drives/standin0000000001/root": couldn\'t fetch token: invalid_grant: maybe token expired?' };
+// ⑥d: what the hub sends for a start that ended on a refused sign-in — its sentence, and the program's own line (box row 3819's, R1, as the hub cuts it: test-mount-oauth-probe 2h)
+const OVER_ROW = { words: require(path.join(repo, 'src/mount-error-words.js')).WORDS.start_sign_in_over, said: '2026/12/22 17:00:13 CRITICAL: «name»: failed to get root: Get "https://graph.microsoft.com/…": couldn\'t fetch token: invalid_grant: maybe token expired?' };
 // «limited» (⑥): a PLANT in the page's own answer — rclone available, ONE connected row coded liveness_limited and a control row not connected
 const LIMITED_PLANT = `(() => { const F = window.fetch; window.fetch = async function (input, init) { const r = await F.apply(this, arguments); try {
   const u = new URL(typeof input === 'string' ? input : input.url, location.href), m = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
   if (m !== 'GET' || u.pathname !== '/api/mounts' || !r.ok || !(window.__vsLimitedPlant || window.__vsPacedPlant || window.__vsRootPlant || window.__vsOverPlant)) return r;
   const j = await r.clone().json(); j.rcloneAvailable = true;
-  j.mounts = window.__vsOverPlant ? [{ id: 'vs-over', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: false, error: ${JSON.stringify(OVER_ROW.words)}, errorCode: 'start_sign_in_over', errorParams: { said: ${JSON.stringify(OVER_ROW.said)} } }]
+  j.mounts = window.__vsOverPlant === 'well' ? [{ id: 'vs-over', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: false, error: null }] : window.__vsOverPlant ? [{ id: 'vs-over', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: false, error: ${JSON.stringify(OVER_ROW.words)}, errorCode: 'start_sign_in_over', errorParams: { said: ${JSON.stringify(OVER_ROW.said)} } }]
     : window.__vsRootPlant ? [{ id: 'vs-unans', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage not answering', errorCode: 'liveness_unanswered', errorParams: { min: 16 }, probe: { verdict: 'unanswered', strikes: 0 } },
     { id: 'vs-next', name: 'Work drive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage not answering', errorCode: 'liveness_unansweredNext', errorParams: {}, probe: { verdict: 'dead', strikes: 1 } },
     { id: 'vs-ctl', name: 'Drive', type: 'drive', desired: 'mounted', mounted: false, error: 'storage stopped answering', errorCode: 'liveness_waitedOut', errorParams: { min: 16 } }] : [window.__vsPacedPlant ? { id: 'vs-pace', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage slow because its requests to the provider are paced', errorCode: 'liveness_paced', errorParams: { r: 2, m: 41 }, probe: { verdict: 'paced', strikes: 0 } }
@@ -309,6 +309,13 @@ try {
       await evalJs(`(() => { const r = document.querySelector('.mounts-row[data-mount-name]'); if (r) r.dataset.vsOld = '1'; app.sidebar._renderMounts(); return true; })()`);
       const fresh = await until(`(() => { const r = document.querySelector('.mounts-row[data-mount-name]'); return !!r && !r.dataset.vsOld; })()`, { timeout: 10000 }), again = await foldNow();
       ok(!!fresh && !!again && again.open === true && again.text === OVER_ROW.said, `⑥d ${tag}: it is still open after the list is drawn again`, again);
+      if (tag !== 'en.desktop') continue;
+      // r16266: the fault gone, then a fault anew: the fold the person opened was the first one's
+      const drawn = async (plant, fault) => { await evalJs(`(() => { window.__vsOverPlant = ${plant}; const r = document.querySelector('.mounts-row[data-mount-name]'); if (r) r.dataset.vsOld = '1'; app.sidebar._renderMounts(); return true; })()`);
+        // drawn from the NEW answer: a redraw already under way when the plant turns still draws the one before
+        return await until(`(() => { const r = document.querySelector('.mounts-row[data-mount-name]'); return !!r && !r.dataset.vsOld && !!r.querySelector('.mounts-errline') === ${fault}; })()`, { timeout: 10000 }) ? foldNow() : null; };
+      const well = await drawn(`'well'`, false), anew = await drawn('true', true);
+      ok(!!well && well.line === null && well.fold === false && !!anew && anew.text === OVER_ROW.said && anew.open === false && anew.seen === false, `⑥d ${tag}: the storage well again and refused anew, its fold is drawn shut`, { well, anew });
     }
   }
 } catch (e) {
