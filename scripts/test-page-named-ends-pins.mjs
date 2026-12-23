@@ -7,6 +7,7 @@
 //   § 2  a paired machine    the answer is a whole line; a moved number and an old row have the list read again; an agent too old to say a
 //                            start is said as that, with its update's door
 //   § 3  where a start comes from   the lock's margin; a hub with no process folder reads one listing for every lock that states none
+//   § 4  a lock whose number another process has now   no running conversation (主开发 r16353): the one reader of a paired machine's list
 // NO PROCESS IS STARTED AND NONE IS SIGNALLED: the paired machine is only words, and the two locks name this suite and its parent.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -161,6 +162,34 @@ await section('§ 3 where a start comes from', async () => {
   ok(mac.late.pid === process.ppid && mac.late.pidStart === undefined, '…and a lock an hour older than the process that has its number now gets none', mac.late);
   const gone = await list(noFolder(anchored(read(STORE), 'if (!devSnap && !hasProcfs() && probed.some((h) => h && !h.pidStart)) {', 'if (false) {', 'no listing'), 'no-listing'));
   ok(gone.own.pid === process.pid && gone.own.pidStart === undefined && gone.asks === 0, 'RED (a copy without that listing): no row there has a start, and every Terminate on such a hub would be refused', gone);
+});
+
+await section('§ 4 a lock whose number another process has now', async () => {
+  // a CLI that was killed, or whose machine restarted, leaves its lock; its number goes to another program, and the listing over ssh finds
+  // somebody alive under it. Two conversations in one folder: `dead` under test, and one that runs beside it
+  const U = 'uTue Dec 15 23:01:05 2026', born = Date.parse('Tue Dec 15 23:01:05 2026 UTC'), { claimJsonls } = require(`../${STORE}`);
+  const lock = (o) => `LOCK ${JSON.stringify({ cwd: '/w/listed', startedAt: born, ...o })}`, file = (sid) => `J ${born / 1000} 900 /home/u/.claude/projects/-w-listed/${sid}.jsonl`;
+  const list = (Mod, more, now) => {
+    const rows = Mod.interpretDiscoveryLines([lock({ pid: 41, sessionId: 'dead', ...more }), ...(now ? [`LT 41 ${now}`] : []), lock({ pid: 42, sessionId: 'beside', procStart: '78' }), 'LT 42 l78', file('dead'), file('beside'), ''].join('\n'), { hostId: 'h1', hostName: 'far-one', claimJsonls });
+    const of = (sid) => rows.filter((s) => s.sessionId === sid).map((s) => `${s.status} ${s.pid || '-'} ${s.pidStart || '-'}`).join(' and ');
+    return `${of('dead')} | ${of('beside')}`;
+  };
+  const own = { procStart: '77' }, old = { startedAt: born - 6000 }, BESIDE = ' | remote-running 42 l78', ENDED = `remote-stopped - -${BESIDE}`;
+  const want = [
+    ['the start it states is the one read there now: it runs', own, 'l77', `remote-running 41 l77${BESIDE}`],
+    ['another start: another process, the conversation has ended', own, 'l99', ENDED],
+    ['a start nobody could read proves nothing: it stays', own, null, `remote-running 41 l77${BESIDE}`],
+    ['a line of another form is no start', own, 'l99; true', `remote-running 41 l77${BESIDE}`],
+    ['no start stated, ticks read: nothing to compare, it stays', {}, 'l99', `remote-running 41 l99${BESIDE}`],
+    ['no start stated (a Mac\'s), a process as old as the lock: it runs', {}, U, `remote-running 41 ${U}${BESIDE}`],
+    ['…a process born more than five seconds after the lock: another one', old, U, ENDED],
+    ['a start stated, ps\'s text read: the same rule by the lock\'s time', { ...own, ...old }, U, ENDED],
+  ];
+  const got = want.map(([what, more, now, said]) => [what, list(DF, more, now), said]);
+  for (const [what, is, said] of got) ok(is === said, `a paired machine's list: ${what}`, is);
+  // and the ssh road asks: the listing's script reads the start of EVERY live lock's process, one that states its own included
+  const HS = read(HOSTS), at = HS.indexOf('kill -0 "$pid" 2>/dev/null && { echo "LOCK $(cat "$f")"'), line = HS.slice(at, HS.indexOf('\n', at));
+  ok(at > 0 && /; vs_st=\$\(vs_start_tok "\$pid"\); \[ -n "\$vs_st" \] && echo "LT \$pid \$vs_st"; \}$/.test(line) && !/procStart/.test(line), 'the ssh listing reads that start for every live lock, one that states its own included', line.slice(-160));
 });
 
 report();
