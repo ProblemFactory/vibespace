@@ -266,7 +266,7 @@ try {
   console.log('§5 TWO DEVICES WITH DIFFERENT LOADED PARTS');
   await section(async () => {
     const recs = chat(minutes(40)), names = Object.keys(KINDS).filter((k) => k !== 'the counted line');
-    const fill = (s) => [-2, 5, 11, 19, 27, 36].forEach((m) => names.forEach((k, i) => KINDS[k](s, when(m) + 10000 + i * 5000, `${k} of minute ${m}`)));
+    const fill = (s) => [-2, 5, 11, 19, 27, 36].forEach((m) => names.forEach((k, i) => { if (m >= 0 || k !== 'a deliverable') KINDS[k](s, when(m) + 10000 + i * 5000, `${k} of minute ${m}`); }));   // a deliverable older than the whole file is in no whole load (§1)
     const w = await world(recs, { from: 24, stores: fill }), W = await world(recs, { stores: fill, live: false }), want = J(sigs(W, W.list()));
     /** a page's screen: what it holds, by the page's own rule of one id a card */
     const screen = (cards) => { const held = new Map(); for (const m of cards) holdNames(held, m); return { cards: cards.slice(), above(more) { this.cards.unshift(...slabCardsToDraw(more, held)); }, below(more) { const add = underneath(this.cards, more); add.forEach((m) => holdNames(held, m)); this.cards.push(...add); } }; };
@@ -299,7 +299,7 @@ try {
     live(typed(when(27), 'and lower it')); live(said(when(28), 'Lowered.'));
     N.feedPeerCard(w.session, { fromName: 'VibeSpace', text: 'the job is done', kind: 'notification' });
     w.recs = [...recs, ...more]; fs.appendFileSync(w.fp, more.map((r) => J(r)).join('\n') + '\n');
-    const own = (m) => !!(m.ownNotice || m.peerGroup || m.status === 'error'), ids = (l) => l.map((m) => m.id), idOf = (n) => w.list().findIndex((m) => lineOf(w, m) === n);
+    const own = (m) => !!(m.ownNotice || m.peerGroup || (m.role === 'system' && (m.status === 'error' || m.status === 'interrupted'))), ids = (l) => l.map((m) => m.id), idOf = (n) => w.list().findIndex((m) => lineOf(w, m) === n);
     const list = w.list(), hubOnly = list.filter(own).length;
     ok(hubOnly === 4, 'a premise: the list holds two notices, a group\'s message and a turn\'s error between its records', list.slice(-10).map((m) => [m.id, m.role, m.noticeKind, m.status]));
     for (const on of SETTINGS) for (const [name, a, b] of [['a jump\'s page', 4, 28], ['a newer page', 12, 28], ['a page of the last lines', 25, 28]]) {

@@ -264,7 +264,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       // 主开发 r16001: what the older pages lay is no card of the list, and still this conversation's words: sent once the load is whole, and again when their number moved
       if (mm.olderDues && !session._rebuildQueue && cur.aside !== mm.olderDues.size) {
         cur.aside = mm.olderDues.size;
-        for (const { card } of require('../normalizers.js').drawDues(mm, [...mm.olderDues.values()], session.backend || 'claude')) { const body = M.textOf(card); if (body) { outCards.push(card); out.push(rowOf(card, body)); } }
+        for (const { card } of require('../normalizers.js').drawDues(mm, [...mm.olderDues.values()], session.backend || undefined)) { const body = M.textOf(card); if (body) { outCards.push(card); out.push(rowOf(card, body)); } }
       }
       if (!out.length) { heal(); return; }
       if (liveQueued + out.length > LIVE_QUEUE_MAX) {

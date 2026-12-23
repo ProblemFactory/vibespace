@@ -769,7 +769,7 @@ const loading = (s) => !!s && (!!s._rebuildQueue || !!s._historyNotLoaded || !s.
 async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUTS_WAIT_MS } = {}) {
   const dues = mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end !== end) : [];
   if (!fp || !dues.length) return;
-  let timer = null, over = false;
+  let timer = null, over = false, why = 'late';
   const late = new Promise((res) => { timer = setTimeout(() => { over = true; res('late'); }, waitMs); });
   const look = async () => {
     const left = dues.filter((d) => d.end !== end);   // a page that waited for another's look finds them said
@@ -777,8 +777,8 @@ async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUT
     const ans = await require('../adapters/codex.js').transcriptFoldsAsync(fp, backend, { kind: 'momentsAt', moments: left.map((d) => d.at), end }, null);
     left.forEach((d, i) => { d.pos = ans.lines[i]; d.end = end; });   // a look that was late still says them to the next page
   };
-  try { const why = await Promise.race([oneLook(`${fp} moments`, () => over, look), late]); if (why === 'late') throw new Error(why); }
-  catch (e) { console.warn(`[transcript] an older page's own cards were not placed (${(e && (e.code || e.message)) || 'failed'}) — said on the page`); } finally { clearTimeout(timer); }
+  try { if (await Promise.race([oneLook(`${fp} moments`, () => over, look), late]) !== 'late') return; } catch (e) { why = (e && e.code) || 'failed'; } finally { clearTimeout(timer); }
+  console.warn(`[transcript] an older page's own cards were not placed (${why}) — said on the page`);
 }
 const duesAt = (mm, end, on) => (mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end === end && on(d.pos)) : []);
 const duesUnread = (mm, end) => !!(mm && mm.olderDues) && [...mm.olderDues.values()].some((d) => d.end !== end);

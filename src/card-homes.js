@@ -157,7 +157,7 @@ function layIn(cards, dues, { presses = [], person = () => false } = {}) {
   const asked = presses.slice().sort((x, y) => x.at - y.at).filter((p, n, all) => !p.target || all.findIndex((q) => q.target === p.target) === n);   // a message taken back twice draws one notice
   /** the press of the notice at `k`: the one whose message stands among what it took back here, else the one of its place among the presses of the
    *  time between the cards around it and the notices next to it (counted from the side whose time is known; neither: not known) */
-  const pressOf = (k) => {
+  const pressAt = (k) => {
     const run = cards.slice(cards.slice(0, k).findLastIndex(says) + 1, k), named = asked.find((p) => run.some((c) => struck(c) && c.uuid === p.target));
     if (named) return named;
     let a = k, z = k;
@@ -171,7 +171,7 @@ function layIn(cards, dues, { presses = [], person = () => false } = {}) {
     while (from < cards.length && !(lineOf(cards[from]) >= d.pos && lineOf(cards[from]) !== null)) from++;
     let i = from, cut = false;
     while (i > 0 && lineOf(cards[i - 1]) === null && ts(cards[i - 1]) >= d.at) i--;
-    for (; i > 0 && says(cards[i - 1]); i--, cut = true) { const press = pressOf(i - 1); if (press && d.came > press.at) break; }
+    for (; i > 0 && says(cards[i - 1]); i--, cut = true) { const press = pressAt(i - 1); if (press && d.came > press.at) break; }
     const prev = cards[i - 1], next = cards[i];
     const taken = cut || (prev ? struck(prev) && (!next || struck(next) || says(next)) : struck(next) && !person(next));
     pairs.push([i, { ...d.card, turnIndex: turnAt(prev, next), ...(taken ? { rewound: 'rollback' } : {}) }]);

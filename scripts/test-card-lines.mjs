@@ -332,7 +332,7 @@ try {
     const cardPaths = R.router.stack.filter((x) => x.route && /card-lines/.test(String(x.route.path))).map((x) => `${Object.keys(x.route.methods || {}).join(',')} ${x.route.path}`);
     const planted = namesCL(`${ASHELD_LINE}\n      const r = await require('../server/card-lines.js').place(live);`).length;
     const uses = heldUses(read('src/routes/sessions.js')), usesPlanted = heldUses(`${read('src/routes/sessions.js')}\n      await HELD.place(live);`);
-    ok(uses === '1 asHeld takenBack' && usesPlanted === '1 asHeld place takenBack', `the module's name in that router stands once, for its two helpers that write nothing (${uses}); the control: a planted HELD.place is seen (${usesPlanted})`, { uses, usesPlanted });
+    ok(uses === '1 asHeld dueLines findOwn ownCards takenBack' && usesPlanted === '1 asHeld dueLines findOwn ownCards place takenBack', `the module's name in that router stands once, for its five helpers that change no card of the list (${uses}); the control: a planted HELD.place is seen (${usesPlanted})`, { uses, usesPlanted });
     ok(paths.length > 5 && J(cardPaths) === J(['post /api/session-card-lines']) && callers.length === 0 && allowedOnce === 1 && J(doorOnce) === '[1,1]' && planted === 1 && !read('server.js').includes('placeNamed'),
       `the at-need placing is mounted ONCE, as a write: the sessions router's ${paths.length} routes name one card-lines door, ${J(cardPaths)} (E7 step four unit C, section 9); no other route line and not server.js call it (${J(callers)}); the lines allowed by name — the gap route's helpers (section 8) and the door's two — each stand once (${allowedOnce}, ${J(doorOnce)}); the control: a planted route line calling place is caught (${planted})`, { callers, cardPaths });
   }
