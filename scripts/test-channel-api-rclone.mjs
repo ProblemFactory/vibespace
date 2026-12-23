@@ -8,6 +8,7 @@
 //      r16166: a VARIABLE of rclone's or of AWS's reaches the child from nobody but the storage (the hub's own, a call's body).
 //  ⑪c the real-binary section: only on the box's own row (VS_RCLONE_REAL_ROW=1), at the pinned path; a named skip elsewhere.
 //      r16166: the program is asked for its own settings and flags: one that nobody has read is red by its name.
+//      r16692 (⑪c and ⑪d): each start of it is handed a made, EMPTY folder as its search path and four dead proxy names; a leg says so by names.
 //  ⑪d B-e23d (the same row, the same skip): the storage sign-in's client rides the authorize child's ENVIRONMENT — the pinned binary's
 //      authorize, offline against a local consent and token server, is handed that client while its words hold neither value.
 //      A request to a cloud is made IMPOSSIBLE, not only unexpected (主开发 r14386): the code is returned only on the local consent
@@ -24,7 +25,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf } from './lib/check.mjs';
 import { commandsOfHelp, flagsOfHelp } from './lib/rclone-help.mjs';   // the ONE parse (its fast proof: test-channel-api ⑪)
 import { SETTINGS, unread } from './lib/rclone-settings.mjs';   // ⑪c: what was read, held to the program's own list
-import { deadUrl } from './scratch.mjs';   // ⑪d (主开发 r14386 (ii)): the child's proxies name a dead loopback address
+import { deadUrl } from './scratch.mjs';   // ⑪c, ⑪d (主开发 r14386 (ii), r16692): the child's proxies name a dead loopback address
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const F = require(path.join(REPO, 'src/channel-api.js'));
@@ -57,6 +58,20 @@ function fakeEngine() {
 const fetchFn = async (url) => { throw new Error(`no vendor fetch on the storage's road (${String(url).slice(0, 80)})`); };
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-chapi-rclone-'));
 const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] };
+// r16692: WHAT EACH START OF THE REAL PROGRAM IS HANDED (⑪c, ⑪d). Its search path is a made, EMPTY folder: it is started by its whole path itself, and finds no
+// ssh, no git, nothing else by a name. Its four proxy names stand at one dead loopback address (why: ⑪d). Frozen: what a leg says of it holds for each start
+const DEAD_PROXY = ['http_proxy', 'HTTP_PROXY', 'https_proxy', 'HTTPS_PROXY'];
+const realEnv = async (home, more) => { const dead = await deadUrl('http'); return Object.freeze({ ...more, PATH: fs.mkdtempSync(path.join(tmpRoot, 'no-program-')), HOME: home, RCLONE_CONFIG: MountManager.DIRECT_SEAL, ...Object.fromEntries(DEAD_PROXY.map((n) => [n, dead])) }); };
+// …and what of it is not so, by names alone, never a value ([] = all is so); `more` = the names the section adds
+const notHanded = (env, more) => {
+  const want = ['PATH', 'HOME', 'RCLONE_CONFIG', ...DEAD_PROXY, ...more], made = (at) => String(at).startsWith(tmpRoot), empty = (at) => { try { return fs.readdirSync(at).length === 0; } catch { return false; } };
+  return [...Object.keys(env).filter((n) => !want.includes(n)).map((n) => `${n}: one name too many`), ...want.filter((n) => !Object.hasOwn(env, n)).map((n) => `${n}: not handed`), ...(made(env.PATH) && empty(env.PATH) ? [] : ['PATH: not a made, empty folder']),
+    ...(made(env.HOME) ? [] : ['HOME: not a made folder']), ...(env.RCLONE_CONFIG === MountManager.DIRECT_SEAL ? [] : ['RCLONE_CONFIG: not the seal']), ...DEAD_PROXY.filter((n) => Object.hasOwn(env, n) && !(env[n] === env.http_proxy && /^http:\/\/127\.0\.0\.1:\d+$/.test(env[n]))).map((n) => `${n}: not the dead address`)];
+};
+const handedLeg = (env, more) => { const wrong = notHanded(env, more); ok(wrong.length === 0, `r16692: each start of the real program in this section is handed these names and no other: ${Object.keys(env).sort().join(' ')} — PATH is a made, empty folder, the four proxy names one dead loopback address`, wrong); };
+// a program it wanted by a name and did not find, as its own words tell it (Go's exec); said beside the legs: a leg that fails for it is a finding
+const wantedOf = (said) => [...String(said).matchAll(/exec: "([^"]+)": executable file not found/g)].map((m) => m[1]);
+const wantedLine = (names) => console.log(`  · by its own words it wanted a program by a name and did not find it: ${[...new Set(names)].join(' ') || 'none'}`);
 
 console.log('⑪b B-1e09: THE DOOR over a stand-in rclone — the remote in the child\'s environment, no stored value on argv, the config sealed (M3), the folder (M4), the mark, the tiers, the card, the pace, the bounds, the ends, the masker (M5), the bounded scan (R2), the Approve in the background (R3), the fate (R4), the re-asks (R5)');
 {
@@ -454,13 +469,21 @@ console.log('⑪c B-1e09: the real-binary section — only on the box\'s named o
   const bin = path.join(REPO, 'data', 'bin', 'rclone');
   const optIn = process.env.VS_RCLONE_REAL_ROW === '1';
   const there = (() => { try { fs.accessSync(bin, fs.constants.X_OK); return true; } catch { return false; } })();
+  {   // r16692, at every run (the real program is on one row alone): the judge of what it is handed, and that a child so handed finds not even a shell by its name
+    const more = ['RCLONE_CONFIG_VS_TYPE'], set = { RCLONE_CONFIG_VS_TYPE: 'local' }, env = await realEnv(tmpRoot, set), was = { PATH: '/usr/bin:/bin', HOME: tmpRoot, RCLONE_CONFIG: MountManager.DIRECT_SEAL, ...set };
+    const finds = (e) => !require('child_process').spawnSync('sh', ['-c', ':'], { env: e, stdio: 'ignore' }).error;
+    ok(notHanded(env, more).length === 0 && finds(env) === false, 'r16692: what a start of the real program is handed is judged as it has to be, and a child handed it finds no program by its name', { wrong: notHanded(env, more), finds: finds(env) });
+    const wrong = notHanded(was, more), one = notHanded({ ...env, SSH_AUTH_SOCK: 'x' }, more);
+    ok(JSON.stringify(wrong) === JSON.stringify([...DEAD_PROXY.map((n) => `${n}: not handed`), 'PATH: not a made, empty folder']) && finds(was) === true && one.join() === 'SSH_AUTH_SOCK: one name too many', 'RED (the environment ⑪c had before, and one name more): each fault by its name, and there the shell is found', { wrong, one, finds: finds(was) });
+  }
   if (!optIn) console.log('  · SKIPPED (named): the real-binary section runs only on the box\'s own row (VS_RCLONE_REAL_ROW=1 — 主开发\'s host-binary row, r14130)');
   else if (!there) ok(false, 'the box\'s row opted in but the pinned rclone is not at data/bin/rclone', bin);
   else {
-    const { execFileSync } = require('child_process');
+    const { spawnSync } = require('child_process'), wanted = [];
     const dir = fs.mkdtempSync(path.join(tmpRoot, 'local-')); fs.mkdirSync(path.join(dir, 'a', 'b'), { recursive: true }); fs.writeFileSync(path.join(dir, 'top.txt'), 'x'); fs.writeFileSync(path.join(dir, 'a', 'b', 'deep.txt'), 'y');
-    const env = { PATH: '/usr/bin:/bin', HOME: dir, RCLONE_CONFIG: MountManager.DIRECT_SEAL, RCLONE_CONFIG_VS_TYPE: 'local' };
-    const run = (argv) => { try { return execFileSync(bin, argv, { env, cwd: dir, encoding: 'utf8', timeout: 20000, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return `ERR ${e.status}`; } };
+    const env = await realEnv(dir, { RCLONE_CONFIG_VS_TYPE: 'local' });
+    handedLeg(env, ['RCLONE_CONFIG_VS_TYPE']);
+    const run = (argv) => { const r = spawnSync(bin, argv, { env, cwd: dir, encoding: 'utf8', timeout: 20000, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }); wanted.push(...wantedOf(r.stderr)); return r.error || r.status !== 0 ? `ERR ${r.status}` : r.stdout; };
     const lines = (s) => String(s).trim().split('\n').filter(Boolean).sort();
     const shallow = lines(run(F.rcloneArgv(['ls', `VS:${dir}`], { depthAdded: true })));
     const version = run(['version']);
@@ -493,6 +516,7 @@ console.log('⑪c B-1e09: the real-binary section — only on the box\'s named o
     }
     const taken = Object.entries(own).flatMap(([c, list]) => list.filter((f) => F.rcloneFlagRefusal(`--${f}`)).map((f) => `${c} --${f}`));
     ok(Object.keys(own).length > 40 && mute.length === 0 && taken.length === 0, `r16166: no command's own flag is refused by the end of its name (${Object.keys(own).length} commands, ${new Set(Object.values(own).flat()).size} flags)`, { taken, mute });
+    wantedLine(wanted);
   }
 }
 
@@ -537,9 +561,9 @@ console.log('⑪d B-e23d: the storage sign-in\'s client in the authorize child\'
       // all name a DEAD loopback address, so a request to any host but the loopback fails on the loopback before anything leaves the
       // machine; the loopback itself is never proxied (that package's ProxyFunc doc and useProxy: «localhost or a loopback address»
       // ⇒ no proxy) — and the leg proves it by reaching the local token server. No no_proxy is set
-      const deadProxy = await deadUrl('http');
-      const env = { PATH: '/usr/bin:/bin', HOME: home, RCLONE_CONFIG: MountManager.DIRECT_SEAL, ...MountManager.authorizeClientEnv('drive', ID, SEC), RCLONE_DRIVE_AUTH_URL: base + '/auth', RCLONE_DRIVE_TOKEN_URL: base + '/token', http_proxy: deadProxy, HTTP_PROXY: deadProxy, https_proxy: deadProxy, HTTPS_PROXY: deadProxy };
-      let goVersion = ''; try { goVersion = (String(require('child_process').execFileSync(bin, ['version'], { env, cwd: home, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] })).match(/go version:?\s*(go[\w.]+)/i) || [])[1] || ''; } catch { }
+      const env = await realEnv(home, { ...MountManager.authorizeClientEnv('drive', ID, SEC), RCLONE_DRIVE_AUTH_URL: base + '/auth', RCLONE_DRIVE_TOKEN_URL: base + '/token' });
+      handedLeg(env, ['RCLONE_DRIVE_CLIENT_ID', 'RCLONE_DRIVE_CLIENT_SECRET', 'RCLONE_DRIVE_AUTH_URL', 'RCLONE_DRIVE_TOKEN_URL']);
+      let goVersion = ''; try { goVersion = (String(require('child_process').execFileSync(bin, ['version'], { env, cwd: home, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] })).match(/go[/ ]version:?\s*(go[\w.]+)/i) || [])[1] || ''; } catch { }
       console.log(`  · the pinned binary's runtime: ${goVersion || 'its go version not read'} (the proxy rule above is that runtime's)`);
       // B-4893: a connection of this leg stands ON the program's own number while it starts, bound before it connects as each loopback dial of the
       // hub is (src/loopback-share.js): the number stays open to the program, and the connection goes on. A number someone else has: said below
@@ -584,6 +608,7 @@ console.log('⑪d B-e23d: the storage sign-in\'s client in the authorize child\'
         ok(!!handed && handed.id === ID && handed.secret === SEC && /"access_token":"e23d-access"/.test(tok) && code === 0,
           'THE MEASURE (2): the token exchange is handed the client id AND the secret from the environment (the local token server reads both), and rclone prints the token between its marks and exits 0', { handed: !!handed, id: !!handed && handed.id === ID, secret: !!handed && handed.secret === SEC, token: !!tok, code, out: mask(out).slice(-400) });
       }
+      wantedLine(wantedOf(out));
     }
   }
 }
