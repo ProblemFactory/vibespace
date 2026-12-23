@@ -59,12 +59,18 @@ function busProof({ mark, pid, statOf, nameOf, idOf: idAt }) {
   return { ok: true, why: `its parent is the dbus-run-session ${pp} that this run's ${gp} (start ${m[2]}) started` };
 }
 const S = process.env.VS_WDLG_DIR || scratch('wdlg');
+// every process whose argv names this scratch dir is ours by evidence (B-a2fc, 主开发 r16009: its start read before the judgment and after it)
+const naming = () => procIds((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(S + '/'));
 if (!process.env.VS_WDLG_BUS) {
   fs.mkdirSync(path.join(S, 'run'), { recursive: true }); fs.chmodSync(path.join(S, 'run'), 0o700); fs.mkdirSync(path.join(S, 'home'), { recursive: true });
   const r = spawnSync(bin('dbus-run-session'), ['--', process.execPath, new URL(import.meta.url).pathname], { stdio: 'inherit', env: { ...process.env, HOME: path.join(S, 'home'), XDG_RUNTIME_DIR: path.join(S, 'run'), VS_WDLG_BUS: runMark(), VS_WDLG_DIR: S, GIO_USE_VFS: 'local', GVFS_DISABLE_FUSE: '1' } }); // no gvfsd (a file chooser activates it): its FUSE mount outlived the bus (measured)
   // the bus's activated helpers and the xpra client write into run/ while they wind down: remove, wait, remove again
   for (let i = 0; i < 3; i++) { try { fs.rmSync(S, { recursive: true, force: true }); } catch { } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700); }
-  process.exit(r.status == null ? 1 : r.status);
+  // the bus is over, and with it its document portal, whose mount helper (fusermount3, root's) the suite's own sweep may not signal: read again here
+  let left = naming(); for (let i = 0; i < 50 && left.length; i++) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); left = naming(); }
+  if (left.length) console.log(`  ✗ ${left.length} process(es) whose arguments name this run's folder still stand after its bus ended: ${left.map((id) => `${id.pid} (${endId(id).ok ? 'ended here' : 'not ours to end'})`).join(', ')}`);
+  try { fs.rmSync(S, { recursive: true, force: true }); } catch { }   // the helper's mount point goes with it
+  process.exit(r.status == null || left.length ? 1 : r.status);
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = (b, a, env, timeout = 10000) => new Promise((res) => execFile(b, a, { env, timeout, encoding: 'utf8' }, (err, stdout, stderr) => res({ err, out: String(stdout || ''), errOut: String(stderr || '') })));
@@ -73,10 +79,11 @@ const kids = new Set();
 // `term` is ONE polite signal to that group through the record (no grace, no follow-up); no record (holdGroup says why): its handle
 const recs = new Map();
 const term = (c) => { const g = recs.get(c); if (g) signalGroup(g, 'SIGTERM'); else { try { c.kill('SIGTERM'); } catch { } } };
-// xpra's own Xvfb outlives a killed xpra: every process whose argv names this scratch dir is ours by evidence
-// (B-a2fc, 主开发 r16009: its start read before the judgment and after it, and again at the signal)
+// xpra's own Xvfb outlives a killed xpra: what names this scratch dir (`naming` above) is ended by its number and its start, read again at the
+// signal. One of another user's no signal of ours reaches: said, and read again by the outer run once this run's bus is over
+const theirs = (id) => { try { process.kill(id.pid, 0); return false; } catch (e) { return e.code === 'EPERM'; } };
 const { endKnown, endRest } = heldEnds((name, answer) => { ok(false, name, answer); process.exitCode = 1; });   // the exit code too: the sweep runs on the exit's road, where the count is already printed
-const sweep = () => { for (const id of procIds((pid) => fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(S + '/'))) endKnown(id, 'a process whose arguments name this run\'s folder'); };
+const sweep = () => { for (const id of naming()) { if (theirs(id)) console.log(`  · pid ${id.pid} names this run's folder and is another user's: it ends with this run's bus`); else endKnown(id, 'a process whose arguments name this run\'s folder'); } };
 const cleanup = () => { for (const c of kids) { const g = recs.get(c); if (g) endGroup(g, 'SIGKILL'); else { try { c.kill('SIGKILL'); } catch { } } } sweep(); };
 process.on('exit', cleanup); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { cleanup(); process.exit(1); });
 fs.mkdirSync(path.join(S, 'xpra'), { recursive: true });
