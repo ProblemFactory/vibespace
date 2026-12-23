@@ -6334,18 +6334,18 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // row B-5a6d, round 629: A NUMBER IS NO DRIVER, here too. One that was cut off leaves its session's file, and the number in it can be another program's by now: taken for the daemon,
       // it went on the record with that program's own start, and the next Stop ended it. Where the driver gives no answer of its own it is taken only as the very process the record
       // kept, or as a driver of the process table; else nobody answers there, and this start goes on to its launch. The table not read: refused by name, and the number is on no record
-      let nobody = null;
+      const tableRows = async () => { const t = await boundedRead((daemonTable || F.daemonRows)(), FAILED_OPEN_MS); return t && !t.e && Array.isArray(t.v) && !t.v.unread ? t.v : null; };
       if (info && info.active && info.silent && Number.isInteger(info.pid)) {
         const st = await launchStart(info.pid), kept = !!prev && prev.pid === info.pid && st != null && String(prev.starttime) === String(st);
         if (!kept && F.startsReadable()) {   // where a machine reads no starts nothing is ever signalled by a number: as before
-          const t = await boundedRead((daemonTable || F.daemonRows)(), FAILED_OPEN_MS), rows = t && !t.e && Array.isArray(t.v) && !t.v.unread ? t.v : null;
+          const rows = await tableRows();
           if (!rows) {
             const words = 'the browser driver of this conversation gives no answer, and the list of this machine\'s processes could not be read, so whether it still runs is not known. Nothing was started and nothing was ended; run the command again';
             if (prev) reg.browsers[profileId] = prev; else { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = words; }
             commit(); log.warn?.(`[browser] ephemeral ${profileId}: NOT started — ${words}`);
             throw namedError('browser_not_answering', words);
           }
-          if (!driverIn(rows, info.pid, st, ns)) { nobody = info.pid; info = { ...info, active: false }; }
+          if (!driverIn(rows, info.pid, st, ns)) info = { ...info, active: false };
         }
       }
       let adopted = false;
@@ -6432,7 +6432,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           throw namedError(r.code === 'browser_cli_unconfirmed' ? r.code : /binary_absent/.test(text) ? 'binary_absent' : 'launch_failed', told); // B-7a30: the door's refusal keeps its name
         }
         try { info = await rt.info(null, { extraEnv: env0 }); } catch { info = null; }
-        if (nobody != null && info && info.silent && info.pid === nobody) info = { ...info, active: false };   // the same number, and still no answer: the open brought no driver up
+        // round 639: the open said that all is well, and what its session names gives no answer of its own: asked as before it, whatever number it is. No row, or a table not read: on no record
+        if (info && info.active && info.silent && F.startsReadable()) { const rows = await tableRows(); if (!rows || !driverIn(rows, info.pid, await launchStart(info.pid), ns)) info = { ...info, active: false }; }
       }
       if (!info || !info.active) {
         rec.state = 'failed'; rec.endedAt = now(); rec.lastError = 'the daemon did not report itself active after open';
