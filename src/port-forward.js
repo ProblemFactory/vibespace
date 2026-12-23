@@ -735,10 +735,11 @@ class PortForwardManager {
       // not taken: a slow reader is seen to move only in steps, minutes apart, so it is given up after `stillMs` without one, as a resting reader is
       const waits = () => h?.untaken?.() || 0, whole = () => sock.readableEnded && !waits(), taken = () => sock.bytesRead - sock.readableLength - waits();
       sock._vsGone = (stands) => {
+        if (sock.destroyed) return;
+        const atOnce = () => { if (whole()) sock.destroy(); };
+        if (!stands) { sock.once('end', atOnce); atOnce(); }   // closed by now: its request was answered or cut. Heard also of one that was told of while it stood
         if (look || sock.destroyed) return;
-        const atOnce = () => { if (!stands && whole()) sock.destroy(); };   // closed already: its request was answered or cut
-        seen = taken(); sock.once('end', atOnce); atOnce();
-        look = setInterval(() => { const n = taken(); if (n !== seen) { seen = n; still = 0; return; } still += this._leftMs; if (whole() || still >= this._stillMs) sock.destroy(); }, this._leftMs); if (look.unref) look.unref();
+        seen = taken(); look = setInterval(() => { const n = taken(); if (n !== seen) { seen = n; still = 0; return; } still += this._leftMs; if (whole() || still >= this._stillMs) sock.destroy(); }, this._leftMs); if (look.unref) look.unref();
       };
       sock.on('close', () => { sockets.delete(sock); clearInterval(look); });
       sock.on('error', () => { try { sock.destroy(); } catch {} });

@@ -228,7 +228,7 @@ for (const { s, skip, now, red } of runs) {
 // client gone while its file was still being found; (c) two requests at once on one connection, which ends while the second waits its
 // turn; (d) an EMPTY file is answered; (e) a file SHORTER by now than its stat said: the reply is cut, never a wait for the rest on a
 // connection that stays open; (f) a file gone between its stat and its open: 404; (g) an upload whose client is gone leaves no file
-// behind; (h) a folder's zip whose client is gone is ended. RED, a copy each: (a) the reader handed back bare; (b) the rule not asking
+// behind; (h) a folder's zip whose client is gone is ended; (i) a RANGE is answered by its own bytes, not by its status alone. RED, a copy each: (a) the reader handed back bare; (b) the rule not asking
 // whether the reply is gone; (c) the socket not heard, which Node 22 alone needs (a later one tells the waiting reply itself: said, not
 // judged there); (d) (f) the release's line; (e) (g) (h) the new line taken out
 if (process.platform === 'linux' && fs.existsSync('/proc/self/fd')) {
@@ -246,6 +246,7 @@ if (process.platform === 'linux' && fs.existsSync('/proc/self/fd')) {
     short: MUT.load(WD, anchored(wdText, "stream.once('end', () => { if (stream.bytesRead !== end - start + 1) res.destroy(); });", '', 'short-unread'), 'short-unread'),
     leaves: MUT.load(WD, anchored(wdText, 'fileReader(target, res, { start, end });', "fs.createReadStream(target, { start, end }); stream.on('error', () => { try { res.destroy(); } catch {} });", 'gone-unanswered'), 'gone-unanswered'),
     upload: MUT.load(WD, anchored(wdText, 'if (req.destroyed) return;', '', 'upload-for-nobody'), 'upload-for-nobody'),
+    unranged: withRule(anchored(frText, 'const rs = fs.createReadStream(fp, range);', 'const rs = fs.createReadStream(fp);', 'range-unread'), 'range-unread'),
   };
   const until = async (fn, ms) => { const end = Date.now() + ms; for (;;) { if (fn()) return true; if (Date.now() > end) return false; await new Promise((r) => setTimeout(r, 20)); } };
   const made = [], plain = fs.createReadStream, before = new Map();   // every reader the door makes, with its file; what befalls a file between its stat and its open
@@ -323,6 +324,15 @@ if (process.platform === 'linux' && fs.existsSync('/proc/self/fd')) {
     await until(() => parts() > 0, key === 'now' ? 300 : 5000);
     return { reached, parts: parts(), next };
   }, 'rw');
+  /** the parts of a file whose bytes are 0 to 255, each asked by a range → its status, its two headers and its bytes */
+  const ranged = (key) => door(key, 'i', async ({ root, port }) => {
+    fs.writeFileSync(path.join(root, 'bytes.bin'), Buffer.from(Uint8Array.from({ length: 256 }, (_, i) => i))); const out = [];
+    for (const r of ['10-19', '-5', '250-', '254-999']) out.push(await new Promise((done) => {   // as it stands on the line: a client's own parser stops at the promised length
+      const got = [], sock = net.connect(port, '127.0.0.1'); sock.on('error', () => { }); sock.on('data', (d) => got.push(d)); sock.write(`GET /dav/bytes.bin HTTP/1.1\r\nHost: t\r\nRange: bytes=${r}\r\nConnection: close\r\n\r\n`);
+      sock.on('close', () => { const all = Buffer.concat(got), i = all.indexOf('\r\n\r\n'), head = all.subarray(0, i).toString(), says = (h) => (new RegExp(`^${h}: (.*)$`, 'im').exec(head) || [])[1]; done([Number(head.split(' ')[1]), says('content-range'), says('content-length'), [...all.subarray(i + 4)].join()]); });
+    }));
+    return out;
+  });
   const zipFor = (rule) => { const ends = [], none = () => { }; rule.zipReply({ stdout: null, stderr: null, on: none, kill: () => { ends.push(1); } }, { destroyed: true, on: none, once: none }); return ends.length; };
   try {
     const a = await held('now'), aRed = await held('deaf'), b = await gone('now'), bRed = await gone('late'), c = await queued('now'), cRed = await queued('unheard');
@@ -345,6 +355,9 @@ if (process.platform === 'linux' && fs.existsSync('/proc/self/fd')) {
     ok(fRed.status === 0, 'RED (the release\'s line, a copy): the connection is cut with no answer', fRed);
     ok(g.reached === true && g.parts === 0 && g.next === 200, 'an UPLOAD whose client is gone before its file is made leaves none behind, and the door answers the next one', g);
     ok(gRed.parts === 1, 'RED (that line taken out, a copy): a part of nothing stays in the folder for good', gRed);
+    const from = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i).join(), i = await ranged('now'), iRed = await ranged('unranged');
+    ok(JSON.stringify(i) === JSON.stringify([[10, 19], [251, 255], [250, 255], [254, 255]].map(([a, b]) => [206, `bytes ${a}-${b}/256`, String(b - a + 1), from(a, b)])), 'a RANGE is answered by its own bytes: one in the middle, the last five, one to the end, one that asks past it', i);
+    ok(iRed[0][0] === 206 && iRed[0][3] !== from(10, 19), 'RED (a reader that is not told the range, a copy): the same status, and the bytes of the file\'s head', iRed);
     const FR0 = require(path.join(REPO, FRP)), FRz = require(MUT.write(FRP, anchored(frText, "if (replyGone(res)) left(); else res.on('close', left);", "res.on('close', left);", 'zip-for-nobody'), 'zip-for-nobody')), h = zipFor(FR0), hRed = zipFor(FRz);
     ok(h === 1 && hRed === 0, `a folder's ZIP whose client is gone before it began: its program is ended (${h}); RED (a copy): it makes the whole archive for nobody (${hRed})`, { h, hRed });
   } finally { fs.createReadStream = plain; }

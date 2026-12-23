@@ -723,8 +723,12 @@ console.log('⑨ 主开发 r15957\'s class — THE ONE WHO ASKED LEFT before any
     new RemoteFs({ get: (id) => ({ id, name: 'm-gone', transport: 'ssh' }), dataPlaneOn: () => false })._streamChild(child, gone());
     return { ends: child.ends.join() };
   };
+  const win = async (RemoteFs) => { let asks = 0; await new RemoteFs({ get: (id) => ({ id, name: 'w-gone', transport: 'dial' }), dataPlaneOn: () => false })._winStreamTo({ fsStat: async () => { asks++; return { stat: null }; } }, 'C:/f.bin', gone(), { hostId: 'w-gone' }); return asks; };   // …a Windows machine: its file is not asked for
   const RED_DIAL = rfsCopy('      if (replyGone(res)) return;   // gone while the machine was being reached: nothing is started for nobody\n', '', 'gone-asked-anyway');
   const RED_SSH = rfsCopy("if (replyGone(res)) left(); else res.on('close', left);", "res.on('close', left);", 'gone-left-running');
+  const RED_WIN = rfsCopy('gone already: nothing is read for nobody\n    if (gone) return;\n', 'gone already: nothing is read for nobody\n', 'gone-asked-of-windows');
+  const w = await win(REAL.RemoteFs), wRed = await win(RED_WIN);
+  ok(w === 0 && wRed === 1, `a Windows machine: its file is not asked for (${w}); RED (a copy): it is (${wRed})`, { w, wRed });
   const d = await dial(REAL.RemoteFs), dRed = await dial(RED_DIAL), s = ssh(REAL.RemoteFs), sRed = ssh(RED_SSH);
   ok(d.asked === 0 && d.writes === 0 && dRed.asked === 1, `a paired machine: nothing is asked of it (${d.asked}); RED (the reply not asked, a copy): its program is started (${dRed.asked})`, { d, dRed });
   ok(s.ends === 'SIGTERM' && sRed.ends === '', `an ssh host: the program is ended (${s.ends}); RED (a copy): it sends a whole file to nobody (${sRed.ends || 'no end'})`, { s, sRed });

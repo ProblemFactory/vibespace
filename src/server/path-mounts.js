@@ -15,12 +15,13 @@
 const http = require('http');
 const net = require('net');
 const { headOf, headFits, endBroken } = require('./proxy-pass.js');
+const { READS_NOTHING_MS } = require('../slow-reader.js');
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
 /** THE END OF A CONNECTION WHOSE PAGE IS GONE. An orderly end loses nothing of what was handed on, but a service may never answer it, and one on
  *  another machine stands behind a forward's listener (src/port-forward.js), which takes it for half a conversation: so the connection is closed
- *  this long after it. A forward waits up to 8 s for its machine, and its link may need far longer than this for what was handed on: that one is
- *  closed by the forward itself (`takes`) */
+ *  this long after it, PLAINLY: behind a plain close the machine goes on handing over what the service has not taken yet, a reset would drop it. A
+ *  forward's connection is closed by the forward itself (`takes`): its link may need far longer than this for what was handed on */
 const LEFT_MS = 30 * 1000;
 const later = (fn, ms, conn) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); conn.once('close', () => clearTimeout(t)); };
 
@@ -76,7 +77,7 @@ function headThrough(from, to, fix) {
   };
   from.on('data', onData); from.once('end', early);
 }
-function create({ getPortForwards, requestAuthed = () => true, holdSocket = () => false, leftMs = LEFT_MS }) {   // holdSocket: B-2c22 U1 (L5) — a PRIVATE mount's socket only
+function create({ getPortForwards, requestAuthed = () => true, holdSocket = () => false, leftMs = LEFT_MS, stillMs = READS_NOTHING_MS }) {   // holdSocket: B-2c22 U1 (L5) — a PRIVATE mount's socket only
   /** A CLOSE OF OUR OWN CONNECTION TO A FORWARD's LISTENER IS SAID BY WORD: behind an end it has read, that listener hears nothing more, not even a
    *  reset (`callerClosed`). Every close, whoever made it, also that of a connection kept for the next request; once a connection. `to` = the
    *  listener's port: a forward opened anew under the same id is another one */
@@ -87,7 +88,7 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     sock.once('connect', () => { port = sock.localPort; });
     sock.once('close', () => { if (port) getPortForwards()?.callerClosed?.(id, to, port); });
   };
-  /** …AND LEFT_MS BEHIND AN ORDERLY END THE WORD COMES FIRST. True: a forward's listener holds this connection and closes it itself, once all that was
+  /** THE WORD COMES FIRST. True: a forward's listener holds this connection and closes it itself, once all that was
    *  handed on is taken, or nothing of it moves any more. A close of ours would drop what still stands on this side of that listener, which reads no
    *  faster than its link takes (row B-54e3, src/slow-reader.js): the end of an upload over a slow link. Ours follows that close: every connection
    *  whose page is gone is read on, so it hears it. False: a service of this machine, the close is ours */
@@ -154,18 +155,22 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     // event stream left one behind at every reload). Heard at the page's LINE: a service may answer before an upload is whole, and Node 22 says
     // nothing to a reply that waits its turn. The service meets what it would have met from the page itself: a cut request is cut, one handed on
     // whole (its connection has every byte) ARRIVES whole. A RESET where nothing can be lost by it (a cut request; one with no body whose answer has
-    // begun, so it was read), else an orderly end and the close LEFT_MS later, or at the first byte of an answer to a request with no body
+    // begun, so it was read), else an orderly end, told to a forward's listener at once; where none holds it the plain close LEFT_MS later (`closes`),
+    // or the reset at the first byte of an answer to a request with no body
     const body = Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined;
     const cut = () => { if (up.socket) up.socket.resetAndDestroy(); else up.destroy(); };
+    // a request handed on whole to a service of this machine that is busy or slow (主开发 r16338). Its last piece may still wait in the hub, the machine's own
+    // buffers being full: it is let out first, for as long as anyone may read nothing (`stillMs`); then it is given up
+    const closes = () => { if (takes(up.socket, t)) return; if (up.writableFinished) { up.destroy(); return; } up.once('finish', () => up.destroy()); later(cut, stillMs, up); };
     const left = () => {
       if (up.destroyed) return;   // answered whole: its connection is another request's by now
       gone = true;
       const whole = up.writableEnded === true;
       if (!whole || (came && !body)) return cut();
-      later(() => { if (!takes(up.socket, t)) cut(); }, leftMs, up);
       if (came) { came.unpipe(res); came.resume(); }   // read away: a service that answers as it reads takes no more of an upload while nobody reads it
       const end = () => { if (up.socket) up.socket.end(); };
       if (up.writableFinished) end(); else up.once('finish', end);
+      if (!takes(up.socket, t)) later(closes, leftMs, up);   // asked once more at the close: a listener may not have met this connection yet
     };
     req.socket.once('close', left); up.once('close', () => req.socket.removeListener('close', left));
     req.pipe(up);
@@ -204,6 +209,6 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     socket.once('close', () => setImmediate(() => up.resume()));   // what the service still says is read away (`pipe` pauses it), so its own end is heard
   }
 
-  return { handler, handleUpgrade, _parse: parse };
+  return { handler, handleUpgrade, _parse: parse, _bounds: { leftMs, stillMs } };
 }
 module.exports = { create, mountCookies };

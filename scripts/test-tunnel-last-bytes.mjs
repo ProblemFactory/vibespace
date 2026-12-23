@@ -216,16 +216,16 @@ const lateReader = async (l, meanwhile = null) => {
 /** a caller of a forward on the hub that hands an upload on, ends its side and is gone (told by word), while the program it is for reads nothing yet: the hub has
  *  sent all of it, and part stands in the agent's memory. `closes`: how long the forward's own close is looked for before that program reads on */
 const leaver = async (l, id, closes) => {
-  let at = null, put = 0, n = 0, ended = false, closed = false; const srv = await listenOn((s) => { s.pause(); at = s; }), dataDir = path.join(T, 'forwards', id); fs.mkdirSync(dataDir, { recursive: true });
+  let at = null, put = 0, n = 0, ended = false, closed = false; const sent = crypto.createHash('sha256'), came = crypto.createHash('sha256'), srv = await listenOn((s) => { s.pause(); at = s; }), dataDir = path.join(T, 'forwards', id); fs.mkdirSync(dataDir, { recursive: true });
   const m = new PortForwardManager({ dataDir, hosts: { deviceBounded: async () => l.dm }, log: () => { }, leftMs: 40 }), rec = { id, hostId: 'far', remotePort: srv.address().port }; m._state.forwards.push(rec);
   const { localPort } = await m._start(rec), chan = l.conn.nextChan, mux = l.conn.mux, c = net.connect(localPort, '127.0.0.1'); socks.push(c); c.on('error', () => { }); c.on('close', () => { closed = true; }); c.resume();
   await until(() => at);
-  const put1 = async (b, end) => { put += b.length; if (end) c.end(b); else c.write(b); return (await until(() => l.given.get(chan) === put)) && l.round(); };
+  const put1 = async (b, end) => { put += b.length; sent.update(b); if (end) c.end(b); else c.write(b); return (await until(() => l.given.get(chan) === put)) && l.round(); };
   while (await put1(STEP)) if (mux._sendWin.get(chan) < W) break;   // as in lateReader: what is not granted after a round is the agent's to hold
-  const owes = W - mux._sendWin.get(chan), sent = !!(await put1(TAIL, true)), queued = mux.queued(chan), port = c.localPort;
+  const owes = W - mux._sendWin.get(chan), out = !!(await put1(TAIL, true)), queued = mux.queued(chan), port = c.localPort;
   const told = m.callerClosed(id, localPort, port, { stands: true }), early = !!(await until(() => closed, closes));
-  at.on('data', (b) => { n += b.length; }); at.on('close', () => { ended = true; }); at.resume(); await until(() => ended && closed);
-  await m.unforward(id).catch(() => { }); return { told, sent, owes, queued, early, n, put, ended, closed, whole: sent && owes > 0 && queued === 0 && n === put };
+  at.on('data', (b) => { n += b.length; came.update(b); }); at.on('close', () => { ended = true; }); at.resume(); await until(() => ended && closed);
+  await m.unforward(id).catch(() => { }); const same = sent.digest('hex') === came.digest('hex'); return { told, out, owes, queued, early, n, put, same, ended, closed, whole: out && owes > 0 && queued === 0 && n === put && same };
 };
 /** a program that sent and closed, and a door of the hub's that reads nothing until the link has ended: the hub still holds bytes for it */
 const lateDoor = async (l) => {

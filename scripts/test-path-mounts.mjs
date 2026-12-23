@@ -2,10 +2,11 @@
 // Path mounts (2.358.0): /svc/<name>/ reverse proxy — REAL http round trips
 // against a live target: prefix strip, X-Forwarded-Prefix, Location rewrite,
 // honest 404/502, no-trailing-slash canonical redirect, ws upgrade splice.
-import { anchored } from './scratch.mjs';
+import { anchored, freePort } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import net from 'node:net';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -91,9 +92,18 @@ authed = true;
 //   whole   a request handed over whole by one who leaves at once still arrives whole; RED: ended at once
 //   away    …and one with NO body, behind a forward that still waits for its machine (a reset ends the forward's socket before anything was read
 //           of it); RED: reset at once
-//   upload  a whole upload whose answer has begun: an orderly end (its last bytes may still be on their way), and the close later, of which a
-//           forward is told by word; RED: reset at once; RED: no close later; RED: the forward not told (behind an end no reset is heard)
-//   late    …and one answered whole after its page left, behind a forward: the service's connection ends with the hub's own; RED: not told
+//   upload  a whole upload whose answer has begun: an orderly end (its last bytes may still be on their way), of which a forward is told by word, and
+//           a close later; RED: reset at once; RED: neither of the two; RED: the forward not told (behind an end nothing more is heard)
+//   rests   (主开发 r16338) a whole upload to a service of THIS machine that takes nothing till long past the wait, 1 MB from its start and 40 MB from its
+//           last piece on: the close is a plain one, so the machine hands on every byte; RED: a reset by the clock drops what stood on the hub's side
+//   waits   …one whose last piece stands in the hub's own memory at the clock: it goes out first; RED: closed whatever waits. Given up when nothing goes
+//           out within the bound; RED: no bound
+//   soon    a request with no body and no answer yet, behind a forward: told as the end is sent; RED: at the clock alone
+//   lan     a forward to an address of the person's own network: what its own connection there has not let out is waited for; RED: that one says nothing waits
+//   stays   a page that is STILL THERE and reads nothing for many looks: no word is said of it, all 40 MB arrive; RED: the word said by hand
+//   again   the port of a closed caller given to the next one while the first's bytes still wait: the second stands
+//   late    …and one answered whole after its page left, behind a forward: the service's connection ends with the hub's own; RED: not told. The same where
+//           the forward was told at the leaving and looks once a minute; RED: the second word not heard
 //   handed  a whole upload that still waits for the link to its machine when its page's connection closes: it arrives whole; RED: that connection
 //           closed at the word; one of which nothing moves any more is closed when its bound is over; RED: no look; one that moves in steps, with looks
 //           between that see nothing, arrives whole; RED: given up at such a look. The word names the listener, and is over once said of a closed one
@@ -117,24 +127,31 @@ authed = true;
   const HEARD = "req.socket.once('close', left); up.once('close', () => req.socket.removeListener('close', left));";
   const CUT = "ur.on('close', () => { if (!ur.complete) endBroken(res); });";
   const TELL = ["sock.once('close', () => { if (port) getPortForwards()?.callerClosed?.(id, to, port); });", ''], WS_END = "if (/\\bwebsocket\\b/i.test(String(req.headers.upgrade || ''))) socket.once('end', left);";
-  const TAKES = "const takes = (sock, t) => !!(sock && sock.localPort) && getPortForwards()?.callerClosed?.(t.rec?.id, t.localPort, sock.localPort, { stands: true }) === true;", LATER = 'later(() => { if (!takes(up.socket, t)) cut(); }, leftMs, up);', AWAY = 'if (answered) { answered.unpipe(res); answered.resume(); }';
+  const TAKES = "const takes = (sock, t) => !!(sock && sock.localPort) && getPortForwards()?.callerClosed?.(t.rec?.id, t.localPort, sock.localPort, { stands: true }) === true;", LATER = 'if (!takes(up.socket, t)) later(closes, leftMs, up);', FIRST = "if (up.writableFinished) { up.destroy(); return; } up.once('finish', () => up.destroy());", GIVES_UP = 'later(cut, stillMs, up);', AWAY = 'if (came) { came.unpipe(res); came.resume(); }';
   const mods = {
     now: require(path.join(REPO, PM)),
     untold: copy(HEARD, '', 'untold'), plain: copy('const cut = () => { if (up.socket) up.socket.resetAndDestroy(); else up.destroy(); };', 'const cut = () => up.destroy();', 'plain', TELL), unsaid: copy(...TELL, 'unsaid', [TAKES, 'const takes = () => false;']), byClock: copy(LATER, 'later(cut, leftMs, up);', 'by-the-clock'), unheard: copy(AWAY, '', 'answer-unread'),
     byReply: copy(HEARD, "res.once('close', () => { if (!res.writableFinished) left(); });", 'by-reply'),
     uncut: copy(CUT, '', 'uncut'), lost: copy(CUT, "ur.on('close', () => { if (!ur.complete) res.destroy(); });", 'cut-unflushed'),
     atOnce: copy('if (!whole || (came && !body)) return cut();', 'return cut();', 'at-once'),
-    bodiless: copy('(came && !body)', '!body', 'reset-unread'), drops: copy('(came && !body)', 'came', 'reset-upload'), noLater: copy(LATER, '', 'no-later'),
+    bodiless: copy('(came && !body)', '!body', 'reset-unread'), drops: copy('(came && !body)', 'came', 'reset-upload'), noLater: copy(LATER, '', 'no-later'), toldLate: copy(LATER, 'later(closes, leftMs, up);', 'told-late'), hasty: copy(FIRST, 'up.destroy(); return;', 'end-not-out'), forGood: copy(GIVES_UP, '', 'waits-for-good'),
     sockWas: copy(WS_END, '', 'socket-was', ["socket.on('close', left);", "socket.on('close', () => { try { up.destroy(); } catch { } });"], TELL), anyEnd: copy(WS_END, "socket.once('end', left);", 'any-end', ['`${req.method} ${p.rest} HTTP/1.1`', '`GET ${p.rest} HTTP/1.1`']), unread: copy("socket.once('close', () => setImmediate(() => up.resume()));", '', 'socket-unread'),
     noLength: copy("headers['x-forwarded-prefix'] = `/svc/${p.name}`;", "delete headers['content-length']; headers['x-forwarded-prefix'] = `/svc/${p.name}`;", 'no-length'), breaks: copy('{ came.unpipe(res); endBroken(res); } };', 'res.destroy(); };', 'breaks'), kept: copy('up.on(\'close\', () => { req.unpipe(up); req.resume(); });', '', 'kept'),
     pressed: copy("h['cache-control'] = [h['cache-control'], 'no-transform'].filter(Boolean).join(', ');", ';', 'pressed'),
   };
   const turns = (n, fn) => setImmediate(() => (n > 1 ? turns(n - 1, fn) : fn()));   // this process holds both ends: by then the hub has read what was written
   const until = async (fn, ms = WAIT) => { const end = Date.now() + ms; for (;;) { if (fn()) return true; if (Date.now() > end) return false; await sleep(5); } };
+  // more than the buffers of the machine on its way, some MB at each connection, to one that does not read. Numbered words, so a piece lost, doubled or out of
+  // its place is seen (none of them holds the end of a head: every fourth byte is a 0 or a 1)
+  const words = new Uint32Array(10000000); for (let i = 0; i < words.length; i++) words[i] = 10000000 + i;
+  const MUCH = Buffer.from(words.buffer);
   // the service: the requests whose connection stands (by their key), the bodies it took whole, the answers it holds back
-  const held = new Set(), took = new Map(), holds = new Map(), how = new Map(), ends = [];   // how = the way its line ended («end», or an error's code)
+  const held = new Set(), took = new Map(), sums = new Map(), holds = new Map(), how = new Map(), ends = [];   // how = the way its line ended («end», or an error's code)
   const listening = (srv) => new Promise((r) => { ends.push(srv); srv.listen(0, '127.0.0.1', () => r(srv.address().port)); });
   const stands = (req, sock) => { const u = new URL(req.url, 'http://service'), k = u.searchParams.get('k'), says = (w) => { if (!how.has(k)) how.set(k, w); }; held.add(k); sock.once('close', () => held.delete(k)); sock.once('end', () => says('end')); sock.on('error', (e) => says(e.code)); return { u, k }; };
+  const sumOf = (b) => crypto.createHash('sha256').update(b).digest('hex'), MUCH_SUM = sumOf(MUCH);
+  const takesAll = (req, k, then) => { let n = 0; const sum = crypto.createHash('sha256'); req.on('data', (b) => { n += b.length; sum.update(b); }); req.on('end', () => { sums.set(k, sum.digest('hex')); took.set(k, n); then?.(); }); };
+  const cameWhole = (k, n) => took.get(k) === n && sums.get(k) === (n === MUCH.length ? MUCH_SUM : sumOf(MUCH.subarray(0, n)));   // each byte in its place, not their count alone
   const service = () => { const srv = http.createServer((req, res) => {
     const { u, k } = stands(req, req.socket);
     if (u.pathname === '/events') { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: one\n\n'); return; }   // never ended by the service
@@ -142,10 +159,22 @@ authed = true;
     if (u.pathname === '/cut') { res.writeHead(200, { 'content-type': 'text/plain', 'content-length': 4000 }); res.write('0123456789', () => req.socket.end()); return; }
     if (u.pathname === '/torn') { res.writeHead(200, { 'content-type': 'text/plain', 'content-length': 4000 }); res.write('0123456789', () => turns(5, () => req.socket.resetAndDestroy())); return; }
     if (u.pathname === '/quits') { res.writeHead(200, { 'content-length': 2 }); res.end('no', () => turns(5, () => req.socket.resetAndDestroy())); return; }   // answered whole in the middle of an upload, and gone
-    if (u.pathname === '/pours') { let n = 0; res.writeHead(200, { 'content-type': 'text/plain' }); res.write('pours'); res.write(MUCH, (e) => { if (e) return; req.on('data', (b) => { n += b.length; }); req.on('end', () => took.set(k, n)); }); return; }   // takes its upload behind its own answer, which it never ends
+    if (u.pathname === '/pours') { res.writeHead(200, { 'content-type': 'text/plain' }); res.write('pours'); res.write(MUCH, (e) => { if (!e) takesAll(req, k); }); return; }   // takes its upload behind its own answer, which it never ends
     if (u.pathname === '/hold') { holds.set(k, res); return; }
-    let n = 0; req.on('data', (b) => { n += b.length; }); req.on('end', () => { took.set(k, n); res.end('taken'); });
+    if (u.pathname === '/much') { res.writeHead(200, { 'content-length': MUCH.length }); res.end(MUCH); return; }
+    takesAll(req, k, () => res.end('taken'));
   }).on('upgrade', (req, sock) => { const { k } = stands(req, sock); let said = ''; sock.on('data', (b) => { said += b; took.set(k, said); }); sock.once('end', () => sock.end()); sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'); }); srv.keepAliveTimeout = 0; return listening(srv); };   // 0: no connection of it ends by its own clock
+  /** a service that is a bare socket (Node's own http server drops what its handler has not read yet at the caller's end): it takes the n bytes of request k, 512 KB
+   *  each 10 ms, and nothing while its scene says so: from the very start its side of the machine holds what a new connection may, no more */
+  const bare = (k, n, r) => listening(net.createServer({ pauseOnConnect: true }, (s) => {
+    let head = Buffer.alloc(0), got = -1, room = 0; const sum = crypto.createHash('sha256'), go = () => r.on(() => s.resume()); held.add(k); s.on('error', () => { }); s.once('close', () => held.delete(k));
+    s.on('data', (b) => {
+      if (got < 0) { head = Buffer.concat([head, b]); const i = head.indexOf('\r\n\r\n'); if (i < 0) return; b = head.subarray(i + 4); got = 0; }
+      got += b.length; room += b.length; sum.update(b); if (got === n) { sums.set(k, sum.digest('hex')); took.set(k, n); s.end('HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); return; }
+      if (room >= 524288 || r.stops) { room = 0; s.pause(); setTimeout(go, 10); }
+    });
+    go();
+  }));
   const [sPort, alone] = await Promise.all([service(), service()]);
   // a forward to a service of another machine, the manager's own listener; the link to that machine stands in as a connection of its own
   const { PortForwardManager } = require(REPO + '/src/port-forward.js');
@@ -167,24 +196,27 @@ authed = true;
   const fPort = (await pf._start(rec)).localPort, slowPort = (await pf._start(recSlow)).localPort; slow = true;
   const PF = 'src/port-forward.js', pfText = fs.readFileSync(path.join(REPO, PF), 'utf8'), managers = [pf], heldPorts = new Map();
   /** a forward of one copy of the manager over a link that queues; `stillMs` = how long nothing of it may move */
-  const heldBy = async (key, mod, how, linkOf = queueLink, { stillMs = 60000, leftMs = 60 } = {}) => {
+  const heldBy = async (key, mod, how, linkOf = queueLink, { stillMs = 60000, leftMs = 60, of = {} } = {}) => {
     const link = { ...how }, dir = path.join(MUT.dir, 'forwards-' + key), id = 'pf-' + key; fs.mkdirSync(dir, { recursive: true });
-    const m = new mod.PortForwardManager({ dataDir: dir, hosts: { deviceBounded: async () => ({ tcpForward: linkOf(link) }) }, log: () => { }, leftMs, stillMs }), r = { id, hostId: 'another', remotePort: sPort };
+    const m = new mod.PortForwardManager({ dataDir: dir, hosts: { deviceBounded: async () => ({ tcpForward: linkOf(link) }) }, log: () => { }, leftMs, stillMs }), r = { id, hostId: 'another', remotePort: sPort, ...of };
     m._state.forwards.push(r); managers.push(m); link.id = id; link.pf = m; link.port = (await m._start(r)).localPort; heldPorts.set(link.port, link); return link;
   };
   /** the door of one copy on a server of its own: `gone` = how many of its pages' lines have closed */
-  const door = async (key, to, { leftMs, before = [] } = {}) => {
+  const door = async (key, to, { leftMs, stillMs, before = [] } = {}) => {
     const far = heldPorts.get(to), id = far ? far.id : to === fPort ? rec.id : to === slowPort ? recSlow.id : 'here';
-    const pmx = mods[key].create({ leftMs, getPortForwards: () => ({ pathMountTarget: () => ({ localPort: to, rec: { id, pathMount: 'svc', localPort: to } }), callerClosed: (...a) => (far ? far.pf : pf).callerClosed(...a) }), requestAuthed: () => true });
-    const a = express(), at = { gone: 0 }; for (const f of before) a.use(f); a.use('/svc', pmx.handler);
+    const at = { gone: 0, words: 0 };   // words: how often a forward was told of one that still stands
+    const pmx = mods[key].create({ leftMs, stillMs, getPortForwards: () => ({ pathMountTarget: () => ({ localPort: to, rec: { id, pathMount: 'svc', localPort: to } }), callerClosed: (...a) => { if (a[3]?.stands) at.words++; return (far ? far.pf : pf).callerClosed(...a); } }), requestAuthed: () => true });
+    const a = express(); for (const f of before) a.use(f); a.use('/svc', pmx.handler);
     const srv2 = http.createServer(a); srv2.on('upgrade', (req, s, head) => pmx.handleUpgrade(req, s, head)); srv2.on('connection', (c) => c.once('close', () => { at.gone++; }));
     at.port = await listening(srv2); return at;
   };
   const page = (at, words) => { const c = { got: '', closed: false, sock: net.connect(at.port, '127.0.0.1') }; c.sock.on('error', () => { }); c.sock.on('data', (d) => { c.got += d; }); c.sock.on('close', () => { c.closed = true; }); c.sock.write(words); return c; };
   const ask = (m, p, body = '', length = body.length) => `${m} /svc/svc${p} HTTP/1.1\r\nHost: t\r\n${m === 'POST' || body ? `Content-Length: ${length}\r\n` : ''}\r\n${body}`;
+  const posts = (at, p, n) => { const c = page(at, ask('POST', p, '', n)); c.sock.write(MUCH.subarray(0, n)); return c; };   // the first n bytes of MUCH
   let seq = 0; const key = () => 'k' + (++seq), stay = (mod) => (mod === 'now' ? WAIT : LOOK);
-  const MUCH = Buffer.alloc(40000000, 'x');   // more than the buffers of the machine on its way, some MB at each connection, to one that does not read
-  const ours = (port) => Object.entries(http.globalAgent.sockets).some(([to, those]) => to.startsWith(`127.0.0.1:${port}:`) && those.length > 0);   // the mount's own connections to that listener
+  const mine = (port) => Object.entries(http.globalAgent.sockets).filter(([to]) => to.startsWith(`127.0.0.1:${port}:`)).flatMap(([, those]) => those), ours = (port) => mine(port).length > 0;   // the mount's own connections to that listener
+  /** what is written to a socket stands in its own memory until the word → that word (a machine whose buffers are full, at any size) */
+  const holdsBack = (sock) => { const w = sock._write, v = sock._writev, q = []; sock._write = (...a) => { q.push(() => w.apply(sock, a)); }; sock._writev = (...a) => { q.push(() => v.apply(sock, a)); }; return () => { sock._write = w; sock._writev = v; for (const f of q.splice(0)) f(); }; };
   const SCENES = {
     stream: async (mod, to = sPort) => { const k = key(), c = page(await door(mod, to), ask('GET', `/events?k=${k}`)); const got = await until(() => c.got.includes('data: one')), stood = held.has(k); c.sock.destroy(); return { got, stood, ended: await until(() => !held.has(k), stay(mod)) }; },
     early: async (mod) => { const k = key(), c = page(await door(mod, sPort), ask('POST', `/early?k=${k}`, 'ten bytes.', 1000)); const got = await until(() => c.got.includes('413') && c.got.endsWith('no')), stood = held.has(k); c.sock.destroy(); return { got, stood, ended: await until(() => !held.has(k), stay(mod)) }; },
@@ -206,29 +238,70 @@ authed = true;
     },
     upload: async (mod, to = sPort, leftMs = undefined) => { const k = key(), c = page(await door(mod, to, { leftMs }), ask('POST', `/events?k=${k}`, 'ten bytes.')); const got = await until(() => c.got.includes('data: one')); c.sock.destroy(); return { got, ended: await until(() => !held.has(k), stay(mod)), how: how.get(k) || null }; },
     handed: async (link, n = link.every ? 130000 : 400000) => {
-      const k = key(), c = page(await door('now', link.port, { leftMs: 50 }), ask('POST', `/take?k=${k}`, 'x'.repeat(n))), all = await until(() => link.took - link.head === n);
-      c.sock.destroy(); const closed = await until(() => link.closed, link.stands ? LONG : WAIT); return { all, closed, came: await until(() => took.get(k) === n, link.moves && !link.red ? WAIT : 50) };
+      const k = key(), c = posts(await door('now', link.port, { leftMs: 50 }), `/take?k=${k}`, n), all = await until(() => link.took - link.head === n);
+      c.sock.destroy(); const closed = await until(() => link.closed, link.stands ? LONG : WAIT); return { all, closed, came: await until(() => cameWhole(k, n), link.moves && !link.red ? WAIT : 50) };
     },
     paced: async (mod, link, ms = 4 * WAIT, n = 600000) => {   // the link stands still from the moment the hub has read all of it, and its page leaves (one with `room`: till long past the wait). behind = what the listener had not read by then
-      let asked = null; const k = key(), at = await door(mod, link.port, { leftMs: 60, before: [(req, res, next) => { asked = req; req.once('end', () => { link.stops = true; }); next(); }] }), c = page(at, ask('POST', `/take?k=${k}`, '', n)); c.sock.write(MUCH.subarray(0, n));
+      let asked = null; const k = key(), at = await door(mod, link.port, { leftMs: 60, before: [(req, res, next) => { asked = req; req.once('end', () => { link.stops = true; }); next(); }] }), c = posts(at, `/take?k=${k}`, n);
       const all = await until(() => asked && asked.readableEnded, 4 * WAIT), behind = n - (link.took - link.head); c.sock.destroy();
-      const mine = until(() => !ours(link.port), ms).then((own) => ({ own, short: n - (link.took - link.head) }));   // short = what the listener still had not read as the hub's own connection to it went
+      const closes = until(() => !ours(link.port), ms).then((own) => ({ own, short: n - (link.took - link.head) }));   // short = what the listener still had not read as the hub's own connection to it went
       if (link.room) { await until(() => at.gone === 1); await until(() => !ours(link.port), LOOK); link.stops = false; }
-      const closed = await until(() => link.closed, ms), ended = closed && await until(() => !held.has(k)); return { all, behind, closed, ended, ...(await mine), came: took.get(k) === n, went: link.took - link.head };
+      const closed = await until(() => link.closed, ms), ended = closed && await until(() => !held.has(k)); return { all, behind, closed, ended, ...(await closes), came: cameWhole(k, n), went: link.took - link.head };
     },
     pours: async (mod, link, ms = WAIT, n = 300000) => {   // its page reads no more behind the first word: the rest of the answer stands on its way, and the service takes the upload only behind it
-      let asked = null; const k = key(); link.owes = () => took.get(k) !== n; const c = page(await door(mod, link.port, { leftMs: 60, before: [(req, res, next) => { asked = req; next(); }] }), ask('POST', `/pours?k=${k}`, 'x'.repeat(n)));
+      let asked = null; const k = key(); link.owes = () => took.get(k) !== n; const c = posts(await door(mod, link.port, { leftMs: 60, before: [(req, res, next) => { asked = req; next(); }] }), `/pours?k=${k}`, n);
       c.sock.once('data', () => c.sock.pause()); const got = await until(() => c.got.includes('pours') && asked.readableEnded); c.sock.destroy();
-      const ended = await until(() => !held.has(k), 4 * WAIT); return { got, came: took.get(k) === n, ended, own: await until(() => !ours(link.port), ms) };
+      const ended = await until(() => !held.has(k), 4 * WAIT); return { got, came: cameWhole(k, n), ended, own: await until(() => !ours(link.port), ms) };
+    },
+    // on this machine: the service takes nothing more from the start, or from the moment the hub has read all of the upload (`all`), till long past the wait
+    rests: async (mod, n, all) => {
+      let asked = null; const k = key(), waits = [], r = { stops: !all, on: (f) => (r.stops ? waits.push(f) : f()) }, to = await bare(k, n, r);
+      const at = await door(mod, to, { leftMs: 60, before: [(req, res, next) => { asked = req; if (all) req.once('end', () => { r.stops = true; }); next(); }] }), c = posts(at, '/', n);
+      const read = await until(() => asked && asked.readableEnded, 4 * WAIT); c.sock.destroy(); await until(() => at.gone === 1);
+      const early = await until(() => !ours(to), all && mod === 'now' ? LOOK : WAIT); r.stops = false; for (const f of waits.splice(0)) f();   // early: the hub had closed its own before the service took the rest
+      const came = await until(() => cameWhole(k, n) || !held.has(k), 4 * WAIT) && cameWhole(k, n); return { read, early, came, ended: await until(() => !held.has(k) && !ours(to)) };
+    },
+    // …and one whose bytes stand in the hub's own memory at the clock: none has gone out by then. `lets` = they go out behind it
+    waits: async (mod, { lets = true, stillMs = 60000 } = {}, n = 10000) => {
+      let asked = null, go = null; const k = key(), to = await service(), at = await door(mod, to, { leftMs: 60, stillMs, before: [(req, res, next) => { asked = req; next(); go = holdsBack(mine(to)[0]); }] }), c = posts(at, `/take?k=${k}`, n);
+      const read = await until(() => asked && asked.readableEnded); c.sock.destroy(); await until(() => at.gone === 1); const early = await until(() => !ours(to), lets && mod !== 'now' ? WAIT : lets ? LOOK : stay(mod)); if (lets && !early) go();
+      const r = { read, early, came: await until(() => cameWhole(k, n), lets && !early ? WAIT : 50), closed: await until(() => !ours(to), stay(mod)) }; for (const s of mine(to)) s.destroy(); return r;
+    },
+    // an address of the person's own network, which this machine reaches itself: the forward's own connection to it stands in for one that is full
+    lan: async (link, red = false, n = 10000) => {
+      let asked = null, go = null; const k = key(), conn = net.connect; net.connect = (...a) => { if (a[0]?.host !== LAN) return conn.apply(net, a); const s = conn.call(net, { ...a[0], host: '127.0.0.1' }); go = holdsBack(s); return s; };
+      const c = posts(await door('now', link.port, { leftMs: 60, before: [(req, res, next) => { asked = req; next(); }] }), `/take?k=${k}`, n), read = await until(() => go && asked && asked.readableEnded); net.connect = conn;
+      c.sock.destroy(); const early = await until(() => !ours(link.port), red ? WAIT : LOOK); if (!early) go?.(); return { read, early, came: await until(() => cameWhole(k, n), early ? 50 : WAIT), closed: await until(() => !ours(link.port)) };
+    },
+    // a page that is still there and reads nothing for many looks. `says` = the word is said of it all the same, by hand
+    stays: async (link, says = false) => {
+      const at = await door('now', link.port, { leftMs: 20 }), sum = crypto.createHash('sha256'); let n = 0, res = null;
+      const req = http.get({ host: '127.0.0.1', port: at.port, path: `/svc/svc/much?k=${key()}`, agent: false }, (x) => { res = x; x.on('error', () => { }); }); req.on('error', () => { }); await until(() => res);
+      if (says) for (const s of mine(link.port)) link.pf.callerClosed(link.id, link.port, s.localPort, { stands: true });
+      await sleep(400); const resting = res.socket.bytesRead < MUCH.length / 2, words = at.words; res.on('data', (b) => { n += b.length; sum.update(b); });
+      await until(() => res.destroyed, 4 * WAIT); req.destroy(); return { resting, words, n, whole: n === MUCH.length && sum.digest('hex') === MUCH_SUM };
+    },
+    // a request with no body and no answer yet, its page gone: a forward is told as the end is sent, not at the clock (a minute here)
+    soon: async (mod) => { const k = key(), c = page(await door(mod, fPort, { leftMs: 60000 }), ask('GET', `/hold?k=${k}`)), got = await until(() => holds.has(k)); c.sock.destroy(); return { got, ended: await until(() => !held.has(k), mod === 'now' ? WAIT : LONG) }; },
+    // a port the machine really gives out again, while the forward still holds what its first owner handed on
+    again: async (link) => {
+      const to = (port) => new Promise((done, no) => { const c = net.connect({ port: link.port, host: '127.0.0.1', localPort: port }); c.once('error', no); c.once('connect', () => { c.on('error', () => { }); done(c); }); });
+      // a port of its own for both: one that the machine picks for a connection may be shared with others, and nobody can ask for it by name
+      const those = () => [...link.pf._live.get(link.id).sockets]; let first = null, port = 0; for (let i = 0; !first && i < 20; i++) { port = await freePort(); first = await to(port).catch(() => null); }
+      first.end('its last words');
+      await until(() => those()[0]?._readableState.ended && link.took > 0); const l1 = those()[0]; await new Promise((r) => { first.once('close', r); first.resetAndDestroy(); });   // behind an end it has read the listener hears no reset
+      const word = link.pf.callerClosed(link.id, link.port, port);
+      const second = await to(port); await until(() => those().length === 2); let over = false; second.on('close', () => { over = true; }); second.resume(); await sleep(10 * 20);
+      const r = { word, same: second.localPort === port, first: !!l1 && !l1.destroyed, stands: !over }; second.end(); r.said = link.pf.callerClosed(link.id, link.port, port, { stands: true }); r.closed = await until(() => over); return r;
     },
     rest: async (mod) => {
       const k = key(), n = 600000, c = page(await door(mod, sPort), ask('POST', `/quits?k=${k}`, 'part', n)), got = await until(() => c.got.endsWith('no') && !held.has(k));
       c.sock.write('x'.repeat(n - 4) + ask('GET', `/take?k=${key()}`)); const next = await until(() => c.got.includes('taken'), stay(mod)); c.sock.destroy(); return { got, next };
     },
-    late: async (mod) => {
-      const k = key(), at = await door(mod, fPort), c = page(at, ask('POST', `/hold?k=${k}`, 'ten bytes.')), got = await until(() => holds.has(k));
+    late: async (mod, to = fPort, body = 'ten bytes.', ms = stay(mod)) => {
+      const k = key(), at = await door(mod, to), c = page(at, ask(body ? 'POST' : 'GET', `/hold?k=${k}`, body)), got = await until(() => holds.has(k));
       c.sock.destroy(); const left = await until(() => at.gone === 1); await sleep(20); holds.get(k)?.end('x');
-      return { got, left, ended: await until(() => !held.has(k), stay(mod)) };
+      return { got, left, ended: await until(() => !held.has(k), ms) };
     },
     sock: async (mod, to, leaves) => {
       const k = key(), c = page(await door(mod, to, { leftMs: 200 }), `GET /svc/svc/ws?k=${k} HTTP/1.1\r\nHost: t\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`); const got = await until(() => c.got.includes('101 '));
@@ -262,6 +335,7 @@ authed = true;
   };
   const pfNow = require(path.join(REPO, PF)), pfCopy = (from, to, tag) => MUT.load(PF, anchored(pfText, from, to, tag), tag);
   const OWN = (() => { const m = /OWN_BODY_RE = \/(\^.*?)\/;/.exec(fs.readFileSync(path.join(REPO, 'server.js'), 'utf8')); return new RegExp(m ? m[1] : '$^'); })();
+  const LAN = '192.0.2.7';   // an address kept for documents, dialed by nobody: the scene hands its connection to this machine's own service
   const S = async (name, ...a) => SCENES[name](...a);
   const most = http.globalAgent.maxSockets;
   try {
@@ -285,16 +359,16 @@ authed = true;
     const [up, upRed, upFar, upFarRed, wsEnd, wsGone, wsHere, wsEndRed, wsGoneRed, sse, sseRed, half, halfRed] = await Promise.all([S('upload', 'now'), S('upload', 'drops'), S('upload', 'now', fPort, 200), S('upload', 'noLater', fPort, 200), S('sock', 'now', fPort, 'end'), S('sock', 'now', fPort, 'gone'), S('sock', 'now', sPort, 'gone'), S('sock', 'sockWas', fPort, 'end'), S('sock', 'sockWas', fPort, 'gone'), S('press', 'now', '/events'), S('press', 'pressed', '/events'), S('press', 'now', '/cut'), S('press', 'lost', '/cut')]);
     ok(up.got && up.ended && up.how === 'end', 'a whole upload whose answer has begun, its page gone: the service meets an orderly end', JSON.stringify(up));
     ok(upRed.got && upRed.how === 'ECONNRESET', 'RED (reset at once, a copy): the service meets a reset, which may overtake the upload\'s last bytes', JSON.stringify(upRed));
-    ok(upFar.got && upFar.ended, 'the same behind a forward: it ends when the hub\'s own connection is closed later', JSON.stringify(upFar));
-    ok(upFarRed.got && !upFarRed.ended, 'RED (no close later, a copy): the service on another machine holds on', JSON.stringify(upFarRed));
-    ok(upFarUnsaid.got && !upFarUnsaid.ended, 'RED (closed later by a reset, the forward not told, a copy): behind an end it has read the forward hears no reset, and the service holds on', JSON.stringify(upFarUnsaid));
+    ok(upFar.got && upFar.ended, 'the same behind a forward: told by word, it ends', JSON.stringify(upFar));
+    ok(upFarRed.got && !upFarRed.ended, 'RED (neither told nor closed later, a copy): the service on another machine holds on', JSON.stringify(upFarRed));
+    ok(upFarUnsaid.got && !upFarUnsaid.ended, 'RED (closed later, the forward not told, a copy): behind an end it has read the forward hears nothing more, and the service holds on', JSON.stringify(upFarUnsaid));
     ok(la.got && la.left && la.ended, 'an upload answered whole after its page left, behind a forward: the service\'s connection ends with the hub\'s own', JSON.stringify(la));
     ok(laRed.got && laRed.left && !laRed.ended, 'RED (the forward not told, a copy): it stands, though the hub has closed its own', JSON.stringify(laRed));
     ok([wsEnd, wsGone, wsHere, wsBroke].every((x) => x.got && x.words && x.ended), 'a WebSocket whose page is gone, says its end and no more, or whose line broke: its last words arrive and the service\'s own connection ends (behind a forward three times, and on this machine)', JSON.stringify([wsEnd, wsGone, wsHere, wsBroke]));
     ok([wsEndRed, wsGoneRed, wsBrokeRed].every((x) => x.got && x.words && !x.ended), 'RED (the release\'s lines, a copy): behind a forward the service holds the socket of a page that is gone', JSON.stringify([wsEndRed, wsGoneRed, wsBrokeRed]));
     ok(co.got && co.rest && co.asked === 'POST' && coRed.got && !coRed.rest && coRed.asked === 'GET', 'another protocol\'s caller that ends its writing side and reads on has the rest, and the service was asked by its own method (RED: taken for a WebSocket\'s page, a copy, it is cut; asked by GET)', JSON.stringify({ co, coRed }));
     const ENDS = 'if (whole() || still >= this._stillMs) sock.destroy();', noLook = pfCopy(ENDS, '', 'no-look'), few = { stillMs: 180 };
-    const links = await Promise.all([['moves', pfNow, { moves: true }], ['stuck', pfNow, {}, queueLink, few], ['cuts', pfCopy('seen = taken(); sock.once(\'end\', atOnce); atOnce();', 'sock.destroy(); return;', 'at-the-word'), { moves: true, red: true }], ['blind', noLook, { red: true, stands: true }, queueLink, few],
+    const links = await Promise.all([['moves', pfNow, { moves: true }], ['stuck', pfNow, {}, queueLink, few], ['cuts', pfCopy('seen = taken(); look = setInterval(', 'sock.destroy(); return; look = setInterval(', 'at-the-word'), { moves: true, red: true }], ['blind', noLook, { red: true, stands: true }, queueLink, few],
       ['steps', pfNow, { moves: true, every: 7 }, queueLink, { leftMs: 20 }], ['one-look', pfCopy('still >= this._stillMs', 'still >= this._leftMs', 'one-look'), { moves: true, every: 7, red: true }, queueLink, { leftMs: 20 }]].map((a) => heldBy(...a)));
     const handed = Promise.all(links.map((l) => S('handed', l))), many = { room: 524288 };   // many: 512 KB each 10 ms, a quarter of what the hub hands on in one turn, so the buffers before the listener are full
     const [pLink, pRed, pStill, pBlind, pours, unheard] = await Promise.all([['paced', pfNow, many], ['by-clock', pfNow, many], ['still', pfNow, {}, few], ['still-blind', noLook, {}, few], ['pours', pfNow, {}], ['pours-unheard', pfNow, {}, few]].map(([k, m, how, o]) => heldBy(k, m, how, pacedLink, o)));
@@ -313,6 +387,33 @@ authed = true;
     ok(slRed.all && !slRed.closed && !slRed.own, 'RED (no look, a copy): both stand', JSON.stringify(slRed));
     ok(po2.got && po2.came && po2.ended && po2.own, 'a service that answers before it takes the upload, its page gone: the answer is read away, the upload arrives whole, its connection ends, and the hub\'s own with it', JSON.stringify(po2));
     ok(po2Red.got && !po2Red.came && po2Red.ended && !po2Red.own, 'RED (the answer left unread, a copy): it never takes the upload, and the hub\'s own connection hears no end', JSON.stringify(po2Red));
+    const ofLan = { leftMs: 20, of: { hostId: '__local__', targetHost: LAN } }, here = { leftMs: 20, stillMs: 60 };
+    const slowLook = { leftMs: 60000 }, [lLan, lLanRed, lStays, lStaysRed, lAgain, lLate, lLateRed] = await Promise.all([['lan', pfNow, {}, queueLink, ofLan], ['lan-red', pfCopy('untaken: () => up.writableLength };', 'untaken: () => 0 };', 'lan-untold'), {}, queueLink, ofLan],
+      ['stays', pfNow, many, pacedLink, here], ['stays-red', pfNow, many, pacedLink, here], ['again', pfNow, { stops: true }, pacedLink, { leftMs: 20 }], ['late', pfNow, {}, () => overLink, slowLook], ['late-red', pfCopy('if (!stands) { sock.once', 'if (!stands && !look) { sock.once', 'second-word-unheard'), {}, () => overLink, slowLook]].map((a) => heldBy(...a)));
+    const [re, reRed, own, ownRed, wa, waRed, wo, woRed, so, soRed, sta, staRed, ag, an, anRed, [la1, la2]] = await Promise.all([S('rests', 'now', 1000000, false), S('rests', 'byClock', 1000000, false), S('rests', 'now', MUCH.length, true), S('rests', 'byClock', MUCH.length, true),
+      S('waits', 'now'), S('waits', 'hasty'), S('waits', 'now', { lets: false, stillMs: 100 }), S('waits', 'forGood', { lets: false, stillMs: 100 }), S('soon', 'now'), S('soon', 'toldLate'), S('stays', lStays), S('stays', lStaysRed, true), S('again', lAgain), S('late', 'now', lLate.port, ''), S('late', 'now', lLateRed.port, '', LONG),
+      S('lan', lLan).then(async (a) => [a, await S('lan', lLanRed, true)])]);   // the two of `lan` one behind the other: each stands in for net.connect
+    ok(re.read && (re.early || process.platform !== 'linux') && re.came && re.ended, 'a whole upload to a service of this machine that takes nothing till long past the wait, its page gone: the hub closes its own connection plainly, and every byte arrives', JSON.stringify(re));
+    ok(reRed.read && reRed.ended && !reRed.came, 'RED (reset by the clock, a copy): what stood on the hub\'s side of the machine is dropped, and the service has a part of it', JSON.stringify(reRed));
+    ok(own.read && own.came && own.ended, 'the same with an upload larger than the machine\'s own buffers, 40 MB, at rest from its last piece on: every byte arrives, in its place', JSON.stringify(own));
+    ok(ownRed.read && ownRed.ended && !ownRed.came, 'RED (reset by the clock, a copy): its end is lost', JSON.stringify(ownRed));
+    ok(wa.read && !wa.early && wa.came && wa.closed, '…and one whose last piece still stands in the hub at the clock: it goes out first, then the close', JSON.stringify(wa));
+    ok(waRed.read && waRed.early && !waRed.came, 'RED (closed at the clock whatever waits, a copy): it never leaves the hub', JSON.stringify(waRed));
+    ok(wo.read && wo.early && wo.closed && !wo.came, '…given up when nothing of it goes out for as long as anyone may read nothing', JSON.stringify(wo));
+    ok(woRed.read && !woRed.closed, 'RED (no such bound, a copy): it stands', JSON.stringify(woRed));
+    ok(so.got && so.ended, 'a request with no body and no answer yet, its page gone: a service on another machine is told as the end is sent, not at the clock', JSON.stringify(so));
+    ok(soRed.got && !soRed.ended, 'RED (the word at the clock alone, a copy): it hears nothing for that long', JSON.stringify(soRed));
+    ok(la1.read && !la1.early && la1.came && la1.closed, 'a forward to an address of the person\'s own network: what its own connection there has not let out is waited for, and arrives whole', JSON.stringify(la1));
+    ok(la2.read && la2.early && !la2.came, 'RED (that connection says nothing waits, a copy): closed at the second look, and the service never has it', JSON.stringify(la2));
+    ok(sta.resting && sta.words === 0 && sta.whole, 'a page that is still there and reads nothing for many looks is never cut: no word is said of it, and all 40 MB arrive, each in its place', JSON.stringify(sta));
+    ok(staRed.resting && !staRed.whole && staRed.n < MUCH.length, 'RED (the word said of it by hand): it is given up in the middle', JSON.stringify(staRed));
+    ok(ag.word && ag.same && ag.first && ag.stands, 'the machine gives the port of a closed caller to the next one while the first\'s bytes still wait: the second connection stands after ten looks', JSON.stringify(ag));
+    ok(ag.said && ag.closed, '(control: the word said of the second itself closes it)', JSON.stringify(ag));
+    ok(an.got && an.left && an.ended, 'a request answered after its page left, behind a forward that looks once a minute: told of at the leaving and again as the hub closes its own, the service\'s connection ends then, not at a look', JSON.stringify(an));
+    ok(anRed.got && anRed.left && !anRed.ended, 'RED (the second word not heard while the forward looks, a copy): a service that serves one at a time answers nobody meanwhile', JSON.stringify(anRed));
+    const plain = (PM2) => { const m = new PM2.PortForwardManager({ dataDir: path.join(MUT.dir, 'forwards-none'), hosts: {}, log: () => { } }); return [m._leftMs, m._stillMs]; }, shipped = [...plain(pfNow), ...Object.values(mods.now.create({ getPortForwards: () => null })._bounds)];
+    ok(JSON.stringify(shipped) === '[30000,600000,30000,600000]', 'the bounds as shipped, no seam: a look each thirty seconds and ten minutes with nothing taken, at the forward; thirty seconds and the same ten minutes at the mount', JSON.stringify(shipped));
+    ok(plain(pfCopy('const LEFT_LOOK_MS = 30 * 1000;', 'const LEFT_LOOK_MS = 3 * 1000;', 'other-look'))[0] === 3000, 'RED (another number shipped, a copy): it is read');
     const named = []; { const c = net.connect(fPort, '127.0.0.1'); c.on('error', () => { }); const mine = () => [...pf._live.get(rec.id).sockets].find((s) => s._vsCaller === c.localPort); await until(() => c.localPort && mine()); const s = mine(), was = s._vsGone; s._vsGone = () => named.push(1); pf.callerClosed(rec.id, slowPort, c.localPort); named.push(0); pf.callerClosed(rec.id, fPort, c.localPort); named.push(pf.callerClosed(rec.id, fPort, c.localPort)); s._vsGone = was; c.destroy(); }
     ok(JSON.stringify(named) === '[0,1,false]', 'the word names the listener: one said of another port (a forward opened anew under the same id) closes nothing; and once said of a closed one it is over: its port may be the next caller\'s', JSON.stringify(named));
     const [rest, restRed] = await Promise.all([S('rest', 'now'), S('rest', 'kept')]);
