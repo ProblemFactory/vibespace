@@ -14,7 +14,7 @@
 // ORCH tier. create(deps) factory (拆分 discipline).
 const http = require('http');
 const net = require('net');
-const { headOf, headFits } = require('./proxy-pass.js');
+const { headOf, headFits, endBroken } = require('./proxy-pass.js');
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
 
@@ -120,6 +120,7 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
       if (h['set-cookie'] != null) h['set-cookie'] = mountCookies(h['set-cookie'], p.name);
       if (!headFits(ur.statusCode, h)) { ur.destroy(); return failed('its answer cannot be handed on'); }
       res.writeHead(ur.statusCode, h);
+      ur.on('close', () => { if (!ur.complete) endBroken(res); });   // a service that dies inside its answer: `pipe` never ends the caller's
       ur.pipe(res);
     });
     up.on('error', (e) => failed(e.message));

@@ -33,7 +33,7 @@ const http = require('http');
 const net = require('net');
 const tls = require('tls');
 const B = require('../browser-profiles.js');
-const { headOf, headFits } = require('./proxy-pass.js');
+const { headOf, headFits, endBroken } = require('./proxy-pass.js');
 
 const MAX_HEADER_BYTES = 16 * 1024;
 
@@ -217,6 +217,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
           const h = headOf({ ...ur.headers, connection: 'close' });
           if (!headFits(ur.statusCode, h)) { ur.destroy(); return upFailed(new Error('its answer cannot be handed on')); }
           res.writeHead(ur.statusCode, h);
+          ur.on('close', () => { if (!ur.complete) endBroken(res); });   // a site that dies inside its answer: `pipe` never ends the browser's
           ur.pipe(res);
         });
         up.on('timeout', () => { up.destroy(new Error('upstream timeout')); });
@@ -247,7 +248,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
   function onConnect(req, sock, head) {
     const m = /^([^:]+|\[[^\]]+\]):(\d{1,5})$/.exec(String(req.url || ''));
     const host = m ? m[1].replace(/^\[|\]$/g, '') : '';
-    const port = m ? Number(m[2]) : 0;
+    const port = m && Number(m[2]) <= 65535 ? Number(m[2]) : 0;   // Node throws at a port past the last one, inside this event: such a line is malformed, as port 0 is
     sock.on('error', () => { /* a client gone while the verdict is asked: nothing to answer */ });
     const go = (v) => {
       asking.delete(sock);
@@ -258,7 +259,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
         if (sock.destroyed) answered(v); else { sock.once('finish', () => answered(v)); sock.once('close', () => answered(v)); } // r5: once the 403 is out
         stats.refused++;
         const code = v.allow && !port ? 'malformed' : codeOf(v), n = noteRefused(host || req.url, v.why || 'no port', code);
-        const body = `${refusedWord(v.why)}\n`;
+        const body = `${refusedWord(v.why || 'no port')}\n`;
         try { sock.write(`HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`); } catch { /* gone */ }
         try { sock.end(); } catch { /* gone */ }
         sayPaced(`connect:${code}`, `[${jw}] refused a CONNECT (${code}) — ${n} of this reason since ${since}`);

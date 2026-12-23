@@ -6,14 +6,17 @@
 // party's words cannot reach Node's writer there. What the pair does at each door is run in test-door-heads and test-proxy-site-faults.
 //   ① every place is counted, EXACT, a file a row: `heads` (writeHead, writeEarlyHints, writeInformation, addTrailers), `raws` (a head written as
 //     text: its first line stands in the code), `asks` (a request made by Node's own client, http or https, under any name the file gives them).
-//     A new place is red until somebody has read it and moved its row
+//     A new place is red until somebody has read it and moved its row. A module asked for by require and one asked for by import() are one
 //   ② a row that says PAIR names the lines that hold it, and each stands once in its file
 //   ③ no dead row; no head's maker under a name this cannot follow (a destructured request, an http module named by a computed word)
 //   ④ RED: planted places, each kind, and a row struck out
 // THE SCOPE: server.js and src/, but the page's own code (src/lib) and the device agent's process (src/agentd but the files the hub loads): its
 // writers' words are its own (a folder's listing, a file's length), read 2026-12-23.
-// NOT JUDGED HERE, and why: an Express answer's own setters (res.set, setHeader) throw inside the route's own call, which Express answers;
-// fetch says a line it refuses as a rejection, and the hub lives through one; the ws package writes a handshake's head from the hub's own words.
+// NOT JUDGED HERE, and why: an Express answer's own setters (res.set, setHeader, statusCode) throw inside the route's own call, which Express
+// answers; fetch says a line it refuses as a rejection, and the hub lives through one; the ws package writes a handshake's head from the hub's
+// own words. AND WHAT THIS CANNOT SEE, so its green says nothing of it: a setter on a server that is not Express, or inside an event of a route
+// (after it returned, in a stream's 'open'), where nobody hears it (read 2026-12-23: src/server/agent-listener.js, src/server/loop-holds.js and
+// src/remote-fs.js hold such places, their words the hub's own); and a NUMBER handed to a dial, a port among them, at which Node throws too
 // Run: node scripts/test-foreign-heads-census.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -45,6 +48,7 @@ const ROWS = [
   ['src/oauth-loopback.js', 7, 0, 0, OWN, 'a sign-in\'s landing pages on the loopback'],
   ['src/plugins.js', 0, 1, 0, OWN, 'a probe of a port: a request written whole'],
   ['src/safe-fetch.js', 0, 0, 1, 'caught', 'a request made inside a promise: a line Node refuses is thrown as it is made, and rejects it'],
+  ['src/server/agent-tool-generators.js', 0, 0, 1, OWN, 'the hook\'s word to the hub that its answer was written: a process of its own, lines written here'],
   ['src/server/browser-exit-check.js', 0, 1, 1, OWN, 'the check of a profile\'s exit: the owner\'s address, lines written here'],
   ['src/server/browser-keeper.js', 0, 0, 1, OWN, 'a browser asked for its version: no line'],
   ['src/server/browser-stream.js', 0, 3, 0, OWN, 'the refusals of a socket, written whole'],
@@ -65,10 +69,10 @@ const ROWS = [
 
 // ── THE SCAN: code lines alone (a comment's line is no code)
 const codeOf = (text) => text.split('\n').filter((l) => !/^\s*(?:\/\/|\*|\/\*)/.test(l)).join('\n'), count = (text, re) => (text.match(re) || []).length;
-const WORD = "['\"](?:node:)?https?['\"]", NODE = `require\\((?:${WORD}|[^()\\n]*\\?\\s*${WORD}\\s*:\\s*${WORD})\\)`;   // by its name, or the one of the two that an address asks for
-const HEADS = /\.(?:writeHead|writeEarlyHints|writeInformation|addTrailers)\(/g, RAWS = /HTTP\/(?:1\.[01](?: (?:\d|\$\{)|\\r\\n|`)|\$\{)/g, DIRECT = new RegExp(NODE + '\\.(?:request|get)\\(', 'g');
+const WORD = "['\"](?:node:)?https?['\"]", NODE = `(?:require|await import)\\((?:${WORD}|[^()\\n]*\\?\\s*${WORD}\\s*:\\s*${WORD})\\)`;   // by its name, or the one of the two that an address asks for
+const HEADS = /\.(?:writeHead|writeEarlyHints|writeInformation|addTrailers)\(/g, RAWS = /HTTP\/(?:1\.[01](?: (?:\d|\$\{)|\\r\\n|`)|\$\{)/g, DIRECT = new RegExp(NODE + '\\)?\\.(?:request|get)\\(', 'g');
 const NAMED = new RegExp(`\\b(\\w+)\\s*=\\s*(?:${NODE}(?!\\s*\\.)|[^;\\n]*?\\?\\s*(?:https?|${NODE})\\s*:\\s*(?:https?\\b|${NODE}))`, 'g');
-const TAKEN_APART = new RegExp(`\\{[^{}\\n]*\\b(?:request|get)\\b[^{}\\n]*\\}\\s*=\\s*${NODE}`, 'g'), COMPUTED = /require\((?!['"`])[^()\n]*\bhttps?\b/g;
+const TAKEN_APART = new RegExp(`\\{[^{}\\n]*\\b(?:request|get)\\b[^{}\\n]*\\}\\s*=\\s*${NODE}`, 'g'), COMPUTED = /(?:require|import)\((?!['"`])[^()\n]*\bhttps?\b/g;
 function placesOf(text) {
   const code = codeOf(text), names = new Set(['http', 'https', ...[...code.matchAll(NAMED)].map((m) => m[1])]);
   return { heads: count(code, HEADS), raws: count(code, RAWS), asks: count(code, new RegExp(`(?<![\\w.$])(?:${[...names].join('|')})\\.(?:request|get)\\(`, 'g')) + count(code, DIRECT), lost: count(code, TAKEN_APART) + count(code.replace(new RegExp(NODE, 'g'), ''), COMPUTED) };
@@ -96,16 +100,18 @@ ok(ROWS.every((r) => typeof r[5] === 'string' && r[5].length > 10 && [OWN, 'caug
 const pairs = ROWS.filter((r) => r[4] === 'pair'), lines = pairs.flatMap(([f, , , , , , ls]) => ls.map((l) => [f, l, text.get(f).split(l).length - 1]));
 ok(pairs.length === 3 && lines.length >= 12 && lines.every(([, , n]) => n === 1), '② the three doors that hand another party\'s head on go through the one pair, both ways: each line that holds it stands once', lines.filter(([, , n]) => n !== 1));
 const proxy = text.get('src/server/proxy-pass.js');
-ok(proxy.split('function headOf(').length === 2 && proxy.split('function headFits(').length === 2 && [...text].filter(([f, t]) => f !== 'src/server/proxy-pass.js' && /function (?:headOf|headFits)\(/.test(t)).length === 0, '② the pair is one: no second headOf or headFits in the hub');
+const second = ROWS.map((r) => r[0]).filter((f) => f !== 'src/server/proxy-pass.js' && /\b(?:function|const|let) (?:headOf|headFits)\b/.test(text.get(f)));   // (a file that writes no head may name something else so: three do)
+ok(proxy.split('function headOf(').length === 2 && proxy.split('function headFits(').length === 2 && second.length === 0, '② the pair is one: no file that writes a head has a headOf or a headFits of its own', second);
 
 // ④ THE REDS
 const PLANTED = [
   ['heads', 'res.writeHead(ur.statusCode, ur.headers);'], ['heads', 'res.writeEarlyHints(hints);'],
   ['raws', 'sock.write(`HTTP/1.1 ${status} ${words}\\r\\n${lines}\\r\\n`);'], ['raws', 'const lines = [`GET ${p} HTTP/1.1`];'],
   ['asks', 'const up = http.request({ headers }, take);'], ['asks', "const web = u.secure ? https : http;\nweb.request(u, { headers });"], ['asks', "require('http').get({ headers }, take);"], ['asks', "require(u.s ? 'node:https' : 'node:http').get(u);"], ['asks', "const H = require('node:https');\nH.get(u);"],
+  ['asks', "const mod = await import(u.s ? 'node:https' : 'node:http');\nmod.request(u, { headers });"], ['asks', "(await import('node:http')).get({ headers }, take);"],
 ];
 const seen = PLANTED.map(([kind, code]) => { const p = placesOf(`'use strict';\n${code}\n`), all = { heads: p.heads, raws: p.raws, asks: p.asks }; return [kind, code, all[kind] === 1 && holds(p) && Object.values(all).reduce((a, b) => a + b, 0) === 1 && judge(new Map([['src/new.js', p]]), []).length === 1]; });
 ok(seen.every((s) => s[2]), `④ RED: ${PLANTED.length} planted places, every kind and name, each in a file with no row: each is red`, seen.filter((s) => !s[2]));
 ok(judge(places, ROWS.filter((r) => r[0] !== 'src/server/path-mounts.js')).length === 1 && judge(new Map([...places, ['src/server/path-mounts.js', { ...places.get('src/server/path-mounts.js'), heads: 2 }]]), ROWS).length === 1, '④ RED: a row struck out, and one more head in a file that has its row');
-ok(judge(places, [...ROWS, ['src/gone.js', 1, 0, 0, OWN, 'a file that is gone']]).length === 1 && placesOf("const { request } = require('https');").lost === 1 && placesOf("require(web + 'https').get(u);").lost === 1 && placesOf("require(u.s ? 'https' : 'http').get(u);").lost === 0 && placesOf("// res.writeHead(200);\n * http.request(x)").heads === 0, '③ a dead row and a maker under a name nobody can follow are red; a comment\'s line is no place');
+ok(judge(places, [...ROWS, ['src/gone.js', 1, 0, 0, OWN, 'a file that is gone']]).length === 1 && placesOf("const { request } = require('https');").lost === 1 && placesOf("require(web + 'https').get(u);").lost === 1 && placesOf("const { get } = await import('node:https');").lost === 1 && placesOf("const m = await import(web + 'https');").lost === 1 && placesOf("require(u.s ? 'https' : 'http').get(u);").lost === 0 && placesOf("// res.writeHead(200);\n * http.request(x)").heads === 0, '③ a dead row and a maker under a name nobody can follow are red; a comment\'s line is no place');
 report();
