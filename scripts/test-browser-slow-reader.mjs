@@ -25,6 +25,7 @@ import net from 'node:net';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { channel } from 'node:diagnostics_channel';
 import { fork } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -301,6 +302,13 @@ async function row() {
   const measured = hubs.then(([a, b]) => Promise.all([timed('the hub now', inHub(a, 'cure')), timed('the hub as it was', inHub(b, 'release'))])); measured.catch(() => { });
 
   // ── ③b, in this process ──
+  /** A SENDER IS AT REST when the HUB's own end of its connection is paused and has read nothing for fifteen looks, and more than `most` bytes stand with the sender. What stands there is no
+   *  sign by itself: it goes in steps of a good part of a kernel's buffer, so it is the same for many turns of this loop while the hub reads on, or has not begun. → a look */
+  const accepted = []; channel('net.server.socket').subscribe(({ socket }) => { accepted.push(socket); });
+  async function restOf(s) {
+    const its = await until(() => accepted.find((x) => x.remotePort === s.localPort && x.localPort === s.remotePort)); let same = 0, was = '';
+    return (most) => { const l = left(s), now = `${l} ${its?.bytesRead}`; same = l > most && its?.isPaused() && now === was ? same + 1 : 0; was = now; return same >= 15; };
+  }
   /** THE FAR SIDE CLOSES WHILE ITS READER RESTS: it says `first`, the reader takes it and rests, it says `last` and closes. → per shape: what
    *  had come when the reader was told «closed», and whether that was while it still rested */
   async function tails(Link, tag) {
@@ -324,9 +332,9 @@ async function row() {
     for (const [name, port, cut] of [['a LAN one', (await pf._start(lan)).localPort, null], ['a paired machine\'s', paired, null], ['its link drops', paired, () => link.cutLink()]]) {
       const t = `${tag} ${name}`, e = await near(port, `TAKE/${t}`, false); await until(() => farBy.has(t)); let over = false; e.s.on('close', () => { over = true; }); e.s.resume();
       for (let i = 0; i < 3; i++) e.s.write(BLOB);   // past what any kernel on the way takes: its own queue stands
-      let same = 0, was = -1; await until(() => { const l = left(e.s); same = l && l === was ? same + 1 : 0; was = l; return same >= 6; }, 6000, 20);
+      const stands = await restOf(e.s), rests = !!(await until(() => stands(1), 9000, 20));
       const kept = left(e.s); if (cut) cut(); else farBy.get(t).s.destroy();
-      out[name] = { kept, over: !!(await until(() => over, ms)) }; e.s.destroy(); farBy.get(t).s.destroy();
+      out[name] = { rests, kept, over: !!(await until(() => over, ms)) }; e.s.destroy(); farBy.get(t).s.destroy();
     }
     return out;
   }
@@ -453,9 +461,9 @@ async function row() {
   }
   /** THE OTHER WAY: a client sends more than its browser takes. `cut`: the browser goes while it rests. */
   async function pushes(Med, tag, { cut = false, ms = 5000 } = {}) {
-    const w = await world(Med, { readsNothingMs: 0 }), c = await client(await w.grant('k-u'), tag), conn = B.by.get(tag), pad = 'x'.repeat(900000), calls = []; conn.pause(); let still = 0, was = -1;
-    while (still < 6 && calls.length < 70) { const l = left(c.w._socket); still = l > 2 * MB && l === was ? still + 1 : 0; was = l; if (l <= 2 * MB) for (let i = 0; i < 5; i++) calls.push(c.call({ pad })); await sleep(25); }
-    if (still < 6) await until(() => left(c.w._socket) === 0, 4000);   // all of it went into the hub
+    const w = await world(Med, { readsNothingMs: 0 }), c = await client(await w.grant('k-u'), tag), conn = B.by.get(tag), pad = 'x'.repeat(900000), calls = [], stands = await restOf(c.w._socket); conn.pause(); let rests = false;
+    while (!(rests = stands(2 * MB)) && calls.length < 70) { if (left(c.w._socket) <= 2 * MB) for (let i = 0; i < 5; i++) calls.push(c.call({ pad })); await sleep(20); }
+    if (!rests) await until(() => left(c.w._socket) === 0, 4000);   // all of it went into the hub
     const out = { sent: calls.length, kept: left(c.w._socket) }; let over = false; c.w.on('close', () => { over = true; });
     if (cut) { conn.terminate(); out.over = !!(await until(() => over, ms)); } else { conn.resume(); out.answered = (await Promise.race([Promise.all(calls), sleep(9000).then(() => [])])).filter(Boolean).length; }
     c.w.terminate(); return out;
@@ -493,8 +501,8 @@ async function row() {
   const cutTail = tailWas['one window and a last part'];
   ok(cutTail.early && cutTail.n < cutTail.want && !cutTail.same, `RED (the close taken as it is said): ${cutTail.want - cutTail.n} bytes of the answer never came, and the reader saw a clean end`, tailWas);
   const cuts = Object.keys(send);
-  ok(cuts.length === 3 && cuts.every((k) => send[k].kept > 0 && send[k].over), `while its client sends: the client is read on and its connection ends (${cuts.join(', ')})`, send);
-  ok(cuts.every((k) => sendWas[k].kept > 0 && !sendWas[k].over), 'RED (nobody told to go on): the client\'s connection rests for good, on both roads', sendWas);
+  ok(cuts.length === 3 && cuts.every((k) => send[k].rests && send[k].kept > 0 && send[k].over), `while its client sends: the client is read on and its connection ends (${cuts.join(', ')})`, send);
+  ok(cuts.every((k) => sendWas[k].rests && sendWas[k].kept > 0 && !sendWas[k].over), 'RED (nobody told to go on): the client\'s connection rests for good, on both roads', sendWas);
   ok(halfRed.over && halfRed.n < BLOB.length, `RED of the half-closed callers of ③ (a forward that ends its own side at the caller's end): ${halfRed.n} of ${BLOB.length} bytes came`, halfRed);
   ok(greeted.held && greeted.same && !greeted.paused, `an exit whose far side greets late: the caller sent ${greeted.of} bytes meanwhile, rested past the first 64 KB of them, and goes on: all of them, in their order`, greeted);
   ok(greetedWas.held && greetedWas.n < greetedWas.of && greetedWas.paused, 'RED (the join gives nothing back): nothing sets that caller going again', greetedWas);
