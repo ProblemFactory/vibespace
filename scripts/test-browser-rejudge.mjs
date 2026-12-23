@@ -47,7 +47,7 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const REPO = new URL('..', import.meta.url).pathname;
-const ROOT = scratch('browser-rejudge');
+const ROOT = scratch('browser-rejudge'); fs.mkdirSync(ROOT, { recursive: true });
 const BORN = suiteBirths(ROOT, ok);   // every stand-in writes the birth of what it starts there; each leg's and each section's end reads them all
 BORN.arm();   // on every road out, and before the scratch folder that holds the births goes
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
