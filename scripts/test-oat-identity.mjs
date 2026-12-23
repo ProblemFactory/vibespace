@@ -1719,7 +1719,9 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
       let rep = null;
       try { rep = await eng.repairIdentityAnchors('hourly'); } finally { fs.openSync = o; fs.fsyncSync = sy; fs.renameSync = rn; fs.writeFileSync = wf; fs.closeSync = cl; console.warn = warnPrev; }
       const temps = fs.readdirSync(w.cd).filter((n) => n.endsWith('.tmp')).length;
-      return { rep, cnt, warned, temps, witness: w.sidecar(A, 'apiwin'), failSaid: warned.filter((l) => l.includes('identity repair failed')).length };
+      // `said`: this road's own lines. The process has one console: an earlier scene's For-you list writes half a second after its change, and the
+      // store writer's line about it can fall into this window by the clock (one red at load 44, every count of the pass right)
+      return { rep, cnt, warned, said: warned.filter((l) => l.startsWith('[usage')), temps, witness: w.sidecar(A, 'apiwin'), failSaid: warned.filter((l) => l.includes('identity repair failed')).length };
     };
     const fact = (x) => (x ? JSON.stringify({ sevenDay: x.sevenDay ?? null, producer: x.producer ?? null, seededBy: x.seededBy ?? null }) : 'null');   // the window as the guard judges it
     const scene = async (mod, tag) => {
@@ -1739,8 +1741,8 @@ console.log('§7 the REAL producer (usage-pool-engine recordRateLimitEvent) — 
     ok(R.f1.rep && R.f1.rep.error && R.f1.witness === null && R.f1.temps === 0 && R.f1.failSaid === 1 && R.f2.rep.error && R.f2.failSaid === 0,
       'B-574d (b) the hourly road: the witness\'s sync REFUSED (EIO) — the pass fails by its caller\'s road, NO witness on disk (the old state), no temp; said ONCE a failing stretch (the second failing pass says nothing)', { f1: [R.f1.rep && R.f1.rep.error, R.f1.failSaid, R.f1.witness, R.f1.temps], f2: R.f2.failSaid });
     ok(R.seen1 === R.disk1 && R.disk1 !== R.memo0, 'B-574d (b) …and the guard reads what is ON DISK after the failed pass (its memo dropped: the window as the disk has it, never as the failed pass meant it)', { seen: R.seen1, disk: R.disk1, memo0: R.memo0 });
-    ok(R.s3.rep && !R.s3.rep.error && R.s3.witness && R.s3.witness.source === 'repair' && R.s3.cnt.syncs === 1 && R.s3.warned.length === 0,
-      'B-574d (b) the pass that succeeds again lands the witness (synced before its name: one sync) — the stretch over', { s3: [R.s3.cnt, R.s3.witness && R.s3.witness.source] });
+    ok(R.s3.rep && !R.s3.rep.error && R.s3.witness && R.s3.witness.source === 'repair' && R.s3.cnt.syncs === 1 && R.s3.said.length === 0,
+      'B-574d (b) the pass that succeeds again lands the witness (synced before its name: one sync) — the stretch over', { s3: [R.s3.cnt, R.s3.witness && R.s3.witness.source, R.s3.rep && R.s3.rep.error, R.s3.warned] });
     ok(R.q4.rep && !R.q4.rep.error && R.q4.cnt.opens === 0 && R.q4.cnt.syncs === 0 && R.q4.cnt.renames === 0 && R.q4.cnt.writes === 0 && R.q4.temps === 0,
       'B-574d (a) AN AGREEING SET WRITES NOTHING: the hourly pass over what the last one wrote opens nothing for writing, syncs nothing, renames nothing, leaves no temp', R.q4.cnt);
     // the REDs
