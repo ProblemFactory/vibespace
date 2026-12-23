@@ -185,24 +185,42 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     const rows = Array.isArray(card.rows) ? card.rows.filter((d) => d && d.key) : [];
     const pick = new Set((Array.isArray(terminate) ? terminate : []).map(String));
     const listNow = async () => { const snap = await listFacts.list(); return Array.isArray(snap && snap.conversations) ? snap.conversations : []; };
-    const now = await listNow();
+    let now = await listNow();
+    /** The row as it is NOW (row B-ce17): the list is read once and an earlier row's end may take half a minute, so a live one is read again from
+     *  memory (no pass) — what began in it since is met. One that is in memory no more stays as listed: the end itself answers «it had ended», with its doubt */
+    const nowOf = (key) => { const r = now.find((x) => x && x.key && x.key === key) || null, l = r && r.state !== 'ended' && typeof listFacts.rowOf === 'function' ? listFacts.rowOf(r.id) : null; return l && l.key === key ? l : r; };
     const ticks = Array.isArray(wakeTicks) ? wakeTicks : [];
     const proposer = (it.action && it.action.proposer) || it.sessionKey;
-    const out = { terminated: [], kept: [], changed: [], failed: [], ended: [], granted: [], withdrawn: [], notBack: [], keptRows: [] };
+    const out = { terminated: [], kept: [], changed: [], failed: [], ended: [], granted: [], withdrawn: [], notBack: [], refused: [], keptRows: [] };
     const still = [];
+    const ticksOf = (key) => ticks.filter((x) => x && typeof x.id === 'string' && typeof jobOwnerOf === 'function' && ownId(jobOwnerOf(x.id)) === idOf(key)).map((x) => ({ id: x.id, grant: x.grant === true }));
+    const jobsHeld = () => (typeof jobOwnerOf === 'function' && ticks.length ? ticks.map((x) => x && typeof x.id === 'string' ? jobOwnerOf(x.id) : null).find((o) => o && o.held) : null) || null;
+    /** AN ENDED ROW'S TICKS are the person's word too, whoever ended it — another card's press, a panel, itself (row B-ce17): stored like those of a
+     *  row this press ends. One that was not stored is said by name: nothing is left on the card to press again */
+    const ticksOfEnded = async (key) => {
+      const h = jobsHeld(), mine = h ? ticks.filter((x) => x && typeof x.id === 'string') : ticksOf(key), landed = new Set(); let no = h ? 'jobs_unread' : null;
+      if (!h && mine.length) {
+        if (typeof storeWakeTicks !== 'function') no = 'jobs_not_wired';
+        else try { await storeWakeTicks(mine, personBy(by)); } catch (e) { no = 'ticks_not_stored'; for (const r of (e && e.rows) || []) if (r && r.ok) landed.add(r.id); }
+      }
+      for (const x of mine) {
+        if (!no || landed.has(x.id)) (x.grant === true ? out.granted : out.withdrawn).push({ id: x.id, name: x.id });
+        else if (!out.refused.some((r) => r.id === x.id)) out.refused.push({ id: x.id, name: x.id, refused: no });
+      }
+    };
     for (const d of rows) {
       const turn = pick.has(d.key) ? await turnAt(d.key) : null; try {   // (its `finally` stands at this row's end)
-      let seen = now; if (turn && turn.waited) { try { seen = await listNow(); } catch { } }   // …not readable just now: the end itself says «not found» of one that went
-      const nowRow = seen.find((r) => r && r.key && r.key === d.key) || null;
+      if (turn && turn.waited) { try { now = await listNow(); } catch { } }   // …not readable just now: the end itself says «not found» of one that went
+      const nowRow = nowOf(d.key);
       if (!pick.has(d.key)) { if (nowRow && nowRow.state !== 'ended') { out.kept.push(d); out.keptRows.push(endMark(d)); } else out.ended.push(d); continue; }
       const pv = EP.pressVerdict(d, nowRow);
-      if (pv.verdict === 'ended' || pv.verdict === 'gone') { out.ended.push(d); continue; }
+      if (pv.verdict === 'ended' || pv.verdict === 'gone') { out.ended.push(d); await ticksOfEnded(d.key); continue; }
       if (pv.verdict === 'changed') { out.changed.push({ ...d, added: pv.added }); still.push({ ...pv.row, changed: pv.added }); continue; }
       // law 4: the ticks THIS row's jobs carry — only jobs that wake this very conversation, and only when it is really ended
       // B-f276 (主开发 r5074 (2)): the jobs engine HELD — whose ticks these are cannot be read: the press is NOT done for this row, the hold named
-      { const h = typeof jobOwnerOf === 'function' && ticks.length ? ticks.map((x) => x && typeof x.id === 'string' ? jobOwnerOf(x.id) : null).find((o) => o && o.held) : null;
+      { const h = jobsHeld();
         if (h) { out.failed.push({ ...d, failed: 'jobs_unread', why: String(h.held) }); still.push({ ...EP.drawnRow(nowRow), failed: 'jobs_unread' }); continue; } }
-      const mine = ticks.filter((x) => x && typeof x.id === 'string' && typeof jobOwnerOf === 'function' && ownId(jobOwnerOf(x.id)) === idOf(d.key)).map((x) => ({ id: x.id, grant: x.grant === true }));
+      const mine = ticksOf(d.key);
       let stored = null;   // what each of those ticks changed, and what stood before it (the one door's rows)
       if (mine.length) {
         if (typeof storeWakeTicks !== 'function') { out.failed.push({ ...d, failed: 'jobs_not_wired' }); still.push({ ...EP.drawnRow(nowRow), failed: 'jobs_not_wired' }); continue; }

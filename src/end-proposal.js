@@ -109,7 +109,7 @@ function cardSig(card) {
 
 /** The answer the proposer reads at its next turn (agent-facing English, the tree's rule for verb answers) — EVERY outcome with
  *  its true reason (law 5): an end that FAILED is a failure with its code, never «something started in it». */
-function answerText({ terminated = [], kept = [], changed = [], failed = [], ended = [], granted = [], withdrawn = [], notBack = [] } = {}) {
+function answerText({ terminated = [], kept = [], changed = [], failed = [], ended = [], granted = [], withdrawn = [], notBack = [], refused = [] } = {}) {
   const list = (a) => a.map((r) => `${r.name || r.key} (${r.key})`).join(', ');
   const jobs = (a) => a.map((r) => `${r.name || r.id} (${r.id})`).join(', ');
   const parts = [];
@@ -122,6 +122,7 @@ function answerText({ terminated = [], kept = [], changed = [], failed = [], end
   if (granted.length) parts.push(`its jobs that may now wake it after the end: ${jobs(granted)}`);
   if (withdrawn.length) parts.push(`its jobs that may no longer wake it: ${jobs(withdrawn)}`);
   if (notBack.length) parts.push(`not ended, and what the person ticked for its jobs could not be put back: ${notBack.map((r) => `${r.name || r.id} (${r.id}; it ${r.grant ? 'may' : 'may not'} wake it after an end; ${r.why || 'failed'})`).join(', ')}`);   // row B-ce17 (a)
+  if (refused.length) parts.push(`what the person ticked for these jobs was not stored: ${refused.map((r) => `${r.name || r.id} (${r.id}; ${r.refused || 'refused'})`).join(', ')}`);   // row B-ce17: of a conversation that had ended already
   return `The person answered your proposal to end conversations — ${parts.join('; ') || 'nothing to do'}.`;
 }
 

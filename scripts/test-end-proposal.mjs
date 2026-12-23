@@ -74,7 +74,8 @@ const world = (opts = {}, mutate = null) => {
   const dir = fs.mkdtempSync(path.join(scratch, 'w-'));
   const todos = new (opts.UserTodoManager || UserTodoManager)({ dataDir: dir, expirySweepMs: 3600e3 });
   const rows = new Map();
-  const listFacts = { list: async () => ({ conversations: [...rows.values()].map((r) => CF.shapeRow(r)) }) };
+  const listFacts = { list: async () => ({ conversations: [...rows.values()].map((r) => CF.shapeRow(r)) }),
+    ...(opts.memory ? { rowOf: (id) => { const r = [...rows.values()].find((x) => x.id === id && x.state !== 'ended'); return r ? CF.shapeRow(r) : null; } } : {}) };   // the real list's one-row read from memory
   // a wake of any shape is COUNTED (the ladder's deliverToConversation, an ended addressee's parkEndedWake, a stash that asks to wake)
   const deliver = { stashed: [], wakes: 0, failStash: false, stashFor(cid, env) { if (this.failStash) return { stored: false }; if (env && (env.wake || /wake/i.test(String(env.kind || '')))) this.wakes++; this.stashed.push({ cid, ...env }); return { stored: true }; }, deliverToConversation() { this.wakes++; return { ok: true }; }, parkEndedWake() { this.wakes++; } };
   const ended = [];
@@ -211,7 +212,7 @@ console.log('③ THE STORE — one card per proposer (a second proposal ADDS); a
   const t1 = await ticked();
   ok(t1.r.ok && t1.w.wrote.length === 1 && t1.w.wrote[0].id === 'job-a' && t1.w.wrote[0].yes === true && t1.w.wrote[0].by.kind === 'person' && t1.r.granted.map((x) => x.id).join() === 'job-a',
     'THE END CARD\'S GRANT WRITER writes only the ticks of the jobs that wake the ENDED row, as the person — a job of another conversation slipped into the press is not written (law 4)', { wrote: t1.w.wrote, granted: t1.r.granted });
-  const t1r = await ticked({}, (src) => src.replace("const mine = ticks.filter((x) => x && typeof x.id === 'string' && typeof jobOwnerOf === 'function' && ownId(jobOwnerOf(x.id)) === idOf(d.key))", "const mine = ticks.filter((x) => x && typeof x.id === 'string')"));
+  const t1r = await ticked({}, (src) => anchored(src, " && typeof jobOwnerOf === 'function' && ownId(jobOwnerOf(x.id)) === idOf(key))", ')', 'every-tick'));
   ok(t1r.w.wrote.some((x) => x.id === 'job-z'), 'RED CONTROL: a press that stores every tick it is handed writes the grant of a job the card never drew', t1r.w.wrote);
   const t2 = await ticked({ endResult: () => ({ ok: false, code: 'subject_busy' }) });
   ok(t2.r.failed.length === 1 && t2.r.failed[0].failed === 'subject_busy' && t2.r.changed.length === 0 && t2.w.wrote.map((x) => `${x.id}:${x.yes}`).join() === 'job-a:true,job-a:false' && /the end failed: Conv aaaa \(claude:aaaa; subject_busy\)/.test(t2.w.deliver.stashed.at(-1).text) && !/something started/.test(t2.w.deliver.stashed.at(-1).text),
@@ -668,17 +669,31 @@ console.log('④b THE BOUND DOOR — piece 7\'s REAL jobs engine (scratch): its 
         const J = mk(`two ${name}`); let go = null; const gate = new Promise((r) => { go = r; });
         const tw = world({ owners: { [J.id]: 'claude:aaaa' }, setWakeGrants: wiringDoor, onEnd: async (t, by) => { if (by.proposedBy.key === P1) await gate; }, endResult: (t, by) => { const a = answers[by.proposedBy.key === P1 ? 0 : 1]; if (a.ok) tw.rows.delete('claude:aaaa'); return a; } }, mutate);
         tw.rows.set('claude:aaaa', raw('claude:aaaa')); await tw.store.propose({ targets: 'claude:aaaa', why: 'idle' }, { caller: CALLER, reach }); await tw.store.propose({ targets: 'claude:aaaa', why: 'idle too' }, { caller: { conversationId: 'q0q0', sessionKey: P2, name: 'Manager two' }, reach });
-        const cardOf = (key) => openProps(tw).find((i) => tw.todos.get(i).sessionKey === key), [c1, c2] = [cardOf(P1), cardOf(P2)], go1 = (id, grant) => press(tw, id, { terminate: ['claude:aaaa'], wakeTicks: [{ id: J.id, grant }] });
-        const p1 = go1(c1, ticks[0]); await till(() => tw.ended.length === 1, 5000); const p2 = go1(c2, ticks[1]); await till(() => tw.ended.length === 2, mutate ? 5000 : 40);
+        const cardOf = (key) => openProps(tw).find((i) => tw.todos.get(i).sessionKey === key), [c1, c2] = [cardOf(P1), cardOf(P2)], go1 = (id, grant) => press(tw, id, { terminate: ['claude:aaaa'], wakeTicks: grant === null ? [] : [{ id: J.id, grant }] });
+        const p1 = go1(c1, ticks[0]); await till(() => tw.ended.length === 1, 20000); const p2 = go1(c2, ticks[1]); await till(() => tw.ended.length === 2, mutate === ATONCE ? 20000 : 40);
         const by = tw.ended.length; go(); const [r1, r2] = [await p1, await p2]; tw.stop();
         return [J[G] === true, by, tw.ended.length, r1.failed.length, r2.failed.length, r2.terminated.length, r2.ended.length, r2.granted.length];
       };
       const DONE_END = { ok: true }, BOTH = [REFUSED_END, REFUSED_END], ATONCE = (s0) => anchored(s0, 'const turn = pick.has(d.key) ? await turnAt(d.key) : null; try {', 'const turn = null; try {', 'both-at-once');
       const tws = [await twoCards('yes yes', [true, true], BOTH), await twoCards('yes no', [true, false], BOTH), await twoCards('second done', [true, true], [REFUSED_END, DONE_END]), await twoCards('first done', [true, true], [DONE_END, REFUSED_END])];
       const twx = [await twoCards('yes yes red', [true, true], BOTH, ATONCE), await twoCards('yes no red', [true, false], BOTH, ATONCE)];
-      ok(JSON.stringify(tws) === JSON.stringify([[false, 1, 2, 1, 1, 0, 0, 0], [false, 1, 2, 1, 1, 0, 0, 0], [true, 1, 2, 1, 0, 1, 0, 1], [true, 1, 1, 0, 0, 0, 1, 0]]),
+      ok(JSON.stringify(tws) === JSON.stringify([[false, 1, 2, 1, 1, 0, 0, 0], [false, 1, 2, 1, 1, 0, 0, 0], [true, 1, 2, 1, 0, 1, 0, 1], [true, 1, 1, 0, 0, 0, 1, 1]]),
         'TWO CARDS NAME ONE CONVERSATION: the second press waits for the first one\'s end and its ticks. Both refused: the job\'s grant stands as before, whatever each ticked; the second one done: its tick holds; the first one done: the second hears «already ended» and nothing is asked again', tws);
       ok(JSON.stringify(twx.map((x) => x.slice(0, 5))) === JSON.stringify([[true, 2, 2, 1, 1], [true, 2, 2, 1, 1]]), 'RED CONTROL (both at once, in a copy): both ends are refused and the grant stays, over a conversation nobody ended', twx);
+      // the first card said nothing of the job, the second ticked it, and the first one's end is done: the second's tick is the person's word all the same
+      const LOST = (s0) => anchored(s0, ' await ticksOfEnded(d.key); continue; }', ' continue; }', 'an-ended-rows-tick'), over = await twoCards('second alone', [null, true], [DONE_END, REFUSED_END]), overR = await twoCards('second alone red', [null, true], [DONE_END, REFUSED_END], LOST);
+      ok(JSON.stringify([over, overR]) === '[[true,1,1,0,0,0,1,1],[false,1,1,0,0,0,1,0]]', '…and the tick on the second card alone is stored over the conversation the first one ended, and said; RED (an ended row\'s ticks passed over, in a copy): the job stays off and nobody hears of it', [over, overR]);
+      // …one that cannot be stored over a conversation that ended is said by name: the card closes, there is nothing on it to press again
+      const JU = mk('ended unstored'), uw = world({ owners: { [JU.id]: 'claude:aaaa' }, setWakeGrants: wiringDoor }); uw.rows.set('claude:aaaa', raw('claude:aaaa')); await uw.store.propose({ targets: 'claude:aaaa', why: 'idle' }, { caller: CALLER, reach });
+      uw.rows.set('claude:aaaa', raw('claude:aaaa', { state: 'ended' })); st.landing = false; const ur = await press(uw, openProps(uw)[0], { terminate: ['claude:aaaa'], wakeTicks: [{ id: JU.id, grant: true }] }); st.landing = true; uw.stop();
+      ok(ur.ended.length === 1 && !ur.granted.length && !ur.failed.length && !ur.open && JU[G] !== true && uw.ended.length === 0 && ur.refused.map((x) => `${x.id === JU.id} ${x.refused}`).join() === 'true ticks_not_stored' && /already ended: Conv aaaa \(claude:aaaa\); what the person ticked for these jobs was not stored: \S+ \(\S+; ticks_not_stored\)/.test(uw.deliver.stashed.at(-1).text),
+        'A TICK THAT COULD NOT BE STORED OVER AN ENDED CONVERSATION is said, to the person and the proposer, never counted as given', { ur, told: uw.deliver.stashed.at(-1).text });
+      // the rows of one press: an earlier row's end takes its time, and a turn begun in a later one meanwhile is met
+      const later = async (mutate = null) => { let lw = null; lw = world({ memory: true, onEnd: (t) => { if (t.backendSessionId === 'aaaa') lw.rows.set('claude:bbbb', raw('claude:bbbb', { turn: 'running' })); } }, mutate);
+        for (const k of ['claude:aaaa', 'claude:bbbb']) lw.rows.set(k, raw(k)); await lw.store.propose({ targets: 'claude:aaaa,claude:bbbb', why: 'idle' }, { caller: CALLER, reach });
+        const r = await press(lw, openProps(lw)[0], { terminate: ['claude:aaaa', 'claude:bbbb'] }); lw.stop(); return [r.terminated.map((x) => x.key).join(), r.changed.map((x) => x.key).join(), lw.ended.length, r.open]; };
+      const lt = await later(), ltR = await later((s0) => anchored(s0, 'return l && l.key === key ? l : r; };', 'return r; };', 'the-list-alone'));
+      ok(JSON.stringify([lt, ltR]) === '[["claude:aaaa","claude:bbbb",1,true],["claude:aaaa,claude:bbbb","",2,false]]', 'A TURN BEGUN IN A LATER ROW while an earlier one was ended is not cut off: the row comes back as changed; RED (the list alone, read before both): it is ended', [lt, ltR]);
       // an end that THROWS is a failed one: said on its row, its ticks back, and the other rows of the press go on
       const broke = await backRun('broke', { grant: true, during: () => { throw new Error('made up'); } });
       ok(broke.same && broke.failed === 'failed' && broke.open && !broke.notBack.length && /the end failed: Conv aaaa \(claude:aaaa; failed: the end broke; terminate it again\)/.test(broke.told), 'AN END THAT THROWS is said as a failed one, its card stays open and its ticks go back', broke);
