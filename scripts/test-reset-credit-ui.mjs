@@ -183,7 +183,7 @@ console.log('\n§3 the route over the real engine');
     const s1 = { backend: 'codex', mode: 'chat', host: null, _webuiId: 'cx1', backendSessionId: 'thread-1', _accountId: poolId || A, name: 'cx-conv', stubSends: sends, _normalizer: { injectPeerCard: () => null }, _isStreaming: false, _turnState: 'idle', _lastPtyDataAt: Date.now(), ...(poolId ? { _heldPoolMember: A, _heldPoolOrigin: 'stamp' } : {}) };
     // verify r8 T0: THE READ BEFORE THE CONSUME, as the 2.369.202 wrapper does it — a verb with `readFirst:true` ⇒ ONE
     // reading pushed with the press's key (`beforeReset`; `stubBefore()` shapes it, `stubBeforeFails` = the read errors and
-    // the wrapper goes on to its consume), then the engine's `codex-reset-credit-go` (synchronous here: it is written
+    // the wrapper goes on to its consume: the kind from before r15989, that does not ask — §4b ⑧, §4e ⑨ are the one that does), then the engine's `codex-reset-credit-go` (synchronous here: it is written
     // inside recordCodexQuotaSignal) ⇒ go:true = the consume LEFT (`reset_credit_sent`), go:false = `reset_credit_result
     // {skipped, why}` and nothing sent. `goes` / `befores` = what the stub saw and pushed, for the scenarios' truths
     const goes = [], befores = []; let lastBefore = null;
@@ -1397,7 +1397,7 @@ console.log('\n§3 the route over the real engine');
       // verify r8 T0: the read-first seam as a PURE constant (false ⇒ the helper consumes on the CACHED count — the r3 LOW back)
       // and the engine's go written whatever the read said (the session path's window-moved / no-credits refusals gone)
       const fromRBP = 'function readBeforePress() { return true; }';
-      const fromGo = "  const go = judgeReadFirst(t, v, { readError: snap ? null : (readError || 'the read before the consume failed') });";
+      const fromGo = "  const go = judgeReadFirst(t, v, { readError: snap ? null : (readError || 'the read before the consume failed'), say: !asks });";
       ok('r8 T0 CONTROLS: the two patches hit the product source', gateOf(esrc4.includes(fromRBP)) && verdictOf(esrc4.includes(fromGo)));
       const engNoRBP = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrc4, fromRBP, 'function readBeforePress() { return false; }', "src/server/usage-pool-engine.js"), 'r8-norbp'));
       const engGoAlways = require(MUTRC.write('src/server/usage-pool-engine.js', editAnchor(esrc4, fromGo, '  const go = true; void judgeReadFirst;', "src/server/usage-pool-engine.js"), 'r8-goalways'));
@@ -1694,14 +1694,14 @@ console.log('\n§4d a press that straddles a restart, the two clocks, two conver
     jl(() => w2.eng.recordCodexQuotaSignal(w2.s1, { type: 'reset_credit_result', skipped: true, why: 'no-verdict', idempotencyKey: key, attempts: 0, sent: false, error: 'no verdict on the read before the consume within 25000ms — nothing sent' }));
     const out = { rec: rec(w2.tries()), block: RC.attemptBlock(w2.tries(), { now: Date.now() }), notices: w2.notices.slice(), charged: w2.charged(), said: J.slice(), pv: w2.call('GET', w2.A).body }; w2.killTimers(); return out; };
   { const r = await legSkip(engMod);
-    ok('§4d ② the wrapper\'s keyed `skipped` (sent:false) for the revived press settles it `skipped`: no floor (the dialog is free), the person told (the no-verdict words), the restart\'s charge said to stand', r.rec.outcome === 'skipped' && !r.rec.sent && r.block.code === null && !r.pv.code && gateOf(r.notices.some((n) => /got no verdict in time; nothing was spent/.test(n))) && gateOf(r.said.some((l) => /its word stands over the boot's guess; the restart's charge on the ledger stays/.test(l))) && r.charged === 1, JSON.stringify([r.rec, r.block.code, r.pv.code, r.notices]));
+    ok('§4d ② the wrapper\'s keyed `skipped` (sent:false) for the revived press settles it `skipped`: no floor (the dialog is free), the person told (VibeSpace did not answer in time), the restart\'s charge said to stand', r.rec.outcome === 'skipped' && !r.rec.sent && r.block.code === null && !r.pv.code && gateOf(r.notices.some((n) => /VibeSpace did not answer the conversation in time, so nothing was sent and no credit was used/.test(n))) && gateOf(r.said.some((l) => /its word stands over the boot's guess; the restart's charge on the ledger stays/.test(l))) && r.charged === 1, JSON.stringify([r.rec, r.block.code, r.pv.code, r.notices]));
     const c = await legSkip(engNoAccept);
     ok('§4d ② CONTROL (the acceptance removed — the r8 engine, the incident shape): the press ends unknown on a 10-min cooldown, the person told NOTHING', c.rec.outcome === 'unknown' && c.block.code === 'cooldown' && c.notices.length === 0, JSON.stringify([c.rec.outcome, c.block.code, c.notices])); }
-  // ① the two clocks: the wrapper gave up (no-verdict) before its push reached the engine (a stalled bridge) — the late push writes no go, re-opens nothing, charges nothing
+  // ① the two clocks: the wrapper gave up (no-verdict) before its push reached the engine (a stalled bridge) — the late push gets no yes, re-opens nothing, charges nothing
   { J.length = 0; const w = world(); w.s1.stubHold = true; press(w); const key = w.keyOf(0); const L0 = w.charged();
     jl(() => w.eng.recordCodexQuotaSignal(w.s1, { type: 'reset_credit_result', skipped: true, why: 'no-verdict', idempotencyKey: key, attempts: 0, sent: false }));
     w.s1.stubIgnoreGo = true; jl(() => { for (const e of w.held().splice(0)) e.deliver(); });
-    ok('§4d ① the engine side of the two clocks: a push arriving AFTER the wrapper\'s no-verdict writes no go, the attempt stays skipped, nothing charged (the wrapper side: §4b ④ drops a late go)', w.goes.length === 0 && w.tries().outcome === 'skipped' && w.charged() === L0 && w.notices.length === 1, JSON.stringify([w.goes, w.tries().outcome, w.notices.length])); w.killTimers(); }
+    ok('§4d ① the engine side of the two clocks: a push arriving AFTER the wrapper\'s no-verdict is told NO (closed), the attempt stays skipped, nothing charged (the wrapper side: §4b ④ drops a late go)', w.goes.map((g) => `${g.go} ${g.why}`).join() === 'false closed' && w.tries().outcome === 'skipped' && w.charged() === L0 && w.notices.length === 1, JSON.stringify([w.goes, w.tries().outcome, w.notices.length])); w.killTimers(); }
   // ④ two conversations on ONE account, two presses while the first reads: in_flight on the preview AND the POST; free after the first's skip; on the floor after its consume
   { J.length = 0; const w = world(); const s3 = w.addSession('cx3', w.A); w.s1.stubHold = true; s3.stubHold = true;
     const r1 = press(w); const pv3 = w.call('GET', w.A, { query: { sessionId: 'cx3' } }).body; const r3 = jl(() => w.call('POST', w.A, { body: { sessionId: 'cx3', expect: { resetsAtSec: pv3.resetsAtSec } } }));
@@ -1738,8 +1738,8 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
   const bootW = async (w, engine, over = {}) => { w.killTimers(); await sleep(600); return world({ engine, root: w.root, credits: null, acct: w.A, ...w.opts, ...over }); };
   const press = (w, sid = 'cx1') => { const pv = w.call('GET', w.A, { query: { sessionId: sid } }).body; return jl(() => w.call('POST', w.A, { body: { sessionId: sid, expect: { resetsAtSec: pv.resetsAtSec } } })); };
   const age = (t, ms) => { for (const k of ['at', 'sentAt', 'goAt', 'outcomeAt', 'revivedAt']) if (t[k]) t[k] -= ms; };
-  // ① TWO identical pushes for one revived press (a duplicated stream): before the send ⇒ two go:true for ONE key (the wrapper's one
-  //    waiter drops the second by name — §4b ④); after the send ⇒ nothing; ONE consume, charged once
+  // ① TWO identical pushes for one revived press (a duplicated stream): the first gets the yes, every later one «no, answered» (r15989: the
+  //    yes is given once), before the send and after it; ONE consume, charged once
   { J.length = 0; const w = world(); w.s1.stubHold = true; press(w); const key = w.keyOf(0); const held = w.held().splice(0);
     const w2 = await bootW(w, engMod); w2.s1.stubSends = false;
     jl(() => { for (const e of held) { e.deliver(w2.eng, w2.s1); e.deliver(w2.eng, w2.s1); } });
@@ -1747,7 +1747,7 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
     jl(() => w2.eng.recordCodexQuotaSignal(w2.s1, { type: 'reset_credit_sent', idempotencyKey: key, attempt: 1 }));
     jl(() => { for (const e of held) e.deliver(w2.eng, w2.s1); });
     jl(() => w2.eng.recordCodexQuotaSignal(w2.s1, { type: 'reset_credit_result', result: { outcome: 'reset' }, outcome: 'reset', idempotencyKey: key, attempts: 1 }));
-    ok('§4e ① the same keyed push twice before the send ⇒ two go:true for ONE key (the wrapper\'s single waiter takes one), a third push after the send writes no go ("sent already"); ONE consume, the restart\'s charge the only ledger line, the reset lands', goes1.length === 2 && gateOf(goes1.every((g) => g.go === true && g.idempotencyKey === key)) && w2.goes.length === 2 && w2.tries().outcome === 'reset' && w2.charged() === 1 && verdictOf(J.some((l) => /sent already/.test(l))), JSON.stringify([goes1.map((g) => g.go), w2.goes.length, w2.tries().outcome, w2.charged()]));
+    ok('§4e ① the same keyed push twice before the send ⇒ ONE yes, then «no, answered», a third push after the send the same ("sent already"); ONE consume, the restart\'s charge the only ledger line, the reset lands', goes1.map((g) => g.go).join() === 'true,false' && w2.goes.map((g) => `${g.go} ${g.why || ''}`).join('|') === 'true |false answered|false answered' && gateOf(w2.goes.every((g) => g.idempotencyKey === key)) && w2.tries().outcome === 'reset' && w2.charged() === 1 && verdictOf(J.some((l) => /sent already/.test(l))), JSON.stringify([goes1.map((g) => g.go), w2.goes.length, w2.tries().outcome, w2.charged()]));
     w2.killTimers(); }
   // ② a press SENT before the restart (its consume went out, the answer lost): revived unknown with its send a FACT — a replayed copy
   //    of its ORIGINAL push re-opens NOTHING (no go, the floor holds, a second press refused) and settles nothing: that read is OLDER than its go (r15736); its late answer lands
@@ -1767,7 +1767,7 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
     ok('§4e THE DOUBLE CHARGE (reproduced, money): the record is on disk `charged:true` WITH its send, so the boot over a sent-and-unanswered press charges nothing — one ledger line before and after the restart', r.diskCharged === true && r.L1 === 1 && r.L2 === 1, JSON.stringify([r.diskCharged, r.L1, r.L2]));
     r.w.killTimers(); }
   { const c = await legSent(engNoGuess);
-    ok('§4e ② CONTROL (the r9 predicate — `revivedAt` alone — and no go line): the replayed push RE-OPENS the sent record, its send WIPED, a second go to nobody, and the person is told of a silence after it (r15736: the second press is refused all the same, its go being on file — before that rule it was a SECOND KEY over a consume that went out)', gateOf(c.afterPush.reopened) && !c.afterPush.sent && c.goes.length === 1 && c.second.code === 429 && c.verbs === 0 && verdictOf(c.notices.some((n) => /told to send the request and said nothing more/.test(n))), JSON.stringify([c.afterPush, c.goes.length, c.second, c.verbs])); c.w.killTimers(); }
+    ok('§4e ② CONTROL (the r9 predicate — `revivedAt` alone — and no go line): the replayed push RE-OPENS the sent record, its send WIPED, an answer to nobody, and the person is told of a silence after it (r15736: the second press is refused all the same, its go being on file — before that rule it was a SECOND KEY over a consume that went out)', gateOf(c.afterPush.reopened) && !c.afterPush.sent && c.goes.length === 1 && c.second.code === 429 && c.verbs === 0 && verdictOf(c.notices.some((n) => /told to send the request and said nothing more/.test(n))), JSON.stringify([c.afterPush, c.goes.length, c.second, c.verbs])); c.w.killTimers(); }
   { const c = await legSent(engPersistFirst);
     ok('§4e DOUBLE CHARGE CONTROL (the persist moved back before the charge — the pre-r10 order): the file says charged:false at the send and the boot charges the SAME consume again — two ledger lines (the leg sees the rule)', c.diskCharged === false && c.L1 === 1 && c.L2 === 2, JSON.stringify([c.diskCharged, c.L1, c.L2])); c.w.killTimers(); }
   // ③ the clocks after a re-open: a press 9 min old revived (1 min of guessed floor left) → the push re-opens it: in_flight (the ack window
@@ -1779,13 +1779,13 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
     ok('§4e ③ revived 9 min old: cooldown with ~1 min left → re-opened: in_flight (≤ the ack window from now, `at` = now, `pressedAt` = the press 9 min ago) → sent: cooldown from the SEND (armedAt = sentAt, ~10 min on the dialog) — the floor follows the consume that went out, never the press', b0.code === 'cooldown' && b0.until - Date.now() < 70e3 && b1.code === 'in_flight' && Date.now() - t1.at < 5000 && Date.now() - t1.pressedAt > 8 * 60e3 && b2.code === 'cooldown' && b2.armedAt === t2.sentAt && b2.until - Date.now() > 9.5 * 60e3 && pv.code === 'cooldown' && Math.round(pv.cooldownUntilSec - Date.now() / 1000) > 9.5 * 60, JSON.stringify([b0.code, Math.round((b0.until - Date.now()) / 1000), b1.code, b2.code, Math.round((b2.until - Date.now()) / 60e3), pv.code]));
     ok('§4e ③ the re-open\'s journal line names the press\'s own instant (pressedAt is READ, not only persisted)', verdictOf(J.some((l) => /re-opened and judged now/.test(l) && /pressed 5\d\d s ago/.test(l))), JSON.stringify(J.filter((l) => /re-opened/.test(l)).map((l) => l.slice(0, 200))));
     w2.killTimers(); }
-  // ④ whose push: cx1's key delivered through ANOTHER conversation (cx3) on the account re-opens nothing and gets no go (by sid at the
+  // ④ whose push: cx1's key delivered through ANOTHER conversation (cx3) on the account re-opens nothing and gets no yes (by sid at the
   //    re-open); its reading still settles the account's unsettled record like any reading; the key's own conversation re-opens it
   { J.length = 0; const w = world(); w.s1.stubHold = true; press(w); const held = w.held().splice(0);
     const w2 = await bootW(w, engMod); const s3 = w2.addSession('cx3', w2.A);
-    jl(() => { for (const e of held) e.deliver(w2.eng, s3); }); const viaOther = rec(w2.tries()); const goes3 = s3.wrote.filter((x) => /"codex-reset-credit-go"/.test(x)).length;
+    jl(() => { for (const e of held) e.deliver(w2.eng, s3); }); const viaOther = rec(w2.tries()); const goes3 = s3.wrote.filter((x) => /"codex-reset-credit-go"/.test(x)).map((x) => `${JSON.parse(x).go} ${JSON.parse(x).why}`).join();
     jl(() => { for (const e of held) e.deliver(w2.eng, w2.s1); });
-    ok('§4e ④ a push carrying cx1\'s key through cx3 (same account): not re-opened (said: "came from another conversation"), no go to cx3 — its reading settles the unsettled record not-landed (any reading does); the same push through cx1 re-opens it and gets the go', !viaOther.reopened && viaOther.settled === 'not-landed' && goes3 === 0 && gateOf(J.some((l) => /came from another conversation \(cx1\) — not re-opened/.test(l))) && gateOf(rec(w2.tries()).reopened) && w2.goes.length === 1 && w2.goes[0].go === true, JSON.stringify([viaOther, goes3, rec(w2.tries()), w2.goes.length]));
+    ok('§4e ④ a push carrying cx1\'s key through cx3 (same account): not re-opened (said: "came from another conversation"), cx3 told NO (answered: the yes is its own conversation\'s) — its reading settles the unsettled record not-landed (any reading does); the same push through cx1 re-opens it and gets the go', !viaOther.reopened && viaOther.settled === 'not-landed' && goes3 === 'false answered' && gateOf(J.some((l) => /came from another conversation \(cx1\) — not re-opened/.test(l))) && gateOf(rec(w2.tries()).reopened) && w2.goes.map((g) => g.go).join() === 'false,true', JSON.stringify([viaOther, goes3, rec(w2.tries()), w2.goes.length]));
     w2.killTimers(); }
   // ⑤ the orphan: the conversation is never resumed after the restart — the record holds the floor (charged: it MAY have gone out), then is
   //    UNSETTLED; the HELPER's next press on the account is admitted over it, its read-first settles the orphan, the consume goes out
@@ -1828,9 +1828,9 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
   { const { spawn } = await import('node:child_process');
     const { stopWrapper, withoutVendorKeys } = await import('./scratch.mjs');
     const SD = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-rcui-r10-wrap-')); roots.push(SD); const STUB10 = writeStub(SD);
-    const runReal = async (w, tag, verb) => {
+    const runReal = async (w, tag, verb, { mode = 'answer' } = {}) => {
       const bd = path.join(w.root, 'data', 'session-buffers'); const d = path.join(SD, tag); fs.mkdirSync(d, { recursive: true }); const log = path.join(d, 'rpc.ndjson'); fs.writeFileSync(log, '');
-      const wr = spawn(process.execPath, [path.join(REPO, 'data/bin/codex-chat-wrapper.js'), path.join(bd, 'cx1.buf'), path.join(bd, 'cx1.json'), process.execPath, STUB10], { stdio: ['pipe', 'pipe', 'pipe'], cwd: d, env: { ...withoutVendorKeys(process.env), HOME: d, CODEX_HOME: path.join(d, 'no-codex-home'), CODEX_WEBUI_CWD: d, VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1', STUB_TABLE: path.join(REPO, 'scripts/fixtures/codex-app-server/0.159.3-methods.json'), STUB_LOG: log, STUB_MODE: 'answer', STUB_READ_COUNT: '3', STUB_READ_USED: '100', STUB_READ_RESETS_AT: process.env.STUB_READ_RESETS_AT || '', VIBESPACE_CODEX_RESET_GO_TIMEOUT_MS: '300' } });
+      const wr = spawn(process.execPath, [path.join(REPO, 'data/bin/codex-chat-wrapper.js'), path.join(bd, 'cx1.buf'), path.join(bd, 'cx1.json'), process.execPath, STUB10], { stdio: ['pipe', 'pipe', 'pipe'], cwd: d, env: { ...withoutVendorKeys(process.env), HOME: d, CODEX_HOME: path.join(d, 'no-codex-home'), CODEX_WEBUI_CWD: d, VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1', STUB_TABLE: path.join(REPO, 'scripts/fixtures/codex-app-server/0.159.3-methods.json'), STUB_LOG: log, STUB_MODE: mode, STUB_READ_COUNT: '3', STUB_READ_USED: '100', STUB_READ_RESETS_AT: process.env.STUB_READ_RESETS_AT || '', VIBESPACE_CODEX_RESET_GO_TIMEOUT_MS: '300' } });
       let out = ''; wr.stdout.on('data', (x) => { out += x; }); wr.stderr.on('data', () => { });
       const recs = () => out.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
       const rpc = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -1842,15 +1842,15 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
       await stopWrapper(wr);
       return { inFile, consumes: rpc().filter((r) => r.method === 'account/rateLimitResetCredit/consume').length };
     };
-    const legLost = async (engine, verbOf) => { J.length = 0; const w = world({ engine }); w.s1.stubHold = true; press(w); const key = w.keyOf(0);
-      const file = await runReal(w, 'lost-' + Math.random().toString(36).slice(2, 7), verbOf(key));
+    const legLost = async (engine, verbOf, how = {}) => { J.length = 0; const w = world({ engine }); w.s1.stubHold = true; press(w); const key = w.keyOf(0);
+      const file = await runReal(w, 'lost-' + Math.random().toString(36).slice(2, 7), verbOf(key), how);
       const w2 = await bootW(w, engine); const atBoot = { rec: rec(w2.tries()), block: block(w2).code, notices: w2.notices.length, L: w2.charged() };
       const fed = jl(() => w2.eng.catchUpResetCreditFromBuffer(w2.s1, 'cx1')); // what codex-events.js does at the attach (test-stdout-registry pins the call)
       const pv = w2.call('GET', w2.A).body;
       return { key, file, atBoot, fed, rec: rec(w2.tries()), block: block(w2).code, pv: pv.code || 'free', L: w2.charged(), notices: w2.notices.slice(), said: J.slice(), w: w2 }; };
     { const r = await legLost(engMod, (key) => ({ type: 'codex-reset-credit', idempotencyKey: key, readFirst: true }));
       ok('§4e ⑧ (A) the REAL wrapper, no server attached: its read-first push and its `skipped {no-verdict}` are in its buffer file, NO consume at the app-server; the boot revives the press unknown + charged on a cooldown, nothing said', JSON.stringify(r.file.inFile) === JSON.stringify(['rate_limits_updated:beforeReset', 'reset_credit_result:skipped']) && r.file.consumes === 0 && r.atBoot.rec.outcome === 'unknown' && gateOf(r.atBoot.rec.guessed) && r.atBoot.block === 'cooldown' && r.atBoot.notices === 0 && r.atBoot.L === 1, JSON.stringify([r.file, r.atBoot]));
-      ok('§4e ⑧ (A) the catch-up at the attach reads the file back: the push (answered before the restart) is NOT re-fed, the `skipped` settles the press `skipped` — the floor gone, the dialog free, the person told, the restart\'s charge the one ledger line (said to stand)', !!r.fed && JSON.stringify(r.fed.fed) === JSON.stringify(['reset_credit_result:skipped']) && r.fed.dropped.length === 1 && gateOf(/answered before the restart/.test(r.fed.dropped[0])) && r.rec.outcome === 'skipped' && !r.rec.sent && r.block === null && r.pv === 'free' && r.L === 1 && gateOf(r.notices.some((n) => /got no verdict in time; nothing was spent/.test(n))) && verdictOf(r.said.some((l) => /read back from its buffer file at the attach/.test(l))), JSON.stringify([r.fed, r.rec, r.block, r.pv, r.L, r.notices]));
+      ok('§4e ⑧ (A) the catch-up at the attach reads the file back: the push (answered before the restart) is NOT re-fed, the `skipped` settles the press `skipped` — the floor gone, the dialog free, the person told, the restart\'s charge the one ledger line (said to stand)', !!r.fed && JSON.stringify(r.fed.fed) === JSON.stringify(['reset_credit_result:skipped']) && r.fed.dropped.length === 1 && gateOf(/answered before the restart/.test(r.fed.dropped[0])) && r.rec.outcome === 'skipped' && !r.rec.sent && r.block === null && r.pv === 'free' && r.L === 1 && gateOf(r.notices.some((n) => /VibeSpace did not answer the conversation in time, so nothing was sent and no credit was used/.test(n))) && verdictOf(r.said.some((l) => /read back from its buffer file at the attach/.test(l))), JSON.stringify([r.fed, r.rec, r.block, r.pv, r.L, r.notices]));
       r.w.killTimers(); }
     { const r = await legLost(engMod, (key) => ({ type: 'codex-reset-credit', idempotencyKey: key }));
       ok('§4e ⑧ (B) a consume that went out and was ANSWERED during the downtime (sent, the post-reset read, `reset` — all in the file): the catch-up feeds the three at their own instants — the send is now a fact (the guess gone), the press LANDED, said; one ledger line', JSON.stringify(r.file.inFile) === JSON.stringify(['reset_credit_sent', 'rate_limits_updated:afterReset', 'reset_credit_result:reset']) && r.file.consumes === 1 && gateOf(r.atBoot.rec.guessed) && !!r.fed && r.fed.fed.length === 3 && r.rec.outcome === 'reset' && !r.rec.guessed && gateOf(r.rec.sent) && r.L === 1 && verdictOf(r.notices.some((n) => /reset credit consumed|did land/.test(n))), JSON.stringify([r.file, r.fed, r.rec, r.L, r.notices]));
@@ -1859,6 +1859,9 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
       ok('§4e ⑧ CONTROL (the catch-up removed — the r9 engine): the press stays unknown on a 10-min cooldown, the person told NOTHING — the incident shape for every restart longer than the wrapper\'s wait (the leg sees the rule)', c.fed === null && c.rec.outcome === 'unknown' && c.block === 'cooldown' && c.notices.length === 0, JSON.stringify([c.fed, c.rec.outcome, c.block, c.notices.length]));
       c.w.killTimers(); }
     // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE SHORT-READ LAW; this file is lane bl-accounts', and this ONE read
+    { const r = await legLost(engMod, (key) => ({ type: 'codex-reset-credit', idempotencyKey: key, readFirst: true, answers: true }), { mode: 'fail-read' });
+      ok('§4e ⑧ (C) (r15989) the REAL wrapper\'s read FAILS and no server is there to ask: it asks (`asks`), waits, sends NOTHING and leaves that on its file; the attach reads it back — the press ended, the dialog free and naming it (`notSent`), the person told', JSON.stringify(r.file.inFile) === JSON.stringify(['rate_limits_updated:beforeReset', 'reset_credit_result:skipped']) && r.file.consumes === 0 && r.rec.outcome === 'skipped' && r.pv === 'free' && !!(r.w.call('GET', r.w.A).body || {}).notSent && verdictOf(r.notices.some((n) => /VibeSpace did not answer the conversation in time, so nothing was sent and no credit was used/.test(n))), JSON.stringify([r.file, r.fed, r.rec, r.pv, r.notices]));
+      r.w.killTimers(); }
     // is the coordinator's named exception): the buffer file's tail read SHORT at the attach (its first record answered, then a zero
     // count) is «not read» — nothing fed, one line, the record as it was; the next attach reads the file again and settles it. RED
     // CONTROL: the release's read (its count unread) finds no answer in the bytes it did not read and RE-FEEDS the answered push as live
@@ -1894,6 +1897,35 @@ console.log('\n§4e the revived press — two pushes, a SENT press revived, the 
       J.length = 0; }   // the shared journal EMPTIED (as each of these legs starts it): their catch-ups wrote «read back from its buffer file» lines, and the leg below reads J for its own call
     // (§4e ⑧ the catch-up's source pins — MOVED to the fast scripts/test-reset-credit-ui-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
     { const w = world(); ok('§4e ⑧ a session with no open attempt costs no file read (null, no journal line)', jl(() => w.eng.catchUpResetCreditFromBuffer(w.s1, 'cx1')) === null && !J.some((l) => /buffer file/.test(l))); w.killTimers(); }
+  }
+  // ⑨ (r15989 (d), money) THE WHOLE ROAD, both ends real: the engine's verb lies UNREAD in the wrapper's input, «never sent» is said, the person presses again; the
+  //    wrapper wakes with both verbs, both its reads fail, and the two talk over the pipe — ONE request, the second press's
+  { const { spawn } = await import('node:child_process'); const { stopWrapper, withoutVendorKeys } = await import('./scratch.mjs');
+    const SD = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-rcui-wake-')); roots.push(SD); const STUB9 = writeStub(SD), WR = 'data/bin/codex-chat-wrapper.js';
+    const legWake = async (tag, { engine = engMod, wrapperFile = path.join(REPO, WR) } = {}) => {
+      const w = world({ engine, ackMs: 2500 }), d = path.join(SD, tag), log = path.join(d, 'rpc.ndjson'), unread = []; fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(log, '');
+      let child = null; w.s1.pty = { write: (x) => { if (child) child.stdin.write(String(x)); else unread.push(String(x)); } };
+      const verbsOf = () => unread.map((x) => JSON.parse(x)).filter((m) => m.type === 'codex-reset-credit'), rpc = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+      press(w); const never = await until(() => w.tries().outcome === 'not-sent', 9000), told = w.notices.filter((n) => /never sent the request/.test(n)).length;
+      const wr = spawn(process.execPath, [wrapperFile, path.join(d, 'cx1.buf'), path.join(d, 'cx1.json'), process.execPath, STUB9], { stdio: ['pipe', 'pipe', 'pipe'], cwd: d, env: { ...withoutVendorKeys(process.env), HOME: d, CODEX_HOME: path.join(d, 'no-codex-home'), CODEX_WEBUI_CWD: d, VIBESPACE_API: '', VIBESPACE_SESSION_TOKEN: '', VIBESPACE_SKIP_AGENT_HOOKS: '1', STUB_TABLE: path.join(REPO, 'scripts/fixtures/codex-app-server/0.159.3-methods.json'), STUB_LOG: log, STUB_MODE: 'fail-read' } });
+      let part = ''; const said = []; wr.stderr.on('data', () => { });
+      wr.stdout.on('data', (x) => { part += x; const ls = part.split('\n'); part = ls.pop(); for (const l of ls) { let m = null; try { m = JSON.parse(l); } catch { m = null; } const p = m && m.type === 'event_msg' && m.payload; if (p && p.idempotencyKey) { said.push(p); jl(() => w.eng.recordCodexQuotaSignal(w.s1, p)); } } });
+      try {
+        const booted = await until(() => rpc().some((r) => r.method === 'thread/queue/list'), 8000);
+        const second = press(w); const keys = verbsOf().map((m) => m.idempotencyKey);
+        child = wr; wr.stdin.write(unread.join(''));   // it wakes: both verbs, in their order
+        await until(() => said.filter((p) => p.type === 'reset_credit_result').length === 2, 8000);
+        const went = rpc().filter((r) => r.method === 'account/rateLimitResetCredit/consume').map((r) => r.params.idempotencyKey);
+        return { booted, never, told, second: second.code, keys: new Set(keys).size, went: went.map((k) => keys.indexOf(k) + 1).sort().join(), results: said.filter((p) => p.type === 'reset_credit_result').map((p) => `${keys.indexOf(p.idempotencyKey) + 1} ${p.skipped ? p.why : p.outcome}`).sort().join('|'), end: w.tries().outcome, sentSaid: w.notices.filter((n) => /it was sent on the count the dialog showed/.test(n)).length };
+      } finally { child = null; await stopWrapper(wr); w.killTimers(); }
+    };
+    const r = await legWake('real');
+    ok('§4e ⑨ the verb unread, «never sent» said, a second press, the wrapper wakes and both its reads fail: ONE request at the app-server — the second press\'s; the first is told «closed» and sends nothing, the person hears of the one that went', gateOf(r.booted) && gateOf(r.never) && r.told === 1 && r.second === 200 && r.keys === 2 && r.went === '2' && r.results === '1 closed|2 reset' && r.end === 'reset' && r.sentSaid === 1, JSON.stringify(r));
+    const V_NOW = '...(rf ? { readFirst: true, answers: true } : {})', wsrc = read(WR), A_NOW = '      const asks = !readErr || msg.answers === true;\n';
+    const o = await legWake('ctl-hub', { engine: require(MUTRC.write(ENG_F, editAnchor(esrc10, V_NOW, '...(rf ? { readFirst: true } : {})', ENG_F), 'r15989-hub-silent')) });
+    ok('§4e ⑨ RED CONTROL (the verb does not say that this hub answers, as before): the wrapper asks nobody after a failed read — TWO requests, two credits', gateOf(o.booted) && o.keys === 2 && o.went === '1,2', JSON.stringify(o));
+    const x = await legWake('ctl-wrapper', { wrapperFile: MUTRC.write(WR, editAnchor(wsrc, A_NOW, '      const asks = !readErr;\n', WR), 'r15989-wrapper-silent') });
+    ok('§4e ⑨ RED CONTROL (a wrapper that does not ask after a failed read, as before): the same two', gateOf(x.booted) && x.keys === 2 && x.went === '1,2', JSON.stringify(x));
   }
 }
 
@@ -1965,13 +1997,13 @@ console.log('\n§4b the session path reads first on the REAL wrapper (stub app-s
   } });
   { const res = b.events('reset_credit_result')[0] || {};
     ok('§4b ② go:false ⇒ NO consume at the app-server, the result says skipped with the engine\'s why, sent:false', res.skipped === true && res.why === 'window-moved' && res.sent === false && res.attempts === 0 && res.idempotencyKey === 'k-rf-0002' && !b.rpc().some((r) => r.method === 'account/rateLimitResetCredit/consume'), JSON.stringify([res, b.rpc().map((r) => r.method)])); }
-  // ③ the read fails ⇒ the consume goes out at once on the count shown (no go awaited), the failure pushed as its own shape
+  // ③ the read fails and the server's verb does not say that it answers that (one from before r15989) ⇒ the consume goes out at once on the count shown, the failure pushed without an ask
   const f = await runWrapper('readfail', { mode: 'fail-read', drive: async (c) => {
     c.send({ type: 'codex-reset-credit', idempotencyKey: 'k-rf-0003', readFirst: true });
     await c.until(() => c.events('reset_credit_result').length > 0);
   } });
   { const err = f.events('rate_limits_updated').find((e) => e.beforeReset === true) || {}; const res = f.events('reset_credit_result')[0] || {};
-    ok('§4b ③ a FAILED read before the consume is pushed as {error, beforeReset, idempotencyKey} and the consume still goes out with no go awaited — the answer is reset', typeof err.error === 'string' && err.idempotencyKey === 'k-rf-0003' && res.outcome === 'reset' && f.rpc().filter((r) => r.method === 'account/rateLimitResetCredit/consume').length === 1 && f.rpc().filter((r) => r.method === 'account/rateLimits/read' && r.id < idOf(f, 'account/rateLimitResetCredit/consume', 0)).length === 2, JSON.stringify([err.error, res.outcome, f.rpc().map((r) => r.method)])); }
+    ok('§4b ③ a FAILED read before the consume is pushed as {error, beforeReset, idempotencyKey} and under a server that does not say it `answers`, the consume still goes out with no go awaited and nothing is asked — the answer is reset', typeof err.error === 'string' && err.asks === undefined && err.idempotencyKey === 'k-rf-0003' && res.outcome === 'reset' && f.rpc().filter((r) => r.method === 'account/rateLimitResetCredit/consume').length === 1 && f.rpc().filter((r) => r.method === 'account/rateLimits/read' && r.id < idOf(f, 'account/rateLimitResetCredit/consume', 0)).length === 2, JSON.stringify([err.error, res.outcome, f.rpc().map((r) => r.method)])); }
   // ④ no verdict within the wait ⇒ no consume, said (a press nobody judged never spends)
   const t = await runWrapper('noverdict', { env: { VIBESPACE_CODEX_RESET_GO_TIMEOUT_MS: '300' }, drive: async (c) => {
     c.send({ type: 'codex-reset-credit', idempotencyKey: 'k-rf-0004', readFirst: true });
@@ -2009,6 +2041,18 @@ console.log('\n§4b the session path reads first on the REAL wrapper (stub app-s
     const wsrc = read(WRAPPER), fromL = '      if (lateMs > RESET_CREDIT_LATE_MS) {'; ok('§4b ⑦ CONTROL: the patch hits the wrapper source', verdictOf(wsrc.includes(fromL)));
     const x = await lateFail('latefail-ctl', MUTRC.write(WRAPPER, wsrc.replace(fromL, '      if (false) {'), 'r15968-wrapper-nominute'));
     ok('§4b ⑦ RED CONTROL (no minute, as before): the late failed read SENDS — a second credit beside the press the person made again', consumes(x) === 1 && x.events('reset_credit_sent').length === 1, JSON.stringify([x.events('reset_credit_result'), x.rpc().map((r) => r.method)])); }
+  // ⑧ (r15989) A READ THAT FAILS ASKS TOO, when the server's verb says it `answers`: no consume before the yes, none after a no, none where nobody answers
+  { const consumes = (c) => c.rpc().filter((r) => r.method === 'account/rateLimitResetCredit/consume').length;
+    const askRun = (tag, go, { wrapperFile = null, wait = 8000 } = {}) => runWrapper(tag, { ...(wrapperFile ? { wrapperFile } : {}), mode: 'fail-read', env: go ? {} : { VIBESPACE_CODEX_RESET_GO_TIMEOUT_MS: '300' }, drive: async (c) => {
+      c.send({ type: 'codex-reset-credit', idempotencyKey: 'k-rf-0009', readFirst: true, answers: true });
+      await c.until(() => c.events('rate_limits_updated').some((e) => e.beforeReset === true)); if (go) { await sleep(250); c.early = consumes(c); c.send({ type: 'codex-reset-credit-go', idempotencyKey: 'k-rf-0009', ...go }); }
+      await c.until(() => c.events('reset_credit_result').length > 0, wait); await sleep(200); } });
+    const y = await askRun('ask-yes', { go: true }), n = await askRun('ask-no', { go: false, why: 'closed' }), q = await askRun('ask-nobody', null), last = (c) => c.events('reset_credit_result')[0] || {}, asked = (c) => c.events('rate_limits_updated').some((e) => e.beforeReset === true && e.asks === true && typeof e.error === 'string' && e.idempotencyKey === 'k-rf-0009');
+    ok('§4b ⑧ the failure is pushed with its ask (`asks`), and NO consume goes out until the yes; then one, answered', gateOf(y.booted) && asked(y) && y.early === 0 && consumes(y) === 1 && last(y).outcome === 'reset', JSON.stringify([y.early, last(y), y.rpc().map((r) => r.method)]));
+    ok('§4b ⑧ a no («closed») ⇒ no consume, said as skipped with that why, sent:false', gateOf(n.booted) && asked(n) && consumes(n) === 0 && last(n).skipped === true && last(n).why === 'closed' && last(n).sent === false, JSON.stringify([last(n), n.rpc().map((r) => r.method)]));
+    ok('§4b ⑧ nobody answers within the wait ⇒ no consume, skipped / no-verdict, sent:false', gateOf(q.booted) && asked(q) && consumes(q) === 0 && last(q).skipped === true && last(q).why === 'no-verdict' && last(q).sent === false, JSON.stringify([last(q), q.rpc().map((r) => r.method)]));
+    const x = await askRun('ask-ctl', { go: false, why: 'closed' }, { wrapperFile: MUTRC.write(WRAPPER, editAnchor(read(WRAPPER), '      const asks = !readErr || msg.answers === true;\n', '      const asks = !readErr;\n', WRAPPER), 'r15989-wrapper-noask') });
+    ok('§4b ⑧ RED CONTROL (a wrapper that does not ask after a failed read, as before): it sends before anybody answered', consumes(x) === 1 && x.early === 1, JSON.stringify([x.early, last(x), x.rpc().map((r) => r.method)])); }
   // no stub outlives its wrapper
   { const live = () => fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).filter((d) => { try { return fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').includes(WSTUB); } catch { return false; } });
     const t0 = Date.now(); while (live().length && Date.now() - t0 < 3000) await sleep(50);

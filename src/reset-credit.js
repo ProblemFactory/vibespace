@@ -318,6 +318,8 @@ function dialogModel(p, { nowSec = Math.floor(Date.now() / 1000), fmtTime = isoM
   // credit is used through a short-lived codex helper process — said, never a greyed button
   const hp = helperLine(pv);
   if (hp) lines.push(hp);
+  const ns = notSentLine(pv, { fmtTime });   // (r15989 (b)) the last press never left
+  if (ns) lines.push(ns);
   // THE UNKNOWN CONSUME (verify r1): an earlier request on this account went out and was never answered — it
   // may have spent a credit. The press READS the account first (the helper's own read, or the conversation's)
   // and spends a credit only if that one never landed; said here, never a greyed button
@@ -400,6 +402,20 @@ function lapsedLine(pv, { fmtTime = isoMinute } = {}) {
   return since
     ? { key: i18nKey('A reset credit sent at {time} was never answered and no reading settled it; the limit it was for has reset since. The count shown may be one high.'), params: { time: fmtTime(since) } }
     : { key: i18nKey('A reset credit sent earlier was never answered and no reading settled it; the limit it was for has reset since. The count shown may be one high.'), params: {} };
+}
+/** THE LAST PRESS NEVER LEFT (2026-12-23, 主开发 r15989 (b)): → {atSec} | null for the newest attempt of an account. A person's press that ended
+ *  with nothing sent, whoever could not answer whom — its notice may have found no page open (a restart), so the next dialog says it.
+ *  A day at most; a refusal by what the read SAID (the window moved, no credits, an earlier request) has its own words and is not one */
+const NOT_SENT_WHYS = Object.freeze(['no-verdict', 'closed', 'read-late', 'go-unwritten']);
+function notSentOf(t, { now = Date.now(), keepMs = 24 * 3600e3 } = {}) {
+  if (!t || typeof t !== 'object' || t.origin !== 'user' || num(t.sentAt)) return null;
+  if (!(t.outcome === 'not-sent' || (t.outcome === 'skipped' && NOT_SENT_WHYS.includes(t.skipWhy)))) return null;
+  const at = num(t.pressedAt) || num(t.at);
+  return at && now - at < keepMs ? { atSec: Math.floor(at / 1000) } : null;
+}
+function notSentLine(pv, { fmtTime = isoMinute } = {}) {
+  const at = pv && !pv.code && pv.notSent && typeof pv.notSent === 'object' ? num(pv.notSent.atSec) : null;
+  return at ? { key: i18nKey('The last press, at {time}, was never sent — it used no credit. You can press again.'), params: { time: fmtTime(at) } } : null;
 }
 
 // ── WHEN AN ATTEMPT ARMS THE TEN-MINUTE FLOOR (lane reset-path, 2026-10-01) ────
@@ -833,6 +849,7 @@ function attemptStep(t0, ev, opts = {}) {
         // (r15968 (b)) …and a reading that had judged the GUESS, taken before this word, judged nothing: with no real answer the attempt is unsettled again
         if (x.settled && UNSETTLED_OUTCOMES.includes(ans.outcome) && now >= (num(x.settled.at) || 0)) x.settled = null;
       }
+      if (ans.outcome === 'skipped' && ans.why === 'answered') break; // (r15989) a second asker's «nothing sent»: the yes went to another, whose attempt this is
       if (ans.outcome === 'skipped' && (x.outcome || x.sentAt) && !(x.outcome === 'unknown' && x.sentGuessed && x.readFirst === true)) break; // (r15968) «nothing sent» over a send on file, or over an attempt that ended, changes nothing (the engine: said in the journal alone)
       if (!ans.sent) release(x);
       if (!ans.sent && ans.outcome === 'skipped' && x.outcome === 'unknown' && x.sentGuessed) { x.sentAt = 0; x.sentGuessed = false; x.settled = null; } // verify r9 ②: the wrapper's word (nothing sent) over a boot's guess (r15736: or over the silence's after a go) — verify r10: only while the SEND is the guess (a sent record's `skipped` is nobody's)
@@ -911,7 +928,7 @@ module.exports = {
   dialogModel, refusalLine, rosterResetOffer, // p2: the ONE confirm dialog's sentences + the roster chip (client, DOM-free)
   // lane reset-path: when an attempt arms the floor (only a consume that went out), the auto rung's one-try-per-event bound, the helper path's words
   RESET_CREDIT_FLOOR_MS, RESET_CREDIT_ACK_MS, ATTEMPT_OUTCOMES, FLOOR_OUTCOMES, VENDOR_OUTCOMES,
-  creditAnswerOf, outcomeArmsFloor, attemptBlock, rungBlockUntil, helperLine,
+  notSentOf, creditAnswerOf, outcomeArmsFloor, attemptBlock, rungBlockUntil, helperLine,
   // verify r1: the unknown consume — unsettled after the floor until a reading says whether it landed
   UNSETTLED_OUTCOMES, isUnsettled, unsettledInChain, priorForPress, armedByClock, goneFrom, settleByReading, unsettledLine,
   // verify r2: the lapse (the wall it was for is gone), the clock grace, the untold attempt's line

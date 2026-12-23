@@ -607,9 +607,9 @@ const RESET_CREDIT_CONSUME_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPAC
 const RESET_CREDIT_GO_TIMEOUT_MS = Math.max(50, Number(process.env.VIBESPACE_CODEX_RESET_GO_TIMEOUT_MS) || 25000);
 // THE MINUTE OF A PRESS THAT READS FIRST (2026-12-23, 主开发 r15968 — money): a read fails within 20 s and a verdict is waited for 25 s, so
 // a wrapper that comes to its consume later than this STOOD on the way (its process, its own record file's disk). By then the server may
-// have said «never sent, nothing was spent» and the person pressed again: a read that failed asks nobody, and sent now it is a SECOND
-// credit. So it sends nothing and says so (`skipped`, why `read-late`). This process's own clock, both of its hands (a machine that slept
-// moves one of them); a suite shortens it
+// have said «never sent, nothing was spent» and the person pressed again: sent now it is a SECOND credit. So it sends nothing and says so
+// (`skipped`, why `read-late`). The belt under the server's own yes (r15989), and the whole rule where an older server is not asked after a
+// failed read. This process's own clock, both of its hands (a machine that slept moves one of them); a suite shortens it
 const RESET_CREDIT_LATE_MS = Math.max(50, Number(process.env.VIBESPACE_CODEX_RESET_LATE_MS) || 60000);
 const resetCreditGoWaiters = new Map(); // idempotencyKey → resolve({go, why})
 // timeoutMs null (r12881 law 1): NO DEADLINE OF OURS — the ask is answered by the app-server, or ended by its exit / a person's cancel
@@ -4218,9 +4218,10 @@ async function handleInput(msg) {
     // account/rateLimits/read first; its answer is pushed with the press's key and the server judges it (the same table
     // as the helper's read-first — the window the dialog showed, the earlier attempts, the count) and answers
     // `codex-reset-credit-go`. go:false ⇒ nothing is sent, said back as `skipped`; no verdict within the wait ⇒ the same
-    // (a press nobody judged never spends). A read that FAILS is pushed as its error and the consume still goes out on
-    // the count the dialog showed — a failed read never blocks a person's press (the server says it happened).
-    // …both within a minute of the verb: later than that nothing is sent (RESET_CREDIT_LATE_MS, r15968).
+    // (a press nobody judged never spends). A read that FAILS is pushed as its error, and the server is asked the same way when
+    // the verb says it answers that (`answers`, r15989): this wrapper cannot know how long the verb lay unread in its input, and
+    // the server may have closed the press meanwhile. A server that does not say so (an older one) is not waited for: the
+    // consume goes out on the count the dialog showed. All of it within a minute of the verb (RESET_CREDIT_LATE_MS, r15968).
     if (msg.readFirst === true) {
       const tookAt = Date.now(), tookTick = performance.now();
       let rl0 = null, rc0 = null, readErr = null;
@@ -4230,10 +4231,13 @@ async function handleInput(msg) {
         rc0 = r0?.rateLimitResetCredits || r0?.rate_limit_reset_credits || null;
         if (!rl0) readErr = 'no rateLimits in the read before the consume';
       } catch (e0) { readErr = String((e0 && e0.message) || e0); }
-      if (readErr) emitTaskEvent('rate_limits_updated', { error: readErr, onDemand: true, beforeReset: true, idempotencyKey });
+      const asks = !readErr || msg.answers === true;
+      if (readErr) emitTaskEvent('rate_limits_updated', { error: readErr, onDemand: true, beforeReset: true, idempotencyKey, ...(asks ? { asks: true } : {}) });
       else {
         meta.rateLimits = rl0; meta.rateLimitsFetchedAt = Date.now(); if (rc0) meta.rateLimitResetCredits = rc0; scheduleMeta();
         emitTaskEvent('rate_limits_updated', { rateLimits: rl0, resetCredits: rc0, onDemand: true, beforeReset: true, idempotencyKey });
+      }
+      if (asks) {
         const verdict = await new Promise((resolve) => {
           const timer = setTimeout(() => { resetCreditGoWaiters.delete(idempotencyKey); resolve({ go: false, why: 'no-verdict' }); }, RESET_CREDIT_GO_TIMEOUT_MS);
           resetCreditGoWaiters.set(idempotencyKey, (v) => { clearTimeout(timer); resetCreditGoWaiters.delete(idempotencyKey); resolve(v); });
