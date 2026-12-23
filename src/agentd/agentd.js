@@ -265,6 +265,7 @@ const fs = require('fs');
 // scan on its own loop — the exact stall the child exists to prevent.
 const os = require('os');
 const path = require('path');
+const { tunnelEnd } = require('./tunnel-end.js');   // 主开发 r15990 A: a tunnel's socket and its channel, one rule at both ends
 const DFILE = require('./durable-file.js');   // B-93e7: THE device's one door for its own files — a name only after ONE sync of its temp
 const { extractTailIds, pidLooksClaude, interpretDiscoveryLines, synthesizeDiscoveryLines, titleLinesOf, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pickLockFiles, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES } = require('./../discovery-facts.js');
 const machineProbes = require('./../machine-probes.js');
@@ -1995,7 +1996,15 @@ setTimeout(() => { try { pipeSessions.sweep(); } catch { } sweepSettings(); }, 3
 // re-owns it with the SAME port, so a remote rclone mount pointing at the
 // port heals without remounting. Loopback bind only — never a general proxy.
 const reverseListeners = new Map(); // port → { server, owner: mux|null, disownedAt?: ms }
-let pushChanSeq = 0x40000000;
+const PUSH_CHAN0 = 0x40000000;
+let pushChanSeq = PUSH_CHAN0;
+
+/** a tunnel's socket on this machine and its channel (主开发 r15990 A: src/agentd/tunnel-end.js, the hub's own door runs the same). It stays in
+ *  the link's map as long as its channel lives: the link's death ends it, but for one that is only given the rest of what the hub sent whole */
+function tunnelSocket(mux, chans, chan, t) {
+  t._vsTunnel = tunnelEnd(mux, chan, t, () => { chans.delete(chan); try { mux.control({ op: 'tcp-close', chan }); } catch { } });
+  chans.set(chan, t);
+}
 
 // Reap listeners that were DISOWNED (link dropped) and never re-owned within a
 // grace window — covers the mount-removed-while-device-offline case where the
@@ -2022,10 +2031,8 @@ function reverseListen(mux, msg) {
     const owner = L && L.owner;
     if (!owner || owner._dead) { tsock.destroy(); return; }
     const chan = pushChanSeq++;
-    owner._tcpChans.set(chan, tsock);
     owner.control({ op: 'tcp-accept', port: srv._vsPort, chan }); // MUST precede any data frames
-    tsock.on('data', (d) => { try { if (!owner.data(chan, d)) tsock.pause(); } catch { } });
-    tsock.on('close', () => { owner._tcpChans.delete(chan); try { owner.control({ op: 'tcp-close', chan }); } catch { } });
+    tunnelSocket(owner, owner._tcpChans, chan, tsock);
     tsock.on('error', () => { });
   });
   srv.on('error', (e) => { try { mux.control({ op: 'listen-open', id: msg.id, error: e.message }); } catch { } });
@@ -3519,10 +3526,8 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           tsock.setNoDelay(true); // the picture's input hop (VNC / xpra): a small write never waits ~40 ms for the server's delayed ACK
           const chanT = msg.chan;
           tsock.on('connect', () => mux.control({ op: 'tcp-open', id: msg.id, chan: chanT }));
-          tsock.on('data', (d) => { try { if (!mux.data(chanT, d)) tsock.pause(); } catch { } });
-          tsock.on('close', () => { tcpChans.delete(chanT); mux.control({ op: 'tcp-close', chan: chanT }); });
-          tsock.on('error', (e) => { tcpChans.delete(chanT); mux.control({ op: 'tcp-open', id: msg.id, chan: chanT, error: e.message }); });
-          tcpChans.set(chanT, tsock);
+          tunnelSocket(mux, tcpChans, chanT, tsock);
+          tsock.on('error', (e) => { mux.control({ op: 'tcp-open', id: msg.id, chan: chanT, error: e.message }); });   // its 'close' follows, and ends the channel
         } catch (e) { mux.control({ op: 'tcp-open', id: msg.id, chan: msg.chan, error: e.message }); }
         return;
       }
@@ -3604,26 +3609,20 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       if (pipeSessions.writeStdin(mux, chan, buf)) { mux.credit(chan, buf.length); return; }
       if (wsData(chan, buf)) return; // lane exit-transfer: a push's bytes (credited as the disk takes them)
       const t = tcpChans.get(chan);
-      if (t) {
-        // credit only after the socket drains — otherwise a fast peer piles a
-        // whole file transfer into node memory (backpressure, both tcp paths)
-        let ok = false; try { ok = t.write(buf); } catch { }
-        if (ok) mux.credit(chan, buf.length);
-        else t.once('drain', () => { try { mux.credit(chan, buf.length); } catch { } });
-      }
+      if (t) t._vsTunnel.take(buf);
     },
     onClose(chan) {
       // peer half-closed a byte channel — tear down the matching local socket; B-beaf (3): or end a pipe session's TAIL on
       // that channel (the hub's attach client left — an older hub never sends it, an older daemon ignores it: no capability)
       if (pipeSessions.detach(mux, chan)) return;
       const t = tcpChans.get(chan);
-      if (t) { tcpChans.delete(chan); try { t.destroy(); } catch { } }
+      if (t) { tcpChans.delete(chan); t._vsTunnel.left(chan >= PUSH_CHAN0); }   // the hub's own door has ended: a program of this machine is given the rest (the hub counts it until our tcp-close); a forward's caller left: at once
       try { mux.forget(chan); } catch { }   // cs M1: the channel's send state goes with it
     },
     onWritable(chan) {
       try { pipeSessions.writable(mux, chan); } catch { }               // B-beaf: a held pipe pump reads again
       try { sessions.get(chan)?.out?.writable(); } catch { }           // B-beaf: a held pty resumes
-      try { tcpChans.get(chan)?.resume?.(); } catch { }
+      try { tcpChans.get(chan)?._vsTunnel.writable(); } catch { }
       try { const r = streamChans.get(chan); if (r && !r.sink) r.child.stdout.resume(); } catch { }
       const w = writableWaiters.get(chan);
       if (w) { writableWaiters.delete(chan); for (const f of w) { try { f(); } catch { } } }
@@ -3640,7 +3639,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // underlying dtach session keeps running for the next connect.
       for (const { proc } of sessions.values()) { try { proc.kill(); } catch { } }
       sessions.clear();
-      for (const t of tcpChans.values()) { try { t.destroy(); } catch { } }
+      for (const t of [...tcpChans.values()]) t._vsTunnel.left(false);
       tcpChans.clear();
       // disown (NOT close) reverse listeners: the port stays bound so a
       // reconnecting server re-owns it and remote mounts heal in place. Stamp

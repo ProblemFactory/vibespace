@@ -15,6 +15,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { Mux, PROTO_VERSION, INITIAL_WINDOW } = require('./mux.js');
+const { tunnelEnd } = require('./tunnel-end.js');
 const { daemonEnv, serviceEnv, SSH_ENV_KEEP } = require('../agent-env.js');
 const DA = require('../device-acts.js'); // lane device-act-audit: the op layers + `by` + THE audit line (PURE)
 const AC = require('./answer-caps.js'); // lane lg-remote-hardening (B-7f0b D8): the line's bound and each op's answer cap, one PURE table
@@ -2542,7 +2543,7 @@ class DeviceManager {
     // device's LAN (a user-driven forward to another internal machine)
     try { await this._request({ op: 'tcp-connect', port, chan, ...(host && host !== '127.0.0.1' ? { host } : {}), by }); } // lane device-act-audit: another LAN host = an act (`by`); the loopback = a read
     catch (e) { if (e && (e.code === 'hub_act_denied' || e.code === 'ask_expired' || e.code === 'ask_unfiled')) conn.sessions.delete(chan); throw e; } // lane hub-act-ask: refused ⇒ no channel kept
-    handle.write = (b) => conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(b));
+    handle.write = (b) => !conn.sessions.has(chan) || conn.mux.data(chan, Buffer.isBuffer(b) ? b : Buffer.from(b));   // the channel has ended: a write would make its send state anew, a queue nobody grants
     handle.close = () => { conn.sessions.delete(chan); conn.mux.closeChan(chan); };
     return handle;
   }
@@ -2589,18 +2590,16 @@ class DeviceManager {
     let sock;
     try { sock = mkLocal(); } catch { return reject(); }
     const { mux, sessions } = conn;
-    sessions.set(m.chan, {
+    // 主开发 r15990 A: the rule of its end is the agent's own (src/agentd/tunnel-end.js). The program's end comes as tcp-close, which took this entry: our door
+    // is given the rest, with the link or without it. Our door's end: an entry stands until the agent's own tcp-close, the program still being given
+    // the rest from the agent's memory (_holdsLive: an update of that agent waits for it)
+    const chan = m.chan; let ended = false;
+    const t = tunnelEnd(mux, chan, sock, () => { if (ended) return; sessions.set(chan, {}); try { mux.closeChan(chan); } catch { } });
+    sessions.set(chan, {
       manualCredit: true, // credit as the local socket truly drains
-      onData: (b) => {
-        let ok = false; try { ok = sock.write(b); } catch { }
-        if (ok) mux.credit(m.chan, b.length);
-        else sock.once('drain', () => { try { mux.credit(m.chan, b.length); } catch { } });
-      },
-      onClose: () => { try { sock.destroy(); } catch { } },
-      onWritable: () => { try { sock.resume(); } catch { } },
+      onData: t.take, onWritable: t.writable,
+      onClose: () => { ended = true; t.left(!mux._dead); },
     });
-    sock.on('data', (d) => { try { if (!mux.data(m.chan, d)) sock.pause(); } catch { } });
-    sock.on('close', () => { if (sessions.delete(m.chan)) { try { mux.closeChan(m.chan); } catch { } } });
     sock.on('error', () => { });
   }
 

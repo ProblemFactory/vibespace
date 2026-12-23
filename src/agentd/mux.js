@@ -58,7 +58,8 @@ function encodeFrame(type, chan, payload = Buffer.alloc(0)) {
  * THE CLOSE (`closeAfterQueue`, OPT-IN — 主开发 2026-11-17, the acceptance of piece 1): set ONLY by the interface's link and
  * an inner link, where a CLOSE is a half-close that must leave after the channel's own queued bytes. Without it closeChan is
  * the release's: the CLOSE at once, then the channel forgotten (the queue it drops is bytes the device agent throws away
- * once its socket is gone) — today's device link never holds a close behind a credit its far socket may never send. NOT
+ * once its socket is gone) — today's device link never holds a close behind a credit its far socket may never send (a tunnel's
+ * socket that ends in order waits for its own queue before it asks for the close: src/agentd/tunnel-end.js). NOT
  * keyed on `emitsDrain`: the socket-shaped channel (chan-socket.js) rides a net-socket link and needs the queued close.
  */
 class Mux {
