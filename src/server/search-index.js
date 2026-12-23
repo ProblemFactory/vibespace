@@ -201,10 +201,10 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const presentFileOf = (c) => { try { const st = require('../harnesses').get(c.backend).store; return st && typeof st.presentFile === 'function' ? st.presentFile(c.sid) : null; } catch { return null; } };
   const whoWrote = (m) => { const v = AN.personRow(m); return v.person ? null : v.why; };
   /** THE ONE BUILDER of a card's row (the walk's and the re-key fallback's, 主开发 r11151 T7) */
-  const rowOf = (m, body) => ({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.peerGroup ? { peerGroup: { id: m.peerGroup.id } } : m.originKind === 'peer-message' ? { peerCard: true } : {}), ...(m.role === 'user' ? { who: whoWrote(m) } : {}) });
+  const rowOf = (m, body) => ({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.peerGroup ? { peerGroup: { id: m.peerGroup.id } } : m.originKind === 'peer-message' ? { peerCard: true } : {}), ...(m.role === 'user' ? { who: whoWrote(m) } : {}), ...(m.ownNotice === true ? { alone: true } : {}) });   // alone: no record of the file is this card's (src/notice-ring.js, its first law)
   /** a card id's record part (`<prefix>:<record part>`), as the index keeps it */
   const nameOf = (id) => { const s = String(id || ''), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
-  /** row B-8685: the hash ids a live conversation's cards still hold (a typed message the CLI has not written yet), and, each with its moment, the names of its cards of no record that say what was said to the agent (主开发 r16354) — never healed away */
+  /** row B-8685: the hash ids a live conversation's cards still hold (a typed message the CLI has not written yet), and, each with its moment, the names of its cards of no record that say what was said to the agent (主开发 r16354) — never healed away. The list's last 4096 of both kinds TOGETHER: one before them is taken for a card that stands no more (r16533) */
   const typedHeld = (mm) => { const out = []; for (const m of (mm && mm.messages) || []) { let id = String((m && m.id) || ''); const name = nameOf(id); if (M.bareMid(name)) { if (m.role !== 'user') continue; id += M.heldName(name, m.ts).slice(name.length); } else if (!name.startsWith('h:')) continue; out.push(id); } return out.slice(-4096); };
   /** Called by session-stdout's feedLive gate for every live record: the
    *  session's NEW complete cards go to the index ~1.5 s later. Never throws. */

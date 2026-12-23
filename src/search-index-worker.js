@@ -86,6 +86,9 @@ function openOnce() {
 // again (its rows are replaced then — `migrated` cursors), and a user row with a peer card's SHAPE (cure 2) is held (grp '': the
 // whole-message rule judges it) until it is. A table set this release does not know is dropped and rebuilt as before.
 const ADDED_COLUMNS = [['grp', 'TEXT'], ['who', 'TEXT']]; // who (B-19bd): a migrated row says nothing until its transcript is read again
+// msg.took (主开发 r16533): the moment of the row this RECORD's row took away (healSent). It is no part of the schema's number: no row is read again for it, a release that does not know it reads and writes the table as ever
+// …and msg.alone: this row's card can have no record (VibeSpace's own notice, a message parked for the next turn: `ownNotice`), so none takes it
+const withHealFacts = () => { const have = new Set(db.prepare('PRAGMA table_info(msg)').all().map((c) => c.name)); for (const c of ['took', 'alone']) if (!have.has(c)) db.exec(`ALTER TABLE msg ADD COLUMN ${c} INTEGER`); };
 const KNOWN_TABLES = ['msg', 'msg_fts', 'art', 'art_fts', 'cursor', 'meta'];
 function migrate() {
   const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
@@ -146,6 +149,7 @@ function open() {
       db.exec('COMMIT');
     }
   }
+  withHealFacts();
   S = {
     insMsg: db.prepare('INSERT OR IGNORE INTO msg (sid, host, backend, mid, ts, role, body, grp, who) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     setBody: db.prepare('UPDATE msg SET body = ? WHERE id = ?'),
@@ -161,7 +165,11 @@ function open() {
     oneMsg: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // E7 step four unit A (S1): a row by its card's record key
     setMid: db.prepare('UPDATE msg SET mid = ? WHERE id = ?'),
     delMsg: db.prepare('DELETE FROM msg WHERE id = ?'),
-    named: db.prepare('SELECT id, mid, ts, who, body FROM msg WHERE sid = ? AND host = ? AND mid >= ? AND mid < ?'),   // the rows of a range of names (主开发 r16354): the table's own key finds them, whatever a conversation holds
+    named: db.prepare('SELECT id, mid, ts, who, body, alone FROM msg WHERE sid = ? AND host = ? AND mid >= ? AND mid < ?'),   // the rows of a range of names (主开发 r16354): the table's own key finds them, whatever a conversation holds
+    sentRecords: db.prepare("SELECT id, ts, who, body, took FROM msg WHERE sid = ? AND host = ? AND mid >= 'u:' AND mid < 'u;' AND who IS NOT NULL"),   // …and of those, the records of what another wrote (r16533)
+    setTook: db.prepare('UPDATE msg SET took = ? WHERE id = ?'),
+    setAlone: db.prepare('UPDATE msg SET alone = 1 WHERE sid = ? AND host = ? AND mid = ?'),
+    bodyOf: db.prepare('SELECT body FROM msg WHERE id = ?'),
     // row B-8685 (lane bl-chat-a, 主开发 r11211): a typed message's HASH-keyed rows whose words a RECORD-keyed row of the same person
     // stands beside, in one conversation — the double a restart or a history rebuild leaves (bounded a call)
     typedDoubles: db.prepare("SELECT h.id AS id, h.mid AS mid, h.body AS body FROM msg h WHERE h.sid = ? AND h.host = ? AND h.role = 'user' AND h.mid LIKE 'h:%' AND EXISTS (SELECT 1 FROM msg u WHERE u.sid = h.sid AND u.host = h.host AND u.role = 'user' AND u.mid LIKE 'u:%' AND u.body = h.body AND u.who IS h.who) LIMIT ?"),   // r11257 V3: the same person (who), the role and the words
@@ -294,21 +302,24 @@ function checkpointAfter(n) { if (n > 0) { try { db.exec('PRAGMA wal_checkpoint(
 const whoOf = (m) => { if (m.role !== 'user') return null; if (Object.prototype.hasOwnProperty.call(m, 'who')) return typeof m.who === 'string' && m.who ? m.who : null; const v = AN.personRow(m); return v.person ? null : v.why; };
 /** THE ROWS OF CARDS OF NO RECORD (search-model bareMid) of one conversation: a list's own count, a notice's number, the index's own name */
 const BARE = [['s0', 's:'], ['n:', 'n;'], ['x:', 'x;']];
-const bareRows = (sid, host) => BARE.flatMap(([from, to]) => S.named.all(sid, host, from, to)).filter((r) => M.bareMid(r.mid));
+function* bareRows(sid, host) { for (const [from, to] of BARE) for (const r of S.named.iterate(sid, host, from, to)) if (M.bareMid(r.mid)) yield r; }
+/** …walked one at a time, and what is kept of one holds no words (主开发 r16533): their sum says «the same», and they are read again where the row goes */
+const sumOf = (s) => crypto.createHash('sha256').update(s).digest('base64');
+function dropRow(id) { const r = S.bodyOf.get(id); if (r) { S.delMsgFts.run(id, M.segment(r.body)); S.delMsgOne.run(id); } }
 /** …by name and by moment, as a batch of cards writes them: read once, at its first such card, and kept as it goes */
 function bareBook(sid, host) {
   const book = { named: new Map(), at: new Map(), put(r) { book.named.set(r.mid, r); const l = book.at.get(r.ts); if (l) l.push(r); else book.at.set(r.ts, [r]); } };
-  for (const r of bareRows(sid, host)) book.put(r);
+  for (const r of bareRows(sid, host)) book.put({ id: r.id, mid: r.mid, ts: r.ts, sum: sumOf(r.body) });
   return book;
 }
 /** A CARD OF NO RECORD's ROW (主开发 r16354): the list it stands in names it, so its name may have said another card before, and it may have worn another name. The
  *  older card's row is SET ASIDE under a name of the index's own: its words were said here, and are found still. A row of these very words and this very moment under
  *  another such name is this card's own, from a list before: it goes. No word leaves the index here. The caller holds the transaction */
-function nameBare(book, mid, ts, body) {
+function nameBare(book, mid, ts, sum) {
   const was = book.named.get(mid);
-  if (was && (was.body !== body || was.ts !== ts)) { S.setMid.run(`x:${was.id}`, was.id); book.named.delete(mid); was.mid = `x:${was.id}`; book.named.set(was.mid, was); }
-  const same = book.at.get(ts) || [], own = same.filter((r) => r.mid !== mid && r.body === body);
-  for (const r of own) { S.delMsgFts.run(r.id, M.segment(r.body)); S.delMsg.run(r.id); book.named.delete(r.mid); }
+  if (was && (was.sum !== sum || was.ts !== ts)) { S.setMid.run(`x:${was.id}`, was.id); book.named.delete(mid); was.mid = `x:${was.id}`; book.named.set(was.mid, was); }
+  const same = book.at.get(ts) || [], own = same.filter((r) => r.mid !== mid && r.sum === sum);
+  for (const r of own) { dropRow(r.id); book.named.delete(r.mid); }
   if (own.length) book.at.set(ts, same.filter((r) => !own.includes(r)));
 }
 /** Rows (normalized cards) → inserted rows; a mid already indexed is skipped (UNIQUE). */
@@ -320,10 +331,11 @@ function insertMessages(sid, host, backend, msgs) {
     const body = judgeRow(mid, M.textOf(m), grp);
     if (!body || !mid) continue;
     if (partial) insertedWhilePartial++;
-    const bare = M.bareMid(mid), ts = Number(m.ts) || 0;
-    if (bare) nameBare(book || (book = bareBook(sid, host || '')), mid, ts, body);
+    const bare = M.bareMid(mid), ts = Number(m.ts) || 0, sum = bare ? sumOf(body) : '';
+    if (bare) nameBare(book || (book = bareBook(sid, host || '')), mid, ts, sum);
     const r = S.insMsg.run(sid, host || '', backend || null, mid, Number(m.ts) || 0, m.role, body, grp, whoOf(m));
-    if (r.changes) { S.ftsMsg.run(r.lastInsertRowid, M.segment(body)); n++; if (bare) book.put({ id: Number(r.lastInsertRowid), mid, ts, body }); }
+    if (r.changes) { S.ftsMsg.run(r.lastInsertRowid, M.segment(body)); n++; if (bare) book.put({ id: Number(r.lastInsertRowid), mid, ts, sum }); }
+    if (m.alone === true) S.setAlone.run(sid, host || '', mid);   // also on the row that stood already: an older hub wrote it without the word
   }
   return n;
 }
@@ -364,7 +376,7 @@ function dropMessages({ sid, host = '', mids = [] } = {}) {
  *  message is read from its transcript under its RECORD's key (u:<uuid>) — two rows, one hit naming an id no card holds. Where the
  *  record's row stands (same conversation, the person's, the same words), the hash row goes — except the hash ids a LIVE card still
  *  holds (`keep`: a message the CLI has not written yet, whose words an older message shares). The typed ones bounded a call; the caller
- *  holds the transaction. → rows dropped */
+ *  holds the transaction. → { healed: rows dropped, more: the typed ones met their bound (what another wrote has none: r16533) } */
 const TYPED_HEAL_MAX = 2000;
 function healTyped(sid, host, keep = null) {
   const held = new Set((Array.isArray(keep) ? keep : []).map((k) => coreMid(k)));
@@ -373,28 +385,37 @@ function healTyped(sid, host, keep = null) {
     if (held.has(r.mid)) continue;
     S.delMsgFts.run(r.id, M.segment(r.body)); S.delMsgOne.run(r.id); n++;
   }
-  return n + healSent(sid, host || '', held);
+  return { healed: n + healSent(sid, host || '', held), more: n >= TYPED_HEAL_MAX };
 }
 /** …AND A MESSAGE ANOTHER SESSION SENT, or the hub, drawn when it was delivered (主开发 r16354): the CLI's record of it holds the sender's words in what the road laid round
  *  them. The row of the card drawn at the delivery goes where its whole text, spaces folded (a group's report folds them), is what a record of the same kind of sender is
  *  the record of (group-card deliveredForms), unless the card stands (`held`: search-model heldName). One whose words no record holds so stays: it was told here alone, or
- *  its record holds less than it (cut) or says it otherwise. A notice kept by its number is in no record */
+ *  its record holds less than it (cut) or says it otherwise. A notice kept by its number is in no record, nor is a card that says so of itself (`alone`): a record comes when the
+ *  turn its message waited in ends, and one told here alone meanwhile, in the same words, would be the nearest to it.
+ *  ONE RECORD IS THE RECORD OF ONE CARD (主开发 r16533): of the rows that say its words it takes the one nearest in time, and its own row keeps that one's moment (`took`): at every
+ *  later heal it takes that very card's row alone, should a list draw it again. So of two messages of the same words, of which one was recorded, the other keeps its row. A record
+ *  whose card stands is that card's: it takes no other's row */
 function healSent(sid, host, held) {
-  const by = new Map();
-  for (const r of bareRows(sid, host)) if (r.who && !r.mid.startsWith('n:') && !held.has(M.heldName(r.mid, r.ts))) { const k = r.who + '\n' + fold(r.body), l = by.get(k); if (l) l.push(r); else by.set(k, [r]); }
-  if (!by.size) return 0;
-  let n = 0;
-  for (const u of S.named.all(sid, host, 'u:', 'u;')) if (u.who) for (const words of deliveredForms(u.body)) {
-    const k = u.who + '\n' + fold(words);
-    for (const r of by.get(k) || []) { S.delMsgFts.run(r.id, M.segment(r.body)); S.delMsgOne.run(r.id); n++; }
-    by.delete(k);
+  const by = new Map(), key = (who, words) => sumOf(who + '\n' + fold(words)), gone = [];
+  let any = false;
+  for (const r of bareRows(sid, host)) if (r.who && !r.alone && !r.mid.startsWith('n:')) {
+    const k = key(r.who, r.body), l = by.get(k), row = { id: r.id, ts: r.ts, stands: held.has(M.heldName(r.mid, r.ts)), of: null };
+    if (l) l.push(row); else by.set(k, [row]);
+    if (!row.stands) any = true;
   }
-  return n;
+  if (!any) return 0;
+  for (const u of S.sentRecords.iterate(sid, host)) {
+    let its = null;
+    for (const words of deliveredForms(u.body)) for (const r of by.get(key(u.who, words)) || []) if (r.of === null && (u.took === null || u.took === r.ts) && (!its || Math.abs(r.ts - u.ts) < Math.abs(its.ts - u.ts))) its = r;
+    if (its) { its.of = u.id; if (!its.stands) gone.push(its); }
+  }
+  for (const r of gone) { dropRow(r.id); S.setTook.run(r.ts, r.of); }
+  return gone.length;
 }
 /** the live door's heal (the hub asks it at a NEW live cursor's first flush, after the rows it appended) */
 function healTypedRows({ sid, host = '', keep = [] } = {}) {
   if (!sid) return { healed: 0 };
-  return { healed: tx(() => healTyped(String(sid), host, keep)) };
+  return { healed: tx(() => healTyped(String(sid), host, keep).healed) };
 }
 /** the rows ALREADY doubled (written before this row's cure): ONCE, by this worker, in STEPS (主开发 r11257). Each call walks TYPED_STEP
  *  rowids of the table in its own order and heals the doubled conversations it meets, so a person's search asked meanwhile is answered
@@ -423,8 +444,8 @@ function healTypedAll({ live = [], step = TYPED_STEP } = {}) {
     let healed = 0, seen = 0;
     for (const [k, c] of keys) {
       if (skip.has(k)) { still.add(k); continue; }   // V1: a doubled conversation skipped as live is OWED — never «done» past it
-      const h = healTyped(c.sid, c.host, null); healed += h; seen++;
-      if (h >= TYPED_HEAL_MAX) still.add(k); else still.delete(k);   // more doubles than one call takes: owed again
+      const h = healTyped(c.sid, c.host, null); healed += h.healed; seen++;
+      if (h.more) still.add(k); else still.delete(k);   // more doubles than one call takes: owed again
     }
     let list = [...still], to = next;
     if (list.length > TYPED_OWED_MAX) { list = []; to = 0; }   // more owed than the mark keeps: the walk starts again from the table's start (it meets them again)
@@ -504,7 +525,7 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
   // THE STATE IT IS LEFT IN (主开发 r16162): «done» says that nothing of it is owed. A taken-back turn's time that was not read for a cause that
   // passes: read again at the next walk, as a file that did not come. A file of it this Node cannot unpack: 'part', left alone here
   const part = back.missed === 'node' || (reader.refusedParts || []).some((p) => p.readerCause === 'cannot-unpack'), read = whole && back.missed !== 'passes';
-  const rows = tx(() => { if (reread && whole) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const n = insertMessages(sid, host, backend, msgs); healed = healTyped(sid, host, keepTyped); S.putCursor.run(file, sid, host, read ? st.size : -1, mtime, msgs.length, read ? (part ? 'part' : 'done') : reread ? 'migrated' : 'not-read'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
+  const rows = tx(() => { if (reread && whole) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const n = insertMessages(sid, host, backend, msgs); healed = healTyped(sid, host, keepTyped).healed; S.putCursor.run(file, sid, host, read ? st.size : -1, mtime, msgs.length, read ? (part ? 'part' : 'done') : reread ? 'migrated' : 'not-read'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
   return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(read ? (part ? { part } : {}) : { notRead: reader.notLoadedWhy || reader.notLoaded || 'the times of the taken-back turns' }), ...(healed ? { healed } : {}) };
 }
 
