@@ -14,6 +14,8 @@
 //   ⑤ the sign-in's real door (MountManager.startDriveAuth) with a stand-in program that binds as the real one does
 //   ⑥ the attach program of a conversation on a dialled-in machine, started as the hub starts it: its standing connection too
 //     (whose starts wrap the place, and where: scripts/test-loopback-dial-census.mjs)
+// A PLAIN connection's number may be another program's too (r16706, measured in ①), and then it is not open when ours has ended: each leg
+// that looks at what OURS leaves takes a number the system's table shows as ours alone, and asks the table again before it believes a refusal
 // Never a real rclone, never its own port (r16059: no gate takes the real number), no setting of the system read or changed.
 import fs from 'node:fs';
 import net from 'node:net';
@@ -46,6 +48,24 @@ const closed = (sock) => (sock.destroyed && sock.closed ? Promise.resolve() : ne
 const echo = net.createServer((s) => { s.on('error', () => { }); s.on('data', (d) => s.write(d)); });
 const EP = await listenOn(echo);
 const LINUX = process.platform === 'linux';
+/** Who is at 127.0.0.1:`port`, by the system's own table: the far end's number of each row (a listener's is 0), an ended one in its last minute too; [] where there is no such table (macOS) */
+const farEnds = (port) => ['tcp', 'tcp6'].flatMap((f) => { try { return fs.readFileSync(`/proc/net/${f}`, 'utf8').split('\n'); } catch { return []; } }).map((l) => l.trim().split(/\s+/))
+  .filter((f) => /^\d+:$/.test(f[0]) && /^(?:(?:0{16}(?:FFFF0000|0000FFFF))?(?:0100007F|7F000001|0{8})|0{32}):/.test(f[1]) && parseInt(f[1].split(':')[1], 16) === port).map((f) => parseInt(f[2].split(':')[1], 16));
+/** …and how many of them are not ours: our connections go to the echo door, which no other program dials */
+const others = (port) => farEnds(port).filter((far) => far !== EP).length;
+/** a connection to the echo door by `host`, its number, and its end without a trace */
+const dialled = async (host) => { const sock = await connected(net.connect(EP, host)); sock.on('error', () => { }); return { sock, port: sock.localPort, drop: async () => { sock.resetAndDestroy(); await closed(sock); } }; };
+let aside = 0;   // numbers somebody else had too, over the whole run (said at its end)
+/** `leg(c, n)` on a connection (`open()` → { port, drop }) whose number is ours alone; `right(v)` = what it has to be. Not right, and somebody else came to the number meanwhile: it says
+ *  nothing of ours, the leg is made again on a new one (its fourth answer stands). Not right with nobody else there: that is the answer. Judged by who is at the number, never by a time */
+const onOurs = async (open, leg, right) => {
+  for (let n = 1, met = 0; ; n++, met++) {
+    let c = await open();
+    while (others(c.port) && met < 300) { met++; aside++; await c.drop(); c = await open(); }
+    const v = await leg(c, n), good = right(v) === true;
+    if (good || n === 4 || !others(c.port)) return { ...v, good, tries: n, met };   // met = the numbers somebody else had too
+  }
+};
 
 console.log('① the rule, on this machine\'s own system');
 {
@@ -55,9 +75,20 @@ console.log('① the rule, on this machine\'s own system');
   plain.end(); await closed(plain);
   const after = await opens(N);
   if (LINUX) ok(after === 'EADDRINUSE', 'CONTROL: ended by this side it STILL keeps the number (the system holds it for a minute) — so to look at the number, end and dial again would leave it taken', after);
-  const reset = await connected(net.connect(EP, '127.0.0.1')), R = reset.localPort;
-  reset.resetAndDestroy(); await closed(reset);
-  ok(await opens(R) === null, 'ended by a reset it leaves nothing behind: a listener opens at once');
+  if (LINUX) {   // r16706: one connection to each of many doors, until two of them have one number (a bind names no number twice, a plain dial does)
+    const doors = [], at = new Map(); let two = null, v = null;
+    for (let i = 0; !two && i < 800; i++) {
+      const srv = net.createServer((s) => { s.on('error', () => { }); s.on('data', () => { }); }), door = await listenOn(srv), c = await connected(net.connect(door, '127.0.0.1')); c.on('error', () => { });
+      doors.push({ srv, door, c }); if (at.has(c.localPort)) two = [at.get(c.localPort), doors[i]]; else at.set(c.localPort, doors[i]);
+    }
+    if (two) { const [a, b] = two, X = a.c.localPort; a.c.resetAndDestroy(); await closed(a.c); const refused = await opens(X), far = farEnds(X); v = { refused, first: far.includes(a.door), second: far.includes(b.door), others: others(X) > 0 }; }
+    ok(!!v && v.refused === 'EADDRINUSE' && !v.first && v.second && v.others, `CONTROL: two plain connections to two doors are given ONE number (met at door ${doors.length}); the first, ended by a reset, leaves nothing, and a listener is still refused there: the second has the number too, and the table says so`, v);
+    await Promise.all(doors.map(({ srv, c }) => { c.resetAndDestroy(); return new Promise((r) => srv.close(r)); }));
+  }
+  const left = await onOurs(() => dialled('127.0.0.1'), async (c) => { await c.drop(); return { after: await opens(c.port) }; }, (v) => v.after === null);
+  ok(left.good === true, 'ended by a reset it leaves nothing behind: a listener opens at once', left);
+  const plainly = await onOurs(() => dialled('127.0.0.1'), async (c) => { c.sock.end(); await closed(c.sock); return { after: await opens(c.port) }; }, (v) => v.after === null);
+  if (LINUX) ok(plainly.good === false && plainly.after === 'EADDRINUSE', 'RED (the same leg on a connection ended plainly): what OURS leaves at the number is never taken for another program\'s', plainly);
 
   ok(LS.install() === true && LS.install() === false, 'the place is wrapped once; a second ask changes nothing');
   const shared = await connected(net.connect(EP, '127.0.0.1')), S = shared.localPort;
@@ -116,18 +147,17 @@ console.log('② every road passes the one place');
 
 console.log('③ a dial by name is kept in sight, and given back by a reset');
 {
-  const s = await connected(net.connect(EP, 'localhost')), N = s.localPort; s.on('error', () => { });
-  const during = await opens(N), n = LS.giveBack(N);
-  await closed(s);
-  ok((!LINUX || during === 'EADDRINUSE') && n === 1 && gateOf(await opens(N) === null) && LS.giveBack(N) === 0, 'the connection by name has the number until it is asked for; then it is reset, the number is open at once and nothing is kept of it', { during, n });
+  const back = async (c) => { const during = await opens(c.port), n = LS.giveBack(c.port); if (n) await closed(c.sock); else await c.drop(); return { during, n, after: await opens(c.port), again: LS.giveBack(c.port) }; };
+  const s = await onOurs(() => dialled('localhost'), back, (v) => (!LINUX || v.during === 'EADDRINUSE') && v.n === 1 && v.after === null && v.again === 0);
+  ok(s.good === true, 'the connection by name has the number until it is asked for; then it is reset, the number is open at once and nothing is kept of it', s);
   if (LINUX) {   // the loopback under another address is dialled from 127.0.0.1 too: kept in sight as a name is
     const out = {};
     for (const host of ['0.0.0.0', '::ffff:127.0.0.1']) {
-      const c = await connected(net.connect(EP, host)).catch((e) => ({ none: e.code || String(e) })); if (c.none) { out[host] = c; continue; }
-      const at = c.localPort; c.on('error', () => { }); const held = await opens(at), n = LS.giveBack(at); await closed(c); out[host] = { held, n, after: await opens(at) };
+      const none = await dialled(host).then((c) => c.drop(), (e) => e.code || String(e)); if (none) { out[host] = { none }; continue; }
+      out[host] = await onOurs(() => dialled(host), back, (v) => v.n === 1 && v.after === null);
     }
-    const zero = out['0.0.0.0'], mapped = out['::ffff:127.0.0.1'];   // `held` of the mapped form is said, not judged: whether an IPv6 socket's number refuses an IPv4 listener is the kernel's own, and a machine without IPv6 has no such road
-    ok(zero.held === 'EADDRINUSE' && zero.n === 1 && zero.after === null && (!!mapped.none || (mapped.n === 1 && mapped.after === null)), 'a dial to 0.0.0.0 and one to the mapped form of 127.0.0.1 are kept in sight too, and given back', out);
+    const zero = out['0.0.0.0'], mapped = out['::ffff:127.0.0.1'];   // `during` of the mapped form is said, not judged: whether an IPv6 socket's number refuses an IPv4 listener is the kernel's own, and a machine without IPv6 has no such road
+    ok(zero.during === 'EADDRINUSE' && zero.n === 1 && zero.after === null && (!!mapped.none || (mapped.n === 1 && mapped.after === null)), 'a dial to 0.0.0.0 and one to the mapped form of 127.0.0.1 are kept in sight too, and given back', out);
   }
   const K = LS.kindOf;
   ok(K({ host: '127.0.0.1', port: 1 }) === 'share' && K({ host: '127.0.1.1' }) === 'share' && K({ host: 'localhost' }) === 'name' && K({}) === 'name' && K({ host: '0.0.0.0' }) === 'name' && K({ host: '::ffff:127.0.0.1' }) === 'name' && K({ host: '::ffff:7f00:1' }) === 'name' && K({ host: '::ffff:192.0.2.7' }) === null
@@ -207,10 +237,9 @@ ${refusedAlways ? "s.emit('error', { code: 'EADDRINUSE' }); //" : ''}s.listen({ 
   ok(!!own.url && own.starts === 1 && !!own.token && gateOf(await echoes(mine, 'mine')), 'a connection of the hub ON the number: the sign-in opens at its FIRST start, a code returned brings its token, and the connection goes on', said(own));
   mine.destroy();
 
-  const byName = await connected(net.connect(EP, 'localhost')); byName.on('error', () => { });
-  const named = await press(MountManager, byName.localPort, 'by-name', { waitMs: 60000 });
-  ok(!!named.url && !!named.token && named.starts === (LINUX ? 2 : 1) && gateOf(!LINUX || byName.destroyed), 'a connection of the hub dialled BY NAME on the number: it is given back and the sign-in starts again by itself — one press', said(named));
-  byName.destroy();
+  const named = await onOurs(() => dialled('localhost'), async (c, n) => { const r = await press(MountManager, c.port, `by-name-${n}`, { waitMs: 60000 }), given = c.sock.destroyed; await c.drop(); return { ...r, given }; },
+    (v) => !!v.url && !!v.token && v.starts === (LINUX ? 2 : 1) && (!LINUX || v.given));
+  ok(named.good === true, 'a connection of the hub dialled BY NAME on the number: it is given back and the sign-in starts again by itself — one press', said(named));
 
   // THE BOUND: a number open to every look and refused to the program each time (it can be taken again between the two) — three starts again, then its own words
   const holds = await connected(net.connect(EP, '127.0.0.1'));   // open to a listener, and given to nobody else while it stands
@@ -233,31 +262,39 @@ else { const c = net.connect(Number(process.argv[3]), '127.0.0.1', () => console
     const child = spawn(process.execPath, [f, how, String(EP)], { stdio: ['pipe', 'pipe', 'inherit'] });
     let out = ''; child.stdout.on('data', (d) => { out += d; });
     for (let i = 0; !/\n/.test(out) && i < 1000; i++) await nap(10);
-    return { port: Number(out.split('\n')[0]), say: (w) => child.stdin.write(w + '\n'), heard: () => out, end: () => new Promise((r) => { child.once('close', r); child.kill('SIGKILL'); }) };
+    const end = () => new Promise((r) => { child.once('close', r); child.kill('SIGKILL'); });
+    return { port: Number(out.split('\n')[0]), say: (w) => child.stdin.write(w + '\n'), heard: () => out, end, drop: end };
   };
   if (LINUX) {
-    const x = await other('dial');
-    const stays = await press(MountManager, x.port, 'other-stays');
-    x.say('alive'); for (let i = 0; !/echo alive/.test(x.heard()) && i < 1000; i++) await nap(10);
-    ok(!stays.url && stays.code === 'sign_in_port_connection' && stays.params.peer === `127.0.0.1:${EP}` && stays.params.port === x.port && stays.starts === 1 && !stays.left && gateOf(/connection of another process there \(to 127\.0\.0\.1:\d+\)/.test(stays.words)) && gateOf(/echo alive/.test(x.heard())),
-      'ANOTHER program\'s connection on the number: said as what it is, with its far end — never «another sign-in»; nothing of the sign-in is left and that connection is not touched', said(stays));
-    const off = await press(MountManager, x.port, 'cancelled', { waitMs: 60000, inWait: (mm) => mm.cancelDriveAuth() });
-    ok(!off.url && !off.code && /cancelled or started again/.test(String(off.error)) && off.waits.length === 1 && off.waits[0].stopped === true && off.begun === 1 && !off.left, 'a Cancel while the press waits for the number: the wait is stopped, never sat out, that press is answered, and nothing is started after it', said(off));
-    const y = await other('dial'); let second = null, two = null;
-    const first = await press(MountManager, y.port, 'pressed-twice', { waitMs: 60000,
-      inWait: (mm) => { second = mm.startDriveAuth({ backend: 'drive' }).then((r) => ({ url: r.url, error: r.error }), (e) => ({ code: e.code })); },
-      then: async (waits) => { for (let i = 0; waits.length < 2 && i < 3000; i++) await nap(10); y.say('reset'); two = await second; } });   // the first is answered while that connection stands; it ends once the second waits too
-    ok(!first.url && !first.code && /cancelled or started again/.test(String(first.error)) && first.waits.length === 2 && first.waits[0].stopped === true && first.waits[1].open === true && !!two && !!two.url && first.begun === 3, 'a second press while the first waits: the first is answered at once and starts nothing more, the second goes on to its address', { first: said(first), two });
-    await y.end();
-    const goes = await press(MountManager, x.port, 'other-goes', { waitMs: 60000, inWait: () => x.say('reset') });
-    ok(!!goes.url && goes.starts === 2 && !!goes.token, '…and when it ends while the press waits, the sign-in goes on by itself', said(goes));
-    await x.end();
+    const asStays = ({ port, stays: v, heard }) => !v.url && v.code === 'sign_in_port_connection' && v.params.peer === `127.0.0.1:${EP}` && v.params.port === port && v.starts === 1 && !v.left && /connection of another process there \(to 127\.0\.0\.1:\d+\)/.test(v.words) && heard;
+    const asOff = ({ off: v }) => !v.url && !v.code && /cancelled or started again/.test(String(v.error)) && v.waits.length === 1 && v.waits[0].stopped === true && v.begun === 1 && !v.left;
+    const asGoes = ({ goes: v }) => !!v.url && v.starts === 2 && !!v.token;
+    const x = await onOurs(() => other('dial'), async (o, n) => {
+      const stays = await press(MountManager, o.port, `other-stays-${n}`);
+      o.say('alive'); for (let i = 0; !/echo alive/.test(o.heard()) && i < 1000; i++) await nap(10);
+      const heard = /echo alive/.test(o.heard()), off = await press(MountManager, o.port, `cancelled-${n}`, { waitMs: 60000, inWait: (mm) => mm.cancelDriveAuth() });
+      const goes = await press(MountManager, o.port, `other-goes-${n}`, { waitMs: 60000, inWait: () => o.say('reset') });
+      await o.end();
+      return { port: o.port, stays, heard, off, goes };
+    }, (v) => asStays(v) && asOff(v) && asGoes(v));
+    ok(verdictOf(asStays(x)), 'ANOTHER program\'s connection on the number: said as what it is, with its far end — never «another sign-in»; nothing of the sign-in is left and that connection is not touched', said(x.stays));
+    ok(verdictOf(asOff(x)), 'a Cancel while the press waits for the number: the wait is stopped, never sat out, that press is answered, and nothing is started after it', said(x.off));
+    ok(verdictOf(asGoes(x)), '…and when it ends while the press waits, the sign-in goes on by itself', said(x.goes));
+    const y = await onOurs(() => other('dial'), async (o, n) => {
+      let second = null, two = null;
+      const first = await press(MountManager, o.port, `pressed-twice-${n}`, { waitMs: 60000,
+        inWait: (mm) => { second = mm.startDriveAuth({ backend: 'drive' }).then((r) => ({ url: r.url, error: r.error }), (e) => ({ code: e.code })); },
+        then: async (waits) => { for (let i = 0; waits.length < 2 && i < 3000; i++) await nap(10); o.say('reset'); two = await second; } });   // the first is answered while that connection stands; it ends once the second waits too
+      await o.end();
+      return { first, two };
+    }, ({ first, two }) => !first.url && !first.code && /cancelled or started again/.test(String(first.error)) && first.waits.length === 2 && first.waits[0].stopped === true && first.waits[1].open === true && !!two && !!two.url && first.begun === 3);
+    ok(y.good === true, 'a second press while the first waits: the first is answered at once and starts nothing more, the second goes on to its address', { first: said(y.first), two: y.two });
 
-    const e = await other('dial'); e.say('end');
-    for (let i = 0; i < 1000; i++) { if (LS.holdersOf(fs.readFileSync('/proc/net/tcp', 'utf8'), e.port).ended) break; await nap(10); }
-    const ending = await press(MountManager, e.port, 'other-ended');
-    ok(!ending.url && ending.code === 'sign_in_port_ending' && gateOf(/just ended keeps that number for up to a minute/.test(ending.words)), 'a connection that has just ended still has the number: said so, with the minute it takes', said(ending));
-    await e.end();
+    const ending = await onOurs(() => other('dial'), async (o, n) => {
+      o.say('end'); for (let i = 0; i < 1000; i++) { if (LS.holdersOf(fs.readFileSync('/proc/net/tcp', 'utf8'), o.port).ended) break; await nap(10); }
+      const r = await press(MountManager, o.port, `other-ended-${n}`); await o.end(); return r;
+    }, (v) => !v.url && v.code === 'sign_in_port_ending' && /just ended keeps that number for up to a minute/.test(v.words));
+    ok(ending.good === true, 'a connection that has just ended still has the number: said so, with the minute it takes', said(ending));
   }
   if (LINUX) {
   const l = await other('listen');
@@ -295,6 +332,7 @@ console.log('⑥ the attach program of a conversation on a dialled-in machine: i
   if (LINUX) ok(bare.ask === 'EADDRINUSE' && bare.bridge === 'EADDRINUSE', 'CONTROL: the same program without its line keeps both numbers from a listener', bare);
 }
 
+console.log(`  · said, not judged: ${aside} number(s) of ours that another program had too were set aside`);
 LS.uninstall();
 await new Promise((r) => { echo.close(r); setTimeout(r, 500); });
 for (const c of copiesCensus(M.files, M.dir, REPO, { minCopies: 1 })) ok(verdictOf(c.pass), c.name, c.detail);
