@@ -922,7 +922,10 @@ class PortForwardManager {
    *  upload is its last request. Where it has reached a forward's listener its close is said the same way. The listeners stand on 127.0.0.1 alone:
    *  another machine's port of that number is none of theirs, nor is a row whose service listens on this machine itself. One of several made at once
    *  may be closed before its listener has met it: its close is kept for that moment (`unmet`), for the time between two looks: one that never
-   *  comes leaves nothing behind for the next caller at that port */
+   *  comes leaves nothing behind for the next caller at that port. It is kept in vain too where, the two heard in turns of their own, the listener had met
+   *  this one and was done with it before its connect was heard here (a machine that is offline refuses at once). A caller the machine gives that port inside
+   *  that time is taken for the one that is gone: closed once it has ended its side and is read, or after ten minutes in which nothing of it was taken, and
+   *  one that listens to an event stream sends nothing */
   followCaller(sock, body = false) {
     const known = this._followed.get(sock);
     if (known) { known.body = body; return; }   // a connection kept for the next request is handed here again

@@ -488,10 +488,11 @@ function answered(Unblocker, config, { langOf = () => 'en', log = console, now =
     data.clientResponse = ANSWERED;   // only now: a step may answer the browser itself, by the answer it finds here
     return undefined;
   }];
-  /** THE BROWSER LEFT and no answer has begun: the site's request ends. Where its connection is followed (`reached`) and still being made it is let stand
-   *  first, a second at the most: one dropped before it stood has no address to say, and a forward's listener meets it all the same, as one that only
-   *  ended its side. What the request had to say goes out then, as it would have a moment later. (The bound is asked behind a turn of the loop: after a
-   *  hold of the hub its clock is over before the connection is heard) */
+  /** THE BROWSER LEFT and no answer has begun: the site's request ends. On the own road (`reached`) a connection still being made is let stand first, a
+   *  second at the most: one dropped before it stood has no address to say, and a forward's listener meets it all the same, as one that only ended its
+   *  side. Whom it asks is not known here, so a try at a machine of the network that no forward serves may stand that second longer too. What a
+   *  plain request had to say goes out then, as it would have a moment later. (The bound is asked behind a turn of the loop: after a hold of the hub its
+   *  clock is over before the connection is heard) */
   const cutAsk = (asked) => {
     const s = asked.socket;
     if (!reached || !s || !s.connecting) return asked.destroy();
