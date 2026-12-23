@@ -202,7 +202,7 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
       stats.allowed++;
       // r5: A CLIENT THAT LEAVES IS NOT A DEVICE FAILURE — its upstream is ended by us (Node then says ECONNRESET on it): never
       // an error counted, never a failure the door remembers for the device
-      let left = false;
+      let left = false, came = null;   // came: the site's answer, once its head is handed on. One that is here whole is no failure, whatever its connection does then
       const upFailed = (e) => { if (left) return; stats.errors++; upstreamRefused(target.hostname, e); const said = e && /^proxy_/.test(String(e.code || '')) ? { type: 'text/plain; charset=utf-8', body: page502({ sentence: e.message, code: e.code }) } : heard(target.hostname, Number(target.port) || 80, e); try { if (said) { res.writeHead(502, { 'Content-Type': said.type, 'Content-Length': Buffer.byteLength(said.body), Connection: 'close' }); res.end(said.body); } else { res.writeHead(502, { Connection: 'close' }); res.end(`egress proxy: upstream ${target.hostname} failed — ${e.message}\n`); } } catch { /* gone */ } };
       if (v.error) return upFailed(v.error);
       const headers = headOf(req.headers);   // a page's lines, put right as a site's are: a download's name behind a length could end its line, and the rest be read as a second request, past the list of allowed sites
@@ -216,12 +216,19 @@ function create({ allowlist = () => '', allow = null, log = console, connectTime
           // A SITE'S HEAD NEVER ENDS THE HUB (as the Web view's, proxy-pass.js): Node throws at a head it refuses to write, inside this answer's own event
           const h = headOf({ ...ur.headers, connection: 'close' });
           if (!headFits(ur.statusCode, h)) { ur.destroy(); return upFailed(new Error('its answer cannot be handed on')); }
-          res.writeHead(ur.statusCode, h);
+          res.writeHead(ur.statusCode, h); came = ur;
           ur.on('close', () => { if (!ur.complete) endBroken(res); });   // a site that dies inside its answer: `pipe` never ends the browser's
+          up.on('error', () => { if (ur.complete) return; ur.unpipe(res); endBroken(res); });   // …and one framed by its connection's end alone: where that breaks, Node's reader calls the answer complete right after this, and `pipe` would end the browser's as a whole one
           ur.pipe(res);
         });
-        up.on('timeout', () => { up.destroy(new Error('upstream timeout')); });
-        up.on('error', upFailed);
+        // THE BOUND IS FOR A SITE'S SILENCE, never for a browser slow to take its answer: one that is here whole waits for a slow browser (Node throws away what is left of it when its
+        // request is ended), and one that is not is silent by the hub's own doing while the browser takes nothing (`pipe` reads the site no more). It counts anew from each drain
+        up.on('socket', (s) => {
+          const silent = () => { if (!(came && (came.complete || res.writableNeedDrain))) up.destroy(new Error('upstream timeout')); };
+          s.on('timeout', silent); up.on('close', () => s.off('timeout', silent));   // Node may keep the connection for a later request
+          res.on('drain', () => { if (s.timeout) s.setTimeout(s.timeout); });
+        });
+        up.on('error', (e) => { if (!(came && came.complete)) upFailed(e); });
         up.on('close', () => { if (!res.headersSent) upFailed(new Error('it ended without an answer')); });   // a 101 nobody asked for: Node says nothing of it
         res.on('close', () => { if (!res.writableFinished) { left = true; try { up.destroy(); } catch { /* gone */ } } }); // r4: the client gone ⇒ the upstream too
         req.pipe(up);

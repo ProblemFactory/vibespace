@@ -308,6 +308,66 @@ await section('④', async () => {
   ok(JSON.stringify(tenRed) === as('ended'), '④ RED (an ordinary close, in a copy: as it was): each of the three ends as a whole answer does', tenRed);
   ok(JSON.stringify(eleven) === as('ended'), '④ over HTTP/1.1 the connection closes as before: the missing end of the answer says it', eleven);
   });
+  // THE TWO OTHER DOORS that hand another's answer on (a mounted service's, the hub's forwarder's), by the same rule: the far connection is reset in the middle of an answer framed by its end alone,
+  // once the browser has the half that came. Node's reader calls such an answer complete, so nothing but the request's own error tells
+  await section('④ the two other doors, a far connection that breaks', async () => {
+  const MOUNT = 'src/server/path-mounts.js', FWD = 'src/server/egress-proxy.js', was = (f, from, to, name, tag) => MUT.write(f, anchored(fs.readFileSync(path.join(REPO, f), 'utf8'), from, to, name), tag);
+  const broke = async (door, file, minor, whole = false) => {
+    let line = null, w = null, told = 0; const far = net.createServer((c) => { line = c; c.on('error', () => { }); c.once('data', () => c.write(`HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n${whole ? 'Content-Length: 8\r\n' : ''}\r\nhalf`)); }); await new Promise((r) => far.listen(0, '127.0.0.1', r));
+    const M = require(file), to = far.address().port, fwd = door === 'forwarder' ? M.create({ allow: () => ({ allow: true }), resolve: () => '127.0.0.1', failed: () => { told++; }, log: { log() { } } }) : null;
+    const mount = fwd ? null : M.create({ getPortForwards: () => ({ pathMountTarget: () => ({ localPort: to, rec: { pathPublic: true } }) }) }), s = fwd ? null : http.createServer((q, r) => mount.handler(q, r)); if (s) await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    // `whole`: the second half lies in the hub, its caller too slow for it (the first write asks for a drain that is said by hand), when the connection breaks behind it, or is silent for the forwarder's bound (said by hand)
+    const proto = http.ServerResponse.prototype, { write } = proto, { request } = http; let up = null, ur = null, out = null;
+    if (whole) { proto.write = function (...a) { write.apply(this, a); if (out) return true; out = this; return false; }; http.request = (...a) => { up = request(...a); up.once('response', (r) => { ur = r; }); return up; }; }
+    try {
+      w = wire({ port: fwd ? await fwd.listen() : s.address().port }, `GET ${fwd ? `http://site.example.com:${to}/page` : '/svc/app/page'} HTTP/1.${minor}\r\nHost: 127.0.0.1\r\n\r\n`, { asks: true });
+      await until(() => w.text.includes('half'), 'the half that came');
+      if (whole) { line.write('half'); await until(() => ur.complete, 'the whole answer read'); if (whole === 'silent') up.socket.emit('timeout'); else { line.resetAndDestroy(); await until(() => up.destroyed, 'the break heard'); } out.emit('drain'); await until(() => w.how || w.text.endsWith('halfhalf'), 'its end'); return w.text.split('\r\n\r\n')[1] + (told || (fwd && fwd.stats.errors) ? `, ${fwd.stats.errors} counted, ${told} told` : ''); }
+      line.resetAndDestroy(); await until(() => w.how, 'its end'); return `${w.how}${/\r\n0\r\n\r\n$/.test(w.text) ? ', the end of a whole one said' : ''}`;
+    } finally { proto.write = write; http.request = request; if (w) w.sock.destroy(); far.close(); if (s) s.close(); if (fwd) await fwd.close(); }
+  };
+  const mountWas = was(MOUNT, 'else if (came && !came.complete) cutOff(res); };', 'else res.destroy(); };', 'the cut of a mounted service\'s answer', 'mount-cut'), fwdWas = was(FWD, '          up.on(\'error\', () => { if (ur.complete) return; ur.unpipe(res); endBroken(res); });', '', 'the site whose connection breaks', 'fwd-cut');
+  const now = [], red = []; for (const minor of [0, 1]) for (const [door, f, old] of [['mount', MOUNT, mountWas], ['forwarder', FWD, fwdWas]]) { now.push(await broke(door, path.join(REPO, f), minor)); red.push(await broke(door, old, minor)); }
+  ok(JSON.stringify(now) === '["ECONNRESET","ECONNRESET","ended","ended"]', '④ a mounted service and a site behind the forwarder whose connection breaks in the middle of an answer framed by its end alone: to a caller of HTTP/1.0 the hub\'s is RESET, over HTTP/1.1 the end of a whole answer is never said', now);
+  ok(JSON.stringify(red) === '["ended","ended","ended","ended, the end of a whole one said"]', '④ RED (the release\'s lines, in copies): to HTTP/1.0 both end as a whole answer does, and the forwarder says the end of a whole one over HTTP/1.1 too', red);
+  const all = [], cut = []; for (const [door, how, f, ask, to] of [['mount', 'reset', MOUNT, 'came && !came.complete', 'came'], ['forwarder', 'reset', FWD, 'if (ur.complete) return; ', ''], ['forwarder', 'silent', FWD, 'came.complete || res.writableNeedDrain', 'res.writableNeedDrain']]) { all.push(await broke(door, path.join(REPO, f), 1, how)); cut.push(await broke(door, was(f, ask, to, 'the answer that is here whole', `${door}-${how}`), 1, how)); }
+  const counted = await broke('forwarder', was(FWD, 'if (!(came && came.complete)) upFailed(e);', 'upFailed(e);', 'a whole answer is no failure', 'fwd-counted'), 1, 'reset');
+  ok(counted === 'halfhalf, 1 counted, 1 told' && !all.join().includes('counted'), '④ …and it is no failure in the forwarder\'s count, nor one its door is told of (RED, in a copy: both)', [all, counted]);
+  ok(JSON.stringify([all, cut]) === '[["halfhalf","halfhalf","halfhalf"],["half","half","half"]]', '④ …and one that is here whole when its connection breaks (a refusal sent before the upload is over ends so), or stays open and silent past the forwarder\'s bound: a slow caller has all of it, at both doors (RED, the answer not asked, in copies: its second half is lost)', [all, cut]);
+  });
+  // the forwarder's bound is for a site's silence: this browser takes nothing, so the hub reads the site no more, and the bound comes meanwhile (said by hand). The site then says its last word and ends
+  await section('④ a browser that pauses, at the forwarder', async () => {
+  const FWD = 'src/server/egress-proxy.js', real = path.join(REPO, FWD), src = fs.readFileSync(real, 'utf8'), no = (from, to, name, tag) => MUT.write(FWD, anchored(src, from, to, name), tag);
+  const paused = async (file) => {
+    const MB = Buffer.alloc(1 << 20, 'a'); let line = null, over = false, up = null, out = null, anew = 0;
+    const far = net.createServer((c) => { line = c; c.on('error', () => { }); const more = () => { while (!over && c.write(MB)); if (over) c.end('the last word'); }; c.on('drain', more); c.once('data', () => { c.write('HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n'); more(); }); }); await new Promise((r) => far.listen(0, '127.0.0.1', r));
+    const fwd = require(file).create({ allow: () => ({ allow: true }), resolve: () => '127.0.0.1', log: { log() { } } }), { request } = http, proto = http.ServerResponse.prototype, { writeHead } = proto;
+    http.request = (...a) => (up = request(...a)); proto.writeHead = function (...a) { out = this; return writeHead.apply(this, a); };
+    const c = net.connect(await fwd.listen(), '127.0.0.1', () => c.write(`GET http://site.example.com:${far.address().port}/page HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n`)); let tail = '', ended = false; c.pause(); c.on('error', () => { }); c.on('data', (d) => { tail = (tail + d.subarray(-60).toString('latin1')).slice(-60); }); c.on('close', () => { ended = true; });
+    try {
+      await until(() => out && out.writableNeedDrain, 'the hub held back by its browser'); const s = up.socket, set = s.setTimeout; s.setTimeout = (...a) => { anew++; return set.apply(s, a); };
+      s.emit('timeout'); over = true; c.resume(); await until(() => ended, 'its end'); return [tail.endsWith('\r\n0\r\n\r\n'), anew > 0];
+    } finally { http.request = request; proto.writeHead = writeHead; c.destroy(); if (line) line.destroy(); far.close(); await fwd.close(); }
+  };
+  const now = await paused(real), red = await paused(no('came.complete || res.writableNeedDrain', 'came.complete', 'the hub\'s own pause', 'no-pause')), once = await paused(no('          res.on(\'drain\', () => { if (s.timeout) s.setTimeout(s.timeout); });\n', '', 'the bound that counts anew', 'no-anew'));
+  ok(JSON.stringify([now, red[0], once]) === '[[true,true],false,[true,false]]', '④ a browser behind the forwarder that takes nothing for longer than the bound: its download goes on to the end, and the bound counts anew once it takes again (RED, the hub\'s own pause not told from the site\'s silence: the download is cut; RED, not counted anew: the bound is not set again)', [now, red, once]);
+  });
+  // a mounted service that answers before the upload is over and closes: the rest is thrown away, and must not stand on the caller's connection
+  await section('④ an upload behind a mounted service that has answered', async () => {
+  const mount = 'src/server/path-mounts.js', real = path.join(REPO, mount), unread = MUT.write(mount, anchored(fs.readFileSync(real, 'utf8'), '    up.on(\'close\', () => { req.unpipe(up); req.resume(); });', '', 'the rest of an upload'), 'mount-unread'), SIZE = 2000000, NEXT = 'GET /svc/app/next HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n';
+  const after = async (file, later) => {
+    const lines = [], far = net.createServer((c) => { lines.push(c); c.on('error', () => { }); c.once('data', (d) => { const get = String(d).startsWith('GET '); c.write(`HTTP/1.1 ${get ? '200 OK' : '413 Payload Too Large'}\r\nContent-Length: 4\r\n${get ? 'Connection: close\r\n' : ''}\r\n${get ? 'next' : 'huge'}`); if (!get) c.destroySoon(); }); }); await new Promise((r) => far.listen(0, '127.0.0.1', r));
+    const door = require(file).create({ getPortForwards: () => ({ pathMountTarget: () => ({ localPort: far.address().port, rec: { pathPublic: true } }) }) }), s = http.createServer((q, r) => door.handler(q, r)); await new Promise((r) => s.listen(0, '127.0.0.1', r)); const at = { port: s.address().port };
+    const w = wire(at, `POST /svc/app/up HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: ${SIZE}\r\n\r\npart`);
+    try {
+      await until(() => w.how || w.text.includes('huge'), 'the refusal'); w.sock.write('x'.repeat(SIZE - 4) + NEXT);
+      if (later) for (let i = 0; i < 3; i++) { const o = wire(at, NEXT); await until(() => o.how || o.text.includes('next'), 'a later ask'); o.sock.destroy(); } else await until(() => w.how || w.text.includes('next'), 'the next ask');
+      return [w.text.slice(0, 12), w.text.includes('next')];
+    } finally { w.sock.destroy(); s.close(); far.close(); for (const c of lines) c.destroy(); }
+  };
+  const now = await after(real, false), red = await after(unread, true);
+  ok(JSON.stringify([now, red]) === '[["HTTP/1.1 413",true],["HTTP/1.1 413",false]]', '④ an upload to a mounted service that refuses it and closes: the rest is read to its end, and the caller\'s next ask on that connection is heard (RED, left unread, in a copy: three later asks on others have come and gone, and it is not)', [now, red]);
+  });
   // a browser that ended its side: Node ends the hub's side too, and a cut that comes while that end is on its way out can reset nothing (libuv refuses, and Node then never closes the connection)
   await section('④ a cut behind the connection\'s own end', async () => {
   const behind = async (M) => {

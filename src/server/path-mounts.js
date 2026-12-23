@@ -14,7 +14,7 @@
 // ORCH tier. create(deps) factory (拆分 discipline).
 const http = require('http');
 const net = require('net');
-const { headOf, headFits, endBroken } = require('./proxy-pass.js');
+const { headOf, headFits, endBroken, cutOff } = require('./proxy-pass.js');
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
 
@@ -108,8 +108,8 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     // ANOTHER'S HEAD NEVER ENDS THE HUB: Node throws at a line or a status it refuses to write, and thrown inside a request's or an answer's own event it is heard
     // by nobody (server.js then ends the process). A caller's head is written as a page's is at the Web view, a service's as a site's (proxy-pass.js headOf /
     // headFits); one that cannot be written, or no answer at all (a 101 nobody asked for), is this door's own 502
-    let left = false;
-    const failed = (why) => { if (left) return; if (!res.headersSent) res.status(502).json({ error: `service at /svc/${p.name} unreachable: ${why}` }); else try { res.destroy(); } catch { } };
+    let left = false, came = null;   // came: the service's answer, once its head is handed on
+    const failed = (why) => { if (left) return; if (!res.headersSent) res.status(502).json({ error: `service at /svc/${p.name} unreachable: ${why}` }); else if (came && !came.complete) cutOff(res); };   // one that has begun is cut by the Web view's own rule: to a caller of HTTP/1.0 an ordinary close says «whole». One that is here whole is handed on to its end, whatever its connection does then (a refusal of an upload's size)
     const up = http.request({ host: '127.0.0.1', port: t.localPort, method: req.method, path: p.rest, headers }, (ur) => {
       const h = headOf(ur.headers);
       // absolute-path redirects come back under the mount (fixes the classic
@@ -119,12 +119,13 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
       // other one is kept under ITS OWN mount (its Path under /svc/<name>, its Domain removed), never the whole site
       if (h['set-cookie'] != null) h['set-cookie'] = mountCookies(h['set-cookie'], p.name);
       if (!headFits(ur.statusCode, h)) { ur.destroy(); return failed('its answer cannot be handed on'); }
-      res.writeHead(ur.statusCode, h);
+      res.writeHead(ur.statusCode, h); came = ur;
       ur.on('close', () => { if (!ur.complete) endBroken(res); });   // a service that dies inside its answer: `pipe` never ends the caller's
       ur.pipe(res);
     });
     up.on('error', (e) => failed(e.message));
     up.on('close', () => { if (!res.headersSent) failed('it ended without an answer'); });
+    up.on('close', () => { req.unpipe(up); req.resume(); });   // what the caller still uploads is read to its end and thrown away: left unread, it would stand on its connection, and the caller's next ask behind it. Its bound is Node's own for one whole request (requestTimeout, five minutes)
     // A CALLER THAT IS GONE ENDS THE SERVICE'S SIDE TOO (a stream nobody listens to stood for good); a request it handed over whole is written whole first.
     // A service may answer whole before the upload is over (a 413): the upload runs on, and the caller's line is heard till then
     const gone = () => { left = true; if (up.writableEnded && !up.writableFinished) up.once('finish', () => up.destroy()); else up.destroy(); };

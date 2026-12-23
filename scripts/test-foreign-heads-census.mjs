@@ -101,7 +101,7 @@ ok(ROWS.every((r) => typeof r[5] === 'string' && r[5].length > 10 && [OWN, 'caug
 const pairs = ROWS.filter((r) => r[4] === 'pair'), lines = pairs.flatMap(([f, , , , , , ls]) => ls.map((l) => [f, l, text.get(f).split(l).length - 1]));
 ok(pairs.length === 3 && lines.length >= 12 && lines.every(([, , n]) => n === 1), '② the three doors that hand another party\'s head on go through the one pair, both ways: each line that holds it stands once', lines.filter(([, , n]) => n !== 1));
 const proxy = text.get('src/server/proxy-pass.js');
-const THEIRS = "const { headOf, headFits, endBroken } = require('./proxy-pass.js');", second = pairs.map((r) => r[0]).filter((f) => f !== 'src/server/proxy-pass.js' && (!text.get(f).includes(THEIRS) || /\b(?:function|const|let) (?:headOf|headFits)\b/.test(text.get(f))));   // asked of the doors that hand another party's head to Node's writer: elsewhere the name may mean something else
+const THEIRS = /^const \{ headOf, headFits, endBroken(?:, \w+)* \} = require\('\.\/proxy-pass\.js'\);/m, second = pairs.map((r) => r[0]).filter((f) => f !== 'src/server/proxy-pass.js' && (!THEIRS.test(text.get(f)) || /\b(?:function|const|let) (?:headOf|headFits)\b/.test(text.get(f))));   // asked of the doors that hand another party's head to Node's writer: elsewhere the name may mean something else
 ok(proxy.split('function headOf(').length === 2 && proxy.split('function headFits(').length === 2 && second.length === 0, '② the pair is one: the two other doors take it from the Web view\'s, and have none of their own', second);
 
 // ④ THE REDS
