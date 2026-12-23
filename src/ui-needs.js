@@ -186,6 +186,7 @@ const MOUNT_REFUSALS = Object.freeze([
   "device serve-folder failed: {detail}",
   "endpoint proxy rewrites signed headers (Cloudflare?) — temporary-credential (STS) shares do not work through it with this rclone; a service-account share or an un-proxied endpoint is needed",
   "connected but the sign-in has expired or been revoked — listings come from cache while every file read fails; re-authorize to fix",
+  "connected but the sign-in has expired or been revoked — listings come from cache while every file read fails; in Edit, replace the token to fix",   // r16295 (lane bl-storage): the storage's row; its way out is that row's own Edit
   "Google no longer accepts this client — every new read and upload fails. In Edit, check the OAuth client or choose another, then sign in again.",   // r15278 (lane bl-storage): the storage's row; its way out is that row's own Edit
   "the sign-in has expired or been revoked — re-authorize to fix",   // r16005 (lane bl-storage): the storage's row; its way out is that row's own Re-authorize
   "CephFS mount failed: {detail}",

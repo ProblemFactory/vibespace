@@ -3494,6 +3494,7 @@ export default {
   "connected but access denied — this share credential has expired": "已连接但访问被拒绝——这个共享凭据已过期",
   "connected but access denied — the share may have been revoked or its credentials changed": "已连接但访问被拒绝——该共享可能已被撤销或其凭据已更改",
   "connected but the sign-in has expired or been revoked — listings come from cache while every file read fails; re-authorize to fix": "已连接但登录已过期或被撤销——目录列表来自缓存，而每次读取文件都会失败；请重新授权来修复",
+  "connected but the sign-in has expired or been revoked — listings come from cache while every file read fails; in Edit, replace the token to fix": "已连接但登录已过期或被撤销——目录列表来自缓存，而每次读取文件都会失败；请在“编辑”里换上新的 token 来修复",   // r16295 (lane bl-storage)
   "Google no longer accepts this client — every new read and upload fails. In Edit, check the OAuth client or choose another, then sign in again.": "Google 不再接受这个客户端——新的读取和上传都会失败。请在“编辑”里检查 OAuth 客户端或换一个，然后重新登录。",   // r15278 (lane bl-storage)
   "the sign-in has expired or been revoked — re-authorize to fix": "登录已过期或被撤销——请重新授权来修复",   // r16005 (lane bl-storage)
   "connected but the folder couldn’t be listed — the server may be busy or temporarily unreachable": "已连接但无法列出文件夹——服务器可能繁忙或暂时无法访问",

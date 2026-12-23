@@ -571,6 +571,32 @@ const limitedScene = async (proto) => {
   todos.stop();
 }
 
+// ── 2i. 主开发 r16295: THE RUNNING MOUNT's SENTENCE names the way out its row HAS. A custom record over a backend with a sign-in, but for Drive, draws no
+// Re-authorize; its sentence told to press it. Its sign-in is the token among its settings, so it says that. RED: a copy without the question
+{
+  const MWW = require(path.join(REPO, 'src/mount-error-words.js')), SAYS = MWW.WORDS.oauth_dead_token, BUTTON = MWW.WORDS.oauth_dead;
+  const CELL = require(path.join(REPO, 'src/mount-providers/index.js')).clientRows().find((r) => r.id === 'rclone').driveReauth;
+  const RAW = { id: 'px1', type: 'rclone', rcloneType: 'premiumizeme' }, RAWDRIVE = { id: 'px2', type: 'rclone', rcloneType: 'drive' };
+  // the sweep's own check, its answers handed in, the row's words kept between sweeps
+  const rows = async (proto, m, answers) => {
+    const q = [...answers], out = { rows: [], asked: 0, stops: [] };
+    const self = { _revocable: proto._revocable, _oauthBacked: proto._oauthBacked, _accessErrorMsg: proto._accessErrorMsg, _errors: new Map(), _probeBackendAccess: async () => { out.asked++; return q.shift(); }, _probeBackendRead: async () => 'ok', _probeMountpoint: async () => 'ok' };
+    for (const _a of answers) { const w = await proto._accessErrorFor.call(self, m, '/mp', 'ok'); if (typeof w === 'string') self._errors.set(m.id, w); else if (w === null) self._errors.delete(m.id); out.rows.push(self._errors.get(m.id) || ''); out.stops.push(proto._authRefused.call(self, m)); }
+    return out;
+  };
+  const A = await rows(P, RAW, ['denied', 'denied', 'ok']), D = await rows(P, RAWDRIVE, ['denied']), O = await rows(P, { id: 'od8', type: 'onedrive' }, ['denied']);
+  ok(`a custom record whose row has no Re-authorize says where its sign-in is — ${A.rows[0]}`, A.rows[0] === SAYS && !/re-authorize/i.test(SAYS) && MWW.offersReauth(CELL, RAW) === false);
+  ok('…asked at every sweep while it shows, nobody reconnects it by itself, gone when an answer comes', A.asked === 3 && A.rows[1] === SAYS && A.rows[2] === '' && A.stops.join() === 'true,true,false', JSON.stringify(A));
+  ok('…one over Drive, and a OneDrive storage, keep the button\'s sentence', D.rows[0] === BUTTON && O.rows[0] === BUTTON && MWW.offersReauth(CELL, RAWDRIVE) === true, JSON.stringify([D.rows, O.rows]));
+  const MCB = mutantCopies('mount-oauth-nobutton', REPO);
+  const SAME = require(MCB.write('src/mounts.js', anchored(read('src/mounts.js'), 'if (this._oauthBacked(m) && !offersReauth(this, m)) return MW.WORDS.oauth_dead_token;', 'if (false) return MW.WORDS.oauth_dead_token;', 'whether the row has the button'), 'one-sentence')).MountManager;
+  const RB = await rows(SAME.prototype, RAW, ['denied']);
+  ok(`RED (a copy without the question): it names a button that is not on the row — ${RB.rows[0]}`, RB.rows[0] === BUTTON);
+  const SLOW = require(MCB.write('src/mounts.js', anchored(read('src/mounts.js'), ' || err === MW.WORDS.oauth_dead_token ? ', ' ? ', 'the sentence read as a sign-in\'s'), 'not-a-signin')).MountManager;
+  const RS = await rows(SLOW.prototype, RAW, ['denied', 'ok']);
+  ok(`RED (a copy that does not know the sentence as a sign-in's): the next sweep asks nothing and the row falls silent though nothing is cured (${RS.asked} asked)`, RS.rows[0] === SAYS && RS.asked === 1 && RS.rows[1] === '');
+}
+
 // ── 2b. the 2.368.8 refinement: listing fine ≠ reads fine ──
 // The REAL incident passed `lsf` — token refresh, listings and uploads all
 // worked while every download 401'd (pinned rclone 1.65.2 vs Microsoft's

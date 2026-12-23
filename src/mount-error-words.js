@@ -95,6 +95,7 @@ const WORDS = Object.freeze({
   share_expired: i18nKey('connected but access denied — this share credential has expired'),
   share_revoked: i18nKey('connected but access denied — the share may have been revoked or its credentials changed'),
   oauth_dead: i18nKey('connected but the sign-in has expired or been revoked — listings come from cache while every file read fails; re-authorize to fix'),
+  oauth_dead_token: i18nKey('connected but the sign-in has expired or been revoked — listings come from cache while every file read fails; in Edit, replace the token to fix'),   // 主开发 r16295 (lane bl-storage): the same on a row without Re-authorize (offersReauth): a custom record keeps its sign-in as the token among its settings
   google_client_refused: i18nKey('Google no longer accepts this client — every new read and upload fails. In Edit, check the OAuth client or choose another, then sign in again.'),   // 主开发 r15278 (lane bl-storage): Google's deleted_client / invalid_client — a new sign-in with the same client goes round in a circle
   list_failed: i18nKey('connected but the folder couldn’t be listed — the server may be busy or temporarily unreachable'),
   reads_rejected: i18nKey('connected but file downloads are rejected while listings work — disconnect and reconnect the mount to pick up the updated rclone; if it persists, check the account'),

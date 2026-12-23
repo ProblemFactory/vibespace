@@ -3010,6 +3010,7 @@ class MountManager {
     if (rowFor(this, m).everyFileErrors) return rowFor(this, m).everyFileErrors;
     if (m.expiresAt && Date.now() > m.expiresAt) return 'connected but access denied — this share credential has expired';
     if (m.origin === 'imported') return 'connected but access denied — the share may have been revoked or its credentials changed';
+    if (this._oauthBacked(m) && !offersReauth(this, m)) return MW.WORDS.oauth_dead_token;   // r16295: a custom record whose row has no Re-authorize: its sign-in is the token among its settings
     if (this._oauthBacked(m)) return 'connected but the sign-in has expired or been revoked — listings come from cache while every file read fails; re-authorize to fix';
     return 'connected but the folder couldn’t be listed — the server may be busy or temporarily unreachable';
   }
@@ -3055,7 +3056,7 @@ class MountManager {
       const last = (this._oauthProbeAt ??= new Map()).get(m.id) || 0;
       const lastRead = (this._oauthReadAt ??= new Map()).get(m.id) || 0;
       const err = this._errors.get(m.id) || '';
-      const shows = /re-authorize/i.test(err) || err === MW.WORDS.google_client_refused ? 'signin' : /downloads are rejected/i.test(err) ? 'downloads' : /couldn.t be listed/i.test(err) ? 'busy' : 'none';
+      const shows = /re-authorize/i.test(err) || err === MW.WORDS.google_client_refused || err === MW.WORDS.oauth_dead_token ? 'signin' : /downloads are rejected/i.test(err) ? 'downloads' : /couldn.t be listed/i.test(err) ? 'busy' : 'none';
       const limitedAt = this._oauthLimited?.get(m.id);
       const held = limitedAt != null && now - limitedAt < MountManager.FRESH.accessMs;
       // a failed listing is listed once more before it counts (a quirk is no fault); not while an episode holds (fewer asks, never more)
