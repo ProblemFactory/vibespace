@@ -664,7 +664,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // the device there would drop the not-yet-flushed tail.
   let _devWarnedAt = 0;
   const LINED_OPS = new Set(['gapInfo', 'gapSlab', 'page', 'turnmap', 'searchIndexed']);   // answered from the line the machine's own loaded part begins at
-  const uncopied = (r) => { try { return harnessOf(r.backend || 'claude').store?.hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } };   // why its last copy could not be had, or null
+  const storeOf = (r) => { try { return harnessOf(r.backend || 'claude').store || {}; } catch { return {}; } };
+  const uncopied = (r) => { try { return storeOf(r).hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } };   // why its last copy could not be had, or null
   // B-9a2e part 1: the ops whose answer draws the person's own rows carry the rows VibeSpace noted for every id the read may consult
   // that the hub can name ({id: rows}, the PURE sent-provenance module's ONE helper sentFor — {} included, so the device never reads
   // an earlier op's rows) to an agent that names 'sent-rows'; an older agent is never sent a field it does not know
@@ -697,10 +698,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       // cut rule) — an older agent is never asked what its capabilities say it cannot do: the hub takes its own road on its own copy
       // (whose unstamped ceiling it snaps itself), so the copy's resident and the first slab agree
       if ((method === 'gapInfo' || method === 'gapSlab') && !caps.includes('gap-snap')) return undefined;
-      // 主开发 r16099: 'gap-parts' = the rule as it is now. An agent of its first form cuts a claude file at another line than the hub's copy, which the
+      // 主开发 r16099: 'gap-parts' = the rule as it is now. An agent of its first form cuts a file with such messages (`messageRuns`) at another line than the hub's copy, which the
       // window is drawn from: what lay between was on neither side, and the positions of its list are not the window's. Asked only for a file
       // too large to copy, where its answer is the only one
-      if (r.backend === 'claude' && LINED_OPS.has(method) && caps.includes('gap-snap') && !caps.includes('gap-parts') && uncopied(r) !== 'unreadable') return undefined;
+      if (LINED_OPS.has(method) && caps.includes('gap-snap') && !caps.includes('gap-parts') && storeOf(r).messageRuns === true && uncopied(r) !== 'unreadable') return undefined;
       if (capParams && caps.includes(capParams.cap)) { params = { ...(params || {}), ...capParams.params }; named = true; }   // r10681 law 1: never asked of an agent without the word
       const dref = { backend: r.backend, sessionId: r.sessionId, cwd: r.cwd };
       if (!SENT_OPS.has(method) || !caps.includes('sent-rows')) return await dm.transcriptOp(method, dref, params || {});
