@@ -34,7 +34,7 @@ const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, neve
 const PROPOSALS_KEEP = 200;
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
-function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, streamTotalMs = null, keptIndexMax = null, getMounts = () => null, downloadPlace = null /* row B-b9e9: async ({ target, cwd, folder }) → where a storage's download lands (channel-download-place.js judge); none handed = no download is a read */, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
+function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, streamTotalMs = null, keptIndexMax = null, getMounts = () => null, downloadPlace = null /* row B-b9e9: async ({ target, cwd, folder, file, backups }) → where a storage's download lands (channel-download-place.js judge); none handed = no download is a read */, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
   if (!dataDir) throw new Error('channel-api: dataDir is required');
   const eng = () => (typeof engine === 'function' ? engine() : engine);
   const dir = path.join(dataDir, 'channels');
@@ -490,7 +490,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const belt = (s) => toAgentText(String(s || '').split('\n').map((l) => redactSecrets(l).text).join('\n'), { max: F.RESPONSE_MAX });
     return {
       ok: r.exitCode === 0 && !ended, ...fate,
-      stdout: belt(r.stdout), stderr: belt(r.stderr), truncated: !!r.truncated, ...(r.truncated && ended !== 'output-bound' ? { truncatedSays: `stdout past ${F.RESPONSE_MAX} bytes was cut here (the command went on) — write the output to a file (a copy or copyto to a local path) for the whole of it` } : {}),
+      stdout: belt(r.stdout), stderr: belt(r.stderr), truncated: !!r.truncated, ...(r.truncated && ended !== 'output-bound' ? { truncatedSays: `stdout past ${F.RESPONSE_MAX} bytes was cut here (the command went on) — for the whole of it: a file's bytes come by a copy or copyto to a local path, a report by one narrower path at a time` } : {}),
       ...(v.depthAdded ? { depthAdded: 1, depthSays: `${args[0]} recurses by default: a depth of one was added (give --max-depth${args[0] === 'tree' ? ' or --level' : ''} for more)` } : {}),
       status: r.exitCode,
     };
@@ -920,7 +920,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  directory rides in a header the digest covers, so an approved card runs where it was asked). A conversation on another machine
    *  is not served yet (device_road_later).
    *  Row B-b9e9 (主开发 r16388): A DOWNLOAD IS WRITTEN ON THIS MACHINE, so the place it lands in decides its class, and the hub judges it
-   *  (channel-download-place.js). Not a read there = a change on every step below: the tier, the card, the kept line. */
+   *  (channel-download-place.js), its --backup-dir with it. Not a read there = a change on every step below: the tier, the card, the kept line. */
   async function callRclone(ctx, input, cred, c, tr, line) {
     const asked = { method: 'RCLONE', host: cred, path: String((input.rclone || [])[0] || '').slice(0, 60), query: [] };
     if (input.remote === true) { line(asked, { verdict: 'refused', code: 'device_road_later' }); return { ok: false, code: 'device_road_later', error: 'a direct run for a conversation on another machine is not here yet — a run starts for conversations on this machine only' }; }
@@ -931,19 +931,22 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!cwd) { line(asked, { verdict: 'refused', code: 'cwd_refused' }); return { ok: false, code: 'cwd_refused', error: 'the run\'s folder is not an absolute path here — run the command from your own folder (the CLI hands it); nothing ran' }; }
     let req = { ...v.req, headers: { 'x-rclone-cwd': cwd } };
     // r14130 M2: NO SHAPE for a command in this unit (a shape over a command line swallows words: one approved command would stand for another)
-    let cls = v.cls, landsSay = '';
+    let cls = v.cls, landsSay = v.form ? ` — this copy is a change by its words: ${v.form}` : '';
+    const touch = { op: 'api', adapterId: cred, title: `rclone ${req.path}`.slice(0, 200), kind: c.kind };
     if (typeof v.lands === 'string') {
+      // r16409 C5: the budget first (and again below, after the look): a conversation that has spent it costs the hub's file workers nothing
+      const spent = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tr.perDay });
+      if (!spent.ok) { line(req, { verdict: 'refused', code: spent.code }); return { ...spent, touch }; }
       let at = null;
-      try { at = typeof downloadPlace === 'function' ? await downloadPlace({ target: v.lands, cwd, folder: typeof input.folder === 'string' ? input.folder : null, file: v.cmd === 'copyto' }) : null; } catch { at = null; }
+      try { at = typeof downloadPlace === 'function' ? await downloadPlace({ target: v.lands, cwd, folder: typeof input.folder === 'string' ? input.folder : null, file: v.cmd === 'copyto', backups: v.backups }) : null; } catch { at = null; }
       // the card says where the links lead too, in the frozen record (the digest covers it), beside the folder it runs in
-      if (!at || at.ok !== true) { cls = 'write'; req = { ...req, headers: { ...req.headers, 'x-rclone-lands': (at && at.path) || 'a place that could not be told when it was asked' } }; landsSay = ` — this download is a change: ${(at && at.why) || 'where it would land could not be judged now'}`; }
+      if (!at || at.ok !== true) { cls = 'write'; req = { ...req, headers: { ...req.headers, 'x-rclone-lands': (at && at.lands) || 'a place that could not be told when it was asked' } }; landsSay = ` — this download is a change: ${(at && at.why) || 'where it would land could not be judged now'}`; }
       // the look is an await: the tier is asked again, and a caller who left files no card
       if (input.signal && input.signal.aborted) { line(req, { verdict: 'refused', code: 'caller-gone' }); return { ok: false, started: false, code: 'caller-gone', error: 'the asking call ended while the download\'s place was judged — nothing ran' }; }
       tr = tierNow(ctx, cred);
       if (tr.tier === 'none') { const no = noTier(ctx); line(req, { verdict: 'refused', code: no.code }); return no; }
     }
     const vd = F.verdict({ tier: tr.tier, cls, sensitive: v.sensitive });
-    const touch = { op: 'api', adapterId: cred, title: `rclone ${req.path}`.slice(0, 200), kind: c.kind };
     if (!vd.ok) { line(req, { verdict: 'refused', code: vd.code }); return { ...vd, error: `${vd.error}${landsSay}`, touch }; }
     const bs = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tr.perDay });
     if (!bs.ok) { line(req, { verdict: 'refused', code: bs.code }); return { ...bs, touch }; }

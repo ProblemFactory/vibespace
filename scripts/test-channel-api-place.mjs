@@ -3,10 +3,12 @@
 // rclone copy VS:x <place>` is written on this machine by the hub's own child, and it ran as a READ whatever the place was.
 //   ① THE PLACE, by the real judge (src/server/channel-download-place.js) over real folders and the hub's real file pool: the conversation's
 //      own folder, the temp folder and ~/Downloads are a read's; any other place, a store, a link that leads out or nowhere, a folder that
-//      holds a home, and a place that cannot be looked at are not
+//      holds a home, and a place that cannot be looked at are not; its --backup-dir is a second place, judged by the same rule
 //   ② THE DOOR, by the real orchestrator over a stand-in storage: elsewhere is refused under Read, a card under «ask each», and runs as
 //      before under auto and full trust; the tier is asked again after the look; everything that is no download is judged as before
-//   ③ THE WIRING: the hub hands the judge its own pool and data, and the conversation's folder by its own record
+//   ③ THE FLAGS by which a command that reads writes a file of this machine: refused by name, by the pure list; a copy from the storage that
+//      is a change by its words says which words
+//   ④ THE WIRING: the hub hands the judge its own pool and data, and the real route the conversation's folder by its own record
 //   Each rule with a red copy: ② the release's own road among them (the place never asked)
 import { landingWriter, scratchDir, anchored } from './scratch.mjs';   // §113: the first import after node's own
 import { checker } from './lib/check.mjs';
@@ -29,24 +31,26 @@ const orchCopy = (a, b, tag) => MUT.load('src/server/channel-api.js', anchored(t
 // ── the machine: a home with its stores and its Downloads, a project in it, another project, VibeSpace's data, a temp folder ──
 const base = fs.realpathSync(scratchDir('channel-api-place'));
 const at = (...p) => path.join(base, ...p);
-for (const d of ['home/.ssh', 'home/.config', 'home/Downloads', 'home/proj/.git/hooks', 'home/proj/sub', 'home/other', 'hub/data', 'tmp', 'elsewhere']) fs.mkdirSync(at(d), { recursive: true });
+const WT = 'home/proj/.claude/worktrees/w1';   // the product's own New Session option: a checkout of its own
+for (const d of [WT, 'home/.ssh', 'home/.config', 'home/Downloads', 'home/proj/.git/hooks', 'home/proj/sub', 'home/other', 'hub/data', 'tmp', 'elsewhere']) fs.mkdirSync(at(d), { recursive: true });
 fs.writeFileSync(at('home/proj/file.txt'), 'x');
 fs.symlinkSync(at('elsewhere'), at('home/proj/out'));                 // a link that leads out of the project
 fs.symlinkSync(at('nowhere/yet'), at('home/proj/dead'));              // a link that leads nowhere
 fs.symlinkSync(at('home/proj'), at('elsewhere/way-in'));              // another way to the project
 fs.writeFileSync(at('home/Downloads/x.pdf'), 'x');
 fs.symlinkSync(at('home/Downloads/x.pdf'), at('elsewhere/x.pdf'));    // a name elsewhere that is a link into ~/Downloads
+fs.mkdirSync(at('elsewhere/a\u202Eb')); fs.symlinkSync(at('elsewhere/a\u202Eb'), at('home/proj/odd'));   // a plain name whose real place holds a direction mark
 const HOME = at('home'), PROJ = at('home/proj'), OTHER = at('home/other'), OUT = at('elsewhere'), TMP = at('tmp'), DATA = at('hub/data');
 const pool = new SafeFs({ poolSize: 2 });
 await Promise.all([pool.call('realpath', { path: base }), pool.call('realpath', { path: base })]);   // both workers up: their start is no look's time (a look past its bound ends its worker, and the pool then refuses that path for a while)
 const looks = [];
 let flying = 0, most = 0;
-const counted = { call: async (op, payload, o) => { looks.push(o); most = Math.max(most, ++flying); try { return await pool.call(op, payload, o); } finally { flying--; } } };
+const counted = { call: async (op, payload, o) => { looks.push({ ...o, at: payload.path || payload.paths[0] }); most = Math.max(most, ++flying); try { return await pool.call(op, payload, o); } finally { flying--; } } };
 const judgeOf = (Mod, o = {}) => Mod.create({ safeFs: () => counted, dataDir: DATA, homedir: () => HOME, tmpdir: () => TMP, blocked: () => false, lookMs: 15000, judgeMs: 60000, ...o }).judge;   // the bounds: a loaded machine is not a storage that does not answer
 
 console.log('① the place, over real folders and the real file pool');
 const CASES = [
-  // [name, target, the run's folder, the conversation's own folder, a read?, a copyto?]
+  // [name, target, the run's folder, the conversation's own folder, a read?, a copyto?, its --backup-dir]
   ['a file beside', './report.pdf', PROJ, PROJ, true],
   ['the folder itself', '.', PROJ, PROJ, true],
   ['a folder that is not there yet', 'sub/new/deep.txt', PROJ, PROJ, true],
@@ -75,17 +79,25 @@ const CASES = [
   ['a folder that holds VibeSpace\'s data', '..', at('hub/data'), at('hub'), false],
   ['a copyto to a name elsewhere that is a link into ~/Downloads', at('elsewhere/x.pdf'), PROJ, PROJ, false, true],
   ['a copyto beside', './report.pdf', PROJ, PROJ, true, true],
+  ['a checkout under .claude/worktrees', './a.pdf', at(WT), at(WT), false],
+  ['the temp folder, from such a checkout', at('tmp/a.pdf'), at(WT), at(WT), true],
+  ['its replaced files kept inside', './reports', PROJ, PROJ, true, false, ['./old', at('tmp/old')]],
+  ['its replaced files moved beside the project', './reports', PROJ, PROJ, false, false, ['../old']],
+  ['its replaced files moved over the home', './reports', PROJ, PROJ, false, false, ['..']],
   ['seventy parts that are not there', Array(70).fill('n').join('/'), PROJ, PROJ, false],
 ];
-const readsOf = async (judge) => { const out = {}; for (const [name, target, cwd, folder, , file] of CASES) out[name] = await judge({ target, cwd, folder, file: file === true }); return out; };
+const readsOf = async (judge) => { const out = {}; for (const [name, target, cwd, folder, , file, backups] of CASES) out[name] = await judge({ target, cwd, folder, file: file === true, backups }); return out; };
 const WANT = Object.fromEntries(CASES.map((c) => [c[0], c[4]]));
 const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
 {
   const got = await readsOf(judgeOf(PLACE)), bad = wrong(got);
-  ok(CASES.length === 29 && bad.length === 0, 'a download is a read under the conversation\'s own folder, the temp folder and ~/Downloads, by the place it really lands in; every other place is a change', bad.map((k) => `${k}: ${JSON.stringify(got[k])}`));
+  ok(CASES.length === 34 && bad.length === 0, 'a download is a read under the conversation\'s own folder, the temp folder and ~/Downloads, by the place it really lands in; every other place is a change', bad.map((k) => `${k}: ${JSON.stringify(got[k])}`));
   ok(got['a file beside'].path === at('home/proj/report.pdf') && got['by another way into the project'].path === at('home/proj/a.pdf') && got['a name spelled ~ (rclone does not read it as the home)'].path === at('home/proj/~/x'), 'the place is the real one, links followed, and a ~ stays a name', [got['a file beside'], got['by another way into the project']]);
   const out = got['through a link that leads out'].why, held = got['over the whole home'].why, dead = got['a link that leads nowhere'].why;
-  ok(out.includes(`«out/a.pdf» would land at ${OUT}/a.pdf; `) && out.includes(`own folder (${PROJ})`) && out.includes(`the temp folder (${TMP})`) && out.includes('~/Downloads') && /which holds a whole home folder/.test(held) && held.includes('name the file (copyto … ./report.pdf)') && /could not be told now/.test(dead), 'the reason says where the file would have landed and where a read may put one', { out, held, dead });
+  ok(out.includes(`«out/a.pdf» would land at ${OUT}/a.pdf; `) && out.includes(`own folder (${PROJ})`) && out.includes(`the temp folder (${TMP})`) && out.includes('~/Downloads') && /which holds a whole home folder/.test(held) && held.includes('name the file (copyto … ./report.pdf)') && /could not be told now/.test(dead), 'the reason says where the file would have landed and where a read may put one', { out, held, dead });   // stale-pins: kept — the product puts these words together from two pieces
+  const beside = got['its replaced files moved beside the project'], wt = got['a checkout under .claude/worktrees'].why;
+  ok(beside.path === at('home/proj/reports') && beside.lands === `${PROJ}/reports; the files it replaces go to ${HOME}/old` && beside.why.startsWith(`the --backup-dir «../old» (the files it replaces go there) would land at ${HOME}/old; `) && !beside.why.includes('«./reports»'), 'a --backup-dir that is no read\'s place makes the download a change: the words name it alone, the card names both places', beside);
+  ok(wt.includes(`own folder (${at(WT)}) counts as a settings folder here, as every checkout under .claude/worktrees does, so a download is a read only under the temp folder (${TMP}) or ~/Downloads: name one of those`) && !/only under this conversation's own folder/.test(wt), 'in a checkout under .claude/worktrees the refusal does not call that folder allowed: it says why it is not and names the two that are', wt);
   ok(got['no folder on the hub\'s record'].why.includes('own folder (not known here)'), 'with no folder on record the reason says so', got['no folder on the hub\'s record'].why);
 
   // a place that cannot be looked at is never a read — and one on a storage known not to answer is not even asked
@@ -98,36 +110,57 @@ const wrong = (got) => Object.keys(WANT).filter((k) => got[k].ok !== WANT[k]);
   const noIdle = () => Promise.reject(Object.assign(new Error('every worker is busy'), { code: 'no-idle-worker' }));
   const politeOf = async (Mod) => { looks.length = 0; most = 0; let busy = 2; const r = await judgeOf(Mod, { safeFs: () => ({ call: (op, p, o) => (busy-- > 0 ? noIdle() : counted.call(op, p, o)) }) })(ask); return { ok: r.ok, most, idle: looks.length > 0 && looks.every((o) => o.idleOnly === true) }; };
   const polite = await politeOf(PLACE), pushy = await politeOf(placeCopy('{ timeoutMs: lookMs, idleOnly: true }', '{ timeoutMs: lookMs }', 'queues'));
-  const never = await judgeOf(PLACE, { safeFs: () => ({ call: noIdle }), judgeMs: 250 })(ask);
-  ok(polite.ok === true && polite.most === 1 && polite.idle === true && never.ok === false && /could not be told now/.test(never.why), 'the looks go one at a time and only to an idle worker (a person\'s long copy is never ended by one); with none idle they are asked again, and past the bound it is not known', { polite, never });
+  const BUSY = /was not looked at in full: VibeSpace's file workers were all busy, or not up yet\. That is no word about the place: try again in a moment; /;
+  const neverOf = (Mod) => judgeOf(Mod, { safeFs: () => ({ call: noIdle }), judgeMs: 250 })(ask), never = await neverOf(PLACE);
+  ok(polite.ok === true && polite.most === 1 && polite.idle === true && never.ok === false && BUSY.test(never.why) && !/leads nowhere/.test(never.why), 'the looks go one at a time and only to an idle worker (none waits behind a person\'s long copy); with none idle they are asked again, and past the bound the words say that the workers were busy, to try again, and nothing of the place', { polite, never });
   ok(pushy.ok === true && pushy.idle === false, 'RED (a look that may queue behind a busy worker, in a copy): its own bound would end that worker and what it was doing', pushy);
-  const shutHome = await judgeOf(PLACE, { blocked: (p) => p === at('home/Downloads') })(ask);
-  ok([late, none, shut].every((r) => r.ok === false && /could not be told now/.test(r.why)) && shutLooks === 0, 'a folder that does not answer, a hub with no file pool, a storage known to be down: not known, so not a read; the last is never asked', { late, none, shut, shutLooks });
-  ok(shutHome.ok === true, 'a ~/Downloads that does not answer takes nothing from a download into the project', shutHome);
+  const noDownloads = { blocked: (p) => p === at('home/Downloads') }, shutHome = await judgeOf(PLACE, noDownloads)(ask);
+  ok([late, none, shut].every((r) => r.ok === false) && [late, shut].every((r) => /could not be told now/.test(r.why) && !BUSY.test(r.why)) && BUSY.test(none.why) && shutLooks === 0, 'a folder that does not answer, a hub with no file pool, a storage known to be down: not known, so not a read; the last is never asked', { late, none, shut, shutLooks });
+  // THE ORDER: the project settles it, and neither the temp folder nor ~/Downloads is asked (one that hangs would cost its whole bound)
+  const askedOf = async (Mod) => { looks.length = 0; const r = await judgeOf(Mod)(ask); return { ok: r.ok, n: looks.length, others: looks.filter((o) => [TMP, at('home/Downloads')].includes(o.at)).length }; };
+  const order = await askedOf(PLACE), eager = await askedOf(placeCopy('.filter((p) => !reads(p, []));', '.filter(() => true);', 'eager'));
+  ok(shutHome.ok === true && order.ok === true && order.n > 0 && order.others === 0, 'a download into the project never asks the temp folder or ~/Downloads, so one that does not answer takes nothing from it', { shutHome, order });
+  ok(eager.ok === true && eager.others === 2, 'RED (all of them asked each time, in a copy): the two are looked at for a download that needs neither', eager);
+  // the home or VibeSpace's data that cannot be told: what they hold cannot be kept out, so no place is a read's
+  const lostOf = async (Mod) => { const r = []; for (const o of [{ homedir: () => at('home/proj/dead') }, { dataDir: at('home/proj/dead') }]) r.push(await judgeOf(Mod, o)(ask)); return r.map((x) => x.ok); };
+  const lost = await lostOf(PLACE), lax = await lostOf(placeCopy('found(p) && !!rHome && (!dataDir || !!rData);', 'found(p);', 'lost-home'));
+  ok(lost.every((x) => x === false), 'a home, or a data folder of VibeSpace\'s, that cannot be told: not known, so not a read', lost);
+  ok(lax.every((x) => x === true), 'RED (those two not asked for, in a copy): the download passes with nothing known of what must be kept out', lax);
+  const mute = await neverOf(placeCopy('      if (performance.now() >= st.until) st.busy = true;\n', '', 'busy-unsaid'));
+  ok(mute.ok === false && !BUSY.test(mute.why) && /leads nowhere/.test(mute.why), 'RED (a busy pool not told apart, in a copy): the agent reads that the place itself is at fault', mute);
+  // the place itself is told and what it is held against is not: never said to lie elsewhere (a download to the temp folder was, once no worker was there for the last looks)
+  const halfOf = (Mod) => { let full = false; return judgeOf(Mod, { safeFs: () => (full ? null : { call: async (op, p, o) => { try { return await counted.call(op, p, o); } finally { full = p.path === DATA; } } }) })({ ...ask, target: at('tmp/a.pdf') }); };
+  const half = await halfOf(PLACE), halfR = await halfOf(placeCopy(' else unseen.push(name);', '', 'half-unsaid'));
+  ok(half.ok === false && BUSY.test(half.why) && !/would land at/.test(half.why) && half.lands === `${TMP}/a.pdf`, 'no worker for the last looks alone: the words say so and to try again, not that the temp folder\'s own file lies elsewhere', half);
+  ok(halfR.ok === false && halfR.why.startsWith(`«${TMP}/a.pdf» would land at ${TMP}/a.pdf; `), 'RED (what was not seen not kept, in a copy): the refusal names the temp folder as allowed and refuses a file in it', halfR.why);
+  const away = await judgeOf(PLACE, noDownloads)({ ...ask, target: at('elsewhere/a.pdf') }), git = await judgeOf(PLACE, noDownloads)({ ...ask, target: '.git/a' }), homeless = await judgeOf(PLACE, { homedir: () => at('home/proj/dead') })(ask);
+  ok(away.why.startsWith(`«${OUT}/a.pdf» would land at ${OUT}/a.pdf, and ~/Downloads could not be looked at now, so it is not known whether a read may write there; `) && git.ok === false && git.why.startsWith(`«.git/a» would land at ${PROJ}/.git/a; `) && homeless.why.startsWith(`«./a.pdf» would land at ${PROJ}/a.pdf, and the home folder could not be looked at now`), 'a ~/Downloads or a home that does not answer is named as what is not known; a .git folder is refused whatever that would have said', { away: away.why, git: git.why, homeless: homeless.why });
+  const both = await judgeOf(placeCopy('const rule = shut ?', 'const rule = false ?', 'worktree-words'))({ target: './a.pdf', cwd: at(WT), folder: at(WT) });
+  ok(both.ok === false && both.why.includes(`only under this conversation's own folder (${at(WT)})`), 'RED (the checkout not told apart, in a copy): the refusal names as allowed the very folder it refuses', both.why);
 
   const red = async (a, b, tag, keys, name, o) => { const g = await readsOf(judgeOf(placeCopy(a, b, tag), o)); ok(keys.every((k) => g[k].ok === true), `RED (${name}, in a copy): ${keys.join('; ')} would pass as a read`, keys.map((k) => g[k])); };
-  await red('rFolder = await realOf(folder, until);', 'rFolder = await realOf(cwd, until);', 'calls-folder', ['the run\'s folder is not the conversation\'s', 'no folder on the hub\'s record'], 'the folder the call names taken for the conversation\'s');
-  await red('real = await realOf(lexical, until);', 'real = lexical;', 'spelling', ['through a link that leads out', 'a link that leads nowhere'], 'the words judged, not the real place');
+  await red('rFolder = await realOf(folder, st)', 'rFolder = await realOf(cwd, st)', 'calls-folder', ['the run\'s folder is not the conversation\'s', 'no folder on the hub\'s record'], 'the folder the call names taken for the conversation\'s');
+  await red('real = await realOf(lexical, st);', 'real = lexical;', 'spelling', ['through a link that leads out', 'a link that leads nowhere'], 'the words judged, not the real place');
   await red('      if (!links || links[0] !== false) return null;\n', '', 'dead-link', ['a link that leads nowhere', 'under a link that leads nowhere'], 'a link that leads nowhere read as «no such name»');
-  await red('if ([home, rHome, dataDir, rData].some((d) => d && under(d, real)))', 'if (false)', 'holds', ['over the whole home', 'a folder that holds VibeSpace\'s data'], 'a folder that holds a store not judged');
-  await red(', ...(beside && beside !== real ? [{ file: asked, paths: [beside] }] : [])]', ']', 'link-replaced', ['a copyto to a name elsewhere that is a link into ~/Downloads'], 'only the link\'s end judged, though rclone puts the file in the link\'s own place');
+  await red('const holds = (p) => [home, rHome, dataDir, rData].some((d) => d && under(d, p.real));', 'const holds = () => false;', 'holds', ['over the whole home', 'a folder that holds VibeSpace\'s data'], 'a folder that holds a store not judged');
+  await red(', ...(p.beside && p.beside !== p.real ? [{ file: p.asked, paths: [p.beside] }] : [])]', ']', 'link-replaced', ['a copyto to a name elsewhere that is a link into ~/Downloads'], 'only the link\'s end judged, though rclone puts the file in the link\'s own place');
+  await red('    for (const b of backups) seconds.push(await placeOf(b, false));\n', '', 'one-place', ['its replaced files moved beside the project', 'its replaced files moved over the home'], 'its --backup-dir not judged');
   await red('rest.length <= MISSING_MAX', 'true', 'unbounded', ['seventy parts that are not there'], 'the parts not counted');
-  await red('const no = BV.writePathVerdict(', 'const no = ((c, o) => (o.allow.concat(o.sessionRoot || []).some((d) => under(real, d)) ? null : {}))(', 'no-stores', ['the project\'s .git', 'a key folder made inside the project', 'a settings file of the home', 'a settings folder of the home'], 'the three places without the stores');
+  await red('=> BV.writePathVerdict(candidates,', '=> ((c, o) => (c.every((x) => o.allow.concat(o.sessionRoot || []).some((d) => under(x.paths[x.paths.length - 1], d))) ? null : {}))(candidates,', 'no-stores', ['the project\'s .git', 'a key folder made inside the project', 'a settings file of the home', 'a settings folder of the home'], 'the three places without the stores');
 }
 
 console.log('② the door: the class by the place, on every tier');
 const A = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: [] };
 const quiet = { log() {}, info() {}, warn() {}, error() {} };
 /** a world: the real orchestrator over ONE stand-in storage that records what it was asked to run (and asks the tier again, as the real one) */
-async function world(Orch, { place = judgeOf(PLACE) } = {}) {
+async function world(Orch, { place = judgeOf(PLACE), dataDir = fs.mkdtempSync(at('d-')), writer = landingWriter() } = {}) {
   const e = { rows: [] }, ran = [], waiting = [];
   Object.assign(e, { apiAccounts: () => [], apiGrants: () => e.rows, apiTierFor: (ctx, cred) => ACL.effectiveApi(ctx, cred, e.rows), apiCredential: () => null,
     setApiGrants: async (cred, rows) => { e.rows = [...e.rows.filter((g) => g.scope.id !== cred), ...rows]; return { ok: true, rows }; } });
   const mounts = { directStorages: () => [{ mountId: 's1', name: 'Bucket', type: 's3', paced: [], oneAtATime: false }], directRemote: () => 'VS:bucket', directPaceOf: () => ({ flags: [] }), directReadyOf: () => null, unreadWords: () => null,
     runDirect: async (id, argv, o) => { const no = o.mayStart ? o.mayStart() : null; if (no) return { ok: false, started: false, ...no }; ran.push({ argv: argv.join(' '), cwd: o.cwd }); for (const w of waiting.splice(0)) w(true); return { ok: true, started: true, exitCode: 0, stdout: 'done', stderr: '', bytes: 4, ms: 1 }; } };
-  const dataDir = fs.mkdtempSync(at('d-'));
-  const api = Orch.create({ dataDir, engine: e, getMounts: () => mounts, downloadPlace: place, fetchFn: async () => { throw new Error('no vendor on this road'); }, writer: landingWriter(), log: quiet });
-  return { api, ran, grant: (tier) => api.setTiers('mount:s1', tier ? [{ principal: A, tier }] : [], { by: 'user' }), cards: () => (api.ownerView().proposals || []),
+  const api = Orch.create({ dataDir, engine: e, getMounts: () => mounts, downloadPlace: place, fetchFn: async () => { throw new Error('no vendor on this road'); }, writer, log: quiet });
+  return { api, ran, dataDir, grant: (tier, more = {}) => api.setTiers('mount:s1', tier ? [{ principal: A, tier, ...more }] : [], { by: 'user' }), cards: () => (api.ownerView().proposals || []),
     runs: () => new Promise((res) => { waiting.push(res); setTimeout(() => res(false), 10000); }) };   // the next start, or false after ten seconds (the timer holds the process: a press that starts nothing is a red by name)
 }
 const call = (w, args, o = {}) => w.api.call(A, { cred: 'mount:s1', rclone: args, cwd: PROJ, folder: PROJ, ...o });
@@ -151,6 +184,51 @@ const doorOf = async (Orch, o) => {
   ok(d.askIn.ok === true && d.askAway.code === 'api_pending' && d.askRan === 2 && d.cards === 1 && d.askAway.error.includes('this download is a change: '), 'under «ask each» the project\'s download runs without a card and the other waits for one', { in: d.askIn.code || 'ran', away: d.askAway.code || 'ran', cards: d.cards });
   ok(!!d.approved && d.approved.ok === true && d.started === true && d.last.argv === AWAY.join(' ') && d.last.cwd === PROJ, 'the approved card runs the very command, in the folder it was asked from', { approved: d.approved && d.approved.code, last: d.last });
   ok(d['write-auto'] === true && d['write-all'] === true, 'under auto and under full trust it runs as before', { auto: d['write-auto'], all: d['write-all'] });
+
+  // a copyto's name is a file's: a link that stands there is replaced in its own place, and the door says so to the judge
+  const LINK = ['copyto', 'VS:bucket/x.pdf', at('elsewhere/x.pdf')], OLD = (v) => ['copy', 'VS:bucket/reports', './reports', '--backup-dir', v];
+  const readOf = async (Orch, args) => { const w0 = await world(Orch); await w0.grant('read'); const r = await call(w0, args); return { code: r.code || 'ran', ran: w0.ran.length, error: r.error }; };
+  const link = await readOf(ORCH, LINK), linkR = await readOf(orchCopy(", file: v.cmd === 'copyto',", ', file: false,', 'copyto-unsaid'), LINK);
+  ok(link.code === 'api_tier_read' && link.ran === 0, 'under Read a copyto onto a link that stands elsewhere and points into ~/Downloads is refused: the file would stand in the link\'s own place', link);
+  ok(linkR.code === 'ran', 'RED (the door does not say that the name is a file\'s, in a copy): it runs as a read', linkR);
+  const inside = await readOf(ORCH, OLD('./old')), aside = await readOf(ORCH, OLD('../old')), asideR = await readOf(orchCopy(', backups: v.backups })', ', backups: [] })', 'backup-unasked'), OLD('../old'));
+  const wb = await world(ORCH); await wb.grant('write-ask'); await call(wb, OLD('../old')); const cb = wb.cards().map((p) => CARD.cardModel(p).tech[2]);
+  ok(inside.code === 'ran' && aside.code === 'api_tier_read' && aside.ran === 0 && aside.error.includes(`would land at ${HOME}/old; `) && cb.length === 1 && cb[0] === `lands at ${PROJ}/reports; the files it replaces go to ${HOME}/old`, 'its --backup-dir inside the project runs under Read; beside the project it is refused by its real path, and the card names both places', { inside: inside.code, aside, card: cb });
+  ok(asideR.code === 'ran', 'RED (its --backup-dir not handed to the judge, in a copy): under Read the replaced files are moved out of the project', asideR);
+
+  // the budget is asked before the look
+  const spentOf = async (Orch) => { const w1 = await world(Orch); await w1.grant('read', { perDay: 1 }); const a = await call(w1, IN); looks.length = 0; const b = await call(w1, IN); return { first: a.code || 'ran', second: b.code || 'ran', looks: looks.length }; };
+  const spent = await spentOf(ORCH), spentR = await spentOf(orchCopy('if (!spent.ok) {', 'if (false) {', 'budget-late'));
+  ok(spent.first === 'ran' && spent.second === 'api_budget' && spent.looks === 0, 'a conversation that has spent its day is refused before any look', spent);
+  ok(spentR.second === 'api_budget' && spentR.looks > 0, 'RED (the budget asked only after the look, in a copy): the refused call costs the file workers its looks', spentR);
+
+  // the log's line is a change's by the PLACE: kept, and owed by name while the storage of the log does not write
+  const DA = require(path.join(ROOT, 'src/device-audit.js')), journal = DA.journal;
+  const lineOf = async (Orch) => {
+    const W = landingWriter(), keeps = []; let down = false;
+    const no = (f) => down && /\.ndjson$/.test(f);
+    const writer = { ...W, dirty(f, o = {}) { if (!no(f)) return W.dirty(f, o); const b = o.produce ? o.produce() : null; if (typeof b !== 'symbol' && o.onWritten) o.onWritten(false, Object.assign(new Error('made up'), { code: 'EIO' })); }, durable: (f, x) => (no(f) ? Promise.resolve(false) : W.durable(f, x)) };
+    DA.journal = (o) => { const j = journal(o); return { ...j, append: (t, x = {}) => { keeps.push(x.keep === true); return j.append(t, x); } }; };
+    try { const w2 = await world(Orch, { writer }); await w2.grant('write-auto'); keeps.length = 0; down = true; const away = await call(w2, AWAY), home = await call(w2, IN); down = false; return { ran: w2.ran.length, keeps: keeps.join(' '), away: away.logOwed || null, home: home.logOwed || null }; } finally { DA.journal = journal; }
+  };
+  const kept = await lineOf(ORCH), keptR = await lineOf(MUT.load('src/server/channel-api.js', anchored(anchored(text('src/server/channel-api.js'), "cls === 'write' && ran ? { keep: true }", "v.cls === 'write' && ran ? { keep: true }", 'kept'), "const owed = cls === 'write' && ran", "const owed = v.cls === 'write' && ran", 'owed'), 'line-by-form'));   // stale-pins: kept — what the red copy puts back, never read in the product
+  ok(kept.ran === 2 && kept.keeps === 'true false' && kept.away === 'api_log_owed' && kept.home === null, 'under auto the line of a download elsewhere is kept as a change\'s, and said owed while it is not on disk; the project\'s download is a read\'s line', kept);
+  ok(keptR.keeps === 'false false' && keptR.away === null, 'RED (the line by the command\'s form, in a copy): a file written anywhere leaves a line that may be lost with nothing said', keptR);
+
+  // the card shows the REAL place: one that holds a direction mark is refused by name, though the command's own words are plain
+  const oddOf = async (Orch) => { const w3 = await world(Orch); await w3.grant('write-ask'); const r = await call(w3, ['copy', 'VS:bucket/r.pdf', 'odd/in']); return { code: r.code, cards: w3.cards().length }; };
+  const odd = await oddOf(ORCH), oddR = await oddOf(orchCopy('[...input.rclone, ...Object.values(req.headers)].some(', '[...input.rclone, cwd].some(', 'hidden-place'));   // stale-pins: kept — what the red copy puts back, never read in the product
+  ok(odd.code === 'hidden_chars' && odd.cards === 0, 'a place whose real path shows differently than it is draws no card', odd);
+  ok(oddR.code === 'api_pending' && oddR.cards === 1, 'RED (only the command and its folder read, in a copy): the card shows the changed text', oddR);
+
+  // the place stands under the digest: a record whose place was altered runs nothing
+  const recordOf = (dir) => path.join(dir, 'channels', 'api-proposals.json');
+  const wd = await world(ORCH); await wd.grant('write-ask'); await call(wd, AWAY);
+  const cardD = wd.cards()[0], record = fs.readFileSync(recordOf(wd.dataDir), 'utf8');
+  const pressOf = async (txt) => { const dir = fs.mkdtempSync(at('d-')); fs.mkdirSync(path.dirname(recordOf(dir)), { recursive: true }); fs.writeFileSync(recordOf(dir), txt); const w4 = await world(ORCH, { dataDir: dir }); await w4.grant('write-ask'); const next = w4.runs(), r = await w4.api.approve(cardD.id, { digest: cardD.digest }); const started = r.ok === true ? await next : false; return { code: r.code || 'ok', started, ran: w4.ran.length }; };
+  const word = JSON.stringify(`${OUT}/report.pdf`), altered = record.replace(`"x-rclone-lands":${word}`, `"x-rclone-lands":${JSON.stringify(`${PROJ}/report.pdf`)}`);
+  const bent = await pressOf(altered), same = await pressOf(record);
+  ok(altered !== record && bent.code === 'api_frozen_mismatch' && bent.ran === 0 && same.code === 'ok' && same.started === true, 'the card\'s place is part of what is approved: altered in the record, Approve runs nothing (CONTROL: the same record unaltered runs)', { bent, same });
 
   // what is no download is judged as before, and costs no look
   const w = await world(ORCH);
@@ -183,11 +261,63 @@ const doorOf = async (Orch, o) => {
   ok(t.code === 'api_pending' && t1.cards().length === 1, 'RED (a caller who left not read, in a copy): a card is filed for nobody', { t: t.code, cards: t1.cards().length });
 }
 
-console.log('③ the wiring');
+console.log('③ the flags by which a command that reads writes a file of this machine');
+{
+  const RC = { id: 'mount:s1', rclone: { name: 'VS', remote: 'VS:bucket' } };
+  const SUMS = ['VS:bucket/a', './a'], OF = { check: ['VS:bucket', './a'], checksum: ['MD5', './sums', 'VS:bucket'], cryptcheck: ['VS:bucket', './a'], copy: SUMS, copyto: SUMS, hashsum: ['MD5', 'VS:bucket'], md5sum: ['VS:bucket'], sha1sum: ['VS:bucket'], tree: ['VS:bucket'] };
+  const saysOf = (Mod) => (cmd, ...more) => { const v = Mod.validateRclone(RC, [cmd, ...OF[cmd], ...more]); return v.ok ? v.cls : `${v.code} ${v.flag}`; };
+  const REPORTS = ['--combined', '--dest-after', '--differ', '--error', '--match', '--missing-on-dst', '--missing-on-src'];
+  // [the command, the flag as it is written, the flag the refusal names]: --dest-after is a copy's, the other reports a check's and a copy's; the result's file is a listing's
+  const ROWS = [...['copy', 'copyto'].flatMap((c) => REPORTS.map((f) => [c, f])), ...['check', 'checksum', 'cryptcheck'].flatMap((c) => REPORTS.filter((f) => f !== '--dest-after').map((f) => [c, f])), ['hashsum', '--output-file'], ['md5sum', '--output-file'], ['sha1sum', '--output-file'], ['tree', '--output'], ['tree', '-o']];
+  const wrongOf = (Mod) => { const says = saysOf(Mod); return ROWS.flatMap(([cmd, f]) => [[f, './x.txt'], [`${f}=./x.txt`], [f]].map((w) => [cmd, w, says(cmd, ...w)])).filter(([, w, got]) => got !== `api_rclone_refused ${w[0].split('=')[0]}`).map(([cmd, w, got]) => `${cmd} ${w.join(' ')}: ${got}`); };
+  const bad = wrongOf(F), says = saysOf(F);
+  ok(ROWS.length === 37 && JSON.stringify([...F.RCLONE_REPORT_FLAGS].sort()) === JSON.stringify(REPORTS) && bad.length === 0, 'each is refused by name on the commands that take it, joined and as the next word: they would create or empty the file they name', bad);
+  ok(['-o./x', '-ao', '-ashort', '-Do=x'].every((w) => says('tree', w, './x') === 'api_rclone_refused -o') && says('tree', '-a', '-D') === 'read' && says('tree', '-f', '- *.old') === 'read' && says('tree', '-fo') === 'read', 'tree\'s short form in every way it is written, at the end of a cluster of switches too; its other switches, and a filter that begins with o, pass', ['-o./x', '-ao', '-ashort', '-Do=x', '-fo'].map((w) => says('tree', w, './x')));
+  ok(REPORTS.every((f) => says('copy', f, '-') === 'read' && says('copy', `${f}=-`) === 'read') && says('hashsum', '--output-file', '-') === 'api_rclone_refused --output-file' && says('tree', '--output=-') === 'api_rclone_refused --output', '«-» is stdout for a report and is taken; for the two of a result it is a file of that name, and refused', REPORTS.map((f) => says('copy', f, '-')));
+  const up = F.validateRclone(RC, ['copy', './a', 'VS:bucket/a', '--combined', './x.txt']), why = F.validateRclone(RC, ['hashsum', 'MD5', 'VS:bucket', '--output-file', 'x']).error, whyR = F.validateRclone(RC, ['check', 'VS:bucket', './a', '--combined', 'x']).error, docs = F.rcloneDocs(RC);
+  ok(up.ok === true && up.cls === 'write' && /leave the flag out, and the result comes back on stdout \(up to 4 MiB; for more, ask for one narrower path at a time\)$/.test(why) && F.RESPONSE_MAX === 4 * 1024 * 1024 && /write - for its value and the report comes back on stdout \(up to 4 MiB\), or leave the flag out$/.test(whyR) && Object.keys(docs.flagsRefused).filter((k) => /--output-file|--combined/.test(k)).length === 2, 'a command that is a change keeps them (a person let it run); the refusal says what to do instead, and the docs list both kinds', { up: up.cls || up.error, why, whyR });
+  ok(['--cpuprofile', '--memprofile', '--cache-dir', '--temp-dir'].every((f) => says('copy', f, './x') === `api_rclone_refused ${f}` && F.validateRclone(RC, ['copy', './a', 'VS:bucket/a', `${f}=./x`]).flag === f && typeof docs.flagsRefused[f] === 'string'), 'the four that name a place for rclone\'s own files are refused on every command');
+  const back = (...more) => { const v = F.validateRclone(RC, ['copy', 'VS:bucket/a', './a', ...more]); return v.ok ? `${v.cls} ${JSON.stringify(v.backups)}` : v.code; };
+  ok(back() === 'read []' && back('--backup-dir', '../old') === 'read ["../old"]' && back('--backup-dir=./o', '--backup-dir', '../old', '--backup-dir=./o') === 'read ["./o","../old"]' && back('--backup-dir', 'VS:bucket/old') === 'write []' && back('--backup-dir=:local:/x') === 'write []', 'every --backup-dir is handed on for the hub to judge, joined and as the next word; one that holds a colon makes the command a change, as a destination that does', [back('--backup-dir', '../old'), back('--backup-dir=:local:/x')]);
+  ok(docs.limits.some((x) => /judged by where it lands, not by what is in it/.test(x) && /folder inside the target that is already a link is followed/.test(x)) && / rclone copyto VS:bucket\/report\.pdf \.\/report\.pdf$/.test(docs.examples[1]), 'the docs verb says the two limits, and its example for ONE file is a copyto');
+  const pureCopy = (a, b, tag) => MUT.load('src/channel-api.js', anchored(text('src/channel-api.js'), a, b, tag), tag);
+  const loose = wrongOf(pureCopy("  if (cls === 'read') for (let i = 1;", "  if (false) for (let i = 1;", 'file-flags'));
+  ok(loose.length === ROWS.length * 3 && loose.every((x) => / read$/.test(x)), 'RED (the list not asked, in a copy): every one of them passes as a read', loose.slice(0, 3));
+  const shortR = saysOf(pureCopy("cmd === 'tree' && RCLONE_TREE_OUT.test(a)", 'false', 'tree-short')), dashR = saysOf(pureCopy(": a.slice(name.length + 1)) === '-' ? null", ": a.slice(name.length + 1)) === null ? null", 'dash')), ownR = saysOf(pureCopy("  '--cpuprofile': RCLONE_OWN_FILES, '--memprofile': RCLONE_OWN_FILES, '--cache-dir': RCLONE_OWN_FILES, '--temp-dir': RCLONE_OWN_FILES,", '', 'own-files'));
+  ok(['-o', '-o./x', '-ao'].every((w) => shortR('tree', w, './x') === 'read') && REPORTS.every((f) => dashR('copy', f, '-') === `api_rclone_refused ${f}`) && ['--cpuprofile', '--cache-dir'].every((f) => ownR('copy', f, './x') === 'read'), 'RED (three copies: tree\'s short form not read; «-» no word for stdout; the four flags let through): each of the three checks above turns', { short: shortR('tree', '-ao', './x'), dash: dashR('copy', '--error', '-'), own: ownR('copy', '--cache-dir', './x') });
+  // a copy FROM the storage that is a change by its words: the answer says which words, before anybody is asked for a wider access
+  const formOf = (Mod) => (...args) => { const c = Mod.rcloneClassOf('copy', ['copy', ...args], 'VS'); return `${c.cls} ${/flags after/.test(c.form) ? 'order' : /^its destination/.test(c.form) ? 'colon' : /^its --backup-dir/.test(c.form) ? 'backup' : 'none'}`; }, form = formOf(F);
+  const FORMS = [[['VS:a', './a'], 'read none'], [['VS:a', './a', '--backup-dir', 'VS:old'], 'write backup'], [['VS:a', './a:b'], 'write colon'], [['-P', 'VS:a', './a'], 'write order'], [['--transfers', '4', 'VS:a', './a'], 'write order'], [['VS:a', '-P', './a'], 'write order'],
+    [['./a', 'VS:a'], 'write none'], [['-P', './a', 'VS:a'], 'write none'], [['VS:a', 'VS:b'], 'write none'], [['./a', 'VS:a', '--backup-dir', 'VS:old'], 'write none'], [['VS:a'], 'write none']];
+  const off = FORMS.filter(([w, want]) => form(...w) !== want).map(([w]) => `${w.join(' ')}: ${form(...w)}`);
+  ok(off.length === 0, 'flags before the paths, a colon in the destination, a colon in the --backup-dir: each named; a copy into the storage, or within it, is a change by what it does and says nothing', off);
+  const saysForm = async (Orch) => { const w5 = await world(Orch); await w5.grant('read'); const r = await call(w5, ['copy', '-P', 'VS:bucket/r.pdf', './r.pdf']); return { code: r.code, told: / — this copy is a change by its words: write the paths right after the command and the flags after them/.test(r.error || '') }; };
+  const toldF = await saysForm(ORCH), muteF = await saysForm(orchCopy("landsSay = v.form ?", 'landsSay = false ?', 'form-unsaid'));
+  ok(toldF.code === 'api_tier_read' && toldF.told === true, 'under Read the refusal carries those words to the agent', toldF);
+  ok(muteF.code === 'api_tier_read' && muteF.told === false, 'RED (the words not carried, in a copy): the agent reads only that its access is too narrow', muteF);
+  const colonR = pureCopy("  if (copies && backups.some((b) => b.includes(':'))) return { cls: 'write', sensitive: null, form: copyForm(args, remoteName) };\n", '', 'backup-colon').rcloneClassOf('copy', ['copy', 'VS:a', './a', '--backup-dir', 'VS:old'], 'VS');
+  ok(colonR.cls === 'read', 'RED (a colon in the --backup-dir not read, in a copy): it goes to the judge as a folder of this machine, which it is not', colonR);
+}
+
+console.log('④ the wiring, and the real route');
 {
   const once = (rel, s) => text(rel).split(s).length === 2;
   ok(once('src/server/channels-wiring.js', "const downloads = require('./channel-download-place.js').create({ dataDir, safeFs: () => (app.locals && app.locals.safeFs) || null });") && once('src/server/channels-wiring.js', 'downloadPlace: downloads.judge,'), 'the hub hands the door a judge over its own file pool and its own data folder');
-  ok(once('src/agent-routes.js', "folder: s && typeof s.cwd === 'string' ? s.cwd : null") && !/folder: [^,]*b\.(?:cwd|folder)/.test(text('src/agent-routes.js')), 'the conversation\'s folder is the hub\'s own record, never a word of the call');
+  // one call through the real route, its body naming a folder other than the record's (as the run's folder, and as the conversation's own)
+  const routeOf = async (rel) => {
+    const w = await world(ORCH), routes = {}, put = (m) => (p, h) => { routes[`${m} ${p}`] = h; };
+    await w.grant('read');
+    require(rel).setupAgentRoutes({ app: { get: put('GET'), post: put('POST'), put() {}, delete() {}, use() {} }, activeSessions: new Map([['w-1', { agentToken: 'vsst_place', claudeSessionId: A.id, name: A.name, cwd: PROJ, mode: 'chat', backend: 'claude' }]]),
+      tasks: { groupsForSession: () => [], grantGroupsOf: () => ({ inherited: [] }), _persistRescueLine: () => '', backlogNudgeFor: () => '', get: () => null }, sessionStatus: { consumeNotices: () => [], pendingNotices: () => [], get: () => null, rekey() {} }, SessionStatusManager: { renderNotices: () => '' }, userTodos: {},
+      sessionStatusKey: (s) => `claude:${s.claudeSessionId}`, serverSetting: () => undefined, integrationEnabled: () => true, scheduleCtxSync() {}, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => null, deliver: null, getChannels: () => ({ listFor: () => ({}), rawApi: w.api }) });
+    const post = (body) => new Promise((resolve, reject) => { let status = 200; const res = { writableFinished: true, on() { return res; }, setHeader() { return res; }, status(x) { status = x; return res; }, json(o) { resolve({ status, code: (o && o.code) || 'ran', error: o && o.error }); return res; } }; Promise.resolve(routes['POST /api/agent/channels/api']({ headers: { authorization: 'Bearer vsst_place' }, query: {}, body }, res)).catch(reject); });
+    const own = await post({ cred: 'mount:s1', rclone: IN, cwd: PROJ }), other = await post({ cred: 'mount:s1', rclone: IN, cwd: OTHER, folder: OTHER });
+    return { own, other, ran: w.ran.map((x) => x.cwd) };
+  };
+  const real = await routeOf(path.join(ROOT, 'src/agent-routes.js'));
+  ok(real.own.status === 200 && real.other.status === 403 && real.other.code === 'api_tier_read' && real.other.error.includes(`would land at ${OTHER}/report.pdf`) && real.other.error.includes(`own folder (${PROJ})`) && real.ran.join() === PROJ, 'the conversation\'s folder is the hub\'s own record: a call that names another folder for itself is judged against the record\'s, and refused', real);
+  const told = await routeOf(MUT.write('src/agent-routes.js', anchored(text('src/agent-routes.js'), "folder: s && typeof s.cwd === 'string' ? s.cwd : null", "folder: typeof b.folder === 'string' ? b.folder : s.cwd", 'folder-told'), 'folder-told'));
+  ok(told.other.code === 'ran', 'RED (the folder taken from the call, in a copy): the call that names its own folder writes there', told);
 }
 pool.close();
 report();

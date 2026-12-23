@@ -1115,7 +1115,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       if (!word(1) || !RCLONE_TAIL.length) { console.error('usage: vibespace-channels api <storage cred> [--why "…"] [--wait] rclone <command> [paths first, then flags]   (api creds lists each storage\'s remote; api docs <cred> its commands)'); process.exit(1); }
       // r14130 / r14146: stdout is read as TEXT and this CLI writes no file for it (an agent CLI's stdout is its tool result) — a file's bytes
       // come by rclone's own copy to a local path
-      if (args.includes('--out')) { console.error('--out is not taken on the rclone road: its stdout comes back as text; a file\'s bytes come by a copy to a local path (rclone copy <remote>/<name> ./<name>) — nothing ran [api_rclone_refused]'); process.exit(2); }
+      if (args.includes('--out')) { console.error('--out is not taken on the rclone road: its stdout comes back as text; a file\'s bytes come by a copy to a local path (rclone copyto <remote>/<name> ./<name>) — nothing ran [api_rclone_refused]'); process.exit(2); }
       r = await apiReq('POST', '/api/agent/channels/api', { cred: word(1), rclone: RCLONE_TAIL, cwd: process.cwd(), ...(flag('--why') ? { why: flag('--why') } : {}), collect: args.includes('--wait') }, { ms: STREAM_CALL_MS });
       if (r.code === 'api_pending' && r.proposal) pid = r.proposal.id;
     }

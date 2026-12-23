@@ -52,8 +52,10 @@ const LET_THROUGH = {
   'smb.domain': 'a word inside the answer', 'smb.spn': 'the same', 'smb.workstation': 'the same', 'smb.use_kerberos': 'the realm\'s address comes from the machine\'s own file', 'smb.kerberos_ccache': 'a file of tickets',
   'webdav.headers': 'go to the storage\'s own address, and are dropped at a redirect elsewhere',
 };
-/** flags of no kind that are refused: for the place, and those refused before this rule; every rc… and metrics… by its head */
+/** flags of no kind that are refused: for the place, those refused before this rule, and those by which the program keeps files of its own on this machine
+ *  (row B-b9e9); every rc… and metrics… by its head */
 const OWN_PLACE = words('http-proxy allow-https-downgrade'), OWN_BEFORE = words('config password-command dump dump-bodies dump-headers metadata-mapper interactive log-file syslog log-systemd');
+const OWN_FILES = words('cpuprofile memprofile cache-dir temp-dir');
 /** the other kinds, by one line each of the vendor's list */
 const OTHERS = words('ftp-host ftp-port http-url gcs-endpoint b2-endpoint b2-download-url pcloud-hostname koofr-endpoint seafile-url hdfs-namenode storj-satellite-address azureblob-endpoint azureblob-sas-url swift-storage-url sia-api-url gphotos-proxy azureblob-connection-string azurefiles-connection-string swift-auth filescom-site cloudinary-upload-prefix zoho-region jottacloud-tokenURL jottacloud-configVersion koofr-provider sugarsync-root-id netstorage-protocol azureblob-use-emulator azurefiles-use-emulator');
 /** the same of the other kinds as settings (their own source, read): in a word and as an option */
@@ -74,7 +76,7 @@ function read(Mod) {
     want('words', ['lsf', `VS,${n}=x:`], no || (AS_A_FLAG[kind] || []).includes(n) ? n : 'ok');
     want('options', ['backend', 'set', 'VS:', '-o', `${n}=x`], no || (AS_A_FLAG[kind] || []).includes(n) ? n : 'ok');
   }
-  for (const f of FLAGS_OF_NO_KIND) { const no = OWN_PLACE.includes(f) || OWN_BEFORE.includes(f) || /^(?:rc|metrics)(?:-|$)/.test(f); want('own', ['lsf', 'VS:', `--${f}=x`], no ? `--${f}` : 'ok'); }
+  for (const f of FLAGS_OF_NO_KIND) { const no = [...OWN_PLACE, ...OWN_BEFORE, ...OWN_FILES].includes(f) || /^(?:rc|metrics)(?:-|$)/.test(f); want('own', ['lsf', 'VS:', `--${f}=x`], no ? `--${f}` : 'ok'); }
   for (const f of OTHERS) want('others', ['lsf', 'VS:', `--${f}=x`], `--${f}`);
   for (const [k, v] of OTHER_WORDS) { want('otherWords', ['lsf', `VS,${k}=${v}:`], k); want('otherWords', ['backend', 'set', 'VS:', '-o', `${k}=${v.replace(/"/g, '')}`], k); }
   // the forms
@@ -115,8 +117,9 @@ function read(Mod) {
   const MINE = `:webdav,vendor=other,${U},user=u:a/b`, INNER = MINE.replace(/"/g, '""');
   for (const args of [['lsf', MINE], ['lsf', `:webdav,${U}:`], ['copy', MINE, './a'], ['copy', 'VS:a', MINE], ['copy', './a', 'VS:', `--backup-dir=${MINE}`], ['copy', './a', 'VS:', '--backup-dir', MINE], ['lsf', `:alias,remote="${INNER}":`], ['lsf', `:union,upstreams="VS:a "":webdav,vendor=other,host=h:b""":`], ['lsf', ':union,upstreams=":sftp,user=u,host=h:b VS:a":'], ['lsf', ':combine,upstreams="a=VS:a b=:sftp,user=u,host=h:b":'],
     ['lsf', 'VS:', '--combine-upstreams', 'a=:sftp,user=u,host=h:b'], ['backend', 'shortcut', 'VS:', 'a', 'b', '-o', 'target=:sftp,user=u,host=h:b'], ['backend', 'shortcut', 'VS:', 'a', 'b', '-otarget=:sftp,user=u,host=h:b']]) want('kept', args, 'ok');
-  for (const args of [['lsf', 'VS:a,url=b'], ['copy', 'VS:a', './b,host=c'], ['copy', './report,port.txt', 'VS:'], ['copyurl', 'https://h/a?ids=1,type=2&t=12:30', 'VS:a'], ['lsf', 'VS:', '--no-check-certificate'], ['lsf', 'VS:', '--s3-download-url=https://h'], ['lsf', 'VS:', '--s3-use-accelerate-endpoint'], ['lsf', 'VS:', '--exclude=*.url'], ['lsf', 'VS:', '--bind=10.0.0.1'], ['tree', 'VS:', '-o', 'port'], ['lsf', 'VS,chunk_size=5M:'], ['copy', './VS,host=h:x', 'VS:'], ['copy', './a', 'VS:', '--metadata-set', 'description=a,url=https://x'], ['lsf', 'VS:', '--exclude={a,host,b}:*'],
+  for (const args of [['lsf', 'VS:a,url=b'], ['copy', 'VS:a', './b,host=c'], ['copy', './report,port.txt', 'VS:'], ['copyurl', 'https://h/a?ids=1,type=2&t=12:30', 'VS:a'], ['lsf', 'VS:', '--no-check-certificate'], ['lsf', 'VS:', '--s3-download-url=https://h'], ['lsf', 'VS:', '--s3-use-accelerate-endpoint'], ['lsf', 'VS:', '--exclude=*.url'], ['lsf', 'VS:', '--bind=10.0.0.1'], ['lsf', 'VS,chunk_size=5M:'], ['copy', './VS,host=h:x', 'VS:'], ['copy', './a', 'VS:', '--metadata-set', 'description=a,url=https://x'], ['lsf', 'VS:', '--exclude={a,host,b}:*'],
     ['lsf', 'VS:12:30.txt'], ['lsf', ':webdav,url="https://h":12:30.txt']]) want('plain', args, 'ok');
+  want('plain', ['tree', 'VS:', '-o', 'port'], '-o');   // tree's -o names a file: refused as that (row B-b9e9), its value never read as an option of `backend`
   return wrong;
 }
 const LEGS = ['flags', 'words', 'options', 'own', 'others', 'otherWords', 'twoWords', 'spellings', 'inside', 'values', 'optionForms', 'spelledFlag', 'innerNone', 'innerHalf', 'innerUp', 'innerOuter', 'innerSpace', 'innerArchive', 'innerFlag', 'innerWhole', 'region', 'kept', 'plain'];
@@ -126,12 +129,12 @@ console.log('① every name read');
 {
   const count = Object.values(SETTINGS).reduce((n, x) => n + x.length, 0);
   ok(READ_AT === F.RCLONE_VERSION, `the names were read at the pin (${READ_AT}); with another pin they are read again: what is new in it stands in the red of test-channel-api-rclone ⑪c`, { read: READ_AT, pin: F.RCLONE_VERSION });
-  const all = (k) => [...(PLACE[k] || []), ...(PROGRAM[k] || []), ...(AS_A_FLAG[k] || [])], strays = [...Object.keys(SETTINGS).flatMap((k) => all(k).filter((n) => !SETTINGS[k].includes(n)).map((n) => `${k}.${n}`)), ...Object.keys(LET_THROUGH).filter((x) => { const [k, n] = x.split('.'); return !SETTINGS[k].includes(n) || all(k).includes(n); }), ...[...OWN_PLACE, ...OWN_BEFORE].filter((f) => !FLAGS_OF_NO_KIND.includes(f))];
+  const all = (k) => [...(PLACE[k] || []), ...(PROGRAM[k] || []), ...(AS_A_FLAG[k] || [])], strays = [...Object.keys(SETTINGS).flatMap((k) => all(k).filter((n) => !SETTINGS[k].includes(n)).map((n) => `${k}.${n}`)), ...Object.keys(LET_THROUGH).filter((x) => { const [k, n] = x.split('.'); return !SETTINGS[k].includes(n) || all(k).includes(n); }), ...[...OWN_PLACE, ...OWN_BEFORE, ...OWN_FILES].filter((f) => !FLAGS_OF_NO_KIND.includes(f))];
   ok(count > 270 && FLAGS_OF_NO_KIND.length > 190 && strays.length === 0, `${count} settings of ${Object.keys(SETTINGS).length} kinds and ${FLAGS_OF_NO_KIND.length} flags of no kind, and each answer below is of a name that stands there, once`, strays);
   ok(right('flags'), 'as a flag: refused where it names a place or a program, taken otherwise, each of them', got.flags);
   ok(right('words'), 'as a setting in the word of a named remote: the same, and the four whose kind a word does not say (provider, region, download_url, use_accelerate_endpoint)', got.words);
   ok(right('options'), 'as an option of `backend`: the same', got.options);
-  ok(right('own'), 'the flags of no kind: --http-proxy and --allow-https-downgrade beside those refused before; every other is taken', got.own);
+  ok(right('own'), 'the flags of no kind: --http-proxy and --allow-https-downgrade beside those refused before and the four that place files of the program\'s own; every other is taken', got.own);
   ok(right('others'), `the other kinds, by the end of the name and by name (${OTHERS.length} read in the vendor's list)`, got.others);
   ok(right('otherWords'), 'the same as a setting in a word and as an option: where a sign-in is renewed, a provider, a folder that is an address, a protocol written before the host, this machine', got.otherWords);
   const byName = [...Object.keys(F.RCLONE_PLACE_SETTING), ...Object.keys(F.RCLONE_PLACE_FLAG)], ends = byName.filter((n) => F.RCLONE_PLACE_ENDS.some((e) => new RegExp(`(?:^|[-_])${e}$`).test(n)));

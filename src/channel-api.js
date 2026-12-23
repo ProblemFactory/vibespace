@@ -524,6 +524,7 @@ const RCLONE_RUNS_A_PROGRAM = 'it runs a program with the storage\'s saved sign-
 const RCLONE_RUNS_A_STEP = `${RCLONE_RUNS_A_PROGRAM}: do that step yourself, before or after the command`;   // a program that changes names or metadata; the others are no step
 // READ in backend/s3/s3.go at v1.69.3 and v1.76.1: with env_auth and no keys the file goes to the AWS library, which starts the `credential_process` it names
 const RCLONE_READS_A_PROGRAM = 'the file it names can name a program, which would run with the storage\'s saved sign-in in its environment';
+const RCLONE_OWN_FILES = 'it names a place on this machine for files of rclone\'s own; no command here needs it';
 /** flags refused by name, each with its reason; `--rc…`, `--metrics…` and `--dump…` by their heads */
 const RCLONE_FLAG_REFUSED = Object.freeze({
   '--config': 'the storage is the remote VibeSpace supplies; a config of yours is not read here',
@@ -538,7 +539,23 @@ const RCLONE_FLAG_REFUSED = Object.freeze({
   '--log-file': 'the log of a run comes back as its stderr, filtered: a log file would hold the saved sign-in in plain text at the debug level',
   '--syslog': 'the log of a run comes back as its stderr, filtered: the system log would hold the saved sign-in in plain text at the debug level',
   '--log-systemd': 'the log of a run comes back as its stderr, filtered: the system journal would hold the saved sign-in in plain text at the debug level',
+  '--cpuprofile': RCLONE_OWN_FILES, '--memprofile': RCLONE_OWN_FILES, '--cache-dir': RCLONE_OWN_FILES, '--temp-dir': RCLONE_OWN_FILES,   // row B-b9e9, 主开发 r16409
 });
+/** …and refused where the command READS, a download among them (row B-b9e9, 主开发 r16409): the flags by which it writes a report or its result into a file of
+ *  this machine. READ in the vendor's source at v1.76.1 (cmd/hashsum, cmd/tree, fs/operations/logger.go, which check, checksum, cryptcheck, copy and copyto
+ *  share): each creates the file it names, or empties the one that stands there. In a report's flag «-» is stdout and is taken; the other two know no such word.
+ *  A command that is a change by its FORM keeps them: a person let it run (a download that is one by its place does not: this list is read first). tree's short form is `-o`, alone or at the end of a cluster of its switches (`-ao file`). */
+const RCLONE_REPORT_FLAGS = Object.freeze(['--combined', '--dest-after', '--differ', '--error', '--match', '--missing-on-dst', '--missing-on-src']);
+const RCLONE_REPORT_WHY = 'it writes a file of its own on this machine, at a place that is not judged: write - for its value and the report comes back on stdout (up to 4 MiB), or leave the flag out';
+const RCLONE_RESULT_WHY = 'it writes a file on this machine, at a place that is not judged: leave the flag out, and the result comes back on stdout (up to 4 MiB; for more, ask for one narrower path at a time)';
+/** why a copy FROM the storage is no download by its form: what to write instead (the agent would else ask its user for a wider access) */
+const RCLONE_FORM = Object.freeze({
+  order: 'write the paths right after the command and the flags after them: only so is a copy from the storage read as a download',
+  colon: 'its destination holds a colon, so it can be another remote: a download goes to a local path without one',
+  backup: 'its --backup-dir holds a colon, so it can be another remote: give it a local path without one',
+});
+const RCLONE_FILE_FLAG = Object.freeze({ ...Object.fromEntries(RCLONE_REPORT_FLAGS.map((f) => [f, RCLONE_REPORT_WHY])), '--output-file': RCLONE_RESULT_WHY, '--output': RCLONE_RESULT_WHY });
+const RCLONE_TREE_OUT = /^-[a-eg-np-zA-Z]*o/;   // every short switch of tree but -o, and every one of rclone's own but -f (a filter), takes no value
 /** the settings of a storage that a remote's own word, or an option of `backend`, may not carry: each does what its flag above does */
 const RCLONE_SETTING_REFUSED = Object.freeze({ bearer_token_command: RCLONE_RUNS_A_PROGRAM, ssh: RCLONE_RUNS_A_PROGRAM, shared_credentials_file: RCLONE_READS_A_PROGRAM, sdk_log_mode: RCLONE_FLAG_REFUSED['--s3-sdk-log-mode'] });
 // ── r15567 / r16159 / r16166: THIS STORAGE's SAVED SIGN-IN GOES TO THIS STORAGE's ADDRESS ──
@@ -743,15 +760,34 @@ function rcloneFlagRefusal(a, paced = []) {
   if (paced.includes(name)) return { flag: name, why: 'this storage\'s own pace is set by VibeSpace (the folder shares the provider\'s allowance) — run without it' };
   return null;
 }
+/** The refusal of ONE word of a command that reads, for the file it would write here, or null (`next`: the word after it) */
+function rcloneFileRefusal(cmd, a, next) {
+  if (typeof a !== 'string' || a[0] !== '-') return null;
+  if (cmd === 'tree' && RCLONE_TREE_OUT.test(a)) return { flag: '-o', why: RCLONE_RESULT_WHY };
+  const name = flagNameOf(a);
+  if (!Object.hasOwn(RCLONE_FILE_FLAG, name)) return null;
+  return RCLONE_REPORT_FLAGS.includes(name) && (a === name ? next : a.slice(name.length + 1)) === '-' ? null : { flag: name, why: RCLONE_FILE_FLAG[name] };
+}
+/** the values of --backup-dir, joined or as the next word (rclone takes the last; every one is judged) */
+const backupsOf = (args) => [...new Set(args.flatMap((a, i) => (a === '--backup-dir' ? args.slice(i + 1, i + 2) : a.startsWith('--backup-dir=') ? [a.slice(13)] : [])))];
 /** Is this path PLAINLY on the storage — its remote's exact name, then a colon (r14130 M1: the remote also answers to its name in any
  *  case, with settings written in the command, or through a wrapper written in the command; none of those is «plainly») */
 const onStorage = (p, remoteName) => typeof p === 'string' && !!remoteName && p.startsWith(`${remoteName}:`);
+/** A copy or copyto that is a change: the words of it that made one FROM the storage no download, or null (a copy into the storage, or within it, is a change by what it does) */
+function copyForm(args, remoteName) {
+  const [src, dst] = args.slice(1), last = args.slice(1).filter((a) => a[0] !== '-').pop();
+  if ([src, dst].some((a) => typeof a === 'string' && a[0] === '-')) return args.some((a) => onStorage(a, remoteName)) && !onStorage(last, remoteName) ? RCLONE_FORM.order : null;
+  if (typeof dst !== 'string' || !onStorage(src, remoteName) || onStorage(dst, remoteName)) return null;
+  return dst.includes(':') ? RCLONE_FORM.colon : RCLONE_FORM.backup;
+}
 /** THE CLASS of a command: { cls: 'read'|'write', sensitive: null|'command'|'leaves' }. The two-ended commands are read from their
  *  first two words after the command, «paths first, flags after», and judged BY CONSTRUCTION (r14130 M1), failing closed:
  *  - a copy or copyto is a DOWNLOAD (a read) only when its source is plainly on the storage AND its destination holds NO COLON AT
  *    ALL (a local path: rclone reads a local name that holds a colon as a remote unless it starts «./» — that one is a change).
  *    Row B-b9e9 (主开发 r16388): it is WRITTEN ON THIS MACHINE, so the form alone does not make it a read: `lands` hands its
- *    destination to the hub, which judges the place (src/server/channel-download-place.js) and makes any other one a change;
+ *    destination to the hub, which judges the place (src/server/channel-download-place.js) and makes any other one a change. So does
+ *    `backups` (r16409): the files a download replaces are moved into its --backup-dir, a second place of this machine; one that holds a
+ *    colon is a change, as a destination that does. `form` = the words that made a copy FROM the storage a change, where other words would not;
  *  - a move or moveto is a PLAIN change only when its destination is plainly on the storage; every other move is sensitive
  *    (whatever its source is spelled as: the storage's copy may leave it). */
 function rcloneClassOf(cmd, args, remoteName) {
@@ -759,7 +795,9 @@ function rcloneClassOf(cmd, args, remoteName) {
   if (RCLONE_SENSITIVE.includes(cmd)) return { cls: 'write', sensitive: 'command' };
   const src = args[1], dst = args[2];
   const readable = typeof src === 'string' && typeof dst === 'string' && src[0] !== '-' && dst[0] !== '-';
-  if (cmd === 'copy' || cmd === 'copyto') return readable && onStorage(src, remoteName) && !dst.includes(':') ? { cls: 'read', sensitive: null, lands: dst } : { cls: 'write', sensitive: null };
+  const backups = backupsOf(args), copies = cmd === 'copy' || cmd === 'copyto';
+  if (copies && backups.some((b) => b.includes(':'))) return { cls: 'write', sensitive: null, form: copyForm(args, remoteName) };
+  if (copies) return readable && onStorage(src, remoteName) && !dst.includes(':') ? { cls: 'read', sensitive: null, lands: dst, backups } : { cls: 'write', sensitive: null, form: copyForm(args, remoteName) };
   if (cmd === 'move' || cmd === 'moveto') return readable && onStorage(dst, remoteName) ? { cls: 'write', sensitive: null } : { cls: 'write', sensitive: 'leaves' };
   return { cls: 'write', sensitive: null };
 }
@@ -783,7 +821,7 @@ function parseCommandLine(s) {
 /**
  * AN RCLONE COMMAND, judged: `args` = the command and its flags as rclone takes them (the agent's own words, nothing rewritten).
  * `cred.rclone` = { remote, name } (the storage's remote as rclone names it). `paced` = the flags the hub adds for the storage's pace.
- * → { ok, cmd, cls, sensitive, lands (a download's destination, else null: its place is not judged here), depthAdded, req: {method:'RCLONE', host: cred.id, path: <the command line>, …} } | a refusal by name.
+ * → { ok, cmd, cls, sensitive, lands (a download's destination, else null) and backups (its --backup-dir's values): places not judged here, form (why a copy from the storage is a change by its words, else null), depthAdded, req: {method:'RCLONE', host: cred.id, path: <the command line>, …} } | a refusal by name.
  */
 function validateRclone(cred, args, { paced = [] } = {}) {
   const rc = cred && cred.rclone && typeof cred.rclone === 'object' ? cred.rclone : null;
@@ -816,9 +854,13 @@ function validateRclone(cred, args, { paced = [] } = {}) {
       return refuse('api_rclone_refused', of ? `the ${of}, read as a remote, carries ${named}, which is not taken here: ${r.why}` : `${named} written in a remote's name is not taken here: ${r.why}`, key ? { setting: key } : {});
     }
   }
-  const { cls, sensitive, lands = null } = rcloneClassOf(cmd, args, rc.name || 'VS');
+  const { cls, sensitive, lands = null, backups = [], form = null } = rcloneClassOf(cmd, args, rc.name || 'VS');
+  if (cls === 'read') for (let i = 1; i < args.length; i++) {
+    const r = rcloneFileRefusal(cmd, args[i], args[i + 1]);
+    if (r) return refuse('api_rclone_refused', `the flag ${r.flag} is not taken here: ${r.why}`, { flag: r.flag });
+  }
   const depthAdded = RCLONE_DEEP_LISTINGS.includes(cmd) && !args.slice(1).some((a) => RCLONE_DEPTH_FLAGS.includes(flagNameOf(a)));
-  return { ok: true, cmd, cls, sensitive, lands, depthAdded, req: { method: 'RCLONE', host: cred.id, path: line, query: [], headers: {}, body: null } };
+  return { ok: true, cmd, cls, sensitive, lands, backups, form, depthAdded, req: { method: 'RCLONE', host: cred.id, path: line, query: [], headers: {}, body: null } };
 }
 /** The flags the hub writes FIRST, right after the command word, in the joined form (r14129 (2)): the storage's own pace (its rate and
  *  its http form) and a depth of one for a listing that recurses by default. First, never last: a dangling flag of the agent's that
@@ -834,21 +876,22 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
   return {
     road: 'rclone', version: RCLONE_VERSION, remote: rc.remote || null,
     usage: `vibespace-channels api ${cred && cred.id} rclone <command> [paths first, then flags] — the remote as rclone names it: ${rc.remote || '(none)'}`,
-    examples: [`vibespace-channels api ${cred && cred.id} rclone lsf ${rc.remote || 'VS:'} --max-depth 2`, `vibespace-channels api ${cred && cred.id} rclone copy ${joinRemote(rc.remote || 'VS:', 'report.pdf')} ./report.pdf`],   // r14130 M9
+    examples: [`vibespace-channels api ${cred && cred.id} rclone lsf ${rc.remote || 'VS:'} --max-depth 2`, `vibespace-channels api ${cred && cred.id} rclone copyto ${joinRemote(rc.remote || 'VS:', 'report.pdf')} ./report.pdf`],   // r14130 M9; copyto: copy takes the destination for a FOLDER
     read: RCLONE_READ, change: RCLONE_CHANGE, sensitive: RCLONE_SENSITIVE, refused: RCLONE_REFUSED,
-    readNote: 'a copy or copyto is a download (a read) only when its source starts with this storage\'s remote exactly, its destination holds no colon (a local path; write ./name for one that holds a colon), and it lands under your conversation\'s own folder, the temp folder or ~/Downloads (the real place, links followed; not in a settings, key or .git folder, nor over a whole home folder) — paths first, flags after; anything else is a change: a download to any other place on this machine too',
+    readNote: 'a copy or copyto is a download (a read) only when its source starts with this storage\'s remote exactly, its destination holds no colon (a local path; write ./name for one that holds a colon), and it lands under your conversation\'s own folder, the temp folder or ~/Downloads (the real place, links followed; not in a settings, key or .git folder, nor over a whole home folder), and so does each --backup-dir — paths first, flags after; anything else is a change: a download to any other place on this machine too',
     sensitiveNote: 'always asks unless Full trust: these commands, and every move or moveto whose destination is not plainly on this storage (its remote\'s exact name)',
     alwaysNote: 'no «always allow» is offered for a command: a person who wants no asking sets «Read + write, auto»',
     stdoutNote: 'stdout is read as TEXT; a file\'s bytes come by a copy or copyto to a local path',
     cutNote: `${RCLONE_RESULT_ON_STDOUT.join(', ')} print their result on stdout: such a run is ENDED at the output's cut (a file's bytes come by a copy to a local path; a listing by a narrower path or depth); every other command goes on past it`,   // r14146 R2 (b)
     logNote: 'the log of a run comes back as its stderr, filtered (-v and -vv are fine); --log-file, --syslog and --log-systemd are refused',   // r14146 R6
-    flagsRefused: { ...RCLONE_FLAG_REFUSED, '--rc…': RCLONE_FLAG_REFUSED['--rc'], '--metrics…': RCLONE_FLAG_REFUSED['--metrics'], '--dump…': RCLONE_FLAG_REFUSED['--dump'], '--name-transform command=…': RCLONE_RUNS_A_STEP, ...RCLONE_PLACE_FLAG, [`a flag that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE, '--alias-remote, --crypt-remote, --union-upstreams and the like': 'a remote that stands on another one names it in its own word', 'a flag with a capital or an underscore in its name': RCLONE_SPELLING },
+    flagsRefused: { ...RCLONE_FLAG_REFUSED, [`${RCLONE_REPORT_FLAGS.join(', ')} (on a command that reads, a download too)`]: RCLONE_REPORT_WHY, '--output-file, and --output or -o of tree': RCLONE_RESULT_WHY, '--rc…': RCLONE_FLAG_REFUSED['--rc'], '--metrics…': RCLONE_FLAG_REFUSED['--metrics'], '--dump…': RCLONE_FLAG_REFUSED['--dump'], '--name-transform command=…': RCLONE_RUNS_A_STEP, ...RCLONE_PLACE_FLAG, [`a flag that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE, '--alias-remote, --crypt-remote, --union-upstreams and the like': 'a remote that stands on another one names it in its own word', 'a flag with a capital or an underscore in its name': RCLONE_SPELLING },
     flagsKept: { ...RCLONE_PLACE_KEPT, '--s3-provider': 'a provider\'s habits, no address (koofr\'s is one: refused)', '--<kind>-region, but zoho\'s': 'the vendor\'s own address of that region (letters, digits and dashes)', '--azureblob-account, --azurefiles-account, --qingstor-zone': 'the vendor\'s own address of that account or zone (letters, digits and dashes)' },
     settingsRefused: { 'global.… / override.…': rcloneSettingRefusal('global.x'), ...RCLONE_SETTING_REFUSED, ...RCLONE_PLACE_SETTING, ...Object.fromEntries(Object.keys(RCLONE_AS_A_FLAG).map((k) => [k, rcloneSettingPlace(k)])), 'account and zone, with more than letters, digits and dashes': RCLONE_PIECE_WHY, [`one that ends in ${RCLONE_PLACE_ENDS.join(', ')}`]: RCLONE_ELSEWHERE },   // in a remote's own name (`name,key=value:path`), and as an option of `backend`
     pacedFlags: paced.length ? { flags: paced.map(flagNameOf), why: 'this storage\'s own pace is set by VibeSpace: your copy of these flags is refused' } : null,
     listings: 'ls, lsl and tree recurse by default: with no depth given (--max-depth, --level for tree, -R) they get a depth of one, and the answer says so',
     bounds: { runMs: bound.totalMs, stdoutBytes: bound.outMax, runsAtOnce: oneAtATime ? 1 : 3, out: 'no --out on this road: stdout comes back as text; a file\'s bytes come by a copy to a local path' },
     limits: [
+      'A download is judged by where it lands, not by what is in it: a .git or a settings folder inside a downloaded folder lands with the rest. A folder inside the target that is already a link is followed: the files land where it leads.',
       'A granted agent can do on this storage whatever its saved sign-in can do; the tier decides what runs without asking, it does not narrow the sign-in. A command can also name another remote written in the command itself: that is the agent\'s own reach, not the storage\'s.',
       'This storage\'s saved sign-in goes to this storage\'s own address: a flag, a setting in a remote\'s name or an option of backend that names another place is refused by name (a url, a host, a port, an endpoint, a server, a proxy, an address, a socket, and the few that do so under another name). That stops a mistake and a careless command, no more. The names are read from the vendor\'s source: every setting of box, drive, dropbox, onedrive, s3, sftp, smb and webdav, and the settings that make an address in the main file of every other kind. What a kind\'s own library makes of a setting is not read: another kind of storage can have one that is not known here. --no-check-certificate and --ca-cert are taken: with them, whoever stands in between can read what is sent. A remote that stands on another one (alias, crypt, union and the like) is taken only with that remote written whole in its own setting.',
       'The settings that start a program are known from the source of box, drive, dropbox, onedrive, s3, sftp, smb and webdav; another kind of storage can have one of its own, which is not refused. S3 with env_auth or a profile reads the AWS files of the user VibeSpace runs as, and such a file can name a program too.',
@@ -865,7 +908,7 @@ function rcloneDocs(cred, { paced = [], bound = { totalMs: STREAM_TOTAL_MS, outM
 module.exports = {
   RCLONE_VERSION, RCLONE_READ, RCLONE_CHANGE, RCLONE_SENSITIVE, RCLONE_REFUSED, RCLONE_COMMANDS, RCLONE_FLAG_REFUSED, RCLONE_RESULT_ON_STDOUT, RCLONE_DEEP_LISTINGS, RCLONE_DEPTH_FLAGS,   // B-1e09
   RCLONE_PLACE_ENDS, RCLONE_PLACE_FLAG, RCLONE_PLACE_SETTING, RCLONE_PLACE_KEPT, RCLONE_AS_A_FLAG, RCLONE_STANDS_ON, rcloneFlagPlace, rcloneSettingPlace, RCLONE_SETTING_REFUSED,   // r15567 / r16166
-  rcloneFlagRefusal, rcloneRemoteRefusal, readRemote, rcloneClassOf, validateRclone, rcloneArgv, rcloneDocs, commandLine, parseCommandLine, quoteWord, joinRemote,   // B-1e09
+  RCLONE_FILE_FLAG, RCLONE_REPORT_FLAGS, rcloneFlagRefusal, rcloneRemoteRefusal, readRemote, rcloneClassOf, validateRclone, rcloneArgv, rcloneDocs, commandLine, parseCommandLine, quoteWord, joinRemote,   // B-1e09
   METHODS, READ_METHODS, BODY_MAX, RESPONSE_MAX, SENSITIVE_BODY, PATH_MAX, TIMEOUT_MS, REDIRECTS_MAX, REDIRECT_STATUSES, BUDGET_DEFAULT, SHOWN_BODY_MAX, PENDING_MAX,
   HEADER_ALLOW, HEADER_REFUSED, RESPONSE_HEADER_ALLOW, TIERS, EVERYONE_TIER, TIER_SAYS, POST_READS_SAY, readsSay, listJudged, REDIRECT_WHY,
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
