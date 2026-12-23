@@ -351,14 +351,19 @@ const _viewWaiters = createViewWaiters();
  *  the same window has its own: the cards of the older are dropped. A window that is closed (`view-close`, or its socket's end) lets its
  *  history go at once (主开发 r15360): what waits for the disk holds the place, `own`, never the history itself. */
 function dropLateCards(ws, sid) { const o = ws._lateCards && ws._lateCards.get(sid); if (o) { o.mm = null; ws._lateCards.delete(sid); } }
-function lateCardsTo(ws, sid, mm, conversationId, owed) {
-  const late = ws._lateCards || (ws._lateCards = new Map()), own = { mm };
+/** `placed`, `mark` (E8 unit 11): who is told where they stand, and the list of the window (src/view-list.js). Two windows of a page may share the id: the cards of the newer ask reach both, so
+ *  the older one's list, another one, is let go, and that window draws itself anew at its next ask */
+function lateCardsTo(ws, sid, mm, conversationId, owed, placed = null, mark = null) {
+  const late = ws._lateCards || (ws._lateCards = new Map()), own = { mm, placed, mark }, was = late.get(sid);
   dropLateCards(ws, sid);
+  if (was && was.placed && was.mark !== mark) was.placed(null);
   if (!owed) return;
   late.set(sid, own);
   mm.onOp((op) => ws.send(JSON.stringify({ type: 'msg', sessionId: sid, ...op })));
-  browserCardsLate(() => { const to = ws.readyState === 1 ? own.mm : null; if (late.get(sid) === own) late.delete(sid); return to; }, { conversationId }, owed);
+  browserCardsLate(() => { const to = ws.readyState === 1 ? own.mm : null; if (late.get(sid) === own) late.delete(sid); return to; }, { conversationId }, owed, placed);
 }
+/** …and who is told where they stand: the list the window's mark names. Made HERE, so what waits for the disk holds three values, never the answer that drew the window (its reader, its history) */
+const intoList = (conv, mark, n) => (cards) => require('./transcript-service').lateInList(conv, mark, cards, n);
 /** B-1309 step A: THE HISTORY WINDOWS A PAGE OPENED — a copy one was drawn from that begins to stand still, or that is the file's again, is
  *  told to each (`history-copy-moved`: the page draws the window again from the copy as it is now). By window and machine, and kept to the
  *  socket's end: two windows of a page may bear one id, and one that is closed takes no frame. A page's next socket is told of its windows by the
@@ -2866,18 +2871,21 @@ function registerWsHandler(wss, ctx) {
             const viewStamp = require('./transcript-service').seedView(mm, viewSeedAsk && viewSeedAsk.seed, sm._residentStart || null);   // its own stamp's seed only, before the first record
             { const home = require('./normalizers').browserCardsReady(); if (home) { await home; if (ws.readyState !== WS_OPEN) break; } }   // 主开发 r15273 (4): the browser record's first read — its cards are placed by time, so the view waits for them (bounded)
             const cardsOwed = browserCardsOwed();
-            await require('./transcript-service.js').gatedRead({ host: data.host || null, conv: backendSessionId }, () => convertWithCards(mm, sm.raw(), browserCardsFor({ conversationId: backendSessionId }), { artifacts: artifactDeriveOpts({ backend: data.backend || 'claude', cwd: data.cwd || '' }) })); // lane artifacts-model: its deliverable cards, derived at the read // view-only replay of a dead session — same loop-friendly slicing (boot replay opens N of these at once); its browser-session cards by time (2026-09-27)
+            // E8 unit 11 (主开发 r16307): THE WINDOW's OWN LIST, kept with its stamp as this answer lays it (src/view-list.js): its later pages, its minimap and its search count in it, whatever the
+            // conversation did since. Only where its place in a file of this machine is known: a paired machine's window, and one whose reader makes no stamp, are handed no mark
+            const own = data.host || sm.notLoaded || !data.sessionId ? null : await require('./transcript-service').ownListOf({ id: data.sessionId, conv: backendSessionId, cwd: data.cwd || '', stamp: viewStamp, seed: viewSeedAsk && viewSeedAsk.seed, recs: typeof sm.handedRecs === 'function' ? sm.handedRecs() : [], end: typeof sm.listEnd === 'function' ? sm.listEnd() : null, owed: !!cardsOwed });
+            if (own && ws.readyState !== WS_OPEN) break;
+            const drawn = own ? require('./view-list.js').draft(own) : null;
+            await require('./transcript-service.js').gatedRead({ host: data.host || null, conv: backendSessionId }, () => convertWithCards(mm, sm.raw(), browserCardsFor({ conversationId: backendSessionId }), { artifacts: artifactDeriveOpts({ backend: data.backend || 'claude', cwd: data.cwd || '' }), ...(drawn ? { view: drawn } : {}) })); // lane artifacts-model: its deliverable cards, derived at the read // view-only replay of a dead session — same loop-friendly slicing (boot replay opens N of these at once); its browser-session cards by time (2026-09-27)
             try { if (typeof mm.endLateAllows === 'function') mm.endLateAllows(false); } catch { }   // B-9ff2's remainder (r1296 (2)): a STOPPED conversation's waiting late Allows — the agent never said
-            if (!data.host) { try { require('./session-store').noteViewStamp(data.sessionId, backendSessionId, viewStamp); } catch { } }   // r8097: this window's own stamp — its older reads end at ITS resident's start
+            if (own) require('./view-list.js').commit(own, drawn);
+            const still = own ? await require('./session-store').keptListOf(own) : null;   // …another window's of the same start, kept to an earlier end: is the file as that one counted it
+            const viewMark = data.host || !data.sessionId ? null : require('./session-store').noteViewStamp(data.sessionId, backendSessionId, viewStamp, own, still);   // r8097: this window's own stamp — its older reads end at ITS resident's start; the mark names its list among the conversation's
             if (sm.notLoaded) _viewWaiters.note(SSH.getHistorySessionId({ backendSessionId, claudeSessionId: data.claudeSessionId || backendSessionId }), ws, data.sessionId);   // r1461 (2): this view waits on it — told at its readable
-            // E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b)): while the held setting is on, a later read of this file may stand under
-            // another bound; the view takes its resident's mark and hands it back with every offset page (src/lib/chat-view.js), so a page
-            // of another read is refused by name (src/transcript-service.js page). Setting off, or a paired machine's copy: no mark, today's ask
-            const viewMark = !data.host && require('./adapters/codex.js').smallFirstLoadOn() ? require('./transcript-service').residentMarkOf(require('./session-store').residentStartOf(sm.raw())) : null;
             ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat',
               messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount: mm.total, chatStatus: sm.chatStatus(), isStreaming: false, viewOnly: true, ...(sm.notFound ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? withRetryIn({ storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false }) : null, ...(viewMark ? { residentMark: viewMark } : {}), ...(STANDS.lineIn(sm.raw()) ? { copyStands: true } : {}) }));   // row B-422c // the slab asked for, as the live attach (perf r1)
             if (ws.readyState === WS_OPEN && !sm.notLoaded) for (const [, s] of activeSessions) if (addressableId(s) === backendSessionId && (s.host || null) === (data.host || null)) BULK.replied(s);   // B-cd4b r1093, THE DOOR: View History replied the history of the live conversation it names (its own address: a pending fork carrying the id is not it)
-            lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed);
+            lateCardsTo(ws, data.sessionId, mm, backendSessionId, cardsOwed, viewMark ? intoList(backendSessionId, viewMark, drawn.out.n) : null, viewMark);   // …in the list its mark names too
           } else {
             // Include sessionId so the requesting ChatView can correlate the
             // failure (otherwise it waits forever on a blank window)

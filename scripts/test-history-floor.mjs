@@ -13,6 +13,8 @@
 //   §7 WHO MAY SET ONE: the callers of the step and the writers of what it writes, an empty list, with a planted control
 //   §8 THE PAGES THAT CANNOT READ ABOUT A FLOOR: the mark and its reader (the real attach: test-attach-rebuild; the real create: test-billing-pick)
 //   §9 RED COPIES: one line of the step taken out, its section's cell turns
+//   §10 AN ASK BY POSITION, at every position of a list that begins at a floor: what it holds is answered as before the cut; below it the page that says
+//      the word is told where the floor is, every other is refused whole; a fork's preview never is; with its red copies
 import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import os from 'node:os';
@@ -40,20 +42,25 @@ LINES.wire({ serverSetting: setting });
 // the door: the product's own but for the bound of one look, two seconds, which one look of many can pass on a loaded machine
 const MUT = mutantCopies('history-floor', REPO), read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const changed = (rel, edits, tag) => edits.reduce((s, [from, to]) => anchored(s, from, to, `${tag}: ${rel}`), read(rel));
-const handle = (() => {
-  const at = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,']], 'patient'), 'patient', { esm: false });
-  require(at).wire({ serverSetting: setting });
-  const R = MUT.load('src/routes/sessions.js', changed('src/routes/sessions.js', [["const HELD = require('../server/card-lines.js');", `const HELD = require(${J(at)});`]], 'patient'), 'patient');
+const patient = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,']], 'patient'), 'patient', { esm: false });
+require(patient).wire({ serverSetting: setting });
+/** the hub's two routes of a history: by file line (`gap`) and by position (`list`); `service` = the red copies' edits of the transcript service */
+const routes = (tag, service = null) => {
+  const over = service ? [["const { createTranscriptService } = require('../transcript-service');", `const { createTranscriptService } = require(${J(MUT.write('src/transcript-service.js', changed('src/transcript-service.js', service, tag), tag, { esm: false }))});`]] : [];
+  const R = MUT.load('src/routes/sessions.js', changed('src/routes/sessions.js', [["const HELD = require('../server/card-lines.js');", `const HELD = require(${J(patient)});`], ...over], tag), tag);
   R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: setting });
-  return R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
-})();
-const ask = async (w, query, on = true) => {
+  const of = (url) => R.router.stack.filter((x) => x.route && x.route.path === url && x.route.methods.get).pop().route.stack[0].handle;
+  return { gap: of('/api/session-history-gap'), list: of('/api/session-messages') };
+};
+const HUB = routes('patient');
+const through = async (handle, query, on = true) => {
   const was = rangeOn; rangeOn = on;
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-  try { await handle({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...query }, headers: {}, on() { } }, res); } finally { rangeOn = was; }
+  try { await handle({ query: { backend: 'claude', cwd: CWD, ...query }, headers: {}, on() { } }, res); } finally { rangeOn = was; }
   return { status, ...(body || {}) };
 };
+const ask = (w, query, on = true, hub = HUB) => through(hub.gap, { backendSessionId: w.conv, sid: w.sid, ...query }, on);
 const SETTINGS = [true, false];   // the range's cards, the old slab
 const older = (w, from, to, on) => ask(w, { ...(on ? { at: '1' } : {}), endLine: String(to), count: String(to - from) }, on);
 /** the older pages above line `end`, read upward as a person scrolls, `count` lines each */
@@ -638,6 +645,72 @@ try {
     ok(markAlone.pending === null, 'RED (the mark read alone): a page whose attach is not answered yet holds nothing', markAlone.pending);
     const lax = floorWith('one-list', [['m.batchOf ? `u:${m.batchOf}` : null].filter(Boolean);', 'null].filter(Boolean);']]), w = await loaded(recs, { from: 20 }); cardAt(w, 45).batchOf = cardAt(w, AT).uuid;
     ok(cut(w, AT).refused === 'not-a-record-start' && cut(w, AT, lax).ok === true, 'RED (a batch not asked for): a list begins inside messages one record holds', null);
+  });
+
+  console.log('§10 AN ASK BY POSITION');
+  /** every ask by position of one list, before its cut and after it, with the word and without → what is wrong, by the kind of ask ([] = nothing). `every`: each position (a red copy: each ninth) */
+  const byPosition = async (hub, every = 1) => {
+    const LIM = 7, w = await loaded(chat(LONG), { from: 20, stores: fill }), other = await loaded(chat(20)), WORD = { historyFloor: '1', webuiId: w.sid };
+    const q = (query, word) => through(hub.list, { backendSessionId: w.conv, ...query, ...(word || {}) }), total = w.mm().total;
+    const cards = w.list().slice(), at = Array.from({ length: total }, (_, i) => i).filter((i) => i % every === 0), named = at.filter((i) => cards[i].uuid);
+    const all = async (word) => {
+      const o = { range: {}, fork: {}, newest: await q({}, word), map: await q({ turnmap: '1' }, word), found: await q({ search: 'answer' }, word) };
+      for (const i of at) o.range[i] = await q({ offset: String(i), limit: String(LIM) }, word);
+      for (const i of named) o.fork[i] = await q({ untilUuid: cards[i].uuid }, word);
+      return o;
+    };
+    const bad = { premise: [], range: [], newest: [], map: [], found: [], fork: [], word: [], names: [], join: [] }, same = (kind, what, got, want) => { if (J(got) !== J(want)) bad[kind].push([what, String(J(got)).slice(0, 160), String(J(want)).slice(0, 160)]); };
+    const was = await all(), wasWord = await all(WORD), joined = await ask(w, { search: 'answer', page: '1' }, true, hub);
+    same('premise', 'no floor: the word changes nothing', wasWord, was);
+    if (!(total === cards.length && was.newest.messages.length < 100 && was.map.turns.length > 10 && was.found.matches.length > 30 && 'hits' in joined && !('historyFloor' in joined))) bad.premise.push(['the list before its cut', total, cards.length, was.newest.messages.length, was.map.turns.length, was.found.matches.length, Object.keys(joined)]);
+    const r = cut(w, AT);
+    if (!r.ok || !(r.at > LIM)) { bad.premise.push(r); return bad; }
+    const now = await all(), word = await all(WORD), F = { at: r.at, line: AT, file: w.session._historyFloor.file }, held = new Set(w.list().map((m) => m.id)), says = { historyFloor: F };
+    const refusal = (x) => x.status === 409 && x.code === 'history-floor' && typeof x.error === 'string' && Object.keys(x).length === 3;
+    for (const i of at) {
+      if (i >= r.at) { same('range', i, now.range[i], was.range[i]); same('word', i, word.range[i], { ...was.range[i], first: i, ...says }); continue; }
+      if (!refusal(now.range[i])) bad.range.push([i, J(now.range[i]).slice(0, 160)]);
+      same('word', i, word.range[i], i + LIM > r.at ? { ...was.range[i], messages: was.range[i].messages.slice(r.at - i), first: r.at, ...says } : { status: 200, messages: [], total, refused: 'history-floor', first: r.at, ...says });
+    }
+    same('newest', 'without', now.newest, was.newest); same('newest', 'with', word.newest, { ...was.newest, first: total - was.newest.messages.length, ...says });
+    // the map of what the list holds: its first card opens a turn there, whatever it was in; every later mark as it was
+    const later = (m) => ({ ...m, turns: m.turns.filter((t) => t.startIdx > r.at) });
+    same('map', 'later marks', later(now.map), later(was.map)); if (!now.map.turns.every((t) => t.startIdx >= r.at)) bad.map.push(['a mark below', now.map.turns[0]]);
+    same('map', 'with', word.map, { ...now.map, ...says });
+    same('found', 'without', now.found, { ...was.found, matches: was.found.matches.filter((m) => m.index >= r.at) }); same('found', 'with', word.found, { ...now.found, ...says });
+    for (const i of named) {
+      const want = held.has(cards[i].id) ? { ...was.fork[i], messages: was.fork[i].messages.filter((m) => held.has(m.id)) } : { status: 200, messages: [], total, absent: 'until-uuid' };
+      same('fork', i, now.fork[i], want); same('fork', `${i}, with`, word.fork[i], want);
+    }
+    for (const [name, webuiId] of [['another conversation\'s', other.sid], ['one that is gone', 'f1000000-0000-4000-9000-00000000dead'], ['none', undefined]]) {
+      const says = { historyFloor: '1', ...(webuiId ? { webuiId } : {}) }, below = await q({ offset: String(r.at - 3), limit: String(LIM) }, says);
+      if (!refusal(below)) bad.names.push([name, J(below).slice(0, 160)]);
+      same('names', name, await q({ offset: String(r.at), limit: String(LIM) }, says), await q({ offset: String(r.at), limit: String(LIM) }));
+    }
+    const page = await ask(w, { search: 'answer', page: '1' }, true, hub), hits = page.hits || [], placed = hits.filter((h) => h.index !== undefined);
+    same('join', 'the floor', page.historyFloor, F);
+    if (!(placed.length > 20 && placed.every((h) => h.index >= r.at && (w.list()[w.mm().idxOf(h.index)] || {}).id === h.id) && hits.filter((h) => h.line < AT).every((h) => h.index === undefined))) bad.join.push([hits.length, placed.length, placed.slice(0, 2)]);
+    return bad;
+  };
+  await section(async () => {
+    const bad = await byPosition(HUB), clean = (k) => bad[k].length === 0;
+    ok(clean('premise'), 'a premise: the list before its cut answers every ask, and where it has no floor the word changes no answer', bad.premise);
+    ok(clean('range'), 'without the word: seven cards from every position in turn: at or above the floor as before the cut, below it, by one card or whole, refused whole (409) and nothing with it', bad.range.slice(0, 3));
+    ok(clean('newest') && clean('map') && clean('found'), 'the newest page as before the cut; the map and the list\'s own search, what they said of the cards that stay; with the word each says the floor too', { newest: bad.newest, map: bad.map, found: bad.found });
+    ok(clean('word'), 'with the word and its own window\'s name: the cards the list holds of the range, the position of the first one and the floor; wholly below it, no card, by name, and the same two', bad.word.slice(0, 3));
+    ok(clean('names'), 'the word beside another conversation\'s name, one that is gone, or none is no word', bad.names);
+    ok(clean('fork'), 'a fork\'s preview is never refused: up to fifty cards the list holds, at the fork\'s true position, or «absent» for a card that left', bad.fork.slice(0, 3));
+    ok(clean('join'), 'the search of the file says the floor, and its hits\' positions are true ones: a hit above the floor has none', bad.join);
+    const reds = {
+      'short': [[['        if (!saysFloor(r0, v)) throw belowFloor();\n', '']], ['range', 'names'], 'a page that does not say the word is answered short or empty'],
+      'any-name': [[['r.floorWord && !!r.webuiId && activeSessions.get(r.webuiId) === v.session', 'r.floorWord']], ['names'], 'another window\'s ask is told of this list\'s floor'],
+      'fork-refused': [[["      if (idx < 0) return { messages: [], total: mm.total, absent: 'until-uuid', ...saidOf(v) };\n", "      if (idx < 0) return { messages: [], total: mm.total, absent: 'until-uuid', ...saidOf(v) };\n      if (floorOf(v) && idx < 49) throw belowFloor();\n"]], ['fork'], 'a fork\'s preview near the floor is refused'],
+      'join-silent': [[['    if (floorOf(v)) page.historyFloor = { ...floorOf(v) };', '    ']], ['join'], 'the search says nothing of the floor'],
+    };
+    for (const [tag, [edits, kinds, what]] of Object.entries(reds)) {
+      const b = await byPosition(routes(tag, edits), 9), turned = Object.keys(b).filter((k) => b[k].length);
+      ok(J(turned) === J(kinds), `RED (${tag}): ${what}`, turned);
+    }
   });
 } catch (e) { ok(false, `the suite threw: ${e && e.stack}`); } finally { try { pool.close(); } catch { } }
 report();

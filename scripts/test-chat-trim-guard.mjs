@@ -1738,7 +1738,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     rd = await scene(TipView, {});
   } catch (e) { rd = { threw: String(e && e.message || e).slice(0, 200) }; }
   ok(`E8 (b) r12741 F3: a refusal's reload answered with NO messages, not «not loaded», lets the once-mark go — the old mark's next refusal says the plain line with a way to try again (said ${g.said}); a «not loaded» answer that kept the slab keeps it, its own re-ask going on (said ${nl.said}) — RED (the tip's reload): ${rd && rd.threw ? 'threw ' + rd.threw : `the second refusal silent (said ${rd && rd.said})`}`,
-    g.asked && g.said === 'info,error' && g.movedFor === 'm-old' && nl.asked && nl.said === 'info,not-loaded' && nl.movedFor === 'm-old' && !!rd && !rd.threw && rd.said === 'info', JSON.stringify({ g, nl, rd }));
+    g.asked && g.said === 'info,error' && g.movedFor === null && nl.asked && nl.said === 'info,not-loaded' && nl.movedFor === 'm-old' && !!rd && !rd.threw && rd.said === 'info', JSON.stringify({ g, nl, rd }));
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

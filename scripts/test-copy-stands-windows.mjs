@@ -229,4 +229,27 @@ console.log('— ⑥ an agent too old to give lines: its words on the row and in
   } finally { [globalThis.document, globalThis.app] = was; }
 }
 
+console.log('— ⑦ a list the hub cannot have again (row B-54e3, E8 unit 11): no window is drawn anew without end, nor beside the redraw its moved copy owes');
+{
+  const VIEW = 'src/lib/chat-view.js', of = async (name, line, to) => { const f = path.join(REPO, 'src/lib', name); if (line) fs.writeFileSync(f, anchored(read(VIEW), line, to, name)); return (await import(pathToFileURL(f).href)).ChatView; };
+  // steps: x — an ask is refused under the mark the last draw was handed (each draw is handed a new one) · + — a page or the map of that list is answered · > — a minute goes by → what the window did
+  const goes = (View, steps, more = {}) => {
+    const did = [], real = Date.now; let draws = 1, now = 1e12;
+    const v = Object.assign(Object.create(View.prototype), { _readOnly: true, _residentMark: 'm-1', _windowGen: 1, _showHistoryStatus(words, o) { if (o.kind === 'error') did.push('said'); }, _reloadHistory() { did.push('drawn'); this._residentMark = `m-${++draws}`; this._residentMovedFor = null; } }, more);
+    Date.now = () => now;
+    try { for (const s of steps) { if (s === '+') v._residentAnswered(); else if (s === '>') now += 61000; else v._residentMoved(); } } finally { Date.now = real; }
+    return `${did.join(' ') || 'nothing'}${more._copyStands === null ? `, ${v._windowGen - 1} dropped` : ''}`;
+  };
+  const View = await of('chat-view.js'), byMark = await of('chat-view-mark.js', 'if (soon || this._residentRefused === this._residentMark) {', 'if (this._residentRefused === this._residentMark) {'), beside = await of('chat-view-beside.js', ' || this._copyStands === null) return;   // its reload is out', ') return;   // its reload is out');   // stale-pins: kept — the red copy's own text
+  const own = [goes(View, 'xxx'), goes(View, 'x+x'), goes(View, 'x>x'), goes(View, 'xx>x')], bare = goes(byMark, 'xxx');
+  ok(own.join() === 'drawn said said,drawn drawn,drawn drawn,drawn said drawn', `refused, drawn anew and refused at once: it is said in a line with its Retry, each time, and not drawn again (${own[0]}); where the list was answered between, or a minute after that redraw, it is drawn again`, own);
+  ok(bare === 'drawn drawn drawn', `RED (told by the mark alone, and each draw is handed a new one): ${bare}`, bare);
+  const owed = goes(View, 'x', { _copyStands: null }), both = goes(beside, 'x', { _copyStands: null });
+  ok(owed === 'nothing, 1 dropped' && both === 'drawn, 1 dropped', `its copy is another file now and that redraw is owed: what is out is dropped, and this refusal draws nothing beside it (${owed}); RED: ${both}`, { owed, both });
+  // …and the other order, in a window not on screen: the refusal's redraw is on its way when the hub says that the copy is another file. That slab is the new file's, so nothing of the old one stays with it
+  const slab = (V, stands) => { const did = [], v = Object.assign(Object.create(V.prototype), { _readOnly: true, _messages: [], _total: 3, _copyStands: stands, _elements: new Map(), _renderedMsgIds: new Set(), _messageList: { querySelectorAll: () => [] }, _forgetCopy() { did.push('let go'); }, _resetGapAfterJump() { }, loadHistory() { did.push('drawn'); } }); v._reloadViewSlab({ messages: [{ id: 'a' }], totalCount: 1 }); return did.join(' '); };
+  const keeps = await of('chat-view-keeps.js', 'const moved = this._copyMoved === true || this._copyStands === null, force', 'const moved = this._copyMoved === true, force'), slabs = [slab(View, null), slab(View, true), slab(keeps, null)];   // stale-pins: kept — the red copy's own text
+  ok(slabs.join() === 'let go drawn,drawn,drawn', `the old file's start and map go with the slab that comes under that word, and stay where no such word came: ${slabs[0]}; ${slabs[1]}; RED: ${slabs[2]}`, slabs);
+}
+
 report();

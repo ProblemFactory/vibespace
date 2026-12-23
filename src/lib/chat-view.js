@@ -309,6 +309,7 @@ const TRIM_KEEP_VIEWPORTS = 1;
 const CARRY_LINE_VIEWPORTS = 4;
 // …and how long wheel px that no page is on its way for are still the same gesture: the time _autoPagingBlocked takes a person's act for intent
 const CARRY_GESTURE_MS = 1500;
+const MOVED_TWICE_MS = 60000;   // a View's list refused again within this of its redraw, nothing of it answered between: it is said, not drawn again by itself (_residentMoved)
 // r4686: the hold sends NO attach of its own (an acked attach is always answered or its socket closes); after the release's own
 // 15-minute bound (the ladder waited that long on fresh acks) its bar says what a person can do — words only, no control
 const ATTACH_HOLD_LONG_MS = 15 * 60000;
@@ -1478,6 +1479,7 @@ class ChatView {
       // Delivery-stall watchdog input (2.322.0, inc-msp3klen): any inbound
       // for THIS session is proof of delivery liveness.
       if (msg.sessionId === sessionId) this._lastInboundAt = Date.now();
+      if (msg.type === 'msg' && msg.sessionId !== sessionId && this._residentSid === msg.sessionId) { this._onLiveOp(msg); return; }   // E8 unit 11: this window shows a view's list now (its session ended): the cards that come late to that list are drawn here too
       if (msg.type === 'msg' && msg.sessionId === sessionId) {
         // …and a RECORD re-arms the bounded watchdog (lane parked-ask-stall) — the
         // re-attach's own `attached` answer is not one
@@ -1793,8 +1795,8 @@ class ChatView {
       const { backend, backendSessionId, cwd, host } = this._getSessionIds();
       if (backendSessionId) {
         const askedWith = this._residentMark || null, copies = this._copyRedraws || 0;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it (B-1309 step A: nor of a copy that moved since)
-        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? `&rs=${encodeURIComponent(askedWith)}` : ''}`)   // a view's one turn-map ask carries its resident's mark
-          .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
+        fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : ''}`)   // a view's one turn-map ask carries its list's mark, and its window's id
+          .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (askedWith && d && Array.isArray(d.turns) && !d.notLoaded) this._residentAnswered(); if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
       }
     }
     // Huge (elided) session? Switch the minimap to whole-conversation view up
@@ -3475,6 +3477,8 @@ class ChatView {
       // page asks carry it, so a search paged across a moved file is refused by name and started again in the present file
       fileMark: () => this._gapStartFile || this._gapMapFile || null,
       byAgent: () => this._ofAgent === true,   // B-1309 step A: whose lines its hits are placed by
+      listMark: () => this._residentMark || null, listSid: () => this._residentSid || null,
+      listMoved: (mark) => this._residentMoved(mark),   // E8 unit 11: the hub cannot have that list again: the window is drawn anew, as a refused page has it
       // a REVEAL positions the viewport without any event the message list can
       // see — it must end the resume settle like a wheel does
       // the revealed card stays in the accessibility tree even when a settle
@@ -3557,25 +3561,34 @@ class ChatView {
     return { backend, backendSessionId, claudeId: legacyIdFor(backend, backendSessionId), cwd: match?.cwd || spec.cwd || '', host: match?.host || specHost };
   }
 
-  /** E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b)): the mark of the resident a view drew, from the hub's view answer (only while the
-   *  held setting history.smallFirstLoad is on) — every offset page carries it back; any other answer (a live window, setting off) clears it */
-  _noteResidentMark(msg) { this._residentMark = msg && typeof msg.residentMark === 'string' && msg.residentMark ? msg.residentMark : null; }
+  /** THE VIEW's OWN LIST (主开发 r12487 (b); E8 unit 11, r16307): the mark of the list a View History drew, from the hub's answer (src/view-list.js) — every page, its minimap, its older
+   *  lines and its search carry it back with the id the list is kept under (`_residentSid`), so its positions are counted in that list alone; any other answer (a live window's, a paired
+   *  machine's) clears it. That id is the window's own; a window whose session ended before its history was read is drawn as a view under the view's id, and keeps its own */
+  _noteResidentMark(msg) {
+    this._residentMark = msg && typeof msg.residentMark === 'string' && msg.residentMark ? msg.residentMark : null;
+    this._residentSid = this._residentMark && typeof msg.sessionId === 'string' ? msg.sessionId : null;
+  }
+  /** a page of the list this view drew came, or its minimap: a later move draws the view again (a hub started twice is two moves) */
+  _residentAnswered() { if (this._residentMovedFor || this._residentRefused) { this._residentMovedFor = null; this._residentRefused = null; } }
   /** a page refused as of another resident: every page in flight drops its slab (the window's offsets are void), and the view is drawn
    *  again from the read that stands — ONCE a mark (the reload hands the new one); its words are a passing line, never an error row */
   _residentMoved(askedWith = this._residentMark || null) {
     if (askedWith !== (this._residentMark || null)) return;   // 主开发 r12649: A LATE ANSWER — asked under a mark the view no longer holds (a redraw since re-asked): it moves nothing, redraws nothing, says nothing
     this._windowGen = (this._windowGen || 0) + 1;
     this._residentGen = (this._residentGen || 0) + 1;   // r12651 b2: a jump out across this move drops its answer (the jumps compare THIS count, never the window's: another jump's redraw is their stale checks')
-    if (!this._readOnly || this._residentMovedFor === this._residentMark) return;   // its reload is out: one a mark
+    if (!this._readOnly || this._residentMovedFor === this._residentMark || this._copyStands === null) return;   // its reload is out: one a mark; null: the hub said its copy is another file now, and that redraw is owed (_onCopyMoved): this one would be taken for it, and the old file's start and map would stay
     this._residentMovedFor = this._residentMark;
     // r12651 b1: NO SILENT DEAD WINDOW — the reload drew the window again under the SAME mark and that mark is refused again: a plain line
-    // with a way to try again, never an endless redraw and never a scroll that does nothing in silence
-    if (this._residentRefused === this._residentMark) {
+    // with a way to try again, never an endless redraw and never a scroll that does nothing in silence. Under ANOTHER mark too, within a minute of the redraw and no page nor map of
+    // the list answered between: a list refused once is given a new mark at the next attach, so the mark alone would never end it. Each later refusal says it again, or, that minute past, draws
+    const soon = !!this._residentRefused && Date.now() - (this._residentRefusedAt || 0) < MOVED_TWICE_MS;
+    if (soon || this._residentRefused === this._residentMark) {
+      this._residentMovedFor = null;
       this._showHistoryStatus(t('This history could not be read as this window shows it.'), { kind: 'error', retry: () => { this._residentRefused = null; this._residentMovedFor = null; this._reopenForce = true; this._reloadHistory(); } });
       return;
     }
-    this._residentRefused = this._residentMark;
-    this._showHistoryStatus(t('This history was read again while this window was open, so the window is drawn again from it.'), { kind: 'info', autoHideMs: 6000 });
+    this._residentRefused = this._residentMark; this._residentRefusedAt = Date.now();
+    this._showHistoryStatus(t('This window lost its place in the history, so it is drawn again from the newest messages.'), { kind: 'info', autoHideMs: 6000 });
     this._reopenForce = true;   // r10016 R5's road: the slab is replaced even where its ids look the same (they count another list)
     this._reloadHistory();
   }
@@ -3601,7 +3614,7 @@ class ChatView {
     if (withStatus) query.set('withStatus', '1');
     const totalAsked = this._total;
     const gen = this._windowGen, askedWith = this._residentMark || null;   // E8 (b) (主开发 r12649): the mark this page goes out with — a refusal acts only while the view still holds it
-    if (askedWith) query.set('rs', askedWith);   // E8 (b) (主开发 r12487 (b)): a view's pages are read from the resident it drew — only a view the hub handed a mark sends one
+    if (askedWith) { query.set('rs', askedWith); query.set('sid', String(this._residentSid || this.sessionId || '')); }   // E8 (b) (主开发 r12487 (b)): a view's pages are read from the list it drew — only a view the hub handed a mark sends one
     const res = await fetch(`/api/session-messages?${query.toString()}`);
     // An HTTP failure (500 on an unreadable transcript, a remote fetch that
     // blew up, a proxy error page) used to fall straight into res.json(): when
@@ -3617,10 +3630,10 @@ class ChatView {
       if (!quietRefusal) this._sayReaderRestarting(info);
       throw Object.assign(new Error(this._readerAskWords(info)), { code: data.notLoaded });
     }
-    // E8 (b) (主开发 r12487 (b)): the hub read this conversation again under another bound since this view drew it — its offsets count
-    // another list, so no page of it is drawn here: the view is drawn again from the read that stands (the re-anchor), said once
-    if (data && data.refused === 'resident-moved') { this._residentMoved(askedWith); throw Object.assign(new Error(t('This history was read again while this window was open, so the window is drawn again from it.')), { code: 'resident-moved' }); }
-    if (data && (this._residentMovedFor || this._residentRefused)) { this._residentMovedFor = null; this._residentRefused = null; }   // a page of the drawn resident came: a later move re-anchors again
+    // E8 (b) (主开发 r12487 (b)): the hub cannot have the list this view drew any more (it was restarted, the file is another one, or grew past
+    // the bound): no page of another list is drawn here, the view is drawn again (the re-anchor), said once
+    if (data && data.refused === 'resident-moved') { this._residentMoved(askedWith); throw Object.assign(new Error(t('This window lost its place in the history, so it is drawn again from the newest messages.')), { code: 'resident-moved' }); }
+    if (askedWith && data && askedWith === this._residentMark) this._residentAnswered();
     // B-437e: a card counted while this page was on its way is past the total it was cut at: that total never takes it back (the window would pass for the end)
     if (applyTotal && gen === this._windowGen && typeof data.total === 'number') this._total = this._total > totalAsked ? Math.max(this._total, data.total) : data.total; // of the list its places were counted in (B-1309 step A: one drawn anew meanwhile has its own) (a tail fetch applies its own once its slab is the view — r4)
     return data;
@@ -4477,7 +4490,7 @@ class ChatView {
     this._walkAsked = true;
     this._gapFetch(`/api/session-history-gap?${base}&walk=1${this._gapSidQ()}`).catch(() => { });
   }
-  _gapSidQ() { return this.sessionId ? `&sid=${encodeURIComponent(this.sessionId)}` : ''; }
+  _gapSidQ() { const sid = (this._residentMark && this._residentSid) || this.sessionId; return sid ? `&sid=${encodeURIComponent(sid)}${this._residentMark ? `&rs=${encodeURIComponent(this._residentMark)}` : ''}` : ''; }
   /** E7 STEP ONE (主开发 r9141 / r9254): is the «history-at» road open for this view (the hub said so on its last attach), and its query word */
   _historyAtOn() { return this._historyAt === true && !!this._canPaginate && !this._readOnly; }
   _atQ() { return this._historyAtOn() ? '&at=1' : ''; }
@@ -5007,10 +5020,10 @@ class ChatView {
    *  loaded» again over the same total, or the tail it holds already (where a person paged or jumped to stays as it is) */
   _reloadViewSlab(msg) {
     const ms = msg.messages, cur = this._messages || [], off = cur.length - ms.length, total = msg.totalCount || ms.length;
-    const moved = this._copyMoved === true, force = this._reopenForce === true || moved; this._reopenForce = false;
+    const moved = this._copyMoved === true || this._copyStands === null, force = this._reopenForce === true || moved; this._reopenForce = false;
     if (msg.historyNotLoaded && this._total === total) return false;   // 主开发 r10339 (6): the press too (row B-422c: never a view replaced by a shorter one)
     if (!force) {   // 主开发 r10016 R5: the row's press redraws even the slab drawn
-    if (off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) return false;
+    if (off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) { if (!this._residentMark) this._noteResidentMark(msg); return false; }   // (a copy drawn with no mark gets it now)
     }
     // the RESET's road (_fullViewReset): every row it drew goes — a record drawn as a system row too (a peer message, a hook note, a
     // compaction notice) — and the page's own lines are said again after the slab (the «not loaded» one by the caller)

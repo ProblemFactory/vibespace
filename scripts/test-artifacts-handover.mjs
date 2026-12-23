@@ -726,7 +726,7 @@ console.log('⑥ B-54e3: WHERE a helper\'s transcript is, is looked up OFF the h
   let r5 = null, r6 = null;
   REG._setHelperPrefetchMsForTest(60000);   // a slow machine's long read never cuts the legs that judge what is asked
   const o5 = await through(fresh(), () => spied(DIR6, async () => { r5 = await open6(REG, 'H6', all6); }));
-  const ALONE = M.load('src/server/artifact-registry.js', anchored(RSRC, 'const state = { runs: new Map(), looked: new Map(), chain: null }', 'const state = { runs: new Map(), chain: null }', 'each end its own listing'), 'look-each');
+  const ALONE = M.load('src/server/artifact-registry.js', anchored(RSRC, 'const state = { runs, looked: new Map(), chain: null }', 'const state = { runs, chain: null }', 'each end its own listing'), 'look-each');
   ALONE._setHelperPrefetchMsForTest(60000);
   const o6 = await through(fresh(), () => spied(DIR6, async () => { r6 = await open6(ALONE, 'H7', all6); }));
   const twelve = (s) => Array.from({ length: N6 }, (_, i) => has(s, i)).every(Boolean);

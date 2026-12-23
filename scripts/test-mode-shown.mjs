@@ -157,7 +157,7 @@ console.log('— ② a turn\'s start —');
   const spoken = page(Real), busy = page(Real); spoken.turn('default', false, 'model-b'); busy.jump(); const lay = busy.rebuild('default'); busy.turn('default', false, 'model-b'); const early = busy.chip(); busy.release(); lay();
   ok(spoken.chip() === 'model-b' && early === 'model-a' && busy.chip() === 'model-b', 'a turn that nothing holds names its model; one that a rebuild holds names it after the rebuild', { held: early, after: busy.chip(), free: spoken.chip() });
   const calls = (re) => (view.match(re) || []).length, roads = { live: calls(/this\._onLiveOp\(msg\);/g), ops: calls(/this\._onOp\(op\);/g), other: calls(/this\._on(?:Live)?Op\(/g) };
-  ok(roads.live === 2 && roads.ops === 4 && roads.other === 7, 'both sockets\' roads, of a live view and of one that is only read, hand an op over as it arrives; the three that replay one do not', roads);
+  ok(roads.live === 3 && roads.ops === 4 && roads.other === 8, 'the sockets\' roads, of a live view, of one that is only read and of a window whose session ended (it shows a view\'s list now, E8 unit 11), hand an op over as it arrives; the three that replay one do not', roads);
 }
 
 console.log('— ③ the hub: the status of an attach names the mode in force —');

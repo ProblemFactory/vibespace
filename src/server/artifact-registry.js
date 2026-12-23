@@ -354,10 +354,11 @@ const helperSettled = (session) => Promise.resolve(session && session._helperArt
  *  looks through the conversation's subagents folder: that folder is listed at most ONCE for the whole walk (`looked` — every record here is
  *  past), whatever number of helpers the history names. */
 const NO_FILES = Object.freeze([]);
-async function helperPrefetch(session, records) {
+/** `runs` (E8 unit 11): the helpers started before these records, in a list whose first part was walked already */
+async function helperPrefetch(session, records, { runs = new Map() } = {}) {
   const h = session && harnessHooks(session);
   if (!h || !Array.isArray(records) || (session.host && session.host !== 'local')) return null;
-  const state = { runs: new Map(), looked: new Map(), chain: null }, files = new WeakMap(), names = new Set(), looks = [], dates = new Map();
+  const state = { runs, looked: new Map(), chain: null }, files = new WeakMap(), names = new Set(), looks = [], dates = new Map();
   // a list's dates are asked TOGETHER, as it lands and before the next look begins (the turn keeps them one at a time on the disk): asked
   // one after another, the second waited behind a later look's call, and a folder that stands there kept a landed helper's rows out
   const dated = (list) => { for (const { file } of list) if (!dates.has(file)) dates.set(file, helperDate(file)); return list; };

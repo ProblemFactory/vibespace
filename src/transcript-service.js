@@ -355,15 +355,6 @@ function deviceCause(a) {
  *  numbers; never a path, never the raw numbers. An append keeps it; an adoption (another conversation id) or a replaced file (another
  *  inode) changes it. */
 const fileMark = (conv, dev, ino) => require('crypto').createHash('sha256').update(`${conv}\u0000${dev}\u0000${ino}`).digest('base64url').slice(0, 16);
-/** E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b) — the law: A WINDOW's LATER PAGES ARE READ FROM THE RESIDENT THE WINDOW DREW): the
- *  mark of a resident's start — ONE opaque value the page only hands back and the service only compares: a short hash over the file's
- *  device and inode numbers and the start's byte (never a path, never the raw numbers) — a resident read from the file's first byte too
- *  (byte 0: r12651 b5); «none» where no read was stamped. Under the held setting history.smallFirstLoad the store's one entry of a file may be read again under another bound
- *  after a view drew it (another window's late seed and its turn back, an unseen open, a flip, the decision let go): its start moves, and
- *  so does this mark */
-const residentMarkOf = (stamp) => (stamp && Number.isFinite(Number(stamp.byte))
-  ? require('crypto').createHash('sha256').update(`${stamp.dev}\u0000${stamp.ino}\u0000${stamp.byte}`).digest('base64url').slice(0, 16)
-  : 'none');   // r12651 b5: a read from the first byte is stamped too (byte 0, its file's device and inode): two whole reads of two files never share a mark; «none» only where no read was stamped (no transcript, another harness)
 /** the gap answer as the page may see it: the worker's `fid` taken out; the mark put in when asked (`mark`) */
 const withMark = (gap, conv, mark) => { if (!gap || typeof gap !== 'object' || !gap.fid) return gap; const { fid, ...rest } = gap; return mark && fid && conv ? { ...rest, file: fileMark(conv, fid.dev, fid.ino) } : rest; };
 const readRefusal = (e) => { console.warn(`[transcript] an older range could not be read: ${(e && (e.code || e.message)) || e}`); return Object.assign(new Error('the transcript could not be read'), { code: 'transcript-unreadable' }); };
@@ -646,6 +637,21 @@ async function deviceAnswer(r, method, answer, node, kept) {
   }
   return answer.readerDetail ? { ...answer, readerDetail: detailWord(answer.readerDetail) } : answer;
 }
+/** A VIEW HISTORY's OWN LIST, as its attach begins it (src/ws-handler.js; E8 unit 11, 主开发 r16307): the stamp of what the reader handed on, the first bytes that stand there, its seed (a copy: the
+ *  conversion writes in what it is handed), the undelivered messages it holds, the place its records go to → the list (src/view-list.js), or null: no stamp, another file there meanwhile, or no
+ *  answer of the reader, asked twice. Never throws */
+async function ownListOf({ id, conv, cwd, stamp, seed = null, recs = [], end = null, owed = false }) {
+  if (!stamp || !Number.isFinite(stamp.byte) || stamp.ahead) return null;
+  const ask = () => require('./session-store').viewHeadOf(conv, cwd, stamp.byte), head = await ask().catch(ask).catch(() => null);
+  if (!head || !head.line || String(head.ino) !== String(stamp.ino) || String(head.dev) !== String(stamp.dev)) return null;
+  return require('./view-list.js').viewList({ id, conv, cwd, start: stamp, size: head.size, head, end, recs, seed: stamp.seeded && seed ? structuredClone(seed) : null, hide: hideEmptyHooksNow(), owed });
+}
+/** …and the browser's cards that were sent to its window after its answer (`cards`; `n` = the records it was drawn from): the list keeps them at the same places, or is let go (`cards` null:
+ *  no place that stays, or the cards of a newer ask went to a window of this id) */
+function lateInList(conv, mark, cards, n) {
+  const ST = require('./session-store'), list = ST.viewListOf(conv, mark);
+  if (list && !list.gone && !(cards && require('./view-list.js').late(list, cards, n))) ST.dropViewList(list);
+}
 function createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine = null }) {
   // STAGE B (主开发 r7043, its ten lines 4 — memo 1 law 6): THE PER-REQUEST ROAD PASSES THE LOAD LINE. A view of a conversation whose
   // history is not loaded reads its whole tail into the main heap: it enters the hub's ONE line (`loadLine`, src/server/load-line.js —
@@ -779,8 +785,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     memo: ref.memo && typeof ref.memo === 'object' ? ref.memo : null,   // ONE REQUEST, ONE READ (lane resume-all-paced L3 cure)
     webuiId: typeof ref.webuiId === 'string' && ref.webuiId ? ref.webuiId : null,   // B-952b smalls: the window's OWN conversation (a fork's)
     byAgent: ref.byAgent === true,   // B-1309 step A: the asking window was drawn by the machine's agent, past a copy of another file
-    agentOld: ref.agentOld === true,   // …and that agent, asked a moment ago, is too old for what was asked (`viaView`)
-    marked: ref.marked === true,   // E8 (b) (主开发 r12651 M1 / r12661): an ask carrying a view's mark — answered by the road the view's own answer took
+    agentOld: ref.agentOld === true,   // …and that agent, asked a moment ago, is too old for what was asked (`listFor`)
+    floorWord: ref.floorWord === true,   // E8 cut (ii) unit 11: the asking page reads that a list may begin at a floor (its window: webuiId)
     gone: typeof ref.gone === 'function' ? ref.gone : null,   // B-cd4b r1093: the asker hung up — a door that replies to nobody consumes no mark
   });
   // B-952b: a LIVE conversation's reader gets the session's own id (its key in activeSessions — the webui id the hub spawned its
@@ -790,11 +796,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // was never read on these roads: a codex conversation's steps answered [] everywhere. A stopped one has no side file here (a
   // kill removes it), so it gets none, as before.
   const liveIdOf = (session) => { if (!session) return undefined; for (const [id, s] of activeSessions) if (s === session) return id; return undefined; };
-  // the request's reader of this conversation (its memo's, else a fresh one) — KEYED BY ROAD, as the view is (主开发 r12741 F2): a marked
-  // ask's reader is a stopped conversation's, built with no live id (no wrapper's side file); the same request's status of a conversation
-  // gone live builds its own, with its id (its streaming flag, its task state)
+  // the request's reader of this conversation (its memo's, else a fresh one), KEYED BY ROAD: the reader of a window its machine's agent drew is a stopped
+  // conversation's, with no live id; the same request's status of a conversation that runs builds its own, with its id (its streaming flag, its task state)
   const readerFor = (r, session) => {
-    const k = r.marked || (r.byAgent && !session) ? 'smMarked' : 'sm';   // B-1309 step A: …and the reader of a window its agent drew, which `view` asks by no live list
+    const k = r.byAgent && !session ? 'smAgent' : 'sm';   // …which `view` asks by no live list (B-1309 step A)
     if (r.memo && r.memo[k]) return r.memo[k];
     const sm = createSessionMessages(sessionShape(r, session), liveIdOf(session));
     if (r.memo) r.memo[k] = sm;
@@ -892,9 +897,6 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   /** its agent is too old for what was asked of it, AND IS THERE: its words are its link's own memory, no answer to that ask, and a look that got none says the
    *  machine is away (its link not known to be dead yet) */
   const tooOld = (r) => r.agentOld === true && !hosts.saidNothing?.(r.host);
-  /** the page, the map and the search by the hub's own read, where the agent gave none: they hand on the window's mark (`rs`: r12651 M1, a marked ask by the
-   *  view's own road) and what was learned of that agent */
-  const viaView = (ref, r, rs) => view({ ...ref, ...(typeof rs === 'string' && rs ? { marked: true } : {}), agentOld: r.agentOld });
   async function view(ref) {
     const r = norm(ref);
     const copyFailed = await refreshRemote(r, { throttled: await standsStill(r) });   // B-1309 step A: its pages come from the copy now — each is no look of its own
@@ -903,13 +905,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // codex = the 0.153 thread/read fallback for a MISSING rollout (B-21e4
     // item 5, local only); a harness without the hook skips
     // (B-299b A1: + the live session, when there is one — antigravity reads its account's cards for it; claude / codex ignore it)
-    // E8 (b) (主开发 r12651 M1, r12661): A MARKED ASK IS ANSWERED BY THE ROAD THE VIEW's OWN ANSWER TOOK — the store's read of the
-    // conversation in a stopped conversation's shape (src/ws-handler.js's view branch), NEVER a live conversation's loaded list: the two
-    // residents could differ for good (a list rebuilt from an unstamped read; the store's entry read again at another start since the
-    // list's rebuild), and every page would be refused. Here they differ only when the store's entry itself moves: refused, and the redraw
-    // reads this same road again. An ask with no mark: as before
-    const own = r.marked || r.byAgent;   // B-1309 step A: …nor a window its agent drew by a list that another page's load made: maybe of the file before, and by its own places
-    const live = own ? null : liveSession(r);   // (its warm — r1035's bulk mark kept — runs inside its flight below: STAGE B)
+    // B-1309 step A: a window its machine's agent drew is answered by no list that another page's load made: maybe of the file before, and by its own places
+    const own = r.byAgent, live = own ? null : liveSession(r);   // (its warm — r1035's bulk mark kept — runs inside its flight below: STAGE B)
     const session = own ? null : liveSession(r);
     // An attach rebuild in flight: join it instead of converting again
     // (review-caught: the HTTP side re-entered the exact sync stall the
@@ -918,8 +915,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (session?._normalizer && session._normalizer.total > 0 && session._historyLoaded) {
       return { mm: session._normalizer, session };
     }
-    const memoKey = r.marked ? 'viewMarked' : 'view';   // r12661: a marked read is its own (one request, one read a road)
-    if (r.memo && r.memo[memoKey]) return r.memo[memoKey];   // this request converted it already (one request, one read)
+    if (r.memo && r.memo.view) return r.memo.view;   // this request converted it already (one request, one read)
     // r7927 (stage B's round, REQUIRED): the view road and the attach road enter the hub's load line under ONE name a conversation —
     // a LIVE conversation's hub session id (the attach's key), else its own view key — so «one flight a conversation» holds across both:
     // a view behind an attach's read joins that slot and, the history loaded by it, reads nothing (an asker that hung up keeps its slot
@@ -928,7 +924,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (session) for (const [id, s] of activeSessions) if (s === session) { liveId = id; break; }
     const fk = liveId || `view:${r.host || ''}:${r.backend || 'claude'}:${r.sessionId}`;
     const flying = flights.get(fk);
-    if (flying) { const v = await flying; if (r.memo) r.memo[memoKey] = v; return v; }   // STAGE B: one flight a conversation — this request joins it
+    if (flying) { const v = await flying; if (r.memo) r.memo.view = v; return v; }   // STAGE B: one flight a conversation — this request joins it
     const run = (async () => {
       const ticket = loadLine && typeof loadLine.enter === 'function' ? await loadLine.enter(fk, { bulk: !!bulkOf(r), loaded: () => !!(session && session._historyLoaded) }) : null;   // STAGE B: its turn in the hub's line
       try {
@@ -938,7 +934,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       } finally { if (ticket && typeof ticket.leave === 'function') ticket.leave(); }   // STAGE B: the slot leaves when the conversion ends (or at a throw)
     })();
     flights.set(fk, run);
-    try { const v = await run; if (r.memo) r.memo[memoKey] = v; return v; } finally { if (flights.get(fk) === run) flights.delete(fk); }
+    try { const v = await run; if (r.memo) r.memo.view = v; return v; } finally { if (flights.get(fk) === run) flights.delete(fk); }
   }
   /** B-574d (主开发 r15562 line 7): NOTHING IS SHOWN of a paired machine's conversation, its copy did not come (`failed`: why): does that
    *  machine say its record is compressed and cannot be shown? Asked only when the copy failed for its size, or known already. No final
@@ -982,8 +978,79 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // it — `notLoaded`, the page's «not loaded yet» — never a short history passed off as the whole one
     const notLoaded = sm.notLoaded || null;
     const notLoadedInfo = notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null;   // r1243: which door, when again; B-a60e (r2439): «not known yet» one more cause
-    // E8 (b) (主开发 r12487 (b)): the resident this read converted — a page asked with its window's mark is compared with it (`page`)
-    return { mm, session, notLoaded, notLoadedInfo, read: true, resident: require('./session-store').residentStartOf(sm.raw()), stood: STANDS.lineIn(sm.raw()) };
+    return { mm, session, notLoaded, notLoadedInfo, read: true, stood: STANDS.lineIn(sm.raw()) };   // read: by this road, no loaded list (B-1309 step A: `page` says a copy that stands still of it)
+  }
+
+  // ── A VIEW HISTORY COUNTS ITS OWN READ, FROM ITS OWN FIRST BYTE (E8 unit 11; 主开发 r16307) ⇒ kb-file-structure «A VIEW COUNTS ITS OWN READ» ──
+  // An ask with a window's mark (`rs`, src/view-list.js; `sid` = its window id) is answered from the list that window drew: its records from its own first byte to the file's end, the hub's
+  // cards where they were laid. Never from a loaded live conversation's list, never from the store's entry as it begins now: the same position is another card there. Where the list cannot be
+  // had again the ask is refused as moved, by name, and the window draws itself anew. ONE FLIGHT A LIST: its conversions run one after another, each going on from the last one's end
+  const MOVED = Object.freeze({ moved: true });
+  async function ownView(ref, rs, sid) {
+    const r = norm(ref), VL = require('./view-list.js');
+    if (r.host || typeof sid !== 'string' || !sid || !VL.placeIn(rs)) return MOVED;
+    const key = `own:${r.sessionId}\n${rs}\n${sid}`;
+    if (r.memo && r.memo[key]) return r.memo[key];
+    let run = flights.get(key);
+    if (!run) {
+      run = (async () => {
+        const ticket = loadLine && typeof loadLine.enter === 'function' ? await loadLine.enter(key, {}) : null;
+        try { return await readOwnView(r, rs, sid); } finally { if (ticket && typeof ticket.leave === 'function') ticket.leave(); }
+      })();
+      flights.set(key, run);
+      const off = () => { if (flights.get(key) === run) flights.delete(key); };
+      run.then(off, off);
+    }
+    const v = await run;
+    if (r.memo) r.memo[key] = v;
+    return v;
+  }
+  async function readOwnView(r, rs, sid) {
+    const VL = require('./view-list.js'), ST = require('./session-store'), N = require('./normalizers');
+    const sm = createSessionMessages(sessionShape(r, null), undefined);
+    if (typeof sm.readOwn !== 'function') return MOVED;   // a harness whose lists have no place in a file is handed no mark
+    const fresh = () => createMessageManager(r.backend, sid, { threadId: r.sessionId });
+    const unread = (e) => ({ mm: fresh(), session: null, notLoaded: 'transcript_reader_restarting', notLoadedInfo: { storageHung: !!(e && e.storageHung), retryAt: (e && e.retryAt) || null, readerGone: !!(e && e.readerGone), readerCause: (e && e.readerCause) || null, ...(e && e.readerDetail ? { readerDetail: e.readerDetail } : {}), notKnownYet: false } });
+    const refusedBy = (sm) => unread({ storageHung: sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt, readerGone: sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause, readerDetail: sm.notLoadedDetail });
+    const kept = ST.viewListOf(r.sessionId, rs);
+    if (kept && kept.gone) return MOVED;
+    let list = kept;
+    if (!list) { try { list = await listAgain(r, rs, sid); } catch (e) { return unread(e); } }
+    if (!list || list.id !== sid || !!list.hide !== !!hideEmptyHooksNow() || (list.start.seeded && !list.seed)) return MOVED;
+    if (!(await sm.readOwn(list))) { ST.dropViewList(kept); return MOVED; }   // …and it never is again: a window drawn anew of the file as it is now is not handed this list for the same first bytes
+    if (!kept && !sm.notLoaded && sm.raw().some((x) => x && x.type === 'last-prompt' && x.rewound === true)) return MOVED;   // listAgain's last sentence
+    if (sm.notLoaded) return refusedBy(sm);
+    { const home = N.browserCardsReady(); if (home) await home; }
+    for (;;) {
+      // THE COUNT AGAINST WHAT WAS READ, before each draft and in its step: in any wait of this road a later window of the list may have taken it on, of a file grown since. What that one counted is read first, or the count would go back
+      if (list.n > sm.raw().length) {
+        if (!(await sm.readOwn(list))) { ST.dropViewList(list); return MOVED; }
+        if (sm.notLoaded) return refusedBy(sm);
+        continue;
+      }
+      const mm = fresh(), made = VL.draft(list), was = list.rev;
+      if (list.seed) seedView(mm, structuredClone(list.seed), list.start);
+      await N.convertWithCards(mm, sm.raw(), N.browserCardsFor({ conversationId: r.sessionId }), { artifacts: N.artifactDeriveOpts({ backend: r.backend, cwd: list.cwd }), view: made });   // the list's own folder (its first window's; found again after a restart, the one its page says): another one in the ask would give a file its second card
+      try { if (typeof mm.endLateAllows === 'function') mm.endLateAllows(false); } catch { }   // as its attach did: the agent never said
+      if (kept ? ST.viewListOf(r.sessionId, rs) !== list : (made.out.laid.length || N.browserCardsOwed())) return MOVED;   // let go meanwhile; or a list found again that is laid cards now: whether they stood in it before, nothing says
+      if (list.rev !== was) continue;   // while it was converted its browser cards came: they stand in the window, so they are counted. Or a later window took the list on
+      VL.commit(list, { ...made, end: sm.listEnd() });
+      if (!kept) ST.noteViewStamp(ST.viewStampOf(sid) ? null : sid, r.sessionId, list.start, list);
+      return { mm, session: null, notLoaded: null, notLoadedInfo: null };
+    }
+  }
+  /** AFTER A RESTART OF THE HUB no list is kept. The mark carries its byte and the length of the head compared there: where a line starts there in the file as it stands, and the mark made again of
+   *  a list with no seed and no card of the hub's is the very mark, it is that list. A list with a rewind's row in it is not: where its notice was drawn at an end, nothing says → the list, or null */
+  async function listAgain(r, rs, sid) {
+    const VL = require('./view-list.js'), ST = require('./session-store'), at = VL.placeIn(rs), head = await ST.viewHeadOf(r.sessionId, r.cwd, at.byte, at.len);
+    if (!head || !head.line || head.len !== at.len) return null;
+    const list = VL.viewList({ id: sid, conv: r.sessionId, cwd: r.cwd, start: { ino: head.ino, dev: head.dev, byte: at.byte, skipped: 0, runCut: null, held: false }, size: head.size, head, hide: hideEmptyHooksNow() });
+    return ST.viewMarkOf(list) === rs ? list : null;
+  }
+  /** the list an ask counts by, where the machine's agent gave none: its window's own, or the conversation's as `view` has it, told what was learned of that agent */
+  function listFor(ref, r, { rs, sid }) {
+    if (typeof rs === 'string' && rs) return ownView(ref, rs, sid);
+    return view({ ...ref, agentOld: r.agentOld });
   }
   const saidOf = (v) => (v && v.notLoaded ? { notLoaded: v.notLoaded, ...(v.notLoadedInfo ? { storageHung: v.notLoadedInfo.storageHung, readerGone: !!v.notLoadedInfo.readerGone, readerCause: v.notLoadedInfo.readerCause || null, ...(v.notLoadedInfo.readerDetail ? { readerDetail: v.notLoadedInfo.readerDetail } : {}), ...(v.notLoadedInfo.notKnownYet ? { notKnownYet: v.notLoadedInfo.notKnownYet } : {}), retryAt: v.notLoadedInfo.retryAt, retryIn: Number(v.notLoadedInfo.retryAt) ? Math.max(0, v.notLoadedInfo.retryAt - Date.now()) : null } : {}) } : {});   // retryIn: the delay from the hub's now (a page's clock is not the hub's)
 
@@ -995,16 +1062,21 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   async function firstOfAnother(r, answer, first) {
     return !!first && !!r.webuiId && Array.isArray(answer.messages) && answer.messages.length > 0 && await copyOfAnother(r, { drew: true });   // not known: the agent drew it
   }
-  async function page(ref, { offset, limit, untilUuid, rs } = {}) {
+  // ── AN ASK BY POSITION, WHERE THE LIST BEGINS AT A FLOOR (E8 cut (ii), unit 11; 主开发 r16307) ⇒ kb-file-structure «A FLOOR» ──
+  // Judged on the list `view()` handed on, in the step that slices it: a floor may rise in any wait before. ONE WINDOW, ONE NUMBERING: what the list holds
+  // is answered from it, whoever asks. What lies below: the window that says the word (`floorWord`, beside the name of its own session) is told so and
+  // goes on by file line; every other ask is refused WHOLE, never answered short, empty or from another list's count.
+  const floorOf = (v) => (v && v.session && v.session._normalizer === v.mm ? v.session._historyFloor || null : null);
+  const saysFloor = (r, v) => r.floorWord && !!r.webuiId && activeSessions.get(r.webuiId) === v.session;
+  const floorSaid = (r, v, first) => { const floor = floorOf(v); return floor && saysFloor(r, v) ? { ...(first === undefined ? {} : { first }), historyFloor: { ...floor } } : {}; };
+  const belowFloor = () => Object.assign(new Error('this part of the history is no longer in the list this window counts by'), { code: 'history-floor', status: 409 });
+
+  async function page(ref, { offset, limit, untilUuid, rs, sid } = {}) {
     const r0 = norm(ref);
     const viaDev = await tryDevice(r0, 'page', { offset, limit, untilUuid });
     if (viaDev) return (await firstOfAnother(r0, viaDev, offset === undefined && limit === undefined)) ? { ...viaDev, byAgent: true } : viaDev;
-    const v = await viaView(ref, r0, rs), { mm } = v;
-    // E8 (b), THE VIEW's OWN RESIDENT (主开发 r12487 (b)): a page asked with its window's mark (`rs`, handed to a view only while the held
-    // setting is on: src/ws-handler.js) is read from the resident the window drew, or refused BY NAME — never a page of another read,
-    // whose offsets count another list (cards of two reads). Only this road's own read is compared: a live conversation whose history is
-    // loaded answers from its normalizer, as today; a history not loaded says so first (saidOf)
-    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { messages: [], total: mm.total, refused: 'resident-moved' };   // r12741 F1: a LOADED read only — one not loaded answers as before (saidOf: «not loaded yet», asked again by itself)
+    const v = await listFor(ref, r0, { rs, sid }), { mm } = v;
+    if (v.moved) return { messages: [], total: 0, refused: 'resident-moved' };   // by name, never a page of another list (主开发 r12487 (b))
     if (untilUuid) {
       // E8 cut (i) (主开发 r14499): THE MISS IS ANSWERED ABSENT, BY NAME — a uuid this read does not hold (older than the part read, or no
       // card's) answers no card and says so; the release answered the NEWEST fifty as if they were the fork's place (a fork preview that
@@ -1014,7 +1086,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       return { messages: mm.messages.slice(Math.max(0, idx + 1 - 50), idx + 1), total: (typeof mm.posOf === 'function' ? mm.posOf(idx) : idx) + 1, ...saidOf(v) };
     }
     if (offset !== undefined || limit !== undefined) {
-      return { messages: mm.slice(parseInt(offset) || 0, parseInt(limit) || 50), total: mm.total, ...saidOf(v) };
+      const from = parseInt(offset) || 0, count = parseInt(limit) || 50, floor = floorOf(v);
+      if (floor && from < floor.at) {
+        if (!saysFloor(r0, v)) throw belowFloor();
+        if (from + count <= floor.at) return { messages: [], total: mm.total, refused: 'history-floor', ...floorSaid(r0, v, floor.at) };
+      }
+      return { messages: mm.slice(from, count), total: mm.total, ...floorSaid(r0, v, Math.max(from, floor ? floor.at : 0)), ...saidOf(v) };
     }
     // THE DEFAULT PAGE = the attach slab's rule (src/text-window.js) — the HTTP
     // withStatus read AND the daemon's `transcript-op page` (agentd bundles this
@@ -1022,24 +1099,24 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // tail(50); the client renders any N (nothing assumes 50).
     // B-1309 step A: whether these cards bear the line of a copy that stands still — a window drawn from this answer has no «attached» to say it
     const stood = !!r0.host && (v.read ? v.stood : !!v.session && v.session._copyStood === true);
-    return { messages: mm.tailWindow(), total: mm.total, ...(stood ? { copyStands: true } : {}), ...saidOf(v) };
+    const newest = mm.tailWindow();
+    return { messages: newest, total: mm.total, ...(stood ? { copyStands: true } : {}), ...floorSaid(r0, v, mm.total - newest.length), ...saidOf(v) };
   }
 
-  async function turnmap(ref, { rs } = {}) {
+  async function turnmap(ref, { rs, sid } = {}) {
     const r = norm(ref), viaDev = await tryDevice(r, 'turnmap', {});
     if (viaDev) return viaDev;
-    const v = await viaView(ref, r, rs), { mm } = v;
-    // E8 (b), THE VIEW's OWN RESIDENT for its minimap (主开发 r12646): a turn map asked with a view's mark is read from the resident the view
-    // drew, or refused by name as its pages are (page, above) — never markers placed in another read's list
-    if (typeof rs === 'string' && rs && v.read === true && !v.notLoaded && residentMarkOf(v.resident) !== rs) return { turns: [], total: mm.total, refused: 'resident-moved' };   // r12741 F1: the page's same compare, a loaded read only
-    return { turns: mm.turnMap(), total: mm.total, ...saidOf(v) };
+    const v = await listFor(ref, r, { rs, sid }), { mm } = v;
+    if (v.moved) return { turns: [], total: 0, refused: 'resident-moved' };   // …its minimap as its pages (主开发 r12646): never markers placed in another list
+    return { turns: mm.turnMap(), total: mm.total, ...floorSaid(r, v), ...saidOf(v) };
   }
 
-  async function searchIndexed(ref, q) {
+  async function searchIndexed(ref, q, { rs, sid } = {}) {
     const r = norm(ref), viaDev = await tryDevice(r, 'searchIndexed', { q });
     if (viaDev) return viaDev;
-    const v = await viaView(ref, r), { mm } = v;
-    return { matches: mm.search(q), total: mm.total, ...saidOf(v) };
+    const v = await listFor(ref, r, { rs, sid }), { mm } = v;
+    if (v.moved) return { matches: [], total: 0, refused: 'resident-moved' };
+    return { matches: mm.search(q), total: mm.total, ...floorSaid(r, v), ...saidOf(v) };
   }
 
   /** chatStatus + taskState + turnMap composite (the withStatus attach shape).
@@ -1458,7 +1535,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const HUB_ONLY = /^s\d+(?:\.\d+)?$/;   // a card minted outside any record (src/message-window.js _nextId's s-fallback): no transcript record
   /** a card id's record part — `<prefix>:<recordKey>[.n]` without its prefix (a live card's is the hub session's, a jump read's «gap») */
   const cardKeyOf = (id) => { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
-  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, lineOwn = false, listFrom = null } = {}) {
+  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, lineOwn = false, listFrom = null, rs = null, sid = null } = {}) {
     const r = norm(ref), query = String(q == null ? '' : q);
     if (r.host || !fp) return oldWayPage(ref, fp, query, gap);
     // B-437e unit 1 B2: a page of a conversation in several files reads ONE of them, the newest below `before`; the next page goes on in the one before it
@@ -1468,7 +1545,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (x && x.superseded) return { superseded: true };   // a newer ask of this conversation took its place: dropped, never queued
     if (!x || x.stopped) return { stopped: true };        // the asker hung up
     const page = { hits: Array.isArray(x.hits) ? x.hits : [], covered: Array.isArray(x.covered) ? x.covered : null, notSearched: Array.isArray(x.notSearched) ? x.notSearched : [], more: !!x.more, before: x.more && Number.isFinite(x.before) ? x.before : null };
-    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn, listFrom });
+    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn, listFrom, rs, sid });
     return page;
   }
   /** THE WINDOW THE HUB HOLDS, joined to one page (above). Read only when the page reaches it (its span past the resident's first line),
@@ -1479,16 +1556,19 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  its whole lines; nothing walked: every such card) — searched with the op's own extractor (src/card-search-text.js, the list's form),
    *  placed by its line (else the anchor rule below), with its index; a card whose record part a disk hit of this page carries is skipped
    *  (never counted twice; a later page's copy the page keeps once, by its id). The streaming reply, whose record is not a whole line yet,
-   *  is found so. */
-  async function joinResident(ref, page, q, { gap = null, first = true, lineOwn = false, listFrom = null } = {}) {
+   *  is found so.
+   *  A VIEW HISTORY's HITS ARE PLACED IN ITS OWN LIST (E8 unit 11, 主开发 r16307): the one its bar's mark names; never by another list's count */
+  const ownsItsList = (ref, { rs, sid }) => (typeof rs === 'string' && !!rs) || (!ref.host && /^view-/.test(String(sid || '')) && !activeSessions.get(sid) && (() => { try { return harnessOf(ref.backend || 'claude').Normalizer?.CARD_UUID === true; } catch { return false; } })());
+  async function joinResident(ref, page, q, { gap = null, first = true, lineOwn = false, listFrom = null, rs = null, sid = null } = {}) {
     const lo = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;   // the resident's first line (the whole file: no gap)
     const span = page.covered;
     if (span && !(span[1] > lo)) return;   // this page lies wholly below what the hub holds
     if (!span && !first) return;           // a page that covered nothing: the first one joined the hub's cards
     let v = null;
-    try { v = await view(ref); } catch { v = null; }
-    const mm = v && v.mm;
-    if (!mm || !Array.isArray(mm.messages) || v.notLoaded) { page.notSearched.push({ from: null, to: null, why: 'hub-cards' }); return; }
+    try { v = ownsItsList(ref, { rs, sid }) ? await ownView(ref, rs, sid) : await view(ref); } catch { v = null; }
+    const mm = v && v.mm;   // none: a list that could not be read, or a window's own that is refused, or not named: its hits have no position here, and are landed by their line
+    if (!mm || !Array.isArray(mm.messages) || v.notLoaded) { page.notSearched.push({ from: null, to: null, why: 'hub-cards' }); if (rs && v && v.moved) page.listMoved = true; return; }   // a mark refused: the window hears it here as at any ask
+    if (floorOf(v)) page.historyFloor = { ...floorOf(v) };   // E8 cut (ii) unit 11: the hits' positions are true ones, at or above it
     const list = mm.messages, at = new Map(), lineOf = new Map();
     for (let i = 0; i < list.length; i++) { const k = cardKeyOf(list[i] && list[i].id); if (k && !at.has(k)) at.set(k, i); }
     const posOf = (i) => (typeof mm.posOf === 'function' ? mm.posOf(i) : i);   // E8 cut (i): every index said is a position
@@ -1901,5 +1981,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 createTranscriptService.rangeCardsOn = rangeCardsOn;
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { seedAtHand, answerSmallOpen, residentMarkOf, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+module.exports = { ownListOf, lateInList, seedAtHand, answerSmallOpen, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, keepOpt, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };

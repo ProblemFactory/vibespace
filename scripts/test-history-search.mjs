@@ -644,7 +644,7 @@ SECT.push(['⑪', Date.now()]);
   const svcOf = (TSm) => TSm.createTranscriptService({ activeSessions: ACTIVE, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), hosts: null });
   const kref = () => ({ backend: 'claude', sessionId: CSID, cwd: CWD, memo: {} });
   const g = await svcOf(require(path.join(REPO, SVC_REL))).searchPage(kref(), KF.fp, QK, { prefix: SIDKEY });
-  const FILEONLY = MUT.load(SVC_REL, anchored(SVC_SRC, '    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn, listFrom });\n', '', 'the file only'), 'file-only');
+  const FILEONLY = MUT.load(SVC_REL, anchored(SVC_SRC, '    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn, listFrom, rs, sid });\n', '', 'the file only'), 'file-only');
   const r = await svcOf(FILEONLY).searchPage(kref(), KF.fp, QK, { prefix: SIDKEY });
   const hs = g.hits || [], at = (id) => hs.findIndex((x) => x.id === id), line = (k) => (hs.find((x) => keyOf(x.id) === k) || {}).line;
   const p1 = hs[at(PEER1.id)], p2 = hs[at(PEER2.id)];

@@ -393,7 +393,7 @@ try {
       return { kept, spent };
     })).out;
     const rsF = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), slF = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8');
-    ok(fk.kept && fk.spent && /sessionId: resolvedSessionId, cwd, webuiId: req\.query\.webuiId, gone:/.test(rsF) && /webuiId: typeof ref\.webuiId === 'string' && ref\.webuiId \? ref\.webuiId : null/.test(tsSrc10)
+    ok(fk.kept && fk.spent && /sessionId: resolvedSessionId, cwd, webuiId: req\.query\.webuiId, floorWord: [^,]+, gone:/.test(rsF) && /webuiId: typeof ref\.webuiId === 'string' && ref\.webuiId \? ref\.webuiId : null/.test(tsSrc10)
       && (slF.match(/&webuiId=\$\{encodeURIComponent\(msg\.sessionId \|\| ''\)\}&(?:withStatus|person)=1/g) || []).length === 2,
       `a fork sharing its parent's thread id: a read naming the parent's own window leaves the fork's mark (${fk.kept}); RED a read naming none spends it (${fk.spent}); the route takes the window's id and the page sends it on its history read and its person's act (pinned by text)`, fk);
     // THE ENTRIES: every export by name — a door, or not one (its reason in NOT_DOORS); the ones that are not consume nothing

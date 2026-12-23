@@ -39,7 +39,8 @@ function _codex() { return require('./adapters/codex'); }
 // share a snapshot even where the ops run in place, on a paired machine's agent)
 // lane lg-recovery (主开发 r2374): 'subagent' — a finished agent's transcript for the sub-agent viewer (src/server/subagent-transcript.js,
 // one read at a time), read WHOLE (`whole`: the viewer shows every line; the head + tail bound is the histories')
-const PAGE_SLOTS = new Set(['', 'helper', 'warm', 'warm2', 'subagent']);
+// E8 unit 11 (主开发 r16307): 'view' — a View History's own read of the part of the file above what the store holds (codex.js readJsonlPart), one at a time (readJsonlPartAsync)
+const PAGE_SLOTS = new Set(['', 'helper', 'warm', 'warm2', 'subagent', 'view']);
 const _pageSnaps = new Map();   // slot → snapshot
 const slotOf = (payload) => (payload && PAGE_SLOTS.has(payload.slot) ? payload.slot : '');
 // B-f3f9: the merged history of ONE conversation, kept for its pages (codexHistoryMergedPage) — its own snapshot beside the lines'
@@ -154,7 +155,8 @@ function runOp(op, payload = {}) {
           // parse, no copy) kept as the snapshot; its messages and their line starts handed back a page at a time, page 0 with the
           // entry's other facts (the span, the probes, partial, incr) — the main thread yields between pages (measured: ONE clone of a
           // 100 MB conversation's entry held the hub's loop ~1 s at its deserialize)
-          const t = _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, tail: payload.tail, tailIno: payload.tailIno });   // E8 (b): the bound the hub handed (none: today's)
+          const t = payload.part ? _codex().readJsonlPart(payload.fp, { ...payload.part, dropSubagent: !!payload.dropSubagent })   // E8 unit 11: a part by its bytes, in the same pages
+            : _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, tail: payload.tail, tailIno: payload.tailIno });   // E8 (b): the bound the hub handed (none: today's)
           snap = { token, fp: payload.fp, slot, entry: t.entry, mode: t.mode, bytes: t.bytes, lines: null, timer: null };
         } else {
           if (payload.whole) snap = { token, fp: payload.fp, slot, whole: wholeOpen(payload.fp), timer: null };   // B-12e0: the sub-agent viewer's read, the file entire, in byte pages (below)
@@ -308,6 +310,7 @@ function runOp(op, payload = {}) {
       return { result: records };
     }
     case 'ready': _codex(); return { result: true };   // B-54e3 unit 4: this worker is up, its modules loaded — no file touched (a background look's bound is counted from here)
+    case 'viewHead': return { result: _codex().jsonlHeadAt(payload.fp, payload.byte, payload.len, payload.end) };   // E8 unit 11: what stands where a window's list begins, and before its counted end
     case 'probe': { // 主开发 r2344 (1): the storage retry's short look at a file whose record says «the storage» — its first bytes read
       // (fileIsZst: an open, 4 bytes, a close); that it answers is all it says (the caller's short bound is the verdict)
       return { result: { answered: true, zst: _codex().fileIsZst(payload.fp) } };

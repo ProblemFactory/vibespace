@@ -149,7 +149,7 @@ class ChatSearch {
    * @param {(hit: {line: number, id?: string, ts?: number}) => Promise<Element|null>} callbacks.jumpToFileMatch - E5: a hit past what the hub holds, by line
    * @param {() => string|null} callbacks.jumpMissOf - r9484 MUST 2: why the last jump drew no card ('read' | 'empty'), when the view knows
    */
-  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark, byAgent, historyAtOpen, askCardLines, actedSince, beginJumpLoad }) {
+  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal, fileMark, listMark, byAgent, historyAtOpen, askCardLines, actedSince, beginJumpLoad, listSid, listMoved }) {
     this._actedSince = actedSince || null;       // 主开发 r11739 M1 / r11745: did the PERSON act on the view after a moment (chat-view _navigatedSince)
     this._beginJumpLoad = beginJumpLoad || null; // M2: the jump's own load row, its existing words → its end
     this._historyAtOpen = historyAtOpen || null;   // E7 step four unit C: is this view's road by line open (its attach's historyAt)
@@ -162,6 +162,8 @@ class ChatSearch {
     this._jumpToFileMatch = jumpToFileMatch || null;
     this._jumpMissOf = jumpMissOf || null;
     this._byAgent = byAgent || null;     // B-1309 step A: was the window drawn by its machine's agent, past a copy of another file
+    this._listMark = listMark || null;   // E8 unit 11 (主开发 r16307): a View History's mark of its own list, or null: its hits are placed in that list
+    this._listSid = listSid || null; this._listMoved = listMoved || null;   // …the id that list is kept under; what is done where the hub cannot have it again
     this._fileMark = fileMark || null;   // 主开发 r10702 (c): the view's road's mark of the file its lines belong to (law 1), or null
     // A reveal SCROLLS the list from outside its own event listeners — the
     // owner needs to know a reader positioned the view (desktop-resume re-tail).
@@ -304,6 +306,7 @@ class ChatSearch {
     if (typeof this._byAgent === 'function' && this._byAgent()) base.set('by', 'agent');
     const sid = typeof this._getSessionId === 'function' ? this._getSessionId() : null;
     if (sid) base.set('sid', String(sid));
+    const own = typeof this._listMark === 'function' ? this._listMark() : null; if (own) { base.set('rs', own); const at = typeof this._listSid === 'function' ? this._listSid() : null; if (at) base.set('sid', at); }
     base.set('search', q);
     base.set('page', '1');
     base.set('asker', this._asker || (this._asker = askerToken()));   // r9484 (b): this bar's own token, made once
@@ -353,6 +356,7 @@ class ChatSearch {
         }
         if (!failed && data && data.superseded) failed = 'superseded';   // another search of this conversation (another window) took its place at the hub
         if (failed) { S.failed = failed; break; }
+        if (own && data && data.listMoved && typeof this._listMoved === 'function') this._listMoved(own);   // its hits here have no place in this window: it is drawn anew, and the next search has them
         // 主开发 r10742 (2): THE SEARCH IS OF ONE FILE FROM ITS FIRST PAGE ON — a view that holds no mark takes the mark of the file its first
         // page was answered from (the answer names it) and sends it with every later page
         if (!S.file && data && typeof data.file === 'string' && data.file) S.file = data.file;

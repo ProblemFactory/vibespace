@@ -78,6 +78,35 @@ console.log('— …of a file that holds a stretch twice, read by a conversation
   ok(full.join() === `${WITHOUT},${WITH}` && kept.join() === `${WITH},${WITHOUT}`, `RED (laid behind it, on each of the two roads): the list handed on has no line, and the window is not told: ${full[0]}; ${kept[1]}`, { full, kept });
 }
 
+console.log('— …and a window that counts in the list it drew (row B-54e3, E8 unit 11): the line stands in that list at each later read too');
+{
+  // a View History that names no machine is handed the mark of its own list (src/view-list.js), and the finder answered with this machine's copy. More than a page of cards: the page asks
+  // the map at the draw. Read again without the line, the list is one record short of what its window counted: refused as moved, and the window drawn anew meets the very same
+  const HERE = { host: '' }, svcOf = (SS, m) => hub.TS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: readersOf({ ...hub, SS }), hosts: m.hm });
+  const asks = async (svc, c, sid, w) => {
+    const ref = { backend: 'claude', sessionId: c, cwd: CWD }, by = { rs: w.residentMark, sid }, page = await svc.page(ref, { offset: 0, limit: 100, ...by }), map = await svc.turnmap(ref, by), hits = await svc.searchIndexed(ref, 'VS-A30 ', by);
+    return `${page.refused || `${drawn(page.messages)} of ${page.total}`} · ${map.refused || `${map.turns.length} of ${map.total}`} · ${hits.refused || hits.matches.length}`;
+  };
+  // drawn, its map asked; refused: drawn anew, as the page does it, five times at most → what the last draw's asks were answered, the draws, the marks
+  const settle = async (SS) => {
+    const c = newId(), m = machine(hub), srv = server(hub, m), p = srv.page(), svc = svcOf(SS, m), marks = new Set(); let draws = 0, said = null, w = null;
+    claude(c, turns(c, 1, 30)); await m.look(c);
+    const first = await p.open('view-0', c, HERE), old = await asks(svc, c, 'view-0', first);   // drawn while the copy was the file's
+    claude(c, turns(c, 7, 12)); m.cap = 1000; await m.look(c);
+    const since = await asks(svc, c, 'view-0', first);   // …and asked once more, before it is drawn anew: its cards are where they were
+    do { w = await p.open('view-1', c, HERE); marks.add(w.residentMark); draws++; said = await asks(svc, c, 'view-1', w); } while (/resident-moved/.test(said) && draws < 5);
+    const again = await asks(svc, c, 'view-1', w), drew = `${drawn(w.messages).split(' ').pop()} of ${w.totalCount}`;
+    m.cap = null; await m.look(c);   // the file lands: another file, so that list is refused, once
+    const landed = await asks(svc, c, 'view-1', w), anew = await p.open('view-1', c, HERE), then = await asks(svc, c, 'view-1', anew);
+    return { old, since, drew, said, again, draws, marks: marks.size, landed, then };
+  };
+  const WHOLE = `${run(1, 30)} of 60 · 30 of 60 · 1`, LINED = `${run(1, 30)} |large of 61 · 30 of 61 · 1`, NOT = 'resident-moved · resident-moved · resident-moved';
+  const own = await settle(hub.SS), bare = await settle(copyOf(STORE, '      this._drawStands(jsonl, session, historySessionId); this._readOnce(other); return;', '      this._readOnce(other); return;', 'its own list without the line'));
+  ok(own.old === WHOLE && own.since === LINED && own.drew === '|large of 61' && own.said === LINED && own.again === LINED && own.draws === 1, `its pages, its map and its search are answered from the list it drew, the line in it, and it is drawn once: ${own.said.slice(-28)}`, own);
+  ok(own.landed === NOT && own.then === `${run(7, 12)} of 12 · 6 of 12 · 0`, `the file lands: that list is refused by name, and the window drawn anew has the new one's: ${own.then}`, own);
+  ok(bare.old === WHOLE && bare.said === NOT && bare.draws === 5 && bare.marks === 5, `RED (that list read again without the line): every ask of it is refused, and so is each window drawn anew, under a new mark each time: ${bare.draws} draws, ${bare.marks} marks`, bare);
+}
+
 console.log('— ② a Codex conversation: of one file, and of three whose first one stands still');
 {
   const FIX = JSON.parse(fs.readFileSync(path.join(CHECKOUT, 'scripts/fixtures/codex-taken-back-0.177.3.json'), 'utf8')).files, F = require(path.join(REPO, 'src/discovery-facts.js'));
@@ -313,7 +342,7 @@ console.log('— …and the mirror of it: a window the machine\'s agent drew, pa
   };
   const known = await landed({ away: true }), forgot = await landed({ away: true, Host: copyOf(HOSTS, KEPT, '', 'which file not kept').HostManager }), NEWER = `true null ${run(7, 12)}`;
   ok(known === NEWER && forgot === 'true null unreachable', `the file it was drawn from lands, and the machine goes away: its older page is that copy's (${known}); RED (what the agent read not kept): ${forgot}`, { known, forgot });
-  const alone = await landed({ beside: true, deaf: true }), with1 = await landed({ beside: true, deaf: true, Service: served('const own = r.marked || r.byAgent;', 'const own = r.marked;', 'by the live list') });
+  const alone = await landed({ beside: true, deaf: true }), with1 = await landed({ beside: true, deaf: true, Service: served('const own = r.byAgent, live', 'const own = false, live', 'by the live list') });
   ok(alone === NEWER && with1 === `true null ${run(1, 3)}`, `…and never by a live history that another page drew from the copy before it: ${alone}; RED: ${with1}`, { alone, with1 });
   const bare = await scene({ deaf: 'status' }), dressed = await scene({ deaf: 'status', Service: served('    if (await notItsCopy(r)) return { chatStatus: session', '    if (false) return { chatStatus: session', 'the numbers of the copy') });
   ok(bare.drew === own.drew && bare.status === '{"permissionMode":"plan"}' && /"stand-in"/.test(dressed.status), `its agent gives the page and not its numbers: none are said, and the mode, which this hub knows itself, is (${bare.status}); RED: the old copy's: ${dressed.status}`, { bare, dressed });

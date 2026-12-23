@@ -325,12 +325,18 @@ function browserCardsOwed() { try { return browserCardWhole ? browserCardWhole()
 /** THE CARDS THAT CAME LATE (主开发 r15331): the read is home — a history drawn without its cards is given them, each at the place its time
  *  gives it, as a rebuild would (placeBrowserCard `late`), one history a loop turn. `who()` = the history to give them to, null when it is
  *  that no more (a rebuild since has asked for itself; a view's window closed). It is ASKED, never handed over: a disk that does not answer
- *  keeps no history that nobody shows (主开发 r15360). */
-function browserCardsLate(who, q, owed) {
+ *  keeps no history that nobody shows (主开发 r15360). `placed` (E8 unit 11) is told which stand in it now and in front of what, in the step that sent them: a window's
+ *  own list keeps them (src/view-list.js late); null where a message of a person's is still afloat below them, for then no card says a place that stays */
+function browserCardsLate(who, q, owed, placed = null) {
   if (!owed) return;
   lateTurn = Promise.all([lateTurn, owed]).then(() => new Promise((r) => setImmediate(r))).then(() => {
     const mm = who();
-    if (mm) for (const c of browserSessionCards(q)) placeBrowserCard(mm, c, { emit: true, late: true });
+    if (!mm) return;
+    const put = browserSessionCards(q).map((c) => [c, placeBrowserCard(mm, c, { emit: true, late: true })]).filter(([, m]) => m);
+    if (!placed) return;
+    const of = new Map(put.map(([c, m]) => [m, c])), said = [];
+    mm.messages.forEach((m, k) => { if (of.has(m)) said.unshift({ key: m.id, c: of.get(m), next: k + 1 < mm.messages.length ? mm.messages[k + 1].id : null }); });   // from the end up: the one below each is known before it
+    placed(floatCount(mm) ? null : said);
   }).catch((e) => console.warn('[normalizer] late browser session cards not placed:', (e && e.code) || 'an error'));
 }
 // lane browser-propose step 3: the conversation's PROPOSAL cards (the keeper's claim records carrying a proposal, as
@@ -449,10 +455,11 @@ function feedArtifactCard(session, block) {
 // 3 000 helper writes held the rebuild's loop 2.5–2.8 s in one fold). The conversion awaits that fold before it feeds the next record
 // (message-window convertHistoryAsync), so the rows and the cards are the unpaced fold's, in the same order and the same places.
 const DERIVE_PACED = 64, DERIVE_TURN_MS = 20;
-function artifactDeriver(mm, { artifactsOf, cwd = '', host = '', helper = null, quoted = undefined }) {
-  let rows = {};
+/** `from` (E8 unit 11): what an earlier derivation of this very list knew where it ended ({ rows, runs, seen }); it goes on from there. `laid(block)` = who places a card made here */
+function artifactDeriver(mm, { artifactsOf, cwd = '', host = '', helper = null, quoted = undefined }, { from = null, laid = (b) => placeArtifactCard(mm, b) } = {}) {
+  let rows = from ? from.rows : {};
   let prev = null;
-  const hstate = { runs: new Map(), seen: new Set() }; // lane artifacts-handover: the helper door's state for THIS derivation
+  const hstate = from ? { runs: from.runs, seen: from.seen } : { runs: new Map(), seen: new Set() }; // lane artifacts-handover: the helper door's state for THIS derivation
   const who = helper ? { backend: helper.backend, cwd, host, claudeSessionId: helper.sessionId } : null;
   let read = null;
   const fold = (raw) => {
@@ -470,11 +477,15 @@ function artifactDeriver(mm, { artifactsOf, cwd = '', host = '', helper = null, 
     const r = AF.apply(rows, { host, cwd, ...o, at: recordAt(raw), by: AF.opAuthor(o) }); // the person's own page link stays theirs (lane artifacts-by-intent)
     if (r.skipped || !r.row) return;
     rows = r.rows;
-    if (AF.cardWorthy(r.row)) { const b = AF.cardBlock(r.row); if (!patchArtifactCard(mm, b, { emit: false })) placeArtifactCard(mm, b); }
+    if (AF.cardWorthy(r.row)) { const b = AF.cardBlock(r.row); if (!patchArtifactCard(mm, b, { emit: false })) laid(b); }
   }
-  const prefetch = async (records) => { if (who && artifactHelperPrefetch) { try { read = await artifactHelperPrefetch(who, records); } catch { read = null; } } };
+  const prefetch = async (records) => {
+    if (!who || !artifactHelperPrefetch) return;
+    const runs = new Map(hstate.runs);   // the helpers started before these records; the walk adds the ones they start, and the next answer goes on from both
+    try { read = await artifactHelperPrefetch(who, records, { runs }); if (read) hstate.runs = runs; } catch { read = null; }
+  };
   // `before` answers the previous record's fold — a promise when it is paced (the conversion awaits it); `end` is awaited
-  return { prefetch, before: (raw) => { const p = prev ? fold(prev) : null; prev = raw; return p; }, end: async () => { if (prev) await fold(prev); prev = null; return rows; } };
+  return { prefetch, before: (raw) => { const p = prev ? fold(prev) : null; prev = raw; return p; }, end: async () => { if (prev) await fold(prev); prev = null; return rows; }, state: () => ({ rows, runs: hstate.runs, seen: hstate.seen }) };
 }
 // lane artifacts-registries: the pages / designs rows a rebuild reads from THEIR stores (src/server/artifact-registry.js
 // storeRowsOf, set by its configure) — the third merge input beside the transcript's derivation and the persisted rows
@@ -693,26 +704,56 @@ function duesFor(session, cards) {
 const placeAnyCard = (mm, c) => (leftToPages(mm, c) ? null : GC.isGroupCard(c) ? placeGroupCard(mm, c) : isNoticeDue(c) ? placeNoticeDue(mm, c) : isProposalBlock(c) ? placeProposalCard(mm, c) : isWritesLostCard(c) ? placeWritesLostCard(mm, c) : placeBrowserCard(mm, c));
 // lane artifacts-model: `opts.artifacts` = {artifactsOf, cwd, host} (src/server/artifact-registry.js deriveOpts) derives
 // the conversation's deliverable rows from the SAME records and places their cards; the rows land on `mm.derivedArtifacts`.
+// E8 unit 11 (主开发 r16307): `opts.view` = a window's own list as it is kept (src/view-list.js draft). Before its record `n` the kept cards are laid where they stood, and nothing is derived
+// there again; from `n` on as ever, and what is laid is said back (`view.out`), so the next answer lays it at the same place.
 async function convertWithCards(mm, records, cards, opts = {}) {
-  const { artifacts = null, ...rest } = opts || {};
-  const derive = artifacts && typeof artifacts.artifactsOf === 'function' ? artifactDeriver(mm, artifacts) : null;
+  const { artifacts = null, view = null, ...rest } = opts || {};
+  let i = 0;   // the record about to be fed
+  const laid = [], lay = (c) => { const n = mm.messages.length, m = isArtifactBlock(c) ? placeArtifactCard(mm, c) : placeAnyCard(mm, c); if (view && mm.messages.length > n) laid.push({ j: i, key: dueId(mm, c), c }); return m; };
+  const derive = artifacts && typeof artifacts.artifactsOf === 'function' ? artifactDeriver(mm, artifacts, { from: view ? view.state : null, laid: lay }) : null;
   const due = (cards || []).filter((c) => GC.isGroupCard(c) || isNoticeDue(c) || isProposalBlock(c) || isWritesLostCard(c) || browserCardBlock(c)).slice().sort((a, b) => cardPlaceAt(a) - cardPlaceAt(b));
   const cuts = typeof mm.readPresses === 'function' ? mm.readPresses(records) : [];
-  if (!due.length && !derive) return mm.convertHistoryAsync(records, rest);
+  if (!due.length && !derive && !view) return mm.convertHistoryAsync(records, rest);
+  const kept = view ? view.laid : [], firsts = view && view.owed ? new Map() : null;
+  if (view) {
+    const now = new Map(due.map((c) => [dueId(mm, c), c]));   // a kept card says what its store says of it now; one the store let go stands as it was laid
+    for (const x of kept) if (now.has(x.key)) x.c = now.get(x.key);
+    const stood = new Set(kept.map((x) => x.key));
+    for (let k = due.length - 1; k >= 0; k--) if (stood.has(dueId(mm, due[k])) || (view.owed && !isProposalBlock(due[k]) && !isWritesLostCard(due[k]))) due.splice(k, 1);   // owed: the browser's own are sent to the window when they are read (browserCardsLate)
+  }
+  const freeCut = (raw) => { if (cuts.length && cuts[0].record === raw) cuts.shift(); };   // the press of this rewind's row has come
+  let from = 0;   // the list's length once the cards before this record were laid: the record's own first card stands there
+  const first = () => { const m = firsts && mm.messages[from]; if (m && !firsts.has(m.id)) firsts.set(m.id, i - 1); };
+  /** in a kept list, before the record `i` → is it one the list went through already */
+  const again = (raw) => {
+    first();
+    if (view.flushAt.has(i) && mm._pendingRowCut) mm._flushRowCut(false);   // the list ended here once, on a rewind's row: its notice was drawn, and stands
+    while (kept.length && kept[0].j <= i) lay(kept.shift().c);
+    if (i >= view.n) return false;
+    freeCut(raw);
+    return true;
+  };
   // 主开发 r15689: A CARD AND A REWIND, IN THE ORDER THEY CAME. The CLI's row of a rewind says no time, its press does (rewind-cut.js pressesAmong): every
   // card that came before the press is laid before the row is read, so its cut takes them; the rest stand behind it, and wait for it: a machine whose
   // clock is ahead has records of a later time above its row (r15835). No press known: as before
   const placeDue = (raw) => {
     const press = typeof mm.rewindMoment === 'function' ? mm.rewindMoment(raw) : null, at = recordAt(raw);
-    if (cuts.length && cuts[0].record === raw) cuts.shift();
-    if (press) { for (const c of due.filter((x) => cameAt(x) <= press.at)) { due.splice(due.indexOf(c), 1); placeAnyCard(mm, c); } return; }
-    while (at && due.length && cardPlaceAt(due[0]) <= at && !(cuts.length && cameAt(due[0]) > cuts[0].at)) placeAnyCard(mm, due.shift());
+    freeCut(raw);
+    if (press) { for (const c of due.filter((x) => cameAt(x) <= press.at)) { due.splice(due.indexOf(c), 1); lay(c); } return; }
+    while (at && due.length && cardPlaceAt(due[0]) <= at && !(cuts.length && cameAt(due[0]) > cuts[0].at)) lay(due.shift());
   };
-  const beforeRecord = (raw) => { const p = derive ? derive.before(raw) : null; if (p) return p.then(() => placeDue(raw), (e) => { placeDue(raw); throw e; }); placeDue(raw); return null; }; // a paced fold first, the due cards after it (a fold that failed too)
-  if (derive) await derive.prefetch(records);
+  const fed = () => { from = mm.messages.length; i++; }, placed = (raw) => { placeDue(raw); fed(); };
+  const beforeRecord = (raw) => { if (view && again(raw)) { fed(); return null; } let p = null; try { p = derive ? derive.before(raw) : null; } catch (e) { fed(); throw e; } if (p) return p.then(() => placed(raw), (e) => { placed(raw); throw e; }); placed(raw); return null; }; // a paced fold first, the due cards after it (a fold that failed too)
+  if (derive) await derive.prefetch(view && view.n ? records.slice(view.n) : records);
   await mm.convertHistoryAsync(records, { ...rest, beforeRecord });
+  if (view) { first(); while (kept.length) lay(kept.shift().c); }
   if (derive) mm.derivedArtifacts = await derive.end();
-  while (due.length) placeAnyCard(mm, due.shift());
+  while (due.length) lay(due.shift());
+  if (view) {
+    for (const x of laid) if (isArtifactBlock(x.c)) { const m = mm.messageIndex.get(x.key); if (m) x.c = m.content[0]; }   // …as the records behind it left it
+    const end = records[records.length - 1];
+    view.out = { n: records.length, laid, state: derive ? derive.state() : null, firsts, flushEnd: !!end && end.type === 'last-prompt' && end.rewound === true };
+  }
   return mm.messages;
 }
 /** The live card (the recorder's `onSession`; `late`: its act waited for the record's first read): through the same gate as every live writer — held in the rebuild's

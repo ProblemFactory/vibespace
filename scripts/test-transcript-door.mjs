@@ -138,7 +138,7 @@ function census(files, fnOf = fnOfDefault) {   // {rel: text} → { sync, unname
         // door may stand just before its maker (its task warm, five code lines)
         const win = L.slice(i, (j >= 0 ? j : i) + 1).filter(isCode).join('\n');
         const before = L.slice(Math.max(0, i - 5), i).filter(isCode).join('\n');
-        const door = new RegExp(`readOffLoop\\(${name}\\b|\\b${name}\\.rawAsync\\(`).test(win) || (/taskState/.test(kind) && /taskWarmOf\(/.test(before + '\n' + win));
+        const door = new RegExp(`readOffLoop\\(${name}\\b|\\b${name}\\.rawAsync\\(|\\b${name}\\.readOwn\\(`).test(win) || (/taskState/.test(kind) && /taskWarmOf\(/.test(before + '\n' + win));
         if (!door) doorless.push(`${rel}:${i + 1} ${name} → ${kind || 'no read in sight'}`);
       }
     });
@@ -147,7 +147,7 @@ function census(files, fnOf = fnOfDefault) {   // {rel: text} → { sync, unname
 }
 const files = Object.fromEntries(srcFiles.map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), 'utf8')]));
 const c = census(files);
-ok(c.unnamedSync.length === 0 && c.sync.length === 7 && c.doorless.length === 0 && c.sites.length === 9,   // C3 (主开发 r8894): src/server/history-release.js's ring read, through the door (rawAsync) — the ninth site
+ok(c.unnamedSync.length === 0 && c.sync.length === 7 && c.doorless.length === 0 && c.sites.length === 10,   // C3 (主开发 r8894): src/server/history-release.js's ring read, through the door (rawAsync) — the ninth site; E8 unit 11 (主开发 r16307): a window's own list, src/transcript-service.js readOwnView, by a door of its own (readOwn: the same warm, the part above it read in the worker) — the tenth
      // on 2.369.417 the train's code adds one caller of the sync parse (the parse's own inline fold, parseSessionJsonl) and two read sites; every site goes through the door (none doorless); seven since the codex reader's sync road has ONE call for the files before, a fork's parents and the conversation itself (its syncRead, B-574d row 12 and B-437e), it had two
   `every product read of a transcript reader goes through the door (${c.sites.length} sites: ${c.sites.join(', ')}); the synchronous parse has exactly its named callers (${[...new Set(c.sync)].join(', ')})`, c);
 const planted = { ...files,

@@ -838,9 +838,56 @@ function forgetHostUnanswered(host) { const head = `${host || ''}\n`; for (const
 // r8097: A HISTORY WINDOW's OWN STAMP — kept at its attach (src/ws-handler.js), keyed by its window id (`view-…`), so its older reads
 // end at ITS resident's start even after the conversation grew (src/history-seam.js seamOfAsk); two windows of one conversation
 // opened at different sizes share the id: the later load's stamp stands (a line twice for the earlier window, never one lost)
-const _viewStamps = new Map();   // view id → { conv, stamp } (bounded)
-function noteViewStamp(viewId, conv, stamp) { if (!viewId || !conv) return; _viewStamps.delete(viewId); _viewStamps.set(viewId, { conv, stamp: stamp || null }); while (_viewStamps.size > 512) _viewStamps.delete(_viewStamps.keys().next().value); }
-const viewStampOf = (viewId) => (viewId && _viewStamps.get(viewId)) || null;
+// E8 unit 11 (主开发 r16307): A WINDOW's OWN LIST beside it (src/view-list.js), kept by its conversation and its MARK, several a conversation, in the same bound: a window that hands its
+// mark is answered by its own; one that hands none, by the newest of its id, as before. A list under a mark that is kept already is the same list: the kept one stands, as far as it or
+// the new one has gone — but where the two are not one any more (VL.oneList), or it was let go: the new one's mark says a number of its own too
+const VL = require('./view-list.js');   // PURE
+const _viewStamps = new Map();   // view id, or `<conversation>\n<mark>` → { conv, stamp, list } (bounded)
+const _listKey = (conv, mark) => `${conv}\n${mark}`;
+const _listHash = (s) => require('crypto').createHash('sha256').update(s).digest('base64url').slice(0, 16);
+/** a list's mark, of what its attach laid (made once: `noteViewStamp`), or of a list found again after a restart */
+const viewMarkOf = (list, salt = null) => VL.markOf(list, _listHash, salt);
+let _apart = Date.now();   // that number: one more each time, and none of an earlier life of the hub
+/** The list kept under the mark of one just laid, where they are one only if the file still holds what stood before the kept one's end: asked here, in the worker → { list, end } for noteViewStamp, or
+ *  null (it does not; not asked for: they are one as they stand, or not at all; no answer). Never throws */
+async function keptListOf(list) {
+  const row = list && _viewStamps.get(_listKey(list.conv, viewMarkOf(list))), had = row && row.list;
+  if (!had || had === GONE || !had.end || VL.oneList(had, list) || !VL.oneList(had, list, true)) return null;
+  const { end } = had, at = await viewHeadOf(list.conv, list.cwd, list.start.byte, VL.HEAD_BYTES, end).catch(() => null);
+  return at && String(at.ino) === String(list.start.ino) && at.end === end.hash ? { list: had, end } : null;
+}
+/** → the mark the window is handed, or null (`list`: none for a paired machine's window, or one whose place could not be read; `still` = keptListOf's answer for it) */
+function noteViewStamp(viewId, conv, stamp, list = null, still = null) {
+  if (!conv) return null;
+  const put = (key, row) => { _viewStamps.delete(key); _viewStamps.set(key, row); };
+  let kept = list;
+  if (list) {
+    list.mark = viewMarkOf(list);
+    const had = _viewStamps.get(_listKey(conv, list.mark));
+    if (had && had.list !== GONE && VL.oneList(had.list, list, !!still && still.list === had.list && still.end === had.list.end)) kept = VL.goneOn(had.list, list); else if (had) list.mark = viewMarkOf(list, ++_apart);
+    put(_listKey(conv, kept.mark), { conv, stamp: kept.start, list: kept });
+  }
+  if (viewId) put(viewId, { conv, stamp: stamp || null });   // none: a list found again after a restart, where its window's id has a newer one
+  while (_viewStamps.size > 512) _viewStamps.delete(_viewStamps.keys().next().value);
+  return kept ? kept.mark : null;
+}
+/** a window's own stamp: the one its mark names (`conv` beside it); no mark: its id's newest. A mark that is kept no more (a restart of the hub, the bound) has none, for its id's newest may be another
+ *  window's: the older lines are answered as to a window with no stamp, until a page by the mark finds its list again */
+const viewStampOf = (viewId, conv = null, mark = null) => (mark && conv ? _viewStamps.get(_listKey(conv, mark)) : viewId && _viewStamps.get(viewId)) || null;
+/** a window's own list by its mark; `dropViewList`: its places can be told no more. What stands under its mark then is GONE, so the next ask is refused as moved, never answered from a list
+ *  found again in a file that is not what the window drew, and a window drawn anew of the file as it is now gets a mark of its own */
+function viewListOf(conv, mark) { const key = _listKey(conv, mark), row = _viewStamps.get(key); if (!row) return null; _viewStamps.delete(key); _viewStamps.set(key, row); return row.list; }
+const GONE = Object.freeze({ gone: true });
+const dropViewList = (list) => { const key = list && list.mark ? _listKey(list.conv, list.mark) : null, row = key && _viewStamps.get(key); if (row && row.list === list) _viewStamps.set(key, { ...row, list: GONE }); };
+/** WHAT STANDS IN THE FILE WHERE A LIST BEGINS, and before the place its count went to (`end`, src/view-list.js; codex.js jsonlHeadAt, in the worker) → { ino, dev, size, line, head, len, end },
+ *  the bytes as their hashes, or null: no such file. A refusal of the reader rejects by name */
+async function viewHeadOf(conv, cwd, byte, len = VL.HEAD_BYTES, end = null) {
+  const fp = knownPathOf(conv, cwd);
+  if (!fp) return null;
+  try { const at = await C().jsonlHeadAtAsync(fp, byte, len, end && { at: end.at, len: end.len }); return { ...at, head: _listHash(at.head), end: typeof at.end === 'string' ? _listHash(at.end) : null }; } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; return null; }   // the op's own failure: the file is gone
+}
+/** …and that place, of the entry a reader took its records from: where its whole lines end, and the bytes before it (the tail's reader keeps them, `tailProbe`) */
+const listEndOf = (e) => (e && typeof e.tailProbe === 'string' && e.tailProbe && Number.isFinite(e.spanEnd) ? { at: e.spanEnd, len: e.tailProbe.length, hash: _listHash(e.tailProbe) } : null);
 const C = () => require('./adapters/codex');   // lazily (the adapter requires nothing of this module at load)
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still
 const _readFrom = new WeakMap();   // a transcript's list of records → the file they were read from
@@ -1820,6 +1867,9 @@ class SessionMessages {
     this._pendingPerms = null;
     this._wrapperMeta = undefined;
     this._taskState = undefined;
+    this._ownList = null;       // E8 unit 11: the window's own list this reader reads (readOwn)
+    this._handedRecs = null;    // the undelivered messages it put among the records (_drawHanded)
+    this._listEnd = null;       // the place in the file its records go to (listEnd)
   }
 
   _ensureParsed() {
@@ -1839,6 +1889,11 @@ class SessionMessages {
     this.notLoadedRetryAt = (jsonl && jsonl.notLoaded && jsonl.retryAt) || null;   // r1243 item 2: when the page asks again by itself
     this.notLoadedReaderGone = !!(jsonl && jsonl.notLoaded && jsonl.readerGone);   // r1461 (1): the pool is gone — no «moment» promised
     this.notLoadedReaderCause = (jsonl && jsonl.notLoaded && jsonl.readerCause) || null;   // r3077: the cause it has (busy / restarting), else none named
+    if (this._ownList) { this._fromStart = this._ownList.start.byte === 0; this._pendingPerms = {}; this._helperResults = []; this._all = jsonl;
+      const other = this._everyPlace ? null : otherPlacesOf(jsonl, jsonlPosOf(jsonl), 0, this._takenEntry);   // read once, as its attach read it: this list begins at its own first record
+      this._drawHanded(session, historySessionId, other); this._seamCut(jsonl, historySessionId);
+      this._drawStands(jsonl, session, historySessionId); this._readOnce(other); return;   // …and the line of a copy that stands still: its window drew it, and counted it
+    }   // E8 unit 11: a window's own list has no output ring
     // THE MERGE MEMO (perf chunk C): the merge below is a pure function of
     // (the jsonl array, the buffer string) and the cache hands back the SAME
     // array until the file changes, so a burst of SessionMessages over one
@@ -1984,9 +2039,11 @@ class SessionMessages {
    *  is no record of the file. Shared arrays are never touched: `_all` / `_display` are filtered copies. `ahead` = the merge put messages of the output
    *  ring in front of the tail's: that list holds cards from above its stamp, so no line says where it begins (src/routes/sessions.js listFrom). */
   _seamCut(jsonl, historySessionId, lead = this._leadOf(jsonl, historySessionId)) {
-    this._residentStart = null;
+    this._residentStart = null; this._listEnd = null;
+    if (this._ownList) { this._residentStart = { ...this._ownList.start }; this._listEnd = listEndOf(this._takenEntry); return; }   // E8 unit 11: its byte is the place after this cut already
     if (!lead) return;
     const { entry, cut } = lead, k = cut.k;
+    this._listEnd = listEndOf(entry);
     const byte = k && Number.isFinite(entry.starts[k]) ? entry.starts[k] : entry.spanStart;
     this._residentStart = { ino: entry.ino, dev: entry.dev, byte, skipped: k, runCut: cut.runCut, held: !!cut.held, ...((_mergeMemo.get(jsonl) || {}).ahead ? { ahead: true } : {}) };
     if (!k) return;
@@ -1998,8 +2055,9 @@ class SessionMessages {
   /** B-5a4d's root (unit 1): THE ONE DRAWER of a frame the person handed to a CLI that died — its record, named by the conversation
    *  (src/handed-records.js, from the cache the harness's warm filled off the loop): «Not delivered», or «Not confirmed» while its fate
    *  is unknown — at its send time, in the stopped view and after a Resume alike. A live session's own frames in flight are not drawn. */
-  _drawHanded(session, historySessionId) {
+  _drawHanded(session, historySessionId, other = null) {
     if (!historySessionId) return;
+    if (this._ownList) { this._all = VL.withRecs(this._all, this._ownList.recs, other); this._display = this._all.filter(isDisplayMessage); return; }   // the ones its attach drew, where they stood: one that came since is the live window's to show
     // the conversation's chain: the ids it moved through — never a REQUESTED fork's parent (a fork takes none of its parent's records).
     // r3282: the live and restored session CARRY the fork's source (ws-create / boot-restore, through claude-lock-capture's one rule
     // each); a fork still borrowing its parent's id (its own not yet announced) draws nothing
@@ -2020,8 +2078,23 @@ class SessionMessages {
     }
     drawn = drawn.filter((d) => !(d.rec && typeof d.rec.cliUuid === 'string' && recorded.has(d.rec.cliUuid)));
     if (!drawn.length) return;
+    const was = new Set(this._all);
     this._all = HANDED.insertDrawn(this._all, drawn);
+    this._handedRecs = new Set(this._all.filter((m) => !was.has(m)));
     this._display = this._all.filter(isDisplayMessage);
+  }
+  /** …and where each stands in the list as it is handed on (src/view-list.js) */
+  handedRecs() { return VL.recsOf(this.raw(), this._handedRecs); }
+  /** …and the place in the file they go to, for the same list: { at, len, hash, tip }, or null (no record of a file). `tip` = the last of its records that says an id, and where it stands
+   *  in the list as it is handed on: { i, id }. Where another stands there at a later read, a record before it is read at another place now (`readOwn`) */
+  listEnd() {
+    const list = this.raw(), end = this._listEnd;
+    if (!end || end.tip !== undefined) return end;
+    const put = this._ownList ? new Set(this._ownList.recs.map((x) => x.rec)) : this._handedRecs || new Set();   // one never delivered is put back at its number, whatever moved
+    let i = list.length - 1;
+    while (i >= 0 && (typeof list[i].uuid !== 'string' || put.has(list[i]))) i--;
+    end.tip = i < 0 ? null : { i, id: list[i].uuid };
+    return end;
   }
 
   get total() { this._whole(); return this._display.length; }
@@ -2070,6 +2143,38 @@ class SessionMessages {
     if (typeof wanted === 'function' && !wanted()) return null;
     this._whole();   // whole records: a status asked of this same reader while this one waited may have answered from the facts
     return this._handed || this._all;
+  }
+  /** E8 unit 11 (主开发 r16307): THE RECORDS OF A WINDOW's OWN LIST (src/view-list.js), from its own first byte to the file's end as it stands, in place of this reader's tail. The bytes there, and the
+   *  ones before the place its last answer went to, must be the ones it saw. What the store's entry holds of them is taken from it; only the part above that is read, in the worker, and never put as the store's entry, which every other
+   *  reader of the file takes → true; false: the list cannot be read again (another file, a shorter one, another head, past the bound). The reader of the machine refuses: `notLoaded`, its cause with it, and no record */
+  async readOwn(list) {
+    const id = getHistorySessionId(this._session), cwd = this._session.cwd, from = list.start.byte, { n, end } = list;   // as they are when the file is asked: a later window of the list may take it on in any wait below
+    this._letFactsGo(); this._all = null; this._handed = null; this._display = null; this._ownList = list;
+    try { await warmSessionJsonlAsync(id, cwd, null); } catch { }   // the entry as the file stands; refused: what it held, or the whole part read below
+    let entry = null;
+    try {
+      const at = await viewHeadOf(id, cwd, from, list.head.len, end);
+      if (!VL.stillThere(list, at, end) || at.size - from > VL.PART_MAX) return false;
+      const same = (x) => String(x.ino) === String(at.ino) && String(x.dev) === String(at.dev), e = wholeOf(id), tail = e && e.incr && same(e) && Number.isFinite(e.spanStart) ? e : null;
+      if (tail && tail.spanStart <= from) {
+        let lo = 0, hi = tail.starts.length;   // the first record at or past the list's byte (a line that is no record of the list may start there)
+        while (lo < hi) { const m = (lo + hi) >> 1; if (tail.starts[m] < from) lo = m + 1; else hi = m; }
+        entry = { ...tail, ...(lo ? { messages: tail.messages.slice(lo), starts: tail.starts.slice(lo) } : {}), spanStart: from };   // the store's own array where nothing is cut: its index of the records serves both
+      } else {
+        const part = await C().readJsonlPartAsync(knownPathOf(id, cwd), { from, to: tail ? tail.spanStart : null, dropSubagent: true });
+        if (!same(part) || (tail && part.spanEnd !== tail.spanStart)) return false;   // replaced, or cut short, while it was read
+        entry = tail ? { ...tail, messages: part.messages.concat(tail.messages), starts: part.starts.concat(tail.starts), spanStart: from } : part;
+      }
+    } catch (e) { entry = { messages: Object.assign([], { notLoaded: NOT_LOADED, storageHung: !!(e && e.storageHung), retryAt: (e && e.retryAt) || null, readerGone: !!(e && e.readerGone), readerCause: (e && e.readerCause) || null }) }; }
+    this._takenEntry = entry;
+    try { this._ensureParsed(); } finally { this._takenEntry = null; }
+    if (this.notLoaded) return true;
+    // THE LIST'S FIRST RECORD MAY BE AN ANSWER WHOSE CALL WAS CUT OFF with the part above. A stretch written again that reaches back over that call has it in the list, farther down, and its answer is read
+    // there with it (src/read-once.js): the counted place is passed over, and every one behind it says one too many. One compare tells it: another record stands where the last counted one did
+    const records = this._handed || this._all, tip = end && end.tip;
+    if (tip && !(records[tip.i] && records[tip.i].uuid === tip.id)) return false;
+    if (records.length >= list.n) return true;
+    return list.n > n && this.readOwn(list);   // fewer than were counted: no longer the list; but where a later window counted farther since this read began, it is read to there
   }
   /** E8 (b), THE ROOT's LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): was this reader's resident read under the small first load */
   firstLoadSmall() { this._ensureParsed(); return this._smallFirstLoad === true; }
@@ -2790,7 +2895,11 @@ module.exports = { knownPathOf, placesOf, notePlace: knowFp, residentStartOf, se
   claimJsonls,
   findSessionJsonlPath, findSessionJsonlPathAsync,
   parseSessionJsonl,
-  getHistorySessionId, historyWaitersOf, noteAwaiting, noteReadable, noteHostUnanswered, hostUnansweredOf, forgetHostUnanswered, noteViewStamp, viewStampOf,
+  getHistorySessionId, historyWaitersOf, noteAwaiting, noteReadable, noteHostUnanswered, hostUnansweredOf, forgetHostUnanswered, noteViewStamp, keptListOf, viewStampOf,
+  viewListOf,
+  dropViewList,
+  viewMarkOf,
+  viewHeadOf,
   SessionMessages,
   discoverClaudeSessions, lastWalkSteps,
   jsonlTailBytes, ringParsedChars,   // E8 cut (ii) unit 1: the memory census's reading

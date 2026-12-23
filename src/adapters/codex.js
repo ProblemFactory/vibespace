@@ -1016,6 +1016,27 @@ function readJsonlTail(fp, prev, opts = {}) {
   } finally { fs.closeSync(fd); }
 }
 
+/** A WINDOW THAT COUNTS ITS OWN READ (E8 unit 11, 主开发 r16307; src/view-list.js): TWO READS BY THE BYTE ITS LIST BEGINS AT. `jsonlHeadAt` = is a line's start there, and what
+ *  stands at it (at most `len` bytes), with the file's own numbers; `end` = { at, len }: the bytes before the place the window's count went to, too. Does this file still hold what it drew */
+function jsonlHeadAt(fp, byte, len, end = null) {
+  const fd = fs.openSync(plainJsonlPath(fp), 'r');
+  try {
+    const st = fs.fstatSync(fd), head = _preadAll(fd, byte, Math.min(st.size, byte + len));
+    return { ino: st.ino, dev: st.dev, size: st.size, line: byte === 0 || (byte < st.size && _preadAll(fd, byte - 1, byte)[0] === 10), head: head.toString('latin1'), len: head.length,
+      end: end ? _preadAll(fd, Math.max(0, end.at - end.len), Math.min(st.size, end.at)).toString('latin1') : null };
+  } finally { fs.closeSync(fd); }
+}
+/** `readJsonlPart` = the lines in [from, to), `from` a line's start; no `to`: to the file's end, its unfinished last line as the tail's reader has it. The same line rule, an entry of the
+ *  same form, with no probes: it is one window's, never the store's entry of the file */
+function readJsonlPart(fp, { from = 0, to = null, dropSubagent = false } = {}) {
+  const fd = fs.openSync(plainJsonlPath(fp), 'r');
+  try {
+    const st = fs.fstatSync(fd), buf = _preadAll(fd, from, to == null ? st.size : Math.min(to, st.size)), got = _parseJsonlLines(buf, from, dropSubagent), messages = got.records;
+    if (got.partial !== undefined) messages.push(got.partial);
+    return { entry: { size: st.size, ino: st.ino, dev: st.dev, spanStart: from, spanEnd: got.end, messages, starts: got.starts, partial: got.partial !== undefined ? 1 : 0, tailProbe: buf.toString('latin1', Math.max(0, got.end - from - _PROBE), got.end - from) }, mode: 'part', bytes: buf.length };
+  } finally { fs.closeSync(fd); }
+}
+
 
 // ── Byte-offset line index for seek-based lazy loading of huge JSONL files ──
 // A full readFileSync is impossible (>512MB string) and a full normalize is
@@ -1129,7 +1150,7 @@ function _transcriptPoolGet() {
         // never the whole read's 60. Run out in its own file ⇒ the file is the storage's (its retry, its gaps), the facts answer as they stood.
         // NOT SHORTER: the clock starts at the send, and a reconnect sends one for each conversation it shows to these two workers at once. One
         // that runs out behind another call (as `locate`'s can) ends that call's worker, the pool remembers THAT call's file, and this ask falls to the warm
-        timeouts: { tailFacts: 20000, default: 60000, convert: 60000, search: 30000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000, earlierFiles: 20000, goesOnFrom: 20000, unpack: ZP.UNPACK_MS },
+        timeouts: { tailFacts: 20000, viewHead: 20000, default: 60000, convert: 60000, search: 30000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000, earlierFiles: 20000, goesOnFrom: 20000, unpack: ZP.UNPACK_MS },
       });
       ZP.withDoor(_transcriptPool);   // B-574d (主开发 r15547): an op over a compressed record whose plain copy does not stand waits for its unpacking (the lane «unpack») and is asked again — for every road below, here alone
       if (_poolFails) console.log(`[transcript-worker] the pool is up (try ${_poolFails + 1})`);
@@ -1757,6 +1778,30 @@ async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRe
  *  with no entry. */
 async function readJsonlTailAsync(fp, { dropSubagent = false } = {}) {
   return poolRead('jsonlTail', { fp, dropSubagent, ...tailWord(fp) });   // E8 (b): the bound rides the op
+}
+/** jsonlHeadAt in the worker: a stat and at most a few KiB of the file */
+async function jsonlHeadAtAsync(fp, byte, len, end = null) { return poolRead('viewHead', { fp, byte, len, end }); }
+/** readJsonlPart in the worker, its records crossing in the pages of every history read (PAGE_LINES lines, PAGE_BYTES of their text), the loop free between. ONE AT A TIME: the worker keeps
+ *  one snapshot for these reads, and the load line lets two in; its snapshot gone all the same (30 s with no page asked): asked once more. A refusal REJECTS by name, as every history
+ *  read's: nothing is read on the loop → { messages, starts, spanStart, spanEnd, … } */
+let _partTurn = Promise.resolve();
+function readJsonlPartAsync(fp, q = {}) { const run = _partTurn.then(() => _partPaged(fp, q)); _partTurn = run.then(() => { }, () => { }); return run; }   // the turn alone, both ends empty: a value handed through would keep the last part whole on the hub (主开发 r16682)
+async function _partPaged(fp, { from = 0, to = null, dropSubagent = false }) {
+  const pool = _transcriptPoolGet(), capMb = HISTORY_SOFT_CHECK && !(pool && pool.inPlace) ? HISTORY_HEAP_MB : 0;
+  for (let tries = 0; tries < 2; tries++) {
+    const messages = [], starts = [];
+    let token = null, facts = null, at = 0, total = Infinity;
+    while (at < total) {
+      const r = await poolRead('boundedParsedPage', { fp, entry: true, slot: 'view', dropSubagent, start: at, count: PAGE_LINES, maxBytes: PAGE_BYTES, capMb, ...(token ? { token } : { part: { from, to } }) });
+      if (!r || r.gone) { facts = null; break; }
+      token = r.token; total = r.total; if (r.facts) facts = r.facts;
+      for (const x of r.records) messages.push(x);
+      for (const x of r.starts) starts.push(x);
+      at = r.next > at ? r.next : total;
+    }
+    if (facts) return { ...facts, messages, starts };
+  }
+  throw Object.assign(new Error('another read took this one\'s place twice'), { code: 'history_busy' });
 }
 /** B-54e3 unit 7 (主开发 r15241): what a transcript gained since a loaded conversation's kept facts (src/session-store.js `_facts`; `prev` =
  *  that entry's facts of the file, `starts` = its lines' offsets) — the file's stat, the check that it only grew, the appended lines and
@@ -3092,6 +3137,7 @@ class CodexAdapter extends BackendAdapter {
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, knownCodexRolloutPath,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, unpackForRead, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
+  _partTurnForTest: () => _partTurn,   // what the part reads' queue holds: nothing
   _lookForTest: ({ ms } = {}) => { if (ms !== undefined) lookMs = ms || LOOK_MS; return { held: _lookHeld, bound: lookMs }; },   // B-54e3 unit 4: the look's bound handed small (null restores), the files held
   transcriptConvert, transcriptConvertAsync, convertCounted, transcriptSearch, transcriptSearchAsync, // E5 unit 1 (lane bl-chat-c): the search op, inert
   _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _keptForTest: () => ({ KEPT_OUT, KEPT_HELD, KEPT_AT, KEEP_GAP_MS }), _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
@@ -3108,6 +3154,10 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   extractCodexThreadMeta, keepBounded,
   readJsonlBounded, cutPlaceSync, codexShares, codexHeld, codexHeldAsync, codexBytesOf, codexRecordTime, notHereRecord,
   readJsonlTail, jsonlTailLower, JSONL_TAIL_BYTES,
+  jsonlHeadAt,
+  readJsonlPart,
+  jsonlHeadAtAsync,
+  readJsonlPartAsync,
   SMALL_TAIL_BYTES, SMALL_WHOLE_BYTES, wireFirstLoad, firstLoadTailOf, spanBoundOk, smallFirstLoadOn, noteFirstLoad, firstLoadWasLate,   // E8 (b): the first load's bound, ONE reading; the root: the warm's decision
   jsonlGapInfo,
   readJsonlLineRange,

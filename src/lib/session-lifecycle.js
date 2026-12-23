@@ -2734,6 +2734,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       }
       if (msg.type === 'attached' && msg.sessionId === viewId) {
         loadingEl?.remove();
+        chatView._noteResidentMark?.(msg);   // E8 unit 11 (主开发 r16307): the mark of the list this window draws, before its draw: the minimap's ask at the draw carries it
         if (msg.messages?.length) {
           chatView.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus });
         } else if (!msg.historyNotLoaded) {

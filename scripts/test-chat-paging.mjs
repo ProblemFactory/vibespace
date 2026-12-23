@@ -812,6 +812,10 @@ if (huge.opened?.ok) {
 // therefore restores the pre-fix WORLD — the two-frame release AND the base's shrinkable cards (`flex-shrink: 1`, last in
 // the cascade). (主开发 r14850 (f): the pre-fix release ALONE on today's shrink-proof list was run too and only printed — its landings'
 // lines, no judgment; a leg that prints and judges nothing is no leg, and it is out.)
+// A CARD WHOSE PICTURE IS STILL ON ITS WAY is counted apart, not judged (lane lg-vault-file, E8 unit 11): a prompt's picture has no height
+// before it is drawn (89 px, then 298), whatever the release does, and no lock is on that card (its override stands). This scene met one
+// once a view's pages were counted in the view's own list: before, its first page down was answered from a list one card shorter
+// («total 3784» where the view had opened at 3785), so other cards came. Its reads are printed; the control's cards at 0 and 2 px hold none.
 // On a red, the first offending frame's geometry is printed — the evidence.
 const RELEASE_LEG = (control, shrink = control) => `(async () => {
   const v = window.__v, list = v._messageList, ch = list.clientHeight;
@@ -856,7 +860,7 @@ const RELEASE_LEG = (control, shrink = control) => `(async () => {
       const snap = () => {
         const st = list.scrollTop;
         const fresh = [];
-        for (const c of list.children) if (!old.has(c) && c.classList.contains('chat-msg')) fresh.push({ c, h: c.offsetHeight, top: c.offsetTop - st, cv: c.style.contentVisibility ? 'V' : '.' });
+        for (const c of list.children) if (!old.has(c) && c.classList.contains('chat-msg')) fresh.push({ c, h: c.offsetHeight, top: c.offsetTop - st, cv: c.style.contentVisibility ? 'V' : '.', pic: [...c.querySelectorAll('img')].some((i) => !i.naturalHeight) });
         log.push({ t: Math.round(performance.now()), st: Math.round(st), sh: list.scrollHeight, fresh, readerIn: reader ? reader.isConnected : true, readerAt: reader && reader.isConnected ? Math.round(reader.offsetTop - st) : null });
       };
       window.requestAnimationFrame = (cb) => raf0.call(window, (ts) => { cb(ts); snap(); });
@@ -865,10 +869,11 @@ const RELEASE_LEG = (control, shrink = control) => `(async () => {
       finally { window.requestAnimationFrame = raf0; }
       snap();
       const fin = log[log.length - 1];
-      const settled = new Map(fin.fresh.map((f) => [f.c, f.h]));
-      let first = null, nBad = 0, nScreen = 0;
+      const settled = new Map(fin.fresh.map((f) => [f.c, f.h])), came = new Set(fin.fresh.filter((f) => !f.pic).map((f) => f.c)); // came: its pictures stand there at the end
+      let first = null, nBad = 0, nScreen = 0, nPic = 0;
       for (const l of log) {
-        const off = l.fresh.filter((f) => settled.has(f.c) && Math.abs(f.h - settled.get(f.c)) > 2 && f.top + f.h > -ch && f.top < 2 * ch);
+        const all = l.fresh.filter((f) => settled.has(f.c) && Math.abs(f.h - settled.get(f.c)) > 2 && f.top + f.h > -ch && f.top < 2 * ch), off = all.filter((f) => !f.pic || !came.has(f.c));
+        if (all.length > off.length) nPic++;
         if (!off.length) continue;
         nBad++;
         const vis = (f) => f.top + Math.max(f.h, 1) > 0 && f.top < ch; // in THAT frame's geometry: a card whose box (or 0 px line) lies in the viewport
@@ -877,7 +882,7 @@ const RELEASE_LEG = (control, shrink = control) => `(async () => {
         if (onScreen) nScreen++;
         if (!first || (onScreen && !first.onScreen)) first = { t: l.t, st: l.st, sh: l.sh, settledSt: fin.st, settledSh: fin.sh, readerAt: l.readerAt, cv: l.fresh.map((f) => f.cv).join(''), onScreen, cards: off.slice(0, 6).map((f) => ({ top: f.top, h: f.h, settled: settled.get(f.c), cv: f.cv, cls: f.c.className.replace('chat-msg ', '').slice(0, 32) })) };
       }
-      out.push({ dir, ws: [ws0, v._windowStart], we: [we0, v._windowEnd], frames: log.length, fresh: fin.fresh.length, nBad, nScreen, first, readerLost: log.some((l) => !l.readerIn), readerAt: [log[0]?.readerAt, fin.readerAt] });
+      out.push({ dir, ws: [ws0, v._windowStart], we: [we0, v._windowEnd], frames: log.length, fresh: fin.fresh.length, nBad, nScreen, nPic, first, readerLost: log.some((l) => !l.readerIn), readerAt: [log[0]?.readerAt, fin.readerAt] });
     }
   } finally { delete v._reserveFreshHeights; window.requestAnimationFrame = raf0; document.getElementById('cp-shrink-ctl')?.remove(); }
   return { ch, stalled, landings: out };
@@ -893,12 +898,12 @@ console.log('§4e the release frame (B-1192): a paging landing under a 3-frame s
 {
   const fix = await releaseLeg(false);
   const L = fix.landings || [];
-  const line = (tag, l) => `    [${tag}] ${l.dir.padEnd(4)} landing ws ${l.ws[0]}→${l.ws[1]} we ${l.we[0]}→${l.we[1]}: ${l.fresh} fresh cards, ${l.frames} rAF reads, ${l.nScreen} read(s) with a fresh card ON SCREEN off its settled height, ${l.nBad} in the keep zone (informational — off screen, absorbed by scroll anchoring), reader ${l.readerLost ? 'LOST' : 'kept'}${l.first ? ` — first: st ${l.first.st} (settles at ${l.first.settledSt}), sh ${l.first.sh} (settles at ${l.first.settledSh}), ${JSON.stringify(l.first.cards.slice(0, 2))}` : ''}`;
+  const line = (tag, l) => `    [${tag}] ${l.dir.padEnd(4)} landing ws ${l.ws[0]}→${l.ws[1]} we ${l.we[0]}→${l.we[1]}: ${l.fresh} fresh cards, ${l.frames} rAF reads, ${l.nScreen} read(s) with a fresh card ON SCREEN off its settled height, ${l.nBad} in the keep zone (informational — off screen, absorbed by scroll anchoring)${l.nPic ? `, ${l.nPic} with a picture still on its way (not judged)` : ''}, reader ${l.readerLost ? 'LOST' : 'kept'}${l.first ? ` — first: st ${l.first.st} (settles at ${l.first.settledSt}), sh ${l.first.sh} (settles at ${l.first.settledSh}), ${JSON.stringify(l.first.cards.slice(0, 2))}` : ''}`;
   for (const l of L) console.log(line('fix', l));
   const up = L.filter((l) => l.dir === 'up'), down = L.filter((l) => l.dir === 'down');
   check(`§4e the leg ran: ≥ 3 page-up and ≥ 2 page-down landings with fresh cards under the stall (${up.length} up, ${down.length} down, ${fix.stalled} stalled frames)`, up.length >= 3 && down.length >= 2 && gateOf(L.every((l) => l.fresh > 0)) && fix.stalled >= 3 * L.length, JSON.stringify(fix.opened || fix).slice(0, 400));
   const bad = L.filter((l) => l.nScreen);
-  check('§4e no fresh slab card ON SCREEN is ever laid out at a height other than its settled one — in its release frame or any other (the override comes off only once the card has left the viewport)', gateOf(L.length) && !bad.length, 'first offending frame (evidence): ' + JSON.stringify(bad[0]?.first));
+  check('§4e no fresh slab card ON SCREEN is ever laid out at a height other than its settled one — in its release frame or any other (the override comes off only once the card has left the viewport; a picture still on its way is counted apart)', gateOf(L.length) && !bad.length, 'first offending frame (evidence): ' + JSON.stringify(bad[0]?.first));
   check('§4e the reader\'s card survives every landing', gateOf(L.length) && !L.some((l) => l.readerLost), JSON.stringify(L.map((l) => l.readerAt)));
   // THE RULE UNDER IT (ci358-reds): no card of the list may shrink — every .chat-msg computes flex-shrink 0
   const shrinkable = await evaljs(`(() => { const all = [...document.querySelectorAll('.chat-message-list > .chat-msg')]; return { n: all.length, shrink: all.filter((e) => getComputedStyle(e).flexShrink !== '0').length }; })()`);
@@ -1116,6 +1121,32 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
     })()`);
     console.log(`  [fix] second attach: ${re.n} records, same slab ${re.same}; identical-skip ${re.skip}`);
     check('§4f a second attach of the same conversation ships the SAME slab (the window is a pure function of the list) and loadHistory skips the rebuild (2.369.2 stays reachable)', gateOf(re.ok) && gateOf(re.same) && re.n === m.frame.n && verdictOf(re.skip), JSON.stringify(re));
+    // ── A VIEW COUNTS ITS OWN READ, BY A REAL PAGE (E8 cut (ii) unit 11; 主开发 r16682 (9), lane lg-vault-file; the rule and its reds: test-view-own-read and -asks). The window pages up
+    // by the mark its attach handed it. Then the file is another one of the same bytes, as a sync leaves it: the next page is refused by name, the window says so in a passing line and is
+    // drawn anew ONCE, and pages on by the mark of its new list
+    const at = await evaljs(`(() => {
+      const v = window.__v; v._readOnly = true;   // a view it is: the open took it for a running one's look
+      const log = window.__own = { asked: [], words: [], mark: v._residentMark || null, redraws: v._gapRedraws || 0, total: v._total }, fetch0 = window.fetch, say = v._showHistoryStatus, ends = (l) => l.slice(-20).map((m) => m.id);
+      window.fetch = async (...a) => { const r = await fetch0(...a), u = new URL(String((a[0] && a[0].url) || a[0]), location.href), rs = u.searchParams.get('rs'); if (u.pathname === '/api/session-messages' && rs && !u.searchParams.get('turnmap')) { const b = await r.clone().json().catch(() => ({})); log.asked.push({ rs, refused: b.refused || null, n: (b.messages || []).length, off: Number(u.searchParams.get('offset')), ends: ends(b.messages || []) }); log.url = log.url || String(u); } return r; };
+      // the cards on both sides of the place where the first page met the window's own, in ONE slab of the list the mark names
+      window.__seam = async (at) => { const u = new URL(log.url); u.searchParams.set('offset', String(at - 20)); u.searchParams.set('limit', '40'); const b = await (await fetch0(u)).json(); return (b.messages || []).map((m) => m.id); };
+      v._showHistoryStatus = function (text, ...x) { log.words.push(String(text)); return say.call(this, text, ...x); };
+      const b = window.__list.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), mark: log.mark, ws: v._windowStart, begins: v._messages.slice(0, 20).map((m) => m.id) };
+    })()`);
+    const ownNow = () => evaljs('(() => { const v = window.__v, o = window.__own; return { asked: o.asked, words: o.words, was: o.mark, mark: v._residentMark || null, redraws: (v._gapRedraws || 0) - o.redraws, total: [o.total, v._total], cards: window.__list.querySelectorAll(":scope > .chat-msg").length }; })()');
+    const upUntil = async (pred, ms) => { let s = await ownNow(); for (const end = Date.now() + ms; !pred(s) && Date.now() < end; s = await ownNow()) { await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: -600 }); await sleep(60); } return s; };
+    const paged = await upUntil((s) => s.asked.some((x) => x.n > 0), 20000);
+    check('§4f a view pages up by the mark its attach handed it, and every page is answered', typeof at.mark === 'string' && at.ws > 0 && paged.asked.length > 0 && paged.asked.every((x) => x.rs === at.mark && x.refused === null && x.n > 0) && paged.redraws === 0, JSON.stringify({ at, paged }));
+    {
+      const first = paged.asked.find((x) => x.n > 0) || {}, seam = await evaljs(`window.__seam(${at.ws})`);   // WHICH cards came (主开发 r16867 (S3)), not how many
+      check('§4f …and the page is the cards right above the window\'s first one: the ids of both sides of that place are the list\'s own, in one slab, each once', first.off + first.n === at.ws && seam.length === 40 && new Set(seam).size === 40 && JSON.stringify(seam) === JSON.stringify([...(first.ends || []), ...at.begins]), JSON.stringify({ ws: at.ws, off: first.off, n: first.n, page: first.ends, begins: at.begins, seam }));
+    }
+    { const f = path.join(PROJ, `${SID3}.jsonl`); fs.copyFileSync(f, f + '.new'); fs.renameSync(f + '.new', f); }
+    await upUntil((s) => s.mark && s.mark !== at.mark, 30000);   // the wheel goes on: until the new list is there it may ask by the old mark again, and is refused again, unseen
+    const on = await upUntil((s) => s.asked.some((x) => x.rs !== at.mark && x.n > 0), 20000), refused = on.asked.filter((x) => x.refused), anew = on.asked.filter((x) => x.rs !== at.mark);
+    console.log(`  [fix] its own list: ${paged.asked.length} page(s) by the first mark, then ${refused.length} refused («${refused.map((x) => x.refused).join(' ')}»), ${on.redraws} redraw(s), ${anew.length} page(s) by the new mark; ${on.total.join(' -> ')} cards`);
+    check('§4f …its file replaced by another of the same bytes: what it asks by the old mark is refused by name, ONE redraw, said once in a passing line, and it pages on by the mark of its new list', refused.length > 0 && refused.every((x) => x.refused === 'resident-moved' && x.rs === at.mark) && on.redraws === 1 && on.mark !== at.mark && anew.length > 0 && anew.every((x) => x.rs === on.mark && x.refused === null && x.n > 0)
+      && on.total[0] === on.total[1] && on.cards > 10 && on.words.filter((w) => w === 'This window lost its place in the history, so it is drawn again from the newest messages.').length === 1 && !on.words.includes('This history could not be read as this window shows it.'), JSON.stringify(on));
   }
   // THE CONTROL: the fix's client, a server whose attach paths keep tail(50)
   const [TPORT] = await freePorts(1);
@@ -1124,7 +1155,7 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
   execSync(`git worktree add --detach ${twt} HEAD`, { cwd: repo, stdio: 'ignore' });
   for (const f of ['src', 'public', 'server.js']) execSync(`rm -rf ${twt}/${f} && cp -r ${repo}/${f} ${twt}/${f}`);
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(twt, 'node_modules'));
-  const TAIL50 = [['src/ws-handler.js', 'session._normalizer.tailWindow(attachWindowOpts(data.slab))', 'session._normalizer.tail(50)'], ['src/ws-handler.js', 'messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount', 'messages: mm.tail(50), totalCount'], ['src/transcript-service.js', 'messages: mm.tailWindow(), total', 'messages: mm.tail(50), total']];
+  const TAIL50 = [['src/ws-handler.js', 'session._normalizer.tailWindow(attachWindowOpts(data.slab))', 'session._normalizer.tail(50)'], ['src/ws-handler.js', 'messages: mm.tailWindow(attachWindowOpts(data.slab)), totalCount', 'messages: mm.tail(50), totalCount'], ['src/transcript-service.js', 'const newest = mm.tailWindow();', 'const newest = mm.tail(50);']];
   let tp = 0;
   for (const [f, from, to] of TAIL50) { const fp = path.join(twt, f); const src = fs.readFileSync(fp, 'utf8'); if (src.split(from).length === 2) { fs.writeFileSync(fp, src.replace(from, to)); tp++; } }
   check(`§4f control setup: all ${TAIL50.length} tail(50) anchors found exactly once (a control that cannot be built proves nothing)`, tp === TAIL50.length, `${tp} patched`);

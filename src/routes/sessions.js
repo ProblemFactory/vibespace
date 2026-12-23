@@ -72,21 +72,22 @@ function setup(ctx) {
     const { backend, backendSessionId, claudeSessionId, cwd, offset, limit, search } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
-    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, webuiId: req.query.webuiId, floorWord: req.query.historyFloor === '1', gone: () => !!(req.socket && req.socket.destroyed), byAgent: req.query.by === 'agent', host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
     try {   // B-cd4b: `webuiId` = the window's own conversation (a fork sharing its parent's thread id; the service keeps a non-empty string only); `gone` = a hung-up asker keeps the mark
       if (req.query.person === '1') return res.json(transcripts.personAsk(ref));   // B-cd4b r1035: a person's own act on a conversation whose history still waits (never a read)
-      if (req.query.turnmap) return res.json(await transcripts.turnmap(ref, typeof req.query.rs === 'string' && req.query.rs ? { rs: req.query.rs } : {}));   // E8 (b) (主开发 r12646): a view's minimap ask carries its resident's mark
-      if (search) return res.json(await transcripts.searchIndexed(ref, search));
-      // E8 (b) (主开发 r12487 (b)): `rs` = the asking view's resident mark (handed out while the held setting is on) — a page
-      // of another resident is refused by name, no more read
-      const payload = await transcripts.page(ref, { offset, limit, untilUuid: req.query.untilUuid, ...(typeof req.query.rs === 'string' && req.query.rs ? { rs: req.query.rs } : {}) });
+      // E8 unit 11 (主开发 r16307): `rs` = the mark of a View History's own list, `sid` = its window's id: its map, its search and its pages are
+      // read from that very list, or refused by name, and nothing more is read for it
+      const own = typeof req.query.rs === 'string' && req.query.rs ? { rs: req.query.rs, sid: typeof req.query.sid === 'string' ? req.query.sid : '' } : {};
+      if (req.query.turnmap) return res.json(await transcripts.turnmap(ref, own));
+      if (search) return res.json(await transcripts.searchIndexed(ref, search, own));
+      const payload = await transcripts.page(ref, { offset, limit, untilUuid: req.query.untilUuid, ...own });
       if (payload && payload.refused === 'resident-moved') return res.json(payload);
       if (payload && payload.byAgent) ref.byAgent = true;
       if (req.query.withStatus) {
         const st = await transcripts.status(ref);
         payload.chatStatus = st.chatStatus;
         payload.taskState = st.taskState;
-        payload.turnMap = (await transcripts.turnmap(ref, typeof req.query.rs === 'string' && req.query.rs ? { rs: req.query.rs } : {})).turns;   // r12661: a marked view's map by its page's own road
+        payload.turnMap = (await transcripts.turnmap(ref, own)).turns;
       }
       res.json(payload);
     } catch (e) {
@@ -95,7 +96,8 @@ function setup(ctx) {
       // catch turned that into a HUNG request (no reply at all; the HTTP probe
       // caught it). The error must reach the client: 404 for a conversation
       // the store does not know, 502 for an unreachable store.
-      res.status(e?.status === 404 ? 404 : 502).json({ error: e?.message || String(e), code: e?.code || 'transcript-error' });
+      // 409: E8 cut (ii) unit 11, an ask that does not say the floor's word and reaches below the list's floor
+      res.status([404, 409].includes(e?.status) ? e.status : 502).json({ error: e?.message || String(e), code: e?.code || 'transcript-error' });
     }
   });
 
@@ -124,9 +126,10 @@ function setup(ctx) {
     // E1 (主开发 r7068 / r7081 (d)): `sid` = the page's hub session. Taken ONLY when it is an active session of THIS conversation —
     // anything else is never an error: the release's ids and ceiling are answered (no conversation's cards for another's sid; the
     // route's own sign-in check is unchanged). Its stamp (the load's resident start) is the ceiling of every older read.
+    const rs = typeof req.query.rs === 'string' && req.query.rs ? req.query.rs : null;   // E8 unit 11: a View History's mark: its own stamp, of the several its conversation may have
     const seamOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : '';   // r8097: the decision is src/history-seam.js seamOfAsk (a fast leg drives every arm)
       const active = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) || null : null;
-      const view = sid && !active ? require('../session-store').viewStampOf(sid) : null;
+      const view = sid && !active ? require('../session-store').viewStampOf(sid, resolvedSessionId, rs) : null;
       return require('../history-seam').seamOfAsk({ sid, host: req.query.host || '', conv: resolvedSessionId, active, view }); };
     // 主开发 r9835 (f): WITH THE SWITCH OFF NOTHING LEAVES THE PAGE THAT DID NOT BEFORE — the first turn's walk ask (and a paired machine's)
     // is refused before any read (no seam, no gap facts)
@@ -188,7 +191,7 @@ function setup(ctx) {
       // two windows or devices of one person searching one conversation never end each other's search. Any other shape is ignored
       const asker = typeof req.query.asker === 'string' && /^[0-9a-f]{8,32}$/.test(req.query.asker) ? req.query.asker : null;
       let page;
-      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker, listFrom, lineOwn: createTranscriptService.rangeCardsOn(serverSetting) }); }
+      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker, listFrom, rs, sid: typeof req.query.sid === 'string' ? req.query.sid : null, lineOwn: createTranscriptService.rangeCardsOn(serverSetting) }); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); return res.status(code ? 503 : 502).json({ error: code || 'search-failed', code: code || 'search-failed' }); }   // a cause by its code word, never «no match»
       if (page && page.stopped) return res.end();   // nobody to answer
       if (gap && page && !page.oldWay && !page.superseded) { await HELD.dueLines(listOf(), { fp, backend: ref.backend, end: gap.tailStartLine }); HELD.hitsApart(listOf(), page, { from: listFrom() }); HELD.findOwn(listOf(), page, req.query.search, { end: gap.tailStartLine, first: req.query.before === undefined, backend: ref.backend, ...whose() }); }   // 主开发 r16001 (f): the stores' cards above the list

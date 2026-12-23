@@ -43,7 +43,7 @@ const LIVE = new Map();
 let rangeOn = true;
 const setting = (k) => (k === 'history.rangeCards' ? rangeOn : undefined);
 CL.wire({ serverSetting: setting });
-let reader = (x) => new SS.SessionMessages(x, undefined, {});   // a view's own read of its conversation
+const reader = (x) => new SS.SessionMessages(x, undefined, {});   // a view's own read of its conversation
 const doorOf = (R) => {
   R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => reader(x), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: setting });
   return R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
@@ -750,7 +750,7 @@ try {
     ok(bad.length === 0, `three files, the loaded part begun at the second place, inside it and behind it, pages of three sizes, two roads (${tally.n} climbs): every record that draws a card stands once at each place it has, in the file's order, no name twice`, bad.slice(0, 3));
     ok(tally.name >= 6 && tally.noLine >= 4 && tally.blind >= 2, `RED (the hub names by the name alone): the first place is short in ${tally.name} climbs; RED (a call's card with no line): in ${tally.noLine}; RED (the page reads the names alone, both places above the loaded part): in ${tally.blind}`, tally);
     // A SEARCH FINDS BOTH, each hit by the name and the line of the card that stands there, the loaded part's own by its place in the list
-    const [, recsA, secondA, fromA, wA] = worlds.find((x) => x[0] === 'a stretch copied whole' && x[3] === 14), hitsOf = async (w, q, door) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}` }, { on: false, ...(door ? { door } : {}) }); return { from: r.windowFrom ?? null, hits: (r.hits || []).map((h) => ({ id: h.id, line: h.line, held: Number.isFinite(h.index) })) }; };
+    const [, recsA, secondA, fromA, wA] = worlds.find((x) => x[0] === 'a stretch copied whole' && x[3] === 14), hitsOf = async (w, q, door) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}`, ...(w.rs ? { rs: w.rs } : {}) }, { on: false, ...(door ? { door } : {}) }); return { from: r.windowFrom ?? null, hits: (r.hits || []).map((h) => ({ id: h.id, line: h.line, held: Number.isFinite(h.index) })) }; };
     const up = (await climb(wA, fromA, 7, false)).cards.filter((c) => c.gap), text = 'whole: ringing', at1 = recsA.findIndex((x) => x.message.content[0].text === 'whole: ringing.'), at2 = at1 + secondA - 2;
     const both = await hitsOf(wA, text), cardAt = (line) => up.find((c) => c.m.srcLine === line);
     ok(both.hits.length === 2 && both.hits[0].line === at2 && both.hits[0].held && both.hits[1].line === at1 && !both.hits[1].held && both.hits[1].id === cardAt(at1).m.id && both.hits[0].id !== both.hits[1].id && both.from === null,
@@ -758,12 +758,12 @@ try {
     const ONEHIT = copyOf('hits-by-the-name', { route: [['HELD.hitsApart(listOf(), page, { from: listFrom() }); ', '']] }), one = await hitsOf(wA, text, ONEHIT.door);
     ok(one.hits.length === 2 && one.hits[0].id === one.hits[1].id, 'RED (the hits not named by their place): two hits of one name, and a press on the older one lands on the loaded part\'s card', one);
     // A VIEW OF A CONVERSATION: its list is not the hub's to name by, so the answer says the line it begins at, and the page judges its cards by it
-    // (the read of this small file made to begin at the stamp, as the read of a file longer than its loaded part does)
+    // (the window's own list, read from its own first byte: the mark its bar hands names it, 主开发 r16307)
     const service = (tag, from, to) => ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), from, to, tag), tag, { esm: false }))})`];
     const NOFROM = copyOf('a-view-not-asked-its-line', { route: [service('a-view-not-asked-its-line', "const begins = typeof listFrom === 'function' ? listFrom() : gap && gap.ceiling === 'stamp' ? lo : null,", 'const begins = null,')] });
-    const vid = `view-${sess()}`, whole = reader; let view = null, viewR = null; LIVE.delete(wA.sid); SS.noteViewStamp(vid, wA.conv, wA.session._residentStart);
-    reader = (x) => { const sm = new SS.SessionMessages(x, undefined, { everyPlace: true }), all = sm.raw.bind(sm); sm.raw = () => all().slice(fromA); return sm; };   // every place, then cut: such a read holds the second place alone
-    try { view = await hitsOf({ ...wA, sid: vid }, text); viewR = await hitsOf({ ...wA, sid: vid }, text, NOFROM.door); } finally { reader = whole; LIVE.set(wA.sid, wA.session); }
+    const vid = `view-${sess()}`, stampA = { ...wA.session._residentStart, seeded: false }, listA = await require(path.join(REPO, 'src/transcript-service.js')).ownListOf({ id: vid, conv: wA.conv, cwd: CWD, stamp: stampA });
+    const rs = SS.noteViewStamp(vid, wA.conv, stampA, listA), V = { ...wA, sid: vid, rs }; let view = null, viewR = null; LIVE.delete(wA.sid);
+    try { view = await hitsOf(V, text); viewR = await hitsOf(V, text, NOFROM.door); } finally { LIVE.set(wA.sid, wA.session); }
     ok(view.from === fromA && J(view.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, false]]), `a view's search says the line its loaded part begins at (${view.from}), and its older hit names no place in the list`, view);
     ok(J(viewR.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, true]]), 'RED (the line not asked): the older hit goes out as the loaded part\'s card', viewR);
     // THE LIST HOLDS BOTH PLACES ITSELF (a conversation loaded whole, its cards without a line): it numbers the second one itself, while the search names each hit by its own record
