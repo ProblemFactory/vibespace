@@ -316,11 +316,13 @@ module.exports = {
     ensureTargets: ['mkdir -p "$HOME/.codex/sessions"', 'touch "$HOME/.codex/config.toml"'],
     probe: { file: 'auth.json', marker: 'auth_mode|tokens|OPENAI_API_KEY' },
     // WHOSE SIGN-IN AN ACCOUNT'S FOLDER ON ANOTHER MACHINE HOLDS (row B-9f45; the claude descriptor says the contract): the id_token's
-    // CLAIMS alone leave that machine (its middle part, no signature, no other token) — the login names its own account here
+    // CLAIMS alone leave that machine (its middle part, no signature, no other token) — the login names its own account here. A file without
+    // the probe's own mark holds no login: «none»
     heldLook: {
-      script: 'printf "\\njwt %s\\n" "$(tr -d "\\n\\r" 2>/dev/null < "$d/auth.json" | grep -o "\\"id_token\\": *\\"[^\\"]*" | head -n 1 | cut -s -d. -f2)"',
-      who(out) {   // null: an answer without the script's own line, so no reading
-        if (String(out || '').trim() && !/^jwt /m.test(String(out))) return null;
+      script: 'o=$(tr -d "\\n\\r" 2>/dev/null < "$d/auth.json"); if printf %s "$o" | grep -q -e auth_mode -e tokens -e OPENAI_API_KEY; then :; else printf "\\nnone\\n"; exit 0; fi; '
+        + 'printf "\\njwt %s\\n" "$(printf %s "$o" | grep -o "\\"id_token\\": *\\"[^\\"]*" | head -n 1 | cut -s -d. -f2)"',
+      who(out) {   // null and `none`: as the claude descriptor's
+        if (!/^jwt /m.test(String(out || ''))) return /^none$/m.test(String(out || '')) ? { email: null, seat: null, orgId: null, none: true } : null;
         const m = /^jwt ([A-Za-z0-9_-]+)=*$/m.exec(String(out || '')), c = m ? jwtPayload(`.${m[1]}`) : null, s = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
         const auth = c && typeof c === 'object' ? c['https://api.openai.com/auth'] : null;
         return { email: s(c && c.email), seat: s(auth && auth.chatgpt_user_id) || s(auth && auth.user_id), orgId: s(auth && auth.chatgpt_account_id) };   // codexFolderIdentity's three, the same claims

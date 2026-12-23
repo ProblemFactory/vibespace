@@ -477,7 +477,7 @@ for (const id of chatHarnessIds()) {
   if (!c) continue;
   // a shipped login lists its file + the remote probe; a localOnly row (antigravity) ships NOTHING and probes nothing
   const ships = c.localOnly === true ? (c.files.length === 0 && c.probe == null && c.heldLook == null) : (c.files.includes(c.authFile) && c.probe && typeof c.probe.file === 'string' && typeof c.probe.marker === 'string'
-    && !!c.heldLook && typeof c.heldLook.script === 'string' && typeof c.heldLook.who === 'function' && c.heldLook.who('').email === null);   // B-9f45: …and says whose sign-in a folder there holds, asked before anything is sent into it
+    && !!c.heldLook && typeof c.heldLook.script === 'string' && typeof c.heldLook.who === 'function' && c.heldLook.who('') === null && c.heldLook.who('\nnone\n').none === true);   // B-9f45: …and says whose sign-in a folder there holds, asked before anything is sent into it
   ok(gateOf(Array.isArray(c.files)) && gateOf(ships) && typeof c.hostFactsKey === 'string' && typeof c.longLivedToken === 'boolean' && typeof c.supportsApiKeys === 'boolean' && typeof c.seedDir === 'function' && ('bumpFile' in c) && typeof c.remoteSymlinks === 'object' && verdictOf(Array.isArray(c.ensureTargets)), `${id}: creds remainder complete (files ${c.files?.join('+')}, hostFactsKey ${c.hostFactsKey}, bumpFile ${c.bumpFile})`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-seed-'));
   const prevHome = process.env.CODEX_HOME; process.env.CODEX_HOME = path.join(tmp, 'shared'); // keep the codex seeder off the real ~/.codex

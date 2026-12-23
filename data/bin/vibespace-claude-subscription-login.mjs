@@ -164,8 +164,10 @@ export function writeLoginStatus(configDir, status, options) {
  * the whole of it. It is not taken away beforehand: a sign-in somebody cancelled would leave the other account's login with no name
  * beside it, the one state no look can see. A program that ended well and changed no login takes the mark out and leaves the name, as a
  * failed one does; a killed one leaves both. On a Mac the old login is the Keychain's (the file is a copy, and may be older): where that
- * tells none, there is nothing to compare and the name stays. One limit: a program that writes the login alone and signs the OTHER account
- * in once more, or renews its login, cannot be told from the right one.
+ * tells none, there is nothing to compare and the name stays. One limit, by two roads: a program that signs the OTHER account in once more
+ * (or renews its login) and writes the login alone, or leaves an equal record untouched, cannot be told from the right one. This reads,
+ * changes and writes the whole settings file: what a running conversation of that account writes there in that moment is lost (no login is
+ * in it). Two of these on one folder share the one mark: the name goes with a new login, or stays and the next start is refused once more.
  */
 const BEFORE = 'vibespaceBeforeSignIn';
 function nameBefore(dir, change) {

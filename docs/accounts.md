@@ -130,7 +130,11 @@ When a session on a remote host uses a VibeSpace account:
   wins, so a token the host refreshed is never overwritten by a stale copy; the
   account's settings file goes with its login). When that dir holds another account's sign-in, nothing is sent and
   nothing starts: the refusal names whose it is, and its **Log in on \<host\> as
-  “\<account\>”…** button puts this account's own sign-in there. That holds where
+  “\<account\>”…** button puts this account's own sign-in there (pick **this**
+  account in the browser: a sign-in as the other one is refused again. It could be
+  missed only if Claude's program wrote its login without the name beside it, or
+  left a name that was equal as it was; the next start would then run on that
+  other sign-in). That holds where
   the other sign-in there is the older one too (it used to be replaced without a
   word; now it takes one sign-in for each machine), so an account you sign in again
   here as another person meets it on every machine that still holds the old one. A macOS

@@ -92,13 +92,14 @@ function tooLongCard({ data, h, bytes, base, lengthOf }) {
   if (!best || fit < 1) return card(START_TOO_LONG_WHOLE, { machine });
   return card(START_TOO_LONG, { machine, piece: best.words, chars: String(best.chars), fit: String(fit) }, ['piece']);
 }
-// B-9f45 (主开发 r16642 (C5)): a look that gave no reading lets the start go on; a newer sign-in of somebody else there is then billed
-// under this account's name, so the journal says it: by a code and two ids, never an address and never the fault's own words (they name
-// the machine's), once a machine and code
+// B-9f45 (主开发 r16642 (C5), r16683): a look that could not tell lets the start go on; a newer sign-in of somebody else there is then
+// billed under this account's name, so the journal says it: no answer, an answer that is none of the look's, or a side that names nobody
+// (this account's own sign-in here, or a login kept there) — by a code and two ids, never an address and never the fault's own words (they
+// name the machine's). Once for a machine and a code: a second account on that machine is not named; past 500 the hub says no more for its life
 const LOOKS_SAID = new Set();
 const sayNoLook = (code, h, account) => {
   const k = `${h && h.id} ${code}`; if (LOOKS_SAID.has(k) || LOOKS_SAID.size >= 500) return;
-  LOOKS_SAID.add(k); console.warn(`[remote] ${code}: machine ${h && h.id}, account ${account && account.id} — whether another account's sign-in is kept there could not be read, the start went on`);
+  LOOKS_SAID.add(k); console.warn(`[remote] ${code}: machine ${h && h.id}, account ${account && account.id} — whether another account's sign-in is kept there could not be told, the start went on`);
 };
 
 function sshLadder(c) {
@@ -249,18 +250,20 @@ function sshLadder(c) {
           // program's own description (creds.heldLook), before our login is sent, for a picked account and the default alike:
           // newest-wins per FILE kept another person's newer login there and billed it under this account's name. The one comparison
           // (src/account-identity.js): the person and the organization where both sides name both, else the address, and the organization
-          // only where both name one. A machine that did not answer, or a side that names nobody, is NO READING: null, the start goes on.
+          // only where both name one. A machine that did not answer, or a side that names nobody, is NO READING: null, the start goes on, and the
+          // journal says it once.
           // It reads files on that machine alone.
           const otherLoginThere = async (h, rc) => {
             if (!rc.look || typeof rc.who !== 'function') return null;
             let there = null, mine = null;
             try {
               const said = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', RC.remoteCommand(`${RC.decodeArg('d', 1)}; d="$HOME/.vibespace/$d"; ${rc.look.script}`, [rc.dirName])], { env: hosts.sshEnv(), timeout: 15000 });
-              try { there = rc.look.who(String(said)); mine = rc.who(); } catch { }
+              try { there = rc.look.who(String(said)); } catch { }
             } catch { sayNoLook('held_look_no_answer', h, spawnAccount); return null; }
             if (!there) { sayNoLook('held_look_no_reading', h, spawnAccount); return null; }   // an answer that is none of the look's
-            const rec = (auth) => IDENT.identityRecordOf({ harness: backend, auth }), a = rec(mine), b = rec(there);
-            if (!mine || IDENT.sameAccount(a, b) !== 'different') return null;
+            try { mine = rc.who(); } catch { }   // not read here: it names nobody
+            const rec = (auth) => IDENT.identityRecordOf({ harness: backend, auth }), a = rec(mine), b = rec(there), named = (r) => !!(r.address || r.seat);
+            if (IDENT.sameAccount(a, b) !== 'different') { if (!there.none && !(named(a) && named(b))) sayNoLook('held_look_unnamed', h, spawnAccount); return null; }
             const sameAddress = a.address === b.address;
             return { email: there.email, sameAddress, otherOrg: sameAddress && !!a.org && !!b.org && a.org !== b.org };   // the verdict's own reason, for the sentence
           };

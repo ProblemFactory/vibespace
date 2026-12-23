@@ -23,7 +23,8 @@
 //      typed inside a conversation has only its secret store there and writes the login alone. The act is held for that form too: a stand-in
 //      that writes the login ALONE leaves no other's name behind. RED (the helper without that, a copy): the next start is refused again. A
 //      sign-in somebody cancelled leaves the folder refused as it was, and so does a program that ended well and changed no login. RED (the
-//      name taken away first, or at any good end, copies): it runs on the other's login
+//      name taken away first, or at any good end, copies): it runs on the other's login. Killed in between, the other account signed in once
+//      more with both files, a program that cannot be started, two of them on one folder: refused, or this account's; and the act's own limit
 //   ⑥ WHAT NO LOOK CAN SEE, held so the handbook stays true: another's newer login under OUR settings file goes on as ours; ⑤'s act ends it
 //   ⑦ a chat still RUNNING there is attached to, with no login sent; a new one is refused before the sweep that ends other writers, and
 //      before the device agent is asked for anything. RED (a copy that refuses at once): the running one is locked out
@@ -36,7 +37,8 @@
 //      The act done, that bar is Resume again. RED (the watch that tells no open conversation, a copy): the refusal stood on
 //   ⑩ who is told what, and what stays behind: a create with no page (an automation, a For-you reply) hears the code and this account's name,
 //      never the other sign-in's address; «in another organization» is said only where the organizations differ; a refusal takes back the
-//      conversation's own file it had sent; a look that gave no reading leaves one journal line, by ids alone; a login file there that cannot
+//      conversation's own file it had sent; a look that could not tell leaves one journal line for each of its three codes, by ids alone, and a folder with
+//      no login none, on a machine that greets too; a login file there that cannot
 //      be read stays; no mark in the folder ⇒ neither rule of ③; a sign-in made between the look and the write. RED copies beside each
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -282,7 +284,10 @@ const act = (args) => {
   ok(rows.length === 4 && rows.every((q) => q.good === true), "the button's own command, run on that machine (the real sign-in helper; the Codex line; a stand-in program that writes a sign-in's files): the folder is this account's again and the next starts are taken — from our newer login under another's newer settings file, from the other's sign-in whole, Codex, and the one state no look can see", rows.filter((q) => q.good !== true));
   // a program that writes the login ALONE, and one somebody cancelled
   const other = (d) => claudeIn(d, { login: B, cfg: B, at: NOW - 30 }), hl = { hostId: 'ssh-m', hostName: 'the box', accountId: c.id, name: 'Work', backend: 'claude' };
-  const alone = path.join(SCR, 'alone'), cancelled = path.join(SCR, 'cancelled'), idle = path.join(SCR, 'idle'); for (const d of [alone, cancelled, idle]) fs.mkdirSync(d);
+  const alone = path.join(SCR, 'alone'), cancelled = path.join(SCR, 'cancelled'), idle = path.join(SCR, 'idle'), killed = path.join(SCR, 'killed'), wrong = path.join(SCR, 'wrong'), wrongAlone = path.join(SCR, 'wrong-alone'); for (const d of [alone, cancelled, idle, killed, wrong, wrongAlone]) fs.mkdirSync(d);
+  claudeIn(path.join(SEED, 'wrong'), { login: B, cfg: B, at: NOW, nth: '~2' });
+  const writes = (dir, from, files) => fs.writeFileSync(path.join(dir, 'claude'), ['#!/bin/sh', ...files.map((f) => `cat '${SEED}/${from}/${f}' > "$CLAUDE_CONFIG_DIR/${f}"`), ''].join('\n'), { mode: 0o755 });
+  writes(wrong, 'wrong', ['.credentials.json', '.claude.json']); writes(wrongAlone, 'wrong', ['.credentials.json']); fs.writeFileSync(path.join(killed, 'claude'), '#!/bin/sh\nkill -9 $PPID\n', { mode: 0o755 });   // Ctrl+C in the terminal ends the helper too: nothing of it runs after
   fs.writeFileSync(path.join(idle, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   claudeIn(path.join(SEED, 'again'), { login: A, at: NOW, nth: '~2' });
   fs.writeFileSync(path.join(alone, 'claude'), `#!/bin/sh\ncat '${SEED}/again/.credentials.json' > "$CLAUDE_CONFIG_DIR/.credentials.json"\n`, { mode: 0o755 }); fs.writeFileSync(path.join(cancelled, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
@@ -299,8 +304,24 @@ const act = (args) => {
   const i1 = await after(other, { ahead: idle }), i2 = await after(other, { ahead: idle, helper: anyEnd });
   ok(i1.exit === 0 && i1.named === B && !i1.marked && i1.next === 'held_login_other,held_login_other' && i2.exit === 0 && i2.named === null && i2.next === 'true,true' && i2.on === B,
     "a program that ended well and signed nobody in leaves that name too, and the next starts are refused by it; RED (the name dropped at any good end, a copy): they run on the other's login", { i1, i2 });
+  const kh = machine(), marked = () => fs.readFileSync(path.join(c.there(kh), '.claude.json'), 'utf8').includes('vibespaceBeforeSignIn'); other(c.there(kh));
+  const k1 = press(kh, hl, { ahead: killed }), k2 = [marked(), cfgOf(c, kh)], k3 = await start(c, kh), k4 = press(kh, hl, { ahead: alone }), kn = cfgOf(c, kh), k5 = await start(c, kh);
+  ok(k1.run.status !== 0 && k2[0] && k2[1] === B && isHeld(k3, 'Work', B) && k4.run.status === 0 && !marked() && k5.started && !k5.refused && runsOn(c, kh) === A && kn === null,
+    'the helper killed between the mark and its end leaves both, and the folder is refused by the same name; the next press ends it, for a program that writes the login alone too', { exit: k1.run.status, k2, k3: short(k3), kn, k5: short(k5) });
+  const e1 = await after(other, { ahead: wrong }), e2 = await after(other, { ahead: wrongAlone }), said = [fs.readFileSync(path.join(REPO, 'docs/accounts.md'), 'utf8').includes('pick **this**'), fs.readFileSync(path.join(REPO, 'docs/kb-features.md'), 'utf8').includes('or leave an equal name untouched, the name goes and the next start runs on it')];
+  ok(e1.exit === 0 && e1.named === B && !e1.marked && e1.next === 'held_login_other,held_login_other' && e1.on === B, 'the other account signed in once more (the wrong one picked in the browser), both files written: refused again by its name', e1);
+  ok(e2.exit === 0 && e2.named === null && e2.next === 'true,true' && e2.on === B && said.every(Boolean), "THE ACT'S OWN LIMIT, as docs/accounts.md and the handbook say it: that same sign-in by a program that writes the login alone takes the name away, and the next starts run on it", { e2, said });
   // on a Mac the login is in the Keychain (`had` before the program ran, null = it told none; `now` after): the file beside the settings file is a copy, here an older one
-  const { runLogin } = await import(pathToFileURL(path.join(REPO, HELPER)).href), onMac = (had, now) => { const d = path.join(SCR, `mac-${++mseq}`), told = [had, now]; claudeIn(d, { login: B, cfg: B, at: MID });
+  const { runLogin } = await import(pathToFileURL(path.join(REPO, HELPER)).href);
+  const inFolder = (go) => { const d = path.join(SCR, `in-${++mseq}`); claudeIn(d, { login: B, cfg: B, at: MID }); const args = (spawn) => ({ configDir: d, claudeCmd: 'claude', forgetBefore: true, platform: 'linux', env: {}, spawn, output() { } }); let code = null; try { go(args, d); } catch (e) { code = e.loginCode || String(e); }
+    const left = JSON.parse(fs.readFileSync(path.join(d, '.claude.json'), 'utf8')), login = JSON.parse(fs.readFileSync(path.join(d, '.credentials.json'), 'utf8')).claudeAiOauth.accessToken; return [code, left.oauthAccount ? left.oauthAccount.emailAddress : null, JSON.stringify(left).includes('vibespaceBeforeSignIn'), login.replace(/^access-of-|~\d$/g, '')].join(); };
+  const plain = path.join(SCR, 'plain.mjs'); fs.writeFileSync(plain, anchored(HELPER_SRC, '  } finally {\n    if (forgetBefore)', '  } catch (e) { throw e; }\n  {\n    if (forgetBefore)', 'the helper that settles the name only where the sign-in came back'));
+  const cannot = (args) => args(() => ({ error: new Error('not found') })), plainRun = (await import(pathToFileURL(plain).href)).runLogin, s1 = inFolder((a) => runLogin(cannot(a))), s2 = inFolder((a) => plainRun(cannot(a)));
+  ok(s1 === `claude-start,${B},false,${B}` && s2 === `claude-start,${B},true,${B}`, 'a program that cannot be started: the mark comes out and the name stays; RED (settled only where the sign-in came back, a copy): the mark was left', { s1, s2 });
+  const two = (outer, inner) => inFolder((args, d) => { const end = (how) => { if (how === 'signed in') claudeIn(d, { login: A, at: NOW, nth: '~2' }); return { status: how === 'signed in' ? 0 : 1 }; }; runLogin(args(() => { runLogin(args(() => end(inner))); return end(outer); })); });
+  const t1 = two('cancelled', 'signed in'), t2 = two('signed in', 'cancelled');
+  ok(t1 === `,,false,${A}` && t2 === `,${B},false,${A}`, 'two of them on one folder, the login written alone: the one cancelled last changes nothing, and one cancelled first takes the shared mark, so the name stays and the next start is refused once more — never the other account\'s login without its name', { t1, t2 });
+  const onMac = (had, now) => { const d = path.join(SCR, `mac-${++mseq}`), told = [had, now]; claudeIn(d, { login: B, cfg: B, at: MID });
     const exit = runLogin({ configDir: d, claudeCmd: 'claude', forgetBefore: true, platform: 'darwin', env: {}, spawn: () => ({ status: 0 }), readKeychain: () => { const w = told.shift(); if (!w) throw new Error('no such entry'); return { claudeAiOauth: { accessToken: `access-of-${w}` } }; }, output() { } });
     const left = JSON.parse(fs.readFileSync(path.join(d, '.claude.json'), 'utf8')); return [exit, left.oauthAccount ? left.oauthAccount.emailAddress : null, JSON.stringify(left).includes('vibespaceBeforeSignIn')]; };
   const macs = [onMac(B + '~2', A), onMac(null, A), onMac(B + '~2', B + '~2')];
@@ -465,11 +486,22 @@ console.log('— ⑩ who is told what, and what stays behind');
   const t1 = await its({}), t2 = await its({ mode: 'chat', pick: false }), t3 = await its({ Lm: noTakeBack });
   ok([t1, t2].every((q) => q.held && q.sent && q.takenBack === 1 && !q.left && q.tools) && t3.held && t3.sent && t3.left === true, "with VibeSpace's tools going along, a refused start takes back the conversation's own file it had sent, by one built command; RED (a copy that takes nothing back): the file stays on that machine", { t1, t2, t3 });
   // a look that gave no reading
-  const heard = async (o) => { const out = [], was = console.warn; console.warn = (...a) => { out.push(a.join(' ')); }; try { await asks(c, other, { hostId: 'ssh-q', ...o }); } finally { console.warn = was; } return out; };
+  const heard = async (o, acct = c, plant = other) => { const out = [], was = console.warn; console.warn = (...a) => { out.push(a.join(' ')); }; try { await asks(acct, plant, { hostId: 'ssh-q', ...o }); } finally { console.warn = was; } return out; };
   const j = [await heard({ look: 'no answer' }), await heard({ look: 'no answer', mode: 'chat' }), await heard({ look: 'noise' }), await heard({ look: 'no answer', hostId: 'ssh-r' }), await heard({}), await heard({ look: 'noise' })];
-  const line = (code, m) => `[remote] ${code}: machine ${m}, account ${c.id} — whether another account's sign-in is kept there could not be read, the start went on`;
+  const line = (code, m, id = c.id) => `[remote] ${code}: machine ${m}, account ${id} — whether another account's sign-in is kept there could not be told, the start went on`;
   ok(JSON.stringify(j) === JSON.stringify([[line('held_look_no_answer', 'ssh-q')], [], [line('held_look_no_reading', 'ssh-q')], [line('held_look_no_answer', 'ssh-r')], [], []]),
     'a look that gave no reading leaves ONE journal line for a machine and a code — the code, the machine\'s id and the account\'s, no address and not the fault\'s own words; a look that was read leaves none', j);
+  // a machine whose start file greets, and no login there: nothing to say, and the one line stays for a true one
+  const x = codexAcct(), empty = () => { }, greets = { hostId: 'ssh-g', look: 'glued' }, g = [await heard(greets, c, empty), await heard(greets, x, empty), await heard({ hostId: 'ssh-g', look: 'noise' }, c, empty)], alone = [c, x].map((a) => CREDS[a.backend].heldLook.who('Welcome to this machine\n'));
+  ok(JSON.stringify(g) === JSON.stringify([[], [], [line('held_look_no_reading', 'ssh-g')]]) && alone.every((w) => w === null), "no login in the folder of a machine that greets leaves no line, Claude and Codex, and a later answer that is none still leaves its own; RED (the greeting alone, the answer without the look's own word for it): no reading, so the line was false and spent", { g, alone });
+  // a side that names nobody
+  const nobody = am.createSubscription({ name: 'No name' }); claudeIn(nobody.dir, { login: A, cfg: null });
+  const n = { id: nobody.id, dir: nobody.dir, backend: 'claude', there: (home) => path.join(home, '.vibespace', 'subs', nobody.id) }, noName = (d) => claudeIn(d, { login: B, cfg: null, at: NEW });
+  const mute = MC.load(SSH_REL, anchored(SSH_SRC, "if (!there.none && !(named(a) && named(b))) sayNoLook('held_look_unnamed', h, spawnAccount); ", '', 'the look that says nothing of a side without a name'), 'mute');
+  const thrown = async () => { am._shippedAs = () => { throw new Error('not read'); }; try { return await heard({ hostId: 'ssh-u4' }); } finally { delete am._shippedAs; } };
+  const un = [await heard({ hostId: 'ssh-u1' }, c, noName), await heard({ hostId: 'ssh-u2' }, n), await heard({ hostId: 'ssh-u3' }, x, (d) => file(d, 'auth.json', { auth_mode: 'apikey' }, NEW)), await thrown(), await heard({ hostId: 'ssh-u5' }, n, empty), await heard({ hostId: 'ssh-u6' }, c, (d) => claudeIn(d, { login: A, cfg: A, org: 'org-1', at: NEW })), await heard({ hostId: 'ssh-u7', Lm: mute }, c, noName)];
+  ok(JSON.stringify(un) === JSON.stringify([[line('held_look_unnamed', 'ssh-u1')], [line('held_look_unnamed', 'ssh-u2', n.id)], [line('held_look_unnamed', 'ssh-u3', x.id)], [line('held_look_unnamed', 'ssh-u4')], [], [], []]),
+    "a login there that names nobody, an account here that names nobody, or whose own sign-in could not be read: one line by its own code; none where no login is there, nor where both sides name one address; RED (a copy without it): no trace", un);
   const many = []; new Function('console', `${between(SSH_SRC, 'const LOOKS_SAID = new Set();', 'function sshLadder(c) {', "the look's journal line")}\nfor (let i = 0; i < 2000; i++) sayNoLook('held_look_no_answer', { id: 'm' + i }, { id: 'a' });`)({ warn: (x) => many.push(x) });
   ok(many.length === 500, 'those lines are bounded for the life of the hub', many.length);
   // a login file there that cannot be read is no «no login»
