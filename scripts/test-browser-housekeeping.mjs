@@ -198,7 +198,8 @@ console.log('— ① the trace model, the retention plan, the recording gate, th
       'its stop failed there': { state: 'stopped', stoppedBy: 'user', lastError: 'h1: its stop failed (close --all failed) — the browser may still run there' },
       'it survived the stop there': { state: 'stopped', stoppedBy: 'user', lastError: 'h1: its browser is still running there after the stop (pid 7) — nothing was freed' },
       'its machine was silent at a start of VibeSpace': { state: 'stopped', lastError: 'h1 could not be asked (no answer)' },
-      'whether it runs was not read': { state: 'stopped', lastError: 'h1 could not read whether its browser runs (its browser tool did not answer)' },
+      'whether it runs was not read (2.369.454\'s words, kept on disk)': { state: 'stopped', lastError: 'h1 could not read whether its browser runs (its browser tool did not answer)' },
+      'the answer at a start of VibeSpace was not read (r15371)': { state: 'stopped', lastError: 'whether its browser still runs on h1 could not be read — its next start finds it again if it does' },
       'a Stop left its process standing': { state: 'failed', standing: true, stoppedBy: 'user', lastError: 'daemon pid 7 survived SIGKILL' },
       'a start was refused over it': { state: 'failed', joinRefused: 'no_cdp', lastError: 'h1: its browser runs on this machine and did not state its address' },
     };
@@ -215,6 +216,9 @@ console.log('— ① the trace model, the retention plan, the recording gate, th
     const TS = mutantCopies('hk-may-run', REPO_MR).load('src/browser-trace.js', anchored(src, '    const mayRun = held ? mayRunText(br) : null;', '    const mayRun = null;', 'r15335 red: the record not read'), 'record-not-read');
     const redMay = Object.values(MAY).map((rec) => rowOf(TS, rec));
     ok(redMay.every((r) => r.state === 'held' && /^its browser is stopped/.test(r.why)), 'r15335 RED (the record not read, a copy): each of them reads «its browser is stopped»', redMay.map((r) => r.why).join('\n    '));
+    const TW = mutantCopies('hk-may-run-word', REPO_MR).load('src/browser-trace.js', anchored(src, "'whether its browser still runs', ", '', 'r15396 red: the tenth word not known'), 'tenth-word');
+    const redWord = Object.entries(MAY).filter(([, rec]) => rowOf(TW, rec).mayRun !== true).map(([k]) => k);
+    ok(redWord.length === 1 && /was not read \(r15371\)$/.test(redWord[0]), 'r15396 RED (that word not known, a copy): the record whose machine\'s answer was not read is the one that reads «its browser is stopped»', redWord.join(', '));
     // THE PRESS's OWN ANSWER (the view's function, cut out of its source): the row is patched only by a record that reads stopped and says nothing against it
     const vsrc = read('src/lib/browser-trace-view.js'), at = vsrc.indexOf('  function stoppedNow(id, res) {'), fnText = vsrc.slice(at, vsrc.indexOf('\n  }\n', at) + 5);
     const press = (text, rec) => { const row = { id: HP, live: true, state: 'in-use', held: 1 }; let drawn = 0; new Function('st', 'render', 'mayRunText', `${text}\nreturn stoppedNow;`)({ view: { profiles: [row] } }, () => { drawn++; }, T.mayRunText)(HP, { browser: rec }); return `${row.state}/${row.live}/${drawn}`; };
@@ -226,7 +230,11 @@ console.log('— ① the trace model, the retention plan, the recording gate, th
     // the judge reads the keeper's own sentences: one written anew there with other words is red here
     const code = [read('src/server/browser-keeper.js'), read('src/browser-serve.js')].join('\n').split('\n').filter((l) => !/^\s*(\*|\/\*|\/\/)/.test(l)).map((l) => l.replace(/\s\/\/ .*$/, ''));
     const lost = T.MAY_RUN_WORDS.filter((x) => !code.some((l) => l.includes(x)));
-    ok(T.MAY_RUN_WORDS.length === 9 && lost.length === 0, `r15335: each of the ${T.MAY_RUN_WORDS.length} words the judge looks for stands in a sentence of the keeper or of the machine's op`, lost.join(', '));
+    const KEPT = ['could not read whether'];   // no sentence of today: 2.369.454 wrote it, and a stopped browser's record still says it after the update
+    ok(T.MAY_RUN_WORDS.length === 10 && JSON.stringify(lost) === JSON.stringify(KEPT), `r15335: each of the ${T.MAY_RUN_WORDS.length} words the judge looks for stands in a sentence of the keeper or of the machine's op, or is one 2.369.454 left on disk (${KEPT.join(', ')})`, lost.join(', '));
+    const TK = mutantCopies('hk-kept-word', REPO_MR).load('src/browser-trace.js', anchored(src, "'could not read whether', ", '', 'the kept word dropped'), 'kept-word');
+    const redKept = Object.entries(MAY).filter(([, rec]) => rowOf(TK, rec).mayRun !== true).map(([k]) => k);
+    ok(redKept.length === 1 && /kept on disk/.test(redKept[0]), 'RED (the kept word dropped, a copy): the record 2.369.454 wrote is the one that reads «its browser is stopped»', redKept.join(', '));
   }
   ok(by.Fresh.state === 'recent' && verdictOf(/written 1 min ago — may be in flight \(grace 10 min\)/.test(by.Fresh.why)), 'a directory written inside the grace window is spared WITH its age');
   ok(by.Old.state === 'stale' && gateOf(/unused for 40 d/.test(by.Old.why)) && verdictOf(/never deleted by itself/.test(by.Old.why)), 'a stale row is listed, never deleted by itself');
