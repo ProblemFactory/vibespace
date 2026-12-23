@@ -16,7 +16,7 @@
 // act on every conversation here, including yours); a click opens the reach dialog (the same store write the first-use
 // card makes — POST /api/automation/grants/:id/reach); 授权给… picks the reach of the grants it adds.
 // Lane key-folder-picker-all (the owner 2026-10-21: 「这个不能选"所有路径"嘛？或者至少"所有子文件夹"吧。」 and 「我之前授权给你的 key 似乎
-// 没法改变"能做什么"」): 编辑… on every key changes its verbs (the mint's checkboxes) and — while 开一个对话 is ticked — its
+// 没法改变"能做什么"」): 编辑… on every key changes its verbs (the mint's checkboxes) and — while 开一个对话 or 恢复一个对话 is ticked — its
 // limits, through the mint's own rules (POST …/keys/:id/edit); the folders offer 「所有路径」 (exactly `['/']`, red-tinted)
 // or 「只有这些文件夹（含子文件夹）」 (the browser), and every folder says it covers its subfolders.
 // Lane key-grant-everyone (the owner 2026-10-26: 「Vault 里的自动化 key 没有办法保存给整个 vibespace 这个权限」): 授权给… offers ALL
@@ -193,7 +193,7 @@ function limitsEditor(initial, data, now = null) {
   const permBoxes = choiceRows(ch.permissionModes, L.permissionModes).map((r) => { const p = limitPick(r.value, pickWord(r, now, ch) + whose(r), (L.permissionModes || []).includes(r.value)); if (r.value === 'default' && now) { p.node.title = nowTitle(now); p.node.dataset.now = now.mode; } permList.append(p.node); return p.cb; });
   const permPart = el('div', 'vw-ak-permpart');   // (alone on the page while the key resumes and does not open: limitsFollowOpen)
   permPart.append(el('div', 'vw-ak-sec', t('Permission modes')), permList,
-    el('div', 'vw-ak-hint', t("A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode it ran in, if that mode is ticked here.")));
+    el('div', 'vw-ak-hint', t("A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode you saved for it, else in the one it ran in, if that mode is ticked here.")));
   box.append(permPart);
   // MODELS — any, or chips: the harness tables' models + another id typed in
   const modelAny = limitPick('any', t('Any model'), L.models === 'any', 'vw-ak-pick vw-ak-model-any');
@@ -248,7 +248,7 @@ function limitsFollowOpen(boxes, limWrap) {
   syncLim();
 }
 
-/** 编辑… (lane key-folder-picker-all): a minted key's verbs and — while 开一个对话 is ticked — its limits (a key minted before
+/** 编辑… (lane key-folder-picker-all): a minted key's verbs and — while 开一个对话 is ticked — its limits (limitsFollowOpen; a key minted before
  *  limits gets its FIRST ones here). Nothing changes until 保存; the key's value never changes; a verb added rides the
  *  key's grants (the hint says so — no new first-use card); a verb taken away is refused from its next call. */
 export function showEditDialog(key, data, { refresh } = {}) {
@@ -496,6 +496,10 @@ export function automationExtras(row, data, { refresh } = {}) {
       limitsParts(key.limits, data).forEach((p, i) => { if (i) line.append(el('span', 'vw-ak-sep', ' · ')); line.append(p); });
       if (key.limits.cwdRoots.includes(ALL_PATHS)) { const fl = line.firstChild; fl.classList.add('vw-ak-allpaths'); fl.title = t('Any folder on this VibeSpace, including your home'); }   // 「所有路径」 red-tinted
     }
+    box.append(line);
+  } else if (key.scopes.includes(RESUME_VERB)) {   // round 567 (1): a key that resumes and does not open is judged by its permission modes alone, so its row says them (as its form does)
+    const line = el('div', 'vw-ak-limits-line');
+    line.append(...limitsParts(key.limits, data).filter((p) => p.dataset.field === 'permissionModes'));
     box.append(line);
   }
   if (fold) box.append(fold);
@@ -785,8 +789,8 @@ export function showGrantPicker(key, data, { refresh } = {}) {
   body.parentNode.append(f);
 }
 
-/** 铸造…: a name + the verbs it may do (the closed table; a billed verb says so) + — when it may open conversations — the
- *  limits of what they may use (lane automation-open-limits). The value is sealed and never shown here. */
+/** 铸造…: a name + the verbs it may do (the closed table; a billed verb says so) + — when it may open or resume conversations — the
+ *  limits of what they may use (lane automation-open-limits; limitsFollowOpen). The value is sealed and never shown here. */
 export function showMintDialog({ refresh, data = null } = {}) {
   // lane dialog-unsaved-guard: a name typed or a verb ticked and not minted ⇒ ✕ / Esc / the backdrop asks (Mint / Discard /
   // Keep editing); Discard clears what was typed from the page
@@ -799,7 +803,7 @@ export function showMintDialog({ refresh, data = null } = {}) {
   body.append(name, el('div', 'vw-ak-sec', t('What it may do')));
   const { node: verbs, boxes } = verbPicks([]);
   body.append(verbs);
-  // the limits — shown while 开一个对话 is ticked (absent, never greyed, otherwise)
+  // the limits — shown while 开一个对话 is ticked, their permission modes alone while only 恢复一个对话 is (absent, never greyed, otherwise)
   const ed = limitsEditor(null, data, ((data && data.limitChoices) || {}).permissionNow || null);   // q-049 M2: a fresh key — the hub's own folder
   const limWrap = el('div', 'vw-ak-limwrap');
   limWrap.append(el('div', 'vw-ak-sec', t('What the conversations it opens may use')), ed.node);

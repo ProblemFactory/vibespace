@@ -1243,7 +1243,11 @@ async function askRows(op, payload) {
     return r && !r.none ? r : null;
   } catch { return null; }
 }
-async function sessionRow(sessionKey) {
+const sessionRow = async (sessionKey) => (await sessionRowAsked(sessionKey)).row;
+/** …and whether the list ANSWERED (a resume by a key tells «not listed» from «no answer in time»: round 567) → { answered, row }. «No row» is an answer only of a list read
+ *  just now: while discovery is paused, or where the fresh read below did not end in time or failed, the older list's silence says nothing of a newer conversation */
+async function sessionRowAsked(sessionKey) {
+  const from = Date.now() - (_sweepTest.cacheTtlMs ?? 4500), isNew = () => { const f = _sweepFailsOf ? _sweepFailsOf() : null; return !!f && (f.builtAt || 0) >= from; };
   let r = await askRows('sessionsLookup', { sessionKey });
   // the chain's -cure (b): a key the last sweep did not see may be NEWER than that sweep (a hub no page polls): ONE fresh sweep —
   // bounded by LOOKUP_MS, never while discovery is paused, never when the last sweep is younger than the cache — then ask again
@@ -1255,7 +1259,7 @@ async function sessionRow(sessionKey) {
     if (t) clearTimeout(t);
     r = await askRows('sessionsLookup', { sessionKey });
   }
-  return (r && r.row) || null;
+  return { answered: !!r && (!!r.row || isNew()), row: (r && r.row) || null };
 }
 async function sessionRows(fields = []) { const r = await askRows('sessionsRows', { fields }); return (r && r.rows) || []; }
 /** THE ACCOUNT A RESUME THAT STATES NONE GOES TO (lane dead-socket-keeps-chat-meta r2 — src/ws-create.js's ONE seam, so
@@ -1412,4 +1416,4 @@ async function boundElsewhereOf(backend, id, accountId, opts = {}) {
 /** B-a5a4 (1): a resume whose stored account is gone → {refuse} for an account-bound harness, else null (degrade, said). */
 const acctGoneOf = (backend) => (accountBoundOf(backend) ? { refuse: ACCT_GONE_BOUND } : null);
 
-module.exports = { heldTitleOf, holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptRow: (key) => keptRowOf(key), keptWarm, _noteSweepFacts: noteSweepFacts, _noteSweepReply: noteSweepReply, _keptFactsEtag: keptFactsEtag, warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };
+module.exports = { heldTitleOf, holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRowAsked, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptRow: (key) => keptRowOf(key), keptWarm, _noteSweepFacts: noteSweepFacts, _noteSweepReply: noteSweepReply, _keptFactsEtag: keptFactsEtag, warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };

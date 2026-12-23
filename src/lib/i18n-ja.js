@@ -12828,7 +12828,7 @@ export default {
   "The key's folders: {roots} (with their subfolders).": "このキーのフォルダー：{roots}（サブフォルダーを含む）。", // lane key-folder-picker-all
   "Audit…": "監査ログ…", // lane automation-open-limits
   "What the conversations it opens may use": "開く会話が使えるもの", // lane automation-open-limits
-  "A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode it ran in, if that mode is ticked here.": "どのモードでも、フォルダー自身の許可ルールとフックはそのまま有効です。すべてを許可している場合、会話は何も確認しません。このキーが再開する会話は、実行していたモードがここで選ばれていれば、そのモードで始まります。", // lane bl-design (r16199)
+  "A folder's own allow rules and hooks still apply in every mode: where they allow everything, a conversation asks nothing. A conversation this key resumes starts in the mode you saved for it, else in the one it ran in, if that mode is ticked here.": "どのモードでも、フォルダー自身の許可ルールとフックはそのまま有効です。すべてを許可している場合、会話は何も確認しません。このキーが再開する会話は、あなたがその会話に保存したモード、なければ実行していたモードで始まります。そのモードがここで選ばれている場合に限ります。", // lane bl-design (r16199)
   "waiting for the relay admin to register it": "リレー管理者の登録待ち", // lane relay-token-per-instance
   "the relay holds another token — send the registration line again": "リレーには別のトークンが登録されています — 登録行をもう一度送ってください", // lane relay-token-per-instance
   "the relay revoked it — mint a new token": "リレーが取り消しました — 新しいトークンを発行してください", // lane relay-token-per-instance
@@ -13291,6 +13291,8 @@ export default {
   "The calling conversation is not running any more — nothing to do": "呼び出した会話はもう動いていません——対応は不要です", // lane vault-key-row-compact
   "Nobody answered its card in 60 s — answer the card next time, or grant the key in the Vault window": "カードに 60 秒以内の回答がありませんでした——次回はカードに答えるか、保管庫ウィンドウでこのキーを許可してください", // lane vault-key-row-compact
   "{target} still has open For-you asks — answer its cards, or let the caller pass --resolve-asks": "{target} にはまだ未回答の「あなた宛て」の質問があります——先にそのカードに答えるか、呼び出し側に --resolve-asks を付けさせてください", // lane vault-key-row-compact
+  "{target} would come back in the permission mode “{mode}”, which the key does not allow — tick it with Edit… on the key's row in the Vault window, or resume the conversation from its own window": "{target} は権限モード「{mode}」で再開されますが、このキーはそのモードを許可していません——保管庫ウィンドウのキーの行の「編集…」で選ぶか、その会話のウィンドウから再開してください", // lane bl-design (r16227)
+  "{target} cannot come back in a permission mode the key allows — resume the conversation from its own window": "このキーが許可する権限モードでは {target} を再開できません——その会話のウィンドウから再開してください", // lane bl-design (r16227)
   "The key did not open {target} and its grant reaches only what it opened — widen the reach on the key's row in the Vault window (这些岗位的会话 / 整个 VibeSpace)": "このキーは {target} を開いておらず、許可の対象範囲は自分が開いた会話だけです——保管庫ウィンドウのキーの行で対象範囲を広げてください（这些岗位的会话 / 整个 VibeSpace）", // lane vault-key-row-compact
   "{target} is not in the Task Groups the grant reaches — widen the reach on the key's row in the Vault window (整个 VibeSpace)": "{target} は許可の対象タスクグループにありません——保管庫ウィンドウのキーの行で対象範囲を広げてください（整个 VibeSpace）", // lane vault-key-row-compact
   "No key is granted to the calling conversation — grant one to it in the Vault window (授权给…), or answer the card next time": "呼び出し元の会話に許可されたキーがありません——保管庫ウィンドウでその会話に許可する（授权给…）か、次回カードに答えてください", // lane vault-key-row-compact

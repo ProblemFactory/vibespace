@@ -235,7 +235,7 @@ else {
 }
 console.log('⑦ the readers on the loop ask the worker');
 const one = await R.sessionRow(`claude:${sids[3]}`), some = await R.sessionRows(['sessionId', 'name']);
-ok(one && one.sessionId === sids[3] && one.sessionKey === `claude:${sids[3]}` && (await R.sessionRow('claude:no-such-row')) === null, `one row by its key (a For-you reply's reopen): ${one && one.sessionKey}; an unknown key ⇒ null`);
+ok(one && one.sessionId === sids[3] && one.sessionKey === `claude:${sids[3]}` && (await R.sessionRow('claude:no-such-row')) === null && JSON.stringify(await R.sessionRowAsked('claude:no-such-row')) === '{"answered":true,"row":null}', `one row by its key (a For-you reply's reopen): ${one && one.sessionKey}; an unknown key ⇒ null`);
 ok(Array.isArray(some) && some.length === nowRows.length && some.every((r) => Object.keys(r).every((k) => k === 'sessionId' || k === 'name')), `the compact list (the search backfill): ${some.length} rows cut to their two fields`);
 const st = R.sweepStats();
 ok(st && st.road === 'worker' && st.rows === nowRows.length && Number.isFinite(st.ms), `the sweep's own cost is kept: ${st && st.ms} ms for ${st && st.rows} rows, by the ${st && st.road}`);
@@ -617,6 +617,11 @@ console.log('⑫ the chain\'s -cure (主开发 12:08Z): no walk on the loop afte
   const RFRESH = fresh(routeSrc.replace(FRESH, 'if (false && r && !r.row && _warmSweep && '), 'cure-newer-red');
   const n4 = await newer(MAIN), n4r = await newer(RFRESH);
   ok(routeSrc.split(FRESH).length === 2 && n4 === true && n4r === false, `(b) a reopen of a conversation newer than the last sweep finds its row after ONE fresh sweep (${n4}); RED the last sweep alone (${n4r})`);
+  // …and what a list says of an id it does NOT have: an answer where it was read just now; the older list's silence, while discovery is paused, is none (the round of the cure of a key's resume)
+  const ISNEW = 'answered: !!r && (!!r.row || isNew()),', RNEW = fresh(routeSrc.replace(ISNEW, 'answered: !!r,'), 'cure-old-list-answers');
+  const silent = async (Mod) => { await good(Mod, { cacheTtlMs: 0 }); const tb = Date.now(); await settle(() => Date.now() - tb > 5); const ask = async (id) => { const x = await Mod.sessionRowAsked(`claude:${id}`); return `${x.answered} ${!!x.row}`; }; let held = []; PAUSE = true; try { held = [await ask(uuid()), await ask(sids[3])]; } finally { PAUSE = false; } return [...held, await ask(uuid())].join(', '); };
+  const s4 = await silent(MAIN), s4r = await silent(RNEW);
+  ok(routeSrc.split(ISNEW).length === 2 && s4 === 'false false, true true, true false' && s4r === 'true false, true true, true false', `an id the older list does not have, asked while no fresh one can be read: «not answered», never «not listed» (${s4}); RED the old list's silence taken for an answer (${s4r})`);
   // (c) the -cure's read (S7): a hub whose sweeps keep failing with NO list yet — its worker answers a lookup «no sweep held», each
   // sweep fails — a second For-you reopen inside the cache's spacing starts NO second sweep (spaced by the last ATTEMPT, good or
   // failed); RED: the lookup's sweep unspaced (3e6ed72ed's askRows)
@@ -629,14 +634,14 @@ console.log('⑫ the chain\'s -cure (主开发 12:08Z): no walk on the loop afte
     P.call = (op, ...x) => { if (op === 'sessionsSweep') sweeps++; return call0(op, ...x); };
     const t0 = Date.now(); const a = await Mod.sessionRow(`claude:${uuid()}`); const first = Date.now() - t0;
     const ended = await settle(() => sweeps === 1);   // the first attempt was posted (and failed: the lookup waited it out)
-    const b = await Mod.sessionRow(`claude:${uuid()}`);
+    const bAsked = await Mod.sessionRowAsked(`claude:${uuid()}`), b = bAsked.row;   // (its answer beside it: no list held is «not answered», never «not listed»)
     try { Mod.closeSweepPool(); } catch { }
-    return { sweeps, a, b, first, ended };
+    return { sweeps, a, b, first, ended, answered: bAsked.answered };
   };
   const sp = await reopens(routeSrc, 'cure2-spaced'), spRed = await reopens(routeSrc.replace(SPACE, () => '      if (false) return null;'), 'cure2-unspaced');
-  ok(routeSrc.split(SPACE).length === 2 && sp.ended && spRed.ended && sp.sweeps === 1 && sp.a === null && sp.b === null && spRed.sweeps === 2,
+  ok(routeSrc.split(SPACE).length === 2 && sp.ended && spRed.ended && sp.sweeps === 1 && sp.a === null && sp.b === null && sp.answered === false && spRed.sweeps === 2,
     `(c) sweeps that keep failing with no list yet: two reopens inside the spacing start ONE sweep (${sp.sweeps}; each answered by locate()); RED the lookup's sweep unspaced: ${spRed.sweeps}`, { sp, spRed });
-  for (const Mod of [MAIN, RSAID, RFRESH]) { try { Mod.closeSweepPool(); } catch { } }
+  for (const Mod of [MAIN, RSAID, RFRESH, RNEW]) { try { Mod.closeSweepPool(); } catch { } }
 }
 RF.closeSweepPool();
 

@@ -854,6 +854,11 @@ try {
     check('…its first 保存 sets them: the chip gives way to the limits line', firstSet === `文件夹: ${CWD} 及子文件夹 · 账号: 任何 · 权限模式: CLI 自己的设置 · 模型: 任何 · 模式: 聊天`, firstSet);
   }
 
+  // round 567 (1): a key that resumes and does not open is judged by its permission modes alone, so its row says them and nothing else of the limits
+  const resumer = await api('POST', '/api/automation/keys', { name: 'Resumer', scopes: ['conversations.resume'], limits: { cwdRoots: [], accounts: [], permissionModes: ['default', 'plan'], models: 'any', modes: ['chat'] } });
+  const resumerLine = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Resumer'); return r && r.querySelector('.vw-ak-limits-line') ? { fields: [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.dataset.field).join(), text: r.querySelector('.vw-ak-limits-line').textContent } : null; })()`, 10000);
+  check('a key that only resumes: its row shows the permission modes it is judged by, alone', gateOf(resumer) && resumer.status < 300 && !!resumerLine && resumerLine.fields === 'permissionModes' && resumerLine.text.startsWith('权限模式: CLI 自己的设置, '), { status: resumer && resumer.status, resumerLine });
+
   console.log('⑩ the words in Japanese');
   await evalJs(`(() => { localStorage.setItem('vibespace.lang', 'ja'); return true; })()`);
   await load();

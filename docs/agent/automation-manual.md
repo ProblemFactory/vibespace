@@ -139,8 +139,9 @@ vibespace-api conversations propose <target>[,<target>…] --why "…"   propose
   then `  this key's limits: folders /var/tmp/lanes (with subfolders) · accounts pool-… · permission modes default, bypassPermissions · models any · modes chat` (exit 1).
 
 **Resuming an ended conversation.** `conversations resume <target>` starts an ended conversation again, the way a person's
-Resume press does: the same conversation, with its own saved settings, in the permission mode it ran in and without
-the instance's extra arguments. Nothing is sent into it and nothing is billed: it waits
+Resume press does: the same conversation, with its own saved settings, without the instance's extra arguments. It starts in
+the permission mode a person saved for it, else in the one it ran in, else (its record does not say) in its folder's own
+setting, read then; that mode must be one of the key's. Nothing is sent into it and nothing is billed: it waits
 for its next message. The background tasks it had started ended with its process, and the resume does not restart them (the
 answer's `note` says so).
 
@@ -149,6 +150,8 @@ answer's `note` says so).
 - `link` (`vibespace://conversation/<key>`) opens the conversation on the person's page: put it in a message to the person when
   they should look at it.
 - `already: true`: a person (or another page) resumed it at the same moment. It is live; your call started nothing more.
+- `joined: true`: another asker's start of it stood in the line already, and yours joined that one. It runs in the mode that
+  start was given, which the answer does not tell.
 - The line paces the resumes NOBODY PRESSED (yours, and other agents'); a person's own resumes never wait on it. At most two
   start at a time. A later one answers at once with `queued: true`, its `position` and `next`: `conversations status <key>`
   answers once it runs. Asking again keeps its place (it never starts twice); once it runs, the answer is `not_ended`.
@@ -165,10 +168,15 @@ answer's `note` says so).
   - `queue_kept`, `queue_unknown`: messages still wait in its thread's queue (codex) — or its record does not say the queue was
     read — and a resume could run them.
   - `timer_marked`: reserved for a CLI timer mark; nothing writes that mark yet.
-  - `permission_not_allowed`: the permission mode it ran in is not one of the key's (the user adds it: the Vault window's
-    Edit…); or its record does not say which it was and its folder's own setting is outside the key's list or cannot be read,
-    or its harness has none that can be named; or a sandbox or an approval was picked for it by hand, which goes over every
-    mode. The user can then resume it from its window.
+  - `permission_not_allowed`: the mode it would start in is not one of the key's: the refusal names it, and says where the user
+    adds it (Edit… on the key's row in the Vault window; a notice in For you tells the user the same). A mode that window does
+    not offer is refused without that way. Or which mode it ran in is not
+    known: its record does not say, and its folder's own setting cannot be read, or its harness has none that can be named. Or
+    a sandbox or an approval was picked for it by hand, which goes over every mode (refused even where the pick is the
+    stricter one). The user can always resume it from its window.
+    An OpenCode conversation reports the mode `build` once it runs: a key that allows only the CLI's own setting can open one,
+    and cannot resume it until the user ticks `build`.
+  - `store_unread`: the conversation list, or the settings saved for it, did not answer. Ask again in a moment.
   - `resume_failed`: the start itself failed; the answer gives the reason (a signed-out account, no transcript here, …).
   - After each of these refusals a person can still resume it from its window.
 

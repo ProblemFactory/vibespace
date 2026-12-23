@@ -294,8 +294,8 @@ function wireVaultHooks({ vault, auth = null, wss = null, hostTokens = null, plu
 
 // THE VAULT WINDOW'S 「需要你」 (lane vault-window-v2, design q-047 §3.4) — the band at the window's top is the For-you list's
 // own items of origin 'vault' (filtered — never a second queue). Two producers file them here:
-//   · useFailed({ entry, name, code, who, verb, target, why, reach }) — a use door refused a caller by a cause the owner can act on
-//     (locked / not granted / expired / the target's open asks — PURE useFailVerdict): ONE notice per key × VERB × REASON per
+//   · useFailed({ entry, name, code, who, verb, target, why, reach, missing }) — a use door refused a caller by a cause the owner can act on
+//     (locked / not granted / expired / the target's open asks / a resume's permission mode — PURE useFailVerdict): ONE notice per key × VERB × REASON per
 //     hour (lane conversations-archive-verb: the notice says which verb, on what, why, and where to fix it); while it is open
 //     each later failure of the hour updates its count; once answered, the hour's later failures are counted, never re-filed
 //   · keysRevoked({ names }) — r5832 (3): automation keys a load revoked because their values were gone from the vault (no person
@@ -313,17 +313,17 @@ function createVaultAttention({ userTodos = null, now = () => Date.now(), log = 
     text: words.english || fillKey(words.text), detail: words.detail.map(fillKey).join('\n'), i18n: { text: words.text, detail: words.detail }, action,   // lane vault-key-row-compact: a use failure's dedupe text = its head + its cause
   });
   /** → the item filed / updated, or null (no cause the owner is told about, a merged failure, no store). */
-  function useFailed({ entry = null, name = null, code, who = null, verb = null, target = null, why = null, reach = null } = {}) {   // `why` = the door's own words (audited; the card says the owner's); `reach` = the grant's reach a refusal names (lane key-instance-scope)
+  function useFailed({ entry = null, name = null, code, who = null, verb = null, target = null, why = null, reach = null, missing = null } = {}) {   // `why` = the door's own words (audited; the card says the owner's); `reach` = the grant's reach a refusal names (lane key-instance-scope); `missing` = { mode, label }, the permission mode a resume lacked, in the words of the form that offers it (label null: it offers none, so the notice names no tick)
     if (!userTodos) return null;
-    const entryKey = String(entry || 'apikey:*').slice(0, 200);
-    const key = `${entryKey}|${String(verb || 'use').slice(0, 40)}|${String(code || '').slice(0, 40)}`;
+    const entryKey = String(entry || 'apikey:*').slice(0, 200), mode = missing && missing.mode && missing.label ? String(missing.mode).slice(0, 80) : null;
+    const key = `${entryKey}|${String(verb || 'use').slice(0, 40)}|${String(code || '').slice(0, 40)}${mode ? `|${mode}` : ''}`;   // (another mode is another reason: each is a tick of its own)
     const prev = hours.get(key) || null;
-    const v = VI.useFailVerdict(prev && prev.next, { code, at: now(), who, target });
+    const v = VI.useFailVerdict(prev && prev.next, { code, at: now(), who, target, verb });
     if (!v.counted) return null;
     const open = prev && !v.fresh && prev.itemId ? userTodos.get(prev.itemId) : null;
     if (!v.fresh && !(open && open.status === 'open')) { hours.set(key, { next: v.next, itemId: prev && prev.itemId }); return null; }   // answered inside the hour: counted, never re-filed
     try {
-      const it = file(VI.useFailCard({ name, verb, verbLabel: verbLabelOf(verb), target, code, reach, who, next: v.next }), { type: 'vault-use-failed', entry: entryKey, verb: verb || null, code: code || null });
+      const it = file(VI.useFailCard({ name, verb, verbLabel: verbLabelOf(verb), target, code, reach, who, mode: mode ? String(missing.label) : null, next: v.next }), { type: 'vault-use-failed', entry: entryKey, verb: verb || null, code: code || null });
       hours.set(key, { next: v.next, itemId: it && it.id });
       while (hours.size > 256) hours.delete(hours.keys().next().value);
       return it;

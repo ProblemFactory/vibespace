@@ -165,7 +165,7 @@ function specTables() {
     const vals = (r) => (r && Array.isArray(r.options) ? r.options.map((o) => o && o.value).filter((x) => typeof x === 'string' && x) : []);
     const m = via('model'), e = via('effort'), p = via('permissionMode');
     const ui = (() => { try { const u = require('../harnesses').get(id)?.ui; return u ? { effortLevels: u.effortLevels === undefined ? undefined : u.effortLevels, modelEffort: u.modelEffort || null } : null; } catch { return null; } })();   // the model / effort verdict's facts (lane lg-providers, r5749)
-    byBackend[id] = { models: vals(m), modelFree: !m || !!m.combobox, efforts: vals(e), effortFree: !!(e && e.combobox), permissionModes: vals(p), permissionBuiltIn: (p && p.apply.builtIn) || null, ui };
+    byBackend[id] = { models: vals(m), modelFree: !m || !!m.combobox, efforts: vals(e), effortFree: !!(e && e.combobox), permissionModes: vals(p), permissionBuiltIn: (p && p.apply.builtIn) || null, permissionBuiltInAlso: (p && p.apply.builtInAlso) || null, ui };
     // 主开发 r14916: A HARNESS WHOSE LEVELS ITS CLI STATES PER MODEL (ui.effortLevels 'model-catalog': codex) — the open spec READS them
     // from the one source the menus read (catalogLevels, below), never the spawn row's static list: a level the CLI added opens
     if (ui && ui.effortLevels === 'model-catalog') byBackend[id].effortsOf = (model) => catalogLevels(id, ui, model);
@@ -188,6 +188,12 @@ function openDefaults(backend, { accounts = null, harnessSetting = null, harness
   let model = null;
   try { model = typeof harnessDeclares === 'function' && harnessDeclares(backend, 'defaultModel') ? String(harnessSetting(backend, 'defaultModel') ?? '') || null : null; } catch { model = null; }
   return { accountId: (field && typeof st[field] === 'string' && st[field]) || null, model };
+}
+/** A permission mode in the words of the limits form, where a person ticks it: a t() key — the form's own row for it (one row a mode, in the words of the first harness that has
+ *  it: src/lib/vault-automation.js choiceRows). null = the form does not offer that mode, so no tick cures its lack (Claude's «dontAsk») */
+function modeLabelOf(mode) {
+  if (mode === require('../automation-keys.js').HARNESS_DEFAULT) return 'The CLI\'s own setting';   // ui-words: a t() key, the form's word for it (src/lib/vault-automation.js choiceWord; zh / ja rows exist)
+  try { const row = limitChoices().permissionModes.find((r) => r.value === mode); return row ? row.label || mode : null; } catch { return null; }
 }
 /** The Vault window's limit pickers (lane automation-open-limits): every registered harness's permission modes and models
  *  from its spawn rows (`default` = the row's empty option: the harness's own — the open names none), and the accounts
@@ -630,8 +636,9 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // the manager design's piece 4 (conversations.resume): the hub's one line of resumes nobody pressed (src/server/resume-line.js), an
   // ended conversation's kept facts ({goal, timerMark, mode, cwd, hostId}), the archived list, its harness's row (src/resume-line.js
   // harnessRowOf: {resumeContinues, headless}), and the desktop of the row that shows it (or null — the hub never picks one). `listedRow(key)` = its row in the
-  // conversation list ({cwd, host}, the one the reopen starts it from), asked where no kept record names its folder
-  resumeLine = null, resumeFactsOf = () => null, listedRow = async () => null, isArchived = () => false, resumeRowOf = () => ({ resumeContinues: 'unread', headless: false }), rowDesktopOf = () => null, proposals = null, browsers = null } = {}) {
+  // conversation list ({ answered, row: {cwd, host} | null }, the one the reopen starts it from), asked where no kept record names its folder;
+  // `savedModeOf(key)` = the permission mode a person saved for its next start, or null
+  resumeLine = null, resumeFactsOf = () => null, listedRow = async () => ({ answered: true, row: null }), savedModeOf = () => null, isArchived = () => false, resumeRowOf = () => ({ resumeContinues: 'unread', headless: false }), rowDesktopOf = () => null, proposals = null, browsers = null } = {}) {
   const O = () => ops || sharedOps;
   const idOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
   const keyOf = (s) => { const cid = idOf(s); return cid ? `${(s && s.backend) || 'claude'}:${cid}` : null; };
@@ -837,7 +844,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     // (its declared row) — a goal the record cannot speak for (src/resume-line.js resumeVerdict). Not conversations.open: the
     // open spec stays closed.
     'conversations.resume': async (args, ctx) => {
-      const { reach } = ctx;
+      const { reach } = ctx, NO_SUCH = 'no conversation by that id — live, or ended on this machine';
       const note = 'background tasks it had started ended with its process, and the resume does not restart them; nothing was sent to it';
       const hit = findSession(args.target);
       if (hit) {   // NOT ENDED: refused by name (a resume that RACED a person's press answers `already` below — inbox-reopen's road)
@@ -848,7 +855,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         return { ok: false, code: 'not_ended', why: 'there is nothing to resume — message it instead (its link is in this answer)', noticeName: idOf(s) || id, sessionKey: key, sessionId: id, link: key ? `vibespace://conversation/${key}` : null };
       }
       let d = null; try { d = deadOf(args.target); } catch { d = null; }
-      if (!d || !d.conversationId) return { ok: false, code: 'not_found', why: 'no conversation by that id — live, or ended on this machine', noticeName: args.target || null };
+      if (!d || !d.conversationId) return { ok: false, code: 'not_found', why: NO_SUCH, noticeName: args.target || null };
       const label = d.name || args.target;
       const v = reach(targetOf({ conversationId: d.conversationId, webuiId: null, groups: Array.isArray(d.groups) ? d.groups : [], ...require('./groups-hold.js').fact() }, d.inherited !== undefined ? d.inherited : lineageOfIds(Array.isArray(d.groups) ? d.groups : [])));   // the hold's fact: an ended record's groups are read from the held store too   // lane lg-group-parents (restack 415): + the lineage the wiring read with the record (endedKeyOf — as the archive's)
       if (!v || !v.ok) return { ok: false, code: (v && v.code) || 'not_granted', why: (v && v.why) || 'the key does not reach that conversation', noticeName: label, ...(v && v.reach ? { reach: v.reach } : {}) };
@@ -865,17 +872,20 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       // it the reopen took the gear's or the instance's setting, normally none, and the CLI its folder's: a key for the built-in mode alone ended its own
       // conversation, resumed it, and had one that skips every question
       let at = { cwd: (facts && facts.cwd) || null, hostId: (facts && facts.hostId) || null };   // (no kept record: an old conversation, known by its transcript alone — its folder is the list's)
-      if (!at.cwd) { try { const l = await listedRow(d.sessionKey); if (l) at = { cwd: l.cwd || null, hostId: at.hostId || l.hostId || l.host || null }; } catch { /* not listed: its folder is not known, and the judge says so */ } }
-      const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, ranIn: facts && typeof facts.permission === 'string' ? facts.permission : null, builtIn: (specTables().byBackend[backend] || {}).permissionBuiltIn || null, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
-      if (!mode || !mode.ok) return { ok: false, code: (mode && mode.code) || 'permission_not_allowed', why: (mode && mode.why) || 'its permission mode could not be judged', ...(mode && mode.field ? { field: mode.field } : {}), noticeName: label };
+      let folderLate = false;   // (a list that did not answer is «ask again», never «not known»)
+      if (!at.cwd) { try { const l = await listedRow(d.sessionKey); folderLate = !l || l.answered !== true; if (l && l.row) at = { cwd: l.row.cwd || null, hostId: at.hostId || l.row.hostId || l.row.host || null }; else if (!folderLate && facts && facts.kept === false) return { ok: false, code: 'not_found', why: NO_SUCH, noticeName: args.target || null }; } catch { folderLate = true; } }   // (no record and no row: deadOf answers for any id, a mistyped one too — nothing the owner could do about its mode)
+      let saved = null; try { saved = savedModeOf(d.sessionKey) || null; } catch (e) { return { ok: false, code: 'store_unread', why: `the settings a person saved for it could not be read (${String((e && e.message) || e).slice(0, 160)}); ask again once they are`, noticeName: label }; }
+      const own = specTables().byBackend[backend] || {};
+      const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, ranIn: facts && typeof facts.permission === 'string' ? facts.permission : null, saved, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, offered: (m) => modeLabelOf(m) !== null, folderLate, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
+      if (!mode || !mode.ok) return { ok: false, code: (mode && mode.code) || 'permission_not_allowed', why: (mode && mode.why) || 'its permission mode could not be judged', ...(mode && mode.field ? { field: mode.field } : {}), ...(mode && mode.missing ? { missing: { mode: mode.missing, label: modeLabelOf(mode.missing) } } : {}), noticeName: label };
       const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: `automation:${ctx.keyId}`, judged: { permission: mode.mode || null } } });
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this key's resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
       const base = { target: d.conversationId, sessionKey: d.sessionKey, link: `vibespace://conversation/${d.sessionKey}`, desktop: (() => { try { return rowDesktopOf(d.sessionKey) || null; } catch { return null; } })(), note };
-      const ran = mode.mode && !q.joined ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here)
+      const ran = q.joined ? { joined: true } : mode.mode ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here — and said so)
       if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...ran, ...base };
       const r = await q.result;
       if (!r || !r.ok) return { ok: false, code: r && r.code === 'permission_not_allowed' ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
-      return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true } : ran), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
+      return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true, ...(q.joined ? { joined: true } : {}) } : ran), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
     },
     // B-2083 unit A (主开发 r5167 / r5180): set or clear the target's POOL PIN through the person's pin road's ONE writer (the `pin` its
     // owner hands over — pinConversation). A member of the target's own pool is judged first by the MONEY LAW (PURE pinMoneyVerdict

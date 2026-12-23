@@ -857,25 +857,33 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (!pv.ok) return named(pv.code, `${pv.why}${on}`, { field: pv.field, limits: k.limits, resolved: { mode: pv.resolved.mode, layer: pv.resolved.layer || null } });
     return { ok: true, mode: pv.resolved ? pv.mode : null };
   }
-  /** THE MODE A KEY'S RESUME BRINGS A CONVERSATION BACK IN (round 561, 主开发 r16199 M1), judged by the key's list as its opening is: the mode it RAN in, as its
-   *  kept record says it (`ranIn`), else its folder's own setting, read anew. → { ok: true, mode } (null: another harness's own) | a named refusal: a mode
-   *  outside the list, or one nobody can tell (no record, a folder on another machine). The start names it, so what is judged is what runs.
-   *  `ranIn`: '' = the record says it ran with none named; null = the record says nothing of it. `builtIn`: the harness's word for its own mode, null = it has none */
-  async function reopenMode(k, { backend = 'claude', ranIn = null, builtIn = null, cwd = null, hostId = null } = {}) {
+  /** THE MODE A KEY'S RESUME BRINGS A CONVERSATION BACK IN (round 561, 主开发 r16199 M1), judged by the key's list as its opening is: the mode a person SAVED for its
+   *  next start (`saved`: their own resume starts in it; no time is kept with the pick, so any pick counts), else the mode it RAN in, as its kept record says it
+   *  (`ranIn`), else its folder's own setting, read anew. → { ok: true, mode } (null: another harness's own) | a named refusal: a mode outside the list
+   *  (`missing`: that mode; ticking it cures the refusal), or one nobody can tell (no record, a folder on another machine). The start names it, so what is judged is what runs.
+   *  `ranIn`: '' = the record says it ran with none named; null = the record says nothing of it. `builtIn`: the harness's word for its own mode, null = it has none;
+   *  `builtInAlso`: its program's other word for it. `offered(mode)`: does the limits form offer it (one it does not is named, and no tick is promised). `folderLate`: the conversation list did not answer, so the folder is not known YET */
+  async function reopenMode(k, { backend = 'claude', ranIn = null, saved = null, builtIn = null, builtInAlso = null, offered = () => true, cwd = null, hostId = null, folderLate = false } = {}) {
     const L = A.limitsOf(k.limits) || A.limitsOf(A.DEFAULT_LIMITS), allows = `this key allows ${L.permissionModes.join(', ') || 'none'}`;
-    const no = (why, said = `; ${allows}`) => named(A.LIMIT_CODES.permissionModes, `${why}${said}. A person can resume it from its window`, { field: 'permissionModes' });
-    const ran = typeof ranIn === 'string' ? ranIn.trim().slice(0, 80) : '';
-    if (ran) return L.permissionModes.includes(ran) ? { ok: true, mode: ran } : no(`it ran in the permission mode ${ran}`);
+    const no = (why, missing = null, said = `; ${allows}`) => named(A.LIMIT_CODES.permissionModes, `${why}${said}. ${missing && offered(missing) ? `The owner adds ${missing} with Edit… on the key's row in the Vault window, or a` : 'A'} person can resume it from its window`,
+      { field: 'permissionModes', ...(missing ? { missing } : {}) });
+    const word = (v) => { const m = typeof v === 'string' ? v.trim().slice(0, 80) : ''; return m && builtIn && m === builtInAlso ? builtIn : m; };
+    const pick = word(saved), ran = word(ranIn);
+    if (pick) return L.permissionModes.includes(pick) ? { ok: true, mode: pick } : no(`a person picked the permission mode ${pick} for its next start`, pick);
+    if (ran) return L.permissionModes.includes(ran) ? { ok: true, mode: ran } : no(`it ran in the permission mode ${ran}`, ran);
     if (typeof openFacts.permissionDefault !== 'function') return no('the permission mode it ran in is not known');
     const here = !!cwd && !hostId, own = await folderMode(k, here ? String(cwd) : '', backend);
     const unsaid = 'its record does not say which permission mode it ran in';
-    if (here && !own.ok) return no(`${unsaid}, and ${own.why}`, '');
-    if (!here && (!own.ok || own.mode !== null)) return no(`${unsaid}, and its folder's own setting cannot be read here`);   // (this machine's answer told one thing: its settings files decide)
+    if (here && !own.ok) return no(`${unsaid}, and ${own.why}`, (own.resolved && own.resolved.mode) || null, '');
+    if (!here && (!own.ok || own.mode !== null)) {   // (this machine's answer told one thing: its settings files decide)
+      if (folderLate && !hostId) return named('store_unread', `${unsaid}, and the conversation list, which names its folder, did not answer in time — nothing started; ask again in a moment`);
+      return no(`${unsaid}, and its folder's own setting cannot be read here`);
+    }
     if (own.mode !== null) return { ok: true, mode: own.mode };
     // A HARNESS WITHOUT SUCH FILES: its built-in mode by its word; where it has no word the start names none, and Antigravity's wrapper then brings the conversation
     // back in the mode IT keeps for it, «Never ask» among them: so only where the record says that none was in force
     if (!builtIn && ranIn !== '') return no(`${unsaid}, and a start cannot name its harness's own mode`);
-    return L.permissionModes.includes(A.HARNESS_DEFAULT) ? { ok: true, mode: builtIn } : no('it runs in its harness\'s own permission mode');
+    return L.permissionModes.includes(A.HARNESS_DEFAULT) ? { ok: true, mode: builtIn } : no(ranIn === '' ? 'it runs in its harness\'s own permission mode' : `${unsaid}, and its harness's own is not one this key allows`, A.HARNESS_DEFAULT);
   }
   /** → { ok: true, args } (the open's args — its cwd the REAL folder judged, so the judged path is the opened one) | the
    *  named refusal, carrying the key's limits (names only: what the caller may ask for instead). */
@@ -921,7 +929,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       // act below and NEVER answered, audited or broadcast: a caller gets no more than before), else the id the caller gave, else the caller
       // r3 (B-3190 follow-up): a Task Group the CALLER is not in (open --task / bind) is the caller's own mistake, answered by name;
       // no grant or reach cures it, so the owner gets no card — a NAMED flag (cure 2), never a reach spelling a future kind could reuse
-      if (!r.ok && r.callerMistake !== true && attention && typeof attention.useFailed === 'function') { try { const k = keyId ? keyById(keyId) : null; attention.useFailed({ entry: keyId ? `apikey:${keyId}` : null, name: k ? k.name : null, code: r.code, who: caller && caller.name, verb, target: (extra.noticeName != null ? String(extra.noticeName) : null) || (r.target != null ? String(r.target) : null) || (args && args.target != null ? String(args.target) : null) || (caller && caller.name) || null, why: r.why || null, reach: r.reach || null }); } catch { } }   // lane key-instance-scope: a reach refusal names the reach
+      if (!r.ok && r.callerMistake !== true && attention && typeof attention.useFailed === 'function') { try { const k = keyId ? keyById(keyId) : null; attention.useFailed({ entry: keyId ? `apikey:${keyId}` : null, name: k ? k.name : null, code: r.code, who: caller && caller.name, verb, target: (extra.noticeName != null ? String(extra.noticeName) : null) || (r.target != null ? String(r.target) : null) || (args && args.target != null ? String(args.target) : null) || (caller && caller.name) || null, why: r.why || null, reach: r.reach || null, missing: extra.missing || null }); } catch { } }   // lane key-instance-scope: a reach refusal names the reach; `missing`: a resume refused for its permission mode names the mode
       return r;
     };
     if (!subject || !A.isSubject(subject)) return done(named('unauthorized', 'the calling conversation has no id yet — send it one message first'));
@@ -1019,7 +1027,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // its record held by another process, a restart's seconds) RELEASES the once-grant this call reserved, as the limits' refusal does
     // (a passing hold never costs the owner a grant); the 429's `bucket` names the hold by its code, as every spend refusal's does
     const heldOnce = held && result && result.ok === false && result.code === 'spend_refused' && SA.isHeldWhy(result.bucket) ? { once: release() } : {};
-    if (!result || result.ok === false) return done({ ...named((result && result.code) || 'failed', result && result.code === 'spend_refused' && SA.isHeldWhy(result.bucket) ? `${agentSpendWords({ why: result.bucket })} — nothing was spent${heldOnce.once === 'released' ? ' and the grant is kept' : ''}; ask again shortly` : result && result.why), ...keep, args: v0.args }, key.id, { ...heldOnce, ...(asked ? { ask: asked } : {}), ...(noticeName ? { noticeName } : {}) });   // B-ef83 unit 2 (b) (主开发 r4606): a held 429 names the hold — never another process's pid and host — WHATEVER the grant's kind (keyed on the held family alone)
+    // round 567 (1): a resume refused for its permission mode names it to the audit (`args.permission`, as an opening's) and to the owner's notice ({ mode, label }: label null = the limits form does not offer it)
+    const missing = result && result.ok === false && result.missing && typeof result.missing.mode === 'string' ? result.missing : null;
+    if (!result || result.ok === false) return done({ ...named((result && result.code) || 'failed', result && result.code === 'spend_refused' && SA.isHeldWhy(result.bucket) ? `${agentSpendWords({ why: result.bucket })} — nothing was spent${heldOnce.once === 'released' ? ' and the grant is kept' : ''}; ask again shortly` : result && result.why), ...keep, args: missing ? { ...v0.args, permission: missing.mode } : v0.args }, key.id, { ...heldOnce, ...(asked ? { ask: asked } : {}), ...(noticeName ? { noticeName } : {}), ...(missing ? { missing } : {}) });   // B-ef83 unit 2 (b) (主开发 r4606): a held 429 names the hold — never another process's pid and host — WHATEVER the grant's kind (keyed on the held family alone)
     // WHAT RAN, never only what was asked: the mode the limits judged (an opening's, a resume's) is the audit line's
     const ranMode = runArgs.permission || (result && typeof result.permission === 'string' ? result.permission : null);
     done({ ok: true, args: ranMode ? { ...v0.args, permission: ranMode } : v0.args }, key.id, asked ? { ask: asked } : {});

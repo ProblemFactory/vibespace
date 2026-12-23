@@ -119,7 +119,7 @@ const HARNESS_SETTINGS = {
         { value: "plan" },
         { value: "acceptEdits" },
       ],
-      apply: { kind: 'spawn', via: 'permissionMode', builtIn: 'default' },   // `builtIn`: the word that NAMES the row's empty option at a start (a harness without one takes none)
+      apply: { kind: 'spawn', via: 'permissionMode', builtIn: 'default', builtInAlso: 'manual' },   // `builtIn`: the word that NAMES the row's empty option at a start (a harness without one takes none); `builtInAlso`: its program's other word for it, only ever read
     },
     {
       key: "defaultEffort",
@@ -708,6 +708,7 @@ function checkTable(table, ctx = {}) {
       if (words && (typeof a.how !== 'string' || !a.how)) errs.push(`${at}: apply.how (display text) required`);
       if (a.via !== undefined && (typeof a.via !== 'string' || !KEY_RE.test(a.via))) errs.push(`${at}: apply.via must name a buildSessionArgs option field`);
       if (a.builtIn !== undefined && (typeof a.builtIn !== 'string' || !a.builtIn || !Array.isArray(row.options) || !row.options.some((o) => o && o.value === '') || row.options.some((o) => o && o.value === a.builtIn))) errs.push(`${at}: apply.builtIn is the word for the row's empty option, and none of its other options`);
+      if (a.builtInAlso !== undefined && (typeof a.builtInAlso !== 'string' || !a.builtInAlso || !a.builtIn || a.builtInAlso === a.builtIn || !Array.isArray(row.options) || row.options.some((o) => o && o.value === a.builtInAlso))) errs.push(`${at}: apply.builtInAlso is another word for apply.builtIn, and none of the row's options`);
       if (a.mode !== undefined && !SPAWN_MODES.includes(a.mode)) errs.push(`${at}: apply.mode must be ${SPAWN_MODES.join('|')}`);
       if (a.live !== undefined) {
         if (typeof a.live !== 'string' || !KEY_RE.test(a.live)) errs.push(`${at}: apply.live must name an adapter verb`);

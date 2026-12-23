@@ -451,7 +451,11 @@ const USE_FAIL_CAUSES = Object.freeze({
   vault_locked: 'locked', not_granted: 'not-granted', verb_not_in_scope: 'not-granted', once_spent: 'not-granted', key_revoked: 'not-granted',
   subject_ended: 'expired', ask_expired: 'expired',
   asks_open: 'asks-open',   // lane conversations-archive-verb: an archive refused by the target's open For-you asks — the owner answers them
+  permission_not_allowed: 'mode-not-allowed',   // round 567 (主开发 r16227 (1)): a RESUME the key's permission modes refuse (USE_FAIL_ONLY)
 });
+/** A cause the owner is told of for ONE verb alone: an opening outside the limits is its caller's own ask, and files nothing; a conversation that cannot be
+ *  brought back is the owner's to hear of (a key made before its modes judged a resume brought it back until then). */
+const USE_FAIL_ONLY = Object.freeze({ permission_not_allowed: 'conversations.resume' });
 // lane conversations-archive-verb (the owner 2026-10-20: the notice «Using “…” failed» named neither the verb nor the reason nor
 // the door) → lane vault-key-row-compact (the owner 2026-10-21: the 需要你 band's head still read a raw sentence; the card
 // grammar: actor + verb + NAMED object in the head, the cause as the second line, the details under ONE fold): the card's
@@ -485,7 +489,10 @@ const USE_FAIL_LINES = Object.freeze({
   subject_ended: i18nKey('The calling conversation is not running any more — nothing to do'),
   ask_expired: i18nKey('Nobody answered its card in 60 s — answer the card next time, or grant the key in the Vault window'),
   asks_open: i18nKey('{target} still has open For-you asks — answer its cards, or let the caller pass --resolve-asks'),
+  permission_not_allowed: i18nKey('{target} would come back in the permission mode “{mode}”, which the key does not allow — tick it with Edit… on the key\'s row in the Vault window, or resume the conversation from its own window'),
 });
+/** …and one no tick cures (which mode it ran in is not known, or a sandbox was picked for it by hand) */
+const USE_FAIL_NO_MODE = i18nKey('{target} cannot come back in a permission mode the key allows — resume the conversation from its own window');
 // lane key-instance-scope: a reach refusal names the REACH the grant has (opened / its Task Groups) and the door that widens it
 const USE_FAIL_REACH_LINES = Object.freeze({
   opened: i18nKey('The key did not open {target} and its grant reaches only what it opened — widen the reach on the key\'s row in the Vault window (这些岗位的会话 / 整个 VibeSpace)'),
@@ -501,9 +508,9 @@ const USE_FAIL_NAMELESS = Object.freeze({
 const USE_FAIL_MERGE_MS = 60 * 60e3;   // one card per key × verb × reason per hour: the failures inside it are counted on that card
 /** prev = this (key, verb, reason)'s running hour (or null) → { counted, fresh (a new hour: file the card), next }. The hour
  *  keeps the FIRST target and the FIRST caller (the card's words — the store's dedupe key) and the last ones (detail lines). */
-function useFailVerdict(prev, { code, at, who = null, target = null } = {}) {
+function useFailVerdict(prev, { code, at, who = null, target = null, verb = null } = {}) {
   const cause = USE_FAIL_CAUSES[code];
-  if (!cause || !Number.isFinite(at)) return { counted: false, fresh: false, next: prev || null };
+  if (!cause || !Number.isFinite(at) || (USE_FAIL_ONLY[code] && USE_FAIL_ONLY[code] !== verb)) return { counted: false, fresh: false, next: prev || null };
   const fresh = !prev || !Number.isFinite(prev.since) || at < prev.since || at - prev.since >= USE_FAIL_MERGE_MS;
   const cut = (x) => (x ? String(x).slice(0, 80) : null);
   const base = fresh ? { since: at, n: 0, causes: {}, target: cut(target), who: cut(who) } : prev;
@@ -516,8 +523,9 @@ const fillWords = (l) => String(l.key).replace(/\{(\w+)\}/g, (m, k) => { const v
  *  refused), `detail[0]` = the CAUSE with its door, then the hour's count / last target / last caller; `english` = the head
  *  + the cause filled in English (the store's dedupe key: the hour's FIRST caller and target, so it stays ONE item).
  *  `verb` = the verb id (language-neutral); `verbLabel` = the closed table's words for it (the producer reads them —
- *  this module imports nothing), else the id is said; `target` = the conversation's name or id; `who` = the caller. */
-function useFailCard({ name = null, verb = null, verbLabel = null, target = null, code = null, reach = null, who = null, next }) {
+ *  this module imports nothing), else the id is said; `target` = the conversation's name or id; `who` = the caller;
+ *  `mode` = the permission mode that was missing, in the limits form's words (a param that IS words), or null. */
+function useFailCard({ name = null, verb = null, verbLabel = null, target = null, code = null, reach = null, who = null, mode = null, next }) {
   const v = String(verb || 'use').slice(0, 40);
   const tg = String((next && next.target) || target || '—').slice(0, 80);
   const caller = String((next && next.who) || who || '').slice(0, 80);
@@ -526,9 +534,10 @@ function useFailCard({ name = null, verb = null, verbLabel = null, target = null
   const head = { key: name ? (caller ? HEADS.named : HEADS.key) : caller ? HEADS.who : HEADS.none,
     params: { ...(caller ? { who: caller } : {}), ...(name ? { name: String(name).slice(0, 80) } : {}), ...(verbLabel ? { verb: verbWords } : {}) } };
   const identityHead = { key: name ? (caller ? USE_FAIL_HEADS.named : USE_FAIL_HEADS.key) : caller ? USE_FAIL_HEADS.who : USE_FAIL_HEADS.none, params: { ...head.params, verb: verbWords } };   // the release's identity words (the store's dedupe key)
-  const line = name && code === 'not_granted' && USE_FAIL_REACH_LINES[reach] ? USE_FAIL_REACH_LINES[reach] : !name && USE_FAIL_NAMELESS[code] ? USE_FAIL_NAMELESS[code] : USE_FAIL_LINES[code] || null;
-  const cause = line ? { key: line, params: { target: (next && next.target) || target ? tg : { key: USE_FAIL_NO_TARGET } } } : null;
-  const identityCause = line ? { key: line, params: { target: tg } } : null;   // the release's identity words (the store's dedupe key: «—»)
+  const line = code === 'permission_not_allowed' && !mode ? USE_FAIL_NO_MODE : name && code === 'not_granted' && USE_FAIL_REACH_LINES[reach] ? USE_FAIL_REACH_LINES[reach] : !name && USE_FAIL_NAMELESS[code] ? USE_FAIL_NAMELESS[code] : USE_FAIL_LINES[code] || null;
+  const modeWords = mode ? { mode: { key: String(mode).slice(0, 120) } } : {};
+  const cause = line ? { key: line, params: { target: (next && next.target) || target ? tg : { key: USE_FAIL_NO_TARGET }, ...modeWords } } : null;
+  const identityCause = line ? { key: line, params: { target: tg, ...modeWords } } : null;   // the release's identity words (the store's dedupe key: «—»)
   const detail = [...(cause ? [cause] : []), { key: i18nKey('{n} refused within the hour'), params: { n: (next && next.n) || 0 } }];
   if (next && next.lastTarget && next.lastTarget !== tg) detail.push({ key: i18nKey('Last: {target}'), params: { target: next.lastTarget } });
   if (next && next.lastWho && next.lastWho !== caller) detail.push({ key: i18nKey('Last asked by {who}'), params: { who: next.lastWho } });
@@ -609,5 +618,5 @@ module.exports = {
   inventoryOf, searchRows, SEARCHED_FIELDS, SORTS, sortRows, REVEAL_MS, REVEAL_PACE_MAX, REVEAL_PACE_CEILING, REVEAL_PACE_MS, CLIPBOARD_CLEAR_MS, PAGE_RE, revealVerdict, paceVerdict, codePaceVerdict, countdownText,
   // lane vault-window-v2 (design q-047 §3): the purposes, the provenance, the state chips, the window's view, the band, the two producers' rules
   ORIGINS, PURPOSES, PURPOSE_IDS, purposeOf, groupByPurpose, PROVENANCES, PROVENANCE_IDS, PROVENANCE_FILTERS, provenanceOf, provenanceFilterOf, EXPIRY_WARN_MS, stateChipsOf, viewOf,
-  BAND_MAX, bandItemsOf, bandDoorsOf, USE_FAIL_CAUSES, USE_FAIL_MERGE_MS, USE_FAIL_HEADS, USE_FAIL_HEADS_NO_VERB, USE_FAIL_NO_TARGET, USE_FAIL_LINES, USE_FAIL_REACH_LINES, USE_FAIL_NAMELESS, useFailVerdict, useFailCard, rotateCard, keysRevokedCard,
+  BAND_MAX, bandItemsOf, bandDoorsOf, USE_FAIL_CAUSES, USE_FAIL_ONLY, USE_FAIL_NO_MODE, USE_FAIL_MERGE_MS, USE_FAIL_HEADS, USE_FAIL_HEADS_NO_VERB, USE_FAIL_NO_TARGET, USE_FAIL_LINES, USE_FAIL_REACH_LINES, USE_FAIL_NAMELESS, useFailVerdict, useFailCard, rotateCard, keysRevokedCard,
 };
