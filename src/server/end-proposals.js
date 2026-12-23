@@ -173,7 +173,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
   async function ticksBack(stored, by) {
     const moved = (Array.isArray(stored) ? stored : []).filter((r) => r && r.ok && r.changed && r.before);
     if (!moved.length) return [];
-    let a = null; try { a = await setWakeGrants(moved.map((r) => ({ id: r.id, grant: r.before.on === true, back: { before: r.before, said: r.said } })), personBy(by)); } catch (e) { a = { error: (e && e.message) || 'failed' }; }
+    let a = null; try { a = await setWakeGrants(moved.map((r) => ({ id: r.id, grant: r.before.on === true, back: { before: r.before, said: r.said } })), personBy(by)); } catch (e) { a = { code: (e && (e.code || e.name)) || 'failed' }; }
     const rows = (a && a.rows) || [], of = (id) => rows.find((x) => x && x.id === id) || null;
     const left = moved.filter((m) => { const x = of(m.id); return !(x && (x.ok || x.code === 'not_found')); }).map((m) => { const x = of(m.id) || a || {}; return { id: m.id, name: m.id, grant: m.before.on !== true, why: String(x.error || x.why || x.code || 'failed') }; });   // a job gone meanwhile holds no grant
     if (left.length) log(`the wake grant of ${left.map((x) => x.id).join(', ')} could not be put back after an end that did not happen: ${left[0].why}`);
@@ -248,7 +248,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
         if (last.verdict !== 'end') r = { ok: false, code: 'not_found' };
       }
       if (!r) try { r = await endConversation({ sessionId: at.id, backendSessionId: cid }, { ...(by || {}), proposedBy: { key: proposer, name: (card.proposer && card.proposer.name) || null } }); }   // law 12: the record names the proposer
-      catch (e) { log(`the end of ${d.key} broke: ${(e && e.message) || e}`); r = { ok: false, code: 'failed', why: 'the end broke; terminate it again' }; }   // …said as a failed one, and its ticks go back (row B-ce17)
+      catch (e) { log(`the end of ${d.key} broke: ${(e && (e.code || e.name)) || 'failed'}`); r = { ok: false, code: 'failed', why: 'the end broke; terminate it again' }; }   // …said as a failed one, and its ticks go back (row B-ce17)
       // it had ended by itself before this end was done (row B-ce17 (d)): «already ended», with the end verb's own words where that its program is gone was
       // not confirmed — never «terminated». Its ticks stand: the conversation is ended
       const went = !!(r && r.ok === false && r.code === 'not_found');

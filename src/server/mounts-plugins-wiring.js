@@ -467,13 +467,14 @@ function endedKeyOf(target) {
   return { conversationId: cid, sessionKey, name, groups, inherited };
 }
 const isArchivedKey = (key) => { if (!persistenceRouter || typeof persistenceRouter.isArchived !== 'function') return false; const a = persistenceRouter.isArchived(key); return a === null ? null : !!a; };   // null = UNKNOWN (B-225b R3: the list is held — its doors refuse by name)   // persistence's ONE reader (in memory; a bare-id entry answers too)
+const unarchiveOwedOf = (key) => !!(persistenceRouter && typeof persistenceRouter.unarchiveOwed === 'function' && persistenceRouter.unarchiveOwed(key));   // taken out of the list a moment ago, not on the disk yet: read by a delivery's start and by a key's archive
 const resumeRowOf = (backend) => RL_PURE.harnessRowOf(require('../backend-caps.js').capsOf(backend));
 /** The permission mode a person SAVED for a conversation's next start (round 567 (a)), or null: its state key, else the bare id, over the PENDING list, as the
  *  reopen reads the same settings. A list held unread THROWS (store_unread): the resume is refused by name */
 const savedModeOf = (key) => { const read = persistenceRouter && (persistenceRouter.readUserStatePending || persistenceRouter.readUserState), m = (read && read().sessionConfigs) || {}, id = String(key).slice(String(key).indexOf(':') + 1);
   const c = Object.hasOwn(m, key) ? m[key] : Object.hasOwn(m, id) ? m[id] : null; return c && typeof c.permission === 'string' && c.permission ? c.permission : null; };
 // piece 7's seams: what a delivery's start reads of an ended conversation, through piece 4's own readers and road
-const deliveryWakeSeams = { keyOf: endedKeyOf, factsOf: (key) => resumeFactsOf(key), unarchiveOwed: (key) => !!(persistenceRouter && typeof persistenceRouter.unarchiveOwed === 'function' && persistenceRouter.unarchiveOwed(key)),   // B-0248 (c) r1092: the refusal says an un-archive not saved yet   // which account the reopen will bill (主开发 12:46Z, the read): the conversation's STATED one (its saved settings — the
+const deliveryWakeSeams = { keyOf: endedKeyOf, factsOf: (key) => resumeFactsOf(key), unarchiveOwed: unarchiveOwedOf,   // B-0248 (c) r1092: the refusal says an un-archive not saved yet   // which account the reopen will bill (主开发 12:46Z, the read): the conversation's STATED one (its saved settings — the
   // reopen's own cfg, state key else the bare id); null ⇒ the account it is held on (the kept record's)
   configAccountOf: (key) => { const st = (persistenceRouter && (persistenceRouter.readUserStatePending || persistenceRouter.readUserState) && (persistenceRouter.readUserStatePending || persistenceRouter.readUserState)()) || {};   /* B-0248 (c) r1053 (1): the PENDING list — the account the reopen bills, the moment a person changed it */ const m = st.sessionConfigs || {}; const id = String(key).slice(String(key).indexOf(':') + 1); const c = Object.hasOwn(m, key) ? m[key] : Object.hasOwn(m, id) ? m[id] : null; return c && typeof c.account === 'string' && c.account ? c.account : null; },
   // …and with none stated and none kept: the account whose index lists the conversation — the create's OWN lookup (14:26Z)
@@ -561,7 +562,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     resumeLine, resumeFactsOf,
     listedRow: (key) => require('../routes/sessions').sessionRowAsked(key),   // the reopen's own `discover` (server.js): one row, asked of the sweep's worker
     savedModeOf,
-    isArchived: isArchivedKey, unarchiveOwed: deliveryWakeSeams.unarchiveOwed,
+    isArchived: isArchivedKey, unarchiveOwed: unarchiveOwedOf,
     resumeRowOf,
     // the desktop's NAME is a person's words reaching an agent: ONE call of the belt, as a line (the peer-text census row of vibespace-api)
     rowDesktopOf: (key) => { let lay = null; try { lay = persistenceRouter && typeof persistenceRouter.readLayouts === 'function' ? persistenceRouter.readLayouts() : null; } catch (e) { if (!(e && e.code === 'store_unread')) throw e; }   /* B-225b: the desktops held ⇒ no desktop named */ const d = RL_PURE.rowDesktopOf(lay, key); return d ? { id: d.id, name: d.name == null ? null : require('../peer-text.js').toAgentText(d.name, { kind: 'line', max: 200 }) } : null; },
