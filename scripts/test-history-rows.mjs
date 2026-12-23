@@ -89,14 +89,16 @@ function twin(M, list, cut, floor, owes) {
 }
 /** every history, at three floors, every anchor both roads, with and without a bound → { asked, wrong } */
 function twins(M, seeds) {
-  let asked = 0; const wrong = [], seen = { already: 0, batch: 0, unplaced: 0, taken: 0 };
+  let asked = 0; const wrong = [], seen = { already: 0, batch: 0, unplaced: 0, taken: 0, made: 0 };
   for (let s = 1; s <= seeds; s++) {
     const rnd = random(s), n = 14, list = history(rnd, n), uuids = [...new Set(list.map((m) => m.uuid).filter(Boolean))];
-    const cuts = [{ leafUuid: null }, { targetUuid: uuidOf(0xffff) }, { leafUuid: 'nobody' }, {}, { targetUuid: '' }, ...uuids.map((u) => ({ targetUuid: u })), ...uuids.map((u) => ({ leafUuid: u }))];
+    const cuts = [{ leafUuid: null }, { targetUuid: uuidOf(0xffff) }, { leafUuid: 'nobody' }, {}, { targetUuid: '' }, ...uuids.map((u) => ({ targetUuid: u })), ...uuids.map((u) => ({ leafUuid: u })),
+      ...uuids.map((u, i) => ({ leafUuid: u, madeUuid: uuids[(i * 5 + s) % uuids.length] })), { leafUuid: 'nobody', madeUuid: uuids[s % uuids.length] }, { leafUuid: uuids[0], madeUuid: 'nobody' }];   // the row of a cut its answer made already
     for (const floor of [0, 1 + Math.floor(rnd() * (n - 1)), n]) for (const cut0 of cuts) {
       const cut = rnd() < 0.3 ? { ...cut0, untilId: list[Math.floor(rnd() * n)].id } : cut0, salt = Math.floor(rnd() * 5);
       const w = twin(M, list, cut, floor, (i) => (i + salt) % 5 === 0), c = RC.cutOf(list, cut);
       asked++; seen.already += c.already ? 1 : 0; seen.unplaced += c.placed ? 0 : 1; seen.taken += c.ids.length;
+      if (cut.madeUuid && J(RC.cutOf(list, { ...cut, madeUuid: null })) !== J(c)) seen.made++;
       if (cut.targetUuid && c.ids.length && list[list.findIndex((m) => m.id === c.ids[0])].batchOf === cut.targetUuid) seen.batch++;
       if (w.length) wrong.push({ s, floor, cut, w });
     }
@@ -106,13 +108,14 @@ function twins(M, seeds) {
 {
   const r = twins(H, 60);
   ok(r.wrong.length === 0, `${r.asked} cuts over 60 made-up histories, at the start, inside and at the end of what left: the same cards taken back, the same first record, numbers and marks as over the whole list`, r.wrong.slice(0, 2));
-  ok(r.asked > 2000 && r.seen.already > 50 && r.seen.batch > 20 && r.seen.unplaced > 100 && r.seen.taken > 5000, 'the histories hold every road: a cut made twice, a batch, an anchor nobody holds', r.seen);
+  ok(r.asked > 2000 && r.seen.already > 50 && r.seen.batch > 20 && r.seen.unplaced > 100 && r.seen.taken > 5000 && r.seen.made > 100, 'the histories hold every road: a cut made twice, a batch, an anchor nobody holds, a row that would go above what its answer took back', r.seen);
   const M = mutantCopies('history-rows', REPO), text = src('src/history-rows.js');
   const REDS = [
     ['a row that loses its mark', 'this.marks[i] = card.rewound ? markOf(card.rewound) : 0;', 'this.marks[i] = 0;'],
     ['a row that forgets that no turn began with it', '    if (card.startsTurn === false) f |= NO_OPENER;\n', ''],
     ['a row that forgets its batch', "    if (card.batchOf) { f |= BATCH; (side || (side = {})).batchOf = card.batchOf; }\n", ''],
     ['a cut that takes what the hub drew behind the last message kept', '    while (from > 0 && ofNoRecord(held.at(from))) from++;\n', ''],
+    ['a cut that goes above the message its answer took back already', '  if (isText(madeUuid)) from = Math.max(from, held.find({ uuid: madeUuid }));\n', ''],
     ['an owed card left unmarked beside its row', '    if (m) m.rewound = kindOf(markOf(kind));\n', '    if (m && i >= this.rows.n) m.rewound = kindOf(markOf(kind));\n'],
     ['a search that asks the older row and not the card owed', 'const i = last ? n - 1 - k : k, own = card && flags[i] & OWED ? card(i) : null;', 'const i = last ? n - 1 - k : k, own = null;'],
   ];

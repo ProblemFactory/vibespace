@@ -241,12 +241,12 @@ class Held {
 }
 
 /** THE CUT A REWIND MAKES, over positions: src/rewind-cut.js `cutOf` word for word (the anchor, what stands behind it, the batch, the bound,
- *  the twin), without a list of all that went. `strike` = the mark to set in the same walk, or null: only asked.
+ *  the twin, the message its answer took back already), without a list of all that went. `strike` = the mark to set in the same walk, or null: only asked.
  *  → { placed, already, from, end, taken, prompts, turns, first, ids }: `first` = the first card taken back, { at, uuid, line }: its record
  *  by its uuid (a batch's earlier member: the batch's), and its OWN line, or null where it was not learnt: the caller asks the file for that
  *  record and never takes the next card's line, which would leave this one standing on a page. `ids` = the CARDS taken back that the hub
  *  still holds. */
-function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null } = {}, { strike = null } = {}) {
+function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null, madeUuid = null } = {}, { strike = null } = {}) {
   const out = { placed: false, already: false, from: -1, end: -1, taken: 0, prompts: 0, turns: 0, first: null, ids: [] };
   let from = -1;
   if (isText(targetUuid)) {
@@ -259,6 +259,7 @@ function cutOver(held, { targetUuid = null, leafUuid = undefined, untilId = null
     if (k >= 0) from = k + 1;
     while (from > 0 && ofNoRecord(held.at(from))) from++;
   }
+  if (isText(madeUuid)) from = Math.max(from, held.find({ uuid: madeUuid }));
   if (from < 0) return out;
   const u = untilId ? held.find({ id: untilId }) : -1, end = u >= 0 ? u + 1 : held.length;
   Object.assign(out, { placed: true, from, end });
