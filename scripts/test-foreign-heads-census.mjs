@@ -16,7 +16,8 @@
 // answers; fetch says a line it refuses as a rejection, and the hub lives through one; the ws package writes a handshake's head from the hub's
 // own words. AND WHAT THIS CANNOT SEE, so its green says nothing of it: a setter on a server that is not Express, or inside an event of a route
 // (after it returned, in a stream's 'open'), where nobody hears it (read 2026-12-23: src/server/agent-listener.js, src/server/loop-holds.js and
-// src/remote-fs.js hold such places, their words the hub's own); and a NUMBER handed to a dial, a port among them, at which Node throws too
+// src/remote-fs.js hold such places, their words the hub's own); a NUMBER handed to a dial, a port among them, at which Node throws too; and Node's
+// client taken by an import() with no `await` on the same line before it (a .then, or the await on the line above)
 // Run: node scripts/test-foreign-heads-census.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -100,8 +101,8 @@ ok(ROWS.every((r) => typeof r[5] === 'string' && r[5].length > 10 && [OWN, 'caug
 const pairs = ROWS.filter((r) => r[4] === 'pair'), lines = pairs.flatMap(([f, , , , , , ls]) => ls.map((l) => [f, l, text.get(f).split(l).length - 1]));
 ok(pairs.length === 3 && lines.length >= 12 && lines.every(([, , n]) => n === 1), '② the three doors that hand another party\'s head on go through the one pair, both ways: each line that holds it stands once', lines.filter(([, , n]) => n !== 1));
 const proxy = text.get('src/server/proxy-pass.js');
-const second = ROWS.map((r) => r[0]).filter((f) => f !== 'src/server/proxy-pass.js' && /\b(?:function|const|let) (?:headOf|headFits)\b/.test(text.get(f)));   // (a file that writes no head may name something else so: three do)
-ok(proxy.split('function headOf(').length === 2 && proxy.split('function headFits(').length === 2 && second.length === 0, '② the pair is one: no file that writes a head has a headOf or a headFits of its own', second);
+const THEIRS = "const { headOf, headFits, endBroken } = require('./proxy-pass.js');", second = pairs.map((r) => r[0]).filter((f) => f !== 'src/server/proxy-pass.js' && (!text.get(f).includes(THEIRS) || /\b(?:function|const|let) (?:headOf|headFits)\b/.test(text.get(f))));   // asked of the doors that hand another party's head to Node's writer: elsewhere the name may mean something else
+ok(proxy.split('function headOf(').length === 2 && proxy.split('function headFits(').length === 2 && second.length === 0, '② the pair is one: the two other doors take it from the Web view\'s, and have none of their own', second);
 
 // ④ THE REDS
 const PLANTED = [

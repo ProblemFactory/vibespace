@@ -125,8 +125,15 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     });
     up.on('error', (e) => failed(e.message));
     up.on('close', () => { if (!res.headersSent) failed('it ended without an answer'); });
-    // A CALLER THAT IS GONE ENDS THE SERVICE'S SIDE TOO (a stream nobody listens to stood for good); a request it handed over whole is written whole first
-    res.on('close', () => { if (res.writableFinished) return; left = true; if (up.writableEnded && !up.writableFinished) up.once('finish', () => up.destroy()); else up.destroy(); });
+    // A CALLER THAT IS GONE ENDS THE SERVICE'S SIDE TOO (a stream nobody listens to stood for good); a request it handed over whole is written whole first.
+    // A service may answer whole before the upload is over (a 413): the upload runs on, and the caller's line is heard till then
+    const gone = () => { left = true; if (up.writableEnded && !up.writableFinished) up.once('finish', () => up.destroy()); else up.destroy(); };
+    res.on('close', () => {
+      const line = req.socket;
+      if (up.destroyed || (res.writableFinished && up.writableFinished)) return;
+      if (!res.writableFinished || line.destroyed) return gone();
+      line.once('close', gone); up.once('close', () => line.removeListener('close', gone));
+    });
     req.pipe(up);
   }
 

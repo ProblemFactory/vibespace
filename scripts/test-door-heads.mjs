@@ -15,7 +15,7 @@
 //   ⑤ the same name in a caller's own request, at the forwarder (with a proxy of the profile's own and without), the Web view and a mounted service: one
 //     request goes on. RED: a second one, written by the caller, arrives behind it, past the forwarder's list of allowed sites
 //   ⑥ a body behind any method goes on to a mounted service framed as its caller framed it. RED: a GET's body arrives as a request of its own; a JSON body never
-//   ⑦ a caller that leaves in the middle (a stream, a pressed one, an upload) ends the service's side, and one gone before the door asks it nothing; a request handed over whole arrives whole. RED each
+//   ⑦ a caller that leaves in the middle (a stream, a pressed one, an upload, one the service has refused already) ends the service's side, and one gone before the door asks it nothing; a request handed over whole arrives whole. RED each
 // THE HUB IS A CHILD of this suite (its doors alone, behind the hub's compressor), so that a red can die. The service and the site are one
 // loopback stand-in that answers word for word, and for ⑤ to ⑦ a server of Node's own, which reads what it is sent as a service does. Run: node scripts/test-door-heads.mjs
 import fs from 'node:fs';
@@ -35,11 +35,13 @@ const until = async (fn, ms = WAIT_MS) => { const end = Date.now() + ms; for (;;
 
 // ── THE SERVICE, AND THE SITE: every answer word for word, `heard` = the last head it was asked with, by its path
 const NAMED = 'inline; filename="\u560d\u560aSet-Cookie: planted=1"';   // two letters whose bytes pass every check, and whose low bytes are a line's end
+const REPORT = 'attachment; filename="年度报告.txt"';   // an ordinary name, sent plainly
 const T = 'Content-Type: text/plain\r\n', SAYS = {
   '/trailer': `HTTP/1.1 200 OK\r\n${T}Trailer: X-Sum\r\nContent-Length: 2\r\n\r\nhi`,
   '/status042': `HTTP/1.1 042 Odd\r\n${T}Content-Length: 2\r\n\r\nhi`,
   '/switch': 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: other\r\nConnection: Upgrade\r\n\r\n',
   '/named': `HTTP/1.1 200 OK\r\n${T}Content-Length: 2\r\nContent-Disposition: ${NAMED}\r\n\r\nhi`,
+  '/report': `HTTP/1.1 200 OK\r\n${T}Content-Length: 2\r\nContent-Disposition: ${REPORT}\r\n\r\nhi`,
   // no fault
   '/fine': `HTTP/1.1 200 OK\r\n${T}X-One: 1\r\nx-two: 2\r\nContent-Length: 2\r\n\r\nhi`,
   '/chunks': `HTTP/1.1 200 OK\r\n${T}Transfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n0\r\n\r\n`,
@@ -57,7 +59,7 @@ const T = 'Content-Type: text/plain\r\n', SAYS = {
 const ENDS = ['/tothe', '/coded', '/dies'], heard = new Map(), over = [], conns = new Set();   // over: the paths whose connection is closed, here
 const service = net.createServer((s) => {
   conns.add(s); let u = ''; s.on('error', () => { }); s.on('close', () => { conns.delete(s); over.push(u); });
-  s.on('data', (d) => { const m = /^[A-Z]+ (\S+) HTTP/.exec(String(d)); if (!m) return; u = m[1].replace(/^http:\/\/[^/]+/, '').split('?')[0]; heard.set(u, String(d)); s.write(SAYS[u] || SAYS['/no']); if (ENDS.includes(u)) s.end(); });
+  s.on('data', (d) => { const m = /^[A-Z]+ (\S+) HTTP/.exec(String(d)); if (!m) return; u = m[1].replace(/^http:\/\/[^/]+/, '').split('?')[0]; heard.set(u, String(d)); const says = SAYS[u] || SAYS['/no']; s.write(/^HEAD /.test(String(d)) ? says.slice(0, says.indexOf('\r\n\r\n') + 4) : says); if (ENDS.includes(u)) s.end(); });
 });
 await new Promise((r) => service.listen(0, '127.0.0.1', r)); const SP = service.address().port;
 // …and a real one: `took` = every request it read to its end, `stands` = the paths whose connection is open, `holds` = the answers it keeps back
@@ -66,6 +68,7 @@ const real = http.createServer((req, res) => {
   const u = req.url, h = req.headers, parts = []; stands.add(u); req.socket.once('close', () => stands.delete(u)); req.on('error', () => { });
   if (u.startsWith('/stream')) { res.writeHead(200, { 'content-type': 'text/plain' }); res.write('one'); return; }   // never ended by the service
   if (u.startsWith('/hold')) { holds.set(u, res); return; }
+  if (u.startsWith('/early')) { res.writeHead(413, { 'content-length': 2 }); res.end('no'); return; }   // answered whole, the upload still coming
   req.on('data', (d) => parts.push(d)); req.on('end', () => { took.push({ u, body: Buffer.concat(parts).toString(), length: h['content-length'], coding: h['transfer-encoding'], named: h['content-disposition'] }); res.end('ok'); });
 });
 real.keepAliveTimeout = 0; await new Promise((r) => real.listen(0, '127.0.0.1', r)); const RP = real.address().port;
@@ -101,7 +104,7 @@ async function hub([mounts, egress, page, rule]) {
   c.on('close', (code, sig) => { h.code = code === null ? sig : code; children.delete(c); });
   const ready = await until(() => /^READY (.*)\n/m.exec(h.out) || h.code !== null);
   if (!ready || ready === true) throw new Error('the child hub did not start: ' + h.out.slice(0, 800));
-  h.ports = JSON.parse(ready[1]); h.gone = (a) => h.out.includes(`GONE ${a.from}\n`); h.most = async (n) => { c.stdin.write(`${n}\n`); await until(() => h.out.includes(`MAX ${n}\n`)); }; h.end = async () => { c.stdin.end(); await until(() => h.code !== null); };
+  h.ports = JSON.parse(ready[1]); h.gone = (a) => h.out.includes(`GONE ${a.from}\n`); h.most = async (n) => { const was = h.out.split('MAX ').length; c.stdin.write(`${n}\n`); await until(() => h.out.split('MAX ').length > was); }; h.end = async () => { c.stdin.end(); await until(() => h.code !== null); };
   return h;
 }
 /** one ask of a caller's own words, at a door: its answer as it came, and whether its connection is over */
@@ -115,10 +118,11 @@ const has = (a, name) => a.lines.filter((l) => l.toLowerCase().startsWith(name +
 const PM = 'src/server/path-mounts.js', EG = 'src/server/egress-proxy.js', PP = 'src/server/proxy-pass.js', MUT = mutantCopies('door-heads', REPO), read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const copy = (f, pairs, tag = 'release') => MUT.write(f, pairs.reduce((t, [from, to, name]) => anchored(t, from, to, name), read(f)), tag);
 const RULE = (/OWN_BODY_RE = \/(\^.*?)\/;/.exec(read('server.js')) || [])[1] || '$^', RULE_WAS = RULE.replace('svc\\/|', '');
-const HANDED = 'if (up.writableEnded && !up.writableFinished) up.once(\'finish\', () => up.destroy()); else up.destroy();', LEAVES = `    res.on('close', () => { if (res.writableFinished) return; left = true; ${HANDED} });\n`, ASKS = 'const headers = headOf(req.headers);';
+const HANDED = 'if (up.writableEnded && !up.writableFinished) up.once(\'finish\', () => up.destroy()); else up.destroy();', LEAVES = '      if (!res.writableFinished || line.destroyed) return gone();\n', INSIDE = '      line.once(\'close\', gone); up.once(\'close\', () => line.removeListener(\'close\', gone));\n', ASKS = 'const headers = headOf(req.headers);';
 const TREE = [...[PM, EG, PP].map((f) => path.join(REPO, f)), RULE], WAS = !read(PM).includes('headOf(') ? TREE : [copy(PM, [   // the release's lines (a tree that has none of the cure is the release's own copy)
   [ASKS, 'const headers = { ...req.headers }; delete headers[\'content-length\'];', 'the caller\'s head as it came but for its length, at the mount'],
-  [LEAVES, '', 'the caller that is gone, at the mount'],
+  [LEAVES, '      if (!res.writableFinished || line.destroyed) return;\n', 'the caller that is gone, at the mount'],
+  [INSIDE, '', 'the caller gone inside an upload already answered'],
   ['    if (req.socket.destroyed) return;', '', 'the caller gone before the door'],
   ['const h = headOf(ur.headers);', 'const h = { ...ur.headers };', 'the service\'s head put right'],
   ['      if (!headFits(ur.statusCode, h)) { ur.destroy(); return failed(\'its answer cannot be handed on\'); }\n', '', 'the service\'s head asked first'],
@@ -134,10 +138,10 @@ const TREE = [...[PM, EG, PP].map((f) => path.join(REPO, f)), RULE], WAS = !read
 ]), copy(PP, [
   ['ask.data = data; data.headers = headOf(data.headers); }', 'ask.data = data; }', 'the caller\'s head as it came, at the Web view'],
 ]), RULE_WAS];
-const LEFT = [copy(PM, [['{ ur.destroy(); return failed(', '{ return failed(', 'the refused head\'s connection, at the mount'], [ASKS, 'const headers = { ...req.headers };', 'its length kept, and the head as it came'], [HANDED, 'up.destroy();', 'the request ended at once']], 'left'), copy(EG, [['{ ur.destroy(); return upFailed(new Error(\'its', '{ return upFailed(new Error(\'its', 'the refused head\'s connection, at the forwarder']], 'left'), TREE[2], RULE];
+const LEFT = [copy(PM, [['{ ur.destroy(); return failed(', '{ return failed(', 'the refused head\'s connection, at the mount'], [ASKS, 'const headers = { ...req.headers };', 'its length kept, and the head as it came'], [HANDED, 'up.destroy();', 'the request ended at once'], [INSIDE, '', 'the reply heard alone']], 'left'), copy(EG, [['{ ur.destroy(); return upFailed(new Error(\'its', '{ return upFailed(new Error(\'its', 'the refused head\'s connection, at the forwarder']], 'left'), TREE[2], RULE];
 const DOORS = ['svc', 'site'], PROMISE = { lines: 'Trailer: X-Sum\r\n' }, WIDE = { method: 'CONNECT', to: 'site.example.com:99999' };
 const FAULTS = DOORS.flatMap((d) => [[d, '/fine', PROMISE, 'ERR_HTTP_TRAILER_INVALID', 'a caller\'s promise of trailers'], [d, '/trailer', {}, 'ERR_HTTP_TRAILER_INVALID', 'an answer\'s'], [d, '/status042', {}, 'ERR_HTTP_INVALID_STATUS_CODE', 'a status of 042']]).concat([['web', '/fine', PROMISE, 'ERR_HTTP_TRAILER_INVALID', 'a caller\'s promise of trailers'],
-  ['own', '/trailer', {}, 'ERR_HTTP_TRAILER_INVALID', 'an answer\'s promise, through the profile\'s own proxy'], ['site', '', WIDE, 'ERR_SOCKET_BAD_PORT', 'a CONNECT to port 99999'], ['site', '/named', {}, 'ERR_INVALID_CHAR', 'a download\'s name']]);
+  ['own', '/trailer', {}, 'ERR_HTTP_TRAILER_INVALID', 'an answer\'s promise, through the profile\'s own proxy'], ['site', '', WIDE, 'ERR_SOCKET_BAD_PORT', 'a CONNECT to port 99999'], ['site', '/named', {}, 'ERR_INVALID_CHAR', 'a download\'s name'], ['site', '/report', {}, 'ERR_INVALID_CHAR', 'an ordinary Chinese file name']]);
 try {
   const [now, was, left] = await Promise.all([hub(TREE), hub(WAS), hub(LEFT)]), HI = '2\r\nhi\r\n0\r\n\r\n';   // HI: the two letters as one chunk, and the end of it
 
@@ -165,9 +169,13 @@ try {
   ok(named.every((a) => a.status === 200 && a.body === 'hi' && has(a, 'set-cookie').length === 0 && has(a, 'content-disposition').join() === `content-disposition: ${asCame}`), '③ a download\'s name whose bytes Node, writing it after the length, turns into a line\'s end: it goes out as it came, and no line of the service\'s own making, at both doors', named.map(brief));
   ok(has(planted, 'set-cookie').length === 1 && has(planted, 'set-cookie')[0].includes('planted=1'), '③ RED (the release\'s copy of the mounted service; at the forwarder Node checks the letters, and the same name ENDS the hub, ②; it rests on Node\'s own way of writing that header: a Node that writes it as any other turns this one red, and no fault of the hub\'s): the name ends its line, and a cookie the service wrote stands in the hub\'s own answer', brief(planted));
 
+  const plain = await Promise.all(DOORS.map((d) => answered(now, d, '/report'))), cut = await answered(was, 'svc', '/report'), whole8 = `content-disposition: ${Buffer.from(REPORT).toString('latin1')}`;
+  ok(plain.every((a) => a.status === 200 && a.body === 'hi' && has(a, 'content-disposition').join() === whole8), '③ an ordinary Chinese file name, sent plainly behind the length: it arrives in the site\'s own bytes, at both doors', plain.map(brief));
+  ok(cut.status === 200 && has(cut, 'content-disposition').length === 1 && has(cut, 'content-disposition').join() !== whole8, '③ RED (the release\'s copy of the mounted service): each letter is cut to one byte; at the forwarder it is one of ②\'s', brief(cut));
+
   // ④ WHAT IS NO FAULT
   const FINE = ['/fine', '/chunks', '/tothe', '/file', '/cookies', '/go', '/none', '/same', '/nowhere'], face = (a) => JSON.stringify([a.status, a.lines.filter((l) => !/^date:/i.test(l)).sort(), a.body]), other = [];
-  for (const d of DOORS) for (const [p, o] of [...FINE.map((x) => [x]), ['/fine', { method: 'HEAD' }], ['/fine', { method: 'POST', lines: 'Transfer-Encoding: chunked\r\n', body: '0\r\n\r\n' }]]) { const a = await answered(now, d, p, o), b = await answered(was, d, p, o); if (!(a.status > 0) || face(a) !== face(b)) other.push([brief(a), brief(b)]); }
+  for (const d of DOORS) for (const [p, o] of [...FINE.map((x) => [x]), ['/fine', { method: 'HEAD' }], ['/fine', { method: 'POST', lines: 'Transfer-Encoding: chunked\r\n', body: '0\r\n\r\n' }]]) { const a = await answered(now, d, p, o), b = await answered(was, d, p, o); if (!(a.status > 0) || face(a) !== face(b)) other.push([(o && o.method) || 'GET', brief(a), brief(b)]); }
   ok(other.length === 0, `④ ${DOORS.length * (FINE.length + 2)} answers with no fault (a length, chunks, neither, a file's name, cookies, a redirect, a 204, a 304, a 404, a HEAD, a chunked upload; both doors): the status, every line and the body as on the release's copies`, other);
 
   // ⑤ THE SAME NAME, ASKED: a caller's own request (a page's fetch may write that header), its length before it. What a door writes is read by a real server
@@ -199,7 +207,7 @@ try {
   };
   // …and one gone before its request reached the door (a sign-in still being asked about). One connection to that service at a time: what is given to nobody is missed by the next
   const late = async (h, tag) => {
-    await h.most(1); const free = await answered(h, 'real', '', { to: TO('real', `/early-${tag}`) });
+    await h.most(1); const free = await answered(h, 'real', '', { to: TO('real', `/free-${tag}`) });
     const a = ask(h, 'real', '', { to: TO('real', `/stream-late-${tag}`) }); await until(() => a.sent); a.leave(); const heardIt = await until(() => h.gone(a));
     const next = ask(h, 'real', '', { to: TO('real', `/later-${tag}`) }), came = await until(() => next.over, h === now ? WAIT_MS : LOOK_MS); next.leave(); await h.most(0);
     return { free: free.status, heardIt, came, text: next.text.slice(0, 80) };
@@ -214,12 +222,17 @@ try {
   const handed = async (h, tag) => {
     await h.most(1); const first = ask(h, 'real', '', { to: TO('real', `/hold-${tag}`) }); await until(() => holds.has(`/hold-${tag}`));
     const c = ask(h, 'real', '', { method: 'POST', to: TO('real', `/whole-${tag}`), lines: 'Content-Length: 5\r\n', body: 'whole' }); await until(() => c.sent); c.leave(); const heardIt = await until(() => h.gone(c));
-    const last = ask(h, 'real', '', { to: TO('real', `/after-${tag}`) }); holds.get(`/hold-${tag}`).end('x'); const next = await until(() => got(`/after-${tag}`)); await h.most(0);
-    for (const x of [first, last]) x.leave(); return { heardIt, next: !!next, whole: got(`/whole-${tag}`) || null };
+    const last = ask(h, 'real', '', { to: TO('real', `/after-${tag}`) }); const kept = holds.get(`/hold-${tag}`); if (kept) kept.end('x'); const next = await until(() => got(`/after-${tag}`)); await h.most(0);
+    for (const x of [first, last]) x.leave(); return { kept: !!kept, heardIt, next: !!next, whole: got(`/whole-${tag}`) || null };
   };
   const whole = await handed(now, 'now'), dropped = await handed(left, 'left');
-  ok(whole.heardIt && whole.next && whole.whole !== null && whole.whole.body === 'whole', '⑦ an upload handed over whole by a caller that leaves at once, while it still waits for its connection: it arrives whole', whole);
-  ok(dropped.heardIt && dropped.next && dropped.whole === null, '⑦ RED (a copy that ends it at once): the service never has it', dropped);
+  ok(whole.kept && whole.heardIt && whole.next && whole.whole !== null && whole.whole.body === 'whole', '⑦ an upload handed over whole by a caller that leaves at once, while it still waits for its connection: it arrives whole', whole);
+  ok(dropped.kept && dropped.heardIt && dropped.next && dropped.whole === null, '⑦ RED (a copy that ends it at once): the service never has it', dropped);
+  // …and the answer that is over before the upload is (behind the leg above: what the red copy leaves standing holds that service's one connection)
+  const inside = async (h, tag) => { const u = `/early-${tag}`, a = ask(h, 'real', '', { method: 'POST', stays: true, to: TO('real', u), lines: 'Content-Length: 1000\r\n', body: 'ten bytes.' }); const refused = await until(() => a.text.startsWith('HTTP/1.1 413 ') && a.text.endsWith('\r\n\r\nno')), stood = stands.has(u); a.leave(); return { refused, stood, over: !!(await until(() => !stands.has(u), h === now ? WAIT_MS : LOOK_MS)) }; };
+  const inNow = await inside(now, 'now'), inLeft = await inside(left, 'left');
+  ok(inNow.refused && inNow.stood && inNow.over, '⑦ a service that refuses an upload before it is over, and a caller that leaves inside it: the service\'s connection ends', inNow);
+  ok(inLeft.refused && inLeft.stood && !inLeft.over, '⑦ RED (a copy that hears the reply alone): the reply was finished, and the connection stands', inLeft);
   for (const x of [...one, ...two, ...framed, bare]) x.a.leave();
   said.leave(); unsaid.leave();
 

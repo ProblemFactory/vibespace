@@ -285,7 +285,7 @@ await section('④', async () => {
     const x = { said: [], got: '', takes, waits: null, site: Object.assign(new Readable({ read }), { statusCode: 200, complete: false }) };
     x.sock = Object.assign(new Duplex({ read() { }, write(c, enc, cb) { if (x.takes) { x.got += c; cb(); } else x.waits = () => { x.got += c; cb(); }; } }), { destroySoon: net.Socket.prototype.destroySoon }); x.sock.on('error', () => { });
     const res = x.res = new http.ServerResponse({ method: 'GET', httpVersionMajor: 1, httpVersionMinor: 1 }); res.assignSocket(x.sock); x.sock.on('drain', () => res.emit('drain'));   // Node's server hands a connection's drain to its answer
-    const Pack = Object.assign(function Pack(config) { return (req, r) => { const data = { url: 'http://site.example.com/', clientRequest: req, clientResponse: r }; for (const f of config.requestMiddleware) f(data); Object.assign(data, { remoteResponse: x.site, stream: x.site, headers: { 'content-type': 'text/plain' } }); for (const f of config.responseMiddleware) f(data); }; }, { cookies: () => ({ handleResponse() { } }) });
+    const Pack = Object.assign(function Pack(config) { return (req, r) => { const data = { url: 'http://site.example.com/', clientRequest: req, clientResponse: r, headers: {} }; for (const f of config.requestMiddleware) f(data); Object.assign(data, { remoteResponse: x.site, stream: x.site, headers: { 'content-type': 'text/plain' } }); for (const f of config.responseMiddleware) f(data); }; }, { cookies: () => ({ handleResponse() { } }) });
     M.answered(Pack, { prefix: '/x/', responseMiddleware: steps }, { boundMs: B, say: (w) => x.said.push(w), ...opts })({ headers: {} }, res, () => x.said.push('to the door'));
     return x;
   };
