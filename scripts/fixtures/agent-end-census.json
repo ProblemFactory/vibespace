@@ -54,7 +54,7 @@
   "scripts/test-agentd-debts.mjs": {
    "kind": "meets",
    "ender": "endDaemonsAndWait",
-   "start": "const c = spawn(process.execPath, [path.join(d.root, 'current', 'agentd.js')], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: d.root, VIBESPACE_DEVICE_ROOT: d.root } });"
+   "start": "const c = spawn(process.execPath, [path.join(d.root, 'current', 'agentd.js')], { detached: true, stdio: heard ? ['ignore', 'ignore', 'pipe'] : 'ignore', env: { ...process.env, HOME: HOMEN, VIBESPACE_AGENTD_ROOT: d.root, VIBESPACE_DEVICE_ROOT: d.root } });"
   },
   "scripts/test-agentd-devicemount.mjs": {
    "kind": "meets",
