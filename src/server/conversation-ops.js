@@ -46,12 +46,14 @@ const crypto = require('crypto');
 const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
-const { liveForkPending, waitingForkOf } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
+const { liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
 const { runValuesOf, savedByHub } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
 const LEFT_FOLLOWED = new WeakMap();   // row B-34bd: live session → the name its terminal's earlier thread's marks were carried on to (settleTakenOut: once a name)
+const BEGUN_ASKS = new WeakMap(), BEGUN_AGAIN_MS = 60 * 1000, BEGUN_WAIT_MS = 5000;   // settleBegun: live session → { cid, again, p }
+let listSaid = false;   // a throw of what follows the session list, said once
 let settleOwed = false;   // row B-34bd: a pass that met the lists' one-shot repair waits for its end (settleBirthGroups), once
 
 const OPEN_REASON = 'automation-open';
@@ -456,7 +458,7 @@ function opsOver(getDeps) {
   function settleBirthGroups() {
     // THE session list's other listeners ride this call (server.js broadcastActiveSessions — its ONE notify point): the proposal
     // card's sweep (lane login-request-card, provide({ onSessionList }) from mounts-plugins-wiring — no line of its own in server.js)
-    try { if (typeof D().onSessionList === 'function') D().onSessionList(); } catch { }
+    try { if (typeof D().onSessionList === 'function') D().onSessionList(); } catch (err) { if (!listSaid) { listSaid = true; console.warn(`[conversations] what follows the session list failed (${(err && err.code) || 'an error'}): said once, tried at its next change`); } }
     try { settlePicks(); } catch (e) { const cause = errWord(e); console.warn(`[picks] the stated picks were not settled — ${cause}`); }   // 主开发 r15027: before the Task Group store is asked (a store held unread holds no pick back)
     const active = D().activeSessions;
     if (!active || typeof active.entries !== 'function' || !D().tasks) return 0;
@@ -636,7 +638,35 @@ function opsOver(getDeps) {
     const g = D().spendGuard;
     try { return g && typeof g.overageFor === 'function' ? g.overageFor(memberId) : null; } catch { return null; }
   }
-  return { conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  /** DID THREAD `threadId` BEGIN IN THE TERMINAL `sid` OF A PAIRED MACHINE? Codex alone, the one program whose id shows in a terminal there: its id's time against the open's, as that
+   *  machine's agent says it, both by that machine's own clock (this one's may be minutes off). It stands here, with the one who asks: the store of Codex threads rides the
+   *  machine's agent, and the rule it asks would bring the hub's own files along. → true · false · null: not known (no link, another thread, an agent that does not say) */
+  async function deviceThreadBegan(dm, sid, threadId) {
+    const a = dm && typeof dm.codexOwnThread === 'function' ? await dm.codexOwnThread(sid) : null;
+    return a && a.state === 'own' && a.threadId === threadId ? begunSince(threadId, a.openedAt) : null;
+  }
+  /** DID THIS WINDOW'S START BEGIN THE CONVERSATION IT SHOWS (round 572), where begunIdOf cannot tell: asked where the facts live, one ask at a time for an id. A paired machine's own agent says it for a
+   *  terminal there, the transcript for an id its lock told. An id that is the start's own is kept with the record (`begunId`), so a restart knows it; an older one is that for good; «not known»
+   *  is asked again, a minute later at the soonest. → Promise of the id, or null (an older conversation's, or not known) */
+  function settleBegun(id, s) {
+    const cid = addressableId(s), known = begunIdOf(s), was = s && BEGUN_ASKS.get(s);
+    if (known !== undefined) return Promise.resolve(known);
+    if (was && was.cid === cid && (!was.again || Date.now() < was.again)) return was.p;
+    const ask = { cid, again: 0, said: !!(was && was.said), p: null }, there = () => (s.host ? deviceThreadBegan(typeof D().deviceOf === 'function' ? D().deviceOf(s.host) : null, id, cid) : transcriptBegan(s, cid));
+    ask.p = Promise.resolve().then(there).catch(() => null).then((own) => {
+      if (own === null) ask.again = Date.now() + BEGUN_AGAIN_MS;
+      if (own === null && !ask.said) { ask.said = true; console.warn(`[conversations] ${id}: whether its conversation began in it is not known now; a key that opened it does not reach it until it is`); }
+      const live = D().activeSessions; if (live && live.get(id) !== s) return null;   // it ended meanwhile: nothing is written for it
+      if (own === true && addressableId(s) !== cid) ask.again = 1;   // …it shows another one now: this answer is asked anew once that id is back
+      if (own !== true || addressableId(s) !== cid) return null;
+      s._begunId = cid;
+      try { if (typeof D().keepBegun === 'function') D().keepBegun(s); } catch (err) { console.warn(`[conversations] ${id}: that its conversation began here is not in its record (${(err && err.code) || 'an error'}); a restart asks again`); }
+      return cid;
+    });
+    BEGUN_ASKS.set(s, ask);
+    return ask.p;
+  }
+  return { settleBegun, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, handPick, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
@@ -650,7 +680,8 @@ function forDeps(own) { return opsOver(() => ({ ...shared, ...(own || {}) })); }
  * automation-verbs (L2) wires the rest through THE seams above, the caller named as `by` = {kind: 'automation', key,
  * subject: session:<caller>, cid, sessionKey}:
  *   conversations.open    the judged spec → openConversation (the spend guard first, charged to the key), then the ids:
- *                         it waits up to OPEN_ID_WAIT_MS for the conversation's own id, else answers `pending`
+ *                         it waits up to OPEN_ID_WAIT_MS for the conversation's own id, else answers `pending` (so it does
+ *                         where the window shows a conversation its start did not begin: that one is not what was opened)
  *   conversations.status  the ids of a conversation the key reaches (`pending` until its CLI reported one)
  *   conversations.bind    bindConversation into a Task Group the CALLER belongs to
  *   conversations.end     endConversation (its device teardown names the calling conversation)
@@ -674,6 +705,8 @@ function beltRow(r) {
   return { ...r, name: piece(r.name, 200), cwd: piece(r.cwd, 400),
     ...(Array.isArray(r.background) ? { background: r.background.map((t) => ({ ...t, description: piece(t && t.description, 200) })) } : {}) };
 }
+/** `p`'s answer, or null after `ms` */
+const soon = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(t)); };
 const OPEN_ID_WAIT_MS = 20 * 1000;     // a claude CLI reports its conversation id within seconds of the spawn
 /** B-2083 unit A (主开发 r5180): how long a key's pin holds, said in conversations.pin's own reply (and the kb's API page). */
 const PIN_HOLDS = 'while the conversation lives and across a hub restart; a person\'s resume after it ends follows the pin saved by that person\'s own page';
@@ -742,8 +775,9 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // restack 416 (r311 (b)): the ancestors of no group are none — groups with NO reader wired are unknown (a forgotten wiring fails closed)
   const lineageOfIds = (ids) => { if (Array.isArray(ids) && !ids.length) return []; if (typeof lineageOf !== 'function') return null; try { const l = lineageOf(ids); return Array.isArray(l) ? l : null; } catch { return null; } };
   // row B-34bd: a waiting fork has no id, so an exception that names its SOURCE is judged by `forkOf`: what the owner left out does not come in by a fork of it
-  const forkOf = (id) => { const of = waitingForkOf(id ? activeSessions.get(id) : null); return of ? { forkOf: of } : {}; };
-  const targetOf = (base, inh) => ({ ...base, ...forkOf(base.webuiId), inherited: Array.isArray(inh) ? inh : [], ...(Array.isArray(inh) ? {} : { groupsUnreadable: true }) });
+  // …and `begun`: this window shows the conversation its own start began, so the key that opened the window opened it (round 572; without it a row that knows the window alone reaches nothing there)
+  const windowOf = (id) => { const s = id ? activeSessions.get(id) : null, of = waitingForkOf(s); return { ...(of ? { forkOf: of } : {}), ...(s && begunIdOf(s) ? { begun: true } : {}) }; };
+  const targetOf = (base, inh) => ({ ...base, ...windowOf(base.webuiId), inherited: Array.isArray(inh) ? inh : [], ...(Array.isArray(inh) ? {} : { groupsUnreadable: true }) });
   /** The target, if the key reaches it → [s, id] | a named refusal. Its `noticeName` is the target's name for the owner's notice
    *  ONLY (B-119d): src/server/automation-engine.js reads it for that notice and never answers it, audits it or broadcasts it. */
   function reached(target, { caller, reach }) {
@@ -756,7 +790,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     return { ok: true, s, id, by: (v && v.by) || null };   // lane end-obeys-verdict: how the key reached it (`opener` = it opened it)
   }
   return {
-    'conversations.open': async (args, { caller, keyId }) => {
+    'conversations.open': async (args, { caller, keyId, opened = null }) => {
       const spec = { cwd: args.cwd };
       for (const [from, to] of [['backend', 'backend'], ['mode', 'mode'], ['name', 'name'], ['model', 'model'], ['effort', 'effort'], ['permission', 'permissionMode'], ['task', 'taskId'], ['pool', 'accountId']]) if (args[from] != null) spec[to] = args[from];
       // --task: the Task Group is one the CALLER belongs to — conversations.bind's own rule (lane open-task-binds: the open now
@@ -766,14 +800,18 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const birthBy = spec.taskId ? { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId, session: caller.sessionKey || null } : null;
       const r = await O().openConversation(spec, byOf(caller, keyId), { birthBy });
       if (!r || !r.ok) return r;
+      if (typeof opened === 'function') opened(r.sessionId);   // its opener's row, before the wait for its id
       let st = O().conversationStatus({ webuiId: r.sessionId });
       for (let t = 0; st.ok && st.pending && t < waitMs; t += 250) { await sleep(250); st = O().conversationStatus({ webuiId: r.sessionId }); }
+      // THE ID IS THE OPENING'S OWN, OR IT IS NOT TOLD (round 572): a terminal may show an older conversation of the person's by now; the caller did not open that one
+      const live = st.ok && !st.pending ? activeSessions.get(r.sessionId) : null, tells = live ? begunIdOf(live) : null;
+      const own = tells === undefined && typeof O().settleBegun === 'function' ? await soon(O().settleBegun(r.sessionId, live), BEGUN_WAIT_MS) : tells;
       if (spec.taskId && typeof O().settleBirthGroups === 'function') O().settleBirthGroups();   // its id is here: the membership lands now (the notify point would, at its next broadcast)
       // A REPLY AFTER ITS LANDING (the census cure's hunt, finding 4 — 主开发 19:44Z): an open into a Task Group is answered once
       // task-groups.json holds the bind (bounded, as conversations.bind's); not yet ⇒ said (`notOnDisk`) — the bind stays applied in
       // memory and the writer lands it (the birth mark is gone with this process: never «bound» over a bind the disk does not hold)
       const saved = spec.taskId && typeof O().bindLanded === 'function' ? await O().bindLanded() : true;
-      return { ...r, ...(st.ok ? { claudeSessionId: st.claudeSessionId, sessionKey: st.sessionKey, pending: st.pending } : {}), ...(saved ? {} : { notOnDisk: true }) };
+      return { ...r, ...(st.ok ? { claudeSessionId: own ? st.claudeSessionId : null, sessionKey: own ? st.sessionKey : null, pending: !own } : {}), ...(saved ? {} : { notOnDisk: true }) };
     },
     'conversations.status': (args, ctx) => {
       const t = reached(args.target, ctx);
@@ -961,7 +999,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     'conversations.propose': async (args, ctx) => {
       if (!proposals || typeof proposals.propose !== 'function') return { ok: false, code: 'not_ready', why: 'the proposal card is not wired yet' };
       // B-44f3 (its second read's should): For you held unread refuses the card BY NAME — its code reaches the agent (never «failed»)
-      try { return await proposals.propose({ targets: args.targets, why: args.why }, { ...ctx, reach: (t) => ctx.reach({ ...t, ...forkOf(t && t.webuiId) }) }); } catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: e.message }; throw e; }
+      try { return await proposals.propose({ targets: args.targets, why: args.why }, { ...ctx, reach: (t) => ctx.reach({ ...t, ...windowOf(t && t.webuiId) }) }); } catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: e.message }; throw e; }
     },
     // lane browsers-stop (majordomo piece 6): stop ONE running browser by its id, through the keeper's own stop (reason
     // `manager`: automatic for the kept tabs, never deliberate). ONE PURE verdict decides (src/browser-profiles.js stopVerdict):

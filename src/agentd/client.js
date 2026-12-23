@@ -1787,7 +1787,7 @@ class DeviceManager {
   async watchDiscovery(onDirty) { this._onDiscoveryDirty = onDirty; return this._request({ op: 'discovery-watch' }); }
   /** B-7e2d (主开发 r14696): THE THREAD a terminal codex conversation's OWN CLI holds on this machine — asked by the conversation's id
    *  ALONE; the agent answers only for a terminal it opened under that id. Capability-gated: an older agent is NEVER asked (an unknown op
-   *  hangs it) — `host_needs_daemon` by name. → { state: 'own', threadId, kind } | { state: 'ambiguous' | 'unread' | 'none' |
+   *  hangs it) — `host_needs_daemon` by name. → { state: 'own', threadId, kind, openedAt? } | { state: 'ambiguous' | 'unread' | 'none' |
    *  'no-procfs' | 'not-held' } */
   async codexOwnThread(sid) {
     const conn = await this.connect();

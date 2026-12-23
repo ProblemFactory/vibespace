@@ -259,7 +259,7 @@ try {
       'src/server/stdout/codex-events.js': [1, 'C: a thread\'s adopt'],
       'src/server/usage-pool-engine.js': [10, 'C: the fallback, held, dwell and pin stamps (8), the served model\'s note hands model-ask its reader; F: the exit\'s stamp flush (persistRequestStamp atStop) — the turn\'s road reads NOTHING (A)'],
       'src/ws-create.js': [3, 'E: a conversation\'s create (its first record)'],
-      'src/ws-handler.js': [8, 'D: the model, effort, lock, output style and goal presses, the editor\'s clear'],
+      'src/ws-handler.js': [9, 'D: the model, effort, lock, output style and goal presses, the editor\'s clear; C: the conversation that a start began, once a start'],
     };
     const RE = /\breadSessionMeta\??\.?\(/g, DEF = /function readSessionMeta\(/g;
     const countOf = (text) => (String(text).match(RE) || []).length - (String(text).match(DEF) || []).length;

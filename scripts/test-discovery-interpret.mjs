@@ -835,9 +835,9 @@ if (fs.existsSync('/proc/self')) {
       `B-437e: a conversation taken back — the holder of the file it goes on in reads as running and as that conversation's own thread, by the name's first id, never by the file's own. RED (the release's name rule): nothing is held (${JSON.stringify({ open42, own42, own42red })})`);
     // D4: WHAT CROSSES THE LINK — a state, an id of the rollout name's form, its kind; nothing else
     const A4 = D7.ownThreadAnswerOf;
-    const D4 = [A4({ state: 'own', threadId: tid(41), kind: 'primary', path: rp(41), pid: 9 }), A4({ state: 'own', threadId: '../etc/x' }), A4({ state: 'weird' }), A4(null), A4({ state: 'none', threadId: tid(41) })];
-    ok(JSON.stringify(D4) === JSON.stringify([{ state: 'own', threadId: tid(41), kind: 'primary' }, { state: 'unread' }, { state: 'unread' }, { state: 'unread' }, { state: 'none' }]),
-      `B-7e2d r14696 (D4): what crosses the link is a state, and for its own thread the id and the kind alone — no path, no number; an id of another form or a line not understood: unread (${JSON.stringify(D4)})`);
+    const D4 = [A4({ state: 'own', threadId: tid(41), kind: 'primary', path: rp(41), pid: 9 }), A4({ state: 'own', threadId: '../etc/x' }), A4({ state: 'weird' }), A4(null), A4({ state: 'none', threadId: tid(41) }), A4({ state: 'own', threadId: tid(41), kind: 'primary', openedAt: 1700000000000 }), A4({ state: 'own', threadId: tid(41), kind: 'primary', openedAt: 'x' }), A4({ state: 'none', openedAt: 1700000000000 })];
+    ok(JSON.stringify(D4) === JSON.stringify([{ state: 'own', threadId: tid(41), kind: 'primary' }, { state: 'unread' }, { state: 'unread' }, { state: 'unread' }, { state: 'none' }, { state: 'own', threadId: tid(41), kind: 'primary', openedAt: 1700000000000 }, { state: 'own', threadId: tid(41), kind: 'primary' }, { state: 'none' }]),
+      `B-7e2d r14696 (D4): what crosses the link is a state, and for its own thread the id, the kind and when this machine opened the terminal (round 572) — no path, no other number; an id of another form or a line not understood: unread (${JSON.stringify(D4)})`);
     // D5: THE ROOT's BIRTH, read OFF the loop at the open — the same token the suite reads, under this boot
     const rb5 = await D7.rootBirthAsync(root41.pid), rbBad = await D7.rootBirthAsync(root41.pid, { read: async () => 'not a stat line' }), rbOne = await D7.rootBirthAsync(1);
     ok(!!rb5 && rb5.pid === root41.pid && rb5.start === b41 && rb5.boot === boot7 && rbBad === null && rbOne === null,

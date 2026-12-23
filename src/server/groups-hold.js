@@ -34,4 +34,17 @@ function ownerNow(job) {
  *  by the hold's name; null where it is known, or the job has none */
 const OWNER_UNREAD = 'which conversation this job belongs to is not known just now: VibeSpace\'s Task Group list could not be read. It is read again every few minutes — run the same command again then';
 const ownerUnread = (job) => (held() && require('../browser-job-principal.js').ownerConversationOf(job) && !ownerNow(job) ? { status: 503, code: 'unavailable', error: OWNER_UNREAD } : null);
-module.exports = { setHeld, held, fact, onStoreChange, noteChange, setOwnerNow, ownerNow, ownerUnread };
+/** WHAT MANY CONVERSATIONS ARE CALLED NOW, for one who asks it once a start (automation-engine: the rows an automation key opened). `names([{ id, at }])` → their ids now,
+ *  in that order, or null: not known yet, ask again. Known = the store is read, and the one-shot repair of its lists, which also learns the ids that changed under an
+ *  earlier version, has BEGUN and ended: `begun` (a promise's maker) settles after that beginning, and before it «not repairing» says nothing. `first(fn)`: fn once, as
+ *  soon as that is so; it may be long after the last change of the session list. `begun()`: that beginning has come, so the start's one-shot migrations, which run before it, have landed */
+function namesOver({ getTasks, begun = null }) {
+  let known = typeof begun !== 'function';
+  const store = () => (getTasks && getTasks()) || null, after = known ? Promise.resolve() : Promise.resolve().then(begun).then(() => { known = true; });
+  return {
+    begun: () => known,
+    names(list) { const tk = known ? store() : null; if (!tk || held() || tk.isRepairing()) return null; const now = tk.ownerIdsNow(list); return now.every(Boolean) ? now : null; },
+    first(fn) { return after.then(() => { const tk = store(); if (tk) tk.whenWhole(() => fn()); }).catch((e) => console.warn(`[tasks] what the conversations are called now could not be asked at this start (${(e && e.code) || 'an error'})`)); },
+  };
+}
+module.exports = { setHeld, held, fact, onStoreChange, noteChange, setOwnerNow, ownerNow, ownerUnread, namesOver };

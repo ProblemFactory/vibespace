@@ -3611,7 +3611,13 @@ class TaskGroupManager {
    *  session began (the job keeps that too; not known: 0) → the name that conversation has now, or `keys` where its id never changed */
   ownerNames(keys, since = 0) { const now = keys.map((k) => laterName(this._state.later, k, since)), moved = now.filter((k, i) => k !== keys[i]); return moved.length ? [...new Set(moved)] : keys; }
   /** …and that name as a bare id, for the doors that look for the owner's LIVE session (groups-hold ownerNow): the old id opened again is not it */
-  ownerIdNow(cid, owner = null) { const keys = Object.keys(this._state.later || {}).filter((k) => conversationOf(k) === cid); return keys.length ? conversationOf(this.ownerNames(keys, ownerSince(owner))[0]) : cid; }
+  ownerIdNow(cid, owner = null) { const keys = [], end = `:${cid}`, map = this._state.later || {}; for (const k in map) if ((k === cid || k.endsWith(end)) && conversationOf(k) === cid) keys.push(k); return this._ownerId(cid, keys, ownerSince(owner)); }
+  _ownerId(cid, keys, since) { return keys && keys.length ? conversationOf(this.ownerNames(keys, since)[0]) : cid; }
+  /** …the same of a whole list ([{ id, at }] → their ids now, in that order): what is kept in mind is gone through once, not once an ask */
+  ownerIdsNow(list) {
+    const by = new Map(); for (const k in this._state.later || {}) { const c = conversationOf(k), had = by.get(c); if (had) had.push(k); else by.set(c, [k]); }
+    return list.map(({ id, at }) => this._ownerId(id, by.get(id), Number(at) || 0));
+  }
   /** …an id change is kept there → was it news (a `webui:<id>` is no such name) */
   _laterMoved(from, to, at = Date.now()) {
     if (this._repairMoved && !from.startsWith('webui:')) this._repairMoved.push([from, to]);

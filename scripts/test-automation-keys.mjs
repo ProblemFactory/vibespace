@@ -86,6 +86,7 @@ import { fileURLToPath } from 'node:url';
 import { mutantCopies } from './mutant-copy.mjs';
 import { seedAutomationGrants, storeOf } from './grant-fixtures.mjs';   // lane grants-unify
 import { scratch } from './scratch.mjs';
+import { keysWorld } from './automation-keys-world.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -215,7 +216,7 @@ console.log('⑤ mintPlan — a value for the vault, a digest for the record, ne
   ok(p2.value !== p.value && p2.record.id !== p.record.id, 'two keys never share a value or an id');
   ok(A.mintPlan({ name: '', scopes: ['conversations.rename'], randomBytes: crypto.randomBytes, sha256 }).code === 'bad_args' && A.mintPlan({ name: 'x', scopes: [], randomBytes: crypto.randomBytes, sha256 }).code === 'bad_args' && A.mintPlan({ name: 'x', scopes: ['files.delete'], randomBytes: crypto.randomBytes, sha256 }).code === 'bad_args', 'no name, no verb, a verb outside the table: refused by name');
   let threw = false; try { A.mintPlan({ name: 'x', scopes: ['conversations.rename'] }); } catch { threw = true; }
-  ok(gateOf(threw) && !/require\((?!'\.\/(?:grant-model|model-providers)\.js'\))/.test(SRC), 'the randomness and the hash are INJECTED — the module imports only the PURE grant model (lane grants-unify) and the PURE model-providers.js, the one rule for a model\'s name (r15085); the Vault window bundles the three');
+  ok(gateOf(threw) && !/require\((?!'\.\/(?:grant-model|model-providers|task-membership)\.js'\))/.test(SRC), 'the randomness and the hash are INJECTED — the module imports only the PURE grant model (lane grants-unify), the PURE model-providers.js, the one rule for a model\'s name (r15085), and the PURE reader of a session\'s key (task-membership conversationOf); the Vault window bundles the four');
   void logs;
 }
 
@@ -231,19 +232,7 @@ console.log('⑥ pickKey — which key a call uses');
 }
 
 console.log('⑦ THE ENGINE — a real vault, a real For-you store');
-const CHEAP = { N: 1024, r: 8, p: 1 };
-const PW = 'correct horse battery staple';
-const mkWorld = async (tag, { timers, verbs = null, E = ENG } = {}) => {
-  const dir = path.join(TMP, tag); fs.mkdirSync(dir, { recursive: true });
-  const vault = VE.create({ dataDir: dir, kdf: CHEAP, log: { log() {}, warn() {}, error() {} }, idleTimer: false, register: false });
-  await vault.setup(PW, {});
-  let clock = NOW;
-  const userTodos = new UserTodoManager({ dataDir: dir, expirySweepMs: 3600e3, now: () => clock });   // ONE clock: the card's 60 s is the store's too
-  const renamed = [];
-  const engine = E.create({ dataDir: dir, vault, userTodos, now: () => clock, timers, verbs: verbs || { 'conversations.rename': (args, ctx) => { renamed.push({ args, key: ctx.keyId, reach: ctx.reach({ conversationId: 'conv-1' }).ok }); return { ok: true, name: args.name }; } } });
-  return { dir, vault, userTodos, engine, renamed, tick: (ms) => { clock += ms; }, now: () => clock };
-};
-const caller = (o = {}) => ({ conversationId: 'conv-1', sessionKey: 'claude:conv-1', name: 'Worker one', live: true, groups: [], ...o });
+const { PW, CHEAP, mkWorld, caller } = keysWorld({ dir: TMP, now: NOW });
 const cards = (w) => (w.userTodos.snapshot().open || []).filter((i) => i.action && i.action.type === 'automation-ask');
 const cardSoon = async (w, max = 100) => { for (let i = 0; i < max && !cards(w).length; i++) await new Promise((r) => setTimeout(r, 10)); return cards(w); };   // 2.369.359: an open's pre-judge reads the folder's real path OFF the thread; its card lands after that I/O — a leg waits for the card it reads, bounded
 const auditOf = (w) => { try { return fs.readFileSync(path.join(w.dir, A.AUDIT_FILE), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -1045,7 +1034,8 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
   const PER_USE_READ = "    let r9; try { r9 = { text: fs.readFileSync(FILE, 'utf8') }; } catch (error) { r9 = { error }; }\n    const a9 = SR.storeAnswer(r9, { valid: KEYS_SHAPE });\n    if (a9.state !== 'data' && a9.state !== 'missing') return { keys: [], grants: [], opened: [], bad: true };\n    const raw = a9.state === 'data' ? a9.value : null;\n";
   const ESRC_PER_USE = editAnchor(ESRC, MEM_READ, PER_USE_READ, 'src/server/automation-engine.js');
   let src = editAnchor(ESRC_PER_USE, "    if (db && db.bad) throw Object.assign(new Error(STORE_UNREAD), { code: 'store_unread' });\n", '', 'src/server/automation-engine.js');
-  src = editAnchor(src, "    if (db.bad) db = read();   // r3001: another use's re-read failed meanwhile — the row is written from a GOOD read, never from that one\n    if (db.bad) { log(`the opened row of ${keyId} is not recorded: ${unreadWords()}`); return; }\n", '', 'src/server/automation-engine.js');
+  const noRead = (t) => [["    if (db.bad) db = read();   // r3001: another use's re-read failed meanwhile — the row is written from a GOOD read, never from that one\n", ''], ['if (!db.bad) { openedSaid = false;', '{ openedSaid = false;'], ['    db = read(); if (db.bad) return false;\n', '']].reduce((x, [a, b]) => editAnchor(x, a, b, 'src/server/automation-engine.js'), t);   // the opened note's two reads (before what is owed, and at its write: round 572)
+  src = noRead(src);
   const STAMP_READ = "    if (db.bad) db = read();\n    if (db.bad) return done({ ...named('failed', `${unreadWords()} — nothing ran${held ? '; the once-grant this call reserved stays spent — grant it again' : ''}`), args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });\n";
   src = editAnchor(src, STAMP_READ, '', 'src/server/automation-engine.js');
   const MXR = M.load('src/server/automation-engine.js', src, 'r3001-written-over');
@@ -1055,7 +1045,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
   // r3074 (4) THE ONE WRITER's GUARD ALONE: a copy with the stamp's and the opened note's reads taken out, the guard kept — the
   // stamp from the failed read's empty record THROWS at the writer (a named failure, nothing ran) and the file's entries survive
   let srcB = editAnchor(ESRC_PER_USE, STAMP_READ, '', 'src/server/automation-engine.js');
-  srcB = editAnchor(srcB, "    if (db.bad) db = read();   // r3001: another use's re-read failed meanwhile — the row is written from a GOOD read, never from that one\n    if (db.bad) { log(`the opened row of ${keyId} is not recorded: ${unreadWords()}`); return; }\n", '', 'src/server/automation-engine.js');
+  srcB = noRead(srcB);
   const MXB = M.load('src/server/automation-engine.js', srcB, 'r3074-belt-alone');
   const SB = await storeRace(MXB, 'stamp'), OB = await storeRace(MXB, 'opened');
   ok(SB.placed === 1 && gateOf(survived(SB)) && SB.r1.ok === false && SB.r1.code === 'failed' && gateOf(/store_unread/.test(String(SB.r1.why))) && OB.placed === 1 && verdictOf(survived(OB)),
@@ -1292,7 +1282,7 @@ const shown = (x) => ({ inAwait: x.inAwait, placed: x.placed, r1: x.r1 && { ok: 
     ok(gateOf(KP.kLast) && JSON.stringify(KP.kLast.scopes) === JSON.stringify(['conversations.rename', 'later.verb']) && KP.lines.filter((l) => /cannot take/.test(l)).length === 1,
       'r5716 (3) the person\'s edit of the verbs keeps the later verb AFTER the picks (never admitted), and the journal says the kept records ONCE', { scopes: KP.kLast && KP.kLast.scopes, said: KP.lines.filter((l) => /cannot take/.test(l)) });
     const ESRC3 = fs.readFileSync(path.join(ROOT, 'src/server/automation-engine.js'), 'utf8');
-    const MXK = M.load('src/server/automation-engine.js', editAnchor(ESRC3, "    const doc = docOf(next, opened);   // r5716 (3): what the read could not take kept in its place\n", "    const doc = { v: 1, keys: next.keys, grants: next.grants.map(recordOf), opened };\n", 'src/server/automation-engine.js'), 'r5716-keep-trimmed');   // stale-pins: kept (the release's writer put back in the red's copy)
+    const MXK = M.load('src/server/automation-engine.js', editAnchor(ESRC3, "    const landed = [], doc = docOf(next, opened, landed);   // r5716 (3): what the read could not take kept in its place\n", "    const landed = [], doc = { v: 1, keys: next.keys, grants: next.grants.map(recordOf), opened };\n", 'src/server/automation-engine.js'), 'r5716-keep-trimmed');   // stale-pins: kept (the release's writer put back in the red's copy)
     const KX = await keepWorld(MXK);
     ok(!KX.keptEvery && KX.steps[0].keys === 2 && !KX.steps[0].later,
       'RED CONTROL (r5716 (3), the release\'s writer in a copy): one mint puts back only what the read took — the damaged key, the grants and the opened row it cannot take, the later verb, field and limit and the document\'s own field are gone', { steps: KX.steps });
@@ -1754,7 +1744,7 @@ console.log('⑫b MUTANT — the limits judged AFTER the spend authorizer (insid
       if (!lim.ok) return done(lim, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
       runArgs = lim.args;
     }`;
-  const act = '    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, reopenMode: (facts) => reopenMode(keyById(key.id) || key, facts) }); }';   // + scopes: lane login-request-card
+  const act = '    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, reopenMode: (facts) => reopenMode(keyById(key.id) || key, facts) }); }';   // + scopes: lane login-request-card
   ok(ESRC.split(judge).length === 2 && ESRC.split(act).length === 2, 'ANCHOR: the judge and the act are each spelled once');
   const MX = M.load('src/server/automation-engine.js', editAnchor(editAnchor(ESRC, judge, '    let runArgs = v0.args;', "src/server/automation-engine.js"), act, `    try { result = await impl(runArgs, { caller, keyId: key.id, identity: A.identityOf(key.id), grant: verdict.grant, reach }); if (verb === 'conversations.open') { const lim = await limitsJudge(keyById(key.id) || key, v0.args); if (!lim.ok) result = lim; } }`, "src/server/automation-engine.js"), 'limits-after');
   const rig = judgeRig();
@@ -1872,8 +1862,12 @@ console.log('⑯ THE REACH — ONE PURE rule for every verb that names another c
   const REACH = [
     ['the caller itself', { conversationId: 'coord' }, 'self'],
     ['a conversation THIS key opened (by its conversation id)', { conversationId: 'w-opened' }, 'opener'],
-    ['…by its webui id, before its conversation id was known', { webuiId: 'sess-1-2', conversationId: 'w-young' }, 'opener'],
+    ['…by its webui id, before its conversation id was known', { webuiId: 'sess-1-2', conversationId: 'w-young', begun: true }, 'opener'],
+    ['…by its webui id, before it shows any id', { webuiId: 'sess-1-2' }, 'opener'],
+    ['another conversation shown in that session, which its start did not begin (round 572: brought back in it, or not known)', { webuiId: 'sess-1-2', conversationId: 'w-older' }, 'not_granted'],
     ['…after it ENDED (no webui id — the row names the conversation)', { conversationId: 'w-opened', webuiId: null, groups: [] }, 'opener'],
+    ['another conversation begun in the live session that one ran in (its row has an id: the session says nothing more)', { conversationId: 'w-next', webuiId: 'sess-1-1' }, 'not_granted'],
+    ['…and that session while it shows no id of its own', { conversationId: null, webuiId: 'sess-1-1' }, 'not_granted'],
     ['a conversation ANOTHER grant of the key names (B-3190: not a reach of its own)', { conversationId: 'w-granted' }, 'not_granted'],
     ['a conversation in a Task Group the key is granted to (B-3190: only a reach naming it)', { conversationId: 'w-in-group', groups: ['T-1', 'T-9'] }, 'not_granted'],
     ['another conversation — no row, no grant', { conversationId: 'w-stranger', groups: ['T-1'] }, 'not_granted'],
@@ -1888,11 +1882,13 @@ console.log('⑯ THE REACH — ONE PURE rule for every verb that names another c
   const nope = A.reachVerdict({ keyId: K, caller: 'coord', target: { conversationId: 'w-stranger' }, grants, opened });
   ok(nope.reach === 'opened' && gateOf(/did not open that conversation/.test(nope.why)) && gateOf(/reaches only what the key opened and the caller itself/.test(nope.why)) && gateOf(/Vault window/.test(nope.why)) && !/granted to it|grant the key to that conversation/.test(nope.why), 'the refusal names the REACH the grant has (opened) and where to widen it (lane key-instance-scope) — no «grant the key to that conversation» door (B-3190: it opens nothing)', nope.why);
   ok(A.openedOf({ keyId: K, webuiId: 'sess-1-1', conversationId: 'w', at: 5 }).at === 5 && A.openedOf({ keyId: 'nope', webuiId: 'sess-1-1' }) === null && A.openedOf({ keyId: K }) === null && A.openedOf({ keyId: K, conversationId: 'w' }).webuiId === null, 'openedOf: a row needs a key id and one of the two ids; anything else is not a row');
-  const needle = "  if (rows.some((o) => (cid && o.conversationId && o.conversationId === cid) || (wid && o.webuiId && o.webuiId === wid))) return { ok: true, by: 'opener' };";
+  const needle = "  if (rows.some((o) => (o.conversationId ? o.conversationId === cid : !!wid && o.webuiId === wid && (!cid || t.begun === true)))) return { ok: true, by: 'opener' };";
   ok(SRC.split(needle).length === 2, 'ANCHOR: the opener clause is spelled once');
   const Mx = M.load('src/automation-keys.js', editAnchor(SRC, needle, '', "src/automation-keys.js"), 'no-opener');
   const redM = runReach(Mx);
-  ok(redM.length === 3 && verdictOf(redM.every((n) => /opened|webui id, before|ENDED/.test(n))), 'MUTANT RED: without (a) the opener loses what it opened — the three opener rows go red, nothing else moves', redM);
+  ok(redM.length === 4 && verdictOf(redM.every((n) => /opened|webui id, before|ENDED/.test(n))), 'MUTANT RED: without (a) the opener loses what it opened — the four opener rows go red, nothing else moves', redM);
+  const redOwn = runReach(M.load('src/automation-keys.js', editAnchor(SRC, ' && (!cid || t.begun === true)', '', 'src/automation-keys.js'), 'any-id-of-its-window'));
+  ok(redOwn.length === 1 && gateOf(/which its start did not begin/.test(redOwn[0])), 'MUTANT RED (round 572): the window alone counts ⇒ the key reaches whatever conversation it shows', redOwn);
   const redB = B3190.anchored() ? runReach(M.load('src/automation-keys.js', B3190.oldB(true), 'b-keyed-to-key')) : ['no anchor'];
   ok(redB.length === 2 && verdictOf(redB.every((n) => /ANOTHER grant|Task Group the key is granted to/.test(n))), 'MUTANT RED (B-3190): the old (b) back ⇒ exactly the two rows a grant NAMES go red (another conversation, a Task Group\'s member)', redB);
   // THE GRANT'S REACH (lane key-instance-scope — the owner: 「key 应该可以被授权在整个 vibe space 上工作」): ONE more row of the table
@@ -1918,7 +1914,7 @@ console.log('⑯ THE REACH — ONE PURE rule for every verb that names another c
   ok(SRC.split(needle2).length === 2, 'ANCHOR: the instance clause is spelled once');
   const My = M.load('src/automation-keys.js', editAnchor(SRC, needle2, "  const rrows = (Array.isArray(reachRows) ? reachRows : [reachRowOf({ reach: r === 'opened' ? 'instance' : r })]).filter(Boolean);", "src/automation-keys.js"), 'instance-for-opened');
   const redY = [...runReach(My), ...runReach2(My)];
-  ok(redY.length === 8 && verdictOf(redY.every((n) => /no row, no grant|ANOTHER key|ANOTHER grant|Task Group the key is granted to|nobody opened|opened \(the default\)|unknown reach/.test(n))), 'MUTANT RED: a table that lets `instance` through for an `opened` grant — the six refused rows of the base table (B-3190: the two a grant names among them) and the two opened rows of the reach table go red, nothing else moves', redY);
+  ok(redY.length === 11 && verdictOf(redY.every((n) => /no row, no grant|ANOTHER key|ANOTHER grant|Task Group the key is granted to|nobody opened|begun in the live session|shows no id of its own|did not begin|opened \(the default\)|unknown reach/.test(n))), 'MUTANT RED: a table that lets `instance` through for an `opened` grant — the nine refused rows of the base table (B-3190: the two a grant names among them; r16113: the two of a session whose row has an id; round 572: the one that shows what its start did not begin) and the two opened rows of the reach table go red, nothing else moves', redY);
 }
 
 console.log('⑰ THE OPENER\'S LIFECYCLE on the real engine — the store\'s opened rows, a restart, end + archive through the verbs');
@@ -1979,6 +1975,7 @@ console.log('⑰ THE OPENER\'S LIFECYCLE on the real engine — the store\'s ope
   ok(ra.length === 2 && ra[0].args.reach === 'instance' && ra[1].args.reach === 'opened' && ra[0].subject === 'session:coord-5', 'both reach changes audited (key.reach · the kind · the grant\'s subject)', ra);
 }
 
+// ⑰c THE OPENED ROWS FOLLOW THEIR CONVERSATIONS: test-automation-opened-rows, a half of its own (lane bl-design)
 console.log('⑰b THE CARD\'S REACH (lane key-instance-scope) — the first-use card names the caller\'s Task Groups; its answer carries the reach the owner picked');
 {
   const w = await mkWorld('reach-card');
@@ -2025,7 +2022,7 @@ console.log('⑩ wiring pins');
   ok(gateOf(/rename: \(data\) => ConversationOps\.renameSession\(\{ activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey \}, data\),/.test(ws)) && gateOf(/convOps\.renameConversation\(data, data\.name, byOfWs\(ws\)\);[^\n]*\n\s+break;/.test(ws)) && gateOf(/ConversationOps\.provide\(convOpsOwn\);/.test(ws)) && !/const trimmedName/.test(ws), 'the ws rename case calls THE function (its body lives in conversation-ops.js only — lane automation-verbs: through the renameConversation seam) and hands it to the automation door');
   ok(gateOf(/openFacts: \{ defaults: \(backend\) => require\('\.\/conversation-ops\.js'\)\.openDefaults\(backend, \{ accounts: getAccounts\(\), \.\.\.automationSettings \}\),\n[^\n]*\n\s+permissionDefault: \(cwd, backend\) => require\('\.\/permission-rules\.js'\)\.resolveDefaultMode\(\{ backend, cwd \}\),\n[^\n]*\n\s+realpathAsync: async \(p\) => \{ const sf = app\.locals && app\.locals\.safeFs; if \(!sf\) throw Object\.assign\(new Error\('the SafeFs pool is not up'\), \{ code: 'safefs_down' \}\); const r = await sf\.call\('realpath', \{ path: p \}, \{ timeoutMs: 8000 \}\);[^\n]*\} \}\);/.test(wire)) && gateOf(/limitChoices: \(\) => require\('\.\/conversation-ops\.js'\)\.limitChoices\(\{ accounts: getAccounts\(\) \}\)/.test(wire)) && verdictOf(/permissionNow: \(cwd\) => require\('\.\/permission-rules\.js'\)\.resolveDefaultMode\(\{ backend: 'claude', cwd: cwd \|\| process\.cwd\(\) \}\)/.test(wire)),
     'lane automation-open-limits wiring: the engine judges over the account store\'s default + the instance\'s default model; the doors hand the pickers\' choices; q-049 M2: the engine resolves the CLI\'s own permission mode through src/server/permission-rules.js (the PURE module requires nothing); 2.369.359: the folder judge\'s real paths come from the SafeFs worker (realpathAsync, 8 s), never a sync realpath on the loop, the list door the picker\'s 「现在是 X」');
-  ok(!/require\((?!'\.\/(?:grant-model|model-providers)\.js'\))/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8')) && !/permission-rules/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8').replace(/src\/server\/permission-rules\.js resolveDefaultMode|src\/permission-rules\.js claudeDefaultMode/g, '')), 'the resolver is PASSED IN: src/automation-keys.js requires no resolver (its two imports are the PURE grant model and the PURE model-providers.js, r15085) and names permission-rules only in its comments');
+  ok(!/require\((?!'\.\/(?:grant-model|model-providers|task-membership)\.js'\))/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8')) && !/permission-rules/.test(fs.readFileSync(path.join(ROOT, 'src/automation-keys.js'), 'utf8').replace(/src\/server\/permission-rules\.js resolveDefaultMode|src\/permission-rules\.js claudeDefaultMode/g, '')), 'the resolver is PASSED IN: src/automation-keys.js requires no resolver (its three imports are the PURE grant model, the PURE model-providers.js, r15085, and the PURE task-membership.js) and names permission-rules only in its comments');
   ok(gateOf(/require\('\.\/automation-engine\.js'\)\.create\(\{ dataDir: path\.join\(rootDir, 'data'\), vault, userTodos,/.test(wire)) && gateOf(/registerAutomationRoutes\(app, \{ engine: automation,/.test(wire)) && verdictOf(/automation: \(\) => automation,/.test(wire)), 'the hub wires the engine (the vault, For you), its doors, and its rows in the Vault window');
   ok(gateOf(VE.isSecretName('apikey:ak-000000000001')) && gateOf(R('src/vault.js').SECRETS_AT_REST.some((r) => r.entry === 'apikey:<key id>')) && gateOf(R('src/vault-inventory.js').GROUP_IDS.includes('automation')) && verdictOf(R('src/vault-inventory.js').revealableOf('automation', 'apikey:ak-000000000001')),
     'the vault: apikey:<id> is a secret entry, SECRETS_AT_REST names it, the window lists «Automation keys» (revealable — only to hand to an outside party)');
@@ -2870,7 +2867,7 @@ console.log('㉒ B-3190 — a key reaches what ITS grant says; the most specific
   // (5) a spent once-grant decides nothing — in the excepted branch as in the unreadable one
   const spentEx = A.useVerdict({ key: K(), grants: [G({ subject: 'group:T-1', mode: 'once', spentAt: NOW, use: { door: 'automation-key-use', resource: 'ag-000000000001', to: [{ kind: 'group', id: 'T-1' }], except: [{ kind: 'conversation', key: 'conv-x' }] } })], subject: 'session:conv-x', subjectGroups: ['T-1'], verb: 'conversations.rename', vaultState: 'unlocked' });
   ok(spentEx.ok === false && spentEx.code === 'not_granted', 'follow-up (5): a SPENT once-grant that would except the caller decides nothing (not_granted, the first-use road) — as a spent undecided one', spentEx);
-  ok(gateOf(/const v = A\.reachVerdict\(\{ keyId: key\.id, caller: caller\.conversationId, target, opened: openedAtStamp, reach: verdict\.reach, reachRows: verdict\.reachRows, nameOf: groupNameOf \}\)/.test(ENGS))
+  ok(gateOf(/const reach = \(target\) => A\.reachVerdict\(\{ keyId: key\.id, caller: caller\.conversationId, target, opened: openedAtStamp, reach: verdict\.reach, reachRows: verdict\.reachRows, nameOf: groupNameOf \}\)/.test(ENGS))
     && gateOf(/call again in a moment\$\{pick\.works \? `, or call with --key \$\{pick\.works\.id\} \(«\$\{pick\.works\.name\}», granted to this conversation now\)` : ''\}` : null/.test(ENGS))
     && (fs.readFileSync(path.join(ROOT, 'src/server/conversation-ops.js'), 'utf8').match(/code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group'/g) || []).length === 2
     && gateOf(/const lg = liveGrants\(\);/.test(ENGS)) && gateOf(/const gs = lg\.filter\(\(g\) => g\.keyId === k\.id/.test(ENGS))

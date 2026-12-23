@@ -106,7 +106,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   // in the same key form (G7). The two getters are read at the change (server.js builds those stores later than this one).
   const live = (get) => { try { return get(); } catch { return null; } };
   require('../copied-from.js').onIdChange((ev) => followIdChange(ev, { activeSessions, grants: grants || require('./grants-store.js').store(), tasks,
-    sessionStatus: live(sessionStatus), userTodos: live(userTodos),
+    sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to),
     keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
   return { tasks, taskFanout, earlyOf: earlyIn(tasks), readopted: readoptedIn(tasks) };
 }
@@ -127,13 +127,13 @@ function tellBrowserEnded(detached, { activeSessions = new Map(), sessionStatus 
  *  live conversation's), handed to every writer, each in its own guard: one that throws stops no other. THE ORDER (G2), all of it
  *  synchronous, so nothing runs between the steps: (1) the Task Groups' keys IN MEMORY, their one write queued, their listeners NOT told;
  *  (2) the grants' move — its landing tells the grants' listeners, which judge the conversation through groups that already name its new
- *  key; (3) the Task Groups' listeners told (the board's broadcast and the re-judges); (4) the status record; (5) the To-do items. Then
+ *  key; (3) the Task Groups' listeners told (the board's broadcast and the re-judges); (4) the status record; (5) the To-do items; (6) the opened rows of the automation keys. Then
  *  ONE journal line at EVERY change the hook hears (r11407, so that the next ruling rests on a count): the old id, the new id, copy or
  *  fork, what moved as counts, and each store that did not move by its code — never a name or a path. A store HELD at the change
  *  (the Task Groups, the To-do list) moves at its own lift, once, said in one more line then (r11427 (2)). */
 const FOLLOW_SKIP_WORDS = { 'not a copy': 'a fork is a new conversation', 'original lives': 'the original still runs on this hub', 'new id held': 'another live conversation holds its new id', 'no change': 'the id did not change' };
 const leftWords = (n) => (n > 0 ? `, ${n} mark${n === 1 ? '' : 's'} of who was taken out of a group` : '');   // row B-34bd: said when there is one
-function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, keyOf = null, log = (l) => console.warn(l) } = {}) {
+function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, keyOf = null, log = (l) => console.warn(l) } = {}) {
   const e = ev || {};
   const mask = (x) => { try { return require('../secret-shapes.js').redactSecrets(String(x)).text; } catch { return '(an id)'; } };
   const codeOf = (err) => String((err && err.code) || 'error').slice(0, 40);
@@ -170,8 +170,10 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
       }
     }
   }
+  // the rows of the conversations an automation key opened (automation-engine openedMoved): by the bare ids; held, they follow at the engine's next pass
+  if (v.go && opened) { try { const r = opened(e.oldId, e.newId); if (Number.isFinite(r)) n.opened = r; else notMoved.push(`opened rows (${r === null ? 'waiting: held unread or the disk refused, they move once it lands' : (r && r.code) || 'error'})`); } catch (err) { notMoved.push(`opened rows (${codeOf(err)})`); } }
   const words = !v.go ? `nothing moved: ${FOLLOW_SKIP_WORDS[v.why] || v.why}`
-    : `moved ${n.memberships} group memberships${leftWords(n.left)}, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
+    : `moved ${n.memberships} group memberships${leftWords(n.left)}, ${n.backlog} backlog rows, ${n.log} log lines, ${n.grantRows} grant rows, ${n.status} status records, ${n.todo} To-do items${n.opened ? `, ${n.opened} opened rows` : ''}${notMoved.length ? `; not moved: ${notMoved.join(', ')}` : ''}`;
   try { log(`${head}: ${words}`); } catch { /* said nowhere */ }
   return { verdict: v, moved: n, notMoved };
 }

@@ -1109,6 +1109,8 @@ function registerWsHandler(wss, ctx) {
   const byOfWs = (ws) => ({ kind: 'human', actBy: ws && typeof ws._actBy === 'string' ? ws._actBy : null, ...(ws && ws._personPage === true ? { personPage: true } : {}) }); // a browser sign-in's subject (device-audit byOfReq); personPage: a person's own page (personOfUpgrade — B-87fd r6166 (3))
   const convOpsOwn = {
     handleCreate, endSession: endSessionSettled, activeSessions, getSessionKey, WS_OPEN,   // B-318f (a): the body, its end always settled
+    deviceOf: (hostId) => (hosts && typeof hosts.connectedDevice === 'function' ? hosts.connectedDevice(hostId) : null),   // settleBegun: the machine's link as it stands, never a connect
+    keepBegun: (s) => { if (s.sockName) writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), begunId: s._begunId }, { durable: true }); },
     rename: (data) => ConversationOps.renameSession({ activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey }, data),
   };
   ConversationOps.provide(convOpsOwn); // the routes' and the automation engine's seams reach THIS server's create / rename / end

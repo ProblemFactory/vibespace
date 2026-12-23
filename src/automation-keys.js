@@ -246,6 +246,7 @@ const scopeOf = (verb) => SCOPES.find((s) => s.verb === verb) || null;
 // `subject` / `reach` — the migration's and the suites' shape) is read through the model's mappers.
 const GM = require('./grant-model.js');
 const { namedModel, MODEL_NAME_MAX } = require('./model-providers.js');   // PURE → PURE: the one rule for a model's name (主开发 r15085)
+const { conversationOf } = require('./task-membership.js');   // the bare id of a session key
 
 /** THE CODES a use answers, and their HTTP status (the door's table — src/routes/automation.js). */
 const CODES = Object.freeze({
@@ -397,20 +398,31 @@ const isSubject = (s) => SUBJECT_RE.test(str(s));
 const callerSubjects = (conversationId, groupIds = []) => [`session:${conversationId}`, ...(Array.isArray(groupIds) ? groupIds : []).filter(Boolean).map((g) => `group:${g}`)];
 
 /** A conversation a key OPENED (the store's `opened` rows — src/server/automation-engine.js writes one per successful
- *  conversations.open: the webui id at once, the conversation id when the CLI has reported it). null = not a row. */
+ *  conversations.open: the webui id at once, the conversation id when the CLI has reported it). `asker`: the conversation whose use of the key
+ *  opened it (null: an outside caller's, or a row of an earlier version). The row FOLLOWS its conversation (the engine's openedLive / openedMoved):
+ *  the id it has now, the live session it runs in. null = not a row. */
 function openedOf(raw) {
   if (!raw || typeof raw !== 'object' || !KEY_ID_RE.test(str(raw.keyId))) return null;
   const webuiId = ID_RE.test(str(raw.webuiId)) ? raw.webuiId : null;
   const conversationId = ID_RE.test(str(raw.conversationId)) ? raw.conversationId : null;
   if (!webuiId && !conversationId) return null;
   const at = Number(raw.at);
-  return { keyId: raw.keyId, webuiId, conversationId, at: Number.isFinite(at) ? at : null };
+  return { keyId: raw.keyId, webuiId, conversationId, at: Number.isFinite(at) ? at : null, asker: ID_RE.test(str(raw.asker)) ? raw.asker : null };
+}
+/** The conversations a person set aside, by their bare ids (`archived`: the sidebar's own list, `<harness>:<id>`, or an old list's bare id), less those that run
+ *  now (`running`: bare ids; null = one with no id of its own yet) → Set. The opened rows' bound lets go of these alone. */
+function asideIds(archived, running = []) {
+  const run = new Set(running), out = new Set();
+  for (const k of Array.isArray(archived) ? archived : []) { const id = conversationOf(str(k)); if (id && !run.has(id)) out.add(id); }
+  return out;
 }
 /**
  * THE REACH OF ONE VERB (lane conversations-archive-verb) — may a use of `keyId` by `caller` (a conversation id) touch
  * `target`? ONE rule for rename / bind / end / archive / status / invite (design q-046: a grant is key × conversation, and
  * the OPENER is the natural holder of the lifecycle of what it opened): the target is within reach when
- *   (a) THE KEY OPENED IT — an `opened` row of this key names its webui id or its conversation id, or
+ *   (a) THE KEY OPENED IT — an `opened` row of this key names its conversation id; or, while the row has no conversation id yet, its live session,
+ *       where that one shows none either or the conversation its own start began (`begun`: a person may have brought an older one of theirs back in it).
+ *       `asker` on a row GRANTS NOTHING: no verdict reads who asked for an opening; a unit that means to must add its own check, or
  *   (b) — none (B-3190, 主开发's ruling 2026-11-17: THE WORDS A PERSON READS DECIDE). It read «a grant of this key names it»,
  *       keyed to the KEY, not to the grant this use rides: a holder at 只有它开的会话 ended / renamed / archived whatever
  *       ANOTHER grant of the key names (a conversation, every member of a Task Group). That reach says the caller and what
@@ -418,7 +430,7 @@ function openedOf(raw) {
  *   (c) the target IS the caller, or
  *   (d) THE GRANT'S REACH says so (lane key-instance-scope): `reach` = the reach of the grant this use rides — 'instance'
  *       reaches EVERY conversation; {taskGroups} reaches one in those Task Groups; 'opened' (the default) adds nothing.
- * `target` = { conversationId, webuiId?, groups?, forkOf? (a waiting fork's source) }. → { ok: true, by: 'self' | 'opener' | 'instance' | 'groups' }
+ * `target` = { conversationId, webuiId?, begun?, groups?, forkOf? (a waiting fork's source) }. → { ok: true, by: 'self' | 'opener' | 'instance' | 'groups' }
  * | { ok: false, code, why, reach? } (the refusal names the reach the grant has, and the door that widens it).
  */
 function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach = 'opened', reachRows = null, nameOf = null } = {}) {
@@ -427,7 +439,8 @@ function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach
   if (!cid && !wid) return { ok: false, code: 'not_found', why: 'no conversation named' };
   if (cid && caller && cid === str(caller)) return { ok: true, by: 'self' };
   const rows = (Array.isArray(opened) ? opened : []).map(openedOf).filter((o) => o && o.keyId === keyId);
-  if (rows.some((o) => (cid && o.conversationId && o.conversationId === cid) || (wid && o.webuiId && o.webuiId === wid))) return { ok: true, by: 'opener' };
+  // a row that has its conversation's id counts by that alone: another conversation begun in the same live session (a program started anew in its terminal) is not what the key opened
+  if (rows.some((o) => (o.conversationId ? o.conversationId === cid : !!wid && o.webuiId === wid && (!cid || t.begun === true)))) return { ok: true, by: 'opener' };
   // THE ONE ADMISSION (lane grants-unify — src/grant-model.js admits): the target as the caller the grant's REACH would name
   // (B-3190: no grant row is a reach of its own — the `grants` a caller passes are not read)
   // lane lg-group-parents U3d: + the target's lineage (the ONE reader's — conversation-ops hands it)
@@ -882,7 +895,7 @@ function auditLine({ at, keyId = null, subject = '', verb = '', args = null, ok 
 module.exports = {
   argsOf, idArg, shapeArg,   // row B-3dc8 P2 U3: the paired frontends' read verbs validate their arguments with THESE (src/frontend-verbs.js), never a copy
   KEY_ID_RE, VALUE_PREFIX, VALUE_RE, ENTRY_PREFIX, NAME_MAX, SUBJECT_RE, EVERYONE_SUBJECT, MODES, REACHES, ASK_TTL_MS, ASK_QUIET_MS, AUDIT_FILE, STORE_FILE, FEEDBACK_ID_RE, RELEASE_RE, NOTE_MAX,
-  SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, reachVerdict,
+  SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, asideIds, reachVerdict,
   subjectOfRow, reachOfRow, useRowOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
   listedUseRow,   // r5746 unit two: the form's key ticks
   useVerdict, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,

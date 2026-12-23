@@ -62,6 +62,8 @@ const GM = require('../grant-model.js');   // lane grants-unify: THE grant model
 const lineageIn = (x) => (x == null ? [] : Array.isArray(x) ? x.map(String) : x);
 /** the living Task Groups an ask was filed with (`q.groups`: `group:<id>`; one may be a mark, an archived group that only leaves out: row B-96a4) — what its card names and its answer can give */
 const groupIdsOfAsk = (q) => GM.livingOf((q.groups || []).map((x) => String(x).slice('group:'.length)));
+const { addressableId, begunIdOf } = require('../claude-lock-capture.js');   // THE predicate of a conversation's own id (a waiting fork carrying its source's is nobody's address); and of the one a window's own start began
+const { conversationOf } = require('../task-membership.js');   // the bare id of a session key
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r5716 (1): the store's read again OFF the loop, on its ladder, one read out at a time   // B-f276 (主开发 r5680): the store-read law's answer — missing, unreadable, corrupt (torn or another shape), data
 const GS = require('./grants-store.js');   // lane grants-unify: a grant's WHO and REACH are rows of the ONE grants store
@@ -75,8 +77,11 @@ const named = (code, why = null, extra = {}) => ({ ok: false, code, ...(why ? { 
 function writeJsonAtomic(file, obj) {
   const tmp = `${file}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   const fd = fs.openSync(tmp, 'wx', 0o600);
-  try { fs.writeSync(fd, JSON.stringify(obj, null, 1)); try { fs.fsyncSync(fd); } catch { /* best effort */ } } finally { fs.closeSync(fd); }
-  try { fs.renameSync(tmp, file); } catch (e) { try { fs.unlinkSync(tmp); } catch { } throw e; }
+  try {
+    const text = JSON.stringify(obj, null, 1);
+    try { if (fs.writeSync(fd, text) !== Buffer.byteLength(text)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); try { fs.fsyncSync(fd); } catch { /* best effort */ } } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, file);
+  } catch (e) { try { fs.unlinkSync(tmp); } catch { } throw e; }   // a disk that refused the bytes, or took a part of them, leaves no half-written file, as a refused rename does; the store stands as it was
 }
 
 /**
@@ -89,7 +94,7 @@ function writeJsonAtomic(file, obj) {
  */
 function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date.now(), log = () => {}, randomBytes = crypto.randomBytes, grants: grantsStore = null,
   timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h) }, openFacts = {}, attention = null,
-  maintainerSha = () => process.env[A.MAINTAINER_SHA_ENV], groupNameOf = null, groupsNow = null } = {}) {   // row B-96a4: groupsNow = tasks.grantGroupsOf (a list taken before a wait, as the store decides it now)   // the chain's cure (B): + groupNameOf (tasks.lineageNameOf)   // lane fleet-feedback-marks: the instance's maintainer key, by its sha
+  maintainerSha = () => process.env[A.MAINTAINER_SHA_ENV], groupNameOf = null, archivedIds = null, namesNow = null, rowsStand = () => true, askBegun = null, groupsNow = null } = {}) {   // row B-96a4: groupsNow = tasks.grantGroupsOf (a list taken before a wait, as the store decides it now). archivedIds: the conversations set aside, a Set of bare ids; null / a throw = that list cannot be read (the opened rows' bound). namesNow: [{ id, at }] → what each is called now, in that order; null / a throw = not known yet (the opened rows' one catch-up a start)   // the chain's cure (B): + groupNameOf (tasks.lineageNameOf)   // lane fleet-feedback-marks: the instance's maintainer key, by its sha
   if (!dataDir || !vault) throw new TypeError('automation-engine: dataDir and vault are required');
   // lane automation-open-limits: the facts an open's limits are judged over — a folder's real path (null = missing) and the
   // hub's defaults for what an open does not name (the wiring hands the account store's and the instance's)
@@ -165,6 +170,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   // admitted with what it knows — fail closed). The release's normalizer trimmed them and the next write put the trimmed record back
   const KEPT = new WeakSet();       // the raw records the last read could not take (an object; a raw non-object is kept by its type)
   const OPENED_NORM = new WeakMap(); // an admitted opened row as read → its normalized row (the write puts the raw back when unchanged)
+  const OPENED_WAS = new WeakMap();  // an opened row that followed its conversation → the row it was: the write finds its place by it, whichever of its two ids moved
   let keptSaid = false;
   const sameJ = (x, y) => JSON.stringify(x) === JSON.stringify(y);
   const isObj = (r) => !!r && typeof r === 'object' && !Array.isArray(r);
@@ -182,7 +188,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   }
   /** THE DOCUMENT a write puts down: walks the store as read (`rec`) in its order — a record it could not take stays in its place as
    *  read; an admitted one is written as it stands now (or left out: an act removed it, or it had ended); what is new comes after */
-  function docOf(next, opened) {
+  function docOf(next, opened, landed = []) {   // `landed`: [the row as the document holds it, the row in memory], for the writer once the file is down
     const take = (list, pick) => { const q = new Map(); for (const x of list) { const id = pick(x); if (!q.has(id)) q.set(id, []); q.get(id).push(x); } return (id) => { const a = q.get(id); return a && a.length ? a.shift() : null; }; };
     const R0 = isObj(rec) ? rec : null;
     const keys = [], usedK = new Set(), nextK = take(next.keys, (k) => k.id);
@@ -200,16 +206,17 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (g) { grants.push(recordOf(g)); usedG.add(g); }
     }
     for (const g of next.grants) if (!usedG.has(g)) grants.push(recordOf(g));
-    const outO = [], usedO = new Set();
-    for (const r of R0 && Array.isArray(R0.opened) ? R0.opened : []) {
+    const outO = [], usedO = new Set(), wasOf = (x) => OPENED_WAS.get(x) || x, byWas = new Map(opened.map((x) => [wasOf(x), x]));
+    const onFile = R0 && Array.isArray(R0.opened) ? R0.opened : [], theirs = new Set(onFile.map((r) => (isObj(r) ? OPENED_NORM.get(r) : null)).filter((n0) => byWas.has(n0)).map((n0) => byWas.get(n0)));   // a row one of them holds is no other's
+    for (const r of onFile) {
       if (!isObj(r) || KEPT.has(r)) { outO.push(r); continue; }
-      const n0 = OPENED_NORM.get(r) || A.openedOf(r);
-      const e = opened.find((x) => !usedO.has(x) && (x === n0 || (n0 && x.keyId === n0.keyId && ((x.webuiId && x.webuiId === n0.webuiId) || (!x.webuiId && x.conversationId && x.conversationId === n0.conversationId)))));
+      const n0 = OPENED_NORM.get(r) || A.openedOf(r), mine = byWas.get(n0);
+      const e = mine && !usedO.has(mine) ? mine : opened.find((x) => { const w = wasOf(x); return !usedO.has(x) && !theirs.has(x) && n0 && w.keyId === n0.keyId && ((w.webuiId && w.webuiId === n0.webuiId) || (!w.webuiId && w.conversationId && w.conversationId === n0.conversationId)); });
       if (!e) continue;   // left out by the bound (OPENED_MAX), as the release did
       usedO.add(e);
-      if (sameJ(e, n0)) outO.push(r); else { const o = { ...r }; for (const f of Object.keys(e)) if (!sameJ(e[f], n0 && n0[f])) o[f] = e[f]; outO.push(o); }
+      if (sameJ(e, n0)) { outO.push(r); landed.push([r, e]); } else { const o = { ...r }; for (const f of Object.keys(e)) if (!sameJ(e[f], n0 && n0[f])) o[f] = e[f]; outO.push(o); landed.push([o, e]); }
     }
-    for (const x of opened) if (!usedO.has(x)) outO.push(x);
+    for (const x of opened) if (!usedO.has(x)) { outO.push(x); landed.push([x, x]); }
     return { ...(R0 || { v: 1 }), keys, grants, opened: outO };   // the document's own fields kept as read (its form's version too)
   }
   const keysHold = HOLD.create({
@@ -384,20 +391,22 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     grantsHeldSaid = false;
     const keys = (raw && Array.isArray(raw.keys) ? raw.keys : []).map(A.keyOf).filter(Boolean);
     // lane grants-unify: each grant HYDRATED from the store — its use row (a conversation / a Task Group grant with no row is no
-    // grant: nobody), its reach row (none = 'opened'); an `external` grant (an outside caller, no conversation) keeps its mark
+    // grant: nobody; its record stays in the file, for the rows of a store that is not made yet come later: round 572), its reach row (none = 'opened'); an `external` grant (an outside caller, no conversation) keeps its mark
     const st = grantsOf();
     frozen = new Map();
     const grants = [];
     let keptN = (raw && Array.isArray(raw.keys) ? raw.keys : []).length - keys.length;   // r5716 (3): the records this release cannot take
     for (const r of raw && Array.isArray(raw.grants) ? raw.grants : []) {
       if (!r || typeof r !== 'object' || typeof r.id !== 'string') { if (r && typeof r === 'object') KEPT.add(r); keptN++; continue; }
+      KEPT.delete(r);   // judged afresh: its row may have come since the last read
       frozen.set(r.id, r);
       const reachRows = st ? st.rowsFor('automation-key-reach', r.id) : [];
       const reachRow = reachRows.length ? reachRows[0] : null;
       const { subject: _s, reach: _r, ...rest } = r;
       let h;
       if (r.subject === 'external') h = { ...rest, subject: 'external', reachRow };
-      else { const useRows = st ? st.rowsFor('automation-key-use', r.id) : []; if (!useRows.length) continue; h = { ...rest, use: useRows[0], reachRow }; }
+      else { const useRows = st ? st.rowsFor('automation-key-use', r.id) : []; if (!useRows.length) { KEPT.add(r); continue; }   // kept, never admitted and never shown: its row may not have been carried over yet; one taken back whose own write was refused stays so too
+        h = { ...rest, use: useRows[0], reachRow }; }
       const g = A.grantOf(h);
       if (g && g.id && keys.some((k) => k.id === g.keyId)) grants.push(g);
       else { KEPT.add(r); keptN++; }   // r5716 (3): damaged, or of a key this release does not admit — kept in its place, never admitted
@@ -427,8 +436,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   function write(next) {
     if (db && db.bad) throw Object.assign(new Error(STORE_UNREAD), { code: 'store_unread' });
     const opened = Array.isArray(next.opened) ? next.opened : db.opened || [];
-    const doc = docOf(next, opened);   // r5716 (3): what the read could not take kept in its place
+    const landed = [], doc = docOf(next, opened, landed);   // r5716 (3): what the read could not take kept in its place
     writeJsonAtomic(FILE, doc);
+    for (const [r, o] of landed) { OPENED_NORM.set(r, o); OPENED_WAS.delete(o); }   // on file: from here a row is found as itself
     rec = doc;   // r5716 (1): the record in memory IS the store from here (the one writer)
     db = { keys: next.keys, grants: next.grants, opened, bad: false };
   }
@@ -442,21 +452,122 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   const heldExcept = (door, id) => { const st = grantsOf(); const [r] = st ? st.rowsFor(door, id) : []; return (r && Array.isArray(r.except) && r.except) || []; };
   const dropRows = (gs, by) => writeRows(gs.flatMap((g) => [{ door: 'automation-key-use', resource: g.id, to: [], except: [], removeExcept: heldExcept('automation-key-use', g.id) }, { door: 'automation-key-reach', resource: g.id, to: [], except: [], removeExcept: heldExcept('automation-key-reach', g.id) }]), by);
   const OPENED_MAX = 2000;   // rows kept, newest last (a dispatcher's workers over months — a few hundred)
-  /** A successful open's row — or the conversation id learned later for a row that had only the webui id. Never throws. */
-  function noteOpened({ keyId, webuiId = null, conversationId = null }) {
-    if (!keyId || (!webuiId && !conversationId)) return;
+  /** THE BOUND over the opened rows: past it the rows of conversations SET ASIDE go, the oldest first, and no other: a row cut is a conversation its opener can no
+   *  longer end, rename or put away (the release cut the oldest, whatever it was). Where all of them stand, and where the list of those set aside
+   *  cannot be read, nothing goes and the journal says so, once a start: the rows then have no upper end */
+  let openedFullSaid = false;
+  function openedBound(rows) {
+    const over = rows.length - OPENED_MAX;
+    if (over <= 0) return rows;
+    let aside = null; try { aside = typeof archivedIds === 'function' ? archivedIds() : null; } catch { aside = null; }
+    const cut = new Set(aside ? rows.filter((o) => o.conversationId && aside.has(o.conversationId)).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(0, over) : []);
+    if (cut.size < over && !openedFullSaid) { openedFullSaid = true; log(`${rows.length - cut.size} opened conversations are kept, over the bound of ${OPENED_MAX}: ${aside ? 'the rest of them are not known to be archived, and a row goes with an archived one alone' : 'which of them are archived could not be read, so none is let go'}`); }
+    return cut.size ? rows.filter((o) => !cut.has(o)) : rows;
+  }
+  // A CHANGE THE ROWS ARE TOLD OF IS AN ACT over the rows as they stand (rows → rows; the same list back = nothing to write), done in the order it came. One that
+  // cannot land now (the store held, the disk refusing) waits here, and what comes after it waits behind it; a restart before it lands loses it. What the pass finds by
+  // itself is not kept: it finds it again
+  const openedOwed = []; let openedTries = 0, openedNew = false, openedSaid = false, openedTimer = null, openedSeen = null, openedUnsure = false;   // openedSeen: the live map the last pass was handed; openedUnsure: a window of a row shows an id nobody can tell yet
+  /** ONCE A START, THE NAMES THAT CHANGED UNHEARD: a conversation resumed as a copy while an earlier version ran, or a change the hub's end came upon before its row was
+   *  written. The Task Groups' list knows what such an id became, and when (row B-34bd). WHAT A KEY OPENED was new, so nobody had its id before: the first change that
+   *  list knows is this one's (at 0; the row's own time may be later than what is known of a change under an earlier version). An earlier version wrote a SECOND row where a
+   *  key used that id running elsewhere, perhaps the old id opened again: that one, and WHO ASKED, is told from it by the row's own time. → an act over the rows (rows → rows; the same list: none changed), or null: not known yet, asked again at the next pass */
+  let openedNamed = typeof namesNow !== 'function';
+  function openedNames(rows) {
+    const own = (o) => `${o.keyId} ${o.conversationId}`, asksOf = (list) => { const first = new Map(); for (const o of list) { const f = first.get(own(o)); if (!f || (o.at || 0) < (f.at || 0)) first.set(own(o), o); }   // the row of the opening itself
+      return list.map((o) => [{ id: o.conversationId, at: first.get(own(o)) === o ? 0 : o.at || 0 }, { id: o.asker, at: o.at || 0 }]); };
+    const ask = asksOf(rows).flat().filter((x) => x.id);
+    let now = null; try { now = namesNow(ask); } catch { now = null; }
+    if (!Array.isArray(now) || now.length !== ask.length || now.some((x) => !x)) return null;
+    const told = new Map(ask.map((x, i) => [`${x.at} ${x.id}`, now[i]])), nameOf = (x) => (x.id && told.get(`${x.at} ${x.id}`)) || x.id;
+    return (list) => {
+      const asked = asksOf(list), next = list.map((o, i) => { const [conversationId, asker] = asked[i].map(nameOf); return conversationId === o.conversationId && asker === o.asker ? o : follows(o, { conversationId, asker }); });
+      return next.some((o, j) => o !== list[j]) ? next : list;
+    };
+  }
+  const follows = (o, patch) => { const x = { ...o, ...patch }; OPENED_WAS.set(x, OPENED_WAS.get(o) || o); return x; };
+  /** what `act` makes of the rows, written → true (also where it changes nothing); or false: the store is held, or the disk refused: that is said once and tried again on the store's own ladder, never at
+   *  the pace of the calls (the session list may change every second). NOBODY PRESSED THIS WRITE, and it carries the keys and the grants along: so they are read again first, and the act is
+   *  done over what stands then (round 572: this engine stands before the migrations that make the grants' store, and the grants it had read by then were none) */
+  function openedPut(act) {
+    if (act(db.opened) === db.opened) return true;
+    db = read(); if (db.bad) return false;
+    const next = act(db.opened);
+    try { write({ keys: db.keys, grants: db.grants, opened: next }); openedTries = 0; return true; } catch (e) {
+      if (!openedTries) log(`the rows of the opened conversations could not be written (${e.code || 'error'}): it is tried again`);
+      if (!openedTimer) { openedTimer = timers.set(() => { openedTimer = null; openedLive(openedSeen); }, SR.retryDelay(++openedTries)); if (openedTimer && typeof openedTimer.unref === 'function') openedTimer.unref(); }
+      return false;
+    }
+  }
+  /** what is owed lands first → true when nothing is owed any more and the rows may be written (`openedNew`: an opening's own row is among what is owed) */
+  function openedReady() {
+    if (openedTimer || !rowsStand()) return false;   // …nor before the start's migrations have landed (the wiring's word; the pass that hears it comes by itself)
     if (db.bad) db = read();   // r3001: another use's re-read failed meanwhile — the row is written from a GOOD read, never from that one
-    if (db.bad) { log(`the opened row of ${keyId} is not recorded: ${unreadWords()}`); return; }
-    const had = db.opened.find((o) => o.keyId === keyId && webuiId && o.webuiId === webuiId);
-    if (had && (had.conversationId || !conversationId)) return;   // known already
-    const next = had ? db.opened.map((o) => (o === had ? { ...o, conversationId } : o)) : [...db.opened, { keyId, webuiId, conversationId, at: now() }].slice(-OPENED_MAX);
-    try { write({ keys: db.keys, grants: db.grants, opened: next }); } catch (e) { log(`the opened row of ${keyId} could not be written (${e.code || e.message})`); }
+    if (!db.bad) { openedSaid = false; while (openedOwed.length && openedPut(openedOwed[0])) openedOwed.shift(); }
+    if (!db.bad && !openedOwed.length) { openedNew = false; return true; }
+    // the store held, before or at the write's own read: owed, for the first pass after it reads; an opening's own row is said, once a hold
+    if (db.bad && openedNew && !openedSaid) { openedSaid = true; log('a conversation was opened with a key while automation-keys.json cannot be written: its row waits in memory, and until it lands the key does not reach that conversation (a restart before then loses the row)'); }
+    return false;
+  }
+  /** a write of this file has just landed (a use's stamp): the disk takes bytes again, so the ladder's wait ENDS here, and what waited lands now, the pass's own rows too
+   *  (a disk that takes the stamp and refuses the longer rows is asked once more a use) */
+  function openedAgain() {
+    if (!openedTimer && !openedOwed.length && openedNamed && !openedUnsure) return;   // (…nor the names asked for at a start that met this store held, nor a window to ask again)
+    if (openedTimer) { timers.clear(openedTimer); openedTimer = null; }
+    openedLive(openedSeen);
+  }
+  /** A CONVERSATION'S ID CHANGED (`from` → `to`, a copy: the id-change hook's one verdict, task-groups-wiring followIdChange — a fork never comes here): the
+   *  rows that name it, opened or asking, name what it is called now. → how many; null = later, at the next pass */
+  function openedMoved(from, to) {
+    if (!from || !to || from === to) return 0;
+    let n = 0;
+    openedOwed.push((rows) => { n = 0; const next = rows.map((o) => { const opened = o.conversationId === from, asked = o.asker === from; if (!opened && !asked) return o; n++; return follows(o, { ...(opened ? { conversationId: to } : {}), ...(asked ? { asker: to } : {}) }); }); return n ? next : rows; });
+    return openedReady() ? n : null;
+  }
+  /** THE PASS OVER THE LIVE SESSIONS (each change of the session list): a row that knows its live session alone takes the id of the conversation THAT WINDOW'S OWN START BEGAN
+   *  (claude-lock-capture begunIdOf; an older one a person brought back in it is none of the key's, and one nobody can tell is not taken: asked, and the pass comes again at a yes), and a row whose
+   *  conversation runs again in another session names that one. A session whose id is still another's (a waiting fork) says nothing. What a session shows never
+   *  changes an id a row HAS: a new conversation begun in the same terminal is not the one the key opened. `sessions`: the live map → how many rows; null = later */
+  function openedLive(sessions) {
+    openedSeen = sessions || openedSeen;
+    if (!db.bad && !openedOwed.length && !db.opened.length) return 0;
+    if (!openedReady()) return null;
+    const named = openedNamed ? null : openedNames(db.opened), idOf = new Map(), runsIn = new Map(), toAsk = new Set(); let n = 0;
+    for (const [wid, s] of openedSeen || []) { const cid = s ? addressableId(s) : null; if (cid) { idOf.set(wid, cid); if (!runsIn.has(cid)) runsIn.set(cid, wid); } }
+    const begunIn = (wid) => { const own = idOf.has(wid) ? begunIdOf(openedSeen.get(wid)) : null; if (own === undefined) toAsk.add(wid); return own || null; };
+    const landed = openedPut((was) => {
+      const next = (named ? named(was) : was).map((o) => {
+        if (!o.conversationId) { const own = begunIn(o.webuiId); return own ? follows(o, { conversationId: own }) : o; }
+        const wid = runsIn.get(o.conversationId);
+        if (!wid || idOf.get(o.webuiId) === o.conversationId) return o;
+        return follows(o, { webuiId: wid });
+      });
+      n = next.filter((o, i) => o !== was[i]).length;
+      return n ? next : was;
+    });
+    openedUnsure = toAsk.size > 0;
+    for (const wid of typeof askBegun === 'function' ? toAsk : []) Promise.resolve(askBegun(wid, openedSeen.get(wid))).then((own) => { if (own) openedLive(openedSeen); }).catch(() => { });
+    if (!landed) return null;
+    if (named) openedNamed = true;
+    openedTries = 0;   // nothing is left to write: the next refusal is a first one
+    return n;
+  }
+  /** An open's row: at the create (its live session), then its conversation id when the open has waited for it. Never throws. → is what this key opened on file (false: it waits in memory, and the key does not reach it yet) */
+  function noteOpened({ keyId, webuiId = null, conversationId = null, asker = null }) {
+    if (!keyId || (!webuiId && !conversationId)) return true;
+    const at = now(); openedNew = true;
+    openedOwed.push((rows) => {
+      const had = rows.find((o) => o.keyId === keyId && webuiId && o.webuiId === webuiId);
+      if (had) return had.conversationId || !conversationId ? rows : rows.map((o) => (o === had ? follows(o, { conversationId }) : o));
+      return openedBound([...rows, { keyId, webuiId, conversationId, at, asker }]);
+    });
+    return openedReady();
   }
   /** did a key open the run `webuiId`, or the conversation `conversationId`? (主开发 r16359: a restart of a run whose own record does not say) → true | false | null: the rows cannot be read.
-   *  (A row dropped as the newest take its place, or with its key, is no longer there to say it: named in the handbook) */
+   *  (A row that waits in memory for its write says it too. One dropped at the bound, or with its key, is no longer there to say it: named in the handbook) */
   function keyOpened({ webuiId = '', conversationId = '' } = {}) {
     if (db.bad) db = read();
-    return db.bad ? null : db.opened.some((o) => (!!webuiId && o.webuiId === webuiId) || (!!conversationId && o.conversationId === conversationId));
+    return db.bad ? null : openedOwed.reduce((rows, act) => act(rows), db.opened).some((o) => (!!webuiId && o.webuiId === webuiId) || (!!conversationId && o.conversationId === conversationId));
   }
   const keyById = (id) => db.keys.find((k) => k.id === id) || null;
   function audit(line) {
@@ -1020,17 +1131,22 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       const t = now();
       write({ keys: db.keys.map((k) => (k.id === key.id ? { ...k, lastUsedAt: t } : k)), grants: db.grants });
     } catch (e) { return done({ ...named('failed', `the key list could not be written (${e.code || e.message}) — nothing ran`), args: v0.args }, key.id); }
-    const openedAtStamp = db.opened;   // r3074 (3): the act's reach judges ITS snapshot (the stamp's good record), never a later failed read's empty one
+    const stamped = db.opened;
+    openedAgain();   // the stamp has just landed: what the opened rows owe lands now, before the act's reach is judged over them
+    const openedAtStamp = db.bad ? stamped : db.opened;   // (a read of its own that failed says nothing of the rows) r3074 (3): the act's reach judges ITS snapshot (the stamp's good record), never a later failed read's empty one
     let result;
     // REACH (lane conversations-archive-verb): a verb that names ANOTHER conversation may touch it by ONE PURE rule — the key
     // OPENED it (the store's rows) or it is the caller itself (A.reachVerdict; B-3190: a grant NAMING the target is no reach of
     // its own) — the key's own opens and the grant's reach bound what it reaches, never the caller's say-so
     // + the GRANT'S REACH this use rides (lane key-instance-scope: the widest of the caller's always-grants, else the once-grant's — useVerdict)
-    const reach = (target) => { const v = A.reachVerdict({ keyId: key.id, caller: caller.conversationId, target, opened: openedAtStamp, reach: verdict.reach, reachRows: verdict.reachRows, nameOf: groupNameOf }); if (v.ok && v.by === 'opener' && target && target.webuiId && target.conversationId) noteOpened({ keyId: key.id, webuiId: target.webuiId, conversationId: target.conversationId }); return v; };
-    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, reopenMode: (facts) => reopenMode(keyById(key.id) || key, facts) }); }   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
+    const reach = (target) => A.reachVerdict({ keyId: key.id, caller: caller.conversationId, target, opened: openedAtStamp, reach: verdict.reach, reachRows: verdict.reachRows, nameOf: groupNameOf });
+    const opener = { keyId: key.id, asker: caller && caller.conversationId ? String(caller.conversationId) : null }, opened = (webuiId) => noteOpened({ ...opener, webuiId: String(webuiId) });   // an open says its live session the moment it stands: a restart while it waits for the id leaves the row
+    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, reopenMode: (facts) => reopenMode(keyById(key.id) || key, facts) }); }   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
     catch (e) { return done({ ...named('failed', String((e && e.message) || e).slice(0, 200)), args: v0.args }, key.id, asked ? { ask: asked } : {}); }
     // THE OPENER'S ROW: a successful open is remembered by the key that made it (the webui id now, the conversation id when known)
-    if (verb === 'conversations.open' && result && result.ok && result.sessionId) noteOpened({ keyId: key.id, webuiId: String(result.sessionId), conversationId: result.claudeSessionId ? String(result.claudeSessionId) : null });
+    // (the id is the session key's: `claudeSessionId` is one agent's field alone, and a Codex conversation's row stood without an id; the verb tells none but the one this opening began).
+    // A row that could not land is told in the reply: the caller would learn of it at its first refusal
+    if (verb === 'conversations.open' && result && result.ok && result.sessionId && !noteOpened({ ...opener, webuiId: String(result.sessionId), conversationId: result.claudeSessionId ? String(result.claudeSessionId) : conversationOf(result.sessionKey) || null })) result = { ...result, reachPending: true };
     // lane automation-verbs: a refusal keeps what the caller can act on — the spend bucket and when it frees, the field it names
     const keep = result && typeof result === 'object' ? Object.fromEntries(['bucket', 'retryAfter', 'field', 'reach'].filter((k) => result[k] != null).map((k) => [k, result[k]])) : {};   // `reach`: a reach refusal's kind (lane key-instance-scope)
     // B-119d: the verb's noticeName (the target's name) goes to the owner's notice alone — never into `keep`, the answer or the audit
@@ -1145,7 +1261,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, list, keyNameOf, keyOpened, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, setLimits, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyOpened, mint, revoke, grant, ungrant, pruneEnded, setReach, setExcept, setOnly, edit, setLimits, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

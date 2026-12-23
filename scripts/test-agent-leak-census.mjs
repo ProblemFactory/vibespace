@@ -755,6 +755,7 @@ const CATALOG = {
   'server.js:peerLinks': { kind: 'inert', why: 'row B-98ea lane B: the asking side of a linked VibeSpace — its copies\' store read once; nothing asks anything until a person presses Add or an agent runs a linked command (none in the census)' },
   'server.js:fillVault': { kind: 'inert', why: 'B-47aa U1: the vault the mounts wiring made, handed on to the window fill — nothing reads it until a person presses a fill row (no fill is open in the census)' },
   'server.js:fillTotp': { kind: 'inert', why: 'B-47aa U1: the two-step codes the mounts wiring made, handed on to the window fill — a code is made only at a person\'s press' },
+  'server.js:whenRoadsKnown': { kind: 'make', why: 'a pick of boot-restore create(): the census world restores nothing, the roads are known at once', make: () => () => Promise.resolve({ done: true, why: null }) },
   'server.js:tasks': { kind: 'make', why: 'THE Task Groups store, real, on the scratch data dir with the real grants store (a group\'s outside visibility is a grant row)', make: (w) => new (R('src/task-groups.js').TaskGroupManager)({ dataDir: w.data, onChange: () => {}, readUserState: () => ({}), getSetting: () => undefined, isLiveKey: () => true, grants: w.value('server.js', 'grants'), homeDir: w.home }) },
   'server.js:earlyOf': { kind: 'make', why: 'row B-34bd: the one word on a conversation that has no id of its own yet (task-groups-wiring earlyIn), real over the census\'s own Task Groups store — every census conversation has its id, so it says nothing of any', make: (w) => R('src/server/task-groups-wiring.js').earlyIn(w.value('server.js', 'tasks')) },
   'server.js:grants': { kind: 'eval', why: 'THE grants store (grants-store.js install(create)), real, on the scratch data dir' },
@@ -829,6 +830,7 @@ const CATALOG = {
   'src/server/mounts-plugins-wiring.js:browserLogins': { kind: 'eval', why: 'the website logins, real over the scratch vault' },
   'src/server/mounts-plugins-wiring.js:browserProxyLogins': { kind: 'eval', why: 'B-8b87: a browser proxy\'s logins, real over the scratch vault (names only; its one reader is the keeper\'s forwarder, absent here) — no timer, no process, no network' },
   'src/server/mounts-plugins-wiring.js:automation': { kind: 'eval', why: 'THE automation keys engine, real over the scratch vault' },
+  'src/server/mounts-plugins-wiring.js:openedNamesNow': { kind: 'eval', why: 'what the opened rows\' conversations are called now (groups-hold namesOver), real over the census\'s Task Groups store: no timer, no process' },
   'src/server/mounts-plugins-wiring.js:vaultUseGrants': { kind: 'eval', why: 'the vault\'s use grants, real over THE grants store' },
   'src/server/mounts-plugins-wiring.js:vaultAttention': { kind: 'eval', why: 'the Vault window\'s «needs you» producers, real over THE For-you store' },
   // the manager design's piece 4 (conversations.resume) — its ONE line and its kept-record reader, met when the stack was restacked onto the train

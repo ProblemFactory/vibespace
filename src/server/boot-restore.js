@@ -387,6 +387,7 @@ function sessionFromMeta(meta, transportFacts) {
     _purpose: meta.purpose === 'sign-in' ? 'sign-in' : null, // lane door-day-one-landing: a sign-in terminal is not a session row
     createdAt: meta.createdAt || Date.now(),
     claudeSessionId: meta.claudeSessionId || null,
+    _begunId: typeof meta.begunId === 'string' ? meta.begunId : null,   // round 572: the conversation its own start began (claude-lock-capture begunIdOf)
     _forkSourceId: restoredForkSource(meta),   // B-5a4d root (r3282): the conversation a fork was made FROM comes back with it (the restore's one rule — a pre-.134 record's by its own chain)
     agentToken: meta.agentToken || null, // vibespace-status auth survives restarts
     _accountId: meta.accountId || null, // billing identity the session was spawned with (badge only — env lives in the surviving process)

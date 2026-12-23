@@ -774,5 +774,5 @@ function scanBufferWith(data, cur, onLine) {
   while (!steps.next().done) { }
 }
 
-module.exports = { runUsageWalk, defaultCursorFile, zstdPlain, scanBufferWith, ZSTD_OK, makeProjectCwdReader, encodeCwd, ID_MAX, NAME_MAX, PATH_MAX, boundedEvent,
+module.exports = { runUsageWalk, uuid7Ms, defaultCursorFile, zstdPlain, scanBufferWith, ZSTD_OK, makeProjectCwdReader, encodeCwd, ID_MAX, NAME_MAX, PATH_MAX, boundedEvent,
   _setWalkLineBoundForTest: (n) => { walkLineBound = n == null ? LINE_BOUND : n; } };   // row B-54e3: the suite's small bound

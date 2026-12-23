@@ -1067,9 +1067,9 @@ console.log('⑦ THE WIRING — the sweep off the server file, the recipes that 
   const fnStart = server.indexOf('function broadcastActiveSessions()'), notify = server.slice(fnStart, server.indexOf('\n}', fnStart));
   const code = (x) => x.replace(/\/\/[^\n]*/g, '');
   ok(hooked() === 1 && !/endProposals/.test(server) && /require\('\.\/src\/server\/local-index\.js'\)\.note\('sessions'\)/.test(code(notify)) && /try \{ convOps\.settleBirthGroups\(\); \} catch \{ \}/.test(code(notify))
-    && /require\('\.\/conversation-ops\.js'\)\.provide\(\{ onSessionList: \(\) => \{ endProposals\.sweep\(\)\.catch\(\(\) => \{ \}\); \} \}\);/.test(mp),
+    && /require\('\.\/conversation-ops\.js'\)\.provide\(\{ onSessionList: \(\) => \{ endProposals\.sweep\(\)\.catch\(\(\) => \{ \}\); automation\.openedLive\(activeSessions\); \} \}\);/.test(mp),
     'THE SWEEP RIDES THE ONE NOTIFY POINT WITHOUT A LINE IN THE SERVER FILE (must 3): conversation-ops\' settleBirthGroups runs onSessionList; the person\'s session-index note stays live CODE there');
-  ok(hooked((src) => src.replace("    try { if (typeof D().onSessionList === 'function') D().onSessionList(); } catch { }\n", '')) === 0, 'RED CONTROL: without that call the notify point never reaches the sweep');
+  ok(hooked((src) => src.replace("if (typeof D().onSessionList === 'function') D().onSessionList();", '')) === 0, 'RED CONTROL: without that call the notify point never reaches the sweep');
   // LAW 9: a refusal teaches a recipe that works where it is shown
   const v = CF.endVerdict(CF.shapeRow(raw('claude:bbbb', { background: [{}] })));
   const yes = CF.refusalOf(v, { propose: true }).why, no = CF.refusalOf(v, { propose: false }).why, none = CF.refusalOf(v).why;

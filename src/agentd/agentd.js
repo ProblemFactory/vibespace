@@ -2704,8 +2704,8 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
       // opened under that conversation's id ON A LINK OF THE SAME HUB (the request names the id and nothing else; the root is what this
       // agent recorded at that open, never a number or a path of the request). ONE walk child at a time, its answer kept 5 s
       // (ownHoldersWalk: the discovery walk's road and time bound, never this loop); every sid asked meanwhile judged against that one
-      // list by ownThreadOf; the answer passed through ownThreadAnswerOf — a state, and the thread's id and kind alone. A walk not read
-      // answers unread, never none ──
+      // list by ownThreadOf; the answer passed through ownThreadAnswerOf — a state, the thread's id and kind, and when this machine
+      // started that terminal's program, by its own clock; nothing else. A walk not read answers unread, never none ──
       if (msg.op === 'codex-own-thread') {
         const reply = (a) => mux.control({ op: 'codex-own-thread-result', id: msg.id, ...a });
         (async () => {
@@ -2717,7 +2717,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           const w = await ownHoldersWalk();
           if (w.procfs === false) { reply({ state: 'no-procfs' }); return; }
           if (!Array.isArray(w.holders)) { reply({ state: 'unread' }); return; }
-          reply(DF.ownThreadAnswerOf(DF.ownCodexThread({ birth, listHolders: () => w.holders, procfs: true })));
+          reply(DF.ownThreadAnswerOf({ ...DF.ownCodexThread({ birth, listHolders: () => w.holders, procfs: true }), openedAt: rec.openedAt }));
         })().catch(() => { try { reply({ state: 'unread' }); } catch { } });
         return;
       }
@@ -3645,6 +3645,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           // otherwise dies at chdir instead of opening in $HOME
           let useCwd = process.env.HOME || '/';
           try { if (cwd && fs.statSync(cwd).isDirectory()) useCwd = cwd; } catch { }
+          const openedAt = Date.now();   // before the program runs: a thread it begins is no older
           const proc = pty().spawn(cmd, args || [], {
             name: 'xterm-256color', cols: cols || 120, rows: rows || 30,
             cwd: useCwd,
@@ -3658,7 +3659,7 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
           proc.onData((d) => { out.send(Buffer.from(d, 'utf-8')); });
           // B-7e2d (主开发 r14696): THE TERMINAL's ROOT UNDER ITS CONVERSATION's ID — what this device records at the open, for
           // codex-own-thread alone: its number, and its start and boot read OFF the loop (discovery-facts rootBirthAsync); dropped at its exit
-          const own = typeof sid === 'string' && OWN_SID_RE.test(sid) ? OWN_ROOTS.open({ sid, pid: proc.pid, hub: linkHub, birth: require('./../discovery-facts.js').rootBirthAsync(proc.pid) }) : null;
+          const own = typeof sid === 'string' && OWN_SID_RE.test(sid) ? OWN_ROOTS.open({ sid, pid: proc.pid, hub: linkHub, openedAt, birth: require('./../discovery-facts.js').rootBirthAsync(proc.pid) }) : null;
           proc.onExit(({ exitCode }) => {
             sessions.delete(chan); TERMS.gone(term);
             OWN_ROOTS.exit(own);   // ITS record only: a newer open under the same id keeps its own

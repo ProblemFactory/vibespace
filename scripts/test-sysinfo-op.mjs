@@ -482,14 +482,14 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
     const caps7 = conn7.info?.capabilities || [];
     ok(caps7.includes('codex-own-thread') && caps7.indexOf('codex-own-thread') === caps7.indexOf('remoteapp-facts') + 1 && caps7.indexOf('run-stream-end') === caps7.indexOf('codex-own-thread') + 1 && caps7[caps7.length - 1] === 'stream-audio',
       'B-7e2d r14710: the REAL agent advertises codex-own-thread in its hello — after remoteapp-facts, before run-stream-end; the list still ends at stream-audio');
-    const sidA = `b7e2d-a-${process.pid}`, sidB = `b7e2d-b-${process.pid}`, bridge = bridgeOf(BR7);
+    const asked7 = Date.now(), sidA = `b7e2d-a-${process.pid}`, sidB = `b7e2d-b-${process.pid}`, bridge = bridgeOf(BR7);
     const tA = await termVia(bridge, sidA, 1), tB = await termVia(bridge, sidB, 2);
     const held = await factWithin(() => tA.pid > 1 && tB.pid > 1 && holdsFile(tA.pid, tA.file) && holdsFile(tB.pid, tB.file));
     const [aA, aB] = await Promise.all([dm.codexOwnThread(sidA), dm.codexOwnThread(sidB)]);   // asked together: one walk on the agent
     const aX = await dm.codexOwnThread(`b7e2d-none-${process.pid}`);
     ok(held && !!aA && aA.threadId === tid7(1) && aA.kind === 'primary' && !!aB && aB.threadId === tid7(2) && !!aX && aX.state === 'not-held'
-       && JSON.stringify(Object.keys(bare(aA)).sort()) === JSON.stringify(['kind', 'state', 'threadId']) && !JSON.stringify([aA, aB]).includes(home),
-      held ? `B-7e2d r14710 (MUST 1): END TO END THROUGH THE DIAL BRIDGE on the REAL agent — once each stand-in holds its rollout (a fact), the two asked together answer each its own thread by the conversation's id alone, the id and the kind and nothing else; an id with no terminal: not-held (${JSON.stringify({ aA: bare(aA), aB: bare(aB), aX: bare(aX) })})`
+       && JSON.stringify(Object.keys(bare(aA)).sort()) === JSON.stringify(['kind', 'openedAt', 'state', 'threadId']) && [aA, aB].every((a) => Number.isInteger(a.openedAt) && a.openedAt >= asked7 && a.openedAt <= Date.now()) && !JSON.stringify([aA, aB]).includes(home),
+      held ? `B-7e2d r14710 (MUST 1): END TO END THROUGH THE DIAL BRIDGE on the REAL agent — once each stand-in holds its rollout (a fact), the two asked together answer each its own thread by the conversation's id alone, the id, the kind and when that terminal's program was started, and nothing else; an id with no terminal: not-held (${JSON.stringify({ aA: bare(aA), aB: bare(aB), aX: bare(aX) })})`
         : `B-7e2d r14710 (MUST 1) NOT FORMED — the two terminals' stand-ins did not hold their rollouts inside CEIL_MS ${CEIL_MS} ms (${JSON.stringify({ pids: [tA.pid, tB.pid] })})`);
     // RED: the bridge without the id (the unit's first tip) — the terminal opened, held, and the op names nothing under its id
     const noIdSrc = editAnchor(fs.readFileSync(path.join(REPO, 'src/dial-session-bridge.js'), 'utf-8'), 'manualCredit: true, sid });', 'manualCredit: true });', 'src/dial-session-bridge.js');
@@ -563,10 +563,11 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
      && /ownAsync: codexStore\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(session\.host\), sid: id \}\)/.test(wcG)
      && /if \(session\.backendSessionId\) \{ delete session\._codexPicking; return; \}/.test(wcG)
      && /ownAsync: CSd\.deviceOwnThreadAsk\(\{ deviceOf: \(\) => hosts\.connectedDevice\(s\.host\), sid: id \}\)/.test(brG)
-     && /OWN_ROOTS\.open\(\{ sid, pid: proc\.pid, hub: linkHub, birth: require\('\.\/\.\.\/discovery-facts\.js'\)\.rootBirthAsync\(proc\.pid\) \}\)/.test(adG)
+     && /OWN_ROOTS\.open\(\{ sid, pid: proc\.pid, hub: linkHub, openedAt, birth: require\('\.\/\.\.\/discovery-facts\.js'\)\.rootBirthAsync\(proc\.pid\) \}\)/.test(adG)
+     && adG.split('const openedAt = Date.now();').length === 2 && /const openedAt = Date\.now\(\);[^\n]*\n\s+const proc = pty\(\)\.spawn\(cmd, args \|\| \[\], \{/.test(adG) && adG.includes('procfs: true }), openedAt: rec.openedAt }));')
      && /OWN_ROOTS\.exit\(own\);/.test(adG) && /const rec = OWN_ROOTS\.heldFor\(msg\.sid, linkHub\);/.test(adG)
      && /linkHub = typeof msg\.hubPub === 'string' && msg\.hubPub \? msg\.hubPub : null;/.test(adG),
-    'B-7e2d r14696 / r14710 (D8, moved here): the bridge opens under its own id; the create and the restore arm the device witness for a terminal on a paired machine; a running picker stops once the device gave the id; the agent records the root with its link\'s hub at the open, drops it through the table at the exit, and answers only for this link\'s hub');
+    'B-7e2d r14696 / r14710 (D8, moved here): the bridge opens under its own id; the create and the restore arm the device witness for a terminal on a paired machine; a running picker stops once the device gave the id; the agent records the root with its link\'s hub at the open, and the time read just before its program starts (round 572: a thread begun there is no older), drops it through the table at the exit, and answers only for this link\'s hub, with that time');
   // r14722 (MUST): A PICK ALREADY IN FLIGHT NEVER OVERWRITES THE THREAD THE DEVICE PROVED — the create picker's own adoption lines, lifted
   // from src/ws-create.js and run: the pick held in its holders walk by THIS LEG's own hold, the device's own answer landed meanwhile, the
   // walk released — the id stays the device's and the pick ends. RED (today's line: no look at the id before the adoption): the guess

@@ -387,7 +387,7 @@ function inboxOfOver({ deliver = () => null, activeSessions = null, isSocket = s
  * THE MANAGER KEY'S VERB (主开发 2026-11-17 05:13Z — the owner: «the manager agent can do it for the person»): `jobs.wakeGrant
  * {job, grant}` sets or clears a job's or schedule's grant to resume its conversation after that conversation was ended on purpose.
  * The person gave the verb to the key — that IS the delegation; no second fence. The job's OWNER conversation must be one the key
- * reaches (the engine's ONE reach rule: opener / grant / instance — an ended owner is judged by its id). The row records the
+ * reaches (the engine's ONE reach rule: opener / grant / instance — the owner by the name its conversation has now, groups-hold ownerNow). The row records the
  * key as who set it. `jobs` = () => the jobs engine; `keyNameOf(keyId)` = the key's name for the record (the window line says it). `lineageOf(cid)` = the owner's Task Group ancestors (lane lg-group-parents); `ownerFactsOf(cid)` → {groups, inherited} = both in ONE read (restack 416: the wiring's; a door with groups and no lineage reader wired reads them UNKNOWN).
  */
 function automationVerbs({ jobs = () => null, keyNameOf = () => null, groupsOf = () => [], lineageOf = null, ownerFactsOf = null } = {}) {
@@ -400,7 +400,9 @@ function automationVerbs({ jobs = () => null, keyNameOf = () => null, groupsOf =
       // REACH FIRST (主开发 12:46Z): the conversation that owns the job (a run's: its schedule's), judged by the engine's ONE reach
       // rule WITH that conversation's Task Groups — a job the key does not reach is told no more than that it exists
       const top = job.cronParent ? (jm.jobs.get(job.cronParent) || null) : job;
-      const owner = top && top.owner && top.owner.conversation && top.owner.conversation.id;
+      // …by what that conversation is called NOW (groups-hold ownerNow, row B-34bd): a key's opened row goes by that name too (automation-engine openedMoved)
+      const H = require('./groups-hold.js'), lost = H.ownerUnread(top), owner = H.ownerNow(top);
+      if (lost) return { ok: false, code: 'groups_unreadable', why: lost.error };
       let groups = [], inherited = [];   // lane lg-group-parents (restack 415): the owner's ancestors — a read that throws is null (unreadable, never «no parents»)
       if (typeof ownerFactsOf === 'function') { try { const f = owner ? ownerFactsOf(owner) : null; groups = f && Array.isArray(f.groups) ? f.groups : []; inherited = !f ? [] : f.inherited === null ? null : Array.isArray(f.inherited) ? f.inherited : (groups.length ? null : []); } catch { groups = []; inherited = null; } }   // restack 416 (r311 (d)): groups and ancestors in ONE read
       else { try { groups = owner ? (groupsOf(owner) || []) : []; } catch { groups = []; } if (groups.length) { if (typeof lineageOf !== 'function') inherited = null; else { try { const l = lineageOf(owner); inherited = Array.isArray(l) ? l : null; } catch { inherited = null; } } } }   // (r311 (b)): groups with no reader wired are unknown

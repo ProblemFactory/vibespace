@@ -49,6 +49,9 @@
 const fs = require('fs');
 const path = require('path');
 
+/** a Claude conversation on this computer: the one whose lock and transcript this machine reads */
+const localClaude = (session) => !!session && !session.host && (session.backend || 'claude') === 'claude';
+
 /** Should the lock capture run (still) for this session?
  *  local + claude + (no id yet | a pending fork still carrying its source's
  *  id) — in EITHER mode (round 3): a restored pending CHAT fork whose init
@@ -57,7 +60,7 @@ const path = require('path');
  *  mode-independent; a parser that wins the race ends the chain (the
  *  predicate is re-asked on every attempt). */
 function lockCaptureWanted(session) {
-  if (!session || session.host || (session.backend || 'claude') !== 'claude') return false;
+  if (!localClaude(session)) return false;
   if (!session.claudeSessionId) return true;
   return !!session._forkRequested;
 }
@@ -370,6 +373,25 @@ function addressableId(session) {
   const cid = session.claudeSessionId || session.backendSessionId || null;
   return cid && !liveForkPending(session) ? cid : null;
 }
+/** DID CONVERSATION `id` BEGIN AT OR AFTER `since` (ms, by the clock of the machine that made the id)? An id may carry its own time (UUIDv7: every Codex thread's, and a resume keeps it).
+ *  → true · false · null: an id without a time, or no time to compare it with */
+function begunSince(id, since) {
+  const at = require('./usage-walker.js').uuid7Ms(id);
+  return at === null || !(Number(since) > 0) ? null : at >= Number(since);
+}
+/** THE CONVERSATION THIS WINDOW'S OWN START BEGAN (round 572: what a key opened is that one, and no other). A chat's program has the conversation of its start. In a terminal a person can
+ *  bring back an older conversation of their own before the first prompt, and the hub adopts whatever the program holds; so there its beginning is judged against the window's, by
+ *  the id where it carries its time, else as whoever knows it has said (`_begunId`, the record's `begunId`: conversation-ops settleBegun).
+ *  → its id · null: it shows none of its own, or an older one · undefined: nothing here tells, to be asked */
+function begunIdOf(session) {
+  const cid = addressableId(session);
+  if (!cid) return null;
+  if (session.mode === 'chat' || session._begunId === cid) return cid;
+  const own = session.host ? null : begunSince(cid, session.createdAt);   // (another machine's clock made its ids: that machine is asked)
+  return own === null ? undefined : own ? cid : null;
+}
+/** …asked of the transcript, for a terminal whose id its lock told: → true · false · null (not known, or no such terminal) */
+const transcriptBegan = (session, cid) => (localClaude(session) ? require('./session-store.js').transcriptBegunSince(cid, session.cwd, session.createdAt) : null);
 /** A FORK OF CONVERSATION `cid` THAT WAITS FOR ITS FIRST MESSAGE (row B-34bd): it shows that id until then, and the hub starts nothing of
  *  that conversation beside it (`resume-fork-waits`, src/ws-create.js). Whoever ends a session to start it again asks this BEFORE the end.
  *  `but` = the session that is to end. → that fork's session, or null */
@@ -401,6 +423,6 @@ function ownsItsId(meta) {
 
 module.exports = {
   lockCaptureWanted, claimedLockIds, pickClaudeLock, wrapperDepthOf, readClaudeLocks, wrapperPidOf,
-  lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, forkWaitingOn, waitingForkOf, memberNameOf, ownsItsId,
+  lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, begunSince, begunIdOf, transcriptBegan, forkWaitingOn, waitingForkOf, memberNameOf, ownsItsId,
   forkSourceOf, restoredForkSource,
 };

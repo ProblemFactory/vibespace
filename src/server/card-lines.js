@@ -369,6 +369,7 @@ const SESSION_NO_CARD = [
   ["_leftBehind", "process rows pid start comm and a mark"],
   ["_leftBehindLines", "said line data, process names and flags"],
   ["_letGoAt", "a time in ms"],
+  ["_begunId", "the conversation own id"],
   ["_letGoThreads", "conversation ids of programs that ended"],
   ["_loadedAt", "a time in ms"],
   ["_lockedContext", "a context word"],
