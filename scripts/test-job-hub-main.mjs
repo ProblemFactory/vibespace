@@ -301,7 +301,7 @@ const fnOf4 = (src, head) => { const i = src.indexOf(head); if (i < 0) throw new
   const READ = "{ const ex = this._readExit(job, run); if (this._hubMainOf(run, ex)) {";
   const strays = readersOf(JSRC), strayX = readersOf(anchored(JSRC, READ, '{ const ex = this._readExit(job, run); if (ex && ex.hubMain === true) {   /* MUTANT: the exit record alone */', 'b2c5c-r1263-reader'));
   const uses = (JSRC.match(/this\._hubMainOf\(/g) || []).length;
-  ok(strays.length === 0 && uses === 7, `THE CENSUS: every road that ends, reaps, judges or replays a run reads «its main is the hub» through _hubMainOf (${uses} callers: the reap, the wait before a start, the boot's gate, the boot's no-exit judge, the finalize, the sweep's gate, the card's fact) — no reader of the exit record's fact alone`, { strays, uses });
+  ok(strays.length === 0 && uses === 8, `THE CENSUS: every road that ends, reaps, judges or replays a run reads «its main is the hub» through _hubMainOf (${uses} callers: the reap, the wait before a start, the boot's gate, the boot's no-exit judge, that judge's own stop first (B-dc30), the finalize, the sweep's gate, the card's fact) — no reader of the exit record's fact alone`, { strays, uses });
   ok(strayX.length === 1 && strayX[0] === '_reapOnce', 'CONTROL (a reader of the exit record alone, in a copy): the census names it — RED', strayX);
   // r1610: src/job-model.js reads a LEFT record's `hubMain` for its words and its record's shape only — exempt BY NAME (a gate added
   // there, in any other function, is red here)

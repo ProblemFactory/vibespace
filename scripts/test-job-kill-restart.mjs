@@ -70,7 +70,8 @@ function hub(JM, dd, deps = {}) {
   const jm = new JM({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [], stopWordRoot: null,
     deliverToConversation: (cid, text, o) => { told.push({ text, wakes: !(o && o.noWake) }); return Promise.resolve({ ok: true }); }, ...deps });
   jm._spawnRun = () => { }; jm._startAfter = () => { };   // no start beside it is ever made
-  return { jm, logs, told };
+  // …nor a pass of its own (the five-second one is its first timer): every hub here reads ONE table, so a hub kept as the next start's ground would judge its run while a leg has it gone
+  return { jm, logs, told, up: () => { jm.init(); clearInterval(jm._timers[0]); } };
 }
 let seq = 0;
 const saved = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k.startsWith('_') ? undefined : v)));   // a record as the engine writes it
@@ -84,7 +85,7 @@ async function first({ kind = 'task', JM = REAL, kid = false, plain = false, out
   fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify({ pid: W, starttime: row(W).start, bootId: BOOT, startedAt: at }));
   const h = hub(JM, dd, { killActMs: 60000 });
   let last = null; const word = new Promise((r) => { last = r; }); h.jm._askLeft = () => word;
-  h.jm.init();
+  h.up();
   const job = h.jm.jobs.get(id), run = job.runs[0];
   await h.jm.pressReady(job);
   const w = { ...h, dd, id, at, W, A, U, V, B, job, run, rec: () => run.killRec, dead: null,
@@ -96,7 +97,7 @@ async function first({ kind = 'task', JM = REAL, kid = false, plain = false, out
     /** what the asking again ends with: U is there still */
     lastWord: () => last({ left: [{ pid: U, starttime: row(U).start, comm: 'made-up-u', why: 'unread' }], ended: [], refused: [], hubs: new Set(), odd: new Set(), cut: false }),
     /** THE HUB DIES NOW: its folder as it stands on disk, kept — each start after it is over a copy of that */
-    die: () => { w.dead = `${dd}-dead`; fs.cpSync(dd, w.dead, { recursive: true }); fs.rmSync(path.join(w.dead, 'jobs.lock'), { force: true }); h.jm.shutdown(); } };
+    die: () => { w.dead = `${dd}-dead`; fs.cpSync(dd, w.dead, { recursive: true }); fs.rmSync(path.join(w.dead, 'jobs.lock'), { force: true }); h.jm.shutdown(); for (const t of job._killSteps || []) clearTimeout(t); } };   // …nor does its kill step, eleven seconds on, reach the table
   return w;
 }
 /** THE NEXT START over a copy of what the hub before it left (`dead`, else its folder as it stands), without its lock; `edit`: what else became of it meanwhile */
@@ -108,7 +109,7 @@ async function restart(w, { JM = REAL, edit = null, passes = 0 } = {}) {
   if (edit) edit(recs[0].runs[0], ctl, recs[0]);
   fs.writeFileSync(file, JSON.stringify(recs));
   const s0 = sent.length, h = hub(JM, dd);
-  h.jm.init();
+  h.up();
   const job = h.jm.jobs.get(w.id), run = job.runs[0];
   await until(() => !job.runs[0]._lateLift, 3000);
   for (let i = 0; i < passes; i++) await h.jm._sweep();
@@ -181,7 +182,7 @@ console.log('§1 THE RUN WAS NOT JUDGED WHEN THE HUB WENT: its end is the stop\'
 }
 {
   // the machine restarted too; and a machine that names no boot (no process file system): the record says whose end it was there as well
-  const UNVERIFIED = without([['    if (stamp && !stamp.bootId && !this._killWas(run)) { job.state = \'unverified\'; this._touch(job, { what: \'unverified after restart — resolve in the panel\' }); return; }   // B-dc30', '    if (stamp && !stamp.bootId) { job.state = \'unverified\'; this._touch(job, { what: \'unverified after restart — resolve in the panel\' }); return; }   // RED', 'no boot named: the record not asked']], 'unverified');
+  const UNVERIFIED = without([['    if (stamp && !stamp.bootId && !this._killWas(run) && !(run && run.softBy)) { job.state = \'unverified\'; this._touch(job, { what: \'unverified after restart — resolve in the panel\' }); return; }   // B-dc30', '    if (stamp && !stamp.bootId) { job.state = \'unverified\'; this._touch(job, { what: \'unverified after restart — resolve in the panel\' }); return; }   // RED', 'no boot named: the record not asked']], 'unverified');
   const w = await first(); w.force(); await w.answered(); w.die();
   const was = BOOT; BOOT = 'boot-made-up-2';
   const r = await restart(w);
@@ -403,10 +404,10 @@ console.log('§4 THE START\'s LOOK');
   const W0 = row(w.W); M.delete(w.W); await until(async () => { if (!lim.run.endedAt) await lim.jm._sweep(); return !!lim.run.endedAt; }); M.set(w.W, W0);
   ok(lim.run.cause === 'timeout' && !lim.run.forced, 'IT RAN ON TO ITS TIME LIMIT: a time limit\'s end, never the old stop\'s', { cause: lim.run.cause, forced: lim.run.forced });
   // its kill had gone after all, the answer lost with the hub: its wrapper writes a kill's end seconds after the owner was told that it still runs
-  const RAN_ON = without([['(!went && (!ended || job._timedOut || job._untilHit || [\'limit\', \'until\'].includes(run.softBy) || ![\'force\', \'stop\'].includes(k.by)))', '!went /* RED */', 'a stood run\'s end by a kill\'s record']], 'went-after-all');
-  const late = async (JM, rec) => { const x = await restart(r, { JM }); endsAs(x, rec); await judgedBy(x, w.W); M.set(w.W, W0); bye({ jm: x.jm }); return x; };
-  const gone = await late(REAL, { signal: 'SIGKILL' }), soft = await late(REAL, { code: 143, stop: 'SIGTERM', stopBy: 'intent' }), goneRed = await late(RAN_ON, { signal: 'SIGKILL' });
-  ok([gone, soft].every((x) => x.job.state === 'interrupted' && x.run.cause === 'interrupted' && x.told.length === 1 && /ended: its owner forced its stop \(VibeSpace restarted meanwhile\)/.test(x.told[0].text) && !x.told[0].wakes && x.run.killRec === undefined), 'ITS KILL HAD GONE AFTER ALL (a kill\'s end record, or a stop\'s): that person\'s stop, told without a turn', [gone, soft].map((x) => ({ state: x.job.state, cause: x.run.cause, forced: x.run.forced, told: toldAs(x) })));
+  const RAN_ON = without([['(!went && (!persons || ', '(!went && (true || ', 'a stood run\'s end by a kill\'s record']], 'went-after-all');
+  const late = async (JM, rec) => { const x = await restart(r, { JM }); if (rec) endsAs(x, rec); await judgedBy(x, w.W); M.set(w.W, W0); bye({ jm: x.jm }); return x; };
+  const gone = await late(REAL, { signal: 'SIGKILL' }), soft = await late(REAL, { code: 143, stop: 'SIGTERM', stopBy: 'engine' }), bare = await late(REAL, null), goneRed = await late(RAN_ON, { signal: 'SIGKILL' });
+  ok([gone, soft, bare].every((x) => x.job.state === 'interrupted' && x.run.cause === 'interrupted' && x.told.length === 1 && /ended: its owner forced its stop \(VibeSpace restarted meanwhile\)/.test(x.told[0].text) && !x.told[0].wakes && x.run.killRec === undefined), 'ITS KILL HAD GONE AFTER ALL (a kill\'s end record, a stop\'s, or none: its wrapper killed): that person\'s stop, told without a turn', [gone, soft, bare].map((x) => ({ state: x.job.state, cause: x.run.cause, forced: x.run.forced, told: toldAs(x) })));
   ok(goneRed.job.state === 'failed' && goneRed.told.length === 1 && goneRed.told[0].wakes, 'RED (its own record believed alone, in a copy): «failed», and a turn started for it', { state: goneRed.job.state, told: toldAs(goneRed) });
   // its own end, by its own record: judged as it ended, the start's word gone
   fs.writeFileSync(path.join(r.dd, 'job-logs', w.id, String(w.at), 'exit.json'), JSON.stringify({ endedAt: Date.now(), memory: null, code: 0, signal: null }));
@@ -495,11 +496,11 @@ console.log('§5 THE OTHER JUDGES, AND WHOSE KILL IT WAS');
   };
   const g = await aside(REAL), red = await aside(LATE);
   ok(g.set && g.gone && g.cause === 'interrupted' && /^stopped by force: its owner forced its stop/.test(g.forced) && g.told.length === 0 && !g.rec, 'SET ASIDE AT THE START, STOPPED BY FORCE, THEN LIFTED: its owner\'s stop, nobody told to start it again, no record left', g);
-  ok(red.cause === 'env-restart' && red.told.length === 1 && /^WAKES .*start it again if it still matters/.test(red.told[0]) && red.rec, 'RED (only an earlier life\'s record asked, in a copy): «start it again if it still matters», with a turn, over a stop forced a moment before', red);
+  ok(red.cause === 'env-restart' && red.told.length === 1 && /^WAKES .*start it again if it still matters/.test(red.told[0]), 'RED (only an earlier life\'s record asked, in a copy): «start it again if it still matters», with a turn, over a stop forced a moment before', red);
 }
 {
   // the late judge — a run the start met with its end record not readable, judged at the lift — asks the record too, where the machine names no boot as well
-  const LATE_BOOT = without([['    else if (stamp && !stamp.bootId && !this._killWas(run)) {', '    else if (stamp && !stamp.bootId) {   /* RED */', 'the late judge, no boot named']], 'late-boot');
+  const LATE_BOOT = without([['    else if (stamp && !stamp.bootId && !this._killWas(run) && !(run && run.softBy)) {', '    else if (stamp && !stamp.bootId) {   /* RED */', 'the late judge, no boot named']], 'late-boot');
   const w = await first(); w.force(); await w.answered(); w.die();
   const lifted = async (JM, boot) => {
     const was = BOOT; BOOT = boot;
@@ -549,75 +550,100 @@ console.log('§5 THE OTHER JUDGES, AND WHOSE KILL IT WAS');
 }
 
 console.log('§6 A STOP THAT NEEDED NO KILL: its hub restarted inside the grace');
+const due = (flag) => (w) => { w.job[flag] = true; w.jm._termDue(w.job, w.run); };   // a time limit's signal, a marker's
+const marked = async (w, by) => { await until(() => new RegExp(`"softBy":"${by}"`).test(fs.readFileSync(path.join(w.dd, 'jobs.json'), 'utf8'))); };   // the signal went, and whose it was is on disk
+const ended = (rec) => (run, ctl) => fs.writeFileSync(path.join(ctl, 'exit.json'), JSON.stringify({ endedAt: Date.now(), memory: null, code: 143, signal: null, ...rec }));
+const HEARD = { stop: 'SIGTERM', stopBy: 'engine' }, UNHEARD = { stop: 'SIGTERM', stopBy: 'intent' }, QUIET = /stopped: its owner stopped it \(VibeSpace restarted meanwhile\)/;
+const seen = (r) => ({ state: r.job.state, cause: r.run.cause, words: r.run.forced, softBy: r.run.softBy, told: toldAs(r), signals: (r.signals || []).length });
+const quietStop = (r) => r.job.state === 'interrupted' && r.run.cause === 'interrupted' && r.told.length === 1 && QUIET.test(r.told[0].text) && !r.told[0].wakes && !r.run.forced;
+const nextOver = async (w, o) => { const W0 = row(w.W); M.delete(w.W); try { return await restart(w, o); } finally { M.set(w.W, W0); } };   // the next start, its run ended meanwhile
 {
-  // the SIGTERM went and whose it was is on disk; then the hub dies. `press`: a person's stop, else what else sends one
-  const sentSoft = async ({ press = (w) => w.jm.stop(w.job), by = 'stop', ...o } = {}) => {
-    const w = await first({ plain: true, ...o }), s0 = sent.length; press(w);
-    await until(() => new RegExp(`"softBy":"${by}"`).test(fs.readFileSync(path.join(w.dd, 'jobs.json'), 'utf8'))); w.went = sent.slice(s0); w.die(); return w;
-  };
-  const due = (flag) => (w) => { w.job[flag] = true; w.jm._termDue(w.job, w.run); };
-  const ended = (rec) => (run, ctl) => fs.writeFileSync(path.join(ctl, 'exit.json'), JSON.stringify({ endedAt: Date.now(), memory: null, code: 143, signal: null, ...rec }));
-  const BY_US = { stop: 'SIGTERM', stopBy: 'intent' }, gone = async (w, o) => { const W0 = row(w.W); M.delete(w.W); try { return await restart(w, o); } finally { M.set(w.W, W0); } };
-  const f6 = (r) => ({ state: r.job.state, cause: r.run.cause, words: r.run.forced, softBy: r.run.softBy, told: toldAs(r), signals: r.signals.length });
-  const QUIET = /stopped: its owner stopped it \(VibeSpace restarted meanwhile\)/;
   const NO_SOFT = without([['    const softEnd = this._softJudged(job, run, exit);', '    const softEnd = \'\';   /* RED */', 'a soft stop\'s own end record not asked']], 'no-soft');
-  const NO_MACHINE = without([['(km || job._stopRequested || (run.softBy && !kw && job.kind === \'task\'))', '(km || job._stopRequested) /* RED */', 'a soft stop, the machine restarted']], 'no-machine');
-  const w = await sentSoft();
-  const r = await gone(w, { edit: ended(BY_US) }), clean = await gone(w, { edit: ended({ code: 0, ...BY_US }) }), red = await gone(w, { JM: NO_SOFT, edit: ended(BY_US) });
-  ok(w.went.length === 1 && w.went[0].sig === 'SIGTERM' && [r, clean].every((x) => x.job.state === 'interrupted' && x.run.cause === 'interrupted' && x.told.length === 1 && QUIET.test(x.told[0].text) && !x.told[0].wakes && !x.run.forced && x.signals.length === 0 && x.disk.softBy === undefined), 'A PLAIN STOP, its run ended by it while no hub ran (with a code of its own, or cleanly): that stop\'s end, told without a turn; its mark gone', { went: w.went, ended: f6(r), cleanly: f6(clean) });
-  ok(red.job.state === 'failed' && red.told.length === 1 && red.told[0].wakes, 'RED (its end record\'s word not asked, in a copy): «failed», and a turn started for it, over a stop somebody pressed', f6(red));
-  // the machine restarted inside the grace: no end record at all
+  const NO_MACHINE = without([['(km || job._stopRequested || (run.softBy && (!kw || ranOn) && job.kind === \'task\'))', '(km || job._stopRequested) /* RED */', 'a soft stop, the machine restarted']], 'no-machine');
+  const w = await first({ plain: true }), s0 = sent.length; w.jm.stop(w.job); await marked(w, 'stop'); const went = sent.slice(s0); w.die();
+  const r = await nextOver(w, { edit: ended(HEARD) }), clean = await nextOver(w, { edit: ended({ code: 0, ...HEARD }) }), unheard = await nextOver(w, { edit: ended(UNHEARD) }), red = await nextOver(w, { JM: NO_SOFT, edit: ended(HEARD) });
+  ok(went.length === 1 && went[0].sig === 'SIGTERM' && [r, clean, unheard].every((x) => quietStop(x) && x.signals.length === 0 && x.disk.softBy === undefined), 'A PLAIN STOP, its run ended by it while no hub ran (with a code of its own, cleanly, or met by its wrapper on disk alone): that stop\'s end, told without a turn; its mark gone', { went, ended: seen(r), cleanly: seen(clean), unheard: seen(unheard) });
+  ok(red.job.state === 'failed' && red.told.length === 1 && red.told[0].wakes, 'RED (its end record\'s word not asked, in a copy): «failed», and a turn started for it, over a stop somebody pressed', seen(red));
+  // the machine restarted inside the grace: no end record at all — and a machine that names no boot
   const m = await boot2(() => restart(w)), mred = await boot2(() => restart(w, { JM: NO_MACHINE }));
-  ok(m.job.state === 'interrupted' && m.run.cause === 'interrupted' && m.told.length === 1 && QUIET.test(m.told[0].text) && !m.told[0].wakes && !START_AGAIN.test(m.told[0].text) && m.disk.softBy === undefined, 'THE MACHINE RESTARTED INSIDE THE GRACE: its owner\'s stop too, never «start it again»', f6(m));
-  ok(mred.run.cause === 'env-restart' && mred.told.length === 1 && mred.told[0].wakes && START_AGAIN.test(mred.told[0].text), 'RED (its mark not asked there, in a copy): «start it again if it still matters», with a turn, over a stop somebody pressed', f6(mred));
+  ok(quietStop(m) && !START_AGAIN.test(m.told[0].text) && m.disk.softBy === undefined, 'THE MACHINE RESTARTED INSIDE THE GRACE: its owner\'s stop too, never «start it again»', seen(m));
+  ok(mred.run.cause === 'env-restart' && mred.told.length === 1 && mred.told[0].wakes && START_AGAIN.test(mred.told[0].text), 'RED (its mark not asked there, in a copy): «start it again if it still matters», with a turn, over a stop somebody pressed', seen(mred));
+  const was = BOOT; BOOT = ''; const bare = await nextOver(w, { edit: (run, ctl) => { const p = path.join(ctl, 'pid.json'); fs.writeFileSync(p, JSON.stringify({ ...JSON.parse(fs.readFileSync(p, 'utf8')), bootId: '' })); } }); BOOT = was;
+  ok(quietStop(bare), 'A MACHINE THAT NAMES NO BOOT: that stop\'s end there too, never «unverified»', seen(bare));
   // …an end of its own stays its own, a want of memory a want of memory
-  const own = await gone(w, { edit: ended({ code: 0 }) }), mem = await gone(w, { edit: ended({ code: 137, memory: { cause: 'oom-bound' } }) });
+  const own = await nextOver(w, { edit: ended({ code: 0 }) }), mem = await nextOver(w, { edit: ended({ code: 137, memory: { cause: 'oom-bound' } }) });
   const oom = { cause: 'oom', at: Date.now(), jobAnonMb: 900, anonMb: 1000, fileMb: 1, usedMb: 1000, limitMb: 1024 }; class Starved extends REAL { _bootEndOf() { return { ...oom }; } }
-  const starved = await gone(w, { JM: Starved });
-  ok(own.job.state === 'done' && own.run.cause === 'ok' && mem.run.cause === 'oom-bound' && starved.run.cause === 'oom' && [own, mem, starved].every((x) => x.run.softBy === undefined), 'IT HAD ENDED BY ITSELF, or for want of memory: its own end, the mark gone with it', { own: f6(own), mem: f6(mem), starved: f6(starved) });
-  // …still in its grace at the next start: adopted, sent nothing, judged by this life as that stop's
-  const up = await restart(w, { passes: 1 }), at = f6(up); endsAs(up, { code: 143, ...BY_US }); const W0 = row(w.W); await judgedBy(up, w.W); M.set(w.W, W0);
-  ok(at.state === 'up' && at.softBy === 'stop' && at.signals === 0 && at.told.length === 0 && up.job.state === 'interrupted' && QUIET.test((up.told[0] || {}).text) && !up.told[0].wakes, 'STILL IN ITS GRACE AT THE NEXT START: sent nothing, and its end is that stop\'s', { at, end: f6(up) });
-  bye(w, r, clean, red, m, mred, own, mem, starved, up);
+  const starved = await nextOver(w, { JM: Starved });
+  ok(own.job.state === 'done' && own.run.cause === 'ok' && mem.run.cause === 'oom-bound' && starved.run.cause === 'oom' && [own, mem, starved].every((x) => x.run.softBy === undefined), 'IT HAD ENDED BY ITSELF, or for want of memory: its own end, the mark gone with it', { own: seen(own), mem: seen(mem), starved: seen(starved) });
+  // still in its grace at the next start: adopted, sent nothing, judged by this life as that stop's — its time limit passing meanwhile changes nothing
+  const LIMIT_WINS = without([["if (job._stopRequested || job._untilHit || (job._timedOut && mark !== 'stop')) return '';", "if (job._stopRequested || job._untilHit || job._timedOut) return '';   /* RED */", 'a time limit over an earlier life\'s stop']], 'limit-wins');
+  const inGrace = async (JM, limit) => {
+    const x = await restart(w, { JM, passes: 1 }), at = seen(x); if (limit) { const n0 = sent.length; due('_timedOut')(x); await until(() => sent.length > n0); await new Promise((q) => x.jm.persisted(q)); }
+    const mark = x.run.softBy, W0 = row(w.W); endsAs(x, { code: 143, ...HEARD }); await judgedBy(x, w.W); M.set(w.W, W0); for (const t of x.job._killSteps || []) clearTimeout(t); bye({ jm: x.jm }); return { x, at, mark };
+  };
+  const up = await inGrace(REAL, false), lim = await inGrace(REAL, true), limRed = await inGrace(LIMIT_WINS, true);
+  ok(up.at.state === 'up' && up.at.softBy === 'stop' && up.at.signals === 0 && up.at.told.length === 0 && quietStop(up.x), 'STILL IN ITS GRACE AT THE NEXT START: sent nothing, and its end is that stop\'s', { at: up.at, end: seen(up.x) });
+  ok(lim.mark === 'stop' && quietStop(lim.x), '…ITS TIME LIMIT PASSING IN THAT LIFE: still its owner\'s stop, as in one life', { mark: lim.mark, end: seen(lim.x) });
+  ok(limRed.x.run.cause === 'timeout', 'RED (this life\'s limit first, in a copy): a time limit\'s end over a stop somebody pressed', seen(limRed.x));
+  bye(w, r, clean, unheard, red, m, mred, bare, own, mem, starved);
 }
 {
-  const due = (flag) => (w) => { w.job[flag] = true; w.jm._termDue(w.job, w.run); };
-  const marked = async (w, by) => { await until(() => new RegExp(`"softBy":"${by}"`).test(fs.readFileSync(path.join(w.dd, 'jobs.json'), 'utf8'))); };
-  const f6 = (r) => ({ state: r.job.state, cause: r.run.cause, words: r.run.forced, softBy: r.run.softBy, told: toldAs(r) });
-  const ended = (rec) => (run, ctl) => fs.writeFileSync(path.join(ctl, 'exit.json'), JSON.stringify({ endedAt: Date.now(), memory: null, code: 143, signal: null, ...rec })), BY_US = { stop: 'SIGTERM', stopBy: 'intent' };
-  const dead = async (w) => { w.die(); M.delete(w.W); M.delete(w.A); };
   // a service; a time limit; a marker: each its own
-  const s = await first({ plain: true, kind: 'service' }); s.jm.stop(s.job); await marked(s, 'stop'); await dead(s);
-  const l = await first({ plain: true }); due('_timedOut')(l); await marked(l, 'limit'); await dead(l);
-  const u = await first({ plain: true }); due('_untilHit')(u); await marked(u, 'until'); await dead(u);
-  const rs = await restart(s, { edit: ended(BY_US) }), rl = await restart(l, { edit: ended(BY_US) }), lb = await boot2(() => restart(l)), ru = await restart(u, { edit: ended(BY_US) }), sb = await boot2(() => restart(s));
-  ok(rs.job.state === 'down' && rs.run.cause === 'interrupted' && rs.told.length === 0 && !rs.job.desiredUp && sb.job.state === 'down' && sb.told.length === 0 && sb.disk.softBy === undefined, 'A SERVICE: down by that stop, nobody told, as ever', { by: f6(rs), machine: f6(sb) });
-  ok([rl, lb].every((x) => x.job.state === 'failed' && x.run.cause === 'timeout' && x.told.length === 1 && /timeout/.test(x.told[0].text) && !START_AGAIN.test(x.told[0].text)) && ru.job.state === 'done' && ru.run.cause === 'ok(until-output)', 'A TIME LIMIT\'s SIGNAL stays a time limit\'s (the machine restarted too), A MARKER\'s a marker\'s', { limit: f6(rl), machine: f6(lb), marker: f6(ru) });
+  const dead = (w) => { w.die(); M.delete(w.W); M.delete(w.A); };
+  const s = await first({ plain: true, kind: 'service' }); s.jm.stop(s.job); await marked(s, 'stop'); dead(s);
+  const l = await first({ plain: true }); due('_timedOut')(l); await marked(l, 'limit'); dead(l);
+  const u = await first({ plain: true }); due('_untilHit')(u); await marked(u, 'until'); dead(u);
+  const rs = await restart(s, { edit: ended(HEARD) }), rl = await restart(l, { edit: ended(HEARD) }), lb = await boot2(() => restart(l)), ru = await restart(u, { edit: ended(HEARD) }), sb = await boot2(() => restart(s));
+  ok(rs.job.state === 'down' && rs.run.cause === 'interrupted' && rs.told.length === 0 && !rs.job.desiredUp && sb.job.state === 'down' && sb.told.length === 0 && sb.disk.softBy === undefined, 'A SERVICE: down by that stop, nobody told, as ever', { by: seen(rs), machine: seen(sb) });
+  ok([rl, lb].every((x) => x.job.state === 'failed' && x.run.cause === 'timeout' && x.told.length === 1 && /timeout/.test(x.told[0].text) && !START_AGAIN.test(x.told[0].text)) && ru.job.state === 'done' && ru.run.cause === 'ok(until-output)', 'A TIME LIMIT\'s SIGNAL stays a time limit\'s (the machine restarted too), A MARKER\'s a marker\'s', { limit: seen(rl), machine: seen(lb), marker: seen(ru) });
   // a person's stop pressed inside a time limit's grace is that person's
-  const NOT_NOTED = without([['      this._softNoted(job, run); this._touch(job); this._save();\n', '      /* RED */ this._touch(job); this._save();\n', 'a press inside the grace']], 'not-noted');
-  const pressed = async (JM) => { const w = await first({ plain: true, JM }); due('_timedOut')(w); await marked(w, 'limit'); const said = w.jm.stop(w.job); await new Promise((x) => w.jm.persisted(x)); await dead(w); const x = await restart(w, { edit: ended(BY_US) }), out = { already: !!said.already, ...f6(x) }; bye(w, x); return out; };
+  const NOT_NOTED = without([['      if (run._termSent) this._softNoted(job, run);   // B-dc30', '      /* RED */   // B-dc30', 'a press inside the grace']], 'not-noted');
+  const pressed = async (JM) => { const w = await first({ plain: true, JM }); due('_timedOut')(w); await marked(w, 'limit'); const said = w.jm.stop(w.job); await new Promise((x) => w.jm.persisted(x)); dead(w); const x = await restart(w, { edit: ended(HEARD) }), out = { already: !!said.already, quiet: quietStop(x), ...seen(x) }; bye(w, x); return out; };
   const g = await pressed(REAL), gred = await pressed(NOT_NOTED);
-  ok(g.already && g.cause === 'interrupted' && /its owner stopped it/.test(g.told[0]), 'A STOP PRESSED INSIDE A TIME LIMIT\'s GRACE (nothing sent again): that person\'s stop at the next start', g);
+  ok(g.already && g.quiet, 'A STOP PRESSED INSIDE A TIME LIMIT\'s GRACE (nothing sent again): that person\'s stop at the next start', g);
   ok(gred.cause === 'timeout', 'RED (the press not noted, in a copy): told as a time limit\'s end', gred);
-  // no mark: the end record's own word — an engine's stop is one; a signal whose sender nobody knows is none
-  const ANYBODY = without([["['engine', 'intent', 'intent-late'].includes(exit.stopBy)", "['engine', 'intent', 'intent-late', 'signal'].includes(exit.stopBy) /* RED */", 'a signal of nobody known']], 'anybody');
-  const n = await first({ plain: true }); await dead(n);
-  const eng = await restart(n, { edit: ended({ stop: 'SIGTERM', stopBy: 'engine' }) }), sig = await restart(n, { edit: ended({ stop: 'SIGTERM', stopBy: 'signal' }) }), sred = await restart(n, { JM: ANYBODY, edit: ended({ stop: 'SIGTERM', stopBy: 'signal' }) });
-  ok(eng.job.state === 'interrupted' && eng.told.length === 1 && /stopped: VibeSpace had sent it a stop \(VibeSpace restarted meanwhile\)/.test(eng.told[0].text) && !eng.told[0].wakes, 'ITS MARK LOST WITH THE HUB: the end record names an engine\'s stop, and no more than that is said', f6(eng));
-  ok(sig.job.state === 'failed' && sig.told.length === 1 && sig.told[0].wakes, 'A SIGNAL WHOSE SENDER NOBODY KNOWS is no stop of ours: a failure, told as ever', f6(sig));
-  ok(sred.job.state === 'interrupted', 'RED (any signal taken for ours, in a copy): a failure nobody hears', f6(sred));
-  // a stop whose signal did not go leaves no mark
+  bye(s, l, u, rs, rl, lb, ru, sb);
+}
+{
+  // NO MARK (it was lost with the hub, or no signal ever went): only a stop the wrapper HEARD from the engine is one
+  const ANYBODY = without([["['engine', 'alone', 'alone-hub', 'intent-late'].includes(exit.stopBy)", "exit.stopBy !== 'intent' /* RED */", 'a signal of nobody known']], 'anybody');
+  const FOUND = without([["['engine', 'alone', 'alone-hub', 'intent-late'].includes(exit.stopBy)", "exit.stopBy !== 'signal' /* RED */", 'a stop nobody heard']], 'found');
+  const n = await first({ plain: true }); n.die(); M.delete(n.W); M.delete(n.A);
+  const by = (stopBy, o = {}) => restart(n, { ...o, edit: (run, ctl, rec) => { if (o.limit) rec.timeoutMs = 1000; ended({ stop: 'SIGTERM', stopBy, ...(o.code === undefined ? {} : { code: o.code }) })(run, ctl); } });
+  const heard = [await by('engine'), await by('alone'), await by('alone-hub'), await by('intent-late')], sig = await by('signal'), sred = await by('signal', { JM: ANYBODY });
+  ok(heard.every((x) => x.job.state === 'interrupted' && x.told.length === 1 && /stopped: VibeSpace had sent it a stop \(VibeSpace restarted meanwhile\)/.test(x.told[0].text) && !x.told[0].wakes), 'ITS MARK LOST WITH THE HUB, the engine\'s signal heard: a stop, and no more than that is said', heard.map(seen));
+  ok(sig.job.state === 'failed' && sig.told.length === 1 && sig.told[0].wakes, 'A SIGNAL WHOSE SENDER NOBODY KNOWS is no stop of ours: a failure, told as ever', seen(sig));
+  ok(sred.job.state === 'interrupted', 'RED (any signal taken for ours, in a copy): a failure nobody hears', seen(sred));
+  // a stop asked whose signal never went (owed, and forgotten by the restart): its intent is still on disk when the job ends by itself, hours later
+  const done = await by('intent', { code: 0 }), failed = await by('intent', { code: 1 }), fred = await by('intent', { JM: FOUND, code: 1 });
+  ok(done.job.state === 'done' && done.run.cause === 'ok' && failed.job.state === 'failed' && failed.told.length === 1 && failed.told[0].wakes, 'A STOP NOBODY HEARD, found beside a job that ended by itself: its own end, told as ever', { done: seen(done), failed: seen(failed) });
+  ok(fred.job.state === 'interrupted', 'RED (such a one believed, in a copy): the job\'s own failure told as a stop, without a turn', seen(fred));
+  const past = await by('engine', { limit: true });
+  ok(past.run.cause === 'timeout' && past.told.length === 1 && past.told[0].wakes, '…PAST ITS TIME LIMIT: the limit\'s, told as ever', seen(past));
+  bye(n, ...heard, sig, sred, done, failed, fred, past);
+}
+{
+  // a stop whose signal did not go, or has not gone yet, leaves no mark
   const o = await first({ plain: true }); row(o.W).silent = true; const before = sent.length; o.jm.stop(o.job); await sleep(60);
-  ok(o.run.softBy === undefined && sent.length === before, 'A STOP WHOSE SIGNAL DID NOT GO leaves no mark', { softBy: o.run.softBy, sent: sent.slice(before) }); delete row(o.W).silent;
-  // it ran on past a forced stop that never went, then a later life's time limit ended it: the limit's, not that old stop's
-  const OLD = without([[" || ['limit', 'until'].includes(run.softBy)", ' /* RED */', 'a later life\'s limit over an old stop']], 'old-stop');
+  const p = await first({ plain: true }), W = Object.create(storeWriter()); W.durable = () => new Promise(() => { }); p.jm.d.writer = W; due('_timedOut')(p); const again = p.jm.stop(p.job);
+  ok(o.run.softBy === undefined && p.run.softBy === undefined && !!again.already && sent.length === before, 'A STOP WHOSE SIGNAL DID NOT GO, or waits for its disk (pressed again meanwhile), leaves no mark', { owed: o.run.softBy, waits: p.run.softBy, again, sent: sent.slice(before) });
+  delete row(o.W).silent; for (const x of [o, p]) x.die();
+  // it ran on past a forced stop that never went; what a later life sent it goes before that old stop, the machine restarted too
+  const OLD = without([[" || ['limit', 'until'].includes(run.softBy)));", ")); /* RED */", 'a later life\'s limit over an old stop']], 'old-stop'), OVER = without([['(run.softBy && (!kw || ranOn) && ', '(run.softBy && !kw && ', 'a later life\'s signal, the machine restarted']], 'over-old');
   const k = await neverWent({ plain: true }), k1 = await restart(k); due('_timedOut')(k1); await marked(k1, 'limit'); M.delete(k.W); M.delete(k.A);
-  const k2 = await restart(k1, { edit: ended(BY_US) }), kred = await restart(k1, { JM: OLD, edit: ended(BY_US) });
-  ok(k2.run.cause === 'timeout' && !k2.run.forced && k2.run.killRec === undefined, 'IT RAN ON, and a later life\'s time limit ended it as that hub restarted: the limit\'s end', f6(k2));
-  ok(kred.run.cause === 'interrupted' && /forced its stop/.test(kred.told[0].text), 'RED (the newer signal not asked, in a copy): the old stop\'s words', f6(kred));
-  k.disk.answer(true); bye(s, l, u, rs, rl, lb, ru, sb, n, eng, sig, sred, o, k, k1, k2, kred);
+  const k2 = await restart(k1, { edit: ended(HEARD) }), kred = await restart(k1, { JM: OLD, edit: ended(HEARD) }), kb = await boot2(() => restart(k1)), kbred = await boot2(() => restart(k1, { JM: OVER }));
+  ok([k2, kb].every((x) => x.run.cause === 'timeout' && !x.run.forced && x.run.killRec === undefined && x.told.length === 1 && x.told[0].wakes), 'IT RAN ON, and a later life\'s time limit ended it as that hub restarted (by its end record, or the machine restarted too): the limit\'s end, told as ever', { record: seen(k2), machine: seen(kb) });
+  ok(kred.run.cause === 'interrupted' && /forced its stop/.test(toldAs(kred).join()), 'RED (the newer signal not asked, in a copy): the old stop\'s words', seen(kred));
+  ok(kbred.run.cause === 'env-restart' && !kbred.told.some((t) => t.wakes), 'RED (nor asked where the machine restarted, in a copy): the limit\'s failure starts no turn', seen(kbred));
+  // a time limit's kill that went over a wrapper that stands; a person's stop in the next life, the hub gone again
+  const y = await first({ plain: true }); row(y.W).stays = true; y.job._timedOut = true; y.jm._escalate(y.job, null, 'it did not end on SIGTERM in 10 s', y.run); await y.answered(); y.die();
+  const y1 = await restart(y); y1.jm.stop(y1.job); await marked(y1, 'stop'); M.delete(y.W); M.delete(y.A);
+  const y2 = await restart(y1, { edit: ended(HEARD) });
+  ok(quietStop(y2), 'A LIMIT\'s KILL IT OUTLIVED, THEN A PERSON\'s STOP in the next life: that person\'s', seen(y2));
+  for (const x of [k1, y1]) for (const t of x.job._killSteps || []) clearTimeout(t);
+  k.disk.answer(true); bye(o, p, k, k1, k2, kred, kb, kbred, y, y1, y2);
 }
 
 clearInterval(awake);
-for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 32, label: 'kill-restart ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
+for (const r of copiesCensus(MC.files, MC.dir, ROOT, { minCopies: 35, label: 'kill-restart ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();
