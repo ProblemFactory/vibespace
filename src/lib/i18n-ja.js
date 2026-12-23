@@ -3353,7 +3353,7 @@ export default {
   "this folder is inside {mountpoint}, the mount point of {who} — unmounting one would take the other with it; remove one of the two rows": "このフォルダーは {mountpoint} の中にあり、そこは {who} のマウント先です――片方をアンマウントするともう片方も外れます。2 行のうち 1 行を削除してください",
   "this folder holds {mountpoint}, the mount point of {who} — unmounting one would take the other with it; remove one of the two rows": "このフォルダーには {mountpoint} が含まれ、そこは {who} のマウント先です――片方をアンマウントするともう片方も外れます。2 行のうち 1 行を削除してください",
   "this machine’s device agent is an older one, so while this folder is mounted other accounts and programs on that machine can read it too — update the device agent there": "このマシンのデバイスエージェントは古い版のため、このフォルダーをマウントしている間は、そのマシンの他のアカウントやプログラムもこのフォルダーを読めます——そこのデバイスエージェントを更新してください",
-  "this machine refuses what the mount asks for, so its files cannot be read here — unmount it, then mount the folder again": "このマシンがマウントからの読み取りを拒否しているため、ここではファイルを読めません——マウントを解除してから、もう一度フォルダーをマウントしてください",
+  "this machine refuses what the mount asks for, so its files cannot be read here — the folder is mounted again by itself; if this stays, unmount it and mount it again": "このマシンがマウントからの読み取りを拒否しているため、ここではファイルを読めません——フォルダーは自動でマウントし直されます。この状態が続く場合は、マウントを解除してから、もう一度マウントしてください",
   "this folder is not empty, so the machine’s folder cannot be mounted over it — move its files out, then press Remount now": "このフォルダーは空ではないため、マシンのフォルダーをその上にマウントできません——中のファイルを移動してから「今すぐ再マウント」を押してください",
   "Gmail needs an OAuth client — pick a preset or provide a custom client id/secret (there is no built-in fallback client for Gmail)": "Gmail には OAuth クライアントが必要です — プリセットを選ぶか、カスタムの client id/secret を指定してください（Gmail には組み込みの代替クライアントはありません）",
   "state mismatch — restart the flow": "state が一致しません — 手順をやり直してください",

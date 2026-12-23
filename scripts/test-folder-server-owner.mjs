@@ -16,6 +16,7 @@
 //      fails lets the folder and its bridge go; RED: copies of the module, one a step
 //   ⑥ A LINK THAT HAS DIED AND IS STILL READ: the agent's heartbeat gave it up, its socket stands, and what the hub had sent comes after: it
 //      holds neither the folder nor a reverse listener; RED: a copy without the look at such links holds both for good
+//   No leg covers a machine or a hub that sleeps, a clock that jumps, or a stuck release before the program's start (the one caller has released by then).
 // Every wait is bounded on what happened. The daemons are this suite's own, ended by their identity.
 // Run: node scripts/test-folder-server-owner.mjs
 import fs from 'node:fs';

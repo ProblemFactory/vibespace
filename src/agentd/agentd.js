@@ -2068,7 +2068,8 @@ const folderServers = new Map(); // port → { server, root, links, aloneAt }
 // 主开发 r15982 (1): WHOSE A SERVED FOLDER IS. The links that use it hold it: the one that asked for it, and each that opens a connection to its
 // port (a mount goes on by its old port over its hub's next link). With none left it waits as long as a reverse listener does, then it is
 // closed: a hub that restarted asks a new one for each mount and knows nothing of the old, and a mount torn down because the link dropped
-// cannot say so over it. A standing mount's hub looks at its folder every 90 s, so one in use is held again long before
+// cannot say so over it. A standing mount's hub looks at its folder every 90 s, so one in use is held again long before, as
+// long as that hub is awake and reaches this machine
 function holdFolder(port, mux) { const s = folderServers.get(port); if (s) { s.links.add(mux); s.aloneAt = null; } }
 const leaveFolder = (s, mux, now) => { if (s.links.delete(mux) && !s.links.size) s.aloneAt = now; };
 function leaveFolders(mux) { for (const s of folderServers.values()) leaveFolder(s, mux, Date.now()); }
