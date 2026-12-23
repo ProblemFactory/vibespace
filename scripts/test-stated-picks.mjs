@@ -11,128 +11,19 @@
 //   never saved, a row set to «Default» is · ③ the last hand change wins: a press before the id, after it, a typed `/model` once the CLI's echo names it, a permission
 //   once the CLI (Claude, Codex, an ACP agent) confirms it, a plan the person allowed · ④ the CLI's own fallback and a switch's echo never touch the pick · ⑤ once,
 //   into empty fields; a store held unread keeps it owed, a later change too · ⑥ a PICKED model that is not served: the resume starts, says so, keeps the pick ·
-//   ⑦ the name's roads · ⑧ a terminal conversation, codex, a fork, a record from before the rule · ⑨ whose conversation it is · ⑩ the census of the doors.
+//   ⑦ the name's roads · ⑧ a terminal conversation, codex, a fork, a record from before the rule · ⑩ the census of the doors.
 //   RED beside each: the same scene over a copy of the product with that one step taken out.
+//   ⑨, whose conversation a start's picks are for, is test-stated-picks-whose.mjs (cut for a fast row's ten seconds, 主开发 r16791 S4 / r16813), over the
+//   one world both import, scripts/stated-picks-world.mjs, moved word for word.
 // Run: node scripts/test-stated-picks.mjs
-import { scratchDir, scratchHome, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
-import { mutantCopies } from './mutant-copy.mjs';
+import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
-import { noProcessPid } from './lib/no-process.mjs';
 import { REPO, J, tick, loadLifecycle } from './layout-dup-world.mjs';
-import { runWorld, quiet, until } from './live-run-world.mjs';
+import { quiet, until } from './live-run-world.mjs';
+import { require, say, cry, read, M, W, CWD, flag, startOf, SP_REL, SPSRC, OPS_REL, OPS, CL_REL, CX_REL, AC_REL, WC_REL, WH_REL, IR_REL, SPEC, FORM, PAGESRC, INST, PICK, NAME, same, CID, PREL, LIFT, store, world, REAL_RULE, ruleWith, back, both, RELEASE } from './stated-picks-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const say = console.log.bind(console), cry = console.error.bind(console);
 const { ok, report } = checker({ log: say, err: cry });
-const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-process.env.HOME = scratchHome('spicks-home');
-delete process.env.CODEX_HOME; delete process.env.CLAUDE_CONFIG_DIR;
-const M = mutantCopies('stated-picks', REPO);
-const W = runWorld('spicks');
-const { CWD, creator, wsDoor, flag, startOf, page } = W;
-const SP_REL = 'src/stated-picks.js', SP = require(path.join(REPO, SP_REL)), SPSRC = read(SP_REL);
-const OPS_REL = 'src/server/conversation-ops.js', OPS = require(path.join(REPO, OPS_REL));
-const CL_REL = 'src/server/stdout/claude-stream-json.js', CX_REL = 'src/server/stdout/codex-events.js', AC_REL = 'src/server/stdout/acp-events.js', WC_REL = 'src/ws-create.js', WH_REL = 'src/ws-handler.js', IR_REL = 'src/server/inbox-reopen.js';
-const SPEC = require(path.join(REPO, 'src/conversation-spec.js')), BR = require(path.join(REPO, 'src/server/boot-restore.js'));
-const FORM = await import(path.join(REPO, 'src/lib/new-session-model.js'));
-// the page's module with ITS OWN two rules (the rig stands every other import in): what a resume asks for is resumeSpawnPick's and namedModel's answer
-const PAGESRC = ['../resume-continuity.js', '../model-providers.js'].reduce((t, f) => anchored(t, `from '${f}'`, `from "${f}"`, 'the page keeps its own rule'), read('src/lib/session-lifecycle.js'));
-const install = await loadLifecycle(PAGESRC);
-const INST = { model: 'sonnet', effort: 'max', permission: 'bypassPermissions' };   // the instance's own defaults: none of them a pick below
-const PICK = { model: 'opus', effort: 'low', permission: 'plan' }, NAME = 'Given name';
-const same = (a, b) => J(a) === J(b);
-let seq = 0;
-const CID = () => `ab5eed00-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
-
-/** the real persistence router over a folder of its own; its writer lands each write at its call */
-const PREL = 'src/routes/persistence.js';
-const landing = () => { const put = (f, o) => { const b = o.produce(), parts = Array.isArray(b) ? b : [b]; fs.writeFileSync(f + '.t', parts.map((x) => (Buffer.isBuffer(x) ? x : Buffer.from(String(x)))).reduce((a, x) => Buffer.concat([a, x]), Buffer.alloc(0))); fs.renameSync(f + '.t', f); if (o.onWritten) o.onWritten(true, null); };
-  return { dirty: put, durable(f, o) { if (o && typeof o.produce === 'function') put(f, o); if (o && typeof o.answer === 'function') o.answer(true); return Promise.resolve(true); }, flush: () => Promise.resolve(true), flushSync() { }, stop() { } }; };
-const LIFT = (read('src/server/mounts-plugins-wiring.js').match(/^if \(typeof persistenceRouter\.onUserStateLift === 'function'\).*$/m) || [''])[0];   // the hub's own line, run as written: what is settled as the held list lifts
-function store(dir = scratchDir('spicks-state')) {
-  delete require.cache[require.resolve(path.join(REPO, PREL))];
-  const P = require(path.join(REPO, PREL));
-  P.setup({ writer: landing(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
-  return P.router;
-}
-/** ONE HUB: the create, the ws door, the parser and the store over one map. `over` = a changed copy of one of them, `accounts` a stand-in's, `held` = the settings' readers while they cannot be read */
-function world({ create, handler, parser, ops = OPS, reopen, rule = null, accounts = null, save = null, page: pageOf = install, dir, lift = true, held = null } = {}) {
-  const active = new Map(), R = store(dir), notices = [], kept = [];
-  const settings = { harnessDeclares: (b, k) => ['defaultModel', 'defaultEffort'].includes(k), harnessSetting: (b, k) => ({ defaultModel: INST.model, defaultEffort: INST.effort })[k] };
-  const H = creator(active, create, { ...(held || settings), serverNotice: (...a) => { notices.push(a); return 1; }, ...(accounts ? { accounts } : {}) });
-  const door = wsDoor(active, handler);
-  const w = { active, R, H, door, notices, kept, told: [], save: save || ((rows) => R.savePicks(rows)) };
-  const deps = { activeSessions: active, getSessionKey: (s) => { const id = s.backendSessionId || s.claudeSessionId; return id ? `${s.backend || 'claude'}:${id}` : null; }, savePicks: (rows) => w.save(rows), picksLanded: () => (w.landed ? w.landed() : R.picksLanded()), keepPicks: (s, p) => { kept.push(JSON.parse(J(p))); }, tasks: null, listChanged: () => w.notify() };   // (an answer that lands is heard at the list's one notify, as in the hub: row B-16eb)
-  OPS.provide(deps);
-  const mine = w.ops = ops === OPS ? OPS : ops.opsOver(() => deps);
-  w.notify = () => { mine.settleBirthGroups(); };   // what server.js's session list asks at each notify
-  if (lift) new Function('persistenceRouter', 'require', LIFT)(R, () => ({ settlePicks: () => mine.settlePicks() }));
-  w.state = () => R.readUserStatePending();
-  w.saved = (key) => ({ ...((w.state().sessionConfigs || {})[key] || {}) });
-  w.nameOf = (key) => (w.state().customNames || {})[key] || null;
-  const stub = () => { };
-  const CL = (parser || require(path.join(REPO, CL_REL))).create({ activeSessions: active, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_response']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: '/nonexistent', checkClaudeGoalStatus: stub,
-    noteModelSeen: stub, sbSeenFirst: () => true, hosts: null, usageHistory: null, engine: new Proxy({ _vsuPending: new Map(), modelsMatch: () => false, resolveUsageKey: () => '__g__', usageEstimator: { noteLive: stub } }, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? stub : undefined) }) });
-  /** the CLI's side of a run: its records go through the real parser; what the hub writes to it is kept */
-  w.cli = (run) => {
-    const wrote = [], pty = { data: null, onData(cb) { pty.data = cb; }, onExit: stub, write: (t) => { wrote.push(String(t)); }, kill: stub, resize: stub, pid: noProcessPid(8) };
-    run.session._normalizer ||= { processLive: stub, listeners: [] }; run.session.buffer = run.session.buffer || '';
-    CL.attach(run.session, run.id, pty, { feedLive: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: () => w.disk || Promise.resolve(!w.badDisk), updateSessionTodos: stub, applyTaskToolUpdate: stub, emitTaskListTodos: stub, broadcastToSession: (s, sid, m) => { w.told.push(m); } });
-    run.session.pty = pty;
-    return { wrote, feed: (...recs) => quiet(async () => { for (const r of recs) pty.data(J(r) + '\n'); await tick(0); }) };
-  };
-  w.init = (cid, o = {}) => ({ type: 'system', subtype: 'init', session_id: cid, uuid: CID(), cwd: CWD, model: 'claude-opus-5-5', permissionMode: o.permissionMode || 'plan', tools: [], ...o });
-  w.status = (cid, mode) => ({ type: 'system', subtype: 'status', status: null, permissionMode: mode, session_id: cid, uuid: CID() });   // the CLI's bare word of its mode, no message with it
-  w.echo = (cid, words) => ({ type: 'user', session_id: cid, uuid: CID(), message: { role: 'user', content: `<local-command-stdout>Set model to ${words}</local-command-stdout>` } });
-  w.end = (cid) => ({ type: 'result', subtype: 'success', session_id: cid, uuid: CID(), is_error: false, num_turns: 0, result: '' });
-  /** codex's and an ACP agent's side of a run: their own readers of the wrapper's records */
-  w.drive = (s, id, PROTO) => { let data = null; const stub = () => { }, pty = { onData(cb) { data = cb; }, onExit: stub, write: stub, kill: stub, resize: stub, pid: noProcessPid(8) };
-    PROTO.create({ engine: {}, noteHarnessModels: stub, deliverRef: null, permissionRulesRef: null }).attach(s, id, pty, { feedLive: stub, broadcastToSession: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), updateSessionTodos: stub });
-    s.pty = pty; return (...recs) => quiet(async () => { for (const r of recs) data(J(r) + '\n'); await tick(0); w.notify(); }); };
-  /** a run of another harness, as the hub holds one: its record says nothing is owed */
-  w.live = (id, backend, o = {}) => { const s = { mode: 'chat', backend, backendSessionId: null, claudeSessionId: null, name: 'Session 4', buffer: '', clients: new Map(), forkedFrom: [], _picks: { saved: true }, ...o }; active.set(id, s); return s; };
-  /** the page's own form and create; `rows` = what the form showed, `touched` = the rows the person changed */
-  w.form = (rows = PICK, touched = ['model', 'effort', 'permission'], o = {}) => ({ ...FORM.createPlan({ backend: 'claude', cwd: CWD, name: NAME, accountId: 'subscription', ...rows, ...o,
-    untouched: FORM.untouchedRows(Object.fromEntries(['model', 'effort', 'permission'].map((k) => [k, { value: rows[k], stated: touched.includes(k) ? rows[k] : undefined }]))) }).payload });
-  w.page = () => { const P = page(pageOf, door, [], { app: { _getBackendSessionDefaults: () => ({ ...INST }) }, sidebar: { getSessionConfig: (s) => w.saved(`${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`), getCustomName: () => null } }); OPS.provide(deps); return P; };   // (a page stand-in brings a hub of its own, which hands the ops ITS list: this world's again)
-  w.pageCreate = async (args) => { const P = w.page(); await quiet(() => P.app.createSession(args)); return P.creates[0] || null; };
-  /** a conversation opened by `frame` → its run, the CLI's side of it, its key; the id lands with the CLI's first record */
-  w.open = async (frame, { id = true, before = null } = {}) => {
-    const run = await H.create(frame); if (!run.session) return { run, none: startOf(run).none };
-    const cid = CID(), key = `${run.session.backend}:${cid}`, cli = w.cli(run), c = { run, cid, key, cli };
-    if (before) await before(c);
-    if (id) await cli.feed(w.init(cid, { permissionMode: frame.permissionMode }));
-    return c;
-  };
-  w.send = (m) => quiet(async () => { door.send(m); await tick(5); });
-  /** it ends, and comes back through each road → {page, hub}: what the new run was started with */
-  const REOPEN = (reopen || require(path.join(REPO, IR_REL)));
-  w.resumed = async (c, { row = 'its first message', keptMeta = null } = {}) => {
-    active.delete(c.run.id);
-    const facts = (x) => { const s = startOf(x); return s.none ? s : { model: flag(x, '--model'), effort: s.effort, permission: s.permission, name: s.name, given: s.given }; };
-    const real = BR.keptRecordOf; BR.keptRecordOf = async (k) => (k === c.key && keptMeta ? { meta: keptMeta } : null);
-    try {
-      const P = w.page(), shown = w.nameOf(c.key) || row; await quiet(() => P.app.resumeSession(c.cid, CWD, shown, { mode: 'chat', backend: 'claude', backendSessionId: c.cid }));
-      await until(() => P.creates.length > 0, 2000);
-      const a = P.creates[0] ? await H.create(P.creates[0]) : null; const viaPage = facts(a); if (a && a.id) active.delete(a.id);
-      let sp = null;
-      const road = REOPEN.create({ activeSessions: active, discover: async () => ({ cwd: CWD, name: row }), readUserState: () => w.state(), defaultsFor: () => ({ permission: INST.permission, extraArgs: '' }), log() { }, keptOf: (k) => BR.keptRecordOf(k),
-        getOpenConversation: () => async (spec, by, o) => { sp = await H.handle(o.ws, spec, o.attachedSessions); } });
-      const done = await quiet(() => road.reopen({ sessionKey: c.key, cwd: CWD })); const s = done && done.sessionId ? active.get(done.sessionId) : null;
-      const viaHub = facts({ session: s, sp, errs: [String((done && done.why) || 'no answer')] }); if (done && done.sessionId) active.delete(done.sessionId);
-      return { page: viaPage, hub: viaHub };
-    } finally { BR.keptRecordOf = real; }
-  };
-  if (rule) Object.assign(SP, rule); else Object.assign(SP, REAL_RULE);
-  return w;
-}
-const REAL_RULE = { ...SP };
-const ruleWith = (from, to, why) => M.load(SP_REL, anchored(SPSRC, from, to, why), why.replace(/[^a-z]+/gi, '-').slice(0, 24));
-const back = (o = {}) => ({ ...PICK, name: NAME, given: true, ...o });
-const both = (r, want) => same(r.page, want) && same(r.hub, want);
-const RELEASE = ruleWith('const owes = (s) => !!(s && ', 'const owes = (s) => !!(false && s && ', 'the release nothing lands');
 
 say('— ① STATED ⇒ SAVED ⇒ COMMANDED, the alias as itself, through both resume roads');
 {
@@ -351,7 +242,7 @@ say('— ③ THE LAST HAND CHANGE WINS');
   ok(kn[0] === TAKEN && kn[1] === TAKEN, 'RED: a note no init ends (a word of a turn before it moves the run); a helper\'s word taken for the run\'s', kn);
 }
 
-say('— ④ THE CLI\'S OWN FALLBACK AND A SWITCH\'S ECHO never touch the pick (a limit\'s step down, a pool\'s move: the census, ⑨)');
+say('— ④ THE CLI\'S OWN FALLBACK AND A SWITCH\'S ECHO never touch the pick (a limit\'s step down, a pool\'s move: the census, ⑩)');
 {
   const down = async (o = {}) => { const w = world(o), c = await w.open(await w.pageCreate(w.form()));
     await c.cli.feed({ type: 'system', subtype: 'model_refusal_fallback', session_id: c.cid, uuid: CID(), original_model: 'claude-opus-5-5', fallback_model: 'claude-sonnet-5-6' },
@@ -512,90 +403,6 @@ say('— ⑧ A TERMINAL, CODEX, A FORK, A RECORD FROM BEFORE THE RULE');
   const k1 = await fork(), k2 = await fork({ ops: M.load(OPS_REL, anchored(read(OPS_REL), "s.claudeSessionId) || require('../claude-lock-capture.js').liveForkPending(s)) return null;", 's.claudeSessionId) || s._forkRequested) return null;', 'the raw flag'), 'raw-fork') });
   ok(same(k1, { src: null, flag: true, own: 'read-only', name: NAME }), 'a CODEX FORK: nothing lands on the conversation it was made from; its own picks land once its own id is known, though its fork flag stays set for life', k1);
   ok(k2.own === null, 'RED, a hub that asks the raw flag: a codex fork\'s picks never land', k2);
-}
-
-say('— ⑨ WHOSE CONVERSATION: what a start stated is for the one it begins, never for an older one that comes back in its window (row B-4480)');
-{
-  const SST = require(path.join(REPO, 'src/session-store.js')), asked = SST.transcriptBegunSince, at = Date.now;
-  const ANY = () => ruleWith("|| word === 'own') return 'all';", "|| true) return 'all';", 'whosever it is'), few = async () => { for (let i = 0; i < 8; i++) await tick(0); };
-  // a terminal of this computer: whether its conversation began there is a stand-in's answer here (the real reading of the transcript: test-older-conversation-start ⑫)
-  const SAYS = { own: () => true, older: () => false, 'not now': () => null, never: (because) => { because('no-birth'); return null; } };
-  const terminal = async (answers, o = {}, { ends = false, renames = null, restart = null } = {}) => { let n = 0; SST.transcriptBegunSince = async (_id, _cwd, _since, { because }) => SAYS[answers[Math.min(n++, answers.length - 1)]](because);
-    try {
-      const w = world(o), run = await w.H.create(await w.pageCreate(w.form(PICK, undefined, { tui: true }))); if (!run.session) return startOf(run);
-      let s = run.session; const cid = CID(), key = 'claude:' + cid, names = []; s.claudeSessionId = s.backendSessionId = cid;
-      for (let i = 0; i < answers.length; i++) { Date.now = () => at() + i * 5000; await quiet(async () => { w.notify(); await few(); }); names.push(w.nameOf(key));
-        if (restart && i === 0) w.active.set(run.id, s = { ...s, _begunId: null, _begunNot: null, _picks: restart({ picks: JSON.parse(J(s._picks)) }) });   // (a new hub: the session anew, from its record)
-        if (renames && i === 0) await quiet(async () => (o.ops || OPS).renameSession({ activeSessions: w.active, setCustomName: () => { throw Object.assign(new Error('held'), { code: 'store_unread' }); }, writeSessionMeta: () => Promise.resolve(true), readSessionMeta: () => ({}), broadcastActiveSessions() { }, getSessionKey: () => key }, { webuiId: run.id, name: renames })); }
-      if (ends) await quiet(async () => { (o.ops || OPS).noteRun(w.active, run.id, s); w.active.delete(run.id); w.notify(); await few(); });
-      w.active.delete(run.id);   // (its clock ends with it: no later leg hears it)
-      return { names, owes: SP.owes(s), saved: w.saved(key), ...(ends ? { after: w.nameOf(key) } : {}) };
-    } finally { SST.transcriptBegunSince = asked; Date.now = at; } };
-  const T = { own: await terminal(['own']), older: await terminal(['older']), waits: await terminal(['not now']), thenOwn: await terminal(['not now', 'own']), thenOlder: await terminal(['not now', 'older']), never: await terminal(['never']) }, tRed = await terminal(['older'], { rule: ANY() });
-  ok(same(T.own, { names: [NAME], owes: false, saved: {} }), 'a TERMINAL and the conversation its start began: the name given at the start is that conversation\'s', T.own);
-  ok(same(T.older, { names: [null], owes: false, saved: {} }), '…an OLDER one, brought back in it before the hub had read its first id: nothing is written to it, not even the name, and nothing is owed any more', T.older);
-  ok(same(T.waits, { names: [null], owes: true, saved: {} }) && same(T.thenOwn, { names: [null, NAME], owes: false, saved: {} }) && same(T.thenOlder, { names: [null, null], owes: false, saved: {} }), '…not known now: it waits, and is asked again; then as above', { waits: T.waits, own: T.thenOwn, older: T.thenOlder });
-  ok(same(T.never, { names: [NAME], owes: false, saved: {} }), '…where nothing can ever tell: the name alone', T.never);
-  ok(same(tRed.names, [NAME]), 'RED, a writer that does not ask whose it is: the older conversation takes the name', tRed);
-  const chat = { mode: 'chat', _effort: PICK.effort, _picks: { ...PICK, name: NAME } }, lands = (word) => REAL_RULE.landingOf(chat, REAL_RULE.paysOf(chat, word));
-  ok(same(lands('own'), { config: PICK, name: NAME, over: [], leaving: '' }) && same(lands('cannot'), { config: {}, name: NAME, over: [], leaving: '' }) && ['older', 'asking', 'none'].every((x) => lands(x) === null), 'THE RULE for a chat\'s four picks: all of them to its own; where nothing can tell the name, and no permission mode, no model, no effort; none to an older one, none while it is asked', { own: lands('own'), cannot: lands('cannot') });
-  // a chat whose start holds a flag of the program's own that brings a conversation back
-  const DEAF = () => M.load(WC_REL, anchored(read(WC_REL), " broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs),", '', 'the flags are not read for the picks'), 'picks-deaf');
-  const started = async (extraArgs, o = {}, press = null) => { const w = world(o), c = await w.open(await w.pageCreate(w.form(PICK, undefined, { extraArgs })), { before: press ? async ({ run }) => { await quiet(async () => { w.ops.handPick(run.session, press); }); } : null }); if (c.none) return c;
-    await quiet(async () => w.notify()); return { flag: c.run.sp.args.includes('--resume'), saved: w.saved(c.key), name: w.nameOf(c.key), owes: SP.owes(c.run.session), back: press ? null : await w.resumed(c) }; };
-  const BACK = '--resume ' + CID(), y = await started(BACK), y0 = await started(''), yRed = await started(BACK, { create: DEAF(), rule: ANY() });
-  ok(y.flag === true && same(y.saved, {}) && y.name === null && y.owes === false && [y.back.page, y.back.hub].every((x) => x.model !== PICK.model && x.effort !== PICK.effort && x.permission !== PICK.permission && x.name !== NAME), 'a CHAT started with a typed flag that brings an older conversation back: the hub saves none of the new window\'s picks with that one, and it comes back later, by both roads, on none of them', y);
-  ok(y0.flag === false && same(y0.saved, PICK) && y0.name === NAME && both(y0.back, back()), '…the same start without the flag: the conversation it begins has them all, and a resume runs what was picked', y0);
-  ok(yRed.flag === true && same(yRed.saved, PICK) && yRed.back.page.permission === PICK.permission, 'RED, neither the create nor the writer asks: the older conversation comes back in the permission mode picked for the new window', yRed);
-  const h = await started(BACK, {}, { permission: 'acceptEdits' }), hRed = await started(BACK, { create: DEAF() }, { permission: 'acceptEdits' });
-  ok(same(h.saved, { permission: 'acceptEdits' }) && h.name === null, '…what a person presses in that window before it shows its id is meant for the conversation they brought back: that one press is saved, and nothing of the start', h);
-  ok(same(hRed.saved, {}), 'RED, the create does not read the flag: the press goes with the start\'s picks', hRed);
-  // a conversation opened by a resume, whose hand change the store could not take: still owed, and saved
-  const pressed = async (o = {}) => { let bad = true; const w = world(o), real = w.save, cid = CID(); w.save = (rows) => (bad ? null : real(rows)); const s = w.live('back-1', 'claude', { claudeSessionId: cid, backendSessionId: cid, _begunNot: { id: cid, is: 'older', why: 'resumed', groups: [] } });
-    await quiet(async () => { w.ops.handPick(s, { model: 'haiku' }); w.notify(); }); bad = false; await quiet(async () => w.notify()); return w.saved('claude:' + cid).model || null; };
-  const p1 = await pressed(), p2 = await pressed({ rule: ruleWith('if (Array.isArray(p.over) || !Object', 'if (!Object', 'a press is a start\'s pick') });
-  ok(p1 === 'haiku' && p2 === null, 'a model pressed in a RESUMED conversation while the store takes nothing is saved once it does, though its start began none of it (RED: taken for a start\'s pick, it is lost)', { p1, p2 });
-  // a name typed by hand for what a terminal shows, while that is still being asked and the list of names takes nothing
-  const HAND = 'Named by hand', m1 = await terminal(['not now', 'older'], {}, { renames: HAND }), m2 = await terminal(['not now', 'older'], { ops: M.load(OPS_REL, anchored(read(OPS_REL), " || PICKS.asksWhose(session) && session.mode !== 'chat') session._picks", ') session._picks', 'a rename goes with the start'), 'rename-with-start') }, { renames: HAND });
-  ok(same(m1.names, [null, HAND]) && same(m2.names, [null, null]), 'a terminal renamed by hand while it is being asked and the list takes nothing: that name is for the conversation it shows, and lands though that is an older one (RED: it goes with the start\'s, and is lost)', { m1, m2 });
-  // a run that ended while it still owed: asked no more
-  const e1 = await terminal(['not now'], {}, { ends: true }), e2 = await terminal(['not now'], { ops: M.load(OPS_REL, anchored(read(OPS_REL), "whose = word === 'asking' ? 'cannot' : word;", 'whose = word;', 'an ended run is asked for ever'), 'ended-asked') }, { ends: true });
-  ok(e1.names[0] === null && e1.after === NAME && same(e1.saved, {}) && e2.after === null, 'a terminal that ends while it is being asked: nobody asks after an end, so as where nothing can tell, the name alone (RED: it is owed for ever)', { e1, e2 });
-  const idAt = (ms, n) => { const x = Math.floor(ms).toString(16).padStart(12, '0'); return `${x.slice(0, 8)}-${x.slice(8)}-7000-8000-${String(n).padStart(12, '0')}`; };
-  const over = async (ms) => { const w = world(), id = idAt(ms, 1), s = w.live('cx-end', 'codex', { mode: 'terminal', backendSessionId: id, createdAt: at() - 60000, _picks: { name: NAME } }); await quiet(async () => { OPS.noteRun(w.active, 'cx-end', s); w.active.delete('cx-end'); w.notify(); await few(); }); return w.nameOf('codex:' + id); };
-  const q = [await over(at() - 86400000), await over(at() - 30000)];
-  ok(q[0] === null && q[1] === NAME, '…and a Codex terminal that ends before its pick landed, its id saying when its thread began: an older one takes nothing, its own the name', q);
-  // S1 (主开发 r16791): A PICK THAT IS LET GO IS SAID, one journal line a window, the kinds alone
-  const hears = async (fn) => { const said = [], own = Object.getOwnPropertyDescriptor(console, 'warn'); Object.defineProperty(console, 'warn', { configurable: true, get: () => (...a) => { said.push(a.join(' ').replace(/sess-\d+-\d+/, 'w')); }, set() { } });   // (quiet() sets its own: this one stands)
-    try { await fn(); } finally { Object.defineProperty(console, 'warn', own); } return said.filter((l) => /^\[(picks|conversations)\]/.test(l)); };
-  const shown = (o, s, end = false) => hears(async () => { const w = world(o), cid = CID(), x = w.live('w', 'claude', { claudeSessionId: cid, backendSessionId: cid, createdAt: at(), _effort: PICK.effort, _picks: { ...PICK, name: NAME }, ...s(cid) }); if (end) { (o.ops || OPS).noteRun(w.active, 'w', x); w.active.delete('w'); } w.notify(); await few(); w.notify(); });
-  const GO = (code, kinds) => [`[picks] w: what was stated for this window is not saved with the conversation it shows (${code}): ${kinds}`], KINDS = 'model, effort, permission', never = (cid) => ({ _begunNot: { id: cid, is: 'cannot', why: 'no-birth', groups: [] } });
-  const four = async (o) => ({ older: await hears(() => terminal(['older'], o)), back: await hears(() => started(BACK, o)), cannot: await shown(o, never), ended: await shown(o, () => ({ mode: 'terminal' }), true), own: await hears(() => terminal(['own'], o)) });
-  const S = await four({}), sRed = await four({ ops: M.load(OPS_REL, anchored(read(OPS_REL), 'if (kinds.length) console.warn(PICKS.droppedLine(id, code, kinds));', '', 'a pick let go is not said'), 'drop-mute'), create: M.load(WC_REL, anchored(read(WC_REL), "if (held.letGo) console.warn(STATED.droppedLine(id, 'brought-back', held.letGo));", '', 'the create says nothing'), 'drop-mute-create') });
-  ok(same(S, { older: GO('older', 'name'), back: GO('brought-back', KINDS + ', name'), cannot: GO('cannot-tell', KINDS), ended: GO('ended', KINDS), own: [] }), 'a pick let go is said once a window, by its code and its kinds, never a value: an older conversation, a typed flag that brings one back, where nothing can tell, a run that ended while it was asked (the last two on states made by hand: today a chat\'s start is answered at once and a terminal owes its name alone); nothing where all of them land', S);
-  ok(Object.values(sRed).every((l) => l.length === 0), 'RED, neither the writer nor the create says it: the picks are gone without a word', sRed);
-  const NOW = '[conversations] w: whether its conversation began in it is not known now; ', n1 = await hears(() => terminal(['not now'])), n2 = await hears(() => terminal(['not now'], { ops: M.load(OPS_REL, anchored(anchored(read(OPS_REL), 's._startedByKey !== false && ', '', 'a key, whoever opened it'), "[waits && 'the Task Groups it was started in,", "['the Task Groups it was started in,", '…and groups where there are none'), 'key-always') }));
-  ok(same(n1, [NOW + 'what was stated for this window (name) is not saved until it is']) && /Task Groups .* a key that opened it/.test(n2[0]), 'a window a person opened, in no group, that waits for its name alone: the journal says that and speaks of no group and no key (RED: it speaks of both)', { n1, n2 });
-  const n3 = await hears(async () => { SST.transcriptBegunSince = async () => null; try { const w = world(), cid = CID(); w.live('w', 'claude', { mode: 'terminal', claudeSessionId: cid, backendSessionId: cid, createdAt: at(), _startedByKey: null, _picks: { name: NAME }, _birthBind: { groupId: 'g', groupIds: ['g'] } }); w.notify(); await few(); w.active.delete('w'); } finally { SST.transcriptBegunSince = asked; } });
-  ok(same(n3, [NOW + 'the Task Groups it was started in, or put in before it showed its id, count it meanwhile, and what was stated for this window (name) is not saved until it is, and a key that opened it, if one did, does not reach it until it is']), '…one that waits for all three, whether a key opened it not known: each is said, and none as more than is known', n3);
-  // a start that is refused opened no window: nothing is said of its picks
-  const NOREC = { harnessDeclares: () => false, harnessSetting: () => '', writeSessionMeta: Object.assign(() => Promise.resolve(true), { first: Object.assign(async () => ({ ok: false, code: 'EIO' }), { boundMs: 9000 }), dropFirst() { } }) }, EARLY = () => M.load(WC_REL, anchored(read(WC_REL), 'dropped: (kinds) => { held.letGo = kinds; },', "dropped: (kinds) => console.warn(STATED.droppedLine(id, 'brought-back', kinds)),", 'said before the window stands'), 'drop-early');
-  let z = null; const z1 = await hears(async () => { z = await started(BACK, { held: NOREC }); }), z2 = await hears(() => started(BACK, { held: NOREC, create: EARLY() }));
-  ok(!!(z && z.none) && same(z1, []) && same(z2, GO('brought-back', KINDS + ', name')), 'a start with such a flag that is refused (its record is not saved): no window opened, and nothing is said of its picks (RED, said while it is still being built: a line about a window that never was)', { z: z && z.none, z1, z2 });
-  // S3: three scenes of the wait
-  const hyd = (f) => new Function('meta', `return (${f((read('src/server/boot-restore.js').match(/^    _picks: (.*?), \/\/ /m) || [])[1])});`), RESTARTS = hyd((l) => l), LOSES = hyd(() => '{ saved: true }');
-  const r1 = await terminal(['not now', 'own'], {}, { restart: RESTARTS }), r2 = await terminal(['not now', 'older'], {}, { restart: RESTARTS }), r3 = await terminal(['not now', 'own'], {}, { restart: LOSES });
-  ok(same(r1.names, [null, NAME]) && r1.owes === false && same(r2.names, [null, null]) && r2.owes === false && same(r3.names, [null, null]), 'the hub restarts while a terminal\'s name waits: its record still owes it, the new hub asks again, and it lands with its own or goes with an older one (RED, a record that forgets it: the name is lost)', { r1, r2, r3 });
-  const moved = async (next, o = {}) => { let give = null; const A = CID(), B = CID(), w = world(o), s = w.live('mv', 'claude', { mode: 'terminal', claudeSessionId: A, backendSessionId: A, createdAt: at(), _picks: { name: NAME } });
-    SST.transcriptBegunSince = (id) => (id === A ? new Promise((r) => { give = r; }) : Promise.resolve(next));
-    try { await quiet(async () => { w.notify(); await few(); s.claudeSessionId = s.backendSessionId = B; give(true); await few(); w.notify(); await few(); }); return { first: w.nameOf('claude:' + A), next: w.nameOf('claude:' + B) }; } finally { SST.transcriptBegunSince = asked; } };
-  const v1 = await moved(false), v2 = await moved(true), v3 = await moved(false, { ops: M.load(OPS_REL, anchored(anchored(read(OPS_REL), '      if (addressableId(s) !== cid) { ask.again = 1; return null; }', '', 'the answer is taken for whatever is shown'), '        s._begunId = cid;', '        s._begunId = addressableId(s);', '…and kept under it'), 'answer-of-another') });
-  ok(same(v1, { first: null, next: null }) && same(v2, { first: null, next: NAME }) && same(v3, { first: null, next: NAME }), 'the window shows another conversation between the ask and its answer: that answer is of the first one alone, the one shown now is asked about itself, and the name goes by that (RED, the answer taken for the one shown: an older one takes the name)', { v1, v2, v3 });
-  const closes = async (o = {}, noted = false) => { let asks = 0; const T = globalThis.setTimeout, waiting = [], w = world(o), cid = CID(), s = w.live('cl', 'claude', { mode: 'terminal', claudeSessionId: cid, backendSessionId: cid, createdAt: at(), _picks: { name: NAME } });
-    SST.transcriptBegunSince = async () => { asks++; return null; }; globalThis.setTimeout = (f, ms, ...a) => { if (!(ms >= 1000)) return T(f, ms, ...a); waiting.push(f); return { unref() { } }; };
-    try { await quiet(async () => { w.notify(); await few(); if (noted) (o.ops || OPS).noteRun(w.active, 'cl', s); w.active.delete('cl'); w.notify(); await few(); for (let i = 0; i < 3 && waiting.length; i++) { waiting.shift()(); await few(); } }); return `${asks} ${waiting.length} ${w.nameOf('claude:' + cid)}`; } finally { SST.transcriptBegunSince = asked; globalThis.setTimeout = T; } };
-  const k1 = await closes(), k2 = await closes({}, true), k3 = await closes({ ops: M.load(OPS_REL, anchored(read(OPS_REL), 'if (live && live.get(id) !== s) endedAsking(id, s); else if (live && addressableId(s)', 'if (live && addressableId(s)', 'the clock asks for a closed window'), 'clock-after-close') });
-  ok(k1 === '1 0 null' && k2 === `1 0 ${NAME}` && k3 === '2 0 null', 'a window closed while a name alone keeps its clock: that clock ends with it, nobody is asked again, and a run whose end is noted has its name as where nothing can tell (RED, a clock that does not look: one ask for a window that is gone)', { k1, k2, k3 });
 }
 
 say('— ⑩ THE CENSUS: who may change a saved pick');
